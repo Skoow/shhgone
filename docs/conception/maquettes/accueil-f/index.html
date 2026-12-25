@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Shhgone : dis-le, ça s'efface</title>
+<meta name="description" content="Messagerie privée pour iPhone et Android : sans numéro ni e-mail, chiffrée de bout en bout, des messages qui s'effacent.">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className="js"+(matchMedia("(prefers-reduced-motion: reduce)").matches?"":" intro")</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B4FA8"/><stop offset=".42" stop-color="#C77FA6"/><stop offset=".62" stop-color="#FFC78A"/><stop offset="1" stop-color="#FFE3B8"/></linearGradient>
+<linearGradient id="eau" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3B58C"/><stop offset="1" stop-color="#4A4A8F"/></linearGradient>
+</defs>
+<symbol id="i-coche" viewBox="0 0 24 24"><path d="M5 12.5l4.500 4.500L19 7.500"/></symbol>
+<symbol id="i-lu" viewBox="0 0 30 24"><path d="M3 12.500l4.500 4.500L17 7.500M13.500 15l2 2L25 7.500"/></symbol>
+<symbol id="i-cadenas" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2.800"/><path d="M8.500 10.500V8a3.500 3.500 0 017 0v2.500"/></symbol>
+<symbol id="i-ouvert" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2.800"/><path d="M8.500 10.500V7.500a3.500 3.500 0 016.700-1.400"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 8.500h3.200l1.500-2.300h6.600l1.500 2.300H20a1.500 1.500 0 011.500 1.500v8a1.500 1.500 0 01-1.500 1.500H4A1.500 1.500 0 012.500 18v-8A1.500 1.500 0 014 8.500z"/><circle cx="12" cy="13.700" r="3.300"/></symbol>
+<symbol id="i-tel" viewBox="0 0 24 24"><path d="M8.300 4.200l1.700 3.900-1.800 1.700a11 11 0 005.900 5.900l1.800-1.700 3.900 1.700v3a1.500 1.500 0 01-1.600 1.500A15.500 15.500 0 013.800 5.800 1.500 1.500 0 015.300 4.200z"/></symbol>
+<symbol id="i-video" viewBox="0 0 24 24"><rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 10.500l6-3v9l-6-3"/></symbol>
+<symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></symbol>
+<symbol id="i-son" viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-retour" viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol>
+<symbol id="i-sablier" viewBox="0 0 24 24"><path d="M6.500 3.500h11M6.500 20.500h11M7.500 3.500c0 5 4.500 5.500 4.500 8.500s-4.500 3.500-4.500 8.500M16.500 3.500c0 5-4.500 5.500-4.500 8.500s4.500 3.500 4.500 8.500"/></symbol>
+<symbol id="i-velo" viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.500"/><circle cx="18" cy="16" r="3.500"/><path d="M6 16l3.500-7.500h6L18 16M9.500 8.500L12 16M8 8.500h3M14.500 6h2.500"/></symbol>
+<symbol id="i-verif" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2.300l2.500 1.900 3.100-.1 1 3 2.600 1.800-1 3 1 3-2.600 1.800-1 3-3.100-.1L12 21.700l-2.500-1.900-3.100.1-1-3-2.600-1.800 1-3-1-3 2.600-1.800 1-3 3.100.1z"/><path stroke="var(--carte,#fff)" stroke-width="2" d="M8.300 12.200l2.600 2.600 4.900-5"/></symbol>
+<symbol id="i-fin" viewBox="0 0 24 24"><path d="M3.500 13.500c2.500-3 5.500-4.500 8.500-4.500s6 1.500 8.500 4.500l-2.700 2.500-2.800-1.600v-2.200a9 9 0 00-6 0v2.200L6.200 16z"/></symbol>
+<symbol id="onde" viewBox="0 0 98 24"><path d="M2 10v4M6 8v8M10 5v14M14 7v10M18 3v18M22 6v12M26 9v6M30 7v10M34 4v16M38 2v20M42 6v12M46 8v8M50 5v14M54 3v18M58 7v10M62 9v6M66 6v12M70 4v16M74 8v8M78 10v4M82 7v10M86 5v14M90 9v6M94 10v4"/></symbol>
+<symbol id="i-jouer" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8.500 5.800v12.400a1 1 0 001.500.9l10-6.200a1 1 0 000-1.800l-10-6.200a1 1 0 00-1.500.9z"/></symbol>
+<symbol id="s" viewBox="0 0 100 100"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/></symbol>
+<symbol id="paysage" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice"><rect width="320" height="240" fill="url(#ciel)"/><circle cx="212" cy="132" r="26" fill="#FFF1D0"/><path d="M0 150l40-26 34 18 46-34 52 36 44-22 50 26 54-20v40H0z" fill="#7A5C9E" opacity=".75"/><path d="M0 162l58-22 48 20 62-28 60 26 92-18v40H0z" fill="#4E3F86"/><rect y="166" width="320" height="74" fill="url(#eau)"/><path d="M0 166h320v6H0z" fill="#3A2F6E" opacity=".5"/><path d="M186 176h52M196 186h34M176 198h70M200 210h28" stroke="#FFF1D0" stroke-width="3" stroke-linecap="round" opacity=".7"/><path d="M40 188l60 6M24 214l88 4M250 222l50-4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".25"/></symbol>
+</svg>
+<div class="rideau" aria-hidden="true"><span class="grand">Shhgone</span></div>
+<header class="tete">
+  <a class="logo" href="#haut" aria-label="Shhgone, haut de page"><svg aria-hidden="true"><use href="#s"/></svg><i class="pt"></i></a>
+  <a class="aller" href="#telecharger">Télécharger</a>
+</header>
+
+<main class="page" id="haut">
+  <svg class="ligne" aria-hidden="true"><path class="trait"/></svg>
+  <i class="point" aria-hidden="true"></i>
+
+  <section class="ouverture">
+    <h1><span>Dis-le.</span> <span>Ça s'efface<i class="finale" data-ancre></i><span class="cache">.</span></span></h1>
+    <div class="bas">
+      <i class="balise b0" data-ancre></i>
+      <p>Shhgone est une messagerie privée pour iPhone et Android. Sans numéro ni e-mail, chiffrée de bout en bout. Même nous, on ne peut rien lire.</p>
+      <div class="mags">
+        <button class="mag" type="button" aria-disabled="true"><small>Bientôt sur l'</small>App Store</button>
+        <button class="mag" type="button" aria-disabled="true"><small>Bientôt sur</small>Google Play</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="acte d">
+    <i class="balise b1" data-ancre></i>
+    <div class="dit"><h2>Le trait, c'est le temps qui lui reste.</h2><p>Chaque message a une durée. Quand le trait arrive au bout, il disparaît de ton téléphone et du sien.</p><i class="balise b2" data-ancre></i></div>
+    <div class="frag app f-msg">
+      <p class="bu">Tu arrives vers quelle heure ce soir ?<span class="h"><b>18:01</b></span></p>
+      <p class="bu moi ephemere">Vers 20 h, je prends le dessert<span class="h"><b>18:02</b><svg class="ic lu"><use href="#i-lu"/></svg></span><i class="rail"><i data-ancre></i><i class="bout" data-ancre="droit"></i></i></p>
+      <p class="sys parti">Effacé sur vos deux téléphones</p>
+    </div>
+  </section>
+
+  <section class="acte g">
+    <i class="balise b1" data-ancre></i>
+    <div class="dit"><h2>Une photo qui date de maintenant.</h2><p>Prise avec l'appareil de Shhgone, elle reçoit la marque verte. Une image sortie de la galerie ne l'a jamais.</p><i class="balise b2" data-ancre></i></div>
+    <figure class="frag app f-photo">
+      <div class="vue"><svg class="image" role="img" aria-label="Photo : coucher de soleil sur un lac"><use href="#paysage"/></svg><i class="viseur"></i><i class="eclair"></i></div>
+      <figcaption><span class="marque"><svg class="ic"><use href="#i-photo"/></svg>Prise à l'instant</span><i class="declic" data-ancre></i><span class="h"><b>18:41</b></span></figcaption>
+    </figure>
+  </section>
+
+  <section class="acte d">
+    <i class="balise b1" data-ancre></i>
+    <div class="dit"><h2>Quatre chiffres, sinon rien.</h2><p>Un message protégé reste fermé dans la conversation. Il ne se lit qu'en tapant son code.</p><i class="balise b2" data-ancre></i></div>
+    <div class="frag app f-code">
+      <p class="bu">Je suis en bas dans 20 min, c'est quoi le code ?<span class="h"><b>19:44</b></span></p>
+      <div class="bu moi">
+        <span class="pile"><span class="ferme"><svg class="ic"><use href="#i-cadenas"/></svg>Message protégé</span><span class="clair"><svg class="ic"><use href="#i-ouvert"/></svg>Le code de la porte : 4817</span></span>
+        <span class="code"><i data-ancre></i><i data-ancre="droit"></i><i data-ancre="droit"></i><i class="dernier" data-ancre="droit"></i><b class="sortie" data-ancre="droit"></b><b class="sortie bas" data-ancre="droit"></b></span>
+        <span class="h"><b>19:45</b><svg class="ic lu"><use href="#i-lu"/></svg></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="acte g">
+    <i class="balise b1" data-ancre></i>
+    <div class="dit"><h2>Son trajet, jusqu'à ta porte.</h2><p>Elle le partage, tu la vois arriver. Les adresses sont trouvées par ton téléphone, jamais par notre serveur.</p><i class="balise b2" data-ancre></i></div>
+    <figure class="frag app f-carte">
+      <svg class="plan" viewBox="0 0 400 300" role="img" aria-label="Carte : le trajet de Lina jusque chez toi"><rect class="sol" width="400" height="300"/><path class="eau" d="M-10 262c70-22 120-4 190-14s130-30 230-22v80H-10z"/><path class="parc" d="M232 28h118a12 12 0 0112 12v60a12 12 0 01-12 12H232a12 12 0 01-12-12V40a12 12 0 0112-12z"/><path class="petite" d="M0 62h400M0 150h400M0 222h400M130 0v300M250 110v130M370 0v300M20 110v130"/><path class="rue" d="M-10 110h420M-10 190h420M70 -10v320M190 -10v320M320 110v200"/><path class="chemin" d="M70 40V110H190V190H320V250"/><circle class="dep" cx="70" cy="40" r="7"/><circle class="arr" cx="320" cy="250" r="9"/></svg>
+      <i class="pas" style="left:17.500%;top:13.333%" data-ancre></i><i class="pas" style="left:17.500%;top:36.667%" data-ancre="droit"></i><i class="pas" style="left:47.500%;top:36.667%" data-ancre="droit"></i><i class="pas" style="left:47.500%;top:63.333%" data-ancre="droit"></i><i class="pas" style="left:80%;top:63.333%" data-ancre="droit"></i><i class="pas arrivee" style="left:80%;top:83.333%" data-ancre="droit"></i>
+      <figcaption><span class="av">L</span><span class="qui"><b>Lina</b><span class="etat"><span class="e1">À vélo, encore 9 min</span><span class="e2">Arrivée à 20:04</span></span></span></figcaption>
+    </figure>
+  </section>
+
+  <section class="acte d">
+    <i class="balise b1" data-ancre></i>
+    <div class="dit"><h2>Sa voix, rien que pour toi.</h2><p>Appels audio et vidéo, chiffrés de bout en bout comme tout le reste.</p><i class="balise b2" data-ancre></i></div>
+    <div class="frag app f-appel">
+      <div class="anneau"><i class="haut" data-ancre></i><span class="av">L</span></div>
+      <p class="nom">Lina <svg class="ic"><use href="#i-verif"/></svg></p>
+      <p class="duree"><span class="sonne">Lina t'appelle</span><span class="parle"><svg class="ic"><use href="#i-cadenas"/></svg>00:07</span></p>
+      <div class="touches" aria-hidden="true"><span><svg class="ic"><use href="#i-son"/></svg></span><span><svg class="ic"><use href="#i-micro"/></svg></span><span><svg class="ic"><use href="#i-video"/></svg></span><span class="racc"><svg class="ic"><use href="#i-fin"/></svg></span></div>
+    </div>
+  </section>
+
+  <section class="fin" id="telecharger">
+    <i class="balise b1" data-ancre></i>
+    <div class="signe"><svg aria-hidden="true"><use href="#s"/></svg><i class="terminus" data-ancre="h"></i></div>
+    <h2>Shhgone</h2>
+    <p>Pour iPhone et Android.</p>
+    <div class="mags">
+      <button class="mag" type="button" aria-disabled="true"><small>Bientôt sur l'</small>App Store</button>
+      <button class="mag" type="button" aria-disabled="true"><small>Bientôt sur</small>Google Play</button>
+    </div>
+  </section>
+</main>
+<footer class="pied"><span>Shhgone</span><nav aria-label="Liens"><a href="#">Confidentialité</a><a href="#">Mentions légales</a><a href="#">Contact</a></nav></footer>
+<script src="script.js"></script>
+</body>
+</html>
