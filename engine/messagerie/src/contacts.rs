@@ -30,9 +30,10 @@ use crate::regles::Ik;
 use serde_json::Value;
 use shhdrop_core::jetons;
 use shhdrop_salon::{
-    CleIdentite, Error, IdentiteCompte, Trousseau, boite_demandes, cle_unicite, effacer_json,
-    graine_identite_neuve, invitation_qr, key_package_compte, key_package_compte_ordinaire,
-    lire_entree_signee, lire_invitation_qr, nouvel_id, verifier_cle_jetons,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, boite_demandes,
+    cle_unicite, creer_conversation, effacer_json, graine_identite_neuve, invitation_qr,
+    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
+    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
 };
 use std::collections::VecDeque;
 use zeroize::Zeroizing;
@@ -50,6 +51,9 @@ const REGARNIR_MS: u64 = 60_000;
 /// Attente après la frappe avant une suggestion (une rafale = une requête).
 const ATTENTE_MS: u64 = 300;
 const INVALIDE: Erreur = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
+/// Demandes que cette machine fait elle-même aux conversations : numéros à partir de 2^63 (ceux
+/// de l'app restent en dessous).
+const INTERNE: u64 = 1 << 63;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Erreur {
@@ -70,8 +74,15 @@ pub enum Erreur {
     Jeton,
     /// `ik` ou boîte rendue par le serveur autre que celle du QR.
     IkDifferente,
-    /// Identité, boîte ou secret du QR absents du coffre (jamais inscrit).
+    /// Identité, boîte ou secret du QR absents du coffre (jamais inscrit), ou pas d'inscription
+    /// dans cette ouverture.
     IdentiteAbsente,
+    /// Demande vers son propre compte.
+    MemeCompte,
+    /// Une conversation existe déjà avec ce compte, ou une demande vers lui est en cours.
+    DejaDemande,
+    /// Compte disparu depuis la recherche.
+    Absent,
     Ferme,
 }
 
@@ -169,6 +180,16 @@ pub enum Evenement {
         demande: u64,
         texte: Zeroizing<String>,
     },
+    /// Demande de contact au compte d'une fiche (`message` : une ligne, 200 graphèmes, sans lien) :
+    /// entrée du coffre réécrite si elle est illisible ou d'avant le jour de la fiche, KeyPackage
+    /// pris (un jeton de demande, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un
+    /// jeton), demande scellée déposée (un jeton), conversation gardée « pas encore acceptée ».
+    /// Une à la fois. Fin : [`Action::Demandee`].
+    Demander {
+        demande: u64,
+        a: Resultat,
+        message: String,
+    },
     /// Réponse à [`Action::Reveiller`].
     Heure,
     /// Réponse à [`Action::Requete`] ; `None` : pas de réponse (réseau).
@@ -227,6 +248,11 @@ pub enum Action {
         demande: u64,
         resultat: Result<Option<Vec<String>>, Erreur>,
     },
+    /// Fin d'un [`Evenement::Demander`].
+    Demandee {
+        demande: u64,
+        resultat: Result<(), Erreur>,
+    },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; en plus du réveil des
     /// conversations, sans le remplacer.
     Reveiller {
@@ -252,6 +278,10 @@ enum Tache {
     Jeton,
     /// Réserve de jetons regarnie d'avance, sans rien dépenser.
     Reserve,
+    /// KeyPackage du compte d'une fiche, pris par sa boîte ; même `ik` exigée.
+    Kp { ik: Ik, boite: [u8; 16] },
+    /// Demande scellée déposée dans la boîte de demandes.
+    Depot { boite: [u8; 16], demande: Vec<u8> },
 }
 
 impl Tache {
@@ -259,7 +289,7 @@ impl Tache {
     fn sorte(&self) -> Sorte {
         match self {
             Tache::Chercher { .. } | Tache::Suggerer(_) => Sorte::Recherche,
-            Tache::Qr { .. } | Tache::Jeton | Tache::Reserve => Sorte::Demande,
+            _ => Sorte::Demande,
         }
     }
 }
@@ -296,7 +326,19 @@ enum Issue {
     Trouve(Option<Resultat>),
     Suggestions(Vec<String>),
     Jeton(Vec<u8>),
+    Kp(Vec<u8>),
     Rien,
+}
+
+/// Demande de contact en cours d'envoi.
+struct Envoi {
+    demande: u64,
+    /// Numéro de la création, chez les conversations.
+    interne: u64,
+    a: Resultat,
+    message: String,
+    /// Demande scellée, une fois la conversation créée.
+    scellee: Vec<u8>,
 }
 
 /// Changement de l'enregistrement de l'appareil, appliqué à l'écriture.
@@ -343,6 +385,9 @@ struct Inscription {
     puis: Puis,
     /// Identité d'appareil neuve ou reprise du coffre, à garder avec ses KeyPackages.
     neuve: Option<IdentiteCompte>,
+    /// Entrée réécrite pour la demande en cours d'envoi : rien d'autre, ni identité ni
+    /// KeyPackages.
+    pour_envoi: bool,
 }
 
 pub struct Contacts {
@@ -373,6 +418,7 @@ pub struct Contacts {
     frappe: Option<(u64, String, u64)>,
     /// Échéance du prochain remplissage de la réserve.
     regarnir: Option<u64>,
+    envoi: Option<Envoi>,
 }
 
 /// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
@@ -426,6 +472,7 @@ impl Contacts {
             taches: VecDeque::new(),
             frappe: None,
             regarnir: None,
+            envoi: None,
         }
     }
 
@@ -484,6 +531,16 @@ impl Contacts {
                     resultat: Err(Erreur::Moteur(e)),
                 }),
             },
+            Evenement::Demander {
+                demande,
+                a,
+                message,
+            } => {
+                if let Err(e) = self.demander_contact(cx, demande, a, message, &mut out) {
+                    let resultat = Err(e);
+                    out.push(Action::Demandee { demande, resultat });
+                }
+            }
             Evenement::Heure => {
                 if let Some((demande, canon, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
                     self.file(cx, demande, Tache::Suggerer(canon), &mut out);
@@ -509,6 +566,7 @@ impl Contacts {
             Evenement::Conversations(e) => self.vers_conversations(cx, e, &mut out),
             Evenement::Fermer => {
                 self.ferme = true;
+                self.rater_envoi(Erreur::Ferme, &mut out);
                 self.vers_conversations(cx, conversations::Evenement::Fermer, &mut out);
                 self.conversations = None;
                 self.id = None;
@@ -538,6 +596,27 @@ impl Contacts {
             match a {
                 conversations::Action::Jeton { demande } => {
                     self.file(cx, demande, Tache::Jeton, out);
+                }
+                conversations::Action::DeposerDemande { demande } if demande >= INTERNE => {
+                    if let Some(e) = self.envoi.as_ref().filter(|e| e.interne == demande) {
+                        let tache = Tache::Depot {
+                            boite: e.a.fiche.boite,
+                            demande: e.scellee.clone(),
+                        };
+                        self.file(cx, demande, tache, out);
+                    }
+                }
+                conversations::Action::Reponse { demande, resultat } if demande >= INTERNE => {
+                    // Jeton refusé à la création de la boîte : la réserve est jetée.
+                    if resultat == Err(conversations::Erreur::Jeton) {
+                        self.reserve(Sorte::Demande).clear();
+                    }
+                    if let Some(e) = self.envoi.take_if(|e| e.interne == demande) {
+                        out.push(Action::Demandee {
+                            demande: e.demande,
+                            resultat: resultat.map(|_| ()).map_err(Erreur::Conversations),
+                        });
+                    }
                 }
                 conversations::Action::Blocages { ecriture, blocages } => {
                     let m = Mutation::Blocages(blocages);
@@ -605,9 +684,20 @@ impl Contacts {
     // ------------------------------------------------------------ inscription
 
     fn rater(&mut self, e: Erreur, out: &mut Vec<Action>) {
-        if let Some(i) = self.inscription.take() {
-            out.push(Action::Reponse {
+        match self.inscription.take() {
+            Some(i) if i.pour_envoi => self.rater_envoi(e, out),
+            Some(i) => out.push(Action::Reponse {
                 demande: i.demande,
+                resultat: Err(e),
+            }),
+            None => {}
+        }
+    }
+
+    fn rater_envoi(&mut self, e: Erreur, out: &mut Vec<Action>) {
+        if let Some(x) = self.envoi.take() {
+            out.push(Action::Demandee {
+                demande: x.demande,
                 resultat: Err(e),
             });
         }
@@ -656,7 +746,7 @@ impl Contacts {
         };
         let refus = match () {
             () if self.ferme => Some(Erreur::Ferme),
-            () if self.inscription.is_some() => Some(Erreur::EnCours),
+            () if self.inscription.is_some() || self.envoi.is_some() => Some(Erreur::EnCours),
             () if !code_valide => Some(Erreur::CodeInvalide),
             () => None,
         };
@@ -675,6 +765,7 @@ impl Contacts {
             etape: Etape::Appareil,
             puis: Puis::Trousseau,
             neuve: None,
+            pour_envoi: false,
         });
         let c = &self.coffre;
         let complet = c.identite.is_some() && c.boite.is_some() && c.qr.is_some();
@@ -881,6 +972,11 @@ impl Contacts {
 
     /// Identité d'appareil : gardée ici, sinon celle du coffre, sinon neuve (au coffre d'abord).
     fn identite(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        if self.inscription.as_ref().is_some_and(|i| i.pour_envoi) {
+            self.inscription = None;
+            self.prendre_kp(cx, out);
+            return Ok(());
+        }
         if self.id.is_some() {
             return self.publier_gardes(cx, out);
         }
@@ -1087,6 +1183,14 @@ impl Contacts {
                 let quoi = annuaire::cle_par_boite(boite, &jeton);
                 self.attendre(quoi, Attente::Requete, out);
             }
+            Some(Tache::Kp { boite, .. }) => {
+                let quoi = annuaire::cle_par_boite(boite, &jeton);
+                self.attendre(quoi, Attente::Requete, out);
+            }
+            Some(Tache::Depot { boite, demande }) => {
+                let quoi = annuaire::deposer(boite, demande, &jeton);
+                self.attendre(quoi, Attente::Requete, out);
+            }
             Some(Tache::Jeton) => self.finir(cx, Ok(Issue::Jeton(jeton)), out),
             _ => self.attendre(annuaire::ouvrir_fenetre(&jeton), Attente::Fenetre, out),
         }
@@ -1247,6 +1351,15 @@ impl Contacts {
                             secret_qr: Some(secret.clone()),
                         })),
                     },
+                    Tache::Kp { ik, .. } => match fiche(true)? {
+                        None => return Err(Erreur::Absent),
+                        Some(f) if f.ik != *ik => return Err(Erreur::IkDifferente),
+                        Some(f) => Issue::Kp(f.kp.unwrap_or_default()),
+                    },
+                    Tache::Depot { .. } => {
+                        annuaire::lire_rien(r).map_err(Erreur::Annuaire)?;
+                        Issue::Rien
+                    }
                     Tache::Jeton | Tache::Reserve => return Ok(()),
                 };
                 self.finir(cx, Ok(issue), out);
@@ -1273,6 +1386,28 @@ impl Contacts {
     ) {
         match (tache, resultat) {
             (Tache::Reserve, _) => {}
+            (Tache::Kp { .. }, r) => {
+                let suite = match r {
+                    Ok(Issue::Kp(kp)) => self.creer(cx, kp, out),
+                    Ok(_) => Ok(()),
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = suite {
+                    self.rater_envoi(e, out);
+                }
+            }
+            (Tache::Depot { .. }, r) => {
+                use conversations::Depot;
+                let limite = |e: &Erreur| matches!(e, Erreur::Annuaire(annuaire::Erreur::Serveur { code, .. }) if code == "limite");
+                let issue = match &r {
+                    Ok(_) => Depot::Ok,
+                    Err(Erreur::Reseau) => Depot::Reseau,
+                    Err(e) if limite(e) => Depot::Limite,
+                    Err(_) => Depot::Refus,
+                };
+                let e = conversations::Evenement::DemandeDeposee { demande, issue };
+                self.vers_conversations(cx, e, out);
+            }
             (Tache::Jeton, r) => {
                 let jeton = match r {
                     Ok(Issue::Jeton(j)) => Some(j),
@@ -1311,5 +1446,143 @@ impl Contacts {
         }
         self.jetons = [Vec::new(), Vec::new()];
         self.fenetre = None;
+    }
+
+    // ------------------------------------------------------------ envoi d'une demande
+
+    fn mon_ik(&self) -> Result<Ik, Erreur> {
+        let g = self
+            .coffre
+            .identite
+            .as_ref()
+            .ok_or(Erreur::IdentiteAbsente)?;
+        Ok(CleIdentite::depuis_graine(g).ik())
+    }
+
+    fn demander_contact(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        a: Resultat,
+        message: String,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        if self.ferme {
+            return Err(Erreur::Ferme);
+        }
+        let (Some(_), Some(m)) = (&self.id, &self.conversations) else {
+            return Err(Erreur::IdentiteAbsente);
+        };
+        let f = &a.fiche;
+        if self.mon_ik()? == f.ik {
+            return Err(Erreur::MemeCompte);
+        }
+        if m.avec(&f.ik) || self.envoi.as_ref().is_some_and(|e| e.a.fiche.ik == f.ik) {
+            return Err(Erreur::DejaDemande);
+        }
+        if self.envoi.is_some() || self.inscription.is_some() {
+            return Err(Erreur::EnCours);
+        }
+        // Clé de demandes jugée avant de prendre un KeyPackage : rien n'est dépensé pour rien.
+        let cle = CleDemandes {
+            cle: f.cle_demandes.clone(),
+            jour: f.jour_cle,
+            cert: f.cert_cle,
+        };
+        let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
+        verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
+        let jour = f.jour;
+        // Entrée à joindre : celle du coffre si elle se lit et date au moins du jour du serveur,
+        // sinon réécrite (une entrée vieillie au dépôt serait jugée « non vérifié »).
+        let du_jour =
+            |e: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(e, &cle).is_ok_and(|e| e.jour >= jour);
+        let lisible = match (&self.coffre.entree, self.cle_serveur) {
+            (Some(e), Some(cle)) => du_jour(e, cle),
+            _ => false,
+        };
+        let niveau = self.coffre.niveau.ok_or(Erreur::IdentiteAbsente)?;
+        self.numero += 1;
+        self.envoi = Some(Envoi {
+            demande,
+            interne: INTERNE | self.numero,
+            a,
+            message,
+            scellee: Vec::new(),
+        });
+        if lisible {
+            self.prendre_kp(cx, out);
+            return Ok(());
+        }
+        self.inscription = Some(Inscription {
+            demande,
+            niveau,
+            code: self.coffre.code.clone(),
+            auj,
+            etape: Etape::Appareil,
+            puis: Puis::Trousseau,
+            neuve: None,
+            pour_envoi: true,
+        });
+        let r = self.trousseau(out);
+        self.etape(r, out);
+        Ok(())
+    }
+
+    /// KeyPackage du compte demandé : celui du QR, sinon pris par sa boîte.
+    fn prendre_kp(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let Some(e) = &self.envoi else {
+            return;
+        };
+        let f = &e.a.fiche;
+        let suite = match f.kp.clone() {
+            Some(kp) => self.creer(cx, kp, out),
+            None => {
+                let tache = Tache::Kp {
+                    ik: f.ik,
+                    boite: f.boite,
+                };
+                self.file(cx, e.interne, tache, out);
+                Ok(())
+            }
+        };
+        if let Err(e) = suite {
+            self.rater_envoi(e, out);
+        }
+    }
+
+    /// Conversation créée pour le KeyPackage, demande scellée, puis création confiée aux
+    /// conversations (`S_conv` au coffre, boîte, dépôt).
+    fn creer(&mut self, cx: &Cx, kp: Vec<u8>, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let ik = self.mon_ik()?;
+        let (Some(e), Some(nous)) = (&mut self.envoi, &self.id) else {
+            return Ok(());
+        };
+        let f = &e.a.fiche;
+        let entree_signee = self.coffre.entree.clone().ok_or(Erreur::IdentiteAbsente)?;
+        let (conversation, welcome) =
+            creer_conversation(nous, &kp, &f.ik).map_err(Erreur::Moteur)?;
+        let d = Demande {
+            ik,
+            entree_signee,
+            welcome,
+            message: e.message.clone(),
+            preuve_qr: e.a.secret_qr.as_ref().map(|s| preuve_qr(s, &ik)),
+        };
+        let cle = CleDemandes {
+            cle: f.cle_demandes.clone(),
+            jour: f.jour_cle,
+            cert: f.cert_cle,
+        };
+        let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
+        let scellee = sceller_demande(&d, &f.ik, &cle, &f.boite, auj).map_err(Erreur::Moteur)?;
+        e.scellee = scellee.to_vec();
+        let creation = conversations::Evenement::Creer {
+            demande: e.interne,
+            conversation: Box::new(conversation),
+            qr: e.a.secret_qr.is_some(),
+            pseudo: e.a.pseudo.clone().unwrap_or_default(),
+        };
+        self.vers_conversations(cx, creation, out);
+        Ok(())
     }
 }

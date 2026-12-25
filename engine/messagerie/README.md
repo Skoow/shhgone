@@ -359,9 +359,10 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
 - Inscription : code à 4 chiffres exactement pour « avec code », aucun code pour les autres niveaux, vérifié
   avant toute écriture (`CodeInvalide`).
 - Limites (conception du 14 décembre, §11) : réserve en mémoire seulement (50 ouvertures par jour au plus sous
-  les quotas du serveur, 100 et 150 par jour) ; repli au dernier moment quand elle est vide ; un jeton refusé
-  par le transport à la création d'une boîte ne vide pas la réserve (les conversations ne le disent pas à cette
-  machine).
+  les quotas du serveur, 100 et 150 par jour) ; repli au dernier moment quand elle est vide. Un jeton refusé
+  par le transport à la création d'une boîte ne vide la réserve que pour une demande envoyée par
+  `Evenement::Demander` (part 4) : une création que l'app lance elle-même par `Creer` reçoit
+  `conversations::Erreur::Jeton`, sans que cette machine le voie.
 
 Tests : 22 scénarios de plus dans `tests/contacts.rs` (39 en tout) ; le faux annuaire signe les demandes de
 jetons avec la clé des vecteurs communs `privacypass.json` (dépendance de test `blind-rsa-signatures`, même
@@ -371,15 +372,47 @@ de « recherche », « émetteur des jetons autre que l'hôte du site… », « 
 vérifie avec la clé publique, aucun n'est présenté deux fois, aucune demande de jeton ne porte le nonce ni
 l'authentificateur d'un jeton présenté.
 
+## Quatrième tranche, part 4a : envoi d'une demande
+
+`Evenement::Demander { demande, a, message }` (`a` : le `Resultat` d'une recherche ou d'un QR scanné), fin par
+`Action::Demandee`. Repris de `envoyerDemande` de `web/src/contacts/contacts.ts` :
+
+- refus avant tout envoi : `Ferme`, `IdentiteAbsente` (pas d'inscription dans cette ouverture), `MemeCompte`,
+  `DejaDemande` (conversation ou demande existante, ou envoi en cours vers ce compte), `EnCours` (une demande ou
+  une inscription à la fois), clé de demandes refusée (`verifier_cle_demandes`, jugée **avant** de prendre un
+  KeyPackage : sur le site elle ne l'est qu'au scellement, un KeyPackage et un jeton sont alors perdus) ;
+- entrée du coffre réécrite si elle est illisible ou d'avant le jour de la fiche (mêmes étapes que
+  l'inscription : clé de demandes tournée si besoin, `PUT directory/entry`, coffre ; ni identité ni
+  KeyPackages), avec le niveau et le code du coffre ;
+- KeyPackage : celui du QR, sinon pris par la boîte du compte (un jeton de demande) ; fiche absente : `Absent` ;
+  autre `ik` : `IkDifferente` ;
+- conversation créée, demande scellée (entrée du coffre, message, preuve du QR si QR), puis `Creer` donné aux
+  conversations sous un numéro interne (à partir de 2^63 : l'app numérote ses propres demandes en dessous) :
+  `S_conv` au coffre, boîte (un jeton), dépôt (un jeton, `annuaire::deposer`), repris tant que le réseau coupe
+  ou que le serveur dit `limite`. `Action::DeposerDemande` et la `Reponse` de cette création ne sortent plus
+  vers l'app ;
+- jeton refusé à la création de la boîte : `conversations::Erreur::Jeton` (code nouveau, avant : `Refuse`), et
+  la réserve de demande est jetée.
+
+Une demande entière dépense les 3 jetons de demande de la réserve ; une deuxième dans les minutes qui suivent
+passe par le repli (émission au dernier moment).
+
+Tests : 14 scénarios de plus dans `tests/contacts.rs` (53 en tout), dont, de `contacts.test.ts` : « double
+clic… », « clé trop vieille… », « KeyPackage d'un autre compte… », « entrée du coffre d'un jour passé, ou
+illisible… », « niveau et code au coffre… » (côté envoi), « sans inscription dans cette page » (côté envoi et
+QR). Le faux annuaire reçoit les dépôts ; le test les ouvre avec le trousseau du destinataire, vérifie l'entrée
+jointe au jour du dépôt et rejoint le Welcome.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : parts 1
-   (requêtes de l'annuaire), 2 (inscription) et 3 (jetons, recherche, suggestions, QR) faites. Reste, sur la
-   machine `contacts.rs` :
-   - part 4 : envoi d'une demande (branché sur `Creer` des conversations), relève, règles, demandes croisées
-     (`Remplacee`), décisions, renouvellement des KeyPackages.
+   (requêtes de l'annuaire), 2 (inscription), 3 (jetons, recherche, suggestions, QR) et 4a (envoi d'une
+   demande) faites. Reste, sur la machine `contacts.rs` :
+   - part 4b : relève, règles, demandes croisées (`Remplacee`), décisions (accepter, refuser, bloquer),
+     renouvellement des KeyPackages, code de sécurité, et les deux scénarios de `conversations.test.ts` qui
+     en dépendent.
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
    `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
@@ -402,5 +435,5 @@ SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   #
 SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
 cargo test -p shhdrop-messagerie --test conversations                            # deux appareils, faux serveur
 cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
-cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche
+cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demande
 ```

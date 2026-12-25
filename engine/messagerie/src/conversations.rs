@@ -101,6 +101,8 @@ pub enum Erreur {
     /// Création de la boîte ou dépôt de la demande refusés (pas de jeton compris) ; relais
     /// refusé.
     Refuse,
+    /// Jeton refusé par le serveur à la création de la boîte.
+    Jeton,
     /// Message d'appel qui ne peut pas partir maintenant (hors ligne, rattrapage, retour) :
     /// l'app réessaie.
     PasMaintenant,
@@ -2533,6 +2535,7 @@ impl Conversations {
             }
             Err(Reseau | Refus(Code::Limite)) if Self::insister(c, cx, false) => {}
             Err(Reseau) => self.rater_creation(cx, d, Erreur::Reseau, true, out),
+            Err(Refus(Code::Jeton)) => self.rater_creation(cx, d, Erreur::Jeton, true, out),
             Err(_) => self.rater_creation(cx, d, Erreur::Refuse, true, out),
         }
     }
