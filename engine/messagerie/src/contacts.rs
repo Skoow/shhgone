@@ -785,7 +785,7 @@ impl Contacts {
                 });
             }
             C::Retirer { ik, s_conv } => l.retain(|x| x.ik != ik || x.s_conv != s_conv),
-            C::Bloque { ik, s_conv } => {
+            C::Bloque { ik, s_conv } | C::Bloquer { ik, s_conv } => {
                 l.retain(|x| x.ik != ik || Some(&x.s_conv) != s_conv.as_ref());
             }
         }

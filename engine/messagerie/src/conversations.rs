@@ -171,6 +171,12 @@ pub enum Coffre {
         ik: Ik,
         s_conv: Option<Zeroizing<[u8; 32]>>,
     },
+    /// Nous bloquons `ik` : ajoutée aux bloqués, contact retiré, et ce `S_conv` retiré s'il y est
+    /// encore (plus de retour par le point).
+    Bloquer {
+        ik: Ik,
+        s_conv: Option<Zeroizing<[u8; 32]>>,
+    },
 }
 
 /// Issue du dépôt de la demande à l'annuaire, fait par l'app.
@@ -261,10 +267,9 @@ pub enum Evenement {
     Remplacee {
         ik: Ik,
     },
-    /// Bloquer `ik` : boîte gardée dans `blocages` ([`Action::Blocages`]), `S_conv` retiré du
-    /// coffre, conversation effacée ici, boîte fermée au serveur, rejoué à chaque ouverture
-    /// jusqu'à sa réponse. Répondu dès que c'est gardé et effacé. Le contact et la liste des
-    /// bloqués du coffre restent à l'app.
+    /// Bloquer `ik` : boîte gardée dans `blocages` ([`Action::Blocages`]), coffre écrit
+    /// ([`Coffre::Bloquer`]), conversation effacée ici, boîte fermée au serveur, rejoué à chaque
+    /// ouverture jusqu'à sa réponse. Répondu dès que c'est gardé et effacé.
     Bloquer {
         demande: u64,
         ik: Ik,
@@ -1352,17 +1357,16 @@ impl Conversations {
             Sorte::Abandonner { inconnue, .. } if g.accepte || !(inconnue || echue(cx, &g)) => {
                 return Ok(Lance::Rien);
             }
-            // Par l'autre : mention gardée ; par nous : `S_conv` retiré (plus de retour par le
-            // point).
+            // Par l'autre : mention gardée ; par nous : bloqué, contact retiré.
             Sorte::Finir { mention } => {
                 let ik = g.ik_autre;
                 let de_la_boite = |s: &&Zeroizing<[u8; 32]>| *cles_boite(s).boite() == boite;
                 let s_conv = self.coffre.get(&ik).filter(de_la_boite).cloned();
-                let coffre = match s_conv {
-                    s_conv if mention => Some(Coffre::Bloque { ik, s_conv }),
-                    s_conv => s_conv.map(|s_conv| Coffre::Retirer { ik, s_conv }),
+                let coffre = match mention {
+                    true => Coffre::Bloque { ik, s_conv },
+                    false => Coffre::Bloquer { ik, s_conv },
                 };
-                return Ok(Lance::Effacer(Box::new(g), coffre, false));
+                return Ok(Lance::Effacer(Box::new(g), Some(coffre), false));
             }
             Sorte::Volatile(_) if !g.accepte || g.retenus.is_some() => return Ok(Lance::Rien),
             Sorte::Volatile(_) if !self.contacts.contains(&g.ik_autre) => return Ok(Lance::Rien),
@@ -1804,7 +1808,7 @@ impl Conversations {
                 self.coffre.insert(ik, s_conv);
                 self.contacts.insert(ik);
             }
-            Coffre::Bloque { ik, s_conv } => {
+            Coffre::Bloque { ik, s_conv } | Coffre::Bloquer { ik, s_conv } => {
                 if s_conv.is_some() && self.coffre.get(&ik) == s_conv.as_ref() {
                     self.coffre.remove(&ik);
                     self.contacts.remove(&ik);

@@ -207,6 +207,8 @@ struct Part4 {
     blocages_rates: u32,
     /// Mentions « Tu as été bloqué » gardées au coffre.
     mentions: Vec<Ik>,
+    /// Bloqués du coffre.
+    bloques: Vec<Ik>,
     appels: Vec<(Ik, Message)>,
     relais: BTreeMap<u64, Result<Relais, Erreur>>,
 }
@@ -606,6 +608,13 @@ impl Monde {
                             let s = s_conv.map(|s| *s);
                             app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
                             app.p4.mentions.push(ik);
+                        }
+                        Coffre::Bloquer { ik, s_conv } => {
+                            let s = s_conv.map(|s| *s);
+                            app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
+                            app.contacts.retain(|x| x.0 != ik);
+                            app.p4.bloques.retain(|x| *x != ik);
+                            app.p4.bloques.push(ik);
                         }
                     }
                     self.file
@@ -2500,14 +2509,14 @@ impl Monde {
         self.serveur.boites[boite].fermee
     }
 
-    /// La conversation de `i` est effacée ; `mention` : « Tu as été bloqué » gardée au coffre.
+    /// La conversation de `i` est effacée, son `S_conv` hors du coffre ; `mention` : « Tu as été
+    /// bloqué » gardée au coffre ; sinon : l'autre est dans les bloqués.
     fn finie(&self, i: usize, mention: bool) {
         let a = &self.apps[i];
         assert!(a.disque.is_empty());
         assert_eq!(a.p4.mentions.len(), usize::from(mention));
-        if mention {
-            assert!(a.coffre.is_empty());
-        }
+        assert_eq!(a.p4.bloques.len(), usize::from(!mention));
+        assert!(a.coffre.is_empty() && a.contacts.is_empty());
     }
 }
 
@@ -2634,6 +2643,19 @@ fn blocage_ferme_la_boite_et_efface_des_deux_cotes() {
     assert_eq!(m.vues(FERMER), 1);
     m.finie(A, false);
     m.finie(B, true);
+}
+
+/// `S_conv` déjà hors du coffre (retiré ailleurs) : l'autre est bloqué au coffre tout de même.
+#[test]
+fn blocage_sans_s_conv_au_coffre_bloque_tout_de_meme() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    m.apps[A].coffre.clear();
+    m.ouvrir(A);
+    assert_eq!(m.bloquer(A), Ok(None));
+    assert!(m.fermee(&boite));
+    m.finie(A, false);
+    assert_eq!(m.apps[A].p4.bloques, [ik(2)]);
 }
 
 /// Blocage décidé hors ligne : gardé, effacé ici tout de suite, rejoué à l'ouverture suivante
