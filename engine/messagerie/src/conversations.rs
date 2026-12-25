@@ -782,6 +782,11 @@ impl Conversations {
             || self.garde.convs.values().any(acceptee)
     }
 
+    /// Identité d'appareil du compte : la seule poignée, lue aussi par les contacts.
+    pub fn identite(&self) -> &IdentiteCompte {
+        &self.identite
+    }
+
     /// Demande envoyée à `ik`, sinon `None`.
     pub fn sortante(&self, ik: &Ik) -> Option<Sortante> {
         let en_cours = |(b, g): (&IdBoite, &Conv)| {

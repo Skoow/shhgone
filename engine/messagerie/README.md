@@ -405,16 +405,60 @@ illisible… », « niveau et code au coffre… » (côté envoi), « sans inscr
 QR). Le faux annuaire reçoit les dépôts ; le test les ouvre avec le trousseau du destinataire, vérifie l'entrée
 jointe au jour du dépôt et rejoint le Welcome.
 
+## Quatrième tranche, part 4b : demandes reçues
+
+Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `releverDemandes`, `trancher`,
+`accepter`, `refuser`, `bloquer` et `codeSecurite` de `web/src/contacts/contacts.ts`.
+
+- **Coffre** : `contacts::Coffre` porte aussi `refuses` et `bloques` (les contacts se lisent dans
+  `conversations`, `contact: true`) ; l'app les donne à l'ouverture et à chaque `CoffreChange`. Trois écritures
+  de plus : `Ecriture::Contact` (contact au jour du serveur, `ik` retirée des refusés, conversation
+  `{ ik, s_conv }`, secret du QR remplacé si la preuve du QR était valide), `Refus`, `Blocage`. Les écritures du
+  coffre que les conversations demandent (`conversations::Coffre`) sont suivies ici : `Coffre::conversations`
+  reste juste sans `CoffreChange`.
+- **Une seule poignée d'identité** : à l'ouverture des conversations, l'identité d'appareil leur est donnée ;
+  les contacts la lisent par `Conversations::identite()`. C'est elle qui ouvre les Welcome (la clé du KeyPackage
+  y est consommée) et qui est réexportée aux décisions.
+- **Relève** : `Evenement::Relever { demande }`, fin par `Action::Relevees` (les demandes en attente d'une
+  décision, `DemandeRecue { n, ik, sorte, pseudo, message, qr }`). Une à la fois (`EnCours`). Lots de 32, 8
+  lectures au plus (`reponse_invalide` au-delà, ou si un lot plein recule), dépôts jetés acquittés par lot.
+  Chaque dépôt : déjà en attente, sauté ; illisible, jeté ; jugé par `regles::decider` (bloqué ou déjà vu :
+  jeté) ; demande croisée (la nôtre vers lui est en attente) : celle de la plus petite `ik` gagne, la perdante
+  est jetée ; Welcome refusé : laissé au serveur le jour du dépôt et le lendemain (un autre appareil du compte
+  peut l'ouvrir), jeté ensuite ; une demande plus récente du même compte remplace celle d'avant, sauf pendant
+  sa décision. `pseudo` : celui de l'entrée jointe, vérifiée au jour du dépôt, sinon absent (« non vérifié »).
+  À la fin, les demandes croisées gagnantes sont acceptées sans geste, puis `Remplacee` part aux
+  conversations ; si l'une échoue, la relève rend l'erreur et la demande sera acceptée à la relève suivante.
+- **Décisions** : `Evenement::Accepter`, `Refuser`, `Bloquer { demande, n }`, fin par `Action::Tranchee`, l'une
+  après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
+  de plus ; s'il ne reste aucune autre demande en attente, identité réexportée sans les clés des KeyPackages
+  consommés) ; puis, pour une acceptation, `Rejoindre` donné aux conversations ; puis accusé de relève. Une
+  écriture ratée : la demande reste en attente, rien n'est acquitté (`Coffre`, `Rangement`). Demande inconnue
+  ou déjà en cours de décision : `DemandeInconnue`.
+- **Renouvellement** : à la dixième décision (sans autre demande en attente), 20 KeyPackages neufs sont gardés
+  avec l'identité avant d'être publiés ; l'identité ne garde que les clés du lot neuf et du dernier lot publié.
+  Publication perdue : la décision aboutit, les KeyPackages gardés partent à l'ouverture suivante.
+- `Contacts::code_securite(ik)` : 60 chiffres, le même des deux côtés ; `MemeCompte` avec sa propre `ik`.
+
+Écarts avec le site : le jour du serveur retenu est le plus grand vu (le site prend le dernier lu) ; les
+décisions passent une par une pour tout le compte (le site n'en bloque qu'une par demande).
+
+Tests : 24 scénarios de plus dans `tests/contacts.rs` (84 en tout), avec deux apps ou plus reliées par un faux
+serveur des boîtes (abonnement, dépôt, accusé, création, point). Repris de `contacts.test.ts` : « acceptée… »,
+« refusée puis redemandée… », « dépôt copié par le serveur… », « deux demandes du même compte… »,
+`demandes_croisees` (les deux ordres), « demande croisée dont l'acceptation échoue… », « demande du même
+compte pendant une décision… », « âge de l'entrée jugé au jour du dépôt… », « Welcome refusé… »,
+`welcome_refuse_acquitte_apres_la_veille`, `releve_tous_les_lots`, `releve_bornee`, « coffre plein… »,
+`rechargement_garde_identite` (Welcome d'avant le rechargement, demande montrée de nouveau), « empreinte gardée
+à la décision… », QR « scanné… » ; de `conversations.test.ts` : `identite_reecrite_sans_la_cle_du_kp_consomme`,
+`renouvellement_apres_dix_decisions`. `DemandeRecue` s'affiche (`Debug`) sans message, pseudo ni `ik`.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
-2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : parts 1
-   (requêtes de l'annuaire), 2 (inscription), 3 (jetons, recherche, suggestions, QR) et 4a (envoi d'une
-   demande) faites. Reste, sur la machine `contacts.rs` :
-   - part 4b : relève, règles, demandes croisées (`Remplacee`), décisions (accepter, refuser, bloquer),
-     renouvellement des KeyPackages, code de sécurité, et les deux scénarios de `conversations.test.ts` qui
-     en dépendent.
+2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : faits, parts
+   1 à 4b (voir « Quatrième tranche »).
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
    `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel

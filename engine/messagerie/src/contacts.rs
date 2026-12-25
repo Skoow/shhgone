@@ -32,11 +32,15 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, boite_demandes,
-    cle_unicite, creer_conversation, effacer_json, graine_identite_neuve, invitation_qr,
-    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
-    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
+    cle_unicite, code_securite, creer_conversation, effacer_json, graine_identite_neuve,
+    invitation_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
+    lire_invitation_qr, nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
+    verifier_cle_jetons,
 };
 use std::collections::VecDeque;
+
+mod demandes;
+pub use demandes::DemandeRecue;
 use zeroize::Zeroizing;
 
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
@@ -84,6 +88,8 @@ pub enum Erreur {
     DejaDemande,
     /// Compte disparu depuis la recherche.
     Absent,
+    /// Demande reçue inconnue, ou déjà en cours de décision.
+    DemandeInconnue,
     Ferme,
 }
 
@@ -108,7 +114,11 @@ pub struct Coffre {
     pub demandes: Option<Secret>,
     pub entree: Option<Vec<u8>>,
     pub appareil: Option<Secret>,
+    /// Conversations du coffre ; `contact` : acceptée, sinon demande envoyée.
     pub conversations: Vec<AuCoffre>,
+    /// Identités refusées (leur demande suivante est « seconde ») et bloquées.
+    pub refuses: Vec<Ik>,
+    pub bloques: Vec<Ik>,
 }
 
 /// Écriture du coffre privé demandée à l'app, d'un bloc.
@@ -135,6 +145,21 @@ pub enum Ecriture {
     },
     /// Identité d'appareil exportée, sans KeyPackage.
     Appareil { identite: Secret },
+    /// Demande acceptée : contact écrit à la place de celui de même `ik` (`depuis` : jour du
+    /// serveur), `ik` retirée des refusés, conversation `{ ik, s_conv }` écrite ; `qr` : secret
+    /// du QR remplacé (le QR scanné a servi).
+    Contact {
+        ik: Ik,
+        pseudo: String,
+        verifie: bool,
+        depuis: u32,
+        s_conv: Zeroizing<[u8; 32]>,
+        qr: Option<Zeroizing<[u8; 16]>>,
+    },
+    /// `ik` ajoutée aux refusés.
+    Refus { ik: Ik },
+    /// `ik` ajoutée aux bloqués, retirée des refusés.
+    Blocage { ik: Ik },
 }
 
 #[derive(Clone)]
@@ -194,6 +219,17 @@ pub enum Evenement {
         a: Resultat,
         message: String,
     },
+    /// Relève de la boîte de demandes : les demandes en attente d'une décision
+    /// ([`Action::Relevees`]). Une à la fois.
+    Relever { demande: u64 },
+    /// Décisions sur la demande reçue `n`, l'une après l'autre : coffre écrit, empreinte gardée
+    /// sur l'appareil, puis accusé de relève ; fin : [`Action::Tranchee`]. Accepter : conversation
+    /// donnée aux conversations (`Rejoindre`).
+    Accepter { demande: u64, n: u64 },
+    /// Sans réponse : sa demande suivante sera « seconde ».
+    Refuser { demande: u64, n: u64 },
+    /// Ses demandes suivantes sont jetées sans réponse.
+    Bloquer { demande: u64, n: u64 },
     /// Réponse à [`Action::Reveiller`].
     Heure,
     /// Réponse à [`Action::Requete`] ; `None` : pas de réponse (réseau).
@@ -260,6 +296,16 @@ pub enum Action {
     Suggestions {
         demande: u64,
         resultat: Result<Option<Vec<String>>, Erreur>,
+    },
+    /// Fin d'un [`Evenement::Relever`].
+    Relevees {
+        demande: u64,
+        resultat: Result<Vec<DemandeRecue>, Erreur>,
+    },
+    /// Fin d'un [`Evenement::Accepter`], [`Evenement::Refuser`] ou [`Evenement::Bloquer`].
+    Tranchee {
+        demande: u64,
+        resultat: Result<(), Erreur>,
     },
     /// Fin d'un [`Evenement::Demander`].
     Demandee {
@@ -362,12 +408,22 @@ enum Mutation {
     Garder(Secret, Vec<Vec<u8>>),
     KpsPublies,
     Blocages(Vec<Blocage>),
+    /// Décision prise : empreinte gardée, une décision de plus ; identité réécrite s'il ne reste
+    /// aucune demande en attente ; `neufs` : KeyPackages renouvelés, à publier.
+    Decision {
+        empreinte: [u8; 32],
+        identite: Option<Secret>,
+        neufs: Option<Vec<Vec<u8>>>,
+    },
 }
 
 enum Suite {
     Inscription,
     /// Écriture de `blocages` demandée par les conversations.
     Blocages(u64),
+    Decision,
+    /// KeyPackages renouvelés publiés.
+    KpsDecision,
 }
 
 enum Etape {
@@ -438,6 +494,9 @@ pub struct Contacts {
     /// Échéance du prochain remplissage de la réserve.
     regarnir: Option<u64>,
     envoi: Option<Envoi>,
+    demandes: demandes::Etat,
+    /// Écritures du coffre demandées par les conversations, pour tenir `coffre.conversations`.
+    ecritures_conv: Vec<(u64, conversations::Coffre)>,
 }
 
 /// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
@@ -495,12 +554,30 @@ impl Contacts {
             frappe: None,
             regarnir: None,
             envoi: None,
+            demandes: demandes::Etat::default(),
+            ecritures_conv: Vec::new(),
         }
     }
 
     /// Conversations du compte, une fois l'inscription faite.
     pub fn conversations(&self) -> Option<&Conversations> {
         self.conversations.as_ref()
+    }
+
+    /// Identité d'appareil : chez les conversations une fois ouvertes, sinon ici (inscription en
+    /// cours).
+    fn moi(&self) -> Option<&IdentiteCompte> {
+        let m = self.conversations.as_ref();
+        m.map(Conversations::identite).or(self.id.as_ref())
+    }
+
+    /// Code de sécurité avec un contact (60 chiffres), le même des deux côtés.
+    pub fn code_securite(&self, ik: &Ik) -> Result<String, Erreur> {
+        let nous = self.mon_ik()?;
+        if nous == *ik {
+            return Err(Erreur::MemeCompte);
+        }
+        Ok(code_securite(&nous, ik))
     }
 
     /// Dernier jour du serveur connu (0 : aucun).
@@ -563,6 +640,16 @@ impl Contacts {
                     out.push(Action::Demandee { demande, resultat });
                 }
             }
+            Evenement::Relever { demande } => self.relever(cx, demande, &mut out),
+            Evenement::Accepter { demande, n } => {
+                self.trancher(cx, Some(demande), n, demandes::Choix::Accepter, &mut out)
+            }
+            Evenement::Refuser { demande, n } => {
+                self.trancher(cx, Some(demande), n, demandes::Choix::Refuser, &mut out)
+            }
+            Evenement::Bloquer { demande, n } => {
+                self.trancher(cx, Some(demande), n, demandes::Choix::Bloquer, &mut out)
+            }
             Evenement::Heure => {
                 if let Some((demande, canon, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
                     self.file(cx, demande, Tache::Suggerer(canon), &mut out);
@@ -588,7 +675,12 @@ impl Contacts {
                 self.coffre = coffre;
                 self.vers_conversations(cx, e, &mut out);
             }
-            Evenement::Conversations(e) => self.vers_conversations(cx, e, &mut out),
+            Evenement::Conversations(e) => {
+                if let conversations::Evenement::CoffreEcrit { ecriture, ok } = e {
+                    self.coffre_conv_ecrit(ecriture, ok);
+                }
+                self.vers_conversations(cx, e, &mut out)
+            }
             Evenement::Fermer => {
                 self.ferme = true;
                 self.rater_envoi(Erreur::Ferme, &mut out);
@@ -597,6 +689,7 @@ impl Contacts {
                 self.id = None;
                 self.rater(Erreur::Ferme, &mut out);
                 self.fermer_recherches(cx, &mut out);
+                self.fermer_demandes(&mut out);
             }
         }
         out
@@ -644,13 +737,56 @@ impl Contacts {
                             demande: e.demande,
                             resultat: resultat.map(|_| ()).map_err(Erreur::Conversations),
                         });
+                    } else {
+                        let r = resultat.map(|_| ()).map_err(Erreur::Conversations);
+                        self.rejointe(cx, demande, r, out);
                     }
                 }
                 conversations::Action::Blocages { ecriture, blocages } => {
                     let m = Mutation::Blocages(blocages);
                     self.ranger(m, Suite::Blocages(ecriture), out);
                 }
+                conversations::Action::Coffre { ecriture, quoi } => {
+                    self.ecritures_conv.push((ecriture, quoi.clone()));
+                    let a = conversations::Action::Coffre { ecriture, quoi };
+                    out.push(Action::Conversations(a));
+                }
                 a => out.push(Action::Conversations(a)),
+            }
+        }
+    }
+
+    /// Une écriture du coffre des conversations a réussi : `coffre.conversations` suit.
+    fn coffre_conv_ecrit(&mut self, ecriture: u64, ok: bool) {
+        let Some(i) = self.ecritures_conv.iter().position(|x| x.0 == ecriture) else {
+            return;
+        };
+        let (_, quoi) = self.ecritures_conv.remove(i);
+        if !ok {
+            return;
+        }
+        use conversations::Coffre as C;
+        let l = &mut self.coffre.conversations;
+        match quoi {
+            C::Conversation { ik, s_conv } => {
+                l.retain(|x| x.ik != ik);
+                l.push(AuCoffre {
+                    ik,
+                    s_conv,
+                    contact: false,
+                });
+            }
+            C::Contact { ik, s_conv, .. } => {
+                l.retain(|x| x.ik != ik);
+                l.push(AuCoffre {
+                    ik,
+                    s_conv,
+                    contact: true,
+                });
+            }
+            C::Retirer { ik, s_conv } => l.retain(|x| x.ik != ik || x.s_conv != s_conv),
+            C::Bloque { ik, s_conv } => {
+                l.retain(|x| x.ik != ik || Some(&x.s_conv) != s_conv.as_ref());
             }
         }
     }
@@ -679,6 +815,22 @@ impl Contacts {
             }
             Mutation::KpsPublies => a.kps = Vec::new(),
             Mutation::Blocages(l) => a.blocages = l,
+            Mutation::Decision {
+                empreinte,
+                identite,
+                neufs,
+            } => {
+                a.vues.push(empreinte.to_vec());
+                a.decisions += 1;
+                if identite.is_some() {
+                    a.identite = identite;
+                }
+                if let Some(n) = neufs {
+                    a.kps = n.clone();
+                    a.publies = n;
+                    a.decisions = 0;
+                }
+            }
         }
         let mut v = a.en_json();
         let octets = Zeroizing::new(v.to_string().into_bytes());
@@ -705,6 +857,8 @@ impl Contacts {
             }
             Suite::Inscription if ok => self.publier(cx, out),
             Suite::Inscription => self.rater(Erreur::Rangement, out),
+            Suite::Decision => self.decision_rangee(cx, ok, out),
+            Suite::KpsDecision => self.apres_publication(cx, out),
         }
         self.ranger_suivante(out);
     }
@@ -842,13 +996,34 @@ impl Contacts {
                 }
             }
             Ecriture::Appareil { identite } => c.appareil = Some(identite),
+            Ecriture::Contact { ik, s_conv, qr, .. } => {
+                c.conversations.retain(|x| x.ik != ik);
+                c.conversations.push(AuCoffre {
+                    ik,
+                    s_conv,
+                    contact: true,
+                });
+                c.refuses.retain(|i| *i != ik);
+                if qr.is_some() {
+                    c.qr = qr;
+                }
+            }
+            Ecriture::Refus { ik } => {
+                c.refuses.retain(|i| *i != ik);
+                c.refuses.push(ik);
+            }
+            Ecriture::Blocage { ik } => {
+                c.bloques.retain(|i| *i != ik);
+                c.bloques.push(ik);
+                c.refuses.retain(|i| *i != ik);
+            }
         }
     }
 
     fn coffre_ecrit(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
         let attendue = |i: &Inscription| matches!(i.etape, Etape::Coffre(n, _) if n == ecriture);
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
-            return;
+            return self.coffre_decision(cx, ecriture, ok, out);
         };
         let Etape::Coffre(_, quoi) = std::mem::replace(&mut i.etape, Etape::Appareil) else {
             return;
@@ -930,6 +1105,9 @@ impl Contacts {
     fn reponse(&mut self, cx: &Cx, requete: u64, r: Option<Recue>, out: &mut Vec<Action>) {
         let attendue = |i: &Inscription| matches!(i.etape, Etape::Entree(n) | Etape::Cle(n, ..) | Etape::Kps(n) if n == requete);
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
+            if self.reponse_demandes(cx, requete, r.as_ref(), out) {
+                return;
+            }
             return self.reponse_recherche(cx, requete, r, out);
         };
         let etape = std::mem::replace(&mut i.etape, Etape::Appareil);
@@ -1005,7 +1183,7 @@ impl Contacts {
             self.prendre_kp(cx, out);
             return Ok(());
         }
-        if self.id.is_some() {
+        if self.moi().is_some() {
             return self.publier_gardes(cx, out);
         }
         let (cle, ..) = self.secrets()?;
@@ -1085,13 +1263,12 @@ impl Contacts {
             return Ok(());
         };
         if self.conversations.is_none() {
-            let Some(id) = &self.id else {
+            // Une seule poignée de l'identité : elle passe aux conversations ([`Self::moi`]).
+            let Some(identite) = self.id.take() else {
                 return Err(Erreur::Coffre);
             };
-            // Une seconde poignée de la même identité, pour les conversations.
-            let e = id.exporter().map_err(Erreur::Moteur)?;
             let o = conversations::Ouverture {
-                identite: IdentiteCompte::importer(&e).map_err(Erreur::Moteur)?,
+                identite,
                 pseudo: self.pseudo.clone(),
                 compte: self.compte.clone(),
                 enregistrements: std::mem::take(&mut self.enregistrements),
@@ -1564,7 +1741,7 @@ impl Contacts {
         if self.ferme {
             return Err(Erreur::Ferme);
         }
-        let (Some(_), Some(m)) = (&self.id, &self.conversations) else {
+        let Some(m) = &self.conversations else {
             return Err(Erreur::IdentiteAbsente);
         };
         let f = &a.fiche;
@@ -1648,9 +1825,10 @@ impl Contacts {
     /// conversations (`S_conv` au coffre, boîte, dépôt).
     fn creer(&mut self, cx: &Cx, kp: Vec<u8>, out: &mut Vec<Action>) -> Result<(), Erreur> {
         let ik = self.mon_ik()?;
-        let (Some(e), Some(nous)) = (&mut self.envoi, &self.id) else {
+        let (Some(e), Some(m)) = (&mut self.envoi, &self.conversations) else {
             return Ok(());
         };
+        let nous = m.identite();
         let f = &e.a.fiche;
         let entree_signee = self.coffre.entree.clone().ok_or(Erreur::IdentiteAbsente)?;
         let (conversation, welcome) =
