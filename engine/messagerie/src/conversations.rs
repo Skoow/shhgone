@@ -1407,6 +1407,8 @@ impl Conversations {
             }
             Sorte::Volatile(_) if !g.accepte || g.retenus.is_some() => return Ok(Lance::Rien),
             Sorte::Volatile(_) if !self.contacts.contains(&g.ik_autre) => return Ok(Lance::Rien),
+            // Blocage en cours : aucun appel d'un compte bloqué ne sonne.
+            Sorte::Volatile(_) if self.bloquees.contains(&boite) => return Ok(Lance::Rien),
             Sorte::Abandonner { signale, .. } => {
                 let s = self
                     .coffre

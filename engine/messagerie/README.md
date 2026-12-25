@@ -8,6 +8,9 @@ TypeScript dans le site. Ce crate la porte, tranche par tranche, à comportement
 
 ## La forme : des événements entrent, des actions sortent
 
+Les apps appellent une seule machine, `App` (`src/app.rs`, « Sixième tranche, part 2 »), qui tient les autres ;
+la forme est celle du transport, décrite ici.
+
 Une machine à états pure : ni réseau, ni horloge, ni stockage, ni aléa. L'app tient le WebSocket, les minuteurs,
 la base et l'écran ; elle appelle
 
@@ -634,9 +637,8 @@ ne peut pas passer de fonction au moteur.
 
 Hors de cette part : le changement de pseudo, pas pour maintenant (décision du propriétaire, 25 décembre
 2026 ; le serveur le valide d'abord, puis le coffre et l'entrée d'annuaire le portent ; la requête du compte
-n'est pas portée) ; `Contacts` reçoit toujours le pseudo de l'app (`Ouverture::pseudo`, que l'app prend dans
-`CoffreProfil::valeur()`) : le lire ici ferait tenir deux coffres à `Contacts` et attendre le profil avant
-l'inscription ; la copie du réglage du verrou gardée sur l'appareil (lue avant le coffre) reste à l'app
+n'est pas portée) ; `Contacts` reçoit le pseudo à son ouverture (`Ouverture::pseudo`) : c'est la machine de
+tête qui le prend dans le coffre de profil (« Sixième tranche, part 2 ») ; la copie du réglage du verrou gardée sur l'appareil (lue avant le coffre) reste à l'app
 (confirmé le 25 décembre 2026).
 
 Tests : `tests/profil.rs`, 6 scénarios (chaque champ seul, deux appareils en même temps, photo trop grande,
@@ -698,7 +700,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   (`Fin::Duree`) ; rappeler marche.
 - **Blocage, contact retiré** (D42-143) : `Oublier { ik }` raccroche (la fin part si la conversation le permet
   encore), ferme la connexion, lâche le micro et ne garde rien : ni issue, ni sonnerie, ni appel manqué. Aucun
-  appel d'un compte bloqué ne sonne : `conversations` ne rend `Action::Appel` que pour un contact.
+  appel d'un compte bloqué ne sonne : `conversations` ne rend `Action::Appel` que pour un contact, et plus
+  aucun dès que le blocage est demandé, avant même que l'enregistrement de l'appareil soit écrit.
 - Rien n'est gardé sur l'appareil ni rendu à ranger : une app rouverte ne sait rien d'un appel d'avant.
 
 Limites, dites honnêtement :
@@ -728,6 +731,66 @@ l'autre raccroche) ; deux membres qui se sont bloqués ne sont jamais ensemble d
 décision se prend ici, à l'entrée. Les événements et les actions gardent leurs noms ; `ik` devient
 (conversation, place).
 
+## Sixième tranche, part 2 : la machine de tête
+
+`src/app.rs` : `App`, le compte ouvert sur un appareil. Elle réunit `CoffreProfil`, `Contacts` (coffre privé,
+annuaire, conversations) et `Appels` derrière un seul `traiter` et un seul réveil ; c'est elle que les apps
+appellent. Les événements et les actions des organes gardent leur forme, enveloppés : `Evenement::Contacts`,
+`Profil`, `Appels` ; `Action::Contacts`, `Profil`, `Appels`. Les demandes de l'app sont numérotées sous 2^62
+(au-dessus : numéros de la machine).
+
+- **Ouverture** (`Ouvrir { demande }`, fin par `Ouverte`), dans l'ordre : coffre de profil lu ; contacts
+  ouverts avec le pseudo du profil (l'app ne le donne plus) ; coffre privé lu ; inscription à l'annuaire au
+  niveau et au code gardés au coffre privé, « trouvable » si le compte n'en a pas encore (le défaut de la
+  conception) ; conversations ouvertes ; appels ouverts. Un coffre déjà connu (`Coffre::creer`) n'est pas lu.
+  Une étape ratée arrête l'ouverture (`Erreur::Profil`, `Erreur::Contacts`) ; `Ouvrir` de nouveau reprend là
+  où elle s'est arrêtée. `Ouvrir` pendant une ouverture ou après : `EnCours`.
+- **Un seul réveil** : `Action::Reveiller { a }` porte la plus proche échéance des trois organes, redite
+  seulement quand elle change ; à `Heure`, chacun reçoit l'heure (une heure trop tôt ne fait rien). Les
+  `Reveiller` des organes ne sortent jamais.
+- **Appels branchés dans la machine** : `Signaler` et `Relais` des appels vont aux conversations, leurs
+  réponses et les messages d'appel reçus reviennent aux appels, sans passer par l'app. L'app ne donne aux
+  appels que les gestes (`Appeler`, `Decrocher`, `Refuser`, `Raccrocher`, `Micro`, `Camera`) et ce que rendent
+  le micro et WebRTC (`Media`, `Decrit`, `Candidat`, `Lien`) ; `Recu`, `Signale`, `Relais`, `Oublier`, `Heure`
+  et `Fermer` venus de l'app sont ignorés : un message d'appel ne peut venir que d'une conversation.
+- **Blocage** (D42-143) : sur `Bloquer`, l'appel avec ce contact est oublié avant tout le reste (connexion
+  fermée, micro lâché dans les actions du même `traiter`) ; après chaque événement, un appel dont la
+  conversation n'existe plus (bloqué par l'autre, boîte disparue, contact retiré sur un autre appareil) est
+  oublié de même.
+- **Vie de l'app** : `PremierPlan` (coffre privé relu), `ArrierePlan`, `ReseauRevenu` vont aux conversations ;
+  venus de l'app pour un organe seul, comme `Heure` et `Fermer`, ils sont ignorés.
+- **« Se déconnecter »** (`Fermer`) : l'ouverture en cours finit par `Erreur::Ferme`, les appels raccrochent
+  (fin tentée une fois, micro lâché), les conversations se ferment (connexion fermée, demandes en attente
+  finies par `Ferme`), les deux coffres sont lâchés. La machine ne garde alors plus rien : ni profil, ni coffre
+  privé, ni identité, ni clés de conversation, ni jetons, ni appel ; tout événement suivant est ignoré
+  (`Ouvrir` : `Ferme`). **Ce qui reste à l'app, à effacer par elle** : l'enregistrement de l'appareil, les
+  enregistrements des conversations, la réserve de jetons, les deux numéros de coffre retenus, la copie du
+  réglage du verrou, son historique d'appels et ses messages affichés, la session ; la clé d'appareil
+  (`shhdrop-appareil`) reste (règles du projet). Le moteur n'a pas de disque : il ne peut pas vérifier cet
+  effacement.
+- Vues : `profil()`, `contacts()` (coffre privé, conversations, QR, code de sécurité), `appel(ik, t)`.
+
+Limites, dites honnêtement :
+
+- L'inscription est refaite à chaque ouverture (comme le site à chaque chargement) : une ouverture hors ligne
+  échoue, et les conversations ne s'ouvrent pas sans elle.
+- Le coffre de profil n'est pas relu au premier plan : l'app envoie `Profil(Relire)` quand elle le veut.
+- Quand les conversations s'arrêtent (enregistrement écrit par un autre exemplaire de l'app, session
+  expirée), un appel en cours n'est pas raccroché par le moteur : ses messages ne partent plus, l'autre nous
+  retire au bout de 40 s.
+- En arrière-plan pendant un appel, la machine ne garde pas la connexion au serveur ouverte : c'est au système
+  (CallKit, service d'appel) et à l'app de décider, pas tranché dans la conception.
+
+Tests : `tests/app.rs`, 11 scénarios sur des téléphones entiers (faux serveur partagé avec `tests/contacts.rs` :
+`tests/serveur/mod.rs`, qui relaie maintenant les trames volatiles et donne les identifiants du relais ; faux
+micro, faux WebRTC, horloge simulée). Le premier suit deux comptes neufs de l'inscription au blocage :
+ouverture dans l'ordre, recherche par jetons, demande gardée avant d'être déposée, acceptation, même code de
+sécurité, messages dans les deux sens sans rien de lisible chez le serveur, appel décroché puis raccroché,
+appel manqué, blocage pendant un appel, puis plus rien du bloqué (message, appel, demande). Les autres :
+reprise d'une ouverture ratée, niveau gardé au coffre, réveil unique, vie de l'app, événements réservés à la
+machine, appel du bloqué pendant le blocage, conversation terminée pendant un appel, « Se déconnecter »,
+compte jamais écrit, réveil périmé.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
@@ -742,10 +805,10 @@ décision se prend ici, à l'entrée. Les événements et les actions gardent le
 5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; restent le blocage
    de toutes les identités (D42-156) et le « nettoyage pour nous deux » (pas de format).
 
+6. **Machine de tête** : faite (« Sixième tranche, part 2 »). Reste le pont vers Flutter (D42-20), pas commencé.
+
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
-repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,
-une machine de tête les réunira derrière un seul `traiter` (c'est elle que les apps appelleront) ; le transport
-garde sa forme et devient l'un de ses organes.
+repris sous le même nom, un fichier de vecteurs « événements → actions » (fait pour le transport seulement).
 
 ## Commandes
 
@@ -760,4 +823,5 @@ cargo test -p shhdrop-messagerie --test contacts                                
 cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
 cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
+cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 ```

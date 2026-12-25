@@ -1,0 +1,1226 @@
+//! Machine de tête : des téléphones entiers (profil, coffre privé, annuaire, conversations,
+//! appels) face au faux serveur, faux micro et faux WebRTC, horloge simulée. Chaque téléphone
+//! fait ce qu'une app fait : le réseau, le rangement, le média ; rien d'autre.
+mod serveur;
+use serveur::*;
+use shhdrop_messagerie::Issue;
+use shhdrop_messagerie::annuaire::Niveau;
+use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Ouverture};
+use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Son};
+use shhdrop_messagerie::coffres::{
+    self, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
+};
+use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
+use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::profil::{self, Changement};
+use shhdrop_salon::Message;
+use std::collections::{BTreeMap, VecDeque};
+use zeroize::Zeroizing;
+
+type Ik = [u8; 32];
+type Conv = Result<(), conversations::Erreur>;
+type Fin = Result<(), contacts::Erreur>;
+
+const A: usize = 0;
+const B: usize = 1;
+const SDP: &str = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
+const CANDIDAT: &str = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host";
+
+/// Coffre du compte chez le faux serveur : numéro et JSON en clair (le chiffrement est le
+/// travail de l'app).
+type CoffreServeur = (u64, Vec<u8>);
+
+struct Pc {
+    n: u64,
+    direct: bool,
+    relais: String,
+    distante: bool,
+    candidats: usize,
+    fermee: bool,
+}
+
+struct Tel {
+    numero: usize,
+    pseudo: &'static str,
+    m: App,
+    profil: CoffreServeur,
+    prive: CoffreServeur,
+    ik: Option<Ik>,
+    /// Plus grands numéros retenus : profil, coffre privé.
+    vus: [u64; 2],
+    etat: Option<Vec<u8>>,
+    jetons: Option<Vec<u8>>,
+    disque: BTreeMap<[u8; 16], (u64, Vec<u8>)>,
+    connexion: Option<u64>,
+    connexions: usize,
+    reveil: Option<u64>,
+    file: VecDeque<Evenement>,
+    /// Ce que l'app a fait, dans l'ordre.
+    journal: Vec<String>,
+    demande: u64,
+    /// Lectures du coffre de profil ratées (hors ligne).
+    profil_coupe: bool,
+    /// Écritures de l'enregistrement de l'appareil gardées sans réponse.
+    tenir_etat: bool,
+    /// Un autre exemplaire de l'app a écrit les enregistrements.
+    conflit: bool,
+    etats_tenus: Vec<(u64, Vec<u8>)>,
+    ouvertes: BTreeMap<u64, Result<(), Erreur>>,
+    fins: BTreeMap<u64, Fin>,
+    trouves: BTreeMap<u64, Option<Resultat>>,
+    suggestions: BTreeMap<u64, Option<Vec<String>>>,
+    relevees: BTreeMap<u64, Vec<DemandeRecue>>,
+    convs: BTreeMap<u64, Conv>,
+    faits: BTreeMap<u64, Result<(), ErreurEcriture>>,
+    recus: Vec<(Ik, String)>,
+    terminees: Vec<Ik>,
+    sons: Vec<Option<Son>>,
+    manques: Vec<Ik>,
+    appeles: Vec<Result<(), appels::Erreur>>,
+    micros: Vec<u64>,
+    laches: Vec<u64>,
+    pcs: Vec<Pc>,
+}
+
+impl Tel {
+    fn profil_neuf(pseudo: &str) -> Profil {
+        Profil {
+            pseudo: pseudo.to_owned(),
+            photo: None,
+            langue: Langue::Fr,
+            theme: None,
+            verrou: None,
+            pass: None,
+        }
+    }
+
+    /// Téléphone d'un compte qui vient d'être créé : ses deux coffres au numéro 1 chez le
+    /// serveur, rien sur l'appareil.
+    fn neuf(numero: usize, pseudo: &'static str) -> Self {
+        let o = Ouverture {
+            profil: Coffre::ouvrir(0),
+            prive: Coffre::ouvrir(0),
+            appareil: None,
+            compte: format!("empreinte-{pseudo}"),
+            enregistrements: Vec::new(),
+            hote: HOTE.to_owned(),
+            jetons: None,
+        };
+        Self {
+            numero,
+            pseudo,
+            m: App::nouvelle(o),
+            profil: (1, Self::profil_neuf(pseudo).en_json().unwrap().to_vec()),
+            prive: (1, Prive::default().en_json().unwrap().to_vec()),
+            ik: None,
+            vus: [0; 2],
+            etat: None,
+            jetons: None,
+            disque: BTreeMap::new(),
+            connexion: None,
+            connexions: 0,
+            reveil: None,
+            file: VecDeque::new(),
+            journal: Vec::new(),
+            demande: 0,
+            profil_coupe: false,
+            tenir_etat: false,
+            conflit: false,
+            etats_tenus: Vec::new(),
+            ouvertes: BTreeMap::new(),
+            fins: BTreeMap::new(),
+            trouves: BTreeMap::new(),
+            suggestions: BTreeMap::new(),
+            relevees: BTreeMap::new(),
+            convs: BTreeMap::new(),
+            faits: BTreeMap::new(),
+            recus: Vec::new(),
+            terminees: Vec::new(),
+            sons: Vec::new(),
+            manques: Vec::new(),
+            appeles: Vec::new(),
+            micros: Vec::new(),
+            laches: Vec::new(),
+            pcs: Vec::new(),
+        }
+    }
+
+    /// L'app relancée sur le même téléphone : coffres du serveur, numéros retenus,
+    /// enregistrements, réserve de jetons.
+    fn relance(self) -> Self {
+        let enregistrement = |(boite, (version, octets)): (&[u8; 16], &(u64, Vec<u8>))| {
+            let octets = Zeroizing::new(octets.clone());
+            Enregistrement {
+                boite: *boite,
+                version: *version,
+                octets,
+            }
+        };
+        let o = Ouverture {
+            profil: Coffre::ouvrir(self.vus[0]),
+            prive: Coffre::ouvrir(self.vus[1]),
+            appareil: self.etat.clone().map(Zeroizing::new),
+            compte: format!("empreinte-{}", self.pseudo),
+            enregistrements: self.disque.iter().map(enregistrement).collect(),
+            hote: HOTE.to_owned(),
+            jetons: self.jetons.clone().map(Zeroizing::new),
+        };
+        Self {
+            m: App::nouvelle(o),
+            profil: self.profil,
+            prive: self.prive,
+            vus: self.vus,
+            etat: self.etat,
+            jetons: self.jetons,
+            disque: self.disque,
+            ..Self::neuf(self.numero, self.pseudo)
+        }
+    }
+
+    fn prive(&self) -> Prive {
+        Prive::de_json(&self.prive.1).unwrap()
+    }
+
+    /// Clé d'identité du compte, connue depuis l'ouverture.
+    fn ik(&self) -> Ik {
+        self.ik.expect("pas ouvert")
+    }
+
+    fn son(&self) -> Option<Son> {
+        self.sons.last().copied().flatten()
+    }
+
+    fn pc(&self) -> &Pc {
+        self.pcs.last().expect("aucune connexion")
+    }
+
+    /// Tout micro ouvert est arrêté.
+    fn eteint(&self) -> bool {
+        self.micros.iter().all(|e| self.laches.contains(e))
+    }
+
+    fn rang(&self, quoi: &str) -> usize {
+        let r = self.journal.iter().position(|x| x == quoi);
+        r.unwrap_or_else(|| panic!("{quoi} absent de {:?}", self.journal))
+    }
+
+    fn lire(coffre: &CoffreServeur) -> Lu {
+        Lu::Coffre {
+            version: coffre.0,
+            json: Some(Zeroizing::new(coffre.1.clone())),
+        }
+    }
+
+    fn sceller(coffre: &mut CoffreServeur, si_version: u64, version: u64, json: &[u8]) -> Ecrit {
+        if si_version != coffre.0 {
+            return Ecrit::Conflit(Some(coffre.0));
+        }
+        *coffre = (version, json.to_vec());
+        Ecrit::Ok(version)
+    }
+
+    /// Ce que l'app fait d'une action ; la réponse, s'il y en a une, rejoint la file.
+    fn faire(&mut self, srv: &mut Serveur, a: Action) {
+        use coffres::Action as K;
+        let e = match a {
+            Action::Ouverte { demande, resultat } => {
+                self.ouvertes.insert(demande, resultat);
+                return;
+            }
+            Action::Reveiller { a } => return self.reveil = Some(a),
+            Action::Profil(K::Lire { requete }) => {
+                self.journal.push("profil lu".into());
+                let resultat = match self.profil_coupe {
+                    true => Lu::Echec(Echec::HorsLigne),
+                    false => Self::lire(&self.profil),
+                };
+                Evenement::Profil(profil::Evenement::Lu { requete, resultat })
+            }
+            Action::Profil(K::Sceller {
+                requete,
+                si_version,
+                version,
+                json,
+            }) => {
+                self.journal.push("profil écrit".into());
+                Profil::de_json(&json).expect("profil écrit illisible");
+                let resultat = Self::sceller(&mut self.profil, si_version, version, &json);
+                Evenement::Profil(profil::Evenement::Ecrit { requete, resultat })
+            }
+            Action::Profil(K::Retenir { rangement, version }) => {
+                assert!(version > self.vus[0], "numéro retenu en arrière");
+                self.vus[0] = version;
+                let ok = true;
+                Evenement::Profil(profil::Evenement::Retenu { rangement, ok })
+            }
+            Action::Profil(K::Fait { demande, resultat }) => {
+                self.faits.insert(demande, resultat);
+                return;
+            }
+            Action::Contacts(a) => match self.contacts(srv, a) {
+                Some(e) => Evenement::Contacts(e),
+                None => return,
+            },
+            Action::Appels(a) => return self.appels(a),
+        };
+        self.file.push_back(e);
+    }
+
+    fn contacts(&mut self, srv: &mut Serveur, a: contacts::Action) -> Option<contacts::Evenement> {
+        use coffres::Action as K;
+        use contacts::{Action as C, Evenement as E};
+        Some(match a {
+            C::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
+            C::Requete { requete, quoi } => {
+                let route = match quoi.route.strip_prefix("requests/") {
+                    Some(x) if x.ends_with("/key") => KP.to_owned(),
+                    Some(x) if x.ends_with("/read") => LIRE.to_owned(),
+                    Some(x) if x.ends_with("/ack") => ACCUSE.to_owned(),
+                    Some(_) => DEPOT.to_owned(),
+                    None => quoi.route.clone(),
+                };
+                self.journal.push(route);
+                let reponse = srv.repondre(self.pseudo, &quoi);
+                E::Reponse { requete, reponse }
+            }
+            C::Coffre(K::Lire { requete }) => {
+                self.journal.push("privé lu".into());
+                let resultat = Self::lire(&self.prive);
+                E::CoffreLu { requete, resultat }
+            }
+            C::Coffre(K::Sceller {
+                requete,
+                si_version,
+                version,
+                json,
+            }) => {
+                self.journal.push("privé écrit".into());
+                Prive::de_json(&json).expect("coffre écrit illisible");
+                let resultat = Self::sceller(&mut self.prive, si_version, version, &json);
+                E::CoffreEcrit { requete, resultat }
+            }
+            C::Coffre(K::Retenir { rangement, version }) => {
+                assert!(version > self.vus[1], "numéro retenu en arrière");
+                self.vus[1] = version;
+                let ok = true;
+                E::CoffreRetenu { rangement, ok }
+            }
+            C::Coffre(K::Fait { .. }) => panic!("fin tenue par les contacts"),
+            C::Appareil { ecriture, octets } if self.tenir_etat => {
+                self.etats_tenus.push((ecriture, octets.to_vec()));
+                return None;
+            }
+            C::Appareil { ecriture, octets } => {
+                self.etat = Some(octets.to_vec());
+                let ok = true;
+                E::AppareilRange { ecriture, ok }
+            }
+            C::Jetons { ecriture, octets } => {
+                self.jetons = Some(octets.to_vec());
+                let ok = true;
+                E::JetonsRanges { ecriture, ok }
+            }
+            C::Reponse { demande, resultat }
+            | C::Demandee { demande, resultat }
+            | C::Tranchee { demande, resultat }
+            | C::CoffreRelu { demande, resultat }
+            | C::CoffreModifie { demande, resultat } => {
+                assert!(self.fins.insert(demande, resultat).is_none());
+                return None;
+            }
+            C::Trouve { demande, resultat } => {
+                self.trouves.insert(demande, resultat.expect("recherche"));
+                return None;
+            }
+            C::Suggestions { demande, resultat } => {
+                self.suggestions
+                    .insert(demande, resultat.expect("suggestions"));
+                return None;
+            }
+            C::Relevees { demande, resultat } => {
+                self.relevees.insert(demande, resultat.expect("relève"));
+                return None;
+            }
+            C::Conversations(a) => E::Conversations(self.conversations(srv, a)?),
+        })
+    }
+
+    fn conversations(
+        &mut self,
+        srv: &mut Serveur,
+        a: conversations::Action,
+    ) -> Option<conversations::Evenement> {
+        use conversations::{Action as V, Evenement as E};
+        Some(match a {
+            V::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
+            V::Appel { .. } | V::Relais { .. } => panic!("message d'appel rendu à l'app"),
+            V::Jeton { .. } | V::Blocages { .. } | V::Coffre { .. } | V::DeposerDemande { .. } => {
+                panic!("action tenue par les contacts")
+            }
+            V::Connecter { connexion } => {
+                self.journal.push("connecté".into());
+                self.connexion = Some(connexion);
+                self.connexions += 1;
+                E::Ouverte { connexion }
+            }
+            V::Fermer { .. } => {
+                self.connexion = None;
+                return None;
+            }
+            V::Envoyer { octets, .. } => {
+                srv.boite_recu(self.numero, &octets);
+                return None;
+            }
+            V::Ranger {
+                ecriture,
+                boite,
+                octets,
+                version,
+            } => {
+                self.journal.push("rangé".into());
+                let libre = !self.conflit;
+                let issue = if libre && self.disque.get(&boite).map_or(0, |d| d.0) == version {
+                    self.disque.insert(boite, (version + 1, octets.to_vec()));
+                    Issue::Ok
+                } else {
+                    Issue::Conflit
+                };
+                E::Range { ecriture, issue }
+            }
+            V::Effacer { ecriture, boite } => {
+                self.disque.remove(&boite);
+                let issue = Issue::Ok;
+                E::Range { ecriture, issue }
+            }
+            V::Message {
+                remise,
+                ik,
+                donnees,
+                ..
+            } => {
+                let texte = String::from_utf8(donnees.to_vec()).unwrap();
+                self.recus.push((ik, texte));
+                E::Remis { remise, ok: true }
+            }
+            V::Reponse { demande, resultat } => {
+                assert!(demande < 1 << 62, "numéro de la machine rendu à l'app");
+                self.convs.insert(demande, resultat.map(|_| ()));
+                return None;
+            }
+            V::Terminee { ik } => {
+                self.terminees.push(ik);
+                return None;
+            }
+            V::Signaler(_) | V::Statut(_) => return None,
+        })
+    }
+
+    /// Faux micro et faux WebRTC.
+    fn appels(&mut self, a: appels::Action) {
+        use appels::{Action as P, Evenement as E};
+        let e = match a {
+            P::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
+            P::Signaler { .. } | P::Relais { .. } => panic!("message d'appel rendu à l'app"),
+            P::Appele { resultat, .. } => return self.appeles.push(resultat),
+            P::Media { essai, video, .. } => {
+                self.micros.push(essai);
+                let camera = Some(video);
+                E::Media { essai, camera }
+            }
+            P::Lacher { essai } => {
+                assert!(self.micros.contains(&essai) && !self.laches.contains(&essai));
+                return self.laches.push(essai);
+            }
+            P::Paire { ik, paire, quoi } => {
+                let decrit = |sorte| E::Decrit {
+                    ik,
+                    paire,
+                    sorte,
+                    sdp: SDP.to_owned(),
+                };
+                let candidat = E::Candidat {
+                    ik,
+                    paire,
+                    candidat: appels::Candidat {
+                        candidat: CANDIDAT.to_owned(),
+                        mid: Some("0".into()),
+                        ligne: Some(0),
+                    },
+                };
+                let rendu = match quoi {
+                    Paire::Ouvrir {
+                        essai,
+                        relais,
+                        direct,
+                        offre,
+                    } => {
+                        assert!(self.micros.contains(&essai) && !self.laches.contains(&essai));
+                        self.pcs.push(Pc {
+                            n: paire,
+                            direct,
+                            relais: relais.username,
+                            distante: false,
+                            candidats: 0,
+                            fermee: false,
+                        });
+                        offre.then(|| decrit(Description::Offre))
+                    }
+                    q => {
+                        let pc = self.pcs.iter_mut().find(|p| p.n == paire).unwrap();
+                        assert!(!pc.fermee, "action pour une connexion fermée");
+                        match q {
+                            Paire::Distante { sorte, .. } => {
+                                pc.distante = true;
+                                (sorte == Description::Offre).then(|| decrit(Description::Reponse))
+                            }
+                            Paire::Candidat(_) => {
+                                pc.candidats += 1;
+                                None
+                            }
+                            _ => {
+                                pc.fermee = true;
+                                None
+                            }
+                        }
+                    }
+                };
+                let Some(d) = rendu else {
+                    return;
+                };
+                self.file.push_back(Evenement::Appels(d));
+                candidat
+            }
+            P::Sonnerie(s) => return self.sons.push(s),
+            P::Manque { ik, .. } => return self.manques.push(ik),
+            P::Change { .. } => return,
+        };
+        self.file.push_back(Evenement::Appels(e));
+    }
+}
+
+struct Monde {
+    srv: Serveur,
+    tels: Vec<Tel>,
+    /// Horloge monotone commune (ms).
+    t: u64,
+}
+
+impl Monde {
+    /// Deux comptes neufs, « alice » et « bob », pas encore ouverts.
+    fn nouveau() -> Self {
+        Self {
+            srv: Serveur::nouveau(),
+            tels: vec![Tel::neuf(A, "alice"), Tel::neuf(B, "bob")],
+            t: 0,
+        }
+    }
+
+    fn cx(&self) -> Cx {
+        Cx {
+            t: self.t,
+            maintenant: u64::from(AUJ) * JOUR_MS + 5000 + self.t,
+            alea: 0,
+        }
+    }
+
+    /// Donne l'événement et rend les actions, sans rien en faire.
+    fn brut(&mut self, i: usize, e: Evenement) -> Vec<Action> {
+        let cx = self.cx();
+        self.tels[i].m.traiter(&cx, e)
+    }
+
+    fn faire(&mut self, i: usize, actions: Vec<Action>) {
+        for a in actions {
+            self.tels[i].faire(&mut self.srv, a);
+        }
+    }
+
+    /// Jusqu'à ce que plus rien ne bouge : réponses des apps, trames du serveur.
+    fn tourner(&mut self) {
+        loop {
+            let mut bouge = false;
+            for i in 0..self.tels.len() {
+                if let Some(connexion) = self.tels[i].connexion {
+                    let (pour_moi, reste): (Vec<_>, Vec<_>) =
+                        std::mem::take(&mut self.srv.courrier)
+                            .into_iter()
+                            .partition(|x| x.0 == self.tels[i].numero);
+                    self.srv.courrier = reste;
+                    for (_, octets) in pour_moi {
+                        let e = conversations::Evenement::Recu { connexion, octets };
+                        let e = contacts::Evenement::Conversations(e);
+                        self.tels[i].file.push_back(Evenement::Contacts(e));
+                    }
+                }
+                while let Some(e) = self.tels[i].file.pop_front() {
+                    bouge = true;
+                    let actions = self.brut(i, e);
+                    self.faire(i, actions);
+                }
+            }
+            if !bouge {
+                return;
+            }
+        }
+    }
+
+    fn ev(&mut self, i: usize, e: Evenement) {
+        let actions = self.brut(i, e);
+        self.faire(i, actions);
+        self.tourner();
+    }
+
+    /// Le temps passe : chaque réveil échu sonne, dans l'ordre.
+    fn avancer(&mut self, ms: u64) {
+        let fin = self.t + ms;
+        for _ in 0..100_000 {
+            let echu = |x: &Tel| x.reveil.filter(|a| *a <= fin);
+            let Some((a, i)) = (0..self.tels.len())
+                .filter_map(|i| echu(&self.tels[i]).map(|a| (a, i)))
+                .min()
+            else {
+                self.t = fin;
+                return;
+            };
+            self.t = self.t.max(a);
+            self.tels[i].reveil = None;
+            self.ev(i, Evenement::Heure);
+        }
+        panic!("réveils sans fin");
+    }
+
+    fn numero(&mut self, i: usize) -> u64 {
+        self.tels[i].demande += 1;
+        self.tels[i].demande
+    }
+
+    fn ouvrir(&mut self, i: usize) -> Result<(), Erreur> {
+        let demande = self.numero(i);
+        self.ev(i, Evenement::Ouvrir { demande });
+        let x = &mut self.tels[i];
+        let m = x.m.contacts().and_then(|c| c.conversations());
+        if let Some(m) = m {
+            x.ik = Some(*m.identite().certificat().ik());
+        }
+        x.ouvertes.remove(&demande).expect("ouverture sans fin")
+    }
+
+    fn contacts(&mut self, i: usize, e: impl FnOnce(u64) -> contacts::Evenement) -> u64 {
+        let demande = self.numero(i);
+        self.ev(i, Evenement::Contacts(e(demande)));
+        demande
+    }
+
+    /// Demande aux contacts, et sa fin.
+    fn fin(&mut self, i: usize, e: impl FnOnce(u64) -> contacts::Evenement) -> Fin {
+        let demande = self.contacts(i, e);
+        self.tels[i].fins.remove(&demande).expect("sans fin")
+    }
+
+    fn conv(&mut self, i: usize, e: impl FnOnce(u64) -> conversations::Evenement) -> Conv {
+        let demande = self.contacts(i, |d| contacts::Evenement::Conversations(e(d)));
+        self.tels[i].convs.remove(&demande).expect("sans fin")
+    }
+
+    fn chercher(&mut self, i: usize, pseudo: &str) -> Option<Resultat> {
+        let pseudo = pseudo.to_owned();
+        let demande = self.contacts(i, |demande| contacts::Evenement::Chercher {
+            demande,
+            pseudo,
+            code: None,
+        });
+        self.tels[i]
+            .trouves
+            .remove(&demande)
+            .expect("recherche sans fin")
+    }
+
+    fn ecrire(&mut self, i: usize, j: usize, texte: &str) -> Conv {
+        let ik = self.tels[j].ik();
+        let donnees = Zeroizing::new(texte.as_bytes().to_vec());
+        self.conv(i, |demande| conversations::Evenement::Ecrire {
+            demande,
+            ik,
+            donnees,
+            minuteur: 5,
+        })
+    }
+
+    fn bloquer(&mut self, i: usize, j: usize) -> Evenement {
+        let (demande, ik) = (self.numero(i), self.tels[j].ik());
+        let nom = "Nom affiché".to_owned();
+        let e = conversations::Evenement::Bloquer { demande, ik, nom };
+        Evenement::Contacts(contacts::Evenement::Conversations(e))
+    }
+
+    fn appels(&mut self, i: usize, e: appels::Evenement) {
+        self.ev(i, Evenement::Appels(e));
+    }
+
+    fn appeler(&mut self, i: usize, j: usize) -> Result<(), appels::Erreur> {
+        let (demande, ik) = (self.numero(i), self.tels[j].ik());
+        self.appels(
+            i,
+            appels::Evenement::Appeler {
+                demande,
+                ik,
+                video: false,
+                masquer: false,
+            },
+        );
+        self.tels[i].appeles.pop().expect("appel sans réponse")
+    }
+
+    fn decrocher(&mut self, i: usize, j: usize) {
+        let ik = self.tels[j].ik();
+        let masquer = false;
+        self.appels(i, appels::Evenement::Decrocher { ik, masquer });
+    }
+
+    fn raccrocher(&mut self, i: usize, j: usize) {
+        let ik = self.tels[j].ik();
+        self.appels(i, appels::Evenement::Raccrocher { ik });
+    }
+
+    fn etat(&self, i: usize, j: usize) -> Etat {
+        let v = self.tels[i].m.appel(&self.tels[j].ik(), self.t);
+        v.map_or(Etat::Aucun, |v| v.etat)
+    }
+
+    /// Trames gardées par le serveur, toutes boîtes confondues.
+    fn trames(&self) -> Vec<&Vec<u8>> {
+        let l = self.srv.boites.values();
+        l.flat_map(|b| b.trames.values()).collect()
+    }
+
+    /// Les deux comptes ouverts, contacts l'un de l'autre.
+    fn contacts_faits() -> Self {
+        let mut m = Self::nouveau();
+        assert_eq!((m.ouvrir(A), m.ouvrir(B)), (Ok(()), Ok(())));
+        let a = m.chercher(B, "alice").expect("alice");
+        let message = "Salut".to_owned();
+        let demander = |demande| contacts::Evenement::Demander {
+            demande,
+            a,
+            message,
+        };
+        assert_eq!(m.fin(B, demander), Ok(()));
+        let demande = m.contacts(A, |demande| contacts::Evenement::Relever { demande });
+        let n = m.tels[A].relevees[&demande][0].n;
+        let accepter = |demande| contacts::Evenement::Accepter { demande, n };
+        assert_eq!(m.fin(A, accepter), Ok(()));
+        m
+    }
+
+    /// B appelle A, qui décroche ; la connexion s'établit.
+    fn en_appel() -> Self {
+        let mut m = Self::contacts_faits();
+        assert_eq!(m.appeler(B, A), Ok(()));
+        m.decrocher(A, B);
+        assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+        for (i, j) in [(A, B), (B, A)] {
+            let (ik, paire) = (m.tels[j].ik(), m.tels[i].pc().n);
+            let etat = EtatLien::Lie;
+            m.appels(i, appels::Evenement::Lien { ik, paire, etat });
+        }
+        m
+    }
+}
+
+fn contient(dans: &[u8], quoi: &[u8]) -> bool {
+    dans.windows(quoi.len()).any(|f| f == quoi)
+}
+
+/// Deux comptes neufs s'inscrivent, l'un cherche l'autre, demande, l'autre accepte, ils
+/// s'écrivent, s'appellent, l'un bloque l'autre.
+#[test]
+fn deux_comptes_neufs_de_l_inscription_au_blocage() {
+    let mut m = Monde::nouveau();
+
+    // Ouverture : rien avant elle ; le pseudo vient du coffre de profil, l'entrée d'annuaire est
+    // « trouvable », le défaut.
+    assert!(m.tels[A].m.profil().is_none() && m.tels[A].m.contacts().is_none());
+    for i in [A, B] {
+        assert_eq!(m.ouvrir(i), Ok(()));
+        let x = &m.tels[i];
+        assert!(m.srv.fiches.contains_key(x.pseudo));
+        assert_eq!(x.prive().niveau, Some(Niveau::Trouvable));
+        let rangs = ["profil lu", "privé lu", "privé écrit", "directory/entry"].map(|q| x.rang(q));
+        assert!(rangs.is_sorted(), "{:?}", x.journal);
+        // Identité et KeyPackages gardés sur l'appareil ; numéros des coffres retenus.
+        assert!(x.etat.is_some() && x.vus == [x.profil.0, x.prive.0]);
+        assert!(x.m.contacts().unwrap().conversations().is_some());
+        assert_eq!(m.ouvrir(i), Err(Erreur::EnCours));
+    }
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+
+    // Recherche : par des jetons anonymes, réserve gardée sur l'appareil.
+    assert!(m.chercher(B, "personne").is_none());
+    let a = m.chercher(B, "alice").expect("alice");
+    assert_eq!((a.fiche.ik, a.pseudo.as_deref()), (ika, Some("alice")));
+    assert!(!m.srv.depenses.is_empty() && m.tels[B].jetons.is_some());
+
+    // Demande : conversation gardée avant d'être déposée ; rien chez A avant sa relève.
+    let message = "Salut, c'est Bob".to_owned();
+    let demander = |demande| contacts::Evenement::Demander {
+        demande,
+        a,
+        message,
+    };
+    assert_eq!(m.fin(B, demander), Ok(()));
+    assert!(m.tels[B].rang("rangé") < m.tels[B].rang(DEPOT));
+    assert_eq!(m.tels[B].prive().conversations.len(), 1);
+    assert!(m.tels[B].prive().contacts.is_empty() && m.tels[A].recus.is_empty());
+    assert_eq!(
+        m.ecrire(B, A, "trop tôt"),
+        Err(conversations::Erreur::NonAcceptee)
+    );
+
+    // Relève et acceptation : contact des deux côtés, même code de sécurité.
+    let demande = m.contacts(A, |demande| contacts::Evenement::Relever { demande });
+    let l = m.tels[A].relevees.remove(&demande).unwrap();
+    assert_eq!(l.len(), 1);
+    assert_eq!(
+        (l[0].ik, l[0].pseudo.as_deref(), l[0].message.as_str()),
+        (ikb, Some("bob"), "Salut, c'est Bob")
+    );
+    let n = l[0].n;
+    assert_eq!(
+        m.fin(A, |demande| contacts::Evenement::Accepter { demande, n }),
+        Ok(())
+    );
+    for (i, ik, pseudo) in [(A, ikb, "bob"), (B, ika, "alice")] {
+        let p = m.tels[i].prive();
+        assert_eq!(p.contacts.len(), 1);
+        assert_eq!((*p.contacts[0].ik(), p.contacts[0].pseudo()), (ik, pseudo));
+        assert!(
+            m.tels[i]
+                .m
+                .contacts()
+                .unwrap()
+                .conversations()
+                .unwrap()
+                .avec(&ik)
+        );
+    }
+    let code = |i: usize, ik| m.tels[i].m.contacts().unwrap().code_securite(ik);
+    assert_eq!(code(A, &ikb).unwrap(), code(B, &ika).unwrap());
+
+    // Messages : remis une fois, dans les deux sens ; le serveur ne garde que du chiffré.
+    assert_eq!(m.ecrire(A, B, "bonjour Bob"), Ok(()));
+    assert_eq!(m.ecrire(B, A, "bonjour Alice"), Ok(()));
+    assert_eq!(m.tels[B].recus, [(ika, "bonjour Bob".to_owned())]);
+    assert_eq!(m.tels[A].recus, [(ikb, "bonjour Alice".to_owned())]);
+    assert!(!m.trames().is_empty());
+    for t in m.trames() {
+        assert!(!contient(t, b"bonjour") && !contient(t, b"alice") && !contient(t, b"bob"));
+    }
+
+    // Appel : B appelle, A sonne ; rien d'un appel n'est gardé par le serveur.
+    let (trames, volatiles) = (m.trames().len(), m.srv.volatiles);
+    assert_eq!(m.appeler(B, A), Ok(()));
+    assert_eq!(
+        [m.tels[A].son(), m.tels[B].son()],
+        [Some(Son::Entrant), Some(Son::Sortant)]
+    );
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::SansNous, Etat::Dans]);
+    assert!(m.srv.volatiles > volatiles && m.trames().len() == trames);
+    m.decrocher(A, B);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+    assert_eq!([m.tels[A].son(), m.tels[B].son()], [None, None]);
+    for i in [A, B] {
+        let pc = m.tels[i].pc();
+        // Identifiants du relais demandés par la machine ; direct : personne ne masque.
+        assert!(pc.distante && pc.direct && pc.candidats == 1 && pc.relais.starts_with("1:"));
+    }
+    assert_eq!(m.trames().len(), trames);
+    m.raccrocher(B, A);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Aucun; 2]);
+    for i in [A, B] {
+        assert!(m.tels[i].pc().fermee && m.tels[i].eteint() && m.tels[i].manques.is_empty());
+    }
+    // Sans réponse : appel manqué chez A, « absent » chez B.
+    assert_eq!(m.appeler(B, A), Ok(()));
+    m.avancer(appels::SONNERIE_MS);
+    assert_eq!(m.tels[A].manques, [ikb]);
+    let b = m.tels[B].m.appel(&ika, m.t).unwrap();
+    assert_eq!(
+        (b.etat, b.issue),
+        (Etat::Aucun, Some(appels::Issue::Absent))
+    );
+    assert_eq!([m.tels[A].son(), m.tels[B].son()], [None, None]);
+
+    // Blocage pendant un appel : chez A tout de suite, avant toute réponse de l'app.
+    assert_eq!(m.appeler(A, B), Ok(()));
+    m.decrocher(B, A);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+    let manques = m.tels[A].manques.len();
+    let bloquer = m.bloquer(A, B);
+    let demande = m.tels[A].demande;
+    let actions = m.brut(A, bloquer);
+    assert!(m.tels[A].m.appel(&ikb, m.t).is_none());
+    let ferme = |a: &Action| matches!(a, Action::Appels(appels::Action::Paire { quoi, .. }) if matches!(quoi, Paire::Fermer));
+    let lache = |a: &Action| matches!(a, Action::Appels(appels::Action::Lacher { .. }));
+    assert!(actions.iter().any(ferme) && actions.iter().any(lache));
+    m.faire(A, actions);
+    m.tourner();
+    assert_eq!(m.tels[A].convs.remove(&demande), Some(Ok(())));
+    // Chez A : bloqué au coffre, plus de contact, plus de conversation, plus rien de gardé.
+    let p = m.tels[A].prive();
+    assert_eq!(p.bloques, [ikb]);
+    assert!(p.contacts.is_empty() && p.conversations.is_empty() && m.tels[A].disque.is_empty());
+    assert_eq!(p.bloques_infos[0].nom, "Nom affiché");
+    // Chez B : « Tu as été bloqué », conversation effacée, appel arrêté, pas d'appel manqué.
+    let p = m.tels[B].prive();
+    assert_eq!(p.bloque_par, [ika]);
+    assert!(p.conversations.is_empty() && m.tels[B].disque.is_empty());
+    assert!(m.tels[B].m.appel(&ika, m.t).is_none());
+    assert!(m.tels[B].terminees.is_empty());
+    for i in [A, B] {
+        let x = &m.tels[i];
+        assert!(x.pc().fermee && x.eteint() && x.son().is_none());
+    }
+    assert_eq!(
+        (m.tels[A].manques.len(), m.tels[B].manques.len()),
+        (manques, 0)
+    );
+    // Plus rien ne passe de B à A : ni message, ni appel, ni demande.
+    let (volatiles, sons) = (m.srv.volatiles, m.tels[A].sons.len());
+    assert_eq!(
+        m.ecrire(B, A, "encore"),
+        Err(conversations::Erreur::ConversationInconnue)
+    );
+    assert_eq!(m.appeler(B, A), Ok(()));
+    m.avancer(60_000);
+    assert!(m.tels[B].m.appel(&ika, m.t).is_none() && m.tels[B].eteint());
+    assert_eq!((m.srv.volatiles, m.tels[A].sons.len()), (volatiles, sons));
+    let a = m.chercher(B, "alice").expect("alice");
+    let message = "Pourquoi ?".to_owned();
+    let demander = |demande| contacts::Evenement::Demander {
+        demande,
+        a,
+        message,
+    };
+    assert_eq!(m.fin(B, demander), Err(contacts::Erreur::BloquePar));
+    assert_eq!(m.tels[A].recus.len(), 1);
+}
+
+/// L'ouverture suit l'ordre : profil, coffre privé, inscription, conversations ; une étape
+/// ratée l'arrête, la refaire reprend.
+#[test]
+fn ouverture_dans_l_ordre_profil_coffre_prive_inscription_conversations() {
+    let mut m = Monde::contacts_faits();
+    let b = m.tels.pop().unwrap().relance();
+    m.tels.push(b);
+    // Hors ligne : le profil ne se lit pas, rien d'autre n'est tenté.
+    m.tels[B].profil_coupe = true;
+    let hors_ligne = Erreur::Profil(ErreurEcriture::Echec(Echec::HorsLigne));
+    assert_eq!(m.ouvrir(B), Err(hors_ligne));
+    assert_eq!(m.tels[B].journal, ["profil lu"]);
+    assert!(m.tels[B].m.profil().is_none() && m.tels[B].m.contacts().is_none());
+    m.tels[B].profil_coupe = false;
+    m.tels[B].journal.clear();
+    assert_eq!(m.ouvrir(B), Ok(()));
+    let x = &m.tels[B];
+    let rangs = ["profil lu", "privé lu", "directory/entry", "connecté"].map(|q| x.rang(q));
+    assert!(rangs.is_sorted(), "{:?}", x.journal);
+    assert_eq!(x.m.profil().unwrap().pseudo, "bob");
+    // Le niveau gardé au coffre est repris ; la conversation d'avant marche.
+    assert_eq!(x.prive().niveau, Some(Niveau::Trouvable));
+    assert_eq!(m.ecrire(B, A, "me revoilà"), Ok(()));
+    assert_eq!(m.tels[A].recus.len(), 1);
+}
+
+/// Le niveau choisi ensuite (« introuvable ») est celui de l'ouverture suivante.
+#[test]
+fn ouverture_au_niveau_garde_au_coffre() {
+    let mut m = Monde::nouveau();
+    assert_eq!(m.ouvrir(A), Ok(()));
+    let inscrire = |demande| contacts::Evenement::Inscrire {
+        demande,
+        niveau: Niveau::Code,
+        code: Some("4821".into()),
+    };
+    assert_eq!(m.fin(A, inscrire), Ok(()));
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    let p = m.tels[A].prive();
+    assert_eq!(
+        (p.niveau, p.code.as_deref()),
+        (Some(Niveau::Code), Some("4821"))
+    );
+    assert_eq!(m.srv.fiches["alice"].niveau, "code");
+}
+
+/// Un seul réveil pour tous les organes : la frappe d'une recherche (contacts), l'entretien des
+/// conversations et la sonnerie d'un appel sonnent chacun à leur heure.
+#[test]
+fn un_seul_reveil_chaque_organe_a_son_heure() {
+    let mut m = Monde::contacts_faits();
+    let ika = m.tels[A].ik();
+    assert!(m.tels[B].reveil.expect("réveil des conversations") > m.t + 300);
+    let debut = "ali".to_owned();
+    let demande = m.contacts(B, |demande| contacts::Evenement::Suggerer {
+        demande,
+        debut,
+    });
+    assert_eq!(m.tels[B].reveil, Some(m.t + 300), "le plus proche");
+    // Tant que l'échéance ne change pas, le réveil n'est pas redit.
+    m.tels[B].reveil = None;
+    assert_eq!(m.ecrire(B, A, "un mot"), Ok(()));
+    assert_eq!(m.tels[B].reveil, None);
+    m.tels[B].reveil = Some(m.t + 300);
+    assert_eq!(m.appeler(B, A), Ok(()));
+    m.avancer(299);
+    assert!(m.tels[B].suggestions.is_empty());
+    m.avancer(1);
+    assert_eq!(
+        m.tels[B].suggestions[&demande],
+        Some(vec!["alice".to_owned()])
+    );
+    // L'appel suit son cours pendant ce temps.
+    assert!(m.tels[B].m.appel(&ika, m.t).unwrap().appele);
+    m.avancer(appels::SONNERIE_MS);
+    assert!(!m.tels[B].m.appel(&ika, m.t).unwrap().appele);
+    // Une heure en avance : redemandée, rien d'autre.
+    let a = m.tels[B].reveil.expect("réveil");
+    m.tels[B].reveil = None;
+    let trames = m.trames().len();
+    m.ev(B, Evenement::Heure);
+    assert_eq!((m.tels[B].reveil, m.trames().len()), (Some(a), trames));
+    // Les conversations ont le leur : l'entretien passe.
+    m.avancer(3_660_000);
+    assert!(m.trames().len() > trames, "commit de l'entretien");
+}
+
+/// Arrière-plan, premier plan, retour du réseau : donnés aux organes.
+#[test]
+fn arriere_plan_premier_plan_reseau_revenu_distribues() {
+    let mut m = Monde::contacts_faits();
+    let lus = |m: &Monde| {
+        m.tels[A]
+            .journal
+            .iter()
+            .filter(|x| *x == "privé lu")
+            .count()
+    };
+    let avant = lus(&m);
+    m.ev(A, Evenement::ArrierePlan);
+    m.ev(A, Evenement::PremierPlan);
+    assert_eq!(lus(&m), avant + 1, "coffre privé relu au premier plan");
+    // Connexion perdue : au retour du réseau, reprise sans attendre.
+    let connexion = m.tels[A].connexion.take().unwrap();
+    let e = conversations::Evenement::Fermee {
+        connexion,
+        code: 1006,
+    };
+    m.ev(
+        A,
+        Evenement::Contacts(contacts::Evenement::Conversations(e)),
+    );
+    let avant = m.tels[A].connexions;
+    m.ev(A, Evenement::ReseauRevenu);
+    assert_eq!(m.tels[A].connexions, avant + 1);
+    assert_eq!(m.ecrire(B, A, "toujours là"), Ok(()));
+    assert_eq!(m.tels[A].recus.len(), 1);
+}
+
+/// Ce que l'app ne peut pas faire à la place de la machine : forger un message d'appel, fermer
+/// un organe seul, envoyer un message d'appel par les conversations.
+#[test]
+fn evenements_reserves_a_la_machine_refuses() {
+    let mut m = Monde::contacts_faits();
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    let sonne = || {
+        Box::new(Message::AppelSonne {
+            appel: [5; 16],
+            video: false,
+            pour: vec![0, 1],
+        })
+    };
+    let message = sonne();
+    let forge = appels::Evenement::Recu { ik: ikb, message };
+    m.appels(A, forge);
+    m.appels(A, appels::Evenement::Oublier { ik: ikb });
+    m.appels(A, appels::Evenement::Fermer);
+    assert!(m.tels[A].sons.is_empty() && m.tels[A].m.appel(&ikb, m.t).is_none());
+    let volatiles = m.srv.volatiles;
+    let demande = m.numero(A);
+    let e = conversations::Evenement::SignalerAppel {
+        demande,
+        ik: ikb,
+        message: sonne(),
+    };
+    m.ev(
+        A,
+        Evenement::Contacts(contacts::Evenement::Conversations(e)),
+    );
+    assert_eq!(m.srv.volatiles, volatiles);
+    assert!(m.tels[B].sons.is_empty() && m.tels[A].convs.is_empty());
+    for e in [contacts::Evenement::Fermer, contacts::Evenement::Heure] {
+        m.ev(A, Evenement::Contacts(e));
+    }
+    m.ev(
+        A,
+        Evenement::Contacts(contacts::Evenement::Conversations(
+            conversations::Evenement::Fermer,
+        )),
+    );
+    m.ev(A, Evenement::Profil(profil::Evenement::Fermer));
+    assert!(m.tels[A].m.profil().is_some() && m.tels[A].connexion.is_some());
+    // Tout marche encore : message, appel, profil.
+    assert_eq!(m.ecrire(A, B, "encore là"), Ok(()));
+    assert_eq!(m.appeler(A, B), Ok(()));
+    assert_eq!(m.tels[B].son(), Some(Son::Entrant));
+    let demande = m.numero(A);
+    let quoi = Changement::Langue(Langue::En);
+    m.ev(
+        A,
+        Evenement::Profil(profil::Evenement::Changer { demande, quoi }),
+    );
+    assert_eq!(m.tels[A].faits[&demande], Ok(()));
+    assert_eq!(m.tels[A].m.profil().unwrap().langue, Langue::En);
+    assert!(m.tels[B].m.appel(&ika, m.t).is_some());
+}
+
+/// Blocage en cours (l'enregistrement de l'appareil pas encore écrit) : un appel du bloqué qui
+/// arrive à ce moment ne sonne pas.
+#[test]
+fn appel_du_bloque_arrive_pendant_le_blocage_ne_sonne_pas() {
+    let mut m = Monde::contacts_faits();
+    m.tels[A].tenir_etat = true;
+    let bloquer = m.bloquer(A, B);
+    let demande = m.tels[A].demande;
+    m.ev(A, bloquer);
+    assert_eq!(m.tels[A].etats_tenus.len(), 1);
+    assert_eq!(m.appeler(B, A), Ok(()));
+    assert!(m.srv.volatiles > 0, "le serveur relaie encore");
+    assert!(m.tels[A].sons.is_empty() && m.tels[A].manques.is_empty());
+    assert_eq!(m.etat(A, B), Etat::Aucun);
+    // Le blocage se termine.
+    m.tels[A].tenir_etat = false;
+    let (ecriture, octets) = m.tels[A].etats_tenus.remove(0);
+    m.tels[A].etat = Some(octets);
+    let ok = true;
+    let e = contacts::Evenement::AppareilRange { ecriture, ok };
+    m.ev(A, Evenement::Contacts(e));
+    assert_eq!(m.tels[A].convs.remove(&demande), Some(Ok(())));
+    m.avancer(120_000);
+    assert!(m.tels[A].sons.is_empty() && m.tels[A].manques.is_empty());
+    assert!(m.tels[B].m.appel(&m.tels[A].ik(), m.t).is_none() && m.tels[B].eteint());
+}
+
+/// La conversation d'un appel en cours disparaît sans annonce (boîte purgée) : au réabonnement,
+/// « Conversation terminée », et l'appel s'arrête.
+#[test]
+fn conversation_terminee_pendant_un_appel_l_appel_s_arrete() {
+    let mut m = Monde::en_appel();
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    m.srv.boites.clear();
+    m.srv.abonnes.clear();
+    let connexion = m.tels[B].connexion.take().unwrap();
+    let e = conversations::Evenement::Fermee {
+        connexion,
+        code: 1006,
+    };
+    m.ev(
+        B,
+        Evenement::Contacts(contacts::Evenement::Conversations(e)),
+    );
+    assert_eq!(m.etat(B, A), Etat::Dans);
+    m.ev(B, Evenement::ReseauRevenu);
+    assert_eq!(m.tels[B].terminees, [ika]);
+    assert!(m.tels[B].m.appel(&ika, m.t).is_none());
+    assert!(m.tels[B].pc().fermee && m.tels[B].eteint() && m.tels[B].manques.is_empty());
+    assert!(m.tels[B].prive().bloque_par.is_empty());
+    // A, sans nouvelle : l'autre est retiré, puis A raccroche.
+    assert_eq!(
+        m.tels[A].m.appel(&ikb, m.t).map(|v| v.etat),
+        Some(Etat::Dans)
+    );
+}
+
+/// « Se déconnecter » : appel raccroché, connexion fermée, plus rien dans la machine, plus rien
+/// n'est traité.
+#[test]
+fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
+    let mut m = Monde::en_appel();
+    let ikb = m.tels[B].ik();
+    let (lies, connexion) = (m.tels[A].pc().n, m.tels[A].connexion);
+    assert!(connexion.is_some());
+    m.ev(A, Evenement::Fermer);
+    let a = &m.tels[A];
+    assert!(a.m.profil().is_none() && a.m.contacts().is_none());
+    assert!(a.m.appel(&ikb, m.t).is_none());
+    assert!(a.pc().n == lies && a.pc().fermee && a.eteint() && a.connexion.is_none());
+    // Ce que l'app garde encore, à effacer par elle.
+    assert!(a.etat.is_some() && !a.disque.is_empty() && a.jetons.is_some() && a.vus[1] > 0);
+    // Plus rien n'est traité.
+    let reveil = m.tels[A].reveil;
+    m.tels[A].journal.clear();
+    let ik = ikb;
+    let evenements = [
+        Evenement::Heure,
+        Evenement::PremierPlan,
+        Evenement::ReseauRevenu,
+        Evenement::Contacts(contacts::Evenement::Relever { demande: 99 }),
+        Evenement::Profil(profil::Evenement::Relire { demande: 99 }),
+        Evenement::Appels(appels::Evenement::Raccrocher { ik }),
+    ];
+    for e in evenements {
+        assert!(m.brut(A, e).is_empty());
+    }
+    assert_eq!(m.ouvrir(A), Err(Erreur::Ferme));
+    assert!(m.tels[A].journal.is_empty() && m.tels[A].reveil == reveil);
+    // L'autre nous retire faute de présence, puis raccroche.
+    m.avancer(appels::PRESENCE_PERDUE_MS + appels::SEUL_MS + 10_000);
+    assert_eq!(m.etat(B, A), Etat::Aucun);
+    assert!(m.tels[B].eteint());
+}
+
+/// Compte dont les coffres n'ont jamais été écrits : ouvert sans rien lire, le pseudo est celui
+/// du profil donné ; « Se déconnecter » pendant l'ouverture la finit.
+#[test]
+fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
+    let ouverture = || Ouverture {
+        profil: Coffre::creer(Tel::profil_neuf("alice")),
+        prive: Coffre::creer(Prive::default()),
+        appareil: None,
+        compte: "empreinte-alice".to_owned(),
+        enregistrements: Vec::new(),
+        hote: HOTE.to_owned(),
+        jetons: None,
+    };
+    let mut m = Monde::nouveau();
+    m.tels[A].m = App::nouvelle(ouverture());
+    m.tels[A].prive = (0, Vec::new());
+    assert_eq!(m.ouvrir(A), Ok(()));
+    let lu = |x: &String| x == "profil lu" || x == "privé lu";
+    assert!(!m.tels[A].journal.iter().any(lu));
+    assert!(m.srv.fiches.contains_key("alice"));
+
+    let mut m = Monde::nouveau();
+    m.tels[A].m = App::nouvelle(ouverture());
+    m.tels[A].prive = (0, Vec::new());
+    let demande = m.numero(A);
+    let actions = m.brut(A, Evenement::Ouvrir { demande });
+    assert!(!actions.is_empty());
+    assert_eq!(m.ouvrir(A), Err(Erreur::EnCours));
+    m.ev(A, Evenement::Fermer);
+    m.faire(A, actions);
+    m.tourner();
+    assert_eq!(m.tels[A].ouvertes[&demande], Err(Erreur::Ferme));
+    assert!(m.srv.fiches.is_empty());
+}
+
+/// Conversations arrêtées (enregistrement écrit par un autre exemplaire de l'app) : leur réveil
+/// passé n'est pas redit sans fin.
+#[test]
+fn conversations_arretees_plus_de_reveil_perime() {
+    let mut m = Monde::contacts_faits();
+    m.tels[A].conflit = true;
+    assert!(m.ecrire(A, B, "trop tard").is_err());
+    m.avancer(2 * 3_600_000);
+    assert!(m.tels[A].reveil.is_none_or(|a| a > m.t));
+}

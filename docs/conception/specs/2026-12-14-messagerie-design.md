@@ -266,6 +266,13 @@ sans erreur (20 décembre, revue Privixa).
   langue, thème et verrou d'ouverture s'écrivent par des changements nommés, chacun sur son champ, rejoués
   après un conflit comme pour le coffre privé. Le changement de pseudo n'y est pas : à concevoir (validation
   par le serveur, puis coffre de profil et entrée d'annuaire).
+- **Moteur des apps : machine de tête** (25 décembre 2026, `engine/messagerie/src/app.rs`). Les apps appellent
+  une seule machine, qui ouvre le compte dans l'ordre (coffre de profil, coffre privé, inscription à l'annuaire,
+  conversations, appels) : le pseudo vient du coffre de profil, le niveau et le code du coffre privé
+  (« trouvable » pour un compte qui n'a encore rien choisi), l'inscription est refaite à chaque ouverture, comme
+  le site à chaque chargement. « Se déconnecter » : le moteur lâche tout ce qu'il tient ; ce qui est gardé sur
+  l'appareil (enregistrements, réserve de jetons, numéros des coffres, copie du verrou) est effacé par l'app,
+  ce que le moteur ne peut pas vérifier. Limites : `engine/messagerie/README.md`, « Sixième tranche, part 2 ».
 - Pseudo libéré (compte supprimé, effacé après 13 mois sans usage, ou pseudo changé) : repris au plus tôt 30 jours
   après (anti-usurpation), sosies compris, par personne, pas même son ancien titulaire (il suffit d'attendre ; pas de
   lien gardé entre le compte et son ancien pseudo). Pas après un bannissement (D42-61 : le pseudo exact reste pris,

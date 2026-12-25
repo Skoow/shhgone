@@ -1252,6 +1252,11 @@ impl Appels {
         }
     }
 
+    /// Contacts avec qui un appel est connu.
+    pub fn avec(&self) -> impl Iterator<Item = &Ik> {
+        self.appels.keys()
+    }
+
     /// Appel avec `ik` à l'heure `t` (horloge monotone), s'il y en a eu un.
     pub fn de(&self, ik: &Ik, t: u64) -> Option<Vue> {
         self.appels.get(ik).map(|a| a.vue(t))
