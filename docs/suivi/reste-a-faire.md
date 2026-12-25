@@ -125,6 +125,10 @@ DNS
 - DKIM des alertes et enregistrement CAA lié au compte ACME (README §1 et §4 ; journal §2).
 
 Juridique
+- Textes de l'app (`docs/juridique/app-conditions-projet.md`, `app-confidentialite-projet.md`), à relire par un juriste ; lever
+  chaque `[À CONFIRMER]` avant publication. D'abord la question du décret 2021-1362 : elle décide de la promesse sur l'adresse IP.
+- Registre et AIPD à refaire pour l'app (notifications par Apple et Google, messages signalés lisibles, contrôle de l'app).
+- À vérifier avant toute vente : rétractation en ligne (ordonnance 2026-2), absente de `avant-la-vente.md`.
 - Mentions légales complètes et emplacements `[À COMPLÉTER]` (`docs/juridique/avant-la-vente.md`).
 - Nom et pays du stockage des sauvegardes dans `docs/juridique/registre-traitements.md` (T8).
 - Relecture par un juriste : conditions, confidentialité, page Signaler, bannissement, renonciation à la rétractation,
@@ -149,6 +153,8 @@ Contradictions entre documents
 - « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
 
 Questions ouvertes
+- Phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un message
+  signalé ; « Notes pour moi » gardées jusqu'à suppression ou 7 jours ; compte de 15 à 17 ans trouvable au départ ou non.
 - Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).
 - « Enregistrer » une photo reçue : à confirmer (journal, 22 décembre, sixième retour et relevé des écarts).
 - « Hors ligne » après 7 jours sans connexion : proposé (journal, 22 décembre, troisième retour).

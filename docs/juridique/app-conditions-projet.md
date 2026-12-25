@@ -1,0 +1,268 @@
+# Conditions d'utilisation de l'app Shhgone
+
+> **Projet, à relire par un juriste, non publié.** Rédigé le 25 décembre 2026. Il concerne l'app de messagerie (iPhone et
+> Android), pas le site actuel. L'app n'existe pas encore : ce texte suit sa conception. Chaque promesse est à revérifier
+> dans l'app finie avant publication.
+>
+> `[À COMPLÉTER]` : information que l'éditeur doit fournir. `[À CONFIRMER : …]` : point pas encore décidé ou pas encore
+> prouvé dans l'app. Aucun des deux ne doit rester dans le texte publié.
+
+Date de mise à jour : [À COMPLÉTER]
+
+## L'essentiel
+
+- Il faut avoir 15 ans ou plus.
+- Tes messages sont chiffrés entre les téléphones : nous ne pouvons pas les lire. Seule exception : ceux que quelqu'un
+  choisit de nous envoyer pour signaler un abus.
+- Rien d'illégal, ni harcèlement, ni usurpation.
+- Sans ta passkey ni ta clé de récupération, ton compte est perdu. Nous ne pouvons pas te le rendre.
+- Un compte qui n'est plus utilisé est effacé entre 13 et 14 mois après la dernière connexion.
+
+Ce résumé t'aide à lire. Le texte complet ci-dessous fait foi.
+
+## 1. Qui nous sommes
+
+- Éditeur : [À COMPLÉTER : nom et prénom, suivis de « EI »]
+- Adresse : [À COMPLÉTER]
+- Téléphone : [À COMPLÉTER]
+- Immatriculation (SIREN, registre) : [À COMPLÉTER]
+- Directeur de la publication : [À COMPLÉTER]
+- Hébergeur : OVH SAS, 2 rue Kellermann, 59100 Roubaix, France, +33 9 72 10 10 07
+- Nous écrire, pour toi comme pour les autorités : contact@shhgone.com, en français ou en anglais. Une personne lit chaque
+  message.
+
+## 2. Ce que fait l'app
+
+Shhgone sert à échanger avec des personnes que tu choisis : messages, photos, fichiers, vocaux, groupes et appels. Tu crées
+un compte sans numéro de téléphone ni adresse e-mail.
+
+En cochant la case à la création du compte, tu acceptes ces conditions. Elles forment le contrat entre toi et nous.
+
+## 3. Ton âge
+
+Tu dois avoir **15 ans ou plus**. Tu nous le dis en cochant une case. Nous ne demandons pas de pièce d'identité, donc nous ne
+pouvons pas vérifier. Si nous apprenons qu'un compte appartient à une personne de moins de 15 ans, nous le supprimons.
+
+Si tu as moins de 18 ans, parle de ces conditions avec un parent ou la personne qui a autorité sur toi. Demande-lui son
+accord avant tout achat. `[À CONFIRMER : juriste, voir les points à trancher]`
+
+## 4. Ton compte
+
+- Ton compte s'ouvre avec une **passkey** (visage, empreinte ou code de ton téléphone) ou avec ta **clé de récupération**.
+- Note ta clé de récupération et range-la à l'abri. Qui la lit peut prendre ton compte.
+- **Sans passkey ni clé de récupération, ton compte est perdu.** Nous n'avons pas de double.
+- Un compte s'utilise sur un seul téléphone à la fois. Tes discussions ne te suivent pas quand tu récupères ton compte
+  ailleurs. `[À CONFIRMER : transfert des messages encore présents, de l'ancien au nouveau téléphone]`
+- Protège ton téléphone par un code. Qui connaît ce code peut aussi ouvrir l'app.
+- L'app demande un téléphone récent et une version à jour. Sur Android, il faut les services Google.
+- L'app officielle seulement : une version modifiée peut être refusée.
+
+Tu peux avoir plusieurs identités dans ton compte. Tes contacts ne sont pas prévenus qu'elles vont ensemble. Nous, nous
+savons qu'elles tiennent au même compte. Ces conditions s'appliquent à toutes.
+
+## 5. Tes messages s'effacent
+
+Tes messages ne sont pas faits pour être gardés. Enregistre ailleurs ce que tu ne veux pas perdre.
+
+- Tu choisis la durée : dès la lecture, 1 heure, 1 jour ou 7 jours. Un message pas ouvert est effacé au bout de 7 jours.
+  Seule exception : ton propre téléphone peut garder 24 heures de plus un message resté sans lecture, pour te proposer de
+  le renvoyer.
+- Notre serveur garde un message chiffré le temps que le téléphone de l'autre le reçoive, **7 jours au plus**.
+- Il garde un fichier chiffré **24 heures au plus**.
+- Une vidéo ou un document s'efface dès que tu l'as vu ou enregistré. `[À CONFIRMER : pas encore codé]`
+- « Notes pour moi » : `[À CONFIRMER : durée, les documents du projet se contredisent]`.
+- Un message ou un fichier arrivé à sa fin ne peut pas être retrouvé, même par nous.
+
+**Bloquer quelqu'un** efface la discussion chez vous deux. Si tu veux garder une preuve ou nous signaler un message, fais-le
+**avant** de bloquer. La personne bloquée peut voir qu'elle l'a été.
+
+**« Tout effacer »** supprime tes conversations sur ton téléphone, demande l'effacement chez les autres de ce que tu as
+envoyé et te fait quitter tes groupes. Ton compte et tes contacts restent. C'est sans retour.
+
+## 6. Ce que l'app ne peut pas garantir
+
+Aucune app ne protège de tout. Voici ses limites :
+
+- **Une copie reste possible.** La personne à qui tu écris peut photographier son écran avec un autre appareil. Le blocage
+  ou la détection des captures ne marche pas partout.
+- **L'effacement chez l'autre dépend de son téléphone.** Éteint ou sans réseau, il n'efface qu'une fois rallumé, reconnecté
+  et l'app relancée. Une app modifiée peut ne pas obéir.
+- **Supprimer l'app n'efface rien chez les autres.** Leurs copies partent à la fin de la durée choisie.
+- **Un message protégé par un code** arrête quelqu'un qui tient le téléphone, pas un spécialiste avec des outils.
+- **Une coche ou une photo « Prise à l'instant » sont des indices, pas des preuves.** N'importe qui peut choisir un nom
+  affiché qui n'est pas le sien. Vérifie la personne par un autre moyen avant de lui confier quelque chose d'important.
+- **Une notification ou un appel peut arriver en retard ou pas du tout** : téléphone éteint, sans réseau, ou app arrêtée par
+  le téléphone.
+
+**En cas de danger, appelle les secours : 112** (114 par SMS si tu ne peux pas parler ou entendre, en France). L'appel à
+l'aide, le partage de position et le rendez-vous sûr préviennent tes proches. Ils ne préviennent pas les secours et peuvent
+échouer. `[À CONFIRMER : fonctions gardées à la sortie]`
+
+## 7. Ce qui est interdit
+
+Tu es responsable de ce que tu envoies. Il est interdit d'utiliser Shhgone pour :
+
+- produire, demander, envoyer ou garder un contenu d'**abus ou d'exploitation sexuels d'enfants**, ou solliciter un mineur à
+  des fins sexuelles : tolérance zéro ;
+- faire l'apologie du terrorisme ou y provoquer ; inciter à la haine ou à la violence ;
+- diffuser une image intime sans l'accord de la personne ;
+- harceler, menacer, faire chanter, escroquer ou te faire passer pour quelqu'un d'autre ;
+- suivre ou surveiller une personne sans son accord ;
+- envoyer un logiciel malveillant ou un faux site ;
+- partager ce que tu n'as pas le droit de partager (droit d'auteur, vie privée) ;
+- envoyer des messages en masse, créer des comptes par robot ou contourner les limites de l'app.
+
+Tu peux étudier le code et nous signaler une faille : c'est utile et bienvenu, sans toucher aux données des autres.
+
+## 8. Signaler et bloquer
+
+- **Bloquer** : à tout moment, sans nous demander.
+- **Signaler** : tu choisis les messages à nous envoyer. Eux seuls nous arrivent, **lisibles**, avec le nom de compte de la
+  personne, un code qui désigne son compte et le motif. Tu confirmes avant l'envoi. Nous ne voyons rien d'autre de la
+  discussion.
+- **Par écrit** : contact@shhgone.com, même sans compte. Dis-nous ce qui te paraît illégal, pourquoi, et le nom de compte en
+  cause. N'envoie **jamais** d'image d'abus sexuel d'enfant : décris-la seulement.
+- En France, tu peux aussi prévenir la police : internet-signalement.gouv.fr (PHAROS) ou le 17.
+
+Nous accusons réception quand tu nous laisses un moyen de te répondre. Une personne examine le signalement, jamais un robot
+seul. Nous te disons ensuite ce que nous avons décidé et comment contester.
+`[À CONFIRMER : comment répondre à un signalement fait dans l'app, sans e-mail]`
+
+Un message signalé n'est pas une preuve certaine : il peut avoir été modifié avant l'envoi. Nous en tenons compte.
+
+## 9. Ce que nous pouvons faire
+
+Nous ne lisons pas tes discussions et aucun outil automatique ne les analyse. Sans signalement, nous ne savons pas ce qui
+s'y dit. Nous agissons après un signalement ou sur demande légale d'une autorité.
+
+Si tu ne respectes pas ces conditions, nous pouvons, selon la gravité :
+
+- retirer ton nom de compte de la recherche ;
+- **bannir** ton compte : il est supprimé, et ses passkeys et son nom de compte exact ne peuvent plus servir. Un bannissement
+  n'a pas de date de fin ; nous pouvons le lever.
+
+Nous ne pouvons pas effacer un message déjà reçu sur le téléphone d'une autre personne.
+
+Nous t'expliquons notre décision quand nous avons un moyen de te joindre, sauf si la loi l'interdit.
+`[À CONFIRMER : motif affiché dans l'app]` Tu peux la contester à contact@shhgone.com : une personne la réexamine.
+
+Si nous apprenons un fait qui fait craindre une infraction menaçant la vie ou la sécurité de quelqu'un, nous prévenons les
+autorités, comme la loi l'exige.
+
+## 10. Quitter Shhgone
+
+- Tu peux supprimer ton compte quand tu veux, dans l'app ou depuis la page de secours du site. C'est immédiat sur notre
+  serveur. Une copie chiffrée peut rester 30 jours dans nos sauvegardes (voir Confidentialité).
+- Les messages déjà reçus par les autres partent à la fin de leur durée.
+- **Se déconnecter** ne supprime pas ton compte. Tes conversations restent sur le téléphone, chiffrées, jusqu'à ton retour.
+  `[À CONFIRMER : conception à valider]`
+- **Supprimer l'app** ne supprime pas ton compte non plus.
+- Sans connexion, ton compte est effacé entre 13 et 14 mois après la dernière.
+- Ton ancien nom de compte reste réservé 30 jours, pour que personne ne le prenne aussitôt.
+
+Si nous fermons le service, nous te prévenons dans l'app à l'avance. `[À CONFIRMER : durée du préavis]`
+
+## 11. Prix
+
+L'app est gratuite. Tout ce qui protège ta vie privée le reste.
+
+> **Partie à ajouter seulement si une offre payante est ouverte**, et à réécrire avec le juriste. Rien n'est vendu
+> aujourd'hui.
+>
+> - Vendeur : [À COMPLÉTER]. Contenu, durée et prix, taxes comprises : [À COMPLÉTER], affichés avant l'achat.
+> - Un achat donne une seule période, sans renouvellement automatique. `[À CONFIRMER : offre définitive]`
+> - Dans l'app, le paiement passe par Apple ou Google, selon leurs règles.
+> - Droit de rétractation : 14 jours, sauf si une exception prévue par la loi s'applique. `[À CONFIRMER : juriste]`
+> - Garantie légale de conformité pendant toute la durée de l'offre.
+> - Médiateur de la consommation : [À COMPLÉTER : nom, adresse, site]
+
+## 12. Disponibilité et responsabilité
+
+Nous faisons de notre mieux pour que l'app marche, mais elle peut s'arrêter : panne, entretien, attaque. Un message en attente
+peut alors être perdu. Les messages en attente ne sont pas sauvegardés, exprès.
+
+Dans les limites de la loi, nous ne répondons pas de ce que les autres t'envoient, ni d'un message effacé selon la durée
+choisie. **Rien ici ne retire les droits que la loi te donne**, surtout comme consommateur, ni notre responsabilité quand la
+loi interdit de l'écarter.
+
+## 13. Tes contenus et notre code
+
+Ce que tu écris et envoies reste à toi. Nous n'avons aucun droit dessus. Le code de Shhgone est public, sous licence
+AGPL-3.0. Le nom et le logo appartiennent à l'éditeur.
+
+## 14. Changements
+
+Si nous changeons une règle importante, nous te prévenons dans l'app avant qu'elle s'applique.
+`[À CONFIRMER : délai et écran]` Si tu n'es pas d'accord, tu peux supprimer ton compte.
+
+## 15. Loi applicable
+
+Le droit français s'applique. Si tu vis dans un autre pays, tu gardes la protection obligatoire de ta loi. En cas de
+désaccord, écris-nous d'abord : contact@shhgone.com. Sinon, tu peux saisir le tribunal compétent selon la loi.
+
+---
+
+# Points à trancher avec le juriste
+
+Cette partie n'est pas publiée. **Lu** : texte lu le 25 décembre 2026 sur EUR-Lex ou sur le site d'Apple. **À vérifier** :
+Légifrance et l'aide de Google n'étaient pas accessibles ; l'information vient de sources secondaires ou de documents du
+projet.
+
+1. **Âge minimum (gravité élevée).** 15 ans, une case, aucun contrôle (décision du propriétaire).
+   - RGPD, art. 8 (lu) : 16 ans par défaut, 13 au plus bas selon les pays ; il ne vise que les traitements fondés sur le
+     **consentement**. France : 15 ans, loi Informatique et Libertés, art. 45 (à vérifier). Notre base est le contrat :
+     15 ans suffit-il ? Et dans les pays de l'Union qui ont gardé 16 ans ?
+   - La loi d'août 2026 sur les mineurs et les réseaux sociaux : l'interdiction aux moins de 15 ans aurait été censurée
+     (Conseil constitutionnel, n° 2026-911 DC, 14 août 2026), et un nouveau texte serait en préparation (à vérifier). Une
+     messagerie privée serait-elle visée ?
+2. **Mineurs de 15 à 17 ans (gravité élevée).** Peuvent-ils accepter seuls ce contrat gratuit (Code civil, incapacité du
+   mineur, à vérifier) ? Achat : accord parental ? Quelles protections par défaut ? DSA, art. 14 § 3 (lu) : conditions
+   compréhensibles pour les mineurs si le service leur est surtout destiné ou est surtout utilisé par eux.
+3. **Une seule case pour l'âge et les conditions.** Est-ce valable, ou faut-il deux gestes ? La confidentialité s'informe,
+   elle ne « s'accepte » pas : la case n'en parle pas, un lien suffit-il à cet écran ?
+4. **DSA (règlement 2022/2065) alors que rien n'est lisible (gravité élevée).**
+   - Qualification : service d'hébergement et non plateforme, la messagerie s'adressant à un nombre fini de personnes
+     (considérant 14, lu). Les groupes de 200, les liens d'invitation et l'annuaire des noms y changent-ils quelque chose ?
+   - Aucune obligation générale de surveillance (art. 8, lu).
+   - Restent : points de contact (11, 12), modération décrite (14), signalement (16), motifs (17), menace pour la vie (18).
+     Rapport annuel (15) : dispense des micro et petites entreprises (lu).
+   - Art. 16 demande l'emplacement exact du contenu : que mettre, quand il n'a pas d'adresse et n'est lisible que chez les
+     membres ? Comment accuser réception et informer sans e-mail ? Et motiver un bannissement, le compte étant effacé ?
+   - Une fois le message signalé connu, « agir promptement » (art. 6, lu) : bannir suffit-il, faute de pouvoir effacer ?
+5. **Messages signalés.** Ils sont lisibles et concernent une autre personne qui n'a pas donné son accord : base légale,
+   durée, accès, information de cette personne. Contenu d'abus sexuel d'enfant reçu ainsi : que garder, à qui transmettre,
+   sans commettre nous-mêmes l'infraction de détention ?
+6. **LCEN.** Identité complète de l'éditeur (art. 1-1, à vérifier) : un entrepreneur individuel ne peut pas rester masqué.
+   Obligations des hébergeurs (art. 6) et retrait sur demande de l'autorité (art. 6-1) : que faire quand le contenu est
+   introuvable pour nous ?
+7. **Décret 2021-1362, données d'identification et de connexion (gravité élevée).** Voir le point 1 du projet de
+   confidentialité. Il décide de la promesse sur l'adresse IP.
+8. **Règle de messagerie en plus de celle d'hébergeur.** Une messagerie est aussi un service de communications
+   interpersonnelles (directive 2018/1972) : secret des communications, déclaration, CPCE L34-1 ? À vérifier.
+9. **Cryptologie, ANSSI (gravité moyenne).** Déclaration avant de fournir l'app (LCEN art. 30 et 31, décret 2007-663) : délai
+   exact, classement « grand public », fourniture depuis les magasins d'Apple et de Google, exportation. À vérifier.
+   Formulaire : demarche.numerique.gouv.fr, « déclaration relative à un moyen de cryptologie ».
+10. **Apple, règle 1.2 (lu).** Pour les contenus d'utilisateurs : filtrer, signaler et répondre vite, bloquer, publier un
+    contact. Le **filtre est impossible** sur des messages chiffrés : préparer la réponse à Apple. La règle écarte aussi le
+    « chat anonyme ou au hasard » : l'app ne met en relation que par demande acceptée, à dire ainsi. Règle 5.1.1 (lu) :
+    suppression du compte dans l'app et lien vers la confidentialité. Achats dans l'app : règle 3.1.1.
+11. **Google Play (à vérifier, page non accessible).** Conditions acceptées avant tout envoi, signalement et blocage dans
+    l'app, règle de protection des enfants publiée et contact désigné, suppression du compte aussi depuis le web.
+12. **Rétractation, si offre payante (gravité élevée).**
+    - 14 jours (directive 2011/83, art. 9, lu). L'exception du contenu numérique (art. 16 m, lu ; L221-28 13°, à vérifier)
+      demande un accord exprès **et** la reconnaissance de la perte du droit. L'offre est-elle un « contenu » ou un
+      « service » numérique ? Un service suit d'autres règles.
+    - Sans l'information ou la confirmation exigée, le consommateur peut ne rien devoir (art. 14 § 4, lu).
+    - Un moyen de se rétracter en ligne serait obligatoire depuis le 19 juin 2026 (ordonnance 2026-2, décret 2026-3,
+      L221-21, D221-5, à vérifier). `avant-la-vente.md` n'en parle pas.
+    - Dans l'app, qui vend et qui rembourse : nous, Apple ou Google ?
+    - Compte banni ou supprimé avec une offre en cours : la perte sans remboursement est-elle une clause abusive ?
+13. **Bannissement sans date de fin.** Durée de conservation à justifier (RGPD art. 5) et recours réel : aucun outil ne
+    retrouve encore un bannissement à partir du nom donné par la personne.
+14. **Blocage qui efface les preuves.** Celui qui menace puis bloque efface ses menaces chez sa victime (limite acceptée par
+    le propriétaire). Risque de reproche ? L'avertissement avant de bloquer ne protège que la personne qui bloque.
+15. **« Tout effacer ».** À présenter contre un voleur ou un proche violent, jamais contre une autorité (décision du
+    propriétaire). Une phrase est-elle utile sur l'effacement pendant une enquête ?
+16. **Position, Famille, rendez-vous sûr.** Risque de surveillance d'un proche ; responsabilité si l'alerte ne part pas.
+17. **Langue et preuve.** Quelle version de quelles conditions a été acceptée ? Rien ne prévoit de le garder. Une date au
+    jour et un numéro de version suffiraient (donnée nouvelle à inscrire au registre).
