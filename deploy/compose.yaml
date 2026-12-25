@@ -84,12 +84,13 @@ services:
       SHH_STORAGE_MAX: ${SHH_STORAGE_MAX:-214748364800}
       SHH_SHARE_EGRESS_MAX: ${SHH_SHARE_EGRESS_MAX:-}
       SHH_GRATUIT_PART: ${SHH_GRATUIT_PART:-50}
-      # Salon (spec §39) : ACTIVÉ et OUVERT AU PUBLIC dès le premier déploiement (le compte
-      # l'exige). Risque assumé : ouvert sans l'avis du juriste sur l'hébergement des
-      # conversations (Q-SAL8, §39.7). Le couper : "0" ici.
+      # Salon (spec §39) : ACTIVÉ et OUVERT AU PUBLIC dès le premier déploiement. Risque assumé :
+      # ouvert sans l'avis du juriste sur l'hébergement des conversations (Q-SAL8, §39.7). Le
+      # couper : "0" ici ET la ligne SHH_SALONS_CLE_FILE ôtée (le serveur refuse cette clé sans
+      # salon) ; le compte, la messagerie et les appels restent servis (README §10).
       SHH_SALONS: "1"
-      # Origine publique du site, comparée à l'en-tête Origin du WebSocket et copiée dans la CSP.
-      # Vérifiée même salon coupé : une valeur refusée (majuscules dans SHH_DOMAIN, par exemple)
+      # Origine publique du site, comparée à l'en-tête Origin du WebSocket (salon, messagerie) et
+      # copiée dans la CSP ; exigée par le salon et par le compte. Vérifiée même salon coupé : une valeur refusée (majuscules dans SHH_DOMAIN, par exemple)
       # empêche le serveur de démarrer ET « shhdrop admin » de tourner (deploy/README.md §10).
       SHH_ORIGIN: https://${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
       # Vide : 1 000, ramené à ce que GOMEMLIMIT porte (config.SalonsPossibles, D42-90).
@@ -97,7 +98,7 @@ services:
       # Salons persistants : clé maîtresse tirée par deploy.sh (secrets_auto), lue en lecture
       # seule ; un arrêt propre range les salons ouverts, le démarrage suivant les reprend.
       SHH_SALONS_CLE_FILE: /run/secrets/shh_salons_cle
-      # Appels audio et vidéo du salon (README §14) : posés par deploy.sh (relais « relais-turn »
+      # Appels audio et vidéo du salon et de la messagerie (README §14) : posés par deploy.sh (relais « relais-turn »
       # ci-dessous, profil « appels », actif par défaut) ; vides = pas d'appels. Le serveur ne
       # parle jamais au relais : il calcule des identifiants temporaires avec le secret partagé.
       SHH_TURN_URLS: ${SHH_TURN_URLS:-}
@@ -113,8 +114,9 @@ services:
       # Compte par passkey (conception docs/conception/specs/2026-11-22-compte-passkey-design.md,
       # README §12) : ACTIVÉ et OUVERT AU PUBLIC dès le premier déploiement. Risque assumé :
       # ouvert sans le passage manuel sur appareils réels (conception §14) et sans l'avis du
-      # juriste (risque LCEN, spec §37). Exige SHH_SALONS: "1" et, pour deploy.sh,
+      # juriste (risque LCEN, spec §37). Exige SHH_ORIGIN (plus SHH_SALONS) et, pour deploy.sh,
       # SHH_DOMAIN=shhgone.com : l'hôte de SHH_ORIGIN est le rp.id des passkeys, définitif.
+      # Avec lui : l'annuaire et la messagerie.
       # Aucun e-mail, aucun relais, aucune sortie. Le couper : "0" ici (fichier relu, commité).
       SHH_COMPTES: "1"
       SHH_COMPTES_MAX: ${SHH_COMPTES_MAX:-}

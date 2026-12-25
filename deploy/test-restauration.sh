@@ -137,7 +137,7 @@ chmod 0755 "$work/bin" "$shhdrop"
 demarrer() {
 	: >"$work/srv.stdout"
 	env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
-		SHH_SALONS=1 SHH_ORIGIN="http://localhost:$p_srv" SHH_COMPTES=1 SHH_COMPTES_CLE_FILE="$1" \
+		SHH_ORIGIN="http://localhost:$p_srv" SHH_COMPTES=1 SHH_COMPTES_CLE_FILE="$1" \
 		setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
 		>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
 	pid_srv=$!

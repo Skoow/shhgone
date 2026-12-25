@@ -1004,14 +1004,16 @@ Un job rouge = une faille connue : GitHub envoie un e-mail d'échec au propriét
 
 ## 10. Salon (activé)
 
-Le salon (spécification §39 et `docs/conception/specs/2026-11-11-salon-v3-design.md`) est **activé et ouvert au public dès le premier déploiement** (le compte, ouvert en même temps, l'exige) : `compose.yaml` pose `SHH_SALONS: "1"`. **Risque assumé** : ouverture sans l'avis du juriste sur l'hébergement des conversations chiffrées (Q-SAL8, §39.7) et sans le passage manuel sur appareils réels. Le couper : `SHH_SALONS: "0"` (et `SHH_COMPTES: "0"`, qui l'exige). Avec `SHH_SALONS=0`, aucune route `/api/rooms/*` n'existe (même réponse 404 qu'une route inconnue).
+Le salon (spécification §39 et `docs/conception/specs/2026-11-11-salon-v3-design.md`) est **activé et ouvert au public dès le premier déploiement** : `compose.yaml` pose `SHH_SALONS: "1"`. **Risque assumé** : ouverture sans l'avis du juriste sur l'hébergement des conversations chiffrées (Q-SAL8, §39.7) et sans le passage manuel sur appareils réels. Le couper : `SHH_SALONS: "0"` **et** la ligne `SHH_SALONS_CLE_FILE` ôtée de `compose.yaml` (le serveur refuse de démarrer avec cette clé sans salon). Avec `SHH_SALONS=0`, aucune route `/api/rooms/*` ni `/api/account/rooms*` n'existe (même réponse 404 qu'une route inconnue), et `/api/status` annonce les salons fermés.
+
+**Chaque fonction a son interrupteur** (24 décembre 2026) : le compte, l'annuaire et la messagerie (`SHH_COMPTES=1`) et les appels (`SHH_TURN_URLS` et `SHH_TURN_SECRET_FILE`, posés par `deploy.sh`) ne dépendent plus de `SHH_SALONS`. Sans salon, les appels sont ceux de la messagerie : `/api/status` les annonce ouverts dès que le relais est réglé et qu'il y a un salon ou un compte. **Limite** : seul le serveur est découplé. Le site construit avec le compte porte toujours les écrans des salons (`__SALONS__` suit le compte, `web/vite.config.ts`) : devant un serveur sans salon, ses adresses de salon répondent 404, mais ses menus les proposent encore. Ne pas couper `SHH_SALONS` en production tant que le site n'a pas son propre réglage.
 
 Variables :
 
 | Variable | Valeur | Rôle |
 |---|---|---|
 | `SHH_SALONS` | `0` (défaut) ou `1` | active les routes du salon et son WebSocket |
-| `SHH_ORIGIN` | `https://${SHH_DOMAIN}` (posée par `compose.yaml`) | origine publique du site, comparée **exactement** à l'en-tête `Origin` du WebSocket et copiée dans la CSP (`connect-src … wss://hôte`). Obligatoire avec `SHH_SALONS=1`. Forme exigée : `https://hôte[:port]` en minuscules, sans chemin ni barre finale, port par défaut omis ; `http://` seulement pour `localhost` ou `127.0.0.0/8` ; IPv6 refusé, `http://[::1]` compris (la CSP ne l'accepte pas) |
+| `SHH_ORIGIN` | `https://${SHH_DOMAIN}` (posée par `compose.yaml`) | origine publique du site, comparée **exactement** à l'en-tête `Origin` du WebSocket et copiée dans la CSP (`connect-src … wss://hôte`). Obligatoire avec `SHH_SALONS=1` ou `SHH_COMPTES=1` (son hôte est l'identifiant des passkeys ; WebSocket de la messagerie). Forme exigée : `https://hôte[:port]` en minuscules, sans chemin ni barre finale, port par défaut omis ; `http://` seulement pour `localhost` ou `127.0.0.0/8` ; IPv6 refusé, `http://[::1]` compris (la CSP ne l'accepte pas) |
 | `SHH_SALONS_MAX` | 1 à 10 000, défaut 1 000 (D42-90), **ramené à ce que la mémoire porte** quand la variable n'est pas réglée (`config.SalonsPossibles` : 1 474 au plus avec la mémoire de `compose.yaml`) ; réglée, prise telle quelle et refusée au démarrage si la mémoire ne la porte pas | salons vivants au plus ; **50 proposé pour un usage personnel** (`deploy/.env`) ; au pire 2 Go de pièces par salon : avec 1 000 salons, c'est `SHH_STORAGE_MAX` qui borne le disque (plus de pièce ni de nouveau salon au-delà) |
 | `SHH_SALONS_CLE_FILE` | `/run/secrets/shh_salons_cle` (posée par `compose.yaml`) | clé maîtresse des **salons persistants** (32 octets, compte 65532, 0400), tirée par `deploy.sh` à la première installation (`secrets_auto`, rien à taper) ; vide : aucun salon n'est repris après un redémarrage |
 
@@ -1121,7 +1123,7 @@ Elle ne se change pas non plus (conception §5.2). Donc, dès sa création :
 
 1. Créer le secret du §12.2 et en faire la copie hors ligne.
 2. Dans `deploy/.env`, mettre `SHH_DOMAIN=shhgone.com` et ne laisser aucune variable `SHH_SMTP_*` ni `SHH_MAIL_FROM` (modèle dans `env.example`). On peut y régler aussi `SHH_COMPTES_JOUR`, le plafond d'inscriptions par jour pour tout le site (500 par défaut). Le dernier quart de ce plafond est réservé aux connexions qui n'ont encore créé aucun compte ce jour-là. **Avant l'ouverture au public**, relever `SHH_COMPTES_MAX` (10 000 comptes au plus par défaut : au-delà, toute inscription est refusée) à la taille attendue, dans la limite du disque (§12.4). Serveur déjà installé : faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») avant l'étape 4.
-3. Dans `compose.yaml`, poser `SHH_SALONS: "1"` et `SHH_COMPTES: "1"` (fichier relu et commité, comme pour le salon).
+3. Dans `compose.yaml`, poser `SHH_COMPTES: "1"` (fichier relu et commité, comme pour le salon) ; `SHH_ORIGIN` y est déjà posée. Le compte n'exige plus `SHH_SALONS: "1"` (§10).
 4. Lancer `deploy/deploy.sh sha256:<empreinte> <x.y.z> <commit>` (§3.2) : le secret est contrôlé.
 5. Installer la sauvegarde du §12.4 **le même jour**, puis essayer une restauration (§12.5).
 

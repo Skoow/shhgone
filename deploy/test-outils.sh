@@ -432,6 +432,8 @@ b=$(grep -n '^	secrets_auto$' "$com" | cut -d: -f1)
 k=$(grep -n -m1 '\[ -f "$secrets/shh_comptes_cle" \]' "$com" | cut -d: -f1)
 [ -n "$a" ] && [ -n "$b" ] && [ -n "$k" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$k" ] || ko "commun.sh : secrets_auto mal placé"
 [ "$(grep -c 'secrets_auto$' "$com")" = 1 ] || ko "commun.sh : secrets_auto appelé ailleurs"
+# Le compte ne dépend plus des salons (24 décembre 2026) : aucun contrôle de SHH_SALONS au préalable.
+grep -q 'SHH_SALONS' "$com" && ko "commun.sh : le compte exige encore SHH_SALONS"
 # Aucune valeur de secret en argument d'une commande externe (echo et printf sont internes).
 grep -nE '(cat|echo|printf)[^|]*\$(v1|v2)\b' "$here/secret.sh" | grep -v 'printf -v' && ko "secret.sh : valeur affichée"
 grep -qE 'read -rs -p "Valeur' "$here/secret.sh" || ko "secret.sh : saisie non masquée"
