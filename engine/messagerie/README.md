@@ -293,16 +293,49 @@ route. Erreurs : `ReponseInvalide` (2xx mal formée), `Serveur { statut, code }`
 Tests : `tests/annuaire.rs`, 8 tests (corps exact de chaque requête, session, refus de chaque champ). Pas de
 vecteurs communs avec le site pour l'instant : `web/` n'est pas touché par cette tranche.
 
+## Quatrième tranche, part 2 : inscription à l'annuaire
+
+`src/contacts.rs` (`shhdrop_messagerie::contacts`), porté de `web/src/contacts/contacts.ts` (`ouvrirContacts`,
+`inscrireAnnuaire`). La machine `Contacts` **contient** celle des conversations : l'app ne parle plus qu'à elle
+(`Evenement::Conversations`, `Action::Conversations`). Même forme : `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`.
+
+- L'app donne à l'ouverture ce que les contacts lisent du coffre privé (`Coffre`), l'enregistrement de
+  l'appareil déchiffré, le pseudo, et le redonne à chaque changement du coffre (`CoffreChange`).
+- Trois sortes d'actions attendent une réponse : `Requete` (une requête de `annuaire.rs` ; réponse `None` si le
+  réseau manque), `Coffre` (écriture nommée du coffre privé : `Inscription`, `Trousseau`, `Entree`, `Appareil`),
+  `Appareil` (enregistrement de l'appareil entier, en JSON). La machine est le **seul auteur** de cet
+  enregistrement : les `blocages` des conversations y passent (leur action `Blocages` ne sort plus), une
+  écriture à la fois, dans l'ordre.
+- `Inscrire { niveau, code }`, dans l'ordre du site : identité, boîte et secret du QR tirés s'ils manquent et
+  écrits au coffre avant toute requête ; trousseau tourné au jour de l'appareil et gardé au coffre avant la
+  publication (écriture conditionnelle : ratée si le trousseau du coffre a changé ailleurs) ; entrée écrite,
+  vérifiée avec la clé de l'annuaire (même `ik`, même pseudo), gardée au coffre avec le trousseau marqué publié ;
+  identité d'appareil de l'enregistrement si elle est de cette graine, sinon celle du coffre, sinon neuve
+  (certificat au jour du serveur, au coffre d'abord) ; dans ces deux cas, gardée avec 20 KeyPackages neufs avant
+  leur publication ; KeyPackages gardés publiés puis oubliés ; conversations ouvertes.
+- Une étape ratée arrête l'inscription (`Reseau`, `Annuaire`, `Coffre`, `Rangement`, `Moteur`) ; la refaire
+  reprend sur ce qui est gardé. `Fermer` pendant l'inscription : refus `Ferme`, les réponses qui arrivent
+  ensuite ne font plus rien partir.
+- Aléa : celui du système (`getrandom`, par les fonctions du moteur du salon), jamais donné par l'app. Graine,
+  `s_boite`, secret du QR, trousseau et identité d'appareil restent dans des tampons effacés ; aucun type qui
+  les porte n'a de `Debug`. `s_boite` ne part qu'avec l'entrée.
+
+Tests : `tests/contacts.rs`, 17 scénarios face à un faux annuaire qui signe les entrées (dépendance de test
+`ed25519-dalek`, déjà dans l'arbre). Repris de `contacts.test.ts` : « identité, boîte et QR écrits au coffre
+avant toute requête… », « clé du jour de l'appareil ; neuve au 7e jour… » (sans la demande scellée pour
+l'ancienne clé : part 4), `rechargement_garde_identite` (identité et KeyPackages ; le Welcome d'avant le
+rechargement : part 4), « KeyPackages gardés avant leur publication… », « entrée d'annuaire d'un autre compte… »,
+« fermer() pendant inscrireAnnuaire… », « niveau et code au coffre » (sans l'ancien onglet qui envoie : part 4).
+En plus : trousseau changé ailleurs, entrée mal signée, panne du coffre à chaque étape, panne de
+l'enregistrement de l'appareil, enregistrement perdu, identité d'une autre graine, fermeture à chaque étape,
+deux inscriptions à la fois, blocages dans l'enregistrement de l'appareil.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
-2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : part 1 faite
-   (requêtes de l'annuaire). Restent, sur la machine `contacts.rs` (événements : réponses HTTP, écritures du coffre
-   et de l'enregistrement de l'appareil) :
-   - part 2 : inscription (identité, boîte et QR au coffre ; trousseau tourné, gardé au coffre avant la
-     publication, puis marqué publié ; entrée écrite et vérifiée ; identité d'appareil gardée avec ses
-     KeyPackages avant leur publication ; ouverture des conversations) ;
+2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : parts 1
+   (requêtes de l'annuaire) et 2 (inscription) faites. Restent, sur la machine `contacts.rs` :
    - part 3 : jetons (clé du jour vérifiée, signatures aveugles de `shhdrop_core::jetons`), fenêtre de
      recherche, recherche, suggestions, QR ;
    - part 4 : envoi d'une demande (branché sur `Creer` des conversations), relève, règles, demandes croisées
@@ -329,4 +362,5 @@ SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   #
 SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
 cargo test -p shhdrop-messagerie --test conversations                            # deux appareils, faux serveur
 cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
+cargo test -p shhdrop-messagerie --test contacts                                 # inscription, faux annuaire
 ```

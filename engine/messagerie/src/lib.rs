@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod annuaire;
+pub mod contacts;
 pub mod conversations;
 mod garde;
 pub mod protocole;

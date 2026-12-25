@@ -19,3 +19,8 @@ zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 # Réponse JSON du relais d'appel (0x08), lue en arbre `Value` et vérifiée champ par champ. Aucune
 # crate nouvelle : déjà compilée par shhdrop-core et shhdrop-salon, même version verrouillée.
 serde_json = "1"
+
+[dev-dependencies]
+# Tests seulement : le faux annuaire de `tests/contacts.rs` signe les entrées (Ed25519) comme le
+# serveur. Aucune crate nouvelle : même version épinglée que shhdrop-salon, déjà dans l'arbre.
+ed25519-dalek = { version = "=3.0.0", default-features = false }
