@@ -244,6 +244,11 @@ class App {
     if (b.dataset.fin) { this.debut = 0; this.reduit = false; this.voix = ""; this.preuve = null; if (this.salle?.length > 1) { this.ouvert = { qui: this.qui, salle: this.salle }; setTimeout(() => this.dit("Tu as quitté l'appel. Les autres continuent."), 400); } }
     if (b.dataset.va) return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, qui: b.dataset.q });
     const a = b.dataset.a; if (!a) return;
+    if (a === "photo" && SW.raccourci[2] && !this.seul) {
+      clearTimeout(this.appuis?.t); const n = (this.appuis?.n || 0) + 1;
+      if (n === 5) { this.appuis = null; return ACT.toutdans(this); }
+      return void (this.appuis = { n, t: setTimeout(() => { this.appuis = null; this.seul = true; b.click(); this.seul = false; }, 280) });
+    }
     ({
       ouvrir: () => {
         const o = $(".ouv", this.el); if (o.classList.contains("scan")) return; o.classList.add("scan");

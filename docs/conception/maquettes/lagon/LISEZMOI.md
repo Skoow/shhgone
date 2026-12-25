@@ -19,7 +19,7 @@ d'exemple.
 - **Demandes de contact** : une ligne par personne, Accepter à gauche, Refuser à droite ; bloquer ou signaler en touchant la personne ; un refus s'annule pendant 5 s.
 - **Écrans de l'étape 2** (`ecrans.js`, lancés par `lancement.js`) : groupe (créer, gérer, demandes d'entrée, lien,
   sondage), document (« Télécharger ? », ouvert puis effacé), photo à vue unique, position, contact à ajouter avec
-  quelques mots, appel entrant, réduit et sans réponse, confidentialité, notifications, verrou avec code de détresse,
+  quelques mots, appel entrant, réduit et sans réponse, confidentialité, notifications, verrou (Face ID, sinon le code du téléphone), « Tout effacer »,
   compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
