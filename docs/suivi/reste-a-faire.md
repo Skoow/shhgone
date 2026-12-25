@@ -35,8 +35,6 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - 5 exceptions d'audit Rust à revoir avant le 15 janvier 2027 (`engine/.cargo/audit.toml`, `deploy/osv-exceptions.txt`).
 - Mises à jour du site et du serveur à faire après lecture des notes de version ; moteur Rust à vérifier
   (`docs/suivi/2026-12-23-relecture-integrale.md`, dernière section).
-- Page de politique de divulgation, champ `Policy` de `security.txt` (journal, « Reprise de Privixa »).
-- Plan de continuité à écrire (journal, « Reprise de Privixa »).
 - Exclure les messages des sauvegardes du téléphone, dans les apps (journal, 23 décembre).
 - Un test « le serveur ne voit rien » par ligne du tableau DEC §11, au moment de coder chaque nouveauté.
 - Audit complet par la session une fois toute l'app finie (journal, 16 décembre au soir).
@@ -49,8 +47,6 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - MSG §7 à mettre à jour (« En ligne à… ») et format `demande-v1` à compléter (mot de 200 caractères) (journal, 22 décembre).
 - `docs/regles-projet.md` à mettre à jour quand les salons sont retirés et quand les délais du verrou sont tranchés (DEC §14, §7 ci-dessous).
 - Mineurs reportés du lot du 16 décembre (`docs/suivi/2026-12-19-reprise.md`).
-- Petits points de l'étape 1 : avis gosec, `TestMalveillantPayerPlus` instable, test du 503 de l'annuaire par HTTP,
-  `Sorte.String()` (journal §5, « Petits points »).
 - Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
   coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
 - Tableau d'administration : octets de la messagerie (noté le 19 décembre, sans autre description).
@@ -114,6 +110,7 @@ Comptes
 - Jeton GitHub en lecture seule du bilan du lundi (`deploy/secret.sh alerte_github_jeton`, README §4).
 - Anciennes branches sur GitHub à supprimer, si elles y sont encore (demande du 12 décembre).
 - Comptes et pass existants : repartir de zéro, geste au cas par cas (journal §5).
+- Continuité (`docs/suivi/continuite.md`) : personne de confiance, enveloppe, domaine payé d'avance, accès de secours.
 
 Serveur
 - Redémarrage, `deverrouiller.sh`, puis `auditctl -s` : jamais essayé en vrai (README §5).

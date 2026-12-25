@@ -18,7 +18,7 @@ func lireSecurityTxt(t testing.TB, origin string) *httptest.ResponseRecorder {
 	return w
 }
 
-// RFC 9116 : Contact, Canonical sur l'origine publique, Expires futur à moins d'un an ; texte brut.
+// RFC 9116 : Contact, Policy, Canonical sur l'origine publique, Expires futur à moins d'un an ; texte brut.
 func TestSecurityTxt(t *testing.T) {
 	w := lireSecurityTxt(t, "https://shhgone.com")
 	if w.Code != 200 || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
@@ -33,7 +33,7 @@ func TestSecurityTxt(t *testing.T) {
 		champs[k] = v
 	}
 	if champs["Contact"] != "mailto:contact@shhgone.com" || champs["Canonical"] != "https://shhgone.com/.well-known/security.txt" ||
-		champs["Preferred-Languages"] != "fr, en" {
+		champs["Preferred-Languages"] != "fr, en" || champs["Policy"] != "https://github.com/Skoow/shhgone/security/policy" {
 		t.Fatal(champs)
 	}
 	exp, err := time.Parse(time.RFC3339, champs["Expires"])
