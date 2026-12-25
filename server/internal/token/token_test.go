@@ -190,3 +190,20 @@ func TestSalonPieceType(t *testing.T) {
 		}
 	}
 }
+
+// Jetons des fichiers de la messagerie : sujet binaire rendu tel quel, jamais acceptés l'un pour
+// l'autre ni comme jetons d'un partage ou d'une pièce.
+func TestFichierTypes(t *testing.T) {
+	now := t0
+	s := newSigner(&now)
+	id := string([]byte{0, 255, '.', '\n'}) + strings.Repeat("\x80", 44)
+	tous := []byte{Upload, Download, CaptchaShown, SalonPiece, FichierEnvoi, FichierLecture}
+	for _, k := range tous {
+		tok := s.Issue(k, id, 0, now.Add(time.Hour))
+		for _, l := range tous {
+			if got, _, err := s.Subject(tok, l); (err == nil) != (k == l) || err == nil && got != id {
+				t.Errorf("jeton %q lu comme %q : %v", k, l, err)
+			}
+		}
+	}
+}

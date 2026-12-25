@@ -1,0 +1,681 @@
+package boites
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/share"
+)
+
+// bancF : banc avec les fichiers ouverts, et une boîte d'un auteur et de deux autres lecteurs.
+type bancF struct {
+	*banc
+	st     *blob.Store
+	autres int64 // octets des partages et des salons
+	max    int64
+	e      [32]byte
+	boite  [16]byte
+	a      [32]byte // auteur
+	b, c   [32]byte
+}
+
+func bancFichiers(t testing.TB) *bancF {
+	t.Helper()
+	f := &bancF{banc: nouveauBanc(t), st: &blob.Store{Dir: filepath.Join(t.TempDir(), "fichiers")}, max: 1 << 40,
+		a: alea32(), b: alea32(), c: alea32()}
+	f.s = f.service(t, 1<<20)
+	f.ouvrirFichiers(t)
+	f.e, f.boite = f.banc.boite(t, f.a, f.b, f.c)
+	return f
+}
+
+func (f *bancF) ouvrirFichiers(t testing.TB) {
+	t.Helper()
+	if err := f.s.OuvrirFichiers(f.st, func() (int64, error) { return f.autres, nil }, f.max); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func id16() (x [16]byte) { rand.Read(x[:]); return x }
+
+func segments(morceaux int) [][]byte {
+	out := make([][]byte, share.SegmentCount(morceaux))
+	for n := range out {
+		out[n] = make([]byte, share.SegmentSize(morceaux, n))
+		rand.Read(out[n])
+	}
+	return out
+}
+
+// envoyer : fichier prêt de l'auteur.
+func (f *bancF) envoyer(t testing.TB, morceaux int) ([16]byte, [][]byte) {
+	t.Helper()
+	id := id16()
+	if _, err := f.s.CreerFichier(f.e, f.a, id, morceaux); err != nil {
+		t.Fatal(err)
+	}
+	segs := segments(morceaux)
+	for n, x := range segs {
+		if err := f.s.RecevoirSegment(id, n, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id, segs
+}
+
+func (f *bancF) lireSeg(id [16]byte, j [32]byte, n int) ([]byte, error) {
+	r, err := f.s.LireSegment(context.Background(), id, lecteur(j), n)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
+}
+
+// absent : plus rien du fichier, ni en base, ni sur le disque, ni dans la place comptée.
+func (f *bancF) absent(t testing.TB, id [16]byte) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(f.st.Dir, nomFichier(id))); !errors.Is(err, os.ErrNotExist) {
+		t.Error("fichier encore sur le disque :", err)
+	}
+	if n := f.compter(t, `SELECT (SELECT count(*) FROM fichiers WHERE fichier=?1) + (SELECT count(*) FROM attendus WHERE fichier=?1)`, id[:]); n != 0 {
+		t.Error("lignes restantes :", n)
+	}
+	if n := f.s.OctetsFichiers(); n != 0 {
+		t.Error("place non rendue :", n)
+	}
+	for _, j := range [][32]byte{f.a, f.b, f.c} {
+		if _, err := f.lireSeg(id, j, 0); !errors.Is(err, ErrFichier) {
+			t.Error("encore lisible :", err)
+		}
+		if _, err := f.s.OuvrirFichier(f.boite, j, id); !errors.Is(err, ErrFichier) {
+			t.Error("encore ouvert :", err)
+		}
+	}
+}
+
+// Envoi dans le désordre, lecture par chaque attendu, effacement quand le dernier a fini.
+func TestFichierEnvoiEtLecture(t *testing.T) {
+	f := bancFichiers(t)
+	id, segs := id16(), segments(130)
+	x, err := f.s.CreerFichier(f.e, f.a, id, 130)
+	if err != nil || x.Pret || x.Morceaux != 130 || !bytes.Equal(x.Masque, []byte{0}) || x.Lecteur != [32]byte{} {
+		t.Fatalf("%+v %v", x, err)
+	}
+	if f.s.OctetsFichiers() != share.TotalSize(130) || f.s.Place() != 1<<20+share.TotalSize(130) {
+		t.Fatal("place comptée :", f.s.OctetsFichiers(), f.s.Place())
+	}
+	for _, n := range []int{2, 0, 1} {
+		if _, err := f.s.OuvrirFichier(f.boite, f.b, id); !errors.Is(err, ErrFichier) {
+			t.Fatal("visible avant d'être prêt :", err)
+		}
+		if _, err := f.lireSeg(id, f.b, 2); !errors.Is(err, ErrFichier) {
+			t.Fatal("lisible avant d'être prêt :", err)
+		}
+		if err := f.s.RecevoirSegment(id, n, segs[n]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.s.RecevoirSegment(id, 0, segs[0]); !errors.Is(err, ErrFichier) {
+		t.Fatal("segment accepté sur un fichier prêt :", err)
+	}
+	if x, err := f.s.OuvrirFichier(f.boite, f.a, id); err != nil || !x.Pret || x.Lecteur != [32]byte{} {
+		t.Fatalf("auteur : %+v %v", x, err)
+	}
+	if _, err := f.lireSeg(id, f.a, 0); !errors.Is(err, ErrFichier) {
+		t.Fatal("lu par son auteur :", err)
+	}
+	for i, j := range [][32]byte{f.b, f.c} {
+		if x, err := f.s.OuvrirFichier(f.boite, j, id); err != nil || !x.Pret || x.Lecteur != lecteur(j) || x.Masque != nil {
+			t.Fatalf("%+v %v", x, err)
+		}
+		for n := range segs {
+			if b, err := f.lireSeg(id, j, n); err != nil || !bytes.Equal(b, segs[n]) {
+				t.Fatal("segment différent", n, err)
+			}
+		}
+		if err := f.s.FinirFichier(f.boite, j, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.FinirFichier(f.boite, j, id); !errors.Is(err, ErrFichier) {
+			t.Fatal("fini deux fois :", err)
+		}
+		if _, err := f.lireSeg(id, j, 0); !errors.Is(err, ErrFichier) {
+			t.Fatal("lisible après la fin :", err)
+		}
+		if i == 0 && f.s.OctetsFichiers() == 0 {
+			t.Fatal("effacé avant le dernier lecteur")
+		}
+	}
+	f.absent(t, id)
+}
+
+// fichier_efface_a_la_fin_du_minuteur : le serveur ne voit pas le minuteur ; l'auteur demande
+// l'effacement à sa fin, sinon le fichier part au plus tard 24 h après son dépôt.
+func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
+	t.Run("à la demande de l'auteur, jamais relevé", func(t *testing.T) {
+		f := bancFichiers(t)
+		id, _ := f.envoyer(t, 3)
+		if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+			t.Fatal(err)
+		}
+		f.absent(t, id)
+	})
+	t.Run("à la demande de l'auteur, envoi inachevé", func(t *testing.T) {
+		f := bancFichiers(t)
+		id := id16()
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 100); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+			t.Fatal(err)
+		}
+		f.absent(t, id)
+		if err := f.s.RecevoirSegment(id, 1, make([]byte, share.SegmentSize(100, 1))); !errors.Is(err, ErrFichier) {
+			t.Fatal(err)
+		}
+	})
+	t.Run("pendant une lecture : coupée", func(t *testing.T) {
+		f := bancFichiers(t)
+		id, _ := f.envoyer(t, 3)
+		r, err := f.s.LireSegment(context.Background(), id, lecteur(f.b), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if _, err := io.ReadFull(r, make([]byte, 100)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Read(make([]byte, 1)); !errors.Is(err, share.ErrRevoked) {
+			t.Fatal("lecture non coupée :", err)
+		}
+		f.absent(t, id)
+	})
+	for _, minutes := range []time.Duration{0, 59} {
+		t.Run("sans demande : 24 h au plus", func(t *testing.T) {
+			f := bancFichiers(t)
+			f.clk.Add(minutes * time.Minute)
+			id, _ := f.envoyer(t, 3)
+			f.clk.Add(23*time.Hour - time.Second)
+			if err := f.s.PurgerFichiers(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.lireSeg(id, f.b, 0); err != nil {
+				t.Fatal("effacé avant 23 h :", err)
+			}
+			f.clk.Add(time.Hour + time.Second)
+			if err := f.s.PurgerFichiers(); err != nil {
+				t.Fatal(err)
+			}
+			f.absent(t, id)
+		})
+	}
+}
+
+// Coupure ou redémarrage : l'auteur retrouve ce qui manque ; une création rejouée ne change rien.
+func TestFichierRepriseApresCoupure(t *testing.T) {
+	f := bancFichiers(t)
+	id, segs := id16(), segments(10*64)
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 10*64); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, 9} {
+		if err := f.s.RecevoirSegment(id, n, segs[n]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.s = f.service(t, 1<<20) // redémarrage
+	f.ouvrirFichiers(t)
+	for _, essai := range []func() (EtatFichier, error){
+		func() (EtatFichier, error) { return f.s.OuvrirFichier(f.boite, f.a, id) },
+		func() (EtatFichier, error) { return f.s.CreerFichier(f.e, f.a, id, 10*64) },
+	} {
+		if x, err := essai(); err != nil || x.Pret || !bytes.Equal(x.Masque, []byte{1, 2}) {
+			t.Fatalf("%+v %v", x, err)
+		}
+	}
+	if f.s.OctetsFichiers() != share.TotalSize(10*64) {
+		t.Fatal("place comptée deux fois :", f.s.OctetsFichiers())
+	}
+	for n := 1; n < 9; n++ {
+		if err := f.s.RecevoirSegment(id, n, segs[n]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.s = f.service(t, 1<<20)
+	f.ouvrirFichiers(t)
+	for n := range segs {
+		if b, err := f.lireSeg(id, f.b, n); err != nil || !bytes.Equal(b, segs[n]) {
+			t.Fatal("segment différent", n, err)
+		}
+	}
+}
+
+// Segments envoyés en même temps, renvois compris : le fichier est prêt une fois, entier.
+func TestFichierSegmentsSimultanes(t *testing.T) {
+	f := bancFichiers(t)
+	id, segs := id16(), segments(6*64+1)
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 6*64+1); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for n, x := range segs {
+		for range 2 {
+			wg.Go(func() {
+				if err := f.s.RecevoirSegment(id, n, x); err != nil && !errors.Is(err, ErrFichier) && !errors.Is(err, share.ErrBudget) {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	for n := range segs {
+		if b, err := f.lireSeg(id, f.c, n); err != nil || !bytes.Equal(b, segs[n]) {
+			t.Fatal("segment différent", n, err)
+		}
+	}
+	if n := f.compter(t, `SELECT count(*) FROM attendus`); n != 2 {
+		t.Fatal("attendus :", n)
+	}
+}
+
+func TestFichierRefus(t *testing.T) {
+	f := bancFichiers(t)
+	id, segs := f.envoyer(t, 65)
+	autreE, autreB := f.banc.boite(t, f.a, f.b)
+	seulE, _ := f.banc.boite(t, f.a)
+	fermeeE, fermee := f.banc.boite(t, f.a, f.b)
+	if err := f.s.Fermer(fermee, f.b); err != nil {
+		t.Fatal(err)
+	}
+	inconnu := alea32()
+	for _, c := range []struct {
+		nom      string
+		e, j     [32]byte
+		id       [16]byte
+		morceaux int
+		err      error
+	}{
+		{"aucun morceau", f.e, f.a, id16(), 0, ErrRequete},
+		{"négatif", f.e, f.a, id16(), -1, ErrRequete},
+		{"au-delà de 5 Go", f.e, f.a, id16(), MorceauxMax + 1, ErrRequete},
+		{"boîte inconnue", inconnu, f.a, id16(), 1, ErrBoite},
+		{"pas un lecteur", f.e, inconnu, id16(), 1, ErrBoite},
+		{"boîte fermée", fermeeE, f.a, id16(), 1, ErrFermee},
+		{"personne d'autre", seulE, f.a, id16(), 1, ErrRequete},
+		{"identifiant pris, autre taille", f.e, f.a, id, 64, ErrRequete},
+		{"identifiant pris, autre lecteur", f.e, f.b, id, 65, ErrRequete},
+		{"identifiant pris, autre boîte", autreE, f.a, id, 65, ErrRequete},
+	} {
+		if _, err := f.s.CreerFichier(c.e, c.j, c.id, c.morceaux); !errors.Is(err, c.err) {
+			t.Errorf("%s : %v", c.nom, err)
+		}
+	}
+	for nom, err := range map[string]error{
+		"ouvrir, autre boîte":        func() error { _, err := f.s.OuvrirFichier(autreB, f.b, id); return err }(),
+		"ouvrir, inconnu":            func() error { _, err := f.s.OuvrirFichier(f.boite, inconnu, id); return err }(),
+		"finir, autre boîte":         f.s.FinirFichier(autreB, f.b, id),
+		"finir, auteur, autre boîte": f.s.FinirFichier(autreB, f.a, id),
+		"finir, inconnu":             f.s.FinirFichier(f.boite, inconnu, id),
+		"segment, inconnu":           f.s.RecevoirSegment(id16(), 0, segs[0]),
+	} {
+		if !errors.Is(err, ErrFichier) {
+			t.Errorf("%s : %v", nom, err)
+		}
+	}
+	for _, n := range []int{-1, 2, 9999} {
+		if _, err := f.lireSeg(id, f.b, n); !errors.Is(err, share.ErrBadRequest) {
+			t.Errorf("lecture du segment %d : %v", n, err)
+		}
+	}
+	id2 := id16()
+	if _, err := f.s.CreerFichier(f.e, f.a, id2, 65); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		n     int
+		corps []byte
+	}{{-1, segs[0]}, {2, segs[1]}, {0, segs[1]}, {1, segs[0]}, {0, segs[0][1:]}, {0, append(bytes.Clone(segs[0]), 0)}, {0, nil}} {
+		if err := f.s.RecevoirSegment(id2, c.n, c.corps); !errors.Is(err, share.ErrBadRequest) {
+			t.Errorf("segment %d de %d octets : %v", c.n, len(c.corps), err)
+		}
+	}
+	if b, err := f.lireSeg(id, f.b, 1); err != nil || !bytes.Equal(b, segs[1]) {
+		t.Fatal("fichier abîmé par les refus :", err)
+	}
+}
+
+// Octets reçus et servis bornés par fichier.
+func TestFichierOctetsBornes(t *testing.T) {
+	f := bancFichiers(t)
+	id, corps := id16(), segments(65)
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := f.s.RecevoirSegment(id, 0, corps[0]); (err == nil) != (i < 2) || i == 2 && !errors.Is(err, share.ErrBudget) {
+			t.Fatal("renvoi", i, err)
+		}
+	}
+	id, _ = f.envoyer(t, 1)
+	for i := range 5 {
+		if _, err := f.lireSeg(id, f.b, 0); (err == nil) != (i < 4) || i == 4 && !errors.Is(err, share.ErrBudget) {
+			t.Fatal("lecture", i, err)
+		}
+	}
+	if _, err := f.lireSeg(id, f.c, 0); err != nil {
+		t.Fatal("budget commun aux lecteurs :", err)
+	}
+}
+
+// Place : 5 Go par auteur et par boîte, plafond commun, disque plein ; un refus ne laisse rien.
+func TestFichierPlace(t *testing.T) {
+	f := bancFichiers(t)
+	defer func(n int64) { PlaceAuteur = n }(PlaceAuteur)
+	if PlaceAuteur != share.TotalSize(MorceauxMax) || share.ContentBytes(MorceauxMax) != 5<<30 {
+		t.Fatal("un fichier de 5 Go doit tenir")
+	}
+	PlaceAuteur = share.TotalSize(16)
+	refus := func(nom string, j [32]byte, morceaux int) {
+		t.Helper()
+		avant, lignes := f.s.OctetsFichiers(), f.compter(t, `SELECT count(*) FROM fichiers`)
+		if _, err := f.s.CreerFichier(f.e, j, id16(), morceaux); !errors.Is(err, ErrPleine) {
+			t.Fatal(nom, ":", err)
+		}
+		if f.s.OctetsFichiers() != avant || f.compter(t, `SELECT count(*) FROM fichiers`) != lignes {
+			t.Fatal(nom, ": reste après un refus")
+		}
+	}
+	id, _ := f.envoyer(t, 10)
+	refus("place de l'auteur", f.a, 7)
+	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 16); err != nil {
+		t.Fatal("la place d'un autre lecteur :", err)
+	}
+	if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.CreerFichier(f.e, f.a, id16(), 16); err != nil {
+		t.Fatal("place non rendue :", err)
+	}
+
+	// Plafond commun : à l'octet près, réserve des partages comprise.
+	f.max = 1 << 30
+	f.autres = share.StorageLimit(f.max, false) - f.s.Place() - share.TotalSize(1) + 1
+	f.ouvrirFichiers(t)
+	refus("plafond commun", f.c, 1)
+	f.autres--
+	id = id16()
+	if _, err := f.s.CreerFichier(f.e, f.c, id, 1); err != nil {
+		t.Fatal("sous le plafond :", err)
+	}
+	if _, err := f.s.CreerFichier(f.e, f.c, id, 1); err != nil {
+		t.Fatal("création rejouée, disque plein :", err)
+	}
+	refus("plafond atteint", f.c, 1)
+
+	f.autres = 0
+	defer func(r func(*blob.Store, string, int64) error) { reserverFichier = r }(reserverFichier)
+	for _, e := range []error{syscall.ENOSPC, syscall.EDQUOT, blob.ErrNoAllocate} {
+		reserverFichier = func(*blob.Store, string, int64) error { return e }
+		refus("disque plein", f.c, 1)
+	}
+}
+
+// Lecteur retiré : plus attendu, son envoi inachevé effacé ; nouveau lecteur : jamais attendu des
+// fichiers d'avant.
+func TestFichierLecteursRemplaces(t *testing.T) {
+	f := bancFichiers(t)
+	id, _ := f.envoyer(t, 1)
+	inacheve := id16()
+	if _, err := f.s.CreerFichier(f.e, f.b, inacheve, 1); err != nil {
+		t.Fatal(err)
+	}
+	d := alea32()
+	if _, err := f.s.Creer(f.e, [][32]byte{f.a, f.c, d}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range [][32]byte{f.b, d} {
+		if _, err := f.lireSeg(id, j, 0); !errors.Is(err, ErrFichier) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.lireSeg(id, f.c, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.st.Dir, nomFichier(inacheve))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("envoi d'un lecteur retiré gardé :", err)
+	}
+	if _, err := f.s.Creer(f.e, [][32]byte{f.a, d}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.absent(t, id)
+
+	// Seul dans la boîte au dernier segment : personne n'attend, rien n'est gardé.
+	if _, err := f.s.CreerFichier(f.e, f.a, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Creer(f.e, [][32]byte{f.a}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.RecevoirSegment(id, 0, segments(1)[0]); !errors.Is(err, ErrFichier) {
+		t.Fatal(err)
+	}
+	f.absent(t, id)
+}
+
+func TestFichiersEffacesAvecLaBoite(t *testing.T) {
+	f := bancFichiers(t)
+	id, _ := f.envoyer(t, 2)
+	if _, err := f.s.CreerFichier(f.e, f.b, id16(), 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Fermer(f.boite, f.c); err != nil {
+		t.Fatal(err)
+	}
+	f.absent(t, id)
+	if n := f.compter(t, `SELECT count(*) FROM fichiers`); n != 0 {
+		t.Fatal(n)
+	}
+}
+
+// Envoi abandonné, ligne sans fichier et fichier sans ligne (arrêt brutal) : effacés.
+func TestFichiersAbandonnes(t *testing.T) {
+	f := bancFichiers(t)
+	pret, _ := f.envoyer(t, 1)
+	lent, vieux := id16(), id16()
+	for _, id := range [][16]byte{lent, vieux} {
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
+			t.Fatal(err)
+		}
+	}
+	purger := func() {
+		t.Helper()
+		if err := f.s.PurgerFichiers(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.clk.Add(FichierSansSegment - time.Second)
+	if err := f.s.RecevoirSegment(lent, 0, segments(65)[0]); err != nil {
+		t.Fatal(err)
+	}
+	purger()
+	if ok, err := f.s.EnvoiOuvert(vieux); err != nil || !ok {
+		t.Fatal("abandonné trop tôt :", err)
+	}
+	f.clk.Add(time.Second)
+	purger()
+	for id, voulu := range map[[16]byte]bool{lent: true, vieux: false} {
+		if ok, err := f.s.EnvoiOuvert(id); err != nil || ok != voulu {
+			t.Fatal("envoi ouvert :", ok, err)
+		}
+	}
+	if _, err := f.lireSeg(pret, f.b, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	orphelin := id16()
+	if err := f.st.Reserve(nomFichier(orphelin), 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(f.st.Dir, nomFichier(lent))); err != nil {
+		t.Fatal(err)
+	}
+	f.s = f.service(t, 1<<20)
+	f.ouvrirFichiers(t)
+	if noms, err := f.st.List(); err != nil || len(noms) != 1 || noms[0] != nomFichier(pret) {
+		t.Fatal(noms, err)
+	}
+	if n := f.compter(t, `SELECT count(*) FROM fichiers`); n != 1 {
+		t.Fatal("lignes :", n)
+	}
+}
+
+func msgCreerFichier(id [16]byte, e, l [32]byte, morceaux uint32) []byte {
+	b := append(append(append([]byte{DemCreerFic}, id[:]...), e[:]...), l[:]...)
+	return binary.BigEndian.AppendUint32(b, morceaux)
+}
+
+func msgFichier(dem byte, id, boite [16]byte, l [32]byte, fichier [16]byte) []byte {
+	return append(append(append(append([]byte{dem}, id[:]...), boite[:]...), l[:]...), fichier[:]...)
+}
+
+// Demandes 0x0A à 0x0C : jetons selon le rôle, codes de refus, fichiers fermés, limite.
+func TestFichierParLaConnexion(t *testing.T) {
+	f := bancFichiers(t)
+	point := true
+	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Jeton: toujours,
+		Point: func() bool { return point }}
+	jetons := lim
+	jetons.Fichier = func(id [16]byte, l [32]byte) string {
+		if l == [32]byte{} {
+			return "envoi"
+		}
+		return "lecture"
+	}
+	c := f.ouvrirLim(t, 1, jetons)
+	attendre := func(m, voulu []byte) {
+		t.Helper()
+		c.envoyer(t, m)
+		if r := c.lire(t); !bytes.Equal(r, voulu) {
+			t.Fatalf("%x, attendu %x", r, voulu)
+		}
+	}
+	id, req := id16(), id16()
+	attendre(msgCreerFichier(id, f.e, f.a, 1), EnrResultatDe(id, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
+	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrResultatDe(req, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
+	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.b, id), EnrRefusDe(req, RefusFichier))
+	if err := f.s.RecevoirSegment(id, 0, segments(1)[0]); err != nil {
+		t.Fatal(err)
+	}
+	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrResultatDe(req, []byte("\x01\x00\x00\x00\x01\x00\x00")))
+	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.b, id), EnrResultatDe(req, []byte("\x01\x00\x00\x00\x01\x00\x07lecture")))
+	attendre(msgFichier(DemFinirFic, req, f.boite, f.b, id), EnrResultatDe(req, nil))
+	attendre(msgFichier(DemFinirFic, req, f.boite, f.b, id), EnrRefusDe(req, RefusFichier))
+	attendre(msgCreerFichier(req, f.e, f.a, MorceauxMax+1), EnrRefusDe(req, RefusRequete))
+	attendre(msgCreerFichier(req, f.e, f.a, 1<<32-1), EnrRefusDe(req, RefusRequete))
+	attendre(msgCreerFichier(req, alea32(), f.a, 1), EnrRefusDe(req, RefusBoite))
+	point = false
+	attendre(msgFichier(DemFinirFic, req, f.boite, f.a, id), EnrRefusDe(req, RefusLimite))
+	point = true
+
+	c = f.ouvrirLim(t, 1, lim) // fichiers fermés
+	attendre(msgCreerFichier(req, f.e, f.a, 1), EnrRefusDe(req, RefusRequete))
+	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrRefusDe(req, RefusRequete))
+	attendre(msgFichier(DemFinirFic, req, f.boite, f.a, id), EnrResultatDe(req, nil))
+	f.absent(t, id)
+
+	for _, m := range [][]byte{msgCreerFichier(id, f.e, f.a, 1), msgFichier(DemOuvrirFic, id, f.boite, f.a, id), msgFichier(DemFinirFic, id, f.boite, f.a, id)} {
+		for _, x := range [][]byte{m[:len(m)-1], append(bytes.Clone(m), 0), m[:1]} {
+			if _, err := LireDemande(x); !errors.Is(err, ErrProtocole) {
+				t.Errorf("0x%02x de %d octets accepté", m[0], len(x))
+			}
+		}
+	}
+}
+
+// Octets des demandes sur les fichiers : engine/vectors/boites-fichiers-ws-v1.json, à part de
+// boites-ws-v1.json, écrit par ce test avec SHH_GEN_BOITES_WS=1.
+func TestVecteursFichiersWS(t *testing.T) {
+	const nom = "boites-fichiers-ws-v1.json"
+	e, l, req, boite, fic := h32("ecriture"), h32("lecture"), h16("id"), h16("boite"), h16("fichier")
+	jeton := "amV0b24.c2lnbmF0dXJl"
+	champs := map[string]string{"id": x(req[:]), "boite": x(boite[:]), "lecture": x(l[:]), "fichier": x(fic[:])}
+	resultat := func(label string, etat EtatFichier, jeton string) messageWS {
+		pret := "0"
+		if etat.Pret {
+			pret = "1"
+		}
+		return messageWS{map[string]string{"id": x(req[:]), "pret": pret, "morceaux": "130", "jeton": jeton, "masque": x(etat.Masque)},
+			label, x(EnrFichierDe(req, etat, jeton)), EnrResultat}
+	}
+	v := vecteursWS{
+		About: "Fichiers de la messagerie sur le WebSocket des boîtes (server/internal/boites/protocole.go, 0x0A à 0x0C), " +
+			"mêmes conventions et mêmes octets d'exemple que boites-ws-v1.json ; écrit par le serveur Go " +
+			"(server/internal/boites/fichiers_test.go, SHH_GEN_BOITES_WS=1). Résultat de 0x0A et 0x0B : prêt u8 ‖ morceaux " +
+			"u32 ‖ longueur u16 ‖ jeton ASCII ‖ masque (bit n % 8 de l'octet n / 8 : segment n reçu).",
+		Codes: map[string]int{"fichier": RefusFichier},
+		Client: []messageWS{
+			{map[string]string{"id": x(fic[:]), "ecriture": x(e[:]), "lecture": x(l[:]), "morceaux": "130"}, "créer un fichier",
+				x(msgCreerFichier(fic, e, l, 130)), DemCreerFic},
+			{champs, "ouvrir un fichier", x(msgFichier(DemOuvrirFic, req, boite, l, fic)), DemOuvrirFic},
+			{champs, "finir un fichier", x(msgFichier(DemFinirFic, req, boite, l, fic)), DemFinirFic},
+		},
+		Serveur: []messageWS{
+			resultat("envoi à continuer, segments 0 et 2 reçus", EtatFichier{Morceaux: 130, Masque: []byte{5}}, jeton),
+			resultat("prêt, pour un lecteur attendu", EtatFichier{Morceaux: 130, Pret: true}, jeton),
+			resultat("prêt, pour son auteur", EtatFichier{Morceaux: 130, Pret: true}, ""),
+			{map[string]string{"id": x(req[:]), "code": "10"}, "refus, fichier", x(EnrRefusDe(req, RefusFichier)), EnrRefus},
+		},
+	}
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, '\n')
+	chemin := filepath.Join("..", "..", "..", "engine", "vectors", nom)
+	if os.Getenv("SHH_GEN_BOITES_WS") == "1" {
+		if err := os.WriteFile(chemin, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if lu, err := os.ReadFile(chemin); err != nil || !bytes.Equal(lu, b) {
+		t.Fatalf("%s n'est plus celui du serveur : SHH_GEN_BOITES_WS=1 pour le réécrire, après revue (%v)", nom, err)
+	}
+	for i, m := range v.Client {
+		d, err := LireDemande(unhex(t, m.Octets))
+		if err != nil || int(d.Type) != m.Type || d.Lecture != l {
+			t.Fatal(m.Label, err)
+		}
+		if i == 0 && (d.Id != fic || d.Ecriture != e || d.Morceaux != 130) || i > 0 && (d.Id != req || d.Boite != boite || d.Fichier != fic) {
+			t.Errorf("%s : champs relus différents", m.Label)
+		}
+	}
+}
+
+func BenchmarkFichierPurger(bm *testing.B) {
+	f := bancFichiers(bm)
+	for range 1000 {
+		f.envoyer(bm, 1)
+	}
+	bm.ResetTimer()
+	for range bm.N {
+		if err := f.s.PurgerFichiers(); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
@@ -57,7 +58,10 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b, Turn: turnEssai(e.clk.Now)})
+	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() (int64, error) { return 0, nil }, 1<<42); err != nil {
+		t.Fatal(err)
+	}
+	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b, Fichiers: true, Turn: turnEssai(e.clk.Now)})
 	return e, b
 }
 
@@ -555,6 +559,8 @@ func TestSessionJamaisLueBoites(t *testing.T) {
 	}{
 		{"GET", "/api/boxes/ws", nil},
 		{"POST", "/api/boxes", nil},
+		{"PUT", "/api/boxes/files/segments/0", rnd(10)},
+		{"GET", "/api/boxes/files/segments/0", nil},
 	}
 	for _, r := range routes {
 		var rep [2]string
@@ -571,10 +577,12 @@ func TestSessionJamaisLueBoites(t *testing.T) {
 			t.Errorf("%s %s : %q sans session, %q avec", r.method, r.path, rep[0], rep[1])
 		}
 	}
+	vus := 0
 	for _, sf := range serverSources(t) {
-		if filepath.Base(sf.path) != "handlers_boites.go" {
+		if f := filepath.Base(sf.path); f != "handlers_boites.go" && f != "handlers_boites_fichiers.go" {
 			continue
 		}
+		vus++
 		ast.Inspect(sf.f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.Ident:
@@ -588,9 +596,10 @@ func TestSessionJamaisLueBoites(t *testing.T) {
 			}
 			return true
 		})
-		return
 	}
-	t.Fatal("handlers_boites.go introuvable")
+	if vus != 2 {
+		t.Fatal("handlers_boites.go ou handlers_boites_fichiers.go introuvable")
+	}
 }
 
 // Bancs du WebSocket des boîtes : une requête et sa réponse par un vrai WebSocket (boucle

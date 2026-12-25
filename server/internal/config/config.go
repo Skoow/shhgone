@@ -82,6 +82,10 @@ type Config struct {
 	// récupération, avec l'annuaire et la messagerie. Désactivé par défaut (aucune route, aucun
 	// fichier) ; exige SHH_ORIGIN (son hôte est le rp.id des passkeys, RPID), pas SHH_SALONS.
 	Comptes bool
+	// Fichiers (SHH_FICHIERS=1) : fichiers de la messagerie acceptés, avec SHH_COMPTES=1. Fermés
+	// par défaut tant que rien ne tient les 5 Go en attente par compte (conception de la
+	// messagerie §9) ; fermés, ceux déjà gardés s'effacent à leur heure.
+	Fichiers bool
 	// ComptesCleFile (SHH_COMPTES_CLE_FILE) : fichier de K_serveur (32 octets, 0400 ou 0600),
 	// chemin absolu hors de SHH_DATA_DIR. Obligatoire avec SHH_COMPTES=1.
 	ComptesCleFile string

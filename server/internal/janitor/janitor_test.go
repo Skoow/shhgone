@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -405,5 +406,39 @@ func TestBoitesAuDemarrageEtChaqueJour(t *testing.T) {
 	<-done
 	if p.n() != 3 {
 		t.Fatal(p.n())
+	}
+}
+
+// Fichiers de la messagerie : une passe par période, une ligne par série d'erreurs ou de paniques.
+func TestFichiersAChaquePeriode(t *testing.T) {
+	s := &sortieTest{}
+	old := sortie
+	sortie = s
+	t.Cleanup(func() { sortie = old })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	n := 0
+	go func() {
+		Fichiers(ctx, func() error {
+			n++
+			switch n {
+			case 1, 5:
+				return errors.New("x")
+			case 2:
+				panic("y")
+			case 6:
+				cancel()
+			}
+			return nil
+		}, time.Millisecond)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("jamais fini")
+	}
+	if got := s.String(); got != strings.Repeat("janitor: erreur d'effacement des fichiers\n", 2) {
+		t.Fatalf("sortie %q", got)
 	}
 }

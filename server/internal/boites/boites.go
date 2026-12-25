@@ -95,13 +95,15 @@ type Service struct {
 	// memoire : octets en attente d'écriture de toutes les connexions ; memoireMax : leur budget.
 	memoire    atomic.Int64
 	memoireMax int64
+	fic        fichiers
 }
 
 // NewService : octets gardés lus dans messagerie.db ; rien n'est écrit. budget : octets de
 // trames et de points gardés au plus (au-delà, ErrPleine) ; memoire : octets en attente d'écriture
 // au plus, toutes connexions confondues (connexion.go).
 func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget, memoire int64, vidage *store.Vidage) (*Service, error) {
-	s := &Service{db: db, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{}}
+	s := &Service{db: db, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
+		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + (SELECT count(point) FROM boites) * ?`,
 		TailleTrame, TaillePoint).Scan(&o); err != nil {
@@ -116,8 +118,9 @@ func (s *Service) Octets() int64 { return s.octets.Load() }
 
 // Place : octets tenus pour la messagerie sous SHH_STORAGE_MAX, vus des partages et des salons :
 // son budget entier, même vide (sinon les partages prendraient la place qu'elle peut encore
-// remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage).
-func (s *Service) Place() int64 { return max(s.budget, s.octets.Load()) }
+// remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage) ; plus
+// les fichiers gardés, hors de ce budget.
+func (s *Service) Place() int64 { return max(s.budget, s.octets.Load()) + s.OctetsFichiers() }
 
 // reserver : n octets de plus s'ils tiennent dans le budget.
 func (s *Service) reserver(n int64) bool {
@@ -191,6 +194,7 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	}
 	j := s.jour()
 	var lus int64
+	var retires [][16]byte
 	err = s.tx(func(tx *sql.Tx) error {
 		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(boite, v, cree, dernier, rang, trou, epoque)
 			VALUES(?,?,?,?,0,0,0)`, id[:], v[:], j, j)
@@ -223,13 +227,17 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 			strings.Repeat(",(?,?,?)", len(ls))[1:], ins...); err != nil {
 			return err
 		}
-		lus, err = effacerLus(tx, id)
+		if lus, err = effacerLus(tx, id); err != nil {
+			return err
+		}
+		retires, err = fichiersSansLecteur(tx, id)
 		return err
 	})
 	if err != nil {
 		return [16]byte{}, err
 	}
 	s.efface(lus)
+	s.retirerFichiers(retires)
 	return id, nil
 }
 
@@ -362,7 +370,7 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 	return uint64(c), uint64(r), uint64(t), fermee, nil
 }
 
-// Fermer : boîte id fermée par le lecteur de jeton j, définitif : trames et point effacés dans la
+// Fermer : boîte id fermée par le lecteur de jeton j, définitif : trames, point et fichiers effacés dans la
 // même transaction, plus aucun dépôt, trame volatile, point ni remplacement de lecteurs
 // (ErrFermee) ; les lecteurs restent, pour l'apprendre en s'abonnant, jusqu'à la purge de la boîte
 // (JoursBoite, JoursVide). Rien n'est gardé de qui ferme ni de quand. Déjà fermée : rien. Refus :
@@ -370,6 +378,7 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 	l := lecteur(j)
 	var rendus int64
+	var retires [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
 		var fermee, point bool
 		err := tx.QueryRow(`SELECT b.fermee, b.point IS NOT NULL FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
@@ -392,6 +401,10 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 		if point {
 			rendus += TaillePoint
 		}
+		if err != nil {
+			return err
+		}
+		retires, err = idsFichiers(tx, `DELETE FROM fichiers WHERE boite=? RETURNING fichier`, id[:])
 		return err
 	})
 	if err != nil {
@@ -401,6 +414,7 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 		s.octets.Add(-rendus)
 		s.vidage.Demander()
 	}
+	s.retirerFichiers(retires)
 	return nil
 }
 

@@ -248,7 +248,7 @@ func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) 
 	s := api.Salons{M: m, Turn: turn, AppVersionMin: cfg.AppVersionMin,
 		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes)}
 	if cpt != nil {
-		s.Comptes, s.Annuaire, s.Boites = cpt.svc, cpt.annuaire, cpt.boites
+		s.Comptes, s.Annuaire, s.Boites, s.Fichiers = cpt.svc, cpt.annuaire, cpt.boites, cfg.Fichiers
 	}
 	if cfg.Salons || cpt != nil {
 		s.Origin = cfg.Origin
@@ -265,6 +265,22 @@ func capacityOf(cfg config.Config) api.Capacity {
 // Dossiers du salon sous SHH_DATA_DIR : conversations et pièces (jamais blobs/, que
 // janitor.Reconcile vide de ce qu'il n'y connaît pas).
 const dirSalons, dirSalonPieces = "salons", "salon-pieces"
+
+// dirFichiers : fichiers de la messagerie sous SHH_DATA_DIR (jamais blobs/, comme les pièces).
+const dirFichiers = "fichiers"
+
+// ouvrirFichiers : fichiers de la messagerie sous SHH_STORAGE_MAX, avec les partages et les salons
+// (sm nil : sans salons). Ouverts même avec SHH_FICHIERS=0, pour effacer ceux déjà gardés.
+func ouvrirFichiers(cfg config.Config, cpt *comptes, svc *share.Service, sm *salon.Manager, gate *blob.Gate) error {
+	return cpt.boites.OuvrirFichiers(&blob.Store{Dir: filepath.Join(cfg.DataDir, dirFichiers), NoSparse: cfg.BehindProxy, Gate: gate},
+		func() (int64, error) {
+			u, err := svc.UsedShares()
+			if sm != nil {
+				u += sm.UsedBytes()
+			}
+			return u, err
+		}, cfg.StorageMaxBytes)
+}
 
 // salonWait : attente, à l'arrêt, de la fin des WebSocket du salon avant la fermeture de la
 // base (FermerTout ne les attend pas ; l'écrivain d'un client qui ne lit plus rend au plus
@@ -417,14 +433,14 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 
 // usedAtStart : place déjà prise sous SHH_STORAGE_MAX au démarrage (checkStorage) : partages,
 // salon actif, pièces et conversations (rien après la purge, compté quand même), et, compte actif,
-// trames et points de la messagerie.
+// trames, points et fichiers de la messagerie.
 func usedAtStart(svc *share.Service, m *salon.Manager, cpt *comptes) (int64, error) {
 	used, err := svc.UsedShares()
 	if err != nil {
 		return 0, err
 	}
 	if cpt != nil {
-		used += cpt.boites.Octets()
+		used += cpt.boites.Octets() + cpt.boites.OctetsFichiers()
 	}
 	if m == nil {
 		return used, nil
@@ -530,6 +546,11 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	sm, err := setupSalons(cfg, db, svc, lim, gate, vidage, cpt)
 	if err != nil {
 		return err
+	}
+	if cpt != nil {
+		if err := ouvrirFichiers(cfg, cpt, svc, sm, gate); err != nil {
+			return err
+		}
 	}
 	// Paiement (SHH_PAIEMENT=1) : base à part ouverte avant l'écoute, et avant le service du compte, qui en reçoit les crochets des pass (D42-61).
 	pai, err := setupPaiement(cfg)
@@ -672,12 +693,15 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	} else {
 		close(edone)
 	}
+	// Fichiers de la messagerie : chaque minute.
 	// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues), au
 	// démarrage puis au premier tour de chaque jour UTC.
-	bdone := make(chan struct{})
+	bdone, fdone := make(chan struct{}), make(chan struct{})
 	if cpt != nil {
+		go func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute); close(fdone) }()
 		go func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour); close(bdone) }()
 	} else {
+		close(fdone)
 		close(bdone)
 	}
 	// Paiement : passe quotidienne (commandes non payées, commandes et pass échus).
@@ -712,6 +736,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		<-mdone
 		<-edone
 		<-bdone
+		<-fdone
 		<-pdone
 		<-hdone
 	}()

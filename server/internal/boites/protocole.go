@@ -25,13 +25,21 @@ import (
 //   - 0x08 relais d'appel : id ‖ boite 16 ‖ lecture 32 (seulement pour une boîte abonnée sur cette
 //     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete) ;
 //   - 0x09 fermer : id ‖ boite 16 ‖ lecture 32 (par un lecteur de la boîte, abonné ou non, sinon
-//     RefusBoite ; définitif ; déjà fermée : même résultat).
+//     RefusBoite ; définitif ; déjà fermée : même résultat) ;
+//   - 0x0A créer un fichier : id ‖ ecriture 32 ‖ lecture 32 ‖ morceaux u32 (id : aussi l'identifiant
+//     du fichier ; rejouable) ;
+//   - 0x0B ouvrir un fichier : id ‖ boite 16 ‖ lecture 32 ‖ fichier 16 (par son auteur, pour
+//     reprendre l'envoi, ou par un lecteur attendu d'un fichier prêt, sinon RefusFichier) ;
+//   - 0x0C finir un fichier : comme 0x0B (auteur : effacé pour tous ; lecteur : effacé quand il
+//     était le dernier attendu). Les segments passent en HTTP, avec le jeton rendu par 0x0A ou
+//     0x0B, qui ne nomme pas la boîte (api/handlers_boites_fichiers.go). Fichiers fermés sur ce
+//     serveur : RefusRequete pour 0x0A et 0x0B.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt ; avant ou après les 0x81 de
 //     ce dépôt si la connexion est abonnée à la boîte) ;
-//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x09 (id nul pour un 0x04) ; une seule table
+//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x0C (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
@@ -39,7 +47,7 @@ import (
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
 //   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
-//     {urls, username, credential, ttl_s} ; 0x09 : rien) ;
+//     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x0A, 0x0B : EnrFichierDe) ;
 //   - 0x88 fermée : boite (conversation finie, définitif) : à la place de 0x85 pour un abonnement
 //     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
 //     enregistrement de cette boîte (une trame déjà en file peut encore suivre).
@@ -53,6 +61,9 @@ const (
 	DemLirePoint  = 0x07
 	DemRelais     = 0x08
 	DemFermer     = 0x09
+	DemCreerFic   = 0x0A
+	DemOuvrirFic  = 0x0B
+	DemFinirFic   = 0x0C
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -65,13 +76,14 @@ const (
 
 	RefusBoite   = 1 // boîte inconnue ou jeton d'écriture faux
 	RefusPleine  = 2
-	RefusTrame   = 3 // trame refusée (dépôt, volatile)
-	RefusLimite  = 4 // trop de requêtes, ou à refaire : renvoyer plus tard
-	RefusJeton   = 5 // jeton « demande » refusé
-	RefusPerime  = 6 // point d'une époque déjà atteinte
-	RefusNoPoint = 7 // boîte connue, aucun point encore
-	RefusRequete = 8 // requête refusée (lecteurs, point mal formé)
-	RefusFermee  = 9 // boîte fermée : conversation finie, ne pas renvoyer
+	RefusTrame   = 3  // trame refusée (dépôt, volatile)
+	RefusLimite  = 4  // trop de requêtes, ou à refaire : renvoyer plus tard
+	RefusJeton   = 5  // jeton « demande » refusé
+	RefusPerime  = 6  // point d'une époque déjà atteinte
+	RefusNoPoint = 7  // boîte connue, aucun point encore
+	RefusRequete = 8  // requête refusée (lecteurs, point mal formé)
+	RefusFermee  = 9  // boîte fermée : conversation finie, ne pas renvoyer
+	RefusFichier = 10 // fichier inconnu, effacé, ou qui n'attend pas ce lecteur
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
 	// trames (66 290 octets) ; la création borne son jeton à ce qui reste.
@@ -110,15 +122,17 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Id          [16]byte     // 0x02, 0x05 à 0x09
-	Ecriture    [32]byte     // 0x02, 0x04 à 0x07
+	Id          [16]byte     // 0x02, 0x05 à 0x0C
+	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A
 	Trames      [][]byte     // 0x02 (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
-	Boite       [16]byte     // 0x03, 0x08, 0x09
-	Lecture     [32]byte     // 0x03, 0x08, 0x09
+	Boite       [16]byte     // 0x03, 0x08, 0x09, 0x0B, 0x0C
+	Lecture     [32]byte     // 0x03, 0x08 à 0x0C
 	Rang        uint64       // 0x03
 	Lecteurs    [][32]byte   // 0x05
 	Jeton       []byte       // 0x05 (nil : remplacement) ; sous-tranche du message
 	Point       []byte       // 0x06 ; sous-tranche du message
+	Fichier     [16]byte     // 0x0B, 0x0C
+	Morceaux    uint32       // 0x0A
 }
 
 // LireDemande : tailles exactes ; les en-têtes des trames sont vérifiés par Deposer et le relais.
@@ -197,6 +211,16 @@ func LireDemande(b []byte) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Boite, d.Lecture = [16]byte(p), [16]byte(p[16:]), [32]byte(p[32:])
+	case DemCreerFic:
+		if len(p) != 84 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture, d.Lecture, d.Morceaux = [16]byte(p), [32]byte(p[16:]), [32]byte(p[48:]), binary.BigEndian.Uint32(p[80:])
+	case DemOuvrirFic, DemFinirFic:
+		if len(p) != 80 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Boite, d.Lecture, d.Fichier = [16]byte(p), [16]byte(p[16:]), [32]byte(p[32:]), [16]byte(p[64:])
 	default:
 		return Demande{}, ErrProtocole
 	}
@@ -224,6 +248,19 @@ func EnrRefusDe(id [16]byte, code byte) []byte {
 // EnrResultatDe : 0x87 id ‖ données.
 func EnrResultatDe(id [16]byte, donnees []byte) []byte {
 	return append(append(append(make([]byte, 0, 17+len(donnees)), EnrResultat), id[:]...), donnees...)
+}
+
+// EnrFichierDe : 0x87 id ‖ prêt u8 ‖ morceaux u32 ‖ longueur u16 ‖ jeton (ASCII) ‖ masque. Envoi à
+// continuer : jeton d'envoi et masque des segments déjà reçus (bit n % 8 de l'octet n / 8) ; prêt :
+// jeton de lecture, vide pour l'auteur, sans masque.
+func EnrFichierDe(id [16]byte, x EtatFichier, jeton string) []byte {
+	b := []byte{0}
+	if x.Pret {
+		b[0] = 1
+	}
+	b = binary.BigEndian.AppendUint32(b, uint32(x.Morceaux))
+	b = binary.BigEndian.AppendUint16(b, uint16(len(jeton)))
+	return EnrResultatDe(id, append(append(b, jeton...), x.Masque...))
 }
 
 // enrBoite : 0x84, 0x85, 0x86 ou 0x88 suivi de la boîte.

@@ -458,8 +458,8 @@ lot de corrections du 16 décembre.
 ## 9. Fichiers, appels, notifications
 
 - **Fichiers** (photos, vocaux, vidéos, documents ; décisions du propriétaire du 16 décembre au soir,
-  `docs/suivi/2026-12-14-liste-a-faire.md` ; **décisions de conception, pas encore codées** : aucun transport de
-  fichier n'existe encore dans la messagerie, étape 5 du §14). Remplacent « 10 Go par jour » et « 5 Go en attente
+  `docs/suivi/2026-12-14-liste-a-faire.md`). **Serveur codé le 25 décembre 2026, fermé** (`SHH_FICHIERS=0`) tant que
+  rien ne tient les 5 Go par compte ; moteur et apps à faire (étape 5 du §14). Remplacent « 10 Go par jour » et « 5 Go en attente
   gardés 30 jours ».
   - Format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), **5 Go par fichier** ;
     clé du fichier dans le message MLS.
@@ -477,7 +477,15 @@ lot de corrections du 16 décembre.
   - Modifier tant que le destinataire ne l'a pas vu ; « Supprimer pour moi » ou « pour les deux » à tout moment
     (§8).
   - Effacement à la fin du minuteur : à la demande de l'expéditeur (le serveur ne voit pas le minuteur, §8).
-    Exigence et test posés pour l'étape 5 : `fichier_efface_a_la_fin_du_minuteur`.
+    Test : `TestFichierEffaceALaFinDuMinuteur`.
+  - **Transport** (`server/internal/boites/fichiers.go`) : `0x0A` créer, `0x0B` ouvrir ou reprendre, `0x0C` finir sur le
+    WebSocket des boîtes, refus 10 ; segments en HTTP avec un jeton de 6 h qui ne nomme pas la boîte. Effacé quand le
+    dernier destinataire a fini, à la demande de l'auteur, à la fermeture de la boîte, ou 24 h au plus après la fin
+    de l'envoi ; envoi arrêté depuis 1 h : effacé. Téléchargé et refusé sont la même demande pour le serveur.
+    `messagerie.db` version 3 (`fichiers`, `attendus`) ; seule heure gardée : la fin d'un fichier.
+  - **Limites** : le serveur voit la taille (à 64 Kio près), l'empreinte du lecteur qui envoie, qui a fini et l'heure de
+    fin. L'app doit envoyer les segments hors de la connexion de la session, sinon un serveur malveillant pourrait relier
+    le compte et le fichier. Un fichier de 5 Go lu par 200 personnes fait environ 1 To de sortie.
 - **Appels** : gratuits, audio et vidéo. À deux : direct (DTLS-SRTP), relais TURN si besoin ; groupe jusqu'à 8
   (maillage direct). Identifiants TURN demandés avec le jeton de lecture de la boîte, plus avec un siège.
   - **À deux : codé le 23 décembre 2026, sans écran** (`web/src/messagerie/appels.ts`, écrans à l'étape de la

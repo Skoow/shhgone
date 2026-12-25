@@ -9,10 +9,10 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Schéma de messagerie.db, version 2 (plan de l'étape 2 de la messagerie, décisions 11 à 14).
+// Schéma de messagerie.db, version 3 (plan de l'étape 2 de la messagerie, décisions 11 à 14).
 // Mêmes PRAGMA que shares.db (secure_delete compris), 0600, jamais sauvegardée
 // (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
-// 1970 UTC ; aucune heure, aucun compte, aucune IP, aucun jeton.
+// 1970 UTC ; aucune heure (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
 // création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
 // (plus grand rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun) ;
@@ -21,7 +21,11 @@ import (
 // lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres.
-const schema = `
+// fichiers, attendus (version 3) : fichiers.go.
+const schema = schemaBoites + schemaFichiers + `
+PRAGMA user_version=3;`
+
+const schemaBoites = `
 CREATE TABLE IF NOT EXISTS boites(
   boite BLOB PRIMARY KEY CHECK(typeof(boite)='blob' AND length(boite)=16),
   v BLOB NOT NULL CHECK(typeof(v)='blob' AND length(v)=32),
@@ -45,11 +49,10 @@ CREATE TABLE IF NOT EXISTS trames(
   trame BLOB NOT NULL CHECK(typeof(trame)='blob' AND length(trame)=4140),
   PRIMARY KEY(boite, rang)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS trames_id ON trames(boite, id);
-CREATE INDEX IF NOT EXISTS trames_jour ON trames(jour);
-PRAGMA user_version=2;`
+CREATE INDEX IF NOT EXISTS trames_jour ON trames(jour);`
 
 // VersionBase : version du schéma de messagerie.db.
-const VersionBase = 2
+const VersionBase = 3
 
 // versLa2 : colonne fermee ajoutée à une base de version 1, les lignes gardées (0 : ouverte).
 const versLa2 = `ALTER TABLE boites ADD COLUMN fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1))`
@@ -99,7 +102,8 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 	return db, nil
 }
 
-// migrer : de la version 1 à la 2, tout ou rien (la version est posée dans la même transaction).
+// migrer : de la version 1 à la 2, tout ou rien (la version est posée dans la même transaction) ;
+// la 3 n'ajoute que des tables, créées par le schéma.
 func migrer(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {

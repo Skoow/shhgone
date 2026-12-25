@@ -114,11 +114,14 @@ type connexion struct {
 //   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point, chaque demande de relais
-//     et chaque fermeture (refus : 0x83 code 4).
+//     et chaque fermeture, et chaque demande sur un fichier (refus : 0x83 code 4).
 //   - Jeton (limits.AllowRecherche de l'adresse) : avant la vérification d'un jeton « demande »
 //     (création, signature RSA), comme les routes de l'annuaire sans session (refus : 0x83 code 4).
 //
 // Relais : identifiants du relais d'appel (JSON) pour le lecteur d'une boîte ; nil : appels fermés.
+//
+// Fichier : jeton signé des segments du fichier id, d'envoi (lecteur zéro) ou de lecture par le
+// lecteur attendu d'empreinte l ; nil : fichiers fermés.
 //
 // Aucune limite d'acquittements : seul un acquittement qui avance le curseur connu de
 // l'abonnement touche messagerie.db.
@@ -130,6 +133,7 @@ type Limites struct {
 	Point   func() bool
 	Jeton   func() bool
 	Relais  func(lecteur []byte) ([]byte, error)
+	Fichier func(id [16]byte, l [32]byte) string
 }
 
 // Servir sert le WebSocket l jusqu'à sa fermeture, sous les limites lim. ctx annulé : 1001. Rend
@@ -394,8 +398,42 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
 		return c.repondre(EnrResultatDe(d.Id, nil))
+	case DemCreerFic, DemOuvrirFic, DemFinirFic:
+		return c.fichier(d, lim)
 	}
 	return 0
+}
+
+// fichier : 0x0A à 0x0C.
+func (c *connexion) fichier(d Demande, lim Limites) int {
+	if !lim.Point() {
+		return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+	}
+	if d.Type == DemFinirFic {
+		if err := c.s.FinirFichier(d.Boite, d.Lecture, d.Fichier); err != nil {
+			return c.refuser(d.Id, err, RefusRequete)
+		}
+		return c.repondre(EnrResultatDe(d.Id, nil))
+	}
+	if lim.Fichier == nil {
+		return c.repondre(EnrRefusDe(d.Id, RefusRequete))
+	}
+	var x EtatFichier
+	var err error
+	if d.Type == DemCreerFic {
+		d.Fichier = d.Id
+		x, err = c.s.CreerFichier(d.Ecriture, d.Lecture, d.Id, int(d.Morceaux))
+	} else {
+		x, err = c.s.OuvrirFichier(d.Boite, d.Lecture, d.Fichier)
+	}
+	if err != nil {
+		return c.refuser(d.Id, err, RefusRequete)
+	}
+	jeton := ""
+	if !x.Pret || x.Lecteur != [32]byte{} {
+		jeton = lim.Fichier(d.Fichier, x.Lecteur)
+	}
+	return c.repondre(EnrFichierDe(d.Id, x, jeton))
 }
 
 // acquitter : rang acquitté pour l'abonnement de la connexion à la boîte id, de jeton de lecture
@@ -447,6 +485,8 @@ func (c *connexion) refuser(id [16]byte, err error, requete byte) int {
 		code = RefusPerime
 	case errors.Is(err, ErrPasDePoint):
 		code = RefusNoPoint
+	case errors.Is(err, ErrFichier):
+		code = RefusFichier
 	default:
 		return CodeInterne
 	}

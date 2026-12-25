@@ -221,6 +221,26 @@ type Purgeur interface {
 	Purger(now time.Time) error
 }
 
+// Fichiers : fichiers de la messagerie échus ou abandonnés (boites.Service.PurgerFichiers), à chaque
+// période jusqu'à l'annulation de ctx ; au plus une ligne fixe par série d'erreurs.
+func Fichiers(ctx context.Context, purger func() error, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	failed := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		err := protect(purger)
+		if err != nil && !failed {
+			fmt.Fprintln(sortie, "janitor: erreur d'effacement des fichiers")
+		}
+		failed = err != nil
+	}
+}
+
 type purge struct{ Purgeur }
 
 func (p purge) Effacer(now time.Time) (int, error) { return 0, p.Purger(now) }

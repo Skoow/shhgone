@@ -127,6 +127,8 @@ var allowedMaps = map[string]string{
 	// adresse ni trame, perdu au redémarrage.
 	"boites/boites.go:conns":   "§9.5 connexions uniques des boîtes en cours, retirées à leur fermeture (arrêt du serveur)",
 	"boites/connexion.go:abos": "§9.5 abonnements d'une connexion : id de boîte → curseur de remise, empreinte du lecteur et son curseur acquitté, au plus 1 024, oubliés avec la connexion",
+	"boites/fichiers.go:vifs":  "§9.5 fichiers de la messagerie en cours : id du fichier → dernier segment et octets reçus, oubliés à son effacement",
+	"boites/fichiers.go:lus":   "§9.5 octets servis d'un fichier par empreinte de lecteur, oubliés avec lui",
 	"boites/relais.go:abonnes": "§9.5 abonnés en direct d'une boîte : id de boîte → abonnements, retirés à la fermeture de chaque connexion",
 	// Compte (conception du compte par passkey §6.2) : mémoire seulement, perdue au redémarrage.
 	"compte/defis.go:parGroupe": "plafond des étapes WebAuthn : clés (SHA-256 du jeton) des étapes vivantes par bloc et par sorte d'étape, bloc = clé HMAC du jour du /48 (jamais le préfixe en clair) ou compte d'un ajout de passkey, retiré avec la dernière étape du groupe",

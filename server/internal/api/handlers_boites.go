@@ -13,7 +13,7 @@ import (
 // WebSocket des boîtes de conversation (plan de l'étape 2 de la messagerie, tâche 7 ; lot de
 // corrections du 16 décembre, tâche 7), enregistré avec SHH_COMPTES=1 seulement (messagerie.db),
 // sans session : il ne lit jamais X-Shh-Session (TestSessionJamaisLueBoites). Toute opération qui
-// nomme une boîte (abonnement, dépôt, création, point) passe par lui, jamais par une route HTTP :
+// nomme une boîte (abonnement, dépôt, création, point, fichier) passe par lui, jamais par une route HTTP :
 // ces requêtes ne partagent pas la connexion de la session (Caddy n'annonce pas le WebSocket sur
 // HTTP/2, GODEBUG=http2xconnect=0, et le refuse en HTTP/3 : deploy/Caddyfile). Protocole :
 // server/internal/boites/protocole.go.
@@ -23,10 +23,15 @@ type boitesAPI struct {
 	b      *boites.Service
 	origin string
 	turn   Turn
+	// fichiers : nouveaux fichiers acceptés (Salons.Fichiers).
+	fichiers bool
 }
 
 func (a boitesAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/boxes/ws", a.ws)
+	mux.HandleFunc("PUT /api/boxes/files/segments/{n}", a.envoyerSegment)
+	mux.HandleFunc("GET /api/boxes/files/segments/{n}", a.lireSegment)
+	mux.HandleFunc("/api/boxes/files/segments/{n}", methodNotAllowed)
 }
 
 // ws : Origin (origineAnonyme), poignée de main vérifiée, puis une place de connexion anonyme
@@ -84,6 +89,9 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.turn.actif() {
 		lim.Relais = a.relais
+	}
+	if a.fichiers {
+		lim.Fichier = a.jetonFichier
 	}
 	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, lim)
 }

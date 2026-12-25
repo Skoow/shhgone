@@ -261,6 +261,16 @@ func avec(kv map[string]string, k, v string) map[string]string {
 	return m
 }
 
+// Fichiers de la messagerie : fermés par défaut, ouverts seulement avec SHH_COMPTES=1.
+func TestFichiersMessagerie(t *testing.T) {
+	for v, voulu := range map[string]bool{"": false, "0": false, "1": true} {
+		env(t, avec(comptesOK(), "SHH_FICHIERS", v))
+		if c, err := FromEnv(); err != nil || c.Fichiers != voulu {
+			t.Errorf("SHH_FICHIERS=%q : %v %v", v, c.Fichiers, err)
+		}
+	}
+}
+
 func TestComptesConfigValide(t *testing.T) {
 	env(t, comptesOK())
 	c, err := FromEnv()
@@ -348,6 +358,8 @@ func TestComptesConfigRefusee(t *testing.T) {
 		"clé = SHH_DATA_DIR":          avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "/d"),
 		"clé sous SHH_DATA_DIR (..)":  avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "/x/../d/sous/cle"),
 		"clé sous SHH_DATA_DIR (..x)": avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "/d/..x/cle"),
+		"SHH_FICHIERS=2":              avec(comptesOK(), "SHH_FICHIERS", "2"),
+		"fichiers sans comptes":       {"SHH_DATA_DIR": "/d", "SHH_FICHIERS": "1"},
 		"max 0":                       avec(comptesOK(), "SHH_COMPTES_MAX", "0"),
 		"max 1000001":                 avec(comptesOK(), "SHH_COMPTES_MAX", "1000001"),
 		"max 010":                     avec(comptesOK(), "SHH_COMPTES_MAX", "010"),

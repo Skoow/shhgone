@@ -71,8 +71,9 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
 5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
    (MSG §5 ; journal §5 et « étape 2 : restes »).
-6. Fichiers jusqu'à 5 Go, parcours « Télécharger ? », test `fichier_efface_a_la_fin_du_minuteur` (MSG §9 ; journal,
-   16 décembre au soir).
+6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par
+   jetons anonymes ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
+   rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), 6 choix à valider (§13) ; commencer par l'étape 1.
 9. Message protégé et question (DEC D42-130 à D42-133).
@@ -159,6 +160,7 @@ Contradictions entre documents
 Questions ouvertes
 - Rendez-vous sûr : conçu (`2026-12-25-rendez-vous-sur-design.md`), 6 choix à valider (§13).
 - App authentique : conçu (`2026-12-25-attestation-design.md`), 5 choix à valider (§13) ; revue de `go-jose` avant ajout.
+- Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
 - Nouvel appareil : un code court à comparer sur les deux téléphones avant d'accepter.
 - Phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un message
   signalé ; « Notes pour moi » gardées jusqu'à suppression ou 7 jours ; compte de 15 à 17 ans trouvable au départ ou non.

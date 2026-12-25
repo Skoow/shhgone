@@ -721,6 +721,79 @@ func TestUsedAtStartCompteMessagerie(t *testing.T) {
 	}
 }
 
+// Fichiers de la messagerie : leur place est vue des partages (ExtraUsed), du contrôle de démarrage
+// et du contrôle de la place des fichiers, qui voit aussi les partages ; jamais dans blobs/.
+func TestFichiersSousLePlafondCommun(t *testing.T) {
+	cfg, svc := adminSetup(t)
+	e := comptesMessagerie(t, &cfg, 0, false)
+	ouvrir := func() *comptes {
+		t.Helper()
+		cpt, err := setupComptes(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { cpt.msg.Close(); cpt.db.Close() })
+		if _, err := setupSalons(cfg, svc.DB, svc, limits.New(time.Now), nil, nil, cpt); err != nil {
+			t.Fatal(err)
+		}
+		if err := ouvrirFichiers(cfg, cpt, svc, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		return cpt
+	}
+	cpt := ouvrir()
+	a, b := [32]byte(alea(32)), [32]byte(alea(32))
+	if _, err := cpt.boites.Creer(e, [][32]byte{a, b}, nil); err != nil {
+		t.Fatal(err)
+	}
+	avant := svc.ExtraUsed()
+	if _, err := cpt.boites.CreerFichier(e, a, [16]byte(alea(16)), 3); err != nil {
+		t.Fatal(err)
+	}
+	if u := svc.ExtraUsed(); u != avant+share.TotalSize(3) {
+		t.Fatal("ExtraUsed :", u-avant)
+	}
+	if u, err := usedAtStart(svc, nil, cpt); err != nil || u != share.TotalSize(3) {
+		t.Fatal("usage au démarrage :", u, err)
+	}
+	if l, err := svc.Blobs.List(); err != nil || len(l) != 0 {
+		t.Fatal("fichier rangé avec les partages :", l, err)
+	}
+	if _, _, err := svc.Create(share.CreateReq{ID: share.NewID(), Bucket: 1, AccessV: hash(alea(32)), ManageV: hash(alea(32))}); err != nil {
+		t.Fatal(err)
+	}
+	// Plafond où il ne manque qu'un octet pour un fichier de plus.
+	cfg.StorageMaxBytes = 1
+	for share.StorageLimit(cfg.StorageMaxBytes, false) < share.TotalSize(3)+share.TotalSize(1)+cfg.StorageMaxBytes/boites.PartMessagerie+share.TotalSize(1) {
+		cfg.StorageMaxBytes++
+	}
+	for _, c := range []struct {
+		moins int64
+		err   error
+	}{{0, nil}, {1000, boites.ErrPleine}} {
+		cfg.StorageMaxBytes -= c.moins
+		id := [16]byte(alea(16))
+		cpt := ouvrir()
+		if _, err := cpt.boites.CreerFichier(e, b, id, 1); !errors.Is(err, c.err) {
+			t.Fatal("place :", c.moins, err)
+		}
+		if c.err == nil {
+			if err := cpt.boites.FinirFichier(boiteDe(t, cpt, e), b, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func boiteDe(t *testing.T, cpt *comptes, e [32]byte) [16]byte {
+	t.Helper()
+	id, err := cpt.boites.Verifier(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 // Les 20 % de la messagerie sont réservés même vides : un partage qui tient dans
 // SHH_STORAGE_MAX − budget passe, un octet de moins le refuse ; la messagerie dépose ensuite
 // toujours (partages et messagerie pleins ensemble ne dépassent jamais SHH_STORAGE_MAX).

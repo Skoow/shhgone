@@ -410,7 +410,9 @@ type Salons struct {
 	Annuaire *annuaire.Service
 	// Boites : boîtes de conversation (SHH_COMPTES=1, messagerie.db) ; nil, ou sans Comptes :
 	// aucun WebSocket /api/boxes/ws (même 404 qu'une route inconnue).
-	Boites   *boites.Service
+	Boites *boites.Service
+	// Fichiers : fichiers de la messagerie ouverts (SHH_FICHIERS=1).
+	Fichiers bool
 	Paiement *paiement.Service
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
@@ -475,7 +477,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 			annuaireAPI{server: s, c: sal.Comptes, a: sal.Annuaire}.routes(api)
 		}
 		if sal.Boites != nil {
-			boitesAPI{server: s, b: sal.Boites, origin: sal.Origin, turn: sal.Turn}.routes(api)
+			boitesAPI{server: s, b: sal.Boites, origin: sal.Origin, turn: sal.Turn, fichiers: sal.Fichiers}.routes(api)
 		}
 	}
 	if sal.Paiement != nil {
@@ -715,7 +717,8 @@ func jsonType(r *http.Request) bool {
 // validSegmentToken : requête de segment (PUT avec jeton d'envoi, GET avec jeton de
 // téléchargement) ou surveillance (GET /api/shares/watch, hors de la limite des requêtes par minute,
 // spec §41.8) dont le jeton est signé et non expiré ; salon actif : segment de pièce (PUT avec
-// jeton d'envoi de pièce, GET avec un X-Shh-Membre valable). Ces requêtes ont leur propre
+// jeton d'envoi de pièce, GET avec un X-Shh-Membre valable) ; segment d'un fichier de la
+// messagerie (jetons FichierEnvoi, FichierLecture). Ces requêtes ont leur propre
 // limite (SegmentsPerMin) ; l'état du partage ou de la pièce est revérifié ensuite.
 func (s *server) validSegmentToken(r *http.Request) bool {
 	if n, ok := strings.CutPrefix(r.URL.Path, "/api/rooms/attachments/segments/"); ok {
@@ -725,15 +728,20 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 	if r.URL.Path == "/api/shares/watch" && r.Method == http.MethodGet {
 		kind = token.Download
 	} else {
+		envoi, lecture := token.Upload, token.Download
 		n, ok := strings.CutPrefix(r.URL.Path, "/api/shares/segments/")
+		if !ok {
+			envoi, lecture = token.FichierEnvoi, token.FichierLecture
+			n, ok = strings.CutPrefix(r.URL.Path, "/api/boxes/files/segments/")
+		}
 		if !ok || n == "" || strings.Contains(n, "/") {
 			return false
 		}
 		switch r.Method {
 		case http.MethodPut:
-			kind = token.Upload
+			kind = envoi
 		case http.MethodGet:
-			kind = token.Download
+			kind = lecture
 		default:
 			return false
 		}

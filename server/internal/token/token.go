@@ -22,6 +22,9 @@ const (
 	CaptchaShown byte = 'c'
 	// SalonPiece : jeton d'envoi d'une pièce jointe du salon.
 	SalonPiece byte = 'p'
+	// FichierEnvoi, FichierLecture : segments d'un fichier de la messagerie.
+	FichierEnvoi   byte = 'e'
+	FichierLecture byte = 'l'
 )
 
 // ErrInvalid : jeton malformé, falsifié, expiré ou destiné à autre chose.

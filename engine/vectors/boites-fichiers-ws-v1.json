@@ -1,0 +1,88 @@
+{
+  "about": "Fichiers de la messagerie sur le WebSocket des boîtes (server/internal/boites/protocole.go, 0x0A à 0x0C), mêmes conventions et mêmes octets d'exemple que boites-ws-v1.json ; écrit par le serveur Go (server/internal/boites/fichiers_test.go, SHH_GEN_BOITES_WS=1). Résultat de 0x0A et 0x0B : prêt u8 ‖ morceaux u32 ‖ longueur u16 ‖ jeton ASCII ‖ masque (bit n % 8 de l'octet n / 8 : segment n reçu).",
+  "client": [
+    {
+      "champs": {
+        "ecriture": "78755e75efc2cebe35d286e6be004a9d10f619ede7f397a6fe9153944acbc045",
+        "id": "d70f289379eec0533980c8374dd37ba7",
+        "lecture": "935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e",
+        "morceaux": "130"
+      },
+      "label": "créer un fichier",
+      "octets": "0ad70f289379eec0533980c8374dd37ba778755e75efc2cebe35d286e6be004a9d10f619ede7f397a6fe9153944acbc045935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e00000082",
+      "type": 10
+    },
+    {
+      "champs": {
+        "boite": "c1f57d40fcc5e8aaa144289e099f024a",
+        "fichier": "d70f289379eec0533980c8374dd37ba7",
+        "id": "e1515970170258bf6b0d709f7eb1e6e3",
+        "lecture": "935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e"
+      },
+      "label": "ouvrir un fichier",
+      "octets": "0be1515970170258bf6b0d709f7eb1e6e3c1f57d40fcc5e8aaa144289e099f024a935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2ed70f289379eec0533980c8374dd37ba7",
+      "type": 11
+    },
+    {
+      "champs": {
+        "boite": "c1f57d40fcc5e8aaa144289e099f024a",
+        "fichier": "d70f289379eec0533980c8374dd37ba7",
+        "id": "e1515970170258bf6b0d709f7eb1e6e3",
+        "lecture": "935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e"
+      },
+      "label": "finir un fichier",
+      "octets": "0ce1515970170258bf6b0d709f7eb1e6e3c1f57d40fcc5e8aaa144289e099f024a935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2ed70f289379eec0533980c8374dd37ba7",
+      "type": 12
+    }
+  ],
+  "codes": {
+    "fichier": 10
+  },
+  "serveur": [
+    {
+      "champs": {
+        "id": "e1515970170258bf6b0d709f7eb1e6e3",
+        "jeton": "amV0b24.c2lnbmF0dXJl",
+        "masque": "05",
+        "morceaux": "130",
+        "pret": "0"
+      },
+      "label": "envoi à continuer, segments 0 et 2 reçus",
+      "octets": "87e1515970170258bf6b0d709f7eb1e6e300000000820014616d56306232342e63326c6e626d463064584a6c05",
+      "type": 135
+    },
+    {
+      "champs": {
+        "id": "e1515970170258bf6b0d709f7eb1e6e3",
+        "jeton": "amV0b24.c2lnbmF0dXJl",
+        "masque": "",
+        "morceaux": "130",
+        "pret": "1"
+      },
+      "label": "prêt, pour un lecteur attendu",
+      "octets": "87e1515970170258bf6b0d709f7eb1e6e301000000820014616d56306232342e63326c6e626d463064584a6c",
+      "type": 135
+    },
+    {
+      "champs": {
+        "id": "e1515970170258bf6b0d709f7eb1e6e3",
+        "jeton": "",
+        "masque": "",
+        "morceaux": "130",
+        "pret": "1"
+      },
+      "label": "prêt, pour son auteur",
+      "octets": "87e1515970170258bf6b0d709f7eb1e6e301000000820000",
+      "type": 135
+    },
+    {
+      "champs": {
+        "code": "10",
+        "id": "e1515970170258bf6b0d709f7eb1e6e3"
+      },
+      "label": "refus, fichier",
+      "octets": "83e1515970170258bf6b0d709f7eb1e6e30a",
+      "type": 131
+    }
+  ]
+}

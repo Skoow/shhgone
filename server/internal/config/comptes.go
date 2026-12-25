@@ -26,6 +26,16 @@ func comptesFromEnv(c *Config) error {
 	default:
 		return fmt.Errorf("SHH_COMPTES invalide (0 ou 1): %q", v)
 	}
+	switch v := os.Getenv("SHH_FICHIERS"); v {
+	case "", "0":
+	case "1":
+		if !c.Comptes {
+			return errors.New("SHH_FICHIERS=1 exige SHH_COMPTES=1 (fichiers de la messagerie)")
+		}
+		c.Fichiers = true
+	default:
+		return fmt.Errorf("SHH_FICHIERS invalide (0 ou 1): %q", v)
+	}
 	if v := os.Getenv("SHH_COMPTES_MAX"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 1000000 {

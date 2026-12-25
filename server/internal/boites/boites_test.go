@@ -789,13 +789,15 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 	}
 }
 
-// Colonnes exactement celles du plan : aucune heure, aucun compte, aucune IP.
+// Colonnes exactement celles du plan : aucune heure (sauf fichiers.fin), aucun compte, aucune IP.
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
 		"boites":   {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point", "fermee"},
 		"lecteurs": {"boite", "l", "curseur"},
 		"trames":   {"boite", "rang", "jour", "id", "trame"},
+		"fichiers": {"fichier", "boite", "auteur", "morceaux", "fin", "masque"},
+		"attendus": {"fichier", "l"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
 		if err != nil {
@@ -812,7 +814,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 3 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 5 {
 		t.Fatal(n, "tables")
 	}
 	var sd int
@@ -1270,9 +1272,9 @@ CREATE UNIQUE INDEX trames_id ON trames(boite, id);
 CREATE INDEX trames_jour ON trames(jour);
 PRAGMA user_version=1;`
 
-// Base de version 1 ouverte par ce binaire : colonne fermee ajoutée, version 2, boîtes, lecteurs,
+// Base de version 1 ouverte par ce binaire : colonne fermee et tables des fichiers ajoutées, version 3, boîtes, lecteurs,
 // trames et point relus tels quels, boîtes ouvertes ; une seconde ouverture ne change rien.
-func TestMigrationVersion2(t *testing.T) {
+func TestMigrationDepuisVersion1(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "messagerie.db")
 	db, err := sql.Open("sqlite", "file:"+p+"?"+store.Pragmas)
 	if err != nil {
@@ -1303,7 +1305,7 @@ func TestMigrationVersion2(t *testing.T) {
 		}
 		var version, cree, dernier, rang, trou, epoque, fermee int
 		var gv, gp []byte
-		if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 2 || VersionBase != 2 {
+		if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 3 || VersionBase != 3 {
 			t.Fatal(version, err)
 		}
 		if err := db.QueryRow(`SELECT v, cree, dernier, rang, trou, epoque, point, fermee FROM boites WHERE boite=?`, id[:]).
