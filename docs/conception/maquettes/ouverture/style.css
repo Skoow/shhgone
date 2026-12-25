@@ -154,7 +154,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .rideau .bt.plein{border-color:var(--btb);background:var(--btf);color:var(--btt);box-shadow:inset 0 1px 0 oklch(100% 0 0/.22),0 10px 18px -12px oklch(15% .08 264/.55)}
 .commencer{position:absolute;inset:auto 28px 74px}
 .echec{position:absolute;inset:0;pointer-events:none}.echec button{pointer-events:auto}
-.echec .choix2{position:absolute;inset:auto 28px 46px;display:grid;gap:10px}
+.echec .choix2{position:absolute;inset:auto 28px 84px;display:grid;gap:10px}
 
 /* Repli : le code du téléphone (feuille du système, simulée). Elle monte ; l'écran se resserre au-dessus d'elle. */
 .feuille{z-index:6;inset:auto 0 0;height:468px;border-top:1px solid var(--bord);border-radius:28px 28px 0 0;background:var(--carte);padding:28px 40px 0;transform:translateY(102%);visibility:hidden;box-shadow:0 -18px 40px -24px oklch(15% .08 264/.35)}
@@ -178,7 +178,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .titre .reglages{flex-wrap:wrap;justify-content:flex-end}
 .seul .titre{display:none}.seul .bloc{margin:0}
 @media (max-width:760px){.titre{flex-direction:column;align-items:flex-start}}
-.par .pic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.par .pic,.sys .pic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .par .ret{position:absolute;left:12px;top:56px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;transition:background var(--t1)}
 .par .ret:active{background:var(--pbg)}.par .ret[hidden]{display:none}
 .lg{position:absolute;left:177px;top:60px;width:36px;height:36px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round}
@@ -227,7 +227,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 /* Depuis « Commencer » : la création de compte se pose par-dessus le premier lancement, dans le même téléphone. */
 .sur{z-index:8;background:var(--fond);animation:paru 260ms linear}.sur[hidden]{display:none}.sur>*{position:absolute;inset:0}
 @keyframes paru{from{opacity:0}}
-.clav.maj [data-k="-"],.clav.maj [data-k="_"]{display:none}
+.clav.maj [data-k="_"]{display:none}
 .deuxp .bt{height:44px;border-radius:15px;font-size:15px}
 @media (prefers-reduced-motion:reduce){.sur{animation:none}}
 
@@ -294,8 +294,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 /* Autour du rond. */
 [data-e=accord] h2{top:340px}[data-e=nom] h2{top:260px}[data-e=cle] h2,[data-e=verif] h2,[data-e=saisie] h2{top:218px}[data-e=nom] .dit2,.permis{top:398px}
 .e .grand2{top:500px;font-size:30px;line-height:36px;text-wrap:balance}
-[data-e=passkey] .dit2{top:556px}
-[data-e=entrer] .grand2,[data-e=passkey2] .grand2{top:440px}[data-e=entrer] .dit2{top:494px}[data-e=passkey2] .dit2{top:530px}
+[data-e=entrer] .grand2{top:478px}[data-e=passkey2] .grand2{top:352px}[data-e=entrer] .dit2{top:530px}
 .signal:not(.bon):not(.faux) i{color:var(--pt)}
 .rangee{left:28px;right:28px;top:436px;height:36px;display:flex;justify-content:center;gap:10px}.rangee .dit2{position:static}
 .revoir{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:18px;font-size:14px;font-weight:600;color:var(--pt);background:color-mix(in oklch,var(--pt) 9%,transparent)}.revoir .pic{width:16px;height:16px}
@@ -314,3 +313,23 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .e.meme>*{animation:none}
 @media (prefers-reduced-motion:reduce){.lettres b,.init span,.champ,.champ u,.onde,.disque,.grav,.quete,.deuxtel *{animation:none!important}.qui,.plein2,.champ,.grav{transition:none!important}}
 .lg2{fill:none;stroke:currentColor;stroke-width:11;stroke-linecap:round;stroke-linejoin:round}.lg2 circle{fill:currentColor;stroke:none}
+/* Face ID se lance tout seul ; toucher le visage le relance. */
+.visage{position:absolute;left:150px;top:550px;width:90px;height:112px;border-radius:28px}
+.e .visage{left:95px;top:230px;width:200px;height:200px;border-radius:50%}[data-e=passkey2] .visage{top:136px}
+.retouche{left:0;right:0;top:580px;text-align:center;font-size:14.5px;color:var(--sub)}
+/* Changer de compte, sur l'écran verrouillé, avec sa confirmation. */
+.autre{position:absolute;left:50%;bottom:34px;width:190px;height:40px;margin-left:-95px;border-radius:20px;font-size:14.5px;font-weight:600;color:var(--sub)}.autre:active{background:var(--pbg)}
+.voile{position:absolute;inset:0;z-index:6;background:oklch(12% .04 264/.42);opacity:0;pointer-events:none;transition:opacity var(--t3)}
+.quitte{position:absolute;z-index:7;inset:auto 10px 10px;padding:26px 22px 20px;border-radius:34px;border:1px solid var(--trait);background:var(--carte);text-align:center;transform:translateY(calc(100% + 20px));visibility:hidden;transition:transform 460ms var(--vite),visibility 0s 460ms}
+.quitter .voile{opacity:1;pointer-events:auto}.quitter .quitte{transform:none;visibility:visible;transition:transform 460ms var(--vite)}
+.quitte h3{font:600 20px/26px Titre;letter-spacing:-.01em}.quitte p{margin:8px 6px 20px;font-size:15px;line-height:21px;color:var(--gris);text-wrap:balance}.quitte .bt{width:100%;margin-top:10px}
+.bt.danger,.nuit .bt.danger{border-color:var(--danger);background:color-mix(in oklch,var(--danger) 10%,transparent);color:var(--danger)}
+/* La fenêtre du téléphone, imitée : elle enregistre la passkey. */
+.sys{position:absolute;inset:0;z-index:7;background:oklch(12% .04 264/0);visibility:hidden;transition:background var(--t3),visibility 0s 460ms}
+.sys.la{background:oklch(12% .04 264/.42);visibility:visible;transition:background var(--t3)}
+.fen{position:absolute;inset:auto 10px 10px;padding:30px 22px 22px;border-radius:36px;border:1px solid var(--trait);background:var(--carte);color:var(--encre);text-align:center;transform:translateY(calc(100% + 20px));transition:transform 460ms var(--vite)}.la .fen{transform:none}
+.sf{height:76px;display:grid;place-items:center;--txt:var(--encre);--pt:var(--action);--err:var(--danger)}.sf .face{position:static;width:64px;height:64px}
+.fen h3{margin-top:14px;font:600 20px/26px Titre}.fen p{margin:6px 0 22px;font-size:15px;color:var(--gris)}.fen p b{color:var(--encre);font-weight:600}
+.fen .bt{width:100%;background:var(--action);color:var(--sur)}.fen .bt:disabled{opacity:.4}
+.ferme{position:absolute;right:16px;top:16px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--gris)}.ferme .pic{width:16px;height:16px}
+@media (prefers-reduced-motion:reduce){.voile,.quitte,.sys,.fen{transition:none!important}}

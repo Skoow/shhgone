@@ -332,6 +332,19 @@ Repris des notes du 15 et du 22 décembre (`docs/suivi/2026-12-14-liste-a-faire.
 - Ce que le serveur voit (une échéance, sans lieu ni nom), téléphone éteint ou sans réseau à l'heure dite, fausses
   alertes.
 
+## 9 bis-3. Ouverture, création de compte et connexion (décisions du 25 décembre 2026, D42-160)
+
+Maquette : `docs/conception/maquettes/ouverture/`.
+
+- **Création**, quatre étapes : âge et conditions (une seule case), nom de compte, clé de récupération, un groupe de la clé
+  à retaper. Pas d'écran de contrôle du visage : la fenêtre du téléphone qui enregistre la passkey se pose sur l'écran du
+  nom. Elle appartient à iOS ou à Android, l'app ne peut ni la supprimer ni la dessiner.
+- **Connexion et écran verrouillé** : Face ID se lance tout seul, sans bouton ; toucher le visage le relance. La clé de
+  récupération n'est proposée que si aucune passkey n'est trouvée.
+- **« Changer de compte »** sur l'écran verrouillé : une confirmation, puis « Se déconnecter » (efface les données de ce
+  téléphone). Face ID attend la réponse. Limite : qui tient le téléphone déverrouillé peut déconnecter le compte sans Face ID ;
+  il ne lit rien, mais les discussions de ce téléphone sont perdues.
+
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
 
 - Une photo prise avec l'appareil photo de l'app porte une marque verte « Prise à l'instant », sous l'image, dans la

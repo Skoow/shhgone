@@ -7,26 +7,26 @@ const CLE = ["K7QF", "3MWX", "9RTB", "H2VN", "6PDZ", "4CSA", "7YE"], GROUPE = 3,
 const pic = (d, c = "") => `<svg class="pic ${c}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const COCHE = pic('<path d="M5 12.500l4.500 4.500L19 7.500"/>'), CROIX = pic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'), RETOUR = pic('<path d="M14.500 5.500 8 12l6.500 6.500"/>');
 const LOGO = `<svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
-const CLAVIER = `<div class="clav" role="group" aria-label="Clavier du téléphone (simulé)">${["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn-_"].map((r, i) => `<div>${[...r].map((k) => `<button data-k="${k}">${k}</button>`).join("")}${i === 3 ? `<button class="eff" data-k="eff" aria-label="Effacer">${pic('<path d="M9 6h9.500a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5.500-6z"/><path d="M12 9.500l5 5M17 9.500l-5 5"/>')}</button>` : ""}</div>`).join("")}</div>`;
+const CLAVIER = `<div class="clav" role="group" aria-label="Clavier du téléphone (simulé)">${["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn_"].map((r, i) => `<div>${[...r].map((k) => `<button data-k="${k}">${k}</button>`).join("")}${i === 3 ? `<button class="eff" data-k="eff" aria-label="Effacer">${pic('<path d="M9 6h9.500a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5.500-6z"/><path d="M12 9.500l5 5M17 9.500l-5 5"/>')}</button>` : ""}</div>`).join("")}</div>`;
 // Un état sous un champ : une pastille avec son signe (bon, faux, info, cherche). Sans texte, rien.
 const ALERTE = pic('<path d="M12 6.500v6.500M12 17v.01"/>'), RESEAU = pic('<path d="M4 9.500a12 12 0 0 1 16 0M7.500 13.500a7 7 0 0 1 9 0M12 17.500v.01M4.500 4l15 16"/>');
 const etat = (type, texte, signe) => `<p class="dit2" role="status">${texte ? `<span class="signal ${type}"><i>${signe}</i>${texte}</span>` : ""}</p>`;
 const CADENAS = pic('<rect x="5.500" y="10.500" width="13" height="9" rx="2.500"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>'), HORLOGE = pic('<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>'), COPIER = pic('<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M5.500 15.500a1.500 1.500 0 0 1-1-1.500V6.500a2 2 0 0 1 2-2H14a1.500 1.500 0 0 1 1.500 1"/>'), GARDER = pic('<path d="M12 4v10.500M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/>');
 const LOGO2 = `<svg class="lg2" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
 // Les règles du nom de compte (conception du compte §23, COMPTE-12).
-const forme = (n) => /[^A-Za-z0-9_-]/.test(n) ? "Seulement lettres, chiffres, - et _" : /^[-_]|[-_]$|[-_]{2}/.test(n) ? "Place - et _ entre deux caractères" : n.length > 24 ? "Trop long : 24 caractères au plus" : "";
+const forme = (n) => /[^A-Za-z0-9_]/.test(n) ? "Seulement lettres, chiffres et _" : n[0] === "_" ? "Commence par une lettre ou un chiffre" : n.length > 24 ? "Trop long : 24 caractères au plus" : "";
 const VIDE = (() => { const [a, b] = LISTE.split('<div class="rangs">'), fin = b.slice(b.indexOf('<div class="plus'));
   return a.replace(/<div class="cherche.*?<\/div>\n/s, "").replace(/<div class="filtres.*?<\/div>\n/s, "") + `<div class="neant"><i>${pic('<path d="M12 6v12M6 12h12"/>')}</i><h4>Ajoute ton premier contact</h4><p>Par son nom de compte, ou en scannant son QR code.</p><div><button class="bt plein">Chercher un nom</button><button class="bt">Scanner un QR code</button></div></div>` + fin.replace(/<div class="plus.*?<\/div>\n/s, ""); })();
 
 // Le rond de la personne, le même que sur l'écran verrouillé : vide au début, il prend l'initiale et la couleur avec le nom,
 // Face ID s'y dessine, son anneau avance d'un cran par étape, puis il rejoint la photo dans la barre de l'app.
 function Moi(el) {
-  el.insertAdjacentHTML("beforeend", `<div class="scene"><div class="champ"><i>@</i><span class="lettres"></span><u></u></div><ol class="grav">${CLE.map((_, i) => `<li><small>${i + 1}</small><b></b></li>`).join("")}</ol><div class="qui"><svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">${"<circle/>".repeat(5).replace(/<circle\/>/g, (() => { let n = 0; return () => `<circle cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="15 85" stroke-dashoffset="${-(n++ * 20 + 2.5)}"/>`; })())}<circle class="quete" cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="22 78"/></svg><i class="onde"></i><div class="disque"><i class="plein2"></i><svg class="personne" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="18.500" r="7.500"/><path d="M9.500 41c1.200-8 7-12 14.500-12s13.300 4 14.500 12"/></svg><b class="init"></b><div class="lecture"></div></div></div></div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="scene"><div class="champ"><i>@</i><span class="lettres"></span><u></u></div><ol class="grav">${CLE.map((_, i) => `<li><small>${i + 1}</small><b></b></li>`).join("")}</ol><div class="qui"><svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">${"<circle/>".repeat(4).replace(/<circle\/>/g, (() => { let n = 0; return () => `<circle cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="${-(n++ * 25 + 2.5)}"/>`; })())}<circle class="quete" cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="22 78"/></svg><i class="onde"></i><div class="disque"><i class="plein2"></i><svg class="personne" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="18.500" r="7.500"/><path d="M9.500 41c1.200-8 7-12 14.500-12s13.300 4 14.500 12"/></svg><b class="init"></b><div class="lecture"></div></div></div></div>`);
   const c = el.lastElementChild, lettres = $(".lettres", c), init = $(".init", c), champ = $(".champ", c), cases = $$(".grav li", c), crans = $$(".anneau circle:not(.quete)", c), m = $(".qui", c), face = Face($(".lecture", c), { c: 0 }), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
   let nom = "", tir = 0;
   // Seule la lettre qui vient d'être tapée s'anime.
   const ecris = (n) => { let k = 0; while (k < n.length && n[k] === nom[k]) k++; while (lettres.children.length > k) lettres.lastChild.remove(); for (const l of n.slice(k)) lettres.insertAdjacentHTML("beforeend", `<b>${l}</b>`);
-    const t = n[0]?.toUpperCase() || ""; if (t && init.textContent !== t) init.innerHTML = `<span>${t}</span>`; nom = n; champ.style.fontSize = `${Math.min(24, 420 / Math.max(n.length, 1))}px`; c.classList.toggle("nommee", !!n); };
+    const t = n.replace(/^_+/, "")[0]?.toUpperCase() || ""; if (t && init.textContent !== t) init.innerHTML = `<span>${t}</span>`; nom = n; champ.style.fontSize = `${Math.min(24, 420 / Math.max(n.length, 1))}px`; c.classList.toggle("nommee", !!t); };
   const grave = (g, ici) => cases.forEach((li, i) => { li.lastChild.textContent = g[i] || ""; li.classList.toggle("ici4", i === ici); li.classList.toggle("tue", ici >= 0 && i !== ici && (!g[i] || g[i] === "••••")); });
   const rejoue = (cl) => { if (calme()) return; c.classList.remove(cl); void c.offsetWidth; c.classList.add(cl); };
   return { c, face, ecris, grave, refuse: () => rejoue("refuse"), onde: () => rejoue("battu"),
@@ -37,7 +37,7 @@ function Moi(el) {
     pose({ etat = "", vue = "", y = 236, d = 132, pas = -1, cache = false }) { c.dataset.etat = etat; c.dataset.vue = vue; m.style.setProperty("--y", `${y}px`); m.style.setProperty("--d", d / 132); c.classList.toggle("cache", cache); crans.forEach((x, i) => x.classList.toggle("fait", i <= pas)); c.classList.toggle("sanspas", pas < 0); },
     // Le rond s'envole jusqu'à la photo de la barre.
     envol(cible) { if (calme()) return; const a = m.getBoundingClientRect(), b = cible.getBoundingClientRect(), z = el.getBoundingClientRect().width / 390, D = Number(m.style.getPropertyValue("--d")); cible.animate([{ scale: .4, opacity: 0 }, { scale: .4, opacity: 0, offset: .72 }, { scale: 1.22, opacity: 1, offset: .86 }, { scale: 1, opacity: 1 }], { duration: 960, easing: "ease-out" });
-      const x = (b.x + b.width / 2 - a.x - a.width / 2) / z / D, y = (b.y + b.height / 2 - a.y - a.height / 2) / z / D, f = 40 / 132 / D; return $(".disque", c).animate([{ transform: "none", opacity: 1 }, { transform: "scale(1.12)", opacity: 1, offset: .25, easing: "cubic-bezier(.6,0,.25,1)" }, { transform: `translate(${x}px,${y}px) scale(${f})`, opacity: 1, offset: .92 }, { transform: `translate(${x}px,${y}px) scale(${f})`, opacity: 0 }], { duration: 760, fill: "forwards" }); } };
+      const x = (b.x + b.width / 2 - a.x - a.width / 2) / z / D, y = (b.y + b.height / 2 - a.y - a.height / 2) / z / D, f = 40 / 132 / D; $(".anneau", c).animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" }); return $(".disque", c).animate([{ transform: "none", opacity: 1 }, { transform: "scale(1.12)", opacity: 1, offset: .25, easing: "cubic-bezier(.6,0,.25,1)" }, { transform: `translate(${x}px,${y}px) scale(${f})`, opacity: 1, offset: .92 }, { transform: `translate(${x}px,${y}px) scale(${f})`, opacity: 0 }], { duration: 760, fill: "forwards" }); } };
 }
 
 const SECOURS = `<div class="garde">${pic('<path d="M12 3.500l7 2.800v5.200c0 4.300-2.900 7.400-7 9-4.100-1.600-7-4.700-7-9V6.300z"/><path d="M12 8.500v4M12 15.500v.01"/>')}<p><b>Nous ne l'avons pas.</b> Sans elle ni ta passkey, ton compte est perdu.</p></div>`;
@@ -49,29 +49,31 @@ const ECRANS = {
     <button class="bt plein bas0" data-a="suivant" ${s.age ? "" : "disabled"}>Suivant</button>` },
   // Création, 2 : le nom de compte, tapé dans son champ et vérifié pendant la frappe.
   nom: { pas: 1, retour: "accord", clavier: 1, rond: (s) => ({ etat: s.etatNom === "libre" ? "allumee" : s.etatNom && s.etatNom !== "cherche" && s.etatNom !== "hors" ? "faux" : "", vue: "champ", y: 172, d: 112, pas: 1 }), html: (s) => { const e = s.etatNom, t = { cherche: "Vérification…", libre: "Il est à toi", pris: "Déjà pris", hors: "Pas de réseau, on vérifiera après" }[e] || e;
-    return `<h2>Choisis ton nom</h2>${e ? etat(e === "libre" ? "bon" : e === "cherche" || e === "hors" ? "" : "faux", t, e === "libre" ? COCHE : e === "cherche" ? '<em class="rond"></em>' : e === "hors" ? RESEAU : ALERTE) : '<ul class="permis" aria-label="Caractères permis"><li><b>Aa</b>lettres</li><li><b>09</b>chiffres</li><li><b>-</b><b>_</b></li></ul>'}
+    return `<h2>Choisis ton nom</h2>${e ? etat(e === "libre" ? "bon" : e === "cherche" || e === "hors" ? "" : "faux", t, e === "libre" ? COCHE : e === "cherche" ? '<em class="rond"></em>' : e === "hors" ? RESEAU : ALERTE) : '<ul class="permis" aria-label="Caractères permis"><li><b>Aa</b>lettres</li><li><b>09</b>chiffres</li><li><b>_</b></li></ul>'}
     <button class="bt plein bas" data-a="creer" ${e === "libre" ? "" : "disabled"}>Suivant</button>`; } },
-  // Création, 3 : la passkey, par Face ID. Annuler ne crée rien et ne dit rien.
-  passkey: { pas: 2, rond: (s) => ({ etat: s.scan === "ok" ? "allumee lue sur2" : "allumee lue cherche2", y: 310, d: 190, pas: 2 }), html: (s) => `<h2 class="grand2">${s.scan === "ok" ? "C'est bien toi" : "Regarde ton téléphone"}</h2>${s.scan === "ok" ? etat("bon", "Passkey créée", COCHE) : etat("", "Aucun mot de passe", CADENAS)}` },
-  // Création, 4 : la clé de récupération, montrée une fois.
-  cle: { pas: 3, retour: "nom", rond: () => ({ etat: "allumee", vue: "cle", y: 157, d: 76, pas: 3 }), html: (s) => `<h2>Ta clé de récupération</h2><div class="deuxp"><button class="bt" data-a="copie">${s.copie ? COCHE + "Copiée" : COPIER + "Copier"}</button><button class="bt" data-a="enreg">${s.enreg ? COCHE + "Enregistrée" : GARDER + "Enregistrer…"}</button></div>${SECOURS}<button class="bt plein bas0" data-a="notee">Je l'ai notée</button>` },
-  // Création, 5 : un groupe à retaper ; le compte n'existe qu'après « Terminer ».
-  verif: { pas: 4, clavier: 2, retour: "cle", rond: (s) => ({ etat: s.errV ? "allumee faux" : "allumee", vue: "groupe", y: 157, d: 76, pas: 4 }), html: (s) => `<h2>Tape le groupe ${GROUPE}</h2><div class="rangee">${s.errV ? etat("faux", "Ce n'est pas ce groupe", ALERTE) : ""}<button class="revoir" data-a="revoir">Revoir la clé</button></div><button class="bt plein bas" data-a="terminer" ${s.saisie.length === 4 ? "" : "disabled"}>Terminer</button>` },
+  // Création, 3 : la clé de récupération, montrée une fois.
+  cle: { pas: 2, retour: "nom", rond: () => ({ etat: "allumee", vue: "cle", y: 157, d: 76, pas: 2 }), html: (s) => `<h2>Ta clé de récupération</h2><div class="deuxp"><button class="bt" data-a="copie">${s.copie ? COCHE + "Copiée" : COPIER + "Copier"}</button><button class="bt" data-a="enreg">${s.enreg ? COCHE + "Enregistrée" : GARDER + "Enregistrer…"}</button></div>${SECOURS}<button class="bt plein bas0" data-a="notee">Je l'ai notée</button>` },
+  // Création, 4 : un groupe à retaper ; le compte n'existe qu'après « Terminer ».
+  verif: { pas: 3, clavier: 2, retour: "cle", rond: (s) => ({ etat: s.errV ? "allumee faux" : "allumee", vue: "groupe", y: 157, d: 76, pas: 3 }), html: (s) => `<h2>Tape le groupe ${GROUPE}</h2><div class="rangee">${s.errV ? etat("faux", "Ce n'est pas ce groupe", ALERTE) : ""}<button class="revoir" data-a="revoir">Revoir la clé</button></div><button class="bt plein bas" data-a="terminer" ${s.saisie.length === 4 ? "" : "disabled"}>Terminer</button>` },
   // Connexion, 1.
-  entrer: { pas: -1, rond: (s) => ({ etat: s.scan === "ok" ? "allumee lue" : s.msg ? "faux lue" : s.scan === "vie" ? "lue cherche2" : "lue", y: 300, d: 180 }), html: (s) => `<h2 class="grand2">${s.scan === "ok" ? "C'est bien toi" : "Bon retour"}</h2>${s.msg ? etat("faux", s.msg, s.hors ? RESEAU : ALERTE) : etat("", "Aucun mot de passe", CADENAS)}<button class="bt plein bas1" data-a="entrer" ${s.scan === "vie" || s.scan === "ok" ? "disabled" : ""}>${s.msg ? "Réessayer" : "Continuer avec Face ID"}</button><button class="bt bas0" data-a="aveccle">J'ai ma clé de récupération</button>` },
+  entrer: { pas: -1, rond: (s) => ({ etat: s.scan === "ok" ? "allumee lue" : s.msg ? "faux lue" : s.scan === "vie" ? "lue cherche2" : "lue", y: 330, d: 190 }), html: (s) => `<h2 class="grand2">Bon retour</h2><button class="visage" data-a="entrer" aria-label="Face ID" ${s.scan ? "disabled" : ""}></button>${s.msg ? `${etat("faux", s.msg, s.hors ? RESEAU : ALERTE)}<p class="retouche">Touche le visage pour réessayer</p>${s.hors ? "" : '<button class="bt bas0" data-a="aveccle">J\'ai ma clé de récupération</button>'}` : ""}` },
   // Connexion par la clé de récupération, tapée au verso.
   saisie: { pas: -1, clavier: 2, retour: "entrer", rond: (s) => ({ etat: s.errC ? "faux" : s.cle.length === 27 ? "bonne" : "", vue: "cle", y: 157, d: 76 }), html: (s) => `<h2>Tape ta clé</h2><div class="rangee">${s.errC ? etat("faux", s.errC, ALERTE) : `<button class="revoir" data-a="colle">${COPIER}Coller</button>`}</div><button class="bt plein bas" data-a="continuer" ${s.cle.length === 27 ? "" : "disabled"}>Continuer</button>` },
   // Nouveau téléphone : la demande part vers un téléphone déjà connu du compte (D42-119).
   attente: { pas: -1, rond: () => ({ cache: true, y: 300, d: 120 }), html: (s) => { const a = s.attente;
     return `<div class="deuxtel ${a === "ok" ? "ok" : a === "refus" ? "refus" : ""}"><i>${a === "refus" ? CROIX : a === "ok" ? COCHE : "<b></b>"}</i><u><b></b><b></b><b></b></u><i class="neuf">${a === "ok" ? COCHE : LOGO2}</i></div><h2 class="grand2">${{ ok: "Accepté", refus: "Demande refusée" }[a] || "Accepte sur ton autre téléphone"}</h2>${a === "ok" ? etat("bon", "Ce téléphone entre", COCHE) : a === "refus" ? etat("faux", "Nouvelle demande le 27 décembre", HORLOGE) : etat("", "Sinon, entrée seule le 28 décembre", HORLOGE)}${a === "ok" ? "" : `<button class="bt bas0" data-a="retour">${a === "refus" ? "Retour" : "Annuler"}</button>`}`; } },
   // Après une entrée par la clé : une passkey sur ce téléphone.
-  passkey2: { pas: -1, rond: (s) => ({ etat: s.scan === "vie" ? "lue cherche2" : s.scan === "ok" ? "allumee lue" : "lue", y: 300, d: 180 }), html: (s) => `<h2 class="grand2">${s.scan === "ok" ? "C'est bien toi" : "La prochaine fois, un regard suffit"}</h2>${etat(s.scan === "ok" ? "bon" : "", s.scan === "ok" ? "Passkey créée" : "Une passkey pour ce téléphone", s.scan === "ok" ? COCHE : CADENAS)}<button class="bt plein bas0" data-a="creer2" ${s.scan ? "disabled" : ""}>Créer avec Face ID</button>` },
+  passkey2: { pas: -1, rond: () => ({ etat: "lue", y: 236, d: 150 }), html: () => `<h2 class="grand2">La prochaine fois,<br>un regard suffit</h2><button class="visage" data-a="creer2" aria-label="Créer la passkey avec Face ID"></button>` },
 };
 
 function Parcours(el, sorte, opt) {
   const debut = sorte === "creation" ? "accord" : "entrer";
-  el.innerHTML = `<div class="liste"></div><div class="rideau par"><div class="fd"></div>${ETAT}<button class="ret" data-a="retour" aria-label="Retour">${RETOUR}</button>${LOGO}<div class="pas" role="progressbar" aria-label="Étape" aria-valuemin="1" aria-valuemax="5"></div><div class="e"></div>${CLAVIER}</div>`;
+  el.innerHTML = `<div class="liste"></div><div class="rideau par"><div class="fd"></div>${ETAT}<button class="ret" data-a="retour" aria-label="Retour">${RETOUR}</button>${LOGO}<div class="pas" role="progressbar" aria-label="Étape" aria-valuemin="1" aria-valuemax="4"></div><div class="e"></div>${CLAVIER}</div>`;
   const k = Moi(el);
+  // La fenêtre du téléphone (iOS ou Android) qui enregistre la passkey : elle n'est pas à nous, elle est seulement imitée ici.
+  el.insertAdjacentHTML("beforeend", `<div class="sys" inert><div class="fen" role="dialog" aria-label="Fenêtre du téléphone"><button class="ferme" data-a="ferme" aria-label="Fermer">${CROIX}</button><div class="sf"></div><h3>Enregistrer une passkey ?</h3><p>Pour <b>@hugom</b>, sur ce téléphone.</p><button class="bt plein" data-a="ok">Continuer</button></div></div>`);
+  const sys = $(".sys", el), visage = Face($(".sf", sys), { c: 0 }); let apresSys = null;
+  const fenetre = (apres) => { apresSys = apres; sys.inert = !apres; sys.classList.toggle("la", !!apres); $(".bt", sys).disabled = false; visage(); };
   const liste = $(".liste", el), r = $(".rideau", el), e = $(".e", r), clav = $(".clav", r), ret = $(".ret", r), pas = $$(".pas i", r), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
   let s, vol = null, vu = "", minuteurs = [], image = 0;
   const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, msg: "", attente: "attend", hors: false, copie: false, enreg: false });
@@ -89,38 +91,41 @@ function Parcours(el, sorte, opt) {
     va(id, patch = {}, net = false) { const sens = id === ECRANS[s.ecran].retour ? -1 : 1; arrete(); Object.assign(s, patch, { ecran: id, scan: null });
       if (net || calme()) { dessine(); return auto(); } e.className = "e sort"; e.style.setProperty("--sens", sens); plus(() => { dessine(); e.className = "e entre"; auto(); }, 170); },
     // Face ID : le pictogramme regarde, puis devient la coche (ou la croix).
-    regarde(ok, apres) { s.scan = "vie"; dessine(); const t0 = performance.now(); let lu = false;
-      const pasA = (t) => { const u = calme() ? 2400 : t - t0, v = P(u, 1800, 480, droit); if (u >= 1800 && !lu) { lu = true; if (ok) { s.scan = "ok"; k.onde(); dessine(); } else k.refuse(); } k.face({ t: Math.min(u, 1800), vie: P(u, 0, 300, droit), ok: ok ? v : 0, ko: ok ? 0 : v, x: ok ? 0 : secoue(u - 1870) }); if (u < 2400) image = requestAnimationFrame(pasA); else plus(apres, 520); }; image = requestAnimationFrame(pasA); },
+    regarde(ok, apres, face = k.face) { const ici = face === k.face; if (ici) { s.scan = "vie"; dessine(); } const t0 = performance.now(); let lu = false;
+      const pasA = (t) => { const u = calme() ? 2400 : t - t0, v = P(u, 1800, 480, droit); if (u >= 1800 && !lu) { lu = true; if (ici && ok) { s.scan = "ok"; k.onde(); dessine(); } else if (!ok) k.refuse(); } face({ t: Math.min(u, 1800), vie: P(u, 0, 300, droit), ok: ok ? v : 0, ko: ok ? 0 : v, x: ok ? 0 : secoue(u - 1870) }); if (u < 2400) image = requestAnimationFrame(pasA); else plus(apres, 520); }; image = requestAnimationFrame(pasA); },
     arrive(vide) { arrete(); liste.innerHTML = vide ? VIDE : LISTE; liste.style.visibility = ""; s.de = s.ecran; s.ecran = "fin"; if (calme()) { r.hidden = true; k.c.classList.add("finie"); return; } k.pose({ ...ECRANS[s.de].rond(s), etat: "allumee", vue: "" }); vol = k.envol($(".onglets .photo", liste)); plus(() => k.c.classList.add("finie"), 780); r.classList.add("part"); liste.classList.add("vient"); plus(() => { r.hidden = true; r.classList.remove("part"); liste.classList.remove("vient"); }, 420); },
-    joue() { arrete(); vol?.cancel(); vol = null; vu = ""; s = neuf(); s.hors = sorte === "connexion" && opt.hors; r.hidden = false; r.classList.remove("part"); liste.innerHTML = ""; dessine(); if (!calme()) e.className = "e entre"; auto(); },
-    montre(id, patch = {}) { arrete(); vol?.cancel(); vol = null; vu = ""; s = { ...neuf(), montree: true, ...patch }; if (id === "fin" || id === "vide") { r.hidden = true; k.c.classList.add("finie"); liste.innerHTML = id === "vide" ? VIDE : LISTE; return; } r.hidden = false; s.ecran = id; dessine(); if (patch.scan) k.face({ t: 700, vie: patch.scan === "vie" ? 1 : 0, ok: patch.scan === "ok" ? 1 : 0, ko: patch.scan === "ko" ? 1 : 0 }); },
+    joue() { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = neuf(); s.hors = sorte === "connexion" && opt.hors; r.hidden = false; r.classList.remove("part"); liste.innerHTML = ""; dessine(); if (!calme()) e.className = "e entre"; auto(); },
+    montre(id, patch = {}) { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = { ...neuf(), montree: true, ...patch }; if (id === "fin" || id === "vide") { r.hidden = true; k.c.classList.add("finie"); liste.innerHTML = id === "vide" ? VIDE : LISTE; return; } r.hidden = false; s.ecran = id; dessine(); if (patch.fenetre) fenetre(() => {}); if (patch.scan) k.face({ t: 700, vie: patch.scan === "vie" ? 1 : 0, ok: patch.scan === "ok" ? 1 : 0, ko: patch.scan === "ko" ? 1 : 0 }); },
   };
-  const verifie = () => { const n = s.nom, f = forme(n); minuteurs.forEach(clearTimeout); minuteurs = []; s.etatNom = f || (n.length < 2 ? "" : "cherche"); dessine(); if (s.etatNom === "cherche") plus(() => { s.etatNom = opt.hors ? "hors" : PRIS.includes(n.toLowerCase()) ? "pris" : "libre"; dessine(); }, 520); };
+  const verifie = () => { const n = s.nom, f = forme(n); minuteurs.forEach(clearTimeout); minuteurs = []; s.etatNom = f || (n.replace(/_/g, "").length < 2 ? "" : "cherche"); dessine(); if (s.etatNom === "cherche") plus(() => { s.etatNom = opt.hors ? "hors" : PRIS.includes(n.toLowerCase()) ? "pris" : "libre"; dessine(); }, 520); };
   const suite = () => opt.neuf ? x.va("attente", { attente: "attend" }) : s.parCle ? x.va("passkey2") : x.arrive(false);
   const ACT = {
     retour() { const d = ECRANS[s.ecran]; if (s.ecran === "attente") return x.va(s.parCle ? "saisie" : "entrer", { attente: "attend" }); if (d.retour) x.va(d.retour, { saisie: "", errV: false }); },
     suivant() { x.va("nom"); }, lire() {},
     age() { s.age = !s.age; dessine(); },
-    creer() { x.va("passkey"); },
+    creer() { $(".fen p b", sys).textContent = "@" + s.nom; k.c.classList.remove("refuse"); fenetre(() => x.va("cle")); },
+    ferme() { cancelAnimationFrame(image); fenetre(null); },
+    ok() { $(".bt", sys).disabled = true; const f = apresSys; x.regarde(true, () => { fenetre(null); f?.(); }, visage); },
     copie() { s.copie = true; dessine(); }, enreg() { s.enreg = true; dessine(); }, notee() { s.montree = true; x.va("verif", { saisie: "", errV: false }); }, revoir() { x.va("cle"); },
     terminer() { if (s.saisie !== CLE[GROUPE - 1]) { k.refuse(); s.errV = true; s.saisie = ""; return dessine(); } x.arrive(true); },
     entrer() { if (opt.hors) { s.hors = true; s.msg = "Pas de réseau"; return dessine(); } s.msg = ""; s.hors = false; s.parCle = false; x.regarde(!opt.sanspk, () => { if (opt.sanspk) { s.scan = null; s.msg = "Aucune passkey sur ce téléphone"; return dessine(); } suite(); }); },
     aveccle() { x.va("saisie", { cle: "", errC: "", msg: "" }); },
     colle() { const juste = CLE.join(""); s.cle = opt.fausse && !s.dejaFausse ? juste.slice(0, 9) + "0" + juste.slice(10) : juste; s.errC = ""; dessine(); },
     continuer() { if (s.cle !== CLE.join("")) { s.dejaFausse = true; k.refuse(); s.errC = "Un groupe est mal recopié"; return dessine(); } if (opt.hors) { s.errC = "Pas de réseau, réessaie plus tard"; return dessine(); } s.parCle = true; suite(); },
-    creer2() { x.regarde(true, () => x.arrive(false)); },
+    creer2() { $(".fen p b", sys).textContent = "@hugom"; fenetre(() => x.arrive(false)); },
   };
   // À l'arrivée sur un écran : ce qui se lance tout seul.
   const auto = () => {
-    if (s.ecran === "passkey") x.regarde(true, () => x.va("cle"));
+    if (s.ecran === "entrer") plus(() => { if (s.ecran === "entrer" && !s.scan) ACT.entrer(); }, 700);
+    if (s.ecran === "passkey2") plus(ACT.creer2, 900);
     if (s.ecran === "cle" && !s.montree) k.revele(CLE, () => { s.montree = true; });
     if (s.ecran === "attente" && s.attente === "attend") plus(() => { if (opt.refus) { s.attente = "refus"; return dessine(); } s.attente = "ok"; dessine(); plus(() => s.parCle ? x.va("passkey2") : x.arrive(false), 1300); }, 4200);
   };
   el.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b || b.disabled) return;
     if (b.dataset.a) return ACT[b.dataset.a]?.(); const k = b.dataset.k; if (!k) return;
     if (s.ecran === "nom") { s.nom = k === "eff" ? s.nom.slice(0, -1) : (s.nom + k).slice(0, 32); verifie(); }
-    else if (s.ecran === "verif") { if (/[-_]/.test(k)) return; s.errV = false; s.saisie = k === "eff" ? s.saisie.slice(0, -1) : (s.saisie + k.toUpperCase()).slice(0, 4); dessine(); }
-    else if (s.ecran === "saisie") { if (/[-_]/.test(k)) return; s.errC = ""; s.cle = k === "eff" ? s.cle.slice(0, -1) : (s.cle + k.toUpperCase()).slice(0, 27); dessine(); } });
+    else if (s.ecran === "verif") { if (k === "_") return; s.errV = false; s.saisie = k === "eff" ? s.saisie.slice(0, -1) : (s.saisie + k.toUpperCase()).slice(0, 4); dessine(); }
+    else if (s.ecran === "saisie") { if (k === "_") return; s.errC = ""; s.cle = k === "eff" ? s.cle.slice(0, -1) : (s.cle + k.toUpperCase()).slice(0, 27); dessine(); } });
   x.joue(); return x;
 }
 
