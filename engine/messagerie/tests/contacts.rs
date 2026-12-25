@@ -3339,6 +3339,49 @@ fn demande_croisee_dont_l_acceptation_echoue_coffre_acceptee_seule_au_releve_sui
     assert_eq!(g.m.conversations().unwrap().sortante(&p.ik()), None);
 }
 
+/// Accusé perdu à l'acceptation d'une demande croisée : la nôtre est quand même retirée.
+#[test]
+fn demande_croisee_accuse_perdu_la_notre_retiree_depot_jete_a_la_releve_suivante() {
+    let mut srv = Serveur::nouveau();
+    let x = App::compte(&mut srv, "alice");
+    let y = App::compte(&mut srv, "bob");
+    let (mut p, mut g) = if x.ik() < y.ik() { (x, y) } else { (y, x) };
+    let f = p.fiche(&mut srv, g.pseudo);
+    assert_eq!(p.demander(&mut srv, &f, "de la petite"), Ok(()));
+    let f = g.fiche(&mut srv, p.pseudo);
+    assert_eq!(g.demander(&mut srv, &f, "de la grande"), Ok(()));
+    srv.coupee = Some(ACCUSE);
+    assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
+    srv.coupee = None;
+    assert_eq!(
+        (g.contacts.len(), g.disque.len(), depots(&srv, &g)),
+        (1, 1, 1)
+    );
+    assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
+    assert_eq!((g.contacts.len(), depots(&srv, &g)), (1, 0));
+    assert_eq!(p.relever(&mut srv), Ok(Vec::new()));
+    parler(&mut srv, &mut p, &mut g);
+}
+
+/// Pourquoi l'identité gardée n'est réécrite qu'à la dernière décision : une demande encore en
+/// attente doit pouvoir se rouvrir après un rechargement, avec la clé de son KeyPackage.
+#[test]
+fn deux_en_attente_une_acceptee_app_rouverte_l_autre_revient() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut c = App::compte(&mut srv, "carole");
+    let mut b = App::compte(&mut srv, "bob");
+    demander_a(&mut srv, &mut a, "bob", &mut b);
+    let l = demander_a(&mut srv, &mut c, "bob", &mut b);
+    let de_c = l.iter().find(|r| r.ik == c.ik()).unwrap().clone();
+    let de_a = l.iter().find(|r| r.ik == a.ik()).unwrap();
+    assert_eq!(b.accepter(&mut srv, de_a), Ok(()));
+    let mut b = b.recharger_inscrit(&mut srv);
+    assert_eq!(b.relever(&mut srv), Ok(vec![de_c.clone()]));
+    assert_eq!(b.accepter(&mut srv, &de_c), Ok(()));
+    parler(&mut srv, &mut c, &mut b);
+}
+
 #[test]
 fn demande_du_meme_compte_pendant_une_decision_ni_montree_ni_acquittee_puis_jetee_deja_contact() {
     let mut srv = Serveur::nouveau();
@@ -3724,9 +3767,9 @@ fn releve_sans_inscription_une_a_la_fois_fermee() {
     assert_eq!(b.relevees.remove(&(d - 1)), Some(Err(Erreur::Reseau)));
     srv.coupee = None;
     assert_eq!(b.relever(&mut srv).as_ref(), Ok(&l));
-    // Accusé perdu : la décision est gardée, l'erreur rendue ; la relève suivante jette le dépôt.
+    // Accusé perdu : la décision est gardée, sans erreur ; la relève suivante jette le dépôt.
     srv.coupee = Some(ACCUSE);
-    assert_eq!(b.refuser(&mut srv, &l[0]), Err(Erreur::Reseau));
+    assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
     srv.coupee = None;
     assert_eq!(
         (depots(&srv, &b), &b.coffre.refuses[..]),

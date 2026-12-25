@@ -201,6 +201,28 @@ sans erreur (20 décembre, revue Privixa).
   traverse pas l'installation ; la page affiche un code court à saisir au premier lancement (ou on rouvre le lien).
 - **Liste des contacts et des blocages** : dans le coffre privé (256 Kio suffisent ; EDL §3.1), jamais sur le
   serveur en clair.
+- **Moteur des apps : demandes reçues** (25 décembre 2026, `engine/messagerie/src/contacts/demandes.rs` ; le
+  site garde son comportement). Mêmes règles que le site, avec ces écarts :
+  - une décision à la fois pour tout le compte (le site n'en bloque qu'une par demande) ; les suivantes
+    attendent leur tour ;
+  - le jour du serveur retenu est le plus grand vu (le site prend le dernier lu) : un serveur qui recule sa
+    date ne rajeunit pas une demande ;
+  - accusé de relève perdu après une décision gardée (coffre et appareil écrits) : la décision est rendue
+    réussie, sans erreur (le site rend l'erreur) ; le dépôt resté au serveur est jeté à la relève suivante
+    (empreinte déjà vue). Pour une demande croisée, notre propre demande est donc retirée quand même.
+
+  Limites qui restent, comme sur le site :
+  - tant qu'une autre demande attend une décision, l'identité gardée sur l'appareil n'est pas réécrite : la clé
+    du KeyPackage d'une demande déjà acceptée y reste jusqu'à la dernière décision. La réécrire à chaque
+    acceptation ferait perdre les demandes en attente après un arrêt de l'app (leur Welcome ne s'ouvrirait
+    plus ; vérifié par un test). Correction possible : une fonction du moteur de salon qui retire la clé d'un
+    seul KeyPackage ;
+  - conversation qui ne s'enregistre pas après une acceptation gardée : l'erreur est rendue, le contact est au
+    coffre sans conversation sur cet appareil ; elle revient par le point de reprise à l'ouverture suivante si
+    l'autre en a posé un, sinon par une nouvelle demande. Pour une demande croisée, notre propre demande reste
+    alors en attente jusqu'à son abandon ;
+  - les demandes laissées au serveur (Welcome refusé) et les empreintes vues pendant une relève ne vivent
+    qu'en mémoire : après un arrêt, elles sont jugées de nouveau.
 - Pseudo libéré (compte supprimé, effacé après 13 mois sans usage, ou pseudo changé) : repris au plus tôt 30 jours
   après (anti-usurpation), sosies compris, par personne, pas même son ancien titulaire (il suffit d'attendre ; pas de
   lien gardé entre le compte et son ancien pseudo). Pas après un bannissement (D42-61 : le pseudo exact reste pris,

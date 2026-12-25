@@ -254,7 +254,8 @@ impl Contacts {
                 }
             }
             Some(Pas::Accuse(n)) if *n == requete => {
-                self.finir_decision(cx, recu, out);
+                // Accusé perdu : la décision est gardée, la relève suivante jette le dépôt (déjà vu).
+                self.finir_decision(cx, Ok(()), out);
             }
             _ => return false,
         }

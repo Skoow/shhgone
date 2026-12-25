@@ -441,9 +441,11 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
 - `Contacts::code_securite(ik)` : 60 chiffres, le même des deux côtés ; `MemeCompte` avec sa propre `ik`.
 
 Écarts avec le site : le jour du serveur retenu est le plus grand vu (le site prend le dernier lu) ; les
-décisions passent une par une pour tout le compte (le site n'en bloque qu'une par demande).
+décisions passent une par une pour tout le compte (le site n'en bloque qu'une par demande) ; un accusé de
+relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante, la demande
+croisée perdante est retirée quand même). Écarts et limites écrits dans la conception du 14 décembre, §6.
 
-Tests : 24 scénarios de plus dans `tests/contacts.rs` (84 en tout), avec deux apps ou plus reliées par un faux
+Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout), avec deux apps ou plus reliées par un faux
 serveur des boîtes (abonnement, dépôt, accusé, création, point). Repris de `contacts.test.ts` : « acceptée… »,
 « refusée puis redemandée… », « dépôt copié par le serveur… », « deux demandes du même compte… »,
 `demandes_croisees` (les deux ordres), « demande croisée dont l'acceptation échoue… », « demande du même
