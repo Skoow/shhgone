@@ -205,6 +205,14 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
 - **D42-149.** Le site ne garde que la présentation et les réglages du compte (page de secours : retirer un téléphone,
   supprimer le compte). Les salons du site sont retirés.
 - Position : carte unique des partages, « Y aller » sans serveur, page Famille avec « Appel à l'aide » tenu 1,5 s.
+- **Serveur sans les salons** (codé le 24 décembre, serveur seulement). Le compte, l'annuaire, la messagerie
+  (`SHH_COMPTES=1`) et les appels (`SHH_TURN_URLS`, `SHH_TURN_SECRET_FILE`) ne dépendent plus de `SHH_SALONS` :
+  `SHH_COMPTES=1` exige `SHH_ORIGIN` (identifiant des passkeys, origine du WebSocket des boîtes). Avec `SHH_SALONS` absent
+  ou à 0 : aucune route `/api/rooms/*` ni `/api/account/rooms*` (404 d'une route inconnue), aucun dossier de salon créé ;
+  `/api/status` annonce les salons fermés, et les appels ouverts si le relais est réglé et le compte ouvert. Rien ne
+  change avec `SHH_SALONS=1`. Tests : table des combinaisons dans `server/internal/config`, `server/internal/api` et
+  `server/cmd/shhdrop` (`TestInterrupteurs`). Limites : le site construit avec le compte porte encore les écrans des
+  salons (`__SALONS__` suit le compte) ; `SHH_SALONS_CLE_FILE` posée sans salon fait refuser le démarrage (README §10).
 
 ## 9 bis. Trajet des proches (décision du 24 décembre, D42-153, à concevoir)
 

@@ -50,6 +50,10 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
   coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
 - Tableau d'administration : octets de la messagerie (noté le 19 décembre, sans autre description).
+- Serveur découplé des salons (DEC §9, « Serveur sans les salons »), restes : réglage du site à part du compte
+  (`__SALONS__`, `web/vite.config.ts`) avant de couper `SHH_SALONS` en production ; `SHH_SALONS_CLE_FILE` refusée sans
+  salon (l'ignorer, ou garder le refus : à décider) ; `web/e2e/server.ts` pose encore `SHH_SALONS=1` avec le compte
+  (toujours juste, plus nécessaire) ; `/api/account` et l'export gardent `salons_actifs` (0 sans salon).
 
 ## 4. Messagerie (ordre de construction)
 
