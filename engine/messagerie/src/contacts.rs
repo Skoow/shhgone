@@ -321,8 +321,8 @@ pub enum Evenement {
         a: Resultat,
         message: String,
     },
-    /// Relève de la boîte de demandes : les demandes en attente d'une décision
-    /// ([`Action::Relevees`]). Une à la fois.
+    /// Relève de la boîte de demandes, coffre privé relu d'abord : les demandes en attente d'une
+    /// décision ([`Action::Relevees`]). Une à la fois.
     Relever { demande: u64 },
     /// Décisions sur la demande reçue `n`, l'une après l'autre : coffre écrit, empreinte gardée
     /// sur l'appareil, puis accusé de relève ; fin : [`Action::Tranchee`]. Accepter : conversation
@@ -353,8 +353,8 @@ pub enum Evenement {
     /// Réponse à [`Action::Jetons`].
     JetonsRanges { ecriture: u64, ok: bool },
     /// Pour les conversations (ignoré tant qu'elles ne sont pas ouvertes). Leurs réponses
-    /// `CoffreEcrit`, `Jeton`, `BlocagesRanges` et leur `CoffreChange` sont donnés ici, jamais par
-    /// l'app.
+    /// `CoffreEcrit`, `Jeton`, `BlocagesRanges` et leur `CoffreChange` sont donnés ici : venus de
+    /// l'app, ils sont refusés (rien ne se passe). `PremierPlan` : le coffre privé est relu.
     Conversations(conversations::Evenement),
     /// « Se déconnecter » : conversations fermées, identité lâchée.
     Fermer,
@@ -802,7 +802,27 @@ impl Contacts {
             Evenement::JetonsRanges { ecriture, ok } => {
                 self.jetons_ranges(cx, ecriture, ok, &mut out)
             }
-            Evenement::Conversations(e) => self.vers_conversations(cx, e, &mut out),
+            Evenement::Conversations(e) => {
+                use conversations::Evenement as C;
+                let tenu_ici = matches!(
+                    e,
+                    C::CoffreEcrit { .. }
+                        | C::CoffreChange { .. }
+                        | C::Jeton { .. }
+                        | C::BlocagesRanges { .. }
+                );
+                let relire = matches!(e, C::PremierPlan) && self.conversations.is_some();
+                if !tenu_ici {
+                    self.vers_conversations(cx, e, &mut out);
+                }
+                if relire {
+                    self.numero += 1;
+                    let e = coffres::Evenement::Relire {
+                        demande: self.numero,
+                    };
+                    self.au_coffre(cx, e, &mut out);
+                }
+            }
             Evenement::Fermer => {
                 self.ferme = true;
                 self.rater_envoi(Erreur::Ferme, &mut out);
@@ -934,6 +954,9 @@ impl Contacts {
                 demande,
                 resultat: r,
             });
+        }
+        if self.releve_relue(cx, n, &r, out) {
+            return;
         }
         let attendue = |i: &&mut Inscription| matches!(i.etape, Etape::Coffre(x) if x == n);
         let Some(i) = self.inscription.as_mut().filter(attendue) else {

@@ -228,7 +228,9 @@ sans erreur (20 décembre, revue Privixa).
   l'app ne fait que le réseau et le chiffrement (clé du coffre au trousseau du système). Comme sur le site :
   écriture au numéro connu plus un, coffre relu et modification rejouée sur un conflit (3 envois au plus),
   numéro plus petit que le plus grand vu refusé, plus grand numéro retenu sur l'appareil, coffre relu avant
-  chaque demande envoyée. En plus du site :
+  chaque demande envoyée. Le moteur relit aussi le coffre au retour au premier plan et avant chaque relève
+  (décision du propriétaire, 25 décembre 2026) ; une relève dont le coffre ne se lit pas échoue sans lire la
+  boîte de demandes. En plus du site :
   - bloquer un contact écrit le coffre : l'autre aux bloqués, contact et `S_conv` retirés (D42-143) ;
   - être bloqué (boîte fermée ou purgée) ajoute l'autre à `bloque_par` (« Tu as été bloqué », D42-144) et
     retire le `S_conv` ; le contact reste, sous la mention ;
@@ -238,14 +240,14 @@ sans erreur (20 décembre, revue Privixa).
     avant toute dépense.
 
   Limites qui restent :
-  - le coffre ne s'écrit qu'en ligne : hors ligne, une décision, l'acceptation vue chez celui qui a demandé,
-    la mention « bloqué » et le coffre d'un blocage échouent et sont à refaire (les deux derniers sont rejoués
-    à l'ouverture suivante ; le blocage lui-même, gardé sur l'appareil, ferme la boîte dès que le réseau
-    revient) ;
-  - aucun signal ne dit à un appareil que le coffre a changé sur un autre : il le voit à son écriture suivante
-    (conflit), à une demande envoyée, ou quand l'app demande une relecture (au retour au premier plan, par
-    exemple : à décider avec les écrans) ; entre-temps ses règles sont celles du dernier coffre lu, et la demande
-    d'un compte bloqué ou refusé sur l'autre appareil peut être montrée ;
+  - le coffre ne s'écrit qu'en ligne : hors ligne, une inscription, une décision et l'acceptation vue chez
+    celui qui a demandé échouent et sont à refaire, sans file d'attente (décision du propriétaire, 25 décembre
+    2026) ; la mention « bloqué » et le coffre d'un blocage sont rejoués au retour du réseau, au retour au
+    premier plan et à l'ouverture suivante (le blocage lui-même, gardé sur l'appareil, ferme la boîte dès que
+    le réseau revient) ;
+  - aucun signal ne dit à un appareil que le coffre a changé sur un autre : il le voit au retour au premier
+    plan, à une relève, à une demande envoyée ou à son écriture suivante (conflit) ; une demande déjà montrée,
+    tranchée entre-temps sur l'autre appareil, reste montrée jusqu'à l'ouverture suivante ;
   - les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) sont gardées telles quelles ;
     le moteur n'a pas encore d'événement pour les modifier, ni pour débloquer, retirer un contact ou effacer
     une mention ;

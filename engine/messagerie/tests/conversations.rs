@@ -2778,6 +2778,57 @@ fn mention_pas_ecrite_refaite_a_l_ouverture() {
     m.finie(B, true);
 }
 
+/// Coffre pas écrit (hors ligne) : mention et blocage sont rejoués au retour du réseau et au
+/// retour au premier plan, sans attendre l'ouverture suivante ; rien n'est refait deux fois.
+#[test]
+fn coffre_pas_ecrit_mention_et_blocage_rejoues_au_retour_du_reseau_et_au_premier_plan() {
+    let retours: [fn() -> Evenement; 2] = [|| Evenement::ReseauRevenu, || Evenement::PremierPlan];
+    for retour in retours {
+        let (mut m, boite) = Monde::nouveau();
+        m.apps[A].coffre_rate = 1;
+        m.apps[B].coffre_rate = 1;
+        assert_eq!(m.bloquer(A), Err(Erreur::Coffre));
+        assert!(m.fermee(&boite));
+        for i in [A, B] {
+            assert_eq!(m.apps[i].disque.len(), 1);
+            assert!(m.apps[i].p4.mentions.is_empty() && m.apps[i].p4.bloques.is_empty());
+        }
+        assert_eq!(m.apps[A].p4.blocages.len(), 1);
+        // Coffre encore en panne : rien ne change, rien n'est perdu.
+        m.apps[A].coffre_rate = 1;
+        m.apps[B].coffre_rate = 1;
+        for i in [A, B] {
+            m.ev(i, |_| retour());
+            assert_eq!(m.apps[i].disque.len(), 1);
+        }
+        for i in [A, B] {
+            m.ev(i, |_| retour());
+        }
+        m.finie(A, false);
+        m.finie(B, true);
+        assert!(m.apps[A].p4.blocages.is_empty());
+        // Plus rien à rejouer : le coffre n'est pas écrit une fois de plus.
+        for i in [A, B] {
+            m.ev(i, |_| retour());
+        }
+        m.finie(A, false);
+        m.finie(B, true);
+    }
+}
+
+/// Blocage dont le coffre n'a pas pu être écrit : rejoué à l'ouverture suivante.
+#[test]
+fn blocage_coffre_pas_ecrit_rejoue_a_l_ouverture() {
+    let (mut m, _boite) = Monde::nouveau();
+    m.apps[A].coffre_rate = 1;
+    assert_eq!(m.bloquer(A), Err(Erreur::Coffre));
+    assert_eq!((m.apps[A].disque.len(), m.apps[A].p4.bloques.len()), (1, 0));
+    m.tuer(A);
+    m.ouvrir(A);
+    m.finie(A, false);
+    assert!(m.apps[A].p4.blocages.is_empty());
+}
+
 /// Boîte disparue du serveur (purgée après la fermeture) : conversation finie, mention gardée.
 /// Boîte encore là mais lecteurs remplacés (autre appareil du compte) : rien n'est effacé.
 #[test]

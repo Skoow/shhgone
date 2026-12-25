@@ -87,6 +87,8 @@ struct EnDecision {
 }
 
 enum Lecture {
+    /// Coffre privé relu d'abord.
+    Coffre(u64),
     Cle(u64),
     Lot(u64),
     /// Accusé des dépôts jetés, et la suite : le lot d'après ce dépôt, ou la fin.
@@ -144,21 +146,42 @@ impl Contacts {
             let resultat = Err(e);
             return out.push(Action::Relevees { demande, resultat });
         }
-        let etape = match self.cle_serveur {
-            None => Lecture::Cle(self.demander(annuaire::cle_annuaire(), out)),
-            Some(_) => Lecture::Croisees,
-        };
-        let lire = matches!(etape, Lecture::Croisees);
+        self.numero += 1;
+        let n = self.numero;
         self.demandes.releve = Some(Releve {
             demande,
             tour: 0,
             apres: None,
-            etape,
+            etape: Lecture::Coffre(n),
         });
-        if lire {
-            let r = self.lire_lot(out);
-            self.suite_releve(cx, r, out);
-        }
+        self.au_coffre(cx, crate::coffres::Evenement::Relire { demande: n }, out);
+    }
+
+    /// Fin de la lecture `n` du coffre, si la relève l'attendait : le premier lot.
+    pub(super) fn releve_relue(
+        &mut self,
+        cx: &Cx,
+        n: u64,
+        r: &Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let attendue = |x: &&mut Releve| matches!(x.etape, Lecture::Coffre(x) if x == n);
+        let Some(x) = self.demandes.releve.as_mut().filter(attendue) else {
+            return false;
+        };
+        x.etape = Lecture::Croisees;
+        let suite = r.clone().and_then(|()| match self.cle_serveur {
+            Some(_) => self.lire_lot(out),
+            None => {
+                let q = self.demander(annuaire::cle_annuaire(), out);
+                if let Some(x) = &mut self.demandes.releve {
+                    x.etape = Lecture::Cle(q);
+                }
+                Ok(())
+            }
+        });
+        self.suite_releve(cx, suite, out);
+        true
     }
 
     fn suite_releve(&mut self, cx: &Cx, r: Result<(), Erreur>, out: &mut Vec<Action>) {
@@ -221,7 +244,7 @@ impl Contacts {
         });
         let de_la_releve = |x: &&mut Releve| match x.etape {
             Lecture::Cle(n) | Lecture::Lot(n) | Lecture::Accuse(n, _) => n == requete,
-            Lecture::Croisees => false,
+            Lecture::Croisees | Lecture::Coffre(_) => false,
         };
         if let Some(x) = self.demandes.releve.as_mut().filter(de_la_releve) {
             let etape = std::mem::replace(&mut x.etape, Lecture::Croisees);
@@ -237,7 +260,7 @@ impl Contacts {
                 (Lecture::Accuse(_, suite), Some(r)) => annuaire::lire_rien(&r)
                     .map_err(Erreur::Annuaire)
                     .and_then(|()| self.apres_lot(cx, suite, out)),
-                (Lecture::Croisees, _) => Ok(()),
+                (Lecture::Croisees | Lecture::Coffre(_), _) => Ok(()),
             };
             self.suite_releve(cx, suite, out);
             return true;

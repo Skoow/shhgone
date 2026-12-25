@@ -251,7 +251,7 @@ Limites de cette part, écrites ici :
   24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
 - un envoi rejeté par le transport reste gardé.
 
-Tests : `tests/conversations.rs`, 93 scénarios entre des appareils (deux comptes, et un second appareil du même
+Tests : `tests/conversations.rs`, 95 scénarios entre des appareils (deux comptes, et un second appareil du même
 compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
 rejoué reconnu, requêtes retenues, boîte neuve contre un jeton, trame volatile relayée, relais, boîte fermée), qui fait échouer le test si un dépôt part sans
 que son envoi soit sur le disque, si une boîte est créée sans son `S_conv` au coffre, ou si une demande est
@@ -449,7 +449,7 @@ décisions passent une par une pour tout le compte (le site n'en bloque qu'une p
 relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante, la demande
 croisée perdante est retirée quand même). Écarts et limites écrits dans la conception du 14 décembre, §6.
 
-Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout ; 101 depuis la cinquième tranche, part 3), avec deux apps ou plus reliées par un faux
+Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout ; 105 depuis la cinquième tranche, part 3), avec deux apps ou plus reliées par un faux
 serveur des boîtes (abonnement, dépôt, accusé, création, point). Repris de `contacts.test.ts` : « acceptée… »,
 « refusée puis redemandée… », « dépôt copié par le serveur… », « deux demandes du même compte… »,
 `demandes_croisees` (les deux ordres), « demande croisée dont l'acceptation échoue… », « demande du même
@@ -533,8 +533,13 @@ déchiffrer ou à chiffrer.
   `Fermer`.
 - **Vers l'app** : `Action::Coffre(coffres::Action)` (`Lire`, `Sceller`, `Retenir` ; jamais `Fait`),
   répondues par `Evenement::CoffreLu`, `CoffreEcrit`, `CoffreRetenu`. `CoffreChange` (des contacts) n'existe
-  plus : quand le coffre a peut-être changé ailleurs (autre appareil, site), l'app envoie
-  `Evenement::RelireCoffre { demande }`, fin par `Action::CoffreRelu`.
+  plus : le coffre est relu sans que l'app y pense, au retour au premier plan (`PremierPlan` des
+  conversations), avant chaque relève (qui échoue, sans lire la boîte de demandes, si le coffre ne se lit
+  pas) et avant chaque demande envoyée ; l'app peut aussi le demander (`Evenement::RelireCoffre { demande }`,
+  fin par `Action::CoffreRelu`).
+- **Événements internes** : `CoffreEcrit`, `CoffreChange`, `Jeton` et `BlocagesRanges` des conversations
+  sont donnés par `Contacts` ; envoyés par l'app (`Evenement::Conversations`), ils sont refusés : rien ne se
+  passe.
 - **Écritures** : celles de l'inscription, des décisions et des conversations sont des modifications
   rejouées sur le coffre du serveur après un conflit (3 envois au plus). Le trousseau neuf ne s'applique que
   si celui du coffre est encore celui qu'on a tourné, sinon `Coffre(Refusee)` : l'inscription refaite reprend
@@ -558,23 +563,25 @@ déchiffrer ou à chiffrer.
 
 Limites, écrites ici et dans la conception du 14 décembre, §6 :
 
-- le coffre s'écrit au serveur : hors ligne, une inscription, une décision, l'acceptation vue, la mention
-  « bloqué » et le retrait du coffre d'un blocage échouent (`Echec(HorsLigne)`) et sont à refaire ; le blocage
-  lui-même reste gardé sur l'appareil et rejoué à l'ouverture suivante ;
-- rien ne dit à l'appareil que le coffre a changé ailleurs : il le voit à sa prochaine écriture (conflit), à
-  une demande envoyée, ou quand l'app demande `RelireCoffre` ; entre-temps ses règles sont celles du dernier
-  coffre lu (une demande d'un compte bloqué sur un autre appareil peut être montrée) ;
+- le coffre s'écrit au serveur : hors ligne, une inscription, une décision et l'acceptation vue échouent
+  (`Echec(HorsLigne)`) et sont à refaire, sans file d'attente (décision du propriétaire, 25 décembre 2026) ;
+  la mention « bloqué » et le coffre d'un blocage, eux, sont rejoués au retour du réseau (`ReseauRevenu`), au
+  retour au premier plan et à l'ouverture suivante, tant que la conversation est encore sur l'appareil ;
+- rien ne dit à l'appareil que le coffre a changé ailleurs : il le voit au retour au premier plan, à une
+  relève, à une demande envoyée ou à sa prochaine écriture (conflit) ; une demande déjà montrée, tranchée
+  entre-temps sur un autre appareil, reste montrée jusqu'à l'ouverture suivante ;
 - aucune remise à zéro de `bloque_par`, aucun retrait d'un contact, aucun déblocage : pas d'événement dans
   cette tranche ;
 - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
 
-Tests : 15 scénarios de plus dans `tests/contacts.rs` (101 en tout), sur un faux serveur qui garde un coffre par
+Tests : 19 scénarios de plus dans `tests/contacts.rs` (105 en tout), sur un faux serveur qui garde un coffre par
 compte, partagé par ses appareils (numéro et JSON en clair : le chiffrement est le travail de l'app) : compte
 neuf, première lecture, hors ligne et session expirée, conflit pendant une décision (coffre relu, décision
 rejouée), conflit à chaque essai, relecture (bloqués, contacts et conversations d'un autre appareil), contact
 accepté ailleurs, blocage d'un contact et mention gardée, mention malgré un conflit, numéro en retour arrière,
 listes hors messagerie, refusés sans doublon, `S_conv` d'un autre appareil gardé, deux appareils inscrits en
-même temps, trousseau changé ailleurs. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
+même temps, trousseau changé ailleurs, événements internes refusés, blocage et mention hors ligne rejoués
+(app rouverte, retour du réseau), coffre relu au premier plan, relève sans coffre lisible. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
 ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des boîtes ferme une boîte (`0x09`,
 `0x88`).
 

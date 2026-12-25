@@ -3468,14 +3468,23 @@ fn demande_du_meme_compte_pendant_une_decision_ni_montree_ni_acquittee_puis_jete
     let mut a1 = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
     let l = demander_a(&mut srv, &mut a1, "bob", &mut b);
+    let mut a2 = a1.second(&mut srv);
+    let f = a2.fiche(&mut srv, "bob");
+    assert_eq!(a2.demander(&mut srv, &f, "encore"), Ok(()));
+    // Relève en route (coffre relu, lot pas encore lu) quand la décision part.
+    b.demande += 1;
+    let releve = b.demande;
+    let mut lot = Vec::new();
+    for x in b.envoyer(Evenement::Relever { demande: releve }) {
+        let e = b.executer(&mut srv, x).unwrap();
+        lot.extend(b.envoyer(e));
+    }
     b.retenir_coffre = true;
     let (d, actions) = b.lancer_decision('a', l[0].n);
     b.derouler(&mut srv, actions);
     assert_eq!(b.accepter(&mut srv, &l[0]), Err(Erreur::DemandeInconnue));
-    let mut a2 = a1.second(&mut srv);
-    let f = a2.fiche(&mut srv, "bob");
-    assert_eq!(a2.demander(&mut srv, &f, "encore"), Ok(()));
-    assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
+    b.derouler(&mut srv, lot);
+    assert_eq!(b.relevees.remove(&releve), Some(Ok(Vec::new())));
     assert_eq!(depots(&srv, &b), 2);
     b.lacher(&mut srv);
     assert_eq!(b.tranchees.remove(&d), Some(Ok(())));
@@ -4051,8 +4060,8 @@ fn relecture_bloques_contacts_et_conversations_viennent_du_coffre() {
     let de_c = srv.depots[&b2.boite()].last().unwrap().clone();
     assert_eq!(b2.accepter(&mut srv, de(a.ik())), Ok(()));
     assert_eq!(b2.bloquer(&mut srv, de(c.ik())), Ok(()));
-    // Le serveur rejoue la demande de C. Sans relecture, un appareil ne sait pas qu'elle est
-    // bloquée : il la laisse au serveur (il ne peut pas l'ouvrir : KeyPackage d'un autre).
+    // Le serveur rejoue la demande de C. Avant la relève, le coffre est relu : bloquée, elle
+    // est jetée ; la conversation avec A est connue.
     let n = srv.n;
     srv.n += 1;
     let rejouee = (n, de_c.1.clone(), de_c.2);
@@ -4061,9 +4070,12 @@ fn relecture_bloques_contacts_et_conversations_viennent_du_coffre() {
     for b in [&b0, &b1] {
         assert!(!avec(b) && b.m.prive().unwrap().bloques.is_empty());
     }
+    let n = srv.journal.len();
     let reste = (b0.relever(&mut srv), depots(&srv, &b0));
-    assert_eq!(reste, (Ok(Vec::new()), 1));
-    // Relu : bloquée, jetée ; la conversation avec A est connue.
+    assert_eq!(reste, (Ok(Vec::new()), 0));
+    assert_eq!(srv.journal[n], "lecture");
+    assert!(avec(&b0) && b0.m.prive().unwrap().bloques == [c.ik()]);
+    // Relecture demandée par l'app : de même.
     let n = srv.journal.len();
     assert_eq!(b1.relire(&mut srv), Ok(()));
     assert_eq!(srv.journal[n..], ["lecture"]);
@@ -4071,8 +4083,6 @@ fn relecture_bloques_contacts_et_conversations_viennent_du_coffre() {
     let p = b1.m.prive().unwrap();
     assert_eq!((&p.bloques[..], p.contacts.len()), (&[c.ik()][..], 1));
     assert!(avec(&b1));
-    let reste = (b1.relever(&mut srv), depots(&srv, &b1));
-    assert_eq!(reste, (Ok(Vec::new()), 0));
     // Une relecture sans changement ne dérange rien.
     assert_eq!(b1.relire(&mut srv), Ok(()));
     assert!(avec(&b1));
@@ -4315,4 +4325,175 @@ fn listes_hors_messagerie_gardees_telles_quelles_a_chaque_reecriture() {
         avant.0[0],
         [r#"{"id":"salon", "futur":[1,{"x":null}],"lien":"https://x/#s"}"#]
     );
+}
+
+// ------------------------------------------------------------ décisions du 25 décembre
+
+/// Réponses que la machine se donne elle-même, envoyées par l'app pour tout numéro plausible.
+fn forger(a: &mut App) {
+    use conversations::Evenement as C;
+    let coffre = Vec::new();
+    let mut faux = vec![C::CoffreChange { coffre }];
+    for n in 0..400 {
+        for d in [n, (1 << 63) | n] {
+            let jeton = Some(vec![1; 32]);
+            faux.push(C::CoffreEcrit {
+                ecriture: d,
+                ok: true,
+            });
+            faux.push(C::BlocagesRanges {
+                ecriture: d,
+                ok: true,
+            });
+            faux.push(C::Jeton { demande: d, jeton });
+        }
+    }
+    for e in faux {
+        assert!(a.envoyer(Evenement::Conversations(e)).is_empty());
+    }
+}
+
+/// Blocages gardés dans l'enregistrement de l'appareil.
+fn blocages_gardes(a: &App) -> usize {
+    a.etat()["blocages"].as_array().map_or(0, Vec::len)
+}
+
+/// Comme `derouler`, de faux événements internes glissés avant chaque événement.
+fn derouler_avec_faux(srv: &mut Serveur, a: &mut App, actions: Vec<Action>) {
+    let mut file: std::collections::VecDeque<Action> = actions.into();
+    while let Some(x) = file.pop_front() {
+        forger(a);
+        if let Some(e) = a.executer(srv, x) {
+            file.extend(a.envoyer(e));
+        }
+        if file.is_empty() {
+            for e in a.courrier(srv) {
+                file.extend(a.envoyer(e));
+            }
+        }
+    }
+}
+
+/// `CoffreEcrit`, `CoffreChange`, `Jeton` et `BlocagesRanges` venus de l'app sont refusés, à
+/// chaque pas d'une demande puis d'un blocage : rien ne part, rien n'est cru écrit.
+#[test]
+fn evenements_internes_envoyes_par_l_app_refuses() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    let (d, actions) = a.lancer_demande(&f, "x");
+    derouler_avec_faux(&mut srv, &mut a, actions);
+    assert_eq!(a.demandees.remove(&d), Some(Ok(())));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+    a.demande += 1;
+    let d = a.demande;
+    let e = conversations::Evenement::Bloquer {
+        demande: d,
+        ik: b.ik(),
+    };
+    let actions = a.envoyer(Evenement::Conversations(e));
+    derouler_avec_faux(&mut srv, &mut a, actions);
+    assert_eq!(a.conv_reponses.remove(&d), Some(Ok(())));
+    let p = a.coffre();
+    assert_eq!(p.bloques, [b.ik()]);
+    assert!(p.conversations.is_empty() && a.disque.is_empty());
+    assert_eq!(blocages_gardes(&a), 0);
+}
+
+/// Coffre hors ligne quand on bloque, quand on est bloqué : l'app rouverte rejoue les deux ;
+/// le retour du réseau aussi, sans la rouvrir.
+#[test]
+fn blocage_et_mention_hors_ligne_rejoues_a_l_ouverture_et_au_retour_du_reseau() {
+    for rouvrir in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        let mut b = App::compte(&mut srv, "bob");
+        lier(&mut srv, &mut a, &mut b);
+        a.coffre_coupe = Some(Echec::HorsLigne);
+        b.coffre_coupe = Some(Echec::HorsLigne);
+        let e = Err(conversations::Erreur::Coffre);
+        assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), e);
+        echanger(&mut srv, &mut [&mut a, &mut b]);
+        for x in [&a, &b] {
+            let p = x.coffre();
+            assert!(p.bloques.is_empty() && p.bloque_par.is_empty());
+            assert_eq!((p.conversations.len(), x.disque.len()), (1, 1));
+        }
+        assert_eq!(blocages_gardes(&a), 1);
+        a.coffre_coupe = None;
+        b.coffre_coupe = None;
+        if rouvrir {
+            a = a.recharger_inscrit(&mut srv);
+            b = b.recharger_inscrit(&mut srv);
+        } else {
+            for x in [&mut a, &mut b] {
+                let e = conversations::Evenement::ReseauRevenu;
+                let actions = x.envoyer(Evenement::Conversations(e));
+                x.derouler(&mut srv, actions);
+            }
+        }
+        echanger(&mut srv, &mut [&mut a, &mut b]);
+        let p = a.coffre();
+        assert_eq!(p.bloques, [b.ik()]);
+        assert!(p.contacts.is_empty() && p.conversations.is_empty() && a.disque.is_empty());
+        assert_eq!(blocages_gardes(&a), 0);
+        let p = b.coffre();
+        assert_eq!(p.bloque_par, [a.ik()]);
+        assert!(p.conversations.is_empty() && b.disque.is_empty());
+    }
+}
+
+/// Retour au premier plan : le coffre privé est relu sans que l'app le demande, les
+/// conversations suivent ; avant l'inscription, rien n'est lu.
+#[test]
+fn premier_plan_le_coffre_est_relu() {
+    let mut srv = Serveur::nouveau();
+    let mut b = App::compte(&mut srv, "bob");
+    let mut a1 = App::compte(&mut srv, "alice");
+    let mut a2 = a1.second(&mut srv);
+    lier(&mut srv, &mut b, &mut a2);
+    let avec = |a: &App| a.m.conversations().unwrap().avec(&b.ik());
+    assert!(!avec(&a1));
+    let premier_plan = |a: &mut App, srv: &mut Serveur| {
+        let n = srv.journal.len();
+        let e = conversations::Evenement::PremierPlan;
+        let actions = a.envoyer(Evenement::Conversations(e));
+        a.derouler(srv, actions);
+        srv.journal[n..].iter().filter(|x| *x == "lecture").count()
+    };
+    assert_eq!(premier_plan(&mut a1, &mut srv), 1);
+    assert!(avec(&a1) && a1.relus.is_empty());
+    assert_eq!(a1.vu, a1.coffre.borrow().0);
+    let mut a3 = a1.rouvrir();
+    assert_eq!(premier_plan(&mut a3, &mut srv), 0);
+}
+
+/// Relève : coffre relu d'abord ; s'il ne se lit pas (hors ligne, session expirée, numéro en
+/// retour arrière), la relève échoue sans lire la boîte de demandes.
+#[test]
+fn releve_coffre_illisible_la_boite_de_demandes_n_est_pas_lue() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(a.demander(&mut srv, &f, "x"), Ok(()));
+    for e in [Echec::HorsLigne, Echec::Session] {
+        b.coffre_coupe = Some(e);
+        let n = srv.journal.len();
+        let erreur = Erreur::Coffre(ErreurEcriture::Echec(e));
+        assert_eq!(b.relever(&mut srv), Err(erreur));
+        assert_eq!(srv.journal[n..], ["lecture"]);
+    }
+    b.coffre_coupe = None;
+    b.numero_annonce = Some(b.vu - 1);
+    assert_eq!(b.relever(&mut srv), Err(RECULE));
+    b.numero_annonce = None;
+    let n = srv.journal.len();
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!((l.len(), srv.journal[n].as_str()), (1, "lecture"));
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
 }

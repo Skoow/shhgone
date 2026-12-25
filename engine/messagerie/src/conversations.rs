@@ -568,6 +568,8 @@ pub struct Conversations {
     blocages: Vec<Blocage>,
     /// Boîtes bloquées d'ici depuis l'ouverture : leur fermeture n'est pas un blocage subi.
     bloquees: BTreeSet<IdBoite>,
+    /// Boîtes fermées par l'autre depuis l'ouverture.
+    finies: BTreeSet<IdBoite>,
     /// Boîtes dont le serveur a répondu à la fermeture.
     closes: BTreeSet<IdBoite>,
     /// Écritures de `blocages` attendues ; avec la demande et la boîte d'un `Bloquer`.
@@ -694,6 +696,7 @@ impl Conversations {
             creations: BTreeMap::new(),
             bloquees: o.blocages.iter().map(|b| b.boite).collect(),
             blocages: o.blocages,
+            finies: BTreeSet::new(),
             closes: BTreeSet::new(),
             listes: BTreeMap::new(),
             fermetures: BTreeMap::new(),
@@ -858,6 +861,9 @@ impl Conversations {
         let mut out = Vec::new();
         let ouverte = self.statut == Statut::Ouverte;
         let reseau = |e| ouverte.then_some(e);
+        if ouverte && matches!(e, Evenement::ReseauRevenu | Evenement::PremierPlan) {
+            self.refinir(cx, &mut out);
+        }
         let pour_transport = match e {
             Evenement::Ouverte { connexion } => reseau(transport::Evenement::Ouverte { connexion }),
             Evenement::Recu { connexion, octets } => {
@@ -2770,9 +2776,23 @@ impl Conversations {
 
     /// Conversation finie par l'autre (boîte fermée ou disparue) : effacée, mention gardée.
     fn terminer(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
+        self.finies.insert(boite);
         self.retours.remove(&boite);
         let sorte = Sorte::Finir { mention: true };
         self.ajouter(cx, boite, sorte, Fin::Rien, out);
+    }
+
+    /// Conversations bloquées depuis l'ouverture, d'ici ou par l'autre : fin rejouée pour celles
+    /// restées sur l'appareil (coffre pas écrit, effacement raté) ; rien pour les autres.
+    fn refinir(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let d_ici = self.bloquees.iter().map(|b| (*b, false));
+        let subies = self.finies.iter().map(|b| (*b, true));
+        let l: Vec<(IdBoite, bool)> = d_ici.chain(subies).collect();
+        for (boite, mention) in l {
+            self.retours.remove(&boite);
+            let sorte = Sorte::Finir { mention };
+            self.ajouter(cx, boite, sorte, Fin::Rien, out);
+        }
     }
 
     /// Abonnement refusé d'une conversation acceptée : le point est lu pour savoir si la boîte
