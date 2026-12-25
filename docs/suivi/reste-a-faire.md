@@ -24,8 +24,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 
 ## 2. Sécurité et confidentialité
 
-- Mises à jour laissées par le tri du 25 décembre (`docs/suivi/2026-12-25-tri-dependabot.md`) : Rust 1.101, Semgrep et ses
-  exceptions à relire avant le lundi 28, TypeScript 7.1.2, versions exactes à revoir, `unicode-segmentation` (décision).
+- Mises à jour laissées par le tri du 25 décembre (`docs/suivi/2026-12-25-tri-dependabot.md`) : Rust 1.101, règles de
+  Semgrep (2 résultats à accepter : RSA 2048 bits de la RFC 9578), TypeScript 7.1.2, versions exactes à revoir, `unicode-segmentation` (décision).
 - 5 exceptions d'audit Rust à revoir avant le 15 janvier 2027 (`engine/.cargo/audit.toml`, `deploy/osv-exceptions.txt`).
 - Mises à jour du site et du serveur à faire après lecture des notes de version ; moteur Rust à vérifier
   (`docs/suivi/2026-12-23-relecture-integrale.md`, dernière section).

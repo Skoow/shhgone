@@ -24,10 +24,14 @@ Une fois ces commits poussés, Dependabot ferme seul les demandes 40, 39, 37, 28
 - **Attendre** : TypeScript 7.1.2 (17 déc.) : version mineure, notes de version illisibles depuis la session de
   développement (GitHub refusé pour ce dépôt).
 - **Serveur, relais TURN, Caddy** : aucune dépendance directe en retard.
-- **À faire avant lundi 28** : Semgrep 1.190.0 (17 déc.) ; le job `outils` de `securite.yml` échouera sinon. Essai du
-  25 décembre avec 1.190.0 : 8 résultats hors exceptions et 5 exceptions qui ne servent plus, sur des lignes de
-  `web/src/app/router.svelte.ts`, `web/src/i18n/format.ts`, `web/src/storage/idb.ts` et de deux tests, changées depuis
-  la relecture du 28 novembre : `deploy/analyse/semgrep-acceptes.txt` est à relire, quelle que soit la version.
+- **Prise** : Semgrep 1.190.0 (17 déc.) : mêmes 298 résultats que la 1.187.0, tous relus ; les 8 qui sortaient des
+  exceptions sont des faux positifs sur des lignes changées depuis le 28 novembre (`web/src/app/router.svelte.ts`,
+  `web/src/i18n/format.ts`, `web/src/storage/idb.ts`, deux tests), ajoutés sous leur motif dans
+  `deploy/analyse/semgrep-acceptes.txt`, et les 5 exceptions qui ne servaient plus sont retirées.
+- **Attendre, décision** : règles `semgrep/semgrep-rules`, laissées au commit du 10 novembre. Celles du 14 décembre ne
+  changent qu'une règle pour nous (taille de clé RSA conseillée : 3072 bits au lieu de 2048) et donnent 2 résultats de
+  plus : la clé RSA 2048 bits des jetons anonymes (`server/internal/paiement/jetons.go`), taille fixée par la RFC 9578
+  type 2, et une clé de test (`server/internal/compte/webauthntest`). À accepter sous ce motif en montant les règles.
 
 ## Versions exactes, à ne pas bouger sans revue
 

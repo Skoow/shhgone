@@ -1,13 +1,14 @@
 # Exceptions motivées de semgrep (deploy/analyse-acceptes.sh, job semgrep de .github/workflows/securite.yml).
 # Une ligne par résultat accepté : « règle <tab> fichier <tab> ligne de code » (espaces resserrés).
-# Relu le 28 novembre 2026, complété le 15 décembre 2026 : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
+# Relu le 28 novembre 2026, complété les 15 et 25 décembre 2026 (Semgrep 1.190.0) : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
 # le corriger (avec un test), ou l'ajouter sous le bon motif après relecture. Jamais de règle coupée partout.
 
-# assigned-undefined (4) : Style : « let x = undefined » voulu pour la lisibilité ; aucun effet de sécurité.
+# assigned-undefined (5) : Style : « let x = undefined » voulu pour la lisibilité ; aucun effet de sécurité.
 assigned-undefined	web/src/captcha/pow-source.verified.ts	script.catch(() => (script = undefined));
 assigned-undefined	web/src/engine/load.ts	loading.catch(() => (loading = undefined));
 assigned-undefined	web/src/flows/send.svelte.ts	retryAfterS = retryAt = failedItem = limitKind = goManque = undefined;
 assigned-undefined	web/src/salon/engine.ts	loading.catch(() => (loading = undefined));
+assigned-undefined	web/src/storage/idb.ts	d.onclose = () => (opened = undefined);
 
 # detect-insecure-websocket (2) : Faux positif : ws:// seulement pour une origine http:// de boucle locale (essais) ; wss:// sinon.
 detect-insecure-websocket	server/internal/api/headers.go	// connect-src permet aussi le WebSocket de cette origine (wss://, ou ws:// pour une origine
@@ -42,7 +43,7 @@ gosql-sqli	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGM
 gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(schemaPaiements + ";" + schemaNomsOfferts); err != nil {
 
-# html-in-template-string (86) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
+# html-in-template-string (87) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
 # (paiement/note.ts) et esc() (seo-head.mjs, en-têtes écrits au build depuis nos constantes) ; aucun HTML n'est injecté dans la page.
 html-in-template-string	web/scripts/check-dist.mjs	for (const hl of ["fr", "en", "x-default"]) one(new RegExp(`<link rel="alternate" hreflang="${hl}" href="https://shhgone\\.com[a-z/-]*" />`, "g"), `hreflang ${hl}`);
 html-in-template-string	web/scripts/check-dist.mjs	for (const p of ["og:type", "og:site_name", "og:title", "og:description", "og:locale", "og:image", "og:image:width", "og:image:height", "og:image:alt"]) one(new RegExp(`<meta property="${p}" content="[^"]+" />`, "g"), p);
@@ -120,6 +121,7 @@ html-in-template-string	web/scripts/seo-head.test.ts	expect(h).toContain(`<meta 
 html-in-template-string	web/scripts/seo-head.test.ts	expect(home).toContain(`<script type="application/ld+json">${jsonLd("fr")}</script>`);
 html-in-template-string	web/src/media/office.test.ts	const RELS = (body: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body}</Relationships>`;
 html-in-template-string	web/src/media/office.test.ts	const docRels = dec.decode(src.get("word/_rels/document.xml.rels")).replace("</Relationships>", `<Relationship Id="rId20" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rId21" Type="${R}/printerSettings" Target="printerSettings/printerSettings1.bin"/></Relationships>`);
+html-in-template-string	web/src/media/office.test.ts	const rels = (cible: string) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="/${cible}" Id="R1"/></Relationships>`;
 html-in-template-string	web/src/media/office.test.ts	const setRels = RELS(`<Relationship Id="rId1" Type="${R}/attachedTemplate" Target="file:///C:\\Users\\ReperUtilisateur\\AppData\\Roaming\\Microsoft\\Templates\\Normal.dotm" TargetMode="External"/>`);
 html-in-template-string	web/src/media/office.test.ts	const settings = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}"><w:zoom w:percent="100"/><w:attachedTemplate r:id="rId1"/><w:defaultTabStop w:val="708"/></w:settings>`;
 html-in-template-string	web/src/media/office.test.ts	const settings = `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-settings ${C} office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="PrinterName" config:type="string">ReperImprimante</config:config-item><config:config-item config:name="PrinterSetup" config:type="base64Binary">UmVwZXJJbXByaW1hbnRl</config:config-item><config:config-item config:name="PrinterIndependentLayout" config:type="string">high-resolution</config:config-item></config:config-item-set></office:settings></office:document-settings>`;
@@ -131,7 +133,7 @@ html-in-template-string	web/src/paiement/note.ts	const lignesVente = l.vente.map
 html-in-template-string	web/src/ui/components.test.ts	const text = (s: string) => createRawSnippet(() => ({ render: () => `<span>${s}</span>` }));
 html-in-template-string	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 
-# i18next-key-format (45) : Faux positif : nous n'utilisons pas i18next (fonction t() maison, clés fixes).
+# i18next-key-format (46) : Faux positif : nous n'utilisons pas i18next (fonction t() maison, clés fixes).
 i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2026-11-28T12:00:00Z"))).toBe("2026-11");
 i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2026-12-31T23:59:59Z"))).toBe("2026-12");
 i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2027-01-01T00:00:00Z"))).toBe("2027-01");
@@ -161,6 +163,7 @@ i18next-key-format	web/src/maintenance/etat.svelte.ts	return t("maintenance.immi
 i18next-key-format	web/src/pages/prerender.ts	return { body, title: routeTitle("landing"), description: t("seo.home"), path: INDEXED.home };
 i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("account.nopasskey") };
 i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("err.captcha") };
+i18next-key-format	web/src/routes/salon/echec.test.ts	["debit:90", t("err.rate", { duration: formatDuration(90, "fr") })],
 i18next-key-format	web/src/routes/salon/echec.ts	if (code.startsWith("debit:")) return t("err.rate", { duration: formatDuration(Number(code.slice(6)), lang) });
 i18next-key-format	web/src/ui/debit-texte.ts	return t("err.rate", { duration: formatDuration(retryS !== undefined && retryS > 0 ? retryS : attenteDebitS(), getLang()) });
 i18next-key-format	web/src/ui/quotas.ts	const minuit = t("capa.heure", { heure: heureMinuitParis(lang) });
@@ -229,7 +232,7 @@ jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(ligneOffe
 jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id);
 
 # js-open-redirect-from-function (1) : Faux positif : chemin interne vérifié juste avant (/^\/(?!\/)[^\\#?]*$/), jamais une autre origine.
-js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirVersAutrePage() || leave.replace || opts.replace) location.replace(href(path));
+js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirDeLEcran() || leave.replace || opts.replace) location.replace(href(path));
 
 # missing-template-string-indicator (50) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages),
 # ou objet littéral à l'intérieur d'un « ${…} » (format.ts : { month: "short" }).
@@ -263,10 +266,10 @@ missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CA
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriod"]).toBe(`{n}${NNBSP}Go par mois`);

@@ -146,7 +146,7 @@ jobs:
           deploy/analyse-acceptes.sh gosec "$RUNNER_TEMP/gosec.json" deploy/analyse/gosec-acceptes.txt
   # Analyse de NOTRE code Go, TypeScript et JavaScript par Semgrep OSS (même décision), sans compte
   # ni envoi de code (--metrics=off, aucune connexion au registre : règles publiques lues depuis
-  # leur dépôt, à un commit épinglé). Semgrep 1.187.0, publié le 24 novembre 2026 (PyPI ; mêmes 261 résultats que la 1.186.0 sur ce dépôt le 2 décembre) ; règles
+  # leur dépôt, à un commit épinglé). Semgrep 1.190.0, publié le 17 décembre 2026 (PyPI ; mêmes 298 résultats que la 1.187.0 sur ce dépôt le 25 décembre) ; règles
   # semgrep/semgrep-rules au commit a5ad1714 du 10 novembre 2026 (dossiers go, javascript,
   # typescript : règles de sécurité et de justesse, celles de p/ci et p/security-audit pour ces
   # langages). Exceptions motivées : deploy/analyse/semgrep-acceptes.txt. Limite : les
@@ -158,10 +158,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Semgrep 1.187.0 et règles épinglées
+      - name: Semgrep 1.190.0 et règles épinglées
         run: |
           python3 -m venv "$RUNNER_TEMP/sg"
-          "$RUNNER_TEMP/sg/bin/pip" install --quiet semgrep==1.187.0
+          "$RUNNER_TEMP/sg/bin/pip" install --quiet semgrep==1.190.0
           git init -q "$RUNNER_TEMP/regles"
           git -C "$RUNNER_TEMP/regles" fetch -q --depth 1 https://github.com/semgrep/semgrep-rules a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2
           git -C "$RUNNER_TEMP/regles" checkout -q FETCH_HEAD
