@@ -18,7 +18,7 @@
 # changer l'étiquette ET l'empreinte, ensemble. La version de Go doit rester celle de
 # « toolchain » dans server/go.mod (GOTOOLCHAIN=local : sinon le build échoue, il ne
 # télécharge rien). Node : version exacte, celle de web/.node-version (26.15.1, la CI ; engines de web/package.json).
-# Rust : la version de engine/rust-toolchain.toml (relevée le 11 novembre 2026).
+# Rust : la version de engine/rust-toolchain.toml (relevée le 25 décembre 2026).
 #
 # Reproductibilité (spec §28.1, §28.7) : -trimpath, -buildvcs=false, identifiant de build
 # vide, CGO coupé (modernc.org/sqlite est en Go pur), npm ci sur le verrou. L'image publiée
@@ -34,7 +34,7 @@
 # push par le job repro-docker de la CI, étape engine-pkg ci-dessous). Image glibc
 # (Debian), pas Alpine : cargo mêle le triplet de l'hôte (…-linux-gnu / …-linux-musl) aux noms
 # internes des crates, et un hôte musl donnerait un autre .wasm que la CI (vérifié).
-FROM rust:1.99.1-slim-bookworm@sha256:f2c004e3d2d8b547e8cf7ffbc29205385f4e71d23e53e4e383065db5e9f822cd AS engine
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS engine
 ENV TZ=UTC LANG=C.UTF-8
 # wasm-bindgen-cli : version exacte de la crate wasm-bindgen (engine/Cargo.lock), verrou compris.
 RUN rustup target add wasm32-unknown-unknown \
