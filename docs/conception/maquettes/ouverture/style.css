@@ -153,8 +153,6 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .rideau .bt{height:54px;border-radius:17px;letter-spacing:-.005em;border:1px solid var(--pbd);background:var(--pbg);color:var(--txt);font-size:16.5px}
 .rideau .bt.plein{border-color:var(--btb);background:var(--btf);color:var(--btt);box-shadow:inset 0 1px 0 oklch(100% 0 0/.22),0 10px 18px -12px oklch(15% .08 264/.55)}
 .commencer{position:absolute;inset:auto 28px 74px}
-.echec{position:absolute;inset:0;pointer-events:none}.echec button{pointer-events:auto}
-.echec .choix2{position:absolute;inset:auto 28px 84px;display:grid;gap:10px}
 
 /* Repli : le code du téléphone (feuille du système, simulée). Elle monte ; l'écran se resserre au-dessus d'elle. */
 .feuille{z-index:6;inset:auto 0 0;height:468px;border-top:1px solid var(--bord);border-radius:28px 28px 0 0;background:var(--carte);padding:28px 40px 0;transform:translateY(102%);visibility:hidden;box-shadow:0 -18px 40px -24px oklch(15% .08 264/.35)}
@@ -322,8 +320,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .voile{position:absolute;inset:0;z-index:6;background:oklch(12% .04 264/.42);opacity:0;pointer-events:none;transition:opacity var(--t3)}
 .quitte{position:absolute;z-index:7;inset:auto 10px 10px;padding:26px 22px 20px;border-radius:34px;border:1px solid var(--trait);background:var(--carte);text-align:center;transform:translateY(calc(100% + 20px));visibility:hidden;transition:transform 460ms var(--vite),visibility 0s 460ms}
 .quitter .voile{opacity:1;pointer-events:auto}.quitter .quitte{transform:none;visibility:visible;transition:transform 460ms var(--vite)}
-.quitte h3{font:600 20px/26px Titre;letter-spacing:-.01em}.quitte p{margin:8px 6px 20px;font-size:15px;line-height:21px;color:var(--gris);text-wrap:balance}.quitte .bt{width:100%;margin-top:10px}
-.bt.danger,.nuit .bt.danger{border-color:var(--danger);background:color-mix(in oklch,var(--danger) 10%,transparent);color:var(--danger)}
+.quitte h3{font:600 20px/26px Titre;letter-spacing:-.01em}.quitte p{margin:8px 6px 20px;font-size:15px;line-height:21px;color:var(--gris);text-wrap:balance}.quitte .bt{width:100%;margin-top:10px}.quitte .plein{background:var(--action);color:var(--sur)}
 /* La fenêtre du téléphone, imitée : elle enregistre la passkey. */
 .sys{position:absolute;inset:0;z-index:7;background:oklch(12% .04 264/0);visibility:hidden;transition:background var(--t3),visibility 0s 460ms}
 .sys.la{background:oklch(12% .04 264/.42);visibility:visible;transition:background var(--t3)}
@@ -333,3 +330,14 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .fen .bt{width:100%;background:var(--action);color:var(--sur)}.fen .bt:disabled{opacity:.4}
 .ferme{position:absolute;right:16px;top:16px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--gris)}.ferme .pic{width:16px;height:16px}
 @media (prefers-reduced-motion:reduce){.voile,.quitte,.sys,.fen{transition:none!important}}
+/* Les coins de Face ID autour de la photo ; toucher la photo relance. */
+.coins{position:absolute;left:111px;top:234px;width:168px;height:168px;overflow:visible;fill:none;stroke:currentColor;stroke-width:3.400;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.coins .cl{stroke-width:2.400}.coins g{transform-origin:136px 136px}.coins g circle{fill:var(--pt);stroke:var(--fond0,var(--bg,transparent));stroke-width:0}.coins g path{stroke:var(--btt)}
+.autour .moi::after{display:none}.autour .moi{top:246px}.autour .coins{top:222px}.autour .lib{margin-top:-92px}.autour .rideau>.visage{left:105px;top:216px;width:180px;height:180px;border-radius:50px}
+/* Création : le rond porte le logo, tracé d'un geste. */
+.marque{fill:none;stroke:var(--ink);stroke-width:10.500;stroke-linecap:round;stroke-linejoin:round;width:50%;height:50%;margin:25%;transition:stroke .4s,opacity var(--t2),scale .4s var(--vite);overflow:visible}
+.marque path{stroke-dasharray:1 1.300;animation:trait 700ms 160ms cubic-bezier(.5,0,.2,1) backwards}.marque circle{fill:var(--pt);stroke:none;transform-box:fill-box;transform-origin:center;transition:fill .4s;animation:point 420ms 760ms cubic-bezier(.3,1.6,.5,1) backwards}
+@keyframes trait{from{stroke-dashoffset:1.150}}@keyframes point{from{opacity:0;scale:0}}
+.marquee .personne,.marquee .init{display:none}[data-etat*=allumee] .marque{stroke:#fff}[data-etat*=allumee] .marque circle{fill:#fff}
+.photo.neutre{background:linear-gradient(150deg,oklch(62% .17 252),oklch(44% .19 264));color:#fff}html .photo.neutre b{display:block}
+@media (prefers-reduced-motion:reduce){.marque *{animation:none!important}}

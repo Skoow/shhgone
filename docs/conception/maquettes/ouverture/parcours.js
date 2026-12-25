@@ -2,8 +2,8 @@
 // Création de compte et connexion, dans le même langage que l'ouverture (script.js, chargé avant : $, $$, Face, ETAT, LISTE, TRACE, P, cede).
 // Un parcours = un état (s) et des écrans ; chaque écran est redessiné depuis l'état. window.montreP pose un écran précis pour les captures.
 {
-// La clé de récupération : 27 caractères en 7 groupes (conception du compte §2.2). Exemple fixe.
-const CLE = ["K7QF", "3MWX", "9RTB", "H2VN", "6PDZ", "4CSA", "7YE"], GROUPE = 3, PRIS = ["lina", "max", "awa", "noe", "hugo"];
+// La clé de récupération : 8 groupes de 4 (proposé le 25 décembre ; le code en fait encore 7, 27 caractères). Exemple fixe.
+const CLE = ["K7QF", "3MWX", "9RTB", "H2VN", "6PDZ", "4CSA", "7YEP", "X5NG"], NC = 32, PRIS = ["lina", "max", "awa", "noe", "hugo"];
 const pic = (d, c = "") => `<svg class="pic ${c}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const COCHE = pic('<path d="M5 12.500l4.500 4.500L19 7.500"/>'), CROIX = pic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'), RETOUR = pic('<path d="M14.500 5.500 8 12l6.500 6.500"/>');
 const LOGO = `<svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
@@ -12,17 +12,18 @@ const CLAVIER = `<div class="clav" role="group" aria-label="Clavier du télépho
 const ALERTE = pic('<path d="M12 6.500v6.500M12 17v.01"/>'), RESEAU = pic('<path d="M4 9.500a12 12 0 0 1 16 0M7.500 13.500a7 7 0 0 1 9 0M12 17.500v.01M4.500 4l15 16"/>');
 const etat = (type, texte, signe) => `<p class="dit2" role="status">${texte ? `<span class="signal ${type}"><i>${signe}</i>${texte}</span>` : ""}</p>`;
 const CADENAS = pic('<rect x="5.500" y="10.500" width="13" height="9" rx="2.500"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>'), HORLOGE = pic('<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>'), COPIER = pic('<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M5.500 15.500a1.500 1.500 0 0 1-1-1.500V6.500a2 2 0 0 1 2-2H14a1.500 1.500 0 0 1 1.500 1"/>'), GARDER = pic('<path d="M12 4v10.500M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/>');
+const MARQUE = `<svg class="marque" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
 const LOGO2 = `<svg class="lg2" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
 // Les règles du nom de compte (conception du compte §23, COMPTE-12).
 const forme = (n) => /[^A-Za-z0-9_]/.test(n) ? "Seulement lettres, chiffres et _" : n[0] === "_" ? "Commence par une lettre ou un chiffre" : n.length > 24 ? "Trop long : 24 caractères au plus" : "";
 const VIDE = (() => { const [a, b] = LISTE.split('<div class="rangs">'), fin = b.slice(b.indexOf('<div class="plus'));
   return a.replace(/<div class="cherche.*?<\/div>\n/s, "").replace(/<div class="filtres.*?<\/div>\n/s, "") + `<div class="neant"><i>${pic('<path d="M12 6v12M6 12h12"/>')}</i><h4>Ajoute ton premier contact</h4><p>Par son nom de compte, ou en scannant son QR code.</p><div><button class="bt plein">Chercher un nom</button><button class="bt">Scanner un QR code</button></div></div>` + fin.replace(/<div class="plus.*?<\/div>\n/s, ""); })();
 
-// Le rond de la personne, le même que sur l'écran verrouillé : vide au début, il prend l'initiale et la couleur avec le nom,
+// Le rond, le même que sur l'écran verrouillé. Création : il porte le logo, qui prend sa couleur quand le nom est libre. Connexion : la personne.
 // Face ID s'y dessine, son anneau avance d'un cran par étape, puis il rejoint la photo dans la barre de l'app.
-function Moi(el) {
-  el.insertAdjacentHTML("beforeend", `<div class="scene"><div class="champ"><i>@</i><span class="lettres"></span><u></u></div><ol class="grav">${CLE.map((_, i) => `<li><small>${i + 1}</small><b></b></li>`).join("")}</ol><div class="qui"><svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">${"<circle/>".repeat(4).replace(/<circle\/>/g, (() => { let n = 0; return () => `<circle cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="${-(n++ * 25 + 2.5)}"/>`; })())}<circle class="quete" cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="22 78"/></svg><i class="onde"></i><div class="disque"><i class="plein2"></i><svg class="personne" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="18.500" r="7.500"/><path d="M9.500 41c1.200-8 7-12 14.500-12s13.300 4 14.500 12"/></svg><b class="init"></b><div class="lecture"></div></div></div></div>`);
-  const c = el.lastElementChild, lettres = $(".lettres", c), init = $(".init", c), champ = $(".champ", c), cases = $$(".grav li", c), crans = $$(".anneau circle:not(.quete)", c), m = $(".qui", c), face = Face($(".lecture", c), { c: 0 }), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+function Moi(el, marque) {
+  el.insertAdjacentHTML("beforeend", `<div class="scene"><div class="champ"><i>@</i><span class="lettres"></span><u></u></div><ol class="grav">${CLE.map((_, i) => `<li><small>${i + 1}</small><b></b></li>`).join("")}</ol><div class="qui"><svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">${"<circle/>".repeat(4).replace(/<circle\/>/g, (() => { let n = 0; return () => `<circle cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="${-(n++ * 25 + 2.5)}"/>`; })())}<circle class="quete" cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="22 78"/></svg><i class="onde"></i><div class="disque"><i class="plein2"></i><svg class="personne" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="18.500" r="7.500"/><path d="M9.500 41c1.200-8 7-12 14.500-12s13.300 4 14.500 12"/></svg><b class="init"></b>${marque ? MARQUE : ""}<div class="lecture"></div></div></div></div>`);
+  const c = el.lastElementChild; c.classList.toggle("marquee", !!marque); const lettres = $(".lettres", c), init = $(".init", c), champ = $(".champ", c), cases = $$(".grav li", c), crans = $$(".anneau circle:not(.quete)", c), m = $(".qui", c), face = Face($(".lecture", c), { c: 0 }), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
   let nom = "", tir = 0;
   // Seule la lettre qui vient d'être tapée s'anime.
   const ecris = (n) => { let k = 0; while (k < n.length && n[k] === nom[k]) k++; while (lettres.children.length > k) lettres.lastChild.remove(); for (const l of n.slice(k)) lettres.insertAdjacentHTML("beforeend", `<b>${l}</b>`);
@@ -54,11 +55,11 @@ const ECRANS = {
   // Création, 3 : la clé de récupération, montrée une fois.
   cle: { pas: 2, retour: "nom", rond: () => ({ etat: "allumee", vue: "cle", y: 157, d: 76, pas: 2 }), html: (s) => `<h2>Ta clé de récupération</h2><div class="deuxp"><button class="bt" data-a="copie">${s.copie ? COCHE + "Copiée" : COPIER + "Copier"}</button><button class="bt" data-a="enreg">${s.enreg ? COCHE + "Enregistrée" : GARDER + "Enregistrer…"}</button></div>${SECOURS}<button class="bt plein bas0" data-a="notee">Je l'ai notée</button>` },
   // Création, 4 : un groupe à retaper ; le compte n'existe qu'après « Terminer ».
-  verif: { pas: 3, clavier: 2, retour: "cle", rond: (s) => ({ etat: s.errV ? "allumee faux" : "allumee", vue: "groupe", y: 157, d: 76, pas: 3 }), html: (s) => `<h2>Tape le groupe ${GROUPE}</h2><div class="rangee">${s.errV ? etat("faux", "Ce n'est pas ce groupe", ALERTE) : ""}<button class="revoir" data-a="revoir">Revoir la clé</button></div><button class="bt plein bas" data-a="terminer" ${s.saisie.length === 4 ? "" : "disabled"}>Terminer</button>` },
+  verif: { pas: 3, clavier: 2, retour: "cle", rond: (s) => ({ etat: s.errV ? "allumee faux" : "allumee", vue: "groupe", y: 157, d: 76, pas: 3 }), html: (s) => `<h2>Tape le groupe ${s.groupe}</h2><div class="rangee">${s.errV ? etat("faux", "Ce n'est pas ce groupe", ALERTE) : ""}<button class="revoir" data-a="revoir">Revoir la clé</button></div><button class="bt plein bas" data-a="terminer" ${s.saisie.length === 4 ? "" : "disabled"}>Terminer</button>` },
   // Connexion, 1.
   entrer: { pas: -1, rond: (s) => ({ etat: s.scan === "ok" ? "allumee lue" : s.msg ? "faux lue" : s.scan === "vie" ? "lue cherche2" : "lue", y: 330, d: 190 }), html: (s) => `<h2 class="grand2">Bon retour</h2><button class="visage" data-a="entrer" aria-label="Face ID" ${s.scan ? "disabled" : ""}></button>${s.msg ? `${etat("faux", s.msg, s.hors ? RESEAU : ALERTE)}<p class="retouche">Touche le visage pour réessayer</p>${s.hors ? "" : '<button class="bt bas0" data-a="aveccle">J\'ai ma clé de récupération</button>'}` : ""}` },
   // Connexion par la clé de récupération, tapée au verso.
-  saisie: { pas: -1, clavier: 2, retour: "entrer", rond: (s) => ({ etat: s.errC ? "faux" : s.cle.length === 27 ? "bonne" : "", vue: "cle", y: 157, d: 76 }), html: (s) => `<h2>Tape ta clé</h2><div class="rangee">${s.errC ? etat("faux", s.errC, ALERTE) : `<button class="revoir" data-a="colle">${COPIER}Coller</button>`}</div><button class="bt plein bas" data-a="continuer" ${s.cle.length === 27 ? "" : "disabled"}>Continuer</button>` },
+  saisie: { pas: -1, clavier: 2, retour: "entrer", rond: (s) => ({ etat: s.errC ? "faux" : s.cle.length === NC ? "bonne" : "", vue: "cle", y: 157, d: 76 }), html: (s) => `<h2>Tape ta clé</h2><div class="rangee">${s.errC ? etat("faux", s.errC, ALERTE) : `<button class="revoir" data-a="colle">${COPIER}Coller</button>`}</div><button class="bt plein bas" data-a="continuer" ${s.cle.length === NC ? "" : "disabled"}>Continuer</button>` },
   // Nouveau téléphone : la demande part vers un téléphone déjà connu du compte (D42-119).
   attente: { pas: -1, rond: () => ({ cache: true, y: 300, d: 120 }), html: (s) => { const a = s.attente;
     return `<div class="deuxtel ${a === "ok" ? "ok" : a === "refus" ? "refus" : ""}"><i>${a === "refus" ? CROIX : a === "ok" ? COCHE : "<b></b>"}</i><u><b></b><b></b><b></b></u><i class="neuf">${a === "ok" ? COCHE : LOGO2}</i></div><h2 class="grand2">${{ ok: "Accepté", refus: "Demande refusée" }[a] || "Accepte sur ton autre téléphone"}</h2>${a === "ok" ? etat("bon", "Ce téléphone entre", COCHE) : a === "refus" ? etat("faux", "Nouvelle demande le 27 décembre", HORLOGE) : etat("", "Sinon, entrée seule le 28 décembre", HORLOGE)}${a === "ok" ? "" : `<button class="bt bas0" data-a="retour">${a === "refus" ? "Retour" : "Annuler"}</button>`}`; } },
@@ -68,24 +69,25 @@ const ECRANS = {
 
 function Parcours(el, sorte, opt) {
   const debut = sorte === "creation" ? "accord" : "entrer";
-  el.innerHTML = `<div class="liste"></div><div class="rideau par"><div class="fd"></div>${ETAT}<button class="ret" data-a="retour" aria-label="Retour">${RETOUR}</button>${LOGO}<div class="pas" role="progressbar" aria-label="Étape" aria-valuemin="1" aria-valuemax="4"></div><div class="e"></div>${CLAVIER}</div>`;
-  const k = Moi(el);
+  el.innerHTML = `<div class="liste"></div><div class="rideau par"><div class="fd"></div>${ETAT}<button class="ret" data-a="retour" aria-label="Retour">${RETOUR}</button>${sorte === "creation" ? "" : LOGO}<div class="pas" role="progressbar" aria-label="Étape" aria-valuemin="1" aria-valuemax="4"></div><div class="e"></div>${CLAVIER}</div>`;
+  const k = Moi(el, sorte === "creation");
   // La fenêtre du téléphone (iOS ou Android) qui enregistre la passkey : elle n'est pas à nous, elle est seulement imitée ici.
   el.insertAdjacentHTML("beforeend", `<div class="sys" inert><div class="fen" role="dialog" aria-label="Fenêtre du téléphone"><button class="ferme" data-a="ferme" aria-label="Fermer">${CROIX}</button><div class="sf"></div><h3>Enregistrer une passkey ?</h3><p>Pour <b>@hugom</b>, sur ce téléphone.</p><button class="bt plein" data-a="ok">Continuer</button></div></div>`);
   const sys = $(".sys", el), visage = Face($(".sf", sys), { c: 0 }); let apresSys = null;
   const fenetre = (apres) => { apresSys = apres; sys.inert = !apres; sys.classList.toggle("la", !!apres); $(".bt", sys).disabled = false; visage(); };
   const liste = $(".liste", el), r = $(".rideau", el), e = $(".e", r), clav = $(".clav", r), ret = $(".ret", r), pas = $$(".pas i", r), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
   let s, vol = null, vu = "", minuteurs = [], image = 0;
-  const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, msg: "", attente: "attend", hors: false, copie: false, enreg: false });
+  const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, msg: "", attente: "attend", hors: false, copie: false, enreg: false, groupe: 1 + crypto.getRandomValues(new Uint8Array(1))[0] % 8 });
   const plus = (f, ms) => minuteurs.push(setTimeout(f, calme() ? Math.min(ms, 250) : ms)), arrete = () => { minuteurs.forEach(clearTimeout); minuteurs = []; cancelAnimationFrame(image); k.stop(); };
   const dessine = () => {
     const d = ECRANS[s.ecran], h = d.html(s); if (h !== vu) { const meme = e.dataset.e === s.ecran; e.className = meme ? "e meme" : "e"; e.dataset.e = s.ecran; e.innerHTML = vu = h; }
     k.c.classList.remove("finie"); k.pose(d.rond(s)); k.ecris(s.nom || (sorte === "connexion" && s.scan === "ok" ? "hugom" : ""));
-    if (s.ecran === "verif") k.grave(CLE.map((g, i) => i === GROUPE - 1 ? s.saisie : "••••"), GROUPE - 1); else if (s.ecran === "saisie") k.grave(CLE.map((g, i) => s.cle.slice(i * 4, i * 4 + 4)), s.cle.length === 27 ? -1 : Math.floor(s.cle.length / 4)); else if (s.ecran === "cle" && s.montree) k.grave(CLE, -1);
+    if (s.ecran === "verif") k.grave(CLE.map((g, i) => i === s.groupe - 1 ? s.saisie : "••••"), s.groupe - 1); else if (s.ecran === "saisie") k.grave(CLE.map((g, i) => s.cle.slice(i * 4, i * 4 + 4)), s.cle.length === NC ? -1 : Math.floor(s.cle.length / 4)); else if (s.ecran === "cle" && s.montree) k.grave(CLE, -1);
     if (!s.scan) k.face({ ko: s.msg && !s.hors ? 1 : 0 });
     r.classList.toggle("clavier", !!d.clavier); clav.classList.toggle("maj", d.clavier === 2); clav.inert = !d.clavier;
     ret.hidden = !d.retour; pas.hidden = d.pas < 0; pas.ariaValueNow = d.pas + 1;
   };
+  const vierge = () => VIDE.replace(photo(), `<span class="photo neutre"><b>${(s.nom || "h")[0].toUpperCase()}</b></span>`);
   // Change d'écran : l'ancien s'efface, le nouveau monte.
   const x = { opt,
     va(id, patch = {}, net = false) { const sens = id === ECRANS[s.ecran].retour ? -1 : 1; arrete(); Object.assign(s, patch, { ecran: id, scan: null });
@@ -93,9 +95,9 @@ function Parcours(el, sorte, opt) {
     // Face ID : le pictogramme regarde, puis devient la coche (ou la croix).
     regarde(ok, apres, face = k.face) { const ici = face === k.face; if (ici) { s.scan = "vie"; dessine(); } const t0 = performance.now(); let lu = false;
       const pasA = (t) => { const u = calme() ? 2400 : t - t0, v = P(u, 1800, 480, droit); if (u >= 1800 && !lu) { lu = true; if (ici && ok) { s.scan = "ok"; k.onde(); dessine(); } else if (!ok) k.refuse(); } face({ t: Math.min(u, 1800), vie: P(u, 0, 300, droit), ok: ok ? v : 0, ko: ok ? 0 : v, x: ok ? 0 : secoue(u - 1870) }); if (u < 2400) image = requestAnimationFrame(pasA); else plus(apres, 520); }; image = requestAnimationFrame(pasA); },
-    arrive(vide) { arrete(); liste.innerHTML = vide ? VIDE : LISTE; liste.style.visibility = ""; s.de = s.ecran; s.ecran = "fin"; if (calme()) { r.hidden = true; k.c.classList.add("finie"); return; } k.pose({ ...ECRANS[s.de].rond(s), etat: "allumee", vue: "" }); vol = k.envol($(".onglets .photo", liste)); plus(() => k.c.classList.add("finie"), 780); r.classList.add("part"); liste.classList.add("vient"); plus(() => { r.hidden = true; r.classList.remove("part"); liste.classList.remove("vient"); }, 420); },
+    arrive(vide) { arrete(); liste.innerHTML = vide ? vierge() : LISTE; liste.style.visibility = ""; s.de = s.ecran; s.ecran = "fin"; if (calme()) { r.hidden = true; k.c.classList.add("finie"); return; } k.pose({ ...ECRANS[s.de].rond(s), etat: "allumee", vue: "" }); vol = k.envol($(".onglets .photo", liste)); plus(() => k.c.classList.add("finie"), 780); r.classList.add("part"); liste.classList.add("vient"); plus(() => { r.hidden = true; r.classList.remove("part"); liste.classList.remove("vient"); }, 420); },
     joue() { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = neuf(); s.hors = sorte === "connexion" && opt.hors; r.hidden = false; r.classList.remove("part"); liste.innerHTML = ""; dessine(); if (!calme()) e.className = "e entre"; auto(); },
-    montre(id, patch = {}) { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = { ...neuf(), montree: true, ...patch }; if (id === "fin" || id === "vide") { r.hidden = true; k.c.classList.add("finie"); liste.innerHTML = id === "vide" ? VIDE : LISTE; return; } r.hidden = false; s.ecran = id; dessine(); if (patch.fenetre) fenetre(() => {}); if (patch.scan) k.face({ t: 700, vie: patch.scan === "vie" ? 1 : 0, ok: patch.scan === "ok" ? 1 : 0, ko: patch.scan === "ko" ? 1 : 0 }); },
+    montre(id, patch = {}) { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = { ...neuf(), montree: true, ...patch }; if (id === "fin" || id === "vide") { r.hidden = true; k.c.classList.add("finie"); liste.innerHTML = id === "vide" ? vierge() : LISTE; return; } r.hidden = false; s.ecran = id; dessine(); if (patch.fenetre) fenetre(() => {}); if (patch.scan) k.face({ t: 700, vie: patch.scan === "vie" ? 1 : 0, ok: patch.scan === "ok" ? 1 : 0, ko: patch.scan === "ko" ? 1 : 0 }); },
   };
   const verifie = () => { const n = s.nom, f = forme(n); minuteurs.forEach(clearTimeout); minuteurs = []; s.etatNom = f || (n.replace(/_/g, "").length < 2 ? "" : "cherche"); dessine(); if (s.etatNom === "cherche") plus(() => { s.etatNom = opt.hors ? "hors" : PRIS.includes(n.toLowerCase()) ? "pris" : "libre"; dessine(); }, 520); };
   const suite = () => opt.neuf ? x.va("attente", { attente: "attend" }) : s.parCle ? x.va("passkey2") : x.arrive(false);
@@ -107,7 +109,7 @@ function Parcours(el, sorte, opt) {
     ferme() { cancelAnimationFrame(image); fenetre(null); },
     ok() { $(".bt", sys).disabled = true; const f = apresSys; x.regarde(true, () => { fenetre(null); f?.(); }, visage); },
     copie() { s.copie = true; dessine(); }, enreg() { s.enreg = true; dessine(); }, notee() { s.montree = true; x.va("verif", { saisie: "", errV: false }); }, revoir() { x.va("cle"); },
-    terminer() { if (s.saisie !== CLE[GROUPE - 1]) { k.refuse(); s.errV = true; s.saisie = ""; return dessine(); } x.arrive(true); },
+    terminer() { if (s.saisie !== CLE[s.groupe - 1]) { k.refuse(); s.errV = true; s.saisie = ""; return dessine(); } x.arrive(true); },
     entrer() { if (opt.hors) { s.hors = true; s.msg = "Pas de réseau"; return dessine(); } s.msg = ""; s.hors = false; s.parCle = false; x.regarde(!opt.sanspk, () => { if (opt.sanspk) { s.scan = null; s.msg = "Aucune passkey sur ce téléphone"; return dessine(); } suite(); }); },
     aveccle() { x.va("saisie", { cle: "", errC: "", msg: "" }); },
     colle() { const juste = CLE.join(""); s.cle = opt.fausse && !s.dejaFausse ? juste.slice(0, 9) + "0" + juste.slice(10) : juste; s.errC = ""; dessine(); },
@@ -125,7 +127,7 @@ function Parcours(el, sorte, opt) {
     if (b.dataset.a) return ACT[b.dataset.a]?.(); const k = b.dataset.k; if (!k) return;
     if (s.ecran === "nom") { s.nom = k === "eff" ? s.nom.slice(0, -1) : (s.nom + k).slice(0, 32); verifie(); }
     else if (s.ecran === "verif") { if (k === "_") return; s.errV = false; s.saisie = k === "eff" ? s.saisie.slice(0, -1) : (s.saisie + k.toUpperCase()).slice(0, 4); dessine(); }
-    else if (s.ecran === "saisie") { if (k === "_") return; s.errC = ""; s.cle = k === "eff" ? s.cle.slice(0, -1) : (s.cle + k.toUpperCase()).slice(0, 27); dessine(); } });
+    else if (s.ecran === "saisie") { if (k === "_") return; s.errC = ""; s.cle = k === "eff" ? s.cle.slice(0, -1) : (s.cle + k.toUpperCase()).slice(0, NC); dessine(); } });
   x.joue(); return x;
 }
 

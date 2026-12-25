@@ -82,6 +82,22 @@ function Face(hote, tel) {
   };
 }
 
+// Les quatre coins de Face ID autour de la photo : ils tournent d'un quart pendant la reconnaissance, une ligne balaie la photo ;
+// réussite, ils se rejoignent et la coche se pose ; échec, ils rougissent.
+function Coins(hote, tel) {
+  hote.insertAdjacentHTML("beforeend", `<svg class="coins" viewBox="0 0 168 168" aria-hidden="true"><rect x="3" y="3" width="162" height="162" rx="46" pathLength="160"/><path class="cl" d="M34 0H134"/><g><circle cx="136" cy="136" r="19"/><path d="M127.500 136.500l6 6 11.500-12.500"/></g></svg>`);
+  const s = hote.lastElementChild, [cadre, ligne, bon] = s.children;
+  return ({ o = 1, t = 0, vie = 0, ok = 0, ko = 0, x = 0 } = {}) => {
+    const k = cede(P(ok, 0, .7, droit)), c = tel.c, w = pose(P(ok, .3, .7, droit));
+    pos(s, o, mele(0, -122, c), mele(mele(1.12, 1, o), .767, c) * (1 + .03 * Math.sin(Math.PI * P(ok, .2, .8, droit))), x);
+    s.style.color = `color-mix(in oklch,color-mix(in oklch,var(--txt),var(--pt) ${100 * Math.max(vie, P(ok, 0, .5, droit))}%),var(--err) ${100 * P(ko, 0, .5, droit)}%)`;
+    // Un coin = 16 sur 40 (le tour vaut 160) ; il est centré sur l'arrondi.
+    cadre.style.strokeDasharray = `${16 + 24 * k} ${24 - 24 * k}`; cadre.style.strokeDashoffset = 18.150 + 12 * k - 40 * tour(t) * vie;
+    ligne.setAttribute("transform", `translate(0 ${84 - 46 * Math.cos(t / 290)})`); ligne.style.opacity = .85 * vie * (1 - P(ok, 0, .2, droit)) * (1 - P(ko, 0, .2, droit));
+    bon.style.opacity = P(ok, .3, .3, droit); bon.style.transform = `scale(${.5 + .5 * w})`;
+  };
+}
+
 // Le logo : le S (tracé de lagon) et son point. Deux façons de le dessiner :
 // 1, le trait part du haut et descend, puis le point se pose ; 2, le S est là, éteint, et une lumière le traverse.
 function Logo(hote, n, id) {
@@ -117,7 +133,6 @@ const PG = [
     (sc, t, face) => { const u = t % 4200; bulle(sc.firstChild, P(t, 100, 520)); face({ o: P(t, 250, 400), t: Math.min(u, 1800), vie: P(u, 0, 300, droit) * (1 - P(u, 3400, 300, droit)), ok: P(u, 1850, 480, droit) * (1 - P(u, 3500, 420, droit)) }); }, 2700],
 ];
 const PAGES = `<div class="pages">${PG.map((p, i) => `<div class="pg"><div class="sc s${i + 1}" aria-hidden="true">${p[3]}</div><p class="l1"><span>${p[0]}</span></p><p class="l2"><span>${p[1]}</span></p><p class="petit"><span>${p[2]}</span></p></div>`).join("")}<div class="tr">${PG.map((p, i) => `<button data-p="${i}" aria-label="Page ${i + 1} sur ${PG.length}"><i></i></button>`).join("")}</div></div>`;
-const ECHEC = `<div class="echec"><div class="choix2"><button class="bt" data-a="code">Code de l'iPhone</button></div></div>`;
 // Le compte : un portrait sobre, en tons du fond ; sans photo, l'initiale.
 const COMPTE = `<div class="moi"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="M12 120c2-23 21-34 48-34s46 11 48 34z" fill="var(--pa1)"/><rect x="50.500" y="64" width="19" height="28" rx="9.500" fill="var(--pa3)"/><ellipse cx="60" cy="52" rx="19" ry="22" fill="var(--pa2)"/><path d="M40 53c-4-21 7-33 21-33 16 0 25 12 19 32-3-10-9-15-19-16-10 0-16 6-21 17z" fill="var(--pa1)"/></svg><b>H</b></div><p class="nom">Hugo</p><p class="pseudo">@hugom</p>`;
 // Une ligne monte de derrière son bord (k de 0 à 1).
@@ -129,8 +144,10 @@ const MILIEU = [L / 2, H / 2, .92 / 1.43];
 // L'écran de lancement. n : 1 thème clair, 2 thème foncé.
 // Sans verrou : le logo se dessine au milieu, puis l'app prend sa place. Avec verrou ou au premier lancement : le logo monte en haut et laisse la place.
 function Lancement(tel, n) {
-  const r = tel.rideau, mode = 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Pas reconnu</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button><button class="deja" data-a="deja">J'ai déjà un compte</button>${ECHEC}<button class="visage" data-a="encore" aria-label="Face ID, réessayer"></button><button class="autre" data-a="autre">Changer de compte</button>`;
-  const logo = Logo(r, mode, n), mot = Mot(r), face = Face(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), deja = $(".deja", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
+  const r = tel.rideau, mode = 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Touche pour réessayer</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button><button class="deja" data-a="deja">J'ai déjà un compte</button><button class="visage" data-a="encore" aria-label="Face ID, réessayer"></button><button class="autre" data-a="autre">Changer de compte</button>`;
+  const logo = Logo(r, mode, n), mot = Mot(r), petit = Face(r, tel), coins = Coins(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), deja = $(".deja", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
+  // Face ID : le pictogramme sous le compte, ou ses quatre coins autour de la photo (réglage « autour » de la page).
+  const face = (p) => { const c = racine.classList.contains("autour"); petit(c ? { ...p, o: 0 } : p); coins(c ? p : { ...p, o: 0 }); };
   mot.place(...MILIEU);
   let pg = { de: 0, a: 0, k: 1, t: 0 };
   // Le logo en haut (h de 0 à 1), encore un peu plus haut et plus petit quand la feuille du code est ouverte.
@@ -190,13 +207,12 @@ const LISTE = `${ETAT}<div class="tete monte"><h3>Discussions</h3></div>
 <div class="onglets monte"><span>${ic('<path d="M6.500 3.500h3l1.500 4-2 1.500a12 12 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A16 16 0 0 1 4.500 5.500a2 2 0 0 1 2-2z"/>')}Appels</span><span class="ici">${ic('<path d="M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A2.500 2.500 0 0 1 4 14.500z"/>')}Discussions</span><span>${ic('<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 3-5.500 6-5.500s5.500 2 6 5.500"/><circle cx="17" cy="9.500" r="2.600"/><path d="M16.500 14.200c2.500 0 4.200 1.800 4.500 4.800"/>')}Contacts</span><span>${photo()}</span></div>`;
 // Un téléphone : la liste, le rideau d'une direction, et le déroulé des moments.
 function Tel(el) {
-  el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="sur" hidden></div><div class="feuille" role="dialog" aria-label="Code de ton téléphone" aria-hidden="true"><h3>Code de ton téléphone</h3><p class="lequel">Celui de ton écran verrouillé.</p><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div><div class="voile" data-a="reste"></div><div class="quitte" role="dialog" aria-label="Se déconnecter" inert><h3>Se déconnecter de @hugom ?</h3><p>Tes discussions s'effacent de ce téléphone. Pour revenir, il te faudra ta passkey ou ta clé de récupération.</p><button class="bt danger" data-a="part">Se déconnecter</button><button class="bt gris" data-a="reste">Annuler</button></div>`;
+  el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="sur" hidden></div><div class="feuille" role="dialog" aria-label="Code de ton téléphone" aria-hidden="true"><h3>Code de ton téléphone</h3><p class="lequel">Celui de ton écran verrouillé.</p><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div><div class="voile" data-a="reste"></div><div class="quitte" role="dialog" aria-label="Se déconnecter" inert><h3>Se déconnecter de @hugom ?</h3><p>Tes discussions restent ici, verrouillées. Tu les retrouves en te reconnectant ; les messages arrivés à leur fin s'effacent quand même.</p><button class="bt plein" data-a="part">Se déconnecter</button><button class="bt gris" data-a="reste">Annuler</button></div>`;
   // amb : le temps écoulé depuis le début du moment, pour ce qui bouge sans s'arrêter d'une phase à l'autre (onde, vagues).
-  const tel = { el, liste: $(".liste", el), rideau: $(".rideau", el), amb: 0, c: 0 }, d = Lancement(tel, +el.dataset.d), echec = $(".echec", tel.rideau), feuille = $(".feuille", el), sur = $(".sur", el), quitte = $(".quitte", el), autre = $(".autre", tel.rideau), pts6 = $$(".pts6 i", el);
-  let moment = "verrou", phase = "attente", avant = "intro", t0 = performance.now(), tJ = t0, tAv = 0, de = "verrou", fige = false, auto = false, tapes = 0, c = 0, cT = 0, tP = t0, page = 0, pageDe = 0, tPage = -1e9, kPage = 1, x0 = null, tSc = 0, tS0 = 0;
+  const tel = { el, liste: $(".liste", el), rideau: $(".rideau", el), amb: 0, c: 0 }, d = Lancement(tel, +el.dataset.d), feuille = $(".feuille", el), sur = $(".sur", el), quitte = $(".quitte", el), autre = $(".autre", tel.rideau), pts6 = $$(".pts6 i", el);
+  let moment = "verrou", phase = "attente", avant = "intro", t0 = performance.now(), tJ = t0, tAv = 0, de = "verrou", fige = false, auto = false, tapes = 0, c = 0, cT = 0, tP = t0, rates = 0, page = 0, pageDe = 0, tPage = -1e9, kPage = 1, x0 = null, tSc = 0, tS0 = 0;
   const dessine = (t) => {
     tel.rideau.hidden = phase === "liste"; el.dataset.phase = phase;
-    const o = phase === "echec" ? P(t, 180, 320) : phase === "sortie" && de === "echec" ? 1 - P(t, 0, 140, droit) : 0; vu(echec, o * (1 - tel.c), phase === "echec" ? 8 * (1 - o) : 0);
     vu(autre, phase === "attente" ? 1 : phase === "intro" && moment === "verrou" ? P(t, 1020, 340) : phase === "echec" ? 1 - tel.c : 0); feuille.style.transform = `translateY(${(1 - tel.c) * 102}%)`; feuille.style.visibility = tel.c > 0 ? "visible" : "hidden"; d.page({ de: pageDe, a: page, k: kPage, t: tSc });
     if (phase === "intro") d[moment](t); else if (phase === "pret") d.pret(); else if (phase === "attente") d.attente(calme() ? 1750 : t, avant); else if (phase === "echec") d.echec(calme() ? 1e9 : t); else if (phase === "sortie") d.sortie(t, de, tAv); else d.fin();
   };
@@ -207,14 +223,16 @@ function Tel(el) {
   const image = (t) => {
     requestAnimationFrame(image); if (fige || document.hidden) return; const e = t - t0;
     if (phase === "intro" && e >= d.durees[moment]) va(moment === "premier" ? "pret" : moment === "verrou" ? "attente" : "liste", t0 + d.durees[moment]);
-    else if (phase === "attente" && auto && e >= d.durees.attente) { if ($("#echoue").getAttribute("aria-pressed") === "true") va("echec", t); else { de = "verrou"; ouvreApp(t); } }
+    else if (phase === "attente" && auto && e >= d.durees.attente) { if ($("#echoue").getAttribute("aria-pressed") === "true") { va("echec", t); rates++; } else { de = "verrou"; ouvreApp(t); } }
+    // Deux échecs : le téléphone demande de lui-même son code (sa fenêtre à lui, imitée ici).
+    else if (phase === "echec" && auto && rates > 1 && e >= 900) { rates = 0; code(0); }
     else if (phase === "sortie" && e >= d.durees.sortie) va("liste", t);
     c = calme() ? cT : borne(c + (cT > c ? 1 : -1) * (t - tP) / 360); tP = t; tel.c = cede(c); kPage = calme() ? 1 : borne((t - tPage) / 620); tSc = calme() ? d.repos[page] : Math.max(0, t - tS0);
     tel.amb = t - tJ; dessine(t - t0);
   };
   const code = (n) => { tapes = n; pts6.forEach((p, i) => p.classList.toggle("mis", i < n)); cT = n >= 0 ? 1 : 0; feuille.setAttribute("aria-hidden", n < 0); };
   const tourne = (p) => { p = Math.max(0, Math.min(d.pages - 1, p)); if (p === page || kPage < 1) return; pageDe = page; page = p; tPage = tS0 = performance.now(); kPage = 0; };
-  tel.joue = (m) => { demande(false); sur.hidden = true; fige = false; auto = true; code(-1); c = 0; page = pageDe = 0; kPage = 1; tPage = -1e9; tS0 = performance.now() + 2700; d.fin(); moment = m; de = m === "premier" ? "premier" : "verrou"; t0 = tJ = performance.now(); avant = phase = "intro"; if (!calme()) return; if (m === "sans") { dessine(0); return ouvreApp(); } phase = m === "premier" ? "pret" : "attente"; };
+  tel.joue = (m) => { demande(false); rates = 0; sur.hidden = true; fige = false; auto = true; code(-1); c = 0; page = pageDe = 0; kPage = 1; tPage = -1e9; tS0 = performance.now() + 2700; d.fin(); moment = m; de = m === "premier" ? "premier" : "verrou"; t0 = tJ = performance.now(); avant = phase = "intro"; if (!calme()) return; if (m === "sans") { dessine(0); return ouvreApp(); } phase = m === "premier" ? "pret" : "attente"; };
   // Pour les captures : pose un instant précis, sans horloge.
   tel.pose = (m, p, t, n = -1, depuis, pg = [0, 0, 1], cc) => { demande(false); sur.hidden = true; fige = true; [pageDe, page, kPage, tSc = d.repos[page]] = pg; d.fin(); moment = m; phase = p; avant = "intro"; de = depuis || (m === "premier" ? "premier" : "verrou"); tAv = 2400; tel.amb = t + (p === "intro" || p === "pret" ? 0 : 2400); code(n); c = cc ?? cT; tel.c = cede(c); dessine(t); };
   // Un toucher saute l'animation : elle ne retient jamais personne.
@@ -232,7 +250,6 @@ function Tel(el) {
     if (b.dataset.a === "autre") demande(true);
     if (b.dataset.a === "reste") { demande(false); if (phase === "attente") va("attente"); }
     if (b.dataset.a === "part") tel.joue("premier");
-    if (b.dataset.a === "code" && phase === "echec") code(0);
     if (b.dataset.a === "annule") code(-1);
     if ("n" in b.dataset && tapes >= 0 && tapes < 6) { code(tapes + 1); if (tapes === 6) setTimeout(() => { code(-1); de = "echec"; ouvreApp(); }, 220); }
   });
@@ -247,6 +264,8 @@ if (seul) racine.classList.add("seul");
 if (seul && !parc) { $(`.direction[data-d="${seul}"]`)?.classList.add("vue"); }
 echelle(); addEventListener("resize", echelle);
 $("#sansphoto").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("sansphoto"));
+racine.classList.toggle("autour", new URLSearchParams(location.search).get("autour") !== "0");
+$("#autour").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("autour"));
 $("#echoue").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true");
 Promise.all(["600 40px Titre", "700 40px Titre", "400 16px Texte", "600 16px Texte"].map((f) => document.fonts.load(f))).then(() => {
   for (const el of $$(".tel[data-d]")) if (!seul || (!parc && el.dataset.d === seul)) tels[el.dataset.d] = Tel(el);

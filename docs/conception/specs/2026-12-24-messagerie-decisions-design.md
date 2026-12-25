@@ -341,9 +341,23 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   nom. Elle appartient à iOS ou à Android, l'app ne peut ni la supprimer ni la dessiner.
 - **Connexion et écran verrouillé** : Face ID se lance tout seul, sans bouton ; toucher le visage le relance. La clé de
   récupération n'est proposée que si aucune passkey n'est trouvée.
-- **« Changer de compte »** sur l'écran verrouillé : une confirmation, puis « Se déconnecter » (efface les données de ce
-  téléphone). Face ID attend la réponse. Limite : qui tient le téléphone déverrouillé peut déconnecter le compte sans Face ID ;
-  il ne lit rien, mais les discussions de ce téléphone sont perdues.
+- **Échec de Face ID** : pas de bouton « Code de l'iPhone ». Toucher la photo relance ; au deuxième échec, le téléphone
+  demande de lui-même son code, dans sa propre fenêtre.
+- **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
+- **« Changer de compte »** sur l'écran verrouillé : une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
+  rien n'est perdu et rien n'est lisible, et une personne que Face ID ne reconnaît plus doit pouvoir sortir.
+- **Se déconnecter ne supprime plus les conversations (D42-161, remplace l'effacement local, apps seulement ; à
+  concevoir).** À la reconnexion au même compte sur ce téléphone, conversations et messages reprennent où ils en étaient,
+  moins les messages arrivés à leur fin entre-temps, effacés avant tout affichage. Principe à valider en conception :
+  l'état des conversations reste sur le téléphone, chiffré par une clé que seul le compte rouvre (passkey ou clé de
+  récupération) ; la session, la clé locale, les jetons et tout ce qui est lisible sont effacés. Un autre compte ouvert sur
+  ce téléphone a son propre état, sans voir le premier. « Supprimer mon compte » efface toujours tout.
+  Limites : se déconnecter ne sert plus à effacer ses traces (supprimer les conversations ou l'app) ; app fermée, un message
+  expiré reste sur le téléphone, chiffré et illisible, jusqu'à la prochaine ouverture ; un message que le serveur a cessé de
+  garder pendant l'absence n'arrive pas.
+- **Clé de récupération en 8 groupes de 4 (proposé, à confirmer)** : deux lignes égales au lieu de 7 groupes dont un de 3.
+  32 caractères au lieu de 27, donc un peu plus d'aléa ; change le moteur, les vecteurs et le site. Une clé déjà notée
+  (27 caractères) doit rester acceptée.
 
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
 
