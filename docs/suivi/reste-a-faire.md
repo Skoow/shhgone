@@ -63,7 +63,9 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 Écrans dessinés en maquette et validés avant tout code (`docs/conception/maquettes/lagon/`, journal, 22 décembre).
 
 1. Conversation à deux : écran, réponses, réactions, modifier, supprimer pour moi ou pour les deux, recherche sur
-   l'appareil (MSG §8 ; DEC §1 à §3).
+   l'appareil (MSG §8 ; DEC §1 à §3). Contenu codé dans le moteur des apps (`engine/messagerie/src/fil.rs`,
+   `discussions.rs`). Reste : coche verte retirée au coffre, minuteur par défaut de la discussion, vue unique, envoi
+   plus tard, « déposé » dit trop tôt après un renvoi, pont Flutter, écrans.
 2. Contacts, demandes, profil avec les deux noms et le QR (MSG §6 ; DEC §2, D42-129).
 3. Appels à deux dans ces écrans (`web/src/messagerie/appels.ts`), sans dépendre de `web/src/salon/appel.ts`
    (MSG §9 ; journal, 19 décembre).
@@ -76,7 +78,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
    rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), 6 choix à valider (§13) ; commencer par l'étape 1.
-9. Message protégé et question (DEC D42-130 à D42-133).
+9. Message protégé et question (DEC D42-130 à D42-133) : codés dans le moteur pour les discussions à deux ; reste les
+   écrans et les groupes.
 10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
     (DEC §7, §12 ; MSG §9 bis, §10).
 11. Fonctions en plus : épingle 24 h, envoyer plus tard, par lien, nettoyer la discussion, « C'est bien toi ? »,
@@ -161,6 +164,9 @@ Questions ouvertes
 - Rendez-vous sûr : conçu (`2026-12-25-rendez-vous-sur-design.md`), 6 choix à valider (§13).
 - App authentique : conçu (`2026-12-25-attestation-design.md`), 5 choix à valider (§13) ; revue de `go-jose` avant ajout.
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
+- Discussions : choix de DEC §3 bis à confirmer ; message protégé ouvert : effacé dès que l'app passe en arrière-plan, ou
+  fin du vocal laissée ?
+- Conversation définitivement perdue : effacer ses clés de l'appareil (conseillé) ? Le fil reste lisible jusqu'aux minuteurs.
 - Nouvel appareil : un code court à comparer sur les deux téléphones avant d'accepter.
 - Phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un message
   signalé ; « Notes pour moi » gardées jusqu'à suppression ou 7 jours ; compte de 15 à 17 ans trouvable au départ ou non.
@@ -168,7 +174,7 @@ Questions ouvertes
 - « Enregistrer » une photo reçue : à confirmer (journal, 22 décembre, sixième retour et relevé des écarts).
 - « Hors ligne » après 7 jours sans connexion : proposé (journal, 22 décembre, troisième retour).
 - Maquettes à valider : ouverture et connexion (`docs/conception/maquettes/ouverture/`), page d'accueil parmi 24 propositions
-  (`docs/conception/maquettes/site/`), fonds dessinés, Famille. Avant de publier une page 07, 11 ou 20 : relire leurs promesses
+  (`docs/conception/maquettes/site/`, puis quatre sites dans `docs/conception/maquettes/service/`), fonds dessinés, Famille. Avant de publier une page 07, 11 ou 20 : relire leurs promesses
   (téléphone volé, lieu du rendez-vous chiffré), le rendez-vous sûr n'est pas codé.
 - Limites : volume gratuit par adresse IPv4, attente d'un nouvel appareil avec la clé de récupération, « Refuser » par
   erreur, plafonds de comptes du serveur (journal, 22 décembre).

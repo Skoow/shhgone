@@ -89,7 +89,7 @@ type vif struct {
 // reserverFichier : variable pour les tests (disque plein).
 var reserverFichier = (*blob.Store).Reserve
 
-func nomFichier(id [16]byte) string { return base64.RawURLEncoding.EncodeToString(id[:]) }
+func nomBlob(id [16]byte) string { return base64.RawURLEncoding.EncodeToString(id[:]) }
 
 // OuvrirFichiers : fichiers rangés dans st, sous le plafond max commun aux partages et aux salons
 // (autres : leurs octets). À appeler avant de servir : lignes sans fichier effacées, puis premier
@@ -109,7 +109,7 @@ func (s *Service) OuvrirFichiers(st *blob.Store, autres func() (int64, error), m
 		return err
 	}
 	for _, id := range ids {
-		if !present[nomFichier(id)] {
+		if !present[nomBlob(id)] {
 			if _, err := s.db.Exec(`DELETE FROM fichiers WHERE fichier=?`, id[:]); err != nil {
 				return err
 			}
@@ -240,7 +240,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 	if existe {
 		return s.OuvrirFichier(boite, j, id)
 	}
-	if err := reserverFichier(s.fic.st, nomFichier(id), taille); err != nil {
+	if err := reserverFichier(s.fic.st, nomBlob(id), taille); err != nil {
 		if _, derr := s.db.Exec(`DELETE FROM fichiers WHERE fichier=?`, id[:]); derr != nil {
 			return EtatFichier{}, derr
 		}
@@ -328,8 +328,8 @@ func (s *Service) retirerFichiers(ids [][16]byte) {
 		return
 	}
 	for _, id := range ids {
-		s.fic.flux.Revoke(nomFichier(id))
-		_ = s.fic.st.Delete(nomFichier(id))
+		s.fic.flux.Revoke(nomBlob(id))
+		_ = s.fic.st.Delete(nomBlob(id))
 	}
 	s.fic.mu.Lock()
 	for _, id := range ids {
@@ -381,7 +381,7 @@ func (s *Service) PurgerFichiers() error {
 	}
 	connus := make(map[string]bool, len(gardes))
 	for _, id := range gardes {
-		connus[nomFichier(id)] = true
+		connus[nomBlob(id)] = true
 	}
 	var orphelins [][16]byte
 	for _, n := range noms {
@@ -427,7 +427,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 	if trop {
 		return share.ErrBudget
 	}
-	if err := s.fic.st.WriteAtSync(nomFichier(id), share.SegOffset(morceaux, n), corps); err != nil {
+	if err := s.fic.st.WriteAtSync(nomBlob(id), share.SegOffset(morceaux, n), corps); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ErrFichier // effacé pendant l'envoi
 		}
@@ -509,7 +509,7 @@ func (x *LectureFichier) Close() error {
 // (share.ReadBudget par lecteur : le fichier deux fois).
 func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n int) (_ *LectureFichier, err error) {
 	// Inscrite avant la vérification : un effacement coupe la lecture, ou elle ne le voit plus.
-	ctx, fin := s.fic.flux.Start(ctx, nomFichier(id))
+	ctx, fin := s.fic.flux.Start(ctx, nomBlob(id))
 	defer func() {
 		if err != nil {
 			fin()
@@ -527,7 +527,7 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 		return nil, share.ErrBadRequest
 	}
 	taille := int64(share.SegmentSize(morceaux, n))
-	sec, err := s.fic.st.Open(nomFichier(id), share.SegOffset(morceaux, n), taille)
+	sec, err := s.fic.st.Open(nomBlob(id), share.SegOffset(morceaux, n), taille)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrFichier
 	}

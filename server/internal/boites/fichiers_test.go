@@ -87,7 +87,7 @@ func (f *bancF) lireSeg(id [16]byte, j [32]byte, n int) ([]byte, error) {
 // absent : plus rien du fichier, ni en base, ni sur le disque, ni dans la place comptée.
 func (f *bancF) absent(t testing.TB, id [16]byte) {
 	t.Helper()
-	if _, err := os.Stat(filepath.Join(f.st.Dir, nomFichier(id))); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(f.st.Dir, nomBlob(id))); !errors.Is(err, os.ErrNotExist) {
 		t.Error("fichier encore sur le disque :", err)
 	}
 	if n := f.compter(t, `SELECT (SELECT count(*) FROM fichiers WHERE fichier=?1) + (SELECT count(*) FROM attendus WHERE fichier=?1)`, id[:]); n != 0 {
@@ -457,7 +457,7 @@ func TestFichierLecteursRemplaces(t *testing.T) {
 	if _, err := f.lireSeg(id, f.c, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(f.st.Dir, nomFichier(inacheve))); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(f.st.Dir, nomBlob(inacheve))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("envoi d'un lecteur retiré gardé :", err)
 	}
 	if _, err := f.s.Creer(f.e, [][32]byte{f.a, d}, nil); err != nil {
@@ -529,15 +529,15 @@ func TestFichiersAbandonnes(t *testing.T) {
 	}
 
 	orphelin := id16()
-	if err := f.st.Reserve(nomFichier(orphelin), 10); err != nil {
+	if err := f.st.Reserve(nomBlob(orphelin), 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(f.st.Dir, nomFichier(lent))); err != nil {
+	if err := os.Remove(filepath.Join(f.st.Dir, nomBlob(lent))); err != nil {
 		t.Fatal(err)
 	}
 	f.s = f.service(t, 1<<20)
 	f.ouvrirFichiers(t)
-	if noms, err := f.st.List(); err != nil || len(noms) != 1 || noms[0] != nomFichier(pret) {
+	if noms, err := f.st.List(); err != nil || len(noms) != 1 || noms[0] != nomBlob(pret) {
 		t.Fatal(noms, err)
 	}
 	if n := f.compter(t, `SELECT count(*) FROM fichiers`); n != 1 {

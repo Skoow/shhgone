@@ -343,6 +343,28 @@ describe("messagerie/conversations : retours par le point de reprise", () => {
     expect(b.recus.filter((t) => t === "perdu dans le trou")).toHaveLength(1);
   });
 
+  it("retour_renvoie_dans_l_ordre : un message déjà remis et un encore en attente, renvoyés par A dans l'ordre où ils ont été écrits", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(b);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("premier"), 5);
+    await attendre(() => expect(gardee(a, b).envois).toEqual([]));
+    srv.boites.perdreDepots = true;
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("second"), 5);
+    expect(gardee(a, b).envois).toHaveLength(1);
+    tuer(a);
+    srv.boites.perdreDepots = false;
+    srv.boites.purger(boite(a, b)!);
+    b = await recharger(srv, b, "bob");
+    await attendre(() => expect(epoque(b, a)).toBe(3));
+    a = await recharger(srv, a, "alice");
+    await attendre(() => expect(b.recus).toHaveLength(2));
+    expect(b.recus).toEqual(["premier", "second"]);
+  });
+
   it("trou_point_borne_par_l_epoque_connue : point en retard de deux époques sur celle que B connaît, refusé ; le bon est attendu, puis sert", async () => {
     vi.useFakeTimers(FAUX);
     const srv = new FauxServeur();
@@ -901,7 +923,9 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await a.c.messagerie().ecrire(b.ik(), octetsDe("actif"), 5);
     await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     await attendre(() => expect(pose.vues).toBeGreaterThan(0));
-    await calme(a, b, 4);
+    // Un ou deux Commits selon qui voit l'autre d'abord : seule compte la fin.
+    await attendre(() => expect(epoque(a, b)).toBeGreaterThan(2));
+    await attendre(() => expect([epoque(b, a), gardee(a, b).envois, gardee(b, a).envois]).toEqual([epoque(a, b), [], []]));
     const n = pose.vues;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(pose.vues).toBe(n);

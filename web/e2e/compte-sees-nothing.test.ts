@@ -498,10 +498,13 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(points).toBeGreaterThan(0);
   });
 
-  it("boîtes, ligne « Conversation » : messagerie.db n'a que les colonnes de la tâche 6, des jours sans heure, des trames de 4 140 o et des points de 65 536 o ; ni compte, ni IK, ni pseudo, ni contenu ; coffre privé envoyé chiffré", async () => {
+  it("boîtes, ligne « Conversation » : messagerie.db n'a que les colonnes prévues, des jours sans heure, des trames de 4 140 o et des points de 65 536 o ; ni compte, ni IK, ni pseudo, ni contenu ; coffre privé envoyé chiffré", async () => {
     const cols = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all(), "messagerie.db");
     expect(cols.map((x) => `${x.t}.${x.c}`)).toEqual([
+      ...["fichier", "l"].map((c) => `attendus.${c}`),
       ...["boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point", "fermee"].map((c) => `boites.${c}`),
+      // Fichiers : `fin` est la seule heure de la base, ronde.
+      ...["fichier", "boite", "auteur", "morceaux", "fin", "masque"].map((c) => `fichiers.${c}`),
       ...["boite", "l", "curseur"].map((c) => `lecteurs.${c}`),
       ...["boite", "rang", "jour", "id", "trame"].map((c) => `trames.${c}`),
     ]);

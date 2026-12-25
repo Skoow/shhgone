@@ -658,7 +658,7 @@ export async function ouvrirConversations(d: Deps) {
         // cette époque, en attente ou déjà remis, sont rechiffrés et renvoyés.
         if (message !== null && !leProfil && !doublon && g.accepte) await d.recu?.(g.ikAutre, message.donnees, message.minuteur);
         const ep = c.epoque();
-        const re = r?.sorte === "commit" && r.externe && !r.deNous ? rechiffrer(c, [...g.envois, ...g.recents].filter((e) => e.epoque < ep)) : null;
+        const re = r?.sorte === "commit" && r.externe && !r.deNous ? rechiffrer(c, [...g.recents, ...g.envois].filter((e) => e.epoque < ep).sort((x, y) => x.depuis - y.depuis)) : null;
         await garder(boite, c, (x) => ({
           curseur: rang,
           accepte: x.accepte || leProfil,
