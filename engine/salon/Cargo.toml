@@ -56,13 +56,13 @@ unicode-normalization = { version = "=0.1.26", default-features = false }
 postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] }
 # Nonces des trames et identifiants des messages : aléa du système (déjà dans l'arbre via OpenMLS,
 # verrouillée, plus ancienne que 7 jours). En natif, aucune feature ; dans le navigateur, `wasm_js`.
-getrandom = { version = "=0.4.3", default-features = false }
+getrandom = { version = "=0.4.4", default-features = false }
 
 # Navigateur seulement : la feature `js` d'openmls et l'aléa de getrandom ne sont jamais activés
 # en natif (vérifié par `cargo tree -e features`). OpenMLS 0.10 n'a plus que getrandom 0.4.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 openmls = { version = "=0.10.0", features = ["js"] }
-getrandom = { version = "=0.4.3", default-features = false, features = ["wasm_js"] }
+getrandom = { version = "=0.4.4", default-features = false, features = ["wasm_js"] }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
