@@ -64,10 +64,10 @@ const ECRANS = {
   cle: { pas: 2, retour: "nom", rond: () => ({ etat: "allumee", vue: "cle", y: 157, d: 76, pas: 2 }), html: (s) => `<h2>Ta clé de récupération</h2><div class="deuxp"><button class="bt" data-a="copie">${s.copie ? COCHE + "Copiée" : COPIER + "Copier"}</button><button class="bt" data-a="enreg">${s.enreg ? COCHE + "Enregistrée" : GARDER + "Enregistrer…"}</button></div>${SECOURS}<button class="bt plein bas0" data-a="notee">Je l'ai notée</button>` },
   // Création, 4 : un groupe à retaper ; le compte n'existe qu'après « Terminer ».
   verif: { pas: 3, clavier: 2, retour: "cle", rond: (s) => ({ etat: s.errV ? "allumee faux" : "allumee", vue: "groupe", y: 157, d: 76, pas: 3 }), html: (s) => `<h2>Tape le groupe ${s.groupe}</h2><div class="rangee">${s.errV ? etat("faux", "Ce n'est pas ce groupe", ALERTE) : ""}<button class="revoir" data-a="revoir">Revoir la clé</button></div><button class="bt plein bas" data-a="terminer" ${s.saisie.length === 4 ? "" : "disabled"}>Terminer</button>` },
-  // Connexion, 1 : le médaillon de l'écran verrouillé. Ce téléphone connaît déjà le compte : photo et nom tout de suite. Sinon, une silhouette, et la fenêtre du téléphone propose la passkey trouvée.
-  entrer: { pas: -1, med: (s) => ({ qui: s.connu ? "connu" : "inconnu", puceO: s.connu ? 1 : 0 }), rond: () => ({ cache: true, etat: "connue", y: 362, d: 112 }), html: (s) => `<button class="visage" data-a="entrer" aria-label="Face ID" ${s.scan || !s.connu ? "disabled" : ""}></button>${s.connu ? AUTRE.replace('data-a="autre"', 'data-a="change"') : ""}` },
+  // Connexion, 1 : le même écran que le verrou. Ce téléphone connaît déjà le compte : photo et nom tout de suite. Sinon, une silhouette, et la fenêtre du téléphone propose la passkey trouvée.
+  entrer: { pas: -1, med: (s) => ({ qui: s.connu ? "connu" : "inconnu", visage: s.connu ? 1 : 0 }), rond: () => ({ cache: true, etat: "connue", y: 318, d: 120 }), html: (s) => `<button class="visage" data-a="entrer" aria-label="${s.rate ? "Face ID, réessayer" : "Face ID"}" ${s.scan || !s.connu ? "disabled" : ""}></button>${s.connu ? AUTRE.replace('data-a="autre"', 'data-a="change"') : ""}` },
   // Aucune passkey ici : rien à scanner, donc pas de Face ID. La clé de récupération, ou le réseau s'il manque.
-  sans: { pas: -1, med: (s) => ({ qui: s.hors ? "reseau" : "cle", puceO: 0, c: .5 }), rond: () => ({ cache: true, y: 300, d: 112 }), html: (s) => s.hors ? `<h2 class="grand2">Pas de réseau</h2><p class="phrase">Ce téléphone ne connaît pas encore ton compte. <span class="uni">Connecte-toi</span> à Internet pour le retrouver.</p><button class="bt plein bas0" data-a="reessaie">Réessayer</button>`
+  sans: { pas: -1, med: (s) => ({ qui: s.hors ? "reseau" : "cle", visage: 0 }), rond: () => ({ cache: true, y: 318, d: 120 }), html: (s) => s.hors ? `<h2 class="grand2">Pas de réseau</h2><p class="phrase">Ce téléphone ne connaît pas encore ton compte. <span class="uni">Connecte-toi</span> à Internet pour le retrouver.</p><button class="bt plein bas0" data-a="reessaie">Réessayer</button>`
     : `<h2 class="grand2">Retrouve ton compte</h2><p class="phrase">Sans passkey sur ce téléphone, utilise ta clé de récupération.</p><button class="bt plein bas1" data-a="aveccle">Taper ma clé</button><button class="bt bas0" data-a="nouveau">Créer un compte</button>` },
   // Connexion par la clé de récupération, tapée au verso.
   saisie: { pas: -1, clavier: 2, retour: "sans", rond: (s) => ({ etat: s.errC ? "faux" : s.cle.length === NC ? "bonne" : "", vue: "cle", y: 157, d: 76 }), html: (s) => `<h2>Tape ta clé</h2><div class="rangee">${s.errC ? etat("faux", s.errC, ALERTE) : `<button class="revoir" data-a="colle">${COPIER}Coller</button>`}</div><button class="bt plein bas" data-a="continuer" ${s.cle.length === NC ? "" : "disabled"}>Continuer</button>` },
@@ -81,8 +81,8 @@ const ECRANS = {
 function Parcours(el, sorte, opt) {
   const debut = sorte === "creation" ? "accord" : "entrer";
   el.innerHTML = `<div class="liste"></div><div class="rideau par"><div class="fd"></div>${ETAT}<button class="ret" data-a="retour" aria-label="Retour">${RETOUR}</button>${sorte === "creation" ? "" : LOGO}<div class="pas" role="progressbar" aria-label="Étape" aria-valuemin="1" aria-valuemax="4"></div><div class="e"></div>${CLAVIER}</div>`;
-  let s; const k = Moi(el, sorte === "creation"), med = Medaillon($(".rideau", el), true);
-  // Le médaillon suit l'écran ; son arrivée et son nom se jouent une fois.
+  let s; const k = Moi(el, sorte === "creation"), med = Accueil($(".rideau", el), { c: 0 });
+  // La photo, le nom et Face ID suivent l'écran ; leur arrivée se joue une fois.
   let tMed = 0; const bas = (o = {}) => { const d = ECRANS[s.ecran]; if (!d.med) return med({ o: 0 }); const m = d.med(s); med({ ...m, ...o, a: s.montree || calme() ? 1e9 : performance.now() - tMed, ...(m.qui === "inconnu" ? { vie: 0, nomme: o.ok || 0 } : {}) }); };
   // La fenêtre du téléphone (iOS ou Android) qui enregistre la passkey : elle n'est pas à nous, elle est seulement imitée ici.
   el.insertAdjacentHTML("beforeend", `<div class="sys" inert><div class="fen" role="dialog" aria-label="Fenêtre du téléphone"><button class="ferme" data-a="ferme" aria-label="Fermer">${CROIX}</button><div class="sf"></div><h3>Enregistrer une passkey ?</h3><p>Pour <b>@hugom</b>, sur ce téléphone.</p><button class="bt plein" data-a="ok">Continuer</button></div></div>`);
@@ -95,13 +95,13 @@ function Parcours(el, sorte, opt) {
   const fenetre = (apres) => { apresSys = apres; ouvre(sys, !!apres); $(".bt", sys).disabled = false; visage(); };
   const liste = $(".liste", el), r = $(".rideau", el), e = $(".e", r), clav = $(".clav", r), ret = $(".ret", r), pas = $$(".pas i", r), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
   let vol = null, vu = "", minuteurs = [], image = 0;
-  const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, connu: true, rate: false, attente: "attend", hors: false, annule: false, deux: false, copie: false, enreg: false, groupe: 1 + crypto.getRandomValues(new Uint8Array(1))[0] % 8 });
+  const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, connu: true, rate: false, re: 1, attente: "attend", hors: false, annule: false, deux: false, copie: false, enreg: false, groupe: 1 + crypto.getRandomValues(new Uint8Array(1))[0] % 8 });
   const plus = (f, ms) => minuteurs.push(setTimeout(f, calme() ? Math.min(ms, 250) : ms)), arrete = () => { minuteurs.forEach(clearTimeout); minuteurs = []; cancelAnimationFrame(image); k.stop(); };
   const dessine = () => {
     const d = ECRANS[s.ecran], h = d.html(s); if (h !== vu) { const meme = e.dataset.e === s.ecran; e.className = meme ? "e meme" : "e"; e.dataset.e = s.ecran; e.innerHTML = vu = h; }
     k.c.classList.remove("finie"); k.pose(d.rond(s)); k.ecris(s.nom);
     if (s.ecran === "verif") k.grave(CLE.map((g, i) => i === s.groupe - 1 ? s.saisie : "••••"), s.groupe - 1); else if (s.ecran === "saisie") k.grave(CLE.map((g, i) => s.cle.slice(i * 4, i * 4 + 4)), s.cle.length === NC ? -1 : Math.floor(s.cle.length / 4)); else if (s.ecran === "cle" && s.montree) k.grave(CLE, -1);
-    if (!s.scan) bas({ ko: s.rate ? 1 : 0 }); r.classList.toggle("avecmed", !!d.med);
+    if (!s.scan) bas(s.rate ? { ko: 1, re: s.re } : {});
     r.classList.toggle("clavier", !!d.clavier); clav.classList.toggle("maj", d.clavier === 2); clav.inert = !d.clavier;
     ret.hidden = !d.retour; pas.hidden = d.pas < 0; pas.ariaValueNow = d.pas + 1;
   };
@@ -133,7 +133,7 @@ function Parcours(el, sorte, opt) {
     terminer() { if (s.saisie !== CLE[s.groupe - 1]) { k.refuse(); s.errV = true; s.saisie = ""; return dessine(); } x.arrive(true); },
     // Téléphone connu : Face ID ouvre sur place, avec ou sans réseau. Téléphone neuf : le téléphone cherche une passkey ; s'il n'en a pas, on passe à la clé sans montrer Face ID.
     entrer() { s.rate = false; s.parCle = false;
-      if (s.connu) return x.regarde(!opt.echoue, () => { if (opt.echoue) { s.scan = null; s.rate = true; return dessine(); } x.arrive(false); });
+      if (s.connu) return x.regarde(!opt.echoue, () => { if (opt.echoue) { s.scan = null; s.rate = true; s.re = 0; dessine(); const t0 = performance.now(), pasR = (t) => { s.re = calme() ? 1 : P(t - t0, 0, 520, droit); if (s.ecran !== "entrer" || !s.rate) return; bas({ ko: 1, re: s.re }); if (s.re < 1) image = requestAnimationFrame(pasR); }; image = requestAnimationFrame(pasR); return; } x.arrive(false); });
       if (opt.hors || opt.sanspk) return x.va("sans", { hors: !!opt.hors });
       propose(); fenetre(() => { s.scan = "ok"; dessine(); const t0 = performance.now(), pasB = (t) => { const v = calme() ? 1 : P(t - t0, 0, 760, droit); bas({ ok: v }); if (v < 1) image = requestAnimationFrame(pasB); else plus(() => x.va("attente", { attente: "attend" }), 700); }; image = requestAnimationFrame(pasB); }); },
     change() { x.va("entrer", { connu: false }); }, reessaie() { if (!opt.hors) x.va("entrer", { connu: false }); }, nouveau() { $("#creation").scrollIntoView({ behavior: calme() ? "auto" : "smooth" }); },

@@ -339,10 +339,11 @@ Maquette : `docs/conception/maquettes/ouverture/`.
 - **Création**, quatre étapes : âge et conditions (une seule case), nom de compte, clé de récupération, un groupe de la clé
   à retaper. Pas d'écran de contrôle du visage : la fenêtre du téléphone qui enregistre la passkey se pose sur l'écran du
   nom. Elle appartient à iOS ou à Android, l'app ne peut ni la supprimer ni la dessiner.
-- **Connexion et écran verrouillé : un seul objet, le médaillon** (demande du propriétaire, 25 décembre, remplace la photo
-  avec Face ID dessous). Une couronne de traits tient le logo en haut, la photo, le nom et le nom de compte au milieu,
-  Face ID en bas. Face ID se lance tout seul. Il cherche : une lumière monte de Face ID au logo. Reconnu : la couronne se
-  remplit, Face ID devient une coche. Échec : tout passe au rouge et Face ID s'ouvre en « Réessayer ».
+- **Connexion et écran verrouillé** : le logo en haut, la photo du compte en rond, le nom, le nom de compte, et Face ID
+  dessous, qui se lance tout seul. **Face ID est un seul logo, sans aucun texte** (demande du propriétaire, 25 décembre) :
+  un visage dans une tuile tenue par quatre coins. Il cherche : la lumière balaie, les yeux bougent. Reconnu : la tuile se
+  remplit de bleu et le sourire devient une coche. Échec : la tuile rougit, une croix, puis la flèche « recommencer » ; un
+  toucher relance. Les lecteurs d'écran annoncent l'état.
 - **Le même écran après une déconnexion**, sans « Bon retour » : le téléphone garde la photo, le nom et le nom de compte du
   dernier compte. Limite : qui ouvre l'app sur ce téléphone les voit, comme sur l'écran verrouillé ; supprimer le compte ou
   l'app les efface.
@@ -354,7 +355,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   « Retrouve ton compte », avec la clé de récupération.
 - **Échec de Face ID** : au deuxième échec, le téléphone demande de lui-même son code, dans sa propre fenêtre (iOS :
   « visage, empreinte ou code » ; Android : empreinte, visage, code, schéma ou mot de passe). L'app n'apprend que oui ou
-  non, jamais le code. Pas de réglage « Face ID ou code », ni de code propre à l'app : le système choisit déjà ce que la
+  non, jamais le code. Pas de réglage « Face ID ou code », ni de code propre à l'app
+  (remplace le code à 4 chiffres et le code de détresse du 17 décembre, le second refusé le 24, §10) : le système choisit déjà ce que la
   personne a réglé. Un téléphone sans aucun verrou ne peut pas protéger l'app : elle le dit et propose d'en régler un.
 - **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
 - **« Changer de compte »** : une icône seule en haut à droite (son nom est lu par les lecteurs d'écran) ; une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
@@ -379,9 +381,14 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   récupération (contacts et profil reviennent, pas les conversations). Pour les autres : rien n'est effacé, car ni iOS ni
   Android ne préviennent une app qu'on la supprime ; leurs copies partent à la fin de leur minuterie. Sur iOS, le
   trousseau survit à la suppression : à la première ouverture après une installation, l'app efface ce qu'elle y trouve.
-  **Proposé, à valider** : « Tout effacer » dans l'app, à toucher avant de la supprimer, qui fait le « nettoyage pour nous
-  deux » (D42-146) dans toutes les discussions d'un coup et garde le compte. Limites : celles du §12, effacement chez
-  l'autre.
+- **« Tout effacer »** (définition du propriétaire, 25 décembre) : supprime, chez les autres, tous les messages et fichiers
+  qu'on a envoyés ; supprime toutes ses conversations sur ce téléphone ; quitte tous ses groupes. Le compte et les contacts
+  restent. Ce que les autres ont écrit reste chez eux. Place : Réglages, Compte, avec une confirmation. Limites : celles du
+  §12, effacement chez l'autre ; un téléphone éteint n'efface qu'une fois rallumé et connecté.
+  **Raccourci, à valider** : cinq appuis rapides sur le bouton appareil photo **dans l'app**, éteint par défaut, activé dans
+  Réglages, puis trois secondes pour annuler. Le bouton physique du téléphone ne convient pas : iOS ne transmet ses appuis
+  qu'à une app qui filme, et cinq appuis sur le bouton latéral appellent les secours. Présentation (risque juridique,
+  décision du 17 décembre) : contre un voleur ou un proche violent, jamais contre une autorité.
 
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
 
