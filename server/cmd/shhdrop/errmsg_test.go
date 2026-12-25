@@ -57,6 +57,26 @@ func TestUnknownCommandNotEchoed(t *testing.T) {
 	}
 }
 
+// SHH_SALONS_CLE_FILE posée sans salon (salons coupés) : le serveur démarre et le dit, une fois ;
+// avec les salons, rien n'est dit.
+func TestCleDesSalonsSansSalon(t *testing.T) {
+	serveFn = func(context.Context, config.Config, io.Writer) error { return nil }
+	t.Cleanup(func() { serveFn = serve })
+	t.Setenv("SHH_DATA_DIR", t.TempDir())
+	t.Setenv("SHH_ORIGIN", origineTest)
+	t.Setenv("SHH_SALONS_CLE_FILE", "/run/secrets/shh_salons_cle")
+	for salons, dit := range map[string]int{"0": 1, "1": 0} {
+		t.Setenv("SHH_SALONS", salons)
+		var out, errOut bytes.Buffer
+		if code := runCmd([]string{"shhdrop", "serve"}, &out, &errOut); code != 0 {
+			t.Fatalf("SHH_SALONS=%s : code %d, %q", salons, code, errOut.String())
+		}
+		if n := strings.Count(errOut.String(), "SHH_SALONS_CLE_FILE ignorée"); n != dit || dit == 0 && errOut.Len() != 0 {
+			t.Fatalf("SHH_SALONS=%s : %q", salons, errOut.String())
+		}
+	}
+}
+
 // Une erreur de démarrage système n'est pas recopiée par run.
 func TestServeErrorNotEchoed(t *testing.T) {
 	var out, errOut bytes.Buffer

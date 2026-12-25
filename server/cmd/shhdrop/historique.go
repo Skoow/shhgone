@@ -20,8 +20,8 @@ func setupHistorique(cfg config.Config, d adminDeps) *historique.Historique {
 	}
 	// Plafond laissé aux partages et aux salons (OctetsUtilises) : sans la part de la messagerie.
 	plafond := cfg.StorageMaxBytes
-	if d.messagerie != nil {
-		plafond -= d.messagerie()
+	if d.boites != nil {
+		plafond -= d.boites.Place()
 	}
 	h, err := historique.Ouvrir(historique.Config{Chemin: filepath.Join(cfg.DataDir, "stats.db"), Now: cfg.Now,
 		Lire: func() historique.Compteurs { return releveHistorique(cfg, d) }, Plafond: plafond})

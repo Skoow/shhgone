@@ -19,6 +19,8 @@
 #                    sans effet tant que le salon est désactivé (SHH_SALONS, ci-dessous)
 #   SHH_COMPTES_MAX, SHH_COMPTES_JOUR : compte par passkey (README §12), sans effet tant que le
 #                    compte est désactivé (SHH_COMPTES)
+#   SHH_APPLE_APP_IDS, SHH_ANDROID_APP_PACKAGE, SHH_ANDROID_APP_SHA256, SHH_APP_VERSION_MIN :
+#                    apps iOS et Android (README §12), vides tant qu'aucune app n'est publiée
 #
 # Réseau : Caddy utilise le réseau de la machine (il voit donc toujours la vraie adresse
 # du client, en IPv4 comme en IPv6, sans dépendre de la traduction d'adresses de Docker).
@@ -86,8 +88,9 @@ services:
       SHH_GRATUIT_PART: ${SHH_GRATUIT_PART:-50}
       # Salon (spec §39) : ACTIVÉ et OUVERT AU PUBLIC dès le premier déploiement. Risque assumé :
       # ouvert sans l'avis du juriste sur l'hébergement des conversations (Q-SAL8, §39.7). Le
-      # couper : "0" ici ET la ligne SHH_SALONS_CLE_FILE ôtée (le serveur refuse cette clé sans
-      # salon) ; le compte, la messagerie et les appels restent servis (README §10).
+      # couper : d'abord le site construit sans les salons (SHH_SITE_SALONS=0), puis "0" ici (la clé
+      # SHH_SALONS_CLE_FILE est alors ignorée) ; le compte, la messagerie et les appels restent
+      # servis (README §10).
       SHH_SALONS: "1"
       # Origine publique du site, comparée à l'en-tête Origin du WebSocket (salon, messagerie) et
       # copiée dans la CSP ; exigée par le salon et par le compte. Vérifiée même salon coupé : une valeur refusée (majuscules dans SHH_DOMAIN, par exemple)
@@ -122,6 +125,12 @@ services:
       SHH_COMPTES_MAX: ${SHH_COMPTES_MAX:-}
       SHH_COMPTES_JOUR: ${SHH_COMPTES_JOUR:-}
       SHH_COMPTES_CLE_FILE: /run/secrets/shh_comptes_cle
+      # Apps iOS et Android (README §12) : vides = aucun fichier d'association servi, aucune
+      # version minimale exigée. Identifiants publics, aucun secret.
+      SHH_APPLE_APP_IDS: ${SHH_APPLE_APP_IDS:-}
+      SHH_ANDROID_APP_PACKAGE: ${SHH_ANDROID_APP_PACKAGE:-}
+      SHH_ANDROID_APP_SHA256: ${SHH_ANDROID_APP_SHA256:-}
+      SHH_APP_VERSION_MIN: ${SHH_APP_VERSION_MIN:-}
       # Tableau de bord d'administration (README §4) : vides, il n'existe pas. Écouteur à part
       # (172.30.53.2:9191, réseau interne, aucun port publié, joint par tunnel SSH) ; Caddy ne
       # relaie que vers :8080, barrière de préproduction comprise. Empreinte du jeton seulement.

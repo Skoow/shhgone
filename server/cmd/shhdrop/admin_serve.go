@@ -14,6 +14,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/historique"
@@ -36,8 +37,8 @@ type adminDeps struct {
 	start  time.Time  // démarrage du processus, en mémoire seulement
 	// Service du compte (SHH_COMPTES=1 ; nil sinon).
 	cpt *compte.Service
-	// messagerie : octets réservés à la messagerie sous SHH_STORAGE_MAX (boites.Place ; SHH_COMPTES=1).
-	messagerie func() int64
+	// boites : place réservée à la messagerie sous SHH_STORAGE_MAX et total occupé (SHH_COMPTES=1 ; nil sinon).
+	boites *boites.Service
 	// pai : service du paiement (SHH_PAIEMENT=1 ; nil sinon).
 	pai *paiement.Service
 	// hist : historique quotidien (stats.db, D42-57) ; nil : indisponible.
@@ -265,13 +266,14 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	// Disque illisible (système non pris en charge) : 0, la page le montre tel quel.
 	libre, _ := diskFree(cfg.DataDir)
 	total, _ := statfsTotal(cfg.DataDir)
-	var messagerie int64
-	if d.messagerie != nil {
-		messagerie = d.messagerie()
+	var messagerie, occupe int64
+	if d.boites != nil {
+		messagerie, occupe = d.boites.Place(), d.boites.Octets()+d.boites.OctetsFichiers()
 	}
 	utilise := partages + salonOctets + messagerie
 	st.Stockage = adminui.Stockage{DisqueLibre: libre, DisqueTotal: total, Plafond: cfg.StorageMaxBytes,
-		Partages: partages, Salon: salonOctets, Messagerie: messagerie, Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise),
+		Partages: partages, Salon: salonOctets, Messagerie: messagerie, MessagerieOccupe: occupe,
+		Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise),
 		Reserve: cfg.StorageMaxBytes / share.StorageReserve, GratuitUtilise: d.svc.GratuitUtilise(), GratuitMax: d.svc.GratuitMax()}
 
 	st.Memoire = adminui.Runtime()

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Verrou d'ouverture (décision du propriétaire du 16 décembre) : quand l'écran se verrouille, quels
 // écrans il couvre, ce que demande un changement de réglage, et l'arrière-plan causé par l'app
-// (cérémonie de passkey, sélecteur de fichier) qui ne compte pas. Compte et confirmation simulés :
+// (cérémonie de passkey, sélecteur de fichier), 5 min de plus. Compte et confirmation simulés :
 // la cérémonie elle-même est éprouvée par salon/confirmation.svelte.test.ts, account/session.test.ts
 // et ui-e2e/verrou.spec.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +21,7 @@ const branche: { v: { pose(): boolean; lever(): void } | null } = { v: null };
 vi.mock("../salon/confirmation.svelte", () => ({ confirmer: vi.fn(), brancherVerrou: (v: typeof branche.v) => void (branche.v = v) }));
 
 const V = await import("./verrou.svelte");
-const { brancherAppel, pendantCeremonie } = await import("./arriere-plan");
+const { _remettre, brancherAppel, pendantCeremonie } = await import("./arriere-plan");
 
 let mono = 0;
 let mur = Date.UTC(2026, 11, 16, 9);
@@ -50,6 +50,7 @@ beforeEach(() => {
   passkey.mockClear();
   ecrire.mockClear();
   ecrits.length = 0;
+  _remettre();
   V.configurerVerrou({ instant: () => ({ mono, mur }), confirmer, passkey, ecrire });
   arret?.();
   arret = V.veillerVerrou(document);

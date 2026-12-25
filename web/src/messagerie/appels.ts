@@ -7,6 +7,7 @@
 //   avons un appel manqué. L'appel s'arrête dès qu'il est refusé, occupé ou sans réponse.
 // - Limite : rien n'est gardé par le serveur ; un contact hors ligne ne sonne pas.
 import type { Relais } from "../appel/relais";
+import { hex } from "../engine/pure";
 import { Appel, type DepsAppel, type MessageAppel } from "../salon/appel";
 
 type Navigateur = Omit<DepsAppel, "moi" | "envoyer" | "droit" | "relaisGratuit" | "masquerIp" | "change" | "sonnerie">;
@@ -27,7 +28,6 @@ export type Deps = Navigateur & {
 export type Issue = "refus" | "occupe" | "absent";
 export type Appels = ReturnType<typeof ouvrirAppels>;
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const occupe = (a: Appel) => a.etat === "dans" || a.etat === "entree";
 
 export function ouvrirAppels(d: Deps) {

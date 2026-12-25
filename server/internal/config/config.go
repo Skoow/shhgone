@@ -48,7 +48,7 @@ type Config struct {
 	// Origin (SHH_ORIGIN, obligatoire avec SHH_SALONS=1 ou SHH_COMPTES=1) : origine publique du site, comparée
 	// à l'en-tête Origin du WebSocket et copiée dans la CSP (connect-src wss://hôte).
 	Origin string
-	// SalonsCleFile (SHH_SALONS_CLE_FILE, facultatif, exige SHH_SALONS=1) : clé maîtresse des
+	// SalonsCleFile (SHH_SALONS_CLE_FILE, facultatif, sans effet sans SHH_SALONS=1) : clé maîtresse des
 	// salons (32 octets, 0400 ou 0600, chemin absolu hors de SHH_DATA_DIR), qui enveloppe la clé
 	// de chaque conversation ouverte (salons persistants, écrits en continu, conception du salon v3
 	// §5.2). Absente du disque : tirée au premier démarrage (salon.LireCleMaitresse ; en
@@ -227,9 +227,6 @@ func FromEnv() (Config, error) {
 	}
 	if c.SalonsCleFile, err = secretFile("SHH_SALONS_CLE_FILE", c.DataDir); err != nil {
 		return Config{}, err
-	}
-	if c.SalonsCleFile != "" && !c.Salons {
-		return Config{}, errors.New("SHH_SALONS_CLE_FILE exige SHH_SALONS=1 (clé des salons persistants)")
 	}
 	if err := comptesFromEnv(&c); err != nil {
 		return Config{}, err

@@ -16,7 +16,7 @@
   // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
-  import { account, annulerAttente, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Preuve } from "../../account/session.svelte";
+  import { account, annulerAttente, annulerCle, cleRequise, CompteError, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Preuve } from "../../account/session.svelte";
   import { apresConnexion, arrivee, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -148,6 +148,13 @@
       await ouvrirAvecCle(cle, preuve);
       if (!quittee) await ouvert();
     } catch (e) {
+      // Session de la passkey fermée au serveur (dit par la page) : la connexion est à refaire.
+      if (e instanceof CompteError && e.status === 401 && !cleRequise()) {
+        cle = "";
+        vue = "form";
+        preparer();
+        return;
+      }
       const x = erreur(e, "cle", cle);
       if (x.champ === "cle") {
         errCle = x.texte;

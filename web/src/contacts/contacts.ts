@@ -50,6 +50,7 @@
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
 import type { Net } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
+import { egal, hex } from "../engine/pure";
 import { avecConversation, ouvrirConversations, type Deps as DepsMessagerie, type Messagerie } from "../messagerie/conversations";
 import type { Etat } from "../messagerie/etat";
 import { jetonFinaliser, jetonPreparer } from "../paiement/moteur";
@@ -95,9 +96,7 @@ const ATTENTE_MS = 300;
 /** Début de pseudo sous la forme canonique du serveur (annuaire.debutCanonique). */
 const DEBUT = /^[a-hj-ln-z2-9]{3,48}$/;
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(x, 16)));
-const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const tirer = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** Jour de l'appareil (jours depuis 1970, UTC) : âge des clés de demandes, jugé sans le serveur. */
 const aujourdhui = () => Math.floor(Date.now() / 86_400_000);

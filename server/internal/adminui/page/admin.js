@@ -113,7 +113,7 @@ function afficher(e) {
   const sd = el('dl', undefined, 'faits empile');
   fait(sd, 'Partages', octets(st.octets_partages));
   fait(sd, 'Salons (pièces et conversations)', octets(st.octets_salon));
-  if (st.octets_messagerie > 0) fait(sd, 'Messagerie (réservé)', octets(st.octets_messagerie));
+  if (st.octets_messagerie > 0) fait(sd, 'Messagerie (occupé, sur sa place réservée)', octets(st.octets_messagerie_occupes) + ' sur ' + octets(st.octets_messagerie));
   fait(sd, 'Place restante sous le plafond', octets(st.restant));
   fait(sd, 'Dont réservée aux nouveaux venus', octets(st.reserve_nouveaux_venus));
   if (e.historique) {

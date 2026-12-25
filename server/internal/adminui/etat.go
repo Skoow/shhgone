@@ -126,8 +126,11 @@ type Stockage struct {
 	Salon       int64  `json:"octets_salon"`
 	// Messagerie : part réservée à la messagerie, même vide (boites.Place).
 	Messagerie int64 `json:"octets_messagerie"`
-	Utilise    int64 `json:"utilise"`
-	Restant    int64 `json:"restant"`
+	// MessagerieOccupe : octets de cette part vraiment occupés (messages et fichiers), toutes boîtes
+	// confondues : jamais un détail par boîte ni par personne.
+	MessagerieOccupe int64 `json:"octets_messagerie_occupes"`
+	Utilise          int64 `json:"utilise"`
+	Restant          int64 `json:"restant"`
 	// Reserve : dernier huitième du plafond, ouvert aux seuls nouveaux venus (share.StorageLimit).
 	Reserve int64 `json:"reserve_nouveaux_venus"`
 	// GratuitUtilise, GratuitMax : place des partages gratuits vivants et part du plafond qui

@@ -520,11 +520,28 @@ func TestTableauDeBordAppelsSansPaiement(t *testing.T) {
 }
 
 // Compte actif : la part réservée à la messagerie, même vide, compte dans la place utilisée, comme
-// pour les créations (share.Service.ExtraUsed).
+// pour les créations (share.Service.ExtraUsed) ; les octets occupés sont dits à part, en un total.
 func TestTableauDeBordMessagerie(t *testing.T) {
 	cfg := cfgAdmin(filepath.Join(t.TempDir(), "data"))
 	cfg.Salons, cfg.SalonsMax, cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax = true, 10, true, cleCompteTest(t), 10
 	cfg.Origin = "https://shhdrop.app"
+	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "blobs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(cfg.DataDir, "shares.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cpt, err := setupComptes(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = cpt.msg.Exec(`INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque, point) VALUES(?,?,?,?,0,0,1,?)`,
+		make([]byte, 16), make([]byte, 32), time.Now().Unix(), time.Now().Unix(), make([]byte, boites.TaillePoint))
+	if err := errors.Join(err, cpt.msg.Close(), cpt.db.Close()); err != nil {
+		t.Fatal(err)
+	}
 	out := serveAdmin(t, cfg, 2)
 	code, body := adminReq(t, "GET", "http://"+strings.TrimPrefix(out[1], "SHH_ADMIN_LISTENING ")+"/api/state", jetonAdmin, "")
 	var st adminui.State
@@ -532,7 +549,7 @@ func TestTableauDeBordMessagerie(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	part := cfg.StorageMaxBytes / boites.PartMessagerie
-	if s := st.Stockage; s.Messagerie != part || s.Utilise != part || s.Restant != cfg.StorageMaxBytes-part {
+	if s := st.Stockage; s.Messagerie != part || s.MessagerieOccupe != boites.TaillePoint || s.Utilise != part || s.Restant != cfg.StorageMaxBytes-part {
 		t.Fatalf("%+v", s)
 	}
 }

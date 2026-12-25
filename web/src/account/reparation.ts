@@ -11,6 +11,7 @@
 //   avec la passkey qui a signé (sa sortie PRF et ses enveloppes : la session lui est liée) ;
 // - 409 enveloppes_max : ignoré sans bruit (4 enveloppes déjà, la clé locale servira) ;
 // - au mieux : aucune erreur ne remonte, la connexion n'en dépend pas.
+import { egal } from "../engine/pure";
 import { CompteError } from "./api";
 import { enveloppePrf, ouvrirEnveloppesPrf } from "./keys";
 
@@ -20,8 +21,6 @@ type Bytes = Uint8Array<ArrayBuffer>;
 export type Lien = { credId: Bytes; prf: Bytes | null; enveloppes: readonly Uint8Array[] };
 
 export type Resultat = "deja" | "posee" | "sans_prf" | "plein" | "echec";
-
-const egaux = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export async function reparer(o: {
   h: Uint8Array;
@@ -38,14 +37,14 @@ export async function reparer(o: {
     try {
       const deja = await ouvrirEnveloppesPrf(lien.prf, o.h, lien.credId, lien.enveloppes);
       if (deja) {
-        const meme = egaux(deja, o.kCompte);
+        const meme = egal(deja, o.kCompte);
         deja.fill(0);
         // Une enveloppe de cette passkey ouvre une AUTRE clé : base altérée, on ne pose rien.
         return meme ? "deja" : "echec";
       }
       const env = await enveloppePrf(lien.prf, o.h, lien.credId, o.kCompte);
       const verif = await ouvrirEnveloppesPrf(lien.prf, o.h, lien.credId, [env]);
-      const bonne = verif !== null && egaux(verif, o.kCompte);
+      const bonne = verif !== null && egal(verif, o.kCompte);
       verif?.fill(0);
       if (!bonne) return "echec";
       await o.poser(env);

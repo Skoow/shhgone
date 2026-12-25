@@ -18,7 +18,7 @@
 // l'appareil pour que les messages arrivent en arrière-plan.
 import { account, confirmerParPasskey, ecrireReglageVerrou, surSessionOuverte, type ReglageVerrou } from "../account/session.svelte";
 import { brancherVerrou, confirmer, type Resultat } from "../salon/confirmation.svelte";
-import { _remettre, causeeParLApp, enAppel, noterFichier } from "./arriere-plan";
+import { causeeParLApp, enAppel, noterFichier } from "./arriere-plan";
 import type { Route } from "./router.svelte";
 
 export type Instant = { mono: number; mur: number };
@@ -50,7 +50,6 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
   parti = null;
   demande = null;
   clearInterval(suiviAppel);
-  _remettre();
 }
 
 // --- Arrière-plan ---------------------------------------------------------------------------------

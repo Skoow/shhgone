@@ -65,10 +65,10 @@ type Lien interface {
 	Fermer(code int, raison string) error
 }
 
-// abonnement d'une connexion à une boîte. direct et curseur : changés sous le verrou de la
-// tranche de la boîte (hors du direct, par l'écrivain seulement), lus aussi par le lecteur sous
-// ce verrou. lecteur et lu : lecteur seulement ; lu = MaxUint64 : lecteurs remplacés, plus aucun
-// acquittement.
+// abonnement d'une connexion à une boîte. direct et curseur : posés à l'inscription puis changés
+// sous le verrou de la tranche de la boîte (hors du direct, par l'écrivain seulement), lus aussi
+// par le lecteur sous ce verrou. lecteur et lu : lecteur seulement ; lu = MaxUint64 : lecteurs
+// remplacés, plus aucun acquittement.
 type abonnement struct {
 	c       *connexion
 	boite   [16]byte
@@ -511,9 +511,10 @@ func (c *connexion) abonner(l []Abonnement) int {
 		t := c.s.tranche(x.Boite)
 		t.mu.Lock()
 		curseur, rang, trou, fermee, err := c.s.abonner(x.Boite, x.Lecture)
+		depuis := max(curseur, min(x.Depuis, rang))
 		var a *abonnement
 		if err == nil && !fermee {
-			a = &abonnement{c: c, boite: x.Boite, curseur: max(curseur, min(x.Depuis, rang)), lecteur: lecteur(x.Lecture), lu: curseur}
+			a = &abonnement{c: c, boite: x.Boite, curseur: max(depuis, trou), lecteur: lecteur(x.Lecture), lu: curseur}
 			t.inscrire(a)
 		}
 		t.mu.Unlock()
@@ -531,8 +532,7 @@ func (c *connexion) abonner(l []Abonnement) int {
 			return CodeInterne
 		}
 		c.abos[x.Boite] = a
-		if a.curseur < trou {
-			a.curseur = trou
+		if depuis < trou {
 			if code := c.repondre(enrBoite(EnrTrou, x.Boite)); code != 0 {
 				return code
 			}

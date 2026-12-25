@@ -38,7 +38,7 @@
 </script>
 
 {#snippet tete(bandeau: boolean)}
-  <div class={["tete", { "titre-bandeau": bandeau }]}>
+  <div class={["tete", { "titre-bandeau": bandeau, "sr-only": forme === "large" }]}>
     <h1 id="compte-titre" class="titre" tabindex="-1" data-large-title bind:this={h1}>{titre}</h1>
     {#if sous}<p class="sous">{sous}</p>{/if}
   </div>
@@ -144,14 +144,6 @@
   .large {
     width: min(100%, 64rem);
     margin: var(--sp-4) auto var(--sp-8);
-  }
-  .large .tete {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   /* ---------- Forme « panneaux » (direction A) ---------- */

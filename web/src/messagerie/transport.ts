@@ -39,6 +39,7 @@
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
 import { lireRelais, type Relais } from "../appel/relais";
+import { egal, hex } from "../engine/pure";
 import { sortir, type Envoi, type Etat, type Refus } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -131,13 +132,11 @@ type Boite = {
   /** Envoi déposé, ni accusé ni refusé ; relance après « boîte pleine » ou « limite ». */
   enVol: string | null;
   relance: ReturnType<typeof setTimeout> | undefined;
-  /** `recevoir` rejeté de suite. */
+  /** `recevoir` rejeté de suite, coupures de réseau non comptées. */
   echecs: number;
 };
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const deHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
-const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const conflit = (e: unknown) => e instanceof Error && e.message === "conflit";
 const invalide = () => new Error("reponse_invalide");
 const reseau = (e: unknown) => e instanceof Error && e.message === "reseau";

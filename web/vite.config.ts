@@ -644,11 +644,14 @@ export function comptesPages(actifs: boolean): Plugin {
 
 /**
  * Salon : drapeau de construction __SALONS__. Vrai en production avec le compte
- * (SHH_SITE_COMPTES=1 : créer un salon exige un compte, D42-26) ; toujours faux dans la démo
- * (GitHub Pages n'a pas de serveur du salon : le salon y reste « bientôt », sans faux serveur).
+ * (SHH_SITE_COMPTES=1 : créer un salon exige un compte, D42-26), sauf SHH_SITE_SALONS=0 : le site
+ * garde le compte sans les salons (à poser avant de couper SHH_SALONS sur le serveur) ; toujours faux
+ * dans la démo (GitHub Pages n'a pas de serveur du salon).
  */
 export function salonsActifs(demo: boolean): boolean {
-  return !demo && comptesActifs(demo);
+  const v = process.env.SHH_SITE_SALONS || "1";
+  if (v !== "0" && v !== "1") throw new Error(`SHH_SITE_SALONS invalide (0 ou 1) : « ${v} »`);
+  return !demo && v === "1" && comptesActifs(demo);
 }
 
 /**

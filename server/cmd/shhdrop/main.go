@@ -66,6 +66,9 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "erreur:", err)
 			return 1
 		}
+		if cfg.SalonsCleFile != "" && !cfg.Salons {
+			fmt.Fprintln(stderr, "attention: SHH_SALONS_CLE_FILE ignorée : salons coupés (SHH_SALONS), clé jamais lue")
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		err = serveFn(ctx, cfg, stdout)
 		stop()
@@ -651,7 +654,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// s'ouvre pas, le serveur public tourne quand même.
 	ad := adminDeps{svc: svc, sm: sm, db: db, gate: gate, lim: lim, probes: probes, start: start}
 	if cpt != nil {
-		ad.cpt, ad.messagerie = cpt.svc, cpt.boites.Place
+		ad.cpt, ad.boites = cpt.svc, cpt.boites
 	}
 	if pai != nil {
 		ad.pai = pai.svc

@@ -55,6 +55,7 @@ import type { Net } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
 import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "../contacts/moteur";
 import type { Relais } from "../appel/relais";
+import { egal, hex } from "../engine/pure";
 import type { MessageAppel } from "../salon/appel";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 import { echeance, echu, MINUTEURS_ENVOI, purgerClairs, type ConvGardee, type Envoi, type Etat, type MinuteurEnvoi } from "./etat";
@@ -131,9 +132,7 @@ const MAX_MINUTERIE = 2 ** 31 - 1;
 /** Point de reprise inutilisable : on attend un point d'une époque plus haute. */
 const POINT_REFUSE = ["point_invalide", "suite_refusee", "non_membre", "certificat_invalide"];
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(x, 16)));
-const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const tirerId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 const code = (e: unknown) => (e instanceof Error ? e.message : "");
 
@@ -668,6 +667,8 @@ export async function ouvrirConversations(d: Deps) {
           retenus: echo ? null : x.retenus,
           expires: expirer(x, re?.echus ?? []),
           vus: env !== null && !doublon ? [...x.vus, env.id].slice(-VUS) : x.vus,
+          // Une trame lue : la conversation marche, un ancien retour raté ne compte plus.
+          retourDepuis: null,
         }));
         for (const e of re?.refaits ?? []) await deposer(boite, e.id);
         if (r?.sorte === "commit") {

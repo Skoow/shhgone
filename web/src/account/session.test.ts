@@ -349,6 +349,18 @@ describe("connexion et réparation des enveloppes", () => {
     expect(C.account.etat).toBe("absent");
   });
 
+  it("session fermée au serveur pendant que la clé est attendue : clé plus attendue, session dite fermée", async () => {
+    const texte = await inscription();
+    await C.seDeconnecter();
+    auth.changerSortie(auth.passkeys[0]!);
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
+    srv.sessions.clear();
+    await expect(C.ouvrirAvecCle(texte, P)).rejects.toMatchObject({ status: 401 });
+    expect(C.cleRequise()).toBe(false);
+    expect(C.account.sessionFermee).toBe(true);
+    expect(C.account.etat).toBe("absent");
+  });
+
   it("clé juste mais enveloppe illisible : erreur, et la session ouverte pour rien est fermée au serveur", async () => {
     const texte = await inscription();
     await C.seDeconnecter();

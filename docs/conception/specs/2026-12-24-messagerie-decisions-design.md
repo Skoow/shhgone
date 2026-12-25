@@ -259,8 +259,8 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   ou à 0 : aucune route `/api/rooms/*` ni `/api/account/rooms*` (404 d'une route inconnue), aucun dossier de salon créé ;
   `/api/status` annonce les salons fermés, et les appels ouverts si le relais est réglé et le compte ouvert. Rien ne
   change avec `SHH_SALONS=1`. Tests : table des combinaisons dans `server/internal/config`, `server/internal/api` et
-  `server/cmd/shhdrop` (`TestInterrupteurs`). Limites : le site construit avec le compte porte encore les écrans des
-  salons (`__SALONS__` suit le compte) ; `SHH_SALONS_CLE_FILE` posée sans salon fait refuser le démarrage (README §10).
+  `server/cmd/shhdrop` (`TestInterrupteurs`). Depuis le 25 décembre, `SHH_SITE_SALONS=0`
+  construit le site avec le compte et sans les salons ; `SHH_SALONS_CLE_FILE` posée sans salon est ignorée (README §10).
 
 ## 9 bis. Trajet des proches (décision du 24 décembre, D42-153, à concevoir)
 
@@ -491,8 +491,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   une autre version, ou ne rien annoncer et passer pour le site ; elle écarte les vieilles versions de l'app
   officielle, pas un client hostile. Seule l'attestation fermera ce point.
 - Reste à faire : l'attestation (App Attest, Play Integrity) et sa conception ; lier la version à l'attestation plutôt
-  qu'à l'en-tête ; le contrôle de l'app sur elle-même ; laisser passer `SHH_APP_VERSION_MIN` dans
-  `deploy/compose.yaml` (comme les identifiants d'apps, pas encore transmis non plus) ; l'écran « mets à jour l'app ».
+  qu'à l'en-tête ; le contrôle de l'app sur elle-même (`SHH_APP_VERSION_MIN` et les
+  identifiants d'apps sont transmis par `deploy/compose.yaml` depuis le 25 décembre) ; l'écran « mets à jour l'app ».
 
 ## 9 sexies. Retenus le 24 décembre, à concevoir plus tard
 

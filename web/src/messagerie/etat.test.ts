@@ -158,6 +158,16 @@ describe("messagerie/etat", () => {
     expect((await ouvrir(idb, fauxVerrous())).conversations.get(cleDe(conv()))!.curseur).toBe(1);
   });
 
+  it("enregistrement illisible : ses octets (copies en clair chiffrées, clés) ne restent pas sur l'appareil", async () => {
+    const idb = fakeIndexedDB();
+    const a = await ouvrir(idb, fauxVerrous());
+    await a.ecrire(cleDe(conv()), () => conv());
+    a.fermer();
+    for (const [k, v] of entrees(idb)) if (k.startsWith("messagerie/conv/")) (v as { ct: Uint8Array }).ct[0]! ^= 1;
+    await ouvrir(idb, fauxVerrous());
+    await vi.waitFor(() => expect([...entrees(idb).keys()].filter((k) => k.startsWith("messagerie/conv/"))).toEqual([]));
+  });
+
   it("autre compte sur l'appareil : l'état du précédent est effacé, rien n'en est rendu", async () => {
     const idb = fakeIndexedDB();
     const a = await ouvrir(idb, fauxVerrous());

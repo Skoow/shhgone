@@ -1012,7 +1012,7 @@ export async function repondreDemande(accepter: boolean): Promise<void> {
 async function reparerParCle(att: { ouv: api.Ouverture; prf: Bytes | null }, r: Bytes): Promise<Resultat> {
   let envR: Bytes;
   try {
-    envR = await api.recupEnveloppe(deps.net, att.ouv.session);
+    envR = await garde(() => api.recupEnveloppe(deps.net, att.ouv.session));
   } catch (e) {
     r.fill(0);
     throw e;

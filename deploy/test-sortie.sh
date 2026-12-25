@@ -79,6 +79,8 @@ cfg appels >"$work/appels.json" || die "docker compose config (profil appels) é
 S=$work/sans.json P=$work/appels.json
 
 check "SHH_COMPTES vaut \"1\" dans compose.yaml" j '.services.shhdrop.environment.SHH_COMPTES == "1"' "$S"
+check "apps : identifiants et version minimale transmis, vides par défaut" \
+	j '.services.shhdrop.environment | [.SHH_APPLE_APP_IDS, .SHH_ANDROID_APP_PACKAGE, .SHH_ANDROID_APP_SHA256, .SHH_APP_VERSION_MIN] == ["", "", "", ""]' "$S"
 check "compte par passkey : aucune variable d'e-mail (SHH_SMTP_*, SHH_MAIL_FROM)" \
 	j '[.services[] | .environment // {} | keys[] | select(startswith("SHH_SMTP_") or . == "SHH_MAIL_FROM")] == []' "$P"
 check "sans profil : aucun relais, seul réseau « interne »" j '(.services | keys) == ["caddy","shhdrop"] and (.networks | keys) == ["interne"]' "$S"

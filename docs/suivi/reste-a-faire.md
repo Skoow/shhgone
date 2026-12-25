@@ -19,8 +19,7 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Tests navigateur des salons aux scénarios périmés (8, relevés le 19 décembre) : à reprendre ou à retirer avec les
   salons (`docs/suivi/2026-12-19-reprise.md`, tâche 14).
 - Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).
-- Nettoyage du code fait le 25 décembre (code mort, imports, textes de durée ; `noUnusedLocals` l'empêche de revenir). Restent, avec
-  les écrans de la messagerie : `hex` et `egal` recopiés (une seule version dans `web/src/engine/pure.ts`).
+- Nettoyage du code fait le 25 décembre (code mort, imports, textes de durée ; `noUnusedLocals` l'empêche de revenir).
 - Failles : signalées par notre site, jamais par GitHub (décision du propriétaire, 25 décembre). Fait : page Contact et champ `Policy` de
   `security.txt`. À reprendre dans le nouveau site.
 - Contenu du site (décision du propriétaire, 25 décembre) : ni Face ID, ni QR code, ni appels audio ou vidéo, que toutes les
@@ -53,10 +52,10 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Mineurs reportés du lot du 16 décembre (`docs/suivi/2026-12-19-reprise.md`).
 - Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
   coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
-- Tableau d'administration : octets de la messagerie (noté le 19 décembre, sans autre description).
-- Serveur découplé des salons (DEC §9, « Serveur sans les salons »), restes : réglage du site à part du compte
-  (`__SALONS__`, `web/vite.config.ts`) avant de couper `SHH_SALONS` en production ; `SHH_SALONS_CLE_FILE` refusée sans
-  salon (l'ignorer, ou garder le refus : à décider) ; `web/e2e/server.ts` pose encore `SHH_SALONS=1` avec le compte
+- Serveur découplé des salons (DEC §9, « Serveur sans les salons »), restes : avant de couper
+  `SHH_SALONS` en production, publier un site construit avec `SHH_SITE_SALONS=0` (`deploy/Dockerfile`, `release.yml`,
+  `web/scripts/repro.sh`) et effacer les données des salons, que le serveur ne purge plus une fois coupés (à vérifier) ;
+  `SHH_WEBAUTHN_ORIGINES_APPS` à ajouter à `compose.yaml` avec l'app Android ; `web/e2e/server.ts` pose encore `SHH_SALONS=1` avec le compte
   (toujours juste, plus nécessaire) ; `/api/account` et l'export gardent `salons_actifs` (0 sans salon).
 
 ## 4. Messagerie (ordre de construction)

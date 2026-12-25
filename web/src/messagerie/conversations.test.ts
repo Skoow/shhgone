@@ -346,18 +346,26 @@ describe("messagerie/conversations : retours par le point de reprise", () => {
   it("trou_point_borne_par_l_epoque_connue : point en retard de deux époques sur celle que B connaît, refusé ; le bon est attendu, puis sert", async () => {
     vi.useFakeTimers(FAUX);
     const srv = new FauxServeur();
-    const a = await compte(srv, "alice");
+    let a = await compte(srv, "alice");
     let b = await compte(srv, "bob");
     await lier(a, b);
     await calme(a, b, 2);
     const x = srv.boites.boites.get(boite(a, b)!)!;
     const vieux = x.point;
-    await dire(a, b, "actif");
-    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
-    await calme(a, b, 4);
-    await attendre(() => expect(x.point!.epoque).toBe(4));
+    // Seul B est là : un Commit par heure, chacun attendu avant l'heure suivante.
+    tuer(a);
+    for (const ep of [3, 4]) {
+      await b.c.messagerie().ecrire(a.ik(), octetsDe(`actif ${ep}`), 5);
+      await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+      await attendre(() => expect([epoque(b, a), x.point!.epoque]).toEqual([ep, ep]));
+    }
     tuer(b);
+    a = await rechargerSimule(srv, a, "alice");
+    // A fait d'abord son Commit en retard : ce qu'il écrit ensuite est de l'époque courante.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await attendre(() => expect([epoque(a, b), x.point!.epoque, gardee(a, b).envois]).toEqual([5, 5, []]));
     await a.c.messagerie().ecrire(b.ik(), octetsDe("perdu dans le trou"), 5);
+    await attendre(() => expect(gardee(a, b).envois).toEqual([]));
     srv.boites.purger(boite(a, b)!);
     const vrai = x.point;
     x.point = vieux;
@@ -1647,6 +1655,17 @@ describe("messagerie/conversations : règles vues par la personne", () => {
     await attendre(() => expect(gardee(a, b).curseur).toBe(srv.boites.boites.get(boite(a, b)!)!.rang));
     await new Promise((x) => setTimeout(x, 1500));
     expect(ouvertures).toBe(0); // aucune reconnexion
+  });
+
+  it("retour_commence_puis_message_recu : la conversation marche de nouveau ; la borne de 24 h ne part plus de l'ancien échec", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await b.etat.ecrire(boite(a, b)!, (g) => ({ ...g!, retourDepuis: 1 }));
+    await dire(a, b, "de nouveau là");
+    await attendre(() => expect(gardee(b, a).retourDepuis).toBeNull());
   });
 
   it("epoque_perdue_sans_S_conv_au_coffre : aucun retour possible, seul le curseur avance", async () => {

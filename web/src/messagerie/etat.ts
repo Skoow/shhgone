@@ -333,6 +333,9 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
     lacher();
   });
 
+  // Conversation illisible : effacée, ses octets ne serviraient plus (un contact revient par le coffre).
+  for (const cle of lus.keys()) if (cle.startsWith(CONV) && !conversations.has(cle.slice(CONV.length))) void enFile(() => poser(cle, null)).catch(() => undefined);
+
   return {
     get appareil() {
       return appareil;

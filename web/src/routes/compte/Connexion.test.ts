@@ -185,6 +185,21 @@ describe("connexion par passkey", () => {
     expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
   });
 
+  it("session fermée pendant que la clé est demandée (401) : retour à « Se connecter avec une passkey », pas d'écran bloqué sur la clé", async () => {
+    C.seConnecter.mockResolvedValue("cle_requise");
+    C.cleRequise.mockReturnValue(true);
+    await monter(Connexion);
+    await presser("Se connecter avec une passkey");
+    saisir("Clé de récupération", "abcd");
+    C.ouvrirAvecCle.mockImplementationOnce(async () => {
+      C.cleRequise.mockReturnValue(false);
+      throw new CompteError(401, "session");
+    });
+    await presser("Ouvrir");
+    expect(texte()).toContain("Se connecter avec une passkey");
+    expect(texte()).not.toContain("Entrez votre clé de récupération une fois");
+  });
+
   it("page quittée pendant que la clé est demandée : la session de la passkey est fermée ; sinon rien", async () => {
     await monter(Connexion);
     C.cleRequise.mockReturnValue(false);

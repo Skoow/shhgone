@@ -144,7 +144,8 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 // réutilisés ; aussi l'identifiant WebAuthn du compte), rendu durable avant la validation.
 // deploy/sauvegarder.sh les envoie, chiffrés, au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface
 // de nouveau (README §12.5). Un échec annule l'effacement ; une validation ratée retire les
-// fichiers (retirer) : la file ne nomme jamais un compte encore là.
+// fichiers (retirer). Limite : arrêt brutal entre la note et la validation, la file nomme un compte
+// encore là, qu'une restauration effacerait ; l'ordre inverse laisserait revenir un compte effacé.
 func (s *Service) noter(hs [][16]byte) error {
 	if s.supprimes == "" || len(hs) == 0 {
 		return nil
