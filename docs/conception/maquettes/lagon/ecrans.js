@@ -83,7 +83,7 @@ Object.assign(ECRANS, {
     ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", "Face ID", "@verrou"), rg("lifebuoy", "Famille", "", "@famille"), rg("user-sound", "Ma voix", voixDefaut, "voix"))}
     ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}
-    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("phone-x", "Appel manqué pendant un appel", "", "essaimanque"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("device-mobile", "Lina change de téléphone", "", "essaichange"), rg("key", "Lina utilise sa clé de récupération", "", "essairecup"), rg("lifebuoy", "Page de secours du site", "", "@secours"), `<button role="switch" aria-checked="${videTout}" data-a="essaivide">${ic("chat-circle-dots")}<span>Écrans vides</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${horsLigne}" data-a="essaihors">${ic("wifi-slash")}<span>Sans réseau</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${maille}" data-a="essaimaille">${ic("broadcast")}<span>Sans réseau, par les téléphones proches</span><i class="int"></i></button>`, rg("monitor", "Photographier un écran", "", "essaiecran"), rg("timer", "Premier lancement guidé", "", "@guide"), rg("eye-slash", "Photo anti-capture", "", "anti"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}<div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
+    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("phone-x", "Appel manqué pendant un appel", "", "essaimanque"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("device-mobile", "Lina change de téléphone", "", "essaichange"), rg("key", "Lina utilise sa clé de récupération", "", "essairecup"), rg("lifebuoy", "Page de secours du site", "", "@secours"), `<button role="switch" aria-checked="${videTout}" data-a="essaivide">${ic("chat-circle-dots")}<span>Écrans vides</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${horsLigne}" data-a="essaihors">${ic("wifi-slash")}<span>Sans réseau</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${maille}" data-a="essaimaille">${ic("broadcast")}<span>Sans réseau, par les téléphones proches</span><i class="int"></i></button>`, rg("monitor", "Photographier un écran", "", "essaiecran"), rg("timer", "Premier lancement guidé", "", "@guide"), rg("eye-slash", "Photo anti-capture", "", "anti"), rg("trash", "Tout effacer, écran verrouillé", "", "@verrouille"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}<div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
   // Le site, réduit à une page de secours quand on n'a plus son téléphone.
   secours: () => page("Secours", `<p class="sousgr">Tu n'as plus ton téléphone ? Depuis le site, tu peux le retirer de ton compte ou supprimer ton compte.</p>${gr(rg("user-focus", "Avec ma passkey", "", "secoursok"), rg("key", "Avec ma clé de récupération", "", "secoursle"))}<p class="sousgr">Sans passkey ni clé, personne ne peut entrer, nous non plus. Le compte s'efface seul après 14 mois.</p>`),
   secours2: () => page("Secours", section("Mon téléphone", `<button data-a="secoursfait" data-t="Retirer ce téléphone ?" data-d="Il sort du compte tout de suite. Tes contacts verront que tu as récupéré ton compte." data-o="Retirer">${ic("device-mobile")}<span>Retirer l'iPhone du compte</span>${ic("caret-right")}</button>`) + section("Partir", `<button class="d" data-a="secoursfait" data-t="Supprimer ton compte ?" data-d="Ton nom, tes contacts et tes discussions sont effacés pour toujours." data-o="Supprimer">${ic("trash")}<span>Supprimer mon compte</span>${ic("caret-right")}</button>`), "secours"),
@@ -100,6 +100,7 @@ Object.assign(ECRANS, {
     <h3 class="titreg">${g.m.length} membres</h3><div class="gr">${g.m.map((k) => `<button data-a="membre" data-k="${k}" ${k === "moi" ? "disabled" : ""}>${av(k)}<span>${k === "moi" ? "Toi" : NOMS[k]}</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>`).join("")}</div>`, "conversation"); },
   nvgroupe: () => page("Nouveau groupe", `<div class="champl"><input data-s="nvnom" placeholder="Nom du groupe" aria-label="Nom du groupe" maxlength="40"></div>${gr(rOpt("ecriture"), rOpt("vie"), rSw("sanstrace"))}<div class="gr" role="group" aria-label="Membres">${CONTACTS.filter((k) => !partis.has(k) && !caches.has(k)).map((k) => `<button role="checkbox" aria-checked="false" data-a="coche1" data-k="${k}">${av(k)}<span>${NOMS[k]}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><div class="basfixe">${gros("Créer le groupe", "creegroupe", "", "disabled")}</div>`, "discussions"),
   entrant: (x) => `<div class="ecran appel entrant"><h1>Lina${OKV}</h1><p class="chrono">Appel vocal</p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av("lina")}</div><div class="touches verre duo"><button class="ok" data-va="appel" data-q="lina"><span>${ic("phone!")}</span>Décrocher</button><button class="ko" data-va="discussions" data-r="1"><span>${ic("phone-x!")}</span>Refuser</button></div></div>`,
+  verrouille: () => `<div class="ecran verrouille"><button class="partout" data-a="coup" aria-label="Taper vite plusieurs fois"></button><p>vendredi 25 décembre</p><h1>18:06</h1><span class="aidev">Tape vite plusieurs fois, n'importe où</span><button class="sortir" data-va="reglages">Quitter l'essai</button></div>`,
   pave: (x) => `<div class="ecran pave"><h1>${x.code.t}</h1><div class="points">${"<i></i>".repeat(4)}</div><div class="touchesc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "x"].map((n) => n === "" ? "<span></span>" : `<button class="verre" data-a="chiffre" data-n="${n}" aria-label="${n === "x" ? "Effacer" : n}">${n === "x" ? ic("backspace") : n}</button>`).join("")}</div>${x.code.annule ? gros("Annuler", "codeannule", "vide") : ""}</div>`,
 });
 
@@ -132,6 +133,18 @@ const grandit = (p, change) => { const w = p.offsetWidth, h = p.offsetHeight; ch
 const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("beforebegin", html));
 const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}<i>1</i><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
 const capture = (t) => sys(ic("warning") + t, "", "capt");
+// Décompte de 5 s : un anneau qui se vide, un chiffre par seconde, une vibration au départ puis à chaque seconde (Android ; un site ne peut pas faire vibrer un iPhone, l'app si).
+const REBOURS = `<div class="rebours" role="timer"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle class="reste5" cx="60" cy="60" r="53" pathLength="1"/></svg><b>5</b></div>`;
+function rebours(z, encore, fini, annule) {
+  const fin = Date.now() + 5000, n = $("b", z), arc = $(".reste5", z); let vu = 5; navigator.vibrate?.([200, 80, 200]);
+  const h = setInterval(() => {
+    const r = fin - Date.now(), s = Math.ceil(r / 1000);
+    if (!z.isConnected || !encore()) { clearInterval(h); navigator.vibrate?.(0); return annule(); }
+    if (r <= 0) { clearInterval(h); navigator.vibrate?.(400); return fini(); }
+    arc.style.strokeDashoffset = 1 - r / 5000;
+    if (s !== vu) { vu = n.textContent = s; navigator.vibrate?.(60); if (!fige()) n.animate([{ transform: "scale(1.35)" }, { transform: "none" }], { duration: 320, easing: VITE }); }
+  }, 40);
+}
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
 const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;
@@ -331,13 +344,19 @@ const ACT = {
   toutva(x) { x.ferme(); videTout = true; x.fils = {}; x.va("discussions"); x.dit("Tout est effacé"); },
   // Tout est caché dès le geste, puis supprimé ; « Annuler » fait tout revenir.
   toutdans(x) {
-    const q = x.qui, fin = Date.now() + 5000; videTout = true; x.va("discussions");
-    x.feuille(`<h2>Tout effacer dans <b class="dans">5</b></h2>${gros("Annuler", "ferme")}`); const n = $(".dans", x.el);
-    const h = setInterval(() => {
-      if (!n.isConnected || !x.el.classList.contains("ouvert")) { clearInterval(h); videTout = false; return x.va("conversation", { qui: q }); }
-      n.textContent = Math.max(1, Math.ceil((fin - Date.now()) / 1000)); if (Date.now() >= fin) { clearInterval(h); ACT.toutva(x); }
-    }, 100);
+    const q = x.qui; videTout = true; x.va("discussions"); x.feuille(`<h2>Tout effacer</h2>${REBOURS}${gros("Annuler", "ferme")}`);
+    rebours($(".rebours", x.el), () => x.el.classList.contains("ouvert"), () => ACT.toutva(x), () => { videTout = false; x.va("conversation", { qui: q }); });
   },
+  // Hors de l'app : le même décompte, posé sur l'écran verrouillé.
+  coup(x) {
+    if ($(".alerte", x.el)) return; clearTimeout(x.coups?.t); const n = (x.coups?.n || 0) + 1;
+    if (n < 4) return void (x.coups = { n, t: setTimeout(() => (x.coups = null), 500) });
+    x.coups = null; x.sourd = Date.now() + 1000; const e = $(".ecran", x.el); e.classList.add("alarme");
+    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alert">${REBOURS}<b>Tout effacer</b>${gros("Annuler", "alertenon")}</div>`); const a = $(".alerte", e);
+    const dit = (t) => { a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); e.classList.remove("alarme"); }, 2200); };
+    rebours($(".rebours", a), () => !a.dataset.non, () => { videTout = true; x.fils = {}; dit(ic("check") + "Tout est effacé"); }, () => dit("Rien n'est effacé"));
+  },
+  alertenon(x) { $(".alerte", x.el).dataset.non = 1; },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
   filtre(x, b) { filtre = +b.dataset.i; relit(x); },
   // Recherche dans la conversation : les bulles qui ne contiennent pas le mot s'estompent.

@@ -396,9 +396,11 @@ Maquette : `docs/conception/maquettes/ouverture/`.
     permanent, avec sa notification. À prouver sur de vrais téléphones, écran éteint et musique d'une autre app comprise ;
     la voie de l'accessibilité doit être acceptée par Google Play.
   - iPhone : Apple ne transmet aucun appui de bouton à une app fermée. L'app fournit une action « Tout effacer » que la
-    personne attribue elle-même : toucher trois fois le dos du téléphone, ou bouton Action (iPhone 15 Pro et suivants, un appui
+    personne attribue elle-même : toucher trois fois le dos du téléphone
+    (cinq petits coups rapides contiennent ces trois-là, les suivants sont ignorés), ou bouton Action (iPhone 15 Pro et suivants, un appui
     long). À prouver téléphone verrouillé : des développeurs signalent un déverrouillage demandé malgré tout.
-  - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec un bouton « Annuler », cinq secondes, par-dessus
+  - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec un bouton « Annuler », cinq secondes (grand chiffre qui descend
+    5, 4, 3, 2, 1 dans un anneau ; une vibration au déclenchement, puis une par seconde), par-dessus
     l'app en cours comme sur l'écran verrouillé, sans déverrouiller (décision du propriétaire, 25 décembre). iPhone : activité
     en direct, pour que le bouton soit visible sans ouvrir la notification ; Android : notification prioritaire. Limite :
     qui tient le téléphone peut aussi annuler. Dès le geste, dans l'app comme ailleurs, tout est caché (l'app paraît vide) ;
