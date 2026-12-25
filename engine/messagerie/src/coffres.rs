@@ -20,7 +20,8 @@
 
 mod ecriture;
 pub use ecriture::{
-    Action, Coffre, Contenu, ESSAIS, Ecrit, Erreur as ErreurEcriture, Evenement, Lu, Modification,
+    Action, Coffre, Contenu, ESSAIS, Echec, Ecrit, Erreur as ErreurEcriture, Evenement, Lu,
+    Modification,
 };
 
 use crate::Secret;

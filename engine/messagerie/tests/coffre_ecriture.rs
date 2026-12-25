@@ -2,8 +2,8 @@
 // (« écritures : fusion sur 409, gen plus petit refusé »). Le faux serveur garde le JSON en clair :
 // le chiffrement est le travail de l'app (`tests/coffres.rs`).
 use shhdrop_messagerie::coffres::{
-    Action, Coffre, Contact, Contenu, Ecrit, Erreur as Forme, ErreurEcriture as Erreur, Evenement,
-    Langue, Liste, Lu, Prive, Profil, VERSION_MAX,
+    Action, Coffre, Contact, Contenu, Echec, Ecrit, Erreur as Forme, ErreurEcriture as Erreur,
+    Evenement, Langue, Liste, Lu, Prive, Profil, VERSION_MAX,
 };
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
@@ -113,7 +113,10 @@ impl<T: Contenu> Appareil<T> {
         self.demande += 1;
         let e = Evenement::Ecrire {
             demande: self.demande,
-            modification: Box::new(f),
+            modification: Box::new(move |v| {
+                f(v);
+                true
+            }),
         };
         (self.demande, self.m.traiter(e))
     }
@@ -431,7 +434,8 @@ fn plus_grand_numero_retenu_avant_que_la_valeur_serve_jamais_pour_un_coffre_illi
 }
 
 #[test]
-fn une_erreur_autre_qu_un_conflit_passe_telle_quelle_sans_nouvel_essai() {
+fn une_erreur_autre_qu_un_conflit_passe_telle_quelle_sans_nouvel_essai_hors_ligne_session_expiree_autre()
+ {
     let mut srv = Serveur::nouveau(1, &Prive::default());
     let mut a = Appareil::<Prive>::lu(&mut srv);
     let (d, actions) = a.lancer(ajouter(1));
@@ -446,12 +450,12 @@ fn une_erreur_autre_qu_un_conflit_passe_telle_quelle_sans_nouvel_essai() {
     assert!(a.m.traiter(autre).is_empty());
     let fin = a.m.traiter(Evenement::Ecrit {
         requete,
-        resultat: Ecrit::Echec,
+        resultat: Ecrit::Echec(Echec::Session),
     });
     assert!(matches!(
         fin[..],
         [Action::Fait {
-            resultat: Err(Erreur::Echec),
+            resultat: Err(Erreur::Echec(Echec::Session)),
             ..
         }]
     ));
@@ -466,19 +470,19 @@ fn une_erreur_autre_qu_un_conflit_passe_telle_quelle_sans_nouvel_essai() {
     assert!(
         a.m.traiter(Evenement::Lu {
             requete: requete + 9,
-            resultat: Lu::Echec
+            resultat: Lu::Echec(Echec::Autre)
         })
         .is_empty()
     );
     let fin = a.m.traiter(Evenement::Lu {
         requete,
-        resultat: Lu::Echec,
+        resultat: Lu::Echec(Echec::HorsLigne),
     });
     assert!(matches!(
         fin[..],
         [Action::Fait {
             demande: 5,
-            resultat: Err(Erreur::Echec)
+            resultat: Err(Erreur::Echec(Echec::HorsLigne))
         }]
     ));
     // Conflit, puis relecture ratée : l'erreur, sans autre envoi.
@@ -495,12 +499,12 @@ fn une_erreur_autre_qu_un_conflit_passe_telle_quelle_sans_nouvel_essai() {
     };
     let fin = a.m.traiter(Evenement::Lu {
         requete,
-        resultat: Lu::Echec,
+        resultat: Lu::Echec(Echec::Autre),
     });
     assert!(matches!(
         fin[..],
         [Action::Fait {
-            resultat: Err(Erreur::Echec),
+            resultat: Err(Erreur::Echec(Echec::Autre)),
             ..
         }]
     ));
@@ -572,4 +576,42 @@ fn ecriture_avant_la_premiere_lecture_refusee_fermer_refuse_tout_ce_qui_attend()
     assert_eq!(a.ecrire(&mut srv, ajouter(3)), Err(Erreur::Ferme));
     assert_eq!(a.relire(&mut srv), Err(Erreur::Ferme));
     assert_eq!(srv.envois, 0);
+}
+
+/// Modification qui ne s'applique plus : rien n'est envoyé ; jugée de nouveau sur le coffre relu
+/// après un conflit.
+#[test]
+fn modification_refusee_rien_n_est_ecrit_rejugee_sur_le_coffre_relu() {
+    let mut srv = Serveur::nouveau(1, &Prive::default());
+    let mut a = Appareil::<Prive>::lu(&mut srv);
+    let mut b = Appareil::<Prive>::lu(&mut srv);
+    // Ajoute le contact 2 seulement si le contact 1 n'y est pas.
+    let sans_1 = |a: &mut Appareil<Prive>| {
+        a.demande += 1;
+        let modification = Box::new(|p: &mut Prive| {
+            let libre = iks(p).is_empty();
+            p.contacts.push(contact(2));
+            libre
+        });
+        let e = Evenement::Ecrire {
+            demande: a.demande,
+            modification,
+        };
+        (a.demande, a.m.traiter(e))
+    };
+    assert_eq!(b.ecrire(&mut srv, ajouter(1)), Ok(()));
+    // A ne le sait pas encore : envoi, conflit, relecture, refus sur le coffre relu.
+    let (d, actions) = sans_1(&mut a);
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.faits.remove(&d), Some(Err(Erreur::Refusee)));
+    assert_eq!((srv.envois, au_serveur(&srv)), (2, vec![1]));
+    assert_eq!((iks(a.m.valeur().unwrap()), a.m.version()), (vec![1], 2));
+    // Refusée d'emblée : aucun envoi, la valeur reste ; la suivante passe.
+    let (d, actions) = sans_1(&mut a);
+    assert!(matches!(actions[..], [Action::Fait { .. }]));
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.faits.remove(&d), Some(Err(Erreur::Refusee)));
+    assert_eq!((srv.envois, iks(a.m.valeur().unwrap())), (2, vec![1]));
+    assert_eq!(a.ecrire(&mut srv, ajouter(3)), Ok(()));
+    assert_eq!(au_serveur(&srv), [1, 3]);
 }

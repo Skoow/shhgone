@@ -41,8 +41,19 @@ impl Contenu for Profil {
 }
 
 /// Modification du contenu, rejouée sur le coffre du serveur après un conflit : elle ne dépend
-/// que de la valeur qu'on lui donne.
-pub type Modification<T> = Box<dyn Fn(&mut T)>;
+/// que de la valeur qu'on lui donne. Faux : elle ne s'applique pas à ce contenu, rien n'est écrit
+/// ([`Erreur::Refusee`]).
+pub type Modification<T> = Box<dyn Fn(&mut T) -> bool>;
+
+/// Lecture ou écriture ratée chez l'app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Echec {
+    /// Pas de réponse du serveur : à réessayer.
+    HorsLigne,
+    /// Session expirée (401) : se reconnecter.
+    Session,
+    Autre,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Erreur {
@@ -54,8 +65,10 @@ pub enum Erreur {
     Conflit,
     /// Le serveur a rendu un autre numéro que le suivant.
     ReponseInvalide,
-    /// Lecture ou écriture ratée chez l'app (réseau, serveur).
-    Echec,
+    /// La modification ne s'applique pas au contenu (changé ailleurs).
+    Refusee,
+    /// Lecture ou écriture ratée chez l'app.
+    Echec(Echec),
     /// Le plus grand numéro vu n'a pas pu être retenu sur l'appareil.
     Rangement,
     /// Écriture avant la première lecture.
@@ -71,7 +84,7 @@ pub enum Lu {
         version: u64,
         json: Option<Zeroizing<Vec<u8>>>,
     },
-    Echec,
+    Echec(Echec),
 }
 
 /// Réponse à [`Action::Sceller`].
@@ -81,7 +94,7 @@ pub enum Ecrit {
     Ok(u64),
     /// Refus 409 `conflict`, avec le numéro du serveur s'il le donne.
     Conflit(Option<u64>),
-    Echec,
+    Echec(Echec),
 }
 
 pub enum Evenement<T> {
@@ -260,7 +273,9 @@ impl<T: Contenu> Coffre<T> {
             return;
         };
         let mut neuve = valeur.clone();
-        modification(&mut neuve);
+        if !modification(&mut neuve) {
+            return self.finir(Err(Erreur::Refusee), out);
+        }
         let json = match neuve.en_json() {
             Ok(j) if self.version < VERSION_MAX => j,
             Ok(_) => return self.finir(Err(Erreur::Forme(Forme::NumeroInvalide)), out),
@@ -296,7 +311,7 @@ impl<T: Contenu> Coffre<T> {
         match r {
             Ecrit::Ok(v) if v == self.version + 1 => self.poser(v, neuve, true, out),
             Ecrit::Ok(_) => self.finir(Err(Erreur::ReponseInvalide), out),
-            Ecrit::Echec => self.finir(Err(Erreur::Echec), out),
+            Ecrit::Echec(e) => self.finir(Err(Erreur::Echec(e)), out),
             Ecrit::Conflit(_) if essai + 1 >= ESSAIS => self.finir(Err(Erreur::Conflit), out),
             Ecrit::Conflit(Some(v)) if v < self.vu => self.finir(Err(Erreur::Recule), out),
             Ecrit::Conflit(_) => out.push(Action::Lire { requete: lecture }),
@@ -309,7 +324,7 @@ impl<T: Contenu> Coffre<T> {
             return;
         }
         let (version, json) = match r {
-            Lu::Echec => return self.finir(Err(Erreur::Echec), out),
+            Lu::Echec(e) => return self.finir(Err(Erreur::Echec(e)), out),
             Lu::Coffre { version, .. } if version < self.vu => {
                 return self.finir(Err(Erreur::Recule), out);
             }
