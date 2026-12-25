@@ -488,10 +488,37 @@ seulement) et comparés octet pour octet, puis rouverts ; le contenu reprend les
 `vaults.test.ts` (« forme des coffres », « contenu du coffre de profil », « contenu du coffre privé »,
 « identité, contacts et demandes », conversations, coffre plein).
 
-Parts suivantes : **part 2**, écriture conditionnelle (numéro connu, conflit, relecture, modifications
-rejouées, 3 essais, refus d'un numéro plus petit que le plus grand vu, retenu sur l'appareil avant de
-servir) en machine pure ; **part 3**, `Contacts` et `Conversations` branchés dessus (leurs écritures nommées
-deviennent des modifications du coffre privé).
+## Cinquième tranche, part 2 : lecture et écriture d'un coffre
+
+Module `src/coffres/ecriture.rs` : `Coffre<T>` (`T` : `Prive` ou `Profil`), porté de `creerCoffre`
+(`vaults.ts`). Machine pure, une opération à la fois (une lecture qui croise une écriture d'ici passerait pour
+un retour en arrière).
+
+- **Ouverture** : `Coffre::ouvrir(vu)` (`vu` : plus grand numéro de version retenu sur l'appareil ; rien
+  n'est lu avant le premier `Relire`) ou `Coffre::creer(valeur)` (compte neuf, numéro 0).
+- **Événements** : `Ecrire { demande, modification }` (une fonction du contenu, rejouée après un conflit),
+  `Relire { demande }`, les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`.
+- **Actions** : `Lire { requete }` (l'app lit le coffre du serveur et le déchiffre avec le numéro annoncé ;
+  réponse `Lu::Coffre { version, json }`, `json` absent s'il ne se déchiffre pas) ; `Sceller { requete,
+  si_version, version, json }` (l'app scelle au numéro `version` et l'écrit si le serveur en est à
+  `si_version` ; réponse `Ecrit::Ok(numéro rendu)`, `Conflit(numéro du serveur)` ou `Echec`) ;
+  `Retenir { rangement, version }` (l'app garde ce numéro sur l'appareil) ; `Fait { demande, resultat }`.
+- **Règles** : écriture au numéro connu plus un ; un autre numéro rendu : `ReponseInvalide` ; conflit :
+  relecture, modification rejouée sur le coffre du serveur, 3 envois au plus (`Conflit`) ; numéro lu, ou
+  annoncé par un conflit, plus petit que le plus grand vu : `Recule`, rien n'est écrit ni lu ; un numéro plus
+  grand est retenu sur l'appareil **avant** que la valeur serve, et seulement une fois le coffre déchiffré et
+  son contenu accepté (un numéro inventé par le serveur ne bloque jamais l'appareil) ; rangement raté :
+  `Rangement`, la valeur d'avant reste ; toute autre erreur passe telle quelle, sans nouvel essai ; contenu
+  refusé ou trop grand : rien n'est envoyé.
+
+Tests : `tests/coffre_ecriture.rs`, 9 scénarios, repris de « écritures : fusion sur 409, gen plus petit
+refusé » de `vaults.test.ts` (deux appareils en même temps, profil fusionné, numéro plus petit refusé, lecture
+croisée par des écritures, conflit à chaque essai, numéro retenu, erreur sans nouvel essai), plus le compte
+neuf, l'écriture avant la première lecture et la fermeture.
+
+Part suivante : **part 3**, `Contacts` et `Conversations` branchés dessus (leurs écritures nommées deviennent
+des modifications du coffre privé, avec la mention « Tu as été bloqué », `bloque_par`, et la liste des
+bloqués).
 
 ## Ce qui reste, dans l'ordre proposé
 
@@ -500,8 +527,7 @@ deviennent des modifications du coffre privé).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : faits, parts
    1 à 4b (voir « Quatrième tranche »).
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : forme et contenu faits (« Cinquième tranche »,
-   part 1) ; restent l'écriture conditionnelle (`if_gen`), la fusion après un 409, le refus du retour en
-   arrière (part 2) et le branchement des contacts et des conversations (part 3).
+   parts 1 et 2) ; reste le branchement des contacts et des conversations (part 3).
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 

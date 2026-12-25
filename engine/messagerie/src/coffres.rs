@@ -18,6 +18,11 @@
 //! gros-boutiste) ‖ nonce (12) ‖ chiffré ‖ étiquette (16) ; données authentifiées : en-tête ‖ `h`
 //! ‖ version ; clair : longueur (4) ‖ JSON ‖ zéros, au plus petit palier qui le contient.
 
+mod ecriture;
+pub use ecriture::{
+    Action, Coffre, Contenu, ESSAIS, Ecrit, Erreur as ErreurEcriture, Evenement, Lu, Modification,
+};
+
 use crate::Secret;
 use crate::annuaire::Niveau;
 use crate::regles::Ik;
@@ -292,7 +297,7 @@ impl Json {
 
 /// Liste d'entrées à `id` unique (salons, reçus, rejoints, envois, pass) : contenu fixé hors de la
 /// messagerie, gardé tel qu'il a été lu. SECRET (liens).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Liste(Vec<Zeroizing<String>>);
 
 impl Liste {
@@ -396,6 +401,7 @@ impl Contact {
 }
 
 /// Conversation : `ik` de l'autre et `S_conv`. SECRET.
+#[derive(Clone)]
 pub struct Conversation {
     pub ik: Ik,
     pub s_conv: Zeroizing<[u8; 32]>,
@@ -405,7 +411,7 @@ pub struct Conversation {
 /// seulement non vides) : un coffre sans eux garde sa forme d'avant. `identite` (graine), `boite`
 /// (`s_boite`), `qr`, `conversations`, `appareil` (identité d'appareil exportée) et `demandes`
 /// (trousseau) sont des SECRETS.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Prive {
     pub salons: Liste,
     pub recus: Liste,
