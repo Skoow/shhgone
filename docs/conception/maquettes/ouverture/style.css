@@ -8,12 +8,10 @@ svg,canvas{display:block}
 :root{--t1:120ms;--t2:200ms;--t3:300ms;--vite:cubic-bezier(.22,1,.36,1);
   --fond:oklch(97.4% .0105 260);--carte:#fff;--creux:oklch(94.6% .024 260);--encre:oklch(25% .075 260);--gris:oklch(47% .05 260);
   --trait:oklch(90% .03 260);--bord:oklch(80% .07 260);--action:oklch(47% .18 261);--sur:#fff;--point:#1c4fc0;--grain:oklch(84% .05 260);
-  --danger:#C22643;--bloc:oklch(47% .18 261);--surbloc:oklch(97% .02 250);--surpoint:oklch(82% .11 245);--page:oklch(93.500% .02 260);--sansph:oklch(57% .14 42);
-  --v1:oklch(88% .05 250);--v2:oklch(71% .11 256);--v3:oklch(47% .18 261);--trace:oklch(74% .07 260)}
+  --danger:#C22643;--bloc:oklch(47% .18 261);--surbloc:oklch(97% .02 250);--surpoint:oklch(82% .11 245);--page:oklch(93.500% .02 260);--sansph:oklch(57% .14 42)}
 :root.nuit{--fond:oklch(15% .035 264);--carte:oklch(20% .04 262);--creux:oklch(24.5% .045 262);--encre:oklch(95.500% .0105 260);--gris:oklch(76% .035 260);
   --trait:oklch(30% .05 262);--bord:oklch(46% .08 262);--action:oklch(82% .1275 260);--sur:oklch(20% .06 260);--point:#8FB4FF;--grain:oklch(31% .06 262);
-  --danger:#FF8A9B;--bloc:oklch(25% .085 264);--surbloc:oklch(90% .07 258);--surpoint:#fff;--page:oklch(9.5% .02 264);
-  --v1:oklch(24% .06 262);--v2:oklch(33% .1 262);--v3:oklch(44% .16 262);--trace:oklch(42% .07 262)}
+  --danger:#FF8A9B;--bloc:oklch(25% .085 264);--surbloc:oklch(90% .07 258);--surpoint:#fff;--page:oklch(9.5% .02 264)}
 ::selection{background:var(--action);color:var(--sur)}
 :focus-visible{outline:3px solid var(--action);outline-offset:2px}
 html{color-scheme:light}html.nuit{color-scheme:dark}
@@ -72,100 +70,60 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .plus{position:absolute;inset:auto 26px 106px auto;width:56px;height:56px;border-radius:50%;border:1.5px solid var(--action);background:var(--carte);color:var(--action);display:grid;place-items:center}
 .plus .ic{width:26px;height:26px}
 
-/* La photo de profil : un portrait dessiné, à plat, qui remplit son cadre ; sans photo, l'initiale sur un aplat rayé. */
-.photo{position:relative;display:block;flex:none;overflow:hidden;background:var(--sansph);container-type:size}
+/* La photo dans la barre d'onglets de la liste. */
+.photo{position:relative;display:grid;place-items:center;flex:none;overflow:hidden;width:40px;height:40px;border-radius:36%;background:var(--sansph);color:#fff;font:600 17px/1 Titre}
 .photo svg{position:absolute;inset:0;width:100%;height:100%}
-.ini{position:absolute;inset:0;color:#fff}
-.ini svg{fill:none;stroke:#fff;stroke-opacity:.14;stroke-width:9}
-.ini b{position:absolute;left:7cqw;bottom:2cqw;font:700 112cqw/.74 Titre;letter-spacing:-.04em}
-.onglets .photo{width:40px;height:40px;border-radius:36%}
-.onglets .ini{display:grid;place-items:center}.onglets .ini svg{display:none}.onglets .ini b{position:static;font-size:46cqw;line-height:1}
-html:not(.sansphoto) .ini,.sansphoto .photo>svg{display:none}
+.onglets .photo{width:40px;height:40px;padding:0;border-radius:36%}
+.sansphoto .photo svg,html:not(.sansphoto) .photo b{display:none}
 
-/* Le rideau : ce qui se joue avant la liste. */
-.rideau{z-index:2;touch-action:manipulation}
+/* L'écran de lancement : un fond uni, le logo exactement au milieu, presque rien d'autre.
+   Trois variantes du même écran ; chacune a son fond (jour et nuit) et sa façon de tracer le logo. */
+.rideau{z-index:2;touch-action:manipulation;color:var(--txt)}
 .rideau[hidden]{display:none}
 .rideau.fondu{opacity:0;transition:opacity 150ms linear}
-.mot{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke:var(--encre);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round}
-.mot circle{stroke:none}.mot .encre{fill:var(--encre)}.mot .pointe{fill:var(--point)}
-.nom{position:absolute;font:700 124px/1 Titre;letter-spacing:-.035em;white-space:nowrap}
-.l{display:inline-block;overflow:hidden;vertical-align:top;padding:.05em .03em .22em;margin:-.05em -.03em -.22em}
-.l i{display:inline-block;font-style:normal}
-.arobase{position:absolute;font-size:21px;font-weight:500;color:var(--gris)}
-.face{position:absolute;width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;color:var(--action);overflow:visible}
+.liste{transform-origin:50% 50%}
+.tel[data-d="1"] .rideau{--bg1:oklch(98.6% .007 260);--bg2:oklch(95.4% .017 260);--lum:oklch(100% 0 0/.7);--ink:oklch(25% .075 260);--pt:#1c4fc0;--txt:oklch(25% .075 260);--sub:oklch(47% .05 260);--pbg:oklch(100% 0 0/.72);--pbd:oklch(86% .04 260);--btf:oklch(47% .18 261);--btt:#fff;--btb:oklch(39% .17 262);--err:#C22643;--base:0;--ombre:oklch(30% .1 262/.16);--pa0:oklch(90% .035 260);--pa1:oklch(42% .1 262);--pa2:oklch(70% .06 262);--mono:oklch(47% .18 261)}
+.nuit .tel[data-d="1"] .rideau{--bg1:oklch(18.5% .04 264);--bg2:oklch(12.5% .032 265);--lum:oklch(60% .12 260/.1);--ink:oklch(96% .01 260);--pt:#8FB4FF;--txt:oklch(95.500% .0105 260);--sub:oklch(74% .035 260);--pbg:oklch(100% 0 0/.05);--pbd:oklch(100% 0 0/.14);--btf:oklch(84% .11 260);--btt:oklch(20% .06 262);--btb:oklch(92% .06 260);--err:#FF8A9B;--ombre:oklch(0% 0 0/.3);--pa0:oklch(100% 0 0/.12);--pa1:oklch(88% .05 260);--pa2:oklch(66% .06 260);--mono:oklch(70% .13 260)}
+.tel[data-d="2"] .rideau{--bg1:oklch(26% .1 264);--bg2:oklch(17% .075 266);--lum:oklch(70% .14 258/.2);--ink:oklch(98% .01 255);--pt:oklch(78% .13 248);--txt:oklch(97% .012 255);--sub:oklch(80% .05 258);--pbg:oklch(100% 0 0/.06);--pbd:oklch(100% 0 0/.16);--btf:oklch(97% .015 255);--btt:oklch(24% .1 264);--btb:#fff;--err:oklch(97% .012 255);--base:.14;--ombre:oklch(0% 0 0/.28);--pa0:oklch(100% 0 0/.13);--pa1:oklch(93% .03 258);--pa2:oklch(72% .06 258);--mono:oklch(74% .12 255)}
+.nuit .tel[data-d="2"] .rideau{--bg1:oklch(15% .05 266);--bg2:oklch(8.500% .028 266);--lum:oklch(60% .14 258/.13)}
+.tel[data-d="3"] .rideau{--bg1:oklch(51% .185 260);--bg2:oklch(42% .185 263);--lum:oklch(85% .1 250/.2);--ink:#fff;--pt:oklch(86% .09 240);--txt:#fff;--sub:oklch(90% .05 255);--pbg:oklch(100% 0 0/.1);--pbd:oklch(100% 0 0/.28);--btf:#fff;--btt:oklch(40% .185 263);--btb:#fff;--err:#fff;--base:0;--ombre:oklch(20% .1 265/.3);--pa0:oklch(100% 0 0/.2);--pa1:#fff;--pa2:oklch(86% .07 255);--mono:oklch(100% 0 0/.22)}
+.nuit .tel[data-d="3"] .rideau{--bg1:oklch(33% .13 263);--bg2:oklch(23% .105 265);--lum:oklch(70% .14 255/.14);--btt:oklch(26% .11 264)}
+/* Le fond : un aplat à peine éclairé par le haut, avec un grain très fin. Aucun halo derrière le logo. */
+.fd{position:absolute;inset:0;background:radial-gradient(130% 55% at 50% -6%,var(--lum),transparent 72%),linear-gradient(var(--bg1),var(--bg2))}
+.fd::after{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E")}
+.rideau .etat{color:var(--txt)}
+/* Le logo : le S et son point, au milieu exact de l'écran (195, 422), 92 px. */
+.logo{position:absolute;left:149px;top:376px;width:92px;height:92px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 6px 8px var(--ombre));transform-origin:50% 50%}
+.logo .base{opacity:var(--base)}
+.logo .pt{fill:var(--pt);stroke:none;transform-box:fill-box;transform-origin:center}
+.mot{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 7px 9px var(--ombre))}
+.mot circle{stroke:none}.mot .encre{fill:var(--ink)}.mot .pointe{fill:var(--pt)}
+/* Le compte, petit, sous le logo. */
+.cpt{position:absolute;inset:506px 0 auto;display:flex;justify-content:center;pointer-events:none}
+.cpt>span{display:flex;align-items:center;gap:11px;height:56px;padding:0 20px 0 8px;border-radius:28px;border:1px solid var(--pbd);background:var(--pbg)}
+.pa{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:36%;overflow:hidden;background:var(--pa0);font:600 18px/1 Titre;color:#fff}
+.pa svg{position:absolute;inset:0;width:100%;height:100%}
+.sansphoto .pa{background:var(--mono)}.sansphoto .pa svg,html:not(.sansphoto) .pa b{display:none}
+.qui{display:grid;gap:1px;text-align:left}
+.qui b{font:600 17px/1.2 Titre;letter-spacing:-.005em}
+.qui i{font-style:normal;font-size:13.5px;line-height:1.2;color:var(--sub)}
+/* Face ID : un pictogramme discret, en bas. */
+.fid{position:absolute;inset:714px 0 auto;display:grid;justify-items:center;gap:9px;font-size:13px;font-weight:500;color:var(--sub);pointer-events:none}
+.face{width:32px;height:32px;fill:none;stroke:var(--txt);stroke-width:2.500;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
 .face path{transform-box:fill-box;transform-origin:center}
+/* Premier lancement : la phrase sous le logo, puis le bouton. */
 .dit{position:absolute;inset:0;pointer-events:none}
-.dit p{position:absolute;left:28px;white-space:nowrap;overflow:hidden}
+.dit p{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;overflow:hidden}
 .dit span{display:inline-block}
-.dit .l1,.dit .l2{font:700 40px/1.2 Titre;letter-spacing:-.025em}
-.dit .petit{font-size:17.5px;line-height:1.45;color:var(--gris)}
+.dit .l1,.dit .l2{font:600 31px/1.24 Titre;letter-spacing:-.022em}
+.dit .l1{top:510px}.dit .l2{top:548px}
+.dit .petit{top:608px;font-size:16px;line-height:1.4;color:var(--sub)}
+.rideau .bt{height:54px;border-radius:17px;border:1px solid var(--pbd);background:var(--pbg);color:var(--txt);font-size:16.5px}
+.rideau .bt.plein{border-color:var(--btb);background:var(--btf);color:var(--btt);box-shadow:inset 0 1px 0 oklch(100% 0 0/.22),0 10px 18px -12px oklch(15% .08 264/.55)}
 .commencer{position:absolute;inset:auto 28px 74px}
 .echec{position:absolute;inset:0;pointer-events:none}.echec button{pointer-events:auto}
-.echec p{position:absolute;font-size:21px;font-weight:600;color:var(--danger)}
+.echec p{position:absolute;inset:592px 0 auto;text-align:center;font-size:16px;font-weight:600;color:var(--err)}
 .echec .choix2{position:absolute;inset:auto 28px 46px;display:grid;gap:10px}
-/* Les messages de la démonstration : ils se tapent, deviennent des points, se referment. */
-.bulles{position:absolute;inset:auto 28px auto;display:grid;gap:10px;pointer-events:none}
-.bulle{justify-self:start;height:48px;padding:0 18px;border-radius:24px 24px 24px 8px;border:1.5px solid var(--bord);background:var(--carte);display:flex;align-items:center;font-size:17px;font-weight:500;transform-origin:50% 0}
-.bulle.d{justify-self:end;border-radius:24px 24px 8px 24px;border-color:var(--action);background:color-mix(in oklch,var(--action) 12%,var(--carte))}
-.bulle>span{white-space:pre}
-.c{position:relative;display:inline-block}.c i{font-style:normal}
-.c b{position:absolute;left:50%;top:54%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:currentColor;transform:scale(0)}
-/* Sur un aplat de couleur : texte et contours clairs. */
-.clair{color:var(--surbloc)}
-.clair .mot{stroke:var(--surbloc)}.clair .mot .encre{fill:var(--surbloc)}.clair .mot .pointe{fill:var(--surpoint)}
-.clair .bt,.bt.clair{border-color:var(--surbloc);color:var(--surbloc);background:color-mix(in oklch,var(--surbloc) 13%,transparent)}
-.clair .bt.gris,.bt.gris.clair{border-color:color-mix(in oklch,var(--surbloc) 55%,transparent);background:none}
-
-/* 1. Le pli : une affiche de couleur, pliée en quatre. */
-.affiche{position:absolute;inset:0;width:390px;height:844px;background:var(--bloc);overflow:hidden}
-.affiche .photo{position:absolute;left:24px;top:108px;width:342px;height:336px;border-radius:30px}
-.affiche .nom{left:22px;top:452px;color:var(--surbloc)}
-.affiche .arobase{left:30px;top:596px;color:var(--surbloc)}
-.affiche .face{right:28px;top:586px;color:var(--surbloc)}
-.semis{position:absolute;left:28px;width:334px;height:124px;fill:var(--surbloc);overflow:visible}
-.affiche .bulles{top:124px}
-.affiche .bulle{border-color:var(--surbloc);background:color-mix(in oklch,var(--surbloc) 12%,transparent);color:var(--surbloc)}
-.affiche .bulle.d{background:var(--surbloc);color:var(--bloc)}
-.affiche .dit .petit{color:var(--surbloc)}
-.affiche .echec p{left:30px;top:596px;color:var(--surbloc)}
-.creux{position:absolute;left:0;right:0;top:211px;height:211px;background:#000;opacity:.08;pointer-events:none}
-.creux+.creux{top:633px}
-.plis{position:absolute;inset:0;display:none;perspective:1300px;perspective-origin:50% 0;pointer-events:none}
-.pli{position:absolute;left:0;width:390px;height:211px;overflow:hidden;transform-origin:50% 0}
-.pli:nth-child(2){top:211px}.pli:nth-child(3){top:422px}.pli:nth-child(4){top:633px}
-.pli::after{content:"";position:absolute;inset:0;background:#000;opacity:var(--n,0)}
-
-/* 2. L'encre : une page, tout y est écrit à la plume. */
-.tel[data-d="2"] .rideau{background:var(--fond)}
-.tel[data-d="2"][data-phase=sortie] .rideau{background:none}
-.tel[data-d="2"] .dos,.tel[data-d="2"] .rideau>.photo{position:absolute;border-radius:30px}
-.dos{background:var(--v1)}
-.tel[data-d="2"] .arobase{left:30px;top:544px}
-.tel[data-d="2"] .face{right:28px;top:534px}
-.tel[data-d="2"] .echec p{left:30px;top:544px}
-.page{position:absolute;inset:0;width:390px;height:844px;fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;overflow:visible}
-.page circle{stroke:none}
-.page .n{stroke:var(--encre);stroke-width:10.5}.page .n circle{fill:var(--encre)}
-.page .g{stroke:var(--trace);stroke-width:2.6}.page .g.fort{stroke-width:3.6}.page .g circle{fill:var(--trace)}
-.page .pointe{fill:var(--point)}
-.faux{position:absolute;left:14px;right:14px;margin:0}
-.faux .av{background:var(--creux)}
-.gb{position:absolute;border:1.5px solid var(--bord);background:var(--carte);border-radius:24px 24px 24px 8px}
-.gb.d{border-radius:24px 24px 8px 24px;border-color:var(--action);background:color-mix(in oklch,var(--action) 12%,var(--carte))}
-.tel[data-d="2"] .dit .l1,.tel[data-d="2"] .dit .l2{overflow:visible}
-
-/* 3. La marée : des vagues à plat ; la liste passe devant, portée par la dernière. */
-.tel[data-d="3"] .rideau{background:var(--fond)}
-.tel[data-d="3"] .liste{z-index:3}
-.tel[data-d="3"] .nom{left:22px;top:104px;font-size:116px}
-.tel[data-d="3"] .arobase{left:30px;top:238px}
-.tel[data-d="3"] .face{right:28px;top:228px}
-.tel[data-d="3"] .echec p{left:30px;top:238px}
-.tel[data-d="3"] .rideau>.photo{position:absolute;left:82px;top:290px;width:280px;height:280px;border-radius:36%}
-.tel[data-d="3"] .bulles{top:368px}
-.tel[data-d="3"] .commencer{bottom:50px}
-.mer{position:absolute;inset:0;width:390px;height:844px;pointer-events:none}
-.mer path:nth-child(1){fill:var(--v1)}.mer path:nth-child(2){fill:var(--v2)}.mer path:nth-child(3){fill:var(--v3)}
 
 /* Repli : le code du téléphone (feuille du système, simulée). */
 .feuille{z-index:6;inset:auto 0 0;height:468px;border-top:1px solid var(--bord);border-radius:28px 28px 0 0;background:var(--carte);padding:26px 40px 0;transform:translateY(102%);transition:transform var(--t3) var(--vite);visibility:hidden;transition-behavior:allow-discrete}
