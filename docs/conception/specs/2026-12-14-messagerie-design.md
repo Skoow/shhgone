@@ -254,6 +254,10 @@ sans erreur (20 décembre, revue Privixa).
   - les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) sont gardées telles quelles ;
     le moteur n'a pas encore d'événement pour les modifier ;
   - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
+- **Moteur des apps : coffre de profil** (25 décembre 2026, `engine/messagerie/src/profil.rs`). Photo,
+  langue, thème et verrou d'ouverture s'écrivent par des changements nommés, chacun sur son champ, rejoués
+  après un conflit comme pour le coffre privé. Le changement de pseudo n'y est pas : à concevoir (validation
+  par le serveur, puis coffre de profil et entrée d'annuaire).
 - Pseudo libéré (compte supprimé, effacé après 13 mois sans usage, ou pseudo changé) : repris au plus tôt 30 jours
   après (anti-usurpation), sosies compris, par personne, pas même son ancien titulaire (il suffit d'attendre ; pas de
   lien gardé entre le compte et son ancien pseudo). Pas après un bannissement (D42-61 : le pseudo exact reste pris,

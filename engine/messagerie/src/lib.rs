@@ -9,6 +9,7 @@ pub mod coffres;
 pub mod contacts;
 pub mod conversations;
 mod garde;
+pub mod profil;
 pub mod protocole;
 mod regles;
 mod relais;

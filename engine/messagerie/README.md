@@ -595,14 +595,38 @@ compte qui nous a bloqués, quitter (et déjà quittée ailleurs), débloquer (c
 ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des boîtes ferme une boîte (`0x09`,
 `0x88`).
 
+## Cinquième tranche, part 4 : le coffre de profil tenu par une machine
+
+`src/profil.rs` : `CoffreProfil` tient `coffres::Coffre<Profil>` et nomme les écritures que le site fait dans
+`web/src/account/session.svelte.ts` (`ecrireProfil`, `ecrireTheme`, `ecrireReglageVerrou`), parce qu'une app
+ne peut pas passer de fonction au moteur.
+
+- **Événements** : `Relire { demande }`, `Changer { demande, quoi }` (`Changement::Photo`, `Langue`, `Theme`,
+  `Verrou`), les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`. **Actions** : celles de
+  `coffres::Coffre` (`Lire`, `Sceller`, `Retenir`, `Fait`).
+- Chaque changement ne touche qu'à son champ et se rejoue sur le coffre du serveur après un conflit : deux
+  appareils qui changent deux réglages en même temps les gardent tous les deux ; le pseudo, le pass (champ
+  d'avant) et les autres réglages restent tels quels. Photo de plus de 64 Kio : `Forme(PhotoTropGrande)`,
+  rien n'est envoyé.
+- `CoffreProfil::valeur()` : le profil lu ou écrit en dernier (rien avant la première lecture ni après
+  `Fermer`).
+
+Hors de cette part, pas décidé : le changement de pseudo (le serveur le valide d'abord, puis le coffre et
+l'entrée d'annuaire le portent ; la requête du compte n'est pas portée) ; `Contacts` reçoit toujours le pseudo
+de l'app (`Ouverture::pseudo`) au lieu de le lire ici ; la copie du réglage du verrou gardée sur l'appareil
+(lue avant le coffre) reste à l'app.
+
+Tests : `tests/profil.rs`, 6 scénarios (chaque champ seul, deux appareils en même temps, photo trop grande,
+avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf, fermeture).
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : faits, parts
    1 à 4b (voir « Quatrième tranche »).
-3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : faits, parts 1 à 3 (« Cinquième tranche »). Reste
-   le coffre de profil (`Coffre<Profil>`, prêt, tenu par aucune machine) et les listes hors messagerie.
+3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : faits, parts 1 à 4 (« Cinquième tranche »).
+   Restent le changement de pseudo et les listes hors messagerie du coffre privé.
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
@@ -626,4 +650,5 @@ cargo test -p shhdrop-messagerie --test conversations                           
 cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
 cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demandes, coffre
 cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
+cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
 ```
