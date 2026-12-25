@@ -310,6 +310,28 @@ Limites :
   notre serveur.
 - Fréquence, seuils et rayon sont choisis sur le papier : à régler sur de vrais téléphones.
 
+## 9 bis-2. Rendez-vous sûr (confirmé par le propriétaire le 25 décembre 2026, D42-158, à concevoir)
+
+Repris des notes du 15 et du 22 décembre (`docs/suivi/2026-12-14-liste-a-faire.md`), confirmé tel quel :
+
+- Dans une discussion (menu « + »), on fixe une **heure de fin** et les **amis à prévenir**. L'ami est prévenu tout de
+  suite et **confirme qu'il veille**.
+- Une **enveloppe chiffrée** garde le lieu, la personne rencontrée et une photo ; elle est gardée chez les amis, qui ne
+  peuvent pas l'ouvrir tant que tout va bien.
+- Rappel 5 min avant l'heure, deuxième sonnerie à l'heure : « Je vais bien », « +30 min » ou « Besoin d'aide ».
+- Sans réponse **10 min après l'heure**, ou sur « Besoin d'aide », les amis sont alertés et l'enveloppe s'ouvre pour eux.
+
+À régler à la conception, avant tout code :
+
+- **Clé de l'enveloppe.** La note du 15 décembre la faisait garder par notre serveur, remise à l'heure sans réponse.
+  C'est contraire à la règle « le serveur ne reçoit ni ne garde aucune clé en clair, aucune exception ». Il faut une
+  forme où le serveur ne peut jamais ouvrir l'enveloppe seul (par exemple une part de clé qui ne sert à rien sans celle
+  que les amis ont déjà), ou aucune clé au serveur.
+- **Code de détresse.** La note du 15 décembre en prévoyait un (affiche « Je vais bien », alerte en silence). Le code de
+  contrainte a été refusé le 24 décembre (§10) : il n'est donc pas repris ici, sauf décision contraire.
+- Ce que le serveur voit (une échéance, sans lieu ni nom), téléphone éteint ou sans réseau à l'heure dite, fausses
+  alertes.
+
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
 
 - Une photo prise avec l'appareil photo de l'app porte une marque verte « Prise à l'instant », sous l'image, dans la
