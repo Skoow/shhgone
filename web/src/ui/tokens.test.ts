@@ -356,9 +356,9 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
     expect(block![1]).toMatch(/::selection\s*\{[^}]*color:\s*HighlightText/);
     expect(block![1]).toMatch(/--selection:\s*Highlight;/);
   });
-  it("package.json : engines.node >= 26.13.1 (version de web/.node-version, celle de la CI)", () => {
+  it("package.json : engines.node >= 26.15.1 (version de web/.node-version, celle de la CI)", () => {
     const pkg = JSON.parse(readFileSync(join(webDir, "package.json"), "utf8"));
-    expect(pkg.engines?.node).toBe(">=26.13.1");
+    expect(pkg.engines?.node).toBe(">=26.15.1");
   });
   it("aucune ressource externe ni data:", () => {
     for (const f of ["tokens.css", "base.css", "fonts.css"]) {

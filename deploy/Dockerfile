@@ -13,10 +13,11 @@
 # Images de base épinglées par empreinte (index multi-architecture), relevées le
 # 10 novembre 2026 sur registry-1.docker.io et mirror.gcr.io (node 26.13.1 et golang 1.27.4,
 # reconstruite le 16 novembre : relevées le 2 décembre 2026, identiques sur les deux ; golang 1.27.5,
-# correctif de sécurité GO-2026-7052 : relevée le 11 décembre 2026, identique sur les deux). À chaque montée de version :
+# correctif de sécurité GO-2026-7052 : relevée le 11 décembre 2026, identique sur les deux ; node 26.15.1 :
+# relevée le 25 décembre 2026, identique sur les deux). À chaque montée de version :
 # changer l'étiquette ET l'empreinte, ensemble. La version de Go doit rester celle de
 # « toolchain » dans server/go.mod (GOTOOLCHAIN=local : sinon le build échoue, il ne
-# télécharge rien). Node : version exacte, celle de web/.node-version (26.13.1, la CI ; engines de web/package.json).
+# télécharge rien). Node : version exacte, celle de web/.node-version (26.15.1, la CI ; engines de web/package.json).
 # Rust : la version de engine/rust-toolchain.toml (relevée le 11 novembre 2026).
 #
 # Reproductibilité (spec §28.1, §28.7) : -trimpath, -buildvcs=false, identifiant de build
@@ -67,7 +68,7 @@ COPY --from=engine /out/salon/pkg /salon/pkg
 COPY --from=engine /out/paiement/pkg /paiement/pkg
 
 # --- Site -------------------------------------------------------------------------------
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 ENV TZ=UTC LANG=C.UTF-8 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 # Hash court du commit construit, 7 à 40 chiffres hexadécimaux minuscules : sans lui, l'image
 # s'arrête ici (vite.config.ts, buildId, refuse aussi un build sans identifiant).
