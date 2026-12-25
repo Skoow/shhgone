@@ -23,7 +23,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
   les écrans de la messagerie : `hex` et `egal` recopiés (une seule version dans `web/src/engine/pure.ts`).
 - Contenu du site (décision du propriétaire, 25 décembre) : ni Face ID, ni QR code, ni appels audio ou vidéo, que toutes les
   messageries ont. Seulement ce qui est propre à l'app : effacement à l'heure choisie, « Tout effacer », photo « Prise à
-  l'instant », message protégé, identités jetables, serveur qui ne lit rien.
+  l'instant », message protégé, identités jetables. Au premier plan, avant ces
+  fonctions : ni numéro ni e-mail, sécurité, code ouvert (AGPL-3.0), confidentialité.
 - Avant de publier la nouvelle page d'accueil : ce qu'elle montre doit exister dans le produit (journal, 23 décembre ;
   `docs/conception/specs/2026-12-16-accueil-design.md`).
 
