@@ -48,6 +48,8 @@ impl std::fmt::Debug for DemandeRecue {
 
 struct EnAttente {
     recue: DemandeRecue,
+    /// Welcome de la demande : rejoué sur une copie de l'identité gardée, à la décision.
+    welcome: Vec<u8>,
     conversation: Conversation,
     preuve: Option<[u8; 32]>,
     empreinte: [u8; 32],
@@ -363,6 +365,7 @@ impl Contacts {
             };
             let x = EnAttente {
                 recue,
+                welcome: dem.welcome.clone(),
                 conversation,
                 preuve: dem.preuve_qr,
                 empreinte,
@@ -571,16 +574,19 @@ impl Contacts {
         }
     }
 
-    /// Ce que l'appareil garde de la décision `n`. Plus aucune autre demande en attente :
-    /// l'identité gardée perd les clés des KeyPackages consommés ; à la dixième décision, 20
-    /// KeyPackages neufs, et les clés des lots d'avant le dernier publié sont effacées (une
-    /// demande faite sur celui-ci, déjà en route, s'ouvre encore).
+    /// Ce que l'appareil garde de la décision `n`. D'autres demandes attendent : l'identité gardée
+    /// perd la clé du KeyPackage de celle-ci seulement (les leurs servent à les rouvrir après un
+    /// arrêt de l'app). Plus aucune : elle perd les clés de tous les KeyPackages consommés ; à la
+    /// dixième décision, 20 KeyPackages neufs, et les clés des lots d'avant le dernier publié sont
+    /// effacées (une demande faite sur celui-ci, déjà en route, s'ouvre encore).
     fn garder_decision(&mut self, n: u64) -> Result<Mutation, Erreur> {
         let d = &self.demandes;
         let empreinte = d.attente.get(&n).map(|x| x.empreinte).unwrap_or_default();
         let seule = d.attente.keys().all(|k| *k == n);
         let (mut identite, mut neufs) = (None, None);
-        if let (true, Some(moi)) = (seule, self.moi()) {
+        if !seule {
+            identite = self.sans_la_cle(n);
+        } else if let Some(moi) = self.moi() {
             let moteur = Erreur::Moteur;
             if self.appareil.decisions + 1 < KP_RENOUVELER {
                 identite = Some(moi.exporter().map_err(moteur)?);
@@ -607,6 +613,15 @@ impl Contacts {
             identite,
             neufs,
         })
+    }
+
+    /// Identité gardée sur l'appareil, sans la clé du KeyPackage de la demande `n` : son Welcome
+    /// rejoué sur une copie, qui consomme cette clé. Rien : clé déjà absente, identité inchangée.
+    fn sans_la_cle(&self, n: u64) -> Option<crate::Secret> {
+        let x = self.demandes.attente.get(&n)?;
+        let copie = IdentiteCompte::importer(self.appareil.identite.as_ref()?).ok()?;
+        rejoindre_conversation(&copie, &x.welcome, &x.recue.ik).ok()?;
+        copie.exporter().ok()
     }
 
     /// Décision gardée sur l'appareil : la demande quitte l'attente ; KeyPackages renouvelés

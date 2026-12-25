@@ -3280,23 +3280,44 @@ fn acceptation_vue_chez_le_demandeur_demande_suivante_du_contact_jetee() {
     assert_eq!((a.relever(&mut srv), depots(&srv, &a)), (Ok(Vec::new()), 0));
 }
 
-/// Tant qu'une autre demande attend, l'identité gardée n'est pas réécrite ; elle l'est à la
-/// dernière décision.
+/// À chaque décision, la clé du KeyPackage de la demande tranchée quitte l'identité gardée, même
+/// si une autre demande attend ; la clé de celle-ci y reste jusqu'à sa décision.
 #[test]
-fn identite_reecrite_a_la_derniere_decision_seulement() {
+fn identite_reecrite_a_chaque_decision_sans_la_cle_du_kp_de_la_demande_tranchee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut c = App::compte(&mut srv, "carole");
     let mut b = App::compte(&mut srv, "bob");
+    let kps = |srv: &Serveur| srv.fiches["bob"].kps.clone();
+    let pris = |avant: &[Vec<u8>], apres: &[Vec<u8>]| {
+        let l: Vec<_> = avant
+            .iter()
+            .filter(|k| !apres.contains(k))
+            .cloned()
+            .collect();
+        assert_eq!(l.len(), 1);
+        l[0].clone()
+    };
+    let k0 = kps(&srv);
     demander_a(&mut srv, &mut a, "bob", &mut b);
+    let k1 = kps(&srv);
     let l = demander_a(&mut srv, &mut c, "bob", &mut b);
-    assert_eq!(l.len(), 2);
-    let gardee = |b: &App| b.etat()["identite"].clone();
-    let avant = gardee(&b);
-    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
-    assert_eq!(gardee(&b), avant);
-    assert_eq!(b.accepter(&mut srv, &l[1]), Ok(()));
-    assert_ne!(gardee(&b), avant);
+    let (de_a, de_c) = (pris(&k0, &k1), pris(&k1, &kps(&srv)));
+    let x = CleIdentite::depuis_graine(&[9; 32]);
+    let id_x = IdentiteCompte::nouvelle(&x, JOUR).unwrap();
+    let ouvre = |b: &App, kp: &[u8]| {
+        let id_b = unb64u(b.etat()["identite"].as_str().unwrap()).unwrap();
+        let id_b = IdentiteCompte::importer(&id_b).unwrap();
+        let (_, welcome) = shhdrop_salon::creer_conversation(&id_x, kp, &b.ik()).unwrap();
+        rejoindre_conversation(&id_b, &welcome, &x.ik()).is_ok()
+    };
+    assert_eq!((ouvre(&b, &de_a), ouvre(&b, &de_c)), (true, true));
+    let r = |ik: [u8; 32]| l.iter().find(|r| r.ik == ik).unwrap();
+    assert_eq!(b.refuser(&mut srv, r(a.ik())), Ok(()));
+    assert_eq!((ouvre(&b, &de_a), ouvre(&b, &de_c)), (false, true));
+    assert_eq!(b.accepter(&mut srv, r(c.ik())), Ok(()));
+    assert_eq!((ouvre(&b, &de_a), ouvre(&b, &de_c)), (false, false));
+    parler(&mut srv, &mut c, &mut b);
 }
 
 #[test]

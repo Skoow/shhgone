@@ -147,6 +147,10 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  *   est perdu.
  * - `appareil` : identité d'appareil exportée avant ses KeyPackages (clé d'appareil et certificat,
  *   hex, 4 096 octets au plus) ; SECRET. `revenir` exige la même clé d'appareil.
+ * Apps (25 décembre 2026) :
+ * - `bloquePar` (JSON `bloque_par`) : `ik` (hex, uniques) des comptes qui nous ont bloqués (mention
+ *   « Tu as été bloqué » des apps) ; le site ne s'en sert pas, il le relit et le réécrit sans le
+ *   perdre, après `demandes`, seulement s'il n'est pas vide.
  */
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
 export type ConversationCoffre = { ik: string; sConv: string };
@@ -170,6 +174,7 @@ export type CoffrePrive = {
   appareil?: string;
   /** Trousseau des clés de demandes (état du moteur, hex) : la clé courante et les anciennes encore gardées. */
   demandes?: string;
+  bloquePar?: string[];
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
@@ -337,6 +342,11 @@ export function priveEnJson(p: CoffrePrive): Bytes {
     if (lu === null) throw new Error("coffre_invalide");
     o[k] = lu;
   }
+  if (p.bloquePar !== undefined && p.bloquePar.length > 0) {
+    const l = iks(p.bloquePar);
+    if (l === null) throw new Error("coffre_invalide");
+    o.bloque_par = l;
+  }
   return enc(o);
 }
 
@@ -354,6 +364,11 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
     const lu = lire(o[k]);
     if (lu === null) throw illisible();
     (out as Record<string, unknown>)[k] = lu;
+  }
+  if (o.bloque_par !== undefined) {
+    const l = iks(o.bloque_par);
+    if (l === null) throw illisible();
+    out.bloquePar = l;
   }
   return out;
 }

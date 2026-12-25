@@ -210,13 +210,13 @@ sans erreur (20 décembre, revue Privixa).
   - accusé de relève perdu après une décision gardée (coffre et appareil écrits) : la décision est rendue
     réussie, sans erreur (le site rend l'erreur) ; le dépôt resté au serveur est jeté à la relève suivante
     (empreinte déjà vue). Pour une demande croisée, notre propre demande est donc retirée quand même.
+  - à chaque décision (accepter, refuser, bloquer), la clé du KeyPackage de la demande tranchée quitte
+    l'identité gardée sur l'appareil, même si d'autres demandes attendent (le site la garde jusqu'à la
+    dernière décision) : le Welcome de la demande est rejoué sur une copie de l'identité gardée, ce qui
+    consomme cette clé et aucune autre ; les clés des demandes encore en attente y restent, pour les
+    rouvrir après un arrêt de l'app. Le KeyPackage de dernier recours garde sa clé, comme partout.
 
   Limites qui restent, comme sur le site :
-  - tant qu'une autre demande attend une décision, l'identité gardée sur l'appareil n'est pas réécrite : la clé
-    du KeyPackage d'une demande déjà acceptée y reste jusqu'à la dernière décision. La réécrire à chaque
-    acceptation ferait perdre les demandes en attente après un arrêt de l'app (leur Welcome ne s'ouvrirait
-    plus ; vérifié par un test). Correction possible : une fonction du moteur de salon qui retire la clé d'un
-    seul KeyPackage ;
   - conversation qui ne s'enregistre pas après une acceptation gardée : l'erreur est rendue, le contact est au
     coffre sans conversation sur cet appareil ; elle revient par le point de reprise à l'ouverture suivante si
     l'autre en a posé un, sinon par une nouvelle demande. Pour une demande croisée, notre propre demande reste

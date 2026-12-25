@@ -431,8 +431,9 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   conversations ; si l'une échoue, la relève rend l'erreur et la demande sera acceptée à la relève suivante.
 - **Décisions** : `Evenement::Accepter`, `Refuser`, `Bloquer { demande, n }`, fin par `Action::Tranchee`, l'une
   après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
-  de plus ; s'il ne reste aucune autre demande en attente, identité réexportée sans les clés des KeyPackages
-  consommés) ; puis, pour une acceptation, `Rejoindre` donné aux conversations ; puis accusé de relève. Une
+  de plus ; identité gardée réécrite sans la clé du KeyPackage de la demande tranchée (Welcome rejoué sur une
+  copie) si d'autres demandes attendent, sinon réexportée sans les clés de tous les KeyPackages consommés) ;
+  puis, pour une acceptation, `Rejoindre` donné aux conversations ; puis accusé de relève. Une
   écriture ratée : la demande reste en attente, rien n'est acquitté (`Coffre`, `Rangement`). Demande inconnue
   ou déjà en cours de décision : `DemandeInconnue`.
 - **Renouvellement** : à la dixième décision (sans autre demande en attente), 20 KeyPackages neufs sont gardés
@@ -480,7 +481,8 @@ restent à l'app, comme pour l'état gardé.
   refusé (le site l'accepte, mais ne l'écrit jamais ainsi) ; un JSON précédé d'une marque d'ordre d'octets est
   refusé ; une entrée de liste est réécrite telle quelle, sans être remise en forme.
 
-Tests : `tests/coffres.rs`, 16 scénarios. Les 5 coffres de `engine/vectors/compte-v3.json` (ceux que lit
+Tests : `tests/coffres.rs`, 18 scénarios, dont les vecteurs communs du contenu, `engine/vectors/coffre-prive-v1.json`
+(écrits ici, rejoués par le site), avec le champ `bloque_par` (comptes qui nous ont bloqués, après `demandes`). Les 5 coffres de `engine/vectors/compte-v3.json` (ceux que lit
 `web/src/account/vaults.test.ts`) sont scellés avec l'AES-256-GCM de RustCrypto (dépendance de test
 seulement) et comparés octet pour octet, puis rouverts ; le contenu reprend les scénarios de
 `vaults.test.ts` (« forme des coffres », « contenu du coffre de profil », « contenu du coffre privé »,

@@ -794,3 +794,196 @@ fn prive_plein_256_kio_contacts_et_blocages_jusqu_a_la_limite_au_dela_trop_grand
     assert_eq!(avec(n, false).en_json().map(|j| j.len()), Ok(262080));
     assert_eq!(avec(n, true).en_json().err(), Some(Erreur::TropGrand));
 }
+
+// ------------------------------------------------------------ vecteurs communs du coffre privé
+
+const COFFRE_PRIVE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../vectors/coffre-prive-v1.json"
+);
+
+/// `engine/vectors/coffre-prive-v1.json`, écrit ici (un seul auteur), rejoué par le site
+/// (`web/src/account/coffre-prive-vecteurs.test.ts`).
+fn coffre_prive_v1() -> Value {
+    let racine = r#""v":1,"salons":[],"recus":[],"rejoints":[],"envois":[]"#;
+    let k = |n: u8| hex(&ik(n));
+    let contact = format!(
+        r#"{{"ik":"{}","pseudo":"Chloé","verifie":true,"depuis":20801}}"#,
+        k(1)
+    );
+    let messagerie = format!(
+        concat!(
+            r#","identite":"{}","contacts":[{},{{"ik":"{}","pseudo":"Zoé \"Z\"","verifie":false,"depuis":0}}]"#,
+            r#","refuses":["{}"],"bloques":["{}","{}"],"boite":"{}","qr":"{}","entree":"0643686c6fc3a9{}""#,
+            r#","niveau":"code","code":"0427","conversations":[{{"ik":"{}","s_conv":"{}"}}]"#,
+            r#","appareil":"{}","demandes":"0102{}","bloque_par":["{}","{}"]"#
+        ),
+        "ab".repeat(32),
+        contact,
+        k(2),
+        k(3),
+        k(4),
+        k(5),
+        "cd".repeat(32),
+        "ef".repeat(16),
+        "11".repeat(100),
+        k(1),
+        "5c".repeat(32),
+        "0a".repeat(40),
+        "ab".repeat(80),
+        k(6),
+        k(7),
+    );
+    let cas = |label: &str, json: String, relu: Option<String>| {
+        let relu = relu.unwrap_or_else(|| json.clone());
+        json!({ "label": label, "json": json, "relu": relu })
+    };
+    let vide = format!("{{{racine}}}");
+    let futur = contact.replace("}", r#","cle":"x"}"#);
+    let prive = vec![
+        cas("vide", vide.clone(), None),
+        cas(
+            "ancien",
+            r#"{"v":1,"salons":[{"id":"a","cle":"é"}],"recus":[],"rejoints":[{"id":"r"}],"envois":[],"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}"#.into(),
+            None,
+        ),
+        cas("messagerie", format!("{{{racine}{messagerie}}}"), None),
+        cas("bloque_par_seul", format!(r#"{{{racine},"bloque_par":["{}"]}}"#, k(9)), None),
+        cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
+        cas("champ_inconnu_de_la_racine_perdu", format!(r#"{{{racine},"x":1}}"#), Some(vide.clone())),
+        cas(
+            "listes_vides_non_ecrites",
+            format!(r#"{{{racine},"pass":[],"contacts":[],"refuses":[],"bloques":[],"conversations":[],"bloque_par":[]}}"#),
+            Some(vide),
+        ),
+        cas(
+            "niveau_introuvable_sans_code",
+            format!(r#"{{{racine},"niveau":"introuvable"}}"#),
+            None,
+        ),
+    ];
+    let refus = |label: &str, champ: String| json!({ "label": label, "json": format!("{{{racine},{champ}}}") });
+    let refus = vec![
+        json!({ "label": "version_inconnue", "json": r#"{"v":2,"salons":[],"recus":[],"rejoints":[],"envois":[]}"#, "erreur": "coffre_version" }),
+        json!({ "label": "liste_absente", "json": r#"{"v":1,"salons":[],"recus":[],"rejoints":[]}"# }),
+        refus("entree_sans_id", r#""pass":[{"x":1}]"#.into()),
+        refus(
+            "identite_31_octets",
+            format!(r#""identite":"{}""#, "ab".repeat(31)),
+        ),
+        refus(
+            "identite_majuscules",
+            format!(r#""identite":"{}""#, "AB".repeat(32)),
+        ),
+        refus("qr_32_octets", format!(r#""qr":"{}""#, "ef".repeat(32))),
+        refus(
+            "entree_trop_courte",
+            format!(r#""entree":"{}""#, "11".repeat(101)),
+        ),
+        refus("niveau_inconnu", r#""niveau":"autre""#.into()),
+        refus("code_5_chiffres", r#""code":"12345""#.into()),
+        refus(
+            "contact_en_double",
+            format!(r#""contacts":[{contact},{contact}]"#),
+        ),
+        refus(
+            "contact_depuis_fractionnaire",
+            format!(r#""contacts":[{}]"#, contact.replace("20801", "1.5")),
+        ),
+        refus(
+            "refuses_en_double",
+            format!(r#""refuses":["{}","{}"]"#, k(1), k(1)),
+        ),
+        refus(
+            "conversation_sconv",
+            format!(
+                r#""conversations":[{{"ik":"{}","sConv":"{}"}}]"#,
+                k(1),
+                "5c".repeat(32)
+            ),
+        ),
+        refus(
+            "conversation_champ_de_plus",
+            format!(
+                r#""conversations":[{{"ik":"{}","s_conv":"{}","x":1}}]"#,
+                k(1),
+                "5c".repeat(32)
+            ),
+        ),
+        refus("appareil_vide", r#""appareil":"""#.into()),
+        refus("demandes_sans_cle", r#""demandes":"0101""#.into()),
+        refus(
+            "bloque_par_en_double",
+            format!(r#""bloque_par":["{}","{}"]"#, k(1), k(1)),
+        ),
+        refus(
+            "bloque_par_majuscules",
+            format!(r#""bloque_par":["{}"]"#, "AB".repeat(32)),
+        ),
+        refus(
+            "bloque_par_pas_une_liste",
+            format!(r#""bloque_par":"{}""#, k(1)),
+        ),
+    ];
+    json!({
+        "about": "Contenu du coffre privé (JSON v: 1), champs de la messagerie compris : `prive` (json lu puis réécrit = relu, octet pour octet, par le site et par le moteur des apps), `refus` (json refusé par les deux : coffre_illisible, sauf `erreur`). Auteur : engine/messagerie/tests/coffres.rs.",
+        "prive": prive,
+        "refus": refus,
+    })
+}
+
+#[test]
+fn vecteurs_coffre_prive() {
+    let v = coffre_prive_v1();
+    let texte_v = format!("{}\n", serde_json::to_string_pretty(&v).unwrap());
+    if std::env::var_os("SHH_GEN_COFFRE_PRIVE").is_some() {
+        std::fs::write(COFFRE_PRIVE, &texte_v).unwrap();
+    }
+    let lu = std::fs::read_to_string(COFFRE_PRIVE).expect("coffre-prive-v1.json");
+    assert_eq!(lu, texte_v, "coffre-prive-v1.json n'est plus celui du test");
+    let v: Value = serde_json::from_str(&lu).unwrap();
+    for c in v["prive"].as_array().unwrap() {
+        let p = Prive::de_json(c["json"].as_str().unwrap().as_bytes());
+        let relu = p.and_then(|p| p.en_json()).unwrap();
+        assert_eq!(texte(&relu), c["relu"].as_str().unwrap(), "{}", c["label"]);
+    }
+    let messagerie = Prive::de_json(v["prive"][2]["json"].as_str().unwrap().as_bytes()).unwrap();
+    assert_eq!(messagerie.bloque_par, [ik(6), ik(7)]);
+    for c in v["refus"].as_array().unwrap() {
+        let attendu = match c["erreur"].as_str() {
+            Some("coffre_version") => Erreur::Version,
+            _ => Erreur::Illisible,
+        };
+        let lu = Prive::de_json(c["json"].as_str().unwrap().as_bytes());
+        assert_eq!(lu.err(), Some(attendu), "{}", c["label"]);
+    }
+    assert_eq!(
+        (
+            v["prive"].as_array().unwrap().len(),
+            v["refus"].as_array().unwrap().len()
+        ),
+        (8, 19)
+    );
+}
+
+#[test]
+fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
+    let p = Prive {
+        demandes: Some(Zeroizing::new(vec![1; 42])),
+        bloque_par: vec![ik(8), ik(9)],
+        ..Prive::default()
+    };
+    let j = p.en_json().unwrap();
+    let fin = format!(
+        r#","bloque_par":["{}","{}"]}}"#,
+        "08".repeat(32),
+        "09".repeat(32)
+    );
+    assert!(texte(&j).ends_with(&fin));
+    assert_eq!(Prive::de_json(&j).unwrap().bloque_par, [ik(8), ik(9)]);
+    let double = Prive {
+        bloque_par: vec![ik(8), ik(8)],
+        ..Prive::default()
+    };
+    assert_eq!(double.en_json().err(), Some(Erreur::Invalide));
+}

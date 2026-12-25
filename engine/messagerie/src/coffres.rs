@@ -426,6 +426,8 @@ pub struct Prive {
     pub conversations: Vec<Conversation>,
     pub appareil: Option<Secret>,
     pub demandes: Option<Secret>,
+    /// Comptes qui nous ont bloqués (mention « Tu as été bloqué »).
+    pub bloque_par: Vec<Ik>,
 }
 
 /// Mois « AAAA-MM », de 2000 à 2999.
@@ -524,6 +526,7 @@ impl Prive {
             conversations: champ(&o, "conversations", conversations)?.unwrap_or_default(),
             appareil: champ(&o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
             demandes: champ(&o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
+            bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
         })
     }
 
@@ -536,6 +539,7 @@ impl Prive {
             && uniques(&self.refuses)
             && uniques(&self.bloques)
             && uniques(&iks_conv)
+            && uniques(&self.bloque_par)
             && self.entree.as_deref().is_none_or(entree)
             && self.code.as_deref().is_none_or(code)
             && self.appareil.as_ref().is_none_or(|a| appareil(a))
@@ -614,6 +618,10 @@ impl Prive {
         if let Some(x) = &self.demandes {
             j.brut(",\"demandes\":");
             j.hex(x);
+        }
+        if !self.bloque_par.is_empty() {
+            j.brut(",\"bloque_par\":");
+            j.liste(&self.bloque_par, |j, ik| j.hex(ik));
         }
         j.brut("}");
         j.fin()

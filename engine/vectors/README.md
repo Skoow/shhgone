@@ -341,6 +341,17 @@ Conventions propres à ce fichier : un pas par ligne ; **octets** en hex minuscu
 
 Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la messagerie du site). Vérification faite une fois, le 24 décembre 2026, hors dépôt, avant l'ajout de la boîte fermée : les 44 scénarios d'alors rejoués sur `ouvrirTransport` du site (faux WebSocket, horloge simulée) donnent à chaque pas les mêmes connexions, octets envoyés, étapes, signaux et réponses (ordre comparé dans chaque sorte d'action, pas entre sortes : il dépend des microtâches du site) ; seul écart, voulu : `creer` avec plus de 255 lecteurs, refusé sur place par le moteur.
 
+## Contenu du coffre privé (`coffre-prive-v1.json`)
+
+JSON du coffre privé du compte (`v: 1`), champs de la messagerie compris : `web/src/account/vaults.ts` (`priveDeJson`, `priveEnJson`) et `engine/messagerie/src/coffres.rs` (`Prive::de_json`, `Prive::en_json`). La forme scellée (en-tête, paliers, AES-256-GCM) reste prouvée par `compte-v3.json`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/coffres.rs`, `SHH_GEN_COFFRE_PRIVE=1 cargo test -p shhdrop-messagerie --test coffres`) ; sans la variable, le test échoue si le fichier n'est plus celui du test, puis le rejoue. Le site le rejoue aussi (`web/src/account/coffre-prive-vecteurs.test.ts`). Secrets en hex minuscule, valeurs de test répétées.
+
+| Section | Contenu |
+|---|---|
+| `prive` | `json` (texte du coffre) → `relu` : texte réécrit après lecture, octet pour octet, par le site et par le moteur. Coffre vide, coffre ancien (listes, `pass`, `cle_verifiee`), tous les champs de la messagerie dans l'ordre d'écriture (dont `bloque_par`, ajouté le 25 décembre 2026 pour les apps : comptes qui nous ont bloqués, écrit après `demandes`, seulement s'il n'est pas vide), champ inconnu d'un contact gardé, champ inconnu de la racine perdu, listes vides non écrites. |
+| `refus` | `json` refusé par les deux (`coffre_illisible`, ou `erreur` : `coffre_version`) : liste absente, entrée sans `id`, secret de mauvaise taille ou en majuscules, niveau ou code faux, doublons, conversation mal formée, `bloque_par` mal formé. |
+
+Hors vecteurs, écarts connus : une entrée de liste écrite avec des espaces ou des nombres non canoniques est remise en forme par le site (`JSON.stringify`) et gardée telle quelle par le moteur ; un secret en hex écrit avec des échappements JSON, ou un JSON précédé d'une marque d'ordre d'octets, est lu par le site et refusé par le moteur. Ni l'un ni l'autre n'écrit ces formes.
+
 ## État gardé de la messagerie (`etat-messagerie-v1.json`)
 
 Ce que la messagerie garde sur l'appareil, par conversation et pour l'appareil : `engine/messagerie/src/garde.rs`, porté de `web/src/messagerie/etat.ts`, même forme JSON (celle que le site chiffre dans sa base). Premier fichier de cette forme, d'où `v1`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/etat.rs`, `SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat`), attentes écrites à la main dans le test ; sans la variable, le test échoue si le fichier n'est plus celui du test, puis le rejoue à partir de ses seules entrées. Un cas par ligne. Octets en base64url sans bourrage, identifiants en hex minuscule.
