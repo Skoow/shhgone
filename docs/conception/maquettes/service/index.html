@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, 6 sites de messagerie</title>
+<style>
+@font-face{font-family:FD;src:url(funnel-display.woff2) format("woff2");font-weight:300 800}@font-face{font-family:FS;src:url(funnel-sans.woff2) format("woff2");font-weight:300 800}
+*{box-sizing:border-box}body{margin:0;background:#eaf0fb;color:#0c1a3a;font:400 17px/1.5 FS,system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:56px 24px 80px}h1{font:600 clamp(32px,5vw,54px)/1.05 FD,sans-serif;letter-spacing:-.03em;margin:0 0 10px;text-wrap:balance}main>p{margin:0 0 40px;color:#44537a}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:44px 32px}
+.c{display:block;width:100%;padding:0;border:0;background:none;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.v{position:relative;display:block;padding-right:9%}.v img{display:block;width:100%;border-radius:14px;box-shadow:0 14px 40px #0c1a3a24}.v img+img{position:absolute;right:0;bottom:-14px;width:19%;border-radius:12px;border:3px solid #fff}
+h2{font:600 23px/1.2 FD,sans-serif;margin:26px 0 4px}.c span.t{display:block;color:#44537a;max-width:52ch}
+.c:focus-visible,.b button:focus-visible{outline:3px solid #1a56d6;outline-offset:6px;border-radius:14px}
+dialog{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#0c1a3a}dialog[open]{display:flex;flex-direction:column}
+.b{display:flex;gap:8px;align-items:center;padding:8px 12px;color:#fff}.b strong{flex:1;font:600 17px FD,sans-serif}.b button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffffff1f;color:#fff;font:500 15px FS,sans-serif;cursor:pointer}
+iframe{flex:1;width:100%;border:0;background:#fff;margin:auto}.tel iframe{max-width:390px;flex:0 1 844px;border-radius:24px}
+@media(max-width:700px){.f{display:none}main{padding:36px 18px 60px}}
+</style></head><body><main><h1>Six sites de messagerie</h1><p>Touche un site pour l'ouvrir en entier.</p><div class="g"></div></main>
+<dialog><div class="b"><strong></strong><button class="f">Format téléphone</button><button class="s">Suivant</button><button class="x">Fermer</button></div><iframe title="Le site"></iframe></dialog>
+<script>
+const L=[["a-clair","Clair","Un grand téléphone au centre, les messages qui en sortent."],["b-nuit","Nuit","Le téléphone reste là et change de fonction quand tu descends."],["c-couleur","Couleur","Une grande couleur par fonction, l'app en très grand."],["d-proches","Proches","La même conversation des deux côtés, avec Lina, Max, Sarah et Papa."],["e-essai","Essai","Le visiteur utilise l'app dans la page."],["f-galerie","Galerie","Cinq écrans en éventail, puis les détails. En clair ou en foncé."]];
+const d=document.querySelector("dialog"),f=d.querySelector("iframe");let n=0;
+document.querySelector(".g").innerHTML=L.map(([k,t,x],i)=>`<button class="c" data-i="${i}"><span class="v"><img src="${k}/ordi.jpg" alt=""><img src="${k}/tel.jpg" alt=""></span><h2>${i+1}. ${t}</h2><span class="t">${x}</span></button>`).join("");
+const ouvre=i=>{n=i%L.length;f.src=L[n][0]+"/index.html";d.querySelector("strong").textContent=`${n+1}. ${L[n][1]}`;if(!d.open)d.showModal()};
+document.querySelector(".g").onclick=e=>{const c=e.target.closest(".c");if(c)ouvre(+c.dataset.i)};
+d.querySelector(".s").onclick=()=>ouvre(n+1);d.querySelector(".x").onclick=()=>d.close();d.onclose=()=>{f.src="about:blank"};
+d.querySelector(".f").onclick=e=>{e.target.textContent=d.classList.toggle("tel")?"Format ordinateur":"Format téléphone"};
+</script></body></html>

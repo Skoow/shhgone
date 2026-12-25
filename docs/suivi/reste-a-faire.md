@@ -14,8 +14,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 
 ## 1. Bloque une mise en ligne
 
-- Job `ui` de la CI rouge sur `main` (plusieurs tests navigateur) : à corriger, aucune étiquette avant un workflow
-  `ci` entièrement vert, job `ui` compris (`docs/regles-projet.md`, « Git »).
+- Job `ui` : 3 échecs la nuit du 25 décembre, corrigés le même jour (retour en haut du fil, double signalement du style par
+  WebKit 27.2) ; aucune étiquette avant un workflow `ci` entièrement vert, job `ui` compris (`docs/regles-projet.md`, « Git »).
 - Tests navigateur des salons aux scénarios périmés (8, relevés le 19 décembre) : à reprendre ou à retirer avec les
   salons (`docs/suivi/2026-12-19-reprise.md`, tâche 14).
 - Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).

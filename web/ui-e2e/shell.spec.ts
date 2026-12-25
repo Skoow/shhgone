@@ -219,7 +219,15 @@ test("vitesse : JS et CSS servis compressés (brotli) ; fichiers à empreinte en
   expect((await doc!.allHeaders())["cache-control"]).toBe("no-store");
   // L'application démarre : le JS compressé a été décodé et exécuté.
   await expect(page.locator("main h1").first()).toBeVisible();
-  expect(seen.map((s) => s.url.split(".").pop()).sort()).toEqual(["css", "js"]);
+  expect([...new Set(seen.map((s) => s.url.split(".").pop()))].sort()).toEqual(["css", "js"]);
+  // Chaque fichier téléchargé une seule fois. WebKit 27.2 signale la feuille de style deux fois :
+  // on compte les octets reçus, pas les signalements.
+  const recus = await page.evaluate(() =>
+    (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter((e) => /\/assets\/index-[^/]+\.(js|css)$/.test(e.name))
+      .map((e) => ({ fichier: e.name.split(".").pop(), octets: e.transferSize, par: e.initiatorType })),
+  );
+  expect(recus.filter((e) => e.octets > 0).map((e) => e.fichier).sort(), JSON.stringify(recus)).toEqual(["css", "js"]);
   for (const s of seen) {
     // WebKit sous Linux n'annonce brotli qu'en HTTPS : en HTTP (serveur de test), il reçoit la
     // variante gzip, précompressée elle aussi (CI). Les autres reçoivent brotli.

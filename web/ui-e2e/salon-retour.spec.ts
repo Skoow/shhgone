@@ -149,6 +149,9 @@ test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous
   await texte(pageB, "pendant l'absence 40").scrollIntoViewIfNeeded();
   await expect(texte(pageB, "pendant l'absence 40")).toBeInViewport();
   await expect(coche("pendant l'absence 40")).toHaveText("Vu", { timeout: 30_000 });
+  // Descendue sans molette ni doigt (lecteur d'écran, clavier) : le fil ne la ramène pas en haut.
+  await pageB.waitForTimeout(2_000);
+  await expect(texte(pageB, "pendant l'absence 40")).toBeInViewport();
 
   await pageB.context().close();
 });

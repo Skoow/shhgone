@@ -750,6 +750,12 @@
   function finOuverture(): void {
     ouverture = false;
   }
+  /** Dernière place donnée au fil par l'ouverture, et ses hauteurs à ce moment-là. */
+  let pose: { top: number; contenu: number; vue: number } | null = null;
+  /** Le fil a bougé sans changer de taille : c'est la personne (lecteur d'écran, clavier, barre). */
+  function deplace(z: HTMLElement): boolean {
+    return pose !== null && z.scrollHeight === pose.contenu && z.clientHeight === pose.vue && Math.abs(z.scrollTop - pose.top) > 1;
+  }
   // Un geste dans le fil (molette, doigt, clic, clavier) : la personne lit à son rythme.
   $effect(() => {
     const z = zoneFil;
@@ -786,6 +792,7 @@
     const sep = listeFil?.querySelector<HTMLElement>("[data-nouveaux]");
     if (!z || !sep) return false;
     z.scrollTop = Math.max(0, sep.getBoundingClientRect().top - z.getBoundingClientRect().top + z.scrollTop - 8);
+    pose = { top: z.scrollTop, contenu: z.scrollHeight, vue: z.clientHeight };
     enBas = z.scrollHeight - z.scrollTop - z.clientHeight <= 80;
     return true;
   }
@@ -799,6 +806,7 @@
   }
   function defile(): void {
     const z = zoneFil;
+    if (ouverture && z && deplace(z)) finOuverture();
     enBas = z ? z.scrollHeight - z.scrollTop - z.clientHeight <= 80 : true;
     if (enBas) nonLus = 0;
   }
