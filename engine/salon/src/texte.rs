@@ -34,6 +34,7 @@
 use crate::error::{Error, Result};
 use shhdrop_core::texte::{est_ignorable, pseudo_salon_canon, pseudo_salon_valide, se_lie};
 use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(crate) const TEXTE_GRAPHEMES: usize = 2000;
@@ -109,6 +110,13 @@ pub fn nettoyer_texte(s: &str) -> Result<String> {
 pub fn preparer_texte(s: &str) -> Result<String> {
     let propre = nettoyer_texte(s)?;
     nettoyer_texte(propre.trim_matches(char::is_whitespace))
+}
+
+/// Forme comparée par la recherche sur l'appareil : NFKD sans les marques, en minuscules
+/// (« Été » se trouve par « ete »).
+pub fn cle_recherche(s: &str) -> String {
+    let nu = s.nfkd().filter(|c| !is_combining_mark(*c));
+    nu.flat_map(char::to_lowercase).collect()
 }
 
 /// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`,
@@ -316,6 +324,14 @@ pub(crate) fn emoji_valide(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cle_de_recherche() {
+        assert_eq!(cle_recherche("ÉTÉ à l'Œuvre"), "ete a l'œuvre");
+        assert_eq!(cle_recherche("e\u{301}te"), "ete");
+        assert_eq!(cle_recherche("ﬁn Straße"), "fin straße");
+        assert_eq!(cle_recherche("Привет"), "привет");
+    }
 
     #[test]
     fn texte_nettoye() {

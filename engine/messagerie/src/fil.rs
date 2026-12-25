@@ -1,0 +1,586 @@
+//! Fil d'une discussion à deux : les messages encore en vie, dans l'ordre où ils sont arrivés ici,
+//! et ce que chacun des deux a le droit d'y changer. Tenu par [`crate::discussions`] ; les règles
+//! sont dans l'en-tête de ce module.
+//!
+//! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
+//! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
+use crate::garde::{JOUR, RECUL, Secret, echeance, en_ids, entier, hex, id, liste, octets};
+use crate::protocole::Id;
+use serde_json::{Value, json};
+use shhdrop_core::encoding::b64u;
+use shhdrop_salon::{
+    AFFICHAGE_MS, Enveloppe, Error, Genre, Graine, Lecture, Message, QuestionPosee, QuestionRecue,
+    Regle, SortePiece, decoder, delai_ms, effacer_json, encoder,
+};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use zeroize::{Zeroize, Zeroizing};
+
+/// Minuteur de 7 jours : aussi la vie la plus longue d'un message.
+pub(crate) const SEPT_JOURS: u8 = 5;
+/// Messages gardés par discussion et par auteur ; au-delà, le plus ancien du même auteur part.
+pub const LIGNES_MAX: usize = 5000;
+/// Identifiants déjà traités gardés par discussion, les plus récents.
+const PASSES: usize = 1000;
+
+pub type Texte = Zeroizing<String>;
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Piece {
+    pub r: Graine,
+    pub piece: [u8; 16],
+    pub palier: u32,
+    pub nom: Texte,
+    pub mime: String,
+    pub taille: u64,
+    pub sorte: SortePiece,
+    pub duree_ms: Option<u32>,
+}
+
+impl Piece {
+    pub(crate) fn message(&self) -> Message {
+        Message::Piece {
+            r: self.r.clone(),
+            piece: self.piece,
+            palier: self.palier,
+            nom: self.nom.to_string(),
+            mime: self.mime.clone(),
+            taille: self.taille,
+            sorte: self.sorte,
+            duree_ms: self.duree_ms,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum Corps {
+    Texte {
+        x: Texte,
+        /// Message auquel il répond (peut-être déjà effacé).
+        cite: Option<Id>,
+    },
+    Piece(Box<Piece>),
+    /// Message protégé. `enveloppe` : le message reçu, tant qu'il est fermé ; un message protégé
+    /// envoyé ne garde pas son contenu.
+    Protege {
+        genre: Genre,
+        duree_ms: Option<u32>,
+        /// Vrai : code de 4 chiffres ; faux : Face ID ou empreinte.
+        code: bool,
+        lecture: Lecture,
+        enveloppe: Option<Secret>,
+    },
+    QuestionPosee {
+        x: Texte,
+        etat: QuestionPosee,
+        reponse: Option<Texte>,
+    },
+    /// `x` vide une fois la réponse refusée.
+    QuestionRecue {
+        x: Texte,
+        etat: QuestionRecue,
+    },
+    /// Message effacé sans avoir été vu, dont rien n'est gardé.
+    Vide,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Etat {
+    /// Message de l'autre.
+    Recu,
+    /// Pas encore pris par la boîte d'envoi.
+    Attente,
+    /// Pris par la boîte d'envoi sous cet identifiant ([`crate::conversations::Conversations::remise`]).
+    Confie(Id),
+    /// Refusé par la boîte d'envoi : ne partira pas.
+    Echec,
+    /// Effacé sans avoir été vu, 7 jours après l'envoi ; gardé 24 h de plus pour « Renvoyer ».
+    NonVu,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Ligne {
+    pub id: Id,
+    pub moi: bool,
+    /// Heure affichée : celle de l'auteur, jamais après l'arrivée ici.
+    pub heure: u64,
+    /// Arrivée ou écriture ici (ms, horloge de l'appareil).
+    pub depuis: u64,
+    pub minuteur: u8,
+    pub corps: Corps,
+    pub etat: Etat,
+    pub modifie: bool,
+    /// Vu par son destinataire : début du minuteur.
+    pub vu: Option<u64>,
+    /// À compter dans les non-lus (message reçu, ou réponse à juger).
+    pub non_lu: bool,
+    pub ma_reaction: Option<String>,
+    pub sa_reaction: Option<String>,
+}
+
+impl Ligne {
+    /// Heure de l'effacement si rien ne change (horloge de l'appareil).
+    pub fn fin(&self) -> u64 {
+        let max = self.heure.saturating_add(7 * JOUR);
+        let protege = matches!(self.corps, Corps::Protege { .. });
+        match (self.vu, &self.corps) {
+            _ if self.etat == Etat::NonVu => max.saturating_add(JOUR),
+            (None, _) => max,
+            // Un vocal s'écoute jusqu'au bout : c'est `Lecture` qui l'efface.
+            (
+                _,
+                Corps::Protege {
+                    lecture: Lecture::Ouvert { .. },
+                    ..
+                },
+            ) => max,
+            (Some(vu), _) if self.moi && protege => max.min(vu.saturating_add(AFFICHAGE_MS)),
+            (Some(vu), _) => max.min(fin_minuteur(self.minuteur, vu)),
+        }
+    }
+
+    /// Horloge reculée de plus de 5 min comprise, comme pour les copies de la boîte d'envoi.
+    pub(crate) fn echue(&self, maintenant: u64) -> bool {
+        maintenant >= self.fin() || self.recule(maintenant)
+    }
+
+    pub(crate) fn recule(&self, maintenant: u64) -> bool {
+        maintenant.saturating_add(RECUL) < self.depuis
+    }
+
+    /// Répondre, réagir, épingler : jamais sur un message protégé (D42-133), une question ou un
+    /// message déjà effacé.
+    pub fn ordinaire(&self) -> bool {
+        matches!(self.corps, Corps::Texte { .. } | Corps::Piece(_)) && self.etat != Etat::NonVu
+    }
+
+    /// `None` : rien à garder (message protégé ouvert).
+    fn en_json(&self) -> Option<Value> {
+        let corps = match &self.corps {
+            Corps::Texte { x, cite } => {
+                json!({ "k": "texte", "x": x.as_str(), "cite": cite.map(|c| hex(&c)) })
+            }
+            Corps::Piece(p) => {
+                let e = enveloppe(self.id, self.heure, p.message()).ok()?;
+                json!({ "k": "piece", "env": b64u(&e) })
+            }
+            Corps::Protege {
+                lecture: Lecture::Ouvert { .. } | Lecture::Efface,
+                ..
+            } => return None,
+            Corps::Protege {
+                genre,
+                duree_ms,
+                code,
+                lecture,
+                enveloppe,
+            } => json!({
+                "k": "protege",
+                "genre": genre.nom(),
+                "duree_ms": duree_ms,
+                "code": code,
+                "rates": match lecture {
+                    Lecture::Ferme { rates } => Some(rates),
+                    _ => None,
+                },
+                "env": enveloppe.as_ref().map(|e| b64u(e)),
+            }),
+            Corps::QuestionPosee { x, reponse, .. } => json!({
+                "k": "posee",
+                "x": x.as_str(),
+                "reponse": reponse.as_ref().map(|r| r.as_str()),
+            }),
+            Corps::QuestionRecue { x, etat } => json!({
+                "k": "question",
+                "x": x.as_str(),
+                "etat": match etat {
+                    QuestionRecue::Attente => "attente",
+                    QuestionRecue::Repondue => "repondue",
+                    QuestionRecue::Acceptee => "acceptee",
+                    QuestionRecue::Refusee => "refusee",
+                },
+            }),
+            Corps::Vide => json!({ "k": "vide" }),
+        };
+        Some(json!({
+            "id": hex(&self.id),
+            "heure": self.heure,
+            "depuis": self.depuis,
+            "minuteur": self.minuteur,
+            "corps": corps,
+            "etat": match &self.etat {
+                Etat::Recu => "recu".to_owned(),
+                Etat::Attente => "attente".to_owned(),
+                Etat::Confie(e) => hex(e),
+                Etat::Echec => "echec".to_owned(),
+                Etat::NonVu => "non_vu".to_owned(),
+            },
+            "modifie": self.modifie,
+            "vu": self.vu,
+            "non_lu": self.non_lu,
+            "ma_reaction": self.ma_reaction,
+            "sa_reaction": self.sa_reaction,
+        }))
+    }
+
+    fn de_json(j: &Value) -> Option<Self> {
+        let etat = match j.get("etat")?.as_str()? {
+            "recu" => Etat::Recu,
+            "attente" => Etat::Attente,
+            "echec" => Etat::Echec,
+            "non_vu" => Etat::NonVu,
+            _ => Etat::Confie(id(j.get("etat")?)?),
+        };
+        let texte = |v: &Value| Some(Zeroizing::new(v.as_str()?.to_owned()));
+        let c = j.get("corps")?;
+        let corps = match c.get("k")?.as_str()? {
+            "texte" => Corps::Texte {
+                x: texte(c.get("x")?)?,
+                cite: ou_rien(c.get("cite")?, id)?,
+            },
+            "piece" => {
+                let env = Zeroizing::new(octets(c.get("env")?)?);
+                Corps::Piece(Box::new(piece(decoder(&env).ok()?.message)?))
+            }
+            "protege" => Corps::Protege {
+                genre: Genre::depuis_nom(c.get("genre")?.as_str()?)?,
+                duree_ms: ou_rien(c.get("duree_ms")?, |v| u32::try_from(v.as_u64()?).ok())?,
+                code: c.get("code")?.as_bool()?,
+                lecture: match ou_rien(c.get("rates")?, |v| u8::try_from(v.as_u64()?).ok())? {
+                    Some(rates) => Lecture::Ferme { rates },
+                    None => Lecture::Echec,
+                },
+                enveloppe: ou_rien(c.get("env")?, octets)?.map(Zeroizing::new),
+            },
+            "posee" => {
+                let reponse = ou_rien(c.get("reponse")?, texte)?;
+                Corps::QuestionPosee {
+                    x: texte(c.get("x")?)?,
+                    etat: match reponse {
+                        Some(_) => QuestionPosee::AJuger,
+                        None => QuestionPosee::Attente,
+                    },
+                    reponse,
+                }
+            }
+            "question" => Corps::QuestionRecue {
+                x: texte(c.get("x")?)?,
+                etat: match c.get("etat")?.as_str()? {
+                    "attente" => QuestionRecue::Attente,
+                    "repondue" => QuestionRecue::Repondue,
+                    "acceptee" => QuestionRecue::Acceptee,
+                    "refusee" => QuestionRecue::Refusee,
+                    _ => return None,
+                },
+            },
+            "vide" => Corps::Vide,
+            _ => return None,
+        };
+        let emoji = |v: &Value| v.as_str().map(str::to_owned);
+        Some(Self {
+            id: id(j.get("id")?)?,
+            moi: etat != Etat::Recu,
+            heure: entier(j.get("heure")?)?,
+            depuis: entier(j.get("depuis")?)?,
+            minuteur: u8::try_from(j.get("minuteur")?.as_u64()?).ok()?,
+            corps,
+            etat,
+            modifie: j.get("modifie")?.as_bool()?,
+            vu: ou_rien(j.get("vu")?, entier)?,
+            non_lu: j.get("non_lu")?.as_bool()?,
+            ma_reaction: ou_rien(j.get("ma_reaction")?, emoji)?,
+            sa_reaction: ou_rien(j.get("sa_reaction")?, emoji)?,
+        })
+    }
+}
+
+/// Fin d'un minuteur parti à `vu`. « Dès lu » : 30 s (`effacement.rs`) ; un numéro que personne ne
+/// choisit vaut 7 jours, le plus long permis.
+fn fin_minuteur(minuteur: u8, vu: u64) -> u64 {
+    match minuteur {
+        1 => vu.saturating_add(delai_ms(Regle::DesLu).unwrap_or(0)),
+        2..=4 => echeance(minuteur, vu).unwrap_or(vu),
+        _ => vu.saturating_add(7 * JOUR),
+    }
+}
+
+pub(crate) fn piece(m: Message) -> Option<Piece> {
+    let Message::Piece {
+        r,
+        piece,
+        palier,
+        nom,
+        mime,
+        taille,
+        sorte,
+        duree_ms,
+    } = m
+    else {
+        return None;
+    };
+    Some(Piece {
+        r,
+        piece,
+        palier,
+        nom: Zeroizing::new(nom),
+        mime,
+        taille,
+        sorte,
+        duree_ms,
+    })
+}
+
+/// Enveloppe du salon ; les textes du message sont effacés une fois écrits.
+pub(crate) fn enveloppe(id: Id, heure_ms: u64, message: Message) -> Result<Secret, Error> {
+    let mut e = Enveloppe {
+        id,
+        heure_ms,
+        regle: Regle::Desactive,
+        message,
+    };
+    let r = encoder(&e);
+    match &mut e.message {
+        Message::Texte { x } | Message::Reponse { x, .. } | Message::Modif { x, .. } => x.zeroize(),
+        Message::Piece { nom, .. } => nom.zeroize(),
+        _ => {}
+    }
+    r
+}
+
+/// Texte ou réponse, sous l'identifiant du message.
+pub(crate) fn enveloppe_texte(
+    id: Id,
+    heure: u64,
+    x: &str,
+    cite: Option<Id>,
+) -> Result<Secret, Error> {
+    let x = x.to_owned();
+    let message = match cite {
+        Some(cible) => Message::Reponse { cible, x },
+        None => Message::Texte { x },
+    };
+    enveloppe(id, heure, message)
+}
+
+pub(crate) fn ou_rien<T>(v: &Value, f: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
+    match v {
+        Value::Null => Some(None),
+        v => f(v).map(Some),
+    }
+}
+
+/// À donner aux conversations, dans l'ordre.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Quoi {
+    /// `message` : l'enveloppe est celle de la ligne `cible`, pas un geste sur elle.
+    Ecrire {
+        donnees: Secret,
+        minuteur: u8,
+        message: bool,
+    },
+    Oublier {
+        ids: Vec<Id>,
+        par: Option<Secret>,
+    },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Sortant {
+    pub n: u64,
+    /// Ligne dont il porte le contenu : il part avec elle.
+    pub cible: Option<Id>,
+    pub quoi: Quoi,
+}
+
+#[derive(Default)]
+pub(crate) struct Fil {
+    pub lignes: BTreeMap<u64, Ligne>,
+    pub par_id: BTreeMap<Id, u64>,
+    pub epinglee: bool,
+    /// Dernier message (ms, horloge de l'appareil).
+    pub activite: u64,
+    /// Message épinglé par moi, par l'autre, et jusqu'à quand.
+    pub epingle: Option<(Id, u64)>,
+    pub epingle_autre: Option<(Id, u64)>,
+    /// Lignes parties et réactions reçues : jamais traitées deux fois.
+    pub passes: VecDeque<Id>,
+    /// La coche du contact doit tomber, pas encore écrit.
+    pub suspect: bool,
+    pub sortie: VecDeque<Sortant>,
+    /// Plus grand numéro déjà donné aux conversations (peut-être, après un arrêt de l'app).
+    pub donne: u64,
+    /// Plus grand numéro de sortie rangé.
+    pub garde: u64,
+    pub numero: u64,
+    pub touchees: BTreeSet<u64>,
+    pub tete_touchee: bool,
+}
+
+impl Fil {
+    pub fn ligne(&self, id: &Id) -> Option<&Ligne> {
+        self.lignes.get(self.par_id.get(id)?)
+    }
+
+    /// Ligne qui va changer : à ranger.
+    pub fn changer(&mut self, id: &Id) -> Option<&mut Ligne> {
+        let n = *self.par_id.get(id)?;
+        self.touchees.insert(n);
+        self.lignes.get_mut(&n)
+    }
+
+    pub fn passe(&mut self, id: Id) {
+        self.passes.push_back(id);
+        if self.passes.len() > PASSES {
+            self.passes.pop_front();
+        }
+        self.tete_touchee = true;
+    }
+
+    /// Nouvelle ligne au bas du fil.
+    pub fn ajouter(&mut self, l: Ligne) {
+        let n = self.lignes.last_key_value().map_or(0, |(n, _)| n + 1);
+        self.activite = l.depuis;
+        self.tete_touchee = true;
+        self.touchees.insert(n);
+        self.par_id.insert(l.id, n);
+        let moi = l.moi;
+        self.lignes.insert(n, l);
+        let memes = |l: &&Ligne| l.moi == moi;
+        if self.lignes.values().filter(memes).count() > LIGNES_MAX
+            && let Some(id) = self.lignes.values().find(memes).map(|l| l.id)
+        {
+            self.retirer(&id);
+        }
+    }
+
+    /// La ligne quitte le fil, l'état gardé et ce qui n'était pas encore parti.
+    pub fn retirer(&mut self, id: &Id) -> Option<Ligne> {
+        let n = self.par_id.remove(id)?;
+        self.touchees.insert(n);
+        self.sortie.retain(|s| s.cible != Some(*id));
+        for e in [&mut self.epingle, &mut self.epingle_autre] {
+            e.take_if(|(i, _)| i == id);
+        }
+        self.passe(*id);
+        self.lignes.remove(&n)
+    }
+
+    pub fn sortir(&mut self, cible: Option<Id>, quoi: Quoi) {
+        self.numero += 1;
+        let n = self.numero;
+        self.sortie.push_back(Sortant { n, cible, quoi });
+        self.tete_touchee = true;
+    }
+
+    /// Message `id` peut-être déjà dans la boîte d'envoi (sinon : personne d'autre ne l'a).
+    pub fn parti(&self, id: &Id) -> bool {
+        !self.sortie.iter().any(|s| {
+            let message = matches!(s.quoi, Quoi::Ecrire { message: true, .. });
+            message && s.cible == Some(*id) && s.n > self.donne
+        })
+    }
+
+    /// Octets de la ligne `n` à ranger ; `None` : à effacer.
+    pub fn ranger_ligne(&self, n: u64, compte: &str) -> Option<Secret> {
+        en_octets(self.lignes.get(&n)?.en_json()?, compte)
+    }
+
+    pub fn ranger_tete(&self, compte: &str) -> Option<Secret> {
+        let epingle = |e: Option<(Id, u64)>| e.map(|(i, fin)| json!({ "id": hex(&i), "fin": fin }));
+        let passes: Vec<Id> = self.passes.iter().copied().collect();
+        let sortant = |s: &Sortant| {
+            let mut v = match &s.quoi {
+                Quoi::Ecrire {
+                    donnees,
+                    minuteur,
+                    message,
+                } => json!({
+                    "donnees": b64u(donnees),
+                    "minuteur": minuteur,
+                    "message": message,
+                }),
+                Quoi::Oublier { ids, par } => {
+                    json!({ "oublier": en_ids(ids), "par": par.as_ref().map(|p| b64u(p)) })
+                }
+            };
+            v["n"] = json!(s.n);
+            v["cible"] = json!(s.cible.map(|c| hex(&c)));
+            v
+        };
+        let v = json!({
+            "epinglee": self.epinglee,
+            "activite": self.activite,
+            "epingle": epingle(self.epingle),
+            "epingle_autre": epingle(self.epingle_autre),
+            "passes": en_ids(&passes),
+            "suspect": self.suspect,
+            "sortie": self.sortie.iter().map(sortant).collect::<Vec<_>>(),
+        });
+        en_octets(v, compte)
+    }
+
+    pub fn lire_ligne(&mut self, n: u64, o: &[u8], compte: &str) -> Option<()> {
+        let l = de_octets(o, compte, Ligne::de_json)?;
+        self.par_id.insert(l.id, n);
+        self.lignes.insert(n, l);
+        Some(())
+    }
+
+    pub fn lire_tete(&mut self, o: &[u8], compte: &str) -> Option<()> {
+        let epingle = |v: &Value| Some((id(v.get("id")?)?, entier(v.get("fin")?)?));
+        let par = |v: &Value| Some(Zeroizing::new(octets(v)?));
+        let sortant = |v: &Value| {
+            Some(Sortant {
+                n: entier(v.get("n")?)?,
+                cible: ou_rien(v.get("cible")?, id)?,
+                quoi: match v.get("oublier") {
+                    Some(l) => Quoi::Oublier {
+                        ids: liste(l, id)?,
+                        par: ou_rien(v.get("par")?, par)?,
+                    },
+                    None => Quoi::Ecrire {
+                        donnees: par(v.get("donnees")?)?,
+                        minuteur: u8::try_from(v.get("minuteur")?.as_u64()?).ok()?,
+                        message: v.get("message")?.as_bool()?,
+                    },
+                },
+            })
+        };
+        let lue = de_octets(o, compte, |j| {
+            Some(Fil {
+                epinglee: j.get("epinglee")?.as_bool()?,
+                activite: entier(j.get("activite")?)?,
+                epingle: ou_rien(j.get("epingle")?, epingle)?,
+                epingle_autre: ou_rien(j.get("epingle_autre")?, epingle)?,
+                passes: liste(j.get("passes")?, id)?.into(),
+                suspect: j.get("suspect")?.as_bool()?,
+                sortie: liste(j.get("sortie")?, sortant)?.into(),
+                ..Fil::default()
+            })
+        })?;
+        let numero = lue.sortie.back().map_or(0, |s| s.n);
+        *self = Fil {
+            donne: lue.sortie.front().map_or(0, |s| s.n),
+            garde: numero,
+            numero,
+            lignes: std::mem::take(&mut self.lignes),
+            par_id: std::mem::take(&mut self.par_id),
+            ..lue
+        };
+        Some(())
+    }
+}
+
+fn en_octets(mut v: Value, compte: &str) -> Option<Secret> {
+    v["c"] = json!(compte);
+    let r = serde_json::to_vec(&v).ok().map(Zeroizing::new);
+    effacer_json(&mut v);
+    r
+}
+
+/// `None` : illisible, ou d'un autre compte.
+fn de_octets<T>(o: &[u8], compte: &str, f: impl Fn(&Value) -> Option<T>) -> Option<T> {
+    let mut v: Value = serde_json::from_slice(o).ok()?;
+    let r = f(&v).filter(|_| v.get("c").and_then(Value::as_str) == Some(compte));
+    effacer_json(&mut v);
+    r
+}

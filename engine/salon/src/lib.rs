@@ -44,7 +44,7 @@ pub use description::{
     TAILLE_SIGNATURE, cle_retour, decoder_carnet, encoder_carnet, enonce_retour, ouvrir_colis,
     ouvrir_description, sceller_description,
 };
-pub use effacement::{Etat, etat};
+pub use effacement::{Etat, delai_ms, etat};
 pub use error::{Error, Result};
 pub use groupe::{
     AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, EXTENSION_V4, Evenement, Identite, Rejoue, Salon,
@@ -68,8 +68,8 @@ pub use messages_conv::{
 pub use point::{TAILLE_POINT, ouvrir_point, sceller_point};
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{
-    NOM_SALON_MAX, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte, preparer_texte,
-    pseudo_reserve_salon, verifier_pseudo,
+    NOM_SALON_MAX, cle_recherche, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte,
+    preparer_texte, pseudo_reserve_salon, verifier_pseudo,
 };
 pub use trame::{
     DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,

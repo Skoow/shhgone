@@ -68,11 +68,13 @@ Numéros : D42-123 à D42-155.
 ## 3 bis. Message protégé et question : format et logique du moteur (codés le 24 décembre, sans écran)
 
 Module `engine/salon/src/messages_conv.rs`, vecteurs `engine/vectors/protege-v1.json`. Logique pure : ni horloge
-(l'heure est un paramètre), ni réseau. Rien n'est encore branché aux conversations ni aux écrans.
+(l'heure est un paramètre), ni réseau. Branché aux conversations le 25 décembre 2026 (`engine/messagerie/src/discussions.rs`,
+pour les apps) ; aucun écran encore.
 
-- **Cinq sortes nouvelles**, dans l'enveloppe JSON stricte des messages (aucune clé ajoutée à une sorte existante) :
-  `protege`, `question`, `question_reponse`, `question_verdict`, `protege_echec`. Une version qui ne les connaît pas
-  affiche le texte de secours `"x"` des trois premières (décision du 20 décembre) et ignore les deux autres.
+- **Sept sortes nouvelles**, dans l'enveloppe JSON stricte des messages (aucune clé ajoutée à une sorte existante) :
+  `protege`, `question`, `question_reponse`, `question_verdict`, `protege_echec`, et depuis le 25 décembre
+  `epingle` (message, posé ou retiré) et `nettoyage`. Une version qui ne les connaît pas
+  affiche le texte de secours `"x"` des trois premières (décision du 20 décembre) et ignore les autres.
 - **`protege`** : genre (`texte`, `vocal`, `photo`), verrou (`face`, `code`), durée du vocal (lisible avant
   l'ouverture, pour la bulle), contenu : un texte, ou la référence d'une pièce (graine, identifiant, palier, type,
   taille).
@@ -100,6 +102,24 @@ Choix faits en codant, à confirmer :
    coche verte par elle-même (D42-147 ne le dit pas clairement).
 3. Message protégé pensé pour une conversation à deux ; dans un groupe, rien n'est décidé (qui perd sa coche, qui
    voit l'échec).
+
+Choix faits le 25 décembre 2026 en codant le contenu des discussions (`engine/messagerie/README.md`, « Septième
+tranche »), à confirmer :
+
+4. **7 jours en tout.** Un message part au plus tard 7 jours après l'envoi, même lu le sixième jour avec le minuteur de
+   7 jours.
+5. **Heure de lecture** dite par l'autre, bornée entre l'envoi et maintenant. **Horloge reculée** de plus de 5 min
+   avant l'arrivée d'un message : ce message est effacé (règle déjà en place pour la boîte d'envoi).
+6. **Message protégé** : chez l'expéditeur, son contenu n'est pas gardé, et la bulle part 30 s après l'ouverture chez
+   l'autre. Seul « Supprimer » y est permis ; de même pour une question (ni réaction, ni réponse citée, ni épingle).
+7. **Épingler** : un message par personne ; l'autre le voit sur la bulle seulement (D42-152).
+8. **« Dès lu », message protégé ou question jamais vus en 7 jours** : aucune copie pour « Renvoyer », seulement la mention.
+9. **5 000 messages** gardés par personne et par discussion ; au-delà, le plus ancien de la même personne part.
+10. **`protege_echec`** : la coche tombe même si le message n'est plus là.
+11. **« Nettoyer » pour nous deux** : chaque personne peut effacer aussi les messages de l'autre (comme « Supprimer »,
+    décision du 16 décembre) ; ceux que l'autre a écrits et qui ne sont pas encore partis restent et partiront.
+12. **Quitter l'app** : c'est l'app qui dit « discussion quittée » ; à trancher : effacer un message protégé ouvert dès
+    le passage en arrière-plan (plus prudent), ou laisser finir un vocal.
 
 ## 4. Voix
 
@@ -180,7 +200,7 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   personne bloquée l'apprend à son prochain abonnement, efface la conversation et garde la mention dans son coffre privé.
   Aucun message chiffré « blocage » n'est nécessaire (la fermeture l'effacerait de toute façon avec le reste). Un blocage
   décidé hors ligne est gardé sur le téléphone et rejoué jusqu'à la réponse du serveur. Le « nettoyage pour nous deux »
-  (D42-146) n'a pas encore de format : à concevoir avec la boîte d'envoi.
+  (D42-146) est le message `nettoyage` (25 décembre, §3 bis).
   Dans le moteur des apps (25 décembre) : la liste `blocages` de l'enregistrement de l'appareil garde, pour chaque
   blocage, la boîte et notre jeton de lecture (la conversation est déjà effacée) ; elle n'est vidée que lorsque le
   serveur a répondu et que la conversation est effacée. Une boîte **inconnue** du serveur (purgée) termine la

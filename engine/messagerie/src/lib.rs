@@ -10,6 +10,8 @@ pub mod appels;
 pub mod coffres;
 pub mod contacts;
 pub mod conversations;
+pub mod discussions;
+mod fil;
 mod garde;
 pub mod profil;
 pub mod protocole;

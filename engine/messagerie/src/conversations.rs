@@ -315,6 +315,17 @@ pub enum Evenement {
         donnees: Secret,
         minuteur: u8,
     },
+    /// Messages `ids` (identifiants d'enveloppe) supprimés ou, avec `par`, modifiés : leurs copies
+    /// en clair, leurs modifications et leurs réactions quittent la boîte d'envoi et les messages
+    /// gardés pour un renvoi ; ce qui n'était pas déposé ne part plus. `par` : l'enveloppe qui
+    /// prend la place de la copie (un renvoi porte le texte modifié). Une copie déjà échue n'est
+    /// plus reconnaissable : ses trames partent.
+    Oublier {
+        demande: u64,
+        ik: Ik,
+        ids: Vec<Id>,
+        par: Option<Secret>,
+    },
     Fermer,
 }
 
@@ -426,6 +437,10 @@ enum Sorte {
     Ecrire {
         donnees: Secret,
         minuteur: u8,
+    },
+    Oublier {
+        ids: Vec<Id>,
+        par: Option<Secret>,
     },
     MettreAJour,
     Retirer {
@@ -710,6 +725,22 @@ fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     Some((matches!(e.message, Message::Profil { .. }), e.id))
 }
 
+/// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications
+/// et ses réactions.
+fn oublier(e: &mut Envoi, ids: &[Id], par: Option<&Secret>) -> bool {
+    let Some(v) = e.clair.as_ref().and_then(|c| decoder(c).ok()) else {
+        return true;
+    };
+    match &v.message {
+        Message::Modif { cible, .. } | Message::Reaction { cible, .. } => !ids.contains(cible),
+        _ if !ids.contains(&v.id) => true,
+        _ => {
+            e.clair = par.cloned();
+            par.is_some()
+        }
+    }
+}
+
 impl Conversations {
     pub fn ouvrir(cx: &Cx, o: Ouverture) -> Result<(Self, Vec<Action>), Erreur> {
         let mut m = Self {
@@ -829,6 +860,11 @@ impl Conversations {
     /// Une conversation avec ce compte : utilisable, ou demandée depuis l'ouverture ?
     pub fn avec(&self, ik: &Ik) -> bool {
         self.demandees.contains(ik) || self.en_conversation(ik)
+    }
+
+    /// Une conversation avec ce compte, même perdue : son fil reste lisible.
+    pub(crate) fn gardee(&self, ik: &Ik) -> bool {
+        self.avec(ik) || self.garde.convs.values().any(|g| g.ik_autre == *ik)
     }
 
     /// Une conversation utilisable avec ce compte : acceptée et pas perdue, ici ou au coffre ?
@@ -1045,6 +1081,24 @@ impl Conversations {
                 minuteur,
             } => {
                 self.ecrire_message(cx, demande, ik, donnees, minuteur, &mut out);
+                None
+            }
+            Evenement::Oublier {
+                demande,
+                ik,
+                ids,
+                par,
+            } => {
+                let resultat = match self.boite_de(&ik) {
+                    _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+                    None => Err(Erreur::ConversationInconnue),
+                    Some(boite) => {
+                        let sorte = Sorte::Oublier { ids, par };
+                        self.ajouter(cx, boite, sorte, Fin::Reponse(demande), &mut out);
+                        return self.rendre(out);
+                    }
+                };
+                out.push(Action::Reponse { demande, resultat });
                 None
             }
             Evenement::Fermer => {
@@ -1310,8 +1364,13 @@ impl Conversations {
                 continue;
             }
             // Un retour tient la file, sauf pour l'effacement des copies en clair et le retrait
-            // d'un envoi accusé ou refusé.
-            let passe = |o: &Op| matches!(o.sorte, Sorte::Purger | Sorte::Retirer { .. });
+            // d'un envoi accusé, refusé ou supprimé.
+            let passe = |o: &Op| {
+                matches!(
+                    o.sorte,
+                    Sorte::Purger | Sorte::Retirer { .. } | Sorte::Oublier { .. }
+                )
+            };
             let op = match self.files.get_mut(&boite) {
                 Some(f) if retour.is_some() => f.iter().position(passe).and_then(|i| f.remove(i)),
                 Some(f) => f.pop_front(),
@@ -1429,6 +1488,18 @@ impl Conversations {
             Sorte::Retirer { id, refus } => {
                 let mut x = g;
                 x.sortir(&id, refus);
+                return Ok(ranger(x, rien()));
+            }
+            Sorte::Oublier { ids, par } => {
+                let mut x = g;
+                let listes = [
+                    Some(&mut x.envois),
+                    Some(&mut x.recents),
+                    x.retenus.as_mut(),
+                ];
+                for l in listes.into_iter().flatten() {
+                    l.retain_mut(|e| oublier(e, &ids, par.as_ref()));
+                }
                 return Ok(ranger(x, rien()));
             }
             Sorte::Recevoir { rang, trame } => return self.recevoir(cx, boite, g, rang, &trame),
@@ -1814,8 +1885,9 @@ impl Conversations {
                     // messages de cette époque, en attente ou déjà remis, sont rechiffrés et
                     // renvoyés.
                     let ep = self.conv(boite)?.epoque();
-                    let l = g.envois.iter().chain(&g.recents);
-                    let vieux: Vec<Envoi> = l.filter(|e| e.epoque < ep).cloned().collect();
+                    let l = g.recents.iter().chain(&g.envois);
+                    let mut vieux: Vec<Envoi> = l.filter(|e| e.epoque < ep).cloned().collect();
+                    vieux.sort_by_key(|e| e.depuis);
                     let (refaits, echus) = self.rechiffrer(cx, boite, &vieux)?;
                     x.envois.retain(|e| e.epoque >= ep);
                     pas.extend(refaits.iter().map(|e| Pas::Deposer(e.id)));

@@ -264,7 +264,6 @@ Limites de cette part, écrites ici :
 - la liste `blocages` pas réécrite après la réponse du serveur : la fermeture est redemandée à l'ouverture
   suivante (le serveur répond « fermée ») ;
 - une trame volatile reçue pendant un retour par le point attend la fin du retour dans la file de sa boîte ;
-- le « nettoyage pour nous deux » n'a pas de format : pas fait ;
 - l'enregistrement illisible d'une demande reste sur le disque (comme sur le site) ;
 - un `S_conv` du coffre dont la boîte n'est pas celle de l'enregistrement est traité comme absent (le site
   lancerait le retour sur l'autre boîte, dans la file de la première) ;
@@ -273,7 +272,7 @@ Limites de cette part, écrites ici :
   24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
 - un envoi rejeté par le transport reste gardé.
 
-Tests : `tests/conversations.rs`, 95 scénarios entre des appareils (deux comptes, et un second appareil du même
+Tests : `tests/conversations.rs`, 98 scénarios entre des appareils (deux comptes, et un second appareil du même
 compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
 rejoué reconnu, requêtes retenues, boîte neuve contre un jeton, trame volatile relayée, relais, boîte fermée), qui fait échouer le test si un dépôt part sans
 que son envoi soit sur le disque, si une boîte est créée sans son `S_conv` au coffre, ou si une demande est
@@ -746,18 +745,18 @@ décision se prend ici, à l'entrée. Les événements et les actions gardent le
 ## Sixième tranche, part 2 : la machine de tête
 
 `src/app.rs` : `App`, le compte ouvert sur un appareil. Elle réunit `CoffreProfil`, `Contacts` (coffre privé,
-annuaire, conversations) et `Appels` derrière un seul `traiter` et un seul réveil ; c'est elle que les apps
+annuaire, conversations), `Appels` et `Discussions` (« Septième tranche ») derrière un seul `traiter` et un seul réveil ; c'est elle que les apps
 appellent. Les événements et les actions des organes gardent leur forme, enveloppés : `Evenement::Contacts`,
-`Profil`, `Appels` ; `Action::Contacts`, `Profil`, `Appels`. Les demandes de l'app sont numérotées sous 2^62
+`Profil`, `Appels`, `Discussions` ; de même pour `Action`. Les demandes de l'app sont numérotées sous 2^62
 (au-dessus : numéros de la machine).
 
 - **Ouverture** (`Ouvrir { demande }`, fin par `Ouverte`), dans l'ordre : coffre de profil lu ; contacts
   ouverts avec le pseudo du profil (l'app ne le donne plus) ; coffre privé lu ; inscription à l'annuaire au
   niveau et au code gardés au coffre privé, « trouvable » si le compte n'en a pas encore (le défaut de la
-  conception) ; conversations ouvertes ; appels ouverts. Un coffre déjà connu (`Coffre::creer`) n'est pas lu.
+  conception) ; conversations, appels et discussions ouverts. Un coffre déjà connu (`Coffre::creer`) n'est pas lu.
   Une étape ratée arrête l'ouverture (`Erreur::Profil`, `Erreur::Contacts`) ; `Ouvrir` de nouveau reprend là
   où elle s'est arrêtée. `Ouvrir` pendant une ouverture ou après : `EnCours`.
-- **Un seul réveil** : `Action::Reveiller { a }` porte la plus proche échéance des trois organes, redite
+- **Un seul réveil** : `Action::Reveiller { a }` porte la plus proche échéance des organes, redite
   seulement quand elle change ; à `Heure`, chacun reçoit l'heure (une heure trop tôt ne fait rien). Les
   `Reveiller` des organes ne sortent jamais.
 - **Appels branchés dans la machine** : `Signaler` et `Relais` des appels vont aux conversations, leurs
@@ -765,6 +764,9 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
   appels que les gestes (`Appeler`, `Decrocher`, `Refuser`, `Raccrocher`, `Micro`, `Camera`) et ce que rendent
   le micro et WebRTC (`Media`, `Decrit`, `Candidat`, `Lien`) ; `Recu`, `Signale`, `Relais`, `Oublier`, `Heure`
   et `Fermer` venus de l'app sont ignorés : un message d'appel ne peut venir que d'une conversation.
+- **Discussions branchées dans la machine** : `Ecrire`, `Oublier`, `Remis` des conversations et `Recu`, `Donne`,
+  `Heure`, `Oublier` des discussions, venus de l'app, sont ignorés ; une discussion dont la conversation n'existe
+  plus est effacée.
 - **Blocage** (D42-143) : sur `Bloquer`, l'appel avec ce contact est oublié avant tout le reste (connexion
   fermée, micro lâché dans les actions du même `traiter`) ; après chaque événement, un appel dont la
   conversation n'existe plus (bloqué par l'autre, boîte disparue, contact retiré sur un autre appareil) est
@@ -803,6 +805,48 @@ reprise d'une ouverture ratée, niveau gardé au coffre, réveil unique, vie de 
 machine, appel du bloqué pendant le blocage, conversation terminée pendant un appel, « Se déconnecter »,
 compte jamais écrit, réveil périmé.
 
+## Septième tranche : le contenu des discussions à deux
+
+`src/discussions.rs` (événements, actions, règles : son en-tête les dit toutes) et `src/fil.rs` (un fil et son
+rangement). Rien de cela n'existe sur le site, dont la messagerie n'a pas d'écran. `App` la branche : les messages
+vont des conversations aux discussions sans passer par l'app, qui ne voit que des lignes et des gestes
+(`App::discussions`, `Evenement::Discussions`, `Action::Discussions`).
+
+- **Fil** : dans l'ordre d'arrivée sur ce téléphone, l'heure dite par l'autre ne le change pas ; état d'envoi, lu,
+  minuteurs, « pas vu en 7 jours » et « Renvoyer » (24 h, D42-117).
+- **Gestes** : répondre, réagir, modifier, supprimer (pour moi, pour les deux), épingler, message protégé, question.
+- **Liste** : `liste` (épinglées, non lues, récentes, D42-126), `premier_non_lu` (D42-128), `chercher`,
+  « Nettoyer la discussion ». Le filtre « Non lues » se lit dans `Resume::non_lus` ; « Groupes » attend les groupes.
+- **Rangement** : un enregistrement par message et un de tête par discussion, écrits d'un bloc et dans l'ordre. Rien
+  n'est envoyé, répondu ni accusé avant d'être rangé.
+
+`conversations::Evenement::Oublier`, ajouté pour cette tranche : un message supprimé ou modifié restait en clair dans
+la boîte d'envoi (copies gardées pour un renvoi) jusqu'à la fin de son minuteur, et repartait vers l'autre à son
+retour. Ses copies sont retirées, ou remplacées par le nouveau texte.
+
+Correction du moteur seulement : au retour de l'autre par le point, ses messages lui étaient renvoyés dans le désordre
+(les envois en attente avant les récents). Le site a le même ordre (`web/src/messagerie/conversations.ts`), pas corrigé.
+
+L'app doit : donner `Heure` quand l'horloge du téléphone change (`PremierPlan` le fait aussi) ; donner `Quitter` en
+sortant d'une discussion ; effacer du téléphone une pièce que plus aucune ligne ne nomme ; ne pas faire `Ouvrir` avec
+un code sur le fil de l'écran (Argon2id, 64 Mio).
+
+Limites :
+
+- un message supprimé « pour moi » avant d'être reçu arrive quand même s'il est déjà déposé au serveur ;
+- une modification croisée avec la lecture : l'expéditeur voit le nouveau texte, l'autre garde l'ancien ;
+- un message d'un téléphone dont l'horloge retarde de plus de 7 jours n'est pas montré ;
+- la coche verte (`Action::Suspect`) : le coffre privé ne connaît que vérifié ou non, et aucun événement des contacts
+  ne la retire ; à faire avec « C'est bien toi ? » (§8) ;
+- `Etat::Confie` : après un renvoi au retour de l'autre, l'envoi change d'identifiant et `remise` de l'ancien peut dire
+  « déposé » trop tôt ;
+- pas faits : minuteur par défaut de la discussion (pas de format), vue unique, « Envoyer plus tard », envoi et
+  relève des fichiers, groupes.
+
+Tests : `tests/discussions.rs`, 30 scénarios entre deux téléphones avec leur disque, qui échouent si un envoi part
+avant d'être gardé ; `tests/app.rs`, `discussion_de_bout_en_bout`, à travers les vraies conversations et le faux
+serveur.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
@@ -814,8 +858,8 @@ compte jamais écrit, réveil périmé.
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : à deux, faits
    (« Sixième tranche, part 1 ») ; le média reste à l'app. Reste l'appel à plusieurs.
 
-5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; restent le blocage
-   de toutes les identités (D42-156) et le « nettoyage pour nous deux » (pas de format).
+5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; reste le blocage
+   de toutes les identités (D42-156).
 
 6. **Machine de tête** : faite (« Sixième tranche, part 2 »). Reste le pont vers Flutter (D42-20), pas commencé.
 
@@ -835,5 +879,6 @@ cargo test -p shhdrop-messagerie --test contacts                                
 cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
 cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
+cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 ```

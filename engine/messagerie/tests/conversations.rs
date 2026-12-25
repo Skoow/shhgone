@@ -3085,3 +3085,113 @@ fn conversation_perdue_remplacee_par_une_nouvelle() {
     m.finie(A, false);
     assert!(m.apps[A].p4.blocages.is_empty());
 }
+
+fn enveloppe_de(id: u8, message: Message) -> Vec<u8> {
+    let e = Enveloppe {
+        id: [id; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message,
+    };
+    encoder(&e).unwrap().to_vec()
+}
+
+/// Les messages renvoyés au retour de l'autre partent dans l'ordre où ils ont été écrits, déjà
+/// déposés ou non.
+#[test]
+fn messages_renvoyes_dans_l_ordre_d_ecriture() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    m.envoi(B, "premier", 5);
+    m.avancer(1);
+    m.hors_ligne(B);
+    m.envoi(B, "second", 5);
+    m.purger(&boite);
+    m.ouvrir(A);
+    m.en_ligne(B);
+    assert_eq!(m.textes(A), ["premier", "second"]);
+}
+
+/// Un message supprimé ne part plus s'il attend encore, et ses copies en clair (modifications et
+/// réactions comprises) quittent l'état gardé ; un message modifié garde sa place, avec le
+/// nouveau texte.
+#[test]
+fn message_oublie_quitte_la_boite_d_envoi() {
+    let (mut m, boite) = Monde::nouveau();
+    let texte = |x: &str| Message::Texte { x: x.into() };
+    let modif = |cible: u8, x: &str| Message::Modif {
+        cible: [cible; 16],
+        x: x.into(),
+    };
+    m.demander(A, &enveloppe_de(1, texte("déjà lu")), 5);
+    m.tuer(B);
+    m.demander(A, &enveloppe_de(4, texte("ancien texte")), 5);
+    m.demander(A, &enveloppe_de(5, modif(4, "entre deux")), 5);
+    m.hors_ligne(A);
+    m.demander(A, &enveloppe_de(2, texte("à supprimer")), 5);
+    m.demander(A, &enveloppe_de(3, modif(2, "à supprimer aussi")), 5);
+    let clairs = |m: &Monde| {
+        let g = Conv::de_json(&m.disque(A, &boite)).unwrap();
+        let l = g.envois.iter().chain(&g.recents);
+        let l = l.filter_map(|e| e.clair.as_ref());
+        l.map(|c| String::from_utf8(c.to_vec()).unwrap())
+            .collect::<String>()
+    };
+    assert!(clairs(&m).contains("à supprimer aussi"));
+    let oublier = |m: &mut Monde, ids: Vec<Id>, par: Option<Vec<u8>>| {
+        let ik = m.apps[A].ik_autre;
+        let par = par.map(Secret::new);
+        let d = m.ev(A, |demande| Evenement::Oublier {
+            demande,
+            ik,
+            ids,
+            par,
+        });
+        assert_eq!(m.apps[A].reponses[&d], Ok(None));
+    };
+    oublier(&mut m, vec![[1; 16], [2; 16]], None);
+    let neuf = enveloppe_de(4, texte("nouveau texte"));
+    oublier(&mut m, vec![[4; 16]], Some(neuf.clone()));
+    let c = clairs(&m);
+    for parti in ["déjà lu", "à supprimer", "ancien texte", "entre deux"] {
+        assert!(!c.contains(parti), "{parti} encore gardé");
+    }
+    // B revient par le point : seul le message modifié lui arrive, avec son nouveau texte.
+    let deja = m.apps[B].recus.len();
+    m.purger(&boite);
+    m.ouvrir(B);
+    m.en_ligne(A);
+    let recus: Vec<Vec<u8>> = m.apps[B].recus[deja..]
+        .iter()
+        .map(|r| r.0.clone())
+        .collect();
+    assert_eq!(recus, [neuf]);
+    m.dire(A, B, "ensuite");
+}
+
+/// Pendant un retour par le point, la file attend, mais un message supprimé part tout de suite
+/// de l'état gardé.
+#[test]
+fn message_oublie_pendant_un_retour() {
+    let (mut m, boite) = Monde::nouveau();
+    m.serveur.perdre_depots = true;
+    let e = enveloppe_de(2, Message::Texte { x: "secret".into() });
+    m.demander(B, &e, 5);
+    m.tuer(B);
+    m.serveur.perdre_depots = false;
+    m.envoi(A, "pendant l'absence", 5);
+    m.purger(&boite);
+    m.retenir(LIRE_POINT, Retenue::Attente);
+    m.ouvrir(B);
+    let ik = m.apps[B].ik_autre;
+    let d = m.ev(B, |demande| Evenement::Oublier {
+        demande,
+        ik,
+        ids: vec![[2; 16]],
+        par: None,
+    });
+    assert_eq!(m.apps[B].reponses[&d], Ok(None));
+    m.lacher(LIRE_POINT);
+    assert!(m.apps[A].recus.is_empty());
+    m.dire(B, A, "revenu");
+}

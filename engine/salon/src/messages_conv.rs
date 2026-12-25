@@ -2,7 +2,7 @@
 //! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
 //! réseau, ni écran.
 //!
-//! Cinq sortes nouvelles, dans la même enveloppe que `message.rs`
+//! Sept sortes nouvelles, dans la même enveloppe que `message.rs`
 //! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
 //! connaît pas les lit `Message::Inconnu`, avec le texte de secours `"x"` pour celles qui
 //! s'affichent :
@@ -21,6 +21,9 @@
 //! - `question_reponse` : `"cible":<id de la question>,"x":<réponse>`.
 //! - `question_verdict` : `"cible":<id de la question>,"ok":<bool>`.
 //! - `protege_echec` : `"cible":<id du message protégé>` (trois mauvais codes, dit à l'expéditeur).
+//! - `epingle` : `"cible":<id du message>,"ok":<bool>` (D42-152 : l'autre voit sur la bulle que ce
+//!   message est épinglé ; faux : il ne l'est plus).
+//! - `nettoyage` : aucun champ (« Nettoyer la discussion » pour nous deux, D42-136).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
@@ -126,6 +129,11 @@ pub enum MessageConv {
     ProtegeEchec {
         cible: IdMessage,
     },
+    Epingle {
+        cible: IdMessage,
+        pose: bool,
+    },
+    Nettoyage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,7 +190,10 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         MessageConv::Question { x } | MessageConv::QuestionReponse { x, .. } => {
             propre(x, nettoyer_texte)
         }
-        MessageConv::QuestionVerdict { .. } | MessageConv::ProtegeEchec { .. } => Ok(()),
+        MessageConv::QuestionVerdict { .. }
+        | MessageConv::ProtegeEchec { .. }
+        | MessageConv::Epingle { .. }
+        | MessageConv::Nettoyage => Ok(()),
     }
 }
 
@@ -277,6 +288,12 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             k(w, "protege_echec")?;
             cle_id(w, "cible", cible)?;
         }
+        MessageConv::Epingle { cible, pose } => {
+            k(w, "epingle")?;
+            cle_id(w, "cible", cible)?;
+            write!(w, ",\"ok\":{pose}")?;
+        }
+        MessageConv::Nettoyage => k(w, "nettoyage")?,
     }
     w.write_all(b"}")
 }
@@ -295,6 +312,13 @@ fn octets<const N: usize>(o: &mut Map<String, Value>, cle: &str) -> Result<[u8; 
         .ok()
         .and_then(|v| v.try_into().ok())
         .map_or_else(invalide, Ok)
+}
+
+fn booleen(o: &mut Map<String, Value>, cle: &str) -> Result<bool> {
+    match prendre(o, cle)? {
+        Value::Bool(b) => Ok(b),
+        _ => invalide(),
+    }
 }
 
 fn lire_contenu(genre: Genre, o: &mut Map<String, Value>) -> Result<Contenu> {
@@ -366,14 +390,16 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         },
         "question_verdict" => MessageConv::QuestionVerdict {
             cible: id(o, "cible")?,
-            accepte: match prendre(o, "ok")? {
-                Value::Bool(b) => b,
-                _ => return invalide(),
-            },
+            accepte: booleen(o, "ok")?,
         },
         "protege_echec" => MessageConv::ProtegeEchec {
             cible: id(o, "cible")?,
         },
+        "epingle" => MessageConv::Epingle {
+            cible: id(o, "cible")?,
+            pose: booleen(o, "ok")?,
+        },
+        "nettoyage" => MessageConv::Nettoyage,
         _ => return Ok(None),
     };
     sans_reste(o)?;

@@ -1,0 +1,1345 @@
+//! Contenu des discussions à deux : fils, gestes sur un message, minuteurs, messages protégés et
+//! questions, non-lus, ordre des discussions, recherche. Même forme que les autres machines : des
+//! [`Evenement`]s entrent par [`Discussions::traiter`], des [`Action`]s sortent ; les messages
+//! passent par [`crate::conversations`] (réception, boîte d'envoi). Le transport, le chiffrement
+//! et le stockage n'y sont pas.
+//!
+//! **Tout message reçu est hostile.** L'autre ne peut que : ajouter un message ; modifier un des
+//! siens que je n'ai pas vu ; réagir (une réaction, la même deux fois la retire, comme sur le
+//! site) ; épingler ; supprimer un message pour nous deux, ou nettoyer toute la discussion
+//! (décisions du 16 et du 24 décembre) ; accuser la lecture d'un des miens ; répondre une fois à
+//! ma question ; juger ma réponse à la sienne. Un identifiant déjà vu, une cible absente ou déjà
+//! effacée : rien ne se passe.
+//!
+//! **Vie d'un message.** Pas vu : 7 jours après l'envoi. Vu : le minuteur part à la lecture, sans
+//! dépasser ces 7 jours. L'expéditeur part de l'heure de lecture dite par l'accusé, bornée entre
+//! l'envoi et maintenant : l'autre peut raccourcir la vie de mon message, jamais l'allonger.
+//! Épingler ne garde rien : seulement l'identifiant. L'horloge reculée de plus de 5 min avant
+//! l'arrivée d'un message l'efface (règle des copies de la boîte d'envoi).
+//!
+//! **Rangement.** Un enregistrement par message et un de tête par discussion
+//! ([`Action::Ranger`]) : un message effacé est un enregistrement effacé. Rien n'est répondu, ni
+//! remis aux conversations, avant d'être rangé ; un rangement raté est refait, et la réponse
+//! attend. Un essai de code est donc gardé avant que l'app sache s'il était bon, et un message
+//! protégé ouvert n'est déjà plus sur le disque quand son contenu est rendu.
+use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
+pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
+use crate::fil::{Fil, Quoi, SEPT_JOURS, enveloppe, enveloppe_texte, piece};
+use crate::garde::{JOUR, RECUL, Secret};
+use crate::protocole::Id;
+use crate::regles::Ik;
+use shhdrop_salon::{
+    Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Lecture, Message, MessageConv,
+    QuestionPosee, QuestionRecue, Regle, TENTATIVES, cle_recherche, code_valide, decoder,
+    decoder_conv, encoder_conv, nouvel_id, ouvrir_code, preparer_texte, sceller_code,
+};
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use zeroize::{Zeroize, Zeroizing};
+
+/// Avant de refaire un rangement raté.
+const ATTENTE_RANGEMENT: u64 = 5_000;
+/// Avant de redonner aux conversations un envoi qu'elles ne peuvent pas prendre maintenant.
+const ATTENTE_ENVOI: u64 = 60_000;
+/// Identifiants par accusé de lecture (borne du format).
+const IDS_MAX: usize = 50;
+/// Envois en attente par discussion ; au-delà, un nouveau message est refusé.
+pub const SORTIE_MAX: usize = 500;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refus {
+    /// Message absent, ou déjà effacé.
+    Absent,
+    /// Pas permis sur ce message : pas le sien, déjà vu, protégé, question déjà répondue…
+    Interdit,
+    MinuteurRefuse,
+    /// Trop d'envois en attente.
+    Pleine,
+    /// Le code n'est pas fait de 4 chiffres : pas un essai.
+    CodeInvalide,
+    /// Mauvais code ; `reste` : essais restants, 0 : message effacé.
+    MauvaisCode {
+        reste: u8,
+    },
+    Moteur(Error),
+}
+
+/// Message à envoyer. Les textes sont nettoyés ici ([`preparer_texte`]).
+pub enum Neuf {
+    Texte {
+        x: Texte,
+        cite: Option<Id>,
+    },
+    Piece(Box<Piece>),
+    /// `secours` : texte montré par une version qui ne connaît pas les messages protégés.
+    /// `code` absent : Face ID ou empreinte.
+    Protege {
+        genre: Genre,
+        duree_ms: Option<u32>,
+        contenu: Contenu,
+        code: Option<Texte>,
+        secours: String,
+    },
+    Question(Texte),
+}
+
+/// Geste sur un message.
+pub enum Acte {
+    /// La même réaction une seconde fois la retire.
+    Reagir(String),
+    Modifier(Texte),
+    Supprimer {
+        pour_deux: bool,
+    },
+    /// 24 h au plus, un seul message : le précédent n'est plus épinglé.
+    Epingler(bool),
+    /// Fin de l'écoute d'un vocal protégé, fermeture d'une photo protégée.
+    Termine,
+    /// Réponse à une question reçue.
+    Repondre(Texte),
+    /// Réponse reçue à ma question : acceptée ou refusée.
+    Juger(bool),
+}
+
+pub enum Evenement {
+    /// [`conversations::Action::Message`].
+    Recu {
+        remise: u64,
+        ik: Ik,
+        donnees: Secret,
+        minuteur: u8,
+    },
+    /// Issue d'un [`Action::Ecrire`] ou d'un [`Action::Oublier`].
+    Donne {
+        demande: u64,
+        resultat: Result<Option<Id>, conversations::Erreur>,
+    },
+    /// Réponse à [`Action::Ranger`] et à [`Action::Effacer`].
+    Range { ecriture: u64, ok: bool },
+    /// L'heure d'un [`Action::Reveiller`] est passée ; aussi quand l'horloge du téléphone change
+    /// et au retour au premier plan.
+    Heure,
+    Envoyer {
+        demande: u64,
+        ik: Ik,
+        quoi: Neuf,
+        minuteur: u8,
+    },
+    Agir {
+        demande: u64,
+        ik: Ik,
+        id: Id,
+        acte: Acte,
+    },
+    /// Message protégé reçu, après Face ID (`code` absent) ou avec le code saisi. Argon2id : une
+    /// fraction de seconde, à ne pas faire sur le fil de l'écran. Fin : [`Action::Contenu`], ou le
+    /// refus.
+    Ouvrir {
+        demande: u64,
+        ik: Ik,
+        id: Id,
+        code: Option<Texte>,
+    },
+    /// Messages affichés (1 s à l'écran) : plus « non lus », accusés, leur minuteur part. Un
+    /// message protégé n'est vu qu'à son ouverture.
+    Vus { ik: Ik, ids: Vec<Id> },
+    /// Discussion quittée : ses messages protégés ouverts sont effacés.
+    Quitter { ik: Ik },
+    /// « Nettoyer la discussion ».
+    Nettoyer {
+        demande: u64,
+        ik: Ik,
+        pour_deux: bool,
+    },
+    /// « Renvoyer » : mes messages effacés sans avoir été vus, et ceux qui ne sont pas partis,
+    /// comme de nouveaux messages.
+    Renvoyer { demande: u64, ik: Ik },
+    /// Discussion épinglée en haut de la liste, sur ce téléphone.
+    EpinglerDiscussion { demande: u64, ik: Ik, pose: bool },
+    /// La coche du contact est tombée, c'est écrit (réponse à [`Action::Suspect`]).
+    SuspectNote { ik: Ik },
+    /// La conversation n'existe plus (blocage, boîte disparue) : rien n'en reste.
+    Oublier { ik: Ik },
+}
+
+pub enum Action {
+    /// À donner aux conversations ([`conversations::Evenement::Remis`]).
+    Remis { remise: u64 },
+    /// À donner aux conversations ([`conversations::Evenement::Ecrire`]), puis répondre
+    /// [`Evenement::Donne`].
+    Ecrire {
+        demande: u64,
+        ik: Ik,
+        donnees: Secret,
+        minuteur: u8,
+    },
+    /// À donner aux conversations ([`conversations::Evenement::Oublier`]), puis répondre
+    /// [`Evenement::Donne`].
+    Oublier {
+        demande: u64,
+        ik: Ik,
+        ids: Vec<Id>,
+        par: Option<Secret>,
+    },
+    /// Écrire d'un bloc, chiffrés par l'app, les enregistrements de la discussion `ik` (`None` :
+    /// effacer ; clé `None` : la tête), dans l'ordre des actions, puis répondre
+    /// [`Evenement::Range`]. L'écran de `ik` est à relire. Une pièce que plus aucun message ne
+    /// nomme est à effacer du téléphone.
+    Ranger {
+        ecriture: u64,
+        ik: Ik,
+        lignes: Vec<(Option<u64>, Option<Secret>)>,
+    },
+    /// Effacer tous les enregistrements de `ik`, puis répondre [`Evenement::Range`].
+    Effacer { ecriture: u64, ik: Ik },
+    /// Fin d'une demande ; [`Evenement::Envoyer`] : l'identifiant du message.
+    Reponse {
+        demande: u64,
+        resultat: Result<Option<Id>, Refus>,
+    },
+    /// Contenu d'un message protégé ouvert, rendu une seule fois : à lâcher dès que la ligne a
+    /// quitté le fil.
+    Contenu {
+        demande: u64,
+        ik: Ik,
+        id: Id,
+        contenu: Contenu,
+    },
+    /// La coche verte du contact devient grise ([`Coche::suspect`]) : à écrire, puis répondre
+    /// [`Evenement::SuspectNote`] ; redit à chaque ouverture jusque-là.
+    Suspect { ik: Ik },
+    /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
+    Reveiller { a: u64 },
+}
+
+/// Enregistrement déchiffré par l'app ; `cle` : celle de [`Action::Ranger`].
+pub struct Enregistrement {
+    pub ik: Ik,
+    pub cle: Option<u64>,
+    pub octets: Secret,
+}
+
+/// Une discussion dans la liste.
+pub struct Resume<'a> {
+    pub ik: Ik,
+    pub epinglee: bool,
+    pub non_lus: usize,
+    /// Dernier message (ms, horloge de l'appareil), même effacé depuis.
+    pub activite: u64,
+    pub dernier: Option<&'a Ligne>,
+}
+
+/// À faire une fois l'état rangé.
+enum Apres {
+    Remis(u64),
+    Reponse(u64, Result<Option<Id>, Refus>),
+    Contenu(u64, Id, Contenu),
+}
+
+/// Rangement en cours.
+struct Ecriture {
+    ik: Ik,
+    lignes: Vec<u64>,
+    /// La tête, avec les envois jusqu'à ce numéro.
+    tete: Option<u64>,
+    apres: Vec<Apres>,
+}
+
+#[derive(Default)]
+struct Discussion {
+    fil: Fil,
+    apres: Vec<Apres>,
+    /// Rangement raté : pas avant cette heure.
+    refaire: Option<u64>,
+    /// Demande faite aux conversations, et l'envoi qu'elle porte.
+    en_cours: Option<(u64, u64)>,
+    /// Prochain envoi : pas avant cette heure.
+    attente: u64,
+}
+
+pub struct Discussions {
+    compte: String,
+    discussions: BTreeMap<Ik, Discussion>,
+    ecritures: BTreeMap<u64, Ecriture>,
+    /// Discussions à effacer du disque : écriture en cours, sinon heure du prochain essai.
+    effacements: BTreeMap<Ik, Result<u64, u64>>,
+    numero: u64,
+    reveil: Option<u64>,
+}
+
+fn ecrire(donnees: Secret, minuteur: u8) -> Quoi {
+    Quoi::Ecrire {
+        donnees,
+        minuteur,
+        message: false,
+    }
+}
+
+/// Geste sans contenu : son minuteur ne sert qu'à le renvoyer si l'autre a changé de téléphone.
+fn geste(cx: &Cx, m: MessageConv) -> Result<Quoi, Refus> {
+    Ok(ecrire(enveloppe_conv(cx, neuf()?, m)?, SEPT_JOURS))
+}
+
+/// Minuteur de ce qui accompagne un message reçu ; celui d'un message hostile peut ne pas partir.
+fn minuteur_de(l: &Ligne) -> u8 {
+    if MINUTEURS_ENVOI.contains(&l.minuteur) {
+        l.minuteur
+    } else {
+        SEPT_JOURS
+    }
+}
+
+fn neuf() -> Result<Id, Refus> {
+    nouvel_id().map_err(Refus::Moteur)
+}
+
+fn enveloppe_conv(cx: &Cx, id: Id, message: MessageConv) -> Result<Secret, Refus> {
+    let mut e = EnveloppeConv {
+        id,
+        heure_ms: cx.maintenant,
+        regle: Regle::Desactive,
+        message,
+    };
+    let r = encoder_conv(&e).map_err(Refus::Moteur);
+    if let MessageConv::Question { x } | MessageConv::QuestionReponse { x, .. } = &mut e.message {
+        x.zeroize();
+    }
+    r
+}
+
+fn preparer(x: &str) -> Result<Texte, Refus> {
+    preparer_texte(x).map(Zeroizing::new).map_err(Refus::Moteur)
+}
+
+fn basculer(r: &mut Option<String>, emoji: &str) {
+    *r = (r.as_deref() != Some(emoji)).then(|| emoji.to_owned());
+}
+
+impl Discussion {
+    fn ligne(&self, id: &Id) -> Result<&Ligne, Refus> {
+        self.fil.ligne(id).ok_or(Refus::Absent)
+    }
+
+    fn ordinaire(&self, id: &Id) -> Result<&Ligne, Refus> {
+        let l = self.ligne(id)?;
+        l.ordinaire().then_some(l).ok_or(Refus::Interdit)
+    }
+
+    /// Message neuf au bas du fil, à envoyer.
+    fn envoyer(&mut self, cx: &Cx, id: Id, corps: Corps, donnees: Secret, minuteur: u8) {
+        self.fil.ajouter(Ligne {
+            id,
+            moi: true,
+            heure: cx.maintenant,
+            depuis: cx.maintenant,
+            minuteur,
+            corps,
+            etat: Etat::Attente,
+            modifie: false,
+            vu: None,
+            non_lu: false,
+            ma_reaction: None,
+            sa_reaction: None,
+        });
+        let message = true;
+        let quoi = Quoi::Ecrire {
+            donnees,
+            minuteur,
+            message,
+        };
+        self.fil.sortir(Some(id), quoi);
+    }
+
+    fn neuf(&mut self, cx: &Cx, quoi: Neuf, minuteur: u8) -> Result<Option<Id>, Refus> {
+        if !MINUTEURS_ENVOI.contains(&minuteur) {
+            return Err(Refus::MinuteurRefuse);
+        }
+        if self.fil.sortie.len() >= SORTIE_MAX {
+            return Err(Refus::Pleine);
+        }
+        let (id, t) = (neuf()?, cx.maintenant);
+        let (corps, donnees) = match quoi {
+            Neuf::Texte { x, cite } => {
+                if let Some(l) = cite.and_then(|c| self.fil.ligne(&c))
+                    && !l.ordinaire()
+                {
+                    return Err(Refus::Interdit);
+                }
+                let x = preparer(&x)?;
+                let donnees = enveloppe_texte(id, t, &x, cite).map_err(Refus::Moteur)?;
+                (Corps::Texte { x, cite }, donnees)
+            }
+            Neuf::Piece(p) => {
+                let donnees = enveloppe(id, t, p.message()).map_err(Refus::Moteur)?;
+                (Corps::Piece(p), donnees)
+            }
+            Neuf::Protege {
+                genre,
+                duree_ms,
+                contenu,
+                code,
+                secours,
+            } => {
+                let contenu = match contenu {
+                    Contenu::Texte { x } => Contenu::Texte { x: preparer(&x)? },
+                    c => c,
+                };
+                let coffre = match &code {
+                    Some(c) if !code_valide(c) => return Err(Refus::CodeInvalide),
+                    Some(c) => sceller_code(&id, genre, &contenu, c).map_err(Refus::Moteur)?,
+                    None => Coffre::Face(contenu),
+                };
+                let message = MessageConv::Protege {
+                    secours,
+                    genre,
+                    duree_ms,
+                    coffre,
+                };
+                let corps = Corps::Protege {
+                    genre,
+                    duree_ms,
+                    code: code.is_some(),
+                    lecture: Lecture::NEUF,
+                    enveloppe: None,
+                };
+                (corps, enveloppe_conv(cx, id, message)?)
+            }
+            Neuf::Question(x) => {
+                let x = preparer(&x)?;
+                let message = MessageConv::Question { x: x.to_string() };
+                let corps = Corps::QuestionPosee {
+                    x,
+                    etat: QuestionPosee::Attente,
+                    reponse: None,
+                };
+                (corps, enveloppe_conv(cx, id, message)?)
+            }
+        };
+        self.envoyer(cx, id, corps, donnees, minuteur);
+        Ok(Some(id))
+    }
+
+    /// Mon message `id` quitte le fil et la boîte d'envoi ; vrai : l'autre l'a peut-être.
+    fn retirer(&mut self, id: &Id) -> bool {
+        let parti = self.fil.parti(id);
+        let moi = self.fil.retirer(id).is_some_and(|l| l.moi);
+        if moi && parti {
+            let ids = vec![*id];
+            self.fil.sortir(None, Quoi::Oublier { ids, par: None });
+        }
+        parti
+    }
+
+    fn agir(&mut self, cx: &Cx, id: Id, acte: Acte) -> Result<(), Refus> {
+        let t = cx.maintenant;
+        match acte {
+            Acte::Reagir(emoji) => {
+                let minuteur = minuteur_de(self.ordinaire(&id)?);
+                let message = Message::Reaction {
+                    cible: id,
+                    emoji: emoji.clone(),
+                };
+                let donnees = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
+                if let Some(l) = self.fil.changer(&id) {
+                    basculer(&mut l.ma_reaction, &emoji);
+                }
+                self.fil.sortir(Some(id), ecrire(donnees, minuteur));
+            }
+            Acte::Modifier(x) => {
+                let l = self.ordinaire(&id)?;
+                let (heure, minuteur) = (l.heure, l.minuteur);
+                let Corps::Texte { cite, .. } = l.corps else {
+                    return Err(Refus::Interdit);
+                };
+                if !l.moi || l.vu.is_some() || l.etat == Etat::Echec {
+                    return Err(Refus::Interdit);
+                }
+                let x = preparer(&x)?;
+                let remplace = enveloppe_texte(id, heure, &x, cite).map_err(Refus::Moteur)?;
+                if self.fil.parti(&id) {
+                    let modif = Message::Modif {
+                        cible: id,
+                        x: x.to_string(),
+                    };
+                    let modif = enveloppe(neuf()?, t, modif).map_err(Refus::Moteur)?;
+                    let (ids, par) = (vec![id], Some(remplace));
+                    self.fil.sortir(Some(id), Quoi::Oublier { ids, par });
+                    self.fil.sortir(Some(id), ecrire(modif, minuteur));
+                } else {
+                    let message = |q: &&mut Quoi| matches!(q, Quoi::Ecrire { message: true, .. });
+                    let l = self.fil.sortie.iter_mut().filter(|s| s.cible == Some(id));
+                    if let Some(Quoi::Ecrire { donnees, .. }) = l.map(|s| &mut s.quoi).find(message)
+                    {
+                        *donnees = remplace;
+                    }
+                    self.fil.tete_touchee = true;
+                }
+                if let Some(l) = self.fil.changer(&id) {
+                    l.corps = Corps::Texte { x, cite };
+                    l.modifie = true;
+                }
+            }
+            Acte::Supprimer { pour_deux } => {
+                self.ligne(&id)?;
+                let message = Message::Retrait { cible: id };
+                let retrait = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
+                if self.retirer(&id) && pour_deux {
+                    self.fil.sortir(None, ecrire(retrait, SEPT_JOURS));
+                }
+            }
+            Acte::Epingler(pose) => {
+                self.ordinaire(&id)?;
+                if !pose && self.fil.epingle.is_none_or(|(i, _)| i != id) {
+                    return Ok(());
+                }
+                let g = geste(cx, MessageConv::Epingle { cible: id, pose })?;
+                self.fil.epingle = pose.then(|| (id, t.saturating_add(JOUR)));
+                self.fil.sortir(Some(id), g);
+            }
+            Acte::Termine => self.lire(&id, Geste::Termine)?,
+            Acte::Repondre(x) => {
+                let l = self.ligne(&id)?;
+                let Corps::QuestionRecue { etat, .. } = &l.corps else {
+                    return Err(Refus::Interdit);
+                };
+                let suite = etat.repondre().ok_or(Refus::Interdit)?;
+                let minuteur = minuteur_de(l);
+                let x = preparer(&x)?.to_string();
+                let message = MessageConv::QuestionReponse { cible: id, x };
+                let donnees = enveloppe_conv(cx, neuf()?, message)?;
+                self.fil.sortir(Some(id), ecrire(donnees, minuteur));
+                if let Some(Ligne {
+                    corps: Corps::QuestionRecue { etat, .. },
+                    ..
+                }) = self.fil.changer(&id)
+                {
+                    *etat = suite;
+                }
+            }
+            Acte::Juger(accepte) => {
+                let Corps::QuestionPosee { etat, .. } = &self.ligne(&id)?.corps else {
+                    return Err(Refus::Interdit);
+                };
+                let juge = etat.juger(accepte, Coche::Verte);
+                let (_, coche) = juge.ok_or(Refus::Interdit)?;
+                let verdict = MessageConv::QuestionVerdict { cible: id, accepte };
+                let verdict = geste(cx, verdict)?;
+                self.retirer(&id);
+                self.fil.sortir(None, verdict);
+                self.fil.suspect |= coche == Coche::Grise;
+            }
+        }
+        Ok(())
+    }
+
+    /// Message protégé reçu, fermé : ouvert par Face ID (`None`) ou par ce code.
+    fn ouvrir(&mut self, cx: &Cx, id: Id, code: Option<Texte>) -> Result<Contenu, Refus> {
+        let Corps::Protege {
+            genre,
+            lecture: Lecture::Ferme { rates },
+            enveloppe: Some(env),
+            ..
+        } = &self.ligne(&id)?.corps
+        else {
+            return Err(Refus::Interdit);
+        };
+        let (genre, rates) = (*genre, *rates);
+        let Ok(Some(EnveloppeConv {
+            message: MessageConv::Protege { coffre, .. },
+            ..
+        })) = decoder_conv(env)
+        else {
+            return Err(Refus::Interdit);
+        };
+        let contenu = match (coffre, code) {
+            (Coffre::Face(c), None) => Some(c),
+            (Coffre::Code { .. }, Some(c)) if !code_valide(&c) => {
+                return Err(Refus::CodeInvalide);
+            }
+            (c, Some(code)) => ouvrir_code(&id, genre, &c, &code).map_err(Refus::Moteur)?,
+            _ => return Err(Refus::Interdit),
+        };
+        let Some(contenu) = contenu else {
+            self.lire(&id, Geste::CodeFaux)?;
+            let reste = TENTATIVES.saturating_sub(rates.saturating_add(1));
+            if reste == 0 {
+                let echec = geste(cx, MessageConv::ProtegeEchec { cible: id })?;
+                self.fil.sortir(None, echec);
+                if let Some(l) = self.fil.changer(&id) {
+                    l.vu = Some(cx.maintenant);
+                    l.non_lu = false;
+                }
+            }
+            return Err(Refus::MauvaisCode { reste });
+        };
+        self.accuser(cx, vec![id])?;
+        let maintenant_ms = cx.t;
+        self.lire(&id, Geste::Ouvert { maintenant_ms })?;
+        Ok(contenu)
+    }
+
+    /// Geste sur un message protégé reçu : le contenu quitte la ligne dès qu'elle n'est plus
+    /// fermée, la ligne quitte le fil une fois lue.
+    fn lire(&mut self, id: &Id, geste: Geste) -> Result<(), Refus> {
+        let Some(Ligne {
+            moi: false,
+            corps:
+                Corps::Protege {
+                    genre,
+                    lecture,
+                    enveloppe,
+                    ..
+                },
+            ..
+        }) = self.fil.changer(id)
+        else {
+            return Err(Refus::Interdit);
+        };
+        *lecture = lecture.suite(*genre, geste);
+        match lecture {
+            Lecture::Ferme { .. } => {}
+            Lecture::Efface => {
+                self.fil.retirer(id);
+            }
+            _ => *enveloppe = None,
+        }
+        Ok(())
+    }
+
+    /// Minuteur de ces messages reçus parti maintenant, dit à l'autre.
+    fn accuser(&mut self, cx: &Cx, ids: Vec<Id>) -> Result<(), Refus> {
+        for ids in ids.chunks(IDS_MAX) {
+            let message = Message::Vu { ids: ids.to_vec() };
+            let vu = enveloppe(neuf()?, cx.maintenant, message).map_err(Refus::Moteur)?;
+            self.fil.sortir(None, ecrire(vu, SEPT_JOURS));
+            for id in ids {
+                if let Some(l) = self.fil.changer(id) {
+                    l.vu = Some(cx.maintenant);
+                    l.non_lu = false;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn vus(&mut self, cx: &Cx, ids: Vec<Id>) {
+        let mut a_dire = Vec::new();
+        for id in ids {
+            let Some(l) = self.fil.ligne(&id) else {
+                continue;
+            };
+            let ferme = matches!(l.corps, Corps::Protege { .. });
+            if !l.moi && l.vu.is_none() && !ferme && !a_dire.contains(&id) {
+                a_dire.push(id);
+            } else if l.non_lu
+                && let Some(l) = self.fil.changer(&id)
+            {
+                l.non_lu = false;
+            }
+        }
+        // Seul l'aléa du système peut manquer : ces messages restent non lus, redits plus tard.
+        let _ = self.accuser(cx, a_dire);
+    }
+
+    fn quitter(&mut self) {
+        let ouvert = |l: &&Ligne| {
+            matches!(&l.corps, Corps::Protege { lecture, .. }
+                if matches!(lecture, Lecture::Ouvert { .. }))
+        };
+        let l = self.fil.lignes.values().filter(ouvert);
+        for id in l.map(|l| l.id).collect::<Vec<_>>() {
+            let _ = self.lire(&id, Geste::Quitte);
+        }
+    }
+
+    /// Tout le fil effacé ; `garder` : mes messages que l'autre n'a pas encore pu recevoir restent.
+    fn nettoyer(&mut self, garder: bool) {
+        let mut ids: Vec<Id> = self.fil.lignes.values().map(|l| l.id).collect();
+        ids.retain(|i| !garder || self.fil.parti(i));
+        ids.retain(|i| {
+            let parti = self.fil.parti(i);
+            self.fil.retirer(i).is_some_and(|l| l.moi) && parti
+        });
+        if !ids.is_empty() {
+            self.fil.sortir(None, Quoi::Oublier { ids, par: None });
+        }
+    }
+
+    fn renvoyer(&mut self, cx: &Cx) -> Result<(), Refus> {
+        let a_renvoyer = |l: &&Ligne| {
+            let garde = matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_));
+            garde && matches!(l.etat, Etat::NonVu | Etat::Echec)
+        };
+        let l = self.fil.lignes.values().filter(a_renvoyer);
+        for id in l.map(|l| l.id).collect::<Vec<_>>() {
+            let (neuf, t) = (neuf()?, cx.maintenant);
+            let l = self.ligne(&id)?;
+            let donnees = match &l.corps {
+                Corps::Texte { x, cite } => enveloppe_texte(neuf, t, x, *cite),
+                Corps::Piece(p) => enveloppe(neuf, t, p.message()),
+                _ => continue,
+            };
+            let donnees = donnees.map_err(Refus::Moteur)?;
+            if let Some(l) = self.fil.retirer(&id) {
+                self.envoyer(cx, neuf, l.corps, donnees, l.minuteur);
+            }
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ messages reçus
+
+    fn recevoir(&mut self, cx: &Cx, donnees: Secret, minuteur: u8) {
+        match decoder_conv(&donnees) {
+            Ok(Some(e)) => self.recevoir_conv(cx, e, donnees, minuteur),
+            Ok(None) => {
+                if let Ok(e) = decoder(&donnees) {
+                    self.recevoir_salon(cx, e.id, e.heure_ms, e.message, minuteur);
+                }
+            }
+            Err(_) => {}
+        }
+    }
+
+    fn arrivee(&mut self, cx: &Cx, id: Id, heure: u64, corps: Corps, minuteur: u8) {
+        if self.fil.par_id.contains_key(&id) || self.fil.passes.contains(&id) {
+            return;
+        }
+        let l = Ligne {
+            id,
+            moi: false,
+            heure: heure.min(cx.maintenant),
+            depuis: cx.maintenant,
+            minuteur,
+            corps,
+            etat: Etat::Recu,
+            modifie: false,
+            vu: None,
+            non_lu: true,
+            ma_reaction: None,
+            sa_reaction: None,
+        };
+        if !l.echue(cx.maintenant) {
+            self.fil.ajouter(l);
+        }
+    }
+
+    fn recevoir_salon(&mut self, cx: &Cx, id: Id, heure: u64, m: Message, minuteur: u8) {
+        let texte = |x, cite| Corps::Texte {
+            x: Zeroizing::new(x),
+            cite,
+        };
+        match m {
+            Message::Texte { x } | Message::Inconnu { x: Some(x), .. } => {
+                self.arrivee(cx, id, heure, texte(x, None), minuteur)
+            }
+            Message::Reponse { cible, x } => {
+                self.arrivee(cx, id, heure, texte(x, Some(cible)), minuteur)
+            }
+            Message::Modif { cible, x } => {
+                let x = Zeroizing::new(x);
+                let modifiable =
+                    |l: &Ligne| !l.moi && l.vu.is_none() && matches!(l.corps, Corps::Texte { .. });
+                if self.fil.ligne(&cible).is_some_and(modifiable)
+                    && let Some(l) = self.fil.changer(&cible)
+                    && let Corps::Texte { x: avant, .. } = &mut l.corps
+                {
+                    *avant = x;
+                    l.modifie = true;
+                }
+            }
+            Message::Reaction { cible, emoji } => {
+                if self.ordinaire(&cible).is_ok()
+                    && !self.fil.passes.contains(&id)
+                    && let Some(l) = self.fil.changer(&cible)
+                {
+                    basculer(&mut l.sa_reaction, &emoji);
+                    self.fil.passe(id);
+                }
+            }
+            Message::Retrait { cible } => {
+                if self.fil.ligne(&cible).is_some() {
+                    self.retirer(&cible);
+                } else if !self.fil.passes.contains(&cible) {
+                    // Retrait arrivé avant son message : celui-ci ne sera pas montré.
+                    self.fil.passe(cible);
+                }
+            }
+            Message::Vu { ids } => {
+                for id in ids {
+                    let attend = |l: &Ligne| l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
+                    if self.fil.ligne(&id).is_some_and(attend)
+                        && let Some(l) = self.fil.changer(&id)
+                    {
+                        l.vu = Some(heure.clamp(l.heure, cx.maintenant.max(l.heure)));
+                    }
+                }
+            }
+            m @ Message::Piece { .. } => {
+                if let Some(p) = piece(m) {
+                    self.arrivee(cx, id, heure, Corps::Piece(Box::new(p)), minuteur);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn recevoir_conv(&mut self, cx: &Cx, e: EnveloppeConv, donnees: Secret, minuteur: u8) {
+        match e.message {
+            MessageConv::Protege {
+                genre,
+                duree_ms,
+                coffre,
+                ..
+            } => {
+                let corps = Corps::Protege {
+                    genre,
+                    duree_ms,
+                    code: matches!(coffre, Coffre::Code { .. }),
+                    lecture: Lecture::NEUF,
+                    enveloppe: Some(donnees),
+                };
+                self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
+            }
+            MessageConv::Question { x } => {
+                let corps = Corps::QuestionRecue {
+                    x: Zeroizing::new(x),
+                    etat: QuestionRecue::Attente,
+                };
+                self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
+            }
+            MessageConv::QuestionReponse { cible, x } => {
+                let x = Zeroizing::new(x);
+                let attend = |l: &Ligne| {
+                    let etat = QuestionPosee::Attente;
+                    matches!(&l.corps, Corps::QuestionPosee { etat: e, .. } if *e == etat)
+                };
+                if self.fil.ligne(&cible).is_some_and(attend)
+                    && let Some(l) = self.fil.changer(&cible)
+                    && let Corps::QuestionPosee { etat, reponse, .. } = &mut l.corps
+                {
+                    (*etat, *reponse) = (etat.reponse(), Some(x));
+                    l.non_lu = true;
+                    self.fil.activite = cx.maintenant;
+                    self.fil.tete_touchee = true;
+                }
+            }
+            MessageConv::QuestionVerdict { cible, accepte } => {
+                if let Some(l) = self.fil.changer(&cible)
+                    && let Corps::QuestionRecue { x, etat } = &mut l.corps
+                {
+                    *etat = etat.verdict(accepte);
+                    if *etat == QuestionRecue::Refusee {
+                        *x = Texte::default();
+                    }
+                }
+            }
+            // Même si le message n'est plus là : l'autre ne fait tomber que sa propre coche.
+            MessageConv::ProtegeEchec { cible } => {
+                self.fil.suspect = true;
+                self.fil.tete_touchee = true;
+                let protege = |l: &Ligne| l.moi && matches!(l.corps, Corps::Protege { .. });
+                if self.fil.ligne(&cible).is_some_and(protege) {
+                    self.retirer(&cible);
+                }
+            }
+            MessageConv::Epingle { cible, pose } => {
+                if pose && self.ordinaire(&cible).is_ok() {
+                    self.fil.epingle_autre = Some((cible, cx.maintenant.saturating_add(JOUR)));
+                } else if !pose {
+                    self.fil.epingle_autre.take_if(|(i, _)| *i == cible);
+                }
+                self.fil.tete_touchee = true;
+            }
+            MessageConv::Nettoyage => self.nettoyer(true),
+        }
+    }
+
+    // ------------------------------------------------------------ temps
+
+    /// Ce qui est échu s'en va.
+    fn echoir(&mut self, cx: &Cx) {
+        let t = cx.maintenant;
+        let maintenant_ms = cx.t;
+        let lu = |l: &Ligne| {
+            matches!(&l.corps, Corps::Protege { lecture, .. }
+                if lecture.reste_ms(maintenant_ms) == Some(0))
+        };
+        let echus = self.fil.lignes.values().filter(|l| lu(l) || l.echue(t));
+        let mut non_vus = Vec::new();
+        for id in echus.map(|l| l.id).collect::<Vec<_>>() {
+            let Some(l) = self.fil.ligne(&id) else {
+                continue;
+            };
+            if lu(l) {
+                let _ = self.lire(&id, Geste::Horloge { maintenant_ms });
+            } else {
+                let non_vu = l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
+                if !non_vu || l.recule(t) {
+                    self.fil.retirer(&id);
+                    continue;
+                }
+                if self.fil.parti(&id) {
+                    non_vus.push(id);
+                }
+                self.fil.sortie.retain(|s| s.cible != Some(id));
+                self.fil.tete_touchee = true;
+                if let Some(l) = self.fil.changer(&id) {
+                    l.etat = Etat::NonVu;
+                    // « Dès lu », message protégé, question : aucune copie n'est gardée.
+                    if l.minuteur == 1 || !matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_))
+                    {
+                        l.corps = Corps::Vide;
+                    }
+                }
+            }
+        }
+        if !non_vus.is_empty() {
+            let (ids, par) = (non_vus, None);
+            self.fil.sortir(None, Quoi::Oublier { ids, par });
+        }
+        let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
+        let fini = |f: &Fil, e: Option<(Id, u64)>| {
+            e.is_some_and(|(i, fin)| {
+                t >= fin || t.saturating_add(JOUR + RECUL) < fin || !ordinaire(f, &i)
+            })
+        };
+        if fini(&self.fil, self.fil.epingle) {
+            self.fil.epingle = None;
+            self.fil.tete_touchee = true;
+        }
+        if fini(&self.fil, self.fil.epingle_autre) {
+            self.fil.epingle_autre = None;
+            self.fil.tete_touchee = true;
+        }
+    }
+
+    /// Prochaine heure (horloge monotone) où quelque chose est à faire.
+    fn reveil(&self, cx: &Cx) -> Option<u64> {
+        let monotone = |fin: u64| cx.t.saturating_add(fin.saturating_sub(cx.maintenant));
+        let ligne = |l: &Ligne| match &l.corps {
+            Corps::Protege {
+                lecture: Lecture::Ouvert { fin_ms: Some(f) },
+                ..
+            } => *f,
+            _ => monotone(l.fin()),
+        };
+        let epingles = [self.fil.epingle, self.fil.epingle_autre];
+        let attente = !self.fil.sortie.is_empty() && self.en_cours.is_none();
+        self.fil
+            .lignes
+            .values()
+            .map(ligne)
+            .chain(epingles.into_iter().flatten().map(|(_, fin)| monotone(fin)))
+            .chain(self.refaire.filter(|a| *a > cx.t))
+            .chain((attente && self.attente > cx.t).then_some(self.attente))
+            .min()
+    }
+}
+
+impl Discussions {
+    /// `compte` : empreinte du compte, écrite dans chaque enregistrement. Un enregistrement
+    /// illisible ou d'un autre compte est effacé.
+    pub fn ouvrir(cx: &Cx, compte: String, l: Vec<Enregistrement>) -> (Self, Vec<Action>) {
+        let mut m = Self {
+            compte,
+            discussions: BTreeMap::new(),
+            ecritures: BTreeMap::new(),
+            effacements: BTreeMap::new(),
+            numero: 0,
+            reveil: None,
+        };
+        let mut out = Vec::new();
+        for e in l {
+            let f = &mut m.discussions.entry(e.ik).or_default().fil;
+            match e.cle {
+                Some(n) if f.lire_ligne(n, &e.octets, &m.compte).is_none() => {
+                    f.touchees.insert(n);
+                }
+                None if f.lire_tete(&e.octets, &m.compte).is_none() => f.tete_touchee = true,
+                _ => {}
+            }
+        }
+        for (ik, d) in &m.discussions {
+            if d.fil.suspect {
+                out.push(Action::Suspect { ik: *ik });
+            }
+        }
+        m.suivre(cx, &mut out);
+        (m, out)
+    }
+
+    pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
+        let mut out = Vec::new();
+        match e {
+            Evenement::Recu {
+                remise,
+                ik,
+                donnees,
+                minuteur,
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                let avant = d.fil.suspect;
+                d.echoir(cx);
+                d.recevoir(cx, donnees, minuteur);
+                d.apres.push(Apres::Remis(remise));
+                if d.fil.suspect && !avant {
+                    out.push(Action::Suspect { ik });
+                }
+            }
+            Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
+            Evenement::Range { ecriture, ok } => self.range(cx, ecriture, ok, &mut out),
+            Evenement::Heure => self.reveil = None,
+            Evenement::Envoyer {
+                demande,
+                ik,
+                quoi,
+                minuteur,
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                let r = d.neuf(cx, quoi, minuteur);
+                d.apres.push(Apres::Reponse(demande, r));
+            }
+            Evenement::Agir {
+                demande,
+                ik,
+                id,
+                acte,
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                let avant = d.fil.suspect;
+                // Un message échu que l'horloge n'a pas encore retiré n'existe plus.
+                d.echoir(cx);
+                let r = d.agir(cx, id, acte).map(|()| None);
+                d.apres.push(Apres::Reponse(demande, r));
+                if d.fil.suspect && !avant {
+                    out.push(Action::Suspect { ik });
+                }
+            }
+            Evenement::Ouvrir {
+                demande,
+                ik,
+                id,
+                code,
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.echoir(cx);
+                let a = match d.ouvrir(cx, id, code) {
+                    Ok(contenu) => Apres::Contenu(demande, id, contenu),
+                    Err(e) => Apres::Reponse(demande, Err(e)),
+                };
+                d.apres.push(a);
+            }
+            Evenement::Vus { ik, ids } => {
+                if let Some(d) = self.discussions.get_mut(&ik) {
+                    d.echoir(cx);
+                    d.vus(cx, ids);
+                }
+            }
+            Evenement::Quitter { ik } => {
+                if let Some(d) = self.discussions.get_mut(&ik) {
+                    d.quitter();
+                }
+            }
+            Evenement::Nettoyer {
+                demande,
+                ik,
+                pour_deux,
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                let ordre = geste(cx, MessageConv::Nettoyage);
+                let r = ordre.map(|ordre| {
+                    d.nettoyer(false);
+                    if pour_deux {
+                        d.fil.sortir(None, ordre);
+                    }
+                    None
+                });
+                d.apres.push(Apres::Reponse(demande, r));
+            }
+            Evenement::Renvoyer { demande, ik } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.echoir(cx);
+                let r = d.renvoyer(cx).map(|()| None);
+                d.apres.push(Apres::Reponse(demande, r));
+            }
+            Evenement::EpinglerDiscussion { demande, ik, pose } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.fil.epinglee = pose;
+                d.fil.tete_touchee = true;
+                d.apres.push(Apres::Reponse(demande, Ok(None)));
+            }
+            Evenement::SuspectNote { ik } => {
+                if let Some(d) = self.discussions.get_mut(&ik) {
+                    d.fil.suspect = false;
+                    d.fil.tete_touchee = true;
+                }
+            }
+            Evenement::Oublier { ik } => {
+                let d = self.discussions.remove(&ik);
+                self.effacements.insert(ik, Err(cx.t));
+                let mut apres: Vec<Apres> = d.into_iter().flat_map(|d| d.apres).collect();
+                self.ecritures.retain(|_, e| {
+                    let garde = e.ik != ik;
+                    if !garde {
+                        apres.append(&mut e.apres);
+                    }
+                    garde
+                });
+                for a in apres {
+                    Self::finir(None, ik, a, &mut out);
+                }
+            }
+        }
+        self.suivre(cx, &mut out);
+        out
+    }
+
+    fn donne(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        resultat: Result<Option<Id>, conversations::Erreur>,
+    ) {
+        use conversations::Erreur as E;
+        let attend = |d: &&mut Discussion| d.en_cours.is_some_and(|(n, _)| n == demande);
+        let Some(d) = self.discussions.values_mut().find(attend) else {
+            return;
+        };
+        let Some((_, n)) = d.en_cours.take() else {
+            return;
+        };
+        if let Err(E::RetourEnCours | E::Rangement | E::Reseau | E::PasMaintenant | E::Arretee(_)) =
+            resultat
+        {
+            d.attente = cx.t + ATTENTE_ENVOI;
+            return;
+        }
+        // Retiré entre-temps : plus rien à noter.
+        let Some(i) = d.fil.sortie.iter().position(|s| s.n == n) else {
+            return;
+        };
+        d.fil.tete_touchee = true;
+        if let Some(s) = d.fil.sortie.remove(i)
+            && matches!(s.quoi, Quoi::Ecrire { message: true, .. })
+            && let Some(l) = s.cible.and_then(|c| d.fil.changer(&c))
+        {
+            l.etat = match resultat {
+                Ok(Some(envoi)) => Etat::Confie(envoi),
+                _ => Etat::Echec,
+            };
+        }
+    }
+
+    // ------------------------------------------------------------ rangement
+
+    /// `d` absente : la discussion a été effacée entre-temps.
+    fn finir(d: Option<&Discussion>, ik: Ik, a: Apres, out: &mut Vec<Action>) {
+        let absent = Err(Refus::Absent);
+        out.push(match a {
+            Apres::Remis(remise) => Action::Remis { remise },
+            Apres::Reponse(demande, r) => Action::Reponse {
+                demande,
+                resultat: if d.is_some() { r } else { absent },
+            },
+            Apres::Contenu(demande, id, contenu) => match d.and_then(|d| d.fil.ligne(&id)) {
+                Some(_) => Action::Contenu {
+                    demande,
+                    ik,
+                    id,
+                    contenu,
+                },
+                None => Action::Reponse {
+                    demande,
+                    resultat: absent,
+                },
+            },
+        });
+    }
+
+    fn range(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
+        if ok && self.effacements.values().any(|e| *e == Ok(ecriture)) {
+            return self.effacements.retain(|_, e| *e != Ok(ecriture));
+        }
+        if let Some(e) = (self.effacements.values_mut()).find(|e| **e == Ok(ecriture)) {
+            *e = Err(cx.t + ATTENTE_RANGEMENT);
+            return;
+        }
+        let Some(e) = self.ecritures.remove(&ecriture) else {
+            return;
+        };
+        let d = self.discussions.get_mut(&e.ik);
+        match d {
+            Some(d) if !ok => {
+                d.fil.touchees.extend(e.lignes);
+                d.fil.tete_touchee |= e.tete.is_some();
+                d.apres.splice(..0, e.apres);
+                d.refaire = Some(cx.t + ATTENTE_RANGEMENT);
+            }
+            d => {
+                let d = d.map(|d| {
+                    d.fil.garde = d.fil.garde.max(e.tete.unwrap_or(0));
+                    &*d
+                });
+                for a in e.apres {
+                    Self::finir(d, e.ik, a, out);
+                }
+            }
+        }
+    }
+
+    /// Après chaque événement : ce qui est échu, puis ce qui a changé à ranger, puis ce qui peut
+    /// partir, puis le réveil.
+    fn suivre(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        for (ik, e) in &mut self.effacements {
+            if matches!(e, Err(a) if *a <= cx.t) {
+                self.numero += 1;
+                *e = Ok(self.numero);
+                let (ecriture, ik) = (self.numero, *ik);
+                out.push(Action::Effacer { ecriture, ik });
+            }
+        }
+        for (ik, d) in &mut self.discussions {
+            d.echoir(cx);
+            let f = &mut d.fil;
+            let a_ranger = f.tete_touchee || !f.touchees.is_empty();
+            if !a_ranger {
+                for a in std::mem::take(&mut d.apres) {
+                    Self::finir(Some(d), *ik, a, out);
+                }
+            } else if d.refaire.is_none_or(|a| a <= cx.t) && !self.effacements.contains_key(ik) {
+                d.refaire = None;
+                self.numero += 1;
+                let lignes: Vec<u64> = std::mem::take(&mut f.touchees).into_iter().collect();
+                let tete = std::mem::take(&mut f.tete_touchee);
+                let mut l: Vec<_> = lignes
+                    .iter()
+                    .map(|n| (Some(*n), f.ranger_ligne(*n, &self.compte)))
+                    .collect();
+                if tete {
+                    l.push((None, f.ranger_tete(&self.compte)));
+                }
+                out.push(Action::Ranger {
+                    ecriture: self.numero,
+                    ik: *ik,
+                    lignes: l,
+                });
+                let e = Ecriture {
+                    ik: *ik,
+                    lignes,
+                    tete: tete.then_some(f.numero),
+                    apres: std::mem::take(&mut d.apres),
+                };
+                self.ecritures.insert(self.numero, e);
+            }
+            let f = &mut d.fil;
+            if d.en_cours.is_none()
+                && d.attente <= cx.t
+                && let Some(s) = f.sortie.front().filter(|s| s.n <= f.garde)
+            {
+                self.numero += 1;
+                let (demande, ik) = (self.numero, *ik);
+                d.en_cours = Some((demande, s.n));
+                f.donne = f.donne.max(s.n);
+                out.push(match s.quoi.clone() {
+                    Quoi::Ecrire {
+                        donnees, minuteur, ..
+                    } => Action::Ecrire {
+                        demande,
+                        ik,
+                        donnees,
+                        minuteur,
+                    },
+                    Quoi::Oublier { ids, par } => Action::Oublier {
+                        demande,
+                        ik,
+                        ids,
+                        par,
+                    },
+                });
+            }
+        }
+        let effacements = self.effacements.values().filter_map(|e| e.err());
+        let discussions = self.discussions.values().filter_map(|d| d.reveil(cx));
+        let a = effacements.chain(discussions).min();
+        if a != self.reveil {
+            self.reveil = a;
+            out.extend(a.map(|a| Action::Reveiller { a }));
+        }
+    }
+
+    // ------------------------------------------------------------ lectures
+
+    /// Discussions, dans l'ordre de la liste (D42-126) : épinglées, puis non lues, puis les
+    /// autres, la plus récente d'abord. Un contact sans aucun message n'y est pas.
+    pub fn liste<'a>(&'a self) -> Vec<Resume<'a>> {
+        let resume = |(ik, d): (&'a Ik, &'a Discussion)| Resume {
+            ik: *ik,
+            epinglee: d.fil.epinglee,
+            non_lus: d.fil.lignes.values().filter(|l| l.non_lu).count(),
+            activite: d.fil.activite,
+            dernier: d.fil.lignes.values().next_back(),
+        };
+        let mut l: Vec<_> = self.discussions.iter().map(resume).collect();
+        l.sort_by_key(|r| (!r.epinglee, r.non_lus == 0, Reverse(r.activite)));
+        l
+    }
+
+    pub(crate) fn avec(&self) -> impl Iterator<Item = &Ik> {
+        self.discussions.keys()
+    }
+
+    /// Messages de la discussion, du plus ancien au plus récent.
+    pub fn fil<'a>(&'a self, ik: &Ik) -> impl DoubleEndedIterator<Item = &'a Ligne> + use<'a> {
+        let d = self.discussions.get(ik).into_iter();
+        d.flat_map(|d| d.fil.lignes.values())
+    }
+
+    pub fn ligne(&self, ik: &Ik, id: &Id) -> Option<&Ligne> {
+        self.discussions.get(ik)?.fil.ligne(id)
+    }
+
+    /// Premier message pas encore vu (D42-128).
+    pub fn premier_non_lu(&self, ik: &Ik) -> Option<&Ligne> {
+        self.fil(ik).find(|l| l.non_lu)
+    }
+
+    /// Message que j'ai épinglé, pour le bandeau.
+    pub fn epingle(&self, ik: &Ik) -> Option<&Ligne> {
+        let f = &self.discussions.get(ik)?.fil;
+        f.ligne(&f.epingle?.0)
+    }
+
+    /// Message que l'autre a épinglé : dit sur la bulle seulement (D42-152).
+    pub fn epingle_autre(&self, ik: &Ik) -> Option<&Ligne> {
+        let f = &self.discussions.get(ik)?.fil;
+        f.ligne(&f.epingle_autre?.0)
+    }
+
+    /// Messages qui contiennent `mot`, sans regarder la casse ni les accents, du plus récent au
+    /// plus ancien, dans une discussion ou dans toutes : textes, noms de fichiers, questions ;
+    /// jamais un message protégé ni un message déjà effacé.
+    pub fn chercher(&self, dans: Option<&Ik>, mot: &str) -> Vec<(Ik, Id)> {
+        let mot = cle_recherche(mot.trim());
+        if mot.is_empty() {
+            return Vec::new();
+        }
+        let trouve = |l: &&Ligne| {
+            let x = match &l.corps {
+                Corps::Texte { x, .. }
+                | Corps::QuestionPosee { x, .. }
+                | Corps::QuestionRecue { x, .. } => x,
+                Corps::Piece(p) => &p.nom,
+                Corps::Protege { .. } | Corps::Vide => return false,
+            };
+            l.etat != Etat::NonVu && Zeroizing::new(cle_recherche(x)).contains(&mot)
+        };
+        let l = self.discussions.iter();
+        let l = l.filter(|(ik, _)| dans.is_none_or(|d| d == *ik));
+        let mut l: Vec<_> = l
+            .flat_map(|(ik, d)| d.fil.lignes.values().filter(trouve).map(|l| (*ik, l)))
+            .collect();
+        l.sort_by_key(|(_, l)| Reverse(l.depuis));
+        l.into_iter().map(|(ik, l)| (ik, l.id)).collect()
+    }
+}

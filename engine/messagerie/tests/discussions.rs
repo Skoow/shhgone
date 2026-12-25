@@ -1,0 +1,1306 @@
+//! Discussions (`src/discussions.rs`) : deux téléphones qui s'écrivent, chacun avec son disque ;
+//! les conversations sont remplacées par une file. À chaque envoi, le test vérifie qu'il est déjà
+//! sur le disque (« gardé avant envoyé ») ; les messages hostiles sont écrits à la main.
+use serde_json::Value;
+use shhdrop_core::encoding::unb64u;
+use shhdrop_messagerie::conversations::{self, Cx};
+use shhdrop_messagerie::discussions::*;
+use shhdrop_messagerie::protocole::Id;
+use shhdrop_messagerie::{Ik, Secret};
+use shhdrop_salon::{
+    Coffre, Contenu, Enveloppe, EnveloppeConv, Genre, Graine, Lecture, Message, MessageConv,
+    QuestionPosee, QuestionRecue, Regle, SortePiece, decoder, decoder_conv, encoder, encoder_conv,
+};
+use std::collections::{BTreeMap, VecDeque};
+use zeroize::Zeroizing;
+
+const A: usize = 0;
+const B: usize = 1;
+const T0: u64 = 1_800_000_000_000;
+const MIN: u64 = 60_000;
+const HEURE: u64 = 60 * MIN;
+const JOUR: u64 = 24 * HEURE;
+const DES_LU: u8 = 1;
+const UNE_HEURE: u8 = 3;
+const SEPT_JOURS: u8 = 5;
+
+type Fin = Result<Option<Id>, Refus>;
+
+struct Tel {
+    m: Discussions,
+    disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    reponses: BTreeMap<u64, Fin>,
+    contenus: BTreeMap<u64, Contenu>,
+    suspects: usize,
+    remis: Vec<u64>,
+    /// Tout ce qui est parti vers les conversations.
+    partis: Vec<Vec<u8>>,
+    oublies: Vec<(Vec<Id>, Option<Secret>)>,
+    reveil: Option<u64>,
+    /// Prochains rangements ratés.
+    rates: usize,
+    /// Rangements gardés sans réponse ni écriture.
+    tenus: Option<Vec<Action>>,
+    /// Réponse des conversations à chaque envoi, à la place de l'accord.
+    refus: Option<conversations::Erreur>,
+}
+
+struct Monde {
+    t: u64,
+    /// Écart de l'horloge des appareils avec l'horloge monotone.
+    ecart: i64,
+    tels: [Tel; 2],
+    file: VecDeque<(usize, Evenement)>,
+    numero: u64,
+    /// Ce qui part n'arrive pas.
+    coupe: bool,
+}
+
+fn ik(i: usize) -> Ik {
+    [i as u8 + 1; 32]
+}
+
+/// Chaque chaîne de `v`, telle quelle et décodée si elle est en base64url.
+fn contient(v: &Value, quoi: &str) -> bool {
+    match v {
+        Value::String(s) => {
+            let lue = unb64u(s).unwrap_or_default();
+            s.contains(quoi) || String::from_utf8_lossy(&lue).contains(quoi)
+        }
+        Value::Array(l) => l.iter().any(|v| contient(v, quoi)),
+        Value::Object(o) => o.values().any(|v| contient(v, quoi)),
+        _ => false,
+    }
+}
+
+fn texte(x: &str) -> Texte {
+    Zeroizing::new(x.to_owned())
+}
+
+fn tel(cx: &Cx, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, Vec<Action>) {
+    let l = disque.iter().map(|((ik, cle), o)| Enregistrement {
+        ik: *ik,
+        cle: *cle,
+        octets: Secret::new(o.clone()),
+    });
+    let (m, actions) = Discussions::ouvrir(cx, "compte".into(), l.collect());
+    let t = Tel {
+        m,
+        disque,
+        reponses: BTreeMap::new(),
+        contenus: BTreeMap::new(),
+        suspects: 0,
+        remis: vec![],
+        partis: vec![],
+        oublies: vec![],
+        reveil: None,
+        rates: 0,
+        tenus: None,
+        refus: None,
+    };
+    (t, actions)
+}
+
+impl Monde {
+    fn nouveau() -> Self {
+        let cx = Cx {
+            t: 0,
+            maintenant: T0,
+            alea: 0,
+        };
+        let neuf = || tel(&cx, BTreeMap::new()).0;
+        Self {
+            t: 0,
+            ecart: T0 as i64,
+            tels: [neuf(), neuf()],
+            file: VecDeque::new(),
+            numero: 0,
+            coupe: false,
+        }
+    }
+
+    fn cx(&self) -> Cx {
+        Cx {
+            t: self.t,
+            maintenant: self.t.checked_add_signed(self.ecart).unwrap(),
+            alea: 0,
+        }
+    }
+
+    fn faire(&mut self, i: usize, actions: Vec<Action>) {
+        for a in actions {
+            let x = &mut self.tels[i];
+            match a {
+                Action::Ranger { .. } | Action::Effacer { .. } if x.tenus.is_some() => {
+                    x.tenus.as_mut().unwrap().push(a);
+                }
+                Action::Ranger {
+                    ecriture,
+                    ik,
+                    lignes,
+                } => {
+                    let ok = x.rates == 0;
+                    x.rates = x.rates.saturating_sub(1);
+                    for (cle, o) in lignes.into_iter().filter(|_| ok) {
+                        match o {
+                            Some(o) => x.disque.insert((ik, cle), o.to_vec()),
+                            None => x.disque.remove(&(ik, cle)),
+                        };
+                    }
+                    self.file.push_back((i, Evenement::Range { ecriture, ok }));
+                }
+                Action::Effacer { ecriture, ik } => {
+                    let ok = x.rates == 0;
+                    x.rates = x.rates.saturating_sub(1);
+                    if ok {
+                        x.disque.retain(|(k, _), _| *k != ik);
+                    }
+                    self.file.push_back((i, Evenement::Range { ecriture, ok }));
+                }
+                Action::Ecrire {
+                    demande,
+                    ik: a,
+                    donnees,
+                    minuteur,
+                } => {
+                    assert_eq!(a, ik(1 - i));
+                    let tete: Value = serde_json::from_slice(&x.disque[&(a, None)]).unwrap();
+                    let brut = String::from_utf8(donnees.to_vec()).unwrap();
+                    assert!(contient(&tete, &brut), "envoyé avant d'être gardé");
+                    let resultat = match x.refus {
+                        Some(e) => Err(e),
+                        None => Ok(Some([9; 16])),
+                    };
+                    if resultat.is_ok() {
+                        x.partis.push(donnees.to_vec());
+                        if !self.coupe {
+                            self.recu(1 - i, donnees.to_vec(), minuteur);
+                        }
+                    }
+                    let e = Evenement::Donne { demande, resultat };
+                    self.file.push_back((i, e));
+                }
+                Action::Oublier {
+                    demande, ids, par, ..
+                } => {
+                    x.oublies.push((ids, par));
+                    let resultat = Ok(None);
+                    let e = Evenement::Donne { demande, resultat };
+                    self.file.push_back((i, e));
+                }
+                Action::Remis { remise } => x.remis.push(remise),
+                Action::Reponse { demande, resultat } => {
+                    assert!(x.reponses.insert(demande, resultat).is_none());
+                }
+                Action::Contenu {
+                    demande, contenu, ..
+                } => {
+                    x.contenus.insert(demande, contenu);
+                }
+                Action::Suspect { .. } => x.suspects += 1,
+                Action::Reveiller { a } => x.reveil = Some(a),
+            }
+        }
+    }
+
+    fn recu(&mut self, i: usize, donnees: Vec<u8>, minuteur: u8) {
+        self.numero += 1;
+        let e = Evenement::Recu {
+            remise: self.numero,
+            ik: ik(1 - i),
+            donnees: Secret::new(donnees),
+            minuteur,
+        };
+        self.file.push_back((i, e));
+    }
+
+    fn tourner(&mut self) {
+        while let Some((i, e)) = self.file.pop_front() {
+            let cx = self.cx();
+            let l = self.tels[i].m.traiter(&cx, e);
+            self.faire(i, l);
+        }
+    }
+
+    fn ev(&mut self, i: usize, e: Evenement) {
+        self.file.push_back((i, e));
+        self.tourner();
+    }
+
+    fn demander(&mut self, i: usize, e: impl FnOnce(u64, Ik) -> Evenement) -> u64 {
+        self.numero += 1;
+        let n = self.numero;
+        self.ev(i, e(n, ik(1 - i)));
+        n
+    }
+
+    fn fin(&mut self, i: usize, e: impl FnOnce(u64, Ik) -> Evenement) -> Fin {
+        let n = self.demander(i, e);
+        self.tels[i].reponses[&n]
+    }
+
+    fn envoyer(&mut self, i: usize, quoi: Neuf, minuteur: u8) -> Fin {
+        self.fin(i, |demande, ik| Evenement::Envoyer {
+            demande,
+            ik,
+            quoi,
+            minuteur,
+        })
+    }
+
+    fn dire(&mut self, i: usize, x: &str, minuteur: u8) -> Id {
+        let quoi = Neuf::Texte {
+            x: texte(x),
+            cite: None,
+        };
+        self.envoyer(i, quoi, minuteur).unwrap().unwrap()
+    }
+
+    fn agir(&mut self, i: usize, id: Id, acte: Acte) -> Fin {
+        self.fin(i, |demande, ik| Evenement::Agir {
+            demande,
+            ik,
+            id,
+            acte,
+        })
+    }
+
+    fn vus(&mut self, i: usize, ids: &[Id]) {
+        let ids = ids.to_vec();
+        self.ev(i, Evenement::Vus { ik: ik(1 - i), ids });
+    }
+
+    fn ouvrir(&mut self, i: usize, id: Id, code: Option<&str>) -> Result<Contenu, Refus> {
+        let n = self.demander(i, |demande, ik| Evenement::Ouvrir {
+            demande,
+            ik,
+            id,
+            code: code.map(texte),
+        });
+        let x = &mut self.tels[i];
+        match x.contenus.remove(&n) {
+            Some(c) => Ok(c),
+            None => Err(x.reponses[&n].unwrap_err()),
+        }
+    }
+
+    /// Message écrit à la main, reçu par `i`.
+    fn hostile(&mut self, i: usize, id: Id, message: Message) {
+        self.hostile_a(i, id, T0 + self.t, message, UNE_HEURE);
+    }
+
+    fn hostile_a(&mut self, i: usize, id: Id, heure_ms: u64, message: Message, minuteur: u8) {
+        let e = Enveloppe {
+            id,
+            heure_ms,
+            regle: Regle::Desactive,
+            message,
+        };
+        self.recu(i, encoder(&e).unwrap().to_vec(), minuteur);
+        self.tourner();
+    }
+
+    fn hostile_conv(&mut self, i: usize, id: Id, message: MessageConv) {
+        let e = EnveloppeConv {
+            id,
+            heure_ms: T0 + self.t,
+            regle: Regle::Desactive,
+            message,
+        };
+        self.recu(i, encoder_conv(&e).unwrap().to_vec(), UNE_HEURE);
+        self.tourner();
+    }
+
+    fn avancer(&mut self, ms: u64) {
+        let fin = self.t + ms;
+        for _ in 0..10_000 {
+            let echu = |i: usize| self.tels[i].reveil.filter(|a| *a <= fin).map(|a| (a, i));
+            let Some((a, i)) = [A, B].into_iter().filter_map(echu).min() else {
+                self.t = fin;
+                return;
+            };
+            self.t = self.t.max(a);
+            self.tels[i].reveil = None;
+            self.ev(i, Evenement::Heure);
+        }
+        panic!("réveils sans fin");
+    }
+
+    /// L'app est tuée, puis relancée sur son disque.
+    fn relancer(&mut self, i: usize) {
+        self.file.retain(|(j, _)| *j != i);
+        let disque = std::mem::take(&mut self.tels[i].disque);
+        let (t, actions) = tel(&self.cx(), disque);
+        let refus = self.tels[i].refus;
+        self.tels[i] = Tel { refus, ..t };
+        self.faire(i, actions);
+        self.tourner();
+    }
+
+    fn ligne(&self, i: usize, id: &Id) -> Option<&Ligne> {
+        self.tels[i].m.ligne(&ik(1 - i), id)
+    }
+
+    fn textes(&self, i: usize) -> Vec<&str> {
+        let l = self.tels[i].m.fil(&ik(1 - i));
+        l.map(|l| match &l.corps {
+            Corps::Texte { x, .. } => x.as_str(),
+            _ => "-",
+        })
+        .collect()
+    }
+
+    fn sur_disque(&self, i: usize, quoi: &str) -> bool {
+        let mut l = self.tels[i].disque.values();
+        l.any(|o| contient(&serde_json::from_slice(o).unwrap(), quoi))
+    }
+
+    fn proteger(&mut self, i: usize, x: &str, code: Option<&str>) -> Id {
+        let quoi = Neuf::Protege {
+            genre: Genre::Texte,
+            duree_ms: None,
+            contenu: Contenu::Texte { x: texte(x) },
+            code: code.map(texte),
+            secours: "Message protégé".into(),
+        };
+        self.envoyer(i, quoi, UNE_HEURE).unwrap().unwrap()
+    }
+}
+
+fn est_texte(c: Result<Contenu, Refus>, attendu: &str) {
+    let Ok(Contenu::Texte { x }) = c else {
+        panic!("pas de contenu : {c:?}")
+    };
+    assert_eq!(x.as_str(), attendu);
+}
+
+fn une_piece(nom: &str) -> Piece {
+    Piece {
+        r: Graine::new([3; 32]),
+        piece: [4; 16],
+        palier: 16,
+        nom: texte(nom),
+        mime: "image/jpeg".into(),
+        taille: 1234,
+        sorte: SortePiece::Image,
+        duree_ms: None,
+    }
+}
+
+// ------------------------------------------------------------------ fil, lu, minuteurs
+
+#[test]
+fn echange_dans_l_ordre_jusqu_a_l_effacement() {
+    let mut m = Monde::nouveau();
+    let un = m.dire(A, "  un  ", UNE_HEURE);
+    let deux = m.dire(B, "deux", UNE_HEURE);
+    for i in [A, B] {
+        assert_eq!(m.textes(i), ["un", "deux"]);
+    }
+    assert_eq!(m.ligne(A, &un).unwrap().etat, Etat::Confie([9; 16]));
+    assert_eq!(m.ligne(B, &un).unwrap().etat, Etat::Recu);
+    // Jamais ouvert : le minuteur ne part pas.
+    m.avancer(2 * HEURE);
+    m.vus(B, &[un]);
+    let vu = Some(T0 + 2 * HEURE);
+    assert_eq!([A, B].map(|i| m.ligne(i, &un).unwrap().vu), [vu, vu]);
+    m.avancer(HEURE - 1);
+    assert_eq!([A, B].map(|i| m.textes(i).len()), [2, 2]);
+    m.avancer(1);
+    // Effacé au même moment des deux écrans et des deux disques.
+    for i in [A, B] {
+        assert_eq!(m.textes(i), ["deux"]);
+        assert!(m.ligne(i, &un).is_none() && !m.sur_disque(i, "\"un\""));
+    }
+    assert!(m.ligne(A, &deux).unwrap().vu.is_none());
+}
+
+#[test]
+fn des_lu_trente_secondes_apres_la_lecture() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "vite", DES_LU);
+    m.vus(B, &[id]);
+    m.avancer(29_999);
+    assert!([A, B].iter().all(|i| m.ligne(*i, &id).is_some()));
+    m.avancer(1);
+    assert!([A, B].iter().all(|i| m.ligne(*i, &id).is_none()));
+    assert!(!m.sur_disque(A, "vite") && !m.sur_disque(B, "vite"));
+}
+
+/// Le minuteur de 7 jours, vu le sixième jour, n'allonge pas la vie du message.
+#[test]
+fn jamais_plus_de_sept_jours() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "long", SEPT_JOURS);
+    m.avancer(6 * JOUR);
+    m.vus(B, &[id]);
+    m.avancer(JOUR - 1);
+    assert!([A, B].iter().all(|i| m.ligne(*i, &id).is_some()));
+    m.avancer(1);
+    assert!([A, B].iter().all(|i| m.ligne(*i, &id).is_none()));
+}
+
+/// L'heure d'un message ou d'un accusé est dite par l'autre : elle est bornée.
+#[test]
+fn heures_menteuses_bornees() {
+    let mut m = Monde::nouveau();
+    m.avancer(HEURE);
+    let t = T0 + HEURE;
+    // Daté du futur : arrivé maintenant, il part dans 7 jours au plus.
+    let futur = Message::Texte { x: "futur".into() };
+    m.hostile_a(A, [1; 16], t + 30 * JOUR, futur, 6);
+    assert_eq!(m.ligne(A, &[1; 16]).unwrap().heure, t);
+    // Déjà vieux de 7 jours : pas montré.
+    let vieux = Message::Texte { x: "vieux".into() };
+    m.hostile_a(A, [2; 16], t - 7 * JOUR, vieux, 5);
+    assert_eq!(m.textes(A), ["futur"]);
+    // Lu « dans dix jours » : compté depuis maintenant ; « avant l'envoi » : depuis l'envoi.
+    m.coupe = true;
+    let (x, y) = (m.dire(A, "x", UNE_HEURE), m.dire(A, "y", UNE_HEURE));
+    m.avancer(MIN);
+    let vu = |id| Message::Vu { ids: vec![id] };
+    m.hostile_a(A, [3; 16], t + 10 * JOUR, vu(x), 5);
+    m.hostile_a(A, [4; 16], 0, vu(y), 5);
+    assert_eq!(m.ligne(A, &x).unwrap().vu, Some(t + MIN));
+    assert_eq!(m.ligne(A, &y).unwrap().vu, Some(t));
+    // Un second accusé ne repousse rien.
+    m.avancer(MIN);
+    m.hostile_a(A, [5; 16], t + 2 * MIN, vu(x), 5);
+    assert_eq!(m.ligne(A, &x).unwrap().vu, Some(t + MIN));
+    m.avancer(7 * JOUR);
+    assert!(m.tels[A].m.fil(&ik(B)).next().is_none());
+}
+
+/// Pas vu en 7 jours : gardé 24 h de plus chez l'expéditeur seulement, pour « Renvoyer ».
+#[test]
+fn non_vus_renvoyes_ou_effaces() {
+    let mut m = Monde::nouveau();
+    let texte_long = m.dire(A, "renvoie-moi", SEPT_JOURS);
+    let des_lu = m.dire(A, "sans copie", DES_LU);
+    m.agir(A, texte_long, Acte::Epingler(true)).unwrap();
+    m.avancer(7 * JOUR);
+    assert!(m.textes(B).is_empty() && !m.sur_disque(B, "renvoie-moi"));
+    for id in [texte_long, des_lu] {
+        assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::NonVu);
+    }
+    assert!(m.ligne(A, &des_lu).unwrap().corps == Corps::Vide);
+    // La boîte d'envoi lâche aussi les siennes.
+    let oublies = [(vec![texte_long, des_lu], None)];
+    assert_eq!(m.tels[A].oublies, oublies);
+    assert!(!m.sur_disque(A, "sans copie") && m.sur_disque(A, "renvoie-moi"));
+    // Plus un message : ni geste, ni recherche, ni épingle, ni accusé tardif.
+    let refus = m.agir(A, texte_long, Acte::Reagir("👍".into()));
+    assert_eq!(refus, Err(Refus::Interdit));
+    assert!(m.tels[A].m.chercher(None, "renvoie").is_empty());
+    assert!(m.tels[A].m.epingle(&ik(B)).is_none());
+    let ids = vec![texte_long];
+    m.hostile(A, [1; 16], Message::Vu { ids });
+    assert_eq!(m.ligne(A, &texte_long).unwrap().vu, None);
+
+    let r = m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik });
+    assert_eq!(r, Ok(None));
+    assert_eq!(m.textes(B), ["renvoie-moi"]);
+    assert!(m.ligne(A, &texte_long).is_none());
+    // Sans « Renvoyer », tout part 24 h après.
+    m.avancer(JOUR);
+    assert_eq!(m.textes(A), ["renvoie-moi"]);
+    m.avancer(7 * JOUR);
+    assert!(m.textes(A).is_empty() && !m.sur_disque(A, "renvoie-moi"));
+}
+
+#[test]
+fn horloge_reculee_de_plus_de_cinq_minutes() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "horloge", SEPT_JOURS);
+    m.ecart -= 5 * MIN as i64;
+    m.ev(B, Evenement::Heure);
+    assert!(m.ligne(B, &id).is_some());
+    m.ecart -= 1;
+    m.ev(B, Evenement::Heure);
+    assert!(m.ligne(B, &id).is_none() && !m.sur_disque(B, "horloge"));
+}
+
+// ------------------------------------------------------------------ gestes
+
+#[test]
+fn repondre_et_reagir() {
+    let mut m = Monde::nouveau();
+    let un = m.dire(A, "question ?", UNE_HEURE);
+    let quoi = Neuf::Texte {
+        x: texte("réponse"),
+        cite: Some(un),
+    };
+    let deux = m.envoyer(B, quoi, UNE_HEURE).unwrap().unwrap();
+    let Corps::Texte { cite, .. } = &m.ligne(A, &deux).unwrap().corps else {
+        panic!()
+    };
+    assert_eq!(*cite, Some(un));
+
+    let reactions = |m: &Monde, i: usize| {
+        let l = m.ligne(i, &un).unwrap();
+        (l.ma_reaction.clone(), l.sa_reaction.clone())
+    };
+    let (pouce, coeur) = (Some("👍".to_owned()), Some("❤️".to_owned()));
+    m.agir(B, un, Acte::Reagir("👍".into())).unwrap();
+    m.agir(A, un, Acte::Reagir("👍".into())).unwrap();
+    // Une seule par personne : la suivante remplace, la même retire.
+    m.agir(B, un, Acte::Reagir("❤️".into())).unwrap();
+    assert_eq!(reactions(&m, B), (coeur.clone(), pouce.clone()));
+    assert_eq!(reactions(&m, A), (pouce.clone(), coeur));
+    m.agir(B, un, Acte::Reagir("❤️".into())).unwrap();
+    assert_eq!(reactions(&m, A), (pouce, None));
+    let refus = m.agir(B, un, Acte::Reagir("pas un émoji".into()));
+    assert!(matches!(refus, Err(Refus::Moteur(_))));
+}
+
+#[test]
+fn modifier_tant_que_l_autre_n_a_pas_vu() {
+    let mut m = Monde::nouveau();
+    let id = m.dire(A, "avant", UNE_HEURE);
+    m.agir(A, id, Acte::Modifier(texte("après"))).unwrap();
+    for i in [A, B] {
+        assert_eq!(m.textes(i), ["après"]);
+        assert!(m.ligne(i, &id).unwrap().modifie && !m.sur_disque(i, "avant"));
+    }
+    // La copie gardée pour un renvoi porte le nouveau texte, sous le même identifiant.
+    let (ids, par) = m.tels[A].oublies.last().unwrap();
+    assert_eq!(ids, &[id]);
+    let par = decoder(par.as_ref().unwrap()).unwrap();
+    assert_eq!(
+        (par.id, par.message),
+        (id, Message::Texte { x: "après".into() })
+    );
+
+    let refus = m.agir(B, id, Acte::Modifier(texte("pas à moi")));
+    assert_eq!(refus, Err(Refus::Interdit));
+    m.vus(B, &[id]);
+    let refus = m.agir(A, id, Acte::Modifier(texte("trop tard")));
+    assert_eq!(refus, Err(Refus::Interdit));
+    // Une app modifiée l'envoie quand même : rien ne change chez celui qui a lu.
+    let x = "trop tard".to_owned();
+    m.hostile(B, [1; 16], Message::Modif { cible: id, x });
+    assert_eq!(m.textes(B), ["après"]);
+}
+
+#[test]
+fn supprimer_pour_moi_ou_pour_les_deux() {
+    let mut m = Monde::nouveau();
+    let [un, deux, trois] = ["un", "deux", "trois"].map(|x| m.dire(A, x, UNE_HEURE));
+    let supprimer = |pour_deux| Acte::Supprimer { pour_deux };
+    m.agir(B, un, supprimer(false)).unwrap();
+    assert_eq!((m.textes(A).len(), m.textes(B).len()), (3, 2));
+    // Le destinataire aussi peut supprimer pour les deux.
+    m.agir(B, deux, supprimer(true)).unwrap();
+    assert_eq!(
+        (m.textes(A), m.textes(B)),
+        (vec!["un", "trois"], vec!["trois"])
+    );
+    m.agir(A, trois, supprimer(true)).unwrap();
+    assert_eq!((m.textes(A), m.textes(B).len()), (vec!["un"], 0));
+    // Les copies de mes messages quittent aussi la boîte d'envoi, le retrait non.
+    let oublies: Vec<Id> = m.tels[A].oublies.iter().flat_map(|o| o.0.clone()).collect();
+    assert_eq!(oublies, [deux, trois]);
+    assert!(!m.sur_disque(A, "deux") && !m.sur_disque(A, "trois") && !m.sur_disque(B, "un"));
+    assert_eq!(m.agir(A, trois, supprimer(true)), Err(Refus::Absent));
+    m.relancer(B);
+    assert!(m.textes(B).is_empty());
+}
+
+/// Supprimé ou modifié avant d'être pris par la boîte d'envoi : l'autre n'en sait rien.
+#[test]
+fn supprime_ou_modifie_avant_de_partir() {
+    let mut m = Monde::nouveau();
+    m.tels[A].refus = Some(conversations::Erreur::RetourEnCours);
+    let premier = m.dire(A, "premier", UNE_HEURE);
+    let jamais = m.dire(A, "jamais parti", UNE_HEURE);
+    let brouillon = m.dire(A, "brouillon", UNE_HEURE);
+    m.agir(A, jamais, Acte::Supprimer { pour_deux: true })
+        .unwrap();
+    m.agir(A, brouillon, Acte::Modifier(texte("propre")))
+        .unwrap();
+    assert!(!m.sur_disque(A, "jamais parti") && !m.sur_disque(A, "brouillon"));
+    assert_eq!(m.ligne(A, &premier).unwrap().etat, Etat::Attente);
+    m.tels[A].refus = None;
+    m.avancer(MIN);
+    assert_eq!(m.textes(B), ["premier", "propre"]);
+    assert_eq!((m.tels[A].partis.len(), m.tels[A].oublies.len()), (2, 0));
+}
+
+#[test]
+fn epingler_un_jour_sans_prolonger() {
+    let mut m = Monde::nouveau();
+    let [un, deux] = ["un", "deux"].map(|x| m.dire(A, x, UNE_HEURE));
+    m.agir(B, un, Acte::Epingler(true)).unwrap();
+    let epingles = |m: &Monde| {
+        let id = |l: Option<&Ligne>| l.map(|l| l.id);
+        let (a, b) = (&m.tels[A].m, &m.tels[B].m);
+        // Le bandeau chez B seulement ; A le voit sur la bulle.
+        assert_eq!(
+            (a.epingle(&ik(B)), b.epingle_autre(&ik(A))).0.map(|l| l.id),
+            None
+        );
+        (id(b.epingle(&ik(A))), id(a.epingle_autre(&ik(B))))
+    };
+    assert_eq!(epingles(&m), (Some(un), Some(un)));
+    // Un seul à la fois.
+    m.agir(B, deux, Acte::Epingler(true)).unwrap();
+    m.agir(B, un, Acte::Epingler(false)).unwrap();
+    assert_eq!(epingles(&m), (Some(deux), Some(deux)));
+    m.agir(B, deux, Acte::Epingler(false)).unwrap();
+    assert_eq!(epingles(&m), (None, None));
+    m.agir(B, deux, Acte::Epingler(true)).unwrap();
+    m.avancer(JOUR - 1);
+    assert_eq!(epingles(&m), (Some(deux), Some(deux)));
+    m.avancer(1);
+    assert_eq!(epingles(&m), (None, None));
+    // Épinglé puis lu : il s'efface à son heure.
+    m.agir(B, deux, Acte::Epingler(true)).unwrap();
+    m.vus(B, &[deux]);
+    m.avancer(HEURE);
+    assert!(m.ligne(B, &deux).is_none() && m.ligne(A, &deux).is_none());
+    assert_eq!(epingles(&m), (None, None));
+}
+
+/// L'autre ne touche que ce qu'il a le droit de toucher ; un identifiant déjà vu, une cible
+/// absente ou effacée ne font rien.
+#[test]
+fn messages_hostiles_sans_effet() {
+    let mut m = Monde::nouveau();
+    let a_moi = m.dire(A, "à moi", UNE_HEURE);
+    let x = || "remplacé".to_owned();
+    // Modifier mon message ; reprendre son identifiant ; accuser son propre message.
+    m.hostile(
+        A,
+        [1; 16],
+        Message::Modif {
+            cible: a_moi,
+            x: x(),
+        },
+    );
+    m.hostile(A, a_moi, Message::Texte { x: x() });
+    m.hostile(A, [2; 16], Message::Texte { x: "de lui".into() });
+    m.hostile(A, [2; 16], Message::Texte { x: x() });
+    m.hostile(A, [3; 16], Message::Vu { ids: vec![[2; 16]] });
+    assert_eq!(m.textes(A), ["à moi", "de lui"]);
+    assert_eq!(m.ligne(A, &[2; 16]).unwrap().vu, None);
+    // Cibles absentes.
+    let cible = [77; 16];
+    m.hostile(A, [4; 16], Message::Modif { cible, x: x() });
+    let emoji = "👍".to_owned();
+    m.hostile(
+        A,
+        [5; 16],
+        Message::Reaction {
+            cible,
+            emoji: emoji.clone(),
+        },
+    );
+    m.hostile_conv(A, [6; 16], MessageConv::Epingle { cible, pose: true });
+    m.hostile_conv(
+        A,
+        [7; 16],
+        MessageConv::QuestionVerdict {
+            cible,
+            accepte: false,
+        },
+    );
+    let rep = MessageConv::QuestionReponse {
+        cible: a_moi,
+        x: x(),
+    };
+    m.hostile_conv(A, [8; 16], rep);
+    assert_eq!(m.textes(A), ["à moi", "de lui"]);
+    assert!(!m.sur_disque(A, "remplacé"));
+    // Retrait arrivé avant son message : il ne sera pas montré.
+    m.hostile(A, [9; 16], Message::Retrait { cible });
+    m.hostile(A, cible, Message::Texte { x: x() });
+    assert_eq!(m.textes(A).len(), 2);
+    // Même réaction remise deux fois (app arrêtée entre deux) : comptée une fois.
+    for _ in 0..2 {
+        let emoji = emoji.clone();
+        m.hostile(
+            A,
+            [10; 16],
+            Message::Reaction {
+                cible: a_moi,
+                emoji,
+            },
+        );
+    }
+    assert_eq!(m.ligne(A, &a_moi).unwrap().sa_reaction, Some(emoji));
+    // Illisible : accusé quand même, sinon il reviendrait sans fin.
+    let avant = m.tels[A].remis.len();
+    m.recu(A, b"{".to_vec(), 3);
+    m.recu(A, vec![0xFF; 5000], 3);
+    m.tourner();
+    assert_eq!(m.tels[A].remis.len(), avant + 2);
+    // Version plus récente : son texte de secours, comme un texte.
+    let futur =
+        r#"{"v":3,"id":"CwsLCwsLCwsLCwsLCwsLCw","t":1,"e":0,"k":"sondage","x":"Un sondage"}"#;
+    m.recu(
+        A,
+        futur
+            .replace("\"t\":1", &format!("\"t\":{T0}"))
+            .into_bytes(),
+        3,
+    );
+    m.tourner();
+    assert_eq!(m.textes(A)[2], "Un sondage");
+}
+
+/// Une avalanche de messages ne chasse que les messages de celui qui l'envoie.
+#[test]
+fn avalanche_bornee() {
+    let mut m = Monde::nouveau();
+    m.coupe = true;
+    m.dire(A, "à garder", SEPT_JOURS);
+    for n in 0..LIGNES_MAX as u32 + 3 {
+        let mut id = [0; 16];
+        id[..4].copy_from_slice(&n.to_be_bytes());
+        m.hostile(A, id, Message::Texte { x: n.to_string() });
+    }
+    let l = m.textes(A);
+    assert_eq!(l.len(), LIGNES_MAX + 1);
+    assert_eq!((l[0], l[1]), ("à garder", "3"));
+    assert_eq!(m.tels[A].disque.len(), LIGNES_MAX + 2);
+}
+
+// ------------------------------------------------------------------ non-lus, liste, recherche
+
+#[test]
+fn non_lus_et_ordre_de_la_liste() {
+    let mut m = Monde::nouveau();
+    let l: Vec<Id> = (0..60)
+        .map(|n| m.dire(A, &n.to_string(), SEPT_JOURS))
+        .collect();
+    let non_lus = |m: &Monde| {
+        let d = &m.tels[B].m;
+        let premier = d.premier_non_lu(&ik(A)).map(|l| l.id);
+        (d.liste()[0].non_lus, premier)
+    };
+    assert_eq!(non_lus(&m), (60, Some(l[0])));
+    m.vus(B, &l[..1]);
+    assert_eq!(non_lus(&m), (59, Some(l[1])));
+    let avant = m.tels[B].partis.len();
+    m.vus(B, &l);
+    m.vus(B, &l);
+    assert_eq!(non_lus(&m), (0, None));
+    // 59 accusés en deux messages (50 au plus chacun), une seule fois.
+    assert_eq!(m.tels[B].partis.len() - avant, 2);
+    assert!(l.iter().all(|id| m.ligne(A, id).unwrap().vu.is_some()));
+
+    // Quatre discussions : épinglée, puis non lues, puis les autres, la plus récente d'abord.
+    let recu = |m: &mut Monde, de: u8, lu: bool| {
+        m.avancer(MIN);
+        let e = Enveloppe {
+            id: [de; 16],
+            heure_ms: T0 + m.t,
+            regle: Regle::Desactive,
+            message: Message::Texte { x: "x".into() },
+        };
+        let donnees = Secret::new(encoder(&e).unwrap().to_vec());
+        let (ik, minuteur, remise) = ([de; 32], SEPT_JOURS, 0);
+        m.ev(
+            B,
+            Evenement::Recu {
+                remise,
+                ik,
+                donnees,
+                minuteur,
+            },
+        );
+        if lu {
+            m.ev(
+                B,
+                Evenement::Vus {
+                    ik,
+                    ids: vec![[de; 16]],
+                },
+            );
+        }
+    };
+    let ecrit = std::mem::replace(&mut m, Monde::nouveau());
+    drop(ecrit);
+    // Les envois de B vers ces contacts restent en attente : seule la liste compte ici.
+    m.tels[B].tenus = Some(vec![]);
+    for (de, lu) in [(10, false), (11, true), (12, false), (13, true)] {
+        recu(&mut m, de, lu);
+    }
+    let ordre = |m: &Monde| {
+        m.tels[B]
+            .m
+            .liste()
+            .iter()
+            .map(|r| r.ik[0])
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ordre(&m), [12, 10, 13, 11]);
+    let e = |demande, _| Evenement::EpinglerDiscussion {
+        demande,
+        ik: [11; 32],
+        pose: true,
+    };
+    m.demander(B, e);
+    assert_eq!(ordre(&m), [11, 12, 10, 13]);
+}
+
+#[test]
+fn recherche_sans_casse_ni_accents() {
+    let mut m = Monde::nouveau();
+    let un = m.dire(A, "Rendez-vous cet ÉTÉ", UNE_HEURE);
+    m.dire(A, "autre chose", UNE_HEURE);
+    m.avancer(1);
+    let p = Neuf::Piece(Box::new(une_piece("plage d'été.jpg")));
+    let deux = m.envoyer(B, p, UNE_HEURE).unwrap().unwrap();
+    m.proteger(A, "secret de l'été", None);
+    let d = &m.tels[A].m;
+    assert_eq!(d.chercher(None, " ete "), [(ik(B), deux), (ik(B), un)]);
+    assert_eq!(d.chercher(Some(&ik(B)), "Été").len(), 2);
+    assert!(d.chercher(Some(&[7; 32]), "ete").is_empty());
+    assert!(d.chercher(None, "  ").is_empty() && d.chercher(None, "secret").is_empty());
+    m.agir(A, un, Acte::Supprimer { pour_deux: false }).unwrap();
+    assert_eq!(m.tels[A].m.chercher(None, "ete"), [(ik(B), deux)]);
+}
+
+// ------------------------------------------------------------------ messages protégés, questions
+
+#[test]
+fn protege_par_face_id_trente_secondes() {
+    let mut m = Monde::nouveau();
+    let id = m.proteger(A, "sous Face ID", None);
+    // L'expéditeur ne garde pas le contenu.
+    assert!(!m.sur_disque(A, "sous Face ID") && m.sur_disque(B, "sous Face ID"));
+    // Affiché fermé : plus « non lu », mais pas vu.
+    m.vus(B, &[id]);
+    assert_eq!(m.tels[B].m.liste()[0].non_lus, 0);
+    assert_eq!(m.ligne(A, &id).unwrap().vu, None);
+    for acte in [
+        Acte::Reagir("👍".into()),
+        Acte::Epingler(true),
+        Acte::Modifier(texte("x")),
+    ] {
+        assert_eq!(m.agir(B, id, acte), Err(Refus::Interdit));
+    }
+    let quoi = Neuf::Texte {
+        x: texte("je cite"),
+        cite: Some(id),
+    };
+    assert_eq!(m.envoyer(B, quoi, UNE_HEURE), Err(Refus::Interdit));
+    let emoji = "👍".to_owned();
+    m.hostile(B, [1; 16], Message::Reaction { cible: id, emoji });
+    m.hostile_conv(
+        B,
+        [2; 16],
+        MessageConv::Epingle {
+            cible: id,
+            pose: true,
+        },
+    );
+    assert!(m.ligne(B, &id).unwrap().sa_reaction.is_none());
+    assert!(m.tels[B].m.epingle_autre(&ik(A)).is_none());
+
+    est_texte(m.ouvrir(B, id, None), "sous Face ID");
+    // Ouvert : déjà plus sur le disque, plus dans le fil que pour le compte à rebours.
+    assert!(!m.sur_disque(B, "sous Face ID"));
+    assert!(m.ligne(A, &id).unwrap().vu.is_some());
+    assert_eq!(m.ouvrir(B, id, None).unwrap_err(), Refus::Interdit);
+    m.avancer(29_999);
+    assert!(m.ligne(B, &id).is_some());
+    m.avancer(1);
+    assert!(m.ligne(B, &id).is_none() && m.ligne(A, &id).is_none());
+}
+
+#[test]
+fn protege_efface_en_quittant_ou_app_tuee() {
+    let mut m = Monde::nouveau();
+    let [un, deux] = ["un", "deux"].map(|x| m.proteger(A, x, None));
+    m.ev(B, Evenement::Quitter { ik: ik(A) });
+    est_texte(m.ouvrir(B, un, None), "un");
+    m.ev(B, Evenement::Quitter { ik: ik(A) });
+    assert!(m.ligne(B, &un).is_none() && m.ligne(B, &deux).is_some());
+    est_texte(m.ouvrir(B, deux, None), "deux");
+    m.relancer(B);
+    assert!(m.ligne(B, &deux).is_none());
+}
+
+#[test]
+fn vocal_protege_jusqu_a_la_fin_de_l_ecoute() {
+    let mut m = Monde::nouveau();
+    let contenu = Contenu::Piece {
+        r: Graine::new([5; 32]),
+        piece: [6; 16],
+        palier: 16,
+        mime: "audio/ogg".into(),
+        taille: 9,
+    };
+    let quoi = Neuf::Protege {
+        genre: Genre::Vocal,
+        duree_ms: Some(90_000),
+        contenu: contenu.clone(),
+        code: None,
+        secours: "Vocal protégé".into(),
+    };
+    let id = m.envoyer(A, quoi, DES_LU).unwrap().unwrap();
+    assert_eq!(m.agir(B, id, Acte::Termine), Ok(None));
+    assert_eq!(m.ouvrir(B, id, None), Ok(contenu));
+    m.avancer(90_000);
+    assert!(m.ligne(B, &id).is_some());
+    m.agir(B, id, Acte::Termine).unwrap();
+    assert!(m.ligne(B, &id).is_none());
+}
+
+/// Trois essais, gardés sur le disque avant la réponse : tuer l'app n'en rend aucun.
+#[test]
+fn code_trois_essais_gardes_avant_la_reponse() {
+    let mut m = Monde::nouveau();
+    let id = m.proteger(A, "sous code", Some("1234"));
+    assert!(!m.sur_disque(B, "sous code"));
+    for code in ["12", "abcd", "12345"] {
+        assert_eq!(
+            m.ouvrir(B, id, Some(code)).unwrap_err(),
+            Refus::CodeInvalide
+        );
+    }
+    assert_eq!(m.ouvrir(B, id, None).unwrap_err(), Refus::Interdit);
+    let faux = |reste| Refus::MauvaisCode { reste };
+    assert_eq!(m.ouvrir(B, id, Some("0000")).unwrap_err(), faux(2));
+
+    // Rangement en attente : pas de réponse, donc rien à apprendre en tuant l'app avant lui.
+    m.tels[B].tenus = Some(vec![]);
+    let code = Some(texte("1111"));
+    let n = m.demander(B, |demande, ik| Evenement::Ouvrir {
+        demande,
+        ik,
+        id,
+        code,
+    });
+    assert!(!m.tels[B].reponses.contains_key(&n));
+    let tenus = m.tels[B].tenus.take().unwrap();
+    m.faire(B, tenus);
+    m.tourner();
+    assert_eq!(m.tels[B].reponses[&n], Err(faux(1)));
+    m.relancer(B);
+    let Corps::Protege { lecture, .. } = &m.ligne(B, &id).unwrap().corps else {
+        panic!()
+    };
+    assert_eq!(*lecture, Lecture::Ferme { rates: 2 });
+
+    assert_eq!(m.ouvrir(B, id, Some("2222")).unwrap_err(), faux(0));
+    let bulle = m.ligne(B, &id).unwrap();
+    let Corps::Protege {
+        lecture, enveloppe, ..
+    } = &bulle.corps
+    else {
+        panic!()
+    };
+    assert!(*lecture == Lecture::Echec && enveloppe.is_none());
+    assert_eq!(m.ouvrir(B, id, Some("1234")).unwrap_err(), Refus::Interdit);
+    // L'expéditeur : message effacé, coche à faire tomber, redit jusqu'à ce que ce soit écrit.
+    assert!(m.ligne(A, &id).is_none());
+    assert_eq!((m.tels[A].suspects, m.tels[B].suspects), (1, 0));
+    m.relancer(A);
+    assert_eq!(m.tels[A].suspects, 1);
+    m.ev(A, Evenement::SuspectNote { ik: ik(B) });
+    m.relancer(A);
+    assert_eq!(m.tels[A].suspects, 0);
+    // La bulle rouge survit à une relance et part avec le minuteur.
+    m.relancer(B);
+    assert!(m.ligne(B, &id).is_some());
+    m.avancer(HEURE);
+    assert!(m.ligne(B, &id).is_none());
+}
+
+#[test]
+fn bon_code_apres_deux_essais() {
+    let mut m = Monde::nouveau();
+    let id = m.proteger(A, "sous code", Some("1234"));
+    for code in ["0000", "1111"] {
+        assert!(m.ouvrir(B, id, Some(code)).is_err());
+    }
+    est_texte(m.ouvrir(B, id, Some("1234")), "sous code");
+    assert!(m.tels[A].suspects == 0 && !m.sur_disque(B, "sous code"));
+}
+
+/// Un message protégé supprimé pendant que son ouverture se range n'est pas montré.
+#[test]
+fn contenu_pas_rendu_si_le_message_est_parti() {
+    let mut m = Monde::nouveau();
+    let id = m.proteger(A, "trop tard", None);
+    m.tels[B].tenus = Some(vec![]);
+    let code = None;
+    let n = m.demander(B, |demande, ik| Evenement::Ouvrir {
+        demande,
+        ik,
+        id,
+        code,
+    });
+    m.agir(A, id, Acte::Supprimer { pour_deux: true }).unwrap();
+    let tenus = m.tels[B].tenus.take().unwrap();
+    m.faire(B, tenus);
+    m.tourner();
+    assert!(m.tels[B].contenus.is_empty());
+    assert_eq!(m.tels[B].reponses[&n], Err(Refus::Absent));
+}
+
+#[test]
+fn question_jugee_par_celui_qui_la_pose() {
+    let mut m = Monde::nouveau();
+    let poser = |m: &mut Monde| {
+        let q = Neuf::Question(texte("Où ça ?"));
+        m.envoyer(A, q, UNE_HEURE).unwrap().unwrap()
+    };
+    let etat = |m: &Monde, id: &Id| match &m.ligne(B, id).unwrap().corps {
+        Corps::QuestionRecue { x, etat } => (x.to_string(), *etat),
+        _ => panic!(),
+    };
+    let q = poser(&mut m);
+    assert_eq!(etat(&m, &q).1, QuestionRecue::Attente);
+    // Rien à juger ; un verdict sans réponse ne compte pas ; pas sa question.
+    assert_eq!(m.agir(A, q, Acte::Juger(true)), Err(Refus::Interdit));
+    let accepte = true;
+    m.hostile_conv(
+        B,
+        [1; 16],
+        MessageConv::QuestionVerdict { cible: q, accepte },
+    );
+    assert_eq!(etat(&m, &q).1, QuestionRecue::Attente);
+    assert_eq!(
+        m.agir(A, q, Acte::Repondre(texte("?"))),
+        Err(Refus::Interdit)
+    );
+
+    m.agir(B, q, Acte::Repondre(texte("Au marché"))).unwrap();
+    assert_eq!(
+        m.agir(B, q, Acte::Repondre(texte("Non"))),
+        Err(Refus::Interdit)
+    );
+    // Une seule réponse, même d'une app modifiée.
+    let x = "Seconde".to_owned();
+    m.hostile_conv(A, [2; 16], MessageConv::QuestionReponse { cible: q, x });
+    m.relancer(A);
+    let l = m.ligne(A, &q).unwrap();
+    let Corps::QuestionPosee {
+        reponse, etat: e, ..
+    } = &l.corps
+    else {
+        panic!()
+    };
+    assert_eq!(reponse.as_ref().map(|r| r.as_str()), Some("Au marché"));
+    assert!(*e == QuestionPosee::AJuger && l.non_lu);
+    m.agir(A, q, Acte::Juger(true)).unwrap();
+    assert!(m.ligne(A, &q).is_none() && !m.sur_disque(A, "Au marché"));
+    assert_eq!(etat(&m, &q), ("Où ça ?".into(), QuestionRecue::Acceptee));
+    assert_eq!(m.tels[A].suspects, 0);
+
+    // Refusée : question effacée chez l'autre, coche tombée ici.
+    let q = poser(&mut m);
+    m.agir(B, q, Acte::Repondre(texte("Je ne sais pas")))
+        .unwrap();
+    m.agir(A, q, Acte::Juger(false)).unwrap();
+    assert_eq!(etat(&m, &q), (String::new(), QuestionRecue::Refusee));
+    assert_eq!(m.tels[A].suspects, 1);
+}
+
+// ------------------------------------------------------------------ nettoyer, oublier
+
+#[test]
+fn nettoyer_pour_moi_ou_pour_les_deux() {
+    let mut m = Monde::nouveau();
+    let nettoyer = |m: &mut Monde, i: usize, pour_deux: bool| {
+        let r = m.fin(i, |demande, ik| Evenement::Nettoyer {
+            demande,
+            ik,
+            pour_deux,
+        });
+        assert_eq!(r, Ok(None));
+    };
+    let un = m.dire(A, "un", UNE_HEURE);
+    m.dire(B, "deux", UNE_HEURE);
+    nettoyer(&mut m, A, false);
+    assert_eq!((m.textes(A).len(), m.textes(B).len()), (0, 2));
+    assert_eq!(m.tels[A].oublies, [(vec![un], None)]);
+
+    let trois = m.dire(B, "trois", UNE_HEURE);
+    // Pas encore parti de chez B : l'ordre de A n'y touche pas.
+    m.tels[B].refus = Some(conversations::Erreur::RetourEnCours);
+    m.agir(B, trois, Acte::Reagir("👍".into())).unwrap();
+    m.dire(B, "en attente", UNE_HEURE);
+    nettoyer(&mut m, A, true);
+    assert_eq!((m.textes(A).len(), m.textes(B)), (0, vec!["en attente"]));
+    assert!(!m.sur_disque(B, "trois") && !m.sur_disque(A, "un"));
+    m.tels[B].refus = None;
+    m.avancer(MIN);
+    assert_eq!(m.textes(A), ["en attente"]);
+}
+
+#[test]
+fn conversation_finie_rien_ne_reste() {
+    let mut m = Monde::nouveau();
+    m.dire(A, "un", UNE_HEURE);
+    m.tels[B].rates = 1;
+    m.ev(B, Evenement::Oublier { ik: ik(A) });
+    assert!(m.tels[B].m.liste().is_empty() && !m.tels[B].disque.is_empty());
+    // Effacement raté : refait ; un message arrivé entre-temps est rangé après lui.
+    m.dire(A, "deux", UNE_HEURE);
+    assert_eq!(m.textes(B), ["deux"]);
+    m.avancer(5_000);
+    assert!(!m.sur_disque(B, "un") && m.sur_disque(B, "deux"));
+    m.relancer(B);
+    assert_eq!(m.textes(B), ["deux"]);
+}
+
+// ------------------------------------------------------------------ rangement, envoi
+
+/// Un rangement raté est refait ; ni l'accusé ni l'envoi ne partent avant lui.
+#[test]
+fn rien_avant_d_etre_range() {
+    let mut m = Monde::nouveau();
+    m.tels[A].rates = 2;
+    let n = m.demander(A, |demande, ik| Evenement::Envoyer {
+        demande,
+        ik,
+        quoi: Neuf::Texte {
+            x: texte("un"),
+            cite: None,
+        },
+        minuteur: UNE_HEURE,
+    });
+    assert!(m.tels[A].partis.is_empty() && !m.tels[A].reponses.contains_key(&n));
+    m.avancer(4_999);
+    assert!(m.tels[A].partis.is_empty());
+    m.tels[B].rates = 1;
+    m.avancer(5_001);
+    assert!(m.tels[A].reponses[&n].is_ok() && m.tels[A].partis.len() == 1);
+    assert!(m.tels[B].remis.is_empty());
+    m.avancer(5_000);
+    assert_eq!((m.tels[B].remis.len(), m.textes(B)), (1, vec!["un"]));
+}
+
+#[test]
+fn envoi_refuse_ou_remis_a_plus_tard() {
+    let mut m = Monde::nouveau();
+    m.tels[A].refus = Some(conversations::Erreur::Perdue);
+    let id = m.dire(A, "perdu", UNE_HEURE);
+    assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
+    m.tels[A].refus = Some(conversations::Erreur::RetourEnCours);
+    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
+        .unwrap();
+    let l = m.tels[A].m.fil(&ik(B)).next().unwrap();
+    assert!(l.id != id && l.etat == Etat::Attente);
+    // App tuée puis relancée : l'envoi attend toujours, puis part.
+    m.relancer(A);
+    m.tels[A].refus = None;
+    m.avancer(MIN);
+    assert_eq!(m.textes(B), ["perdu"]);
+    let court = m.envoyer(A, Neuf::Question(texte("?")), 2);
+    assert_eq!(court, Err(Refus::MinuteurRefuse));
+    let vide = m.envoyer(A, Neuf::Question(texte(" ")), UNE_HEURE);
+    assert!(matches!(vide, Err(Refus::Moteur(_))));
+}
+
+/// Relancée juste après un envoi, l'app ne sait plus s'il est parti : une suppression pour les
+/// deux est dite à l'autre.
+#[test]
+fn supprime_apres_une_relance_dit_a_l_autre() {
+    let mut m = Monde::nouveau();
+    m.tels[A].refus = Some(conversations::Erreur::RetourEnCours);
+    let id = m.dire(A, "doute", UNE_HEURE);
+    m.relancer(A);
+    m.agir(A, id, Acte::Supprimer { pour_deux: true }).unwrap();
+    m.tels[A].refus = None;
+    m.avancer(MIN);
+    let dernier = decoder(m.tels[A].partis.last().unwrap()).unwrap();
+    assert_eq!(dernier.message, Message::Retrait { cible: id });
+}
+
+/// Toutes les sortes de lignes reviennent telles quelles du disque.
+#[test]
+fn relance_sans_perte() {
+    let mut m = Monde::nouveau();
+    let un = m.dire(A, "un \"é\"\nligne", UNE_HEURE);
+    let p = Neuf::Piece(Box::new(une_piece("a.jpg")));
+    m.envoyer(B, p, SEPT_JOURS).unwrap();
+    m.proteger(A, "code", Some("0420"));
+    m.proteger(B, "face", None);
+    let q = m.envoyer(A, Neuf::Question(texte("Où ?")), UNE_HEURE);
+    m.agir(B, q.unwrap().unwrap(), Acte::Repondre(texte("Là")))
+        .unwrap();
+    m.envoyer(B, Neuf::Question(texte("Qui ?")), UNE_HEURE)
+        .unwrap();
+    m.agir(B, un, Acte::Reagir("👍".into())).unwrap();
+    m.agir(A, un, Acte::Epingler(true)).unwrap();
+    m.vus(B, &[un]);
+    let vue = |m: &Monde, i: usize| {
+        let d = &m.tels[i].m;
+        let r = d.liste().remove(0);
+        let id = |l: Option<&Ligne>| l.map(|l| l.id);
+        (
+            d.fil(&ik(1 - i)).cloned().collect::<Vec<_>>(),
+            (r.non_lus, r.activite, r.epinglee),
+            (id(d.epingle(&ik(1 - i))), id(d.epingle_autre(&ik(1 - i)))),
+        )
+    };
+    for i in [A, B] {
+        let avant = vue(&m, i);
+        let disque = m.tels[i].disque.clone();
+        m.relancer(i);
+        assert!(vue(&m, i) == avant);
+        assert!(m.tels[i].disque == disque, "réécrit sans raison");
+    }
+}
+
+/// Enregistrement illisible, ou d'un autre compte resté sur le téléphone : effacé.
+#[test]
+fn enregistrement_etranger_efface() {
+    let mut m = Monde::nouveau();
+    m.dire(A, "à moi", UNE_HEURE);
+    m.dire(A, "à un autre", UNE_HEURE);
+    m.dire(A, "abîmé", UNE_HEURE);
+    let d = &mut m.tels[B].disque;
+    let brut = String::from_utf8(d[&(ik(A), Some(1))].clone()).unwrap();
+    d.insert(
+        (ik(A), Some(1)),
+        brut.replace("compte", "autre").into_bytes(),
+    );
+    d.insert((ik(A), Some(2)), b"{}".to_vec());
+    m.relancer(B);
+    assert_eq!(m.textes(B), ["à moi"]);
+    assert_eq!(m.tels[B].disque.len(), 2);
+}
+
+/// Aucun accusé, geste ou contenu hostile ne passe par une sorte de message que la discussion
+/// n'attend pas (appels, profil, règle…).
+#[test]
+fn autres_sortes_ignorees() {
+    let mut m = Monde::nouveau();
+    m.dire(A, "seul", UNE_HEURE);
+    for (n, message) in [
+        Message::Ecrit,
+        Message::Depart,
+        Message::Regle {
+            regle: Regle::DesLu,
+        },
+        Message::Profil {
+            pseudo: "eve".into(),
+            couleur: 0,
+            avatar: None,
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        m.hostile(A, [n as u8 + 1; 16], message);
+    }
+    assert_eq!(m.textes(A), ["seul"]);
+    assert_eq!(m.tels[A].remis.len(), 4);
+    // Un message protégé dont le contenu n'est pas du genre annoncé est refusé par le moteur.
+    let face = MessageConv::Protege {
+        secours: "x".into(),
+        genre: Genre::Texte,
+        duree_ms: None,
+        coffre: Coffre::Face(Contenu::Texte { x: texte("ok") }),
+    };
+    m.hostile_conv(A, [9; 16], face);
+    assert!(m.ligne(A, &[9; 16]).is_some());
+    assert!(decoder_conv(b"{}").is_err());
+}

@@ -18,12 +18,12 @@ use zeroize::Zeroizing;
 
 /// Sans accusé depuis ce délai, un envoi est « pas encore remis ».
 const REMIS_MS: u64 = 10_000;
-const JOUR: u64 = 86_400_000;
+pub(crate) const JOUR: u64 = 86_400_000;
 /// Durée de chaque minuteur ; 1 (« Dès lu ») : borne de la boîte d'envoi ; 0 : Commit, sans clair.
 /// 2 (5 min) et 6 (30 jours) ne partent plus, mais restent lus dans un état gardé.
 const DUREES: [u64; 7] = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 * JOUR];
 /// Recul de l'horloge sous `depuis` au-delà duquel une copie est échue.
-const RECUL: u64 = 300_000;
+pub(crate) const RECUL: u64 = 300_000;
 /// Refus gardés par conversation, les plus récents.
 pub const REFUSES: usize = 100;
 
@@ -321,7 +321,7 @@ impl Garde {
     }
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -341,11 +341,11 @@ fn de_hex(s: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn id(v: &Value) -> Option<Id> {
+pub(crate) fn id(v: &Value) -> Option<Id> {
     de_hex(v.as_str()?)?.try_into().ok()
 }
 
-fn octets(v: &Value) -> Option<Vec<u8>> {
+pub(crate) fn octets(v: &Value) -> Option<Vec<u8>> {
     unb64u(v.as_str()?).ok()
 }
 
@@ -353,11 +353,11 @@ fn tab<const N: usize>(v: &Value) -> Option<[u8; N]> {
     octets(v)?.try_into().ok()
 }
 
-fn entier(v: &Value) -> Option<u64> {
+pub(crate) fn entier(v: &Value) -> Option<u64> {
     v.as_u64().filter(|n| *n <= ENTIER_MAX)
 }
 
-fn liste<T>(v: &Value, f: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+pub(crate) fn liste<T>(v: &Value, f: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
     v.as_array()?.iter().map(f).collect()
 }
 
@@ -373,7 +373,7 @@ fn ou_vide<T>(
     }
 }
 
-fn en_ids(l: &[Id]) -> Vec<String> {
+pub(crate) fn en_ids(l: &[Id]) -> Vec<String> {
     l.iter().map(|x| hex(x)).collect()
 }
 

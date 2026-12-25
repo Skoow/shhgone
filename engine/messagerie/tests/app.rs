@@ -2,7 +2,9 @@
 //! appels) face au faux serveur, faux micro et faux WebRTC, horloge simulée. Chaque téléphone
 //! fait ce qu'une app fait : le réseau, le rangement, le média ; rien d'autre.
 mod serveur;
+use serde_json::Value;
 use serveur::*;
+use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Ouverture};
@@ -12,14 +14,16 @@ use shhdrop_messagerie::coffres::{
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
 use shhdrop_messagerie::profil::{self, Changement};
-use shhdrop_salon::Message;
+use shhdrop_salon::{Contenu, Genre, Message};
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
 
 type Ik = [u8; 32];
 type Conv = Result<(), conversations::Erreur>;
 type Fin = Result<(), contacts::Erreur>;
+type Dit = Result<Option<[u8; 16]>, Refus>;
 
 const A: usize = 0;
 const B: usize = 1;
@@ -72,7 +76,10 @@ struct Tel {
     relevees: BTreeMap<u64, Vec<DemandeRecue>>,
     convs: BTreeMap<u64, Conv>,
     faits: BTreeMap<u64, Result<(), ErreurEcriture>>,
-    recus: Vec<(Ik, String)>,
+    /// Enregistrements des discussions.
+    fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    dits: BTreeMap<u64, Dit>,
+    contenus: Vec<Contenu>,
     terminees: Vec<Ik>,
     sons: Vec<Option<Son>>,
     manques: Vec<Ik>,
@@ -103,6 +110,7 @@ impl Tel {
             appareil: None,
             compte: format!("empreinte-{pseudo}"),
             enregistrements: Vec::new(),
+            discussions: Vec::new(),
             hote: HOTE.to_owned(),
             jetons: None,
         };
@@ -134,7 +142,9 @@ impl Tel {
             relevees: BTreeMap::new(),
             convs: BTreeMap::new(),
             faits: BTreeMap::new(),
-            recus: Vec::new(),
+            fils: BTreeMap::new(),
+            dits: BTreeMap::new(),
+            contenus: Vec::new(),
             terminees: Vec::new(),
             sons: Vec::new(),
             manques: Vec::new(),
@@ -156,12 +166,19 @@ impl Tel {
                 octets,
             }
         };
+        let fil =
+            |((ik, cle), octets): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
+                ik: *ik,
+                cle: *cle,
+                octets: Zeroizing::new(octets.clone()),
+            };
         let o = Ouverture {
             profil: Coffre::ouvrir(self.vus[0]),
             prive: Coffre::ouvrir(self.vus[1]),
             appareil: self.etat.clone().map(Zeroizing::new),
             compte: format!("empreinte-{}", self.pseudo),
             enregistrements: self.disque.iter().map(enregistrement).collect(),
+            discussions: self.fils.iter().map(fil).collect(),
             hote: HOTE.to_owned(),
             jetons: self.jetons.clone().map(Zeroizing::new),
         };
@@ -173,6 +190,7 @@ impl Tel {
             etat: self.etat,
             jetons: self.jetons,
             disque: self.disque,
+            fils: self.fils,
             ..Self::neuf(self.numero, self.pseudo)
         }
     }
@@ -262,6 +280,10 @@ impl Tel {
                 None => return,
             },
             Action::Appels(a) => return self.appels(a),
+            Action::Discussions(a) => match self.discussions(a) {
+                Some(e) => Evenement::Discussions(e),
+                None => return,
+            },
         };
         self.file.push_back(e);
     }
@@ -392,16 +414,7 @@ impl Tel {
                 let issue = Issue::Ok;
                 E::Range { ecriture, issue }
             }
-            V::Message {
-                remise,
-                ik,
-                donnees,
-                ..
-            } => {
-                let texte = String::from_utf8(donnees.to_vec()).unwrap();
-                self.recus.push((ik, texte));
-                E::Remis { remise, ok: true }
-            }
+            V::Message { .. } => panic!("message rendu à l'app"),
             V::Reponse { demande, resultat } => {
                 assert!(demande < 1 << 62, "numéro de la machine rendu à l'app");
                 self.convs.insert(demande, resultat.map(|_| ()));
@@ -413,6 +426,52 @@ impl Tel {
             }
             V::Signaler(_) | V::Statut(_) => return None,
         })
+    }
+
+    fn discussions(&mut self, a: discussions::Action) -> Option<discussions::Evenement> {
+        use discussions::{Action as D, Evenement as E};
+        let ok = true;
+        Some(match a {
+            D::Ranger {
+                ecriture,
+                ik,
+                lignes,
+            } => {
+                for (cle, octets) in lignes {
+                    match octets {
+                        Some(o) => self.fils.insert((ik, cle), o.to_vec()),
+                        None => self.fils.remove(&(ik, cle)),
+                    };
+                }
+                E::Range { ecriture, ok }
+            }
+            D::Effacer { ecriture, ik } => {
+                self.fils.retain(|(k, _), _| *k != ik);
+                E::Range { ecriture, ok }
+            }
+            D::Reponse { demande, resultat } => {
+                assert!(self.dits.insert(demande, resultat).is_none());
+                return None;
+            }
+            D::Contenu { contenu, .. } => {
+                self.contenus.push(contenu);
+                return None;
+            }
+            D::Suspect { ik } => E::SuspectNote { ik },
+            D::Remis { .. } | D::Ecrire { .. } | D::Oublier { .. } | D::Reveiller { .. } => {
+                panic!("action de la machine rendue à l'app")
+            }
+        })
+    }
+
+    /// Messages de l'autre, dans l'ordre du fil.
+    fn recus(&self, ik: &Ik) -> Vec<String> {
+        let l = self.m.discussions().unwrap().fil(ik);
+        let texte = |l: &Ligne| match &l.corps {
+            Corps::Texte { x, .. } => x.to_string(),
+            _ => "-".into(),
+        };
+        l.filter(|l| !l.moi).map(texte).collect()
     }
 
     /// Faux micro et faux WebRTC.
@@ -617,11 +676,6 @@ impl Monde {
         self.tels[i].fins.remove(&demande).expect("sans fin")
     }
 
-    fn conv(&mut self, i: usize, e: impl FnOnce(u64) -> conversations::Evenement) -> Conv {
-        let demande = self.contacts(i, |d| contacts::Evenement::Conversations(e(d)));
-        self.tels[i].convs.remove(&demande).expect("sans fin")
-    }
-
     fn chercher(&mut self, i: usize, pseudo: &str) -> Option<Resultat> {
         let pseudo = pseudo.to_owned();
         let demande = self.contacts(i, |demande| contacts::Evenement::Chercher {
@@ -635,15 +689,48 @@ impl Monde {
             .expect("recherche sans fin")
     }
 
-    fn ecrire(&mut self, i: usize, j: usize, texte: &str) -> Conv {
+    /// Demande aux discussions, et sa fin.
+    fn dire(&mut self, i: usize, e: impl FnOnce(u64) -> discussions::Evenement) -> Dit {
+        let demande = self.numero(i);
+        self.ev(i, Evenement::Discussions(e(demande)));
+        self.tels[i].dits.remove(&demande).expect("sans fin")
+    }
+
+    fn envoyer(&mut self, i: usize, j: usize, quoi: Neuf) -> Dit {
         let ik = self.tels[j].ik();
-        let donnees = Zeroizing::new(texte.as_bytes().to_vec());
-        self.conv(i, |demande| conversations::Evenement::Ecrire {
+        self.dire(i, |demande| discussions::Evenement::Envoyer {
             demande,
             ik,
-            donnees,
+            quoi,
             minuteur: 5,
         })
+    }
+
+    fn agir(&mut self, i: usize, j: usize, id: [u8; 16], acte: Acte) -> Dit {
+        let ik = self.tels[j].ik();
+        self.dire(i, |demande| discussions::Evenement::Agir {
+            demande,
+            ik,
+            id,
+            acte,
+        })
+    }
+
+    fn ligne(&self, i: usize, j: usize, id: &[u8; 16]) -> Option<&Ligne> {
+        let d = self.tels[i].m.discussions()?;
+        d.ligne(&self.tels[j].ik(), id)
+    }
+
+    /// Texte envoyé par la discussion, et où il en est.
+    fn ecrire(&mut self, i: usize, j: usize, x: &str) -> Result<Suite, Refus> {
+        let x = Zeroizing::new(x.to_owned());
+        let id = self.envoyer(i, j, Neuf::Texte { x, cite: None })?.unwrap();
+        Ok(self.ligne(i, j, &id).unwrap().etat)
+    }
+
+    /// Écrit, et pris par la boîte d'envoi.
+    fn ecrit(&mut self, i: usize, j: usize, x: &str) -> bool {
+        matches!(self.ecrire(i, j, x), Ok(Suite::Confie(_)))
     }
 
     fn bloquer(&mut self, i: usize, j: usize) -> Evenement {
@@ -727,6 +814,19 @@ impl Monde {
     }
 }
 
+/// Texte présent dans un enregistrement, tel quel ou en base64url.
+fn json_contient(v: &Value, quoi: &str) -> bool {
+    match v {
+        Value::String(s) => {
+            let lue = unb64u(s).unwrap_or_default();
+            s.contains(quoi) || contient(&lue, quoi.as_bytes())
+        }
+        Value::Array(l) => l.iter().any(|v| json_contient(v, quoi)),
+        Value::Object(o) => o.values().any(|v| json_contient(v, quoi)),
+        _ => false,
+    }
+}
+
 fn contient(dans: &[u8], quoi: &[u8]) -> bool {
     dans.windows(quoi.len()).any(|f| f == quoi)
 }
@@ -770,11 +870,8 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     assert_eq!(m.fin(B, demander), Ok(()));
     assert!(m.tels[B].rang("rangé") < m.tels[B].rang(DEPOT));
     assert_eq!(m.tels[B].prive().conversations.len(), 1);
-    assert!(m.tels[B].prive().contacts.is_empty() && m.tels[A].recus.is_empty());
-    assert_eq!(
-        m.ecrire(B, A, "trop tôt"),
-        Err(conversations::Erreur::NonAcceptee)
-    );
+    assert!(m.tels[B].prive().contacts.is_empty() && m.tels[A].fils.is_empty());
+    assert_eq!(m.ecrire(B, A, "trop tôt"), Ok(Suite::Echec));
 
     // Relève et acceptation : contact des deux côtés, même code de sécurité.
     let demande = m.contacts(A, |demande| contacts::Evenement::Relever { demande });
@@ -807,10 +904,10 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     assert_eq!(code(A, &ikb).unwrap(), code(B, &ika).unwrap());
 
     // Messages : remis une fois, dans les deux sens ; le serveur ne garde que du chiffré.
-    assert_eq!(m.ecrire(A, B, "bonjour Bob"), Ok(()));
-    assert_eq!(m.ecrire(B, A, "bonjour Alice"), Ok(()));
-    assert_eq!(m.tels[B].recus, [(ika, "bonjour Bob".to_owned())]);
-    assert_eq!(m.tels[A].recus, [(ikb, "bonjour Alice".to_owned())]);
+    assert!(m.ecrit(A, B, "bonjour Bob"));
+    assert!(m.ecrit(B, A, "bonjour Alice"));
+    assert_eq!(m.tels[B].recus(&ika), ["bonjour Bob"]);
+    assert_eq!(m.tels[A].recus(&ikb), ["bonjour Alice"]);
     assert!(!m.trames().is_empty());
     for t in m.trames() {
         assert!(!contient(t, b"bonjour") && !contient(t, b"alice") && !contient(t, b"bob"));
@@ -886,10 +983,11 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     );
     // Plus rien ne passe de B à A : ni message, ni appel, ni demande.
     let (volatiles, sons) = (m.srv.volatiles, m.tels[A].sons.len());
-    assert_eq!(
-        m.ecrire(B, A, "encore"),
-        Err(conversations::Erreur::ConversationInconnue)
-    );
+    assert_eq!(m.ecrire(B, A, "encore"), Err(Refus::Absent));
+    for i in [A, B] {
+        assert!(m.tels[i].m.discussions().unwrap().liste().is_empty());
+        assert!(m.tels[i].fils.is_empty());
+    }
     assert_eq!(m.appeler(B, A), Ok(()));
     m.avancer(60_000);
     assert!(m.tels[B].m.appel(&ika, m.t).is_none() && m.tels[B].eteint());
@@ -902,7 +1000,6 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
         message,
     };
     assert_eq!(m.fin(B, demander), Err(contacts::Erreur::BloquePar));
-    assert_eq!(m.tels[A].recus.len(), 1);
 }
 
 /// L'ouverture suit l'ordre : profil, coffre privé, inscription, conversations ; une étape
@@ -927,8 +1024,8 @@ fn ouverture_dans_l_ordre_profil_coffre_prive_inscription_conversations() {
     assert_eq!(x.m.profil().unwrap().pseudo, "bob");
     // Le niveau gardé au coffre est repris ; la conversation d'avant marche.
     assert_eq!(x.prive().niveau, Some(Niveau::Trouvable));
-    assert_eq!(m.ecrire(B, A, "me revoilà"), Ok(()));
-    assert_eq!(m.tels[A].recus.len(), 1);
+    assert!(m.ecrit(B, A, "me revoilà"));
+    assert_eq!(m.tels[A].recus(&m.tels[B].ik()).len(), 1);
 }
 
 /// Le niveau choisi ensuite (« introuvable ») est celui de l'ouverture suivante.
@@ -968,7 +1065,7 @@ fn un_seul_reveil_chaque_organe_a_son_heure() {
     assert_eq!(m.tels[B].reveil, Some(m.t + 300), "le plus proche");
     // Tant que l'échéance ne change pas, le réveil n'est pas redit.
     m.tels[B].reveil = None;
-    assert_eq!(m.ecrire(B, A, "un mot"), Ok(()));
+    assert!(m.ecrit(B, A, "un mot"));
     assert_eq!(m.tels[B].reveil, None);
     m.tels[B].reveil = Some(m.t + 300);
     assert_eq!(m.appeler(B, A), Ok(()));
@@ -1022,8 +1119,8 @@ fn arriere_plan_premier_plan_reseau_revenu_distribues() {
     let avant = m.tels[A].connexions;
     m.ev(A, Evenement::ReseauRevenu);
     assert_eq!(m.tels[A].connexions, avant + 1);
-    assert_eq!(m.ecrire(B, A, "toujours là"), Ok(()));
-    assert_eq!(m.tels[A].recus.len(), 1);
+    assert!(m.ecrit(B, A, "toujours là"));
+    assert_eq!(m.tels[A].recus(&m.tels[B].ik()).len(), 1);
 }
 
 /// Ce que l'app ne peut pas faire à la place de la machine : forger un message d'appel, fermer
@@ -1045,6 +1142,30 @@ fn evenements_reserves_a_la_machine_refuses() {
     m.appels(A, appels::Evenement::Oublier { ik: ikb });
     m.appels(A, appels::Evenement::Fermer);
     assert!(m.tels[A].sons.is_empty() && m.tels[A].m.appel(&ikb, m.t).is_none());
+    // Ni un message hors de sa discussion.
+    let demande = m.numero(A);
+    let trames = m.trames().len();
+    let donnees = Zeroizing::new(b"hors du fil".to_vec());
+    let e = conversations::Evenement::Ecrire {
+        demande,
+        ik: ikb,
+        donnees: donnees.clone(),
+        minuteur: 5,
+    };
+    m.ev(
+        A,
+        Evenement::Contacts(contacts::Evenement::Conversations(e)),
+    );
+    let e = discussions::Evenement::Recu {
+        remise: 1,
+        ik: ikb,
+        donnees,
+        minuteur: 5,
+    };
+    m.ev(A, Evenement::Discussions(e));
+    let e = discussions::Evenement::Oublier { ik: ikb };
+    m.ev(A, Evenement::Discussions(e));
+    assert_eq!(m.trames().len(), trames);
     let volatiles = m.srv.volatiles;
     let demande = m.numero(A);
     let e = conversations::Evenement::SignalerAppel {
@@ -1070,7 +1191,7 @@ fn evenements_reserves_a_la_machine_refuses() {
     m.ev(A, Evenement::Profil(profil::Evenement::Fermer));
     assert!(m.tels[A].m.profil().is_some() && m.tels[A].connexion.is_some());
     // Tout marche encore : message, appel, profil.
-    assert_eq!(m.ecrire(A, B, "encore là"), Ok(()));
+    assert!(m.ecrit(A, B, "encore là"));
     assert_eq!(m.appeler(A, B), Ok(()));
     assert_eq!(m.tels[B].son(), Some(Son::Entrant));
     let demande = m.numero(A);
@@ -1189,6 +1310,7 @@ fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
         appareil: None,
         compte: "empreinte-alice".to_owned(),
         enregistrements: Vec::new(),
+        discussions: Vec::new(),
         hote: HOTE.to_owned(),
         jetons: None,
     };
@@ -1220,7 +1342,129 @@ fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
 fn conversations_arretees_plus_de_reveil_perime() {
     let mut m = Monde::contacts_faits();
     m.tels[A].conflit = true;
-    assert!(m.ecrire(A, B, "trop tard").is_err());
+    assert_eq!(m.ecrire(A, B, "trop tard"), Ok(Suite::Attente));
     m.avancer(2 * 3_600_000);
     assert!(m.tels[A].reveil.is_none_or(|a| a > m.t));
+}
+
+/// Une discussion entre deux vrais téléphones : lu, réaction, modification, suppression, message
+/// protégé par un code, app relancée ; rien de lisible chez le serveur.
+#[test]
+fn discussion_de_bout_en_bout() {
+    let mut m = Monde::contacts_faits();
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    let texte = |x: &str| Zeroizing::new(x.to_owned());
+    let ecrit = |m: &mut Monde, x: &str| {
+        let quoi = Neuf::Texte {
+            x: texte(x),
+            cite: None,
+        };
+        m.envoyer(A, B, quoi).unwrap().unwrap()
+    };
+    let [un, deux] = ["premier brouillon", "deuxième"].map(|x| ecrit(&mut m, x));
+    m.agir(A, B, un, Acte::Modifier(texte("premier"))).unwrap();
+    m.agir(B, A, un, Acte::Reagir("👍".into())).unwrap();
+    assert_eq!(m.tels[B].recus(&ika), ["premier", "deuxième"]);
+    let l = m.ligne(A, B, &un).unwrap();
+    assert!(l.sa_reaction.as_deref() == Some("👍") && l.vu.is_none());
+    let vus = discussions::Evenement::Vus {
+        ik: ika,
+        ids: vec![un],
+    };
+    m.ev(B, Evenement::Discussions(vus));
+    assert!(m.ligne(A, B, &un).unwrap().vu.is_some());
+    let supprimer = Acte::Supprimer { pour_deux: true };
+    m.agir(B, A, deux, supprimer).unwrap();
+    assert!(m.ligne(A, B, &deux).is_none() && m.ligne(B, A, &deux).is_none());
+
+    let quoi = Neuf::Protege {
+        genre: Genre::Texte,
+        duree_ms: None,
+        contenu: Contenu::Texte {
+            x: texte("très secret"),
+        },
+        code: Some(texte("1234")),
+        secours: "Message protégé".into(),
+    };
+    let secret = m.envoyer(B, A, quoi).unwrap().unwrap();
+    let ouvrir = |m: &mut Monde, code: &str| {
+        let demande = m.numero(A);
+        let e = discussions::Evenement::Ouvrir {
+            demande,
+            ik: ikb,
+            id: secret,
+            code: Some(texte(code)),
+        };
+        m.ev(A, Evenement::Discussions(e));
+        m.tels[A].dits.remove(&demande)
+    };
+    let faux = Some(Err(Refus::MauvaisCode { reste: 2 }));
+    assert_eq!(ouvrir(&mut m, "0000"), faux);
+    // A relancée : même fil, un essai de moins.
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    assert_eq!(m.ligne(A, B, &un).unwrap().ma_reaction, None);
+    assert_eq!(
+        ouvrir(&mut m, "1111"),
+        Some(Err(Refus::MauvaisCode { reste: 1 }))
+    );
+    assert_eq!(ouvrir(&mut m, "1234"), None);
+    let contenu = Contenu::Texte {
+        x: texte("très secret"),
+    };
+    assert_eq!(m.tels[A].contenus, [contenu]);
+    m.avancer(30_000);
+    assert!(m.ligne(A, B, &secret).is_none() && m.ligne(B, A, &secret).is_none());
+
+    // La recherche des copies n'est pas aveugle : elles y sont avant l'échéance.
+    let garde = |m: &Monde, i: usize| {
+        let x = &m.tels[i];
+        let l = x.fils.values().chain(x.disque.values().map(|d| &d.1));
+        let mut l = l.map(|o| serde_json::from_slice(o).unwrap());
+        l.any(|v| json_contient(&v, "premier"))
+    };
+    assert!(garde(&m, A) && garde(&m, B));
+
+    // Vu : effacé 7 jours après l'envoi, des deux côtés, copies de la boîte d'envoi comprises.
+    m.avancer(8 * JOUR_MS);
+    for (i, ik) in [(A, ikb), (B, ika)] {
+        assert_eq!(m.tels[i].m.discussions().unwrap().fil(&ik).count(), 0);
+        for o in m.tels[i]
+            .fils
+            .values()
+            .chain(m.tels[i].disque.values().map(|d| &d.1))
+        {
+            let v = serde_json::from_slice(o).unwrap();
+            let mots = ["premier", "deuxième", "très secret"];
+            assert!(mots.iter().all(|x| !json_contient(&v, x)), "{v}");
+        }
+    }
+    for t in m.trames() {
+        assert!(!contient(t, b"premier") && !contient(t, b"secret"));
+    }
+}
+
+/// Conversation perdue (panne, pas un blocage) : son fil reste lisible jusqu'à ses minuteurs ;
+/// bloquer l'efface.
+#[test]
+fn conversation_perdue_le_fil_reste() {
+    let mut m = Monde::contacts_faits();
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    assert!(m.ecrit(A, B, "à garder"));
+    let mut b = m.tels.remove(B);
+    for (_, octets) in b.disque.values_mut() {
+        let mut v: Value = serde_json::from_slice(octets).unwrap();
+        v["perdue"] = true.into();
+        *octets = serde_json::to_vec(&v).unwrap();
+    }
+    m.tels.insert(B, b.relance());
+    m.ouvrir(B).unwrap();
+    let convs = m.tels[B].m.contacts().unwrap().conversations().unwrap();
+    assert!(!convs.avec(&ika));
+    assert_eq!(m.tels[B].recus(&ika), ["à garder"]);
+    let e = m.bloquer(B, A);
+    m.ev(B, e);
+    assert!(m.tels[B].recus(&ika).is_empty() && m.tels[B].fils.is_empty());
+    assert_eq!(m.tels[A].m.discussions().unwrap().fil(&ikb).count(), 0);
 }
