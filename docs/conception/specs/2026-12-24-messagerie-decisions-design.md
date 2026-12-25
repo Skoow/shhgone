@@ -341,9 +341,11 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   nom. Elle appartient à iOS ou à Android, l'app ne peut ni la supprimer ni la dessiner.
 - **Connexion et écran verrouillé** : le logo en haut, la photo du compte en rond, le nom, le nom de compte, et Face ID
   dessous, qui se lance tout seul. **Face ID est un seul logo, sans aucun texte** (demande du propriétaire, 25 décembre) :
-  un visage dans une tuile tenue par quatre coins. Il cherche : la lumière balaie, les yeux bougent. Reconnu : la tuile se
-  remplit de bleu et le sourire devient une coche. Échec : la tuile rougit, une croix, puis la flèche « recommencer » ; un
-  toucher relance. Les lecteurs d'écran annoncent l'état.
+  un bouton rond à plat, un visage au trait entre quatre coins. Il cherche : une ligne balaie, les yeux bougent. Reconnu : le
+  bouton prend le bleu du thème et le sourire devient une coche. Échec : le bouton prend le rouge du thème, une croix, puis
+  la flèche « recommencer » ; un toucher relance. Les lecteurs d'écran annoncent l'état.
+- **Icônes** (demande du propriétaire, 25 décembre) : partout le jeu du thème, Phosphor (MIT), même trait, à plat, sans
+  dégradé ni reflet. Rien de dessiné à la main, sauf le logo et le visage de Face ID, au même trait.
 - **Le même écran après une déconnexion**, sans « Bon retour » : le téléphone garde la photo, le nom et le nom de compte du
   dernier compte. Limite : qui ouvre l'app sur ce téléphone les voit, comme sur l'écran verrouillé ; supprimer le compte ou
   l'app les efface.
@@ -355,9 +357,9 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   « Retrouve ton compte », avec la clé de récupération.
 - **Échec de Face ID** : au deuxième échec, le téléphone demande de lui-même son code, dans sa propre fenêtre (iOS :
   « visage, empreinte ou code » ; Android : empreinte, visage, code, schéma ou mot de passe). L'app n'apprend que oui ou
-  non, jamais le code. Pas de réglage « Face ID ou code », ni de code propre à l'app
-  (remplace le code à 4 chiffres et le code de détresse du 17 décembre, le second refusé le 24, §10) : le système choisit déjà ce que la
-  personne a réglé. Un téléphone sans aucun verrou ne peut pas protéger l'app : elle le dit et propose d'en régler un.
+  non, jamais le code. **À trancher** : la décision du 17 décembre prévoit, dans Réglages, le choix
+  « Face ID » ou « code à 4 chiffres propre à l'app » ; le code de détresse qui allait avec a été refusé le 24 (§10). Avec
+  « Face ID », c'est le code du téléphone qui prend le relais. Un téléphone sans aucun verrou ne peut pas protéger l'app : elle le dit et propose d'en régler un.
 - **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
 - **« Changer de compte »** : une icône seule en haut à droite (son nom est lu par les lecteurs d'écran) ; une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
   rien n'est perdu et rien n'est lisible, et une personne que Face ID ne reconnaît plus doit pouvoir sortir.

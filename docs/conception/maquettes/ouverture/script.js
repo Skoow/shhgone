@@ -3,6 +3,8 @@
 // Chaque séquence est une fonction du temps : dessine(t) pose tout l'écran pour l'instant t. Rien ne dépend de l'image d'avant,
 // donc on peut sauter, rejouer ou figer n'importe où (window.poser sert aux captures).
 const $ = (s, p = document) => p.querySelector(s), $$ = (s, p = document) => [...p.querySelectorAll(s)];
+// Une icône du thème, par son nom.
+const icone = (n, c = "ic") => `<svg class="${c}" viewBox="0 0 256 256" aria-hidden="true">${ICO[n]}</svg>`, ic = (n) => icone(n);
 const NS = "http://www.w3.org/2000/svg";
 const svg = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; };
 const borne = (x) => Math.min(1, Math.max(0, x)), mele = (a, b, t) => a + (b - a) * t;
@@ -62,39 +64,29 @@ const pos = (e, o, y = 0, g = 1, x = 0) => { e.style.opacity = o; e.style.visibi
 const pt3 = (a, b, c) => [0, 1 / 3, 2 / 3].map((k) => [mele(a[0], b[0], k), mele(a[1], b[1], k)]).concat([0, 1 / 3, 2 / 3, 1].map((k) => [mele(b[0], c[0], k), mele(b[1], c[1], k)])).flat();
 const chemin = (p) => `M${p[0]} ${p[1]}C${p.slice(2, 8).join(" ")}C${p.slice(8).join(" ")}`;
 
-// Face ID : un seul logo, qui dit tout sans un mot. Un visage dans sa tuile, tenu par quatre coins.
-// Il regarde : les yeux suivent et clignent, une lumière balaie la tuile, les coins tournent d'un cran. Reconnu : la tuile se remplit de bleu, les coins se rejoignent, le sourire devient la coche.
-// Échec : la tuile rougit, le visage devient une croix et fait non, puis la croix devient la flèche « recommencer » (re).
-const SOURIRE = [19.5, 34.5, 21.6, 37.4, 24.6, 38.8, 28, 38.8, 31.4, 38.8, 34.400, 37.4, 36.5, 34.5], COCHE = pt3([18.5, 28.8], [25, 35], [37.5, 21.8]), X1 = pt3([20.8, 20.8], [28, 28], [35.2, 35.2]), NEZ = pt3([28, 21.5], [28, 30], [25.8, 30]), X2 = pt3([35.2, 20.8], [28, 28], [20.8, 35.2]);
-const tour = (t) => { const i = Math.min(3, Math.floor(t / 600)); return i + (i < 3 ? cede(borne((t - i * 600) / 460)) : 0); };
-// Un carré aux coins continus (superellipse), de demi-côté r, depuis le milieu du haut.
-const tuile = (r) => { let d = ""; for (let i = 0; i < 96; i++) { const a = i / 96 * 2 * Math.PI, f = (v) => Math.sign(v) * Math.abs(v) ** .47 * r; d += `${i ? "L" : "M"}${(28 + f(Math.sin(a))).toFixed(2)} ${(28 - f(Math.cos(a))).toFixed(2)}`; } return d + "Z"; };
-const TUILE = tuile(19.6), CADRE = tuile(26); let nFace = 0;
+// Face ID : un seul logo, sans un mot, dans le trait des icônes du thème (Phosphor : même épaisseur, bouts ronds, aucun dégradé), posé dans un bouton rond à plat.
+// Il regarde : les yeux suivent et clignent, une ligne bleue descend et remonte entre les quatre coins. Reconnu : le bouton prend le bleu du thème, les coins s'ouvrent et le sourire devient la coche.
+// Échec : le bouton prend le rouge du thème, le visage devient une croix et fait non, puis la croix devient la flèche « recommencer » (re).
+const SOURIRE = [20.5, 32.8, 22.3, 35.300, 25, 36.6, 28, 36.6, 31, 36.6, 33.7, 35.300, 35.5, 32.8], COCHE = pt3([15, 29.5], [23.800, 38], [41, 19.8]), X1 = pt3([17.5, 17.5], [28, 28], [38.5, 38.5]), NEZ = pt3([28.5, 22.5], [28.5, 29], [26.8, 29]), X2 = pt3([38.5, 17.5], [28, 28], [17.5, 38.5]);
 function Face(hote, tel) {
-  const n = ++nFace, deg = (id, x2, c) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x2}" y2="1">${c.map((v, i) => `<stop offset="${i / (c.length - 1)}" style="stop-color:var(--${v})"/>`).join("")}</linearGradient>`;
-  hote.insertAdjacentHTML("beforeend", `<svg class="face" viewBox="0 0 56 56" aria-hidden="true"><defs>${deg("ft", .4, ["fa1", "fa2"])}${deg("fk", .8, ["fb1", "fb2"])}${deg("fe", .8, ["fc1", "fc2"])}<linearGradient id="fl${n}" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:var(--fb1);stop-opacity:0"/><stop offset="1" style="stop-color:var(--fb1);stop-opacity:.5"/></linearGradient><clipPath id="fp${n}"><path d="${TUILE}"/></clipPath></defs>
-    <path class="fr" d="${CADRE}"/><g class="fg">${Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i * 30 + 15} 28 28)"/>`).join("")}</g>
-    <path class="ftu" d="${TUILE}" fill="url(#ft${n})"/><g clip-path="url(#fp${n})"><g class="fs"><rect x="6" y="-13" width="44" height="13" fill="url(#fl${n})"/><path d="M6 0H50"/></g><circle class="fok" cx="28" cy="28" fill="url(#fk${n})"/><circle class="fko" cx="28" cy="28" fill="url(#fe${n})"/></g><path class="fre" d="${TUILE}"/>
-    <path class="fc" d="${CADRE}" pathLength="100" stroke="url(#fk${n})"/><path class="fc" d="${CADRE}" pathLength="100" stroke="url(#fe${n})"/>
-    <g class="fv"><path class="fo"/><path class="fn"/><path class="fb"/></g><path class="ff" d="M36.300 22.600A9.800 9.800 0 1 0 37.800 28M37 16.800v6h-6"/></svg>`);
-  const s = hote.lastElementChild, q = (c) => $(c, s), fr = q(".fr"), eclats = $$(".fg path", s), fs = q(".fs"), fok = q(".fok"), fko = q(".fko"), [fc, fc2] = $$(".fc", s), fv = q(".fv"), fo = q(".fo"), fn = q(".fn"), fb = q(".fb"), ff = q(".ff");
+  hote.insertAdjacentHTML("beforeend", `<svg class="face" viewBox="-10 -10 76 76" aria-hidden="true"><circle class="fr" cx="28" cy="28" r="37"/><circle class="fbo" cx="28" cy="28" r="37"/><circle class="fok" cx="28" cy="28"/><circle class="fko" cx="28" cy="28"/>
+    <g class="fc">${[0, 90, 180, 270].map((d) => `<path transform="rotate(${d} 28 28)" d="M10.700 17.200v-5a1.500 1.500 0 0 1 1.500-1.500h5"/>`).join("")}</g><path class="fs" d="M9.500 0H46.500"/><g class="fv"><path class="fo"/><path class="fn"/><path class="fb"/></g><path class="ff" d="M41 13.800v8.200h-8.200M41 22l-4.200-3.900A13.200 13.200 0 1 0 37.300 37.400"/></svg>`);
+  const s = hote.lastElementChild, q = (c) => $(c, s), fr = q(".fr"), fok = q(".fok"), fko = q(".fko"), fc = q(".fc"), fs = q(".fs"), fv = q(".fv"), fo = q(".fo"), fn = q(".fn"), fb = q(".fb"), ff = q(".ff");
   return ({ o = 1, t = 0, vie = 0, ok = 0, ko = 0, x = 0, re = 0 } = {}) => {
-    const eo = cede(P(ok, .05, .7, droit)), ek = cede(P(ko, 0, .8, droit)), k = cede(P(ok, 0, .6, droit)), c = tel.c, plein = Math.max(P(ok, 0, .55), P(ko, 0, .6)), bond = Math.sin(Math.PI * P(ok, .3, .7, droit)), sort = cede(P(re, 0, .5, droit)), entre = P(re, .35, .65);
-    pos(s, o * (1 - P(c, 0, .5, droit)), mele(8 * (1 - o), -70, c), mele(.9 + .1 * o, .8, c) * (1 + .1 * bond), x);
-    // Les coins : 4 arcs, 7 % d'écart, qui se rejoignent quand c'est bon.
-    const g = mele(8.5, 0, k); for (const f of [fc, fc2]) { f.style.strokeDasharray = `${25 - g} ${g}`; f.style.strokeDashoffset = -(g / 2) - 25 * tour(t) * vie; } fc2.style.opacity = P(ko, 0, .5, droit);
+    const eo = cede(P(ok, .05, .7, droit)), ek = cede(P(ko, 0, .8, droit)), c = tel.c, plein = Math.max(P(ok, 0, .55), P(ko, 0, .6)), bond = Math.sin(Math.PI * P(ok, .3, .7, droit)), sort = cede(P(re, 0, .5, droit)), entre = P(re, .35, .65);
+    pos(s, o * (1 - P(c, 0, .5, droit)), mele(8 * (1 - o), -70, c), mele(.9 + .1 * o, .8, c) * (1 + .07 * bond), x);
+    s.style.color = `color-mix(in oklch,var(--txt),var(--btt) ${100 * P(plein, .2, .5, droit)}%)`;
+    // Les coins respirent ; ils s'ouvrent et s'effacent quand la réponse arrive.
+    const ouvre = Math.max(eo, ek); fc.setAttribute("transform", `translate(28 28) scale(${1 + .035 * vie * Math.sin(t / 270) + .35 * ouvre}) translate(-28 -28)`); fc.style.opacity = 1 - P(ouvre, 0, .7, droit);
     // Le regard : il glisse à gauche, à droite, et cligne.
-    const vx = 1.5 * Math.sin(t / 420) * vie * (1 - Math.max(eo, ek)), cl = 1 - Math.max(...[430, 1290].map((m) => Math.exp(-(((t - m) / 55) ** 2)))) * vie, h = 2.600 * Math.max(.06, cl);
-    fv.setAttribute("transform", `translate(${vx} 0)`); fv.style.opacity = 1 - sort; fo.setAttribute("d", `M20.500 ${23.300 - h}V${23.300 + h}M35.500 ${23.300 - h}V${23.300 + h}`); fo.style.opacity = 1 - Math.max(P(ok, 0, .3, droit), P(ko, 0, .3, droit));
+    const vx = 1.4 * Math.sin(t / 420) * vie * (1 - ouvre), cl = 1 - Math.max(...[430, 1290].map((m) => Math.exp(-(((t - m) / 55) ** 2)))) * vie, h = 1.700 * Math.max(.04, cl);
+    fv.setAttribute("transform", `translate(${vx} 0)`); fv.style.opacity = 1 - sort; fo.setAttribute("d", `M21.500 ${22.700 - h}V${22.700 + h}M34.500 ${22.700 - h}V${22.700 + h}`); fo.style.opacity = 1 - Math.max(P(ok, 0, .3, droit), P(ko, 0, .3, droit));
     fn.setAttribute("d", chemin(NEZ.map((v, i) => mele(v, X2[i], ek)))); fn.style.opacity = 1 - P(ok, 0, .3, droit);
     fb.setAttribute("d", chemin(SOURIRE.map((v, i) => v + (COCHE[i] - v) * eo + (X1[i] - v) * ek * (1 - eo))));
-    fv.style.stroke = ff.style.stroke = `color-mix(in oklch,var(--txt),var(--fd) ${100 * P(plein, .2, .5, droit)}%)`;
-    fok.setAttribute("r", 30 * P(ok, 0, .55)); fko.setAttribute("r", 30 * P(ko, 0, .6) * (1 - P(ok, .1, .3, droit)));
-    ff.style.opacity = entre; ff.setAttribute("transform", `rotate(${-150 * (1 - entre)} 28 28) translate(28 28) scale(${.7 + .3 * entre}) translate(-28 -28)`);
-    // La lumière descend puis remonte, sa traîne derrière elle.
-    const p = (t % 1700) / 1700, bas = p < .5, y = mele(6, 50, doux(bas ? p * 2 : 2 - p * 2)); fs.setAttribute("transform", `translate(0 ${y}) scale(1 ${bas ? 1 : -1})`); fs.style.opacity = vie * (1 - P(plein, 0, .3, droit));
-    const w = P(ok, .3, .7, droit); fr.style.opacity = .5 * Math.sin(Math.PI * w) * (1 - w); fr.style.transform = `scale(${1 + .42 * pose(w)})`;
-    const e = pose(w); eclats.forEach((l, i) => { const d = i % 2 ? 1 : .75; l.setAttribute("d", `M28 ${-1 - 13 * e * d}v${-3.500 * Math.sin(Math.PI * w)}`); l.style.opacity = w > 0 && w < 1 ? 1 - w : 0; });
+    fok.setAttribute("r", 37 * P(ok, 0, .55)); fko.setAttribute("r", 37 * P(ko, 0, .6) * (1 - P(ok, .1, .3, droit)));
+    ff.style.opacity = entre; ff.setAttribute("transform", `rotate(${-150 * (1 - entre)} 28 28)`);
+    fs.setAttribute("transform", `translate(0 ${28 - 13 * Math.cos(t / 270)})`); fs.style.opacity = vie * (1 - P(plein, 0, .3, droit));
+    const w = P(ok, .3, .7, droit); fr.style.opacity = .45 * Math.sin(Math.PI * w) * (1 - w); fr.style.transform = `scale(${1 + .35 * pose(w)})`;
   };
 }
 
@@ -123,7 +115,7 @@ const PG = [
     `<p class="no"><span>Numéro de téléphone<i></i></span></p><p class="no"><span>E-mail<i></i></span></p><p class="oui"><small>Nom de compte</small><b></b><em></em></p>`,
     (sc, t) => { const [a, b, c] = sc.children; [a, b].forEach((r, i) => { const k = P(t, 650 + 420 * i, 420, cede); bulle(r, P(t, 100 + 140 * i, 480)); r.firstChild.lastChild.style.transform = `scaleX(${k})`; r.firstChild.style.opacity = 1 - .5 * k; }); bulle(c, P(t, 1450, 520)); const n = Math.round(6 * P(t, 2000, 960, droit)); c.children[1].textContent = "@hugom".slice(0, n); c.children[2].style.opacity = n < 6 || Math.floor(t / 520) % 2 ? 1 : .25; }, 1e5],
   ["Même nous,", "on ne peut rien lire.", "Chiffré sur ton téléphone, déchiffré sur le sien.",
-    `<p class="bu d"><span>Rendez-vous à 20 h</span></p><i class="fil"></i><p class="srv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="9.500" rx="3"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/></svg><small>Notre serveur</small><b>${"<u></u>".repeat(15)}</b></p><i class="fil"></i><p class="bu g"><span>Rendez-vous à 20 h</span></p>`,
+    `<p class="bu d"><span>Rendez-vous à 20 h</span></p><i class="fil"></i><p class="srv">${icone("lock-simple", "")}<small>Notre serveur</small><b>${"<u></u>".repeat(15)}</b></p><i class="fil"></i><p class="bu g"><span>Rendez-vous à 20 h</span></p>`,
     (sc, t) => { const [h, f1, m, f2, b] = sc.children, pas = Math.floor(t / 110); bulle(h, P(t, 100, 480)); f1.style.opacity = P(t, 500, 300, droit); bulle(m, P(t, 650, 480)); f2.style.opacity = P(t, 1250, 300, droit); bulle(b, P(t, 1400, 480)); [...m.lastChild.children].forEach((u, j) => { u.textContent = CHIFFRE[(j * 7 + 11 * Math.floor((pas + j * 3) / (2 + j % 3))) % CHIFFRE.length]; }); }, 2400],
   ["Plusieurs identités,", "une seule app.", "2 fixes et 2 jetables, chacune ses contacts.",
     `<i class="choisi"></i>${[["H", "Hugo", "fixe", "oklch(50% .16 262)"], ["M", "Martin", "fixe", "oklch(52% .12 165)"], ["L", "Lune", "7 jours", "oklch(56% .14 40)"], ["Z", "Zed", "1 jour", "oklch(52% .13 320)"]].map(([l, n, d, c], i) => `<p class="id"><span style="background:${c}">${l}<svg viewBox="0 0 64 64" aria-hidden="true"><rect ${i > 1 ? 'pathLength="1" ' : ""}x="2" y="2" width="60" height="60" rx="21"/></svg></span><b>${n}</b><small>${d}</small></p>`).join("")}`,
@@ -138,7 +130,7 @@ const PORTRAIT2 = `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M12 12
 // La personne et Face ID : la photo en rond, le nom, le nom de compte, puis le logo Face ID. Le même bloc sur l'écran verrouillé et à la connexion.
 // qui : « connu » (photo et nom), « inconnu » (silhouette), « cle » ou « reseau » (un signe). a : ms depuis l'arrivée ; tel.c : resserré vers le haut quand la feuille du code est ouverte.
 function Accueil(hote, tel) {
-  hote.insertAdjacentHTML("beforeend", `<div class="acc"><div class="moi"><svg class="sil" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="18.500" r="7.500"/><path d="M9.500 41c1.200-8 7-12 14.500-12s13.300 4 14.500 12"/></svg><svg class="sil scle" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.600"/><path d="M11.600 12H20M17 12v3.200M20 12v2.200"/></svg><svg class="sil sres" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 10a11 11 0 0 1 15 0M7.500 13.300a6.700 6.700 0 0 1 9 0M12 17v.01M5 4.500l14 15"/></svg><span>${PORTRAIT2}<b>H</b></span></div><p class="nom">Hugo</p><p class="pseudo">@hugom</p></div>`);
+  hote.insertAdjacentHTML("beforeend", `<div class="acc"><div class="moi">${icone("user", "sil")}${icone("key", "sil scle")}${icone("wifi-slash", "sil sres")}<span>${PORTRAIT2}<b>H</b></span></div><p class="nom">Hugo</p><p class="pseudo">@hugom</p></div>`);
   const m = hote.lastElementChild, moi = $(".moi", m), por = $(".moi>span", m), nom = $(".nom", m), pseudo = $(".pseudo", m), face = Face(m, tel);
   return ({ o = 1, a = 1e9, t = 0, vie = 0, ok = 0, ko = 0, re = 0, x = 0, qui = "connu", nomme = qui === "connu" ? 1 : 0, visage = 1 } = {}) => {
     const c = tel.c, ka = P(a, 0, 440), kn = Math.min(P(a, 90, 420), P(nomme, .35, .55)), kp = Math.min(P(a, 160, 420), P(nomme, .45, .55));
@@ -204,17 +196,16 @@ function Lancement(tel, n) {
   };
 }
 // La liste des discussions, écran d'arrivée (lagon, à plat).
-const ic = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ETAT = `<div class="etat" aria-hidden="true"><span>18:06</span><svg viewBox="0 0 66 14"><rect x="0" y="9" width="3.4" height="5" rx="1"/><rect x="5" y="6.500" width="3.4" height="7.5" rx="1"/><rect x="10" y="3.500" width="3.4" height="10.5" rx="1"/><rect x="15" y="0" width="3.4" height="14" rx="1"/><path d="M33 3.200c3 0 5.600 1.200 7.600 3.100l-1.700 1.800a8.300 8.300 0 0 0-11.800 0l-1.700-1.800a10.800 10.800 0 0 1 7.600-3.100zm0 4.800c1.700 0 3.200.7 4.300 1.800L33 14l-4.300-4.200A6 6 0 0 1 33 8z"/><rect x="46" y="1" width="20" height="12" rx="4"/></svg></div>`;
 const RANGS = [["Max", "Le dossier est parti", "16:20", 0, "oklch(52% .13 275)"], ["Lina", "Le code de la porte : 4817", "18:06", 6, "oklch(58% .14 40)"], ["Famille", "Papa : on mange à 20 h", "17:48", 2, "oklch(55% .12 160)"], ["Awa", "Photo à vue unique", "Hier", 1, "oklch(50% .13 10)"], ["Club photo", "Sarah : sortie samedi à 9 h", "Hier", 1, "oklch(54% .13 320)"], ["Week-end au lac", "Noé : je prends la tente", "17:31", 0, "oklch(55% .1 215)"], ["Noé", "On se voit demain ?", "Hier", 0, "oklch(50% .1 190)"]];
 const LISTE = `${ETAT}<div class="tete monte"><h3>Discussions</h3></div>
-<div class="cherche monte">${ic('<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 20 20"/>')}Rechercher</div>
+<div class="cherche monte">${ic("magnifying-glass")}Rechercher</div>
 <div class="filtres monte"><span>Toutes</span><span>Conversations</span><span>Groupes</span></div>
 <div class="rangs">${RANGS.map(([n, m, h, nb, a]) => `<div class="rang monte${nb ? " neuf" : ""}"><span class="av" style="--a:${a}">${n[0]}</span><span class="m"><b>${n}</b><span>${m}</span></span><span class="f">${h}${nb ? `<i>${nb}</i>` : ""}</span></div>`).join("")}</div>
-<div class="plus monte">${ic('<path d="M12 5v14M5 12h14"/>')}</div>
-<div class="onglets monte"><span>${ic('<path d="M6.500 3.500h3l1.500 4-2 1.500a12 12 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A16 16 0 0 1 4.500 5.500a2 2 0 0 1 2-2z"/>')}Appels</span><span class="ici">${ic('<path d="M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A2.500 2.500 0 0 1 4 14.500z"/>')}Discussions</span><span>${ic('<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 3-5.500 6-5.500s5.500 2 6 5.500"/><circle cx="17" cy="9.500" r="2.600"/><path d="M16.500 14.200c2.500 0 4.200 1.800 4.500 4.800"/>')}Contacts</span><span>${photo()}</span></div>`;
+<div class="plus monte">${ic("plus")}</div>
+<div class="onglets monte"><span>${ic("phone")}Appels</span><span class="ici">${ic("chat-circle-dots!")}Discussions</span><span>${ic("users")}Contacts</span><span>${photo()}</span></div>`;
 // Changer de compte : une icône seule (une personne et deux flèches) ; la fenêtre qui s'ouvre dit ce que c'est.
-const AUTRE = `<button class="autre" data-a="autre" aria-label="Changer de compte">${ic('<circle cx="12" cy="9.300" r="2.700"/><path d="M7.300 16.300c.6-2.300 2.300-3.500 4.700-3.500s4.100 1.200 4.700 3.500"/><path d="M3.200 9.500A9.200 9.200 0 0 1 19 6M19.400 2.600V6.300h-3.700M20.800 14.500A9.200 9.200 0 0 1 5 18M4.600 21.400v-3.700h3.700"/>')}</button>`;
+const AUTRE = `<button class="autre" data-a="autre" aria-label="Changer de compte">${ic("user-switch")}</button>`;
 // Un téléphone : la liste, le rideau d'une direction, et le déroulé des moments.
 function Tel(el) {
   el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="sur" hidden></div><div class="feuille" role="dialog" aria-label="Entre ton code" aria-hidden="true"><h3>Entre ton code</h3><p class="lequel">Celui de ton écran verrouillé</p><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div><div class="voile" data-a="reste"></div><div class="quitte" role="dialog" aria-label="Se déconnecter" inert><h3>Se déconnecter de @hugom ?</h3><p>Tes discussions restent ici, verrouillées. Tu les retrouves en te reconnectant ; les messages arrivés à leur fin s'effacent quand même.</p><button class="bt plein" data-a="part">Se déconnecter</button><button class="bt gris" data-a="reste">Annuler</button></div>`;

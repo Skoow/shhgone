@@ -4,26 +4,26 @@
 {
 // La clé de récupération : 8 groupes de 4 (proposé le 25 décembre ; le code en fait encore 7, 27 caractères). Exemple fixe.
 const CLE = ["K7QF", "3MWX", "9RTB", "H2VN", "6PDZ", "4CSA", "7YEP", "X5NG"], NC = 32, PRIS = ["lina", "max", "awa", "noe", "hugo"];
-const pic = (d, c = "") => `<svg class="pic ${c}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const COCHE = pic('<path d="M5 12.500l4.500 4.500L19 7.500"/>'), CROIX = pic('<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>'), RETOUR = pic('<path d="M14.500 5.500 8 12l6.500 6.500"/>');
+const pic = (n) => icone(n, "pic");
+const COCHE = pic("check!"), CROIX = pic("x!"), RETOUR = pic("caret-left");
 const LOGO = `<svg class="lg" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
-const CLAVIER = `<div class="clav" role="group" aria-label="Clavier du téléphone (simulé)">${["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn_"].map((r, i) => `<div>${[...r].map((k) => `<button data-k="${k}">${k}</button>`).join("")}${i === 3 ? `<button class="eff" data-k="eff" aria-label="Effacer">${pic('<path d="M9 6h9.500a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5.500-6z"/><path d="M12 9.500l5 5M17 9.500l-5 5"/>')}</button>` : ""}</div>`).join("")}</div>`;
+const CLAVIER = `<div class="clav" role="group" aria-label="Clavier du téléphone (simulé)">${["1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn_"].map((r, i) => `<div>${[...r].map((k) => `<button data-k="${k}">${k}</button>`).join("")}${i === 3 ? `<button class="eff" data-k="eff" aria-label="Effacer">${pic("backspace")}</button>` : ""}</div>`).join("")}</div>`;
 // Un état sous un champ : une pastille avec son signe (bon, faux, info, cherche). Sans texte, rien.
-const ALERTE = pic('<path d="M12 6.500v6.500M12 17v.01"/>'), RESEAU = pic('<path d="M4 9.500a12 12 0 0 1 16 0M7.500 13.500a7 7 0 0 1 9 0M12 17.500v.01M4.500 4l15 16"/>');
+const ALERTE = pic("exclamation!"), RESEAU = pic("wifi-slash!");
 const etat = (type, texte, signe) => `<p class="dit2" role="status">${texte ? `<span class="signal ${type}"><i>${signe}</i>${texte}</span>` : ""}</p>`;
-const CADENAS = pic('<rect x="5.500" y="10.500" width="13" height="9" rx="2.500"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>'), HORLOGE = pic('<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>'), COPIER = pic('<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M5.500 15.500a1.500 1.500 0 0 1-1-1.500V6.500a2 2 0 0 1 2-2H14a1.500 1.500 0 0 1 1.500 1"/>'), GARDER = pic('<path d="M12 4v10.500M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/>');
+const CADENAS = pic("lock-simple"), HORLOGE = pic("clock"), COPIER = pic("copy"), GARDER = pic("download-simple");
 const MARQUE = `<svg class="marque" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
 const PHOTO = PORTRAIT2;
 const LOGO2 = `<svg class="lg2" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
 // Les règles du nom de compte (conception du compte §23, COMPTE-12).
 const forme = (n) => /[^A-Za-z0-9_]/.test(n) ? "Seulement lettres, chiffres et _" : n[0] === "_" ? "Commence par une lettre ou un chiffre" : n.length > 24 ? "Trop long : 24 caractères au plus" : "";
 const VIDE = (() => { const [a, b] = LISTE.split('<div class="rangs">'), fin = b.slice(b.indexOf('<div class="plus'));
-  return a.replace(/<div class="cherche.*?<\/div>\n/s, "").replace(/<div class="filtres.*?<\/div>\n/s, "") + `<div class="neant"><i>${pic('<path d="M12 6v12M6 12h12"/>')}</i><h4>Ajoute ton premier contact</h4><p>Par son nom de compte, ou en scannant son QR code.</p><div><button class="bt plein">Chercher un nom</button><button class="bt">Scanner un QR code</button></div></div>` + fin.replace(/<div class="plus.*?<\/div>\n/s, ""); })();
+  return a.replace(/<div class="cherche.*?<\/div>\n/s, "").replace(/<div class="filtres.*?<\/div>\n/s, "") + `<div class="neant"><i>${pic("plus!")}</i><h4>Ajoute ton premier contact</h4><p>Par son nom de compte, ou en scannant son QR code.</p><div><button class="bt plein">Chercher un nom</button><button class="bt">Scanner un QR code</button></div></div>` + fin.replace(/<div class="plus.*?<\/div>\n/s, ""); })();
 
 // Le rond, le même que sur l'écran verrouillé. Création : il porte le logo, qui prend sa couleur quand le nom est libre. Connexion : une silhouette, puis la photo du compte dès que la personne est reconnue.
 // Son anneau avance d'un cran par étape, puis il rejoint la photo dans la barre de l'app.
 function Moi(el, marque) {
-  el.insertAdjacentHTML("beforeend", `<div class="scene"><div class="champ"><i>@</i><span class="lettres"></span><u></u></div><ol class="grav">${CLE.map((_, i) => `<li><small>${i + 1}</small><b></b></li>`).join("")}</ol><div class="qui"><svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">${"<circle/>".repeat(4).replace(/<circle\/>/g, (() => { let n = 0; return () => `<circle cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="${-(n++ * 25 + 2.5)}"/>`; })())}<circle class="quete" cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="22 78"/></svg><i class="onde"></i><div class="disque"><i class="plein2"></i><svg class="personne" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="18.500" r="7.500"/><path d="M9.500 41c1.200-8 7-12 14.500-12s13.300 4 14.500 12"/></svg>${marque ? MARQUE : `<span class="portrait">${PHOTO}<b>H</b></span>`}</div></div></div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="scene"><div class="champ"><i>@</i><span class="lettres"></span><u></u></div><ol class="grav">${CLE.map((_, i) => `<li><small>${i + 1}</small><b></b></li>`).join("")}</ol><div class="qui"><svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">${"<circle/>".repeat(4).replace(/<circle\/>/g, (() => { let n = 0; return () => `<circle cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="20 80" stroke-dashoffset="${-(n++ * 25 + 2.5)}"/>`; })())}<circle class="quete" cx="60" cy="60" r="57" pathLength="100" stroke-dasharray="22 78"/></svg><i class="onde"></i><div class="disque"><i class="plein2"></i>${icone("user", "personne")}${marque ? MARQUE : `<span class="portrait">${PHOTO}<b>H</b></span>`}</div></div></div>`);
   const c = el.lastElementChild; c.classList.toggle("marquee", !!marque); const lettres = $(".lettres", c), champ = $(".champ", c), cases = $$(".grav li", c), crans = $$(".anneau circle:not(.quete)", c), m = $(".qui", c), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
   let nom = "", tir = 0;
   // Seule la lettre qui vient d'être tapée s'anime.
@@ -43,18 +43,18 @@ function Moi(el, marque) {
 }
 
 const REGLES = [
-  ['<circle cx="12" cy="8.500" r="3.500"/><path d="M5 19.500c.8-3.800 3.500-5.500 7-5.500s6.200 1.700 7 5.500"/>', "15 ans ou plus", "L'âge minimum pour créer un compte."],
-  ['<rect x="5.500" y="10.500" width="13" height="9" rx="2.500"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>', "Tes messages sont à toi", "Nous ne pouvons pas les lire."],
-  ['<circle cx="12" cy="12" r="8"/><path d="M6.500 6.500l11 11"/>', "Rien d'illégal", "Ni harcèlement, ni usurpation."],
-  ['<circle cx="8.500" cy="12" r="3.500"/><path d="M12 12h8M17 12v3"/>', "Ta clé, ta responsabilité", "Sans elle ni passkey, le compte est perdu."],
-  ['<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>', "13 mois sans venir", "Le compte est effacé."],
+  ["user", "15 ans ou plus", "L'âge minimum pour créer un compte."],
+  ["lock-simple", "Tes messages sont à toi", "Nous ne pouvons pas les lire."],
+  ["prohibit", "Rien d'illégal", "Ni harcèlement, ni usurpation."],
+  ["key", "Ta clé, ta responsabilité", "Sans elle ni passkey, le compte est perdu."],
+  ["clock", "13 mois sans venir", "Le compte est effacé."],
 ];
-const SECOURS = `<div class="garde">${pic('<path d="M12 3.500l7 2.800v5.200c0 4.300-2.900 7.400-7 9-4.100-1.600-7-4.700-7-9V6.300z"/><path d="M12 8.500v4M12 15.500v.01"/>')}<p><b>Nous ne l'avons pas.</b> Sans elle ni ta passkey, ton compte est perdu.</p></div>`;
+const SECOURS = `<div class="garde">${pic("shield-warning")}<p><b>Nous ne l'avons pas.</b> Sans elle ni ta passkey, ton compte est perdu.</p></div>`;
 const ECRANS = {
   // Création, 1 : l'âge et les conditions, une seule case.
   accord: { pas: 0, rond: () => ({ y: 226, d: 140, pas: 0 }), html: (s) => `<h2>Avant de commencer</h2>
     <div class="accord ${s.age ? "accepte" : ""}"><button class="coche" role="checkbox" aria-checked="${s.age}" data-a="age"><i>${COCHE}</i><span>J'ai 15 ans ou plus et j'accepte les conditions d'utilisation</span></button>
-    <button class="lire" data-a="lire">Lire les conditions${pic('<path d="M9.500 6l6 6-6 6"/>')}</button></div>
+    <button class="lire" data-a="lire">Lire les conditions${pic("caret-right")}</button></div>
     <button class="bt plein bas0" data-a="suivant" ${s.age ? "" : "disabled"}>Suivant</button>` },
   // Création, 2 : le nom de compte, tapé dans son champ et vérifié pendant la frappe.
   nom: { pas: 1, retour: "accord", clavier: 1, rond: (s) => ({ etat: s.etatNom === "libre" ? "allumee" : s.etatNom && s.etatNom !== "cherche" && s.etatNom !== "hors" ? "faux" : "", vue: "champ", y: 172, d: 112, pas: 1 }), html: (s) => { const e = s.etatNom, t = { cherche: "Vérification…", libre: "Il est à toi", pris: "Déjà pris", hors: "Pas de réseau, on vérifiera après" }[e] || e, non = s.annule && e === "libre";
