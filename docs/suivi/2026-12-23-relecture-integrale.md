@@ -77,8 +77,8 @@ compte et stockage, écrans), chacune avec ses tests, puis réunies ici.
 
 - Site, fait le 24 décembre : Svelte 5.61.1, svelte-check 4.8.1, Vite 8.4.4, Playwright 1.66.0, types Node 26.6.12, polices
   JetBrains Mono et Mona Sans 5.3.1 (fichiers servis inchangés).
-- Site, reste à faire : Svelte 5.63.0, Vite 8.4.5 et 8.4.6, module Svelte de Vite 7.4.0, Playwright 1.66.1 (moins de 7 jours
-  le 24 décembre, délai de `.github/dependabot.yml`) ; TypeScript 7.1.2 (notre code passe `tsc --noEmit`, notes de version
+- Site, reste à faire : Svelte 5.63.0, Vite 8.4.5 et 8.4.6, module Svelte de Vite 7.4.0 (moins de 7 jours
+  le 25 décembre, délai de `.github/dependabot.yml` ; Playwright 1.66.1 fait le 25) ; TypeScript 7.1.2 (notre code passe `tsc --noEmit`, notes de version
   pas encore lues).
 - Serveur : websocket 1.8.17, x/sys 0.51.0, sqlite 1.64.0.
-- Moteur Rust : à vérifier.
+- Moteur Rust : vu le 25 décembre (`docs/suivi/2026-12-25-tri-dependabot.md`), rien de monté sans revue.

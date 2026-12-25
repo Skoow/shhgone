@@ -24,7 +24,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 
 ## 2. Sécurité et confidentialité
 
-- 17 demandes de mise à jour Dependabot ouvertes : à trier, celles de sécurité d'abord (GitHub, onglet Pull requests).
+- Mises à jour laissées par le tri du 25 décembre (`docs/suivi/2026-12-25-tri-dependabot.md`) : Rust 1.101, Semgrep et ses
+  exceptions à relire avant le lundi 28, TypeScript 7.1.2, versions exactes à revoir, `unicode-segmentation` (décision).
 - 5 exceptions d'audit Rust à revoir avant le 15 janvier 2027 (`engine/.cargo/audit.toml`, `deploy/osv-exceptions.txt`).
 - Mises à jour du site et du serveur à faire après lecture des notes de version ; moteur Rust à vérifier
   (`docs/suivi/2026-12-23-relecture-integrale.md`, dernière section).
