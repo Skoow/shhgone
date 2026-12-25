@@ -73,12 +73,18 @@ func TestPlantageReprise(t *testing.T) {
 	if _, err := b2.m.Membre(eq.Jeton[:]); !errors.Is(err, ErrNotFound) {
 		t.Fatal("jeton parti après le plantage :", err)
 	}
-	// L'absent rattrape les messages d'avant (mêmes octets), pas la trame perdue.
+	// Aucun rang redonné.
+	apres := b2.recevoir(t, g2, trameD(0, 99))
+	if apres <= plusHaut {
+		t.Fatalf("rang %d redonné (déjà donné jusqu'à %d)", apres, plusHaut)
+	}
+	// L'absent rattrape les messages d'avant (mêmes octets), pas la trame perdue ; la trame
+	// d'après le plantage, remise en dernier, marque la fin du rattrapage.
 	la := b2.connecter(ea.Jeton, ea.Seq)
-	attendre(t, func() bool { return len(rangs(la.enrs())) >= len(avant) })
+	attendre(t, func() bool { return slices.Contains(rangsTrames(la), apres) })
 	var recues []uint64
 	for i, r := range la.enrs() {
-		if r.ty == 0x01 {
+		if r.ty == 0x01 && r.seq != apres {
 			e := lireEnr(t, la.brut(i))
 			if k := slices.Index(avant, e.seq); k < 0 || !bytes.Equal(e.trame, trameD(0, k)) {
 				t.Fatalf("trame %d rattrapée : inconnue ou changée", e.seq)
@@ -90,10 +96,6 @@ func TestPlantageReprise(t *testing.T) {
 		t.Fatalf("rattrapage : %v, attendu %v", recues, avant)
 	}
 	finir(t, la)
-	// Aucun rang redonné.
-	if seq := b2.recevoir(t, a2, trameD(0, 99)); seq <= plusHaut {
-		t.Fatalf("rang %d redonné (déjà donné jusqu'à %d)", seq, plusHaut)
-	}
 	// Second plantage juste après : toujours cohérent.
 	b3 := b2.planter(t)
 	if _, err := b3.m.Membre(ex.Jeton[:]); !errors.Is(err, ErrExcluded) {
