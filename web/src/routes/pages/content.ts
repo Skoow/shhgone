@@ -699,9 +699,18 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Un contenu illégal\u202f: le plus simple est de le signaler depuis le partage. Pour un signalement par écrit, la page «\u00a0Signaler un abus\u00a0» dit ce qu'il faut joindre.",
           "Les autorités et les demandes légales, y compris les demandes de retrait\u202f: cette adresse est notre point de contact unique (règlement européen sur les services numériques, articles 11 et 12).",
           "L'exercice de vos droits sur vos données personnelles (RGPD)\u202f: accès, rectification, effacement, limitation, opposition, portabilité, directives pour après votre décès. Vous pouvez aussi saisir la CNIL (cnil.fr).",
-          "La sécurité\u202f: une faille ou un comportement anormal du site. Dites ce que vous avez vu et comment le reproduire.",
         ],
         link: { label: "Signaler un abus", path: "/report" },
+      },
+      {
+        id: "faille",
+        h: "Signaler une faille",
+        list: [
+          "Écrivez-nous en privé, avec «\u00a0sécurité\u00a0» dans l'objet\u202f: ce que vous avez vu, ce qu'un attaquant peut en faire, comment le reproduire. Vous n'avez pas à dire qui vous êtes.",
+          "Essayez seulement sur vos propres comptes et partages, sans saturer le site ni envoyer en masse.",
+          "Si vous tombez sur les données de quelqu'un d'autre, arrêtez-vous, ne gardez rien et dites-le-nous.",
+          "Laissez-nous corriger avant de publier\u202f: nous convenons de la date avec vous. Il n'y a pas de prime.",
+        ],
       },
       {
         id: "jamais",
@@ -1102,9 +1111,18 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Illegal content: the simplest way is to report it from the share. To report it in writing, the “Report abuse” page says what to include.",
           "Authorities and legal requests, including removal requests: this address is our single point of contact (EU Digital Services Act, articles 11 and 12).",
           "Exercising your rights over your personal data (GDPR): access, rectification, erasure, restriction, objection, portability, instructions for after your death. You can also complain to the CNIL (cnil.fr).",
-          "Security: a flaw or unusual behaviour of the site. Tell us what you saw and how to reproduce it.",
         ],
         link: { label: "Report abuse", path: "/report" },
+      },
+      {
+        id: "faille",
+        h: "Report a security flaw",
+        list: [
+          "Write to us privately, with \u201csecurity\u201d in the subject: what you saw, what an attacker could do with it, how to reproduce it. You do not have to say who you are.",
+          "Test only on your own accounts and shares, without flooding the site or sending in bulk.",
+          "If you come across someone else's data, stop, keep nothing and tell us.",
+          "Let us fix it before you publish: we agree on the date with you. There is no bounty.",
+        ],
       },
       {
         id: "jamais",

@@ -21,6 +21,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).
 - Nettoyage du code fait le 25 décembre (code mort, imports, textes de durée ; `noUnusedLocals` l'empêche de revenir). Restent, avec
   les écrans de la messagerie : `hex` et `egal` recopiés (une seule version dans `web/src/engine/pure.ts`).
+- Failles : signalées par notre site, jamais par GitHub (décision du propriétaire, 25 décembre). Fait : page Contact et champ `Policy` de
+  `security.txt`. À reprendre dans le nouveau site.
 - Contenu du site (décision du propriétaire, 25 décembre) : ni Face ID, ni QR code, ni appels audio ou vidéo, que toutes les
   messageries ont. Seulement ce qui est propre à l'app : effacement à l'heure choisie, « Tout effacer », photo « Prise à
   l'instant », message protégé, identités jetables. Au premier plan, avant ces
@@ -36,6 +38,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Mises à jour du site et du serveur à faire après lecture des notes de version ; moteur Rust à vérifier
   (`docs/suivi/2026-12-23-relecture-integrale.md`, dernière section).
 - Exclure les messages des sauvegardes du téléphone, dans les apps (journal, 23 décembre).
+- Notifications : ne jamais garder le même jeton Apple ou Google en face de la boîte de demandes et des conversations.
+- Épingler dans les apps les clés qui signent les jetons anonymes.
 - Un test « le serveur ne voit rien » par ligne du tableau DEC §11, au moment de coder chaque nouveauté.
 - Audit complet par la session une fois toute l'app finie (journal, 16 décembre au soir).
 
@@ -70,7 +74,7 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 6. Fichiers jusqu'à 5 Go, parcours « Télécharger ? », test `fichier_efface_a_la_fin_du_minuteur` (MSG §9 ; journal,
    16 décembre au soir).
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
-8. Identités multiples : sous-projet à part, avec conception et revue de sécurité (DEC §6, §14).
+8. Identités multiples : conçu (`2026-12-25-identites-design.md`), 6 choix à valider (§13) ; commencer par l'étape 1.
 9. Message protégé et question (DEC D42-130 à D42-133).
 10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
     (DEC §7, §12 ; MSG §9 bis, §10).
@@ -153,6 +157,9 @@ Contradictions entre documents
 - « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
 
 Questions ouvertes
+- Rendez-vous sûr : conçu (`2026-12-25-rendez-vous-sur-design.md`), 6 choix à valider (§13).
+- App authentique : conçu (`2026-12-25-attestation-design.md`), 5 choix à valider (§13) ; revue de `go-jose` avant ajout.
+- Nouvel appareil : un code court à comparer sur les deux téléphones avant d'accepter.
 - Phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un message
   signalé ; « Notes pour moi » gardées jusqu'à suppression ou 7 jours ; compte de 15 à 17 ans trouvable au départ ou non.
 - Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).

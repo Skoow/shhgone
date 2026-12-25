@@ -82,7 +82,7 @@ Ouvert à tous, sans inscription pour partager. Ouverture publique après les v�
 - Limites par connexion et quotas de stockage.
 - PWA installable (sans mode hors ligne), français et anglais, clair et sombre, accessible.
 - Serveur autonome au quotidien, commandes d'administration, alertes simples.
-- Pages : accueil, comment ça marche / sécurité, mentions légales, confidentialité, CGU, contact et signalement, `security.txt` (RFC 9116, servi par le serveur depuis le 20 décembre 2026 : `server/internal/api/securitytxt.go` ; Contact `contact@shhgone.com`, Policy vers `SECURITY.md` du dépôt depuis le 25 décembre, Canonical sur `SHH_ORIGIN`, Expires à 180 jours de la date du jour, pour ne jamais périmer ; pas encore de champ Policy, faute de page de politique de divulgation).
+- Pages : accueil, comment ça marche / sécurité, mentions légales, confidentialité, CGU, contact et signalement, `security.txt` (RFC 9116, servi par le serveur depuis le 20 décembre 2026 : `server/internal/api/securitytxt.go` ; Contact `contact@shhgone.com`, Policy vers la page Contact, partie « Signaler une faille », depuis le 25 décembre (décision du propriétaire : jamais par GitHub), Canonical sur `SHH_ORIGIN`, Expires à 180 jours de la date du jour, pour ne jamais périmer).
 
 ### Plus tard
 

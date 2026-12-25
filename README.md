@@ -116,7 +116,7 @@ make test
 
 ## Signaler une faille
 
-Merci de ne pas ouvrir de ticket public pour une faille de sécurité : la marche à suivre est dans [SECURITY.md](SECURITY.md). Un contenu illicite se signale depuis le site (page « Signaler »).
+Merci de ne pas ouvrir de ticket public pour une faille de sécurité : la marche à suivre est dans la page « Contact » du site. Un contenu illicite se signale depuis le site (page « Signaler »).
 
 ## Licence
 

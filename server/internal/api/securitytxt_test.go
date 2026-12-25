@@ -33,7 +33,7 @@ func TestSecurityTxt(t *testing.T) {
 		champs[k] = v
 	}
 	if champs["Contact"] != "mailto:contact@shhgone.com" || champs["Canonical"] != "https://shhgone.com/.well-known/security.txt" ||
-		champs["Preferred-Languages"] != "fr, en" || champs["Policy"] != "https://github.com/Skoow/shhgone/security/policy" {
+		champs["Preferred-Languages"] != "fr, en" || champs["Policy"] != "https://shhgone.com/contact" {
 		t.Fatal(champs)
 	}
 	exp, err := time.Parse(time.RFC3339, champs["Expires"])

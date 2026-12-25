@@ -1,0 +1,299 @@
+# Identités multiples : conception (25 décembre 2026)
+
+Décisions du propriétaire : D42-139 à D42-146, D42-150, D42-156, D42-157 (`2026-12-24-messagerie-decisions-design.md`, « DEC »,
+§6, §7, §9). Base : `2026-12-14-messagerie-design.md` (« MSG »), `2026-11-22-compte-passkey-design.md` (« compte »). **Rien n'est
+codé.** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
+dépend. Apps seulement : le site ne montre pas les identités ; il doit les garder (§3) et les effacer avec le compte (§6).
+
+## 1. Ce que ça fait
+Un compte tient 4 identités au plus : la **première** (celle du compte, jamais supprimée), une **deuxième fixe**, et **deux
+jetables** (1, 7 ou 30 jours). Les trois dernières sont dites **ajoutées**. Chacune a son nom de compte, son nom affiché, sa
+photo, ses contacts, ses discussions, ses non-lus. Même passkey, même clé de récupération.
+
+Un **contact** ne trouve aucune clé, aucun identifiant ni aucune étiquette en commun (§2 ; ce qui trahit encore est au §11). Qui
+obtient **la base ou une sauvegarde** du serveur n'y trouve aucun lien entre une identité ajoutée et le compte (§4). **Le serveur
+en marche**, s'il est malveillant, peut rapprocher par l'adresse IP et l'heure : ce n'est **pas empêché** (§11).
+
+## 2. Clés : rien de partagé entre identités
+Une identité = un jeu complet de ce que le compte a aujourd'hui, tiré au hasard, jamais dérivé d'une autre identité ni d'un secret
+commun :
+
+- graine Ed25519 (`IK`), donc code de sécurité et coches propres ;
+- **clé d'appareil** et certificat (credential MLS), secret du QR, `s_boite` et sa boîte de demandes ;
+- trousseau des clés de demandes (rotation de 7 jours, MSG §6), entrée d'annuaire signée ;
+- 20 KeyPackages (1 de dernier recours, 19 ordinaires), signés par la clé d'appareil de cette identité ;
+- contacts, refusés, conversations (`S_conv`), niveau « me trouver » et code.
+
+La clé d'appareil est le piège : la reprendre d'une identité à l'autre les relierait chez tout contact commun (elle est dans
+chaque feuille MLS). Un test le vérifie octet par octet (§10).
+
+Aucune cryptographie nouvelle, mêmes formats. Communs au compte, jamais visibles d'un contact : la session, `K_compte`, les
+coffres, les quotas et la réserve de jetons anonymes, la liste des blocages (§5), les réglages de l'app.
+
+## 3. Ce qui est gardé chez la personne
+**Coffre privé** (`v: 1`, champ facultatif `identites`, absent s'il n'y en a pas, 3 entrées au plus). Les champs actuels de la
+racine restent ceux de la première identité : **un compte existant n'est pas migré**, son coffre garde sa forme octet pour octet.
+Chaque entrée :
+
+- `id` (8 octets au hasard, local, jamais envoyé), `sorte` (`fixe`, `jetable`), `fin` (ms UTC, jetable seulement), `pseudo`,
+  `nom`, `hors_ligne` ;
+- puis les mêmes champs, de même nom et de même forme, que la racine : `identite`, `boite`, `qr`, `entree`, `niveau`, `code`,
+  `demandes`, `appareil`, `contacts`, `refuses`, `conversations`.
+
+Restent à la racine, pour tout le compte : `bloques`, `bloques_infos`, `bloque_par`, et la liste nouvelle `interdits` (§5).
+
+**Danger, à traiter en premier** : un champ inconnu de la racine est perdu quand le site ou le moteur réécrit le coffre (MSG §6).
+Tous deux doivent garder `identites` et `interdits` **avant** qu'une app en écrive (étape 1), sinon ouvrir le site effacerait des
+identités, sans retour.
+
+**Coffre de profil** : `identites` facultatif, `{ id, photo }`. La première photo garde 64 Kio ; les ajoutées, 32 Kio au plus
+(l'app recomprime) : 4 photos en base64 font 218 455 octets, sous les 262 140 permis. Coffre privé (calcul) : environ 750
+contacts en tout ; au-delà, l'erreur existante `TropGrand`.
+
+**Sur l'appareil** : un enregistrement d'appareil et des enregistrements de conversations **par identité**, sous le nom `id` (rien
+ne change pour la première). Les règles de déconnexion sont celles du compte (D42-161).
+
+## 4. Serveur : ce qu'il peut relier
+### 4.1 Le choix
+Quatre identités sous une même ligne de compte seraient simples, et DEC §11 et §12 l'acceptaient. Mais la base, une sauvegarde
+volée ou une saisie dirait alors que « vente-velo » et « Lina » sont la même personne. Ce lien servait à faire appliquer le
+blocage par le serveur ; depuis D42-156, il ne sert plus à rien.
+
+| Forme | Le disque du serveur dit | Le serveur en marche peut savoir | Coût |
+|---|---|---|---|
+| A. Sous le compte | le lien, le nombre, les fins | tout | le plus faible |
+| **B. Détachée** (retenue, Q1) | qu'une identité ajoutée existe et sa fin ; **ni son compte, ni ses sœurs** | le lien par IP et heure, sans preuve | un jeton anonyme, 4 routes, une colonne de fin |
+
+### 4.2 Créer : un jeton anonyme « identité »
+Troisième sorte de jeton anonyme (`Identite = 3`, même bibliothèque, mêmes clés par jour que `recherche` et `demande`), **un par
+compte et par jour de Paris**, compté en mémoire sous la clé HMAC du jour, comme les deux autres.
+
+**Chaque app en prend un chaque jour, avec sa réserve habituelle, que la personne s'en serve ou non.** La demande est donc la même
+pour tous : elle ne dit pas qui crée une identité, et n'est pas collée à la création. Un jeton d'un jour passé est jeté (règle
+existante). Le serveur n'écrit nulle part qu'un compte en a pris.
+
+- C'est ce jeton qui fait respecter « une création de jetable par jour » (D42-140). Supprimer avant la fin ne rend pas le jeton du
+  jour, et ne bloque pas le lendemain.
+- Il vaut pour toute identité ajoutée, fixe ou jetable (Q3).
+- Le plafond « 2 fixes et 2 jetables » est tenu **par l'app**. Une app modifiée va jusqu'à une création par jour. Le serveur ne
+  peut pas compter ce qu'il ne relie pas ; créer des comptes en série est déjà plus rentable (MSG §6).
+
+### 4.3 Routes, toutes sans session
+La preuve de propriété est `s_boite`, déjà présenté à chaque relève de demandes ; le serveur n'en garde que la boîte.
+
+| Route | Corps | Effet |
+|---|---|---|
+| `POST /api/identities` | jeton identité, `duree` (0 fixe, 1, 7, 30), pseudo, `ik`, clé de demandes certifiée, `s_boite`, niveau, code | crée ; rend l'entrée signée et la fin |
+| `PUT /api/identities/{boite}` | `s_boite`, les mêmes champs sans `duree`, jeton de demande si la clé de demandes change | réécrit |
+| `POST /api/identities/{boite}/keypackages` | `s_boite`, KeyPackages | comme la route du compte |
+| `POST /api/identities/{boite}/delete` | `s_boite` | efface l'entrée, ses KeyPackages, ses demandes |
+
+- création en **une transaction** : jeton vérifié, pseudo libre, entrée écrite, jeton marqué dépensé. Pseudo pris : rien n'est
+  dépensé. Même `s_boite`, même `ik`, même pseudo déjà là (réponse perdue) : l'entrée signée est rendue, sans nouveau jeton ;
+- `ik` et pseudo d'une identité ajoutée ne changent jamais (Q6) ;
+- mauvais `s_boite` et boîte inconnue : même réponse ; limite par adresse, celle des recherches (1 000 par heure) ;
+- **renouveler la clé de demandes coûte un jeton de demande** (une fois par semaine). Les jetons ne sont donnés qu'à un compte
+  vivant : quand le compte est supprimé ou banni, ses identités ajoutées ne se renouvellent plus et sortent d'elles-mêmes de la
+  recherche en 31 jours au plus (`sqlFiche`, déjà en place), sans que le serveur sache lesquelles ;
+- recherche, suggestions, prise de KeyPackage, dépôt et relève : routes et réponses **inchangées**.
+
+### 4.4 Schéma (`comptes.db` version 18)
+```sql
+annuaire(
+  id BLOB PRIMARY KEY,              -- 16 octets : h pour la première identité, au hasard pour une ajoutée
+  h BLOB UNIQUE REFERENCES comptes(h) ON DELETE CASCADE CHECK(h IS NULL OR h = id),
+  p_empreinte BLOB UNIQUE,          -- ces quatre-là : identité ajoutée seulement, NULL sinon
+  p_exact BLOB, jetable INTEGER, fin_jour INTEGER,
+  -- cle_recherche, ik, cle_demandes, cert_cle, boite, jour_cle, pseudo_affiche, canon : inchangées
+  CHECK((h IS NULL) = (p_empreinte IS NOT NULL) AND (h IS NULL) = (p_exact IS NOT NULL)
+    AND (h IS NULL) = (jetable IS NOT NULL) AND (h IS NULL) = (fin_jour IS NOT NULL))
+) WITHOUT ROWID;                    -- pas de rowid : l'ordre des lignes ne dit pas l'ordre des créations
+```
+
+- `kp` et `kp_pris` désignent `annuaire(id)` ; `annuaire_cles.sorte` accepte 3 ; index partiel sur `fin_jour`.
+- **Unicité des noms** : `pseudoPrisTx` regarde aussi `annuaire.p_empreinte` ; la même vérification sert à l'inscription, au
+  changement de pseudo et à la création d'une identité.
+- **Migration 17 → 18** : `annuaire`, `kp`, `kp_pris`, `demandes` et `annuaire_cles` recréées vides ; chaque appareil republie à
+  son ouverture, comme aux versions 16 et 17. Comptes, passkeys, coffres et pseudos intacts. La version en ligne n'a pas
+  d'annuaire : rien n'est perdu. Un binaire plus ancien refuse la base (`ErrBasePlusRecente`).
+
+### 4.5 Connexions
+**Une connexion des boîtes par identité en ligne**, au lieu d'une par appareil (écart avec MSG §7). Le serveur ne voit plus d'un
+seul coup d'œil que les conversations de deux identités sont sur le même téléphone ; et « hors ligne » devient une connexion qu'on
+n'ouvre pas. L'app donne à chaque identité ajoutée son propre client HTTP, sans connexion ni ticket TLS partagés avec la session
+ou une autre identité (les tickets relieraient avec certitude, MSG §11). Coût : 4 connexions au plus, seulement quand l'app est
+ouverte, prises sur les places existantes (10 000 en tout).
+
+**Notifications, contrainte pour leur conception** : Apple donne un seul jeton par app et par appareil (documentation « Registering
+your app with APNs », lue le 25 décembre). Écrit en face des boîtes de deux identités, il les relierait sur le disque. Tant que
+ce n'est pas réglé, une identité ajoutée n'inscrit **aucune** boîte : tout lui arrive à l'ouverture de l'app.
+
+## 5. Blocage de toutes les identités
+### 5.1 Qui reconnaît, et avec quoi
+Bruno a bloqué Alice. Les autres identités d'Alice doivent être arrêtées sans que Bruno apprenne lesquelles sont elle. D42-156
+confie la reconnaissance au téléphone de Bruno et propose une piste : une étiquette par destinataire.
+
+| Forme | Ce que Bruno apprend, avec une app modifiée | Si Alice a une app modifiée |
+|---|---|---|
+| Étiquette `HMAC(secret du compte d'Alice, IK de Bruno)` dans chaque demande | **deux demandes, même étiquette : même personne**, sans même bloquer | elle met une étiquette au hasard : contourné |
+| Étiquette certifiée par le serveur | la même chose | tient, mais le serveur doit prendre part à chaque demande ; cryptographie sur mesure, interdite |
+| **L'app d'Alice s'arrête elle-même** (proposée, Q2) | **rien d'écrit** ; seulement un silence (§5.4) | contourné |
+
+L'étiquette est calculée par Alice : elle ne vaut que si l'app d'Alice est honnête. Une app honnête peut tout aussi bien s'arrêter
+seule, sans rien révéler. L'étiquette coûte donc la discrétion des jetables et n'ajoute aucune force. Dans les deux cas, la vraie
+barrière contre une app modifiée est D42-155 (app authentique).
+
+**Cette forme change D42-156** (« le téléphone de celui qui a bloqué reconnaît ») : à valider avant l'étape 6. Le téléphone de
+Bruno continue d'écarter les `IK` qu'il connaît, pour toutes ses propres identités.
+
+### 5.2 Règles sur le téléphone de la personne bloquée
+1. Une boîte fermée (`0x88`) écrit l'`IK` de Bruno dans `bloque_par`, comme aujourd'hui, **et dans `interdits`**, qui valent pour
+   toutes les identités du compte.
+2. Aucune identité n'envoie de demande vers une `IK` interdite. La recherche affiche « Tu as été bloqué ».
+3. Une discussion d'une autre identité avec cette `IK` n'envoie plus rien : ni message, ni accusé de lecture, ni présence, ni
+   appel. Ce qui arrive est acquitté et jeté. Même mention à la place de la zone de saisie ; la discussion s'efface quand on la
+   quitte. Rien n'est effacé chez Bruno (D42-145).
+4. **`interdits` survit à « quitter »** : aujourd'hui quitter retire la mention et rouvre les demandes, donc une autre identité
+   pourrait repartir aussitôt. Une `IK` n'en sort que si l'on accepte une demande **venue d'elle**. Après un déblocage, c'est donc
+   à celui qui avait bloqué d'écrire le premier. 500 `IK` au plus, les plus anciennes oubliées.
+5. Avant d'envoyer une demande, les discussions du compte avec cette `IK` doivent être à jour (`0x85` ou `0x88` reçu depuis
+   l'ouverture), y compris celles d'une identité hors ligne, consultées le temps de la vérification. Sinon, « Pas de réseau,
+   réessaie ». Cela ferme la course entre le blocage et la demande.
+
+### 5.3 Règles sur le téléphone de celui qui bloque
+- Bloquer depuis une **demande** ferme aussi sa boîte (`0x09`, jeton de lecture tiré du `S_conv` du Welcome). Le moteur ne le fait
+  pas encore ; sans cela, l'app de l'autre n'apprend jamais le blocage et ses autres identités repartent.
+- Les demandes d'une `IK` bloquée sont jetées en silence pour **toutes** mes identités : l'expéditeur voit une demande sans
+  réponse, comme n'importe quelle demande ignorée.
+- **Mes propres identités ne doivent pas être reliées chez la personne bloquée.** Si Alice est contact de « Bruno » et de « Bruno
+  pro » et que je bloque depuis « Bruno », fermer les deux boîtes à la même seconde lui dirait que c'est la même personne. L'app
+  ne ferme donc que la discussion choisie. La confirmation le dit : « Alice est aussi dans les contacts de Bruno pro. La bloquer
+  là aussi lui montrerait que c'est toi », avec le choix.
+
+### 5.4 Ce qui se devine quand même
+Bruno a en contact « Lina » et « vente-velo » et les soupçonne. Il bloque Lina ; vente-velo cesse de répondre et ne lit plus. Il a
+sa réponse. **Aucune forme de D42-145 ne l'évite** : arrêter une personne partout se voit à qui regarde partout. Il faut que les
+deux identités l'aient déjà accepté. Le « i » de « Mes identités » le dit : « N'ajoute pas la même personne avec deux identités. »
+L'app prévient avant d'accepter ou de demander une `IK` déjà contact d'une autre identité.
+Groupes : D42-151 sera étendu à leur conception, avec la même limite.
+
+## 6. Fin d'une jetable, suppression
+**Durée.** `fin` = heure du serveur à la création + 1, 7 ou 30 jours. Jamais prolongée. Le serveur garde `fin_jour`, premier
+minuit UTC qui suit ou égale `fin`. Pour une fixe ajoutée : 430 jours après le dernier renouvellement de sa clé (la durée des
+boîtes, D42-148).
+
+**Serveur** : la passe quotidienne efface les identités à `fin_jour` (cascade : KeyPackages, demandes) et, dans la même
+transaction, met `p_empreinte` dans `pseudos_liberes` pour 30 jours pleins (D42-157, table existante). Recherche, clé et dépôt
+refusent aussi une ligne échue, même si la passe a du retard. La suppression à la main fait la même chose tout de suite. La file
+des effacés (`noter`) reçoit aussi l'`id`, et `restaurer.sh` le rejoue : une sauvegarde ancienne ne ressuscite pas une identité
+supprimée.
+
+**Téléphone**, à `fin` (horloge de l'appareil, ou jour du serveur s'il est plus avancé), à la suppression, ou à l'ouverture
+suivante si l'app était fermée :
+
+1. l'identité disparaît de l'écran ; ses appels s'arrêtent ;
+2. une note de **départ** est rangée sur l'appareil : `s_boite`, et pour chaque discussion un message `fin` déjà scellé avec son
+   jeton d'écriture ;
+3. conversations, clés et copies effacées de l'appareil ; entrée retirée des deux coffres ;
+4. effacement demandé au serveur, messages `fin` déposés ; rejoués jusqu'à la réponse, puis la note est effacée. Hors ligne, les
+   étapes 1 à 3 se font sur l'appareil, le coffre et le serveur au retour du réseau.
+
+**Chez les contacts** : nouvelle sorte de message `fin`, sans champ. Leur app efface la discussion et affiche « Conversation
+terminée » (texte existant). On n'utilise **pas** la boîte fermée : elle s'affiche « Tu as été bloqué », ce serait faux. Une
+version qui ne connaît pas `fin` l'ignore. Le contact n'est pas prévenu à l'avance que l'identité est jetable (Q5).
+
+**Supprimer le compte** (app ou site) : les identités ajoutées d'abord, par leurs `s_boite` lus dans le coffre ouvert, puis le
+compte. Un échec arrête tout et se rejoue. « Tout effacer » agit sur toutes les identités et n'en supprime aucune.
+
+## 7. Hors ligne et « Ne pas déranger »
+- **Hors ligne** (identités ajoutées, D42-141) : `hors_ligne` au coffre. L'app n'ouvre pas la connexion de cette identité, ne
+  relève pas ses demandes, retire ses notifications. Le renouvellement hebdomadaire continue, sinon l'identité mourrait. Les
+  messages attendent au serveur **7 jours au plus**, puis sont perdus ; la discussion revient par le point de reprise. L'écran le
+  dit au moment du réglage. L'expéditeur voit un message non lu, rien d'autre.
+- **Ne pas déranger** (première identité) : une heure de fin dans l'enregistrement de l'appareil (« jusqu'à l'arrêt » : sans fin).
+  Rien au serveur. Les messages arrivent ; l'app ne fait ni bruit ni notification, sauf appel à l'aide, Famille et sécurité du
+  compte.
+- App fermée, sur iPhone : c'est l'extension de l'app qui décide de ne rien montrer. Il faut l'autorisation
+  `com.apple.developer.usernotifications.filtering`, **à demander à Apple** (documentation lue le 25 décembre) ; refusée, tout ne
+  pourrait pas être tu. Appel entrant par PushKit : peut-être toujours affiché, à vérifier.
+
+## 8. Moteur (`engine/messagerie`)
+Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons et une identité.
+
+- **`App`** devient seule propriétaire du coffre privé, de la réserve de jetons et des listes de blocage.
+- **`Contacts`**, `Conversations` et `Transport` restent tels quels, **un jeu par identité** ; `Contacts` reçoit sa part du coffre
+  et rend des `Ecriture` qui nomment l'identité. Une écriture vers une identité disparue est refusée.
+- **`Appels`** : un seul pour l'app (jamais de double appel) ; un correspondant se désigne par (identité, `IK`).
+- Chaque événement et action de l'app porte l'`id` de l'identité ; numéros de demande et de connexion propres à chacune.
+
+## 9. Ce que le serveur voit (remplace la ligne « Identités » de DEC §11 ; un test par ligne)
+| Donnée | Le serveur voit | Il ne voit pas |
+|---|---|---|
+| Identité ajoutée, sur le disque | une entrée d'annuaire ordinaire, « ajoutée », fixe ou jetable, son jour de fin | son compte, ses sœurs, leur nombre, son jour de création exact |
+| Jeton « identité » | un par jour et par app ouverte, le même geste pour tous | s'il a servi, à quoi |
+| Création, réécriture, relève | en mémoire : l'adresse IP et l'heure, donc un rapprochement possible avec la session et les autres identités | une preuve du lien |
+| Hors ligne, « Ne pas déranger » | qu'une connexion ne s'ouvre pas ; rien | pourquoi |
+| Blocage étendu | une boîte fermée, comme aujourd'hui | que d'autres identités sont concernées |
+| Fin d'une identité | une entrée effacée, des trames ordinaires déposées dans des boîtes | que ces trames disent « fin » |
+
+## 10. Ordre de construction (chaque étape au vert avant la suivante)
+1. **Coffres** : `identites` et `interdits` lus et réécrits sans perte par le site et le moteur. Tests : vecteurs
+   `coffre-prive-v1` et `compte-v3` complétés ; un coffre sans identité est identique octet pour octet ; le site ouvre, modifie et
+   réécrit un coffre à 3 identités sans rien perdre.
+2. **Serveur, base** : schéma 18, unicité des noms, purge, sauvegarde. Tests : migration depuis 11 et 17 ; pseudo refusé dans les
+   trois sens (compte, identité, libéré) ; fin à 1, 7, 30 et 430 jours ; pseudo rendu après 30 jours, pas avant ; restauration qui
+   réefface.
+3. **Serveur, routes** : jeton de sorte 3, les 4 routes, bancs de temps. Tests : un jeton par jour ; jeton rejoué ; pseudo pris
+   sans dépense ; réponse perdue rejouée ; mauvais `s_boite` ; renouvellement sans jeton refusé ; **session envoyée sur
+   ces routes : jamais lue**.
+4. **Moteur, sans changement visible** : coffre et réserve remontés dans `App`. Tous les tests existants passent.
+5. **Moteur, identités** : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
+   valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
+   MLS, boîtes), clés publiques du serveur à part ;
+   arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé
+   ailleurs.
+6. **Blocage** (après Q2) : `interdits`, demande bloquée qui ferme sa boîte, vérification avant une demande. Tests : bloquée d'une
+   identité, aucune autre n'envoie rien, avant et après « quitter » ; blocage pendant la frappe de la demande ; deux identités de
+   celui qui bloque, une seule boîte fermée ; déblocage puis demande en retour.
+7. **« Le serveur ne voit rien »** (bloquant) : vrai serveur, un compte et 3 identités ; dossier de données, journaux et mémoire
+   fouillés comme `web/e2e/compte-sees-nothing.test.ts` : ni nom affiché, ni graine, ni `S_conv`. Sur le disque, `h` et l'`id`, la
+   boîte ou l'`ik` d'une ajoutée ne sont **jamais dans la même ligne** ni reliés par une valeur commune ; aucune table ne compte
+   les identités d'un compte. Témoin : la première identité, elle, est retrouvée à côté de `h`.
+8. **Écrans** (D42-142) : maquettes `lagon`, captures sur iPhone et Android, puis « Ne pas déranger ».
+
+## 11. Revue de sécurité (attaques essayées sur le papier)
+| Attaque | Résultat |
+|---|---|
+| Voler la base ou une sauvegarde | pas de lien écrit. Deux sauvegardes de suite montrent quels coffres ont changé le jour où une identité apparaît : un soupçon parmi les comptes actifs, plus fort s'ils sont peu nombreux |
+| Serveur malveillant en marche | même adresse IP, mêmes heures : lien **probable**, quasi certain pour une maison seule derrière son adresse. Non empêché |
+| Serveur qui donne à un compte sa propre clé de jetons | lien **certain** à la création. Connu (clés non épinglées, MSG §11) ; l'épinglage, reporté en décembre, prend ici de la valeur : à faire dans les apps avant l'étape 8 |
+| Contact commun à deux identités | pas de clé commune ; mais présence, nouveau téléphone, « Tout effacer », même photo, même façon d'écrire se voient des deux côtés. D'où l'avertissement du §5.4 et la présence coupée par défaut (Q4) |
+| Contact qui appelle une identité ajoutée | en direct il verrait la même adresse IP : « Masquer mon adresse IP » toujours activé pour elle (Q4) |
+| Bruno bloque pour tester | §5.4 : fonctionne, non empêché |
+| Harceleur, une jetable neuve par jour | l'app officielle refuse la demande (`interdits`). App modifiée ou autre compte : passe, comme aujourd'hui avec un autre compte ; reste à bloquer chaque fois |
+| Serveur qui annonce une fausse fermeture | l'`IK` devient interdite à tort pour toutes les identités : gêne, rien de lu. Réparée si l'autre écrit |
+| Voler `s_boite` | permet de vider ou d'effacer l'entrée, pas de lire une demande ni une discussion. Même portée qu'aujourd'hui pour la relève |
+| Vieux coffre rendu par le serveur | numéro plus petit refusé (règle existante) ; une jetable échue n'est jamais rouverte, sa `fin` est relue d'abord |
+
+## 12. Limites, dites honnêtement
+- **Le serveur en marche peut deviner** quelles identités vont ensemble, par l'adresse IP et l'heure. Un VPN différent par
+  identité n'est pas proposé. Ce qui est garanti : ce n'est pas écrit.
+- **Modération** : bannir une identité ajoutée n'atteint pas le compte, et bannir le compte ne fait pas disparaître tout de suite
+  ses identités (31 jours au plus dans la recherche ; leurs discussions en cours continuent, comme celles d'un compte banni
+  aujourd'hui, puisque les boîtes sont anonymes). L'app officielle les efface quand elle apprend « banni ».
+- **Blocage** : il repose sur l'app de la personne bloquée. Une app modifiée ou un autre compte y échappe.
+- **Fin** : un téléphone éteint n'efface qu'à son retour ; le serveur peut garder une jetable jusqu'à 24 h après sa fin ; un
+  contact absent plus de 7 jours n'apprend pas la fin et garde une discussion muette.
+- **Export et suppression** : le serveur ne connaît pas les identités ajoutées ; l'app les joint à l'export. Compte supprimé sans
+  ouvrir le coffre : elles restent jusqu'à leur fin, introuvables sous 31 jours.
+- **App authentique** (D42-155) : l'attestation ne doit jamais accompagner une route du §4.3, sinon elle relierait tout.
+
+## 13. À valider par le propriétaire
+1. **Serveur qui ne sait pas** quelles identités vont ensemble, au prix d'un bannissement qui n'atteint que l'identité signalée.
+   Recommandé : oui. Sinon : forme A du §4.1.
+2. **Blocage appliqué par l'app de la personne bloquée** (change D42-156), qui reste bloquée même après avoir quitté la
+   discussion ; après un déblocage, celui qui avait bloqué écrit le premier. Recommandé : oui.
+3. **Une création par jour, fixe ou jetable** (D42-140 ne parle que des jetables). Recommandé : oui.
+4. **Identités ajoutées : adresse IP toujours masquée en appel, « En ligne » coupé par défaut.** Recommandé : oui.
+5. **À la fin, le contact voit « Conversation terminée »**, sans savoir avant que l'identité était jetable. Recommandé : oui.
+6. **Le nom de compte d'une identité ajoutée ne se change pas** : on en crée une autre. Recommandé : oui.
