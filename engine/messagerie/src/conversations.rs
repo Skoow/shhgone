@@ -45,6 +45,10 @@ const ATTENTE_RETOUR: u64 = HEURE;
 const RETOUR_MAX: u64 = 86_400_000;
 /// « Boîte inconnue » de suite avant de tenir la conversation pour perdue.
 const INCONNUES: u8 = 3;
+/// Âge auquel une demande jamais acceptée est abandonnée.
+pub const ABANDON_DEMANDE: u64 = 29 * 24 * HEURE;
+/// Essais de la création de la boîte, puis du dépôt de la demande, sur coupure ou limite.
+const ESSAIS: u32 = 5;
 /// Écritures de l'état ratées de suite (hors `Conflit`) avant l'arrêt `Stockage`.
 const ECHECS: u32 = 3;
 /// Enveloppes reçues retenues par conversation (doublons d'un retour).
@@ -89,6 +93,12 @@ pub enum Erreur {
     MinuteurRefuse,
     /// Rangement refusé ou raté.
     Rangement,
+    /// Écriture du coffre privé ratée.
+    Coffre,
+    /// Création de la boîte ou dépôt de la demande : réseau coupé, cinq fois.
+    Reseau,
+    /// Création de la boîte ou dépôt de la demande refusés (pas de jeton compris).
+    Refuse,
     Moteur(Error),
 }
 
@@ -121,8 +131,48 @@ pub struct Ouverture {
     /// Empreinte du compte, écrite dans chaque enregistrement (`c`).
     pub compte: String,
     pub enregistrements: Vec<Enregistrement>,
-    /// Conversations acceptées du coffre privé (celles des contacts) : `IK` de l'autre, `S_conv`.
-    pub coffre: Vec<(Ik, Zeroizing<[u8; 32]>)>,
+    /// Conversations du coffre privé.
+    pub coffre: Vec<AuCoffre>,
+}
+
+pub struct AuCoffre {
+    pub ik: Ik,
+    pub s_conv: Zeroizing<[u8; 32]>,
+    /// L'autre est un contact (conversation acceptée) ; sinon : demande en cours.
+    pub contact: bool,
+}
+
+/// Écriture du coffre privé demandée à l'app.
+#[derive(Clone)]
+pub enum Coffre {
+    /// Demande faite : `S_conv` de sa conversation, à la place de celui du même `ik`.
+    Conversation { ik: Ik, s_conv: Zeroizing<[u8; 32]> },
+    /// Demande ratée ou abandonnée : `S_conv` retiré s'il est encore celui-là.
+    Retirer { ik: Ik, s_conv: Zeroizing<[u8; 32]> },
+    /// Acceptation vue chez celui qui a demandé : contact et `S_conv`, d'une seule écriture.
+    Contact {
+        ik: Ik,
+        pseudo: String,
+        verifie: bool,
+        s_conv: Zeroizing<[u8; 32]>,
+    },
+}
+
+/// Issue du dépôt de la demande à l'annuaire, fait par l'app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Depot {
+    Ok,
+    /// Coupure : la demande est peut-être arrivée.
+    Reseau,
+    Limite,
+    Refus,
+}
+
+/// Demande envoyée : pas encore acceptée, ou abandonnée depuis l'ouverture (son état est effacé).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sortante {
+    EnAttente,
+    Abandonnee,
 }
 
 pub enum Evenement {
@@ -158,6 +208,43 @@ pub enum Evenement {
     Rejoindre {
         demande: u64,
         conversation: Box<Conversation>,
+    },
+    /// Conversation créée pour une demande (`pseudo` : celui de la recherche, vide par un QR ;
+    /// `qr` : QR de l'autre scanné). `S_conv` au coffre ([`Action::Coffre`]), conversation gardée
+    /// « pas encore acceptée », boîte créée contre un jeton ([`Action::Jeton`]), demande déposée
+    /// ([`Action::DeposerDemande`]), puis abonnée, point posé. Coupure ou limite : création et
+    /// dépôt refaits, cinq fois au plus. Refus sans dépôt peut-être arrivé : `S_conv` retiré du
+    /// coffre ; dépôt peut-être arrivé : gardé, la demande reste en cours.
+    Creer {
+        demande: u64,
+        conversation: Box<Conversation>,
+        qr: bool,
+        pseudo: String,
+    },
+    /// Réponse à [`Action::Coffre`].
+    CoffreEcrit {
+        ecriture: u64,
+        ok: bool,
+    },
+    /// Le coffre privé a changé hors de la messagerie (autre appareil, contact retiré) : ses
+    /// conversations, toutes.
+    CoffreChange {
+        coffre: Vec<AuCoffre>,
+    },
+    /// Réponse à [`Action::Jeton`] : un jeton `demande` neuf, ou aucun.
+    Jeton {
+        demande: u64,
+        jeton: Option<Vec<u8>>,
+    },
+    /// Réponse à [`Action::DeposerDemande`].
+    DemandeDeposee {
+        demande: u64,
+        issue: Depot,
+    },
+    /// Demande croisée : celle de `ik` a gagné, les nôtres vers lui sont retirées sans être
+    /// montrées abandonnées.
+    Remplacee {
+        ik: Ik,
     },
     /// Message (enveloppe du salon) pour `ik`, minuteur de [`MINUTEURS_ENVOI`] ; retenu pendant
     /// un retour.
@@ -201,8 +288,26 @@ pub enum Action {
         donnees: Secret,
         minuteur: u8,
     },
-    /// Fin d'un [`Evenement::Rejoindre`] (`Ok(None)`) ou d'un [`Evenement::Ecrire`] (l'`id` de
-    /// l'envoi, gardé avant d'être déposé).
+    /// Effacer l'enregistrement de `boite`, puis répondre [`Evenement::Range`].
+    Effacer {
+        ecriture: u64,
+        boite: IdBoite,
+    },
+    /// Écrire le coffre privé, puis répondre [`Evenement::CoffreEcrit`].
+    Coffre {
+        ecriture: u64,
+        quoi: Coffre,
+    },
+    /// Donner un jeton `demande` neuf par [`Evenement::Jeton`].
+    Jeton {
+        demande: u64,
+    },
+    /// Déposer la demande à l'annuaire, puis répondre [`Evenement::DemandeDeposee`].
+    DeposerDemande {
+        demande: u64,
+    },
+    /// Fin d'un [`Evenement::Rejoindre`] ou d'un [`Evenement::Creer`] (`Ok(None)`), ou d'un
+    /// [`Evenement::Ecrire`] (l'`id` de l'envoi, gardé avant d'être déposé).
     Reponse {
         demande: u64,
         resultat: Result<Option<Id>, Erreur>,
@@ -212,7 +317,14 @@ pub enum Action {
 }
 
 enum Sorte {
-    Rejoindre(Box<Conv>),
+    /// Conversation neuve à garder, puis ces pas.
+    Garder(Box<Conv>, VecDeque<Pas>),
+    /// Demande jamais acceptée échue (`inconnue` : sa boîte, à tout âge) ; `signale` : montrée
+    /// abandonnée.
+    Abandonner {
+        inconnue: bool,
+        signale: bool,
+    },
     Profil,
     Ecrire {
         donnees: Secret,
@@ -239,6 +351,7 @@ enum Fin {
     Rien,
     Reponse(u64),
     Etape(u64),
+    Creation(u64),
 }
 
 struct Op {
@@ -261,14 +374,49 @@ enum Pas {
 
 enum Attente {
     Remise(u64),
+    Coffre(u64),
     Rangement(u64),
+}
+
+/// À faire avant de ranger : message à remettre, ou coffre à écrire.
+enum Avant {
+    Message(Ik, Secret, u8),
+    Coffre(Coffre),
+}
+
+enum Etat {
+    Coffre(u64),
+    Rangement,
+    Jeton,
+    Boite(Id),
+    Depot,
+    /// Nouvel essai à cette heure : du dépôt, sinon de la création.
+    Sommeil(u64, bool),
+}
+
+/// Demande en cours de création.
+struct Creation {
+    boite: IdBoite,
+    ik: Ik,
+    s_conv: Zeroizing<[u8; 32]>,
+    c: Box<Conversation>,
+    g: Option<Box<Conv>>,
+    ecriture: Jeton,
+    lecture: Jeton,
+    essai: u32,
+    attente: u64,
+    /// Un dépôt est peut-être arrivé.
+    ambigu: bool,
+    etat: Etat,
 }
 
 /// Opération lancée.
 enum Lance {
     Rien,
-    /// État à ranger, message à remettre avant, et ce qui suit le rangement.
-    Ranger(Box<Conv>, Option<(Ik, Secret, u8)>, VecDeque<Pas>),
+    /// État à ranger, ce qui se fait avant, et ce qui suit le rangement.
+    Ranger(Box<Conv>, Option<Avant>, VecDeque<Pas>),
+    /// Enregistrement à effacer, après ce retrait du coffre.
+    Effacer(Box<Conv>, Option<Coffre>, bool),
     /// Point d'une époque après `apres` à lire ; `curseur` : rang déjà traité.
     Retour {
         ik: Ik,
@@ -320,6 +468,10 @@ struct Cours {
     conv: Conv,
     pas: VecDeque<Pas>,
     rendu: Option<Id>,
+    /// Écriture du coffre attendue.
+    coffre: Option<Coffre>,
+    /// Enregistrement à effacer au lieu d'être rangé ; vrai : demande montrée abandonnée.
+    efface: Option<bool>,
 }
 
 pub struct Conversations {
@@ -338,6 +490,11 @@ pub struct Conversations {
     /// Boîtes rattrapées depuis l'ouverture : ce qui suit arrive en direct.
     rattrapees: BTreeSet<IdBoite>,
     coffre: BTreeMap<Ik, Zeroizing<[u8; 32]>>,
+    contacts: BTreeSet<Ik>,
+    /// Demandes faites, et demandes abandonnées, depuis l'ouverture.
+    demandees: BTreeSet<Ik>,
+    abandonnees: BTreeSet<Ik>,
+    creations: BTreeMap<u64, Creation>,
     retours: BTreeMap<IdBoite, Retour>,
     /// Points de reprise à poser : attente avant le prochain essai, et où il en est.
     points: BTreeMap<IdBoite, (u64, Pose)>,
@@ -409,6 +566,11 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
     }
 }
 
+/// Demande jamais acceptée, trop vieille.
+fn echue(cx: &Cx, g: &Conv) -> bool {
+    !g.accepte && cx.maintenant.saturating_sub(g.cree) >= ABANDON_DEMANDE
+}
+
 /// Enveloppe du salon lue : profil ou non, et son `id`.
 fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     let e = decoder(donnees).ok()?;
@@ -430,7 +592,16 @@ impl Conversations {
             refusees: BTreeSet::new(),
             suspendues: BTreeSet::new(),
             rattrapees: BTreeSet::new(),
-            coffre: o.coffre.into_iter().collect(),
+            contacts: o
+                .coffre
+                .iter()
+                .filter(|x| x.contact)
+                .map(|x| x.ik)
+                .collect(),
+            coffre: o.coffre.into_iter().map(|x| (x.ik, x.s_conv)).collect(),
+            demandees: BTreeSet::new(),
+            abandonnees: BTreeSet::new(),
+            creations: BTreeMap::new(),
             retours: BTreeMap::new(),
             points: BTreeMap::new(),
             statut: Statut::Ouverte,
@@ -454,11 +625,16 @@ impl Conversations {
         for boite in ouvertes {
             let g = &m.garde.convs[&boite];
             let (lecture, curseur, profil, ik) = (g.lecture, g.curseur, g.profil, g.ik_autre);
-            if !g.accepte || g.perdue {
+            // Perdue ; demande échue (abandonnée par l'entretien). Une demande remplacée est
+            // écoutée jusque-là : son profil remet son `S_conv` au coffre.
+            let (accepte, ecartee) = (g.accepte, g.perdue || echue(cx, g));
+            if ecartee {
                 continue;
             }
             if !m.charger(&boite) {
-                m.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, &mut out);
+                if accepte {
+                    m.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, &mut out);
+                }
                 continue;
             }
             m.transport(
@@ -474,8 +650,9 @@ impl Conversations {
                 m.ajouter(cx, boite, Sorte::Profil, Fin::Rien, &mut out);
             }
         }
-        // Conversations du coffre sans état ici : elles reviennent par le point.
-        let l = m.coffre.iter().map(|(ik, s)| (*ik, *cles_boite(s).boite()));
+        // Conversations du coffre sans état ici : celles d'un contact reviennent par le point.
+        let l = m.coffre.iter().filter(|(ik, _)| m.contacts.contains(*ik));
+        let l = l.map(|(ik, s)| (*ik, *cles_boite(s).boite()));
         for (ik, boite) in l.collect::<Vec<_>>() {
             if !m.garde.convs.contains_key(&boite) {
                 m.ajouter(cx, boite, Sorte::Retour(ik), Fin::Rien, &mut out);
@@ -488,6 +665,45 @@ impl Conversations {
 
     pub fn statut(&self) -> Statut {
         self.statut
+    }
+
+    /// Une conversation avec ce compte : acceptée (ici ou au coffre), ou demandée depuis
+    /// l'ouverture ?
+    pub fn avec(&self, ik: &Ik) -> bool {
+        let acceptee = |g: &Conv| g.accepte && g.ik_autre == *ik;
+        self.demandees.contains(ik)
+            || self.contacts.contains(ik)
+            || self.garde.convs.values().any(acceptee)
+    }
+
+    /// Demande envoyée à `ik`, sinon `None`.
+    pub fn sortante(&self, ik: &Ik) -> Option<Sortante> {
+        let en_cours =
+            |(b, g): (&IdBoite, &Conv)| !g.accepte && g.ik_autre == *ik && self.courante(b, g);
+        if self.garde.convs.iter().any(en_cours) {
+            return Some(Sortante::EnAttente);
+        }
+        self.abandonnees
+            .contains(ik)
+            .then_some(Sortante::Abandonnee)
+    }
+
+    /// Boîte de la conversation avec `ik` : l'acceptée, sinon la demande en cours.
+    fn boite_de(&self, ik: &Ik) -> Option<IdBoite> {
+        let de = |accepte: bool| {
+            let l = self.garde.convs.iter();
+            l.filter(|(b, g)| g.ik_autre == *ik && g.accepte == accepte && self.courante(b, g))
+                .map(|(b, _)| *b)
+                .next()
+        };
+        de(true).or_else(|| de(false))
+    }
+
+    /// Demande en cours encore la nôtre (son `S_conv` est celui du coffre) ; sinon remplacée ou
+    /// ratée.
+    fn courante(&self, boite: &IdBoite, g: &Conv) -> bool {
+        let au_coffre = |s: &Zeroizing<[u8; 32]>| cles_boite(s).boite() == boite;
+        g.accepte || self.coffre.get(&g.ik_autre).is_some_and(au_coffre)
     }
 
     /// Où en est l'envoi `id` ; `maintenant` : horloge de l'appareil.
@@ -554,6 +770,44 @@ impl Conversations {
                 self.rejoindre(cx, demande, *conversation, &mut out);
                 None
             }
+            Evenement::Creer {
+                demande,
+                conversation,
+                qr,
+                pseudo,
+            } => {
+                self.creer(cx, demande, *conversation, qr, pseudo, &mut out);
+                None
+            }
+            Evenement::CoffreEcrit { ecriture, ok } => {
+                self.coffre_ecrit(cx, ecriture, ok, &mut out);
+                None
+            }
+            Evenement::CoffreChange { coffre } => {
+                self.contacts = coffre.iter().filter(|x| x.contact).map(|x| x.ik).collect();
+                self.coffre = coffre.into_iter().map(|x| (x.ik, x.s_conv)).collect();
+                None
+            }
+            Evenement::Jeton { demande, jeton } => {
+                self.jeton(cx, demande, jeton, &mut out);
+                None
+            }
+            Evenement::DemandeDeposee { demande, issue } => {
+                self.demande_deposee(cx, demande, issue, &mut out);
+                None
+            }
+            Evenement::Remplacee { ik } => {
+                let a_nous = |g: &Conv| !g.accepte && g.ik_autre == ik;
+                let l = self.garde.convs.iter().filter(|(_, g)| a_nous(g));
+                for boite in l.map(|(b, _)| *b).collect::<Vec<_>>() {
+                    let sorte = Sorte::Abandonner {
+                        inconnue: true,
+                        signale: false,
+                    };
+                    self.ajouter(cx, boite, sorte, Fin::Rien, &mut out);
+                }
+                None
+            }
             Evenement::Ecrire {
                 demande,
                 ik,
@@ -586,6 +840,10 @@ impl Conversations {
             Pose::Sommeil(a) => Some(a),
             Pose::Demande(_) => None,
         });
+        let creations = self.creations.values().filter_map(|c| match c.etat {
+            Etat::Sommeil(a, _) => Some(a),
+            _ => None,
+        });
         let a = [
             self.reveil_transport,
             ouverte.then_some(self.tic),
@@ -595,6 +853,7 @@ impl Conversations {
         .flatten()
         .chain(retours)
         .chain(points)
+        .chain(creations)
         .min();
         if a != self.reveil {
             self.reveil = a;
@@ -627,6 +886,18 @@ impl Conversations {
             }
             self.lire_point(cx, boite, out);
             self.suivante(cx, boite, out);
+        }
+        let du = |c: &Creation| matches!(c.etat, Etat::Sommeil(a, _) if a <= cx.t);
+        let l = self.creations.iter().filter(|(_, c)| du(c));
+        for (d, depot) in l
+            .map(|(d, c)| (*d, matches!(c.etat, Etat::Sommeil(_, true))))
+            .collect::<Vec<_>>()
+        {
+            if depot {
+                self.deposer_demande(d, out);
+            } else {
+                self.demander_jeton(d, out);
+            }
         }
         let du = |p: &(u64, Pose)| matches!(p.1, Pose::Sommeil(a) if a <= cx.t);
         let l = self.points.iter().filter(|(_, p)| du(p));
@@ -678,7 +949,10 @@ impl Conversations {
             Etape::Trou => Sorte::Trou,
             Etape::Refus => {
                 self.refusees.insert(boite);
-                return self.fait(cx, etape, Issue::Ok, out);
+                Sorte::Abandonner {
+                    inconnue: true,
+                    signale: true,
+                }
             }
             Etape::Volatile { .. } | Etape::TropDeBoites | Etape::EnvoiRefuse { .. } => {
                 return self.fait(cx, etape, Issue::Ok, out);
@@ -723,6 +997,12 @@ impl Conversations {
         // Avant le transport : une lecture de point coupée par l'arrêt n'est pas comptée.
         self.retours.clear();
         self.points.clear();
+        for demande in std::mem::take(&mut self.creations).into_keys() {
+            out.push(Action::Reponse {
+                demande,
+                resultat: Err(Erreur::Arretee(s)),
+            });
+        }
         self.transport(cx, transport::Evenement::Fermer, out);
         let en_cours = std::mem::take(&mut self.cours).into_values().map(|c| c.fin);
         let en_file = std::mem::take(&mut self.files)
@@ -790,7 +1070,25 @@ impl Conversations {
             let purge = matches!(op.sorte, Sorte::Purger);
             let rend = matches!(op.sorte, Sorte::Ecrire { .. });
             match self.lancer(cx, boite, op.sorte) {
-                Ok(Lance::Ranger(conv, remettre, pas)) => {
+                Ok(Lance::Effacer(conv, coffre, signale)) => {
+                    let cours = Cours {
+                        fin: op.fin,
+                        purge,
+                        rend,
+                        attente: Attente::Rangement(0),
+                        conv: *conv,
+                        pas: VecDeque::new(),
+                        rendu: None,
+                        coffre: None,
+                        efface: Some(signale),
+                    };
+                    self.cours.insert(boite, cours);
+                    match coffre {
+                        Some(q) => self.au_coffre(boite, q, out),
+                        None => self.ranger(cx, boite, out),
+                    }
+                }
+                Ok(Lance::Ranger(conv, avant, pas)) => {
                     let attente = Attente::Rangement(0);
                     let cours = Cours {
                         fin: op.fin,
@@ -800,10 +1098,13 @@ impl Conversations {
                         conv: *conv,
                         pas,
                         rendu: None,
+                        coffre: None,
+                        efface: None,
                     };
                     self.cours.insert(boite, cours);
-                    match remettre {
-                        Some(a) => self.remettre(boite, a, out),
+                    match avant {
+                        Some(Avant::Message(ik, d, m)) => self.remettre(boite, (ik, d, m), out),
+                        Some(Avant::Coffre(q)) => self.au_coffre(boite, q, out),
                         None => self.ranger(cx, boite, out),
                     }
                 }
@@ -839,6 +1140,8 @@ impl Conversations {
             conv,
             pas,
             rendu: None,
+            coffre: None,
+            efface: None,
         };
         self.cours.insert(boite, cours);
         self.ranger(cx, boite, out);
@@ -852,7 +1155,7 @@ impl Conversations {
             curseur: None,
         };
         match sorte {
-            Sorte::Rejoindre(g) => return Ok(ranger(*g, [Pas::Abonner, Pas::Profil].into())),
+            Sorte::Garder(g, pas) => return Ok(ranger(*g, pas)),
             Sorte::Retour(ik) => return Ok(retour(ik)),
             _ => {}
         }
@@ -875,6 +1178,20 @@ impl Conversations {
             Sorte::Recevoir { rang, trame } => return self.recevoir(cx, boite, g, rang, &trame),
             // Demande en cours : pas de retour ; retour déjà fait : il attend l'écho de son
             // commit.
+            Sorte::Abandonner { inconnue, .. } if g.accepte || !(inconnue || echue(cx, &g)) => {
+                return Ok(Lance::Rien);
+            }
+            Sorte::Abandonner { signale, .. } => {
+                let s = self
+                    .coffre
+                    .get(&g.ik_autre)
+                    .filter(|_| self.courante(&boite, &g));
+                let coffre = s.map(|s| Coffre::Retirer {
+                    ik: g.ik_autre,
+                    s_conv: s.clone(),
+                });
+                return Ok(Lance::Effacer(Box::new(g), coffre, signale));
+            }
             Sorte::Trou if !g.accepte || g.retenus.is_some() => return Ok(Lance::Rien),
             Sorte::Trou => {
                 self.convs.remove(&boite);
@@ -1137,7 +1454,7 @@ impl Conversations {
         let mut x = g.clone();
         x.curseur = rang;
         let mut pas = VecDeque::new();
-        let mut a_remettre = None;
+        let mut avant = None;
         match r {
             Recu::Message { donnees, minuteur } => {
                 x.actif = true;
@@ -1148,8 +1465,19 @@ impl Conversations {
                     let trop = x.vus.len().saturating_sub(VUS);
                     x.vus.drain(..trop);
                 }
-                if !doublon && !env.is_some_and(|(profil, _)| profil) {
-                    a_remettre = Some((g.ik_autre, donnees, minuteur.map_or(0, |m| m as u8)));
+                let profil = env.is_some_and(|(profil, _)| profil);
+                if profil && !g.accepte {
+                    // Acceptation : contact et `S_conv` au coffre avant l'état.
+                    x.accepte = true;
+                    avant = Some(Avant::Coffre(Coffre::Contact {
+                        ik: g.ik_autre,
+                        pseudo: g.pseudo.clone(),
+                        verifie: g.qr,
+                        s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
+                    }));
+                } else if !doublon && !profil && g.accepte {
+                    let minuteur = minuteur.map_or(0, |m| m as u8);
+                    avant = Some(Avant::Message(g.ik_autre, donnees, minuteur));
                 }
             }
             Recu::Commit {
@@ -1183,7 +1511,7 @@ impl Conversations {
             Recu::EnCours | Recu::Ignore => {}
         }
         let x = self.garder(boite, &g, x)?;
-        Ok(Lance::Ranger(Box::new(x), a_remettre, pas))
+        Ok(Lance::Ranger(Box::new(x), avant, pas))
     }
 
     /// Rattrapage fini : messages en attente de plus d'une époque de retard rechiffrés depuis
@@ -1222,6 +1550,67 @@ impl Conversations {
         });
     }
 
+    fn au_coffre(&mut self, boite: IdBoite, quoi: Coffre, out: &mut Vec<Action>) {
+        self.numero += 1;
+        if let Some(c) = self.cours.get_mut(&boite) {
+            c.attente = Attente::Coffre(self.numero);
+            c.coffre = Some(quoi.clone());
+        }
+        out.push(Action::Coffre {
+            ecriture: self.numero,
+            quoi,
+        });
+    }
+
+    /// Le coffre tel que l'app vient de l'écrire.
+    fn noter(&mut self, quoi: Coffre) {
+        match quoi {
+            Coffre::Conversation { ik, s_conv } => {
+                self.coffre.insert(ik, s_conv);
+            }
+            Coffre::Retirer { ik, s_conv } => {
+                if self.coffre.get(&ik) == Some(&s_conv) {
+                    self.coffre.remove(&ik);
+                }
+            }
+            Coffre::Contact { ik, s_conv, .. } => {
+                self.coffre.insert(ik, s_conv);
+                self.contacts.insert(ik);
+            }
+        }
+    }
+
+    fn coffre_ecrit(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
+        let creation = |c: &Creation| matches!(c.etat, Etat::Coffre(n) if n == ecriture);
+        if let Some(d) = self
+            .creations
+            .iter()
+            .find(|(_, c)| creation(c))
+            .map(|(d, _)| *d)
+        {
+            return self.creation_au_coffre(cx, d, ok, out);
+        }
+        let attendue = |c: &Cours| matches!(c.attente, Attente::Coffre(n) if n == ecriture);
+        let Some(boite) = self
+            .cours
+            .iter()
+            .find(|(_, c)| attendue(c))
+            .map(|(b, _)| *b)
+        else {
+            return;
+        };
+        if ok {
+            if let Some(q) = self.cours.get_mut(&boite).and_then(|c| c.coffre.take()) {
+                self.noter(q);
+            }
+            return self.ranger(cx, boite, out);
+        }
+        if let Some(c) = self.cours.remove(&boite) {
+            self.echouer(cx, boite, c.fin, c.purge, Erreur::Coffre, out);
+        }
+        self.suivante(cx, boite, out);
+    }
+
     fn remis(&mut self, cx: &Cx, remise: u64, ok: bool, out: &mut Vec<Action>) {
         let attendue = |c: &Cours| matches!(c.attente, Attente::Remise(n) if n == remise);
         let Some(boite) = self
@@ -1246,13 +1635,19 @@ impl Conversations {
         let Some(c) = self.cours.get_mut(&boite) else {
             return;
         };
+        self.numero += 1;
+        c.attente = Attente::Rangement(self.numero);
+        if c.efface.is_some() {
+            return out.push(Action::Effacer {
+                ecriture: self.numero,
+                boite,
+            });
+        }
         c.conv.purger_clairs(cx.maintenant);
         let mut v = c.conv.en_json();
         v["c"] = json!(self.compte);
         let octets = Zeroizing::new(serde_json::to_vec(&v).unwrap_or_default());
         effacer_json(&mut v);
-        self.numero += 1;
-        c.attente = Attente::Rangement(self.numero);
         let version = self.versions.get(&boite).copied().unwrap_or(0);
         out.push(Action::Ranger {
             ecriture: self.numero,
@@ -1288,6 +1683,24 @@ impl Conversations {
             return self.suivante(cx, boite, out);
         }
         self.echecs = 0;
+        if let Some(signale) = self.cours.get(&boite).and_then(|c| c.efface) {
+            // Demande abandonnée : état effacé, boîte lâchée ; une nouvelle demande au même
+            // compte est permise.
+            self.versions.remove(&boite);
+            self.convs.remove(&boite);
+            self.points.remove(&boite);
+            self.transport(cx, transport::Evenement::Oublier { boite }, out);
+            if let Some(g) = self.garde.convs.remove(&boite) {
+                self.demandees.remove(&g.ik_autre);
+                if signale {
+                    self.abandonnees.insert(g.ik_autre);
+                }
+            }
+            if let Some(c) = self.cours.remove(&boite) {
+                self.finir(cx, c.fin, None, out);
+            }
+            return self.suivante(cx, boite, out);
+        }
         *self.versions.entry(boite).or_insert(0) += 1;
         if let Some(c) = self.cours.get_mut(&boite) {
             if c.purge {
@@ -1377,6 +1790,7 @@ impl Conversations {
                 resultat: Ok(rendu),
             }),
             Fin::Etape(etape) => self.fait(cx, etape, Issue::Ok, out),
+            Fin::Creation(d) => self.demander_jeton(d, out),
         }
     }
 
@@ -1408,6 +1822,7 @@ impl Conversations {
                     resultat: Err(e),
                 }),
                 Fin::Etape(etape) => self.fait(cx, etape, Issue::Echec, out),
+                Fin::Creation(d) => self.rater_creation(d, e, true, out),
             }
         }
     }
@@ -1445,6 +1860,15 @@ impl Conversations {
                 }
             }
             return;
+        }
+        let creee = |c: &Creation| matches!(c.etat, Etat::Boite(i) if i == id);
+        if let Some(d) = self
+            .creations
+            .iter()
+            .find(|(_, c)| creee(c))
+            .map(|(d, _)| *d)
+        {
+            return self.boite_creee(cx, d, resultat, out);
         }
         let attendue =
             |r: &Retour| matches!(r.phase, Phase::Lecture(i) | Phase::Creation(i, ..) if i == id);
@@ -1687,8 +2111,9 @@ impl Conversations {
             Ok(g) => {
                 let boite = g.boite;
                 self.coffre.insert(ik, Zeroizing::new(*c.s_conv()));
+                self.contacts.insert(ik);
                 self.convs.insert(boite, c);
-                let sorte = Sorte::Rejoindre(Box::new(g));
+                let sorte = Sorte::Garder(Box::new(g), [Pas::Abonner, Pas::Profil].into());
                 return self.ajouter(cx, boite, sorte, Fin::Reponse(demande), out);
             }
         };
@@ -1704,24 +2129,215 @@ impl Conversations {
         minuteur: u8,
         out: &mut Vec<Action>,
     ) {
-        let boite = self
-            .garde
-            .convs
-            .iter()
-            .find(|(_, g)| g.accepte && g.ik_autre == ik);
-        let resultat = match boite {
+        let resultat = match self.boite_de(&ik) {
             _ if !MINUTEURS_ENVOI.contains(&minuteur) => Err(Erreur::MinuteurRefuse),
             _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
             None => Err(Erreur::ConversationInconnue),
-            Some((b, _)) if self.retours.get(b).is_some_and(|r| r.endormi) => {
+            Some(b) if self.retours.get(&b).is_some_and(|r| r.endormi) => {
                 Err(Erreur::RetourEnCours)
             }
-            Some((boite, _)) => {
+            Some(boite) => {
                 let sorte = Sorte::Ecrire { donnees, minuteur };
-                return self.ajouter(cx, *boite, sorte, Fin::Reponse(demande), out);
+                return self.ajouter(cx, boite, sorte, Fin::Reponse(demande), out);
             }
         };
         out.push(Action::Reponse { demande, resultat });
+    }
+
+    // ------------------------------------------------------------ demande
+
+    fn creer(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        c: Conversation,
+        qr: bool,
+        pseudo: String,
+        out: &mut Vec<Action>,
+    ) {
+        let (ik, cles) = (*c.ik_autre(), c.cles());
+        let (boite, ecriture) = (*cles.boite(), *cles.ecriture());
+        let nouvelle = || -> Result<Conv, Error> {
+            Ok(Conv {
+                lecture: c.lecture()?,
+                mls: c.exporter()?,
+                accepte: false,
+                qr,
+                maj: cx.maintenant,
+                pseudo,
+                profil: false,
+                ..minimale(cx, ik, boite, ecriture)
+            })
+        };
+        let g = match nouvelle() {
+            _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
+            r => r.map_err(Erreur::Moteur),
+        };
+        let g = match g {
+            Ok(g) => g,
+            Err(e) => {
+                return out.push(Action::Reponse {
+                    demande,
+                    resultat: Err(e),
+                });
+            }
+        };
+        self.abandonnees.remove(&ik);
+        let s_conv = Zeroizing::new(*c.s_conv());
+        self.numero += 1;
+        let creation = Creation {
+            boite,
+            ik,
+            s_conv: s_conv.clone(),
+            c: Box::new(c),
+            ecriture,
+            lecture: g.lecture,
+            g: Some(Box::new(g)),
+            essai: 1,
+            attente: ATTENTE_MIN,
+            ambigu: false,
+            etat: Etat::Coffre(self.numero),
+        };
+        self.creations.insert(demande, creation);
+        out.push(Action::Coffre {
+            ecriture: self.numero,
+            quoi: Coffre::Conversation { ik, s_conv },
+        });
+    }
+
+    /// `S_conv` au coffre : la conversation « pas encore acceptée » est gardée, avant tout dépôt.
+    fn creation_au_coffre(&mut self, cx: &Cx, d: u64, ok: bool, out: &mut Vec<Action>) {
+        let Some(c) = self.creations.get_mut(&d) else {
+            return;
+        };
+        let (Some(g), true) = (c.g.take(), ok) else {
+            return self.rater_creation(d, Erreur::Coffre, false, out);
+        };
+        c.etat = Etat::Rangement;
+        let (ik, boite, s_conv) = (c.ik, c.boite, c.s_conv.clone());
+        self.coffre.insert(ik, s_conv);
+        let sorte = Sorte::Garder(g, VecDeque::new());
+        self.ajouter(cx, boite, sorte, Fin::Creation(d), out);
+    }
+
+    fn demander_jeton(&mut self, d: u64, out: &mut Vec<Action>) {
+        if let Some(c) = self.creations.get_mut(&d) {
+            c.etat = Etat::Jeton;
+            out.push(Action::Jeton { demande: d });
+        }
+    }
+
+    fn jeton(&mut self, cx: &Cx, d: u64, jeton: Option<Vec<u8>>, out: &mut Vec<Action>) {
+        let Some(c) = self
+            .creations
+            .get_mut(&d)
+            .filter(|c| matches!(c.etat, Etat::Jeton))
+        else {
+            return;
+        };
+        let (Some(jeton), Ok(id)) = (jeton, nouvel_id()) else {
+            return self.rater_creation(d, Erreur::Refuse, true, out);
+        };
+        c.etat = Etat::Boite(id);
+        let e = transport::Evenement::Creer {
+            id,
+            ecriture: c.ecriture,
+            lecteurs: vec![c.lecture, c.c.lecture_autre()],
+            jeton,
+        };
+        self.transport(cx, e, out);
+    }
+
+    /// Nouvel essai après l'attente (doublée jusqu'à 60 s), cinq essais au plus.
+    fn insister(c: &mut Creation, cx: &Cx, depot: bool) -> bool {
+        if c.essai == ESSAIS {
+            return false;
+        }
+        c.essai += 1;
+        c.etat = Etat::Sommeil(cx.t + c.attente, depot);
+        c.attente = (c.attente * 2).min(ATTENTE_MAX);
+        true
+    }
+
+    fn boite_creee(&mut self, cx: &Cx, d: u64, resultat: Reponse, out: &mut Vec<Action>) {
+        let Some(c) = self.creations.get_mut(&d) else {
+            return;
+        };
+        use transport::Erreur::{Refus, Reseau};
+        match resultat {
+            Ok(_) => {
+                (c.essai, c.attente) = (1, ATTENTE_MIN);
+                self.deposer_demande(d, out);
+            }
+            Err(Reseau | Refus(Code::Limite)) if Self::insister(c, cx, false) => {}
+            Err(Reseau) => self.rater_creation(d, Erreur::Reseau, true, out),
+            Err(_) => self.rater_creation(d, Erreur::Refuse, true, out),
+        }
+    }
+
+    fn deposer_demande(&mut self, d: u64, out: &mut Vec<Action>) {
+        if let Some(c) = self.creations.get_mut(&d) {
+            c.etat = Etat::Depot;
+            out.push(Action::DeposerDemande { demande: d });
+        }
+    }
+
+    fn demande_deposee(&mut self, cx: &Cx, d: u64, issue: Depot, out: &mut Vec<Action>) {
+        let Some(c) = self
+            .creations
+            .get_mut(&d)
+            .filter(|c| matches!(c.etat, Etat::Depot))
+        else {
+            return;
+        };
+        c.ambigu |= issue == Depot::Reseau;
+        let retirer = !c.ambigu;
+        match issue {
+            Depot::Ok => {}
+            Depot::Reseau | Depot::Limite if Self::insister(c, cx, true) => return,
+            Depot::Reseau => return self.rater_creation(d, Erreur::Reseau, retirer, out),
+            _ => return self.rater_creation(d, Erreur::Refuse, retirer, out),
+        }
+        let Some(c) = self.creations.remove(&d) else {
+            return;
+        };
+        self.demandees.insert(c.ik);
+        self.convs.insert(c.boite, *c.c);
+        let e = transport::Evenement::Abonner {
+            boite: c.boite,
+            lecture: c.lecture,
+            depuis: 0,
+        };
+        self.transport(cx, e, out);
+        self.poser_point(cx, c.boite, ATTENTE_MIN, out);
+        out.push(Action::Reponse {
+            demande: d,
+            resultat: Ok(None),
+        });
+    }
+
+    /// Demande ratée ; `retirer` : aucun dépôt n'a pu arriver, son `S_conv` quitte le coffre
+    /// (l'état gardé n'est plus celui d'une demande en cours).
+    fn rater_creation(&mut self, d: u64, e: Erreur, retirer: bool, out: &mut Vec<Action>) {
+        let Some(c) = self.creations.remove(&d) else {
+            return;
+        };
+        if retirer && self.statut == Statut::Ouverte {
+            let quoi = Coffre::Retirer {
+                ik: c.ik,
+                s_conv: c.s_conv,
+            };
+            self.noter(quoi.clone());
+            self.numero += 1;
+            out.push(Action::Coffre {
+                ecriture: self.numero,
+                quoi,
+            });
+        }
+        out.push(Action::Reponse {
+            demande: d,
+            resultat: Err(e),
+        });
     }
 
     // ------------------------------------------------------------ entretien
@@ -1756,8 +2372,23 @@ impl Conversations {
         }
     }
 
-    /// Commit de soi des conversations acceptées et actives, une heure après le précédent.
+    /// Demandes échues abandonnées ; Commit de soi des conversations acceptées et actives, une
+    /// heure après le précédent.
     fn entretenir(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let l = self.garde.convs.iter().filter(|(_, g)| echue(cx, g));
+        for boite in l.map(|(b, _)| *b).collect::<Vec<_>>() {
+            let deja = |f: &VecDeque<Op>| {
+                f.iter()
+                    .any(|o| matches!(o.sorte, Sorte::Abandonner { .. }))
+            };
+            if !self.files.get(&boite).is_some_and(deja) {
+                let sorte = Sorte::Abandonner {
+                    inconnue: false,
+                    signale: true,
+                };
+                self.ajouter(cx, boite, sorte, Fin::Rien, out);
+            }
+        }
         let due = |g: &Conv| {
             g.accepte && g.actif && !g.perdue && cx.maintenant.saturating_sub(g.maj) >= HEURE
         };

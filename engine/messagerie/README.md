@@ -142,7 +142,7 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 **Règles d'une demande** (`src/regles.rs`, porté de `web/src/contacts/regles.ts`) : `decider` pour une identité
 (nouvelle, seconde, ignorée, déjà vue), sur les `IK` en octets ; mêmes cas que `regles.test.ts`.
 
-## Troisième tranche, parts 1 et 2 : conversations
+## Troisième tranche, parts 1 à 3 : conversations
 
 `src/conversations.rs` (`shhdrop_messagerie::conversations`), porté de `web/src/messagerie/conversations.ts`. Même
 forme que le transport, qu'elle tient : `Conversations::traiter(&Cx { t, maintenant, alea }, Evenement) -> Vec<Action>`
@@ -185,30 +185,56 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   sont rechiffrés et renvoyés ; ceux dont le minuteur est fini : `Remise::Expire`.
 - **Autre appareil du compte** (part 2) : son commit externe reçu en direct arrête la messagerie
   (`Statut::AutreAppareil`, rien d'écrit) ; relu au rattrapage, la conversation est reprise ici.
-- **`S_conv`** : le coffre privé n'est pas porté ; l'app donne à l'ouverture les conversations acceptées du coffre
-  (`Ouverture::coffre` : `IK` de l'autre, `S_conv`, effacés quand ils sont lâchés), et la machine retient celui d'un
-  `Rejoindre`. Absent, ou d'une autre boîte que l'enregistrement : pas de retour, seul le curseur avance.
+- **Coffre privé** (part 3) : il n'est pas porté, l'app l'écrit. Elle donne ses conversations à l'ouverture
+  (`Ouverture::coffre` : `IK` de l'autre, `S_conv`, contact ou non, effacés quand ils sont lâchés) et à chaque
+  changement fait ailleurs (`Evenement::CoffreChange`) ; la machine demande ses écritures par
+  `Action::Coffre { ecriture, quoi }` (`Conversation`, `Retirer` si c'est encore ce `S_conv`, `Contact` : contact et
+  `S_conv` d'une seule écriture), répondues par `CoffreEcrit { ecriture, ok }`. `S_conv` absent, ou d'une autre boîte
+  que l'enregistrement : pas de retour, seul le curseur avance.
+- **Demande** (part 3) : `Evenement::Creer` (la `Conversation` du salon, `qr`, `pseudo`). Dans l'ordre : `S_conv`
+  au coffre, conversation « pas encore acceptée » rangée, jeton `demande` demandé à l'app (`Action::Jeton`), boîte
+  créée avec nos deux lecteurs, demande déposée par l'app (`Action::DeposerDemande`, réponse `DemandeDeposee` :
+  `Ok`, `Reseau`, `Limite`, `Refus`), abonnée, point posé. Coupure ou limite : création (jeton neuf) et dépôt
+  refaits après 1 s doublée jusqu'à 60 s, cinq essais chacun. Échec sans dépôt peut-être arrivé : `S_conv` retiré
+  du coffre (l'état rangé reste, il n'est plus « en attente » ; il part à l'abandon). Dépôt peut-être arrivé
+  (une coupure) : tout reste, la demande est en attente.
+- **Avant l'acceptation** (part 3) : rien n'est déposé, `Ecrire` : `Erreur::NonAcceptee` ; pas de retour par le
+  point (ni état illisible, ni trou) ; seul le profil de l'autre vaut acceptation : contact (pseudo de la
+  recherche, vérifié si QR scanné) et `S_conv` au coffre, puis état rangé, puis notre profil. Un autre message
+  n'est ni remis ni pris pour une acceptation. Une demande remplacée par une nouvelle au même compte reste
+  écoutée : acceptée, son `S_conv` reprend la place au coffre.
+- **Abandon** (part 3) : demande jamais acceptée de 29 jours (`ABANDON_DEMANDE`, à l'entretien ; pas abonnée à
+  l'ouverture), ou dont la boîte est inconnue du serveur, ou croisée (`Evenement::Remplacee`, sans être montrée
+  abandonnée) : `S_conv` retiré du coffre s'il est le sien, enregistrement effacé (`Action::Effacer`, répondue par
+  `Range`), boîte lâchée. `Conversations::sortante(ik)` (`EnAttente`, `Abandonnee` depuis l'ouverture) et
+  `avec(ik)`.
 
 Limites de cette part, écrites ici :
 
-- le coffre ne change pas en cours de session (sur le site, un `S_conv` retiré ailleurs arrête les retours à la
-  lecture suivante du coffre) : viendra avec les actions vers le coffre privé (part 3) ;
+- une écriture du coffre ratée fait échouer l'opération (`Erreur::Coffre`) ; le retrait d'un `S_conv` après une
+  demande ratée n'est pas réessayé (sa réponse n'est pas attendue) ;
+- l'enregistrement illisible d'une demande reste sur le disque (comme sur le site) ;
 - un `S_conv` du coffre dont la boîte n'est pas celle de l'enregistrement est traité comme absent (le site
   lancerait le retour sur l'autre boîte, dans la file de la première) ;
 - un message déjà remis au serveur, effacé par l'âge avant d'être lu, est renvoyé au retour de l'autre s'il est de
   l'époque courante ou de la précédente (les récents gardent les deux ; le site : la courante seule ; décision du
   24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
-- une demande pas encore acceptée n'est pas ouverte ; `Volatile` est répondu sans effet ; un envoi rejeté par le
-  transport reste gardé.
+- `Volatile` est répondu sans effet ; un envoi rejeté par le transport reste gardé.
 
-Tests : `tests/conversations.rs`, 56 scénarios entre des appareils (deux comptes, et un second appareil du même
+Tests : `tests/conversations.rs`, 78 scénarios entre des appareils (deux comptes, et un second appareil du même
 compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
-rejoué reconnu, requêtes retenues), qui fait échouer le test si un dépôt part sans que son envoi soit sur le
-disque. 49 des 72 tests de `conversations.test.ts` sont repris sous leur nom (deux réunis), d'après leur titre et
-le comportement du site, pas ligne à ligne : 23 en part 1, 26 en part 2. Écarts : `I2 commit_manque_retour_par_le_point`
+rejoué reconnu, requêtes retenues, boîte neuve contre un jeton), qui fait échouer le test si un dépôt part sans
+que son envoi soit sur le disque, si une boîte est créée sans son `S_conv` au coffre, ou si une demande est
+déposée sans son état rangé. 67 des 72 tests de `conversations.test.ts` sont repris sous leur nom (quelques-uns
+réunis), d'après leur titre et le comportement du site, pas ligne à ligne : 23 en part 1, 26 en part 2, 18 en
+part 3 (l'annuaire et les contacts y sont joués par le test : jeton, dépôt de la demande, Welcome). Écarts : `I2 commit_manque_retour_par_le_point`
 écrit sur le disque l'état que laisse la trame passée (le site fait mentir le moteur) ; les deux tests qui font
 mentir le moteur ne sont pas repris (`refus_imprevu_du_moteur_n_avance_que_le_curseur`,
-`point_refuse_par_le_moteur_au_renvoi`). Les 21 autres tiennent aux parts 3 et 4 (demandes, annuaire). En plus :
+`point_refuse_par_le_moteur_au_renvoi`). Les 3 autres : deux tiennent aux contacts
+(`identite_reecrite_sans_la_cle_du_kp_consomme`, `renouvellement_apres_dix_decisions`), un à la mémoire wasm
+(`conversation_ajoutee_apres_fermer_liberee`, sans objet en Rust). En plus, part 3 : coffre raté à la demande et à
+l'acceptation, création de la boîte bornée, demande croisée, coffre changé ailleurs, abandon d'une demande
+remplacée. En plus :
 conflit, autre compte, récents de deux époques, message effacé par l'âge renvoyé après un Commit, une seule époque de retard, Commit abandonné retiré de la boîte
 d'envoi, point illisible, retenus d'un retour perdu. Sans scénario : la mise à jour rejugée à l'exécution (après un
 retour, le Commit en attente la retient déjà ; ligne gardée comme sur le site).
@@ -219,9 +245,7 @@ Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `mes
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
-   `conversations.test.ts`) : parts 1 et 2 faites (voir « Troisième tranche »). Restent :
-   - part 3 : demande en cours (création, abandon après 29 jours ou boîte inconnue, demande remplacée), actions
-     vers le coffre privé (`S_conv`, contact) ;
+   `conversations.test.ts`) : parts 1 à 3 faites (voir « Troisième tranche »). Reste :
    - part 4 : trames volatiles des appels, puis blocage d'une identité (liste `blocages` dans l'enregistrement de
      l'appareil, rejouée ; effets de `BoiteFermee` ; boîte inconnue après purge = conversation finie).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,

@@ -5,15 +5,16 @@
 //! reproductible : pas de vecteurs d'octets, mais ce qui est rangé et déposé est vérifié à
 //! chaque pas (« gardé avant envoyé » : un dépôt dont l'envoi n'est pas sur le disque fait
 //! échouer le test).
-use serde_json::Value;
+use serde_json::{Value, json};
 use shhdrop_messagerie::conversations::{
-    Action, Conversations, Cx, Enregistrement, Erreur, Evenement, Ouverture, Remise, Statut,
+    ABANDON_DEMANDE, Action, AuCoffre, Coffre, Conversations, Cx, Depot, Enregistrement, Erreur,
+    Evenement, Ouverture, Remise, Sortante, Statut,
 };
 use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{Conv, Ik, Issue, Secret};
 use shhdrop_salon::{
     CleIdentite, Conversation, Enveloppe, IdentiteCompte, Message, Regle, TAILLE_TRAME, boite_de,
-    creer_conversation, encoder, key_package_compte, rejoindre_conversation,
+    cles_boite, creer_conversation, encoder, key_package_compte, rejoindre_conversation,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
@@ -72,6 +73,8 @@ struct Serveur {
     perdre_accuses: bool,
     /// Trames lues par tous gardées quand même.
     garder_lues: bool,
+    /// Boîtes créées contre un jeton.
+    creees: usize,
     requetes: BTreeMap<u8, Retenue>,
     vues: BTreeMap<u8, usize>,
     en_attente: Vec<(usize, u64, Vec<u8>)>,
@@ -103,8 +106,16 @@ impl Serveur {
         let res = |d: &[u8]| [&[0x87][..], id, d].concat();
         let refus = |code: u8| [&[0x83][..], id, &[code]].concat();
         let boite = boite_de(m[17..49].try_into().unwrap());
+        // Boîte neuve : contre un jeton `demande`.
+        if m[0] == CREER && !self.boites.contains_key(&boite) {
+            if m.len() == 52 + usize::from(m[49]) * 32 {
+                return refus(5);
+            }
+            self.creees += 1;
+            self.boites.insert(boite, Boite::default());
+        }
         let Some(x) = self.boites.get_mut(&boite) else {
-            return refus(if m[0] == CREER { 5 } else { 1 });
+            return refus(1);
         };
         match m[0] {
             CREER => {
@@ -141,8 +152,16 @@ struct App {
     m: Option<Conversations>,
     identite: Vec<u8>,
     ik_autre: Ik,
-    /// Conversations acceptées du coffre privé.
-    coffre: Vec<(Ik, [u8; 32])>,
+    /// Conversations du coffre privé : `IK`, `S_conv`, contact.
+    coffre: Vec<(Ik, [u8; 32], bool)>,
+    /// Contacts écrits au coffre par la messagerie : `IK`, pseudo, vérifié.
+    contacts: Vec<(Ik, String, bool)>,
+    /// Prochaines écritures du coffre ratées.
+    coffre_rate: u32,
+    jetons: usize,
+    /// Issues des prochains dépôts de demande (ensuite : `Ok`).
+    depots: VecDeque<Depot>,
+    demandes_deposees: usize,
     disque: BTreeMap<IdBoite, (u64, Vec<u8>)>,
     /// Tout ce qui a été rangé, dans l'ordre.
     ecrits: Vec<Vec<u8>>,
@@ -217,21 +236,23 @@ fn enveloppe(texte: &str) -> Vec<u8> {
 }
 
 impl Monde {
-    /// A a créé la conversation (gardée, acceptée, boîte créée, point posé) ; B l'a acceptée
-    /// (`S_conv` à son coffre) mais ne l'a pas encore rejointe. Les deux sont en ligne.
-    fn lies() -> (Self, IdBoite, Conversation) {
+    /// A et B, sans rien, pas encore ouverts ; la conversation de A pour sa demande, celle de B
+    /// (Welcome ouvert).
+    fn vide() -> (Self, Conversation, Conversation) {
         let (a, b) = (identite(1), identite(2));
         let kp = key_package_compte(&b).unwrap();
         let (ca, w) = creer_conversation(&a, &kp, &ik(2)).unwrap();
         let cb = rejoindre_conversation(&b, &w, &ik(1)).unwrap();
-        let boite = *ca.cles().boite();
-        let mut v = gardee(&ca, T0).en_json();
-        v["c"] = COMPTE.into();
         let app = |id: &IdentiteCompte, autre: u8| App {
             m: None,
             identite: id.exporter().unwrap().to_vec(),
             ik_autre: ik(autre),
             coffre: vec![],
+            contacts: vec![],
+            coffre_rate: 0,
+            jetons: 0,
+            depots: VecDeque::new(),
+            demandes_deposees: 0,
             disque: BTreeMap::new(),
             ecrits: vec![],
             connexion: None,
@@ -246,22 +267,60 @@ impl Monde {
             remises_refusees: 0,
             tuer_au_rangement: None,
         };
-        let mut m = Monde {
+        let m = Monde {
             t: 0,
             serveur: Serveur::default(),
             apps: vec![app(&a, 2), app(&b, 1)],
             file: VecDeque::new(),
             demande: 0,
         };
+        (m, ca, cb)
+    }
+
+    /// A a créé la conversation (gardée, acceptée, boîte créée, point posé) ; B l'a acceptée
+    /// (`S_conv` à son coffre) mais ne l'a pas encore rejointe. Les deux sont en ligne.
+    fn lies() -> (Self, IdBoite, Conversation) {
+        let (mut m, ca, cb) = Self::vide();
+        let boite = *ca.cles().boite();
+        let mut v = gardee(&ca, T0).en_json();
+        v["c"] = COMPTE.into();
+        let a = IdentiteCompte::importer(&m.apps[A].identite).unwrap();
         m.serveur.creer(&ca, &a);
         m.apps[A]
             .disque
             .insert(boite, (1, serde_json::to_vec(&v).unwrap()));
-        m.apps[A].coffre.push((ik(2), *ca.s_conv()));
+        m.apps[A].coffre.push((ik(2), *ca.s_conv(), true));
         m.ouvrir(A);
         m.ouvrir(B);
-        m.apps[B].coffre.push((ik(1), *cb.s_conv()));
+        m.apps[B].coffre.push((ik(1), *cb.s_conv(), true));
         (m, boite, cb)
+    }
+
+    /// A et B ouverts, sans rien ; A fait sa demande (`Evenement::Creer`), B a ouvert le Welcome.
+    fn demande(qr: bool, pseudo: &str) -> (Self, IdBoite, Conversation) {
+        let (mut m, ca, cb) = Self::vide();
+        let boite = *ca.cles().boite();
+        m.ouvrir(A);
+        m.ouvrir(B);
+        let d = m.creer(ca, qr, pseudo);
+        assert_eq!(m.apps[A].reponses[&d], Ok(None));
+        (m, boite, cb)
+    }
+
+    fn creer(&mut self, ca: Conversation, qr: bool, pseudo: &str) -> u64 {
+        let pseudo = pseudo.to_owned();
+        self.ev(A, |demande| Evenement::Creer {
+            demande,
+            conversation: Box::new(ca),
+            qr,
+            pseudo,
+        })
+    }
+
+    /// B accepte : contact et `S_conv` à son coffre, puis il rejoint la conversation.
+    fn accepter(&mut self, cb: Conversation) {
+        self.apps[B].coffre.push((ik(1), *cb.s_conv(), true));
+        self.rejoindre(cb);
     }
 
     /// B a rejoint la conversation : profil, puis mise à jour.
@@ -313,7 +372,11 @@ impl Monde {
             version: *version,
             octets: Secret::new(o.clone()),
         });
-        let coffre = a.coffre.iter().map(|(ik, s)| (*ik, Zeroizing::new(*s)));
+        let coffre = a.coffre.iter().map(|(ik, s, contact)| AuCoffre {
+            ik: *ik,
+            s_conv: Zeroizing::new(*s),
+            contact: *contact,
+        });
         let o = Ouverture {
             identite: IdentiteCompte::importer(&a.identite).unwrap(),
             pseudo: "moi".into(),
@@ -347,6 +410,11 @@ impl Monde {
             identite: a.identite.clone(),
             ik_autre: a.ik_autre,
             coffre: a.coffre.clone(),
+            contacts: vec![],
+            coffre_rate: 0,
+            jetons: 0,
+            depots: VecDeque::new(),
+            demandes_deposees: 0,
             disque: BTreeMap::new(),
             ecrits: vec![],
             connexion: None,
@@ -468,6 +536,60 @@ impl Monde {
                 }
                 Action::Reponse { demande, resultat } => {
                     self.apps[i].reponses.insert(demande, resultat);
+                }
+                Action::Effacer { ecriture, boite } => {
+                    let app = &mut self.apps[i];
+                    let issue = app.issues.pop_front().unwrap_or(Issue::Ok);
+                    if issue == Issue::Ok {
+                        app.disque.remove(&boite);
+                    }
+                    self.file
+                        .push_back((i, Evenement::Range { ecriture, issue }));
+                }
+                Action::Coffre { ecriture, quoi } => {
+                    let app = &mut self.apps[i];
+                    let ok = app.coffre_rate == 0;
+                    app.coffre_rate = app.coffre_rate.saturating_sub(1);
+                    match quoi {
+                        _ if !ok => {}
+                        Coffre::Conversation { ik, s_conv } => {
+                            app.coffre.retain(|x| x.0 != ik);
+                            app.coffre.push((ik, *s_conv, false));
+                        }
+                        Coffre::Retirer { ik, s_conv } => {
+                            app.coffre.retain(|x| x.0 != ik || x.1 != *s_conv);
+                        }
+                        Coffre::Contact {
+                            ik,
+                            pseudo,
+                            verifie,
+                            s_conv,
+                        } => {
+                            app.coffre.retain(|x| x.0 != ik);
+                            app.coffre.push((ik, *s_conv, true));
+                            app.contacts.push((ik, pseudo, verifie));
+                        }
+                    }
+                    self.file
+                        .push_back((i, Evenement::CoffreEcrit { ecriture, ok }));
+                }
+                Action::Jeton { demande } => {
+                    self.apps[i].jetons += 1;
+                    let jeton = Some(vec![self.apps[i].jetons as u8]);
+                    self.file
+                        .push_back((i, Evenement::Jeton { demande, jeton }));
+                }
+                Action::DeposerDemande { demande } => {
+                    let app = &mut self.apps[i];
+                    // « État gardé avant dépôt de la demande ».
+                    let en_cours = |d: &(u64, Vec<u8>)| {
+                        serde_json::from_slice::<Value>(&d.1).is_ok_and(|v| v["accepte"] == false)
+                    };
+                    assert!(app.disque.values().any(en_cours), "demande pas gardée");
+                    app.demandes_deposees += 1;
+                    let issue = app.depots.pop_front().unwrap_or(Depot::Ok);
+                    self.file
+                        .push_back((i, Evenement::DemandeDeposee { demande, issue }));
                 }
                 Action::Statut(s) => self.apps[i].statuts.push(s),
                 Action::Signaler(_) => {}
@@ -609,6 +731,13 @@ impl Monde {
                 }
             }
             CREER..=LIRE_POINT => {
+                if m[0] == CREER {
+                    // « S_conv au coffre avant la création de la boîte ».
+                    let boite = boite_de(m[17..49].try_into().unwrap());
+                    let l = self.apps[i].coffre.iter();
+                    let au_coffre = l.map(|x| *cles_boite(&x.1).boite()).any(|b| b == boite);
+                    assert!(au_coffre, "boîte créée sans S_conv au coffre");
+                }
                 *self.serveur.vues.entry(m[0]).or_default() += 1;
                 let refus = |code: u8| [&[0x83][..], &m[1..17], &[code]].concat();
                 match self.serveur.requetes.get(&m[0]) {
@@ -752,6 +881,10 @@ impl Monde {
 
     fn statut(&self, i: usize) -> Statut {
         self.apps[i].m.as_ref().unwrap().statut()
+    }
+
+    fn moteur(&self, i: usize) -> &Conversations {
+        self.apps[i].m.as_ref().unwrap()
     }
 
     fn trames(&self, boite: &IdBoite) -> usize {
@@ -1860,4 +1993,373 @@ fn message_efface_par_l_age_renvoye_apres_un_commit() {
     m.ouvrir(B);
     m.calme(A, B, &boite, 4);
     assert_eq!(m.textes(B), ["dans le trou"]);
+}
+
+// ------------------------------------------------------------ demandes
+
+fn s_conv_de(m: &Monde, i: usize) -> Option<IdBoite> {
+    let autre = m.apps[i].ik_autre;
+    let mut l = m.apps[i].coffre.iter();
+    l.find(|x| x.0 == autre).map(|x| *cles_boite(&x.1).boite())
+}
+
+/// Demande faite : `S_conv` au coffre avant la création de la boîte (vérifié par le monde),
+/// état « pas encore accepté » gardé avant le dépôt de la demande (idem), abonnée, point posé.
+#[test]
+fn s_conv_au_coffre_avant_depot_et_etat_garde_avant_depot_de_la_demande() {
+    let (m, boite, _cb) = Monde::demande(false, "bob");
+    assert_eq!(s_conv_de(&m, A), Some(boite));
+    assert!(!m.apps[A].coffre[0].2);
+    assert_eq!((m.serveur.creees, m.apps[A].demandes_deposees), (1, 1));
+    let g = m.disque(A, &boite);
+    assert_eq!(
+        (&g["accepte"], &g["pseudo"]),
+        (&json!(false), &json!("bob"))
+    );
+    assert_eq!(m.point(&boite), Some(1));
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+    assert!(m.moteur(A).avec(&ik(2)));
+}
+
+/// A ne dépose rien avant le profil de B et ne peut pas écrire ; un autre appareil de A ne
+/// revient pas dans une demande en cours.
+#[test]
+fn rien_avant_acceptation() {
+    let (mut m, boite, _cb) = Monde::demande(false, "bob");
+    assert_eq!(m.ecrire(A, "trop tôt", 5), Err(Erreur::NonAcceptee));
+    assert_eq!(m.trames(&boite), 0);
+    let g = m.disque(A, &boite);
+    assert_eq!((&g["curseur"], &g["envois"]), (&json!(0), &json!([])));
+    m.tuer(A);
+    m.ouvrir(A);
+    m.avancer(HEURE);
+    assert_eq!(m.trames(&boite), 0);
+    assert_eq!(m.serveur.vues.get(&CREER), Some(&1));
+}
+
+/// Acceptation : le profil de B écrit le contact (pseudo de l'annuaire, pas vérifié) et
+/// `S_conv` au coffre de A d'une seule écriture, avant l'état ; puis A envoie son profil.
+#[test]
+fn acceptation_ecrit_le_contact_chez_a_et_pseudo_de_l_annuaire_garde() {
+    let (mut m, boite, cb) = Monde::demande(false, "bob");
+    m.accepter(cb);
+    m.calme(A, B, &boite, 2);
+    assert_eq!(m.apps[A].contacts, [(ik(2), "bob".to_owned(), false)]);
+    assert_eq!(m.apps[A].coffre, [(ik(2), m.apps[B].coffre[0].1, true)]);
+    assert_eq!(m.disque(A, &boite)["accepte"], true);
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+    m.dire(A, B, "bonjour");
+    m.dire(B, A, "salut");
+}
+
+/// Demande faite par un QR scanné : contact vérifié, sans pseudo.
+#[test]
+fn qr_verifie() {
+    let (mut m, boite, cb) = Monde::demande(true, "");
+    m.accepter(cb);
+    m.calme(A, B, &boite, 2);
+    assert_eq!(m.apps[A].contacts, [(ik(2), String::new(), true)]);
+}
+
+/// Avant l'acceptation, un message qui n'est pas le profil n'est ni remis ni pris pour une
+/// acceptation.
+#[test]
+fn avant_acceptation_rien_que_le_profil() {
+    let (mut m, boite, mut cb) = Monde::demande(false, "bob");
+    let b = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
+    let trames = cb.envoyer(&b, &enveloppe("pas un profil")).unwrap();
+    for t in trames.chunks(TAILLE_TRAME) {
+        let rang = m.injecter(boite, t.to_vec());
+        m.pousser(boite, rang, None);
+    }
+    m.vider();
+    assert!(m.textes(A).is_empty());
+    assert_eq!(m.disque(A, &boite)["accepte"], false);
+    assert!(m.apps[A].contacts.is_empty());
+}
+
+/// Écriture du coffre ratée à l'acceptation : rien n'est gardé, la trame reste au serveur et
+/// l'acceptation passe à la relecture.
+#[test]
+fn coffre_rate_a_l_acceptation_relu() {
+    let (mut m, boite, cb) = Monde::demande(false, "bob");
+    m.apps[A].coffre_rate = 1;
+    m.accepter(cb);
+    assert_eq!(m.disque(A, &boite)["accepte"], false);
+    assert!(m.apps[A].contacts.is_empty());
+    m.couper(A, 1006);
+    m.avancer(2_000);
+    m.calme(A, B, &boite, 2);
+    assert_eq!(m.apps[A].contacts.len(), 1);
+}
+
+/// État de la demande en cours illisible : ni lecture du point ni commit externe ; la demande
+/// peut être refaite.
+#[test]
+fn demande_illisible_sans_retour() {
+    let (mut m, boite, _cb) = Monde::demande(false, "bob");
+    m.tuer(A);
+    m.corrompre(A);
+    m.ouvrir(A);
+    m.avancer(HEURE);
+    assert_eq!(m.serveur.vues.get(&LIRE_POINT), None);
+    assert_eq!(m.trames(&boite), 0);
+    let (_, ca, _) = Monde::vide();
+    let boite2 = *ca.cles().boite();
+    let d = m.creer(ca, false, "bob");
+    assert_eq!(m.apps[A].reponses[&d], Ok(None));
+    assert_eq!(s_conv_de(&m, A), Some(boite2));
+}
+
+/// Acceptation effacée par l'âge pendant l'absence de A : aucun commit externe de A.
+#[test]
+fn trou_sur_demande_en_cours_sans_retour() {
+    let (mut m, boite, cb) = Monde::demande(false, "bob");
+    m.tuer(A);
+    m.accepter(cb);
+    let depots = m.trames(&boite);
+    assert!(depots > 0);
+    m.purger(&boite);
+    m.ouvrir(A);
+    m.avancer(60_000);
+    assert_eq!(m.trames(&boite), depots);
+    assert_eq!(m.serveur.vues.get(&CREER), Some(&1));
+    assert_eq!(m.disque(A, &boite)["accepte"], false);
+}
+
+/// Demande 1, rechargement, demande 2 ; B accepte la 1 : le coffre de A porte le `S_conv` de la
+/// boîte 1, et le retour après un trou passe par elle.
+#[test]
+fn acceptation_d_une_demande_remplacee() {
+    let (mut m, boite1, cb) = Monde::demande(false, "bob");
+    for _ in 0..2 {
+        m.tuer(A);
+        m.ouvrir(A);
+    }
+    let (_, ca2, _) = Monde::vide();
+    let boite2 = *ca2.cles().boite();
+    let d = m.creer(ca2, false, "bob");
+    assert_eq!(m.apps[A].reponses[&d], Ok(None));
+    assert_eq!(s_conv_de(&m, A), Some(boite2));
+    m.accepter(cb);
+    m.calme(A, B, &boite1, 2);
+    assert_eq!(s_conv_de(&m, A), Some(boite1));
+    assert_eq!(m.apps[A].contacts.len(), 1);
+    m.tuer(A);
+    m.envoi(B, "pendant l'absence", 5);
+    m.purger(&boite1);
+    m.ouvrir(A);
+    m.calme(A, B, &boite1, 3);
+    m.dire(A, B, "revenue");
+    m.dire(B, A, "bien");
+}
+
+/// Dépôt de la demande sans réponse (coupure), puis accepté : la demande reste en cours.
+#[test]
+fn depot_de_la_demande_sans_reponse() {
+    let (mut m, ca, _) = Monde::vide();
+    let boite = *ca.cles().boite();
+    m.ouvrir(A);
+    m.apps[A].depots = [Depot::Reseau].into();
+    let d = m.creer(ca, false, "bob");
+    assert!(!m.apps[A].reponses.contains_key(&d));
+    m.avancer(1_000);
+    assert_eq!(m.apps[A].reponses[&d], Ok(None));
+    assert_eq!((m.apps[A].demandes_deposees, m.serveur.creees), (2, 1));
+    assert_eq!(s_conv_de(&m, A), Some(boite));
+}
+
+/// Cinq dépôts sans réponse : erreur réseau ; la demande est peut-être arrivée, `S_conv` et
+/// l'état restent.
+#[test]
+fn depot_borne_a_cinq_essais() {
+    let (mut m, ca, _) = Monde::vide();
+    let boite = *ca.cles().boite();
+    m.ouvrir(A);
+    m.apps[A].depots = [Depot::Reseau; 6].into();
+    let d = m.creer(ca, false, "bob");
+    m.avancer(60_000);
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Reseau));
+    assert_eq!(m.apps[A].demandes_deposees, 5);
+    assert_eq!(s_conv_de(&m, A), Some(boite));
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+}
+
+/// Refus net après un dépôt peut-être arrivé : `S_conv` gardé.
+#[test]
+fn refus_net_apres_depot_ambigu() {
+    let (mut m, ca, _) = Monde::vide();
+    let boite = *ca.cles().boite();
+    m.ouvrir(A);
+    m.apps[A].depots = [Depot::Reseau, Depot::Refus].into();
+    let d = m.creer(ca, false, "bob");
+    m.avancer(1_000);
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Refuse));
+    assert_eq!(s_conv_de(&m, A), Some(boite));
+}
+
+/// Refus net, demande jamais arrivée : `S_conv` retiré du coffre, plus de demande en cours.
+#[test]
+fn demande_refusee_net_jamais_arrivee() {
+    let (mut m, ca, _) = Monde::vide();
+    m.ouvrir(A);
+    m.apps[A].depots = [Depot::Limite, Depot::Refus].into();
+    let d = m.creer(ca, false, "bob");
+    m.avancer(1_000);
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Refuse));
+    assert!(m.apps[A].coffre.is_empty());
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+    assert!(!m.moteur(A).avec(&ik(2)));
+}
+
+/// Création de la boîte : coupure refaite avec un jeton neuf, cinq essais ; refus net : aucun
+/// autre essai ; l'échec retire `S_conv`.
+#[test]
+fn creation_de_la_boite_bornee_a_cinq_essais() {
+    let (mut m, ca, _) = Monde::vide();
+    m.ouvrir(A);
+    m.retenir(CREER, Retenue::Echec);
+    let d = m.creer(ca, false, "bob");
+    m.avancer(60_000);
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Reseau));
+    assert_eq!((m.vues(CREER), m.apps[A].demandes_deposees), (5, 0));
+    assert_eq!(m.apps[A].jetons, 5);
+    assert!(m.apps[A].coffre.is_empty());
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+
+    let (mut m, ca, _) = Monde::vide();
+    m.ouvrir(A);
+    m.retenir(CREER, Retenue::Pleine);
+    let d = m.creer(ca, false, "bob");
+    m.avancer(60_000);
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Refuse));
+    assert_eq!(m.vues(CREER), 1);
+    assert!(m.apps[A].coffre.is_empty());
+}
+
+/// Coffre pas écrit : rien n'est gardé ni créé.
+#[test]
+fn coffre_rate_a_la_demande() {
+    let (mut m, ca, _) = Monde::vide();
+    m.ouvrir(A);
+    m.apps[A].coffre_rate = 1;
+    let d = m.creer(ca, false, "bob");
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Coffre));
+    assert!(m.apps[A].disque.is_empty());
+    assert_eq!(m.serveur.creees, 0);
+}
+
+/// Demande jamais acceptée : abandonnée après 29 jours, par l'entretien ou à l'ouverture
+/// suivante ; `S_conv` retiré, état effacé, boîte lâchée.
+#[test]
+fn demande_abandonnee_apres_29_jours() {
+    let (mut m, boite, _cb) = Monde::demande(false, "bob");
+    m.avancer(ABANDON_DEMANDE - HEURE);
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+    m.avancer(HEURE + 60_000);
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::Abandonnee));
+    assert!(m.apps[A].disque.is_empty() && m.apps[A].coffre.is_empty());
+    assert!(!m.moteur(A).avec(&ik(2)));
+    // Boîte lâchée : plus rien à écouter, pas de reconnexion.
+    m.couper(A, 1006);
+    m.avancer(60_000);
+    assert!(m.apps[A].connexion.is_none());
+    assert!(m.serveur.boites.contains_key(&boite));
+
+    let (mut m, boite, _cb) = Monde::demande(false, "bob");
+    m.tuer(A);
+    m.t += ABANDON_DEMANDE;
+    m.ouvrir(A);
+    assert!(!m.serveur.abonnes.iter().any(|x| x.1 == boite));
+    m.avancer(60_000);
+    assert!(m.apps[A].disque.is_empty() && m.apps[A].coffre.is_empty());
+}
+
+/// Demande dont la boîte est inconnue à l'abonnement (purgée par le serveur) : abandonnée.
+#[test]
+fn demande_dont_la_boite_est_inconnue_a_l_abonnement() {
+    let (mut m, boite, _cb) = Monde::demande(false, "bob");
+    m.tuer(A);
+    m.serveur.boites.remove(&boite);
+    m.ouvrir(A);
+    m.vider();
+    assert!(m.apps[A].disque.is_empty() && m.apps[A].coffre.is_empty());
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::Abandonnee));
+}
+
+/// Demande croisée : la nôtre est retirée sans être montrée abandonnée ; une conversation
+/// acceptée n'est pas touchée.
+#[test]
+fn demande_remplacee_par_celle_de_l_autre() {
+    let (mut m, _boite, _cb) = Monde::demande(false, "bob");
+    m.file.push_back((A, Evenement::Remplacee { ik: ik(2) }));
+    m.vider();
+    assert!(m.apps[A].disque.is_empty() && m.apps[A].coffre.is_empty());
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+
+    let (mut m, boite) = Monde::nouveau();
+    m.file.push_back((A, Evenement::Remplacee { ik: ik(2) }));
+    m.vider();
+    assert_eq!(m.disque(A, &boite)["accepte"], true);
+    assert_eq!(m.apps[A].coffre.len(), 1);
+}
+
+/// Demande en cours de création à l'arrêt : répondue « arrêtée », plus rien ne part.
+#[test]
+fn insister_ne_rappelle_pas_apres_fermeture() {
+    let (mut m, ca, _) = Monde::vide();
+    m.ouvrir(A);
+    m.apps[A].depots = [Depot::Reseau].into();
+    let d = m.creer(ca, false, "bob");
+    m.file.push_back((A, Evenement::Fermer));
+    m.vider();
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Arretee(Statut::Fermee)));
+    m.avancer(60_000);
+    assert_eq!(m.apps[A].demandes_deposees, 1);
+}
+
+/// Coffre changé par un autre appareil : la demande dont le `S_conv` n'y est plus n'est plus
+/// « en attente ».
+#[test]
+fn coffre_change_par_un_autre_appareil() {
+    let (mut m, _boite, _cb) = Monde::demande(false, "bob");
+    let coffre = vec![AuCoffre {
+        ik: ik(2),
+        s_conv: Zeroizing::new([7; 32]),
+        contact: false,
+    }];
+    m.file.push_back((A, Evenement::CoffreChange { coffre }));
+    m.vider();
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+    assert_eq!(m.ecrire(A, "x", 5), Err(Erreur::ConversationInconnue));
+    // Contact ajouté ailleurs, puis retiré.
+    let coffre = vec![AuCoffre {
+        ik: ik(3),
+        s_conv: Zeroizing::new([8; 32]),
+        contact: true,
+    }];
+    m.file.push_back((A, Evenement::CoffreChange { coffre }));
+    m.vider();
+    assert!(m.moteur(A).avec(&ik(3)));
+    m.file
+        .push_back((A, Evenement::CoffreChange { coffre: vec![] }));
+    m.vider();
+    assert!(!m.moteur(A).avec(&ik(3)));
+}
+
+/// Demande remplacée par une nouvelle, puis abandonnée (boîte inconnue) : le `S_conv` de la
+/// nouvelle reste au coffre, elle reste en attente.
+#[test]
+fn abandon_d_une_demande_remplacee_garde_le_s_conv_de_la_nouvelle() {
+    let (mut m, boite1, _cb) = Monde::demande(false, "bob");
+    let (_, ca2, _) = Monde::vide();
+    let boite2 = *ca2.cles().boite();
+    m.creer(ca2, false, "bob");
+    m.tuer(A);
+    m.serveur.boites.remove(&boite1);
+    m.ouvrir(A);
+    m.vider();
+    assert!(!m.apps[A].disque.contains_key(&boite1));
+    assert_eq!(s_conv_de(&m, A), Some(boite2));
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
 }
