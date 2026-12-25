@@ -9,7 +9,7 @@ svg,canvas{display:block}
   --fond:oklch(97.4% .0105 260);--carte:#fff;--creux:oklch(94.6% .024 260);--encre:oklch(25% .075 260);--gris:oklch(47% .05 260);
   --trait:oklch(90% .03 260);--bord:oklch(80% .07 260);--action:oklch(47% .18 261);--sur:#fff;--point:#1c4fc0;--grain:oklch(84% .05 260);
   --danger:#C22643;--bloc:oklch(47% .18 261);--surbloc:oklch(97% .02 250);--surpoint:oklch(82% .11 245);--page:oklch(93.500% .02 260);--sansph:oklch(57% .14 42)}
-:root.nuit{--fond:oklch(15% .035 264);--carte:oklch(20% .04 262);--creux:oklch(24.5% .045 262);--encre:oklch(95.500% .0105 260);--gris:oklch(76% .035 260);
+:root.nuit,.tel.nuit{--fond:oklch(15% .035 264);--carte:oklch(20% .04 262);--creux:oklch(24.5% .045 262);--encre:oklch(95.500% .0105 260);--gris:oklch(76% .035 260);
   --trait:oklch(30% .05 262);--bord:oklch(46% .08 262);--action:oklch(82% .1275 260);--sur:oklch(20% .06 260);--point:#8FB4FF;--grain:oklch(31% .06 262);
   --danger:#FF8A9B;--bloc:oklch(25% .085 264);--surbloc:oklch(90% .07 258);--surpoint:#fff;--page:oklch(9.5% .02 264)}
 ::selection{background:var(--action);color:var(--sur)}
@@ -77,58 +77,60 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .sansphoto .photo svg,html:not(.sansphoto) .photo b{display:none}
 
 /* L'écran de lancement : un fond uni, le logo exactement au milieu, presque rien d'autre.
-   Trois variantes du même écran ; chacune a son fond (jour et nuit) et sa façon de tracer le logo. */
-.rideau{z-index:2;touch-action:manipulation;color:var(--txt)}
+   Fond clair en thème clair, fond foncé en thème foncé (deux façons d'y dessiner le logo : A le trait, B la lumière). */
+.rideau{z-index:2;touch-action:manipulation;color:var(--txt);--bg1:oklch(98.6% .007 260);--bg2:oklch(95.4% .017 260);--lum:oklch(100% 0 0/.7);--ink:oklch(25% .075 260);--pt:#1c4fc0;--txt:oklch(25% .075 260);--sub:oklch(47% .05 260);--pbg:oklch(100% 0 0/.72);--pbd:oklch(86% .04 260);--btf:oklch(47% .18 261);--btt:#fff;--btb:oklch(39% .17 262);--err:#C22643;--base:0;--ombre:oklch(30% .1 262/.16);--ombre2:oklch(30% .1 262/.34);--pa0:oklch(91% .032 260);--pa1:oklch(36% .1 262);--pa2:oklch(74% .055 262);--pa3:oklch(64% .065 262);--mono:oklch(47% .18 261);--reflet:oklch(100% 0 0/.6)}
+.nuit .rideau{--bg1:oklch(18.5% .04 264);--bg2:oklch(12.5% .032 265);--lum:oklch(60% .12 260/.1);--ink:oklch(96% .01 260);--pt:#8FB4FF;--txt:oklch(95.500% .0105 260);--sub:oklch(74% .035 260);--pbg:oklch(100% 0 0/.05);--pbd:oklch(100% 0 0/.14);--btf:oklch(84% .11 260);--btt:oklch(20% .06 262);--btb:oklch(92% .06 260);--err:#FF8A9B;--ombre:oklch(0% 0 0/.3);--ombre2:oklch(0% 0 0/.6);--pa0:oklch(86% .04 260);--mono:oklch(52% .15 261);--reflet:oklch(100% 0 0/.1)}
+.tel[data-d="3"] .rideau{--base:.14}
 .rideau[hidden]{display:none}
 .rideau.fondu{opacity:0;transition:opacity 150ms linear}
 .liste{transform-origin:50% 50%}
-.tel[data-d="1"] .rideau{--bg1:oklch(98.6% .007 260);--bg2:oklch(95.4% .017 260);--lum:oklch(100% 0 0/.7);--ink:oklch(25% .075 260);--pt:#1c4fc0;--txt:oklch(25% .075 260);--sub:oklch(47% .05 260);--pbg:oklch(100% 0 0/.72);--pbd:oklch(86% .04 260);--btf:oklch(47% .18 261);--btt:#fff;--btb:oklch(39% .17 262);--err:#C22643;--base:0;--ombre:oklch(30% .1 262/.16);--pa0:oklch(90% .035 260);--pa1:oklch(42% .1 262);--pa2:oklch(70% .06 262);--mono:oklch(47% .18 261)}
-.nuit .tel[data-d="1"] .rideau{--bg1:oklch(18.5% .04 264);--bg2:oklch(12.5% .032 265);--lum:oklch(60% .12 260/.1);--ink:oklch(96% .01 260);--pt:#8FB4FF;--txt:oklch(95.500% .0105 260);--sub:oklch(74% .035 260);--pbg:oklch(100% 0 0/.05);--pbd:oklch(100% 0 0/.14);--btf:oklch(84% .11 260);--btt:oklch(20% .06 262);--btb:oklch(92% .06 260);--err:#FF8A9B;--ombre:oklch(0% 0 0/.3);--pa0:oklch(100% 0 0/.12);--pa1:oklch(88% .05 260);--pa2:oklch(66% .06 260);--mono:oklch(70% .13 260)}
-.tel[data-d="2"] .rideau{--bg1:oklch(26% .1 264);--bg2:oklch(17% .075 266);--lum:oklch(70% .14 258/.2);--ink:oklch(98% .01 255);--pt:oklch(78% .13 248);--txt:oklch(97% .012 255);--sub:oklch(80% .05 258);--pbg:oklch(100% 0 0/.06);--pbd:oklch(100% 0 0/.16);--btf:oklch(97% .015 255);--btt:oklch(24% .1 264);--btb:#fff;--err:oklch(97% .012 255);--base:.14;--ombre:oklch(0% 0 0/.28);--pa0:oklch(100% 0 0/.13);--pa1:oklch(93% .03 258);--pa2:oklch(72% .06 258);--mono:oklch(74% .12 255)}
-.nuit .tel[data-d="2"] .rideau{--bg1:oklch(15% .05 266);--bg2:oklch(8.500% .028 266);--lum:oklch(60% .14 258/.13)}
-.tel[data-d="3"] .rideau{--bg1:oklch(51% .185 260);--bg2:oklch(42% .185 263);--lum:oklch(85% .1 250/.2);--ink:#fff;--pt:oklch(86% .09 240);--txt:#fff;--sub:oklch(90% .05 255);--pbg:oklch(100% 0 0/.1);--pbd:oklch(100% 0 0/.28);--btf:#fff;--btt:oklch(40% .185 263);--btb:#fff;--err:#fff;--base:0;--ombre:oklch(20% .1 265/.3);--pa0:oklch(100% 0 0/.2);--pa1:#fff;--pa2:oklch(86% .07 255);--mono:oklch(100% 0 0/.22)}
-.nuit .tel[data-d="3"] .rideau{--bg1:oklch(33% .13 263);--bg2:oklch(23% .105 265);--lum:oklch(70% .14 255/.14);--btt:oklch(26% .11 264)}
 /* Le fond : un aplat à peine éclairé par le haut, avec un grain très fin. Aucun halo derrière le logo. */
 .fd{position:absolute;inset:0;background:radial-gradient(130% 55% at 50% -6%,var(--lum),transparent 72%),linear-gradient(var(--bg1),var(--bg2))}
 .fd::after{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E")}
 .rideau .etat{color:var(--txt)}
-/* Le logo : le S et son point, au milieu exact de l'écran (195, 422), 92 px. */
+/* Le logo : le S et son point, au milieu exact de l'écran (195, 422), 92 px ; avec verrou ou au premier lancement, il monte en haut (195, 108), 46 px. */
 .logo{position:absolute;left:149px;top:376px;width:92px;height:92px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 6px 8px var(--ombre));transform-origin:50% 50%}
 .logo .base{opacity:var(--base)}
 .logo .pt{fill:var(--pt);stroke:none;transform-box:fill-box;transform-origin:center}
 .mot{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 7px 9px var(--ombre))}
 .mot circle{stroke:none}.mot .encre{fill:var(--ink)}.mot .pointe{fill:var(--pt)}
-/* Le compte, petit, sous le logo. */
-.cpt{position:absolute;inset:506px 0 auto;display:flex;justify-content:center;pointer-events:none}
-.cpt>span{display:flex;align-items:center;gap:11px;height:56px;padding:0 20px 0 8px;border-radius:28px;border:1px solid var(--pbd);background:var(--pbg)}
-.pa{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:36%;overflow:hidden;background:var(--pa0);font:600 18px/1 Titre;color:#fff}
-.pa svg{position:absolute;inset:0;width:100%;height:100%}
-.sansphoto .pa{background:var(--mono)}.sansphoto .pa svg,html:not(.sansphoto) .pa b{display:none}
-.qui{display:grid;gap:1px;text-align:left}
-.qui b{font:600 17px/1.2 Titre;letter-spacing:-.005em}
-.qui i{font-style:normal;font-size:13.5px;line-height:1.2;color:var(--sub)}
-/* Face ID : un pictogramme discret, en bas. */
-.fid{position:absolute;inset:714px 0 auto;display:grid;justify-items:center;gap:9px;font-size:13px;font-weight:500;color:var(--sub);pointer-events:none}
-.face{width:32px;height:32px;fill:none;stroke:var(--txt);stroke-width:2.500;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
-.face path{transform-box:fill-box;transform-origin:center}
-/* Premier lancement : la phrase sous le logo, puis le bouton. */
-.dit{position:absolute;inset:0;pointer-events:none}
-.dit p{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;overflow:hidden}
-.dit span{display:inline-block}
-.dit .l1,.dit .l2{font:600 31px/1.24 Titre;letter-spacing:-.022em}
-.dit .l1{top:510px}.dit .l2{top:548px}
-.dit .petit{top:608px;font-size:16px;line-height:1.4;color:var(--sub)}
+/* Le compte, au centre : la photo, grande, puis le nom et le nom de compte. */
+.moi{position:absolute;left:135px;top:258px;width:120px;height:120px;border-radius:36%;display:grid;place-items:center;background:var(--pa0);font:600 52px/1 Titre;color:#fff;box-shadow:0 0 0 1px var(--pbd),inset 0 1px 0 var(--reflet),0 26px 34px -22px var(--ombre2);pointer-events:none}
+.moi::after{content:"";position:absolute;inset:-10px;border-radius:38%;border:1px solid var(--pbd);opacity:.7}
+.moi svg{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
+.sansphoto .moi{background:var(--mono)}.sansphoto .moi svg,html:not(.sansphoto) .moi b{display:none}
+.nom,.pseudo,.lib{position:absolute;left:0;right:0;text-align:center;pointer-events:none}
+.nom{top:398px;font:600 32px/40px Titre;letter-spacing:-.02em}
+.pseudo{top:442px;font-size:16px;line-height:22px;font-weight:500;color:var(--sub)}
+/* Face ID : le pictogramme vit pendant la reconnaissance, devient une coche ou une croix. */
+.face{position:absolute;left:167px;top:566px;width:56px;height:56px;overflow:visible;fill:none;stroke:currentColor;stroke-width:2.600;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.face .fb{stroke-width:2.900}
+.face .fs{stroke:var(--pt);stroke-width:2}
+.lib{top:638px;height:20px;font-size:14px;line-height:20px;font-weight:500;color:var(--sub)}
+.lib span{position:absolute;inset:0}
+.lib span+span{color:var(--err);font-weight:600}
+/* Premier lancement : quatre pages (une figure au trait du logo, deux lignes, une précision), les petits traits, puis le bouton, qui ne bouge pas. */
+.pages,.pg{position:absolute;inset:0;pointer-events:none}
+.fg{position:absolute;left:131px;top:232px;width:128px;height:128px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:6.500;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 7px 9px var(--ombre))}
+.fg [pathLength]{stroke-dasharray:1 1}
+.fg .plein{fill:var(--ink);stroke:none}
+.fgp{filter:none}.fgp circle{fill:var(--pt);stroke:none}
+.pg p{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;overflow:hidden}
+.pg span{display:inline-block}
+.pg .l1,.pg .l2{font:600 31px/1.24 Titre;letter-spacing:-.022em}
+.pg .l1{top:432px}.pg .l2{top:470px}
+.pg .petit{top:530px;font-size:16px;line-height:1.4;color:var(--sub)}
+.tr{position:absolute;inset:632px 0 auto;display:flex;justify-content:center;pointer-events:auto}
+.tr button{height:28px;padding:0 4px;display:grid;place-items:center}
+.tr i{display:block;width:7px;height:4px;border-radius:2px;background:var(--txt)}
 .rideau .bt{height:54px;border-radius:17px;border:1px solid var(--pbd);background:var(--pbg);color:var(--txt);font-size:16.5px}
 .rideau .bt.plein{border-color:var(--btb);background:var(--btf);color:var(--btt);box-shadow:inset 0 1px 0 oklch(100% 0 0/.22),0 10px 18px -12px oklch(15% .08 264/.55)}
 .commencer{position:absolute;inset:auto 28px 74px}
 .echec{position:absolute;inset:0;pointer-events:none}.echec button{pointer-events:auto}
-.echec p{position:absolute;inset:592px 0 auto;text-align:center;font-size:16px;font-weight:600;color:var(--err)}
 .echec .choix2{position:absolute;inset:auto 28px 46px;display:grid;gap:10px}
 
-/* Repli : le code du téléphone (feuille du système, simulée). */
-.feuille{z-index:6;inset:auto 0 0;height:468px;border-top:1px solid var(--bord);border-radius:28px 28px 0 0;background:var(--carte);padding:26px 40px 0;transform:translateY(102%);transition:transform var(--t3) var(--vite);visibility:hidden;transition-behavior:allow-discrete}
-.feuille.ouverte{transform:none;visibility:visible}
-.feuille:not(.ouverte){transition:transform var(--t2) cubic-bezier(.4,0,1,1),visibility 0s var(--t2)}
+/* Repli : le code du téléphone (feuille du système, simulée). Elle monte ; l'écran se resserre au-dessus d'elle. */
+.feuille{z-index:6;inset:auto 0 0;height:468px;border-top:1px solid var(--bord);border-radius:28px 28px 0 0;background:var(--carte);padding:26px 40px 0;transform:translateY(102%);visibility:hidden;box-shadow:0 -18px 40px -24px oklch(15% .08 264/.35)}
 .feuille h3{font:600 19px Titre;text-align:center}
 .pts6{display:flex;justify-content:center;gap:14px;margin:20px 0 22px}
 .pts6 i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--encre);transition:background var(--t1)}
