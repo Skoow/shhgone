@@ -492,6 +492,10 @@ lot de corrections du 16 décembre.
     appelle lit « occupé », et l'appelé reçoit seulement une notification d'appel manqué. L'appel s'arrête dès
     qu'il est refusé, occupé ou sans réponse.
   - Prouvé avec un vrai WebRTC, son et image, en direct et par le relais (`web/ui-e2e/appels-deux.spec.ts`).
+  - **Moteur des apps** (25 décembre 2026) : la signalisation et les décisions sont portées dans
+    `engine/messagerie/src/appels.rs` (mêmes règles, mêmes délais, 56 scénarios) ; le média reste à l'app.
+    Contact bloqué ou retiré : l'appel s'arrête et plus rien n'en reste dans le moteur ; l'historique d'appels
+    est à l'app, qui l'efface au blocage (D42-143). Limites : `engine/messagerie/README.md`, « Sixième tranche ».
   - Limite, tant que les apps n'existent pas : un contact hors ligne ne sonne pas, et n'a pas de trace de l'appel
     manqué. Voir « Sonner app fermée » ci-dessous.
 - **Sonner app fermée** (décision du propriétaire, 23 décembre ; à construire avec les apps) : app ouverte, en

@@ -632,6 +632,92 @@ l'inscription ; la copie du réglage du verrou gardée sur l'appareil (lue avant
 Tests : `tests/profil.rs`, 6 scénarios (chaque champ seul, deux appareils en même temps, photo trop grande,
 avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf, fermeture).
 
+## Sixième tranche, part 1 : appels à deux
+
+`src/appels.rs` : `Appels`, la signalisation et les décisions d'un appel à deux, portées de
+`web/src/messagerie/appels.ts` et de ce qui, dans `web/src/salon/appel.ts`, ne touche pas au média. Le média
+(micro, caméra, WebRTC, DTLS-SRTP) reste à l'app : le moteur ne chiffre rien ici et ne voit aucun son.
+
+| Événement | Sens |
+|---|---|
+| `Appeler { demande, ik, video, masquer }` | lance l'appel (fait sonner) ou rejoint celui du contact ; `Action::Appele` (`Erreur::EnCours` : un autre appel est en cours ou sonne) |
+| `Decrocher { ik, masquer }`, `Refuser { ik }`, `Raccrocher { ik }` | réponses à la sonnerie, fin de l'appel (ou de l'entrée en cours) |
+| `Micro { ik, actif }`, `Camera { ik, active }` | dans l'appel seulement ; l'autre le lit aussitôt |
+| `Recu { ik, message }` | message d'appel du contact (`conversations::Action::Appel`) |
+| `Relais { essai, relais }`, `Media { essai, camera }` | réponses à `Action::Relais` et `Action::Media` (`None` : pas de relais, micro refusé) |
+| `Signale { n, ok }` | fin de `Action::Signaler` (`conversations::Action::Reponse` ; faux : pas parti) |
+| `Decrit`, `Candidat`, `Lien { ik, paire, … }` | ce que WebRTC rend pour la connexion `paire` : description, candidat, état |
+| `Oublier { ik }` | contact bloqué ou retiré : tout s'arrête, plus rien n'est montré |
+| `Heure`, `Fermer` | réveil ; « Se déconnecter » |
+
+| Action | Ce que l'app fait |
+|---|---|
+| `Relais { essai, ik }` | demande les identifiants (`conversations::Evenement::Relais`) |
+| `Media { essai, ik, video }` | ouvre le micro (et la caméra) ; garde le flux sous `essai` |
+| `Lacher { essai }` | arrête ce micro et cette caméra |
+| `Signaler { n, ik, message }` | `conversations::Evenement::SignalerAppel` ; un seul en route par contact |
+| `Paire { ik, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
+| `Sonnerie(Option<Son>)` | son à jouer : `Entrant`, `Sortant` (retour d'appel), ou plus rien |
+| `Manque { ik, video }` | appel manqué : à l'app de le noter et de notifier |
+| `Change { ik }` | relire `Appels::de(ik, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
+| `Reveiller { a }` | un seul réveil, redemandé quand l'échéance change |
+
+- **Places** : 0 pour la plus petite clé d'identité, la même des deux côtés ; la place 0 propose, l'autre
+  répond. Une offre de la place 1, un signal pour une autre place ou d'un autre appel : ignorés.
+- **Un seul appel à la fois** : un autre contact qui appelle pendant ce temps reçoit `appel_refus` (`attente`),
+  qu'il lit « occupé » (`Issue::Occupe`), et nous avons `Manque`. L'appel lancé s'arrête dès qu'il est refusé,
+  occupé ou sans réponse (30 s, `Issue::Absent`) ; la sonnerie reçue s'arrête à 30 s, même si l'appelant a
+  disparu.
+- **Appels croisés** : le plus petit identifiant l'emporte ; chacun ne change qu'une fois, et jamais une fois la
+  connexion établie. Personne ne sonne.
+- **Présence** : redite toutes les 15 s ; l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
+  40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
+- **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
+  après 20 s : refaite ; offres en rafale : une connexion établie n'est pas refaite, une en cours au plus toutes
+  les 10 s. Offre et réponse en morceaux de 3 000 octets (8 au plus, dans l'ordre), candidats arrivés trop tôt
+  gardés (64 au plus).
+- **Adresse IP** : `masquer` (de l'app, à chaque appel) chez l'un vaut pour les deux : relais seulement, aucun
+  candidat direct envoyé ni accepté, lignes `a=candidate` directes retirées des descriptions dans les deux sens ;
+  l'adresse liée d'un candidat du relais (notre adresse publique) est toujours remise à zéro. Une offre reçue
+  doit avoir exactement une section audio et une vidéo.
+- **File d'envoi** : 12 messages d'un coup puis 1,5 par seconde, sous la limite du serveur ; un message qui ne
+  part pas (`PasMaintenant`) est réessayé 400 ms plus tard, abandonné après 20 s ; la présence passe devant, la
+  fin d'un appel part avant tout ce qui suit ; un message périmé (présence remplacée, signal d'une connexion
+  fermée, tout après avoir raccroché) n'est jamais renvoyé.
+- **4 heures** (durée des identifiants du relais) : `Vue::fin_proche` dix minutes avant, raccroché 5 s avant
+  (`Fin::Duree`) ; rappeler marche.
+- **Blocage, contact retiré** (D42-143) : `Oublier { ik }` raccroche (la fin part si la conversation le permet
+  encore), ferme la connexion, lâche le micro et ne garde rien : ni issue, ni sonnerie, ni appel manqué. Aucun
+  appel d'un compte bloqué ne sonne : `conversations` ne rend `Action::Appel` que pour un contact.
+- Rien n'est gardé sur l'appareil ni rendu à ranger : une app rouverte ne sait rien d'un appel d'avant.
+
+Limites, dites honnêtement :
+
+- L'historique d'appels (lignes par jour, appels manqués) n'est pas ici : `Manque` et `Change` le donnent à
+  l'app, qui le garde et l'efface au blocage (D42-143).
+- Sur `Oublier` ou `Fermer`, la fin est tentée une fois : si elle ne part pas, l'autre nous retire au bout de
+  40 s sans présence, puis raccroche une minute après.
+- L'identifiant d'un appel vient du générateur du système (`shhdrop_salon::nouvel_id`), pas d'un paramètre : les
+  scénarios croisés forgent les identifiants.
+- Pas portés, parce que la conception de la messagerie n'en veut pas à deux : appel gratuit de 2 minutes,
+  attente, pass, sièges d'un salon, annonces d'arrivée et de départ (`appel_fin.gratuit` est lu comme une fin).
+- Un appel décroché dont le micro est refusé compte comme manqué (comme sur le site).
+
+Tests : `tests/appels.rs`, 56 scénarios à plusieurs appareils (fausses conversations, faux relais, faux micro,
+faux WebRTC, horloge simulée) : les 8 de `appels.test.ts` (les deux qui tiennent aux conversations, « contact
+retiré » et « page rechargée », sont déjà dans `tests/conversations.rs` : `appel_par_trame_volatile`,
+`appel_pas_maintenant`), ce qui vaut à deux dans `salon/appel.test.ts`, le contact malveillant (offre piégée,
+morceaux dans le désordre, signaux forgés, candidats directs), `Oublier`, `Fermer`, le réveil ; 4 tests des
+filtres dans le module.
+
+**Appel à plusieurs : pas fait.** Ce que cette forme devra permettre (D42-138, D42-151) : un appel par
+conversation et non par contact (clé : la boîte du groupe) ; `autre` et `paire` deviennent des tables par
+place, les places données par le groupe et non par l'ordre de deux clés ; `pour` de `appel_sonne` et
+d'`appel_signal` porte déjà la place ; celui qui a lancé l'appel peut partir sans y mettre fin (ici, la fin de
+l'autre raccroche) ; deux membres qui se sont bloqués ne sont jamais ensemble dans l'appel (D42-151) : la
+décision se prend ici, à l'entrée. Les événements et les actions gardent leurs noms ; `ik` devient
+(conversation, place).
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
@@ -640,8 +726,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
    1 à 4b (voir « Quatrième tranche »).
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : faits, parts 1 à 4 (« Cinquième tranche »).
    Restent le changement de pseudo et les listes hors messagerie du coffre privé.
-4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
-   à la fois, occupé, manqué ; le média reste à l'app.
+4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : à deux, faits
+   (« Sixième tranche, part 1 ») ; le média reste à l'app. Reste l'appel à plusieurs.
 
 5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; restent le blocage
    de toutes les identités (D42-156) et le « nettoyage pour nous deux » (pas de format).
@@ -663,4 +749,5 @@ cargo test -p shhdrop-messagerie --test annuaire                                
 cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demandes, coffre
 cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
 cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
+cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
 ```

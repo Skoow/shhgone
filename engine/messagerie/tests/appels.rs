@@ -1,0 +1,2007 @@
+//! Appels à deux : plusieurs appareils reliés par de fausses conversations (un message d'appel
+//! n'arrive qu'à un contact), faux relais, faux micro et faux WebRTC, horloge simulée. Reprend
+//! `web/src/messagerie/appels.test.ts` et, de `web/src/salon/appel.test.ts`, ce qui vaut à deux.
+use shhdrop_messagerie::Relais;
+use shhdrop_messagerie::appels::{
+    APPEL_DUREE_S, Action, Appels, Autre, Candidat, Description, Erreur, Etat, EtatLien, Evenement,
+    Fin, Issue, Lien, MORCEAU, PRESENCE_MS, PRESENCE_PERDUE_MS, Paire, SEUL_MS, SONNERIE_MS, Son,
+    Vue,
+};
+use shhdrop_messagerie::conversations::Cx;
+use shhdrop_salon::{Message, SorteSignal};
+use std::collections::{BTreeSet, VecDeque};
+
+type Ik = [u8; 32];
+
+const HOTE: &str = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host";
+const RELAIS: &str = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0";
+/// Le même tel que le donne WebRTC : `raddr` porte notre adresse IP publique.
+const RELAIS_BRUT: &str =
+    "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 198.51.100.77 rport 61234";
+const A: usize = 0;
+const B: usize = 1;
+const C: usize = 2;
+
+fn ik(i: usize) -> Ik {
+    [i as u8 + 1; 32]
+}
+
+fn relais(ttl_s: u64) -> Relais {
+    Relais {
+        urls: vec!["turn:relais.example:3478".into()],
+        username: "1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        credential: "bbbbbbbbbbbbbbbbbbbbbbbbbbb=".into(),
+        ttl_s,
+        gratuit: false,
+        attente_s: 0,
+    }
+}
+
+/// Un SDP plus long qu'un morceau, avec un candidat d'hôte et l'adresse publique.
+fn sdp(role: &str) -> String {
+    let mut l = vec![
+        "v=0".to_owned(),
+        format!("a=setup:{role}"),
+        "a=fingerprint:sha-256 AA:BB".to_owned(),
+        "m=audio 9 UDP/TLS/RTP/SAVPF 111".to_owned(),
+        format!("a={HOTE}"),
+        format!("a={RELAIS_BRUT}"),
+        "m=video 9 UDP/TLS/RTP/SAVPF 96".to_owned(),
+    ];
+    for i in 0.. {
+        if l.join("\r\n").len() >= MORCEAU + 500 {
+            break;
+        }
+        l.push(format!("a=rtpmap:{i} codec/90000"));
+    }
+    l.join("\r\n") + "\r\n"
+}
+
+fn candidat(c: &str) -> Candidat {
+    Candidat {
+        candidat: c.to_owned(),
+        mid: Some("0".into()),
+        ligne: Some(0),
+    }
+}
+
+/// Fausse connexion WebRTC d'un appareil.
+struct Pc {
+    n: u64,
+    essai: u64,
+    relais: Relais,
+    direct: bool,
+    offre: bool,
+    distante: Option<(Description, String)>,
+    candidats: Vec<String>,
+    fermee: bool,
+}
+
+struct Bout {
+    m: Appels,
+    reveil: Option<u64>,
+    /// Micros demandés (entrée, vidéo), ouverts, arrêtés.
+    medias: Vec<(u64, bool)>,
+    ouverts: Vec<u64>,
+    laches: Vec<u64>,
+    pcs: Vec<Pc>,
+    sons: Vec<Option<Son>>,
+    manques: Vec<(Ik, bool)>,
+    changes: usize,
+    reveils: usize,
+    appeles: Vec<Result<(), Erreur>>,
+    /// Micro accordé ; relais disponible ; « Masquer mon adresse IP ».
+    micro: bool,
+    relais: bool,
+    masquer: bool,
+    /// La conversation ne peut rien envoyer pour l'instant (`PasMaintenant`).
+    occupe: bool,
+    /// Ses messages se perdent en route.
+    muet: bool,
+    /// Le micro met du temps à s'ouvrir : réponses gardées.
+    micro_lent: bool,
+    en_attente: Vec<(u64, bool)>,
+    /// La connexion ne rend ni description ni candidat.
+    webrtc_muet: bool,
+    /// Les messages partent sans réponse de la conversation : numéros gardés.
+    tenir: bool,
+    tenus: Vec<u64>,
+}
+
+struct Monde {
+    t: u64,
+    ttl_s: u64,
+    bouts: Vec<Bout>,
+    /// Contacts : paires d'appareils.
+    liens: BTreeSet<(usize, usize)>,
+    /// Messages partis : de qui, pour qui, lequel.
+    envoyes: Vec<(usize, usize, Message)>,
+    demande: u64,
+}
+
+impl Monde {
+    /// `n` appareils ; le deuxième est le contact de tous les autres.
+    fn nouveau(n: usize) -> Self {
+        let bout = |i| Bout {
+            m: Appels::ouvrir(ik(i)),
+            reveil: None,
+            medias: Vec::new(),
+            ouverts: Vec::new(),
+            laches: Vec::new(),
+            pcs: Vec::new(),
+            sons: Vec::new(),
+            manques: Vec::new(),
+            changes: 0,
+            reveils: 0,
+            appeles: Vec::new(),
+            micro: true,
+            relais: true,
+            masquer: false,
+            occupe: false,
+            muet: false,
+            micro_lent: false,
+            en_attente: Vec::new(),
+            webrtc_muet: false,
+            tenir: false,
+            tenus: Vec::new(),
+        };
+        Self {
+            t: 1000,
+            ttl_s: 3600,
+            bouts: (0..n).map(bout).collect(),
+            liens: (0..n)
+                .filter(|i| *i != B)
+                .map(|i| (i.min(B), i.max(B)))
+                .collect(),
+            envoyes: Vec::new(),
+            demande: 0,
+        }
+    }
+
+    fn numero(&self, de: &Ik) -> usize {
+        (0..self.bouts.len()).find(|i| ik(*i) == *de).unwrap()
+    }
+
+    /// Donne l'événement, fait les actions, jusqu'à ce que plus rien ne bouge.
+    fn ev(&mut self, i: usize, e: Evenement) {
+        let mut file = VecDeque::from([(i, e)]);
+        while let Some((i, e)) = file.pop_front() {
+            let cx = Cx {
+                t: self.t,
+                maintenant: 0,
+                alea: 0,
+            };
+            for a in self.bouts[i].m.traiter(&cx, e) {
+                self.faire(i, a, &mut file);
+            }
+        }
+    }
+
+    fn faire(&mut self, i: usize, a: Action, file: &mut VecDeque<(usize, Evenement)>) {
+        let ttl_s = self.ttl_s;
+        let b = &mut self.bouts[i];
+        match a {
+            Action::Appele { resultat, .. } => b.appeles.push(resultat),
+            Action::Relais { essai, .. } => {
+                let relais = b.relais.then(|| relais(ttl_s));
+                file.push_back((i, Evenement::Relais { essai, relais }));
+            }
+            Action::Media { essai, video, .. } => {
+                b.medias.push((essai, video));
+                if b.micro_lent {
+                    return b.en_attente.push((essai, video));
+                }
+                let camera = b.micro.then_some(video);
+                b.ouverts.extend(camera.map(|_| essai));
+                file.push_back((i, Evenement::Media { essai, camera }));
+            }
+            Action::Lacher { essai } => {
+                assert!(b.ouverts.contains(&essai), "micro arrêté jamais ouvert");
+                assert!(!b.laches.contains(&essai), "micro arrêté deux fois");
+                b.laches.push(essai);
+            }
+            Action::Signaler {
+                n,
+                ik: pour,
+                message,
+            } => {
+                if b.tenir {
+                    return b.tenus.push(n);
+                }
+                let ok = !b.occupe;
+                file.push_back((i, Evenement::Signale { n, ok }));
+                if !ok {
+                    return;
+                }
+                let perdu = b.muet;
+                let j = self.numero(&pour);
+                self.envoyes.push((i, j, (*message).clone()));
+                if !perdu && self.liens.contains(&(i.min(j), i.max(j))) {
+                    file.push_back((j, Evenement::Recu { ik: ik(i), message }));
+                }
+            }
+            Action::Paire {
+                ik: avec,
+                paire,
+                quoi,
+            } => {
+                let muet = b.webrtc_muet;
+                let mut rendre = |sorte, role| {
+                    if muet {
+                        return;
+                    }
+                    let sdp = sdp(role);
+                    file.push_back((
+                        i,
+                        Evenement::Decrit {
+                            ik: avec,
+                            paire,
+                            sorte,
+                            sdp,
+                        },
+                    ));
+                    for c in [HOTE, RELAIS_BRUT] {
+                        let candidat = candidat(c);
+                        file.push_back((
+                            i,
+                            Evenement::Candidat {
+                                ik: avec,
+                                paire,
+                                candidat,
+                            },
+                        ));
+                    }
+                };
+                match quoi {
+                    Paire::Ouvrir {
+                        essai,
+                        relais,
+                        direct,
+                        offre,
+                    } => {
+                        assert!(b.ouverts.contains(&essai) && !b.laches.contains(&essai));
+                        b.pcs.push(Pc {
+                            n: paire,
+                            essai,
+                            relais,
+                            direct,
+                            offre,
+                            distante: None,
+                            candidats: Vec::new(),
+                            fermee: false,
+                        });
+                        if offre {
+                            rendre(Description::Offre, "actpass");
+                        }
+                    }
+                    q => {
+                        let pc = b.pcs.iter_mut().find(|p| p.n == paire).unwrap();
+                        assert!(!pc.fermee, "action pour une connexion fermée");
+                        match q {
+                            Paire::Distante { sorte, sdp } => {
+                                assert!(pc.distante.is_none());
+                                assert_eq!(pc.offre, sorte == Description::Reponse);
+                                pc.distante = Some((sorte, sdp));
+                                if sorte == Description::Offre {
+                                    rendre(Description::Reponse, "active");
+                                }
+                            }
+                            Paire::Candidat(c) => {
+                                assert!(pc.distante.is_some(), "candidat avant la description");
+                                pc.candidats.push(c.candidat);
+                            }
+                            Paire::Fermer => pc.fermee = true,
+                            Paire::Ouvrir { .. } => unreachable!(),
+                        }
+                    }
+                }
+            }
+            Action::Sonnerie(s) => b.sons.push(s),
+            Action::Manque { ik, video } => b.manques.push((ik, video)),
+            Action::Change { .. } => b.changes += 1,
+            Action::Reveiller { a } => {
+                b.reveil = Some(a);
+                b.reveils += 1;
+            }
+        }
+    }
+
+    /// Le temps passe : chaque réveil échu sonne, dans l'ordre.
+    fn avancer(&mut self, ms: u64) {
+        let fin = self.t + ms;
+        for _ in 0..100_000 {
+            let echu = |b: &Bout| b.reveil.filter(|a| *a <= fin);
+            let Some((a, i)) = (0..self.bouts.len())
+                .filter_map(|i| echu(&self.bouts[i]).map(|a| (a, i)))
+                .min()
+            else {
+                self.t = fin;
+                return;
+            };
+            self.t = self.t.max(a);
+            self.bouts[i].reveil = None;
+            self.ev(i, Evenement::Heure);
+        }
+        panic!("réveils sans fin");
+    }
+
+    fn appeler(&mut self, i: usize, j: usize, video: bool) -> Result<(), Erreur> {
+        self.demande += 1;
+        let e = Evenement::Appeler {
+            demande: self.demande,
+            ik: ik(j),
+            video,
+            masquer: self.bouts[i].masquer,
+        };
+        self.ev(i, e);
+        self.bouts[i].appeles.pop().expect("appel sans réponse")
+    }
+
+    fn decrocher(&mut self, i: usize, j: usize) {
+        let masquer = self.bouts[i].masquer;
+        self.ev(i, Evenement::Decrocher { ik: ik(j), masquer });
+    }
+
+    fn raccrocher(&mut self, i: usize, j: usize) {
+        self.ev(i, Evenement::Raccrocher { ik: ik(j) });
+    }
+
+    /// A appelle B, qui décroche.
+    fn a_deux(&mut self) {
+        assert_eq!(self.appeler(A, B, false), Ok(()));
+        self.decrocher(B, A);
+        assert_eq!([self.etat(A, B), self.etat(B, A)], [Etat::Dans; 2]);
+    }
+
+    /// Les deux connexions établies.
+    fn lier(&mut self) {
+        self.lien(A, B, EtatLien::Lie);
+        self.lien(B, A, EtatLien::Lie);
+    }
+
+    fn vue(&self, i: usize, j: usize) -> Vue {
+        // Rien à montrer : la machine ne garde rien.
+        let rien = Vue {
+            etat: Etat::Aucun,
+            sonnerie: None,
+            autre: None,
+            appele: false,
+            issue: None,
+            erreur: None,
+            debut: None,
+            fin_seul: None,
+            fin_proche: false,
+            micro: true,
+            camera: false,
+        };
+        self.bouts[i].m.de(&ik(j), self.t).unwrap_or(rien)
+    }
+
+    fn etat(&self, i: usize, j: usize) -> Etat {
+        self.vue(i, j).etat
+    }
+
+    fn son(&self, i: usize) -> Option<Son> {
+        self.bouts[i].sons.last().copied().flatten()
+    }
+
+    /// Dernière connexion de l'appareil.
+    fn pc(&self, i: usize) -> &Pc {
+        self.bouts[i].pcs.last().expect("aucune connexion")
+    }
+
+    fn lien(&mut self, i: usize, j: usize, etat: EtatLien) {
+        let paire = self.pc(i).n;
+        self.ev(
+            i,
+            Evenement::Lien {
+                ik: ik(j),
+                paire,
+                etat,
+            },
+        );
+    }
+
+    /// Sortes des messages partis de `i` depuis le rang `depuis`.
+    fn sortes(&self, i: usize, depuis: usize) -> Vec<&'static str> {
+        let de = self.envoyes[depuis..].iter().filter(|e| e.0 == i);
+        de.map(|e| sorte(&e.2)).collect()
+    }
+
+    /// Tout micro ouvert par `i` est arrêté.
+    fn eteint(&self, i: usize) -> bool {
+        let b = &self.bouts[i];
+        b.ouverts.iter().all(|e| b.laches.contains(e))
+    }
+
+    /// Message forgé de `i`, remis à `j`.
+    fn forger(&mut self, i: usize, j: usize, m: Message) {
+        let message = Box::new(m);
+        self.ev(j, Evenement::Recu { ik: ik(i), message });
+    }
+
+    /// Identifiant de l'appel de `i`, lu dans sa dernière présence.
+    fn id(&self, i: usize) -> [u8; 16] {
+        let presences = self.envoyes.iter().rev().filter(|e| e.0 == i);
+        let mut ids = presences.filter_map(|e| match e.2 {
+            Message::AppelPresent { appel, .. } => Some(appel),
+            _ => None,
+        });
+        ids.next().expect("aucune présence")
+    }
+}
+
+fn sorte(m: &Message) -> &'static str {
+    match m {
+        Message::AppelPresent { .. } => "present",
+        Message::AppelFin { .. } => "fin",
+        Message::AppelSonne { .. } => "sonne",
+        Message::AppelRefus { .. } => "refus",
+        Message::AppelSignal { sorte, .. } => match sorte {
+            SorteSignal::Offre => "offre",
+            SorteSignal::Reponse => "reponse",
+            SorteSignal::Glace => "glace",
+        },
+        _ => "autre",
+    }
+}
+
+/// Texte de tous les signaux partis.
+fn signaux(m: &Monde) -> String {
+    let x = m.envoyes.iter().filter_map(|e| match &e.2 {
+        Message::AppelSignal { x, .. } => Some(x.as_str()),
+        _ => None,
+    });
+    x.collect()
+}
+
+// ------------------------------------------------------------ appels.test.ts
+
+#[test]
+fn sonne_est_decroche_connecte_en_direct_raccroche() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    assert_eq!(m.sortes(A, 0), ["present", "sonne"]);
+    assert_eq!(m.bouts[A].medias, [(1, true)]);
+    let b = m.vue(B, A);
+    assert_eq!((b.etat, b.sonnerie), (Etat::SansNous, Some(true)));
+    assert_eq!(
+        [m.son(A), m.son(B)],
+        [Some(Son::Sortant), Some(Son::Entrant)]
+    );
+    let a = m.vue(A, B);
+    assert_eq!(
+        (a.etat, a.appele, a.debut, a.camera),
+        (Etat::Dans, true, None, true)
+    );
+    assert!(m.bouts[A].pcs.is_empty() && m.bouts[B].medias.is_empty());
+
+    m.avancer(3000);
+    m.decrocher(B, A);
+    for (i, j) in [(A, B), (B, A)] {
+        let v = m.vue(i, j);
+        assert_eq!((v.etat, v.sonnerie, v.appele), (Etat::Dans, None, false));
+        assert_eq!(
+            (v.debut, v.camera, v.issue, v.erreur),
+            (Some(4000), true, None, None)
+        );
+        let autre = Autre {
+            video: true,
+            muet: false,
+            masque: false,
+            lien: Lien::Connexion,
+        };
+        assert_eq!(v.autre, Some(autre));
+        assert_eq!(m.son(i), None);
+        assert_eq!(m.bouts[i].pcs.len(), 1);
+        let pc = m.pc(i);
+        assert!(pc.direct && pc.relais == relais(3600));
+        assert_eq!(pc.offre, i == A, "la plus petite clé propose");
+        assert_eq!(pc.essai, m.bouts[i].medias[0].0);
+        // Adresses directes échangées, relais en secours ; l'adresse publique jamais.
+        assert_eq!(pc.candidats, [HOTE, RELAIS]);
+        let (_, recue) = pc.distante.as_ref().unwrap();
+        assert!(recue.contains(HOTE) && recue.contains("a=fingerprint:sha-256 AA:BB"));
+    }
+    assert!(!signaux(&m).contains("198.51.100.77"));
+    assert_eq!(m.bouts[B].medias, [(1, true)]);
+    m.lien(A, B, EtatLien::Lie);
+    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Lie);
+
+    let avant = m.envoyes.len();
+    m.raccrocher(A, B);
+    assert_eq!(m.sortes(A, avant), ["fin"]);
+    for (i, j) in [(A, B), (B, A)] {
+        let v = m.vue(i, j);
+        assert_eq!((v.etat, v.autre, v.debut), (Etat::Aucun, None, None));
+        assert!(m.pc(i).fermee && m.eteint(i));
+    }
+    assert!(m.bouts[A].manques.is_empty() && m.bouts[B].manques.is_empty());
+    m.avancer(120_000);
+    assert_eq!(
+        m.envoyes.len(),
+        avant + 2,
+        "la fin de chacun, puis plus rien"
+    );
+    assert_eq!(
+        (m.bouts[A].reveil, m.bouts[B].reveil),
+        (None, None),
+        "plus aucun réveil"
+    );
+}
+
+#[test]
+fn masquer_mon_adresse_ip_chez_l_un_l_autre_le_voit_relais_des_deux_cotes_aucune_adresse_directe_envoyee()
+ {
+    for masque in [A, B] {
+        let mut m = Monde::nouveau(2);
+        m.bouts[masque].masquer = true;
+        m.a_deux();
+        let vus = [
+            m.vue(B, A).autre.unwrap().masque,
+            m.vue(A, B).autre.unwrap().masque,
+        ];
+        assert_eq!(vus, [masque == A, masque == B]);
+        for i in [A, B] {
+            assert!(!m.pc(i).direct);
+            assert_eq!(m.pc(i).candidats, [RELAIS]);
+            assert!(!m.pc(i).distante.as_ref().unwrap().1.contains("typ host"));
+        }
+        let s = signaux(&m);
+        assert!(s.contains("typ relay") && !s.contains("typ host") && !s.contains("198.51.100.77"));
+    }
+}
+
+#[test]
+fn refuse_l_appelant_le_voit_et_son_appel_s_arrete_plus_rien_ne_sonne_aucun_appel_manque() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.ev(B, Evenement::Refuser { ik: ik(A) });
+    let a = m.vue(A, B);
+    assert_eq!(
+        (a.etat, a.issue, a.appele),
+        (Etat::Aucun, Some(Issue::Refus), false)
+    );
+    assert!(m.eteint(A) && m.bouts[A].pcs.is_empty());
+    assert_eq!([m.son(A), m.son(B)], [None, None]);
+    assert_eq!(m.vue(B, A).etat, Etat::Aucun);
+    assert!(m.bouts[B].manques.is_empty() && m.bouts[B].medias.is_empty());
+    assert_eq!(
+        (m.sortes(B, 0), m.sortes(A, 0)),
+        (vec!["refus"], vec!["present", "sonne", "fin"])
+    );
+    // Rappeler efface l'issue.
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!(m.vue(A, B).issue, None);
+}
+
+#[test]
+fn l_appelant_raccroche_avant_la_reponse_un_appel_manque() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    m.raccrocher(A, B);
+    assert_eq!(m.bouts[B].manques, [(ik(A), true)]);
+    let b = m.vue(B, A);
+    assert_eq!((m.son(B), b.etat, b.sonnerie), (None, Etat::Aucun, None));
+    assert_eq!(m.vue(A, B).issue, None);
+    // Décrocher trop tard : rien.
+    m.decrocher(B, A);
+    assert!(m.bouts[B].medias.is_empty());
+}
+
+#[test]
+fn un_autre_contact_appelle_pendant_un_appel_occupe_pour_lui_un_appel_manque_pour_nous_l_appel_en_cours_continue()
+ {
+    let mut m = Monde::nouveau(3);
+    m.a_deux();
+    let sons = m.bouts[B].sons.len();
+    assert_eq!(m.appeler(C, B, false), Ok(()));
+    let c = m.vue(C, B);
+    assert_eq!((c.etat, c.issue), (Etat::Aucun, Some(Issue::Occupe)));
+    assert!(m.eteint(C));
+    assert_eq!(m.bouts[B].manques, [(ik(C), false)]);
+    assert_eq!(m.bouts[B].sons.len(), sons);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+    assert_eq!(m.vue(B, C).etat, Etat::Aucun);
+    assert_eq!(m.appeler(B, C, false), Err(Erreur::EnCours));
+    assert!(m.bouts[B].medias.len() == 1);
+}
+
+#[test]
+fn un_autre_contact_appelle_pendant_que_ca_sonne_occupe_et_notre_appel_a_lui_est_refuse() {
+    let mut m = Monde::nouveau(3);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!(m.appeler(C, B, true), Ok(()));
+    assert_eq!(m.vue(C, B).issue, Some(Issue::Occupe));
+    assert_eq!(m.bouts[B].manques, [(ik(C), true)]);
+    assert_eq!(m.appeler(B, C, false), Err(Erreur::EnCours));
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    // La sonnerie de A refusée, C peut appeler.
+    m.ev(B, Evenement::Refuser { ik: ik(A) });
+    assert_eq!(m.appeler(C, B, true), Ok(()));
+    assert_eq!(m.vue(B, C).sonnerie, Some(true));
+}
+
+#[test]
+fn serveur_sans_relais_d_appel_l_appel_echoue_proprement_micro_jamais_demande() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].relais = false;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.erreur), (Etat::Aucun, Some(Fin::Relais)));
+    assert!(m.bouts[A].medias.is_empty() && m.envoyes.is_empty());
+    assert_eq!(m.bouts[A].reveil, None);
+    // Le relais revenu, l'erreur s'efface.
+    m.bouts[A].relais = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!((m.etat(A, B), m.vue(A, B).erreur), (Etat::Dans, None));
+}
+
+// ------------------------------------------------------------ sonnerie
+
+#[test]
+fn sans_reponse_la_sonnerie_s_arrete_apres_30_s_des_deux_cotes_un_appel_manque() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.avancer(SONNERIE_MS - 1);
+    assert_eq!(
+        [m.son(A), m.son(B)],
+        [Some(Son::Sortant), Some(Son::Entrant)]
+    );
+    assert!(m.bouts[B].manques.is_empty());
+    m.avancer(1);
+    let a = m.vue(A, B);
+    assert_eq!(
+        (a.etat, a.issue, a.erreur),
+        (Etat::Aucun, Some(Issue::Absent), None)
+    );
+    assert_eq!([m.son(A), m.son(B)], [None, None]);
+    assert_eq!(m.bouts[B].manques, [(ik(A), false)]);
+    assert_eq!(m.vue(B, A).etat, Etat::Aucun);
+    assert!(m.eteint(A));
+    assert_eq!(m.sortes(A, 0), ["present", "sonne", "present", "fin"]);
+}
+
+#[test]
+fn contact_hors_ligne_rien_ne_sonne_pas_de_reponse() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].muet = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert!(m.bouts[B].m.de(&ik(A), m.t).is_none());
+    m.avancer(SONNERIE_MS);
+    assert_eq!(m.vue(A, B).issue, Some(Issue::Absent));
+    assert!(m.bouts[B].manques.is_empty() && m.bouts[B].sons.is_empty());
+}
+
+#[test]
+fn micro_refuse_pas_d_appel_rien_n_est_envoye_decroche_sans_micro_appel_manque() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].micro = false;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.erreur), (Etat::Aucun, Some(Fin::Micro)));
+    assert!(m.envoyes.is_empty() && m.bouts[A].ouverts.is_empty());
+
+    m.bouts[B].micro = false;
+    m.bouts[A].micro = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.decrocher(B, A);
+    let b = m.vue(B, A);
+    assert_eq!(
+        (b.etat, b.erreur, b.sonnerie),
+        (Etat::SansNous, Some(Fin::Micro), None)
+    );
+    assert_eq!(
+        (m.son(B), &m.bouts[B].manques),
+        (None, &vec![(ik(A), false)])
+    );
+}
+
+#[test]
+fn deux_appels_lances_en_meme_temps_le_plus_petit_identifiant_l_emporte_personne_ne_sonne() {
+    for lent in [A, B] {
+        let mut m = Monde::nouveau(2);
+        // Les deux micros s'ouvrent pendant que l'autre appelle déjà.
+        m.bouts[lent].micro_lent = true;
+        assert_eq!(m.appeler(lent, 1 - lent, false), Ok(()));
+        assert_eq!(m.appeler(1 - lent, lent, true), Ok(()));
+        assert_eq!(m.etat(lent, 1 - lent), Etat::Entree);
+        let (essai, video) = m.bouts[lent].en_attente.remove(0);
+        let camera = Some(video);
+        m.bouts[lent].ouverts.push(essai);
+        m.ev(lent, Evenement::Media { essai, camera });
+        assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+        assert_eq!(m.id(A), m.id(B));
+        for i in [A, B] {
+            assert_eq!(m.bouts[i].pcs.len(), 1);
+            assert!(m.pc(i).distante.is_some() && m.bouts[i].manques.is_empty());
+            assert!(!m.bouts[i].sons.contains(&Some(Son::Entrant)));
+            assert_eq!(m.son(i), None);
+        }
+    }
+}
+
+#[test]
+fn deux_appels_croises_deja_dans_l_appel_tous_se_rallient_au_plus_petit_identifiant() {
+    let mut m = Monde::nouveau(2);
+    // Les messages de chacun se perdent le temps que les deux appellent.
+    (m.bouts[A].muet, m.bouts[B].muet) = (true, true);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!(m.appeler(B, A, false), Ok(()));
+    let ids = [m.id(A), m.id(B)];
+    assert_ne!(ids[0], ids[1]);
+    (m.bouts[A].muet, m.bouts[B].muet) = (false, false);
+    m.avancer(PRESENCE_MS);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+    assert_eq!([m.id(A), m.id(B)], [ids[0].min(ids[1]); 2]);
+    for i in [A, B] {
+        let v = m.vue(i, 1 - i);
+        assert!(v.autre.is_some() && !v.appele && v.debut.is_some());
+        assert!(m.pc(i).distante.is_some() && m.bouts[i].manques.is_empty());
+        assert_eq!(m.son(i), None);
+    }
+    // Un identifiant encore plus petit ensuite : celui qui a déjà changé une fois ne change
+    // plus ; l'autre non plus, une fois la connexion établie.
+    let (gagnant, perdant) = if ids[0] < ids[1] { (A, B) } else { (B, A) };
+    let pcs = [m.bouts[A].pcs.len(), m.bouts[B].pcs.len()];
+    let present = |appel| Message::AppelPresent {
+        appel,
+        video: false,
+        muet: false,
+        masque: false,
+    };
+    m.forger(gagnant, perdant, present([0; 16]));
+    // Un plus grand ne l'emporte jamais.
+    m.forger(perdant, gagnant, present([0xff; 16]));
+    m.lier();
+    m.forger(perdant, gagnant, present([0; 16]));
+    m.avancer(PRESENCE_MS);
+    assert_eq!([m.id(A), m.id(B)], [ids[0].min(ids[1]); 2]);
+    assert_eq!([m.bouts[A].pcs.len(), m.bouts[B].pcs.len()], pcs);
+}
+
+#[test]
+fn l_appelant_raccroche_pendant_que_le_micro_s_ouvre_aucun_appel_micro_arrete() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].micro_lent = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!(m.etat(A, B), Etat::Entree);
+    m.raccrocher(A, B);
+    assert_eq!(m.etat(A, B), Etat::Aucun);
+    let (essai, _) = m.bouts[A].en_attente.remove(0);
+    m.bouts[A].ouverts.push(essai);
+    let camera = Some(false);
+    m.ev(A, Evenement::Media { essai, camera });
+    assert_eq!((m.etat(A, B), m.eteint(A)), (Etat::Aucun, true));
+    assert!(m.envoyes.is_empty() && m.bouts[A].laches == [essai]);
+    // Rappeler pendant ce temps : le micro de la première entrée ne sert pas à la seconde.
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.raccrocher(A, B);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    let [(un, _), (deux, _)] = m.bouts[A].en_attente[..] else {
+        panic!()
+    };
+    m.bouts[A].ouverts.extend([un, deux]);
+    m.ev(A, Evenement::Media { essai: un, camera });
+    assert_eq!(m.etat(A, B), Etat::Entree);
+    m.ev(
+        A,
+        Evenement::Media {
+            essai: deux,
+            camera,
+        },
+    );
+    assert_eq!(
+        (m.etat(A, B), &m.bouts[A].laches),
+        (Etat::Dans, &vec![essai, un])
+    );
+    // Réponse du relais d'une entrée annulée : ignorée.
+    let relais = Some(relais(3600));
+    m.ev(A, Evenement::Relais { essai: un, relais });
+    assert_eq!(m.bouts[A].medias.len(), 3);
+}
+
+#[test]
+fn decroche_pendant_que_l_appelant_raccroche_micro_arrete_pas_d_appel() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.bouts[B].micro_lent = true;
+    m.decrocher(B, A);
+    assert_eq!((m.etat(B, A), m.son(B)), (Etat::Entree, None));
+    m.raccrocher(A, B);
+    assert!(
+        m.bouts[B].manques.is_empty(),
+        "décroché : pas manqué tant que l'entrée dure"
+    );
+    let (essai, _) = m.bouts[B].en_attente.remove(0);
+    m.bouts[B].ouverts.push(essai);
+    let camera = Some(false);
+    m.ev(B, Evenement::Media { essai, camera });
+    assert_eq!((m.etat(B, A), m.eteint(B)), (Etat::Aucun, true));
+    assert_eq!(m.bouts[B].manques, [(ik(A), false)]);
+    assert!(m.sortes(B, 0).is_empty());
+}
+
+// ------------------------------------------------------------ pendant l'appel
+
+#[test]
+fn micro_coupe_et_camera_l_autre_le_voit_aussitot() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let avant = m.envoyes.len();
+    m.ev(
+        A,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: false,
+        },
+    );
+    m.ev(
+        A,
+        Evenement::Camera {
+            ik: ik(B),
+            active: true,
+        },
+    );
+    let b = m.vue(B, A).autre.unwrap();
+    assert_eq!((b.muet, b.video), (true, true));
+    let a = m.vue(A, B);
+    assert_eq!((a.micro, a.camera), (false, true));
+    assert_eq!(m.sortes(A, avant), ["present", "present"]);
+    m.ev(
+        A,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: true,
+        },
+    );
+    assert!(!m.vue(B, A).autre.unwrap().muet);
+    // Hors de l'appel : rien.
+    m.raccrocher(A, B);
+    let avant = m.envoyes.len();
+    m.ev(
+        A,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: false,
+        },
+    );
+    assert_eq!((m.envoyes.len(), m.vue(A, B).micro), (avant, true));
+}
+
+#[test]
+fn presence_redite_toutes_les_15_s_l_autre_qui_disparait_connexion_perdue_a_20_s_retire_a_40_s_seul_une_minute()
+ {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.lier();
+    let avant = m.envoyes.len();
+    m.avancer(60_000);
+    for i in [A, B] {
+        assert_eq!(m.sortes(i, avant), ["present"; 4]);
+        assert_eq!(m.vue(i, 1 - i).autre.unwrap().lien, Lien::Lie);
+    }
+    m.bouts[B].muet = true;
+    m.avancer(20_000);
+    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Lie);
+    let changes = m.bouts[A].changes;
+    m.avancer(10_000);
+    let a = m.vue(A, B);
+    assert_eq!((a.autre.unwrap().lien, a.fin_seul), (Lien::Coupe, None));
+    assert!(m.bouts[A].changes > changes, "l'écran est prévenu");
+    m.avancer(PRESENCE_PERDUE_MS - 20_000);
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.autre), (Etat::Dans, None));
+    assert!(m.pc(A).fermee && !m.eteint(A));
+    let fin = a.fin_seul.expect("décompte");
+    m.avancer(fin - m.t - 1);
+    assert_eq!(m.etat(A, B), Etat::Dans);
+    m.avancer(1);
+    let a = m.vue(A, B);
+    assert_eq!(
+        (a.etat, a.erreur, a.fin_seul),
+        (Etat::Aucun, Some(Fin::Seul), None)
+    );
+    assert!(m.eteint(A));
+    let retrait = 61_000 + PRESENCE_PERDUE_MS;
+    assert!(
+        (retrait + 1..=retrait + 5000).contains(&(fin - SEUL_MS)),
+        "une minute après son retrait"
+    );
+}
+
+#[test]
+fn seul_dans_l_appel_le_decompte_s_arrete_si_l_autre_revient() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.bouts[B].muet = true;
+    m.avancer(PRESENCE_PERDUE_MS + 20_000);
+    assert!(m.vue(A, B).fin_seul.is_some());
+    m.bouts[B].muet = false;
+    m.avancer(PRESENCE_MS);
+    let a = m.vue(A, B);
+    assert!(a.autre.is_some() && a.fin_seul.is_none());
+    assert_eq!(m.bouts[A].pcs.len(), 2, "connexion refaite");
+    m.avancer(SEUL_MS * 2);
+    assert_eq!(m.etat(A, B), Etat::Dans);
+}
+
+#[test]
+fn appel_de_4_heures_prevenu_dix_minutes_avant_puis_raccroche_rappeler_marche() {
+    let mut m = Monde::nouveau(2);
+    m.ttl_s = APPEL_DUREE_S;
+    m.a_deux();
+    m.lier();
+    m.avancer((APPEL_DUREE_S - 601) * 1000);
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.fin_proche, a.erreur), (Etat::Dans, false, None));
+    m.avancer(2000);
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.fin_proche), (Etat::Dans, true));
+    // Raccroché 5 s avant que le relais coupe.
+    m.avancer(594_000 - 1);
+    assert_eq!(m.etat(A, B), Etat::Dans);
+    m.avancer(1);
+    let a = m.vue(A, B);
+    assert_eq!(
+        (a.etat, a.fin_proche, a.erreur),
+        (Etat::Aucun, false, Some(Fin::Duree))
+    );
+    assert!(m.eteint(A) && m.eteint(B));
+    m.a_deux();
+    let a = m.vue(A, B);
+    assert_eq!((a.fin_proche, a.erreur), (false, None));
+    // Raccroché avant : les minuteurs sont annulés.
+    m.raccrocher(A, B);
+    m.avancer(5 * 3600 * 1000);
+    assert_eq!(m.vue(A, B).erreur, None);
+    // Identifiants plus courts : rien ici.
+    m.ttl_s = 3600;
+    m.a_deux();
+    m.avancer(3600 * 1000);
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.fin_proche, a.erreur), (Etat::Dans, false, None));
+}
+
+// ------------------------------------------------------------ connexion
+
+#[test]
+fn connexion_perdue_la_plus_petite_cle_repropose_trois_fois_vite_puis_au_rythme_des_presences() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.avancer(3000);
+    for _ in 0..4 {
+        m.lien(A, B, EtatLien::Echec);
+        assert!(m.pc(A).fermee);
+        m.avancer(2500);
+    }
+    assert_eq!(
+        m.bouts[A].pcs.len(),
+        4,
+        "la première et trois reprises rapides"
+    );
+    m.avancer(20_000);
+    assert_eq!(m.bouts[A].pcs.len(), 5);
+    assert_eq!(m.etat(B, A), Etat::Dans);
+    // Les présences ne font pas repartir le compte des reprises.
+    m.lien(A, B, EtatLien::Echec);
+    m.avancer(2500);
+    assert_eq!(m.bouts[A].pcs.len(), 5);
+    m.avancer(15_000);
+    assert_eq!(m.bouts[A].pcs.len(), 6);
+    // Établie : le compte des reprises repart.
+    m.lien(A, B, EtatLien::Lie);
+    m.lien(A, B, EtatLien::Echec);
+    m.avancer(2500);
+    assert_eq!(m.bouts[A].pcs.len(), 7);
+    // La plus grande clé ne propose jamais.
+    let pcs = m.bouts[B].pcs.len();
+    m.lien(B, A, EtatLien::Echec);
+    m.avancer(2500);
+    assert_eq!(m.bouts[B].pcs.len(), pcs);
+    assert!(m.bouts[B].pcs.iter().all(|p| !p.offre));
+}
+
+#[test]
+fn connexion_coupee_puis_revenue_fermee_refaite_a_la_presence_suivante() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.lien(A, B, EtatLien::Lie);
+    m.lien(A, B, EtatLien::Coupe);
+    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Coupe);
+    m.lien(A, B, EtatLien::Lie);
+    assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Lie);
+    m.lien(A, B, EtatLien::Ferme);
+    m.avancer(5000);
+    assert_eq!(m.bouts[A].pcs.len(), 1, "fermée : pas de reprise rapide");
+    m.avancer(PRESENCE_MS);
+    assert_eq!(m.bouts[A].pcs.len(), 2);
+    // État d'une connexion remplacée : ignoré.
+    let paire = m.bouts[A].pcs[0].n;
+    let etat = EtatLien::Echec;
+    m.ev(
+        A,
+        Evenement::Lien {
+            ik: ik(B),
+            paire,
+            etat,
+        },
+    );
+    assert!(!m.pc(A).fermee);
+}
+
+#[test]
+fn offre_perdue_la_connexion_jamais_etablie_est_refaite_une_connexion_etablie_ne_l_est_pas() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.bouts[B].micro_lent = true;
+    m.decrocher(B, A);
+    let (essai, _) = m.bouts[B].en_attente.remove(0);
+    m.bouts[B].ouverts.push(essai);
+    // L'offre de A se perd.
+    m.bouts[A].webrtc_muet = true;
+    let camera = Some(false);
+    m.ev(B, Evenement::Media { essai, camera });
+    m.bouts[A].webrtc_muet = false;
+    assert_eq!((m.bouts[A].pcs.len(), m.bouts[B].pcs.len()), (1, 0));
+    m.avancer(35_000);
+    assert_eq!((m.bouts[A].pcs.len(), m.bouts[B].pcs.len()), (2, 1));
+    assert!(m.bouts[A].pcs[0].fermee, "l'ancienne est fermée");
+    m.lien(A, B, EtatLien::Lie);
+    m.lien(B, A, EtatLien::Lie);
+    m.avancer(120_000);
+    assert_eq!((m.bouts[A].pcs.len(), m.bouts[B].pcs.len()), (2, 1));
+}
+
+#[test]
+fn description_trop_longue_ou_illisible_connexion_fermee_rien_n_est_envoye() {
+    for sdp in [
+        "v=0\r\na=é\r\n".to_owned(),
+        "a=x\r\n".repeat(5000),
+        String::new(),
+    ] {
+        let mut m = Monde::nouveau(2);
+        m.bouts[A].webrtc_muet = true;
+        m.a_deux();
+        let (paire, sorte) = (m.pc(A).n, Description::Offre);
+        let avant = m.envoyes.len();
+        m.ev(
+            A,
+            Evenement::Decrit {
+                ik: ik(B),
+                paire,
+                sorte,
+                sdp,
+            },
+        );
+        assert!(m.pc(A).fermee);
+        assert_eq!(m.envoyes.len(), avant);
+    }
+}
+
+#[test]
+fn description_et_candidats_d_une_connexion_remplacee_ou_du_mauvais_role_ignores() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].webrtc_muet = true;
+    m.a_deux();
+    let avant = m.envoyes.len();
+    let paire = m.pc(A).n;
+    let decrit = |paire, sorte| Evenement::Decrit {
+        ik: ik(B),
+        paire,
+        sorte,
+        sdp: sdp("actpass"),
+    };
+    m.ev(A, decrit(paire + 1, Description::Offre));
+    m.ev(A, decrit(paire, Description::Reponse));
+    let perdu = candidat(RELAIS);
+    m.ev(
+        A,
+        Evenement::Candidat {
+            ik: ik(B),
+            paire: paire + 1,
+            candidat: perdu,
+        },
+    );
+    assert_eq!(m.envoyes.len(), avant);
+    m.ev(A, decrit(paire, Description::Offre));
+    assert_eq!(m.sortes(A, avant), ["offre", "offre"]);
+    // Candidat qui ne tient pas dans un signal, ou hors ASCII : jeté.
+    let avant = m.envoyes.len();
+    for mid in ["é".to_owned(), "x".repeat(4000)] {
+        let candidat = Candidat {
+            mid: Some(mid),
+            ..candidat(RELAIS)
+        };
+        m.ev(
+            A,
+            Evenement::Candidat {
+                ik: ik(B),
+                paire,
+                candidat,
+            },
+        );
+    }
+    assert_eq!(m.envoyes.len(), avant);
+}
+
+// ------------------------------------------------------------ file d'envoi
+
+#[test]
+fn conversation_occupee_les_messages_attendent_dans_l_ordre_la_fin_part_avant_un_nouvel_appel() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].occupe = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert!(m.envoyes.is_empty());
+    m.avancer(1000);
+    m.bouts[A].occupe = false;
+    m.avancer(400);
+    assert_eq!(m.sortes(A, 0), ["present", "sonne"]);
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    // Raccroché pendant que rien ne part, puis rappelé : la fin d'abord.
+    m.bouts[A].occupe = true;
+    m.raccrocher(A, B);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    m.bouts[A].occupe = false;
+    let avant = m.envoyes.len();
+    m.avancer(400);
+    assert_eq!(m.sortes(A, avant), ["fin", "present", "sonne"]);
+    assert_eq!(m.vue(B, A).sonnerie, Some(true));
+    assert_eq!(m.bouts[B].manques, [(ik(A), false)]);
+}
+
+#[test]
+fn conversation_occupee_un_message_est_abandonne_apres_20_s() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.bouts[A].occupe = true;
+    let avant = m.envoyes.len();
+    m.ev(
+        A,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: false,
+        },
+    );
+    m.avancer(14_000);
+    m.raccrocher(A, B);
+    m.avancer(19_000);
+    m.bouts[A].occupe = false;
+    m.avancer(400);
+    assert_eq!(m.sortes(A, avant), ["fin"]);
+    // La fin elle-même, après 20 s : abandonnée (l'autre nous retire à 40 s).
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.bouts[A].occupe = true;
+    let avant = m.envoyes.len();
+    m.raccrocher(A, B);
+    m.avancer(20_500);
+    m.bouts[A].occupe = false;
+    m.avancer(120_000);
+    assert!(m.sortes(A, avant).is_empty());
+    assert_eq!(m.vue(B, A).erreur, Some(Fin::Seul));
+}
+
+#[test]
+fn cadence_douze_messages_d_un_coup_puis_trois_toutes_les_deux_secondes() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].webrtc_muet = true;
+    m.a_deux();
+    m.lien(A, B, EtatLien::Lie);
+    m.avancer(55_000);
+    let (avant, paire) = (m.envoyes.len(), m.pc(A).n);
+    for _ in 0..20 {
+        let candidat = candidat(RELAIS);
+        m.ev(
+            A,
+            Evenement::Candidat {
+                ik: ik(B),
+                paire,
+                candidat,
+            },
+        );
+    }
+    assert_eq!(m.sortes(A, avant), ["glace"; 12]);
+    m.avancer(1999);
+    assert_eq!(m.sortes(A, avant), ["glace"; 14]);
+    m.avancer(2001);
+    assert_eq!(m.sortes(A, avant), ["glace"; 18]);
+    m.avancer(900);
+    assert_eq!(m.sortes(A, avant), ["glace"; 19]);
+    // La présence passe devant ce qui attend encore.
+    m.avancer(3000);
+    assert_eq!(m.sortes(A, avant)[19..], ["present", "glace"]);
+}
+
+// ------------------------------------------------------------ contact malveillant
+
+/// A et B dans l'appel ; ce que B (place 1) reçoit de A est forgé par le test.
+fn forge() -> (Monde, [u8; 16]) {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let id = m.id(A);
+    (m, id)
+}
+
+fn morceau(appel: [u8; 16], pour: u8, sorte: SorteSignal, i: u8, n: u8, x: &str) -> Message {
+    let x = x.to_owned();
+    Message::AppelSignal {
+        appel,
+        pour,
+        sorte,
+        i,
+        n,
+        x,
+    }
+}
+
+#[test]
+fn offre_de_la_plus_grande_cle_signal_pour_une_autre_place_ou_d_un_autre_appel_ignores() {
+    let (mut m, id) = forge();
+    m.lien(A, B, EtatLien::Ferme);
+    m.lien(B, A, EtatLien::Ferme);
+    let (pcs_a, pcs_b) = (m.bouts[A].pcs.len(), m.bouts[B].pcs.len());
+    let offre = sdp("actpass");
+    // B (place 1) propose à A (place 0) : ignoré.
+    m.forger(
+        B,
+        A,
+        morceau(id, 0, SorteSignal::Offre, 0, 1, &offre[..MORCEAU]),
+    );
+    assert_eq!(m.bouts[A].pcs.len(), pcs_a);
+    // Pour une autre place, ou d'un autre appel.
+    m.forger(
+        A,
+        B,
+        morceau(id, 0, SorteSignal::Offre, 0, 1, &offre[..MORCEAU]),
+    );
+    m.forger(
+        A,
+        B,
+        morceau([7; 16], 1, SorteSignal::Offre, 0, 1, &offre[..MORCEAU]),
+    );
+    assert_eq!(m.bouts[B].pcs.len(), pcs_b);
+    // La même, pour nous, de cet appel : acceptée.
+    m.forger(
+        A,
+        B,
+        morceau(id, 1, SorteSignal::Offre, 0, 1, &offre[..MORCEAU]),
+    );
+    assert_eq!(m.bouts[B].pcs.len(), pcs_b + 1);
+}
+
+#[test]
+fn offres_en_boucle_la_connexion_etablie_ou_recente_n_est_pas_refaite() {
+    let (mut m, id) = forge();
+    let offre = sdp("actpass");
+    let une = |m: &mut Monde| {
+        m.forger(
+            A,
+            B,
+            morceau(id, 1, SorteSignal::Offre, 0, 1, &offre[..MORCEAU]),
+        )
+    };
+    for _ in 0..5 {
+        une(&mut m);
+    }
+    assert_eq!(m.bouts[B].pcs.len(), 1, "trop récente");
+    m.avancer(10_000);
+    une(&mut m);
+    assert_eq!(m.bouts[B].pcs.len(), 2);
+    m.lien(B, A, EtatLien::Lie);
+    m.avancer(60_000);
+    une(&mut m);
+    assert_eq!(m.bouts[B].pcs.len(), 2, "établie");
+}
+
+#[test]
+fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
+    let (mut m, id) = forge();
+    m.avancer(10_000);
+    let pcs = m.bouts[B].pcs.len();
+    let piege = "v=0\r\nm=audio 9 X 1\r\nm=video 9 X 1\r\nm=audio 9 X 1\r\n";
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, piege));
+    m.forger(
+        A,
+        B,
+        morceau(id, 1, SorteSignal::Offre, 0, 1, "v=0\r\nm=audio 9 X 1\r\n"),
+    );
+    m.forger(
+        A,
+        B,
+        morceau(
+            id,
+            1,
+            SorteSignal::Offre,
+            0,
+            1,
+            "v=0\r\nm=audiovisuel 9\r\nm=video 9 X\r\n",
+        ),
+    );
+    // Morceau 1 sans le 0, puis nombre de morceaux qui change en route.
+    let bon = "v=0\r\nm=audio 9 X 1\r\nm=video 9 X 1\r\n";
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, bon));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 1, bon));
+    // Un morceau sauté.
+    let (audio, video) = ("m=audio 9 X 1\r\n", "m=video 9 X 1\r\n");
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, "v=0\r\n"));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 2, 3, video));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, audio));
+    assert_eq!(m.bouts[B].pcs.len(), pcs);
+    // Un premier morceau recommence tout.
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, "x"));
+    // Dans l'ordre : acceptée.
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
+    assert_eq!(m.bouts[B].pcs.len(), pcs + 1);
+    let recue = &m.pc(B).distante.as_ref().unwrap().1;
+    assert_eq!(recue, &format!("v=0\r\n{bon}"));
+}
+
+#[test]
+fn reponse_sans_offre_de_nous_ou_en_double_ignoree() {
+    let (mut m, id) = forge();
+    let reponse = "v=0\r\na=setup:active\r\n";
+    // B n'a rien proposé.
+    m.forger(A, B, morceau(id, 1, SorteSignal::Reponse, 0, 1, reponse));
+    assert_eq!(m.pc(B).distante.as_ref().unwrap().0, Description::Offre);
+    // A a déjà sa réponse.
+    let avant = m.pc(A).distante.clone();
+    m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, reponse));
+    assert!(m.pc(A).distante == avant);
+}
+
+#[test]
+fn candidat_recu_adresse_directe_jetee_si_l_un_masque_adresse_liee_retiree_forme_stricte() {
+    let glace = |id, x: &str| morceau(id, 1, SorteSignal::Glace, 0, 1, x);
+    let json = |c: &str| format!(r#"{{"c":"{c}","m":"0","l":0}}"#);
+    let (mut m, id) = forge();
+    let n = m.pc(B).candidats.len();
+    m.forger(A, B, glace(id, &json(HOTE)));
+    m.forger(A, B, glace(id, &json(RELAIS_BRUT)));
+    assert_eq!(m.pc(B).candidats[n..], [HOTE, RELAIS]);
+    for x in [
+        "",
+        "[]",
+        "null",
+        r#"{"c":1,"m":"0","l":0}"#,
+        &format!(r#"{{"c":"{RELAIS}","l":0}}"#),
+        &format!(r#"{{"c":"{RELAIS}","m":"0"}}"#),
+        &format!(r#"{{"c":"{RELAIS}","m":0,"l":0}}"#),
+        &format!(r#"{{"c":"{RELAIS}","m":"0","l":16}}"#),
+        &format!(r#"{{"c":"{RELAIS}","m":"0","l":-1}}"#),
+        &format!(r#"{{"c":"{RELAIS}","m":"0","l":0.5}}"#),
+        &format!(r#"{{"c":"{RELAIS}","m":"0","l":"0"}}"#),
+        &json("candidate:1 1 udp 1 10.0.0.5 9 typ host x typ relay").replace("host x", "hote x"),
+    ] {
+        m.forger(A, B, glace(id, x));
+    }
+    assert_eq!(m.pc(B).candidats.len(), n + 2);
+    m.forger(
+        A,
+        B,
+        glace(id, &format!(r#"{{"c":"{RELAIS}","m":null,"l":null}}"#)),
+    );
+    assert_eq!(m.pc(B).candidats.len(), n + 3);
+
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].masquer = true;
+    m.a_deux();
+    let id = m.id(A);
+    let n = m.pc(B).candidats.len();
+    m.forger(A, B, glace(id, &json(HOTE)));
+    m.forger(
+        A,
+        B,
+        glace(id, &json("candidate:3 1 udp 1 198.51.100.4 1 typ srflx")),
+    );
+    assert_eq!(m.pc(B).candidats.len(), n);
+}
+
+#[test]
+fn candidats_arrives_avant_l_offre_gardes_64_au_plus_poses_apres_la_description() {
+    let (mut m, id) = forge();
+    m.lien(B, A, EtatLien::Ferme);
+    let x = format!(r#"{{"c":"{RELAIS}","m":"0","l":0}}"#);
+    for _ in 0..70 {
+        m.forger(A, B, morceau(id, 1, SorteSignal::Glace, 0, 1, &x));
+    }
+    let offre = "v=0\r\nm=audio 9 X 1\r\nm=video 9 X 1\r\n";
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, offre));
+    assert_eq!(m.pc(B).candidats.len(), 64);
+}
+
+#[test]
+fn messages_d_un_autre_appel_que_celui_connu_ignores() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    let id = m.id(A);
+    let autre = [9; 16];
+    // Sonnerie, fin et refus d'un autre appel.
+    let sonne = |appel, pour| Message::AppelSonne {
+        appel,
+        video: true,
+        pour,
+    };
+    m.forger(A, B, sonne(autre, vec![1]));
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    let (gratuit, attente) = (false, false);
+    m.forger(
+        A,
+        B,
+        Message::AppelFin {
+            appel: autre,
+            gratuit,
+        },
+    );
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    m.forger(
+        B,
+        A,
+        Message::AppelRefus {
+            appel: autre,
+            attente,
+        },
+    );
+    assert_eq!(m.vue(A, B).issue, None);
+    // Sonnerie pour une autre place que la nôtre.
+    m.raccrocher(A, B);
+    m.forger(A, B, sonne(id, vec![0]));
+    assert_eq!(m.vue(B, A).sonnerie, None);
+    // Refus quand rien ne sonne chez l'autre : rien.
+    m.a_deux();
+    let appel = m.id(A);
+    m.forger(B, A, Message::AppelRefus { appel, attente });
+    assert_eq!((m.etat(A, B), m.vue(A, B).issue), (Etat::Dans, None));
+    // Autre sorte de message : rien.
+    m.forger(B, A, Message::Ecrit);
+    assert_eq!(m.etat(A, B), Etat::Dans);
+}
+
+// ------------------------------------------------------------ blocage, fermeture
+
+#[test]
+fn oublier_pendant_la_sonnerie_ni_appel_manque_ni_etat_pendant_l_appel_tout_est_arrete() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.ev(B, Evenement::Oublier { ik: ik(A) });
+    assert!(m.bouts[B].m.de(&ik(A), m.t).is_none());
+    assert_eq!((m.son(B), m.bouts[B].manques.len()), (None, 0));
+    // Le bloqué raccroche : toujours rien chez celui qui a bloqué (ses messages n'arrivent plus).
+    m.liens.clear();
+    m.raccrocher(A, B);
+    m.avancer(120_000);
+    assert!(m.bouts[B].m.de(&ik(A), m.t).is_none() && m.bouts[B].manques.is_empty());
+    assert_eq!(m.bouts[B].reveil, None);
+
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let (avant, changes) = (m.envoyes.len(), m.bouts[A].changes);
+    m.ev(A, Evenement::Oublier { ik: ik(B) });
+    assert!(m.bouts[A].m.de(&ik(B), m.t).is_none());
+    assert_eq!(m.bouts[A].changes, changes + 1);
+    assert!(m.pc(A).fermee && m.eteint(A));
+    assert_eq!(m.sortes(A, avant), ["fin"]);
+    // La fin de l'autre arrive encore (elle était en route) : toujours rien.
+    assert_eq!(m.sortes(B, avant), ["fin"]);
+    assert!(m.bouts[A].m.de(&ik(B), m.t).is_none());
+    assert_eq!(m.etat(B, A), Etat::Aucun);
+    // L'issue d'un appel sans réponse s'en va aussi.
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.ev(B, Evenement::Refuser { ik: ik(A) });
+    m.ev(A, Evenement::Oublier { ik: ik(B) });
+    assert!(m.bouts[A].m.de(&ik(B), m.t).is_none());
+}
+
+#[test]
+fn fermer_tout_est_raccroche_plus_rien_n_est_traite_micro_ouvert_trop_tard_arrete() {
+    let mut m = Monde::nouveau(3);
+    m.a_deux();
+    let avant = m.envoyes.len();
+    m.ev(A, Evenement::Fermer);
+    assert_eq!(m.sortes(A, avant), ["fin"]);
+    assert!(m.pc(A).fermee && m.eteint(A));
+    assert!(m.bouts[A].m.de(&ik(B), m.t).is_none());
+    assert_eq!(m.appeler(A, B, false), Err(Erreur::Ferme));
+    let avant = m.bouts[A].changes;
+    m.forger(
+        B,
+        A,
+        Message::AppelSonne {
+            appel: [1; 16],
+            video: false,
+            pour: vec![0],
+        },
+    );
+    m.ev(A, Evenement::Heure);
+    assert_eq!((m.bouts[A].changes, m.son(A)), (avant, None));
+
+    // Fermé pendant la sonnerie : silence, pas d'appel manqué ; pendant l'ouverture du micro.
+    assert_eq!(m.appeler(C, B, false), Ok(()));
+    assert_eq!(m.son(B), Some(Son::Entrant));
+    m.ev(B, Evenement::Fermer);
+    assert_eq!((m.son(B), m.bouts[B].manques.len()), (None, 0));
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].micro_lent = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.ev(A, Evenement::Fermer);
+    let (essai, _) = m.bouts[A].en_attente.remove(0);
+    m.bouts[A].ouverts.push(essai);
+    m.ev(
+        A,
+        Evenement::Media {
+            essai,
+            camera: Some(false),
+        },
+    );
+    assert!(m.eteint(A));
+    m.ev(
+        A,
+        Evenement::Media {
+            essai: 99,
+            camera: None,
+        },
+    );
+    assert_eq!(m.bouts[A].laches.len(), 1);
+}
+
+#[test]
+fn reveil_unique_redemande_apres_chaque_heure_une_heure_en_avance_ne_fait_rien() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    let a = m.bouts[A].reveil.expect("réveil");
+    assert_eq!(a, m.t + 5000);
+    let avant = (m.envoyes.len(), m.bouts[A].changes);
+    m.bouts[A].reveil = None;
+    m.ev(A, Evenement::Heure);
+    assert_eq!(m.bouts[A].reveil, Some(a), "redemandé");
+    assert_eq!((m.envoyes.len(), m.bouts[A].changes), avant);
+    // Rien de neuf à attendre : pas redemandé.
+    let reveils = m.bouts[A].reveils;
+    m.ev(
+        A,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: false,
+        },
+    );
+    assert_eq!(m.bouts[A].reveils, reveils);
+}
+
+// ------------------------------------------------------------ cas limites
+
+fn present(appel: [u8; 16]) -> Message {
+    Message::AppelPresent {
+        appel,
+        video: false,
+        muet: false,
+        masque: false,
+    }
+}
+
+fn sonne(appel: [u8; 16], pour: u8) -> Message {
+    Message::AppelSonne {
+        appel,
+        video: false,
+        pour: vec![pour],
+    }
+}
+
+#[test]
+fn nouveau_venu_notre_presence_lui_est_redite_une_fois_par_seconde_au_plus() {
+    for (attente, redite) in [(0, 0), (2000, 1)] {
+        let mut m = Monde::nouveau(2);
+        assert_eq!(m.appeler(A, B, false), Ok(()));
+        let (id, avant) = (m.id(A), m.envoyes.len());
+        m.avancer(attente);
+        m.bouts[A].webrtc_muet = true;
+        m.forger(B, A, present(id));
+        assert_eq!(m.sortes(A, avant), ["present"; 1][..redite]);
+    }
+}
+
+#[test]
+fn sonnerie_sans_presence_decrocher_entre_dans_l_appel_sans_faire_sonner_l_autre() {
+    let mut m = Monde::nouveau(2);
+    m.forger(A, B, sonne([5; 16], 1));
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    m.decrocher(B, A);
+    let b = m.vue(B, A);
+    assert_eq!((b.etat, b.appele, m.son(B)), (Etat::Dans, false, None));
+    assert_eq!(m.sortes(B, 0), ["present"]);
+    // Personne : une minute, pas plus.
+    m.avancer(SEUL_MS);
+    let b = m.vue(B, A);
+    assert_eq!((b.etat, b.erreur), (Etat::Aucun, Some(Fin::Seul)));
+}
+
+#[test]
+fn appel_sans_reponse_sur_un_relais_de_4_heures_rien_d_autre_4_heures_apres() {
+    let mut m = Monde::nouveau(2);
+    m.ttl_s = APPEL_DUREE_S;
+    m.liens.clear();
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.avancer(APPEL_DUREE_S * 1000 + 60_000);
+    let a = m.vue(A, B);
+    assert_eq!(
+        (a.etat, a.issue, a.erreur, a.fin_proche),
+        (Etat::Aucun, Some(Issue::Absent), None, false)
+    );
+    assert_eq!(m.bouts[A].reveil, None);
+}
+
+#[test]
+fn rappel_juste_apres_avoir_raccroche_sonne() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].micro_lent = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.forger(B, A, present([9; 16]));
+    m.raccrocher(A, B);
+    m.avancer(1000);
+    // L'autre rappelle, sous un identifiant plus grand que l'ancien.
+    m.forger(
+        B,
+        A,
+        Message::AppelFin {
+            appel: [9; 16],
+            gratuit: false,
+        },
+    );
+    m.forger(B, A, present([0xff; 16]));
+    m.forger(B, A, sonne([0xff; 16], 0));
+    assert_eq!(m.vue(A, B).sonnerie, Some(false));
+}
+
+#[test]
+fn sonnerie_forgee_pendant_l_appel_ou_refus_sans_sonnerie_rien() {
+    let (mut m, id) = forge();
+    let avant = (m.envoyes.len(), m.bouts[B].sons.len());
+    m.forger(A, B, sonne(id, 1));
+    assert_eq!(m.vue(B, A).sonnerie, None);
+    m.ev(B, Evenement::Refuser { ik: ik(A) });
+    assert_eq!((m.envoyes.len(), m.bouts[B].sons.len()), avant);
+    assert_eq!(m.etat(B, A), Etat::Dans);
+}
+
+#[test]
+fn candidats_recus_avant_la_reponse_poses_apres_elle() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].webrtc_muet = true;
+    m.a_deux();
+    let id = m.id(A);
+    assert!(m.pc(A).distante.is_none());
+    let x = format!(r#"{{"c":"{RELAIS}","m":"0","l":0}}"#);
+    m.forger(B, A, morceau(id, 0, SorteSignal::Glace, 0, 1, &x));
+    assert!(m.pc(A).candidats.is_empty());
+    let reponse = "v=0\r\na=setup:active\r\n";
+    m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, reponse));
+    assert_eq!(m.pc(A).candidats, [RELAIS]);
+}
+
+#[test]
+fn reponse_commencee_pour_une_connexion_fermee_jamais_posee_sur_la_suivante() {
+    let (mut m, id) = forge();
+    let reponse = "v=0\r\na=setup:active\r\n";
+    m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 2, "v=0\r\n"));
+    m.bouts[B].webrtc_muet = true;
+    m.lien(A, B, EtatLien::Echec);
+    m.avancer(2000);
+    assert_eq!(m.bouts[A].pcs.len(), 2);
+    m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 1, 2, reponse));
+    assert!(m.pc(A).distante.is_none());
+    m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, reponse));
+    assert!(m.pc(A).distante.is_some());
+}
+
+#[test]
+fn appelant_disparu_la_sonnerie_s_arrete_a_30_s_appel_manque_puis_plus_rien_n_est_garde() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    m.bouts[A].muet = true;
+    m.avancer(SONNERIE_MS - 1);
+    assert_eq!(
+        (m.son(B), m.bouts[B].manques.len()),
+        (Some(Son::Entrant), 0)
+    );
+    m.avancer(1);
+    assert_eq!(m.son(B), None);
+    assert_eq!(m.bouts[B].manques, [(ik(A), true)]);
+    assert_eq!(m.etat(B, A), Etat::SansNous);
+    m.avancer(PRESENCE_PERDUE_MS);
+    assert!(m.bouts[B].m.de(&ik(A), m.t).is_none());
+    assert_eq!(m.bouts[B].reveil, None);
+}
+
+#[test]
+fn occupe_une_sonnerie_pour_une_autre_place_ni_refus_ni_appel_manque() {
+    let mut m = Monde::nouveau(3);
+    m.a_deux();
+    let avant = m.envoyes.len();
+    // Entre B et C, B a la place 0.
+    m.forger(C, B, sonne([5; 16], 1));
+    assert!(m.sortes(B, avant).is_empty() && m.bouts[B].manques.is_empty());
+    m.forger(C, B, sonne([5; 16], 0));
+    assert_eq!(m.sortes(B, avant), ["refus"]);
+    assert_eq!(m.bouts[B].manques, [(ik(C), false)]);
+}
+
+#[test]
+fn contact_oublie_pendant_qu_il_sonne_un_autre_peut_appeler() {
+    let mut m = Monde::nouveau(3);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.ev(B, Evenement::Oublier { ik: ik(A) });
+    assert_eq!(m.appeler(C, B, false), Ok(()));
+    assert_eq!(m.vue(B, C).sonnerie, Some(false));
+    assert_eq!(m.son(B), Some(Son::Entrant));
+    assert!(m.bouts[B].manques.is_empty());
+}
+
+#[test]
+fn connexion_fermee_ses_signaux_en_file_ou_en_route_ne_partent_plus() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let (avant, paire) = (m.envoyes.len(), m.pc(A).n);
+    m.bouts[A].tenir = true;
+    for _ in 0..3 {
+        let candidat = candidat(RELAIS);
+        m.ev(
+            A,
+            Evenement::Candidat {
+                ik: ik(B),
+                paire,
+                candidat,
+            },
+        );
+    }
+    assert_eq!(m.bouts[A].tenus.len(), 1);
+    // B ne répondra pas à l'offre suivante : rien d'autre ne part de A.
+    m.bouts[B].webrtc_muet = true;
+    m.bouts[B].muet = true;
+    m.lien(A, B, EtatLien::Echec);
+    m.bouts[A].tenir = false;
+    let n = m.bouts[A].tenus.remove(0);
+    m.ev(A, Evenement::Signale { n, ok: false });
+    m.avancer(1000);
+    assert!(m.sortes(A, avant).is_empty());
+    m.avancer(1000);
+    assert_eq!(m.sortes(A, avant)[0], "offre");
+}
+
+/// Actions de la machine seule ; messages à envoyer : (numéro, sorte, micro coupé).
+fn seule(m: &mut Appels, t: u64, e: Evenement) -> (Vec<Action>, Vec<(u64, &'static str, bool)>) {
+    let cx = Cx {
+        t,
+        maintenant: 0,
+        alea: 0,
+    };
+    let actions = m.traiter(&cx, e);
+    let messages = actions.iter().filter_map(|a| match a {
+        Action::Signaler { n, message, .. } => {
+            let muet = matches!(**message, Message::AppelPresent { muet: true, .. });
+            Some((*n, sorte(message), muet))
+        }
+        _ => None,
+    });
+    let messages = messages.collect();
+    (actions, messages)
+}
+
+/// Entre dans un appel lancé vers B ; rend le numéro de la présence en route.
+fn entrer(m: &mut Appels) -> u64 {
+    let e = Evenement::Appeler {
+        demande: 1,
+        ik: ik(B),
+        video: false,
+        masquer: false,
+    };
+    let (actions, _) = seule(m, 0, e);
+    let essai = actions.iter().find_map(|a| match a {
+        Action::Relais { essai, .. } => Some(*essai),
+        _ => None,
+    });
+    let essai = essai.expect("relais demandé");
+    let relais = Some(relais(3600));
+    seule(m, 0, Evenement::Relais { essai, relais });
+    let camera = Some(false);
+    let (_, messages) = seule(m, 0, Evenement::Media { essai, camera });
+    assert_eq!(messages.len(), 1, "un seul message en route");
+    assert_eq!(messages[0].1, "present");
+    messages[0].0
+}
+
+#[test]
+fn message_en_route_qui_ne_part_pas_jamais_renvoye_s_il_est_perime() {
+    let mut m = Appels::ouvrir(ik(A));
+    let n = entrer(&mut m);
+    // Micro coupé pendant que la présence est en route : elle ne vaut plus.
+    let (_, messages) = seule(
+        &mut m,
+        10,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: false,
+        },
+    );
+    assert!(messages.is_empty());
+    let (_, messages) = seule(&mut m, 20, Evenement::Signale { n, ok: false });
+    assert_eq!(messages.len(), 1);
+    let (n, sorte, muet) = messages[0];
+    assert_eq!((sorte, muet), ("present", true));
+    // Raccroché pendant qu'elle est en route : seule la fin part, la sonnerie jamais.
+    let (_, messages) = seule(&mut m, 30, Evenement::Raccrocher { ik: ik(B) });
+    assert!(messages.is_empty());
+    let (_, messages) = seule(&mut m, 40, Evenement::Signale { n, ok: false });
+    assert_eq!(messages.len(), 1);
+    let (n, sorte, _) = messages[0];
+    assert_eq!(sorte, "fin");
+    let (_, messages) = seule(&mut m, 50, Evenement::Signale { n, ok: true });
+    assert!(messages.is_empty());
+    assert!(m.de(&ik(B), 50).is_none());
+}
+
+#[test]
+fn reponse_du_relais_pour_une_entree_annulee_ignoree() {
+    let mut m = Appels::ouvrir(ik(A));
+    let essai = |actions: &[Action]| {
+        let e = actions.iter().find_map(|a| match a {
+            Action::Relais { essai, .. } => Some(*essai),
+            _ => None,
+        });
+        e.expect("relais demandé")
+    };
+    let appeler = |demande| Evenement::Appeler {
+        demande,
+        ik: ik(B),
+        video: false,
+        masquer: false,
+    };
+    let ancien = essai(&seule(&mut m, 0, appeler(1)).0);
+    seule(&mut m, 0, Evenement::Raccrocher { ik: ik(B) });
+    let nouveau = essai(&seule(&mut m, 0, appeler(2)).0);
+    let media = |actions: &[Action]| {
+        let e = actions.iter().filter_map(|a| match a {
+            Action::Media { essai, .. } => Some(*essai),
+            _ => None,
+        });
+        e.collect::<Vec<_>>()
+    };
+    let relais = |essai| Evenement::Relais {
+        essai,
+        relais: Some(relais(3600)),
+    };
+    assert!(media(&seule(&mut m, 0, relais(ancien)).0).is_empty());
+    assert_eq!(media(&seule(&mut m, 0, relais(nouveau)).0), [nouveau]);
+}
+
+#[test]
+fn micro_ou_camera_hors_appel_rien_raccrocher_les_remet() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    let changes = m.bouts[B].changes;
+    m.ev(
+        B,
+        Evenement::Micro {
+            ik: ik(A),
+            actif: false,
+        },
+    );
+    m.ev(
+        B,
+        Evenement::Camera {
+            ik: ik(A),
+            active: true,
+        },
+    );
+    let b = m.vue(B, A);
+    assert_eq!(
+        (b.micro, b.camera, m.bouts[B].changes),
+        (true, false, changes)
+    );
+    // Dans l'appel, puis raccroché pendant que l'autre y est encore.
+    m.decrocher(B, A);
+    m.ev(
+        A,
+        Evenement::Micro {
+            ik: ik(B),
+            actif: false,
+        },
+    );
+    m.liens.clear();
+    m.raccrocher(A, B);
+    let a = m.vue(A, B);
+    assert_eq!((a.etat, a.debut), (Etat::SansNous, None));
+    assert_eq!((a.micro, a.camera), (true, false));
+}
+
+#[test]
+fn appeler_celui_avec_qui_on_est_deja_en_appel_rien_ne_change() {
+    let (mut m, _) = forge();
+    let avant = (m.envoyes.len(), m.bouts[A].medias.len());
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    assert_eq!((m.envoyes.len(), m.bouts[A].medias.len()), avant);
+    assert_eq!(m.etat(A, B), Etat::Dans);
+}
+
+#[test]
+fn reponse_de_la_conversation_rendue_au_bon_contact() {
+    let mut m = Monde::nouveau(3);
+    m.a_deux();
+    m.bouts[B].tenir = true;
+    // Pour A : une présence en route, la suivante en file. Pour C : un refus en route.
+    m.ev(
+        B,
+        Evenement::Micro {
+            ik: ik(A),
+            actif: false,
+        },
+    );
+    m.ev(
+        B,
+        Evenement::Micro {
+            ik: ik(A),
+            actif: true,
+        },
+    );
+    m.forger(C, B, sonne([5; 16], 0));
+    assert_eq!(m.bouts[B].tenus.len(), 2);
+    let n = m.bouts[B].tenus[1];
+    m.ev(B, Evenement::Signale { n, ok: true });
+    assert_eq!(m.bouts[B].tenus.len(), 2, "rien de plus pour A");
+    let n = m.bouts[B].tenus[0];
+    m.ev(B, Evenement::Signale { n, ok: true });
+    assert_eq!(m.bouts[B].tenus.len(), 3);
+}
+
+#[test]
+fn appel_connu_par_un_seul_message_puis_plus_rien_oublie_tout_seul() {
+    for message in [sonne([5; 16], 1), present([5; 16])] {
+        let mut m = Monde::nouveau(2);
+        m.forger(A, B, message);
+        assert!(m.bouts[B].m.de(&ik(A), m.t).is_some());
+        m.avancer(SONNERIE_MS + PRESENCE_PERDUE_MS);
+        assert!(m.bouts[B].m.de(&ik(A), m.t).is_none());
+        assert_eq!(m.bouts[B].reveil, None);
+    }
+}
+
+#[test]
+fn sonnerie_sans_presence_puis_fin_la_sonnerie_s_arrete_appel_manque() {
+    let mut m = Monde::nouveau(2);
+    m.forger(A, B, sonne([5; 16], 1));
+    assert_eq!(m.son(B), Some(Son::Entrant));
+    let fin = Message::AppelFin {
+        appel: [5; 16],
+        gratuit: false,
+    };
+    m.forger(A, B, fin);
+    assert_eq!((m.son(B), m.vue(B, A).sonnerie), (None, None));
+    assert_eq!(m.bouts[B].manques, [(ik(A), false)]);
+}
+
+#[test]
+fn autre_appel_du_meme_contact_l_ancienne_connexion_est_fermee() {
+    let (mut m, _) = forge();
+    m.forger(A, B, present([0; 16]));
+    assert_eq!(m.id(B), [0; 16]);
+    // A suit et propose de nouveau : une connexion neuve, tout de suite.
+    assert!(m.bouts[B].pcs[0].fermee && m.bouts[B].pcs.len() == 2);
+}
+
+#[test]
+fn offre_recue_avec_une_adresse_directe_retiree_si_l_un_masque() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].masquer = true;
+    m.a_deux();
+    let id = m.id(A);
+    m.avancer(10_000);
+    let offre = format!("v=0\r\nm=audio 9 X 1\r\na={HOTE}\r\na={RELAIS}\r\nm=video 9 X 1\r\n");
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, &offre));
+    let recue = &m.pc(B).distante.as_ref().unwrap().1;
+    assert!(recue.contains("typ relay") && !recue.contains("typ host"));
+}
