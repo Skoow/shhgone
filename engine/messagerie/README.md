@@ -330,14 +330,50 @@ En plus : trousseau changé ailleurs, entrée mal signée, panne du coffre à ch
 l'enregistrement de l'appareil, enregistrement perdu, identité d'une autre graine, fermeture à chaque étape,
 deux inscriptions à la fois, blocages dans l'enregistrement de l'appareil.
 
+## Quatrième tranche, part 3 : jetons, recherche, suggestions, QR
+
+Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`, `remplir`, `depenser`,
+`dansFenetre` du site).
+
+- `Chercher { pseudo, code }` (code envoyé seulement s'il a été saisi), `ChercherQr { texte }` : fin par
+  `Action::Trouve` (`None` : personne ; `Resultat` : la fiche, le pseudo cherché ou le secret du QR scanné, et
+  pour un QR le KeyPackage pris au scan). Fiche d'un QR dont l'`ik` ou la boîte n'est pas celle du QR :
+  `IkDifferente`.
+- `Suggerer { debut }` : forme canonique (`cle_unicite`), rien ne part sous 3 caractères, au-delà de 48 ou
+  hors de l'alphabet du serveur ; sinon `Action::Reveiller` à 300 ms, que l'app rend par `Evenement::Heure`
+  (réveil à part de celui des conversations). Une frappe plus récente remplace celle qui attendait
+  (`Suggestions` avec `None`).
+- `Contacts::mon_qr()` : invitation « shg1: » du compte (secrète).
+- Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve en mémoire par
+  sorte, remplie par lots de 5 (recherche) ou 3 (demande) sous la clé du plus petit jour annoncé, signée par la
+  clé de l'annuaire, émetteur épinglé à l'hôte du site (`Ouverture::hote`). Jeton refusé (`jeton`) : la réserve
+  de cette sorte est jetée. Le jeton que les conversations demandent pour créer une boîte (`Action::Jeton`)
+  vient de cette réserve et ne sort plus vers l'app.
+- Fenêtre de recherche partagée par la frappe et la recherche ; perdue à la moindre erreur ; échue ou épuisée
+  (`fenetre`) : rouverte une seule fois pour la requête en cours.
+- Une tâche à la fois, dans l'ordre (le site les mène de front) : des recherches simultanées ne font qu'un
+  remplissage et qu'une fenêtre. `Fermer` : tout ce qui attend reçoit `Ferme`, jetons et fenêtre lâchés.
+- Inscription : code à 4 chiffres exactement pour « avec code », aucun code pour les autres niveaux, vérifié
+  avant toute écriture (`CodeInvalide`).
+- Limites : jetons émis juste avant la dépense (le serveur peut relier une recherche au compte par l'heure,
+  comme sur le site) ; un jeton refusé par le transport à la création d'une boîte ne vide pas la réserve (les
+  conversations ne le disent pas à cette machine).
+
+Tests : 20 scénarios de plus dans `tests/contacts.rs` (37 en tout) ; le faux annuaire signe les demandes de
+jetons avec la clé des vecteurs communs `privacypass.json` (dépendance de test `blind-rsa-signatures`, même
+version épinglée) et vérifie chaque jeton dépensé avec la clé publique. Repris de `contacts.test.ts` : les 7
+de « recherche », « émetteur des jetons autre que l'hôte du site… », « jeton refusé : la réserve est jetée… »,
+« ik rendue par le serveur autre que celle du QR… » (la partie recherche). Propriétés des jetons : chacun se
+vérifie avec la clé publique, aucun n'est présenté deux fois, aucune demande de jeton ne porte le nonce ni
+l'authentificateur d'un jeton présenté.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : parts 1
-   (requêtes de l'annuaire) et 2 (inscription) faites. Restent, sur la machine `contacts.rs` :
-   - part 3 : jetons (clé du jour vérifiée, signatures aveugles de `shhdrop_core::jetons`), fenêtre de
-     recherche, recherche, suggestions, QR ;
+   (requêtes de l'annuaire), 2 (inscription) et 3 (jetons, recherche, suggestions, QR) faites. Reste, sur la
+   machine `contacts.rs` :
    - part 4 : envoi d'une demande (branché sur `Creer` des conversations), relève, règles, demandes croisées
      (`Remplacee`), décisions, renouvellement des KeyPackages.
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
@@ -362,5 +398,5 @@ SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   #
 SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
 cargo test -p shhdrop-messagerie --test conversations                            # deux appareils, faux serveur
 cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
-cargo test -p shhdrop-messagerie --test contacts                                 # inscription, faux annuaire
+cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche
 ```

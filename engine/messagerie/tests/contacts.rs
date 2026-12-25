@@ -1,15 +1,20 @@
-//! Contacts, part 2 : inscription à l'annuaire, face à un faux annuaire. Scénarios repris de
-//! `web/src/contacts/contacts.test.ts`, sous leurs noms.
+//! Contacts, parts 2 et 3 : inscription à l'annuaire, jetons, recherche, suggestions et QR, face à
+//! un faux annuaire. Scénarios repris de `web/src/contacts/contacts.test.ts`, sous leurs noms.
+use blind_rsa_signatures::{BlindMessage, SecretKeySha384PSSDeterministic as Sk};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Corps, Methode, Niveau, Requete};
 use shhdrop_messagerie::contacts::{
-    Action, Coffre, Contacts, Ecriture, Erreur, Evenement, Ouverture, Recue,
+    Action, Coffre, Contacts, Ecriture, Erreur, Evenement, Ouverture, Recue, Resultat,
 };
 use shhdrop_messagerie::conversations::{self, Cx};
-use shhdrop_salon::{CleIdentite, IdentiteCompte, Trousseau, lire_certificat};
-use std::collections::BTreeMap;
+use shhdrop_salon::{
+    CleIdentite, IdentiteCompte, Trousseau, boite_demandes, cle_unicite, lire_certificat,
+    lire_invitation_qr,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 const JOUR_MS: u64 = 86_400_000;
@@ -20,11 +25,54 @@ const AUJ: u32 = 20_800;
 const ENTREE: &str = "PUT directory/entry";
 const KPS: &str = "POST directory/keypackages";
 const INVALIDE: Erreur = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
+const CLE: &str = "GET directory/key";
+const CLES_JETONS: &str = "GET directory/token-keys";
+const JETONS: &str = "POST directory/tokens";
+const FENETRE: &str = "POST directory/window";
+const RECHERCHE: &str = "POST directory/search";
+const SUGGESTION: &str = "POST directory/suggest";
+const HOTE: &str = "shhgone.test";
+const VECTEURS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/privacypass.json");
+
+fn refus(statut: u16, code: &str) -> Erreur {
+    Erreur::Annuaire(annuaire::Erreur::Serveur {
+        statut,
+        code: code.into(),
+    })
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    let o = |i| u8::from_str_radix(&s[i..i + 2], 16).unwrap();
+    (0..s.len()).step_by(2).map(o).collect()
+}
+
+/// Date `AAAA-MM-JJ` du jour `j` (jours depuis 1970 ; Howard Hinnant, `civil_from_days`).
+fn iso(j: u32) -> String {
+    let z = i64::from(j) + 719_468;
+    let (ere, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (jour, mois) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
+    let an = yoe + ere * 400 + i64::from(mois <= 2);
+    format!("{an:04}-{mois:02}-{jour:02}")
+}
+
+struct Fenetre {
+    fin: u64,
+    suggestions: u32,
+    recherches: u32,
+}
 
 #[derive(Clone)]
 struct Fiche {
     ik: Vec<u8>,
     cle: Vec<u8>,
+    cert: Vec<u8>,
+    boite: [u8; 16],
     jour_cle: u64,
     niveau: String,
     code: Option<String>,
@@ -50,10 +98,29 @@ struct Serveur {
     faussaire: Option<SigningKey>,
     /// Serveur menteur : entrées signées pour ce pseudo, avec l'`ik` demandée.
     autre_pseudo: Option<&'static str>,
+    /// Clé RSA des jetons (vecteurs communs `privacypass.json`).
+    sk: Sk,
+    spki: Vec<u8>,
+    /// Émetteur annoncé avec les clés de jetons.
+    emetteur: &'static str,
+    /// Clé de jetons du jour mal signée.
+    sig_fausse: bool,
+    /// Signatures aveugles altérées.
+    jetons_faux: bool,
+    /// Jetons dépensés.
+    depenses: BTreeSet<Vec<u8>>,
+    /// Demandes de jetons reçues : recherche, demande.
+    emis: [usize; 2],
+    fenetres: BTreeMap<[u8; 16], Fenetre>,
+    /// Routes vues avec la session.
+    sessions: BTreeSet<String>,
+    /// Serveur menteur : la clé par boîte rend la fiche de ce compte.
+    substitut: Option<&'static str>,
 }
 
 impl Serveur {
     fn nouveau() -> Self {
+        let pp: Value = serde_json::from_slice(&std::fs::read(VECTEURS).unwrap()).unwrap();
         Self {
             cle: SigningKey::from_bytes(&[7; 32]),
             fiches: BTreeMap::new(),
@@ -65,6 +132,16 @@ impl Serveur {
             premiere: None,
             faussaire: None,
             autre_pseudo: None,
+            sk: Sk::from_der(&unhex(pp["sk_pkcs8_hex"].as_str().unwrap())).unwrap(),
+            spki: unhex(pp["spki_hex"].as_str().unwrap()),
+            emetteur: HOTE,
+            sig_fausse: false,
+            jetons_faux: false,
+            depenses: BTreeSet::new(),
+            emis: [0; 2],
+            fenetres: BTreeMap::new(),
+            sessions: BTreeSet::new(),
+            substitut: None,
         }
     }
 
@@ -81,13 +158,17 @@ impl Serveur {
         if self.coupee == Some(nom.as_str()) {
             return None;
         }
-        let rendre = |statut: u16, v: Value| Recue {
+        let maintenant = self.maintenant;
+        let rendre = move |statut: u16, v: Value| Recue {
             statut,
-            date_ms: Some(self.maintenant),
+            date_ms: Some(maintenant),
             corps: v.to_string().into_bytes(),
         };
         if self.panne == Some(nom.as_str()) {
             return Some(rendre(500, json!({ "error": "panne" })));
+        }
+        if r.session {
+            self.sessions.insert(r.route.clone());
         }
         let j: Value = serde_json::from_slice(&corps).unwrap_or(Value::Null);
         let oct = |c: &str| unb64u(j[c].as_str().unwrap()).unwrap();
@@ -119,6 +200,8 @@ impl Serveur {
                 let f = Fiche {
                     ik: oct("ik"),
                     cle: oct("cle_demandes"),
+                    cert: oct("cert_cle"),
+                    boite: boite_demandes(&oct("s_boite").try_into().unwrap()),
                     jour_cle: j["jour_cle"].as_u64().unwrap(),
                     niveau: j["niveau"].as_str().unwrap().to_owned(),
                     code: j["code"].as_str().map(str::to_owned),
@@ -139,14 +222,165 @@ impl Serveur {
                 f.dernier = j["dernier_recours"].as_u64().unwrap();
                 json!({})
             }
+            (Methode::Get, "directory/token-keys") => {
+                let jour = (self.maintenant / JOUR_MS) as u32;
+                let mut cles = Vec::new();
+                // Clé du jour (la bonne), et celle du lendemain, inutilisable.
+                for (j, spki) in [(jour + 1, vec![1, 2, 3]), (jour, self.spki.clone())] {
+                    for (sorte, numero) in [("recherche", 1u8), ("demande", 2)] {
+                        let m = [
+                            b"shhgone/v1/cle-jetons",
+                            &[numero][..],
+                            &j.to_be_bytes(),
+                            &spki,
+                        ]
+                        .concat();
+                        let mut sig = self.cle.sign(&m).to_bytes();
+                        sig[0] ^= u8::from(self.sig_fausse);
+                        cles.push(json!({
+                            "jour": iso(j), "sorte": sorte, "spki": b64u(&spki), "sig": b64u(&sig),
+                        }));
+                    }
+                }
+                json!({ "v": 1, "emetteur": self.emetteur, "cles": cles })
+            }
+            (Methode::Post, "directory/tokens") => {
+                assert!(r.session);
+                let mut signer = |cle: &str, i: usize| -> Vec<String> {
+                    let l = j[cle].as_array().unwrap();
+                    self.emis[i] += l.len();
+                    let une = |d: &Value| {
+                        let d = unb64u(d.as_str().unwrap()).unwrap();
+                        let m = BlindMessage(d[3..].to_vec());
+                        let mut s = self.sk.blind_sign(m).unwrap().0;
+                        s[0] ^= u8::from(self.jetons_faux);
+                        b64u(&s)
+                    };
+                    l.iter().map(une).collect()
+                };
+                json!({ "recherche": signer("recherche", 0), "demande": signer("demande", 1) })
+            }
+            (Methode::Post, "directory/window") => {
+                assert!(!r.session);
+                if !self.depenser(&oct("jeton")) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                let id: [u8; 16] = [self.fenetres.len() as u8 + 1; 16];
+                let f = Fenetre {
+                    fin: self.maintenant + 120_000,
+                    suggestions: 60,
+                    recherches: 10,
+                };
+                self.fenetres.insert(id, f);
+                json!({ "fenetre": b64u(&id) })
+            }
+            (Methode::Post, "directory/search") => {
+                assert!(!r.session);
+                let ouverte = self.prendre(&oct("fenetre"), |f| &mut f.recherches);
+                if !ouverte {
+                    return Some(rendre(403, json!({ "error": "fenetre" })));
+                }
+                let code = j["code"].as_str();
+                let canon = cle_unicite(j["pseudo"].as_str().unwrap());
+                let f = self.fiches.iter().find(|(p, _)| cle_unicite(p) == canon);
+                let f = f.map(|(_, f)| f);
+                let visible = |f: &&Fiche| match f.niveau.as_str() {
+                    "trouvable" => code.is_none(),
+                    "code" => code.is_some() && f.code.as_deref() == code,
+                    _ => false,
+                };
+                f.filter(visible)
+                    .map_or(json!({ "trouve": false }), fiche_json)
+            }
+            (Methode::Post, "directory/suggest") => {
+                assert!(!r.session);
+                let ouverte = self.prendre(&oct("fenetre"), |f| &mut f.suggestions);
+                if !ouverte {
+                    return Some(rendre(403, json!({ "error": "fenetre" })));
+                }
+                let debut = j["debut"].as_str().unwrap();
+                let l = self.fiches.iter();
+                let l =
+                    l.filter(|(p, f)| f.niveau == "trouvable" && cle_unicite(p).starts_with(debut));
+                json!({ "pseudos": l.map(|(p, _)| p.clone()).collect::<Vec<_>>() })
+            }
+            (Methode::Post, route) if route.starts_with("requests/") && route.ends_with("/key") => {
+                assert!(!r.session);
+                if !self.depenser(&oct("jeton")) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                let boite = unb64u(&route[9..route.len() - 4]).unwrap();
+                let pseudo = match self.substitut {
+                    Some(p) => Some(p.to_owned()),
+                    None => {
+                        let mut l = self.fiches.iter();
+                        l.find(|(_, f)| f.boite[..] == boite[..])
+                            .map(|(p, _)| p.clone())
+                    }
+                };
+                match pseudo.and_then(|p| self.fiches.get_mut(&p)) {
+                    None => json!({ "trouve": false }),
+                    Some(f) => {
+                        let kp = if f.kps.len() > 1 {
+                            f.kps.remove(1)
+                        } else {
+                            f.kps[0].clone()
+                        };
+                        let mut v = fiche_json(f);
+                        v["kp"] = b64u(&kp).into();
+                        v
+                    }
+                }
+            }
             _ => panic!("requête inattendue : {nom}"),
         };
         Some(rendre(200, v))
     }
 
+    /// Jeton valable (clé du jour, émetteur du site) jamais dépensé.
+    fn depenser(&mut self, jeton: &[u8]) -> bool {
+        jetons::verifier(&self.spki, HOTE, jeton).is_ok() && self.depenses.insert(jeton.to_vec())
+    }
+
+    /// Une requête de la fenêtre `id` : ouverte, et son compte pas épuisé.
+    fn prendre(&mut self, id: &[u8], compte: impl Fn(&mut Fenetre) -> &mut u32) -> bool {
+        let maintenant = self.maintenant;
+        let f = <[u8; 16]>::try_from(id)
+            .ok()
+            .and_then(|id| self.fenetres.get_mut(&id));
+        let Some(f) = f.filter(|f| f.fin > maintenant) else {
+            return false;
+        };
+        let n = compte(f);
+        if *n == 0 {
+            return false;
+        }
+        *n -= 1;
+        true
+    }
+
+    fn compter(&self, nom: &str) -> usize {
+        self.journal.iter().filter(|x| *x == nom).count()
+    }
+
+    fn dernier_corps(&self) -> Value {
+        serde_json::from_slice(self.corps.last().unwrap()).unwrap()
+    }
+
     fn publies(&self) -> usize {
         self.journal.iter().filter(|x| *x == KPS).count()
     }
+}
+
+fn fiche_json(f: &Fiche) -> Value {
+    json!({
+        "trouve": true,
+        "ik": b64u(&f.ik),
+        "cle_demandes": b64u(&f.cle),
+        "jour_cle": f.jour_cle,
+        "cert_cle": b64u(&f.cert),
+        "boite": b64u(&f.boite),
+    })
 }
 
 fn copie(c: &Coffre) -> Coffre {
@@ -178,6 +412,15 @@ struct App {
     demande: u64,
     /// Trames `0x09` (fermer une boîte) parties.
     fermetures: usize,
+    /// Horloge monotone (ms).
+    horloge: u64,
+    reveil: Option<u64>,
+    /// Trames `0x05` (créer une boîte) parties.
+    creations: Vec<Vec<u8>>,
+    /// Fins des demandes des conversations.
+    conv_reponses: BTreeMap<u64, Result<(), conversations::Erreur>>,
+    trouves: BTreeMap<u64, Result<Option<Resultat>, Erreur>>,
+    suggestions: BTreeMap<u64, Result<Option<Vec<String>>, Erreur>>,
 }
 
 impl App {
@@ -189,6 +432,7 @@ impl App {
             pseudo: pseudo.to_owned(),
             compte: "empreinte-du-compte".to_owned(),
             enregistrements: Vec::new(),
+            hote: HOTE.to_owned(),
         });
         Self {
             pseudo,
@@ -202,6 +446,12 @@ impl App {
             resultats: BTreeMap::new(),
             demande: 0,
             fermetures: 0,
+            horloge: 0,
+            reveil: None,
+            creations: Vec::new(),
+            conv_reponses: BTreeMap::new(),
+            trouves: BTreeMap::new(),
+            suggestions: BTreeMap::new(),
         }
     }
 
@@ -225,7 +475,7 @@ impl App {
 
     fn cx(&self) -> Cx {
         Cx {
-            t: 0,
+            t: self.horloge,
             maintenant: self.t,
             alea: 0,
         }
@@ -296,9 +546,35 @@ impl App {
                 assert!(self.resultats.insert(demande, resultat).is_none());
                 return None;
             }
+            Action::Trouve { demande, resultat } => {
+                assert!(self.trouves.insert(demande, resultat).is_none());
+                return None;
+            }
+            Action::Suggestions { demande, resultat } => {
+                assert!(self.suggestions.insert(demande, resultat).is_none());
+                return None;
+            }
+            Action::Reveiller { a } => {
+                self.reveil = Some(a);
+                return None;
+            }
             Action::Conversations(a) => {
                 use conversations::{Action as A, Evenement as E};
                 Evenement::Conversations(match a {
+                    A::Jeton { .. } | A::Blocages { .. } => panic!("action tenue par les contacts"),
+                    A::Coffre { ecriture, .. } => E::CoffreEcrit { ecriture, ok: true },
+                    A::Ranger { ecriture, .. } => {
+                        let issue = shhdrop_messagerie::Issue::Ok;
+                        E::Range { ecriture, issue }
+                    }
+                    A::Envoyer { octets, .. } if octets[0] == 0x05 => {
+                        self.creations.push(octets);
+                        return None;
+                    }
+                    A::Reponse { demande, resultat } => {
+                        self.conv_reponses.insert(demande, resultat.map(|_| ()));
+                        return None;
+                    }
                     A::Connecter { connexion } => E::Ouverte { connexion },
                     A::Envoyer { connexion, octets } if octets[0] == 0x09 => {
                         self.fermetures += 1;
@@ -354,6 +630,76 @@ impl App {
         self.resultats
             .remove(&demande)
             .expect("inscription sans réponse")
+    }
+
+    fn envoyer(&mut self, e: Evenement) -> Vec<Action> {
+        let cx = self.cx();
+        self.m.traiter(&cx, e)
+    }
+
+    fn lancer_recherche(&mut self, pseudo: &str, code: Option<&str>) -> (u64, Vec<Action>) {
+        self.demande += 1;
+        let e = Evenement::Chercher {
+            demande: self.demande,
+            pseudo: pseudo.to_owned(),
+            code: code.map(str::to_owned),
+        };
+        (self.demande, self.envoyer(e))
+    }
+
+    fn chercher_code(
+        &mut self,
+        srv: &mut Serveur,
+        pseudo: &str,
+        code: Option<&str>,
+    ) -> Result<Option<Resultat>, Erreur> {
+        let (demande, actions) = self.lancer_recherche(pseudo, code);
+        self.derouler(srv, actions);
+        self.trouves
+            .remove(&demande)
+            .expect("recherche sans réponse")
+    }
+
+    fn chercher(&mut self, srv: &mut Serveur, pseudo: &str) -> Result<Option<Resultat>, Erreur> {
+        self.chercher_code(srv, pseudo, None)
+    }
+
+    fn chercher_qr(&mut self, srv: &mut Serveur, texte: &str) -> Result<Option<Resultat>, Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let texte = Zeroizing::new(texte.to_owned());
+        let actions = self.envoyer(Evenement::ChercherQr { demande, texte });
+        self.derouler(srv, actions);
+        self.trouves.remove(&demande).expect("QR sans réponse")
+    }
+
+    /// Frappe de `debut` : la demande, le réveil pas encore sonné.
+    fn frapper(&mut self, srv: &mut Serveur, debut: &str) -> u64 {
+        self.demande += 1;
+        let demande = self.demande;
+        let debut = debut.to_owned();
+        let actions = self.envoyer(Evenement::Suggerer { demande, debut });
+        self.derouler(srv, actions);
+        demande
+    }
+
+    /// Le temps passe ; le réveil sonne s'il est dû.
+    fn attendre(&mut self, srv: &mut Serveur, ms: u64) {
+        self.horloge += ms;
+        if self.reveil.is_some_and(|a| a <= self.horloge) {
+            self.reveil = None;
+            let actions = self.envoyer(Evenement::Heure);
+            self.derouler(srv, actions);
+        }
+    }
+
+    /// Frappe, puis 300 ms sans frappe.
+    fn suggerer(&mut self, srv: &mut Serveur, debut: &str) -> Result<Option<Vec<String>>, Erreur> {
+        let demande = self.frapper(srv, debut);
+        self.attendre(srv, 300);
+        self.suggestions
+            .remove(&demande)
+            .expect("suggestion sans réponse")
     }
 
     fn trouvable(&mut self, srv: &mut Serveur) -> Result<(), Erreur> {
@@ -879,4 +1225,549 @@ fn blocages_dans_l_enregistrement_de_l_appareil() {
     assert_eq!(c.fermetures, 1);
     v.as_object_mut().unwrap().remove("blocages");
     assert_eq!(c.etat(), v);
+}
+
+// ------------------------------------------------------------ part 3 : jetons, recherche, QR
+
+fn ik_de(r: Result<Option<Resultat>, Erreur>) -> Option<Vec<u8>> {
+    r.unwrap().map(|x| x.fiche.ik.to_vec())
+}
+
+#[test]
+fn code_a_4_chiffres_exactement_avant_tout_envoi() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::neuve("alice");
+    let faux = [
+        Some("123"),
+        Some("12345"),
+        Some("12a4"),
+        Some("١٢٣٤"),
+        Some(""),
+        None,
+    ];
+    for code in faux {
+        assert_eq!(
+            a.inscrire(&mut srv, Niveau::Code, code),
+            Err(Erreur::CodeInvalide)
+        );
+    }
+    // Un code sans le niveau « code » : refusé aussi.
+    assert_eq!(
+        a.inscrire(&mut srv, Niveau::Trouvable, Some("1234")),
+        Err(Erreur::CodeInvalide)
+    );
+    assert!(srv.journal.is_empty() && a.coffre.identite.is_none());
+    assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    assert_eq!(srv.fiches["alice"].code.as_deref(), Some("0427"));
+}
+
+#[test]
+fn le_code_ne_part_que_s_il_a_ete_saisi_trouvable_cherche_avec_un_code_absent_code_trouve_avec_le_bon_code_seulement()
+ {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    App::compte(&mut srv, "bob");
+    let mut c = App::neuve("chloe");
+    assert_eq!(c.inscrire(&mut srv, Niveau::Code, Some("1234")), Ok(()));
+    let r = a.chercher(&mut srv, "Bob").unwrap().unwrap();
+    assert_eq!(r.pseudo.as_deref(), Some("Bob"));
+    assert!(r.fiche.kp.is_none() && r.secret_qr.is_none());
+    let f = &srv.fiches["bob"];
+    assert_eq!(
+        (r.fiche.ik.to_vec(), r.fiche.boite),
+        (f.ik.clone(), f.boite)
+    );
+    assert_eq!((r.fiche.cle_demandes, r.fiche.jour), (f.cle.clone(), JOUR));
+    assert!(srv.dernier_corps().get("code").is_none());
+    assert!(
+        a.chercher_code(&mut srv, "bob", Some(""))
+            .unwrap()
+            .is_some()
+    );
+    assert!(srv.dernier_corps().get("code").is_none());
+    assert!(
+        a.chercher_code(&mut srv, "bob", Some("1234"))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(srv.dernier_corps()["code"], "1234");
+    assert!(a.chercher(&mut srv, "chloe").unwrap().is_none());
+    assert!(
+        a.chercher_code(&mut srv, "chloe", Some("9999"))
+            .unwrap()
+            .is_none()
+    );
+    let r = a.chercher_code(&mut srv, "chloe", Some("1234"));
+    assert_eq!(ik_de(r), Some(srv.fiches["chloe"].ik.clone()));
+    assert!(a.chercher(&mut srv, "personne").unwrap().is_none());
+}
+
+#[test]
+fn recherche_sans_session_jetons_emis_avec_la_session_seulement() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    a.chercher(&mut srv, "alice").unwrap();
+    let attendu = [
+        "directory/entry",
+        "directory/keypackages",
+        "directory/tokens",
+    ];
+    assert_eq!(
+        srv.sessions.iter().map(String::as_str).collect::<Vec<_>>(),
+        attendu
+    );
+    // Sans inscription dans cette page : la recherche marche tout de même.
+    let mut b = App::neuve("bob");
+    assert!(b.chercher(&mut srv, "alice").unwrap().is_some());
+}
+
+#[test]
+fn cle_de_jetons_mal_signee_refusee_aucun_jeton_demande() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    srv.sig_fausse = true;
+    let e = shhdrop_salon::Error::CleJetonsInvalide;
+    assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Moteur(e)));
+    assert_eq!(srv.compter(JETONS), 0);
+    srv.sig_fausse = false;
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+}
+
+#[test]
+fn reserve_vide_recherches_simultanees_un_seul_remplissage() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut actions = Vec::new();
+    let mut demandes = Vec::new();
+    for _ in 0..3 {
+        let (d, l) = a.lancer_recherche("alice", None);
+        demandes.push(d);
+        actions.extend(l);
+    }
+    a.derouler(&mut srv, actions);
+    for d in demandes {
+        assert!(a.trouves.remove(&d).unwrap().unwrap().is_some());
+    }
+    assert_eq!(srv.compter(JETONS), 1);
+    assert_eq!(srv.compter(FENETRE), 1);
+    // 5 jetons de recherche par lot, aucun de demande ; un seul dépensé.
+    assert_eq!((srv.emis, srv.depenses.len()), ([5, 0], 1));
+}
+
+#[test]
+fn une_recherche_complete_un_jeton() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    App::compte(&mut srv, "albertus");
+    let avant = srv.depenses.len();
+    for i in 3..=8 {
+        let r = a.suggerer(&mut srv, &"albertus"[..i]);
+        assert_eq!(r, Ok(Some(vec!["albertus".to_owned()])));
+    }
+    let r = a.chercher(&mut srv, "albertus");
+    assert_eq!(ik_de(r), Some(srv.fiches["albertus"].ik.clone()));
+    assert_eq!(srv.depenses.len() - avant, 1);
+    assert_eq!(srv.compter(FENETRE), 1);
+    // La fiche ne porte pas de KeyPackage : aucun n'est pris.
+    assert_eq!(srv.fiches["albertus"].kps.len(), 20);
+}
+
+#[test]
+fn fenetre_expiree_rouverte_sans_erreur() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    App::compte(&mut srv, "albert");
+    let albert = Ok(Some(vec!["albert".to_owned()]));
+    assert_eq!(a.suggerer(&mut srv, "alb"), albert);
+    let avant = srv.depenses.len();
+    srv.maintenant += 120_000;
+    assert_eq!(a.suggerer(&mut srv, "albe"), albert);
+    assert!(a.chercher(&mut srv, "albert").unwrap().is_some());
+    assert_eq!(srv.depenses.len() - avant, 1);
+    // Épuisée (10 recherches) : de même.
+    for _ in 0..10 {
+        assert!(a.chercher(&mut srv, "albert").unwrap().is_some());
+    }
+    assert_eq!(srv.depenses.len() - avant, 2);
+}
+
+/// Fenêtre refusée encore après avoir été rouverte : l'erreur est rendue, pas de boucle.
+#[test]
+fn fenetre_rouverte_une_seule_fois() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    // Le serveur ne garde plus aucune fenêtre ouverte.
+    srv.maintenant += 120_000;
+    let n = srv.journal.len();
+    let fige = srv.maintenant;
+    let (demande, actions) = a.lancer_recherche("alice", None);
+    let mut file = actions;
+    while a.trouves.is_empty() {
+        let x = file.remove(0);
+        // Chaque fenêtre neuve est échue aussitôt.
+        if matches!(&x, Action::Requete { quoi, .. } if quoi.route == "directory/search") {
+            srv.maintenant += 120_000;
+        }
+        file.extend(
+            a.executer(&mut srv, x)
+                .map(|e| a.envoyer(e))
+                .unwrap_or_default(),
+        );
+    }
+    assert!(srv.maintenant > fige);
+    assert_eq!(
+        a.trouves.remove(&demande).unwrap().err(),
+        Some(refus(403, "fenetre"))
+    );
+    assert_eq!(srv.journal[n..], [RECHERCHE, FENETRE, RECHERCHE]);
+    // La suivante en ouvre une autre.
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+}
+
+#[test]
+fn suggestions_300_ms_apres_la_frappe_une_requete_par_rafale_rien_sous_3_caracteres() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    App::compte(&mut srv, "albert");
+    App::neuve("alban")
+        .inscrire(&mut srv, Niveau::Introuvable, None)
+        .unwrap();
+    assert_eq!(a.suggerer(&mut srv, "al"), Ok(Some(Vec::new())));
+    assert_eq!(a.reveil, None);
+    let alb = a.frapper(&mut srv, "alb");
+    a.attendre(&mut srv, 100);
+    let albe = a.frapper(&mut srv, "albe");
+    // Remplacée par la frappe suivante.
+    assert_eq!(a.suggestions.remove(&alb), Some(Ok(None)));
+    a.attendre(&mut srv, 299);
+    // Un réveil trop tôt (celui de la frappe remplacée) ne fait rien partir.
+    assert!(a.envoyer(Evenement::Heure).is_empty());
+    assert!(a.suggestions.is_empty());
+    assert_eq!(srv.compter(SUGGESTION), 0);
+    a.attendre(&mut srv, 1);
+    assert_eq!(
+        a.suggestions.remove(&albe),
+        Some(Ok(Some(vec!["albert".to_owned()])))
+    );
+    assert_eq!(srv.compter(SUGGESTION), 1);
+    // Forme canonique : majuscules et accents retirés avant l'envoi.
+    assert_eq!(
+        a.suggerer(&mut srv, "ALB"),
+        Ok(Some(vec!["albert".to_owned()]))
+    );
+    assert_eq!(srv.dernier_corps()["debut"], "alb");
+    // Hors de l'alphabet du serveur, ou plus de 48 caractères : rien ne part.
+    let n = srv.journal.len();
+    assert_eq!(a.suggerer(&mut srv, "al中"), Ok(Some(Vec::new())));
+    assert_eq!(a.suggerer(&mut srv, &"a".repeat(49)), Ok(Some(Vec::new())));
+    assert_eq!(srv.journal.len(), n);
+    // Une frappe trop courte remplace aussi celle qui attendait.
+    let alb = a.frapper(&mut srv, "alb");
+    assert_eq!(a.suggerer(&mut srv, "al"), Ok(Some(Vec::new())));
+    assert_eq!(a.suggestions.remove(&alb), Some(Ok(None)));
+    assert_eq!(srv.journal.len(), n);
+}
+
+#[test]
+fn emetteur_des_jetons_autre_que_l_hote_du_site_refuse_aucun_jeton_demande() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    srv.emetteur = "ailleurs.test";
+    assert_eq!(a.chercher(&mut srv, "bob").err(), Some(INVALIDE));
+    assert_eq!(srv.compter(JETONS), 0);
+}
+
+#[test]
+fn jeton_refuse_la_reserve_est_jetee_de_nouveaux_jetons_sont_demandes() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    // Le serveur refuse le premier jeton présenté (il le tient pour déjà dépensé).
+    let (demande, actions) = a.lancer_recherche("bob", None);
+    let mut file = actions;
+    while a.trouves.is_empty() {
+        let x = file.remove(0);
+        if let Action::Requete { quoi, .. } = &x
+            && quoi.route == "directory/window"
+            && let Corps::Json(o) = &quoi.corps
+        {
+            let j: Value = serde_json::from_slice(o).unwrap();
+            srv.depenses
+                .insert(unb64u(j["jeton"].as_str().unwrap()).unwrap());
+        }
+        file.extend(
+            a.executer(&mut srv, x)
+                .map(|e| a.envoyer(e))
+                .unwrap_or_default(),
+        );
+    }
+    assert_eq!(
+        a.trouves.remove(&demande).unwrap().err(),
+        Some(refus(403, "jeton"))
+    );
+    assert_eq!(srv.compter(JETONS), 1);
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
+    assert_eq!(srv.compter(JETONS), 2);
+    // Sans refus, la réserve sert jusqu'au bout : 5 fenêtres par lot.
+    for _ in 0..4 {
+        srv.maintenant += 120_000;
+        assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
+    }
+    assert_eq!(srv.compter(JETONS), 2);
+    srv.maintenant += 120_000;
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
+    assert_eq!(srv.compter(JETONS), 3);
+}
+
+/// Propriétés des jetons : chacun se vérifie avec la clé publique du jour (le faux serveur le
+/// fait à chaque dépense), aucun n'est présenté deux fois, et aucune demande de jeton ne porte ce
+/// qui sera présenté (nonce, authentificateur).
+#[test]
+fn jetons_verifies_par_la_cle_publique_jamais_rejoues_ni_reliables() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let qr = b.m.mon_qr().unwrap();
+    for _ in 0..7 {
+        srv.maintenant += 120_000;
+        assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+        assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+    }
+    assert_eq!(srv.depenses.len(), 14);
+    assert_eq!(srv.emis, [10, 9]);
+    let requetes = srv.journal.iter().filter(|x| x.contains(' '));
+    let emissions = requetes.zip(&srv.corps).filter(|x| x.0 == JETONS);
+    let emissions: Vec<_> = emissions.map(|x| x.1).collect();
+    assert_eq!(emissions.len(), 5);
+    for j in &srv.depenses {
+        assert_eq!(j.len(), jetons::JETON_LEN);
+        assert_eq!(jetons::verifier(&srv.spki, HOTE, j), Ok(()));
+        for corps in &emissions {
+            let demandes: Value = serde_json::from_slice(corps).unwrap();
+            for d in ["recherche", "demande"]
+                .iter()
+                .flat_map(|s| demandes[s].as_array().unwrap())
+            {
+                let d = unb64u(d.as_str().unwrap()).unwrap();
+                assert_eq!(d.len(), jetons::REQUETE_LEN);
+                assert!(!contient(&d, &j[2..34]) && !contient(&d, &j[98..130]));
+            }
+        }
+    }
+}
+
+/// Signatures aveugles fausses : aucun jeton n'entre dans la réserve.
+#[test]
+fn signatures_aveugles_fausses_refusees() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    srv.jetons_faux = true;
+    assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Jeton));
+    assert_eq!((srv.compter(FENETRE), srv.depenses.len()), (0, 0));
+    srv.jetons_faux = false;
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    assert_eq!(srv.compter(JETONS), 2);
+}
+
+/// Réseau coupé à chaque requête d'une recherche : erreur rendue, la suivante reprend.
+#[test]
+fn reseau_coupe_a_chaque_etape_d_une_recherche() {
+    for (route, lots) in [(CLES_JETONS, 1), (JETONS, 2), (FENETRE, 1), (RECHERCHE, 1)] {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        srv.coupee = Some(route);
+        assert_eq!(
+            a.chercher(&mut srv, "alice").err(),
+            Some(Erreur::Reseau),
+            "{route}"
+        );
+        assert_eq!(srv.compter(route), 1, "{route}");
+        srv.coupee = None;
+        assert!(a.chercher(&mut srv, "alice").unwrap().is_some(), "{route}");
+        assert_eq!(srv.compter(JETONS), lots, "{route}");
+    }
+    // Clé de l'annuaire jamais lue dans cette page : demandée d'abord, redemandée après l'échec.
+    let mut srv = Serveur::nouveau();
+    let mut a = App::neuve("alice");
+    srv.coupee = Some(CLE);
+    assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Reseau));
+    srv.coupee = None;
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_none());
+    assert_eq!(
+        srv.journal,
+        [CLE, CLE, CLES_JETONS, JETONS, FENETRE, RECHERCHE]
+    );
+}
+
+#[test]
+fn qr_du_compte_et_fiche_du_qr_scanne() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::neuve("bob");
+    assert_eq!(b.m.mon_qr().err(), Some(Erreur::IdentiteAbsente));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
+    let qr = b.m.mon_qr().unwrap();
+    let q = lire_invitation_qr(&qr).unwrap();
+    let c = &b.coffre;
+    assert_eq!(q.ik, b.ik());
+    assert_eq!(q.boite, boite_demandes(c.boite.as_ref().unwrap()));
+    assert_eq!(Some(&q.secret), c.qr.as_deref());
+    let publies = srv.fiches["bob"].kps.clone();
+    let r = a.chercher_qr(&mut srv, &qr).unwrap().unwrap();
+    assert_eq!((r.fiche.ik, r.fiche.boite), (q.ik, q.boite));
+    assert_eq!(r.secret_qr.as_deref(), Some(&q.secret));
+    assert_eq!(r.pseudo, None);
+    // Un KeyPackage ordinaire pris au scan, contre un jeton de demande (3 par lot).
+    assert_eq!(r.fiche.kp.as_ref(), Some(&publies[1]));
+    assert_eq!(srv.fiches["bob"].kps.len(), 19);
+    assert_eq!((srv.emis, srv.depenses.len()), ([5, 3], 2));
+    assert_eq!(srv.compter(FENETRE), 1);
+    // Le secret du QR ne part jamais.
+    for corps in &srv.corps {
+        assert!(!contient(corps, b64u(&q.secret).as_bytes()));
+    }
+    // Compte disparu : personne.
+    srv.fiches.remove("bob");
+    assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_none());
+    // Texte qui n'est pas une invitation : rien ne part.
+    let n = srv.journal.len();
+    let e = shhdrop_salon::Error::InvitationInvalide;
+    assert_eq!(
+        a.chercher_qr(&mut srv, "shg1:AAAA").err(),
+        Some(Erreur::Moteur(e))
+    );
+    assert_eq!(srv.journal.len(), n);
+}
+
+#[test]
+fn ik_rendue_par_le_serveur_autre_que_celle_du_qr_refusee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    App::compte(&mut srv, "eve");
+    // Même boîte, autre `ik`.
+    let qr = b.m.mon_qr().unwrap();
+    let q = lire_invitation_qr(&qr).unwrap();
+    srv.fiches.get_mut("eve").unwrap().boite = q.boite;
+    srv.substitut = Some("eve");
+    assert_eq!(
+        a.chercher_qr(&mut srv, &qr).err(),
+        Some(Erreur::IkDifferente)
+    );
+    // Même `ik`, autre boîte : refusée aussi.
+    let eve = srv.fiches.get_mut("eve").unwrap();
+    (eve.ik, eve.boite) = (q.ik.to_vec(), [9; 16]);
+    assert_eq!(
+        a.chercher_qr(&mut srv, &qr).err(),
+        Some(Erreur::IkDifferente)
+    );
+}
+
+/// Jeton de demande refusé pour un QR : la réserve de demande est jetée, pas celle de recherche.
+#[test]
+fn jeton_de_demande_refuse_reserve_jetee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let qr = b.m.mon_qr().unwrap();
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+    assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+    // Le serveur change de clé de jetons : tout jeton déjà émis est refusé.
+    let spki = std::mem::replace(&mut srv.spki, vec![0]);
+    assert_eq!(
+        a.chercher_qr(&mut srv, &qr).err(),
+        Some(refus(403, "jeton"))
+    );
+    srv.spki = spki;
+    assert_eq!(srv.emis, [5, 3]);
+    assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+    assert_eq!(srv.emis, [5, 6]);
+    srv.maintenant += 120_000;
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+    assert_eq!(srv.emis, [5, 6]);
+}
+
+/// Fermée pendant des recherches : celle en cours, celles en file et la frappe en attente sont
+/// refusées ; la réponse qui arrive ensuite ne fait rien partir.
+#[test]
+fn fermer_pendant_des_recherches() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let (d1, actions) = a.lancer_recherche("alice", None);
+    let (d2, rien) = a.lancer_recherche("bob", None);
+    assert!(rien.is_empty());
+    let d3 = a.frapper(&mut srv, "ali");
+    let fin = a.envoyer(Evenement::Fermer);
+    a.derouler(&mut srv, fin);
+    for d in [d1, d2] {
+        assert_eq!(a.trouves.remove(&d).unwrap().err(), Some(Erreur::Ferme));
+    }
+    assert_eq!(a.suggestions.remove(&d3), Some(Err(Erreur::Ferme)));
+    let n = srv.journal.len();
+    a.derouler(&mut srv, actions);
+    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+    a.attendre(&mut srv, 300);
+    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+    // Ensuite : tout est refusé, rien ne part.
+    assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Ferme));
+    let d = a.frapper(&mut srv, "ali");
+    assert_eq!(a.suggestions.remove(&d), Some(Err(Erreur::Ferme)));
+    assert_eq!(a.reveil, None);
+    assert_eq!(
+        a.chercher_qr(&mut srv, "shg1:AAAA").err(),
+        Some(Erreur::Ferme)
+    );
+    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+}
+
+/// Le jeton qu'une création de conversation demande vient de la réserve des contacts (3 jetons de
+/// demande par lot) ; sans jeton (annuaire injoignable), la création est refusée.
+#[test]
+fn jeton_d_une_creation_pris_dans_la_reserve() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
+    let nous = IdentiteCompte::importer(&nous).unwrap();
+    let kp = &srv.fiches["bob"].kps[1];
+    let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
+    let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
+        demande: 7,
+        conversation: Box::new(c),
+        qr: false,
+        pseudo: "bob".into(),
+    }));
+    a.derouler(&mut srv, actions);
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([0, 3], 1));
+    let [trame] = &a.creations[..] else {
+        panic!("une création attendue");
+    };
+    // Trame 0x05 : id (16), écriture (32), lecteurs (1 + 2 × 32), longueur (2), jeton.
+    assert_eq!(jetons::verifier(&srv.spki, HOTE, &trame[116..]), Ok(()));
+    assert!(a.conv_reponses.is_empty());
+}
+
+#[test]
+fn creation_sans_jeton_refusee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
+    let nous = IdentiteCompte::importer(&nous).unwrap();
+    let kp = &srv.fiches["bob"].kps[1];
+    let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
+    srv.coupee = Some(CLES_JETONS);
+    let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
+        demande: 7,
+        conversation: Box::new(c),
+        qr: false,
+        pseudo: "bob".into(),
+    }));
+    a.derouler(&mut srv, actions);
+    assert!(a.creations.is_empty());
+    assert_eq!(
+        a.conv_reponses.remove(&7),
+        Some(Err(conversations::Erreur::Refuse))
+    );
 }

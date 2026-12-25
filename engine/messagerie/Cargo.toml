@@ -12,7 +12,9 @@ publish.workspace = true
 # tranches suivantes (boîte d'envoi, conversations) en prendront MLS, les trames et le point.
 shhdrop-salon = { path = "../salon" }
 # base64url strict de l'état gardé (une seule définition, celle du moteur) ; déjà compilée.
-shhdrop-core = { path = "../core" }
+# Depuis les contacts : fonction « jetons » (jetons anonymes de l'annuaire, RSA aveugle, bibliothèque
+# épinglée `blind-rsa-signatures` autorisée par les règles pour le moteur des apps).
+shhdrop-core = { path = "../core", features = ["jetons"] }
 # Secrets de l'état gardé (identité, état MLS, clair des envois) effacés de la mémoire quand ils
 # sont lâchés. Aucune crate nouvelle : même ligne que shhdrop-core et shhdrop-salon.
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
@@ -24,3 +26,6 @@ serde_json = "1"
 # Tests seulement : le faux annuaire de `tests/contacts.rs` signe les entrées (Ed25519) comme le
 # serveur. Aucune crate nouvelle : même version épinglée que shhdrop-salon, déjà dans l'arbre.
 ed25519-dalek = { version = "=3.0.0", default-features = false }
+# Tests seulement : le faux annuaire signe les demandes de jetons comme le serveur. Même version
+# épinglée que shhdrop-core.
+blind-rsa-signatures = { version = "=0.19.0", default-features = false }
