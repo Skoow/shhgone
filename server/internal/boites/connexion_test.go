@@ -554,10 +554,22 @@ func TestDemandesDeLAdresse(t *testing.T) {
 	}
 	c.recevoirTrames(t, id, 0, true)
 	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(1)))
-	if m := c.lire(t); m[0] != EnrAccuse {
-		t.Fatalf("%x", m)
+	// Accusé et trame du dépôt : une fois chacun, dans un ordre libre (la trame est dans la file
+	// dès le dépôt, l'accusé mis ensuite par le lecteur : l'écrivain peut passer entre les deux).
+	var accuses, rangs int
+	for range 2 {
+		switch m := c.lire(t); {
+		case bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)):
+			accuses++
+		case m[0] == EnrTrame && bytes.Equal(m[1:17], id[:]) && binary.BigEndian.Uint64(m[17:25]) == 1:
+			rangs++
+		default:
+			t.Fatalf("%x", m[:min(len(m), 25)])
+		}
 	}
-	c.recevoirTrames(t, id, 1, false)
+	if accuses != 1 || rangs != 1 {
+		t.Fatal(accuses, rangs)
+	}
 	c.envoyer(t, msgDeposer([16]byte{2}, e, trames(1)))
 	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{2}, RefusLimite)) {
 		t.Fatalf("%x", m)

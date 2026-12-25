@@ -29,7 +29,8 @@ import (
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
-//   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
+//   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt ; avant ou après les 0x81 de
+//     ce dépôt si la connexion est abonnée à la boîte) ;
 //   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x09 (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
