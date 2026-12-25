@@ -1,0 +1,775 @@
+//! Les deux coffres du compte (conception compte §21.2, §21.5, §37.2), portés de
+//! `web/src/account/vaults.ts` : forme du coffre scellé et contenu (JSON strict `v: 1`). Forme
+//! prouvée par `engine/vectors/compte-v3.json`, sections `coffre_prive` et `coffre_profil`.
+//!
+//! Rien n'est chiffré ici : la clé et AES-256-GCM restent à l'app. Pour écrire un coffre, l'app :
+//! 1. prend le JSON ([`Prive::en_json`], [`Profil::en_json`]) et son clair bourré ([`clair`]) ;
+//! 2. tire 12 octets d'aléa du système (le nonce) ;
+//! 3. chiffre le clair en AES-256-GCM, étiquette de 16 octets, avec la clé du coffre
+//!    (`shhdrop_core::compte::cle_prive` ou `cle_profil`, tirées de `K_compte`) et les données
+//!    authentifiées de [`donnees_authentifiees`] ;
+//! 4. assemble le coffre : [`sceller`] (chiffré suivi de l'étiquette).
+//!
+//! Pour le lire : [`decouper`] (avec le numéro de version annoncé par le serveur), déchiffrement
+//! avec les mêmes données authentifiées, [`json_du_clair`], puis [`Prive::de_json`] ou
+//! [`Profil::de_json`]. Une étiquette fausse se traite comme [`Erreur::Illisible`].
+//!
+//! Coffre scellé : « SHH-ACCT1 » (privé) ou « SHH-PROF1 » (profil) (9) ‖ version (8,
+//! gros-boutiste) ‖ nonce (12) ‖ chiffré ‖ étiquette (16) ; données authentifiées : en-tête ‖ `h`
+//! ‖ version ; clair : longueur (4) ‖ JSON ‖ zéros, au plus petit palier qui le contient.
+
+use crate::Secret;
+use crate::annuaire::Niveau;
+use crate::regles::Ik;
+use serde_json::value::RawValue;
+use shhdrop_core::encoding::{b64u, unb64u};
+use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroizing;
+
+/// Tailles du clair : 4, 16, 64 ou 256 Kio.
+pub const PALIERS: [usize; 4] = [4096, 16384, 65536, 262144];
+/// Photo de profil : 64 Ko au plus.
+pub const PHOTO_MAX: usize = 65536;
+/// Plus grand numéro de version : le plus grand entier que le site lit sans perte.
+pub const VERSION_MAX: u64 = (1 << 53) - 1;
+/// Délais du verrou d'ouverture, en millisecondes.
+pub const DELAIS_VERROU: [u32; 5] = [0, 60_000, 300_000, 900_000, 3_600_000];
+
+const ENTETE: usize = 17;
+const NONCE: usize = 12;
+const ETIQUETTE: usize = 16;
+const JSON_MAX: usize = PALIERS[3] - 4;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sorte {
+    Profil,
+    Prive,
+}
+
+impl Sorte {
+    fn magie(self) -> &'static [u8; 9] {
+        match self {
+            Sorte::Profil => b"SHH-PROF1",
+            Sorte::Prive => b"SHH-ACCT1",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Erreur {
+    /// Coffre d'une autre forme, d'une autre sorte, d'une autre version que celle annoncée, ou
+    /// contenu refusé par la lecture stricte.
+    Illisible,
+    /// `v` inconnu : format plus récent, ni lu ni réécrit.
+    Version,
+    /// Le JSON ne tient pas dans 256 Kio.
+    TropGrand,
+    /// Contenu à écrire refusé (doublon, taille, forme).
+    Invalide,
+    /// Numéro de version au-delà de [`VERSION_MAX`].
+    NumeroInvalide,
+    /// Photo de plus de [`PHOTO_MAX`] octets.
+    PhotoTropGrande,
+}
+
+use Erreur::{Illisible, Invalide};
+
+// ------------------------------------------------------------ coffre scellé
+
+fn numero(version: u64) -> Result<[u8; 8], Erreur> {
+    if version > VERSION_MAX {
+        return Err(Erreur::NumeroInvalide);
+    }
+    Ok(version.to_be_bytes())
+}
+
+/// Clair à chiffrer : longueur ‖ JSON ‖ zéros, au plus petit palier.
+pub fn clair(json: &[u8]) -> Result<Zeroizing<Vec<u8>>, Erreur> {
+    let palier = PALIERS.into_iter().find(|p| 4 + json.len() <= *p);
+    let palier = palier.ok_or(Erreur::TropGrand)?;
+    let mut c = Zeroizing::new(Vec::with_capacity(palier));
+    c.extend_from_slice(&(json.len() as u32).to_be_bytes());
+    c.extend_from_slice(json);
+    c.resize(palier, 0);
+    Ok(c)
+}
+
+/// Données authentifiées du chiffrement : en-tête ‖ `h` (identifiant du compte) ‖ version.
+pub fn donnees_authentifiees(sorte: Sorte, h: &[u8; 16], version: u64) -> Result<[u8; 33], Erreur> {
+    let mut ad = [0; 33];
+    ad[..9].copy_from_slice(sorte.magie());
+    ad[9..25].copy_from_slice(h);
+    ad[25..].copy_from_slice(&numero(version)?);
+    Ok(ad)
+}
+
+/// Coffre scellé ; `chiffre` : chiffré du clair suivi de l'étiquette.
+pub fn sceller(
+    sorte: Sorte,
+    version: u64,
+    nonce: &[u8; NONCE],
+    chiffre: &[u8],
+) -> Result<Vec<u8>, Erreur> {
+    if !PALIERS.iter().any(|p| chiffre.len() == p + ETIQUETTE) {
+        return Err(Invalide);
+    }
+    Ok([&sorte.magie()[..], &numero(version)?, nonce, chiffre].concat())
+}
+
+/// Nonce et chiffré (étiquette comprise) d'un coffre qui porte exactement `version`, celle que le
+/// serveur annonce.
+pub fn decouper(sorte: Sorte, blob: &[u8], version: u64) -> Result<([u8; NONCE], &[u8]), Erreur> {
+    let taille = |p: &usize| blob.len() == p + ENTETE + NONCE + ETIQUETTE;
+    let attendu = [&sorte.magie()[..], &numero(version)?].concat();
+    if !PALIERS.iter().any(taille) || blob[..ENTETE] != attendu[..] {
+        return Err(Illisible);
+    }
+    let (nonce, chiffre) = blob[ENTETE..].split_at(NONCE);
+    Ok((nonce.try_into().map_err(|_| Illisible)?, chiffre))
+}
+
+/// JSON d'un clair déchiffré.
+pub fn json_du_clair(clair: &[u8]) -> Result<Zeroizing<Vec<u8>>, Erreur> {
+    if !PALIERS.contains(&clair.len()) {
+        return Err(Illisible);
+    }
+    let (n, reste) = clair.split_at(4);
+    let n = u32::from_be_bytes(n.try_into().map_err(|_| Illisible)?) as usize;
+    if n > reste.len() || reste[n..].iter().any(|x| *x != 0) {
+        return Err(Illisible);
+    }
+    Ok(Zeroizing::new(reste[..n].to_vec()))
+}
+
+// ------------------------------------------------------------ lecture et écriture du JSON
+
+type Objet<'a> = BTreeMap<String, &'a RawValue>;
+
+fn objet(s: &str) -> Option<Objet<'_>> {
+    serde_json::from_str(s).ok()
+}
+
+fn tableau(v: &RawValue) -> Option<Vec<&RawValue>> {
+    serde_json::from_str(v.get()).ok()
+}
+
+/// Texte sans échappement, lu sans copie (les secrets en hex n'en ont jamais).
+fn texte(v: &RawValue) -> Option<&str> {
+    serde_json::from_str(v.get()).ok()
+}
+
+fn chaine(v: &RawValue) -> Option<String> {
+    serde_json::from_str(v.get()).ok()
+}
+
+fn booleen(v: &RawValue) -> Option<bool> {
+    serde_json::from_str(v.get()).ok()
+}
+
+fn nombre(v: &RawValue) -> Option<f64> {
+    serde_json::from_str(v.get()).ok()
+}
+
+/// Objet racine d'un coffre `v: 1`.
+fn racine(json: &[u8]) -> Result<Objet<'_>, Erreur> {
+    let o = std::str::from_utf8(json).ok().and_then(objet);
+    let o = o.ok_or(Illisible)?;
+    match o.get("v").and_then(|v| nombre(v)) {
+        Some(1.0) => Ok(o),
+        Some(v) if v.fract() == 0.0 && v.abs() <= VERSION_MAX as f64 => Err(Erreur::Version),
+        _ => Err(Illisible),
+    }
+}
+
+/// Hex minuscule seulement, de la taille de `sortie` exactement.
+fn de_hex(s: &str, sortie: &mut [u8]) -> bool {
+    let chiffre = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        _ => None,
+    };
+    let s = s.as_bytes();
+    if s.len() != 2 * sortie.len() {
+        return false;
+    }
+    for (o, c) in sortie.iter_mut().zip(s.as_chunks::<2>().0) {
+        match (chiffre(c[0]), chiffre(c[1])) {
+            (Some(a), Some(b)) => *o = a << 4 | b,
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn fixe<const N: usize>(v: &RawValue) -> Option<Zeroizing<[u8; N]>> {
+    let mut o = Zeroizing::new([0; N]);
+    de_hex(texte(v)?, &mut *o).then_some(o)
+}
+
+fn octets(v: &RawValue) -> Option<Secret> {
+    let s = texte(v)?;
+    let mut o = Zeroizing::new(vec![0; s.len() / 2]);
+    de_hex(s, &mut o).then_some(o)
+}
+
+fn uniques(l: &[Ik]) -> bool {
+    l.iter().collect::<BTreeSet<_>>().len() == l.len()
+}
+
+fn iks(v: &RawValue) -> Option<Vec<Ik>> {
+    let l = tableau(v)?.into_iter().map(|x| fixe(x).map(|i| *i));
+    l.collect::<Option<Vec<Ik>>>().filter(|l| uniques(l))
+}
+
+/// JSON en cours d'écriture, dans un tampon réservé d'avance (aucune réallocation ne laisse de
+/// copie d'un secret) et effacé quand il est lâché.
+struct Json {
+    octets: Zeroizing<Vec<u8>>,
+    erreur: Option<Erreur>,
+}
+
+impl Json {
+    fn nouveau() -> Self {
+        Json {
+            octets: Zeroizing::new(Vec::with_capacity(JSON_MAX)),
+            erreur: None,
+        }
+    }
+
+    fn brut(&mut self, s: &str) {
+        if self.octets.len() + s.len() > JSON_MAX {
+            self.erreur.get_or_insert(Erreur::TropGrand);
+        } else {
+            self.octets.extend_from_slice(s.as_bytes());
+        }
+    }
+
+    fn texte(&mut self, s: &str) {
+        match serde_json::to_string(s) {
+            Ok(t) => self.brut(&t),
+            Err(_) => self.refuser(Invalide),
+        }
+    }
+
+    fn hex(&mut self, o: &[u8]) {
+        const CHIFFRES: &[u8; 16] = b"0123456789abcdef";
+        if self.octets.len() + 2 * o.len() + 2 > JSON_MAX {
+            return self.refuser(Erreur::TropGrand);
+        }
+        self.octets.push(b'"');
+        for x in o {
+            self.octets.push(CHIFFRES[usize::from(x >> 4)]);
+            self.octets.push(CHIFFRES[usize::from(x & 15)]);
+        }
+        self.octets.push(b'"');
+    }
+
+    /// `[a,b,…]`, chaque élément écrit par `un`.
+    fn liste<T>(&mut self, l: &[T], mut un: impl FnMut(&mut Self, &T)) {
+        self.brut("[");
+        for (i, x) in l.iter().enumerate() {
+            if i > 0 {
+                self.brut(",");
+            }
+            un(self, x);
+        }
+        self.brut("]");
+    }
+
+    fn refuser(&mut self, e: Erreur) {
+        self.erreur.get_or_insert(e);
+    }
+
+    fn fin(self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
+        match self.erreur {
+            Some(e) => Err(e),
+            None => Ok(self.octets),
+        }
+    }
+}
+
+// ------------------------------------------------------------ coffre privé
+
+/// Liste d'entrées à `id` unique (salons, reçus, rejoints, envois, pass) : contenu fixé hors de la
+/// messagerie, gardé tel qu'il a été lu. SECRET (liens).
+#[derive(Default)]
+pub struct Liste(Vec<Zeroizing<String>>);
+
+impl Liste {
+    /// Entrées (objets JSON) ; refusées si l'une n'a pas d'`id` texte non vide, ou en double.
+    pub fn nouvelle(entrees: Vec<Zeroizing<String>>) -> Result<Self, Erreur> {
+        let mut ids = BTreeSet::new();
+        for e in &entrees {
+            let id = objet(e).and_then(|o| o.get("id").and_then(|v| chaine(v)));
+            if !id.is_some_and(|id| !id.is_empty() && ids.insert(id)) {
+                return Err(Invalide);
+            }
+        }
+        Ok(Liste(entrees))
+    }
+
+    pub fn entrees(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|e| e.as_str())
+    }
+
+    fn lire(v: &RawValue) -> Result<Self, Erreur> {
+        let l = tableau(v).ok_or(Illisible)?;
+        let l = l.into_iter().map(|e| Zeroizing::new(e.get().to_owned()));
+        Self::nouvelle(l.collect()).map_err(|_| Illisible)
+    }
+
+    fn ecrire(&self, j: &mut Json) {
+        j.liste(&self.0, |j, e| j.brut(e));
+    }
+}
+
+/// Contact : `pseudo` tel que vu à l'acceptation, `verifie` (en personne : QR scanné ou code de
+/// sécurité comparé), `depuis` (jour du serveur). Les champs inconnus d'une version future sont
+/// gardés tels quels.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Contact {
+    ik: Ik,
+    pseudo: String,
+    verifie: bool,
+    depuis: u32,
+    brut: Option<String>,
+}
+
+impl Contact {
+    pub fn nouveau(ik: Ik, pseudo: String, verifie: bool, depuis: u32) -> Self {
+        Contact {
+            ik,
+            pseudo,
+            verifie,
+            depuis,
+            brut: None,
+        }
+    }
+
+    pub fn ik(&self) -> &Ik {
+        &self.ik
+    }
+
+    pub fn pseudo(&self) -> &str {
+        &self.pseudo
+    }
+
+    pub fn verifie(&self) -> bool {
+        self.verifie
+    }
+
+    pub fn depuis(&self) -> u32 {
+        self.depuis
+    }
+
+    fn lire(v: &RawValue) -> Option<Self> {
+        let o = objet(v.get())?;
+        let depuis = nombre(o.get("depuis")?)?;
+        if depuis.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&depuis) {
+            return None;
+        }
+        Some(Contact {
+            ik: *fixe(o.get("ik")?)?,
+            pseudo: chaine(o.get("pseudo")?)?,
+            verifie: booleen(o.get("verifie")?)?,
+            depuis: depuis as u32,
+            brut: (o.len() != 4).then(|| v.get().to_owned()),
+        })
+    }
+
+    fn ecrire(&self, j: &mut Json) {
+        if let Some(brut) = &self.brut {
+            return j.brut(brut);
+        }
+        j.brut("{\"ik\":");
+        j.hex(&self.ik);
+        j.brut(",\"pseudo\":");
+        j.texte(&self.pseudo);
+        j.brut(if self.verifie {
+            ",\"verifie\":true,\"depuis\":"
+        } else {
+            ",\"verifie\":false,\"depuis\":"
+        });
+        j.brut(&self.depuis.to_string());
+        j.brut("}");
+    }
+}
+
+/// Conversation : `ik` de l'autre et `S_conv`. SECRET.
+pub struct Conversation {
+    pub ik: Ik,
+    pub s_conv: Zeroizing<[u8; 32]>,
+}
+
+/// Contenu du coffre privé. Les champs de la messagerie ne sont écrits que s'ils existent (listes :
+/// seulement non vides) : un coffre sans eux garde sa forme d'avant. `identite` (graine), `boite`
+/// (`s_boite`), `qr`, `conversations`, `appareil` (identité d'appareil exportée) et `demandes`
+/// (trousseau) sont des SECRETS.
+#[derive(Default)]
+pub struct Prive {
+    pub salons: Liste,
+    pub recus: Liste,
+    pub rejoints: Liste,
+    pub envois: Liste,
+    pub pass: Liste,
+    /// Mois « AAAA-MM » de la dernière preuve que la personne a sa clé de récupération.
+    pub cle_verifiee: Option<String>,
+    pub identite: Option<Zeroizing<[u8; 32]>>,
+    pub contacts: Vec<Contact>,
+    pub refuses: Vec<Ik>,
+    pub bloques: Vec<Ik>,
+    pub boite: Option<Zeroizing<[u8; 32]>>,
+    pub qr: Option<Zeroizing<[u8; 16]>>,
+    pub entree: Option<Vec<u8>>,
+    pub niveau: Option<Niveau>,
+    pub code: Option<String>,
+    pub conversations: Vec<Conversation>,
+    pub appareil: Option<Secret>,
+    pub demandes: Option<Secret>,
+}
+
+/// Mois « AAAA-MM », de 2000 à 2999.
+fn mois(s: &str) -> bool {
+    let b = s.as_bytes();
+    let chiffres = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    b.len() == 7
+        && b[0] == b'2'
+        && chiffres(1..4)
+        && b[4] == b'-'
+        && chiffres(5..7)
+        && matches!(
+            &s[5..],
+            "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12"
+        )
+}
+
+fn code(s: &str) -> bool {
+    s.len() == 4 && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+/// Entrée d'annuaire signée : 1 + 1 à 64 + 32 + 4 + 64 octets.
+fn entree(o: &[u8]) -> bool {
+    (102..=165).contains(&o.len())
+}
+
+fn appareil(o: &[u8]) -> bool {
+    (1..=4096).contains(&o.len())
+}
+
+/// Trousseau : 2 octets, puis 40 par clé, 255 clés au plus.
+fn trousseau(o: &[u8]) -> bool {
+    o.len() >= 42 && (o.len() - 2).is_multiple_of(40) && (o.len() - 2) / 40 <= 255
+}
+
+const NIVEAUX: [(&str, Niveau); 3] = [
+    ("trouvable", Niveau::Trouvable),
+    ("code", Niveau::Code),
+    ("introuvable", Niveau::Introuvable),
+];
+
+impl Prive {
+    /// Lecture stricte ; les champs inconnus de la racine sont ignorés (et perdus à la réécriture,
+    /// comme sur le site).
+    pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
+        let o = racine(json)?;
+        let liste = |k: &str| o.get(k).ok_or(Illisible).and_then(|v| Liste::lire(v));
+        // Champ absent : `None` ; présent et refusé par `lire` : illisible.
+        fn champ<T>(
+            o: &Objet<'_>,
+            k: &str,
+            lire: impl FnOnce(&RawValue) -> Option<T>,
+        ) -> Result<Option<T>, Erreur> {
+            o.get(k).map(|v| lire(v).ok_or(Illisible)).transpose()
+        }
+        let conversations = |v: &RawValue| {
+            let mut vus = BTreeSet::new();
+            let un = |c: &RawValue| {
+                let o = objet(c.get()).filter(|o| o.len() == 2)?;
+                let ik = *fixe(o.get("ik")?)?;
+                let s_conv = fixe(o.get("s_conv")?)?;
+                vus.insert(ik).then_some(Conversation { ik, s_conv })
+            };
+            tableau(v)?.into_iter().map(un).collect::<Option<Vec<_>>>()
+        };
+        let contacts = |v: &RawValue| {
+            let l = tableau(v)?.into_iter().map(Contact::lire);
+            let l = l.collect::<Option<Vec<_>>>()?;
+            uniques(&l.iter().map(|c| c.ik).collect::<Vec<_>>()).then_some(l)
+        };
+        let niveau = |v: &RawValue| {
+            let s = texte(v)?;
+            NIVEAUX.iter().find(|n| n.0 == s).map(|n| n.1)
+        };
+        Ok(Prive {
+            salons: liste("salons")?,
+            recus: liste("recus")?,
+            rejoints: liste("rejoints")?,
+            envois: liste("envois")?,
+            pass: match o.get("pass") {
+                Some(v) => Liste::lire(v)?,
+                None => Liste::default(),
+            },
+            cle_verifiee: champ(&o, "cle_verifiee", |v| chaine(v).filter(|s| mois(s)))?,
+            identite: champ(&o, "identite", fixe)?,
+            contacts: champ(&o, "contacts", contacts)?.unwrap_or_default(),
+            refuses: champ(&o, "refuses", iks)?.unwrap_or_default(),
+            bloques: champ(&o, "bloques", iks)?.unwrap_or_default(),
+            boite: champ(&o, "boite", fixe)?,
+            qr: champ(&o, "qr", fixe)?,
+            entree: champ(&o, "entree", |v| {
+                octets(v).filter(|e| entree(e)).map(|e| e.to_vec())
+            })?,
+            niveau: champ(&o, "niveau", niveau)?,
+            code: champ(&o, "code", |v| chaine(v).filter(|s| code(s)))?,
+            conversations: champ(&o, "conversations", conversations)?.unwrap_or_default(),
+            appareil: champ(&o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
+            demandes: champ(&o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
+        })
+    }
+
+    /// JSON du coffre, dans l'ordre du site, octet pour octet.
+    pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
+        let iks_contacts: Vec<Ik> = self.contacts.iter().map(|c| c.ik).collect();
+        let iks_conv: Vec<Ik> = self.conversations.iter().map(|c| c.ik).collect();
+        let valide = self.cle_verifiee.as_deref().is_none_or(mois)
+            && uniques(&iks_contacts)
+            && uniques(&self.refuses)
+            && uniques(&self.bloques)
+            && uniques(&iks_conv)
+            && self.entree.as_deref().is_none_or(entree)
+            && self.code.as_deref().is_none_or(code)
+            && self.appareil.as_ref().is_none_or(|a| appareil(a))
+            && self.demandes.as_ref().is_none_or(|t| trousseau(t));
+        if !valide {
+            return Err(Invalide);
+        }
+        let mut j = Json::nouveau();
+        j.brut("{\"v\":1");
+        let listes = [
+            ("salons", &self.salons),
+            ("recus", &self.recus),
+            ("rejoints", &self.rejoints),
+            ("envois", &self.envois),
+        ];
+        for (nom, l) in listes {
+            j.brut(&format!(",\"{nom}\":"));
+            l.ecrire(&mut j);
+        }
+        if !self.pass.0.is_empty() {
+            j.brut(",\"pass\":");
+            self.pass.ecrire(&mut j);
+        }
+        if let Some(m) = &self.cle_verifiee {
+            j.brut(",\"cle_verifiee\":");
+            j.texte(m);
+        }
+        if let Some(x) = &self.identite {
+            j.brut(",\"identite\":");
+            j.hex(&**x);
+        }
+        if !self.contacts.is_empty() {
+            j.brut(",\"contacts\":");
+            j.liste(&self.contacts, |j, c| c.ecrire(j));
+        }
+        for (nom, l) in [("refuses", &self.refuses), ("bloques", &self.bloques)] {
+            if !l.is_empty() {
+                j.brut(&format!(",\"{nom}\":"));
+                j.liste(l, |j, ik| j.hex(ik));
+            }
+        }
+        if let Some(x) = &self.boite {
+            j.brut(",\"boite\":");
+            j.hex(&**x);
+        }
+        if let Some(x) = &self.qr {
+            j.brut(",\"qr\":");
+            j.hex(&**x);
+        }
+        if let Some(x) = &self.entree {
+            j.brut(",\"entree\":");
+            j.hex(x);
+        }
+        if let Some(n) = self.niveau {
+            let nom = NIVEAUX.iter().find(|x| x.1 == n).map_or("", |x| x.0);
+            j.brut(&format!(",\"niveau\":\"{nom}\""));
+        }
+        if let Some(c) = &self.code {
+            j.brut(",\"code\":");
+            j.texte(c);
+        }
+        if !self.conversations.is_empty() {
+            j.brut(",\"conversations\":");
+            j.liste(&self.conversations, |j, c| {
+                j.brut("{\"ik\":");
+                j.hex(&c.ik);
+                j.brut(",\"s_conv\":");
+                j.hex(&*c.s_conv);
+                j.brut("}");
+            });
+        }
+        if let Some(x) = &self.appareil {
+            j.brut(",\"appareil\":");
+            j.hex(x);
+        }
+        if let Some(x) = &self.demandes {
+            j.brut(",\"demandes\":");
+            j.hex(x);
+        }
+        j.brut("}");
+        j.fin()
+    }
+}
+
+// ------------------------------------------------------------ coffre de profil
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Langue {
+    Fr,
+    En,
+}
+
+/// Thème choisi ; absent : celui de l'appareil.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Theme {
+    Clair,
+    Sombre,
+}
+
+/// Verrou d'ouverture ; absent du coffre : actif, 5 min. Un délai hors de [`DELAIS_VERROU`]
+/// (version future) se lit et s'écrit comme ce défaut.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Verrou {
+    pub actif: bool,
+    pub delai: u32,
+}
+
+impl Verrou {
+    pub const DEFAUT: Verrou = Verrou {
+        actif: true,
+        delai: 300_000,
+    };
+
+    fn connu(self) -> Verrou {
+        if DELAIS_VERROU.contains(&self.delai) {
+            self
+        } else {
+            Self::DEFAUT
+        }
+    }
+}
+
+/// Contenu du coffre de profil : pseudo, photo, langue, réglages, pass ; rien d'autre, et rien de
+/// secret.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Profil {
+    pub pseudo: String,
+    pub photo: Option<Vec<u8>>,
+    pub langue: Langue,
+    pub theme: Option<Theme>,
+    pub verrou: Option<Verrou>,
+    pub pass: Option<String>,
+}
+
+const LANGUES: [(&str, Langue); 2] = [("fr", Langue::Fr), ("en", Langue::En)];
+const THEMES: [(&str, Theme); 2] = [("light", Theme::Clair), ("dark", Theme::Sombre)];
+
+fn nul(v: &RawValue) -> bool {
+    v.get() == "null"
+}
+
+impl Profil {
+    /// Champs facultatifs absents : valeurs par défaut ; champs inconnus ignorés.
+    pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
+        let o = racine(json)?;
+        let pseudo = o.get("pseudo").and_then(|v| chaine(v));
+        let pseudo = pseudo.filter(|p| !p.is_empty()).ok_or(Illisible)?;
+        let langue = o.get("langue").and_then(|v| texte(v));
+        let langue = langue.and_then(|s| LANGUES.iter().find(|l| l.0 == s));
+        let photo = match o.get("photo").filter(|v| !nul(v)) {
+            Some(v) => {
+                let p = texte(v).and_then(|s| unb64u(s).ok());
+                Some(p.filter(|p| p.len() <= PHOTO_MAX).ok_or(Illisible)?)
+            }
+            None => None,
+        };
+        let r = match o.get("reglages") {
+            Some(v) => objet(v.get()).ok_or(Illisible)?,
+            None => Objet::new(),
+        };
+        if r.get("proposer_profil")
+            .is_some_and(|v| booleen(v).is_none())
+        {
+            return Err(Illisible);
+        }
+        let theme = match r.get("theme") {
+            Some(v) => {
+                let s = chaine(v).ok_or(Illisible)?;
+                THEMES.iter().find(|t| t.0 == s).map(|t| t.1)
+            }
+            None => None,
+        };
+        let verrou = |v: &RawValue| {
+            let o = objet(v.get())?;
+            let delai = nombre(o.get("delai")?)?;
+            let actif = booleen(o.get("actif")?)?;
+            let connu = DELAIS_VERROU.iter().find(|d| f64::from(**d) == delai);
+            Some(connu.map_or(Verrou::DEFAUT, |d| Verrou { actif, delai: *d }))
+        };
+        let verrou = r.get("verrou").map(|v| verrou(v).ok_or(Illisible));
+        let pass = match o.get("pass").filter(|v| !nul(v)) {
+            Some(v) => Some(chaine(v).ok_or(Illisible)?),
+            None => None,
+        };
+        Ok(Profil {
+            pseudo,
+            photo,
+            langue: langue.ok_or(Illisible)?.1,
+            theme,
+            verrou: verrou.transpose()?,
+            pass,
+        })
+    }
+
+    /// JSON du coffre : exactement `v`, `pseudo`, `photo`, `langue`, `reglages`, `pass`.
+    pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
+        if self.pseudo.is_empty() {
+            return Err(Invalide);
+        }
+        if self.photo.as_ref().is_some_and(|p| p.len() > PHOTO_MAX) {
+            return Err(Erreur::PhotoTropGrande);
+        }
+        let mut j = Json::nouveau();
+        j.brut("{\"v\":1,\"pseudo\":");
+        j.texte(&self.pseudo);
+        j.brut(",\"photo\":");
+        match &self.photo {
+            Some(p) => j.texte(&b64u(p)),
+            None => j.brut("null"),
+        }
+        let langue = LANGUES
+            .iter()
+            .find(|l| l.1 == self.langue)
+            .map_or("", |l| l.0);
+        // `proposer_profil` : plus de réglage, toujours écrit vrai (forme du coffre inchangée).
+        j.brut(&format!(
+            ",\"langue\":\"{langue}\",\"reglages\":{{\"proposer_profil\":true"
+        ));
+        if let Some(t) = self.theme {
+            let nom = THEMES.iter().find(|x| x.1 == t).map_or("", |x| x.0);
+            j.brut(&format!(",\"theme\":\"{nom}\""));
+        }
+        if let Some(v) = self.verrou.map(Verrou::connu) {
+            j.brut(&format!(
+                ",\"verrou\":{{\"actif\":{},\"delai\":{}}}",
+                v.actif, v.delai
+            ));
+        }
+        j.brut("},\"pass\":");
+        match &self.pass {
+            Some(p) => j.texte(p),
+            None => j.brut("null"),
+        }
+        j.brut("}");
+        j.fin()
+    }
+}

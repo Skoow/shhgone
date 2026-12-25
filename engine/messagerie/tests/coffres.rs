@@ -1,0 +1,796 @@
+// Coffres du compte : forme scellée rejouée sur `engine/vectors/compte-v3.json` (les mêmes vecteurs
+// que le site, `web/src/account/vaults.test.ts`) et contenu, scénarios repris de ce fichier.
+// AES-256-GCM n'est qu'ici, comme le fera l'app : le moteur ne chiffre rien.
+use aes_gcm::aead::{AeadInOut, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce, Tag};
+use serde_json::{Value, json};
+use shhdrop_core::kdf::sha256;
+use shhdrop_messagerie::annuaire::Niveau;
+use shhdrop_messagerie::coffres::{
+    Contact, Conversation, Erreur, Langue, Liste, Prive, Profil, Sorte, Theme, VERSION_MAX, Verrou,
+    clair, decouper, donnees_authentifiees, json_du_clair, sceller,
+};
+use zeroize::Zeroizing;
+
+const FICHIER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/compte-v3.json");
+
+fn vecteurs() -> Value {
+    serde_json::from_slice(&std::fs::read(FICHIER).unwrap()).unwrap()
+}
+
+fn hex(o: &[u8]) -> String {
+    o.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    let c = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).unwrap();
+    (0..s.len() / 2).map(|i| c(2 * i)).collect()
+}
+
+fn octets(v: &Value) -> Vec<u8> {
+    unhex(v.as_str().unwrap())
+}
+
+/// Ce que fait l'app : chiffré suivi de l'étiquette.
+fn chiffrer(cle: &[u8], nonce: &[u8; 12], ad: &[u8], clair: &[u8]) -> Vec<u8> {
+    let aes = Aes256Gcm::new(cle.try_into().unwrap());
+    let mut c = clair.to_vec();
+    let n = Nonce::from(*nonce);
+    let t = aes.encrypt_inout_detached(&n, ad, (&mut c[..]).into());
+    c.extend_from_slice(&t.unwrap());
+    c
+}
+
+fn dechiffrer(cle: &[u8], nonce: &[u8; 12], ad: &[u8], chiffre: &[u8]) -> Option<Vec<u8>> {
+    let aes = Aes256Gcm::new(cle.try_into().unwrap());
+    let (c, t) = chiffre.split_at(chiffre.len() - 16);
+    let mut c = c.to_vec();
+    let t = Tag::try_from(t).unwrap();
+    let n = Nonce::from(*nonce);
+    aes.decrypt_inout_detached(&n, ad, (&mut c[..]).into(), &t)
+        .ok()
+        .map(|()| c)
+}
+
+fn texte(o: &[u8]) -> &str {
+    std::str::from_utf8(o).unwrap()
+}
+
+fn ik(n: u8) -> [u8; 32] {
+    [n; 32]
+}
+
+fn prive(v: Value) -> Result<Prive, Erreur> {
+    Prive::de_json(v.to_string().as_bytes())
+}
+
+fn profil(v: Value) -> Result<Profil, Erreur> {
+    Profil::de_json(v.to_string().as_bytes())
+}
+
+fn base() -> Value {
+    json!({ "v": 1, "salons": [], "recus": [], "rejoints": [], "envois": [] })
+}
+
+fn avec(extra: Value) -> Value {
+    let mut b = base();
+    for (k, v) in extra.as_object().unwrap() {
+        b[k] = v.clone();
+    }
+    b
+}
+
+fn plein() -> Prive {
+    Prive {
+        identite: Some(Zeroizing::new([0xab; 32])),
+        contacts: vec![
+            Contact::nouveau(ik(1), "Chloé".into(), true, 20_801),
+            Contact::nouveau(ik(2), "Zoé".into(), false, 0),
+        ],
+        refuses: vec![ik(3)],
+        bloques: vec![ik(4), ik(5)],
+        boite: Some(Zeroizing::new([0xcd; 32])),
+        qr: Some(Zeroizing::new([0xef; 16])),
+        entree: Some([&unhex("0643686c6fc3a9")[..], &[0x11; 100]].concat()),
+        niveau: Some(Niveau::Code),
+        code: Some("0427".into()),
+        ..Prive::default()
+    }
+}
+
+fn cles(json: &[u8]) -> Vec<String> {
+    // Ordre d'écriture : les noms de la racine, dans l'ordre du texte.
+    let t = texte(json);
+    let noms = [
+        "v",
+        "salons",
+        "recus",
+        "rejoints",
+        "envois",
+        "pass",
+        "cle_verifiee",
+        "identite",
+        "contacts",
+        "refuses",
+        "bloques",
+        "boite",
+        "qr",
+        "entree",
+        "niveau",
+        "code",
+        "conversations",
+        "appareil",
+        "demandes",
+    ];
+    let mut l: Vec<(usize, &str)> = noms
+        .iter()
+        .filter_map(|n| t.find(&format!("\"{n}\":")).map(|i| (i, *n)))
+        .collect();
+    l.sort();
+    l.into_iter().map(|x| x.1.to_owned()).collect()
+}
+
+#[test]
+fn vecteurs_communs_scelles_et_rouverts_octet_pour_octet() {
+    let v = vecteurs();
+    let mut vus = 0;
+    for (section, sorte) in [
+        ("coffre_prive", Sorte::Prive),
+        ("coffre_profil", Sorte::Profil),
+    ] {
+        for c in v[section].as_array().unwrap() {
+            vus += 1;
+            let (cle, json) = (octets(&c["cle"]), octets(&c["json_hex"]));
+            let h: [u8; 16] = octets(&c["h"]).try_into().unwrap();
+            let nonce: [u8; 12] = octets(&c["nonce"]).try_into().unwrap();
+            let version = c["gen"].as_u64().unwrap();
+            let ad = donnees_authentifiees(sorte, &h, version).unwrap();
+            assert_eq!(hex(&ad), c["ad"].as_str().unwrap());
+            let clair = clair(&json).unwrap();
+            assert_eq!(clair.len() as u64, c["palier"].as_u64().unwrap());
+            let blob = sceller(sorte, version, &nonce, &chiffrer(&cle, &nonce, &ad, &clair));
+            let blob = blob.unwrap();
+            assert_eq!(blob.len() as u64, c["blob_len"].as_u64().unwrap());
+            assert_eq!(hex(&sha256(&blob)), c["blob_sha256"].as_str().unwrap());
+            if let Some(b) = c.get("blob") {
+                assert_eq!(hex(&blob), b.as_str().unwrap());
+            }
+            let (n, chiffre) = decouper(sorte, &blob, version).unwrap();
+            assert_eq!(n, nonce);
+            let ouvert = dechiffrer(&cle, &n, &ad, chiffre).unwrap();
+            assert_eq!(&json_du_clair(&ouvert).unwrap()[..], &json[..]);
+        }
+    }
+    assert_eq!(vus, 5);
+}
+
+#[test]
+fn refuse_autre_sorte_autre_h_autre_version_octet_change_taille_hors_palier() {
+    let v = vecteurs();
+    let c = &v["coffre_prive"][0];
+    let (cle, blob) = (octets(&c["cle"]), octets(&c["blob"]));
+    let h: [u8; 16] = octets(&c["h"]).try_into().unwrap();
+    assert_eq!(decouper(Sorte::Profil, &blob, 1), Err(Erreur::Illisible));
+    assert_eq!(decouper(Sorte::Prive, &blob, 2), Err(Erreur::Illisible));
+    assert_eq!(
+        decouper(Sorte::Prive, &blob[1..], 1),
+        Err(Erreur::Illisible)
+    );
+    assert_eq!(decouper(Sorte::Prive, &[], 1), Err(Erreur::Illisible));
+    let court = &blob[..blob.len() - 1];
+    assert_eq!(decouper(Sorte::Prive, court, 1), Err(Erreur::Illisible));
+    let (n, chiffre) = decouper(Sorte::Prive, &blob, 1).unwrap();
+    let ad = |h: &[u8; 16], version| donnees_authentifiees(Sorte::Prive, h, version).unwrap();
+    assert!(dechiffrer(&cle, &n, &ad(&h, 1), chiffre).is_some());
+    assert!(dechiffrer(&cle, &n, &ad(&[0; 16], 1), chiffre).is_none());
+    assert!(dechiffrer(&cle, &n, &ad(&h, 2), chiffre).is_none());
+    let profil = donnees_authentifiees(Sorte::Profil, &h, 1).unwrap();
+    assert!(dechiffrer(&cle, &n, &profil, chiffre).is_none());
+    let mut change = chiffre.to_vec();
+    change[100] ^= 1;
+    assert!(dechiffrer(&cle, &n, &ad(&h, 1), &change).is_none());
+}
+
+#[test]
+fn paliers_le_plus_petit_qui_tient_au_dela_trop_grand_clair_mal_forme_refuse() {
+    for (n, palier) in [
+        (0, 4096),
+        (4092, 4096),
+        (4093, 16384),
+        (16380, 16384),
+        (16381, 65536),
+        (65533, 262144),
+        (262140, 262144),
+    ] {
+        let json = vec![b'a'; n];
+        let c = clair(&json).unwrap();
+        assert_eq!(c.len(), palier, "{n}");
+        assert_eq!(&json_du_clair(&c).unwrap()[..], &json[..]);
+        let s = sceller(Sorte::Prive, 7, &[1; 12], &vec![0; palier + 16]).unwrap();
+        assert_eq!(s.len(), palier + 45);
+    }
+    assert_eq!(clair(&vec![b'a'; 262141]).err(), Some(Erreur::TropGrand));
+    // Chiffré hors palier, numéro de version que le site ne lirait pas.
+    let hors = sceller(Sorte::Prive, 7, &[1; 12], &[0; 4096]);
+    assert_eq!(hors, Err(Erreur::Invalide));
+    let c = vec![0; 4112];
+    let trop = sceller(Sorte::Prive, VERSION_MAX + 1, &[1; 12], &c);
+    assert_eq!(trop, Err(Erreur::NumeroInvalide));
+    assert!(sceller(Sorte::Prive, VERSION_MAX, &[1; 12], &c).is_ok());
+    let ad = donnees_authentifiees(Sorte::Prive, &[0; 16], VERSION_MAX + 1);
+    assert_eq!(ad, Err(Erreur::NumeroInvalide));
+    // Clair : taille hors palier, longueur annoncée trop grande, bourrage non nul.
+    let mut c = clair(b"{}").unwrap().to_vec();
+    assert_eq!(json_du_clair(&c[1..]).err(), Some(Erreur::Illisible));
+    c[4095] = 1;
+    assert_eq!(json_du_clair(&c).err(), Some(Erreur::Illisible));
+    c[4095] = 0;
+    c[..4].copy_from_slice(&4093u32.to_be_bytes());
+    assert_eq!(json_du_clair(&c).err(), Some(Erreur::Illisible));
+}
+
+// ------------------------------------------------------------ coffre de profil
+
+fn lea() -> Profil {
+    Profil {
+        pseudo: "Léa \"L\"".into(),
+        photo: None,
+        langue: Langue::Fr,
+        theme: None,
+        verrou: None,
+        pass: None,
+    }
+}
+
+#[test]
+fn profil_aller_retour_exact_photo_comprise_forme_exacte() {
+    let p = Profil {
+        photo: Some((0..=255).collect()),
+        langue: Langue::En,
+        theme: Some(Theme::Sombre),
+        pass: Some("pass-1".into()),
+        ..lea()
+    };
+    assert_eq!(Profil::de_json(&p.en_json().unwrap()), Ok(p.clone()));
+    let j = lea().en_json().unwrap();
+    assert_eq!(
+        texte(&j),
+        r#"{"v":1,"pseudo":"Léa \"L\"","photo":null,"langue":"fr","reglages":{"proposer_profil":true},"pass":null}"#
+    );
+    // Une photo de 64 Ko tient dans le palier de 256 Kio.
+    let grande = Profil {
+        photo: Some(vec![7; 65536]),
+        ..lea()
+    };
+    assert_eq!(clair(&grande.en_json().unwrap()).unwrap().len(), 262144);
+}
+
+#[test]
+fn profil_proposer_profil_toujours_ecrit_vrai_un_ancien_false_se_lit_reglages_retires_ignores() {
+    let ancien = json!({ "v": 1, "pseudo": "Lea", "langue": "fr",
+        "reglages": { "proposer_profil": false, "garder_salons": true, "garder_recus": false } });
+    let p = profil(ancien).unwrap();
+    assert!(texte(&p.en_json().unwrap()).contains(r#""reglages":{"proposer_profil":true}"#));
+    let faux =
+        json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "reglages": { "proposer_profil": 1 } });
+    assert_eq!(profil(faux), Err(Erreur::Illisible));
+    let faux = json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "reglages": [] });
+    assert_eq!(profil(faux), Err(Erreur::Illisible));
+}
+
+#[test]
+fn profil_theme_ecrit_s_il_est_choisi_inconnu_lu_comme_absent_mauvais_type_refuse() {
+    for (t, nom) in [(Theme::Clair, "light"), (Theme::Sombre, "dark")] {
+        let p = Profil {
+            theme: Some(t),
+            ..lea()
+        };
+        let j = p.en_json().unwrap();
+        assert!(texte(&j).contains(&format!(r#""proposer_profil":true,"theme":"{nom}"}}"#)));
+        assert_eq!(Profil::de_json(&j), Ok(p));
+    }
+    let de = |theme: Value| {
+        profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "reglages": { "theme": theme } }))
+    };
+    assert_eq!(de(json!("sepia")).unwrap().theme, None);
+    assert_eq!(de(json!(3)), Err(Erreur::Illisible));
+}
+
+#[test]
+fn profil_verrou_octet_pour_octet_comme_le_vecteur_delai_inconnu_lu_comme_absent_mauvaise_forme_refusee()
+ {
+    let v = vecteurs();
+    let cas = v["coffre_profil"].as_array().unwrap();
+    let cas = cas
+        .iter()
+        .find(|c| c["label"] == "reglages_verrou")
+        .unwrap();
+    let json = octets(&cas["json_hex"]);
+    let p = Profil::de_json(&json).unwrap();
+    let attendu = Verrou {
+        actif: false,
+        delai: 60_000,
+    };
+    assert_eq!((p.verrou, p.pseudo.as_str()), (Some(attendu), "Lea"));
+    assert_eq!(&p.en_json().unwrap()[..], &json[..]);
+    let de = |verrou: Value| {
+        profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "reglages": { "verrou": verrou } }))
+    };
+    let futur = de(json!({ "actif": false, "delai": 7 })).unwrap();
+    assert_eq!(futur.verrou, Some(Verrou::DEFAUT));
+    for mauvais in [
+        json!({ "actif": 1, "delai": 0 }),
+        json!({ "actif": true }),
+        json!({ "actif": true, "delai": "0" }),
+        json!(null),
+        json!(true),
+    ] {
+        assert_eq!(de(mauvais.clone()), Err(Erreur::Illisible), "{mauvais}");
+    }
+    // Écrit : un délai inconnu devient le défaut ; sans verrou, rien n'est écrit.
+    let p = Profil {
+        verrou: Some(Verrou {
+            actif: false,
+            delai: 7,
+        }),
+        ..lea()
+    };
+    assert!(texte(&p.en_json().unwrap()).contains(r#""verrou":{"actif":true,"delai":300000}"#));
+    assert!(!texte(&lea().en_json().unwrap()).contains("verrou"));
+}
+
+#[test]
+fn profil_refus_a_l_ecriture_et_a_la_lecture_forme_minimale_des_vecteurs_acceptee() {
+    let trop = Profil {
+        photo: Some(vec![0; 65537]),
+        ..lea()
+    };
+    assert_eq!(trop.en_json().err(), Some(Erreur::PhotoTropGrande));
+    let vide = Profil {
+        pseudo: String::new(),
+        ..lea()
+    };
+    assert_eq!(vide.en_json().err(), Some(Erreur::Invalide));
+    let v = vecteurs();
+    let p = Profil::de_json(&octets(&v["coffre_profil"][0]["json_hex"])).unwrap();
+    let attendu = Profil {
+        pseudo: "Lea".into(),
+        ..lea()
+    };
+    assert_eq!(p, attendu);
+    let m = |extra: Value| {
+        let mut b = json!({ "v": 1, "pseudo": "Lea", "langue": "fr" });
+        for (k, v) in extra.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        profil(b)
+    };
+    assert_eq!(m(json!({ "v": 2 })), Err(Erreur::Version));
+    for mauvais in [
+        json!({ "v": "1" }),
+        json!({ "v": 1.5 }),
+        json!({ "pseudo": "" }),
+        json!({ "pseudo": 3 }),
+        json!({ "langue": "de" }),
+        json!({ "photo": 3 }),
+        json!({ "photo": "*" }),
+        json!({ "photo": "A".repeat(87384) }),
+        json!({ "pass": 3 }),
+    ] {
+        assert_eq!(m(mauvais.clone()), Err(Erreur::Illisible), "{mauvais}");
+    }
+    assert_eq!(
+        m(json!({ "photo": null, "pass": null, "autre": 1 })),
+        Ok(attendu)
+    );
+    assert_eq!(Profil::de_json(b"[]"), Err(Erreur::Illisible));
+    assert_eq!(Profil::de_json(b"{\"v\":1"), Err(Erreur::Illisible));
+    assert_eq!(Profil::de_json(&[0xff]), Err(Erreur::Illisible));
+}
+
+// ------------------------------------------------------------ coffre privé
+
+#[test]
+fn prive_vide_forme_exacte_du_vecteur_ancien_relu_et_reecrit_octet_pour_octet() {
+    let v = vecteurs();
+    let petit = octets(&v["coffre_prive"][0]["json_hex"]);
+    assert_eq!(&Prive::default().en_json().unwrap()[..], &petit[..]);
+    assert_eq!(
+        &Prive::de_json(&petit).unwrap().en_json().unwrap()[..],
+        &petit[..]
+    );
+    let ancien = r#"{"v":1,"salons":[{"id":"a","cle":"é\n"}],"recus":[],"rejoints":[],"envois":[],"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}"#;
+    let p = Prive::de_json(ancien.as_bytes()).unwrap();
+    assert_eq!(
+        p.salons.entrees().collect::<Vec<_>>(),
+        [r#"{"id":"a","cle":"é\n"}"#]
+    );
+    assert_eq!(texte(&p.en_json().unwrap()), ancien);
+    // Champ inconnu de la racine : ignoré, perdu à la réécriture (comme sur le site).
+    let futur = Prive::de_json(avec(json!({ "x": 1 })).to_string().as_bytes()).unwrap();
+    assert_eq!(&futur.en_json().unwrap()[..], &petit[..]);
+    assert_eq!(
+        prive(json!({ "v": 3, "salons": [] })).err(),
+        Some(Erreur::Version)
+    );
+}
+
+#[test]
+fn prive_entree_sans_id_texte_ou_id_en_double_refusee_cle_verifiee_au_mois() {
+    for mauvais in [
+        json!([{ "id": 1 }]),
+        json!([{ "id": "" }]),
+        json!([{ "x": "a" }]),
+        json!([{ "id": "a" }, { "id": "a" }]),
+        json!(["a"]),
+        json!({}),
+    ] {
+        let lu = prive(avec(json!({ "recus": mauvais.clone() })));
+        assert_eq!(lu.err(), Some(Erreur::Illisible), "{mauvais}");
+        let lu = prive(avec(json!({ "pass": mauvais.clone() })));
+        assert_eq!(lu.err(), Some(Erreur::Illisible), "{mauvais}");
+    }
+    let mut sans = base();
+    sans.as_object_mut().unwrap().remove("envois");
+    assert_eq!(prive(sans).err(), Some(Erreur::Illisible));
+    let l =
+        |e: &[&str]| Liste::nouvelle(e.iter().map(|x| Zeroizing::new((*x).to_owned())).collect());
+    assert_eq!(
+        l(&[r#"{"id":"a"}"#, r#"{"id":"a"}"#]).err(),
+        Some(Erreur::Invalide)
+    );
+    assert_eq!(l(&[r#"{"id":""}"#]).err(), Some(Erreur::Invalide));
+    assert_eq!(l(&["[]"]).err(), Some(Erreur::Invalide));
+    let p = Prive {
+        envois: l(&[r#"{"id":"a","n":1}"#, r#"{"id":"b"}"#]).unwrap(),
+        cle_verifiee: Some("2026-11".into()),
+        ..Prive::default()
+    };
+    assert_eq!(
+        texte(&p.en_json().unwrap()),
+        r#"{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[{"id":"a","n":1},{"id":"b"}],"cle_verifiee":"2026-11"}"#
+    );
+    for mois in [
+        "2026-13", "2026-00", "1999-01", "2026-1", "2026-011", "3000-01", "2026/11",
+    ] {
+        let p = Prive {
+            cle_verifiee: Some(mois.into()),
+            ..Prive::default()
+        };
+        assert_eq!(p.en_json().err(), Some(Erreur::Invalide), "{mois}");
+        let lu = prive(avec(json!({ "cle_verifiee": mois })));
+        assert_eq!(lu.err(), Some(Erreur::Illisible), "{mois}");
+    }
+    assert_eq!(
+        prive(avec(json!({ "cle_verifiee": 202611 }))).err(),
+        Some(Erreur::Illisible)
+    );
+}
+
+#[test]
+fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller_retour_exact() {
+    let p = plein();
+    let j = p.en_json().unwrap();
+    assert_eq!(
+        cles(&j),
+        [
+            "v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses",
+            "bloques", "boite", "qr", "entree", "niveau", "code"
+        ]
+    );
+    let attendu = json!({
+        "v": 1, "salons": [], "recus": [], "rejoints": [], "envois": [],
+        "identite": "ab".repeat(32),
+        "contacts": [
+            { "ik": "01".repeat(32), "pseudo": "Chloé", "verifie": true, "depuis": 20801 },
+            { "ik": "02".repeat(32), "pseudo": "Zoé", "verifie": false, "depuis": 0 },
+        ],
+        "refuses": ["03".repeat(32)],
+        "bloques": ["04".repeat(32), "05".repeat(32)],
+        "boite": "cd".repeat(32),
+        "qr": "ef".repeat(16),
+        "entree": format!("0643686c6fc3a9{}", "11".repeat(100)),
+        "niveau": "code",
+        "code": "0427",
+    });
+    assert_eq!(serde_json::from_slice::<Value>(&j).unwrap(), attendu);
+    // Forme du site : ni espace ni retour à la ligne, contact dans l'ordre ik, pseudo, verifie, depuis.
+    let debut = format!(
+        r#""contacts":[{{"ik":"{}","pseudo":"Chloé","verifie":true,"depuis":20801}},"#,
+        "01".repeat(32)
+    );
+    assert!(texte(&j).contains(&debut));
+    let relu = Prive::de_json(&j).unwrap();
+    assert_eq!(&relu.en_json().unwrap()[..], &j[..]);
+    assert_eq!(relu.contacts, p.contacts);
+    assert_eq!(
+        (relu.contacts[0].pseudo(), relu.contacts[0].depuis()),
+        ("Chloé", 20_801)
+    );
+    assert_eq!(
+        (relu.contacts[1].verifie(), relu.contacts[1].ik()),
+        (false, &ik(2))
+    );
+    assert_eq!(
+        (relu.refuses, relu.bloques),
+        (vec![ik(3)], vec![ik(4), ik(5)])
+    );
+    assert_eq!(
+        (relu.niveau, relu.code.as_deref()),
+        (Some(Niveau::Code), Some("0427"))
+    );
+    assert_eq!(relu.identite.map(|x| *x), Some([0xab; 32]));
+    assert_eq!(relu.boite.map(|x| *x), Some([0xcd; 32]));
+    assert_eq!(relu.qr.map(|x| *x), Some([0xef; 16]));
+    assert_eq!(relu.entree, p.entree);
+    for n in [Niveau::Trouvable, Niveau::Code, Niveau::Introuvable] {
+        let p = Prive {
+            niveau: Some(n),
+            ..Prive::default()
+        };
+        assert_eq!(
+            Prive::de_json(&p.en_json().unwrap()).unwrap().niveau,
+            Some(n)
+        );
+    }
+    // Chaque champ absent : non écrit.
+    for k in [
+        "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau", "code",
+    ] {
+        let mut sans = plein();
+        match k {
+            "identite" => sans.identite = None,
+            "contacts" => sans.contacts.clear(),
+            "refuses" => sans.refuses.clear(),
+            "bloques" => sans.bloques.clear(),
+            "boite" => sans.boite = None,
+            "qr" => sans.qr = None,
+            "entree" => sans.entree = None,
+            "niveau" => sans.niveau = None,
+            _ => sans.code = None,
+        }
+        let j = sans.en_json().unwrap();
+        assert!(!cles(&j).contains(&k.to_owned()), "{k}");
+        assert_eq!(&Prive::de_json(&j).unwrap().en_json().unwrap()[..], &j[..]);
+    }
+}
+
+#[test]
+fn prive_champ_inconnu_d_un_contact_garde_tel_quel_a_la_reecriture() {
+    let c = format!(
+        r#"{{"ik":"{}","pseudo":"Chloé","verifie":true,"depuis":1,"cle":"x"}}"#,
+        "01".repeat(32)
+    );
+    let json =
+        format!(r#"{{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[],"contacts":[{c}]}}"#);
+    let p = Prive::de_json(json.as_bytes()).unwrap();
+    assert_eq!(
+        (p.contacts[0].pseudo(), p.contacts[0].depuis()),
+        ("Chloé", 1)
+    );
+    assert_eq!(texte(&p.en_json().unwrap()), json);
+    // Sans champ inconnu, il est réécrit dans la forme du site (1.0 devient 1).
+    let json = json
+        .replace(r#","cle":"x""#, "")
+        .replace(r#""depuis":1"#, r#""depuis":1.0"#);
+    let p = Prive::de_json(json.as_bytes()).unwrap();
+    assert_eq!(texte(&p.en_json().unwrap()), json.replace("1.0", "1"));
+}
+
+#[test]
+fn prive_trousseau_conversations_et_identite_d_appareil_apres_les_autres_champs_en_s_conv() {
+    let p = Prive {
+        conversations: vec![
+            Conversation {
+                ik: ik(1),
+                s_conv: Zeroizing::new([0x5c; 32]),
+            },
+            Conversation {
+                ik: ik(2),
+                s_conv: Zeroizing::new([0x6d; 32]),
+            },
+        ],
+        appareil: Some(Zeroizing::new(vec![0x0a; 435])),
+        demandes: Some(Zeroizing::new([&[1, 2][..], &[0xab; 80]].concat())),
+        ..plein()
+    };
+    let j = p.en_json().unwrap();
+    assert_eq!(cles(&j)[14..], ["conversations", "appareil", "demandes"]);
+    let o: Value = serde_json::from_slice(&j).unwrap();
+    assert_eq!(
+        o["conversations"][0],
+        json!({ "ik": "01".repeat(32), "s_conv": "5c".repeat(32) })
+    );
+    assert_eq!(o["appareil"], "0a".repeat(435));
+    assert_eq!(o["demandes"], format!("0102{}", "ab".repeat(80)));
+    let relu = Prive::de_json(&j).unwrap();
+    assert_eq!(&relu.en_json().unwrap()[..], &j[..]);
+    assert_eq!(
+        (relu.conversations[1].ik, *relu.conversations[1].s_conv),
+        (ik(2), [0x6d; 32])
+    );
+    assert_eq!(relu.appareil.map(|a| a.to_vec()), Some(vec![0x0a; 435]));
+    assert_eq!(relu.demandes.map(|a| a.len()), Some(82));
+}
+
+#[test]
+fn prive_lecture_stricte_hex_de_la_bonne_taille_ik_unique_champs_types() {
+    let c = json!({ "ik": "01".repeat(32), "pseudo": "Chloé", "verifie": true, "depuis": 1 });
+    let c_avec = |k: &str, v: Value| {
+        let mut x = c.clone();
+        x[k] = v;
+        json!({ "contacts": [x] })
+    };
+    let j = json!({ "ik": "01".repeat(32), "s_conv": "5c".repeat(32) });
+    for mauvais in [
+        json!({ "identite": "ab".repeat(31) }),
+        json!({ "identite": "AB".repeat(32) }),
+        json!({ "identite": 12 }),
+        json!({ "identite": null }),
+        json!({ "boite": "cd".repeat(16) }),
+        json!({ "qr": "ef".repeat(32) }),
+        json!({ "entree": "abc" }),
+        json!({ "entree": "zz" }),
+        json!({ "entree": "" }),
+        json!({ "entree": "11".repeat(101) }),
+        json!({ "entree": "11".repeat(166) }),
+        json!({ "niveau": "autre" }),
+        json!({ "niveau": 1 }),
+        json!({ "demandes": "0101" }),
+        json!({ "demandes": format!("0101{}", "ab".repeat(39)) }),
+        json!({ "demandes": format!("0101{}", "AB".repeat(40)) }),
+        json!({ "demandes": format!("0101{}", "ab".repeat(40 * 256)) }),
+        json!({ "demandes": 1 }),
+        json!({ "code": "12a4" }),
+        json!({ "code": "12345" }),
+        json!({ "code": 1234 }),
+        json!({ "contacts": {} }),
+        json!({ "contacts": [c.clone(), c.clone()] }),
+        c_avec("ik", json!("12")),
+        c_avec("pseudo", json!(3)),
+        c_avec("verifie", json!("oui")),
+        c_avec("depuis", json!(-1)),
+        c_avec("depuis", json!(4294967296u64)),
+        c_avec("depuis", json!(1.5)),
+        json!({ "contacts": [{ "ik": "01".repeat(32), "pseudo": "x", "verifie": true }] }),
+        json!({ "refuses": ["01".repeat(32), "01".repeat(32)] }),
+        json!({ "refuses": ["x"] }),
+        json!({ "bloques": ["AB".repeat(32)] }),
+        json!({ "bloques": "x" }),
+        json!({ "conversations": {} }),
+        json!({ "conversations": [j.clone(), j.clone()] }),
+        json!({ "conversations": [{ "ik": "12", "s_conv": "5c".repeat(32) }] }),
+        json!({ "conversations": [{ "ik": "01".repeat(32), "s_conv": "5C".repeat(32) }] }),
+        json!({ "conversations": [{ "ik": "01".repeat(32), "sConv": "5c".repeat(32) }] }),
+        json!({ "conversations": [{ "ik": "01".repeat(32), "s_conv": "5c".repeat(32), "x": 1 }] }),
+        json!({ "appareil": "abc" }),
+        json!({ "appareil": "" }),
+        json!({ "appareil": "AB".repeat(40) }),
+        json!({ "appareil": "ab".repeat(4097) }),
+        json!({ "appareil": 3 }),
+    ] {
+        assert_eq!(
+            prive(avec(mauvais.clone())).err(),
+            Some(Erreur::Illisible),
+            "{mauvais}"
+        );
+    }
+    // Les bornes passent.
+    for bon in [
+        json!({ "entree": "11".repeat(102) }),
+        json!({ "entree": "11".repeat(165) }),
+        json!({ "appareil": "ab".repeat(4096) }),
+        json!({ "demandes": format!("0101{}", "ab".repeat(40 * 255)) }),
+        c_avec("depuis", json!(4294967295u64)),
+    ] {
+        assert!(prive(avec(bon.clone())).is_ok(), "{bon}");
+    }
+}
+
+#[test]
+fn prive_ecriture_refusee_doublon_taille_forme() {
+    let invalide = |p: Prive| assert_eq!(p.en_json().err(), Some(Erreur::Invalide));
+    let c = || Contact::nouveau(ik(1), "a".into(), false, 1);
+    invalide(Prive {
+        contacts: vec![c(), c()],
+        ..Prive::default()
+    });
+    invalide(Prive {
+        refuses: vec![ik(1), ik(1)],
+        ..Prive::default()
+    });
+    invalide(Prive {
+        bloques: vec![ik(1), ik(1)],
+        ..Prive::default()
+    });
+    let conv = || Conversation {
+        ik: ik(1),
+        s_conv: Zeroizing::new([2; 32]),
+    };
+    invalide(Prive {
+        conversations: vec![conv(), conv()],
+        ..Prive::default()
+    });
+    for code in ["1", "12a4", "12345"] {
+        invalide(Prive {
+            code: Some(code.into()),
+            ..Prive::default()
+        });
+    }
+    for n in [0, 101, 166] {
+        invalide(Prive {
+            entree: Some(vec![1; n]),
+            ..Prive::default()
+        });
+    }
+    for n in [0, 4097] {
+        invalide(Prive {
+            appareil: Some(Zeroizing::new(vec![1; n])),
+            ..Prive::default()
+        });
+    }
+    for n in [2, 41, 43, 2 + 40 * 256] {
+        invalide(Prive {
+            demandes: Some(Zeroizing::new(vec![1; n])),
+            ..Prive::default()
+        });
+    }
+    // Listes vides : non écrites, la forme d'avant reste.
+    let vide = Prive {
+        pass: Liste::nouvelle(Vec::new()).unwrap(),
+        ..Prive::default()
+    };
+    assert_eq!(
+        &vide.en_json().unwrap()[..],
+        &Prive::default().en_json().unwrap()[..]
+    );
+}
+
+#[test]
+fn prive_plein_256_kio_contacts_et_blocages_jusqu_a_la_limite_au_dela_trop_grand() {
+    let contacts = |n: u32| {
+        let ik = |i: u32| {
+            let mut k = [0; 32];
+            k[28..].copy_from_slice(&i.to_be_bytes());
+            k
+        };
+        (0..n)
+            .map(|i| Contact::nouveau(ik(i), "Camille".into(), false, 20_801))
+            .collect()
+    };
+    // 115 octets par contact, virgule comprise.
+    let un = Prive {
+        contacts: contacts(1),
+        ..Prive::default()
+    };
+    let (vide, un) = (
+        Prive::default().en_json().unwrap().len(),
+        un.en_json().unwrap().len(),
+    );
+    let par_contact = un - vide - r#","contacts":[]"#.len() + 1;
+    let max = (262140 - vide - r#","contacts":[]"#.len() + 1) / par_contact;
+    let plein = Prive {
+        contacts: contacts(max as u32),
+        ..Prive::default()
+    };
+    let j = plein.en_json().unwrap();
+    assert_eq!(clair(&j).unwrap().len(), 262144);
+    assert_eq!(Prive::de_json(&j).unwrap().contacts.len(), max);
+    let trop = Prive {
+        contacts: contacts(max as u32 + 1),
+        ..Prive::default()
+    };
+    assert_eq!(trop.en_json().err(), Some(Erreur::TropGrand));
+    // Une entrée trop grande à elle seule ; puis un coffre plein à 60 octets près, où un secret de
+    // 32 octets (66 en hex) ne tient plus.
+    let entree = |n: usize| Zeroizing::new(format!(r#"{{"id":"{}"}}"#, "a".repeat(n)));
+    let avec = |n: usize, identite: bool| Prive {
+        salons: Liste::nouvelle(vec![entree(n)]).unwrap(),
+        identite: identite.then(|| Zeroizing::new([1; 32])),
+        ..Prive::default()
+    };
+    assert_eq!(avec(262140, false).en_json().err(), Some(Erreur::TropGrand));
+    let n = 262140 - vide - 9 - 60;
+    assert_eq!(avec(n, false).en_json().map(|j| j.len()), Ok(262080));
+    assert_eq!(avec(n, true).en_json().err(), Some(Erreur::TropGrand));
+}

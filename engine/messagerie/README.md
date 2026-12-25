@@ -455,14 +455,51 @@ compte pendant une décision… », « âge de l'entrée jugé au jour du dépô
 à la décision… », QR « scanné… » ; de `conversations.test.ts` : `identite_reecrite_sans_la_cle_du_kp_consomme`,
 `renouvellement_apres_dix_decisions`. `DemandeRecue` s'affiche (`Debug`) sans message, pseudo ni `ik`.
 
+## Cinquième tranche, part 1 : forme et contenu des coffres
+
+Module `src/coffres.rs`, porté de `web/src/account/vaults.ts` (`sceller`, `ouvrir`, `profilEnJson`,
+`profilDeJson`, `priveEnJson`, `priveDeJson`). **Rien n'est chiffré dans le moteur** : la clé et AES-256-GCM
+restent à l'app, comme pour l'état gardé.
+
+- **Écrire un coffre**, ce que l'app fait, dans l'ordre : `Prive::en_json()` ou `Profil::en_json()` ;
+  `clair(json)` (longueur sur 4 octets, JSON, zéros jusqu'au plus petit palier de 4, 16, 64 ou 256 Kio) ;
+  12 octets d'aléa du système (nonce) ; AES-256-GCM du clair avec la clé du coffre
+  (`shhdrop_core::compte::cle_prive` ou `cle_profil`), étiquette de 16 octets, données authentifiées de
+  `donnees_authentifiees(sorte, h, version)` (en-tête, `h` du compte, numéro de version sur 8 octets) ;
+  `sceller(sorte, version, nonce, chiffré suivi de l'étiquette)`. Le coffre s'écrit avec le numéro connu plus
+  un.
+- **Lire un coffre** : `decouper(sorte, blob, version annoncée par le serveur)` rend le nonce et le chiffré ;
+  déchiffrement avec les mêmes données authentifiées (étiquette fausse : coffre illisible) ;
+  `json_du_clair` ; `Prive::de_json` ou `Profil::de_json`.
+- **Contenu** : lecture stricte et écriture octet pour octet comme le site (ordre des champs, champs de la
+  messagerie écrits seulement s'ils existent, listes vides non écrites, `proposer_profil` toujours vrai, thème
+  et verrou écrits s'ils sont choisis). Les entrées des listes (salons, reçus, rejoints, envois, pass) et un
+  contact qui porte un champ inconnu sont gardés tels qu'ils ont été lus. Les secrets sont lus sans copie
+  intermédiaire et écrits dans un tampon réservé d'avance, effacé quand il est lâché.
+- **Écarts avec le site**, tous dans le sens strict : un secret en hex écrit avec des échappements JSON est
+  refusé (le site l'accepte, mais ne l'écrit jamais ainsi) ; un JSON précédé d'une marque d'ordre d'octets est
+  refusé ; une entrée de liste est réécrite telle quelle, sans être remise en forme.
+
+Tests : `tests/coffres.rs`, 16 scénarios. Les 5 coffres de `engine/vectors/compte-v3.json` (ceux que lit
+`web/src/account/vaults.test.ts`) sont scellés avec l'AES-256-GCM de RustCrypto (dépendance de test
+seulement) et comparés octet pour octet, puis rouverts ; le contenu reprend les scénarios de
+`vaults.test.ts` (« forme des coffres », « contenu du coffre de profil », « contenu du coffre privé »,
+« identité, contacts et demandes », conversations, coffre plein).
+
+Parts suivantes : **part 2**, écriture conditionnelle (numéro connu, conflit, relecture, modifications
+rejouées, 3 essais, refus d'un numéro plus petit que le plus grand vu, retenu sur l'appareil avant de
+servir) en machine pure ; **part 3**, `Contacts` et `Conversations` branchés dessus (leurs écritures nommées
+deviennent des modifications du coffre privé).
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : faits, parts
    1 à 4b (voir « Quatrième tranche »).
-3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
-   `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
+3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : forme et contenu faits (« Cinquième tranche »,
+   part 1) ; restent l'écriture conditionnelle (`if_gen`), la fusion après un 409, le refus du retour en
+   arrière (part 2) et le branchement des contacts et des conversations (part 3).
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 

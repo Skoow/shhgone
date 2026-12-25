@@ -20,7 +20,9 @@ shhdrop-core = { path = "../core", features = ["jetons"] }
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 # Réponse JSON du relais d'appel (0x08), lue en arbre `Value` et vérifiée champ par champ. Aucune
 # crate nouvelle : déjà compilée par shhdrop-core et shhdrop-salon, même version verrouillée.
-serde_json = "1"
+# « raw_value » (coffres) : les entrées et les secrets d'un coffre sont lus sans copie et réécrits
+# tels quels ; aucune crate de plus.
+serde_json = { version = "1", features = ["raw_value"] }
 
 [dev-dependencies]
 # Tests seulement : le faux annuaire de `tests/contacts.rs` signe les entrées (Ed25519) comme le
@@ -29,3 +31,6 @@ ed25519-dalek = { version = "=3.0.0", default-features = false }
 # Tests seulement : le faux annuaire signe les demandes de jetons comme le serveur. Même version
 # épinglée que shhdrop-core.
 blind-rsa-signatures = { version = "=0.19.0", default-features = false }
+# Tests seulement : AES-256-GCM (RustCrypto) pour rejouer les coffres de `compte-v3.json` comme le
+# fera l'app ; le moteur ne chiffre rien. Même version que shhdrop-core, déjà dans l'arbre.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
