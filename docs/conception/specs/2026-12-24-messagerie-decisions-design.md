@@ -391,14 +391,16 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   éteint par défaut, activé dans Réglages, puis la même question « Annuler » ou « Confirmer ». Quatre appuis rapprochés suffisent, les
   suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
   **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :
-  - Même geste et même apparence sur iOS et Android (décision du propriétaire, 25 décembre) : cinq petits coups rapides au
-    dos du téléphone, sans compte exact (trois suffisent, les suivants sont ignorés).
-  - iPhone : Apple ne transmet aucun appui de bouton à une app fermée. L'app fournit une action « Tout effacer » que la
-    personne attribue une fois au réglage « Toucher le dos de l'appareil » (trois touches). À prouver téléphone verrouillé :
-    des développeurs signalent un déverrouillage demandé malgré tout.
-  - Android : aucun réglage commun à toutes les marques ; l'app reconnaît les coups par le capteur de mouvement, dans un service permanent
-    avec sa notification. À prouver : écran éteint, fausses alertes (poche, table), batterie. Si ce n'est pas fiable, repli
-    sur les deux boutons de volume pressés vite et mélangés, à revoir avec le propriétaire.
+  - Même apparence et même question sur iOS et Android ; le geste est le vrai bouton que chaque téléphone permet
+    (décision du propriétaire, 25 décembre, à la place des coups au dos pour tous).
+  - Android : appuis rapides sur un seul bouton de volume, haut ou bas, sans réglage du choix ; quatre appuis ou plus en deux
+    secondes. Baisser vite le son peut donc afficher la question : sans gravité, rien ne s'efface sans « Confirmer ». Demande un service
+    permanent, avec sa notification. À prouver : écran éteint, musique d'une autre app ; accord de Google Play si la voie
+    de l'accessibilité est nécessaire.
+  - iPhone : Apple ne transmet aucun appui de volume à une app fermée ; le contournement par un son silencieux est écarté
+    (batterie, refus possible d'Apple). L'app fournit une action « Tout effacer » que la personne attribue une fois au
+    bouton Action (un appui long), ou au réglage « Toucher le dos de l'appareil » si le téléphone n'a pas ce bouton. À
+    prouver téléphone verrouillé : des développeurs signalent un déverrouillage demandé malgré tout.
   - Partout : le téléphone vibre et demande « Tout effacer ? », avec « Annuler » et « Confirmer », par-dessus l'app en
     cours comme sur l'écran verrouillé, sans déverrouiller. Rien ne s'efface sans « Confirmer » ; ensuite, c'est immédiat. La
     question reste jusqu'à la réponse (décision du propriétaire, 25 décembre, à la place du décompte de cinq secondes).
