@@ -185,12 +185,13 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   sont rechiffrés et renvoyés ; ceux dont le minuteur est fini : `Remise::Expire`.
 - **Autre appareil du compte** (part 2) : son commit externe reçu en direct arrête la messagerie
   (`Statut::AutreAppareil`, rien d'écrit) ; relu au rattrapage, la conversation est reprise ici.
-- **Coffre privé** (part 3) : il n'est pas porté, l'app l'écrit. Elle donne ses conversations à l'ouverture
+- **Coffre privé** (part 3) : cette machine n'en tient qu'une copie de ses conversations, donnée à l'ouverture
   (`Ouverture::coffre` : `IK` de l'autre, `S_conv`, contact ou non, effacés quand ils sont lâchés) et à chaque
-  changement fait ailleurs (`Evenement::CoffreChange`) ; la machine demande ses écritures par
-  `Action::Coffre { ecriture, quoi }` (`Conversation`, `Retirer` si c'est encore ce `S_conv`, `Contact` : contact et
-  `S_conv` d'une seule écriture), répondues par `CoffreEcrit { ecriture, ok }`. `S_conv` absent, ou d'une autre boîte
-  que l'enregistrement : pas de retour, seul le curseur avance.
+  changement (`Evenement::CoffreChange`) ; elle demande ses écritures par `Action::Coffre { ecriture, quoi }`
+  (`Conversation`, `Retirer` si c'est encore ce `S_conv`, `Contact` : contact et `S_conv` d'une seule écriture),
+  répondues par `CoffreEcrit { ecriture, ok }`. Depuis la cinquième tranche, part 3, c'est la machine `Contacts`
+  qui lui répond et qui fait ces écritures sur le vrai coffre : l'app ne les voit plus. `S_conv` absent, ou d'une
+  autre boîte que l'enregistrement : pas de retour, seul le curseur avance.
 - **Demande** (part 3) : `Evenement::Creer` (la `Conversation` du salon, `qr`, `pseudo`). Dans l'ordre : `S_conv`
   au coffre, conversation « pas encore acceptée » rangée, jeton `demande` demandé à l'app (`Action::Jeton`), boîte
   créée avec nos deux lecteurs, demande déposée par l'app (`Action::DeposerDemande`, réponse `DemandeDeposee` :
@@ -217,11 +218,12 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   du relais, `credential` secret de courte durée).
 - **Blocage** (part 4, conception du 24 décembre §7) : `Evenement::Bloquer { ik }`. Dans l'ordre : boîte et jeton
   de lecture ajoutés à `blocages` (`Action::Blocages`, la liste entière, que l'app écrit dans l'enregistrement de
-  l'appareil ; réponse `BlocagesRanges`), `S_conv` retiré du coffre (plus de retour par le point), enregistrement
+  l'appareil ; réponse `BlocagesRanges`), coffre écrit (`Coffre::Bloquer` : l'autre aux bloqués, contact retiré,
+  `S_conv` retiré, donc plus de retour par le point ; écrit même si le `S_conv` n'y est plus), enregistrement
   effacé, boîte lâchée, `FermerBoite` au serveur. Répondu dès que c'est gardé et effacé, même hors ligne. La
   fermeture est redemandée après 1 s doublée jusqu'à 60 s sur une erreur passagère, et à chaque ouverture
   (`Ouverture::blocages`) ; le blocage quitte la liste quand le serveur a répondu (fermée, déjà fermée ou
-  inconnue) **et** que l'enregistrement est effacé. Le contact et la liste des bloqués du coffre restent à l'app.
+  inconnue) **et** que l'enregistrement est effacé.
 - **Bloqué** (part 4) : `BoiteFermee` (à l'abonnement ou en direct) sur une boîte que nous n'avons pas bloquée :
   `Action::Coffre { quoi: Bloque { ik, s_conv } }` (mention « Tu as été bloqué » à garder, `S_conv` retiré), puis
   enregistrement effacé. Abonnement refusé d'une conversation acceptée : le point est lu une fois ; « boîte
@@ -233,8 +235,9 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
 Limites de cette part, écrites ici :
 
 - une écriture du coffre ratée fait échouer l'opération (`Erreur::Coffre`) ; elle est refaite à l'ouverture
-  suivante (mention « bloqué », retrait d'une demande ratée), sauf pour une demande ratée avant que son état soit
-  rangé (un `S_conv` sans enregistrement peut rester au coffre, jamais montré « en attente ») ;
+  suivante (mention « bloqué », coffre d'un blocage, retrait d'une demande ratée), sauf pour une demande ratée
+  avant que son état soit rangé (un `S_conv` sans enregistrement peut rester au coffre, jamais montré « en
+  attente ») ;
 - une boîte purgée faute d'activité (430 jours) finit comme une boîte fermée : la mention dit « bloqué » ;
 - la liste `blocages` pas réécrite après la réponse du serveur : la fermeture est redemandée à l'ouverture
   suivante (le serveur répond « fermée ») ;
@@ -248,7 +251,7 @@ Limites de cette part, écrites ici :
   24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
 - un envoi rejeté par le transport reste gardé.
 
-Tests : `tests/conversations.rs`, 92 scénarios entre des appareils (deux comptes, et un second appareil du même
+Tests : `tests/conversations.rs`, 93 scénarios entre des appareils (deux comptes, et un second appareil du même
 compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
 rejoué reconnu, requêtes retenues, boîte neuve contre un jeton, trame volatile relayée, relais, boîte fermée), qui fait échouer le test si un dépôt part sans
 que son envoi soit sur le disque, si une boîte est créée sans son `S_conv` au coffre, ou si une demande est
@@ -299,11 +302,12 @@ vecteurs communs avec le site pour l'instant : `web/` n'est pas touché par cett
 `inscrireAnnuaire`). La machine `Contacts` **contient** celle des conversations : l'app ne parle plus qu'à elle
 (`Evenement::Conversations`, `Action::Conversations`). Même forme : `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`.
 
-- L'app donne à l'ouverture ce que les contacts lisent du coffre privé (`Coffre`), l'enregistrement de
-  l'appareil déchiffré, le pseudo, et le redonne à chaque changement du coffre (`CoffreChange`).
+- L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
+  copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil
+  déchiffré et le pseudo.
 - Trois sortes d'actions attendent une réponse : `Requete` (une requête de `annuaire.rs` ; réponse `None` si le
-  réseau manque), `Coffre` (écriture nommée du coffre privé : `Inscription`, `Trousseau`, `Entree`, `Appareil`),
-  `Appareil` (enregistrement de l'appareil entier, en JSON). La machine est le **seul auteur** de cet
+  réseau manque), `Coffre` (coffre privé à lire, à sceller et écrire, numéro à retenir : cinquième tranche,
+  part 3), `Appareil` (enregistrement de l'appareil entier, en JSON). La machine est le **seul auteur** de cet
   enregistrement : les `blocages` des conversations y passent (leur action `Blocages` ne sort plus), une
   écriture à la fois, dans l'ordre.
 - `Inscrire { niveau, code }`, dans l'ordre du site : identité, boîte et secret du QR tirés s'ils manquent et
@@ -383,6 +387,7 @@ l'authentificateur d'un jeton présenté.
   `DejaDemande` (conversation ou demande existante, ou envoi en cours vers ce compte), `EnCours` (une demande ou
   une inscription à la fois), clé de demandes refusée (`verifier_cle_demandes`, jugée **avant** de prendre un
   KeyPackage : sur le site elle ne l'est qu'au scellement, un KeyPackage et un jeton sont alors perdus) ;
+- coffre privé relu d'abord (cinquième tranche, part 3 ; comme `entreeDuJour` du site) ;
 - entrée du coffre réécrite si elle est illisible ou d'avant le jour de la fiche (mêmes étapes que
   l'inscription : clé de demandes tournée si besoin, `PUT directory/entry`, coffre ; ni identité ni
   KeyPackages), avec le niveau et le code du coffre ;
@@ -410,12 +415,10 @@ jointe au jour du dépôt et rejoint le Welcome.
 Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `releverDemandes`, `trancher`,
 `accepter`, `refuser`, `bloquer` et `codeSecurite` de `web/src/contacts/contacts.ts`.
 
-- **Coffre** : `contacts::Coffre` porte aussi `refuses` et `bloques` (les contacts se lisent dans
-  `conversations`, `contact: true`) ; l'app les donne à l'ouverture et à chaque `CoffreChange`. Trois écritures
-  de plus : `Ecriture::Contact` (contact au jour du serveur, `ik` retirée des refusés, conversation
-  `{ ik, s_conv }`, secret du QR remplacé si la preuve du QR était valide), `Refus`, `Blocage`. Les écritures du
-  coffre que les conversations demandent (`conversations::Coffre`) sont suivies ici : `Coffre::conversations`
-  reste juste sans `CoffreChange`.
+- **Coffre** : refusés, bloqués et contacts se lisent au coffre privé. Trois écritures de plus : `Contact`
+  (contact au jour du serveur, `ik` retirée des refusés, conversation `{ ik, s_conv }`, secret du QR remplacé
+  si la preuve du QR était valide), `Refus`, `Blocage`. Les écritures du coffre que les conversations demandent
+  (`conversations::Coffre`) passent par ici.
 - **Une seule poignée d'identité** : à l'ouverture des conversations, l'identité d'appareil leur est donnée ;
   les contacts la lisent par `Conversations::identite()`. C'est elle qui ouvre les Welcome (la clé du KeyPackage
   y est consommée) et qui est réexportée aux décisions.
@@ -446,7 +449,7 @@ décisions passent une par une pour tout le compte (le site n'en bloque qu'une p
 relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante, la demande
 croisée perdante est retirée quand même). Écarts et limites écrits dans la conception du 14 décembre, §6.
 
-Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout), avec deux apps ou plus reliées par un faux
+Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout ; 101 depuis la cinquième tranche, part 3), avec deux apps ou plus reliées par un faux
 serveur des boîtes (abonnement, dépôt, accusé, création, point). Repris de `contacts.test.ts` : « acceptée… »,
 « refusée puis redemandée… », « dépôt copié par le serveur… », « deux demandes du même compte… »,
 `demandes_croisees` (les deux ordres), « demande croisée dont l'acceptation échoue… », « demande du même
@@ -496,12 +499,14 @@ un retour en arrière).
 
 - **Ouverture** : `Coffre::ouvrir(vu)` (`vu` : plus grand numéro de version retenu sur l'appareil ; rien
   n'est lu avant le premier `Relire`) ou `Coffre::creer(valeur)` (compte neuf, numéro 0).
-- **Événements** : `Ecrire { demande, modification }` (une fonction du contenu, rejouée après un conflit),
-  `Relire { demande }`, les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`.
+- **Événements** : `Ecrire { demande, modification }` (une fonction du contenu, rejouée après un conflit ;
+  elle rend faux si elle ne s'applique pas à ce contenu : rien n'est écrit, `Refusee`), `Relire { demande }`,
+  les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`.
 - **Actions** : `Lire { requete }` (l'app lit le coffre du serveur et le déchiffre avec le numéro annoncé ;
   réponse `Lu::Coffre { version, json }`, `json` absent s'il ne se déchiffre pas) ; `Sceller { requete,
   si_version, version, json }` (l'app scelle au numéro `version` et l'écrit si le serveur en est à
-  `si_version` ; réponse `Ecrit::Ok(numéro rendu)`, `Conflit(numéro du serveur)` ou `Echec`) ;
+  `si_version` ; réponse `Ecrit::Ok(numéro rendu)`, `Conflit(numéro du serveur)` ou `Echec`) ; un échec, à la lecture comme
+  à l'écriture, dit pourquoi : `HorsLigne` (à réessayer), `Session` (expirée : se reconnecter), `Autre` ;
   `Retenir { rangement, version }` (l'app garde ce numéro sur l'appareil) ; `Fait { demande, resultat }`.
 - **Règles** : écriture au numéro connu plus un ; un autre numéro rendu : `ReponseInvalide` ; conflit :
   relecture, modification rejouée sur le coffre du serveur, 3 envois au plus (`Conflit`) ; numéro lu, ou
@@ -511,14 +516,67 @@ un retour en arrière).
   `Rangement`, la valeur d'avant reste ; toute autre erreur passe telle quelle, sans nouvel essai ; contenu
   refusé ou trop grand : rien n'est envoyé.
 
-Tests : `tests/coffre_ecriture.rs`, 9 scénarios, repris de « écritures : fusion sur 409, gen plus petit
+Tests : `tests/coffre_ecriture.rs`, 10 scénarios, repris de « écritures : fusion sur 409, gen plus petit
 refusé » de `vaults.test.ts` (deux appareils en même temps, profil fusionné, numéro plus petit refusé, lecture
-croisée par des écritures, conflit à chaque essai, numéro retenu, erreur sans nouvel essai), plus le compte
-neuf, l'écriture avant la première lecture et la fermeture.
+croisée par des écritures, conflit à chaque essai, numéro retenu, erreur sans nouvel essai et ses trois
+sortes), plus le compte neuf, l'écriture avant la première lecture, la fermeture et la modification refusée.
 
-Part suivante : **part 3**, `Contacts` et `Conversations` branchés dessus (leurs écritures nommées deviennent
-des modifications du coffre privé, avec la mention « Tu as été bloqué », `bloque_par`, et la liste des
-bloqués).
+## Cinquième tranche, part 3 : le coffre privé dans la machine des contacts
+
+`Contacts` contient le coffre privé (`coffres::Coffre<Prive>`) : l'app ne voit plus que des octets à
+déchiffrer ou à chiffrer.
+
+- **Ouverture** : `Ouverture::coffre` est `Coffre::ouvrir(plus grand numéro retenu sur l'appareil)`, ou
+  `Coffre::creer(Prive::default())` pour un compte neuf. Rien n'est lu avant la première inscription :
+  `Inscrire` lit le coffre s'il ne l'a pas encore été. `Contacts::prive()` rend le coffre tel qu'il a été lu ou
+  écrit en dernier (contacts, bloqués, mentions `bloque_par`) ; rien avant la première lecture ni après
+  `Fermer`.
+- **Vers l'app** : `Action::Coffre(coffres::Action)` (`Lire`, `Sceller`, `Retenir` ; jamais `Fait`),
+  répondues par `Evenement::CoffreLu`, `CoffreEcrit`, `CoffreRetenu`. `CoffreChange` (des contacts) n'existe
+  plus : quand le coffre a peut-être changé ailleurs (autre appareil, site), l'app envoie
+  `Evenement::RelireCoffre { demande }`, fin par `Action::CoffreRelu`.
+- **Écritures** : celles de l'inscription, des décisions et des conversations sont des modifications
+  rejouées sur le coffre du serveur après un conflit (3 envois au plus). Le trousseau neuf ne s'applique que
+  si celui du coffre est encore celui qu'on a tourné, sinon `Coffre(Refusee)` : l'inscription refaite reprend
+  sur le trousseau de l'autre appareil. `Erreur::Coffre` porte la raison (`ErreurEcriture` : `Echec(HorsLigne)`,
+  `Echec(Session)`, `Echec(Autre)`, `Conflit`, `Recule`, `Refusee`, `Forme`…) ; machine fermée : `Ferme`.
+- **Les conversations suivent** : après chaque lecture ou écriture qui change le numéro du coffre, ici ou
+  ailleurs, elles reçoivent ses conversations (`CoffreChange`, donné par `Contacts`, plus par l'app). Leurs
+  écritures (`conversations::Coffre`) se font ici et leur réponse `CoffreEcrit` vient d'ici.
+- **Contact** : une conversation du coffre est « acceptée » si son `ik` est dans les contacts du coffre. Le
+  contact écrit à l'acceptation vue chez celui qui a demandé porte le jour du serveur, comme l'autre.
+- **Avant une demande** : le coffre est relu (niveau, code, entrée et contacts d'un autre appareil) ; contact
+  accepté ailleurs entre-temps : `DejaDemande`, rien n'est dépensé.
+- **Blocage** : bloquer une demande ajoute l'`ik` aux bloqués du coffre ; bloquer un contact
+  (`conversations::Evenement::Bloquer`) l'ajoute aussi, retire le contact et le `S_conv`. Être bloqué (boîte
+  fermée) : `ik` ajoutée à `bloque_par` (« Tu as été bloqué »), `S_conv` retiré, le contact reste sous la
+  mention. Bloqués, refusés et contacts des règles d'une demande viennent du coffre.
+- **Listes hors messagerie** (salons, reçus, rejoints, envois, pass) et mois de la clé vérifiée : gardés tels
+  quels à chaque réécriture, sans événement pour les modifier.
+- **Retour en arrière** : un numéro plus petit que le plus grand vu (relecture, conflit, ouverture suivante)
+  rend `Coffre(Recule)` ; rien n'est écrit, la valeur d'avant reste.
+
+Limites, écrites ici et dans la conception du 14 décembre, §6 :
+
+- le coffre s'écrit au serveur : hors ligne, une inscription, une décision, l'acceptation vue, la mention
+  « bloqué » et le retrait du coffre d'un blocage échouent (`Echec(HorsLigne)`) et sont à refaire ; le blocage
+  lui-même reste gardé sur l'appareil et rejoué à l'ouverture suivante ;
+- rien ne dit à l'appareil que le coffre a changé ailleurs : il le voit à sa prochaine écriture (conflit), à
+  une demande envoyée, ou quand l'app demande `RelireCoffre` ; entre-temps ses règles sont celles du dernier
+  coffre lu (une demande d'un compte bloqué sur un autre appareil peut être montrée) ;
+- aucune remise à zéro de `bloque_par`, aucun retrait d'un contact, aucun déblocage : pas d'événement dans
+  cette tranche ;
+- un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
+
+Tests : 15 scénarios de plus dans `tests/contacts.rs` (101 en tout), sur un faux serveur qui garde un coffre par
+compte, partagé par ses appareils (numéro et JSON en clair : le chiffrement est le travail de l'app) : compte
+neuf, première lecture, hors ligne et session expirée, conflit pendant une décision (coffre relu, décision
+rejouée), conflit à chaque essai, relecture (bloqués, contacts et conversations d'un autre appareil), contact
+accepté ailleurs, blocage d'un contact et mention gardée, mention malgré un conflit, numéro en retour arrière,
+listes hors messagerie, refusés sans doublon, `S_conv` d'un autre appareil gardé, deux appareils inscrits en
+même temps, trousseau changé ailleurs. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
+ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des boîtes ferme une boîte (`0x09`,
+`0x88`).
 
 ## Ce qui reste, dans l'ordre proposé
 
@@ -526,12 +584,12 @@ bloqués).
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : faits, parts
    1 à 4b (voir « Quatrième tranche »).
-3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : forme et contenu faits (« Cinquième tranche »,
-   parts 1 et 2) ; reste le branchement des contacts et des conversations (part 3).
+3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : faits, parts 1 à 3 (« Cinquième tranche »). Reste
+   le coffre de profil (`Coffre<Profil>`, prêt, tenu par aucune machine) et les listes hors messagerie.
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
-5. **Blocage, suite** : liste des bloqués et mention « Tu as été bloqué » dans le coffre privé (avec les coffres),
+5. **Blocage, suite** : débloquer, quitter une discussion où l'on a été bloqué (contact et mention retirés),
    « nettoyage pour nous deux » (pas de format).
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
@@ -548,5 +606,6 @@ SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   #
 SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
 cargo test -p shhdrop-messagerie --test conversations                            # deux appareils, faux serveur
 cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
-cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demande
+cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demandes, coffre
+cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
 ```
