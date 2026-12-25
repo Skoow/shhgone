@@ -339,14 +339,25 @@ Maquette : `docs/conception/maquettes/ouverture/`.
 - **Création**, quatre étapes : âge et conditions (une seule case), nom de compte, clé de récupération, un groupe de la clé
   à retaper. Pas d'écran de contrôle du visage : la fenêtre du téléphone qui enregistre la passkey se pose sur l'écran du
   nom. Elle appartient à iOS ou à Android, l'app ne peut ni la supprimer ni la dessiner.
-- **Connexion et écran verrouillé** : Face ID se lance tout seul, sans bouton ; toucher le visage le relance. Même
-  disposition sur les deux écrans : la photo du compte en rond, le petit visage Face ID dessous (pas de cadre autour de
-  la photo). À la connexion, le rond est une silhouette, puis la photo et le nom dès que la personne est reconnue. La clé
-  de récupération n'est proposée que si aucune passkey n'est trouvée.
-- **Échec de Face ID** : pas de bouton « Code de l'iPhone ». Toucher le visage relance ; au deuxième échec, le téléphone
-  demande de lui-même son code, dans sa propre fenêtre.
+- **Connexion et écran verrouillé : un seul objet, le médaillon** (demande du propriétaire, 25 décembre, remplace la photo
+  avec Face ID dessous). Une couronne de traits tient le logo en haut, la photo, le nom et le nom de compte au milieu,
+  Face ID en bas. Face ID se lance tout seul. Il cherche : une lumière monte de Face ID au logo. Reconnu : la couronne se
+  remplit, Face ID devient une coche. Échec : tout passe au rouge et Face ID s'ouvre en « Réessayer ».
+- **Le même écran après une déconnexion**, sans « Bon retour » : le téléphone garde la photo, le nom et le nom de compte du
+  dernier compte. Limite : qui ouvre l'app sur ce téléphone les voit, comme sur l'écran verrouillé ; supprimer le compte ou
+  l'app les efface.
+- **Sans réseau**, un compte déjà connu de ce téléphone s'ouvre quand même (Face ID et les conversations gardées sont sur
+  l'appareil) ; la liste dit « Hors ligne ». À vérifier sur de vrais téléphones : la passkey et sa sortie PRF sans réseau. Le
+  réseau n'est obligatoire que sur un téléphone qui ne connaît pas le compte.
+- **Téléphone qui ne connaît pas le compte** : l'app demande au système une passkey disponible sur place. S'il y en a une,
+  sa fenêtre s'ouvre, et la photo et le nom apparaissent après. S'il n'y en a pas, Face ID n'est jamais montré : écran
+  « Retrouve ton compte », avec la clé de récupération.
+- **Échec de Face ID** : au deuxième échec, le téléphone demande de lui-même son code, dans sa propre fenêtre (iOS :
+  « visage, empreinte ou code » ; Android : empreinte, visage, code, schéma ou mot de passe). L'app n'apprend que oui ou
+  non, jamais le code. Pas de réglage « Face ID ou code », ni de code propre à l'app : le système choisit déjà ce que la
+  personne a réglé. Un téléphone sans aucun verrou ne peut pas protéger l'app : elle le dit et propose d'en régler un.
 - **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
-- **« Changer de compte »** sur l'écran verrouillé : une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
+- **« Changer de compte »** : une icône seule en haut à droite (son nom est lu par les lecteurs d'écran) ; une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
   rien n'est perdu et rien n'est lisible, et une personne que Face ID ne reconnaît plus doit pouvoir sortir.
 - **Se déconnecter ne supprime plus les conversations (D42-161, remplace l'effacement local, apps seulement ; à
   concevoir).** À la reconnexion au même compte sur ce téléphone, conversations et messages reprennent où ils en étaient,

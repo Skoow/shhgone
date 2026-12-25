@@ -94,22 +94,35 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .logo .pt{fill:var(--pt);stroke:none;transform-box:fill-box;transform-origin:center}
 .mot{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 7px 9px var(--ombre))}
 .mot circle{stroke:none}.mot .encre{fill:var(--ink)}.mot .pointe{fill:var(--pt)}
-/* Le compte, au centre : la photo, grande, puis le nom et le nom de compte. */
-.moi{position:absolute;left:135px;top:258px;width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:var(--pa0);font:600 52px/1 Titre;color:#fff;box-shadow:0 0 0 1px var(--pbd),inset 0 1px 0 var(--reflet),0 26px 34px -22px var(--ombre2);pointer-events:none}
-.moi::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:1px solid var(--pbd);opacity:.7}
-.moi svg{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;background:radial-gradient(120% 90% at 30% 0%,oklch(100% 0 0/.55),transparent 60%)}
-.sansphoto .moi{background:var(--mono)}.sansphoto .moi svg,html:not(.sansphoto) .moi b{display:none}
-.nom,.pseudo,.lib{position:absolute;left:0;right:0;text-align:center;pointer-events:none}
-.nom{top:398px;font:600 32px/40px Titre;letter-spacing:-.02em}
-.pseudo{top:442px;font-size:16px;line-height:22px;font-weight:500;color:var(--sub)}
+/* Le médaillon : 300 px, centré en (195, 400). Le logo tient le sommet, la personne le milieu, Face ID le bas. */
+.med{position:absolute;left:45px;top:250px;width:300px;height:300px;pointer-events:none;--pt0:var(--pt)}
+.med>*{position:absolute}
+.verre{inset:20px;border-radius:50%;background:radial-gradient(90% 80% at 50% 0%,var(--reflet),transparent 70%),var(--pbg);box-shadow:inset 0 0 0 1px var(--pbd),0 40px 50px -40px var(--ombre2)}
+.halo{inset:0;border-radius:50%;border:2px solid var(--pt)}
+.cour{inset:0;width:300px;height:300px;overflow:visible;fill:none;stroke:var(--txt);stroke-width:2.600;stroke-linecap:round}
+.ml{left:129px;top:-18px;width:42px;height:42px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:10.500;stroke-linecap:round;stroke-linejoin:round}.ml circle{fill:var(--pt);stroke:none}
+.moi{left:94px;top:52px;width:112px;height:112px;border-radius:50%;overflow:hidden;color:var(--sub);background:color-mix(in oklch,var(--pa0) 55%,transparent);box-shadow:inset 0 0 0 1px var(--pbd)}
+.moi>*{position:absolute;inset:0}
+.moi>span{display:grid;place-items:center;border-radius:inherit;background:var(--pa0);font:600 48px/1 Titre;color:#fff}
+.moi>span svg{width:100%;height:100%;background:radial-gradient(120% 90% at 30% 0%,oklch(100% 0 0/.55),transparent 60%)}
+.sansphoto .moi>span{background:var(--mono)}.sansphoto .moi>span svg,html:not(.sansphoto) .moi>span b{display:none}
+.sil{width:58%;height:58%;margin:21%;fill:none;stroke:currentColor;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round}.scle,.sres{stroke-width:1.500;color:var(--pt)}
+.med:not([data-qui=cle]) .scle,.med:not([data-qui=reseau]) .sres,.med:is([data-qui=cle],[data-qui=reseau]) .sil:not(.scle,.sres){display:none}
+.nom,.pseudo{left:0;right:0;text-align:center}
+.nom{top:176px;font:600 28px/34px Titre;letter-spacing:-.02em}
+.pseudo{top:211px;font-size:15px;line-height:20px;font-weight:500;color:var(--sub)}
+.puce{left:50%;top:260px;height:72px;border-radius:36px;overflow:hidden;background:var(--bg2);box-shadow:inset 0 0 0 1.500px color-mix(in oklch,var(--pbd),var(--err) calc(var(--k,0)*70%)),0 0 0 7px color-mix(in oklch,var(--bg1),var(--bg2) 60%)}
+.plein3{position:absolute;inset:0;background:var(--btf)}
+.puce span{position:absolute;left:62px;right:0;top:25px;font-size:15px;line-height:22px;font-weight:600;color:var(--err);white-space:nowrap}
 /* Face ID : le pictogramme vit pendant la reconnaissance, devient une coche ou une croix. */
-.face{position:absolute;left:167px;top:566px;width:56px;height:56px;overflow:visible;fill:none;stroke:currentColor;stroke-width:2.600;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.face .fb{stroke-width:2.900}
+.face{overflow:visible;fill:none;stroke:currentColor;stroke-width:2.600;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.puce .face{position:absolute;left:16px;top:16px;width:40px;height:40px;stroke-width:3.200}
+.s5 .face{position:absolute}
+.face .fb{stroke-width:3.300}
 .face .fs{stroke:var(--pt);stroke-width:2}
 .face .fr{transform-box:fill-box;transform-origin:center;stroke-width:1.6}
-.lib{top:638px;height:20px;font-size:14px;line-height:20px;font-weight:500;color:var(--sub)}
-.lib span{position:absolute;inset:0}
-.lib span+span{color:var(--err);font-weight:600}
+.puce .fr{display:none}
+.lu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Premier lancement : cinq pages (une petite scène, deux lignes, une précision), les petits traits, puis le bouton, qui ne bouge pas. */
 .pages,.pg{position:absolute;inset:0;pointer-events:none}
 .pg>p{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;overflow:hidden}
@@ -177,7 +190,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .seul .titre{display:none}.seul .bloc{margin:0}
 @media (max-width:760px){.titre{flex-direction:column;align-items:flex-start}}
 .par .pic,.sys .pic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.par .ret{position:absolute;left:12px;top:56px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;transition:background var(--t1)}
+.par .ret{position:absolute;z-index:1;left:12px;top:56px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;transition:background var(--t1)}
 .par .ret:active{background:var(--pbg)}.par .ret[hidden]{display:none}
 .lg{position:absolute;left:177px;top:60px;width:36px;height:36px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round}
 .lg circle{fill:var(--pt);stroke:none}
@@ -287,7 +300,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 /* Autour du rond. */
 [data-e=accord] h2{top:340px}[data-e=nom] h2{top:260px}[data-e=cle] h2,[data-e=verif] h2,[data-e=saisie] h2{top:218px}[data-e=nom] .dit2,.permis{top:398px}
 .e .grand2{top:500px;font-size:30px;line-height:36px;text-wrap:balance}
-[data-e=entrer] .grand2{top:404px}[data-e=passkey2] .grand2{top:352px}[data-e=entrer] .dit2{top:450px}[data-e=passkey2] .dit2{top:440px}
+[data-e=passkey2] .grand2{top:352px}[data-e=passkey2] .dit2{top:440px}
 .signal:not(.bon):not(.faux) i{color:var(--pt)}
 .rangee{left:28px;right:28px;top:436px;height:36px;display:flex;justify-content:center;gap:10px}.rangee .dit2{position:static}
 .revoir{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:18px;font-size:14px;font-weight:600;color:var(--pt);background:color-mix(in oklch,var(--pt) 9%,transparent)}.revoir .pic{width:16px;height:16px}
@@ -302,16 +315,17 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .deuxtel .pic{width:42px;height:42px;stroke-width:2.4;animation:pose 420ms cubic-bezier(.3,1.6,.5,1)}.lg2{width:46px;height:46px}
 .deuxtel u{display:flex;gap:10px;text-decoration:none}.deuxtel u b{width:7px;height:7px;border-radius:50%;background:var(--pt);animation:file 1.4s ease-in-out infinite}
 .deuxtel u b:nth-child(2){animation-delay:-1.2s}.deuxtel u b:nth-child(1){animation-delay:-1s}.deuxtel.ok u b{animation:none}.deuxtel.refus u b{animation:none;opacity:.25}
-[data-e=attente] .grand2{top:452px}[data-e=attente] .dit2{top:546px}[data-e=attente]:has(.ok,.refus) .dit2{top:506px}
+[data-e=attente] .grand2{top:452px}
 .e.meme>*{animation:none}
 @media (prefers-reduced-motion:reduce){.lettres b,.champ,.champ u,.onde,.disque,.grav,.quete,.deuxtel *{animation:none!important}.qui,.plein2,.champ,.grav{transition:none!important}}
 .lg2{fill:none;stroke:currentColor;stroke-width:11;stroke-linecap:round;stroke-linejoin:round}.lg2 circle{fill:currentColor;stroke:none}
 /* Face ID se lance tout seul ; toucher le visage le relance. */
-.visage{position:absolute;left:150px;top:550px;width:90px;height:112px;border-radius:28px}
-[data-e=passkey2] .visage{left:95px;top:136px;width:200px;height:200px;border-radius:50%}
-.retouche{left:0;right:0;top:638px;text-align:center;font-size:14px;line-height:20px;font-weight:500;color:var(--sub)}.retouche.non{color:var(--err);font-weight:600}
+.visage{position:absolute;left:45px;top:240px;width:300px;height:350px;border-radius:150px}
+.phrase{left:36px;right:36px;text-align:center;font-size:16px;line-height:23px;color:var(--sub);text-wrap:balance}[data-e=sans] .grand2{top:478px}[data-e=sans] .phrase{top:526px}[data-e=attente] .phrase{top:536px}[data-e=attente]:has(.ok,.refus) .phrase{top:500px}.avecmed .lg{display:none}
+.uni{white-space:nowrap}.nuit .moi{background:color-mix(in oklch,var(--pt) 11%,transparent)}
+.horsl{margin-left:12px;font-size:13.5px;font-weight:600;color:var(--gris)}
 /* Changer de compte, sur l'écran verrouillé, avec sa confirmation. */
-.autre{position:absolute;left:50%;bottom:34px;width:190px;height:40px;margin-left:-95px;border-radius:20px;font-size:14.5px;font-weight:600;color:var(--sub)}.autre:active{background:var(--pbg)}
+.autre{position:absolute;right:14px;top:56px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--sub)}.autre .ic{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}.autre:active{background:var(--pbg)}
 .voile{position:absolute;inset:0;z-index:6;background:oklch(12% .04 264/.42);opacity:0;pointer-events:none;transition:opacity var(--t3)}
 .quitte{position:absolute;z-index:7;inset:auto 10px 10px;padding:26px 22px 20px;border-radius:34px;border:1px solid var(--trait);background:var(--carte);text-align:center;transform:translateY(calc(100% + 20px));visibility:hidden;transition:transform 460ms var(--vite),visibility 0s 460ms}
 .quitter .voile{opacity:1;pointer-events:auto}.quitter .quitte{transform:none;visibility:visible;transition:transform 460ms var(--vite)}

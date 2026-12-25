@@ -13,7 +13,7 @@ const ALERTE = pic('<path d="M12 6.500v6.500M12 17v.01"/>'), RESEAU = pic('<path
 const etat = (type, texte, signe) => `<p class="dit2" role="status">${texte ? `<span class="signal ${type}"><i>${signe}</i>${texte}</span>` : ""}</p>`;
 const CADENAS = pic('<rect x="5.500" y="10.500" width="13" height="9" rx="2.500"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>'), HORLOGE = pic('<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>'), COPIER = pic('<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M5.500 15.500a1.500 1.500 0 0 1-1-1.500V6.500a2 2 0 0 1 2-2H14a1.500 1.500 0 0 1 1.500 1"/>'), GARDER = pic('<path d="M12 4v10.500M7.500 10.500L12 15l4.500-4.500M5 19.500h14"/>');
 const MARQUE = `<svg class="marque" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
-const PHOTO = COMPTE.match(/<svg.*?<\/svg>/s)[0];
+const PHOTO = PORTRAIT2;
 const LOGO2 = `<svg class="lg2" viewBox="0 0 100 100" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.500" cy="78" r="5.600"/></svg>`;
 // Les règles du nom de compte (conception du compte §23, COMPTE-12).
 const forme = (n) => /[^A-Za-z0-9_]/.test(n) ? "Seulement lettres, chiffres et _" : n[0] === "_" ? "Commence par une lettre ou un chiffre" : n.length > 24 ? "Trop long : 24 caractères au plus" : "";
@@ -64,13 +64,16 @@ const ECRANS = {
   cle: { pas: 2, retour: "nom", rond: () => ({ etat: "allumee", vue: "cle", y: 157, d: 76, pas: 2 }), html: (s) => `<h2>Ta clé de récupération</h2><div class="deuxp"><button class="bt" data-a="copie">${s.copie ? COCHE + "Copiée" : COPIER + "Copier"}</button><button class="bt" data-a="enreg">${s.enreg ? COCHE + "Enregistrée" : GARDER + "Enregistrer…"}</button></div>${SECOURS}<button class="bt plein bas0" data-a="notee">Je l'ai notée</button>` },
   // Création, 4 : un groupe à retaper ; le compte n'existe qu'après « Terminer ».
   verif: { pas: 3, clavier: 2, retour: "cle", rond: (s) => ({ etat: s.errV ? "allumee faux" : "allumee", vue: "groupe", y: 157, d: 76, pas: 3 }), html: (s) => `<h2>Tape le groupe ${s.groupe}</h2><div class="rangee">${s.errV ? etat("faux", "Ce n'est pas ce groupe", ALERTE) : ""}<button class="revoir" data-a="revoir">Revoir la clé</button></div><button class="bt plein bas" data-a="terminer" ${s.saisie.length === 4 ? "" : "disabled"}>Terminer</button>` },
-  // Connexion, 1.
-  entrer: { pas: -1, rond: (s) => ({ etat: s.scan === "ok" ? "connue" : s.msg ? "faux" : "", y: 318, d: 120 }), html: (s) => s.scan === "ok" ? `<h2 class="grand2">Hugo</h2><p class="dit2">@hugom</p>` : `<h2 class="grand2">Bon retour</h2><button class="visage" data-a="entrer" aria-label="Face ID" ${s.scan ? "disabled" : ""}></button>${s.msg ? etat("faux", s.msg, s.hors ? RESEAU : ALERTE) : ""}<p class="retouche ${s.msg ? "non" : ""}">${s.msg ? "Touche pour réessayer" : "Face ID"}</p>${s.msg && !s.hors ? '<button class="bt bas0" data-a="aveccle">J\'ai ma clé de récupération</button>' : ""}` },
+  // Connexion, 1 : le médaillon de l'écran verrouillé. Ce téléphone connaît déjà le compte : photo et nom tout de suite. Sinon, une silhouette, et la fenêtre du téléphone propose la passkey trouvée.
+  entrer: { pas: -1, med: (s) => ({ qui: s.connu ? "connu" : "inconnu", puceO: s.connu ? 1 : 0 }), rond: () => ({ cache: true, etat: "connue", y: 362, d: 112 }), html: (s) => `<button class="visage" data-a="entrer" aria-label="Face ID" ${s.scan || !s.connu ? "disabled" : ""}></button>${s.connu ? AUTRE.replace('data-a="autre"', 'data-a="change"') : ""}` },
+  // Aucune passkey ici : rien à scanner, donc pas de Face ID. La clé de récupération, ou le réseau s'il manque.
+  sans: { pas: -1, med: (s) => ({ qui: s.hors ? "reseau" : "cle", puceO: 0, c: .5 }), rond: () => ({ cache: true, y: 300, d: 112 }), html: (s) => s.hors ? `<h2 class="grand2">Pas de réseau</h2><p class="phrase">Ce téléphone ne connaît pas encore ton compte. <span class="uni">Connecte-toi</span> à Internet pour le retrouver.</p><button class="bt plein bas0" data-a="reessaie">Réessayer</button>`
+    : `<h2 class="grand2">Retrouve ton compte</h2><p class="phrase">Sans passkey sur ce téléphone, utilise ta clé de récupération.</p><button class="bt plein bas1" data-a="aveccle">Taper ma clé</button><button class="bt bas0" data-a="nouveau">Créer un compte</button>` },
   // Connexion par la clé de récupération, tapée au verso.
-  saisie: { pas: -1, clavier: 2, retour: "entrer", rond: (s) => ({ etat: s.errC ? "faux" : s.cle.length === NC ? "bonne" : "", vue: "cle", y: 157, d: 76 }), html: (s) => `<h2>Tape ta clé</h2><div class="rangee">${s.errC ? etat("faux", s.errC, ALERTE) : `<button class="revoir" data-a="colle">${COPIER}Coller</button>`}</div><button class="bt plein bas" data-a="continuer" ${s.cle.length === NC ? "" : "disabled"}>Continuer</button>` },
+  saisie: { pas: -1, clavier: 2, retour: "sans", rond: (s) => ({ etat: s.errC ? "faux" : s.cle.length === NC ? "bonne" : "", vue: "cle", y: 157, d: 76 }), html: (s) => `<h2>Tape ta clé</h2><div class="rangee">${s.errC ? etat("faux", s.errC, ALERTE) : `<button class="revoir" data-a="colle">${COPIER}Coller</button>`}</div><button class="bt plein bas" data-a="continuer" ${s.cle.length === NC ? "" : "disabled"}>Continuer</button>` },
   // Nouveau téléphone : la demande part vers un téléphone déjà connu du compte (D42-119).
   attente: { pas: -1, rond: () => ({ cache: true, y: 300, d: 120 }), html: (s) => { const a = s.attente;
-    return `<div class="deuxtel ${a === "ok" ? "ok" : a === "refus" ? "refus" : ""}"><i>${a === "refus" ? CROIX : a === "ok" ? COCHE : "<b></b>"}</i><u><b></b><b></b><b></b></u><i class="neuf">${a === "ok" ? COCHE : LOGO2}</i></div><h2 class="grand2">${{ ok: "Accepté", refus: "Demande refusée" }[a] || "Accepte sur ton autre téléphone"}</h2>${a === "ok" ? etat("bon", "Ce téléphone entre", COCHE) : a === "refus" ? etat("faux", "Nouvelle demande le 27 décembre", HORLOGE) : a === "hors" ? etat("", "Pas de réseau, ça reprend tout seul", RESEAU) : etat("", "Sinon, entrée seule le 28 décembre", HORLOGE)}${a === "ok" ? "" : `<button class="bt bas0" data-a="retour">${a === "refus" ? "Retour" : "Annuler"}</button>`}`; } },
+    return `<div class="deuxtel ${a === "ok" ? "ok" : a === "refus" ? "refus" : ""}"><i>${a === "refus" ? CROIX : a === "ok" ? COCHE : "<b></b>"}</i><u><b></b><b></b><b></b></u><i class="neuf">${a === "ok" ? COCHE : LOGO2}</i></div><h2 class="grand2">${{ ok: "Accès confirmé", refus: "Demande refusée" }[a] || "Confirme sur ton autre téléphone"}</h2><p class="phrase">${a === "ok" ? "Ton compte s'ouvre." : a === "refus" ? "Tu pourras refaire une demande à partir du 27 décembre." : a === "hors" ? "Pas de réseau. La demande reprendra dès son retour." : "Tu ne l'as plus ? Ton compte s'ouvrira ici le 28 décembre."}</p>${a === "ok" ? "" : `<button class="bt bas0" data-a="retour">${a === "refus" ? "Retour" : "Annuler"}</button>`}`; } },
   // Après une entrée par la clé : une passkey sur ce téléphone.
   passkey2: { pas: -1, rond: () => ({ etat: "connue", y: 236, d: 132 }), html: (s) => `<h2 class="grand2">La prochaine fois,<br>un regard suffit</h2>${s.annule ? `${etat("faux", "Passkey annulée", ALERTE)}<button class="bt plein bas0" data-a="creer2">Créer la passkey</button>` : ""}` },
 };
@@ -78,24 +81,27 @@ const ECRANS = {
 function Parcours(el, sorte, opt) {
   const debut = sorte === "creation" ? "accord" : "entrer";
   el.innerHTML = `<div class="liste"></div><div class="rideau par"><div class="fd"></div>${ETAT}<button class="ret" data-a="retour" aria-label="Retour">${RETOUR}</button>${sorte === "creation" ? "" : LOGO}<div class="pas" role="progressbar" aria-label="Étape" aria-valuemin="1" aria-valuemax="4"></div><div class="e"></div>${CLAVIER}</div>`;
-  const k = Moi(el, sorte === "creation"), bas = Face($(".rideau", el), { c: 0 });
+  let s; const k = Moi(el, sorte === "creation"), med = Medaillon($(".rideau", el), true);
+  // Le médaillon suit l'écran ; son arrivée et son nom se jouent une fois.
+  let tMed = 0; const bas = (o = {}) => { const d = ECRANS[s.ecran]; if (!d.med) return med({ o: 0 }); const m = d.med(s); med({ ...m, ...o, a: s.montree || calme() ? 1e9 : performance.now() - tMed, ...(m.qui === "inconnu" ? { vie: 0, nomme: o.ok || 0 } : {}) }); };
   // La fenêtre du téléphone (iOS ou Android) qui enregistre la passkey : elle n'est pas à nous, elle est seulement imitée ici.
   el.insertAdjacentHTML("beforeend", `<div class="sys" inert><div class="fen" role="dialog" aria-label="Fenêtre du téléphone"><button class="ferme" data-a="ferme" aria-label="Fermer">${CROIX}</button><div class="sf"></div><h3>Enregistrer une passkey ?</h3><p>Pour <b>@hugom</b>, sur ce téléphone.</p><button class="bt plein" data-a="ok">Continuer</button></div></div>`);
   const sys = $(".sys", el), visage = Face($(".sf", sys), { c: 0 }); let apresSys = null;
   const demande = (nom) => { s.deux = false; $("h3", sys).textContent = "Enregistrer une passkey ?"; $(".fen p", sys).innerHTML = `Pour <b>${nom}</b>, sur ce téléphone.`; };
+  const propose = () => { $("h3", sys).textContent = "Se connecter ?"; $(".fen p", sys).innerHTML = "Avec la passkey de <b>@hugom</b>"; };
   // L'essentiel des conditions, en cinq lignes ; le texte complet reste à écrire et à faire relire.
   el.insertAdjacentHTML("beforeend", `<div class="sys" inert><div class="fen" role="dialog" aria-label="Conditions d'utilisation"><button class="ferme" data-a="compris" aria-label="Fermer">${CROIX}</button><h3>L'essentiel</h3><ul class="regles">${REGLES.map(([d, t, p]) => `<li><i>${pic(d)}</i><span><b>${t}</b>${p}</span></li>`).join("")}</ul><button class="bt plein" data-a="compris">J'ai compris</button></div></div>`);
   const cgu = el.lastElementChild, ouvre = (f, o) => { f.inert = !o; f.classList.toggle("la", o); };
   const fenetre = (apres) => { apresSys = apres; ouvre(sys, !!apres); $(".bt", sys).disabled = false; visage(); };
   const liste = $(".liste", el), r = $(".rideau", el), e = $(".e", r), clav = $(".clav", r), ret = $(".ret", r), pas = $$(".pas i", r), calme = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
-  let s, vol = null, vu = "", minuteurs = [], image = 0;
-  const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, msg: "", attente: "attend", hors: false, annule: false, deux: false, copie: false, enreg: false, groupe: 1 + crypto.getRandomValues(new Uint8Array(1))[0] % 8 });
+  let vol = null, vu = "", minuteurs = [], image = 0;
+  const neuf = () => ({ ecran: debut, nom: "", age: false, etatNom: "", saisie: "", errV: false, cle: "", errC: "", scan: null, connu: true, rate: false, attente: "attend", hors: false, annule: false, deux: false, copie: false, enreg: false, groupe: 1 + crypto.getRandomValues(new Uint8Array(1))[0] % 8 });
   const plus = (f, ms) => minuteurs.push(setTimeout(f, calme() ? Math.min(ms, 250) : ms)), arrete = () => { minuteurs.forEach(clearTimeout); minuteurs = []; cancelAnimationFrame(image); k.stop(); };
   const dessine = () => {
     const d = ECRANS[s.ecran], h = d.html(s); if (h !== vu) { const meme = e.dataset.e === s.ecran; e.className = meme ? "e meme" : "e"; e.dataset.e = s.ecran; e.innerHTML = vu = h; }
     k.c.classList.remove("finie"); k.pose(d.rond(s)); k.ecris(s.nom);
     if (s.ecran === "verif") k.grave(CLE.map((g, i) => i === s.groupe - 1 ? s.saisie : "••••"), s.groupe - 1); else if (s.ecran === "saisie") k.grave(CLE.map((g, i) => s.cle.slice(i * 4, i * 4 + 4)), s.cle.length === NC ? -1 : Math.floor(s.cle.length / 4)); else if (s.ecran === "cle" && s.montree) k.grave(CLE, -1);
-    if (s.ecran !== "entrer") bas({ o: 0 }); else if (!s.scan) bas({ ko: s.msg && !s.hors ? 1 : 0 });
+    if (!s.scan) bas({ ko: s.rate ? 1 : 0 }); r.classList.toggle("avecmed", !!d.med);
     r.classList.toggle("clavier", !!d.clavier); clav.classList.toggle("maj", d.clavier === 2); clav.inert = !d.clavier;
     ret.hidden = !d.retour; pas.hidden = d.pas < 0; pas.ariaValueNow = d.pas + 1;
   };
@@ -106,10 +112,10 @@ function Parcours(el, sorte, opt) {
       if (net || calme()) { dessine(); return auto(); } e.className = "e sort"; e.style.setProperty("--sens", sens); plus(() => { dessine(); e.className = "e entre"; auto(); }, 170); },
     // Face ID : le pictogramme regarde, puis devient la coche (ou la croix).
     regarde(ok, apres, face = bas) { const ici = face === bas; if (ici) { s.scan = "vie"; dessine(); } const t0 = performance.now(); let lu = false;
-      const pasA = (t) => { const u = calme() ? 2400 : t - t0, v = P(u, 1800, 480, droit); if (u >= 1800 && !lu) { lu = true; if (ici && ok) { s.scan = "ok"; k.onde(); dessine(); } else if (!ok) k.refuse(); } face({ t: Math.min(u, 1800), vie: P(u, 0, 300, droit), ok: ok ? v : 0, ko: ok ? 0 : v, x: ok ? 0 : secoue(u - 1870) }); if (u < 2400) image = requestAnimationFrame(pasA); else plus(apres, 520); }; image = requestAnimationFrame(pasA); },
-    arrive(vide) { arrete(); liste.innerHTML = vide ? vierge() : LISTE; liste.style.visibility = ""; s.de = s.ecran; s.ecran = "fin"; if (calme()) { r.hidden = true; k.c.classList.add("finie"); return; } k.pose({ ...ECRANS[s.de].rond(s), etat: vide ? "allumee" : "connue", vue: "", cache: false }); vol = k.envol($(".onglets .photo", liste)); plus(() => k.c.classList.add("finie"), 780); r.classList.add("part"); liste.classList.add("vient"); plus(() => { r.hidden = true; r.classList.remove("part"); liste.classList.remove("vient"); }, 420); },
-    joue() { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = neuf(); s.hors = sorte === "connexion" && opt.hors; r.hidden = false; r.classList.remove("part"); liste.innerHTML = ""; dessine(); if (!calme()) e.className = "e entre"; auto(); },
-    montre(id, patch = {}) { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = { ...neuf(), montree: true, ...patch }; if (id === "fin" || id === "vide") { r.hidden = true; k.c.classList.add("finie"); liste.innerHTML = id === "vide" ? vierge() : LISTE; return; } r.hidden = false; s.ecran = id; dessine(); if (patch.fenetre) fenetre(() => {}); if (patch.scan) bas({ t: 700, vie: patch.scan === "vie" ? 1 : 0, ok: patch.scan === "ok" ? 1 : 0, ko: patch.scan === "ko" ? 1 : 0 }); },
+      const pasA = (t) => { const u = calme() ? 2440 : t - t0, v = P(u, 1800, 640, droit); if (u >= 1800 && !lu) { lu = true; if (ici && ok) { s.scan = "ok"; dessine(); } else if (!ok) k.refuse(); } face({ t: Math.min(u, 1800), vie: P(u, 0, 300, droit), ok: ok ? v : 0, ko: ok ? 0 : v, x: ok ? 0 : secoue(u - 1870) }); if (u < 2440) image = requestAnimationFrame(pasA); else plus(apres, 520); }; image = requestAnimationFrame(pasA); },
+    arrive(vide) { arrete(); liste.innerHTML = vide ? vierge() : opt.hors ? LISTE.replace("<h3>Discussions</h3>", '<h3>Discussions</h3><small class="horsl">Hors ligne</small>') : LISTE; liste.style.visibility = ""; s.de = s.ecran; s.ecran = "fin"; if (calme()) { r.hidden = true; k.c.classList.add("finie"); return; } k.pose({ ...ECRANS[s.de].rond(s), etat: vide ? "allumee" : "connue", vue: "", cache: false }); vol = k.envol($(".onglets .photo", liste)); plus(() => k.c.classList.add("finie"), 780); r.classList.add("part"); liste.classList.add("vient"); plus(() => { r.hidden = true; r.classList.remove("part"); liste.classList.remove("vient"); }, 420); },
+    joue() { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = neuf(); s.connu = !(opt.neuf || opt.sanspk); tMed = performance.now(); r.hidden = false; r.classList.remove("part"); liste.innerHTML = ""; dessine(); if (!calme()) e.className = "e entre"; auto(); },
+    montre(id, patch = {}) { arrete(); fenetre(null); k.c.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSAnimation || a instanceof CSSTransition || a.cancel()); vol = null; vu = ""; s = { ...neuf(), montree: true, ...patch }; if (id === "fin" || id === "vide") { r.hidden = true; k.c.classList.add("finie"); liste.innerHTML = id === "vide" ? vierge() : LISTE; return; } r.hidden = false; s.ecran = id; dessine(); if (patch.fenetre) { if (id === "entrer") propose(); else demande("@hugom"); fenetre(() => {}); } if (patch.scan) bas({ t: 900, vie: patch.scan === "vie" ? 1 : 0, ok: patch.scan === "ok" ? 1 : 0 }); },
   };
   const verifie = () => { const n = s.nom, f = forme(n); minuteurs.forEach(clearTimeout); minuteurs = []; s.annule = false; s.etatNom = f || (n.replace(/_/g, "").length < 2 ? "" : "cherche"); dessine(); if (s.etatNom === "cherche") plus(() => { s.etatNom = opt.hors ? "hors" : PRIS.includes(n.toLowerCase()) ? "pris" : "libre"; dessine(); }, 520); };
   const suite = () => opt.neuf ? x.va("attente", { attente: "attend" }) : s.parCle ? x.va("passkey2") : x.arrive(false);
@@ -118,22 +124,28 @@ function Parcours(el, sorte, opt) {
     suivant() { x.va("nom"); }, lire() { ouvre(cgu, true); }, compris() { ouvre(cgu, false); },
     age() { s.age = !s.age; dessine(); },
     creer() { s.annule = false; dessine(); demande("@" + s.nom); k.c.classList.remove("refuse"); fenetre(() => x.va("cle")); },
-    ferme() { cancelAnimationFrame(image); fenetre(null); s.annule = true; dessine(); },
+    ferme() { cancelAnimationFrame(image); fenetre(null); if (s.ecran === "entrer") return x.va("sans", { hors: false }); s.annule = true; dessine(); },
     ok() { $(".bt", sys).disabled = true; const f = apresSys; x.regarde(true, () => {
       // Certains téléphones demandent une deuxième confirmation pour chiffrer les données (conception du compte, écran 2 bis).
       if (opt.deux && !s.deux) { s.deux = true; $("h3", sys).textContent = "Utiliser ta passkey ?"; $(".fen p", sys).textContent = "Une deuxième fois, pour chiffrer tes données."; return fenetre(f); }
       s.deux = false; fenetre(null); f?.(); }, visage); },
     copie() { s.copie = true; dessine(); }, enreg() { s.enreg = true; dessine(); }, notee() { s.montree = true; x.va("verif", { saisie: "", errV: false }); }, revoir() { x.va("cle"); },
     terminer() { if (s.saisie !== CLE[s.groupe - 1]) { k.refuse(); s.errV = true; s.saisie = ""; return dessine(); } x.arrive(true); },
-    entrer() { if (opt.hors) { s.hors = true; s.msg = "Pas de réseau"; return dessine(); } s.msg = ""; s.hors = false; s.parCle = false; x.regarde(!opt.sanspk, () => { if (opt.sanspk) { s.scan = null; s.msg = "Aucune passkey sur ce téléphone"; return dessine(); } suite(); }); },
-    aveccle() { x.va("saisie", { cle: "", errC: "", msg: "" }); },
+    // Téléphone connu : Face ID ouvre sur place, avec ou sans réseau. Téléphone neuf : le téléphone cherche une passkey ; s'il n'en a pas, on passe à la clé sans montrer Face ID.
+    entrer() { s.rate = false; s.parCle = false;
+      if (s.connu) return x.regarde(!opt.echoue, () => { if (opt.echoue) { s.scan = null; s.rate = true; return dessine(); } x.arrive(false); });
+      if (opt.hors || opt.sanspk) return x.va("sans", { hors: !!opt.hors });
+      propose(); fenetre(() => { s.scan = "ok"; dessine(); const t0 = performance.now(), pasB = (t) => { const v = calme() ? 1 : P(t - t0, 0, 760, droit); bas({ ok: v }); if (v < 1) image = requestAnimationFrame(pasB); else plus(() => x.va("attente", { attente: "attend" }), 700); }; image = requestAnimationFrame(pasB); }); },
+    change() { x.va("entrer", { connu: false }); }, reessaie() { if (!opt.hors) x.va("entrer", { connu: false }); }, nouveau() { $("#creation").scrollIntoView({ behavior: calme() ? "auto" : "smooth" }); },
+    aveccle() { x.va("saisie", { cle: "", errC: "" }); },
     colle() { const juste = CLE.join(""); s.cle = opt.fausse && !s.dejaFausse ? juste.slice(0, 9) + "0" + juste.slice(10) : juste; s.errC = ""; dessine(); },
     continuer() { if (opt.inconnue && s.cle === CLE.join("")) { k.refuse(); s.errC = "Cette clé n'ouvre aucun compte"; return dessine(); } if (s.cle !== CLE.join("")) { s.dejaFausse = true; k.refuse(); s.errC = "Un groupe est mal recopié"; return dessine(); } if (opt.hors) { s.errC = "Pas de réseau, réessaie plus tard"; return dessine(); } s.parCle = true; suite(); },
     creer2() { s.annule = false; dessine(); demande("@hugom"); fenetre(() => x.arrive(false)); },
   };
   // À l'arrivée sur un écran : ce qui se lance tout seul.
   const auto = () => {
-    if (s.ecran === "entrer") plus(() => { if (s.ecran === "entrer" && !s.scan) ACT.entrer(); }, 700);
+    if (s.ecran === "entrer") plus(() => { if (s.ecran === "entrer" && !s.scan) ACT.entrer(); }, 1250);
+    if (ECRANS[s.ecran].med && !calme()) { tMed = performance.now(); const pasM = () => { if (!s.scan) bas(); if (!s.scan && performance.now() - tMed < 1150) image = requestAnimationFrame(pasM); }; pasM(); }
     if (s.ecran === "passkey2") plus(ACT.creer2, 900);
     if (s.ecran === "cle" && !s.montree) k.revele(CLE, () => { s.montree = true; });
     if (s.ecran === "attente" && s.attente === "attend") plus(() => { if (opt.hors) { s.attente = "hors"; dessine(); return plus(function encore() { if (opt.hors) return plus(encore, 600); s.attente = "attend"; dessine(); auto(); }, 600); } if (opt.refus) { s.attente = "refus"; return dessine(); } s.attente = "ok"; dessine(); plus(() => s.parCle ? x.va("passkey2") : x.arrive(false), 1300); }, 4200);
