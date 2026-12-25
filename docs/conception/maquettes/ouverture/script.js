@@ -64,29 +64,36 @@ const pos = (e, o, y = 0, g = 1, x = 0) => { e.style.opacity = o; e.style.visibi
 const pt3 = (a, b, c) => [0, 1 / 3, 2 / 3].map((k) => [mele(a[0], b[0], k), mele(a[1], b[1], k)]).concat([0, 1 / 3, 2 / 3, 1].map((k) => [mele(b[0], c[0], k), mele(b[1], c[1], k)])).flat();
 const chemin = (p) => `M${p[0]} ${p[1]}C${p.slice(2, 8).join(" ")}C${p.slice(8).join(" ")}`;
 
-// Face ID : un seul logo, sans un mot, dans le trait des icônes du thème (Phosphor : même épaisseur, bouts ronds, aucun dégradé), posé dans un bouton rond à plat.
-// Il regarde : les yeux suivent et clignent, une ligne bleue descend et remonte entre les quatre coins. Reconnu : le bouton prend le bleu du thème, les coins s'ouvrent et le sourire devient la coche.
-// Échec : le bouton prend le rouge du thème, le visage devient une croix et fait non, puis la croix devient la flèche « recommencer » (re).
-const SOURIRE = [20.5, 32.8, 22.3, 35.300, 25, 36.6, 28, 36.6, 31, 36.6, 33.7, 35.300, 35.5, 32.8], COCHE = pt3([15, 29.5], [23.800, 38], [41, 19.8]), X1 = pt3([17.5, 17.5], [28, 28], [38.5, 38.5]), NEZ = pt3([28.5, 22.5], [28.5, 29], [26.8, 29]), X2 = pt3([38.5, 17.5], [28, 28], [17.5, 38.5]);
+// Face ID : un seul dessin au trait, sans un mot, qui ne quitte jamais le visage et son cadre. Rien de plein, aucun dégradé.
+// Il regarde : la tête tourne un peu, les yeux clignent, une vague passe dans une trame de points très fins (ce que fait vraiment le capteur).
+// Reconnu : les yeux se plissent, les quatre coins glissent et se rejoignent en un cercle bleu, le sourire devient la coche.
+// Échec (ko) : la tête fait non, la bouche se baisse, le trait rougit. Puis (re) les coins s'enroulent en une flèche « recommencer » autour du visage, qui se détend.
+const SOURIRE = [21, 33.4, 22.6, 35.700, 25.1, 36.900, 28, 36.900, 30.900, 36.900, 33.4, 35.700, 35, 33.4], COCHE = pt3([18.6, 28.8], [25.3, 35.4], [38, 21.6]), MOUE = [22.5, 36.6, 23.900, 35.2, 25.8, 34.5, 28, 34.5, 30.2, 34.5, 32.1, 35.2, 33.5, 36.6];
+const TRAME = []; for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (Math.abs(x) ** 3 + Math.abs(y) ** 3 < 100) TRAME.push([28 + x * 4.6, 28 + y * 4.6]);
+// Un point du cadre : a en degrés depuis le haut ; e, l'arrondi (0,5 : carré doux ; 1 : cercle) ; r, le demi-côté.
+const bord = (a, e, r) => { const t = a * Math.PI / 180, f = (v) => Math.sign(v) * Math.abs(v) ** e * r; return `${(28 + f(Math.sin(t))).toFixed(2)} ${(28 - f(Math.cos(t))).toFixed(2)}`; };
 function Face(hote, tel) {
-  hote.insertAdjacentHTML("beforeend", `<svg class="face" viewBox="-10 -10 76 76" aria-hidden="true"><circle class="fr" cx="28" cy="28" r="37"/><circle class="fbo" cx="28" cy="28" r="37"/><circle class="fok" cx="28" cy="28"/><circle class="fko" cx="28" cy="28"/>
-    <g class="fc">${[0, 90, 180, 270].map((d) => `<path transform="rotate(${d} 28 28)" d="M10.700 17.200v-5a1.500 1.500 0 0 1 1.500-1.500h5"/>`).join("")}</g><path class="fs" d="M9.500 0H46.500"/><g class="fv"><path class="fo"/><path class="fn"/><path class="fb"/></g><path class="ff" d="M41 13.800v8.200h-8.200M41 22l-4.200-3.900A13.200 13.200 0 1 0 37.300 37.400"/></svg>`);
-  const s = hote.lastElementChild, q = (c) => $(c, s), fr = q(".fr"), fok = q(".fok"), fko = q(".fko"), fc = q(".fc"), fs = q(".fs"), fv = q(".fv"), fo = q(".fo"), fn = q(".fn"), fb = q(".fb"), ff = q(".ff");
+  hote.insertAdjacentHTML("beforeend", `<svg class="face" viewBox="-6 -6 68 68" aria-hidden="true"><circle class="fr" cx="28" cy="28" r="26"/><g class="ft">${TRAME.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".62"/>`).join("")}</g><path class="fc"/><path class="fx"/><g class="fv"><path class="fo"/><path class="fn" d="M28.400 23.400V29.300H26.700"/><path class="fb"/></g></svg>`);
+  const s = hote.lastElementChild, q = (c) => $(c, s), fr = q(".fr"), ft = q(".ft"), pts = [...ft.children], fc = q(".fc"), fx = q(".fx"), fo = q(".fo"), fn = q(".fn"), fb = q(".fb");
   return ({ o = 1, t = 0, vie = 0, ok = 0, ko = 0, x = 0, re = 0 } = {}) => {
-    const eo = cede(P(ok, .05, .7, droit)), ek = cede(P(ko, 0, .8, droit)), c = tel.c, plein = Math.max(P(ok, 0, .55), P(ko, 0, .6)), bond = Math.sin(Math.PI * P(ok, .3, .7, droit)), sort = cede(P(re, 0, .5, droit)), entre = P(re, .35, .65);
-    pos(s, o * (1 - P(c, 0, .5, droit)), mele(8 * (1 - o), -70, c), mele(.9 + .1 * o, .8, c) * (1 + .07 * bond), x);
-    s.style.color = `color-mix(in oklch,var(--txt),var(--btt) ${100 * P(plein, .2, .5, droit)}%)`;
-    // Les coins respirent ; ils s'ouvrent et s'effacent quand la réponse arrive.
-    const ouvre = Math.max(eo, ek); fc.setAttribute("transform", `translate(28 28) scale(${1 + .035 * vie * Math.sin(t / 270) + .35 * ouvre}) translate(-28 -28)`); fc.style.opacity = 1 - P(ouvre, 0, .7, droit);
-    // Le regard : il glisse à gauche, à droite, et cligne.
-    const vx = 1.4 * Math.sin(t / 420) * vie * (1 - ouvre), cl = 1 - Math.max(...[430, 1290].map((m) => Math.exp(-(((t - m) / 55) ** 2)))) * vie, h = 1.700 * Math.max(.04, cl);
-    fv.setAttribute("transform", `translate(${vx} 0)`); fv.style.opacity = 1 - sort; fo.setAttribute("d", `M21.500 ${22.700 - h}V${22.700 + h}M34.500 ${22.700 - h}V${22.700 + h}`); fo.style.opacity = 1 - Math.max(P(ok, 0, .3, droit), P(ko, 0, .3, droit));
-    fn.setAttribute("d", chemin(NEZ.map((v, i) => mele(v, X2[i], ek)))); fn.style.opacity = 1 - P(ok, 0, .3, droit);
-    fb.setAttribute("d", chemin(SOURIRE.map((v, i) => v + (COCHE[i] - v) * eo + (X1[i] - v) * ek * (1 - eo))));
-    fok.setAttribute("r", 37 * P(ok, 0, .55)); fko.setAttribute("r", 37 * P(ko, 0, .6) * (1 - P(ok, .1, .3, droit)));
-    ff.style.opacity = entre; ff.setAttribute("transform", `rotate(${-150 * (1 - entre)} 28 28)`);
-    fs.setAttribute("transform", `translate(0 ${28 - 13 * Math.cos(t / 270)})`); fs.style.opacity = vie * (1 - P(plein, 0, .3, droit));
-    const w = P(ok, .3, .7, droit); fr.style.opacity = .45 * Math.sin(Math.PI * w) * (1 - w); fr.style.transform = `scale(${1 + .35 * pose(w)})`;
+    const c = tel.c, eo = P(ok, .3, .6, cede), joint = P(ok, .08, .62, cede), ek = P(ko, 0, .7, cede), er = P(re, 0, .9, cede), libre = 1 - Math.max(P(ok, 0, .3, droit), P(ko, 0, .3, droit)), souffle = Math.sin(t / 460) * vie;
+    pos(s, o * (1 - P(c, 0, .5, droit)), mele(8 * (1 - o), -70, c), mele(.92 + .08 * o, .8, c) * (1 + .035 * Math.sin(Math.PI * P(ok, .45, .55, droit))), x * .12);
+    const teinte = (v) => `color-mix(in oklch,var(--txt),${v > 0 ? "var(--pt)" : "var(--err)"} ${100 * Math.abs(v)}%)`;
+    // Le cadre : quatre coins, puis un cercle, ou une flèche qui s'enroule (de 40° à 335°, avec un demi-tour d'élan).
+    const e = mele(mele(.52, 1, joint), 1, er), r = mele(mele(23.500 + .45 * souffle + 1.300 * Math.sin(Math.PI * P(ko, 0, .9, droit)) * (1 - er), 24.500, joint), 24.500, er), elan = -170 * (1 - er) * (er > 0 ? 1 : 0); let d = "";
+    for (let i = 0; i < 4; i++) { const m = 45 + 90 * i, h = mele(20, 45.400, joint), a0 = mele(m - h, 40 + 73.75 * i + elan * er, er), a1 = mele(m + h, 40 + 73.75 * (i + 1) + .5 + elan * er, er); for (let k = 0; k <= 16; k++) d += `${k ? "L" : "M"}${bord(mele(a0, a1, k / 16), e, r)}`; }
+    fc.setAttribute("d", d); fc.style.stroke = teinte(ok > 0 ? joint : -ek);
+    const bout = P(re, .7, .3), [bx, by] = bord(335.500, 1, 24.500).split(" ").map(Number); fx.setAttribute("d", `M${bx - 6.6 * bout} ${by - 1.900 * bout}L${bx} ${by}L${bx - 2.200 * bout} ${by + 6.500 * bout}`); fx.style.opacity = bout * (1 - joint); fx.style.stroke = teinte(-ek);
+    // La tête : les traits proches (le nez) bougent plus que les autres, comme un visage qui tourne.
+    const lacet = 1.500 * Math.sin(t / 520) * vie * libre + x * .42, cl = 1 - Math.max(...[430, 1290].map((m) => Math.exp(-(((t - m) / 60) ** 2)))) * vie * libre, h = 1.750 * Math.max(.03, cl) * (1 - .25 * ek * (1 - er)), plisse = P(ok, 0, .28, cede), yo = 23.200, disp = 1 - P(ok, .3, .3, droit), taille = 1 - .14 * er * (1 - eo);
+    q(".fv").setAttribute("transform", `translate(28 28) scale(${taille}) translate(-28 -28)`); q(".fv").style.stroke = teinte(ok > 0 ? eo : -ek * (1 - er));
+    fo.setAttribute("d", [21.800, 34.200].map((ex) => plisse > 0 ? `M${ex - 1.900 * plisse} ${yo + mele(h, .8, plisse)}Q${ex} ${yo - mele(h, 1.900, plisse)} ${ex + 1.900 * plisse} ${yo + mele(h, .8, plisse)}` : `M${ex + lacet} ${yo - h}V${yo + h}`).join("")); fo.style.opacity = disp;
+    fn.setAttribute("transform", `translate(${lacet * 1.700} 0)`); fn.style.opacity = disp;
+    fb.setAttribute("d", chemin(SOURIRE.map((v, i) => v + (COCHE[i] - v) * eo + (MOUE[i] - v) * ek * (1 - er) * (1 - eo) + (i % 2 ? 0 : lacet * .8 * (1 - eo)))));
+    // La trame : la vague descend et remonte ; à la réussite, une onde part du centre.
+    const y = 28 - 25 * Math.cos(t / 330), w = P(ok, .02, .6, droit), vivant = Math.max(vie * libre, w > 0 && w < 1 ? 1 : 0); ft.style.display = vivant > .01 ? "" : "none";
+    if (vivant > .01) pts.forEach((p, i) => { const [px, py] = TRAME[i], v = vie * libre * (.1 + .75 * Math.exp(-(((py - y) / 5.500) ** 2))), z = w > 0 ? .8 * Math.exp(-(((Math.hypot(px - 28, py - 28) - 30 * w) / 4.500) ** 2)) * (1 - w) : 0, m = Math.max(v, z); p.style.opacity = m; p.setAttribute("r", .5 + .42 * m); });
+    const on = P(ok, .5, .5, droit); fr.style.opacity = .4 * Math.sin(Math.PI * on) * (1 - on); fr.style.transform = `scale(${1 + .26 * pose(on)})`;
   };
 }
 
@@ -181,15 +188,15 @@ function Lancement(tel, n) {
     pages(t); const ob = P(t, 3250, 380); vu(bouton, ob, 10 * (1 - ob)); vu(deja, P(t, 3400, 380, droit));
   };
   return {
-    durees: { premier: 3700, verrou: 1440, sans: 760, sortie: 1100, attente: 1900 },
+    durees: { premier: 3700, verrou: 1440, sans: 760, sortie: 1360, attente: 1900 },
     pages: PG.length, repos: PG.map((p) => p[5]), page(p) { pg = p; },
     premier, pret: () => premier(1e9),
     verrou(t) { passe(0); sanspages(); trace(t, haut(P(t, 430, 520, cede))); med({ a: t - 700 }); },
     attente(t, avant) { const ko = avant === "echec" ? 1 - P(t, 0, 320, droit) : 0; passe(0); sanspages(); logo(1, 1, haut(1)); med({ t, vie: P(t, avant === "echec" ? 240 : 0, 420, doux), ko, re: ko > 0 ? 1 : 0 }); },
-    echec(t) { passe(0); sanspages(); logo(1, 1, haut(1)); med({ ko: P(t, 0, 460, droit), re: P(t, 950, 520, droit), x: secoue(t - 120) }); },
+    echec(t) { passe(0); sanspages(); logo(1, 1, haut(1)); med({ ko: P(t, 0, 460, droit), re: P(t, 1000, 760, droit), x: secoue((t - 90) * .62) }); },
     sortie(t, de) {
       if (de === "premier") { premier(1e9); return passe(P(t, 60, 300, droit)); }
-      sanspages(); logo(1, 1, haut(1)); med({ ok: P(t, 0, 760, droit), ko: de === "echec" ? 1 - P(t, 0, 200, droit) : 0, re: de === "echec" ? 1 - P(t, 0, 120, droit) : 0 }); passe(P(t, 820, 260, droit));
+      sanspages(); logo(1, 1, haut(1)); med({ ok: P(t, 0, 950, droit), ko: de === "echec" ? 1 - P(t, 0, 200, droit) : 0, re: de === "echec" ? 1 - P(t, 0, 120, droit) : 0 }); passe(P(t, 1080, 260, droit));
     },
     sans(t) { const q = P(t, 520, 240, droit); sanspages(); med({ o: 0 }); trace(t, { g: 1 + .1 * pose(q) }); passe(q); },
     fin() { passe(1); r.style.opacity = ""; },

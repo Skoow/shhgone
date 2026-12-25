@@ -107,12 +107,10 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .nom,.pseudo{position:absolute;left:0;right:0;text-align:center}
 .nom{top:398px;font:600 32px/40px Titre;letter-spacing:-.02em}
 .pseudo{top:442px;font-size:16px;line-height:22px;font-weight:500;color:var(--sub)}
-/* Face ID : un bouton rond à plat et une icône au trait du thème (16/256, bouts ronds). */
-.face{overflow:visible;fill:none;stroke:currentColor;stroke-width:2.900;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.acc .face{position:absolute;left:147px;top:546px;width:96px;height:96px}
-.fbo{fill:var(--pbg);stroke:var(--pbd);stroke-width:1}.fok{fill:var(--btf);stroke:none}.fko{fill:var(--err);stroke:none}
-.face .fs{stroke:var(--pt);stroke-width:2}
-.fr{stroke:var(--pt);stroke-width:1.500;transform-box:fill-box;transform-origin:center}
+/* Face ID : tout au trait (celui des icônes du thème), rien de plein. */
+.face{overflow:visible;fill:none;stroke:currentColor;stroke-width:2.300;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.acc .face{position:absolute;left:141px;top:540px;width:108px;height:108px}
+.ft{fill:var(--pt);stroke:none}.fr{stroke:var(--pt);stroke-width:1.200;transform-box:fill-box;transform-origin:center}
 .lu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Premier lancement : cinq pages (une petite scène, deux lignes, une précision), les petits traits, puis le bouton, qui ne bouge pas. */
 .pages,.pg{position:absolute;inset:0;pointer-events:none}
