@@ -1,0 +1,627 @@
+//! Faux serveur commun aux scénarios : annuaire, jetons, boîtes de demandes et boîtes des
+//! conversations.
+#![allow(dead_code)]
+use blind_rsa_signatures::{BlindMessage, SecretKeySha384PSSDeterministic as Sk};
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::{Value, json};
+use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_core::jetons;
+use shhdrop_messagerie::annuaire::{Corps, Methode, Requete};
+use shhdrop_messagerie::contacts::Recue;
+use shhdrop_salon::{TAILLE_TRAME, boite_de, boite_demandes, cle_unicite};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const JOUR_MS: u64 = 86_400_000;
+/// Jour du serveur (2031), autre que celui de l'appareil.
+pub const JOUR: u32 = 22_300;
+/// Jour de l'appareil au départ.
+pub const AUJ: u32 = 20_800;
+pub const ENTREE: &str = "PUT directory/entry";
+pub const KPS: &str = "POST directory/keypackages";
+pub const CLE: &str = "GET directory/key";
+pub const CLES_JETONS: &str = "GET directory/token-keys";
+pub const JETONS: &str = "POST directory/tokens";
+pub const FENETRE: &str = "POST directory/window";
+pub const RECHERCHE: &str = "POST directory/search";
+pub const SUGGESTION: &str = "POST directory/suggest";
+pub const KP: &str = "POST requests/B/key";
+pub const LIRE: &str = "POST requests/B/read";
+pub const ACCUSE: &str = "POST requests/B/ack";
+pub const DEPOT: &str = "POST requests/B";
+pub const HOTE: &str = "shhgone.test";
+pub const RELAIS_JSON: &str = r#"{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"AAAAAAAAAAAAAAAAAAAAAAAAAAA=","ttl_s":14400}"#;
+pub const VECTEURS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/privacypass.json");
+
+pub fn unhex(s: &str) -> Vec<u8> {
+    let o = |i| u8::from_str_radix(&s[i..i + 2], 16).unwrap();
+    (0..s.len()).step_by(2).map(o).collect()
+}
+
+/// Date `AAAA-MM-JJ` du jour `j` (jours depuis 1970 ; Howard Hinnant, `civil_from_days`).
+pub fn iso(j: u32) -> String {
+    let z = i64::from(j) + 719_468;
+    let (ere, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (jour, mois) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
+    let an = yoe + ere * 400 + i64::from(mois <= 2);
+    format!("{an:04}-{mois:02}-{jour:02}")
+}
+
+pub struct Fenetre {
+    pub fin: u64,
+    pub suggestions: u32,
+    pub recherches: u32,
+}
+
+#[derive(Clone)]
+pub struct Fiche {
+    pub ik: Vec<u8>,
+    pub cle: Vec<u8>,
+    pub cert: Vec<u8>,
+    pub boite: [u8; 16],
+    pub jour_cle: u64,
+    pub niveau: String,
+    pub code: Option<String>,
+    pub kps: Vec<Vec<u8>>,
+    pub dernier: u64,
+}
+
+pub struct Serveur {
+    pub cle: SigningKey,
+    pub fiches: BTreeMap<String, Fiche>,
+    /// « coffre », « etat » et chaque requête, dans l'ordre.
+    pub journal: Vec<String>,
+    /// Corps de chaque requête.
+    pub corps: Vec<Vec<u8>>,
+    pub maintenant: u64,
+    /// Route sans réponse (réseau).
+    pub coupee: Option<&'static str>,
+    /// Route en panne (500).
+    pub panne: Option<&'static str>,
+    /// Serveur menteur : rend toujours la première entrée signée.
+    pub premiere: Option<Option<Vec<u8>>>,
+    /// Serveur menteur : entrées signées par une autre clé que celle qu'il publie.
+    pub faussaire: Option<SigningKey>,
+    /// Serveur menteur : entrées signées pour ce pseudo, avec l'`ik` demandée.
+    pub autre_pseudo: Option<&'static str>,
+    /// Clé RSA des jetons (vecteurs communs `privacypass.json`).
+    pub sk: Sk,
+    pub spki: Vec<u8>,
+    /// Émetteur annoncé avec les clés de jetons.
+    pub emetteur: &'static str,
+    /// Clé de jetons du jour mal signée.
+    pub sig_fausse: bool,
+    /// Signatures aveugles altérées.
+    pub jetons_faux: bool,
+    /// Jetons dépensés.
+    pub depenses: BTreeSet<Vec<u8>>,
+    /// Demandes de jetons reçues : recherche, demande.
+    pub emis: [usize; 2],
+    pub fenetres: BTreeMap<[u8; 16], Fenetre>,
+    /// Routes vues avec la session.
+    pub sessions: BTreeSet<String>,
+    /// Serveur menteur : la clé par boîte rend la fiche de ce compte.
+    pub substitut: Option<&'static str>,
+    /// Demandes déposées, par boîte : demande scellée, jour du dépôt.
+    pub depots: BTreeMap<[u8; 16], Vec<Depot>>,
+    /// Numéro du prochain dépôt.
+    pub n: u64,
+    /// Relève menteuse : les dépôts rendus après le dépôt donné.
+    pub releve: Option<fn(Option<u64>) -> Vec<Depot>>,
+    /// Nombre de dépôts de chaque accusé.
+    pub acquittes: Vec<usize>,
+    /// Boîtes des conversations, abonnés (app, boîte) et trames à remettre aux apps.
+    pub boites: BTreeMap<[u8; 16], BoiteConv>,
+    pub abonnes: Vec<(usize, [u8; 16])>,
+    pub courrier: Vec<(usize, Vec<u8>)>,
+    /// Prochains dépôts refusés : (statut, code).
+    pub depots_refuses: Vec<(u16, &'static str)>,
+    /// Trames volatiles relayées.
+    pub volatiles: usize,
+}
+
+impl Serveur {
+    pub fn nouveau() -> Self {
+        let pp: Value = serde_json::from_slice(&std::fs::read(VECTEURS).unwrap()).unwrap();
+        Self {
+            cle: SigningKey::from_bytes(&[7; 32]),
+            fiches: BTreeMap::new(),
+            journal: Vec::new(),
+            corps: Vec::new(),
+            maintenant: u64::from(JOUR) * JOUR_MS + 1000,
+            coupee: None,
+            panne: None,
+            premiere: None,
+            faussaire: None,
+            autre_pseudo: None,
+            sk: Sk::from_der(&unhex(pp["sk_pkcs8_hex"].as_str().unwrap())).unwrap(),
+            spki: unhex(pp["spki_hex"].as_str().unwrap()),
+            emetteur: HOTE,
+            sig_fausse: false,
+            jetons_faux: false,
+            depenses: BTreeSet::new(),
+            emis: [0; 2],
+            fenetres: BTreeMap::new(),
+            sessions: BTreeSet::new(),
+            substitut: None,
+            depots: BTreeMap::new(),
+            n: 1,
+            releve: None,
+            acquittes: Vec::new(),
+            boites: BTreeMap::new(),
+            abonnes: Vec::new(),
+            courrier: Vec::new(),
+            depots_refuses: Vec::new(),
+            volatiles: 0,
+        }
+    }
+
+    pub fn repondre(&mut self, pseudo: &str, r: &Requete) -> Option<Recue> {
+        let nom = format!("{:?} {}", r.methode, r.route).replacen("Put", "PUT", 1);
+        let nom = nom.replacen("Post", "POST", 1).replacen("Get", "GET", 1);
+        let court = match r.route.strip_prefix("requests/") {
+            Some(x) if x.ends_with("/key") => KP.to_owned(),
+            Some(x) if x.ends_with("/read") => LIRE.to_owned(),
+            Some(x) if x.ends_with("/ack") => ACCUSE.to_owned(),
+            Some(_) => DEPOT.to_owned(),
+            None => nom.clone(),
+        };
+        self.journal.push(court.clone());
+        let nom = court;
+        let corps = match &r.corps {
+            Corps::Json(o) => o.to_vec(),
+            Corps::Brut(o) => o.clone(),
+            Corps::Aucun => Vec::new(),
+        };
+        self.corps.push(corps.clone());
+        if self.coupee == Some(nom.as_str()) {
+            return None;
+        }
+        let maintenant = self.maintenant;
+        let rendre = move |statut: u16, v: Value| Recue {
+            statut,
+            date_ms: Some(maintenant),
+            corps: v.to_string().into_bytes(),
+        };
+        if self.panne == Some(nom.as_str()) {
+            return Some(rendre(500, json!({ "error": "panne" })));
+        }
+        if r.session {
+            self.sessions.insert(r.route.clone());
+        }
+        let j: Value = serde_json::from_slice(&corps).unwrap_or(Value::Null);
+        let oct = |c: &str| unb64u(j[c].as_str().unwrap()).unwrap();
+        let v = match (r.methode, r.route.as_str()) {
+            (Methode::Get, "directory/key") => {
+                assert!(!r.session);
+                json!({ "cle": b64u(self.cle.verifying_key().as_bytes()) })
+            }
+            (Methode::Put, "directory/entry") => {
+                assert!(r.session);
+                assert_eq!(j["pseudo"], pseudo);
+                assert_eq!(oct("s_boite").len(), 32);
+                let jour = (self.maintenant / JOUR_MS) as u32;
+                let signe = self.autre_pseudo.unwrap_or(pseudo);
+                let mut e = vec![signe.len() as u8];
+                e.extend_from_slice(signe.as_bytes());
+                e.extend_from_slice(&oct("ik"));
+                e.extend_from_slice(&jour.to_be_bytes());
+                let enonce = [b"shhgone/v1/annuaire", &e[..]].concat();
+                e.extend_from_slice(
+                    &self
+                        .faussaire
+                        .as_ref()
+                        .unwrap_or(&self.cle)
+                        .sign(&enonce)
+                        .to_bytes(),
+                );
+                let avant = self.fiches.get(pseudo);
+                let f = Fiche {
+                    ik: oct("ik"),
+                    cle: oct("cle_demandes"),
+                    cert: oct("cert_cle"),
+                    boite: boite_demandes(&oct("s_boite").try_into().unwrap()),
+                    jour_cle: j["jour_cle"].as_u64().unwrap(),
+                    niveau: j["niveau"].as_str().unwrap().to_owned(),
+                    code: j["code"].as_str().map(str::to_owned),
+                    kps: avant.map(|f| f.kps.clone()).unwrap_or_default(),
+                    dernier: avant.map_or(0, |f| f.dernier),
+                };
+                self.fiches.insert(pseudo.to_owned(), f);
+                if let Some(p) = &mut self.premiere {
+                    e = p.get_or_insert(e).clone();
+                }
+                json!({ "entree": b64u(&e) })
+            }
+            (Methode::Post, "directory/keypackages") => {
+                assert!(r.session);
+                let f = self.fiches.get_mut(pseudo).unwrap();
+                let l = j["kps"].as_array().unwrap().iter();
+                f.kps = l.map(|k| unb64u(k.as_str().unwrap()).unwrap()).collect();
+                f.dernier = j["dernier_recours"].as_u64().unwrap();
+                json!({})
+            }
+            (Methode::Get, "directory/token-keys") => {
+                let jour = (self.maintenant / JOUR_MS) as u32;
+                let mut cles = Vec::new();
+                // Clé du jour (la bonne), et celle du lendemain, inutilisable.
+                for (j, spki) in [(jour + 1, vec![1, 2, 3]), (jour, self.spki.clone())] {
+                    for (sorte, numero) in [("recherche", 1u8), ("demande", 2)] {
+                        let m = [
+                            b"shhgone/v1/cle-jetons",
+                            &[numero][..],
+                            &j.to_be_bytes(),
+                            &spki,
+                        ]
+                        .concat();
+                        let mut sig = self.cle.sign(&m).to_bytes();
+                        sig[0] ^= u8::from(self.sig_fausse);
+                        cles.push(json!({
+                            "jour": iso(j), "sorte": sorte, "spki": b64u(&spki), "sig": b64u(&sig),
+                        }));
+                    }
+                }
+                json!({ "v": 1, "emetteur": self.emetteur, "cles": cles })
+            }
+            (Methode::Post, "directory/tokens") => {
+                assert!(r.session);
+                let mut signer = |cle: &str, i: usize| -> Vec<String> {
+                    let l = j[cle].as_array().unwrap();
+                    self.emis[i] += l.len();
+                    let une = |d: &Value| {
+                        let d = unb64u(d.as_str().unwrap()).unwrap();
+                        let m = BlindMessage(d[3..].to_vec());
+                        let mut s = self.sk.blind_sign(m).unwrap().0;
+                        s[0] ^= u8::from(self.jetons_faux);
+                        b64u(&s)
+                    };
+                    l.iter().map(une).collect()
+                };
+                json!({ "recherche": signer("recherche", 0), "demande": signer("demande", 1) })
+            }
+            (Methode::Post, "directory/window") => {
+                assert!(!r.session);
+                if !self.depenser(&oct("jeton")) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                let id: [u8; 16] = [self.fenetres.len() as u8 + 1; 16];
+                let f = Fenetre {
+                    fin: self.maintenant + 120_000,
+                    suggestions: 60,
+                    recherches: 10,
+                };
+                self.fenetres.insert(id, f);
+                json!({ "fenetre": b64u(&id) })
+            }
+            (Methode::Post, "directory/search") => {
+                assert!(!r.session);
+                let ouverte = self.prendre(&oct("fenetre"), |f| &mut f.recherches);
+                if !ouverte {
+                    return Some(rendre(403, json!({ "error": "fenetre" })));
+                }
+                let code = j["code"].as_str();
+                let canon = cle_unicite(j["pseudo"].as_str().unwrap());
+                let f = self.fiches.iter().find(|(p, _)| cle_unicite(p) == canon);
+                let f = f.map(|(_, f)| f);
+                let visible = |f: &&Fiche| match f.niveau.as_str() {
+                    "trouvable" => code.is_none(),
+                    "code" => code.is_some() && f.code.as_deref() == code,
+                    _ => false,
+                };
+                f.filter(visible)
+                    .map_or(json!({ "trouve": false }), fiche_json)
+            }
+            (Methode::Post, "directory/suggest") => {
+                assert!(!r.session);
+                let ouverte = self.prendre(&oct("fenetre"), |f| &mut f.suggestions);
+                if !ouverte {
+                    return Some(rendre(403, json!({ "error": "fenetre" })));
+                }
+                let debut = j["debut"].as_str().unwrap();
+                let l = self.fiches.iter();
+                let l =
+                    l.filter(|(p, f)| f.niveau == "trouvable" && cle_unicite(p).starts_with(debut));
+                json!({ "pseudos": l.map(|(p, _)| p.clone()).collect::<Vec<_>>() })
+            }
+            (Methode::Post, route) if route.starts_with("requests/") && route.ends_with("/key") => {
+                assert!(!r.session);
+                if !self.depenser(&oct("jeton")) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                let boite = unb64u(&route[9..route.len() - 4]).unwrap();
+                let pseudo = match self.substitut {
+                    Some(p) => Some(p.to_owned()),
+                    None => {
+                        let mut l = self.fiches.iter();
+                        l.find(|(_, f)| f.boite[..] == boite[..])
+                            .map(|(p, _)| p.clone())
+                    }
+                };
+                match pseudo.and_then(|p| self.fiches.get_mut(&p)) {
+                    None => json!({ "trouve": false }),
+                    Some(f) => {
+                        let kp = if f.kps.len() > 1 {
+                            f.kps.remove(1)
+                        } else {
+                            f.kps[0].clone()
+                        };
+                        let mut v = fiche_json(f);
+                        v["kp"] = b64u(&kp).into();
+                        v
+                    }
+                }
+            }
+            (Methode::Post, route)
+                if route.starts_with("requests/") && route.ends_with("/read") =>
+            {
+                let boite: [u8; 16] = unb64u(&route[9..route.len() - 5])
+                    .unwrap()
+                    .try_into()
+                    .unwrap();
+                assert_eq!(boite_demandes(&oct("s_boite").try_into().unwrap()), boite);
+                let apres = j.get("apres").map(|a| a["n"].as_u64().unwrap());
+                let l = match self.releve {
+                    Some(f) => f(apres),
+                    None => {
+                        let l = self.depots.entry(boite).or_default().iter();
+                        let l = l.filter(|d| apres.is_none_or(|n| d.0 > n));
+                        l.take(32).cloned().collect()
+                    }
+                };
+                let l: Vec<Value> = l
+                    .iter()
+                    .map(|(n, d, jour)| json!({ "n": n, "demande": b64u(d), "jour": jour }))
+                    .collect();
+                json!({ "demandes": l })
+            }
+            (Methode::Post, route) if route.starts_with("requests/") && route.ends_with("/ack") => {
+                let boite: [u8; 16] = unb64u(&route[9..route.len() - 4])
+                    .unwrap()
+                    .try_into()
+                    .unwrap();
+                assert_eq!(boite_demandes(&oct("s_boite").try_into().unwrap()), boite);
+                let ns: Vec<u64> = j["n"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|n| n.as_u64().unwrap())
+                    .collect();
+                self.acquittes.push(ns.len());
+                self.depots
+                    .entry(boite)
+                    .or_default()
+                    .retain(|d| !ns.contains(&d.0));
+                json!({})
+            }
+            (Methode::Post, route) if route.starts_with("requests/") => {
+                assert!(!r.session);
+                if !self.depenser(r.jeton.as_deref().unwrap()) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                if !self.depots_refuses.is_empty() {
+                    let (statut, code) = self.depots_refuses.remove(0);
+                    return Some(rendre(statut, json!({ "error": code })));
+                }
+                let boite: [u8; 16] = unb64u(&route[9..]).unwrap().try_into().unwrap();
+                let jour = (self.maintenant / JOUR_MS) as u32;
+                let l = self.depots.entry(boite).or_default();
+                l.push((self.n, corps.clone(), jour));
+                self.n += 1;
+                json!({})
+            }
+            _ => panic!("requête inattendue : {nom}"),
+        };
+        Some(rendre(200, v))
+    }
+
+    /// Jeton valable (clé du jour, émetteur du site) jamais dépensé.
+    pub fn depenser(&mut self, jeton: &[u8]) -> bool {
+        jetons::verifier(&self.spki, HOTE, jeton).is_ok() && self.depenses.insert(jeton.to_vec())
+    }
+
+    /// Une requête de la fenêtre `id` : ouverte, et son compte pas épuisé.
+    pub fn prendre(&mut self, id: &[u8], compte: impl Fn(&mut Fenetre) -> &mut u32) -> bool {
+        let maintenant = self.maintenant;
+        let f = <[u8; 16]>::try_from(id)
+            .ok()
+            .and_then(|id| self.fenetres.get_mut(&id));
+        let Some(f) = f.filter(|f| f.fin > maintenant) else {
+            return false;
+        };
+        let n = compte(f);
+        if *n == 0 {
+            return false;
+        }
+        *n -= 1;
+        true
+    }
+
+    pub fn compter(&self, nom: &str) -> usize {
+        self.journal.iter().filter(|x| *x == nom).count()
+    }
+
+    pub fn dernier_corps(&self) -> Value {
+        serde_json::from_slice(self.corps.last().unwrap()).unwrap()
+    }
+
+    pub fn publies(&self) -> usize {
+        self.journal.iter().filter(|x| *x == KPS).count()
+    }
+
+    /// Le faux serveur des boîtes de conversation : un message de l'app `i`.
+    pub fn boite_recu(&mut self, i: usize, m: &[u8]) {
+        let id = m[1..17].to_vec();
+        let refus = |code: u8| [&[0x83][..], &id, &[code]].concat();
+        let res = |d: &[u8]| [&[0x87][..], &id, d].concat();
+        match m[0] {
+            0x01 => {
+                for e in m[3..].chunks(56) {
+                    let boite: [u8; 16] = e[..16].try_into().unwrap();
+                    let lecture: [u8; 32] = e[16..48].try_into().unwrap();
+                    let depuis = u64::from_be_bytes(e[48..].try_into().unwrap());
+                    let x = self.boites.get(&boite);
+                    let Some(x) = x.filter(|x| x.lecteurs.contains_key(&lecture)) else {
+                        self.courrier.push((i, [&[0x84][..], &boite].concat()));
+                        continue;
+                    };
+                    if x.fermee {
+                        self.courrier.push((i, [&[0x88][..], &boite].concat()));
+                        continue;
+                    }
+                    let depuis = x.lecteurs[&lecture].max(depuis.min(x.rang));
+                    for (r, t) in x.trames.range(depuis + 1..) {
+                        let trame = [&[0x81][..], &boite, &r.to_be_bytes(), t].concat();
+                        self.courrier.push((i, trame));
+                    }
+                    self.abonnes.push((i, boite));
+                    self.courrier.push((i, [&[0x85][..], &boite].concat()));
+                }
+            }
+            0x02 => {
+                let boite = boite_de(m[17..49].try_into().unwrap());
+                let Some(x) = self.boites.get_mut(&boite) else {
+                    return self.courrier.push((i, refus(1)));
+                };
+                let k = u64::from(m[49]);
+                let accuse = |premier: u64| [&[0x82][..], &id, &premier.to_be_bytes()].concat();
+                if let Some(der) = x.depots.get(&id[..]) {
+                    return self.courrier.push((i, accuse(der + 1 - k)));
+                }
+                let premier = x.rang + 1;
+                for t in m[50..].chunks(TAILLE_TRAME) {
+                    x.rang += 1;
+                    x.trames.insert(x.rang, t.to_vec());
+                }
+                x.depots.insert(id.clone(), x.rang);
+                self.courrier.push((i, accuse(premier)));
+                for rang in premier..=x.rang {
+                    let trame =
+                        [&[0x81][..], &boite, &rang.to_be_bytes(), &x.trames[&rang]].concat();
+                    for (j, _) in self.abonnes.iter().filter(|a| a.1 == boite) {
+                        self.courrier.push((*j, trame.clone()));
+                    }
+                }
+            }
+            0x03 => {
+                let boite: [u8; 16] = m[1..17].try_into().unwrap();
+                let lecture: [u8; 32] = m[17..49].try_into().unwrap();
+                let rang = u64::from_be_bytes(m[49..57].try_into().unwrap());
+                if let Some(l) = self
+                    .boites
+                    .get_mut(&boite)
+                    .and_then(|x| x.lecteurs.get_mut(&lecture))
+                {
+                    *l = rang.max(*l);
+                }
+            }
+            // Volatile : relayée en direct aux autres abonnés, jamais rangée.
+            0x04 => {
+                let boite = boite_de(m[1..33].try_into().unwrap());
+                if self.boites.get(&boite).is_none_or(|x| x.fermee) {
+                    return;
+                }
+                self.volatiles += 1;
+                let trame = [&[0x81][..], &boite, &[0; 8], &m[33..]].concat();
+                for (j, _) in self.abonnes.iter().filter(|a| a.0 != i && a.1 == boite) {
+                    self.courrier.push((*j, trame.clone()));
+                }
+            }
+            // Identifiants du relais d'appel, pour un lecteur de la boîte.
+            0x08 => {
+                let boite: [u8; 16] = m[17..33].try_into().unwrap();
+                let lecture: [u8; 32] = m[33..65].try_into().unwrap();
+                let lecteur = |x: &&BoiteConv| x.lecteurs.contains_key(&lecture);
+                let r = match self.boites.get(&boite).filter(lecteur) {
+                    None => refus(1),
+                    Some(x) if x.fermee => refus(9),
+                    Some(_) => res(RELAIS_JSON.as_bytes()),
+                };
+                self.courrier.push((i, r));
+            }
+            0x05..=0x07 => {
+                let boite = boite_de(m[17..49].try_into().unwrap());
+                if m[0] == 0x05 && !self.boites.contains_key(&boite) {
+                    let jeton = &m[52 + usize::from(m[49]) * 32..];
+                    if jetons::verifier(&self.spki, HOTE, jeton).is_err() {
+                        return self.courrier.push((i, refus(5)));
+                    }
+                    self.boites.insert(boite, BoiteConv::default());
+                }
+                let Some(x) = self.boites.get_mut(&boite) else {
+                    return self.courrier.push((i, refus(1)));
+                };
+                let r = match m[0] {
+                    0x05 => {
+                        let n = usize::from(m[49]);
+                        let rang = x.rang;
+                        x.lecteurs = (0..n)
+                            .map(|i| m[50 + i * 32..82 + i * 32].try_into().unwrap())
+                            .map(|l: [u8; 32]| (l, x.lecteurs.get(&l).copied().unwrap_or(rang)))
+                            .collect();
+                        res(&boite)
+                    }
+                    0x06 => {
+                        let p = &m[49..];
+                        let epoque = u64::from_be_bytes(p[4..12].try_into().unwrap());
+                        if x.point.as_ref().is_some_and(|(e, _)| epoque <= *e) {
+                            refus(6)
+                        } else {
+                            x.point = Some((epoque, p.to_vec()));
+                            res(&[])
+                        }
+                    }
+                    _ => match &x.point {
+                        Some((_, p)) => res(p),
+                        None => refus(7),
+                    },
+                };
+                self.courrier.push((i, r));
+            }
+            // Fermée pour de bon : dit à chaque abonné. Boîte inconnue : même réponse (le vrai
+            // serveur la refuse, ce que le client compte aussi comme une fin).
+            0x09 => {
+                let boite: [u8; 16] = m[17..33].try_into().unwrap();
+                if let Some(x) = self.boites.get_mut(&boite) {
+                    x.fermee = true;
+                    for (j, _) in self.abonnes.iter().filter(|a| a.1 == boite) {
+                        self.courrier.push((*j, [&[0x88][..], &boite].concat()));
+                    }
+                }
+                self.courrier.push((i, res(&[])));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Dépôt d'une boîte de demandes : numéro, demande scellée, jour du dépôt.
+pub type Depot = (u64, Vec<u8>, u32);
+
+/// Boîte d'une conversation chez le faux serveur.
+#[derive(Default)]
+pub struct BoiteConv {
+    pub trames: BTreeMap<u64, Vec<u8>>,
+    pub rang: u64,
+    /// Jeton de lecture → dernier rang acquitté.
+    pub lecteurs: BTreeMap<[u8; 32], u64>,
+    pub point: Option<(u64, Vec<u8>)>,
+    /// Dépôt → rang de sa dernière trame.
+    pub depots: BTreeMap<Vec<u8>, u64>,
+    pub fermee: bool,
+}
+
+pub fn fiche_json(f: &Fiche) -> Value {
+    json!({
+        "trouve": true,
+        "ik": b64u(&f.ik),
+        "cle_demandes": b64u(&f.cle),
+        "jour_cle": f.jour_cle,
+        "cert_cle": b64u(&f.cert),
+        "boite": b64u(&f.boite),
+    })
+}
