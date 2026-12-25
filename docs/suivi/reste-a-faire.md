@@ -21,6 +21,9 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).
 - Nettoyage du code fait le 25 décembre (code mort, imports, textes de durée ; `noUnusedLocals` l'empêche de revenir). Restent, avec
   les écrans de la messagerie : `hex` et `egal` recopiés (une seule version dans `web/src/engine/pure.ts`).
+- Contenu du site (décision du propriétaire, 25 décembre) : ni Face ID, ni QR code, ni appels audio ou vidéo, que toutes les
+  messageries ont. Seulement ce qui est propre à l'app : effacement à l'heure choisie, « Tout effacer », photo « Prise à
+  l'instant », message protégé, identités jetables, serveur qui ne lit rien.
 - Avant de publier la nouvelle page d'accueil : ce qu'elle montre doit exister dans le produit (journal, 23 décembre ;
   `docs/conception/specs/2026-12-16-accueil-design.md`).
 
