@@ -66,7 +66,7 @@ pub(super) enum Choix {
 }
 
 enum Pas {
-    Coffre(u64, Ecriture),
+    Coffre(u64),
     Appareil,
     Publication(u64),
     Publies,
@@ -190,7 +190,8 @@ impl Contacts {
 
     /// `s_boite` et la boîte de demandes du compte.
     fn boite(&self) -> Result<(Zeroizing<[u8; 32]>, [u8; 16]), Erreur> {
-        let s = self.coffre.boite.clone().ok_or(Erreur::IdentiteAbsente)?;
+        let s = self.prive().and_then(|c| c.boite.clone());
+        let s = s.ok_or(Erreur::IdentiteAbsente)?;
         let boite = boite_demandes(&s);
         Ok((s, boite))
     }
@@ -276,13 +277,8 @@ impl Contacts {
         let Some(m) = &self.conversations else {
             return Err(Erreur::IdentiteAbsente);
         };
-        let c = &self.coffre;
-        let contacts: Vec<Ik> = c
-            .conversations
-            .iter()
-            .filter(|x| x.contact)
-            .map(|x| x.ik)
-            .collect();
+        let c = self.coffre.valeur().ok_or(Erreur::IdentiteAbsente)?;
+        let contacts: Vec<Ik> = c.contacts.iter().map(|x| *x.ik()).collect();
         let mut vues = self.appareil.vues.clone();
         vues.extend(self.demandes.vues.iter().map(|v| v.to_vec()));
         let d = &mut self.demandes;
@@ -485,7 +481,7 @@ impl Contacts {
             Choix::Accepter => {
                 // « Vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage unique.
                 let valide = |p: &[u8; 32]| {
-                    let qr = self.coffre.qr.as_ref();
+                    let qr = self.prive().and_then(|c| c.qr.as_ref());
                     qr.is_some_and(|q| verifier_preuve_qr(q, &ik, p))
                 };
                 let verifie = x.preuve.as_ref().is_some_and(valide);
@@ -502,24 +498,17 @@ impl Contacts {
             }
         };
         self.numero += 1;
-        let pas = match &quoi {
-            Ok(quoi) => Pas::Coffre(self.numero, quoi.clone()),
-            Err(_) => Pas::Appareil,
-        };
         self.demandes.decision = Some(EnDecision {
             demande,
             n,
             ik,
             choix,
-            pas,
+            pas: Pas::Coffre(self.numero),
             gardes: None,
             conversation: None,
         });
         match quoi {
-            Ok(quoi) => out.push(Action::Coffre {
-                ecriture: self.numero,
-                quoi,
-            }),
+            Ok(quoi) => self.ecrire(cx, self.numero, quoi, out),
             Err(e) => self.echouer(cx, e, out),
         }
     }
@@ -553,21 +542,18 @@ impl Contacts {
         &mut self,
         cx: &Cx,
         ecriture: u64,
-        ok: bool,
+        r: Result<(), Erreur>,
         out: &mut Vec<Action>,
     ) {
-        let attendue = |d: &&mut EnDecision| matches!(d.pas, Pas::Coffre(n, _) if n == ecriture);
+        let attendue = |d: &&mut EnDecision| matches!(d.pas, Pas::Coffre(n) if n == ecriture);
         let Some(d) = self.demandes.decision.as_mut().filter(attendue) else {
             return;
         };
-        let Pas::Coffre(_, quoi) = std::mem::replace(&mut d.pas, Pas::Appareil) else {
-            return;
-        };
+        d.pas = Pas::Appareil;
         let n = d.n;
-        if !ok {
-            return self.echouer(cx, Erreur::Coffre, out);
+        if let Err(e) = r {
+            return self.echouer(cx, e, out);
         }
-        self.noter(quoi);
         match self.garder_decision(n) {
             Ok(m) => self.ranger(m, Suite::Decision, out),
             Err(e) => self.echouer(cx, e, out),

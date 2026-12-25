@@ -1,9 +1,14 @@
 //! Contacts de la messagerie, portés de `web/src/contacts/contacts.ts` (conception messagerie
 //! 2026-12-14 §5, §6). Même forme que les conversations, qu'elle tient :
 //! `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`. L'app envoie les requêtes décrites
-//! ([`Action::Requete`], [`crate::annuaire`]), écrit le coffre privé ([`Action::Coffre`]) et
-//! l'enregistrement de l'appareil ([`Action::Appareil`], dont cette machine est le seul auteur :
-//! les `blocages` des conversations y passent), et rend chaque réponse.
+//! ([`Action::Requete`], [`crate::annuaire`]), lit et écrit le coffre privé du serveur, dont elle
+//! ne voit que des octets à déchiffrer ou à chiffrer ([`Action::Coffre`]), écrit l'enregistrement
+//! de l'appareil ([`Action::Appareil`], dont cette machine est le seul auteur : les `blocages`
+//! des conversations y passent), et rend chaque réponse.
+//!
+//! Le coffre privé vit ici ([`coffres::Coffre`]) : chaque écriture est une modification rejouée
+//! sur le coffre du serveur s'il a changé ailleurs ; celles que les conversations demandent y
+//! passent aussi. Lu une première fois à l'inscription, relu sur [`Evenement::RelireCoffre`].
 //!
 //! Part 2 : **inscription à l'annuaire** ([`Evenement::Inscrire`]), dans cet ordre :
 //! 1. identité, boîte de demandes et secret du QR tirés s'ils manquent, écrits au coffre avec le
@@ -24,6 +29,7 @@
 //! jamais l'appareil ; `s_boite` ne part que vers le serveur, comme preuve de propriété de la
 //! boîte. Rien n'est journalisé.
 use crate::annuaire::{self, Fiche, Niveau, Reponse as ReponseHttp, Requete, Sorte};
+use crate::coffres::{self, Contact, Ecrit, ErreurEcriture, Lu, Prive};
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
@@ -65,8 +71,9 @@ pub enum Erreur {
     /// Requête sans réponse.
     Reseau,
     Annuaire(annuaire::Erreur),
-    /// Écriture du coffre privé ratée (ou trousseau changé ailleurs entre-temps).
-    Coffre,
+    /// Lecture ou écriture du coffre privé ratée : hors ligne, session expirée, numéro en retour
+    /// arrière, trousseau changé ailleurs (`Refusee`)…
+    Coffre(ErreurEcriture),
     /// Écriture de l'enregistrement de l'appareil ratée.
     Rangement,
     Moteur(Error),
@@ -102,28 +109,8 @@ pub struct Resultat {
     pub secret_qr: Option<Zeroizing<[u8; 16]>>,
 }
 
-/// Ce que les contacts lisent du coffre privé. `identite` (graine), `boite` (`s_boite`), `qr`,
-/// `demandes` (trousseau) et `appareil` (identité d'appareil exportée) sont des SECRETS.
-#[derive(Default)]
-pub struct Coffre {
-    pub identite: Option<Zeroizing<[u8; 32]>>,
-    pub boite: Option<Zeroizing<[u8; 32]>>,
-    pub qr: Option<Zeroizing<[u8; 16]>>,
-    pub niveau: Option<Niveau>,
-    pub code: Option<String>,
-    pub demandes: Option<Secret>,
-    pub entree: Option<Vec<u8>>,
-    pub appareil: Option<Secret>,
-    /// Conversations du coffre ; `contact` : acceptée, sinon demande envoyée.
-    pub conversations: Vec<AuCoffre>,
-    /// Identités refusées (leur demande suivante est « seconde ») et bloquées.
-    pub refuses: Vec<Ik>,
-    pub bloques: Vec<Ik>,
-}
-
-/// Écriture du coffre privé demandée à l'app, d'un bloc.
-#[derive(Clone)]
-pub enum Ecriture {
+/// Écriture du coffre privé, rejouée telle quelle sur le coffre du serveur après un conflit.
+enum Ecriture {
     /// `identite`, `boite` et `qr` posés s'ils manquent encore ; niveau et code remplacés (`code`
     /// absent : retiré).
     Inscription {
@@ -131,8 +118,7 @@ pub enum Ecriture {
         niveau: Niveau,
         code: Option<String>,
     },
-    /// Trousseau `apres`, seulement si celui du coffre est encore `avant` ; sinon l'écriture est
-    /// ratée.
+    /// Trousseau `apres`, seulement si celui du coffre est encore `avant` ; sinon refusée.
     Trousseau {
         avant: Option<Secret>,
         apres: Secret,
@@ -160,17 +146,132 @@ pub enum Ecriture {
     Refus { ik: Ik },
     /// `ik` ajoutée aux bloqués, retirée des refusés.
     Blocage { ik: Ik },
+    /// Demandée par les conversations, au jour du serveur.
+    Conversations(conversations::Coffre, u32),
 }
 
-#[derive(Clone)]
-pub struct Neuf {
-    pub identite: Zeroizing<[u8; 32]>,
-    pub boite: Zeroizing<[u8; 32]>,
-    pub qr: Zeroizing<[u8; 16]>,
+struct Neuf {
+    identite: Zeroizing<[u8; 32]>,
+    boite: Zeroizing<[u8; 32]>,
+    qr: Zeroizing<[u8; 16]>,
+}
+
+fn ajouter(l: &mut Vec<Ik>, ik: Ik) {
+    if !l.contains(&ik) {
+        l.push(ik);
+    }
+}
+
+fn poser_contact(p: &mut Prive, c: Contact) {
+    p.contacts.retain(|x| x.ik() != c.ik());
+    p.refuses.retain(|i| i != c.ik());
+    p.contacts.push(c);
+}
+
+fn poser_conversation(p: &mut Prive, ik: Ik, s_conv: &Zeroizing<[u8; 32]>) {
+    p.conversations.retain(|x| x.ik != ik);
+    let s_conv = s_conv.clone();
+    p.conversations.push(coffres::Conversation { ik, s_conv });
+}
+
+/// Conversation de `ik` retirée si son `S_conv` est encore celui-là.
+fn retirer_conversation(p: &mut Prive, ik: &Ik, s_conv: Option<&Zeroizing<[u8; 32]>>) {
+    p.conversations
+        .retain(|x| x.ik != *ik || Some(&x.s_conv) != s_conv);
+}
+
+impl Ecriture {
+    /// Faux : elle ne s'applique plus à ce coffre.
+    fn appliquer(&self, p: &mut Prive) -> bool {
+        match self {
+            Ecriture::Inscription { neuf, niveau, code } => {
+                if let Some(n) = neuf {
+                    p.identite.get_or_insert_with(|| n.identite.clone());
+                    p.boite.get_or_insert_with(|| n.boite.clone());
+                    p.qr.get_or_insert_with(|| n.qr.clone());
+                }
+                p.niveau = Some(*niveau);
+                p.code = code.clone();
+            }
+            Ecriture::Trousseau { avant, apres } => {
+                if p.demandes != *avant {
+                    return false;
+                }
+                p.demandes = Some(apres.clone());
+            }
+            Ecriture::Entree { entree, trousseau } => {
+                p.entree = Some(entree.clone());
+                if let Some((avant, apres)) = trousseau
+                    && p.demandes.as_ref() == Some(avant)
+                {
+                    p.demandes = Some(apres.clone());
+                }
+            }
+            Ecriture::Appareil { identite } => p.appareil = Some(identite.clone()),
+            Ecriture::Contact {
+                ik,
+                pseudo,
+                verifie,
+                depuis,
+                s_conv,
+                qr,
+            } => {
+                poser_contact(p, Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis));
+                poser_conversation(p, *ik, s_conv);
+                if qr.is_some() {
+                    p.qr = qr.clone();
+                }
+            }
+            Ecriture::Refus { ik } => ajouter(&mut p.refuses, *ik),
+            Ecriture::Blocage { ik } => {
+                ajouter(&mut p.bloques, *ik);
+                p.refuses.retain(|i| i != ik);
+            }
+            Ecriture::Conversations(quoi, jour) => {
+                use conversations::Coffre as C;
+                match quoi {
+                    C::Conversation { ik, s_conv } => poser_conversation(p, *ik, s_conv),
+                    C::Retirer { ik, s_conv } => retirer_conversation(p, ik, Some(s_conv)),
+                    C::Contact {
+                        ik,
+                        pseudo,
+                        verifie,
+                        s_conv,
+                    } => {
+                        poser_contact(p, Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour));
+                        poser_conversation(p, *ik, s_conv);
+                    }
+                    C::Bloque { ik, s_conv } => {
+                        ajouter(&mut p.bloque_par, *ik);
+                        retirer_conversation(p, ik, s_conv.as_ref());
+                    }
+                    C::Bloquer { ik, s_conv } => {
+                        ajouter(&mut p.bloques, *ik);
+                        p.refuses.retain(|i| i != ik);
+                        p.contacts.retain(|x| x.ik() != ik);
+                        retirer_conversation(p, ik, s_conv.as_ref());
+                    }
+                }
+            }
+        }
+        true
+    }
+}
+
+/// Conversations du coffre ; `contact` : l'autre est dans les contacts (acceptée).
+fn conversations_de(p: &Prive) -> Vec<AuCoffre> {
+    let un = |c: &coffres::Conversation| AuCoffre {
+        ik: c.ik,
+        s_conv: c.s_conv.clone(),
+        contact: p.contacts.iter().any(|x| *x.ik() == c.ik),
+    };
+    p.conversations.iter().map(un).collect()
 }
 
 pub struct Ouverture {
-    pub coffre: Coffre,
+    /// Coffre privé : [`coffres::Coffre::ouvrir`] avec le plus grand numéro de version retenu
+    /// sur l'appareil, ou [`coffres::Coffre::creer`] pour un compte neuf.
+    pub coffre: coffres::Coffre<Prive>,
     /// Enregistrement de l'appareil déchiffré par l'app ; absent ou illisible : vide.
     pub appareil: Option<Secret>,
     /// Pseudo affiché du compte (coffre de profil).
@@ -187,7 +288,8 @@ pub struct Ouverture {
 
 pub enum Evenement {
     /// Entrée d'annuaire du compte (`code` à 4 chiffres pour [`Niveau::Code`]), identité créée si
-    /// elle manque, conversations ouvertes : voir l'en-tête du module.
+    /// elle manque, conversations ouvertes : voir l'en-tête du module. Le coffre privé est lu
+    /// d'abord s'il ne l'a pas encore été.
     Inscrire {
         demande: u64,
         niveau: Niveau,
@@ -210,7 +312,7 @@ pub enum Evenement {
         texte: Zeroizing<String>,
     },
     /// Demande de contact au compte d'une fiche (`message` : une ligne, 200 graphèmes, sans lien) :
-    /// entrée du coffre réécrite si elle est illisible ou d'avant le jour de la fiche, KeyPackage
+    /// coffre relu, entrée réécrite si elle est illisible ou d'avant le jour de la fiche, KeyPackage
     /// pris (un jeton de demande, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un
     /// jeton), demande scellée déposée (un jeton), conversation gardée « pas encore acceptée ».
     /// Une à la fois. Fin : [`Action::Demandee`].
@@ -237,15 +339,22 @@ pub enum Evenement {
         requete: u64,
         reponse: Option<Recue>,
     },
-    /// Réponse à [`Action::Coffre`].
-    CoffreEcrit { ecriture: u64, ok: bool },
+    /// Réponse à [`coffres::Action::Lire`].
+    CoffreLu { requete: u64, resultat: Lu },
+    /// Réponse à [`coffres::Action::Sceller`].
+    CoffreEcrit { requete: u64, resultat: Ecrit },
+    /// Réponse à [`coffres::Action::Retenir`].
+    CoffreRetenu { rangement: u64, ok: bool },
+    /// Le coffre privé a peut-être changé ailleurs (autre appareil, site) : il est relu, les
+    /// conversations suivent. Fin : [`Action::CoffreRelu`].
+    RelireCoffre { demande: u64 },
     /// Réponse à [`Action::Appareil`].
     AppareilRange { ecriture: u64, ok: bool },
     /// Réponse à [`Action::Jetons`].
     JetonsRanges { ecriture: u64, ok: bool },
-    /// Le coffre privé a changé hors de la messagerie : tout ce que les contacts en lisent.
-    CoffreChange(Coffre),
-    /// Pour les conversations (ignoré tant qu'elles ne sont pas ouvertes).
+    /// Pour les conversations (ignoré tant qu'elles ne sont pas ouvertes). Leurs réponses
+    /// `CoffreEcrit`, `Jeton`, `BlocagesRanges` et leur `CoffreChange` sont donnés ici, jamais par
+    /// l'app.
     Conversations(conversations::Evenement),
     /// « Se déconnecter » : conversations fermées, identité lâchée.
     Fermer,
@@ -264,10 +373,13 @@ pub enum Action {
         requete: u64,
         quoi: Requete,
     },
-    /// Écrire le coffre privé, puis répondre [`Evenement::CoffreEcrit`].
-    Coffre {
-        ecriture: u64,
-        quoi: Ecriture,
+    /// Coffre privé : `Lire` (réponse [`Evenement::CoffreLu`]), `Sceller` ([`Evenement::CoffreEcrit`])
+    /// ou `Retenir` ([`Evenement::CoffreRetenu`]) ; jamais `Fait`. Le JSON est SECRET.
+    Coffre(coffres::Action),
+    /// Fin d'un [`Evenement::RelireCoffre`].
+    CoffreRelu {
+        demande: u64,
+        resultat: Result<(), Erreur>,
     },
     /// Écrire l'enregistrement de l'appareil (JSON, SECRET, dans un tampon effacé), puis répondre
     /// [`Evenement::AppareilRange`].
@@ -427,8 +539,8 @@ enum Suite {
 }
 
 enum Etape {
-    /// Écriture du coffre attendue, et ce qu'elle écrit.
-    Coffre(u64, Ecriture),
+    /// Lecture ou écriture du coffre attendue.
+    Coffre(u64),
     Entree(u64),
     /// Clé de l'annuaire attendue, pour vérifier cette entrée, reçue au jour du serveur.
     Cle(u64, Vec<u8>, u32),
@@ -440,6 +552,9 @@ enum Etape {
 /// Après une écriture du coffre.
 #[derive(Clone, Copy)]
 enum Puis {
+    Debut,
+    /// Demande de contact : coffre relu, entrée à joindre.
+    Envoi,
     Trousseau,
     Entree,
     Identite,
@@ -462,7 +577,9 @@ struct Inscription {
 }
 
 pub struct Contacts {
-    coffre: Coffre,
+    coffre: coffres::Coffre<Prive>,
+    /// Numéro de version du coffre que les conversations connaissent.
+    version: u64,
     appareil: Appareil,
     pseudo: String,
     compte: String,
@@ -495,23 +612,16 @@ pub struct Contacts {
     regarnir: Option<u64>,
     envoi: Option<Envoi>,
     demandes: demandes::Etat,
-    /// Écritures du coffre demandées par les conversations, pour tenir `coffre.conversations`.
-    ecritures_conv: Vec<(u64, conversations::Coffre)>,
+    /// Écritures du coffre demandées par les conversations : numéro ici, numéro chez elles.
+    ecritures_conv: Vec<(u64, u64)>,
+    /// Relectures du coffre demandées par l'app : numéro ici, demande.
+    relectures: Vec<(u64, u64)>,
 }
 
 /// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
 fn debut_valide(canon: &str) -> bool {
     let lettre = |c: u8| matches!(c, b'a'..=b'h' | b'j'..=b'l' | b'n'..=b'z' | b'2'..=b'9');
     (3..=48).contains(&canon.len()) && canon.bytes().all(lettre)
-}
-
-fn copie(l: &[AuCoffre]) -> Vec<AuCoffre> {
-    let un = |x: &AuCoffre| AuCoffre {
-        ik: x.ik,
-        s_conv: x.s_conv.clone(),
-        contact: x.contact,
-    };
-    l.iter().map(un).collect()
 }
 
 /// Identité exportée `e`, si elle est celle de l'`ik`.
@@ -530,6 +640,7 @@ impl Contacts {
         };
         let (jetons, jour_jetons) = o.jetons.and_then(lire_reserve).unwrap_or_default();
         Self {
+            version: o.coffre.version(),
             coffre: o.coffre,
             appareil: o.appareil.and_then(lu).unwrap_or_default(),
             pseudo: o.pseudo,
@@ -556,7 +667,14 @@ impl Contacts {
             envoi: None,
             demandes: demandes::Etat::default(),
             ecritures_conv: Vec::new(),
+            relectures: Vec::new(),
         }
+    }
+
+    /// Coffre privé tel qu'il a été lu ou écrit en dernier (contacts, bloqués, `bloque_par` :
+    /// « Tu as été bloqué ») ; rien avant la première lecture. SECRET.
+    pub fn prive(&self) -> Option<&Prive> {
+        self.coffre.valeur()
     }
 
     /// Conversations du compte, une fois l'inscription faite.
@@ -587,7 +705,7 @@ impl Contacts {
 
     /// Invitation QR du compte (« shg1: », SECRET : elle porte le secret du QR).
     pub fn mon_qr(&self) -> Result<Zeroizing<String>, Erreur> {
-        let c = &self.coffre;
+        let c = self.prive().ok_or(Erreur::IdentiteAbsente)?;
         let (Some(g), Some(s), Some(qr)) = (&c.identite, &c.boite, &c.qr) else {
             return Err(Erreur::IdentiteAbsente);
         };
@@ -659,8 +777,24 @@ impl Contacts {
                 }
             }
             Evenement::Reponse { requete, reponse } => self.reponse(cx, requete, reponse, &mut out),
-            Evenement::CoffreEcrit { ecriture, ok } => {
-                self.coffre_ecrit(cx, ecriture, ok, &mut out)
+            Evenement::CoffreLu { requete, resultat } => {
+                self.au_coffre(cx, coffres::Evenement::Lu { requete, resultat }, &mut out)
+            }
+            Evenement::CoffreEcrit { requete, resultat } => {
+                let e = coffres::Evenement::Ecrit { requete, resultat };
+                self.au_coffre(cx, e, &mut out)
+            }
+            Evenement::CoffreRetenu { rangement, ok } => {
+                let e = coffres::Evenement::Retenu { rangement, ok };
+                self.au_coffre(cx, e, &mut out)
+            }
+            Evenement::RelireCoffre { demande } => {
+                self.numero += 1;
+                self.relectures.push((self.numero, demande));
+                let e = coffres::Evenement::Relire {
+                    demande: self.numero,
+                };
+                self.au_coffre(cx, e, &mut out);
             }
             Evenement::AppareilRange { ecriture, ok } => {
                 self.appareil_range(cx, ecriture, ok, &mut out)
@@ -668,19 +802,7 @@ impl Contacts {
             Evenement::JetonsRanges { ecriture, ok } => {
                 self.jetons_ranges(cx, ecriture, ok, &mut out)
             }
-            Evenement::CoffreChange(coffre) => {
-                let e = conversations::Evenement::CoffreChange {
-                    coffre: copie(&coffre.conversations),
-                };
-                self.coffre = coffre;
-                self.vers_conversations(cx, e, &mut out);
-            }
-            Evenement::Conversations(e) => {
-                if let conversations::Evenement::CoffreEcrit { ecriture, ok } = e {
-                    self.coffre_conv_ecrit(ecriture, ok);
-                }
-                self.vers_conversations(cx, e, &mut out)
-            }
+            Evenement::Conversations(e) => self.vers_conversations(cx, e, &mut out),
             Evenement::Fermer => {
                 self.ferme = true;
                 self.rater_envoi(Erreur::Ferme, &mut out);
@@ -690,6 +812,7 @@ impl Contacts {
                 self.rater(Erreur::Ferme, &mut out);
                 self.fermer_recherches(cx, &mut out);
                 self.fermer_demandes(&mut out);
+                self.au_coffre(cx, coffres::Evenement::Fermer, &mut out);
             }
         }
         out
@@ -703,13 +826,15 @@ impl Contacts {
     }
 
     /// Actions des conversations rendues à l'app ; `blocages` passe par l'enregistrement de
-    /// l'appareil, tenu ici ; le jeton d'une création vient de la réserve.
+    /// l'appareil, tenu ici ; le jeton d'une création vient de la réserve ; leurs écritures du
+    /// coffre se font ici, après le reste du lot.
     fn des_conversations(
         &mut self,
         cx: &Cx,
         actions: Vec<conversations::Action>,
         out: &mut Vec<Action>,
     ) {
+        let mut ecritures = Vec::new();
         for a in actions {
             match a {
                 conversations::Action::Jeton { demande } => {
@@ -747,47 +872,78 @@ impl Contacts {
                     self.ranger(m, Suite::Blocages(ecriture), out);
                 }
                 conversations::Action::Coffre { ecriture, quoi } => {
-                    self.ecritures_conv.push((ecriture, quoi.clone()));
-                    let a = conversations::Action::Coffre { ecriture, quoi };
-                    out.push(Action::Conversations(a));
+                    ecritures.push((ecriture, quoi));
                 }
                 a => out.push(Action::Conversations(a)),
             }
         }
+        for (ecriture, quoi) in ecritures {
+            self.numero += 1;
+            self.ecritures_conv.push((self.numero, ecriture));
+            let quoi = Ecriture::Conversations(quoi, self.jour);
+            self.ecrire(cx, self.numero, quoi, out);
+        }
     }
 
-    /// Une écriture du coffre des conversations a réussi : `coffre.conversations` suit.
-    fn coffre_conv_ecrit(&mut self, ecriture: u64, ok: bool) {
-        let Some(i) = self.ecritures_conv.iter().position(|x| x.0 == ecriture) else {
-            return;
-        };
-        let (_, quoi) = self.ecritures_conv.remove(i);
-        if !ok {
-            return;
+    // ------------------------------------------------------------ coffre privé
+
+    /// Événement donné au coffre : ses actions vont à l'app, ses fins sont traitées ici.
+    fn au_coffre(&mut self, cx: &Cx, e: coffres::Evenement<Prive>, out: &mut Vec<Action>) {
+        for a in self.coffre.traiter(e) {
+            match a {
+                coffres::Action::Fait { demande, resultat } => {
+                    let r = resultat.map_err(|e| match e {
+                        ErreurEcriture::Ferme => Erreur::Ferme,
+                        e => Erreur::Coffre(e),
+                    });
+                    self.coffre_fait(cx, demande, r, out)
+                }
+                a => out.push(Action::Coffre(a)),
+            }
         }
-        use conversations::Coffre as C;
-        let l = &mut self.coffre.conversations;
-        match quoi {
-            C::Conversation { ik, s_conv } => {
-                l.retain(|x| x.ik != ik);
-                l.push(AuCoffre {
-                    ik,
-                    s_conv,
-                    contact: false,
-                });
+    }
+
+    /// Écriture `n` du coffre ; celui qui l'attend est déjà noté (elle peut finir aussitôt).
+    fn ecrire(&mut self, cx: &Cx, n: u64, quoi: Ecriture, out: &mut Vec<Action>) {
+        let e = coffres::Evenement::Ecrire {
+            demande: n,
+            modification: Box::new(move |p| quoi.appliquer(p)),
+        };
+        self.au_coffre(cx, e, out);
+    }
+
+    /// Fin de la lecture ou de l'écriture `n` : les conversations suivent le coffre s'il a
+    /// changé, ici ou ailleurs ; puis la suite de ce qui l'attendait.
+    fn coffre_fait(&mut self, cx: &Cx, n: u64, r: Result<(), Erreur>, out: &mut Vec<Action>) {
+        if self.version != self.coffre.version() {
+            self.version = self.coffre.version();
+            if let Some(coffre) = self.prive().map(conversations_de) {
+                let e = conversations::Evenement::CoffreChange { coffre };
+                self.vers_conversations(cx, e, out);
             }
-            C::Contact { ik, s_conv, .. } => {
-                l.retain(|x| x.ik != ik);
-                l.push(AuCoffre {
-                    ik,
-                    s_conv,
-                    contact: true,
-                });
-            }
-            C::Retirer { ik, s_conv } => l.retain(|x| x.ik != ik || x.s_conv != s_conv),
-            C::Bloque { ik, s_conv } | C::Bloquer { ik, s_conv } => {
-                l.retain(|x| x.ik != ik || Some(&x.s_conv) != s_conv.as_ref());
-            }
+        }
+        if let Some(i) = self.ecritures_conv.iter().position(|x| x.0 == n) {
+            let (_, ecriture) = self.ecritures_conv.remove(i);
+            let ok = r.is_ok();
+            let e = conversations::Evenement::CoffreEcrit { ecriture, ok };
+            return self.vers_conversations(cx, e, out);
+        }
+        if let Some(i) = self.relectures.iter().position(|x| x.0 == n) {
+            let (_, demande) = self.relectures.remove(i);
+            return out.push(Action::CoffreRelu {
+                demande,
+                resultat: r,
+            });
+        }
+        let attendue = |i: &&mut Inscription| matches!(i.etape, Etape::Coffre(x) if x == n);
+        let Some(i) = self.inscription.as_mut().filter(attendue) else {
+            return self.coffre_decision(cx, n, r, out);
+        };
+        i.etape = Etape::Appareil;
+        let puis = i.puis;
+        match r {
+            Ok(()) => self.suite(cx, puis, out),
+            Err(e) => self.rater(e, out),
         }
     }
 
@@ -892,16 +1048,19 @@ impl Contacts {
         }
     }
 
-    fn ecrire_coffre(&mut self, quoi: Ecriture, puis: Puis, out: &mut Vec<Action>) {
+    /// Lecture ou écriture du coffre `n` attendue par l'inscription, et sa suite.
+    fn attendre_coffre(&mut self, puis: Puis) -> u64 {
         self.numero += 1;
         if let Some(i) = &mut self.inscription {
-            i.etape = Etape::Coffre(self.numero, quoi.clone());
+            i.etape = Etape::Coffre(self.numero);
             i.puis = puis;
         }
-        out.push(Action::Coffre {
-            ecriture: self.numero,
-            quoi,
-        });
+        self.numero
+    }
+
+    fn ecrire_coffre(&mut self, cx: &Cx, quoi: Ecriture, puis: Puis, out: &mut Vec<Action>) {
+        let n = self.attendre_coffre(puis);
+        self.ecrire(cx, n, quoi, out);
     }
 
     fn demander(&mut self, quoi: Requete, out: &mut Vec<Action>) -> u64 {
@@ -942,17 +1101,29 @@ impl Contacts {
         self.inscription = Some(Inscription {
             demande,
             niveau,
-            code: code.clone(),
+            code,
             auj,
             etape: Etape::Appareil,
             puis: Puis::Trousseau,
             neuve: None,
             pour_envoi: false,
         });
-        let c = &self.coffre;
+        if self.prive().is_some() {
+            return self.suite(cx, Puis::Debut, out);
+        }
+        let n = self.attendre_coffre(Puis::Debut);
+        self.au_coffre(cx, coffres::Evenement::Relire { demande: n }, out);
+    }
+
+    /// Identité, boîte et secret du QR tirés s'ils manquent, écrits avec le niveau et le code.
+    fn debut(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let (Some(i), Some(c)) = (&self.inscription, self.prive()) else {
+            return Ok(());
+        };
+        let (niveau, code) = (i.niveau, i.code.clone());
         let complet = c.identite.is_some() && c.boite.is_some() && c.qr.is_some();
         if complet && c.niveau == Some(niveau) && c.code == code {
-            return self.suite(cx, Puis::Trousseau, out);
+            return self.trousseau(cx, out);
         }
         let neuf = || -> Result<Neuf, Error> {
             let mut qr = Zeroizing::new([0; 16]);
@@ -964,81 +1135,17 @@ impl Contacts {
                 qr,
             })
         };
-        match (!complet).then(neuf).transpose() {
-            Ok(neuf) => {
-                let quoi = Ecriture::Inscription { neuf, niveau, code };
-                self.ecrire_coffre(quoi, Puis::Trousseau, out);
-            }
-            Err(e) => self.rater(Erreur::Moteur(e), out),
-        }
-    }
-
-    /// Le coffre tel que l'app vient de l'écrire.
-    fn noter(&mut self, quoi: Ecriture) {
-        let c = &mut self.coffre;
-        match quoi {
-            Ecriture::Inscription { neuf, niveau, code } => {
-                if let Some(n) = neuf {
-                    c.identite.get_or_insert(n.identite);
-                    c.boite.get_or_insert(n.boite);
-                    c.qr.get_or_insert(n.qr);
-                }
-                c.niveau = Some(niveau);
-                c.code = code;
-            }
-            Ecriture::Trousseau { apres, .. } => c.demandes = Some(apres),
-            Ecriture::Entree { entree, trousseau } => {
-                c.entree = Some(entree);
-                if let Some((avant, apres)) = trousseau
-                    && c.demandes.as_ref() == Some(&avant)
-                {
-                    c.demandes = Some(apres);
-                }
-            }
-            Ecriture::Appareil { identite } => c.appareil = Some(identite),
-            Ecriture::Contact { ik, s_conv, qr, .. } => {
-                c.conversations.retain(|x| x.ik != ik);
-                c.conversations.push(AuCoffre {
-                    ik,
-                    s_conv,
-                    contact: true,
-                });
-                c.refuses.retain(|i| *i != ik);
-                if qr.is_some() {
-                    c.qr = qr;
-                }
-            }
-            Ecriture::Refus { ik } => {
-                c.refuses.retain(|i| *i != ik);
-                c.refuses.push(ik);
-            }
-            Ecriture::Blocage { ik } => {
-                c.bloques.retain(|i| *i != ik);
-                c.bloques.push(ik);
-                c.refuses.retain(|i| *i != ik);
-            }
-        }
-    }
-
-    fn coffre_ecrit(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
-        let attendue = |i: &Inscription| matches!(i.etape, Etape::Coffre(n, _) if n == ecriture);
-        let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
-            return self.coffre_decision(cx, ecriture, ok, out);
-        };
-        let Etape::Coffre(_, quoi) = std::mem::replace(&mut i.etape, Etape::Appareil) else {
-            return;
-        };
-        let puis = i.puis;
-        if !ok {
-            return self.rater(Erreur::Coffre, out);
-        }
-        self.noter(quoi);
-        self.suite(cx, puis, out);
+        let neuf = (!complet).then(neuf).transpose().map_err(Erreur::Moteur)?;
+        let quoi = Ecriture::Inscription { neuf, niveau, code };
+        self.ecrire_coffre(cx, quoi, Puis::Trousseau, out);
+        Ok(())
     }
 
     fn suite(&mut self, cx: &Cx, puis: Puis, out: &mut Vec<Action>) {
         let r = match puis {
-            Puis::Trousseau => self.trousseau(out),
+            Puis::Debut => self.debut(cx, out),
+            Puis::Envoi => self.entree_du_jour(cx, out),
+            Puis::Trousseau => self.trousseau(cx, out),
             Puis::Entree => self.entree(out),
             Puis::Identite => self.identite(cx, out),
             Puis::Garder => self.garder(out),
@@ -1048,21 +1155,21 @@ impl Contacts {
 
     /// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
     fn secrets(&self) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreur> {
-        let c = &self.coffre;
+        let c = self.prive().ok_or(Erreur::IdentiteAbsente)?;
         let (Some(g), Some(s), Some(t)) = (&c.identite, &c.boite, &c.demandes) else {
-            return Err(Erreur::Coffre);
+            return Err(Erreur::IdentiteAbsente);
         };
         let t = Trousseau::importer(t).map_err(Erreur::Moteur)?;
         Ok((CleIdentite::depuis_graine(g), s, t))
     }
 
     /// Trousseau tourné au jour de l'appareil (neuf s'il manque), gardé avant toute publication.
-    fn trousseau(&mut self, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn trousseau(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
         let Some(auj) = self.inscription.as_ref().map(|i| i.auj) else {
             return Ok(());
         };
         let alea = graine_identite_neuve().map_err(Erreur::Moteur)?;
-        let avant = self.coffre.demandes.clone();
+        let avant = self.prive().and_then(|c| c.demandes.clone());
         let t = match &avant {
             None => Trousseau::nouveau(&alea, auj),
             Some(c) => {
@@ -1075,7 +1182,8 @@ impl Contacts {
         if avant.as_ref() == Some(&apres) {
             return self.entree(out);
         }
-        self.ecrire_coffre(Ecriture::Trousseau { avant, apres }, Puis::Entree, out);
+        let quoi = Ecriture::Trousseau { avant, apres };
+        self.ecrire_coffre(cx, quoi, Puis::Entree, out);
         Ok(())
     }
 
@@ -1169,10 +1277,12 @@ impl Contacts {
             t.publiee(auj);
             (avant, t.exporter())
         });
-        if trousseau.is_none() && self.coffre.entree.as_ref() == Some(&entree) {
+        let gardee = self.prive().and_then(|c| c.entree.as_ref());
+        if trousseau.is_none() && gardee == Some(&entree) {
             return self.identite(cx, out);
         }
-        self.ecrire_coffre(Ecriture::Entree { entree, trousseau }, Puis::Identite, out);
+        let quoi = Ecriture::Entree { entree, trousseau };
+        self.ecrire_coffre(cx, quoi, Puis::Identite, out);
         Ok(())
     }
 
@@ -1197,7 +1307,8 @@ impl Contacts {
             self.id = Some(x);
             return self.publier_gardes(cx, out);
         }
-        let du_coffre = self.coffre.appareil.as_ref().and_then(|e| importer(e, &ik));
+        let du_coffre = self.prive().and_then(|c| c.appareil.as_ref());
+        let du_coffre = du_coffre.and_then(|e| importer(e, &ik));
         let neuve = du_coffre.is_none();
         let x = match du_coffre {
             Some(x) => x,
@@ -1208,7 +1319,7 @@ impl Contacts {
             i.neuve = Some(x);
         }
         if neuve {
-            self.ecrire_coffre(Ecriture::Appareil { identite }, Puis::Garder, out);
+            self.ecrire_coffre(cx, Ecriture::Appareil { identite }, Puis::Garder, out);
             return Ok(());
         }
         self.garder(out)
@@ -1265,14 +1376,14 @@ impl Contacts {
         if self.conversations.is_none() {
             // Une seule poignée de l'identité : elle passe aux conversations ([`Self::moi`]).
             let Some(identite) = self.id.take() else {
-                return Err(Erreur::Coffre);
+                return Err(Erreur::IdentiteAbsente);
             };
             let o = conversations::Ouverture {
                 identite,
                 pseudo: self.pseudo.clone(),
                 compte: self.compte.clone(),
                 enregistrements: std::mem::take(&mut self.enregistrements),
-                coffre: copie(&self.coffre.conversations),
+                coffre: self.prive().map(conversations_de).unwrap_or_default(),
                 blocages: self.appareil.blocages.clone(),
             };
             let (m, actions) = Conversations::ouvrir(cx, o).map_err(Erreur::Conversations)?;
@@ -1722,11 +1833,8 @@ impl Contacts {
     // ------------------------------------------------------------ envoi d'une demande
 
     fn mon_ik(&self) -> Result<Ik, Erreur> {
-        let g = self
-            .coffre
-            .identite
-            .as_ref()
-            .ok_or(Erreur::IdentiteAbsente)?;
+        let g = self.prive().and_then(|c| c.identite.as_ref());
+        let g = g.ok_or(Erreur::IdentiteAbsente)?;
         Ok(CleIdentite::depuis_graine(g).ik())
     }
 
@@ -1762,16 +1870,8 @@ impl Contacts {
         };
         let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
-        let jour = f.jour;
-        // Entrée à joindre : celle du coffre si elle se lit et date au moins du jour du serveur,
-        // sinon réécrite (une entrée vieillie au dépôt serait jugée « non vérifié »).
-        let du_jour =
-            |e: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(e, &cle).is_ok_and(|e| e.jour >= jour);
-        let lisible = match (&self.coffre.entree, self.cle_serveur) {
-            (Some(e), Some(cle)) => du_jour(e, cle),
-            _ => false,
-        };
-        let niveau = self.coffre.niveau.ok_or(Erreur::IdentiteAbsente)?;
+        let niveau = self.prive().and_then(|c| c.niveau);
+        let niveau = niveau.ok_or(Erreur::IdentiteAbsente)?;
         self.numero += 1;
         self.envoi = Some(Envoi {
             demande,
@@ -1780,23 +1880,53 @@ impl Contacts {
             message,
             scellee: Vec::new(),
         });
-        if lisible {
-            self.prendre_kp(cx, out);
-            return Ok(());
-        }
         self.inscription = Some(Inscription {
             demande,
             niveau,
-            code: self.coffre.code.clone(),
+            code: None,
             auj,
             etape: Etape::Appareil,
-            puis: Puis::Trousseau,
+            puis: Puis::Envoi,
             neuve: None,
             pour_envoi: true,
         });
-        let r = self.trousseau(out);
-        self.etape(r, out);
+        // Coffre relu d'abord : un autre appareil a pu changer niveau, code, entrée ou
+        // conversations depuis.
+        let n = self.attendre_coffre(Puis::Envoi);
+        self.au_coffre(cx, coffres::Evenement::Relire { demande: n }, out);
         Ok(())
+    }
+
+    /// Coffre relu. Entrée à joindre : celle du coffre si elle se lit et date au moins du jour du
+    /// serveur, sinon réécrite avec le niveau et le code du coffre (une entrée vieillie au dépôt
+    /// serait jugée « non vérifié »).
+    fn entree_du_jour(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let (Some(e), Some(m), Some(c)) = (&self.envoi, &self.conversations, self.coffre.valeur())
+        else {
+            return Ok(());
+        };
+        // Acceptée ou demandée par un autre appareil entre-temps.
+        if m.avec(&e.a.fiche.ik) {
+            return Err(Erreur::DejaDemande);
+        }
+        let jour = e.a.fiche.jour;
+        let du_jour =
+            |x: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(x, &cle).is_ok_and(|x| x.jour >= jour);
+        let lisible = match (&c.entree, self.cle_serveur) {
+            (Some(x), Some(cle)) => du_jour(x, cle),
+            _ => false,
+        };
+        let niveau = c.niveau.ok_or(Erreur::IdentiteAbsente)?;
+        let code = c.code.clone();
+        if lisible {
+            self.inscription = None;
+            self.prendre_kp(cx, out);
+            return Ok(());
+        }
+        if let Some(i) = &mut self.inscription {
+            (i.niveau, i.code) = (niveau, code);
+        }
+        self.trousseau(cx, out)
     }
 
     /// KeyPackage du compte demandé : celui du QR, sinon pris par sa boîte.
@@ -1830,7 +1960,8 @@ impl Contacts {
         };
         let nous = m.identite();
         let f = &e.a.fiche;
-        let entree_signee = self.coffre.entree.clone().ok_or(Erreur::IdentiteAbsente)?;
+        let entree_signee = self.coffre.valeur().and_then(|c| c.entree.clone());
+        let entree_signee = entree_signee.ok_or(Erreur::IdentiteAbsente)?;
         let (conversation, welcome) =
             creer_conversation(nous, &kp, &f.ik).map_err(Erreur::Moteur)?;
         let d = Demande {

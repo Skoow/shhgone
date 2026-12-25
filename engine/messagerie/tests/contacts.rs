@@ -6,17 +6,20 @@ use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Corps, Methode, Niveau, Requete};
+use shhdrop_messagerie::coffres::{self, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive};
 use shhdrop_messagerie::contacts::{
-    Action, Coffre, Contacts, DemandeRecue, Ecriture, Erreur, Evenement, Ouverture, Recue, Resultat,
+    Action, Contacts, DemandeRecue, Erreur, Evenement, Ouverture, Recue, Resultat,
 };
-use shhdrop_messagerie::conversations::{self, AuCoffre, Cx, Enregistrement};
+use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::{Decision, Ik, Issue};
 use shhdrop_salon::{
     CleIdentite, Demande, IdentiteCompte, TAILLE_TRAME, Trousseau, boite_de, boite_demandes,
     cle_unicite, lire_certificat, lire_invitation_qr, rejoindre_conversation, verifier_demande,
     verifier_preuve_qr,
 };
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use zeroize::Zeroizing;
 
@@ -28,6 +31,8 @@ const AUJ: u32 = 20_800;
 const ENTREE: &str = "PUT directory/entry";
 const KPS: &str = "POST directory/keypackages";
 const INVALIDE: Erreur = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
+/// Écriture du coffre ratée par le faux serveur (`coffre_rate`).
+const COFFRE: Erreur = Erreur::Coffre(ErreurEcriture::Echec(Echec::Autre));
 const CLE: &str = "GET directory/key";
 const CLES_JETONS: &str = "GET directory/token-keys";
 const JETONS: &str = "POST directory/tokens";
@@ -482,6 +487,10 @@ impl Serveur {
                         self.courrier.push((i, [&[0x84][..], &boite].concat()));
                         continue;
                     };
+                    if x.fermee {
+                        self.courrier.push((i, [&[0x88][..], &boite].concat()));
+                        continue;
+                    }
                     let depuis = x.lecteurs[&lecture].max(depuis.min(x.rang));
                     for (r, t) in x.trames.range(depuis + 1..) {
                         let trame = [&[0x81][..], &boite, &r.to_be_bytes(), t].concat();
@@ -567,6 +576,18 @@ impl Serveur {
                 };
                 self.courrier.push((i, r));
             }
+            // Fermée pour de bon : dit à chaque abonné. Boîte inconnue : même réponse (le vrai
+            // serveur la refuse, ce que le client compte aussi comme une fin).
+            0x09 => {
+                let boite: [u8; 16] = m[17..33].try_into().unwrap();
+                if let Some(x) = self.boites.get_mut(&boite) {
+                    x.fermee = true;
+                    for (j, _) in self.abonnes.iter().filter(|a| a.1 == boite) {
+                        self.courrier.push((*j, [&[0x88][..], &boite].concat()));
+                    }
+                }
+                self.courrier.push((i, res(&[])));
+            }
             _ => {}
         }
     }
@@ -585,6 +606,7 @@ struct BoiteConv {
     point: Option<(u64, Vec<u8>)>,
     /// Dépôt → rang de sa dernière trame.
     depots: BTreeMap<Vec<u8>, u64>,
+    fermee: bool,
 }
 
 static APPS: AtomicUsize = AtomicUsize::new(0);
@@ -600,28 +622,24 @@ fn fiche_json(f: &Fiche) -> Value {
     })
 }
 
-fn au_coffre(x: &AuCoffre) -> AuCoffre {
-    AuCoffre {
-        ik: x.ik,
-        s_conv: x.s_conv.clone(),
-        contact: x.contact,
-    }
+/// Coffre privé du compte chez le faux serveur : numéro de version et JSON en clair (le
+/// chiffrement est le travail de l'app, `tests/coffres.rs`). Partagé par les appareils du compte.
+type CoffreServeur = Rc<RefCell<(u64, Vec<u8>)>>;
+
+/// Coffre d'un compte qui vient d'être créé : numéro 1, vide.
+fn coffre_neuf() -> CoffreServeur {
+    let json = Prive::default().en_json().unwrap().to_vec();
+    Rc::new(RefCell::new((1, json)))
 }
 
-fn copie(c: &Coffre) -> Coffre {
-    Coffre {
-        identite: c.identite.clone(),
-        boite: c.boite.clone(),
-        qr: c.qr.clone(),
-        niveau: c.niveau,
-        code: c.code.clone(),
-        demandes: c.demandes.clone(),
-        entree: c.entree.clone(),
-        appareil: c.appareil.clone(),
-        conversations: c.conversations.iter().map(au_coffre).collect(),
-        refuses: c.refuses.clone(),
-        bloques: c.bloques.clone(),
-    }
+type Ailleurs = fn(&mut Prive);
+
+/// Le coffre du serveur, changé comme par un autre appareil : numéro suivant.
+fn ailleurs(c: &CoffreServeur, f: impl FnOnce(&mut Prive)) {
+    let mut p = Prive::de_json(&c.borrow().1).unwrap();
+    f(&mut p);
+    let version = c.borrow().0 + 1;
+    *c.borrow_mut() = (version, p.en_json().unwrap().to_vec());
 }
 
 struct App {
@@ -632,16 +650,23 @@ struct App {
     disque: BTreeMap<[u8; 16], (u64, Vec<u8>)>,
     /// Messages reçus.
     recus: Vec<String>,
-    /// Contacts du coffre : `ik`, pseudo, vérifié, jour (0 : écrit par les conversations).
-    contacts: Vec<(Ik, String, bool, u32)>,
     relevees: BTreeMap<u64, Result<Vec<DemandeRecue>, Erreur>>,
     tranchees: BTreeMap<u64, Result<(), Erreur>>,
     /// Écritures du coffre retenues (ni faites ni répondues) tant que c'est vrai.
     retenir_coffre: bool,
-    retenues: Vec<(u64, Ecriture)>,
+    retenues: Vec<coffres::Action>,
     pseudo: &'static str,
     m: Contacts,
-    coffre: Coffre,
+    coffre: CoffreServeur,
+    /// Plus grand numéro de version du coffre retenu sur l'appareil.
+    vu: u64,
+    /// Prochaines lectures du coffre : ce numéro annoncé à la place du vrai.
+    numero_annonce: Option<u64>,
+    /// Prochaines lectures et écritures du coffre ratées ainsi.
+    coffre_coupe: Option<Echec>,
+    relus: BTreeMap<u64, Result<(), Erreur>>,
+    /// Juste avant le n-ième envoi du coffre, un autre appareil l'écrit ainsi.
+    ailleurs_au: Option<(u32, Ailleurs)>,
     /// Enregistrement de l'appareil, tel qu'écrit.
     etat: Option<Vec<u8>>,
     /// Horloge de l'appareil (ms).
@@ -676,23 +701,32 @@ struct App {
 }
 
 impl App {
-    /// Page ouverte sur ce coffre et cet enregistrement de l'appareil.
-    fn page(pseudo: &'static str, coffre: Coffre, etat: Option<Vec<u8>>) -> Self {
-        let m = Contacts::ouvrir(Ouverture {
-            coffre: copie(&coffre),
+    /// La machine d'un appareil.
+    fn machine(
+        pseudo: &str,
+        coffre: coffres::Coffre<Prive>,
+        etat: &Option<Vec<u8>>,
+        enregistrements: Vec<Enregistrement>,
+        jetons: &Option<Vec<u8>>,
+    ) -> Contacts {
+        Contacts::ouvrir(Ouverture {
+            coffre,
             appareil: etat.clone().map(Zeroizing::new),
             pseudo: pseudo.to_owned(),
             compte: "empreinte-du-compte".to_owned(),
-            enregistrements: Vec::new(),
+            enregistrements,
             hote: HOTE.to_owned(),
-            jetons: None,
-        });
+            jetons: jetons.clone().map(Zeroizing::new),
+        })
+    }
+
+    /// Page ouverte sur ce coffre du serveur et cet enregistrement de l'appareil.
+    fn page(pseudo: &'static str, coffre: CoffreServeur, etat: Option<Vec<u8>>) -> Self {
         Self {
             numero: APPS.fetch_add(1, Ordering::Relaxed),
             connexion: None,
             disque: BTreeMap::new(),
             recus: Vec::new(),
-            contacts: Vec::new(),
             relevees: BTreeMap::new(),
             tranchees: BTreeMap::new(),
             retenir_coffre: false,
@@ -701,8 +735,13 @@ impl App {
             gardes: 0,
             jetons_rates: 0,
             pseudo,
-            m,
+            m: Self::machine(pseudo, coffres::Coffre::ouvrir(0), &etat, Vec::new(), &None),
             coffre,
+            vu: 0,
+            numero_annonce: None,
+            coffre_coupe: None,
+            relus: BTreeMap::new(),
+            ailleurs_au: None,
             etat,
             t: u64::from(AUJ) * JOUR_MS + 5000,
             coffre_rate: 0,
@@ -725,7 +764,7 @@ impl App {
     }
 
     fn neuve(pseudo: &'static str) -> Self {
-        Self::page(pseudo, Coffre::default(), None)
+        Self::page(pseudo, coffre_neuf(), None)
     }
 
     /// Compte inscrit (« trouvable »).
@@ -735,15 +774,17 @@ impl App {
         a
     }
 
-    /// Page suivante : même coffre, même enregistrement de l'appareil.
+    /// Page suivante : même coffre, même enregistrement de l'appareil, même numéro retenu.
     fn recharger(self) -> Self {
         let mut a = Self::page(self.pseudo, self.coffre, self.etat);
-        a.t = self.t;
+        let coffre = coffres::Coffre::ouvrir(self.vu);
+        a.m = Self::machine(a.pseudo, coffre, &a.etat, Vec::new(), &None);
+        (a.t, a.vu) = (self.t, self.vu);
         a
     }
 
-    /// L'app rouverte sur le même appareil : coffre, enregistrement de l'appareil, réserve de
-    /// jetons et conversations gardées relus.
+    /// L'app rouverte sur le même appareil : enregistrement de l'appareil, réserve de jetons,
+    /// conversations gardées et numéro du coffre relus.
     fn rouvrir(self) -> Self {
         let enregistrements = self
             .disque
@@ -753,26 +794,81 @@ impl App {
                 version: *version,
                 octets: Zeroizing::new(octets.clone()),
             });
-        let m = Contacts::ouvrir(Ouverture {
-            coffre: copie(&self.coffre),
-            appareil: self.etat.clone().map(Zeroizing::new),
-            pseudo: self.pseudo.to_owned(),
-            compte: "empreinte-du-compte".to_owned(),
-            enregistrements: enregistrements.collect(),
-            hote: HOTE.to_owned(),
-            jetons: self.jetons.clone().map(Zeroizing::new),
-        });
+        let enregistrements = enregistrements.collect();
+        let coffre = coffres::Coffre::ouvrir(self.vu);
+        let m = Self::machine(
+            self.pseudo,
+            coffre,
+            &self.etat,
+            enregistrements,
+            &self.jetons,
+        );
         let mut a = Self::page(self.pseudo, self.coffre, self.etat);
-        (a.m, a.t, a.jetons, a.disque, a.contacts) =
-            (m, self.t, self.jetons, self.disque, self.contacts);
+        (a.m, a.t, a.vu, a.jetons, a.disque) = (m, self.t, self.vu, self.jetons, self.disque);
         a
     }
 
-    /// Un autre appareil du compte : même coffre, rien de gardé.
+    /// Un autre appareil du compte : même coffre au serveur, rien de gardé.
     fn autre_appareil(&self) -> Self {
-        let mut a = Self::page(self.pseudo, copie(&self.coffre), None);
-        (a.t, a.contacts) = (self.t, self.contacts.clone());
+        let mut a = Self::page(self.pseudo, self.coffre.clone(), None);
+        a.t = self.t;
         a
+    }
+
+    /// Le coffre privé du compte, tel qu'il est au serveur.
+    fn coffre(&self) -> Prive {
+        Prive::de_json(&self.coffre.borrow().1).unwrap()
+    }
+
+    /// Contacts du coffre : `ik`, pseudo, vérifié, jour.
+    fn contacts(&self) -> Vec<(Ik, String, bool, u32)> {
+        let un = |c: &coffres::Contact| (*c.ik(), c.pseudo().to_owned(), c.verifie(), c.depuis());
+        self.coffre().contacts.iter().map(un).collect()
+    }
+
+    /// `S_conv` des conversations du coffre, avec l'`ik` de l'autre.
+    fn conversations(&self) -> Vec<(Ik, [u8; 32])> {
+        let l = self.coffre().conversations;
+        l.iter().map(|c| (c.ik, *c.s_conv)).collect()
+    }
+
+    /// Le serveur écrit le coffre s'il en est à `si_version`.
+    fn sceller(&mut self, si_version: u64, version: u64, json: &[u8]) -> Ecrit {
+        if let Some(e) = self.coffre_coupe {
+            return Ecrit::Echec(e);
+        }
+        if self.coffre_rate > 0 {
+            self.coffre_rate -= 1;
+            return Ecrit::Echec(Echec::Autre);
+        }
+        let au_serveur = self.coffre.borrow().0;
+        if si_version != au_serveur {
+            return Ecrit::Conflit(Some(au_serveur));
+        }
+        assert_eq!(version, si_version + 1);
+        Prive::de_json(json).expect("coffre écrit illisible");
+        *self.coffre.borrow_mut() = (version, json.to_vec());
+        Ecrit::Ok(version)
+    }
+
+    fn lire(&self) -> Lu {
+        if let Some(e) = self.coffre_coupe {
+            return Lu::Echec(e);
+        }
+        let (version, json) = self.coffre.borrow().clone();
+        Lu::Coffre {
+            version: self.numero_annonce.unwrap_or(version),
+            json: Some(Zeroizing::new(json)),
+        }
+    }
+
+    /// Relecture du coffre demandée par l'app.
+    fn relire(&mut self, srv: &mut Serveur) -> Result<(), Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let actions = self.envoyer(Evenement::RelireCoffre { demande });
+        self.derouler(srv, actions);
+        self.relus.remove(&demande).expect("relecture sans réponse")
     }
 
     fn cx(&self) -> Cx {
@@ -781,111 +877,6 @@ impl App {
             maintenant: self.t,
             alea: self.alea,
         }
-    }
-
-    fn ecrire(&mut self, quoi: Ecriture) -> bool {
-        if self.coffre_rate > 0 {
-            self.coffre_rate -= 1;
-            return false;
-        }
-        let c = &mut self.coffre;
-        match quoi {
-            Ecriture::Inscription { neuf, niveau, code } => {
-                if let Some(n) = neuf {
-                    c.identite.get_or_insert(n.identite);
-                    c.boite.get_or_insert(n.boite);
-                    c.qr.get_or_insert(n.qr);
-                }
-                c.niveau = Some(niveau);
-                c.code = code;
-            }
-            Ecriture::Trousseau { avant, apres } => {
-                if c.demandes != avant {
-                    return false;
-                }
-                c.demandes = Some(apres);
-            }
-            Ecriture::Entree { entree, trousseau } => {
-                c.entree = Some(entree);
-                if let Some((avant, apres)) = trousseau
-                    && c.demandes.as_ref() == Some(&avant)
-                {
-                    c.demandes = Some(apres);
-                }
-            }
-            Ecriture::Appareil { identite } => c.appareil = Some(identite),
-            Ecriture::Contact {
-                ik,
-                pseudo,
-                verifie,
-                depuis,
-                s_conv,
-                qr,
-            } => {
-                c.conversations.retain(|x| x.ik != ik);
-                c.conversations.push(AuCoffre {
-                    ik,
-                    s_conv,
-                    contact: true,
-                });
-                c.refuses.retain(|i| *i != ik);
-                if qr.is_some() {
-                    c.qr = qr;
-                }
-                self.contacts.retain(|x| x.0 != ik);
-                self.contacts.push((ik, pseudo, verifie, depuis));
-            }
-            Ecriture::Refus { ik } => {
-                c.refuses.retain(|i| *i != ik);
-                c.refuses.push(ik);
-            }
-            Ecriture::Blocage { ik } => {
-                c.bloques.retain(|i| *i != ik);
-                c.bloques.push(ik);
-                c.refuses.retain(|i| *i != ik);
-            }
-        }
-        true
-    }
-
-    /// Écriture du coffre demandée par les conversations.
-    fn ecrire_conv(&mut self, quoi: conversations::Coffre) -> bool {
-        if self.coffre_rate > 0 {
-            self.coffre_rate -= 1;
-            return false;
-        }
-        use conversations::Coffre as C;
-        let l = &mut self.coffre.conversations;
-        match quoi {
-            C::Conversation { ik, s_conv } => {
-                l.retain(|x| x.ik != ik);
-                l.push(AuCoffre {
-                    ik,
-                    s_conv,
-                    contact: false,
-                });
-            }
-            C::Contact {
-                ik,
-                pseudo,
-                verifie,
-                s_conv,
-            } => {
-                l.retain(|x| x.ik != ik);
-                l.push(AuCoffre {
-                    ik,
-                    s_conv,
-                    contact: true,
-                });
-                self.contacts.retain(|x| x.0 != ik);
-                self.contacts.push((ik, pseudo, verifie, 0));
-            }
-            C::Retirer { ik, s_conv } => l.retain(|x| x.ik != ik || x.s_conv != s_conv),
-            C::Bloque { ik, s_conv } | C::Bloquer { ik, s_conv } => {
-                l.retain(|x| x.ik != ik || Some(&x.s_conv) != s_conv.as_ref());
-            }
-        }
-        true
     }
 
     /// Trames du faux serveur des boîtes pour cette app.
@@ -958,17 +949,15 @@ impl App {
         a
     }
 
-    fn contact(&self, ik: &Ik) -> Option<&(Ik, String, bool, u32)> {
-        self.contacts.iter().find(|c| c.0 == *ik)
+    fn contact(&self, ik: &Ik) -> Option<(Ik, String, bool, u32)> {
+        self.contacts().into_iter().find(|c| c.0 == *ik)
     }
 
     /// Les écritures du coffre retenues sont faites et répondues.
     fn lacher(&mut self, srv: &mut Serveur) {
         self.retenir_coffre = false;
-        for (ecriture, quoi) in std::mem::take(&mut self.retenues) {
-            let ok = self.ecrire(quoi);
-            let actions = self.envoyer(Evenement::CoffreEcrit { ecriture, ok });
-            self.derouler(srv, actions);
+        for a in std::mem::take(&mut self.retenues) {
+            self.derouler(srv, vec![Action::Coffre(a)]);
         }
     }
 
@@ -979,14 +968,41 @@ impl App {
                 let reponse = srv.repondre(self.pseudo, &quoi);
                 Evenement::Reponse { requete, reponse }
             }
-            Action::Coffre { ecriture, quoi } if self.retenir_coffre => {
-                self.retenues.push((ecriture, quoi));
+            Action::Coffre(a @ coffres::Action::Sceller { .. }) if self.retenir_coffre => {
+                self.retenues.push(a);
                 return None;
             }
-            Action::Coffre { ecriture, quoi } => {
+            Action::Coffre(coffres::Action::Sceller {
+                requete,
+                si_version,
+                version,
+                json,
+            }) => {
                 srv.journal.push("coffre".into());
-                let ok = self.ecrire(quoi);
-                Evenement::CoffreEcrit { ecriture, ok }
+                if let Some((n, f)) = self.ailleurs_au.take() {
+                    match n {
+                        1 => ailleurs(&self.coffre, f),
+                        _ => self.ailleurs_au = Some((n - 1, f)),
+                    }
+                }
+                let resultat = self.sceller(si_version, version, &json);
+                Evenement::CoffreEcrit { requete, resultat }
+            }
+            Action::Coffre(coffres::Action::Lire { requete }) => {
+                srv.journal.push("lecture".into());
+                let resultat = self.lire();
+                Evenement::CoffreLu { requete, resultat }
+            }
+            Action::Coffre(coffres::Action::Retenir { rangement, version }) => {
+                assert!(version > self.vu, "numéro retenu en arrière");
+                self.vu = version;
+                let ok = true;
+                Evenement::CoffreRetenu { rangement, ok }
+            }
+            Action::Coffre(coffres::Action::Fait { .. }) => panic!("fin tenue par les contacts"),
+            Action::CoffreRelu { demande, resultat } => {
+                assert!(self.relus.insert(demande, resultat).is_none());
+                return None;
             }
             Action::Relevees { demande, resultat } => {
                 assert!(self.relevees.insert(demande, resultat).is_none());
@@ -1043,11 +1059,8 @@ impl App {
             Action::Conversations(a) => {
                 use conversations::{Action as A, Evenement as E};
                 Evenement::Conversations(match a {
-                    A::Jeton { .. } | A::Blocages { .. } => panic!("action tenue par les contacts"),
-                    A::Coffre { ecriture, quoi } => {
-                        srv.journal.push("coffre".into());
-                        let ok = self.ecrire_conv(quoi);
-                        E::CoffreEcrit { ecriture, ok }
+                    A::Jeton { .. } | A::Blocages { .. } | A::Coffre { .. } => {
+                        panic!("action tenue par les contacts")
                     }
                     A::Reveiller { a } => {
                         self.conv_reveil = Some(a);
@@ -1101,10 +1114,10 @@ impl App {
                         self.connexion = Some(connexion);
                         E::Ouverte { connexion }
                     }
-                    A::Envoyer { connexion, octets } if octets[0] == 0x09 => {
+                    A::Envoyer { octets, .. } if octets[0] == 0x09 => {
                         self.fermetures += 1;
-                        let octets = [&[0x87][..], &octets[1..17]].concat();
-                        E::Recu { connexion, octets }
+                        srv.boite_recu(self.numero, &octets);
+                        return None;
                     }
                     A::Envoyer { octets, .. } => {
                         srv.boite_recu(self.numero, &octets);
@@ -1257,7 +1270,7 @@ impl App {
     }
 
     fn boite(&self) -> [u8; 16] {
-        boite_demandes(self.coffre.boite.as_ref().unwrap())
+        boite_demandes(self.coffre().boite.as_ref().unwrap())
     }
 
     /// Le dépôt `i` de la boîte de ce compte, ouvert comme à la relève : la demande, le pseudo
@@ -1308,11 +1321,11 @@ impl App {
     }
 
     fn demandes(&self) -> Vec<u8> {
-        self.coffre.demandes.as_ref().unwrap().to_vec()
+        self.coffre().demandes.as_ref().unwrap().to_vec()
     }
 
     fn ik(&self) -> [u8; 32] {
-        CleIdentite::depuis_graine(self.coffre.identite.as_ref().unwrap()).ik()
+        CleIdentite::depuis_graine(self.coffre().identite.as_ref().unwrap()).ik()
     }
 }
 
@@ -1338,6 +1351,7 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     // Identité, puis trousseau des clés de demandes, gardés avant la publication ; l'identité
     // d'appareil au coffre, puis gardée avec ses KeyPackages avant leur publication.
     let attendu = [
+        "lecture",
         "coffre",
         "coffre",
         ENTREE,
@@ -1353,7 +1367,7 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     assert_eq!(srv.journal, attendu);
     let d = a.demandes();
     assert_eq!((d.len(), &d[..2]), (42, &[1, 1][..]));
-    let c = &a.coffre;
+    let c = &a.coffre();
     let (graine, qr) = (c.identite.clone().unwrap(), c.qr.clone().unwrap());
     let s_boite = c.boite.clone().unwrap();
     assert!(c.entree.is_some() && c.appareil.is_some());
@@ -1396,10 +1410,10 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     assert!(a.m.conversations().is_some());
     // Une seconde inscription garde la même identité, et ne republie aucun KeyPackage.
     assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
-    assert_eq!(a.coffre.niveau, Some(Niveau::Introuvable));
-    assert_eq!(a.coffre.identite, Some(graine));
-    assert_eq!(a.coffre.qr, Some(qr));
-    assert_eq!(a.coffre.boite, Some(s_boite));
+    assert_eq!(a.coffre().niveau, Some(Niveau::Introuvable));
+    assert_eq!(a.coffre().identite, Some(graine));
+    assert_eq!(a.coffre().qr, Some(qr));
+    assert_eq!(a.coffre().boite, Some(s_boite));
     assert_eq!(srv.fiches["alice"].niveau, "introuvable");
     assert_eq!(srv.publies(), 1);
 }
@@ -1453,12 +1467,20 @@ fn trousseau_change_ailleurs_rien_n_est_publie() {
     let mut srv = Serveur::nouveau();
     let mut b = App::compte(&mut srv, "bob");
     b.t += 7 * JOUR_MS;
-    let ailleurs = Trousseau::nouveau(&[9; 32], AUJ + 7).exporter();
-    b.coffre.demandes = Some(ailleurs.clone());
+    let autre = Trousseau::nouveau(&[9; 32], AUJ + 7).exporter();
+    ailleurs(&b.coffre, |p| p.demandes = Some(autre.clone()));
     let n = srv.journal.len();
-    assert_eq!(b.trouvable(&mut srv), Err(Erreur::Coffre));
-    assert_eq!(srv.journal[n..], ["coffre"]);
-    assert_eq!(b.coffre.demandes, Some(ailleurs));
+    // Envoi refusé (conflit), coffre relu : le trousseau neuf ne s'y applique plus.
+    let refusee = Erreur::Coffre(ErreurEcriture::Refusee);
+    assert_eq!(b.trouvable(&mut srv), Err(refusee));
+    assert_eq!(srv.journal[n..], ["coffre", "lecture"]);
+    assert_eq!(b.coffre().demandes, Some(autre.clone()));
+    // Refaite : elle reprend sur le trousseau de l'autre appareil.
+    assert_eq!(b.trouvable(&mut srv), Ok(()));
+    assert_eq!(
+        b.coffre().demandes.as_ref().map(|d| &d[..42]),
+        Some(&autre[..42])
+    );
 }
 
 #[test]
@@ -1466,12 +1488,12 @@ fn niveau_et_code_au_coffre() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     assert_eq!(
-        (a.coffre.niveau, a.coffre.code.clone()),
+        (a.coffre().niveau, a.coffre().code.clone()),
         (Some(Niveau::Trouvable), None)
     );
     assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
     assert_eq!(
-        (a.coffre.niveau, a.coffre.code.as_deref()),
+        (a.coffre().niveau, a.coffre().code.as_deref()),
         (Some(Niveau::Code), Some("0427"))
     );
     let f = &srv.fiches["alice"];
@@ -1480,11 +1502,11 @@ fn niveau_et_code_au_coffre() {
         ("code", Some("0427"))
     );
     assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("1234")), Ok(()));
-    assert_eq!(a.coffre.code.as_deref(), Some("1234"));
+    assert_eq!(a.coffre().code.as_deref(), Some("1234"));
     assert_eq!(srv.fiches["alice"].code.as_deref(), Some("1234"));
     assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
     assert_eq!(
-        (a.coffre.niveau, a.coffre.code.clone()),
+        (a.coffre().niveau, a.coffre().code.clone()),
         (Some(Niveau::Introuvable), None)
     );
     let f = &srv.fiches["alice"];
@@ -1502,7 +1524,10 @@ fn rechargement_garde_identite() {
     let mut b2 = b1.recharger();
     let n = srv.journal.len();
     assert_eq!(b2.trouvable(&mut srv), Ok(()));
-    assert_eq!(srv.journal[n..], [ENTREE, CLE, CLES_JETONS, JETONS]);
+    assert_eq!(
+        srv.journal[n..],
+        ["lecture", ENTREE, CLE, CLES_JETONS, JETONS]
+    );
     assert_eq!(srv.publies(), 1);
     assert_eq!(
         (b2.etat()["identite"].clone(), b2.cle_appareil()),
@@ -1518,16 +1543,25 @@ fn enregistrement_perdu_identite_du_coffre_keypackages_neufs() {
     let mut srv = Serveur::nouveau();
     let b1 = App::compte(&mut srv, "bob");
     let (cle, avant) = (b1.cle_appareil(), srv.fiches["bob"].kps.clone());
-    let au_coffre = b1.coffre.appareil.clone();
+    let au_coffre = b1.coffre().appareil.clone();
     let mut b2 = App::page("bob", b1.coffre, None);
     let n = srv.journal.len();
     assert_eq!(b2.trouvable(&mut srv), Ok(()));
     assert_eq!(
         srv.journal[n..],
-        [ENTREE, CLE, "etat", KPS, "etat", CLES_JETONS, JETONS]
+        [
+            "lecture",
+            ENTREE,
+            CLE,
+            "etat",
+            KPS,
+            "etat",
+            CLES_JETONS,
+            JETONS
+        ]
     );
     assert_eq!(b2.cle_appareil(), cle);
-    assert_eq!(b2.coffre.appareil, au_coffre);
+    assert_eq!(b2.coffre().appareil, au_coffre);
     let f = &srv.fiches["bob"];
     assert_eq!(f.kps.len(), 20);
     assert!(f.kps.iter().all(|k| !avant.contains(k)));
@@ -1538,12 +1572,12 @@ fn enregistrement_perdu_identite_du_coffre_keypackages_neufs() {
 fn identite_d_une_autre_graine_refaite() {
     let mut srv = Serveur::nouveau();
     let a = App::compte(&mut srv, "alice");
-    let mut b = App::page("bob", Coffre::default(), a.etat.clone());
-    b.coffre.appareil = a.coffre.appareil.clone();
-    b.m = App::page("bob", copie(&b.coffre), a.etat.clone()).m;
+    let coffre = coffre_neuf();
+    ailleurs(&coffre, |p| p.appareil = a.coffre().appareil);
+    let mut b = App::page("bob", coffre, a.etat.clone());
     assert_eq!(b.trouvable(&mut srv), Ok(()));
     assert_ne!(b.cle_appareil(), a.cle_appareil());
-    assert_ne!(b.coffre.appareil, a.coffre.appareil);
+    assert_ne!(b.coffre().appareil, a.coffre().appareil);
     let kp = &srv.fiches["bob"].kps[0];
     assert_eq!(jour_du_certificat(kp, &b.ik()), JOUR);
 }
@@ -1586,19 +1620,19 @@ fn entree_d_annuaire_d_un_autre_compte_signature_valable_refusee() {
     App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
     assert_eq!(b.trouvable(&mut srv), Err(INVALIDE));
-    assert!(b.coffre.entree.is_none());
+    assert!(b.coffre().entree.is_none());
     assert!(b.etat.is_none());
     assert!(b.m.conversations().is_none());
     // Même pseudo, autre `ik` : refusée aussi.
     let mut a2 = App::neuve("alice");
     assert_eq!(a2.trouvable(&mut srv), Err(INVALIDE));
-    assert!(a2.coffre.entree.is_none());
+    assert!(a2.coffre().entree.is_none());
     // Même `ik`, autre pseudo : refusée aussi.
     srv.premiere = None;
     srv.autre_pseudo = Some("mallory");
     let mut c = App::neuve("carole");
     assert_eq!(c.trouvable(&mut srv), Err(INVALIDE));
-    assert!(c.coffre.entree.is_none() && c.etat.is_none());
+    assert!(c.coffre().entree.is_none() && c.etat.is_none());
 }
 
 /// Entrée signée par une autre clé que celle de l'annuaire : refusée, rien n'est gardé ni publié.
@@ -1609,13 +1643,13 @@ fn entree_mal_signee_refusee() {
     let mut b = App::neuve("bob");
     assert_eq!(b.trouvable(&mut srv), Err(INVALIDE));
     assert_eq!(srv.publies(), 0);
-    assert!(b.coffre.entree.is_none() && b.etat.is_none());
+    assert!(b.coffre().entree.is_none() && b.etat.is_none());
     assert_eq!(b.m.jour(), 0);
     // Refaite face au vrai annuaire : même identité, même clé de demandes.
-    let (graine, t) = (b.coffre.identite.clone(), b.demandes());
+    let (graine, t) = (b.coffre().identite.clone(), b.demandes());
     srv.faussaire = None;
     assert_eq!(b.trouvable(&mut srv), Ok(()));
-    assert_eq!((b.coffre.identite.clone(), b.demandes()), (graine, t));
+    assert_eq!((b.coffre().identite.clone(), b.demandes()), (graine, t));
 }
 
 #[test]
@@ -1623,7 +1657,10 @@ fn fermer_pendant_inscrire_annuaire_refus_ferme_messagerie_jamais_laissee_ouvert
     let mut srv = Serveur::nouveau();
     let a = App::compte(&mut srv, "alice");
     let mut c = a.recharger();
-    let (demande, actions) = c.lancer(Niveau::Trouvable, None);
+    let (demande, mut actions) = c.lancer(Niveau::Trouvable, None);
+    // Coffre lu, puis l'entrée part.
+    let lu = c.executer(&mut srv, actions.remove(0)).unwrap();
+    let actions = c.envoyer(lu);
     assert!(matches!(actions[..], [Action::Requete { .. }]));
     let cx = c.cx();
     let fin = c.m.traiter(&cx, Evenement::Fermer);
@@ -1677,6 +1714,11 @@ fn fermer_apres_l_inscription() {
     let cx = a.cx();
     a.m.traiter(&cx, Evenement::Fermer);
     assert!(a.m.conversations().is_none());
+    // Le coffre est lâché : plus rien n'en est lu.
+    assert!(a.m.prive().is_none());
+    let n = srv.journal.len();
+    assert_eq!(a.relire(&mut srv), Err(Erreur::Ferme));
+    assert_eq!(srv.journal.len(), n);
 }
 
 #[test]
@@ -1698,15 +1740,23 @@ fn deux_inscriptions_a_la_fois_la_seconde_refusee() {
 fn coffre_en_panne_a_chaque_etape() {
     // (écritures réussies avant la panne, journal de l'essai raté).
     let cas: [(u32, &[&str]); 4] = [
-        (0, &["coffre"]),
-        (1, &["coffre", "coffre"]),
+        (0, &["lecture", "coffre"]),
+        (1, &["lecture", "coffre", "coffre"]),
         (
             2,
-            &["coffre", "coffre", ENTREE, "GET directory/key", "coffre"],
+            &[
+                "lecture",
+                "coffre",
+                "coffre",
+                ENTREE,
+                "GET directory/key",
+                "coffre",
+            ],
         ),
         (
             3,
             &[
+                "lecture",
                 "coffre",
                 "coffre",
                 ENTREE,
@@ -1724,7 +1774,7 @@ fn coffre_en_panne_a_chaque_etape() {
         let mut ecrites = 0;
         while a.resultats.is_empty() {
             let x = file.remove(0);
-            if matches!(x, Action::Coffre { .. }) {
+            if matches!(x, Action::Coffre(coffres::Action::Sceller { .. })) {
                 a.coffre_rate = u32::from(ecrites == avant);
                 ecrites += 1;
             }
@@ -1735,22 +1785,18 @@ fn coffre_en_panne_a_chaque_etape() {
                 None => Vec::new(),
             };
         }
-        assert_eq!(
-            a.resultats.remove(&demande),
-            Some(Err(Erreur::Coffre)),
-            "{avant}"
-        );
+        assert_eq!(a.resultats.remove(&demande), Some(Err(COFFRE)), "{avant}");
         assert_eq!(srv.journal, journal, "{avant}");
         assert!(a.etat.is_none() && srv.publies() == 0);
-        let graine = a.coffre.identite.clone();
-        let trousseau = a.coffre.demandes.clone();
+        let graine = a.coffre().identite.clone();
+        let trousseau = a.coffre().demandes.clone();
         assert_eq!(a.trouvable(&mut srv), Ok(()), "{avant}");
         if avant > 0 {
-            assert_eq!(a.coffre.identite, graine);
+            assert_eq!(a.coffre().identite, graine);
         }
         if avant > 1 {
             assert_eq!(
-                a.coffre.demandes.as_ref().map(|d| &d[..42]),
+                a.coffre().demandes.as_ref().map(|d| &d[..42]),
                 trousseau.as_ref().map(|d| &d[..42])
             );
         }
@@ -1768,14 +1814,14 @@ fn etat_en_panne_aucun_keypackage_publie() {
     assert_eq!(srv.publies(), 0);
     assert!(a.etat.is_none() && a.m.conversations().is_none());
     // Refaite : la même identité d'appareil (celle du coffre), gardée puis publiée.
-    let au_coffre = a.coffre.appareil.clone();
+    let au_coffre = a.coffre().appareil.clone();
     let n = srv.journal.len();
     assert_eq!(a.trouvable(&mut srv), Ok(()));
     assert_eq!(
         srv.journal[n..],
         [ENTREE, "etat", KPS, "etat", CLES_JETONS, JETONS]
     );
-    assert_eq!(a.coffre.appareil, au_coffre);
+    assert_eq!(a.coffre().appareil, au_coffre);
     assert_eq!(srv.fiches["alice"].kps.len(), 20);
     // Publiés, mais l'oubli ne s'écrit pas : republiés tels quels à la page suivante.
     let mut c = App::neuve("carole");
@@ -1800,7 +1846,7 @@ fn blocages_dans_l_enregistrement_de_l_appareil() {
     v["blocages"] = json!([{ "boite": hex(&[5; 16]), "lecture": b64u(&[6; 32]) }]);
     let etat = Some(v.to_string().into_bytes());
     // L'écriture rate : le blocage reste gardé.
-    let mut b = App::page("alice", copie(&a.coffre), etat.clone());
+    let mut b = App::page("alice", a.coffre.clone(), etat.clone());
     b.etat_rate = 1;
     assert_eq!(b.trouvable(&mut srv), Ok(()));
     assert_eq!(b.fermetures, 1);
@@ -1852,7 +1898,7 @@ fn code_a_4_chiffres_exactement_avant_tout_envoi() {
         a.inscrire(&mut srv, Niveau::Trouvable, Some("1234")),
         Err(Erreur::CodeInvalide)
     );
-    assert!(srv.journal.is_empty() && a.coffre.identite.is_none());
+    assert!(srv.journal.is_empty() && a.coffre().identite.is_none());
     assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
     assert_eq!(srv.fiches["alice"].code.as_deref(), Some("0427"));
 }
@@ -2203,7 +2249,7 @@ fn qr_du_compte_et_fiche_du_qr_scanne() {
     assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
     let qr = b.m.mon_qr().unwrap();
     let q = lire_invitation_qr(&qr).unwrap();
-    let c = &b.coffre;
+    let c = &b.coffre();
     assert_eq!(q.ik, b.ik());
     assert_eq!(q.boite, boite_demandes(c.boite.as_ref().unwrap()));
     assert_eq!(Some(&q.secret), c.qr.as_deref());
@@ -2433,7 +2479,7 @@ fn demande_envoyee_scellee_pour_le_destinataire_jetons_de_la_reserve() {
     let depenses = srv.depenses.len();
     assert_eq!(a.demander(&mut srv, &f, "Salut"), Ok(()));
     // KeyPackage, `S_conv` au coffre, boîte (hors du journal), dépôt : 3 jetons de la réserve.
-    assert_eq!(srv.journal[n..], [KP, "coffre", DEPOT]);
+    assert_eq!(srv.journal[n..], ["lecture", KP, "coffre", DEPOT]);
     // Deux dépensés à l'annuaire, le troisième dans la trame de création de la boîte.
     assert_eq!((srv.emis, srv.depenses.len() - depenses), (emis, 2));
     assert_eq!((a.creations.len(), depots(&srv, &b)), (1, 1));
@@ -2447,7 +2493,7 @@ fn demande_envoyee_scellee_pour_le_destinataire_jetons_de_la_reserve() {
         (a.ik(), "Salut", None)
     );
     assert_eq!(pseudo.as_deref(), Some("alice"));
-    assert_eq!(Some(&d.entree_signee), a.coffre.entree.as_ref());
+    assert_eq!(Some(&d.entree_signee), a.coffre().entree.as_ref());
     let m = a.m.conversations().unwrap();
     assert_eq!(
         m.sortante(&b.ik()),
@@ -2554,16 +2600,25 @@ fn entree_du_coffre_d_un_jour_passe_ou_illisible_reecrite_avant_l_envoi_la_deman
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let b = App::compte(&mut srv, "bob");
-    let e0 = a.coffre.entree.clone();
+    let e0 = a.coffre().entree.clone();
     srv.maintenant += JOUR_MS;
     let f = a.fiche(&mut srv, "bob");
     let n = srv.journal.len();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
     // Entrée réécrite (coffre), jetons du jour (ceux de la veille sont jetés), puis KeyPackage,
     // `S_conv` au coffre, dépôt.
-    let attendu = [ENTREE, "coffre", CLES_JETONS, JETONS, KP, "coffre", DEPOT];
+    let attendu = [
+        "lecture",
+        ENTREE,
+        "coffre",
+        CLES_JETONS,
+        JETONS,
+        KP,
+        "coffre",
+        DEPOT,
+    ];
     assert_eq!(srv.journal[n..], attendu);
-    assert_ne!(a.coffre.entree, e0);
+    assert_ne!(a.coffre().entree, e0);
     assert_eq!(b.ouvrir_depot(&srv, 0).1.as_deref(), Some("alice"));
     // Seule l'entrée a été réécrite : ni identité ni KeyPackages.
     assert_eq!(srv.publies(), 2);
@@ -2572,20 +2627,21 @@ fn entree_du_coffre_d_un_jour_passe_ou_illisible_reecrite_avant_l_envoi_la_deman
     let g = c.fiche(&mut srv, "bob");
     let n = srv.journal.len();
     assert_eq!(c.demander(&mut srv, &g, ""), Ok(()));
-    assert_eq!(srv.journal[n..], [KP, "coffre", DEPOT]);
+    assert_eq!(srv.journal[n..], ["lecture", KP, "coffre", DEPOT]);
     // Entrée du coffre abîmée : réécrite.
-    let e = c.coffre.entree.as_mut().unwrap();
-    *e.last_mut().unwrap() ^= 1;
-    let abimee = e.clone();
-    let change = c.envoyer(Evenement::CoffreChange(copie(&c.coffre)));
-    c.derouler(&mut srv, change);
+    let mut abimee = c.coffre().entree.unwrap();
+    *abimee.last_mut().unwrap() ^= 1;
+    ailleurs(&c.coffre, |p| p.entree = Some(abimee.clone()));
     let d = App::compte(&mut srv, "dan");
     let g = c.fiche(&mut srv, "dan");
     let n = srv.journal.len();
     assert_eq!(c.demander(&mut srv, &g, ""), Ok(()));
     // Deuxième demande dans la foulée : encore de la réserve.
-    assert_eq!(srv.journal[n..], [ENTREE, "coffre", KP, "coffre", DEPOT]);
-    assert_ne!(c.coffre.entree.as_ref(), Some(&abimee));
+    assert_eq!(
+        srv.journal[n..],
+        ["lecture", ENTREE, "coffre", KP, "coffre", DEPOT]
+    );
+    assert_ne!(c.coffre().entree.as_ref(), Some(&abimee));
     assert_eq!(d.ouvrir_depot(&srv, 0).1.as_deref(), Some("chloe"));
 }
 
@@ -2594,14 +2650,11 @@ fn niveau_et_code_au_coffre_un_ancien_onglet_trouvable_ne_defait_pas_introuvable
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     App::compte(&mut srv, "bob");
-    let mut vieux = App::page("alice", copie(&a.coffre), a.etat.clone());
+    let mut vieux = App::page("alice", a.coffre.clone(), a.etat.clone());
     assert_eq!(vieux.trouvable(&mut srv), Ok(()));
     assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
     assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
-    // L'app donne le coffre changé à l'ancienne page.
-    let change = vieux.envoyer(Evenement::CoffreChange(copie(&a.coffre)));
-    vieux.derouler(&mut srv, change);
-    // Le lendemain, elle envoie : l'entrée est réécrite avec le niveau du coffre.
+    // Le lendemain, l'ancienne page envoie : coffre relu, entrée réécrite avec son niveau.
     srv.maintenant += JOUR_MS;
     let f = vieux.fiche(&mut srv, "bob");
     let n = srv.corps.len();
@@ -2617,7 +2670,7 @@ fn sans_inscription_dans_cette_page_identite_absente() {
     let mut srv = Serveur::nouveau();
     let a = App::compte(&mut srv, "alice");
     App::compte(&mut srv, "bob");
-    let mut c = App::page("alice", copie(&a.coffre), a.etat.clone());
+    let mut c = App::page("alice", a.coffre.clone(), a.etat.clone());
     let f = c.fiche(&mut srv, "bob");
     let n = srv.journal.len();
     assert_eq!(c.demander(&mut srv, &f, ""), Err(Erreur::IdentiteAbsente));
@@ -2651,13 +2704,13 @@ fn demande_par_qr_preuve_jointe_keypackage_du_scan() {
         .unwrap();
     let n = srv.journal.len();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
-    assert_eq!(srv.journal[n..], ["coffre", DEPOT]);
+    assert_eq!(srv.journal[n..], ["lecture", "coffre", DEPOT]);
     assert_eq!(srv.fiches["bob"].kps.len(), 19);
     let (d, pseudo) = b.ouvrir_depot(&srv, 0);
     assert_eq!(pseudo.as_deref(), Some("alice"));
-    let secret = b.coffre.qr.as_ref().unwrap();
-    assert!(verifier_preuve_qr(secret, &a.ik(), &d.preuve_qr.unwrap()));
-    assert!(!verifier_preuve_qr(secret, &b.ik(), &d.preuve_qr.unwrap()));
+    let secret = b.coffre().qr.unwrap();
+    assert!(verifier_preuve_qr(&secret, &a.ik(), &d.preuve_qr.unwrap()));
+    assert!(!verifier_preuve_qr(&secret, &b.ik(), &d.preuve_qr.unwrap()));
 }
 
 /// Jeton refusé par le serveur des boîtes à la création : la réserve de demande est jetée.
@@ -2706,6 +2759,8 @@ fn depot_refuse_ou_limite() {
     let e = Erreur::Conversations(conversations::Erreur::Refuse);
     assert_eq!(a.demander(&mut srv, &f, ""), Err(e));
     assert_eq!(depots(&srv, &b), 0);
+    // `S_conv` de la demande ratée retiré du coffre.
+    assert!(a.conversations().is_empty());
     let g = a.fiche(&mut srv, "chloe");
     srv.depots_refuses = vec![(429, "limite")];
     let (demande, actions) = a.lancer_demande(&g, "");
@@ -2743,8 +2798,8 @@ fn demande_coffre_en_panne_a_la_reecriture_de_l_entree() {
     let f = a.fiche(&mut srv, "bob");
     a.coffre_rate = 1;
     let n = srv.journal.len();
-    assert_eq!(a.demander(&mut srv, &f, ""), Err(Erreur::Coffre));
-    assert_eq!(srv.journal[n..], [ENTREE, "coffre"]);
+    assert_eq!(a.demander(&mut srv, &f, ""), Err(COFFRE));
+    assert_eq!(srv.journal[n..], ["lecture", ENTREE, "coffre"]);
     srv.coupee = Some(ENTREE);
     assert_eq!(a.demander(&mut srv, &f, ""), Err(Erreur::Reseau));
     srv.coupee = None;
@@ -3114,17 +3169,15 @@ fn acceptee_coffre_ecrit_avant_l_accuse_contact_au_jour_du_serveur_conversation_
     // Coffre et état de B avant l'accusé.
     assert_eq!(srv.journal[n..n + 2], ["coffre", "etat"]);
     assert_eq!(srv.journal.last().map(String::as_str), Some(ACCUSE));
-    assert_eq!(b.contacts, [(a.ik(), "alice".to_owned(), false, JOUR)]);
-    assert!(
-        b.coffre
-            .conversations
-            .iter()
-            .any(|c| c.ik == a.ik() && c.contact)
+    assert_eq!(b.contacts(), [(a.ik(), "alice".to_owned(), false, JOUR)]);
+    assert_eq!(
+        b.conversations().iter().map(|c| c.0).collect::<Vec<_>>(),
+        [a.ik()]
     );
     assert_eq!(depots(&srv, &b), 0);
     parler(&mut srv, &mut a, &mut b);
     // Le coffre de A suit (profil de B reçu par la boîte).
-    assert_eq!(a.contact(&b.ik()).map(|c| c.1.as_str()), Some("bob"));
+    assert_eq!(a.contact(&b.ik()).map(|c| c.1).as_deref(), Some("bob"));
     let code = a.m.code_securite(&b.ik()).unwrap();
     assert_eq!(
         (code.len(), Ok(&code)),
@@ -3149,8 +3202,8 @@ fn refusee_puis_redemandee_seconde_bloquee_la_suivante_est_jetee_sans_reponse() 
     let n = srv.journal.len();
     assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
     assert_eq!(srv.journal[n..], ["coffre", "etat", ACCUSE]);
-    assert_eq!(b.coffre.refuses, [a.ik()]);
-    assert!(b.contacts.is_empty() && b.coffre.conversations.is_empty());
+    assert_eq!(b.coffre().refuses, [a.ik()]);
+    assert!(b.contacts().is_empty() && b.coffre().conversations.is_empty());
     // Une demande en cours par contact et par ouverture : la suivante vient de l'app rouverte.
     let f = a.fiche(&mut srv, "bob");
     assert_eq!(a.demander(&mut srv, &f, ""), Err(Erreur::DejaDemande));
@@ -3159,7 +3212,7 @@ fn refusee_puis_redemandee_seconde_bloquee_la_suivante_est_jetee_sans_reponse() 
     assert_eq!(l[0].sorte, Decision::Seconde);
     assert_eq!(b.bloquer(&mut srv, &l[0]), Ok(()));
     assert_eq!(
-        (&b.coffre.bloques[..], &b.coffre.refuses[..]),
+        (&b.coffre().bloques[..], &b.coffre().refuses[..]),
         (&[a.ik()][..], &[][..])
     );
     let mut a = a.recharger_inscrit(&mut srv);
@@ -3186,7 +3239,7 @@ fn depot_copie_par_le_serveur_reconnu_empreinte_jete_un_seul_contact_une_copie_r
     // Autre appareil de B (empreintes oubliées) : la copie restante vient d'un contact.
     let mut b2 = b.second(&mut srv);
     assert_eq!(b2.relever(&mut srv), Ok(Vec::new()));
-    assert_eq!((b.contacts.len(), depots(&srv, &b)), (1, 0));
+    assert_eq!((b.contacts().len(), depots(&srv, &b)), (1, 0));
 }
 
 #[test]
@@ -3230,15 +3283,12 @@ fn croisees(petite_d_abord: bool) {
     assert_eq!(p.demander(&mut srv, &f, "de la petite"), Ok(()));
     let f = g.fiche(&mut srv, p.pseudo);
     assert_eq!(g.demander(&mut srv, &f, "de la grande"), Ok(()));
-    let s = |a: &App| {
-        let l = a.coffre.conversations.iter();
-        l.map(|c| c.s_conv.clone()).collect::<Vec<_>>()
-    };
+    let s = |a: &App| a.conversations().iter().map(|c| c.1).collect::<Vec<_>>();
     let gagnante = s(&p);
     if petite_d_abord {
         // La petite jette la demande de la grande : elle n'accepte rien elle-même.
         assert_eq!(p.relever(&mut srv), Ok(Vec::new()));
-        assert!(p.contacts.is_empty() && s(&p) == gagnante);
+        assert!(p.contacts().is_empty() && s(&p) == gagnante);
         assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
     } else {
         assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
@@ -3247,8 +3297,14 @@ fn croisees(petite_d_abord: bool) {
     assert_eq!((depots(&srv, &p), depots(&srv, &g)), (0, 0));
     dire(&mut srv, &mut p, &mut g, "un");
     dire(&mut srv, &mut g, &mut p, "deux");
-    assert_eq!(g.contacts.iter().map(|c| c.0).collect::<Vec<_>>(), [p.ik()]);
-    assert_eq!(p.contacts.iter().map(|c| c.0).collect::<Vec<_>>(), [g.ik()]);
+    assert_eq!(
+        g.contacts().iter().map(|c| c.0).collect::<Vec<_>>(),
+        [p.ik()]
+    );
+    assert_eq!(
+        p.contacts().iter().map(|c| c.0).collect::<Vec<_>>(),
+        [g.ik()]
+    );
     // Une seule conversation, la même des deux côtés : celle de la petite.
     assert_eq!(
         (gagnante.len(), s(&p), s(&g)),
@@ -3269,8 +3325,8 @@ fn acceptation_vue_chez_le_demandeur_demande_suivante_du_contact_jetee() {
     let l = demander_a(&mut srv, &mut a, "bob", &mut b);
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     echanger(&mut srv, &mut [&mut a, &mut b]);
-    let mut sans = copie(&b.coffre);
-    sans.conversations.clear();
+    let sans = Rc::new(RefCell::new(b.coffre.borrow().clone()));
+    ailleurs(&sans, |p| p.conversations.clear());
     let mut b2 = App::page(b.pseudo, sans, None);
     b2.t = b.t;
     assert_eq!(b2.trouvable(&mut srv), Ok(()));
@@ -3353,10 +3409,13 @@ fn demande_croisee_dont_l_acceptation_echoue_coffre_acceptee_seule_au_releve_sui
     let f = g.fiche(&mut srv, p.pseudo);
     assert_eq!(g.demander(&mut srv, &f, "de la grande"), Ok(()));
     g.coffre_rate = 1;
-    assert_eq!(g.relever(&mut srv), Err(Erreur::Coffre));
-    assert!(g.contacts.is_empty() && depots(&srv, &g) == 1);
+    assert_eq!(g.relever(&mut srv), Err(COFFRE));
+    assert!(g.contacts().is_empty() && depots(&srv, &g) == 1);
     assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-    assert_eq!(g.contacts.iter().map(|c| c.0).collect::<Vec<_>>(), [p.ik()]);
+    assert_eq!(
+        g.contacts().iter().map(|c| c.0).collect::<Vec<_>>(),
+        [p.ik()]
+    );
     assert_eq!(g.m.conversations().unwrap().sortante(&p.ik()), None);
 }
 
@@ -3375,11 +3434,11 @@ fn demande_croisee_accuse_perdu_la_notre_retiree_depot_jete_a_la_releve_suivante
     assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
     srv.coupee = None;
     assert_eq!(
-        (g.contacts.len(), g.disque.len(), depots(&srv, &g)),
+        (g.contacts().len(), g.disque.len(), depots(&srv, &g)),
         (1, 1, 1)
     );
     assert_eq!(g.relever(&mut srv), Ok(Vec::new()));
-    assert_eq!((g.contacts.len(), depots(&srv, &g)), (1, 0));
+    assert_eq!((g.contacts().len(), depots(&srv, &g)), (1, 0));
     assert_eq!(p.relever(&mut srv), Ok(Vec::new()));
     parler(&mut srv, &mut p, &mut g);
 }
@@ -3421,7 +3480,7 @@ fn demande_du_meme_compte_pendant_une_decision_ni_montree_ni_acquittee_puis_jete
     b.lacher(&mut srv);
     assert_eq!(b.tranchees.remove(&d), Some(Ok(())));
     assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
-    assert_eq!((depots(&srv, &b), b.contacts.len()), (0, 1));
+    assert_eq!((depots(&srv, &b), b.contacts().len()), (0, 1));
     parler(&mut srv, &mut a1, &mut b);
 }
 
@@ -3461,7 +3520,7 @@ fn age_de_l_entree_juge_au_jour_du_depot() {
     assert_eq!((l[0].sorte, &l[0].pseudo), (Decision::Nouvelle, &None));
     // La demande reste et s'accepte, contact au jour du serveur.
     assert_eq!(d.accepter(&mut srv, &l[0]), Ok(()));
-    assert_eq!(d.contacts, [(a.ik(), String::new(), false, JOUR + 12)]);
+    assert_eq!(d.contacts(), [(a.ik(), String::new(), false, JOUR + 12)]);
 }
 
 #[test]
@@ -3567,7 +3626,7 @@ fn coffre_plein_rien_n_est_acquitte_la_demande_reste_en_attente() {
     let mut b = App::compte(&mut srv, "bob");
     let l = demander_a(&mut srv, &mut a, "bob", &mut b);
     b.coffre_rate = 1;
-    assert_eq!(b.accepter(&mut srv, &l[0]), Err(Erreur::Coffre));
+    assert_eq!(b.accepter(&mut srv, &l[0]), Err(COFFRE));
     assert_eq!(srv.compter(ACCUSE), 0);
     assert_eq!(b.relever(&mut srv).as_ref(), Ok(&l));
     // L'enregistrement de l'appareil qui ne s'écrit pas : pareil.
@@ -3648,27 +3707,27 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_pr
     let mut c = App::compte(&mut srv, "chloe");
     assert_eq!(a.chercher(&mut srv, "bob").map(|r| r.is_none()), Ok(true));
     let qr = b.m.mon_qr().unwrap();
-    let secret = b.coffre.qr.clone();
+    let secret = b.coffre().qr.clone();
     let f = a.chercher_qr(&mut srv, &qr).unwrap().unwrap();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
     let l = b.relever(&mut srv).unwrap();
     assert_eq!((l[0].qr, l[0].pseudo.as_deref()), (true, Some("alice")));
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
-    assert!(b.contacts[0].2);
-    assert_ne!(b.coffre.qr, secret);
+    assert!(b.contacts()[0].2);
+    assert_ne!(b.coffre().qr, secret);
     assert_ne!(b.m.mon_qr().unwrap(), qr);
     // Le même QR ensuite : preuve sans valeur.
     let f = c.chercher_qr(&mut srv, &qr).unwrap().unwrap();
     assert_eq!(c.demander(&mut srv, &f, ""), Ok(()));
     let l = b.relever(&mut srv).unwrap();
     assert_eq!((l[0].qr, l[0].pseudo.as_deref()), (false, Some("chloe")));
-    let neuf = b.coffre.qr.clone();
+    let neuf = b.coffre().qr.clone();
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     assert_eq!(
-        (b.contacts[1].1.as_str(), b.contacts[1].2),
+        (b.contacts()[1].1.as_str(), b.contacts()[1].2),
         ("chloe", false)
     );
-    assert_eq!(b.coffre.qr, neuf);
+    assert_eq!(b.coffre().qr, neuf);
     parler(&mut srv, &mut a, &mut b);
 }
 
@@ -3770,7 +3829,7 @@ fn releve_sans_inscription_une_a_la_fois_fermee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
-    let mut page = App::page("bob", copie(&b.coffre), b.etat.clone());
+    let mut page = App::page("bob", b.coffre.clone(), b.etat.clone());
     let n = srv.journal.len();
     assert_eq!(page.relever(&mut srv), Err(Erreur::IdentiteAbsente));
     assert_eq!(srv.journal.len(), n);
@@ -3793,7 +3852,7 @@ fn releve_sans_inscription_une_a_la_fois_fermee() {
     assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
     srv.coupee = None;
     assert_eq!(
-        (depots(&srv, &b), &b.coffre.refuses[..]),
+        (depots(&srv, &b), &b.coffre().refuses[..]),
         (1, &[a.ik()][..])
     );
     assert_eq!(b.relever(&mut srv), Ok(Vec::new()));
@@ -3813,4 +3872,447 @@ fn releve_sans_inscription_une_a_la_fois_fermee() {
     assert_eq!(b.relever(&mut srv), Err(Erreur::Ferme));
     assert_eq!(b.accepter(&mut srv, &l[0]), Err(Erreur::Ferme));
     assert_eq!(srv.journal.len(), n);
+}
+
+// ------------------------------------------------------------ coffres, part 3 : le vrai coffre
+
+const RECULE: Erreur = Erreur::Coffre(ErreurEcriture::Recule);
+
+/// `a` bloque son contact `ik`.
+fn bloquer_contact(srv: &mut Serveur, a: &mut App, ik: Ik) -> Result<(), conversations::Erreur> {
+    a.demande += 1;
+    let demande = a.demande;
+    let e = conversations::Evenement::Bloquer { demande, ik };
+    let actions = a.envoyer(Evenement::Conversations(e));
+    a.derouler(srv, actions);
+    a.conv_reponses
+        .remove(&demande)
+        .expect("blocage sans réponse")
+}
+
+/// `a` et `b` contacts : demande de `a`, acceptée par `b`, conversation prouvée.
+fn lier(srv: &mut Serveur, a: &mut App, b: &mut App) {
+    let l = demander_a(srv, a, b.pseudo, b);
+    assert_eq!(b.accepter(srv, &l[0]), Ok(()));
+    parler(srv, a, b);
+}
+
+/// Compte neuf : coffre jamais écrit, première écriture au numéro 1 sans rien lire ; chaque
+/// numéro écrit est retenu sur l'appareil.
+#[test]
+fn compte_neuf_premiere_ecriture_du_coffre_au_numero_1_sans_lecture() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::page("alice", Rc::new(RefCell::new((0, Vec::new()))), None);
+    let coffre = coffres::Coffre::creer(Prive::default());
+    a.m = App::machine("alice", coffre, &None, Vec::new(), &None);
+    assert!(a.m.prive().is_some());
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(srv.journal[..2], ["coffre", "coffre"]);
+    assert!(!srv.journal.contains(&"lecture".to_owned()));
+    assert_eq!((a.coffre.borrow().0, a.vu), (4, 4));
+    assert_eq!(a.coffre().niveau, Some(Niveau::Trouvable));
+}
+
+/// Le coffre n'est lu qu'une fois par ouverture ; avant, rien n'en est connu.
+#[test]
+fn coffre_lu_a_la_premiere_inscription_seulement() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::neuve("alice");
+    assert!(a.m.prive().is_none() && a.m.mon_qr() == Err(Erreur::IdentiteAbsente));
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    let lectures = |srv: &Serveur| srv.journal.iter().filter(|x| *x == "lecture").count();
+    assert_eq!(lectures(&srv), 1);
+    let mut a = a.rouvrir();
+    assert!(a.m.prive().is_none());
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(lectures(&srv), 2);
+}
+
+/// Coffre hors ligne ou session expirée : dit à l'app (réessayer, ou se reconnecter), à la
+/// lecture comme à l'écriture ; rien n'est publié, la demande reste en attente.
+#[test]
+fn coffre_hors_ligne_ou_session_expiree_dit_a_l_app_rien_n_avance() {
+    for e in [Echec::HorsLigne, Echec::Session] {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        let mut b = App::neuve("bob");
+        let erreur = Erreur::Coffre(ErreurEcriture::Echec(e));
+        b.coffre_coupe = Some(e);
+        let n = srv.journal.len();
+        assert_eq!(b.trouvable(&mut srv), Err(erreur.clone()));
+        assert_eq!(srv.journal[n..], ["lecture"]);
+        assert!(b.m.prive().is_none());
+        b.coffre_coupe = None;
+        assert_eq!(b.trouvable(&mut srv), Ok(()));
+        let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+        b.coffre_coupe = Some(e);
+        let n = srv.journal.len();
+        assert_eq!(b.accepter(&mut srv, &l[0]), Err(erreur.clone()));
+        assert_eq!(srv.journal[n..], ["coffre"]);
+        assert_eq!(b.relire(&mut srv), Err(erreur));
+        assert!(b.contacts().is_empty() && depots(&srv, &b) == 1);
+        b.coffre_coupe = None;
+        assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+        parler(&mut srv, &mut a, &mut b);
+    }
+}
+
+/// Un autre appareil du compte écrit le coffre pendant une décision : l'envoi est refusé, le
+/// coffre relu, la décision rejouée dessus ; ni son écriture ni la nôtre ne sont perdues.
+#[test]
+fn conflit_avec_un_autre_appareil_pendant_une_decision_coffre_relu_decision_rejouee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut c = App::compte(&mut srv, "chloe");
+    let mut b1 = App::compte(&mut srv, "bob");
+    demander_a(&mut srv, &mut a, "bob", &mut b1);
+    let l = demander_a(&mut srv, &mut c, "bob", &mut b1);
+    let de = |ik: Ik| l.iter().find(|d| d.ik == ik).unwrap().n;
+    let mut b2 = b1.second(&mut srv);
+    // L'acceptation de A est en route quand l'autre appareil change niveau et code.
+    b1.retenir_coffre = true;
+    let (d, actions) = b1.lancer_decision('a', de(a.ik()));
+    b1.derouler(&mut srv, actions);
+    assert_eq!(b2.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    let (n, avant) = (srv.journal.len(), b1.coffre.borrow().0);
+    b1.lacher(&mut srv);
+    assert_eq!(b1.tranchees.remove(&d), Some(Ok(())));
+    assert_eq!(
+        srv.journal[n..n + 4],
+        ["coffre", "lecture", "coffre", "etat"]
+    );
+    assert_eq!((b1.coffre.borrow().0, b1.vu), (avant + 1, avant + 1));
+    // Décision suivante : sur le coffre relu, sans conflit.
+    let n = srv.journal.len();
+    assert_eq!(b1.trancher(&mut srv, 'r', de(c.ik())), Ok(()));
+    assert_eq!(srv.journal[n..n + 2], ["coffre", "etat"]);
+    let p = b1.coffre();
+    assert_eq!(
+        (p.niveau, p.code.as_deref()),
+        (Some(Niveau::Code), Some("0427"))
+    );
+    assert_eq!(b1.contacts(), [(a.ik(), "alice".to_owned(), false, JOUR)]);
+    assert_eq!(p.refuses, [c.ik()]);
+    // La machine a le coffre relu ; la conversation marche.
+    assert_eq!(b1.m.prive().unwrap().code.as_deref(), Some("0427"));
+    parler(&mut srv, &mut a, &mut b1);
+    // L'autre appareil, lui, écrit à son tour sur un coffre changé : même reprise.
+    assert_eq!(b2.inscrire(&mut srv, Niveau::Trouvable, None), Ok(()));
+    let p = b2.coffre();
+    assert_eq!(
+        (p.niveau, p.contacts.len(), p.refuses.len()),
+        (Some(Niveau::Trouvable), 1, 1)
+    );
+}
+
+/// Conflit à chaque essai (le coffre change sans cesse ailleurs) : la décision échoue après 3
+/// envois, la demande reste en attente.
+#[test]
+fn conflit_a_chaque_essai_la_decision_echoue_la_demande_reste() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    let (_, actions) = b.lancer_decision('a', l[0].n);
+    let mut file = actions;
+    let mut envois = 0;
+    while b.tranchees.is_empty() {
+        let x = file.remove(0);
+        if matches!(x, Action::Coffre(coffres::Action::Sceller { .. })) {
+            ailleurs(&b.coffre, |p| p.code = Some(format!("000{envois}")));
+            envois += 1;
+        }
+        let cx = b.cx();
+        if let Some(e) = b.executer(&mut srv, x) {
+            file.extend(b.m.traiter(&cx, e));
+        }
+    }
+    let conflit = Erreur::Coffre(ErreurEcriture::Conflit);
+    assert_eq!(b.tranchees.pop_first().map(|x| x.1), Some(Err(conflit)));
+    assert_eq!((envois, b.contacts().len(), depots(&srv, &b)), (3, 0, 1));
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// Le coffre a changé sur un autre appareil : sans relecture, celui-ci n'en sait rien ; relu,
+/// ses bloqués, ses contacts et ses conversations sont ceux du coffre.
+#[test]
+fn relecture_bloques_contacts_et_conversations_viennent_du_coffre() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut c = App::compte(&mut srv, "chloe");
+    let mut b1 = App::compte(&mut srv, "bob");
+    let mut b0 = b1.second(&mut srv);
+    let mut b2 = b1.second(&mut srv);
+    demander_a(&mut srv, &mut a, "bob", &mut b2);
+    let l = demander_a(&mut srv, &mut c, "bob", &mut b2);
+    let de = |ik: Ik| l.iter().find(|d| d.ik == ik).unwrap();
+    let de_c = srv.depots[&b2.boite()].last().unwrap().clone();
+    assert_eq!(b2.accepter(&mut srv, de(a.ik())), Ok(()));
+    assert_eq!(b2.bloquer(&mut srv, de(c.ik())), Ok(()));
+    // Le serveur rejoue la demande de C. Sans relecture, un appareil ne sait pas qu'elle est
+    // bloquée : il la laisse au serveur (il ne peut pas l'ouvrir : KeyPackage d'un autre).
+    let n = srv.n;
+    srv.n += 1;
+    let rejouee = (n, de_c.1.clone(), de_c.2);
+    srv.depots.entry(b2.boite()).or_default().push(rejouee);
+    let avec = |b: &App| b.m.conversations().unwrap().avec(&a.ik());
+    for b in [&b0, &b1] {
+        assert!(!avec(b) && b.m.prive().unwrap().bloques.is_empty());
+    }
+    let reste = (b0.relever(&mut srv), depots(&srv, &b0));
+    assert_eq!(reste, (Ok(Vec::new()), 1));
+    // Relu : bloquée, jetée ; la conversation avec A est connue.
+    let n = srv.journal.len();
+    assert_eq!(b1.relire(&mut srv), Ok(()));
+    assert_eq!(srv.journal[n..], ["lecture"]);
+    assert_eq!(b1.vu, b1.coffre.borrow().0);
+    let p = b1.m.prive().unwrap();
+    assert_eq!((&p.bloques[..], p.contacts.len()), (&[c.ik()][..], 1));
+    assert!(avec(&b1));
+    let reste = (b1.relever(&mut srv), depots(&srv, &b1));
+    assert_eq!(reste, (Ok(Vec::new()), 0));
+    // Une relecture sans changement ne dérange rien.
+    assert_eq!(b1.relire(&mut srv), Ok(()));
+    assert!(avec(&b1));
+    parler(&mut srv, &mut a, &mut b2);
+}
+
+/// A bloque son contact B. Chez A : B aux bloqués du coffre, contact et `S_conv` retirés.
+/// Chez B : mention « Tu as été bloqué » au coffre (`bloque_par`), `S_conv` retiré, le contact
+/// reste sous la mention ; l'app rouverte et un autre appareil la relisent.
+#[test]
+fn blocage_d_un_contact_bloques_au_coffre_mention_gardee_chez_l_autre() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    // Contact écrit à l'acceptation vue chez A : au jour du serveur.
+    assert_eq!(a.contacts(), [(b.ik(), "bob".to_owned(), false, JOUR)]);
+    assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
+    echanger(&mut srv, &mut [&mut a, &mut b]);
+    assert_eq!(a.fermetures, 1);
+    let p = a.coffre();
+    assert_eq!(p.bloques, [b.ik()]);
+    assert!(p.contacts.is_empty() && p.conversations.is_empty() && p.bloque_par.is_empty());
+    let p = b.coffre();
+    assert_eq!(p.bloque_par, [a.ik()]);
+    assert!(p.conversations.is_empty() && p.bloques.is_empty());
+    assert_eq!(b.contacts().len(), 1);
+    assert!(a.disque.is_empty() && b.disque.is_empty());
+    assert_eq!(b.m.prive().unwrap().bloque_par, [a.ik()]);
+    // Plus de conversation, d'un côté comme de l'autre.
+    for (x, ik) in [(&a, b.ik()), (&b, a.ik())] {
+        assert!(!x.m.conversations().unwrap().avec(&ik));
+    }
+    let b = b.recharger_inscrit(&mut srv);
+    assert_eq!(b.m.prive().unwrap().bloque_par, [a.ik()]);
+    let b2 = b.second(&mut srv);
+    assert_eq!(b2.m.prive().unwrap().bloque_par, [a.ik()]);
+    // Une demande de B, bloqué, est jetée chez A sans être montrée.
+    let sans = Rc::new(RefCell::new(b.coffre.borrow().clone()));
+    ailleurs(&sans, |p| p.contacts.clear());
+    let mut b3 = App::page("bob", sans, None);
+    b3.t = b.t;
+    assert_eq!(b3.trouvable(&mut srv), Ok(()));
+    let f = b3.fiche(&mut srv, "alice");
+    assert_eq!(b3.demander(&mut srv, &f, "encore"), Ok(()));
+    assert_eq!((a.relever(&mut srv), depots(&srv, &a)), (Ok(Vec::new()), 0));
+}
+
+/// Contact accepté sur un autre appareil du compte : le coffre est relu avant tout envoi, la
+/// demande vers lui est refusée, rien n'est dépensé ni déposé.
+#[test]
+fn demande_vers_un_contact_accepte_sur_un_autre_appareil_refusee_apres_relecture() {
+    let mut srv = Serveur::nouveau();
+    let mut b = App::compte(&mut srv, "bob");
+    let mut a1 = App::compte(&mut srv, "alice");
+    let mut a2 = a1.second(&mut srv);
+    lier(&mut srv, &mut b, &mut a2);
+    let f = a1.fiche(&mut srv, "bob");
+    let (n, depenses) = (srv.journal.len(), srv.depenses.len());
+    assert_eq!(a1.demander(&mut srv, &f, "x"), Err(Erreur::DejaDemande));
+    assert_eq!(srv.journal[n..], ["lecture"]);
+    assert_eq!((depots(&srv, &b), srv.depenses.len()), (0, depenses));
+    assert_eq!(a1.trouvable(&mut srv), Ok(()));
+}
+
+/// Refusée deux fois : une seule entrée aux refusés ; acceptée ensuite : retirée des refusés.
+#[test]
+fn refusee_deux_fois_une_seule_entree_acceptee_ensuite_retiree_des_refuses() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    for _ in 0..2 {
+        let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+        assert_eq!(b.refuser(&mut srv, &l[0]), Ok(()));
+        assert_eq!(b.coffre().refuses, [a.ik()]);
+        a = a.recharger_inscrit(&mut srv);
+    }
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    assert!(b.coffre().refuses.is_empty() && b.contacts().len() == 1);
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// Demande ratée alors qu'un autre appareil a posé son propre `S_conv` pour ce compte : le
+/// coffre est relu, le retrait ne touche pas celui de l'autre.
+#[test]
+fn demande_ratee_le_s_conv_pose_par_un_autre_appareil_reste_au_coffre() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    srv.depots_refuses = vec![(403, "refuse")];
+    // Deuxième envoi du coffre de cette demande : le retrait.
+    a.ailleurs_au = Some((2, |p| p.conversations[0].s_conv = Zeroizing::new([9; 32])));
+    let e = Erreur::Conversations(conversations::Erreur::Refuse);
+    assert_eq!(a.demander(&mut srv, &f, ""), Err(e));
+    assert_eq!(a.conversations(), [(b.ik(), [9; 32])]);
+}
+
+/// Deux appareils d'un compte neuf s'inscrivent en même temps : identité, boîte et QR écrits
+/// les premiers restent ; l'autre les reprend, avec l'identité d'appareil du coffre.
+#[test]
+fn deux_appareils_s_inscrivent_en_meme_temps_une_seule_identite() {
+    let mut srv = Serveur::nouveau();
+    let mut a1 = App::neuve("alice");
+    let mut a2 = a1.autre_appareil();
+    a1.retenir_coffre = true;
+    let (d, actions) = a1.lancer(Niveau::Trouvable, None);
+    a1.derouler(&mut srv, actions);
+    assert_eq!(a2.trouvable(&mut srv), Ok(()));
+    let secrets = |a: &App| {
+        let p = a.coffre();
+        (p.identite, p.boite, p.qr)
+    };
+    let avant = secrets(&a2);
+    a1.lacher(&mut srv);
+    assert_eq!(a1.resultats.remove(&d), Some(Ok(())));
+    assert!(secrets(&a1) == avant);
+    assert_eq!(srv.fiches["alice"].ik, a1.ik());
+    assert_eq!(a1.cle_appareil(), a2.cle_appareil());
+}
+
+/// Clé neuve acceptée par le serveur, mais le trousseau a changé ailleurs avant que l'entrée
+/// soit gardée : l'entrée est gardée, le trousseau de l'autre appareil reste tel quel (il
+/// n'est pas remplacé par le nôtre marqué publié).
+#[test]
+fn entree_gardee_le_trousseau_change_ailleurs_reste() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    a.t += 7 * JOUR_MS;
+    // Deuxième envoi du coffre de cette inscription (après le trousseau tourné) : l'entrée.
+    a.ailleurs_au = Some((2, |p| {
+        p.demandes = Some(Trousseau::nouveau(&[9; 32], AUJ).exporter())
+    }));
+    let n = srv.journal.len();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(
+        srv.journal[n..],
+        ["coffre", ENTREE, "coffre", "lecture", "coffre"]
+    );
+    let p = a.coffre();
+    assert!(p.entree.is_some());
+    assert!(p.demandes == Some(Trousseau::nouveau(&[9; 32], AUJ).exporter()));
+}
+
+/// La mention tombe sur un coffre changé par un autre appareil : relu, rejouée, gardée.
+#[test]
+fn mention_gardee_malgre_un_conflit_avec_un_autre_appareil() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    ailleurs(&b.coffre, |p| p.code = Some("0427".to_owned()));
+    assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
+    let n = srv.journal.len();
+    echanger(&mut srv, &mut [&mut a, &mut b]);
+    assert_eq!(srv.journal[n..], ["coffre", "lecture", "coffre"]);
+    let p = b.coffre();
+    assert_eq!(
+        (&p.bloque_par[..], p.code.as_deref()),
+        (&[a.ik()][..], Some("0427"))
+    );
+    assert!(p.conversations.is_empty() && b.disque.is_empty());
+}
+
+/// Numéro du coffre en retour arrière (le serveur rejoue un vieux coffre) : refusé à la
+/// relecture comme pendant une décision, rien n'est écrit, la valeur d'avant reste ; refusé
+/// aussi à l'app rouverte, qui a retenu le plus grand numéro vu.
+#[test]
+fn numero_en_retour_arriere_refuse_en_cours_de_session_rien_n_est_ecrit() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let vieux = b.coffre.borrow().clone();
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    let (courant, vu) = (b.coffre.borrow().clone(), b.vu);
+    assert!(vieux.0 < vu && vu == courant.0);
+    *b.coffre.borrow_mut() = vieux.clone();
+    assert_eq!(b.relire(&mut srv), Err(RECULE));
+    assert_eq!(b.m.prive().unwrap().niveau, Some(Niveau::Code));
+    // Décision : le conflit annonce le vieux numéro ; ni relecture, ni autre envoi.
+    let n = srv.journal.len();
+    assert_eq!(b.accepter(&mut srv, &l[0]), Err(RECULE));
+    assert_eq!(srv.journal[n..], ["coffre"]);
+    assert_eq!((b.coffre.borrow().clone(), b.vu), (vieux.clone(), vu));
+    assert_eq!(depots(&srv, &b), 1);
+    // Numéro annoncé plus petit, coffre courant : refusé de même.
+    *b.coffre.borrow_mut() = courant.clone();
+    b.numero_annonce = Some(vu - 1);
+    assert_eq!(b.relire(&mut srv), Err(RECULE));
+    b.numero_annonce = None;
+    // App rouverte face au vieux coffre : rien n'est lu, rien n'est publié.
+    *b.coffre.borrow_mut() = vieux;
+    let mut b = b.rouvrir();
+    let n = srv.journal.len();
+    assert_eq!(b.trouvable(&mut srv), Err(RECULE));
+    assert_eq!(srv.journal[n..], ["lecture"]);
+    assert!(b.m.prive().is_none());
+    // Le bon coffre revenu : tout reprend, la demande est encore là.
+    *b.coffre.borrow_mut() = courant;
+    assert_eq!(b.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut a, &mut b);
+}
+
+/// Les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) et le mois de
+/// la clé vérifiée traversent telles quelles chaque réécriture.
+#[test]
+fn listes_hors_messagerie_gardees_telles_quelles_a_chaque_reecriture() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let coffre = coffre_neuf();
+    let liste = |nom: &str| {
+        let e = format!(r#"{{"id":"{nom}", "futur":[1,{{"x":null}}],"lien":"https://x/#s"}}"#);
+        Liste::nouvelle(vec![Zeroizing::new(e)]).unwrap()
+    };
+    ailleurs(&coffre, |p| {
+        p.salons = liste("salon");
+        p.recus = liste("recu");
+        p.rejoints = liste("rejoint");
+        p.envois = liste("envoi");
+        p.pass = liste("pass");
+        p.cle_verifiee = Some("2026-12".to_owned());
+    });
+    let hors = |p: &Prive| {
+        let listes = [&p.salons, &p.recus, &p.rejoints, &p.envois, &p.pass];
+        let l = listes.map(|l| l.entrees().map(str::to_owned).collect::<Vec<_>>());
+        (l, p.cle_verifiee.clone())
+    };
+    let mut b = App::page("bob", coffre, None);
+    let avant = hors(&b.coffre());
+    assert_eq!(b.trouvable(&mut srv), Ok(()));
+    lier(&mut srv, &mut a, &mut b);
+    assert_eq!(bloquer_contact(&mut srv, &mut b, a.ik()), Ok(()));
+    assert!(b.coffre.borrow().0 > 5);
+    assert_eq!(hors(&b.coffre()), avant);
+    assert_eq!(
+        avant.0[0],
+        [r#"{"id":"salon", "futur":[1,{"x":null}],"lien":"https://x/#s"}"#]
+    );
 }
