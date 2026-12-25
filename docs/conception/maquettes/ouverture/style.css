@@ -258,13 +258,8 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 [data-etat*=allumee] .plein2{filter:none;clip-path:circle(142% at 50% 100%)}
 [data-etat*=allumee] .disque{box-shadow:inset 0 0 0 1px oklch(100% 0 0/.16),0 26px 38px -20px oklch(47% .19 262/.6)}
 .personne{width:58%;height:58%;margin:21%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;transition:opacity var(--t2),translate .4s var(--vite)}
-.nommee .personne,[data-etat*=lue] .personne{opacity:0;translate:0 14px}
-.init{display:grid;place-items:center;font:600 60px/1 Titre;color:#fff;transition:opacity var(--t2),scale .4s var(--vite)}.init span{animation:lettre 480ms cubic-bezier(.25,1.5,.45,1)}
-.scene:not(.nommee) .init,[data-etat*=lue] .init{opacity:0;scale:.7}
+.nommee .personne,[data-etat=connue] .personne{opacity:0;translate:0 14px}
 @keyframes lettre{from{opacity:0;translate:0 .5em;scale:.7;filter:blur(4px)}}
-.lecture{display:grid;place-items:center;opacity:0;scale:.75;transition:opacity var(--t3),scale .5s var(--vite)}
-.lecture .face{position:static;width:62px;height:62px;stroke-width:2.300}
-[data-etat*=lue] .lecture{opacity:1;scale:1}[data-etat*=allumee] .lecture{--txt:#fff;--pt:#fff;--err:#fff}
 /* L'anneau : un cran par étape ; il tourne quand Face ID regarde, il se ferme quand c'est bon. */
 .anneau{position:absolute;inset:-11px;width:154px;height:154px;overflow:visible;fill:none;stroke:var(--pbd);stroke-width:2.4;stroke-linecap:round;rotate:-90deg}
 .anneau circle{transition:stroke .5s,stroke-dasharray .6s var(--vite),opacity .3s}.anneau .fait{stroke:var(--pt)}.sanspas .anneau circle:not(.quete){opacity:0}
@@ -292,7 +287,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 /* Autour du rond. */
 [data-e=accord] h2{top:340px}[data-e=nom] h2{top:260px}[data-e=cle] h2,[data-e=verif] h2,[data-e=saisie] h2{top:218px}[data-e=nom] .dit2,.permis{top:398px}
 .e .grand2{top:500px;font-size:30px;line-height:36px;text-wrap:balance}
-[data-e=entrer] .grand2{top:478px}[data-e=passkey2] .grand2{top:352px}[data-e=entrer] .dit2{top:530px}
+[data-e=entrer] .grand2{top:404px}[data-e=passkey2] .grand2{top:352px}[data-e=entrer] .dit2{top:450px}[data-e=passkey2] .dit2{top:440px}
 .signal:not(.bon):not(.faux) i{color:var(--pt)}
 .rangee{left:28px;right:28px;top:436px;height:36px;display:flex;justify-content:center;gap:10px}.rangee .dit2{position:static}
 .revoir{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:18px;font-size:14px;font-weight:600;color:var(--pt);background:color-mix(in oklch,var(--pt) 9%,transparent)}.revoir .pic{width:16px;height:16px}
@@ -309,12 +304,12 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .deuxtel u b:nth-child(2){animation-delay:-1.2s}.deuxtel u b:nth-child(1){animation-delay:-1s}.deuxtel.ok u b{animation:none}.deuxtel.refus u b{animation:none;opacity:.25}
 [data-e=attente] .grand2{top:452px}[data-e=attente] .dit2{top:546px}[data-e=attente]:has(.ok,.refus) .dit2{top:506px}
 .e.meme>*{animation:none}
-@media (prefers-reduced-motion:reduce){.lettres b,.init span,.champ,.champ u,.onde,.disque,.grav,.quete,.deuxtel *{animation:none!important}.qui,.plein2,.champ,.grav{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.lettres b,.champ,.champ u,.onde,.disque,.grav,.quete,.deuxtel *{animation:none!important}.qui,.plein2,.champ,.grav{transition:none!important}}
 .lg2{fill:none;stroke:currentColor;stroke-width:11;stroke-linecap:round;stroke-linejoin:round}.lg2 circle{fill:currentColor;stroke:none}
 /* Face ID se lance tout seul ; toucher le visage le relance. */
 .visage{position:absolute;left:150px;top:550px;width:90px;height:112px;border-radius:28px}
-.e .visage{left:95px;top:230px;width:200px;height:200px;border-radius:50%}[data-e=passkey2] .visage{top:136px}
-.retouche{left:0;right:0;top:580px;text-align:center;font-size:14.5px;color:var(--sub)}
+[data-e=passkey2] .visage{left:95px;top:136px;width:200px;height:200px;border-radius:50%}
+.retouche{left:0;right:0;top:638px;text-align:center;font-size:14px;line-height:20px;font-weight:500;color:var(--sub)}.retouche.non{color:var(--err);font-weight:600}
 /* Changer de compte, sur l'écran verrouillé, avec sa confirmation. */
 .autre{position:absolute;left:50%;bottom:34px;width:190px;height:40px;margin-left:-95px;border-radius:20px;font-size:14.5px;font-weight:600;color:var(--sub)}.autre:active{background:var(--pbg)}
 .voile{position:absolute;inset:0;z-index:6;background:oklch(12% .04 264/.42);opacity:0;pointer-events:none;transition:opacity var(--t3)}
@@ -330,14 +325,19 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .fen .bt{width:100%;background:var(--action);color:var(--sur)}.fen .bt:disabled{opacity:.4}
 .ferme{position:absolute;right:16px;top:16px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--gris)}.ferme .pic{width:16px;height:16px}
 @media (prefers-reduced-motion:reduce){.voile,.quitte,.sys,.fen{transition:none!important}}
-/* Les coins de Face ID autour de la photo ; toucher la photo relance. */
-.coins{position:absolute;left:111px;top:234px;width:168px;height:168px;overflow:visible;fill:none;stroke:currentColor;stroke-width:3.400;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.coins .cl{stroke-width:2.400}.coins g{transform-origin:136px 136px}.coins g circle{fill:var(--pt);stroke:var(--fond0,var(--bg,transparent));stroke-width:0}.coins g path{stroke:var(--btt)}
-.autour .moi::after{display:none}.autour .moi{top:246px}.autour .coins{top:222px}.autour .lib{margin-top:-92px}.autour .rideau>.visage{left:105px;top:216px;width:180px;height:180px;border-radius:50px}
 /* Création : le rond porte le logo, tracé d'un geste. */
 .marque{fill:none;stroke:var(--ink);stroke-width:10.500;stroke-linecap:round;stroke-linejoin:round;width:50%;height:50%;margin:25%;transition:stroke .4s,opacity var(--t2),scale .4s var(--vite);overflow:visible}
 .marque path{stroke-dasharray:1 1.300;animation:trait 700ms 160ms cubic-bezier(.5,0,.2,1) backwards}.marque circle{fill:var(--pt);stroke:none;transform-box:fill-box;transform-origin:center;transition:fill .4s;animation:point 420ms 760ms cubic-bezier(.3,1.6,.5,1) backwards}
 @keyframes trait{from{stroke-dashoffset:1.150}}@keyframes point{from{opacity:0;scale:0}}
-.marquee .personne,.marquee .init{display:none}[data-etat*=allumee] .marque{stroke:#fff}[data-etat*=allumee] .marque circle{fill:#fff}
+.marquee .personne{display:none}[data-etat*=allumee] .marque{stroke:#fff}[data-etat*=allumee] .marque circle{fill:#fff}
 .photo.neutre{background:linear-gradient(150deg,oklch(62% .17 252),oklch(44% .19 264));color:#fff}html .photo.neutre b{display:block}
 @media (prefers-reduced-motion:reduce){.marque *{animation:none!important}}
+/* La photo du compte, une fois la personne reconnue. */
+.portrait{display:grid;place-items:center;background:var(--pa0);color:#fff;font:600 57px/1 Titre;opacity:0;scale:1.12;transition:opacity .35s,scale .6s var(--vite)}
+.portrait svg{position:absolute;inset:0;width:100%;height:100%;background:radial-gradient(120% 90% at 30% 0%,oklch(100% 0 0/.55),transparent 60%)}
+.sansphoto .portrait{background:var(--mono)}.sansphoto .portrait svg,html:not(.sansphoto) .portrait b{display:none}
+[data-etat=connue] .portrait{opacity:1;scale:1}[data-etat=connue].sanspas .anneau .quete{opacity:1;stroke-dasharray:100 0}
+@media (prefers-reduced-motion:reduce){.portrait{transition:none}}
+/* L'essentiel des conditions. */
+.regles{margin:16px 0 20px;padding:0;list-style:none;text-align:left}.regles li{display:grid;grid-template-columns:38px 1fr;gap:13px;align-items:center;padding:10px 0;font-size:15px;line-height:20px;color:var(--gris)}.regles li+li{border-top:1px solid var(--trait)}
+.regles i{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--action)}.regles .pic{width:21px;height:21px}.regles b{display:block;color:var(--encre);font-weight:600}

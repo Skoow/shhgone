@@ -82,22 +82,6 @@ function Face(hote, tel) {
   };
 }
 
-// Les quatre coins de Face ID autour de la photo : ils tournent d'un quart pendant la reconnaissance, une ligne balaie la photo ;
-// réussite, ils se rejoignent et la coche se pose ; échec, ils rougissent.
-function Coins(hote, tel) {
-  hote.insertAdjacentHTML("beforeend", `<svg class="coins" viewBox="0 0 168 168" aria-hidden="true"><rect x="3" y="3" width="162" height="162" rx="46" pathLength="160"/><path class="cl" d="M34 0H134"/><g><circle cx="136" cy="136" r="19"/><path d="M127.500 136.500l6 6 11.500-12.500"/></g></svg>`);
-  const s = hote.lastElementChild, [cadre, ligne, bon] = s.children;
-  return ({ o = 1, t = 0, vie = 0, ok = 0, ko = 0, x = 0 } = {}) => {
-    const k = cede(P(ok, 0, .7, droit)), c = tel.c, w = pose(P(ok, .3, .7, droit));
-    pos(s, o, mele(0, -122, c), mele(mele(1.12, 1, o), .767, c) * (1 + .03 * Math.sin(Math.PI * P(ok, .2, .8, droit))), x);
-    s.style.color = `color-mix(in oklch,color-mix(in oklch,var(--txt),var(--pt) ${100 * Math.max(vie, P(ok, 0, .5, droit))}%),var(--err) ${100 * P(ko, 0, .5, droit)}%)`;
-    // Un coin = 16 sur 40 (le tour vaut 160) ; il est centré sur l'arrondi.
-    cadre.style.strokeDasharray = `${16 + 24 * k} ${24 - 24 * k}`; cadre.style.strokeDashoffset = 18.150 + 12 * k - 40 * tour(t) * vie;
-    ligne.setAttribute("transform", `translate(0 ${84 - 46 * Math.cos(t / 290)})`); ligne.style.opacity = .85 * vie * (1 - P(ok, 0, .2, droit)) * (1 - P(ko, 0, .2, droit));
-    bon.style.opacity = P(ok, .3, .3, droit); bon.style.transform = `scale(${.5 + .5 * w})`;
-  };
-}
-
 // Le logo : le S (tracé de lagon) et son point. Deux façons de le dessiner :
 // 1, le trait part du haut et descend, puis le point se pose ; 2, le S est là, éteint, et une lumière le traverse.
 function Logo(hote, n, id) {
@@ -145,9 +129,7 @@ const MILIEU = [L / 2, H / 2, .92 / 1.43];
 // Sans verrou : le logo se dessine au milieu, puis l'app prend sa place. Avec verrou ou au premier lancement : le logo monte en haut et laisse la place.
 function Lancement(tel, n) {
   const r = tel.rideau, mode = 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Touche pour réessayer</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button><button class="deja" data-a="deja">J'ai déjà un compte</button><button class="visage" data-a="encore" aria-label="Face ID, réessayer"></button><button class="autre" data-a="autre">Changer de compte</button>`;
-  const logo = Logo(r, mode, n), mot = Mot(r), petit = Face(r, tel), coins = Coins(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), deja = $(".deja", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
-  // Face ID : le pictogramme sous le compte, ou ses quatre coins autour de la photo (réglage « autour » de la page).
-  const face = (p) => { const c = racine.classList.contains("autour"); petit(c ? { ...p, o: 0 } : p); coins(c ? p : { ...p, o: 0 }); };
+  const logo = Logo(r, mode, n), mot = Mot(r), face = Face(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), deja = $(".deja", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
   mot.place(...MILIEU);
   let pg = { de: 0, a: 0, k: 1, t: 0 };
   // Le logo en haut (h de 0 à 1), encore un peu plus haut et plus petit quand la feuille du code est ouverte.
@@ -264,8 +246,6 @@ if (seul) racine.classList.add("seul");
 if (seul && !parc) { $(`.direction[data-d="${seul}"]`)?.classList.add("vue"); }
 echelle(); addEventListener("resize", echelle);
 $("#sansphoto").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("sansphoto"));
-racine.classList.toggle("autour", new URLSearchParams(location.search).get("autour") !== "0");
-$("#autour").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("autour"));
 $("#echoue").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true");
 Promise.all(["600 40px Titre", "700 40px Titre", "400 16px Texte", "600 16px Texte"].map((f) => document.fonts.load(f))).then(() => {
   for (const el of $$(".tel[data-d]")) if (!seul || (!parc && el.dataset.d === seul)) tels[el.dataset.d] = Tel(el);
