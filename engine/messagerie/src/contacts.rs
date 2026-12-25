@@ -97,6 +97,8 @@ pub enum Erreur {
     Absent,
     /// Demande reçue inconnue, ou déjà en cours de décision.
     DemandeInconnue,
+    /// Ce compte nous a bloqués (« Tu as été bloqué ») : aucune demande vers lui.
+    Bloque,
     Ferme,
 }
 
@@ -148,6 +150,11 @@ enum Ecriture {
     Blocage { ik: Ik },
     /// Demandée par les conversations, au jour du serveur.
     Conversations(conversations::Coffre, u32),
+    /// `ik` retirée des bloqués ; refusée si elle n'y est plus.
+    Deblocage { ik: Ik },
+    /// Discussion quittée après « Tu as été bloqué » : mention et contact retirés ; refusée sans
+    /// mention.
+    Depart { ik: Ik },
 }
 
 struct Neuf {
@@ -253,6 +260,19 @@ impl Ecriture {
                     }
                 }
             }
+            Ecriture::Deblocage { ik } => {
+                if !p.bloques.contains(ik) {
+                    return false;
+                }
+                p.bloques.retain(|i| i != ik);
+            }
+            Ecriture::Depart { ik } => {
+                if !p.bloque_par.contains(ik) {
+                    return false;
+                }
+                p.bloque_par.retain(|i| i != ik);
+                p.contacts.retain(|x| x.ik() != ik);
+            }
         }
         true
     }
@@ -348,6 +368,14 @@ pub enum Evenement {
     /// Le coffre privé a peut-être changé ailleurs (autre appareil, site) : il est relu, les
     /// conversations suivent. Fin : [`Action::CoffreRelu`].
     RelireCoffre { demande: u64 },
+    /// « Débloquer » : `ik` quitte les bloqués du coffre ; ni les messages ni le contact ne
+    /// reviennent, ses demandes suivantes sont de nouveau montrées. Plus bloquée (débloquée
+    /// ailleurs) : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
+    Debloquer { demande: u64, ik: Ik },
+    /// Quitter la discussion d'un compte qui nous a bloqués : sa mention « Tu as été bloqué » et
+    /// le contact quittent le coffre. Sans mention : `Coffre(Refusee)`. Fin :
+    /// [`Action::CoffreModifie`].
+    Quitter { demande: u64, ik: Ik },
     /// Réponse à [`Action::Appareil`].
     AppareilRange { ecriture: u64, ok: bool },
     /// Réponse à [`Action::Jetons`].
@@ -376,6 +404,11 @@ pub enum Action {
     /// Coffre privé : `Lire` (réponse [`Evenement::CoffreLu`]), `Sceller` ([`Evenement::CoffreEcrit`])
     /// ou `Retenir` ([`Evenement::CoffreRetenu`]) ; jamais `Fait`. Le JSON est SECRET.
     Coffre(coffres::Action),
+    /// Fin d'un [`Evenement::Debloquer`] ou d'un [`Evenement::Quitter`].
+    CoffreModifie {
+        demande: u64,
+        resultat: Result<(), Erreur>,
+    },
     /// Fin d'un [`Evenement::RelireCoffre`].
     CoffreRelu {
         demande: u64,
@@ -616,6 +649,8 @@ pub struct Contacts {
     ecritures_conv: Vec<(u64, u64)>,
     /// Relectures du coffre demandées par l'app : numéro ici, demande.
     relectures: Vec<(u64, u64)>,
+    /// Déblocages et départs demandés par l'app : numéro ici, demande.
+    modifications: Vec<(u64, u64)>,
 }
 
 /// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
@@ -668,6 +703,7 @@ impl Contacts {
             demandes: demandes::Etat::default(),
             ecritures_conv: Vec::new(),
             relectures: Vec::new(),
+            modifications: Vec::new(),
         }
     }
 
@@ -675,6 +711,10 @@ impl Contacts {
     /// « Tu as été bloqué ») ; rien avant la première lecture. SECRET.
     pub fn prive(&self) -> Option<&Prive> {
         self.coffre.valeur()
+    }
+
+    fn bloque_par(&self, ik: &Ik) -> bool {
+        self.prive().is_some_and(|c| c.bloque_par.contains(ik))
     }
 
     /// Conversations du compte, une fois l'inscription faite.
@@ -795,6 +835,12 @@ impl Contacts {
                     demande: self.numero,
                 };
                 self.au_coffre(cx, e, &mut out);
+            }
+            Evenement::Debloquer { demande, ik } => {
+                self.modifier(cx, demande, Ecriture::Deblocage { ik }, &mut out)
+            }
+            Evenement::Quitter { demande, ik } => {
+                self.modifier(cx, demande, Ecriture::Depart { ik }, &mut out)
             }
             Evenement::AppareilRange { ecriture, ok } => {
                 self.appareil_range(cx, ecriture, ok, &mut out)
@@ -932,6 +978,13 @@ impl Contacts {
         self.au_coffre(cx, e, out);
     }
 
+    /// Écriture du coffre demandée par l'app.
+    fn modifier(&mut self, cx: &Cx, demande: u64, quoi: Ecriture, out: &mut Vec<Action>) {
+        self.numero += 1;
+        self.modifications.push((self.numero, demande));
+        self.ecrire(cx, self.numero, quoi, out);
+    }
+
     /// Fin de la lecture ou de l'écriture `n` : les conversations suivent le coffre s'il a
     /// changé, ici ou ailleurs ; puis la suite de ce qui l'attendait.
     fn coffre_fait(&mut self, cx: &Cx, n: u64, r: Result<(), Erreur>, out: &mut Vec<Action>) {
@@ -951,6 +1004,13 @@ impl Contacts {
         if let Some(i) = self.relectures.iter().position(|x| x.0 == n) {
             let (_, demande) = self.relectures.remove(i);
             return out.push(Action::CoffreRelu {
+                demande,
+                resultat: r,
+            });
+        }
+        if let Some(i) = self.modifications.iter().position(|x| x.0 == n) {
+            let (_, demande) = self.modifications.remove(i);
+            return out.push(Action::CoffreModifie {
                 demande,
                 resultat: r,
             });
@@ -1879,6 +1939,10 @@ impl Contacts {
         if self.mon_ik()? == f.ik {
             return Err(Erreur::MemeCompte);
         }
+        // Dit avant « déjà demandé » : le contact reste au coffre sous la mention.
+        if self.bloque_par(&f.ik) {
+            return Err(Erreur::Bloque);
+        }
         if m.avec(&f.ik) || self.envoi.as_ref().is_some_and(|e| e.a.fiche.ik == f.ik) {
             return Err(Erreur::DejaDemande);
         }
@@ -1928,7 +1992,10 @@ impl Contacts {
         else {
             return Ok(());
         };
-        // Acceptée ou demandée par un autre appareil entre-temps.
+        // Bloqués, acceptée ou demandée, vu par un autre appareil entre-temps.
+        if c.bloque_par.contains(&e.a.fiche.ik) {
+            return Err(Erreur::Bloque);
+        }
         if m.avec(&e.a.fiche.ik) {
             return Err(Erreur::DejaDemande);
         }

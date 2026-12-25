@@ -665,6 +665,7 @@ struct App {
     /// Prochaines lectures et écritures du coffre ratées ainsi.
     coffre_coupe: Option<Echec>,
     relus: BTreeMap<u64, Result<(), Erreur>>,
+    modifiees: BTreeMap<u64, Result<(), Erreur>>,
     /// Juste avant le n-ième envoi du coffre, un autre appareil l'écrit ainsi.
     ailleurs_au: Option<(u32, Ailleurs)>,
     /// Enregistrement de l'appareil, tel qu'écrit.
@@ -741,6 +742,7 @@ impl App {
             numero_annonce: None,
             coffre_coupe: None,
             relus: BTreeMap::new(),
+            modifiees: BTreeMap::new(),
             ailleurs_au: None,
             etat,
             t: u64::from(AUJ) * JOUR_MS + 5000,
@@ -869,6 +871,25 @@ impl App {
         let actions = self.envoyer(Evenement::RelireCoffre { demande });
         self.derouler(srv, actions);
         self.relus.remove(&demande).expect("relecture sans réponse")
+    }
+
+    fn modifier(&mut self, srv: &mut Serveur, e: Evenement) -> Result<(), Erreur> {
+        let actions = self.envoyer(e);
+        self.derouler(srv, actions);
+        let d = self.demande;
+        self.modifiees.remove(&d).expect("coffre sans réponse")
+    }
+
+    fn debloquer(&mut self, srv: &mut Serveur, ik: Ik) -> Result<(), Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        self.modifier(srv, Evenement::Debloquer { demande, ik })
+    }
+
+    fn quitter(&mut self, srv: &mut Serveur, ik: Ik) -> Result<(), Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        self.modifier(srv, Evenement::Quitter { demande, ik })
     }
 
     fn cx(&self) -> Cx {
@@ -1002,6 +1023,10 @@ impl App {
             Action::Coffre(coffres::Action::Fait { .. }) => panic!("fin tenue par les contacts"),
             Action::CoffreRelu { demande, resultat } => {
                 assert!(self.relus.insert(demande, resultat).is_none());
+                return None;
+            }
+            Action::CoffreModifie { demande, resultat } => {
+                assert!(self.modifiees.insert(demande, resultat).is_none());
                 return None;
             }
             Action::Relevees { demande, resultat } => {
@@ -4120,9 +4145,12 @@ fn blocage_d_un_contact_bloques_au_coffre_mention_gardee_chez_l_autre() {
     assert_eq!(b.m.prive().unwrap().bloque_par, [a.ik()]);
     let b2 = b.second(&mut srv);
     assert_eq!(b2.m.prive().unwrap().bloque_par, [a.ik()]);
-    // Une demande de B, bloqué, est jetée chez A sans être montrée.
+    // Une demande de B, bloqué (discussion quittée), est jetée chez A sans être montrée.
     let sans = Rc::new(RefCell::new(b.coffre.borrow().clone()));
-    ailleurs(&sans, |p| p.contacts.clear());
+    ailleurs(&sans, |p| {
+        p.contacts.clear();
+        p.bloque_par.clear();
+    });
     let mut b3 = App::page("bob", sans, None);
     b3.t = b.t;
     assert_eq!(b3.trouvable(&mut srv), Ok(()));
@@ -4496,4 +4524,148 @@ fn releve_coffre_illisible_la_boite_de_demandes_n_est_pas_lue() {
     assert_eq!((l.len(), srv.journal[n].as_str()), (1, "lecture"));
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     parler(&mut srv, &mut a, &mut b);
+}
+
+// ------------------------------------------------------------ blocage : débloquer, quitter
+
+const REFUSEE: Erreur = Erreur::Coffre(ErreurEcriture::Refusee);
+
+/// `a` et `b` contacts, puis `a` bloque `b` : `b` a la mention.
+fn bloques(srv: &mut Serveur) -> (App, App) {
+    let mut a = App::compte(srv, "alice");
+    let mut b = App::compte(srv, "bob");
+    lier(srv, &mut a, &mut b);
+    assert_eq!(bloquer_contact(srv, &mut a, b.ik()), Ok(()));
+    echanger(srv, &mut [&mut a, &mut b]);
+    assert_eq!(b.coffre().bloque_par, [a.ik()]);
+    (a, b)
+}
+
+/// « Tu as été bloqué » : aucune demande vers ce compte, rien n'est lu, dépensé ni déposé ;
+/// l'app rouverte et un autre appareil du compte le refusent de même.
+#[test]
+fn demande_vers_un_compte_qui_nous_a_bloques_refusee_sans_rien_envoyer() {
+    let mut srv = Serveur::nouveau();
+    let (a, b) = bloques(&mut srv);
+    let mut b = b.recharger_inscrit(&mut srv);
+    let f = b.fiche(&mut srv, "alice");
+    let (n, depenses) = (srv.journal.len(), srv.depenses.len());
+    assert_eq!(b.demander(&mut srv, &f, "x"), Err(Erreur::Bloque));
+    assert_eq!((srv.journal.len(), srv.depenses.len()), (n, depenses));
+    assert_eq!(depots(&srv, &a), 0);
+    // Appareil qui ne le sait pas encore (coffre d'avant) : il l'apprend en relisant le coffre.
+    let mut b2 = b.autre_appareil();
+    let avant = b.coffre.borrow().clone();
+    ailleurs(&b.coffre, |p| p.bloque_par.clear());
+    assert_eq!(b2.trouvable(&mut srv), Ok(()));
+    ailleurs(&b.coffre, |p| {
+        p.bloque_par = Prive::de_json(&avant.1).unwrap().bloque_par
+    });
+    let f = b2.fiche(&mut srv, "alice");
+    let n = srv.journal.len();
+    assert_eq!(b2.demander(&mut srv, &f, "x"), Err(Erreur::Bloque));
+    assert_eq!(srv.journal[n..], ["lecture"]);
+    assert_eq!(depots(&srv, &a), 0);
+}
+
+/// Quitter la discussion où l'on a été bloqué : mention et contact quittent le coffre, les
+/// autres contacts restent ; ensuite une demande part de nouveau (jetée chez qui bloque
+/// encore).
+#[test]
+fn quitter_la_discussion_ou_l_on_a_ete_bloque_mention_et_contact_retires() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b) = bloques(&mut srv);
+    let mut c = App::compte(&mut srv, "chloe");
+    lier(&mut srv, &mut c, &mut b);
+    // Sans mention : refusé, rien n'est écrit.
+    let n = srv.journal.len();
+    assert_eq!(b.quitter(&mut srv, c.ik()), Err(REFUSEE));
+    assert_eq!(srv.journal.len(), n);
+    assert_eq!(b.contacts().len(), 2);
+    let n = srv.journal.len();
+    assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
+    assert_eq!(srv.journal[n..], ["coffre"]);
+    let p = b.coffre();
+    assert!(p.bloque_par.is_empty() && p.bloques.is_empty());
+    assert_eq!(b.contacts(), [(c.ik(), "chloe".to_owned(), false, JOUR)]);
+    assert!(b.m.prive().unwrap().bloque_par.is_empty());
+    assert_eq!(b.quitter(&mut srv, a.ik()), Err(REFUSEE));
+    parler(&mut srv, &mut c, &mut b);
+    // La demande repart ; A bloque toujours : jetée sans être montrée.
+    let mut b = b.recharger_inscrit(&mut srv);
+    let f = b.fiche(&mut srv, "alice");
+    assert_eq!(b.demander(&mut srv, &f, "encore"), Ok(()));
+    assert_eq!((a.relever(&mut srv), depots(&srv, &a)), (Ok(Vec::new()), 0));
+}
+
+/// Discussion déjà quittée sur un autre appareil pendant qu'on la quitte ici : le coffre est
+/// relu, rien n'est écrit par-dessus.
+#[test]
+fn quitter_deja_fait_sur_un_autre_appareil_refuse_apres_relecture() {
+    let mut srv = Serveur::nouveau();
+    let (a, mut b) = bloques(&mut srv);
+    b.ailleurs_au = Some((1, |p| {
+        p.bloque_par.clear();
+        p.contacts.clear();
+        p.code = Some("0427".to_owned());
+    }));
+    let n = srv.journal.len();
+    assert_eq!(b.quitter(&mut srv, a.ik()), Err(REFUSEE));
+    assert_eq!(srv.journal[n..], ["coffre", "lecture"]);
+    assert_eq!(b.coffre().code.as_deref(), Some("0427"));
+}
+
+/// « Débloquer » : la personne quitte les bloqués ; ni le contact ni la conversation ne
+/// reviennent ; sa demande suivante est montrée comme une première demande.
+#[test]
+fn debloquer_rien_ne_revient_la_personne_peut_redemander() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b) = bloques(&mut srv);
+    assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
+    let n = srv.journal.len();
+    assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
+    assert_eq!(srv.journal[n..], ["coffre"]);
+    let p = a.coffre();
+    assert!(p.bloques.is_empty() && p.contacts.is_empty() && p.conversations.is_empty());
+    assert!(a.disque.is_empty() && !a.m.conversations().unwrap().avec(&b.ik()));
+    // Plus bloquée : refusé, rien n'est écrit.
+    let n = srv.journal.len();
+    assert_eq!(a.debloquer(&mut srv, b.ik()), Err(REFUSEE));
+    assert_eq!(srv.journal.len(), n);
+    let mut b = b.recharger_inscrit(&mut srv);
+    let l = demander_a(&mut srv, &mut b, "alice", &mut a);
+    assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
+    assert_eq!(a.accepter(&mut srv, &l[0]), Ok(()));
+    parler(&mut srv, &mut b, &mut a);
+}
+
+/// Demande bloquée (jamais contact), puis débloquée : la suivante est montrée.
+#[test]
+fn demande_bloquee_puis_debloquee_la_suivante_est_montree() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let l = demander_a(&mut srv, &mut b, "alice", &mut a);
+    assert_eq!(a.bloquer(&mut srv, &l[0]), Ok(()));
+    let mut b = b.recharger_inscrit(&mut srv);
+    assert_eq!(demander_a(&mut srv, &mut b, "alice", &mut a), []);
+    assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
+    let mut b = b.recharger_inscrit(&mut srv);
+    let l = demander_a(&mut srv, &mut b, "alice", &mut a);
+    assert_eq!(l[0].sorte, Decision::Nouvelle);
+}
+
+/// Machine fermée : ni déblocage ni départ.
+#[test]
+fn debloquer_et_quitter_machine_fermee() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b) = bloques(&mut srv);
+    for x in [&mut a, &mut b] {
+        let cx = x.cx();
+        x.m.traiter(&cx, Evenement::Fermer);
+    }
+    let n = srv.journal.len();
+    assert_eq!(a.debloquer(&mut srv, b.ik()), Err(Erreur::Ferme));
+    assert_eq!(b.quitter(&mut srv, a.ik()), Err(Erreur::Ferme));
+    assert_eq!(srv.journal.len(), n);
 }

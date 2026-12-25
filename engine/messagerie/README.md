@@ -449,7 +449,7 @@ décisions passent une par une pour tout le compte (le site n'en bloque qu'une p
 relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante, la demande
 croisée perdante est retirée quand même). Écarts et limites écrits dans la conception du 14 décembre, §6.
 
-Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout ; 105 depuis la cinquième tranche, part 3), avec deux apps ou plus reliées par un faux
+Tests : 26 scénarios de plus dans `tests/contacts.rs` (86 en tout ; 111 depuis la cinquième tranche, part 3), avec deux apps ou plus reliées par un faux
 serveur des boîtes (abonnement, dépôt, accusé, création, point). Repris de `contacts.test.ts` : « acceptée… »,
 « refusée puis redemandée… », « dépôt copié par le serveur… », « deux demandes du même compte… »,
 `demandes_croisees` (les deux ordres), « demande croisée dont l'acceptation échoue… », « demande du même
@@ -556,6 +556,11 @@ déchiffrer ou à chiffrer.
   (`conversations::Evenement::Bloquer`) l'ajoute aussi, retire le contact et le `S_conv`. Être bloqué (boîte
   fermée) : `ik` ajoutée à `bloque_par` (« Tu as été bloqué »), `S_conv` retiré, le contact reste sous la
   mention. Bloqués, refusés et contacts des règles d'une demande viennent du coffre.
+- **Blocage, suite** (D42-144, D42-146) : `Evenement::Debloquer { demande, ik }` retire `ik` des bloqués (ni
+  le contact ni les messages ne reviennent ; sa demande suivante est montrée comme une première) ;
+  `Evenement::Quitter { demande, ik }`, pour la discussion d'un compte qui nous a bloqués, retire sa mention
+  de `bloque_par` et le contact ; fin par `Action::CoffreModifie`. Tant que la mention est là, une demande
+  vers ce compte est refusée (`Erreur::Bloque`, « aucune action possible ») sans rien lire ni dépenser.
 - **Listes hors messagerie** (salons, reçus, rejoints, envois, pass) et mois de la clé vérifiée : gardés tels
   quels à chaque réécriture, sans événement pour les modifier.
 - **Retour en arrière** : un numéro plus petit que le plus grand vu (relecture, conflit, ouverture suivante)
@@ -570,18 +575,23 @@ Limites, écrites ici et dans la conception du 14 décembre, §6 :
 - rien ne dit à l'appareil que le coffre a changé ailleurs : il le voit au retour au premier plan, à une
   relève, à une demande envoyée ou à sa prochaine écriture (conflit) ; une demande déjà montrée, tranchée
   entre-temps sur un autre appareil, reste montrée jusqu'à l'ouverture suivante ;
-- aucune remise à zéro de `bloque_par`, aucun retrait d'un contact, aucun déblocage : pas d'événement dans
-  cette tranche ;
+- débloquer un compte déjà débloqué ailleurs, ou quitter une discussion sans mention, rend `Coffre(Refusee)` ;
+- la page « Personnes bloquées » (D42-146) montre le nom, le nom de compte et la date : le coffre ne garde que
+  les `ik` des bloqués (format du site) ; où garder le reste n'est pas décidé ;
+- une demande reçue d'un compte qui nous a bloqués, tant que la discussion n'est pas quittée, est jetée comme
+  celle d'un contact (il l'est encore au coffre) ; ce qu'elle devrait devenir n'est pas décidé ;
+- une demande vers un compte que nous avons bloqué part sans le débloquer ; pas décidé non plus ;
 - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
 
-Tests : 19 scénarios de plus dans `tests/contacts.rs` (105 en tout), sur un faux serveur qui garde un coffre par
+Tests : 25 scénarios de plus dans `tests/contacts.rs` (111 en tout), sur un faux serveur qui garde un coffre par
 compte, partagé par ses appareils (numéro et JSON en clair : le chiffrement est le travail de l'app) : compte
 neuf, première lecture, hors ligne et session expirée, conflit pendant une décision (coffre relu, décision
 rejouée), conflit à chaque essai, relecture (bloqués, contacts et conversations d'un autre appareil), contact
 accepté ailleurs, blocage d'un contact et mention gardée, mention malgré un conflit, numéro en retour arrière,
 listes hors messagerie, refusés sans doublon, `S_conv` d'un autre appareil gardé, deux appareils inscrits en
 même temps, trousseau changé ailleurs, événements internes refusés, blocage et mention hors ligne rejoués
-(app rouverte, retour du réseau), coffre relu au premier plan, relève sans coffre lisible. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
+(app rouverte, retour du réseau), coffre relu au premier plan, relève sans coffre lisible, demande vers un
+compte qui nous a bloqués, quitter (et déjà quittée ailleurs), débloquer (contact, demande), machine fermée. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
 ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des boîtes ferme une boîte (`0x09`,
 `0x88`).
 
@@ -596,8 +606,9 @@ ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des b
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
-5. **Blocage, suite** : débloquer, quitter une discussion où l'on a été bloqué (contact et mention retirés),
-   « nettoyage pour nous deux » (pas de format).
+5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; restent le blocage
+   de toutes les identités (D42-156), le « nettoyage pour nous deux » (pas de format), et les points pas
+   décidés listés dans les limites de la part 3.
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
 repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,

@@ -186,6 +186,13 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   conversation comme une boîte fermée ; pour ne pas la confondre avec des lecteurs remplacés par un autre téléphone
   du compte (même refus à l'abonnement), le téléphone lit d'abord le point de reprise : seule la réponse « boîte
   inconnue » efface. Limite : une boîte purgée faute d'activité (430 jours) affiche aussi « Tu as été bloqué ».
+  Coffre privé (25 décembre) : qui bloque écrit l'autre dans `bloques` et retire contact et `S_conv` ; qui est
+  bloqué garde l'autre dans `bloque_par`, contact compris, jusqu'à ce qu'il quitte la discussion (mention et
+  contact retirés) ; tant que la mention est là, le moteur refuse toute demande vers ce compte ; débloquer
+  retire de `bloques`, rien d'autre. Pas encore décidé : où garder le nom, le nom de compte et la date de la
+  page « Personnes bloquées » (`bloques` ne porte que des `ik`) ; ce que devient une demande reçue d'un compte
+  qui nous a bloqués (aujourd'hui jetée tant que la discussion n'est pas quittée) ; si une demande peut partir
+  vers un compte qu'on a bloqué sans le débloquer.
 
 ## 8. Vérification
 

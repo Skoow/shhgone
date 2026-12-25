@@ -234,6 +234,9 @@ sans erreur (20 décembre, revue Privixa).
   - bloquer un contact écrit le coffre : l'autre aux bloqués, contact et `S_conv` retirés (D42-143) ;
   - être bloqué (boîte fermée ou purgée) ajoute l'autre à `bloque_par` (« Tu as été bloqué », D42-144) et
     retire le `S_conv` ; le contact reste, sous la mention ;
+  - débloquer (D42-146) retire le compte des bloqués, rien ne revient ; quitter la discussion d'un compte
+    qui nous a bloqués (D42-144) retire sa mention et le contact ; tant que la mention est là, aucune demande
+    ne part vers ce compte ;
   - l'app apprend pourquoi une lecture ou une écriture a raté : hors ligne (à réessayer), session expirée (se
     reconnecter), autre ;
   - un contact accepté sur un autre appareil est vu à la relecture qui précède une demande : elle est refusée
@@ -249,8 +252,7 @@ sans erreur (20 décembre, revue Privixa).
     plan, à une relève, à une demande envoyée ou à son écriture suivante (conflit) ; une demande déjà montrée,
     tranchée entre-temps sur l'autre appareil, reste montrée jusqu'à l'ouverture suivante ;
   - les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) sont gardées telles quelles ;
-    le moteur n'a pas encore d'événement pour les modifier, ni pour débloquer, retirer un contact ou effacer
-    une mention ;
+    le moteur n'a pas encore d'événement pour les modifier ;
   - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
 - Pseudo libéré (compte supprimé, effacé après 13 mois sans usage, ou pseudo changé) : repris au plus tôt 30 jours
   après (anti-usurpation), sosies compris, par personne, pas même son ancien titulaire (il suffit d'attendre ; pas de
