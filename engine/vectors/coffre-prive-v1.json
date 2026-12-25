@@ -12,14 +12,19 @@
       "relu": "{\"v\":1,\"salons\":[{\"id\":\"a\",\"cle\":\"é\"}],\"recus\":[],\"rejoints\":[{\"id\":\"r\"}],\"envois\":[],\"pass\":[{\"id\":\"p\"}],\"cle_verifiee\":\"2026-11\"}"
     },
     {
-      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"identite\":\"abababababababababababababababababababababababababababababababab\",\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801},{\"ik\":\"0202020202020202020202020202020202020202020202020202020202020202\",\"pseudo\":\"Zoé \\\"Z\\\"\",\"verifie\":false,\"depuis\":0}],\"refuses\":[\"0303030303030303030303030303030303030303030303030303030303030303\"],\"bloques\":[\"0404040404040404040404040404040404040404040404040404040404040404\",\"0505050505050505050505050505050505050505050505050505050505050505\"],\"boite\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"qr\":\"efefefefefefefefefefefefefefefef\",\"entree\":\"0643686c6fc3a911111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\",\"niveau\":\"code\",\"code\":\"0427\",\"conversations\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"s_conv\":\"5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c\"}],\"appareil\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"demandes\":\"0102abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab\",\"bloque_par\":[\"0606060606060606060606060606060606060606060606060606060606060606\",\"0707070707070707070707070707070707070707070707070707070707070707\"]}",
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"identite\":\"abababababababababababababababababababababababababababababababab\",\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801},{\"ik\":\"0202020202020202020202020202020202020202020202020202020202020202\",\"pseudo\":\"Zoé \\\"Z\\\"\",\"verifie\":false,\"depuis\":0}],\"refuses\":[\"0303030303030303030303030303030303030303030303030303030303030303\"],\"bloques\":[\"0404040404040404040404040404040404040404040404040404040404040404\",\"0505050505050505050505050505050505050505050505050505050505050505\"],\"boite\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"qr\":\"efefefefefefefefefefefefefefefef\",\"entree\":\"0643686c6fc3a911111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\",\"niveau\":\"code\",\"code\":\"0427\",\"conversations\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"s_conv\":\"5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c\"}],\"appareil\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"demandes\":\"0102abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab\",\"bloque_par\":[\"0606060606060606060606060606060606060606060606060606060606060606\",\"0707070707070707070707070707070707070707070707070707070707070707\"],\"bloques_infos\":[{\"ik\":\"0404040404040404040404040404040404040404040404040404040404040404\",\"pseudo\":\"max\",\"nom\":\"Max \\\"M\\\" é\",\"depuis\":20812},{\"ik\":\"0808080808080808080808080808080808080808080808080808080808080808\",\"pseudo\":\"\",\"nom\":\"\",\"depuis\":0}]}",
       "label": "messagerie",
-      "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"identite\":\"abababababababababababababababababababababababababababababababab\",\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801},{\"ik\":\"0202020202020202020202020202020202020202020202020202020202020202\",\"pseudo\":\"Zoé \\\"Z\\\"\",\"verifie\":false,\"depuis\":0}],\"refuses\":[\"0303030303030303030303030303030303030303030303030303030303030303\"],\"bloques\":[\"0404040404040404040404040404040404040404040404040404040404040404\",\"0505050505050505050505050505050505050505050505050505050505050505\"],\"boite\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"qr\":\"efefefefefefefefefefefefefefefef\",\"entree\":\"0643686c6fc3a911111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\",\"niveau\":\"code\",\"code\":\"0427\",\"conversations\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"s_conv\":\"5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c\"}],\"appareil\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"demandes\":\"0102abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab\",\"bloque_par\":[\"0606060606060606060606060606060606060606060606060606060606060606\",\"0707070707070707070707070707070707070707070707070707070707070707\"]}"
+      "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"identite\":\"abababababababababababababababababababababababababababababababab\",\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801},{\"ik\":\"0202020202020202020202020202020202020202020202020202020202020202\",\"pseudo\":\"Zoé \\\"Z\\\"\",\"verifie\":false,\"depuis\":0}],\"refuses\":[\"0303030303030303030303030303030303030303030303030303030303030303\"],\"bloques\":[\"0404040404040404040404040404040404040404040404040404040404040404\",\"0505050505050505050505050505050505050505050505050505050505050505\"],\"boite\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"qr\":\"efefefefefefefefefefefefefefefef\",\"entree\":\"0643686c6fc3a911111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\",\"niveau\":\"code\",\"code\":\"0427\",\"conversations\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"s_conv\":\"5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c\"}],\"appareil\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"demandes\":\"0102abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab\",\"bloque_par\":[\"0606060606060606060606060606060606060606060606060606060606060606\",\"0707070707070707070707070707070707070707070707070707070707070707\"],\"bloques_infos\":[{\"ik\":\"0404040404040404040404040404040404040404040404040404040404040404\",\"pseudo\":\"max\",\"nom\":\"Max \\\"M\\\" é\",\"depuis\":20812},{\"ik\":\"0808080808080808080808080808080808080808080808080808080808080808\",\"pseudo\":\"\",\"nom\":\"\",\"depuis\":0}]}"
     },
     {
       "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloque_par\":[\"0909090909090909090909090909090909090909090909090909090909090909\"]}",
       "label": "bloque_par_seul",
       "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloque_par\":[\"0909090909090909090909090909090909090909090909090909090909090909\"]}"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0909090909090909090909090909090909090909090909090909090909090909\",\"pseudo\":\"max\",\"nom\":\"Max\",\"depuis\":4294967295}]}",
+      "label": "bloques_infos_seul",
+      "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0909090909090909090909090909090909090909090909090909090909090909\",\"pseudo\":\"max\",\"nom\":\"Max\",\"depuis\":4294967295}]}"
     },
     {
       "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801,\"cle\":\"x\"}]}",
@@ -32,7 +37,7 @@
       "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[]}"
     },
     {
-      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"pass\":[],\"contacts\":[],\"refuses\":[],\"bloques\":[],\"conversations\":[],\"bloque_par\":[]}",
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"pass\":[],\"contacts\":[],\"refuses\":[],\"bloques\":[],\"conversations\":[],\"bloque_par\":[],\"bloques_infos\":[]}",
       "label": "listes_vides_non_ecrites",
       "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[]}"
     },
@@ -119,6 +124,30 @@
     {
       "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloque_par\":\"0101010101010101010101010101010101010101010101010101010101010101\"}",
       "label": "bloque_par_pas_une_liste"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"nom\":\"b\",\"depuis\":1},{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"nom\":\"b\",\"depuis\":1}]}",
+      "label": "bloques_infos_en_double"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"depuis\":1}]}",
+      "label": "bloques_infos_sans_nom"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"nom\":\"b\",\"depuis\":1,\"x\":1}]}",
+      "label": "bloques_infos_champ_de_plus"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"nom\":\"b\",\"depuis\":1.5}]}",
+      "label": "bloques_infos_jour_pas_entier"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"nom\":\"b\",\"depuis\":4294967296}]}",
+      "label": "bloques_infos_jour_trop_grand"
+    },
+    {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"a\",\"nom\":\"b\",\"depuis\":1}}",
+      "label": "bloques_infos_pas_une_liste"
     }
   ]
 }

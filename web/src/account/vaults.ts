@@ -151,7 +151,12 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * - `bloquePar` (JSON `bloque_par`) : `ik` (hex, uniques) des comptes qui nous ont bloqués (mention
  *   « Tu as été bloqué » des apps) ; le site ne s'en sert pas, il le relit et le réécrit sans le
  *   perdre, après `demandes`, seulement s'il n'est pas vide.
+ * - `bloquesInfos` (JSON `bloques_infos`) : pour la page « Personnes bloquées » des apps, `ik` (hex,
+ *   unique), `pseudo` (nom de compte), `nom` (nom affiché), `depuis` (jour du serveur), ces quatre
+ *   champs exactement ; un bloqué peut ne pas en avoir. Le site ne s'en sert pas, il le relit et le
+ *   réécrit sans le perdre, après `bloque_par`, seulement s'il n'est pas vide.
  */
+export type BloqueInfo = { ik: string; pseudo: string; nom: string; depuis: number };
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
 export type ConversationCoffre = { ik: string; sConv: string };
 export type CoffrePrive = {
@@ -175,6 +180,7 @@ export type CoffrePrive = {
   /** Trousseau des clés de demandes (état du moteur, hex) : la clé courante et les anciennes encore gardées. */
   demandes?: string;
   bloquePar?: string[];
+  bloquesInfos?: BloqueInfo[];
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
@@ -193,6 +199,20 @@ const NIVEAUX: readonly string[] = ["trouvable", "code", "introuvable"];
 function iks(v: unknown): string[] | null {
   if (!Array.isArray(v) || v.some((x) => typeof x !== "string" || !HEX32.test(x)) || new Set(v).size !== v.length) return null;
   return v as string[];
+}
+
+function bloquesInfos(v: unknown): BloqueInfo[] | null {
+  if (!Array.isArray(v)) return null;
+  const vus = new Set<string>();
+  const out: BloqueInfo[] = [];
+  for (const b of v) {
+    if (!isObj(b) || Object.keys(b).length !== 4 || typeof b.ik !== "string" || !HEX32.test(b.ik) || vus.has(b.ik)) return null;
+    if (typeof b.pseudo !== "string" || typeof b.nom !== "string") return null;
+    if (!Number.isSafeInteger(b.depuis) || (b.depuis as number) < 0 || (b.depuis as number) > JOUR_MAX) return null;
+    vus.add(b.ik);
+    out.push({ ik: b.ik, pseudo: b.pseudo, nom: b.nom, depuis: b.depuis as number });
+  }
+  return out;
 }
 
 function contacts(v: unknown): Contact[] | null {
@@ -347,6 +367,11 @@ export function priveEnJson(p: CoffrePrive): Bytes {
     if (l === null) throw new Error("coffre_invalide");
     o.bloque_par = l;
   }
+  if (p.bloquesInfos !== undefined && p.bloquesInfos.length > 0) {
+    const l = bloquesInfos(p.bloquesInfos);
+    if (l === null) throw new Error("coffre_invalide");
+    o.bloques_infos = l;
+  }
   return enc(o);
 }
 
@@ -369,6 +394,11 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
     const l = iks(o.bloque_par);
     if (l === null) throw illisible();
     out.bloquePar = l;
+  }
+  if (o.bloques_infos !== undefined) {
+    const l = bloquesInfos(o.bloques_infos);
+    if (l === null) throw illisible();
+    out.bloquesInfos = l;
   }
   return out;
 }

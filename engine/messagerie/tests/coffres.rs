@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::coffres::{
-    Contact, Conversation, Erreur, Langue, Liste, Prive, Profil, Sorte, Theme, VERSION_MAX, Verrou,
-    clair, decouper, donnees_authentifiees, json_du_clair, sceller,
+    Bloque, Contact, Conversation, Erreur, Langue, Liste, Prive, Profil, Sorte, Theme, VERSION_MAX,
+    Verrou, clair, decouper, donnees_authentifiees, json_du_clair, sceller,
 };
 use zeroize::Zeroizing;
 
@@ -816,7 +816,9 @@ fn coffre_prive_v1() -> Value {
             r#","identite":"{}","contacts":[{},{{"ik":"{}","pseudo":"Zoé \"Z\"","verifie":false,"depuis":0}}]"#,
             r#","refuses":["{}"],"bloques":["{}","{}"],"boite":"{}","qr":"{}","entree":"0643686c6fc3a9{}""#,
             r#","niveau":"code","code":"0427","conversations":[{{"ik":"{}","s_conv":"{}"}}]"#,
-            r#","appareil":"{}","demandes":"0102{}","bloque_par":["{}","{}"]"#
+            r#","appareil":"{}","demandes":"0102{}","bloque_par":["{}","{}"]"#,
+            r#","bloques_infos":[{{"ik":"{}","pseudo":"max","nom":"Max \"M\" é","depuis":20812}}"#,
+            r#",{{"ik":"{}","pseudo":"","nom":"","depuis":0}}]"#
         ),
         "ab".repeat(32),
         contact,
@@ -833,6 +835,8 @@ fn coffre_prive_v1() -> Value {
         "ab".repeat(80),
         k(6),
         k(7),
+        k(4),
+        k(8),
     );
     let cas = |label: &str, json: String, relu: Option<String>| {
         let relu = relu.unwrap_or_else(|| json.clone());
@@ -849,11 +853,16 @@ fn coffre_prive_v1() -> Value {
         ),
         cas("messagerie", format!("{{{racine}{messagerie}}}"), None),
         cas("bloque_par_seul", format!(r#"{{{racine},"bloque_par":["{}"]}}"#, k(9)), None),
+        cas(
+            "bloques_infos_seul",
+            format!(r#"{{{racine},"bloques_infos":[{{"ik":"{}","pseudo":"max","nom":"Max","depuis":4294967295}}]}}"#, k(9)),
+            None,
+        ),
         cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
         cas("champ_inconnu_de_la_racine_perdu", format!(r#"{{{racine},"x":1}}"#), Some(vide.clone())),
         cas(
             "listes_vides_non_ecrites",
-            format!(r#"{{{racine},"pass":[],"contacts":[],"refuses":[],"bloques":[],"conversations":[],"bloque_par":[]}}"#),
+            format!(r#"{{{racine},"pass":[],"contacts":[],"refuses":[],"bloques":[],"conversations":[],"bloque_par":[],"bloques_infos":[]}}"#),
             Some(vide),
         ),
         cas(
@@ -863,6 +872,7 @@ fn coffre_prive_v1() -> Value {
         ),
     ];
     let refus = |label: &str, champ: String| json!({ "label": label, "json": format!("{{{racine},{champ}}}") });
+    let info = |reste: &str| format!(r#"{{"ik":"{}",{reste}}}"#, k(1));
     let refus = vec![
         json!({ "label": "version_inconnue", "json": r#"{"v":2,"salons":[],"recus":[],"rejoints":[],"envois":[]}"#, "erreur": "coffre_version" }),
         json!({ "label": "liste_absente", "json": r#"{"v":1,"salons":[],"recus":[],"rejoints":[]}"# }),
@@ -924,6 +934,48 @@ fn coffre_prive_v1() -> Value {
             "bloque_par_pas_une_liste",
             format!(r#""bloque_par":"{}""#, k(1)),
         ),
+        refus(
+            "bloques_infos_en_double",
+            format!(
+                r#""bloques_infos":[{0},{0}]"#,
+                info(r#""pseudo":"a","nom":"b","depuis":1"#)
+            ),
+        ),
+        refus(
+            "bloques_infos_sans_nom",
+            format!(
+                r#""bloques_infos":[{}]"#,
+                info(r#""pseudo":"a","depuis":1"#)
+            ),
+        ),
+        refus(
+            "bloques_infos_champ_de_plus",
+            format!(
+                r#""bloques_infos":[{}]"#,
+                info(r#""pseudo":"a","nom":"b","depuis":1,"x":1"#)
+            ),
+        ),
+        refus(
+            "bloques_infos_jour_pas_entier",
+            format!(
+                r#""bloques_infos":[{}]"#,
+                info(r#""pseudo":"a","nom":"b","depuis":1.5"#)
+            ),
+        ),
+        refus(
+            "bloques_infos_jour_trop_grand",
+            format!(
+                r#""bloques_infos":[{}]"#,
+                info(r#""pseudo":"a","nom":"b","depuis":4294967296"#)
+            ),
+        ),
+        refus(
+            "bloques_infos_pas_une_liste",
+            format!(
+                r#""bloques_infos":{}"#,
+                info(r#""pseudo":"a","nom":"b","depuis":1"#)
+            ),
+        ),
     ];
     json!({
         "about": "Contenu du coffre privé (JSON v: 1), champs de la messagerie compris : `prive` (json lu puis réécrit = relu, octet pour octet, par le site et par le moteur des apps), `refus` (json refusé par les deux : coffre_illisible, sauf `erreur`). Auteur : engine/messagerie/tests/coffres.rs.",
@@ -949,6 +1001,24 @@ fn vecteurs_coffre_prive() {
     }
     let messagerie = Prive::de_json(v["prive"][2]["json"].as_str().unwrap().as_bytes()).unwrap();
     assert_eq!(messagerie.bloque_par, [ik(6), ik(7)]);
+    let max = Bloque {
+        ik: ik(4),
+        pseudo: "max".into(),
+        nom: "Max \"M\" é".into(),
+        depuis: 20812,
+    };
+    let sans = Bloque {
+        ik: ik(8),
+        pseudo: String::new(),
+        nom: String::new(),
+        depuis: 0,
+    };
+    assert_eq!(messagerie.bloques_infos, [max.clone(), sans]);
+    let double = Prive {
+        bloques_infos: vec![max.clone(), max],
+        ..Prive::default()
+    };
+    assert_eq!(double.en_json().err(), Some(Erreur::Invalide));
     for c in v["refus"].as_array().unwrap() {
         let attendu = match c["erreur"].as_str() {
             Some("coffre_version") => Erreur::Version,
@@ -962,7 +1032,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (8, 19)
+        (9, 25)
     );
 }
 

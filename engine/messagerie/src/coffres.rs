@@ -401,6 +401,32 @@ impl Contact {
     }
 }
 
+/// Ce que la page « Personnes bloquées » montre d'un compte bloqué : nom de compte (`pseudo`) et
+/// nom affiché (`nom`) connus au blocage (vides sinon), jour du serveur (`depuis`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Bloque {
+    pub ik: Ik,
+    pub pseudo: String,
+    pub nom: String,
+    pub depuis: u32,
+}
+
+impl Bloque {
+    fn lire(v: &RawValue) -> Option<Self> {
+        let o = objet(v.get())?;
+        let depuis = nombre(o.get("depuis")?)?;
+        if o.len() != 4 || depuis.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&depuis) {
+            return None;
+        }
+        Some(Bloque {
+            ik: *fixe(o.get("ik")?)?,
+            pseudo: chaine(o.get("pseudo")?)?,
+            nom: chaine(o.get("nom")?)?,
+            depuis: depuis as u32,
+        })
+    }
+}
+
 /// Conversation : `ik` de l'autre et `S_conv`. SECRET.
 #[derive(Clone)]
 pub struct Conversation {
@@ -435,6 +461,9 @@ pub struct Prive {
     pub demandes: Option<Secret>,
     /// Comptes qui nous ont bloqués (mention « Tu as été bloqué »).
     pub bloque_par: Vec<Ik>,
+    /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir
+    /// (bloqué par le site).
+    pub bloques_infos: Vec<Bloque>,
 }
 
 /// Mois « AAAA-MM », de 2000 à 2999.
@@ -509,6 +538,11 @@ impl Prive {
             let s = texte(v)?;
             NIVEAUX.iter().find(|n| n.0 == s).map(|n| n.1)
         };
+        let bloques_infos = |v: &RawValue| {
+            let l = tableau(v)?.into_iter().map(Bloque::lire);
+            let l = l.collect::<Option<Vec<_>>>()?;
+            uniques(&l.iter().map(|b| b.ik).collect::<Vec<_>>()).then_some(l)
+        };
         Ok(Prive {
             salons: liste("salons")?,
             recus: liste("recus")?,
@@ -534,6 +568,7 @@ impl Prive {
             appareil: champ(&o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
             demandes: champ(&o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
             bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
+            bloques_infos: champ(&o, "bloques_infos", bloques_infos)?.unwrap_or_default(),
         })
     }
 
@@ -541,12 +576,14 @@ impl Prive {
     pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
         let iks_contacts: Vec<Ik> = self.contacts.iter().map(|c| c.ik).collect();
         let iks_conv: Vec<Ik> = self.conversations.iter().map(|c| c.ik).collect();
+        let iks_infos: Vec<Ik> = self.bloques_infos.iter().map(|b| b.ik).collect();
         let valide = self.cle_verifiee.as_deref().is_none_or(mois)
             && uniques(&iks_contacts)
             && uniques(&self.refuses)
             && uniques(&self.bloques)
             && uniques(&iks_conv)
             && uniques(&self.bloque_par)
+            && uniques(&iks_infos)
             && self.entree.as_deref().is_none_or(entree)
             && self.code.as_deref().is_none_or(code)
             && self.appareil.as_ref().is_none_or(|a| appareil(a))
@@ -629,6 +666,18 @@ impl Prive {
         if !self.bloque_par.is_empty() {
             j.brut(",\"bloque_par\":");
             j.liste(&self.bloque_par, |j, ik| j.hex(ik));
+        }
+        if !self.bloques_infos.is_empty() {
+            j.brut(",\"bloques_infos\":");
+            j.liste(&self.bloques_infos, |j, b| {
+                j.brut("{\"ik\":");
+                j.hex(&b.ik);
+                j.brut(",\"pseudo\":");
+                j.texte(&b.pseudo);
+                j.brut(",\"nom\":");
+                j.texte(&b.nom);
+                j.brut(&format!(",\"depuis\":{}}}", b.depuis));
+            });
         }
         j.brut("}");
         j.fin()

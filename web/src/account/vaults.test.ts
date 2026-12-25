@@ -237,6 +237,20 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     expect(() => priveEnJson({ ...priveVide(), bloquePar: [ik(1), ik(1)] })).toThrow("coffre_invalide");
   });
 
+  it("« bloques_infos » (apps) : relu et réécrit sans être perdu, en dernier, seulement s'il n'est pas vide ; lecture et écriture strictes", () => {
+    const info = { ik: ik(4), pseudo: "max", nom: "Max", depuis: 20812 };
+    const p = { ...plein(), bloquePar: [ik(6)], bloquesInfos: [info, { ik: ik(8), pseudo: "", nom: "", depuis: 0 }] };
+    const o = JSON.parse(dec(priveEnJson(p)));
+    expect(Object.keys(o).slice(-2)).toEqual(["bloque_par", "bloques_infos"]);
+    expect(Object.keys(o.bloques_infos[0])).toEqual(["ik", "pseudo", "nom", "depuis"]);
+    expect(priveDeJson(priveEnJson(p))).toEqual(p);
+    expect(dec(priveEnJson({ ...priveVide(), bloquesInfos: [] }))).toBe(dec(priveEnJson(priveVide())));
+    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const mauvais = [[info, info], [{ ...info, x: 1 }], [{ ik: ik(4), pseudo: "max", depuis: 1 }], [{ ...info, depuis: 1.5 }], [{ ...info, depuis: 2 ** 32 }], [{ ...info, nom: 1 }], [{ ...info, ik: "x" }], info];
+    for (const m of mauvais) expect(() => priveDeJson(enc({ ...base, bloques_infos: m })), JSON.stringify(m)).toThrow("coffre_illisible");
+    expect(() => priveEnJson({ ...priveVide(), bloquesInfos: [info, info] })).toThrow("coffre_invalide");
+  });
+
   it("lecture stricte : hex de la bonne taille, ik unique, champs typés ; sinon coffre_illisible", () => {
     const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
     const c = { ik: ik(1), pseudo: "Chloé", verifie: true, depuis: 1 };

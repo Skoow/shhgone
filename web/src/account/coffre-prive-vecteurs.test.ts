@@ -12,7 +12,7 @@ const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
 describe("coffre privé : vecteurs communs avec le moteur des apps", () => {
   it("chaque coffre est lu puis réécrit octet pour octet", () => {
-    expect(V.prive.length).toBe(8);
+    expect(V.prive.length).toBe(9);
     for (const c of V.prive) expect(dec(priveEnJson(priveDeJson(enc(c.json)))), c.label).toBe(c.relu);
   });
 
@@ -20,11 +20,19 @@ describe("coffre privé : vecteurs communs avec le moteur des apps", () => {
     const c = V.prive.find((x) => x.label === "messagerie")!;
     const p = priveDeJson(enc(c.json));
     expect(p.bloquePar).toEqual(["06".repeat(32), "07".repeat(32)]);
-    expect(Object.keys(JSON.parse(dec(priveEnJson(p)))).slice(-2)).toEqual(["demandes", "bloque_par"]);
+    expect(Object.keys(JSON.parse(dec(priveEnJson(p)))).slice(-3)).toEqual(["demandes", "bloque_par", "bloques_infos"]);
+  });
+
+  it("« bloques_infos » (apps) : lu, gardé et réécrit après « bloque_par »", () => {
+    const c = V.prive.find((x) => x.label === "messagerie")!;
+    expect(priveDeJson(enc(c.json)).bloquesInfos).toEqual([
+      { ik: "04".repeat(32), pseudo: "max", nom: 'Max "M" é', depuis: 20812 },
+      { ik: "08".repeat(32), pseudo: "", nom: "", depuis: 0 },
+    ]);
   });
 
   it("chaque refus est refusé", () => {
-    expect(V.refus.length).toBe(19);
+    expect(V.refus.length).toBe(25);
     for (const c of V.refus) expect(() => priveDeJson(enc(c.json)), c.label).toThrow(c.erreur ?? "coffre_illisible");
   });
 });
