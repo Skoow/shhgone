@@ -48,6 +48,10 @@ fn appareil_complet() -> Value {
     json!({ "identite": "HR0dHR0d", "kps": ["a2tra2s"], "vues": ["ab".repeat(32)], "decisions": 3, "publies": ["bGxsbGxsbA"] })
 }
 
+fn blocages() -> Value {
+    json!([{ "boite": "33".repeat(16), "lecture": "REREREREREREREREREREREREREREREREREREREREREQ" }])
+}
+
 fn sans(mut v: Value, cles: &[&str]) -> Value {
     for c in cles {
         v.as_object_mut().unwrap().remove(*c);
@@ -144,6 +148,8 @@ fn appareils() -> Vec<Value> {
         json!({ "nom": "vide", "json": vide, "relu": vide }),
         json!({ "nom": "complet", "json": appareil_complet(), "relu": appareil_complet() }),
         json!({ "nom": "cles_inconnues_ignorees", "json": avec(appareil_complet(), "c", json!("x")), "relu": appareil_complet() }),
+        json!({ "nom": "blocages", "json": avec(appareil_complet(), "blocages", blocages()), "relu": avec(appareil_complet(), "blocages", blocages()) }),
+        json!({ "nom": "blocages_vides_pas_ecrits", "json": avec(appareil_complet(), "blocages", json!([])), "relu": appareil_complet() }),
     ]
 }
 
@@ -210,6 +216,14 @@ fn refus() -> Vec<Value> {
             avec(appareil_complet(), "kps", json!("a2tra2s")),
         ),
         ("vues_nombre", avec(appareil_complet(), "vues", json!([1]))),
+        (
+            "blocage_sans_lecture",
+            avec(
+                appareil_complet(),
+                "blocages",
+                json!([{ "boite": "33".repeat(16) }]),
+            ),
+        ),
         (
             "decisions_negatives",
             avec(appareil_complet(), "decisions", json!(-1)),

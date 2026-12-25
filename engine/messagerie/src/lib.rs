@@ -11,7 +11,9 @@ mod regles;
 mod relais;
 mod transport;
 
-pub use garde::{Appareil, Conv, Envoi, EtatEnvoi, Garde, REFUSES, Refuse, Secret, echeance};
+pub use garde::{
+    Appareil, Blocage, Conv, Envoi, EtatEnvoi, Garde, REFUSES, Refuse, Secret, echeance,
+};
 pub use regles::{Decision, Ik, Regles, decider};
 pub use relais::Relais;
 pub use transport::{

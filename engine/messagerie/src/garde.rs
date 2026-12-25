@@ -217,7 +217,9 @@ impl Conv {
 
 /// `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes des demandes vues ;
 /// `decisions` : demandes tranchées depuis la dernière publication des KeyPackages ; `publies` :
-/// KeyPackages du dernier lot publié.
+/// KeyPackages du dernier lot publié ; `blocages` : boîtes des identités bloquées, à fermer au
+/// serveur (rejouées jusqu'à sa réponse ; clé absente : aucune, et elle n'est écrite que s'il y
+/// en a).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Appareil {
     /// Identité d'appareil exportée, avec les clés privées de ses KeyPackages.
@@ -226,18 +228,33 @@ pub struct Appareil {
     pub vues: Vec<Vec<u8>>,
     pub decisions: u64,
     pub publies: Vec<Vec<u8>>,
+    pub blocages: Vec<Blocage>,
+}
+
+/// Boîte à fermer, avec notre jeton de lecture (la conversation, elle, est déjà effacée).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Blocage {
+    pub boite: IdBoite,
+    pub lecture: Jeton,
 }
 
 impl Appareil {
     pub fn en_json(&self) -> Value {
         let b64 = |l: &[Vec<u8>]| l.iter().map(|x| b64u(x)).collect::<Vec<_>>();
-        json!({
+        let mut v = json!({
             "identite": self.identite.as_ref().map(|i| b64u(i)),
             "kps": b64(&self.kps),
             "vues": self.vues.iter().map(|x| hex(x)).collect::<Vec<_>>(),
             "decisions": self.decisions,
             "publies": b64(&self.publies),
-        })
+        });
+        if !self.blocages.is_empty() {
+            let l = self.blocages.iter();
+            v["blocages"] = l
+                .map(|b| json!({ "boite": hex(&b.boite), "lecture": b64u(&b.lecture) }))
+                .collect();
+        }
+        v
     }
 
     pub fn de_json(j: &Value) -> Option<Self> {
@@ -251,6 +268,12 @@ impl Appareil {
             vues: liste(j.get("vues")?, |v| de_hex(v.as_str()?))?,
             decisions: entier(j.get("decisions")?)?,
             publies: liste(j.get("publies")?, octets)?,
+            blocages: ou_vide(j, "blocages", |v| {
+                Some(Blocage {
+                    boite: id(v.get("boite")?)?,
+                    lecture: tab(v.get("lecture")?)?,
+                })
+            })?,
         })
     }
 }

@@ -180,6 +180,12 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   Aucun message chiffré « blocage » n'est nécessaire (la fermeture l'effacerait de toute façon avec le reste). Un blocage
   décidé hors ligne est gardé sur le téléphone et rejoué jusqu'à la réponse du serveur. Le « nettoyage pour nous deux »
   (D42-146) n'a pas encore de format : à concevoir avec la boîte d'envoi.
+  Dans le moteur des apps (25 décembre) : la liste `blocages` de l'enregistrement de l'appareil garde, pour chaque
+  blocage, la boîte et notre jeton de lecture (la conversation est déjà effacée) ; elle n'est vidée que lorsque le
+  serveur a répondu et que la conversation est effacée. Une boîte **inconnue** du serveur (purgée) finit la
+  conversation comme une boîte fermée ; pour ne pas la confondre avec des lecteurs remplacés par un autre téléphone
+  du compte (même refus à l'abonnement), le téléphone lit d'abord le point de reprise : seule la réponse « boîte
+  inconnue » efface. Limite : une boîte purgée faute d'activité (430 jours) affiche aussi « Tu as été bloqué ».
 
 ## 8. Vérification
 

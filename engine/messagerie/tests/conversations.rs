@@ -11,7 +11,7 @@ use shhdrop_messagerie::conversations::{
     Evenement, Ouverture, Remise, Sortante, Statut,
 };
 use shhdrop_messagerie::protocole::{Id, IdBoite};
-use shhdrop_messagerie::{Conv, Ik, Issue, Secret};
+use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
     CleIdentite, Conversation, Enveloppe, IdentiteCompte, Message, Regle, TAILLE_TRAME, boite_de,
     cles_boite, creer_conversation, encoder, key_package_compte, rejoindre_conversation,
@@ -29,6 +29,9 @@ const B: usize = 1;
 const CREER: u8 = 0x05;
 const POSER_POINT: u8 = 0x06;
 const LIRE_POINT: u8 = 0x07;
+const RELAIS: u8 = 0x08;
+const FERMER: u8 = 0x09;
+const RELAIS_JSON: &str = r#"{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"AAAAAAAAAAAAAAAAAAAAAAAAAAA=","ttl_s":60}"#;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -45,6 +48,7 @@ struct Boite {
     point: Option<(u64, Vec<u8>)>,
     /// Dépôt → rang de sa dernière trame.
     depots: BTreeMap<Id, u64>,
+    fermee: bool,
 }
 
 /// Sort d'une requête `0x05` à `0x07` retenue : réponse différée, connexion coupée (1006),
@@ -75,6 +79,9 @@ struct Serveur {
     garder_lues: bool,
     /// Boîtes créées contre un jeton.
     creees: usize,
+    volatiles: usize,
+    /// Dernière trame volatile relayée.
+    volatile: Vec<u8>,
     requetes: BTreeMap<u8, Retenue>,
     vues: BTreeMap<u8, usize>,
     en_attente: Vec<(usize, u64, Vec<u8>)>,
@@ -117,6 +124,9 @@ impl Serveur {
         let Some(x) = self.boites.get_mut(&boite) else {
             return refus(1);
         };
+        if x.fermee {
+            return refus(9);
+        }
         match m[0] {
             CREER => {
                 let n = usize::from(m[49]);
@@ -145,6 +155,13 @@ impl Serveur {
                 None => refus(7),
             },
         }
+    }
+}
+
+impl App {
+    fn lecture(&self, boite: &IdBoite) -> [u8; 32] {
+        let v: Value = serde_json::from_slice(&self.disque[boite].1).unwrap();
+        Conv::de_json(&v).unwrap().lecture
     }
 }
 
@@ -179,6 +196,19 @@ struct App {
     remises_refusees: u32,
     /// Page tuée au n-ième rangement à venir, avant qu'il soit écrit.
     tuer_au_rangement: Option<usize>,
+    p4: Part4,
+}
+
+#[derive(Default)]
+struct Part4 {
+    /// `blocages` de l'enregistrement de l'appareil.
+    blocages: Vec<Blocage>,
+    /// Prochaines écritures de `blocages` ratées.
+    blocages_rates: u32,
+    /// Mentions « Tu as été bloqué » gardées au coffre.
+    mentions: Vec<Ik>,
+    appels: Vec<(Ik, Message)>,
+    relais: BTreeMap<u64, Result<Relais, Erreur>>,
 }
 
 struct Monde {
@@ -266,6 +296,7 @@ impl Monde {
             issues: VecDeque::new(),
             remises_refusees: 0,
             tuer_au_rangement: None,
+            p4: Part4::default(),
         };
         let m = Monde {
             t: 0,
@@ -383,6 +414,7 @@ impl Monde {
             compte: COMPTE.into(),
             enregistrements: enregistrements.collect(),
             coffre: coffre.collect(),
+            blocages: a.p4.blocages.clone(),
         };
         let (m, actions) = Conversations::ouvrir(&self.cx(), o).unwrap();
         self.apps[i].m = Some(m);
@@ -428,6 +460,7 @@ impl Monde {
             issues: VecDeque::new(),
             remises_refusees: 0,
             tuer_au_rangement: None,
+            p4: Part4::default(),
         };
         self.apps.push(neuf);
         self.ouvrir(self.apps.len() - 1);
@@ -569,6 +602,11 @@ impl Monde {
                             app.coffre.push((ik, *s_conv, true));
                             app.contacts.push((ik, pseudo, verifie));
                         }
+                        Coffre::Bloque { ik, s_conv } => {
+                            let s = s_conv.map(|s| *s);
+                            app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
+                            app.p4.mentions.push(ik);
+                        }
                     }
                     self.file
                         .push_back((i, Evenement::CoffreEcrit { ecriture, ok }));
@@ -590,6 +628,20 @@ impl Monde {
                     let issue = app.depots.pop_front().unwrap_or(Depot::Ok);
                     self.file
                         .push_back((i, Evenement::DemandeDeposee { demande, issue }));
+                }
+                Action::Blocages { ecriture, blocages } => {
+                    let p = &mut self.apps[i].p4;
+                    let ok = p.blocages_rates == 0;
+                    p.blocages_rates = p.blocages_rates.saturating_sub(1);
+                    if ok {
+                        p.blocages = blocages;
+                    }
+                    self.file
+                        .push_back((i, Evenement::BlocagesRanges { ecriture, ok }));
+                }
+                Action::Appel { ik, message } => self.apps[i].p4.appels.push((ik, *message)),
+                Action::Relais { demande, resultat } => {
+                    self.apps[i].p4.relais.insert(demande, resultat);
                 }
                 Action::Statut(s) => self.apps[i].statuts.push(s),
                 Action::Signaler(_) => {}
@@ -656,6 +708,10 @@ impl Monde {
                         self.envoyer_a(i, [&[0x84][..], &boite].concat());
                         continue;
                     };
+                    if x.fermee {
+                        self.envoyer_a(i, [&[0x88][..], &boite].concat());
+                        continue;
+                    }
                     let depuis = x.lecteurs[&lecture].max(depuis.min(x.rang));
                     let (trou, rang) = (x.trou, x.rang);
                     let trames: Vec<(u64, Vec<u8>)> = x
@@ -689,6 +745,9 @@ impl Monde {
                 let Some(x) = self.serveur.boites.get_mut(&boite) else {
                     return self.envoyer_a(i, refus(1));
                 };
+                if x.fermee {
+                    return self.envoyer_a(i, refus(9));
+                }
                 if let Some(code) = self.serveur.refus {
                     return self.envoyer_a(i, refus(code));
                 }
@@ -729,6 +788,51 @@ impl Monde {
                         self.serveur.effacer_lus(&boite);
                     }
                 }
+            }
+            // Volatile : relayée en direct aux autres abonnés, jamais rangée.
+            0x04 => {
+                let boite = boite_de(m[1..33].try_into().unwrap());
+                if self.serveur.boites.get(&boite).is_none_or(|x| x.fermee) {
+                    return;
+                }
+                // « État rangé avant l'envoi » : la trame ne peut plus être refaite du disque.
+                self.serveur.volatiles += 1;
+                self.serveur.volatile = m[33..].to_vec();
+                let l = self.serveur.abonnes.clone();
+                for (j, _, _) in l.into_iter().filter(|x| x.0 != i && x.1 == boite) {
+                    self.envoyer_a(j, [&[0x81][..], &boite, &[0; 8], &m[33..]].concat());
+                }
+            }
+            RELAIS | FERMER => {
+                *self.serveur.vues.entry(m[0]).or_default() += 1;
+                let id = &m[1..17];
+                let boite: IdBoite = m[17..33].try_into().unwrap();
+                let lecture: [u8; 32] = m[33..65].try_into().unwrap();
+                let refus = |code: u8| [&[0x83][..], id, &[code]].concat();
+                let res = |d: &[u8]| [&[0x87][..], id, d].concat();
+                let lecteur = |x: &&mut Boite| x.lecteurs.contains_key(&lecture);
+                let r = match self.serveur.boites.get_mut(&boite).filter(lecteur) {
+                    _ if self.serveur.requetes.get(&m[0]) == Some(&Retenue::Echec) => {
+                        return self.couper(i, 1006);
+                    }
+                    _ if self.serveur.requetes.contains_key(&m[0]) => refus(2),
+                    None => refus(1),
+                    Some(x) if x.fermee => refus(9),
+                    Some(_) if m[0] == RELAIS => res(RELAIS_JSON.as_bytes()),
+                    Some(x) => {
+                        x.fermee = true;
+                        x.trames.clear();
+                        x.point = None;
+                        let l = self.serveur.abonnes.clone();
+                        self.serveur.abonnes.retain(|a| a.1 != boite);
+                        self.envoyer_a(i, res(&[]));
+                        for (j, _, _) in l.into_iter().filter(|a| a.1 == boite) {
+                            self.envoyer_a(j, [&[0x88][..], &boite].concat());
+                        }
+                        return;
+                    }
+                };
+                self.envoyer_a(i, r);
             }
             CREER..=LIRE_POINT => {
                 if m[0] == CREER {
@@ -1322,6 +1426,7 @@ fn autre_compte_refuse_a_l_ouverture() {
             octets: Secret::new(m.apps[A].disque[&boite].1.clone()),
         }],
         coffre: vec![],
+        blocages: vec![],
     };
     assert!(matches!(
         Conversations::ouvrir(&m.cx(), o),
@@ -2362,4 +2467,339 @@ fn abandon_d_une_demande_remplacee_garde_le_s_conv_de_la_nouvelle() {
     assert!(!m.apps[A].disque.contains_key(&boite1));
     assert_eq!(s_conv_de(&m, A), Some(boite2));
     assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+}
+
+// ------------------------------------------------------------ appels, blocage
+
+fn sonne() -> Message {
+    Message::AppelSonne {
+        appel: [9; 16],
+        video: false,
+        pour: vec![1],
+    }
+}
+
+impl Monde {
+    fn appeler(&mut self, i: usize, message: Message) -> Result<Option<Id>, Erreur> {
+        let ik = self.apps[i].ik_autre;
+        let d = self.ev(i, |demande| Evenement::SignalerAppel {
+            demande,
+            ik,
+            message: Box::new(message),
+        });
+        self.apps[i].reponses[&d]
+    }
+
+    fn bloquer(&mut self, i: usize) -> Result<Option<Id>, Erreur> {
+        let ik = self.apps[i].ik_autre;
+        let d = self.ev(i, |demande| Evenement::Bloquer { demande, ik });
+        self.apps[i].reponses[&d]
+    }
+
+    fn fermee(&self, boite: &IdBoite) -> bool {
+        self.serveur.boites[boite].fermee
+    }
+
+    /// La conversation de `i` est effacée ; `mention` : « Tu as été bloqué » gardée au coffre.
+    fn finie(&self, i: usize, mention: bool) {
+        let a = &self.apps[i];
+        assert!(a.disque.is_empty());
+        assert_eq!(a.p4.mentions.len(), usize::from(mention));
+        if mention {
+            assert!(a.coffre.is_empty());
+        }
+    }
+}
+
+/// Message d'appel : trame volatile, état rangé des deux côtés, rien de gardé par le serveur ;
+/// les messages suivants passent encore.
+#[test]
+fn appel_par_trame_volatile() {
+    let (mut m, boite) = Monde::nouveau();
+    let (trames, ra, rb) = (m.trames(&boite), m.apps[A].rangements, m.apps[B].rangements);
+    assert_eq!(m.appeler(A, sonne()), Ok(None));
+    assert_eq!(m.apps[B].p4.appels, [(ik(1), sonne())]);
+    assert!(m.apps[B].recus.is_empty());
+    assert_eq!((m.serveur.volatiles, m.trames(&boite)), (1, trames));
+    assert_eq!(
+        (m.apps[A].rangements, m.apps[B].rangements),
+        (ra + 1, rb + 1)
+    );
+    assert_eq!(m.disque(A, &boite)["envois"], json!([]));
+    // L'état rangé a avancé des deux côtés : après un rechargement, A ne réutilise pas la clé
+    // du message, et B refuse la même trame rejouée.
+    m.tuer(A);
+    m.ouvrir(A);
+    assert_eq!(m.appeler(A, sonne()), Ok(None));
+    assert_eq!(m.apps[B].p4.appels.len(), 2);
+    m.tuer(B);
+    m.ouvrir(B);
+    let rejouee = [&[0x81][..], &boite, &[0; 8], &m.serveur.volatile].concat();
+    m.envoyer_a(B, rejouee);
+    m.vider();
+    assert_eq!(m.apps[B].p4.appels.len(), 2);
+    m.dire(A, B, "après l'appel");
+    m.dire(B, A, "oui");
+}
+
+/// Hors ligne, ou conversation pas encore acceptée : le message d'appel ne part pas.
+#[test]
+fn appel_pas_maintenant() {
+    let (mut m, _boite) = Monde::nouveau();
+    m.hors_ligne(A);
+    assert_eq!(m.appeler(A, sonne()), Err(Erreur::PasMaintenant));
+    assert_eq!(m.serveur.volatiles, 0);
+
+    let (mut m, _boite, _cb) = Monde::demande(false, "bob");
+    assert_eq!(m.appeler(A, sonne()), Err(Erreur::PasMaintenant));
+
+    // Plus un contact (retiré du coffre) : ni envoyé, ni reçu.
+    let (mut m, _boite) = Monde::nouveau();
+    let coffre = vec![AuCoffre {
+        ik: ik(2),
+        s_conv: Zeroizing::new(m.apps[A].coffre[0].1),
+        contact: false,
+    }];
+    m.file.push_back((A, Evenement::CoffreChange { coffre }));
+    m.vider();
+    assert_eq!(m.appeler(A, sonne()), Err(Erreur::PasMaintenant));
+    assert_eq!(m.appeler(B, sonne()), Ok(None));
+    assert!(m.apps[A].p4.appels.is_empty());
+}
+
+/// Trame volatile qui n'est pas un message d'appel, ou illisible : rien n'est remis, la
+/// conversation continue.
+#[test]
+fn volatile_qui_n_est_pas_un_appel_ignoree() {
+    let (mut m, boite) = Monde::nouveau();
+    let texte = Message::Texte {
+        x: "pas un appel".into(),
+    };
+    assert_eq!(m.appeler(A, texte), Ok(None));
+    m.envoyer_a(
+        B,
+        [&[0x81][..], &boite, &[0; 8], &[3; TAILLE_TRAME]].concat(),
+    );
+    m.vider();
+    assert!(m.apps[B].p4.appels.is_empty() && m.apps[B].recus.is_empty());
+    assert_eq!(m.appeler(A, sonne()), Ok(None));
+    assert_eq!(m.apps[B].p4.appels.len(), 1);
+    m.dire(B, A, "toujours là");
+}
+
+/// Trame volatile d'une demande pas encore acceptée chez nous : ignorée.
+#[test]
+fn volatile_avant_acceptation_ignoree() {
+    let (mut m, boite, cb) = Monde::demande(false, "bob");
+    // Les trames de l'acceptation sont retenues : la volatile arrive avant elles.
+    m.serveur.retenir = true;
+    m.accepter(cb);
+    assert_eq!(m.disque(A, &boite)["accepte"], false);
+    assert_eq!(m.appeler(B, sonne()), Ok(None));
+    assert!(m.apps[A].p4.appels.is_empty());
+}
+
+#[test]
+fn relais_d_appel() {
+    let (mut m, _boite) = Monde::nouveau();
+    let d = m.ev(A, |demande| Evenement::Relais { demande, ik: ik(2) });
+    let r = m.apps[A].p4.relais[&d].as_ref().ok().unwrap();
+    assert_eq!(
+        (r.urls.as_slice(), r.ttl_s),
+        (&["turn:relais.example:3478".to_owned()][..], 60)
+    );
+    let d = m.ev(A, |demande| Evenement::Relais { demande, ik: ik(9) });
+    assert!(m.apps[A].p4.relais[&d] == Err(Erreur::ConversationInconnue));
+}
+
+/// A bloque B : liste gardée, conversation effacée chez A, boîte fermée au serveur, liste
+/// vidée ; B l'apprend aussitôt, efface et garde la mention.
+#[test]
+fn blocage_ferme_la_boite_et_efface_des_deux_cotes() {
+    let (mut m, boite) = Monde::nouveau();
+    assert_eq!(m.bloquer(A), Ok(None));
+    assert!(m.fermee(&boite));
+    m.finie(A, false);
+    assert!(m.apps[A].p4.blocages.is_empty());
+    m.finie(B, true);
+    assert_eq!(m.apps[B].p4.mentions, [ik(1)]);
+    for i in [A, B] {
+        assert_eq!(m.ecrire(i, "x", 5), Err(Erreur::ConversationInconnue));
+    }
+    // Rien ne revient à l'ouverture suivante.
+    for i in [A, B] {
+        m.tuer(i);
+        m.ouvrir(i);
+    }
+    assert_eq!(m.vues(FERMER), 1);
+    m.finie(A, false);
+    m.finie(B, true);
+}
+
+/// Blocage décidé hors ligne : gardé, effacé ici tout de suite, rejoué à l'ouverture suivante
+/// jusqu'à la réponse du serveur ; B, absent, l'apprend à son abonnement suivant.
+#[test]
+fn blocage_hors_ligne_rejoue_a_l_ouverture() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.hors_ligne(A);
+    assert_eq!(m.bloquer(A), Ok(None));
+    m.finie(A, false);
+    assert_eq!(m.apps[A].p4.blocages.len(), 1);
+    assert!(!m.fermee(&boite));
+    m.tuer(A);
+    m.apps[A].en_ligne = true;
+    m.ouvrir(A);
+    assert!(m.fermee(&boite));
+    assert!(m.apps[A].p4.blocages.is_empty());
+    m.finie(A, false);
+    m.t += 100 * 24 * HEURE;
+    m.ouvrir(B);
+    m.finie(B, true);
+}
+
+/// Coupé entre la liste et l'effacement : à l'ouverture suivante la conversation est effacée
+/// sans mention, la boîte fermée, et le blocage ne quitte la liste qu'ensuite.
+#[test]
+fn blocage_coupe_avant_l_effacement() {
+    let (mut m, boite) = Monde::nouveau();
+    m.hors_ligne(A);
+    m.apps[A].issues = [Issue::Echec].into();
+    assert_eq!(m.bloquer(A), Err(Erreur::Rangement));
+    assert_eq!(
+        (m.apps[A].disque.len(), m.apps[A].p4.blocages.len()),
+        (1, 1)
+    );
+    // Effacement encore raté : la boîte est fermée, mais le blocage reste dans la liste tant
+    // que la conversation est là, et la fermeture n'est pas prise pour un blocage subi.
+    m.tuer(A);
+    m.apps[A].en_ligne = true;
+    m.apps[A].issues = [Issue::Echec].into();
+    m.ouvrir(A);
+    assert!(m.fermee(&boite));
+    assert_eq!(
+        (m.apps[A].disque.len(), m.apps[A].p4.blocages.len()),
+        (1, 1)
+    );
+    assert!(m.apps[A].p4.mentions.is_empty());
+    m.finie(B, true);
+    m.tuer(A);
+    m.ouvrir(A);
+    m.finie(A, false);
+    assert!(m.apps[A].p4.blocages.is_empty());
+}
+
+/// Deux « bloquer » de suite : une seule entrée dans la liste.
+#[test]
+fn bloquer_deux_fois_une_seule_entree() {
+    let (mut m, _boite) = Monde::nouveau();
+    m.hors_ligne(A);
+    for _ in 0..2 {
+        m.demande += 1;
+        let e = Evenement::Bloquer {
+            demande: m.demande,
+            ik: ik(2),
+        };
+        m.file.push_back((A, e));
+    }
+    m.vider();
+    assert_eq!(m.apps[A].p4.blocages.len(), 1);
+    assert_eq!(m.apps[A].reponses[&m.demande], Ok(None));
+}
+
+/// Liste pas écrite : rien n'est bloqué, la conversation continue.
+#[test]
+fn blocage_pas_garde_rien_ne_change() {
+    let (mut m, boite) = Monde::nouveau();
+    m.apps[A].p4.blocages_rates = 1;
+    assert_eq!(m.bloquer(A), Err(Erreur::Rangement));
+    assert!(!m.fermee(&boite));
+    m.dire(A, B, "encore là");
+    assert_eq!(m.vues(FERMER), 0);
+    // Le blocage peut être refait.
+    assert_eq!(m.bloquer(A), Ok(None));
+    assert!(m.fermee(&boite));
+    m.finie(B, true);
+}
+
+/// Fermeture refusée pour un temps (limite) ou coupée : redemandée, sans rien rouvrir.
+#[test]
+fn fermeture_redemandee_jusqu_a_la_reponse() {
+    for mode in [Retenue::Pleine, Retenue::Echec] {
+        let (mut m, boite) = Monde::nouveau();
+        m.retenir(FERMER, mode);
+        assert_eq!(m.bloquer(A), Ok(None));
+        m.avancer(10_000);
+        assert!(m.vues(FERMER) > 2 && !m.fermee(&boite));
+        assert_eq!(m.apps[A].p4.blocages.len(), 1);
+        m.serveur.requetes.clear();
+        m.avancer(60_000);
+        assert!(m.fermee(&boite));
+        assert!(m.apps[A].p4.blocages.is_empty());
+        m.finie(A, false);
+        m.finie(B, true);
+    }
+}
+
+/// Mention pas écrite au coffre : la conversation reste, tout est refait à l'ouverture suivante.
+#[test]
+fn mention_pas_ecrite_refaite_a_l_ouverture() {
+    let (mut m, _boite) = Monde::nouveau();
+    m.apps[B].coffre_rate = 1;
+    assert_eq!(m.bloquer(A), Ok(None));
+    assert_eq!(
+        (m.apps[B].disque.len(), m.apps[B].p4.mentions.len()),
+        (1, 0)
+    );
+    m.tuer(B);
+    m.ouvrir(B);
+    m.finie(B, true);
+}
+
+/// Boîte disparue du serveur (purgée après la fermeture) : conversation finie, mention gardée.
+/// Boîte encore là mais lecteurs remplacés (autre appareil du compte) : rien n'est effacé.
+#[test]
+fn boite_inconnue_apres_purge_conversation_finie() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.serveur.boites.remove(&boite);
+    m.ouvrir(B);
+    m.finie(B, true);
+
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    let lecture = m.apps[B].lecture(&boite);
+    m.serveur
+        .boites
+        .get_mut(&boite)
+        .unwrap()
+        .lecteurs
+        .remove(&lecture);
+    m.ouvrir(B);
+    assert_eq!(m.vues(LIRE_POINT), 1);
+    assert_eq!(
+        (m.apps[B].disque.len(), m.apps[B].p4.mentions.len()),
+        (1, 0)
+    );
+    assert_eq!(m.apps[B].coffre.len(), 1);
+}
+
+/// Demande ratée dont le `S_conv` n'a pas pu quitter le coffre : plus « en attente », et le
+/// retrait est rejoué à l'ouverture suivante.
+#[test]
+fn demande_ratee_retrait_du_coffre_rejoue() {
+    let (mut m, ca, _) = Monde::vide();
+    m.ouvrir(A);
+    m.apps[A].depots = [Depot::Limite, Depot::Refus].into();
+    let d = m.creer(ca, false, "bob");
+    m.apps[A].coffre_rate = 1;
+    m.avancer(1_000);
+    assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Refuse));
+    assert_eq!((m.apps[A].coffre.len(), m.apps[A].disque.len()), (1, 1));
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+    assert_eq!(m.ecrire(A, "x", 5), Err(Erreur::ConversationInconnue));
+    m.tuer(A);
+    m.ouvrir(A);
+    assert!(m.apps[A].coffre.is_empty() && m.apps[A].disque.is_empty());
+    assert_eq!(m.moteur(A).sortante(&ik(2)), None);
 }

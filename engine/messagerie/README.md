@@ -142,7 +142,7 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 **Règles d'une demande** (`src/regles.rs`, porté de `web/src/contacts/regles.ts`) : `decider` pour une identité
 (nouvelle, seconde, ignorée, déjà vue), sur les `IK` en octets ; mêmes cas que `regles.test.ts`.
 
-## Troisième tranche, parts 1 à 3 : conversations
+## Troisième tranche, parts 1 à 4 : conversations
 
 `src/conversations.rs` (`shhdrop_messagerie::conversations`), porté de `web/src/messagerie/conversations.ts`. Même
 forme que le transport, qu'elle tient : `Conversations::traiter(&Cx { t, maintenant, alea }, Evenement) -> Vec<Action>`
@@ -208,22 +208,49 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   abandonnée) : `S_conv` retiré du coffre s'il est le sien, enregistrement effacé (`Action::Effacer`, répondue par
   `Range`), boîte lâchée. `Conversations::sortante(ik)` (`EnAttente`, `Abandonnee` depuis l'ouverture) et
   `avec(ik)`.
+- **Messages d'appel** (part 4) : `Evenement::SignalerAppel { ik, message }` (un `Message::Appel*` du salon) pour
+  un contact : chiffré comme un message, état rangé **avant** l'envoi (une clé de message ne sert qu'une fois),
+  puis trame volatile (`Volatil` du transport), jamais gardée ; `Erreur::PasMaintenant` s'il ne peut pas partir
+  (hors ligne, rattrapage, retour, pas acceptée) : l'app réessaie. Reçue (`Etape::Volatile`) d'un contact
+  seulement : état rangé, puis `Action::Appel { ik, message }` si c'est un message d'appel ; tout autre contenu, ou
+  un refus du moteur : rien (l'état rangé est relu). `Evenement::Relais { ik }` → `Action::Relais` (identifiants
+  du relais, `credential` secret de courte durée).
+- **Blocage** (part 4, conception du 24 décembre §7) : `Evenement::Bloquer { ik }`. Dans l'ordre : boîte et jeton
+  de lecture ajoutés à `blocages` (`Action::Blocages`, la liste entière, que l'app écrit dans l'enregistrement de
+  l'appareil ; réponse `BlocagesRanges`), `S_conv` retiré du coffre (plus de retour par le point), enregistrement
+  effacé, boîte lâchée, `FermerBoite` au serveur. Répondu dès que c'est gardé et effacé, même hors ligne. La
+  fermeture est redemandée après 1 s doublée jusqu'à 60 s sur une erreur passagère, et à chaque ouverture
+  (`Ouverture::blocages`) ; le blocage quitte la liste quand le serveur a répondu (fermée, déjà fermée ou
+  inconnue) **et** que l'enregistrement est effacé. Le contact et la liste des bloqués du coffre restent à l'app.
+- **Bloqué** (part 4) : `BoiteFermee` (à l'abonnement ou en direct) sur une boîte que nous n'avons pas bloquée :
+  `Action::Coffre { quoi: Bloque { ik, s_conv } }` (mention « Tu as été bloqué » à garder, `S_conv` retiré), puis
+  enregistrement effacé. Abonnement refusé d'une conversation acceptée : le point est lu une fois ; « boîte
+  inconnue » (purgée) : même fin ; la boîte existe encore (nos lecteurs ont été remplacés par un autre appareil du
+  compte) : rien n'est effacé, `Remise::RefuseBoite` comme avant.
+- **Demande ratée** (décision du 25 décembre 2026) : l'enregistrement est d'abord rangé `perdue`, puis le `S_conv`
+  retiré du coffre et l'enregistrement effacé ; si le coffre ne s'écrit pas, c'est rejoué à l'ouverture suivante.
 
 Limites de cette part, écrites ici :
 
-- une écriture du coffre ratée fait échouer l'opération (`Erreur::Coffre`) ; le retrait d'un `S_conv` après une
-  demande ratée n'est pas réessayé (sa réponse n'est pas attendue) ;
+- une écriture du coffre ratée fait échouer l'opération (`Erreur::Coffre`) ; elle est refaite à l'ouverture
+  suivante (mention « bloqué », retrait d'une demande ratée), sauf pour une demande ratée avant que son état soit
+  rangé (un `S_conv` sans enregistrement peut rester au coffre, jamais montré « en attente ») ;
+- une boîte purgée faute d'activité (430 jours) finit comme une boîte fermée : la mention dit « bloqué » ;
+- la liste `blocages` pas réécrite après la réponse du serveur : la fermeture est redemandée à l'ouverture
+  suivante (le serveur répond « fermée ») ;
+- une trame volatile reçue pendant un retour par le point attend la fin du retour dans la file de sa boîte ;
+- le « nettoyage pour nous deux » n'a pas de format : pas fait ;
 - l'enregistrement illisible d'une demande reste sur le disque (comme sur le site) ;
 - un `S_conv` du coffre dont la boîte n'est pas celle de l'enregistrement est traité comme absent (le site
   lancerait le retour sur l'autre boîte, dans la file de la première) ;
 - un message déjà remis au serveur, effacé par l'âge avant d'être lu, est renvoyé au retour de l'autre s'il est de
   l'époque courante ou de la précédente (les récents gardent les deux ; le site : la courante seule ; décision du
   24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
-- `Volatile` est répondu sans effet ; un envoi rejeté par le transport reste gardé.
+- un envoi rejeté par le transport reste gardé.
 
-Tests : `tests/conversations.rs`, 78 scénarios entre des appareils (deux comptes, et un second appareil du même
+Tests : `tests/conversations.rs`, 92 scénarios entre des appareils (deux comptes, et un second appareil du même
 compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
-rejoué reconnu, requêtes retenues, boîte neuve contre un jeton), qui fait échouer le test si un dépôt part sans
+rejoué reconnu, requêtes retenues, boîte neuve contre un jeton, trame volatile relayée, relais, boîte fermée), qui fait échouer le test si un dépôt part sans
 que son envoi soit sur le disque, si une boîte est créée sans son `S_conv` au coffre, ou si une demande est
 déposée sans son état rangé. 67 des 72 tests de `conversations.test.ts` sont repris sous leur nom (quelques-uns
 réunis), d'après leur titre et le comportement du site, pas ligne à ligne : 23 en part 1, 26 en part 2, 18 en
@@ -245,9 +272,7 @@ Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `mes
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
-   `conversations.test.ts`) : parts 1 à 3 faites (voir « Troisième tranche »). Reste :
-   - part 4 : trames volatiles des appels, puis blocage d'une identité (liste `blocages` dans l'enregistrement de
-     l'appareil, rejouée ; effets de `BoiteFermee` ; boîte inconnue après purge = conversation finie).
+   `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
 2. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
    QR, envoi et relève des demandes, décisions, KeyPackages. Événements nouveaux : réponses HTTP de l'annuaire.
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
@@ -255,10 +280,8 @@ Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `mes
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
-5. **Blocage d'une identité** (conception du 24 décembre §7, « Blocage, mise en œuvre ») : avec la part 4 de la
-   boîte d'envoi. « Tu as été bloqué » vient de `BoiteFermee` seul ; mention gardée par une action vers l'app tant
-   que le coffre privé n'est pas porté ; blocage hors ligne gardé dans l'état et rejoué. Le « nettoyage pour nous
-   deux » n'a pas encore de format.
+5. **Blocage, suite** : liste des bloqués et mention « Tu as été bloqué » dans le coffre privé (avec les coffres),
+   « nettoyage pour nous deux » (pas de format).
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
 repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,
