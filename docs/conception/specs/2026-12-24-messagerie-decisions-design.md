@@ -393,7 +393,7 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :
   - Même apparence et même question sur iOS et Android ; le geste est le vrai bouton que chaque téléphone permet
     (décision du propriétaire, 25 décembre, à la place des coups au dos pour tous).
-  - Android : appuis rapides sur un seul bouton de volume, haut ou bas, sans réglage du choix ; cinq appuis rapides ou plus
+  - Android : appuis rapides sur le bouton « volume bas » ; cinq appuis rapides ou plus
     (moins d'une demi-seconde entre deux ; décision du propriétaire, 25 décembre). Baisser vite le son peut donc afficher la question : sans gravité, rien ne s'efface sans « Confirmer ». Demande un service
     permanent, avec sa notification. À prouver : écran éteint, musique d'une autre app ; accord de Google Play si la voie
     de l'accessibilité est nécessaire.
