@@ -9,18 +9,21 @@ const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
 
 describe("clé de récupération", () => {
-  it("nouvelle clé : 16 octets aléatoires ; affichage en 7 groupes relu à l'identique, même en minuscules", async () => {
+  it("nouvelle clé : 16 octets aléatoires ; affichage en 8 groupes relu à l'identique, même en minuscules", async () => {
     const r = nouvelleCle();
     expect(r.length).toBe(16);
     expect(hex(r)).not.toBe(hex(nouvelleCle()));
     const t = await affichage(r);
-    expect(t.split("-").map((g) => g.length)).toEqual([4, 4, 4, 4, 4, 4, 3]);
+    expect(t.split("-").map((g) => g.length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4]);
     expect(await lire(t)).toEqual(r);
     expect(await lire(` ${t.toLowerCase()} `)).toEqual(r);
   });
 
   it("vecteurs : affichage, saisie tolérante ou erreur exacte, dérivées", async () => {
-    for (const c of V.cle_recup.texte) expect(await affichage(unhex(c.r))).toBe(c.affichage);
+    for (const c of V.cle_recup.texte) {
+      expect(await affichage(unhex(c.r))).toBe(c.affichage);
+      expect(hex(await lire(c.ancien)), c.label).toBe(c.r);
+    }
     for (const c of V.cle_recup.saisie) {
       const t = Buffer.from(c.entree_hex, "hex").toString("utf8");
       if (c.error) await expect(lire(t), c.label).rejects.toThrow(c.error);
@@ -32,18 +35,18 @@ describe("clé de récupération", () => {
     }
   });
 
-  it("groupe à vérifier : 1 à 7, tiré au hasard ; comparaison tolérante (minuscules, I/L/O, blancs)", () => {
+  it("groupe à vérifier : 1 à 8, tiré au hasard ; comparaison tolérante (minuscules, I/L/O, blancs)", () => {
     const vus = new Set<number>();
     for (let i = 0; i < 200; i++) vus.add(groupeAVerifier());
-    expect([...vus].sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    const t = "AB10-CDEF-GH01-JKMN-PQRS-TVWX-YZ*";
+    expect([...vus].sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const t = "AB10-CDEF-GH01-JKMN-PQRS-TVWX-YZ23-4567";
     expect(groupeJuste(t, 1, "ab10")).toBe(true);
     expect(groupeJuste(t, 1, "abIO")).toBe(true);
     expect(groupeJuste(t, 1, "AB L0")).toBe(true);
-    expect(groupeJuste(t, 7, "yz*")).toBe(true);
+    expect(groupeJuste(t, 8, "4567")).toBe(true);
     expect(groupeJuste(t, 1, "AB11")).toBe(false);
     expect(groupeJuste(t, 2, "AB10")).toBe(false);
-    expect(groupeJuste(t, 8, "")).toBe(false);
+    expect(groupeJuste(t, 9, "")).toBe(false);
   });
 
   it("fichier .txt : la clé et la phrase, rien d'autre", () => {

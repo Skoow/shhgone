@@ -1,6 +1,6 @@
 <script lang="ts">
   // Clé de récupération montrée une fois (conception du compte par passkey §3.1, écran 3 ; §3.5,
-  // nouvelle clé). Monté seulement avec __COMPTES__. Sept groupes en chasse fixe, « Copier »,
+  // nouvelle clé). Monté seulement avec __COMPTES__. Huit groupes en chasse fixe, « Copier »,
   // « Télécharger (.txt) » (fichier fait sur l'appareil : la clé, une phrase, le pseudo et le jour
   // depuis le 6 décembre, COMPTE-8 ; ni adresse du site), puis « Je l'ai notée ». Rien n'est envoyé ici. Demande du propriétaire
   // (25 novembre) : « Je l'ai notée » reste grisé (aria-disabled, focalisable) tant que ni
@@ -97,13 +97,13 @@
     border-radius: var(--r-lg);
     background: rgb(var(--fg-rgb) / 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2) var(--sp-3);
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-evenly;
+    gap: var(--sp-2);
     font-family: var(--font-mono);
-    font-size: 1.15rem;
+    font-size: clamp(1rem, 4.6vw, 1.15rem);
     letter-spacing: 0.06em;
-    overflow-wrap: anywhere;
   }
   .boutons {
     display: grid;

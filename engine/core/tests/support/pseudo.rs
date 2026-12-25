@@ -2,7 +2,9 @@
 //! (`compte-v3.json`). Les sorties attendues sont écrites à la main (relues).
 use super::hex;
 use serde_json::{Value, json};
-use shhdrop_core::compte::{PSEUDOS_RESERVES, pseudo_canon, pseudo_reserve, pseudo_valide};
+use shhdrop_core::compte::{
+    PSEUDOS_RESERVES, pseudo_canon, pseudo_nouveau, pseudo_reserve, pseudo_valide,
+};
 
 fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_else(|| panic!("texte attendu : {v}"))
@@ -109,7 +111,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         ("arabe", "علي".into(), P::Err("pseudo_caracteres")),
         ("devanagari", "हिन्दी".into(), P::Err("pseudo_caracteres")),
         ("chiffres_seuls", "42".into(), P::Id("42")),
-        // Séparateurs `-` et `_` (D42-47, 1er décembre) : entre deux lettres ou chiffres ; ils
+        // `_` partout sauf en premier ; `-` seulement dans un pseudo déjà pris (D42-159) ; ils
         // disparaissent de p_canon (« Jean-Luc », « jean_luc » et « JeanLuc » : un seul pseudo).
         (
             "tiret",
@@ -136,16 +138,23 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
             "-abc".into(),
             P::Err("pseudo_caracteres"),
         ),
-        ("separateur_fin", "abc_".into(), P::Err("pseudo_caracteres")),
+        ("souligne_debut", "_abc".into(), P::Err("pseudo_caracteres")),
+        ("separateur_fin", "abc_".into(), P::Ok("abc_", "abc", false)),
+        (
+            "soulignes_doubles",
+            "a__b".into(),
+            P::Ok("a__b", "ab", false),
+        ),
+        ("une_seule_lettre", "a_".into(), P::Err("pseudo_longueur")),
         (
             "separateurs_doubles",
             "ab--cd".into(),
-            P::Err("pseudo_caracteres"),
+            P::Ok("ab--cd", "abcd", false),
         ),
         (
             "separateurs_mixtes",
             "a-_b".into(),
-            P::Err("pseudo_caracteres"),
+            P::Ok("a-_b", "ab", false),
         ),
         (
             "separateurs_seuls",
@@ -309,6 +318,7 @@ pub fn pseudo_json(entree: &str) -> Value {
                 "affiche_hex": hex(a.as_bytes()),
                 "p_canon_hex": hex(c.as_bytes()),
                 "reserve": pseudo_reserve(&c),
+                "nouveau": pseudo_nouveau(entree).is_ok(),
             })
         }
         Err(e) => json!({ "error": e.to_string() }),

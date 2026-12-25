@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { PSEUDO_MAX, PSEUDO_MIN, raisonPseudo, reglesPseudo } from "./regles-pseudo";
 
 const racine = new URL("../../../", import.meta.url);
-const vecteurs = JSON.parse(readFileSync(new URL("engine/vectors/compte-v3.json", racine), "utf8")) as { pseudo: { label: string; entree_hex: string; error?: string }[] };
+const vecteurs = JSON.parse(readFileSync(new URL("engine/vectors/compte-v3.json", racine), "utf8")) as { pseudo: { label: string; entree_hex: string; error?: string; nouveau?: boolean }[] };
 
 describe("règles du pseudo", () => {
   it("bornes : celles du moteur (PSEUDO_MIN, PSEUDO_MAX de texte.rs)", () => {
@@ -14,47 +14,48 @@ describe("règles du pseudo", () => {
     expect(rs).toContain(`pub const PSEUDO_MAX: usize = ${PSEUDO_MAX};`);
   });
 
-  it("vecteurs communs : une erreur du moteur est une règle non tenue ; un pseudo accepté tient les deux", () => {
+  it("vecteurs communs : une erreur du moteur est une règle non tenue ; un pseudo à choisir les tient toutes", () => {
     expect(vecteurs.pseudo.length).toBeGreaterThan(20);
     for (const c of vecteurs.pseudo) {
       const v = new TextDecoder().decode(Uint8Array.from(c.entree_hex.match(/../g) ?? [], (h) => parseInt(h, 16)));
       const r = reglesPseudo(v);
       if (c.error === "pseudo_longueur") expect(r.longueur, c.label).toBe(false);
       else if (c.error === "pseudo_caracteres") expect(r.caracteres, c.label).toBe(false);
-      else if (c.error === undefined) expect(r, c.label).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: true });
-      // Caractères : les deux lignes de la liste et la place des séparateurs à la fois.
-      expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux && r.separateur);
+      else if (!c.nouveau) expect(r.caracteres, c.label).toBe(false); // « - » : seulement un pseudo déjà pris
+      else expect(r, c.label).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: true });
+      // Caractères : les deux lignes de la liste et la place de _ à la fois.
+      expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux && r.debut);
     }
   });
 
   it("saisie en cours : vide, trop court, accent, trop long, valide", () => {
-    expect(reglesPseudo("")).toEqual({ lettres: false, speciaux: false, separateur: false, caracteres: false, longueur: false });
-    expect(reglesPseudo("a")).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: false });
-    expect(reglesPseudo("Léa")).toEqual({ lettres: false, speciaux: true, separateur: true, caracteres: false, longueur: true });
-    expect(reglesPseudo("a".repeat(25))).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: false });
-    expect(reglesPseudo("  Lea42 ")).toEqual({ lettres: true, speciaux: true, separateur: true, caracteres: true, longueur: true });
+    expect(reglesPseudo("")).toEqual({ lettres: false, speciaux: false, debut: false, caracteres: false, longueur: false });
+    expect(reglesPseudo("a")).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: false });
+    expect(reglesPseudo("Léa")).toEqual({ lettres: false, speciaux: true, debut: true, caracteres: false, longueur: true });
+    expect(reglesPseudo("a".repeat(25))).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: false });
+    expect(reglesPseudo("  Lea42 ")).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: true });
     // 8 décembre : une lettre ou un chiffre hors de A-Z a-z 0-9 fait passer la ligne 1 au rouge ;
-    // tout autre caractère que - et _ (espace, ponctuation, émoji), la ligne 2 ; la place des
-    // séparateurs (au bord ou doublés) n'est plus une ligne.
-    expect(reglesPseudo("Le_a-1")).toMatchObject({ lettres: true, speciaux: true, separateur: true });
+    // tout autre caractère que _ (espace, tiret, ponctuation, émoji), la ligne 2.
+    expect(reglesPseudo("Le__a1_")).toMatchObject({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: true });
+    expect(reglesPseudo("Le-a")).toMatchObject({ lettres: true, speciaux: false, caracteres: false });
+    expect(reglesPseudo("a_")).toMatchObject({ caracteres: true, longueur: false });
     expect(reglesPseudo("Le a")).toMatchObject({ lettres: true, speciaux: false });
     expect(reglesPseudo("Lea!")).toMatchObject({ lettres: true, speciaux: false });
     expect(reglesPseudo("abc.def")).toMatchObject({ lettres: true, speciaux: false });
     expect(reglesPseudo("<script>")).toMatchObject({ lettres: true, speciaux: false });
     expect(reglesPseudo("ab😀")).toMatchObject({ lettres: true, speciaux: false });
-    expect(reglesPseudo("_Lea")).toMatchObject({ lettres: true, speciaux: true, separateur: false, caracteres: false });
-    expect(reglesPseudo("Le--a")).toMatchObject({ lettres: true, speciaux: true, separateur: false });
-    expect(reglesPseudo("Léa_")).toMatchObject({ lettres: false, speciaux: true, separateur: false });
+    expect(reglesPseudo("_Lea")).toMatchObject({ lettres: true, speciaux: true, debut: false, caracteres: false });
+    expect(reglesPseudo("Léa_")).toMatchObject({ lettres: false, speciaux: true, debut: true });
     expect(reglesPseudo("Lea٣")).toMatchObject({ lettres: false });
   });
 
-  it("motif précis (2 décembre) : caractères, séparateur, longueur ; rien si vide ou valide ; d'accord avec les règles et les vecteurs", () => {
-    expect(["", "  ", "Lea42", "Le-a_1"].map(raisonPseudo)).toEqual([null, null, null, null]);
+  it("motif précis (2 décembre) : caractères, début, longueur ; rien si vide ou valide ; d'accord avec les règles et les vecteurs", () => {
+    expect(["", "  ", "Lea42", "Le_a_1_"].map(raisonPseudo)).toEqual([null, null, null, null]);
     expect(raisonPseudo("Léa")).toBe("caracteres");
     expect(raisonPseudo("Lea!")).toBe("caracteres");
-    expect(raisonPseudo("-Lea")).toBe("separateur");
-    expect(raisonPseudo("Lea_")).toBe("separateur");
-    expect(raisonPseudo("Le--a")).toBe("separateur");
+    expect(raisonPseudo("_Lea")).toBe("debut");
+    expect(raisonPseudo("Le-a")).toBe("caracteres");
+    expect(raisonPseudo("a_")).toBe("court");
     expect(raisonPseudo("a")).toBe("court");
     expect(raisonPseudo("a".repeat(25))).toBe("long");
     for (const c of vecteurs.pseudo) {

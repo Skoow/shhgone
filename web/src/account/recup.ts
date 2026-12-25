@@ -12,7 +12,7 @@ export function nouvelleCle(): Bytes {
   return crypto.getRandomValues(new Uint8Array(16));
 }
 
-/** Texte affiché : « XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXX ». */
+/** Texte affiché : 8 groupes de 4, « XXXX-…-XXXX ». */
 export const affichage = (r: Uint8Array): Promise<string> => cleRecupAffichage(r);
 
 /** R lue d'une saisie (minuscules, blancs, tirets, I/L/O tolérés) ; erreurs cle_recup_*. */
@@ -21,9 +21,9 @@ export const lire = (saisie: string): Promise<Bytes> => cleRecupLire(saisie);
 /** A_r, v_r, KEK_r ; l'appelant efface A_r et KEK_r après usage. */
 export const derivees = (r: Uint8Array) => cleRecupDerivees(r);
 
-/** Numéro (1 à 7) du groupe à retaper pour vérifier que la clé est notée (§3.1, écran 4). */
+/** Numéro (1 à 8) du groupe à retaper pour vérifier que la clé est notée (§3.1, écran 4). */
 export function groupeAVerifier(): number {
-  return 1 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 7);
+  return 1 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 8);
 }
 
 /** Même saisie tolérante que le moteur, pour un seul groupe : majuscules, sans blancs ni tirets, I/L → 1, O → 0. */
@@ -35,7 +35,7 @@ function normaliser(s: string): string {
     .replace(/O/g, "0");
 }
 
-/** Vrai si `saisie` est le groupe n° `k` (1 à 7) de la clé affichée. */
+/** Vrai si `saisie` est le groupe n° `k` (1 à 8) de la clé affichée. */
 export function groupeJuste(texte: string, k: number, saisie: string): boolean {
   const g = texte.split("-")[k - 1];
   return g !== undefined && normaliser(saisie) === g;

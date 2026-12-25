@@ -88,7 +88,7 @@ async function authentificateur(page: Page, prf: boolean): Promise<{ cdp: CDPSes
   return { cdp, id: authenticatorId };
 }
 
-/** Inscription par la page ; rend la clé de récupération affichée (« XXXX-…-XXX »). */
+/** Inscription par la page ; rend la clé de récupération affichée (« XXXX-…-XXXX »). */
 async function inscrire(page: Page, origin: string, pseudo: string): Promise<string> {
   await page.goto(origin + "/account/sign-up");
   await expect(titre(page, "Créer un compte")).toBeVisible();
@@ -98,7 +98,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<str
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-pas-encore]")).toHaveText("Le compte n'existe qu'après « Terminer ».");
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  expect(cle).toMatch(/^([0-9A-Z*~$=]{4}-){6}[0-9A-Z*~$=U]{3}$/);
+  expect(cle).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
   await bouton(page, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
   await bouton(page, "Je l\'ai notée").click();
   const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
@@ -220,7 +220,7 @@ test("regles_ne_bougent_pas", async ({ page, shh }) => {
     page.evaluate(() => [...document.querySelectorAll("[data-regle], form button[type=submit]")].map((e) => Math.round(e.getBoundingClientRect().top)));
   const avant = await positions();
   await expect(page.locator("[data-field-status=vide]")).toHaveCSS("box-shadow", "none");
-  for (const saisie of ["a", "-ab", "Léa", "A".repeat(25), "Lea"]) {
+  for (const saisie of ["a", "_ab", "Léa", "A".repeat(25), "Lea"]) {
     await champ(page, "Pseudo").fill(saisie);
     expect(await positions(), saisie).toEqual(avant);
   }
@@ -228,9 +228,9 @@ test("regles_ne_bougent_pas", async ({ page, shh }) => {
   await expect(page.locator("[data-regle=longueur]")).toHaveAttribute("data-etat", "ko");
   await expect(page.locator("[data-pseudo-err] .err-ic")).toHaveCount(0);
   await expect(page.locator("[data-pseudo-err] .sr-only")).toHaveText("2\u202fcaractères au moins"); // lecteurs d'écran seulement
-  await champ(page, "Pseudo").fill("-ab");
-  await expect(page.getByText("- et _ doivent être entre deux lettres ou chiffres")).toBeVisible();
-  await capture(page, "inscription-erreur-separateur");
+  await champ(page, "Pseudo").fill("_ab");
+  await expect(page.getByText("Commencez par une lettre ou un chiffre")).toBeVisible();
+  await capture(page, "inscription-erreur-debut");
 });
 
 test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal recopiée refusée ; rappel dû 6 mois après, bandeau, puis plus après vérification", async ({ page, shh, requetes, isMobile }) => {
@@ -304,7 +304,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(titre(p2, "Clé de récupération")).toBeVisible();
     await champ(p2, "Clé de récupération").fill("ABCD-EFGH");
     await bouton(p2, "Ouvrir").click();
-    await expect(p2.getByText("Il manque 19 caractères.")).toBeVisible(); // COMPTE-18
+    await expect(p2.getByText("Il manque 24 caractères.")).toBeVisible(); // COMPTE-18
     await champ(p2, "Clé de récupération").fill(cle.toLowerCase().replaceAll("-", " "));
     await bouton(p2, "Ouvrir").click();
     // Nouvel appareil (D42-119) : il attend l'accord du premier, resté connecté, qui accepte.

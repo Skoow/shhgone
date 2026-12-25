@@ -177,17 +177,17 @@ func TestCleJetonsVecteurs(t *testing.T) {
 	}
 }
 
-// Pseudos signés par EcrireEntree : exactement les pseudos de compte (A-Z, a-z, 0-9, « - », « _ »,
-// 2 à 24) ; tout autre (blancs, contrôles, inversion de sens, étiquettes, non ASCII dont le serveur
+// Pseudos signés par EcrireEntree : exactement les pseudos de compte (A-Z, a-z, 0-9, « _ », et « - » pour
+// les anciens, 2 à 24) ; tout autre (blancs, contrôles, inversion de sens, étiquettes, non ASCII dont le serveur
 // ne saurait pas vérifier la forme NFC) est refusé : le moteur n'a jamais à le refuser.
 func TestPseudosSignes(t *testing.T) {
-	for _, p := range []string{"lea", "Lea", "le-a", "Le_a2", "ab", "abcdefghijklmnopqrstuvwx"} {
+	for _, p := range []string{"lea", "Lea", "le-a", "Le_a2", "le--a", "lea_", "ab", "abcdefghijklmnopqrstuvwx"} {
 		if !compte.PseudoExactForme([]byte(p)) {
 			t.Errorf("%q refusé", p)
 		}
 	}
 	for _, p := range []string{"", "a", " lea", "lea ", "le a", "lea\n", "le\x00a", "le\u202ea", "lea\U000E0041",
-		"Chlo\u00e9", "Chloe\u0301", "abcdefghijklmnopqrstuvwxy", "-lea", "le--a", "\xff\xfe"} {
+		"Chlo\u00e9", "Chloe\u0301", "abcdefghijklmnopqrstuvwxy", "-lea", "_lea", "a_", "\xff\xfe"} {
 		if compte.PseudoExactForme([]byte(p)) {
 			t.Errorf("%q accepté", p)
 		}

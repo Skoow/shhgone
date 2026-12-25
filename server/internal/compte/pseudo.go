@@ -145,25 +145,31 @@ func (c Cles) EmpreintePseudo(pCanon []byte) ([32]byte, error) {
 	return empreinte(c.Pseudo[:], "pseudo", pCanon), nil
 }
 
-// PseudoExactForme : p a la forme d'un pseudo affiché valable (pseudo_valide du moteur, D42-47) :
-// 2 à 24 caractères A-Z, a-z, 0-9, « - » et « _ », un séparateur ni au début, ni à la fin, ni
-// deux à la suite. Pour un tel pseudo, la règle Unicode du moteur (NFC, invisibles, écritures,
-// émojis) n'a rien à retirer ni à refuser : le pseudo affiché est le pseudo reçu.
+// PseudoExactForme : p a la forme d'un pseudo affiché valable (pseudo_valide du moteur) : 2 à 24
+// caractères A-Z, a-z, 0-9, « _ » et « - », une lettre ou un chiffre en premier, deux au moins en
+// tout. Pour un tel pseudo, la règle Unicode du moteur (NFC, invisibles, écritures, émojis) n'a
+// rien à retirer ni à refuser : le pseudo affiché est le pseudo reçu.
 func PseudoExactForme(p []byte) bool {
-	if len(p) < pseudoCanonMin || len(p) > 24 {
+	if len(p) > 24 {
 		return false
 	}
-	sep := func(b byte) bool { return b == '-' || b == '_' }
+	alnums := 0
 	for i, b := range p {
 		alnum := (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
-		if !alnum && !sep(b) {
+		if !alnum && (i == 0 || b != '-' && b != '_') {
 			return false
 		}
-		if sep(b) && (i == 0 || i == len(p)-1 || sep(p[i-1])) {
-			return false
+		if alnum {
+			alnums++
 		}
 	}
-	return true
+	return alnums >= pseudoCanonMin
+}
+
+// PseudoChoisi : pCanon correspond à exact (CanonCorrespond) et exact peut être choisi maintenant
+// (pseudo_nouveau du moteur, D42-159) : sans « - », qui ne reste que dans des pseudos déjà pris.
+func PseudoChoisi(pCanon, exact []byte) bool {
+	return !bytes.Contains(exact, []byte("-")) && CanonCorrespond(pCanon, exact)
 }
 
 // CanonPseudo : forme canonique (pseudo_canon du moteur, engine/core/src/texte.rs) d'un pseudo

@@ -15,7 +15,7 @@
   // pris », ou le motif précis du refus (« Caractères non autorisés », « Trop court »…).
   // Sous la liste (16 décembre, audit visuel M1 ; sous le champ depuis le 2 décembre), une ligne
   // rouge avec une petite croix dit le problème que la liste ne dit pas déjà : « Ce pseudo n'est
-  // pas disponible », « - et _ doivent être entre deux lettres ou chiffres », refus du moteur.
+  // pas disponible », « Commencez par une lettre ou un chiffre », refus du moteur.
   // Caractères et longueur : la règle rouge suffit, la ligne n'est lue que par les lecteurs
   // d'écran. Sa place est gardée : rien ne bouge. Rien tant que le champ est vide, rien quand tout
   // va bien (la coche suffit). Région polie (aria-live), reliée au champ par aria-describedby ;
@@ -177,7 +177,7 @@
   <p class="sr-only" role="status" data-dispo data-pseudo-status>{libre && !shown ? t("account.pseudo.free") : statut === "plus_tard" ? t("account.pseudo.later") : ""}</p>
   <ul id="{uid}-regles" class="regles" aria-label={t("account.pseudo.rules")} data-pseudo-regles>
     <!-- Trois lignes (demande du propriétaire, 8 décembre) : lettres et chiffres, caractères
-         spéciaux permis, longueur. La place de - et _ (entre deux lettres ou chiffres) reste
+         spéciaux permis, longueur. _ en premier reste
          vérifiée, mais n'est dite que sous le champ, en rouge, quand elle n'est pas tenue. -->
     {@render regle(marque(regles.lettres), t("account.pseudo.rule.letters"), "lettres")}
     {@render regle(marque(regles.speciaux), t("account.pseudo.rule.special"), "speciaux")}

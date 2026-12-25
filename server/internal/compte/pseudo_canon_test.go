@@ -184,7 +184,7 @@ func TestCanonPseudo(t *testing.T) {
 	for _, c := range []struct{ in, out string }{
 		{"Lea", "lea"}, {"LEA", "lea"}, {"le-a", "lea"}, {"Le_a", "lea"},
 		{"B0b1", "bobl"}, {"Iris", "lrls"}, {"emma", "ernrna"}, {"MM", "rnrn"},
-		{"x-1-y", "xly"}, {"42", "42"}, {"ab", "ab"}, {strings.Repeat("z", 24), strings.Repeat("z", 24)},
+		{"x-1-y", "xly"}, {"ab-", "ab"}, {"a--b", "ab"}, {"a-_b", "ab"}, {"42", "42"}, {"ab", "ab"}, {strings.Repeat("z", 24), strings.Repeat("z", 24)},
 		{strings.Repeat("m", 24), strings.Repeat("rn", 24)},
 	} {
 		got, ok := CanonPseudo([]byte(c.in))
@@ -195,7 +195,7 @@ func TestCanonPseudo(t *testing.T) {
 			t.Errorf("CanonCorrespond(%q, %q)", c.out, c.in)
 		}
 	}
-	for _, in := range []string{"", "a", "-ab", "ab-", "a--b", "a-_b", "lé", "a b", strings.Repeat("a", 25), "a.b", "Ａb"} {
+	for _, in := range []string{"", "a", "-ab", "_ab", "a_", "a-", "lé", "a b", strings.Repeat("a", 25), "a.b", "Ａb"} {
 		if _, ok := CanonPseudo([]byte(in)); ok {
 			t.Errorf("CanonPseudo(%q) accepté", in)
 		}
@@ -204,6 +204,15 @@ func TestCanonPseudo(t *testing.T) {
 	for _, c := range [][2]string{{"libre", "admin"}, {"admin", "admin"}, {"emma", "emma"}, {"Lea", "Lea"}, {"lea ", "lea"}, {"", "lea"}} {
 		if CanonCorrespond([]byte(c[0]), []byte(c[1])) {
 			t.Errorf("CanonCorrespond(%q, %q) accepté", c[0], c[1])
+		}
+	}
+}
+
+// PseudoChoisi : la règle « nouveau » des vecteurs (pseudo_nouveau du moteur, D42-159).
+func TestPseudoChoisi(t *testing.T) {
+	for _, c := range [][3]string{{"lea", "Le_a", "oui"}, {"lea", "lea__", "oui"}, {"lea", "Le-a", ""}, {"lea", "_lea", ""}, {"bob", "Lea", ""}} {
+		if got := PseudoChoisi([]byte(c[0]), []byte(c[1])); got != (c[2] == "oui") {
+			t.Errorf("PseudoChoisi(%q, %q) = %v", c[0], c[1], got)
 		}
 	}
 }

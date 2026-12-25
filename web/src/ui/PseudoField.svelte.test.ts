@@ -61,11 +61,11 @@ describe("PseudoField", () => {
     const regles = [...document.querySelectorAll("[data-pseudo-regles] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim());
     // Liste découpée (2 décembre, D42-65) : lettres et chiffres, longueur, majuscules et
     // minuscules avec les caractères spéciaux, puis l'information.
-    // Trois lignes (8 décembre), dans cet ordre ; la place de - et _ n'est plus listée.
+    // Trois lignes (8 décembre), dans cet ordre ; _ en premier n'est pas une ligne.
     expect(regles[0]).toContain("Lettres majuscules et minuscules, chiffres");
-    expect(regles[1]).toContain("Caractères spéciaux : - et _");
+    expect(regles[1]).toContain("Caractère spécial : _, sauf en premier");
     expect(regles[2]).toContain("De 2 à 24 caractères");
-    expect(document.body.textContent).not.toContain("entre deux lettres ou chiffres");
+    expect(document.body.textContent).not.toContain("Commencez par une lettre");
     expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. Vu par les membres de vos discussions. Corrections libres jusqu'à la fin du lendemain de l'inscription (minuit UTC), puis 3 changements sur 12 mois au plus.");
     // Règle du pseudo (réponses finales du 6 décembre, n° 4) : jamais « 24 h ».
     expect(regles[3]).not.toMatch(/24\s*h/u);
@@ -83,12 +83,12 @@ describe("PseudoField", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     type(input, "Lé");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ko", "ok", "ok"]);
-    // Séparateur mal placé : les trois lignes tenues, mais la ligne rouge sous le champ le dit.
-    type(input, "Le-");
+    // _ en premier : les trois lignes tenues, mais la ligne rouge sous le champ le dit.
+    type(input, "_Le");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
-    expect(ligne()).toBe("- et _ doivent être entre deux lettres ou chiffres");
+    expect(ligne()).toBe("Commencez par une lettre ou un chiffre");
     expect(carre()).toBe("ko");
-    // Un caractère spécial autre que - et _ fait passer la ligne 2 au rouge, pas la ligne 1.
+    // Un caractère spécial autre que _ fait passer la ligne 2 au rouge, pas la ligne 1.
     type(input, "Le!a");
     expect([regle("lettres"), regle("speciaux")]).toEqual(["ok", "ko"]);
     await settle(1000);
@@ -145,12 +145,12 @@ describe("PseudoField", () => {
   it("forme refusée : motif précis dans la bulle et pour les lecteurs d'écran ; à l'écran, seulement s'il n'est pas déjà dans la liste ; rien tant que le champ est vide", async () => {
     const { input, v } = show(async () => "libre");
     const cas: [string, string, string, boolean][] = [
-      ["Lea!", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés", false],
-      ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés", false],
+      ["Lea!", "Caractères non autorisés\u202f: seulement A-Z, 0-9\u00a0et\u00a0_", "Caractères non autorisés", false],
+      ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9\u00a0et\u00a0_", "Caractères non autorisés", false],
       ["L", "2\u202fcaractères au moins", "Trop court", false],
       ["A".repeat(25), "24\u202fcaractères au plus", "Trop long", false],
-      ["-Lea", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé", true],
-      ["Le__a", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé", true],
+      ["_Lea", "Commencez par une lettre ou un chiffre", "Pas de _ en premier", true],
+      ["__a", "Commencez par une lettre ou un chiffre", "Pas de _ en premier", true],
     ];
     for (const [saisie, msg, court, montre] of cas) {
       type(input, saisie);
@@ -173,10 +173,10 @@ describe("PseudoField", () => {
     await settle(400);
     expect(ligne()).toBe("This username is not available");
     expect(bulle()).toEqual({ nom: "Not available", texte: "Not available" });
-    type(input, "Le--a");
-    expect(vue()).toBe("- and _ must be between two letters or digits");
+    type(input, "_Lea");
+    expect(vue()).toBe("Start with a letter or a digit");
     type(input, "Lea!");
-    expect(ligne()).toBe("Characters not allowed: only A-Z, 0-9, -\u00a0and\u00a0_");
+    expect(ligne()).toBe("Characters not allowed: only A-Z, 0-9\u00a0and\u00a0_");
     type(input, "Leo");
     await settle(400);
     expect(bulle()).toEqual({ nom: "Available", texte: "Available" });

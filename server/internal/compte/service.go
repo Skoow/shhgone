@@ -261,7 +261,7 @@ func nulle(b []byte) any {
 // SHH_COMPTES_MAX : ErrBusy.
 func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, o OptionsSession, now time.Time) ([32]byte, error) {
 	if !o.valide() || !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) ||
-		!CanonCorrespond(nc.PCanon, nc.PExact) {
+		!PseudoChoisi(nc.PCanon, nc.PExact) {
 		return [32]byte{}, ErrRequete
 	}
 	pe, err := s.empreintePseudo(nc.PCanon)
@@ -440,7 +440,7 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
 	// Requête mal formée (p_canon vide ou qui n'est pas celui du pseudo) : refusée sans être
 	// comptée.
-	if !CanonCorrespond(pCanon, exact) {
+	if !PseudoChoisi(pCanon, exact) {
 		return false, ErrRequete
 	}
 	now := s.now()
@@ -480,7 +480,7 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 // PseudoVerifier : pseudo/verifier avec une session, 300 par heure et par compte. Le pseudo du
 // compte lui-même n'est pas « libre ».
 func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error) {
-	if !CanonCorrespond(pCanon, exact) {
+	if !PseudoChoisi(pCanon, exact) {
 		return false, ErrRequete
 	}
 	now := s.now()
@@ -537,7 +537,7 @@ func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1
 // d'un banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
-	if !CanonCorrespond(pCanon, exact) {
+	if !PseudoChoisi(pCanon, exact) {
 		return ErrRequete
 	}
 	pe, err := s.empreintePseudo(pCanon)

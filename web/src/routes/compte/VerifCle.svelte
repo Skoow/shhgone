@@ -1,6 +1,6 @@
 <script lang="ts">
   // Vérification de la clé notée (conception du compte par passkey §3.1, écran 4) : un groupe tiré
-  // au hasard parmi les 7 (4 caractères, 3 pour le dernier), comparé sur l'appareil, saisie
+  // au hasard parmi les 8 (4 caractères), comparé sur l'appareil, saisie
   // tolérante (minuscules, I/L/O). « Revoir la clé » revient à l'écran précédent. Monté seulement
   // avec __COMPTES__.
   import { tick } from "svelte";

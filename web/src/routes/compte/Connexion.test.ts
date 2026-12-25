@@ -300,7 +300,7 @@ describe("récupération par la clé", () => {
     await monter(Recuperation);
     saisir("Clé de récupération", "x");
     await presser("Ouvrir");
-    expect(erreurDe("Clé de récupération")).toBe("Il manque 26\u202fcaractères."); // COMPTE-18
+    expect(erreurDe("Clé de récupération")).toBe("Il manque 31\u202fcaractères."); // COMPTE-18
     await presser("Ouvrir");
     await presser("Plus tard");
     expect(C.ajouterPasskey).not.toHaveBeenCalled();

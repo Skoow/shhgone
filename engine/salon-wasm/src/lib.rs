@@ -884,6 +884,12 @@ pub fn pseudo_valide(s: &str) -> R<String> {
     shhdrop_core::texte::pseudo_valide(s).map_err(erreur_pseudo)
 }
 
+/// `pseudoValide` pour un pseudo de compte choisi maintenant : sans `-` (D42-159).
+#[wasm_bindgen(js_name = pseudoNouveau)]
+pub fn pseudo_nouveau(s: &str) -> R<String> {
+    shhdrop_core::texte::pseudo_nouveau(s).map_err(erreur_pseudo)
+}
+
 /// Pseudonyme de SALON (accents latins permis, n° 27 du 6 décembre) : même règle que
 /// `verifierPseudo`, avec l'erreur détaillée de `pseudoValide`.
 #[wasm_bindgen(js_name = pseudoSalonValide)]

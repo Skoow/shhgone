@@ -50,6 +50,13 @@ async function aesOpen(key: Uint8Array, ad: Uint8Array, sealed: Uint8Array): Pro
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(0, 12), additionalData: ad as Uint8Array<ArrayBuffer> }, k, sealed.slice(12)));
 }
 
+/** Les 32 derniers bits d'un texte de 32 caractères de base32 (contrôle de la clé). */
+const fin4 = (t: string) => {
+  let n = 0n;
+  for (const c of t) n = (n << 5n) | BigInt(V.constants.recup.alphabet.indexOf(c));
+  return Buffer.from((n & 0xffffffffn).toString(16).padStart(8, "0"), "hex");
+};
+
 describe("compte-v3.json : rejoué par le moteur WebAssembly et WebCrypto", () => {
   it("constants : E_prf du moteur, E_prf et sel_prf recalculés par node:crypto", () => {
     const c = V.constants;
@@ -84,13 +91,15 @@ describe("compte-v3.json : rejoué par le moteur WebAssembly et WebCrypto", () =
     }
   });
 
-  it("cle_recup.texte : affichage du moteur, groupes 4 × 6 + 3", () => {
+  it("cle_recup.texte : affichage du moteur, 8 groupes de 4 ; ancien texte (27 caractères) toujours lu", () => {
     for (const c of V.cle_recup.texte) {
       const a = W.cleRecupAffichage(unhex(c.r));
       expect(a, c.label).toBe(c.affichage);
-      expect(a.split("-").map((g: string) => g.length)).toEqual([4, 4, 4, 4, 4, 4, 3]);
+      expect(a.split("-").map((g: string) => g.length)).toEqual([4, 4, 4, 4, 4, 4, 4, 4]);
       expect(a.replaceAll("-", "")).toBe(c.texte);
       expect(hex(W.cleRecupLire(utf8(c.texte))), c.label).toBe(c.r);
+      expect(hex(W.cleRecupLire(utf8(c.ancien))), c.label).toBe(c.r);
+      expect(Buffer.from(sha(cat(utf8(V.constants.etiquettes.recup_controle), unhex(c.r))), "hex").subarray(0, 4), c.label).toEqual(fin4(c.texte));
     }
   });
 
@@ -174,10 +183,10 @@ describe("compte-v3.json : rejoué par le moteur WebAssembly et WebCrypto", () =
       const got = out(() => {
         const a = S.pseudoValide(text(c.entree_hex));
         const p = S.cleUnicite(a);
-        return { affiche_hex: hex(utf8(a)), p_canon_hex: hex(utf8(p)), reserve: S.pseudoReserve(p) };
+        return { affiche_hex: hex(utf8(a)), p_canon_hex: hex(utf8(p)), reserve: S.pseudoReserve(p), nouveau: !("error" in out(() => S.pseudoNouveau(a))) };
       });
       if (c.error) expect(got, c.label).toEqual({ error: c.error });
-      else expect(got, c.label).toEqual({ ok: { affiche_hex: c.affiche_hex, p_canon_hex: c.p_canon_hex, reserve: c.reserve } });
+      else expect(got, c.label).toEqual({ ok: { affiche_hex: c.affiche_hex, p_canon_hex: c.p_canon_hex, reserve: c.reserve, nouveau: c.nouveau } });
     }
   });
 });

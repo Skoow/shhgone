@@ -73,7 +73,7 @@ pub enum Error {
     PseudoCaracteres,
     /// Nom du partage de plus de `manifest::TITLE_MAX` points de code après nettoyage.
     TitreTropLong,
-    /// Clé de récupération : pas exactement 27 caractères une fois blancs et tirets retirés.
+    /// Clé de récupération : ni 32 ni 27 (ancienne clé) caractères une fois blancs et tirets retirés.
     CleRecupLongueur,
     /// Clé de récupération : caractère hors de l'alphabet de Crockford (ou hors des symboles de
     /// contrôle en dernière position).

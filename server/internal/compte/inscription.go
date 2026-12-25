@@ -116,7 +116,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(f.Env), bytes.Clone(f.CredEtiquette)
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400.
-	if !CanonCorrespond(nc.PCanon, nc.PExact) {
+	if !PseudoChoisi(nc.PCanon, nc.PExact) {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}
 	pe, err := s.empreintePseudo(nc.PCanon)

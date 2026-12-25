@@ -20,9 +20,9 @@ mod support;
 use serde_json::{Map, Value, json};
 use shhdrop_core::Error;
 use shhdrop_core::compte::{
-    CRED_ID_MAX, CleRecup, ENVELOPPE_LEN, PSEUDOS_RESERVES, RECUP_LEN, RECUP_TEXTE_LEN,
-    ad_enveloppe_prf, ad_enveloppe_recup, cle_appareil, cle_prive, cle_profil, entree_prf, kek_prf,
-    pseudo_canon, pseudo_reserve, sel_prf,
+    CRED_ID_MAX, CleRecup, ENVELOPPE_LEN, PSEUDOS_RESERVES, RECUP_ANCIEN_LEN, RECUP_LEN,
+    RECUP_TEXTE_LEN, ad_enveloppe_prf, ad_enveloppe_recup, cle_appareil, cle_prive, cle_profil,
+    entree_prf, kek_prf, pseudo_canon, pseudo_reserve, sel_prf,
 };
 use shhdrop_core::kdf::{hkdf, sha256};
 use shhdrop_core::platform::Key;
@@ -89,6 +89,7 @@ fn constants() -> Value {
         "etiquettes": {
             "entree_prf": "shhdrop/v3/compte/prf/1",
             "kek_prf": "shhdrop/v3/compte/enveloppe/prf",
+            "recup_controle": "shhdrop/v3/compte/recup/controle",
             "a_r": "shhdrop/v3/compte/recup/acces",
             "kek_r": "shhdrop/v3/compte/recup/enveloppe",
             "k_prive": "shhdrop/v2/compte/blob",
@@ -98,9 +99,10 @@ fn constants() -> Value {
         "recup": {
             "octets": RECUP_LEN,
             "texte": RECUP_TEXTE_LEN,
+            "ancien": RECUP_ANCIEN_LEN,
             "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
-            "controle": "0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U",
-            "groupes": [4, 4, 4, 4, 4, 4, 3],
+            "ancien_controle": "0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U",
+            "groupes": [4, 4, 4, 4, 4, 4, 4, 4],
         },
         "paliers": [4096, 16384, 65536, 262144],
         "pseudo": { "min": 2, "max": 24 },
@@ -149,23 +151,67 @@ fn section_enveloppe_prf() -> Value {
 
 // ------------------------------------------------------------------------- cle_recup
 
-/// Textes de référence calculés par un programme indépendant (Python : entier gros-boutiste
-/// décalé de 2 bits, 26 chiffres de base 32, puis valeur mod 37) : (étiquette, R, texte).
-fn textes_de_reference() -> Vec<(&'static str, [u8; 16], &'static str)> {
+/// Textes de référence calculés par un programme indépendant (Python : entier gros-boutiste de R
+/// et de ses 4 octets de contrôle, 32 chiffres de base 32 ; ancien texte : R décalé de 2 bits,
+/// 26 chiffres, puis valeur mod 37) : (étiquette, R, texte, ancien texte).
+fn textes_de_reference() -> Vec<(&'static str, [u8; 16], &'static str, &'static str)> {
     let v = |n: u128| n.to_be_bytes();
     vec![
-        ("zeros", [0; 16], "000000000000000000000000000"),
-        ("uns", [0xff; 16], "ZZZZZZZZZZZZZZZZZZZZZZZZZW*"),
+        (
+            "zeros",
+            [0; 16],
+            "00000000000000000000000003QTPZG0",
+            "000000000000000000000000000",
+        ),
+        (
+            "uns",
+            [0xff; 16],
+            "ZZZZZZZZZZZZZZZZZZZZZZZZZZDYEND7",
+            "ZZZZZZZZZZZZZZZZZZZZZZZZZW*",
+        ),
         (
             "suite",
             core::array::from_fn(|i| i as u8),
+            "000G40R40M30E209185GR38E1YG55RZS",
             "000G40R40M30E209185GR38E1W6",
         ),
-        ("controle_32", v(32), "00000000000000000000000040*"),
-        ("controle_36", v(36), "0000000000000000000000004GU"),
-        ("e", derive("recup/e"), "ESW6BDM8Q170680XT8PFF47JVWP"),
-        ("h", derive("recup/h"), "F8YV5G0B67HXAFD1VQRQYVME9C~"),
+        (
+            "controle_32",
+            v(32),
+            "00000000000000000000000042W74YVD",
+            "00000000000000000000000040*",
+        ),
+        (
+            "controle_36",
+            v(36),
+            "0000000000000000000000004H7431M6",
+            "0000000000000000000000004GU",
+        ),
+        (
+            "e",
+            derive("recup/e"),
+            "ESW6BDM8Q170680XT8PFF47JVWKBEPCF",
+            "ESW6BDM8Q170680XT8PFF47JVWP",
+        ),
+        (
+            "h",
+            derive("recup/h"),
+            "F8YV5G0B67HXAFD1VQRQYVME9E6XB9P5",
+            "F8YV5G0B67HXAFD1VQRQYVME9C~",
+        ),
     ]
+}
+
+/// Ancien texte (27 caractères) : le moteur ne l'écrit plus, il le lit toujours.
+fn ancien_texte(r: &[u8; 16]) -> String {
+    const A: &[u8; 37] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
+    let n = u128::from_be_bytes(*r);
+    let mut t: String = (0..25)
+        .map(|i| A[((n >> (123 - 5 * i)) & 31) as usize] as char)
+        .collect();
+    t.push(A[((n & 7) << 2) as usize] as char);
+    t.push(A[(n % 37) as usize] as char);
+    t
 }
 
 /// Clés de la section `texte` : références, puis une valeur pour chaque symbole de contrôle
@@ -173,7 +219,7 @@ fn textes_de_reference() -> Vec<(&'static str, [u8; 16], &'static str)> {
 fn cles_texte() -> Vec<(String, [u8; 16])> {
     let mut v: Vec<(String, [u8; 16])> = textes_de_reference()
         .into_iter()
-        .map(|(l, r, _)| (l.to_string(), r))
+        .map(|(l, r, ..)| (l.to_string(), r))
         .collect();
     for n in 33u128..=35 {
         v.push((format!("controle_{n}"), n.to_be_bytes()));
@@ -191,13 +237,14 @@ fn section_texte() -> Value {
         .map(|(label, r)| {
             let k = recup(r);
             let t = k.texte();
-            if let Some((_, _, want)) = refs.iter().find(|x| x.0 == label) {
+            let ancien = ancien_texte(&r);
+            if let Some((_, _, want, avant)) = refs.iter().find(|x| x.0 == label) {
                 assert_eq!(t.as_str(), *want, "{label}");
+                assert_eq!(ancien, *avant, "{label}");
             }
-            let controle = r.iter().fold(0u32, |a, &b| (a * 256 + b as u32) % 37);
             json!({
                 "label": label, "r": hex(&r), "texte": t.as_str(),
-                "affichage": k.affichage().as_str(), "controle": controle,
+                "affichage": k.affichage().as_str(), "ancien": ancien,
             })
         })
         .collect()
@@ -220,12 +267,37 @@ fn cas_saisie() -> Vec<(&'static str, String, Sa)> {
         x[i] = c.into();
         x.concat()
     };
+    // Texte d'aujourd'hui de la même clé.
+    let n = "ESW6BDM8Q170680XT8PFF47JVWKBEPCF";
+    let ng = "ESW6-BDM8-Q170-680X-T8PF-F47J-VWKB-EPCF";
+    let nr = |i: usize, c: &str| format!("{}{c}{}", &n[..i], &n[i + 1..]);
     let (lon, car, ctl) = (
         "cle_recup_longueur",
         "cle_recup_caractere",
         "cle_recup_controle",
     );
     vec![
+        ("n_exacte", n.into(), Cle("e")),
+        ("n_groupee", ng.into(), Cle("e")),
+        (
+            "n_minuscules",
+            format!(" {}\n", ng.to_lowercase()),
+            Cle("e"),
+        ),
+        ("n_espaces", ng.replace('-', " "), Cle("e")),
+        (
+            "n_tiret_demi_cadratin",
+            ng.replace('-', "\u{2013}"),
+            Cle("e"),
+        ),
+        ("n_i_l_o", n.replace('1', "l").replace('0', "o"), Cle("e")),
+        ("n_trente_et_un", n[..31].into(), Err(lon)),
+        ("n_trente_trois", format!("{n}0"), Err(lon)),
+        ("n_u", nr(31, "U"), Err(car)),
+        ("n_etoile", nr(31, "*"), Err(car)),
+        ("n_substitution", nr(3, "Z"), Err(ctl)),
+        ("n_controle_faux", nr(31, "Z"), Err(ctl)),
+        ("n_transposition", format!("SE{}", &n[2..]), Err(ctl)),
         ("exacte", t.into(), Cle("e")),
         ("groupee", g.into(), Cle("e")),
         ("minuscules", g.to_lowercase(), Cle("e")),
@@ -533,7 +605,8 @@ fn vecteurs_constantes() {
     let sel = sha256(&[b"WebAuthn PRF\0".as_slice(), &e].concat());
     assert_eq!(hex(&sel), s(&c["sel_prf"]));
     assert_eq!(c["enveloppe_len"], 12 + 32 + 16);
-    assert_eq!(c["recup"]["texte"], 27);
+    assert_eq!(c["recup"]["texte"], 32);
+    assert_eq!(c["recup"]["ancien"], 27);
     assert_eq!(
         c["recup"]["groupes"]
             .as_array()
@@ -541,7 +614,7 @@ fn vecteurs_constantes() {
             .iter()
             .map(|x| x.as_u64().unwrap())
             .sum::<u64>(),
-        27
+        32
     );
     for r in c["reserves"].as_array().unwrap() {
         assert!(pseudo_reserve(&utf8_hex(&r["p_canon_hex"])), "{}", r["mot"]);
@@ -608,29 +681,28 @@ fn vecteurs_cle_recup_texte() {
         let t = s(&c["texte"]);
         assert_eq!(k.texte().as_str(), t, "{}", c["label"]);
         assert_eq!(k.affichage().as_str(), s(&c["affichage"]), "{}", c["label"]);
-        // Formule écrite à part : entier gros-boutiste décalé de 2 bits, 26 chiffres de base 32,
-        // puis le symbole de contrôle de la valeur mod 37.
-        const A: &[u8; 37] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
-        let n = u128::from_be_bytes(r);
-        let x = n << 2;
-        let mut want: String = (0..26)
-            .map(|i| A[((x >> (5 * (25 - i))) & 31) as usize] as char)
+        // Formule écrite à part : 160 bits (R, puis 4 octets de contrôle), 5 par 5.
+        let h = sha256(&[b"shhdrop/v3/compte/recup/controle".as_slice(), &r].concat());
+        let bits: Vec<u8> = r
+            .iter()
+            .chain(&h[..4])
+            .flat_map(|b| (0..8).rev().map(move |i| (b >> i) & 1))
             .collect();
-        // Le décalage de 2 bits perd les 2 bits de tête d'un u128 : le premier chiffre est refait
-        // à partir des 5 bits de tête (3 + 2 bits de la suite).
-        want.replace_range(0..1, &(A[(n >> 123) as usize] as char).to_string());
-        want.push(A[(n % 37) as usize] as char);
+        let want: String = bits
+            .chunks(5)
+            .map(|x| x.iter().fold(0usize, |a, &b| a * 2 + usize::from(b)))
+            .map(|i| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ"[i] as char)
+            .collect();
         assert_eq!(t, want, "{}", c["label"]);
-        assert_eq!(c["controle"].as_u64(), Some((n % 37) as u64));
+        let ancien = s(&c["ancien"]);
+        assert_eq!(ancien, ancien_texte(&r), "{}", c["label"]);
+        assert_eq!(CleRecup::lire(ancien).unwrap().octets(), &r);
         let groupes: Vec<&str> = s(&c["affichage"]).split('-').collect();
-        assert_eq!(
-            groupes.iter().map(|g| g.len()).collect::<Vec<_>>(),
-            [4, 4, 4, 4, 4, 4, 3]
-        );
+        assert!(groupes.len() == 8 && groupes.iter().all(|g| g.len() == 4));
         assert_eq!(groupes.concat(), t);
-        symboles.insert(t.chars().last().unwrap());
+        symboles.insert(ancien.chars().last().unwrap());
     }
-    // Chaque symbole de contrôle propre (32 à 36) apparaît au moins une fois.
+    // Chaque ancien symbole de contrôle propre (32 à 36) apparaît au moins une fois.
     for x in ['*', '~', '$', '=', 'U'] {
         assert!(symboles.contains(&x), "{x}");
     }
@@ -770,9 +842,10 @@ fn cle_recup_aller_retour() {
                 .octets(),
             &r
         );
+        assert_eq!(CleRecup::lire(&ancien_texte(&r)).unwrap().octets(), &r);
         assert_eq!(k.texte().len(), RECUP_TEXTE_LEN);
         assert!(
-            k.texte()[..26]
+            k.texte()
                 .bytes()
                 .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
         );
@@ -789,7 +862,22 @@ fn cle_recup_fautes_de_frappe_detectees() {
     for _ in 0..40 {
         let mut r = [0u8; 16];
         rng(&mut r).unwrap();
-        let t: Vec<u8> = recup(r).texte().as_bytes().to_vec();
+        // Texte d'aujourd'hui : 4 octets de contrôle.
+        let n = recup(r).texte();
+        for i in 0..32 {
+            for &c in &A[..32] {
+                let mut x = n.as_bytes().to_vec();
+                x[i] = c;
+                let juste = CleRecup::lire(core::str::from_utf8(&x).unwrap()).is_ok();
+                assert_eq!(juste, x == n.as_bytes(), "position {i}, {}", c as char);
+            }
+            let mut x = n.as_bytes().to_vec();
+            x.swap(i, (i + 1) % 32);
+            let juste = CleRecup::lire(core::str::from_utf8(&x).unwrap()).is_ok();
+            assert_eq!(juste, x == n.as_bytes(), "transposition {i}");
+        }
+        // Ancien texte : symbole mod 37.
+        let t = ancien_texte(&r).into_bytes();
         for i in 0..27 {
             for &c in A {
                 if c == t[i] {

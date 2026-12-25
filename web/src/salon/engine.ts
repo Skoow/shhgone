@@ -531,6 +531,8 @@ export type SalonEngine = {
    * moteur des partages, pour ne pas y mettre les tables Unicode de la règle.
    */
   pseudoValide(s: string): string;
+  /** `pseudoValide` pour un pseudo choisi maintenant : sans « - » (D42-159). */
+  pseudoNouveau(s: string): string;
   /** Vrai si `p_canon` (`cleUnicite`) est celui d'un pseudo réservé. */
   pseudoReserve(pCanon: string): boolean;
   /**
@@ -629,6 +631,7 @@ function moteur(g: number): SalonEngine {
     verifierPseudo: (s) => (texte(s), a(() => wasm.verifierPseudo(s))),
     cleUnicite: (s) => (texte(s), a(() => wasm.cleUnicite(s))),
     pseudoValide: (s) => (texte(s), a(() => wasm.pseudoValide(s))),
+    pseudoNouveau: (s) => (texte(s), a(() => wasm.pseudoNouveau(s))),
     pseudoReserve: (s) => (texte(s), a(() => wasm.pseudoReserve(s))),
     pseudoSalonValide: (s) => (texte(s), a(() => wasm.pseudoSalonValide(s))),
     pseudoSansAccents: (s) => (texte(s), a(() => wasm.pseudoSansAccents(s))),

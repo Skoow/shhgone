@@ -339,9 +339,11 @@ Maquette : `docs/conception/maquettes/ouverture/`.
 - **Création**, quatre étapes : âge et conditions (une seule case), nom de compte, clé de récupération, un groupe de la clé
   à retaper. Pas d'écran de contrôle du visage : la fenêtre du téléphone qui enregistre la passkey se pose sur l'écran du
   nom. Elle appartient à iOS ou à Android, l'app ne peut ni la supprimer ni la dessiner.
-- **Connexion et écran verrouillé** : Face ID se lance tout seul, sans bouton ; toucher le visage le relance. La clé de
-  récupération n'est proposée que si aucune passkey n'est trouvée.
-- **Échec de Face ID** : pas de bouton « Code de l'iPhone ». Toucher la photo relance ; au deuxième échec, le téléphone
+- **Connexion et écran verrouillé** : Face ID se lance tout seul, sans bouton ; toucher le visage le relance. Même
+  disposition sur les deux écrans : la photo du compte en rond, le petit visage Face ID dessous (pas de cadre autour de
+  la photo). À la connexion, le rond est une silhouette, puis la photo et le nom dès que la personne est reconnue. La clé
+  de récupération n'est proposée que si aucune passkey n'est trouvée.
+- **Échec de Face ID** : pas de bouton « Code de l'iPhone ». Toucher le visage relance ; au deuxième échec, le téléphone
   demande de lui-même son code, dans sa propre fenêtre.
 - **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
 - **« Changer de compte »** sur l'écran verrouillé : une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
@@ -355,9 +357,20 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   Limites : se déconnecter ne sert plus à effacer ses traces (supprimer les conversations ou l'app) ; app fermée, un message
   expiré reste sur le téléphone, chiffré et illisible, jusqu'à la prochaine ouverture ; un message que le serveur a cessé de
   garder pendant l'absence n'arrive pas.
-- **Clé de récupération en 8 groupes de 4 (proposé, à confirmer)** : deux lignes égales au lieu de 7 groupes dont un de 3.
-  32 caractères au lieu de 27, donc un peu plus d'aléa ; change le moteur, les vecteurs et le site. Une clé déjà notée
-  (27 caractères) doit rester acceptée.
+- **Clé de récupération en 8 groupes de 4** (dans le moteur, les vecteurs et le site le 25 décembre) : même secret de
+  16 octets, suivi de 4 octets de contrôle au lieu d'un symbole : 32 lettres et chiffres, jamais de `*~$=`. Rien ne change
+  pour le serveur ni pour les enveloppes. Une clé déjà notée (27 caractères) est toujours acceptée.
+- **Cas dessinés aussi** : passkey annulée (création et connexion), deuxième confirmation (téléphone sans PRF à la
+  création), clé bien écrite mais inconnue, attente de l'autre téléphone hors ligne (reprend seule). « Lire les
+  conditions » ouvre l'essentiel en cinq lignes ; le texte complet reste à écrire et à faire relire par un avocat.
+- **Supprimer l'app du téléphone** (question du propriétaire, 25 décembre). Pour soi : conversations, groupes, historique
+  d'appels et fichiers de ce téléphone disparaissent ; le compte reste, et se rouvre avec la passkey ou la clé de
+  récupération (contacts et profil reviennent, pas les conversations). Pour les autres : rien n'est effacé, car ni iOS ni
+  Android ne préviennent une app qu'on la supprime ; leurs copies partent à la fin de leur minuterie. Sur iOS, le
+  trousseau survit à la suppression : à la première ouverture après une installation, l'app efface ce qu'elle y trouve.
+  **Proposé, à valider** : « Tout effacer » dans l'app, à toucher avant de la supprimer, qui fait le « nettoyage pour nous
+  deux » (D42-146) dans toutes les discussions d'un coup et garde le compte. Limites : celles du §12, effacement chez
+  l'autre.
 
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
 

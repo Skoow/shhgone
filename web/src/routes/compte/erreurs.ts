@@ -43,8 +43,8 @@ export function codeDe(e: unknown): string {
 /** La personne a fermé la feuille de passkey : rien à dire. */
 export const annulee = (e: unknown): boolean => codeDe(e) === "annule";
 
-/** Caractères d'une clé de récupération (moteur : RECUP_TEXTE_LEN, sans blancs ni tirets). */
-const CLE_LEN = 27;
+/** Caractères d'une clé de récupération (moteur : RECUP_TEXTE_LEN, sans blancs ni tirets ; 27 pour une ancienne clé). */
+const CLE_LEN = 32;
 
 /**
  * `saisie` : la clé tapée, pour dire « vide » ou « il manque n caractères » plutôt que « mal

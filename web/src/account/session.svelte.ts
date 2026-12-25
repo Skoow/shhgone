@@ -64,7 +64,7 @@ export { estMobile } from "./device";
 export type { Parcours, ParcoursCreation };
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type PseudoMoteur = Pick<SalonEngine, "pseudoValide" | "cleUnicite" | "pseudoReserve">;
+type PseudoMoteur = Pick<SalonEngine, "pseudoValide" | "pseudoNouveau" | "cleUnicite" | "pseudoReserve">;
 
 type Deps = {
   net: Net;
@@ -607,15 +607,16 @@ async function ePrf(): Promise<Uint8Array> {
   return (ePrfCache ??= await deps.ePrf());
 }
 
-/** Pseudo affiché et p_canon ; réservé : Error("pseudo_reserve") ; règle du salon (§39.4). */
-function pseudoCanonDe(s: PseudoMoteur, p: string): { affiche: string; pCanon: string } {
-  const affiche = s.pseudoValide(p);
+/** Pseudo affiché et p_canon ; réservé : Error("pseudo_reserve"). `regle` : un pseudo de compte choisi maintenant, sinon « pseudoValide ». */
+type RegleDuPseudo = "pseudoNouveau" | "pseudoValide";
+function pseudoCanonDe(s: PseudoMoteur, p: string, regle: RegleDuPseudo = "pseudoNouveau"): { affiche: string; pCanon: string } {
+  const affiche = s[regle](p);
   const pCanon = s.cleUnicite(affiche);
   if (s.pseudoReserve(pCanon)) throw new Error("pseudo_reserve");
   return { affiche, pCanon };
 }
-async function pseudoCanon(p: string): Promise<{ affiche: string; pCanon: string }> {
-  return pseudoCanonDe(await salon(), p);
+async function pseudoCanon(p: string, regle?: RegleDuPseudo): Promise<{ affiche: string; pCanon: string }> {
+  return pseudoCanonDe(await salon(), p, regle);
 }
 
 // --- Saisie (écrans) ----------------------------------------------------------------------------
@@ -1386,14 +1387,14 @@ export async function pseudoLibre(p: string): Promise<boolean> {
 export async function pseudoLibreSalon(p: string): Promise<boolean> {
   let canon: string, affiche: string;
   try {
-    ({ pCanon: canon, affiche } = await pseudoCanon(p));
+    ({ pCanon: canon, affiche } = await pseudoCanon(p, "pseudoValide"));
   } catch (e) {
     if (e instanceof Error && e.message === "pseudo_reserve") return false;
     throw e;
   }
   const mien = ouverte ? account.profil?.pseudo : undefined;
   if (mien) {
-    const k = await pseudoCanon(mien).then((x) => x.pCanon, () => null);
+    const k = await pseudoCanon(mien, "pseudoValide").then((x) => x.pCanon, () => null);
     if (k === canon) return true;
   }
   try {

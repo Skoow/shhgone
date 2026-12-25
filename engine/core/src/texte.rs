@@ -6,9 +6,10 @@
 //! **Affichage** (`pseudo_valide`) : 1. NFC ; 2. retrait des contrôles, des inversions de sens et
 //! de tout `Default_Ignorable_Code_Point` (l'apostrophe typographique U+2019 devient `'`) ; 3. NFC ;
 //! 4. toute espace Unicode (`White_Space`) devient U+0020, regroupées et rognées ; 5. 2 à 24
-//! graphèmes (UAX #29) ; 6. seulement A-Z, a-z, 0-9, et les séparateurs `-` et `_` (décision du
-//! propriétaire du 1er décembre, D42-47) ni au début, ni à la fin, ni deux à la suite (ni accent,
-//! ni autre écriture, ni espace, ni autre signe).
+//! graphèmes (UAX #29) ; 6. seulement A-Z, a-z, 0-9, `_` et `-`, une lettre ou un chiffre en
+//! premier, deux au moins en tout (ni accent, ni autre écriture, ni espace, ni autre signe).
+//! **Pseudo choisi** (`pseudo_nouveau`, D42-159 du 25 décembre 2026) : la même règle sans `-`,
+//! qui ne reste que dans des pseudos déjà pris.
 //!
 //! **Forme canonique** (`pseudo_canon`, clé d'unicité) : NFKC, minuscules, squelette UTS #39
 //! (sosies : « А » cyrillique = « A », « 0 » = « o », « 1 » = « l », « m » = « rn »), minuscules,
@@ -22,11 +23,6 @@ use unicode_segmentation::UnicodeSegmentation;
 /// Graphèmes d'un pseudo, au moins et au plus.
 pub const PSEUDO_MIN: usize = 2;
 pub const PSEUDO_MAX: usize = 24;
-
-/// Séparateurs permis dans un pseudo, entre deux lettres ou chiffres (D42-47).
-fn est_separateur(c: char) -> bool {
-    c == '-' || c == '_'
-}
 
 /// Entrée brute au-delà de laquelle un pseudo est refusé sans l'examiner (24 graphèmes).
 const PSEUDO_BRUT_MAX: usize = 4096;
@@ -76,7 +72,8 @@ fn pseudo_nettoye(s: &str) -> String {
 }
 
 /// Pseudo nettoyé (affichage), ou `pseudo_longueur` (hors de 2 à 24 graphèmes) ou
-/// `pseudo_caracteres` (caractère refusé, séparateur mal placé). Ne dit pas s'il est réservé
+/// `pseudo_caracteres` (caractère refusé, ou pas de lettre ni de chiffre en premier). Accepte les
+/// pseudos déjà pris avec un `-` ; pour en choisir un : [`pseudo_nouveau`]. Ne dit pas s'il est réservé
 /// (`compte::pseudo_reserve`).
 /// Toute erreur nouvelle ici doit aussi être traduite par `erreur_pseudo` (engine/salon-wasm).
 pub fn pseudo_valide(s: &str) -> Result<String> {
@@ -88,19 +85,21 @@ pub fn pseudo_valide(s: &str) -> Result<String> {
     if !(PSEUDO_MIN..=PSEUDO_MAX).contains(&n) {
         return Err(Error::PseudoLongueur);
     }
-    if !p
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || est_separateur(c))
-    {
+    let alnum = |c: char| c.is_ascii_alphanumeric();
+    if !p.starts_with(alnum) || !p.chars().all(|c| alnum(c) || c == '_' || c == '-') {
         return Err(Error::PseudoCaracteres);
     }
-    // Séparateur ni au début, ni à la fin, ni deux à la suite (« -a », « a_ », « a--b », « a-_b »).
-    let b = p.as_bytes();
-    if b.first().is_some_and(|&c| est_separateur(c as char))
-        || b.last().is_some_and(|&c| est_separateur(c as char))
-        || b.windows(2)
-            .any(|w| est_separateur(w[0] as char) && est_separateur(w[1] as char))
-    {
+    // « a_ » : `_` ne compte pas dans la clé d'unicité, qui n'aurait qu'une lettre.
+    if p.chars().filter(|&c| alnum(c)).count() < PSEUDO_MIN {
+        return Err(Error::PseudoLongueur);
+    }
+    Ok(p)
+}
+
+/// [`pseudo_valide`] pour un pseudo choisi maintenant (création, changement) : sans `-`.
+pub fn pseudo_nouveau(s: &str) -> Result<String> {
+    let p = pseudo_valide(s)?;
+    if p.contains('-') {
         return Err(Error::PseudoCaracteres);
     }
     Ok(p)
@@ -133,7 +132,7 @@ pub fn sans_accents(p: &str) -> String {
 /// décomposer (NFD) en une lettre ASCII suivie d'accents U+0300 à U+036F seulement, et le pseudo
 /// sans ses accents doit suivre [`pseudo_valide`]. Rendu : la forme NFC, accents gardés. « ø »,
 /// « ß », « œ » (sans décomposition) et toute marque isolée restent refusés. Le pseudo du COMPTE
-/// reste A-Z, a-z, 0-9, `-` et `_` (D42-47) : [`pseudo_valide`] n'est pas changé.
+/// reste sans accent : [`pseudo_valide`] n'est pas changé.
 pub fn pseudo_salon_valide(s: &str) -> Result<String> {
     if s.len() > PSEUDO_BRUT_MAX {
         return Err(Error::PseudoLongueur);

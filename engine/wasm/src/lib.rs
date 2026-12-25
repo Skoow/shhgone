@@ -870,7 +870,7 @@ pub fn cle_profil_compte(k_compte: &Uint8Array) -> core::result::Result<Uint8Arr
     Ok(Uint8Array::from(&compte::cle_profil(&k)[..]))
 }
 
-/// Texte affiché de la clé de récupération `R` (16 octets) : `XXXX-…-XXX`, 7 groupes.
+/// Texte affiché de la clé de récupération `R` (16 octets) : `XXXX-…-XXXX`, 8 groupes.
 #[wasm_bindgen(js_name = cleRecupAffichage)]
 pub fn cle_recup_affichage(r: &Uint8Array) -> core::result::Result<JsString, JsValue> {
     let k = recup16(r).map_err(js_err)?;

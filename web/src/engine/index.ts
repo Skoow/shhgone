@@ -245,7 +245,7 @@ export function cleProfilCompte(kCompte: Uint8Array): Promise<Uint8Array<ArrayBu
   return run((e) => e.wasm.cleProfilCompte(kCompte) as Uint8Array<ArrayBuffer>);
 }
 
-/** Clé de récupération R (16 octets) affichée : 7 groupes « XXXX-…-XXX ». */
+/** Clé de récupération R (16 octets) affichée : 8 groupes « XXXX-…-XXXX ». */
 export function cleRecupAffichage(r: Uint8Array): Promise<string> {
   return run((e) => e.wasm.cleRecupAffichage(r) as string);
 }

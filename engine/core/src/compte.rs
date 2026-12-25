@@ -4,7 +4,7 @@
 //! sortie PRF) et une fois par la clé de récupération `R` (`KEK_r`) ; `A_r` et son empreinte
 //! `v_r` (seule donnée de récupération gardée par le serveur) ; clés des deux coffres et des
 //! libellés, toutes tirées de `K_compte` (plus de séquestre) ; texte de la clé de récupération
-//! (base32 de Crockford et caractère de contrôle) ; pseudo (`texte`).
+//! (base32 de Crockford, contrôle compris) ; pseudo (`texte`).
 //!
 //! Aucune construction nouvelle : HKDF-SHA-256 à sel vide et SHA-256 de `kdf` (RustCrypto). Les
 //! enveloppes et les coffres (AES-256-GCM) sont faits par le site avec WebCrypto et par les apps
@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::kdf::{hkdf, sha256};
 use zeroize::Zeroizing;
 
-pub use crate::texte::{PSEUDO_MAX, PSEUDO_MIN, pseudo_canon, pseudo_valide};
+pub use crate::texte::{PSEUDO_MAX, PSEUDO_MIN, pseudo_canon, pseudo_nouveau, pseudo_valide};
 
 /// Clé de 32 octets, effacée à la destruction.
 pub type Cle = Zeroizing<[u8; 32]>;
@@ -70,14 +70,17 @@ pub const ENVELOPPE_LEN: usize = 60;
 pub const CRED_ID_MAX: usize = 1023;
 /// Clé de récupération `R` : 16 octets (128 bits).
 pub const RECUP_LEN: usize = 16;
-/// Texte de `R` : 26 caractères de base32 de Crockford et 1 caractère de contrôle.
-pub const RECUP_TEXTE_LEN: usize = 27;
+/// Texte de `R` : 32 caractères de base32 de Crockford (`R`, puis 4 octets de contrôle).
+pub const RECUP_TEXTE_LEN: usize = 32;
+/// Texte d'avant le 25 décembre 2026, toujours lu : 26 caractères et 1 symbole de contrôle.
+pub const RECUP_ANCIEN_LEN: usize = 27;
 
 /// Magie des données authentifiées des enveloppes de `K_compte` (v3).
 const MAGIE_ENVELOPPE: &[u8; 9] = b"SHH-CENV2";
-/// Base32 de Crockford (valeurs 0 à 31), puis ses symboles de contrôle propres (32 à 36).
+/// Base32 de Crockford (valeurs 0 à 31), puis ses symboles de contrôle propres (32 à 36), qui
+/// ne servent plus qu'aux anciens textes.
 const CROCKFORD: &[u8; 37] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
-/// Taille des groupes affichés (6 groupes de 4, puis 3).
+/// Taille des groupes affichés (8 groupes de 4).
 const GROUPE: usize = 4;
 /// Au-delà (en octets), une saisie est refusée sans être lue (aucun travail sur un collage géant).
 const SAISIE_MAX: usize = 1024;
@@ -126,8 +129,7 @@ pub fn cle_profil(k_compte: &[u8; 32]) -> Cle {
 }
 
 /// Clé de récupération `R` (16 octets aléatoires tirés par l'appareil), effacée à la destruction.
-/// Texte : 26 caractères de base32 de Crockford (128 bits, les 2 bits de bourrage de fin à zéro)
-/// puis le symbole de contrôle de Crockford de la valeur de `R` (entier gros-boutiste) mod 37.
+/// Texte : base32 de Crockford de `R` ‖ `controle(R)` (20 octets, 32 caractères tout juste).
 pub struct CleRecup(Zeroizing<[u8; RECUP_LEN]>);
 
 impl CleRecup {
@@ -141,12 +143,11 @@ impl CleRecup {
         &self.0
     }
 
-    /// Texte sans séparateur, 27 caractères.
+    /// Texte sans séparateur, 32 caractères.
     pub fn texte(&self) -> Zeroizing<String> {
-        let r = &*self.0;
         let mut t = Zeroizing::new(String::with_capacity(RECUP_TEXTE_LEN));
         let (mut acc, mut nb) = (0u16, 0u32);
-        for &b in r {
+        for &b in self.0.iter().chain(&controle(&self.0)) {
             acc = (acc << 8) | u16::from(b);
             nb += 8;
             while nb >= 5 {
@@ -155,17 +156,13 @@ impl CleRecup {
             }
             acc &= (1 << nb) - 1;
         }
-        // 128 = 25 × 5 + 3 : restent 3 bits, suivis de 2 bits de bourrage nuls.
-        debug_assert_eq!(nb, 3);
-        t.push(char::from(CROCKFORD[usize::from((acc << 2) & 31)]));
-        t.push(char::from(CROCKFORD[usize::from(controle(r))]));
         t
     }
 
-    /// Texte affiché : groupes de 4 séparés par « - » (`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXX`).
+    /// Texte affiché : groupes de 4 séparés par « - » (`XXXX-…-XXXX`).
     pub fn affichage(&self) -> Zeroizing<String> {
         let t = self.texte();
-        let mut a = Zeroizing::new(String::with_capacity(RECUP_TEXTE_LEN + 6));
+        let mut a = Zeroizing::new(String::with_capacity(RECUP_TEXTE_LEN + 7));
         for (i, c) in t.chars().enumerate() {
             if i > 0 && i % GROUPE == 0 {
                 a.push('-');
@@ -177,9 +174,9 @@ impl CleRecup {
 
     /// Lit une saisie : blancs (Unicode) et tirets (« - », U+2010 à U+2014, U+2212) retirés,
     /// minuscules acceptées, `I`/`L` lus `1`, `O` lu `0`. Erreurs, dans cet ordre :
-    /// `cle_recup_longueur` (pas 27 caractères), `cle_recup_caractere` (hors alphabet ; `U` et
-    /// `*~$=` seulement en dernière position), `cle_recup_controle` (bourrage non nul ou contrôle
-    /// faux). Contrôle local, avant tout appel au serveur.
+    /// `cle_recup_longueur` (ni 32 ni 27 caractères), `cle_recup_caractere` (hors alphabet ; `U`
+    /// et `*~$=` seulement en dernière position d'un ancien texte), `cle_recup_controle`
+    /// (contrôle faux, ou bourrage non nul d'un ancien texte). Avant tout appel au serveur.
     pub fn lire(saisie: &str) -> Result<Self> {
         if saisie.len() > SAISIE_MAX {
             return Err(Error::CleRecupLongueur);
@@ -190,32 +187,41 @@ impl CleRecup {
                 .chars()
                 .filter(|c| !c.is_whitespace() && !est_tiret(*c))
         };
-        if net().count() != RECUP_TEXTE_LEN {
-            return Err(Error::CleRecupLongueur);
-        }
-        let mut v = Zeroizing::new([0u8; RECUP_TEXTE_LEN]);
+        // Caractères qui portent des octets : tous, sauf le symbole final d'un ancien texte.
+        let donnees = match net().count() {
+            RECUP_TEXTE_LEN => RECUP_TEXTE_LEN,
+            RECUP_ANCIEN_LEN => RECUP_ANCIEN_LEN - 1,
+            _ => return Err(Error::CleRecupLongueur),
+        };
+        let mut o = Zeroizing::new([0u8; RECUP_LEN + CONTROLE_LEN]);
+        let (mut acc, mut nb, mut n, mut symbole) = (0u16, 0u32, 0usize, 0u8);
         for (i, c) in net().enumerate() {
             let x = valeur(c).ok_or(Error::CleRecupCaractere)?;
-            if i < RECUP_TEXTE_LEN - 1 && x >= 32 {
+            if i == donnees {
+                symbole = x;
+                continue;
+            }
+            if x >= 32 {
                 return Err(Error::CleRecupCaractere);
             }
-            v[i] = x;
-        }
-        let mut r = Zeroizing::new([0u8; RECUP_LEN]);
-        let (mut acc, mut nb, mut o) = (0u16, 0u32, 0usize);
-        for &x in &v[..RECUP_TEXTE_LEN - 1] {
             acc = (acc << 5) | u16::from(x);
             nb += 5;
             if nb >= 8 {
                 nb -= 8;
-                r[o] = (acc >> nb) as u8;
-                o += 1;
+                o[n] = (acc >> nb) as u8;
+                n += 1;
                 acc &= (1 << nb) - 1;
             }
         }
-        // Restent les 2 bits de bourrage : nuls, sinon le texte n'est celui d'aucune clé.
-        debug_assert!(o == RECUP_LEN && nb == 2);
-        if acc != 0 || controle(&r) != v[RECUP_TEXTE_LEN - 1] {
+        let mut r = Zeroizing::new([0u8; RECUP_LEN]);
+        r.copy_from_slice(&o[..RECUP_LEN]);
+        let juste = if donnees == RECUP_TEXTE_LEN {
+            o[RECUP_LEN..] == controle(&r)
+        } else {
+            // Restent 2 bits de bourrage : nuls, sinon le texte n'est celui d'aucune clé.
+            acc == 0 && symbole == ancien_controle(&r)
+        };
+        if !juste {
             return Err(Error::CleRecupControle);
         }
         Ok(Self(r))
@@ -258,8 +264,22 @@ fn valeur(c: char) -> Option<u8> {
         .and_then(|p| u8::try_from(p).ok())
 }
 
-/// Valeur de `R` (entier gros-boutiste) mod 37.
-fn controle(r: &[u8; RECUP_LEN]) -> u8 {
+/// Octets de contrôle d'une clé tapée.
+const CONTROLE_LEN: usize = 4;
+
+/// Début de SHA-256(« shhdrop/v3/compte/recup/controle » ‖ `R`) : une clé mal recopiée est
+/// refusée sur l'appareil. Aussi secret que le texte qui le contient, jamais envoyé.
+fn controle(r: &[u8; RECUP_LEN]) -> [u8; CONTROLE_LEN] {
+    const ETIQUETTE: &[u8; 32] = b"shhdrop/v3/compte/recup/controle";
+    let mut m = Zeroizing::new([0u8; 32 + RECUP_LEN]);
+    m[..32].copy_from_slice(ETIQUETTE);
+    m[32..].copy_from_slice(r);
+    let h = sha256(&*m);
+    [h[0], h[1], h[2], h[3]]
+}
+
+/// Contrôle des anciens textes : valeur de `R` (entier gros-boutiste) mod 37.
+fn ancien_controle(r: &[u8; RECUP_LEN]) -> u8 {
     // a < 37 : (a × 256 + 255) < 2^16, jamais de débordement.
     r.iter().fold(0u16, |a, &b| ((a << 8) | u16::from(b)) % 37) as u8
 }

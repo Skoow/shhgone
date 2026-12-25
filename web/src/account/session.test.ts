@@ -123,7 +123,7 @@ describe("inscription par passkey", () => {
     expect(C.account.etat).toBe("ouvert");
     expect(C.account.profil?.pseudo).toBe("Lea");
     expect(C.account.cleLocale).toBe(false);
-    expect(texte).toMatch(/^([0-9A-Z*~$=]{4}-){6}[0-9A-Z*~$=]{3}$/);
+    expect(texte).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
     // Le pseudo est dans la feuille du système (Q6) ; au serveur ne partent que p_canon et, pour
     // le blocage du pseudo exact d'un banni (D42-61), le pseudo exact dans le champ `pseudo`.
     expect(auth.creations[0]!.user.name).toBe("Lea");

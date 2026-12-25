@@ -169,13 +169,13 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 		t.Fatal(v, err)
 	}
 	// Pseudo du banni (« lea »), quelle que soit la casse : indisponible ; ses autres sosies
-	// (« le-a ») : libres, sa forme canonique n'étant plus gardée par aucun compte.
+	// (« le_a ») : libres, sa forme canonique n'étant plus gardée par aucun compte.
 	for _, meme := range []string{"lea", "Lea", "LEA"} {
 		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(meme)); err != nil || libre {
 			t.Fatal("pseudo du banni disponible :", meme, libre, err)
 		}
 	}
-	for _, sosie := range []string{"le-a", "Le_a"} {
+	for _, sosie := range []string{"le_a", "Le_a"} {
 		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(sosie)); err != nil || !libre {
 			t.Fatal("sosie du pseudo banni indisponible :", sosie, libre, err)
 		}
@@ -286,11 +286,15 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
 		t.Fatal("changement vers le pseudo exact d'un banni :", err)
 	}
-	// Vers le même pseudo dans une autre casse : refusé ; vers un autre sosie (« le-a ») : permis.
+	// Vers le même pseudo dans une autre casse : refusé ; vers un autre sosie (« le_a ») : permis.
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("Lea")); !errors.Is(err, ErrPseudoPris) {
 		t.Fatal("changement vers le pseudo banni, autre casse :", err)
 	}
-	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("le-a")); err != nil {
+	// « - » : plus jamais choisi (D42-159).
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("le-a")); !errors.Is(err, ErrRequete) {
+		t.Fatal("changement vers un pseudo avec un tiret :", err)
+	}
+	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("le_a")); err != nil {
 		t.Fatal("changement vers un sosie du pseudo banni :", err)
 	}
 	b.clk.Add(time.Duration(2*jourS) * time.Second) // après les corrections libres (décision n° 13)
@@ -308,7 +312,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	}
 	var px []byte
 	b.db.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h3[:]).Scan(&px)
-	if want, _ := b.s.cles.EmpreinteExacte([]byte("Le-A")); !bytes.Equal(px, want[:]) {
+	if want, _ := b.s.cles.EmpreinteExacte([]byte("Le_A")); !bytes.Equal(px, want[:]) {
 		t.Fatal("p_exact non suivi, ou sensible à la casse")
 	}
 }

@@ -297,7 +297,7 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea", false)
 	id := nouvelleIdentite()
-	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Le-a", "lea"}, {"Le-a", "bob", "bob"}} {
+	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Le_a", "lea"}, {"Le_a", "bob", "bob"}} {
 		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable, "")); err != nil {
 			t.Fatal(err)
 		}
