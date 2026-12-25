@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Shhgone, ouverture de l'app : thème clair et thème foncé</title>
+<title>Shhgone, ouverture de l'app, création de compte et connexion</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,6 +32,23 @@
     <div class="rejoue"><button class="bt petit" data-m="sans">Sans verrou</button><button class="bt petit" data-m="verrou">Avec verrou</button><button class="bt petit" data-m="premier">Premier lancement</button></div>
   </section>
 </main>
+<section class="bloc" id="creation">
+  <div class="titre"><div><h2>Création de compte</h2><p>Après « Commencer » : nom de compte, passkey par Face ID, clé de récupération, un groupe à retaper, puis l'app. Tout se touche : clavier, case, boutons.</p></div>
+    <div class="reglages"><button class="bt petit" data-o="hors" aria-pressed="false">Hors ligne</button><button class="bt petit" data-rejoue>Rejouer</button></div></div>
+  <div class="directions">
+    <div class="direction"><div class="cadre"><div class="tel telp" data-p="creation"></div></div></div>
+    <div class="direction"><div class="cadre"><div class="tel telp nuit" data-p="creation"></div></div></div>
+  </div>
+</section>
+<section class="bloc" id="connexion">
+  <div class="titre"><div><h2>Connexion</h2><p>« J'ai déjà un compte » : Face ID, ou la clé de récupération. Les boutons choisissent le cas à rejouer.</p></div>
+    <div class="reglages"><button class="bt petit" data-o="neuf" aria-pressed="false">Nouveau téléphone</button><button class="bt petit" data-o="refus" aria-pressed="false">Demande refusée</button><button class="bt petit" data-o="sanspk" aria-pressed="false">Sans passkey</button><button class="bt petit" data-o="fausse" aria-pressed="false">Clé fausse</button><button class="bt petit" data-o="hors" aria-pressed="false">Hors ligne</button><button class="bt petit" data-rejoue>Rejouer</button></div></div>
+  <div class="directions">
+    <div class="direction"><div class="cadre"><div class="tel telp" data-p="connexion"></div></div></div>
+    <div class="direction"><div class="cadre"><div class="tel telp nuit" data-p="connexion"></div></div></div>
+  </div>
+</section>
 <script src="script.js"></script>
+<script src="parcours.js"></script>
 </body>
 </html>

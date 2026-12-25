@@ -110,7 +110,7 @@ const PG = [
     `<p class="bu d"><span>Rendez-vous à 20 h</span></p><i class="fil"></i><p class="srv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="9.500" rx="3"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/></svg><small>Notre serveur</small><b>${"<u></u>".repeat(15)}</b></p><i class="fil"></i><p class="bu g"><span>Rendez-vous à 20 h</span></p>`,
     (sc, t) => { const [h, f1, m, f2, b] = sc.children, pas = Math.floor(t / 110); bulle(h, P(t, 100, 480)); f1.style.opacity = P(t, 500, 300, droit); bulle(m, P(t, 650, 480)); f2.style.opacity = P(t, 1250, 300, droit); bulle(b, P(t, 1400, 480)); [...m.lastChild.children].forEach((u, j) => { u.textContent = CHIFFRE[(j * 7 + 11 * Math.floor((pas + j * 3) / (2 + j % 3))) % CHIFFRE.length]; }); }, 2400],
   ["Plusieurs identités,", "une seule app.", "2 fixes et 2 jetables, chacune ses contacts.",
-    `<i class="ici"></i>${[["H", "Hugo", "fixe", "oklch(50% .16 262)"], ["M", "Martin", "fixe", "oklch(52% .12 165)"], ["L", "Lune", "7 jours", "oklch(56% .14 40)"], ["Z", "Zed", "1 jour", "oklch(52% .13 320)"]].map(([l, n, d, c], i) => `<p class="id"><span style="background:${c}">${l}<svg viewBox="0 0 64 64" aria-hidden="true"><rect ${i > 1 ? 'pathLength="1" ' : ""}x="2" y="2" width="60" height="60" rx="21"/></svg></span><b>${n}</b><small>${d}</small></p>`).join("")}`,
+    `<i class="choisi"></i>${[["H", "Hugo", "fixe", "oklch(50% .16 262)"], ["M", "Martin", "fixe", "oklch(52% .12 165)"], ["L", "Lune", "7 jours", "oklch(56% .14 40)"], ["Z", "Zed", "1 jour", "oklch(52% .13 320)"]].map(([l, n, d, c], i) => `<p class="id"><span style="background:${c}">${l}<svg viewBox="0 0 64 64" aria-hidden="true"><rect ${i > 1 ? 'pathLength="1" ' : ""}x="2" y="2" width="60" height="60" rx="21"/></svg></span><b>${n}</b><small>${d}</small></p>`).join("")}`,
     (sc, t) => { const [ici, ...ids] = sc.children, u = Math.max(0, t - 1500), pas = Math.floor(u / 1300) % 4, k = t < 2800 ? 1 : P(u % 1300, 0, 420, cede), de = (pas + 3) % 4; ids.forEach((e, i) => { bulle(e, P(t, 100 + 130 * i, 520)); if (i > 1) e.firstChild.lastChild.firstChild.style.strokeDasharray = `${mele(1, i === 2 ? .68 : .16, P(t, 900, 900, cede))} 1`; }); ici.style.opacity = P(t, 700, 400, droit); ici.style.transform = `translateX(${70 * mele(de, pas, k)}px)`; }, 1400],
   ["Ton visage", "ouvre l'app.", "Face ID, ou le code de ton téléphone.",
     `<i class="carte"></i>`,
@@ -129,8 +129,8 @@ const MILIEU = [L / 2, H / 2, .92 / 1.43];
 // L'écran de lancement. n : 1 thème clair, 2 thème foncé.
 // Sans verrou : le logo se dessine au milieu, puis l'app prend sa place. Avec verrou ou au premier lancement : le logo monte en haut et laisse la place.
 function Lancement(tel, n) {
-  const r = tel.rideau, mode = 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Pas reconnu</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button>${ECHEC}`;
-  const logo = Logo(r, mode, n), mot = Mot(r), face = Face(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
+  const r = tel.rideau, mode = 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Pas reconnu</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button><button class="deja" data-a="deja">J'ai déjà un compte</button>${ECHEC}`;
+  const logo = Logo(r, mode, n), mot = Mot(r), face = Face(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), deja = $(".deja", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
   mot.place(...MILIEU);
   let pg = { de: 0, a: 0, k: 1, t: 0 };
   // Le logo en haut (h de 0 à 1), encore un peu plus haut et plus petit quand la feuille du code est ouverte.
@@ -157,11 +157,11 @@ function Lancement(tel, n) {
     const ot = t < 1e6 ? P(t, 3150, 400) : 1; pos(tr, ot, 6 * (1 - ot));
     traits.forEach((i, j) => { const w = j === a ? (change ? e : 1) : j === de && change ? 1 - e : 0; i.style.width = `${7 + 15 * w}px`; i.style.opacity = .28 + .72 * w; });
   };
-  const sanspages = () => { boite.style.display = "none"; vu(bouton, 0); mot.etat(0, 0, 0, 0); };
+  const sanspages = () => { boite.style.display = "none"; vu(bouton, 0); vu(deja, 0); mot.etat(0, 0, 0, 0); };
   const premier = (t) => {
     passe(0); compte(0); face({ o: 0 }); libelle(0);
     const ecrit = t < 2290; mot.etat(P(t, 80, 1050, droit), P(t, 1190, 400, droit), P(t, 1850, 420, droit), ecrit ? 1 : 0); logo(1, 1, ecrit ? { o: 0 } : haut(P(t, 2290, 600, cede), P(t, 2290, 260, droit)));
-    pages(t); const ob = P(t, 3250, 380); vu(bouton, ob, 10 * (1 - ob));
+    pages(t); const ob = P(t, 3250, 380); vu(bouton, ob, 10 * (1 - ob)); vu(deja, P(t, 3400, 380, droit));
   };
   return {
     durees: { premier: 3700, verrou: 1400, sans: 760, sortie: 820, attente: 1900 },
@@ -223,6 +223,7 @@ function Tel(el) {
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if ("p" in b.dataset && phase === "pret") tourne(+b.dataset.p);
+    if (b.dataset.a === "deja") { $("#connexion").scrollIntoView({ behavior: calme() ? "auto" : "smooth" }); $("#connexion [data-rejoue]").click(); }
     if (b.dataset.a === "commencer" && phase === "pret") { de = "premier"; ouvreApp(); }
     if (b.dataset.a === "encore" && phase === "echec") va("attente");
     if (b.dataset.a === "code" && phase === "echec") code(0);
@@ -235,16 +236,17 @@ function Tel(el) {
 
 const racine = document.documentElement, tels = {};
 const echelle = () => { const n = racine.classList.contains("seul") || innerWidth <= 760 ? 1 : 2, pad = racine.classList.contains("seul") ? 0 : innerWidth <= 760 ? 24 : 48; racine.style.setProperty("--k", Math.min(1, (innerWidth - pad) / (n * L + (n - 1) * 45))); };
-const seul = new URLSearchParams(location.search).get("d");
-if (seul) { racine.classList.add("seul"); $(`.direction[data-d="${seul}"]`)?.classList.add("vue"); }
+const seul = new URLSearchParams(location.search).get("d"), parc = new URLSearchParams(location.search).get("p");
+if (seul) racine.classList.add("seul");
+if (seul && !parc) { $(`.direction[data-d="${seul}"]`)?.classList.add("vue"); }
 echelle(); addEventListener("resize", echelle);
 if (new URLSearchParams(location.search).has("fond")) racine.classList.add("fond");
 $("#fond").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("fond"));
 $("#sansphoto").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("sansphoto"));
 $("#echoue").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true");
 Promise.all(["600 40px Titre", "700 40px Titre", "400 16px Texte", "600 16px Texte"].map((f) => document.fonts.load(f))).then(() => {
-  for (const el of $$(".tel")) if (!seul || el.dataset.d === seul) tels[el.dataset.d] = Tel(el);
-  $$(".rejoue button").forEach((b) => b.onclick = () => tels[b.closest(".direction").dataset.d].joue(b.dataset.m));
+  for (const el of $$(".tel[data-d]")) if (!seul || (!parc && el.dataset.d === seul)) tels[el.dataset.d] = Tel(el);
+  $$(".rejoue button").forEach((b) => b.onclick = () => tels[b.closest(".direction").dataset.d]?.joue(b.dataset.m));
   window.poser = (n, ...a) => tels[n].pose(...a); window.joue = (n, m) => tels[n].joue(m);
   racine.classList.add("pret");
 });
