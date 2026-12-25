@@ -9,7 +9,8 @@ module github.com/skoow/shhdrop/deploy/caddy
 // (retire go-jose/v3, GO-2026-6810 à 6813) ; les autres montées sont celles qu'elles exigent
 // (go get, go mod tidy). Règle des 7 jours (spec §24) levée par le propriétaire le 22 décembre
 // pour certificates v0.31.0 (16 décembre), smallstep/scep v0.2.0 et smallstep/pkcs7 v0.3.0
-// (15 décembre) : écarts relus (revue docs/conception/revues/2026-12-22-montee-caddy.md). Même
+// (15 décembre) : écarts relus (revue docs/conception/revues/2026-12-22-montee-caddy.md) ;
+// golang.org/x/crypto v0.62.0 le 25 décembre, comme le serveur. Même
 // chaîne d'outils que server/go.mod. Une nouvelle version de Caddy : changer la ligne require,
 // retirer les montées devenues inutiles, go mod tidy, puis deploy/test-proxy.sh avec ce binaire.
 

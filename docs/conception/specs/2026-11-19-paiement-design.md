@@ -279,7 +279,7 @@ Liste fermée de droits, en texte, rendue par `/api/payment/status` et attachée
 ## 12. Chaîne d'approvisionnement
 
 - **Aucun SDK de paiement.**
-- **Jetons** : Go `github.com/cloudflare/circl` **v1.6.5** (BSD-3-Clause) ; Rust `blind-rsa-signatures` **0.19.0** (MIT) et ses dépendances (`rsa` 0.10.0, `crypto-bigint` 0.7.11, etc., `Cargo.lock`), licences compatibles. `cargo audit` et `govulncheck` à lancer avant la première vente.
+- **Jetons** : Go `github.com/cloudflare/circl` **v1.6.5** (BSD-3-Clause) ; Rust `blind-rsa-signatures` **0.19.0** (MIT) et ses dépendances (`rsa` 0.10.0, `crypto-bigint` 0.7.12, etc., `Cargo.lock`), licences compatibles. `cargo audit` et `govulncheck` à lancer avant la première vente.
 
 ## 13. Ce que l'exploitant doit fournir
 
