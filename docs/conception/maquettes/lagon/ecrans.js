@@ -53,7 +53,9 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 
 // --- morceaux de discussion
 // Tout ce que l'app dit elle-même dans le fil a le même dessin : trois petits traits de chaque côté.
-const sys = (t, b = "", c = "") => `<p class="sys ${c}"><i></i><span>${t}${b}</span><i></i></p>`;
+// Message système : reste dans le fil, comme un message. Ordinaire, une ligne ; important (`grave`), une carte avec la personne, la raison et quoi faire.
+const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
+const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${av(k)}<i>${ic(i)}</i></div><b>${t}</b><p>${d}</p><button data-a="vrai">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 const docu = (n, t, etat) => `<div class="docu" data-n="${n}" data-t="${t}">${ic("file-pdf")}<span><b>${n}</b><br><em>${t}</em></span></div>${etat === "demande" ? `<div class="dansb2"><button class="dansb" data-a="telecharge">Télécharger</button><button class="dansb non" data-a="refusedoc">Refuser</button></div>` : ""}`;
 const sondage = (q, l, multi, fin = "", cache) => `<div class="sond ${cache ? "cache" : ""}" data-multi="${multi ? 1 : ""}"><b>${q}</b>${l.map(([o, n, m]) => `<button data-a="vote" data-n="${n}" aria-pressed="${!!m}"><span>${o}</span><em></em></button>`).join("")}${fin ? `<small>${fin}${cache ? ", résultats à ce moment-là" : ""}</small>` : ""}</div>`;
@@ -76,7 +78,7 @@ const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><sp
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
 const idsous = (d) => `@${d.p} · ${d.hl ? (d === IDS[0] ? "Ne pas déranger" : "Hors ligne") : d.fin ? idreste(d) : d.e}`;
 const VMOD = `<span class="tard">${ic("user-sound")}Voix modifiée</span>`;
-const alerteCompte = (x, m) => { VERIF.delete("lina"); PERDU.add("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
+const alerteCompte = (x, m) => { VERIF.delete("lina"); PERDU.add("lina"); x.va("conversation", { qui: "lina" }); dejaDit(x); poseSys(x, m); };
 // --- écrans
 Object.assign(ECRANS, {
   reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`)}
@@ -132,7 +134,7 @@ const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>
 const grandit = (p, change) => { const w = p.offsetWidth, h = p.offsetHeight; change(); if (!fige() && (p.offsetHeight !== h || p.offsetWidth !== w)) p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], { duration: T3, easing: VITE }); };
 const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("beforebegin", html));
 const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}<i>1</i><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
-const capture = (t) => sys(ic("warning") + t, "", "capt");
+const capture = (t) => sys(ic("crop") + t, "", "capt");
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
 const TOUT = "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.";
@@ -156,7 +158,7 @@ const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 86
 // « Supprimer pour les deux » : le message pâlit, sablier dans la pastille, et s'efface quand l'autre téléphone l'a effacé aussi.
 function partout(x, b, de) {
   b.classList.add("pale"); $(".mince", b)?.remove(); delete b.dataset.fin; $(".pied", b).innerHTML = ic("hourglass-medium"); const g = GROUPES[x.qui]; if (!g && x.qui !== "lina") return;
-  setTimeout(() => { if (de) b.insertAdjacentHTML("afterend", sys(`Un administrateur a supprimé un message de ${de}`)); x.efface(b); }, 900);
+  setTimeout(() => { if (de) b.insertAdjacentHTML("afterend", sys(ic("trash") + `Un administrateur a supprimé un message de ${de}`)); x.efface(b); }, 900);
 }
 // Un code, une carte ou un IBAN : repéré sur le téléphone, jamais envoyé ailleurs.
 const sensible = (t) => /\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){3,}/i.test(t) ? "un IBAN" : /\b(\d[ -]?){13,19}\b/.test(t) ? "un numéro de carte" : /\b(mot de passe|mdp|password)\b\s*(est|:|=)?\s*\S{4,}/i.test(t) ? "un mot de passe" : /\b(code|pin|digicode)\b.*\d{4,}/i.test(t) ? "un code" : "";
@@ -219,10 +221,10 @@ const ACT = {
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
   repvalide(x, b) { x.efface(b.closest(".b")); },
   // Refuser : le message est effacé chez l'autre, et sa vérification tombe.
-  reprefuse(x, b) { const q = x.qui; if (VERIF.delete(q)) PERDU.add(q); x.efface(b.closest(".b")); const s = $(".qui .verif", x.el); if (s) s.outerHTML = OKP; },
+  reprefuse(x, b) { const q = x.qui; if (VERIF.delete(q)) PERDU.add(q); x.efface(b.closest(".b")); plusVerifie(x, "Sa réponse à ta question n'était pas la bonne."); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
   opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
-  optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); if (b.dataset.o === "delai" && b.dataset.i === "4") return x.feuille(`<h2>Redemander après</h2><label class="champl"><input inputmode="numeric" maxlength="2" data-s="minutes" aria-label="Minutes, de 1 à 59" placeholder="1 à 59"><span>min</span></label>${gros("Valider", "delaiok", "", "disabled")}`); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); const g = x.nom === "groupe" && GROUPES[x.qui], i = +b.dataset.i; if (g && b.dataset.o === "ecriture" && !!g.canal !== !!i) { g.canal = i; ligneSys(x, i ? "Seuls les administrateurs écrivent" : "Tout le monde peut écrire"); } if (g && b.dataset.o === "vie" && (g.vie || 0) !== i) { regleVie(g, i); ligneSys(x, i ? `Le groupe s'effacera dans ${VIES[i][0]}` : "Le groupe ne s'efface plus"); } setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },
+  optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); if (b.dataset.o === "delai" && b.dataset.i === "4") return x.feuille(`<h2>Redemander après</h2><label class="champl"><input inputmode="numeric" maxlength="2" data-s="minutes" aria-label="Minutes, de 1 à 59" placeholder="1 à 59"><span>min</span></label>${gros("Valider", "delaiok", "", "disabled")}`); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); const g = x.nom === "groupe" && GROUPES[x.qui], i = +b.dataset.i; if (g && b.dataset.o === "ecriture" && !!g.canal !== !!i) { g.canal = i; ligneSys(x, i ? "Seuls les administrateurs écrivent" : "Tout le monde peut écrire", "megaphone-simple"); } if (g && b.dataset.o === "vie" && (g.vie || 0) !== i) { regleVie(g, i); ligneSys(x, i ? `Le groupe s'effacera dans ${VIES[i][0]}` : "Le groupe ne s'efface plus", "hourglass-medium"); } setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },
   sw(x, b) {
     const k = b.dataset.o, v = !SW[k][2]; SW[k][2] = v; b.setAttribute("aria-checked", v);
     if (k === "strict") { if (v) avantStrict = { opt: Object.fromEntries(Object.keys(STRICT.opt).map((o) => [o, OPT[o][3]])), sw: Object.fromEntries(Object.keys(STRICT.sw).map((o) => [o, SW[o][2]])) }; const r = v ? STRICT : avantStrict; if (r) { for (const o in r.opt) OPT[o][3] = r.opt[o]; for (const o in r.sw) SW[o][2] = r.sw[o]; } setTimeout(() => relit(x), 260); }
@@ -242,13 +244,13 @@ const ACT = {
   ouvre(x, b) { x.va("conversation", { qui: b.dataset.k }); }, appelle(x, b) { x.va("appel", { qui: b.dataset.k }); },
   nvgroupe(x) { OPT.ecriture[3] = OPT.vie[3] = 0; x.va("nvgroupe"); },
   coche1(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); SAISIE.nvnom(x); },
-  creegroupe(x) { const n = $("[data-s=nvnom]", x.el).value.trim(), m = $$("[data-a=coche1][aria-checked=true]", x.el).map((b) => b.dataset.k), k = "g" + Date.now(); NOMS[k] = n; GROUPES[k] = { m: ["moi", ...m], a: ["moi"], d: [], canal: OPT.ecriture[3] }; regleVie(GROUPES[k], OPT.vie[3]); nouvelle(k, jour("Aujourd'hui") + sys("Tu as créé le groupe") + (OPT.vie[3] ? sys("Il s'effacera chez tout le monde") : "")); x.va("conversation", { qui: k }); },
+  creegroupe(x) { const n = $("[data-s=nvnom]", x.el).value.trim(), m = $$("[data-a=coche1][aria-checked=true]", x.el).map((b) => b.dataset.k), k = "g" + Date.now(); NOMS[k] = n; GROUPES[k] = { m: ["moi", ...m], a: ["moi"], d: [], canal: OPT.ecriture[3] }; regleVie(GROUPES[k], OPT.vie[3]); nouvelle(k, jour("Aujourd'hui") + sys(ic("users-three") + "Tu as créé le groupe") + (OPT.vie[3] ? sys(ic("hourglass-medium") + "Il s'effacera chez tout le monde") : "")); x.va("conversation", { qui: k }); },
   ajoutm(x) { const g = GROUPES[x.qui], l = CONTACTS.filter((k) => !g.m.includes(k)); x.feuille(`<h2>Ajouter</h2>${l.length ? liste(l, "ajoutem") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
-  ajoutem(x, b) { GROUPES[x.qui].m.push(b.dataset.k); ligneSys(x, `Tu as ajouté ${NOMS[b.dataset.k]}`); x.ferme(); relit(x); },
+  ajoutem(x, b) { GROUPES[x.qui].m.push(b.dataset.k); ligneSys(x, `Tu as ajouté ${NOMS[b.dataset.k]}`, "user-plus"); x.ferme(); relit(x); },
   liengroupe(x) { x.feuille(`<h2>Lien d'invitation${PI}</h2><p class="aide" hidden>Le lien n'ouvre jamais le groupe tout seul : il t'envoie une demande d'entrée, que tu acceptes ou non.</p><p class="etiq">Valable</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm").replace('class="seg"', 'class="seg trois"')}${gros("Partager le lien", "partage")}`); },
   membre(x, b) { const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k); x.membre = k; x.feuille(`${nomPersonne(k)}<button class="ligne" data-a="ouvre" data-k="${k}">Envoyer un message</button>${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Retirer du groupe</button>` : ""}`); },
-  admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; ligneSys(x, a ? `${NOMS[x.membre]} n'est plus administrateur` : `${NOMS[x.membre]} est maintenant administrateur`); x.ferme(); relit(x); },
-  retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); ligneSys(x, `Tu as retiré ${NOMS[x.membre]}`); x.ferme(); relit(x); },
+  admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; ligneSys(x, a ? `${NOMS[x.membre]} n'est plus administrateur` : `${NOMS[x.membre]} est maintenant administrateur`, "star"); x.ferme(); relit(x); },
+  retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); ligneSys(x, `Tu as retiré ${NOMS[x.membre]}`, "sign-out"); x.ferme(); relit(x); },
   entre(x, b) { entrer(x, [b.closest(".dem").dataset.k]); }, toutaccepter(x) { entrer(x, GROUPES[x.qui].d.map((d) => d[0])); },
   entrepas(x, b) { const g = GROUPES[x.qui], k = b.closest(".dem").dataset.k; g.d = g.d.filter((d) => d[0] !== k); relit(x); },
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
@@ -323,7 +325,7 @@ const ACT = {
   laissevocal(x) {
     const t = $(".touches", x.el), p = $(".chrono", x.el), t0 = Date.now(), m = () => { const s = Math.floor((Date.now() - t0) / 1000); p.innerHTML = `<i class="rouge"></i>Répondeur <time>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</time>`; };
     x.enr = t0; m(); clearInterval(x.sec); x.sec = setInterval(m, 250); t.classList.replace("trois", "duo");
-    t.innerHTML = `<button data-a="jetterep"><span>${ic("trash")}</span>Annuler</button><button class="ok" data-a="envoierep"><span>${ic("paper-plane-right!")}</span>Envoyer</button>`;
+    t.innerHTML = `<button class="ok" data-a="envoierep"><span>${ic("paper-plane-right!")}</span>Envoyer</button><button data-a="jetterep"><span>${ic("trash")}</span>Annuler</button>`;
   },
   jetterep(x) { x.enr = 0; x.va("conversation", { retour: 1 }); },
   envoierep(x) { const s = Math.max(1, Math.round((Date.now() - x.enr) / 1000)); x.enr = 0; x.va("conversation"); x.ajoute(repondeur(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, s), "repond"); },
@@ -342,7 +344,7 @@ const ACT = {
     if ($(".alerte", x.el)) return; clearTimeout(x.coups?.t); const n = (x.coups?.n || 0) + 1;
     if (n < 5) return void (x.coups = { n, t: setTimeout(() => (x.coups = null), 500) });
     x.coups = null; x.sourd = Date.now() + 1000; navigator.vibrate?.(ALERTE); const e = $(".ecran", x.el); e.classList.add("alarme");
-    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alertdialog" aria-label="Tout effacer ?"><b>Tout effacer ?</b><span>${TOUT}</span><div class="deux"><button data-a="alertenon">Annuler</button><button class="p danger" data-a="alerteoui">Confirmer</button></div></div>`);
+    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alertdialog" aria-label="Tout effacer ?"><b>Tout effacer ?</b><span>${TOUT}</span><div class="deux"><button class="p danger" data-a="alerteoui">Confirmer</button><button data-a="alertenon">Annuler</button></div></div>`);
   },
   alerteoui(x) { videTout = true; x.fils = {}; finAlerte(x, ic("check") + "Tout est effacé"); },
   alertenon(x) { finAlerte(x, "Rien n'est effacé"); },
@@ -352,8 +354,8 @@ const ACT = {
   chercheconv(x) { x.ferme(); $(".cherchec", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", `<label class="cherchec verre">${ic("magnifying-glass")}<input data-s="motconv" placeholder="Rechercher dans la discussion" aria-label="Rechercher dans la discussion" autocomplete="off"><small></small><button data-a="finchercheconv" aria-label="Fermer la recherche">${ic("x")}</button></label>`); $(".cherchec input", x.el).focus(); },
   finchercheconv(x) { $(".cherchec", x.el).remove(); $$(".fil .pale", x.el).forEach((b) => b.classList.remove("pale")); },
   // Changement de téléphone ou récupération du compte : la conversation le dit, et la personne n'est plus « vérifiée ».
-  essaichange(x) { alerteCompte(x, sys(ic("device-mobile") + "Lina utilise un nouveau téléphone", `<button data-a="vrai">Vérifier</button>`)); },
-  essairecup(x) { alerteCompte(x, sys(ic("warning") + "Lina a récupéré son compte avec sa clé de récupération", `<button data-a="vrai">Vérifier</button>`, "capt")); },
+  essaichange(x) { alerteCompte(x, grave("lina", "device-mobile", "Lina a changé de téléphone", "Vérifie que c'est bien Lina avant de lui confier quelque chose.")); },
+  essairecup(x) { alerteCompte(x, grave("lina", "key", "Lina a récupéré son compte", "Avec sa clé de récupération, sur un nouveau téléphone. Vérifie que c'est bien Lina.", "fort")); },
   secoursle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "secoursok", "", "disabled")}`); },
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },
@@ -384,7 +386,7 @@ const ACT = {
   telok(x) { x.ferme(); x.dit("Ce téléphone sera déconnecté"); }, telnon(x) { x.feuille(`<h2>Téléphone refusé</h2><dl><dd>Si ce n'était pas toi, crée une nouvelle clé de récupération : l'ancienne ne marchera plus.</dd></dl>${gros("Nouvelle clé", "cle")}`); },
   changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi.</p><div class="champl"><b>@</b><input data-s="nomcpt" value="${COMPTE.moi}" aria-label="Nom de compte" autocapitalize="off" maxlength="24"></div><p class="etatnom"></p>${gros("Changer", "changeok", "", "disabled")}`); },
   changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
-  cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button data-a="copie">Copier</button><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button></div>`); },
+  cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
   supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); },
   etape1(x) { x.feuille(`<h2>Ton nom de compte${PI}</h2><p class="aide" hidden>Il sert à te trouver. Ton nom affiché se choisit après, et change quand tu veux.</p><div class="champl"><b>@</b><input data-s="nomcpt" placeholder="nom de compte" aria-label="Nom de compte" autocapitalize="off" maxlength="24"></div><p class="etatnom"></p><button class="ligne age" role="checkbox" aria-checked="false" data-a="age"><i class="rad">${ic("check")}</i><span>J'ai 15 ans ou plus</span></button>${gros(`${ic("user-focus")}Créer avec Face ID`, "passkey", "", "disabled")}`); },
   age(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); SAISIE.nomcpt(x); },
@@ -444,5 +446,13 @@ function loupe(m) {
 const ipMasquee = (k) => SW.ip[2] || k === "noe" ? `<p class="ipm">${ic("shield-check")}Adresses IP masquées${SW.ip[2] ? "" : `, activé par ${NOMS[k].split(" ")[0]}`}</p>` : "";
 // Pendant un appel, un autre qui appelle ne sonne pas : un appel manqué, c'est tout.
 const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic("phone-x!")}Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
-function ligneSys(x, t) { x.filDe(x.qui).insertAdjacentHTML("beforeend", sys(t)); }
-function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => ligneSys(x, `${NOMS[k]} a rejoint le groupe`)); relit(x); }
+function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }
+function ligneSys(x, t, i, b, c) { poseSys(x, sys((i ? ic(i) : "") + t, b, c)); }
+function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => ligneSys(x, `${NOMS[k]} a rejoint le groupe`, "user-plus")); relit(x); }
+
+// Perdre ou retrouver la vérification d'une personne : l'en-tête suit, et le fil le garde écrit.
+function insigne(x) { const n = $(".ctete .qui>span:last-child>b", x.el); if (n) n.innerHTML = NOMS[x.qui] + signe(x.qui); }
+// Un seul bouton « Vérifier » dans le fil : celui de la dernière carte.
+const dejaDit = (x) => $$(".sysg button", x.filDe(x.qui)).forEach((b) => b.remove());
+function plusVerifie(x, d) { insigne(x); dejaDit(x); poseSys(x, grave(x.qui, "shield-warning", `${NOMS[x.qui]} n'est plus vérifiée`, `${d} Ne lui confie rien d'important.`, "fort")); }
+function verifie(x) { insigne(x); dejaDit(x); ligneSys(x, `Tu as vérifié ${NOMS[x.qui]}`, "seal-check", "", "bien"); }

@@ -21,21 +21,23 @@ relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du s
 site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatre sites en maquette.
 
 **On attend une réponse du propriétaire** (à reposer en entier, avec une image si c'est visuel ; sans réponse, ce n'est pas un oui) :
-1. Quel site garder comme base : « La ville » (`docs/conception/maquettes/service/h-monde/`, conseillé) ou « Le mur vivant »
-   (`j-unique/`) ? Aussi montrés : `i-orchestre/` et `g-studio/`, jugés « pas assez bien ». Page privée de choix : artifact
-   « Shhgone, sites spectaculaires ».
+1. Site : base choisie le 26 décembre, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger et à discuter ensemble :
+   trop d'informations qui ne servent pas directement ; garder sécurité, confidentialité, avantages sur les autres apps et fonctions phares.
+   Mesuré : 384 Ko sur ordinateur, 252 Ko sur téléphone (ce n'est pas une vidéo) ; le coût est le calcul des images, à essayer en vrai.
 2. Un code court à comparer sur les deux téléphones avant d'accepter un nouveau téléphone ? Raison : un voleur qui a la clé de
    récupération pourrait envoyer sa demande juste quand la personne change de téléphone. Conseillé : oui.
 
 **Ensuite, dans cet ordre**
-1. Construire le vrai site à partir du choix (textes en « tu », versions ordinateur et téléphone, fluidité essayée sur un vrai téléphone).
+1. Construire le vrai site à partir de « La ville » allégée (textes en « tu », versions ordinateur et téléphone, fluidité essayée sur un vrai téléphone).
    À revoir alors : la ville dit que le serveur voit « que tes identités vont ensemble », ce que la conception des identités évite
    (§13, choix 1) ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
-2. Poser peu à peu les questions du §7 : quelques-unes à la fois, simples.
-3. Coder ce qui n'attend aucune réponse : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go
+2. Étude des lacunes des autres messageries (demande du 26 décembre) : la lire avec le propriétaire, choisir ce qu'on corrige.
+   Rapport : `docs/conception/etudes/2026-12-26-lacunes-messageries.md` (en cours).
+3. Poser peu à peu les questions du §7 : quelques-unes à la fois, simples.
+4. Coder ce qui n'attend aucune réponse : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go
    par jetons anonymes (à concevoir), revue de `go-jose`.
-4. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
-5. Lire le résultat du job `ui` de la nuit et corriger ce qui est rouge.
+5. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
+6. Lire le résultat du job `ui` de la nuit et corriger ce qui est rouge.
 
 **Comment travailler avec le propriétaire** (ses consignes)
 - Réponses courtes et simples, sans jargon. Il dicte : dire ce qu'on a compris.

@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-155.
+Numéros : D42-123 à D42-163.
 
 ## 1. Aspect
 
@@ -16,6 +16,16 @@ Numéros : D42-123 à D42-155.
   même contour partout (micro, « + », nouvel appel, envoyer, lecture d'un vocal), fond opaque. Secondaire : contour gris clair.
   Supprimer, raccrocher, refuser : contour rouge clair. « Ajouter » : bouton clair au contour net. Appel et vidéo d'une
   conversation : une seule capsule avec un trait au milieu, comme celle du nom.
+- **D42-162, valider à gauche, refuser à droite** (décision du propriétaire, 26 décembre). Partout où l'app demande un choix :
+  « Valider », « Accepter », « Confirmer », « OK » à gauche ; « Refuser », « Annuler », « Fermer » à droite. But : ne pas accepter par
+  erreur. Boutons l'un sous l'autre : l'action en haut. Hors de notre main : les fenêtres du système (autorisations, Face ID, appel
+  entrant sur iPhone) gardent l'ordre d'Apple et de Google. La barre où l'on écrit garde l'envoi à droite : ce n'est pas un choix.
+- **D42-163, messages système** (décision du propriétaire, 26 décembre). Ce qui arrive à une personne ou à un groupe s'écrit **dans la
+  conversation** et y reste, jamais dans une annonce qui disparaît : changement de téléphone, compte récupéré, vérification perdue ou
+  retrouvée, capture, arrivées et départs, appel manqué ou quitté. Ordinaire : une ligne avec une icône ronde. Important : une carte
+  avec la photo de la personne, ce qui s'est passé, quoi faire et « Vérifier » (un seul bouton dans le fil, celui de la dernière carte).
+  L'annonce en haut ne sert plus qu'à confirmer mon propre geste (« Lien copié »). Proposé : ces lignes s'effacent après 7 jours, comme
+  tout message ; la marque « plus vérifiée » à côté du nom reste jusqu'à une nouvelle vérification.
 - **D42-125, annonces.** Une phrase s'affiche en haut au milieu, toujours au même endroit, à la largeur de son texte. Une
   action d'un mot ne produit pas d'annonce : le bouton touché répond lui-même (« Copié » avec une coche à la place de
   « Copier » ; coche dans « Débloquer », puis la ligne s'en va).
