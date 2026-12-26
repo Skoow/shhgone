@@ -1,6 +1,6 @@
 # Exceptions motivées de gosec (deploy/analyse-acceptes.sh, job gosec de .github/workflows/securite.yml).
 # Une ligne par résultat accepté : « règle <tab> fichier <tab> ligne de code » (espaces resserrés).
-# Relu le 28 novembre 2026, complété le 15 et le 21 décembre 2026 (un défaut corrigé le 21 : TestDepotRenvoiPlusLong). Tout résultat absent d'ici fait échouer le job :
+# Relu le 28 novembre 2026, complété les 15, 21 et 26 décembre 2026 (un défaut corrigé le 21 : TestDepotRenvoiPlusLong). Tout résultat absent d'ici fait échouer le job :
 # le corriger (avec un test), ou l'ajouter sous le bon motif après relecture. Jamais de règle coupée partout.
 
 # G101 (3) : Faux positif : empreinte SHA-256 de la chaîne vide (jeton absent), constante publique, pas un secret ;
@@ -9,7 +9,7 @@ G101	server/internal/compte/base.go	const credSessionCheck = `cred IS NULL OR (t
 G101	server/internal/compte/base.go	const ddlBannisPasskeysID = `CREATE INDEX IF NOT EXISTS bannis_passkeys_id ON bannis_passkeys(id)`
 G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-# G104 (166) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
+# G104 (169) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
 # un client déjà parti (rien à faire), suppressions et remises de dates en nettoyage d'un chemin d'échec
 # (le chemin d'erreur principal est déjà rendu). Relu le 28 novembre 2026 : Detruire() (salon) oublie la clé
 # avant de supprimer le fichier, une erreur ne laisse que du chiffré illisible ; tx.Commit() de Revoquer
@@ -98,8 +98,6 @@ G104	server/internal/compte/service.go	rows.Close()
 G104	server/internal/compte/service.go	rows.Close()
 G104	server/internal/compte/service.go	s.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 G104	server/internal/compte/service.go	tx.Rollback()
-G104	server/internal/compte/sessions.go	rows.Close()
-G104	server/internal/compte/sessions.go	rows.Close()
 G104	server/internal/historique/historique.go	db.Close()
 G104	server/internal/historique/historique.go	db.Close()
 G104	server/internal/historique/historique.go	db.Close()
@@ -185,8 +183,13 @@ G104	server/internal/store/store.go	db.Close()
 G104	server/internal/store/store.go	db.Close()
 G104	server/internal/store/store.go	db.Close()
 G104	server/internal/store/store.go	rows.Close()
+G104	server/internal/adminui/actions.go	f.Close()
+G104	server/internal/boites/base.go	db.Close()
+G104	server/internal/boites/fichiers.go	sec.Close()
+G104	server/internal/share/reprise.go	rows.Close()
+G104	server/internal/share/reprise.go	rows.Close()
 
-# G115 (75) : Conversions d'entiers relues le 28 novembre 2026 : bornes vérifiées avant (siège 0..255, ports 1024..65535,
+# G115 (81) : Conversions d'entiers relues le 28 novembre 2026 : bornes vérifiées avant (siège 0..255, ports 1024..65535,
 # offres et motifs lus de nos propres bases), longueurs bornées par le protocole (≤ 255 ou ≤ 2^32),
 # dates Unix positives, jours depuis 1970 (u32), tailles de statfs, état des salons scellé par le serveur
 # (AES-GCM) et relu tel qu'écrit, bornes vérifiées après lecture. Aucun dépassement atteignable par une entrée extérieure.
@@ -214,14 +217,11 @@ G115	server/internal/boites/boites.go	if epoque <= uint64(ep) {
 G115	server/internal/boites/boites.go	premier = uint64(der - n + 1)
 G115	server/internal/boites/boites.go	premier = uint64(rang + 1)
 G115	server/internal/boites/boites.go	r := min(rang, uint64(dernier))
-G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), nil
-G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), nil
-G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), nil
 G115	server/internal/boites/boites.go	return uint64(ep), p, nil
 G115	server/internal/boites/boites.go	return uint64(t), err
 G115	server/internal/boites/boites.go	t.Rang = uint64(r)
 G115	server/internal/boites/connexion.go	if c.code.CompareAndSwap(0, int32(code)) {
-G115	server/internal/compte/bannir.go	return BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif), SalonsFermes: int(l.fermes)}
+G115	server/internal/compte/bannir.go	v := BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif), SalonsFermes: int(l.fermes)}
 G115	server/internal/compte/webauthntest/webauthntest.go	ad = binary.BigEndian.AppendUint16(ad, uint16(len(p.ID)))
 G115	server/internal/paiement/jetons.go	d = binary.BigEndian.AppendUint16(d, uint16(len(emetteur)))
 G115	server/internal/paiement/service.go	e.Etat, e.Offre = nomsEtats[etat], Offre(offre)
@@ -267,8 +267,17 @@ G115	server/internal/share/service.go	if state == "draining" && bits.OnesCount64
 G115	server/internal/token/token.go	b = append(b, kind, byte(len(id)))
 G115	server/internal/token/token.go	b = binary.BigEndian.AppendUint64(b, uint64(exp.Unix()))
 G115	server/internal/token/token.go	exp := int64(binary.BigEndian.Uint64(raw[2+l+4:]))
+G115	server/internal/annuaire/annuaire.go	if !cleRecente(e.JourCle, uint32(jour), RotationCleJours) {
+G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
+G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
+G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
+G115	server/internal/boites/protocole.go	b = binary.BigEndian.AppendUint16(b, uint16(len(jeton)))
+G115	server/internal/boites/protocole.go	b = binary.BigEndian.AppendUint32(b, uint32(x.Morceaux))
+G115	server/internal/salon/reprise.go	if k > uint64(max) || k*uint64(taille) > uint64(len(l.b)) {
+G115	server/internal/salon/reprise.go	if k > uint64(max) || k*uint64(taille) > uint64(len(l.b)) {
+G115	server/internal/salon/reprise.go	return int(k)
 
-# G202 (14) : Faux positif : seuls des « ?,?,… » (strings.Repeat) ou des noms de colonnes choisis dans une liste fixe du
+# G202 (13) : Faux positif : seuls des « ?,?,… » (strings.Repeat) ou des noms de colonnes choisis dans une liste fixe du
 # code sont concaténés ; toutes les valeurs passent en paramètres liés.
 G202	server/internal/annuaire/base.go	q := `INSERT INTO kp(h, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
 G202	server/internal/annuaire/boites.go	_, err := s.db.Exec(`DELETE FROM demandes WHERE boite=? AND n IN (?`+strings.Repeat(",?", len(ns)-1)+`)`, args...)
@@ -277,13 +286,12 @@ G202	server/internal/boites/boites.go	if _, err := tx.Exec(`INSERT INTO trames(b
 G202	server/internal/boites/boites.go	if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur) VALUES`+
 G202	server/internal/compte/base.go	var schemaComptes = `
 G202	server/internal/compte/coffres.go	_, err := tx.Exec(`UPDATE comptes SET `+col+`=?, `+gcol+`=? WHERE h=?`, blob, gen, c.H[:])
-G202	server/internal/compte/passkeys.go	r, err := s.db.Exec(`UPDATE passkeys SET `+col+`=? WHERE cred_id=? AND h=?`, v, credID, c.H[:])
 G202	server/internal/historique/historique.go	q := `INSERT INTO jours(jour, ` + colonnes() + `) VALUES(?` + strings.Repeat(",?", len(champs)) +
 G202	server/internal/historique/lecture.go	rows, err := h.db.Query(`SELECT jour, `+colonnes()+` FROM jours WHERE jour >= ? AND jour < ? ORDER BY jour`, debut, h.jour)
 G202	server/internal/salon/fin.go	rows, err := m.cfg.DB.Query(`SELECT id FROM salons WHERE id IN (?`+strings.Repeat(",?", len(lot)-1)+
 G202	server/internal/share/detached.go	rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, part...)
 G202	server/internal/share/service.go	rows, err := s.DB.Query(`SELECT manage_v, id, max_opens, opens_left, expires_at, state FROM shares
-G202	server/internal/share/service.go	rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, part...)
+G202	server/internal/share/service.go	rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, args...)
 
 # G302 (3) : Faux positif : chmod 0700 sur des DOSSIERS (le x est nécessaire) ; les fichiers sont en 0600 ou 0400, sauf
 # les demandes d'action du tableau de bord (0640) : fichiers vides, seul leur nom compte.
@@ -330,9 +338,10 @@ G602	server/internal/salon/relais.go	occupe[n] = true
 G703	deploy/shhcheck/turn.go	b, err := os.ReadFile(chemin)
 G703	deploy/shhcheck/turn.go	fi, err := os.Lstat(chemin)
 
-# G704 (2) : Faux positif (shhcheck) : adresses de contrôle fixées par l'exploitant (santé locale, essai STUN).
+# G704 (3) : Faux positif (shhcheck) : adresses de contrôle fixées par l'exploitant (santé locale, essai STUN, port joignable).
 G704	deploy/shhcheck/main.go	resp, err := c.Get("http://" + addr + "/healthz")
 G704	deploy/shhcheck/turn.go	c, err := net.Dial("udp4", addr)
+G704	deploy/shhcheck/joindre.go	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
 
 # G710 (1) : Faux positif : cible tirée de nos listes de pages (jamais « //hôte ») ; la requête n'est ajoutée qu'après « ? ».
 G710	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusMovedPermanently)
