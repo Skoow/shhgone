@@ -311,6 +311,8 @@ Limites : 10 passkeys par compte ; 20 sessions (inchangé).
 
 ### 6.4 Routes (`/api/account/`, règles de §8.6 inchangées : JSON strict, base64url sans bourrage, longueurs exactes, rien dans l'URL)
 
+Session vérifiée avant de lire le corps, puis encore une fois le corps lu, et dans la transaction pour l'ajout d'une passkey et la nouvelle clé de récupération : une requête commencée avant « Se déconnecter » ne passe pas après (audit du 26 décembre 2026).
+
 Les objets WebAuthn suivent les formats JSON de WebAuthn niveau 3 (`PublicKeyCredentialCreationOptionsJSON`, `RegistrationResponseJSON`, `AuthenticationResponseJSON`), ceux que lisent go-webauthn et les API natives (§10). Erreur commune `identifiants` (403, même corps) pour passkey inconnue, signature fausse, `userHandle` qui ne correspond pas, clé de récupération inconnue.
 
 | Route | Authentification | Corps | Réponse |

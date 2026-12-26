@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-176.
+Numéros : D42-123 à D42-178.
 
 ## 1. Aspect
 
@@ -167,7 +167,7 @@ tranche »), à confirmer :
   discussion, le contact et l'historique d'appels tout de suite.
 - **D42-144.** La personne bloquée le sait : « Tu as été bloqué » sous le nom dans la recherche (aucune action possible)
   et à la place de la zone de saisie ; quand elle quitte la discussion, discussion et contact disparaissent chez elle.
-- **D42-145.** Bloquer une identité bloque **toutes les identités de la personne**, en silence : chez celui qui bloque,
+- **D42-145** (remplacé par D42-177). Bloquer une identité bloque **toutes les identités de la personne**, en silence : chez celui qui bloque,
   rien ne change pour les autres identités, pour ne pas révéler qu'elles sont la même personne ; le serveur refuse leurs
   messages et leurs demandes.
 - **D42-150, rien ne reste chez la personne bloquée** (décision du 24 décembre) : pas de délai de 24 h en lecture seule.
@@ -180,7 +180,7 @@ tranche »), à confirmer :
 - **D42-146.** Réglages, Confidentialité, « Personnes bloquées » : une page avec le nom affiché, le nom de compte, la
   date, et « Débloquer ». Débloquer ne rend ni les messages ni le contact.
 
-- **D42-156** (24 décembre). Le blocage de toutes les identités se fait **sur le téléphone**, pas par le serveur : demandes
+- **D42-156** (24 décembre, remplacé par D42-177). Le blocage de toutes les identités se fait **sur le téléphone**, pas par le serveur : demandes
   et messages arrivent sans session, le serveur ne sait pas qui écrit à qui et ne doit pas l'apprendre. Le téléphone de
   celui qui a bloqué reconnaît une autre identité de la même personne et l'écarte en silence. Moyen à concevoir avec les
   identités multiples (piste : une étiquette par destinataire jointe à la demande, comparée sur le téléphone), avec revue
@@ -622,14 +622,21 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   donnée envoyée) : l'app refuse d'envoyer une clé de récupération collée dans un message ; « Nous ne te demanderons jamais ta clé » à
   côté de la clé ; dans une demande d'inconnu, « Ne donne ni argent ni code » ; page « Mes notifications marchent-elles ? » ; taille
   du texte du téléphone suivie et lecteurs d'écran essayés sur chaque écran ; un message perdu est dit « Pas remis ».
+- **D42-177, blocage et identités** (remplace D42-145 et D42-156) : aucun lien entre les identités. Bloquer une identité finit sa
+  discussion et empêche toutes les autres d'envoyer une **nouvelle demande** ; une discussion déjà acceptée avec une autre identité
+  continue, pour ne pas révéler que c'est la même personne (`2026-12-25-identites-design.md` §5).
+- **D42-178, le serveur décide** : tout ce que le serveur peut vérifier sans rien apprendre de plus est vérifié et autorisé par lui, jamais
+  par l'app seule. Chaque fonction nouvelle dit dans sa conception : ce que fait quelqu'un avec une app modifiée, qui l'en empêche
+  (serveur, chiffrement, app de l'autre), et ce qui reste possible. Elle passe aussi par la liste d'attaques de
+  `docs/suivi/2026-12-26-audit-securite.md`.
 - **Verrou de l'app** : redemandé tout de suite, après 15 min, 1 h ou 6 h, ou désactivé. Au départ : 15 min (proposé). Jamais
   pendant un appel.
 - **« Notes pour moi »** : gardées jusqu'à ce qu'on les supprime, seule exception aux 7 jours.
 - **« Message à ouvrir plus tard »** : abandonné. « Envoyer plus tard » reste.
 - **Carte des proches** : cinquième onglet seulement si un partage est actif avec au moins une personne.
 - **Première ouverture** : bouton « Passer » ; les conditions restent à accepter.
-- **Identités** : le serveur ignore qu'elles sont à la même personne ; un bannissement n'atteint que l'identité signalée ; le blocage de
-  toutes les identités est appliqué par l'app de la personne bloquée (limite : une app modifiée peut ne pas obéir).
+- **Identités** : le serveur ignore qu'elles sont à la même personne ; un bannissement n'atteint que l'identité signalée ; le blocage
+  suit D42-177.
 - **Rendez-vous sûr** : « Tout effacer » laisse l'alerte chez l'ami jusqu'à la fin ; trois sonneries, la dernière 5 min après l'heure.
 
 Choix techniques pris par la session, comme le propriétaire l'a demandé, tous selon la recommandation écrite : les autres points des §13

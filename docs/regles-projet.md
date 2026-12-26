@@ -21,6 +21,13 @@ Spécification de référence : `docs/conception/specs/2026-11-03-shhdrop-design
 
 Chaque signalement donne la gravité, l'endroit, le problème et une correction concrète. On ne corrige pas en silence un choix validé : on le signale et on propose.
 
+## Le serveur décide (décision du propriétaire, 26 décembre 2026, D42-178)
+
+Tout ce que le serveur peut vérifier sans rien apprendre de plus est vérifié et autorisé par lui, jamais par l'app
+seule. Chaque nouvelle fonction dit ce que peut faire une app modifiée et qui l'en empêche, et repasse la liste
+d'attaques de `docs/suivi/2026-12-26-audit-securite.md` §6 (injections, XSS, CSRF, chemins, débordements, secrets,
+sessions…).
+
 ## Rapidité (décision du propriétaire, 14 décembre 2026)
 
 Serveur, base de données, API, moteur et site sont pensés pour répondre le plus vite possible, sans rien

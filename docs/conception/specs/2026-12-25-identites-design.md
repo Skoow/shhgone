@@ -131,61 +131,43 @@ ouverte, prises sur les places existantes (10 000 en tout).
 your app with APNs », lue le 25 décembre). Écrit en face des boîtes de deux identités, il les relierait sur le disque. Tant que
 ce n'est pas réglé, une identité ajoutée n'inscrit **aucune** boîte : tout lui arrive à l'ouverture de l'app.
 
-## 5. Blocage de toutes les identités
-**À reprendre avant l'étape 6** : le 26 décembre, le propriétaire a rappelé qu'aucun lien ne doit exister entre les identités
-(conversations, fichiers, contacts, bloqués…). Ce chapitre en crée un, qui se devine (§5.4). Question posée : garder le blocage
-de toute la personne, ou une liste de bloqués par identité, sans effet sur les autres.
+## 5. Blocage (D42-177, décidé par le propriétaire le 26 décembre ; remplace la première version)
+Bruno bloque « Lina ». La même personne a aussi « vente-velo ».
 
-### 5.1 Qui reconnaît, et avec quoi
-Bruno a bloqué Alice. Les autres identités d'Alice doivent être arrêtées sans que Bruno apprenne lesquelles sont elle. D42-156
-confie la reconnaissance au téléphone de Bruno et propose une piste : une étiquette par destinataire.
+| | Effet |
+|---|---|
+| Discussion avec Lina | finie des deux côtés, comme aujourd'hui (D42-143, D42-144) ; le serveur ferme la boîte |
+| Nouvelle demande vers Bruno, de n'importe quelle identité de la personne, même créée plus tard | jamais envoyée |
+| Discussion déjà acceptée avec « vente-velo » | **rien ne change** ; Bruno la bloque aussi s'il le veut |
 
-| Forme | Ce que Bruno apprend, avec une app modifiée | Si Alice a une app modifiée |
-|---|---|---|
-| Étiquette `HMAC(secret du compte d'Alice, IK de Bruno)` dans chaque demande | **deux demandes, même étiquette : même personne**, sans même bloquer | elle met une étiquette au hasard : contourné |
-| Étiquette certifiée par le serveur | la même chose | tient, mais le serveur doit prendre part à chaque demande ; cryptographie sur mesure, interdite |
-| **L'app d'Alice s'arrête elle-même** (proposée, Q2) | **rien d'écrit** ; seulement un silence (§5.4) | contourné |
+**Pourquoi** : arrêter « vente-velo » au même moment dirait à Bruno que c'est la même personne. Une demande qui n'arrive pas ne se
+voit pas. Écartée aussi : une étiquette de la personne dans chaque demande, qui relierait ses identités.
 
-L'étiquette est calculée par Alice : elle ne vaut que si l'app d'Alice est honnête. Une app honnête peut tout aussi bien s'arrêter
-seule, sans rien révéler. L'étiquette coûte donc la discrétion des jetables et n'ajoute aucune force. Dans les deux cas, la vraie
-barrière contre une app modifiée est D42-155 (app authentique).
+### 5.1 Chez la personne bloquée
+1. La boîte fermée (`0x88`) finit la discussion de cette identité, et l'`IK` de Bruno entre dans `interdits`, commun à toutes les
+   identités. `bloque_par`, qui affiche « Tu as été bloqué » dans la discussion, devient propre à chaque identité.
+2. Aucune identité n'envoie de demande vers une `IK` interdite ; la recherche affiche « Tu as été bloqué ».
+3. `interdits` survit à « quitter ». Une `IK` n'en sort que si l'on accepte une demande **venue d'elle** : après un déblocage, celui qui
+   avait bloqué écrit le premier. 500 `IK` au plus, les plus anciennes oubliées.
+4. Avant une demande vers une `IK` qu'une autre identité a déjà en discussion, cette discussion est mise à jour, même si l'identité est
+   hors ligne ; sinon « Pas de réseau, réessaie ». Sans cela, mettre « Lina » hors ligne suffirait à ignorer le blocage.
 
-**Cette forme change D42-156** (« le téléphone de celui qui a bloqué reconnaît ») : à valider avant l'étape 6. Le téléphone de
-Bruno continue d'écarter les `IK` qu'il connaît, pour toutes ses propres identités.
+### 5.2 Chez celui qui bloque
+- Bloquer depuis une **demande** ferme aussi sa boîte (`0x09`, jeton de lecture tiré du `S_conv` du Welcome) : à coder.
+- Les demandes de l'`IK` bloquée sont jetées en silence pour **toutes** mes identités : comme une demande ignorée.
+- Si Lina est aussi contact d'une autre de mes identités, seule la discussion choisie est fermée. La confirmation le dit.
 
-### 5.2 Règles sur le téléphone de la personne bloquée
-1. Une boîte fermée (`0x88`) écrit l'`IK` de Bruno dans `bloque_par`, comme aujourd'hui, **et dans `interdits`**, qui valent pour
-   toutes les identités du compte.
-2. Aucune identité n'envoie de demande vers une `IK` interdite. La recherche affiche « Tu as été bloqué ».
-3. Une discussion d'une autre identité avec cette `IK` n'envoie plus rien : ni message, ni accusé de lecture, ni présence, ni
-   appel. Ce qui arrive est acquitté et jeté. Même mention à la place de la zone de saisie ; la discussion s'efface quand on la
-   quitte. Rien n'est effacé chez Bruno (D42-145).
-4. **`interdits` survit à « quitter »** : aujourd'hui quitter retire la mention et rouvre les demandes, donc une autre identité
-   pourrait repartir aussitôt. Une `IK` n'en sort que si l'on accepte une demande **venue d'elle**. Après un déblocage, c'est donc
-   à celui qui avait bloqué d'écrire le premier. 500 `IK` au plus, les plus anciennes oubliées.
-5. Avant d'envoyer une demande, les discussions du compte avec cette `IK` doivent être à jour (`0x85` ou `0x88` reçu depuis
-   l'ouverture), y compris celles d'une identité hors ligne, consultées le temps de la vérification. Sinon, « Pas de réseau,
-   réessaie ». Cela ferme la course entre le blocage et la demande.
-
-### 5.3 Règles sur le téléphone de celui qui bloque
-- Bloquer depuis une **demande** ferme aussi sa boîte (`0x09`, jeton de lecture tiré du `S_conv` du Welcome). Le moteur ne le fait
-  pas encore ; sans cela, l'app de l'autre n'apprend jamais le blocage et ses autres identités repartent.
-- Les demandes d'une `IK` bloquée sont jetées en silence pour **toutes** mes identités : l'expéditeur voit une demande sans
-  réponse, comme n'importe quelle demande ignorée.
-- **Mes propres identités ne doivent pas être reliées chez la personne bloquée.** Si Alice est contact de « Bruno » et de « Bruno
-  pro » et que je bloque depuis « Bruno », fermer les deux boîtes à la même seconde lui dirait que c'est la même personne. L'app
-  ne ferme donc que la discussion choisie. La confirmation le dit : « Alice est aussi dans les contacts de Bruno pro. La bloquer
-  là aussi lui montrerait que c'est toi », avec le choix.
-
-### 5.4 Ce qui se devine quand même
-Bruno a en contact « Lina » et « vente-velo » et les soupçonne. Il bloque Lina ; vente-velo cesse de répondre et ne lit plus. Il a
-sa réponse. **Aucune forme de D42-145 ne l'évite** : arrêter une personne partout se voit à qui regarde partout. Il faut que les
-deux identités l'aient déjà accepté. Le « i » de « Mes identités » le dit : « N'ajoute pas la même personne avec deux identités. »
-L'app prévient avant d'accepter ou de demander une `IK` déjà contact d'une autre identité.
-Groupes : D42-151 sera étendu à leur conception, avec la même limite.
+### 5.3 Limites, dites honnêtement
+- « vente-velo », si Bruno l'a déjà acceptée, peut encore écrire jusqu'à ce qu'il la bloque.
+- Le serveur ne sait pas que ces identités vont ensemble (§4) : il ne peut pas refuser la demande à leur place. C'est l'app de la
+  personne bloquée qui s'arrête. Une app modifiée n'obtient pas de jetons (D42-155) ; un autre compte passe, et reste à bloquer.
+- La même personne en contact avec deux identités peut se reconnaître à sa façon d'écrire ou à ses horaires. L'app prévient avant
+  d'accepter ou de demander une `IK` déjà contact d'une autre identité.
+- Groupes : D42-151 sera étendu à leur conception.
 
 ## 6. Fin d'une jetable, suppression
-**Durée.** `fin` = heure du serveur à la création + 1, 7 ou 30 jours. Jamais prolongée. Le serveur garde `fin_jour`, premier
+**Durée.** `fin` = heure du serveur à la création + 1, 7 ou 30 jours. Jamais prolongée. L'app ne s'écarte
+jamais de plus d'un jour de la durée choisie, quoi que rende le serveur (audit du 26 décembre). Le serveur garde `fin_jour`, premier
 minuit UTC qui suit ou égale `fin`. Pour une fixe ajoutée : 430 jours après le dernier renouvellement de sa clé (la durée des
 boîtes, D42-148).
 
@@ -254,7 +236,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 | Jeton « identité » | un par jour et par app ouverte, le même geste pour tous | s'il a servi, à quoi |
 | Création, réécriture, relève | en mémoire : l'adresse IP et l'heure, donc un rapprochement possible avec la session et les autres identités | une preuve du lien |
 | Hors ligne, « Ne pas déranger » | qu'une connexion ne s'ouvre pas ; rien | pourquoi |
-| Blocage étendu | une boîte fermée, comme aujourd'hui | que d'autres identités sont concernées |
+| Blocage | une boîte fermée, comme aujourd'hui | que d'autres identités ne peuvent plus demander |
 | Fin d'une identité | une entrée effacée, des trames ordinaires déposées dans des boîtes | que ces trames disent « fin » |
 
 ## 10. Ordre de construction (chaque étape au vert avant la suivante)
@@ -274,9 +256,9 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé
    ailleurs.
-6. **Blocage** (après Q2) : `interdits`, demande bloquée qui ferme sa boîte, vérification avant une demande. Tests : bloquée d'une
-   identité, aucune autre n'envoie rien, avant et après « quitter » ; blocage pendant la frappe de la demande ; deux identités de
-   celui qui bloque, une seule boîte fermée ; déblocage puis demande en retour.
+6. **Blocage** (§5) : `interdits`, `bloque_par` par identité, demande bloquée qui ferme sa boîte, vérification avant une demande.
+   Tests : bloquée d'une identité, aucune autre n'envoie de demande, avant et après « quitter » ; une discussion déjà acceptée avec une
+   autre identité continue, sans rien de changé dans ce qui sort ; identité hors ligne ; déblocage puis demande en retour.
 7. **« Le serveur ne voit rien »** (bloquant) : vrai serveur, un compte et 3 identités ; dossier de données, journaux et mémoire
    fouillés comme `web/e2e/compte-sees-nothing.test.ts` : ni nom affiché, ni graine, ni `S_conv`. Sur le disque, `h` et l'`id`, la
    boîte ou l'`ik` d'une ajoutée ne sont **jamais dans la même ligne** ni reliés par une valeur commune ; aucune table ne compte
@@ -289,9 +271,9 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 | Voler la base ou une sauvegarde | pas de lien écrit. Deux sauvegardes de suite montrent quels coffres ont changé le jour où une identité apparaît : un soupçon parmi les comptes actifs, plus fort s'ils sont peu nombreux |
 | Serveur malveillant en marche | même adresse IP, mêmes heures : lien **probable**, quasi certain pour une maison seule derrière son adresse. Non empêché |
 | Serveur qui donne à un compte sa propre clé de jetons | lien **certain** à la création. Connu (clés non épinglées, MSG §11) ; l'épinglage, reporté en décembre, prend ici de la valeur : à faire dans les apps avant l'étape 8 |
-| Contact commun à deux identités | pas de clé commune ; mais présence, nouveau téléphone, « Tout effacer », même photo, même façon d'écrire se voient des deux côtés. D'où l'avertissement du §5.4 et la présence coupée par défaut (Q4) |
+| Contact commun à deux identités | pas de clé commune ; mais présence, nouveau téléphone, « Tout effacer », même photo, même façon d'écrire se voient des deux côtés. D'où l'avertissement du §5.3 et la présence coupée par défaut (Q4) |
 | Contact qui appelle une identité ajoutée | en direct il verrait la même adresse IP : « Masquer mon adresse IP » toujours activé pour elle (Q4) |
-| Bruno bloque pour tester | §5.4 : fonctionne, non empêché |
+| Bruno bloque pour tester | n'apprend rien : les autres discussions ne changent pas (§5) |
 | Harceleur, une jetable neuve par jour | l'app officielle refuse la demande (`interdits`). App modifiée ou autre compte : passe, comme aujourd'hui avec un autre compte ; reste à bloquer chaque fois |
 | Serveur qui annonce une fausse fermeture | l'`IK` devient interdite à tort pour toutes les identités : gêne, rien de lu. Réparée si l'autre écrit |
 | Voler `s_boite` | permet de vider ou d'effacer l'entrée, pas de lire une demande ni une discussion. Même portée qu'aujourd'hui pour la relève |
@@ -303,7 +285,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 - **Modération** : bannir une identité ajoutée n'atteint pas le compte, et bannir le compte ne fait pas disparaître tout de suite
   ses identités (31 jours au plus dans la recherche ; leurs discussions en cours continuent, comme celles d'un compte banni
   aujourd'hui, puisque les boîtes sont anonymes). L'app officielle les efface quand elle apprend « banni ».
-- **Blocage** : il repose sur l'app de la personne bloquée. Une app modifiée ou un autre compte y échappe.
+- **Blocage** : §5.3.
 - **Fin** : un téléphone éteint n'efface qu'à son retour ; le serveur peut garder une jetable jusqu'à 24 h après sa fin ; un
   contact absent plus de 7 jours n'apprend pas la fin et garde une discussion muette.
 - **Export et suppression** : le serveur ne connaît pas les identités ajoutées ; l'app les joint à l'export. Compte supprimé sans
@@ -316,7 +298,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 1. **Serveur qui ne sait pas** quelles identités vont ensemble, au prix d'un bannissement qui n'atteint que l'identité signalée.
    Recommandé : oui. Sinon : forme A du §4.1.
 2. **Blocage appliqué par l'app de la personne bloquée** (change D42-156), qui reste bloquée même après avoir quitté la
-   discussion ; après un déblocage, celui qui avait bloqué écrit le premier. Recommandé : oui.
+   discussion ; après un déblocage, celui qui avait bloqué écrit le premier. Recommandé : oui. **Précisé par D42-177** (§5).
 3. **Une création par jour, fixe ou jetable** (D42-140 ne parle que des jetables). Recommandé : oui.
 4. **Identités ajoutées : adresse IP toujours masquée en appel, « En ligne » coupé par défaut.** Recommandé : oui.
 5. **À la fin, le contact voit « Conversation terminée »**, sans savoir avant que l'identité était jetable. Recommandé : oui.

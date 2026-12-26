@@ -20,8 +20,11 @@ Tout est sur `main` ; workflow `ci` de la nuit vert sur `3d4842d`, job `ui` comp
 relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du site sans salons ; signalement des failles sur notre
 site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatre sites en maquette.
 
+**Audit de sécurité du 26 décembre** : `docs/suivi/2026-12-26-audit-securite.md` (aucune faille critique, 19 défauts corrigés ; liste à
+repasser pour chaque nouvelle fonction).
+
 **Décisions du 26 décembre** : toutes les questions importantes ont leur réponse, dans
-`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-176). Étude des autres apps :
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-178). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
 **On attend le propriétaire** : le site. Base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
@@ -38,7 +41,7 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
 3. Coder ce qui était prêt : suite de l'étape 5 des identités (moteur : fin, suppression, départ rejoué, hors ligne, marque « jetable », liaison avec discussions et appels ; étapes 1 à 4, création et ouverture faites le 26 décembre), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
-   anonymes (à concevoir), revue de `go-jose`.
+   anonymes (à concevoir), revue de `go-jose`. Proposé après l'audit : `go-jose` et l'attestation (D42-155) d'abord, seule réponse à une app modifiée.
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
 5. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
@@ -116,7 +119,7 @@ développement seulement : regarder avant d'effacer.
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par
-   jetons anonymes ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
+   jetons anonymes (condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
    rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres), 2 (base), 3 (routes du serveur) 4 (moteur, coffre et réserve partagés) et début de la 5 (créer, ouvrir) faites ; « Supprimer mon compte » du site les supprime toutes.
@@ -198,6 +201,9 @@ Le reste est tranché (§0). Aucune ne bloque un morceau.
 
 - Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
 - 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
+- Pseudo : corrections libres pendant les premières heures, chaque ancien pseudo réservé 30 jours : un compte peut en bloquer des
+  milliers. Proposé : 5 corrections libres par jour.
+- Lien d'accès offert : un bouton « Ajouter cet accès » avant de remplacer l'accès de la personne ? (site en ligne, mineur)
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
 - Pour le juriste : moins de 18 ans trouvables dans la recherche comme tout le monde (D42-172) ; phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un
   message signalé ; cyberrésilience et accessibilité (étude du 26 décembre).
