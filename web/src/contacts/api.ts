@@ -6,7 +6,7 @@
 // Error("reponse_invalide").
 // - Session (en-tête donné par account/api.ts, enteteSession) : seulement PUT /entry,
 //   POST /keypackages et POST /tokens. Fenêtre de recherche, recherche, suggestions, clé par
-//   boîte, dépôt, relevé, effacement et suppression d'une identité ajoutée partent SANS session.
+//   boîte, dépôt, relevé et effacement partent SANS session.
 // - Jour du serveur : en-tête `Date` (jours depuis le 1er janvier 1970 UTC), jamais l'horloge de
 //   l'appareil.
 import { b64u, unb64u } from "../engine/pure";
@@ -96,11 +96,6 @@ export async function ecrireEntree(n: Net, session: Readonly<Record<string, stri
 /** Remplace les KeyPackages publiés du compte (session) ; `dernier` : rang de celui de dernier recours. */
 export async function poserKeyPackages(n: Net, session: Readonly<Record<string, string>>, kps: Uint8Array[], dernier: number): Promise<void> {
   await appel(n, "POST", "directory/keypackages", { session, body: { kps: kps.map(b64), dernier_recours: dernier } });
-}
-
-/** Supprime une identité ajoutée par son s_boite (base64url), sans session ; inconnue : rien. */
-export async function supprimerIdentite(n: Net, sBoite: string): Promise<void> {
-  await appel(n, "POST", "identities/delete", { body: { s_boite: sBoite } });
 }
 
 /** Clés de jetons publiées (aujourd'hui à J+7, jours depuis 1970), NON vérifiées : voir verifierCleJetons. Les sortes que le site n'utilise pas sont ignorées. */

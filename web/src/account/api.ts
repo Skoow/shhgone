@@ -1,7 +1,7 @@
 // Couche HTTP du compte (conception compte §8.6, §21.6.2 ; serveur : server/internal/api/
 // handlers_compte.go). SEUL fichier du compte qui fait des requêtes, et seul fichier du site qui
 // écrit l'en-tête X-Shh-Session (source-rules.test.ts) :
-// - toutes les routes sont sous /api/account/ ; le jeton de session ne part vers aucune autre route
+// - toutes les routes sont sous /api/account/, sauf supprimerIdentite, sans session ; le jeton de session ne part vers aucune autre route
 //   (ni /api/shares, ni /api/manage, ni les autres routes du salon), sauf POST /api/rooms, la
 //   création d'un salon (creerSalon, conception §10.4 ; écrans du salon), et, par enteteSession,
 //   POST /api/payment/order et l'écriture de l'annuaire (contacts/api.ts) ;
@@ -112,20 +112,24 @@ export async function erreur(r: Response): Promise<CompteError> {
 const DELAI_MS = 30_000;
 const DELAI_COFFRE_MS = 120_000;
 
-async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, opts: { session?: string; body?: Obj; keepalive?: boolean } = {}): Promise<Obj> {
+type Opts = { session?: string; body?: Obj; keepalive?: boolean };
+
+const appel = (n: Net, method: "GET" | "POST" | "PUT", route: string, opts?: Opts) => requete(n, method, `/api/account${route === "" ? "" : "/" + route}`, opts);
+
+async function requete(n: Net, method: "GET" | "POST" | "PUT", chemin: string, opts: Opts = {}): Promise<Obj> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.session !== undefined) headers["X-Shh-Session"] = opts.session;
   let r: Response;
   try {
-    r = await n.fetch(`${n.origin}/api/account${route === "" ? "" : "/" + route}`, {
+    r = await n.fetch(n.origin + chemin, {
       method,
       headers,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(route.startsWith("vault/") ? DELAI_COFFRE_MS : DELAI_MS),
+      signal: AbortSignal.timeout(chemin.startsWith("/api/account/vault/") ? DELAI_COFFRE_MS : DELAI_MS),
       ...(opts.keepalive ? { keepalive: true } : {}),
     });
   } catch {
@@ -523,6 +527,11 @@ export async function fermerSession(n: Net, session: string, quoi: { sid: string
 /** Suppression du compte (session récente) : salons créés fermés par le serveur. */
 export async function supprimer(n: Net, session: string): Promise<{ salonsFermes: number }> {
   return { salonsFermes: entier(await appel(n, "POST", "delete", { session, body: {} }), "salons_fermes") };
+}
+
+/** Supprime une identité ajoutée par une app, par son s_boite (base64url), sans session ; inconnue : rien. */
+export async function supprimerIdentite(n: Net, sBoite: string): Promise<void> {
+  await requete(n, "POST", "/api/identities/delete", { body: { s_boite: sBoite } });
 }
 
 // --- Salon ----------------------------------------------------------------------------------

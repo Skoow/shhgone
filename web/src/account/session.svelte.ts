@@ -1899,10 +1899,7 @@ export function supprimerTout(opts: { partages: boolean } = { partages: true }):
     passes: async () => (passes = await passDuCompte()),
     revoquer: (p) => deps.paiement.revoquer(p),
     supprimerIdentites: async () => {
-      const l = (account.prive?.inconnus?.identites ?? []) as { boite: string }[];
-      if (l.length === 0) return;
-      const { supprimerIdentite } = await import("../contacts/api");
-      for (const x of l) await supprimerIdentite(deps.net, x.boite);
+      for (const x of (account.prive?.inconnus?.identites ?? []) as { boite: string }[]) await api.supprimerIdentite(deps.net, x.boite);
     },
     supprimerCompte: async () => {
       try {
