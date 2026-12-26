@@ -132,10 +132,10 @@ func TestFicheSansKeyPackage(t *testing.T) {
 			t.Fatal(r, err)
 		}
 	}
-	if got := b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, hb[:]); got != 3 {
+	if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, hb[:]); got != 3 {
 		t.Fatalf("%d KeyPackages restants, attendu 3", got)
 	}
-	if _, err := b.db.Exec(`DELETE FROM kp WHERE h=?`, hb[:]); err != nil {
+	if _, err := b.db.Exec(`DELETE FROM kp WHERE id=?`, hb[:]); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := b.a.Rechercher([]byte("lea"), nil, b.fenetre(t)); r != nil || err != nil {

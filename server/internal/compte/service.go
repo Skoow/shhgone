@@ -349,14 +349,16 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// pseudoPrisTx : un compte a déjà cette empreinte de pseudo (forme canonique : sosies compris),
+// pseudoPrisTx : un compte ou une identité ajoutée a déjà cette empreinte de pseudo (forme
+// canonique : sosies compris),
 // ou l'a libérée il y a moins de PseudoGardeJours jours, ou un bannissement garde ce pseudo exact
 // (px, casse comprise ; D42-61 : seulement le pseudo exact du banni, jamais ses sosies) : même
 // réponse qu'un pseudo pris, « pas disponible ». Empreinte nulle : jamais.
 func pseudoPrisTx(tx *sql.Tx, pe, px [32]byte, now time.Time) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=? UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_empreinte=? AND fin_jour>?
-UNION ALL SELECT 1 FROM bannis WHERE p_exact=? LIMIT 1`, pe[:], pe[:], jourDe(now), px[:]).Scan(&x)
+	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=? UNION ALL SELECT 1 FROM annuaire WHERE p_empreinte=?
+UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_empreinte=? AND fin_jour>?
+UNION ALL SELECT 1 FROM bannis WHERE p_exact=? LIMIT 1`, pe[:], pe[:], pe[:], jourDe(now), px[:]).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

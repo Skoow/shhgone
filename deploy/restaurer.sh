@@ -123,7 +123,7 @@ liste_supprimes() {
 
 # rejouer_supprimes <clair> <liste> : les comptes de la liste (liste_supprimes) encore présents
 # dans la copie sont effacés, avec leurs passkeys, enveloppes, sessions et liens de pass (clés
-# étrangères en cascade, pages écrasées). Les h sont tirés au hasard et jamais réutilisés : toute
+# étrangères en cascade, pages écrasées) ; les identités ajoutées de la liste aussi. Les h sont tirés au hasard et jamais réutilisés : toute
 # la liste est rejouée. Une ligne mal formée arrête tout, avant toute requête.
 rejouer_supprimes() {
 	local f=$1 l=$2 n avant apres np
@@ -140,6 +140,10 @@ rejouer_supprimes() {
 			echo "CREATE TEMP TABLE p AS SELECT 0 AS n;"
 		fi
 		echo "DELETE FROM comptes WHERE h IN (SELECT h FROM s);"
+		# Identités ajoutées (schéma 19) : notées par leur id, sans lien avec un compte.
+		if [ "$(sqlite3 -bail "$f" "SELECT count(*) FROM pragma_table_info('annuaire') WHERE name='id';")" = 1 ]; then
+			echo "DELETE FROM annuaire WHERE id IN (SELECT h FROM s);"
+		fi
 		echo "COMMIT; SELECT 'pass ' || n FROM p; PRAGMA wal_checkpoint(TRUNCATE);"
 	} | sqlite3 -bail "$f" >"$f.rejeu" || die "effacement des comptes supprimés depuis la sauvegarde impossible"
 	np=$(sed -n 's/^pass //p' "$f.rejeu")

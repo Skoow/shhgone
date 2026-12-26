@@ -272,12 +272,12 @@ func TestKeyPackageConsomme(t *testing.T) {
 			t.Fatalf("recherche %d : %v", i, err)
 		}
 	}
-	if got := b.compter(t, `SELECT count(*) FROM kp WHERE h=? AND dernier_recours=1`, hb[:]); got != 1 ||
-		b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, hb[:]) != 1 {
+	if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=? AND dernier_recours=1`, hb[:]); got != 1 ||
+		b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, hb[:]) != 1 {
 		t.Fatal("dernier recours effacé ou ordinaires gardés")
 	}
 	// Une entrée sans KeyPackage n'est pas utilisable : absente.
-	if _, err := b.db.Exec(`DELETE FROM kp WHERE h=?`, hb[:]); err != nil {
+	if _, err := b.db.Exec(`DELETE FROM kp WHERE id=?`, hb[:]); err != nil {
 		t.Fatal(err)
 	}
 	if f, err := b.a.CleParBoite(Boite(e.SBoite), b.jetonsDe(t, hb, Demande, 1)[0]); f != nil || err != nil {
@@ -306,14 +306,14 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 		t.Fatal(err)
 	}
 	donne(2, k[2])
-	if got := b.compter(t, `SELECT count(*) FROM kp_pris WHERE h=?`, hb[:]); got != 2 {
+	if got := b.compter(t, `SELECT count(*) FROM kp_pris WHERE id=?`, hb[:]); got != 2 {
 		t.Fatal(got, "empreintes")
 	}
 	neufs := kps(3)
 	if err := b.a.PoserKeyPackages(hb, neufs, 2); err != nil {
 		t.Fatal(err)
 	}
-	if b.compter(t, `SELECT count(*) FROM kp_pris WHERE h=?`, hb[:]) != 0 || b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, hb[:]) != 3 {
+	if b.compter(t, `SELECT count(*) FROM kp_pris WHERE id=?`, hb[:]) != 0 || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, hb[:]) != 3 {
 		t.Fatal("lot neuf : empreintes gardées ou KeyPackages écartés")
 	}
 }
@@ -336,13 +336,13 @@ func TestCleParBoite(t *testing.T) {
 func TestIKChangeEffaceKeyPackages(t *testing.T) {
 	b := nouveauBanc(t)
 	h, e, _ := b.inscrit(t, "lea", Trouvable, "", 3)
-	if _, err := b.a.EcrireEntree(h, e); err != nil || b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, h[:]) != 3 {
+	if _, err := b.a.EcrireEntree(h, e); err != nil || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]) != 3 {
 		t.Fatal("même ik :", err)
 	}
 	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("lea", Trouvable, "")); err != nil {
 		t.Fatal(err)
 	}
-	if got := b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, h[:]); got != 0 {
+	if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); got != 0 {
 		t.Fatalf("%d KeyPackages de l'ancienne ik gardés", got)
 	}
 }
@@ -612,7 +612,7 @@ func BenchmarkPoserKeyPackages(bm *testing.B) {
 	h, _, k := b.inscrit(bm, "lea", Trouvable, "", 20)
 	for _, kp := range k[:19] {
 		e := sha256.Sum256(kp)
-		if _, err := b.db.Exec(`INSERT INTO kp_pris(h, e) VALUES(?,?)`, h[:], e[:]); err != nil {
+		if _, err := b.db.Exec(`INSERT INTO kp_pris(id, e) VALUES(?,?)`, h[:], e[:]); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -666,5 +666,40 @@ func BenchmarkEffacerEntree(bm *testing.B) {
 		if err := b.a.EffacerEntree(h); err != nil {
 			bm.Fatal(err)
 		}
+	}
+}
+
+// Identité ajoutée échue que la passe quotidienne n'a pas encore effacée : absente de la recherche
+// et de la clé par boîte (aucun KeyPackage pris), et sa boîte ne garde plus rien ; la veille, tout
+// marche.
+func TestIdentiteEchueAbsente(t *testing.T) {
+	b := nouveauBanc(t)
+	h, e, k := b.inscrit(t, "velo", Trouvable, "", 2)
+	jour := b.clk.Now().Unix() / jourS * jourS
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
+	boite := Boite(e.SBoite)
+	for i, c := range []struct {
+		fin  int64
+		vive bool
+	}{{jour + jourS, true}, {jour, false}} {
+		if _, err := b.db.Exec(`UPDATE annuaire SET h=NULL, p_empreinte=zeroblob(32), p_exact=zeroblob(32), jetable=1, fin_jour=? WHERE id=?`,
+			c.fin, h[:]); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := b.a.Rechercher([]byte("velo"), nil, b.fenetre(t)); err != nil || (f != nil) != c.vive {
+			t.Fatal(c, "recherche :", f, err)
+		}
+		if f, err := b.a.CleParBoite(boite, j[2*i]); err != nil || (f != nil) != c.vive || c.vive && !bytes.Equal(f.KP, k[0]) {
+			t.Fatal(c, "clé par boîte :", f, err)
+		}
+		if err := b.a.Deposer(boite, demande(), j[2*i+1]); err != nil {
+			t.Fatal(err)
+		}
+		if n := b.compter(t, `SELECT count(*) FROM demandes`); n != 1 {
+			t.Fatal(c, n, "demandes gardées")
+		}
+	}
+	if n := b.compter(t, `SELECT count(*) FROM kp`); n != 1 {
+		t.Fatal(n, "KeyPackages : un seul devait être pris")
 	}
 }

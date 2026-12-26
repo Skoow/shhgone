@@ -37,7 +37,7 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    téléphone (§4, point 5) ; rien à coder pour les moins de 18 ans
    (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
-3. Coder ce qui était prêt : étape 2 des identités (base du serveur ; étape 1, les coffres, faite le 26 décembre), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
+3. Coder ce qui était prêt : étape 3 des identités (routes du serveur ; coffres et base faits le 26 décembre), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir), revue de `go-jose`.
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
@@ -119,7 +119,7 @@ développement seulement : regarder avant d'effacer.
    jetons anonymes ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
    rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
-8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étape 1 (coffres) faite.
+8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres) et 2 (base du serveur) faites.
 9. Message protégé et question (DEC D42-130 à D42-133) : codés dans le moteur pour les discussions à deux ; reste les
    écrans et les groupes.
 10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité

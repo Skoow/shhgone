@@ -32,9 +32,9 @@ const SuggestionsMax = 5
 
 // sqlFiche : l'entrée d'une clé de recherche, si elle a un KeyPackage et une clé de demandes
 // d'au plus ValiditeCleJours jours, à ToleranceJours près (sinon inutilisable : absente ; ?2 : le
-// jour le plus ancien admis).
+// jour le plus ancien admis), et si l'identité n'est pas échue (?3 : aujourd'hui).
 const sqlFiche = `SELECT a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite FROM annuaire a
-	WHERE a.cle_recherche=?1 AND a.jour_cle >= ?2 AND EXISTS (SELECT 1 FROM kp k WHERE k.h = a.h)`
+	WHERE a.cle_recherche=?1 AND a.jour_cle >= ?2 AND (a.fin_jour IS NULL OR a.fin_jour > ?3) AND EXISTS (SELECT 1 FROM kp k WHERE k.id = a.id)`
 
 // jourCleMin : jour_cle (secondes) le plus ancien d'une clé de demandes encore servie : au-delà,
 // le moteur de qui écrit la refuserait (cle_demandes_perimee), et un KeyPackage serait pris
@@ -87,7 +87,7 @@ func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 	}
 	var f Fiche
 	var ik, cert, boite []byte
-	switch err := s.db.QueryRow(sqlFiche, cr[:], s.jourCleMin()).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite); {
+	switch err := s.db.QueryRow(sqlFiche, cr[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, nil
 	case err != nil:
@@ -101,7 +101,7 @@ func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 // boîte d'une fiche de recherche, au moment d'envoyer la demande), quel que soit son niveau, et
 // son premier KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans
 // kp_pris : poserKeyPackagesTx), sinon celui de dernier
-// recours ; nil sans entrée, sans KeyPackage ou si la clé de demandes est trop vieille
+// recours ; nil sans entrée, identité échue, sans KeyPackage ou si la clé de demandes est trop vieille
 // (sqlFiche) ; jeton de demande.
 func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	if err := s.jetons.depenser(Demande, jeton); err != nil {
@@ -109,12 +109,13 @@ func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	}
 	var f Fiche
 	err := s.tx(func(tx *sql.Tx) error {
-		var h, ik, cert, b []byte
+		var id, ik, cert, b []byte
 		var n, dernier int
-		err := tx.QueryRow(`SELECT a.h, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, k.n, k.kp, k.dernier_recours
-			FROM annuaire a JOIN kp k ON k.h = a.h WHERE a.boite=? AND a.jour_cle >= ? ORDER BY k.dernier_recours, k.n LIMIT 1`,
-			boite[:], s.jourCleMin()).
-			Scan(&h, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &n, &f.KP, &dernier)
+		err := tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, k.n, k.kp, k.dernier_recours
+			FROM annuaire a JOIN kp k ON k.id = a.id WHERE a.boite=? AND a.jour_cle >= ?
+			AND (a.fin_jour IS NULL OR a.fin_jour > ?) ORDER BY k.dernier_recours, k.n LIMIT 1`,
+			boite[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).
+			Scan(&id, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &n, &f.KP, &dernier)
 		if err != nil {
 			return err
 		}
@@ -122,11 +123,11 @@ func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 		if dernier == 1 {
 			return nil
 		}
-		if _, err = tx.Exec(`DELETE FROM kp WHERE h=? AND n=?`, h, n); err != nil {
+		if _, err = tx.Exec(`DELETE FROM kp WHERE id=? AND n=?`, id, n); err != nil {
 			return err
 		}
 		e := sha256.Sum256(f.KP)
-		_, err = tx.Exec(`INSERT OR IGNORE INTO kp_pris(h, e) VALUES(?,?)`, h, e[:])
+		_, err = tx.Exec(`INSERT OR IGNORE INTO kp_pris(id, e) VALUES(?,?)`, id, e[:])
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {

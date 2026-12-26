@@ -85,7 +85,6 @@ G104	server/internal/compte/base.go	db.Close()
 G104	server/internal/compte/base.go	f.Close()
 G104	server/internal/compte/base.go	tx.Rollback()
 G104	server/internal/compte/effacement.go	os.Remove(filepath.Join(s.supprimes, hex.EncodeToString(h[:])))
-G104	server/internal/compte/effacement.go	rows.Close()
 G104	server/internal/compte/parametres.go	rows.Close()
 G104	server/internal/compte/parametres.go	rows.Close()
 G104	server/internal/compte/pass.go	rows.Close()
@@ -279,7 +278,7 @@ G115	server/internal/salon/reprise.go	return int(k)
 
 # G202 (13) : Faux positif : seuls des « ?,?,… » (strings.Repeat) ou des noms de colonnes choisis dans une liste fixe du
 # code sont concaténés ; toutes les valeurs passent en paramètres liés.
-G202	server/internal/annuaire/base.go	q := `INSERT INTO kp(h, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
+G202	server/internal/annuaire/base.go	q := `INSERT INTO kp(id, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
 G202	server/internal/annuaire/boites.go	_, err := s.db.Exec(`DELETE FROM demandes WHERE boite=? AND n IN (?`+strings.Repeat(",?", len(ns)-1)+`)`, args...)
 G202	server/internal/boites/boites.go	if _, err := tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+marques+`)`, args...); err != nil {
 G202	server/internal/boites/boites.go	if _, err := tx.Exec(`INSERT INTO trames(boite, rang, jour, id, trame) VALUES`+

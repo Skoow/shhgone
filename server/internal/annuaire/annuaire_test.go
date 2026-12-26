@@ -248,7 +248,7 @@ func TestEntreeNiveaux(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if b.compter(t, `SELECT count(*) FROM annuaire WHERE h=?`, h[:])+b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, h[:]) != 0 {
+	if b.compter(t, `SELECT count(*) FROM annuaire WHERE h=?`, h[:])+b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]) != 0 {
 		t.Error("entrée ou KeyPackages restés")
 	}
 }
@@ -346,7 +346,7 @@ func TestSuppressionCompteVideAnnuaire(t *testing.T) {
 	if _, err := b.c.Supprimer(compte.Courante{H: h, Recente: true}); err != nil {
 		t.Fatal(err)
 	}
-	if n := b.compter(t, `SELECT count(*) FROM annuaire WHERE h=?`, h[:]) + b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, h[:]); n != 0 {
+	if n := b.compter(t, `SELECT count(*) FROM annuaire WHERE h=?`, h[:]) + b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); n != 0 {
 		t.Errorf("%d lignes restées", n)
 	}
 	if b.compter(t, `SELECT count(*) FROM annuaire`) != 1 || b.compter(t, `SELECT count(*) FROM kp`) != 5 {
@@ -396,11 +396,11 @@ func TestKeyPackages(t *testing.T) {
 		if err := b.a.PoserKeyPackages(h, l, n-1); err != nil {
 			t.Fatal(n, err)
 		}
-		if got := b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, h[:]); got != n {
+		if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); got != n {
 			t.Errorf("%d KeyPackages, attendu %d", got, n)
 		}
 		var dernier []byte
-		if err := b.db.QueryRow(`SELECT kp FROM kp WHERE h=? AND dernier_recours=1`, h[:]).Scan(&dernier); err != nil ||
+		if err := b.db.QueryRow(`SELECT kp FROM kp WHERE id=? AND dernier_recours=1`, h[:]).Scan(&dernier); err != nil ||
 			!bytes.Equal(dernier, l[n-1]) {
 			t.Errorf("dernier recours : %v", err)
 		}
@@ -420,9 +420,9 @@ func TestRienDeSecretStocke(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]string{
-		"annuaire": "h:BLOB,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
+		"annuaire": "id:BLOB,h:BLOB,p_empreinte:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
-		"kp": "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
+		"kp": "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 	} {
 		rows, err := b.db.Query(`SELECT name || ':' || type FROM pragma_table_info(?) ORDER BY cid`, table)
 		if err != nil {

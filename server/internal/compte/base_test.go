@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -56,7 +57,7 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_empreinte,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:demandes_appareil,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
@@ -79,10 +80,10 @@ func TestSchemaComptes(t *testing.T) {
 		"appareils": "h:BLOB,e:BLOB,cle_pub:BLOB,refuse:INTEGER,ajoute_mois:INTEGER",
 		"demandes_appareil": "h:BLOB,e:BLOB,cle_pub:BLOB,t_v:BLOB,sorte:INTEGER,cred_id:BLOB,persistante:INTEGER," +
 			"etiquette:BLOB,fin_jour:INTEGER,accepte:INTEGER",
-		"annuaire": "h:BLOB,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
+		"annuaire": "id:BLOB,h:BLOB,p_empreinte:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
-		"kp":                "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
-		"kp_pris":           "h:BLOB,e:BLOB",
+		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
+		"kp_pris":           "id:BLOB,e:BLOB",
 		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
 		"annuaire_depenses": "h:BLOB,jour:INTEGER",
 		"demandes":          "boite:BLOB,n:INTEGER,jour:INTEGER,blob:BLOB",
@@ -120,7 +121,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "18" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "19" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -422,7 +423,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=19`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=20`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -495,7 +496,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -548,7 +549,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -593,7 +594,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -636,7 +637,7 @@ func TestMigrationCredSession(t *testing.T) {
 	if !colonne(db, "sessions", "cred") {
 		t.Fatal("colonne cred absente")
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 		t.Fatal(v)
 	}
 }
@@ -688,7 +689,7 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 		t.Fatal("migration 7 → 9 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 		t.Fatal(v)
 	}
 	if got := schemaTexte(t, db); got != schemaNeuf(t) {
@@ -778,7 +779,7 @@ func TestMigrationBannisSansPseudo(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 8 → 9 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 			t.Fatal(v)
 		}
 		// comptes.p_exact ajoutée en place (ALTER TABLE : texte du schéma différent, colonnes égales).
@@ -849,7 +850,7 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 10 → 11 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "18" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "19" {
 			t.Fatal(v)
 		}
 		if colonne(db, "comptes", "compte_des") {
@@ -872,63 +873,135 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 //go:embed testdata/schema-11.sql
 var schema11 string
 
-// Versions 12 à 16 → 17 (24 décembre 2026 : suite MLS 0x0011, puis clé de demandes tournante) :
-// entrées d'annuaire, KeyPackages et demandes de l'ancien format effacés à l'ouverture, colonne
-// annuaire.jour renommée jour_cle ; le compte reste ; une entrée publiée ensuite est gardée par
-// les ouvertures suivantes.
-func TestMigrationAnnuaireAncienFormat(t *testing.T) {
-	db, p := ouvrir(t)
+// annuaire18 : tables de l'annuaire du schéma 18 (sqlite_master, texte exact).
+//
+//go:embed testdata/annuaire-18.sql
+var annuaire18 string
+
+// Versions 12 à 18 → 19 (26 décembre 2026, identités ajoutées) : tables de l'annuaire recréées
+// vides, mêmes objets qu'une base neuve ; le compte reste ; une entrée publiée ensuite est gardée
+// par les ouvertures suivantes.
+func TestMigrationAnnuaire(t *testing.T) {
+	compte := func(db *sql.DB) string {
+		t.Helper()
+		return lignes(t, db, `SELECT (SELECT count(*) FROM comptes) || ' ' || (SELECT count(*) FROM annuaire) || ' ' ||
+			(SELECT count(*) FROM kp) || ' ' || (SELECT count(*) FROM kp_pris) || ' ' || (SELECT count(*) FROM demandes) || ' ' ||
+			(SELECT count(*) FROM annuaire_cles)`)[0]
+	}
+	neuve, _ := ouvrir(t)
+	ddl := `SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name`
+	for _, v := range []string{"16", "18"} {
+		db, p := ouvrir(t)
+		if err := insCompte(db, h1, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`DROP TABLE demandes; DROP TABLE kp_pris; DROP TABLE kp; DROP TABLE annuaire; DROP TABLE annuaire_cles;` +
+			annuaire18 + `PRAGMA user_version=` + v); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour_cle)
+				VALUES(unhex(?1), zeroblob(32), zeroblob(1216), zeroblob(64), zeroblob(16), 0);
+			INSERT INTO kp(h, n, kp, dernier_recours) VALUES(unhex(?1), 0, zeroblob(2432), 1);
+			INSERT INTO kp_pris(h, e) VALUES(unhex(?1), zeroblob(32));
+			INSERT INTO demandes(boite, n, jour, blob) VALUES(zeroblob(16), 1, 0, zeroblob(16384));
+			INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(0, 1, x'01')`, h1); err != nil {
+			t.Fatal(err)
+		}
+		if v == "16" {
+			if _, err := db.Exec(`ALTER TABLE annuaire RENAME COLUMN jour_cle TO jour`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		db.Close()
+		db, err := OuvrirBase(p)
+		if err != nil {
+			t.Fatal(v, err)
+		}
+		if got := compte(db); got != "1 0 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "19" {
+			t.Fatal("après la migration depuis", v, ":", got)
+		}
+		if got, want := lignes(t, db, ddl), lignes(t, neuve, ddl); !slices.Equal(got, want) {
+			t.Fatalf("base migrée depuis %s :\n%s\nneuve :\n%s", v, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		insIdentite(t, db, [16]byte(unhex(t, h1)), nil, 0, 0)
+		db.Close()
+		if db, err = OuvrirBase(p); err != nil {
+			t.Fatal(err)
+		}
+		if got := compte(db); got != "1 1 1 1 1 0" {
+			t.Fatal("entrée du nouveau format effacée :", got)
+		}
+		db.Close()
+	}
+}
+
+// insIdentite : entrée d'annuaire id avec un KeyPackage, un donné et une demande ; pe nil : la
+// première identité du compte id, sinon une identité ajoutée de ce pseudo.
+func insIdentite(t *testing.T, db *sql.DB, id [16]byte, pe []byte, jetable int, fin int64) {
+	t.Helper()
+	boite := alea32()
+	var h, px, j, f any = id[:], nil, nil, nil
+	if pe != nil {
+		h, px, j, f = nil, make([]byte, 32), jetable, fin
+	}
+	if _, err := db.Exec(`INSERT INTO annuaire(id, h, p_empreinte, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+			VALUES(?1, ?2, ?3, ?4, ?5, ?6, zeroblob(32), zeroblob(1216), zeroblob(64), ?7, 0);
+		INSERT INTO kp(id, n, kp, dernier_recours) VALUES(?1, 0, zeroblob(2432), 1);
+		INSERT INTO kp_pris(id, e) VALUES(?1, zeroblob(32));
+		INSERT INTO demandes(boite, n, jour, blob) VALUES(?7, 1, ?8, zeroblob(16384))`, id[:], h, pe, px, j, f, boite[:16],
+		// demande jamais échue pour l'horloge des tests
+		int64(jour)*2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Identité ajoutée (conception 2026-12-25-identites §4.4) : jamais rattachée à un compte ; pseudo,
+// sorte et fin tous présents ; tous absents pour la première, dont l'id est le h du compte. Le
+// compte effacé emporte la première, jamais une ajoutée.
+func TestIdentitesContraintes(t *testing.T) {
+	db, _ := ouvrir(t)
 	if err := insCompte(db, h1, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	publier := func(db *sql.DB, colonneJour string) {
-		t.Helper()
-		if _, err := db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, `+colonneJour+`) VALUES(unhex(?1),?2,?3,?4,?5,0);
-			INSERT INTO kp(h, n, kp, dernier_recours) VALUES(unhex(?1), 0, ?6, 1);
-			INSERT INTO kp_pris(h, e) VALUES(unhex(?1), ?2);
-			INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7)`, h1, make([]byte, 32), make([]byte, 1216),
-			make([]byte, 64), make([]byte, 16), make([]byte, KPTailleMin), make([]byte, TailleDemande)); err != nil {
-			t.Fatal(err)
+	ins := func(id, h, pe, px, jetable, fin string) error {
+		_, err := db.Exec(`INSERT INTO annuaire(id, h, p_empreinte, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+			VALUES(` + strings.Join([]string{id, h, pe, px, jetable, fin}, ",") + `, randomblob(32), zeroblob(1216), zeroblob(64), randomblob(16), 0)`)
+		return err
+	}
+	h, id, e, fin := "x'"+h1+"'", "randomblob(16)", "randomblob(32)", itoa(jour)
+	for _, c := range [][6]string{
+		{id, h, "NULL", "NULL", "NULL", "NULL"}, // id d'un autre
+		{id, "NULL", "NULL", "NULL", "NULL", "NULL"},
+		{h, h, e, e, "1", fin}, // reliée à son compte
+		{h, h, "NULL", "NULL", "NULL", fin},
+		{h, h, "NULL", "NULL", "1", "NULL"},
+		{h, h, "NULL", e, "NULL", "NULL"},
+		{id, "NULL", e, "NULL", "1", fin},
+		{id, "NULL", "NULL", e, "1", fin},
+		{id, "NULL", e, e, "NULL", fin},
+		{id, "NULL", e, e, "1", "NULL"},
+		{id, "NULL", e, e, "2", fin},
+		{id, "NULL", e, e, "1", itoa(jour + 1)},
+		{id, "NULL", "randomblob(31)", e, "1", fin},
+		{id, "NULL", e, "randomblob(31)", "1", fin},
+		{"randomblob(15)", "NULL", e, e, "1", fin},
+	} {
+		if err := ins(c[0], c[1], c[2], c[3], c[4], c[5]); err == nil {
+			t.Errorf("%v accepté", c)
 		}
 	}
-	compte := func(db *sql.DB) string {
-		t.Helper()
-		return strings.Join(lignes(t, db, `SELECT (SELECT count(*) FROM comptes) || ' ' || (SELECT count(*) FROM annuaire) || ' ' ||
-			(SELECT count(*) FROM kp) || ' ' || (SELECT count(*) FROM kp_pris) || ' ' || (SELECT count(*) FROM demandes)`), "")
-	}
-	// Base de la version 16 : la colonne s'appelait jour.
-	if _, err := db.Exec(`ALTER TABLE annuaire RENAME COLUMN jour_cle TO jour; PRAGMA user_version=16`); err != nil {
+	pe := "x'" + strings.Repeat("11", 32) + "'"
+	if err := errors.Join(ins(h, h, "NULL", "NULL", "NULL", "NULL"), ins(id, "NULL", pe, e, "0", fin), ins(id, "NULL", e, e, "1", fin)); err != nil {
 		t.Fatal(err)
 	}
-	publier(db, "jour")
-	db.Close()
-	db, err := OuvrirBase(p)
-	if err != nil {
+	if err := ins(id, "NULL", pe, e, "1", fin); err == nil {
+		t.Error("pseudo en double accepté")
+	}
+	if _, err := db.Exec(`DELETE FROM comptes`); err != nil {
 		t.Fatal(err)
 	}
-	if got := compte(db); got != "1 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "18" {
-		t.Fatal("après la migration :", got)
-	}
-	// Même table qu'une base neuve, contrainte du jour comprise.
-	neuve, _ := ouvrir(t)
-	ddl := func(db *sql.DB) string {
-		return lignes(t, db, `SELECT sql FROM sqlite_master WHERE name='annuaire'`)[0]
-	}
-	if ddl(db) != ddl(neuve) {
-		t.Fatalf("table migrée :\n%s\nneuve :\n%s", ddl(db), ddl(neuve))
-	}
-	if _, err := db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(unhex(?),?,?,?,?,1)`,
-		h1, make([]byte, 32), make([]byte, 1216), make([]byte, 64), make([]byte, 16)); err == nil {
-		t.Fatal("jour_cle qui n'est pas un jour : accepté")
-	}
-	publier(db, "jour_cle")
-	db.Close()
-	if db, err = OuvrirBase(p); err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if got := compte(db); got != "1 1 1 1 1" {
-		t.Fatal("entrée du nouveau format effacée :", got)
+	if n := lignes(t, db, `SELECT count(*) || ' ' || count(h) FROM annuaire`)[0]; n != "2 0" {
+		t.Error("après l'effacement du compte :", n)
 	}
 }
 

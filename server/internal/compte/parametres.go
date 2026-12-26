@@ -261,7 +261,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	var a AnnuaireExport
 	var code bool
 	var pseudo sql.NullString
-	err = s.db.QueryRow(`SELECT cle_recherche IS NOT NULL, pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.h = annuaire.h),
+	err = s.db.QueryRow(`SELECT cle_recherche IS NOT NULL, pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.id = annuaire.id),
 		(SELECT count(*) FROM demandes d WHERE d.boite = annuaire.boite)
 		FROM annuaire WHERE h=?`, c.H[:]).Scan(&code, &pseudo, &a.IK, &a.Boite, &a.KeyPackages, &a.Demandes)
 	switch {

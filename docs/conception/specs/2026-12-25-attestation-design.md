@@ -224,7 +224,7 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 4. **Service** : défi rejoué, échu, d'un autre compte ; clé d'un autre appareil ; fin de mois et passage d'année ; `telephone_deja_lie` puis
    suppression du compte ; attestation périmée qui ne coupe ni les boîtes, ni l'export, ni la suppression.
 5. **Bloquant, « le serveur ne voit rien »** : ni `D`, ni objet, ni jeton, ni certificat, ni plateforme dans la base, les journaux ou les
-   erreurs ; schéma 18 exact ; `TestNoOutgoingHTTP` sans exception ; aucune route sans session ne lit une attestation.
+   erreurs ; schéma exact ; `TestNoOutgoingHTTP` sans exception ; aucune route sans session ne lit une attestation.
 6. **Réglages** : `exigee` incomplète refuse de démarrer ; `mesure` ne refuse rien. **Fuzz** des deux lecteurs. Banc de temps des deux routes.
 7. **Vrais téléphones** : iPhone (TestFlight, App Store), Android 13 et plus, Android plus ancien, téléphone débridé, avion, réinstallation.
 

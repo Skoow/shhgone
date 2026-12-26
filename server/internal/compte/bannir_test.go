@@ -96,7 +96,7 @@ func TestBannirBloquePuisEfface(t *testing.T) {
 		}
 		cles[string(c)] = p
 	}
-	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?,?,?,?,?,0)`, h[:],
+	if _, err := b.db.Exec(`INSERT INTO annuaire(id, h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?1,?1,?2,?3,?4,?5,0)`, h[:],
 		make([]byte, 32), make([]byte, 1216), make([]byte, 64), make([]byte, 16)); err != nil {
 		t.Fatal(err)
 	}

@@ -41,7 +41,7 @@ type Depot struct {
 }
 
 // Deposer : garde la demande d dans la boîte contre un jeton de demande dépensé. Boîte inconnue
-// ou pleine (compte.DemandesParBoite) : jeton dépensé, rien n'est gardé, même réponse (le
+// ou d'une identité échue, ou pleine (compte.DemandesParBoite) : jeton dépensé, rien n'est gardé, même réponse (le
 // déposant n'apprend pas si la boîte existe). Refus : taille (ErrRequete, jeton non dépensé) ;
 // jeton (ErrJeton).
 func (s *Service) Deposer(boite [16]byte, d, jeton []byte) error {
@@ -54,7 +54,7 @@ func (s *Service) Deposer(boite [16]byte, d, jeton []byte) error {
 	var r [8]byte
 	rand.Read(r[:])
 	_, err := s.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) SELECT ?1, ?2, ?3, ?4
-		WHERE EXISTS (SELECT 1 FROM annuaire WHERE boite=?1) AND (SELECT count(*) FROM demandes WHERE boite=?1) < ?5`,
+		WHERE EXISTS (SELECT 1 FROM annuaire WHERE boite=?1 AND (fin_jour IS NULL OR fin_jour > ?4)) AND (SELECT count(*) FROM demandes WHERE boite=?1) < ?5`,
 		boite[:], int64(binary.BigEndian.Uint64(r[:])>>11), d, s.now().Unix()/jourS*jourS, compte.DemandesParBoite)
 	return err
 }

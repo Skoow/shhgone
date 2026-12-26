@@ -90,7 +90,8 @@ const moisInactif = 14
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un
 // bannissement depuis BlocageJours jours pleins, pass révoqués d'abord (et leurs
 // passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; le pseudo
-// d'un inactif gardé PseudoGardeJours jours), pseudos libérés échus, sessions échues,
+// d'un inactif gardé PseudoGardeJours jours), identités ajoutées échues (avec leurs KeyPackages et
+// leurs demandes ; notées et leur pseudo gardé de même), pseudos libérés échus, sessions échues,
 // demandes de contact déposées depuis DemandesJours jours ; WAL vidé ensuite. Rend le nombre de comptes effacés (aucun identifiant n'en
 // sort).
 func (s *Service) Effacer(now time.Time) (int, error) {
@@ -98,26 +99,22 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	if err := s.revoquerPassDe(`SELECT q FROM comptes_pass JOIN bannis USING(h) WHERE `+finBlocage, jourDebutEchu(now)); err != nil {
 		return 0, err
 	}
-	var hs [][16]byte
+	var hs, ids [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM comptes WHERE vu_mois<=?`,
 			finGarde(now), seuil); err != nil {
 			return err
 		}
-		rows, err := tx.Query(`DELETE FROM comptes WHERE vu_mois<=? OR h IN (SELECT h FROM bannis WHERE `+finBlocage+`) RETURNING h`,
-			seuil, jourDebutEchu(now))
-		if err != nil {
+		var err error
+		if hs, err = effacesTx(tx, `DELETE FROM comptes WHERE vu_mois<=? OR h IN (SELECT h FROM bannis WHERE `+finBlocage+`) RETURNING h`,
+			seuil, jourDebutEchu(now)); err != nil {
 			return err
 		}
-		for rows.Next() {
-			var h []byte
-			if err := rows.Scan(&h); err != nil {
-				rows.Close()
-				return err
-			}
-			hs = append(hs, [16]byte(h))
+		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM annuaire WHERE fin_jour<=?`,
+			finGarde(now), jourDe(now)); err != nil {
+			return err
 		}
-		if err := rows.Err(); err != nil {
+		if ids, err = effacesTx(tx, `DELETE FROM annuaire WHERE fin_jour<=? RETURNING id`, jourDe(now)); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix()); err != nil {
@@ -132,10 +129,10 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 		if _, err = tx.Exec(`DELETE FROM demandes_appareil WHERE fin_jour<=?`, now.Unix()-DemandeOubliJours*jourS); err != nil {
 			return err
 		}
-		return s.noter(hs)
+		return s.noter(append(ids, hs...))
 	})
 	if err != nil {
-		s.retirer(hs)
+		s.retirer(append(ids, hs...))
 		return 0, err
 	}
 	s.vider()
@@ -143,9 +140,28 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	return len(hs), nil
 }
 
+// effacesTx : identifiants (16 octets) rendus par la suppression q.
+func effacesTx(tx *sql.Tx, q string, args ...any) ([][16]byte, error) {
+	rows, err := tx.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][16]byte
+	for rows.Next() {
+		var id []byte
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, [16]byte(id))
+	}
+	return out, rows.Err()
+}
+
 // noter : file des comptes effacés (Config.Supprimes), dans la transaction qui les efface : un
 // fichier vide par compte, nommé par son h en hexadécimal (16 octets tirés au hasard, jamais
-// réutilisés ; aussi l'identifiant WebAuthn du compte), rendu durable avant la validation.
+// réutilisés ; aussi l'identifiant WebAuthn du compte), ou par l'id d'une identité ajoutée, rendu
+// durable avant la validation.
 // deploy/sauvegarder.sh les envoie, chiffrés, au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface
 // de nouveau (README §12.5). Un échec annule l'effacement ; une validation ratée retire les
 // fichiers (retirer). Limite : arrêt brutal entre la note et la validation, la file nomme un compte

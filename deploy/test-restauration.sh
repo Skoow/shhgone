@@ -418,9 +418,14 @@ check "comptes.db intacte à côté" test -f "$racine/data/comptes.db"
 
 # --- 8. Comptes supprimés depuis la sauvegarde ----------------------------------------------------
 # Un pass est rattaché au compte de test, une sauvegarde le garde (« ancienne ») ; le compte est
-# ensuite supprimé par le vrai serveur, la file est envoyée, puis « ancienne » est restaurée.
+# ensuite supprimé par le vrai serveur, la file est envoyée, puis « ancienne » est restaurée. Une
+# identité ajoutée (sans lien avec un compte) est dans « ancienne » aussi.
+id_hex=$(printf 'd5%.0s' $(seq 1 16))
+identites() { sqlite3 "$racine/data/comptes.db" "SELECT count(*) FROM annuaire WHERE id=x'$id_hex';"; }
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$racine/data/comptes.db" \
-	"INSERT INTO comptes_pass(q, h) VALUES(x'$q_hex', x'$h_hex');"
+	"INSERT INTO comptes_pass(q, h) VALUES(x'$q_hex', x'$h_hex');
+	 INSERT INTO annuaire(id, p_empreinte, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+		VALUES(x'$id_hex', zeroblob(32), zeroblob(32), 0, 86400 * 40000, zeroblob(32), zeroblob(1216), zeroblob(64), zeroblob(16), 0);"
 rm -f -- "${depot:?}"/*
 check "8 : sauvegarde avec le compte et son lien de pass" sauvegarder "$work/env"
 ancienne=$work/$(find "$depot" -type f -name 'comptes-*.db.age' -printf '%f\n' | sed -n 1p)
@@ -494,6 +499,7 @@ verifier_rejeu() { # <sortie> <comment>
 }
 restaurer_ancienne rejeu.txt
 verifier_rejeu rejeu.txt "liste locale"
+check "8 : identité ajoutée hors de la liste : gardée" test "$(identites)" = 1
 # Volume perdu : seuls les objets du stockage, déchiffrés par la même identité (README §12.5).
 mv "$sup" "$work/sup.de-cote"
 restaurer_ancienne rejeu-stockage.txt "$depot"/supprimes-*.txt.age
@@ -509,12 +515,14 @@ check "8 : volume neuf : rien installé (base sans le compte, aucun reste)" \
 # Première suppression encore dans la file (jamais envoyée, donc sans liste) : refus sans
 # --sans-liste ; avec, le compte de la file est effacé et la file reste.
 install -o 65532 -g 65532 -m 0600 /dev/null "$q"
+install -o 65532 -g 65532 -m 0600 /dev/null "$racine/data/supprimes/$id_hex"
 refuse "8 (file du serveur) : sans liste : restauration refusée" \
 	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
 restaurer_ancienne rejeu-file.txt --sans-liste
 verifier_rejeu rejeu-file.txt "file du serveur"
+check "8 (file du serveur) : identité ajoutée effacée de nouveau" test "$(identites)" = 0
 check "8 (file du serveur) : la file est gardée (encore à envoyer)" test -f "$q"
-rm -f -- "$q"
+rm -f -- "$q" "$racine/data/supprimes/$id_hex"
 # Ni liste ni objet ni file : --sans-liste : le compte revient, et c'est dit.
 rm -rf -- "$sup"
 restaurer_ancienne sans-liste.txt --sans-liste

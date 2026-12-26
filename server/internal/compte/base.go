@@ -129,7 +129,10 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // internal/annuaire) : dans comptes.db pour que l'entrée et les KeyPackages partent avec le compte
 // (suppression, bannissement, purge des comptes inactifs : cascade) et que le changement de
 // pseudo remette cle_recherche à NULL dans la même transaction (ChangerPseudo).
-// annuaire : h ; cle_recherche (empreinte à clé du pseudo canonique, avec « # » et le code à
+// annuaire : id ; h (compte) de la première identité, id = h, NULL pour une identité ajoutée : rien
+// n'écrit à quel compte elle appartient, ni ses sœurs (id au hasard ; WITHOUT ROWID : l'ordre des
+// lignes ne dit pas l'ordre des créations) ; elle seule a p_empreinte et p_exact (comme comptes),
+// jetable et fin_jour (effacée ce jour-là : Effacer) ; cle_recherche (empreinte à clé du pseudo canonique, avec « # » et le code à
 // 4 chiffres au niveau « avec code » ; NULL : introuvable par la recherche, ou pseudo changé
 // depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes
 // (clé publique X-Wing, 1 216), jour_cle (son jour de création, annoncé par l'appareil) et
@@ -146,7 +149,7 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // gardé tant que l'appareil les repose (lot republié tel quel) pour qu'ils ne soient jamais redonnés ;
 // oublié au premier lot qui ne les contient plus, ou avec l'entrée.
 // annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
-// et par sorte (1 recherche, 2 demande), effacée après le lendemain ; jamais sauvegardée
+// et par sorte (1 recherche, 2 demande, 3 identité), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
 // demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
@@ -158,7 +161,12 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // (boite, jour, n) : le relevé lit dans l'ordre de la clé, sans tri ; index demandes_jour pour
 // la purge ; jour avant le blob : ni l'un ni l'autre ne lit les 16 Kio des dépôts qu'ils écartent.
 var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
-  h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE CHECK(` + blobN("h", 16) + `),
+  id BLOB PRIMARY KEY CHECK(` + blobN("id", 16) + `),
+  h BLOB REFERENCES comptes(h) ON DELETE CASCADE CHECK(h IS NULL OR h = id),
+  p_empreinte BLOB CHECK(p_empreinte IS NULL OR (` + blobN("p_empreinte", 32) + `)),
+  ` + colonnePExact + `,
+  jetable INTEGER CHECK(jetable IS NULL OR jetable IN (0,1)),
+  fin_jour INTEGER CHECK(fin_jour IS NULL OR (` + jourCheck("fin_jour") + `)),
   cle_recherche BLOB CHECK(cle_recherche IS NULL OR (` + blobN("cle_recherche", 32) + `)),
   ik BLOB NOT NULL CHECK(` + blobN("ik", 32) + `),
   cle_demandes BLOB NOT NULL CHECK(` + blobN("cle_demandes", 1216) + `),
@@ -167,26 +175,31 @@ var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   jour_cle INTEGER NOT NULL CHECK(` + jourCheck("jour_cle") + `),
   pseudo_affiche TEXT CHECK(pseudo_affiche IS NULL OR (typeof(pseudo_affiche)='text' AND length(CAST(pseudo_affiche AS BLOB)) BETWEEN 2 AND 24)),
   canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 2 AND 48)),
-  CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL))) WITHOUT ROWID;
+  CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL)),
+  CHECK((h IS NULL) = (p_empreinte IS NOT NULL) AND (h IS NULL) = (p_exact IS NOT NULL)
+    AND (h IS NULL) = (jetable IS NOT NULL) AND (h IS NULL) = (fin_jour IS NOT NULL))) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS annuaire_h ON annuaire(h);
+CREATE UNIQUE INDEX IF NOT EXISTS annuaire_p_empreinte ON annuaire(p_empreinte);
+CREATE INDEX IF NOT EXISTS annuaire_fin ON annuaire(fin_jour) WHERE fin_jour IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS annuaire_cle_recherche ON annuaire(cle_recherche);
 CREATE INDEX IF NOT EXISTS annuaire_canon ON annuaire(canon);
 CREATE INDEX IF NOT EXISTS annuaire_suggestions ON annuaire(substr(canon, 1, 3), length(pseudo_affiche), lower(pseudo_affiche), canon, pseudo_affiche)
   WHERE canon IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS annuaire_boite ON annuaire(boite);
 CREATE TABLE IF NOT EXISTS kp(
-  h BLOB NOT NULL REFERENCES annuaire(h) ON DELETE CASCADE,
+  id BLOB NOT NULL REFERENCES annuaire(id) ON DELETE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(KPMax-1) + `),
   kp BLOB NOT NULL CHECK(typeof(kp)='blob' AND length(kp) BETWEEN ` + fmt.Sprint(KPTailleMin) + ` AND ` + fmt.Sprint(KPTailleMax) + `),
   dernier_recours INTEGER NOT NULL CHECK(dernier_recours IN (0,1)),
-  PRIMARY KEY(h, n)) WITHOUT ROWID;
-CREATE UNIQUE INDEX IF NOT EXISTS kp_dernier_recours ON kp(h) WHERE dernier_recours=1;
+  PRIMARY KEY(id, n)) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS kp_dernier_recours ON kp(id) WHERE dernier_recours=1;
 CREATE TABLE IF NOT EXISTS kp_pris(
-  h BLOB NOT NULL REFERENCES annuaire(h) ON DELETE CASCADE,
+  id BLOB NOT NULL REFERENCES annuaire(id) ON DELETE CASCADE,
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
-  PRIMARY KEY(h, e)) WITHOUT ROWID;
+  PRIMARY KEY(id, e)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS annuaire_cles(
   jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
-  sorte INTEGER NOT NULL CHECK(sorte IN (1,2)),
+  sorte INTEGER NOT NULL CHECK(sorte IN (1,2,3)),
   sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1 AND 2048),
   PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS annuaire_depenses(
@@ -353,7 +366,12 @@ func coffreCheck(col string) string {
 // 18 (26 décembre, D42-167) : colonne bannis.h (compte bloqué 7 jours avant son effacement), NULL
 // pour les bannissements d'avant (comptes déjà effacés) ; un binaire d'avant ouvrirait une session à
 // un compte bloqué : refusé par ErrBasePlusRecente.
-const VersionBase = 18
+// 19 (26 décembre, identités ajoutées ; conception 2026-12-25-identites §4.4) : annuaire.id à la place
+// de h comme clé, colonnes des identités ajoutées, sorte de jeton 3. Les tables de l'annuaire (sauf
+// les jetons dépensés) sont recréées vides ; chaque appareil republie son entrée à son ouverture ;
+// comptes, passkeys, coffres et pseudos ne changent pas. Un binaire d'avant donnerait le pseudo d'une
+// identité : refusé par ErrBasePlusRecente.
+const VersionBase = 19
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -453,16 +471,11 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			return nil, fmt.Errorf("migration 14 → 15 de comptes.db (appareils) : %w", err)
 		}
 	}
-	if v >= 12 && v <= 16 {
-		// Version 16 (ou avant) → 17 : entrées d'annuaire de l'ancien format effacées, avec leurs
-		// KeyPackages (kp, kp_pris) et leurs demandes (cascade) ; colonne jour renommée (rejouée
-		// sans erreur : elle n'existe plus).
-		_, err := db.Exec(`DELETE FROM annuaire`)
-		if err == nil && colonne(db, "annuaire", "jour") {
-			_, err = db.Exec(`ALTER TABLE annuaire RENAME COLUMN jour TO jour_cle`)
-		}
-		if err != nil {
-			return nil, errors.Join(fmt.Errorf("migration 16 → 17 de comptes.db (annuaire) : %w", err), db.Close())
+	if v >= 12 && v <= 18 {
+		// Version 18 (ou avant) → 19 : tables de l'annuaire retirées, recréées vides avec le schéma.
+		if _, err := db.Exec(`DROP TABLE IF EXISTS demandes; DROP TABLE IF EXISTS kp_pris; DROP TABLE IF EXISTS kp;
+			DROP TABLE IF EXISTS annuaire; DROP TABLE IF EXISTS annuaire_cles`); err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 18 → 19 de comptes.db (annuaire) : %w", err), db.Close())
 		}
 	}
 	if colonne(db, "comptes", "compte_des") {

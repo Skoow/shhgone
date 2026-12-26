@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -43,8 +44,8 @@ func TestSuppressionEfface(t *testing.T) {
 	}
 	// Entrée d'annuaire, KeyPackage, demande de contact et lien de pass : partent avec le compte.
 	boite, kp := alea32(), bytes.Repeat([]byte{0xd7}, KPTailleMin)
-	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?,?,?,?,?,0);
-		INSERT INTO kp(h, n, kp, dernier_recours) VALUES(?1, 0, ?6, 1);
+	if _, err := b.db.Exec(`INSERT INTO annuaire(id, h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?1,?1,?2,?3,?4,?5,0);
+		INSERT INTO kp(id, n, kp, dernier_recours) VALUES(?1, 0, ?6, 1);
 		INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7);
 		INSERT INTO comptes_pass(q, h) VALUES(?8, ?1)`, h[:], make([]byte, 32), make([]byte, 1216), make([]byte, 64),
 		boite[:16], kp, make([]byte, TailleDemande), make([]byte, 32)); err != nil {
@@ -78,6 +79,8 @@ func TestSuppressionEfface(t *testing.T) {
 		switch {
 		case slices.Contains(lignes(t, b.db, `SELECT name FROM pragma_table_info('`+table+`')`), "h"):
 			err = b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k)
+		case table == "kp" || table == "kp_pris":
+			err = b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE id=?`, h[:]).Scan(&k)
 		case table == "enveloppes":
 			err = b.db.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, cred).Scan(&k)
 		case table == "demandes":
@@ -230,5 +233,58 @@ func TestPseudoLibereGarde(t *testing.T) {
 	}
 	if libre, err := b.s.pseudoLibre([]byte("lou"), []byte("lou")); err != nil || libre {
 		t.Fatal("pseudo d'un compte inactif libre aussitôt :", err)
+	}
+}
+
+// Identité ajoutée échue (conception 2026-12-25-identites §6) : effacée à fin_jour, jamais avant,
+// avec ses KeyPackages et ses demandes ; notée dans la file ; son pseudo pris tant qu'elle est là
+// (inscription, changement de pseudo, sosies compris), puis gardé 30 jours.
+func TestIdentiteEchue(t *testing.T) {
+	b := nouveauBanc(t)
+	_, j, _ := b.inscrire(t, "lea")
+	r := alea32()
+	id, autre := [16]byte(r[:16]), [16]byte(r[16:])
+	pe := func(p string) []byte {
+		e, err := b.s.cles.EmpreintePseudo([]byte(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e[:]
+	}
+	fin := jourDe(b.clk.Now()) + 7*jourS
+	insIdentite(t, b.db, id, pe("velo"), 1, fin)
+	insIdentite(t, b.db, autre, pe("lou"), 0, fin+jourS)
+	pris := func(quand string) {
+		t.Helper()
+		for _, p := range []string{"velo", "Velo"} {
+			if libre, err := b.s.pseudoLibre([]byte("velo"), []byte(p)); err != nil || libre {
+				t.Fatal(quand, ": pseudo libre :", p, err)
+			}
+		}
+	}
+	pris("identité ouverte")
+	if err := b.s.ChangerPseudo(b.session(t, j), []byte("velo"), []byte("velo")); !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("pseudo d'une identité repris par un compte :", err)
+	}
+	b.clk.Add(time.Unix(fin, 0).Sub(b.clk.Now()) - time.Second)
+	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 0 || len(b.notes(t)) != 0 ||
+		lignes(t, b.db, `SELECT count(*) FROM annuaire`)[0] != "2" {
+		t.Fatal("effacée avant sa fin :", n, err)
+	}
+	b.clk.Add(time.Second)
+	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 0 || b.nComptes(t) != 1 {
+		t.Fatal(n, err)
+	}
+	if got := lignes(t, b.db, `SELECT (SELECT group_concat(hex(id)) FROM annuaire) || ' ' || (SELECT count(*) FROM kp) || ' ' ||
+		(SELECT count(*) FROM kp_pris) || ' ' || (SELECT count(*) FROM demandes)`)[0]; got != strings.ToUpper(hex.EncodeToString(autre[:]))+" 1 1 1" {
+		t.Fatal("après la fin :", got)
+	}
+	b.exigerNote(t, id)
+	pris("identité effacée")
+	b.clk.Add(PseudoGardeJours * 24 * time.Hour)
+	pris("30 jours")
+	b.clk.Add(24 * time.Hour)
+	if libre, err := b.s.pseudoLibre([]byte("velo"), []byte("velo")); err != nil || !libre {
+		t.Fatal("pseudo encore pris après 30 jours :", err)
 	}
 }

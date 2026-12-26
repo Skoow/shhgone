@@ -7,11 +7,11 @@ import (
 	"strings"
 )
 
-// Accès aux tables annuaire et kp de comptes.db (schéma 17 : DDL et contraintes dans
+// Accès aux tables annuaire et kp de comptes.db (schéma 19 : DDL et contraintes dans
 // internal/compte/base.go, ddlAnnuaire, pour que la cascade depuis comptes et la remise à NULL au
 // changement de pseudo restent dans le même fichier et la même transaction).
 
-// ligne : ce que l'annuaire garde d'un compte ; cleRecherche nil : introuvable par la recherche.
+// ligne : ce que l'annuaire garde de la première identité d'un compte (id = h) ; cleRecherche nil : introuvable par la recherche.
 type ligne struct {
 	h            [16]byte
 	cleRecherche []byte
@@ -36,20 +36,20 @@ func nulSiVide(s string) any {
 // (ils sont signés par l'ancienne identité). Boîte déjà tenue par un autre compte : ErrBoitePrise.
 func ecrireTx(tx *sql.Tx, l ligne) error {
 	var autre []byte
-	err := tx.QueryRow(`SELECT h FROM annuaire WHERE boite=? AND h<>?`, l.boite[:], l.h[:]).Scan(&autre)
+	err := tx.QueryRow(`SELECT id FROM annuaire WHERE boite=? AND id<>?`, l.boite[:], l.h[:]).Scan(&autre)
 	switch {
 	case err == nil:
 		return ErrBoitePrise
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM kp WHERE h=? AND EXISTS (SELECT 1 FROM annuaire WHERE h=? AND ik<>?)`,
+	if _, err := tx.Exec(`DELETE FROM kp WHERE id=? AND EXISTS (SELECT 1 FROM annuaire WHERE id=? AND ik<>?)`,
 		l.h[:], l.h[:], l.ik[:]); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO annuaire(h, cle_recherche, ik, cle_demandes, cert_cle, boite, jour_cle, pseudo_affiche, canon)
-		VALUES(?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(h) DO UPDATE SET cle_recherche=excluded.cle_recherche, ik=excluded.ik,
+	_, err = tx.Exec(`INSERT INTO annuaire(id, h, cle_recherche, ik, cle_demandes, cert_cle, boite, jour_cle, pseudo_affiche, canon)
+		VALUES(?1,?1,?2,?3,?4,?5,?6,?7,?8,?9)
+		ON CONFLICT(id) DO UPDATE SET cle_recherche=excluded.cle_recherche, ik=excluded.ik,
 		cle_demandes=excluded.cle_demandes, cert_cle=excluded.cert_cle, boite=excluded.boite, jour_cle=excluded.jour_cle,
 		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon`,
 		l.h[:], l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon))
@@ -69,14 +69,14 @@ func effacerTx(tx *sql.Tx, h [16]byte) error {
 // lot reposé. Sans entrée : ErrSansEntree.
 func poserKeyPackagesTx(tx *sql.Tx, h [16]byte, kps [][]byte, dernier int) error {
 	var x int
-	if err := tx.QueryRow(`SELECT 1 FROM annuaire WHERE h=?`, h[:]).Scan(&x); err != nil {
+	if err := tx.QueryRow(`SELECT 1 FROM annuaire WHERE id=?`, h[:]).Scan(&x); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrSansEntree
 		}
 		return err
 	}
 	donnes := map[[32]byte]bool{}
-	rows, err := tx.Query(`SELECT e FROM kp_pris WHERE h=?`, h[:])
+	rows, err := tx.Query(`SELECT e FROM kp_pris WHERE id=?`, h[:])
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func poserKeyPackagesTx(tx *sql.Tx, h [16]byte, kps [][]byte, dernier int) error
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	for _, q := range []string{`DELETE FROM kp WHERE h=?`, `DELETE FROM kp_pris WHERE h=?`} {
+	for _, q := range []string{`DELETE FROM kp WHERE id=?`, `DELETE FROM kp_pris WHERE id=?`} {
 		if _, err := tx.Exec(q, h[:]); err != nil {
 			return err
 		}
@@ -108,12 +108,12 @@ func poserKeyPackagesTx(tx *sql.Tx, h [16]byte, kps [][]byte, dernier int) error
 		}
 		args = append(args, h[:], n, kp, d)
 	}
-	q := `INSERT INTO kp(h, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
+	q := `INSERT INTO kp(id, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
 	if _, err := tx.Exec(q, args...); err != nil {
 		return err
 	}
 	for _, e := range reposes {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO kp_pris(h, e) VALUES(?,?)`, h[:], e[:]); err != nil {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO kp_pris(id, e) VALUES(?,?)`, h[:], e[:]); err != nil {
 			return err
 		}
 	}

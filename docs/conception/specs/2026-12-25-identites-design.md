@@ -1,8 +1,8 @@
 # Identités multiples : conception (25 décembre 2026)
 
 Décisions du propriétaire : D42-139 à D42-146, D42-150, D42-156, D42-157 (`2026-12-24-messagerie-decisions-design.md`, « DEC »,
-§6, §7, §9). Base : `2026-12-14-messagerie-design.md` (« MSG »), `2026-11-22-compte-passkey-design.md` (« compte »). **Codé : étape 1
-du §10 (26 décembre).** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
+§6, §7, §9). Base : `2026-12-14-messagerie-design.md` (« MSG »), `2026-11-22-compte-passkey-design.md` (« compte »). **Codé : étapes 1
+et 2 du §10 (26 décembre).** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
 dépend. Apps seulement : le site ne montre pas les identités ; il doit les garder (§3) et les effacer avec le compte (§6).
 
 ## 1. Ce que ça fait
@@ -185,9 +185,13 @@ boîtes, D42-148).
 
 **Serveur** : la passe quotidienne efface les identités à `fin_jour` (cascade : KeyPackages, demandes) et, dans la même
 transaction, met `p_empreinte` dans `pseudos_liberes` pour 30 jours pleins (D42-157, table existante). Recherche, clé et dépôt
-refusent aussi une ligne échue, même si la passe a du retard. La suppression à la main fait la même chose tout de suite. La file
-des effacés (`noter`) reçoit aussi l'`id`, et `restaurer.sh` le rejoue : une sauvegarde ancienne ne ressuscite pas une identité
-supprimée.
+refusent aussi une ligne échue, même si la passe a du retard. La file des effacés (`noter`)
+reçoit aussi l'`id`, et `restaurer.sh` le rejoue : une sauvegarde ancienne ne ressuscite pas une identité supprimée.
+
+**Suppression à la main** (précisé le 26 décembre) : tout de suite, KeyPackages et demandes effacés, clé de recherche et nom affiché
+retirés, `fin_jour` mis à aujourd'hui (donc refusée partout) ; la ligne part à la passe quotidienne, avec toutes celles du jour.
+Raison : supprimer un compte supprime ses identités à la même seconde ; leurs `id` notés à côté du `h`, à la même minute, auraient
+écrit sur le disque et dans le stockage le lien que le §4 refuse d'écrire.
 
 **Téléphone**, à `fin` (horloge de l'appareil, ou jour du serveur s'il est plus avancé), à la suppression, ou à l'ouverture
 suivante si l'app était fermée :
@@ -241,10 +245,10 @@ Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons 
 1. **Coffres** (fait le 26 décembre) : `identites` et `interdits` lus et réécrits sans perte par le site et le moteur. Tests : vecteurs
    `coffre-prive-v1` complétés, coffre de profil compris ; un coffre sans identité est identique octet pour octet ; le site ouvre, modifie et
    réécrit un coffre à 3 identités sans rien perdre.
-2. **Serveur, base** : schéma 19, unicité des noms, purge, sauvegarde. Tests : migration depuis 11 et 18 ; pseudo refusé dans les
-   trois sens (compte, identité, libéré) ; fin à 1, 7, 30 et 430 jours ; pseudo rendu après 30 jours, pas avant ; restauration qui
+2. **Serveur, base** (fait le 26 décembre) : schéma 19, unicité des noms, purge, sauvegarde. Tests : migration depuis 11 et 18 ; pseudo refusé dans les
+   trois sens (compte, identité, libéré) ; identité échue refusée puis effacée ; pseudo rendu après 30 jours, pas avant ; restauration qui
    réefface.
-3. **Serveur, routes** : jeton de sorte 3, les 4 routes, bancs de temps. Tests : un jeton par jour ; jeton rejoué ; pseudo pris
+3. **Serveur, routes** : jeton de sorte 3, les 4 routes, bancs de temps. Tests : fin à 1, 7, 30 et 430 jours ; un jeton par jour ; jeton rejoué ; pseudo pris
    sans dépense ; réponse perdue rejouée ; mauvais `s_boite` ; renouvellement sans jeton refusé ; **session envoyée sur
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** : coffre et réserve remontés dans `App`. Tous les tests existants passent.
