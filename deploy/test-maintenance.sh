@@ -37,6 +37,24 @@ f=$d/maintenance
 # Lundi 30 novembre 2026, 10:00 UTC.
 NOW=$(date -u -d '2026-11-30 10:00' +%s)
 
+# --- 0. Dossier tenu par un serveur compromis : son lien n'est pas suivi par root ------------------
+if [ "$(id -u)" = 0 ]; then
+	chmod 0755 "$work"
+	printf 'intact\n' >"$work/hote"
+	mkdir "$work/bin"
+	# mktemp qui perd la course : le fichier créé devient un lien vers un fichier de root.
+	# shellcheck disable=SC2016 # écrit tel quel dans le script
+	printf '#!/bin/sh\nt=$(/usr/bin/mktemp "$@") && ln -sf "%s" "$t" && echo "$t"\n' "$work/hote" >"$work/bin/mktemp"
+	chmod 0755 "$work/bin" "$work/bin/mktemp"
+	(
+		PATH=$work/bin:$PATH
+		annonce_ecrire "$f" "2026-12-02 06:00" 30 "" "$NOW" >/dev/null 2>&1
+	) && ko "lien du serveur : annonce acceptée"
+	[ "$(cat "$work/hote")" = intact ] && [ "$(stat -c %u "$work/hote")" = 0 ] || ko "lien du serveur suivi par root"
+	rm -rf -- "$d"/.maintenance.* "$f"
+	ok "lien posé par le serveur : rien d'écrit hors de son dossier"
+fi
+
 # --- 1. Annonce ---------------------------------------------------------------------------------
 sortie=$(annonce_ecrire "$f" "2026-12-02 06:00" 30 "" "$NOW" 2>&1) || ko "annonce refusée : $sortie"
 debut=$(date -u -d '2026-12-02 05:00' +%s) # 06:00 à Paris (heure d'hiver, UTC+1)

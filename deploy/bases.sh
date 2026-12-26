@@ -142,8 +142,9 @@ restaurer_bases() {
 			continue
 		fi
 		# Copie d'abord à côté de la base (même dossier : renommage atomique), puis base,
-		# journal et fichiers du WAL effacés, puis la copie à sa place.
-		if mv -f -- "$dest/$b.db" "$db.retour" && _effacer "$db" "$db-wal" "$db-shm" "$db-journal" && mv -f -- "$db.retour" "$db"; then
+		# journal et fichiers du WAL effacés, puis la copie à sa place (-T : un lien posé là par le
+		# serveur est remplacé, jamais suivi).
+		if mv -fT -- "$dest/$b.db" "$db.retour" && _effacer "$db" "$db-wal" "$db-shm" "$db-journal" && mv -fT -- "$db.retour" "$db"; then
 			echo "  $b.db : remise à la copie d'avant la mise à jour (schéma ${n:-?} → $v) ; perdu : ce qui y a été écrit depuis la mise à jour"
 		else
 			echo "retour arrière : remise de $b.db impossible" >&2

@@ -33,7 +33,7 @@ annonce_heure() {
 # serveur) puis écrite d'un coup (fichier temporaire du même dossier, renommé), au propriétaire du
 # dossier, en 0600. Dit ce qui est annoncé. Rend 2 si l'annonce est refusée.
 annonce_ecrire() {
-	local f=$1 quand=$2 duree=$3 avance=${4:-$ANNONCE_AVANCE_DEFAUT} now=${5:-$(date +%s)} debut dir tmp
+	local f=$1 quand=$2 duree=$3 avance=${4:-$ANNONCE_AVANCE_DEFAUT} now=${5:-$(date +%s)} debut dir compte=()
 	if ! [[ $quand =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[\ T][0-9]{2}:[0-9]{2}$ ]]; then
 		echo "date refusée : « $quand » (attendu : \"AAAA-MM-JJ HH:MM\", heure de Paris)" >&2
 		return 2
@@ -53,10 +53,15 @@ annonce_ecrire() {
 	fi
 	dir=$(dirname -- "$f")
 	[ -d "$dir" ] && [ ! -L "$dir" ] || { echo "$dir absent (volume chiffré déverrouillé ?)" >&2 && return 1; }
-	tmp=$(mktemp "$dir/.maintenance.XXXXXX") || return 1
-	if ! printf 'v1 %s %s %s %s\n' "$now" "$debut" "$duree" "$avance" >"$tmp" || ! chmod 0600 "$tmp" ||
-		! chown "$(stat -c %u:%g "$dir")" "$tmp" || ! mv -f -- "$tmp" "$f"; then
-		rm -f -- "$tmp"
+	# Sous le compte propriétaire du dossier : un lien qu'un serveur compromis y poserait ne mène root
+	# nulle part. mktemp crée en 0600.
+	if [ "$(id -u)" = 0 ]; then
+		compte=(setpriv --reuid="$(stat -c %u "$dir")" --regid="$(stat -c %g "$dir")" --clear-groups --)
+	fi
+	# shellcheck disable=SC2016 # $1 à $3 : arguments du sh lancé
+	if ! "${compte[@]}" sh -c 't=$(mktemp "$1/.maintenance.XXXXXX") || exit 1
+		printf "%s\n" "$2" >"$t" && mv -fT -- "$t" "$3" || { rm -f -- "$t"; exit 1; }' \
+		sh "$dir" "v1 $now $debut $duree $avance" "$f"; then
 		echo "annonce non écrite ($f)" >&2
 		return 1
 	fi

@@ -89,6 +89,8 @@ jobs:
           go test -run='^$' -fuzz=FuzzReadJSON -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzExclure -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzCheck -fuzztime=120s ./internal/token
+          go test -run='^$' -fuzz=FuzzDemande -fuzztime=120s ./internal/boites
+          go test -run='^$' -fuzz=FuzzService -fuzztime=120s ./internal/boites
       - name: relais TURN
         working-directory: deploy/shhcheck
         run: go test -run='^$' -fuzz=FuzzGarde -fuzztime=120s .

@@ -158,6 +158,10 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    # Hors des artefacts, qu'un autre job du même run pourrait remplacer : publier-image s'y fie.
+    outputs:
+      ubuntu-latest: ${{ steps.image.outputs.ubuntu-latest }}
+      ubuntu-24_04: ${{ steps.image.outputs.ubuntu-24_04 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -165,12 +169,15 @@ jobs:
       # Numéro de l'étiquette (même forme que le job manifeste), donné au build : le site de
       # l'image doit être celui du manifeste (publier-image : controle_site).
       - name: Image (numéro de l'étiquette)
+        id: image
         env:
           ETIQUETTE: ${{ github.ref_name }}
+          MACHINE: ${{ matrix.os }}
         run: |
           [[ $ETIQUETTE =~ ^web-v((0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5}))$ ]] ||
             { echo "étiquette hors format : $ETIQUETTE (web-v<x.y.z>)" >&2; exit 1; }
           SHH_VERSION=${BASH_REMATCH[1]} deploy/construire-image.sh "$RUNNER_TEMP/image"
+          echo "${MACHINE/./_}=$(cat "$RUNNER_TEMP/image/empreinte")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ matrix.os }}
@@ -209,14 +216,17 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Deux machines, une seule empreinte
         id: empreinte
+        env:
+          ATTENDUE_A: ${{ needs.image.outputs.ubuntu-latest }}
+          ATTENDUE_B: ${{ needs.image.outputs.ubuntu-24_04 }}
         run: |
           . deploy/provenance.sh
           [ "${GITHUB_REPOSITORY,,}" = "${PROVENANCE_IMAGE#ghcr.io/}" ] ||
             { echo "dépôt $GITHUB_REPOSITORY : l'image serait $PROVENANCE_IMAGE (deploy/provenance.sh)" >&2; exit 1; }
           a=$(empreinte_oci "$RUNNER_TEMP/a/image.tar")
           b=$(empreinte_oci "$RUNNER_TEMP/b/image.tar")
-          [ "$a" = "$(cat "$RUNNER_TEMP/a/empreinte")" ] && [ "$b" = "$(cat "$RUNNER_TEMP/b/empreinte")" ] ||
-            { echo "empreinte annoncée par le job image différente de celle de son archive" >&2; exit 1; }
+          [ "$a" = "$ATTENDUE_A" ] && [ "$b" = "$ATTENDUE_B" ] ||
+            { echo "archive différente de celle construite par le job image" >&2; exit 1; }
           [ "$a" = "$b" ] ||
             { echo "image non reproductible : $a sur une machine, $b sur l'autre (rien n'est publié)" >&2; exit 1; }
           echo "image reproductible : $a"

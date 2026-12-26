@@ -128,6 +128,16 @@ sortie=$(restaurer_bases "$d" "$r") || ko "remise refusée"
 if ! grep -q 'shares.db : remise à la copie' <<<"$sortie" || ! grep -q 'comptes.db : schéma inchangé' <<<"$sortie"; then ko "sortie de la remise : $sortie"; fi
 ok "remise : base migrée revenue à la copie, base au même schéma gardée"
 effacer_copie "$r"
+# Lien posé d'avance par un serveur compromis : remplacé, jamais suivi hors du volume.
+copie_bases "$d" "$r" >/dev/null
+_base_sql "$d/shares.db" "PRAGMA user_version=7;"
+mkdir "$work/hote"
+ln -s "$work/hote" "$d/shares.db.retour"
+restaurer_bases "$d" "$r" >/dev/null || ko "remise refusée (lien posé)"
+[ -z "$(ls -A "$work/hote")" ] && [ -f "$d/shares.db" ] && [ ! -L "$d/shares.db" ] && [ "$(version "$d/shares.db")" = 6 ] ||
+	ko "remise : lien du serveur suivi"
+ok "remise : un lien posé par le serveur n'est pas suivi"
+effacer_copie "$r"
 [ -z "$(ls -A "$r")" ] || ko "copie non effacée : $(ls -A "$r")"
 if restaurer_bases "$d" "$r" >/dev/null 2>&1; then ko "remise sans copie acceptée"; fi
 ok "copie effacée ; remise sans copie : refus"
