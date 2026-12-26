@@ -20,11 +20,11 @@ Tout est sur `main` ; workflow `ci` de la nuit vert sur `3d4842d`, job `ui` comp
 relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du site sans salons ; signalement des failles sur notre
 site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatre sites en maquette.
 
-**Audit de sécurité du 26 décembre** : `docs/suivi/2026-12-26-audit-securite.md` (aucune faille critique, 19 défauts corrigés ; liste à
+**Audit de sécurité du 26 décembre** : `docs/suivi/2026-12-26-audit-securite.md` (aucune faille critique, 20 défauts corrigés ; liste à
 repasser pour chaque nouvelle fonction).
 
 **Décisions du 26 décembre** : toutes les questions importantes ont leur réponse, dans
-`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-178). Étude des autres apps :
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-179). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
 **On attend le propriétaire** : le site. Base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
@@ -197,12 +197,12 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
+- Offre Confort : contenu, prix et renouvellement à trancher ; coûts et proposition dans
+  `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.
 
 - Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
 - 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
-- Pseudo : corrections libres pendant les premières heures, chaque ancien pseudo réservé 30 jours : un compte peut en bloquer des
-  milliers. Proposé : 5 corrections libres par jour.
 - Lien d'accès offert : un bouton « Ajouter cet accès » avant de remplacer l'accès de la personne ? (site en ligne, mineur)
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
 - Pour le juriste : moins de 18 ans trouvables dans la recherche comme tout le monde (D42-172) ; phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un
