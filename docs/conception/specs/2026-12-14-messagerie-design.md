@@ -715,7 +715,7 @@ calculée à chaque fois), et Caddy à passer en JSON ; écarté par le proprié
 
 - **Gratuit** : tout ce qui touche à la confidentialité et à l'échange (messages, tous les minuteurs, groupes de
   200, appels de groupe à 8, fichiers de 5 Go, 5 Go en attente par compte).
-- **Abonnement** (prix remplacé par D42-180 : 4,50 € par mois ; décision du 14 décembre) : 7,99 € pour 30 jours, 59 € pour un an, sans renouvellement
+- **Abonnement** (prix remplacé par D42-180 : 4,50 € par mois, renouvellement automatique dans les apps ; décision du 14 décembre) : 7,99 € pour 30 jours, 59 € pour un an, sans renouvellement
   automatique. Contenu : voir `docs/suivi/2026-12-14-liste-a-faire.md` §5 (« Contenu final de l'abonnement »).
 - Site : carte, Apple Pay, Google Pay par redirection vers Paddle ou Lemon Squeezy (vendeur officiel, TVA gérée ;
   pas de cryptomonnaie, OxaPay retiré le 14 décembre) ;

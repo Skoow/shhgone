@@ -197,7 +197,7 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
-- Offre Confort (4,50 € par mois, D42-180) : prix à l'année, jetables et voix, renouvellement à trancher ; voir
+- Offre Confort (4,50 € par mois, D42-180, renouvellement automatique) : prix à l'année, jetables et voix à trancher ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.
 

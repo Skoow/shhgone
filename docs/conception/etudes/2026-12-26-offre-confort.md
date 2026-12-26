@@ -103,5 +103,6 @@ Limite honnête : un 4e changement de pseudo dans l'année montre au serveur que
 
 1. Prix à l'année : 39,99 € proposé (26 % de moins que douze mois).
 2. Pseudos jetables et changer sa voix : mis dans l'abonnement le 14 décembre, proposés gratuits, car ils protègent (D42-174).
-3. Renouvellement : « sans renouvellement automatique » (14 décembre) ou « abonnement » (D42-174) ? Proposé : automatique dans les apps,
-   arrêtable en deux gestes chez Apple et Google.
+
+Décidé le 26 décembre : renouvellement automatique dans les apps, à la place de « sans renouvellement automatique » (14 décembre). Le site
+garde le paiement unique (D42-121).

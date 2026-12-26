@@ -629,7 +629,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   par l'app seule. Chaque fonction nouvelle dit dans sa conception : ce que fait quelqu'un avec une app modifiée, qui l'en empêche
   (serveur, chiffrement, app de l'autre), et ce qui reste possible. Elle passe aussi par la liste d'attaques de
   `docs/suivi/2026-12-26-audit-securite.md`.
-- **D42-180, prix** (remplace le prix de D42-174) : 4,50 € par mois, prix à l'année à fixer ; thèmes et « Mes couleurs » dans l'abonnement.
+- **D42-180, prix** (remplace le prix de D42-174) : 4,50 € par mois, prix à l'année à fixer ; renouvellement automatique
+  dans les apps (achat intégré d'Apple et de Google), arrêtable quand on veut ; le site garde le paiement unique ; thèmes et « Mes couleurs » dans l'abonnement.
   Contenu : `docs/conception/etudes/2026-12-26-offre-confort.md`.
 - **D42-179, pseudo** : choisi à l'inscription, puis tout changement compte dans les 3 par an, dès le premier jour ; plus de corrections
   libres.
