@@ -1,8 +1,8 @@
 # Identités multiples : conception (25 décembre 2026)
 
 Décisions du propriétaire : D42-139 à D42-146, D42-150, D42-156, D42-157 (`2026-12-24-messagerie-decisions-design.md`, « DEC »,
-§6, §7, §9). Base : `2026-12-14-messagerie-design.md` (« MSG »), `2026-11-22-compte-passkey-design.md` (« compte »). **Rien n'est
-codé.** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
+§6, §7, §9). Base : `2026-12-14-messagerie-design.md` (« MSG »), `2026-11-22-compte-passkey-design.md` (« compte »). **Codé : étape 1
+du §10 (26 décembre).** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
 dépend. Apps seulement : le site ne montre pas les identités ; il doit les garder (§3) et les effacer avec le compte (§6).
 
 ## 1. Ce que ça fait
@@ -42,9 +42,10 @@ Chaque entrée :
 
 Restent à la racine, pour tout le compte : `bloques`, `bloques_infos`, `bloque_par`, et la liste nouvelle `interdits` (§5).
 
-**Danger, à traiter en premier** : un champ inconnu de la racine est perdu quand le site ou le moteur réécrit le coffre (MSG §6).
-Tous deux doivent garder `identites` et `interdits` **avant** qu'une app en écrive (étape 1), sinon ouvrir le site effacerait des
-identités, sans retour.
+**Danger, traité en premier** (étape 1) : un champ inconnu de la racine ne doit jamais être perdu quand le site ou le moteur
+réécrit un coffre, sinon ouvrir le site effacerait des identités, sans retour. Le site garde `identites` et `interdits` tels
+quels, sans les lire ; le moteur les lit strictement (`id` uniques, une fixe et deux jetables au plus) et garde aussi les champs
+inconnus d'une entrée. `hors_ligne` n'est écrit que s'il est vrai ; `identites` et `interdits` viennent après `vu_masque`.
 
 **Coffre de profil** : `identites` facultatif, `{ id, photo }`. La première photo garde 64 Kio ; les ajoutées, 32 Kio au plus
 (l'app recomprime) : 4 photos en base64 font 218 455 octets, sous les 262 140 permis. Coffre privé (calcul) : environ 750
@@ -97,7 +98,7 @@ La preuve de propriété est `s_boite`, déjà présenté à chaque relève de d
   recherche en 31 jours au plus (`sqlFiche`, déjà en place), sans que le serveur sache lesquelles ;
 - recherche, suggestions, prise de KeyPackage, dépôt et relève : routes et réponses **inchangées**.
 
-### 4.4 Schéma (`comptes.db` version 18)
+### 4.4 Schéma (`comptes.db` version 19 ; la 18 sert au bannissement, D42-167)
 ```sql
 annuaire(
   id BLOB PRIMARY KEY,              -- 16 octets : h pour la première identité, au hasard pour une ajoutée
@@ -113,7 +114,7 @@ annuaire(
 - `kp` et `kp_pris` désignent `annuaire(id)` ; `annuaire_cles.sorte` accepte 3 ; index partiel sur `fin_jour`.
 - **Unicité des noms** : `pseudoPrisTx` regarde aussi `annuaire.p_empreinte` ; la même vérification sert à l'inscription, au
   changement de pseudo et à la création d'une identité.
-- **Migration 17 → 18** : `annuaire`, `kp`, `kp_pris`, `demandes` et `annuaire_cles` recréées vides ; chaque appareil republie à
+- **Migration 18 → 19** : `annuaire`, `kp`, `kp_pris`, `demandes` et `annuaire_cles` recréées vides ; chaque appareil republie à
   son ouverture, comme aux versions 16 et 17. Comptes, passkeys, coffres et pseudos intacts. La version en ligne n'a pas
   d'annuaire : rien n'est perdu. Un binaire plus ancien refuse la base (`ErrBasePlusRecente`).
 
@@ -237,10 +238,10 @@ Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons 
 | Fin d'une identité | une entrée effacée, des trames ordinaires déposées dans des boîtes | que ces trames disent « fin » |
 
 ## 10. Ordre de construction (chaque étape au vert avant la suivante)
-1. **Coffres** : `identites` et `interdits` lus et réécrits sans perte par le site et le moteur. Tests : vecteurs
-   `coffre-prive-v1` et `compte-v3` complétés ; un coffre sans identité est identique octet pour octet ; le site ouvre, modifie et
+1. **Coffres** (fait le 26 décembre) : `identites` et `interdits` lus et réécrits sans perte par le site et le moteur. Tests : vecteurs
+   `coffre-prive-v1` complétés, coffre de profil compris ; un coffre sans identité est identique octet pour octet ; le site ouvre, modifie et
    réécrit un coffre à 3 identités sans rien perdre.
-2. **Serveur, base** : schéma 18, unicité des noms, purge, sauvegarde. Tests : migration depuis 11 et 17 ; pseudo refusé dans les
+2. **Serveur, base** : schéma 19, unicité des noms, purge, sauvegarde. Tests : migration depuis 11 et 18 ; pseudo refusé dans les
    trois sens (compte, identité, libéré) ; fin à 1, 7, 30 et 430 jours ; pseudo rendu après 30 jours, pas avant ; restauration qui
    réefface.
 3. **Serveur, routes** : jeton de sorte 3, les 4 routes, bancs de temps. Tests : un jeton par jour ; jeton rejoué ; pseudo pris

@@ -213,7 +213,7 @@ impl Contacts {
 
     /// `s_boite` et la boîte de demandes du compte.
     fn boite(&self) -> Result<(Zeroizing<[u8; 32]>, [u8; 16]), Erreur> {
-        let s = self.prive().and_then(|c| c.boite.clone());
+        let s = self.prive().and_then(|c| c.premiere.boite.clone());
         let s = s.ok_or(Erreur::IdentiteAbsente)?;
         let boite = boite_demandes(&s);
         Ok((s, boite))
@@ -303,7 +303,7 @@ impl Contacts {
         let c = self.coffre.valeur().ok_or(Erreur::IdentiteAbsente)?;
         // Un compte qui nous a bloqués, ou dont la conversation est terminée ou perdue, n'est plus
         // un contact : sa demande est jugée comme une première.
-        let contacts = c.contacts.iter().map(|x| *x.ik());
+        let contacts = c.premiere.contacts.iter().map(|x| *x.ik());
         let contacts: Vec<Ik> = contacts
             .filter(|i| !c.bloque_par.contains(i) && m.en_conversation(i))
             .collect();
@@ -330,7 +330,7 @@ impl Contacts {
             };
             let regles = Regles {
                 contacts: &contacts,
-                refuses: &c.refuses,
+                refuses: &c.premiere.refuses,
                 bloques: &c.bloques,
                 vues: &vues,
             };
@@ -359,7 +359,9 @@ impl Contacts {
                 continue;
             }
             let valide = |p: &[u8; 32]| {
-                c.qr.as_ref()
+                c.premiere
+                    .qr
+                    .as_ref()
                     .is_some_and(|q| verifier_preuve_qr(q, &dem.ik, p))
             };
             let qr = dem.preuve_qr.as_ref().is_some_and(valide);
@@ -513,7 +515,7 @@ impl Contacts {
             Choix::Accepter => {
                 // « Vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage unique.
                 let valide = |p: &[u8; 32]| {
-                    let qr = self.prive().and_then(|c| c.qr.as_ref());
+                    let qr = self.prive().and_then(|c| c.premiere.qr.as_ref());
                     qr.is_some_and(|q| verifier_preuve_qr(q, &ik, p))
                 };
                 let verifie = x.preuve.as_ref().is_some_and(valide);

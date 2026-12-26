@@ -7,8 +7,9 @@ use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::coffres::{
-    Bloque, Contact, Conversation, Erreur, Langue, Liste, Prive, Profil, Sorte, Theme, VERSION_MAX,
-    Verrou, clair, decouper, donnees_authentifiees, json_du_clair, sceller,
+    Ajoutee, Bloque, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste, PhotoAjoutee, Prive,
+    Profil, Sorte, Theme, VERSION_MAX, Verrou, clair, decouper, donnees_authentifiees,
+    json_du_clair, sceller,
 };
 use zeroize::Zeroizing;
 
@@ -80,20 +81,30 @@ fn avec(extra: Value) -> Value {
     b
 }
 
+fn jeu(premiere: Jeu) -> Prive {
+    Prive {
+        premiere,
+        ..Prive::default()
+    }
+}
+
 fn plein() -> Prive {
     Prive {
-        identite: Some(Zeroizing::new([0xab; 32])),
-        contacts: vec![
-            Contact::nouveau(ik(1), "Chloé".into(), true, 20_801),
-            Contact::nouveau(ik(2), "Zoé".into(), false, 0),
-        ],
-        refuses: vec![ik(3)],
         bloques: vec![ik(4), ik(5)],
-        boite: Some(Zeroizing::new([0xcd; 32])),
-        qr: Some(Zeroizing::new([0xef; 16])),
-        entree: Some([&unhex("0643686c6fc3a9")[..], &[0x11; 100]].concat()),
-        niveau: Some(Niveau::Code),
-        code: Some("0427".into()),
+        premiere: Jeu {
+            identite: Some(Zeroizing::new([0xab; 32])),
+            contacts: vec![
+                Contact::nouveau(ik(1), "Chloé".into(), true, 20_801),
+                Contact::nouveau(ik(2), "Zoé".into(), false, 0),
+            ],
+            refuses: vec![ik(3)],
+            boite: Some(Zeroizing::new([0xcd; 32])),
+            qr: Some(Zeroizing::new([0xef; 16])),
+            entree: Some([&unhex("0643686c6fc3a9")[..], &[0x11; 100]].concat()),
+            niveau: Some(Niveau::Code),
+            code: Some("0427".into()),
+            ..Jeu::default()
+        },
         ..Prive::default()
     }
 }
@@ -239,6 +250,8 @@ fn lea() -> Profil {
         theme: None,
         verrou: None,
         pass: None,
+        identites: Vec::new(),
+        inconnus: Default::default(),
     }
 }
 
@@ -379,10 +392,7 @@ fn profil_refus_a_l_ecriture_et_a_la_lecture_forme_minimale_des_vecteurs_accepte
     ] {
         assert_eq!(m(mauvais.clone()), Err(Erreur::Illisible), "{mauvais}");
     }
-    assert_eq!(
-        m(json!({ "photo": null, "pass": null, "autre": 1 })),
-        Ok(attendu)
-    );
+    assert_eq!(m(json!({ "photo": null, "pass": null })), Ok(attendu));
     assert_eq!(Profil::de_json(b"[]"), Err(Erreur::Illisible));
     assert_eq!(Profil::de_json(b"{\"v\":1"), Err(Erreur::Illisible));
     assert_eq!(Profil::de_json(&[0xff]), Err(Erreur::Illisible));
@@ -511,34 +521,43 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
     assert!(texte(&j).contains(&debut));
     let relu = Prive::de_json(&j).unwrap();
     assert_eq!(&relu.en_json().unwrap()[..], &j[..]);
-    assert_eq!(relu.contacts, p.contacts);
+    assert_eq!(relu.premiere.contacts, p.premiere.contacts);
     assert_eq!(
-        (relu.contacts[0].pseudo(), relu.contacts[0].depuis()),
+        (
+            relu.premiere.contacts[0].pseudo(),
+            relu.premiere.contacts[0].depuis()
+        ),
         ("Chloé", 20_801)
     );
     assert_eq!(
-        (relu.contacts[1].verifie(), relu.contacts[1].ik()),
+        (
+            relu.premiere.contacts[1].verifie(),
+            relu.premiere.contacts[1].ik()
+        ),
         (false, &ik(2))
     );
     assert_eq!(
-        (relu.refuses, relu.bloques),
+        (relu.premiere.refuses, relu.bloques),
         (vec![ik(3)], vec![ik(4), ik(5)])
     );
     assert_eq!(
-        (relu.niveau, relu.code.as_deref()),
+        (relu.premiere.niveau, relu.premiere.code.as_deref()),
         (Some(Niveau::Code), Some("0427"))
     );
-    assert_eq!(relu.identite.map(|x| *x), Some([0xab; 32]));
-    assert_eq!(relu.boite.map(|x| *x), Some([0xcd; 32]));
-    assert_eq!(relu.qr.map(|x| *x), Some([0xef; 16]));
-    assert_eq!(relu.entree, p.entree);
+    assert_eq!(relu.premiere.identite.map(|x| *x), Some([0xab; 32]));
+    assert_eq!(relu.premiere.boite.map(|x| *x), Some([0xcd; 32]));
+    assert_eq!(relu.premiere.qr.map(|x| *x), Some([0xef; 16]));
+    assert_eq!(relu.premiere.entree, p.premiere.entree);
     for n in [Niveau::Trouvable, Niveau::Code, Niveau::Introuvable] {
-        let p = Prive {
+        let p = jeu(Jeu {
             niveau: Some(n),
-            ..Prive::default()
-        };
+            ..Jeu::default()
+        });
         assert_eq!(
-            Prive::de_json(&p.en_json().unwrap()).unwrap().niveau,
+            Prive::de_json(&p.en_json().unwrap())
+                .unwrap()
+                .premiere
+                .niveau,
             Some(n)
         );
     }
@@ -548,15 +567,15 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
     ] {
         let mut sans = plein();
         match k {
-            "identite" => sans.identite = None,
-            "contacts" => sans.contacts.clear(),
-            "refuses" => sans.refuses.clear(),
+            "identite" => sans.premiere.identite = None,
+            "contacts" => sans.premiere.contacts.clear(),
+            "refuses" => sans.premiere.refuses.clear(),
             "bloques" => sans.bloques.clear(),
-            "boite" => sans.boite = None,
-            "qr" => sans.qr = None,
-            "entree" => sans.entree = None,
-            "niveau" => sans.niveau = None,
-            _ => sans.code = None,
+            "boite" => sans.premiere.boite = None,
+            "qr" => sans.premiere.qr = None,
+            "entree" => sans.premiere.entree = None,
+            "niveau" => sans.premiere.niveau = None,
+            _ => sans.premiere.code = None,
         }
         let j = sans.en_json().unwrap();
         assert!(!cles(&j).contains(&k.to_owned()), "{k}");
@@ -574,7 +593,10 @@ fn prive_champ_inconnu_d_un_contact_garde_tel_quel_a_la_reecriture() {
         format!(r#"{{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[],"contacts":[{c}]}}"#);
     let p = Prive::de_json(json.as_bytes()).unwrap();
     assert_eq!(
-        (p.contacts[0].pseudo(), p.contacts[0].depuis()),
+        (
+            p.premiere.contacts[0].pseudo(),
+            p.premiere.contacts[0].depuis()
+        ),
         ("Chloé", 1)
     );
     assert_eq!(texte(&p.en_json().unwrap()), json);
@@ -589,18 +611,21 @@ fn prive_champ_inconnu_d_un_contact_garde_tel_quel_a_la_reecriture() {
 #[test]
 fn prive_trousseau_conversations_et_identite_d_appareil_apres_les_autres_champs_en_s_conv() {
     let p = Prive {
-        conversations: vec![
-            Conversation {
-                ik: ik(1),
-                s_conv: Zeroizing::new([0x5c; 32]),
-            },
-            Conversation {
-                ik: ik(2),
-                s_conv: Zeroizing::new([0x6d; 32]),
-            },
-        ],
-        appareil: Some(Zeroizing::new(vec![0x0a; 435])),
-        demandes: Some(Zeroizing::new([&[1, 2][..], &[0xab; 80]].concat())),
+        premiere: Jeu {
+            conversations: vec![
+                Conversation {
+                    ik: ik(1),
+                    s_conv: Zeroizing::new([0x5c; 32]),
+                },
+                Conversation {
+                    ik: ik(2),
+                    s_conv: Zeroizing::new([0x6d; 32]),
+                },
+            ],
+            appareil: Some(Zeroizing::new(vec![0x0a; 435])),
+            demandes: Some(Zeroizing::new([&[1, 2][..], &[0xab; 80]].concat())),
+            ..plein().premiere
+        },
         ..plein()
     };
     let j = p.en_json().unwrap();
@@ -615,11 +640,17 @@ fn prive_trousseau_conversations_et_identite_d_appareil_apres_les_autres_champs_
     let relu = Prive::de_json(&j).unwrap();
     assert_eq!(&relu.en_json().unwrap()[..], &j[..]);
     assert_eq!(
-        (relu.conversations[1].ik, *relu.conversations[1].s_conv),
+        (
+            relu.premiere.conversations[1].ik,
+            *relu.premiere.conversations[1].s_conv
+        ),
         (ik(2), [0x6d; 32])
     );
-    assert_eq!(relu.appareil.map(|a| a.to_vec()), Some(vec![0x0a; 435]));
-    assert_eq!(relu.demandes.map(|a| a.len()), Some(82));
+    assert_eq!(
+        relu.premiere.appareil.map(|a| a.to_vec()),
+        Some(vec![0x0a; 435])
+    );
+    assert_eq!(relu.premiere.demandes.map(|a| a.len()), Some(82));
 }
 
 #[test]
@@ -700,14 +731,14 @@ fn prive_lecture_stricte_hex_de_la_bonne_taille_ik_unique_champs_types() {
 fn prive_ecriture_refusee_doublon_taille_forme() {
     let invalide = |p: Prive| assert_eq!(p.en_json().err(), Some(Erreur::Invalide));
     let c = || Contact::nouveau(ik(1), "a".into(), false, 1);
-    invalide(Prive {
+    invalide(jeu(Jeu {
         contacts: vec![c(), c()],
-        ..Prive::default()
-    });
-    invalide(Prive {
+        ..Jeu::default()
+    }));
+    invalide(jeu(Jeu {
         refuses: vec![ik(1), ik(1)],
-        ..Prive::default()
-    });
+        ..Jeu::default()
+    }));
     invalide(Prive {
         bloques: vec![ik(1), ik(1)],
         ..Prive::default()
@@ -716,33 +747,33 @@ fn prive_ecriture_refusee_doublon_taille_forme() {
         ik: ik(1),
         s_conv: Zeroizing::new([2; 32]),
     };
-    invalide(Prive {
+    invalide(jeu(Jeu {
         conversations: vec![conv(), conv()],
-        ..Prive::default()
-    });
+        ..Jeu::default()
+    }));
     for code in ["1", "12a4", "12345"] {
-        invalide(Prive {
+        invalide(jeu(Jeu {
             code: Some(code.into()),
-            ..Prive::default()
-        });
+            ..Jeu::default()
+        }));
     }
     for n in [0, 101, 166] {
-        invalide(Prive {
+        invalide(jeu(Jeu {
             entree: Some(vec![1; n]),
-            ..Prive::default()
-        });
+            ..Jeu::default()
+        }));
     }
     for n in [0, 4097] {
-        invalide(Prive {
+        invalide(jeu(Jeu {
             appareil: Some(Zeroizing::new(vec![1; n])),
-            ..Prive::default()
-        });
+            ..Jeu::default()
+        }));
     }
     for n in [2, 41, 43, 2 + 40 * 256] {
-        invalide(Prive {
+        invalide(jeu(Jeu {
             demandes: Some(Zeroizing::new(vec![1; n])),
-            ..Prive::default()
-        });
+            ..Jeu::default()
+        }));
     }
     // Listes vides : non écrites, la forme d'avant reste.
     let vide = Prive {
@@ -768,34 +799,37 @@ fn prive_plein_256_kio_contacts_et_blocages_jusqu_a_la_limite_au_dela_trop_grand
             .collect()
     };
     // 115 octets par contact, virgule comprise.
-    let un = Prive {
+    let un = jeu(Jeu {
         contacts: contacts(1),
-        ..Prive::default()
-    };
+        ..Jeu::default()
+    });
     let (vide, un) = (
         Prive::default().en_json().unwrap().len(),
         un.en_json().unwrap().len(),
     );
     let par_contact = un - vide - r#","contacts":[]"#.len() + 1;
     let max = (262140 - vide - r#","contacts":[]"#.len() + 1) / par_contact;
-    let plein = Prive {
+    let plein = jeu(Jeu {
         contacts: contacts(max as u32),
-        ..Prive::default()
-    };
+        ..Jeu::default()
+    });
     let j = plein.en_json().unwrap();
     assert_eq!(clair(&j).unwrap().len(), 262144);
-    assert_eq!(Prive::de_json(&j).unwrap().contacts.len(), max);
-    let trop = Prive {
+    assert_eq!(Prive::de_json(&j).unwrap().premiere.contacts.len(), max);
+    let trop = jeu(Jeu {
         contacts: contacts(max as u32 + 1),
-        ..Prive::default()
-    };
+        ..Jeu::default()
+    });
     assert_eq!(trop.en_json().err(), Some(Erreur::TropGrand));
     // Une entrée trop grande à elle seule ; puis un coffre plein à 60 octets près, où un secret de
     // 32 octets (66 en hex) ne tient plus.
     let entree = |n: usize| Zeroizing::new(format!(r#"{{"id":"{}"}}"#, "a".repeat(n)));
     let avec = |n: usize, identite: bool| Prive {
         salons: Liste::nouvelle(vec![entree(n)]).unwrap(),
-        identite: identite.then(|| Zeroizing::new([1; 32])),
+        premiere: Jeu {
+            identite: identite.then(|| Zeroizing::new([1; 32])),
+            ..Jeu::default()
+        },
         ..Prive::default()
     };
     assert_eq!(avec(262140, false).en_json().err(), Some(Erreur::TropGrand));
@@ -852,6 +886,34 @@ fn coffre_prive_v1() -> Value {
         json!({ "label": label, "json": json, "relu": relu })
     };
     let vide = format!("{{{racine}}}");
+    // Une identité ajoutée porte les champs de la racine, sans les blocages.
+    let jeu = |n: u8| {
+        format!(
+            concat!(
+                r#""identite":"{}","contacts":[{}],"refuses":["{}"],"boite":"{}","qr":"{}","entree":"0643686c6fc3a9{}""#,
+                r#","niveau":"code","code":"0427","conversations":[{{"ik":"{}","s_conv":"{}"}}],"appareil":"{}","demandes":"0102{}""#
+            ),
+            k(n),
+            contact,
+            k(3),
+            k(n + 1),
+            hex(&[n; 16]),
+            hex(&[n; 100]),
+            k(1),
+            k(n + 2),
+            hex(&[n; 40]),
+            hex(&[n; 40]),
+        )
+    };
+    let identites = format!(
+        concat!(
+            r#""identites":[{{"id":"0101010101010101","sorte":"fixe","pseudo":"bruno_pro","nom":"Bruno \"pro\" é","hors_ligne":true,{}}}"#,
+            r#",{{"id":"0202020202020202","sorte":"jetable","fin":1798761600000,"pseudo":"vente-velo","nom":"","#,
+            r#"{},"cle":[1,null]}},{{"id":"0303030303030303","sorte":"jetable","fin":0,"pseudo":"neuve","nom":"Neuve"}}]"#
+        ),
+        jeu(20),
+        jeu(30)
+    );
     let futur = contact.replace("}", r#","cle":"x"}"#);
     let prive = vec![
         cas("vide", vide.clone(), None),
@@ -868,6 +930,12 @@ fn coffre_prive_v1() -> Value {
             None,
         ),
         cas("vu_masque", format!(r#"{{{racine},"vu_masque":true}}"#), None),
+        cas(
+            "identites",
+            format!(r#"{{{racine}{messagerie},"vu_masque":true,{identites},"interdits":["{}","{}"],"x":1}}"#, k(9), k(6)),
+            None,
+        ),
+        cas("interdits_seul", format!(r#"{{{racine},"interdits":["{}"]}}"#, k(9)), None),
         cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
         cas(
             "champs_inconnus_de_la_racine_gardes_en_dernier",
@@ -884,6 +952,17 @@ fn coffre_prive_v1() -> Value {
             format!(r#"{{{racine},"niveau":"introuvable"}}"#),
             None,
         ),
+    ];
+    let profil = r#""v":1,"pseudo":"Léa","photo":"AQID","langue":"fr","reglages":{"proposer_profil":true,"theme":"dark"},"pass":null"#;
+    let profils = vec![
+        cas(
+            "identites",
+            format!(
+                r#"{{{profil},"identites":[{{"id":"0101010101010101","photo":"BAUG"}},{{"id":"0202020202020202","photo":""}}],"x":{{"a":1}}}}"#
+            ),
+            None,
+        ),
+        cas("sans_identites", format!("{{{profil}}}"), None),
     ];
     let refus = |label: &str, champ: String| json!({ "label": label, "json": format!("{{{racine},{champ}}}") });
     let info = |reste: &str| format!(r#"{{"ik":"{}",{reste}}}"#, k(1));
@@ -992,8 +1071,9 @@ fn coffre_prive_v1() -> Value {
         ),
     ];
     json!({
-        "about": "Contenu du coffre privé (JSON v: 1), champs de la messagerie compris : `prive` (json lu puis réécrit = relu, octet pour octet, par le site et par le moteur des apps), `refus` (json refusé par les deux : coffre_illisible, sauf `erreur`). Auteur : engine/messagerie/tests/coffres.rs.",
+        "about": "Contenu du coffre privé (JSON v: 1), champs de la messagerie compris : `prive` (json lu puis réécrit = relu, octet pour octet, par le site et par le moteur des apps), `profil` (de même, pour le coffre de profil), `refus` (json refusé par les deux : coffre_illisible, sauf `erreur`). Auteur : engine/messagerie/tests/coffres.rs.",
         "prive": prive,
+        "profil": profils,
         "refus": refus,
     })
 }
@@ -1010,6 +1090,11 @@ fn vecteurs_coffre_prive() {
     let v: Value = serde_json::from_str(&lu).unwrap();
     for c in v["prive"].as_array().unwrap() {
         let p = Prive::de_json(c["json"].as_str().unwrap().as_bytes());
+        let relu = p.and_then(|p| p.en_json()).unwrap();
+        assert_eq!(texte(&relu), c["relu"].as_str().unwrap(), "{}", c["label"]);
+    }
+    for c in v["profil"].as_array().unwrap() {
+        let p = Profil::de_json(c["json"].as_str().unwrap().as_bytes());
         let relu = p.and_then(|p| p.en_json()).unwrap();
         assert_eq!(texte(&relu), c["relu"].as_str().unwrap(), "{}", c["label"]);
     }
@@ -1046,14 +1131,17 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (10, 25)
+        (12, 25)
     );
 }
 
 #[test]
 fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
     let p = Prive {
-        demandes: Some(Zeroizing::new(vec![1; 42])),
+        premiere: Jeu {
+            demandes: Some(Zeroizing::new(vec![1; 42])),
+            ..Jeu::default()
+        },
         bloque_par: vec![ik(8), ik(9)],
         ..Prive::default()
     };
@@ -1070,4 +1158,173 @@ fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
         ..Prive::default()
     };
     assert_eq!(double.en_json().err(), Some(Erreur::Invalide));
+}
+
+fn ajoutee(n: u8, duree: Duree) -> Ajoutee {
+    Ajoutee {
+        id: [n; 8],
+        duree,
+        pseudo: "neuve".into(),
+        nom: "Neuve".into(),
+        hors_ligne: false,
+        jeu: Jeu::default(),
+        inconnus: Default::default(),
+    }
+}
+
+#[test]
+fn prive_identites_ajoutees_lues_champ_par_champ() {
+    let v = coffre_prive_v1();
+    let cas = v["prive"].as_array().unwrap();
+    let cas = cas.iter().find(|c| c["label"] == "identites").unwrap();
+    let p = Prive::de_json(cas["json"].as_str().unwrap().as_bytes()).unwrap();
+    assert_eq!(p.interdits, [ik(9), ik(6)]);
+    let [pro, velo, neuve] = &p.identites[..] else {
+        panic!("trois identités attendues");
+    };
+    assert_eq!(
+        (pro.id, pro.duree, pro.hors_ligne),
+        ([1; 8], Duree::Fixe, true)
+    );
+    assert_eq!(
+        (pro.pseudo.as_str(), pro.nom.as_str()),
+        ("bruno_pro", "Bruno \"pro\" é")
+    );
+    assert_eq!(
+        velo.duree,
+        Duree::Jetable {
+            fin: 1_798_761_600_000
+        }
+    );
+    assert!(!velo.hors_ligne);
+    assert_eq!(velo.jeu.identite.as_ref().map(|x| **x), Some(ik(30)));
+    assert_eq!(velo.jeu.contacts[0].pseudo(), "Chloé");
+    assert_eq!(*velo.jeu.conversations[0].s_conv, ik(32));
+    assert!(neuve.jeu.identite.is_none());
+    assert_eq!(p.premiere.identite.as_ref().map(|x| **x), Some([0xab; 32]));
+}
+
+#[test]
+fn prive_identites_lecture_stricte_une_fixe_deux_jetables_au_plus() {
+    let fixe = json!({ "id": "01".repeat(8), "sorte": "fixe", "pseudo": "a", "nom": "A" });
+    let jetable = |n: u8| json!({ "id": hex(&[n; 8]), "sorte": "jetable", "fin": 1, "pseudo": "a", "nom": "A" });
+    let change = |k: &str, v: Value| {
+        let mut x = jetable(1);
+        x[k] = v;
+        json!([x])
+    };
+    let sans = |k: &str| {
+        let mut x = jetable(1);
+        x.as_object_mut().unwrap().remove(k);
+        json!([x])
+    };
+    for bon in [
+        json!([]),
+        json!([fixe, jetable(2), jetable(3)]),
+        change("fin", json!(VERSION_MAX)),
+    ] {
+        assert!(prive(avec(json!({ "identites": bon }))).is_ok(), "{bon}");
+    }
+    let mut fixe2 = fixe.clone();
+    fixe2["id"] = json!("02".repeat(8));
+    for mauvais in [
+        json!({}),
+        json!([jetable(1), jetable(1)]),
+        json!([fixe, fixe2]),
+        json!([jetable(1), jetable(2), jetable(3)]),
+        change("id", json!("01")),
+        change("sorte", json!("autre")),
+        change("sorte", json!("fixe")),
+        change("fin", json!(-1)),
+        change("fin", json!(1.5)),
+        change("fin", json!(VERSION_MAX + 1)),
+        change("hors_ligne", json!(1)),
+        change("identite", json!("ab")),
+        change("contacts", json!([1])),
+        sans("id"),
+        sans("fin"),
+        sans("pseudo"),
+        sans("nom"),
+    ] {
+        let lu = prive(avec(json!({ "identites": mauvais })));
+        assert_eq!(lu.err(), Some(Erreur::Illisible), "{mauvais}");
+    }
+    let lu = prive(avec(
+        json!({ "interdits": ["01".repeat(32), "01".repeat(32)] }),
+    ));
+    assert_eq!(lu.err(), Some(Erreur::Illisible));
+}
+
+#[test]
+fn prive_identites_ecriture_refusee_comme_la_lecture() {
+    let avec = |identites: Vec<Ajoutee>| Prive {
+        identites,
+        ..Prive::default()
+    };
+    let jetable = |n: u8| ajoutee(n, Duree::Jetable { fin: 1 });
+    let mauvais_jeu = Ajoutee {
+        jeu: Jeu {
+            refuses: vec![ik(1), ik(1)],
+            ..Jeu::default()
+        },
+        ..jetable(1)
+    };
+    for l in [
+        vec![jetable(1), jetable(1)],
+        vec![ajoutee(1, Duree::Fixe), ajoutee(2, Duree::Fixe)],
+        vec![jetable(1), jetable(2), jetable(3)],
+        vec![ajoutee(
+            1,
+            Duree::Jetable {
+                fin: VERSION_MAX + 1,
+            },
+        )],
+        vec![mauvais_jeu],
+    ] {
+        assert_eq!(avec(l).en_json().err(), Some(Erreur::Invalide));
+    }
+    let interdits = Prive {
+        interdits: vec![ik(1), ik(1)],
+        ..Prive::default()
+    };
+    assert_eq!(interdits.en_json().err(), Some(Erreur::Invalide));
+}
+
+#[test]
+fn profil_photos_des_identites_ajoutees_quatre_photos_tiennent_au_dela_refuse() {
+    let photo = |n: u8, taille: usize| PhotoAjoutee {
+        id: [n; 8],
+        photo: vec![n; taille],
+    };
+    let plein = Profil {
+        photo: Some(vec![7; 65536]),
+        identites: (1..4).map(|n| photo(n, 32768)).collect(),
+        ..lea()
+    };
+    let j = plein.en_json().unwrap();
+    assert_eq!(clair(&j).unwrap().len(), 262144);
+    assert_eq!(Profil::de_json(&j), Ok(plein));
+    let avec = |identites| Profil { identites, ..lea() };
+    assert_eq!(
+        avec(vec![photo(1, 32769)]).en_json().err(),
+        Some(Erreur::PhotoTropGrande)
+    );
+    assert_eq!(
+        avec(vec![photo(1, 1), photo(1, 1)]).en_json().err(),
+        Some(Erreur::Invalide)
+    );
+    let lire = |identites: Value| {
+        profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "identites": identites }))
+    };
+    let une = json!({ "id": "01".repeat(8), "photo": "AQID" });
+    assert!(lire(json!([une])).is_ok());
+    for mauvais in [
+        json!({}),
+        json!([une, une]),
+        json!([{ "id": "01".repeat(8) }]),
+        json!([{ "id": "01", "photo": "AQID" }]),
+        json!([{ "id": "01".repeat(8), "photo": "a".repeat(43692) }]),
+    ] {
+        assert_eq!(lire(mauvais.clone()), Err(Erreur::Illisible), "{mauvais}");
+    }
 }

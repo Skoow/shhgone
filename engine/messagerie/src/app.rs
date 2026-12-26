@@ -336,8 +336,8 @@ impl App {
         };
         let e = contacts::Evenement::Inscrire {
             demande: OUVERTURE,
-            niveau: p.niveau.unwrap_or(Niveau::Trouvable),
-            code: p.code.clone(),
+            niveau: p.premiere.niveau.unwrap_or(Niveau::Trouvable),
+            code: p.premiere.code.clone(),
         };
         self.aux_contacts(cx, e, out);
     }

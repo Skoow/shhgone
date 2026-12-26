@@ -349,7 +349,7 @@ Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la 
 
 ## Contenu du coffre privé (`coffre-prive-v1.json`)
 
-JSON du coffre privé du compte (`v: 1`), champs de la messagerie compris : `web/src/account/vaults.ts` (`priveDeJson`, `priveEnJson`) et `engine/messagerie/src/coffres.rs` (`Prive::de_json`, `Prive::en_json`). La forme scellée (en-tête, paliers, AES-256-GCM) reste prouvée par `compte-v3.json`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/coffres.rs`, `SHH_GEN_COFFRE_PRIVE=1 cargo test -p shhdrop-messagerie --test coffres`) ; sans la variable, le test échoue si le fichier n'est plus celui du test, puis le rejoue. Le site le rejoue aussi (`web/src/account/coffre-prive-vecteurs.test.ts`). Secrets en hex minuscule, valeurs de test répétées.
+JSON du coffre privé du compte (`v: 1`), champs de la messagerie et identités ajoutées compris, et JSON du coffre de profil avec leurs photos (`profil`) : `web/src/account/vaults.ts` et `engine/messagerie/src/coffres.rs` (`Prive`, `Profil`). Les identités mal formées ne sont pas dans `refus` : le site les garde sans les lire, seul le moteur les refuse. La forme scellée (en-tête, paliers, AES-256-GCM) reste prouvée par `compte-v3.json`. **Un seul auteur** : le moteur Rust (`engine/messagerie/tests/coffres.rs`, `SHH_GEN_COFFRE_PRIVE=1 cargo test -p shhdrop-messagerie --test coffres`) ; sans la variable, le test échoue si le fichier n'est plus celui du test, puis le rejoue. Le site le rejoue aussi (`web/src/account/coffre-prive-vecteurs.test.ts`). Secrets en hex minuscule, valeurs de test répétées.
 
 | Section | Contenu |
 |---|---|

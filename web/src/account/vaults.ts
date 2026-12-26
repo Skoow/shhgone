@@ -4,8 +4,8 @@
 // séquestre, le serveur ne lit ni l'un ni l'autre) (9) ‖ gen (8, gros-boutiste) ‖ nonce (12) ‖
 // AES-256-GCM(clé, nonce, clair, AD = en-tête ‖ h ‖ gen) ; clair = longueur (4) ‖ JSON ‖ zéros,
 // au plus petit palier de 4, 16, 64 ou 256 Kio qui le contient.
-// - Coffre de profil : pseudo, photo (≤ 64 Ko), langue, réglages, pass ; RIEN d'autre (aucune
-//   clé, aucun lien). Le serveur ne peut pas l'ouvrir (séquestre retiré le 22 novembre) ; règle
+// - Coffre de profil : pseudo, photo (≤ 64 Ko), langue, réglages, pass, photos des identités
+//   ajoutées (apps) ; RIEN d'autre (aucune clé, aucun lien). Le serveur ne peut pas l'ouvrir (séquestre retiré le 22 novembre) ; règle
 //   gardée par prudence : rien de secret n'y va. JSON strict `v: 1` ; une version inconnue n'est
 //   ni lue ni réécrite (coffre_version : on n'écrase pas un format plus récent).
 // - Coffre privé : listes salons, recus, rejoints, envois (entrées à `id` unique ; leur contenu
@@ -106,7 +106,16 @@ export type ThemeCompte = "light" | "dark";
 const THEMES: readonly string[] = ["light", "dark"];
 export const REGLAGES_DEFAUT: Reglages = { proposerProfil: true };
 
-export type Profil = { pseudo: string; photo: Uint8Array | null; langue: string; reglages: Reglages; pass: string | null };
+export type Profil = {
+  pseudo: string;
+  photo: Uint8Array | null;
+  langue: string;
+  reglages: Reglages;
+  pass: string | null;
+  /** Champs inconnus de la racine, réécrits en dernier (dont `identites`, photos des identités ajoutées des apps). */
+  inconnus?: Record<string, unknown>;
+};
+const CONNUS_PROFIL: readonly string[] = ["v", "pseudo", "photo", "langue", "reglages", "pass"];
 
 /**
  * Entrée d'une liste du coffre privé. Les quatre listes (salons, recus, rejoints, envois) venaient
@@ -285,7 +294,13 @@ function lireJson(b: Uint8Array): Record<string, unknown> {
   return v;
 }
 
-/** JSON du coffre de profil : exactement v, pseudo, photo, langue, reglages (proposer_profil, theme et verrou s'ils sont choisis), pass. */
+/** `{ inconnus }` : champs de la racine hors de `connus` ; `{}` s'il n'y en a pas. */
+function inconnusDe(o: Record<string, unknown>, connus: readonly string[]): { inconnus?: Record<string, unknown> } {
+  const l = Object.entries(o).filter(([k]) => !connus.includes(k));
+  return l.length > 0 ? { inconnus: Object.fromEntries(l) } : {};
+}
+
+/** JSON du coffre de profil : v, pseudo, photo, langue, reglages (proposer_profil, theme et verrou s'ils sont choisis), pass, puis les champs inconnus. */
 export function profilEnJson(p: Profil): Bytes {
   if (typeof p.pseudo !== "string" || p.pseudo === "" || !LANGUES.includes(p.langue)) throw new Error("profil_invalide");
   if (p.photo !== null && p.photo.length > PHOTO_MAX) throw new Error("photo_trop_grande");
@@ -303,10 +318,11 @@ export function profilEnJson(p: Profil): Bytes {
     langue: p.langue,
     reglages,
     pass: typeof p.pass === "string" ? p.pass : null,
+    ...p.inconnus,
   });
 }
 
-/** Coffre de profil lu ; champs facultatifs absents : valeurs par défaut ; champs inconnus ignorés. */
+/** Coffre de profil lu ; champs facultatifs absents : valeurs par défaut ; champs inconnus de la racine gardés, ceux de `reglages` ignorés. */
 export function profilDeJson(b: Uint8Array): Profil {
   const o = lireJson(b);
   if (typeof o.pseudo !== "string" || o.pseudo === "" || typeof o.langue !== "string" || !LANGUES.includes(o.langue)) throw illisible();
@@ -338,6 +354,7 @@ export function profilDeJson(b: Uint8Array): Profil {
     langue: o.langue,
     reglages: { proposerProfil: bool("proposer_profil", true), ...(theme && { theme }), ...(verrou && { verrou }) },
     pass: typeof o.pass === "string" ? o.pass : null,
+    ...inconnusDe(o, CONNUS_PROFIL),
   };
 }
 
@@ -404,9 +421,7 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
     if (l === null) throw illisible();
     out.bloquesInfos = l;
   }
-  const inconnus = Object.entries(o).filter(([k]) => !CONNUS.includes(k));
-  if (inconnus.length > 0) out.inconnus = Object.fromEntries(inconnus);
-  return out;
+  return { ...out, ...inconnusDe(o, CONNUS) };
 }
 
 // --- Écritures avec fusion -------------------------------------------------------------------

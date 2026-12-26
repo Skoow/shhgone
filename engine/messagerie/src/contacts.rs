@@ -181,8 +181,8 @@ fn ajouter(l: &mut Vec<Ik>, ik: Ik) {
 /// page « Personnes bloquées » en montre est ajouté s'il n'y est pas déjà.
 fn bloquer(p: &mut Prive, ik: Ik, pseudo: String, nom: String, depuis: u32) {
     ajouter(&mut p.bloques, ik);
-    p.refuses.retain(|i| *i != ik);
-    p.contacts.retain(|x| *x.ik() != ik);
+    p.premiere.refuses.retain(|i| *i != ik);
+    p.premiere.contacts.retain(|x| *x.ik() != ik);
     p.bloque_par.retain(|i| *i != ik);
     if !p.bloques_infos.iter().any(|x| x.ik == ik) {
         p.bloques_infos.push(Bloque {
@@ -197,21 +197,24 @@ fn bloquer(p: &mut Prive, ik: Ik, pseudo: String, nom: String, depuis: u32) {
 /// Contact à la place de celui de même `ik` ; il n'est plus refusé, et sa mention « Tu as été
 /// bloqué » s'en va.
 fn poser_contact(p: &mut Prive, c: Contact) {
-    p.contacts.retain(|x| x.ik() != c.ik());
-    p.refuses.retain(|i| i != c.ik());
+    p.premiere.contacts.retain(|x| x.ik() != c.ik());
+    p.premiere.refuses.retain(|i| i != c.ik());
     p.bloque_par.retain(|i| i != c.ik());
-    p.contacts.push(c);
+    p.premiere.contacts.push(c);
 }
 
 fn poser_conversation(p: &mut Prive, ik: Ik, s_conv: &Zeroizing<[u8; 32]>) {
-    p.conversations.retain(|x| x.ik != ik);
+    p.premiere.conversations.retain(|x| x.ik != ik);
     let s_conv = s_conv.clone();
-    p.conversations.push(coffres::Conversation { ik, s_conv });
+    p.premiere
+        .conversations
+        .push(coffres::Conversation { ik, s_conv });
 }
 
 /// Conversation de `ik` retirée si son `S_conv` est encore celui-là.
 fn retirer_conversation(p: &mut Prive, ik: &Ik, s_conv: Option<&Zeroizing<[u8; 32]>>) {
-    p.conversations
+    p.premiere
+        .conversations
         .retain(|x| x.ik != *ik || Some(&x.s_conv) != s_conv);
 }
 
@@ -221,28 +224,30 @@ impl Ecriture {
         match self {
             Ecriture::Inscription { neuf, niveau, code } => {
                 if let Some(n) = neuf {
-                    p.identite.get_or_insert_with(|| n.identite.clone());
-                    p.boite.get_or_insert_with(|| n.boite.clone());
-                    p.qr.get_or_insert_with(|| n.qr.clone());
+                    p.premiere
+                        .identite
+                        .get_or_insert_with(|| n.identite.clone());
+                    p.premiere.boite.get_or_insert_with(|| n.boite.clone());
+                    p.premiere.qr.get_or_insert_with(|| n.qr.clone());
                 }
-                p.niveau = Some(*niveau);
-                p.code = code.clone();
+                p.premiere.niveau = Some(*niveau);
+                p.premiere.code = code.clone();
             }
             Ecriture::Trousseau { avant, apres } => {
-                if p.demandes != *avant {
+                if p.premiere.demandes != *avant {
                     return false;
                 }
-                p.demandes = Some(apres.clone());
+                p.premiere.demandes = Some(apres.clone());
             }
             Ecriture::Entree { entree, trousseau } => {
-                p.entree = Some(entree.clone());
+                p.premiere.entree = Some(entree.clone());
                 if let Some((avant, apres)) = trousseau
-                    && p.demandes.as_ref() == Some(avant)
+                    && p.premiere.demandes.as_ref() == Some(avant)
                 {
-                    p.demandes = Some(apres.clone());
+                    p.premiere.demandes = Some(apres.clone());
                 }
             }
-            Ecriture::Appareil { identite } => p.appareil = Some(identite.clone()),
+            Ecriture::Appareil { identite } => p.premiere.appareil = Some(identite.clone()),
             Ecriture::Contact {
                 ik,
                 pseudo,
@@ -254,10 +259,10 @@ impl Ecriture {
                 poser_contact(p, Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis));
                 poser_conversation(p, *ik, s_conv);
                 if qr.is_some() {
-                    p.qr = qr.clone();
+                    p.premiere.qr = qr.clone();
                 }
             }
-            Ecriture::Refus { ik } => ajouter(&mut p.refuses, *ik),
+            Ecriture::Refus { ik } => ajouter(&mut p.premiere.refuses, *ik),
             Ecriture::Blocage { ik, pseudo, depuis } => {
                 bloquer(p, *ik, pseudo.clone(), String::new(), *depuis)
             }
@@ -281,7 +286,7 @@ impl Ecriture {
                     }
                     C::Terminee { ik, s_conv } => retirer_conversation(p, ik, s_conv.as_ref()),
                     C::Bloquer { ik, s_conv, nom } => {
-                        let contact = p.contacts.iter().find(|x| x.ik() == ik);
+                        let contact = p.premiere.contacts.iter().find(|x| x.ik() == ik);
                         let pseudo = contact.map(|x| x.pseudo().to_owned()).unwrap_or_default();
                         bloquer(p, *ik, pseudo, nom.clone(), *jour);
                         retirer_conversation(p, ik, s_conv.as_ref());
@@ -301,7 +306,7 @@ impl Ecriture {
                     return false;
                 }
                 p.bloque_par.retain(|i| i != ik);
-                p.contacts.retain(|x| x.ik() != ik);
+                p.premiere.contacts.retain(|x| x.ik() != ik);
             }
         }
         true
@@ -313,9 +318,9 @@ fn conversations_de(p: &Prive) -> Vec<AuCoffre> {
     let un = |c: &coffres::Conversation| AuCoffre {
         ik: c.ik,
         s_conv: c.s_conv.clone(),
-        contact: p.contacts.iter().any(|x| *x.ik() == c.ik),
+        contact: p.premiere.contacts.iter().any(|x| *x.ik() == c.ik),
     };
-    p.conversations.iter().map(un).collect()
+    p.premiere.conversations.iter().map(un).collect()
 }
 
 pub struct Ouverture {
@@ -788,7 +793,9 @@ impl Contacts {
     /// Invitation QR du compte (« shg1: », SECRET : elle porte le secret du QR).
     pub fn mon_qr(&self) -> Result<Zeroizing<String>, Erreur> {
         let c = self.prive().ok_or(Erreur::IdentiteAbsente)?;
-        let (Some(g), Some(s), Some(qr)) = (&c.identite, &c.boite, &c.qr) else {
+        let (Some(g), Some(s), Some(qr)) =
+            (&c.premiere.identite, &c.premiere.boite, &c.premiere.qr)
+        else {
             return Err(Erreur::IdentiteAbsente);
         };
         let cle = CleIdentite::depuis_graine(g);
@@ -1254,8 +1261,9 @@ impl Contacts {
             return Ok(());
         };
         let (niveau, code) = (i.niveau, i.code.clone());
-        let complet = c.identite.is_some() && c.boite.is_some() && c.qr.is_some();
-        if complet && c.niveau == Some(niveau) && c.code == code {
+        let complet =
+            c.premiere.identite.is_some() && c.premiere.boite.is_some() && c.premiere.qr.is_some();
+        if complet && c.premiere.niveau == Some(niveau) && c.premiere.code == code {
             return self.trousseau(cx, out);
         }
         let neuf = || -> Result<Neuf, Error> {
@@ -1289,7 +1297,11 @@ impl Contacts {
     /// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
     fn secrets(&self) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreur> {
         let c = self.prive().ok_or(Erreur::IdentiteAbsente)?;
-        let (Some(g), Some(s), Some(t)) = (&c.identite, &c.boite, &c.demandes) else {
+        let (Some(g), Some(s), Some(t)) = (
+            &c.premiere.identite,
+            &c.premiere.boite,
+            &c.premiere.demandes,
+        ) else {
             return Err(Erreur::IdentiteAbsente);
         };
         let t = Trousseau::importer(t).map_err(Erreur::Moteur)?;
@@ -1302,7 +1314,7 @@ impl Contacts {
             return Ok(());
         };
         let alea = graine_identite_neuve().map_err(Erreur::Moteur)?;
-        let avant = self.prive().and_then(|c| c.demandes.clone());
+        let avant = self.prive().and_then(|c| c.premiere.demandes.clone());
         let t = match &avant {
             None => Trousseau::nouveau(&alea, auj),
             Some(c) => {
@@ -1410,7 +1422,7 @@ impl Contacts {
             t.publiee(auj);
             (avant, t.exporter())
         });
-        let gardee = self.prive().and_then(|c| c.entree.as_ref());
+        let gardee = self.prive().and_then(|c| c.premiere.entree.as_ref());
         if trousseau.is_none() && gardee == Some(&entree) {
             return self.identite(cx, out);
         }
@@ -1440,7 +1452,7 @@ impl Contacts {
             self.id = Some(x);
             return self.publier_gardes(cx, out);
         }
-        let du_coffre = self.prive().and_then(|c| c.appareil.as_ref());
+        let du_coffre = self.prive().and_then(|c| c.premiere.appareil.as_ref());
         let du_coffre = du_coffre.and_then(|e| importer(e, &ik));
         let neuve = du_coffre.is_none();
         let x = match du_coffre {
@@ -1966,7 +1978,7 @@ impl Contacts {
     // ------------------------------------------------------------ envoi d'une demande
 
     fn mon_ik(&self) -> Result<Ik, Erreur> {
-        let g = self.prive().and_then(|c| c.identite.as_ref());
+        let g = self.prive().and_then(|c| c.premiere.identite.as_ref());
         let g = g.ok_or(Erreur::IdentiteAbsente)?;
         Ok(CleIdentite::depuis_graine(g).ik())
     }
@@ -2008,7 +2020,7 @@ impl Contacts {
         };
         let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
-        let niveau = self.prive().and_then(|c| c.niveau);
+        let niveau = self.prive().and_then(|c| c.premiere.niveau);
         let niveau = niveau.ok_or(Erreur::IdentiteAbsente)?;
         self.numero += 1;
         self.envoi = Some(Envoi {
@@ -2051,12 +2063,12 @@ impl Contacts {
         let jour = e.a.fiche.jour;
         let du_jour =
             |x: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(x, &cle).is_ok_and(|x| x.jour >= jour);
-        let lisible = match (&c.entree, self.cle_serveur) {
+        let lisible = match (&c.premiere.entree, self.cle_serveur) {
             (Some(x), Some(cle)) => du_jour(x, cle),
             _ => false,
         };
-        let niveau = c.niveau.ok_or(Erreur::IdentiteAbsente)?;
-        let code = c.code.clone();
+        let niveau = c.premiere.niveau.ok_or(Erreur::IdentiteAbsente)?;
+        let code = c.premiere.code.clone();
         if lisible {
             self.inscription = None;
             self.prendre_kp(cx, out);
@@ -2099,7 +2111,7 @@ impl Contacts {
         };
         let nous = m.identite();
         let f = &e.a.fiche;
-        let entree_signee = self.coffre.valeur().and_then(|c| c.entree.clone());
+        let entree_signee = self.coffre.valeur().and_then(|c| c.premiere.entree.clone());
         let entree_signee = entree_signee.ok_or(Erreur::IdentiteAbsente)?;
         let (conversation, welcome) =
             creer_conversation(nous, &kp, &f.ik).map_err(Erreur::Moteur)?;

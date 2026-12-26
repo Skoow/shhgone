@@ -141,11 +141,11 @@ fn contact(n: u8) -> Contact {
 }
 
 fn ajouter(n: u8) -> impl Fn(&mut Prive) {
-    move |p| p.contacts.push(contact(n))
+    move |p| p.premiere.contacts.push(contact(n))
 }
 
 fn iks(p: &Prive) -> Vec<u8> {
-    p.contacts.iter().map(|c| c.ik()[0]).collect()
+    p.premiere.contacts.iter().map(|c| c.ik()[0]).collect()
 }
 
 fn au_serveur(srv: &Serveur) -> Vec<u8> {
@@ -160,6 +160,8 @@ fn profil() -> Profil {
         theme: None,
         verrou: None,
         pass: None,
+        identites: Vec::new(),
+        inconnus: Default::default(),
     }
 }
 
@@ -328,7 +330,7 @@ fn conflit_a_chaque_essai_trois_envois_puis_l_erreur_numero_rendu_inattendu_refu
 #[test]
 fn plus_grand_numero_retenu_avant_que_la_valeur_serve_jamais_pour_un_coffre_illisible() {
     let mut avec = Prive::default();
-    avec.contacts.push(contact(9));
+    avec.premiere.contacts.push(contact(9));
     let mut srv = Serveur::nouveau(3, &avec);
     let mut a = Appareil::<Prive>::nouveau(Coffre::ouvrir(0));
     // Coffre qui ne se déchiffre pas, puis contenu refusé : rien n'est retenu.
@@ -590,7 +592,7 @@ fn modification_refusee_rien_n_est_ecrit_rejugee_sur_le_coffre_relu() {
         a.demande += 1;
         let modification = Box::new(|p: &mut Prive| {
             let libre = iks(p).is_empty();
-            p.contacts.push(contact(2));
+            p.premiere.contacts.push(contact(2));
             libre
         });
         let e = Evenement::Ecrire {

@@ -98,6 +98,8 @@ impl Tel {
             theme: None,
             verrou: None,
             pass: None,
+            identites: Vec::new(),
+            inconnus: Default::default(),
         }
     }
 
@@ -844,7 +846,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
         assert_eq!(m.ouvrir(i), Ok(()));
         let x = &m.tels[i];
         assert!(m.srv.fiches.contains_key(x.pseudo));
-        assert_eq!(x.prive().niveau, Some(Niveau::Trouvable));
+        assert_eq!(x.prive().premiere.niveau, Some(Niveau::Trouvable));
         let rangs = ["profil lu", "privé lu", "privé écrit", "directory/entry"].map(|q| x.rang(q));
         assert!(rangs.is_sorted(), "{:?}", x.journal);
         // Identité et KeyPackages gardés sur l'appareil ; numéros des coffres retenus.
@@ -869,8 +871,8 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     };
     assert_eq!(m.fin(B, demander), Ok(()));
     assert!(m.tels[B].rang("rangé") < m.tels[B].rang(DEPOT));
-    assert_eq!(m.tels[B].prive().conversations.len(), 1);
-    assert!(m.tels[B].prive().contacts.is_empty() && m.tels[A].fils.is_empty());
+    assert_eq!(m.tels[B].prive().premiere.conversations.len(), 1);
+    assert!(m.tels[B].prive().premiere.contacts.is_empty() && m.tels[A].fils.is_empty());
     assert_eq!(m.ecrire(B, A, "trop tôt"), Ok(Suite::Echec));
 
     // Relève et acceptation : contact des deux côtés, même code de sécurité.
@@ -888,8 +890,14 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     );
     for (i, ik, pseudo) in [(A, ikb, "bob"), (B, ika, "alice")] {
         let p = m.tels[i].prive();
-        assert_eq!(p.contacts.len(), 1);
-        assert_eq!((*p.contacts[0].ik(), p.contacts[0].pseudo()), (ik, pseudo));
+        assert_eq!(p.premiere.contacts.len(), 1);
+        assert_eq!(
+            (
+                *p.premiere.contacts[0].ik(),
+                p.premiere.contacts[0].pseudo()
+            ),
+            (ik, pseudo)
+        );
         assert!(
             m.tels[i]
                 .m
@@ -965,12 +973,16 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     // Chez A : bloqué au coffre, plus de contact, plus de conversation, plus rien de gardé.
     let p = m.tels[A].prive();
     assert_eq!(p.bloques, [ikb]);
-    assert!(p.contacts.is_empty() && p.conversations.is_empty() && m.tels[A].disque.is_empty());
+    assert!(
+        p.premiere.contacts.is_empty()
+            && p.premiere.conversations.is_empty()
+            && m.tels[A].disque.is_empty()
+    );
     assert_eq!(p.bloques_infos[0].nom, "Nom affiché");
     // Chez B : « Tu as été bloqué », conversation effacée, appel arrêté, pas d'appel manqué.
     let p = m.tels[B].prive();
     assert_eq!(p.bloque_par, [ika]);
-    assert!(p.conversations.is_empty() && m.tels[B].disque.is_empty());
+    assert!(p.premiere.conversations.is_empty() && m.tels[B].disque.is_empty());
     assert!(m.tels[B].m.appel(&ika, m.t).is_none());
     assert!(m.tels[B].terminees.is_empty());
     for i in [A, B] {
@@ -1023,7 +1035,7 @@ fn ouverture_dans_l_ordre_profil_coffre_prive_inscription_conversations() {
     assert!(rangs.is_sorted(), "{:?}", x.journal);
     assert_eq!(x.m.profil().unwrap().pseudo, "bob");
     // Le niveau gardé au coffre est repris ; la conversation d'avant marche.
-    assert_eq!(x.prive().niveau, Some(Niveau::Trouvable));
+    assert_eq!(x.prive().premiere.niveau, Some(Niveau::Trouvable));
     assert!(m.ecrit(B, A, "me revoilà"));
     assert_eq!(m.tels[A].recus(&m.tels[B].ik()).len(), 1);
 }
@@ -1044,7 +1056,7 @@ fn ouverture_au_niveau_garde_au_coffre() {
     assert_eq!(m.ouvrir(A), Ok(()));
     let p = m.tels[A].prive();
     assert_eq!(
-        (p.niveau, p.code.as_deref()),
+        (p.premiere.niveau, p.premiere.code.as_deref()),
         (Some(Niveau::Code), Some("4821"))
     );
     assert_eq!(m.srv.fiches["alice"].niveau, "code");

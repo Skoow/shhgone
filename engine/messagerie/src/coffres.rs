@@ -36,6 +36,8 @@ use zeroize::Zeroizing;
 pub const PALIERS: [usize; 4] = [4096, 16384, 65536, 262144];
 /// Photo de profil : 64 Ko au plus.
 pub const PHOTO_MAX: usize = 65536;
+/// Photo d'une identité ajoutée : 32 Ko au plus, pour que les quatre tiennent dans le coffre.
+pub const PHOTO_AJOUTEE_MAX: usize = 32768;
 /// Plus grand numéro de version : le plus grand entier que le site lit sans perte.
 pub const VERSION_MAX: u64 = (1 << 53) - 1;
 /// Délais du verrou d'ouverture, en millisecondes.
@@ -74,7 +76,7 @@ pub enum Erreur {
     Invalide,
     /// Numéro de version au-delà de [`VERSION_MAX`].
     NumeroInvalide,
-    /// Photo de plus de [`PHOTO_MAX`] octets.
+    /// Photo de plus de [`PHOTO_MAX`] octets ([`PHOTO_AJOUTEE_MAX`] pour une identité ajoutée).
     PhotoTropGrande,
 }
 
@@ -282,6 +284,14 @@ impl Json {
         self.brut("]");
     }
 
+    /// `,"nom":[…]`, rien si la liste est vide.
+    fn iks(&mut self, nom: &str, l: &[Ik]) {
+        if !l.is_empty() {
+            self.brut(&format!(",\"{nom}\":"));
+            self.liste(l, |j, ik| j.hex(ik));
+        }
+    }
+
     fn refuser(&mut self, e: Erreur) {
         self.erreur.get_or_insert(e);
     }
@@ -435,7 +445,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 22] = [
+const CHAMPS: [&str; 24] = [
     "v",
     "salons",
     "recus",
@@ -458,12 +468,72 @@ const CHAMPS: [&str; 22] = [
     "bloque_par",
     "bloques_infos",
     "vu_masque",
+    "identites",
+    "interdits",
 ];
 
+/// Champs connus d'une identité ajoutée.
+const CHAMPS_AJOUTEE: [&str; 17] = [
+    "id",
+    "sorte",
+    "fin",
+    "pseudo",
+    "nom",
+    "hors_ligne",
+    "identite",
+    "contacts",
+    "refuses",
+    "boite",
+    "qr",
+    "entree",
+    "niveau",
+    "code",
+    "conversations",
+    "appareil",
+    "demandes",
+];
+
+/// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
+/// `boite` (`s_boite`), `qr`, `conversations`, `appareil` (identité d'appareil exportée) et
+/// `demandes` (trousseau) sont des SECRETS.
+#[derive(Clone, Default)]
+pub struct Jeu {
+    pub identite: Option<Zeroizing<[u8; 32]>>,
+    pub contacts: Vec<Contact>,
+    pub refuses: Vec<Ik>,
+    pub boite: Option<Zeroizing<[u8; 32]>>,
+    pub qr: Option<Zeroizing<[u8; 16]>>,
+    pub entree: Option<Vec<u8>>,
+    pub niveau: Option<Niveau>,
+    pub code: Option<String>,
+    pub conversations: Vec<Conversation>,
+    pub appareil: Option<Secret>,
+    pub demandes: Option<Secret>,
+}
+
+/// Jetable : jusqu'à cette heure (ms UTC).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Duree {
+    Fixe,
+    Jetable { fin: u64 },
+}
+
+/// Identité ajoutée au compte (conception des identités §3) : une fixe et deux jetables au plus.
+#[derive(Clone)]
+pub struct Ajoutee {
+    /// Au hasard, propre au coffre, jamais envoyé.
+    pub id: [u8; 8],
+    pub duree: Duree,
+    pub pseudo: String,
+    pub nom: String,
+    /// Écrit seulement si vrai.
+    pub hors_ligne: bool,
+    pub jeu: Jeu,
+    pub inconnus: Inconnus,
+}
+
 /// Contenu du coffre privé. Les champs de la messagerie ne sont écrits que s'ils existent (listes :
-/// seulement non vides) : un coffre sans eux garde sa forme d'avant. `identite` (graine), `boite`
-/// (`s_boite`), `qr`, `conversations`, `appareil` (identité d'appareil exportée) et `demandes`
-/// (trousseau) sont des SECRETS.
+/// seulement non vides) : un coffre sans eux garde sa forme d'avant.
 #[derive(Clone, Default)]
 pub struct Prive {
     pub salons: Liste,
@@ -473,18 +543,9 @@ pub struct Prive {
     pub pass: Liste,
     /// Mois « AAAA-MM » de la dernière preuve que la personne a sa clé de récupération.
     pub cle_verifiee: Option<String>,
-    pub identite: Option<Zeroizing<[u8; 32]>>,
-    pub contacts: Vec<Contact>,
-    pub refuses: Vec<Ik>,
+    /// Première identité, écrite à la racine.
+    pub premiere: Jeu,
     pub bloques: Vec<Ik>,
-    pub boite: Option<Zeroizing<[u8; 32]>>,
-    pub qr: Option<Zeroizing<[u8; 16]>>,
-    pub entree: Option<Vec<u8>>,
-    pub niveau: Option<Niveau>,
-    pub code: Option<String>,
-    pub conversations: Vec<Conversation>,
-    pub appareil: Option<Secret>,
-    pub demandes: Option<Secret>,
     /// Comptes qui nous ont bloqués (mention « Tu as été bloqué »).
     pub bloque_par: Vec<Ik>,
     /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir
@@ -492,13 +553,33 @@ pub struct Prive {
     pub bloques_infos: Vec<Bloque>,
     /// Coches « Vu » coupées (D42-168) ; écrit seulement si vrai.
     pub vu_masque: bool,
+    pub identites: Vec<Ajoutee>,
+    /// Comptes à qui aucune de nos identités n'écrit plus (conception des identités §5.2).
+    pub interdits: Vec<Ik>,
     /// Champs inconnus de la racine (version plus récente), réécrits tels quels en dernier.
     pub inconnus: Inconnus,
 }
 
 /// Nom et JSON de chaque champ inconnu, tels que lus.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct Inconnus(Vec<(String, Zeroizing<String>)>);
+
+impl Inconnus {
+    fn de(o: &Objet<'_>, connus: &[&str]) -> Self {
+        let inconnus = o.iter().filter(|(k, _)| !connus.contains(&k.as_str()));
+        let copie = |(k, v): (&String, &&RawValue)| (k.clone(), Zeroizing::new(v.get().to_owned()));
+        Inconnus(inconnus.map(copie).collect())
+    }
+
+    fn ecrire(&self, j: &mut Json) {
+        for (k, v) in &self.0 {
+            j.brut(",");
+            j.texte(k);
+            j.brut(":");
+            j.brut(v);
+        }
+    }
+}
 
 /// Mois « AAAA-MM », de 2000 à 2999.
 fn mois(s: &str) -> bool {
@@ -539,19 +620,17 @@ const NIVEAUX: [(&str, Niveau); 3] = [
     ("introuvable", Niveau::Introuvable),
 ];
 
-impl Prive {
-    /// Lecture stricte ; les champs inconnus de la racine sont gardés, comme sur le site.
-    pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
-        let o = racine(json)?;
-        let liste = |k: &str| o.get(k).ok_or(Illisible).and_then(|v| Liste::lire(v));
-        // Champ absent : `None` ; présent et refusé par `lire` : illisible.
-        fn champ<T>(
-            o: &Objet<'_>,
-            k: &str,
-            lire: impl FnOnce(&RawValue) -> Option<T>,
-        ) -> Result<Option<T>, Erreur> {
-            o.get(k).map(|v| lire(v).ok_or(Illisible)).transpose()
-        }
+/// Champ absent : `None` ; présent et refusé par `lire` : illisible.
+fn champ<T>(
+    o: &Objet<'_>,
+    k: &str,
+    lire: impl FnOnce(&RawValue) -> Option<T>,
+) -> Result<Option<T>, Erreur> {
+    o.get(k).map(|v| lire(v).ok_or(Illisible)).transpose()
+}
+
+impl Jeu {
+    fn lire(o: &Objet<'_>) -> Result<Self, Erreur> {
         let conversations = |v: &RawValue| {
             let mut vus = BTreeSet::new();
             let un = |c: &RawValue| {
@@ -571,87 +650,36 @@ impl Prive {
             let s = texte(v)?;
             NIVEAUX.iter().find(|n| n.0 == s).map(|n| n.1)
         };
-        let bloques_infos = |v: &RawValue| {
-            let l = tableau(v)?.into_iter().map(Bloque::lire);
-            let l = l.collect::<Option<Vec<_>>>()?;
-            uniques(&l.iter().map(|b| b.ik).collect::<Vec<_>>()).then_some(l)
-        };
-        Ok(Prive {
-            salons: liste("salons")?,
-            recus: liste("recus")?,
-            rejoints: liste("rejoints")?,
-            envois: liste("envois")?,
-            pass: match o.get("pass") {
-                Some(v) => Liste::lire(v)?,
-                None => Liste::default(),
-            },
-            cle_verifiee: champ(&o, "cle_verifiee", |v| chaine(v).filter(|s| mois(s)))?,
-            identite: champ(&o, "identite", fixe)?,
-            contacts: champ(&o, "contacts", contacts)?.unwrap_or_default(),
-            refuses: champ(&o, "refuses", iks)?.unwrap_or_default(),
-            bloques: champ(&o, "bloques", iks)?.unwrap_or_default(),
-            boite: champ(&o, "boite", fixe)?,
-            qr: champ(&o, "qr", fixe)?,
-            entree: champ(&o, "entree", |v| {
+        Ok(Jeu {
+            identite: champ(o, "identite", fixe)?,
+            contacts: champ(o, "contacts", contacts)?.unwrap_or_default(),
+            refuses: champ(o, "refuses", iks)?.unwrap_or_default(),
+            boite: champ(o, "boite", fixe)?,
+            qr: champ(o, "qr", fixe)?,
+            entree: champ(o, "entree", |v| {
                 octets(v).filter(|e| entree(e)).map(|e| e.to_vec())
             })?,
-            niveau: champ(&o, "niveau", niveau)?,
-            code: champ(&o, "code", |v| chaine(v).filter(|s| code(s)))?,
-            conversations: champ(&o, "conversations", conversations)?.unwrap_or_default(),
-            appareil: champ(&o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
-            demandes: champ(&o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
-            bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
-            bloques_infos: champ(&o, "bloques_infos", bloques_infos)?.unwrap_or_default(),
-            vu_masque: champ(&o, "vu_masque", |v| serde_json::from_str(v.get()).ok())?
-                .unwrap_or_default(),
-            inconnus: Inconnus(
-                o.iter()
-                    .filter(|(k, _)| !CHAMPS.contains(&k.as_str()))
-                    .map(|(k, v)| (k.clone(), Zeroizing::new(v.get().to_owned())))
-                    .collect(),
-            ),
+            niveau: champ(o, "niveau", niveau)?,
+            code: champ(o, "code", |v| chaine(v).filter(|s| code(s)))?,
+            conversations: champ(o, "conversations", conversations)?.unwrap_or_default(),
+            appareil: champ(o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
+            demandes: champ(o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
         })
     }
 
-    /// JSON du coffre, dans l'ordre du site, octet pour octet.
-    pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
-        let iks_contacts: Vec<Ik> = self.contacts.iter().map(|c| c.ik).collect();
-        let iks_conv: Vec<Ik> = self.conversations.iter().map(|c| c.ik).collect();
-        let iks_infos: Vec<Ik> = self.bloques_infos.iter().map(|b| b.ik).collect();
-        let valide = self.cle_verifiee.as_deref().is_none_or(mois)
-            && uniques(&iks_contacts)
+    fn valide(&self) -> bool {
+        uniques(&self.contacts.iter().map(|c| c.ik).collect::<Vec<_>>())
             && uniques(&self.refuses)
-            && uniques(&self.bloques)
-            && uniques(&iks_conv)
-            && uniques(&self.bloque_par)
-            && uniques(&iks_infos)
+            && uniques(&self.conversations.iter().map(|c| c.ik).collect::<Vec<_>>())
             && self.entree.as_deref().is_none_or(entree)
             && self.code.as_deref().is_none_or(code)
             && self.appareil.as_ref().is_none_or(|a| appareil(a))
-            && self.demandes.as_ref().is_none_or(|t| trousseau(t));
-        if !valide {
-            return Err(Invalide);
-        }
-        let mut j = Json::nouveau();
-        j.brut("{\"v\":1");
-        let listes = [
-            ("salons", &self.salons),
-            ("recus", &self.recus),
-            ("rejoints", &self.rejoints),
-            ("envois", &self.envois),
-        ];
-        for (nom, l) in listes {
-            j.brut(&format!(",\"{nom}\":"));
-            l.ecrire(&mut j);
-        }
-        if !self.pass.0.is_empty() {
-            j.brut(",\"pass\":");
-            self.pass.ecrire(&mut j);
-        }
-        if let Some(m) = &self.cle_verifiee {
-            j.brut(",\"cle_verifiee\":");
-            j.texte(m);
-        }
+            && self.demandes.as_ref().is_none_or(|t| trousseau(t))
+    }
+
+    /// Chaque champ précédé d'une virgule ; `bloques` : ceux de la racine, écrits à leur place
+    /// d'origine.
+    fn ecrire(&self, j: &mut Json, bloques: &[Ik]) {
         if let Some(x) = &self.identite {
             j.brut(",\"identite\":");
             j.hex(&**x);
@@ -660,12 +688,8 @@ impl Prive {
             j.brut(",\"contacts\":");
             j.liste(&self.contacts, |j, c| c.ecrire(j));
         }
-        for (nom, l) in [("refuses", &self.refuses), ("bloques", &self.bloques)] {
-            if !l.is_empty() {
-                j.brut(&format!(",\"{nom}\":"));
-                j.liste(l, |j, ik| j.hex(ik));
-            }
-        }
+        j.iks("refuses", &self.refuses);
+        j.iks("bloques", bloques);
         if let Some(x) = &self.boite {
             j.brut(",\"boite\":");
             j.hex(&**x);
@@ -704,10 +728,128 @@ impl Prive {
             j.brut(",\"demandes\":");
             j.hex(x);
         }
-        if !self.bloque_par.is_empty() {
-            j.brut(",\"bloque_par\":");
-            j.liste(&self.bloque_par, |j, ik| j.hex(ik));
+    }
+}
+
+impl Ajoutee {
+    fn lire(v: &RawValue) -> Option<Self> {
+        let o = objet(v.get())?;
+        let fin = champ(&o, "fin", |v| serde_json::from_str(v.get()).ok()).ok()?;
+        Some(Ajoutee {
+            id: *fixe(o.get("id")?)?,
+            duree: match (texte(o.get("sorte")?)?, fin) {
+                ("fixe", None) => Duree::Fixe,
+                ("jetable", Some(fin)) => Duree::Jetable { fin },
+                _ => return None,
+            },
+            pseudo: chaine(o.get("pseudo")?)?,
+            nom: chaine(o.get("nom")?)?,
+            hors_ligne: champ(&o, "hors_ligne", booleen).ok()?.unwrap_or_default(),
+            jeu: Jeu::lire(&o).ok()?,
+            inconnus: Inconnus::de(&o, &CHAMPS_AJOUTEE),
+        })
+    }
+
+    fn ecrire(&self, j: &mut Json) {
+        j.brut("{\"id\":");
+        j.hex(&self.id);
+        match self.duree {
+            Duree::Fixe => j.brut(",\"sorte\":\"fixe\""),
+            Duree::Jetable { fin } => j.brut(&format!(",\"sorte\":\"jetable\",\"fin\":{fin}")),
         }
+        j.brut(",\"pseudo\":");
+        j.texte(&self.pseudo);
+        j.brut(",\"nom\":");
+        j.texte(&self.nom);
+        if self.hors_ligne {
+            j.brut(",\"hors_ligne\":true");
+        }
+        self.jeu.ecrire(j, &[]);
+        self.inconnus.ecrire(j);
+        j.brut("}");
+    }
+}
+
+/// `id` uniques, une fixe et deux jetables au plus, `fin` lisible par le site sans perte.
+fn ajoutees(l: &[Ajoutee]) -> bool {
+    let fixes = l.iter().filter(|a| a.duree == Duree::Fixe).count();
+    fixes <= 1
+        && l.len() - fixes <= 2
+        && l.iter().map(|a| a.id).collect::<BTreeSet<_>>().len() == l.len()
+        && (l.iter()).all(|a| !matches!(a.duree, Duree::Jetable { fin } if fin > VERSION_MAX))
+}
+
+impl Prive {
+    /// Lecture stricte ; les champs inconnus de la racine sont gardés, comme sur le site.
+    pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
+        let o = racine(json)?;
+        let liste = |k: &str| o.get(k).ok_or(Illisible).and_then(|v| Liste::lire(v));
+        let bloques_infos = |v: &RawValue| {
+            let l = tableau(v)?.into_iter().map(Bloque::lire);
+            let l = l.collect::<Option<Vec<_>>>()?;
+            uniques(&l.iter().map(|b| b.ik).collect::<Vec<_>>()).then_some(l)
+        };
+        let identites = |v: &RawValue| {
+            let l = tableau(v)?.into_iter().map(Ajoutee::lire);
+            l.collect::<Option<Vec<_>>>().filter(|l| ajoutees(l))
+        };
+        Ok(Prive {
+            salons: liste("salons")?,
+            recus: liste("recus")?,
+            rejoints: liste("rejoints")?,
+            envois: liste("envois")?,
+            pass: match o.get("pass") {
+                Some(v) => Liste::lire(v)?,
+                None => Liste::default(),
+            },
+            cle_verifiee: champ(&o, "cle_verifiee", |v| chaine(v).filter(|s| mois(s)))?,
+            premiere: Jeu::lire(&o)?,
+            bloques: champ(&o, "bloques", iks)?.unwrap_or_default(),
+            bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
+            bloques_infos: champ(&o, "bloques_infos", bloques_infos)?.unwrap_or_default(),
+            vu_masque: champ(&o, "vu_masque", booleen)?.unwrap_or_default(),
+            identites: champ(&o, "identites", identites)?.unwrap_or_default(),
+            interdits: champ(&o, "interdits", iks)?.unwrap_or_default(),
+            inconnus: Inconnus::de(&o, &CHAMPS),
+        })
+    }
+
+    /// JSON du coffre, dans l'ordre du site, octet pour octet.
+    pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
+        let iks_infos: Vec<Ik> = self.bloques_infos.iter().map(|b| b.ik).collect();
+        let valide = self.cle_verifiee.as_deref().is_none_or(mois)
+            && self.premiere.valide()
+            && uniques(&self.bloques)
+            && uniques(&self.bloque_par)
+            && uniques(&iks_infos)
+            && ajoutees(&self.identites)
+            && self.identites.iter().all(|a| a.jeu.valide())
+            && uniques(&self.interdits);
+        if !valide {
+            return Err(Invalide);
+        }
+        let mut j = Json::nouveau();
+        j.brut("{\"v\":1");
+        let listes = [
+            ("salons", &self.salons),
+            ("recus", &self.recus),
+            ("rejoints", &self.rejoints),
+            ("envois", &self.envois),
+        ];
+        for (nom, l) in listes {
+            j.brut(&format!(",\"{nom}\":"));
+            l.ecrire(&mut j);
+        }
+        if !self.pass.0.is_empty() {
+            j.brut(",\"pass\":");
+            self.pass.ecrire(&mut j);
+        }
+        if let Some(m) = &self.cle_verifiee {
+            j.brut(",\"cle_verifiee\":");
+            j.texte(m);
+        }
+        self.premiere.ecrire(&mut j, &self.bloques);
+        j.iks("bloque_par", &self.bloque_par);
         if !self.bloques_infos.is_empty() {
             j.brut(",\"bloques_infos\":");
             j.liste(&self.bloques_infos, |j, b| {
@@ -723,12 +865,12 @@ impl Prive {
         if self.vu_masque {
             j.brut(",\"vu_masque\":true");
         }
-        for (k, v) in &self.inconnus.0 {
-            j.brut(",");
-            j.texte(k);
-            j.brut(":");
-            j.brut(v);
+        if !self.identites.is_empty() {
+            j.brut(",\"identites\":");
+            j.liste(&self.identites, |j, a| a.ecrire(j));
         }
+        j.iks("interdits", &self.interdits);
+        self.inconnus.ecrire(&mut j);
         j.brut("}");
         j.fin()
     }
@@ -772,8 +914,15 @@ impl Verrou {
     }
 }
 
-/// Contenu du coffre de profil : pseudo, photo, langue, réglages, pass ; rien d'autre, et rien de
-/// secret.
+/// Photo d'une identité ajoutée ([`PHOTO_AJOUTEE_MAX`] octets au plus) ; `id` : [`Ajoutee::id`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PhotoAjoutee {
+    pub id: [u8; 8],
+    pub photo: Vec<u8>,
+}
+
+/// Contenu du coffre de profil : pseudo, photo, langue, réglages, pass, photos des identités
+/// ajoutées ; rien de secret.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Profil {
     pub pseudo: String,
@@ -782,17 +931,36 @@ pub struct Profil {
     pub theme: Option<Theme>,
     pub verrou: Option<Verrou>,
     pub pass: Option<String>,
+    /// Écrites seulement s'il y en a.
+    pub identites: Vec<PhotoAjoutee>,
+    /// Champs inconnus de la racine, réécrits tels quels en dernier.
+    pub inconnus: Inconnus,
 }
+
+const CHAMPS_PROFIL: [&str; 7] = [
+    "v",
+    "pseudo",
+    "photo",
+    "langue",
+    "reglages",
+    "pass",
+    "identites",
+];
 
 const LANGUES: [(&str, Langue); 2] = [("fr", Langue::Fr), ("en", Langue::En)];
 const THEMES: [(&str, Theme); 2] = [("light", Theme::Clair), ("dark", Theme::Sombre)];
+
+fn photos_uniques(l: &[PhotoAjoutee]) -> bool {
+    l.iter().map(|p| p.id).collect::<BTreeSet<_>>().len() == l.len()
+}
 
 fn nul(v: &RawValue) -> bool {
     v.get() == "null"
 }
 
 impl Profil {
-    /// Champs facultatifs absents : valeurs par défaut ; champs inconnus ignorés.
+    /// Champs facultatifs absents : valeurs par défaut ; champs inconnus de la racine gardés,
+    /// ceux de `reglages` ignorés.
     pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
         let o = racine(json)?;
         let pseudo = o.get("pseudo").and_then(|v| chaine(v));
@@ -834,6 +1002,19 @@ impl Profil {
             Some(v) => Some(chaine(v).ok_or(Illisible)?),
             None => None,
         };
+        let identites = |v: &RawValue| {
+            let une = |v: &RawValue| {
+                let o = objet(v.get()).filter(|o| o.len() == 2)?;
+                Some(PhotoAjoutee {
+                    id: *fixe(o.get("id")?)?,
+                    photo: unb64u(texte(o.get("photo")?)?).ok()?,
+                })
+            };
+            let l = tableau(v)?.into_iter().map(une);
+            let l = l.collect::<Option<Vec<_>>>()?;
+            (photos_uniques(&l) && l.iter().all(|p| p.photo.len() <= PHOTO_AJOUTEE_MAX))
+                .then_some(l)
+        };
         Ok(Profil {
             pseudo,
             photo,
@@ -841,15 +1022,21 @@ impl Profil {
             theme,
             verrou: verrou.transpose()?,
             pass,
+            identites: champ(&o, "identites", identites)?.unwrap_or_default(),
+            inconnus: Inconnus::de(&o, &CHAMPS_PROFIL),
         })
     }
 
-    /// JSON du coffre : exactement `v`, `pseudo`, `photo`, `langue`, `reglages`, `pass`.
+    /// JSON du coffre : `v`, `pseudo`, `photo`, `langue`, `reglages`, `pass`, puis `identites` et
+    /// les champs inconnus s'il y en a.
     pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
-        if self.pseudo.is_empty() {
+        if self.pseudo.is_empty() || !photos_uniques(&self.identites) {
             return Err(Invalide);
         }
-        if self.photo.as_ref().is_some_and(|p| p.len() > PHOTO_MAX) {
+        let ajoutee_trop_grande = |p: &PhotoAjoutee| p.photo.len() > PHOTO_AJOUTEE_MAX;
+        if self.photo.as_ref().is_some_and(|p| p.len() > PHOTO_MAX)
+            || self.identites.iter().any(ajoutee_trop_grande)
+        {
             return Err(Erreur::PhotoTropGrande);
         }
         let mut j = Json::nouveau();
@@ -883,6 +1070,17 @@ impl Profil {
             Some(p) => j.texte(p),
             None => j.brut("null"),
         }
+        if !self.identites.is_empty() {
+            j.brut(",\"identites\":");
+            j.liste(&self.identites, |j, p| {
+                j.brut("{\"id\":");
+                j.hex(&p.id);
+                j.brut(",\"photo\":");
+                j.texte(&b64u(&p.photo));
+                j.brut("}");
+            });
+        }
+        self.inconnus.ecrire(&mut j);
         j.brut("}");
         j.fin()
     }
