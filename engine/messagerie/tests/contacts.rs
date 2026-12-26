@@ -2,6 +2,7 @@
 //! d'une demande, face à un faux annuaire. Scénarios repris de `web/src/contacts/contacts.test.ts`, sous leurs noms.
 use ed25519_dalek::SigningKey;
 use serde_json::{Value, json};
+use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Corps, Niveau};
@@ -4300,4 +4301,20 @@ fn date_du_serveur_en_avance_pas_retenue() {
     a.relever(&mut srv).unwrap();
     assert_eq!(a.m.jour(), JOUR);
     assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+}
+
+/// D42-176 : une clé de récupération collée dans le mot d'une demande ne part pas ; rien n'est
+/// dépensé.
+#[test]
+fn demande_avec_cle_de_recuperation_refusee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    let n = srv.journal.len();
+    let cle = CleRecup::new(Zeroizing::new([7; 16])).affichage();
+    let mot = format!("ma clé : {}", cle.as_str());
+    assert_eq!(a.demander(&mut srv, &f, &mot), Err(Erreur::CleRecup));
+    assert_eq!(srv.journal.len(), n);
+    assert_eq!(a.demander(&mut srv, &f, "Salut"), Ok(()));
 }

@@ -22,7 +22,7 @@ use shhdrop_core::Error;
 use shhdrop_core::compte::{
     CRED_ID_MAX, CleRecup, ENVELOPPE_LEN, PSEUDOS_RESERVES, RECUP_ANCIEN_LEN, RECUP_LEN,
     RECUP_TEXTE_LEN, ad_enveloppe_prf, ad_enveloppe_recup, cle_appareil, cle_prive, cle_profil,
-    entree_prf, kek_prf, pseudo_canon, pseudo_reserve, sel_prf,
+    contient_cle_recup, entree_prf, kek_prf, pseudo_canon, pseudo_reserve, sel_prf,
 };
 use shhdrop_core::kdf::{hkdf, sha256};
 use shhdrop_core::platform::Key;
@@ -932,4 +932,81 @@ fn entrees_prf_et_cles_distinctes() {
     let c = recup(r);
     assert_ne!(*c.acces(), *c.kek());
     assert_ne!(entree_prf(), sel_prf());
+}
+
+/// D42-176 : une clé collée dans un message est reconnue, au milieu d'une phrase ou découpée.
+#[test]
+fn cle_recup_trouvee_dans_un_message() {
+    let k = recup(derive("recup/message"));
+    let (a, t) = (k.affichage(), k.texte());
+    let ancien = ancien_texte(&derive("recup/message"));
+    let ancien_groupes = ancien
+        .as_bytes()
+        .chunks(4)
+        .map(|g| std::str::from_utf8(g).unwrap())
+        .collect::<Vec<_>>()
+        .join("-");
+    for m in [
+        a.to_string(),
+        t.to_string(),
+        a.to_lowercase(),
+        a.replace('-', " "),
+        a.replace('-', "\n"),
+        a.replace('-', "\u{2013}"),
+        format!("Voici ma clé : {}, garde la bien", a.as_str()),
+        format!("clé:{}.", t.as_str()),
+        format!("test 1234 {} 5678 fin", a.as_str()),
+        ancien.clone(),
+        format!("ma clé {ancien_groupes} merci"),
+    ] {
+        assert!(contient_cle_recup(&m), "{m}");
+    }
+}
+
+#[test]
+fn cle_recup_pas_vue_dans_un_message_ordinaire() {
+    let a = recup(derive("recup/message")).affichage().to_string();
+    let fausse = format!("{}{}", &a[..38], if a.ends_with('0') { "1" } else { "0" });
+    for m in [
+        "",
+        "On se voit demain a 18 h devant la gare, comme la semaine derniere ?",
+        &a[..34],
+        &fausse,
+        "FR76 3000 6000 0112 3456 7890 189",
+        "550e8400-e29b-41d4-a716-446655440000",
+    ] {
+        assert!(!contient_cle_recup(m), "{m}");
+    }
+}
+
+/// Mots de 1 à 8 caractères tirés au hasard, chiffres compris : aucune fausse alerte.
+#[test]
+fn cle_recup_aucune_fausse_alerte() {
+    let mut rng = splitmix(0xD42_176);
+    for _ in 0..300 {
+        let mut o = [0u8; 4096];
+        rng(&mut o).unwrap();
+        let mots = o.chunks(8).map(|m| {
+            let lettres = m.iter().take(1 + usize::from(m[0] >> 5));
+            lettres
+                .map(|b| char::from(b"abcdefghjkmnpqrstvwxyz0123456789"[usize::from(b & 31)]))
+                .collect::<String>()
+        });
+        let texte = mots.collect::<Vec<_>>().join(" ");
+        assert!(!contient_cle_recup(&texte), "{texte}");
+    }
+}
+
+/// Un IBAN français a la taille et les groupes d'une ancienne clé, et passe son contrôle une fois
+/// sur 148.
+#[test]
+fn cle_recup_iban_jamais_pris_pour_une_ancienne_cle() {
+    let ibans =
+        (0..5_000).map(|n| format!("FR76 3000 6000 0112 3456 {:04} {:03}", n / 7, n % 1000));
+    let mut lus = 0;
+    for i in ibans {
+        lus += usize::from(CleRecup::lire(&i).is_ok());
+        assert!(!contient_cle_recup(&i), "{i}");
+    }
+    assert!(lus > 0);
 }

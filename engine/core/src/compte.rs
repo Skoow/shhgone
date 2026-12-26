@@ -248,6 +248,48 @@ fn est_tiret(c: char) -> bool {
     matches!(c, '-' | '\u{2010}'..='\u{2014}' | '\u{2212}')
 }
 
+/// Vrai si `texte` contient une clé de récupération : elle ne s'envoie jamais (D42-176). Une clé
+/// en 32 caractères est vue quel que soit son découpage ; une ancienne (contrôle faible), d'un seul
+/// tenant ou par groupes de 4, et jamais si c'est un IBAN de 27 caractères.
+pub fn contient_cle_recup(texte: &str) -> bool {
+    let coupe =
+        |c: char| !(c.is_alphanumeric() || c.is_whitespace() || est_tiret(c) || "*~$=".contains(c));
+    texte.split(coupe).any(|bout| {
+        let groupes: Vec<&str> = bout
+            .split(|c: char| c.is_whitespace() || est_tiret(c))
+            .filter(|g| !g.is_empty())
+            .collect();
+        (0..groupes.len()).any(|i| cle_au_debut(&groupes[i..]))
+    })
+}
+
+fn cle_au_debut(groupes: &[&str]) -> bool {
+    let (mut n, mut par_quatre) = (0, true);
+    for (i, g) in groupes.iter().enumerate() {
+        let taille = g.chars().count();
+        n += taille;
+        let candidate = n == RECUP_TEXTE_LEN || n == RECUP_ANCIEN_LEN && par_quatre;
+        if candidate {
+            let t = Zeroizing::new(groupes[..=i].concat());
+            if CleRecup::lire(&t).is_ok() && (n == RECUP_TEXTE_LEN || !iban(&t)) {
+                return true;
+            }
+        }
+        if n >= RECUP_TEXTE_LEN {
+            return false;
+        }
+        par_quatre &= taille == GROUPE;
+    }
+    false
+}
+
+/// Pays dont l'IBAN a la taille et les groupes d'une ancienne clé.
+fn iban(t: &str) -> bool {
+    let pays = |p: &&str| t.get(..2).is_some_and(|d| d.eq_ignore_ascii_case(p));
+    ["FR", "IT", "MC", "SM"].iter().any(pays)
+        && t.bytes().skip(2).take(2).all(|b| b.is_ascii_digit())
+}
+
 /// Valeur d'un caractère saisi (0 à 36), ou `None` hors alphabet.
 fn valeur(c: char) -> Option<u8> {
     let c = match c.to_ascii_uppercase() {

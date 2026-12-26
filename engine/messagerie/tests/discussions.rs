@@ -2,6 +2,7 @@
 //! les conversations sont remplacées par une file. À chaque envoi, le test vérifie qu'il est déjà
 //! sur le disque (« gardé avant envoyé ») ; les messages hostiles sont écrits à la main.
 use serde_json::Value;
+use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::conversations::{self, Cx};
 use shhdrop_messagerie::discussions::*;
@@ -1303,4 +1304,30 @@ fn autres_sortes_ignorees() {
     m.hostile_conv(A, [9; 16], face);
     assert!(m.ligne(A, &[9; 16]).is_some());
     assert!(decoder_conv(b"{}").is_err());
+}
+
+/// D42-176 : une clé de récupération collée ne part dans aucun texte.
+#[test]
+fn cle_de_recuperation_jamais_envoyee() {
+    let mut m = Monde::nouveau();
+    let cle = CleRecup::new(Zeroizing::new([7; 16])).affichage();
+    let x = || texte(&format!("ma clé : {}", cle.as_str()));
+    let protege = Neuf::Protege {
+        genre: Genre::Texte,
+        duree_ms: None,
+        contenu: Contenu::Texte { x: x() },
+        code: None,
+        secours: "Message protégé".into(),
+    };
+    let simple = Neuf::Texte { x: x(), cite: None };
+    for quoi in [simple, protege, Neuf::Question(x())] {
+        assert_eq!(m.envoyer(A, quoi, UNE_HEURE), Err(Refus::CleRecup));
+    }
+    let un = m.dire(A, "un", UNE_HEURE);
+    assert_eq!(m.agir(A, un, Acte::Modifier(x())), Err(Refus::CleRecup));
+    let question = Neuf::Question(texte("Quel âge ?"));
+    let question = m.envoyer(A, question, UNE_HEURE).unwrap().unwrap();
+    let r = m.agir(B, question, Acte::Repondre(x()));
+    assert_eq!(r, Err(Refus::CleRecup));
+    assert_eq!(m.textes(B), ["un", "-"]);
 }

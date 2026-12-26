@@ -34,6 +34,7 @@ use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
 use serde_json::{Value, json};
+use shhdrop_core::compte::contient_cle_recup;
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_salon::{
@@ -93,6 +94,8 @@ pub enum Erreur {
     MemeCompte,
     /// Une conversation existe déjà avec ce compte, ou une demande vers lui est en cours.
     DejaDemande,
+    /// Le message contient une clé de récupération : jamais envoyée (D42-176).
+    CleRecup,
     /// Compte disparu depuis la recherche.
     Absent,
     /// Demande reçue inconnue, ou déjà en cours de décision.
@@ -1983,6 +1986,9 @@ impl Contacts {
         }
         if self.envoi.is_some() || self.inscription.is_some() {
             return Err(Erreur::EnCours);
+        }
+        if contient_cle_recup(&message) {
+            return Err(Erreur::CleRecup);
         }
         // Clé de demandes jugée avant de prendre un KeyPackage : rien n'est dépensé pour rien.
         let cle = CleDemandes {

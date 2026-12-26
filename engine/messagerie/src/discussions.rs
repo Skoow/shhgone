@@ -28,6 +28,7 @@ use crate::fil::{Fil, Quoi, SEPT_JOURS, enveloppe, enveloppe_texte, piece};
 use crate::garde::{JOUR, RECUL, Secret};
 use crate::protocole::Id;
 use crate::regles::Ik;
+use shhdrop_core::compte::contient_cle_recup;
 use shhdrop_salon::{
     Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Lecture, Message, MessageConv,
     QuestionPosee, QuestionRecue, Regle, TENTATIVES, cle_recherche, code_valide, decoder,
@@ -57,6 +58,8 @@ pub enum Refus {
     Pleine,
     /// Le code n'est pas fait de 4 chiffres : pas un essai.
     CodeInvalide,
+    /// Le texte contient une clé de récupération : jamais envoyée (D42-176).
+    CleRecup,
     /// Mauvais code ; `reste` : essais restants, 0 : message effacé.
     MauvaisCode {
         reste: u8,
@@ -310,6 +313,9 @@ fn enveloppe_conv(cx: &Cx, id: Id, message: MessageConv) -> Result<Secret, Refus
 }
 
 fn preparer(x: &str) -> Result<Texte, Refus> {
+    if contient_cle_recup(x) {
+        return Err(Refus::CleRecup);
+    }
     preparer_texte(x).map(Zeroizing::new).map_err(Refus::Moteur)
 }
 
