@@ -325,6 +325,11 @@ vecteurs communs avec le site pour l'instant : `web/` n'est pas touché par cett
 Depuis l'étape 4 des identités, `src/contacts/commun.rs` tient ce que les identités du compte partagent (coffre privé, réserve de
 jetons, clé de l'annuaire, jour du serveur, numéros) ; `Identite` tient le reste.
 
+**Identités ajoutées** (étape 5, commencée) : `CreerIdentite` et `OuvrirIdentite`, fin par `Action::Identite`. Leurs événements et
+actions sont enveloppés dans `De { id, … }` ; les requêtes ainsi enveloppées partent sans session, par un client HTTP propre à
+l'identité. Tests : fin de `tests/contacts.rs` (aucune valeur commune dans ce qui sort, contact commun à deux identités, réponse
+perdue, jeton perdu, effacée ailleurs). `App` refuse encore ces événements.
+
 - L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
   copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil
   déchiffré et le pseudo.

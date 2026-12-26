@@ -30,7 +30,10 @@
 //! jamais l'appareil ; `s_boite` ne part que vers le serveur, comme preuve de propriété de la
 //! boîte. Rien n'est journalisé.
 use crate::annuaire::{self, Fiche, Niveau, Reponse as ReponseHttp, Requete, Sorte};
-use crate::coffres::{self, Bloque, Contact, Ecrit, ErreurEcriture, Lu, Prive};
+use crate::coffres::{
+    self, Ajoutee, Bloque, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus, Jeu, Lu,
+    Prive,
+};
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
@@ -97,6 +100,12 @@ pub enum Erreur {
     BloquePar,
     /// Nous avons bloqué ce compte : à débloquer d'abord.
     Bloque,
+    /// Identité à créer : durée inconnue, ou déjà une fixe ajoutée, ou deux jetables.
+    IdentiteRefusee,
+    /// Identité jetable arrivée à sa fin.
+    Finie,
+    /// Plus de jeton de cette sorte aujourd'hui (une identité créée par jour).
+    SansJeton,
     Ferme,
 }
 
@@ -124,9 +133,11 @@ enum Ecriture {
         apres: Secret,
     },
     /// Entrée signée ; et le trousseau marqué publié (`avant`, `apres`), s'il est encore `avant`
-    /// (sinon il reste, l'entrée est écrite tout de même).
+    /// (sinon il reste, l'entrée est écrite tout de même) ; `fin` : celle d'une jetable qui vient
+    /// d'être créée, à l'heure du serveur.
     Entree {
         entree: Vec<u8>,
+        fin: Option<u64>,
         trousseau: Option<(Secret, Secret)>,
     },
     /// Identité d'appareil exportée, sans KeyPackage.
@@ -156,6 +167,10 @@ enum Ecriture {
     Depart { ik: Ik },
     /// Coches « Vu » coupées ou non.
     VuMasque(bool),
+    /// Identité ajoutée ; refusée s'il n'y a plus de place.
+    Creation(Box<Ajoutee>),
+    /// Création refusée par le serveur : l'identité est retirée.
+    Annulation,
 }
 
 struct Neuf {
@@ -170,12 +185,10 @@ fn ajouter(l: &mut Vec<Ik>, ik: Ik) {
     }
 }
 
-/// `ik` aux bloqués : plus refusée, plus contact, plus de mention « Tu as été bloqué » ; ce que la
-/// page « Personnes bloquées » en montre est ajouté s'il n'y est pas déjà.
+/// `ik` aux bloqués : plus de mention « Tu as été bloqué » ; ce que la page « Personnes bloquées »
+/// en montre est ajouté s'il n'y est pas déjà.
 fn bloquer(p: &mut Prive, ik: Ik, pseudo: String, nom: String, depuis: u32) {
     ajouter(&mut p.bloques, ik);
-    p.premiere.refuses.retain(|i| *i != ik);
-    p.premiere.contacts.retain(|x| *x.ik() != ik);
     p.bloque_par.retain(|i| *i != ik);
     if !p.bloques_infos.iter().any(|x| x.ik == ik) {
         p.bloques_infos.push(Bloque {
@@ -187,60 +200,95 @@ fn bloquer(p: &mut Prive, ik: Ik, pseudo: String, nom: String, depuis: u32) {
     }
 }
 
-/// Contact à la place de celui de même `ik` ; il n'est plus refusé, et sa mention « Tu as été
-/// bloqué » s'en va.
-fn poser_contact(p: &mut Prive, c: Contact) {
-    p.premiere.contacts.retain(|x| x.ik() != c.ik());
-    p.premiere.refuses.retain(|i| i != c.ik());
-    p.bloque_par.retain(|i| i != c.ik());
-    p.premiere.contacts.push(c);
+/// `ik` ni contact, ni refusée.
+fn oublier(j: &mut Jeu, ik: &Ik) {
+    j.contacts.retain(|x| x.ik() != ik);
+    j.refuses.retain(|i| i != ik);
 }
 
-fn poser_conversation(p: &mut Prive, ik: Ik, s_conv: &Zeroizing<[u8; 32]>) {
-    p.premiere.conversations.retain(|x| x.ik != ik);
+/// Contact à la place de celui de même `ik` ; il n'est plus refusé.
+fn poser_contact(j: &mut Jeu, c: Contact) {
+    oublier(j, c.ik());
+    j.contacts.push(c);
+}
+
+fn poser_conversation(j: &mut Jeu, ik: Ik, s_conv: &Zeroizing<[u8; 32]>) {
+    j.conversations.retain(|x| x.ik != ik);
     let s_conv = s_conv.clone();
-    p.premiere
-        .conversations
-        .push(coffres::Conversation { ik, s_conv });
+    j.conversations.push(coffres::Conversation { ik, s_conv });
 }
 
 /// Conversation de `ik` retirée si son `S_conv` est encore celui-là.
-fn retirer_conversation(p: &mut Prive, ik: &Ik, s_conv: Option<&Zeroizing<[u8; 32]>>) {
-    p.premiere
-        .conversations
+fn retirer_conversation(j: &mut Jeu, ik: &Ik, s_conv: Option<&Zeroizing<[u8; 32]>>) {
+    j.conversations
         .retain(|x| x.ik != *ik || Some(&x.s_conv) != s_conv);
 }
 
 impl Ecriture {
     /// Faux : elle ne s'applique plus à ce coffre.
-    fn appliquer(&self, p: &mut Prive) -> bool {
+    fn appliquer(&self, p: &mut Prive, id: Option<IdIdentite>) -> bool {
+        // Ce que toutes les identités partagent.
+        match self {
+            Ecriture::Creation(a) => {
+                if p.ajoutee(a.id).is_none() {
+                    p.identites.push(Ajoutee::clone(a));
+                }
+                return coffres::ajoutees(&p.identites);
+            }
+            Ecriture::Annulation => {
+                p.identites.retain(|a| Some(a.id) != id);
+                return true;
+            }
+            Ecriture::Deblocage { ik } => {
+                let avant = p.bloques.len();
+                p.bloques.retain(|i| i != ik);
+                p.bloques_infos.retain(|b| b.ik != *ik);
+                return p.bloques.len() < avant;
+            }
+            Ecriture::VuMasque(oui) => {
+                p.vu_masque = *oui;
+                return true;
+            }
+            _ => {}
+        }
+        let Some(j) = p.jeu_mut(id) else {
+            return false;
+        };
         match self {
             Ecriture::Inscription { neuf, niveau, code } => {
                 if let Some(n) = neuf {
-                    p.premiere
-                        .identite
-                        .get_or_insert_with(|| n.identite.clone());
-                    p.premiere.boite.get_or_insert_with(|| n.boite.clone());
-                    p.premiere.qr.get_or_insert_with(|| n.qr.clone());
+                    j.identite.get_or_insert_with(|| n.identite.clone());
+                    j.boite.get_or_insert_with(|| n.boite.clone());
+                    j.qr.get_or_insert_with(|| n.qr.clone());
                 }
-                p.premiere.niveau = Some(*niveau);
-                p.premiere.code = code.clone();
+                j.niveau = Some(*niveau);
+                j.code = code.clone();
             }
             Ecriture::Trousseau { avant, apres } => {
-                if p.premiere.demandes != *avant {
+                if j.demandes != *avant {
                     return false;
                 }
-                p.premiere.demandes = Some(apres.clone());
+                j.demandes = Some(apres.clone());
             }
-            Ecriture::Entree { entree, trousseau } => {
-                p.premiere.entree = Some(entree.clone());
+            Ecriture::Entree {
+                entree,
+                trousseau,
+                fin,
+            } => {
+                j.entree = Some(entree.clone());
                 if let Some((avant, apres)) = trousseau
-                    && p.premiere.demandes.as_ref() == Some(avant)
+                    && j.demandes.as_ref() == Some(avant)
                 {
-                    p.premiere.demandes = Some(apres.clone());
+                    j.demandes = Some(apres.clone());
+                }
+                let ajoutee = p.identites.iter_mut().find(|a| Some(a.id) == id);
+                if let (Some(a), Some(fin)) = (ajoutee, *fin)
+                    && a.duree != Duree::Fixe
+                {
+                    a.duree = Duree::Jetable { fin };
                 }
             }
-            Ecriture::Appareil { identite } => p.premiere.appareil = Some(identite.clone()),
+            Ecriture::Appareil { identite } => j.appareil = Some(identite.clone()),
             Ecriture::Contact {
                 ik,
                 pseudo,
@@ -249,71 +297,70 @@ impl Ecriture {
                 s_conv,
                 qr,
             } => {
-                poser_contact(p, Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis));
-                poser_conversation(p, *ik, s_conv);
+                poser_contact(j, Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis));
+                poser_conversation(j, *ik, s_conv);
                 if qr.is_some() {
-                    p.premiere.qr = qr.clone();
+                    j.qr = qr.clone();
                 }
+                p.bloque_par.retain(|i| i != ik);
             }
-            Ecriture::Refus { ik } => ajouter(&mut p.premiere.refuses, *ik),
+            Ecriture::Refus { ik } => ajouter(&mut j.refuses, *ik),
             Ecriture::Blocage { ik, pseudo, depuis } => {
+                oublier(j, ik);
                 bloquer(p, *ik, pseudo.clone(), String::new(), *depuis)
             }
             Ecriture::Conversations(quoi, jour) => {
                 use conversations::Coffre as C;
                 match quoi {
-                    C::Conversation { ik, s_conv } => poser_conversation(p, *ik, s_conv),
-                    C::Retirer { ik, s_conv } => retirer_conversation(p, ik, Some(s_conv)),
+                    C::Conversation { ik, s_conv } => poser_conversation(j, *ik, s_conv),
+                    C::Retirer { ik, s_conv } => retirer_conversation(j, ik, Some(s_conv)),
                     C::Contact {
                         ik,
                         pseudo,
                         verifie,
                         s_conv,
                     } => {
-                        poser_contact(p, Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour));
-                        poser_conversation(p, *ik, s_conv);
+                        poser_contact(j, Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour));
+                        poser_conversation(j, *ik, s_conv);
+                        p.bloque_par.retain(|i| i != ik);
                     }
                     C::Bloque { ik, s_conv } => {
+                        retirer_conversation(j, ik, s_conv.as_ref());
                         ajouter(&mut p.bloque_par, *ik);
-                        retirer_conversation(p, ik, s_conv.as_ref());
                     }
-                    C::Terminee { ik, s_conv } => retirer_conversation(p, ik, s_conv.as_ref()),
+                    C::Terminee { ik, s_conv } => retirer_conversation(j, ik, s_conv.as_ref()),
                     C::Bloquer { ik, s_conv, nom } => {
-                        let contact = p.premiere.contacts.iter().find(|x| x.ik() == ik);
+                        let contact = j.contacts.iter().find(|x| x.ik() == ik);
                         let pseudo = contact.map(|x| x.pseudo().to_owned()).unwrap_or_default();
+                        oublier(j, ik);
+                        retirer_conversation(j, ik, s_conv.as_ref());
                         bloquer(p, *ik, pseudo, nom.clone(), *jour);
-                        retirer_conversation(p, ik, s_conv.as_ref());
                     }
                 }
             }
-            Ecriture::Deblocage { ik } => {
-                if !p.bloques.contains(ik) {
-                    return false;
-                }
-                p.bloques.retain(|i| i != ik);
-                p.bloques_infos.retain(|b| b.ik != *ik);
-            }
-            Ecriture::VuMasque(oui) => p.vu_masque = *oui,
             Ecriture::Depart { ik } => {
-                if !p.bloque_par.contains(ik) {
-                    return false;
-                }
+                j.contacts.retain(|x| x.ik() != ik);
+                let avant = p.bloque_par.len();
                 p.bloque_par.retain(|i| i != ik);
-                p.premiere.contacts.retain(|x| x.ik() != ik);
+                return p.bloque_par.len() < avant;
             }
+            Ecriture::Creation(_)
+            | Ecriture::Annulation
+            | Ecriture::Deblocage { .. }
+            | Ecriture::VuMasque(_) => {}
         }
         true
     }
 }
 
 /// Conversations du coffre ; `contact` : l'autre est dans les contacts (acceptée).
-fn conversations_de(p: &Prive) -> Vec<AuCoffre> {
+fn conversations_de(j: &Jeu) -> Vec<AuCoffre> {
     let un = |c: &coffres::Conversation| AuCoffre {
         ik: c.ik,
         s_conv: c.s_conv.clone(),
-        contact: p.premiere.contacts.iter().any(|x| *x.ik() == c.ik),
+        contact: j.contacts.iter().any(|x| *x.ik() == c.ik),
     };
-    p.premiere.conversations.iter().map(un).collect()
+    j.conversations.iter().map(un).collect()
 }
 
 pub struct Ouverture {
@@ -416,7 +463,31 @@ pub enum Evenement {
     /// conversation (`Creer`, `Rejoindre`, `DemandeDeposee`, `Remplacee`) sont donnés ici : venus
     /// de l'app, ils sont refusés (rien ne se passe). `PremierPlan` : le coffre privé est relu.
     Conversations(conversations::Evenement),
-    /// « Se déconnecter » : conversations fermées, identité lâchée.
+    /// Nouvelle identité (`jours` : 0 pour une fixe, sinon 1, 7 ou 30), au coffre puis au serveur,
+    /// et ouverte. Refusée par le serveur : retirée du coffre. Pas de réponse : elle reste au
+    /// coffre, [`Evenement::OuvrirIdentite`] reprend. Fin : [`Action::Identite`].
+    CreerIdentite {
+        demande: u64,
+        pseudo: String,
+        nom: String,
+        jours: u8,
+        niveau: Niveau,
+        code: Option<String>,
+    },
+    /// Identité ajoutée du coffre, avec ce que l'appareil garde d'elle. Fin : [`Action::Identite`].
+    OuvrirIdentite {
+        demande: u64,
+        id: IdIdentite,
+        appareil: Option<Secret>,
+        enregistrements: Vec<Enregistrement>,
+    },
+    /// Événement d'une identité ajoutée ; ignoré si elle n'est pas ouverte. Sans ce nom : la
+    /// première identité, ou ce que toutes partagent (coffre, jetons, « Débloquer »).
+    De {
+        id: IdIdentite,
+        evenement: Box<Evenement>,
+    },
+    /// « Se déconnecter » : conversations fermées, identités lâchées.
     Fermer,
 }
 
@@ -506,6 +577,17 @@ pub enum Action {
         a: u64,
     },
     Conversations(conversations::Action),
+    /// Fin d'un [`Evenement::CreerIdentite`] ou d'un [`Evenement::OuvrirIdentite`].
+    Identite {
+        demande: u64,
+        resultat: Result<IdIdentite, Erreur>,
+    },
+    /// Action d'une identité ajoutée, à répondre par [`Evenement::De`]. Ses requêtes partent par un
+    /// client HTTP à elle, sans connexion ni ticket TLS partagés.
+    De {
+        id: IdIdentite,
+        action: Box<Action>,
+    },
 }
 
 /// Recherches et jetons : une tâche à la fois, dans l'ordre.
@@ -601,9 +683,12 @@ enum Suite {
 enum Etape {
     /// Lecture ou écriture du coffre attendue.
     Coffre(u64),
+    /// Jeton de l'écriture d'une identité ajoutée.
+    Jeton(u64),
     Entree(u64),
-    /// Clé de l'annuaire attendue, pour vérifier cette entrée, reçue au jour du serveur.
-    Cle(u64, Vec<u8>, u32),
+    /// Clé de l'annuaire attendue, pour vérifier cette entrée, reçue au jour du serveur, et sa
+    /// fin.
+    Cle(u64, Vec<u8>, u32, Option<u64>),
     /// Écriture de l'enregistrement de l'appareil attendue.
     Appareil,
     Kps(u64),
@@ -636,10 +721,13 @@ struct Inscription {
     pour_envoi: bool,
 }
 
-/// Contacts du compte : ce que ses identités partagent, et la première d'entre elles.
+/// Contacts du compte : ce que ses identités partagent, et ses identités.
 pub struct Contacts {
     commun: Commun,
     premiere: Identite,
+    ajoutees: Vec<Identite>,
+    /// Identités en cours d'écriture au coffre : numéro ici, demande.
+    creations: Vec<(u64, u64, Box<Ajoutee>)>,
     /// Relectures du coffre demandées par l'app : numéro ici, demande.
     relectures: Vec<(u64, u64)>,
     /// Déblocages et départs demandés par l'app : numéro ici, demande.
@@ -648,6 +736,10 @@ pub struct Contacts {
 
 /// Ce qui est propre à une identité : annuaire, conversations, recherches, demandes.
 struct Identite {
+    /// Rien : la première.
+    soi: Option<IdIdentite>,
+    /// Jeton « identité » de sa création, gardé jusqu'à la réponse : jamais présenté pour une autre.
+    jeton: Option<Vec<u8>>,
     /// Numéro de version du coffre que les conversations connaissent.
     version: u64,
     appareil: Appareil,
@@ -688,7 +780,10 @@ fn importer(e: &[u8], ik: &Ik) -> Option<IdentiteCompte> {
 impl Contacts {
     pub fn ouvrir(o: Ouverture) -> Self {
         Self {
+            ajoutees: Vec::new(),
+            creations: Vec::new(),
             premiere: Identite::nouvelle(
+                None,
                 o.coffre.version(),
                 o.appareil,
                 o.pseudo,
@@ -712,9 +807,15 @@ impl Contacts {
         self.premiere.conversations.as_ref()
     }
 
+    /// Conversations d'une identité ajoutée ouverte.
+    pub fn conversations_de(&self, id: IdIdentite) -> Option<&Conversations> {
+        let x = self.ajoutees.iter().find(|x| x.soi == Some(id));
+        x?.conversations.as_ref()
+    }
+
     /// Code de sécurité avec un contact (60 chiffres), le même des deux côtés.
     pub fn code_securite(&self, ik: &Ik) -> Result<String, Erreur> {
-        let nous = mon_ik(&self.commun)?;
+        let nous = mon_ik(&self.commun, None)?;
         if nous == *ik {
             return Err(Erreur::MemeCompte);
         }
@@ -740,83 +841,53 @@ impl Contacts {
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         let mut out = Vec::new();
-        self.donner(cx, e, &mut out);
+        self.donner(cx, None, e, &mut out);
         while let Some(f) = self.commun.finis.pop_front() {
             match f {
                 Fini::Coffre(n, r) => self.coffre_fait(cx, n, r, &mut out),
-                Fini::Jeton(n, r) => {
-                    (self.premiere).jeton_rendu(&mut self.commun, cx, n, r, &mut out)
-                }
+                Fini::Jeton(n, r) => self.chacune(&mut out, |moi, commun, out| {
+                    moi.jeton_rendu(commun, cx, n, r.clone(), out)
+                }),
             }
         }
         out
     }
 
-    fn donner(&mut self, cx: &Cx, e: Evenement, out: &mut Vec<Action>) {
-        let (commun, moi) = (&mut self.commun, &mut self.premiere);
+    /// `id` : identité ajoutée visée ; aucune : la première, ou ce que toutes partagent.
+    fn donner(&mut self, cx: &Cx, id: Option<IdIdentite>, e: Evenement, out: &mut Vec<Action>) {
+        let commun = &mut self.commun;
         match e {
-            Evenement::Inscrire {
-                demande,
-                niveau,
-                code,
-            } => moi.inscrire(commun, cx, demande, niveau, code, out),
-            Evenement::Chercher {
+            Evenement::De { id, evenement } => self.donner(cx, Some(id), *evenement, out),
+            Evenement::CreerIdentite {
                 demande,
                 pseudo,
+                nom,
+                jours,
+                niveau,
                 code,
             } => {
-                let code = code.filter(|c| !c.is_empty());
-                moi.file(commun, cx, demande, Tache::Chercher { pseudo, code }, out);
-            }
-            Evenement::Suggerer { demande, debut } => moi.suggerer(cx, demande, &debut, out),
-            Evenement::ChercherQr { demande, texte } => match lire_invitation_qr(&texte) {
-                Err(_) if moi.ferme => out.push(Action::Trouve {
-                    demande,
-                    resultat: Err(Erreur::Ferme),
-                }),
-                Ok(q) => {
-                    let tache = Tache::Qr {
-                        ik: q.ik,
-                        boite: q.boite,
-                        secret: Zeroizing::new(q.secret),
-                    };
-                    moi.file(commun, cx, demande, tache, out);
-                }
-                Err(e) => out.push(Action::Trouve {
-                    demande,
-                    resultat: Err(Erreur::Moteur(e)),
-                }),
-            },
-            Evenement::Demander {
-                demande,
-                a,
-                message,
-            } => {
-                if let Err(e) = moi.demander_contact(commun, cx, demande, a, message, out) {
+                let jeu = Jeu {
+                    niveau: Some(niveau),
+                    code,
+                    ..Jeu::default()
+                };
+                if let Err(e) = self.creer_identite(cx, demande, pseudo, nom, jours, jeu, out) {
                     let resultat = Err(e);
-                    out.push(Action::Demandee { demande, resultat });
+                    out.push(Action::Identite { demande, resultat });
                 }
             }
-            Evenement::Relever { demande } => moi.relever(commun, demande, out),
-            Evenement::Accepter { demande, n } => {
-                moi.trancher(commun, cx, Some(demande), n, demandes::Choix::Accepter, out)
-            }
-            Evenement::Refuser { demande, n } => {
-                moi.trancher(commun, cx, Some(demande), n, demandes::Choix::Refuser, out)
-            }
-            Evenement::Bloquer { demande, n } => {
-                moi.trancher(commun, cx, Some(demande), n, demandes::Choix::Bloquer, out)
-            }
+            Evenement::OuvrirIdentite {
+                demande,
+                id,
+                appareil,
+                enregistrements,
+            } => self.ouvrir_identite(cx, demande, id, appareil, enregistrements, out),
             Evenement::Heure => {
-                if let Some((demande, canon, _)) = moi.frappe.take_if(|f| f.2 <= cx.t) {
-                    moi.file(commun, cx, demande, Tache::Suggerer(canon), out);
-                }
-                commun.heure(cx, out);
+                self.chacune(out, |moi, commun, out| moi.heure(commun, cx, out));
+                self.commun.heure(cx, out);
             }
-            Evenement::Reponse { requete, reponse } => {
-                if !commun.reponse(cx, requete, reponse.as_ref(), out) {
-                    moi.reponse(commun, cx, requete, reponse, out)
-                }
+            Evenement::Reponse { requete, reponse } if commun.attend(requete) => {
+                commun.reponse(cx, requete, reponse.as_ref(), out);
             }
             Evenement::CoffreLu { requete, resultat } => {
                 commun.au_coffre(coffres::Evenement::Lu { requete, resultat }, out)
@@ -833,57 +904,194 @@ impl Contacts {
                 self.relectures.push((commun.relire(out), demande));
             }
             Evenement::Debloquer { demande, ik } => {
-                self.modifier(demande, Ecriture::Deblocage { ik }, out)
+                self.modifier(id, demande, Ecriture::Deblocage { ik }, out)
             }
             Evenement::Quitter { demande, ik } => {
-                self.modifier(demande, Ecriture::Depart { ik }, out)
+                self.modifier(id, demande, Ecriture::Depart { ik }, out)
             }
             Evenement::MasquerVu { demande, oui } => {
-                self.modifier(demande, Ecriture::VuMasque(oui), out)
-            }
-            Evenement::AppareilRange { ecriture, ok } => {
-                moi.appareil_range(commun, cx, ecriture, ok, out)
+                self.modifier(id, demande, Ecriture::VuMasque(oui), out)
             }
             Evenement::JetonsRanges { ecriture, ok } => commun.jetons_ranges(cx, ecriture, ok, out),
-            Evenement::Conversations(e) => {
-                use conversations::Evenement as C;
-                let tenu_ici = matches!(
-                    e,
-                    C::CoffreEcrit { .. }
-                        | C::CoffreChange { .. }
-                        | C::Jeton { .. }
-                        | C::BloquerDemande { .. }
-                        | C::BlocagesRanges { .. }
-                        | C::Creer { .. }
-                        | C::Rejoindre { .. }
-                        | C::DemandeDeposee { .. }
-                        | C::Remplacee { .. }
-                );
-                let relire = matches!(e, C::PremierPlan) && moi.conversations.is_some();
-                if !tenu_ici {
-                    moi.vers_conversations(commun, cx, e, out);
-                }
-                if relire {
-                    commun.relire(out);
-                }
-            }
             Evenement::Fermer => {
-                moi.ferme = true;
-                moi.rater_envoi(Erreur::Ferme, out);
-                moi.vers_conversations(commun, cx, conversations::Evenement::Fermer, out);
-                moi.conversations = None;
-                moi.id = None;
-                moi.rater(Erreur::Ferme, out);
-                moi.fermer_recherches(commun, cx, out);
-                moi.fermer_demandes(out);
-                commun.fermer(out);
+                self.chacune(out, |moi, commun, out| moi.fermer(commun, cx, out));
+                for (_, demande, _) in self.creations.drain(..) {
+                    let resultat = Err(Erreur::Ferme);
+                    out.push(Action::Identite { demande, resultat });
+                }
+                self.ajoutees.clear();
+                self.commun.fermer(out);
+            }
+            e => {
+                let moi = |x: &Identite| x.soi == id;
+                if id.is_none() {
+                    self.premiere.donner(commun, cx, e, out);
+                } else if let Some(i) = self.ajoutees.iter().position(moi) {
+                    self.avec(i, out, |moi, commun, out| moi.donner(commun, cx, e, out));
+                }
             }
         }
     }
 
+    /// `f` pour l'identité ajoutée de rang `i` ; ses actions sortent à son nom.
+    fn avec(
+        &mut self,
+        i: usize,
+        out: &mut Vec<Action>,
+        f: impl FnOnce(&mut Identite, &mut Commun, &mut Vec<Action>),
+    ) {
+        let mut actions = Vec::new();
+        let moi = &mut self.ajoutees[i];
+        let Some(id) = moi.soi else {
+            return;
+        };
+        f(moi, &mut self.commun, &mut actions);
+        for a in actions {
+            match a {
+                Action::Coffre(_) | Action::Jetons { .. } | Action::Reveiller { .. } => out.push(a),
+                Action::Requete { requete, .. } if self.commun.attend(requete) => out.push(a),
+                Action::Reponse { demande, resultat } => self.inscrite(id, demande, resultat, out),
+                a => out.push(Action::De {
+                    id,
+                    action: Box::new(a),
+                }),
+            }
+        }
+    }
+
+    /// `f` pour la première, puis pour chaque identité ajoutée ouverte.
+    fn chacune(
+        &mut self,
+        out: &mut Vec<Action>,
+        f: impl Fn(&mut Identite, &mut Commun, &mut Vec<Action>),
+    ) {
+        f(&mut self.premiere, &mut self.commun, out);
+        // De la dernière à la première : une création refusée quitte la liste.
+        for i in (0..self.ajoutees.len()).rev() {
+            self.avec(i, out, &f);
+        }
+    }
+
+    // ------------------------------------------------------------ identités ajoutées
+
+    #[allow(clippy::too_many_arguments)]
+    fn creer_identite(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        pseudo: String,
+        nom: String,
+        jours: u8,
+        jeu: Jeu,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        if self.premiere.ferme {
+            return Err(Erreur::Ferme);
+        }
+        let p = self.commun.prive().ok_or(Erreur::IdentiteAbsente)?;
+        let duree = match jours {
+            0 => Duree::Fixe,
+            // Fin provisoire, remplacée par celle du serveur à la création.
+            1 | 7 | 30 => Duree::Jetable {
+                fin: self.commun.maintenant(cx) + u64::from(jours) * JOUR_MS,
+            },
+            _ => return Err(Erreur::IdentiteRefusee),
+        };
+        let mut id = [0; 8];
+        id.copy_from_slice(&nouvel_id().map_err(Erreur::Moteur)?[..8]);
+        let a = Ajoutee {
+            id,
+            duree,
+            pseudo,
+            nom,
+            hors_ligne: false,
+            jeu,
+            inconnus: Inconnus::default(),
+        };
+        let toutes = [&p.identites[..], std::slice::from_ref(&a)].concat();
+        if !coffres::ajoutees(&toutes) {
+            return Err(Erreur::IdentiteRefusee);
+        }
+        if self.commun.sans_identite(cx) {
+            return Err(Erreur::SansJeton);
+        }
+        let quoi = Ecriture::Creation(Box::new(a.clone()));
+        let n = self.commun.ecrire(None, quoi, out);
+        self.creations.push((n, demande, Box::new(a)));
+        Ok(())
+    }
+
+    fn ouvrir_identite(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        id: IdIdentite,
+        appareil: Option<Secret>,
+        enregistrements: Vec<Enregistrement>,
+        out: &mut Vec<Action>,
+    ) {
+        let a = self.commun.prive().and_then(|p| p.ajoutee(id));
+        let heure = self.commun.maintenant(cx);
+        let suite = match a {
+            _ if self.premiere.ferme => Err(Erreur::Ferme),
+            None => Err(Erreur::IdentiteAbsente),
+            Some(a) if matches!(a.duree, Duree::Jetable { fin } if fin <= heure) => {
+                Err(Erreur::Finie)
+            }
+            Some(a) => a
+                .jeu
+                .niveau
+                .map(|n| (n, a.jeu.code.clone(), a.pseudo.clone()))
+                .ok_or(Erreur::IdentiteAbsente),
+        };
+        let (niveau, code, pseudo) = match suite {
+            Ok(x) => x,
+            Err(e) => {
+                let resultat = Err(e);
+                return out.push(Action::Identite { demande, resultat });
+            }
+        };
+        let i = self.ajoutees.iter().position(|x| x.soi == Some(id));
+        let i = i.unwrap_or_else(|| {
+            let (version, compte) = (self.commun.version(), self.premiere.compte.clone());
+            let x =
+                Identite::nouvelle(Some(id), version, appareil, pseudo, compte, enregistrements);
+            self.ajoutees.push(x);
+            self.ajoutees.len() - 1
+        });
+        self.avec(i, out, |moi, commun, out| {
+            moi.inscrire(commun, cx, demande, niveau, code, out)
+        });
+    }
+
+    /// Fin de l'inscription d'une identité ajoutée ; création refusée : elle quitte le coffre.
+    fn inscrite(
+        &mut self,
+        id: IdIdentite,
+        demande: u64,
+        resultat: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        let creee = self.commun.jeu(Some(id)).is_none_or(|j| j.entree.is_some());
+        if !creee && resultat.as_ref().is_err_and(creation_refusee) {
+            self.ajoutees.retain(|x| x.soi != Some(id));
+            self.commun.ecrire(Some(id), Ecriture::Annulation, out);
+        }
+        let resultat = resultat.map(|()| id);
+        out.push(Action::Identite { demande, resultat });
+    }
+
+    // ------------------------------------------------------------ coffre privé
+
     /// Écriture du coffre demandée par l'app.
-    fn modifier(&mut self, demande: u64, quoi: Ecriture, out: &mut Vec<Action>) {
-        let n = self.commun.ecrire(quoi, out);
+    fn modifier(
+        &mut self,
+        id: Option<IdIdentite>,
+        demande: u64,
+        quoi: Ecriture,
+        out: &mut Vec<Action>,
+    ) {
+        let n = self.commun.ecrire(id, quoi, out);
         self.modifications.push((n, demande));
     }
 
@@ -894,16 +1102,54 @@ impl Contacts {
         resultat: Result<(), Erreur>,
         out: &mut Vec<Action>,
     ) {
+        // Effacées sur un autre appareil.
+        for i in (0..self.ajoutees.len()).rev() {
+            if self.commun.jeu(self.ajoutees[i].soi).is_none() {
+                self.avec(i, out, |moi, commun, out| moi.fermer(commun, cx, out));
+                self.ajoutees.remove(i);
+            }
+        }
         // Les conversations suivent le coffre avant toute fin dite à l'app.
-        (self.premiere).coffre_fait(&mut self.commun, cx, n, &resultat, out);
+        self.chacune(out, |moi, commun, out| {
+            moi.coffre_fait(commun, cx, n, &resultat, out)
+        });
         if let Some(i) = self.relectures.iter().position(|x| x.0 == n) {
             let (_, demande) = self.relectures.remove(i);
             out.push(Action::CoffreRelu { demande, resultat });
         } else if let Some(i) = self.modifications.iter().position(|x| x.0 == n) {
             let (_, demande) = self.modifications.remove(i);
             out.push(Action::CoffreModifie { demande, resultat });
+        } else if let Some(i) = self.creations.iter().position(|x| x.0 == n) {
+            let (_, demande, a) = self.creations.remove(i);
+            match resultat {
+                Ok(()) => self.ouvrir_identite(cx, demande, a.id, None, Vec::new(), out),
+                Err(e) => {
+                    let resultat = Err(e);
+                    out.push(Action::Identite { demande, resultat });
+                }
+            }
         }
     }
+}
+
+/// Durée à demander au serveur : la plus courte qui couvre ce qui reste.
+fn jours(d: Duree, maintenant: u64) -> Result<u32, Erreur> {
+    let Duree::Jetable { fin } = d else {
+        return Ok(0);
+    };
+    let reste = fin.saturating_sub(maintenant).div_ceil(JOUR_MS);
+    match reste {
+        0 => Err(Erreur::Finie),
+        1 => Ok(1),
+        2..=7 => Ok(7),
+        _ => Ok(30),
+    }
+}
+
+/// Création refusée pour de bon ; un jeton refusé ne l'est que jusqu'au lendemain.
+fn creation_refusee(e: &Erreur) -> bool {
+    matches!(e, Erreur::Annuaire(annuaire::Erreur::Serveur { statut, code })
+        if (400..500).contains(statut) && *statut != 429 && code != "jeton")
 }
 
 /// Aucune demande vers un compte qui nous a bloqués, ni vers un compte bloqué d'ici.
@@ -917,20 +1163,19 @@ fn interdit(c: &Prive, ik: &Ik) -> Result<(), Erreur> {
     }
 }
 
-fn mon_ik(commun: &Commun) -> Result<Ik, Erreur> {
-    let g = commun.prive().and_then(|c| c.premiere.identite.as_ref());
+fn mon_ik(commun: &Commun, id: Option<IdIdentite>) -> Result<Ik, Erreur> {
+    let g = commun.jeu(id).and_then(|c| c.identite.as_ref());
     let g = g.ok_or(Erreur::IdentiteAbsente)?;
     Ok(CleIdentite::depuis_graine(g).ik())
 }
 
 /// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
-fn secrets(commun: &Commun) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreur> {
-    let c = commun.prive().ok_or(Erreur::IdentiteAbsente)?;
-    let (Some(g), Some(s), Some(t)) = (
-        &c.premiere.identite,
-        &c.premiere.boite,
-        &c.premiere.demandes,
-    ) else {
+fn secrets(
+    commun: &Commun,
+    id: Option<IdIdentite>,
+) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreur> {
+    let c = commun.jeu(id).ok_or(Erreur::IdentiteAbsente)?;
+    let (Some(g), Some(s), Some(t)) = (&c.identite, &c.boite, &c.demandes) else {
         return Err(Erreur::IdentiteAbsente);
     };
     let t = Trousseau::importer(t).map_err(Erreur::Moteur)?;
@@ -939,6 +1184,7 @@ fn secrets(commun: &Commun) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreu
 
 impl Identite {
     fn nouvelle(
+        soi: Option<IdIdentite>,
         version: u64,
         appareil: Option<Secret>,
         pseudo: String,
@@ -952,6 +1198,8 @@ impl Identite {
             a
         };
         Self {
+            soi,
+            jeton: None,
             version,
             appareil: appareil.and_then(lu).unwrap_or_default(),
             pseudo,
@@ -978,6 +1226,111 @@ impl Identite {
     fn moi(&self) -> Option<&IdentiteCompte> {
         let m = self.conversations.as_ref();
         m.map(Conversations::identite).or(self.id.as_ref())
+    }
+
+    fn donner(&mut self, commun: &mut Commun, cx: &Cx, e: Evenement, out: &mut Vec<Action>) {
+        match e {
+            Evenement::Inscrire {
+                demande,
+                niveau,
+                code,
+            } => self.inscrire(commun, cx, demande, niveau, code, out),
+            Evenement::Chercher {
+                demande,
+                pseudo,
+                code,
+            } => {
+                let code = code.filter(|c| !c.is_empty());
+                self.file(commun, cx, demande, Tache::Chercher { pseudo, code }, out);
+            }
+            Evenement::Suggerer { demande, debut } => self.suggerer(cx, demande, &debut, out),
+            Evenement::ChercherQr { demande, texte } => match lire_invitation_qr(&texte) {
+                Err(_) if self.ferme => out.push(Action::Trouve {
+                    demande,
+                    resultat: Err(Erreur::Ferme),
+                }),
+                Ok(q) => {
+                    let tache = Tache::Qr {
+                        ik: q.ik,
+                        boite: q.boite,
+                        secret: Zeroizing::new(q.secret),
+                    };
+                    self.file(commun, cx, demande, tache, out);
+                }
+                Err(e) => out.push(Action::Trouve {
+                    demande,
+                    resultat: Err(Erreur::Moteur(e)),
+                }),
+            },
+            Evenement::Demander {
+                demande,
+                a,
+                message,
+            } => {
+                if let Err(e) = self.demander_contact(commun, cx, demande, a, message, out) {
+                    let resultat = Err(e);
+                    out.push(Action::Demandee { demande, resultat });
+                }
+            }
+            Evenement::Relever { demande } => self.relever(commun, demande, out),
+            Evenement::Accepter { demande, n } => {
+                self.trancher(commun, cx, Some(demande), n, demandes::Choix::Accepter, out)
+            }
+            Evenement::Refuser { demande, n } => {
+                self.trancher(commun, cx, Some(demande), n, demandes::Choix::Refuser, out)
+            }
+            Evenement::Bloquer { demande, n } => {
+                self.trancher(commun, cx, Some(demande), n, demandes::Choix::Bloquer, out)
+            }
+            Evenement::Reponse { requete, reponse } => {
+                self.reponse(commun, cx, requete, reponse, out)
+            }
+            Evenement::AppareilRange { ecriture, ok } => {
+                self.appareil_range(commun, cx, ecriture, ok, out)
+            }
+            Evenement::Conversations(e) => {
+                use conversations::Evenement as C;
+                let tenu_ici = matches!(
+                    e,
+                    C::CoffreEcrit { .. }
+                        | C::CoffreChange { .. }
+                        | C::Jeton { .. }
+                        | C::BloquerDemande { .. }
+                        | C::BlocagesRanges { .. }
+                        | C::Creer { .. }
+                        | C::Rejoindre { .. }
+                        | C::DemandeDeposee { .. }
+                        | C::Remplacee { .. }
+                );
+                let relire = self.soi.is_none()
+                    && matches!(e, C::PremierPlan)
+                    && self.conversations.is_some();
+                if !tenu_ici {
+                    self.vers_conversations(commun, cx, e, out);
+                }
+                if relire {
+                    commun.relire(out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn heure(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
+        if let Some((demande, canon, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
+            self.file(commun, cx, demande, Tache::Suggerer(canon), out);
+        }
+    }
+
+    fn fermer(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
+        self.ferme = true;
+        self.rater_envoi(Erreur::Ferme, out);
+        self.vers_conversations(commun, cx, conversations::Evenement::Fermer, out);
+        self.conversations = None;
+        self.id = None;
+        self.rater(Erreur::Ferme, out);
+        self.fermer_recherches(commun, cx, out);
+        self.fermer_demandes(out);
     }
 
     fn vers_conversations(
@@ -1047,7 +1400,7 @@ impl Identite {
             }
         }
         for (ecriture, quoi) in ecritures {
-            let n = commun.ecrire(Ecriture::Conversations(quoi, commun.jour), out);
+            let n = commun.ecrire(self.soi, Ecriture::Conversations(quoi, commun.jour), out);
             self.ecritures_conv.push((n, ecriture));
         }
     }
@@ -1066,7 +1419,7 @@ impl Identite {
     ) {
         if self.version != commun.version() {
             self.version = commun.version();
-            if let Some(coffre) = commun.prive().map(conversations_de) {
+            if let Some(coffre) = commun.jeu(self.soi).map(conversations_de) {
                 let e = conversations::Evenement::CoffreChange { coffre };
                 self.vers_conversations(commun, cx, e, out);
             }
@@ -1249,15 +1602,14 @@ impl Identite {
     }
 
     /// Identité, boîte et secret du QR tirés s'ils manquent, écrits avec le niveau et le code.
-    fn debut(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (Some(i), Some(c)) = (&self.inscription, commun.prive()) else {
+    fn debut(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let (Some(i), Some(c)) = (&self.inscription, commun.jeu(self.soi)) else {
             return Ok(());
         };
         let (niveau, code) = (i.niveau, i.code.clone());
-        let complet =
-            c.premiere.identite.is_some() && c.premiere.boite.is_some() && c.premiere.qr.is_some();
-        if complet && c.premiere.niveau == Some(niveau) && c.premiere.code == code {
-            return self.trousseau(commun, out);
+        let complet = c.identite.is_some() && c.boite.is_some() && c.qr.is_some();
+        if complet && c.niveau == Some(niveau) && c.code == code {
+            return self.trousseau(commun, cx, out);
         }
         let neuf = || -> Result<Neuf, Error> {
             let mut qr = Zeroizing::new([0; 16]);
@@ -1271,16 +1623,16 @@ impl Identite {
         };
         let neuf = (!complet).then(neuf).transpose().map_err(Erreur::Moteur)?;
         let quoi = Ecriture::Inscription { neuf, niveau, code };
-        self.attendre_coffre(commun.ecrire(quoi, out), Puis::Trousseau);
+        self.attendre_coffre(commun.ecrire(self.soi, quoi, out), Puis::Trousseau);
         Ok(())
     }
 
     fn suite(&mut self, commun: &mut Commun, cx: &Cx, puis: Puis, out: &mut Vec<Action>) {
         let r = match puis {
-            Puis::Debut => self.debut(commun, out),
+            Puis::Debut => self.debut(commun, cx, out),
             Puis::Envoi => self.entree_du_jour(commun, cx, out),
-            Puis::Trousseau => self.trousseau(commun, out),
-            Puis::Entree => self.entree(commun, out),
+            Puis::Trousseau => self.trousseau(commun, cx, out),
+            Puis::Entree => self.entree(commun, cx, out),
             Puis::Identite => self.identite(commun, cx, out),
             Puis::Garder => self.garder(commun, out),
         };
@@ -1288,12 +1640,17 @@ impl Identite {
     }
 
     /// Trousseau tourné au jour de l'appareil (neuf s'il manque), gardé avant toute publication.
-    fn trousseau(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn trousseau(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
         let Some(auj) = self.inscription.as_ref().map(|i| i.auj) else {
             return Ok(());
         };
         let alea = graine_identite_neuve().map_err(Erreur::Moteur)?;
-        let avant = commun.prive().and_then(|c| c.premiere.demandes.clone());
+        let avant = commun.jeu(self.soi).and_then(|c| c.demandes.clone());
         let t = match &avant {
             None => Trousseau::nouveau(&alea, auj),
             Some(c) => {
@@ -1304,20 +1661,56 @@ impl Identite {
         };
         let apres = t.exporter();
         if avant.as_ref() == Some(&apres) {
-            return self.entree(commun, out);
+            return self.entree(commun, cx, out);
         }
         let quoi = Ecriture::Trousseau { avant, apres };
-        self.attendre_coffre(commun.ecrire(quoi, out), Puis::Entree);
+        self.attendre_coffre(commun.ecrire(self.soi, quoi, out), Puis::Entree);
         Ok(())
     }
 
-    fn entree(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (cle, s_boite, t) = secrets(commun)?;
+    /// Entrée à écrire ; celle d'une identité ajoutée coûte un jeton à sa création, puis à chaque
+    /// clé de demandes neuve.
+    fn entree(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        let (_, _, t) = secrets(commun, self.soi)?;
+        let sorte = match self.soi {
+            None => None,
+            Some(_) if self.a_creer(commun) => self.jeton.is_none().then_some(Sorte::Identite),
+            Some(_) => t.a_publier().then_some(Sorte::Demande),
+        };
+        let Some(sorte) = sorte else {
+            let jeton = self.jeton.clone().unwrap_or_default();
+            return self.envoyer_entree(commun, cx, &jeton, out);
+        };
+        let n = commun.prendre(cx, sorte, out);
+        if let Some(i) = &mut self.inscription {
+            i.etape = Etape::Jeton(n);
+        }
+        Ok(())
+    }
+
+    /// Identité ajoutée que le serveur n'a pas encore, ou dont la réponse s'est perdue.
+    fn a_creer(&self, commun: &Commun) -> bool {
+        self.soi.is_some() && commun.jeu(self.soi).is_some_and(|j| j.entree.is_none())
+    }
+
+    fn envoyer_entree(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        jeton: &[u8],
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        let (cle, s_boite, t) = secrets(commun, self.soi)?;
         let k = t.cle_certifiee(&cle).map_err(Erreur::Moteur)?;
         let Some(i) = &self.inscription else {
             return Ok(());
         };
-        let quoi = annuaire::ecrire_entree(&annuaire::Ecriture {
+        let e = annuaire::Ecriture {
             pseudo: &self.pseudo,
             ik: &cle.ik(),
             cle_demandes: &k.cle,
@@ -1326,12 +1719,65 @@ impl Identite {
             s_boite,
             niveau: i.niveau,
             code: i.code.as_deref(),
-        });
+        };
+        let ajoutee = self.soi.and_then(|id| commun.prive()?.ajoutee(id));
+        let quoi = match ajoutee {
+            None => annuaire::ecrire_entree(&e),
+            Some(a) if a.jeu.entree.is_none() => {
+                annuaire::creer_identite(&e, jours(a.duree, commun.maintenant(cx))?, jeton)
+            }
+            Some(_) => annuaire::ecrire_identite(&e, jeton),
+        };
         let requete = commun.demander(quoi, out);
         if let Some(i) = &mut self.inscription {
             i.etape = Etape::Entree(requete);
         }
         Ok(())
+    }
+
+    /// Entrée d'une identité ajoutée : son jeton est là, ou manque.
+    fn jeton_entree(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        r: Result<Vec<u8>, Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        let suite = match r {
+            Ok(jeton) => {
+                if self.a_creer(commun) {
+                    self.jeton = Some(jeton.clone());
+                }
+                self.envoyer_entree(commun, cx, &jeton, out)
+            }
+            // Celui du jour a servi, peut-être à cette création : le serveur le dira.
+            Err(Erreur::SansJeton) => self.envoyer_entree(commun, cx, &[], out),
+            Err(e) => Err(e),
+        };
+        self.etape(suite, out);
+    }
+
+    /// Réponse à la création : son jeton est dépensé, ou rendu à la réserve s'il ne l'est pas.
+    fn creation_repondue(
+        &mut self,
+        commun: &mut Commun,
+        r: &Result<(Vec<u8>, u32, Option<u64>), annuaire::Erreur>,
+    ) {
+        if let Some(jeton) = self.jeton.take()
+            && let Err(annuaire::Erreur::Serveur { code, .. }) = r
+            && code != "jeton"
+        {
+            commun.rendre_identite(jeton);
+        }
+    }
+
+    fn poser_key_packages(&self, commun: &Commun) -> Result<Requete, Erreur> {
+        let kps = &self.appareil.kps;
+        if self.soi.is_none() {
+            return Ok(annuaire::poser_key_packages(kps, 0));
+        }
+        let (_, s_boite, _) = secrets(commun, self.soi)?;
+        Ok(annuaire::poser_key_packages_identite(s_boite, kps, 0))
     }
 
     fn reponse(
@@ -1355,14 +1801,19 @@ impl Identite {
         };
         let r = r.http();
         let suite = match etape {
-            Etape::Entree(_) => annuaire::lire_entree(&r)
-                .map_err(Erreur::Annuaire)
-                .and_then(|(entree, jour)| self.entree_ecrite(commun, cx, entree, jour, out)),
-            Etape::Cle(_, entree, jour) => annuaire::lire_cle_annuaire(&r)
+            Etape::Entree(_) => {
+                let lue = annuaire::lire_creation(&r);
+                self.creation_repondue(commun, &lue);
+                lue.map_err(Erreur::Annuaire)
+                    .and_then(|(entree, jour, fin)| {
+                        self.entree_ecrite(commun, cx, entree, jour, fin, out)
+                    })
+            }
+            Etape::Cle(_, entree, jour, fin) => annuaire::lire_cle_annuaire(&r)
                 .map_err(Erreur::Annuaire)
                 .and_then(|cle| {
                     commun.cle_serveur = Some(cle);
-                    self.entree_ecrite(commun, cx, entree, jour, out)
+                    self.entree_ecrite(commun, cx, entree, jour, fin, out)
                 }),
             Etape::Kps(_) => annuaire::lire_rien(&r).map_err(Erreur::Annuaire).map(|()| {
                 self.ranger(commun, Mutation::KpsPublies, Suite::Inscription, out);
@@ -1380,17 +1831,18 @@ impl Identite {
         cx: &Cx,
         entree: Vec<u8>,
         jour: u32,
+        fin: Option<u64>,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         let Some(cle_serveur) = commun.cle_serveur else {
             let requete = commun.demander(annuaire::cle_annuaire(), out);
             if let Some(i) = &mut self.inscription {
-                i.etape = Etape::Cle(requete, entree, jour);
+                i.etape = Etape::Cle(requete, entree, jour, fin);
             }
             return Ok(());
         };
         let invalide = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
-        let (cle, _, mut t) = secrets(commun)?;
+        let (cle, _, mut t) = secrets(commun, self.soi)?;
         let e = lire_entree_signee(&entree, &cle_serveur).map_err(|_| invalide.clone())?;
         if e.ik != cle.ik() || e.pseudo != self.pseudo {
             return Err(invalide);
@@ -1405,12 +1857,16 @@ impl Identite {
             t.publiee(auj);
             (avant, t.exporter())
         });
-        let gardee = commun.prive().and_then(|c| c.premiere.entree.as_ref());
+        let gardee = commun.jeu(self.soi).and_then(|c| c.entree.as_ref());
         if trousseau.is_none() && gardee == Some(&entree) {
             return self.identite(commun, cx, out);
         }
-        let quoi = Ecriture::Entree { entree, trousseau };
-        self.attendre_coffre(commun.ecrire(quoi, out), Puis::Identite);
+        let quoi = Ecriture::Entree {
+            entree,
+            fin,
+            trousseau,
+        };
+        self.attendre_coffre(commun.ecrire(self.soi, quoi, out), Puis::Identite);
         Ok(())
     }
 
@@ -1429,7 +1885,7 @@ impl Identite {
         if self.moi().is_some() {
             return self.publier_gardes(commun, cx, out);
         }
-        let (cle, ..) = secrets(commun)?;
+        let (cle, ..) = secrets(commun, self.soi)?;
         let ik = cle.ik();
         let gardee = self
             .appareil
@@ -1440,7 +1896,7 @@ impl Identite {
             self.id = Some(x);
             return self.publier_gardes(commun, cx, out);
         }
-        let du_coffre = commun.prive().and_then(|c| c.premiere.appareil.as_ref());
+        let du_coffre = commun.jeu(self.soi).and_then(|c| c.appareil.as_ref());
         let du_coffre = du_coffre.and_then(|e| importer(e, &ik));
         let neuve = du_coffre.is_none();
         let x = match du_coffre {
@@ -1453,7 +1909,7 @@ impl Identite {
         }
         if neuve {
             self.attendre_coffre(
-                commun.ecrire(Ecriture::Appareil { identite }, out),
+                commun.ecrire(self.soi, Ecriture::Appareil { identite }, out),
                 Puis::Garder,
             );
             return Ok(());
@@ -1507,7 +1963,7 @@ impl Identite {
         if self.appareil.kps.is_empty() {
             return self.ouvrir_conversations(commun, cx, out);
         }
-        let quoi = annuaire::poser_key_packages(&self.appareil.kps, 0);
+        let quoi = self.poser_key_packages(commun)?;
         let requete = commun.demander(quoi, out);
         if let Some(i) = &mut self.inscription {
             i.etape = Etape::Kps(requete);
@@ -1534,7 +1990,10 @@ impl Identite {
                 pseudo: self.pseudo.clone(),
                 compte: self.compte.clone(),
                 enregistrements: std::mem::take(&mut self.enregistrements),
-                coffre: commun.prive().map(conversations_de).unwrap_or_default(),
+                coffre: commun
+                    .jeu(self.soi)
+                    .map(conversations_de)
+                    .unwrap_or_default(),
                 blocages: self.appareil.blocages.clone(),
             };
             let (m, actions) = Conversations::ouvrir(cx, o).map_err(Erreur::Conversations)?;
@@ -1646,6 +2105,10 @@ impl Identite {
         r: Result<Vec<u8>, Erreur>,
         out: &mut Vec<Action>,
     ) {
+        let entree = |i: &Inscription| matches!(i.etape, Etape::Jeton(x) if x == n);
+        if self.inscription.as_ref().is_some_and(entree) {
+            return self.jeton_entree(commun, cx, r, out);
+        }
         if !matches!(self.recherche.as_ref().map(|x| &x.attente), Some(Attente::Jeton(x)) if *x == n)
         {
             return;
@@ -1892,7 +2355,7 @@ impl Identite {
             return Err(Erreur::IdentiteAbsente);
         };
         let f = &a.fiche;
-        if mon_ik(commun)? == f.ik {
+        if mon_ik(commun, self.soi)? == f.ik {
             return Err(Erreur::MemeCompte);
         }
         // Dit avant « déjà demandé » : le contact reste au coffre sous la mention.
@@ -1914,7 +2377,7 @@ impl Identite {
         };
         let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
-        let niveau = commun.prive().and_then(|c| c.premiere.niveau);
+        let niveau = commun.jeu(self.soi).and_then(|c| c.niveau);
         let niveau = niveau.ok_or(Erreur::IdentiteAbsente)?;
         self.envoi = Some(Envoi {
             demande,
@@ -1959,12 +2422,13 @@ impl Identite {
         let jour = e.a.fiche.jour;
         let du_jour =
             |x: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(x, &cle).is_ok_and(|x| x.jour >= jour);
-        let lisible = match (&c.premiere.entree, commun.cle_serveur) {
+        let j = c.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
+        let lisible = match (&j.entree, commun.cle_serveur) {
             (Some(x), Some(cle)) => du_jour(x, cle),
             _ => false,
         };
-        let niveau = c.premiere.niveau.ok_or(Erreur::IdentiteAbsente)?;
-        let code = c.premiere.code.clone();
+        let niveau = j.niveau.ok_or(Erreur::IdentiteAbsente)?;
+        let code = j.code.clone();
         if lisible {
             self.inscription = None;
             self.prendre_kp(commun, cx, out);
@@ -1973,7 +2437,7 @@ impl Identite {
         if let Some(i) = &mut self.inscription {
             (i.niveau, i.code) = (niveau, code);
         }
-        self.trousseau(commun, out)
+        self.trousseau(commun, cx, out)
     }
 
     /// KeyPackage du compte demandé : celui du QR, sinon pris par sa boîte.
@@ -2007,13 +2471,13 @@ impl Identite {
         kp: Vec<u8>,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
-        let ik = mon_ik(commun)?;
+        let ik = mon_ik(commun, self.soi)?;
         let (Some(e), Some(m)) = (&mut self.envoi, &self.conversations) else {
             return Ok(());
         };
         let nous = m.identite();
         let f = &e.a.fiche;
-        let entree_signee = commun.prive().and_then(|c| c.premiere.entree.clone());
+        let entree_signee = commun.jeu(self.soi).and_then(|c| c.entree.clone());
         let entree_signee = entree_signee.ok_or(Erreur::IdentiteAbsente)?;
         let (conversation, welcome) =
             creer_conversation(nous, &kp, &f.ik).map_err(Erreur::Moteur)?;

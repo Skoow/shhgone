@@ -76,7 +76,8 @@ pub enum Evenement {
     Ouvrir {
         demande: u64,
     },
-    /// Refusés (rien ne se passe) : `Heure`, `Fermer`, et pour les conversations `Heure`,
+    /// Refusés (rien ne se passe) : `Heure`, `Fermer`, les identités ajoutées (`CreerIdentite`,
+    /// `OuvrirIdentite`, `De` : pas encore reliées aux discussions ni aux appels), et pour les conversations `Heure`,
     /// `ReseauRevenu`, `ArrierePlan`, `PremierPlan`, `Fermer`, `SignalerAppel`, `Relais`,
     /// `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
     Contacts(contacts::Evenement),
@@ -209,7 +210,13 @@ impl App {
         }
         match e {
             Evenement::Ouvrir { demande } => self.ouvrir(cx, demande, &mut out),
-            Evenement::Contacts(C::Heure | C::Fermer) => {}
+            Evenement::Contacts(
+                C::Heure
+                | C::Fermer
+                | C::CreerIdentite { .. }
+                | C::OuvrirIdentite { .. }
+                | C::De { .. },
+            ) => {}
             Evenement::Contacts(C::Conversations(
                 V::Heure
                 | V::ReseauRevenu

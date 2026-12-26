@@ -7,6 +7,7 @@ use super::{
     Suite, secrets,
 };
 use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
+use crate::coffres::IdIdentite;
 use crate::conversations::{self, Cx, Sortante};
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
@@ -134,8 +135,11 @@ fn authentifier(
 }
 
 /// `s_boite` et la boîte de demandes du compte.
-fn boite(commun: &Commun) -> Result<(Zeroizing<[u8; 32]>, [u8; 16]), Erreur> {
-    let s = commun.prive().and_then(|c| c.premiere.boite.clone());
+fn boite(
+    commun: &Commun,
+    id: Option<IdIdentite>,
+) -> Result<(Zeroizing<[u8; 32]>, [u8; 16]), Erreur> {
+    let s = commun.jeu(id).and_then(|c| c.boite.clone());
     let s = s.ok_or(Erreur::IdentiteAbsente)?;
     let boite = boite_demandes(&s);
     Ok((s, boite))
@@ -232,7 +236,7 @@ impl Identite {
     }
 
     fn lire_lot(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (s, boite) = boite(commun)?;
+        let (s, boite) = boite(commun, self.soi)?;
         let apres = self.demandes.releve.as_ref().and_then(|x| x.apres);
         let n = commun.demander(annuaire::relever(&boite, &s, apres), out);
         if let Some(x) = &mut self.demandes.releve {
@@ -312,17 +316,18 @@ impl Identite {
         let apres = self.demandes.releve.as_ref().and_then(|x| x.apres);
         let (depots, jour) = annuaire::lire_releve(r, apres).map_err(Erreur::Annuaire)?;
         commun.jour = jour;
-        let (cle, _, trousseau) = secrets(commun)?;
-        let (s, boite) = boite(commun)?;
+        let (cle, _, trousseau) = secrets(commun, self.soi)?;
+        let (s, boite) = boite(commun, self.soi)?;
         let cle_serveur = commun.cle_serveur.ok_or(INVALIDE)?;
         let mon_ik = cle.ik();
         let Some(m) = &self.conversations else {
             return Err(Erreur::IdentiteAbsente);
         };
         let c = commun.prive().ok_or(Erreur::IdentiteAbsente)?;
+        let j = c.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
         // Un compte qui nous a bloqués, ou dont la conversation est terminée ou perdue, n'est plus
         // un contact : sa demande est jugée comme une première.
-        let contacts = c.premiere.contacts.iter().map(|x| *x.ik());
+        let contacts = j.contacts.iter().map(|x| *x.ik());
         let contacts: Vec<Ik> = contacts
             .filter(|i| !c.bloque_par.contains(i) && m.en_conversation(i))
             .collect();
@@ -349,7 +354,7 @@ impl Identite {
             };
             let regles = Regles {
                 contacts: &contacts,
-                refuses: &c.premiere.refuses,
+                refuses: &j.refuses,
                 bloques: &c.bloques,
                 vues: &vues,
             };
@@ -378,9 +383,7 @@ impl Identite {
                 continue;
             }
             let valide = |p: &[u8; 32]| {
-                c.premiere
-                    .qr
-                    .as_ref()
+                j.qr.as_ref()
                     .is_some_and(|q| verifier_preuve_qr(q, &dem.ik, p))
             };
             let qr = dem.preuve_qr.as_ref().is_some_and(valide);
@@ -536,7 +539,7 @@ impl Identite {
             Choix::Accepter => {
                 // « Vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage unique.
                 let valide = |p: &[u8; 32]| {
-                    let qr = commun.prive().and_then(|c| c.premiere.qr.as_ref());
+                    let qr = commun.jeu(self.soi).and_then(|c| c.qr.as_ref());
                     qr.is_some_and(|q| verifier_preuve_qr(q, &ik, p))
                 };
                 let verifie = x.preuve.as_ref().is_some_and(valide);
@@ -563,7 +566,7 @@ impl Identite {
         });
         match quoi {
             Ok(quoi) => {
-                let n = commun.ecrire(quoi, out);
+                let n = commun.ecrire(self.soi, quoi, out);
                 self.set_pas(Pas::Coffre(n));
             }
             Err(e) => self.echouer(commun, cx, e, out),
@@ -697,7 +700,10 @@ impl Identite {
         if let Some(Err(e)) = self.moi().map(|moi| moi.garder_key_packages(&refs)) {
             return self.finir_decision(commun, cx, Err(Erreur::Moteur(e)), out);
         }
-        let quoi = annuaire::poser_key_packages(&self.appareil.kps, 0);
+        let quoi = match self.poser_key_packages(commun) {
+            Ok(quoi) => quoi,
+            Err(e) => return self.finir_decision(commun, cx, Err(e), out),
+        };
         let n = commun.demander(quoi, out);
         self.set_pas(Pas::Publication(n));
     }
@@ -759,7 +765,7 @@ impl Identite {
         let Some(n) = self.demandes.decision.as_ref().map(|d| d.n) else {
             return;
         };
-        match boite(commun) {
+        match boite(commun, self.soi) {
             Ok((s, boite)) => {
                 let requete = commun.demander(annuaire::acquitter(&boite, &s, &[n]), out);
                 self.set_pas(Pas::Accuse(requete));

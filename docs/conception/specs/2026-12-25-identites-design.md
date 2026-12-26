@@ -2,7 +2,7 @@
 
 Décisions du propriétaire : D42-139 à D42-146, D42-150, D42-156, D42-157 (`2026-12-24-messagerie-decisions-design.md`, « DEC »,
 §6, §7, §9). Base : `2026-12-14-messagerie-design.md` (« MSG »), `2026-11-22-compte-passkey-design.md` (« compte »). **Codé : étapes 1
-et 2 du §10 (26 décembre).** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
+à 4 du §10, et le début de la 5 (26 décembre).** Les choix **proposés** qui touchent une décision écrite sont réunis au §13 : ils sont à valider avant l'étape qui en
 dépend. Apps seulement : le site ne montre pas les identités ; il doit les garder (§3) et les effacer avec le compte (§6).
 
 ## 1. Ce que ça fait
@@ -132,6 +132,10 @@ your app with APNs », lue le 25 décembre). Écrit en face des boîtes de deux 
 ce n'est pas réglé, une identité ajoutée n'inscrit **aucune** boîte : tout lui arrive à l'ouverture de l'app.
 
 ## 5. Blocage de toutes les identités
+**À reprendre avant l'étape 6** : le 26 décembre, le propriétaire a rappelé qu'aucun lien ne doit exister entre les identités
+(conversations, fichiers, contacts, bloqués…). Ce chapitre en crée un, qui se devine (§5.4). Question posée : garder le blocage
+de toute la personne, ou une liste de bloqués par identité, sans effet sur les autres.
+
 ### 5.1 Qui reconnaît, et avec quoi
 Bruno a bloqué Alice. Les autres identités d'Alice doivent être arrêtées sans que Bruno apprenne lesquelles sont elle. D42-156
 confie la reconnaissance au téléphone de Bruno et propose une piste : une étiquette par destinataire.
@@ -232,9 +236,16 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
   blocage comprises, réserve de jetons, clé de l'annuaire, jour du serveur, numéros des requêtes et écritures ; et les identités.
   Prévu d'abord dans `App` même : là où il est, ni recopie du coffre ni actions de plus entre deux machines (étape 4).
 - **`Identite`** (dans `contacts.rs`) : annuaire, recherches, demandes et `Conversations`, **un jeu par identité**, comme
-  `Transport` ; à l'étape 5, ses `Ecriture` nomment l'identité. Une écriture vers une identité disparue est refusée.
+  `Transport` ; ses `Ecriture` nomment l'identité. Une écriture vers une identité disparue est refusée.
 - **`Appels`** : un seul pour l'app (jamais de double appel) ; un correspondant se désigne par (identité, `IK`).
-- Chaque événement et action de l'app porte l'`id` de l'identité ; numéros de connexion propres à chacune (étape 5).
+- Chaque événement et action d'une identité ajoutée porte son `id` (`De`) ; coffre, jetons et réveil n'en portent pas. Ses
+  requêtes partent par un client HTTP à elle, sans connexion ni ticket TLS partagés avec les autres.
+- **Création** : au coffre d'abord, puis au serveur. Réponse perdue : l'identité reste au coffre et la création reprend à
+  l'ouverture suivante. Refus du serveur (pseudo pris…) : elle quitte le coffre. **Limite** : si l'app s'arrête après une requête
+  perdue, le jeton du jour est perdu avec elle ; la création attend le lendemain.
+- **Jeton « identité »** : pris avec la réserve du jour, qu'il serve ou non. Pris par un autre appareil du compte : la réserve
+  est redemandée sans lui.
+- `App` refuse encore ces événements : discussions et appels ne sont pas reliés aux identités ajoutées (suite de l'étape 5).
 
 ## 9. Ce que le serveur voit (remplace la ligne « Identités » de DEC §11 ; un test par ligne)
 | Donnée | Le serveur voit | Il ne voit pas |
@@ -258,7 +269,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** (fait le 26 décembre) : coffre et réserve séparés de ce qui est propre à une identité (§8). Tous les
    tests existants passent, sans une ligne changée.
-5. **Moteur, identités** : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
+5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; le reste à faire) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
    valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé

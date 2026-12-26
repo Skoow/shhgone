@@ -17,6 +17,9 @@ pub const JOUR: u32 = 22_300;
 /// Jour de l'appareil au départ.
 pub const AUJ: u32 = 20_800;
 pub const ENTREE: &str = "PUT directory/entry";
+pub const CREER: &str = "POST identities";
+pub const REECRIRE: &str = "PUT identities";
+pub const KPS_IDENTITE: &str = "POST identities/keypackages";
 pub const KPS: &str = "POST directory/keypackages";
 pub const CLE: &str = "GET directory/key";
 pub const CLES_JETONS: &str = "GET directory/token-keys";
@@ -102,6 +105,14 @@ pub struct Serveur {
     pub depenses: BTreeSet<Vec<u8>>,
     /// Demandes de jetons reçues : recherche, demande.
     pub emis: [usize; 2],
+    /// Un seul jeton « identité » par compte et par jour, comme le vrai serveur ; et les comptes qui
+    /// l'ont pris.
+    pub identite_unique: bool,
+    pub identites_emises: BTreeSet<String>,
+    /// Fin des identités ajoutées (secondes ; 0 : fixe), par pseudo.
+    pub ajoutees: BTreeMap<String, u64>,
+    /// La prochaine création est faite, sa réponse perdue.
+    pub creation_perdue: bool,
     pub fenetres: BTreeMap<[u8; 16], Fenetre>,
     /// Routes vues avec la session.
     pub sessions: BTreeSet<String>,
@@ -146,6 +157,10 @@ impl Serveur {
             jetons_faux: false,
             depenses: BTreeSet::new(),
             emis: [0; 2],
+            identite_unique: false,
+            identites_emises: BTreeSet::new(),
+            ajoutees: BTreeMap::new(),
+            creation_perdue: false,
             fenetres: BTreeMap::new(),
             sessions: BTreeSet::new(),
             substitut: None,
@@ -204,39 +219,59 @@ impl Serveur {
             (Methode::Put, "directory/entry") => {
                 assert!(r.session);
                 assert_eq!(j["pseudo"], pseudo);
-                assert_eq!(oct("s_boite").len(), 32);
-                let jour = (self.maintenant / JOUR_MS) as u32;
-                let signe = self.autre_pseudo.unwrap_or(pseudo);
-                let mut e = vec![signe.len() as u8];
-                e.extend_from_slice(signe.as_bytes());
-                e.extend_from_slice(&oct("ik"));
-                e.extend_from_slice(&jour.to_be_bytes());
-                let enonce = [b"shhgone/v1/annuaire", &e[..]].concat();
-                e.extend_from_slice(
-                    &self
-                        .faussaire
-                        .as_ref()
-                        .unwrap_or(&self.cle)
-                        .sign(&enonce)
-                        .to_bytes(),
-                );
-                let avant = self.fiches.get(pseudo);
-                let f = Fiche {
-                    ik: oct("ik"),
-                    cle: oct("cle_demandes"),
-                    cert: oct("cert_cle"),
-                    boite: boite_demandes(&oct("s_boite").try_into().unwrap()),
-                    jour_cle: j["jour_cle"].as_u64().unwrap(),
-                    niveau: j["niveau"].as_str().unwrap().to_owned(),
-                    code: j["code"].as_str().map(str::to_owned),
-                    kps: avant.map(|f| f.kps.clone()).unwrap_or_default(),
-                    dernier: avant.map_or(0, |f| f.dernier),
-                };
-                self.fiches.insert(pseudo.to_owned(), f);
+                let mut e = self.ecrire(&j);
                 if let Some(p) = &mut self.premiere {
                     e = p.get_or_insert(e).clone();
                 }
                 json!({ "entree": b64u(&e) })
+            }
+            (Methode::Post, "identities") => {
+                assert!(!r.session);
+                let (e, jours) = (&j["ecriture"], j["duree"].as_u64().unwrap());
+                let nom = e["pseudo"].as_str().unwrap().to_owned();
+                let ik = unb64u(e["ik"].as_str().unwrap()).unwrap();
+                match self.fiches.get(&nom).map(|f| f.ik == ik) {
+                    Some(true) => {}
+                    Some(false) => return Some(rendre(409, json!({ "error": "pseudo_pris" }))),
+                    None if !self.depenser(&oct("jeton")) => {
+                        return Some(rendre(403, json!({ "error": "jeton" })));
+                    }
+                    None => {
+                        let fin = (jours > 0).then(|| self.maintenant / 1000 + jours * 86_400);
+                        self.ajoutees.insert(nom.clone(), fin.unwrap_or(0));
+                    }
+                }
+                let entree = self.ecrire(e);
+                if std::mem::take(&mut self.creation_perdue) {
+                    return None;
+                }
+                let mut v = json!({ "entree": b64u(&entree) });
+                if self.ajoutees[&nom] > 0 {
+                    v["fin"] = self.ajoutees[&nom].into();
+                }
+                v
+            }
+            (Methode::Put, "identities") => {
+                assert!(!r.session);
+                let e = &j["ecriture"];
+                let nom = e["pseudo"].as_str().unwrap();
+                if !self.ajoutees.contains_key(nom) {
+                    return Some(rendre(404, json!({ "error": "not_found" })));
+                }
+                let neuve = b64u(&self.fiches[nom].cle) != e["cle_demandes"].as_str().unwrap();
+                if neuve && !self.depenser(&oct("jeton")) {
+                    return Some(rendre(403, json!({ "error": "jeton" })));
+                }
+                json!({ "entree": b64u(&self.ecrire(e)) })
+            }
+            (Methode::Post, "identities/keypackages") => {
+                assert!(!r.session);
+                let boite = boite_demandes(&oct("s_boite").try_into().unwrap());
+                let f = self.fiches.values_mut().find(|f| f.boite == boite).unwrap();
+                let l = j["kps"].as_array().unwrap().iter();
+                f.kps = l.map(|k| unb64u(k.as_str().unwrap()).unwrap()).collect();
+                f.dernier = j["dernier_recours"].as_u64().unwrap();
+                json!({})
             }
             (Methode::Post, "directory/keypackages") => {
                 assert!(r.session);
@@ -270,9 +305,14 @@ impl Serveur {
             }
             (Methode::Post, "directory/tokens") => {
                 assert!(r.session);
-                let mut signer = |cle: &str, i: usize| -> Vec<String> {
-                    let l = j[cle].as_array().unwrap();
-                    self.emis[i] += l.len();
+                let identite = j["identite"].as_array().map_or(0, Vec::len);
+                let prise = identite > 0 && !self.identites_emises.insert(pseudo.to_owned());
+                if prise && self.identite_unique {
+                    return Some(rendre(429, json!({ "error": "limite" })));
+                }
+                let signer = |cle: &str, compte: &mut usize| -> Vec<String> {
+                    let l = j[cle].as_array().cloned().unwrap_or_default();
+                    *compte += l.len();
                     let une = |d: &Value| {
                         let d = unb64u(d.as_str().unwrap()).unwrap();
                         let m = BlindMessage(d[3..].to_vec());
@@ -282,7 +322,11 @@ impl Serveur {
                     };
                     l.iter().map(une).collect()
                 };
-                json!({ "recherche": signer("recherche", 0), "demande": signer("demande", 1) })
+                json!({
+                    "recherche": signer("recherche", &mut self.emis[0]),
+                    "demande": signer("demande", &mut self.emis[1]),
+                    "identite": signer("identite", &mut 0),
+                })
             }
             (Methode::Post, "directory/window") => {
                 assert!(!r.session);
@@ -417,6 +461,42 @@ impl Serveur {
             _ => panic!("requête inattendue : {nom}"),
         };
         Some(rendre(200, v))
+    }
+
+    /// Fiche écrite (`PUT /entry`, identités ajoutées) ; rend l'entrée signée.
+    fn ecrire(&mut self, j: &Value) -> Vec<u8> {
+        let pseudo = j["pseudo"].as_str().unwrap();
+        let oct = |c: &str| unb64u(j[c].as_str().unwrap()).unwrap();
+        assert_eq!(oct("s_boite").len(), 32);
+        let jour = (self.maintenant / JOUR_MS) as u32;
+        let signe = self.autre_pseudo.unwrap_or(pseudo);
+        let mut e = vec![signe.len() as u8];
+        e.extend_from_slice(signe.as_bytes());
+        e.extend_from_slice(&oct("ik"));
+        e.extend_from_slice(&jour.to_be_bytes());
+        let enonce = [b"shhgone/v1/annuaire", &e[..]].concat();
+        e.extend_from_slice(
+            &self
+                .faussaire
+                .as_ref()
+                .unwrap_or(&self.cle)
+                .sign(&enonce)
+                .to_bytes(),
+        );
+        let avant = self.fiches.get(pseudo);
+        let f = Fiche {
+            ik: oct("ik"),
+            cle: oct("cle_demandes"),
+            cert: oct("cert_cle"),
+            boite: boite_demandes(&oct("s_boite").try_into().unwrap()),
+            jour_cle: j["jour_cle"].as_u64().unwrap(),
+            niveau: j["niveau"].as_str().unwrap().to_owned(),
+            code: j["code"].as_str().map(str::to_owned),
+            kps: avant.map(|f| f.kps.clone()).unwrap_or_default(),
+            dernier: avant.map_or(0, |f| f.dernier),
+        };
+        self.fiches.insert(pseudo.to_owned(), f);
+        e
     }
 
     /// Jeton valable (clé du jour, émetteur du site) jamais dépensé.

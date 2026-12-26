@@ -8,6 +8,7 @@
 //!   demandes est publique).
 //! - Session (`Requete::session`, en-tête donné par l'app) : seulement `PUT /entry`,
 //!   `POST /keypackages` et `POST /tokens`. Tout le reste part **sans** session.
+//! - Identités ajoutées (`identities`) : toujours sans session, preuve `s_boite` dans le corps.
 //! - Jeton (`Requete::jeton`) : `Authorization: PrivateToken token=<base64url>`.
 //! - Jour du serveur : en-tête `Date` de la réponse, que l'app donne en millisecondes depuis 1970
 //!   (`Reponse::date_ms`), jamais l'horloge de l'appareil.
@@ -80,6 +81,8 @@ pub enum Niveau {
 pub enum Sorte {
     Recherche,
     Demande,
+    /// Création d'une identité ajoutée.
+    Identite,
 }
 
 /// De quoi trouver la clé et sceller une demande pour un compte (`jour_cle` : jour de création de
@@ -161,8 +164,7 @@ pub fn cle_annuaire() -> Requete {
     requete(Methode::Get, "directory/key".into(), false, None)
 }
 
-/// Entrée du compte (session) : [`lire_entree`].
-pub fn ecrire_entree(e: &Ecriture) -> Requete {
+fn ecriture(e: &Ecriture) -> Value {
     let mut corps = json!({
         "pseudo": e.pseudo,
         "ik": b64u(e.ik),
@@ -179,7 +181,38 @@ pub fn ecrire_entree(e: &Ecriture) -> Requete {
     if let Some(code) = e.code {
         corps["code"] = code.into();
     }
+    corps
+}
+
+/// Entrée du compte (session) : [`lire_entree`].
+pub fn ecrire_entree(e: &Ecriture) -> Requete {
+    let corps = ecriture(e);
     requete(Methode::Put, "directory/entry".into(), true, Some(corps))
+}
+
+/// Crée une identité ajoutée (jeton « identité » ; vide : la même, dont la réponse s'est perdue) ;
+/// `jours` : 0 (fixe), 1, 7 ou 30 ; [`lire_creation`].
+pub fn creer_identite(e: &Ecriture, jours: u32, jeton: &[u8]) -> Requete {
+    let corps = json!({ "ecriture": ecriture(e), "duree": jours, "jeton": b64u(jeton) });
+    requete(Methode::Post, "identities".into(), false, Some(corps))
+}
+
+/// Réécrit l'entrée d'une identité ajoutée ; `jeton` (de demande) si la clé de demandes est neuve ;
+/// [`lire_entree`].
+pub fn ecrire_identite(e: &Ecriture, jeton: &[u8]) -> Requete {
+    let corps = json!({ "ecriture": ecriture(e), "jeton": b64u(jeton) });
+    requete(Methode::Put, "identities".into(), false, Some(corps))
+}
+
+/// Comme [`poser_key_packages`], pour l'identité ajoutée de `s_boite`.
+pub fn poser_key_packages_identite(s_boite: &[u8; 32], kps: &[Vec<u8>], dernier: u32) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "kps": liste(kps), "dernier_recours": dernier });
+    requete(
+        Methode::Post,
+        "identities/keypackages".into(),
+        false,
+        Some(corps),
+    )
 }
 
 /// Remplace les KeyPackages publiés du compte (session) ; `dernier` : rang de celui de dernier
@@ -200,8 +233,11 @@ pub fn cles_jetons() -> Requete {
 }
 
 /// Signatures aveugles (session) des demandes de jetons : [`lire_jetons`].
-pub fn emettre_jetons(recherche: &[Vec<u8>], demande: &[Vec<u8>]) -> Requete {
-    let corps = json!({ "recherche": liste(recherche), "demande": liste(demande) });
+pub fn emettre_jetons([recherche, demande, identite]: &[Vec<Vec<u8>>; 3]) -> Requete {
+    let mut corps = json!({ "recherche": liste(recherche), "demande": liste(demande) });
+    if !identite.is_empty() {
+        corps["identite"] = liste(identite).into();
+    }
     requete(Methode::Post, "directory/tokens".into(), true, Some(corps))
 }
 
@@ -321,6 +357,16 @@ pub fn lire_entree(r: &Reponse) -> Resultat<(Vec<u8>, u32)> {
     Ok((dec(objet(r)?.get("entree"))?, jour_de(r)?))
 }
 
+/// L'entrée signée, le jour du serveur, et la fin (ms depuis 1970) d'une jetable.
+pub fn lire_creation(r: &Reponse) -> Resultat<(Vec<u8>, u32, Option<u64>)> {
+    let (entree, jour) = lire_entree(r)?;
+    let fin = objet(r)?.get("fin").map(|v| {
+        let ms = v.as_u64().and_then(|s| s.checked_mul(1000));
+        ms.filter(|ms| *ms <= ENTIER_MAX).ok_or(INVALIDE)
+    });
+    Ok((entree, jour, fin.transpose()?))
+}
+
 /// Réponse sans contenu utile : un objet JSON tout de même.
 pub fn lire_rien(r: &Reponse) -> Resultat<()> {
     objet(r).map(|_| ())
@@ -376,6 +422,7 @@ pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
             sorte: match texte("sorte")? {
                 "recherche" => Sorte::Recherche,
                 "demande" => Sorte::Demande,
+                "identite" => Sorte::Identite,
                 _ => return Ok(None),
             },
             jour: jour_iso(texte("jour")?).ok_or(INVALIDE)?,
@@ -387,22 +434,20 @@ pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
     Ok((emetteur.to_owned(), cles?))
 }
 
-/// Signatures aveugles de `recherche` puis `demande` demandes, dans l'ordre : (recherche,
-/// demande).
-pub fn lire_jetons(
-    r: &Reponse,
-    recherche: usize,
-    demande: usize,
-) -> Resultat<(Signatures, Signatures)> {
+/// Signatures aveugles des demandes de jetons, dans l'ordre : `n` de recherche, de demande et
+/// d'identité.
+pub fn lire_jetons(r: &Reponse, n: [usize; 3]) -> Resultat<[Signatures; 3]> {
     let o = objet(r)?;
-    let lire = |cle: &str, n: usize| {
-        let l = o.get(cle).and_then(Value::as_array).ok_or(INVALIDE)?;
-        if l.len() != n {
-            return Err(INVALIDE);
-        }
-        l.iter().map(|v| dec(Some(v))).collect::<Resultat<Vec<_>>>()
+    let lire = |cle: &str, n: usize| match o.get(cle).and_then(Value::as_array) {
+        Some(l) if l.len() == n => l.iter().map(|v| dec(Some(v))).collect(),
+        None if n == 0 && cle == "identite" => Ok(Vec::new()),
+        _ => Err(INVALIDE),
     };
-    Ok((lire("recherche", recherche)?, lire("demande", demande)?))
+    Ok([
+        lire("recherche", n[0])?,
+        lire("demande", n[1])?,
+        lire("identite", n[2])?,
+    ])
 }
 
 pub fn lire_fenetre(r: &Reponse) -> Resultat<[u8; 16]> {

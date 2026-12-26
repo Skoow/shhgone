@@ -518,11 +518,13 @@ pub enum Duree {
     Jetable { fin: u64 },
 }
 
+/// Nom d'une identité ajoutée : au hasard, propre au coffre, jamais envoyé.
+pub type IdIdentite = [u8; 8];
+
 /// Identité ajoutée au compte (conception des identités §3) : une fixe et deux jetables au plus.
 #[derive(Clone)]
 pub struct Ajoutee {
-    /// Au hasard, propre au coffre, jamais envoyé.
-    pub id: [u8; 8],
+    pub id: IdIdentite,
     pub duree: Duree,
     pub pseudo: String,
     pub nom: String,
@@ -771,7 +773,7 @@ impl Ajoutee {
 }
 
 /// `id` uniques, une fixe et deux jetables au plus, `fin` lisible par le site sans perte.
-fn ajoutees(l: &[Ajoutee]) -> bool {
+pub(crate) fn ajoutees(l: &[Ajoutee]) -> bool {
     let fixes = l.iter().filter(|a| a.duree == Duree::Fixe).count();
     fixes <= 1
         && l.len() - fixes <= 2
@@ -780,6 +782,27 @@ fn ajoutees(l: &[Ajoutee]) -> bool {
 }
 
 impl Prive {
+    /// Jeu de l'identité ajoutée `id` ; aucune : la première. Rien : elle n'est plus au coffre.
+    pub fn jeu(&self, id: Option<IdIdentite>) -> Option<&Jeu> {
+        match id {
+            None => Some(&self.premiere),
+            Some(id) => self.ajoutee(id).map(|a| &a.jeu),
+        }
+    }
+
+    pub fn jeu_mut(&mut self, id: Option<IdIdentite>) -> Option<&mut Jeu> {
+        match id {
+            None => Some(&mut self.premiere),
+            Some(id) => (self.identites.iter_mut())
+                .find(|a| a.id == id)
+                .map(|a| &mut a.jeu),
+        }
+    }
+
+    pub fn ajoutee(&self, id: IdIdentite) -> Option<&Ajoutee> {
+        self.identites.iter().find(|a| a.id == id)
+    }
+
     /// Lecture stricte ; les champs inconnus de la racine sont gardés, comme sur le site.
     pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
         let o = racine(json)?;

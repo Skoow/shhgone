@@ -1,9 +1,9 @@
 //! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé
 //! de l'annuaire, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
 //! jeton, note le numéro, et reçoit la fin ([`Fini`]) quand l'événement en cours est traité.
-use super::{Action, Ecriture, Erreur, INVALIDE, Recue};
+use super::{Action, Ecriture, Erreur, INVALIDE, JOUR_MS, Recue};
 use crate::annuaire::{self, Reponse as ReponseHttp, Requete, Sorte};
-use crate::coffres::{self, ErreurEcriture, Prive};
+use crate::coffres::{self, ErreurEcriture, IdIdentite, Jeu, Prive};
 use crate::conversations::Cx;
 use crate::garde::Secret;
 use serde_json::{Value, json};
@@ -15,8 +15,9 @@ use zeroize::Zeroizing;
 
 /// Réserve pleine de jetons, recherche puis demande : 2 fenêtres de recherche, 2 demandes entières
 /// (KeyPackage, boîte, dépôt). Gardée sur l'appareil : une ouverture ne demande que ce qui manque
-/// (le serveur en émet 100 et 150 par compte et par jour).
-const PLEIN: [usize; 2] = [2, 6];
+/// (le serveur en émet 100 et 150 par compte et par jour). Puis un jeton « identité » par jour, pris
+/// qu'il serve ou non : la demande ne dit pas qui crée une identité.
+const PLEIN: [usize; 3] = [2, 6, 1];
 /// Attente avant de regarnir la réserve après une dépense : 1 min, plus jusqu'à 4 min 22 s tirées
 /// au hasard, pour que l'émission ne suive pas la dépense.
 const REGARNIR_MS: u64 = 60_000;
@@ -48,12 +49,22 @@ enum Attente {
 /// Demandes de jetons parties : de quoi finir les jetons à la réponse.
 struct Lot {
     emetteur: String,
-    /// Recherche, demande.
-    sortes: [Demandes; 2],
+    /// Recherche, demande, identité.
+    sortes: [Demandes; 3],
 }
 
 /// Clé du jour d'une sorte de jetons, et états des demandes faites sous elle.
 type Demandes = (Vec<u8>, Vec<Zeroizing<Vec<u8>>>);
+
+#[derive(Default)]
+struct Reserve {
+    /// Recherche, demande, identité.
+    jetons: [Vec<Vec<u8>>; 3],
+    /// Jour (du serveur) des clés qui les ont signés.
+    jour: u32,
+    /// Jeton « identité » de ce jour déjà pris, ici ou par un autre appareil du compte.
+    identite_prise: bool,
+}
 
 pub(super) struct Commun {
     coffre: coffres::Coffre<Prive>,
@@ -63,10 +74,7 @@ pub(super) struct Commun {
     numero: u64,
     pub finis: VecDeque<Fini>,
     hote: String,
-    /// Réserves de jetons : recherche, demande.
-    jetons: [Vec<Vec<u8>>; 2],
-    /// Jour (du serveur) des clés qui ont signé la réserve.
-    jour_jetons: u32,
+    reserve: Reserve,
     /// La réserve gardée n'est plus celle-ci.
     a_garder: bool,
     /// Échéance du prochain remplissage de la réserve.
@@ -78,7 +86,6 @@ pub(super) struct Commun {
 
 impl Commun {
     pub fn ouvrir(coffre: coffres::Coffre<Prive>, hote: String, jetons: Option<Secret>) -> Self {
-        let (jetons, jour_jetons) = jetons.and_then(lire_reserve).unwrap_or_default();
         Self {
             coffre,
             cle_serveur: None,
@@ -86,8 +93,7 @@ impl Commun {
             numero: 0,
             finis: VecDeque::new(),
             hote,
-            jetons,
-            jour_jetons,
+            reserve: jetons.and_then(lire_reserve).unwrap_or_default(),
             a_garder: false,
             regarnir: None,
             besoins: VecDeque::new(),
@@ -101,6 +107,12 @@ impl Commun {
         self.numero
     }
 
+    /// Heure (ms) des identités jetables : celle de l'appareil, ou le jour du serveur s'il est plus
+    /// avancé.
+    pub fn maintenant(&self, cx: &Cx) -> u64 {
+        cx.maintenant.max(u64::from(self.jour) * JOUR_MS)
+    }
+
     pub fn demander(&mut self, quoi: Requete, out: &mut Vec<Action>) -> u64 {
         let requete = self.suivant();
         out.push(Action::Requete { requete, quoi });
@@ -110,7 +122,7 @@ impl Commun {
     /// « Se déconnecter » : coffre fermé, jetons lâchés.
     pub fn fermer(&mut self, out: &mut Vec<Action>) {
         self.au_coffre(coffres::Evenement::Fermer, out);
-        self.jetons = [Vec::new(), Vec::new()];
+        self.reserve = Reserve::default();
         self.besoins.clear();
         (self.en_cours, self.regarnir) = (None, None);
     }
@@ -119,6 +131,11 @@ impl Commun {
 
     pub fn prive(&self) -> Option<&Prive> {
         self.coffre.valeur()
+    }
+
+    /// Jeu de l'identité `id` (aucune : la première), s'il est au coffre.
+    pub fn jeu(&self, id: Option<IdIdentite>) -> Option<&Jeu> {
+        self.prive()?.jeu(id)
     }
 
     pub fn version(&self) -> u64 {
@@ -147,11 +164,12 @@ impl Commun {
         demande
     }
 
-    pub fn ecrire(&mut self, quoi: Ecriture, out: &mut Vec<Action>) -> u64 {
+    /// Écriture pour l'identité `id`, refusée si elle n'est plus au coffre.
+    pub fn ecrire(&mut self, id: Option<IdIdentite>, quoi: Ecriture, out: &mut Vec<Action>) -> u64 {
         let demande = self.suivant();
         let e = coffres::Evenement::Ecrire {
             demande,
-            modification: Box::new(move |p| quoi.appliquer(p)),
+            modification: Box::new(move |p| quoi.appliquer(p, id)),
         };
         self.au_coffre(e, out);
         demande
@@ -178,12 +196,39 @@ impl Commun {
 
     /// Réserve d'une sorte jetée ; la réserve gardée suit à la prochaine écriture.
     pub fn jeter(&mut self, s: Sorte) {
-        self.a_garder |= !self.reserve(s).is_empty();
-        self.reserve(s).clear();
+        self.a_garder |= !self.de_sorte(s).is_empty();
+        self.de_sorte(s).clear();
     }
 
-    fn reserve(&mut self, s: Sorte) -> &mut Vec<Vec<u8>> {
-        &mut self.jetons[usize::from(s == Sorte::Demande)]
+    /// Jeton « identité » d'aujourd'hui déjà dépensé.
+    pub fn sans_identite(&self, cx: &Cx) -> bool {
+        let r = &self.reserve;
+        let du_jour = u64::from(r.jour) >= self.maintenant(cx) / JOUR_MS;
+        du_jour && r.identite_prise && r.jetons[2].is_empty()
+    }
+
+    /// Jeton « identité » que le serveur n'a pas dépensé (création refusée).
+    pub fn rendre_identite(&mut self, jeton: Vec<u8>) {
+        self.reserve.jetons[2].push(jeton);
+        self.a_garder = true;
+    }
+
+    fn de_sorte(&mut self, s: Sorte) -> &mut Vec<Vec<u8>> {
+        &mut self.reserve.jetons[s as usize]
+    }
+
+    /// Jetons à demander, par sorte.
+    fn manque(&self) -> [usize; 3] {
+        let mut n = [0, 1, 2].map(|i| PLEIN[i].saturating_sub(self.reserve.jetons[i].len()));
+        if self.reserve.identite_prise {
+            n[2] = 0;
+        }
+        n
+    }
+
+    /// `requete` est à la réserve commune, pas à une identité.
+    pub fn attend(&self, requete: u64) -> bool {
+        matches!(&self.en_cours, Some((_, Attente::Cle(n) | Attente::ClesJetons(n) | Attente::Emission(n, _))) if *n == requete)
     }
 
     fn besoin(&mut self, cx: &Cx, b: Besoin, out: &mut Vec<Action>) {
@@ -213,6 +258,15 @@ impl Commun {
         }
     }
 
+    /// Jour neuf : la réserve d'avant est jetée.
+    fn tourner(&mut self, jour: u32) {
+        self.a_garder |= self.reserve.jetons.iter().any(|l| !l.is_empty());
+        self.reserve = Reserve {
+            jour,
+            ..Reserve::default()
+        };
+    }
+
     /// Le besoin en cours, avec ce qui est là : un jeton, sinon un lot de jetons demandé d'abord.
     fn avancer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         let Some((besoin, _)) = self.en_cours else {
@@ -220,23 +274,23 @@ impl Commun {
         };
         // Jetons d'un jour passé, au jour du serveur (il n'accepte que les clés du jour et de la
         // veille) : l'horloge de l'appareil n'est pas crue.
-        if self.jour_jetons < self.jour {
-            self.jeter(Sorte::Recherche);
-            self.jeter(Sorte::Demande);
+        if self.reserve.jour < self.jour {
+            self.tourner(self.jour);
         }
         let sorte = match besoin {
             Besoin::Jeton(_, s) => s,
-            Besoin::Regarnir if (0..2).any(|i| self.jetons[i].len() < PLEIN[i]) => {
-                return self.remplir(out);
-            }
+            Besoin::Regarnir if self.manque() != [0; 3] => return self.remplir(out),
             Besoin::Regarnir if self.a_garder => return self.garder_jetons(None, out),
             Besoin::Regarnir => return self.finir(cx, Ok(Vec::new()), out),
         };
         // Réserve vide : repli, des jetons émis juste avant la dépense.
-        if self.reserve(sorte).is_empty() {
+        if self.de_sorte(sorte).is_empty() {
+            if self.manque()[sorte as usize] == 0 {
+                return self.finir(cx, Err(Erreur::SansJeton), out);
+            }
             return self.remplir(out);
         }
-        let jeton = self.reserve(sorte).remove(0);
+        let jeton = self.de_sorte(sorte).remove(0);
         if self.regarnir.is_none() {
             let a = cx.t + REGARNIR_MS + u64::from(cx.alea) * 4;
             self.regarnir = Some(a);
@@ -249,8 +303,11 @@ impl Commun {
     /// Réserve gardée à la place de la précédente ; le besoin en cours attend la réponse.
     fn garder_jetons(&mut self, jeton: Option<Vec<u8>>, out: &mut Vec<Action>) {
         let b64 = |l: &Vec<Vec<u8>>| l.iter().map(|j| b64u(j)).collect::<Vec<_>>();
-        let [r, d] = &self.jetons;
-        let v = json!({ "jour": self.jour_jetons, "recherche": b64(r), "demande": b64(d) });
+        let [r, d, i] = &self.reserve.jetons;
+        let mut v = json!({ "jour": self.reserve.jour, "recherche": b64(r), "demande": b64(d) });
+        if self.reserve.identite_prise {
+            v["identite"] = b64(i).into();
+        }
         let ecriture = self.suivant();
         self.a_garder = false;
         out.push(Action::Jetons {
@@ -306,6 +363,14 @@ impl Commun {
             return false;
         }
         let attente = std::mem::replace(a, Attente::Rien);
+        // Jeton « identité » du jour déjà pris par un autre appareil : le lot est redemandé sans lui.
+        if matches!(&attente, Attente::Emission(_, lot) if !lot.sortes[2].1.is_empty())
+            && r.is_some_and(|r| r.statut == 429)
+        {
+            self.reserve.identite_prise = true;
+            self.avancer(cx, out);
+            return true;
+        }
         let suite = match r {
             None => Err(Erreur::Reseau),
             Some(r) => self.recue(cx, attente, &r.http(), out),
@@ -342,15 +407,17 @@ impl Commun {
                 if auj < self.jour {
                     return Err(INVALIDE);
                 }
-                if auj != self.jour_jetons {
-                    self.jeter(Sorte::Recherche);
-                    self.jeter(Sorte::Demande);
-                    self.jour_jetons = auj;
+                if auj != self.reserve.jour {
+                    self.tourner(auj);
                 }
-                let mut requetes = [Vec::new(), Vec::new()];
-                let mut sortes = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
-                for (i, s) in [Sorte::Recherche, Sorte::Demande].into_iter().enumerate() {
-                    let n = PLEIN[i].saturating_sub(self.jetons[i].len());
+                let mut requetes = [const { Vec::new() }; 3];
+                let mut sortes: [Demandes; 3] = Default::default();
+                let manque = self.manque();
+                for (i, s) in [Sorte::Recherche, Sorte::Demande, Sorte::Identite]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let n = manque[i];
                     if n == 0 {
                         continue;
                     }
@@ -365,17 +432,16 @@ impl Commun {
                     }
                     sortes[i].0 = c.spki.clone();
                 }
-                let quoi = annuaire::emettre_jetons(&requetes[0], &requetes[1]);
+                let quoi = annuaire::emettre_jetons(&requetes);
                 let lot = Lot { emetteur, sortes };
                 let n = self.demander(quoi, out);
                 self.attendre(Attente::Emission(n, lot));
             }
             Attente::Emission(_, lot) => {
-                let [r0, r1] = &lot.sortes;
-                let (s0, s1) =
-                    annuaire::lire_jetons(r, r0.1.len(), r1.1.len()).map_err(Erreur::Annuaire)?;
-                let mut finis = [Vec::new(), Vec::new()];
-                for (i, signatures) in [s0, s1].iter().enumerate() {
+                let n = [0, 1, 2].map(|i| lot.sortes[i].1.len());
+                let lus = annuaire::lire_jetons(r, n).map_err(Erreur::Annuaire)?;
+                let mut finis = [const { Vec::new() }; 3];
+                for (i, signatures) in lus.iter().enumerate() {
                     let (spki, etats) = &lot.sortes[i];
                     for (etat, sig) in etats.iter().zip(signatures) {
                         let j = jetons::finaliser(spki, &lot.emetteur, etat, sig);
@@ -383,8 +449,9 @@ impl Commun {
                     }
                 }
                 for (i, l) in finis.into_iter().enumerate() {
-                    self.jetons[i].extend(l);
+                    self.reserve.jetons[i].extend(l);
                 }
+                self.reserve.identite_prise |= n[2] > 0;
                 self.a_garder = true;
                 self.avancer(cx, out);
             }
@@ -393,11 +460,12 @@ impl Commun {
     }
 }
 
-/// Réserve gardée : `{ jour, recherche, demande }`, jetons en base64url ; autre forme : rien.
-fn lire_reserve(octets: Secret) -> Option<([Vec<Vec<u8>>; 2], u32)> {
+/// Réserve gardée : `{ jour, recherche, demande, identite? }`, jetons en base64url (`identite` :
+/// celui du jour est pris, vide s'il a servi) ; autre forme : rien.
+fn lire_reserve(octets: Secret) -> Option<Reserve> {
     let v = serde_json::from_slice::<Value>(&octets).ok()?;
-    let liste = |c: &str| {
-        let l = v.get(c)?.as_array()?.iter();
+    let liste = |v: &Value| {
+        let l = v.as_array()?.iter();
         l.map(|j| {
             unb64u(j.as_str()?)
                 .ok()
@@ -405,6 +473,14 @@ fn lire_reserve(octets: Secret) -> Option<([Vec<Vec<u8>>; 2], u32)> {
         })
         .collect::<Option<Vec<_>>>()
     };
-    let jour = u32::try_from(v.get("jour")?.as_u64()?).ok()?;
-    Some(([liste("recherche")?, liste("demande")?], jour))
+    let identite = v.get("identite");
+    Some(Reserve {
+        jetons: [
+            liste(v.get("recherche")?)?,
+            liste(v.get("demande")?)?,
+            identite.map_or(Some(Vec::new()), liste)?,
+        ],
+        jour: u32::try_from(v.get("jour")?.as_u64()?).ok()?,
+        identite_prise: identite.is_some(),
+    })
 }

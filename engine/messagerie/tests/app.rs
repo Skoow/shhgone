@@ -294,6 +294,7 @@ impl Tel {
         use coffres::Action as K;
         use contacts::{Action as C, Evenement as E};
         Some(match a {
+            C::Identite { .. } | C::De { .. } => panic!("identité ajoutée"),
             C::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
             C::Requete { requete, quoi } => {
                 let route = match quoi.route.strip_prefix("requests/") {
