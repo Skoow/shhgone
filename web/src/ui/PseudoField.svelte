@@ -42,7 +42,7 @@
     el?: HTMLInputElement | undefined;
     relance?: number;
     autocomplete?: "nickname" | "username";
-    /** Ligne « Vu par les membres de vos salons. Corrections libres […], puis 3 changements sur 12 mois au plus. » : dans les
+    /** Ligne « Vu par les membres de vos salons. 3 changements sur 12 mois au plus. » : dans les
      *  paramètres seulement ; à l'inscription elle n'est pas montrée (demande du propriétaire, 1er décembre). */
     info?: boolean;
   };

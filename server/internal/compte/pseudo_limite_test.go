@@ -6,11 +6,10 @@ import (
 	"time"
 )
 
-// Décision du propriétaire du 6 décembre (campagne d'essais, n° 13 ; COMPTE-5) : corrections
-// libres jusqu'à la fin du jour UTC qui suit l'inscription (24 h au moins, la base ne gardant que
-// des jours), puis 3 changements sur 12 mois glissants ; seuls les jours des 3 derniers
-// changements comptés sont gardés.
-func TestPseudoTroisParAnEtCorrectionsLibres(t *testing.T) {
+// Décision du propriétaire du 26 décembre : le pseudo choisi à l'inscription est définitif, tout
+// changement compte dès le premier jour, 3 sur 12 mois glissants ; seuls les jours des 3 derniers
+// changements sont gardés.
+func TestPseudoTroisParAnDesLInscription(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, lettres(500))
 	n := 501
@@ -32,21 +31,6 @@ func TestPseudoTroisParAnEtCorrectionsLibres(t *testing.T) {
 		}
 		return j
 	}
-	// Jour de l'inscription, puis le lendemain : autant de corrections que voulu, rien de compté.
-	for i := 0; i < 4; i++ {
-		if err := changer(); err != nil {
-			t.Fatalf("correction libre %d : %v", i, err)
-		}
-	}
-	b.clk.Add(time.Duration(jourS) * time.Second)
-	if err := changer(); err != nil {
-		t.Fatal("correction libre le lendemain :", err)
-	}
-	if j := jours(); j != [3]int64{} {
-		t.Fatalf("corrections libres comptées : %v", j)
-	}
-	// Ensuite : 3 changements, puis refus jusqu'à un an après le plus ancien des trois.
-	b.clk.Add(time.Duration(2*jourS) * time.Second)
 	premier := jourDe(b.clk.Now().Add(time.Hour))
 	for i := 0; i < PseudoChangementsAn; i++ {
 		if err := changer(); err != nil {

@@ -1178,7 +1178,7 @@ export const fr = {
   "account.pseudo.rule.wait": "pas encore vérifiée",
   "account.pseudo.rule.ko": "non respectée",
   "account.pseudo.rule.ok": "respectée",
-  "account.pseudo.rule.info": "Majuscules permises\u202f: Lea et lea sont le même pseudo. Vu par les membres de vos discussions. Corrections libres jusqu'à la fin du lendemain de l'inscription (minuit UTC), puis 3\u202fchangements sur 12\u202fmois au plus.",
+  "account.pseudo.rule.info": "Majuscules permises\u202f: Lea et lea sont le même pseudo. Vu par les membres de vos discussions. 3\u202fchangements sur 12\u202fmois au plus.",
   "account.pseudo.rule.length": "De {min} à {max}\u202fcaractères",
   "account.pseudo.rule.letters": "Lettres majuscules et minuscules, chiffres",
   "account.pseudo.rule.special": "Caractère spécial\u202f: _, sauf en premier",

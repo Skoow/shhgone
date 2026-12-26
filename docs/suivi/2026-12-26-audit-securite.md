@@ -33,6 +33,8 @@ correction. Un audit ne prouve jamais l'absence de faille ; §5 dit ce qui n'a p
   fois le corps lu ; ajout de passkey et nouvelle clé de récupération : revérifiée dans la transaction.
 - C2, basse : une identité jamais rouverte gardait son pseudo et sa clé de recherche après la fin de sa clé de demandes. Effacés au
   bout de 31 jours.
+- C4, moyenne : corrections de pseudo illimitées pendant les premières heures, chaque ancien pseudo réservé 30 jours ; un compte pouvait en
+  bloquer des milliers. Corrections libres retirées, tout changement compte (D42-179).
 - C3, basse : un pseudo avec un tiret passait par l'API alors que l'app le refuse. Refusé par le serveur.
 
 **Boîtes, fichiers, appels**
@@ -95,8 +97,6 @@ reconnue. Conçue, pas codée ; elle attend la revue de `go-jose`. Elle rend la 
 - Relais d'appel : 200 personnes au plus par conversation, 24 appels par adresse, 200 en tout ; une limite par conversation casserait les
   appels de groupe.
 - Une ligne effacée de la base reste dans son journal d'écriture jusqu'au passage du jour.
-- Pseudos : corrections illimitées pendant les premières heures, chaque ancien pseudo réservé 30 jours ; un compte peut donc en bloquer
-  beaucoup. Décision à prendre (`reste-a-faire.md` §7).
 - Lien d'accès offert du site : l'ouvrir remplace l'accès sans demander. Un bouton « Ajouter cet accès » suffirait
   (`reste-a-faire.md` §7).
 

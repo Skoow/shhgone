@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-178.
+Numéros : D42-123 à D42-179.
 
 ## 1. Aspect
 
@@ -629,6 +629,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   par l'app seule. Chaque fonction nouvelle dit dans sa conception : ce que fait quelqu'un avec une app modifiée, qui l'en empêche
   (serveur, chiffrement, app de l'autre), et ce qui reste possible. Elle passe aussi par la liste d'attaques de
   `docs/suivi/2026-12-26-audit-securite.md`.
+- **D42-179, pseudo** : choisi à l'inscription, puis tout changement compte dans les 3 par an, dès le premier jour ; plus de corrections
+  libres.
 - **Verrou de l'app** : redemandé tout de suite, après 15 min, 1 h ou 6 h, ou désactivé. Au départ : 15 min (proposé). Jamais
   pendant un appel.
 - **« Notes pour moi »** : gardées jusqu'à ce qu'on les supprime, seule exception aux 7 jours.

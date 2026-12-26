@@ -363,8 +363,7 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 429, "")
-	// Corrections libres jusqu'à la fin du lendemain de l'inscription (minuit UTC), sans compter
-	// (décision du propriétaire du 6 décembre, campagne d'essais, n° 13 ; réponse finale n° 4).
+	// Dès l'inscription : 3 changements sur 12 mois glissants, le 4ᵉ attend (429).
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
@@ -375,10 +374,9 @@ func TestParcoursCompteHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(a.session)}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: sess(s2), body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(s2)}), 401, `{"error":"session"}`)
-	// Après les corrections libres : 3 changements sur 12 mois glissants, le 4ᵉ attend (429).
 	e.clk.Add(48 * time.Hour)
 	s3 := e.recup(t, "203.0.113.31:1", a)
-	for _, p := range []string{"zoe", "zak", "zed"} {
+	for _, p := range []string{"zoe"} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s3),
 			body: []byte(`{"p_canon":"` + p + `","pseudo":"` + p + `"}`)}), 200, `{}`)
 	}

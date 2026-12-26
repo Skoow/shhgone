@@ -524,12 +524,7 @@ func (s *Service) PseudoVerifierInvite(ip netip.Addr, pCanon, exact []byte) (boo
 // d'heure ; 0 = aucun) : rien de plus que ce qu'il faut pour la règle.
 const PseudoChangementsAn = 3
 
-// PseudoLibreJours : corrections libres après l'inscription, sans compter, jusqu'à la fin du jour
-// UTC qui suit celui de l'inscription (cree_jour + 1) : 24 h au moins (entre 24 et 48 h), la base
-// ne gardant que des jours (décision n° 13 : « 24 h après l'inscription »).
-const PseudoLibreJours = 1
-
-// pseudoAttente : 0 si un changement compté est permis à now, sinon l'attente jusqu'au premier
+// pseudoAttente : 0 si un changement est permis à now, sinon l'attente jusqu'au premier
 // jour où le plus ancien des 3 derniers changements sort des 12 mois glissants.
 func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duration {
 	for _, j := range jours {
@@ -543,8 +538,7 @@ func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duratio
 // unAnApres : le même jour, un an plus tard (29 février → 1er mars), minuit UTC.
 func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1, 0, 0) }
 
-// ChangerPseudo : pendant les corrections libres (PseudoLibreJours), autant de changements que
-// voulu, sans compter ; ensuite PseudoChangementsAn sur 12 mois glissants ; l'ancien pseudo reste
+// ChangerPseudo : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste
 // pris pour les autres pendant PseudoGardeJours (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
 // (le nouveau doit toujours être libre). Le même pseudo canonique que le sien : seul le pseudo
 // exact gardé change (casse, séparateurs), sans compter comme un changement, sauf s'il est celui
@@ -565,20 +559,16 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	now := s.now()
 	return s.tx(func(tx *sql.Tx) error {
 		var jours [PseudoChangementsAn]int64
-		var cree int64
 		var actuel []byte
-		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, cree_jour, p_empreinte FROM comptes WHERE h=?`, c.H[:]).
-			Scan(&jours[0], &jours[1], &jours[2], &cree, &actuel); err != nil {
+		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, p_empreinte FROM comptes WHERE h=?`, c.H[:]).
+			Scan(&jours[0], &jours[1], &jours[2], &actuel); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrSession
 			}
 			return err
 		}
-		libre := jourDe(now) <= cree+PseudoLibreJours*jourS
-		if !libre {
-			if d := pseudoAttente(now, jours); d > 0 {
-				return ErrLimit{d}
-			}
+		if d := pseudoAttente(now, jours); d > 0 {
+			return ErrLimit{d}
 		}
 		if pe != [32]byte{} && subtle.ConstantTimeCompare(actuel, pe[:]) == 1 {
 			if banni, err := pseudoExactBanniTx(tx, px); err != nil || banni {
@@ -600,9 +590,6 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		}
 		if err := libererPseudoTx(tx, now, c.H); err != nil {
 			return err
-		}
-		if libre {
-			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?, p_exact=? WHERE h=?`, pe[:], px[:], c.H[:])
 		}
 		return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
 			pe[:], px[:], jourDe(now), jours[0], jours[1], c.H[:])
