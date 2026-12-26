@@ -34,7 +34,8 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    coupables (D42-168), « photo enregistrée » et « capture faite » (D42-166, D42-169), clé de récupération jamais envoyée (D42-176).
    Reste, chacune avec le morceau dont elle dépend : marque « jetable » (D42-170) avec les identités (§4, point 8) ; alertes de
    consultation du trajet (D42-171) avec le branchement du trajet dans les messages ; code à comparer (D42-164) avec le changement de
-   téléphone (§4, point 5) ; moins de 18 ans hors de la recherche (D42-172) après la réponse du §7.
+   téléphone (§4, point 5) ; rien à coder pour les moins de 18 ans
+   (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
 3. Coder ce qui était prêt : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir), revue de `go-jose`.
@@ -193,14 +194,12 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
-Le reste est tranché (§0). Seule la première bloque un morceau (D42-172).
+Le reste est tranché (§0). Aucune ne bloque un morceau.
 
-- Moins de 18 ans hors de la recherche : l'app n'a aujourd'hui aucun âge. Proposé : à la création, choisir « Moins de 18 ans » ou
-  « 18 ans ou plus » ; gardé dans le coffre chiffré, l'app s'inscrit alors « introuvable », le serveur n'apprend pas l'âge.
 - Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
 - 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
-- Pour le juriste : phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un
+- Pour le juriste : moins de 18 ans trouvables dans la recherche comme tout le monde (D42-172) ; phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un
   message signalé ; cyberrésilience et accessibilité (étude du 26 décembre).
 - Phrase de la page 1 de la première ouverture, trop forte : à adoucir, puis à montrer.
 - « Hors ligne » après 7 jours sans connexion : proposé (journal, 22 décembre, troisième retour).

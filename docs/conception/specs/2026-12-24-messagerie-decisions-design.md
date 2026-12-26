@@ -609,7 +609,10 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-171, trajet** (change §9 bis) : les 72 h restent, mais la personne suivie est alertée sur son téléphone quand quelqu'un regarde
   sa position, et quand quelqu'un regarde ses trajets passés. But : servir en cas de besoin, pas à surveiller. Une alerte par personne
   et par consultation, pas une par seconde. Limite : une app modifiée pourrait ne pas prévenir.
-- **D42-172, moins de 18 ans** : introuvable dans la recherche, sans réglage ; on s'ajoute par QR ou par lien. Pas de code parental.
+- **D42-172, moins de 18 ans** (remplacé le même jour par le propriétaire) : trouvables comme tout le monde, aucune fonction à part.
+  L'app ne demande donc pas l'âge : la réponse ne servirait à rien. Les protections sont celles de tous : demande à accepter avant
+  d'écrire, réglage « avec code » ou « introuvable », blocage, signalement. Limite : un adulte inconnu peut trouver le nom d'un
+  mineur et lui envoyer une demande ; à faire valider par le juriste (`docs/juridique/app-confidentialite-projet.md`).
 - **D42-173, notifications** : jamais le texte. Le nom est une option, éteinte au départ ; la notification est retirée dès que le
   message est vu ou effacé. Limite à écrire à côté du réglage : le téléphone peut en garder une trace à lui.
 - **D42-174, argent** (remplace D42-121 et D42-148 sur ce point) : tout ce qui protège est gratuit ; offre Confort par abonnement dans
