@@ -289,6 +289,8 @@ Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons 
 - **App authentique** (D42-155) : l'attestation ne doit jamais accompagner une route du §4.3, sinon elle relierait tout.
 
 ## 13. À valider par le propriétaire
+
+**Tranché le 26 décembre 2026, partout selon la recommandation** (`2026-12-24-messagerie-decisions-design.md` §13).
 1. **Serveur qui ne sait pas** quelles identités vont ensemble, au prix d'un bannissement qui n'atteint que l'identité signalée.
    Recommandé : oui. Sinon : forme A du §4.1.
 2. **Blocage appliqué par l'app de la personne bloquée** (change D42-156), qui reste bloquée même après avoir quitté la

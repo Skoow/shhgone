@@ -260,6 +260,8 @@ puis retour ; horloge avancée de 3 h ; Face ID exigé ; captures de chaque écr
 
 ## 13. À trancher par le propriétaire
 
+**Tranché le 26 décembre 2026, partout selon la recommandation** (`2026-12-24-messagerie-decisions-design.md` §13).
+
 1. **Capsule scellée au serveur (forme A)** : d'accord ? Recommandé : oui.
 2. **Position** seulement avec « Besoin d'aide », pas sans réponse ? Recommandé : oui (§9).
 3. **« Tout effacer » pendant un rendez-vous** : la veille et l'enveloppe chez l'ami restent jusqu'à la fin ? Recommandé :

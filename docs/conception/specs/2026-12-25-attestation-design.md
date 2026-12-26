@@ -235,6 +235,8 @@ réponse et les poser sur le serveur en saisie masquée ; vérifier l'empreinte 
 
 ## 13. À trancher par le propriétaire
 
+**Tranché le 26 décembre 2026, partout selon la recommandation** (`2026-12-24-messagerie-decisions-design.md` §13).
+
 1. Un compte par téléphone par la clé d'appareil seule, sans marque chez Apple (§7) ? **Recommandé : oui.**
 2. Panne d'Apple ou de Google : création fermée, sauf passage à la main en `mesure` (§10) ? **Recommandé : oui.**
 3. Attestation périmée : bloquer seulement recherche et nouveaux contacts, jamais les conversations (§3) ? **Recommandé : oui.**

@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-163.
+Numéros : D42-123 à D42-176.
 
 ## 1. Aspect
 
@@ -105,7 +105,7 @@ pour les apps) ; aucun écran encore.
 - **Coche** : une coche verte devient grise à la réception d'un `protege_echec` du contact, ou quand je refuse sa
   réponse ; sans coche verte, rien ne change.
 
-Choix faits en codant, à confirmer :
+Choix faits en codant (gardés le 26 décembre, §13) :
 
 1. Le genre « fichier » de D42-130 n'est pas codé (texte, vocal, photo seulement).
 2. Une question ne protège aucun contenu : elle sert à vérifier la personne. Une réponse acceptée ne donne pas la
@@ -128,8 +128,8 @@ tranche »), à confirmer :
 10. **`protege_echec`** : la coche tombe même si le message n'est plus là.
 11. **« Nettoyer » pour nous deux** : chaque personne peut effacer aussi les messages de l'autre (comme « Supprimer »,
     décision du 16 décembre) ; ceux que l'autre a écrits et qui ne sont pas encore partis restent et partiront.
-12. **Quitter l'app** : c'est l'app qui dit « discussion quittée » ; à trancher : effacer un message protégé ouvert dès
-    le passage en arrière-plan (plus prudent), ou laisser finir un vocal.
+12. **Quitter l'app** : c'est l'app qui dit « discussion quittée » ; un message protégé ouvert est effacé dès le passage en
+    arrière-plan (D42-165).
 
 ## 4. Voix
 
@@ -171,7 +171,7 @@ tranche »), à confirmer :
   rien ne change pour les autres identités, pour ne pas révéler qu'elles sont la même personne ; le serveur refuse leurs
   messages et leurs demandes.
 - **D42-150, rien ne reste chez la personne bloquée** (décision du 24 décembre) : pas de délai de 24 h en lecture seule.
-  Qui veut garder une preuve signale ou capture avant de bloquer ; la confirmation du blocage le rappelle.
+  Qui veut garder une preuve signale ou capture avant de bloquer (captures : D42-169) ; la confirmation du blocage le rappelle.
 - **D42-151, groupe commun.** Dans un groupe où se trouve une personne que j'ai bloquée, je ne vois pas ses messages et
   elle ne voit pas les miens. En appel à plusieurs, les deux ne sont jamais ensemble : tant que l'une est dans l'appel,
   l'autre ne peut ni être invitée ni rejoindre, et l'app dit pourquoi à celui qui invite (« Tu ne peux pas inviter Lina tant
@@ -585,14 +585,48 @@ XChaCha20-Poly1305, bibliothèques déjà présentes) ; une question acceptée n
 fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-têtes lus par le serveur (spécification
 §36 S2), lu seulement si une version minimale est réglée.
 
-## 13. Ouvert
+## 13. Tranché par le propriétaire le 26 décembre 2026 (l'emporte sur le reste du document)
 
-1. Carte des proches en cinquième onglet ?
-2. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
+- **D42-164, nouveau téléphone.** Un code court s'affiche sur l'ancien et le nouveau téléphone ; on accepte seulement s'il est identique.
+- **D42-165, message protégé ouvert** : effacé dès que l'app passe en arrière-plan, vocal compris.
+- **D42-166, photo reçue.** « Enregistrer » est permis et l'autre le voit dans la conversation. Jamais pour une photo à vue unique ou
+  protégée.
+- **D42-167, bannissement** (change D42-60 et D42-61) : motif affiché, adresse pour contester, compte bloqué 7 jours avant l'effacement,
+  toujours décidé par un humain.
+- **D42-168, coches « Vu »** (change D42-117) : affichées au départ, on peut les couper, dans les deux sens. L'effacement marche
+  toujours. À écrire dans l'app : la fin d'un minuteur peut laisser deviner l'heure de lecture.
+- **D42-169, captures d'écran sur Android** : permises pour les messages ordinaires, avec « Lina a fait une capture » dans la
+  conversation ; toujours bloquées pour la vue unique et les messages protégés. Android ne prévient d'une capture que depuis la version
+  14 : avant, elle est permise sans mention.
+- **D42-170, identité jetable** : la personne en face voit une petite marque « jetable ».
+- **D42-171, trajet** (change §9 bis) : les 72 h restent, mais la personne suivie est alertée sur son téléphone quand quelqu'un regarde
+  sa position, et quand quelqu'un regarde ses trajets passés. But : servir en cas de besoin, pas à surveiller. Une alerte par personne
+  et par consultation, pas une par seconde. Limite : une app modifiée pourrait ne pas prévenir.
+- **D42-172, moins de 18 ans** : introuvable dans la recherche, sans réglage ; on s'ajoute par QR ou par lien. Pas de code parental.
+- **D42-173, notifications** : jamais le texte. Le nom est une option, éteinte au départ ; la notification est retirée dès que le
+  message est vu ou effacé. Limite à écrire à côté du réglage : le téléphone peut en garder une trace à lui.
+- **D42-174, argent** (remplace D42-121 et D42-148 sur ce point) : tout ce qui protège est gratuit ; offre Confort par abonnement dans
+  l'app, 7,99 € par mois ou 59 € par an. L'icône discrète protège : elle est gratuite.
+- **D42-175, sortie** : toutes les fonctions en même temps, pas de première version réduite.
+- **D42-176, tiré de l'étude des autres apps** (`docs/conception/etudes/2026-12-26-lacunes-messageries.md`, proposé, petit et sans
+  donnée envoyée) : l'app refuse d'envoyer une clé de récupération collée dans un message ; « Nous ne te demanderons jamais ta clé » à
+  côté de la clé ; dans une demande d'inconnu, « Ne donne ni argent ni code » ; page « Mes notifications marchent-elles ? » ; taille
+  du texte du téléphone suivie et lecteurs d'écran essayés sur chaque écran ; un message perdu est dit « Pas remis ».
+- **Verrou de l'app** : redemandé tout de suite, après 15 min, 1 h ou 6 h, ou désactivé. Au départ : 15 min (proposé). Jamais
+  pendant un appel.
+- **« Notes pour moi »** : gardées jusqu'à ce qu'on les supprime, seule exception aux 7 jours.
+- **« Message à ouvrir plus tard »** : abandonné. « Envoyer plus tard » reste.
+- **Carte des proches** : cinquième onglet seulement si un partage est actif avec au moins une personne.
+- **Première ouverture** : bouton « Passer » ; les conditions restent à accepter.
+- **Identités** : le serveur ignore qu'elles sont à la même personne ; un bannissement n'atteint que l'identité signalée ; le blocage de
+  toutes les identités est appliqué par l'app de la personne bloquée (limite : une app modifiée peut ne pas obéir).
+- **Rendez-vous sûr** : « Tout effacer » laisse l'alerte chez l'ami jusqu'à la fin ; trois sonneries, la dernière 5 min après l'heure.
 
-Tranché le 24 décembre : pas de délai de 24 h (D42-150), groupe commun (D42-151), « Ne pas déranger » (D42-141), plus de
-blocage après une jetable (D42-140). Tranché le 25 décembre : appel à plusieurs à 8 personnes, audio et vidéo (le code des
-salons du site reste à 6, il part avec eux) ; trois essais sur le code d'un message protégé.
+Choix techniques pris par la session, comme le propriétaire l'a demandé, tous selon la recommandation écrite : les autres points des §13
+de `2026-12-25-identites-design.md`, `2026-12-25-rendez-vous-sur-design.md` et `2026-12-25-attestation-design.md` ; les choix du §3 bis ;
+les clés d'une conversation définitivement perdue sont effacées de l'appareil ; épingle de 24 h. Le propriétaire peut revenir dessus.
+
+Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléphones.
 
 ## 14. Écarts avec les documents existants (à reporter en codant)
 

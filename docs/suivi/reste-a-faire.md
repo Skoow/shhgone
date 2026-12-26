@@ -20,22 +20,24 @@ Tout est sur `main` ; workflow `ci` vert sur `050fc5d` (job `ui` non compris, il
 relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du site sans salons ; signalement des failles sur notre
 site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatre sites en maquette.
 
-**On attend une réponse du propriétaire** (à reposer en entier, avec une image si c'est visuel ; sans réponse, ce n'est pas un oui) :
-1. Site : base choisie le 26 décembre, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger et à discuter ensemble :
-   trop d'informations qui ne servent pas directement ; garder sécurité, confidentialité, avantages sur les autres apps et fonctions phares.
-   Mesuré : 384 Ko sur ordinateur, 252 Ko sur téléphone (ce n'est pas une vidéo) ; le coût est le calcul des images, à essayer en vrai.
-2. Un code court à comparer sur les deux téléphones avant d'accepter un nouveau téléphone ? Raison : un voleur qui a la clé de
-   récupération pourrait envoyer sa demande juste quand la personne change de téléphone. Conseillé : oui.
+**Décisions du 26 décembre** : toutes les questions importantes ont leur réponse, dans
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-176). Étude des autres apps :
+`docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
+
+**On attend le propriétaire** : le site. Base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
+a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni e-mail ; 2. ce que le serveur voit et ne voit pas ;
+3. effacement et « Tout effacer » ; 4. message protégé et photo « Prise à l'instant » ; 5. code ouvert, questions, fin. Mesuré :
+384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
 
 **Ensuite, dans cet ordre**
-1. Construire le vrai site à partir de « La ville » allégée (textes en « tu », versions ordinateur et téléphone, fluidité essayée sur un vrai téléphone).
-   À revoir alors : la ville dit que le serveur voit « que tes identités vont ensemble », ce que la conception des identités évite
-   (§13, choix 1) ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
-2. Étude des lacunes des autres messageries (demande du 26 décembre) : la lire avec le propriétaire, choisir ce qu'on corrige.
-   Rapport : `docs/conception/etudes/2026-12-26-lacunes-messageries.md` (en cours).
-3. Poser peu à peu les questions du §7 : quelques-unes à la fois, simples.
-4. Coder ce qui n'attend aucune réponse : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go
-   par jetons anonymes (à concevoir), revue de `go-jose`.
+1. Moteur et serveur, décisions du 26 décembre : message protégé effacé en arrière-plan (D42-165) ; coches « Vu » coupables (D42-168) ;
+   « photo enregistrée » et « capture faite » (D42-166, D42-169) ; marque « jetable » (D42-170) ; alertes de consultation du trajet
+   (D42-171) ; moins de 18 ans hors de la recherche (D42-172) ; code à comparer (D42-164) ; clé de récupération jamais envoyée (D42-176).
+2. Bannissement avec recours et 7 jours (D42-167) : serveur, page de connexion, test qui exige aujourd'hui l'absence de recours, textes légaux.
+3. Coder ce qui était prêt : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
+   anonymes (à concevoir), revue de `go-jose`.
+4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
+   sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
 5. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
 6. Lire le résultat du job `ui` de la nuit et corriger ce qui est rouge.
 
@@ -190,30 +192,14 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
-Contradictions entre documents
-- Verrou d'ouverture : « immédiat » dans le code et dans `docs/regles-projet.md` ; retiré le 22 décembre (5, 15, 30 min,
-  1 h ou 1 à 59 min) ; autre liste pour les apps le 17 décembre (journal).
-- Offres payantes : paiement unique par carte chez un prestataire à choisir (`docs/regles-projet.md`, D42-121) ; offre
-  Confort à 7,99 € par mois ou 59 € par an avec achat intégré (journal §5) ; « plus tard » (D42-148). Contenu à revoir :
-  thèmes, pseudo jetable, voix et traduction y étaient rangés, DEC les décrit pour tous.
-- « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
+Le reste est tranché (§0). Aucune de ces questions ne bloque la suite.
 
-Questions ouvertes
-- Identités : conçu (`2026-12-25-identites-design.md`), 6 choix à valider (§13).
-- Première ouverture : bouton « Passer » sur les 5 pages ? Phrase de la page 1 jugée trop forte, à adoucir.
 - Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
 - 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
-- Rendez-vous sûr : conçu (`2026-12-25-rendez-vous-sur-design.md`), 6 choix à valider (§13).
-- App authentique : conçu (`2026-12-25-attestation-design.md`), 5 choix à valider (§13) ; revue de `go-jose` avant ajout.
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
-- Discussions : choix de DEC §3 bis à confirmer ; message protégé ouvert : effacé dès que l'app passe en arrière-plan, ou
-  fin du vocal laissée ?
-- Conversation définitivement perdue : effacer ses clés de l'appareil (conseillé) ? Le fil reste lisible jusqu'aux minuteurs.
-- Nouvel appareil : code court à comparer (§0).
-- Phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un message
-  signalé ; « Notes pour moi » gardées jusqu'à suppression ou 7 jours ; compte de 15 à 17 ans trouvable au départ ou non.
-- Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).
-- « Enregistrer » une photo reçue : à confirmer (journal, 22 décembre, sixième retour et relevé des écarts).
+- Pour le juriste : phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un
+  message signalé ; cyberrésilience et accessibilité (étude du 26 décembre).
+- Phrase de la page 1 de la première ouverture, trop forte : à adoucir, puis à montrer.
 - « Hors ligne » après 7 jours sans connexion : proposé (journal, 22 décembre, troisième retour).
 - Maquettes à valider : ouverture et connexion (`docs/conception/maquettes/ouverture/`), page d'accueil parmi 24 propositions
   (`docs/conception/maquettes/site/`, puis quatre sites dans `docs/conception/maquettes/service/`), fonds dessinés, Famille. Avant de publier une page 07, 11 ou 20 : relire leurs promesses
@@ -221,7 +207,6 @@ Questions ouvertes
 - Limites : volume gratuit par adresse IPv4, attente d'un nouvel appareil avec la clé de récupération, « Refuser » par
   erreur, plafonds de comptes du serveur (journal, 22 décembre).
 - Effacement à distance depuis le site : comment l'alerte part (journal, 17 décembre).
-- Prestataire de paiement : Paddle et Lemon Squeezy à comparer (journal, 22 décembre).
 - Tout sur le port 443 pour les appels : validé le 10 décembre, pas fait ; toujours voulu ? (ancien `reste-a-faire.md`, commit `cf8cf12`).
 - Couche post-quantique des appels et débit constant : reportés le 9 décembre « si tous les navigateurs suivent » ; à
   reprendre pour les apps ? (ancien `reste-a-faire.md`, commit `cf8cf12`).
