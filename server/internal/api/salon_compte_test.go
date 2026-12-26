@@ -275,10 +275,10 @@ func TestPalierAncienHTTP(t *testing.T) {
 	}
 }
 
-// Bannissement définitif (D42-60, D42-61), par HTTP de bout en bout : le salon du compte est
-// fermé, le compte effacé ; sa session et sa clé de récupération ne servent plus à rien ; aucune
-// création de salon. Sa passkey reçoit 403 « banni », seulement après la vérification de sa
-// signature : le même identifiant signé par une autre clé reçoit « identifiants ». Son pseudo
+// Bannissement (D42-60, D42-61, D42-167), par HTTP de bout en bout : le salon du compte est fermé,
+// sa session ne sert plus, aucune création de salon. Sa passkey (et sa clé de récupération tant que
+// le compte est bloqué) reçoit 403 « banni » avec le numéro, le motif et le jour d'effacement ; après
+// l'effacement, la passkey le dit encore, sans ce jour. Seulement après la vérification de sa signature : le même identifiant signé par une autre clé reçoit « identifiants ». Son pseudo
 // exact reste indisponible (inscription, invité de salon), ses sosies redeviennent libres.
 func TestBannissementHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
@@ -319,19 +319,28 @@ func TestBannissementHTTP(t *testing.T) {
 			map[string]any{"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
 	}
 	sessions := compter(t, e.envCompte, "sessions")
-	expect(t, connexion(in.auth, in.pk), 403, `{"error":"banni"}`)
+	bloque := `{"error":"banni","id":"` + b.Vue.ID + `","motif":6,"efface":"` + b.Vue.Efface + `"}`
+	recuperation := func() *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA,
+			body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))})
+	}
+	expect(t, connexion(in.auth, in.pk), 403, bloque)
+	expect(t, recuperation(), 403, bloque)
 	if compter(t, e.envCompte, "sessions") != sessions {
 		t.Fatal("session ouverte pour un banni")
 	}
 	// Le même identifiant de passkey, signé par une autre clé (sans la passkey bannie) : rien ne
-	// dit que cet identifiant a été banni.
+	// dit que cet identifiant a été banni, compte bloqué comme effacé.
 	autre := e.inscrire(t, remoteB, "zoe")
 	autre.pk.ID = in.pk.ID
 	expect(t, connexion(autre.auth, autre.pk), 403, `{"error":"identifiants"}`)
+	if _, err := e.svc.Effacer(e.clk.Now().Add((compte.BlocageJours + 1) * 24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, connexion(in.auth, in.pk), 403, `{"error":"banni","id":"`+b.Vue.ID+`","motif":6}`)
+	expect(t, connexion(autre.auth, autre.pk), 403, `{"error":"identifiants"}`)
 	// Clé de récupération : inconnue.
-	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: remoteA,
-		body: mustJSON(e.preuve(t, remoteA, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}),
-		403, `{"error":"identifiants"}`)
+	expect(t, recuperation(), 403, `{"error":"identifiants"}`)
 	// Pseudo exact du banni (« lea ») : pas disponible pour une nouvelle inscription ni pour un
 	// invité de salon (même réponse qu'un pseudo pris), quelle que soit la casse ; ses autres
 	// sosies (« le_a ») : libres.

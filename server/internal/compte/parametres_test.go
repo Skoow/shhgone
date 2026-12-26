@@ -33,7 +33,7 @@ func TestEtatCompte(t *testing.T) {
 	if err != nil || et != want {
 		t.Fatalf("%+v %v", et, err)
 	}
-	// Banni : le compte est effacé, sa session ne sert plus (D42-60).
+	// Banni : le compte est bloqué, sa session ne sert plus (D42-167).
 	b.ban(t, h, 6)
 	if _, err := b.s.Session(ov.Jeton); !errors.Is(err, ErrSession) {
 		t.Fatal(err)

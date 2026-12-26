@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"testing"
+	"time"
 )
 
 // paiementTest : crochets du paiement en mémoire (pass connus, révoqués).
@@ -78,7 +79,7 @@ func TestLierPass(t *testing.T) {
 }
 
 // OFFRES-11 (cas 2 du constat) : le compte Y qui présente le pass du compte X ne le prend pas ;
-// X banni, le pass est révoqué et le bannissement en donne le nombre.
+// X banni, le bannissement donne le nombre de ses pass, révoqués à l'effacement du compte.
 func TestBannirSansContournement(t *testing.T) {
 	b := nouveauBanc(t)
 	p := b.brancherPaiement()
@@ -95,14 +96,17 @@ func TestBannirSansContournement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.revoques[q] != 1 || ban.PassRevoques != 1 {
-		t.Fatal("pass non révoqué au bannissement :", p.revoques, ban.PassRevoques)
+	if p.revoques[q] != 0 || ban.PassRattaches != 1 {
+		t.Fatal("pass révoqué avant la fin du blocage :", p.revoques, ban.PassRattaches)
+	}
+	if b.effacerBans(t); p.revoques[q] != 1 {
+		t.Fatal("pass non révoqué à l'effacement :", p.revoques)
 	}
 }
 
 // Bannissement : chaque pass rattaché au compte est révoqué avant l'effacement du compte, puis le
 // lien part avec lui ; les pass des autres comptes ne sont pas touchés. Révocation en échec :
-// rien n'est banni, l'action peut être refaite.
+// le compte reste bloqué, la passe suivante recommence.
 func TestBannirRevoquePass(t *testing.T) {
 	b := nouveauBanc(t)
 	p := b.brancherPaiement()
@@ -117,16 +121,17 @@ func TestBannirRevoquePass(t *testing.T) {
 	if err := b.s.LierPass(b.session(t, jZ), qz); err != nil {
 		t.Fatal(err)
 	}
-	p.echec = errors.New("paiements.db")
-	if _, err := b.s.Bannir(h, 6); err == nil {
-		t.Fatal("bannissement sans révoquer les pass")
+	if ban := b.ban(t, h, 6); ban.PassRattaches != 2 {
+		t.Fatal("nombre de pass rattachés :", ban.PassRattaches)
 	}
-	if b.nComptes(t) != 2 || lignes(t, b.db, `SELECT count(*) FROM bannis`)[0] != "0" {
-		t.Fatal("échec de révocation : quelque chose a changé")
+	b.clk.Add((BlocageJours + 1) * 24 * time.Hour)
+	p.echec = errors.New("paiements.db")
+	if _, err := b.s.Effacer(b.clk.Now()); err == nil || b.nComptes(t) != 2 {
+		t.Fatal("compte effacé sans révoquer les pass :", err)
 	}
 	p.echec = nil
-	if ban := b.ban(t, h, 6); ban.PassRevoques != 2 {
-		t.Fatal("nombre de pass révoqués :", ban.PassRevoques)
+	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	if p.revoques[q1] != 1 || p.revoques[q2] != 1 || p.revoques[qz] != 0 {
 		t.Fatal("révocations :", p.revoques)

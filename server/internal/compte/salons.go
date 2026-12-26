@@ -38,8 +38,8 @@ type refSalon struct {
 }
 
 // Palier : limites du compte h pour créer ou régler un salon (§11) : gratuites, ou celles de
-// l'offre d'un pass rattaché (D42-86) ; plus de palier « neuf » ni « confirmé » (D42-94). Compte inconnu (supprimé,
-// effacé ou banni entre-temps : un compte banni est effacé, D42-60) : ErrSession.
+// l'offre d'un pass rattaché (D42-86) ; plus de palier « neuf » ni « confirmé » (D42-94). Compte inconnu
+// (supprimé ou effacé entre-temps) ou banni : ErrSession.
 func (s *Service) Palier(h [16]byte) (Limites, error) {
 	if _, err := s.lireEtat(h); err != nil {
 		return Limites{}, err

@@ -327,8 +327,8 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 	}
 }
 
-// Suppression du compte (et toute autre suppression de la ligne comptes : bannissement, purge) :
-// entrée et KeyPackages partent par cascade.
+// Suppression du compte (et toute autre suppression de la ligne comptes) : entrée et KeyPackages
+// partent par cascade ; bannissement : tout de suite, sans attendre l'effacement du compte (D42-167).
 func TestSuppressionCompteVideAnnuaire(t *testing.T) {
 	b := nouveauBanc(t)
 	h, autre := b.compte(t, "lea", false), b.compte(t, "bob", false)

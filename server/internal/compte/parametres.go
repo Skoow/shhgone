@@ -95,8 +95,8 @@ func limitesDe(o int, recharge int64) Limites {
 }
 
 // Etat : GET /api/account. Une chaîne vide vaut « aucune » (null en JSON). Plus de TOTP,
-// d'attente de récupération ni de retrait de TOTP ; plus de bannissement : un compte banni est
-// effacé (D42-60), il n'a plus d'état.
+// d'attente de récupération ni de retrait de TOTP ; plus de bannissement : un compte banni
+// n'a plus de session (D42-167).
 type Etat struct {
 	H            [16]byte
 	CreeLe       string
@@ -112,7 +112,7 @@ type ligneEtat struct {
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.db.QueryRow(`SELECT cree_jour, vu_mois FROM comptes WHERE h=?`, h[:]).Scan(&l.cree, &l.vuMois)
+	err := s.db.QueryRow(`SELECT cree_jour, vu_mois FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(&l.cree, &l.vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}

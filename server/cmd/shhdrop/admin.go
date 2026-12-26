@@ -18,7 +18,6 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/store"
@@ -36,7 +35,7 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 	usage := func(msg string) int {
 		fmt.Fprintln(stderr, msg)
 		fmt.Fprintln(stderr, "usage: shhdrop admin freeze|unfreeze|destroy - (lien lu sur l'entrée standard)|wipe --yes")
-		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (lien de salon sur l'entrée standard ; définitif, compte effacé)")
+		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (lien de salon sur l'entrée standard ; compte bloqué 7 jours, puis effacé)")
 		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer <commande> (32 caractères hexadécimaux, lus chez le prestataire)")
 		fmt.Fprintln(stderr, "       shhdrop admin paiement revoquer-pass <empreinte> | offerts | ventes suspendre|retablir|etat")
 		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
@@ -210,8 +209,8 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 // conception du compte par passkey §7.4 : par compte seulement, plus d'adresse).
 // Exige SHH_COMPTES=1 (clé du serveur) et une comptes.db existante. Le lien se lit sur l'entrée
 // standard, jamais en argument (historique du shell, /proc/<pid>/cmdline) ; la sortie ne le
-// reprend jamais : seulement l'identifiant B-…. Bannissement définitif (D42-60) : les salons du
-// compte et le compte lui-même sont effacés ; « bannis lever <B-…> » corrige une erreur.
+// reprend jamais : seulement l'identifiant B-…. Les salons du compte sont effacés et le compte est
+// bloqué (D42-167) ; le serveur l'efface 7 jours plus tard, sauf « bannis lever <B-…> ».
 // Les salons du compte sont détruits hors ligne (le serveur en marche ferme leurs connexions
 // à sa passe suivante). La limite de 20 bannissements par heure ne vaut ici que pour cette
 // commande (mémoire du processus) : qui l'exécute a déjà la machine.
@@ -234,7 +233,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 			case r[0] == "--motif" && n >= 1 && n <= 10:
 				motif = uint8(n)
 			default:
-				return usage("--motif 1 à 10 (plus de durée : bannissement définitif)")
+				return usage("--motif 1 à 10 (plus de durée)")
 			}
 		}
 	} else {
@@ -291,21 +290,8 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	if now == nil {
 		now = time.Now
 	}
-	// Pass rattachés au compte (D42-61) : révoqués dans paiements.db, si elle existe (paiement
-	// jamais activé : aucun pass à révoquer).
-	var revoquerPass func(q [32]byte) (bool, error)
-	if cp := filepath.Join(dir, "paiements.db"); args[0] == "bannir" {
-		if fi, err := os.Stat(cp); err == nil && fi.Mode().IsRegular() {
-			pdb, err := ouvrirPaiements(cp)
-			if err != nil {
-				return fail(err)
-			}
-			defer pdb.Close()
-			revoquerPass = func(q [32]byte) (bool, error) { return paiement.RevoquerEmpreinteBase(pdb, now, q) }
-		}
-	}
 	cs, err := compte.NewService(compte.Config{DB: cdb, Cles: cles, Limites: limits.New(now), Now: now,
-		Max: max(1, cfg.ComptesMax), RevoquerPass: revoquerPass, Supprimes: filepath.Join(dir, compte.DossierSupprimes),
+		Max: max(1, cfg.ComptesMax),
 		FermerSalons: func(h [16]byte) (int, error) {
 			if err := store.RequireCurrent(svc.DB); err != nil {
 				return 0, err
@@ -326,7 +312,14 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 }
 
 func etatBan(v compte.BanVue) string {
-	return fmt.Sprintf("%s définitif depuis le %s, motif %d, salons fermés : %d", v.ID, v.Debut, v.Motif, v.SalonsFermes)
+	return fmt.Sprintf("%s depuis le %s, motif %d, salons fermés : %d, %s", v.ID, v.Debut, v.Motif, v.SalonsFermes, etatCompte(v))
+}
+
+func etatCompte(v compte.BanVue) string {
+	if v.Efface == "" {
+		return "compte effacé"
+	}
+	return "compte bloqué, effacé le " + v.Efface
 }
 
 // bannirCmd : lien de salon (#c<43>) : son compte créateur est banni.
@@ -368,9 +361,9 @@ func bannirCmd(cs *compte.Service, svc *share.Service, lu []byte, motif uint8, d
 		return fail(err)
 	}
 	// Décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : le nombre de pass
-	// révoqués est toujours dit (0 compris) ; accords par pluriel (0 et 1 au singulier).
-	fmt.Fprintf(stdout, "compte banni définitivement %s (motif %d) ; %s ; %s ; compte effacé (%s)\n", b.Vue.ID,
-		b.Vue.Motif, pluriel(b.SalonsFermes, "salon fermé", "salons fermés"), pluriel(b.PassRevoques, "pass révoqué", "pass révoqués"), dir)
+	// (révoqués à l'effacement) est toujours dit (0 compris) ; accords par pluriel (0 et 1 au singulier).
+	fmt.Fprintf(stdout, "compte banni %s (motif %d) ; %s ; %s ; %s (%s)\n", b.Vue.ID,
+		b.Vue.Motif, pluriel(b.SalonsFermes, "salon fermé", "salons fermés"), pluriel(b.PassRattaches, "pass rattaché", "pass rattachés"), etatCompte(b.Vue), dir)
 	return 0
 }
 
@@ -403,7 +396,11 @@ func bannisCmd(cs *compte.Service, action, id, dir string, stdout, stderr io.Wri
 		return fail(err)
 	}
 	fmt.Fprintln(stdout, "avant :", etatBan(avant))
-	fmt.Fprintf(stdout, "après : levé (pseudo exact et passkeys de nouveau disponibles ; le compte effacé ne revient pas) (%s)\n", dir)
+	effet := "compte rendu, sans ses salons"
+	if avant.Efface == "" {
+		effet = "pseudo exact et passkeys de nouveau disponibles ; le compte effacé ne revient pas"
+	}
+	fmt.Fprintf(stdout, "après : levé (%s) (%s)\n", effet, dir)
 	return 0
 }
 

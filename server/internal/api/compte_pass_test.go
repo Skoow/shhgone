@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/paiement"
@@ -61,8 +62,8 @@ func lierPassHTTP(e envCompte, session string, p paiement.Pass) (int, string) {
 }
 
 // D42-61 : POST /api/account/pass rattache un pass payé au compte (empreinte Q seule, jamais P) ;
-// pass inconnu : 404, rien n'est gardé ; pass mal formé : 400 ; sans session : 401. Bannir le
-// compte révoque le pass (plus de jetons) et efface le lien ; le pass d'un autre compte reste.
+// pass inconnu : 404, rien n'est gardé ; pass mal formé : 400 ; sans session : 401. Compte
+// banni puis effacé : pass révoqué (plus de jetons) et lien effacé ; le pass d'un autre compte reste.
 func TestPassRattacheRevoqueAuBannissement(t *testing.T) {
 	e, ps := newEnvComptePaiement(t)
 	in := e.inscrire(t, remoteA, "lea")
@@ -95,6 +96,9 @@ func TestPassRattacheRevoqueAuBannissement(t *testing.T) {
 	}
 	h, _ := enc.DecodeString(in.h)
 	if _, err := e.svc.Bannir([16]byte(h), 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Effacer(e.clk.Now().Add((compte.BlocageJours + 1) * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if et, err := ps.EtatDe(p); err != nil || et.Etat != "revoquee" {

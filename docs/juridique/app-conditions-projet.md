@@ -138,8 +138,10 @@ s'y dit. Nous agissons après un signalement ou sur demande légale d'une autori
 Si tu ne respectes pas ces conditions, nous pouvons, selon la gravité :
 
 - retirer ton nom de compte de la recherche ;
-- **bannir** ton compte : il est supprimé, et ses passkeys et son nom de compte exact ne peuvent plus servir. Un bannissement
-  n'a pas de date de fin ; nous pouvons le lever.
+- **bannir** ton compte ; c'est toujours une personne qui le décide. Il est bloqué tout de suite, puis effacé après 7 jours.
+  En te connectant, tu lis le motif, le numéro du bannissement et la date d'effacement. Pour contester, écris-nous avec ce
+  numéro : une personne réexamine la décision et te répond. Levé dans les 7 jours, ton compte t'est rendu. Après, ses passkeys
+  et son nom de compte exact ne peuvent plus servir ; le bannissement n'a pas de date de fin, nous pouvons le lever.
 
 Nous ne pouvons pas effacer un message déjà reçu sur le téléphone d'une autre personne.
 
@@ -227,7 +229,8 @@ projet.
    - Restent : points de contact (11, 12), modération décrite (14), signalement (16), motifs (17), menace pour la vie (18).
      Rapport annuel (15) : dispense des micro et petites entreprises (lu).
    - Art. 16 demande l'emplacement exact du contenu : que mettre, quand il n'a pas d'adresse et n'est lisible que chez les
-     membres ? Comment accuser réception et informer sans e-mail ? Et motiver un bannissement, le compte étant effacé ?
+     membres ? Comment accuser réception et informer sans e-mail ? Le motif d'un bannissement est affiché à la
+     connexion (D42-167) : est-ce assez précis (art. 17) ?
    - Une fois le message signalé connu, « agir promptement » (art. 6, lu) : bannir suffit-il, faute de pouvoir effacer ?
 5. **Messages signalés.** Ils sont lisibles et concernent une autre personne qui n'a pas donné son accord : base légale,
    durée, accès, information de cette personne. Contenu d'abus sexuel d'enfant reçu ainsi : que garder, à qui transmettre,
@@ -257,8 +260,8 @@ projet.
       L221-21, D221-5, à vérifier). `avant-la-vente.md` n'en parle pas.
     - Dans l'app, qui vend et qui rembourse : nous, Apple ou Google ?
     - Compte banni ou supprimé avec une offre en cours : la perte sans remboursement est-elle une clause abusive ?
-13. **Bannissement sans date de fin.** Durée de conservation à justifier (RGPD art. 5) et recours réel : aucun outil ne
-    retrouve encore un bannissement à partir du nom donné par la personne.
+13. **Bannissement sans date de fin.** Durée de conservation à justifier (RGPD art. 5) et recours : le numéro
+    affiché à la connexion le retrouve (D42-167) ; 7 jours pour contester avant l'effacement, est-ce assez ?
 14. **Blocage qui efface les preuves.** Celui qui menace puis bloque efface ses menaces chez sa victime (limite acceptée par
     le propriétaire). Risque de reproche ? L'avertissement avant de bloquer ne protège que la personne qui bloque.
 15. **« Tout effacer ».** À présenter contre un voleur ou un proche violent, jamais contre une autorité (décision du

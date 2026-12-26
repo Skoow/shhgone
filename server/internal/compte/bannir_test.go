@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// Bannissement définitif (D42-60), par compte seulement (conception du compte par passkey §7.4) :
-// identifiant opaque B-…, compte et salons effacés tout de suite, entrée minimale (passkeys :
+// Bannissement (D42-60, D42-167), par compte seulement (conception du compte par passkey §7.4) :
+// identifiant opaque B-…, salons effacés tout de suite, compte bloqué puis effacé, entrée minimale (passkeys :
 // empreinte, clé publique, algorithme, BE ; jour, motif ; plus d'empreinte du pseudo, D42-61)
 // gardée jusqu'à la levée à la main ; 20 par heure au plus.
 
@@ -64,18 +64,25 @@ func (b *banc) credsDe(t *testing.T, h [16]byte) [][]byte {
 	return out
 }
 
-// Bannir : salons du compte fermés (crochet du salon, deux passes comme la suppression), puis le
-// compte effacé avec tout ce qui le touche (coffres, v_r, Env_r, passkeys, enveloppes,
-// sessions) ; il ne reste qu'une ligne bannis (jour, motif, salons fermés) et ses passkeys
-// (empreinte, clé publique, algorithme, BE) ; son pseudo exact reste pris, ses sosies redeviennent
-// libres. Plus de connexion (passkey ou clé de récupération inconnues), plus de création de salon
-// (compte inconnu).
-func TestBannirEffaceToutLeCompte(t *testing.T) {
+// effacerBans : les BlocageJours pleins passés, puis la passe quotidienne.
+func (b *banc) effacerBans(t *testing.T) {
+	t.Helper()
+	b.clk.Add((BlocageJours + 1) * 24 * time.Hour)
+	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Bannir (D42-167) : salons du compte fermés tout de suite (deux passes comme la suppression) ;
+// compte bloqué (plus de session, de demande d'appareil, d'entrée d'annuaire ni de création de
+// salon), mais gardé entier BlocageJours jours pleins ; puis effacé avec tout ce qui le touche : il ne
+// reste qu'une ligne bannis (jour, motif, salons fermés) et ses passkeys (empreinte, clé publique,
+// algorithme, BE) ; son pseudo exact reste pris, ses sosies redeviennent libres.
+func TestBannirBloquePuisEfface(t *testing.T) {
 	b := nouveauBanc(t)
-	_, jLeo, _ := b.inscrire(t, "leo")
-	h, j, nc := b.inscrire(t, "lea")
+	hLeo, _, _ := b.inscrire(t, "leo")
+	h, j, _ := b.inscrire(t, "lea")
 	b.connecter(h)
-	// Deuxième passkey (avec enveloppe) : toutes les passkeys du compte sont gardées en empreinte.
 	pk2 := passkeyTest()
 	if err := b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h, pk2, b.clk.Now()) }); err != nil {
 		t.Fatal(err)
@@ -89,6 +96,10 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 		}
 		cles[string(c)] = p
 	}
+	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?,?,?,?,?,0)`, h[:],
+		make([]byte, 32), make([]byte, 1216), make([]byte, 64), make([]byte, 16)); err != nil {
+		t.Fatal(err)
+	}
 	var vr, envr, pe, bp, bv []byte
 	b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
 		&vr, &envr, &pe, &bp, &bv)
@@ -100,13 +111,49 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 		}
 		return 2, nil
 	}
+	auj := b.aujourdhui()
 	r := b.ban(t, h, 6)
 	if r.SalonsFermes != 3 || len(passes) != 2 || passes[0] != h || passes[1] != h {
 		t.Fatalf("%+v %v", r, passes)
 	}
-	// Rien de lisible du compte ne reste dans les fichiers (base et WAL) : ni h, ni v_r, ni
-	// Env_r, ni coffres, ni identifiants de passkey en clair. Seules restent les empreintes.
-	// Base encore ouverte : la fermeture viderait le WAL d'elle-même.
+	vue := BanVue{ID: r.Vue.ID, Debut: dateJour(auj), Motif: 6, SalonsFermes: 3, Efface: dateJour(auj + 8*jourS)}
+	if r.Vue != vue || r.Vue.ID == "" {
+		t.Fatalf("%+v", r.Vue)
+	}
+	// Bloqué.
+	if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
+		t.Fatal("session gardée :", err)
+	}
+	if _, err := b.s.Palier(h); !errors.Is(err, ErrSession) {
+		t.Fatal("création permise :", err)
+	}
+	if v, err := b.s.VueCompte(h); err != nil || v.Existe {
+		t.Fatal(v, err)
+	}
+	if n := lignes(t, b.db, `SELECT count(*) FROM annuaire`); n[0] != "0" {
+		t.Fatal("banni encore dans l'annuaire")
+	}
+	if _, err := b.s.Bannir(h, 6); !errors.Is(err, ErrEtape) {
+		t.Fatal("banni deux fois :", err)
+	}
+	// Gardé entier pendant BlocageJours jours pleins.
+	b.clk.Add(BlocageJours * 24 * time.Hour)
+	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var vr2 []byte
+	if b.db.QueryRow(`SELECT v_r FROM comptes WHERE h=?`, h[:]).Scan(&vr2); !bytes.Equal(vr, vr2) || len(b.credsDe(t, h)) != 2 {
+		t.Fatal("compte bloqué effacé avant la fin du délai")
+	}
+	if got := b.notes(t); len(got) != 0 {
+		t.Fatal("compte bloqué déjà noté comme effacé :", got)
+	}
+	// Effacé : rien de lisible du compte ne reste dans les fichiers (base et WAL, base encore
+	// ouverte : la fermeture viderait le WAL d'elle-même). Seules restent les empreintes.
+	b.clk.Add(24 * time.Hour)
+	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
 	f := b.fichiers(t)
 	vus := map[string][]byte{"h": h[:], "p_empreinte": pe, "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
 	for i, c := range creds {
@@ -118,30 +165,20 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 		}
 	}
 	b.exigerNote(t, h)
-	auj := b.aujourdhui()
-	if r.Vue.Debut != dateJour(auj) || r.Vue.Motif != 6 || r.Vue.SalonsFermes != 3 || r.Vue.ID == "" {
-		t.Fatalf("%+v", r.Vue)
-	}
-	var debut, motif, sf int64
-	if err := b.db.QueryRow(`SELECT debut_jour, motif, salons_fermes FROM bannis`).Scan(&debut, &motif,
-		&sf); err != nil || debut != auj || motif != 6 || sf != 3 {
-		t.Fatal(debut, motif, sf, err)
-	}
-	if got := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys`); got[0] != "2" {
-		t.Fatal("empreintes de passkeys :", got)
+	vue.Efface = ""
+	if l, _, err := b.s.ListeBans(0); err != nil || len(l) != 1 || l[0] != vue {
+		t.Fatal(l, err)
 	}
 	for _, c := range creds {
-		e := empreinteCred(c)
-		if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys WHERE cred_e=? AND cle_pub=? AND alg=? AND be=?`,
-			e[:], cles[string(c)].ClePub, cles[string(c)].Alg, boolInt(cles[string(c)].BE)); n[0] != "1" {
-			t.Fatal("passkey bannie sans empreinte ni clé publique")
-		}
-		if p, err := b.s.passkeyBannie(c); err != nil || !bytes.Equal(p.ClePub, cles[string(c)].ClePub) ||
-			p.Alg != cles[string(c)].Alg || p.BE != cles[string(c)].BE {
+		p, ban, err := b.s.passkeyBannie(c)
+		if err != nil || !bytes.Equal(p.ClePub, cles[string(c)].ClePub) || p.Alg != cles[string(c)].Alg || p.BE != cles[string(c)].BE {
 			t.Fatal("passkeyBannie :", p, err)
 		}
+		if *ban != vue {
+			t.Fatal("bannissement de la passkey :", *ban)
+		}
 	}
-	for _, table := range []string{"comptes", "sessions", "passkeys"} {
+	for _, table := range []string{"comptes", "sessions", "passkeys", "bannis"} {
 		if n := lignes(t, b.db, `SELECT count(*) FROM `+table+` WHERE h=?`, h[:]); n[0] != "0" {
 			t.Errorf("%s : %s lignes gardées", table, n[0])
 		}
@@ -149,44 +186,63 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	if n := lignes(t, b.db, `SELECT count(*) FROM enveloppes`); n[0] != "1" { // celle de leo seulement
 		t.Errorf("enveloppes : %v", n)
 	}
-	if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
-		t.Fatal("session gardée :", err)
-	}
-	if _, err := b.s.Palier(h); !errors.Is(err, ErrSession) {
-		t.Fatal("création permise :", err)
-	}
-	if _, err := b.connecter(h); err == nil {
-		t.Fatal("session ouverte pour un compte banni")
-	}
 	if _, _, err := b.s.passkeyDe(creds[0]); !errors.Is(err, ErrIdentifiants) {
 		t.Fatal("passkey du banni encore connue :", err)
 	}
-	// La clé de récupération ne retrouve plus rien : v_r effacé.
-	if n := lignes(t, b.db, `SELECT count(*) FROM comptes WHERE v_r=?`, nc.VR[:]); n[0] != "0" {
-		t.Fatal("v_r gardé")
-	}
-	if v, err := b.s.VueCompte(h); err != nil || v.Existe {
-		t.Fatal(v, err)
-	}
 	// Pseudo du banni (« lea »), quelle que soit la casse : indisponible ; ses autres sosies
 	// (« le_a ») : libres, sa forme canonique n'étant plus gardée par aucun compte.
-	for _, meme := range []string{"lea", "Lea", "LEA"} {
-		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(meme)); err != nil || libre {
-			t.Fatal("pseudo du banni disponible :", meme, libre, err)
-		}
-	}
-	for _, sosie := range []string{"le_a", "Le_a"} {
-		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(sosie)); err != nil || !libre {
-			t.Fatal("sosie du pseudo banni indisponible :", sosie, libre, err)
-		}
-	}
-	// Compte inconnu (supprimé ou déjà banni) : rien n'est banni.
-	b2 := nouveauBanc(t)
-	if _, err := b2.s.Bannir([16]byte{9}, 10); !errors.Is(err, ErrEtape) {
+	oLeo, err := b.connecter(hLeo)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b2.s.Bannir([16]byte{9}, 11); !errors.Is(err, ErrRequete) {
+	for exact, want := range map[string]bool{"lea": false, "Lea": false, "LEA": false, "le_a": true, "Le_a": true} {
+		if libre, err := b.s.PseudoVerifier(b.session(t, oLeo.Jeton), []byte("lea"), []byte(exact)); err != nil || libre != want {
+			t.Fatal("disponibilité de", exact, ":", libre, err)
+		}
+	}
+	// Compte inconnu : rien n'est banni.
+	if _, err := b.s.Bannir([16]byte{9}, 10); !errors.Is(err, ErrEtape) {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Bannir([16]byte{9}, 11); !errors.Is(err, ErrRequete) {
 		t.Fatal("motif 11 :", err)
+	}
+}
+
+// Compte bloqué : la clé de récupération, juste, dit le bannissement et n'ouvre rien, même depuis
+// un appareil jamais vu (aucune demande posée) ; une demande d'appareil d'avant le bannissement, même
+// acceptée, n'ouvre rien. Effacé : la clé est inconnue.
+func TestBanniSansSession(t *testing.T) {
+	b := nouveauBanc(t)
+	h, _, _ := b.inscrire(t, "lea")
+	aR := alea32()
+	A, B, C := nouvelAppareil(), nouvelAppareil(), nouvelAppareil()
+	if _, err := b.recupAvec(t, h, aR, A); err != nil {
+		t.Fatal(err)
+	}
+	_, err := b.recupAvec(t, h, aR, B)
+	at := attente(t, err)
+	if _, err := b.db.Exec(`UPDATE demandes_appareil SET accepte=1`); err != nil {
+		t.Fatal(err)
+	}
+	r := b.ban(t, h, 6)
+	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
+		t.Fatal("appareil accepté entré après le bannissement :", err)
+	}
+	for _, a := range []appareilTest{A, C} {
+		var ban ErrBanni
+		if _, err := b.recupAvec(t, h, aR, a); !errors.As(err, &ban) || ban.BanVue != r.Vue {
+			t.Fatal("clé de récupération d'un compte bloqué :", err)
+		}
+	}
+	for _, table := range []string{"sessions", "demandes_appareil"} {
+		if n := lignes(t, b.db, `SELECT count(*) FROM `+table); n[0] != "0" {
+			t.Fatal(table, n)
+		}
+	}
+	b.effacerBans(t)
+	if _, err := b.recupAvec(t, h, aR, A); !errors.Is(err, ErrIdentifiants) {
+		t.Fatal("clé d'un compte effacé :", err)
 	}
 }
 
@@ -224,6 +280,7 @@ func TestBannissementDefinitif(t *testing.T) {
 	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
+	r.Vue.Efface = ""
 	l, tot, err := b.s.ListeBans(0)
 	if err != nil || tot != 1 || len(l) != 1 || l[0] != r.Vue {
 		t.Fatal(l, tot, err)
@@ -250,6 +307,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	h, _, _ := b.inscrire(t, "lea")
 	creds := b.credsDe(t, h)
 	b.ban(t, h, 3)
+	b.effacerBans(t)
 	// Inscription (creerCompteTx, la transaction d'InscriptionFin) avec la passkey bannie.
 	pk := passkeyTest()
 	pk.CredID = creds[0]
@@ -317,13 +375,45 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	}
 }
 
-// Lever (erreur) : ligne et passkeys bannies effacées ; les passkeys redeviennent
+// Lever pendant le blocage (contestation acceptée, D42-167) : le compte est rendu tel quel, ses
+// passkeys et sa clé de récupération l'ouvrent de nouveau, et rien ne l'efface ensuite.
+func TestLeverPendantLeBlocage(t *testing.T) {
+	b := nouveauBanc(t)
+	p := b.brancherPaiement()
+	h, j, _ := b.inscrire(t, "lea")
+	q := p.nouveau()
+	if err := b.s.LierPass(b.session(t, j), q); err != nil {
+		t.Fatal(err)
+	}
+	r := b.ban(t, h, 5)
+	b.clk.Add(BlocageJours * 24 * time.Hour)
+	if avant, err := b.s.LeverBan(r.Vue.ID); err != nil || avant != r.Vue {
+		t.Fatal(avant, err)
+	}
+	b.effacerBans(t)
+	if _, err := b.recupAvec(t, h, alea32(), nouvelAppareil()); err != nil {
+		t.Fatal("compte pas rendu :", err)
+	}
+	if _, err := b.s.Palier(h); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := b.s.PassRattache(q); !ok || err != nil || p.revoques[q] != 0 {
+		t.Fatal("offre perdue :", ok, err, p.revoques)
+	}
+	if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys`); n[0] != "0" {
+		t.Fatal(n)
+	}
+}
+
+// Lever après l'effacement : ligne et passkeys bannies effacées ; les passkeys redeviennent
 // disponibles ; le compte effacé ne revient pas. Identifiant inconnu ou mal formé : refus.
 func TestLever(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	creds := b.credsDe(t, h)
 	r := b.ban(t, h, 5)
+	b.effacerBans(t)
+	r.Vue.Efface = ""
 	avant, err := b.s.LeverBan(r.Vue.ID)
 	if err != nil || avant != r.Vue {
 		t.Fatal(avant, err)
@@ -408,7 +498,7 @@ func TestListeBans(t *testing.T) {
 	b := nouveauBanc(t)
 	auj := b.aujourdhui()
 	for i := range 53 {
-		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,0,NULL)`, alea8(), auj-int64(i)*jourS); err != nil {
+		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,0,NULL,NULL)`, alea8(), auj-int64(i)*jourS); err != nil {
 			t.Fatal(err)
 		}
 	}

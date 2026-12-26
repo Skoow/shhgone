@@ -203,7 +203,7 @@ type file struct {
 //	POST /api/rooms/action         { ref, action, motif? }
 //	POST /api/banned                { page } (liste ; jamais de paramètre d'URL)
 //	POST /api/banned/action         { id, action: "lever" }
-//	POST /api/ban                { lien, motif } (bannissement définitif)
+//	POST /api/ban                { lien, motif }
 //	GET  /api/accounts               agrégats des comptes
 //	GET  /api/payment              agrégats du paiement (SHH_PAIEMENT=1)
 //	POST /api/payment/suspend    ventes suspendues, gardé au redémarrage (réversible)

@@ -147,22 +147,29 @@ describe("connexion par passkey", () => {
     }
   });
 
-  it("passkey d'un compte banni (403 banni, signature vérifiée par le serveur, D42-61) : message clair, en français et en anglais", async () => {
-    C.seConnecter.mockRejectedValue(new CompteError(403, "banni"));
-    await monter(Connexion);
-    await presser("Se connecter avec une passkey");
-    expect(texte()).toContain(
-      "Ce compte a été banni définitivement pour non-respect des conditions d'utilisation. Il a été supprimé avec ses discussions, et l'offre payante qui y était attachée est perdue, sans remboursement.",
+  it("compte banni (403 banni, D42-167) : motif, numéro, adresse pour contester ; date d'effacement tant qu'il est bloqué", async () => {
+    const ban = { id: "B-7KQ2-M9XA-00001", motif: 8 };
+    const lire = async (extra: { efface?: string }, bouton: string) => {
+      C.seConnecter.mockRejectedValue(new CompteError(403, "banni", { ban: { ...ban, ...extra } }));
+      await monter(Connexion);
+      await presser(bouton);
+      expect(document.querySelector("[data-connecte]")).toBeNull();
+      const vu = texte();
+      demonter();
+      return vu;
+    };
+    const fr = "Se connecter avec une passkey";
+    expect(await lire({ efface: "2031-01-03" }, fr)).toContain(
+      "Ce compte a été banni pour non-respect des conditions d'utilisation (motif : Arnaque). Il est bloqué, puis sera effacé le 3 janvier 2031 avec l'offre payante qui y est attachée. Pour contester avant, écrivez à contact@shhgone.com avec le numéro B-7KQ2-M9XA-00001 : une personne vous répondra.",
     );
-    expect(texte()).not.toContain("Cette passkey n'est liée à aucun compte.");
-    expect(document.querySelector("[data-connecte]")).toBeNull();
-    demonter();
+    expect(await lire({}, fr)).toContain(
+      "Ce compte a été banni pour non-respect des conditions d'utilisation (motif : Arnaque), puis effacé avec l'offre payante qui y était attachée. Pour contester, écrivez à contact@shhgone.com avec le numéro B-7KQ2-M9XA-00001 : une personne vous répondra.",
+    );
     setLang("en");
-    await monter(Connexion);
-    await presser("Sign in with a passkey");
-    expect(texte()).toContain("This account has been permanently banned for breaching the terms of use.");
-    expect(texte()).toContain("the paid plan attached to it is lost, with no refund.");
-    expect(texte()).not.toMatch(/contact@|appeal|contester/u);
+    expect(await lire({ efface: "2031-01-03" }, "Sign in with a passkey")).toContain(
+      "This account has been banned for breaching the terms of use (reason: Scam). It is blocked, and will be erased on January 3, 2031 along with the paid plan attached to it. To appeal before then, write to contact@shhgone.com with the number B-7KQ2-M9XA-00001: a person will reply.",
+    );
+    expect(await lire({}, "Sign in with a passkey")).toContain("(reason: Scam), then erased along with the paid plan attached to it. To appeal, write to contact@shhgone.com");
   });
 
   it("données pas ouvertes ici : la raison est dite, la clé est demandée une fois ; erreurs sur le champ ; annuler ferme la session", async () => {

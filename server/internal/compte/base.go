@@ -38,14 +38,15 @@ import (
 // sessions : t_v (SHA-256 du jeton) ; sid (identifiant montré) ; h (effacées avec le compte) ;
 // etiquette (nom d'appareil chiffré par le client, 64) ; mois d'ajout ; jour d'échéance ;
 // par_recup (session ouverte par la clé de récupération).
-// bannis (bannissement définitif, D42-60 ; le compte banni est effacé, la ligne lui survit) : id
+// bannis (D42-60, D42-167 ; la ligne survit au compte banni) : id
 // (8, montré au fondateur) ; jour du bannissement ; motif (catégorie 1 à 10, §21.10.1) ; salons
 // fermés ; p_exact (empreinte à clé du pseudo exact du compte, casse comprise, D42-61 : ce pseudo
-// exact reste indisponible, jamais ses sosies ; NULL si le compte n'en avait pas). Ni h, ni
-// empreinte de la forme canonique, ni identité ; aucune échéance : levé seulement à la main.
+// exact reste indisponible, jamais ses sosies ; NULL si le compte n'en avait pas) ; h du compte tant
+// qu'il est bloqué (NULL dès son effacement). Ni empreinte de la forme canonique, ni identité ;
+// aucune échéance : levé seulement à la main.
 // comptes_pass (D42-61, décision du propriétaire) : empreinte Q d'un pass payé (la même que dans
 // paiements.db : SHA-256 de « shhdrop/v2/pass » ‖ 0x00 ‖ P) → compte qui le détient, rattachée
-// par l'appareil connecté ; le pass est révoqué au bannissement et à la suppression par la
+// par l'appareil connecté ; le pass est révoqué à l'effacement d'un banni et à la suppression par la
 // personne, puis le lien part avec le compte. Ni montant, ni date, ni identité.
 // pseudos_liberes (schéma 13, conception de la messagerie §6, anti-usurpation) : empreinte de la
 // forme canonique d'un pseudo libéré par un changement de pseudo ou un compte effacé (par la
@@ -112,6 +113,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS sessions_sid ON sessions(sid);
 CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
 ` + ddlBannis + `;
 ` + ddlBannisPExact + `;
+` + ddlBannisH + `;
 ` + ddlBannisPasskeys + `;
 ` + ddlBannisPasskeysID + `;
 CREATE TABLE IF NOT EXISTS comptes_pass(
@@ -222,6 +224,11 @@ const (
 // changement de pseudo.
 const colonnePExact = `p_exact BLOB CHECK(p_exact IS NULL OR (typeof(p_exact)='blob' AND length(p_exact)=32))`
 
+// colonneBannisH (schéma 18, D42-167) : le compte bloqué, NULL dès qu'il est effacé.
+var colonneBannisH = `h BLOB REFERENCES comptes(h) ON DELETE SET NULL CHECK(h IS NULL OR (` + blobN("h", 16) + `))`
+
+const ddlBannisH = `CREATE UNIQUE INDEX IF NOT EXISTS bannis_h ON bannis(h)`
+
 const ddlBannisPExact = `CREATE INDEX IF NOT EXISTS bannis_p_exact ON bannis(p_exact)`
 
 // colonnePseudoJour2, colonnePseudoJour3 (schéma 10) : jours des 2ᵉ et 3ᵉ derniers changements
@@ -256,14 +263,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS demandes_appareil_t_v ON demandes_appareil(t_v
 `
 )
 
-// ddlBannis : table des bannissements définitifs (schéma 9), créée avec ce même texte par une
-// base neuve et par les migrations 7 → 9 et 8 → 9 (recreerBannisTx).
+// ddlBannis : table des bannissements (schéma 18), créée avec ce même texte par une
+// base neuve et par les migrations depuis 7 et 8 (recreerBannisTx).
 var ddlBannis = `CREATE TABLE IF NOT EXISTS bannis(
   id BLOB PRIMARY KEY CHECK(` + blobN("id", 8) + `),
   debut_jour INTEGER NOT NULL CHECK(` + jourCheck("debut_jour") + `),
   motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 10),
   salons_fermes INTEGER NOT NULL CHECK(salons_fermes >= 0),
-  ` + colonnePExact + `) WITHOUT ROWID`
+  ` + colonnePExact + `,
+  ` + colonneBannisH + `) WITHOUT ROWID`
 
 // ddlBannisPasskeys : passkeys des comptes bannis (schéma 9) : empreinte de l'identifiant ; clé
 // publique, algorithme et BE tous trois présents, ou tous trois absents (lignes du schéma 8).
@@ -342,7 +350,10 @@ func coffreCheck(col string) string {
 // demandes sont effacés comme à la version 16, pour la même raison ; comptes, passkeys, coffres
 // et pseudos ne changent pas. Un binaire d'avant accepterait une clé sans jour : refusé par
 // ErrBasePlusRecente.
-const VersionBase = 17
+// 18 (26 décembre, D42-167) : colonne bannis.h (compte bloqué 7 jours avant son effacement), NULL
+// pour les bannissements d'avant (comptes déjà effacés) ; un binaire d'avant ouvrirait une session à
+// un compte bloqué : refusé par ErrBasePlusRecente.
+const VersionBase = 18
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -474,6 +485,12 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			return nil, fmt.Errorf("migration 8 → 9 de comptes.db (bannissements) : %w", err)
 		}
 	}
+	if colonne(db, "bannis", "id") && !colonne(db, "bannis", "h") {
+		// Version 17 (ou avant) → 18 : aucun compte bloqué.
+		if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 17 → 18 de comptes.db (bannissements) : %w", err), db.Close())
+		}
+	}
 	if _, err := db.Exec(schemaComptes); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création du schéma de comptes.db : %w", err)
@@ -575,11 +592,11 @@ type banPasskey struct {
 }
 
 // recreerBannisTx : bannis et bannis_passkeys effacées (pages écrasées : secure_delete) puis
-// recréées au schéma 9 exact (même texte qu'une base neuve), avec ces lignes.
+// recréées au schéma courant (même texte qu'une base neuve), avec ces lignes.
 func recreerBannisTx(tx *sql.Tx, bans []ligneBan, pks []banPasskey) error {
 	for _, q := range []string{`DROP INDEX IF EXISTS bannis_p_empreinte`, `DROP INDEX IF EXISTS bannis_h`,
 		`DROP INDEX IF EXISTS bannis_passkeys_id`, `DROP TABLE IF EXISTS bannis_passkeys`, `DROP TABLE IF EXISTS bannis`,
-		ddlBannis, ddlBannisPExact, ddlBannisPasskeys, ddlBannisPasskeysID} {
+		ddlBannis, ddlBannisPExact, ddlBannisH, ddlBannisPasskeys, ddlBannisPasskeysID} {
 		if _, err := tx.Exec(q); err != nil {
 			return err
 		}
@@ -602,7 +619,7 @@ func recreerBannisTx(tx *sql.Tx, bans []ligneBan, pks []banPasskey) error {
 
 // lireBansTx : id, jour, motif et salons fermés de chaque ligne de bannis (schéma 7 ou 8).
 func lireBansTx(tx *sql.Tx) ([]ligneBan, error) {
-	rows, err := tx.Query(`SELECT ` + colonnesBan + ` FROM bannis`)
+	rows, err := tx.Query(`SELECT id, debut_jour, motif, salons_fermes, 0 FROM bannis`)
 	if err != nil {
 		return nil, err
 	}

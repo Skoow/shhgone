@@ -84,7 +84,7 @@ type Config struct {
 	SalonsVivants              func(h [16]byte) ([]SalonVivant, error)
 	DetruireSalon              func(h [16]byte, id string) error
 	// Crochets du paiement (SHH_PAIEMENT=1), nil sinon : pass connu (empreinte Q dans
-	// paiements.db), révocation d'un pass par son empreinte (bannissement, D42-61).
+	// paiements.db), révocation d'un pass par son empreinte (compte banni ou supprimé, D42-61).
 	PassConnu    func(q [32]byte) (bool, error)
 	RevoquerPass func(q [32]byte) (bool, error)
 	// OffreDuPass (D42-86, SHH_PAIEMENT=1) : offre valable d'un pass par son empreinte et jour
@@ -137,9 +137,6 @@ var (
 	ErrBusy         = errors.New("busy")
 	ErrPseudoPris   = errors.New("pseudo_pris")
 	ErrDerniere     = errors.New("derniere")
-	// ErrBanni : connexion par une passkey d'un compte banni, après vérification de sa signature
-	// (D42-61) : le site dit à la personne que son compte a été banni et effacé.
-	ErrBanni = errors.New("banni")
 )
 
 // ErrLimit : limite atteinte, à réessayer après Retry.

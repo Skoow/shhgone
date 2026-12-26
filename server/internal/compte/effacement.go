@@ -43,7 +43,7 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	// Pass payés rattachés au compte (D42-61, décision du propriétaire) : révoqués, l'offre est
 	// perdue comme au bannissement ; un échec arrête tout (la personne peut réessayer). Le lien
 	// part ensuite avec le compte (cascade) ; paiements.db ne garde que l'empreinte révoquée.
-	if _, err := s.revoquerPassDe(c.H); err != nil {
+	if err := s.revoquerPassDe(`SELECT q FROM comptes_pass WHERE h=?`, c.H[:]); err != nil {
 		return 0, err
 	}
 	var fermees [][32]byte
@@ -87,21 +87,25 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 // usage (vu_mois, au mois) : jamais avant 13 mois pleins sans connexion, au plus 14.
 const moisInactif = 14
 
-// Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois (et leurs
-// passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; leur pseudo
-// gardé PseudoGardeJours jours), pseudos libérés échus, sessions échues,
-// demandes de contact déposées depuis DemandesJours jours ; WAL vidé ensuite. Les bannissements
-// n'échoient plus (définitifs, D42-60). Rend le nombre de comptes effacés (aucun identifiant n'en
+// Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un
+// bannissement depuis BlocageJours jours pleins, pass révoqués d'abord (et leurs
+// passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; le pseudo
+// d'un inactif gardé PseudoGardeJours jours), pseudos libérés échus, sessions échues,
+// demandes de contact déposées depuis DemandesJours jours ; WAL vidé ensuite. Rend le nombre de comptes effacés (aucun identifiant n'en
 // sort).
 func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
+	if err := s.revoquerPassDe(`SELECT q FROM comptes_pass JOIN bannis USING(h) WHERE `+finBlocage, jourDebutEchu(now)); err != nil {
+		return 0, err
+	}
 	var hs [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM comptes WHERE vu_mois<=?`,
 			finGarde(now), seuil); err != nil {
 			return err
 		}
-		rows, err := tx.Query(`DELETE FROM comptes WHERE vu_mois<=? RETURNING h`, seuil)
+		rows, err := tx.Query(`DELETE FROM comptes WHERE vu_mois<=? OR h IN (SELECT h FROM bannis WHERE `+finBlocage+`) RETURNING h`,
+			seuil, jourDebutEchu(now))
 		if err != nil {
 			return err
 		}

@@ -25,6 +25,9 @@ export function netParDefaut(): Net {
   return { origin: globalThis.location?.origin ?? "", fetch: (...a) => globalThis.fetch(...a) };
 }
 
+/** Refus `banni` (403) : de quoi contester ; `efface` (jour) tant que le compte n'est pas effacé (D42-167). */
+export type Ban = { id: string; motif: number; efface?: string };
+
 export class CompteError extends Error {
   readonly gen?: number;
   readonly retryAfterS?: number;
@@ -32,10 +35,11 @@ export class CompteError extends Error {
   readonly palier?: { salons: number; places: number; heures: number };
   /** Refus `demande_en_cours` (409) et `pause_appareil` (403) : fin, secondes Unix (D42-119). */
   readonly fin?: number;
+  readonly ban?: Ban;
   constructor(
     readonly status: number,
     readonly code: string,
-    extra: { gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number }; fin?: number } = {},
+    extra: { gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number }; fin?: number; ban?: Ban } = {},
   ) {
     super(code);
     Object.assign(this, extra);
@@ -70,6 +74,14 @@ function jeton(o: Obj, k: string): string {
   return o[k] as string;
 }
 
+function banDe(j: Obj): Ban | undefined {
+  const { id, motif, efface } = j;
+  if (typeof id !== "string" || !/^B(-[0-9A-Z]{4}){2}-[0-9A-Z]{5}$/.test(id)) return;
+  if (!Number.isSafeInteger(motif) || (motif as number) < 1 || (motif as number) > 10) return;
+  if (efface === undefined) return { id, motif: motif as number };
+  return typeof efface === "string" && /^\d{4}-\d\d-\d\d$/.test(efface) ? { id, motif: motif as number, efface } : undefined;
+}
+
 /** Erreur d'une réponse non 2xx (aussi pour contacts/api.ts, routes de l'annuaire). */
 export async function erreur(r: Response): Promise<CompteError> {
   let j: Obj = {};
@@ -92,6 +104,7 @@ export async function erreur(r: Response): Promise<CompteError> {
         ? { salons: j.salons as number, places: j.places as number, heures: j.heures as number }
         : undefined,
     fin: j.error === "demande_en_cours" || j.error === "pause_appareil" ? int(j.fin) : undefined,
+    ban: j.error === "banni" ? banDe(j) : undefined,
   });
 }
 
@@ -369,7 +382,7 @@ export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: 
 // --- État du compte (session) --------------------------------------------------------------------
 
 /**
- * GET /api/account : dates au jour (« 2026-11-14 »). Plus de bannissement : un compte banni est effacé (D42-60).
+ * GET /api/account : dates au jour (« 2026-11-14 »). Plus de bannissement : un compte banni n'a plus de session (D42-167).
  * D42-94 : plus de paliers « neuf » ni « confirmé » ; `palier` et `confirme_le` ne sont plus envoyés (4 décembre).
  */
 export type EtatServeur = {
@@ -529,7 +542,7 @@ export function enteteSession(session: string): Readonly<Record<string, string>>
  * POST /api/rooms. `acces` :
  * K_accès_s, `gestion` : J_gestion (jamais S_gestion, spec salon v3 §15.2), en base64url ;
  * le corps vient de salon/api.ts (CorpsCreation). Refus : 409 palier (CompteError.palier),
- * 401 compte_requis (aussi pour un compte banni : il est effacé, D42-60), 429 limit, 400 bad_request (preuve anti-robot).
+ * 401 compte_requis (aussi pour un compte banni, D42-167), 429 limit, 400 bad_request (preuve anti-robot).
  */
 export async function creerSalon(n: Net, session: string, entetes: { acces: string; gestion: string }, corps: Obj): Promise<{ expiresInS: number }> {
   let r: Response;

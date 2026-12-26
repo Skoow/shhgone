@@ -35,7 +35,7 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    Reste, chacune avec le morceau dont elle dépend : marque « jetable » (D42-170) avec les identités (§4, point 8) ; alertes de
    consultation du trajet (D42-171) avec le branchement du trajet dans les messages ; code à comparer (D42-164) avec le changement de
    téléphone (§4, point 5) ; moins de 18 ans hors de la recherche (D42-172) après la réponse du §7.
-2. Bannissement avec recours et 7 jours (D42-167) : serveur, page de connexion, test qui exige aujourd'hui l'absence de recours, textes légaux.
+2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
 3. Coder ce qui était prêt : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir), revue de `go-jose`.
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui

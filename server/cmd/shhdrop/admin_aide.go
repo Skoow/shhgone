@@ -30,10 +30,11 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
                         (sans référence : pour agir, il faut le lien d'invitation)
   destroy -             détruit un partage ou un salon par son lien : le lien est demandé
                         (saisie masquée, validée par Entrée), jamais en argument
-  bannir - [--motif N]  bannit pour toujours le créateur d'un salon (lien d'invitation demandé
-                        comme pour destroy ; N de 1 à 10, catégorie du motif)
+  bannir - [--motif N]  bannit le créateur d'un salon : compte bloqué 7 jours, puis effacé
+                        (lien d'invitation demandé comme pour destroy ; N de 1 à 10,
+                        catégorie du motif)
   bannis liste          bannissements en cours
-  bannis lever <B-…>    lève un bannissement (corrige une erreur)
+  bannis lever <B-…>    lève un bannissement (compte rendu s'il n'est pas encore effacé)
   paiement revoquer <commande>
                         révoque le pass d'une commande (32 caractères hexadécimaux)
   paiement revoquer-pass <empreinte>

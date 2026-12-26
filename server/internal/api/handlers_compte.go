@@ -83,6 +83,7 @@ func failCompte(w http.ResponseWriter, err error) {
 	var at compte.ErrEnAttente
 	var dc compte.ErrDemandeEnCours
 	var pa compte.ErrPauseAppareil
+	var ban compte.ErrBanni
 	type finJSON struct {
 		Error string `json:"error"`
 		Fin   int64  `json:"fin"`
@@ -118,9 +119,14 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusUnauthorized, "session")
 	case errors.Is(err, compte.ErrIdentifiants):
 		writeErr(w, http.StatusForbidden, "identifiants")
-	case errors.Is(err, compte.ErrBanni):
-		// Connexion par une passkey d'un compte banni, signature vérifiée (D42-61).
-		writeErr(w, http.StatusForbidden, "banni")
+	case errors.As(err, &ban):
+		// Signature ou clé de récupération vérifiée (D42-61) : de quoi contester (D42-167).
+		writeJSON(w, http.StatusForbidden, struct {
+			Error  string `json:"error"`
+			ID     string `json:"id"`
+			Motif  uint8  `json:"motif"`
+			Efface string `json:"efface,omitempty"`
+		}{"banni", ban.ID, ban.Motif, ban.Efface})
 	case errors.Is(err, compte.ErrRecent):
 		writeErr(w, http.StatusForbidden, "recent")
 	case errors.Is(err, compte.ErrEtape):

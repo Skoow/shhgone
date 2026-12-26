@@ -593,6 +593,12 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   protégée.
 - **D42-167, bannissement** (change D42-60 et D42-61) : motif affiché, adresse pour contester, compte bloqué 7 jours avant l'effacement,
   toujours décidé par un humain.
+  Codé le 26 décembre (serveur, schéma 18, et site). Au bannissement : salons effacés, sessions, demandes d'appareil et fiche de
+  l'annuaire retirées, compte bloqué. La passkey ou la clé de récupération, une fois vérifiée, reçoit le motif, le numéro `B-…` et la
+  date d'effacement. La passe quotidienne efface le compte et révoque ses pass après 7 jours pleins ; `bannis.h` ne vit que jusque-là.
+  Levé avant : compte rendu sans ses salons. Limites : pendant les 7 jours, un pass payé marche encore pour les partages de
+  fichiers ; les demandes de contact en attente sont perdues même si le bannissement est levé ; après l'effacement, la clé de
+  récupération ne dit plus rien (seule la passkey retrouve le numéro).
 - **D42-168, coches « Vu »** (change D42-117) : affichées au départ, on peut les couper, dans les deux sens. L'effacement marche
   toujours. À écrire dans l'app : la fin d'un minuteur peut laisser deviner l'heure de lecture.
   Codé le 26 décembre : réglage au coffre privé, la lecture part en `vu_discret` (l'app de l'autre efface sans montrer « Vu »).

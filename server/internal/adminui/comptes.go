@@ -45,7 +45,7 @@ type signaleVue struct {
 
 // Resultat : réponse d'une action sur un salon signalé ou d'un bannissement. Detruit
 // (« salon », Reste : un effacement de fichier se finit en arrière-plan) ; Banni (« compte » :
-// banni pour toujours et effacé, ou « aucun » : salon sans compte), Ban. Plus d'action
+// bloqué, puis effacé, ou « aucun » : salon sans compte), Ban. Plus d'action
 // « anciennete » (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
 // ADMIN-3 : l'ancienneté du compte est retirée).
 type Resultat struct {
@@ -54,8 +54,8 @@ type Resultat struct {
 	Banni        string         `json:"banni,omitempty"`
 	Ban          *compte.BanVue `json:"ban,omitempty"`
 	SalonsFermes int            `json:"salons_fermes,omitempty"`
-	// PassRevoques : pass actifs du compte banni révoqués (n° 14 du 6 décembre ; absent : 0).
-	PassRevoques int `json:"pass_revoques,omitempty"`
+	// PassRattaches : pass du compte banni, révoqués à son effacement (n° 14 du 6 décembre ; absent : 0).
+	PassRattaches int `json:"pass_rattaches,omitempty"`
 }
 
 // Agregats : GET /api/accounts : agrégats des comptes, salons vivants créés par un compte.
@@ -66,8 +66,8 @@ type Agregats struct {
 
 // Comptes : crochets du compte (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
 // Le tampon du lien est effacé par la page au retour : les crochets n'en gardent aucune copie.
-// Plus de recherche ni de bannissement par adresse (compte sans e-mail). Bannissement définitif
-// (D42-60) : le compte est effacé, seule reste une entrée « B-… » qu'on peut lever.
+// Plus de recherche ni de bannissement par adresse (compte sans e-mail). Bannissement
+// (D42-60, D42-167) : le compte est bloqué 7 jours, puis effacé ; l'entrée « B-… » se lève à la main.
 type Comptes struct {
 	Agregats func() (Agregats, error)
 	Liste    func(page int) ([]compte.BanVue, int, error)
@@ -246,7 +246,7 @@ func requeteFausse(w http.ResponseWriter) {
 	write(w, http.StatusBadRequest, []byte(`{"error":"bad_request"}`))
 }
 
-// actionSalon : { ref, action: "detruire"|"bannir", motif? } (bannir : définitif).
+// actionSalon : { ref, action: "detruire"|"bannir", motif? }.
 func (a *admin) actionSalon(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Ref    string `json:"ref"`
@@ -310,7 +310,7 @@ func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 	}{l, tot, q.Page, 50})
 }
 
-// bannisAction : { id, action: "lever" } (seule action : bannissement définitif, D42-60) ; rend
+// bannisAction : { id, action: "lever" } (seule action, D42-60) ; rend
 // l'état d'avant (la ligne est effacée).
 func (a *admin) bannisAction(w http.ResponseWriter, r *http.Request) {
 	var q struct {
@@ -333,7 +333,7 @@ func (a *admin) bannisAction(w http.ResponseWriter, r *http.Request) {
 	}{avant})
 }
 
-// bannir : { lien, motif } (lien d'invitation d'un salon : son créateur est banni pour toujours).
+// bannir : { lien, motif } (lien d'invitation d'un salon : son créateur est banni).
 // Limite : le tampon et q.Lien sont effacés, pas la copie que garde le décodeur JSON jusqu'au
 // passage du ramasse-miettes.
 func (a *admin) bannir(w http.ResponseWriter, r *http.Request) {

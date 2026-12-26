@@ -4,7 +4,7 @@
 // fixes et des nombres : jamais le pseudo, la clé ni la réponse brute du serveur.
 // Annulation de la feuille de passkey (« annule ») : AUCUN message (conception §3).
 import { formatClock, formatDayTime, formatDuration } from "../../i18n/format";
-import { getLang, t } from "../../i18n/i18n.svelte";
+import { getLang, t, type Key } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
 import { texteDebit } from "../../ui/debit-texte";
 
@@ -64,9 +64,13 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
   switch (code) {
     case "identifiants":
       return moment === "cle" ? { champ: "cle", texte: t("account.err.cleInconnue") } : { texte: t("account.err.identifiants") };
-    // Passkey d'un compte banni, signature vérifiée par le serveur (D42-61) : compte effacé.
-    case "banni":
-      return { texte: t("account.err.banni") };
+    // Compte banni, signature ou clé vérifiée par le serveur (D42-61, D42-167).
+    case "banni": {
+      const ban = (e as { ban?: { id: string; motif: number; efface?: string } }).ban;
+      if (!ban) break;
+      const p = { id: ban.id, motif: t(`report.cat.${ban.motif}` as Key) };
+      return { texte: ban.efface ? t("account.err.banni", { ...p, date: jourLong(ban.efface) }) : t("account.err.banni.efface", p) };
+    }
     case "not_found":
     case "aucune_etape":
       return { texte: t("account.err.etape") };

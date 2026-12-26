@@ -1164,7 +1164,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
             "Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand. Ce lien sert à l'arrêter si le compte est supprimé ou banni.",
             "Sur cet appareil, vous restez connecté jusqu'à « Se déconnecter », qui efface ce que le compte y garde, sauf la clé qui permet de reconnaître l'appareil.",
             "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo.",
-            "Bannissement : sans durée, sauf si nous le levons ; nous gardons sa date, sa catégorie, un code à sens unique du pseudo exact et la clé publique des passkeys, pour empêcher leur retour.",
+            "Bannissement : le compte est bloqué 7 jours, puis effacé. Le bannissement reste, sans durée, sauf si nous le levons ; nous gardons sa date, sa catégorie, un code à sens unique du pseudo exact et la clé publique des passkeys, pour empêcher leur retour.",
             "Copies de sécurité : un compte supprimé peut y rester, chiffré, 30 jours au plus ; il n'en revient jamais.",
           ],
         }),
@@ -1186,14 +1186,15 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       p: [
         "Un compte gratuit sert à créer des discussions et à acheter une offre payante (Plus ou Pro) ; partager, ouvrir un lien et rejoindre une discussion restent sans compte. Il faut avoir au moins 15 ans.",
         "Le compte s'ouvre par une passkey ou par la clé de récupération montrée à sa création. Sans passkey ni clé de récupération, le compte ne peut pas être récupéré : nous n'avons aucun moyen de vous le rendre.",
-        // compte/bannir.go, effacement.go, pass.go (D42-60, D42-61) : pass rattaché révoqué au bannissement et à la suppression.
-        "Un compte qui crée des discussions pour nuire, ou qui ne respecte pas ces conditions, peut être banni. Le bannissement est définitif : ses discussions sont fermées et effacées, le compte est supprimé, et l'offre payante (Plus ou Pro) rattachée à ce compte est perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte ; qui se connecte avec l'une d'elles apprend que le compte a été banni.",
+        // compte/bannir.go, effacement.go, pass.go (D42-61, D42-167) : compte bloqué 7 jours, puis effacé, pass rattaché révoqué.
+        "Un compte qui crée des discussions pour nuire, ou qui ne respecte pas ces conditions, peut être banni ; c'est toujours une personne qui le décide. Ses discussions sont fermées et effacées, et le compte est bloqué tout de suite. Il est effacé après 7 jours, et l'offre payante (Plus ou Pro) rattachée à ce compte est alors perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte.",
+        "En se connectant, le titulaire d'un compte banni lit le motif, le numéro du bannissement et la date d'effacement. Pour contester un bannissement, écrivez-nous (page Contact) avec son numéro : une personne réexamine la décision et vous répond. Levé dans les 7 jours, le compte est rendu, sans ses discussions ; après, le bannissement peut encore être levé, mais le compte ne revient pas.",
         // compte/effacement.go (D42-61) : le pass rattaché est révoqué à la suppression aussi.
         "Supprimer votre compte arrête aussi l'offre payante (Plus ou Pro) rattachée au compte : elle est perdue, sans remboursement.",
         "Un compte resté sans connexion est effacé entre 13 et 14 mois après la dernière.",
       ],
     }),
-    "Compte supprimé ou banni : l'offre est rattachée au compte avec lequel vous l'avez achetée (ou dans lequel vous l'avez rangée). Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses discussions sont supprimés et l'offre est perdue, sans remboursement.",
+    "Compte supprimé ou banni : l'offre est rattachée au compte avec lequel vous l'avez achetée (ou dans lequel vous l'avez rangée). Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; il est alors effacé après 7 jours, sauf si le bannissement est levé), le compte et ses discussions sont supprimés et l'offre est perdue, sans remboursement.",
     ),
   }),
   securite: (p) => ({
@@ -1241,7 +1242,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
             "A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when. This link is used to stop it if the account is deleted or banned.",
             "On this device, you stay signed in until “Sign out”, which erases what the account keeps there, except the key used to recognise the device.",
             "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname.",
-            "Bans: with no end date, unless we lift them; we keep the date, the category, a one-way code of the exact nickname and the public key of the passkeys, to prevent their return.",
+            "Bans: the account is blocked for 7 days, then erased. The ban stays, with no end date, unless we lift it; we keep the date, the category, a one-way code of the exact nickname and the public key of the passkeys, to prevent their return.",
             "Safety copies: a deleted account can stay in them, encrypted, for 30 days at most; it never comes back from them.",
           ],
         }),
@@ -1263,12 +1264,13 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       p: [
         "A free account is used to create chats and to buy a paid plan (Plus or Pro); sharing, opening a link and joining a chat need no account. You must be at least 15.",
         "The account opens with a passkey or with the recovery key shown when it is created. Without a passkey or the recovery key, the account cannot be recovered: we have no way to give it back to you.",
-        "An account that creates chats to do harm, or that does not comply with these terms, can be banned. A ban is permanent: its chats are closed and erased, the account is deleted, and the paid plan (Plus or Pro) tied to that account is lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account; whoever signs in with one of them is told that the account has been banned.",
+        "An account that creates chats to do harm, or that does not comply with these terms, can be banned; a person always makes that decision. Its chats are closed and erased, and the account is blocked at once. It is erased after 7 days, and the paid plan (Plus or Pro) tied to that account is then lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account.",
+        "When signing in, the holder of a banned account reads the reason, the ban's number and the erasure date. To appeal a ban, write to us (Contact page) with its number: a person reviews the decision and replies. If the ban is lifted within the 7 days, the account is given back, without its chats; after that, the ban can still be lifted, but the account does not come back.",
         "Deleting your account also stops the paid plan (Plus or Pro) tied to it: it is lost, with no refund.",
         "An account that is no longer used is erased between 13 and 14 months after the last sign-in.",
       ],
     }),
-    "Account deleted or banned: the plan is tied to the account you bought it with (or put it in). If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its chats are deleted and the plan is lost, with no refund.",
+    "Account deleted or banned: the plan is tied to the account you bought it with (or put it in). If you delete the account, or if it is banned (see “Account”; it is then erased after 7 days, unless the ban is lifted), the account and its chats are deleted and the plan is lost, with no refund.",
     ),
   }),
   securite: (p) => ({

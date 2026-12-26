@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 )
@@ -93,45 +94,35 @@ func (s *Service) PassRattache(q [32]byte) (bool, error) {
 	return err == nil, err
 }
 
-// revoquerPassDe : chaque pass rattaché au compte h est révoqué (crochet du paiement) ; le lien
-// part ensuite avec le compte. Rend le nombre de pass encore actifs qui viennent d'être révoqués
-// (n° 14 du 6 décembre : le bannissement l'affiche). Sans crochet (SHH_PAIEMENT absent : aucun
-// pass n'est utilisable tant que le paiement est désactivé) : rien n'est révoqué, le
-// bannissement n'est pas bloqué ; limite écrite : rallumer le paiement rendrait ces pass
-// utilisables.
-func (s *Service) revoquerPassDe(h [16]byte) (int, error) {
+// revoquerPassDe : chaque pass rendu par la requête (comptes_pass.q des comptes à effacer) est
+// révoqué (crochet du paiement) ; le lien part ensuite avec le compte. Sans crochet (SHH_PAIEMENT absent : aucun pass n'est utilisable tant
+// que le paiement est désactivé) : rien n'est révoqué, l'effacement n'est pas bloqué ; limite
+// écrite : rallumer le paiement rendrait ces pass utilisables.
+func (s *Service) revoquerPassDe(requete string, args ...any) error {
 	if s.revoquerPass == nil {
-		return 0, nil
+		return nil
 	}
-	rows, err := s.db.Query(`SELECT q FROM comptes_pass WHERE h=?`, h[:])
+	rows, err := s.db.Query(requete, args...)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	var qs [][32]byte
 	for rows.Next() {
 		var q []byte
 		if err := rows.Scan(&q); err != nil || len(q) != 32 {
 			rows.Close()
-			if err == nil {
-				err = errors.New("compte : empreinte de pass illisible")
-			}
-			return 0, err
+			return cmp.Or(err, errors.New("compte : empreinte de pass illisible"))
 		}
 		qs = append(qs, [32]byte(q))
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return err
 	}
-	n := 0
 	for _, q := range qs {
-		ok, err := s.revoquerPass(q)
-		if err != nil {
-			return n, err
-		}
-		if ok {
-			n++
+		if _, err := s.revoquerPass(q); err != nil {
+			return err
 		}
 	}
-	return n, nil
+	return nil
 }

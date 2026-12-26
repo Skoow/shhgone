@@ -233,6 +233,11 @@ describe("réponses", () => {
     expect((await err(new Response("", { status: 401 }))).code).toBe("http_401");
     expect((await err(ok({ error: "pause_appareil", fin: 1797984000 }, 403))).fin).toBe(1797984000);
     expect((await err(ok({ error: "recent", fin: 1797984000 }, 403))).fin).toBeUndefined();
+    const ban = { id: "B-7KQ2-M9XA-00001", motif: 6 };
+    expect((await err(ok({ error: "banni", ...ban, efface: "2026-12-04" }, 403))).ban).toEqual({ ...ban, efface: "2026-12-04" });
+    expect((await err(ok({ error: "banni", ...ban }, 403))).ban).toEqual(ban);
+    // Réponse mal formée : jamais affichée.
+    for (const x of [{ motif: 11 }, { motif: 0 }, { id: "<b>" }, { efface: "demain" }]) expect((await err(ok({ error: "banni", ...ban, ...x }, 403))).ban).toBeUndefined();
   });
 
   it("coupure réseau : Error(\"reseau\"), sans nouvel essai", async () => {

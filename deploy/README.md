@@ -431,10 +431,10 @@ sudo deploy/deploy.sh admin help        # toutes les commandes, en une page
 sudo deploy/deploy.sh admin etat        # gel, maintenance, ventes, alerte des signalements, salons signalés
 sudo deploy/deploy.sh admin signales    # salons signalés : catégories, places, échéance, créateur (âge du compte)
 sudo deploy/deploy.sh admin destroy -   # détruit un partage ou un salon : coller le lien, Entrée
-sudo deploy/deploy.sh admin bannir -    # bannit pour toujours le créateur d'un salon : coller le lien d'invitation, Entrée
+sudo deploy/deploy.sh admin bannir -    # bannit le créateur d'un salon (compte bloqué 7 jours, puis effacé) : coller le lien d'invitation, Entrée
                                         #   option : --motif N (1 à 10, catégorie du motif)
 sudo deploy/deploy.sh admin bannis liste          # bannissements en cours
-sudo deploy/deploy.sh admin bannis lever B-…      # lève un bannissement (erreur)
+sudo deploy/deploy.sh admin bannis lever B-…      # lève un bannissement (compte rendu s'il n'est pas encore effacé)
 sudo deploy/deploy.sh admin paiement revoquer <commande>   # révoque le pass d'une commande (32 caractères hexadécimaux, lus chez le prestataire de paiement)
 sudo deploy/deploy.sh admin paiement revoquer-pass <empreinte>   # révoque un pass par son empreinte (64 caractères, liste « paiement offerts »)
 sudo deploy/deploy.sh admin paiement offerts            # accès offerts : empreinte, état, dates, nom donné
@@ -449,7 +449,7 @@ Réponses attendues (le dossier entre parenthèses est celui des données, dans 
 | Commande | Réussite | Autres réponses |
 |---|---|---|
 | `destroy -` | `1 partage détruit (/data)` ; `1 salon détruit (/data)` | `introuvable (/data ; 0 partage détruit)` ; `introuvable : déjà supprimé par Shhgone le JJ/MM/AAAA (marque gardée 30 jours) (…)` ; lien mal formé : code 2 |
-| `bannir -` | `compte banni définitivement B-… (motif N) ; 1 salon fermé ; compte effacé (/data)` | `introuvable : aucun salon pour ce lien (…)` ; `aucun compte à bannir : salon créé sans compte ; « shhdrop admin destroy - » le détruit (…)` |
+| `bannir -` | `compte banni B-… (motif N) ; 1 salon fermé ; 0 pass rattaché ; compte bloqué, effacé le AAAA-MM-JJ (/data)` | `introuvable : aucun salon pour ce lien (…)` ; `aucun compte à bannir : salon créé sans compte ; « shhdrop admin destroy - » le détruit (…)` |
 | `freeze` | `créations suspendues (/data ; 12 partages en place)` | |
 | `unfreeze` | `créations rétablies (/data)` | |
 | `wipe --yes` | `créations suspendues (…)`, `N partages effacés, fichiers compris (/data)`, `N salons effacés, pièces et conversations comprises (/data)`, `messagerie et comptes : non touchés (…)`, puis la coupure des lectures en cours | |
@@ -1167,7 +1167,7 @@ Mise en place, une fois :
 
 **Ce que voit le fournisseur de stockage** : la taille de chaque copie et l'heure d'envoi (conception S79), jamais le contenu ; pour les comptes supprimés, l'heure de chaque envoi (à la minute près) et la taille de l'objet chiffré, jamais les identifiants. **Effet sur le droit à l'effacement** : un compte supprimé est effacé du serveur tout de suite ; il reste, chiffré, dans les copies jusqu'à 30 jours (dit dans la page Confidentialité, conception §21.13), mais une restauration ne le fait jamais revenir (paragraphe suivant).
 
-**Comptes supprimés** (D42-114, remplace la comparaison des copies de D42-110) : à chaque compte qu'il efface (suppression par la personne, bannissement, effacement après inactivité), le serveur écrit, dans la même transaction, un fichier vide nommé par l'identifiant `h` du compte (16 octets tirés au hasard, jamais réutilisés ; c'est aussi l'identifiant WebAuthn de ses passkeys, que les appareils et les gestionnaires de passkeys gardent avec le pseudo : il ne sort donc jamais en clair de la machine) dans `/srv/shhdrop/data/supprimes/` (compte 65532, 0700) : rien d'autre, ni pseudo ni adresse IP. Chaque minute, `sauvegarder.sh supprimes` (minuteur `shhdrop-supprimes.timer`, posé par `deploy.sh` dès que la sauvegarde est installée) envoie ces `h`, datés de l'envoi, en un objet `supprimes-AAAA-MM-JJTHHMMSSZ.txt.age` **chiffré par age vers la même clé publique que les copies**, **au même stockage, par le même accès en écriture seule**, sous le même `SHH_SAUVEGARDE_URL` : la même règle de cycle de vie les efface après 30 jours, comme les copies. Il les ajoute ensuite à `/srv/shhdrop/comptes-supprimes/liste` (root 0600, sur le volume chiffré, **hors de toute sauvegarde**) et les retire de la file. Un envoi raté laisse la file intacte : le passage suivant la reprend ; la sauvegarde quotidienne vide aussi la file et **échoue si l'envoi échoue** (alerte après 26 h). La sauvegarde quotidienne retire de la liste locale les lignes de plus de 31 jours. Rien à faire : `restaurer.sh installer` lit cette liste et efface de nouveau ces comptes de la copie restaurée (§12.5).
+**Comptes supprimés** (D42-114, remplace la comparaison des copies de D42-110) : à chaque compte qu'il efface (suppression par la personne, 7 jours après un bannissement, effacement après inactivité), le serveur écrit, dans la même transaction, un fichier vide nommé par l'identifiant `h` du compte (16 octets tirés au hasard, jamais réutilisés ; c'est aussi l'identifiant WebAuthn de ses passkeys, que les appareils et les gestionnaires de passkeys gardent avec le pseudo : il ne sort donc jamais en clair de la machine) dans `/srv/shhdrop/data/supprimes/` (compte 65532, 0700) : rien d'autre, ni pseudo ni adresse IP. Chaque minute, `sauvegarder.sh supprimes` (minuteur `shhdrop-supprimes.timer`, posé par `deploy.sh` dès que la sauvegarde est installée) envoie ces `h`, datés de l'envoi, en un objet `supprimes-AAAA-MM-JJTHHMMSSZ.txt.age` **chiffré par age vers la même clé publique que les copies**, **au même stockage, par le même accès en écriture seule**, sous le même `SHH_SAUVEGARDE_URL` : la même règle de cycle de vie les efface après 30 jours, comme les copies. Il les ajoute ensuite à `/srv/shhdrop/comptes-supprimes/liste` (root 0600, sur le volume chiffré, **hors de toute sauvegarde**) et les retire de la file. Un envoi raté laisse la file intacte : le passage suivant la reprend ; la sauvegarde quotidienne vide aussi la file et **échoue si l'envoi échoue** (alerte après 26 h). La sauvegarde quotidienne retire de la liste locale les lignes de plus de 31 jours. Rien à faire : `restaurer.sh installer` lit cette liste et efface de nouveau ces comptes de la copie restaurée (§12.5).
 
 ### 12.5 Restauration
 
@@ -1216,7 +1216,7 @@ Règles et effets :
   - une passkey ajoutée disparaît ;
   - un compte créé disparaît ;
   - un compte supprimé depuis ne revient pas (effacé de nouveau, voir plus haut) ;
-  - un bannissement posé depuis disparaît.
+  - un bannissement posé depuis disparaît, et un bannissement levé depuis revient (compte bloqué, puis effacé à la date prévue : le lever de nouveau).
 
   Aucun moyen de prévenir les personnes : le serveur n'a aucune adresse. L'avis sur le site (§6) leur demande de vérifier leurs passkeys et, au besoin, de retirer de nouveau une passkey et de renouveler leur clé de récupération. À noter dans le registre de l'incident ; un bannissement se repose depuis le tableau de bord ;
 - partages et salons d'avant la perte sont perdus (éphémères, jamais sauvegardés), le lien compte ↔ salon aussi ;

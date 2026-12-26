@@ -200,23 +200,22 @@ func (s *Service) passkeyDe(credID []byte) ([16]byte, Passkey, error) {
 }
 
 // chercherConnexion : la passkey credID et son compte ; sinon une passkey bannie gardée avec sa
-// clé publique (banni vrai) ; sinon ErrIdentifiants.
-func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, bool, error) {
+// clé publique et son bannissement ; sinon ErrIdentifiants.
+func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, *BanVue, error) {
 	h, p, err := s.passkeyDe(credID)
 	if !errors.Is(err, ErrIdentifiants) {
-		return h, p, false, err
+		return h, p, nil, err
 	}
-	p, err = s.passkeyBannie(credID)
-	return [16]byte{}, p, err == nil, err
+	p, ban, err := s.passkeyBannie(credID)
+	return [16]byte{}, p, ban, err
 }
 
 // ConnexionFin : connexion/fin. L'étape sert une fois, juste ou fausse. Passkey inconnue,
 // signature fausse, userHandle d'un autre compte, BE changé : ErrIdentifiants (même réponse),
 // compté dans les échecs de la connexion (20 par heure, 200 par /48). Juste : session, enveloppe
-// PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. Un compte banni a été effacé
-// (D42-60) : sa passkey, gardée avec sa clé publique, reçoit ErrBanni après la vérification de sa
-// signature (D42-61 ; aucune session, rien n'est compté comme échec) ; une passkey bannie gardée
-// sans clé (schéma 8) est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
+// PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. La passkey
+// d'un compte banni, bloqué ou effacé, reçoit ErrBanni après la vérification de sa signature
+// (D42-61 ; aucune session, rien n'est compté comme échec) ; une passkey bannie gardée sans clé (schéma 8) est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
 func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession, app Appareil) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies

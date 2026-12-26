@@ -41,7 +41,7 @@ type AgregatsComptes struct {
 	SessionsPersistantes int `json:"sessions_persistantes"`
 	// EffacesDernierPassage : comptes effacés pour inactivité à la dernière passe (0 avant).
 	EffacesDernierPassage int `json:"effaces_inactivite_dernier_passage"`
-	// Bannis : bannissements définitifs (D42-60), comptes déjà effacés.
+	// Bannis : bannissements, comptes bloqués ou déjà effacés.
 	Bannis int `json:"bannis"`
 	// Depuis le démarrage : inscriptions menées au bout, connexions par passkey réussies, échecs
 	// (passkey ou clé de récupération refusée), récupérations par la clé, suppressions de compte.

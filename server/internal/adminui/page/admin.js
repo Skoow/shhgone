@@ -608,8 +608,10 @@ function messageErreur(r) {
 
 function ligneBan(b) {
   if (!b) return 'effacé';
-  return b.id + ', définitif depuis le ' + dateFr(b.debut) + ', motif ' + CATEGORIES[b.motif - 1];
+  return b.id + ', depuis le ' + dateFr(b.debut) + ', motif ' + CATEGORIES[b.motif - 1] + ', ' + etatCompte(b);
 }
+
+const etatCompte = (b) => (b.efface ? 'compte bloqué, effacé le ' + dateFr(b.efface) : 'compte effacé');
 
 // ----- Salons signalés -----
 
@@ -678,13 +680,13 @@ function ligneSignale(s) {
     motif.setAttribute('aria-label', 'Motif');
     remplirMotifs(motif, dominante(s.categories));
     motif.addEventListener('change', () => motif.classList.add('choisi'));
-    const bannir = el('button', 'Bannir définitivement le créateur', 'detruire');
+    const bannir = el('button', 'Bannir le créateur', 'detruire');
     bannir.type = 'button';
-    confirmer(bannir, 'bannir pour toujours : salons et compte effacés', async () => {
+    confirmer(bannir, 'bannir : salons effacés, compte bloqué puis effacé', async () => {
       const r = await envoyer('POST', '/api/rooms/action', { ref: s.ref, action: 'bannir', motif: Number(motif.value) });
       if (!r) return;
       if (r.ok && r.json && r.json.banni === 'compte') {
-        res.textContent = 'Créateur banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + pluriel(r.json.salons_fermes || 0, 'salon fermé et effacé', 'salons fermés et effacés') + ', ' + pluriel(r.json.pass_revoques || 0, 'pass révoqué', 'pass révoqués') + ', compte effacé.';
+        res.textContent = 'Créateur banni (' + ligneBan(r.json.ban) + ') ; ' + pluriel(r.json.salons_fermes || 0, 'salon fermé et effacé', 'salons fermés et effacés') + ', ' + pluriel(r.json.pass_rattaches || 0, 'pass rattaché', 'pass rattachés') + '.';
       } else if (r.ok && r.json && (r.json.banni === 'aucun' || r.json.introuvable)) {
         res.textContent = 'Personne à bannir : salon sans compte, fini, ou référence échue.';
       } else res.textContent = messageErreur(r);
@@ -721,14 +723,14 @@ async function chargerBannis() {
 function ligneBanni(b) {
   const li = el('li');
   const tete = el('p', undefined, 'tete');
-  tete.append(el('span', b.id, 'code'), el('span', 'définitif', 'badge grave'));
+  tete.append(el('span', b.id, 'code'), el('span', b.efface ? 'bloqué' : 'effacé', 'badge grave'));
   li.append(tete);
   li.append(el('p', 'Depuis le ' + dateFr(b.debut) + ' · motif : ' + CATEGORIES[b.motif - 1] +
-    ' · ' + pluriel(b.salons_fermes, 'salon fermé', 'salons fermés') + ' · compte effacé', 'meta'));
+    ' · ' + pluriel(b.salons_fermes, 'salon fermé', 'salons fermés') + ' · ' + etatCompte(b), 'meta'));
   const outils = el('div', undefined, 'outils');
   const lever = el('button', 'Lever le bannissement', 'detruire');
   lever.type = 'button';
-  confirmer(lever, 'lever (pseudo exact et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
+  confirmer(lever, b.efface ? 'lever (compte rendu, sans ses salons)' : 'lever (pseudo exact et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
     const r = await envoyer('POST', '/api/banned/action', { id: b.id, action: 'lever' });
     if (!r) return;
     const res = $('bannis-resultat');
@@ -750,7 +752,7 @@ $('signales-actualiser').addEventListener('click', () => chargerSignales());
 remplirMotifs($('bannir-motif'), 10);
 
 // Bannir par lien d'invitation : le champ est vidé avant l'envoi.
-confirmer($('bannir-bouton'), 'bannir pour toujours : salons et compte effacés', async () => {
+confirmer($('bannir-bouton'), 'bannir : salons effacés, compte bloqué puis effacé', async () => {
   const champ = $('bannir-cible');
   const v = champ.value.trim();
   champ.value = '';
@@ -761,7 +763,7 @@ confirmer($('bannir-bouton'), 'bannir pour toujours : salons et compte effacés'
   const r = await envoyer('POST', '/api/ban', corps);
   if (!r) return;
   if (r.ok && r.json && r.json.banni === 'compte') {
-    res.textContent = 'Compte banni définitivement (' + ligneBan(r.json.ban) + ') ; ' + pluriel(r.json.salons_fermes || 0, 'salon fermé et effacé', 'salons fermés et effacés') + ', ' + pluriel(r.json.pass_revoques || 0, 'pass révoqué', 'pass révoqués') + ', compte effacé.';
+    res.textContent = 'Compte banni (' + ligneBan(r.json.ban) + ') ; ' + pluriel(r.json.salons_fermes || 0, 'salon fermé et effacé', 'salons fermés et effacés') + ', ' + pluriel(r.json.pass_rattaches || 0, 'pass rattaché', 'pass rattachés') + '.';
   } else if (r.ok && r.json && r.json.banni === 'aucun') {
     res.textContent = 'Salon créé sans compte : personne à bannir. Le détruire dans « Actions ».';
   } else if (r.ok && r.json && r.json.introuvable) {
@@ -785,7 +787,7 @@ function afficherComptes(a) {
   chiffre(c, 'Comptes qui perdraient l’accès avec leur seul appareil (aucune passkey copiée sur un autre)', a.comptes_sans_passkey_synchronisable);
   chiffre(c, 'Sessions ouvertes', a.sessions);
   chiffre(c, 'Effacés (inactivité, dernier passage)', a.effaces_inactivite_dernier_passage);
-  chiffre(c, 'Bannis (définitifs)', a.bannis);
+  chiffre(c, 'Bannis', a.bannis);
   chiffre(c, 'Salons vivants créés par un compte', a.salons_de_comptes);
   const u = $('comptes-usage');
   vider(u);

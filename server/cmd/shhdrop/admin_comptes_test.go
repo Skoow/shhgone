@@ -175,7 +175,7 @@ func (f *fixtureComptes) req(t *testing.T, method, path, corps string) (int, str
 
 // Bout en bout, vrais services : un salon signalé apparaît par sa ref avec son créateur
 // (existence, autres salons ; ni âge ni ancienneté) ; « Bannir le créateur » ferme tous ses salons et
-// bannit le compte pour toujours (compte effacé, D42-60) ; bannir par lien collé ; plus de bannissement ni de recherche par adresse ;
+// bannit le compte (bloqué, puis effacé, D42-167) ; bannir par lien collé ; plus de bannissement ni de recherche par adresse ;
 // les agrégats ; et aucune réponse ne contient un h, une empreinte de pseudo, un pseudo, un
 // identifiant ou une clé de passkey, un lien ni un identifiant de salon.
 func TestTableauDeBordComptes(t *testing.T) {
@@ -247,6 +247,9 @@ func TestTableauDeBordComptes(t *testing.T) {
 	}
 	if _, err := f.cpt.svc.Palier(h); !errors.Is(err, compte.ErrSession) {
 		t.Fatal("compte banni encore là :", err)
+	}
+	if _, err := f.cpt.svc.Effacer(time.Now().Add((compte.BlocageJours + 1) * 24 * time.Hour)); err != nil {
+		t.Fatal(err)
 	}
 	if n := lignesCompte(t, f.cpt.db, h); n != 0 {
 		t.Fatal("lignes du compte banni gardées :", n)
@@ -325,7 +328,7 @@ func TestTableauDeBordSansComptes(t *testing.T) {
 
 // Ligne de commande : « shhdrop admin bannir - » lit un lien de salon sur l'entrée standard
 // (jamais en argument ; plus d'adresse), ferme les salons du compte, et n'affiche pas le lien :
-// seulement l'identifiant B-… ; bannissement définitif, compte effacé (D42-60) ; « bannis
+// seulement l'identifiant B-… ; compte bloqué 7 jours puis effacé par le serveur (D42-167) ; « bannis
 // liste|lever <B-…> » (levée : correction d'une erreur).
 func TestAdminBannirStdin(t *testing.T) {
 	cfg, svc := adminSetup(t)
@@ -346,8 +349,8 @@ func TestAdminBannirStdin(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, errOut := runIn(cfg, s.lien+"\n", "bannir", "-", "--motif", "6")
-	if code != 0 || !strings.Contains(out, "1 salon fermé") || !strings.Contains(out, "B-") || !strings.Contains(out, "compte effacé") ||
-		!strings.Contains(out, "; 0 pass révoqué ;") { // n° 14 du 6 décembre : toujours dit
+	if code != 0 || !strings.Contains(out, "1 salon fermé") || !strings.Contains(out, "B-") || !strings.Contains(out, "compte bloqué, effacé le 20") ||
+		!strings.Contains(out, "; 0 pass rattaché ;") { // n° 14 du 6 décembre : toujours dit
 		t.Fatal(code, out, errOut)
 	}
 	if strings.Contains(out+errOut, s.lien[strings.IndexByte(s.lien, '#')+2:]) || strings.Contains(out+errOut, s.id) {
@@ -360,8 +363,8 @@ func TestAdminBannirStdin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := lignesCompte(t, cdb, h); n != 0 {
-		t.Fatal("compte du banni gardé :", n)
+	if n := lignesCompte(t, cdb, h); n == 0 {
+		t.Fatal("compte bloqué déjà effacé")
 	}
 	cdb.Close()
 	// Une adresse n'est plus une cible : erreur d'usage, rien n'est fait.
@@ -378,7 +381,7 @@ func TestAdminBannirStdin(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	id := out[:17]
-	if code, out, errOut := runIn(cfg, "", "bannis", "lever", id); code != 0 || !strings.Contains(out, "avant :") {
+	if code, out, errOut := runIn(cfg, "", "bannis", "lever", id); code != 0 || !strings.Contains(out, "avant :") || !strings.Contains(out, "compte rendu") {
 		t.Fatal(code, out, errOut)
 	}
 	if code, _, errOut := runIn(cfg, "", "bannis", "lever", id); code != 1 || !strings.Contains(errOut, "introuvable") {

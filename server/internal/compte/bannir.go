@@ -1,32 +1,41 @@
 package compte
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base32"
 	"errors"
 	"strings"
+	"time"
 )
 
-// Bannissement définitif (décisions du propriétaire du 2 décembre 2026, D42-60 ; avant : 30
-// jours, 1 an ou 3 ans, suspension, échéance, et le compte banni gardé). Bannir efface tout de
-// suite tout ce qui est lié au compte : ses salons (fermés, conversation, pièces et reprise
-// effacées, connexions coupées), puis le compte lui-même (coffres, enveloppes, passkeys,
-// sessions, v_r, Env_r : comme une suppression). Rien n'est gardé pour une enquête : le serveur
-// ne peut rien lire. Il ne reste qu'une ligne bannis minimale, désignée devant le fondateur par
+// Bannissement (décisions du propriétaire : D42-60 et D42-61, 2 décembre 2026 ; D42-167,
+// 26 décembre), toujours décidé par une personne. Tout de suite : les salons du compte sont fermés et
+// effacés, ses sessions et son entrée d'annuaire aussi, et le compte est bloqué (plus de session ni
+// de salon). BlocageJours jours pleins plus tard, la passe quotidienne révoque ses pass et l'efface
+// comme une suppression ; levé avant, il est rendu tel quel. Il reste une ligne bannis, désignée par
 // un identifiant aléatoire de 8 octets (« B-XXXX-XXXX-XXXXX ») : le jour, le motif, le nombre de
-// salons fermés, l'empreinte à clé du pseudo exact (D42-61 : ce pseudo exact, casse comprise,
-// reste indisponible ; ses sosies redeviennent libres), et dans bannis_passkeys, pour chacune de
-// ses passkeys, le SHA-256 de son identifiant, sa clé publique, son algorithme et son drapeau BE.
-// Aucun h, aucune identité. Ce pseudo exact et ces passkeys sont refusés (inscription,
-// changement de pseudo, invité de salon, ajout d'une passkey) tant que le bannissement n'est pas
-// levé à la main ; à la connexion, une signature vérifiée de l'une d'elles reçoit ErrBanni
-// (message clair au banni, D42-61), jamais avant la vérification. Les pass payés rattachés au
-// compte (comptes_pass, D42-61) sont révoqués avant l'effacement du compte.
-// Limite : une nouvelle passkey et un autre pseudo font un nouveau compte ; rien n'identifie un
+// salons fermés, l'empreinte à clé du pseudo exact (D42-61 : lui seul reste indisponible, ses sosies
+// redeviennent libres), h tant que le compte existe, et dans bannis_passkeys, pour chacune de ses
+// passkeys, le SHA-256 de son identifiant, sa clé publique, son algorithme et son drapeau BE. Ce
+// pseudo exact et ces passkeys sont refusés (inscription, changement de pseudo, invité de salon,
+// ajout d'une passkey) tant que le bannissement n'est pas levé à la main ; à la connexion, une
+// signature vérifiée de l'une d'elles reçoit ErrBanni (identifiant, motif, jour d'effacement : de
+// quoi contester), jamais avant la vérification.
+// Limites : une nouvelle passkey et un autre pseudo font un nouveau compte ; rien n'identifie un
 // appareil (aucun traçage). Les partages de fichiers ne sont liés à aucun compte sur le serveur :
-// ceux d'un banni finissent à leur échéance ou se détruisent lien par lien.
+// ceux d'un banni finissent à leur échéance ou se détruisent lien par lien, et ses pass servent encore
+// à partager jusqu'à l'effacement.
+
+// BlocageJours : jours pleins entre un bannissement et l'effacement du compte.
+const BlocageJours = 7
+
+// ErrBanni : connexion à un compte banni, après vérification de la signature ou de la clé.
+type ErrBanni struct{ BanVue }
+
+func (ErrBanni) Error() string { return "banni" }
 
 // pageBans : lignes par page de la liste (§21.14.4) ; pagesMax borne le décalage demandé.
 const (
@@ -35,27 +44,27 @@ const (
 )
 
 // BanVue : un bannissement tel que le fondateur le voit. Debut : jour du bannissement
-// (« 2029-11-14 »).
+// (« 2029-11-14 ») ; Efface : jour de l'effacement du compte bloqué, vide une fois effacé.
 type BanVue struct {
 	ID           string `json:"id"`
 	Debut        string `json:"debut"`
 	Motif        uint8  `json:"motif"`
 	SalonsFermes int    `json:"salons_fermes"`
+	Efface       string `json:"efface,omitempty"`
 }
 
-// Ban : résultat d'un bannissement (salons fermés, compte effacé). PassRevoques : pass encore
-// actifs rattachés au compte et révoqués par ce bannissement (décision du propriétaire du
-// 6 décembre, campagne d'essais, n° 14 : affiché à l'exploitant).
+// Ban : résultat d'un bannissement. PassRattaches : pass du compte, révoqués à son effacement
+// (décision du propriétaire du 6 décembre, campagne d'essais, n° 14 : affiché à l'exploitant).
 type Ban struct {
-	Vue          BanVue
-	SalonsFermes int
-	PassRevoques int
+	Vue           BanVue
+	SalonsFermes  int
+	PassRattaches int
 }
 
 // CompteVue : ce que le fondateur peut savoir d'un compte (créateur d'un salon signalé) :
 // existe ou non (pour proposer « Bannir le créateur »). Ni ancienneté ni âge du compte
 // (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur ADMIN-3 : ils
-// ne changeaient plus rien, D42-94). Rien qui le désigne. Un compte banni n'existe plus.
+// ne changeaient plus rien, D42-94). Rien qui le désigne. Un compte banni n'existe plus ici.
 type CompteVue struct {
 	Existe bool `json:"existe"`
 }
@@ -92,20 +101,28 @@ func motifOK(m uint8) bool { return m >= 1 && m <= 10 }
 type ligneBan struct {
 	id                   [8]byte
 	debut, motif, fermes int64
+	bloque               bool // compte pas encore effacé
 }
 
 func (l ligneBan) vue() BanVue {
-	return BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif), SalonsFermes: int(l.fermes)}
+	v := BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif), SalonsFermes: int(l.fermes)}
+	if l.bloque {
+		v.Efface = dateJour(l.debut + (BlocageJours+1)*jourS)
+	}
+	return v
 }
 
-const colonnesBan = `id, debut_jour, motif, salons_fermes`
+const colonnesBan = `id, debut_jour, motif, salons_fermes, h IS NOT NULL`
+
+// nonBanni : condition SQL sur comptes, faux pour un compte bloqué.
+const nonBanni = `NOT EXISTS (SELECT 1 FROM bannis WHERE bannis.h=comptes.h)`
 
 type scanner interface{ Scan(...any) error }
 
 func scanBan(r scanner) (ligneBan, error) {
 	var l ligneBan
 	var id []byte
-	if err := r.Scan(&id, &l.debut, &l.motif, &l.fermes); err != nil {
+	if err := r.Scan(&id, &l.debut, &l.motif, &l.fermes, &l.bloque); err != nil {
 		return l, err
 	}
 	if len(id) != 8 {
@@ -121,23 +138,40 @@ func scanBan(r scanner) (ligneBan, error) {
 // l'empreinte ne le rend pas devinable, et elle survit à la perte de K_serveur.
 func empreinteCred(credID []byte) [32]byte { return sha256.Sum256(credID) }
 
-// passkeyBannie : la passkey bannie credID, avec sa clé publique, pour vérifier une signature à
-// la connexion (ConnexionFin). Inconnue, ou gardée sans clé (ligne venue du schéma 8) :
-// ErrIdentifiants, la réponse d'une passkey inconnue.
-func (s *Service) passkeyBannie(credID []byte) (Passkey, error) {
+// passkeyBannie : la passkey bannie credID d'un compte effacé, avec sa clé publique, pour vérifier
+// une signature à la connexion (ConnexionFin), et son bannissement. Inconnue, ou gardée sans clé
+// (ligne venue du schéma 8) : ErrIdentifiants, la réponse d'une passkey inconnue.
+func (s *Service) passkeyBannie(credID []byte) (Passkey, *BanVue, error) {
 	e := empreinteCred(credID)
 	var p Passkey
-	var be sql.NullInt64
-	var alg sql.NullInt64
-	err := s.db.QueryRow(`SELECT cle_pub, alg, be FROM bannis_passkeys WHERE cred_e=?`, e[:]).Scan(&p.ClePub, &alg, &be)
+	var id []byte
+	var be, alg sql.NullInt64
+	err := s.db.QueryRow(`SELECT id, cle_pub, alg, be FROM bannis_passkeys WHERE cred_e=?`, e[:]).Scan(&id, &p.ClePub, &alg, &be)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (p.ClePub == nil || !alg.Valid || !be.Valid)) {
-		return Passkey{}, ErrIdentifiants
+		return Passkey{}, nil, ErrIdentifiants
 	}
 	if err != nil {
-		return Passkey{}, err
+		return Passkey{}, nil, err
+	}
+	l, err := scanBan(s.db.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE id=?`, id))
+	if err != nil {
+		return Passkey{}, nil, err
 	}
 	p.CredID, p.Alg, p.BE = credID, alg.Int64, be.Int64 == 1
-	return p, nil
+	v := l.vue()
+	return p, &v, nil
+}
+
+// bloqueTx : ErrBanni si le compte h est bloqué.
+func bloqueTx(tx *sql.Tx, h [16]byte) error {
+	l, err := scanBan(tx.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE h=?`, h[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return ErrBanni{l.vue()}
 }
 
 // credBannieTx : l'identifiant de passkey credID appartient à un compte banni.
@@ -151,26 +185,20 @@ func credBannieTx(tx *sql.Tx, credID []byte) (bool, error) {
 	return err == nil, err
 }
 
-// Bannir (§13, §21.11) le compte h (trouvé par un lien de salon ou une ref de salon signalé),
-// pour toujours : motif 1 à 10 (catégorie de §21.10.1). D'abord ses salons vivants sont fermés et
-// effacés (crochet du salon ; un échec arrête tout, le compte reste et l'action peut être
-// refaite) ; puis les pass rattachés au compte sont révoqués (crochet du paiement ; un échec
-// arrête tout de même) ; puis, dans une transaction, la ligne bannis (jour, motif, pseudo exact)
-// et ses passkeys (empreinte de l'identifiant, clé publique, algorithme, BE) sont écrites, et le compte est effacé (passkeys, enveloppes,
-// sessions par cascade) et noté dans la file des comptes effacés (noter) ; une seconde passe ferme un salon dont la création avait lu le palier
-// avant l'effacement (comme Supprimer) ; WAL vidé. Compte inconnu : ErrEtape. Au-delà de 20 par
-// heure : ErrLimit.
+// Bannir (§13, §21.11) le compte h (trouvé par un lien de salon ou une ref de salon signalé) :
+// motif 1 à 10 (catégorie de §21.10.1). D'abord ses salons vivants sont fermés et effacés (crochet du
+// salon ; un échec arrête tout, l'action peut être refaite) ; puis, dans une transaction, la ligne
+// bannis et ses passkeys sont écrites, et ses sessions, sa demande d'appareil et son entrée
+// d'annuaire effacées ; une seconde passe ferme un salon dont la création avait lu le palier avant
+// (comme Supprimer) ; WAL vidé. Compte inconnu ou déjà bloqué : ErrEtape. Au-delà de 20 par heure :
+// ErrLimit.
 func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 	if !motifOK(motif) {
 		return Ban{}, ErrRequete
 	}
 	now := s.now()
-	var x int
-	if err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, h[:]).Scan(&x); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Ban{}, ErrEtape
-		}
-		return Ban{}, err
+	if v, err := s.VueCompte(h); err != nil || !v.Existe {
+		return Ban{}, cmp.Or(err, ErrEtape)
 	}
 	if !s.lim.AllowBannir() {
 		return Ban{}, ErrLimit{heureSuivante(now)}
@@ -182,50 +210,42 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 			return Ban{}, err
 		}
 	}
-	nPass, err := s.revoquerPassDe(h)
-	if err != nil {
-		return Ban{}, err
-	}
-	var l ligneBan
+	l := ligneBan{debut: jourDe(now), motif: int64(motif), fermes: int64(n), bloque: true}
+	rand.Read(l.id[:])
+	nPass := 0
 	var fermees [][32]byte
-	var note bool
-	err = s.tx(func(tx *sql.Tx) error {
-		var px []byte
-		if err := tx.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h[:]).Scan(&px); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrEtape // supprimé entre-temps
-			}
+	err := s.tx(func(tx *sql.Tx) error {
+		r, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, salons_fermes, p_exact, h)
+			SELECT ?, ?, ?, ?, p_exact, h FROM comptes WHERE h=? AND `+nonBanni, l.id[:], l.debut, l.motif, l.fermes, h[:])
+		if err != nil {
 			return err
 		}
-		rand.Read(l.id[:])
-		l.debut, l.motif, l.fermes = jourDe(now), int64(motif), int64(n)
-		if _, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, salons_fermes, p_exact) VALUES(?,?,?,?,?)`,
-			l.id[:], l.debut, l.motif, l.fermes, px); err != nil {
-			return err
+		if k, err := r.RowsAffected(); err != nil || k == 0 {
+			return cmp.Or(err, ErrEtape) // supprimé ou banni entre-temps
 		}
 		if err := bannirPasskeysTx(tx, h, l.id); err != nil {
 			return err
 		}
-		var err error
 		if fermees, err = fermerSessionsTx(tx, h); err != nil {
 			return err
 		}
-		note, err = s.effacerTx(tx, h)
-		return err
+		for _, q := range []string{`DELETE FROM demandes_appareil WHERE h=?`, `DELETE FROM annuaire WHERE h=?`} {
+			if _, err := tx.Exec(q, h[:]); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(`SELECT count(*) FROM comptes_pass WHERE h=?`, h[:]).Scan(&nPass)
 	})
 	if err != nil {
-		if note {
-			s.retirer([][16]byte{h})
-		}
 		return Ban{}, err
 	}
 	for _, tv := range fermees {
 		s.act.oublier(tv)
 	}
 	s.oublierDefisDe(h)
-	// Seconde passe, le compte effacé : une création finie après la première passe est fermée ;
-	// une création qui lit le palier maintenant est refusée (compte inconnu). Un échec ici ne
-	// rend pas le compte : ces salons échoient (7 jours au plus).
+	// Seconde passe, le compte bloqué : une création finie après la première passe est fermée ;
+	// une création qui lit le palier maintenant est refusée. Un échec ici ne lève pas le
+	// bannissement : ces salons échoient (7 jours au plus).
 	if s.fermerSalons != nil {
 		if k, err := s.fermerSalons(h); err == nil && k > 0 {
 			l.fermes += int64(k)
@@ -233,8 +253,13 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 		}
 	}
 	s.vider()
-	return Ban{Vue: l.vue(), SalonsFermes: int(l.fermes), PassRevoques: nPass}, nil
+	return Ban{Vue: l.vue(), SalonsFermes: int(l.fermes), PassRattaches: nPass}, nil
 }
+
+// finBlocage : condition SQL sur bannis, comptes à effacer ; son paramètre est jourDebutEchu.
+const finBlocage = `h IS NOT NULL AND debut_jour<=?`
+
+func jourDebutEchu(now time.Time) int64 { return jourDe(now) - (BlocageJours+1)*jourS }
 
 // bannirPasskeysTx : chaque passkey du compte h (empreinte de l'identifiant, clé publique,
 // algorithme, BE), rattachée au bannissement id.
@@ -272,13 +297,12 @@ func bannirPasskeysTx(tx *sql.Tx, h [16]byte, id [8]byte) error {
 	return nil
 }
 
-// LeverBan (§21.11) : le bannissement id (« B-… ») est levé, pour corriger une erreur : ligne et
-// passkeys bannies effacées ; le pseudo exact et les passkeys redeviennent disponibles. Les pass
-// révoqués au bannissement ne sont pas rendus (shhdrop admin paiement, ou accès offert). Le
-// compte, lui, a été effacé au bannissement : il n'est pas rendu. Rend l'état d'avant.
-// Identifiant mal formé : ErrRequete ; inconnu : ErrEtape. Dans la même limite que bannir
-// (20 par heure) : sans elle, un jeton d'administration volé levait tous les bannissements un
-// par un.
+// LeverBan (§21.11) : le bannissement id (« B-… ») est levé (contestation acceptée, erreur) : ligne
+// et passkeys bannies effacées ; le pseudo exact et les passkeys redeviennent disponibles. Compte
+// encore bloqué : rendu tel quel, avec ses pass, sans ses salons ; déjà effacé : il ne revient pas.
+// Rend l'état d'avant. Identifiant mal formé : ErrRequete ; inconnu : ErrEtape. Dans la même limite
+// que bannir (20 par heure) : sans elle, un jeton d'administration volé levait tous les
+// bannissements un par un.
 func (s *Service) LeverBan(id string) (BanVue, error) {
 	k, ok := lireIDBan(id)
 	if !ok {
@@ -308,10 +332,10 @@ func (s *Service) LeverBan(id string) (BanVue, error) {
 }
 
 // VueCompte : le compte h (créateur d'un salon signalé) existe-t-il encore ? Compte inconnu
-// (supprimé, effacé ou banni) : Existe faux.
+// (supprimé, effacé) ou banni : Existe faux.
 func (s *Service) VueCompte(h [16]byte) (CompteVue, error) {
 	var un int
-	err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, h[:]).Scan(&un)
+	err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(&un)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CompteVue{}, nil
 	}

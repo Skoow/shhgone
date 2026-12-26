@@ -401,7 +401,7 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 // brancherComptes : service du compte (aucune connexion sortante : plus d'e-mail), sur le
 // limiteur de l'API. sm (SHH_SALONS=1, sinon nil) : crochets des salons du
 // compte (fermeture, nombre, liste, destruction). pai (SHH_PAIEMENT=1, sinon nil) : crochets des
-// pass rattachés au compte (pass connu, révocation au bannissement ; D42-61).
+// pass rattachés au compte (pass connu, révocation à l'effacement d'un banni ; D42-61).
 func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *salon.Manager, pai *paiements) error {
 	if cpt != nil {
 		wa, err := compte.NouvellesCeremonies(cfg.Origin, cfg.WebAuthnOriginesApps)
@@ -688,7 +688,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// Chaque seconde : partages effacés hors du serveur (shhdrop admin destroy) → flux
 	// coupés et surveillances prévenues (spec §41.8).
 	go func() { janitor.Watch(jctx, svc, time.Second); close(wdone) }()
-	// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go, sessions échues, demandes de contact de 30 jours ; les bannissements sont définitifs, D42-60),
+	// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go, bannis depuis 7 jours, sessions échues, demandes de contact de 30 jours),
 	// au démarrage puis au premier tour de chaque jour UTC.
 	edone := make(chan struct{})
 	if cpt != nil {

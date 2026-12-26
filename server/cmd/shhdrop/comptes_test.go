@@ -148,7 +148,7 @@ func TestBrancherComptesSalons(t *testing.T) {
 	}
 }
 
-// Bannir un compte par le service branché comme par serve : le compte est noté dans supprimes/ (une
+// Compte banni par le service branché comme par serve, puis effacé : il est noté dans supprimes/ (une
 // sauvegarde restaurée l'efface de nouveau) et son pass est révoqué.
 func TestBrancherComptesEffacementEtPass(t *testing.T) {
 	cfg := cfgPaiement(t)
@@ -176,6 +176,9 @@ func TestBrancherComptesEffacementEtPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := cpt.svc.Bannir(h, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cpt.svc.Effacer(time.Now().Add((compte.BlocageJours + 1) * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, compte.DossierSupprimes, hex.EncodeToString(h[:]))); err != nil {

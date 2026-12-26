@@ -30,8 +30,8 @@ type Ouverture struct {
 
 // Recup : POST recup (10 essais par heure par connexion, 100 par /48, justes ou faux). Clé
 // inconnue : ErrIdentifiants (même erreur qu'une passkey refusée). Juste : nouvelle session
-// récente, marquée « ouverte par la clé de récupération » ; un compte banni a été effacé
-// (D42-60) : sa clé est inconnue.
+// récente, marquée « ouverte par la clé de récupération ». Compte bloqué : ErrBanni ; effacé : sa clé
+// est inconnue.
 func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app Appareil, defi [32]byte) (Ouverture, error) {
 	a, err := app.vu(defi)
 	if err != nil || !o.valide() {
@@ -61,14 +61,17 @@ func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app Appare
 	return ov, nil
 }
 
-// ouvrirSession : appareil admis (admettreTx), puis session créée et vu_mois mis à jour (une fois
+// ouvrirSession : compte bloqué refusé (ErrBanni), appareil admis (admettreTx), puis session créée et vu_mois mis à jour (une fois
 // par mois), dans une transaction ; un nouvel appareil reçoit le refus d'admettreTx (sa demande
 // est gardée).
 func (s *Service) ouvrirSession(h [16]byte, vuMois int64, a appareilVu, en entree, now time.Time) ([32]byte, error) {
 	var tok [32]byte
 	var refus error
 	err := s.tx(func(tx *sql.Tx) error {
-		var err error
+		err := bloqueTx(tx, h)
+		if err != nil {
+			return err
+		}
 		if refus, err = admettreTx(tx, h, a, en, now); err != nil || refus != nil {
 			return err
 		}

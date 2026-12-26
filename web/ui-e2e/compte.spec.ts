@@ -14,6 +14,7 @@
 // WebKit : aucun authentificateur virtuel (CDP) ; ces tests y sont écartés (R14 : passage manuel sur
 // iPhone et Mac avant l'ouverture).
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
 import type { BrowserContext, CDPSession, Page, Request } from "@playwright/test";
 import { findIn, needle, scanDir, type Needle } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
@@ -446,6 +447,35 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   expect(scanDir(dir, reperes)).toEqual([]);
   expect(findIn(shh.server.stdout(), reperes)).toEqual([]);
   expect(findIn(shh.server.stderr(), reperes)).toEqual([]);
+});
+
+// D42-167 : compte bloqué (ligne posée en base, comme le fait Bannir) : la passkey et la clé de
+// récupération disent le motif, le numéro, la date et l'adresse ; levé, le compte s'ouvre de nouveau.
+test("compte banni : motif, numéro et adresse pour contester, puis compte rendu", async ({ page, shh }) => {
+  await authentificateur(page, true);
+  const cle = await inscrire(page, shh.origin, `Ban${randomBytes(3).toString("hex")}`);
+  await deconnecter(page);
+  const { DatabaseSync } = await import("node:sqlite");
+  const sql = (q: string) => {
+    const db = new DatabaseSync(join(shh.server.dataDir, "comptes.db"));
+    db.exec(q);
+    db.close();
+  };
+  const jour = Math.floor(Date.now() / 86_400_000) * 86_400;
+  sql(`INSERT INTO bannis(id, debut_jour, motif, salons_fermes, h) SELECT zeroblob(8), ${jour}, 8, 0, h FROM comptes`);
+  const efface = new Intl.DateTimeFormat("fr", { day: "numeric", month: "long", timeZone: "UTC" }).format((jour + 8 * 86_400) * 1000);
+  const message = page.getByText(/^Ce compte a été banni[^]*motif\s: Arnaque[^]*contact@shhgone\.com avec le numéro B-0000-0000-00000/u);
+  await page.goto(shh.origin + "/account/sign-in");
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
+  await expect(message).toContainText(`effacé le ${efface}`, { timeout: 30_000 });
+  await capture(page, "compte-banni");
+  await page.goto(shh.origin + "/account/recovery");
+  await champ(page, "Clé de récupération").fill(cle);
+  await bouton(page, "Ouvrir").click();
+  await expect(message).toBeVisible({ timeout: 30_000 });
+  await expect(connecte(page)).toHaveCount(0);
+  sql("DELETE FROM bannis");
+  expect(await connecter(page, shh.origin)).toBe("ouvert");
 });
 
 /** Preuve ALTCHA d'un corps de requête : temps de calcul rapporté par le Worker (ms), niveau du défi. */

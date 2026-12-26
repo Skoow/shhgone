@@ -505,9 +505,9 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(`../../../../${chemin}`, import.meta.url)), "utf8");
 
   test("durées et règles citées : lues dans le code serveur", () => {
-    // Bannissement définitif (D42-60) : aucune échéance dans le code, compte effacé, levée à la main.
+    // Bannissement (D42-60, D42-167) : aucune échéance, compte bloqué 7 jours puis effacé, levée à la main.
     expect(lire("server/internal/compte/bannir.go")).not.toMatch(/jusqu_jour|dureesBan/u);
-    expect(lire("server/internal/compte/bannir.go")).toMatch(/s\.effacerTx\(tx, h\)/u);
+    expect(lire("server/internal/compte/bannir.go")).toMatch(/const BlocageJours = 7\n/u);
     expect(lire("server/internal/compte/effacement.go")).toMatch(/DELETE FROM comptes WHERE h=\?/u);
     // Copies de sécurité : un compte supprimé n'en revient jamais (D42-114) : noté pour la restauration.
     expect(lire("server/internal/compte/effacement.go")).toMatch(/func \(s \*Service\) noter/u);
@@ -555,12 +555,14 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     for (const lang of ["fr", "en"] as const)
       for (const nom of ["confidentialite", "conditions"] as const)
         expect(texte(nom, lang, true)).not.toMatch(/30 jours, 1 an|3 ans \(par défaut\)|jusqu'à 5 ans|30 days, 1 year|3 years \(by default\)|up to 5 years/u);
-    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Le bannissement est définitif : ses discussions sont fermées et effacées, le compte est supprimé, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est perdue, sans remboursement/u);
-    expect(bloc("conditions", "en", "compte", true)).toMatch(/A ban is permanent: its chats are closed and erased, the account is deleted, and the paid plan \(Plus or Pro\) tied to that account is lost, with no refund/u);
+    expect(bloc("conditions", "fr", "compte", true)).toMatch(/peut être banni ; c'est toujours une personne qui le décide\. Ses discussions sont fermées et effacées, et le compte est bloqué tout de suite\. Il est effacé après 7 jours, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est alors perdue, sans remboursement/u);
+    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Pour contester un bannissement, écrivez-nous \(page Contact\) avec son numéro[^\n]*Levé dans les 7 jours, le compte est rendu/u);
+    expect(bloc("conditions", "en", "compte", true)).toMatch(/can be banned; a person always makes that decision\. Its chats are closed and erased, and the account is blocked at once\. It is erased after 7 days, and the paid plan \(Plus or Pro\) tied to that account is then lost, with no refund/u);
+    expect(bloc("conditions", "en", "compte", true)).toMatch(/To appeal a ban, write to us \(Contact page\) with its number[^\n]*lifted within the 7 days, the account is given back/u);
     expect(bloc("conditions", "fr", "compte", true)).toMatch(/Supprimer votre compte arrête aussi l'offre payante \(Plus ou Pro\) rattachée au compte : elle est perdue, sans remboursement/u);
     expect(bloc("conditions", "fr", "vente", true)).toMatch(/Compte supprimé ou banni : [^\n]*l'offre est perdue, sans remboursement/u);
     expect(bloc("conditions", "fr", "vente", false)).not.toMatch(/banni/u);
-    for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, true)).not.toMatch(/recours|appeal/iu);
+    for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, true)).not.toMatch(/bannissement est définitif|ban is permanent/iu);
     // D42-61, D42-65 : offre rattachée au compte dès la commande ; ce que le serveur peut en déduire est dit.
     expect(texte("confidentialite", "fr", true)).toMatch(/Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand/u);
     expect(texte("confidentialite", "en", true)).toMatch(/A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when/u);

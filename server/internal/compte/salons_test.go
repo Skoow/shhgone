@@ -10,7 +10,7 @@ import (
 // éphémères.
 
 // Palier (D42-94) : mêmes limites gratuites (1 salon, 20 places, 24 h) quel que soit l'âge du
-// compte ; compte inconnu ou banni (effacé, D42-60) : ErrSession.
+// compte ; compte inconnu ou banni (D42-167) : ErrSession.
 func TestPalierDuCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
