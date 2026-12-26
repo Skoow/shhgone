@@ -161,6 +161,8 @@ enum Ecriture {
     /// Discussion quittée après « Tu as été bloqué » : mention et contact retirés ; refusée sans
     /// mention.
     Depart { ik: Ik },
+    /// Coches « Vu » coupées ou non.
+    VuMasque(bool),
 }
 
 struct Neuf {
@@ -293,6 +295,7 @@ impl Ecriture {
                 p.bloques.retain(|i| i != ik);
                 p.bloques_infos.retain(|b| b.ik != *ik);
             }
+            Ecriture::VuMasque(oui) => p.vu_masque = *oui,
             Ecriture::Depart { ik } => {
                 if !p.bloque_par.contains(ik) {
                     return false;
@@ -403,6 +406,9 @@ pub enum Evenement {
     /// le contact quittent le coffre. Sans mention : `Coffre(Refusee)`. Fin :
     /// [`Action::CoffreModifie`].
     Quitter { demande: u64, ik: Ik },
+    /// Coches « Vu » coupées ou rallumées, dans les deux sens (D42-168). Fin :
+    /// [`Action::CoffreModifie`].
+    MasquerVu { demande: u64, oui: bool },
     /// Réponse à [`Action::Appareil`].
     AppareilRange { ecriture: u64, ok: bool },
     /// Réponse à [`Action::Jetons`].
@@ -432,7 +438,8 @@ pub enum Action {
     /// Coffre privé : `Lire` (réponse [`Evenement::CoffreLu`]), `Sceller` ([`Evenement::CoffreEcrit`])
     /// ou `Retenir` ([`Evenement::CoffreRetenu`]) ; jamais `Fait`. Le JSON est SECRET.
     Coffre(coffres::Action),
-    /// Fin d'un [`Evenement::Debloquer`] ou d'un [`Evenement::Quitter`].
+    /// Fin d'un [`Evenement::Debloquer`], d'un [`Evenement::Quitter`] ou d'un
+    /// [`Evenement::MasquerVu`].
     CoffreModifie {
         demande: u64,
         resultat: Result<(), Erreur>,
@@ -876,6 +883,9 @@ impl Contacts {
             }
             Evenement::Quitter { demande, ik } => {
                 self.modifier(cx, demande, Ecriture::Depart { ik }, &mut out)
+            }
+            Evenement::MasquerVu { demande, oui } => {
+                self.modifier(cx, demande, Ecriture::VuMasque(oui), &mut out)
             }
             Evenement::AppareilRange { ecriture, ok } => {
                 self.appareil_range(cx, ecriture, ok, &mut out)

@@ -5,11 +5,11 @@
 //! et le stockage n'y sont pas.
 //!
 //! **Tout message reçu est hostile.** L'autre ne peut que : ajouter un message ; modifier un des
-//! siens que je n'ai pas vu ; réagir (une réaction, la même deux fois la retire, comme sur le
-//! site) ; épingler ; supprimer un message pour nous deux, ou nettoyer toute la discussion
-//! (décisions du 16 et du 24 décembre) ; accuser la lecture d'un des miens ; répondre une fois à
-//! ma question ; juger ma réponse à la sienne. Un identifiant déjà vu, une cible absente ou déjà
-//! effacée : rien ne se passe.
+//! siens que je n'ai pas vu ; dire qu'il a enregistré une photo ou fait une capture ; réagir (une
+//! réaction, la même deux fois la retire, comme sur le site) ; épingler ; supprimer un message pour
+//! nous deux, ou nettoyer toute la discussion (décisions du 16 et du 24 décembre) ; accuser la
+//! lecture d'un des miens ; répondre une fois à ma question ; juger ma réponse à la sienne. Un
+//! identifiant déjà vu, une cible absente ou déjà effacée : rien ne se passe.
 //!
 //! **Vie d'un message.** Pas vu : 7 jours après l'envoi. Vu : le minuteur part à la lecture, sans
 //! dépasser ces 7 jours. L'expéditeur part de l'heure de lecture dite par l'accusé, bornée entre
@@ -98,6 +98,8 @@ pub enum Acte {
     Epingler(bool),
     /// Fin de l'écoute d'un vocal protégé, fermeture d'une photo protégée.
     Termine,
+    /// Photo reçue enregistrée sur le téléphone : l'autre le voit dans la discussion (D42-166).
+    Enregistree,
     /// Réponse à une question reçue.
     Repondre(Texte),
     /// Réponse reçue à ma question : acceptée ou refusée.
@@ -150,6 +152,8 @@ pub enum Evenement {
     Quitter { ik: Ik },
     /// App en arrière-plan : comme [`Evenement::Quitter`], pour toutes les discussions (D42-165).
     ArrierePlan,
+    /// Capture d'écran de la discussion `ik` (Android 14 ou plus) : l'autre le voit (D42-169).
+    Capture { demande: u64, ik: Ik },
     /// « Nettoyer la discussion ».
     Nettoyer {
         demande: u64,
@@ -270,6 +274,7 @@ pub struct Discussions {
     effacements: BTreeMap<Ik, Result<u64, u64>>,
     numero: u64,
     reveil: Option<u64>,
+    vu_masque: bool,
 }
 
 fn ecrire(donnees: Secret, minuteur: u8) -> Quoi {
@@ -345,6 +350,7 @@ impl Discussion {
             etat: Etat::Attente,
             modifie: false,
             vu: None,
+            vu_discret: false,
             non_lu: false,
             ma_reaction: None,
             sa_reaction: None,
@@ -505,6 +511,15 @@ impl Discussion {
                 self.fil.sortir(Some(id), g);
             }
             Acte::Termine => self.lire(&id, Geste::Termine)?,
+            Acte::Enregistree => {
+                let l = self.ordinaire(&id)?;
+                if l.moi || !matches!(l.corps, Corps::Piece(_)) {
+                    return Err(Refus::Interdit);
+                }
+                let message = Message::PieceTelechargee { ids: vec![id] };
+                let donnees = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
+                self.fil.sortir(None, ecrire(donnees, SEPT_JOURS));
+            }
             Acte::Repondre(x) => {
                 let l = self.ligne(&id)?;
                 let Corps::QuestionRecue { etat, .. } = &l.corps else {
@@ -541,7 +556,13 @@ impl Discussion {
     }
 
     /// Message protégé reçu, fermé : ouvert par Face ID (`None`) ou par ce code.
-    fn ouvrir(&mut self, cx: &Cx, id: Id, code: Option<Texte>) -> Result<Contenu, Refus> {
+    fn ouvrir(
+        &mut self,
+        cx: &Cx,
+        id: Id,
+        code: Option<Texte>,
+        discret: bool,
+    ) -> Result<Contenu, Refus> {
         let Corps::Protege {
             genre,
             lecture: Lecture::Ferme { rates },
@@ -580,7 +601,7 @@ impl Discussion {
             }
             return Err(Refus::MauvaisCode { reste });
         };
-        self.accuser(cx, vec![id])?;
+        self.accuser(cx, vec![id], discret)?;
         let maintenant_ms = cx.t;
         self.lire(&id, Geste::Ouvert { maintenant_ms })?;
         Ok(contenu)
@@ -614,11 +635,16 @@ impl Discussion {
         Ok(())
     }
 
-    /// Minuteur de ces messages reçus parti maintenant, dit à l'autre.
-    fn accuser(&mut self, cx: &Cx, ids: Vec<Id>) -> Result<(), Refus> {
+    /// Minuteur de ces messages reçus parti maintenant, dit à l'app de l'autre ; `discret` : sans
+    /// qu'elle montre « Vu ».
+    fn accuser(&mut self, cx: &Cx, ids: Vec<Id>, discret: bool) -> Result<(), Refus> {
         for ids in ids.chunks(IDS_MAX) {
-            let message = Message::Vu { ids: ids.to_vec() };
-            let vu = enveloppe(neuf()?, cx.maintenant, message).map_err(Refus::Moteur)?;
+            let (neuf, t, l) = (neuf()?, cx.maintenant, ids.to_vec());
+            let vu = if discret {
+                enveloppe_conv(cx, neuf, MessageConv::VuDiscret { ids: l })?
+            } else {
+                enveloppe(neuf, t, Message::Vu { ids: l }).map_err(Refus::Moteur)?
+            };
             self.fil.sortir(None, ecrire(vu, SEPT_JOURS));
             for id in ids {
                 if let Some(l) = self.fil.changer(id) {
@@ -630,14 +656,14 @@ impl Discussion {
         Ok(())
     }
 
-    fn vus(&mut self, cx: &Cx, ids: Vec<Id>) {
+    fn vus(&mut self, cx: &Cx, ids: Vec<Id>, discret: bool) {
         let mut a_dire = Vec::new();
         for id in ids {
             let Some(l) = self.fil.ligne(&id) else {
                 continue;
             };
-            let ferme = matches!(l.corps, Corps::Protege { .. });
-            if !l.moi && l.vu.is_none() && !ferme && !a_dire.contains(&id) {
+            let muet = matches!(l.corps, Corps::Protege { .. }) || l.corps.systeme();
+            if !l.moi && l.vu.is_none() && !muet && !a_dire.contains(&id) {
                 a_dire.push(id);
             } else if l.non_lu
                 && let Some(l) = self.fil.changer(&id)
@@ -646,7 +672,7 @@ impl Discussion {
             }
         }
         // Seul l'aléa du système peut manquer : ces messages restent non lus, redits plus tard.
-        let _ = self.accuser(cx, a_dire);
+        let _ = self.accuser(cx, a_dire, discret);
     }
 
     fn quitter(&mut self) {
@@ -660,10 +686,12 @@ impl Discussion {
         }
     }
 
-    /// Tout le fil effacé ; `garder` : mes messages que l'autre n'a pas encore pu recevoir restent.
+    /// Tout le fil effacé ; `garder` (demandé par l'autre) : mes messages qu'il n'a pas encore pu
+    /// recevoir restent, et les lignes qui disent ce qu'il a enregistré ou capturé.
     fn nettoyer(&mut self, garder: bool) {
-        let mut ids: Vec<Id> = self.fil.lignes.values().map(|l| l.id).collect();
-        ids.retain(|i| !garder || self.fil.parti(i));
+        let part = |l: &&Ligne| !garder || self.fil.parti(&l.id) && !l.corps.systeme();
+        let l = self.fil.lignes.values().filter(part);
+        let mut ids: Vec<Id> = l.map(|l| l.id).collect();
         ids.retain(|i| {
             let parti = self.fil.parti(i);
             self.fil.retirer(i).is_some_and(|l| l.moi) && parti
@@ -713,6 +741,7 @@ impl Discussion {
         if self.fil.par_id.contains_key(&id) || self.fil.passes.contains(&id) {
             return;
         }
+        let non_lu = !corps.systeme();
         let l = Ligne {
             id,
             moi: false,
@@ -723,7 +752,8 @@ impl Discussion {
             etat: Etat::Recu,
             modifie: false,
             vu: None,
-            non_lu: true,
+            vu_discret: false,
+            non_lu,
             ma_reaction: None,
             sa_reaction: None,
         };
@@ -773,13 +803,12 @@ impl Discussion {
                     self.fil.passe(cible);
                 }
             }
-            Message::Vu { ids } => {
-                for id in ids {
-                    let attend = |l: &Ligne| l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
-                    if self.fil.ligne(&id).is_some_and(attend)
-                        && let Some(l) = self.fil.changer(&id)
-                    {
-                        l.vu = Some(heure.clamp(l.heure, cx.maintenant.max(l.heure)));
+            Message::Vu { ids } => self.lus(cx, ids, heure, false),
+            Message::PieceTelechargee { ids } => {
+                if let [cible] = ids[..] {
+                    let corps = Corps::Enregistree { cible };
+                    if !self.fil.lignes.values().any(|l| l.corps == corps) {
+                        self.arrivee(cx, id, heure, corps, SEPT_JOURS);
                     }
                 }
             }
@@ -789,6 +818,19 @@ impl Discussion {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Mes messages `ids` vus par l'autre à `heure`.
+    fn lus(&mut self, cx: &Cx, ids: Vec<Id>, heure: u64, discret: bool) {
+        for id in ids {
+            let attend = |l: &Ligne| l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
+            if self.fil.ligne(&id).is_some_and(attend)
+                && let Some(l) = self.fil.changer(&id)
+            {
+                l.vu = Some(heure.clamp(l.heure, cx.maintenant.max(l.heure)));
+                l.vu_discret = discret;
+            }
         }
     }
 
@@ -860,6 +902,14 @@ impl Discussion {
                 self.fil.tete_touchee = true;
             }
             MessageConv::Nettoyage => self.nettoyer(true),
+            MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
+            MessageConv::Capture => {
+                // Plusieurs de suite : une seule ligne.
+                let derniere = self.fil.lignes.values().next_back();
+                if derniere.is_none_or(|l| l.corps != Corps::Capture) {
+                    self.arrivee(cx, e.id, e.heure_ms, Corps::Capture, SEPT_JOURS);
+                }
+            }
         }
     }
 
@@ -956,6 +1006,7 @@ impl Discussions {
             effacements: BTreeMap::new(),
             numero: 0,
             reveil: None,
+            vu_masque: false,
         };
         let mut out = Vec::new();
         for e in l {
@@ -1032,7 +1083,7 @@ impl Discussions {
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                let a = match d.ouvrir(cx, id, code) {
+                let a = match d.ouvrir(cx, id, code, self.vu_masque) {
                     Ok(contenu) => Apres::Contenu(demande, id, contenu),
                     Err(e) => Apres::Reponse(demande, Err(e)),
                 };
@@ -1041,13 +1092,21 @@ impl Discussions {
             Evenement::Vus { ik, ids } => {
                 if let Some(d) = self.discussions.get_mut(&ik) {
                     d.echoir(cx);
-                    d.vus(cx, ids);
+                    d.vus(cx, ids, self.vu_masque);
                 }
             }
             Evenement::Quitter { ik } => {
                 if let Some(d) = self.discussions.get_mut(&ik) {
                     d.quitter();
                 }
+            }
+            Evenement::Capture { demande, ik } => {
+                let d = self.discussions.entry(ik).or_default();
+                let r = geste(cx, MessageConv::Capture).map(|g| {
+                    d.fil.sortir(None, g);
+                    None
+                });
+                d.apres.push(Apres::Reponse(demande, r));
             }
             Evenement::ArrierePlan => {
                 self.discussions.values_mut().for_each(Discussion::quitter);
@@ -1279,7 +1338,19 @@ impl Discussions {
         }
     }
 
+    /// Coches « Vu » coupées par la personne (D42-168), dans les deux sens : ses lectures sont
+    /// dites sans être montrées, et elle ne voit plus celles des autres.
+    pub fn masquer_vu(&mut self, oui: bool) {
+        self.vu_masque = oui;
+    }
+
     // ------------------------------------------------------------ lectures
+
+    /// Heure à laquelle l'autre a vu mon message, si elle se montre. [`Ligne::vu`] ne sert qu'à
+    /// l'effacement.
+    pub fn vu_montre(&self, l: &Ligne) -> Option<u64> {
+        l.vu.filter(|_| l.moi && !l.vu_discret && !self.vu_masque)
+    }
 
     /// Discussions, dans l'ordre de la liste (D42-126) : épinglées, puis non lues, puis les
     /// autres, la plus récente d'abord. Un contact sans aucun message n'y est pas.
@@ -1341,7 +1412,10 @@ impl Discussions {
                 | Corps::QuestionPosee { x, .. }
                 | Corps::QuestionRecue { x, .. } => x,
                 Corps::Piece(p) => &p.nom,
-                Corps::Protege { .. } | Corps::Vide => return false,
+                Corps::Protege { .. }
+                | Corps::Enregistree { .. }
+                | Corps::Capture
+                | Corps::Vide => return false,
             };
             l.etat != Etat::NonVu && Zeroizing::new(cle_recherche(x)).contains(&mot)
         };

@@ -1516,3 +1516,54 @@ fn protege_ouvert_efface_en_arriere_plan() {
     assert!(m.ligne(B, A, &lu).is_none() && m.ligne(B, A, &ecoute).is_none());
     assert!(m.ligne(B, A, &ferme).is_some());
 }
+
+/// D42-168 : le réglage des coches vit dans le coffre privé ; il vaut tout de suite, et après une
+/// relance.
+#[test]
+fn coches_coupees_par_le_coffre() {
+    let mut m = Monde::contacts_faits();
+    let regler = |m: &mut Monde, oui| {
+        let r = m.fin(B, |demande| contacts::Evenement::MasquerVu { demande, oui });
+        assert_eq!(r, Ok(()));
+    };
+    let lu_par_b = |m: &mut Monde| {
+        let ik = m.tels[A].ik();
+        let quoi = Neuf::Texte {
+            x: Zeroizing::new("salut".to_owned()),
+            cite: None,
+        };
+        let id = m.envoyer(A, B, quoi).unwrap().unwrap();
+        let vus = discussions::Evenement::Vus { ik, ids: vec![id] };
+        m.ev(B, Evenement::Discussions(vus));
+        let l = m.ligne(A, B, &id).unwrap();
+        assert!(l.vu.is_some());
+        m.tels[A].m.discussions().unwrap().vu_montre(l).is_some()
+    };
+    assert!(lu_par_b(&mut m));
+    // Dans l'autre sens : un message de B vu par A, que B ne voit plus lu dès le réglage.
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    let quoi = Neuf::Texte {
+        x: Zeroizing::new("de B".to_owned()),
+        cite: None,
+    };
+    let id = m.envoyer(B, A, quoi).unwrap().unwrap();
+    let vus = discussions::Evenement::Vus {
+        ik: ikb,
+        ids: vec![id],
+    };
+    m.ev(A, Evenement::Discussions(vus));
+    let b_voit = |m: &Monde| {
+        let d = m.tels[B].m.discussions().unwrap();
+        d.vu_montre(d.ligne(&ika, &id).unwrap()).is_some()
+    };
+    assert!(b_voit(&m));
+    regler(&mut m, true);
+    assert!(!b_voit(&m));
+    assert!(!lu_par_b(&mut m));
+    let b = m.tels.remove(B).relance();
+    m.tels.insert(B, b);
+    assert_eq!(m.ouvrir(B), Ok(()));
+    assert!(!lu_par_b(&mut m));
+    regler(&mut m, false);
+    assert!(lu_par_b(&mut m));
+}

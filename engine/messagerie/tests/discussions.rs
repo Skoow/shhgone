@@ -1331,3 +1331,112 @@ fn cle_de_recuperation_jamais_envoyee() {
     assert_eq!(r, Err(Refus::CleRecup));
     assert_eq!(m.textes(B), ["un", "-"]);
 }
+
+/// D42-166 : l'autre voit une seule ligne, qui reste même si la photo est effacée.
+#[test]
+fn photo_enregistree_dite_a_l_autre() {
+    let mut m = Monde::nouveau();
+    let photo = Neuf::Piece(Box::new(une_piece("plage.jpg")));
+    let id = m.envoyer(A, photo, UNE_HEURE).unwrap().unwrap();
+    let dit = m.dire(A, "un texte", UNE_HEURE);
+    for (i, id) in [(A, id), (B, dit)] {
+        assert_eq!(m.agir(i, id, Acte::Enregistree), Err(Refus::Interdit));
+    }
+    for _ in 0..2 {
+        m.agir(B, id, Acte::Enregistree).unwrap();
+    }
+    let lignes = |m: &Monde| -> Vec<Id> {
+        let l = m.tels[A].m.fil(&ik(B));
+        l.filter(|l| l.corps == Corps::Enregistree { cible: id })
+            .map(|l| l.id)
+            .collect()
+    };
+    let l = lignes(&m);
+    assert_eq!(l.len(), 1);
+    m.agir(A, id, Acte::Supprimer { pour_deux: true }).unwrap();
+    m.relancer(A);
+    assert_eq!(lignes(&m), l);
+    m.avancer(7 * JOUR);
+    assert!(lignes(&m).is_empty());
+}
+
+/// D42-169 : « Lina a fait une capture ». Ni accusée, ni comptée dans les non-lus ; celui qui
+/// capture ne peut pas la faire disparaître en nettoyant pour les deux.
+#[test]
+fn capture_dite_a_l_autre() {
+    let mut m = Monde::nouveau();
+    m.dire(A, "un", UNE_HEURE);
+    let capture = |m: &mut Monde| m.fin(B, |demande, ik| Evenement::Capture { demande, ik });
+    let captures = |m: &Monde, i: usize| {
+        let l = m.tels[i].m.fil(&ik(1 - i));
+        l.filter(|l| l.corps == Corps::Capture).count()
+    };
+    // De suite : une seule ligne.
+    for _ in 0..3 {
+        assert_eq!(capture(&mut m), Ok(None));
+    }
+    assert_eq!((captures(&m, A), captures(&m, B)), (1, 0));
+    assert_eq!(m.tels[A].m.liste()[0].non_lus, 0);
+    let (id, partis) = {
+        let l = m.tels[A].m.fil(&ik(B)).next_back().unwrap();
+        (l.id, m.tels[A].partis.len())
+    };
+    m.vus(A, &[id]);
+    assert_eq!(m.tels[A].partis.len(), partis);
+    assert_eq!(
+        m.agir(A, id, Acte::Reagir("👍".into())),
+        Err(Refus::Interdit)
+    );
+
+    m.dire(A, "deux", UNE_HEURE);
+    capture(&mut m).unwrap();
+    assert_eq!(captures(&m, A), 2);
+    let nettoyer = |pour_deux| {
+        move |demande, ik| Evenement::Nettoyer {
+            demande,
+            ik,
+            pour_deux,
+        }
+    };
+    m.fin(B, nettoyer(true)).unwrap();
+    assert_eq!((m.textes(A).len(), captures(&m, A)), (2, 2));
+    m.fin(A, nettoyer(false)).unwrap();
+    assert_eq!(captures(&m, A), 0);
+}
+
+/// D42-168 : accusés coupés chez B, « Vu » ne se montre ni chez A ni chez B, dans les deux sens ;
+/// l'effacement marche pareil.
+#[test]
+fn vu_coupe_dans_les_deux_sens_effacement_garde() {
+    let mut m = Monde::nouveau();
+    let vu = |m: &Monde, i: usize, id: &Id| {
+        let x = &m.tels[i].m;
+        x.vu_montre(x.ligne(&ik(1 - i), id).unwrap()).is_some()
+    };
+    let montre = m.dire(A, "montré", UNE_HEURE);
+    let de_b = m.dire(B, "de B", UNE_HEURE);
+    m.vus(B, &[montre]);
+    m.vus(A, &[de_b]);
+    assert!(vu(&m, A, &montre) && vu(&m, B, &de_b));
+
+    m.tels[B].m.masquer_vu(true);
+    assert!(!vu(&m, B, &de_b));
+    let cache = m.dire(A, "caché", UNE_HEURE);
+    let protege = m.proteger(A, "secret", None);
+    m.vus(B, &[cache]);
+    m.ouvrir(B, protege, None).unwrap();
+    assert!(vu(&m, A, &montre));
+    assert!(!vu(&m, A, &cache) && !vu(&m, A, &protege));
+    m.relancer(A);
+    assert!(!vu(&m, A, &cache));
+    m.avancer(30_000);
+    assert!(m.ligne(A, &protege).is_none());
+    m.avancer(HEURE);
+    assert!(m.ligne(A, &cache).is_none() && m.ligne(B, &cache).is_none());
+
+    // Rallumés : de nouveau dits.
+    m.tels[B].m.masquer_vu(false);
+    let encore = m.dire(A, "encore", UNE_HEURE);
+    m.vus(B, &[encore]);
+    assert!(vu(&m, A, &encore));
+}

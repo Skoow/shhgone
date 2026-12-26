@@ -28,7 +28,7 @@ use std::io::Write;
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) const VERSION: u64 = 3;
-const IDS_MAX: usize = 50;
+pub(crate) const IDS_MAX: usize = 50;
 const COULEUR_MAX: u8 = 9;
 const PALIER_MAX: u32 = 8000;
 const MIME_MAX: usize = 100;
@@ -496,7 +496,7 @@ pub(crate) fn cle_graine(w: &mut Plafond, cle: &str, r: &Graine) -> std::io::Res
     write!(w, ",\"{cle}\":\"{}\"", b.as_str())
 }
 
-fn ids(w: &mut Plafond, ids: &[IdMessage]) -> std::io::Result<()> {
+pub(crate) fn ids(w: &mut Plafond, ids: &[IdMessage]) -> std::io::Result<()> {
     w.write_all(b",\"ids\":[")?;
     for (i, id) in ids.iter().enumerate() {
         write!(w, "{}\"{}\"", if i == 0 { "" } else { "," }, b64u(id))?;
@@ -859,7 +859,7 @@ fn avatar(o: &mut Map<String, Value>) -> Result<Option<RefPiece>> {
     }
 }
 
-fn liste_ids(o: &mut Map<String, Value>) -> Result<Vec<IdMessage>> {
+pub(crate) fn liste_ids(o: &mut Map<String, Value>) -> Result<Vec<IdMessage>> {
     let Value::Array(a) = prendre(o, "ids")? else {
         return invalide();
     };

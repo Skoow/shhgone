@@ -435,7 +435,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 21] = [
+const CHAMPS: [&str; 22] = [
     "v",
     "salons",
     "recus",
@@ -457,6 +457,7 @@ const CHAMPS: [&str; 21] = [
     "demandes",
     "bloque_par",
     "bloques_infos",
+    "vu_masque",
 ];
 
 /// Contenu du coffre privé. Les champs de la messagerie ne sont écrits que s'ils existent (listes :
@@ -489,6 +490,8 @@ pub struct Prive {
     /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir
     /// (bloqué par le site).
     pub bloques_infos: Vec<Bloque>,
+    /// Coches « Vu » coupées (D42-168) ; écrit seulement si vrai.
+    pub vu_masque: bool,
     /// Champs inconnus de la racine (version plus récente), réécrits tels quels en dernier.
     pub inconnus: Inconnus,
 }
@@ -599,6 +602,8 @@ impl Prive {
             demandes: champ(&o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
             bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
             bloques_infos: champ(&o, "bloques_infos", bloques_infos)?.unwrap_or_default(),
+            vu_masque: champ(&o, "vu_masque", |v| serde_json::from_str(v.get()).ok())?
+                .unwrap_or_default(),
             inconnus: Inconnus(
                 o.iter()
                     .filter(|(k, _)| !CHAMPS.contains(&k.as_str()))
@@ -714,6 +719,9 @@ impl Prive {
                 j.texte(&b.nom);
                 j.brut(&format!(",\"depuis\":{}}}", b.depuis));
             });
+        }
+        if self.vu_masque {
+            j.brut(",\"vu_masque\":true");
         }
         for (k, v) in &self.inconnus.0 {
             j.brut(",");

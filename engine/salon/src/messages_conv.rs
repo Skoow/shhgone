@@ -2,7 +2,7 @@
 //! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
 //! réseau, ni écran.
 //!
-//! Sept sortes nouvelles, dans la même enveloppe que `message.rs`
+//! Neuf sortes nouvelles, dans la même enveloppe que `message.rs`
 //! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
 //! connaît pas les lit `Message::Inconnu`, avec le texte de secours `"x"` pour celles qui
 //! s'affichent :
@@ -24,15 +24,18 @@
 //! - `epingle` : `"cible":<id du message>,"ok":<bool>` (D42-152 : l'autre voit sur la bulle que ce
 //!   message est épinglé ; faux : il ne l'est plus).
 //! - `nettoyage` : aucun champ (« Nettoyer la discussion » pour nous deux, D42-136).
+//! - `vu_discret` : `"ids":[…]` comme `vu` : le minuteur part, mais l'app ne montre pas « Vu »
+//!   (accusés coupés, D42-168).
+//! - `capture` : aucun champ (l'autre a fait une capture d'écran, D42-169).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
 //! par l'app, qu'une app modifiée contourne.
 use crate::error::{Error, Result};
 use crate::message::{
-    Graine, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_id, cle_texte, effacer, entier,
-    entier_borne, graine, id, invalide, mime_valide, palier_valide, prendre, propre, regle_depuis,
-    sans_reste, texte, u32_de,
+    Graine, IDS_MAX, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_id, cle_texte, effacer,
+    entier, entier_borne, graine, id, ids, invalide, liste_ids, mime_valide, palier_valide,
+    prendre, propre, regle_depuis, sans_reste, texte, u32_de,
 };
 use crate::texte::nettoyer_texte;
 use crate::trame::{MAX_CHARGE, Regle};
@@ -134,6 +137,10 @@ pub enum MessageConv {
         pose: bool,
     },
     Nettoyage,
+    VuDiscret {
+        ids: Vec<IdMessage>,
+    },
+    Capture,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,7 +200,10 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         MessageConv::QuestionVerdict { .. }
         | MessageConv::ProtegeEchec { .. }
         | MessageConv::Epingle { .. }
-        | MessageConv::Nettoyage => Ok(()),
+        | MessageConv::Nettoyage
+        | MessageConv::Capture => Ok(()),
+        MessageConv::VuDiscret { ids } if (1..=IDS_MAX).contains(&ids.len()) => Ok(()),
+        MessageConv::VuDiscret { .. } => invalide(),
     }
 }
 
@@ -294,6 +304,11 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             write!(w, ",\"ok\":{pose}")?;
         }
         MessageConv::Nettoyage => k(w, "nettoyage")?,
+        MessageConv::VuDiscret { ids: i } => {
+            k(w, "vu_discret")?;
+            ids(w, i)?;
+        }
+        MessageConv::Capture => k(w, "capture")?,
     }
     w.write_all(b"}")
 }
@@ -400,6 +415,8 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
             pose: booleen(o, "ok")?,
         },
         "nettoyage" => MessageConv::Nettoyage,
+        "vu_discret" => MessageConv::VuDiscret { ids: liste_ids(o)? },
+        "capture" => MessageConv::Capture,
         _ => return Ok(None),
     };
     sans_reste(o)?;

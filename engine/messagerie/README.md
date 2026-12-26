@@ -815,6 +815,13 @@ vont des conversations aux discussions sans passer par l'app, qui ne voit que de
 - **Fil** : dans l'ordre d'arrivée sur ce téléphone, l'heure dite par l'autre ne le change pas ; état d'envoi, lu,
   minuteurs, « pas vu en 7 jours » et « Renvoyer » (24 h, D42-117).
 - **Gestes** : répondre, réagir, modifier, supprimer (pour moi, pour les deux), épingler, message protégé, question.
+- **Lignes système** (D42-163) : « photo enregistrée » (`Acte::Enregistree`, message `piece_telechargee`, D42-166) et
+  « capture faite » (`Evenement::Capture`, message `capture`, D42-169), chez l'autre seulement, 7 jours. Son
+  « Nettoyer pour nous deux » ne les efface pas. Ni non-lues, ni accusées.
+- **Coches « Vu » coupées** (D42-168) : `contacts::Evenement::MasquerVu`, rangé au coffre privé (`vu_masque`). La lecture
+  part alors en `vu_discret` : le minuteur démarre chez l'autre sans que « Vu » se montre. L'écran lit
+  `Discussions::vu_montre`, jamais `Ligne::vu`, ni un compte à rebours sur mon message (il dirait la lecture).
+- **Clé de récupération** (D42-176) : refusée dans tout texte envoyé et dans le mot d'une demande (`Refus::CleRecup`).
 - **Liste** : `liste` (épinglées, non lues, récentes, D42-126), `premier_non_lu` (D42-128), `chercher`,
   « Nettoyer la discussion ». Le filtre « Non lues » se lit dans `Resume::non_lus` ; « Groupes » attend les groupes.
 - **Rangement** : un enregistrement par message et un de tête par discussion, écrits d'un bloc et dans l'ordre. Rien
@@ -839,12 +846,15 @@ Limites :
 - un message d'un téléphone dont l'horloge retarde de plus de 7 jours n'est pas montré ;
 - la coche verte (`Action::Suspect`) : le coffre privé ne connaît que vérifié ou non, et aucun événement des contacts
   ne la retire ; à faire avec « C'est bien toi ? » (§8) ;
+- coches coupées : la fin d'un minuteur, ou « Modifier » devenu impossible, laisse deviner que le message a été lu ;
+- « photo enregistrée » et « capture faite » sont dites par l'app de l'autre : une app modifiée peut se taire. Avant
+  Android 14, aucune capture n'est signalée ;
 - `Etat::Confie` : après un renvoi au retour de l'autre, l'envoi change d'identifiant et `remise` de l'ancien peut dire
   « déposé » trop tôt ;
 - pas faits : minuteur par défaut de la discussion (pas de format), vue unique, « Envoyer plus tard », envoi et
   relève des fichiers, groupes.
 
-Tests : `tests/discussions.rs`, 30 scénarios entre deux téléphones avec leur disque, qui échouent si un envoi part
+Tests : `tests/discussions.rs`, 34 scénarios entre deux téléphones avec leur disque, qui échouent si un envoi part
 avant d'être gardé ; `tests/app.rs`, `discussion_de_bout_en_bout`, à travers les vraies conversations et le faux
 serveur.
 

@@ -79,8 +79,22 @@ pub enum Corps {
         x: Texte,
         etat: QuestionRecue,
     },
+    /// L'autre a enregistré ma photo `cible` (peut-être déjà effacée) (D42-166).
+    Enregistree {
+        cible: Id,
+    },
+    /// L'autre a fait une capture d'écran de la discussion (D42-169).
+    Capture,
     /// Message effacé sans avoir été vu, dont rien n'est gardé.
     Vide,
+}
+
+impl Corps {
+    /// Ligne écrite par l'app de l'autre, pas un message : ni accusée, ni comptée, ni effacée par
+    /// son « Nettoyer ».
+    pub fn systeme(&self) -> bool {
+        matches!(self, Corps::Enregistree { .. } | Corps::Capture)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -111,6 +125,8 @@ pub struct Ligne {
     pub modifie: bool,
     /// Vu par son destinataire : début du minuteur.
     pub vu: Option<u64>,
+    /// L'autre a coupé ses accusés : `vu` ne se montre pas (D42-168).
+    pub vu_discret: bool,
     /// À compter dans les non-lus (message reçu, ou réponse à juger).
     pub non_lu: bool,
     pub ma_reaction: Option<String>,
@@ -199,6 +215,8 @@ impl Ligne {
                     QuestionRecue::Refusee => "refusee",
                 },
             }),
+            Corps::Enregistree { cible } => json!({ "k": "enregistree", "cible": hex(cible) }),
+            Corps::Capture => json!({ "k": "capture" }),
             Corps::Vide => json!({ "k": "vide" }),
         };
         Some(json!({
@@ -216,6 +234,7 @@ impl Ligne {
             },
             "modifie": self.modifie,
             "vu": self.vu,
+            "vu_discret": self.vu_discret,
             "non_lu": self.non_lu,
             "ma_reaction": self.ma_reaction,
             "sa_reaction": self.sa_reaction,
@@ -272,6 +291,10 @@ impl Ligne {
                     _ => return None,
                 },
             },
+            "enregistree" => Corps::Enregistree {
+                cible: id(c.get("cible")?)?,
+            },
+            "capture" => Corps::Capture,
             "vide" => Corps::Vide,
             _ => return None,
         };
@@ -286,6 +309,7 @@ impl Ligne {
             etat,
             modifie: j.get("modifie")?.as_bool()?,
             vu: ou_rien(j.get("vu")?, entier)?,
+            vu_discret: j.get("vu_discret")?.as_bool()?,
             non_lu: j.get("non_lu")?.as_bool()?,
             ma_reaction: ou_rien(j.get("ma_reaction")?, emoji)?,
             sa_reaction: ou_rien(j.get("sa_reaction")?, emoji)?,

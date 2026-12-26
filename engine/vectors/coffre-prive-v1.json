@@ -27,6 +27,11 @@
       "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloques_infos\":[{\"ik\":\"0909090909090909090909090909090909090909090909090909090909090909\",\"pseudo\":\"max\",\"nom\":\"Max\",\"depuis\":4294967295}]}"
     },
     {
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"vu_masque\":true}",
+      "label": "vu_masque",
+      "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"vu_masque\":true}"
+    },
+    {
       "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801,\"cle\":\"x\"}]}",
       "label": "contact_champ_inconnu_garde",
       "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801,\"cle\":\"x\"}]}"

@@ -867,6 +867,7 @@ fn coffre_prive_v1() -> Value {
             format!(r#"{{{racine},"bloques_infos":[{{"ik":"{}","pseudo":"max","nom":"Max","depuis":4294967295}}]}}"#, k(9)),
             None,
         ),
+        cas("vu_masque", format!(r#"{{{racine},"vu_masque":true}}"#), None),
         cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
         cas(
             "champs_inconnus_de_la_racine_gardes_en_dernier",
@@ -1045,7 +1046,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (9, 25)
+        (10, 25)
     );
 }
 

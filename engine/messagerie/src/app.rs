@@ -438,6 +438,12 @@ impl App {
                 a => out.push(Action::Contacts(a)),
             }
         }
+        // Réglage changé ici ou sur un autre appareil : il vaut dès le coffre écrit ou relu.
+        if let Some(m) = &mut self.discussions
+            && let Some(p) = self.contacts.as_ref().and_then(Contacts::prive)
+        {
+            m.masquer_vu(p.vu_masque);
+        }
     }
 
     fn aux_appels(&mut self, cx: &Cx, e: appels::Evenement, out: &mut Vec<Action>) {
