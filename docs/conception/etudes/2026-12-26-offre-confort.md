@@ -36,6 +36,13 @@ Deux points de vigilance :
 - **Appels de groupe en vidéo** : à 6, jusqu'à 16 Mbit/s au relais, réglé aujourd'hui à 150 Mbit/s pour tout le monde, soit neuf
   appels à la fois. Premier plafond réel, à remonter avec une machine à part.
 
+**Le serveur actuel (≈ 500 € par an ; modèle, disque et débit à confirmer).** App ouverte en même temps : 10 000 téléphones au plus, plafond
+écrit dans le code (`limits.ConnexionsAnonymes`), au-delà réponse « occupé ». Mesuré le 26 décembre avec 7 502 connexions au repos : ≈ 50 Ko
+chacune dans notre serveur, soit ≈ 0,5 Go pour 10 000 (Caddy et le chiffrement TLS non comptés, essai sans trafic). Avec l'usage du §1 et des
+heures de pointe à 5 fois la moyenne, le réseau limite avant : ≈ 13 000 personnes actives par jour à 500 Mbit/s, ≈ 26 000 à 1 Gbit/s (60 % du
+débit). Appels relayés : 150 Mbit/s et 200 places, soit ≈ 80 appels vidéo à deux ; les appels directs ne passent pas par nous. Disque
+mécanique : bien moins de messages par seconde, à mesurer. Équilibre : 42 € par mois ÷ 2,77 € ≈ 15 abonnés.
+
 ## 2. Ce qui nous reste sur chaque abonné
 
 TVA de 20 % et commission de 15 % des magasins retirées (petites entreprises, à vérifier à la signature), avant cotisations et impôts.

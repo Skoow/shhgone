@@ -197,6 +197,8 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
+- Capacité, moyenne : 10 000 téléphones connectés au plus, plafond fixe dans le code ; le calculer d'après la mémoire de la machine, comme
+  les autres places, et faire un essai de charge sur le vrai modèle de serveur, jamais sur la production, avant l'ouverture.
 - Offre Confort (4,50 € par mois, D42-180, renouvellement automatique) : prix à l'année, jetables et voix à trancher ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.
