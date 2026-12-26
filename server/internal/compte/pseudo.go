@@ -270,7 +270,7 @@ func CodeRechercheValide(code []byte) bool {
 // pris, gardé, banni, réservé ou interdit : ErrPseudoPris.
 func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (canon []byte, pe, px [32]byte, err error) {
 	canon, ok := CanonPseudo(pseudo)
-	if !ok {
+	if !ok || !PseudoChoisi(canon, pseudo) {
 		return nil, pe, px, ErrRequete
 	}
 	if px, err = c.EmpreinteExacte(pseudo); err != nil {

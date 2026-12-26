@@ -267,10 +267,9 @@ func routesDuCode(t *testing.T, prefixe string) (out []routeCode) {
 	return out
 }
 
-// Spec §36 S18 : aucune réponse (corps ou en-têtes) ne recopie un identifiant, un chemin,
-// un en-tête ou un corps reçu ; une erreur n'est qu'un code court. Serveur avec toutes ses
-// options (salons, appels, comptes, paiement, annuaire, boîtes), toutes ses routes.
-func TestNoEcho(t *testing.T) {
+// newEnvTout : serveur avec toutes ses options (salons, appels, comptes, paiement, annuaire, boîtes).
+func newEnvTout(t *testing.T) envCompte {
+	t.Helper()
 	e, bs := newEnvBoites(t)
 	ps, _ := servicePaiement(t, e.env)
 	m, err := salon.NewManager(salon.Config{DB: e.db, Pieces: &blob.Store{Dir: filepath.Join(e.dir, "salon-pieces")},
@@ -285,6 +284,14 @@ func TestNoEcho(t *testing.T) {
 	}
 	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, M: m, Comptes: e.svc, Paiement: ps, Annuaire: a, Boites: bs,
 		Turn: Turn{URLs: urlsTurn, Secret: secretTurn, Now: e.clk.Now}})
+	return e
+}
+
+// Spec §36 S18 : aucune réponse (corps ou en-têtes) ne recopie un identifiant, un chemin,
+// un en-tête ou un corps reçu ; une erreur n'est qu'un code court. Serveur avec toutes ses
+// options (salons, appels, comptes, paiement, annuaire, boîtes), toutes ses routes.
+func TestNoEcho(t *testing.T) {
+	e := newEnvTout(t)
 	k := newKeys()
 	c := e.create(t, "", k, 1, 1)
 	e.upload(t, c, 1)

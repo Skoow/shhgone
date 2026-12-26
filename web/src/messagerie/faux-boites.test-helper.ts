@@ -247,7 +247,7 @@ export class FauxBoites {
         if (depuis < x.trou) c.envoyer(cat([0x86], id));
         for (const [r, t] of [...x.trames].sort((a, b) => a[0] - b[0])) if (r > depuis) c.envoyer(cat([0x81], id, u64(r), t));
         c.abos.set(boite, { l, curseur: x.rang });
-        c.envoyer(cat([0x85], id));
+        c.envoyer(cat([0x85], id, u64(x.rang)));
       }
     } else if (m[0] === 0x02) {
       if (this.perdreDepots) return;

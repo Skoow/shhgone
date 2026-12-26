@@ -44,6 +44,7 @@ import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
+import { clearOpenGrant } from "../session/open-grant";
 import { effacerDonneesAppareil, effacerTracesAppareil } from "../storage/appareil";
 import { completerPartages, detruireEnvoisEnCours, envoisEnCours, importerPartages, mesPartages, oublierRetraits, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, retraitsEnAttente, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
@@ -1803,6 +1804,7 @@ export function ecouterAutresOnglets(): () => void {
     oublis++;
     if (ouverte || account.etat === "verrouille") oublierMemoire();
     account.sessionGardee = false;
+    clearOpenGrant();
     void deps.partages.quitterCompte().catch(() => undefined);
   };
   return () => c.close();

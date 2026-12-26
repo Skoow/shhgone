@@ -43,7 +43,8 @@ import (
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
-//   - 0x85 à jour : boite (fin du rattrapage) ;
+//   - 0x85 à jour : boite ‖ rang u64 (fin du rattrapage ; rang atteint : un client au-delà a un
+//     curseur faux et relit la boîte) ;
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
 //   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
@@ -263,5 +264,9 @@ func EnrFichierDe(id [16]byte, x EtatFichier, jeton string) []byte {
 	return EnrResultatDe(id, append(append(b, jeton...), x.Masque...))
 }
 
-// enrBoite : 0x84, 0x85, 0x86 ou 0x88 suivi de la boîte.
+func enrAJour(boite [16]byte, rang uint64) []byte {
+	return binary.BigEndian.AppendUint64(enrBoite(EnrAJour, boite), rang)
+}
+
+// enrBoite : début de 0x85 ; 0x84, 0x86 ou 0x88 en entier.
 func enrBoite(t byte, boite [16]byte) []byte { return append([]byte{t}, boite[:]...) }

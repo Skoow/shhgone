@@ -451,6 +451,7 @@ enum Sorte {
         rang: u64,
         trame: Vec<u8>,
     },
+    Relire,
     AJour,
     Trou,
     /// Conversation acceptée sans état lisible ici.
@@ -1236,6 +1237,7 @@ impl Conversations {
                 self.rattrapees.insert(boite);
                 Sorte::AJour
             }
+            Etape::Relire => Sorte::Relire,
             Etape::Trou => Sorte::Trou,
             Etape::Refus => {
                 self.refusees.insert(boite);
@@ -1503,6 +1505,13 @@ impl Conversations {
                 return Ok(ranger(x, rien()));
             }
             Sorte::Recevoir { rang, trame } => return self.recevoir(cx, boite, g, rang, &trame),
+            Sorte::Relire => {
+                return Ok(Lance::Ranger(
+                    Box::new(Conv { curseur: 0, ..g }),
+                    None,
+                    [].into(),
+                ));
+            }
             // Demande en cours : pas de retour ; retour déjà fait : il attend l'écho de son
             // commit.
             Sorte::Abandonner { inconnue, .. } if g.accepte || !(inconnue || echue(cx, &g)) => {
@@ -1601,7 +1610,8 @@ impl Conversations {
                 Ok(ranger(x, [Pas::Volatil(trame)].into()))
             }
             Sorte::Volatile(trame) => {
-                // Tout ce qui n'est pas un message : refusé, l'état rangé est relu.
+                // Une sonnerie retenue plus d'une heure par le serveur ne sonne pas (large : les
+                // horloges des deux téléphones diffèrent). Tout ce qui n'est pas un message : refusé, l'état rangé est relu.
                 let Recu::Message { donnees, .. } = self
                     .conv(boite)?
                     .recevoir_trame(0, &trame)
@@ -1620,7 +1630,12 @@ impl Conversations {
                             | Message::AppelRefus { .. }
                     )
                 };
-                let m = decoder(&donnees).ok().map(|e| e.message).filter(appel);
+                let a_temps = |e: &Enveloppe| {
+                    !matches!(e.message, Message::AppelSonne { .. })
+                        || cx.maintenant <= e.heure_ms.saturating_add(HEURE)
+                };
+                let e = decoder(&donnees).ok().filter(a_temps);
+                let m = e.map(|e| e.message).filter(appel);
                 Ok(ranger(
                     x,
                     m.map(|m| Pas::Appel(Box::new(m))).into_iter().collect(),

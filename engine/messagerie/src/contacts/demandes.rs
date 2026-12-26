@@ -4,7 +4,7 @@
 
 use super::{
     Action, Commun, Ecriture, Erreur, INTERNE, INVALIDE, Identite, KP_ORDINAIRES, Mutation, Recue,
-    Suite, secrets,
+    Suite, autre_ik, secrets,
 };
 use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
 use crate::coffres::IdIdentite;
@@ -35,6 +35,8 @@ pub struct DemandeRecue {
     pub pseudo: Option<String>,
     pub message: String,
     pub qr: bool,
+    /// Un contact porte ce pseudo avec une autre `IK` : à dire avant d'accepter.
+    pub ik_change: bool,
 }
 
 /// Ni le message, ni le pseudo, ni l'`ik` : rien du contenu ne passe dans un journal.
@@ -403,7 +405,11 @@ impl Identite {
                 d.attente.remove(&ancien);
                 jeter.push(ancien);
             }
+            let ik_change = pseudo
+                .as_deref()
+                .is_some_and(|p| autre_ik(j, p, &dem.ik).is_some());
             let recue = DemandeRecue {
+                ik_change,
                 n,
                 ik: dem.ik,
                 sorte,

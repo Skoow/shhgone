@@ -106,7 +106,7 @@ func TestCreerIdentiteJeton(t *testing.T) {
 	if err := creer("velo", nil); !errors.Is(err, ErrJeton) {
 		t.Fatal("sans jeton :", err)
 	}
-	for _, p := range []string{"lea", "L-e-a", "admin"} {
+	for _, p := range []string{"lea", "L_e_a", "admin"} {
 		if err := creer(p, j); !errors.Is(err, compte.ErrPseudoPris) {
 			t.Fatal(p, ":", err)
 		}

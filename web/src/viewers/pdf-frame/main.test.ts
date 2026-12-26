@@ -9,14 +9,16 @@ let numPages = 1;
 /** Réponse de getPage retenue, si le test en pose une. */
 let attente: Promise<void> | null = null;
 let illisible = false;
+let options: { maxImageSize?: number } = {};
+let hauteurPage = 200;
 const occupes = new Set<unknown>();
 vi.mock("pdfjs-dist/build/pdf.worker.mjs", () => ({}));
 vi.mock("pdfjs-dist", () => ({
-  getDocument: () => ({
+  getDocument: (o: { maxImageSize?: number }) => ((options = o), {
     promise: illisible ? Promise.reject(new Error("PDF illisible")) : Promise.resolve({
       numPages,
       getPage: async () => (await attente, {
-        getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 200 * scale, scale }),
+        getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: hauteurPage * scale, scale }),
         cleanup: () => undefined,
         render: ({ canvas, viewport }: { canvas: unknown; viewport: { scale: number } }) => {
           if (occupes.has(canvas)) throw new Error("Cannot use the same canvas during multiple render() operations.");
@@ -143,4 +145,16 @@ it("PDF illisible : « error » au parent", async () => {
   poster(PDF);
   await vi.waitFor(() => expect(envoi).toHaveBeenCalledWith({ type: "error" }, "*"));
   illisible = false;
+});
+
+it("PDF piégé : image géante refusée, page démesurée dessinée plus petite, à la même place", async () => {
+  hauteurPage = 100_000;
+  await ouvrir(1);
+  voir(true);
+  await pause();
+  const c = document.querySelector("canvas")!;
+  expect(options.maxImageSize).toBe(50_000_000);
+  expect(c.width * c.height).toBeLessThanOrEqual(50_000_000);
+  expect(parseInt(c.style.height) / parseInt(c.style.width)).toBeCloseTo(1000, 0);
+  hauteurPage = 200;
 });

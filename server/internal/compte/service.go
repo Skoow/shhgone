@@ -349,6 +349,21 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// txDe : tx, si la session c est encore ouverte au moment d'écrire (nouvelle passkey, nouvelle clé de
+// récupération : un accès durable) ; sinon ErrSession.
+func (s *Service) txDe(c Courante, f func(*sql.Tx) error) error {
+	return s.tx(func(tx *sql.Tx) error {
+		var x int
+		if err := tx.QueryRow(`SELECT 1 FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&x); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrSession
+			}
+			return err
+		}
+		return f(tx)
+	})
+}
+
 // pseudoPrisTx : un compte ou une identité ajoutée a déjà cette empreinte de pseudo (forme
 // canonique : sosies compris),
 // ou l'a libérée il y a moins de PseudoGardeJours jours, ou un bannissement garde ce pseudo exact

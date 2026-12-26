@@ -1186,7 +1186,7 @@
               <Piece b={e} {album} />
             {:else}
               <p class="texte"><bdi
-                  >{#each morceaux(e.texte) as m, i (i)}{#if m.lien}<a href={m.t} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{m.t}</a>{:else if m.mention}{@const s = conv.siegeMentionne(m.t.slice(1))}<span class={["mention", { moi: s === conv.moi }]}>{m.t}</span>{:else}{m.t}{/if}{/each}</bdi
+                  >{#each morceaux(e.texte) as m, i (i)}{#if m.lien}<a href={m.t} dir="ltr" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{m.t}</a>{:else if m.mention}{@const s = conv.siegeMentionne(m.t.slice(1))}<span class={["mention", { moi: s === conv.moi }]}>{m.t}</span>{:else}{m.t}{/if}{/each}</bdi
                 ></p>
             {/if}
           {/if}

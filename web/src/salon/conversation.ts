@@ -1063,7 +1063,8 @@ function decouper(texte: string): Morceau[] {
     }
     // Domaine en caractères non latins (homographe : « аpple.com » en cyrillique) : le lien est
     // montré sous sa forme réelle « xn--… », celle qu'ouvre le navigateur (audit du 5 décembre).
-    out.push({ lien: valide, t: valide && /^https?:\/\/[^/?#]*[^\x00-\x7f]/i.test(u) ? new URL(u).href : u });
+    // Une marque de sens (U+200E, U+200F, U+061C) y changerait l'ordre affiché : même forme.
+    out.push({ lien: valide, t: valide && /^https?:\/\/[^/?#]*[^\x00-\x7f]|[\u200e\u200f\u061c]/i.test(u) ? new URL(u).href : u });
     i = m.index! + u.length;
   }
   if (i < texte.length) mentions(texte.slice(i), out);

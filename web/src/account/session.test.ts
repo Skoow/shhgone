@@ -18,6 +18,7 @@ import * as C from "./session.svelte";
 import { garder, garderEtat, lirePasses, nouvelId, tirerPass, type PassGarde } from "../paiement/pass";
 import { passEnEntree } from "./pass";
 import { effacer as effacerCompteAppareil } from "./persist";
+import { loadOpenGrant, saveOpenGrant } from "../session/open-grant";
 import { effacerTracesAppareil } from "../storage/appareil";
 
 /** K_compte lues sur l'appareil (session gardée) : mises à zéro après usage. */
@@ -1148,6 +1149,21 @@ describe("session et déconnexion", () => {
       await vi.waitFor(() => expect(vus).toEqual(["deconnexion"]));
     } finally {
       autre.close();
+    }
+  });
+
+  it("déconnexion dans un autre onglet : le partage ouvert ici est oublié", async () => {
+    await inscription();
+    const arret = C.ecouterAutresOnglets();
+    const autre = new BroadcastChannel("shh-compte-onglets");
+    try {
+      saveOpenGrant({ v: 1, link: "l" + "A".repeat(43), grant: "B".repeat(54), last: Date.now() });
+      expect(loadOpenGrant()).not.toBeNull();
+      autre.postMessage("deconnexion");
+      await vi.waitFor(() => expect(loadOpenGrant()).toBeNull());
+    } finally {
+      autre.close();
+      arret();
     }
   });
 

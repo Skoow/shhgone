@@ -11,12 +11,8 @@ import (
 // passkey §6.4). Toutes par une session (X-Shh-Session, lue par compteAPI.session).
 
 func (a compteAPI) sessionEtCorps(w http.ResponseWriter, r *http.Request, v any) (compte.Courante, bool) {
-	c, err := a.session(r)
+	c, err := a.sessionPuis(r, func() error { return lire(w, r, v, maxJSON) })
 	if err != nil {
-		failCompte(w, err)
-		return c, false
-	}
-	if err := lire(w, r, v, maxJSON); err != nil {
 		failCompte(w, err)
 		return c, false
 	}

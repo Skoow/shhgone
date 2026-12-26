@@ -81,7 +81,7 @@ type fichiers struct {
 
 // vif : compteurs d'un fichier, en mémoire seulement (remis à zéro par un redémarrage).
 type vif struct {
-	vu    time.Time          // dernier signe de l'envoi
+	vu    time.Time          // création ou dernier segment reçu
 	ecrit int64              // octets reçus, renvois compris (EcritureMax)
 	lus   map[[32]byte]int64 // octets servis par lecteur (share.ReadBudget)
 }
@@ -269,11 +269,8 @@ func (s *Service) OuvrirFichier(boite [16]byte, j [32]byte, id [16]byte) (EtatFi
 		return EtatFichier{}, err
 	}
 	x.Pret = x.Masque == nil
-	switch {
-	case attendu:
+	if attendu {
 		x.Lecteur = l
-	case !x.Pret:
-		s.toucher(id)
 	}
 	return x, nil
 }

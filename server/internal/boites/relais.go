@@ -98,6 +98,28 @@ func (s *Service) relayerVolatil(e [32]byte, trame []byte, sauf *connexion) erro
 	return nil
 }
 
+// creerPrevenir : Creer sous le verrou de la tranche de la boîte, puis les connexions des lecteurs
+// retirés fermées en 4006 : elles l'apprennent en se réabonnant (0x84).
+func (s *Service) creerPrevenir(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, error) {
+	_, id := deriver(e)
+	t := s.tranche(id)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, err := s.Creer(e, ls, jeton); err != nil {
+		return id, err
+	}
+	gardes := make(map[[32]byte]bool, len(ls))
+	for _, l := range ls {
+		gardes[lecteur(l)] = true
+	}
+	for a := range t.abonnes[id] {
+		if !gardes[a.lecteur] {
+			a.c.arreter(CodeTropLent)
+		}
+	}
+	return id, nil
+}
+
 // fermerPrevenir : Fermer sous le verrou de la tranche de la boîte, puis 0x88 à chacun de ses
 // abonnés, en direct ou non (aucun abonnement ne s'inscrit entre les deux : connexion.abonner
 // lit l'état sous ce verrou). Abonné sans place pour le recevoir : fermé en 4006, il l'apprendra

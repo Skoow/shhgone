@@ -6,6 +6,7 @@
 // Messages : → parent { type: "ready" } ; ← parent { type: "pdf", bytes, labels } (une fois) ;
 // → parent { type: "rendered", pages } | { type: "error" }. Seule la source window.parent est
 // écoutée (origine opaque : la cible « * » est imposée, la vérification porte sur la source).
+import { PREVIEW_MAX_PIXELS } from "../../media/dimensions";
 import * as worker from "pdfjs-dist/build/pdf.worker.mjs";
 import { getDocument, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import "./frame.css";
@@ -49,6 +50,7 @@ async function open(m: Msg): Promise<void> {
   doc = await getDocument({
     data: new Uint8Array(m.bytes),
     useWasm: false,
+    maxImageSize: PREVIEW_MAX_PIXELS, // image géante : laissée blanche, jamais décodée
     enableXfa: false,
     isOffscreenCanvasSupported: false,
     stopAtErrors: false,
@@ -122,11 +124,12 @@ async function draw(c: HTMLCanvasElement) {
     const base = page.getViewport({ scale: 1 });
     const cssW = widthCss() * zoom;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
+    const scale = Math.min((cssW / base.width) * dpr, Math.sqrt(PREVIEW_MAX_PIXELS / (base.width * base.height)));
+    const vp = page.getViewport({ scale });
     c.width = Math.floor(vp.width);
     c.height = Math.floor(vp.height);
     c.style.width = `${Math.round(cssW)}px`;
-    c.style.height = `${Math.round(vp.height / dpr)}px`;
+    c.style.height = `${Math.round((cssW * base.height) / base.width)}px`;
     const task = page.render({ canvas: c, viewport: vp, annotationMode: 0 });
     renders.set(c, task);
     await task.promise;

@@ -192,7 +192,7 @@ func TestBoitesWS(t *testing.T) {
 	}
 	ab := binary.BigEndian.AppendUint64(append(append([]byte{boites.DemAbonner, 0, 1}, id[:]...), l...), 0)
 	ecrireWS(t, c, ab)
-	if m := lireWS(t, c); !bytes.Equal(m, append([]byte{boites.EnrAJour}, id[:]...)) {
+	if m := lireWS(t, c); !bytes.Equal(m, append(append([]byte{boites.EnrAJour}, id[:]...), 0, 0, 0, 0, 0, 0, 0, 0)) {
 		t.Fatalf("%x", m)
 	}
 	ts := [][]byte{trameSHC4(), trameSHC4()}
@@ -316,7 +316,7 @@ func TestCreerParWebSocket(t *testing.T) {
 		t.Fatalf("%x", m)
 	}
 	ab := binary.BigEndian.AppendUint64(append(append([]byte{boites.DemAbonner, 0, 1}, id[:]...), l2...), 0)
-	if m := requeteWS(t, c, ab); !bytes.Equal(m, append([]byte{boites.EnrAJour}, id[:]...)) {
+	if m := requeteWS(t, c, ab); !bytes.Equal(m, append(append([]byte{boites.EnrAJour}, id[:]...), 0, 0, 0, 0, 0, 0, 0, 0)) {
 		t.Fatalf("%x", m)
 	}
 }

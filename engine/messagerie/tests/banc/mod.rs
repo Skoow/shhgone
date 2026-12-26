@@ -37,8 +37,15 @@ pub fn en_accuse(id: &Id, premier: u64) -> Vec<u8> {
 pub fn en_refus(id: &Id, code: u8) -> Vec<u8> {
     cat(&[&[0x83], id, &[code]])
 }
+/// `0x85` : rang jamais dépassé.
 pub fn en_boite(t: u8, boite: &IdBoite) -> Vec<u8> {
+    if t == 0x85 {
+        return a_jour(boite, (1 << 53) - 1);
+    }
     cat(&[&[t], boite])
+}
+pub fn a_jour(boite: &IdBoite, rang: u64) -> Vec<u8> {
+    cat(&[&[0x85], boite, &rang.to_be_bytes()])
 }
 pub fn un_envoi(id: Id, trames: Vec<Vec<u8>>) -> Envoi {
     Envoi {
@@ -300,6 +307,7 @@ fn json_etape(boite: &IdBoite, quoi: &Etape) -> Value {
         }
         Etape::Volatile { trame } => json!({ "sorte": "volatile", "boite": b, "trame": h(trame) }),
         Etape::AJour => json!({ "sorte": "a_jour", "boite": b }),
+        Etape::Relire => json!({ "sorte": "relire", "boite": b }),
         Etape::Trou => json!({ "sorte": "trou", "boite": b }),
         Etape::Refus => json!({ "sorte": "refus", "boite": b }),
         Etape::TropDeBoites => json!({ "sorte": "trop_de_boites", "boite": b }),

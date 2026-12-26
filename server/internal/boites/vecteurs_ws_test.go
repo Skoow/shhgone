@@ -96,7 +96,7 @@ func vecteursAttendus() vecteursWS {
 			m("refus, boîte pleine", EnrRefus, map[string]string{"id": x(id[:]), "code": "2"}, EnrRefusDe(id, RefusPleine)),
 			m("refus, aucun point", EnrRefus, map[string]string{"id": x(id[:]), "code": "7"}, EnrRefusDe(id, RefusNoPoint)),
 			m("abonnement refusé", EnrAbonnementRefuse, map[string]string{"boite": x(boite[:])}, enrBoite(EnrAbonnementRefuse, boite)),
-			m("à jour", EnrAJour, map[string]string{"boite": x(boite[:])}, enrBoite(EnrAJour, boite)),
+			m("à jour", EnrAJour, map[string]string{"boite": x(boite[:]), "rang": "7"}, enrAJour(boite, 7)),
 			m("trou", EnrTrou, map[string]string{"boite": x(boite[:])}, enrBoite(EnrTrou, boite)),
 			m("résultat de créer", EnrResultat, map[string]string{"id": x(id[:]), "donnees": x(boite[:])}, EnrResultatDe(id, boite[:])),
 			m("résultat de poser le point", EnrResultat, map[string]string{"id": x(id[:]), "donnees": ""}, EnrResultatDe(id, nil)),

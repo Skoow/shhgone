@@ -41,6 +41,7 @@ scenarios!(
     lu_apres_ecriture,
     rang_ancien_ignore,
     curseur_acquitte_au_rattrapage,
+    curseur_au_dela_du_rang,
     recevoir_rejete_trame_relue,
     trame_de_taille_inexacte,
     abonner_autre_depuis,
@@ -263,6 +264,28 @@ mod scenario {
         }
         assert_eq!(b.recus, [(BOITE, 8)]);
         assert_eq!(b.volatiles, [(BOITE, t1())]);
+        b.pas
+    }
+
+    /// Curseur au-delà du dernier rang (rang menteur) : remis à 0, rien d'acquitté, boîte relue.
+    pub fn curseur_au_dela_du_rang() -> Vec<Value> {
+        let mut b = Banc::avec(vec![]);
+        b.abonner(BOITE, LECTURE, (1 << 53) - 1);
+        b.ouvrir();
+        b.recoit(a_jour(&BOITE, 2));
+        assert!(b.ws[0].ferme && b.ws[0].de(0x03).is_empty());
+        assert_eq!(
+            b.signaux,
+            [json!({ "sorte": "relire", "boite": h(&BOITE) })]
+        );
+        b.ouvrir();
+        assert_eq!(
+            b.ws[1].de(0x01),
+            [cat(&[&[0x01, 0, 1], &BOITE, &LECTURE, &0u64.to_be_bytes()])]
+        );
+        b.recoit(en_trame(&BOITE, 2, &t1()));
+        b.recoit(a_jour(&BOITE, 2));
+        assert_eq!(b.recus, [(BOITE, 2)]);
         b.pas
     }
 

@@ -72,6 +72,7 @@ struct Ajout {
 }
 
 struct App {
+    malgre_ik: bool,
     ajouts: BTreeMap<Id, Ajout>,
     identites: BTreeMap<u64, Result<Id, Erreur>>,
     /// Numéro de l'app chez le faux serveur des boîtes ; connexion ouverte.
@@ -157,6 +158,7 @@ impl App {
     /// Page ouverte sur ce coffre du serveur et cet enregistrement de l'appareil.
     fn page(pseudo: &'static str, coffre: CoffreServeur, etat: Option<Vec<u8>>) -> Self {
         Self {
+            malgre_ik: false,
             ajouts: BTreeMap::new(),
             identites: BTreeMap::new(),
             numero: APPS.fetch_add(1, Ordering::Relaxed),
@@ -800,6 +802,7 @@ impl App {
                 secret_qr: a.secret_qr.clone(),
             },
             message: message.to_owned(),
+            malgre_ik: self.malgre_ik,
         };
         (self.demande, self.envoyer(e))
     }
@@ -2703,6 +2706,7 @@ fn acceptee_coffre_ecrit_avant_l_accuse_contact_au_jour_du_serveur_conversation_
         pseudo: Some("alice".into()),
         message: "Salut".into(),
         qr: false,
+        ik_change: false,
     };
     assert_eq!(*r, attendue);
     let n = srv.journal.len();
@@ -4778,6 +4782,7 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
         demande: a.demande,
         a: f,
         message: "Le vélo ?".into(),
+        malgre_ik: false,
     };
     let actions = a.envoyer(de(id, e));
     a.derouler(&mut srv, actions);
@@ -4820,4 +4825,44 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
     ailleurs(&a.coffre, |p| p.identites.clear());
     a.relire(&mut srv).unwrap();
     assert_eq!((boites(&a.m, None), boites(&a.m, Some(id))), (1, 0));
+}
+
+/// Serveur menteur (audit du 26 décembre) : boîte dite inconnue, puis « bob » rendu avec une autre
+/// `IK`. Rien ne part sans que l'ancien contact soit retiré ; une demande reçue le dit aussi.
+#[test]
+fn autre_ik_sous_le_pseudo_d_un_contact_jamais_en_silence() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    srv.boites.clear();
+    let mut a = a.recharger_inscrit(&mut srv);
+    assert_eq!(a.terminees, [b.ik()]);
+    let mut faux = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(
+        a.demander(&mut srv, &f, "c'est moi"),
+        Err(Erreur::IdentiteChangee { verifie: false })
+    );
+    let l = demander_a(&mut srv, &mut faux, "alice", &mut a);
+    assert!(l[0].ik_change);
+    a.malgre_ik = true;
+    assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Ok(()));
+}
+
+/// Fin rendue par le serveur : un jour au plus autour de la durée choisie.
+#[test]
+fn fin_d_une_jetable_jamais_loin_de_la_duree_choisie() {
+    for (ecart, retenu) in [(30, 1), (-6, -1)] {
+        let mut srv = Serveur::nouveau();
+        srv.fin_menteuse = ecart;
+        let mut a = App::compte(&mut srv, "alice");
+        let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+        let coffres::Duree::Jetable { fin } = a.ajoutee(id).duree else {
+            panic!("jetable attendue");
+        };
+        let voulue = (srv.maintenant + 7 * JOUR_IDENTITE) as i64;
+        let ecart = fin as i64 - voulue - retenu * JOUR_IDENTITE as i64;
+        assert!(ecart.abs() < 3_600_000, "{ecart}");
+    }
 }

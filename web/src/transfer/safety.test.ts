@@ -148,6 +148,8 @@ describe("isRiskyName", () => {
     // Audit du 29 novembre : raccourcis et scripts macOS, XSL, composants et scripts Windows, aide.
     for (const e of ["mobileconfig", "rdp", "pyw", "crx", "xpi", "msu"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
     for (const e of ["webloc", "terminal", "scpt", "workflow", "xsl", "wsc", "sct", "ws", "vb", "hlp"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
+    // Audit du 26 décembre : raccourcis, outils et archives web macOS, installeurs et thèmes Windows, scripts.
+    for (const e of ["fileloc", "ftploc", "webarchive", "tool", "action", "applescript", "scptd", "mpkg", "xip", "appinstaller", "msixbundle", "appxbundle", "mst", "psd1", "website", "theme", "themepack", "accde", "mde", "vsto", "xbap", "shtml", "shtm", "mjs", "bash", "zsh", "csh", "ksh", "pyc", "pyz"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
     // Bibliothèques et compléments, modèles à macros, installeurs, scripts.
     for (const e of ["dll", "xll", "wsh", "msp", "cab", "dotm", "xltm", "potm", "ppsm", "sldm", "xlsb", "py", "jnlp", "diagcab", "library-ms", "search-ms", "inetloc", "deb", "rpm", "appimage"]) expect(isRiskyName(`f.${e}`), e).toBe(true);
     // Images disque, OneNote, aide compilée, macros Office, raccourcis et scripts Windows.

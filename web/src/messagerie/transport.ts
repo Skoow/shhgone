@@ -64,6 +64,11 @@ export type Deps = {
   recevoir: (boite: string, rang: number, trame: Uint8Array) => Promise<void>;
   /** Trame volatile (rang 0) d'une autre connexion ; ne rejette jamais. */
   volatile: (boite: string, trame: Uint8Array) => Promise<void>;
+  /**
+   * Curseur gardé au-delà du dernier rang de la boîte (rang menteur, ou serveur restauré) : à écrire
+   * à 0, la boîte est relue de ce qui n'est pas acquitté.
+   */
+  relire: (boite: string) => Promise<void>;
   /** Fin du rattrapage d'une boîte, avant le renvoi de ses envois restants. */
   aJour: (boite: string) => Promise<void>;
   /**
@@ -331,7 +336,7 @@ export function ouvrirTransport(d: Deps): Transport {
       else r.ko(new Error(CODES[m[17]!] ?? "reponse_invalide"));
       return;
     }
-    if (m[0] === TRAME || ((m[0] === REFUSE || m[0] === A_JOUR || m[0] === TROU) && m.length === 17)) cle = hex(m.subarray(1, 17));
+    if (m[0] === TRAME || ((m[0] === REFUSE || m[0] === TROU) && m.length === 17) || (m[0] === A_JOUR && m.length === 25)) cle = hex(m.subarray(1, 17));
     else if ((m[0] === ACCUSE && m.length === 25) || (m[0] === REFUS && m.length === 18)) cle = enVol.get(hex(m.subarray(1, 17)));
     const b = cle === undefined ? undefined : boites.get(cle);
     if (!b) return;
@@ -418,6 +423,14 @@ export function ouvrirTransport(d: Deps): Transport {
         return d.signaler({ sorte: "trou", boite: b.hex });
       case A_JOUR:
         if (g !== gen) return;
+        if (b.curseur > (u64(m, 17) ?? Infinity)) {
+          await d.relire(b.hex);
+          b.file = [];
+          b.curseur = 0;
+          b.aAcquitter = 0;
+          if (ws) renouveler();
+          return;
+        }
         await d.aJour(b.hex);
         if (g !== gen || fin || b.abonnee !== gen) return;
         b.pret = gen;

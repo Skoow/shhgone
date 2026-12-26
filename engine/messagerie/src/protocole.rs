@@ -154,7 +154,8 @@ pub enum Recu<'a> {
         code: u8,
     },
     AbonnementRefuse(IdBoite),
-    AJour(IdBoite),
+    /// Fin du rattrapage, et rang atteint.
+    AJour(IdBoite, u64),
     Trou(IdBoite),
     /// `0x88` : conversation finie, à la place de `0x85` ou à tout moment ; définitif.
     Fermee(IdBoite),
@@ -195,7 +196,7 @@ pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
             code: m[17],
         },
         (REFUSE, 17) => Recu::AbonnementRefuse(seize(m)),
-        (A_JOUR, 17) => Recu::AJour(seize(m)),
+        (A_JOUR, 25) => Recu::AJour(seize(m), u64_a(m, 17)),
         (TROU, 17) => Recu::Trou(seize(m)),
         (FERMEE, 17) => Recu::Fermee(seize(m)),
         (RESULTAT, 17..) => Recu::Resultat {

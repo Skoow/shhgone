@@ -90,6 +90,12 @@ pub enum Erreur {
     MemeCompte,
     /// Une conversation existe déjà avec ce compte, ou une demande vers lui est en cours.
     DejaDemande,
+    /// Un contact porte ce pseudo avec une autre `IK` (`verifie` : code comparé) : compte refait,
+    /// pseudo repris par une autre personne, ou serveur menteur. À dire avant de recommencer avec
+    /// `malgre_ik`.
+    IdentiteChangee {
+        verifie: bool,
+    },
     /// Le message contient une clé de récupération : jamais envoyée (D42-176).
     CleRecup,
     /// Compte disparu depuis la recherche.
@@ -282,9 +288,11 @@ impl Ecriture {
                     j.demandes = Some(apres.clone());
                 }
                 let ajoutee = p.identites.iter_mut().find(|a| Some(a.id) == id);
+                // À un jour près : un serveur menteur ne l'allonge ni ne la raccourcit.
                 if let (Some(a), Some(fin)) = (ajoutee, *fin)
-                    && a.duree != Duree::Fixe
+                    && let Duree::Jetable { fin: prevue } = a.duree
                 {
+                    let fin = fin.clamp(prevue.saturating_sub(JOUR_MS), prevue + JOUR_MS);
                     a.duree = Duree::Jetable { fin };
                 }
             }
@@ -415,6 +423,7 @@ pub enum Evenement {
         demande: u64,
         a: Resultat,
         message: String,
+        malgre_ik: bool,
     },
     /// Relève de la boîte de demandes, coffre privé relu d'abord : les demandes en attente d'une
     /// décision ([`Action::Relevees`]). Une à la fois.
@@ -1152,6 +1161,17 @@ fn creation_refusee(e: &Erreur) -> bool {
         if (400..500).contains(statut) && *statut != 429 && code != "jeton")
 }
 
+/// Contact du même pseudo avec une autre `IK` que `ik` : son code de sécurité a-t-il été comparé.
+fn autre_ik(j: &Jeu, pseudo: &str, ik: &Ik) -> Option<bool> {
+    let canon = cle_unicite(pseudo);
+    let memes = j
+        .contacts
+        .iter()
+        .filter(|c| cle_unicite(c.pseudo()) == canon);
+    let autres: Vec<_> = memes.filter(|c| c.ik() != ik).collect();
+    (!autres.is_empty()).then(|| autres.iter().any(|c| c.verifie()))
+}
+
 /// Aucune demande vers un compte qui nous a bloqués, ni vers un compte bloqué d'ici.
 fn interdit(c: &Prive, ik: &Ik) -> Result<(), Erreur> {
     if c.bloque_par.contains(ik) {
@@ -1266,8 +1286,17 @@ impl Identite {
                 demande,
                 a,
                 message,
+                malgre_ik,
             } => {
-                if let Err(e) = self.demander_contact(commun, cx, demande, a, message, out) {
+                let change = a.pseudo.as_deref().and_then(|p| {
+                    let j = commun.jeu(self.soi).filter(|_| !malgre_ik)?;
+                    autre_ik(j, p, &a.fiche.ik)
+                });
+                let r = match change {
+                    Some(verifie) => Err(Erreur::IdentiteChangee { verifie }),
+                    None => self.demander_contact(commun, cx, demande, a, message, out),
+                };
+                if let Err(e) = r {
                     let resultat = Err(e);
                     out.push(Action::Demandee { demande, resultat });
                 }

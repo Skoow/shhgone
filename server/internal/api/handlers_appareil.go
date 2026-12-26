@@ -55,16 +55,11 @@ func (a compteAPI) attendre(w http.ResponseWriter, r *http.Request) {
 
 // repondre : device/answer { accepter } (session ; récente pour accepter) → {}.
 func (a compteAPI) repondre(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct {
 		Accepter *bool `json:"accepter"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	if b.Accepter == nil {

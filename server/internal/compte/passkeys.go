@@ -243,7 +243,7 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 		return err
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(env), bytes.Clone(etiquette)
-	return s.tx(func(tx *sql.Tx) error {
+	return s.txDe(c, func(tx *sql.Tx) error {
 		var n int
 		if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE h=?`, c.H[:]).Scan(&n); err != nil {
 			return err
@@ -447,7 +447,7 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 	if !c.Recente {
 		return ErrRecent
 	}
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txDe(c, func(tx *sql.Tx) error {
 		var x int
 		switch err := tx.QueryRow(`SELECT 1 FROM comptes WHERE v_r=?`, vr[:]).Scan(&x); {
 		case err == nil:

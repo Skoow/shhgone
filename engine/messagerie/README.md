@@ -74,6 +74,12 @@ des échecs de suite, et cinq pour la boîte fermée) ; `tests/vecteurs.rs` rejo
 simulée, faux état gardé). Les deux tests du faux serveur de `transport.test.ts` ne sont pas repris : ils
 éprouvent le faux serveur du site, pas le transport.
 
+### Curseur au-delà du dernier rang
+
+`0x85` porte le rang atteint. Un curseur gardé plus grand (faux rang d'un serveur malveillant, ou serveur restauré d'une
+sauvegarde) rendrait la conversation muette : étape `Relire` (curseur écrit à 0), connexion renouvelée, rien
+d'acquitté ; le serveur redonne tout ce qui ne l'est pas. Même chose sur le site (`relire`).
+
 ### Boîte fermée (pas sur le site)
 
 Conception du 24 décembre §7 (D42-143, D42-150) : en bloquant, l'app demande au serveur de fermer la boîte, et

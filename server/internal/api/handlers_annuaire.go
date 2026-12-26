@@ -135,13 +135,9 @@ func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
 // autre compte : 409 boite_prise ; jour_cle : jour de création de la clé de demandes, trop vieux
 // ou de l'avenir : 400 cle_perimee).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
-	c, err := sessionAnnuaire(a.c, r)
-	if err != nil {
-		failAnnuaire(w, err)
-		return
-	}
 	var b corpsEcriture
-	if err := lire(w, r, &b, maxJSON); err != nil {
+	c, err := sessionAnnuaire(a.c, r, func() error { return lire(w, r, &b, maxJSON) })
+	if err != nil {
 		failAnnuaire(w, err)
 		return
 	}
@@ -162,7 +158,7 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 
 // effacer : {} ; l'entrée du compte et ses KeyPackages (sans entrée : rien, 200).
 func (a annuaireAPI) effacer(w http.ResponseWriter, r *http.Request) {
-	c, err := sessionAnnuaire(a.c, r)
+	c, err := sessionAnnuaire(a.c, r, func() error { return nil })
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -177,16 +173,12 @@ func (a annuaireAPI) effacer(w http.ResponseWriter, r *http.Request) {
 // keyPackages : { kps: [1 à 20 KeyPackages MLS], dernier_recours: rang } → {} ; remplace les
 // KeyPackages publiés du compte (entrée exigée, sinon 404).
 func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
-	c, err := sessionAnnuaire(a.c, r)
-	if err != nil {
-		failAnnuaire(w, err)
-		return
-	}
 	var b struct {
 		KPs     []string `json:"kps"`
 		Dernier *int     `json:"dernier_recours"`
 	}
-	if err := a.lireGros(w, r, &b, maxKeyPackagesJSON); err != nil {
+	c, err := sessionAnnuaire(a.c, r, func() error { return a.lireGros(w, r, &b, maxKeyPackagesJSON) })
+	if err != nil {
 		failAnnuaire(w, err)
 		return
 	}
@@ -238,17 +230,13 @@ const maxJetonsJSON = 96 << 10
 // (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande et 1 d'identité par compte et
 // par jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
-	c, err := sessionAnnuaire(a.c, r)
-	if err != nil {
-		failAnnuaire(w, err)
-		return
-	}
 	var b struct {
 		Recherche []string `json:"recherche"`
 		Demande   []string `json:"demande"`
 		Identite  []string `json:"identite"`
 	}
-	if err := a.lireGros(w, r, &b, maxJetonsJSON); err != nil {
+	c, err := sessionAnnuaire(a.c, r, func() error { return a.lireGros(w, r, &b, maxJetonsJSON) })
+	if err != nil {
 		failAnnuaire(w, err)
 		return
 	}

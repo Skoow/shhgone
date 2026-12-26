@@ -376,6 +376,12 @@ describe("morceaux", () => {
     // Accent dans le chemin seulement : texte inchangé.
     expect(morceaux("https://exemple.fr/caf\u00e9")).toEqual([{ lien: true, t: "https://exemple.fr/caf\u00e9" }]);
   });
+  it("marque de sens dans l'adresse : montrée encodée, l'ordre affiché reste le vrai (audit du 26 décembre)", () => {
+    for (const m of ["\u200e", "\u200f", "\u061c"]) {
+      const l = morceaux(`${m}https://evil.example/${m}https://banque.fr`).filter((x) => x.lien);
+      expect(l).toEqual([{ lien: true, t: `https://evil.example/${encodeURIComponent(m)}https://banque.fr` }]);
+    }
+  });
   it("texte qui quitte l'écran : retiré du cache (audit du 5 décembre)", () => {
     const r = morceaux("secret qui part");
     expect(morceaux("secret qui part")).toBe(r);

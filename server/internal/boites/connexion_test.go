@@ -68,6 +68,9 @@ type client struct {
 	fini chan struct{}
 }
 
+// debord : plus de trames que tenuMax n'en laisse attendre.
+const debord = 256
+
 func toujours() bool { return true }
 
 func sansPlafond(int) bool { return true }
@@ -196,7 +199,7 @@ func (c *client) recevoirTrames(t testing.TB, id [16]byte, n int, aJour bool) (r
 	for len(rangs) < n || aJour {
 		m := c.lire(t)
 		switch {
-		case m[0] == EnrAJour && aJour && bytes.Equal(m[1:], id[:]):
+		case m[0] == EnrAJour && aJour && len(m) == 25 && bytes.Equal(m[1:17], id[:]):
 			if len(rangs) < n {
 				t.Fatalf("0x85 après %d trames sur %d", len(rangs), n)
 			}
@@ -285,15 +288,15 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	if r = append(r, r2...); !slices.Equal(r, suite(1, 50*MaxDepot)) {
 		t.Fatal("rangs reçus", len(r))
 	}
-	// Direct, puis plus aucune lecture : la file déborde (fileMax), l'abonnement repart en
+	// Direct, puis plus aucune lecture : la file déborde (tenuMax), l'abonnement repart en
 	// rattrapage sans attendre.
-	for i := range 2 * fileMax / MaxDepot {
+	for i := range 2 * debord / MaxDepot {
 		if _, err := b.s.deposerRelayer(e, [16]byte{2, byte(i)}, trames(MaxDepot), libres); err != nil {
 			t.Fatal(err)
 		}
 	}
-	r, _ = c.recevoirTrames(t, id, 2*fileMax, false)
-	if !slices.Equal(r, suite(50*MaxDepot+1, 50*MaxDepot+2*fileMax)) {
+	r, _ = c.recevoirTrames(t, id, 2*debord, false)
+	if !slices.Equal(r, suite(50*MaxDepot+1, 50*MaxDepot+2*debord)) {
 		t.Fatal("après débordement", r[0], len(r))
 	}
 	c.rien(t, 50*time.Millisecond)
@@ -417,7 +420,9 @@ func TestDepuisBorneAuRang(t *testing.T) {
 	b.deposer(t, e, trames(3))
 	c := b.ouvrir(t, 10, toujours)
 	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l, Depuis: 50}))
-	c.recevoirTrames(t, id, 0, true)
+	if m := c.lire(t); !bytes.Equal(m, enrAJour(id, 3)) {
+		t.Fatalf("0x85 porte le rang atteint : %x", m)
+	}
 	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
 		t.Fatal(err)
 	}
@@ -775,7 +780,7 @@ func TestTrouPendantRattrapageVide(t *testing.T) {
 	if r, _ := c.recevoirTrames(t, id, lotRattrapage-1, false); !slices.Equal(r, suite(2, lotRattrapage)) {
 		t.Fatal(r)
 	}
-	for _, a := range [][]byte{enrBoite(EnrTrou, id), enrBoite(EnrAJour, id)} {
+	for _, a := range [][]byte{enrBoite(EnrTrou, id), enrAJour(id, lotRattrapage+4)} {
 		if m := c.lire(t); !bytes.Equal(m, a) {
 			t.Fatalf("%x, attendu %x", m[:min(len(m), 25)], a)
 		}
@@ -1013,7 +1018,7 @@ func TestMemoireBornee(t *testing.T) {
 		muets = append(muets, c)
 	}
 	v := msgVolatil(e, trame(true))
-	for range fileMax + 10 {
+	for range debord + 10 {
 		env.envoyer(t, v)
 	}
 	// Sa réponse vient après les volatiles : aucune n'arrive encore quand le lecteur s'abonne.

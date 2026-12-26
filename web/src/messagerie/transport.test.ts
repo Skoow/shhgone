@@ -66,7 +66,8 @@ const ID = "aa".repeat(16);
 const enTrame = (boite: Uint8Array, rang: number, t: Uint8Array) => cat([0x81], boite, u64(rang), t);
 const enAccuse = (id: string, premier: number) => cat([0x82], Buffer.from(id, "hex"), u64(premier));
 const enRefus = (id: string, code: number) => cat([0x83], Buffer.from(id, "hex"), [code]);
-const enBoite = (t: number, boite: Uint8Array) => cat([t], boite);
+/** `0x85` : rang jamais dépassé, sauf donné. */
+const enBoite = (t: number, boite: Uint8Array, rang = Number.MAX_SAFE_INTEGER) => (t === 0x85 ? cat([t], boite, u64(rang)) : cat([t], boite));
 
 /** Faux état en mémoire : conflit définitif, comme messagerie/etat.ts. */
 function fauxEtat(convs: ConvGardee[] = []) {
@@ -130,6 +131,9 @@ function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {
     },
     volatile: async (boite, trame) => {
       volatiles.push([boite, trame]);
+    },
+    relire: async (boite) => {
+      et.journal.push(`relire ${boite}`);
     },
     aJour: async () => undefined,
     signaler: (s) => {
@@ -310,6 +314,25 @@ describe("messagerie/transport", () => {
     await tick();
     expect(recus).toEqual([[B, 8]]);
     expect(volatiles).toEqual([[B, T1]]);
+  });
+
+  it("curseur_au_dela_du_rang (rang menteur) : remis à 0, rien d'acquitté, boîte relue", async () => {
+    const { t, et, recus } = monter([conv([], 7)]);
+    t.abonner(B, LECTURE, Number.MAX_SAFE_INTEGER);
+    const ws = dernier();
+    ws.ouvrir();
+    ws.recoit(enBoite(0x85, BOITE, 2));
+    await tick();
+    expect(et.journal).toEqual([`relire ${B}`]);
+    expect(ws.de(0x03)).toEqual([]);
+    const ws2 = dernier();
+    expect(ws2).not.toBe(ws);
+    ws2.ouvrir();
+    expect(ws2.de(0x01)).toEqual([cat([0x01, 0, 1], BOITE, LECTURE, u64(0))]);
+    ws2.recoit(enTrame(BOITE, 2, T1));
+    ws2.recoit(enBoite(0x85, BOITE, 2));
+    await tick();
+    expect(recus).toEqual([[B, 2]]);
   });
 
   it("au rattrapage : le curseur est acquitté une fois (boîte relue depuis le curseur gardé)", async () => {

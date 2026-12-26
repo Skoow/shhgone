@@ -87,6 +87,10 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 // usage (vu_mois, au mois) : jamais avant 13 mois pleins sans connexion, au plus 14.
 const moisInactif = 14
 
+// clePerimeeJours : au-delà, la recherche ne rend plus une entrée (annuaire.ValiditeCleJours et
+// ToleranceJours).
+const clePerimeeJours = 31
+
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un
 // bannissement depuis BlocageJours jours pleins, pass révoqués d'abord (et leurs
 // passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; le pseudo
@@ -112,6 +116,11 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 		}
 		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM annuaire WHERE fin_jour<=?`,
 			finGarde(now), jourDe(now)); err != nil {
+			return err
+		}
+		// Clé de demandes périmée : introuvable, donc plus suggérée ni en clair ; l'app qui revient republie tout.
+		if _, err = tx.Exec(`UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE jour_cle<? AND canon IS NOT NULL`,
+			jourDe(now)-clePerimeeJours*jourS); err != nil {
 			return err
 		}
 		if ids, err = effacesTx(tx, `DELETE FROM annuaire WHERE fin_jour<=? RETURNING id`, jourDe(now)); err != nil {

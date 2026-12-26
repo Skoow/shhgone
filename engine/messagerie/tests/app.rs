@@ -793,6 +793,7 @@ impl Monde {
             demande,
             a,
             message,
+            malgre_ik: false,
         };
         assert_eq!(m.fin(B, demander), Ok(()));
         let demande = m.contacts(A, |demande| contacts::Evenement::Relever { demande });
@@ -869,6 +870,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
         demande,
         a,
         message,
+        malgre_ik: false,
     };
     assert_eq!(m.fin(B, demander), Ok(()));
     assert!(m.tels[B].rang("rangé") < m.tels[B].rang(DEPOT));
@@ -1011,6 +1013,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
         demande,
         a,
         message,
+        malgre_ik: false,
     };
     assert_eq!(m.fin(B, demander), Err(contacts::Erreur::BloquePar));
 }

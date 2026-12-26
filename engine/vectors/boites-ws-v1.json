@@ -179,10 +179,11 @@
     },
     {
       "champs": {
-        "boite": "c1f57d40fcc5e8aaa144289e099f024a"
+        "boite": "c1f57d40fcc5e8aaa144289e099f024a",
+        "rang": "7"
       },
       "label": "à jour",
-      "octets": "85c1f57d40fcc5e8aaa144289e099f024a",
+      "octets": "85c1f57d40fcc5e8aaa144289e099f024a0000000000000007",
       "type": 133
     },
     {

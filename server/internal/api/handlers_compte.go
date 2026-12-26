@@ -239,6 +239,19 @@ func (a compteAPI) session(r *http.Request) (compte.Courante, error) {
 	return a.c.Session([32]byte(tok))
 }
 
+// sessionPuis : la session de X-Shh-Session, puis le corps par lire, puis la session de nouveau : un
+// corps qui traîne ne survit ni à la fermeture de sa session ni au bannissement du compte.
+func (a compteAPI) sessionPuis(r *http.Request, lire func() error) (compte.Courante, error) {
+	c, err := a.session(r)
+	if err != nil {
+		return c, err
+	}
+	if err := lire(); err != nil {
+		return c, err
+	}
+	return a.session(r)
+}
+
 // sessionCreation : la session de X-Shh-Session pour POST /api/rooms (SHH_COMPTES=1), seule
 // route hors de /api/account/* où ce jeton part (conception du compte §8.5 ; appelée seulement
 // par salonAPI.creer, TestSessionJamaisLueAilleurs).
@@ -254,10 +267,10 @@ func sessionAchat(c *compte.Service, r *http.Request) (compte.Courante, error) {
 }
 
 // sessionAnnuaire : la session de X-Shh-Session pour les routes de l'annuaire écrites par le
-// compte (messagerie étape 1) ; appelée seulement par ecrire, effacer, keyPackages et jetons, dans
+// compte (messagerie étape 1), autour de la lecture du corps ; appelée seulement par ecrire, effacer, keyPackages et jetons, dans
 // handlers_annuaire.go (TestSessionJamaisLueAilleurs).
-func sessionAnnuaire(c *compte.Service, r *http.Request) (compte.Courante, error) {
-	return compteAPI{c: c}.session(r)
+func sessionAnnuaire(c *compte.Service, r *http.Request, lire func() error) (compte.Courante, error) {
+	return compteAPI{c: c}.sessionPuis(r, lire)
 }
 
 func b32(s string) ([32]byte, error) {
@@ -363,19 +376,19 @@ func (a compteAPI) sessions(w http.ResponseWriter, r *http.Request) {
 
 // fermer : { sid } ou { autres: true }, exactement l'un des deux.
 func (a compteAPI) fermer(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct {
 		Sid    *string `json:"sid"`
 		Autres *bool   `json:"autres"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil || (b.Sid == nil) == (b.Autres == nil) || (b.Autres != nil && !*b.Autres) {
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
+		return
+	}
+	if (b.Sid == nil) == (b.Autres == nil) || (b.Autres != nil && !*b.Autres) {
 		failCompte(w, errBadRequest)
 		return
 	}
+	var err error
 	if b.Autres != nil {
 		err = a.c.FermerAutres(c)
 	} else {
@@ -395,16 +408,11 @@ func (a compteAPI) fermer(w http.ResponseWriter, r *http.Request) {
 // session courante, posé après la connexion (K_etiquette vient de K_compte, que
 // l'appareil n'a qu'après la réponse de connexion).
 func (a compteAPI) etiquette(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct {
 		Etiquette string `json:"etiquette"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	etiq, err := secret(b.Etiquette, 64)
@@ -420,14 +428,9 @@ func (a compteAPI) etiquette(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a compteAPI) deconnexion(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct{}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	if err := a.c.Deconnexion(c); err != nil {
@@ -476,16 +479,12 @@ func (a compteAPI) lireCoffre(sorte compte.Coffre) http.HandlerFunc {
 
 func (a compteAPI) ecrireCoffre(sorte compte.Coffre) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := a.session(r)
-		if err != nil {
-			failCompte(w, err)
-			return
-		}
 		var b struct {
 			IfGen *uint64 `json:"if_gen"`
 			Blob  string  `json:"blob"`
 		}
-		if err := a.lireGros(w, r, &b, maxCoffreJSON); err != nil {
+		c, err := a.sessionPuis(r, func() error { return a.lireGros(w, r, &b, maxCoffreJSON) })
+		if err != nil {
 			failCompte(w, err)
 			return
 		}
@@ -571,17 +570,12 @@ func (a compteAPI) pseudoInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a compteAPI) pseudo(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct {
 		PCanon string `json:"p_canon"`
 		Pseudo string `json:"pseudo"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	if err := a.c.ChangerPseudo(c, []byte(b.PCanon), []byte(b.Pseudo)); err != nil {
@@ -595,16 +589,11 @@ func (a compteAPI) pseudo(w http.ResponseWriter, r *http.Request) {
 // appareil est rattaché au compte (D42-61), pour être révoqué si le compte est banni. Pass
 // inconnu du paiement : 404 not_found, rien n'est gardé. Seule l'empreinte Q est gardée.
 func (a compteAPI) lierPass(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct {
 		Pass string `json:"pass"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	p, err := paiement.PassDe(b.Pass)
@@ -741,14 +730,9 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 
 // supprimer : {} → { salons_fermes } (session récente ; plus d'attente).
 func (a compteAPI) supprimer(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct{}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	n, err := a.c.Supprimer(c)
@@ -796,16 +780,11 @@ func (a compteAPI) salons(w http.ResponseWriter, r *http.Request) {
 // salonsDetruire : POST /api/account/rooms/destroy (session) { ref } → {} : même effet que
 // « Détruire » du créateur. Ref inconnue, échue, d'un autre compte, salon fini : 404 not_found.
 func (a compteAPI) salonsDetruire(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
 	var b struct {
 		Ref string `json:"ref"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
 		return
 	}
 	ref, err := secret(b.Ref, 16)

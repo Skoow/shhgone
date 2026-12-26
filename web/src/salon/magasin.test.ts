@@ -10,6 +10,7 @@ vi.mock("../transfer/api", async (orig) => ({
 }));
 vi.mock("../account/session.svelte", async (orig) => ({ ...(await orig<typeof import("../account/session.svelte")>()), creerSalon: vi.fn(async () => ({})) }));
 
+import { loadOpenGrant, saveOpenGrant } from "../session/open-grant";
 import { effacerTracesAppareil } from "../storage/appareil";
 import { ClientSalon, type EvClient } from "./client";
 import { loadSalonEngine, type Message, type Regle } from "./engine";
@@ -87,6 +88,13 @@ describe("déconnexion du compte, salon ouvert", () => {
     c.postMessage("fermer");
     await vi.waitFor(() => expect(vue.fin).toBe("deconnecte"));
     c.close();
+  });
+
+  it("partage ouvert dans l'onglet : sa clé part aussi", async () => {
+    saveOpenGrant({ v: 1, link: "l" + "A".repeat(43), grant: "B".repeat(54), last: Date.now() });
+    expect(loadOpenGrant()).not.toBeNull();
+    await effacerTracesAppareil();
+    expect(loadOpenGrant()).toBeNull();
   });
 
   it("salon quitté juste avant : son écriture en cours ne survit pas", async () => {

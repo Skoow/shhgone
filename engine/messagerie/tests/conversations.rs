@@ -742,7 +742,7 @@ impl Monde {
                         self.envoyer_a(i, [&[0x81][..], &boite, &r.to_be_bytes(), &t].concat());
                     }
                     self.serveur.abonnes.push((i, boite, rang));
-                    self.envoyer_a(i, [&[0x85][..], &boite].concat());
+                    self.envoyer_a(i, [&[0x85][..], &boite, &rang.to_be_bytes()].concat());
                 }
             }
             0x02 => {
@@ -3194,4 +3194,55 @@ fn message_oublie_pendant_un_retour() {
     m.lacher(LIRE_POINT);
     assert!(m.apps[A].recus.is_empty());
     m.dire(B, A, "revenu");
+}
+
+/// Serveur menteur (audit du 26 décembre) : trame illisible au plus grand rang, tout le reste
+/// suit pourtant, une fois la boîte réabonnée.
+#[test]
+fn curseur_menteur_ne_rend_pas_la_conversation_muette() {
+    let (mut m, boite) = Monde::nouveau();
+    let rang: u64 = (1 << 53) - 1;
+    let trame = [&[0x81][..], &boite, &rang.to_be_bytes(), &[3; TAILLE_TRAME]].concat();
+    m.envoyer_a(B, trame);
+    m.vider();
+    m.envoi(A, "un", 5);
+    m.tuer(B);
+    m.envoi(A, "deux", 5);
+    m.ouvrir(B);
+    m.envoi(A, "trois", 5);
+    assert_eq!(m.textes(B), ["un", "deux", "trois"]);
+}
+
+/// Message livré comme volatile (rang 0) : refusé sans user sa clé, il se lit à son vrai rang.
+#[test]
+fn message_livre_comme_volatile_pas_perdu() {
+    let (mut m, boite) = Monde::nouveau();
+    m.serveur.retenir = true;
+    m.envoi(A, "important", 5);
+    let trames = &m.serveur.boites[&boite].trames;
+    let trame = trames.values().next_back().unwrap().clone();
+    m.envoyer_a(B, [&[0x81][..], &boite, &[0; 8], &trame].concat());
+    m.vider();
+    m.serveur.retenir = false;
+    m.liberer();
+    m.tuer(B);
+    m.ouvrir(B);
+    m.dire(A, B, "suivant");
+    assert_eq!(m.textes(B), ["important", "suivant"]);
+}
+
+/// Sonnerie retenue par le serveur : plus d'une heure après, elle ne sonne pas.
+#[test]
+fn sonnerie_retenue_ne_sonne_pas() {
+    for (attente, recus) in [(HEURE - 60_000, 1), (HEURE + 60_000, 0)] {
+        let (mut m, boite) = Monde::nouveau();
+        m.hors_ligne(B);
+        assert_eq!(m.appeler(A, sonne()), Ok(None));
+        m.avancer(attente);
+        m.en_ligne(B);
+        let trame = [&[0x81][..], &boite, &[0; 8], &m.serveur.volatile].concat();
+        m.envoyer_a(B, trame);
+        m.vider();
+        assert_eq!(m.apps[B].p4.appels.len(), recus);
+    }
 }

@@ -16,8 +16,8 @@ import (
 //     tout verrou ; le dernier lot (moins de lotRattrapage) est relu sous le verrou de la tranche
 //     de la boîte et l'abonnement passe au direct dans la même section (relais.go), suivi de 0x85
 //     la première fois ;
-//   - direct : chaque trame déposée est mise dans la file de la connexion sous ce verrou (fileMax
-//     au plus) ; file pleine : retour au rattrapage depuis le dernier rang mis dans la file, sans
+//   - direct : chaque trame déposée est mise dans la file de la connexion sous ce verrou (tenuMax
+//     octets au plus) ; file pleine : retour au rattrapage depuis le dernier rang mis dans la file, sans
 //     jamais attendre (les autres abonnés ne sont pas ralentis).
 //
 // Les octets en attente d'écriture de toutes les connexions tiennent dans un budget commun
@@ -33,7 +33,9 @@ import (
 // sont tenues par le limiteur.
 
 const (
-	fileMax       = 256
+	// tenuMax : octets en attente d'une connexion au-delà desquels elle n'a plus ni trame directe ni
+	// point : lente, elle ne prend qu'une petite part du budget commun.
+	tenuMax       = 256 << 10
 	lotRattrapage = 8
 	// priveMax : réponses en attente au plus (une par abonnement demandé, plus les accusés).
 	priveMax = 2 * MaxAbonnements
@@ -347,10 +349,14 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 	case DemLu:
 		return c.acquitter(d.Boite, d.Lecture, d.Rang)
 	case DemCreer:
-		if !lim.Depot() || len(d.Jeton) > 0 && !lim.Jeton() {
+		permis := lim.Jeton
+		if len(d.Jeton) == 0 {
+			permis = lim.Point // jusqu'à MaxLecteurs lignes réécrites
+		}
+		if !lim.Depot() || !permis() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		id, err := c.s.Creer(d.Ecriture, d.Lecteurs, d.Jeton)
+		id, err := c.s.creerPrevenir(d.Ecriture, d.Lecteurs, d.Jeton)
 		if err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
@@ -554,11 +560,11 @@ func (c *connexion) repondre(enr []byte) int {
 	return 0
 }
 
-// mettre : enr en attente parmi les réponses, sauf priveMax ou budget atteint.
+// mettre : enr en attente parmi les réponses, sauf priveMax, tenuMax (point) ou budget atteint.
 func (c *connexion) mettre(enr []byte) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.prive) >= priveMax || !c.retenir(enr) {
+	if len(c.prive) >= priveMax || len(enr) > franchise && c.pleine(enr) || !c.retenir(enr) {
 		return false
 	}
 	c.prive = append(c.prive, enr)
@@ -589,11 +595,14 @@ func (c *connexion) retenir(enrs ...[]byte) bool {
 	return true
 }
 
+// pleine : enrs feraient dépasser tenuMax. Sous c.mu.
+func (c *connexion) pleine(enrs ...[]byte) bool { return c.tenu+cout(enrs...) > tenuMax }
+
 // ajouter : trame volatile mise dans la file si elle a de la place. Sous le verrou de la tranche.
 func (c *connexion) ajouter(enr []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.arrete.Load() && len(c.file) < fileMax && c.retenir(enr) {
+	if !c.arrete.Load() && !c.pleine(enr) && c.retenir(enr) {
 		c.file = append(c.file, enr)
 		c.signaler()
 	}
@@ -617,7 +626,7 @@ func (a *abonnement) remettre(premier uint64, enrs [][]byte) {
 	if premier > a.curseur+1 {
 		enrs = append([][]byte{enrBoite(EnrTrou, a.boite)}, enrs...)
 	}
-	if len(c.file)+len(enrs) > fileMax || !c.retenir(enrs...) {
+	if c.pleine(enrs...) || !c.retenir(enrs...) {
 		a.direct = false
 		c.retard = append(c.retard, a)
 	} else {
@@ -729,7 +738,7 @@ func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 		a.direct = true
 		if !a.aJour {
 			a.aJour = true
-			lot = append(lot, enrBoite(EnrAJour, a.boite))
+			lot = append(lot, enrAJour(a.boite, a.curseur))
 		}
 	}
 	c.mu.Lock()

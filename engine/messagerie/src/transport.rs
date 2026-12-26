@@ -11,6 +11,8 @@
 //! - Création, pose et lecture du point, relais d'appel : requêtes à identifiant, envoyées dès la
 //!   connexion ouverte (ouverte au besoin) ; connexion perdue avant la réponse : `Reseau`.
 //! - Boîte relue jusqu'à `0x85`, puis étape `AJour`, puis seulement renvoi des envois gardés.
+//!   Curseur au-delà du rang de `0x85` : étape `Relire` (curseur 0), connexion renouvelée, rien
+//!   d'acquitté.
 //! - Une file en ordre par boîte : un seul dépôt à la fois, le premier envoi gardé ; le suivant
 //!   part à l'accusé. Dépôts étalés comme le seau du serveur (10 par seconde, rafale 30).
 //! - Trame reçue : rang 0 → étape `Volatile`, ni curseur ni acquittement ; rang ≤ curseur
@@ -196,6 +198,9 @@ pub enum Etape {
     Volatile { trame: Vec<u8> },
     /// Fin du rattrapage, avant le renvoi des envois gardés.
     AJour,
+    /// Curseur gardé au-delà du dernier rang de la boîte (rang menteur, ou serveur restauré) : remis
+    /// à 0, la boîte est relue de ce qui n'est pas acquitté.
+    Relire,
     /// `0x86` : retour par le point.
     Trou,
     /// `0x84` : boîte inconnue ou lecture refusée.
@@ -295,7 +300,7 @@ enum Message {
     Accuse(Id),
     Refus(Id, u8),
     AbonnementRefuse,
-    AJour,
+    AJour(u64),
     Trou,
     /// Marque locale : boîte au-delà de [`MAX_ABONNEMENTS`].
     Trop,
@@ -309,6 +314,7 @@ enum Suite {
     Accuse(Id),
     Refus(Id, Raison),
     Pousser,
+    Relire,
     AJour(u64),
 }
 
@@ -810,7 +816,7 @@ impl Transport {
                 },
             ),
             Recu::AbonnementRefuse(b) => (b, Message::AbonnementRefuse),
-            Recu::AJour(b) => (b, Message::AJour),
+            Recu::AJour(b, rang) => (b, Message::AJour(rang)),
             Recu::Trou(b) => (b, Message::Trou),
             Recu::Fermee(b) => {
                 if self.par_id.contains_key(&b) {
@@ -1006,8 +1012,10 @@ impl Transport {
             Message::AbonnementRefuse => self.etape(n, Etape::Refus, false, Suite::Rien, out),
             Message::Trop => self.etape(n, Etape::TropDeBoites, false, Suite::Rien, out),
             Message::Trou => self.etape(n, Etape::Trou, false, Suite::Rien, out),
-            Message::AJour => {
-                if conn == self.conn {
+            Message::AJour(rang) => {
+                if conn == self.conn && curseur > rang {
+                    self.etape(n, Etape::Relire, false, Suite::Relire, out);
+                } else if conn == self.conn {
                     self.etape(n, Etape::AJour, false, Suite::AJour(conn), out);
                 }
             }
@@ -1063,6 +1071,14 @@ impl Transport {
                 self.etape(n, quoi, trame, Suite::Pousser, out);
             }
             Suite::Pousser => self.pousser(cx, n, out),
+            Suite::Relire => {
+                b.file.clear();
+                b.curseur = 0;
+                b.a_acquitter = 0;
+                if self.lien != Lien::Aucun {
+                    self.renouveler(cx, out);
+                }
+            }
             Suite::AJour(conn) => {
                 if conn != conn_ouverte || fini || b.abonnee != conn {
                     return;

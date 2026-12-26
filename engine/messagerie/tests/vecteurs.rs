@@ -163,7 +163,7 @@ fn octets_du_serveur() {
                 } == lu
             }
             0x84 => Recu::AbonnementRefuse(x.t("boite")) == lu,
-            0x85 => Recu::AJour(x.t("boite")) == lu,
+            0x85 => Recu::AJour(x.t("boite"), x.n("rang") as u64) == lu,
             0x86 => Recu::Trou(x.t("boite")) == lu,
             0x88 => Recu::Fermee(x.t("boite")) == lu,
             0x87 => {

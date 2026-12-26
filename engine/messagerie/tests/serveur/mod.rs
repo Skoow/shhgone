@@ -108,6 +108,8 @@ pub struct Serveur {
     /// Un seul jeton « identité » par compte et par jour, comme le vrai serveur ; et les comptes qui
     /// l'ont pris.
     pub identite_unique: bool,
+    /// Jours ajoutés à la fin rendue d'une jetable.
+    pub fin_menteuse: i64,
     pub identites_emises: BTreeSet<String>,
     /// Fin des identités ajoutées (secondes ; 0 : fixe), par pseudo.
     pub ajoutees: BTreeMap<String, u64>,
@@ -158,6 +160,7 @@ impl Serveur {
             depenses: BTreeSet::new(),
             emis: [0; 2],
             identite_unique: false,
+            fin_menteuse: 0,
             identites_emises: BTreeSet::new(),
             ajoutees: BTreeMap::new(),
             creation_perdue: false,
@@ -247,7 +250,7 @@ impl Serveur {
                 }
                 let mut v = json!({ "entree": b64u(&entree) });
                 if self.ajoutees[&nom] > 0 {
-                    v["fin"] = self.ajoutees[&nom].into();
+                    v["fin"] = (self.ajoutees[&nom] as i64 + self.fin_menteuse * 86_400).into();
                 }
                 v
             }
@@ -558,8 +561,10 @@ impl Serveur {
                         let trame = [&[0x81][..], &boite, &r.to_be_bytes(), t].concat();
                         self.courrier.push((i, trame));
                     }
+                    let rang = x.rang.to_be_bytes();
                     self.abonnes.push((i, boite));
-                    self.courrier.push((i, [&[0x85][..], &boite].concat()));
+                    self.courrier
+                        .push((i, [&[0x85][..], &boite, &rang].concat()));
                 }
             }
             0x02 => {

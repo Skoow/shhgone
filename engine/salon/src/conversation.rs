@@ -862,9 +862,13 @@ impl Conversation {
     /// recollée). Les morceaux d'un message de contrôle se suivent (dépôt d'un bloc) : `EnCours`
     /// tant qu'il en manque ; un rang déjà passé dans le message en cours : `Ignore`, sans
     /// l'oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame qui
-    /// n'est pas de contrôle : `EnTeteInvalide`.
+    /// n'est pas de contrôle : `EnTeteInvalide`. De même une trame volatile à un rang, ou rangée au
+    /// rang 0 : refusée avant que sa clé serve.
     pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
         let (e, charge) = ouvrir4(&self.cles, trame)?;
+        if e.volatile != (rang == 0) {
+            return Err(Error::EnTeteInvalide);
+        }
         let mls = if e.minuteur != Minuteur::Controle {
             if charge.first() == Some(&MARQUE_MORCEAU) {
                 return Err(Error::EnTeteInvalide);

@@ -777,7 +777,7 @@ export async function ouvrirConversations(d: Deps) {
   }
 
   d.etat.avantEffacer(() => fermer());
-  const transport = ouvrirTransport({ net: d.net, etat: { conversations: d.etat.conversations, ecrire }, recevoir, volatile, aJour, signaler });
+  const transport = ouvrirTransport({ net: d.net, etat: { conversations: d.etat.conversations, ecrire }, recevoir, volatile, relire: (b) => curseurSeul(b, 0), aJour, signaler });
   const tic = setInterval(entretenir, TIC);
   purger();
 
