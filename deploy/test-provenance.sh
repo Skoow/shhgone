@@ -536,8 +536,10 @@ grep -q 'description_image "$NUMERO" "$(git rev-parse HEAD)" "$EMPREINTE"' "$rel
 grep -q 'controle_site "$racine/site" "$RUNNER_TEMP/release/release.json" "$NUMERO"' "$rel" || ko "release.yml : site de l'image non comparé au manifeste"
 grep -qE 'uses: [^@]+@[0-9a-f]{40}( |$)' "$rel" || ko "release.yml : aucune action épinglée"
 grep -E '^\s+- uses: ' "$rel" | grep -vE '@[0-9a-f]{40} # v' | grep -v 'uses: \./' | grep . && ko "release.yml : action non épinglée par empreinte"
-grep -qF '[ "$a" = "$ATTENDUE_A" ] && [ "$b" = "$ATTENDUE_B" ] ||' "$rel" && grep -qF 'ATTENDUE_A: ${{ needs.image.outputs.ubuntu-latest }}' "$rel" ||
+if ! grep -qF '[ "$a" = "$ATTENDUE_A" ] && [ "$b" = "$ATTENDUE_B" ] ||' "$rel" ||
+	! grep -qF 'ATTENDUE_A: ${{ needs.image.outputs.ubuntu-latest }}' "$rel"; then
 	ko "release.yml : archives de l'image non comparées aux sorties du job image"
+fi
 grep -q 'secrets\.' "$rel" && ko "release.yml : secret employé"
 
 # deploy/maj.sh : empreinte lue dans image.json, seulement pour ce commit et cette forme exacte.
