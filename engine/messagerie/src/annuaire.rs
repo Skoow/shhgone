@@ -362,7 +362,7 @@ fn jour_iso(s: &str) -> Option<u32> {
 }
 
 /// L'émetteur et les clés, **non vérifiés** : l'émetteur se compare à l'hôte du site, chaque clé
-/// passe par `shhdrop_salon::verifier_cle_jetons`.
+/// passe par `shhdrop_salon::verifier_cle_jetons`. Une sorte inconnue de cette version est ignorée.
 pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
     let o = objet(r)?;
     let emetteur = o.get("emetteur").and_then(Value::as_str).ok_or(INVALIDE)?;
@@ -371,20 +371,20 @@ pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
         return Err(INVALIDE);
     }
     let cle = |c: &Value| {
-        let x = c.as_object()?;
-        Some(CleJetons {
-            jour: jour_iso(x.get("jour")?.as_str()?)?,
-            sorte: match x.get("sorte")?.as_str()? {
+        let texte = |k| c.get(k).and_then(Value::as_str).ok_or(INVALIDE);
+        Ok(Some(CleJetons {
+            sorte: match texte("sorte")? {
                 "recherche" => Sorte::Recherche,
                 "demande" => Sorte::Demande,
-                _ => return None,
+                _ => return Ok(None),
             },
-            spki: dec(x.get("spki")).ok()?,
-            sig: tab(x.get("sig")).ok()?,
-        })
+            jour: jour_iso(texte("jour")?).ok_or(INVALIDE)?,
+            spki: dec(c.get("spki"))?,
+            sig: tab(c.get("sig"))?,
+        }))
     };
-    let cles: Option<Vec<_>> = cles.iter().map(cle).collect();
-    Ok((emetteur.to_owned(), cles.ok_or(INVALIDE)?))
+    let cles: Resultat<Vec<_>> = cles.iter().filter_map(|c| cle(c).transpose()).collect();
+    Ok((emetteur.to_owned(), cles?))
 }
 
 /// Signatures aveugles de `recherche` puis `demande` demandes, dans l'ordre : (recherche,

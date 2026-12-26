@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -262,6 +263,27 @@ func CodeRechercheValide(code []byte) bool {
 		}
 	}
 	return true
+}
+
+// PseudoNouveauTx : forme canonique et empreintes (p_empreinte, p_exact) du pseudo affiché, s'il est
+// libre pour une identité ajoutée, dans la transaction qui l'écrit. Mauvaise forme : ErrRequete ;
+// pris, gardé, banni, réservé ou interdit : ErrPseudoPris.
+func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (canon []byte, pe, px [32]byte, err error) {
+	canon, ok := CanonPseudo(pseudo)
+	if !ok {
+		return nil, pe, px, ErrRequete
+	}
+	if px, err = c.EmpreinteExacte(pseudo); err != nil {
+		return nil, pe, px, ErrRequete
+	}
+	if pe, err = c.EmpreintePseudo(canon); err != nil {
+		return nil, pe, px, ErrPseudoPris
+	}
+	pris, err := pseudoPrisTx(tx, pe, px, now)
+	if err == nil && pris {
+		err = ErrPseudoPris
+	}
+	return canon, pe, px, err
 }
 
 // CanonDuCompteTx : forme canonique du pseudo affiché si c'est celui du compte h, dans la

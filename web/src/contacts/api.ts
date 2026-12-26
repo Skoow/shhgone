@@ -6,7 +6,7 @@
 // Error("reponse_invalide").
 // - Session (en-tête donné par account/api.ts, enteteSession) : seulement PUT /entry,
 //   POST /keypackages et POST /tokens. Fenêtre de recherche, recherche, suggestions, clé par
-//   boîte, dépôt, relevé et effacement partent SANS session.
+//   boîte, dépôt, relevé, effacement et suppression d'une identité ajoutée partent SANS session.
 // - Jour du serveur : en-tête `Date` (jours depuis le 1er janvier 1970 UTC), jamais l'horloge de
 //   l'appareil.
 import { b64u, unb64u } from "../engine/pure";
@@ -98,15 +98,21 @@ export async function poserKeyPackages(n: Net, session: Readonly<Record<string, 
   await appel(n, "POST", "directory/keypackages", { session, body: { kps: kps.map(b64), dernier_recours: dernier } });
 }
 
-/** Clés de jetons publiées (aujourd'hui à J+7, jours depuis 1970), NON vérifiées : voir verifierCleJetons. */
+/** Supprime une identité ajoutée par son s_boite (base64url), sans session ; inconnue : rien. */
+export async function supprimerIdentite(n: Net, sBoite: string): Promise<void> {
+  await appel(n, "POST", "identities/delete", { body: { s_boite: sBoite } });
+}
+
+/** Clés de jetons publiées (aujourd'hui à J+7, jours depuis 1970), NON vérifiées : voir verifierCleJetons. Les sortes que le site n'utilise pas sont ignorées. */
 export async function clesJetons(n: Net): Promise<{ emetteur: string; cles: CleJetons[] }> {
   const { o } = await appel(n, "GET", "directory/token-keys");
   if (o.v !== 1 || typeof o.emetteur !== "string" || !Array.isArray(o.cles)) throw invalide();
-  const cles = (o.cles as unknown[]).map((c): CleJetons => {
+  const cles = (o.cles as unknown[]).flatMap((c): CleJetons[] => {
     if (typeof c !== "object" || c === null) throw invalide();
     const x = c as Obj;
-    if (typeof x.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x.jour) || (x.sorte !== "recherche" && x.sorte !== "demande")) throw invalide();
-    return { jour: Date.parse(x.jour + "T00:00:00Z") / JOUR_MS, sorte: x.sorte, spki: octets(x, "spki"), sig: octets(x, "sig", 64) };
+    if (typeof x.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x.jour) || typeof x.sorte !== "string") throw invalide();
+    if (x.sorte !== "recherche" && x.sorte !== "demande") return [];
+    return [{ jour: Date.parse(x.jour + "T00:00:00Z") / JOUR_MS, sorte: x.sorte, spki: octets(x, "spki"), sig: octets(x, "sig", 64) }];
   });
   return { emetteur: o.emetteur, cles };
 }

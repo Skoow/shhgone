@@ -6,9 +6,12 @@
 //     appareils. Rien d'autre à arrêter : un achat = une période, rien n'est reconduit (D42-44).
 //     Un échec arrête TOUT avant la suppression du compte (ErreurPass : « Réessayer » ; l'appel
 //     est idempotent) ;
-// (b) POST /api/account/delete : le serveur ferme les salons créés, efface les lignes, les deux
+// (b) les identités ajoutées par une app, par leur s_boite lu dans le coffre privé, sans session
+//     (décision du propriétaire, 26 décembre 2026 : elles partent toutes avec le compte) ; un échec
+//     arrête TOUT avant la suppression du compte ;
+// (c) POST /api/account/delete : le serveur ferme les salons créés, efface les lignes, les deux
 //     coffres (et le pass qu'y était rangé) et l'empreinte du pseudo ;
-// (c) l'appareil oublie le compte et les pass traités (et ses jetons), puis efface TOUTES ses
+// (d) l'appareil oublie le compte et les pass traités (et ses jetons), puis efface TOUTES ses
 //     autres données du site (décision du propriétaire, 28 novembre : plus de case ; l'appareil
 //     revient à zéro, Mes partages créés sans compte compris ; une commande en attente reste).
 // Les requêtes de pass (a) sont celles du paiement, sans en-tête de session : le serveur ne
@@ -51,6 +54,8 @@ export type DepsSuppression = {
   /** Pass connus (coffre privé et appareil, sans doublon ni commande en attente). */
   passes: () => Promise<PassGarde[]>;
   revoquer: (pass: Uint8Array<ArrayBuffer>) => Promise<"ok" | "erreur">;
+  /** Identités ajoutées supprimées du serveur ; rejette pour arrêter. */
+  supprimerIdentites: () => Promise<void>;
   /** POST supprimer ; rend le nombre de salons fermés. */
   supprimerCompte: () => Promise<number>;
   /** L'appareil oublie le compte (session, copie gardée). */
@@ -74,6 +79,7 @@ export async function* supprimerTout(d: DepsSuppression): AsyncGenerator<Progres
     for (const g of passes) if ((await d.revoquer(g.pass)) !== "ok") throw new ErreurPass();
   }
   yield { etape: "compte" };
+  await d.supprimerIdentites();
   const salonsFermes = await d.supprimerCompte();
   await d.oublierCompte();
   if (passes.length > 0) await d.oublierPass(passes.map((g) => g.id)).catch(() => undefined);

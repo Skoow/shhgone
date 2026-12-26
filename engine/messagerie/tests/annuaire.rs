@@ -254,8 +254,13 @@ fn cles_de_jetons() {
         json!({ "jour": "2026-12-25", "sorte": "recherche", "spki": b(4, 9), "sig": b(5, 64) });
     let corps = |cles: Value| json!({ "v": 1, "emetteur": "shhdrop.example", "cles": cles });
     let demande = avec(cle.clone(), "sorte", json!("demande"));
+    // Sorte que cette version n'utilise pas : ignorée, les autres clés servent.
+    let autre = avec(cle.clone(), "sorte", json!("autre"));
     assert_eq!(
-        lire(corps(json!([cle, demande])), annuaire::lire_cles_jetons),
+        lire(
+            corps(json!([cle, autre, demande])),
+            annuaire::lire_cles_jetons
+        ),
         Ok((
             "shhdrop.example".to_owned(),
             vec![
@@ -282,7 +287,7 @@ fn cles_de_jetons() {
         corps(json!([1])),
         corps(json!([avec(cle.clone(), "jour", json!("2026-02-30"))])),
         corps(json!([avec(cle.clone(), "jour", json!(20_812))])),
-        corps(json!([avec(cle.clone(), "sorte", json!("autre"))])),
+        corps(json!([sans(cle.clone(), "sorte")])),
         corps(json!([avec(cle.clone(), "sig", json!(b(5, 63)))])),
         corps(json!([sans(cle.clone(), "spki")])),
     ] {

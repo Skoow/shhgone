@@ -185,11 +185,11 @@ func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []
 		Cles     []struct{ Jour, Sorte, SPKI, Sig string }
 	}
 	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || cl.V != 1 || cl.Emetteur != "shhgone.test" ||
-		len(cl.Cles) != 2*(annuaire.JoursAvance+1) || cl.Cles[0].Sorte != "recherche" || cl.Cles[1].Sorte != "demande" ||
+		len(cl.Cles) != 3*(annuaire.JoursAvance+1) || cl.Cles[0].Sorte != "recherche" || cl.Cles[1].Sorte != "demande" || cl.Cles[2].Sorte != "identite" ||
 		cl.Cles[0].Jour != e.clk.Now().In(paris.Lieu).Format("2006-01-02") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	spki, _ := enc.DecodeString(cl.Cles[map[string]int{"recherche": 0, "demande": 1}[sorte]].SPKI)
+	spki, _ := enc.DecodeString(cl.Cles[map[string]int{"recherche": 0, "demande": 1, "identite": 2}[sorte]].SPKI)
 	pk, err := x509.ParsePKCS1PublicKey(spki[72:])
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +209,7 @@ func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []
 	w = e.do(req{method: "POST", path: "/api/directory/tokens", hdr: map[string]string{"X-Shh-Session": session},
 		body: mustJSON(map[string]any{sorte: reqs})})
 	var rep map[string][]string
-	if json.Unmarshal(w.Body.Bytes(), &rep); w.Code != 200 || len(rep[sorte]) != n || len(rep) != 2 {
+	if json.Unmarshal(w.Body.Bytes(), &rep); w.Code != 200 || len(rep[sorte]) != n || len(rep) != 3 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	out := make([]string, n)
@@ -253,7 +253,7 @@ func boiteDe(c map[string]any) string {
 	return enc.EncodeToString(b[:])
 }
 
-// Émission : session exigée ; 100 jetons de recherche et 150 de demande par jour, puis 429.
+// Émission : session exigée ; 100 jetons de recherche, 150 de demande et 1 d'identité par jour, puis 429.
 func TestJetonsAnnuaireRoutes(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	in := e.inscrire(t, remoteA, "lea")
@@ -263,9 +263,10 @@ func TestJetonsAnnuaireRoutes(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/directory/tokens", hdr: s, body: []byte(`{"recherche":["!"]}`)}), 400, badRequest)
 	e.jetonsAnnuaire(t, in.session, "recherche", 100)
 	e.jetonsAnnuaire(t, in.session, "demande", 150)
+	e.jetonsAnnuaire(t, in.session, "identite", 1)
 	var cl struct{ Cles []struct{ SPKI string } }
 	json.Unmarshal(e.do(req{method: "GET", path: "/api/directory/token-keys"}).Body.Bytes(), &cl)
-	for i, sorte := range []string{"recherche", "demande"} {
+	for i, sorte := range []string{"recherche", "demande", "identite"} {
 		spki, _ := enc.DecodeString(cl.Cles[i].SPKI)
 		kid := sha256.Sum256(spki)
 		w := e.do(req{method: "POST", path: "/api/directory/tokens", hdr: s, body: mustJSON(map[string]any{sorte: []string{
@@ -554,7 +555,7 @@ func TestClesJetonsSigneesRoute(t *testing.T) {
 	var cl struct {
 		Cles []struct{ Jour, Sorte, SPKI, Sig string }
 	}
-	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || len(cl.Cles) != 2*(annuaire.JoursAvance+1) {
+	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || len(cl.Cles) != 3*(annuaire.JoursAvance+1) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	cle := a.Cle()
@@ -562,7 +563,7 @@ func TestClesJetonsSigneesRoute(t *testing.T) {
 		j, _ := time.Parse("2006-01-02", c.Jour)
 		spki, _ := enc.DecodeString(c.SPKI)
 		sig, _ := enc.DecodeString(c.Sig)
-		m := append([]byte(annuaire.EtiquetteCleJetons), map[string]byte{"recherche": 1, "demande": 2}[c.Sorte])
+		m := append([]byte(annuaire.EtiquetteCleJetons), map[string]byte{"recherche": 1, "demande": 2, "identite": 3}[c.Sorte])
 		m = append(binary.BigEndian.AppendUint32(m, uint32(j.Unix()/86400)), spki...)
 		if !ed25519.Verify(cle[:], m, sig) {
 			t.Errorf("%s %s : signature fausse", c.Jour, c.Sorte)

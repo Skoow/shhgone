@@ -202,7 +202,7 @@ G115	server/cmd/shhdrop/diskfree_linux.go	return availBytes(uint64(st.Blocks), u
 G115	server/cmd/shhdrop/diskfree_linux.go	return availBytes(uint64(st.Blocks), uint64(st.Bsize), uint64(st.Frsize)), nil
 G115	server/cmd/shhdrop/main.go	avail := free + uint64(used)
 G115	server/cmd/shhdrop/main.go	if avail < storageMargin || uint64(max) > avail-storageMargin {
-G115	server/internal/annuaire/annuaire.go	out = s.sig.entree(e.Pseudo, e.IK, uint32(jour))
+G115	server/internal/annuaire/annuaire.go	func (s *Service) jour() uint32 { return uint32(s.now().Unix() / jourS) }
 G115	server/internal/annuaire/jetons.go	c.sig = j.signe.CleJetons(s, uint32(jour/jourS), k.SPKI)
 G115	server/internal/annuaire/signature.go	m = append(m, byte(len(pseudo)))
 G115	server/internal/api/handlers_salon.go	if !paiement.Offre(tier).A("salon_nouvelle_duree") {
@@ -266,7 +266,6 @@ G115	server/internal/share/service.go	if state == "draining" && bits.OnesCount64
 G115	server/internal/token/token.go	b = append(b, kind, byte(len(id)))
 G115	server/internal/token/token.go	b = binary.BigEndian.AppendUint64(b, uint64(exp.Unix()))
 G115	server/internal/token/token.go	exp := int64(binary.BigEndian.Uint64(raw[2+l+4:]))
-G115	server/internal/annuaire/annuaire.go	if !cleRecente(e.JourCle, uint32(jour), RotationCleJours) {
 G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
 G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
 G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil

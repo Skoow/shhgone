@@ -25,6 +25,7 @@ describe("supprimerTout", () => {
         avant: vi.fn(async () => void log.push("avant")),
         passes: vi.fn(async () => passes),
         revoquer: vi.fn(async (p: Uint8Array) => (log.push(`revoquer ${p[0]}`), "ok" as "ok" | "erreur")),
+        supprimerIdentites: vi.fn(async () => void log.push("identités")),
         supprimerCompte: vi.fn(async () => (log.push("supprimer"), 2)),
         oublierCompte: vi.fn(async () => void log.push("oublier compte")),
         oublierPass: vi.fn(async (ids: readonly string[]) => void log.push(`oublier pass ${ids.join(",")}`)),
@@ -36,7 +37,7 @@ describe("supprimerTout", () => {
   it("sans offre payée : ordre exact ; fin : salons fermés ; aucune requête de pass", async () => {
     const { d, log } = deps();
     const p = await tout(supprimerTout(d));
-    expect(log).toEqual(["avant", "supprimer", "oublier compte", "effacer appareil"]);
+    expect(log).toEqual(["avant", "identités", "supprimer", "oublier compte", "effacer appareil"]);
     expect(p).toEqual([{ etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);
     expect(d.revoquer).not.toHaveBeenCalled();
   });
@@ -44,7 +45,7 @@ describe("supprimerTout", () => {
   it("avec deux pass payés et un accès offert : pass révoqués (rien d'autre), PUIS compte supprimé, puis pass effacés", async () => {
     const { d, log } = deps([pass("A", "carte", 1), pass("B", "offert", 2), pass("C", "carte", 3)]);
     const p = await tout(supprimerTout(d));
-    expect(log).toEqual(["avant", "revoquer 1", "revoquer 2", "revoquer 3", "supprimer", "oublier compte", "oublier pass A,B,C", "effacer appareil"]);
+    expect(log).toEqual(["avant", "revoquer 1", "revoquer 2", "revoquer 3", "identités", "supprimer", "oublier compte", "oublier pass A,B,C", "effacer appareil"]);
     expect(p).toEqual([{ etape: "pass" }, { etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);
   });
 
@@ -66,7 +67,7 @@ describe("supprimerTout", () => {
     await expect(tout(supprimerTout(d))).rejects.toBeInstanceOf(ErreurPass);
     log.length = 0;
     await tout(supprimerTout(d));
-    expect(log).toEqual(["avant", "revoquer 1", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
+    expect(log).toEqual(["avant", "revoquer 1", "identités", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
   });
 
   it("refus avant (attente après une récupération, réseau) : rien n'est supprimé, aucun pass touché", async () => {
@@ -77,11 +78,18 @@ describe("supprimerTout", () => {
     expect(d.supprimerCompte).not.toHaveBeenCalled();
   });
 
+  it("identités ajoutées pas supprimées : le compte reste, l'erreur passe", async () => {
+    const { d, log } = deps();
+    d.supprimerIdentites.mockRejectedValueOnce(new Error("reseau"));
+    await expect(tout(supprimerTout(d))).rejects.toThrow("reseau");
+    expect(log).toEqual(["avant"]);
+  });
+
   it("refus du serveur : le compte reste ouvert sur l'appareil, l'erreur passe", async () => {
     const { d, log } = deps();
     d.supprimerCompte.mockRejectedValueOnce(Object.assign(new Error("recent"), { code: "recent" }));
     await expect(tout(supprimerTout(d))).rejects.toThrow("recent");
-    expect(log).toEqual(["avant"]);
+    expect(log).toEqual(["avant", "identités"]);
     expect(d.oublierCompte).not.toHaveBeenCalled();
   });
 
@@ -90,7 +98,7 @@ describe("supprimerTout", () => {
     const { d, log } = deps([pass("A", "carte", 1)]);
     const detruirePartages = vi.fn(async () => (log.push("partages"), 0));
     const p = await tout(supprimerTout({ ...d, detruirePartages }));
-    expect(log).toEqual(["avant", "partages", "revoquer 1", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
+    expect(log).toEqual(["avant", "partages", "revoquer 1", "identités", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
     expect(p[0]).toEqual({ etape: "partages" });
   });
 

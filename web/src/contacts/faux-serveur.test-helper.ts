@@ -151,6 +151,7 @@ export class FauxServeur {
         for (const [sorte, o] of [
           ["recherche", 1],
           ["demande", 2],
+          ["identite", 3],
         ] as const) {
           const sig = this.signer("shhgone/v1/cle-jetons", new Uint8Array([o]), be32(j), SPKI);
           if (this.sigFausse) sig[0]! ^= 1;

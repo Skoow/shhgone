@@ -189,9 +189,14 @@ func VerifierJeton(emetteur string, jeton []byte, cle func(kid []byte) (*rsa.Pub
 	return nil
 }
 
+// Executeur : *sql.DB, ou *sql.Tx quand la dépense tient à d'autres écritures.
+type Executeur interface {
+	Exec(q string, args ...any) (sql.Result, error)
+}
+
 // Marquer : garde l'empreinte SHA-256 du jeton avec le jour (inserer : INSERT OR IGNORE de
 // (h, jour)) ; errJeton s'il est déjà dépensé.
-func Marquer(db *sql.DB, inserer string, jeton []byte, jour int64) error {
+func Marquer(db Executeur, inserer string, jeton []byte, jour int64) error {
 	h := sha256.Sum256(jeton)
 	res, err := db.Exec(inserer, h[:], jour)
 	if err != nil {

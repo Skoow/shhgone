@@ -251,7 +251,7 @@ impl Serveur {
                 let mut cles = Vec::new();
                 // Clé du jour (la bonne), et celle du lendemain, inutilisable.
                 for (j, spki) in [(jour + 1, vec![1, 2, 3]), (jour, self.spki.clone())] {
-                    for (sorte, numero) in [("recherche", 1u8), ("demande", 2)] {
+                    for (sorte, numero) in [("recherche", 1u8), ("demande", 2), ("identite", 3)] {
                         let m = [
                             b"shhgone/v1/cle-jetons",
                             &[numero][..],

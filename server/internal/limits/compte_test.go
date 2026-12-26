@@ -513,34 +513,39 @@ func TestAllowJetonsAnnuaire(t *testing.T) {
 	if JetonsRechercheParJour != 100 || JetonsDemandeParJour != 150 {
 		t.Fatal("bornes : 100 jetons de recherche et 150 de demande par jour")
 	}
-	if !l.AllowJetonsAnnuaire(h, 95, 0) || !l.AllowJetonsAnnuaire(h, 0, 150) {
+	if !l.AllowJetonsAnnuaire(h, 95, 0, 0) || !l.AllowJetonsAnnuaire(h, 0, 150, 0) {
 		t.Fatal("premiers lots refusés")
 	}
 	// 6 de recherche dépasseraient 100 : refus, et rien n'est compté (ni les 0 de demande).
-	if l.AllowJetonsAnnuaire(h, 6, 0) || l.AllowJetonsAnnuaire(h, 1, 1) {
+	if l.AllowJetonsAnnuaire(h, 6, 0, 0) || l.AllowJetonsAnnuaire(h, 1, 1, 0) {
 		t.Fatal("lot au-delà de la borne accepté")
 	}
-	if !l.AllowJetonsAnnuaire(h, 5, 0) || l.AllowJetonsAnnuaire(h, 1, 0) || l.AllowJetonsAnnuaire(h, 0, 1) {
+	if !l.AllowJetonsAnnuaire(h, 5, 0, 0) || l.AllowJetonsAnnuaire(h, 1, 0, 0) || l.AllowJetonsAnnuaire(h, 0, 1, 0) {
 		t.Fatal("tout ou rien faux")
 	}
-	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 100, 150) {
+	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 100, 150, 0) {
 		t.Fatal("autre compte refusé")
 	}
 	for _, n := range [][2]int{{101, 0}, {0, 151}} {
-		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1]) {
+		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1], 0) {
 			t.Fatalf("lot %v accepté", n)
 		}
 	}
+	// Un jeton d'identité par jour (D42-140) ; refusé, il refuse tout le lot.
+	if l.AllowJetonsAnnuaire(hDe("compte-c"), 0, 0, 2) || !l.AllowJetonsAnnuaire(hDe("compte-c"), 0, 0, 1) ||
+		l.AllowJetonsAnnuaire(hDe("compte-c"), 100, 0, 1) || !l.AllowJetonsAnnuaire(hDe("compte-c"), 100, 0, 0) {
+		t.Fatal("jeton d'identité")
+	}
 	// Remis à zéro à minuit à Paris, pas à l'heure suivante.
 	now = t0.Add(time.Hour)
-	if l.AllowJetonsAnnuaire(h, 1, 0) {
+	if l.AllowJetonsAnnuaire(h, 1, 0, 0) {
 		t.Fatal("compteur oublié à l'heure suivante")
 	}
 	if l.JourRetry() <= 0 || l.JourRetry() > 24*time.Hour {
 		t.Fatal("délai jusqu'à minuit", l.JourRetry())
 	}
 	now = paris.ProchainMinuit(now)
-	if !l.AllowJetonsAnnuaire(h, 100, 150) {
+	if !l.AllowJetonsAnnuaire(h, 100, 150, 0) {
 		t.Fatal("compteurs non remis à zéro à minuit à Paris")
 	}
 }
@@ -571,7 +576,7 @@ func TestReserverCodeFaux(t *testing.T) {
 		t.Fatal("autre pseudo refusé")
 	}
 	// Même table que les jetons, sorte séparée : aucun jeton pris.
-	if !l.AllowJetonsAnnuaire(hDe("lea"), JetonsRechercheParJour, JetonsDemandeParJour) {
+	if !l.AllowJetonsAnnuaire(hDe("lea"), JetonsRechercheParJour, JetonsDemandeParJour, 0) {
 		t.Fatal("codes faux comptés comme jetons")
 	}
 	rendre, _ = l.ReserverCodeFaux([]byte("zoe"))

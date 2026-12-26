@@ -70,17 +70,13 @@ func (b *banc) requetesJetons(t testing.TB, so Sorte, n int) ([][]byte, func([][
 func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 	t.Helper()
 	reqs, finir := b.requetesJetons(t, so, n)
-	var sigs [][]byte
-	var err error
-	if so == Recherche {
-		sigs, _, err = b.a.EmettreJetons(h, reqs, nil)
-	} else {
-		_, sigs, err = b.a.EmettreJetons(h, nil, reqs)
-	}
+	var l Lots
+	l[so-1] = reqs
+	sigs, err := b.a.EmettreJetons(h, l)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return finir(sigs)
+	return finir(sigs[so-1])
 }
 
 // inscrit : compte de pseudo p, entrée au niveau n (code pour AvecCode), nk KeyPackages (le
@@ -244,7 +240,7 @@ func TestJetonsPlaces(t *testing.T) {
 	for range cap(b.a.jetons.places) {
 		b.a.jetons.places <- struct{}{}
 	}
-	if _, _, err := b.a.EmettreJetons(h, [][]byte{req}, nil); !errors.Is(err, paiement.ErrOccupe) {
+	if _, err := b.a.EmettreJetons(h, Lots{{req}}); !errors.Is(err, paiement.ErrOccupe) {
 		t.Fatal("places prises :", err)
 	}
 	for range cap(b.a.jetons.places) {
@@ -254,7 +250,7 @@ func TestJetonsPlaces(t *testing.T) {
 }
 
 func TestSorteString(t *testing.T) {
-	for s, nom := range map[Sorte]string{Recherche: "recherche", Demande: "demande", 0: "", 3: "", 255: ""} {
+	for s, nom := range map[Sorte]string{Recherche: "recherche", Demande: "demande", Identite: "identite", 0: "", 4: "", 255: ""} {
 		if s.String() != nom {
 			t.Errorf("%d : %q", s, s.String())
 		}
@@ -562,7 +558,7 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 	rd, _ := b.requetesJetons(bm, Demande, 2)
 	bm.ResetTimer()
 	for i := range bm.N {
-		if _, _, err := b.a.EmettreJetons(hs[i/4], rr, rd); err != nil {
+		if _, err := b.a.EmettreJetons(hs[i/4], Lots{rr, rd}); err != nil {
 			bm.Fatal(err)
 		}
 	}

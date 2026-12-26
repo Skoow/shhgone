@@ -20,7 +20,7 @@ func TestInterrupteurs(t *testing.T) {
 		{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"}}
 	appelSalon := []route{{"POST", "/api/rooms/call"}}
 	compte := []route{{"GET", "/api/account"}, {"POST", "/api/account/signin/begin"}, {"GET", "/api/directory/key"},
-		{"POST", "/api/directory/search"}, {"GET", "/api/boxes/ws"}}
+		{"POST", "/api/directory/search"}, {"POST", "/api/identities/delete"}, {"GET", "/api/boxes/ws"}}
 	tests := []struct {
 		name                   string
 		salons, compte, relais bool

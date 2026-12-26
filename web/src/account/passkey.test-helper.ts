@@ -213,7 +213,9 @@ export function fauxServeur() {
     return ok({ attente: true, jeton, fin: FIN }, 202);
   };
   /** Limite d'enveloppes par passkey (4 au serveur ; réglable pour les tests). */
-  const reglages = { enveloppesMax: 4, sessionsMax: 1, passAutreCompte: new Set<string>() };
+  /** Identités ajoutées supprimées (s_boite). */
+  const identitesSupprimees: string[] = [];
+  const reglages = { identitesEnPanne: false, enveloppesMax: 4, sessionsMax: 1, passAutreCompte: new Set<string>() };
 
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -221,6 +223,11 @@ export function fauxServeur() {
     const brut = (init.body as string | undefined) ?? "";
     const body = brut ? (JSON.parse(brut) as Obj) : {};
     requetes.push({ method: init.method ?? "GET", url, path, headers, body, brut });
+    if (path === "/api/identities/delete") {
+      if (reglages.identitesEnPanne) return err(503, "indisponible");
+      identitesSupprimees.push(body.s_boite as string);
+      return ok({});
+    }
     if (brut && !sansNull(brut)) return err(400, "bad_request");
     const jeton = headers["X-Shh-Session"] ?? "";
     const s = sessions.get(jeton);
@@ -469,5 +476,5 @@ export function fauxServeur() {
   };
   /** Redémarrage du serveur : les étapes en cours (en mémoire) sont perdues, le reste est en base. */
   const redemarrer = () => etapes.clear();
-  return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, appareils, demandes, FAUSSE_ENTREE };
+  return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, identitesSupprimees, appareils, demandes, FAUSSE_ENTREE };
 }

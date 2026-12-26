@@ -104,7 +104,7 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:wh64":         "webhooks de paiement de la minute par connexion (600)",
 	"limits/limits.go:wh48":         "webhooks de paiement de la minute par /48 (6 000)",
 	"limits/limits.go:cnx64":        "conception du compte par passkey §7.2 connexion/debut de la minute par connexion (60)",
-	"limits/limits.go:jetonsJour":   "§9.5 jetons anonymes de l'annuaire émis du jour par compte (100 de recherche, 150 de demande), HMAC du jour de h ; codes faux du jour par pseudo (20), HMAC du jour du pseudo canonique ; ajouts de passkey du jour par compte (5), HMAC du jour de h",
+	"limits/limits.go:jetonsJour":   "§9.5 jetons anonymes de l'annuaire émis du jour par compte (100 de recherche, 150 de demande, 1 d'identité), HMAC du jour de h ; codes faux du jour par pseudo (20), HMAC du jour du pseudo canonique ; ajouts de passkey du jour par compte (5), HMAC du jour de h",
 	"limits/limits.go:rech64":       "§9.5 requêtes sans session de l'annuaire (fenêtres de recherche) et des boîtes de demandes de l'heure par connexion (1 000)",
 	"limits/limits.go:rech48":       "§9.5 requêtes sans session de l'annuaire (fenêtres de recherche) et des boîtes de demandes de l'heure par /48 (3 000)",
 	"annuaire/fenetre.go:ouvertes":  "§9.5 fenêtres de recherche ouvertes (2 min, 60 suggestions et 10 recherches dont 3 avec code), identifiant tiré au hasard, ni compte ni adresse",

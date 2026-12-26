@@ -7,12 +7,13 @@
 // canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
 // propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
 // ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
-// fenetre.go, recherche.go ; boîte de demandes : boites.go.
+// fenetre.go, recherche.go ; boîte de demandes : boites.go ; identités ajoutées : identites.go.
 package annuaire
 
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -122,48 +123,65 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 // (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; compte inconnu
 // (compte.ErrSession).
 func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
+	if err := s.verifier(e); err != nil {
+		return nil, err
+	}
+	err := s.tx(func(tx *sql.Tx) error {
+		canon, err := compte.CanonDuCompteTx(tx, s.cles, h, e.Pseudo)
+		if err != nil {
+			return err
+		}
+		l, err := s.ligne(h, e, canon)
+		if err != nil {
+			return err
+		}
+		return ecrireTx(tx, l)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.entree(e), nil
+}
+
+// entree : entrée signée du jour de e.
+func (s *Service) entree(e Ecriture) []byte {
+	return s.sig.entree(e.Pseudo, e.IK, s.jour())
+}
+
+// jour : jours UTC depuis 1970.
+func (s *Service) jour() uint32 { return uint32(s.now().Unix() / jourS) }
+
+// verifier : forme, certificat et âge de la clé de demandes de e (ErrRequete, ErrClePerimee).
+func (s *Service) verifier(e Ecriture) error {
 	switch {
 	case !compte.PseudoExactForme(e.Pseudo),
 		e.Niveau < Trouvable || e.Niveau > Introuvable,
 		(e.Niveau == AvecCode) != (e.Code != nil),
 		e.Code != nil && !compte.CodeRechercheValide(e.Code),
 		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.JourCle, e.CertCle[:]):
-		return nil, ErrRequete
+		return ErrRequete
+	case !cleRecente(e.JourCle, s.jour(), RotationCleJours):
+		return ErrClePerimee
 	}
-	jour := s.now().Unix() / jourS
-	if !cleRecente(e.JourCle, uint32(jour), RotationCleJours) {
-		return nil, ErrClePerimee
-	}
-	var out []byte
-	err := s.tx(func(tx *sql.Tx) error {
-		canon, err := compte.CanonDuCompteTx(tx, s.cles, h, e.Pseudo)
+	return nil
+}
+
+// ligne : la ligne id de l'écriture e, dont canon est la forme canonique du pseudo, déjà comparé à
+// celui du compte ou de l'identité.
+func (s *Service) ligne(id [16]byte, e Ecriture, canon []byte) (ligne, error) {
+	l := ligne{id: id, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle}
+	if e.Niveau != Introuvable {
+		cr, err := s.cles.EmpreinteRecherche(canon, e.Code)
 		if err != nil {
-			return err
+			// Pseudo devenu réservé ou interdit depuis son choix : jamais trouvable.
+			return l, compte.ErrPseudoAutre
 		}
-		l := ligne{h: h, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle}
-		if e.Niveau != Introuvable {
-			cr, err := s.cles.EmpreinteRecherche(canon, e.Code)
-			if err != nil {
-				// Pseudo devenu réservé ou interdit depuis l'inscription : jamais trouvable.
-				return compte.ErrPseudoAutre
-			}
-			l.cleRecherche = cr[:]
-		}
-		if e.Niveau == Trouvable {
-			// Suggestions en tapant (décision du propriétaire du 14 décembre ; route : tâche 6) :
-			// pseudo affiché (casse choisie) et forme canonique, déjà vérifiés contre le compte.
-			l.pseudo, l.canon = string(e.Pseudo), string(canon)
-		}
-		if err := ecrireTx(tx, l); err != nil {
-			return err
-		}
-		out = s.sig.entree(e.Pseudo, e.IK, uint32(jour))
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		l.cleRecherche = cr[:]
 	}
-	return out, nil
+	if e.Niveau == Trouvable {
+		l.pseudo, l.canon = string(e.Pseudo), string(canon)
+	}
+	return l, nil
 }
 
 // EffacerEntree : l'entrée du compte h et ses KeyPackages (sans entrée : rien). Le compte reste ;
@@ -177,13 +195,13 @@ func (s *Service) EffacerEntree(h [16]byte) error {
 // étant celui de dernier recours. Entrée exigée
 // (ErrSansEntree) ; sinon ErrRequete.
 func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error {
-	if len(kps) < 1 || len(kps) > compte.KPMax || dernier < 0 || dernier >= len(kps) {
+	if !keyPackagesValides(kps, dernier) {
 		return ErrRequete
 	}
-	for _, kp := range kps {
-		if len(kp) < compte.KPTailleMin || len(kp) > compte.KPTailleMax {
-			return ErrRequete
-		}
-	}
 	return s.tx(func(tx *sql.Tx) error { return poserKeyPackagesTx(tx, h, kps, dernier) })
+}
+
+func keyPackagesValides(kps [][]byte, dernier int) bool {
+	return len(kps) >= 1 && len(kps) <= compte.KPMax && dernier >= 0 && dernier < len(kps) &&
+		!slices.ContainsFunc(kps, func(kp []byte) bool { return len(kp) < compte.KPTailleMin || len(kp) > compte.KPTailleMax })
 }

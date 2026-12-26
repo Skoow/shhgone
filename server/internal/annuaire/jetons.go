@@ -30,15 +30,25 @@ const (
 	Recherche Sorte = 1
 	// Demande : clé par boîte (QR) ; dépôt d'une demande (Deposer).
 	Demande Sorte = 2
+	// Identite : création d'une identité ajoutée (CreerIdentite).
+	Identite Sorte = 3
 )
 
-// String : nom de la sorte dans l'API (« recherche », « demande ») ; autre sorte : vide.
+// sortes : dans l'ordre de Cles et de Lots.
+var sortes = [...]Sorte{Recherche, Demande, Identite}
+
+// Lots : demandes de jetons, ou leurs signatures, par sorte (rang : Sorte - 1).
+type Lots [len(sortes)][][]byte
+
+// String : nom de la sorte dans l'API (« recherche », « demande », « identite ») ; autre sorte : vide.
 func (s Sorte) String() string {
 	switch s {
 	case Recherche:
 		return "recherche"
 	case Demande:
 		return "demande"
+	case Identite:
+		return "identite"
 	}
 	return ""
 }
@@ -129,12 +139,12 @@ type CleDuJour struct {
 }
 
 // Cles : clés publiques signées d'aujourd'hui à J+JoursAvance (tirées au besoin), par jour
-// croissant puis recherche, demande.
+// croissant puis par sorte.
 func (s *Service) Cles() ([]CleDuJour, error) {
 	auj := paris.Etiquette(s.now())
-	out := make([]CleDuJour, 0, 2*(JoursAvance+1))
+	out := make([]CleDuJour, 0, len(sortes)*(JoursAvance+1))
 	for d := int64(0); d <= JoursAvance; d++ {
-		for _, so := range []Sorte{Recherche, Demande} {
+		for _, so := range sortes {
 			c, err := s.jetons.cle(auj+d*jourS, so, true)
 			if err != nil {
 				return nil, err
@@ -148,55 +158,53 @@ func (s *Service) Cles() ([]CleDuJour, error) {
 // Emetteur : issuer_name du défi (hôte du service, comme les jetons des offres).
 func (s *Service) Emetteur() string { return s.jetons.emetteur }
 
-// EmettreJetons : signe en aveugle les demandes (TokenRequest) de jetons de recherche et de
-// demande du compte h avec les clés du jour ; toutes vérifiées avant de compter
-// (limits.AllowJetonsAnnuaire, tout ou rien) et de signer. Refus : demande d'une autre clé ou mal
-// formée, lot vide (ErrRequete) ; places de signature prises (paiement.ErrOccupe, rien n'est
+// EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte h avec les clés
+// du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
+// signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; places de signature prises (paiement.ErrOccupe, rien n'est
 // compté) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
-func (s *Service) EmettreJetons(h [16]byte, recherche, demande [][]byte) (sr, sd [][]byte, err error) {
-	if len(recherche)+len(demande) == 0 {
-		return nil, nil, ErrRequete
+func (s *Service) EmettreJetons(h [16]byte, reqs Lots) (sigs Lots, err error) {
+	if len(reqs[0])+len(reqs[1])+len(reqs[2]) == 0 {
+		return Lots{}, ErrRequete
 	}
 	auj := paris.Etiquette(s.now())
-	cr, err := s.jetons.cle(auj, Recherche, true)
-	if err != nil {
-		return nil, nil, err
-	}
-	cd, err := s.jetons.cle(auj, Demande, true)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, x := range []struct {
-		c    cleJeton
-		reqs [][]byte
-	}{{cr, recherche}, {cd, demande}} {
-		for _, r := range x.reqs {
-			if !x.c.RequeteValide(r) {
-				return nil, nil, ErrRequete
+	var cles [len(sortes)]cleJeton
+	for i, so := range sortes {
+		if cles[i], err = s.jetons.cle(auj, so, true); err != nil {
+			return Lots{}, err
+		}
+		for _, r := range reqs[i] {
+			if !cles[i].RequeteValide(r) {
+				return Lots{}, ErrRequete
 			}
 		}
 	}
 	if err := s.jetons.places.Prendre(); err != nil {
-		return nil, nil, err
+		return Lots{}, err
 	}
 	defer s.jetons.places.Rendre()
-	if !s.lim.AllowJetonsAnnuaire(h, len(recherche), len(demande)) {
-		return nil, nil, compte.ErrLimit{Retry: s.lim.JourRetry()}
+	if !s.lim.AllowJetonsAnnuaire(h, len(reqs[0]), len(reqs[1]), len(reqs[2])) {
+		return Lots{}, compte.ErrLimit{Retry: s.lim.JourRetry()}
 	}
-	if sr, err = cr.Signer(recherche); err != nil {
-		return nil, nil, err
+	for i, c := range cles {
+		if sigs[i], err = c.Signer(reqs[i]); err != nil {
+			return Lots{}, err
+		}
 	}
-	if sd, err = cd.Signer(demande); err != nil {
-		return nil, nil, err
-	}
-	return sr, sd, nil
+	return sigs, nil
 }
 
-// depenser : vérifie un jeton de la sorte s (clé du jour ou de la veille, défi, signature) puis
-// garde son empreinte SHA-256 avec le jour ; rien d'autre.
+// depenser : verifier, puis marquer.
 func (j *jetons) depenser(s Sorte, jeton []byte) error {
+	if err := j.verifier(s, jeton); err != nil {
+		return err
+	}
+	return j.marquer(j.db, jeton)
+}
+
+// verifier : jeton de la sorte s (clé du jour ou de la veille, défi, signature), dépensé ou non.
+func (j *jetons) verifier(s Sorte, jeton []byte) error {
 	auj := paris.Etiquette(j.now())
-	err := paiement.VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
+	return paiement.VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
 		var pk *rsa.PublicKey
 		for _, jour := range []int64{auj, auj - jourS} {
 			c, err := j.cle(jour, s, false)
@@ -209,10 +217,11 @@ func (j *jetons) depenser(s Sorte, jeton []byte) error {
 		}
 		return pk, nil
 	})
-	if err != nil {
-		return err
-	}
-	return paiement.Marquer(j.db, `INSERT OR IGNORE INTO annuaire_depenses(h, jour) VALUES(?,?)`, jeton, auj)
+}
+
+// marquer : garde l'empreinte SHA-256 du jeton avec le jour, rien d'autre ; déjà dépensé : ErrJeton.
+func (j *jetons) marquer(db paiement.Executeur, jeton []byte) error {
+	return paiement.Marquer(db, `INSERT OR IGNORE INTO annuaire_depenses(h, jour) VALUES(?,?)`, jeton, paris.Etiquette(j.now()))
 }
 
 // DepenserJeton : dépense sans session un jeton de la sorte so (ErrJeton sinon) ; sert à la

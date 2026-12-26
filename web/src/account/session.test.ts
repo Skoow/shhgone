@@ -1703,6 +1703,32 @@ describe("pass et compte : jamais divergents (conception du paiement §6.4)", ()
     expect(srv.comptes.size).toBe(0);
   });
 
+  // Décision du propriétaire, 26 décembre 2026 : « Supprimer mon compte » supprime toutes les identités.
+  it("suppression : identités ajoutées par une app (coffre relu) supprimées AVANT le compte, sans session ; échec : le compte reste, réessai possible", async () => {
+    const texte = await inscription();
+    const c = compte();
+    const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
+    const cles = await clesDuCompte(k);
+    const v = priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, c.coffres.prive.gen));
+    const gen = c.coffres.prive.gen + 1;
+    const boites = [1, 2].map((n) => b64u(new Uint8Array(32).fill(n)));
+    c.coffres.prive = { blob: await sceller("prive", cles.prive, c.h, gen, priveEnJson({ ...v, inconnus: { identites: boites.map((boite) => ({ boite })) } })), gen };
+    srv.vieillir();
+    await C.confirmerParPasskey();
+    const tout = async () => {
+      for await (const _ of C.supprimerTout()) void _;
+    };
+    srv.reglages.identitesEnPanne = true;
+    await expect(tout()).rejects.toThrow();
+    expect([srv.comptes.size, C.account.etat, srv.identitesSupprimees]).toEqual([1, "ouvert", []]);
+    srv.reglages.identitesEnPanne = false;
+    await tout();
+    expect(srv.identitesSupprimees).toEqual(boites);
+    const envois = srv.requetes.filter((r) => r.path === "/api/identities/delete");
+    expect(envois.every((r) => r.headers["X-Shh-Session"] === undefined)).toBe(true);
+    expect(srv.comptes.size).toBe(0);
+  });
+
   it("suppression : pass révoqués (rien d'autre : un achat = une période), AVANT le compte ; échec réseau : rien supprimé ; réessai : tout part, appareil à zéro", async () => {
     const g = paye();
     const offert = paye({ offre: "pro", moyen: "offert" });

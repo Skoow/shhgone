@@ -43,6 +43,8 @@ const (
 	// donc 50 demandes par jour, QR compris.
 	JetonsRechercheParJour = 100
 	JetonsDemandeParJour   = 150
+	// JetonsIdentiteParJour : une identité ajoutée par compte et par jour (D42-140).
+	JetonsIdentiteParJour = 1
 	// CodesFauxParPseudoJour : recherches avec un code qui ne trouvent rien, par pseudo canonique
 	// et par jour de Paris (décision 18) ; au-delà, « absent » jusqu'à minuit, même avec le bon
 	// code (QR et lien restent).
@@ -173,15 +175,16 @@ func (l *Limiter) AllowEcritureCoffre(h [16]byte) bool {
 	return allowUnLocked(l.coffreCpt, l.cleLocked("coffre", h[:]), EcrituresCoffreParHeure)
 }
 
-// AllowJetonsAnnuaire : nr jetons de recherche et nd jetons de demande émis pour le compte h,
-// tout ou rien, dans les bornes du jour de Paris (JetonsRechercheParJour, JetonsDemandeParJour) ;
+// AllowJetonsAnnuaire : nr jetons de recherche, nd de demande et ni d'identité émis pour le compte h,
+// tout ou rien, dans les bornes du jour de Paris (JetonsRechercheParJour, JetonsDemandeParJour, JetonsIdentiteParJour) ;
 // un refus ne compte rien. Clés HMAC du jour de h (cleLocked), jamais h en clair.
-func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd int) bool {
+func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd, ni int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	kr, kd := l.cleLocked("jetons-recherche", h[:]), l.cleLocked("jetons-demande", h[:])
-	if l.jetonsJour[kr]+nr > JetonsRechercheParJour || l.jetonsJour[kd]+nd > JetonsDemandeParJour {
+	kr, kd, ki := l.cleLocked("jetons-recherche", h[:]), l.cleLocked("jetons-demande", h[:]), l.cleLocked("jetons-identite", h[:])
+	if l.jetonsJour[kr]+nr > JetonsRechercheParJour || l.jetonsJour[kd]+nd > JetonsDemandeParJour ||
+		l.jetonsJour[ki]+ni > JetonsIdentiteParJour {
 		return false
 	}
 	if nr > 0 {
@@ -189,6 +192,9 @@ func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd int) bool {
 	}
 	if nd > 0 {
 		l.jetonsJour[kd] += nd
+	}
+	if ni > 0 {
+		l.jetonsJour[ki] += ni
 	}
 	return true
 }

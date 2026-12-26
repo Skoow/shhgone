@@ -19,7 +19,8 @@ import (
 // signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche et
 // suggestions sans session dans une fenêtre ouverte par un jeton (lot du 16 décembre, décision
 // 15), clé par boîte (QR, ou KeyPackage au moment d'envoyer) contre un jeton ; boîte de demandes
-// sans session (tâche 7) : dépôt contre un jeton, relevé et effacement par s_boite. Ces routes ne
+// sans session (tâche 7) : dépôt contre un jeton, relevé et effacement par s_boite ; identités
+// ajoutées sans session (handlers_identites.go). Ces routes ne
 // lisent jamais X-Shh-Session (TestRechercheSansSession).
 
 type annuaireAPI struct {
@@ -42,6 +43,10 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/directory/window", a.ouvrirFenetre)
 	mux.HandleFunc("POST /api/directory/search", a.rechercher)
 	mux.HandleFunc("POST /api/directory/suggest", a.suggerer)
+	mux.HandleFunc("POST /api/identities", a.creerIdentite)
+	mux.HandleFunc("PUT /api/identities", a.ecrireIdentite)
+	mux.HandleFunc("POST /api/identities/keypackages", a.keyPackagesIdentite)
+	mux.HandleFunc("POST /api/identities/delete", a.supprimerIdentite)
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
 	mux.HandleFunc("POST /api/requests/{boite}", a.deposer)
 	mux.HandleFunc("POST /api/requests/{boite}/read", a.relever)
@@ -95,6 +100,35 @@ func niveau(s string) annuaire.Niveau {
 	return 0
 }
 
+// corpsEcriture : une entrée d'annuaire à écrire.
+type corpsEcriture struct {
+	Pseudo      string  `json:"pseudo"`
+	IK          string  `json:"ik"`
+	CleDemandes string  `json:"cle_demandes"`
+	JourCle     uint32  `json:"jour_cle"`
+	CertCle     string  `json:"cert_cle"`
+	SBoite      string  `json:"s_boite"`
+	Niveau      string  `json:"niveau"`
+	Code        *string `json:"code"`
+}
+
+func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
+	n := niveau(b.Niveau)
+	ik, err1 := secret(b.IK, 32)
+	cle, err2 := secret(b.CleDemandes, annuaire.TailleCleDemandes)
+	cert, err3 := secret(b.CertCle, 64)
+	sb, err4 := secret(b.SBoite, 32)
+	if n == 0 || errors.Join(err1, err2, err3, err4) != nil {
+		return annuaire.Ecriture{}, errBadRequest
+	}
+	e := annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, JourCle: b.JourCle, CertCle: [64]byte(cert),
+		SBoite: [32]byte(sb), Niveau: n}
+	if b.Code != nil {
+		e.Code = []byte(*b.Code)
+	}
+	return e, nil
+}
+
 // ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau, code? } → { entree } (entrée
 // signée du jour du serveur ; niveau « trouvable », « code » (code : 4 chiffres) ou
 // « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
@@ -106,33 +140,15 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	var b struct {
-		Pseudo      string  `json:"pseudo"`
-		IK          string  `json:"ik"`
-		CleDemandes string  `json:"cle_demandes"`
-		JourCle     uint32  `json:"jour_cle"`
-		CertCle     string  `json:"cert_cle"`
-		SBoite      string  `json:"s_boite"`
-		Niveau      string  `json:"niveau"`
-		Code        *string `json:"code"`
-	}
+	var b corpsEcriture
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failAnnuaire(w, err)
 		return
 	}
-	n := niveau(b.Niveau)
-	ik, err1 := secret(b.IK, 32)
-	cle, err2 := secret(b.CleDemandes, annuaire.TailleCleDemandes)
-	cert, err3 := secret(b.CertCle, 64)
-	sb, err4 := secret(b.SBoite, 32)
-	if n == 0 || errors.Join(err1, err2, err3, err4) != nil {
-		failAnnuaire(w, errBadRequest)
+	e, err := b.ecriture()
+	if err != nil {
+		failAnnuaire(w, err)
 		return
-	}
-	e := annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, JourCle: b.JourCle, CertCle: [64]byte(cert),
-		SBoite: [32]byte(sb), Niveau: n}
-	if b.Code != nil {
-		e.Code = []byte(*b.Code)
 	}
 	entree, err := a.a.EcrireEntree(c.H, e)
 	if err != nil {
@@ -174,17 +190,11 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	if b.Dernier == nil || len(b.KPs) < 1 || len(b.KPs) > compte.KPMax {
+	// Nombre et tailles vérifiés par PoserKeyPackages (le corps est déjà borné).
+	kps, err := decoderTous(b.KPs)
+	if err != nil || b.Dernier == nil {
 		failAnnuaire(w, errBadRequest)
 		return
-	}
-	kps := make([][]byte, len(b.KPs))
-	for i, s := range b.KPs {
-		// Tailles vérifiées par PoserKeyPackages (le corps est déjà borné).
-		if kps[i], err = b64.DecodeString(s); err != nil {
-			failAnnuaire(w, errBadRequest)
-			return
-		}
 	}
 	if err := a.a.PoserKeyPackages(c.H, kps, *b.Dernier); err != nil {
 		failAnnuaire(w, err)
@@ -195,7 +205,7 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 
 // clesJetons : clés publiques des jetons de l'annuaire d'aujourd'hui à J+7 (les mêmes pour
 // tous), chacune signée par la clé de l'annuaire (annuaire.Signataire.CleJetons) : { v, emetteur,
-// cles: [{ jour, sorte: « recherche » | « demande », spki, sig }] }.
+// cles: [{ jour, sorte: « recherche » | « demande » | « identite », spki, sig }] }.
 func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
 	cl, err := a.a.Cles()
 	if err != nil {
@@ -220,12 +230,12 @@ func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
 	}{1, a.a.Emetteur(), out})
 }
 
-// maxJetonsJSON : 100 + 150 demandes de 259 octets (348 caractères base64url, 351 avec
+// maxJetonsJSON : 100 + 150 + 1 demandes de 259 octets (348 caractères base64url, 351 avec
 // guillemets et virgule) et l'enveloppe.
 const maxJetonsJSON = 96 << 10
 
-// jetons : { recherche?: [TokenRequest], demande?: [TokenRequest] } → { recherche, demande }
-// (signatures aveugles, dans le même ordre) ; 100 de recherche et 150 de demande par compte et
+// jetons : { recherche?: [TokenRequest], demande?: […], identite?: […] } → { recherche, demande, identite }
+// (signatures aveugles, dans le même ordre) ; 100 de recherche, 150 de demande et 1 d'identité par compte et
 // par jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	c, err := sessionAnnuaire(a.c, r)
@@ -236,6 +246,7 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Recherche []string `json:"recherche"`
 		Demande   []string `json:"demande"`
+		Identite  []string `json:"identite"`
 	}
 	if err := a.lireGros(w, r, &b, maxJetonsJSON); err != nil {
 		failAnnuaire(w, err)
@@ -243,11 +254,12 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	}
 	rr, err1 := decoderTous(b.Recherche)
 	rd, err2 := decoderTous(b.Demande)
-	if err1 != nil || err2 != nil {
+	ri, err3 := decoderTous(b.Identite)
+	if errors.Join(err1, err2, err3) != nil {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	sr, sd, err := a.a.EmettreJetons(c.H, rr, rd)
+	s, err := a.a.EmettreJetons(c.H, annuaire.Lots{rr, rd, ri})
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -255,7 +267,8 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		Recherche []string `json:"recherche"`
 		Demande   []string `json:"demande"`
-	}{encoderTous(sr), encoderTous(sd)})
+		Identite  []string `json:"identite"`
+	}{encoderTous(s[0]), encoderTous(s[1]), encoderTous(s[2])})
 }
 
 func decoderTous(l []string) ([][]byte, error) {

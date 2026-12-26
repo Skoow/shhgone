@@ -759,3 +759,15 @@ conteneur (4 cœurs), `messagerie.db` sur le disque :
 
 Dépôt : deux allocations de plus (la colonne lue), temps dans le bruit de l'écriture sur disque (≈ 0,6 ms).
 Abonnement : une colonne de plus, ≈ 1 à 3 µs. Fermeture : une transaction, geste rare (un blocage). Rien à corriger.
+
+## Identités ajoutées : routes sans session (26 décembre 2026)
+
+`go test -run '^$' -bench 'Identite$' -benchmem -count 3 -benchtime 60x ./internal/annuaire/`, base sur disque :
+
+| Banc (nouveau) | ns/op | allocs/op |
+|---|---|---:|
+| `CreerIdentite` (jeton vérifié et dépensé, entrée signée) | 921 117 / 1 027 295 / 989 991 | 200 |
+| `EcrireIdentite` (sans changement de clé) | 731 172 / 711 756 / 800 993 | 150 |
+| `SupprimerIdentite` (20 KeyPackages) | 1 316 336 / 1 318 057 / 1 594 827 | 95 |
+
+Une transaction chacune, comme l'écriture de l'entrée d'un compte (≈ 0,78 ms). Rien à corriger.

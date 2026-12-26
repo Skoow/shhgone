@@ -80,19 +80,21 @@ existante). Le serveur n'écrit nulle part qu'un compte en a pris.
   peut pas compter ce qu'il ne relie pas ; créer des comptes en série est déjà plus rentable (MSG §6).
 
 ### 4.3 Routes, toutes sans session
-La preuve de propriété est `s_boite`, déjà présenté à chaque relève de demandes ; le serveur n'en garde que la boîte.
+La preuve de propriété est `s_boite`, déjà présenté à chaque relève de demandes ; le serveur n'en garde que la boîte. La boîte se
+calcule de `s_boite` : elle n'est pas répétée dans l'adresse (simplifié en codant, 26 décembre).
 
 | Route | Corps | Effet |
 |---|---|---|
-| `POST /api/identities` | jeton identité, `duree` (0 fixe, 1, 7, 30), pseudo, `ik`, clé de demandes certifiée, `s_boite`, niveau, code | crée ; rend l'entrée signée et la fin |
-| `PUT /api/identities/{boite}` | `s_boite`, les mêmes champs sans `duree`, jeton de demande si la clé de demandes change | réécrit |
-| `POST /api/identities/{boite}/keypackages` | `s_boite`, KeyPackages | comme la route du compte |
-| `POST /api/identities/{boite}/delete` | `s_boite` | efface l'entrée, ses KeyPackages, ses demandes |
+| `POST /api/identities` | `jeton` identité, `duree` (0 fixe, 1, 7, 30), `ecriture` (pseudo, `ik`, clé de demandes certifiée, `s_boite`, niveau, code) | crée ; rend l'entrée signée et la fin |
+| `PUT /api/identities` | `ecriture`, `jeton` de demande si la clé de demandes ou son jour change | réécrit |
+| `POST /api/identities/keypackages` | `s_boite`, KeyPackages | comme la route du compte |
+| `POST /api/identities/delete` | `s_boite` | supprime cette identité, elle seule (§6) ; inconnue : même réponse |
 
 - création en **une transaction** : jeton vérifié, pseudo libre, entrée écrite, jeton marqué dépensé. Pseudo pris : rien n'est
   dépensé. Même `s_boite`, même `ik`, même pseudo déjà là (réponse perdue) : l'entrée signée est rendue, sans nouveau jeton ;
 - `ik` et pseudo d'une identité ajoutée ne changent jamais (Q6) ;
-- mauvais `s_boite` et boîte inconnue : même réponse ; limite par adresse, celle des recherches (1 000 par heure) ;
+- `s_boite` inconnu, identité échue ou première identité d'un compte : même réponse (404). Limite par adresse, celle des recherches
+  (1 000 par heure) ; pour la création, celle de la vérification d'un pseudo d'invité (300 par heure) : « pris » dit qu'un pseudo existe ;
 - **renouveler la clé de demandes coûte un jeton de demande** (une fois par semaine). Les jetons ne sont donnés qu'à un compte
   vivant : quand le compte est supprimé ou banni, ses identités ajoutées ne se renouvellent plus et sortent d'elles-mêmes de la
   recherche en 31 jours au plus (`sqlFiche`, déjà en place), sans que le serveur sache lesquelles ;
@@ -207,7 +209,8 @@ suivante si l'app était fermée :
 terminée » (texte existant). On n'utilise **pas** la boîte fermée : elle s'affiche « Tu as été bloqué », ce serait faux. Une
 version qui ne connaît pas `fin` l'ignore. Le contact n'est pas prévenu à l'avance que l'identité est jetable (Q5).
 
-**Supprimer le compte** (app ou site) : les identités ajoutées d'abord, par leurs `s_boite` lus dans le coffre ouvert, puis le
+**Supprimer une identité ne supprime jamais les autres, ni le compte** (décision du propriétaire, 26 décembre).
+**Supprimer le compte** (app ou site ; site fait le 26 décembre) : les identités ajoutées d'abord, par leurs `s_boite` lus dans le coffre ouvert, puis le
 compte. Un échec arrête tout et se rejoue. « Tout effacer » agit sur toutes les identités et n'en supprime aucune.
 
 ## 7. Hors ligne et « Ne pas déranger »
@@ -248,7 +251,7 @@ Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons 
 2. **Serveur, base** (fait le 26 décembre) : schéma 19, unicité des noms, purge, sauvegarde. Tests : migration depuis 11 et 18 ; pseudo refusé dans les
    trois sens (compte, identité, libéré) ; identité échue refusée puis effacée ; pseudo rendu après 30 jours, pas avant ; restauration qui
    réefface.
-3. **Serveur, routes** : jeton de sorte 3, les 4 routes, bancs de temps. Tests : fin à 1, 7, 30 et 430 jours ; un jeton par jour ; jeton rejoué ; pseudo pris
+3. **Serveur, routes** (fait le 26 décembre) : jeton de sorte 3, les 4 routes, bancs de temps. Tests : fin à 1, 7, 30 et 430 jours ; un jeton par jour ; jeton rejoué ; pseudo pris
    sans dépense ; réponse perdue rejouée ; mauvais `s_boite` ; renouvellement sans jeton refusé ; **session envoyée sur
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** : coffre et réserve remontés dans `App`. Tous les tests existants passent.

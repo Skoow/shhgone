@@ -29,7 +29,7 @@ func TestInterrupteurs(t *testing.T) {
 	salons := []route{{"POST", "/api/rooms"}, {"GET", "/api/rooms/meta"}, {"POST", "/api/rooms/join"}, {"GET", "/api/rooms/ws"}}
 	salonsCompte := []route{{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"}}
 	compte := []route{{"GET", "/api/account"}, {"POST", "/api/account/signin/begin"}, {"GET", "/api/directory/key"},
-		{"POST", "/api/directory/search"}, {"GET", "/api/boxes/ws"}}
+		{"POST", "/api/directory/search"}, {"POST", "/api/identities/delete"}, {"GET", "/api/boxes/ws"}}
 	tests := []struct {
 		name                   string
 		salons, compte, relais bool
