@@ -49,6 +49,9 @@ d'exemple.
   vérifiée), pâles tant que le point n'y est pas passé ; en toucher une donne son lieu, l'heure de passage et sa source dans le panneau.
   Panneau : l'instant, la période, lecture + curseur + vitesse, « Caméras » et « Enregistrer ». Le nom n'y est plus : il est dans le titre.
   Lieux, adresses et caméras restent des exemples inventés.
+- 26 décembre, réponses du propriétaire (D42-164 à D42-176) : verrou (tout de suite, 15 min, 1 h, 6 h, jamais), « Vu » coupable, photo
+  enregistrée dite dans la conversation, marque « Jetable » (demande d'Inès), onglet « Carte » si une position est partagée, alerte quand
+  on regarde ma position (essai : bas de Réglages).
 - 26 décembre (décisions du propriétaire, D42-162 et D42-163) : valider à gauche, refuser à droite, partout ; messages système refaits :
   une ligne (`sys`) ou une carte (`grave`), qui restent dans la conversation. Essais : bas de Réglages, « Lina change de téléphone ».
 - 24 décembre, mouvement (demande du propriétaire : des transitions partout, toujours à plat) : un seul système, dans `style.css` et `app.js`.
