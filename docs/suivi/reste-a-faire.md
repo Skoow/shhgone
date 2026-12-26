@@ -14,7 +14,7 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 
 ## 0. Où on en est (26 décembre 2026)
 
-Tout est sur `main` ; workflow `ci` vert sur `050fc5d` (job `ui` non compris, il tourne la nuit). Aucun travail en cours, aucun agent.
+Tout est sur `main` ; workflow `ci` de la nuit vert sur `3d4842d`, job `ui` compris ; depuis, seulement des documents et des maquettes. Aucun travail en cours, aucun agent.
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
 relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du site sans salons ; signalement des failles sur notre
@@ -39,7 +39,6 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
 5. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
-6. Lire le résultat du job `ui` de la nuit et corriger ce qui est rouge.
 
 **Comment travailler avec le propriétaire** (ses consignes)
 - Réponses courtes et simples, sans jargon. Il dicte : dire ce qu'on a compris.

@@ -177,7 +177,7 @@ const ACT = {
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
   sanson(x) { x.discret = true; x.envoie(); x.discret = false; $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },
   finsond(x, b) { ACT.segm(x, b); $("[data-id=cache]", x.el).hidden = b.dataset.i === "0"; },
-  enregistre(x) { ACT.fermevision(x); ligneSys(x, `Tu as enregistré une photo de ${NOMS[x.qui]}`, "download-simple"); },
+  enregistre(x) { ACT.fermevision(x); ligneSys(x, GROUPES[x.qui] ? "Tu as enregistré une photo du groupe" : `Tu as enregistré une photo de ${NOMS[x.qui]}`, "download-simple"); },
   protege(x, quoi) {
     const i = $(".champ input", x.el), photo = quoi === "envoiephoto"; x.prise = null; x.scelle = photo ? [laPhoto(x), "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
     if (quoi === "envoievoc") x.stop();
