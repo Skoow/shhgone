@@ -1,6 +1,6 @@
 # Reste à faire
 
-Mis à jour le 25 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
+Mis à jour le 26 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
 Une ligne par tâche, avec l'endroit où elle est décrite. Une tâche faite est retirée, pas cochée.
 
 Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.md` ; « DEC » =
@@ -11,6 +11,42 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 finie et corrigée (`docs/suivi/2026-12-23-relecture-integrale.md`). Messagerie : moteur, annuaire, transport et
 appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes) est laissé tel quel, sauf sécurité
 (journal §5, 14 décembre).
+
+## 0. Où on en est (26 décembre 2026)
+
+Tout est sur `main` ; workflow `ci` vert sur `050fc5d` (job `ui` non compris, il tourne la nuit). Aucun travail en cours, aucun agent.
+
+**Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
+relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du site sans salons ; signalement des failles sur notre
+site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatre sites en maquette.
+
+**On attend une réponse du propriétaire** (à reposer en entier, avec une image si c'est visuel ; sans réponse, ce n'est pas un oui) :
+1. Quel site garder comme base : « La ville » (`docs/conception/maquettes/service/h-monde/`, conseillé) ou « Le mur vivant »
+   (`j-unique/`) ? Aussi montrés : `i-orchestre/` et `g-studio/`, jugés « pas assez bien ». Page privée de choix : artifact
+   « Shhgone, sites spectaculaires ».
+2. Un code court à comparer sur les deux téléphones avant d'accepter un nouveau téléphone ? Raison : un voleur qui a la clé de
+   récupération pourrait envoyer sa demande juste quand la personne change de téléphone. Conseillé : oui.
+
+**Ensuite, dans cet ordre**
+1. Construire le vrai site à partir du choix (textes en « tu », versions ordinateur et téléphone, fluidité essayée sur un vrai téléphone).
+   À revoir alors : la ville dit que le serveur voit « que tes identités vont ensemble », ce que la conception des identités évite
+   (§13, choix 1) ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
+2. Poser peu à peu les questions du §7 : quelques-unes à la fois, simples.
+3. Coder ce qui n'attend aucune réponse : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go
+   par jetons anonymes (à concevoir), revue de `go-jose`.
+4. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
+5. Lire le résultat du job `ui` de la nuit et corriger ce qui est rouge.
+
+**Comment travailler avec le propriétaire** (ses consignes)
+- Réponses courtes et simples, sans jargon. Il dicte : dire ce qu'on a compris.
+- Faire tout ce qui peut l'être sans attendre et corriger les défauts trouvés ; demander seulement avant de changer une décision prise ensemble.
+- Questions à choix, une image pour tout ce qui se voit. Plusieurs agents en parallèle bienvenus.
+- Goût : soigné, moderne, animé, sobre ; jamais de texte brut posé en vrac ; app au thème lagon. Site riche, « dur à réaliser », qui montre la vraie app.
+- L'app et le site disent « tu » ; le site en ligne dit encore « vous » (à changer avec le nouveau site).
+
+**Outils** : `docs/conception/maquettes/outils/` : `consigne-site.md` (consigne donnée aux agents pour les sites), `assembler.py` (`python3 assembler.py DOSSIER page.html` : une
+page seule), `captures.cjs` (`node captures.cjs page`, copié à côté de `page.html`, avec `NODE_PATH=$(npm root -g)` : six vues ordinateur et téléphone). 16 anciens arbres de travail dans `.claude/worktrees`, sur la machine de
+développement seulement : regarder avant d'effacer.
 
 ## 1. Bloque une mise en ligne
 
@@ -161,13 +197,17 @@ Contradictions entre documents
 - « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
 
 Questions ouvertes
+- Identités : conçu (`2026-12-25-identites-design.md`), 6 choix à valider (§13).
+- Première ouverture : bouton « Passer » sur les 5 pages ? Phrase de la page 1 jugée trop forte, à adoucir.
+- Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
+- 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
 - Rendez-vous sûr : conçu (`2026-12-25-rendez-vous-sur-design.md`), 6 choix à valider (§13).
 - App authentique : conçu (`2026-12-25-attestation-design.md`), 5 choix à valider (§13) ; revue de `go-jose` avant ajout.
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
 - Discussions : choix de DEC §3 bis à confirmer ; message protégé ouvert : effacé dès que l'app passe en arrière-plan, ou
   fin du vocal laissée ?
 - Conversation définitivement perdue : effacer ses clés de l'appareil (conseillé) ? Le fil reste lisible jusqu'aux minuteurs.
-- Nouvel appareil : un code court à comparer sur les deux téléphones avant d'accepter.
+- Nouvel appareil : code court à comparer (§0).
 - Phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un message
   signalé ; « Notes pour moi » gardées jusqu'à suppression ou 7 jours ; compte de 15 à 17 ans trouvable au départ ou non.
 - Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).
