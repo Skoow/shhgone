@@ -6,9 +6,10 @@
 //! de l'appareil ([`Action::Appareil`], dont cette machine est le seul auteur : les `blocages`
 //! des conversations y passent), et rend chaque réponse.
 //!
-//! Le coffre privé vit ici ([`coffres::Coffre`]) : chaque écriture est une modification rejouée
-//! sur le coffre du serveur s'il a changé ailleurs ; celles que les conversations demandent y
-//! passent aussi. Lu une première fois à l'inscription, relu sur [`Evenement::RelireCoffre`].
+//! Le coffre privé et la réserve de jetons sont à toutes les identités du compte ([`Commun`]) ;
+//! le reste est à chacune ([`Identite`], une seule pour l'instant). Chaque écriture est une
+//! modification rejouée sur le coffre du serveur s'il a changé ailleurs ; celles que les
+//! conversations demandent y passent aussi. Lu une première fois à l'inscription, relu sur [`Evenement::RelireCoffre`].
 //!
 //! Part 2 : **inscription à l'annuaire** ([`Evenement::Inscrire`]), dans cet ordre :
 //! 1. identité, boîte de demandes et secret du QR tirés s'ils manquent, écrits au coffre avec le
@@ -33,33 +34,25 @@ use crate::coffres::{self, Bloque, Contact, Ecrit, ErreurEcriture, Lu, Prive};
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
-use serde_json::{Value, json};
+use serde_json::Value;
 use shhdrop_core::compte::contient_cle_recup;
-use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_core::jetons;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, boite_demandes,
     cle_unicite, code_securite, creer_conversation, effacer_json, graine_identite_neuve,
     invitation_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
     lire_invitation_qr, nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
-    verifier_cle_jetons,
 };
 use std::collections::VecDeque;
 
+mod commun;
 mod demandes;
+use commun::{Commun, Fini};
 pub use demandes::DemandeRecue;
 use zeroize::Zeroizing;
 
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
 const KP_ORDINAIRES: usize = 19;
 const JOUR_MS: u64 = 86_400_000;
-/// Réserve pleine de jetons, recherche puis demande : 2 fenêtres de recherche, 2 demandes entières
-/// (KeyPackage, boîte, dépôt). Gardée sur l'appareil : une ouverture ne demande que ce qui manque
-/// (le serveur en émet 100 et 150 par compte et par jour).
-const PLEIN: [usize; 2] = [2, 6];
-/// Attente avant de regarnir la réserve après une dépense : 1 min, plus jusqu'à 4 min 22 s tirées
-/// au hasard, pour que l'émission ne suive pas la dépense.
-const REGARNIR_MS: u64 = 60_000;
 /// Attente après la frappe avant une suggestion (une rafale = une requête).
 const ATTENTE_MS: u64 = 300;
 const INVALIDE: Erreur = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
@@ -434,6 +427,16 @@ pub struct Recue {
     pub corps: Vec<u8>,
 }
 
+impl Recue {
+    fn http(&self) -> ReponseHttp<'_> {
+        ReponseHttp {
+            statut: self.statut,
+            date_ms: self.date_ms,
+            corps: &self.corps,
+        }
+    }
+}
+
 pub enum Action {
     /// Envoyer la requête, puis répondre [`Evenement::Reponse`].
     Requete {
@@ -520,8 +523,6 @@ enum Tache {
     },
     /// Jeton `demande` attendu par les conversations (création d'une boîte).
     Jeton,
-    /// Réserve de jetons regarnie d'avance, sans rien dépenser.
-    Reserve,
     /// KeyPackage du compte d'une fiche, pris par sa boîte ; même `ik` exigée.
     Kp { ik: Ik, boite: [u8; 16] },
     /// Demande scellée déposée dans la boîte de demandes.
@@ -538,27 +539,13 @@ impl Tache {
     }
 }
 
-/// Requête attendue par la tâche en cours.
+/// Ce que la tâche en cours attend.
 enum Attente {
     Rien,
-    Cle(u64),
-    ClesJetons(u64),
-    Emission(u64, Lot),
+    Jeton(u64),
     Fenetre(u64),
     Requete(u64),
-    /// Réserve en cours d'écriture, et le jeton qui en sort (aucun : réserve regarnie).
-    Range(u64, Option<Vec<u8>>),
 }
-
-/// Demandes de jetons parties : de quoi finir les jetons à la réponse.
-struct Lot {
-    emetteur: String,
-    /// Recherche, demande.
-    sortes: [Demandes; 2],
-}
-
-/// Clé du jour d'une sorte de jetons, et états des demandes faites sous elle.
-type Demandes = (Vec<u8>, Vec<Zeroizing<Vec<u8>>>);
 
 struct Recherche {
     demande: u64,
@@ -649,8 +636,18 @@ struct Inscription {
     pour_envoi: bool,
 }
 
+/// Contacts du compte : ce que ses identités partagent, et la première d'entre elles.
 pub struct Contacts {
-    coffre: coffres::Coffre<Prive>,
+    commun: Commun,
+    premiere: Identite,
+    /// Relectures du coffre demandées par l'app : numéro ici, demande.
+    relectures: Vec<(u64, u64)>,
+    /// Déblocages et départs demandés par l'app : numéro ici, demande.
+    modifications: Vec<(u64, u64)>,
+}
+
+/// Ce qui est propre à une identité : annuaire, conversations, recherches, demandes.
+struct Identite {
     /// Numéro de version du coffre que les conversations connaissent.
     version: u64,
     appareil: Appareil,
@@ -659,38 +656,21 @@ pub struct Contacts {
     enregistrements: Vec<Enregistrement>,
     id: Option<IdentiteCompte>,
     conversations: Option<Conversations>,
-    cle_serveur: Option<[u8; 32]>,
-    /// Dernier jour du serveur connu.
-    jour: u32,
     inscription: Option<Inscription>,
     /// Une écriture de l'enregistrement de l'appareil à la fois, dans l'ordre.
     mutations: VecDeque<(Mutation, Suite)>,
     ecriture: Option<(u64, Appareil, Suite)>,
-    numero: u64,
     ferme: bool,
-    hote: String,
-    /// Réserves de jetons : recherche, demande.
-    jetons: [Vec<Vec<u8>>; 2],
-    /// Jour (du serveur) des clés qui ont signé la réserve.
-    jour_jetons: u32,
-    /// La réserve gardée n'est plus celle-ci.
-    a_garder: bool,
     /// Fenêtre de recherche en cours, partagée par la frappe.
     fenetre: Option<[u8; 16]>,
     recherche: Option<Recherche>,
     taches: VecDeque<(u64, Tache)>,
     /// Dernière frappe en attente : demande, début canonique, échéance.
     frappe: Option<(u64, String, u64)>,
-    /// Échéance du prochain remplissage de la réserve.
-    regarnir: Option<u64>,
     envoi: Option<Envoi>,
     demandes: demandes::Etat,
     /// Écritures du coffre demandées par les conversations : numéro ici, numéro chez elles.
     ecritures_conv: Vec<(u64, u64)>,
-    /// Relectures du coffre demandées par l'app : numéro ici, demande.
-    relectures: Vec<(u64, u64)>,
-    /// Déblocages et départs demandés par l'app : numéro ici, demande.
-    modifications: Vec<(u64, u64)>,
 }
 
 /// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
@@ -707,41 +687,15 @@ fn importer(e: &[u8], ik: &Ik) -> Option<IdentiteCompte> {
 
 impl Contacts {
     pub fn ouvrir(o: Ouverture) -> Self {
-        let lu = |octets: Secret| {
-            let mut v = serde_json::from_slice::<Value>(&octets).ok()?;
-            let a = Appareil::de_json(&v);
-            effacer_json(&mut v);
-            a
-        };
-        let (jetons, jour_jetons) = o.jetons.and_then(lire_reserve).unwrap_or_default();
         Self {
-            version: o.coffre.version(),
-            coffre: o.coffre,
-            appareil: o.appareil.and_then(lu).unwrap_or_default(),
-            pseudo: o.pseudo,
-            compte: o.compte,
-            enregistrements: o.enregistrements,
-            id: None,
-            conversations: None,
-            cle_serveur: None,
-            jour: 0,
-            inscription: None,
-            mutations: VecDeque::new(),
-            ecriture: None,
-            numero: 0,
-            ferme: false,
-            hote: o.hote,
-            jetons,
-            jour_jetons,
-            a_garder: false,
-            fenetre: None,
-            recherche: None,
-            taches: VecDeque::new(),
-            frappe: None,
-            regarnir: None,
-            envoi: None,
-            demandes: demandes::Etat::default(),
-            ecritures_conv: Vec::new(),
+            premiere: Identite::nouvelle(
+                o.coffre.version(),
+                o.appareil,
+                o.pseudo,
+                o.compte,
+                o.enregistrements,
+            ),
+            commun: Commun::ouvrir(o.coffre, o.hote, o.jetons),
             relectures: Vec::new(),
             modifications: Vec::new(),
         }
@@ -750,35 +704,17 @@ impl Contacts {
     /// Coffre privé tel qu'il a été lu ou écrit en dernier (contacts, bloqués, `bloque_par` :
     /// « Tu as été bloqué ») ; rien avant la première lecture. SECRET.
     pub fn prive(&self) -> Option<&Prive> {
-        self.coffre.valeur()
-    }
-
-    /// Aucune demande vers un compte qui nous a bloqués, ni vers un compte bloqué d'ici.
-    fn interdit(c: &Prive, ik: &Ik) -> Result<(), Erreur> {
-        if c.bloque_par.contains(ik) {
-            Err(Erreur::BloquePar)
-        } else if c.bloques.contains(ik) {
-            Err(Erreur::Bloque)
-        } else {
-            Ok(())
-        }
+        self.commun.prive()
     }
 
     /// Conversations du compte, une fois l'inscription faite.
     pub fn conversations(&self) -> Option<&Conversations> {
-        self.conversations.as_ref()
-    }
-
-    /// Identité d'appareil : chez les conversations une fois ouvertes, sinon ici (inscription en
-    /// cours).
-    fn moi(&self) -> Option<&IdentiteCompte> {
-        let m = self.conversations.as_ref();
-        m.map(Conversations::identite).or(self.id.as_ref())
+        self.premiere.conversations.as_ref()
     }
 
     /// Code de sécurité avec un contact (60 chiffres), le même des deux côtés.
     pub fn code_securite(&self, ik: &Ik) -> Result<String, Erreur> {
-        let nous = self.mon_ik()?;
+        let nous = mon_ik(&self.commun)?;
         if nous == *ik {
             return Err(Erreur::MemeCompte);
         }
@@ -787,7 +723,7 @@ impl Contacts {
 
     /// Dernier jour du serveur connu (0 : aucun).
     pub fn jour(&self) -> u32 {
-        self.jour
+        self.commun.jour
     }
 
     /// Invitation QR du compte (« shg1: », SECRET : elle porte le secret du QR).
@@ -804,23 +740,37 @@ impl Contacts {
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         let mut out = Vec::new();
+        self.donner(cx, e, &mut out);
+        while let Some(f) = self.commun.finis.pop_front() {
+            match f {
+                Fini::Coffre(n, r) => self.coffre_fait(cx, n, r, &mut out),
+                Fini::Jeton(n, r) => {
+                    (self.premiere).jeton_rendu(&mut self.commun, cx, n, r, &mut out)
+                }
+            }
+        }
+        out
+    }
+
+    fn donner(&mut self, cx: &Cx, e: Evenement, out: &mut Vec<Action>) {
+        let (commun, moi) = (&mut self.commun, &mut self.premiere);
         match e {
             Evenement::Inscrire {
                 demande,
                 niveau,
                 code,
-            } => self.inscrire(cx, demande, niveau, code, &mut out),
+            } => moi.inscrire(commun, cx, demande, niveau, code, out),
             Evenement::Chercher {
                 demande,
                 pseudo,
                 code,
             } => {
                 let code = code.filter(|c| !c.is_empty());
-                self.file(cx, demande, Tache::Chercher { pseudo, code }, &mut out);
+                moi.file(commun, cx, demande, Tache::Chercher { pseudo, code }, out);
             }
-            Evenement::Suggerer { demande, debut } => self.suggerer(cx, demande, &debut, &mut out),
+            Evenement::Suggerer { demande, debut } => moi.suggerer(cx, demande, &debut, out),
             Evenement::ChercherQr { demande, texte } => match lire_invitation_qr(&texte) {
-                Err(_) if self.ferme => out.push(Action::Trouve {
+                Err(_) if moi.ferme => out.push(Action::Trouve {
                     demande,
                     resultat: Err(Erreur::Ferme),
                 }),
@@ -830,7 +780,7 @@ impl Contacts {
                         boite: q.boite,
                         secret: Zeroizing::new(q.secret),
                     };
-                    self.file(cx, demande, tache, &mut out);
+                    moi.file(commun, cx, demande, tache, out);
                 }
                 Err(e) => out.push(Action::Trouve {
                     demande,
@@ -842,64 +792,59 @@ impl Contacts {
                 a,
                 message,
             } => {
-                if let Err(e) = self.demander_contact(cx, demande, a, message, &mut out) {
+                if let Err(e) = moi.demander_contact(commun, cx, demande, a, message, out) {
                     let resultat = Err(e);
                     out.push(Action::Demandee { demande, resultat });
                 }
             }
-            Evenement::Relever { demande } => self.relever(cx, demande, &mut out),
+            Evenement::Relever { demande } => moi.relever(commun, demande, out),
             Evenement::Accepter { demande, n } => {
-                self.trancher(cx, Some(demande), n, demandes::Choix::Accepter, &mut out)
+                moi.trancher(commun, cx, Some(demande), n, demandes::Choix::Accepter, out)
             }
             Evenement::Refuser { demande, n } => {
-                self.trancher(cx, Some(demande), n, demandes::Choix::Refuser, &mut out)
+                moi.trancher(commun, cx, Some(demande), n, demandes::Choix::Refuser, out)
             }
             Evenement::Bloquer { demande, n } => {
-                self.trancher(cx, Some(demande), n, demandes::Choix::Bloquer, &mut out)
+                moi.trancher(commun, cx, Some(demande), n, demandes::Choix::Bloquer, out)
             }
             Evenement::Heure => {
-                if let Some((demande, canon, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
-                    self.file(cx, demande, Tache::Suggerer(canon), &mut out);
+                if let Some((demande, canon, _)) = moi.frappe.take_if(|f| f.2 <= cx.t) {
+                    moi.file(commun, cx, demande, Tache::Suggerer(canon), out);
                 }
-                if self.regarnir.take_if(|a| *a <= cx.t).is_some() {
-                    self.file(cx, 0, Tache::Reserve, &mut out);
+                commun.heure(cx, out);
+            }
+            Evenement::Reponse { requete, reponse } => {
+                if !commun.reponse(cx, requete, reponse.as_ref(), out) {
+                    moi.reponse(commun, cx, requete, reponse, out)
                 }
             }
-            Evenement::Reponse { requete, reponse } => self.reponse(cx, requete, reponse, &mut out),
             Evenement::CoffreLu { requete, resultat } => {
-                self.au_coffre(cx, coffres::Evenement::Lu { requete, resultat }, &mut out)
+                commun.au_coffre(coffres::Evenement::Lu { requete, resultat }, out)
             }
             Evenement::CoffreEcrit { requete, resultat } => {
                 let e = coffres::Evenement::Ecrit { requete, resultat };
-                self.au_coffre(cx, e, &mut out)
+                commun.au_coffre(e, out)
             }
             Evenement::CoffreRetenu { rangement, ok } => {
                 let e = coffres::Evenement::Retenu { rangement, ok };
-                self.au_coffre(cx, e, &mut out)
+                commun.au_coffre(e, out)
             }
             Evenement::RelireCoffre { demande } => {
-                self.numero += 1;
-                self.relectures.push((self.numero, demande));
-                let e = coffres::Evenement::Relire {
-                    demande: self.numero,
-                };
-                self.au_coffre(cx, e, &mut out);
+                self.relectures.push((commun.relire(out), demande));
             }
             Evenement::Debloquer { demande, ik } => {
-                self.modifier(cx, demande, Ecriture::Deblocage { ik }, &mut out)
+                self.modifier(demande, Ecriture::Deblocage { ik }, out)
             }
             Evenement::Quitter { demande, ik } => {
-                self.modifier(cx, demande, Ecriture::Depart { ik }, &mut out)
+                self.modifier(demande, Ecriture::Depart { ik }, out)
             }
             Evenement::MasquerVu { demande, oui } => {
-                self.modifier(cx, demande, Ecriture::VuMasque(oui), &mut out)
+                self.modifier(demande, Ecriture::VuMasque(oui), out)
             }
             Evenement::AppareilRange { ecriture, ok } => {
-                self.appareil_range(cx, ecriture, ok, &mut out)
+                moi.appareil_range(commun, cx, ecriture, ok, out)
             }
-            Evenement::JetonsRanges { ecriture, ok } => {
-                self.jetons_ranges(cx, ecriture, ok, &mut out)
-            }
+            Evenement::JetonsRanges { ecriture, ok } => commun.jetons_ranges(cx, ecriture, ok, out),
             Evenement::Conversations(e) => {
                 use conversations::Evenement as C;
                 let tenu_ici = matches!(
@@ -914,37 +859,137 @@ impl Contacts {
                         | C::DemandeDeposee { .. }
                         | C::Remplacee { .. }
                 );
-                let relire = matches!(e, C::PremierPlan) && self.conversations.is_some();
+                let relire = matches!(e, C::PremierPlan) && moi.conversations.is_some();
                 if !tenu_ici {
-                    self.vers_conversations(cx, e, &mut out);
+                    moi.vers_conversations(commun, cx, e, out);
                 }
                 if relire {
-                    self.numero += 1;
-                    let e = coffres::Evenement::Relire {
-                        demande: self.numero,
-                    };
-                    self.au_coffre(cx, e, &mut out);
+                    commun.relire(out);
                 }
             }
             Evenement::Fermer => {
-                self.ferme = true;
-                self.rater_envoi(Erreur::Ferme, &mut out);
-                self.vers_conversations(cx, conversations::Evenement::Fermer, &mut out);
-                self.conversations = None;
-                self.id = None;
-                self.rater(Erreur::Ferme, &mut out);
-                self.fermer_recherches(cx, &mut out);
-                self.fermer_demandes(&mut out);
-                self.au_coffre(cx, coffres::Evenement::Fermer, &mut out);
+                moi.ferme = true;
+                moi.rater_envoi(Erreur::Ferme, out);
+                moi.vers_conversations(commun, cx, conversations::Evenement::Fermer, out);
+                moi.conversations = None;
+                moi.id = None;
+                moi.rater(Erreur::Ferme, out);
+                moi.fermer_recherches(commun, cx, out);
+                moi.fermer_demandes(out);
+                commun.fermer(out);
             }
         }
-        out
     }
 
-    fn vers_conversations(&mut self, cx: &Cx, e: conversations::Evenement, out: &mut Vec<Action>) {
+    /// Écriture du coffre demandée par l'app.
+    fn modifier(&mut self, demande: u64, quoi: Ecriture, out: &mut Vec<Action>) {
+        let n = self.commun.ecrire(quoi, out);
+        self.modifications.push((n, demande));
+    }
+
+    fn coffre_fait(
+        &mut self,
+        cx: &Cx,
+        n: u64,
+        resultat: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        // Les conversations suivent le coffre avant toute fin dite à l'app.
+        (self.premiere).coffre_fait(&mut self.commun, cx, n, &resultat, out);
+        if let Some(i) = self.relectures.iter().position(|x| x.0 == n) {
+            let (_, demande) = self.relectures.remove(i);
+            out.push(Action::CoffreRelu { demande, resultat });
+        } else if let Some(i) = self.modifications.iter().position(|x| x.0 == n) {
+            let (_, demande) = self.modifications.remove(i);
+            out.push(Action::CoffreModifie { demande, resultat });
+        }
+    }
+}
+
+/// Aucune demande vers un compte qui nous a bloqués, ni vers un compte bloqué d'ici.
+fn interdit(c: &Prive, ik: &Ik) -> Result<(), Erreur> {
+    if c.bloque_par.contains(ik) {
+        Err(Erreur::BloquePar)
+    } else if c.bloques.contains(ik) {
+        Err(Erreur::Bloque)
+    } else {
+        Ok(())
+    }
+}
+
+fn mon_ik(commun: &Commun) -> Result<Ik, Erreur> {
+    let g = commun.prive().and_then(|c| c.premiere.identite.as_ref());
+    let g = g.ok_or(Erreur::IdentiteAbsente)?;
+    Ok(CleIdentite::depuis_graine(g).ik())
+}
+
+/// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
+fn secrets(commun: &Commun) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreur> {
+    let c = commun.prive().ok_or(Erreur::IdentiteAbsente)?;
+    let (Some(g), Some(s), Some(t)) = (
+        &c.premiere.identite,
+        &c.premiere.boite,
+        &c.premiere.demandes,
+    ) else {
+        return Err(Erreur::IdentiteAbsente);
+    };
+    let t = Trousseau::importer(t).map_err(Erreur::Moteur)?;
+    Ok((CleIdentite::depuis_graine(g), s, t))
+}
+
+impl Identite {
+    fn nouvelle(
+        version: u64,
+        appareil: Option<Secret>,
+        pseudo: String,
+        compte: String,
+        enregistrements: Vec<Enregistrement>,
+    ) -> Self {
+        let lu = |octets: Secret| {
+            let mut v = serde_json::from_slice::<Value>(&octets).ok()?;
+            let a = Appareil::de_json(&v);
+            effacer_json(&mut v);
+            a
+        };
+        Self {
+            version,
+            appareil: appareil.and_then(lu).unwrap_or_default(),
+            pseudo,
+            compte,
+            enregistrements,
+            id: None,
+            conversations: None,
+            inscription: None,
+            mutations: VecDeque::new(),
+            ecriture: None,
+            ferme: false,
+            fenetre: None,
+            recherche: None,
+            taches: VecDeque::new(),
+            frappe: None,
+            envoi: None,
+            demandes: demandes::Etat::default(),
+            ecritures_conv: Vec::new(),
+        }
+    }
+
+    /// Identité d'appareil : chez les conversations une fois ouvertes, sinon ici (inscription en
+    /// cours).
+    fn moi(&self) -> Option<&IdentiteCompte> {
+        let m = self.conversations.as_ref();
+        m.map(Conversations::identite).or(self.id.as_ref())
+    }
+
+    fn vers_conversations(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        e: conversations::Evenement,
+        out: &mut Vec<Action>,
+    ) {
         if let Some(m) = &mut self.conversations {
             let actions = m.traiter(cx, e);
-            self.des_conversations(cx, actions, out);
+            self.des_conversations(commun, cx, actions, out);
         }
     }
 
@@ -953,6 +998,7 @@ impl Contacts {
     /// coffre se font ici, après le reste du lot.
     fn des_conversations(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         actions: Vec<conversations::Action>,
         out: &mut Vec<Action>,
@@ -961,7 +1007,7 @@ impl Contacts {
         for a in actions {
             match a {
                 conversations::Action::Jeton { demande } => {
-                    self.file(cx, demande, Tache::Jeton, out);
+                    self.file(commun, cx, demande, Tache::Jeton, out);
                 }
                 conversations::Action::DeposerDemande { demande } if demande >= INTERNE => {
                     if let Some(e) = self.envoi.as_ref().filter(|e| e.interne == demande) {
@@ -969,13 +1015,13 @@ impl Contacts {
                             boite: e.a.fiche.boite,
                             demande: e.scellee.clone(),
                         };
-                        self.file(cx, demande, tache, out);
+                        self.file(commun, cx, demande, tache, out);
                     }
                 }
                 conversations::Action::Reponse { demande, resultat } => {
                     // Jeton refusé à la création de la boîte : la réserve est jetée.
                     if resultat == Err(conversations::Erreur::Jeton) {
-                        self.jeter(Sorte::Demande);
+                        commun.jeter(Sorte::Demande);
                     }
                     if demande < INTERNE {
                         let a = conversations::Action::Reponse { demande, resultat };
@@ -987,12 +1033,12 @@ impl Contacts {
                         });
                     } else {
                         let r = resultat.map(|_| ()).map_err(Erreur::Conversations);
-                        self.rejointe(cx, demande, r, out);
+                        self.rejointe(commun, cx, demande, r, out);
                     }
                 }
                 conversations::Action::Blocages { ecriture, blocages } => {
                     let m = Mutation::Blocages(blocages);
-                    self.ranger(m, Suite::Blocages(ecriture), out);
+                    self.ranger(commun, m, Suite::Blocages(ecriture), out);
                 }
                 conversations::Action::Coffre { ecriture, quoi } => {
                     ecritures.push((ecriture, quoi));
@@ -1001,100 +1047,59 @@ impl Contacts {
             }
         }
         for (ecriture, quoi) in ecritures {
-            self.numero += 1;
-            self.ecritures_conv.push((self.numero, ecriture));
-            let quoi = Ecriture::Conversations(quoi, self.jour);
-            self.ecrire(cx, self.numero, quoi, out);
+            let n = commun.ecrire(Ecriture::Conversations(quoi, commun.jour), out);
+            self.ecritures_conv.push((n, ecriture));
         }
     }
 
     // ------------------------------------------------------------ coffre privé
 
-    /// Événement donné au coffre : ses actions vont à l'app, ses fins sont traitées ici.
-    fn au_coffre(&mut self, cx: &Cx, e: coffres::Evenement<Prive>, out: &mut Vec<Action>) {
-        for a in self.coffre.traiter(e) {
-            match a {
-                coffres::Action::Fait { demande, resultat } => {
-                    let r = resultat.map_err(|e| match e {
-                        ErreurEcriture::Ferme => Erreur::Ferme,
-                        e => Erreur::Coffre(e),
-                    });
-                    self.coffre_fait(cx, demande, r, out)
-                }
-                a => out.push(Action::Coffre(a)),
-            }
-        }
-    }
-
-    /// Écriture `n` du coffre ; celui qui l'attend est déjà noté (elle peut finir aussitôt).
-    fn ecrire(&mut self, cx: &Cx, n: u64, quoi: Ecriture, out: &mut Vec<Action>) {
-        let e = coffres::Evenement::Ecrire {
-            demande: n,
-            modification: Box::new(move |p| quoi.appliquer(p)),
-        };
-        self.au_coffre(cx, e, out);
-    }
-
-    /// Écriture du coffre demandée par l'app.
-    fn modifier(&mut self, cx: &Cx, demande: u64, quoi: Ecriture, out: &mut Vec<Action>) {
-        self.numero += 1;
-        self.modifications.push((self.numero, demande));
-        self.ecrire(cx, self.numero, quoi, out);
-    }
-
     /// Fin de la lecture ou de l'écriture `n` : les conversations suivent le coffre s'il a
     /// changé, ici ou ailleurs ; puis la suite de ce qui l'attendait.
-    fn coffre_fait(&mut self, cx: &Cx, n: u64, r: Result<(), Erreur>, out: &mut Vec<Action>) {
-        if self.version != self.coffre.version() {
-            self.version = self.coffre.version();
-            if let Some(coffre) = self.prive().map(conversations_de) {
+    fn coffre_fait(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        n: u64,
+        r: &Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        if self.version != commun.version() {
+            self.version = commun.version();
+            if let Some(coffre) = commun.prive().map(conversations_de) {
                 let e = conversations::Evenement::CoffreChange { coffre };
-                self.vers_conversations(cx, e, out);
+                self.vers_conversations(commun, cx, e, out);
             }
         }
         if let Some(i) = self.ecritures_conv.iter().position(|x| x.0 == n) {
             let (_, ecriture) = self.ecritures_conv.remove(i);
             let ok = r.is_ok();
             let e = conversations::Evenement::CoffreEcrit { ecriture, ok };
-            return self.vers_conversations(cx, e, out);
+            return self.vers_conversations(commun, cx, e, out);
         }
-        if let Some(i) = self.relectures.iter().position(|x| x.0 == n) {
-            let (_, demande) = self.relectures.remove(i);
-            return out.push(Action::CoffreRelu {
-                demande,
-                resultat: r,
-            });
-        }
-        if let Some(i) = self.modifications.iter().position(|x| x.0 == n) {
-            let (_, demande) = self.modifications.remove(i);
-            return out.push(Action::CoffreModifie {
-                demande,
-                resultat: r,
-            });
-        }
-        if self.releve_relue(cx, n, &r, out) {
+        if self.releve_relue(commun, cx, n, r, out) {
             return;
         }
         let attendue = |i: &&mut Inscription| matches!(i.etape, Etape::Coffre(x) if x == n);
         let Some(i) = self.inscription.as_mut().filter(attendue) else {
-            return self.coffre_decision(cx, n, r, out);
+            return self.coffre_decision(commun, cx, n, r.clone(), out);
         };
         i.etape = Etape::Appareil;
         let puis = i.puis;
         match r {
-            Ok(()) => self.suite(cx, puis, out),
-            Err(e) => self.rater(e, out),
+            Ok(()) => self.suite(commun, cx, puis, out),
+            Err(e) => self.rater(e.clone(), out),
         }
     }
 
     // ------------------------------------------------------------ enregistrement de l'appareil
 
-    fn ranger(&mut self, m: Mutation, suite: Suite, out: &mut Vec<Action>) {
+    fn ranger(&mut self, commun: &mut Commun, m: Mutation, suite: Suite, out: &mut Vec<Action>) {
         self.mutations.push_back((m, suite));
-        self.ranger_suivante(out);
+        self.ranger_suivante(commun, out);
     }
 
-    fn ranger_suivante(&mut self, out: &mut Vec<Action>) {
+    fn ranger_suivante(&mut self, commun: &mut Commun, out: &mut Vec<Action>) {
         if self.ecriture.is_some() {
             return;
         }
@@ -1131,15 +1136,19 @@ impl Contacts {
         let mut v = a.en_json();
         let octets = Zeroizing::new(v.to_string().into_bytes());
         effacer_json(&mut v);
-        self.numero += 1;
-        self.ecriture = Some((self.numero, a, suite));
-        out.push(Action::Appareil {
-            ecriture: self.numero,
-            octets,
-        });
+        let ecriture = commun.suivant();
+        self.ecriture = Some((ecriture, a, suite));
+        out.push(Action::Appareil { ecriture, octets });
     }
 
-    fn appareil_range(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
+    fn appareil_range(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        ecriture: u64,
+        ok: bool,
+        out: &mut Vec<Action>,
+    ) {
         let Some((_, a, suite)) = self.ecriture.take_if(|x| x.0 == ecriture) else {
             return;
         };
@@ -1149,14 +1158,14 @@ impl Contacts {
         match suite {
             Suite::Blocages(ecriture) => {
                 let e = conversations::Evenement::BlocagesRanges { ecriture, ok };
-                self.vers_conversations(cx, e, out);
+                self.vers_conversations(commun, cx, e, out);
             }
-            Suite::Inscription if ok => self.publier(cx, out),
+            Suite::Inscription if ok => self.publier(commun, cx, out),
             Suite::Inscription => self.rater(Erreur::Rangement, out),
-            Suite::Decision => self.decision_rangee(cx, ok, out),
-            Suite::KpsDecision => self.apres_publication(cx, out),
+            Suite::Decision => self.decision_rangee(commun, cx, ok, out),
+            Suite::KpsDecision => self.apres_publication(commun, cx, out),
         }
-        self.ranger_suivante(out);
+        self.ranger_suivante(commun, out);
     }
 
     // ------------------------------------------------------------ inscription
@@ -1188,32 +1197,17 @@ impl Contacts {
         }
     }
 
-    /// Lecture ou écriture du coffre `n` attendue par l'inscription, et sa suite.
-    fn attendre_coffre(&mut self, puis: Puis) -> u64 {
-        self.numero += 1;
+    /// Lecture ou écriture `n` du coffre attendue par l'inscription, et sa suite.
+    fn attendre_coffre(&mut self, n: u64, puis: Puis) {
         if let Some(i) = &mut self.inscription {
-            i.etape = Etape::Coffre(self.numero);
+            i.etape = Etape::Coffre(n);
             i.puis = puis;
         }
-        self.numero
-    }
-
-    fn ecrire_coffre(&mut self, cx: &Cx, quoi: Ecriture, puis: Puis, out: &mut Vec<Action>) {
-        let n = self.attendre_coffre(puis);
-        self.ecrire(cx, n, quoi, out);
-    }
-
-    fn demander(&mut self, quoi: Requete, out: &mut Vec<Action>) -> u64 {
-        self.numero += 1;
-        out.push(Action::Requete {
-            requete: self.numero,
-            quoi,
-        });
-        self.numero
     }
 
     fn inscrire(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         demande: u64,
         niveau: Niveau,
@@ -1248,23 +1242,22 @@ impl Contacts {
             neuve: None,
             pour_envoi: false,
         });
-        if self.prive().is_some() {
-            return self.suite(cx, Puis::Debut, out);
+        if commun.prive().is_some() {
+            return self.suite(commun, cx, Puis::Debut, out);
         }
-        let n = self.attendre_coffre(Puis::Debut);
-        self.au_coffre(cx, coffres::Evenement::Relire { demande: n }, out);
+        self.attendre_coffre(commun.relire(out), Puis::Debut);
     }
 
     /// Identité, boîte et secret du QR tirés s'ils manquent, écrits avec le niveau et le code.
-    fn debut(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (Some(i), Some(c)) = (&self.inscription, self.prive()) else {
+    fn debut(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let (Some(i), Some(c)) = (&self.inscription, commun.prive()) else {
             return Ok(());
         };
         let (niveau, code) = (i.niveau, i.code.clone());
         let complet =
             c.premiere.identite.is_some() && c.premiere.boite.is_some() && c.premiere.qr.is_some();
         if complet && c.premiere.niveau == Some(niveau) && c.premiere.code == code {
-            return self.trousseau(cx, out);
+            return self.trousseau(commun, out);
         }
         let neuf = || -> Result<Neuf, Error> {
             let mut qr = Zeroizing::new([0; 16]);
@@ -1278,43 +1271,29 @@ impl Contacts {
         };
         let neuf = (!complet).then(neuf).transpose().map_err(Erreur::Moteur)?;
         let quoi = Ecriture::Inscription { neuf, niveau, code };
-        self.ecrire_coffre(cx, quoi, Puis::Trousseau, out);
+        self.attendre_coffre(commun.ecrire(quoi, out), Puis::Trousseau);
         Ok(())
     }
 
-    fn suite(&mut self, cx: &Cx, puis: Puis, out: &mut Vec<Action>) {
+    fn suite(&mut self, commun: &mut Commun, cx: &Cx, puis: Puis, out: &mut Vec<Action>) {
         let r = match puis {
-            Puis::Debut => self.debut(cx, out),
-            Puis::Envoi => self.entree_du_jour(cx, out),
-            Puis::Trousseau => self.trousseau(cx, out),
-            Puis::Entree => self.entree(out),
-            Puis::Identite => self.identite(cx, out),
-            Puis::Garder => self.garder(out),
+            Puis::Debut => self.debut(commun, out),
+            Puis::Envoi => self.entree_du_jour(commun, cx, out),
+            Puis::Trousseau => self.trousseau(commun, out),
+            Puis::Entree => self.entree(commun, out),
+            Puis::Identite => self.identite(commun, cx, out),
+            Puis::Garder => self.garder(commun, out),
         };
         self.etape(r, out);
     }
 
-    /// Graine d'identité, `s_boite` et trousseau du coffre (présents depuis l'étape 1).
-    fn secrets(&self) -> Result<(CleIdentite, &[u8; 32], Trousseau), Erreur> {
-        let c = self.prive().ok_or(Erreur::IdentiteAbsente)?;
-        let (Some(g), Some(s), Some(t)) = (
-            &c.premiere.identite,
-            &c.premiere.boite,
-            &c.premiere.demandes,
-        ) else {
-            return Err(Erreur::IdentiteAbsente);
-        };
-        let t = Trousseau::importer(t).map_err(Erreur::Moteur)?;
-        Ok((CleIdentite::depuis_graine(g), s, t))
-    }
-
     /// Trousseau tourné au jour de l'appareil (neuf s'il manque), gardé avant toute publication.
-    fn trousseau(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn trousseau(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
         let Some(auj) = self.inscription.as_ref().map(|i| i.auj) else {
             return Ok(());
         };
         let alea = graine_identite_neuve().map_err(Erreur::Moteur)?;
-        let avant = self.prive().and_then(|c| c.premiere.demandes.clone());
+        let avant = commun.prive().and_then(|c| c.premiere.demandes.clone());
         let t = match &avant {
             None => Trousseau::nouveau(&alea, auj),
             Some(c) => {
@@ -1325,15 +1304,15 @@ impl Contacts {
         };
         let apres = t.exporter();
         if avant.as_ref() == Some(&apres) {
-            return self.entree(out);
+            return self.entree(commun, out);
         }
         let quoi = Ecriture::Trousseau { avant, apres };
-        self.ecrire_coffre(cx, quoi, Puis::Entree, out);
+        self.attendre_coffre(commun.ecrire(quoi, out), Puis::Entree);
         Ok(())
     }
 
-    fn entree(&mut self, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (cle, s_boite, t) = self.secrets()?;
+    fn entree(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let (cle, s_boite, t) = secrets(commun)?;
         let k = t.cle_certifiee(&cle).map_err(Erreur::Moteur)?;
         let Some(i) = &self.inscription else {
             return Ok(());
@@ -1348,42 +1327,45 @@ impl Contacts {
             niveau: i.niveau,
             code: i.code.as_deref(),
         });
-        let requete = self.demander(quoi, out);
+        let requete = commun.demander(quoi, out);
         if let Some(i) = &mut self.inscription {
             i.etape = Etape::Entree(requete);
         }
         Ok(())
     }
 
-    fn reponse(&mut self, cx: &Cx, requete: u64, r: Option<Recue>, out: &mut Vec<Action>) {
+    fn reponse(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        requete: u64,
+        r: Option<Recue>,
+        out: &mut Vec<Action>,
+    ) {
         let attendue = |i: &Inscription| matches!(i.etape, Etape::Entree(n) | Etape::Cle(n, ..) | Etape::Kps(n) if n == requete);
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
-            if self.reponse_demandes(cx, requete, r.as_ref(), out) {
+            if self.reponse_demandes(commun, cx, requete, r.as_ref(), out) {
                 return;
             }
-            return self.reponse_recherche(cx, requete, r, out);
+            return self.reponse_recherche(commun, cx, requete, r, out);
         };
         let etape = std::mem::replace(&mut i.etape, Etape::Appareil);
         let Some(r) = r else {
             return self.rater(Erreur::Reseau, out);
         };
-        let r = ReponseHttp {
-            statut: r.statut,
-            date_ms: r.date_ms,
-            corps: &r.corps,
-        };
+        let r = r.http();
         let suite = match etape {
             Etape::Entree(_) => annuaire::lire_entree(&r)
                 .map_err(Erreur::Annuaire)
-                .and_then(|(entree, jour)| self.entree_ecrite(cx, entree, jour, out)),
+                .and_then(|(entree, jour)| self.entree_ecrite(commun, cx, entree, jour, out)),
             Etape::Cle(_, entree, jour) => annuaire::lire_cle_annuaire(&r)
                 .map_err(Erreur::Annuaire)
                 .and_then(|cle| {
-                    self.cle_serveur = Some(cle);
-                    self.entree_ecrite(cx, entree, jour, out)
+                    commun.cle_serveur = Some(cle);
+                    self.entree_ecrite(commun, cx, entree, jour, out)
                 }),
             Etape::Kps(_) => annuaire::lire_rien(&r).map_err(Erreur::Annuaire).map(|()| {
-                self.ranger(Mutation::KpsPublies, Suite::Inscription, out);
+                self.ranger(commun, Mutation::KpsPublies, Suite::Inscription, out);
             }),
             _ => Ok(()),
         };
@@ -1394,25 +1376,26 @@ impl Contacts {
     /// gardée au coffre avec le trousseau marqué publié.
     fn entree_ecrite(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         entree: Vec<u8>,
         jour: u32,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
-        let Some(cle_serveur) = self.cle_serveur else {
-            let requete = self.demander(annuaire::cle_annuaire(), out);
+        let Some(cle_serveur) = commun.cle_serveur else {
+            let requete = commun.demander(annuaire::cle_annuaire(), out);
             if let Some(i) = &mut self.inscription {
                 i.etape = Etape::Cle(requete, entree, jour);
             }
             return Ok(());
         };
         let invalide = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
-        let (cle, _, mut t) = self.secrets()?;
+        let (cle, _, mut t) = secrets(commun)?;
         let e = lire_entree_signee(&entree, &cle_serveur).map_err(|_| invalide.clone())?;
         if e.ik != cle.ik() || e.pseudo != self.pseudo {
             return Err(invalide);
         }
-        self.jour = jour;
+        commun.jour = jour;
         let Some(auj) = self.inscription.as_ref().map(|i| i.auj) else {
             return Ok(());
         };
@@ -1422,26 +1405,31 @@ impl Contacts {
             t.publiee(auj);
             (avant, t.exporter())
         });
-        let gardee = self.prive().and_then(|c| c.premiere.entree.as_ref());
+        let gardee = commun.prive().and_then(|c| c.premiere.entree.as_ref());
         if trousseau.is_none() && gardee == Some(&entree) {
-            return self.identite(cx, out);
+            return self.identite(commun, cx, out);
         }
         let quoi = Ecriture::Entree { entree, trousseau };
-        self.ecrire_coffre(cx, quoi, Puis::Identite, out);
+        self.attendre_coffre(commun.ecrire(quoi, out), Puis::Identite);
         Ok(())
     }
 
     /// Identité d'appareil : gardée ici, sinon celle du coffre, sinon neuve (au coffre d'abord).
-    fn identite(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn identite(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
         if self.inscription.as_ref().is_some_and(|i| i.pour_envoi) {
             self.inscription = None;
-            self.prendre_kp(cx, out);
+            self.prendre_kp(commun, cx, out);
             return Ok(());
         }
         if self.moi().is_some() {
-            return self.publier_gardes(cx, out);
+            return self.publier_gardes(commun, cx, out);
         }
-        let (cle, ..) = self.secrets()?;
+        let (cle, ..) = secrets(commun)?;
         let ik = cle.ik();
         let gardee = self
             .appareil
@@ -1450,29 +1438,32 @@ impl Contacts {
             .and_then(|e| importer(e, &ik));
         if let Some(x) = gardee {
             self.id = Some(x);
-            return self.publier_gardes(cx, out);
+            return self.publier_gardes(commun, cx, out);
         }
-        let du_coffre = self.prive().and_then(|c| c.premiere.appareil.as_ref());
+        let du_coffre = commun.prive().and_then(|c| c.premiere.appareil.as_ref());
         let du_coffre = du_coffre.and_then(|e| importer(e, &ik));
         let neuve = du_coffre.is_none();
         let x = match du_coffre {
             Some(x) => x,
-            None => IdentiteCompte::nouvelle(&cle, self.jour).map_err(Erreur::Moteur)?,
+            None => IdentiteCompte::nouvelle(&cle, commun.jour).map_err(Erreur::Moteur)?,
         };
         let identite = x.exporter().map_err(Erreur::Moteur)?;
         if let Some(i) = &mut self.inscription {
             i.neuve = Some(x);
         }
         if neuve {
-            self.ecrire_coffre(cx, Ecriture::Appareil { identite }, Puis::Garder, out);
+            self.attendre_coffre(
+                commun.ecrire(Ecriture::Appareil { identite }, out),
+                Puis::Garder,
+            );
             return Ok(());
         }
-        self.garder(out)
+        self.garder(commun, out)
     }
 
     /// Identité neuve ou reprise du coffre : gardée avec 20 KeyPackages neufs, avant leur
     /// publication.
-    fn garder(&mut self, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn garder(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
         let Some(x) = self.inscription.as_mut().and_then(|i| i.neuve.take()) else {
             return Ok(());
         };
@@ -1484,37 +1475,52 @@ impl Contacts {
         if let Some(i) = &mut self.inscription {
             i.neuve = Some(x);
         }
-        self.ranger(Mutation::Garder(identite, kps), Suite::Inscription, out);
+        self.ranger(
+            commun,
+            Mutation::Garder(identite, kps),
+            Suite::Inscription,
+            out,
+        );
         Ok(())
     }
 
     /// Après une écriture de l'enregistrement de l'appareil : identité gardée, ou KeyPackages
     /// publiés oubliés.
-    fn publier(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    fn publier(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         let Some(i) = &mut self.inscription else {
             return;
         };
         if let Some(x) = i.neuve.take() {
             self.id = Some(x);
         }
-        let r = self.publier_gardes(cx, out);
+        let r = self.publier_gardes(commun, cx, out);
         self.etape(r, out);
     }
 
     /// KeyPackages gardés pas encore publiés : publiés tels quels ; puis les conversations.
-    fn publier_gardes(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn publier_gardes(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
         if self.appareil.kps.is_empty() {
-            return self.ouvrir_conversations(cx, out);
+            return self.ouvrir_conversations(commun, cx, out);
         }
         let quoi = annuaire::poser_key_packages(&self.appareil.kps, 0);
-        let requete = self.demander(quoi, out);
+        let requete = commun.demander(quoi, out);
         if let Some(i) = &mut self.inscription {
             i.etape = Etape::Kps(requete);
         }
         Ok(())
     }
 
-    fn ouvrir_conversations(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn ouvrir_conversations(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
         let Some(demande) = self.inscription.as_ref().map(|i| i.demande) else {
             return Ok(());
         };
@@ -1528,66 +1534,23 @@ impl Contacts {
                 pseudo: self.pseudo.clone(),
                 compte: self.compte.clone(),
                 enregistrements: std::mem::take(&mut self.enregistrements),
-                coffre: self.prive().map(conversations_de).unwrap_or_default(),
+                coffre: commun.prive().map(conversations_de).unwrap_or_default(),
                 blocages: self.appareil.blocages.clone(),
             };
             let (m, actions) = Conversations::ouvrir(cx, o).map_err(Erreur::Conversations)?;
             self.conversations = Some(m);
-            self.des_conversations(cx, actions, out);
+            self.des_conversations(commun, cx, actions, out);
         }
         self.inscription = None;
         out.push(Action::Reponse {
             demande,
             resultat: Ok(()),
         });
-        self.file(cx, 0, Tache::Reserve, out);
+        commun.regarnir(cx, out);
         Ok(())
     }
 
     // ------------------------------------------------------------ jetons et recherches
-
-    fn reserve(&mut self, s: Sorte) -> &mut Vec<Vec<u8>> {
-        &mut self.jetons[usize::from(s == Sorte::Demande)]
-    }
-
-    /// Réserve d'une sorte jetée ; la réserve gardée suit à la prochaine écriture.
-    fn jeter(&mut self, s: Sorte) {
-        self.a_garder |= !self.reserve(s).is_empty();
-        self.reserve(s).clear();
-    }
-
-    /// Réserve gardée à la place de la précédente ; la tâche en cours attend la réponse.
-    fn garder_jetons(&mut self, jeton: Option<Vec<u8>>, out: &mut Vec<Action>) {
-        let b64 = |l: &Vec<Vec<u8>>| l.iter().map(|j| b64u(j)).collect::<Vec<_>>();
-        let [r, d] = &self.jetons;
-        let v = json!({ "jour": self.jour_jetons, "recherche": b64(r), "demande": b64(d) });
-        self.numero += 1;
-        self.a_garder = false;
-        out.push(Action::Jetons {
-            ecriture: self.numero,
-            octets: Zeroizing::new(v.to_string().into_bytes()),
-        });
-        if let Some(x) = &mut self.recherche {
-            x.attente = Attente::Range(self.numero, jeton);
-        }
-    }
-
-    fn jetons_ranges(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
-        let attendue =
-            |x: &&mut Recherche| matches!(x.attente, Attente::Range(n, _) if n == ecriture);
-        let Some(x) = self.recherche.as_mut().filter(attendue) else {
-            return;
-        };
-        let Attente::Range(_, jeton) = std::mem::replace(&mut x.attente, Attente::Rien) else {
-            return;
-        };
-        match jeton {
-            None => self.finir(cx, Ok(Issue::Rien), out),
-            Some(jeton) if ok => self.presenter(cx, jeton, out),
-            // Pas retiré de la réserve gardée : jamais présenté.
-            Some(_) => self.finir(cx, Err(Erreur::Rangement), out),
-        }
-    }
 
     fn suggerer(&mut self, cx: &Cx, demande: u64, debut: &str, out: &mut Vec<Action>) {
         if self.ferme {
@@ -1608,15 +1571,22 @@ impl Contacts {
         out.push(Action::Reveiller { a });
     }
 
-    fn file(&mut self, cx: &Cx, demande: u64, tache: Tache, out: &mut Vec<Action>) {
+    fn file(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        demande: u64,
+        tache: Tache,
+        out: &mut Vec<Action>,
+    ) {
         if self.ferme {
-            return self.rendre(cx, demande, &tache, Err(Erreur::Ferme), out);
+            return self.rendre(commun, cx, demande, &tache, Err(Erreur::Ferme), out);
         }
         self.taches.push_back((demande, tache));
-        self.suivante(cx, out);
+        self.suivante(commun, cx, out);
     }
 
-    fn suivante(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    fn suivante(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         if self.recherche.is_some() {
             return;
         }
@@ -1629,24 +1599,24 @@ impl Contacts {
             attente: Attente::Rien,
             rouverte: false,
         });
-        self.avancer(cx, out);
+        self.avancer(commun, cx, out);
     }
 
     fn attendre(
         &mut self,
+        commun: &mut Commun,
         quoi: Requete,
         attente: impl FnOnce(u64) -> Attente,
         out: &mut Vec<Action>,
     ) {
-        let n = self.demander(quoi, out);
+        let n = commun.demander(quoi, out);
         if let Some(r) = &mut self.recherche {
             r.attente = attente(n);
         }
     }
 
-    /// La tâche en cours, avec ce qui est là : la fenêtre, sinon un jeton, sinon un lot de jetons
-    /// demandé d'abord.
-    fn avancer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    /// La tâche en cours : dans la fenêtre, sinon avec un jeton.
+    fn avancer(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         let Some(sorte) = self.recherche.as_ref().map(|r| r.tache.sorte()) else {
             return;
         };
@@ -1660,78 +1630,67 @@ impl Contacts {
                 Tache::Suggerer(canon) => annuaire::suggerer(canon, &f),
                 _ => return,
             };
-            return self.attendre(quoi, Attente::Requete, out);
+            return self.attendre(commun, quoi, Attente::Requete, out);
         }
-        // Jetons d'un jour passé, au jour du serveur (il n'accepte que les clés du jour et de la
-        // veille) : l'horloge de l'appareil n'est pas crue.
-        if self.jour_jetons < self.jour {
-            self.jeter(Sorte::Recherche);
-            self.jeter(Sorte::Demande);
+        let n = commun.prendre(cx, sorte, out);
+        if let Some(r) = &mut self.recherche {
+            r.attente = Attente::Jeton(n);
         }
-        let pleine = (0..2).all(|i| self.jetons[i].len() >= PLEIN[i]);
-        match self.recherche.as_ref().map(|r| &r.tache) {
-            Some(Tache::Reserve) if !pleine => return self.remplir(out),
-            Some(Tache::Reserve) if self.a_garder => return self.garder_jetons(None, out),
-            Some(Tache::Reserve) => return self.finir(cx, Ok(Issue::Rien), out),
-            _ => {}
-        }
-        // Réserve vide : repli, des jetons émis juste avant la dépense.
-        if self.reserve(sorte).is_empty() {
-            return self.remplir(out);
-        }
-        let jeton = self.reserve(sorte).remove(0);
-        if self.regarnir.is_none() {
-            let a = cx.t + REGARNIR_MS + u64::from(cx.alea) * 4;
-            self.regarnir = Some(a);
-            out.push(Action::Reveiller { a });
-        }
-        // Retiré de la réserve gardée avant d'être présenté : jamais présenté deux fois.
-        self.garder_jetons(Some(jeton), out);
     }
 
-    fn presenter(&mut self, cx: &Cx, jeton: Vec<u8>, out: &mut Vec<Action>) {
+    fn jeton_rendu(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        n: u64,
+        r: Result<Vec<u8>, Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        if !matches!(self.recherche.as_ref().map(|x| &x.attente), Some(Attente::Jeton(x)) if *x == n)
+        {
+            return;
+        }
+        match r {
+            Ok(jeton) => self.presenter(commun, cx, jeton, out),
+            Err(e) => self.finir(commun, cx, Err(e), out),
+        }
+    }
+
+    fn presenter(&mut self, commun: &mut Commun, cx: &Cx, jeton: Vec<u8>, out: &mut Vec<Action>) {
         match self.recherche.as_ref().map(|r| &r.tache) {
             Some(Tache::Qr { boite, .. }) => {
                 let quoi = annuaire::cle_par_boite(boite, &jeton);
-                self.attendre(quoi, Attente::Requete, out);
+                self.attendre(commun, quoi, Attente::Requete, out);
             }
             Some(Tache::Kp { boite, .. }) => {
                 let quoi = annuaire::cle_par_boite(boite, &jeton);
-                self.attendre(quoi, Attente::Requete, out);
+                self.attendre(commun, quoi, Attente::Requete, out);
             }
             Some(Tache::Depot { boite, demande }) => {
                 let quoi = annuaire::deposer(boite, demande, &jeton);
-                self.attendre(quoi, Attente::Requete, out);
+                self.attendre(commun, quoi, Attente::Requete, out);
             }
-            Some(Tache::Jeton) => self.finir(cx, Ok(Issue::Jeton(jeton)), out),
-            _ => self.attendre(annuaire::ouvrir_fenetre(&jeton), Attente::Fenetre, out),
-        }
-    }
-
-    /// Réserve regarnie jusqu'à [`PLEIN`], les deux sortes d'un coup, sous les clés du jour du
-    /// serveur signées par la clé de l'annuaire.
-    fn remplir(&mut self, out: &mut Vec<Action>) {
-        match self.cle_serveur {
-            None => self.attendre(annuaire::cle_annuaire(), Attente::Cle, out),
-            Some(_) => self.attendre(annuaire::cles_jetons(), Attente::ClesJetons, out),
+            Some(Tache::Jeton) => self.finir(commun, cx, Ok(Issue::Jeton(jeton)), out),
+            _ => self.attendre(
+                commun,
+                annuaire::ouvrir_fenetre(&jeton),
+                Attente::Fenetre,
+                out,
+            ),
         }
     }
 
     fn reponse_recherche(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         requete: u64,
         r: Option<Recue>,
         out: &mut Vec<Action>,
     ) {
         let attendue = |x: &Recherche| match x.attente {
-            Attente::Rien => false,
-            Attente::Cle(n)
-            | Attente::ClesJetons(n)
-            | Attente::Emission(n, _)
-            | Attente::Fenetre(n)
-            | Attente::Requete(n) => n == requete,
-            Attente::Range(..) => false,
+            Attente::Rien | Attente::Jeton(_) => false,
+            Attente::Fenetre(n) | Attente::Requete(n) => n == requete,
         };
         let Some(x) = self.recherche.as_mut().filter(|x| attendue(x)) else {
             return;
@@ -1742,12 +1701,8 @@ impl Contacts {
         let suite = match &r {
             None => Err(Erreur::Reseau),
             Some(r) => {
-                let r = ReponseHttp {
-                    statut: r.statut,
-                    date_ms: r.date_ms,
-                    corps: &r.corps,
-                };
-                self.recue(cx, attente, &r, out)
+                let r = r.http();
+                self.recue(commun, cx, attente, &r, out)
             }
         };
         let Err(e) = suite else {
@@ -1759,7 +1714,7 @@ impl Contacts {
         };
         // Jeton refusé (périmé) : la réserve est jetée.
         if code == "jeton" {
-            self.jeter(sorte);
+            commun.jeter(sorte);
         }
         if dans_fenetre {
             self.fenetre = None;
@@ -1768,86 +1723,25 @@ impl Contacts {
                 if let Some(x) = &mut self.recherche {
                     x.rouverte = true;
                 }
-                return self.avancer(cx, out);
+                return self.avancer(commun, cx, out);
             }
         }
-        self.finir(cx, Err(e), out);
+        self.finir(commun, cx, Err(e), out);
     }
 
     fn recue(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         attente: Attente,
         r: &ReponseHttp,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         match attente {
-            Attente::Rien | Attente::Range(..) => {}
-            Attente::Cle(_) => {
-                self.cle_serveur = Some(annuaire::lire_cle_annuaire(r).map_err(Erreur::Annuaire)?);
-                self.remplir(out);
-            }
-            Attente::ClesJetons(_) => {
-                let (emetteur, cles) = annuaire::lire_cles_jetons(r).map_err(Erreur::Annuaire)?;
-                let cle_serveur = self.cle_serveur.ok_or(INVALIDE)?;
-                // Émetteur épinglé à l'hôte du site (comme les jetons des offres).
-                if emetteur != self.hote {
-                    return Err(INVALIDE);
-                }
-                let auj = cles.iter().map(|c| c.jour).min().ok_or(INVALIDE)?;
-                // Clés d'un autre jour que la réserve : elle est jetée, jamais mêlée.
-                // Clés d'avant le jour déjà vu du serveur : leurs jetons seraient jetés aussitôt.
-                if auj < self.jour {
-                    return Err(INVALIDE);
-                }
-                if auj != self.jour_jetons {
-                    self.jeter(Sorte::Recherche);
-                    self.jeter(Sorte::Demande);
-                    self.jour_jetons = auj;
-                }
-                let mut requetes = [Vec::new(), Vec::new()];
-                let mut sortes = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
-                for (i, s) in [Sorte::Recherche, Sorte::Demande].into_iter().enumerate() {
-                    let n = PLEIN[i].saturating_sub(self.jetons[i].len());
-                    if n == 0 {
-                        continue;
-                    }
-                    let du_jour = |c: &&annuaire::CleJetons| c.sorte == s && c.jour == auj;
-                    let c = cles.iter().find(du_jour).ok_or(INVALIDE)?;
-                    verifier_cle_jetons(&cle_serveur, i as u8 + 1, c.jour, &c.spki, &c.sig)
-                        .map_err(Erreur::Moteur)?;
-                    for _ in 0..n {
-                        let d = jetons::preparer(&c.spki, &emetteur).map_err(|_| Erreur::Jeton)?;
-                        requetes[i].push(d.requete);
-                        sortes[i].1.push(d.etat);
-                    }
-                    sortes[i].0 = c.spki.clone();
-                }
-                let quoi = annuaire::emettre_jetons(&requetes[0], &requetes[1]);
-                let lot = Lot { emetteur, sortes };
-                self.attendre(quoi, |n| Attente::Emission(n, lot), out);
-            }
-            Attente::Emission(_, lot) => {
-                let [r0, r1] = &lot.sortes;
-                let (s0, s1) =
-                    annuaire::lire_jetons(r, r0.1.len(), r1.1.len()).map_err(Erreur::Annuaire)?;
-                let mut finis = [Vec::new(), Vec::new()];
-                for (i, signatures) in [s0, s1].iter().enumerate() {
-                    let (spki, etats) = &lot.sortes[i];
-                    for (etat, sig) in etats.iter().zip(signatures) {
-                        let j = jetons::finaliser(spki, &lot.emetteur, etat, sig);
-                        finis[i].push(j.map_err(|_| Erreur::Jeton)?);
-                    }
-                }
-                for (i, l) in finis.into_iter().enumerate() {
-                    self.jetons[i].extend(l);
-                }
-                self.a_garder = true;
-                self.avancer(cx, out);
-            }
+            Attente::Rien | Attente::Jeton(_) => {}
             Attente::Fenetre(_) => {
                 self.fenetre = Some(annuaire::lire_fenetre(r).map_err(Erreur::Annuaire)?);
-                self.avancer(cx, out);
+                self.avancer(commun, cx, out);
             }
             Attente::Requete(_) => {
                 let Some(x) = &self.recherche else {
@@ -1884,27 +1778,34 @@ impl Contacts {
                         annuaire::lire_rien(r).map_err(Erreur::Annuaire)?;
                         Issue::Rien
                     }
-                    Tache::Jeton | Tache::Reserve => return Ok(()),
+                    Tache::Jeton => return Ok(()),
                 };
                 if let Issue::Trouve(Some(r)) = &issue {
-                    self.jour = r.fiche.jour;
+                    commun.jour = r.fiche.jour;
                 }
-                self.finir(cx, Ok(issue), out);
+                self.finir(commun, cx, Ok(issue), out);
             }
         }
         Ok(())
     }
 
-    fn finir(&mut self, cx: &Cx, resultat: Result<Issue, Erreur>, out: &mut Vec<Action>) {
+    fn finir(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        resultat: Result<Issue, Erreur>,
+        out: &mut Vec<Action>,
+    ) {
         let Some(x) = self.recherche.take() else {
             return;
         };
-        self.rendre(cx, x.demande, &x.tache, resultat, out);
-        self.suivante(cx, out);
+        self.rendre(commun, cx, x.demande, &x.tache, resultat, out);
+        self.suivante(commun, cx, out);
     }
 
     fn rendre(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         demande: u64,
         tache: &Tache,
@@ -1912,10 +1813,9 @@ impl Contacts {
         out: &mut Vec<Action>,
     ) {
         match (tache, resultat) {
-            (Tache::Reserve, _) => {}
             (Tache::Kp { .. }, r) => {
                 let suite = match r {
-                    Ok(Issue::Kp(kp)) => self.creer(cx, kp, out),
+                    Ok(Issue::Kp(kp)) => self.creer(commun, cx, kp, out),
                     Ok(_) => Ok(()),
                     Err(e) => Err(e),
                 };
@@ -1933,7 +1833,7 @@ impl Contacts {
                     Err(_) => Depot::Refus,
                 };
                 let e = conversations::Evenement::DemandeDeposee { demande, issue };
-                self.vers_conversations(cx, e, out);
+                self.vers_conversations(commun, cx, e, out);
             }
             (Tache::Jeton, r) => {
                 let jeton = match r {
@@ -1941,7 +1841,7 @@ impl Contacts {
                     _ => None,
                 };
                 let e = conversations::Evenement::Jeton { demande, jeton };
-                self.vers_conversations(cx, e, out);
+                self.vers_conversations(commun, cx, e, out);
             }
             (Tache::Suggerer(_), r) => {
                 let resultat = r.map(|i| match i {
@@ -1960,8 +1860,8 @@ impl Contacts {
         }
     }
 
-    /// « Se déconnecter » : tout ce qui attend est refusé, jetons et fenêtre lâchés.
-    fn fermer_recherches(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    /// « Se déconnecter » : tout ce qui attend est refusé, fenêtre lâchée.
+    fn fermer_recherches(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         if let Some((demande, ..)) = self.frappe.take() {
             let resultat = Err(Erreur::Ferme);
             out.push(Action::Suggestions { demande, resultat });
@@ -1969,22 +1869,16 @@ impl Contacts {
         let en_cours = self.recherche.take().map(|x| (x.demande, x.tache));
         let taches: Vec<_> = en_cours.into_iter().chain(self.taches.drain(..)).collect();
         for (demande, tache) in taches {
-            self.rendre(cx, demande, &tache, Err(Erreur::Ferme), out);
+            self.rendre(commun, cx, demande, &tache, Err(Erreur::Ferme), out);
         }
-        self.jetons = [Vec::new(), Vec::new()];
         self.fenetre = None;
     }
 
     // ------------------------------------------------------------ envoi d'une demande
 
-    fn mon_ik(&self) -> Result<Ik, Erreur> {
-        let g = self.prive().and_then(|c| c.premiere.identite.as_ref());
-        let g = g.ok_or(Erreur::IdentiteAbsente)?;
-        Ok(CleIdentite::depuis_graine(g).ik())
-    }
-
     fn demander_contact(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         demande: u64,
         a: Resultat,
@@ -1998,11 +1892,11 @@ impl Contacts {
             return Err(Erreur::IdentiteAbsente);
         };
         let f = &a.fiche;
-        if self.mon_ik()? == f.ik {
+        if mon_ik(commun)? == f.ik {
             return Err(Erreur::MemeCompte);
         }
         // Dit avant « déjà demandé » : le contact reste au coffre sous la mention.
-        self.prive().map_or(Ok(()), |c| Self::interdit(c, &f.ik))?;
+        commun.prive().map_or(Ok(()), |c| interdit(c, &f.ik))?;
         if m.avec(&f.ik) || self.envoi.as_ref().is_some_and(|e| e.a.fiche.ik == f.ik) {
             return Err(Erreur::DejaDemande);
         }
@@ -2020,12 +1914,11 @@ impl Contacts {
         };
         let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
-        let niveau = self.prive().and_then(|c| c.premiere.niveau);
+        let niveau = commun.prive().and_then(|c| c.premiere.niveau);
         let niveau = niveau.ok_or(Erreur::IdentiteAbsente)?;
-        self.numero += 1;
         self.envoi = Some(Envoi {
             demande,
-            interne: INTERNE | self.numero,
+            interne: INTERNE | commun.suivant(),
             a,
             message,
             scellee: Vec::new(),
@@ -2042,28 +1935,31 @@ impl Contacts {
         });
         // Coffre relu d'abord : un autre appareil a pu changer niveau, code, entrée ou
         // conversations depuis.
-        let n = self.attendre_coffre(Puis::Envoi);
-        self.au_coffre(cx, coffres::Evenement::Relire { demande: n }, out);
+        self.attendre_coffre(commun.relire(out), Puis::Envoi);
         Ok(())
     }
 
     /// Coffre relu. Entrée à joindre : celle du coffre si elle se lit et date au moins du jour du
     /// serveur, sinon réécrite avec le niveau et le code du coffre (une entrée vieillie au dépôt
     /// serait jugée « non vérifié »).
-    fn entree_du_jour(&mut self, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (Some(e), Some(m), Some(c)) = (&self.envoi, &self.conversations, self.coffre.valeur())
-        else {
+    fn entree_du_jour(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        let (Some(e), Some(m), Some(c)) = (&self.envoi, &self.conversations, commun.prive()) else {
             return Ok(());
         };
         // Bloqués, acceptée ou demandée, vu par un autre appareil entre-temps.
-        Self::interdit(c, &e.a.fiche.ik)?;
+        interdit(c, &e.a.fiche.ik)?;
         if m.avec(&e.a.fiche.ik) {
             return Err(Erreur::DejaDemande);
         }
         let jour = e.a.fiche.jour;
         let du_jour =
             |x: &Vec<u8>, cle: [u8; 32]| lire_entree_signee(x, &cle).is_ok_and(|x| x.jour >= jour);
-        let lisible = match (&c.premiere.entree, self.cle_serveur) {
+        let lisible = match (&c.premiere.entree, commun.cle_serveur) {
             (Some(x), Some(cle)) => du_jour(x, cle),
             _ => false,
         };
@@ -2071,29 +1967,29 @@ impl Contacts {
         let code = c.premiere.code.clone();
         if lisible {
             self.inscription = None;
-            self.prendre_kp(cx, out);
+            self.prendre_kp(commun, cx, out);
             return Ok(());
         }
         if let Some(i) = &mut self.inscription {
             (i.niveau, i.code) = (niveau, code);
         }
-        self.trousseau(cx, out)
+        self.trousseau(commun, out)
     }
 
     /// KeyPackage du compte demandé : celui du QR, sinon pris par sa boîte.
-    fn prendre_kp(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    fn prendre_kp(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         let Some(e) = &self.envoi else {
             return;
         };
         let f = &e.a.fiche;
         let suite = match f.kp.clone() {
-            Some(kp) => self.creer(cx, kp, out),
+            Some(kp) => self.creer(commun, cx, kp, out),
             None => {
                 let tache = Tache::Kp {
                     ik: f.ik,
                     boite: f.boite,
                 };
-                self.file(cx, e.interne, tache, out);
+                self.file(commun, cx, e.interne, tache, out);
                 Ok(())
             }
         };
@@ -2104,14 +2000,20 @@ impl Contacts {
 
     /// Conversation créée pour le KeyPackage, demande scellée, puis création confiée aux
     /// conversations (`S_conv` au coffre, boîte, dépôt).
-    fn creer(&mut self, cx: &Cx, kp: Vec<u8>, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let ik = self.mon_ik()?;
+    fn creer(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        kp: Vec<u8>,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
+        let ik = mon_ik(commun)?;
         let (Some(e), Some(m)) = (&mut self.envoi, &self.conversations) else {
             return Ok(());
         };
         let nous = m.identite();
         let f = &e.a.fiche;
-        let entree_signee = self.coffre.valeur().and_then(|c| c.premiere.entree.clone());
+        let entree_signee = commun.prive().and_then(|c| c.premiere.entree.clone());
         let entree_signee = entree_signee.ok_or(Erreur::IdentiteAbsente)?;
         let (conversation, welcome) =
             creer_conversation(nous, &kp, &f.ik).map_err(Erreur::Moteur)?;
@@ -2136,23 +2038,7 @@ impl Contacts {
             qr: e.a.secret_qr.is_some(),
             pseudo: e.a.pseudo.clone().unwrap_or_default(),
         };
-        self.vers_conversations(cx, creation, out);
+        self.vers_conversations(commun, cx, creation, out);
         Ok(())
     }
-}
-
-/// Réserve gardée : `{ jour, recherche, demande }`, jetons en base64url ; autre forme : rien.
-fn lire_reserve(octets: Secret) -> Option<([Vec<Vec<u8>>; 2], u32)> {
-    let v = serde_json::from_slice::<Value>(&octets).ok()?;
-    let liste = |c: &str| {
-        let l = v.get(c)?.as_array()?.iter();
-        l.map(|j| {
-            unb64u(j.as_str()?)
-                .ok()
-                .filter(|j| j.len() == jetons::JETON_LEN)
-        })
-        .collect::<Option<Vec<_>>>()
-    };
-    let jour = u32::try_from(v.get("jour")?.as_u64()?).ok()?;
-    Some(([liste("recherche")?, liste("demande")?], jour))
 }

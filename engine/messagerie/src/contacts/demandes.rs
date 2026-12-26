@@ -3,7 +3,8 @@
 //! `accepter`, `refuser` et `bloquer` de `web/src/contacts/contacts.ts`.
 
 use super::{
-    Action, Contacts, Ecriture, Erreur, INTERNE, INVALIDE, KP_ORDINAIRES, Mutation, Recue, Suite,
+    Action, Commun, Ecriture, Erreur, INTERNE, INVALIDE, Identite, KP_ORDINAIRES, Mutation, Recue,
+    Suite, secrets,
 };
 use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
 use crate::conversations::{self, Cx, Sortante};
@@ -132,10 +133,18 @@ fn authentifier(
     Some((pseudo, c))
 }
 
-impl Contacts {
+/// `s_boite` et la boîte de demandes du compte.
+fn boite(commun: &Commun) -> Result<(Zeroizing<[u8; 32]>, [u8; 16]), Erreur> {
+    let s = commun.prive().and_then(|c| c.premiere.boite.clone());
+    let s = s.ok_or(Erreur::IdentiteAbsente)?;
+    let boite = boite_demandes(&s);
+    Ok((s, boite))
+}
+
+impl Identite {
     // ------------------------------------------------------------ relève
 
-    pub(super) fn relever(&mut self, cx: &Cx, demande: u64, out: &mut Vec<Action>) {
+    pub(super) fn relever(&mut self, commun: &mut Commun, demande: u64, out: &mut Vec<Action>) {
         let refus = match () {
             () if self.ferme => Some(Erreur::Ferme),
             () if self.conversations.is_none() => Some(Erreur::IdentiteAbsente),
@@ -146,20 +155,19 @@ impl Contacts {
             let resultat = Err(e);
             return out.push(Action::Relevees { demande, resultat });
         }
-        self.numero += 1;
-        let n = self.numero;
+        let n = commun.relire(out);
         self.demandes.releve = Some(Releve {
             demande,
             tour: 0,
             apres: None,
             etape: Lecture::Coffre(n),
         });
-        self.au_coffre(cx, crate::coffres::Evenement::Relire { demande: n }, out);
     }
 
     /// Fin de la lecture `n` du coffre, si la relève l'attendait : le premier lot.
     pub(super) fn releve_relue(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         n: u64,
         r: &Result<(), Erreur>,
@@ -170,27 +178,39 @@ impl Contacts {
             return false;
         };
         x.etape = Lecture::Croisees;
-        let suite = r.clone().and_then(|()| match self.cle_serveur {
-            Some(_) => self.lire_lot(out),
+        let suite = r.clone().and_then(|()| match commun.cle_serveur {
+            Some(_) => self.lire_lot(commun, out),
             None => {
-                let q = self.demander(annuaire::cle_annuaire(), out);
+                let q = commun.demander(annuaire::cle_annuaire(), out);
                 if let Some(x) = &mut self.demandes.releve {
                     x.etape = Lecture::Cle(q);
                 }
                 Ok(())
             }
         });
-        self.suite_releve(cx, suite, out);
+        self.suite_releve(commun, cx, suite, out);
         true
     }
 
-    fn suite_releve(&mut self, cx: &Cx, r: Result<(), Erreur>, out: &mut Vec<Action>) {
+    fn suite_releve(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        r: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
         if let Err(e) = r {
-            self.finir_releve(cx, Err(e), out);
+            self.finir_releve(commun, cx, Err(e), out);
         }
     }
 
-    fn finir_releve(&mut self, cx: &Cx, r: Result<(), Erreur>, out: &mut Vec<Action>) {
+    fn finir_releve(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        r: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
         let Some(x) = self.demandes.releve.take() else {
             return;
         };
@@ -208,21 +228,13 @@ impl Contacts {
             demande: x.demande,
             resultat,
         });
-        self.decision_suivante(cx, out);
+        self.decision_suivante(commun, cx, out);
     }
 
-    /// `s_boite` et la boîte de demandes du compte.
-    fn boite(&self) -> Result<(Zeroizing<[u8; 32]>, [u8; 16]), Erreur> {
-        let s = self.prive().and_then(|c| c.premiere.boite.clone());
-        let s = s.ok_or(Erreur::IdentiteAbsente)?;
-        let boite = boite_demandes(&s);
-        Ok((s, boite))
-    }
-
-    fn lire_lot(&mut self, out: &mut Vec<Action>) -> Result<(), Erreur> {
-        let (s, boite) = self.boite()?;
+    fn lire_lot(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
+        let (s, boite) = boite(commun)?;
         let apres = self.demandes.releve.as_ref().and_then(|x| x.apres);
-        let n = self.demander(annuaire::relever(&boite, &s, apres), out);
+        let n = commun.demander(annuaire::relever(&boite, &s, apres), out);
         if let Some(x) = &mut self.demandes.releve {
             x.etape = Lecture::Lot(n);
         }
@@ -232,6 +244,7 @@ impl Contacts {
     /// Réponse d'une requête de la relève ou d'une décision ; faux : pas une des leurs.
     pub(super) fn reponse_demandes(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         requete: u64,
         r: Option<&Recue>,
@@ -253,16 +266,16 @@ impl Contacts {
                 (Lecture::Cle(_), Some(r)) => annuaire::lire_cle_annuaire(&r)
                     .map_err(Erreur::Annuaire)
                     .and_then(|cle| {
-                        self.cle_serveur = Some(cle);
-                        self.lire_lot(out)
+                        commun.cle_serveur = Some(cle);
+                        self.lire_lot(commun, out)
                     }),
-                (Lecture::Lot(_), Some(r)) => self.lot(cx, &r, out),
+                (Lecture::Lot(_), Some(r)) => self.lot(commun, cx, &r, out),
                 (Lecture::Accuse(_, suite), Some(r)) => annuaire::lire_rien(&r)
                     .map_err(Erreur::Annuaire)
-                    .and_then(|()| self.apres_lot(cx, suite, out)),
+                    .and_then(|()| self.apres_lot(commun, cx, suite, out)),
                 (Lecture::Croisees | Lecture::Coffre(_), _) => Ok(()),
             };
-            self.suite_releve(cx, suite, out);
+            self.suite_releve(commun, cx, suite, out);
             return true;
         }
         let recu = match r {
@@ -273,15 +286,15 @@ impl Contacts {
             Some(Pas::Publication(n)) if *n == requete => {
                 if recu.is_ok() {
                     self.set_pas(Pas::Publies);
-                    self.ranger(Mutation::KpsPublies, Suite::KpsDecision, out);
+                    self.ranger(commun, Mutation::KpsPublies, Suite::KpsDecision, out);
                 } else {
                     // Publication perdue : refaite à l'ouverture suivante (KeyPackages gardés).
-                    self.apres_publication(cx, out);
+                    self.apres_publication(commun, cx, out);
                 }
             }
             Some(Pas::Accuse(n)) if *n == requete => {
                 // Accusé perdu : la décision est gardée, la relève suivante jette le dépôt (déjà vu).
-                self.finir_decision(cx, Ok(()), out);
+                self.finir_decision(commun, cx, Ok(()), out);
             }
             _ => return false,
         }
@@ -289,18 +302,24 @@ impl Contacts {
     }
 
     /// Un lot de dépôts : chacun ouvert, jugé, mis en attente, laissé ou jeté.
-    fn lot(&mut self, cx: &Cx, r: &ReponseHttp, out: &mut Vec<Action>) -> Result<(), Erreur> {
+    fn lot(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        r: &ReponseHttp,
+        out: &mut Vec<Action>,
+    ) -> Result<(), Erreur> {
         let apres = self.demandes.releve.as_ref().and_then(|x| x.apres);
         let (depots, jour) = annuaire::lire_releve(r, apres).map_err(Erreur::Annuaire)?;
-        self.jour = jour;
-        let (cle, _, trousseau) = self.secrets()?;
-        let (s, boite) = self.boite()?;
-        let cle_serveur = self.cle_serveur.ok_or(INVALIDE)?;
+        commun.jour = jour;
+        let (cle, _, trousseau) = secrets(commun)?;
+        let (s, boite) = boite(commun)?;
+        let cle_serveur = commun.cle_serveur.ok_or(INVALIDE)?;
         let mon_ik = cle.ik();
         let Some(m) = &self.conversations else {
             return Err(Erreur::IdentiteAbsente);
         };
-        let c = self.coffre.valeur().ok_or(Erreur::IdentiteAbsente)?;
+        let c = commun.prive().ok_or(Erreur::IdentiteAbsente)?;
         // Un compte qui nous a bloqués, ou dont la conversation est terminée ou perdue, n'est plus
         // un contact : sa demande est jugée comme une première.
         let contacts = c.premiere.contacts.iter().map(|x| *x.ik());
@@ -405,9 +424,9 @@ impl Contacts {
             _ => None,
         };
         if jeter.is_empty() {
-            return self.apres_lot(cx, suite, out);
+            return self.apres_lot(commun, cx, suite, out);
         }
-        let n = self.demander(annuaire::acquitter(&boite, &s, &jeter), out);
+        let n = commun.demander(annuaire::acquitter(&boite, &s, &jeter), out);
         if let Some(x) = &mut self.demandes.releve {
             x.etape = Lecture::Accuse(n, suite);
         }
@@ -417,6 +436,7 @@ impl Contacts {
     /// Lot plein : le suivant ; sinon les demandes croisées gagnantes sont acceptées, puis fin.
     fn apres_lot(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         suite: Option<(u32, u64)>,
         out: &mut Vec<Action>,
@@ -430,7 +450,7 @@ impl Contacts {
                 return Err(INVALIDE);
             }
             x.apres = Some(apres);
-            return self.lire_lot(out);
+            return self.lire_lot(commun, out);
         }
         let d = &mut self.demandes;
         let croisees = d
@@ -441,18 +461,18 @@ impl Contacts {
             x.en_cours = true;
             d.file.push_back((None, *n, Choix::Accepter));
         }
-        self.decision_suivante(cx, out);
-        self.fin_des_croisees(cx, out);
+        self.decision_suivante(commun, cx, out);
+        self.fin_des_croisees(commun, cx, out);
         Ok(())
     }
 
     /// Plus de demande croisée à accepter : la relève rend les demandes en attente.
-    fn fin_des_croisees(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    fn fin_des_croisees(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         let d = &self.demandes;
         let reste = d.decision.as_ref().is_some_and(|x| x.demande.is_none())
             || d.file.iter().any(|x| x.0.is_none());
         if !reste && matches!(d.releve.as_ref().map(|x| &x.etape), Some(Lecture::Croisees)) {
-            self.finir_releve(cx, Ok(()), out);
+            self.finir_releve(commun, cx, Ok(()), out);
         }
     }
 
@@ -460,6 +480,7 @@ impl Contacts {
 
     pub(super) fn trancher(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         demande: Option<u64>,
         n: u64,
@@ -482,7 +503,7 @@ impl Contacts {
             (Some(_), None) => {}
             (None, _) => {
                 self.demandes.file.push_back((demande, n, choix));
-                self.decision_suivante(cx, out);
+                self.decision_suivante(commun, cx, out);
             }
         }
     }
@@ -494,7 +515,7 @@ impl Contacts {
     }
 
     /// La décision suivante : le coffre d'abord.
-    fn decision_suivante(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    fn decision_suivante(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         if self.demandes.decision.is_some() {
             return;
         }
@@ -502,7 +523,7 @@ impl Contacts {
             return;
         };
         let Some(x) = self.demandes.attente.get(&n) else {
-            return self.decision_suivante(cx, out);
+            return self.decision_suivante(commun, cx, out);
         };
         let ik = x.recue.ik;
         let quoi = match choix {
@@ -510,12 +531,12 @@ impl Contacts {
             Choix::Bloquer => Ok(Ecriture::Blocage {
                 ik,
                 pseudo: x.recue.pseudo.clone().unwrap_or_default(),
-                depuis: self.jour,
+                depuis: commun.jour,
             }),
             Choix::Accepter => {
                 // « Vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage unique.
                 let valide = |p: &[u8; 32]| {
-                    let qr = self.prive().and_then(|c| c.premiere.qr.as_ref());
+                    let qr = commun.prive().and_then(|c| c.premiere.qr.as_ref());
                     qr.is_some_and(|q| verifier_preuve_qr(q, &ik, p))
                 };
                 let verifie = x.preuve.as_ref().is_some_and(valide);
@@ -525,38 +546,46 @@ impl Contacts {
                         ik,
                         pseudo: x.recue.pseudo.clone().unwrap_or_default(),
                         verifie,
-                        depuis: self.jour,
+                        depuis: commun.jour,
                         s_conv: Zeroizing::new(*x.conversation.s_conv()),
                         qr: verifie.then(|| Zeroizing::new(neuf)),
                     })
             }
         };
-        self.numero += 1;
         self.demandes.decision = Some(EnDecision {
             demande,
             n,
             ik,
             choix,
-            pas: Pas::Coffre(self.numero),
+            pas: Pas::Appareil,
             gardes: None,
             conversation: None,
         });
         match quoi {
-            Ok(quoi) => self.ecrire(cx, self.numero, quoi, out),
-            Err(e) => self.echouer(cx, e, out),
+            Ok(quoi) => {
+                let n = commun.ecrire(quoi, out);
+                self.set_pas(Pas::Coffre(n));
+            }
+            Err(e) => self.echouer(commun, cx, e, out),
         }
     }
 
     /// Décision ratée avant d'être gardée : la demande reste en attente, rien n'est acquitté.
-    fn echouer(&mut self, cx: &Cx, e: Erreur, out: &mut Vec<Action>) {
+    fn echouer(&mut self, commun: &mut Commun, cx: &Cx, e: Erreur, out: &mut Vec<Action>) {
         let n = self.demandes.decision.as_ref().map(|d| d.n);
         if let Some(x) = n.and_then(|n| self.demandes.attente.get_mut(&n)) {
             x.en_cours = false;
         }
-        self.finir_decision(cx, Err(e), out);
+        self.finir_decision(commun, cx, Err(e), out);
     }
 
-    fn finir_decision(&mut self, cx: &Cx, r: Result<(), Erreur>, out: &mut Vec<Action>) {
+    fn finir_decision(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        r: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
         let Some(d) = self.demandes.decision.take() else {
             return;
         };
@@ -564,16 +593,17 @@ impl Contacts {
             (Some(demande), resultat) => out.push(Action::Tranchee { demande, resultat }),
             (None, Ok(())) => {
                 let e = conversations::Evenement::Remplacee { ik: d.ik };
-                self.vers_conversations(cx, e, out);
-                self.fin_des_croisees(cx, out);
+                self.vers_conversations(commun, cx, e, out);
+                self.fin_des_croisees(commun, cx, out);
             }
-            (None, Err(e)) => return self.finir_releve(cx, Err(e), out),
+            (None, Err(e)) => return self.finir_releve(commun, cx, Err(e), out),
         }
-        self.decision_suivante(cx, out);
+        self.decision_suivante(commun, cx, out);
     }
 
     pub(super) fn coffre_decision(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         ecriture: u64,
         r: Result<(), Erreur>,
@@ -586,11 +616,11 @@ impl Contacts {
         d.pas = Pas::Appareil;
         let n = d.n;
         if let Err(e) = r {
-            return self.echouer(cx, e, out);
+            return self.echouer(commun, cx, e, out);
         }
         match self.garder_decision(n) {
-            Ok(m) => self.ranger(m, Suite::Decision, out),
-            Err(e) => self.echouer(cx, e, out),
+            Ok(m) => self.ranger(commun, m, Suite::Decision, out),
+            Err(e) => self.echouer(commun, cx, e, out),
         }
     }
 
@@ -646,37 +676,47 @@ impl Contacts {
 
     /// Décision gardée sur l'appareil : la demande quitte l'attente ; KeyPackages renouvelés
     /// publiés.
-    pub(super) fn decision_rangee(&mut self, cx: &Cx, ok: bool, out: &mut Vec<Action>) {
+    pub(super) fn decision_rangee(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        ok: bool,
+        out: &mut Vec<Action>,
+    ) {
         if !ok {
-            return self.echouer(cx, Erreur::Rangement, out);
+            return self.echouer(commun, cx, Erreur::Rangement, out);
         }
         let Some(d) = &mut self.demandes.decision else {
             return;
         };
         d.conversation = self.demandes.attente.remove(&d.n).map(|x| x.conversation);
         let Some(gardes) = d.gardes.take() else {
-            return self.apres_publication(cx, out);
+            return self.apres_publication(commun, cx, out);
         };
         let refs: Vec<&[u8]> = gardes.iter().map(Vec::as_slice).collect();
         if let Some(Err(e)) = self.moi().map(|moi| moi.garder_key_packages(&refs)) {
-            return self.finir_decision(cx, Err(Erreur::Moteur(e)), out);
+            return self.finir_decision(commun, cx, Err(Erreur::Moteur(e)), out);
         }
         let quoi = annuaire::poser_key_packages(&self.appareil.kps, 0);
-        let n = self.demander(quoi, out);
+        let n = commun.demander(quoi, out);
         self.set_pas(Pas::Publication(n));
     }
 
     /// Accepter ou bloquer : la conversation passe aux conversations, qui la rejoignent ou ferment
     /// sa boîte ; puis l'accusé de relève.
-    pub(super) fn apres_publication(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    pub(super) fn apres_publication(
+        &mut self,
+        commun: &mut Commun,
+        cx: &Cx,
+        out: &mut Vec<Action>,
+    ) {
         let Some(d) = &mut self.demandes.decision else {
             return;
         };
         let conversation = d.conversation.take();
         match (d.choix, conversation) {
             (choix @ (Choix::Accepter | Choix::Bloquer), Some(c)) => {
-                self.numero += 1;
-                let demande = INTERNE | self.numero;
+                let demande = INTERNE | commun.suivant();
                 self.set_pas(Pas::Rejoindre(demande));
                 let conversation = Box::new(c);
                 let e = match choix {
@@ -689,15 +729,16 @@ impl Contacts {
                         conversation,
                     },
                 };
-                self.vers_conversations(cx, e, out);
+                self.vers_conversations(commun, cx, e, out);
             }
-            _ => self.accuser(cx, out),
+            _ => self.accuser(commun, cx, out),
         }
     }
 
     /// Fin du `Rejoindre` d'une demande acceptée, du `BloquerDemande` d'une demande bloquée.
     pub(super) fn rejointe(
         &mut self,
+        commun: &mut Commun,
         cx: &Cx,
         demande: u64,
         r: Result<(), Erreur>,
@@ -709,21 +750,21 @@ impl Contacts {
         };
         match r {
             // Bloquée au coffre : c'est fait, même si sa boîte n'a pas pu être fermée.
-            Err(e) if d.choix != Choix::Bloquer => self.finir_decision(cx, Err(e), out),
-            _ => self.accuser(cx, out),
+            Err(e) if d.choix != Choix::Bloquer => self.finir_decision(commun, cx, Err(e), out),
+            _ => self.accuser(commun, cx, out),
         }
     }
 
-    fn accuser(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+    fn accuser(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         let Some(n) = self.demandes.decision.as_ref().map(|d| d.n) else {
             return;
         };
-        match self.boite() {
+        match boite(commun) {
             Ok((s, boite)) => {
-                let requete = self.demander(annuaire::acquitter(&boite, &s, &[n]), out);
+                let requete = commun.demander(annuaire::acquitter(&boite, &s, &[n]), out);
                 self.set_pas(Pas::Accuse(requete));
             }
-            Err(e) => self.finir_decision(cx, Err(e), out),
+            Err(e) => self.finir_decision(commun, cx, Err(e), out),
         }
     }
 

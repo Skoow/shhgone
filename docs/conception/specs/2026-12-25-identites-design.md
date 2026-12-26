@@ -226,13 +226,15 @@ compte. Un échec arrête tout et se rejoue. « Tout effacer » agit sur toutes 
   pourrait pas être tu. Appel entrant par PushKit : peut-être toujours affiché, à vérifier.
 
 ## 8. Moteur (`engine/messagerie`)
-Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons et une identité.
+Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de jetons et une identité.
 
-- **`App`** devient seule propriétaire du coffre privé, de la réserve de jetons et des listes de blocage.
-- **`Contacts`**, `Conversations` et `Transport` restent tels quels, **un jeu par identité** ; `Contacts` reçoit sa part du coffre
-  et rend des `Ecriture` qui nomment l'identité. Une écriture vers une identité disparue est refusée.
+- **`Contacts`** (une seule, dans `App`) tient ce que les identités partagent (`contacts/commun.rs`) : coffre privé, listes de
+  blocage comprises, réserve de jetons, clé de l'annuaire, jour du serveur, numéros des requêtes et écritures ; et les identités.
+  Prévu d'abord dans `App` même : là où il est, ni recopie du coffre ni actions de plus entre deux machines (étape 4).
+- **`Identite`** (dans `contacts.rs`) : annuaire, recherches, demandes et `Conversations`, **un jeu par identité**, comme
+  `Transport` ; à l'étape 5, ses `Ecriture` nomment l'identité. Une écriture vers une identité disparue est refusée.
 - **`Appels`** : un seul pour l'app (jamais de double appel) ; un correspondant se désigne par (identité, `IK`).
-- Chaque événement et action de l'app porte l'`id` de l'identité ; numéros de demande et de connexion propres à chacune.
+- Chaque événement et action de l'app porte l'`id` de l'identité ; numéros de connexion propres à chacune (étape 5).
 
 ## 9. Ce que le serveur voit (remplace la ligne « Identités » de DEC §11 ; un test par ligne)
 | Donnée | Le serveur voit | Il ne voit pas |
@@ -254,7 +256,8 @@ Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons 
 3. **Serveur, routes** (fait le 26 décembre) : jeton de sorte 3, les 4 routes, bancs de temps. Tests : fin à 1, 7, 30 et 430 jours ; un jeton par jour ; jeton rejoué ; pseudo pris
    sans dépense ; réponse perdue rejouée ; mauvais `s_boite` ; renouvellement sans jeton refusé ; **session envoyée sur
    ces routes : jamais lue**.
-4. **Moteur, sans changement visible** : coffre et réserve remontés dans `App`. Tous les tests existants passent.
+4. **Moteur, sans changement visible** (fait le 26 décembre) : coffre et réserve séparés de ce qui est propre à une identité (§8). Tous les
+   tests existants passent, sans une ligne changée.
 5. **Moteur, identités** : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
    valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
    MLS, boîtes), clés publiques du serveur à part ;

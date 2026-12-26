@@ -322,6 +322,8 @@ vecteurs communs avec le site pour l'instant : `web/` n'est pas touché par cett
 `src/contacts.rs` (`shhdrop_messagerie::contacts`), porté de `web/src/contacts/contacts.ts` (`ouvrirContacts`,
 `inscrireAnnuaire`). La machine `Contacts` **contient** celle des conversations : l'app ne parle plus qu'à elle
 (`Evenement::Conversations`, `Action::Conversations`). Même forme : `Contacts::traiter(&Cx, Evenement) -> Vec<Action>`.
+Depuis l'étape 4 des identités, `src/contacts/commun.rs` tient ce que les identités du compte partagent (coffre privé, réserve de
+jetons, clé de l'annuaire, jour du serveur, numéros) ; `Identite` tient le reste.
 
 - L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
   copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil
