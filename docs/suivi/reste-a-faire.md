@@ -30,9 +30,11 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
 384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
 
 **Ensuite, dans cet ordre**
-1. Moteur et serveur, décisions du 26 décembre : message protégé effacé en arrière-plan (D42-165) ; coches « Vu » coupables (D42-168) ;
-   « photo enregistrée » et « capture faite » (D42-166, D42-169) ; marque « jetable » (D42-170) ; alertes de consultation du trajet
-   (D42-171) ; moins de 18 ans hors de la recherche (D42-172) ; code à comparer (D42-164) ; clé de récupération jamais envoyée (D42-176).
+1. Décisions du 26 décembre. Codées dans le moteur des apps : message protégé effacé en arrière-plan (D42-165), coches « Vu »
+   coupables (D42-168), « photo enregistrée » et « capture faite » (D42-166, D42-169), clé de récupération jamais envoyée (D42-176).
+   Reste, chacune avec le morceau dont elle dépend : marque « jetable » (D42-170) avec les identités (§4, point 8) ; alertes de
+   consultation du trajet (D42-171) avec le branchement du trajet dans les messages ; code à comparer (D42-164) avec le changement de
+   téléphone (§4, point 5) ; moins de 18 ans hors de la recherche (D42-172) après la réponse du §7.
 2. Bannissement avec recours et 7 jours (D42-167) : serveur, page de connexion, test qui exige aujourd'hui l'absence de recours, textes légaux.
 3. Coder ce qui était prêt : étape 1 des identités (coffres), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir), revue de `go-jose`.
@@ -87,7 +89,7 @@ développement seulement : regarder avant d'effacer.
   `Achat.svelte` ; journal, 16 décembre au soir) ; conception du paiement à nettoyer.
 - Écarts DEC §14 à reporter dans MSG, section par section, au moment de coder.
 - MSG §7 à mettre à jour (« En ligne à… ») et format `demande-v1` à compléter (mot de 200 caractères) (journal, 22 décembre).
-- `docs/regles-projet.md` à mettre à jour quand les salons sont retirés et quand les délais du verrou sont tranchés (DEC §14, §7 ci-dessous).
+- `docs/regles-projet.md` à mettre à jour quand les salons sont retirés (DEC §14).
 - Mineurs reportés du lot du 16 décembre (`docs/suivi/2026-12-19-reprise.md`).
 - Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
   coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
@@ -116,7 +118,7 @@ développement seulement : regarder avant d'effacer.
    jetons anonymes ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
    rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
-8. Identités multiples : conçu (`2026-12-25-identites-design.md`), 6 choix à valider (§13) ; commencer par l'étape 1.
+8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; commencer par l'étape 1.
 9. Message protégé et question (DEC D42-130 à D42-133) : codés dans le moteur pour les discussions à deux ; reste les
    écrans et les groupes.
 10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
@@ -191,8 +193,10 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
-Le reste est tranché (§0). Aucune de ces questions ne bloque la suite.
+Le reste est tranché (§0). Seule la première bloque un morceau (D42-172).
 
+- Moins de 18 ans hors de la recherche : l'app n'a aujourd'hui aucun âge. Proposé : à la création, choisir « Moins de 18 ans » ou
+  « 18 ans ou plus » ; gardé dans le coffre chiffré, l'app s'inscrit alors « introuvable », le serveur n'apprend pas l'âge.
 - Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
 - 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?

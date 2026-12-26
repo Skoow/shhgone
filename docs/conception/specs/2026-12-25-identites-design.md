@@ -298,4 +298,5 @@ Aujourd'hui `Contacts` tient à la fois le coffre privé, la réserve de jetons 
 3. **Une création par jour, fixe ou jetable** (D42-140 ne parle que des jetables). Recommandé : oui.
 4. **Identités ajoutées : adresse IP toujours masquée en appel, « En ligne » coupé par défaut.** Recommandé : oui.
 5. **À la fin, le contact voit « Conversation terminée »**, sans savoir avant que l'identité était jetable. Recommandé : oui.
+   **Changé par D42-170** (26 décembre) : la personne en face voit une petite marque « jetable » ; les §4 et §6 sont à reprendre en codant.
 6. **Le nom de compte d'une identité ajoutée ne se change pas** : on en crée une autre. Recommandé : oui.

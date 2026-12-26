@@ -595,6 +595,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   toujours décidé par un humain.
 - **D42-168, coches « Vu »** (change D42-117) : affichées au départ, on peut les couper, dans les deux sens. L'effacement marche
   toujours. À écrire dans l'app : la fin d'un minuteur peut laisser deviner l'heure de lecture.
+  Codé le 26 décembre : réglage au coffre privé, la lecture part en `vu_discret` (l'app de l'autre efface sans montrer « Vu »).
 - **D42-169, captures d'écran sur Android** : permises pour les messages ordinaires, avec « Lina a fait une capture » dans la
   conversation ; toujours bloquées pour la vue unique et les messages protégés. Android ne prévient d'une capture que depuis la version
   14 : avant, elle est permise sans mention.
