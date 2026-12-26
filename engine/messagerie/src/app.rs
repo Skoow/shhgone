@@ -86,11 +86,13 @@ pub enum Evenement {
     /// l'app rend du micro et de WebRTC (`Media`, `Decrit`, `Candidat`, `Lien`) ; les autres
     /// sont refusés.
     Appels(appels::Evenement),
-    /// Refusés : `Recu`, `Donne`, `Heure`, `Oublier`.
+    /// Refusés : `Recu`, `Donne`, `Heure`, `ArrierePlan`, `Oublier`.
     Discussions(discussions::Evenement),
     /// L'heure d'un [`Action::Reveiller`] est passée, ou l'horloge du téléphone a changé.
     Heure,
     ReseauRevenu,
+    /// L'app n'est plus à l'écran (pas pour la fenêtre de Face ID) : les messages protégés ouverts
+    /// sont effacés.
     ArrierePlan,
     /// Le coffre privé est relu.
     PremierPlan,
@@ -253,7 +255,11 @@ impl App {
                 use discussions::Evenement as D;
                 let permis = !matches!(
                     e,
-                    D::Recu { .. } | D::Donne { .. } | D::Heure | D::Oublier { .. }
+                    D::Recu { .. }
+                        | D::Donne { .. }
+                        | D::Heure
+                        | D::ArrierePlan
+                        | D::Oublier { .. }
                 );
                 if permis {
                     self.aux_discussions(cx, e, &mut out);
@@ -273,7 +279,8 @@ impl App {
                 self.aux_contacts(cx, C::Conversations(V::ReseauRevenu), &mut out)
             }
             Evenement::ArrierePlan => {
-                self.aux_contacts(cx, C::Conversations(V::ArrierePlan), &mut out)
+                self.aux_discussions(cx, discussions::Evenement::ArrierePlan, &mut out);
+                self.aux_contacts(cx, C::Conversations(V::ArrierePlan), &mut out);
             }
             Evenement::PremierPlan => {
                 self.aux_contacts(cx, C::Conversations(V::PremierPlan), &mut out);

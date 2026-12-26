@@ -828,7 +828,8 @@ Correction du moteur seulement : au retour de l'autre par le point, ses messages
 (les envois en attente avant les récents). Le site a le même ordre (`web/src/messagerie/conversations.ts`), pas corrigé.
 
 L'app doit : donner `Heure` quand l'horloge du téléphone change (`PremierPlan` le fait aussi) ; donner `Quitter` en
-sortant d'une discussion ; effacer du téléphone une pièce que plus aucune ligne ne nomme ; ne pas faire `Ouvrir` avec
+sortant d'une discussion, `Evenement::ArrierePlan` quand elle n'est plus à l'écran (efface les messages protégés ouverts,
+D42-165 ; pas pour la fenêtre de Face ID) ; effacer du téléphone une pièce que plus aucune ligne ne nomme ; ne pas faire `Ouvrir` avec
 un code sur le fil de l'écran (Argon2id, 64 Mio).
 
 Limites :

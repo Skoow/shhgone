@@ -145,6 +145,8 @@ pub enum Evenement {
     Vus { ik: Ik, ids: Vec<Id> },
     /// Discussion quittée : ses messages protégés ouverts sont effacés.
     Quitter { ik: Ik },
+    /// App en arrière-plan : comme [`Evenement::Quitter`], pour toutes les discussions (D42-165).
+    ArrierePlan,
     /// « Nettoyer la discussion ».
     Nettoyer {
         demande: u64,
@@ -1040,6 +1042,9 @@ impl Discussions {
                 if let Some(d) = self.discussions.get_mut(&ik) {
                     d.quitter();
                 }
+            }
+            Evenement::ArrierePlan => {
+                self.discussions.values_mut().for_each(Discussion::quitter);
             }
             Evenement::Nettoyer {
                 demande,

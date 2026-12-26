@@ -16,7 +16,7 @@ use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
 use shhdrop_messagerie::profil::{self, Changement};
-use shhdrop_salon::{Contenu, Genre, Message};
+use shhdrop_salon::{Contenu, Genre, Graine, Message};
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
 
@@ -1467,4 +1467,52 @@ fn conversation_perdue_le_fil_reste() {
     m.ev(B, e);
     assert!(m.tels[B].recus(&ika).is_empty() && m.tels[B].fils.is_empty());
     assert_eq!(m.tels[A].m.discussions().unwrap().fil(&ikb).count(), 0);
+}
+
+/// D42-165 : en arrière-plan, un message protégé ouvert est effacé, vocal compris ; un fermé reste.
+#[test]
+fn protege_ouvert_efface_en_arriere_plan() {
+    let mut m = Monde::contacts_faits();
+    let ika = m.tels[A].ik();
+    let texte = |x: &str| Contenu::Texte {
+        x: Zeroizing::new(x.to_owned()),
+    };
+    let vocal = Contenu::Piece {
+        r: Graine::new([5; 32]),
+        piece: [6; 16],
+        palier: 16,
+        mime: "audio/ogg".into(),
+        taille: 9,
+    };
+    let [ferme, lu, ecoute] = [
+        (Genre::Texte, None, texte("fermé")),
+        (Genre::Texte, None, texte("lu")),
+        (Genre::Vocal, Some(90_000), vocal),
+    ]
+    .map(|(genre, duree_ms, contenu)| {
+        let quoi = Neuf::Protege {
+            genre,
+            duree_ms,
+            contenu,
+            code: None,
+            secours: "Message protégé".into(),
+        };
+        m.envoyer(A, B, quoi).unwrap().unwrap()
+    });
+    for id in [lu, ecoute] {
+        let demande = m.numero(B);
+        let e = discussions::Evenement::Ouvrir {
+            demande,
+            ik: ika,
+            id,
+            code: None,
+        };
+        m.ev(B, Evenement::Discussions(e));
+    }
+    assert_eq!(m.tels[B].contenus.len(), 2);
+    assert!(m.ligne(B, A, &lu).is_some() && m.ligne(B, A, &ecoute).is_some());
+
+    m.ev(B, Evenement::ArrierePlan);
+    assert!(m.ligne(B, A, &lu).is_none() && m.ligne(B, A, &ecoute).is_none());
+    assert!(m.ligne(B, A, &ferme).is_some());
 }
