@@ -24,7 +24,7 @@ site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatr
 repasser pour chaque nouvelle fonction).
 
 **Décisions du 26 décembre** : toutes les questions importantes ont leur réponse, dans
-`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-179). Étude des autres apps :
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-180). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
 **On attend le propriétaire** : le site. Base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
@@ -197,7 +197,7 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
-- Offre Confort : contenu, prix et renouvellement à trancher ; coûts et proposition dans
+- Offre Confort (4,50 € par mois, D42-180) : prix à l'année, jetables et voix, renouvellement à trancher ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.
 

@@ -1,7 +1,8 @@
 # Offre Confort : quoi vendre, à quel prix (26 décembre 2026)
 
 Demande du propriétaire : partir du vrai coût de l'app (disque, bande passante, puissance), des besoins présents et futurs, et en
-déduire le contenu et le prix. **Proposition, rien n'est changé** : le prix décidé reste 7,99 € et 59 € (D42-174).
+déduire le contenu et le prix. **Décidé le 26 décembre (D42-180)** : 4,50 € par
+mois ; thèmes et « Mes couleurs » dans l'abonnement. Le reste est une proposition (§5).
 
 ## 1. Ce que coûte une personne active
 
@@ -43,10 +44,12 @@ TVA de 20 % et commission de 15 % des magasins retirées (petites entreprises, �
 |---|---|---|---|---|
 | 7,99 € et 59 € | 5,66 € | 3,48 € | 77 abonnés | 875 abonnés |
 | 5,99 € et 49,99 € | 4,24 € | 2,95 € | 98 | 1 110 |
+| **4,50 € (décidé) et 39,99 € (proposé)** | 3,19 € | 2,36 € | 126 | 1 440 |
 | 4,99 € et 39,99 € | 3,53 € | 2,36 € | 119 | 1 360 |
 
 (moitié au mois, moitié à l'année.) Avec 2 % d'abonnés, ordre de grandeur courant pour une app gratuite, 1 000 abonnés demandent
-50 000 personnes actives. Repère : Telegram Premium est à 5,49 € par mois en France.
+50 000 personnes actives. Repères en France : Telegram Premium 5,49 € par mois ; Snapchat+ 3,99 € par
+mois et environ 46 € par an (relevés de tiers, qui varient de 3,99 à 4,59 €).
 
 À 7,99 € on serait 45 % plus cher que Telegram, pour une app que personne ne connaît encore. Mais à 4,99 € il faut 55 % d'abonnés
 en plus pour gagner autant. Baisser un prix se fait en un jour ; l'augmenter fâche ceux qui sont déjà là.
@@ -62,7 +65,10 @@ est, autant que possible, **donné par le serveur** (D42-178), sinon une app mod
 | Appels+ : partage d'écran en haute définition, fond flou ou en image | téléphone, relais en partie | quelques centimes | **Confort**, déjà décidé |
 | Envoyer plus tard, réponse d'absence | téléphone | nul | **Confort** |
 | Traduction sur le téléphone | téléphone | nul | **Confort** |
-| Thèmes « Mes couleurs », fonds, effets, réactions animées | téléphone | nul | **Confort**, avec 3 thèmes gratuits |
+| Thèmes, « Mes couleurs », fonds dessinés, effets, réactions et stickers animés | téléphone | nul | **Confort**, décidé ; 3 thèmes gratuits sur 12 (proposé) |
+| Profil animé, bannière, pseudo en couleur dans les discussions | téléphone, chiffré | presque nul | **Confort** ; la couleur du pseudo est nouvelle |
+| Belles icônes de l'app, sonneries et sons | téléphone | nul | **Confort**, nouveau ; l'icône discrète reste gratuite |
+| Un thème et un lot de stickers nouveaux chaque mois | téléphone | ton temps | **Confort**, nouveau : donne une raison de rester |
 | Dossiers et épingles illimités | téléphone | nul | **Confort**, avec 3 dossiers gratuits |
 | Badge « Soutien » | téléphone | nul | **Confort**, éteint au départ |
 | Pseudos jetables (2 au plus) | app, serveur pour 1 création par jour | nul | **Gratuit** : séparent les identités, donc protègent |
@@ -84,15 +90,18 @@ entreprises, à part. Jamais : publicité, données vendues, abonnement exigé d
 Le serveur sait qu'un pass est valable, jamais à quel compte il appartient : ces avantages doivent passer par des jetons anonymes.
 Limite honnête : un 4e changement de pseudo dans l'année montre au serveur que ce compte est abonné.
 
-## 4. Proposition
+## 4. Offre
 
-- **5,99 € par mois ou 49,99 € par an** : proche de Telegram, sans se brader. Un mois d'essai offert à la sortie.
-- Contenu : les sept lignes « Confort » du §3.
+- **4,50 € par mois** (décidé). Proposé : 39,99 € par an, un mois d'essai à la sortie.
+- Contenu : les lignes « Confort » du §3. Ce que les autres voient (profil, couleur du pseudo, stickers) donne le plus envie de s'abonner,
+  et l'autre les voit sans payer.
+- Refusé, même si Snapchat+ vend de telles choses : voir qui a regardé un profil ou relu un message, meilleur ami, lire sans que l'autre le sache.
+  Ce serait vendre la vie privée de l'autre.
 - Prix revu après six mois, sur trois mesures : actifs, abonnés, départs.
 
 ## 5. À trancher
 
-1. Prix : 5,99 € et 49,99 €, ou garder 7,99 € et 59 € ?
+1. Prix à l'année : 39,99 € proposé (26 % de moins que douze mois).
 2. Pseudos jetables et changer sa voix : mis dans l'abonnement le 14 décembre, proposés gratuits, car ils protègent (D42-174).
-3. Renouvellement : « sans renouvellement automatique » (14 décembre) ou « abonnement » (D42-174) ? Proposé : renouvellement
-   automatique dans les apps, arrêtable en deux gestes chez Apple et Google, qui préviennent avant.
+3. Renouvellement : « sans renouvellement automatique » (14 décembre) ou « abonnement » (D42-174) ? Proposé : automatique dans les apps,
+   arrêtable en deux gestes chez Apple et Google.
