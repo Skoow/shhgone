@@ -181,6 +181,10 @@ d'exemple.
   ligne, ne pas déranger) ; touché, ou quand le mode change, une petite info-bulle le nomme. Glisser la carte de droite à gauche (ou appui
   long) découvre « Hors ligne » et « Supprimer » ; le profil principal n'a que « Ne pas déranger ». À la première ouverture, une carte bouge un peu pour montrer
   le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
+- 27 décembre (question du propriétaire : montrer « jetable », le temps et les non-lus sans charger) : un seul signe, le tour orange de la
+  photo, à la place de l'étiquette au sablier, qui se confondait avec le temps des messages. Chez moi, le tour se vide, la pastille reste
+  dessus et le temps est écrit sous le nom. Chez l'autre, le tour est en pointillé et ne se vide pas : la date de fin n'est jamais dite ;
+  le mot est écrit une fois, dans la demande avant d'accepter et sous le nom dans la conversation.
 - 24 décembre (décisions du propriétaire) : la première identité n'a pas « hors ligne » mais « Ne pas déranger » (1 heure, 8 heures, ou
   jusqu'à l'arrêt) : les messages arrivent sans bruit, les alertes graves passent. Plus de blocage d'un jour après la suppression
   d'une jetable.
