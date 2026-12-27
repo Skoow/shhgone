@@ -176,9 +176,11 @@ d'exemple.
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
 - 24 décembre (décision du propriétaire) : photo « Prise à l'instant », marque verte sous l'image, dans la bulle (Club photo).
-- 27 décembre (demande du propriétaire, après trois dispositions comparées) : « Mes identités » en cartes compactes, tout écrit sous le nom
-  (nom de compte, puis type ou temps restant, puis « Hors ligne »), la lune et la corbeille directement sur la carte, pas de « ··· ».
-  2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
+- 27 décembre (demandes du propriétaire, après trois dispositions puis cinq gestes comparés) : « Mes identités » en cartes compactes, sans
+  bouton visible. Sous le nom : le nom de compte, puis le type ou le temps restant. Sur la ligne du nom, le logo du mode (en ligne, hors
+  ligne, ne pas déranger) ; touché, ou quand le mode change, il s'écrit en toutes lettres. Glisser la carte de droite à gauche (ou appui
+  long) découvre « Hors ligne » et « Supprimer » ; le profil principal n'a que « Ne pas déranger ». À la première ouverture, une carte bouge un peu pour montrer
+  le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
 - 24 décembre (décisions du propriétaire) : la première identité n'a pas « hors ligne » mais « Ne pas déranger » (1 heure, 8 heures, ou
   jusqu'à l'arrêt) : les messages arrivent sans bruit, les alertes graves passent. Plus de blocage d'un jour après la suppression
   d'une jetable.
