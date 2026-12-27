@@ -65,3 +65,5 @@
 .app .appel .reduit.reduit{background:#ffffff24!important;color:#fff!important;box-shadow:none!important}
 .heurev{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:15px;opacity:.8}.heurev .ic{width:15px;height:15px}.anonyme{display:grid;place-items:center;background:#ffffff1f;color:#fff}.anonyme .ic{width:42%;height:42%}
 .app .appel h1 .verif:not(.officiel){color:#4FD69B!important}
+/* Bulle reçue de couleur : les boutons qu'elle contient s'inversent, pour rester lisibles. */
+.app.crec .b:not(.moi,.prot,.repond) .dansb.dansb:not(.fait){background:var(--rect)!important;color:var(--rec)!important}.app.crec .b:not(.moi,.prot,.repond) .voc>[data-a=ecoute]{background:var(--rect)!important;color:var(--rec)!important}
