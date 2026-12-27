@@ -481,6 +481,10 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   pour relancer. Dès que le téléphone annonce le retour du réseau, tout part, dans l'ordre. Chaque relance garde le même identifiant
   de message : le serveur et l'autre téléphone ne le comptent qu'une fois. Le temps avant effacement ne part qu'une fois le message
   lu. Limite : app fermée, iPhone ne garantit pas une relance ; elle se fait alors à la prochaine ouverture.
+- **Document reçu** (décision du propriétaire, 27 décembre 2026) : l'expéditeur choisit, comme pour une photo. Envoi classique :
+  « Télécharger » l'enregistre dans les fichiers du téléphone, et l'autre le voit (comme D42-166). Une seule vue : « Ouvrir » seulement,
+  dans l'app, sans copie, partage ni impression, puis effacé des deux côtés en fermant. Limite : une copie enregistrée ne s'efface plus avec
+  le message et n'est plus protégée par l'app ; et rien n'empêche de photographier l'écran avec un autre appareil.
 - **Message épinglé** (décision du propriétaire, 27 décembre 2026) : le bandeau est vu des deux. Glissé vers le haut, il est masqué ;
   vers la droite, il est retiré. Qui a mis l'épingle agit pour les deux ; l'autre, de son côté seulement, et rien ne prévient le premier.
   Une épingle masquée, ou retirée de son côté, se retrouve dans la fiche, « Épinglés », jusqu'à la fin de son temps. L'ordre de masquer

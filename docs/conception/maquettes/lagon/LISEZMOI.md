@@ -193,6 +193,8 @@ d'exemple.
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
+- 27 décembre (demandes du propriétaire) : appel sans réponse, « Rappeler », « Répondeur », « Raccrocher ». Document : le pourcentage dans le
+  rond ; envoi classique, « Télécharger » l'enregistre sur le téléphone ; une seule vue, « Ouvrir » seulement, effacé en fermant.
 - 27 décembre (demandes du propriétaire) : sans réseau, le message envoyé reste dans la discussion, son état dans la bulle ; il se relance
   seul 5 fois au plus (toutes les 30 s dans l'app, 6 s ici), puis un point rouge attend qu'on le touche ; au retour du réseau, tout part.
   Épingle : vue des deux ; vers le haut elle se masque, vers la droite elle se retire, pour les deux si c'est la mienne, pour moi seul sinon ;
