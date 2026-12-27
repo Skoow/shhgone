@@ -129,7 +129,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .fil .b.plie{transition:height var(--t3) var(--vite),margin var(--t3);margin-top:-6px}
 .saisie{display:flex;align-items:center;gap:4px;margin:0 10px 20px;padding:5px;background:var(--carte);border-radius:28px;box-shadow:none}
 .saisie .champ{flex:1;display:flex;align-items:center;min-width:0}
-.saisie input{flex:1;min-width:0;height:46px;outline:0;font-size:16.5px;user-select:text;-webkit-user-select:text}.saisie input::placeholder{color:var(--gris);opacity:1}
+
 .saisie .rond{color:var(--action);width:46px;height:46px}.saisie .fort{background:linear-gradient(150deg,var(--moi1),var(--moi2));color:var(--sbt)}
 
 /* feuilles */
@@ -469,7 +469,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .zcarte .minicarte{height:170px;margin:0 0 14px;border-radius:22px}.zcarte .pin{left:66%;top:62%}.zcarte .pin.autre{left:32%;top:38%}.zcarte .pin .av{--t:38px}.ou{position:absolute;left:10px;bottom:10px;padding:7px 13px;border-radius:16px;background:var(--carte);font-size:14px;font-weight:600}
 .joue1 .onde{color:var(--vif);-webkit-mask:linear-gradient(90deg,#0000 calc(var(--av)*100% - 12%),#000 calc(var(--av)*100% + 2%));mask:linear-gradient(90deg,#0000 calc(var(--av)*100% - 12%),#000 calc(var(--av)*100% + 2%))}.joue1 .onde svg:first-child{opacity:1}.ens .av.direct{box-shadow:none;overflow:hidden}
 @keyframes puls{to{opacity:.3}}
-.saisie{gap:7px}.barre{height:50px;border-radius:25px;padding:0 16px}.barre.piste{padding:4px}.saisie>.rond{width:50px;height:50px}.saisie:has(input:not(:placeholder-shown)) [data-a=photo]{display:none}.leve{right:13px;bottom:60px}
+.saisie{gap:7px}.barre{height:50px;border-radius:25px;padding:0 16px}.barre.piste{padding:4px}.saisie>.rond{width:50px;height:50px}.leve{right:13px;bottom:60px}
 .joue1 time{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--gris)}.joue1 .onde{flex:1}
 
 /* finitions : ce que l'appareil dessine garde les couleurs du thème */

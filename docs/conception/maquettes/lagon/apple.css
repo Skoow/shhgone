@@ -19,17 +19,17 @@
 .app .plus{background:var(--action)!important;color:var(--sur)!important;box-shadow:0 6px 18px #0000002e!important}
 /* Barre du bas : verre clair, icône pleine et colorée pour l'onglet ouvert. */
 .app .onglets{background:color-mix(in srgb,var(--carte) 80%,transparent)!important;box-shadow:0 4px 24px #0000001f,inset 0 0 0 .5px #0000000f!important}.app .onglets button{font-size:10.5px;letter-spacing:0}.app .onglets{padding:6px 8px}.app .goutte{left:4px;width:calc((100% - 16px)/var(--n,4) + 8px);transform:translateX(calc(var(--k,0)*(100% - 8px)));top:4px;bottom:4px;border-radius:30px;background:var(--creux)!important;box-shadow:none!important}.app .onglets [aria-current]{color:var(--action)}
-/* Bulles : reçues, un voile très clair de la couleur du thème ; envoyées, unies. Les couleurs choisies par la personne passent avant. L'heure sans contour, sauf le temps qui reste. */
-.app:not(.crec) .b:not(.moi,.photo,.prot,.repond) .peau{--carte:color-mix(in oklab,var(--action) 9%,#fff);background:var(--carte)}.nuit .app:not(.crec) .b:not(.moi,.photo,.prot,.repond) .peau{--carte:color-mix(in oklab,var(--action) 17%,#141518)}
+/* Bulles : reçues, une teinte douce à part de celle des boutons ; envoyées, unies. Les couleurs choisies par la personne passent avant. L'heure sans contour, sauf le temps qui reste. */
+:root{--recue:#ECEAFB}:root.nuit{--recue:#2A2740}
+.app:not(.crec) .b:not(.moi,.photo,.prot,.repond) .peau{--carte:var(--recue);background:var(--carte)}
 .app .b.moi:not(.prot) .peau{background:var(--bu1)}
 .app .b:not(.photo) .pied>span{box-shadow:none}
 .app .saisie{background:none}.app .saisie .barre.barre{background:var(--creux)!important;box-shadow:none!important}.app .saisie .rond:not(.fort){background:var(--creux)!important;box-shadow:none!important;color:var(--encre)!important}
 .app .saisie .fort{background:var(--action)!important;color:var(--sur)!important;box-shadow:none!important}
 .app .dansb.dansb{background:var(--carte)!important;box-shadow:none!important;color:var(--action)!important}
-/* Réglages : titres petits et légers, icônes dans une pastille de couleur. */
+/* Réglages : titres petits et légers, icônes noires sur une pastille grise ; le rouge est gardé à ce qui efface ou supprime, et le texte reste noir. */
 .app .titreg{font-size:14px;font-weight:500}.app .gr>*{min-height:52px;padding-block:9px}.app .gr>*+*{border:0;position:relative}.app .gr>*+*::before{content:"";position:absolute;top:0;left:60px;right:0;height:1px;background:var(--trait)}
-.app .gr>*>.ic:first-child{box-sizing:border-box;width:31px;height:31px;padding:6px;border-radius:9px;color:#fff;background:var(--pi,#7B7F8A)}.app .gr .danger>.ic:first-child,.app .gr .d>.ic:first-child{--pi:#D93850}
-.app .gr>*:nth-child(1){--pi:#2D6BE8}.app .gr>*:nth-child(2){--pi:#D9483B}.app .gr>*:nth-child(3){--pi:#2E9E5B}.app .gr>*:nth-child(4){--pi:#8A56D8}
+.app .gr>*>.ic:first-child{box-sizing:border-box;width:31px;height:31px;padding:6px;border-radius:9px;color:var(--encre);background:var(--creux)}.app .gr>.d.d{color:var(--encre)}.app .gr>.d.d>.ic:first-child{color:#fff;background:#D93850}
 .app .feuille{background:var(--fond)}
 
 .app[data-ecran=contacts] .defile:not(.trouve *) .liste .li.li.li.li:first-of-type{border-radius:24px 24px 0 0!important}.app[data-ecran=contacts] .defile:not(.trouve *) .liste .li.li.li.li:last-of-type{border-radius:0 0 24px 24px!important}
@@ -43,4 +43,25 @@
 .app .ids .idr{background:var(--carte);box-shadow:none}.app .feuille:has(.ids){background:#F2F2F6}.nuit .app .feuille:has(.ids){background:#0d0d0f}.app .ids .idr[aria-current=true]{box-shadow:inset 0 0 0 2px var(--action)}
 /* Thèmes : la vignette montre ce qu'on aura vraiment. */
 .app .vi{background-image:none!important;background-color:#fff}.nuit .app .vi{background-color:#000;box-shadow:inset 0 0 0 1px var(--trait)}.app .vi::before,.app .vi::after{display:none}
-.app .vi i{top:16%;background:color-mix(in oklab,var(--action) 11%,#fff)}.nuit .app .vi i{background:color-mix(in oklab,var(--action) 22%,#141518)}.app .vi i:nth-of-type(2){top:36%;background:var(--moi1)}.app .vi i:nth-of-type(3){top:56%}
+.app .vi i{top:16%;background:var(--recue)}.app .vi i:nth-of-type(2){top:36%;background:var(--moi1)}.app .vi i:nth-of-type(3){top:56%}
+/* Discussion non lue : un contour fin et arrondi, à la couleur du thème, posé un peu en retrait des bords. */
+.app:not([data-ecran=contacts]) .defile:not(.trouve *) .liste .li.li.li.nl{width:calc(100% - 16px)!important;margin:3px 8px!important;padding:8px 12px!important;border-radius:22px!important;background:color-mix(in srgb,var(--action) 4%,var(--fond))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--action) 45%,var(--fond))!important}
+.app .defile .liste .li.li.li.nl::before,.app .defile .liste .li.li.li.nl+.li::before{display:none}
+/* Épingle : une pastille à cheval sur l'angle du haut, côté centre de l'écran, loin de l'heure et du temps qui reste. */
+.app .b:has(>.epi){margin-top:10px}.app .b>.epi.epi{position:absolute;z-index:2;top:-10px;right:-8px;width:26px;height:26px;margin:0;color:var(--epingle)!important;background:var(--fond);box-shadow:0 1px 5px #00000026}.app .b.moi>.epi.epi{right:auto;left:-8px}.app .b>.epi .ic{width:13px!important;height:13px!important}
+/* Signes : bouclier vert, vérifié par moi ; sceau bleu au S de Shhgone, compte officiel, le même bleu dans tous les thèmes. */
+.app .ic.verif.officiel,.app .ligne .vert.off{color:#1668E3!important}.nuit .app .ic.verif.officiel,.nuit .app .ligne .vert.off{color:#6FB0FF!important}.verif.officiel .s path{stroke:var(--fond)}.verif.officiel .s circle{fill:var(--fond)}.app .ic.verif.perdu{background:none!important}
+/* Champ du message : il grandit avec le texte. */
+.app .saisie{align-items:flex-end}.app .saisie .barre:not(.piste){height:auto;min-height:50px;padding:10px 16px}.saisie textarea{display:block;flex:1;min-width:0;height:30px;padding:4px 0;border:0;outline:0;resize:none;background:none;color:inherit;font:inherit;font-size:16.5px;line-height:22px;scrollbar-width:none;caret-color:var(--action);user-select:text;-webkit-user-select:text}.saisie textarea::placeholder{color:var(--gris);opacity:1}.saisie:has(textarea:not(:placeholder-shown)) [data-a=photo]{display:none}
+.app .conv .fil{padding-bottom:calc(88px + var(--gi,0px))}
+/* Ajout d'un contact depuis une discussion : la coche se dessine à la place du bouton, puis la carte s'en va. */
+.app .dansb.fait{display:flex;align-items:center;justify-content:center;gap:6px;padding:0;font-size:14.5px;color:#178A5B!important;opacity:1}.dansb.fait :is(.ic,span){flex:none;margin:0}.nuit .app .dansb.fait{color:#4FD69B!important}.dansb.fait .ic{width:20px;height:20px;animation:coche .45s cubic-bezier(.3,1.5,.5,1) both}.dansb.fait span{animation:app var(--t3) .1s both}@keyframes coche{from{scale:0;rotate:-35deg}}
+/* « Aide » : rouge plein, écrit en blanc. */
+.app .sos.sos:not(.envoye){background:#D42C47!important;color:#fff!important;box-shadow:none!important}
+/* Appel entrant : plein écran, ou petite fenêtre posée en haut. */
+.popa{position:absolute;z-index:23;top:max(52px,env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:30px;background:#1B1C21;color:#fff;box-shadow:0 14px 40px #0000004d;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:left}.popa .av{--t:48px}.popa .qui2>span:not(.av){display:grid}.popa b{display:flex;align-items:center;gap:5px;font-size:17px}.popa b .ic{width:17px;height:17px;color:#4FD69B!important}.popa small{font-size:14px;color:#B9BBC6}
+.app .popa .rond.rond{flex:none;width:48px;height:48px;color:#fff!important;box-shadow:none!important}.app .popa .non.non{background:#D42C47!important}.app .popa .oui2.oui2{background:#1F9D57!important}
+.app .duo.touches .ok span{background:#1F9D57!important;color:#fff!important;box-shadow:none!important}.app .duo.touches .ko span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}
+.app .appel .reduit.reduit{background:#ffffff24!important;color:#fff!important;box-shadow:none!important}
+.heurev{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:15px;opacity:.8}.heurev .ic{width:15px;height:15px}.anonyme{display:grid;place-items:center;background:#ffffff1f;color:#fff}.anonyme .ic{width:42%;height:42%}
+.app .appel h1 .verif:not(.officiel){color:#4FD69B!important}

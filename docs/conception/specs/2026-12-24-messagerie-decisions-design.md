@@ -144,6 +144,10 @@ tranche »), à confirmer :
   personne l'agrandit ; les autres restent en colonne, qui se range le long du bord le plus proche et se cache par un
   bouton (une caméra dans un œil). Quand celui qui a lancé l'appel part, les autres continuent ; « Rejoindre » reste
   affiché ; deux notes annoncent une arrivée. La barre du bas se replie ; repliée, elle n'a pas de bouton Raccrocher.
+- Appel entrant (décision du propriétaire, 27 décembre 2026) : plein écran par défaut, ou petite fenêtre en haut de l'écran
+  (réglage « Quand on m'appelle ») ; téléphone verrouillé : plein écran, sans le nom si « Nom dans les notifications » est
+  éteint. Limite : sur iPhone, verrouillé ou dans une autre app, c'est l'écran d'appel d'Apple (CallKit) qui s'affiche, et le
+  choix entre bandeau et plein écran est celui des réglages de l'iPhone. Android : notification d'appel en plein écran.
 - Appel manqué : ligne en rouge, appels rangés par jour. Avis à partir de 180 appels par jour.
 
 ## 6. Identités
@@ -418,7 +422,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   qu'on a envoyés ; supprime toutes ses conversations sur ce téléphone ; quitte tous ses groupes. Le compte et les contacts
   restent. Ce que les autres ont écrit reste chez eux. Place : Réglages, Compte, avec une confirmation. Limites : celles du
   §12, effacement chez l'autre ; un téléphone éteint n'efface qu'une fois rallumé et connecté.
-  **Raccourci dans l'app** (validé le 25 décembre, assoupli le même jour) : appuis rapides sur le bouton appareil photo,
+  **Raccourci dans l'app** (validé le 25 décembre ; décision du propriétaire du 27 décembre : le même geste sur iPhone et
+  Android, à la place du bouton appareil photo ; à prouver sur iPhone, app ouverte) : appuis rapides sur « volume bas »,
   éteint par défaut, activé dans Réglages, puis la même question « Annuler » ou « Confirmer ». À partir de cinq appuis rapprochés ; les
   suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
   **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :

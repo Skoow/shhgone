@@ -183,9 +183,16 @@ d'exemple.
   le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
 - 27 décembre (choix du propriétaire : « tout Apple », parmi trois apparences) : `apple.css`, chargé après `style.css`. Fond blanc ou gris
   neutre, une seule couleur vive, celle du thème, gardée pour les actions ; listes séparées d'un filet au lieu d'une carte par ligne ;
-  boutons pleins sans contour ; bulles reçues dans un voile très clair du thème ; une discussion non lue se voit au texte et à la pastille.
+  boutons pleins sans contour ; bulles reçues dans un voile très clair du thème ; 
   « Dessins en fond » est éteint au départ. Barre du bas : libellés plus petits, le repère de l'onglet ouvert prend toute sa place.
   Carte (onglet et bouton des Contacts) : seulement si une position est partagée.
+- 27 décembre (retours du propriétaire sur « tout Apple ») : icônes des réglages noires sur gris, rouge seulement pour « Tout effacer » et
+  « Supprimer mon compte », texte noir ; bulles reçues lavande (proposées aussi : sable, sauge, blanc cerclé) ; discussion non lue de
+  nouveau entourée, d'un trait fin ; épingle sur l'angle du haut de la bulle ; bouclier vert « vérifié par moi », sceau bleu au S de
+  Shhgone « compte officiel » (le même bleu dans tous les thèmes) ; champ du message qui grandit jusqu'à cinq lignes ; après « Ajouter »,
+  une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
+  Appel entrant : plein écran ou petite fenêtre en haut (Notifications, « Quand on m'appelle »), toujours plein écran téléphone
+  verrouillé, sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
 - 27 décembre (demande du propriétaire) : une photo ou une vidéo ouverte est toujours au milieu de l'écran, entière, même en hauteur ou avec
   un mot dessous. La pastille des réglages compte les messages non lus des autres identités, jamais les demandes de contact.
 - 27 décembre (demande du propriétaire : l'app iPhone d'après la compétence « apple-design », `.claude/skills/apple-design/`) :
