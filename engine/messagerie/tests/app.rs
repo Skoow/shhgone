@@ -8,7 +8,7 @@ use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Ouverture};
-use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Son};
+use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{
     self, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
 };
@@ -32,6 +32,7 @@ const CANDIDAT: &str = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host
 
 /// Coffre du compte chez le faux serveur : numéro et JSON en clair (le chiffrement est le
 /// travail de l'app).
+type Id = coffres::IdIdentite;
 type CoffreServeur = (u64, Vec<u8>);
 
 struct Pc {
@@ -43,7 +44,25 @@ struct Pc {
     fermee: bool,
 }
 
+/// Correspondant de la première identité.
+fn qui(ik: Ik) -> Qui {
+    Qui { identite: None, ik }
+}
+
+/// Ce que l'app garde d'une identité ajoutée ; échangé avec les mêmes champs de [`Tel`] le temps
+/// d'une action à son nom.
+#[derive(Default)]
+struct Ajout {
+    numero: usize,
+    etat: Option<Vec<u8>>,
+    disque: BTreeMap<[u8; 16], (u64, Vec<u8>)>,
+    fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    connexion: Option<u64>,
+}
+
 struct Tel {
+    ajouts: BTreeMap<Id, Ajout>,
+    identites: BTreeMap<u64, Result<Id, contacts::Erreur>>,
     numero: usize,
     pseudo: &'static str,
     m: App,
@@ -89,6 +108,16 @@ struct Tel {
     pcs: Vec<Pc>,
 }
 
+impl Ajout {
+    fn echanger(&mut self, t: &mut Tel) {
+        std::mem::swap(&mut self.numero, &mut t.numero);
+        std::mem::swap(&mut self.etat, &mut t.etat);
+        std::mem::swap(&mut self.disque, &mut t.disque);
+        std::mem::swap(&mut self.fils, &mut t.fils);
+        std::mem::swap(&mut self.connexion, &mut t.connexion);
+    }
+}
+
 impl Tel {
     fn profil_neuf(pseudo: &str) -> Profil {
         Profil {
@@ -115,8 +144,11 @@ impl Tel {
             discussions: Vec::new(),
             hote: HOTE.to_owned(),
             jetons: None,
+            departs: Vec::new(),
         };
         Self {
+            ajouts: BTreeMap::new(),
+            identites: BTreeMap::new(),
             numero,
             pseudo,
             m: App::nouvelle(o),
@@ -183,6 +215,7 @@ impl Tel {
             discussions: self.fils.iter().map(fil).collect(),
             hote: HOTE.to_owned(),
             jetons: self.jetons.clone().map(Zeroizing::new),
+            departs: Vec::new(),
         };
         Self {
             m: App::nouvelle(o),
@@ -282,6 +315,12 @@ impl Tel {
                 None => return,
             },
             Action::Appels(a) => return self.appels(a),
+            Action::DiscussionsDe { id, action } => {
+                match self.au_nom(id, |x| x.discussions(action)) {
+                    Some(evenement) => Evenement::DiscussionsDe { id, evenement },
+                    None => return,
+                }
+            }
             Action::Discussions(a) => match self.discussions(a) {
                 Some(e) => Evenement::Discussions(e),
                 None => return,
@@ -290,11 +329,41 @@ impl Tel {
         self.file.push_back(e);
     }
 
+    fn au_nom<T>(&mut self, id: Id, f: impl FnOnce(&mut Self) -> T) -> T {
+        let numero = 100 * (self.numero + 1) + self.ajouts.len();
+        let neuf = Ajout {
+            numero,
+            ..Ajout::default()
+        };
+        let mut x = self.ajouts.remove(&id).unwrap_or(neuf);
+        x.echanger(self);
+        let r = f(self);
+        x.echanger(self);
+        self.ajouts.insert(id, x);
+        r
+    }
+
     fn contacts(&mut self, srv: &mut Serveur, a: contacts::Action) -> Option<contacts::Evenement> {
         use coffres::Action as K;
         use contacts::{Action as C, Evenement as E};
         Some(match a {
-            C::Identite { .. } | C::De { .. } | C::Depart { .. } => panic!("identité ajoutée"),
+            C::Identite { demande, resultat } => {
+                self.identites.insert(demande, resultat);
+                return None;
+            }
+            C::De { id, action } => {
+                let e = self.au_nom(id, |x| x.contacts(srv, *action))?;
+                let evenement = Box::new(e);
+                E::De { id, evenement }
+            }
+            // D'un bloc ; la note n'est pas relue dans ces essais.
+            C::Depart { ecriture, .. } => {
+                self.etat = None;
+                self.disque.clear();
+                self.fils.clear();
+                let ok = true;
+                E::DepartRange { ecriture, ok }
+            }
             C::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
             C::Requete { requete, quoi } => {
                 let route = match quoi.route.strip_prefix("requests/") {
@@ -493,15 +562,15 @@ impl Tel {
                 assert!(self.micros.contains(&essai) && !self.laches.contains(&essai));
                 return self.laches.push(essai);
             }
-            P::Paire { ik, paire, quoi } => {
+            P::Paire { qui, paire, quoi } => {
                 let decrit = |sorte| E::Decrit {
-                    ik,
+                    qui,
                     paire,
                     sorte,
                     sdp: SDP.to_owned(),
                 };
                 let candidat = E::Candidat {
-                    ik,
+                    qui,
                     paire,
                     candidat: appels::Candidat {
                         candidat: CANDIDAT.to_owned(),
@@ -553,7 +622,7 @@ impl Tel {
                 candidat
             }
             P::Sonnerie(s) => return self.sons.push(s),
-            P::Manque { ik, .. } => return self.manques.push(ik),
+            P::Manque { qui, .. } => return self.manques.push(qui.ik),
             P::Change { .. } => return,
         };
         self.file.push_back(Evenement::Appels(e));
@@ -611,6 +680,23 @@ impl Monde {
                     for (_, octets) in pour_moi {
                         let e = conversations::Evenement::Recu { connexion, octets };
                         let e = contacts::Evenement::Conversations(e);
+                        self.tels[i].file.push_back(Evenement::Contacts(e));
+                    }
+                }
+                let ids: Vec<Id> = self.tels[i].ajouts.keys().copied().collect();
+                for id in ids {
+                    let x = &self.tels[i].ajouts[&id];
+                    let (Some(connexion), numero) = (x.connexion, x.numero) else {
+                        continue;
+                    };
+                    let l = std::mem::take(&mut self.srv.courrier);
+                    for (n, octets) in l {
+                        if n != numero {
+                            self.srv.courrier.push((n, octets));
+                            continue;
+                        }
+                        let e = conversations::Evenement::Recu { connexion, octets };
+                        let e = de(id, contacts::Evenement::Conversations(e));
                         self.tels[i].file.push_back(Evenement::Contacts(e));
                     }
                 }
@@ -753,7 +839,7 @@ impl Monde {
             i,
             appels::Evenement::Appeler {
                 demande,
-                ik,
+                qui: qui(ik),
                 video: false,
                 masquer: false,
             },
@@ -764,16 +850,17 @@ impl Monde {
     fn decrocher(&mut self, i: usize, j: usize) {
         let ik = self.tels[j].ik();
         let masquer = false;
-        self.appels(i, appels::Evenement::Decrocher { ik, masquer });
+        let qui = qui(ik);
+        self.appels(i, appels::Evenement::Decrocher { qui, masquer });
     }
 
     fn raccrocher(&mut self, i: usize, j: usize) {
         let ik = self.tels[j].ik();
-        self.appels(i, appels::Evenement::Raccrocher { ik });
+        self.appels(i, appels::Evenement::Raccrocher { qui: qui(ik) });
     }
 
     fn etat(&self, i: usize, j: usize) -> Etat {
-        let v = self.tels[i].m.appel(&self.tels[j].ik(), self.t);
+        let v = self.tels[i].m.appel(&qui(self.tels[j].ik()), self.t);
         v.map_or(Etat::Aucun, |v| v.etat)
     }
 
@@ -812,7 +899,8 @@ impl Monde {
         for (i, j) in [(A, B), (B, A)] {
             let (ik, paire) = (m.tels[j].ik(), m.tels[i].pc().n);
             let etat = EtatLien::Lie;
-            m.appels(i, appels::Evenement::Lien { ik, paire, etat });
+            let qui = qui(ik);
+            m.appels(i, appels::Evenement::Lien { qui, paire, etat });
         }
         m
     }
@@ -951,7 +1039,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     assert_eq!(m.appeler(B, A), Ok(()));
     m.avancer(appels::SONNERIE_MS);
     assert_eq!(m.tels[A].manques, [ikb]);
-    let b = m.tels[B].m.appel(&ika, m.t).unwrap();
+    let b = m.tels[B].m.appel(&qui(ika), m.t).unwrap();
     assert_eq!(
         (b.etat, b.issue),
         (Etat::Aucun, Some(appels::Issue::Absent))
@@ -966,7 +1054,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     let bloquer = m.bloquer(A, B);
     let demande = m.tels[A].demande;
     let actions = m.brut(A, bloquer);
-    assert!(m.tels[A].m.appel(&ikb, m.t).is_none());
+    assert!(m.tels[A].m.appel(&qui(ikb), m.t).is_none());
     let ferme = |a: &Action| matches!(a, Action::Appels(appels::Action::Paire { quoi, .. }) if matches!(quoi, Paire::Fermer));
     let lache = |a: &Action| matches!(a, Action::Appels(appels::Action::Lacher { .. }));
     assert!(actions.iter().any(ferme) && actions.iter().any(lache));
@@ -986,7 +1074,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     let p = m.tels[B].prive();
     assert_eq!(p.bloque_par, [ika]);
     assert!(p.premiere.conversations.is_empty() && m.tels[B].disque.is_empty());
-    assert!(m.tels[B].m.appel(&ika, m.t).is_none());
+    assert!(m.tels[B].m.appel(&qui(ika), m.t).is_none());
     assert!(m.tels[B].terminees.is_empty());
     for i in [A, B] {
         let x = &m.tels[i];
@@ -1005,7 +1093,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     }
     assert_eq!(m.appeler(B, A), Ok(()));
     m.avancer(60_000);
-    assert!(m.tels[B].m.appel(&ika, m.t).is_none() && m.tels[B].eteint());
+    assert!(m.tels[B].m.appel(&qui(ika), m.t).is_none() && m.tels[B].eteint());
     assert_eq!((m.srv.volatiles, m.tels[A].sons.len()), (volatiles, sons));
     let a = m.chercher(B, "alice").expect("alice");
     let message = "Pourquoi ?".to_owned();
@@ -1093,9 +1181,9 @@ fn un_seul_reveil_chaque_organe_a_son_heure() {
         Some(vec!["alice".to_owned()])
     );
     // L'appel suit son cours pendant ce temps.
-    assert!(m.tels[B].m.appel(&ika, m.t).unwrap().appele);
+    assert!(m.tels[B].m.appel(&qui(ika), m.t).unwrap().appele);
     m.avancer(appels::SONNERIE_MS);
-    assert!(!m.tels[B].m.appel(&ika, m.t).unwrap().appele);
+    assert!(!m.tels[B].m.appel(&qui(ika), m.t).unwrap().appele);
     // Une heure en avance : redemandée, rien d'autre.
     let a = m.tels[B].reveil.expect("réveil");
     m.tels[B].reveil = None;
@@ -1153,11 +1241,14 @@ fn evenements_reserves_a_la_machine_refuses() {
         })
     };
     let message = sonne();
-    let forge = appels::Evenement::Recu { ik: ikb, message };
+    let forge = appels::Evenement::Recu {
+        qui: qui(ikb),
+        message,
+    };
     m.appels(A, forge);
-    m.appels(A, appels::Evenement::Oublier { ik: ikb });
+    m.appels(A, appels::Evenement::Oublier { qui: qui(ikb) });
     m.appels(A, appels::Evenement::Fermer);
-    assert!(m.tels[A].sons.is_empty() && m.tels[A].m.appel(&ikb, m.t).is_none());
+    assert!(m.tels[A].sons.is_empty() && m.tels[A].m.appel(&qui(ikb), m.t).is_none());
     // Ni un message hors de sa discussion.
     let demande = m.numero(A);
     let trames = m.trames().len();
@@ -1218,7 +1309,7 @@ fn evenements_reserves_a_la_machine_refuses() {
     );
     assert_eq!(m.tels[A].faits[&demande], Ok(()));
     assert_eq!(m.tels[A].m.profil().unwrap().langue, Langue::En);
-    assert!(m.tels[B].m.appel(&ika, m.t).is_some());
+    assert!(m.tels[B].m.appel(&qui(ika), m.t).is_some());
 }
 
 /// Blocage en cours (l'enregistrement de l'appareil pas encore écrit) : un appel du bloqué qui
@@ -1245,7 +1336,7 @@ fn appel_du_bloque_arrive_pendant_le_blocage_ne_sonne_pas() {
     assert_eq!(m.tels[A].convs.remove(&demande), Some(Ok(())));
     m.avancer(120_000);
     assert!(m.tels[A].sons.is_empty() && m.tels[A].manques.is_empty());
-    assert!(m.tels[B].m.appel(&m.tels[A].ik(), m.t).is_none() && m.tels[B].eteint());
+    assert!(m.tels[B].m.appel(&qui(m.tels[A].ik()), m.t).is_none() && m.tels[B].eteint());
 }
 
 /// La conversation d'un appel en cours disparaît sans annonce (boîte purgée) : au réabonnement,
@@ -1268,12 +1359,12 @@ fn conversation_terminee_pendant_un_appel_l_appel_s_arrete() {
     assert_eq!(m.etat(B, A), Etat::Dans);
     m.ev(B, Evenement::ReseauRevenu);
     assert_eq!(m.tels[B].terminees, [ika]);
-    assert!(m.tels[B].m.appel(&ika, m.t).is_none());
+    assert!(m.tels[B].m.appel(&qui(ika), m.t).is_none());
     assert!(m.tels[B].pc().fermee && m.tels[B].eteint() && m.tels[B].manques.is_empty());
     assert!(m.tels[B].prive().bloque_par.is_empty());
     // A, sans nouvelle : l'autre est retiré, puis A raccroche.
     assert_eq!(
-        m.tels[A].m.appel(&ikb, m.t).map(|v| v.etat),
+        m.tels[A].m.appel(&qui(ikb), m.t).map(|v| v.etat),
         Some(Etat::Dans)
     );
 }
@@ -1289,7 +1380,7 @@ fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
     m.ev(A, Evenement::Fermer);
     let a = &m.tels[A];
     assert!(a.m.profil().is_none() && a.m.contacts().is_none());
-    assert!(a.m.appel(&ikb, m.t).is_none());
+    assert!(a.m.appel(&qui(ikb), m.t).is_none());
     assert!(a.pc().n == lies && a.pc().fermee && a.eteint() && a.connexion.is_none());
     // Ce que l'app garde encore, à effacer par elle.
     assert!(a.etat.is_some() && !a.disque.is_empty() && a.jetons.is_some() && a.vus[1] > 0);
@@ -1303,7 +1394,7 @@ fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
         Evenement::ReseauRevenu,
         Evenement::Contacts(contacts::Evenement::Relever { demande: 99 }),
         Evenement::Profil(profil::Evenement::Relire { demande: 99 }),
-        Evenement::Appels(appels::Evenement::Raccrocher { ik }),
+        Evenement::Appels(appels::Evenement::Raccrocher { qui: qui(ik) }),
     ];
     for e in evenements {
         assert!(m.brut(A, e).is_empty());
@@ -1321,6 +1412,7 @@ fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
 #[test]
 fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
     let ouverture = || Ouverture {
+        departs: Vec::new(),
         profil: Coffre::creer(Tel::profil_neuf("alice")),
         prive: Coffre::creer(Prive::default()),
         appareil: None,
@@ -1582,4 +1674,200 @@ fn coches_coupees_par_le_coffre() {
     assert!(!lu_par_b(&mut m));
     regler(&mut m, false);
     assert!(lu_par_b(&mut m));
+}
+
+fn de(id: Id, e: contacts::Evenement) -> contacts::Evenement {
+    let evenement = Box::new(e);
+    contacts::Evenement::De { id, evenement }
+}
+
+impl Monde {
+    fn identite(
+        &mut self,
+        i: usize,
+        e: impl FnOnce(u64) -> Evenement,
+    ) -> Result<Id, contacts::Erreur> {
+        let demande = self.numero(i);
+        self.ev(i, e(demande));
+        self.tels[i].identites.remove(&demande).expect("sans fin")
+    }
+
+    /// A crée la jetable « vente-velo », B lui écrit : elle, et sa clé.
+    fn velo() -> (Self, Id, Ik) {
+        let mut m = Self::contacts_faits();
+        let id = m
+            .identite(A, |demande| {
+                Evenement::Contacts(contacts::Evenement::CreerIdentite {
+                    demande,
+                    pseudo: "vente-velo".into(),
+                    nom: "Vélo".into(),
+                    jours: 7,
+                    niveau: Niveau::Trouvable,
+                    code: None,
+                })
+            })
+            .unwrap();
+        let a = m.chercher(B, "vente-velo").expect("vente-velo");
+        assert!(a.fiche.jetable);
+        let ik = a.fiche.ik;
+        let demander = |demande| contacts::Evenement::Demander {
+            demande,
+            a,
+            message: String::new(),
+            malgre_ik: false,
+        };
+        assert_eq!(m.fin(B, demander), Ok(()));
+        let demande = m.contacts(A, |demande| {
+            de(id, contacts::Evenement::Relever { demande })
+        });
+        let n = m.tels[A].relevees[&demande][0].n;
+        let accepter = |demande| de(id, contacts::Evenement::Accepter { demande, n });
+        assert_eq!(m.fin(A, accepter), Ok(()));
+        (m, id, ik)
+    }
+
+    fn textes_de(&self, id: Id) -> Vec<String> {
+        let l = self.tels[A]
+            .m
+            .discussions_de(id)
+            .unwrap()
+            .fil(&self.tels[B].ik());
+        let texte = |l: &Ligne| match &l.corps {
+            Corps::Texte { x, .. } => x.to_string(),
+            _ => "-".into(),
+        };
+        l.map(texte).collect()
+    }
+
+    fn texte(&mut self, ik: Ik, x: &str) {
+        let quoi = Neuf::Texte {
+            x: Zeroizing::new(x.to_owned()),
+            cite: None,
+        };
+        let e = |demande| discussions::Evenement::Envoyer {
+            demande,
+            ik,
+            quoi,
+            minuteur: 5,
+        };
+        assert!(self.dire(B, e).is_ok());
+    }
+}
+
+/// Le même contact sous deux identités : deux discussions séparées ; hors ligne, celle de
+/// l'identité se ferme et revient ; supprimée, elle s'efface des deux côtés, l'autre reste.
+#[test]
+fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
+    let (mut m, id, velo) = Monde::velo();
+    let ikb = m.tels[B].ik();
+    m.texte(velo, "Toujours à vendre ?");
+    assert!(m.ecrit(B, A, "Ça va ?"));
+    assert_eq!(m.textes_de(id), ["Toujours à vendre ?"]);
+    assert_eq!(m.tels[A].recus(&ikb), ["Ça va ?"]);
+    let demande = m.numero(A);
+    let evenement = discussions::Evenement::Envoyer {
+        demande,
+        ik: ikb,
+        quoi: Neuf::Texte {
+            x: Zeroizing::new("Oui".into()),
+            cite: None,
+        },
+        minuteur: 5,
+    };
+    m.ev(A, Evenement::DiscussionsDe { id, evenement });
+    assert_eq!(m.tels[B].recus(&velo), ["Oui"]);
+
+    let hors = |oui| move |demande| contacts::Evenement::HorsLigne { demande, id, oui };
+    assert_eq!(m.fin(A, hors(true)), Ok(()));
+    assert!(m.tels[A].m.discussions_de(id).is_none() && !m.tels[A].ajouts[&id].fils.is_empty());
+    m.texte(velo, "Tu es là ?");
+    assert_eq!(m.fin(A, hors(false)), Ok(()));
+    let x = &m.tels[A].ajouts[&id];
+    let un = |(boite, (version, octets)): (&[u8; 16], &(u64, Vec<u8>))| Enregistrement {
+        boite: *boite,
+        version: *version,
+        octets: Zeroizing::new(octets.clone()),
+    };
+    let fil = |((ik, cle), octets): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
+        ik: *ik,
+        cle: *cle,
+        octets: Zeroizing::new(octets.clone()),
+    };
+    let (appareil, enregistrements) = (x.etat.clone(), x.disque.iter().map(un).collect());
+    let discussions = x.fils.iter().map(fil).collect();
+    let ouvrir = |demande| Evenement::OuvrirIdentite {
+        demande,
+        id,
+        appareil: appareil.map(Zeroizing::new),
+        enregistrements,
+        discussions,
+    };
+    assert_eq!(m.identite(A, ouvrir), Ok(id));
+    let attendu = ["Toujours à vendre ?", "Oui", "Tu es là ?"];
+    assert_eq!(m.textes_de(id), attendu);
+
+    let e = |demande| profil::Evenement::Changer {
+        demande,
+        quoi: profil::Changement::PhotoAjoutee(id, Some(vec![1; 10])),
+    };
+    let demande = m.numero(A);
+    m.ev(A, Evenement::Profil(e(demande)));
+    assert_eq!(m.tels[A].m.profil().unwrap().identites.len(), 1);
+    let supprimer = |demande| {
+        Evenement::Contacts(contacts::Evenement::SupprimerIdentite {
+            demande,
+            id,
+            appareil: None,
+            enregistrements: Vec::new(),
+        })
+    };
+    assert_eq!(m.identite(A, supprimer), Ok(id));
+    let x = &m.tels[A];
+    assert!(x.ajouts[&id].fils.is_empty() && x.ajouts[&id].disque.is_empty());
+    assert!(x.m.discussions_de(id).is_none() && x.prive().identites.is_empty());
+    assert!(Profil::de_json(&x.profil.1).unwrap().identites.is_empty());
+    assert_eq!(m.tels[B].terminees, [velo]);
+    assert_eq!(m.tels[B].recus(&velo), Vec::<String>::new());
+    assert!(m.ecrit(B, A, "Encore là"));
+    assert_eq!(m.tels[A].recus(&ikb), ["Ça va ?", "Encore là"]);
+}
+
+/// Appel vers une identité ajoutée : à son nom, toujours par le relais, un seul à la fois pour
+/// toutes ; hors ligne, il s'arrête.
+#[test]
+fn identite_ajoutee_un_seul_appel_adresse_ip_toujours_masquee() {
+    let (mut m, id, velo) = Monde::velo();
+    let ikb = m.tels[B].ik();
+    let demande = m.numero(B);
+    let appeler = |demande, qui| appels::Evenement::Appeler {
+        demande,
+        qui,
+        video: false,
+        masquer: false,
+    };
+    m.appels(B, appeler(demande, qui(velo)));
+    let bob = Qui {
+        identite: Some(id),
+        ik: ikb,
+    };
+    let etat = |m: &Monde, q: &Qui| m.tels[A].m.appel(q, m.t).map(|v| v.etat);
+    assert_eq!(m.tels[A].m.appel(&bob, m.t).unwrap().sonnerie, Some(false));
+    assert_eq!(etat(&m, &qui(ikb)), None);
+    assert_eq!(m.appeler(A, B), Err(appels::Erreur::EnCours));
+    let masquer = false;
+    m.appels(A, appels::Evenement::Decrocher { qui: bob, masquer });
+    assert_eq!(etat(&m, &bob), Some(Etat::Dans));
+    assert!(!m.tels[A].pc().direct && !m.tels[B].pc().direct);
+    let hors = |demande| contacts::Evenement::HorsLigne {
+        demande,
+        id,
+        oui: true,
+    };
+    assert_eq!(m.fin(A, hors), Ok(()));
+    assert_eq!(etat(&m, &bob), None);
+    assert!(m.tels[A].eteint() && m.tels[A].pc().fermee);
+    let demande = m.numero(A);
+    m.appels(A, appeler(demande, bob));
+    assert_eq!(m.tels[A].appeles.pop(), Some(Err(appels::Erreur::Ferme)));
+    assert_eq!(m.appeler(A, B), Ok(()));
 }

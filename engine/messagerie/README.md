@@ -334,7 +334,9 @@ jetons, clé de l'annuaire, jour du serveur, numéros) ; `Identite` tient le res
 **Identités ajoutées** (étape 5, commencée) : `CreerIdentite` et `OuvrirIdentite`, fin par `Action::Identite`. Leurs événements et
 actions sont enveloppés dans `De { id, … }` ; les requêtes ainsi enveloppées partent sans session, par un client HTTP propre à
 l'identité. Tests : fin de `tests/contacts.rs` (aucune valeur commune dans ce qui sort, contact commun à deux identités, réponse
-perdue, jeton perdu, effacée ailleurs). `App` refuse encore ces événements.
+perdue, jeton perdu, effacée ailleurs). `App` les relie aux discussions et
+aux appels (27 décembre) : `Evenement::OuvrirIdentite` porte aussi les discussions gardées, `DiscussionsDe` les gestes d'une
+identité ; un correspondant d'appel est `appels::Qui` (identité, `ik`). À `Depart`, l'app efface aussi les discussions.
 
 **Départ d'une identité** (27 décembre, `src/contacts/depart.rs`) : `SupprimerIdentite`, ou une jetable arrivée à sa fin. L'app reçoit
 `Depart { octets }` : elle efface **d'un bloc** tout ce qu'elle garde de l'identité et range la note à la place (`None` : la note

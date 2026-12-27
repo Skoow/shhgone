@@ -236,7 +236,8 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
   perdue, le jeton du jour est perdu avec elle ; la création attend le lendemain.
 - **Jeton « identité »** : pris avec la réserve du jour, qu'il serve ou non. Pris par un autre appareil du compte : la réserve
   est redemandée sans lui.
-- `App` refuse encore ces événements : discussions et appels ne sont pas reliés aux identités ajoutées (suite de l'étape 5).
+- **`App`** (27 décembre) : des discussions par identité, lâchées quand elle se ferme ; un seul appel à la fois pour toutes ; adresse IP
+  masquée d'office pour une identité ajoutée, quoi que demande l'écran ; à la fin d'un départ, sa photo quitte le coffre de profil.
 
 ## 9. Ce que le serveur voit (remplace la ligne « Identités » de DEC §11 ; un test par ligne)
 | Donnée | Le serveur voit | Il ne voit pas |
@@ -260,7 +261,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** (fait le 26 décembre) : coffre et réserve séparés de ce qui est propre à une identité (§8). Tous les
    tests existants passent, sans une ligne changée.
-5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne, fin, suppression, départ rejoué et message `fin` : faits le 27 ; marque « jetable » : faite le 27 ; reste la liaison avec les discussions et les appels dans `App`, photo du coffre de profil comprise) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
+5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne, fin, suppression, départ rejoué et message `fin` : faits le 27 ; marque « jetable », liaison avec les discussions et les appels dans `App`, photo du coffre de profil : faites le 27) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
    valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé
@@ -299,6 +300,8 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
   contact absent plus de 7 jours n'apprend pas la fin et garde une discussion muette. De même pour une demande pas encore
   acceptée. « Se déconnecter » avant le retour du réseau efface la note : les contacts ne sont pas prévenus, et l'identité reste au
   serveur jusqu'à sa fin si elle avait déjà quitté le coffre.
+- **Appel en cours** : « occupé » est répondu à toutes les identités ; qui appelle deux d'entre elles au même moment peut deviner le lien.
+- **Photo** : si son retrait du coffre de profil rate, elle y reste, chiffrée.
 - **Horloge** : un téléphone dont l'heure est avancée par erreur finit une jetable trop tôt, sans retour.
 - **Export et suppression** : le serveur ne connaît pas les identités ajoutées ; l'app les joint à l'export. Compte supprimé sans
   ouvrir le coffre : elles restent jusqu'à leur fin, introuvables sous 31 jours.

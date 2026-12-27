@@ -17,21 +17,25 @@
 //! - **Discussions** : les messages vont des conversations aux discussions et retour sans l'app,
 //!   qui ne voit que des lignes et des gestes. Une discussion dont la conversation n'existe plus
 //!   est effacée (D42-143, D42-150) ; perdue (panne), elle reste lisible.
+//! - **Identités ajoutées** : chacune a ses conversations et ses discussions, ouvertes par
+//!   [`Evenement::OuvrirIdentite`] ou à la création, lâchées dès qu'elle se ferme (hors ligne,
+//!   finie, supprimée). Un seul appel à la fois pour toutes ([`Qui`]). La photo d'une identité
+//!   partie quitte le coffre de profil ; si cette écriture rate, elle y reste.
 //! - **« Se déconnecter »** ([`Evenement::Fermer`]) : appels raccrochés, conversations fermées,
 //!   coffres lâchés ; la machine ne garde plus rien et ne traite plus rien.
 //!
 //! Les demandes de l'app sont numérotées sous 2^62 : au-dessus, les numéros sont ceux de la
 //! machine.
 use crate::annuaire::Niveau;
-use crate::appels::{self, Appels, Vue};
-use crate::coffres::{self, Coffre, ErreurEcriture, Prive, Profil};
+use crate::appels::{self, Appels, Qui, Vue};
+use crate::coffres::{self, Coffre, ErreurEcriture, IdIdentite, Prive, Profil};
 use crate::contacts::{self, Contacts};
-use crate::conversations::{self, Cx, Enregistrement};
+use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
 use crate::garde::Secret;
-use crate::profil::{self, CoffreProfil};
+use crate::profil::{self, Changement, CoffreProfil};
 use crate::regles::Ik;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Numéros de la machine : messages d'appel et identifiants du relais demandés aux
 /// conversations.
@@ -40,6 +44,11 @@ const TETE: u64 = 1 << 62;
 const OUVERTURE: u64 = TETE | 1 << 61;
 /// Envois des discussions demandés aux conversations.
 const FIL: u64 = TETE | 1 << 60;
+/// Photo d'une identité partie, retirée du profil.
+const PHOTO: u64 = TETE | 1 << 59;
+
+/// Une identité : aucune pour la première.
+type Soi = Option<IdIdentite>;
 
 pub struct Ouverture {
     /// Coffre de profil : [`Coffre::ouvrir`] avec le plus grand numéro retenu sur l'appareil, ou
@@ -58,6 +67,8 @@ pub struct Ouverture {
     pub hote: String,
     /// Réserve de jetons gardée, déchiffrée par l'app ; absente ou illisible : vide.
     pub jetons: Option<Secret>,
+    /// Notes de départ gardées (`contacts::Action::Depart`), déchiffrées par l'app.
+    pub departs: Vec<(IdIdentite, Secret)>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -76,11 +87,19 @@ pub enum Evenement {
     Ouvrir {
         demande: u64,
     },
-    /// Refusés (rien ne se passe) : `Heure`, `Fermer`, les identités ajoutées (`CreerIdentite`,
-    /// `OuvrirIdentite`, `HorsLigne`, `De` : pas encore reliées aux discussions ni aux appels), et pour les conversations `Heure`,
+    /// Refusés (rien ne se passe), `De` compris : `Heure`, `Fermer`, `OuvrirIdentite`
+    /// ([`Evenement::OuvrirIdentite`]), et pour les conversations `Heure`,
     /// `ReseauRevenu`, `ArrierePlan`, `PremierPlan`, `Fermer`, `SignalerAppel`, `Relais`,
     /// `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
     Contacts(contacts::Evenement),
+    /// `contacts::Evenement::OuvrirIdentite`, avec les discussions gardées de l'identité.
+    OuvrirIdentite {
+        demande: u64,
+        id: IdIdentite,
+        appareil: Option<Secret>,
+        enregistrements: Vec<Enregistrement>,
+        discussions: Vec<discussions::Enregistrement>,
+    },
     /// Refusé : `Fermer`.
     Profil(profil::Evenement),
     /// Gestes (`Appeler`, `Decrocher`, `Refuser`, `Raccrocher`, `Micro`, `Camera`) et ce que
@@ -89,6 +108,11 @@ pub enum Evenement {
     Appels(appels::Evenement),
     /// Refusés : `Recu`, `Donne`, `Heure`, `ArrierePlan`, `Oublier`.
     Discussions(discussions::Evenement),
+    /// De même, pour une identité ajoutée ; ignoré si elle n'est pas ouverte.
+    DiscussionsDe {
+        id: IdIdentite,
+        evenement: discussions::Evenement,
+    },
     /// L'heure d'un [`Action::Reveiller`] est passée, ou l'horloge du téléphone a changé.
     Heure,
     ReseauRevenu,
@@ -107,7 +131,8 @@ pub enum Action {
         demande: u64,
         resultat: Result<(), Erreur>,
     },
-    /// Jamais `Reveiller` ; des conversations, jamais `Reveiller`, `Appel` ni `Message`.
+    /// Jamais `Reveiller` ; des conversations, `De` compris, jamais `Reveiller`, `Appel` ni
+    /// `Message`. `Depart` : les discussions de l'identité s'effacent aussi, d'un bloc avec le reste.
     Contacts(contacts::Action),
     /// Coffre de profil : `Lire`, `Sceller`, `Retenir`, et `Fait` pour les demandes de l'app.
     Profil(coffres::Action),
@@ -115,6 +140,10 @@ pub enum Action {
     Appels(appels::Action),
     /// Jamais `Remis`, `Ecrire`, `Oublier` ni `Reveiller`.
     Discussions(discussions::Action),
+    DiscussionsDe {
+        id: IdIdentite,
+        action: discussions::Action,
+    },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil demandé avant.
     Reveiller { a: u64 },
 }
@@ -123,11 +152,10 @@ pub enum Action {
 struct Depart {
     prive: Coffre<Prive>,
     appareil: Option<Secret>,
-    compte: String,
     enregistrements: Vec<Enregistrement>,
-    discussions: Vec<discussions::Enregistrement>,
     hote: String,
     jetons: Option<Secret>,
+    departs: Vec<(IdIdentite, Secret)>,
 }
 
 pub struct App {
@@ -135,17 +163,18 @@ pub struct App {
     depart: Option<Depart>,
     contacts: Option<Contacts>,
     appels: Option<Appels>,
-    /// Empreinte et enregistrements des discussions, jusqu'à leur ouverture.
-    gardees: Option<(String, Vec<discussions::Enregistrement>)>,
-    discussions: Option<Discussions>,
+    compte: String,
+    /// Enregistrements des discussions, jusqu'à leur ouverture.
+    gardees: BTreeMap<Soi, Vec<discussions::Enregistrement>>,
+    discussions: BTreeMap<Soi, Discussions>,
     /// Ouverture en cours.
     ouverture: Option<u64>,
     /// Échéances des contacts (plusieurs), des conversations, des appels, des discussions ; celle
     /// dite à l'app.
     reveils: BTreeSet<u64>,
-    reveil_conv: Option<u64>,
+    reveils_conv: BTreeMap<Soi, u64>,
     reveil_appels: Option<u64>,
-    reveil_fil: Option<u64>,
+    reveils_fil: BTreeMap<Soi, u64>,
     reveil: Option<u64>,
     ferme: bool,
 }
@@ -157,21 +186,21 @@ impl App {
             depart: Some(Depart {
                 prive: o.prive,
                 appareil: o.appareil,
-                compte: o.compte,
                 enregistrements: o.enregistrements,
-                discussions: o.discussions,
                 hote: o.hote,
                 jetons: o.jetons,
+                departs: o.departs,
             }),
             contacts: None,
             appels: None,
-            gardees: None,
-            discussions: None,
+            compte: o.compte,
+            gardees: BTreeMap::from([(None, o.discussions)]),
+            discussions: BTreeMap::new(),
             ouverture: None,
             reveils: BTreeSet::new(),
-            reveil_conv: None,
+            reveils_conv: BTreeMap::new(),
             reveil_appels: None,
-            reveil_fil: None,
+            reveils_fil: BTreeMap::new(),
             reveil: None,
             ferme: false,
         }
@@ -187,19 +216,25 @@ impl App {
         self.contacts.as_ref()
     }
 
-    /// Appel avec `ik` à l'heure `t` (horloge monotone), s'il y en a un.
-    pub fn appel(&self, ik: &Ik, t: u64) -> Option<Vue> {
-        self.appels.as_ref()?.de(ik, t)
+    /// Appel avec `qui` à l'heure `t` (horloge monotone), s'il y en a un.
+    pub fn appel(&self, qui: &Qui, t: u64) -> Option<Vue> {
+        self.appels.as_ref()?.de(qui, t)
     }
 
     /// Contenu des discussions, une fois le compte ouvert.
     pub fn discussions(&self) -> Option<&Discussions> {
-        self.discussions.as_ref()
+        self.discussions.get(&None)
+    }
+
+    /// Discussions d'une identité ajoutée ouverte.
+    pub fn discussions_de(&self, id: IdIdentite) -> Option<&Discussions> {
+        self.discussions.get(&Some(id))
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         use contacts::Evenement as C;
         use conversations::Evenement as V;
+        use discussions::Evenement as D;
         let mut out = Vec::new();
         if self.ferme {
             if let Evenement::Ouvrir { demande } = e {
@@ -210,33 +245,38 @@ impl App {
         }
         match e {
             Evenement::Ouvrir { demande } => self.ouvrir(cx, demande, &mut out),
-            Evenement::Contacts(
-                C::Heure
-                | C::Fermer
-                | C::CreerIdentite { .. }
-                | C::OuvrirIdentite { .. }
-                | C::HorsLigne { .. }
-                | C::De { .. },
-            ) => {}
-            Evenement::Contacts(C::Conversations(
-                V::Heure
-                | V::ReseauRevenu
-                | V::ArrierePlan
-                | V::PremierPlan
-                | V::Fermer
-                | V::SignalerAppel { .. }
-                | V::Relais { .. }
-                | V::Ecrire { .. }
-                | V::Oublier { .. }
-                | V::Remis { .. },
-            )) => {}
             Evenement::Contacts(e) => {
-                // Bloquer : l'appel avec lui s'arrête tout de suite, rien n'en reste.
-                if let C::Conversations(V::Bloquer { ik, .. }) = &e {
-                    let ik = *ik;
-                    self.aux_appels(cx, appels::Evenement::Oublier { ik }, &mut out);
+                let (soi, e) = match e {
+                    C::De { id, evenement } => (Some(id), *evenement),
+                    e => (None, e),
+                };
+                if permis(&e) {
+                    // Bloquer : l'appel avec lui s'arrête tout de suite, rien n'en reste.
+                    if let C::Conversations(V::Bloquer { ik, .. }) = &e {
+                        let qui = Qui {
+                            identite: soi,
+                            ik: *ik,
+                        };
+                        self.aux_appels(cx, appels::Evenement::Oublier { qui }, &mut out);
+                    }
+                    self.aux_contacts(cx, soi, e, &mut out);
                 }
-                self.aux_contacts(cx, e, &mut out);
+            }
+            Evenement::OuvrirIdentite {
+                demande,
+                id,
+                appareil,
+                enregistrements,
+                discussions,
+            } => {
+                self.gardees.insert(Some(id), discussions);
+                let e = C::OuvrirIdentite {
+                    demande,
+                    id,
+                    appareil,
+                    enregistrements,
+                };
+                self.aux_contacts(cx, None, e, &mut out);
             }
             Evenement::Profil(profil::Evenement::Fermer) => {}
             Evenement::Profil(e) => self.au_profil(cx, e, &mut out),
@@ -259,40 +299,30 @@ impl App {
                     self.aux_appels(cx, e, &mut out);
                 }
             }
-            Evenement::Discussions(e) => {
-                use discussions::Evenement as D;
-                let permis = !matches!(
-                    e,
-                    D::Recu { .. }
-                        | D::Donne { .. }
-                        | D::Heure
-                        | D::ArrierePlan
-                        | D::Oublier { .. }
-                );
-                if permis {
-                    self.aux_discussions(cx, e, &mut out);
-                }
+            Evenement::Discussions(e) => self.geste(cx, None, e, &mut out),
+            Evenement::DiscussionsDe { id, evenement } => {
+                self.geste(cx, Some(id), evenement, &mut out)
             }
             Evenement::Heure => {
                 // Conversations, appels et discussions redisent leur échéance à chaque heure reçue.
                 self.reveil = None;
-                (self.reveil_conv, self.reveil_appels, self.reveil_fil) = (None, None, None);
+                self.reveil_appels = None;
+                self.reveils_conv.clear();
+                self.reveils_fil.clear();
                 self.reveils.retain(|a| *a > cx.t);
-                self.aux_contacts(cx, C::Heure, &mut out);
-                self.aux_contacts(cx, C::Conversations(V::Heure), &mut out);
+                self.aux_contacts(cx, None, C::Heure, &mut out);
+                self.aux_conversations(cx, || V::Heure, &mut out);
                 self.aux_appels(cx, appels::Evenement::Heure, &mut out);
-                self.aux_discussions(cx, discussions::Evenement::Heure, &mut out);
+                self.a_chacune(cx, || D::Heure, &mut out);
             }
-            Evenement::ReseauRevenu => {
-                self.aux_contacts(cx, C::Conversations(V::ReseauRevenu), &mut out)
-            }
+            Evenement::ReseauRevenu => self.aux_conversations(cx, || V::ReseauRevenu, &mut out),
             Evenement::ArrierePlan => {
-                self.aux_discussions(cx, discussions::Evenement::ArrierePlan, &mut out);
-                self.aux_contacts(cx, C::Conversations(V::ArrierePlan), &mut out);
+                self.a_chacune(cx, || D::ArrierePlan, &mut out);
+                self.aux_conversations(cx, || V::ArrierePlan, &mut out);
             }
             Evenement::PremierPlan => {
-                self.aux_contacts(cx, C::Conversations(V::PremierPlan), &mut out);
-                self.aux_discussions(cx, discussions::Evenement::Heure, &mut out);
+                self.aux_conversations(cx, || V::PremierPlan, &mut out);
+                self.a_chacune(cx, || D::Heure, &mut out);
             }
             Evenement::Fermer => self.fermer(cx, &mut out),
         }
@@ -319,23 +349,22 @@ impl App {
     fn profil_lu(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         let pseudo = self.profil.valeur().map(|p| p.pseudo.clone());
         if let (Some(pseudo), Some(d)) = (pseudo, self.depart.take()) {
-            self.gardees = Some((d.compte.clone(), d.discussions));
             self.contacts = Some(Contacts::ouvrir(contacts::Ouverture {
                 coffre: d.prive,
                 appareil: d.appareil,
                 pseudo,
-                compte: d.compte,
+                compte: self.compte.clone(),
                 enregistrements: d.enregistrements,
                 hote: d.hote,
                 jetons: d.jetons,
-                departs: Vec::new(),
+                departs: d.departs,
             }));
         }
         if self.contacts.as_ref().is_some_and(|c| c.prive().is_some()) {
             return self.prive_lu(cx, out);
         }
         let demande = OUVERTURE;
-        self.aux_contacts(cx, contacts::Evenement::RelireCoffre { demande }, out);
+        self.aux_contacts(cx, None, contacts::Evenement::RelireCoffre { demande }, out);
     }
 
     /// Inscription au niveau du coffre privé ; compte qui n'en a pas : « trouvable », le défaut.
@@ -348,7 +377,7 @@ impl App {
             niveau: p.premiere.niveau.unwrap_or(Niveau::Trouvable),
             code: p.premiere.code.clone(),
         };
-        self.aux_contacts(cx, e, out);
+        self.aux_contacts(cx, None, e, out);
     }
 
     fn inscrit(&mut self, cx: &Cx, out: &mut Vec<Action>) {
@@ -357,12 +386,25 @@ impl App {
             return;
         };
         self.appels = Some(Appels::ouvrir(ik));
-        if let Some((compte, l)) = self.gardees.take() {
-            let (m, actions) = Discussions::ouvrir(cx, compte, l);
-            self.discussions = Some(m);
-            self.des_discussions(cx, actions, out);
-        }
+        self.ouvrir_discussions(cx, None, out);
         self.ouverte(Ok(()), out);
+    }
+
+    fn ouvrir_discussions(&mut self, cx: &Cx, soi: Soi, out: &mut Vec<Action>) {
+        let l = self.gardees.remove(&soi).unwrap_or_default();
+        let (m, actions) = Discussions::ouvrir(cx, self.compte.clone(), l);
+        self.discussions.insert(soi, m);
+        self.des_discussions(cx, soi, actions, out);
+    }
+
+    /// Identité ajoutée ouverte par les contacts : ses discussions et ses appels suivent.
+    fn identite_ouverte(&mut self, cx: &Cx, id: IdIdentite, out: &mut Vec<Action>) {
+        let m = self.contacts.as_ref().and_then(|c| c.conversations_de(id));
+        let ik = m.map(|m| *m.identite().certificat().ik());
+        if let (Some(ik), Some(a), None) = (ik, &mut self.appels, self.discussions.get(&Some(id))) {
+            a.ajouter(id, ik);
+            self.ouvrir_discussions(cx, Some(id), out);
+        }
     }
 
     fn ouverte(&mut self, resultat: Result<(), Erreur>, out: &mut Vec<Action>) {
@@ -383,75 +425,155 @@ impl App {
                     Ok(()) => self.profil_lu(cx, out),
                     Err(e) => self.ouverte(Err(Erreur::Profil(e)), out),
                 },
+                coffres::Action::Fait { demande: PHOTO, .. } => {}
                 a => out.push(Action::Profil(a)),
             }
         }
     }
 
-    fn aux_contacts(&mut self, cx: &Cx, e: contacts::Evenement, out: &mut Vec<Action>) {
-        use contacts::Action as C;
-        use conversations::Action as V;
+    fn conversations(&self, soi: Soi) -> Option<&Conversations> {
+        let c = self.contacts.as_ref()?;
+        match soi {
+            None => c.conversations(),
+            Some(id) => c.conversations_de(id),
+        }
+    }
+
+    /// `e` pour les conversations de chaque identité ouverte.
+    fn aux_conversations(
+        &mut self,
+        cx: &Cx,
+        e: impl Fn() -> conversations::Evenement,
+        out: &mut Vec<Action>,
+    ) {
+        let p = self.contacts.as_ref().and_then(Contacts::prive);
+        let ajoutees = p.into_iter().flat_map(|p| &p.identites).map(|x| Some(x.id));
+        let ouvertes: Vec<Soi> = ajoutees
+            .filter(|x| self.conversations(*x).is_some())
+            .collect();
+        for soi in [None].into_iter().chain(ouvertes) {
+            self.aux_contacts(cx, soi, contacts::Evenement::Conversations(e()), out);
+        }
+    }
+
+    /// `e` pour les discussions de chaque identité ouverte.
+    fn a_chacune(
+        &mut self,
+        cx: &Cx,
+        e: impl Fn() -> discussions::Evenement,
+        out: &mut Vec<Action>,
+    ) {
+        let ouvertes: Vec<Soi> = self.discussions.keys().copied().collect();
+        for soi in ouvertes {
+            self.aux_discussions(cx, soi, e(), out);
+        }
+    }
+
+    fn aux_contacts(&mut self, cx: &Cx, soi: Soi, e: contacts::Evenement, out: &mut Vec<Action>) {
         let Some(m) = &mut self.contacts else {
             return;
         };
+        let e = match soi {
+            None => e,
+            Some(id) => contacts::Evenement::De {
+                id,
+                evenement: Box::new(e),
+            },
+        };
         for a in m.traiter(cx, e) {
             match a {
-                C::Reveiller { a } => {
-                    self.reveils.insert(a);
+                contacts::Action::De { id, action } => {
+                    self.des_contacts(cx, Some(id), *action, out)
                 }
-                C::CoffreRelu {
-                    demande: OUVERTURE,
-                    resultat,
-                } => match resultat {
-                    Ok(()) => self.prive_lu(cx, out),
-                    Err(e) => self.ouverte(Err(Erreur::Contacts(e)), out),
-                },
-                C::Reponse {
-                    demande: OUVERTURE,
-                    resultat,
-                } => match resultat {
-                    Ok(()) => self.inscrit(cx, out),
-                    Err(e) => self.ouverte(Err(Erreur::Contacts(e)), out),
-                },
-                C::Conversations(V::Reveiller { a }) => self.reveil_conv = Some(a),
-                C::Conversations(V::Appel { ik, message }) => {
-                    self.aux_appels(cx, appels::Evenement::Recu { ik, message }, out)
-                }
-                C::Conversations(V::Message {
+                a => self.des_contacts(cx, None, a, out),
+            }
+        }
+        // Réglage changé ici ou sur un autre appareil : il vaut dès le coffre écrit ou relu.
+        if let Some(p) = self.contacts.as_ref().and_then(Contacts::prive) {
+            for m in self.discussions.values_mut() {
+                m.masquer_vu(p.vu_masque);
+            }
+        }
+    }
+
+    fn des_contacts(&mut self, cx: &Cx, soi: Soi, a: contacts::Action, out: &mut Vec<Action>) {
+        use contacts::Action as C;
+        use conversations::Action as V;
+        match a {
+            C::Reveiller { a } => {
+                self.reveils.insert(a);
+            }
+            C::CoffreRelu {
+                demande: OUVERTURE,
+                resultat,
+            } => match resultat {
+                Ok(()) => self.prive_lu(cx, out),
+                Err(e) => self.ouverte(Err(Erreur::Contacts(e)), out),
+            },
+            C::Reponse {
+                demande: OUVERTURE,
+                resultat,
+            } => match resultat {
+                Ok(()) => self.inscrit(cx, out),
+                Err(e) => self.ouverte(Err(Erreur::Contacts(e)), out),
+            },
+            C::Conversations(V::Reveiller { a }) => {
+                self.reveils_conv.insert(soi, a);
+            }
+            C::Conversations(V::Appel { ik, message }) => {
+                let qui = Qui { identite: soi, ik };
+                self.aux_appels(cx, appels::Evenement::Recu { qui, message }, out)
+            }
+            C::Conversations(V::Message {
+                remise,
+                ik,
+                donnees,
+                minuteur,
+            }) => {
+                let e = discussions::Evenement::Recu {
                     remise,
                     ik,
                     donnees,
                     minuteur,
-                }) => {
-                    let e = discussions::Evenement::Recu {
-                        remise,
-                        ik,
-                        donnees,
-                        minuteur,
-                    };
-                    self.aux_discussions(cx, e, out)
-                }
-                C::Conversations(V::Reponse { demande, resultat }) if demande & FIL == FIL => {
-                    let demande = demande ^ FIL;
-                    let e = discussions::Evenement::Donne { demande, resultat };
-                    self.aux_discussions(cx, e, out)
-                }
-                C::Conversations(V::Reponse { demande, resultat }) if demande & TETE != 0 => {
-                    let (n, ok) = (demande ^ TETE, resultat.is_ok());
-                    self.aux_appels(cx, appels::Evenement::Signale { n, ok }, out)
-                }
-                C::Conversations(V::Relais { demande, resultat }) if demande & TETE != 0 => {
-                    let (essai, relais) = (demande ^ TETE, resultat.ok());
-                    self.aux_appels(cx, appels::Evenement::Relais { essai, relais }, out)
-                }
-                a => out.push(Action::Contacts(a)),
+                };
+                self.aux_discussions(cx, soi, e, out)
             }
-        }
-        // Réglage changé ici ou sur un autre appareil : il vaut dès le coffre écrit ou relu.
-        if let Some(m) = &mut self.discussions
-            && let Some(p) = self.contacts.as_ref().and_then(Contacts::prive)
-        {
-            m.masquer_vu(p.vu_masque);
+            C::Conversations(V::Reponse { demande, resultat }) if demande & FIL == FIL => {
+                let demande = demande ^ FIL;
+                let e = discussions::Evenement::Donne { demande, resultat };
+                self.aux_discussions(cx, soi, e, out)
+            }
+            C::Conversations(V::Reponse { demande, resultat }) if demande & TETE != 0 => {
+                let (n, ok) = (demande ^ TETE, resultat.is_ok());
+                self.aux_appels(cx, appels::Evenement::Signale { n, ok }, out)
+            }
+            C::Conversations(V::Relais { demande, resultat }) if demande & TETE != 0 => {
+                let (essai, relais) = (demande ^ TETE, resultat.ok());
+                self.aux_appels(cx, appels::Evenement::Relais { essai, relais }, out)
+            }
+            C::Identite { demande, resultat } => {
+                if let Ok(id) = resultat {
+                    self.identite_ouverte(cx, id, out);
+                }
+                out.push(Action::Contacts(C::Identite { demande, resultat }));
+            }
+            a => {
+                let Some(id) = soi else {
+                    return out.push(Action::Contacts(a));
+                };
+                // Départ fini : sa photo quitte le profil.
+                let photos = self.profil.valeur().map_or(&[][..], |p| &p.identites);
+                if matches!(a, C::Depart { octets: None, .. }) && photos.iter().any(|x| x.id == id)
+                {
+                    let e = profil::Evenement::Changer {
+                        demande: PHOTO,
+                        quoi: Changement::PhotoAjoutee(id, None),
+                    };
+                    self.au_profil(cx, e, out);
+                }
+                let action = Box::new(a);
+                out.push(Action::Contacts(C::De { id, action }));
+            }
         }
     }
 
@@ -465,34 +587,53 @@ impl App {
         for a in m.traiter(cx, e) {
             match a {
                 A::Reveiller { a } => self.reveil_appels = Some(a),
-                A::Signaler { n, ik, message } => {
+                A::Signaler { n, qui, message } => {
                     let demande = TETE | n;
                     let e = V::SignalerAppel {
                         demande,
-                        ik,
+                        ik: qui.ik,
                         message,
                     };
-                    self.aux_contacts(cx, C(e), out)
+                    self.aux_contacts(cx, qui.identite, C(e), out)
                 }
-                A::Relais { essai, ik } => {
-                    let demande = TETE | essai;
-                    self.aux_contacts(cx, C(V::Relais { demande, ik }), out)
+                A::Relais { essai, qui } => {
+                    let (demande, ik) = (TETE | essai, qui.ik);
+                    self.aux_contacts(cx, qui.identite, C(V::Relais { demande, ik }), out)
                 }
                 a => out.push(Action::Appels(a)),
             }
         }
     }
 
-    fn aux_discussions(&mut self, cx: &Cx, e: discussions::Evenement, out: &mut Vec<Action>) {
-        if let Some(m) = &mut self.discussions {
+    /// Un geste de l'app dans une discussion.
+    fn geste(&mut self, cx: &Cx, soi: Soi, e: discussions::Evenement, out: &mut Vec<Action>) {
+        use discussions::Evenement as D;
+        let permis = !matches!(
+            e,
+            D::Recu { .. } | D::Donne { .. } | D::Heure | D::ArrierePlan | D::Oublier { .. }
+        );
+        if permis {
+            self.aux_discussions(cx, soi, e, out);
+        }
+    }
+
+    fn aux_discussions(
+        &mut self,
+        cx: &Cx,
+        soi: Soi,
+        e: discussions::Evenement,
+        out: &mut Vec<Action>,
+    ) {
+        if let Some(m) = self.discussions.get_mut(&soi) {
             let actions = m.traiter(cx, e);
-            self.des_discussions(cx, actions, out);
+            self.des_discussions(cx, soi, actions, out);
         }
     }
 
     fn des_discussions(
         &mut self,
         cx: &Cx,
+        soi: Soi,
         actions: Vec<discussions::Action>,
         out: &mut Vec<Action>,
     ) {
@@ -525,43 +666,64 @@ impl App {
                     par,
                 },
                 D::Reveiller { a } => {
-                    self.reveil_fil = Some(a);
+                    self.reveils_fil.insert(soi, a);
                     continue;
                 }
                 a => {
-                    out.push(Action::Discussions(a));
+                    out.push(match soi {
+                        None => Action::Discussions(a),
+                        Some(id) => Action::DiscussionsDe { id, action: a },
+                    });
                     continue;
                 }
             };
-            self.aux_contacts(cx, C(e), out);
+            self.aux_contacts(cx, soi, C(e), out);
         }
     }
 
     // ------------------------------------------------------------ après chaque événement
 
-    /// Appels et discussions dont la conversation n'existe plus : oubliés. Puis le réveil, s'il a changé.
+    /// Appels et discussions dont la conversation n'existe plus : oubliés ; discussions d'une
+    /// identité fermée : lâchées. Puis le réveil, s'il a changé.
     fn suivre(&mut self, cx: &Cx, out: &mut Vec<Action>) {
-        let m = self.contacts.as_ref().and_then(Contacts::conversations);
-        if let (Some(m), Some(a)) = (m, &self.appels) {
-            let partis: Vec<Ik> = a.avec().filter(|ik| !m.avec(ik)).copied().collect();
-            for ik in partis {
-                self.aux_appels(cx, appels::Evenement::Oublier { ik }, out);
+        let avec = |x: &&Qui| {
+            self.conversations(x.identite)
+                .is_some_and(|m| m.avec(&x.ik))
+        };
+        let appels = self.appels.iter().flat_map(Appels::avec);
+        let partis: Vec<Qui> = appels.filter(|x| !avec(x)).copied().collect();
+        for qui in partis {
+            self.aux_appels(cx, appels::Evenement::Oublier { qui }, out);
+        }
+        let toutes = self.discussions.keys().flatten();
+        let fermees: Vec<IdIdentite> = toutes
+            .filter(|id| self.conversations(Some(**id)).is_none())
+            .copied()
+            .collect();
+        for id in fermees {
+            self.discussions.remove(&Some(id));
+            self.reveils_conv.remove(&Some(id));
+            self.reveils_fil.remove(&Some(id));
+            if let Some(a) = &mut self.appels {
+                a.retirer(id);
             }
         }
-        let m = self.contacts.as_ref().and_then(Contacts::conversations);
-        if let (Some(m), Some(d)) = (m, &self.discussions) {
-            let parties: Vec<Ik> = d.avec().filter(|ik| !m.gardee(ik)).copied().collect();
-            for ik in parties {
-                self.aux_discussions(cx, discussions::Evenement::Oublier { ik }, out);
+        let mut parties: Vec<(Soi, Ik)> = Vec::new();
+        for (soi, d) in &self.discussions {
+            if let Some(m) = self.conversations(*soi) {
+                parties.extend(d.avec().filter(|ik| !m.gardee(ik)).map(|ik| (*soi, *ik)));
             }
+        }
+        for (soi, ik) in parties {
+            self.aux_discussions(cx, soi, discussions::Evenement::Oublier { ik }, out);
         }
         let l = [
-            self.reveils.first().copied(),
-            self.reveil_conv,
-            self.reveil_appels,
-            self.reveil_fil,
+            self.reveils.first(),
+            self.reveils_conv.values().min(),
+            self.reveil_appels.as_ref(),
+            self.reveils_fil.values().min(),
         ];
-        let reveil = l.into_iter().flatten().min();
+        let reveil = l.into_iter().flatten().min().copied();
         if reveil != self.reveil {
             self.reveil = reveil;
             if let Some(a) = reveil {
@@ -573,10 +735,36 @@ impl App {
     fn fermer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         self.ouverte(Err(Erreur::Ferme), out);
         self.aux_appels(cx, appels::Evenement::Fermer, out);
-        self.aux_contacts(cx, contacts::Evenement::Fermer, out);
+        self.aux_contacts(cx, None, contacts::Evenement::Fermer, out);
         self.au_profil(cx, profil::Evenement::Fermer, out);
         (self.appels, self.contacts, self.depart) = (None, None, None);
-        (self.discussions, self.gardees) = (None, None);
+        self.discussions.clear();
+        self.gardees.clear();
         self.ferme = true;
     }
+}
+
+/// Événements des contacts que l'app peut donner (voir [`Evenement::Contacts`]).
+fn permis(e: &contacts::Evenement) -> bool {
+    use contacts::Evenement as C;
+    use conversations::Evenement as V;
+    !matches!(
+        e,
+        C::Heure
+            | C::Fermer
+            | C::OuvrirIdentite { .. }
+            | C::De { .. }
+            | C::Conversations(
+                V::Heure
+                    | V::ReseauRevenu
+                    | V::ArrierePlan
+                    | V::PremierPlan
+                    | V::Fermer
+                    | V::SignalerAppel { .. }
+                    | V::Relais { .. }
+                    | V::Ecrire { .. }
+                    | V::Oublier { .. }
+                    | V::Remis { .. },
+            )
+    )
 }

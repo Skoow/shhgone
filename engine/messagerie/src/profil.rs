@@ -8,7 +8,9 @@
 //! L'app fait le réseau et le chiffrement, et garde le plus grand numéro de version vu. Le pseudo
 //! ne se change pas ici (le serveur le valide d'abord, et l'entrée d'annuaire le porte).
 
-use crate::coffres::{self, Action, Coffre, Ecrit, Langue, Lu, Theme, Verrou};
+use crate::coffres::{
+    self, Action, Coffre, Ecrit, IdIdentite, Langue, Lu, PhotoAjoutee, Theme, Verrou,
+};
 
 /// Ce qui change dans le profil.
 pub enum Changement {
@@ -18,6 +20,9 @@ pub enum Changement {
     /// `None` : suivre le thème de l'appareil.
     Theme(Option<Theme>),
     Verrou(Verrou),
+    /// Photo d'une identité ajoutée ([`coffres::PHOTO_AJOUTEE_MAX`] octets au plus) ; `None` :
+    /// retirée.
+    PhotoAjoutee(IdIdentite, Option<Vec<u8>>),
 }
 
 pub enum Evenement {
@@ -61,6 +66,11 @@ impl CoffreProfil {
                         Changement::Langue(x) => p.langue = *x,
                         Changement::Theme(x) => p.theme = *x,
                         Changement::Verrou(x) => p.verrou = Some(*x),
+                        Changement::PhotoAjoutee(id, photo) => {
+                            p.identites.retain(|x| x.id != *id);
+                            let photo = photo.clone().map(|photo| PhotoAjoutee { id: *id, photo });
+                            p.identites.extend(photo);
+                        }
                     }
                     true
                 }),

@@ -21,6 +21,7 @@
 //!   à l'envoi comme à la réception. L'adresse liée d'un candidat du relais (notre adresse
 //!   publique, vue par lui) est toujours remise à zéro.
 //! - Rien n'est gardé : ni ici, ni par le serveur. Un contact hors ligne ne sonne pas.
+use crate::coffres::IdIdentite;
 use crate::conversations::Cx;
 use crate::regles::Ik;
 use crate::relais::Relais;
@@ -169,82 +170,71 @@ pub enum EtatLien {
     Ferme,
 }
 
+/// Un correspondant : contact `ik` de l'une de nos identités (aucune : la première). Le même
+/// contact sous deux identités fait deux correspondants.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Qui {
+    pub identite: Option<IdIdentite>,
+    pub ik: Ik,
+}
+
+impl Qui {
+    /// Adresse IP toujours masquée pour une identité ajoutée : un contact des deux identités
+    /// verrait la même.
+    fn masque(&self, masquer: bool) -> bool {
+        masquer || self.identite.is_some()
+    }
+}
+
 pub enum Evenement {
-    /// Appelle le contact `ik` (`video` : caméra allumée ; `masquer` : « Masquer mon adresse
+    /// Appelle le contact `qui` (`video` : caméra allumée ; `masquer` : « Masquer mon adresse
     /// IP », lu au début de chaque appel). Fin : [`Action::Appele`], tout de suite ; la suite se
     /// lit dans [`Appels::de`] à chaque [`Action::Change`].
     Appeler {
         demande: u64,
-        ik: Ik,
+        qui: Qui,
         video: bool,
         masquer: bool,
     },
-    /// Décroche l'appel de `ik` qui sonne, avec la caméra si c'est un appel vidéo.
-    Decrocher {
-        ik: Ik,
-        masquer: bool,
-    },
-    /// Refuse l'appel de `ik` qui sonne : il le voit.
-    Refuser {
-        ik: Ik,
-    },
+    /// Décroche l'appel de `qui` qui sonne, avec la caméra si c'est un appel vidéo.
+    Decrocher { qui: Qui, masquer: bool },
+    /// Refuse l'appel de `qui` qui sonne : il le voit.
+    Refuser { qui: Qui },
     /// Raccroche, ou annule l'entrée en cours.
-    Raccrocher {
-        ik: Ik,
-    },
+    Raccrocher { qui: Qui },
     /// Micro coupé ou rouvert par l'app : l'autre le voit.
-    Micro {
-        ik: Ik,
-        actif: bool,
-    },
+    Micro { qui: Qui, actif: bool },
     /// Caméra allumée ou éteinte par l'app (ou arrêtée d'elle-même) : l'autre le voit.
-    Camera {
-        ik: Ik,
-        active: bool,
-    },
-    /// Message d'appel du contact `ik` (`conversations::Action::Appel`).
-    Recu {
-        ik: Ik,
-        message: Box<Message>,
-    },
+    Camera { qui: Qui, active: bool },
+    /// Message d'appel du contact `qui` (`conversations::Action::Appel`).
+    Recu { qui: Qui, message: Box<Message> },
     /// Réponse à [`Action::Relais`] ; `None` : pas d'identifiants.
-    Relais {
-        essai: u64,
-        relais: Option<Relais>,
-    },
+    Relais { essai: u64, relais: Option<Relais> },
     /// Réponse à [`Action::Media`] : la caméra est allumée ou non ; `None` : micro refusé.
-    Media {
-        essai: u64,
-        camera: Option<bool>,
-    },
+    Media { essai: u64, camera: Option<bool> },
     /// Réponse à [`Action::Signaler`] ; faux : pas parti (`PasMaintenant`), réessayé.
-    Signale {
-        n: u64,
-        ok: bool,
-    },
+    Signale { n: u64, ok: bool },
     /// Offre ou réponse créée par la connexion `paire` (`setLocalDescription` fait).
     Decrit {
-        ik: Ik,
+        qui: Qui,
         paire: u64,
         sorte: Description,
         sdp: String,
     },
     /// Candidat trouvé par la connexion `paire`.
     Candidat {
-        ik: Ik,
+        qui: Qui,
         paire: u64,
         candidat: Candidat,
     },
     Lien {
-        ik: Ik,
+        qui: Qui,
         paire: u64,
         etat: EtatLien,
     },
-    /// `ik` est bloqué, nous a bloqués ou n'est plus un contact : l'appel s'arrête et rien n'en
+    /// `qui` est bloqué, nous a bloqués ou n'est plus un contact : l'appel s'arrête et rien n'en
     /// reste ici (ni état, ni issue, ni appel manqué).
-    Oublier {
-        ik: Ik,
-    },
+    Oublier { qui: Qui },
     /// L'heure d'un [`Action::Reveiller`] est passée.
     Heure,
     /// Tout est raccroché ; plus rien n'est traité.
@@ -279,28 +269,28 @@ pub enum Action {
         demande: u64,
         resultat: Result<(), Erreur>,
     },
-    /// Identifiants du relais pour un appel avec `ik`, à rendre par [`Evenement::Relais`].
+    /// Identifiants du relais pour un appel avec `qui`, à rendre par [`Evenement::Relais`].
     /// Demandés avant le micro : un appel impossible ne demande rien.
-    Relais { essai: u64, ik: Ik },
+    Relais { essai: u64, qui: Qui },
     /// Ouvrir le micro, et la caméra si `video` ; réponse [`Evenement::Media`].
-    Media { essai: u64, ik: Ik, video: bool },
+    Media { essai: u64, qui: Qui, video: bool },
     /// Arrêter le micro et la caméra de l'entrée `essai`.
     Lacher { essai: u64 },
-    /// Message d'appel pour `ik`, en trame volatile ; réponse [`Evenement::Signale`]. Un seul à
+    /// Message d'appel pour `qui`, en trame volatile ; réponse [`Evenement::Signale`]. Un seul à
     /// la fois par contact.
     Signaler {
         n: u64,
-        ik: Ik,
+        qui: Qui,
         message: Box<Message>,
     },
-    /// Pour la connexion `paire` avec `ik` ; à faire dans l'ordre, chacune finie avant la suivante.
-    Paire { ik: Ik, paire: u64, quoi: Paire },
+    /// Pour la connexion `paire` avec `qui` ; à faire dans l'ordre, chacune finie avant la suivante.
+    Paire { qui: Qui, paire: u64, quoi: Paire },
     /// Son à jouer en boucle, ou silence.
     Sonnerie(Option<Son>),
-    /// Appel de `ik` resté sans réponse, ou arrivé pendant un autre.
-    Manque { ik: Ik, video: bool },
-    /// L'état affiché de l'appel avec `ik` a changé ([`Appels::de`]).
-    Change { ik: Ik },
+    /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre.
+    Manque { qui: Qui, video: bool },
+    /// L'état affiché de l'appel avec `qui` a changé ([`Appels::de`]).
+    Change { qui: Qui },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
     Reveiller { a: u64 },
 }
@@ -490,7 +480,7 @@ impl Sortie<'_> {
 }
 
 struct Appel {
-    ik: Ik,
+    qui: Qui,
     /// Notre place ; l'autre a `1 - moi`.
     moi: u8,
     id: Option<IdMessage>,
@@ -534,10 +524,10 @@ struct Appel {
 }
 
 impl Appel {
-    fn nouveau(nous: &Ik, ik: Ik, t: u64) -> Self {
+    fn nouveau(nous: &Ik, qui: Qui, t: u64) -> Self {
         Self {
-            ik,
-            moi: u8::from(*nous >= ik),
+            qui,
+            moi: u8::from(*nous >= qui.ik),
             id: None,
             bascule: false,
             dans: false,
@@ -641,7 +631,7 @@ impl Appel {
         self.en_vol = Some((n, Some((m.clone(), depuis))));
         s.out.push(Action::Signaler {
             n,
-            ik: self.ik,
+            qui: self.qui,
             message: Box::new(m),
         });
     }
@@ -698,7 +688,7 @@ impl Appel {
         };
         self.morceaux = [None, None];
         s.out.push(Action::Paire {
-            ik: self.ik,
+            qui: self.qui,
             paire: p.n,
             quoi: Paire::Fermer,
         });
@@ -706,8 +696,8 @@ impl Appel {
 
     fn agir(&mut self, s: &mut Sortie, quoi: Paire) {
         if let Some(p) = &self.paire {
-            let (ik, paire) = (self.ik, p.n);
-            s.out.push(Action::Paire { ik, paire, quoi });
+            let (qui, paire) = (self.qui, p.n);
+            s.out.push(Action::Paire { qui, paire, quoi });
         }
     }
 
@@ -869,8 +859,8 @@ impl Appel {
             en_cours: self.autre.is_some(),
             etape: Etape::Relais,
         });
-        let ik = self.ik;
-        s.out.push(Action::Relais { essai, ik });
+        let qui = self.qui;
+        s.out.push(Action::Relais { essai, qui });
         self.change = true;
     }
 
@@ -878,11 +868,11 @@ impl Appel {
         let Some(e) = &mut self.entree else {
             return;
         };
-        let (essai, ik, video) = (e.essai, self.ik, e.video);
+        let (essai, qui, video) = (e.essai, self.qui, e.video);
         match relais {
             Some(r) => {
                 e.etape = Etape::Media(r);
-                s.out.push(Action::Media { essai, ik, video });
+                s.out.push(Action::Media { essai, qui, video });
             }
             None => {
                 self.entree = None;
@@ -1229,10 +1219,11 @@ impl Appel {
 // ------------------------------------------------------------ les appels du compte
 
 pub struct Appels {
-    nous: Ik,
-    appels: BTreeMap<Ik, Appel>,
+    /// Clé de chaque identité ouverte.
+    nous: BTreeMap<Option<IdIdentite>, Ik>,
+    appels: BTreeMap<Qui, Appel>,
     /// Contact dont l'appel sonne ici, tant que nous n'avons ni décroché ni refusé.
-    sonne: Option<(Ik, bool)>,
+    sonne: Option<(Qui, bool)>,
     son: Option<Son>,
     reveil: Option<u64>,
     numero: u64,
@@ -1240,10 +1231,10 @@ pub struct Appels {
 }
 
 impl Appels {
-    /// `nous` : notre clé d'identité.
+    /// `nous` : clé de la première identité.
     pub fn ouvrir(nous: Ik) -> Self {
         Self {
-            nous,
+            nous: BTreeMap::from([(None, nous)]),
             appels: BTreeMap::new(),
             sonne: None,
             son: None,
@@ -1253,14 +1244,24 @@ impl Appels {
         }
     }
 
+    /// Identité ajoutée ouverte, de clé `nous`.
+    pub fn ajouter(&mut self, id: IdIdentite, nous: Ik) {
+        self.nous.insert(Some(id), nous);
+    }
+
+    /// Identité ajoutée fermée ; ses appels sont oubliés à part ([`Evenement::Oublier`]).
+    pub fn retirer(&mut self, id: IdIdentite) {
+        self.nous.remove(&Some(id));
+    }
+
     /// Contacts avec qui un appel est connu.
-    pub fn avec(&self) -> impl Iterator<Item = &Ik> {
+    pub fn avec(&self) -> impl Iterator<Item = &Qui> {
         self.appels.keys()
     }
 
-    /// Appel avec `ik` à l'heure `t` (horloge monotone), s'il y en a eu un.
-    pub fn de(&self, ik: &Ik, t: u64) -> Option<Vue> {
-        self.appels.get(ik).map(|a| a.vue(t))
+    /// Appel avec `qui` à l'heure `t` (horloge monotone), s'il y en a eu un.
+    pub fn de(&self, qui: &Qui, t: u64) -> Option<Vue> {
+        self.appels.get(qui).map(|a| a.vue(t))
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -1284,76 +1285,82 @@ impl Appels {
             numero: &mut self.numero,
             out: &mut out,
         };
-        let nous = self.nous;
-        // Un autre appel que celui de `ik` est en cours ou sonne.
-        let pris = |ik: &Ik| {
-            self.sonne.is_some_and(|x| x.0 != *ik)
-                || self.appels.iter().any(|(k, a)| k != ik && a.occupe())
+        // Un autre appel que celui de `qui` est en cours ou sonne.
+        let pris = |qui: &Qui| {
+            self.sonne.is_some_and(|x| x.0 != *qui)
+                || self.appels.iter().any(|(k, a)| k != qui && a.occupe())
         };
         match e {
             Evenement::Appeler {
                 demande,
-                ik,
+                qui,
                 video,
                 masquer,
             } => {
-                let pris = pris(&ik);
-                let resultat = if pris { Err(Erreur::EnCours) } else { Ok(()) };
+                let nous = self.nous.get(&qui.identite);
+                let resultat = match nous {
+                    None => Err(Erreur::Ferme),
+                    Some(_) if pris(&qui) => Err(Erreur::EnCours),
+                    Some(_) => Ok(()),
+                };
                 s.out.push(Action::Appele { demande, resultat });
-                if !pris {
+                if let (Some(nous), Ok(())) = (nous, resultat) {
                     let a = self
                         .appels
-                        .entry(ik)
-                        .or_insert_with(|| Appel::nouveau(&nous, ik, t));
+                        .entry(qui)
+                        .or_insert_with(|| Appel::nouveau(nous, qui, t));
                     a.issue = None;
-                    a.rejoindre(&mut s, video, true, masquer);
+                    a.rejoindre(&mut s, video, true, qui.masque(masquer));
                 }
             }
-            Evenement::Decrocher { ik, masquer } => {
-                if let Some(a) = self.appels.get_mut(&ik)
+            Evenement::Decrocher { qui, masquer } => {
+                if let Some(a) = self.appels.get_mut(&qui)
                     && let Some((video, _)) = a.sonnerie
                 {
-                    a.rejoindre(&mut s, video, false, masquer);
+                    a.rejoindre(&mut s, video, false, qui.masque(masquer));
                 }
             }
-            Evenement::Refuser { ik } => {
-                self.sonne.take_if(|x| x.0 == ik);
-                if let Some(a) = self.appels.get_mut(&ik) {
+            Evenement::Refuser { qui } => {
+                self.sonne.take_if(|x| x.0 == qui);
+                if let Some(a) = self.appels.get_mut(&qui) {
                     a.refuser(&mut s);
                 }
             }
-            Evenement::Raccrocher { ik } => {
-                if let Some(a) = self.appels.get_mut(&ik) {
+            Evenement::Raccrocher { qui } => {
+                if let Some(a) = self.appels.get_mut(&qui) {
                     a.quitter(&mut s);
                 }
             }
-            Evenement::Micro { ik, actif } => {
-                if let Some(a) = self.appels.get_mut(&ik).filter(|a| a.dans) {
+            Evenement::Micro { qui, actif } => {
+                if let Some(a) = self.appels.get_mut(&qui).filter(|a| a.dans) {
                     a.micro = actif;
                     a.annoncer(&mut s, true);
                     a.change = true;
                 }
             }
-            Evenement::Camera { ik, active } => {
-                if let Some(a) = self.appels.get_mut(&ik).filter(|a| a.dans) {
+            Evenement::Camera { qui, active } => {
+                if let Some(a) = self.appels.get_mut(&qui).filter(|a| a.dans) {
                     a.camera = active;
                     a.annoncer(&mut s, true);
                     a.change = true;
                 }
             }
-            Evenement::Recu { ik, message } => {
-                let pris = pris(&ik);
+            Evenement::Recu { qui, message } => {
+                let Some(nous) = self.nous.get(&qui.identite) else {
+                    return out;
+                };
+                let pris = pris(&qui);
                 let a = self
                     .appels
-                    .entry(ik)
-                    .or_insert_with(|| Appel::nouveau(&nous, ik, t));
+                    .entry(qui)
+                    .or_insert_with(|| Appel::nouveau(nous, qui, t));
                 match *message {
                     m if !pris => a.recu(&mut s, m),
                     // Occupé : l'autre le lit, et nous avons un appel manqué.
                     Message::AppelSonne { appel, video, pour } if pour.contains(&a.moi) => {
                         let attente = true;
                         a.mettre(&mut s, Message::AppelRefus { appel, attente });
-                        s.out.push(Action::Manque { ik, video });
+                        s.out.push(Action::Manque { qui, video });
                     }
                     _ => {}
                 }
@@ -1386,12 +1393,12 @@ impl Appels {
                 }
             }
             Evenement::Decrit {
-                ik,
+                qui,
                 paire,
                 sorte,
                 sdp,
             } => {
-                if let Some(a) = self.appels.get_mut(&ik)
+                if let Some(a) = self.appels.get_mut(&qui)
                     && let Some(p) = a.paire.as_ref().filter(|p| p.n == paire)
                     && p.offre == (sorte == Description::Offre)
                 {
@@ -1399,26 +1406,26 @@ impl Appels {
                 }
             }
             Evenement::Candidat {
-                ik,
+                qui,
                 paire,
                 candidat,
             } => {
                 let de = |a: &&mut Appel| a.paire.as_ref().is_some_and(|p| p.n == paire);
-                if let Some(a) = self.appels.get_mut(&ik).filter(de) {
+                if let Some(a) = self.appels.get_mut(&qui).filter(de) {
                     a.candidat(&mut s, candidat);
                 }
             }
-            Evenement::Lien { ik, paire, etat } => {
+            Evenement::Lien { qui, paire, etat } => {
                 let de = |a: &&mut Appel| a.paire.as_ref().is_some_and(|p| p.n == paire);
-                if let Some(a) = self.appels.get_mut(&ik).filter(de) {
+                if let Some(a) = self.appels.get_mut(&qui).filter(de) {
                     a.lien(&mut s, etat);
                 }
             }
-            Evenement::Oublier { ik } => {
-                self.sonne.take_if(|x| x.0 == ik);
-                if let Some(mut a) = self.appels.remove(&ik) {
+            Evenement::Oublier { qui } => {
+                self.sonne.take_if(|x| x.0 == qui);
+                if let Some(mut a) = self.appels.remove(&qui) {
                     a.quitter(&mut s);
-                    s.out.push(Action::Change { ik });
+                    s.out.push(Action::Change { qui });
                 }
             }
             Evenement::Heure => {
@@ -1441,22 +1448,22 @@ impl Appels {
 
     /// Après chaque événement : appel manqué, état changé, son, réveil.
     fn suivre(&mut self, out: &mut Vec<Action>) {
-        for (ik, a) in &mut self.appels {
+        for (qui, a) in &mut self.appels {
             if !std::mem::take(&mut a.change) {
                 continue;
             }
-            let ik = *ik;
+            let qui = *qui;
             match (a.sonnerie, self.sonne) {
-                (Some((video, _)), None) => self.sonne = Some((ik, video)),
-                (None, Some((k, video))) if k == ik && a.entree.is_none() => {
+                (Some((video, _)), None) => self.sonne = Some((qui, video)),
+                (None, Some((k, video))) if k == qui && a.entree.is_none() => {
                     self.sonne = None;
                     if !a.dans {
-                        out.push(Action::Manque { ik, video });
+                        out.push(Action::Manque { qui, video });
                     }
                 }
                 _ => {}
             }
-            out.push(Action::Change { ik });
+            out.push(Action::Change { qui });
         }
         self.appels.retain(|_, a| !a.inerte());
         let entrant = |a: &Appel| a.sonnerie.is_some();
