@@ -57,8 +57,8 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${av(k)}<i>${ic(i)}</i></div><b>${t}</b><p>${d}</p><button data-a="vrai">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
-// Une seule fois : la même flamme pour un vocal, une photo, une vidéo ou un fichier. Elle brûle après lecture.
-const UNEFOIS = `<i class="unefois">${ic("flame!")}</i>`;
+// Une seule fois : le même 1 en pointillé pour un vocal, une photo, une vidéo ou un fichier. Le rond est découpé autour, comme une photo de profil.
+const UN = `<svg class="ic un" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="80"/><path d="M9.6 9.3 12.6 7.4V16.6"/></svg>`, UNEFOIS = `<i class="unefois">${UN}</i>`;
 // Document : envoi classique, « Télécharger » l'enregistre sur le téléphone ; une seule vue, il ne fait que s'ouvrir, puis il s'efface.
 const docu = (n, t, etat, une) => `<div class="docu ${une ? "une" : ""}" data-n="${n}" data-t="${t}"><span class="rondd">${ic("file-pdf")}${une ? UNEFOIS : ""}</span><span><b>${n}</b><br><em>${t}${une ? " · Une seule vue" : ""}</em></span></div>${etat !== "demande" ? "" : une ? `<button class="dansb" data-a="telecharge">Ouvrir</button>` : `<button class="dansb" data-a="telecharge">${ic("download-simple")}Télécharger</button>`}`;
 const sondage = (q, l, multi, fin = "", cache) => `<div class="sond ${cache ? "cache" : ""}" data-multi="${multi ? 1 : ""}"><b>${q}</b>${l.map(([o, n, m]) => `<button data-a="vote" data-n="${n}" aria-pressed="${!!m}"><span>${o}</span><em></em></button>`).join("")}${fin ? `<small>${fin}${cache ? ", résultats à ce moment-là" : ""}</small>` : ""}</div>`;
@@ -172,7 +172,7 @@ const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>
 // La bulle passe de son ancienne taille à la nouvelle ; ce qui suit se déplace avec elle.
 const grandit = (p, change) => { const w = p.offsetWidth, h = p.offsetHeight; change(); if (!fige() && (p.offsetHeight !== h || p.offsetWidth !== w)) p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], { duration: T3, easing: VITE }); };
 const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("beforebegin", html));
-const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}${UNEFOIS}<span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
+const unique = (q) => `<div class="unique"><span class="rondd">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}${UNEFOIS}</span><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
 const capture = (t) => sys(ic("crop") + t, "", "capt");
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
@@ -294,7 +294,7 @@ const ACT = {
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
   bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
   // fichiers
-  image(x) { x.photo = ""; x.prise = null; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${ic("flame!")}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+  image(x) { x.photo = ""; x.prise = null; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   photoune(x) { const h = marque(x); x.ferme(); x.ajoute(UNIQUE + h, h && "pris"); },
   // Écoute unique : la bulle joue une fois, puis s'efface.
   // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : effacé chez les deux.
@@ -309,7 +309,7 @@ const ACT = {
   declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
   // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
   prise(x) { x.photo = ""; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false;
-    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="Photo prise à l'instant"></div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant<b>${x.prise}</b></p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${ic("flame!")}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="Photo prise à l'instant"></div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant<b>${x.prise}</b></p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
@@ -362,7 +362,7 @@ const ACT = {
     $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`;
     x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c && !injoignable(k)) { c.classList.remove("sonne"); $("small", c).textContent = ""; son("Arrivée", true); } }, 2600); },
   envoiephoto(x) { if (x.long) { x.long = false; return; } const h = marque(x); x.ferme(); x.ajoute(laPhoto(x) + h, h ? "photo pris" : "photo"); },
-  envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2><div class="choixdoc">${docu("Programme.pdf", "820 Ko")}</div><div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois">${ic("flame!")}Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
+  envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2><div class="choixdoc">${docu("Programme.pdf", "820 Ko")}</div><div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
   docpart(x, b) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko", "", b.dataset.une)); },
   // Le pourcentage est dans le rond, à la place de l'icône ; à la fin, le rond montre le résultat.
   telecharge(x, b) {
