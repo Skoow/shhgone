@@ -188,11 +188,14 @@ d'exemple.
   Carte (onglet et bouton des Contacts) : seulement si une position est partagée.
 - 27 décembre (retours du propriétaire sur « tout Apple ») : icônes des réglages noires sur gris, rouge seulement pour « Tout effacer » et
   « Supprimer mon compte », texte noir ; bulles tirées de la teinte du thème et adoucies, reçues grisées et écrites en blanc, plus pâles la nuit, sur un fond de discussion légèrement grisé ; discussion non lue de
-  nouveau entourée, d'un trait fin ; épingle sur l'angle du haut de la bulle, et une ligne transparente sous l'en-tête qui mène au message épinglé ; bouclier vert « vérifié par moi », sceau bleu au S de
-  Shhgone « compte officiel » (le même bleu dans tous les thèmes) ; champ du message qui grandit jusqu'à 40 % de la place laissée par le clavier (8 lignes sur un iPhone 15, 6 sur un petit), puis défile ; après « Ajouter »,
+  nouveau entourée, d'un trait fin ; épingle sur l'angle du haut de la bulle, et un rectangle à part sous l'en-tête, avec le temps qui reste, qui mène au message épinglé ; bouclier vert « vérifié par moi », sceau bleu au S de
+  Shhgone « compte officiel » (le même bleu dans tous les thèmes) ; champ du message qui grandit jusqu'à 30 % de la place laissée par le clavier (5 lignes sur un iPhone 15, 4 sur un petit), puis défile ; après « Ajouter »,
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
+- 27 décembre (demandes du propriétaire) : sans réseau, le message envoyé reste dans la discussion avec une icône devant ; il se relance
+  seul 5 fois au plus (toutes les 30 s dans l'app, 6 s ici), puis un point rouge attend qu'on le touche ; au retour du réseau, tout part.
+  Mes couleurs : unie ou dégradé (début et fin), et l'intensité, de pâle à forte ; le texte passe seul en clair ou en foncé.
 - 27 décembre (demande du propriétaire) : une photo ou une vidéo ouverte est toujours au milieu de l'écran, entière, même en hauteur ou avec
   un mot dessous. La pastille des réglages compte les messages non lus des autres identités, jamais les demandes de contact.
 - 27 décembre (demande du propriétaire : l'app iPhone d'après la compétence « apple-design », `.claude/skills/apple-design/`) :

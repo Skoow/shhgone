@@ -27,7 +27,7 @@ img,svg,canvas{display:block}
 :root{--coche:#1673E6;--cochem:#8FD0FF}:root.nuit{--coche:#62B0FF}
 /* Mes couleurs (couleurs.js) : par-dessus le thème, seulement ce qui est choisi. */
 :root,[data-teint]{--bu1:var(--moi1);--bu2:var(--moi2);--smoi:#fff;--sbt:#fff}
-.cbt>*{--moi1:var(--bt1);--moi2:var(--bt2);--action:var(--bta);--sur:var(--btsur)}
+.mesbt>*{--moi1:var(--bt1);--moi2:var(--bt2);--action:var(--bta);--sur:var(--btsur)}
 .crec .b:not(.moi,.prot,.repond)>.peau{--carte:var(--rec);--encre:var(--rect);--gris:color-mix(in srgb,var(--rect) 80%,var(--rec));--creux:color-mix(in srgb,var(--rect) 13%,var(--rec));--action:var(--rect);--vif:var(--rect);color:var(--rect)}.crec .b:not(.moi) .de{color:var(--rect)}
 :root{--la:#14804A;--ouvert:#DDF6E6}:root.nuit{--la:#62E39A;--ouvert:#1D3D2C}
 

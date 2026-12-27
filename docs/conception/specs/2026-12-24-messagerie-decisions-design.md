@@ -476,6 +476,11 @@ Maquette : `docs/conception/maquettes/ouverture/`.
 - **Mot de famille pendant un appel** : lancer « C'est bien toi ? » sans raccrocher, contre les voix imitées. Retenu ;
   la façon de l'intégrer reste à définir.
 - **Mode voyage** (l'app se vide avant un départ, se remplit après avec la clé) : noté, pas à faire pour l'instant.
+- **Message envoyé sans réseau** (décision du propriétaire, 27 décembre 2026) : il s'affiche tout de suite dans la discussion, avec
+  une icône devant. L'app le relance toutes les 30 s, 5 fois au plus, pour ménager la batterie ; ensuite, un signe rouge, qu'on touche
+  pour relancer. Dès que le téléphone annonce le retour du réseau, tout part, dans l'ordre. Chaque relance garde le même identifiant
+  de message : le serveur et l'autre téléphone ne le comptent qu'une fois. Le temps avant effacement ne part qu'une fois le message
+  lu. Limite : app fermée, iPhone ne garantit pas une relance ; elle se fait alors à la prochaine ouverture.
 - **Mode sans réseau** : Bluetooth entre téléphones, chaque téléphone qui a l'app relaie. On n'écrit qu'à ses contacts
   (les clés doivent exister avant la coupure), mais les relais n'ont pas à être des contacts : ils portent un paquet
   chiffré sans savoir de qui ni pour qui. Relayés de téléphone en téléphone : texte, position et « Je vais bien ». Entre

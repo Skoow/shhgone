@@ -19,7 +19,7 @@ const OKV = ic("shield-check!").replace('"ic"', '"ic verif"'), OKP = OKV.replace
 // Rien : jamais vérifié. Bouclier vert : vérifié par moi. Bouclier gris : vérification perdue (nouveau téléphone, clé de récupération). Sceau bleu au S de Shhgone, dans tous les thèmes : compte officiel.
 const PERDU = new Set(), JETABLES = new Set(["ines24", "marie_d"]), JET = `<i class="jett">Jetable</i>`, OFFICIEL = new Set(["awa"]), signe = (q) => OFFICIEL.has(q) ? OKO : VERIF.has(q) ? OKV : PERDU.has(q) ? OKP : "";
 // Envoyé, reçu, vu, et pour un message protégé seulement : ouvert (troisième coche, verte).
-const coche = (e) => e === "ouvert" ? `<svg class="co lu trois" viewBox="0 0 25 12" role="img" aria-label="Vu et ouvert"><path d="m1.2 6.4 3.400 3.400 6.6-7.400M9 9.5l.4.3L17 2.400"/><path class="vert" d="m14.8 9.5.4.3 7.600-7.400"/></svg>` : `<svg class="co ${e === "lu" ? "lu" : ""}" viewBox="0 0 19 12" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu" }[e]}">${e === "envoye" ? '<path d="m5 6.4 3.4 3.4L15 2.4"/>' : '<path d="m1.2 6.4 3.4 3.4 6.6-7.4M9 9.5l.4.3L17 2.4"/>'}</svg>`;
+const coche = (e) => e === "attente" ? `<svg class="co" viewBox="0 0 19 12" role="img" aria-label="Pas encore envoyé"><circle cx="9.500" cy="6" r="5"/><path d="M9.500 3v3.200l2 1.200"/></svg>` : e === "ouvert" ? `<svg class="co lu trois" viewBox="0 0 25 12" role="img" aria-label="Vu et ouvert"><path d="m1.2 6.4 3.400 3.400 6.6-7.400M9 9.5l.4.3L17 2.400"/><path class="vert" d="m14.8 9.5.4.3 7.600-7.400"/></svg>` : `<svg class="co ${e === "lu" ? "lu" : ""}" viewBox="0 0 19 12" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu" }[e]}">${e === "envoye" ? '<path d="m5 6.4 3.4 3.4L15 2.4"/>' : '<path d="m1.2 6.4 3.4 3.4 6.6-7.4M9 9.5l.4.3L17 2.4"/>'}</svg>`;
 const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280 }, NOMS = { lina: "Lina", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", lac: "Week-end au lac", rando: "Rando", club: "Club photo", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
 const GROUPES = { famille: { m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", ""], ["marius", "Retiré du groupe le 2 décembre"]] },
   rando: { m: ["lina", "awa", "max"], a: ["lina"], d: [] },
@@ -87,6 +87,7 @@ const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.
 // La réaction : une vague entre dans la bulle, du côté du centre de l'écran ; le texte lui laisse la place.
 const reaction = (o, neuf = "") => `<span class="reaction ${neuf}"><span><svg viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C0 3 10 .8 10 5S0 7 0 10Z"/></svg>${nommes(o)}</span></span>`;
 // Le temps qui reste : le contour de l'heure se retire, dans le sens d'une montre.
+const ESSAIS = 5, REPRISE = 6000;
 const ANNEAU = '<svg class="mince" aria-hidden="true"><rect pathLength="1"/></svg>';
 const pose = (b) => { const i = b.querySelector(".mince rect"); if (!i) return; const r = +b.dataset.r; i.style.setProperty("--duree", r + "s"); i.style.setProperty("--deja", (b.dataset.fin - Date.now()) / 1000 - r + "s"); };
 const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
@@ -160,7 +161,7 @@ const rejoint = (x, c = "") => x.ouvert ? `<button class="barrejoin verre ${c}" 
 const vide = (i, t, d, b, a) => `<div class="videe" style="--motif:${motifDe("ouverture")}"><span>${ic(i)}</span><b>${t}</b><p>${d}</p><button class="gros" ${a}>${b}</button></div>`;
 // Sans réseau : un seul bandeau, au même endroit partout.
 // Mode sans réseau : les téléphones proches relaient ; « Je vais bien » prévient la famille en un geste.
-const horsReseau = (q) => maille ? `<div class="horsl maille" role="status">${ic("broadcast")}<span>${APORTEE.has(q) ? `Sans réseau. ${NOMS[q]} est à portée.` : "Sans réseau, par les téléphones proches"}</span><button class="info" data-a="infomaille" aria-label="Comment ça marche">i</button>${q ? "" : `<button class="bt" data-a="jevaisbien">Je vais bien</button>`}</div>` : horsLigne ? `<p class="horsl" role="status">${ic("wifi-slash")}Pas de réseau. Tes messages partiront au retour.</p>` : "";
+const horsReseau = (q) => maille ? `<div class="horsl maille" role="status">${ic("broadcast")}<span>${APORTEE.has(q) ? `Sans réseau. ${NOMS[q]} est à portée.` : "Sans réseau, par les téléphones proches"}</span><button class="info" data-a="infomaille" aria-label="Comment ça marche">i</button>${q ? "" : `<button class="bt" data-a="jevaisbien">Je vais bien</button>`}</div>` : horsLigne ? `<p class="horsl" role="status">${ic("wifi-slash")}Pas de réseau</p>` : "";
 const EPI = `<i class="epi">${ic("push-pin!")}</i>`;
 const ACTION = { discussions: ["plus", "Nouvelle discussion", "nouveau"], appels: ["phone-plus", "Nouvel appel", "nvappel"] };
 
@@ -169,7 +170,7 @@ const portrait = (q) => { const l = q === "l"; return `<svg viewBox="0 0 390 844
 
 class App {
   constructor(hote, depart, theme, qui) {
-    this.qui = qui || "lina"; this.themes = theme ? { [this.qui]: theme } : {}; this.brouillons = {}; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
+    this.qui = qui || "lina"; this.themes = theme ? { [this.qui]: theme } : {}; this.retard = new Map(); this.brouillons = {}; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
     hote.innerHTML = `<div class="app crec"><div class="fondec"></div>${BARRE}<div class="corps" style="display:contents"></div></div><div class="fant" aria-hidden="true"></div>`;
     this.el = $(".app", hote); this.corps = $(".corps", hote); this.fant = $(".fant", hote); if (typeof gestes !== "undefined") gestes(this);
     this.el.addEventListener("click", (e) => this.clic(e));
@@ -211,7 +212,8 @@ class App {
   // Le message épinglé : le mien d'abord, sinon celui de l'autre.
   pin() { return $(".fil .b.mienne:not(.efface)", this.el) || $(".fil .b.epingle:not(.efface)", this.el); }
   barrePin() { $(".barrepin", this.el)?.remove(); const b = this.pin(); if (!b) return; const c = $(".peau", b).cloneNode(true); $$(".pied,.citation,.reaction,.trb", c).forEach((x) => x.remove());
-    $(".ctete", this.el).insertAdjacentHTML("afterend", `<button class="barrepin" data-a="vaepingle" aria-label="Aller au message épinglé">${EPI}<span>${b.matches(".photo") ? "Photo" : esc(c.textContent.trim()) || "Message"}</span><small>24 h</small></button>`); }
+    b.dataset.epin ||= Date.now() + (b.matches(".mienne") ? 24 : 17) * 36e5;
+    $(".ctete", this.el).insertAdjacentHTML("afterend", `<button class="barrepin" data-a="vaepingle" aria-label="Aller au message épinglé" data-r="86400" data-fin="${b.dataset.epin}">${ic("push-pin!")}<span>${b.matches(".photo") ? "Photo" : esc(c.textContent.trim()) || "Message"}</span><small>${Math.ceil((b.dataset.epin - Date.now()) / 36e5)} h${ANNEAU}</small></button>`); pose($(".barrepin", this.el)); }
   // Plus bas que l'écran : un bouton rond ramène au dernier message, avec le nombre de non lus qui restent à voir.
   descente(n) {
     const b = $(".descend", this.el); if (!b) return;
@@ -322,8 +324,9 @@ class App {
       epingle: () => {
         const b = this.cible, deja = b.matches(".mienne"), a = $(".b.mienne", this.el); this.ferme();
         if (a) { a.classList.remove("mienne"); if (!a.matches(".parautre")) { a.classList.remove("epingle"); $(".epi", a).remove(); } } if (deja) return this.barrePin();
-        b.classList.add("epingle", "mienne"); if (!$(".epi", b)) b.insertAdjacentHTML("beforeend", EPI); this.barrePin();
+        b.classList.add("epingle", "mienne"); delete b.dataset.epin; if (!$(".epi", b)) b.insertAdjacentHTML("beforeend", EPI); this.barrePin();
       },
+      relance: () => this.relance(b.closest(".b"), 0),
       vaepingle: () => { const b = this.pin(); b.scrollIntoView({ block: "center", behavior: "smooth" }); b.animate([{ scale: 1 }, { scale: 1.04 }, { scale: 1 }], { duration: 500, delay: 250 }); },
       infos: () => { const x = this.cible, lu = $(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0]; this.feuille(`<h2>Infos</h2><dl class="infos"><dt>Envoyé</dt><dd>${h}</dd>${lu ? `<dt>Vu</dt><dd>${h}</dd>` : ""}<dt>Effacement</dt><dd>${x.dataset.r ? "1 h après lecture" : "Après 7 jours si le message n'est pas ouvert"}</dd>${x.matches(".parautre") ? `<dt>Épinglé</dt><dd>Par ${NOMS[this.qui]}, 24 h</dd>` : ""}</dl>`); },
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; const i = $(".champ textarea", this.el); i.value = $(".peau", x).firstChild.textContent; this.bouton(); i.focus({ preventScroll: true }); },
@@ -399,16 +402,24 @@ class App {
     else if (!calme) { p.classList.add("passe"); p.animate([{ maskPosition: "100% 0" }, { maskPosition: "0% 0" }], { duration: ms, easing: "cubic-bezier(.4,0,.5,1)", fill: "forwards" }); }
     setTimeout(() => { p.style.visibility = "hidden"; b.style.height = b.offsetHeight + "px"; b.offsetHeight; b.classList.add("plie"); b.style.height = 0; }, ms); setTimeout(() => b.remove(), ms + 320);
   }
-  // Le champ grandit avec le texte jusqu'à 40 % de la hauteur laissée libre par le clavier, puis il défile (une demi-ligne dépasse
+  // Le champ grandit avec le texte jusqu'à 30 % de la hauteur laissée libre par le clavier, puis il défile (une demi-ligne dépasse
   // pour le montrer) ; la discussion remonte d'autant.
-  grandit(i) { const f = $(".fil", this.el), c = $(".conv", this.el), av = parseFloat(c.style.getPropertyValue("--gi")) || 0; i.style.height = "auto"; const libre = Math.min(this.el.offsetHeight, window.visualViewport?.height || 1e4), lignes = Math.max(2, Math.min(9, Math.floor((libre * .4 - 28) / 22))), h = Math.min(i.scrollHeight, lignes * 22 + 15), gi = Math.max(0, h - 30); i.style.height = h + "px"; c.style.setProperty("--gi", gi + "px"); if (gi !== av) f.scrollTop += gi - av; }
+  grandit(i) { const f = $(".fil", this.el), c = $(".conv", this.el), av = parseFloat(c.style.getPropertyValue("--gi")) || 0; i.style.height = "auto"; const libre = Math.min(this.el.offsetHeight, window.visualViewport?.height || 1e4), lignes = Math.max(2, Math.min(9, Math.floor((libre * .3 - 28) / 22))), h = Math.min(i.scrollHeight, lignes * 22 + 15), gi = Math.max(0, h - 30); i.style.height = h + "px"; c.style.setProperty("--gi", gi + "px"); if (gi !== av) f.scrollTop += gi - av; }
   bouton() { const i = $(".champ textarea", this.el), f = $(".saisie .fort", this.el), t = !!i.value.trim(); this.grandit(i); if ((f.dataset.a === "envoie") === t) return; f.dataset.a = t ? "envoie" : "micro"; f.innerHTML = ic(t ? "paper-plane-right!" : "microphone!"); f.setAttribute("aria-label", t ? "Envoyer" : "Message vocal"); }
   duree() { return DUREES[this.durees[this.qui] ?? 1][1]; }
-  ajoute(corps, c = "") { if (!this.discret) sonne(this); const prot = c.startsWith("prot");
+  ajoute(corps, c = "") { if (!this.discret) sonne(this);
     const f = $(".fil", this.el), q = $(".cite .citation", this.el); $(".nonlus", f)?.remove(); if (q) { corps = q.outerHTML + corps; $(".cite", this.el).remove(); }
-    f.insertAdjacentHTML("beforeend", bulle(1, corps, "18:07", { e: "envoye", c }));
-    f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const duree = this.duree(), nb = f.lastElementChild; nb.dataset.neuf = 1; remonte(this.qui); nb.classList.add("part"); const p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
-    if (this.qui === "notes") return x("lu"); if (this.qui !== "lina") return;
+    f.insertAdjacentHTML("beforeend", bulle(1, corps, "18:07", { e: horsLigne && this.qui !== "notes" ? "attente" : "envoye", c }));
+    f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const nb = f.lastElementChild; nb.dataset.neuf = 1; remonte(this.qui); nb.classList.add("part"); if (horsLigne && this.qui !== "notes") this.attend(nb, this.qui); else this.livre(nb, this.qui);
+  }
+  // Sans réseau : le message reste dans la discussion, une icône devant. Il se relance seul 5 fois au plus, toutes les 30 s (6 s ici, pour
+  // l'essai), puis attend ; la toucher le relance. Au retour du réseau, tout part sans attendre.
+  attend(nb, qui, n = 0) { if (nb.matches(".efface")) return void this.retard.delete(nb); this.retard.set(nb, qui); $(".relance", nb)?.remove(); const fini = n >= ESSAIS; nb.classList.toggle("arret", fini);
+    nb.insertAdjacentHTML("beforeend", `<button class="relance" data-a="relance" aria-label="${fini ? "Pas envoyé" : "En attente du réseau"}, relancer">${ic(fini ? "warning-circle!" : "arrow-clockwise")}</button>`); clearTimeout(nb.essai); if (!fini) nb.essai = setTimeout(() => this.relance(nb, n + 1), REPRISE); }
+  relance(nb, n) { const qui = this.retard.get(nb); if (!qui) return; clearTimeout(nb.essai); nb.classList.remove("arret"); $(".relance", nb).innerHTML = ic("arrow-clockwise"); $(".relance", nb).classList.add("tourne");
+    nb.essai = setTimeout(() => { if (horsLigne) return this.attend(nb, qui, n); this.retard.delete(nb); $(".relance", nb).remove(); $(".co", nb).outerHTML = coche("envoye"); this.livre(nb, qui); }, 900); }
+  livre(nb, qui) { const f = nb.parentNode, duree = this.duree(), prot = nb.matches(".prot"), p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
+    if (qui === "notes") return x("lu"); if (qui !== "lina") return;
     setTimeout(() => x("recu"), 900); setTimeout(() => { SW.vu[2] && x("lu"); const part = (d = duree) => { nb.dataset.r = d; nb.dataset.fin = Date.now() + d * 1000; $(".pied>span", nb).insertAdjacentHTML("beforeend", ANNEAU); pose(nb); }; if (prot || $(".unique", nb)) setTimeout(() => { x("ouvert"); nb.classList.add("libre"); prot ? part(LECTURE) : setTimeout(() => this.efface(nb), 3000); }, 2200); else part(); }, 2300);
     const ici = () => this.nom === "conversation" && this.qui === "lina", dire = (h) => { const q = $(".ctete .qui small", this.el); if (ici() && q) q.outerHTML = h; };
     clearTimeout(this.rep); clearTimeout(this.ecrit); this.ecrit = setTimeout(() => SW.ecrit[2] && dire(`<small class="ecrit">écrit<i></i><i></i><i></i></small>`), 3300);

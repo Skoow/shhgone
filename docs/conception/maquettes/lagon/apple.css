@@ -12,24 +12,23 @@
 .app[data-ecran=contacts] .liste .li.li.li:first-of-type{border-radius:24px 24px 0 0!important}.app[data-ecran=contacts] .liste .li.li.li:last-of-type{border-radius:0 0 24px 24px!important}
 /* Recherche et filtres : gris, sans contour ; le choisi seul est plein. */
 .app .cherche{background:var(--creux);height:44px;border-radius:22px}.app[data-ecran=contacts] .cherche{background:var(--carte)}
-.app .filtres button{background:var(--creux)!important;box-shadow:none!important;color:var(--encre)}.app .filtres [aria-selected=true]{background:var(--action)!important;color:var(--sur)!important}
+.app .filtres button{background:var(--creux)!important;box-shadow:none!important;color:var(--encre)}.app .filtres [aria-selected=true]{background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important}
 /* Boutons ronds : du verre clair, sans contour bleu. */
 .app .tete .rond,.app .ctete>.rond,.app .ctete .qui,.app .ctete .paire,.app .demvis{background:color-mix(in srgb,var(--carte) 82%,transparent)!important;box-shadow:0 1px 12px #0000001a,inset 0 0 0 .5px #0000000f!important;color:var(--encre)!important}
 .nuit .app :is(.tete .rond,.ctete>.rond,.ctete .qui,.ctete .paire,.demvis){background:#26262ae6!important;box-shadow:inset 0 0 0 .5px #ffffff24!important}
-.app .plus{background:var(--action)!important;color:var(--sur)!important;box-shadow:0 6px 18px #0000002e!important}
+.app .plus{background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important;box-shadow:0 6px 18px #0000002e!important}
 /* Barre du bas : verre clair, icône pleine et colorée pour l'onglet ouvert. */
 .app .onglets{background:color-mix(in srgb,var(--carte) 80%,transparent)!important;box-shadow:0 4px 24px #0000001f,inset 0 0 0 .5px #0000000f!important}.app .onglets button{font-size:10.5px;letter-spacing:0}.app .onglets{padding:6px 8px}.app .goutte{left:4px;width:calc((100% - 16px)/var(--n,4) + 8px);transform:translateX(calc(var(--k,0)*(100% - 8px)));top:4px;bottom:4px;border-radius:30px;background:var(--creux)!important;box-shadow:none!important}.app .onglets [aria-current]{color:var(--action)}
 /* Bulles : tout vient de la teinte du thème, en plus doux. Reçues : la teinte grisée, écrite en blanc ; envoyées : la teinte franche, unie.
    La nuit, les deux sont plus pâles. Les couleurs choisies par la personne passent avant. */
-:root,[data-teint]{--bu1:oklch(from var(--moi1) l calc(c*.8) h);--bu2:var(--bu1);--rec:oklch(54% calc(.018 + var(--c)*.2) var(--h));--rect:#fff}
+:root,[data-teint]{--bu1:oklch(from var(--moi1) l calc(c*.8) h);--bu2:var(--bu1);--rec:oklch(54% calc(.018 + var(--c)*.2) var(--h));--rec2:var(--rec);--rect:#fff}
 :root.nuit,:root.nuit [data-teint]{--bu1:oklch(from var(--moi1) calc(l*.94) calc(c*.68) h);--rec:oklch(32% calc(.012 + var(--c)*.17) var(--h))}
 .app.crec .b:not(.moi) .de{color:color-mix(in oklab,oklch(.86 .1 var(--t0)) 75%,#fff)}
 /* Fond d'une discussion : un gris très léger dans la teinte du thème ; les dessins, si on les allume, viennent par-dessus. */
 :root:not(.nuit) .app[data-ecran=conversation]{--fond:oklch(93.5% calc(.003 + var(--c)*.06) var(--h));--creux:#fff}.nuit .app[data-ecran=conversation]{--fond:oklch(13% calc(.003 + var(--c)*.05) var(--h))}
-.app .b.moi:not(.prot) .peau{background:var(--bu1)}
 .app .b:not(.photo) .pied>span{box-shadow:none}
 .app .saisie{background:none}.app .saisie .barre.barre{background:var(--creux)!important;box-shadow:none!important}.app .saisie .rond:not(.fort){background:var(--creux)!important;box-shadow:none!important;color:var(--encre)!important}
-.app .saisie .fort{background:var(--action)!important;color:var(--sur)!important;box-shadow:none!important}
+.app .saisie .fort{background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important;box-shadow:none!important}
 .app .dansb.dansb{background:var(--carte)!important;box-shadow:none!important;color:var(--action)!important}
 /* Réglages : titres petits et légers, icônes noires sur une pastille grise ; le rouge est gardé à ce qui efface ou supprime, et le texte reste noir. */
 .app .titreg{font-size:14px;font-weight:500}.app .gr>*{min-height:52px;padding-block:9px}.app .gr>*+*{border:0;position:relative}.app .gr>*+*::before{content:"";position:absolute;top:0;left:60px;right:0;height:1px;background:var(--trait)}
@@ -38,11 +37,11 @@
 
 .app[data-ecran=contacts] .defile:not(.trouve *) .liste .li.li.li.li:first-of-type{border-radius:24px 24px 0 0!important}.app[data-ecran=contacts] .defile:not(.trouve *) .liste .li.li.li.li:last-of-type{border-radius:0 0 24px 24px!important}
 /* Boutons : pleins et sans contour. Bleu : l'action attendue ; gris : l'autre choix ; rouge clair : ce qui supprime. */
-:is(.app,.fant) :is(.gros:not(.vide,.vide2,.clair),.deux .p:not(.danger),.dem .rond.oui,.rond.oui,.recu .p,.rdv .p,.adresse button,.fleche,.motc .rond){background:var(--action)!important;color:var(--sur)!important;box-shadow:none!important}
+:is(.app,.fant) :is(.gros:not(.vide,.vide2,.clair),.deux .p:not(.danger),.dem .rond.oui,.rond.oui,.recu .p,.rdv .p,.adresse button,.fleche,.motc .rond){background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important;box-shadow:none!important}
 :is(.app,.fant) :is(.deux button:not(.p),.dansb.non,.idd,.gros.vide2,.rdv button:not(.p),.dem .rond:not(.oui)){background:var(--creux)!important;box-shadow:none!important}
 :is(.app,.fant) .deux .p.danger{background:color-mix(in srgb,var(--br) 16%,var(--fond))!important;box-shadow:none!important}
 :is(.app,.fant) .monte{background:var(--carte)!important;color:var(--action)!important;box-shadow:0 3px 14px #00000024!important}.nuit :is(.app,.fant) .monte{background:#2c2c31!important}
-:is(.app,.fant) .voc>[data-a=ecoute]:not(.moi *){background:var(--action)!important;color:var(--sur)!important;box-shadow:none!important}:is(.app,.fant) .voc .lire{box-shadow:none!important}
+:is(.app,.fant) .voc>[data-a=ecoute]:not(.moi *){background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important;box-shadow:none!important}:is(.app,.fant) .voc .lire{box-shadow:none!important}
 :is(.app,.fant) .b:not(.moi) .dansb.dansb{background:#fff!important}.nuit :is(.app,.fant) .b:not(.moi) .dansb.dansb{background:#ffffff17!important}
 .app .ids .idr{background:var(--carte);box-shadow:none}.app .feuille:has(.ids){background:#F2F2F6}.nuit .app .feuille:has(.ids){background:#0d0d0f}.app .ids .idr[aria-current=true]{box-shadow:inset 0 0 0 2px var(--action)}
 /* Thèmes : la vignette montre ce qu'on aura vraiment. */
@@ -71,12 +70,20 @@
 .app .appel h1 .verif:not(.officiel){color:#4FD69B!important}
 /* Bulle reçue de couleur : les boutons qu'elle contient s'inversent, pour rester lisibles. */
 .app.crec .b:not(.moi,.prot,.repond) .dansb.dansb:not(.fait){background:var(--rect)!important;color:var(--rec)!important}.app.crec .b:not(.moi,.prot,.repond) .voc>[data-a=ecoute]{background:var(--rect)!important;color:var(--rec)!important}
-/* Message épinglé : une ligne transparente sur toute la largeur, qui prolonge l'en-tête ; la toucher mène au message. */
-.app .conv{--ht:calc(max(10px,env(safe-area-inset-top)) + 54px)}
-.app .conv .barrepin{z-index:1;top:0;left:0;right:0;height:calc(var(--ht) + 42px);padding:var(--ht) 18px 0;gap:9px;border-radius:0;font-size:15px;background:color-mix(in srgb,var(--fond) 70%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 -1px 0 var(--trait)}.app .conv .barrepin .epi{width:24px;height:24px;color:var(--epingle)}.app .barrepin small{color:var(--gris);font-size:13px}
-.conv:has(.barrepin)::before{display:none}.app .conv:has(.barrepin) .fil{padding-top:calc(var(--ht) + 54px)}.app .conv:has(.barrepin) :is(.bandeaupos,.horsl,.cherchec,.barrejoin.flot,.monte){top:calc(var(--ht) + 50px)}.app .conv:has(.barrepin):has(.bandeaupos,.horsl,.barrejoin.flot) .fil{padding-top:calc(var(--ht) + 106px)}
+/* Message épinglé : un rectangle à part sous l'en-tête, texte au centre, le temps qui reste dans le même contour que partout. Le toucher mène au message. */
+.app .conv{--ht:calc(max(10px,env(safe-area-inset-top)) + 58px)}
+.app .conv .barrepin{z-index:2;top:var(--ht);left:10px;right:10px;height:42px;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:6px;padding:0 10px;border-radius:14px;font-size:15px;font-weight:500;background:color-mix(in srgb,var(--carte) 94%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:inset 0 0 0 1px var(--trait),0 3px 12px #0000001a}
+.app .barrepin>.ic{width:18px;height:18px;margin-left:6px;color:var(--epingle)}.app .barrepin>span{text-align:center}.app .barrepin small{justify-self:end;position:relative;padding:1px 9px;border-radius:11px;font-size:12px;line-height:18px;color:var(--gris);font-variant-numeric:tabular-nums}
+.app .conv:has(.barrepin) .fil{padding-top:calc(var(--ht) + 54px)}.app .conv:has(.barrepin) :is(.bandeaupos,.horsl,.cherchec,.barrejoin.flot,.monte){top:calc(var(--ht) + 50px)}.app .conv:has(.barrepin):has(.bandeaupos,.horsl,.barrejoin.flot) .fil{padding-top:calc(var(--ht) + 100px)}
+/* Message pas encore parti : l'icône devant la bulle, qu'on touche pour relancer. */
+.app .relance{position:absolute;right:calc(100% + 4px);top:50%;translate:0 -50%;width:44px;height:44px;display:grid;place-items:center;color:var(--gris)}.relance .ic{width:24px;height:24px}.arret .relance{color:#D42C47}.nuit .arret .relance{color:#FF7F92}.relance.tourne .ic{animation:tourne .9s linear infinite}@keyframes tourne{to{rotate:1turn}}
+/* Mes couleurs : du plus pâle au plus fort, unie ou en dégradé. */
+.app .b.moi:not(.prot) .peau{background:linear-gradient(155deg,var(--bu1),var(--bu2))}.app.crec .b:not(.moi,.photo,.prot,.repond)>.peau{background:linear-gradient(155deg,var(--rec),var(--rec2))}
+.finesse{display:grid;gap:16px;padding:0 4px 28px}.finesse .seg{margin:0}.bouts{display:flex;justify-content:space-between;padding:7px;border-radius:24px}.bouts button{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 6px;border-radius:18px;font-size:14px;font-weight:600;background:var(--carte);color:var(--encre);opacity:.82}.bouts [aria-checked=true]{opacity:1;box-shadow:0 0 0 2.5px var(--encre)}.bouts i{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px #0000001f}
+.inten{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--gris)}.inten .arcl{flex:1;min-width:0;background:var(--piste),var(--carte);box-shadow:inset 0 0 0 1px var(--trait)}.inten .arcl::-webkit-slider-thumb{box-shadow:0 1px 6px #00000040}
 .saisie textarea{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 .fausses{display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;padding:150px 28px 0}.fausses i{aspect-ratio:1;border-radius:16px;background:#ffffff24}
 /* Le bas de l'écran reste net derrière le champ, même quand il est haut. */
 .app .conv .pose::before{content:"";position:absolute;z-index:-1;inset:-18px 0 0;pointer-events:none;background:linear-gradient(transparent,color-mix(in srgb,var(--fond) 92%,transparent) 26px)}
-.app .conv:has(.barrepin):has(.horsl,.bandeaupos,.barrejoin.flot) .monte{top:calc(var(--ht) + 108px)}
+.app .conv:has(.barrepin):has(.horsl,.bandeaupos,.barrejoin.flot) .monte{top:calc(var(--ht) + 102px)}
+.finesse .seg{grid-template-columns:1fr 1fr}.finesse .seg::before{width:calc(50% - 4px)}.app[data-ecran=couleurs] .defile{padding-inline:14px}.app[data-ecran=couleurs] .apercu{margin-inline:0;background:color-mix(in oklab,var(--rec) 12%,var(--fond))}
