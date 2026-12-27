@@ -102,6 +102,91 @@ const DESSINS = {
     branche: "M14 88C30 66 44 40 84 12|=M34 62C18 62 12 50 14 38c12 0 22 10 20 24zM50 42C36 40 32 28 36 16c12 4 18 14 14 26z|M34 62C18 62 12 50 14 38c12 0 22 10 20 24zM50 42C36 40 32 28 36 16c12 4 18 14 14 26z|=M42 56c14 8 26 2 32-10-12-6-26-4-32 10zM28 74c10 12 24 10 32 0-8-10-24-10-32 0z|M42 56c14 8 26 2 32-10-12-6-26-4-32 10zM28 74c10 12 24 10 32 0-8-10-24-10-32 0z|-M20 44l12 14M40 22l9 18M68 48l-22 6M54 74H34|O84 12 4",
     coccinelle: "=M50 32c18 0 28 14 28 30S66 90 50 90 22 78 22 62s10-30 28-30z|M50 32c18 0 28 14 28 30S66 90 50 90 22 78 22 62s10-30 28-30z|M34 36c0-20 32-20 32 0|M50 34v56|*O37 52 4.500|*O63 52 4.500|*O35 70 4|*O65 70 4|-M42 22l-8-10M58 22l8-10M22 52l-10-6M21 66H9M78 52l10-6M79 66h12M26 80l-8 6M74 80l8 6",
   },
+  // Les passions : cinq dessins chacune, aucun en commun avec une autre.
+  plage: {
+    parasol: "=M10 48a40 36 0 0 1 80 0z|M10 48a40 36 0 0 1 80 0|M10 48q10-9 20 0q10-9 20 0q10-9 20 0q10-9 20 0|M50 12v78|-M50 12C36 20 30 34 30 46M50 12c14 8 20 22 20 34|-M26 90q24-8 48 0",
+    palmier: "=M56 38C44 22 26 22 14 34c14-4 28-2 42 4zM56 38C52 20 40 10 26 10c12 6 22 14 30 28zM56 38C62 20 74 12 88 14c-14 4-24 12-32 24zM56 38c14-10 28-6 36 8-12-8-24-10-36-8z|M56 38C44 22 26 22 14 34c14-4 28-2 42 4zM56 38C52 20 40 10 26 10c12 6 22 14 30 28zM56 38C62 20 74 12 88 14c-14 4-24 12-32 24zM56 38c14-10 28-6 36 8-12-8-24-10-36-8z|M51 90c-4-20-3-36 3-50M60 90c-4-18-4-34 0-49|-M49 54l7-1M48 66l8-1M49 78l9-1|*O50 45 3.200|*O62 45 3.200|-M28 90q26-8 52 0",
+    tongs: "=M28 12c12 0 16 14 14 28-2 12 0 20 0 30 0 12-6 18-14 18s-14-6-14-18c0-10 2-18 0-30-2-14 2-28 14-28zM72 12c12 0 16 14 14 28-2 12 0 20 0 30 0 12-6 18-14 18s-14-6-14-18c0-10 2-18 0-30-2-14 2-28 14-28z|M28 12c12 0 16 14 14 28-2 12 0 20 0 30 0 12-6 18-14 18s-14-6-14-18c0-10 2-18 0-30-2-14 2-28 14-28zM72 12c12 0 16 14 14 28-2 12 0 20 0 30 0 12-6 18-14 18s-14-6-14-18c0-10 2-18 0-30-2-14 2-28 14-28z|M28 28c-6 4-10 12-11 20M28 28c6 4 10 12 11 20M72 28c-6 4-10 12-11 20M72 28c6 4 10 12 11 20|*O28 27 2.600|*O72 27 2.600",
+    ballonplage: "O50 50 37|=M50 13c-20 12-28 44-14 71-12-5-22-18-23-34 0-20 16-36 37-37zM50 13c20 12 28 44 14 71 12-5 22-18 23-34 0-20-16-36-37-37z|M50 13c-20 12-28 44-14 71M50 13c20 12 28 44 14 71|O50 17 5",
+    glace: "=M28 48l22 44 22-44zM26 48a24 24 0 1 1 48 0z|M28 48l22 44 22-44zM26 48a24 24 0 1 1 48 0z|-M36 50l20 28M50 50l13 16M64 50L44 78M50 50L37 66|M25 48q6 9 12.500 0q6 9 12.500 0q6 9 12.500 0q6 9 12.500 0|-M37 34q4-8 12-10|*O60 34 1.800|*O54 40 1.800|*O44 40 1.800",
+  },
+  danse: {
+    danseuse: "O50 14 7|*O56 6 3.500|M50 21c-3 7-3 14 0 22|=M20 48c12-12 48-12 60 0-12 9-48 9-60 0z|M20 48c12-12 48-12 60 0-12 9-48 9-60 0z|M50 27C36 24 28 16 32 4M50 27c14-2 24-8 30-19|M47 55c0 13 0 26 3 40M54 55c12 8 12 16 0 22l-6 2|-M30 48l8-5M42 51l3-7M58 51l-3-7M70 48l-8-5",
+    chausson: "=M32 44c4-8 32-8 36 0 3 16-6 34-13 48-2 4-8 4-10 0-7-14-16-32-13-48z|M32 44c4-8 32-8 36 0 3 16-6 34-13 48-2 4-8 4-10 0-7-14-16-32-13-48z|=M36 45c8 14 20 14 28 0-6-6-22-6-28 0z|M36 45c8 14 20 14 28 0|M34 42C44 32 64 28 70 8M66 42C56 32 36 28 30 8|M31 22c14 6 24 6 38 0|-M46 82h8",
+    bouledisco: "=O50 56 32|O50 56 32|M50 24V6M18 56h64M23 40h54M23 72h54|-M50 24c-16 10-16 54 0 64M50 24c16 10 16 54 0 64M34 28c-10 14-10 42 0 56M66 28c10 14 10 42 0 56|M86 14v14M79 21h14M14 18v10M9 23h10",
+    talon: "=M12 34c14 2 22 14 34 24 10 8 24 10 38 13 6 2 6 11 0 11H58c-10 0-17-6-23-14-4-5-8-8-12-9l-2 31h-5C16 70 10 50 12 34z|M12 34c14 2 22 14 34 24 10 8 24 10 38 13 6 2 6 11 0 11H58c-10 0-17-6-23-14-4-5-8-8-12-9l-2 31h-5C16 70 10 50 12 34z|-M22 42c12 4 20 16 32 22 8 4 16 5 24 7|*O70 62 2.500|-M66 40l3 6M78 40l-3 7M88 50l-7 4",
+    eventail: "=M50 86L8 46C18 26 34 14 50 14s32 12 42 32z|M50 86L8 46C18 26 34 14 50 14s32 12 42 32z|-M50 86L22 30M50 86L36 19M50 86V14M50 86l14-67M50 86l28-56|M19 56c16-18 46-18 62 0|*O50 86 4",
+  },
+  football: {
+    ballonfoot: "O50 50 37|*M50 35l14 10-5 17H41l-5-17z|M50 35V22M64 45l13-5M59 62l8 11M41 62l-8 11M36 45l-13-5|M50 22l-13-7M50 22l13-7M77 40l6-12M77 40l9 13M67 73l13-1M67 73l-7 12M33 73l7 12M33 73l-13-1M23 40l-9 13M23 40l-6-12",
+    maillot: "=M34 12L8 26l8 22 13-6v48h42V42l13 6 8-22-26-14c-4 11-28 11-32 0z|M34 12L8 26l8 22 13-6v48h42V42l13 6 8-22-26-14c-4 11-28 11-32 0z|-M29 80h42M12 38l8-4M88 38l-8-4|M42 46h14L46 70",
+    but: "M10 84V20h80v64|M10 20l15 13h50l15-13M25 33v41M75 33v41M10 84l15-10h50l15 10|-M35 33v41M45 33v41M55 33v41M65 33v41M25 43h50M25 53h50M25 64h50",
+    crampon: "=M10 28c9 7 20 7 26-2 8 17 22 25 42 29 10 2 14 8 14 17H13c-5-13-5-30-3-44z|M10 28c9 7 20 7 26-2 8 17 22 25 42 29 10 2 14 8 14 17H13c-5-13-5-30-3-44z|*M18 74h9v9h-9zM36 74h9v9h-9zM62 74h9v9h-9zM80 74h9v9h-9z|M44 36l-9 7M52 43l-8 8M61 48l-6 9|-M14 60h40",
+    trophee: "=M30 12h40v24c0 16-8 26-20 26S30 52 30 36z|M30 12h40v24c0 16-8 26-20 26S30 52 30 36z|M30 19H13c0 19 7 28 20 30M70 19h17c0 19-7 28-20 30M50 62v13|=M32 90c0-10 6-15 18-15s18 5 18 15z|M32 90c0-10 6-15 18-15s18 5 18 15z|*M50 21l4 9 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z",
+  },
+  peche: {
+    canne: "M10 92L80 10|M7 88l7 7 14-17-6-5z|=O38 66 9|O38 66 9|*O38 66 2.500|-M80 10c12 20 12 34 6 46|M86 56v14a8 8 0 0 1-16 0l5 3|*O86 54 3|-M46 74l6 6|*O54 82 2.500",
+    poisson: "=M8 50c14-24 44-28 64 0-20 28-50 24-64 0z|M8 50c14-24 44-28 64 0-20 28-50 24-64 0z|=M70 50l22-18c-5 12-5 24 0 36z|M70 50l22-18c-5 12-5 24 0 36z|M32 33c8 10 8 24 0 34|*O21 46 3|-M46 42q5 8 0 16M56 43q5 7 0 14|M38 31c4-12 16-12 22-3M40 69c4 8 10 9 15 5",
+    hamecon: "O54 13 7|M54 20v44a18 18 0 0 1-36 0V52l12 9|=M54 30c12-14 28-14 38-4-10 12-26 14-38 10z|M54 30c12-14 28-14 38-4-10 12-26 14-38 10z|-M60 32c10-6 18-6 26-5|*M48 26h12v12H48z",
+    botte: "=M28 8h32v42c0 8 6 12 16 14 13 3 15 9 15 20H28z|M28 8h32v42c0 8 6 12 16 14 13 3 15 9 15 20H28z|M25 84h69v8H25z|-M28 20h32M36 30v40|M60 24h7v14h-7",
+    bouchon: "=M50 24c13 0 19 11 19 22 0 13-8 24-19 24S31 59 31 46c0-11 6-22 19-22z|M50 24c13 0 19 11 19 22 0 13-8 24-19 24S31 59 31 46c0-11 6-22 19-22z|=M31 46c0-11 6-22 19-22s19 11 19 22z|M50 4v20M50 70v12M31 46h38|M4 62q7-7 14 0q5 5 9 1M73 63q5 4 9-1q7-7 14 0|-M10 76q7-7 14 0q7 7 14 0M62 76q7-7 14 0q7 7 14 0",
+  },
+  chasse: {
+    cerf: "=M36 44c4-5 24-5 28 0 3 19-4 41-14 46-10-5-17-27-14-46z|M36 44c4-5 24-5 28 0 3 19-4 41-14 46-10-5-17-27-14-46z|M39 42C24 36 17 24 20 6M20 24L7 16M27 34l-17 2M61 42c15-6 22-18 19-36M80 24l13-8M73 34l17 2|=M36 47l-19 1 16 11zM64 47l19 1-16 11z|M36 47l-19 1 16 11zM64 47l19 1-16 11z|*O43 59 2.500|*O57 59 2.500|*M44 78h12l-6 8z",
+    canard: "=M12 42c9-10 20-6 25 6 15-2 33 2 53 14-18 11-43 12-56 2-7-5-9-10-13-14z|M12 42c9-10 20-6 25 6 15-2 33 2 53 14-18 11-43 12-56 2-7-5-9-10-13-14z|M12 42L2 47l11 4|=M42 48C40 30 50 14 70 6c4 18-1 34-12 46z|M42 48C40 30 50 14 70 6c4 18-1 34-12 46z|-M50 44c1-12 6-20 14-28M56 47c2-9 5-16 10-22|*O22 44 2.400|-M70 58l16 4",
+    cor: "O48 58 28|O48 58 19|M68 38L84 16M75 49L94 28|=M78 8c0 12 8 22 21 24z|M78 8c0 12 8 22 21 24z|M22 48L8 36|*O7 35 4|-M36 84l-4 10M60 84l4 10M32 94h32",
+    patte: "=M50 46c16 0 27 16 27 29 0 12-13 13-27 8-14 5-27 4-27-8 0-13 11-29 27-29z|M50 46c16 0 27 16 27 29 0 12-13 13-27 8-14 5-27 4-27-8 0-13 11-29 27-29z|=O19 44 9|O19 44 9|=O39 24 10|O39 24 10|=O61 24 10|O61 24 10|=O81 44 9|O81 44 9",
+    chapeauplume: "=M26 58c0-24 8-37 24-37 7 0 9 4 14 4 9 2 11 16 11 33z|M26 58c0-24 8-37 24-37 7 0 9 4 14 4 9 2 11 16 11 33z|=M6 60c22-7 66-7 88 0-9 16-79 16-88 0z|M6 60c22-7 66-7 88 0-9 16-79 16-88 0z|-M27 49h47|=M66 44C69 24 79 12 94 6c1 18-9 32-24 40z|M66 44C69 24 79 12 94 6c1 18-9 32-24 40z|-M68 44l18-28",
+  },
+  musique: {
+    guitare: "=M36 48c9-10 22-4 20 8 0 6 9 5 11 13 3 13-11 25-26 23S14 76 16 62c2-9 11-6 14-8 2-1 3-3 6-6z|M36 48c9-10 22-4 20 8 0 6 9 5 11 13 3 13-11 25-26 23S14 76 16 62c2-9 11-6 14-8 2-1 3-3 6-6z|M55 52L83 20M48 45L77 13|=M74 9l16 16 6-10-11-11z|M74 9l16 16 6-10-11-11z|O39 68 8|-M27 78l9 9|-M44 62l36-42",
+    casque: "M16 58V50a34 34 0 0 1 68 0v8|M24 56v-6a26 26 0 0 1 52 0v6|=M10 56h15v32h-6c-6 0-9-4-9-9zM75 56h15v23c0 5-3 9-9 9h-6z|M10 56h15v32h-6c-6 0-9-4-9-9zM75 56h15v23c0 5-3 9-9 9h-6z|-M2 62v14M98 62v14",
+    notes: "*O25 78 12|*O71 68 12|M36 78V24l46-10v54|=M36 24l46-10v13L36 37z|M36 37l46-10",
+    micro: "=O65 30 23|O65 30 23|M49 47L12 80l8 8 33-37|-M50 14l31 31M44 26l25 25M61 8l25 25M80 14L49 45M87 26L62 51M68 8L43 33|M16 84c-8 6-4 12 6 10",
+    vinyle: "O50 50 40|=O50 50 14|O50 50 14|*O50 50 3|-O50 50 21|-O50 50 27|-O50 50 33|M22 22q6-6 13-9M78 78q-6 6-13 9",
+  },
+  jeux: {
+    manette: "=M28 28h44c15 0 23 24 23 41 0 15-15 17-21 4l-5-9H31l-5 9C20 86 5 84 5 69c0-17 8-41 23-41z|M28 28h44c15 0 23 24 23 41 0 15-15 17-21 4l-5-9H31l-5 9C20 86 5 84 5 69c0-17 8-41 23-41z|M30 38v18M21 47h18|*O70 38 3.500|*O79 47 3.500|*O70 56 3.500|*O61 47 3.500|M36 28v-7h8M64 28v-7h-8",
+    envahisseur: "*M22 18h9v9h-9zM69 18h9v9h-9zM31 27h38v9h9v9h9v27h-9V58h-5v14H60v-7H40v7H27V58h-5v14h-9V45h9v-9h9zM34 43v10h9V43zM57 43v10h9V43z|*M27 76h13v8H27zM60 76h13v8H60z",
+    de: "=M50 8l38 21v42L50 92 12 71V29z|M50 8l38 21v42L50 92 12 71V29z|M12 29l38 21 38-21M50 50v42|*O50 29 5|*O24 48 4|*O38 74 4|*O31 61 4|*O62 72 4.500|*O76 50 4.500",
+    joystick: "=M12 68h76v22H12z|M12 68h76v22H12z|M46 68V34h8v34|=O50 22 14|O50 22 14|M64 68v-6h14v6|-M44 17q3-4 8-4|-M12 80h76|M34 68q16-12 32 0",
+    couronne: "=M14 80L8 28l23 20 19-32 19 32 23-20-6 52z|M14 80L8 28l23 20 19-32 19 32 23-20-6 52z|M14 80h72v10H14z|*O8 25 4|*O92 25 4|*O50 13 4|*M50 48l7 10-7 10-7-10z|*O28 62 3|*O72 62 3",
+  },
+  moteur: {
+    voiture: "=M4 68c0-14 7-15 20-18l13-19h30l15 19c12 2 14 8 14 18z|M4 68c0-14 7-15 20-18l13-19h30l15 19c12 2 14 8 14 18z|=O25 69 11|O25 69 11|=O75 69 11|O75 69 11|*O25 69 3|*O75 69 3|M32 50h42M53 32v18|-M58 58h8M6 60h7",
+    moto: "O19 70 16|O81 70 16|*O19 70 4|*O81 70 4|M19 70l17-24M81 70L66 34h-9|=M34 46c6-10 20-10 34-4l-8 22H46z|M34 46c6-10 20-10 34-4l-8 22H46z|M12 42c8-3 16-2 24 4|M46 64l-6 12h22l-2-12|*O72 38 4",
+    casquemoto: "=M10 60c0-30 17-48 42-48s40 19 38 44l-4 28H30c-13 0-20-9-20-24z|M10 60c0-30 17-48 42-48s40 19 38 44l-4 28H30c-13 0-20-9-20-24z|=M90 42H54c-9 0-13 7-11 13l4 12h41z|M90 42H54c-9 0-13 7-11 13l4 12h41z|-M20 38c5-9 13-15 23-17|-M52 50h22|M36 84V74h14",
+    volant: "O50 50 39|O50 50 30|=O50 50 11|O50 50 11|M39 47l-19-3M61 47l19-3M44 60l-7 17M56 60l7 17|*O50 50 3",
+    drapeau: "M16 6v88|M16 12c17-8 35 8 68 0v44c-33 8-51-8-68 0z|*M16 12c6-3 12-3 17-2v15c-5-1-11-1-17 2zM50 13c6 1 12 2 17 1v15c-5 1-11 0-17-1zM33 25c5 0 11 2 17 3v15c-6-1-12-3-17-3zM67 29c5 0 11-1 17-2v15c-6 1-12 2-17 2z",
+  },
+  mode: {
+    rouge: "=M32 52h36v40H32z|M32 52h36v40H32z|M37 52V38h26v14|=M40 38V22L60 8v30z|M40 38V22L60 8v30z|-M32 64h36M52 20v12|-M78 20l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+    sac: "=M16 40h68l7 50H9z|M16 40h68l7 50H9z|M33 50V28c0-22 34-22 34 0v22|-M13 64h29M58 64h29|=M42 57h16v14H42z|M42 57h16v14H42z",
+    lunettes: "=O25 54 20|O25 54 20|=O75 54 20|O75 54 20|M45 50q5-6 10 0M5 48L2 34M95 48l3-14|-M15 54l12-12M21 62l16-16M65 54l12-12M71 62l16-16",
+    diamant: "=M27 16h46l21 26-44 48L6 42z|M27 16h46l21 26-44 48L6 42z|M6 42h88M27 16l9 26 14 48 14-48 9-26M36 42l14-26 14 26",
+    vernis: "=M28 48h44v34c0 5-4 9-9 9H37c-5 0-9-4-9-9z|M28 48h44v34c0 5-4 9-9 9H37c-5 0-9-4-9-9z|M39 48v-8h22v8|=M42 40V8h16v32z|M42 40V8h16v32z|-M36 58v22M48 14v18",
+  },
+  cuisine: {
+    toque: "=M28 58C6 58 6 28 28 28c5-22 39-22 44 0 22 0 22 30 0 30v32H28z|M28 58C6 58 6 28 28 28c5-22 39-22 44 0 22 0 22 30 0 30v32H28z|M28 76h44|-M40 56v12M50 54v14M60 56v12M28 40c2 4 5 6 9 6M72 40c-2 4-5 6-9 6",
+    pizza: "=M50 94L10 24c26-15 54-15 80 0z|M50 94L10 24c26-15 54-15 80 0z|M16 34c22-13 46-13 68 0|O38 47 6|O62 46 6|O50 66 5|*O50 42 2|*O44 58 2|*O58 58 2",
+    cupcake: "=M24 58h52l-8 34H32z|M24 58h52l-8 34H32z|-M39 58l3 34M50 58v34M61 58l-3 34|=M20 58c-8-11 1-20 9-20-2-12 9-16 15-15 0-6 4-8 8-11 2 6 7 7 8 13 9-1 14 6 12 13 10 2 13 12 6 20z|M20 58c-8-11 1-20 9-20-2-12 9-16 15-15 0-6 4-8 8-11 2 6 7 7 8 13 9-1 14 6 12 13 10 2 13 12 6 20z|*O52 8 4.500|-M34 46l6-4M50 48l6-4M62 46l5 3M48 32l5 2",
+    couverts: "M29 38v54M17 8v20c0 14 24 14 24 0V8M29 8v24|=M66 58V8c15 6 18 32 10 50z|M66 58V8c15 6 18 32 10 50z|M66 58v34",
+    tasse: "=M14 38h56v28c0 14-8 20-21 20H35c-13 0-21-6-21-20z|M14 38h56v28c0 14-8 20-21 20H35c-13 0-21-6-21-20z|M70 45c22-5 22 28-1 26|-M30 30c-7-8 7-12 0-22M46 30c-7-8 7-12 0-22M60 30c-5-6 5-9 0-16|M6 93h72",
+  },
+  montagne: {
+    sommet: "=M2 86l32-54 14 22 16-34 34 66z|M2 86l32-54 14 22 16-34 34 66z|M23 51l8 7 7-8 7 5M53 43l9 9 6-6 8 4|O84 18 8|-M84 4v3M70 18h3M95 18h3M74 8l2 2M94 8l-2 2",
+    tente: "=M50 16l44 72H6z|M50 16l44 72H6z|M50 16l-6-10M50 16l6-10|=M50 46L34 88h32z|M50 46L34 88h32z|-M50 46v42|-M2 88h96",
+    feucamp: "=M50 6c4 17 23 25 23 44 0 15-10 23-23 23S27 65 27 50c0-10 6-15 8-23 5 4 7 8 7 13 8-9 8-21 8-34z|M50 6c4 17 23 25 23 44 0 15-10 23-23 23S27 65 27 50c0-10 6-15 8-23 5 4 7 8 7 13 8-9 8-21 8-34z|=M50 42c8 8 11 12 11 19 0 7-5 12-11 12s-11-5-11-12c0-7 6-10 11-19z|M16 78l68 14M84 78L16 92",
+    sacados: "=M24 38c0-30 52-30 52 0v52H24z|M24 38c0-30 52-30 52 0v52H24z|M40 16V7h20v9|=M33 58h34v32H33z|M33 58h34v32H33z|-M33 68h34|M24 46h-9v32h9M76 46h9v32h-9|-M34 40h32",
+    flocon: "M50 6v88M12 28l76 44M88 28L12 72|M37 12l13 13 13-13M37 88l13-13 13 13M10 45l18-5-5-18M90 55l-18 5 5 18M90 45l-18-5 5-18M10 55l18 5-5 18|=M50 38l10 6v12l-10 6-10-6V44z|M50 38l10 6v12l-10 6-10-6V44z",
+  },
+  sport: {
+    ballonbasket: "=O50 50 39|O50 50 39|M50 11v78M11 50h78M22 23c16 14 16 40 0 54M78 23c-16 14-16 40 0 54",
+    haltere: "M34 46h32v8H34z|=M19 22h15v56H19zM66 22h15v56H66z|M19 22h15v56H19zM66 22h15v56H66z|=M8 34h11v32H8zM81 34h11v32H81z|M8 34h11v32H8zM81 34h11v32H81z|-M26 30v24M73 30v24",
+    raquette: "=M36 6c19 0 30 16 30 31S54 66 42 66 8 54 8 34 20 6 36 6z|M36 6c19 0 30 16 30 31S54 66 42 66 8 54 8 34 20 6 36 6z|-M20 13v43M30 8v54M40 7v58M50 11v53M9 26h54M8 38h58M12 50h50|M46 65l6 4M52 64l26 28M46 68l24 28M78 92l-8 4|=O84 34 9|O84 34 9|-M78 30q6 4 12 1",
+    gantboxe: "=M22 62C10 38 16 8 48 8c30 0 38 18 34 40-2 10-8 14-12 14z|M22 62C10 38 16 8 48 8c30 0 38 18 34 40-2 10-8 14-12 14z|=M24 62h48v28H28z|M24 62h48v28H28z|M22 46c10-10 26-6 26 6S36 64 28 60|-M27 74h45M56 20c8 2 12 6 13 13",
+    medaille: "=O50 68 24|O50 68 24|M37 48L20 6h22l10 28M63 48L80 6H58L45 38|*M50 54l5 9 10 2-7 7 1 10-9-5-9 5 1-10-7-7 10-2z",
+  },
 };
 // L'état d'avant, quand il y en a un : tout ce qui est ouvert se ferme au passage du souffle.
 const OUVERTS = {
@@ -122,6 +207,18 @@ const peinsDessin = (c, d, trait) => { const plein = c.globalAlpha; c.lineCap = 
 
 // Ce que chaque thème ajoute au socle commun ; « ouverture » : le mélange de l'écran de lancement.
 const UNIVERS = {
+  plage: "parasol palmier tongs ballonplage glace",
+  danse: "danseuse chausson bouledisco talon eventail",
+  football: "ballonfoot maillot but crampon trophee",
+  peche: "canne poisson hamecon botte bouchon",
+  chasse: "cerf canard cor patte chapeauplume",
+  musique: "guitare casque notes micro vinyle",
+  jeux: "manette envahisseur de joystick couronne",
+  moteur: "voiture moto casquemoto volant drapeau",
+  mode: "rouge sac lunettes diamant vernis",
+  cuisine: "toque pizza cupcake couverts tasse",
+  montagne: "sommet tente feucamp sacados flocon",
+  sport: "ballonbasket haltere raquette gantboxe medaille",
   minuit: "fusee planete comete satellite lune lunette etoiles", ocean: "ancre baleine phare coquillage meduse voilier bouteille", foret: "champignon hibou renard sapin gland fougere coccinelle",
   cuivre: "montre rouages clef boussole lanterne porte longuevue", dune: "boussole longuevue parchemin voilier avion etoiles lanterne", braise: "bougie lanterne serpent boule chapeau masque clef",
   orchidee: "orchidee papillon colibri bouquet rose medaillon chaton branche", petale: "bouquet tulipe lapin cygne noeud marguerite rose papillon", lavande: "lavande chaton abeille marguerite bouquet lapin papillon flacon",
@@ -136,10 +233,13 @@ function semis(theme) {
   // Le dessin dont le jumeau le plus proche est le plus loin.
   const loin = (l, o) => l.map((x) => [Math.min(900, ...poses.filter((p) => p.nom === x[0]).map((p) => ecart(o, p))) + alea() * 30, x]).sort((a, b) => b[0] - a[0])[0][1];
   const place = (r, essais) => { for (let i = 0; i < essais; i++) { const x = alea() * L, y = alea() * H; if (poses.every((o) => ecart(o, { x, y }) > o.r + r)) return poses[poses.push({ x, y, r }) - 1]; } };
-  let k = 0; for (const [r, n] of [[35, 14], [29, 24], [22, 40], [16, 60]]) for (let i = 0; i < n; i++, k++) { const o = place(r, 500); if (!o) break; [o.nom, o.d] = r === 16 && k % 4 === 0 ? ["signe", SIGNE] : loin(k % 5 < 3 ? propres : secrets, o); o.a = (alea() - .5) * .6; }
+  let k = 0; for (const [r, n] of [[35, 14], [29, 24], [22, 40], [16, 60]]) for (let i = 0; i < n; i++, k++) { const o = place(r, 500); if (!o) break; [o.nom, o.d] = r === 16 && k % 4 === 0 ? ["signe", SIGNE] : loin(theme === "ouverture" && k % 5 > 2 ? secrets : propres, o); o.a = (alea() - .5) * .6; }
   for (let i = 0; i < 200; i++) { const o = place(4.6, 60); if (!o) break; o.a = alea() * 3; o.d = ["*O50 50 14", "O50 50 24", "M24 50h52M50 24v52"][i % 3]; }
   return poses;
 }
+// Les dessins au choix : les passions d'abord, puis les univers qui ne se ressemblent pas. Le premier dessin sert d'emblème.
+const AU_CHOIX = { plage: "Plage", danse: "Danse", football: "Football", peche: "Pêche", chasse: "Chasse", musique: "Musique", jeux: "Jeux vidéo", moteur: "Auto et moto", mode: "Mode", cuisine: "Cuisine", montagne: "Montagne", sport: "Sport", minuit: "Espace", ocean: "Mer", foret: "Forêt", petale: "Fleurs", mure: "Halloween", dune: "Aventure" };
+const embleme = (k) => { const n = UNIVERS[k].split(" ")[0], z = Object.assign(document.createElement("canvas"), { width: 132, height: 132 }), c = z.getContext("2d"); c.translate(6, 6); c.scale(1.2, 1.2); peinsDessin(c, Object.assign({}, ...Object.values(DESSINS))[n], 3.8); return `url(${z.toDataURL()})`; };
 // Peint le semis dans une toile, à « ech » pixels par point ; ouvert : l'état d'avant.
 function peinsSemis(c, poses, ech, ouvert) {
   const [L, H] = CARREAU; c.save(); c.scale(ech, ech);

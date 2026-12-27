@@ -83,7 +83,7 @@ const ETAPES = ["Fond", "Couleur", "Bulles", "Police", "Nom"]; let etape = 0, at
 const pisteF = () => `linear-gradient(90deg,oklch(62% .01 ${THEMES.essai.h}),oklch(62% .19 ${THEMES.essai.h}))`;
 const choix = (a, l, i, n) => `<div class="motifs" role="radiogroup" aria-label="${n}">${l.map(([v, nom, style, dans = ""], k) => `<button role="radio" aria-checked="${v === i}" data-a="${a}" data-v="${v}" aria-label="${nom}" style="${style}">${dans}</button>`).join("")}</div>`;
 const suiteFond = () => { const t = THEMES.essai;
-  return { uni: () => "", degrade: () => choix("pg", ["Doux", "Diagonale", "Aurore", "Soir"].map((n, i) => [i, n, `background:${degradeFond(i, t)}`]), t.g, "Dégradé"), dessins: () => choix("pd", Object.keys(UNIVERS).filter((k) => THEMES[k]).map((k) => [k, THEMES[k].n, `--motif:${motifDe(k)}`]), t.d, "Dessins"),
+  return { uni: () => "", degrade: () => choix("pg", ["Doux", "Diagonale", "Aurore", "Soir"].map((n, i) => [i, n, `background:${degradeFond(i, t)}`]), t.g, "Dégradé"), dessins: () => `<div class="passions" role="radiogroup" aria-label="Dessins">${Object.entries(AU_CHOIX).map(([k, n]) => `<button role="radio" aria-checked="${k === t.d}" data-a="pd" data-v="${k}"><i style="--motif:${memo(`e${k}`, () => embleme(k))}"></i>${n}</button>`).join("")}</div>`,
     image: () => `<div class="motifs"><label class="maphoto" style="${t.photo ? `background:url(${t.photo}) center/cover` : ""}"${t.photo ? " data-oui" : ""}><input type="file" accept="image/*" data-s="pphoto" aria-label="Choisir ma photo">${t.photo ? "" : ic("image")}</label>${SOIES.map((_, i) => `<button role="radio" aria-checked="${!t.photo && t.soie === i}" data-a="psoie" data-v="${i}" aria-label="Soie ${i + 1}" style="background:url(${soieMur(i)}) center/cover"></button>`).join("")}</div>
       <label class="inten"><span>Nette</span><input type="range" class="arcl" data-s="pvoile" min="0" max="80" value="${t.voile}" style="--piste:linear-gradient(90deg,#0000,var(--gris))" aria-label="Voile sur la photo"><span>Voilée</span></label>` }[t.fd](); };
 const PANNEAUX = [
@@ -111,7 +111,7 @@ Object.assign(SAISIE, {
 Object.assign(ACT, {
   theme(x, b) { themeApp = b.dataset.t; fondu(() => { apps.forEach((a) => a.teinte()); const l = b.parentNode, d = l.scrollLeft; x.net = true; relit(x); x.net = false; $(".vignettes", x.el).scrollLeft = d; }); },
   dessins(x, b) { dessins = !dessins; b.setAttribute("aria-checked", dessins); fondu(() => apps.forEach((a) => a.teinte(true))); },
-  nouveautheme(x, b) { const de = THEMES[(b.dataset.conv && x.themes[x.qui]) || themeApp], n = Object.keys(THEMES).filter(mien).length; commence(x, { n: n ? `Mon thème ${n + 1}` : "Mon thème", h: de.h, c: de.c, fd: "uni", d: "minuit", g: 0, soie: 0, voile: 25, police: 0, mes: {} }, null, b.dataset.conv); },
+  nouveautheme(x, b) { const de = THEMES[(b.dataset.conv && x.themes[x.qui]) || themeApp], n = Object.keys(THEMES).filter(mien).length; commence(x, { n: n ? `Mon thème ${n + 1}` : "Mon thème", h: de.h, c: de.c, fd: "uni", d: "plage", g: 0, soie: 0, voile: 25, police: 0, mes: {} }, null, b.dataset.conv); },
   modiftheme(x) { commence(x, THEMES[themeApp], themeApp); },
   oteletheme(x) { const k = themeApp, t = THEMES[k], th = { ...x.themes }; delete THEMES[k]; themeApp = "minuit"; for (const q in x.themes) if (x.themes[q] === k) delete x.themes[q]; relit(x); x.defais = () => { THEMES[k] = t; themeApp = k; x.themes = th; }; x.dit(`« ${esc(t.n)} » supprimé`, true, 0, "trash"); },
   etape(x, b) { versEtape(x, +b.dataset.i); },
@@ -122,7 +122,7 @@ Object.assign(ACT, {
   pd(x, b) { x.coche(b); essaie(x, { d: b.dataset.v }); },
   async psoie(x, b) { x.coche(b); const soie = +b.dataset.v; essaie(x, { soie, photo: null, ...await teinteImage(soieMur(soie)) }); $(".zfond", x.el).innerHTML = suiteFond(); },
   police(x, b) { x.coche(b); essaie(x, { police: +b.dataset.i }); },
-  hasard(x) { const k = Object.keys(UNIVERS).filter((n) => THEMES[n] && n !== "essai"), de = (n) => Math.floor(Math.random() * n); essaie(x, { fd: ["degrade", "dessins"][de(2)], h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)], g: de(4) }); versEtape(x, etape); },
+  hasard(x) { const k = Object.keys(AU_CHOIX), de = (n) => Math.floor(Math.random() * n); essaie(x, { fd: ["degrade", "dessins"][de(2)], h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)], g: de(4) }); versEtape(x, etape); },
   // Les épingles rangées restent ici jusqu'à la fin de leur temps ; en toucher une y ramène et la remet en haut.
   epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}</span><small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${ic("caret-right")}</small></button>`).join("")}`); },
   remetpin(x, b) { const m = x.epinglees()[b.dataset.i]; m.classList.remove("pmasq", "pote"); x.ferme(); x.barrePin(); x.montre(m); },
