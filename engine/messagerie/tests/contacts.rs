@@ -330,6 +330,12 @@ impl App {
         self.modifier(srv, Evenement::Quitter { demande, ik })
     }
 
+    fn hors_ligne(&mut self, srv: &mut Serveur, id: Id, oui: bool) -> Result<(), Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        self.modifier(srv, Evenement::HorsLigne { demande, id, oui })
+    }
+
     fn cx(&self) -> Cx {
         Cx {
             t: self.horloge,
@@ -4609,7 +4615,7 @@ fn une_creation_par_jour_la_seconde_refusee_sans_rien_ecrire() {
     let mut a = App::compte(&mut srv, "alice");
     a.creer_identite(&mut srv, "un", 1).unwrap();
     let n = srv.corps.len();
-    let e = a.creer_identite(&mut srv, "deux", 1);
+    let e = a.creer_identite(&mut srv, "deux", 0);
     assert_eq!(e, Err(Erreur::SansJeton));
     assert_eq!((srv.corps.len(), a.coffre().identites.len()), (n, 1));
 }
@@ -4657,7 +4663,7 @@ fn identite_effacee_ailleurs_pendant_son_ouverture_l_app_a_sa_reponse() {
 }
 
 #[test]
-fn plus_de_deux_jetables_ou_d_une_fixe_refusees_sans_requete() {
+fn plus_d_une_jetable_ou_d_une_fixe_refusees_sans_requete() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
@@ -4672,6 +4678,15 @@ fn plus_de_deux_jetables_ou_d_une_fixe_refusees_sans_requete() {
         Err(Erreur::IdentiteRefusee)
     );
     assert_eq!((srv.corps.len(), a.coffre().identites.len()), (n, 1));
+
+    let mut b = App::compte(&mut srv, "bruno");
+    b.creer_identite(&mut srv, "vente", 7).unwrap();
+    let n = srv.corps.len();
+    assert_eq!(
+        b.creer_identite(&mut srv, "autre", 1),
+        Err(Erreur::IdentiteRefusee)
+    );
+    assert_eq!((srv.corps.len(), b.coffre().identites.len()), (n, 1));
 }
 
 #[test]
@@ -4714,6 +4729,93 @@ fn second_appareil_du_jour_sans_jeton_identite_garde_sa_reserve() {
     let mut b = a.second(&mut srv);
     assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 12], 3));
     assert!(b.fiche(&mut srv, "alice").pseudo.is_some());
+}
+
+/// Discussion acceptée, au coffre de l'identité ajoutée : de quoi ouvrir une connexion.
+fn avec_discussion(p: &mut Prive) {
+    let s_conv = Zeroizing::new([7; 32]);
+    let c = coffres::Conversation {
+        ik: [8; 32],
+        s_conv,
+    };
+    p.identites[0].jeu.conversations.push(c);
+    let contact = coffres::Contact::nouveau([8; 32], "bob".into(), false, 1);
+    p.identites[0].jeu.contacts.push(contact);
+}
+
+/// D42-141 : ni message, ni demande, ni appel ; la clé de demandes, elle, reste renouvelée.
+#[test]
+fn hors_ligne_l_identite_se_ferme_et_ne_fait_que_se_renouveler() {
+    let mut srv = Serveur::nouveau();
+    srv.identite_unique = true;
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    ailleurs(&a.coffre, avec_discussion);
+    let mut a = a.recharger_inscrit(&mut srv);
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+    assert!(a.ajouts[&id].connexion.is_some());
+    assert_eq!(a.hors_ligne(&mut srv, id, true), Ok(()));
+    assert!(a.ajoutee(id).hors_ligne && a.m.conversations_de(id).is_none());
+    assert!(a.m.conversations().is_some(), "la première n'a pas bougé");
+
+    a.ajouts.get_mut(&id).unwrap().connexion = None;
+    let cle = srv.fiches["alice-pro"].cle.clone();
+    a.t += 7 * JOUR_MS;
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+    assert_ne!(srv.fiches["alice-pro"].cle, cle);
+    assert!(a.ajouts[&id].connexion.is_none() && a.m.conversations_de(id).is_none());
+    // Fermée : plus rien ne part à son nom.
+    let e = Evenement::Chercher {
+        demande: 9_999,
+        pseudo: "bob".into(),
+        code: None,
+    };
+    assert!(a.envoyer(de(id, e)).is_empty());
+
+    assert_eq!(a.hors_ligne(&mut srv, id, false), Ok(()));
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+    assert!(a.ajouts[&id].connexion.is_some() && a.m.conversations_de(id).is_some());
+}
+
+#[test]
+fn hors_ligne_mise_par_un_autre_appareil() {
+    let mut srv = Serveur::nouveau();
+    srv.identite_unique = true;
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    ailleurs(&a.coffre, |p| p.identites[0].hors_ligne = true);
+    a.relire(&mut srv).unwrap();
+    assert!(a.m.conversations_de(id).is_none());
+}
+
+#[test]
+fn hors_ligne_pendant_son_ouverture_elle_ne_se_connecte_pas() {
+    let mut srv = Serveur::nouveau();
+    srv.identite_unique = true;
+    let mut a = App::compte(&mut srv, "alice");
+    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    ailleurs(&a.coffre, avec_discussion);
+    let mut a = a.recharger_inscrit(&mut srv);
+    let demande = 9_999;
+    let en_route = a.envoyer(Evenement::OuvrirIdentite {
+        demande,
+        id,
+        appareil: None,
+        enregistrements: Vec::new(),
+    });
+    assert_eq!(a.hors_ligne(&mut srv, id, true), Ok(()));
+    a.derouler(&mut srv, en_route);
+    assert_eq!(a.identites.remove(&demande), Some(Ok(id)));
+    assert!(a.m.conversations_de(id).is_none());
+    assert!(a.ajouts.get(&id).is_none_or(|x| x.connexion.is_none()));
+}
+
+#[test]
+fn hors_ligne_refusee_a_une_identite_inconnue() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let e = a.hors_ligne(&mut srv, [9; 8], true);
+    assert_eq!(e, Err(Erreur::Coffre(ErreurEcriture::Refusee)));
 }
 
 #[test]

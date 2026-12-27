@@ -106,7 +106,7 @@ pub enum Erreur {
     BloquePar,
     /// Nous avons bloqué ce compte : à débloquer d'abord.
     Bloque,
-    /// Identité à créer : durée inconnue, ou déjà une fixe ajoutée, ou deux jetables.
+    /// Identité à créer : durée inconnue, ou déjà une fixe ajoutée ou une jetable.
     IdentiteRefusee,
     /// Identité jetable arrivée à sa fin.
     Finie,
@@ -173,6 +173,8 @@ enum Ecriture {
     Depart { ik: Ik },
     /// Coches « Vu » coupées ou non.
     VuMasque(bool),
+    /// Identité ajoutée hors ligne ou non ; refusée si elle n'est plus au coffre.
+    HorsLigne(bool),
     /// Identité ajoutée ; refusée s'il n'y a plus de place.
     Creation(Box<Ajoutee>),
     /// Création refusée par le serveur : l'identité est retirée.
@@ -254,6 +256,10 @@ impl Ecriture {
             Ecriture::VuMasque(oui) => {
                 p.vu_masque = *oui;
                 return true;
+            }
+            Ecriture::HorsLigne(oui) => {
+                let a = p.identites.iter_mut().find(|a| Some(a.id) == id);
+                return a.map(|a| a.hors_ligne = *oui).is_some();
             }
             _ => {}
         }
@@ -355,7 +361,8 @@ impl Ecriture {
             Ecriture::Creation(_)
             | Ecriture::Annulation
             | Ecriture::Deblocage { .. }
-            | Ecriture::VuMasque(_) => {}
+            | Ecriture::VuMasque(_)
+            | Ecriture::HorsLigne(_) => {}
         }
         true
     }
@@ -489,6 +496,15 @@ pub enum Evenement {
         id: IdIdentite,
         appareil: Option<Secret>,
         enregistrements: Vec<Enregistrement>,
+    },
+    /// Identité ajoutée mise hors ligne ou remise en ligne (D42-141). Hors ligne, elle se ferme :
+    /// ni connexion, ni relève, ni appel ; [`Evenement::OuvrirIdentite`] renouvelle alors sa clé de
+    /// demandes (chaque semaine, sinon le serveur finit par l'effacer), sans l'ouvrir. Remise en
+    /// ligne : à ouvrir. Fin : [`Action::CoffreModifie`].
+    HorsLigne {
+        demande: u64,
+        id: IdIdentite,
+        oui: bool,
     },
     /// Événement d'une identité ajoutée ; ignoré si elle n'est pas ouverte. Sans ce nom : la
     /// première identité, ou ce que toutes partagent (coffre, jetons, « Débloquer »).
@@ -921,6 +937,9 @@ impl Contacts {
             Evenement::MasquerVu { demande, oui } => {
                 self.modifier(id, demande, Ecriture::VuMasque(oui), out)
             }
+            Evenement::HorsLigne { demande, id, oui } => {
+                self.modifier(Some(id), demande, Ecriture::HorsLigne(oui), out)
+            }
             Evenement::JetonsRanges { ecriture, ok } => commun.jetons_ranges(cx, ecriture, ok, out),
             Evenement::Fermer => {
                 self.chacune(out, |moi, commun, out| moi.fermer(commun, cx, out));
@@ -1017,8 +1036,8 @@ impl Contacts {
             jeu,
             inconnus: Inconnus::default(),
         };
-        let toutes = [&p.identites[..], std::slice::from_ref(&a)].concat();
-        if !coffres::ajoutees(&toutes) {
+        let fixe = duree == Duree::Fixe;
+        if (p.identites.iter()).any(|x| (x.duree == Duree::Fixe) == fixe) {
             return Err(Erreur::IdentiteRefusee);
         }
         if self.commun.sans_identite(cx) {
@@ -1086,6 +1105,10 @@ impl Contacts {
             self.ajoutees.retain(|x| x.soi != Some(id));
             self.commun.ecrire(Some(id), Ecriture::Annulation, out);
         }
+        if resultat.is_ok() {
+            // Hors ligne : renouvelée, puis fermée.
+            self.ajoutees.retain(|x| !x.ferme);
+        }
         let resultat = resultat.map(|()| id);
         out.push(Action::Identite { demande, resultat });
     }
@@ -1111,9 +1134,12 @@ impl Contacts {
         resultat: Result<(), Erreur>,
         out: &mut Vec<Action>,
     ) {
-        // Effacées sur un autre appareil.
+        // Effacées sur un autre appareil, ou mises hors ligne ; en cours d'ouverture, celles-ci
+        // finissent leur renouvellement.
         for i in (0..self.ajoutees.len()).rev() {
-            if self.commun.jeu(self.ajoutees[i].soi).is_none() {
+            let x = &self.ajoutees[i];
+            let ouverte = x.conversations.is_some();
+            if self.commun.jeu(x.soi).is_none() || ouverte && self.commun.hors_ligne(x.soi) {
                 self.avec(i, out, |moi, commun, out| moi.fermer(commun, cx, out));
                 self.ajoutees.remove(i);
             }
@@ -2009,7 +2035,8 @@ impl Identite {
         let Some(demande) = self.inscription.as_ref().map(|i| i.demande) else {
             return Ok(());
         };
-        if self.conversations.is_none() {
+        let hors_ligne = commun.hors_ligne(self.soi);
+        if self.conversations.is_none() && !hors_ligne {
             // Une seule poignée de l'identité : elle passe aux conversations ([`Self::moi`]).
             let Some(identite) = self.id.take() else {
                 return Err(Erreur::IdentiteAbsente);
@@ -2034,6 +2061,9 @@ impl Identite {
             demande,
             resultat: Ok(()),
         });
+        if hors_ligne {
+            self.fermer(commun, cx, out);
+        }
         commun.regarnir(cx, out);
         Ok(())
     }

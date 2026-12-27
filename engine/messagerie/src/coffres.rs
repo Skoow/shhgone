@@ -772,7 +772,7 @@ impl Ajoutee {
     }
 }
 
-/// `id` uniques, une fixe et deux jetables au plus, `fin` lisible par le site sans perte.
+/// `id` uniques, une fixe et deux jetables au plus (la création n'en permet qu'une, D42-181), `fin` lisible par le site sans perte.
 pub(crate) fn ajoutees(l: &[Ajoutee]) -> bool {
     let fixes = l.iter().filter(|a| a.duree == Duree::Fixe).count();
     fixes <= 1

@@ -76,7 +76,7 @@ existante). Le serveur n'écrit nulle part qu'un compte en a pris.
 - C'est ce jeton qui fait respecter « une création de jetable par jour » (D42-140). Supprimer avant la fin ne rend pas le jeton du
   jour, et ne bloque pas le lendemain.
 - Il vaut pour toute identité ajoutée, fixe ou jetable (Q3).
-- Le plafond « 2 fixes et 2 jetables » est tenu **par l'app**. Une app modifiée va jusqu'à une création par jour. Le serveur ne
+- Le plafond « 2 fixes et 1 jetable » (D42-181) est tenu **par l'app**, à la création ; le coffre en accepte encore deux à la lecture. Une app modifiée va jusqu'à une création par jour. Le serveur ne
   peut pas compter ce qu'il ne relie pas ; créer des comptes en série est déjà plus rentable (MSG §6).
 
 ### 4.3 Routes, toutes sans session
@@ -204,6 +204,8 @@ compte. Un échec arrête tout et se rejoue. « Tout effacer » agit sur toutes 
   relève pas ses demandes, retire ses notifications. Le renouvellement hebdomadaire continue, sinon l'identité mourrait. Les
   messages attendent au serveur **7 jours au plus**, puis sont perdus ; la discussion revient par le point de reprise. L'écran le
   dit au moment du réglage. L'expéditeur voit un message non lu, rien d'autre.
+- Codé dans le moteur le 27 décembre : `HorsLigne` ferme l'identité, ici comme sur un autre appareil ; ouverte hors ligne, elle
+  renouvelle sa clé puis se referme, sans connexion. Sert aussi à l'abonnement arrêté (D42-181).
 - **Ne pas déranger** (première identité) : une heure de fin dans l'enregistrement de l'appareil (« jusqu'à l'arrêt » : sans fin).
   Rien au serveur. Les messages arrivent ; l'app ne fait ni bruit ni notification, sauf appel à l'aide, Famille et sécurité du
   compte.
@@ -251,7 +253,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** (fait le 26 décembre) : coffre et réserve séparés de ce qui est propre à une identité (§8). Tous les
    tests existants passent, sans une ligne changée.
-5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; le reste à faire) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
+5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne : fait le 27 ; le reste à faire) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
    valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé

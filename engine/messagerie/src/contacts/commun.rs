@@ -138,6 +138,12 @@ impl Commun {
         self.prive()?.jeu(id)
     }
 
+    /// Identité ajoutée mise hors ligne ; la première ne l'est jamais.
+    pub fn hors_ligne(&self, id: Option<IdIdentite>) -> bool {
+        let a = id.and_then(|id| self.prive()?.ajoutee(id));
+        a.is_some_and(|a| a.hors_ligne)
+    }
+
     pub fn version(&self) -> u64 {
         self.coffre.version()
     }

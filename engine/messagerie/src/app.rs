@@ -77,7 +77,7 @@ pub enum Evenement {
         demande: u64,
     },
     /// Refusés (rien ne se passe) : `Heure`, `Fermer`, les identités ajoutées (`CreerIdentite`,
-    /// `OuvrirIdentite`, `De` : pas encore reliées aux discussions ni aux appels), et pour les conversations `Heure`,
+    /// `OuvrirIdentite`, `HorsLigne`, `De` : pas encore reliées aux discussions ni aux appels), et pour les conversations `Heure`,
     /// `ReseauRevenu`, `ArrierePlan`, `PremierPlan`, `Fermer`, `SignalerAppel`, `Relais`,
     /// `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
     Contacts(contacts::Evenement),
@@ -215,6 +215,7 @@ impl App {
                 | C::Fermer
                 | C::CreerIdentite { .. }
                 | C::OuvrirIdentite { .. }
+                | C::HorsLigne { .. }
                 | C::De { .. },
             ) => {}
             Evenement::Contacts(C::Conversations(
