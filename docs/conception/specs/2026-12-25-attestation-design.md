@@ -1,6 +1,7 @@
 # App authentique seulement : attestation de l'app (D42-155)
 
-Statut : **conception du 25 décembre 2026, rien n'est codé**. Les choix marqués « proposé » attendent le propriétaire (§13).
+Statut : conception du 25 décembre 2026, choix tranchés le 26 (§13). **Codé le 27 décembre : les deux vérifications du §5**
+(`server/internal/attestation`, pas encore reliées aux routes ; revue `../revues/2026-12-27-revue-go-jose.md`). Reste : §8, puis les apps.
 Base : « DEC » = `2026-12-24-messagerie-decisions-design.md`, §9 quinquies, §9 sexies, §11, §12 ; compte :
 `2026-11-22-compte-passkey-design.md` §3.7 (appareil connu, D42-119). Sources officielles au §14, lues le 25 décembre.
 
@@ -231,7 +232,7 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 Ordre : serveur Apple ; revue de `go-jose` ; serveur Google ; schéma et routes en `0` ; apps ; `mesure` pendant les essais ; hausse du quota
 Google ; `exigee` à l'ouverture publique. Quota : 10 000 par jour sur 21 jours de renouvellement ≈ 210 000 comptes Android, créations en moins.
 Propriétaire, plus tard : activer App Attest pour l'App ID ; lier le projet Google à la Play Console ; télécharger les clés de
-réponse et les poser sur le serveur en saisie masquée ; vérifier l'empreinte de la racine d'Apple sur apple.com avant de l'embarquer.
+réponse et les poser sur le serveur en saisie masquée. (Racine d'Apple : prouvée par l'exemple officiel, revue du 27 décembre §3.)
 
 ## 13. À trancher par le propriétaire
 

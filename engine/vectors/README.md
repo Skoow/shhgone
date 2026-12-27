@@ -373,3 +373,7 @@ Ce que la messagerie garde sur l'appareil, par conversation et pour l'appareil :
 | `sorties` | `conv`, `id`, `refus` (`null`, `boite` ou `trame`) → `attendu` : envoi sorti de la file ; refusé par le serveur, ses copies en clair aussi et le refus gardé (les 100 derniers). |
 
 Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la messagerie du site). Vérification faite une fois, le 24 décembre 2026, hors dépôt : toutes les sections rejouées sur `etat.ts` du site, à travers `ouvrirEtat` (fausse base, enregistrements écrits tels quels puis relus et réécrits), donnent les mêmes résultats ; les cas de `refus_moteur` y sont lus. Le cas `minimale_sans_lecture_ni_mls`, ajouté ensuite, n'y a pas été rejoué : c'est la forme qu'écrit `minimale()` de `conversations.ts`.
+
+## Attestation de l'app (`attestation-v1.json`)
+
+`cas` : `defi` (32 octets) et `cle` (clé publique d'appareil, 65 octets) → `d` = SHA-256(« shhdrop/v3/compte/attestation » ‖ 0x00 ‖ `defi` ‖ `cle`), ce que l'app fait signer par Apple ou Google (conception `docs/conception/specs/2026-12-25-attestation-design.md` §4). Rejoué par le serveur ; le moteur le rejouera quand l'app attestera.
