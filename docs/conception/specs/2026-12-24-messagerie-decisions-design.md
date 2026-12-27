@@ -144,9 +144,9 @@ tranche »), à confirmer :
   personne l'agrandit ; les autres restent en colonne, qui se range le long du bord le plus proche et se cache par un
   bouton (une caméra dans un œil). Quand celui qui a lancé l'appel part, les autres continuent ; « Rejoindre » reste
   affiché ; deux notes annoncent une arrivée. La barre du bas se replie ; repliée, elle n'a pas de bouton Raccrocher.
-- Appel entrant (décision du propriétaire, 27 décembre 2026) : plein écran par défaut, ou petite fenêtre en haut de l'écran
-  (réglage « Quand on m'appelle ») ; téléphone verrouillé : plein écran, sans le nom si « Nom dans les notifications » est
-  éteint. Limite : sur iPhone, verrouillé ou dans une autre app, c'est l'écran d'appel d'Apple (CallKit) qui s'affiche, et le
+- Appel entrant (décision du propriétaire, 27 décembre 2026) : plein écran dans l'app et téléphone verrouillé ; hors de l'app,
+  une notification en haut de l'écran. Décrocher toujours à gauche, refuser à droite. Hors de l'app et verrouillé : sans le
+  nom si « Nom dans les notifications » est éteint. Limite : sur iPhone, verrouillé ou dans une autre app, c'est l'écran d'appel d'Apple (CallKit) qui s'affiche, et le
   choix entre bandeau et plein écran est celui des réglages de l'iPhone. Android : notification d'appel en plein écran.
 - Appel manqué : ligne en rouge, appels rangés par jour. Avis à partir de 180 appels par jour.
 

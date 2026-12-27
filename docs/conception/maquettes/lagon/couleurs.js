@@ -20,7 +20,7 @@ const peinsCouleurs = (el, t) => {
   const [m1, m2] = moi ? degrade(moi) : [], [b1, b2] = bt ? degrade(bt) : [], a = bt && lisible(bt, page, 4.5), sousLu = moi || okl(.5, THEMES[t].c, THEMES[t].h);
   s("--bu1", m1); s("--bu2", m2); s("--smoi", moi && surCouleur(moi)); s("--bt1", b1); s("--bt2", b2); s("--sbt", bt && surCouleur(bt)); s("--bta", a); s("--btsur", a && surCouleur(a));
   s("--rec", recu); s("--rect", recu && surCouleur(recu)); s("--lu", lu && lisible(lu, page, 3)); s("--lub", lu ? lisible(lu, sousLu, 3) : moi && lisible("#8fd0ff", moi, 3));
-  el.classList.toggle("cbt", !!bt); el.classList.toggle("crec", !!recu);
+  el.classList.toggle("cbt", !!bt); 
 };
 
 const hsv = (h, s, v) => "#" + [5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");

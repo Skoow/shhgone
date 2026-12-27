@@ -2,7 +2,7 @@
 :root:not(.nuit),:root:not(.nuit) [data-teint]{--fond:#F2F2F6;--carte:#fff;--creux:#E9E9EE;--encre:#111216;--gris:#6A6C74;--trait:#E2E2E7}
 :root.nuit,:root.nuit [data-teint]{--fond:#000;--carte:#1B1B1E;--creux:#2A2A2E;--encre:#F5F5F7;--gris:#9C9CA5;--trait:#2D2D31}
 .app .fondec{background:var(--fond)!important}
-:root:not(.nuit) .app:is([data-ecran=discussions],[data-ecran=appels],[data-ecran=conversation]){--fond:#fff}.nuit .app:is([data-ecran=discussions],[data-ecran=appels],[data-ecran=conversation]){--fond:#000}
+:root:not(.nuit) .app:is([data-ecran=discussions],[data-ecran=appels]){--fond:#fff}.nuit .app:is([data-ecran=discussions],[data-ecran=appels]){--fond:#000}
 /* Listes : pleine largeur, un filet fin entre les lignes, au lieu d'une carte par ligne. */
 .app:not([data-ecran=contacts]) .defile:not(.trouve *) .liste .li.li.li{background:none!important;box-shadow:none!important;border-radius:0!important;margin:0!important;width:100%!important;padding:9px 20px!important;position:relative}
 .app .defile .liste .li.li.li+.li::before,.app .liste>.idg+.idg .li::before{content:"";position:absolute;top:0;left:90px;right:0;height:1px;background:var(--trait)}
@@ -19,9 +19,13 @@
 .app .plus{background:var(--action)!important;color:var(--sur)!important;box-shadow:0 6px 18px #0000002e!important}
 /* Barre du bas : verre clair, icône pleine et colorée pour l'onglet ouvert. */
 .app .onglets{background:color-mix(in srgb,var(--carte) 80%,transparent)!important;box-shadow:0 4px 24px #0000001f,inset 0 0 0 .5px #0000000f!important}.app .onglets button{font-size:10.5px;letter-spacing:0}.app .onglets{padding:6px 8px}.app .goutte{left:4px;width:calc((100% - 16px)/var(--n,4) + 8px);transform:translateX(calc(var(--k,0)*(100% - 8px)));top:4px;bottom:4px;border-radius:30px;background:var(--creux)!important;box-shadow:none!important}.app .onglets [aria-current]{color:var(--action)}
-/* Bulles : reçues, une teinte douce à part de celle des boutons ; envoyées, unies. Les couleurs choisies par la personne passent avant. L'heure sans contour, sauf le temps qui reste. */
-:root{--recue:#ECEAFB}:root.nuit{--recue:#2A2740}
-.app:not(.crec) .b:not(.moi,.photo,.prot,.repond) .peau{--carte:var(--recue);background:var(--carte)}
+/* Bulles : tout vient de la teinte du thème, en plus doux. Reçues : la teinte grisée, écrite en blanc ; envoyées : la teinte franche, unie.
+   La nuit, les deux sont plus pâles. Les couleurs choisies par la personne passent avant. */
+:root,[data-teint]{--bu1:oklch(from var(--moi1) l calc(c*.8) h);--bu2:var(--bu1);--rec:oklch(54% calc(.018 + var(--c)*.2) var(--h));--rect:#fff}
+:root.nuit,:root.nuit [data-teint]{--bu1:oklch(from var(--moi1) calc(l*.94) calc(c*.68) h);--rec:oklch(32% calc(.012 + var(--c)*.17) var(--h))}
+.app.crec .b:not(.moi) .de{color:color-mix(in oklab,oklch(.86 .1 var(--t0)) 75%,#fff)}
+/* Fond d'une discussion : un gris très léger dans la teinte du thème ; les dessins, si on les allume, viennent par-dessus. */
+:root:not(.nuit) .app[data-ecran=conversation]{--fond:oklch(93.5% calc(.003 + var(--c)*.06) var(--h));--creux:#fff}.nuit .app[data-ecran=conversation]{--fond:oklch(13% calc(.003 + var(--c)*.05) var(--h))}
 .app .b.moi:not(.prot) .peau{background:var(--bu1)}
 .app .b:not(.photo) .pied>span{box-shadow:none}
 .app .saisie{background:none}.app .saisie .barre.barre{background:var(--creux)!important;box-shadow:none!important}.app .saisie .rond:not(.fort){background:var(--creux)!important;box-shadow:none!important;color:var(--encre)!important}
@@ -42,8 +46,8 @@
 :is(.app,.fant) .b:not(.moi) .dansb.dansb{background:#fff!important}.nuit :is(.app,.fant) .b:not(.moi) .dansb.dansb{background:#ffffff17!important}
 .app .ids .idr{background:var(--carte);box-shadow:none}.app .feuille:has(.ids){background:#F2F2F6}.nuit .app .feuille:has(.ids){background:#0d0d0f}.app .ids .idr[aria-current=true]{box-shadow:inset 0 0 0 2px var(--action)}
 /* Thèmes : la vignette montre ce qu'on aura vraiment. */
-.app .vi{background-image:none!important;background-color:#fff}.nuit .app .vi{background-color:#000;box-shadow:inset 0 0 0 1px var(--trait)}.app .vi::before,.app .vi::after{display:none}
-.app .vi i{top:16%;background:var(--recue)}.app .vi i:nth-of-type(2){top:36%;background:var(--moi1)}.app .vi i:nth-of-type(3){top:56%}
+.app .vi{background-image:none!important;background-color:oklch(93.5% calc(.003 + var(--c)*.06) var(--h))}.nuit .app .vi{background-color:oklch(13% calc(.003 + var(--c)*.05) var(--h));box-shadow:inset 0 0 0 1px var(--trait)}.app .vi::before,.app .vi::after{display:none}
+.app .vi i{top:16%;background:var(--rec)}.app .vi i:nth-of-type(2){top:36%;background:var(--bu1)}.app .vi i:nth-of-type(3){top:56%}
 /* Discussion non lue : un contour fin et arrondi, à la couleur du thème, posé un peu en retrait des bords. */
 .app:not([data-ecran=contacts]) .defile:not(.trouve *) .liste .li.li.li.nl{width:calc(100% - 16px)!important;margin:3px 8px!important;padding:8px 12px!important;border-radius:22px!important;background:color-mix(in srgb,var(--action) 4%,var(--fond))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--action) 45%,var(--fond))!important}
 .app .defile .liste .li.li.li.nl::before,.app .defile .liste .li.li.li.nl+.li::before{display:none}
@@ -58,7 +62,7 @@
 .app .dansb.fait{display:flex;align-items:center;justify-content:center;gap:6px;padding:0;font-size:14.5px;color:#178A5B!important;opacity:1}.dansb.fait :is(.ic,span){flex:none;margin:0}.nuit .app .dansb.fait{color:#4FD69B!important}.dansb.fait .ic{width:20px;height:20px;animation:coche .45s cubic-bezier(.3,1.5,.5,1) both}.dansb.fait span{animation:app var(--t3) .1s both}@keyframes coche{from{scale:0;rotate:-35deg}}
 /* « Aide » : rouge plein, écrit en blanc. */
 .app .sos.sos:not(.envoye){background:#D42C47!important;color:#fff!important;box-shadow:none!important}
-/* Appel entrant : plein écran, ou petite fenêtre posée en haut. */
+/* Appel entrant hors de l'app : une notification en haut de l'écran. */
 .popa{position:absolute;z-index:23;top:max(52px,env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:30px;background:#1B1C21;color:#fff;box-shadow:0 14px 40px #0000004d;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:left}.popa .av{--t:48px}.popa .qui2>span:not(.av){display:grid}.popa b{display:flex;align-items:center;gap:5px;font-size:17px}.popa b .ic{width:17px;height:17px;color:#4FD69B!important}.popa small{font-size:14px;color:#B9BBC6}
 .app .popa .rond.rond{flex:none;width:48px;height:48px;color:#fff!important;box-shadow:none!important}.app .popa .non.non{background:#D42C47!important}.app .popa .oui2.oui2{background:#1F9D57!important}
 .app .duo.touches .ok span{background:#1F9D57!important;color:#fff!important;box-shadow:none!important}.app .duo.touches .ko span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}
@@ -67,3 +71,12 @@
 .app .appel h1 .verif:not(.officiel){color:#4FD69B!important}
 /* Bulle reçue de couleur : les boutons qu'elle contient s'inversent, pour rester lisibles. */
 .app.crec .b:not(.moi,.prot,.repond) .dansb.dansb:not(.fait){background:var(--rect)!important;color:var(--rec)!important}.app.crec .b:not(.moi,.prot,.repond) .voc>[data-a=ecoute]{background:var(--rect)!important;color:var(--rec)!important}
+/* Message épinglé : une ligne transparente sur toute la largeur, qui prolonge l'en-tête ; la toucher mène au message. */
+.app .conv{--ht:calc(max(10px,env(safe-area-inset-top)) + 54px)}
+.app .conv .barrepin{z-index:1;top:0;left:0;right:0;height:calc(var(--ht) + 42px);padding:var(--ht) 18px 0;gap:9px;border-radius:0;font-size:15px;background:color-mix(in srgb,var(--fond) 70%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 -1px 0 var(--trait)}.app .conv .barrepin .epi{width:24px;height:24px;color:var(--epingle)}.app .barrepin small{color:var(--gris);font-size:13px}
+.conv:has(.barrepin)::before{display:none}.app .conv:has(.barrepin) .fil{padding-top:calc(var(--ht) + 54px)}.app .conv:has(.barrepin) :is(.bandeaupos,.horsl,.cherchec,.barrejoin.flot,.monte){top:calc(var(--ht) + 50px)}.app .conv:has(.barrepin):has(.bandeaupos,.horsl,.barrejoin.flot) .fil{padding-top:calc(var(--ht) + 106px)}
+.saisie textarea{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.fausses{display:grid;grid-template-columns:repeat(4,1fr);gap:26px 22px;padding:150px 28px 0}.fausses i{aspect-ratio:1;border-radius:16px;background:#ffffff24}
+/* Le bas de l'écran reste net derrière le champ, même quand il est haut. */
+.app .conv .pose::before{content:"";position:absolute;z-index:-1;inset:-18px 0 0;pointer-events:none;background:linear-gradient(transparent,color-mix(in srgb,var(--fond) 92%,transparent) 26px)}
+.app .conv:has(.barrepin):has(.horsl,.bandeaupos,.barrejoin.flot) .monte{top:calc(var(--ht) + 108px)}

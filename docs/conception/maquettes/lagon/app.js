@@ -170,7 +170,7 @@ const portrait = (q) => { const l = q === "l"; return `<svg viewBox="0 0 390 844
 class App {
   constructor(hote, depart, theme, qui) {
     this.qui = qui || "lina"; this.themes = theme ? { [this.qui]: theme } : {}; this.brouillons = {}; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
-    hote.innerHTML = `<div class="app"><div class="fondec"></div>${BARRE}<div class="corps" style="display:contents"></div></div><div class="fant" aria-hidden="true"></div>`;
+    hote.innerHTML = `<div class="app crec"><div class="fondec"></div>${BARRE}<div class="corps" style="display:contents"></div></div><div class="fant" aria-hidden="true"></div>`;
     this.el = $(".app", hote); this.corps = $(".corps", hote); this.fant = $(".fant", hote); if (typeof gestes !== "undefined") gestes(this);
     this.el.addEventListener("click", (e) => this.clic(e));
     this.el.addEventListener("contextmenu", (e) => { const b = e.target.closest(".b"); const l = !b && e.target.closest(DISC); if (b || l) e.preventDefault(); if (b) this.menu(b); else if (l) ACT.menudisc(this, l); });
@@ -203,13 +203,15 @@ class App {
     // « 2 messages non lus » le dit en haut et y remonte d'un toucher ; elle part dès qu'il a été vu.
     const nb = vues.has(this.qui) ? 0 : rangees.find((l) => l[0] === this.qui)?.[5], neuf = nb > 0 && $$(".b:not(.moi)", n).slice(-nb)[0], s = nb > 1 ? "s" : "";
     if (neuf) neuf.insertAdjacentHTML("beforebegin", sys(`${nb} message${s} non lu${s}`, "", "nonlus")); vues.add(this.qui);
-    $$(".b", n).forEach((b) => { if (b.dataset.fin < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $$(".b[data-de]", n).forEach((b) => { b.hidden = bloquee(b.dataset.de); }); $(".fil", this.el).replaceWith(n); this.barrePin(); n.scrollTop = n.scrollHeight;
+    $$(".b", n).forEach((b) => { if (b.dataset.fin < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $$(".b[data-de]", n).forEach((b) => { b.hidden = bloquee(b.dataset.de); }); $(".fil", this.el).replaceWith(n); this.barrePin(); n.scrollTop = n.scrollHeight; n.dataset.ht = n.clientHeight;
     $(".monte", this.el)?.remove(); if (neuf) { n.insertAdjacentHTML("beforebegin", `<button class="monte">${ic("arrow-up")}${nb} message${s} non lu${s}</button>`); $(".monte", this.el).onclick = () => n.scrollTo({ top: $(".nonlus", n).offsetTop - 130, behavior: "smooth" }); }
     this.descente(n);
     this.veille = setInterval(() => $$(".b[data-fin]:not(.efface)", n).forEach((b) => b.dataset.fin < Date.now() && this.efface(b)), 200);
   }
-  barrePin() { const b = $(".b.mienne", this.el); if (!b) return; const c = $(".peau", b).cloneNode(true); $$(".pied,.citation,.reaction,.trb", c).forEach((x) => x.remove());
-    $(".ctete", this.el).insertAdjacentHTML("afterend", `<button class="barrepin verre" data-a="vaepingle">${EPI}<span>${b.matches(".photo") ? "Photo" : esc(c.textContent.trim()) || "Message"}</span><small>24 h</small></button>`); }
+  // Le message épinglé : le mien d'abord, sinon celui de l'autre.
+  pin() { return $(".fil .b.mienne:not(.efface)", this.el) || $(".fil .b.epingle:not(.efface)", this.el); }
+  barrePin() { $(".barrepin", this.el)?.remove(); const b = this.pin(); if (!b) return; const c = $(".peau", b).cloneNode(true); $$(".pied,.citation,.reaction,.trb", c).forEach((x) => x.remove());
+    $(".ctete", this.el).insertAdjacentHTML("afterend", `<button class="barrepin" data-a="vaepingle" aria-label="Aller au message épinglé">${EPI}<span>${b.matches(".photo") ? "Photo" : esc(c.textContent.trim()) || "Message"}</span><small>24 h</small></button>`); }
   // Plus bas que l'écran : un bouton rond ramène au dernier message, avec le nombre de non lus qui restent à voir.
   descente(n) {
     const b = $(".descend", this.el); if (!b) return;
@@ -234,7 +236,7 @@ class App {
     if (!["conversation", "appel", "groupe", "pave"].includes(nom)) this.libre = null; this.sort($(".dit", this.el), { opacity: 0 }, T1); if (nom !== "discussions") revele = false;
     this.vocal?.remove(); this.vocal = null; this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } this.joue = null;
     const av0 = this.nom; if (av0 !== nom) (av0 === "discussions" ? rangees.map(([k]) => k) : [av0]).forEach((k) => apercus.add(k)); this.nom = nom; this.el.dataset.ecran = nom; this.ferme(); this.teinte();
-    const neuf = av0 !== nom && !this.net, ONGLETS = onglets(), ko = ONGLETS.findIndex((o) => o[0] === av0), plein = (n) => ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille"].includes(n), vieux = neuf && av0 && !fige() && $(".ecran", this.el), page = vieux && $(":scope>.nappe,:scope>.fil", vieux), r0 = page && this.boite(page), haut0 = page && page.scrollTop, barres = vieux ? $$(".onglets,.plus", this.el) : []; if (page) $$(".defile", page).forEach((d) => (d.dataset.h = d.scrollTop));
+    const neuf = av0 !== nom && !this.net, ONGLETS = onglets(), ko = ONGLETS.findIndex((o) => o[0] === av0), plein = (n) => ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(n), vieux = neuf && av0 && !fige() && $(".ecran", this.el), page = vieux && $(":scope>.nappe,:scope>.fil", vieux), r0 = page && this.boite(page), haut0 = page && page.scrollTop, barres = vieux ? $$(".onglets,.plus", this.el) : []; if (page) $$(".defile", page).forEach((d) => (d.dataset.h = d.scrollTop));
     const k = ONGLETS.findIndex((o) => o[0] === nom);
     this.corps.innerHTML = this.dessine(nom);
     // On avance vers la droite, on revient vers la gauche ; d'un onglet à l'autre, dans le sens de la barre ; un appel grandit sur place.
@@ -245,7 +247,7 @@ class App {
     $$(".verre", this.el).forEach(Verre);
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui]; if (t) { $(".champ textarea", this.el).value = t; this.bouton(); } }
     if (nom === "ouverture") retrouve(this); if (nom === "famille") tientSos(this); if (nom === "bienvenue") bienvenue(this);
-    if (nom === "entrant") this.anneau(); if (["entrant", "appel"].includes(nom)) $(".popa", this.el)?.remove();
+    if (nom === "entrant") this.anneau(); if (nom !== "dehors") $(".popa", this.el)?.remove();
     if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
     const nm = $(".nommoi", this.el); if (nm) nm.textContent = nomMoi;
     if (nom === "appel") { this.salle = null; this.appel(); if (video) this.camera(); }
@@ -318,11 +320,11 @@ class App {
       // Épinglé 24 h : l'épingle porte l'anneau du temps, en haut de la conversation et sur la bulle ; un seul message à la fois.
       // Mon épingle : bandeau en haut chez moi seulement ; l'autre ne voit que la marque sur la bulle (et moi, la sienne).
       epingle: () => {
-        const b = this.cible, deja = b.matches(".mienne"), a = $(".b.mienne", this.el); this.ferme(); $(".barrepin", this.el)?.remove();
-        if (a) { a.classList.remove("mienne"); if (!a.matches(".parautre")) { a.classList.remove("epingle"); $(".epi", a).remove(); } } if (deja) return;
+        const b = this.cible, deja = b.matches(".mienne"), a = $(".b.mienne", this.el); this.ferme();
+        if (a) { a.classList.remove("mienne"); if (!a.matches(".parautre")) { a.classList.remove("epingle"); $(".epi", a).remove(); } } if (deja) return this.barrePin();
         b.classList.add("epingle", "mienne"); if (!$(".epi", b)) b.insertAdjacentHTML("beforeend", EPI); this.barrePin();
       },
-      vaepingle: () => { const b = $(".b.mienne", this.el); b.scrollIntoView({ block: "center", behavior: "smooth" }); b.animate([{ scale: 1 }, { scale: 1.04 }, { scale: 1 }], { duration: 500, delay: 250 }); },
+      vaepingle: () => { const b = this.pin(); b.scrollIntoView({ block: "center", behavior: "smooth" }); b.animate([{ scale: 1 }, { scale: 1.04 }, { scale: 1 }], { duration: 500, delay: 250 }); },
       infos: () => { const x = this.cible, lu = $(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0]; this.feuille(`<h2>Infos</h2><dl class="infos"><dt>Envoyé</dt><dd>${h}</dd>${lu ? `<dt>Vu</dt><dd>${h}</dd>` : ""}<dt>Effacement</dt><dd>${x.dataset.r ? "1 h après lecture" : "Après 7 jours si le message n'est pas ouvert"}</dd>${x.matches(".parautre") ? `<dt>Épinglé</dt><dd>Par ${NOMS[this.qui]}, 24 h</dd>` : ""}</dl>`); },
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; const i = $(".champ textarea", this.el); i.value = $(".peau", x).firstChild.textContent; this.bouton(); i.focus({ preventScroll: true }); },
       carre: () => { const k = b.dataset.k, d = demandes.find((x) => x[0] === k), g = GROUPES[k]; this.el.insertAdjacentHTML("beforeend", `<div class="voile haut"></div><div class="carre verre" role="dialog" aria-label="${d[1]}">${av(k)}<h2>${d[1]}</h2><small>${g ? `${g.m.length} membres` : `@${k}`}</small>${JETABLES.has(k) ? JET : ""}${g ? `<div class="gens">${g.m.map((m) => `<span class="g">${av(m)}${NOMS[m]}${m === d[4] ? "<small>te propose</small>" : ""}</span>`).join("")}</div>` : `<p class="citem">${d[2]}</p><p class="garde">${ic("shield-check")}Ne donne ni argent ni code</p>`}<div class="deux"><button class="p" data-a="carreoui" data-k="${k}">Accepter</button><button data-a="carrenon" data-k="${k}">Refuser</button></div><button class="ligne d" data-k="${k}" data-a="bloque">${g ? "Ne plus être invité ici" : "Signaler et bloquer"}</button></div>`); const c = $(".carre", this.el); Verre(c); this.sortDe(c, b.closest(".dem")); },
@@ -392,13 +394,14 @@ class App {
   oublieLus() { $$(".libre:not(.moi)", this.el).forEach((x) => x.remove()); }
   // Le message s'efface sur lui-même, de gauche à droite : effacé chez les deux. Pour moi seulement (doux) : il se replie.
   efface(b, doux) {
-    if (!b?.isConnected || b.classList.contains("efface")) return; b.classList.add("efface"); const p = $(".peau", b), calme = fige(), ms = calme ? 0 : doux ? T1 : 520;
+    if (!b?.isConnected || b.classList.contains("efface")) return; b.classList.add("efface"); if (b.matches(".epingle")) this.barrePin(); const p = $(".peau", b), calme = fige(), ms = calme ? 0 : doux ? T1 : 520;
     if (doux && !calme) p.animate([{}, { opacity: 0, transform: "scale(.96)" }], { duration: T1, easing: FILE, fill: "forwards" });
     else if (!calme) { p.classList.add("passe"); p.animate([{ maskPosition: "100% 0" }, { maskPosition: "0% 0" }], { duration: ms, easing: "cubic-bezier(.4,0,.5,1)", fill: "forwards" }); }
     setTimeout(() => { p.style.visibility = "hidden"; b.style.height = b.offsetHeight + "px"; b.offsetHeight; b.classList.add("plie"); b.style.height = 0; }, ms); setTimeout(() => b.remove(), ms + 320);
   }
-  // Le champ grandit avec le texte, jusqu'à cinq lignes, puis il défile ; la discussion remonte d'autant.
-  grandit(i) { const f = $(".fil", this.el), c = $(".conv", this.el), av = parseFloat(c.style.getPropertyValue("--gi")) || 0; i.style.height = "auto"; const h = Math.min(i.scrollHeight, 5 * 22 + 8), gi = Math.max(0, h - 30); i.style.height = h + "px"; c.style.setProperty("--gi", gi + "px"); if (gi !== av) f.scrollTop += gi - av; }
+  // Le champ grandit avec le texte jusqu'à 40 % de la hauteur laissée libre par le clavier, puis il défile (une demi-ligne dépasse
+  // pour le montrer) ; la discussion remonte d'autant.
+  grandit(i) { const f = $(".fil", this.el), c = $(".conv", this.el), av = parseFloat(c.style.getPropertyValue("--gi")) || 0; i.style.height = "auto"; const libre = Math.min(this.el.offsetHeight, window.visualViewport?.height || 1e4), lignes = Math.max(2, Math.min(9, Math.floor((libre * .4 - 28) / 22))), h = Math.min(i.scrollHeight, lignes * 22 + 15), gi = Math.max(0, h - 30); i.style.height = h + "px"; c.style.setProperty("--gi", gi + "px"); if (gi !== av) f.scrollTop += gi - av; }
   bouton() { const i = $(".champ textarea", this.el), f = $(".saisie .fort", this.el), t = !!i.value.trim(); this.grandit(i); if ((f.dataset.a === "envoie") === t) return; f.dataset.a = t ? "envoie" : "micro"; f.innerHTML = ic(t ? "paper-plane-right!" : "microphone!"); f.setAttribute("aria-label", t ? "Envoyer" : "Message vocal"); }
   duree() { return DUREES[this.durees[this.qui] ?? 1][1]; }
   ajoute(corps, c = "") { if (!this.discret) sonne(this); const prot = c.startsWith("prot");
@@ -483,4 +486,5 @@ class App {
 }
 // Niveau d'une voix qui parle : syllabes rapides, pauses entre les phrases.
 const voix = (t) => { const p = Math.sin(t / 900) + .5 * Math.sin(t / 370); return Math.max(.1, Math.min(1, (p > -.55 ? .55 : .05) + .32 * Math.sin(t / 83) + .22 * Math.sin(t / 37 + 1))); };
-
+// Clavier ouvert sur un téléphone : l'app prend la place qui reste ; en bas de la discussion, on y reste.
+if (window.visualViewport) visualViewport.addEventListener("resize", () => { const v = visualViewport, t = $(".tel"), ouvert = innerWidth <= 700 && v.scale === 1 && innerHeight - v.height > 120; if (!t) return; const bas = apps.map((x) => { const f = $(".conv>.fil", x.el); return f && f.scrollHeight - f.scrollTop - (f.dataset.ht || f.clientHeight) < 60 && f; }); t.style.height = ouvert ? v.height + "px" : ""; if (ouvert) scrollTo(0, 0); apps.forEach((x, n) => { const i = $(".champ textarea", x.el), f = $(".conv>.fil", x.el); if (i) x.grandit(i); if (bas[n]) f.scrollTop = f.scrollHeight; if (f) f.dataset.ht = f.clientHeight; }); });

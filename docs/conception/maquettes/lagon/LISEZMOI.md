@@ -36,7 +36,7 @@ d'exemple.
 - **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle.
 - **Douze thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
-- Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
+- Écriture : Onest (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
 - 24 décembre, trajet simplifié (retour du propriétaire : « ni jolie ni simple à comprendre ») : remplace la présentation de la ligne « relecture du
   trajet » ci-dessous, la lecture reste la même. Sur la carte, quatre choses seulement : tout le chemin en un seul bleu pâle (même épaisseur,
@@ -187,12 +187,12 @@ d'exemple.
   « Dessins en fond » est éteint au départ. Barre du bas : libellés plus petits, le repère de l'onglet ouvert prend toute sa place.
   Carte (onglet et bouton des Contacts) : seulement si une position est partagée.
 - 27 décembre (retours du propriétaire sur « tout Apple ») : icônes des réglages noires sur gris, rouge seulement pour « Tout effacer » et
-  « Supprimer mon compte », texte noir ; bulles reçues lavande (proposées aussi : sable, sauge, blanc cerclé) ; discussion non lue de
-  nouveau entourée, d'un trait fin ; épingle sur l'angle du haut de la bulle ; bouclier vert « vérifié par moi », sceau bleu au S de
-  Shhgone « compte officiel » (le même bleu dans tous les thèmes) ; champ du message qui grandit jusqu'à cinq lignes ; après « Ajouter »,
+  « Supprimer mon compte », texte noir ; bulles tirées de la teinte du thème et adoucies, reçues grisées et écrites en blanc, plus pâles la nuit, sur un fond de discussion légèrement grisé ; discussion non lue de
+  nouveau entourée, d'un trait fin ; épingle sur l'angle du haut de la bulle, et une ligne transparente sous l'en-tête qui mène au message épinglé ; bouclier vert « vérifié par moi », sceau bleu au S de
+  Shhgone « compte officiel » (le même bleu dans tous les thèmes) ; champ du message qui grandit jusqu'à 40 % de la place laissée par le clavier (8 lignes sur un iPhone 15, 6 sur un petit), puis défile ; après « Ajouter »,
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
-  Appel entrant : plein écran ou petite fenêtre en haut (Notifications, « Quand on m'appelle »), toujours plein écran téléphone
-  verrouillé, sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
+  Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
+  droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
 - 27 décembre (demande du propriétaire) : une photo ou une vidéo ouverte est toujours au milieu de l'écran, entière, même en hauteur ou avec
   un mot dessous. La pastille des réglages compte les messages non lus des autres identités, jamais les demandes de contact.
 - 27 décembre (demande du propriétaire : l'app iPhone d'après la compétence « apple-design », `.claude/skills/apple-design/`) :
