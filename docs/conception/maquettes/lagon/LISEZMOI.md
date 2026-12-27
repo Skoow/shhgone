@@ -196,8 +196,9 @@ d'exemple.
 - 27 décembre (demandes du propriétaire) : sans réseau, le message envoyé reste dans la discussion, son état dans la bulle ; il se relance
   seul 5 fois au plus (toutes les 30 s dans l'app, 6 s ici), puis un point rouge attend qu'on le touche ; au retour du réseau, tout part.
   Épingle : vue des deux ; vers le haut elle se masque, vers la droite elle se retire, pour les deux si c'est la mienne, pour moi seul sinon ;
-  la fiche les garde dans « Épinglés ». Thème : aperçu en direct, « Créer mon thème » (couleur, force, dessins, au hasard), cinq polices embarquées
-  (Onest, celle du téléphone, Nunito, Lora, Atkinson Hyperlegible ; licence OFL).
+  la fiche les garde dans « Épinglés ». Créer un thème se fait une étape à la fois : fond (uni, dégradé, dessins, photo), couleur,
+  bulles, police, nom ; il se réutilise dans l'app ou dans une seule discussion. Cinq polices embarquées, sans empattement (Onest,
+  Figtree, Outfit, Nunito, Atkinson Hyperlegible ; licence OFL). La recherche dans une discussion est retirée ; « Vérifié » est à côté du nom.
   Mes couleurs : unie ou dégradé (début et fin), et l'intensité, de pâle à forte ; le texte passe seul en clair ou en foncé.
 - 27 décembre (demande du propriétaire) : une photo ou une vidéo ouverte est toujours au milieu de l'écran, entière, même en hauteur ou avec
   un mot dessous. La pastille des réglages compte les messages non lus des autres identités, jamais les demandes de contact.

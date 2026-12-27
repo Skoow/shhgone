@@ -486,8 +486,13 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   Une épingle masquée, ou retirée de son côté, se retrouve dans la fiche, « Épinglés », jusqu'à la fin de son temps. L'ordre de masquer
   ou de retirer voyage chiffré, comme un message ; l'app qui le reçoit vérifie qu'il vient bien de qui a mis l'épingle, car le serveur ne
   voit pas les épingles et ne peut pas le vérifier.
-- **Thème créé et police** (demande du propriétaire, 27 décembre 2026) : gardés sur l'appareil et dans le coffre du profil, jamais envoyés
-  à l'autre. Polices embarquées, aucune téléchargée.
+- **Thème créé** (décision du propriétaire, 27 décembre 2026) : une étape à la fois, fond, couleur, bulles, police, nom ; réutilisable dans
+  l'app ou dans une seule discussion. Réglages gardés dans le coffre du profil. La photo de fond reste sur l'appareil : ni envoyée, ni
+  sauvegardée, à remettre sur un nouveau téléphone. « Le même chez l'autre » n'est pas proposé pour un thème avec photo.
+- **iPhone et Android identiques** (décision du propriétaire, 27 décembre 2026) : mêmes écrans, couleurs, polices (embarquées, jamais celle
+  du système), icônes, mouvements et gestes, dessinés par Flutter. Seules différences, imposées par les systèmes : l'écran d'appel quand le
+  téléphone est verrouillé, les notifications, le clavier et les fenêtres d'autorisation. Sur Android, le geste de retour part des deux
+  bords : aucun geste de l'app ne doit commencer là. À vérifier sur de vrais téléphones, dont un Android d'entrée de gamme (flous).
 - **Mode sans réseau** : Bluetooth entre téléphones, chaque téléphone qui a l'app relaie. On n'écrit qu'à ses contacts
   (les clés doivent exister avant la coupure), mais les relais n'ont pas à être des contacts : ils portent un paquet
   chiffré sans savoir de qui ni pour qui. Relayés de téléphone en téléphone : texte, position et « Je vais bien ». Entre

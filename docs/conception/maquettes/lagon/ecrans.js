@@ -408,8 +408,6 @@ const ACT = {
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
   filtre(x, b) { filtre = +b.dataset.i; relit(x); },
   // Recherche dans la conversation : les bulles qui ne contiennent pas le mot s'estompent.
-  chercheconv(x) { x.ferme(); $(".cherchec", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", `<label class="cherchec verre">${ic("magnifying-glass")}<input data-s="motconv" placeholder="Rechercher dans la discussion" aria-label="Rechercher dans la discussion" autocomplete="off"><small></small><button data-a="finchercheconv" aria-label="Fermer la recherche">${ic("x")}</button></label>`); $(".cherchec input", x.el).focus(); },
-  finchercheconv(x) { $(".cherchec", x.el).remove(); $$(".fil .pale", x.el).forEach((b) => b.classList.remove("pale")); },
   // Changement de téléphone ou récupération du compte : la conversation le dit, et la personne n'est plus « vérifiée ».
   essaichange(x) { alerteCompte(x, grave("lina", "device-mobile", "Lina a changé de téléphone", "Vérifie que c'est bien Lina avant de lui confier quelque chose.")); },
   essairecup(x) { alerteCompte(x, grave("lina", "key", "Lina a récupéré son compte", "Avec sa clé de récupération, sur un nouveau téléphone. Vérifie que c'est bien Lina.", "fort")); },
@@ -475,7 +473,6 @@ const SAISIE = {
     i.closest(".nappe").classList.toggle("trouve", !!q && (!!l || reste <= 0)); $("small", i.parentNode).textContent = q && !l && reste > 0 ? `encore ${reste} lettre${reste > 1 ? "s" : ""}` : "";
     $(".liste", x.el).innerHTML = l; $(".resul", x.el).innerHTML = t.length ? `<h3 class="titreg">Ajouter</h3>${t.map((k) => BLOQUEPAR.has(k) ? `<button class="li" disabled>${av(k)}<span class="m"><b>${NOMS[k]}</b><span>Tu as été bloqué</span></span>${ic("prohibit")}</button>` : `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span>${ic("user-plus")}</button>`).join("")}` : l || reste > 0 ? "" : `<p class="vide">Personne à ce nom</p>`;
   },
-  motconv: (x, i) => { const m = i.value.trim().toLowerCase(); let n = 0; $$(".fil .b", x.el).forEach((b) => { const oui = !m || b.textContent.toLowerCase().includes(m); b.classList.toggle("pale", !oui); n += oui && !!m; }); i.nextElementSibling.textContent = m ? n + " trouvé" + (n > 1 ? "s" : "") : ""; },
   quest: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.trim().length < 3; },
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },

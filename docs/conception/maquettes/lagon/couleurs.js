@@ -1,6 +1,6 @@
-// Mes couleurs : bulles envoyées, bulles reçues, boutons, coches. Prêtes ou libres, par-dessus n'importe quel thème.
+// Les couleurs d'un thème créé : bulles envoyées, bulles reçues, boutons, coches. Prêtes ou libres.
 // Le texte passe tout seul en clair ou en foncé : aucun choix ne rend un message illisible.
-const mesCouleurs = {};
+let mesCouleurs = {};
 const CIBLES = [["moi", "Envoyées"], ["recu", "Reçues"], ["bt", "Boutons"], ["lu", "Coches"]];
 const PRETES = { Noir: "#1b1d26", Gris: "#69707f", Rouge: "#c62f45", Orange: "#d9661f", Jaune: "#f2c230", Vert: "#177a55", Turquoise: "#0c8c9b", Bleu: "#2563d9", Violet: "#6b3fd4", Rose: "#d63a8a" };
 
@@ -20,7 +20,8 @@ const rendu = ({ c, d, i = 100 }, page) => { let l = [c, d || c].map((x) => mela
   for (let n = 0; n < 40 && note(t) < 4.5; n++) l = l.map((x) => eclaire(x, t === "#ffffff" ? -.02 : .02)); return [...l, t]; };
 
 const peinsCouleurs = (el, t) => {
-  const { moi, recu, bt, lu } = mesCouleurs, page = nuitOn() ? "#08090c" : "#eceef3", s = (k, v) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
+  habits(t).forEach(([k, v]) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k))); el.classList.toggle("fimage", THEMES[t].fd === "image");
+  const { moi, recu, bt, lu } = THEMES[t].mes || {}, page = nuitOn() ? "#08090c" : "#eceef3", s = (k, v) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
   const [m1, m2, mt] = moi ? rendu(moi, page) : [], [r1, r2, rt] = recu ? rendu(recu, page) : [], [b1, b2, b3] = bt ? rendu(bt, page) : [], a = bt && lisible(b1, page, 4.5), sousLu = m1 || okl(.5, THEMES[t].c, THEMES[t].h);
   s("--bu1", m1); s("--bu2", m2); s("--smoi", mt); s("--rec", r1); s("--rec2", r2); s("--rect", rt);
   s("--bt1", b1); s("--bt2", b2); s("--sbt", b3); s("--bta", a); s("--btsur", a && surCouleur(a)); s("--plein", bt && `linear-gradient(155deg,${b1},${b2})`); s("--surp", b3);
@@ -39,8 +40,6 @@ const finesse = () => { const v = mesCouleurs[cible]; if (!v || cible === "lu") 
   return `<div class="finesse">${seg(["Unie", "Dégradé"], v.d ? 1 : 0, "genre")}${v.d ? `<div class="bouts" role="radiogroup" aria-label="Bout du dégradé" style="background:linear-gradient(90deg,${v.c},${v.d})">${[["c", "Début"], ["d", "Fin"]].map(([k, n]) => `<button role="radio" aria-checked="${bout === k}" data-a="bout" data-k="${k}"><i style="background:${v[k]}"></i>${n}</button>`).join("")}</div>` : ""}
   <label class="inten"><span>Pâle</span><input type="range" class="arcl" data-s="inten" min="8" max="100" value="${v.i ?? 100}" style="--piste:${piste(v)}" aria-label="Intensité"><span>Forte</span></label></div>`; };
 
-ECRANS.couleurs = () => page("Mes couleurs", `${apercu()}
-  ${seg(CIBLES.map((c) => c[1]), CIBLES.findIndex((c) => c[0] === cible), "cible")}<div class="nuances" role="radiogroup" aria-label="Couleur">${nuancesDe()}</div><div class="zlibre"></div><div class="zfin">${finesse()}</div>`, "apparence");
 const repeins = (x, tout = true) => { apps.forEach((a) => a.teinte(true)); $(".nuances", x.el).innerHTML = nuancesDe(); if (tout) $(".zfin", x.el).innerHTML = finesse(); };
 const choisit = (c) => { const v = mesCouleurs[cible]; if (v) v[bout] = c; else mesCouleurs[cible] = { c, i: 100 }; };
 SAISIE.inten = (x, i) => { mesCouleurs[cible].i = +i.value; repeins(x, false); };
@@ -57,33 +56,73 @@ Object.assign(ACT, {
 
 // Le vrai rendu d'une discussion, en petit : tout réglage d'apparence s'y voit tout de suite.
 const apercu = () => `<div class="apercu" inert>${bulle(0, "Tu arrives quand ?", "18:01")}${bulle(1, "Dans dix minutes", "18:02")}<div class="saisie"><span class="champ">Message</span><button class="rond fort">${ic("microphone!")}</button></div></div>`;
-// Les polices sont dans l'app : aucune n'est téléchargée. Choix gardé sur ce téléphone, jamais envoyé à l'autre.
-const POLICES = [["Shhgone", ["Titre", "Texte"]], ["iPhone", ["-apple-system,system-ui", "-apple-system,system-ui"]], ["Ronde", ["Ronde", "Ronde"]], ["Classique", ["Classique", "Classique"]], ["Très lisible", ["Lisible", "Lisible"]]];
-let police = 0;
-// Le thème de la personne : une teinte, une force et les dessins d'un thème, enregistrés comme les autres.
-const FEUILLEP = document.head.appendChild(document.createElement("style"));
-const perso = (p) => { THEMES.perso = { n: "Le mien", h: 12, c: .13, d: "petale", ...THEMES.perso, ...p }; const t = THEMES.perso; t.v = (t.h + 340) % 360; FEUILLEP.textContent = `[data-teint=perso]{--h:${t.h};--c:${t.c}}`; delete reserve.fpersotrue; delete reserve.fpersofalse; themeApp = "perso"; apps.forEach((a) => a.teinte(true)); };
-const pisteF = () => `linear-gradient(90deg,oklch(62% .01 ${THEMES.perso.h}),oklch(62% .19 ${THEMES.perso.h}))`;
+// Les polices sont dans l'app : aucune n'est téléchargée, et iPhone et Android affichent exactement les mêmes.
+const POLICES = [["Shhgone", "Texte"], ["Nette", "Nette"], ["Moderne", "Moderne"], ["Ronde", "Ronde"], ["Très lisible", "Lisible"]];
 
-ECRANS.apparence = () => page("Thème", `${apercu()}
-  <div class="vignettes rang" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div>
-  <h3 class="titreg">Police</h3><div class="polices" role="radiogroup" aria-label="Police">${POLICES.map(([n, [f]], i) => `<button role="radio" aria-checked="${i === police}" data-a="police" data-i="${i}"><span style="font-family:${f}">Aa</span>${n}</button>`).join("")}</div>
-  ${gr(rg(THEMES.perso ? "pencil-simple" : "plus", THEMES.perso ? "Modifier mon thème" : "Créer mon thème", "", "@montheme"), rg("paint-brush", "Mes couleurs", "", "@couleurs"), `<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`)}`);
-ECRANS.montheme = () => { if (!THEMES.perso || themeApp !== "perso") perso(); const t = THEMES.perso;
-  return page("Mon thème", `${apercu()}<div class="finesse"><label class="reglet"><span>Couleur</span><input type="range" class="arcl teintes360" data-s="pteinte" min="0" max="359" value="${t.h}"></label>
-  <label class="reglet"><span>Force</span><input type="range" class="arcl" data-s="pforce" min="1" max="19" value="${t.c * 100}" style="background:${pisteF()}"></label>
-  <div class="reglet"><span>Dessins</span><div class="motifs" role="radiogroup" aria-label="Dessins">${[["", "Aucun"], ...Object.keys(UNIVERS).filter((k) => THEMES[k]).map((k) => [k, THEMES[k].n])].map(([k, n]) => `<button role="radio" aria-checked="${k ? dessins && t.d === k : !dessins}" data-a="motif" data-d="${k}" aria-label="${n}"${k ? ` style="--motif:${motifDe(k)}"` : ""}>${k ? "" : ic("prohibit")}</button>`).join("")}</div></div></div>
-  ${gr(`<button data-a="hasard">${ic("dice-five")}<span>Au hasard</span></button>`)}`, "apparence"); };
+// Un thème créé : fd, le fond (uni, degrade, dessins, image) ; h et c, la teinte et sa force ; mes, les couleurs des bulles ; police ; n, le nom.
+const mien = (k) => k.startsWith("m_"), FEUILLEP = document.head.appendChild(document.createElement("style"));
+const inscrit = () => { FEUILLEP.textContent = Object.entries(THEMES).filter(([k]) => mien(k) || k === "essai").map(([k, t]) => { t.v = (t.h + 340) % 360; for (const n of [true, false]) delete reserve[`f${k}${n}`]; return `[data-teint=${k}]{--h:${t.h};--c:${t.c}}`; }).join(""); };
+const FONDS = [["uni", "Uni"], ["degrade", "Dégradé"], ["dessins", "Dessins"], ["image", "Photo"]], SOIES = [["mur1", 250], ["mur2", 20], ["mur3", 165], ["mur4", 320], ["mur5", 75]];
+const soieMur = (i) => soieDe(...SOIES[i], 800);
+const degradeFond = (i, { h, c }) => { const k = (d, l) => nuitOn() ? `oklch(${l ? 25 : 13}% ${(c * .5).toFixed(3)} ${h + d})` : `oklch(${l ? 95 : 85}% ${(c * .6).toFixed(3)} ${h + d})`;
+  return [`linear-gradient(${k(0, 1)},${k(0)})`, `linear-gradient(155deg,${k(-25, 1)},${k(50)})`, `radial-gradient(120% 70% at 0 0,${k(60)},#0000),radial-gradient(120% 70% at 100% 100%,${k(-60)},#0000),${k(0, 1)}`, `linear-gradient(${k(0)},${k(-70, 1)} 55%,${k(-110)})`][i]; };
+// Le fond et la police d'un thème, pour l'app comme pour sa vignette. Une image reçoit toujours un voile : le texte s'y lit partout.
+const habits = (t) => { const T = THEMES[t], f = T.fd || (dessins ? "dessins" : "uni"), voile = nuitOn() ? `rgb(8 9 12/${20 + T.voile * .75}%)` : `rgb(242 243 248/${T.voile}%)`, p = T.police && POLICES[T.police][1];
+  return [["--motif", f === "dessins" ? motifDe(t) : "linear-gradient(#0000,#0000)"], ["--fondp", f === "degrade" ? degradeFond(T.g, T) : f === "image" ? `linear-gradient(${voile},${voile}),url(${T.photo || soieMur(T.soie)}) center/cover` : null], ["--pt", p], ["--px", p]]; };
+// La couleur dominante d'une image donne la teinte du thème : tout s'accorde sans rien régler.
+const teinteImage = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => { const z = toileNeuve(16, 16), c = z.getContext("2d"); c.drawImage(i, 0, 0, 16, 16); const d = c.getImageData(0, 0, 16, 16).data; let a = 0, b = 0, s = 0;
+  for (let n = 0; n < d.length; n += 4) { const [, C, h] = versOkl("#" + [0, 1, 2].map((k) => d[n + k].toString(16).padStart(2, "0")).join("")), r = h * Math.PI / 180; a += C * C * Math.cos(r); b += C * C * Math.sin(r); s += C; }
+  ok({ h: Math.round(Math.atan2(b, a) * 180 / Math.PI + 360) % 360, c: Math.max(.02, Math.min(.17, s / 256 * 1.2)) }); }; i.src = src; });
+
+ECRANS.apparence = () => page("Thème", `${apercu()}<div class="vignettes rang" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div>
+  ${gr(rg("plus", "Créer un thème", "", "nouveautheme"), ...(mien(themeApp) ? [rg("pencil-simple", `Modifier « ${esc(THEMES[themeApp].n)} »`, "", "modiftheme"), `<button class="d" data-a="oteletheme">${ic("trash")}<span>Supprimer « ${esc(THEMES[themeApp].n)} »</span></button>`] : [`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`]))}`);
+
+// Créer un thème, une étape à la fois : le fond donne l'ambiance, la couleur s'y accorde, les bulles s'affinent, puis la police et le nom.
+// L'aperçu et le bouton ne bougent pas ; le nom d'une étape n'apparaît qu'une fois atteinte, et la toucher y ramène.
+const ETAPES = ["Fond", "Couleur", "Bulles", "Police", "Nom"]; let etape = 0, atteinte = 0, modele = null, pourQui = null;
+const pisteF = () => `linear-gradient(90deg,oklch(62% .01 ${THEMES.essai.h}),oklch(62% .19 ${THEMES.essai.h}))`;
+const choix = (a, l, i, n) => `<div class="motifs" role="radiogroup" aria-label="${n}">${l.map(([v, nom, style, dans = ""], k) => `<button role="radio" aria-checked="${v === i}" data-a="${a}" data-v="${v}" aria-label="${nom}" style="${style}">${dans}</button>`).join("")}</div>`;
+const suiteFond = () => { const t = THEMES.essai;
+  return { uni: () => "", degrade: () => choix("pg", ["Doux", "Diagonale", "Aurore", "Soir"].map((n, i) => [i, n, `background:${degradeFond(i, t)}`]), t.g, "Dégradé"), dessins: () => choix("pd", Object.keys(UNIVERS).filter((k) => THEMES[k]).map((k) => [k, THEMES[k].n, `--motif:${motifDe(k)}`]), t.d, "Dessins"),
+    image: () => `<div class="motifs"><label class="maphoto" style="${t.photo ? `background:url(${t.photo}) center/cover` : ""}"${t.photo ? " data-oui" : ""}><input type="file" accept="image/*" data-s="pphoto" aria-label="Choisir ma photo">${t.photo ? "" : ic("image")}</label>${SOIES.map((_, i) => `<button role="radio" aria-checked="${!t.photo && t.soie === i}" data-a="psoie" data-v="${i}" aria-label="Soie ${i + 1}" style="background:url(${soieMur(i)}) center/cover"></button>`).join("")}</div>
+      <label class="inten"><span>Nette</span><input type="range" class="arcl" data-s="pvoile" min="0" max="80" value="${t.voile}" style="--piste:linear-gradient(90deg,#0000,var(--gris))" aria-label="Voile sur la photo"><span>Voilée</span></label>` }[t.fd](); };
+const PANNEAUX = [
+  () => `${seg(FONDS.map((f) => f[1]), FONDS.findIndex((f) => f[0] === THEMES.essai.fd), "pfond")}<div class="zfond">${suiteFond()}</div>`,
+  () => `<label class="reglet"><span>Couleur</span><input type="range" class="arcl teintes360" data-s="pteinte" min="0" max="359" value="${THEMES.essai.h}"></label><label class="reglet"><span>Force</span><input type="range" class="arcl" data-s="pforce" min="1" max="19" value="${THEMES.essai.c * 100}" style="background:${pisteF()}"></label>`,
+  () => `${seg(CIBLES.map((c) => c[1]), CIBLES.findIndex((c) => c[0] === cible), "cible")}<div class="nuances" role="radiogroup" aria-label="Couleur">${nuancesDe()}</div><div class="zlibre"></div><div class="zfin">${finesse()}</div>`,
+  () => `<div class="polices" role="radiogroup" aria-label="Police">${POLICES.map(([n, f], i) => `<button role="radio" aria-checked="${i === THEMES.essai.police}" data-a="police" data-i="${i}" style="font-family:${f}"><span>Aa</span>${n}</button>`).join("")}</div>`,
+  () => `<div class="champl"><input data-s="pnom" value="${esc(THEMES.essai.n)}" maxlength="24" placeholder="Nom du thème" aria-label="Nom du thème" autocomplete="off"></div>`,
+];
+const etapes = () => ETAPES.map((n, i) => `<button data-a="etape" data-i="${i}" ${i > atteinte ? "disabled" : ""} ${i === etape ? 'aria-current="step"' : ""}>${i > atteinte ? "" : n}</button>`).join("");
+const suiteB = () => (etape === ETAPES.length - 1 ? "Enregistrer" : "Continuer");
+ECRANS.montheme = () => `<div class="ecran"><div class="tete"><button class="rond" data-a="etapeavant" aria-label="Retour">${ic("caret-left")}</button><h1>${modele ? "Modifier" : "Nouveau thème"}</h1><button class="rond hasard" data-a="hasard" aria-label="Au hasard">${ic("dice-five")}</button></div><div class="nappe">
+  <div class="fixe">${apercu()}<div class="etapes">${etapes()}</div></div><div class="defile bas"><div class="panneau">${PANNEAUX[etape]()}</div></div><button class="continuer" data-a="suite">${suiteB()}</button></div></div>`;
+const versEtape = (x, i) => { const sens = Math.sign(i - etape); etape = i; atteinte = Math.max(atteinte, i); cible = "moi"; bout = "c"; $(".etapes", x.el).innerHTML = etapes(); $(".continuer", x.el).textContent = suiteB(); const p = $(".panneau", x.el); p.innerHTML = PANNEAUX[i](); p.parentNode.scrollTop = 0; if (!fige()) p.animate([{ opacity: 0, transform: `translateX(${sens * 24}px)` }, {}], { duration: T3, easing: VITE }); };
+const essaie = (x, p) => { Object.assign(THEMES.essai, p); inscrit(); x.teinte(true); };
+const commence = (x, t, id, conv) => { modele = id; pourQui = conv ? x.qui : null; etape = 0; atteinte = id ? ETAPES.length - 1 : 0; THEMES.essai = structuredClone(t); mesCouleurs = THEMES.essai.mes; inscrit(); x.va("montheme"); };
+const quitteEssai = (x) => { x.va(pourQui ? "conversation" : "apparence", { retour: 1 }); };
 Object.assign(SAISIE, {
-  pteinte(x, i) { perso({ h: +i.value }); $("[data-s=pforce]", x.el).style.background = pisteF(); },
-  pforce(x, i) { perso({ c: i.value / 100 }); },
+  pteinte(x, i) { essaie(x, { h: +i.value }); $("[data-s=pforce]", x.el).style.background = pisteF(); },
+  pforce(x, i) { essaie(x, { c: i.value / 100 }); },
+  pvoile(x, i) { essaie(x, { voile: +i.value }); },
+  pnom(x, i) { THEMES.essai.n = i.value; $(".continuer", x.el).disabled = !i.value.trim(); },
+  async pphoto(x, i) { if (!i.files[0]) return; const photo = URL.createObjectURL(i.files[0]); essaie(x, { photo, ...await teinteImage(photo) }); $(".zfond", x.el).innerHTML = suiteFond(); },
 });
 Object.assign(ACT, {
-  theme(x, b) { themeApp = b.dataset.t; x.coche(b); fondu(() => apps.forEach((a) => a.teinte())); },
+  theme(x, b) { themeApp = b.dataset.t; fondu(() => { apps.forEach((a) => a.teinte()); const l = b.parentNode, d = l.scrollLeft; x.net = true; relit(x); x.net = false; $(".vignettes", x.el).scrollLeft = d; }); },
   dessins(x, b) { dessins = !dessins; b.setAttribute("aria-checked", dessins); fondu(() => apps.forEach((a) => a.teinte(true))); },
-  police(x, b) { police = +b.dataset.i; x.coche(b); fondu(() => ["--pt", "--px"].forEach((v, i) => document.documentElement.style.setProperty(v, POLICES[police][1][i]))); },
-  motif(x, b) { dessins = !!b.dataset.d; x.coche(b); perso(dessins ? { d: b.dataset.d } : {}); },
-  hasard(x) { const k = Object.keys(UNIVERS).filter((n) => THEMES[n]), de = (n) => Math.floor(Math.random() * n); dessins = true; perso({ h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)] }); relit(x); },
+  nouveautheme(x, b) { const de = THEMES[(b.dataset.conv && x.themes[x.qui]) || themeApp], n = Object.keys(THEMES).filter(mien).length; commence(x, { n: n ? `Mon thème ${n + 1}` : "Mon thème", h: de.h, c: de.c, fd: "uni", d: "minuit", g: 0, soie: 0, voile: 25, police: 0, mes: {} }, null, b.dataset.conv); },
+  modiftheme(x) { commence(x, THEMES[themeApp], themeApp); },
+  oteletheme(x) { const k = themeApp, t = THEMES[k], th = { ...x.themes }; delete THEMES[k]; themeApp = "minuit"; for (const q in x.themes) if (x.themes[q] === k) delete x.themes[q]; relit(x); x.defais = () => { THEMES[k] = t; themeApp = k; x.themes = th; }; x.dit(`« ${esc(t.n)} » supprimé`, true, 0, "trash"); },
+  etape(x, b) { versEtape(x, +b.dataset.i); },
+  etapeavant(x) { etape ? versEtape(x, etape - 1) : quitteEssai(x); },
+  suite(x) { if (etape < ETAPES.length - 1) return versEtape(x, etape + 1); const k = modele || `m_${Date.now()}`; THEMES[k] = { ...THEMES.essai, n: THEMES.essai.n.trim() }; delete THEMES.essai; inscrit(); if (pourQui) x.themes[pourQui] = k; else themeApp = k; quitteEssai(x); x.dit("Thème enregistré"); },
+  async pfond(x, b) { ACT.segm(x, b); const fd = FONDS[b.dataset.i][0], t = THEMES.essai; essaie(x, { fd, ...(fd === "image" ? await teinteImage(t.photo || soieMur(t.soie)) : {}) }); $(".zfond", x.el).innerHTML = suiteFond(); },
+  pg(x, b) { x.coche(b); essaie(x, { g: +b.dataset.v }); },
+  pd(x, b) { x.coche(b); essaie(x, { d: b.dataset.v }); },
+  async psoie(x, b) { x.coche(b); const soie = +b.dataset.v; essaie(x, { soie, photo: null, ...await teinteImage(soieMur(soie)) }); $(".zfond", x.el).innerHTML = suiteFond(); },
+  police(x, b) { x.coche(b); essaie(x, { police: +b.dataset.i }); },
+  hasard(x) { const k = Object.keys(UNIVERS).filter((n) => THEMES[n] && n !== "essai"), de = (n) => Math.floor(Math.random() * n); essaie(x, { fd: ["degrade", "dessins"][de(2)], h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)], g: de(4) }); versEtape(x, etape); },
   // Les épingles rangées restent ici jusqu'à la fin de leur temps ; en toucher une y ramène et la remet en haut.
   epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}</span><small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${ic("caret-right")}</small></button>`).join("")}`); },
   remetpin(x, b) { const m = x.epinglees()[b.dataset.i]; m.classList.remove("pmasq", "pote"); x.ferme(); x.barrePin(); x.montre(m); },
