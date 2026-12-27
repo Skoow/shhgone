@@ -64,6 +64,7 @@ pub struct Fenetre {
 
 #[derive(Clone)]
 pub struct Fiche {
+    pub jetable: bool,
     pub ik: Vec<u8>,
     pub cle: Vec<u8>,
     pub cert: Vec<u8>,
@@ -484,7 +485,8 @@ impl Serveur {
         assert_eq!(oct("s_boite").len(), 32);
         let jour = (self.maintenant / JOUR_MS) as u32;
         let signe = self.autre_pseudo.unwrap_or(pseudo);
-        let mut e = vec![signe.len() as u8];
+        let jetable = self.ajoutees.get(pseudo).is_some_and(|fin| *fin > 0);
+        let mut e = vec![signe.len() as u8 | if jetable { 0x80 } else { 0 }];
         e.extend_from_slice(signe.as_bytes());
         e.extend_from_slice(&oct("ik"));
         e.extend_from_slice(&jour.to_be_bytes());
@@ -499,6 +501,7 @@ impl Serveur {
         );
         let avant = self.fiches.get(pseudo);
         let f = Fiche {
+            jetable,
             ik: oct("ik"),
             cle: oct("cle_demandes"),
             cert: oct("cert_cle"),
@@ -722,5 +725,6 @@ pub fn fiche_json(f: &Fiche) -> Value {
         "jour_cle": f.jour_cle,
         "cert_cle": b64u(&f.cert),
         "boite": b64u(&f.boite),
+        "jetable": f.jetable,
     })
 }

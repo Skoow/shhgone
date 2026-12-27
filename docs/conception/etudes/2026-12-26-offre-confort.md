@@ -1,8 +1,8 @@
 # Offre Confort : quoi vendre, à quel prix (26 décembre 2026)
 
 Demande du propriétaire : partir du vrai coût de l'app (disque, bande passante, puissance), des besoins présents et futurs, et en
-déduire le contenu et le prix. **Décidé le 26 décembre (D42-180)** : 4,50 € par
-mois ; thèmes et « Mes couleurs » dans l'abonnement. Le reste est une proposition (§5).
+déduire le contenu et le prix. **Décidé (D42-180)** : 3,50 € par
+mois (27 décembre ; 4,50 € la veille) ; thèmes et « Mes couleurs » dans l'abonnement. Le reste est une proposition (§5).
 
 ## 1. Ce que coûte une personne active
 
@@ -41,7 +41,7 @@ Deux points de vigilance :
 chacune dans notre serveur, soit ≈ 0,5 Go pour 10 000 (Caddy et le chiffrement TLS non comptés, essai sans trafic). Avec l'usage du §1 et des
 heures de pointe à 5 fois la moyenne, le réseau limite avant : ≈ 13 000 personnes actives par jour à 500 Mbit/s, ≈ 26 000 à 1 Gbit/s (60 % du
 débit). Appels relayés : 150 Mbit/s et 200 places, soit ≈ 80 appels vidéo à deux ; les appels directs ne passent pas par nous. Disque
-mécanique : bien moins de messages par seconde, à mesurer. Équilibre : 42 € par mois ÷ 2,77 € ≈ 15 abonnés.
+mécanique : bien moins de messages par seconde, à mesurer. Équilibre : 42 € par mois ÷ 2,48 € ≈ 17 abonnés.
 
 ## 2. Ce qui nous reste sur chaque abonné
 
@@ -51,7 +51,8 @@ TVA de 20 % et commission de 15 % des magasins retirées (petites entreprises, �
 |---|---|---|---|---|
 | 7,99 € et 59 € | 5,66 € | 3,48 € | 77 abonnés | 875 abonnés |
 | 5,99 € et 49,99 € | 4,24 € | 2,95 € | 98 | 1 110 |
-| **4,50 € (décidé) et 39,99 € (proposé)** | 3,19 € | 2,36 € | 126 | 1 440 |
+| 4,50 € et 39,99 € | 3,19 € | 2,36 € | 126 | 1 440 |
+| **3,50 € (décidé), au mois seulement** | 2,48 € | — | 141 | 1 613 |
 | 4,99 € et 39,99 € | 3,53 € | 2,36 € | 119 | 1 360 |
 
 (moitié au mois, moitié à l'année.) Avec 2 % d'abonnés, ordre de grandeur courant pour une app gratuite, 1 000 abonnés demandent
@@ -100,7 +101,7 @@ Limite honnête : un 4e changement de pseudo dans l'année montre au serveur que
 
 ## 4. Offre
 
-- **4,50 € par mois** (décidé). Proposé : 39,99 € par an, un mois d'essai à la sortie.
+- **3,50 € par mois** (décidé). Proposé : un mois d'essai à la sortie.
 - Contenu : les lignes « Confort » du §3. Ce que les autres voient (profil, couleur du pseudo, stickers) donne le plus envie de s'abonner,
   et l'autre les voit sans payer.
 - Refusé, même si Snapchat+ vend de telles choses : voir qui a regardé un profil ou relu un message, meilleur ami, lire sans que l'autre le sache.
@@ -109,7 +110,7 @@ Limite honnête : un 4e changement de pseudo dans l'année montre au serveur que
 
 ## 5. À trancher
 
-1. Prix à l'année : 39,99 € proposé (26 % de moins que douze mois).
+1. Prix à l'année : aucun, ou 34,99 € (17 % de moins que douze mois à 3,50 €, soit 42 €).
 
 Décidé le 26 décembre : renouvellement automatique dans les apps, à la place de « sans renouvellement automatique » (14 décembre). Le site
 garde le paiement unique (D42-121).

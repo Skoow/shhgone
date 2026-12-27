@@ -348,6 +348,7 @@ pub struct Contact {
     pseudo: String,
     verifie: bool,
     depuis: u32,
+    jetable: bool,
     brut: Option<String>,
 }
 
@@ -358,8 +359,18 @@ impl Contact {
             pseudo,
             verifie,
             depuis,
+            jetable: false,
             brut: None,
         }
+    }
+
+    /// Identité jetable ou non (D42-170).
+    pub fn marquer(self, jetable: bool) -> Self {
+        Contact { jetable, ..self }
+    }
+
+    pub fn jetable(&self) -> bool {
+        self.jetable
     }
 
     pub fn ik(&self) -> &Ik {
@@ -384,12 +395,15 @@ impl Contact {
         if depuis.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&depuis) {
             return None;
         }
+        let jetable = o.get("jetable");
+        let connus = 4 + usize::from(jetable.is_some());
         Some(Contact {
             ik: *fixe(o.get("ik")?)?,
             pseudo: chaine(o.get("pseudo")?)?,
             verifie: booleen(o.get("verifie")?)?,
             depuis: depuis as u32,
-            brut: (o.len() != 4).then(|| v.get().to_owned()),
+            jetable: jetable.map_or(Some(false), |v| booleen(v))?,
+            brut: (o.len() != connus).then(|| v.get().to_owned()),
         })
     }
 
@@ -407,7 +421,11 @@ impl Contact {
             ",\"verifie\":false,\"depuis\":"
         });
         j.brut(&self.depuis.to_string());
-        j.brut("}");
+        j.brut(if self.jetable {
+            ",\"jetable\":true}"
+        } else {
+            "}"
+        });
     }
 }
 

@@ -186,6 +186,14 @@ fn entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
     [&corps[..], &sig].concat()
 }
 
+/// La même entrée, marquée jetable et signée de nouveau.
+fn jetable(mut o: Vec<u8>) -> Vec<u8> {
+    o.truncate(o.len() - 64);
+    o[0] |= 0x80;
+    let sig = serveur().sign(&[&b"shhgone/v1/annuaire"[..], &o].concat());
+    [&o[..], &sig.to_bytes()].concat()
+}
+
 /// Énoncé du certificat de la clé de demandes, écrit à part.
 fn enonce_cle(jour: u32, pk: &[u8]) -> Vec<u8> {
     [&b"shhgone/v3/cle-demandes"[..], &jour.to_be_bytes(), pk].concat()
@@ -444,21 +452,22 @@ fn preuves_qr() -> Value {
 fn entrees() -> Value {
     let ik = cle("graine/a").ik();
     let p64 = "b".repeat(64);
-    let cas: Vec<(&str, &[u8], u32)> = vec![
-        ("chloe", "Chloé".as_bytes(), JOUR),
-        ("un_octet", b"a", 0),
-        ("64_octets", p64.as_bytes(), u32::MAX),
+    let cas: Vec<(&str, Vec<u8>)> = vec![
+        ("chloe", entree("Chloé".as_bytes(), &ik, JOUR)),
+        ("un_octet", entree(b"a", &ik, 0)),
+        ("64_octets", entree(p64.as_bytes(), &ik, u32::MAX)),
+        ("jetable", jetable(entree(b"velo", &ik, JOUR))),
     ];
     let liste: Vec<Value> = cas
         .into_iter()
-        .map(|(label, pseudo, jour)| {
-            let o = entree(pseudo, &ik, jour);
+        .map(|(label, o)| {
             let e = lire_entree_signee(&o, &serveur().verifying_key().to_bytes()).unwrap();
             json!({
                 "label": label,
                 "pseudo_hex": hex(e.pseudo.as_bytes()),
                 "ik": hex(&e.ik),
                 "jour": e.jour,
+                "jetable": e.jetable,
                 "octets": hex(&o),
             })
         })
@@ -491,6 +500,11 @@ fn refus_entree() -> Value {
         ("court", o[..o.len() - 1].to_vec()),
         ("long", [&o[..], &[0]].concat()),
         ("longueur_bit", flip(0)),
+        ("marque_enlevee", {
+            let mut f = jetable(o.clone());
+            f[0] ^= 0x80;
+            f
+        }),
         ("pseudo_bit", flip(1)),
         ("ik_bit", flip(7)),
         ("jour_bit", flip(39)),
@@ -1061,7 +1075,7 @@ Clé de demandes (tournante) : paire X-Wing tirée au hasard, jamais de la grain
 Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v3/cle-demandes » ‖ jour de création (u32 gros-boutiste, jours depuis 1970 UTC) ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_b = { clé, jour, sig }, boite_b, auj), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide » ; puis âge au jour auj de l'appareil qui scelle : auj − 31 ≤ jour ≤ auj + 1 (30 jours de validité, 1 jour d'écart d'horloge), sinon « cle_demandes_perimee » (cles_demandes ; refus_cle_demandes). Le serveur refuse à l'écriture une clé de plus de 8 jours ou de plus d'un jour dans l'avenir. \
 Trousseau (rotation, refus_trousseau) : clés d'un compte, la courante d'abord. tourner(aléa, auj) efface les anciennes dont la remplaçante est publiée depuis plus de 31 jours (auj > jour de publication + 31), puis fait une nouvelle clé courante du jour auj si auj ≥ jour de la courante + 7, ou si la courante est datée de plus d'un jour dans l'avenir (jour > auj + 1) ; publiee(auj) note la publication pour les anciennes qui l'attendaient ; une ancienne dont la remplaçante n'est pas publiée n'est jamais effacée. État gardé : 0x01 ‖ nombre de clés (u8, 1 à 255) ‖ par clé : aléa (32) ‖ jour (u32 gros-boutiste) ‖ jour de publication de la remplaçante (u32, 0xFFFFFFFF : pas encore ; toujours pour la courante) ; sinon « etat_illisible ». Une demande s'ouvre par la courante puis par les anciennes gardées. \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
-Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
+Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64, bit haut 0x80 posé pour une identité jetable) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
 Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
 Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v3/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
@@ -1230,6 +1244,7 @@ fn vecteurs_demande() {
         assert_eq!(hex(e.pseudo.as_bytes()), s(&c["pseudo_hex"]));
         assert_eq!(hex(&e.ik), s(&c["ik"]));
         assert_eq!(u64::from(e.jour), c["jour"].as_u64().unwrap());
+        assert_eq!(e.jetable, c["jetable"].as_bool().unwrap());
     }
     for c in v["refus_entree"].as_array().unwrap() {
         let e = lire_entree_signee(&unhex(s(&c["octets"])), &pub_s).unwrap_err();

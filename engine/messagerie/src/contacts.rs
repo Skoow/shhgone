@@ -156,6 +156,7 @@ enum Ecriture {
     Contact {
         ik: Ik,
         pseudo: String,
+        jetable: bool,
         verifie: bool,
         depuis: u32,
         s_conv: Zeroizing<[u8; 32]>,
@@ -308,12 +309,14 @@ impl Ecriture {
             Ecriture::Contact {
                 ik,
                 pseudo,
+                jetable,
                 verifie,
                 depuis,
                 s_conv,
                 qr,
             } => {
-                poser_contact(j, Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis));
+                let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis);
+                poser_contact(j, c.marquer(*jetable));
                 poser_conversation(j, *ik, s_conv);
                 if qr.is_some() {
                     j.qr = qr.clone();
@@ -333,10 +336,12 @@ impl Ecriture {
                     C::Contact {
                         ik,
                         pseudo,
+                        jetable,
                         verifie,
                         s_conv,
                     } => {
-                        poser_contact(j, Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour));
+                        let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour);
+                        poser_contact(j, c.marquer(*jetable));
                         poser_conversation(j, *ik, s_conv);
                         p.bloque_par.retain(|i| i != ik);
                     }
@@ -2804,6 +2809,7 @@ impl Identite {
             conversation: Box::new(conversation),
             qr: e.a.secret_qr.is_some(),
             pseudo: e.a.pseudo.clone().unwrap_or_default(),
+            jetable: e.a.fiche.jetable,
         };
         self.vers_conversations(commun, cx, creation, out);
         Ok(())

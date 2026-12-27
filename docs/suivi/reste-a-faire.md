@@ -40,7 +40,7 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    téléphone (§4, point 5) ; rien à coder pour les moins de 18 ans
    (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
-3. Coder ce qui était prêt : suite de l'étape 5 des identités (moteur : marque « jetable », liaison avec discussions et appels dans `App` ; étapes 1 à 4, création, ouverture, hors ligne, fin et suppression faits), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
+3. Coder ce qui était prêt : suite de l'étape 5 des identités (moteur : liaison avec discussions et appels dans `App` ; étapes 1 à 4, création, ouverture, hors ligne, fin, suppression et marque « jetable » faits), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir), revue de `go-jose`. Proposé après l'audit : `go-jose` et l'attestation (D42-155) d'abord, seule réponse à une app modifiée.
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
@@ -199,7 +199,7 @@ Essais sur de vrais téléphones
 
 - Capacité, moyenne : 10 000 téléphones connectés au plus, plafond fixe dans le code ; le calculer d'après la mémoire de la machine, comme
   les autres places, et faire un essai de charge sur le vrai modèle de serveur, jamais sur la production, avant l'ouverture.
-- Offre Confort (4,50 € par mois, D42-180, renouvellement automatique ; partage gratuit et payant, D42-181) : prix à l'année à trancher ; voir
+- Offre Confort (3,50 € par mois, D42-180, renouvellement automatique ; partage gratuit et payant, D42-181) : prix à l'année à trancher ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.
 

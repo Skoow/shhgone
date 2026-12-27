@@ -60,7 +60,7 @@ func TestCreerIdentiteDurees(t *testing.T) {
 		if err != nil {
 			t.Fatal(p, err)
 		}
-		if want := b.a.sig.entree(e.Pseudo, e.IK, uint32(jour/jourS)); !bytes.Equal(entree, want) {
+		if want := b.a.sig.entree(e.Pseudo, e.IK, uint32(jour/jourS), c.jetable == 1); !bytes.Equal(entree, want) {
 			t.Fatal(p, ": entrée signée")
 		}
 		exacte, finJour := b.clk.Now().Unix()+int64(c.jours)*jourS, jour+int64(c.jours+1)*jourS
@@ -335,4 +335,41 @@ func pseudoN(n int) string {
 		n /= 10
 	}
 	return string(out)
+}
+
+// La marque « jetable » suit ce que la base a gardé : ni la durée d'une création rejouée, ni une
+// réécriture ne l'enlèvent, et la recherche comme la clé par boîte la disent.
+func TestMarqueJetable(t *testing.T) {
+	b := nouveauBanc(t)
+	marquee := func(quoi string, entree []byte, err error, want bool) {
+		t.Helper()
+		if err != nil || (entree[0]&bitJetable != 0) != want {
+			t.Fatal(quoi, err)
+		}
+	}
+	for _, c := range []struct {
+		pseudo string
+		jours  int
+	}{{"fixe", 0}, {"velo", 7}} {
+		jetable := c.jours != 0
+		id := nouvelleIdentite()
+		e := id.ecriture(c.pseudo, Trouvable, "")
+		entree, _, err := b.a.CreerIdentite(e, c.jours, b.jetonIdentite(t, "compte"+c.pseudo))
+		marquee("création", entree, err, jetable)
+		entree, _, err = b.a.CreerIdentite(e, 7-c.jours, nil)
+		marquee("rejouée avec l'autre durée", entree, err, jetable)
+		entree, err = b.a.EcrireIdentite(e, nil)
+		marquee("réécriture", entree, err, jetable)
+		if err := b.a.PoserKeyPackagesIdentite(e.SBoite, kps(2), 1); err != nil {
+			t.Fatal(err)
+		}
+		f, err := b.a.Rechercher([]byte(c.pseudo), nil, b.fenetre(t))
+		if err != nil || f == nil || f.Jetable != jetable {
+			t.Fatal("recherche", f, err)
+		}
+		f, err = b.a.CleParBoite(f.Boite, b.jetonsDe(t, b.compte(t, "moi"+c.pseudo, false), Demande, 1)[0])
+		if err != nil || f == nil || f.Jetable != jetable {
+			t.Fatal("clé par boîte", f, err)
+		}
+	}
 }

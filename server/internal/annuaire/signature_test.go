@@ -32,11 +32,12 @@ type vecteursDemande struct {
 		Graine string `json:"serveur_graine"`
 		Cle    string `json:"serveur_cle"`
 		Cas    []struct {
-			Label  string `json:"label"`
-			Pseudo string `json:"pseudo_hex"`
-			IK     string `json:"ik"`
-			Jour   uint32 `json:"jour"`
-			Octets string `json:"octets"`
+			Label   string `json:"label"`
+			Pseudo  string `json:"pseudo_hex"`
+			IK      string `json:"ik"`
+			Jour    uint32 `json:"jour"`
+			Jetable bool   `json:"jetable"`
+			Octets  string `json:"octets"`
 		} `json:"cas"`
 	} `json:"entrees"`
 	RefusEntree []struct {
@@ -95,7 +96,7 @@ func lireEntree(o []byte, cle ed25519.PublicKey) (pseudo []byte, ik [32]byte, jo
 	if len(o) < 1 {
 		return nil, ik, 0, false
 	}
-	l := int(o[0])
+	l := int(o[0] &^ bitJetable)
 	if l < 1 || l > PseudoMax || len(o) != 1+l+32+4+64 {
 		return nil, ik, 0, false
 	}
@@ -103,7 +104,7 @@ func lireEntree(o []byte, cle ed25519.PublicKey) (pseudo []byte, ik [32]byte, jo
 	copy(ik[:], o[1+l:])
 	jour = binary.BigEndian.Uint32(o[1+l+32:])
 	sig := o[1+l+36:]
-	if petitOrdre(sig[:32]) || !ed25519.Verify(cle, enonceEntree(pseudo, ik, jour), sig) {
+	if petitOrdre(sig[:32]) || !ed25519.Verify(cle, enonceEntree(pseudo, ik, jour, o[0]&bitJetable != 0), sig) {
 		return nil, ik, 0, false
 	}
 	return pseudo, ik, jour, true
@@ -127,7 +128,7 @@ func TestEntreeSigneeVerifiable(t *testing.T) {
 	for _, c := range v.Entrees.Cas {
 		p := unhex(t, c.Pseudo)
 		ik := [32]byte(unhex(t, c.IK))
-		got := s.entree(p, ik, c.Jour)
+		got := s.entree(p, ik, c.Jour, c.Jetable)
 		if hex.EncodeToString(got) != c.Octets {
 			t.Errorf("%s : %x\nattendu %s", c.Label, got, c.Octets)
 		}

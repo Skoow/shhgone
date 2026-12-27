@@ -140,12 +140,12 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.entree(e), nil
+	return s.entree(e, false), nil
 }
 
 // entree : entrée signée du jour de e.
-func (s *Service) entree(e Ecriture) []byte {
-	return s.sig.entree(e.Pseudo, e.IK, s.jour())
+func (s *Service) entree(e Ecriture, jetable bool) []byte {
+	return s.sig.entree(e.Pseudo, e.IK, s.jour(), jetable)
 }
 
 // jour : jours UTC depuis 1970.

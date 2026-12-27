@@ -54,6 +54,7 @@ func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []b
 			if fin != 0 {
 				fin = min(fin, l.ajoutee.fin)
 			}
+			a.jetable = l.ajoutee.jetable
 			return nil
 		}
 		if err != nil && !errors.Is(err, ErrSansEntree) {
@@ -82,7 +83,7 @@ func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []b
 	if err != nil {
 		return nil, 0, err
 	}
-	return s.entree(e), fin, nil
+	return s.entree(e, a.jetable), fin, nil
 }
 
 // EcrireIdentite : réécrit l'identité ajoutée de e.SBoite et rend son entrée signée. Clé de demandes
@@ -96,6 +97,7 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 	}
 	errJeton := s.jetons.verifier(Demande, jeton)
 	now := s.now().Unix()
+	var jetable bool
 	err := s.tx(func(tx *sql.Tx) error {
 		avant, err := s.ajouteeTx(tx, e.SBoite)
 		switch {
@@ -107,6 +109,7 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 			return compte.ErrPseudoAutre
 		}
 		a := *avant.ajoutee
+		jetable = a.jetable
 		if !bytes.Equal(avant.cleDemandes, e.CleDemandes) || avant.jourCle != e.JourCle {
 			if errJeton != nil {
 				return errJeton
@@ -129,7 +132,7 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.entree(e), nil
+	return s.entree(e, jetable), nil
 }
 
 // PoserKeyPackagesIdentite : comme PoserKeyPackages, pour l'identité ajoutée de sBoite.

@@ -235,6 +235,7 @@ fn ik(n: u8) -> Ik {
 /// La conversation telle que la garde celui qui l'a créée, une fois acceptée.
 fn gardee(c: &Conversation, maj: u64) -> Conv {
     Conv {
+        jetable: false,
         ik_autre: *c.ik_autre(),
         boite: *c.cles().boite(),
         ecriture: *c.cles().ecriture(),
@@ -347,6 +348,7 @@ impl Monde {
         let pseudo = pseudo.to_owned();
         self.ev(A, |demande| Evenement::Creer {
             demande,
+            jetable: false,
             conversation: Box::new(ca),
             qr,
             pseudo,
@@ -600,6 +602,7 @@ impl Monde {
                         Coffre::Contact {
                             ik,
                             pseudo,
+                            jetable: _,
                             verifie,
                             s_conv,
                         } => {

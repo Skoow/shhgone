@@ -53,7 +53,10 @@ func (s Signataire) Publique() [32]byte {
 	return [32]byte(s.cle.Public().(ed25519.PublicKey))
 }
 
-// entree : entrée d'annuaire signée (format du moteur) : longueur (u8) ‖ pseudo ‖ ik (32) ‖ jour
+// bitJetable : bit haut de la longueur du pseudo, posé pour une identité jetable (D42-170).
+const bitJetable = 0x80
+
+// entree : entrée d'annuaire signée (format du moteur) : longueur (u8, avec bitJetable) ‖ pseudo ‖ ik (32) ‖ jour
 // (u32 gros-boutiste, jours depuis 1970 UTC) ‖ sig (64), sig = Ed25519(« shhgone/v1/annuaire » ‖
 // longueur ‖ pseudo ‖ ik ‖ jour). Le seul appelant, EcrireEntree, ne signe qu'un pseudo de compte
 // (compte.PseudoExactForme : A-Z, a-z, 0-9, « - » et « _ », 2 à 24 caractères, un séparateur ni au
@@ -63,21 +66,25 @@ func (s Signataire) Publique() [32]byte {
 // forme NFC d'un pseudo non ASCII ; il n'en reçoit d'ailleurs jamais (D42-47). Sans la règle du
 // pseudo ici, les tests rejouent aussi les vecteurs du moteur dont le pseudo n'est pas un pseudo
 // de compte.
-func (s Signataire) entree(pseudo []byte, ik [32]byte, jour uint32) []byte {
+func (s Signataire) entree(pseudo []byte, ik [32]byte, jour uint32, jetable bool) []byte {
 	if len(pseudo) < 1 || len(pseudo) > PseudoMax {
 		panic("annuaire : pseudo de 1 à 64 octets")
 	}
-	m := enonceEntree(pseudo, ik, jour)
+	m := enonceEntree(pseudo, ik, jour, jetable)
 	out := make([]byte, 0, 1+len(pseudo)+36+ed25519.SignatureSize)
 	out = append(out, m[len(EtiquetteAnnuaire):]...)
 	return append(out, ed25519.Sign(s.cle, m)...)
 }
 
 // enonceEntree : « shhgone/v1/annuaire » ‖ longueur (u8) ‖ pseudo ‖ ik ‖ jour (u32 BE).
-func enonceEntree(pseudo []byte, ik [32]byte, jour uint32) []byte {
+func enonceEntree(pseudo []byte, ik [32]byte, jour uint32, jetable bool) []byte {
 	m := make([]byte, 0, len(EtiquetteAnnuaire)+1+len(pseudo)+36)
 	m = append(m, EtiquetteAnnuaire...)
-	m = append(m, byte(len(pseudo)))
+	l := byte(len(pseudo))
+	if jetable {
+		l |= bitJetable
+	}
+	m = append(m, l)
 	m = append(m, pseudo...)
 	m = append(m, ik[:]...)
 	return binary.BigEndian.AppendUint32(m, jour)

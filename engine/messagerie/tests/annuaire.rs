@@ -337,6 +337,7 @@ fn fiche_avec_ou_sans_keypackage() {
         cert_cle: [3; 64],
         boite: [4; 16],
         jour: 4,
+        jetable: false,
         kp: None,
     };
     let recherche = |v: Value| lire(v, |r| annuaire::lire_fiche(r, false));
@@ -346,6 +347,7 @@ fn fiche_avec_ou_sans_keypackage() {
     assert_eq!(
         par_boite(avec_kp.clone()),
         Ok(Some(Fiche {
+            jetable: false,
             kp: Some(vec![5; 7]),
             ..fiche
         }))

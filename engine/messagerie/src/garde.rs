@@ -84,6 +84,8 @@ pub struct Conv {
     pub maj: u64,
     /// Pseudo de l'autre donné par l'annuaire à la demande, sinon vide.
     pub pseudo: String,
+    /// Son identité est jetable, dit par l'annuaire à la demande.
+    pub jetable: bool,
     /// Profil à déposer (acceptation gardée, profil pas encore mis en boîte).
     pub profil: bool,
     /// Retour par le point en cours : messages mis en boîte depuis, gardés même remis, pour être
@@ -144,7 +146,7 @@ impl Conv {
 
     pub fn en_json(&self) -> Value {
         let minimal = self.mls.is_empty() && self.lecture == [0; 32];
-        json!({
+        let mut j = json!({
             "ik_autre": b64u(&self.ik_autre),
             "boite": b64u(&self.boite),
             "ecriture": b64u(&self.ecriture),
@@ -169,7 +171,11 @@ impl Conv {
             "perdue": self.perdue,
             "cree": self.cree,
             "retour_depuis": self.retour_depuis,
-        })
+        });
+        if self.jetable {
+            j["jetable"] = true.into();
+        }
+        j
     }
 
     /// `None` : enregistrement illisible (la conversation revient par le coffre privé). Champs
@@ -196,6 +202,7 @@ impl Conv {
             actif: j.get("actif")?.as_bool()?,
             maj,
             pseudo: j.get("pseudo")?.as_str()?.to_owned(),
+            jetable: j.get("jetable").and_then(Value::as_bool).unwrap_or(false),
             profil: j.get("profil")?.as_bool()?,
             retenus: match j.get("retenus")? {
                 Value::Null => None,

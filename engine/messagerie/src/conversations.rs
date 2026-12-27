@@ -164,6 +164,7 @@ pub enum Coffre {
     Contact {
         ik: Ik,
         pseudo: String,
+        jetable: bool,
         verifie: bool,
         s_conv: Zeroizing<[u8; 32]>,
     },
@@ -251,6 +252,7 @@ pub enum Evenement {
         conversation: Box<Conversation>,
         qr: bool,
         pseudo: String,
+        jetable: bool,
     },
     /// Réponse à [`Action::Coffre`].
     CoffreEcrit {
@@ -706,6 +708,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         actif: false,
         maj: 0,
         pseudo: String::new(),
+        jetable: false,
         profil: true,
         retenus: None,
         recents: Vec::new(),
@@ -1011,8 +1014,10 @@ impl Conversations {
                 conversation,
                 qr,
                 pseudo,
+                jetable,
             } => {
-                self.creer(cx, demande, *conversation, qr, pseudo, &mut out);
+                let de = (pseudo, jetable);
+                self.creer(cx, demande, *conversation, qr, de, &mut out);
                 None
             }
             Evenement::CoffreEcrit { ecriture, ok } => {
@@ -1881,6 +1886,7 @@ impl Conversations {
                     avant = Some(Avant::Coffre(Coffre::Contact {
                         ik: g.ik_autre,
                         pseudo: g.pseudo.clone(),
+                        jetable: g.jetable,
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
                     }));
@@ -2663,7 +2669,7 @@ impl Conversations {
         demande: u64,
         c: Conversation,
         qr: bool,
-        pseudo: String,
+        (pseudo, jetable): (String, bool),
         out: &mut Vec<Action>,
     ) {
         let (ik, cles) = (*c.ik_autre(), c.cles());
@@ -2676,6 +2682,7 @@ impl Conversations {
                 qr,
                 maj: cx.maintenant,
                 pseudo,
+                jetable,
                 profil: false,
                 ..minimale(cx, ik, boite, ecriture)
             })

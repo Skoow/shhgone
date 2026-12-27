@@ -2069,6 +2069,7 @@ fn creation_venue_de_l_app_refusee() {
             conversation: Box::new(creer()),
             qr: false,
             pseudo: "bob".into(),
+            jetable: false,
         },
         conversations::Evenement::Rejoindre {
             demande: 8,
@@ -2818,6 +2819,7 @@ fn acceptee_coffre_ecrit_avant_l_accuse_contact_au_jour_du_serveur_conversation_
         ik: a.ik(),
         sorte: Decision::Nouvelle,
         pseudo: Some("alice".into()),
+        jetable: false,
         message: "Salut".into(),
         qr: false,
         ik_change: false,
@@ -5064,6 +5066,49 @@ fn deux_discussions(srv: &mut Serveur) -> (App, App, Id) {
     let velo = &a.ajoutee(id).jeu;
     assert_eq!((velo.contacts.len(), b.contacts().len()), (1, 2));
     (a, b, id)
+}
+
+/// D42-170 : la marque signée par le serveur suit la demande et le contact, dans les deux sens.
+#[test]
+fn marque_jetable_vue_par_l_autre_qu_elle_demande_ou_soit_demandee() {
+    let marques = |x: &App| -> BTreeMap<String, bool> {
+        let l = x.coffre().premiere.contacts;
+        l.iter()
+            .map(|c| (c.pseudo().to_owned(), c.jetable()))
+            .collect()
+    };
+    let attendu = |nom: &str, autre: &str| {
+        BTreeMap::from([(nom.to_owned(), false), (autre.to_owned(), true)])
+    };
+    let mut srv = Serveur::nouveau();
+    let (_a, b, _) = deux_discussions(&mut srv);
+    assert_eq!(marques(&b), attendu("alice", "vente-velo"));
+
+    let mut srv = Serveur::nouveau();
+    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+    lier(&mut srv, &mut b, &mut a);
+    let f = b.fiche(&mut srv, "vente-velo");
+    assert_eq!(b.demander(&mut srv, &f, "Le vélo ?"), Ok(()));
+    let mut b = b.recharger_inscrit(&mut srv);
+    // Seule demande de la boîte de « vente-velo ».
+    let n = srv.n - 1;
+    a.demande += 2;
+    let demande = a.demande;
+    for e in [
+        Evenement::Relever {
+            demande: demande - 1,
+        },
+        Evenement::Accepter { demande, n },
+    ] {
+        let actions = a.envoyer(de(id, e));
+        a.derouler(&mut srv, actions);
+    }
+    assert_eq!(a.ajoutee(id).jeu.contacts.len(), 1);
+    b.derouler(&mut srv, Vec::new());
+    assert_eq!(marques(&b), attendu("alice", "vente-velo"));
 }
 
 /// Rien ne reste de `id`, ni ici, ni au coffre, ni au serveur ; Bob l'a su, et n'a perdu qu'elle.

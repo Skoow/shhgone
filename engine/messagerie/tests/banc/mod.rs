@@ -705,6 +705,7 @@ pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
         actif: false,
         maj: 0,
         pseudo: String::new(),
+        jetable: false,
         profil: false,
         retenus: None,
         recents: vec![],

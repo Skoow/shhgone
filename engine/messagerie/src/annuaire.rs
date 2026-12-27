@@ -95,6 +95,8 @@ pub struct Fiche {
     pub cert_cle: [u8; 64],
     pub boite: [u8; 16],
     pub jour: u32,
+    /// Identité jetable, à dire à la personne.
+    pub jetable: bool,
     pub kp: Option<Vec<u8>>,
 }
 
@@ -477,6 +479,10 @@ pub fn lire_fiche(r: &Reponse, kp: bool) -> Resultat<Option<Fiche>> {
         cert_cle: tab(o.get("cert_cle"))?,
         boite: tab(o.get("boite"))?,
         jour: jour_de(r)?,
+        jetable: match o.get("jetable") {
+            None => false,
+            Some(v) => v.as_bool().ok_or(INVALIDE)?,
+        },
         kp: if kp { Some(dec(o.get("kp"))?) } else { None },
     }))
 }

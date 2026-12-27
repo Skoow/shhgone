@@ -11,8 +11,9 @@ use crate::coffres::IdIdentite;
 use crate::conversations::{self, Cx, Sortante};
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
-    Conversation, IdentiteCompte, boite_demandes, key_package_compte, key_package_compte_ordinaire,
-    nouvel_id, rejoindre_conversation, verifier_demande, verifier_preuve_qr,
+    Conversation, EntreeSignee, IdentiteCompte, boite_demandes, key_package_compte,
+    key_package_compte_ordinaire, nouvel_id, rejoindre_conversation, verifier_demande,
+    verifier_preuve_qr,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -33,6 +34,8 @@ pub struct DemandeRecue {
     /// [`Decision::Nouvelle`] ou [`Decision::Seconde`].
     pub sorte: Decision,
     pub pseudo: Option<String>,
+    /// Son identité est jetable, dit par le serveur ; toujours faux sans `pseudo`.
+    pub jetable: bool,
     pub message: String,
     pub qr: bool,
     /// Un contact porte ce pseudo avec une autre `IK` : à dire avant d'accepter.
@@ -128,12 +131,10 @@ fn authentifier(
     d: &shhdrop_salon::Demande,
     cle_serveur: &[u8; 32],
     jour: u32,
-) -> Option<(Option<String>, Conversation)> {
-    let pseudo = verifier_demande(d, cle_serveur, jour)
-        .ok()
-        .map(|e| e.pseudo);
+) -> Option<(Option<EntreeSignee>, Conversation)> {
+    let entree = verifier_demande(d, cle_serveur, jour).ok();
     let c = rejoindre_conversation(nous, &d.welcome, &d.ik).ok()?;
-    Some((pseudo, c))
+    Some((entree, c))
 }
 
 /// `s_boite` et la boîte de demandes du compte.
@@ -392,7 +393,7 @@ impl Identite {
             // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt en attente.
             let a = authentifier(m.identite(), &dem, &cle_serveur, depot.jour);
             vue();
-            let Some((pseudo, conversation)) = a else {
+            let Some((entree, conversation)) = a else {
                 if vieux {
                     jeter.push(n);
                 } else {
@@ -405,6 +406,8 @@ impl Identite {
                 d.attente.remove(&ancien);
                 jeter.push(ancien);
             }
+            let jetable = entree.as_ref().is_some_and(|e| e.jetable);
+            let pseudo = entree.map(|e| e.pseudo);
             let ik_change = pseudo
                 .as_deref()
                 .is_some_and(|p| autre_ik(j, p, &dem.ik).is_some());
@@ -414,6 +417,7 @@ impl Identite {
                 ik: dem.ik,
                 sorte,
                 pseudo,
+                jetable,
                 message: dem.message.clone(),
                 qr,
             };
@@ -554,6 +558,7 @@ impl Identite {
                     .map(|neuf| Ecriture::Contact {
                         ik,
                         pseudo: x.recue.pseudo.clone().unwrap_or_default(),
+                        jetable: x.recue.jetable,
                         verifie,
                         depuis: commun.jour,
                         s_conv: Zeroizing::new(*x.conversation.s_conv()),

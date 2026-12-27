@@ -162,6 +162,8 @@ pub struct EntreeSignee {
     pub pseudo: String,
     pub ik: [u8; 32],
     pub jour: u32,
+    /// Identité jetable, à dire à la personne.
+    pub jetable: bool,
 }
 
 /// Règle du message d'une demande (voir l'en-tête du module) : rend le texte nettoyé. Refus :
@@ -442,26 +444,18 @@ pub fn verifier_preuve_qr(secret: &[u8; 16], ik_expediteur: &[u8; 32], preuve: &
         .is_ok()
 }
 
-/// Énoncé signé d'une entrée d'annuaire : « shhgone/v1/annuaire » ‖ longueur (u8) ‖ pseudo ‖ `ik`
-/// ‖ jour (u32 gros-boutiste). `pseudo` fait 1 à 64 octets (vérifié par l'appelant).
-pub(crate) fn enonce_entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
-    let mut m = Vec::with_capacity(ETIQUETTE_ANNUAIRE.len() + 1 + pseudo.len() + 36);
-    m.extend_from_slice(ETIQUETTE_ANNUAIRE);
-    m.push(pseudo.len() as u8);
-    m.extend_from_slice(pseudo);
-    m.extend_from_slice(ik);
-    m.extend_from_slice(&jour.to_be_bytes());
-    m
-}
+/// Bit haut de la longueur du pseudo d'une entrée signée : identité jetable (D42-170).
+const BIT_JETABLE: u8 = 0x80;
 
-/// Lit et vérifie une entrée d'annuaire signée par la clé du serveur (`verify_strict`). Refus
+/// Lit et vérifie une entrée d'annuaire signée : longueur (u8, avec [`BIT_JETABLE`]) ‖ pseudo ‖ `ik` ‖
+/// jour (u32 gros-boutiste) ‖ signature de « shhgone/v1/annuaire » et de ce qui précède, par la clé du serveur (`verify_strict`). Refus
 /// (`entree_invalide`) : taille, pseudo vide, de plus de 64 octets ou non UTF-8, pseudo que
 /// `preparer_texte` changerait (contrôle, inversion de sens, étiquette, blancs autour, forme non
 /// NFC) ou qui garde un saut de ligne, clé du serveur hors de la courbe, signature fausse.
 pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
     let refus = Error::EntreeInvalide;
     let (&l, reste) = octets.split_first().ok_or(refus)?;
-    let l = usize::from(l);
+    let (jetable, l) = (l & BIT_JETABLE != 0, usize::from(l & !BIT_JETABLE));
     if !(1..=PSEUDO_ENTREE_MAX).contains(&l) || reste.len() != l + 32 + 4 + 64 {
         return Err(refus);
     }
@@ -473,7 +467,7 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
     VerifyingKey::from_bytes(cle_serveur)
         .map_err(|_| refus)?
         .verify_strict(
-            &enonce_entree(pseudo, ik, jour),
+            &[ETIQUETTE_ANNUAIRE, &octets[..octets.len() - 64]].concat(),
             &Signature::from_bytes(sig),
         )
         .map_err(|_| refus)?;
@@ -489,6 +483,7 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
         pseudo: pseudo.to_owned(),
         ik: *ik,
         jour,
+        jetable,
     })
 }
 
@@ -650,6 +645,18 @@ mod tests {
     use super::*;
     use crate::conversation::{IdentiteCompte, creer_conversation, key_package_compte};
     use ed25519_dalek::SigningKey;
+
+    /// Énoncé signé d'une entrée d'annuaire : « shhgone/v1/annuaire » ‖ longueur (u8) ‖ pseudo ‖ `ik`
+    /// ‖ jour (u32 gros-boutiste). `pseudo` fait 1 à 64 octets (vérifié par l'appelant).
+    fn enonce_entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
+        let mut m = Vec::with_capacity(ETIQUETTE_ANNUAIRE.len() + 1 + pseudo.len() + 36);
+        m.extend_from_slice(ETIQUETTE_ANNUAIRE);
+        m.push(pseudo.len() as u8);
+        m.extend_from_slice(pseudo);
+        m.extend_from_slice(ik);
+        m.extend_from_slice(&jour.to_be_bytes());
+        m
+    }
 
     const JOUR: u32 = 20_801;
     const BOITE: [u8; 16] = [7; 16];

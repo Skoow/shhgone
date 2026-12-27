@@ -24,6 +24,7 @@ type Fiche struct {
 	JourCle     uint32 // jour de création de la clé de demandes (jours depuis 1970 UTC)
 	CertCle     [64]byte
 	Boite       [16]byte
+	Jetable     bool
 	KP          []byte
 }
 
@@ -33,7 +34,7 @@ const SuggestionsMax = 5
 // sqlFiche : l'entrée d'une clé de recherche, si elle a un KeyPackage et une clé de demandes
 // d'au plus ValiditeCleJours jours, à ToleranceJours près (sinon inutilisable : absente ; ?2 : le
 // jour le plus ancien admis), et si l'identité n'est pas échue (?3 : aujourd'hui).
-const sqlFiche = `SELECT a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite FROM annuaire a
+const sqlFiche = `SELECT a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, COALESCE(a.jetable, 0) FROM annuaire a
 	WHERE a.cle_recherche=?1 AND a.jour_cle >= ?2 AND (a.fin_jour IS NULL OR a.fin_jour > ?3) AND EXISTS (SELECT 1 FROM kp k WHERE k.id = a.id)`
 
 // jourCleMin : jour_cle (secondes) le plus ancien d'une clé de demandes encore servie : au-delà,
@@ -87,7 +88,7 @@ func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 	}
 	var f Fiche
 	var ik, cert, boite []byte
-	switch err := s.db.QueryRow(sqlFiche, cr[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite); {
+	switch err := s.db.QueryRow(sqlFiche, cr[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite, &f.Jetable); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, nil
 	case err != nil:
@@ -111,11 +112,11 @@ func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	err := s.tx(func(tx *sql.Tx) error {
 		var id, ik, cert, b []byte
 		var n, dernier int
-		err := tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, k.n, k.kp, k.dernier_recours
+		err := tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, COALESCE(a.jetable, 0), k.n, k.kp, k.dernier_recours
 			FROM annuaire a JOIN kp k ON k.id = a.id WHERE a.boite=? AND a.jour_cle >= ?
 			AND (a.fin_jour IS NULL OR a.fin_jour > ?) ORDER BY k.dernier_recours, k.n LIMIT 1`,
 			boite[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).
-			Scan(&id, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &n, &f.KP, &dernier)
+			Scan(&id, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &f.Jetable, &n, &f.KP, &dernier)
 		if err != nil {
 			return err
 		}

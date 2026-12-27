@@ -195,7 +195,12 @@ suivante si l'app était fermée :
 **Chez les contacts** : nouvelle sorte de message `fin`, sans champ. Leur app efface la discussion et affiche « Conversation
 terminée » (texte existant). On n'utilise **pas** la boîte fermée : elle s'affiche « Tu as été bloqué », ce serait faux. Une
 version qui ne connaît pas `fin` l'ignore. Sur leur téléphone, `fin` n'est noté comme lu qu'une fois la discussion effacée ;
-s'ils bloquent au même moment, le blocage l'emporte. Le contact n'est pas prévenu à l'avance que l'identité est jetable (Q5).
+s'ils bloquent au même moment, le blocage l'emporte.
+
+**Marque « jetable »** (D42-170, 27 décembre) : bit haut de la longueur du pseudo dans l'entrée signée par le serveur, d'après sa base et non
+la requête ; dite aussi par la fiche (recherche et QR) avant d'écrire. Gardée avec la demande, la conversation et le contact au coffre. La date
+de fin n'est jamais dite. Limite : une app modifiée peut joindre une entrée vide ou fausse ; la demande s'affiche alors « non vérifié »,
+sans pseudo ni marque.
 
 **Supprimer une identité ne supprime jamais les autres, ni le compte** (décision du propriétaire, 26 décembre).
 **Supprimer le compte** (app ou site ; site fait le 26 décembre) : les identités ajoutées d'abord, par leurs `s_boite` lus dans le coffre ouvert, puis le
@@ -255,7 +260,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** (fait le 26 décembre) : coffre et réserve séparés de ce qui est propre à une identité (§8). Tous les
    tests existants passent, sans une ligne changée.
-5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne, fin, suppression, départ rejoué et message `fin` : faits le 27 ; restent la marque « jetable » et la liaison avec les discussions et les appels dans `App`, photo du coffre de profil comprise) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
+5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne, fin, suppression, départ rejoué et message `fin` : faits le 27 ; marque « jetable » : faite le 27 ; reste la liaison avec les discussions et les appels dans `App`, photo du coffre de profil comprise) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
    valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé
@@ -309,5 +314,5 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 3. **Une création par jour, fixe ou jetable** (D42-140 ne parle que des jetables). Recommandé : oui.
 4. **Identités ajoutées : adresse IP toujours masquée en appel, « En ligne » coupé par défaut.** Recommandé : oui.
 5. **À la fin, le contact voit « Conversation terminée »**, sans savoir avant que l'identité était jetable. Recommandé : oui.
-   **Changé par D42-170** (26 décembre) : la personne en face voit une petite marque « jetable » ; les §4 et §6 sont à reprendre en codant.
+   **Changé par D42-170** (26 décembre) : la personne en face voit une petite marque « jetable » ; voir §6.
 6. **Le nom de compte d'une identité ajoutée ne se change pas** : on en crée une autre. Recommandé : oui.

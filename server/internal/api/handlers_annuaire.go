@@ -287,8 +287,8 @@ func (a annuaireAPI) limiteConnexion(w http.ResponseWriter, r *http.Request) boo
 	return false
 }
 
-// repondreFiche : { trouve: false }, ou { trouve: true, ik, cle_demandes, jour_cle, cert_cle, boite, kp? }
-// (kp : clé par boîte seulement).
+// repondreFiche : { trouve: false }, ou { trouve: true, ik, cle_demandes, jour_cle, cert_cle, boite, jetable?, kp? }
+// (jetable : true pour une identité jetable, D42-170 ; kp : clé par boîte seulement).
 func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 	if err != nil {
 		failAnnuaire(w, err)
@@ -307,9 +307,10 @@ func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 		JourCle     uint32 `json:"jour_cle"`
 		CertCle     string `json:"cert_cle"`
 		Boite       string `json:"boite"`
+		Jetable     bool   `json:"jetable,omitempty"`
 		KP          string `json:"kp,omitempty"`
 	}{true, b64.EncodeToString(f.IK[:]), b64.EncodeToString(f.CleDemandes), f.JourCle, b64.EncodeToString(f.CertCle[:]),
-		b64.EncodeToString(f.Boite[:]), b64.EncodeToString(f.KP)})
+		b64.EncodeToString(f.Boite[:]), f.Jetable, b64.EncodeToString(f.KP)})
 }
 
 // ouvrirFenetre (sans session) : { jeton } (jeton de recherche) → { fenetre } (16 octets, pour
