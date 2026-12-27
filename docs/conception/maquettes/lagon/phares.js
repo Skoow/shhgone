@@ -16,10 +16,10 @@ const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique
 const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.parentNode);
 Object.assign(ACT, {
   vamessage(x, b) { x.va("conversation", { qui: b.dataset.k }); const m = $$(".b", x.el)[b.dataset.j]; if (m) { m.scrollIntoView({ block: "center" }); m.classList.add("trouvee"); } },
-  // Sélection : transférer, supprimer ou signaler. Les messages protégés et à vue unique ne se transfèrent pas.
+  // Sélection : transférer ou supprimer. Les messages protégés et à vue unique ne se transfèrent pas.
   choisirmsg(x) {
     const deja = x.cible; x.ferme(); const c = $(".conv", x.el); if (c.classList.contains("tri")) return; c.classList.add("tri");
-    $(".pose", c).insertAdjacentHTML("beforeend", `<div class="barchoix verre"><button data-a="finchoix" aria-label="Annuler">${ic("x")}</button><b></b>${[["share-fat", "Transférer", "transfere"], ["trash", "Supprimer", "supchoix"], ["flag", "Signaler", "signalok"]].map(([i, t, a]) => `<button data-a="${a}" disabled>${ic(i)}${t}</button>`).join("")}</div>`);
+    $(".pose", c).insertAdjacentHTML("beforeend", `<div class="barchoix verre"><button data-a="finchoix" aria-label="Annuler">${ic("x")}</button><b></b>${[["share-fat", "Transférer", "transfere"], ["trash", "Supprimer", "supchoix"]].map(([i, t, a]) => `<button data-a="${a}" disabled>${ic(i)}${t}</button>`).join("")}</div>`);
     $$(".b", c).forEach((b) => { b.insertAdjacentHTML("beforeend", `<button class="cocheb" role="checkbox" aria-checked="${b === deja}" data-a="cochemsg" aria-label="Choisir ce message">${ic("check")}</button>`); }); x.cible = null; ACT.compteChoix(x);
   },
   finchoix(x) { $(".conv", x.el).classList.remove("tri"); $$(".barchoix,.cocheb", x.el).forEach((e) => e.remove()); },
@@ -28,8 +28,14 @@ Object.assign(ACT, {
   supchoix(x) { const l = choisis(x); ACT.finchoix(x); l.forEach((b) => x.efface(b, !b.matches(".moi"))); },
   transfere(x) { x.feuille(`<h2>Transférer à</h2>${liste(CONTACTS.filter((k) => !partis.has(k) && !caches.has(k) && k !== x.qui), "transfereok")}`); },
   transfereok(x, b) { const l = choisis(x).map((m) => { const p = $(".peau", m).cloneNode(true); $$(".pied,.reaction,.citation,.mince,.de,.trb.pris", p).forEach((e) => e.remove()); return [p.innerHTML, m.matches(".photo") ? "photo" : ""]; }); ACT.finchoix(x); x.ferme(); x.va("conversation", { qui: b.dataset.k }); l.forEach(([h, c], i) => setTimeout(() => x.ajoute(h, c), 160 * i)); },
-  signalok(x) { const n = choisis(x).length; x.sur(n > 1 ? `Signaler ces ${n} messages ?` : "Signaler ce message ?", "Nous pourrons les lire, et seulement ceux-là. Le reste de la discussion reste chiffré.".replace("les lire, et seulement ceux-là", n > 1 ? "les lire, et seulement ceux-là" : "le lire, et seulement celui-là"), "Signaler", "signalfait", "ferme"); },
-  signalfait(x) { ACT.finchoix(x); x.ferme(); x.dit("Signalement envoyé"); },
+  // On signale une personne et un motif, jamais un message : rien de la discussion ne part.
+  signaler(x, b) { x.vise = b.dataset.k || x.qui; x.feuille(`<h2>Signaler ${NOMS[x.vise]}</h2><p class="aide">Nous recevons son nom de compte et ton motif, rien de vos messages.</p><div role="radiogroup" aria-label="Motif">${["Harcèlement ou menaces", "Arnaque", "Se fait passer pour quelqu'un", "Contenu sexuel non voulu", "Danger pour un enfant", "Autre"].map((t) => `<button class="ligne motif" role="radio" aria-checked="false" data-a="motif"><span>${t}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><button class="ligne" role="switch" aria-checked="true" data-a="bascule" data-id="aussi"><span>Bloquer aussi</span><i class="int"></i></button>${gros("Signaler", "signalfait", "", "disabled")}`); },
+  motif(x, b) { x.coche(b); $("[data-a=signalfait]", x.el).disabled = false; },
+  signalfait(x) {
+    const k = x.vise, bloque = $("[data-id=aussi]", x.el).getAttribute("aria-checked") === "true"; x.ferme();
+    if (bloque) { BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); if (!GROUPES[x.qui]) { partis.add(k); x.va("discussions", { retour: 1 }); } }
+    x.dit("Signalement envoyé");
+  },
   // « C'est bien toi ? » : la question part toute seule, la réponse vient avec Face ID. Sans réseau ou au téléphone : 3 mots.
   vrai(x) {
     const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${OKV}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>${x.nom === "appel" ? "Lui demander ses 3 mots" : `Je suis au téléphone avec ${n}`}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);

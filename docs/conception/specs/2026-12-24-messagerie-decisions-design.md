@@ -67,7 +67,7 @@ Numéros : D42-123 à D42-181.
   jusqu'à la fin de l'écoute ; une photo jusqu'à la fermeture. Il s'efface aussi si on quitte la discussion. Il ne se
   copie pas, ne s'épingle pas, ne se sélectionne pas, ouvert ou non : le menu ne propose que « Supprimer ».
 - **D42-134, traduction.** Automatique, faite sur le téléphone. La bulle montre la traduction avec la pastille
-  « Traduit » au pied de la bulle ; toucher la pastille ou le texte montre les originaux de toute la conversation, retoucher
+  « EN | FR » (la langue affichée est pleine) au pied de la bulle ; toucher la pastille ou le texte montre les originaux de toute la conversation, retoucher
   revient. « Copier » copie l'original. Pas de réglage « les deux textes ».
 - **D42-135, lire un vocal.** Pastille « Lire » au pied de la bulle d'un vocal reçu : le texte s'affiche dessous, « Écrit
   par ton téléphone ». Rien ne sort du téléphone.
@@ -247,8 +247,8 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
 ## 8. Vérification
 
 - **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
-  Signe à côté du nom : rien, coche verte (vérifié par moi), coche grise (vérification perdue), coche du thème (compte
-  officiel). La coche tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
+  Signe à côté du nom (changé le 27 décembre 2026) : empreinte verte « Confirmé » (reconnu par moi), grise « À reconfirmer »
+  (confirmation perdue), coche bleue « Vérifié » (personne connue, contrôlée par Shhgone). L'empreinte verte tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
   protégé faux, réponse refusée. Alertes dans la conversation pour un nouveau téléphone et, en rouge, pour une
   récupération par clé.
 
@@ -481,6 +481,13 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   pour relancer. Dès que le téléphone annonce le retour du réseau, tout part, dans l'ordre. Chaque relance garde le même identifiant
   de message : le serveur et l'autre téléphone ne le comptent qu'une fois. Le temps avant effacement ne part qu'une fois le message
   lu. Limite : app fermée, iPhone ne garantit pas une relance ; elle se fait alors à la prochaine ouverture.
+- **D42-182, signalement** (décision du propriétaire, 27 décembre 2026, remplace le signalement de messages) : on signale une personne et
+  un motif, jamais un message. Nous recevons le nom de compte visé et le motif, rien de la discussion. Depuis une demande de contact :
+  « Bloquer » seulement, sans motif. Limites : sans message, nous n'avons aucune preuve ; un signalement seul ne bannit donc jamais
+  personne, un humain décide (D42-167), et le serveur ne compte qu'un signalement par compte et par personne visée. À vérifier avant la
+  mise en ligne : les règles d'Apple et de Google sur le signalement des contenus.
+- **Temps qui reste** (décision du propriétaire, 27 décembre 2026) : la même pastille à droite, au contour qui se vide, pour un message,
+  une épingle, un groupe temporaire et une identité jetable.
 - **Document reçu** (décision du propriétaire, 27 décembre 2026) : l'expéditeur choisit, comme pour une photo. Envoi classique :
   « Télécharger » l'enregistre dans les fichiers du téléphone, et l'autre le voit (comme D42-166). Une seule vue : « Ouvrir » seulement,
   dans l'app, sans copie, partage ni impression, puis effacé des deux côtés en fermant. Limite : une copie enregistrée ne s'efface plus avec

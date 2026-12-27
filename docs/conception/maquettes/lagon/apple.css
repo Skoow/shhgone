@@ -53,7 +53,7 @@
 /* Épingle : une pastille à cheval sur l'angle du haut, côté centre de l'écran, loin de l'heure et du temps qui reste. */
 .app .b:has(>.epi){margin-top:10px}.app .b>.epi.epi{position:absolute;z-index:2;top:-10px;right:-8px;width:26px;height:26px;margin:0;color:var(--epingle)!important;background:var(--fond);box-shadow:0 1px 5px #00000026}.app .b.moi>.epi.epi{right:auto;left:-8px}.app .b>.epi .ic{width:13px!important;height:13px!important}
 /* Signes : bouclier vert, vérifié par moi ; sceau bleu au S de Shhgone, compte officiel, le même bleu dans tous les thèmes. */
-.app .ic.verif.officiel,.app .ligne .vert.off{color:#1668E3!important}.nuit .app .ic.verif.officiel,.nuit .app .ligne .vert.off{color:#6FB0FF!important}.verif.officiel .s path{stroke:var(--fond)}.verif.officiel .s circle{fill:var(--fond)}.app .ic.verif.perdu{background:none!important}
+.app .ic.verif.officiel,.app .ligne .vert.off{color:#1668E3!important}.nuit .app .ic.verif.officiel,.nuit .app .ligne .vert.off{color:#6FB0FF!important}.app .ic.verif.perdu{background:none!important}
 /* Champ du message : il grandit avec le texte. */
 .app .saisie{align-items:flex-end}.app .saisie .barre:not(.piste){height:auto;min-height:50px;padding:10px 16px}.saisie textarea{display:block;flex:1;min-width:0;height:30px;padding:4px 0;border:0;outline:0;resize:none;background:none;color:inherit;font:inherit;font-size:16.5px;line-height:22px;scrollbar-width:none;caret-color:var(--action);user-select:text;-webkit-user-select:text}.saisie textarea::placeholder{color:var(--gris);opacity:1}.saisie:has(textarea:not(:placeholder-shown)) [data-a=photo]{display:none}
 .app .conv .fil{padding-bottom:calc(88px + var(--gi,0px))}
@@ -116,3 +116,19 @@
 .dansb:has(.ic){display:flex;align-items:center;justify-content:center;gap:7px}.dansb .ic{width:18px;height:18px}.app .fil .docu,.app .fil .dansb2{min-width:252px}.dansb2 .dansb{flex:1 1 auto;width:auto;padding:0 14px}.choixdoc{padding:14px;border-radius:20px;background:var(--carte)}
 /* Sans réponse : rappeler, répondeur, raccrocher, chacun au milieu de son tiers. */
 .app .trois.touches span{width:66px;height:66px}.app .trois.touches .ko span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}
+/* Le temps qui reste : la même pastille partout, à droite. */
+.tps{position:relative;flex:none;display:inline-block;padding:1px 9px;border-radius:11px;font:500 12px/18px var(--px);color:var(--gris);font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}.tps .mince{color:var(--vif)}
+.app .ctete .qui small:has(.tps){display:flex;justify-content:space-between;align-items:center;gap:6px;overflow:visible}.ctete .tps{margin:-2px -4px -2px 0}.fiche .tps{margin-left:auto}.fiche .tps,.carte .tps,.idl .tps{font-size:14px;line-height:22px;padding:1px 11px;border-radius:12px}.carte p:has(.tps){display:flex;align-items:center;justify-content:center;gap:7px}
+.finl{display:flex;align-items:center;gap:6px}.idl.ids .li .tps{position:absolute;right:14px;top:50%;translate:0 -50%}.idl.ids .li.avect{padding-right:96px}
+/* Langue affichée : la partie pleine. */
+.fil .trb.lg{gap:0;padding:2px;height:22px;border-radius:11px}.fil .trb.lg i{display:grid!important;place-items:center;height:18px;padding:0 8px;border-radius:9px;font-size:11.5px;letter-spacing:.02em}.trb.lg b{font-weight:600;opacity:.75}.fil:not(.vo) .trb.lg i+i,.fil.vo .trb.lg i:first-child{background:var(--encre)}.fil:not(.vo) .trb.lg i+i b,.fil.vo .trb.lg i:first-child b{color:var(--carte);opacity:1;font-weight:700}
+.unique>i{background:#fff!important;color:#14162a!important}
+/* Déverrouillage : la même nuit bleue que le premier lancement et les appels, le même bouton. */
+.app[data-ecran=ouverture]{background:#04060f!important}.app .ouv .fondb,.nuit .app .ouv .fondb{background:radial-gradient(130% 52% at 50% 106%,#2259ea,#12349a 38%,#0000 78%),radial-gradient(80% 40% at 0 62%,#10308c70,#0000)}.app .ouv .fondb::after{display:none}.app[data-ecran=ouverture] .etat{color:#fff!important}
+.app .ouvrir{left:22px;right:22px;bottom:34px;width:auto;height:54px;margin:0;border-radius:16px}.app .ouvrir span{display:flex;align-items:center;justify-content:center;gap:9px;border-radius:16px;background:#fff!important;color:#0B0F21!important;box-shadow:none!important;font:600 16.5px/1 var(--px)}.app .ouvrir .ic{width:23px;height:23px}.app .scan .ouvrir span{background:#ffffffd9!important}
+.motif span{font-weight:500}
+.feuille .motif .rad{box-shadow:inset 0 0 0 1.8px color-mix(in srgb,var(--encre) 38%,transparent)}.feuille .motif[aria-checked=true] .rad{box-shadow:none}.app .etatc.non{color:var(--gris)}.app b>.ic.verif{width:18px!important;height:18px!important}
+.app .ctete .qui>span:last-child b{white-space:nowrap}.ctete .qui small:has(.tps)>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:380px){.app .ctete .qui{gap:7px}.app .ctete .qui>span:last-child b{font-size:15.5px}.app .ctete .qui small{font-size:12px}.app .ctete .tps{padding:0 7px;font-size:11.5px;margin-right:-6px}}
+.app .ctete .qui:has(.grp) b{display:block;overflow:hidden;text-overflow:ellipsis}.app .sys.nonlus{min-height:0;height:0;padding:0;border:0;margin:-6px 0 0}
+@media(max-width:380px){.app .ctete .qui{padding-right:9px}.app .ctete .qui .av.grp{--t:34px}.app .ctete .qui .av.grp .av{--t:23px}.app .ctete .tps{padding:0 6px;font-size:11px;margin-right:-3px}}

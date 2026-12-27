@@ -18,5 +18,5 @@ window.bienvenue = (x) => {
   });
 };
 // Retour dans l'app : la personne se reconnaît tout de suite, le nom s'écrit au-dessus d'elle.
-window.retrouve = (x) => { const o = $(".ouv", x.el); o.classList.toggle("clair", !nuitOn()); ecritNom(o, { haut: 104 }); o.offsetWidth; o.classList.add("posee"); };
+window.retrouve = (x) => { const o = $(".ouv", x.el); ecritNom(o, { haut: 104 }); o.offsetWidth; o.classList.add("posee"); };
 }

@@ -193,6 +193,9 @@ d'exemple.
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
+- 27 décembre (demandes du propriétaire) : temps qui reste, même pastille à droite partout (en-tête, fiche et liste pour un groupe) ;
+  signaler une personne et un motif, plus un message ; demande refusée ou bloquée sans message d'annulation ; langue affichée « EN | FR » ;
+  coche bleue « Vérifié » pour les personnes connues, empreinte verte « Confirmé » pour les siennes ; déverrouillage en nuit bleue.
 - 27 décembre (demandes du propriétaire) : appel sans réponse, « Rappeler », « Répondeur », « Raccrocher ». Document : le pourcentage dans le
   rond ; envoi classique, « Télécharger » l'enregistre sur le téléphone ; une seule vue, « Ouvrir » seulement, effacé en fermant.
 - 27 décembre (demandes du propriétaire) : sans réseau, le message envoyé reste dans la discussion, son état dans la bulle ; il se relance
