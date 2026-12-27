@@ -183,8 +183,9 @@ d'exemple.
   le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
 - 27 décembre (question du propriétaire : montrer « jetable », le temps et les non-lus sans charger) : un seul signe, le
   trait plein de base collé à la photo (celui des groupes temporaires), à la place de l'étiquette au sablier, qui se confondait avec le
-  temps des messages. Chez moi, il se vide, la pastille reste dessus et le temps est écrit sous le nom. Chez l'autre, il reste entier : la
-  date de fin n'est jamais dite ; le mot est écrit dans la demande, avant d'accepter, et dans la fiche. Un petit logo est posé sur la photo, de la couleur
+  temps des messages. Chez moi, il se vide, la pastille reste dessus et le temps est écrit en grand à droite de la carte. Chez l'autre, il reste entier : la
+  date de fin n'est jamais dite ; toucher le logo dit « Identité jetable » dans une info-bulle, la même partout (liste,
+  recherche, demande, conversation) ; le mot est écrit dans la demande ouverte et dans la fiche. Un petit logo est posé sur la photo, de la couleur
   du trait ; les deux passent au rouge vers la fin, chez moi seulement. L'en-tête garde la présence. Même dessin que le groupe (`anneau`).
 - 24 décembre (décisions du propriétaire) : la première identité n'a pas « hors ligne » mais « Ne pas déranger » (1 heure, 8 heures, ou
   jusqu'à l'arrêt) : les messages arrivent sans bruit, les alertes graves passent. Plus de blocage d'un jour après la suppression

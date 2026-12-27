@@ -76,7 +76,9 @@ const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin.
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur)) : ""}${nb ? `<b class="nb">${nb}</b>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
-const idsous = (d) => d.fin ? `Jetable, ${idreste(d)}` : d.e;
+const idsous = (d) => d.fin ? "Jetable" : d.e;
+// Le temps qui reste, à droite, au milieu de la carte.
+const idtemps = (d) => { if (!d.fin) return ""; const [n, u] = idreste(d).split(" "); return `<span class="idt ${d.fin - Date.now() < d.dur * .15 ? "bout" : ""}"><b>${n}</b>${u === "h" ? "heure" : "jour"}${+n > 1 ? "s" : ""}</span>`; };
 // Le mode, sur la ligne du nom : un logo seul ; une info-bulle le nomme quand on le touche ou quand il change.
 const idmode = (i) => { const [c, t, g] = !IDS[i].hl ? ["", "En ligne", "<u></u>"] : i ? ["off", "Hors ligne", ic("wifi-slash")] : ["calme", "Ne pas déranger", ic("moon")]; return `<button class="mode ${c}" data-a="idmode" aria-label="${t}">${g}</button>`; };
 const idacte = (i) => { const [g, t] = IDS[i].hl ? (i ? ["broadcast", "En ligne"] : ["bell", "Arrêter"]) : i ? ["wifi-slash", "Hors ligne"] : ["moon", "Ne pas déranger"]; return `${ic(g)}<span>${t}</span>`; };
@@ -294,15 +296,19 @@ const ACT = {
   // La traduction est automatique et la bulle le dit. Toucher « Traduit » montre les originaux de toute la conversation ; retoucher y revient.
   traduit(x) { const f = $(".fil", x.el); glisseVers(() => $$(":scope>*", f), () => f.classList.toggle("vo")); },
   debloque(x, b) { x.fait(b, "", () => { b.closest(".idr").classList.add("sort"); setTimeout(() => { BLOQUES.splice(BLOQUES.findIndex((l) => l[0] === b.dataset.k), 1); relit(x); }, 300); }); },
-  identites(x) { x.feuille(`<h2>Mes identités${PI}</h2><p class="aide" hidden>Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Les autres ne peuvent pas voir que deux identités sont la même personne. Toutes tiennent au même compte : même passkey, même clé de récupération. ${FIXES_MAX} identités fixes au plus (perso et pro, par exemple) et ${JET_MAX} jetable à la fois (une soirée, une vente). Hors ligne : ni message, ni appel, ni notification pour cette identité. La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger ».</p><div class="idl ids">${IDS.map((d, i) => `<div class="idg"><div class="idp"><div class="idr ${d.hl && i ? "hl" : ""}" aria-current="${i === idc}"><button class="toucher" data-a="idchoix" data-i="${i}" aria-label="${esc(d.n)}"></button><div class="li">${idav(i, 1, i !== idc && d.nb)}<div class="m"><div class="idn"><b>${esc(d.n)}</b>${idmode(i)}</div><span>@${d.p}</span><span class="${d.fin ? "jett" : ""} ${d.fin && d.fin - Date.now() < d.dur * .15 ? "bout" : ""}">${idsous(d)}</span></div></div></div><div class="ida"><button data-a="idhors" data-i="${i}">${idacte(i)}</button>${i ? `<button class="d" data-a="idjette" data-i="${i}">${ic("trash")}<span>Supprimer</span></button>` : ""}</div></div></div>`).join("")}</div>${idplace()}`);
+  identites(x) { x.feuille(`<h2>Mes identités${PI}</h2><p class="aide" hidden>Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Les autres ne peuvent pas voir que deux identités sont la même personne. Toutes tiennent au même compte : même passkey, même clé de récupération. ${FIXES_MAX} identités fixes au plus (perso et pro, par exemple) et ${JET_MAX} jetable à la fois (une soirée, une vente). Hors ligne : ni message, ni appel, ni notification pour cette identité. La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger ».</p><div class="idl ids">${IDS.map((d, i) => `<div class="idg"><div class="idp"><div class="idr ${d.hl && i ? "hl" : ""}" aria-current="${i === idc}"><button class="toucher" data-a="idchoix" data-i="${i}" aria-label="${esc(d.n)}"></button><div class="li">${idav(i, 1, i !== idc && d.nb)}<div class="m"><div class="idn"><b>${esc(d.n)}</b>${idmode(i)}</div><span>@${d.p}</span><span>${idsous(d)}</span></div>${idtemps(d)}</div></div><div class="ida"><button data-a="idhors" data-i="${i}">${idacte(i)}</button>${i ? `<button class="d" data-a="idjette" data-i="${i}">${ic("trash")}<span>Supprimer</span></button>` : ""}</div></div></div>`).join("")}</div>${idplace()}`);
     const l = $(".ids", x.el); l.addEventListener("pointerdown", (e) => glisseId(x, e)); l.addEventListener("contextmenu", (e) => e.preventDefault()); l.addEventListener("focusin", (e) => { const a = e.target.closest(".ida"); if (a) idouvre(a.closest(".idg"), true); });
     if (!x.idvu && IDS.length > 1) { x.idvu = true; l.children[1].classList.add("montre"); }
   },
-  idmode(x, b) {
-    const l = b.closest(".ids"), v = $(".bulleid", l), meme = v && v.de === b; v?.remove(); if (meme) return;
-    const k = l.offsetWidth / l.getBoundingClientRect().width, z = l.getBoundingClientRect(), r = b.getBoundingClientRect(), n = document.createElement("span");
-    n.className = "bulleid"; n.setAttribute("role", "status"); n.textContent = b.getAttribute("aria-label"); n.de = b; n.style.left = (r.left + r.width / 2 - z.left) * k + "px"; n.style.top = (r.top - z.top) * k - 8 + "px"; l.append(n); setTimeout(() => n.remove(), 2400);
+  // Un logo touché dit son nom dans une petite bulle, la même partout ; retoucher la ferme.
+  infobulle(x, b) {
+    const v = $(".bulleid", x.el), meme = v && v.de === b; v?.remove(); if (meme) return;
+    const L = x.el.offsetWidth, z = x.el.getBoundingClientRect(), k = L / z.width, r = b.getBoundingClientRect(), n = document.createElement("span"), c = (r.left + r.width / 2 - z.left) * k, haut = (r.top - z.top) * k;
+    n.className = "bulleid"; n.setAttribute("role", "status"); n.textContent = b.getAttribute("aria-label"); n.de = b; x.el.append(n);
+    const l = n.offsetWidth, g = Math.max(10, Math.min(L - l - 10, c - l / 2)), dessous = haut < 60 || b.matches(".jl"); n.classList.toggle("dessous", dessous);
+    n.style.left = g + "px"; n.style.top = (dessous ? (r.bottom - z.top) * k + 9 : haut - n.offsetHeight - 9) + "px"; n.style.setProperty("--f", c - g + "px"); setTimeout(() => n.remove(), 2400);
   },
+  idmode(x, b) { ACT.infobulle(x, b); },
   // La première identité ne se met pas hors ligne : « Ne pas déranger », pour une durée, et les alertes graves passent.
   idhors(x, b) {
     if (b.dataset.i === "0" && !IDS[0].hl) return x.feuille(`<h2>Ne pas déranger</h2><p class="aide">Tes messages arrivent sans bruit ni notification. Les alertes graves passent toujours : appel à l'aide, Famille, sécurité du compte.</p>${["1 heure", "8 heures", "Jusqu'à ce que je l'arrête"].map((t) => `<button class="ligne" data-a="idcalme" data-t="${t}"><span>${t}</span></button>`).join("")}`);
