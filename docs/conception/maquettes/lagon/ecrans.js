@@ -486,7 +486,7 @@ const SAISIE = {
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
-  nomcpt: (x) => { const i = $("[data-s=nomcpt]", x.el), n = i.value.trim(), ok = /^[a-z0-9._]{3,24}$/i.test(n), pris = PRIS.has(n.toLowerCase()), age = $(".age", x.el), e = $(".etatnom", x.el); e.textContent = !n || n === COMPTE.moi ? "" : !ok ? "3 à 24 lettres, chiffres, points ou tirets bas" : pris ? "Déjà pris" : "Libre"; e.classList.toggle("ok", ok && !pris); $(".feuille .gros", x.el).disabled = !ok || pris || (age ? age.getAttribute("aria-checked") !== "true" : n === COMPTE.moi); },
+  nomcpt: (x) => { const i = $("[data-s=nomcpt]", x.el), n = i.value = i.value.replace(/\s/g, ""), ok = /^(?=(?:_*[a-z0-9]){2})[a-z0-9]\w{1,23}$/i.test(n), pris = PRIS.has(n.toLowerCase()), age = $(".age", x.el), e = $(".etatnom", x.el); e.textContent = !n || n === COMPTE.moi ? "" : !ok ? "2 à 24 lettres ou chiffres, et _ sauf au début" : pris ? "Déjà pris" : "Libre"; e.classList.toggle("ok", ok && !pris); $(".feuille .gros", x.el).disabled = !ok || pris || (age ? age.getAttribute("aria-checked") !== "true" : n === COMPTE.moi); },
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
