@@ -39,7 +39,7 @@ const finesse = () => { const v = mesCouleurs[cible]; if (!v || cible === "lu") 
   return `<div class="finesse">${seg(["Unie", "Dégradé"], v.d ? 1 : 0, "genre")}${v.d ? `<div class="bouts" role="radiogroup" aria-label="Bout du dégradé" style="background:linear-gradient(90deg,${v.c},${v.d})">${[["c", "Début"], ["d", "Fin"]].map(([k, n]) => `<button role="radio" aria-checked="${bout === k}" data-a="bout" data-k="${k}"><i style="background:${v[k]}"></i>${n}</button>`).join("")}</div>` : ""}
   <label class="inten"><span>Pâle</span><input type="range" class="arcl" data-s="inten" min="8" max="100" value="${v.i ?? 100}" style="--piste:${piste(v)}" aria-label="Intensité"><span>Forte</span></label></div>`; };
 
-ECRANS.couleurs = () => page("Mes couleurs", `<div class="apercu" inert>${bulle(0, "Tu arrives quand ?", "18:01")}${bulle(1, "Dans dix minutes", "18:02")}<div class="saisie"><span class="champ">Message</span><button class="rond fort">${ic("microphone!")}</button><button class="rond fort">${ic("paper-plane-right!")}</button></div></div>
+ECRANS.couleurs = () => page("Mes couleurs", `${apercu()}
   ${seg(CIBLES.map((c) => c[1]), CIBLES.findIndex((c) => c[0] === cible), "cible")}<div class="nuances" role="radiogroup" aria-label="Couleur">${nuancesDe()}</div><div class="zlibre"></div><div class="zfin">${finesse()}</div>`, "apparence");
 const repeins = (x, tout = true) => { apps.forEach((a) => a.teinte(true)); $(".nuances", x.el).innerHTML = nuancesDe(); if (tout) $(".zfin", x.el).innerHTML = finesse(); };
 const choisit = (c) => { const v = mesCouleurs[cible]; if (v) v[bout] = c; else mesCouleurs[cible] = { c, i: 100 }; };
@@ -53,4 +53,38 @@ Object.assign(ACT, {
     const pose3 = () => { c.style.setProperty("--t", libre3[0]); c.style.setProperty("--x", libre3[1]); c.style.setProperty("--y", 1 - libre3[2]); choisit(hsv(...libre3)); repeins(x); };
     const vise = (e) => { const q = c.getBoundingClientRect(), k = (v) => Math.max(0, Math.min(1, v)); libre3[1] = k((e.clientX - q.left) / q.width); libre3[2] = 1 - k((e.clientY - q.top) / q.height); pose3(); };
     c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); vise(e); c.onpointermove = vise; }; c.onpointerup = c.onpointercancel = () => (c.onpointermove = null); r.oninput = () => { libre3[0] = +r.value; pose3(); }; z.scrollIntoView({ block: "end", behavior: "smooth" }); },
+});
+
+// Le vrai rendu d'une discussion, en petit : tout réglage d'apparence s'y voit tout de suite.
+const apercu = () => `<div class="apercu" inert>${bulle(0, "Tu arrives quand ?", "18:01")}${bulle(1, "Dans dix minutes", "18:02")}<div class="saisie"><span class="champ">Message</span><button class="rond fort">${ic("microphone!")}</button></div></div>`;
+// Les polices sont dans l'app : aucune n'est téléchargée. Choix gardé sur ce téléphone, jamais envoyé à l'autre.
+const POLICES = [["Shhgone", ["Titre", "Texte"]], ["iPhone", ["-apple-system,system-ui", "-apple-system,system-ui"]], ["Ronde", ["Ronde", "Ronde"]], ["Classique", ["Classique", "Classique"]], ["Très lisible", ["Lisible", "Lisible"]]];
+let police = 0;
+// Le thème de la personne : une teinte, une force et les dessins d'un thème, enregistrés comme les autres.
+const FEUILLEP = document.head.appendChild(document.createElement("style"));
+const perso = (p) => { THEMES.perso = { n: "Le mien", h: 12, c: .13, d: "petale", ...THEMES.perso, ...p }; const t = THEMES.perso; t.v = (t.h + 340) % 360; FEUILLEP.textContent = `[data-teint=perso]{--h:${t.h};--c:${t.c}}`; delete reserve.fpersotrue; delete reserve.fpersofalse; themeApp = "perso"; apps.forEach((a) => a.teinte(true)); };
+const pisteF = () => `linear-gradient(90deg,oklch(62% .01 ${THEMES.perso.h}),oklch(62% .19 ${THEMES.perso.h}))`;
+
+ECRANS.apparence = () => page("Thème", `${apercu()}
+  <div class="vignettes rang" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div>
+  <h3 class="titreg">Police</h3><div class="polices" role="radiogroup" aria-label="Police">${POLICES.map(([n, [f]], i) => `<button role="radio" aria-checked="${i === police}" data-a="police" data-i="${i}"><span style="font-family:${f}">Aa</span>${n}</button>`).join("")}</div>
+  ${gr(rg(THEMES.perso ? "pencil-simple" : "plus", THEMES.perso ? "Modifier mon thème" : "Créer mon thème", "", "@montheme"), rg("paint-brush", "Mes couleurs", "", "@couleurs"), `<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`)}`);
+ECRANS.montheme = () => { if (!THEMES.perso || themeApp !== "perso") perso(); const t = THEMES.perso;
+  return page("Mon thème", `${apercu()}<div class="finesse"><label class="reglet"><span>Couleur</span><input type="range" class="arcl teintes360" data-s="pteinte" min="0" max="359" value="${t.h}"></label>
+  <label class="reglet"><span>Force</span><input type="range" class="arcl" data-s="pforce" min="1" max="19" value="${t.c * 100}" style="background:${pisteF()}"></label>
+  <div class="reglet"><span>Dessins</span><div class="motifs" role="radiogroup" aria-label="Dessins">${[["", "Aucun"], ...Object.keys(UNIVERS).filter((k) => THEMES[k]).map((k) => [k, THEMES[k].n])].map(([k, n]) => `<button role="radio" aria-checked="${k ? dessins && t.d === k : !dessins}" data-a="motif" data-d="${k}" aria-label="${n}"${k ? ` style="--motif:${motifDe(k)}"` : ""}>${k ? "" : ic("prohibit")}</button>`).join("")}</div></div></div>
+  ${gr(`<button data-a="hasard">${ic("dice-five")}<span>Au hasard</span></button>`)}`, "apparence"); };
+Object.assign(SAISIE, {
+  pteinte(x, i) { perso({ h: +i.value }); $("[data-s=pforce]", x.el).style.background = pisteF(); },
+  pforce(x, i) { perso({ c: i.value / 100 }); },
+});
+Object.assign(ACT, {
+  theme(x, b) { themeApp = b.dataset.t; x.coche(b); fondu(() => apps.forEach((a) => a.teinte())); },
+  dessins(x, b) { dessins = !dessins; b.setAttribute("aria-checked", dessins); fondu(() => apps.forEach((a) => a.teinte(true))); },
+  police(x, b) { police = +b.dataset.i; x.coche(b); fondu(() => ["--pt", "--px"].forEach((v, i) => document.documentElement.style.setProperty(v, POLICES[police][1][i]))); },
+  motif(x, b) { dessins = !!b.dataset.d; x.coche(b); perso(dessins ? { d: b.dataset.d } : {}); },
+  hasard(x) { const k = Object.keys(UNIVERS).filter((n) => THEMES[n]), de = (n) => Math.floor(Math.random() * n); dessins = true; perso({ h: de(360), c: (4 + de(15)) / 100, d: k[de(k.length)] }); relit(x); },
+  // Les épingles rangées restent ici jusqu'à la fin de leur temps ; en toucher une y ramène et la remet en haut.
+  epinglees(x) { const l = x.epinglees(); x.feuille(`<h2>Épinglés</h2>${l.map((b, i) => `<button class="ligne" data-a="remetpin" data-i="${i}"><span>${esc(x.resume(b))}</span><small>${b.matches(".mienne") ? "Par moi" : `Par ${NOMS[x.qui]}`}${b.matches(".pmasq,.pote") ? ic("eye-slash") : ""}${ic("caret-right")}</small></button>`).join("")}`); },
+  remetpin(x, b) { const m = x.epinglees()[b.dataset.i]; m.classList.remove("pmasq", "pote"); x.ferme(); x.barrePin(); x.montre(m); },
 });

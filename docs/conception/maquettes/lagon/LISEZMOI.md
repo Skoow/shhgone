@@ -193,8 +193,11 @@ d'exemple.
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
-- 27 décembre (demandes du propriétaire) : sans réseau, le message envoyé reste dans la discussion avec une icône devant ; il se relance
+- 27 décembre (demandes du propriétaire) : sans réseau, le message envoyé reste dans la discussion, son état dans la bulle ; il se relance
   seul 5 fois au plus (toutes les 30 s dans l'app, 6 s ici), puis un point rouge attend qu'on le touche ; au retour du réseau, tout part.
+  Épingle : vue des deux ; vers le haut elle se masque, vers la droite elle se retire, pour les deux si c'est la mienne, pour moi seul sinon ;
+  la fiche les garde dans « Épinglés ». Thème : aperçu en direct, « Créer mon thème » (couleur, force, dessins, au hasard), cinq polices embarquées
+  (Onest, celle du téléphone, Nunito, Lora, Atkinson Hyperlegible ; licence OFL).
   Mes couleurs : unie ou dégradé (début et fin), et l'intensité, de pâle à forte ; le texte passe seul en clair ou en foncé.
 - 27 décembre (demande du propriétaire) : une photo ou une vidéo ouverte est toujours au milieu de l'écran, entière, même en hauteur ou avec
   un mot dessous. La pastille des réglages compte les messages non lus des autres identités, jamais les demandes de contact.

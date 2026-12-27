@@ -22,7 +22,7 @@ const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEME
   for (const [px, py, r, k] of nuit ? [[20, 0, 260, okl(.165, c * .32, h)]] : [[10, 20, 260, okl(.94, c * .26, h)], [195, 390, 250, okl(.96, .016, v)]]) { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, k); g.addColorStop(1, k + "00"); x.fillStyle = g; x.fillRect(0, 0, 195, 422); }
   return z.toDataURL(); });
 // Les dessins du thème, posés sur la soie : un masque, teinté par la couleur du thème.
-const motifDe = (t) => memo(`m${t}`, () => { const z = toileNeuve(CARREAU[0] * 2, CARREAU[1] * 2); peinsSemis(z.getContext("2d"), semis(t), 2); return `url(${z.toDataURL()})`; });
+const motifDe = (t) => memo(`m${THEMES[t]?.d || t}`, () => { const z = toileNeuve(CARREAU[0] * 2, CARREAU[1] * 2); peinsSemis(z.getContext("2d"), semis(THEMES[t]?.d || t), 2); return `url(${z.toDataURL()})`; });
 // Une personne sans photo a sa propre soie, tirée de son compte : toujours la même, différente des autres.
 const graine = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (n) => { const x = Math.sin(h * .0001 + n * 91.7) * 43758.5; return x - Math.floor(x); }; };
 const soieDe = (k, teinte, taille = 200) => memo(`s${k}${taille}`, () => { const g = graine(k), h = teinte ?? g(1) * 360, z = toileNeuve(taille, taille), c = z.getContext("2d"), a = g(2) * 6.28;

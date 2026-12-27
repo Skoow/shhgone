@@ -477,10 +477,17 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   la façon de l'intégrer reste à définir.
 - **Mode voyage** (l'app se vide avant un départ, se remplit après avec la clé) : noté, pas à faire pour l'instant.
 - **Message envoyé sans réseau** (décision du propriétaire, 27 décembre 2026) : il s'affiche tout de suite dans la discussion, avec
-  une icône devant. L'app le relance toutes les 30 s, 5 fois au plus, pour ménager la batterie ; ensuite, un signe rouge, qu'on touche
+  son état dans la bulle. L'app le relance toutes les 30 s, 5 fois au plus, pour ménager la batterie ; ensuite, un signe rouge, qu'on touche
   pour relancer. Dès que le téléphone annonce le retour du réseau, tout part, dans l'ordre. Chaque relance garde le même identifiant
   de message : le serveur et l'autre téléphone ne le comptent qu'une fois. Le temps avant effacement ne part qu'une fois le message
   lu. Limite : app fermée, iPhone ne garantit pas une relance ; elle se fait alors à la prochaine ouverture.
+- **Message épinglé** (décision du propriétaire, 27 décembre 2026) : le bandeau est vu des deux. Glissé vers le haut, il est masqué ;
+  vers la droite, il est retiré. Qui a mis l'épingle agit pour les deux ; l'autre, de son côté seulement, et rien ne prévient le premier.
+  Une épingle masquée, ou retirée de son côté, se retrouve dans la fiche, « Épinglés », jusqu'à la fin de son temps. L'ordre de masquer
+  ou de retirer voyage chiffré, comme un message ; l'app qui le reçoit vérifie qu'il vient bien de qui a mis l'épingle, car le serveur ne
+  voit pas les épingles et ne peut pas le vérifier.
+- **Thème créé et police** (demande du propriétaire, 27 décembre 2026) : gardés sur l'appareil et dans le coffre du profil, jamais envoyés
+  à l'autre. Polices embarquées, aucune téléchargée.
 - **Mode sans réseau** : Bluetooth entre téléphones, chaque téléphone qui a l'app relaie. On n'écrit qu'à ses contacts
   (les clés doivent exister avant la coupure), mais les relais n'ont pas à être des contacts : ils portent un paquet
   chiffré sans savoir de qui ni pour qui. Relayés de téléphone en téléphone : texte, position et « Je vais bien ». Entre
