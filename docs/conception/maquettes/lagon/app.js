@@ -218,7 +218,7 @@ class App {
   }
   dessine(nom) {
     const ONGLETS = onglets(), k = ONGLETS.findIndex((o) => o[0] === nom), ac = ACTION[nom];
-    return ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (k >= 0 ? `<nav class="onglets verre" style="--n:${ONGLETS.length}"><i class="goutte"></i>${ONGLETS.map((o, i) => `<button data-va="${o[0]}" ${i === k ? 'aria-current="page"' : ""} ${o[0] === "reglages" ? `aria-label="${o[2]}"` : ""}>${o[0] === "reglages" ? idav(idc, 0, IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0)) : ic(i === k && ICONES[o[1] + "!"] ? o[1] + "!" : o[1]) + o[2]}</button>`).join("")}</nav>` : "");
+    return ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (k >= 0 ? `<nav class="onglets verre" style="--n:${ONGLETS.length}"><i class="goutte"></i>${ONGLETS.map((o, i) => `<button data-va="${o[0]}" ${i === k ? 'aria-current="page"' : ""} ${o[0] === "reglages" ? `aria-label="${o[2]}${ailleurs() ? `, ${ailleurs()} messages non lus sur tes autres identités` : ""}"` : ""}>${o[0] === "reglages" ? idav(idc, 0, ailleurs()) : ic(i === k && ICONES[o[1] + "!"] ? o[1] + "!" : o[1]) + o[2]}</button>`).join("")}</nav>` : "");
   }
   // L'écran d'avant, montré sous le doigt pendant un retour depuis le bord : une image, rien n'y est vivant.
   dessous(nom) {

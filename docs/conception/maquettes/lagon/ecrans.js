@@ -68,8 +68,10 @@ const GUIDE = [
 const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
 const voixNom = (v) => v === "Normale" ? "Voix" : v;
 // Plusieurs identités dans la même app : nom, nom de compte, étiquette, non lus, discussions (rien = toutes celles de la démo).
-const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0 }, { n: "Hugo Martin", p: "h.martin", e: "Travail", nb: 2, d: ["max", "club"], t: 120 }, { n: "Vélo à vendre", p: "velo-7k2", nb: 1, d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
+const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0 }, { n: "Hugo Martin", p: "h.martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120 }, { n: "Vélo à vendre", p: "velo-7k2", nb: 1, d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
 let idc = 0;
+// La pastille des réglages : les messages non lus des autres identités en ligne, jamais les demandes de contact (elles sont en haut des discussions).
+const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
 const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
 const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin.l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]);

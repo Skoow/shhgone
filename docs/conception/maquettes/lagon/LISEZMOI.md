@@ -181,6 +181,8 @@ d'exemple.
   ligne, ne pas déranger) ; touché, une petite info-bulle le nomme. Glisser la carte de droite à gauche (ou appui
   long) découvre « Hors ligne » et « Supprimer » ; le profil principal n'a que « Ne pas déranger ». À la première ouverture, une carte bouge un peu pour montrer
   le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
+- 27 décembre (demande du propriétaire) : une photo ou une vidéo ouverte est toujours au milieu de l'écran, entière, même en hauteur ou avec
+  un mot dessous. La pastille des réglages compte les messages non lus des autres identités, jamais les demandes de contact.
 - 27 décembre (demande du propriétaire : l'app iPhone d'après la compétence « apple-design », `.claude/skills/apple-design/`) :
   `gestes.js` et `gestes.css`. Revenir en glissant depuis le bord gauche, l'écran d'avant dessous ; tirer une fenêtre vers le bas la
   ferme ; tirer une photo ouverte la range ; glisser une ligne ou un message garde l'élan du doigt. Un retour se rattrape en plein
