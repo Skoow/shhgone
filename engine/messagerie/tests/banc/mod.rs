@@ -159,6 +159,14 @@ pub fn json_evenement(e: &Evenement) -> Value {
         } => {
             json!({ "type": "poser_point", "id": h(id), "ecriture": h(ecriture), "point": h(point) })
         }
+        Evenement::Deposer {
+            id,
+            ecriture,
+            trames,
+        } => {
+            let trames: Vec<String> = trames.iter().map(|t| h(t)).collect();
+            json!({ "type": "deposer", "id": h(id), "ecriture": h(ecriture), "trames": trames })
+        }
         Evenement::LirePoint { id, ecriture } => {
             json!({ "type": "lire_point", "id": h(id), "ecriture": h(ecriture) })
         }
@@ -221,6 +229,13 @@ pub fn evenement_de(v: &Value) -> Evenement {
             id: tab(&v["id"]),
             ecriture: tab(&v["ecriture"]),
             point: de_h(s("point")),
+        },
+        "deposer" => Evenement::Deposer {
+            id: tab(&v["id"]),
+            ecriture: tab(&v["ecriture"]),
+            trames: (v["trames"].as_array().unwrap().iter())
+                .map(|t| de_h(t.as_str().unwrap()))
+                .collect(),
         },
         "lire_point" => Evenement::LirePoint {
             id: tab(&v["id"]),
@@ -330,6 +345,7 @@ fn json_signal(s: &Signal) -> Value {
 fn json_resultat(r: &Resultat) -> Value {
     match r {
         Resultat::Boite(b) => json!({ "boite": h(b) }),
+        Resultat::Depose => json!("depose"),
         Resultat::PointPose => json!("point_pose"),
         Resultat::Point { epoque, point } => json!({ "epoque": epoque, "point": h(point) }),
         Resultat::PointAbsent => json!("point_absent"),

@@ -8,7 +8,7 @@
 //!   compte chaque abonnement d'une connexion, boîtes lâchées comprises, et ferme celle qui abonne
 //!   deux fois la même boîte : boîte déjà abonnée sur cette connexion, ou plafond atteint avec
 //!   1 024 boîtes vivantes au plus → connexion renouvelée (pas sur le site).
-//! - Création, pose et lecture du point, relais d'appel : requêtes à identifiant, envoyées dès la
+//! - Création, dépôt sans abonnement, pose et lecture du point, relais d'appel : requêtes à identifiant, envoyées dès la
 //!   connexion ouverte (ouverte au besoin) ; connexion perdue avant la réponse : `Reseau`.
 //! - Boîte relue jusqu'à `0x85`, puis étape `AJour`, puis seulement renvoi des envois gardés.
 //!   Curseur au-delà du rang de `0x85` : étape `Relire` (curseur 0), connexion renouvelée, rien
@@ -91,6 +91,13 @@ pub enum Evenement {
         ecriture: Jeton,
         lecteurs: Vec<Jeton>,
         jeton: Vec<u8>,
+    },
+    /// Dépôt sans abonnement ni envoi gardé : l'appelant le refait s'il se perd (même `id` :
+    /// reconnu par le serveur).
+    Deposer {
+        id: Id,
+        ecriture: Jeton,
+        trames: Vec<Vec<u8>>,
     },
     PoserPoint {
         id: Id,
@@ -233,6 +240,7 @@ pub enum Signal {
 #[derive(Clone, PartialEq, Eq)]
 pub enum Resultat {
     Boite(IdBoite),
+    Depose,
     PointPose,
     Point {
         epoque: u64,
@@ -349,6 +357,7 @@ struct Boite {
 #[derive(Clone, Copy)]
 enum Sorte {
     Creer,
+    Deposer,
     PoserPoint,
     LirePoint,
     Relais,
@@ -483,6 +492,14 @@ impl Transport {
                     resultat: Err(self.fin.map_or(Erreur::Refus(Code::Requete), Fin::erreur)),
                 }),
             },
+            Evenement::Deposer {
+                id,
+                ecriture,
+                trames,
+            } => {
+                let m = protocole::deposer(&id, &ecriture, &trames);
+                self.demander(cx, id, Sorte::Deposer, boite_de(&ecriture), m, &mut out);
+            }
             Evenement::PoserPoint {
                 id,
                 ecriture,
@@ -805,6 +822,9 @@ impl Transport {
         let (boite, message) = match r {
             Recu::TrameInvalide => return self.couper(cx, out),
             Recu::Resultat { id, donnees } => return self.repondre(id, Ok(donnees), out),
+            Recu::Accuse { id, .. } if self.partie(&id).is_some() => {
+                return self.repondre(id, Ok(&[]), out);
+            }
             Recu::Refus { id, code } if self.partie(&id).is_some() => {
                 return self.repondre(id, Err(code), out);
             }
@@ -856,9 +876,10 @@ impl Transport {
         let invalide = Erreur::ReponseInvalide;
         let resultat = match (r, sorte) {
             (Ok(d), Sorte::Creer) => d.try_into().map(Resultat::Boite).map_err(|_| invalide),
+            (Ok([]), Sorte::Deposer) => Ok(Resultat::Depose),
             (Ok([]), Sorte::PoserPoint) => Ok(Resultat::PointPose),
             (Ok([]), Sorte::Fermer) => Ok(Resultat::BoiteFermee),
-            (Ok(_), Sorte::PoserPoint | Sorte::Fermer) => Err(invalide),
+            (Ok(_), Sorte::Deposer | Sorte::PoserPoint | Sorte::Fermer) => Err(invalide),
             (Ok(d), Sorte::LirePoint) => protocole::epoque_point(d)
                 .map(|epoque| Resultat::Point {
                     epoque,

@@ -204,6 +204,13 @@ pub fn ecrire_identite(e: &Ecriture, jeton: &[u8]) -> Requete {
     requete(Methode::Put, "identities".into(), false, Some(corps))
 }
 
+/// Efface l'identité ajoutée de `s_boite`, elle seule ; inconnue : même réponse, [`lire_rien`].
+pub fn supprimer_identite(s_boite: &[u8; 32]) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite) });
+    let route = "identities/delete".into();
+    requete(Methode::Post, route, false, Some(corps))
+}
+
 /// Comme [`poser_key_packages`], pour l'identité ajoutée de `s_boite`.
 pub fn poser_key_packages_identite(s_boite: &[u8; 32], kps: &[Vec<u8>], dernier: u32) -> Requete {
     let corps = json!({ "s_boite": b64u(s_boite), "kps": liste(kps), "dernier_recours": dernier });

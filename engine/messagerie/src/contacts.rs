@@ -34,7 +34,7 @@ use crate::coffres::{
     self, Ajoutee, Bloque, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus, Jeu, Lu,
     Prive,
 };
-use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
+use crate::conversations::{self, Adieu, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
 use serde_json::Value;
@@ -49,8 +49,10 @@ use std::collections::VecDeque;
 
 mod commun;
 mod demandes;
+mod depart;
 use commun::{Commun, Fini};
 pub use demandes::DemandeRecue;
+use depart::Depart;
 use zeroize::Zeroizing;
 
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
@@ -177,8 +179,8 @@ enum Ecriture {
     HorsLigne(bool),
     /// Identité ajoutée ; refusée s'il n'y a plus de place.
     Creation(Box<Ajoutee>),
-    /// Création refusée par le serveur : l'identité est retirée.
-    Annulation,
+    /// L'identité est retirée : création refusée par le serveur, ou départ.
+    Retrait,
 }
 
 struct Neuf {
@@ -243,7 +245,7 @@ impl Ecriture {
                 }
                 return coffres::ajoutees(&p.identites);
             }
-            Ecriture::Annulation => {
+            Ecriture::Retrait => {
                 p.identites.retain(|a| Some(a.id) != id);
                 return true;
             }
@@ -359,7 +361,7 @@ impl Ecriture {
                 return p.bloque_par.len() < avant;
             }
             Ecriture::Creation(_)
-            | Ecriture::Annulation
+            | Ecriture::Retrait
             | Ecriture::Deblocage { .. }
             | Ecriture::VuMasque(_)
             | Ecriture::HorsLigne(_) => {}
@@ -394,6 +396,8 @@ pub struct Ouverture {
     /// Réserve de jetons gardée ([`Action::Jetons`]), déchiffrée par l'app ; absente ou
     /// illisible : vide.
     pub jetons: Option<Secret>,
+    /// Notes de départ gardées ([`Action::Depart`]), déchiffrées par l'app.
+    pub departs: Vec<(IdIdentite, Secret)>,
 }
 
 pub enum Evenement {
@@ -490,13 +494,26 @@ pub enum Evenement {
         niveau: Niveau,
         code: Option<String>,
     },
-    /// Identité ajoutée du coffre, avec ce que l'appareil garde d'elle. Fin : [`Action::Identite`].
+    /// Identité ajoutée du coffre, avec ce que l'appareil garde d'elle. Fin : [`Action::Identite`] ;
+    /// [`Erreur::Finie`] : jetable arrivée à sa fin, elle part ([`Action::Depart`]).
     OuvrirIdentite {
         demande: u64,
         id: IdIdentite,
         appareil: Option<Secret>,
         enregistrements: Vec<Enregistrement>,
     },
+    /// Suppression d'une identité ajoutée, elle seule ; `appareil` et `enregistrements` : ce que
+    /// l'appareil garde d'elle, si elle n'est pas ouverte. Fin : [`Action::Identite`], dès que
+    /// tout est effacé de l'appareil ; le coffre, le serveur et ses contacts suivent, au retour
+    /// du réseau s'il le faut.
+    SupprimerIdentite {
+        demande: u64,
+        id: IdIdentite,
+        appareil: Option<Secret>,
+        enregistrements: Vec<Enregistrement>,
+    },
+    /// Réponse à [`Action::Depart`].
+    DepartRange { ecriture: u64, ok: bool },
     /// Identité ajoutée mise hors ligne ou remise en ligne (D42-141). Hors ligne, elle se ferme :
     /// ni connexion, ni relève, ni appel ; [`Evenement::OuvrirIdentite`] renouvelle alors sa clé de
     /// demandes (chaque semaine, sinon le serveur finit par l'effacer), sans l'ouvrir. Remise en
@@ -602,7 +619,15 @@ pub enum Action {
         a: u64,
     },
     Conversations(conversations::Action),
-    /// Fin d'un [`Evenement::CreerIdentite`] ou d'un [`Evenement::OuvrirIdentite`].
+    /// D'un seul bloc : effacer tout ce que l'appareil garde de l'identité (enregistrement,
+    /// conversations, discussions, pièces) et ranger la note `octets` à la place (SECRET ; aucune :
+    /// effacer aussi la note), puis répondre [`Evenement::DepartRange`]. Elle quitte l'écran.
+    Depart {
+        ecriture: u64,
+        octets: Option<Secret>,
+    },
+    /// Fin d'un [`Evenement::CreerIdentite`], d'un [`Evenement::OuvrirIdentite`] ou d'un
+    /// [`Evenement::SupprimerIdentite`].
     Identite {
         demande: u64,
         resultat: Result<IdIdentite, Erreur>,
@@ -751,6 +776,9 @@ pub struct Contacts {
     commun: Commun,
     premiere: Identite,
     ajoutees: Vec<Identite>,
+    departs: Vec<Depart>,
+    /// Fin pour laquelle un réveil est demandé.
+    prochaine_fin: Option<u64>,
     /// Identités en cours d'écriture au coffre : numéro ici, demande.
     creations: Vec<(u64, u64, Box<Ajoutee>)>,
     /// Relectures du coffre demandées par l'app : numéro ici, demande.
@@ -806,6 +834,10 @@ impl Contacts {
     pub fn ouvrir(o: Ouverture) -> Self {
         Self {
             ajoutees: Vec::new(),
+            prochaine_fin: None,
+            departs: (o.departs.iter())
+                .map(|(id, note)| Depart::repris(*id, note))
+                .collect(),
             creations: Vec::new(),
             premiere: Identite::nouvelle(
                 None,
@@ -875,6 +907,7 @@ impl Contacts {
                 }),
             }
         }
+        self.echoir(cx, &mut out);
         out
     }
 
@@ -907,7 +940,14 @@ impl Contacts {
                 appareil,
                 enregistrements,
             } => self.ouvrir_identite(cx, demande, id, appareil, enregistrements, out),
+            Evenement::SupprimerIdentite {
+                demande,
+                id,
+                appareil,
+                enregistrements,
+            } => self.supprimer_identite(cx, demande, id, appareil, enregistrements, out),
             Evenement::Heure => {
+                self.departs(out, |d, commun, out| d.heure(commun, cx, out));
                 self.chacune(out, |moi, commun, out| moi.heure(commun, cx, out));
                 self.commun.heure(cx, out);
             }
@@ -948,12 +988,25 @@ impl Contacts {
                     out.push(Action::Identite { demande, resultat });
                 }
                 self.ajoutees.clear();
+                self.departs(out, |d, commun, out| d.fermer(commun, cx, out));
+                self.departs.clear();
                 self.commun.fermer(out);
             }
             e => {
                 let moi = |x: &Identite| x.soi == id;
-                if id.is_none() {
+                let depart = self.departs.iter().position(|d| Some(d.id) == id);
+                if let Some(i) = depart {
+                    self.au_depart(cx, i, e, out);
+                } else if id.is_none() {
+                    use conversations::Evenement as C;
+                    let revenu = matches!(
+                        e,
+                        Evenement::Conversations(C::ReseauRevenu | C::PremierPlan)
+                    );
                     self.premiere.donner(commun, cx, e, out);
+                    if revenu {
+                        self.departs(out, |d, commun, out| d.reseau_revenu(commun, cx, out));
+                    }
                 } else if let Some(i) = self.ajoutees.iter().position(moi) {
                     self.avec(i, out, |moi, commun, out| moi.donner(commun, cx, e, out));
                 }
@@ -974,6 +1027,11 @@ impl Contacts {
             return;
         };
         f(moi, &mut self.commun, &mut actions);
+        self.au_nom(id, actions, out);
+    }
+
+    /// Actions de l'identité `id` ; celles du coffre et des jetons sont à toutes.
+    fn au_nom(&mut self, id: IdIdentite, actions: Vec<Action>, out: &mut Vec<Action>) {
         for a in actions {
             match a {
                 Action::Coffre(_) | Action::Jetons { .. } | Action::Reveiller { .. } => out.push(a),
@@ -998,6 +1056,159 @@ impl Contacts {
         for i in (0..self.ajoutees.len()).rev() {
             self.avec(i, out, &f);
         }
+    }
+
+    // ------------------------------------------------------------ départs
+
+    fn en_depart(&self, id: IdIdentite) -> bool {
+        self.departs.iter().any(|d| d.id == id)
+    }
+
+    /// `f` pour chaque départ.
+    fn departs(
+        &mut self,
+        out: &mut Vec<Action>,
+        f: impl Fn(&mut Depart, &mut Commun, &mut Vec<Action>),
+    ) {
+        for i in 0..self.departs.len() {
+            self.pour_depart(i, out, &f);
+        }
+    }
+
+    fn pour_depart<R>(
+        &mut self,
+        i: usize,
+        out: &mut Vec<Action>,
+        f: impl FnOnce(&mut Depart, &mut Commun, &mut Vec<Action>) -> R,
+    ) -> R {
+        let mut actions = Vec::new();
+        let d = &mut self.departs[i];
+        let id = d.id;
+        let r = f(d, &mut self.commun, &mut actions);
+        self.au_nom(id, actions, out);
+        r
+    }
+
+    fn au_depart(&mut self, cx: &Cx, i: usize, e: Evenement, out: &mut Vec<Action>) {
+        match e {
+            Evenement::DepartRange { ecriture, ok } => {
+                let fini = self.pour_depart(i, out, |d, commun, out| {
+                    d.note_faite(commun, cx, ecriture, ok, out)
+                });
+                let d = &mut self.departs[i];
+                if d.note_rangee() {
+                    for demande in std::mem::take(&mut d.demandes) {
+                        let resultat = Ok(d.id);
+                        out.push(Action::Identite { demande, resultat });
+                    }
+                }
+                if fini {
+                    self.departs.remove(i);
+                }
+            }
+            Evenement::Reponse { requete, reponse } => {
+                self.pour_depart(i, out, |d, commun, out| {
+                    d.reponse(commun, cx, requete, reponse.as_ref(), out)
+                })
+            }
+            Evenement::Conversations(e) => {
+                self.pour_depart(i, out, |d, commun, out| d.conversations(commun, cx, e, out))
+            }
+            _ => {}
+        }
+    }
+
+    /// Jetables ouvertes arrivées à leur fin ; réveil à la prochaine.
+    fn echoir(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        for i in (0..self.ajoutees.len()).rev() {
+            if let Some(id) = self.ajoutees[i].soi.filter(|id| self.finie(cx, *id)) {
+                self.partir(cx, id, None, Vec::new(), out);
+            }
+        }
+        let fin = |x: &Identite| match self.commun.prive()?.ajoutee(x.soi?)?.duree {
+            Duree::Jetable { fin } => Some(fin),
+            Duree::Fixe => None,
+        };
+        let prochaine = self.ajoutees.iter().filter_map(fin).min();
+        if self.prochaine_fin != prochaine {
+            self.prochaine_fin = prochaine;
+            let a = |fin: u64| cx.t + fin.saturating_sub(self.commun.maintenant(cx));
+            out.extend(prochaine.map(|fin| Action::Reveiller { a: a(fin) }));
+        }
+    }
+
+    fn finie(&self, cx: &Cx, id: IdIdentite) -> bool {
+        let a = self.commun.prive().and_then(|p| p.ajoutee(id));
+        a.is_some_and(
+            |a| matches!(a.duree, Duree::Jetable { fin } if fin <= self.commun.maintenant(cx)),
+        )
+    }
+
+    fn supprimer_identite(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        id: IdIdentite,
+        appareil: Option<Secret>,
+        enregistrements: Vec<Enregistrement>,
+        out: &mut Vec<Action>,
+    ) {
+        let refus = if self.premiere.ferme {
+            Some(Erreur::Ferme)
+        } else if self.commun.jeu(Some(id)).is_none() {
+            Some(Erreur::IdentiteAbsente)
+        } else {
+            None
+        };
+        if let Some(e) = refus {
+            let resultat = Err(e);
+            return out.push(Action::Identite { demande, resultat });
+        }
+        if !self.en_depart(id) {
+            self.partir(cx, id, appareil, enregistrements, out);
+        }
+        for d in self.departs.iter_mut().filter(|d| d.id == id) {
+            if d.note_rangee() {
+                let resultat = Ok(id);
+                out.push(Action::Identite { demande, resultat });
+            } else {
+                d.demandes.push(demande);
+            }
+        }
+    }
+
+    /// L'identité du coffre `id` se ferme et part ; pas ouverte : ses messages `fin` sont scellés
+    /// avec ce que l'appareil garde d'elle.
+    fn partir(
+        &mut self,
+        cx: &Cx,
+        id: IdIdentite,
+        appareil: Option<Secret>,
+        enregistrements: Vec<Enregistrement>,
+        out: &mut Vec<Action>,
+    ) {
+        let i = self.ajoutees.iter().position(|x| x.soi == Some(id));
+        let i = i.unwrap_or_else(|| {
+            self.ajoutees.push(Identite::nouvelle(
+                Some(id),
+                self.commun.version(),
+                appareil,
+                String::new(),
+                self.premiere.compte.clone(),
+                enregistrements,
+            ));
+            self.ajoutees.len() - 1
+        });
+        let mut adieux = Vec::new();
+        self.avec(i, out, |moi, commun, out| {
+            adieux = moi.adieux(commun, cx);
+            moi.fermer(commun, cx, out);
+        });
+        self.ajoutees.remove(i);
+        let boite = self.commun.jeu(Some(id)).and_then(|j| j.boite.clone());
+        self.departs.push(Depart::nouveau(id, boite, adieux));
+        let i = self.departs.len() - 1;
+        self.pour_depart(i, out, |d, commun, out| d.avancer(commun, cx, out));
     }
 
     // ------------------------------------------------------------ identités ajoutées
@@ -1059,13 +1270,11 @@ impl Contacts {
         out: &mut Vec<Action>,
     ) {
         let a = self.commun.prive().and_then(|p| p.ajoutee(id));
-        let heure = self.commun.maintenant(cx);
+        let finie = self.finie(cx, id);
         let suite = match a {
             _ if self.premiere.ferme => Err(Erreur::Ferme),
             None => Err(Erreur::IdentiteAbsente),
-            Some(a) if matches!(a.duree, Duree::Jetable { fin } if fin <= heure) => {
-                Err(Erreur::Finie)
-            }
+            _ if finie || self.en_depart(id) => Err(Erreur::Finie),
             Some(a) => a
                 .jeu
                 .niveau
@@ -1075,6 +1284,9 @@ impl Contacts {
         let (niveau, code, pseudo) = match suite {
             Ok(x) => x,
             Err(e) => {
+                if e == Erreur::Finie && !self.en_depart(id) {
+                    self.partir(cx, id, appareil, enregistrements, out);
+                }
                 let resultat = Err(e);
                 return out.push(Action::Identite { demande, resultat });
             }
@@ -1103,7 +1315,7 @@ impl Contacts {
         let creee = self.commun.jeu(Some(id)).is_none_or(|j| j.entree.is_some());
         if !creee && resultat.as_ref().is_err_and(creation_refusee) {
             self.ajoutees.retain(|x| x.soi != Some(id));
-            self.commun.ecrire(Some(id), Ecriture::Annulation, out);
+            self.commun.ecrire(Some(id), Ecriture::Retrait, out);
         }
         if resultat.is_ok() {
             // Hors ligne : renouvelée, puis fermée.
@@ -1139,11 +1351,23 @@ impl Contacts {
         for i in (0..self.ajoutees.len()).rev() {
             let x = &self.ajoutees[i];
             let ouverte = x.conversations.is_some();
-            if self.commun.jeu(x.soi).is_none() || ouverte && self.commun.hors_ligne(x.soi) {
-                self.avec(i, out, |moi, commun, out| moi.fermer(commun, cx, out));
+            let effacee = self.commun.jeu(x.soi).is_none();
+            if effacee || ouverte && self.commun.hors_ligne(x.soi) {
+                self.avec(i, out, |moi, commun, out| {
+                    moi.fermer(commun, cx, out);
+                    if effacee {
+                        let ecriture = commun.suivant();
+                        let octets = None;
+                        out.push(Action::Depart { ecriture, octets });
+                    }
+                });
                 self.ajoutees.remove(i);
             }
         }
+        self.departs(out, |d, commun, out| {
+            d.coffre_fait(commun, cx, n, out);
+            d.avancer(commun, cx, out);
+        });
         // Les conversations suivent le coffre avant toute fin dite à l'app.
         self.chacune(out, |moi, commun, out| {
             moi.coffre_fait(commun, cx, n, &resultat, out)
@@ -1368,6 +1592,36 @@ impl Identite {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Messages `fin` de ses conversations, ouvertes ou gardées.
+    fn adieux(&mut self, commun: &Commun, cx: &Cx) -> Vec<Adieu> {
+        if self.conversations.is_none() {
+            let ik = mon_ik(commun, self.soi).unwrap_or_default();
+            let gardee = self.appareil.identite.as_ref();
+            let gardee = gardee.and_then(|e| importer(e, &ik));
+            if let Some(identite) = self.id.take().or(gardee) {
+                let o = self.ouverture(commun, identite);
+                self.conversations = Conversations::ouvrir(cx, o).ok().map(|(m, _)| m);
+            }
+        }
+        let m = self.conversations.as_mut();
+        m.map(|m| m.adieux(cx)).unwrap_or_default()
+    }
+
+    /// De quoi ouvrir ses conversations.
+    fn ouverture(&mut self, commun: &Commun, identite: IdentiteCompte) -> conversations::Ouverture {
+        conversations::Ouverture {
+            identite,
+            pseudo: self.pseudo.clone(),
+            compte: self.compte.clone(),
+            enregistrements: std::mem::take(&mut self.enregistrements),
+            coffre: commun
+                .jeu(self.soi)
+                .map(conversations_de)
+                .unwrap_or_default(),
+            blocages: self.appareil.blocages.clone(),
         }
     }
 
@@ -2041,17 +2295,7 @@ impl Identite {
             let Some(identite) = self.id.take() else {
                 return Err(Erreur::IdentiteAbsente);
             };
-            let o = conversations::Ouverture {
-                identite,
-                pseudo: self.pseudo.clone(),
-                compte: self.compte.clone(),
-                enregistrements: std::mem::take(&mut self.enregistrements),
-                coffre: commun
-                    .jeu(self.soi)
-                    .map(conversations_de)
-                    .unwrap_or_default(),
-                blocages: self.appareil.blocages.clone(),
-            };
+            let o = self.ouverture(commun, identite);
             let (m, actions) = Conversations::ouvrir(cx, o).map_err(Erreur::Conversations)?;
             self.conversations = Some(m);
             self.des_conversations(commun, cx, actions, out);

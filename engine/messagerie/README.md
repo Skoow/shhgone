@@ -336,6 +336,13 @@ actions sont enveloppés dans `De { id, … }` ; les requêtes ainsi enveloppée
 l'identité. Tests : fin de `tests/contacts.rs` (aucune valeur commune dans ce qui sort, contact commun à deux identités, réponse
 perdue, jeton perdu, effacée ailleurs). `App` refuse encore ces événements.
 
+**Départ d'une identité** (27 décembre, `src/contacts/depart.rs`) : `SupprimerIdentite`, ou une jetable arrivée à sa fin. L'app reçoit
+`Depart { octets }` : elle efface **d'un bloc** tout ce qu'elle garde de l'identité et range la note à la place (`None` : la note
+part aussi), puis répond `DepartRange`. Ensuite : coffre, serveur (`POST identities/delete`), un message `fin` par discussion,
+note effacée. Chaque pas est refait jusqu'à sa réponse ; à l'ouverture, l'app redonne les notes (`Ouverture::departs`). Les
+messages `fin` partent par `transport::Evenement::Deposer`, sans abonnement. Tests : arrêt après chaque action, sans réseau,
+horloge avancée et reculée, dépôt refusé un moment.
+
 - L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
   copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil
   déchiffré et le pseudo.

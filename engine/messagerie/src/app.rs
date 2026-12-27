@@ -328,6 +328,7 @@ impl App {
                 enregistrements: d.enregistrements,
                 hote: d.hote,
                 jetons: d.jetons,
+                departs: Vec::new(),
             }));
         }
         if self.contacts.as_ref().is_some_and(|c| c.prive().is_some()) {

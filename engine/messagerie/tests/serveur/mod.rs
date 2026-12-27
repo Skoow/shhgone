@@ -19,6 +19,7 @@ pub const AUJ: u32 = 20_800;
 pub const ENTREE: &str = "PUT directory/entry";
 pub const CREER: &str = "POST identities";
 pub const REECRIRE: &str = "PUT identities";
+pub const SUPPRIMER: &str = "POST identities/delete";
 pub const KPS_IDENTITE: &str = "POST identities/keypackages";
 pub const KPS: &str = "POST directory/keypackages";
 pub const CLE: &str = "GET directory/key";
@@ -108,6 +109,8 @@ pub struct Serveur {
     /// Un seul jeton « identité » par compte et par jour, comme le vrai serveur ; et les comptes qui
     /// l'ont pris.
     pub identite_unique: bool,
+    /// Code du refus du prochain dépôt dans une boîte de conversation.
+    pub depot_refuse: Option<u8>,
     /// Jours ajoutés à la fin rendue d'une jetable.
     pub fin_menteuse: i64,
     pub identites_emises: BTreeSet<String>,
@@ -160,6 +163,7 @@ impl Serveur {
             depenses: BTreeSet::new(),
             emis: [0; 2],
             identite_unique: false,
+            depot_refuse: None,
             fin_menteuse: 0,
             identites_emises: BTreeSet::new(),
             ajoutees: BTreeMap::new(),
@@ -274,6 +278,13 @@ impl Serveur {
                 let l = j["kps"].as_array().unwrap().iter();
                 f.kps = l.map(|k| unb64u(k.as_str().unwrap()).unwrap()).collect();
                 f.dernier = j["dernier_recours"].as_u64().unwrap();
+                json!({})
+            }
+            (Methode::Post, "identities/delete") => {
+                assert!(!r.session);
+                let boite = boite_demandes(&oct("s_boite").try_into().unwrap());
+                self.fiches.retain(|_, f| f.boite != boite);
+                self.ajoutees.retain(|nom, _| self.fiches.contains_key(nom));
                 json!({})
             }
             (Methode::Post, "directory/keypackages") => {
@@ -568,6 +579,9 @@ impl Serveur {
                 }
             }
             0x02 => {
+                if let Some(code) = self.depot_refuse.take() {
+                    return self.courrier.push((i, refus(code)));
+                }
                 let boite = boite_de(m[17..49].try_into().unwrap());
                 let Some(x) = self.boites.get_mut(&boite) else {
                     return self.courrier.push((i, refus(1)));

@@ -24,6 +24,7 @@
 //! `Conflit`. Pas encore porté (parts suivantes) : demandes en cours, trames volatiles des
 //! appels, blocage. D'ici là : une demande pas encore acceptée n'est pas ouverte ; `Volatile`
 //! est répondu sans effet.
+use crate::fil::SEPT_JOURS;
 use crate::garde::{Blocage, Conv, Envoi, EtatEnvoi, Garde, Secret, echeance};
 use crate::protocole::{Code, Id, IdBoite, Jeton};
 use crate::regles::Ik;
@@ -31,9 +32,9 @@ use crate::relais::Relais;
 use crate::transport::{self, Contexte, Etape, Issue, Raison, Resultat, Signal, Transport};
 use serde_json::{Value, json};
 use shhdrop_salon::{
-    Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Error, IdentiteCompte, Message,
-    MessageConv, Minuteur, Recu, Regle, cles_boite, decoder, decoder_conv, effacer_json, encoder,
-    nouvel_id, revenir,
+    Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error, IdentiteCompte,
+    Message, MessageConv, Minuteur, Recu, Regle, cles_boite, decoder, decoder_conv, effacer_json,
+    encoder, encoder_conv, nouvel_id, revenir,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -409,6 +410,13 @@ pub enum Action {
         ik: Ik,
     },
     Statut(Statut),
+}
+
+/// Message `fin` scellé, à déposer sans la conversation, dont l'état est effacé.
+pub struct Adieu {
+    pub id: Id,
+    pub ecriture: Jeton,
+    pub trames: Vec<Vec<u8>>,
 }
 
 /// Par qui une conversation finit.
@@ -1922,6 +1930,33 @@ impl Conversations {
         }
         let x = self.garder(boite, &g, x)?;
         Ok(Lance::Ranger(Box::new(x), avant, pas))
+    }
+
+    /// L'identité finit : un message `fin` pour chaque conversation acceptée. Perdue, en retour par
+    /// le point ou bloquée : rien, l'autre garde une discussion muette.
+    pub(crate) fn adieux(&mut self, cx: &Cx) -> Vec<Adieu> {
+        let l = self.garde.convs.iter().filter(|(b, g)| {
+            g.accepte && !g.perdue && g.retenus.is_none() && !self.bloquees.contains(*b)
+        });
+        let l: Vec<(IdBoite, Jeton)> = l.map(|(b, g)| (*b, g.ecriture)).collect();
+        let adieu = |(boite, ecriture): (IdBoite, Jeton)| {
+            let clair = encoder_conv(&EnveloppeConv {
+                id: nouvel_id().ok()?,
+                heure_ms: cx.maintenant,
+                regle: Regle::Desactive,
+                message: MessageConv::Fin,
+            });
+            if !self.charger(&boite) {
+                return None;
+            }
+            let e = self.chiffrer(cx, boite, clair.ok()?, SEPT_JOURS).ok()?;
+            Some(Adieu {
+                id: e.id,
+                ecriture,
+                trames: e.trames,
+            })
+        };
+        l.into_iter().filter_map(adieu).collect()
     }
 
     /// Coffre, puis effacement. Par l'autre : mention gardée ; par nous : bloqué, contact retiré.

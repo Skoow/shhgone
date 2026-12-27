@@ -187,13 +187,15 @@ suivante si l'app était fermée :
 1. l'identité disparaît de l'écran ; ses appels s'arrêtent ;
 2. une note de **départ** est rangée sur l'appareil : `s_boite`, et pour chaque discussion un message `fin` déjà scellé avec son
    jeton d'écriture ;
-3. conversations, clés et copies effacées de l'appareil ; entrée retirée des deux coffres ;
+3. conversations, clés et copies effacées de l'appareil, d'un seul bloc avec la note : après un arrêt de l'app, l'identité est
+   entière ou partie, jamais à moitié ; puis entrée retirée des deux coffres ;
 4. effacement demandé au serveur, messages `fin` déposés ; rejoués jusqu'à la réponse, puis la note est effacée. Hors ligne, les
    étapes 1 à 3 se font sur l'appareil, le coffre et le serveur au retour du réseau.
 
 **Chez les contacts** : nouvelle sorte de message `fin`, sans champ. Leur app efface la discussion et affiche « Conversation
 terminée » (texte existant). On n'utilise **pas** la boîte fermée : elle s'affiche « Tu as été bloqué », ce serait faux. Une
-version qui ne connaît pas `fin` l'ignore. Le contact n'est pas prévenu à l'avance que l'identité est jetable (Q5).
+version qui ne connaît pas `fin` l'ignore. Sur leur téléphone, `fin` n'est noté comme lu qu'une fois la discussion effacée ;
+s'ils bloquent au même moment, le blocage l'emporte. Le contact n'est pas prévenu à l'avance que l'identité est jetable (Q5).
 
 **Supprimer une identité ne supprime jamais les autres, ni le compte** (décision du propriétaire, 26 décembre).
 **Supprimer le compte** (app ou site ; site fait le 26 décembre) : les identités ajoutées d'abord, par leurs `s_boite` lus dans le coffre ouvert, puis le
@@ -253,7 +255,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    ces routes : jamais lue**.
 4. **Moteur, sans changement visible** (fait le 26 décembre) : coffre et réserve séparés de ce qui est propre à une identité (§8). Tous les
    tests existants passent, sans une ligne changée.
-5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne : fait le 27 ; le reste à faire) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
+5. **Moteur, identités** (créer et ouvrir : faits le 26 décembre ; hors ligne, fin, suppression, départ rejoué et message `fin` : faits le 27 ; restent la marque « jetable » et la liaison avec les discussions et les appels dans `App`, photo du coffre de profil comprise) : créer, ouvrir, fin, supprimer, départ rejoué, hors ligne, message `fin` et son vecteur. Tests : aucune
    valeur de 16 octets ou plus commune à deux identités dans tout ce qui sort (entrées, demandes, feuilles
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé
@@ -289,7 +291,10 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
   aujourd'hui, puisque les boîtes sont anonymes). L'app officielle les efface quand elle apprend « banni ».
 - **Blocage** : §5.3.
 - **Fin** : un téléphone éteint n'efface qu'à son retour ; le serveur peut garder une jetable jusqu'à 24 h après sa fin ; un
-  contact absent plus de 7 jours n'apprend pas la fin et garde une discussion muette.
+  contact absent plus de 7 jours n'apprend pas la fin et garde une discussion muette. De même pour une demande pas encore
+  acceptée. « Se déconnecter » avant le retour du réseau efface la note : les contacts ne sont pas prévenus, et l'identité reste au
+  serveur jusqu'à sa fin si elle avait déjà quitté le coffre.
+- **Horloge** : un téléphone dont l'heure est avancée par erreur finit une jetable trop tôt, sans retour.
 - **Export et suppression** : le serveur ne connaît pas les identités ajoutées ; l'app les joint à l'export. Compte supprimé sans
   ouvrir le coffre : elles restent jusqu'à leur fin, introuvables sous 31 jours.
 - **App authentique** (D42-155) : l'attestation ne doit jamais accompagner une route du §4.3, sinon elle relierait tout.

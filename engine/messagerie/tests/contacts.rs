@@ -11,7 +11,7 @@ use shhdrop_messagerie::contacts::{
     Action, Contacts, DemandeRecue, Erreur, Evenement, Ouverture, Resultat,
 };
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
-use shhdrop_messagerie::{Decision, Ik, Issue};
+use shhdrop_messagerie::{Decision, Ik, Issue, Secret};
 use shhdrop_salon::{
     CleIdentite, Demande, IdentiteCompte, Trousseau, boite_demandes, lire_certificat,
     lire_invitation_qr, rejoindre_conversation, verifier_demande, verifier_preuve_qr,
@@ -64,6 +64,9 @@ type Id = [u8; 8];
 #[derive(Default)]
 struct Ajout {
     etat: Option<Vec<u8>>,
+    disque: BTreeMap<[u8; 16], (u64, Vec<u8>)>,
+    /// Note de départ, à la place de tout le reste.
+    note: Option<Vec<u8>>,
     /// Ce qui en est sorti, au réseau comme aux boîtes.
     sorti: Vec<Vec<u8>>,
     /// Numéro chez le faux serveur des boîtes : une connexion à elle.
@@ -73,6 +76,13 @@ struct Ajout {
 
 struct App {
     malgre_ik: bool,
+    /// Notes de départ qui ne s'écriront pas.
+    notes_ratees: u32,
+    /// Téléphone sans réseau : requêtes sans réponse, connexions refusées.
+    hors_reseau: bool,
+    /// L'app s'arrête après avoir fait ce nombre d'actions.
+    arret: Option<u32>,
+    reveils: Vec<u64>,
     ajouts: BTreeMap<Id, Ajout>,
     identites: BTreeMap<u64, Result<Id, Erreur>>,
     /// Numéro de l'app chez le faux serveur des boîtes ; connexion ouverte.
@@ -143,6 +153,7 @@ impl App {
         etat: &Option<Vec<u8>>,
         enregistrements: Vec<Enregistrement>,
         jetons: &Option<Vec<u8>>,
+        departs: Vec<(Id, Secret)>,
     ) -> Contacts {
         Contacts::ouvrir(Ouverture {
             coffre,
@@ -152,6 +163,7 @@ impl App {
             enregistrements,
             hote: HOTE.to_owned(),
             jetons: jetons.clone().map(Zeroizing::new),
+            departs,
         })
     }
 
@@ -159,6 +171,10 @@ impl App {
     fn page(pseudo: &'static str, coffre: CoffreServeur, etat: Option<Vec<u8>>) -> Self {
         Self {
             malgre_ik: false,
+            notes_ratees: 0,
+            hors_reseau: false,
+            arret: None,
+            reveils: Vec::new(),
             ajouts: BTreeMap::new(),
             identites: BTreeMap::new(),
             numero: APPS.fetch_add(1, Ordering::Relaxed),
@@ -174,7 +190,14 @@ impl App {
             gardes: 0,
             jetons_rates: 0,
             pseudo,
-            m: Self::machine(pseudo, coffres::Coffre::ouvrir(0), &etat, Vec::new(), &None),
+            m: Self::machine(
+                pseudo,
+                coffres::Coffre::ouvrir(0),
+                &etat,
+                Vec::new(),
+                &None,
+                Vec::new(),
+            ),
             coffre,
             vu: 0,
             numero_annonce: None,
@@ -218,7 +241,7 @@ impl App {
     fn recharger(self) -> Self {
         let mut a = Self::page(self.pseudo, self.coffre, self.etat);
         let coffre = coffres::Coffre::ouvrir(self.vu);
-        a.m = Self::machine(a.pseudo, coffre, &a.etat, Vec::new(), &None);
+        a.m = Self::machine(a.pseudo, coffre, &a.etat, Vec::new(), &None, Vec::new());
         (a.t, a.vu) = (self.t, self.vu);
         a
     }
@@ -236,15 +259,23 @@ impl App {
             });
         let enregistrements = enregistrements.collect();
         let coffre = coffres::Coffre::ouvrir(self.vu);
+        let note = |(id, x): (&Id, &Ajout)| Some((*id, Zeroizing::new(x.note.clone()?)));
+        let departs = self.ajouts.iter().filter_map(note).collect();
         let m = Self::machine(
             self.pseudo,
             coffre,
             &self.etat,
             enregistrements,
             &self.jetons,
+            departs,
         );
         let mut a = Self::page(self.pseudo, self.coffre, self.etat);
         (a.m, a.t, a.vu, a.jetons, a.disque) = (m, self.t, self.vu, self.jetons, self.disque);
+        a.ajouts = self.ajouts;
+        for x in a.ajouts.values_mut() {
+            x.numero = APPS.fetch_add(1, Ordering::Relaxed);
+            x.connexion = None;
+        }
         a
     }
 
@@ -474,6 +505,7 @@ impl App {
                 return None;
             }
             Action::De { id, action } => de(id, self.executer_ajout(srv, id, *action)?),
+            Action::Depart { .. } => panic!("la première identité ne part pas"),
             Action::CoffreRelu { demande, resultat } => {
                 assert!(self.relus.insert(demande, resultat).is_none());
                 return None;
@@ -527,6 +559,7 @@ impl App {
                 return None;
             }
             Action::Reveiller { a } => {
+                self.reveils.push(a);
                 self.reveil = Some(a);
                 return None;
             }
@@ -619,6 +652,10 @@ impl App {
             ..Ajout::default()
         });
         match a {
+            Action::Requete { requete, .. } if self.hors_reseau => {
+                let reponse = None;
+                Some(Evenement::Reponse { requete, reponse })
+            }
             Action::Requete { requete, quoi } => {
                 assert!(!quoi.session, "session avec une identité ajoutée");
                 x.sorti.push(quoi.route.clone().into_bytes());
@@ -632,6 +669,37 @@ impl App {
                 srv.journal.push("etat".into());
                 x.etat = Some(octets.to_vec());
                 Some(Evenement::AppareilRange { ecriture, ok: true })
+            }
+            Action::Depart { ecriture, octets } => {
+                let ok = self.notes_ratees == 0;
+                if ok {
+                    srv.journal.push("note".into());
+                    (x.etat, x.note) = (None, octets.map(|o| o.to_vec()));
+                    x.disque.clear();
+                } else {
+                    self.notes_ratees -= 1;
+                }
+                Some(Evenement::DepartRange { ecriture, ok })
+            }
+            Action::Conversations(A::Ranger {
+                ecriture,
+                boite,
+                octets,
+                version,
+            }) => {
+                assert_eq!(x.disque.get(&boite).map_or(0, |d| d.0), version);
+                x.disque.insert(boite, (version + 1, octets.to_vec()));
+                let issue = Issue::Ok;
+                Some(Evenement::Conversations(E::Range { ecriture, issue }))
+            }
+            Action::Conversations(A::Effacer { ecriture, boite }) => {
+                x.disque.remove(&boite);
+                let issue = Issue::Ok;
+                Some(Evenement::Conversations(E::Range { ecriture, issue }))
+            }
+            Action::Conversations(A::Connecter { connexion }) if self.hors_reseau => {
+                let code = 1006;
+                Some(Evenement::Conversations(E::Fermee { connexion, code }))
             }
             Action::Conversations(A::Connecter { connexion }) => {
                 x.connexion = Some(connexion);
@@ -668,16 +736,52 @@ impl App {
     fn ouvrir_identite(&mut self, srv: &mut Serveur, id: Id) -> Result<Id, Erreur> {
         self.demande += 1;
         let demande = self.demande;
-        let appareil = self.ajouts.get(&id).and_then(|x| x.etat.clone());
+        let (appareil, enregistrements) = self.garde_de(id);
         let e = Evenement::OuvrirIdentite {
             demande,
             id,
-            appareil: appareil.map(Zeroizing::new),
-            enregistrements: Vec::new(),
+            appareil,
+            enregistrements,
         };
         let actions = self.envoyer(e);
         self.derouler(srv, actions);
         self.identites.remove(&demande).expect("ouverture sans fin")
+    }
+
+    /// Ce que l'appareil garde de l'identité `id`.
+    fn garde_de(&self, id: Id) -> (Option<Secret>, Vec<Enregistrement>) {
+        let Some(x) = self.ajouts.get(&id) else {
+            return (None, Vec::new());
+        };
+        let un = |(boite, (version, o)): (&[u8; 16], &(u64, Vec<u8>))| Enregistrement {
+            boite: *boite,
+            version: *version,
+            octets: Zeroizing::new(o.clone()),
+        };
+        let etat = x.etat.clone().map(Zeroizing::new);
+        (etat, x.disque.iter().map(un).collect())
+    }
+
+    /// Sa réponse, si elle est déjà là.
+    fn supprimer_identite(&mut self, srv: &mut Serveur, id: Id) -> Option<Result<Id, Erreur>> {
+        self.demande += 1;
+        let demande = self.demande;
+        let (appareil, enregistrements) = self.garde_de(id);
+        let actions = self.envoyer(Evenement::SupprimerIdentite {
+            demande,
+            id,
+            appareil,
+            enregistrements,
+        });
+        self.derouler(srv, actions);
+        self.identites.remove(&demande)
+    }
+
+    fn heure(&mut self, srv: &mut Serveur, ms: u64) {
+        self.horloge += ms;
+        self.t += ms;
+        let actions = self.envoyer(Evenement::Heure);
+        self.derouler(srv, actions);
     }
 
     fn ajoutee(&self, id: Id) -> coffres::Ajoutee {
@@ -689,6 +793,10 @@ impl App {
         let mut file = std::collections::VecDeque::new();
         loop {
             for a in actions.drain(..) {
+                if self.arret == Some(0) {
+                    return;
+                }
+                self.arret = self.arret.map(|n| n - 1);
                 file.extend(self.executer(srv, a));
             }
             file.extend(self.courrier(srv));
@@ -3468,7 +3576,7 @@ fn compte_neuf_premiere_ecriture_du_coffre_au_numero_1_sans_lecture() {
     let mut srv = Serveur::nouveau();
     let mut a = App::page("alice", Rc::new(RefCell::new((0, Vec::new()))), None);
     let coffre = coffres::Coffre::creer(Prive::default());
-    a.m = App::machine("alice", coffre, &None, Vec::new(), &None);
+    a.m = App::machine("alice", coffre, &None, Vec::new(), &None, Vec::new());
     assert!(a.m.prive().is_some());
     assert_eq!(a.trouvable(&mut srv), Ok(()));
     assert_eq!(srv.journal[..2], ["coffre", "coffre"]);
@@ -4847,7 +4955,7 @@ fn jetable_finie_jamais_rouverte() {
     a.t += 2 * JOUR_MS;
     let n = srv.corps.len();
     assert_eq!(a.ouvrir_identite(&mut srv, id), Err(Erreur::Finie));
-    assert_eq!(srv.corps.len(), n);
+    assert_eq!((srv.corps.len(), srv.compter(SUPPRIMER)), (n + 1, 1));
 }
 
 #[test]
@@ -4856,8 +4964,10 @@ fn identite_effacee_ailleurs_rien_n_est_recree() {
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
     let id = a.creer_identite(&mut srv, "vente", 1).unwrap();
+    assert!(a.ajouts[&id].etat.is_some());
     ailleurs(&a.coffre, |p| p.identites.clear());
     a.relire(&mut srv).unwrap();
+    assert!(a.ajouts[&id].etat.is_none());
     assert_eq!(
         a.ouvrir_identite(&mut srv, id),
         Err(Erreur::IdentiteAbsente)
@@ -4927,6 +5037,184 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
     ailleurs(&a.coffre, |p| p.identites.clear());
     a.relire(&mut srv).unwrap();
     assert_eq!((boites(&a.m, None), boites(&a.m, Some(id))), (1, 0));
+}
+
+/// Alice et sa jetable « vente-velo » en discussion avec Bob, dans deux discussions.
+fn deux_discussions(srv: &mut Serveur) -> (App, App, Id) {
+    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    let mut b = App::compte(srv, "bob");
+    let mut a = App::compte(srv, "alice");
+    let id = a.creer_identite(srv, "vente-velo", 7).unwrap();
+    let f = a.fiche(srv, "bob");
+    assert_eq!(a.demander(srv, &f, "Bonjour"), Ok(()));
+    a.demande += 1;
+    let e = Evenement::Demander {
+        demande: a.demande,
+        a: f,
+        message: "Le vélo ?".into(),
+        malgre_ik: false,
+    };
+    let actions = a.envoyer(de(id, e));
+    a.derouler(srv, actions);
+    for d in b.relever(srv).unwrap() {
+        assert_eq!(b.accepter(srv, &d), Ok(()));
+    }
+    a.derouler(srv, Vec::new());
+    b.derouler(srv, Vec::new());
+    let velo = &a.ajoutee(id).jeu;
+    assert_eq!((velo.contacts.len(), b.contacts().len()), (1, 2));
+    (a, b, id)
+}
+
+/// Rien ne reste de `id`, ni ici, ni au coffre, ni au serveur ; Bob l'a su, et n'a perdu qu'elle.
+fn partie(srv: &mut Serveur, a: &App, b: &mut App, id: Id, ik: Ik) {
+    let x = &a.ajouts[&id];
+    assert!(x.etat.is_none() && x.disque.is_empty() && x.note.is_none());
+    assert!(a.coffre().identites.is_empty() && !srv.fiches.contains_key("vente-velo"));
+    assert!(srv.fiches.contains_key("alice"));
+    b.derouler(srv, Vec::new());
+    assert_eq!(b.terminees, [ik]);
+    assert!(b.coffre().bloque_par.is_empty());
+    let (ici, la) = (a.m.conversations().unwrap(), b.m.conversations().unwrap());
+    assert!(ici.avec(&b.ik()) && la.avec(&a.ik()) && !la.avec(&ik));
+}
+
+fn ik_ajoutee(a: &App, id: Id) -> Ik {
+    CleIdentite::depuis_graine(a.ajoutee(id).jeu.identite.as_ref().unwrap()).ik()
+}
+
+#[test]
+fn identite_supprimee_partout_ses_contacts_prevenus_les_autres_intactes() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, id) = deux_discussions(&mut srv);
+    let ik = ik_ajoutee(&a, id);
+    srv.journal.clear();
+    assert_eq!(a.supprimer_identite(&mut srv, id), Some(Ok(id)));
+    assert!(a.m.conversations_de(id).is_none());
+    // Tout est effacé d'ici avant que le coffre et le serveur l'apprennent.
+    let rang = |x: &str| srv.journal.iter().position(|y| y == x).unwrap();
+    assert!(rang("note") < rang("coffre") && rang("coffre") < rang(SUPPRIMER));
+    partie(&mut srv, &a, &mut b, id, ik);
+    assert_eq!(
+        a.supprimer_identite(&mut srv, id),
+        Some(Err(Erreur::IdentiteAbsente))
+    );
+    // La place est libre.
+    srv.identites_emises.clear();
+    a.t += JOUR_MS;
+    srv.maintenant += JOUR_MS;
+    a.fiche(&mut srv, "bob");
+    assert_eq!(a.creer_identite(&mut srv, "autre", 1).err(), None);
+}
+
+/// L'app s'arrête après chaque action possible : au retour, l'identité est entière ou partie.
+#[test]
+fn suppression_arretee_a_chaque_etape_reprise_a_l_ouverture() {
+    let mut finies = 0;
+    for n in 0.. {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b, id) = deux_discussions(&mut srv);
+        let ik = ik_ajoutee(&a, id);
+        a.arret = Some(n);
+        a.supprimer_identite(&mut srv, id);
+        let complete = a.arret != Some(0);
+        let mut a = a.recharger_inscrit(&mut srv);
+        if !a.coffre().identites.is_empty() {
+            assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+            assert!(a.m.conversations_de(id).unwrap().avec(&b.ik()));
+            assert_eq!(a.supprimer_identite(&mut srv, id), Some(Ok(id)));
+        }
+        partie(&mut srv, &a, &mut b, id, ik);
+        finies += 1;
+        if complete {
+            break;
+        }
+    }
+    assert!(finies > 6, "{finies}");
+}
+
+/// Sans réseau, tout part du téléphone aussitôt ; le coffre, le serveur et Bob au retour.
+#[test]
+fn suppression_sans_reseau_finie_a_son_retour() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, id) = deux_discussions(&mut srv);
+    let ik = ik_ajoutee(&a, id);
+    (a.hors_reseau, a.coffre_coupe) = (true, Some(Echec::Autre));
+    a.notes_ratees = 1;
+    assert_eq!(a.supprimer_identite(&mut srv, id), None);
+    assert!(a.m.conversations_de(id).is_none());
+    a.heure(&mut srv, 60_000);
+    assert_eq!(a.identites.last_key_value(), Some((&a.demande, &Ok(id))));
+    let x = &a.ajouts[&id];
+    assert!(x.etat.is_none() && x.disque.is_empty() && x.note.is_some());
+    a.heure(&mut srv, 60_000);
+    assert_eq!(a.coffre().identites.len(), 1);
+    // Partie d'ici : elle ne se rouvre pas.
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Err(Erreur::Finie));
+    a.coffre_coupe = None;
+    a.heure(&mut srv, 3_600_000);
+    assert!(a.coffre().identites.is_empty() && a.ajouts[&id].note.is_some());
+    a.hors_reseau = false;
+    a.heure(&mut srv, 3_600_000);
+    a.heure(&mut srv, 60_000);
+    partie(&mut srv, &a, &mut b, id, ik);
+}
+
+/// Fin d'une jetable : app ouverte ou fermée, horloge juste, avancée, ou reculée (le jour du
+/// serveur compte alors).
+#[test]
+fn jetable_a_sa_fin_elle_part_d_elle_meme() {
+    for cas in ["ouverte", "fermée", "avancée", "reculée"] {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b, id) = deux_discussions(&mut srv);
+        let ik = ik_ajoutee(&a, id);
+        let coffres::Duree::Jetable { fin } = a.ajoutee(id).duree else {
+            panic!("jetable attendue");
+        };
+        assert!(a.reveils.contains(&(a.horloge + fin - a.t)), "{cas}");
+        match cas {
+            "ouverte" => {
+                let reste = fin - a.t;
+                a.heure(&mut srv, reste - 1);
+                assert!(a.m.conversations_de(id).is_some());
+                a.heure(&mut srv, 1);
+            }
+            "avancée" => {
+                a.t += 400 * JOUR_MS;
+                a.heure(&mut srv, 0);
+            }
+            _ => {
+                srv.maintenant += 8 * JOUR_MS;
+                if cas == "reculée" {
+                    a.t -= 30 * JOUR_MS;
+                } else {
+                    a.t += 8 * JOUR_MS;
+                }
+                a = a.recharger_inscrit(&mut srv);
+                assert_eq!(a.ouvrir_identite(&mut srv, id), Err(Erreur::Finie), "{cas}");
+            }
+        }
+        partie(&mut srv, &a, &mut b, id, ik);
+    }
+}
+
+/// Dépôt refusé un moment (trop de messages) : refait ; boîte disparue : laissé.
+#[test]
+fn adieu_refuse_un_moment_est_refait() {
+    for code in [4, 1] {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b, id) = deux_discussions(&mut srv);
+        let ik = ik_ajoutee(&a, id);
+        srv.depot_refuse = Some(code);
+        assert_eq!(a.supprimer_identite(&mut srv, id), Some(Ok(id)));
+        if code == 4 {
+            assert!(a.ajouts[&id].note.is_some());
+            a.heure(&mut srv, 60_000);
+            partie(&mut srv, &a, &mut b, id, ik);
+        } else {
+            assert!(a.ajouts[&id].note.is_none());
+        }
+    }
 }
 
 /// Serveur menteur (audit du 26 décembre) : boîte dite inconnue, puis « bob » rendu avec une autre

@@ -83,6 +83,7 @@ scenarios!(
     depot_refuse_boite_fermee,
     fermer_une_boite,
     requete_refusee_boite_fermee,
+    depot_sans_abonnement,
 );
 
 fn boites(n: usize, reste: u8) -> Vec<IdBoite> {
@@ -1104,6 +1105,34 @@ mod scenario {
         assert_eq!(b.dernier().de(0x07).len(), 1);
         b.recoit(en_refus(&id2, 7));
         assert_eq!(b.reponse(&id2).unwrap()["resultat"], "point_absent");
+        b.ev(Evenement::Fermer);
+        b.pas
+    }
+
+    /// Dépôt d'une boîte jamais abonnée (adieu d'une identité finie) : une requête comme une autre.
+    pub fn depot_sans_abonnement() -> Vec<Value> {
+        let ids: Vec<Id> = (1..=3).map(|x| [x; 16]).collect();
+        let deposer = |b: &mut Banc, id: Id| {
+            b.ev(Evenement::Deposer {
+                id,
+                ecriture: ECRITURE,
+                trames: vec![t1(), t2()],
+            })
+        };
+        let mut b = Banc::new(vec![]);
+        deposer(&mut b, ids[0]);
+        b.ouvrir();
+        let attendu = cat(&[&[0x02], &ids[0], &ECRITURE, &[2], &t1(), &t2()]);
+        assert_eq!(b.ws[0].de(0x02), [attendu]);
+        assert!(b.ws[0].de(0x01).is_empty());
+        b.recoit(cat(&[&[0x82], &ids[0], &7u64.to_be_bytes()]));
+        assert_eq!(b.reponse(&ids[0]).unwrap()["resultat"], "depose");
+        deposer(&mut b, ids[1]);
+        b.recoit(en_refus(&ids[1], 4));
+        assert_eq!(b.reponse(&ids[1]).unwrap()["erreur"], "limite");
+        deposer(&mut b, ids[2]);
+        b.coupe(1006);
+        assert_eq!(b.reponse(&ids[2]).unwrap()["erreur"], "reseau");
         b.ev(Evenement::Fermer);
         b.pas
     }
