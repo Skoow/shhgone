@@ -181,6 +181,12 @@ d'exemple.
   ligne, ne pas déranger) ; touché, une petite info-bulle le nomme. Glisser la carte de droite à gauche (ou appui
   long) découvre « Hors ligne » et « Supprimer » ; le profil principal n'a que « Ne pas déranger ». À la première ouverture, une carte bouge un peu pour montrer
   le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
+- 27 décembre (demande du propriétaire : l'app iPhone d'après la compétence « apple-design », `.claude/skills/apple-design/`) :
+  `gestes.js` et `gestes.css`. Revenir en glissant depuis le bord gauche, l'écran d'avant dessous ; tirer une fenêtre vers le bas la
+  ferme ; tirer une photo ouverte la range ; glisser une ligne ou un message garde l'élan du doigt. Un retour se rattrape en plein
+  mouvement, et rien n'est quitté tant qu'il n'est pas allé au bout. Une fenêtre qui attend une réponse résiste. Chaque bouton répond
+  dès que le doigt se pose. Réglages du téléphone suivis : mouvement réduit, transparence réduite, contraste renforcé.
+  Écarté : la police d'Apple (la nôtre est retenue), le grand titre qui rétrécit au défilement (rien ne bouge en haut).
 - 27 décembre (demande du propriétaire : tout homogène) : un seul geste de glisser. Une discussion se glisse comme une identité, de droite
   à gauche, et découvre « Archiver » et « Supprimer » ; elle ne part plus d'un seul grand glissement.
 - 27 décembre (question du propriétaire : montrer « jetable », le temps et les non-lus sans charger) : un seul signe, le

@@ -1,0 +1,23 @@
+/* Retour depuis le bord : l'écran suit le doigt, celui d'avant est dessous, un peu en retrait et assombri ; l'heure et la batterie ne bougent pas. */
+@property --gp{syntax:"<number>";inherits:true;initial-value:0}
+.ecran,.feuille{touch-action:pan-y}
+.app.glissant{translate:calc(var(--gp)*100%) 0;clip-path:inset(0 calc(var(--gp)*var(--W)) 0 0 round 47px)}
+.app.dessous{position:absolute;translate:calc((var(--gp) - 1)*30%) 0;clip-path:inset(0 0 0 calc((1 - var(--gp))*.3*var(--W)));pointer-events:none}.app.dessous *{animation:none!important}
+.app.dessous::after{content:"";position:absolute;inset:0;z-index:50;background:#000;opacity:calc((1 - var(--gp))*.16)}
+.app.glissant::before,.app.glissant>.etat{translate:calc(var(--gp)*var(--W)*-1) 0}
+.app.dessous::before,.app.dessous>.etat{translate:calc((1 - var(--gp))*.3*var(--W)) 0}
+
+/* Chaque bouton répond dès que le doigt se pose. */
+:is(.app,.fant) :where(.gros,.deux button,.dansb,.rdv button,.adresse button,.idd,.filtres button,.onglets button,.favoris button,.qui.verre,.demvis,.ida button,.vignettes button,.tuiles button,.rond,.mode){transition:scale var(--t2) var(--vite),background var(--t2)}
+.app :where(.gros,.deux button,.dansb,.rdv button,.adresse button,.idd,.vignettes button,.qui.verre):active{scale:.97;transition-duration:.08s}
+.app :where(.filtres button,.onglets button,.favoris button,.demvis,.ida button,.tuiles button,.mode):active{scale:.94;transition-duration:.08s}
+.app :where(.gr button:not([role=switch]),.feuille .ligne):active{background:var(--creux)}
+
+/* Lettres : serrées quand elles sont grandes, un peu plus ouvertes quand elles sont petites. */
+.tete h1,.appel h1{letter-spacing:-.022em}.feuille h2,.pave h1{letter-spacing:-.014em}
+.app :where(small,.titreg,.onglets button,.pied,.idt){letter-spacing:.008em}
+
+/* Réglages d'accessibilité du téléphone : surfaces pleines, contours nets. */
+@media (prefers-reduced-transparency:reduce){.app :is(.verre,.vision,.plus,.onglets){background:var(--carte);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.app .vision{background:#05100f}}
+@media (prefers-contrast:more){.app,.fant{--gris:var(--encre);--trait:color-mix(in srgb,var(--encre) 55%,transparent)}.app :is(.onglets,.feuille,.menu,.gr,.li,.cherche){outline:1.5px solid var(--trait);outline-offset:-1.5px}.app .onglets{background:var(--carte)}}
+@media (min-width:701px){.app.dessous{clip-path:inset(0 0 0 calc((1 - var(--gp))*.3*var(--W)) round 47px)}}

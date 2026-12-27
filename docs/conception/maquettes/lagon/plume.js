@@ -33,7 +33,7 @@ const ecritNom = (() => {
       if (!s.isConnected || saute) return; t0 ??= t + 120; const e = t - t0; if (e < ECRIT) trace(borne(e / ECRIT));
       else {
         const r = doux(borne((e - ECRIT - 90) / RETOUR)); if (e - ECRIT < 60) trace(1);
-        if (r === 1) { if (!haut) return fin(); const q = borne((e - ECRIT - 90 - RETOUR - TIENT) / PART); if (S.contains(plume)) { if (q > 0) part(q); } else pose(); if (q === 1) { $(".grains", s).remove(); return fini(s); } return requestAnimationFrame(im); }
+        if (r === 1) { if (!haut) return fin(); const q = borne((e - ECRIT - 90 - RETOUR - TIENT) / PART); if (!S.contains(plume)) pose(); if (q > 0) part(q); if (q === 1) { $(".grains", s).remove(); return fini(s); } return requestAnimationFrame(im); }
         met(mele(bout[0], FIN[0], r), mele(bout[1], FIN[1], r) + 15 * Math.sin(Math.PI * r)); halo.style.opacity = .18 * (1 - borne(r * 1.6 - .6)); plume.setAttribute("r", mele(6.5, 5.6, r));
       }
       requestAnimationFrame(im);

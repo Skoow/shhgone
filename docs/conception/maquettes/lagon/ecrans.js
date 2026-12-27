@@ -87,16 +87,16 @@ const idacte = (i) => { const [g, t] = IDS[i].hl ? (i ? ["broadcast", "En ligne"
 const idouvre = (g, on) => { for (const o of $$(".idg", g.parentNode)) { const ici = o === g && on; o.classList.toggle("ouverte", ici); if (!ici && o.matches(".disc")) setTimeout(() => { if (o.isConnected && !o.matches(".ouverte")) o.replaceWith($(".li", o)); }, T3); } };
 function glisse(x, e0, g, long) {
   if (e0.target.closest(".ida")) return;
-  const k = x.el.offsetWidth / x.el.getBoundingClientRect().width; let p, W, d0, d, y;
-  const tient = long && setTimeout(() => { x.glissee = true; idouvre(g(), true); fini(); }, 420);
-  const m = (e) => {
-    const dx = (e.clientX - e0.clientX) * k; if (!p && (Math.abs(dx) < 9 || Math.abs(e.clientY - e0.clientY) * k > Math.abs(dx))) return; clearTimeout(tient); clearTimeout(x.appui);
-    if (!p) { y = g(); p = y.firstElementChild; W = p.scrollWidth - y.offsetWidth; d0 = y.matches(".ouverte") ? -W : 0; }
-    d = Math.max(-W - 12, Math.min(0, d0 + dx)); p.style.transition = "none"; p.style.translate = `${d}px 0`;
-  };
-  const fini = () => { clearTimeout(tient); removeEventListener("pointermove", m); for (const n of ["pointerup", "pointercancel"]) removeEventListener(n, fin); };
-  const fin = () => { fini(); if (!p) return; p.offsetWidth; p.style.cssText = ""; x.glissee = true; setTimeout(() => (x.glissee = false)); idouvre(y, d < (d0 ? -W * .7 : -W * .3)); };
-  addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
+  const k = x.el.offsetWidth / x.el.getBoundingClientRect().width, a = allure(); let p, W, d0, d, y, x0;
+  const tient = long && setTimeout(() => { x.glissee = true; idouvre(g(), true); arrete(); }, 420);
+  const arrete = suis(e0, (e) => {
+    const dx = (e.clientX - e0.clientX) * k, dy = Math.abs(e.clientY - e0.clientY) * k; if (!p && dy > 9 && dy > Math.abs(dx)) { clearTimeout(tient); return arrete(); } if (!p && Math.abs(dx) < 9) return; clearTimeout(tient); clearTimeout(x.appui);
+    if (!p) { y = g(); p = y.firstElementChild; W = p.scrollWidth - y.offsetWidth; d0 = parseFloat(getComputedStyle(p).translate) || 0; x0 = dx; p.getAnimations().forEach((n) => n.cancel()); }
+    a.note(e.timeStamp, dx); d = d0 + dx - x0; if (d > 0) d = resiste(d, 40); else if (d < -W) d = -W + resiste(d + W, 60); p.style.transition = "none"; p.style.translate = `${d}px 0`;
+  }, (e) => {
+    clearTimeout(tient); if (!p) return; avale(x); const v = a.v(e.timeStamp), on = d + portee(v) < -W / 2, but = on ? -W : 0;
+    idouvre(y, on); p.style.translate = ""; const o = elan(but - d, but < d ? -v : v, Math.abs(v) > 300 ? .8 : 1); p.animate([{ translate: `${d}px 0` }, { translate: `${but}px 0` }], o).onfinish = () => (p.style.transition = "");
+  });
 }
 const glisseId = (x, e) => { const g = e.target.closest(".idg"); if (g) glisse(x, e, () => g, true); };
 function glisseLigne(x, l, e) {
@@ -367,7 +367,7 @@ const ACT = {
   envoiesond(x) { const v = $$(".feuille input", x.el).map((i) => esc(i.value.trim())), m = $("[data-id=multi]", x.el).getAttribute("aria-checked") === "true", f = +$(".feuille .seg [aria-checked=true]", x.el).dataset.i, z = f && $("[data-id=cache]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); x.ajoute(sondage(v[0], v.slice(1).filter(Boolean).map((o) => [o, 0]), m, f ? "Fin dans " + ["", "1 h", "1 jour", "3 jours"][f] : "", z)); compteS($$(".sond", x.el).pop()); },
   vote(x, b) { const s = b.closest(".sond"), on = b.getAttribute("aria-pressed") !== "true"; if (!s.dataset.multi) $$("button", s).forEach((y) => y.setAttribute("aria-pressed", false)); b.setAttribute("aria-pressed", on); compteS(s); },
   renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => setTimeout(() => x.ajoute(t), i * 160)); },
-  fermevision(x) { const v = $(".vision", x.el), m = x.vu, [de, img] = v.de || []; x.sort(v, { opacity: 0 }); if (de?.isConnected && !fige()) $(":scope>img", v)?.animate([{ transform: "none", clipPath: "inset(0 0 round 0px)" }, img], { duration: T2, easing: VITE, fill: "forwards" }); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
+  fermevision(x) { const v = $(".vision", x.el), m = x.vu, [de, img] = v.de || []; x.sort(v, { opacity: 0 }); if (de?.isConnected && !fige()) $(":scope>img", v)?.animate([{ transform: "none", clipPath: "inset(0 0 round 0px)" }, { ...img, translate: "0 0", scale: 1 }], { duration: T2, easing: VITE, fill: "forwards" }); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
   // appels
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
   favori(x, b) { const k = x.qui; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus : retires-en un d'abord`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
@@ -486,11 +486,15 @@ function depuis(x, m, de) {
 }
 // Le seul zoom de l'app : une photo ou une vidéo ouverte, à deux doigts, d'un double appui ou à la molette.
 function loupe(m) {
-  let z = 1, dx = 0, dy = 0, e0 = null, avant = 0; const doigts = new Map(), pose = () => { z = Math.max(1, Math.min(4, z)); const l = m.offsetWidth * (z - 1) / 2, h = m.offsetHeight * (z - 1) / 2; dx = Math.max(-l, Math.min(l, dx)); dy = Math.max(-h, Math.min(h, dy)); m.style.translate = `${dx}px ${dy}px`; m.style.scale = z; };
+  let z = 1, dx = 0, dy = 0, e0 = null, avant = 0, tir = 0, a; const fondv = m.parentNode, doigts = new Map(), pose = () => { z = Math.max(1, Math.min(4, z)); const l = m.offsetWidth * (z - 1) / 2, h = m.offsetHeight * (z - 1) / 2; dx = Math.max(-l, Math.min(l, dx)); dy = Math.max(-h, Math.min(h, dy)); m.style.translate = `${dx}px ${dy}px`; m.style.scale = z; };
   const etat = () => { const [a, b] = [...doigts.values()]; return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) } : a && { ...a, d: 0 }; };
-  m.onpointerdown = (e) => { m.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); e0 = etat(); m.classList.add("tenu"); if (doigts.size > 1) avant = 0; else if (e.timeStamp - avant < 300) { m.classList.remove("tenu"); z = z > 1 ? 1 : 2.5; avant = 0; pose(); } else avant = e.timeStamp; };
-  m.onpointermove = (e) => { if (!doigts.has(e.pointerId)) return; doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const e1 = etat(); if (e0.d && e1.d) z *= e1.d / e0.d; if (z > 1) { dx += e1.x - e0.x; dy += e1.y - e0.y; } e0 = e1; pose(); };
-  m.onpointerup = m.onpointercancel = (e) => { doigts.delete(e.pointerId); e0 = etat(); if (!doigts.size) m.classList.remove("tenu"); };
+  m.onpointerdown = (e) => { m.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); e0 = etat(); a = allure(); m.classList.add("tenu"); if (doigts.size > 1) avant = 0; else if (e.timeStamp - avant < 300) { m.classList.remove("tenu"); z = z > 1 ? 1 : 2.5; avant = 0; pose(); } else avant = e.timeStamp; };
+  m.onpointermove = (e) => { if (!doigts.has(e.pointerId)) return; doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const e1 = etat(); if (e0.d && e1.d) z *= e1.d / e0.d; if (z > 1) { dx += e1.x - e0.x; dy += e1.y - e0.y; } else if (!e1.d && !e0.d) { tir += e1.y - e0.y; a.note(e.timeStamp, tir); } else tir = 0; e0 = e1; pose(); if (z === 1 && tir) { m.style.translate = `0 ${tir}px`; m.style.scale = Math.max(.8, 1 - Math.abs(tir) / 1600); fondv.style.setProperty("--ouv", Math.max(.2, 1 - Math.abs(tir) / 420)); } };
+  // Tirée vers le haut ou le bas, la photo se range ; sinon elle revient à sa place.
+  m.onpointerup = m.onpointercancel = (e) => {
+    doigts.delete(e.pointerId); e0 = etat(); if (doigts.size) return; m.classList.remove("tenu"); if (!tir) return; const v = a.v(e.timeStamp), d = tir, s = m.style.scale; tir = 0;
+    if (e.type === "pointerup" && Math.abs(d + portee(v)) > 110) return $("[data-a=fermevision]", fondv)?.click();
+    pose(); fondv.style.removeProperty("--ouv"); m.animate([{ translate: `0 ${d}px`, scale: s }, { translate: "0 0", scale: 1 }], elan(d, d > 0 ? -v : v)); };
   m.onwheel = (e) => { e.preventDefault(); z *= Math.exp(-e.deltaY / 300); pose(); }; m.draggable = false;
 }
 // « Masquer mon adresse IP » d'un seul vaut pour les deux : l'autre le voit, sans rien faire (Noé l'a activé dans la maquette).
