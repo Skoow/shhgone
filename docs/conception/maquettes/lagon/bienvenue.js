@@ -18,5 +18,9 @@ window.bienvenue = (x) => {
   });
 };
 // Retour dans l'app : la personne se reconnaît tout de suite, le nom s'écrit au-dessus d'elle.
-window.retrouve = (x) => { const o = $(".ouv", x.el); ecritNom(o, { haut: 104 }); o.offsetWidth; o.classList.add("posee"); };
+window.retrouve = (x) => {
+  const o = $(".ouv", x.el), cv = $(".mots", o); ecritNom(o, { haut: 104 }); o.offsetWidth; o.classList.add("posee");
+  // Le même fond vivant que le premier lancement, sans les phrases.
+  enFumee(PHRASES).then((peins) => { let avant = 0; const im = (t) => { if (!peins || !cv.isConnected) return; if (!fige()) requestAnimationFrame(im); if (avant && t - avant < 50) return; avant = t; peins(cv, 0, 0, t / 1000, -1); }; requestAnimationFrame(im); });
+};
 }

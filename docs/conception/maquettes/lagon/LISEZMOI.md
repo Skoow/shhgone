@@ -193,6 +193,8 @@ d'exemple.
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
+- 27 décembre (demandes du propriétaire) : groupe, une seule page ; demande reçue en direct posée en haut, puis rangée avec les autres ;
+  même fond bleu vivant, un peu plus clair, au premier lancement, à la connexion, à la création et au déverrouillage.
 - 27 décembre (demandes du propriétaire) : temps qui reste, même pastille à droite partout (en-tête, fiche et liste pour un groupe) ;
   signaler une personne et un motif, plus un message ; demande refusée ou bloquée sans message d'annulation ; langue affichée « EN | FR » ;
   coche bleue « Vérifié » pour les personnes connues, empreinte verte « Confirmé » pour les siennes ; déverrouillage en nuit bleue.

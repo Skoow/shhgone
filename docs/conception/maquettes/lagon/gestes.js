@@ -74,15 +74,15 @@ function tireRetour(x, e0) {
 
 // Le message épinglé suit le doigt : vers le haut, il se masque ; vers la droite, il se retire. Un seul sens à la fois, choisi au départ.
 function tirePin(x, e0) {
-  const p = e0.target.closest(".barrepin"); if (!p) return;
+  const p = e0.target.closest(".barrepin,.demd"), dem = p?.matches(".demd"); if (!p) return;
   const k = x.el.offsetWidth / x.el.getBoundingClientRect().width, a = allure(); let sens, d = 0;
   suis(e0, (e) => {
     const dx = (e.clientX - e0.clientX) * k, dy = (e.clientY - e0.clientY) * k;
-    if (!sens) { if (Math.hypot(dx, dy) < 8) return; sens = Math.abs(dy) > Math.abs(dx) ? "Y" : "X"; }
+    if (!sens) { if (Math.hypot(dx, dy) < 8) return; sens = dem || Math.abs(dy) > Math.abs(dx) ? "Y" : "X"; }
     const v = sens === "Y" ? -dy : dx; a.note(e.timeStamp, v); d = v < 0 ? resiste(v, 24) : v; p.style.transform = `translate${sens}(${sens === "Y" ? -d : d}px)`; p.style.opacity = 1 - Math.max(0, d) / (sens === "Y" ? 90 : 420);
   }, (e) => {
     if (!sens) return; avale(x); const v = a.v(e.timeStamp), long = sens === "Y" ? 48 : x.el.offsetWidth;
-    if (e.type === "pointerup" && v > -50 && d + portee(v) > (sens === "Y" ? 24 : long * .3)) return x.rangePin(sens === "X", elan(Math.max(1, long - d), v));
+    if (e.type === "pointerup" && v > -50 && d + portee(v) > (sens === "Y" ? 24 : long * .3)) return dem ? x.rangeDem() : x.rangePin(sens === "X", elan(Math.max(1, long - d), v));
     p.animate([{ transform: p.style.transform, opacity: p.style.opacity }, { transform: "none", opacity: 1 }], elan(d, -v, .85)); p.style.transform = p.style.opacity = "";
   });
 }

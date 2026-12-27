@@ -39,7 +39,7 @@ Object.assign(ACT, {
   // « C'est bien toi ? » : la question part toute seule, la réponse vient avec Face ID. Sans réseau ou au téléphone : 3 mots.
   vrai(x) {
     const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${OKV}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>${x.nom === "appel" ? "Lui demander ses 3 mots" : `Je suis au téléphone avec ${n}`}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);
-    const f = $(".vrai", x.el); setTimeout(() => { if (!f.isConnected) return; f.classList.add("oui"); $("p", f).textContent = "Confirmé avec Face ID, à l'instant"; $("h2", f).textContent = `C'est bien ${n}`; preuveAppel(x, true); }, 3600);
+    const f = $(".vrai", x.el); setTimeout(() => { if (!f.isConnected) return; f.classList.add("oui"); $("p", f).textContent = "Confirmé avec Face ID, à l'instant"; $("h2", f).textContent = `C'est bien ${n}`; const neuf = !VERIF.has(q); VERIF.add(q); PERDU.delete(q); preuveAppel(x, true); if (neuf && x.nom === "conversation") verifie(x); }, 3600);
   },
   // Une question dont toi seul juges la réponse : une faute de frappe ne compte pas, et rien ne se devine au hasard.
   question(x) { x.feuille(`<h2>Pose une question</h2><p class="aide">Une chose que ${NOMS[x.qui]} seule sait. Tu liras sa réponse et tu jugeras toi-même.</p><label class="champl"><input data-s="quest" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer", "questenvoi", "", "disabled")}`); },

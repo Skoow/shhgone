@@ -118,7 +118,7 @@ const FM = FS.slice(0, FS.indexOf("void main()")).replace("uniform float q,", "u
   .replace("vec2 fumee(vec2 p){", "vec2 fumee(vec2 p){if(q<=0.||q>=1.){float d=q<=0.?lire(nom,p,en):lire(sig,p,es);return vec2(clamp(encre(d,0.,p),0.,1.),exp(-max(d,0.)/12.)*(1.-smoothstep(12.,31.,d)));}") + `
 void main(){vec2 e=vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr,p=(e-ecran*vec2(.5,.39))/(min(ecran.x,460.)/390.),u=e/ecran;
  vec2 w=texture(vent,u*vec2(.35,.5)+vec2(temps*.006,-temps*.004)).xy;float y=u.y+w.y*.10+w.x*.05;
- vec3 c=mix(vec3(.016,.024,.060),vec3(.030,.066,.180),smoothstep(.0,.62,y));c=mix(c,vec3(.075,.215,.640),smoothstep(.45,1.12,y+.10*sin(u.x*3.1+temps*.13)));
+ vec3 c=mix(vec3(.024,.044,.118),vec3(.040,.100,.285),smoothstep(.0,.62,y));c=mix(c,vec3(.085,.250,.720),smoothstep(.45,1.12,y+.10*sin(u.x*3.1+temps*.13)));
  c+=vec3(.12,.30,.62)*.55*exp(-dot((u-vec2(.5+.12*sin(temps*.11),1.06))*vec2(1.1,2.6),(u-vec2(.5+.12*sin(temps*.11),1.06))*vec2(1.1,2.6))*3.4);
  vec2 D=fumee(p);c+=vec3(.05,.10,.22)*.28*D.y*(1.-.5*D.x)*lueur;c=mix(c,mix(vec3(1.),vec3(.74,.84,1.),smoothstep(-60.,70.,p.y)*lueur),D.x);
  sortie=vec4(c+(h1(gl_FragCoord.xy)-.5)*.012,1.);}`;

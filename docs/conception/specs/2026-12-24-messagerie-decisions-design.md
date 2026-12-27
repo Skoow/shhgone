@@ -247,8 +247,8 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
 ## 8. Vérification
 
 - **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
-  Signe à côté du nom (changé le 27 décembre 2026) : empreinte verte « Confirmé » (reconnu par moi), grise « À reconfirmer »
-  (confirmation perdue), coche bleue « Vérifié » (personne connue, contrôlée par Shhgone). L'empreinte verte tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
+  Signe à côté du nom (changé le 27 décembre 2026) : empreinte verte « Confirmé » (reconnu par moi), grise
+  (confirmation perdue, à refaire), coche bleue « Vérifié » (personne connue, contrôlée par Shhgone). L'empreinte verte tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
   protégé faux, réponse refusée. Alertes dans la conversation pour un nouveau téléphone et, en rouge, pour une
   récupération par clé.
 
@@ -486,10 +486,14 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   « Bloquer » seulement, sans motif. Limites : sans message, nous n'avons aucune preuve ; un signalement seul ne bannit donc jamais
   personne, un humain décide (D42-167), et le serveur ne compte qu'un signalement par compte et par personne visée. À vérifier avant la
   mise en ligne : les règles d'Apple et de Google sur le signalement des contenus.
+- **Demande reçue en direct** (décision du propriétaire, 27 décembre 2026) : app ouverte, elle arrive en haut, avec accepter, refuser et
+  bloquer. Sans réponse au bout de 7 secondes, ou poussée vers le haut, elle rejoint les demandes à côté du titre de Discussions. Une
+  seule à la fois, jamais pendant un appel ni en « Ne pas déranger ». App fermée : notification du téléphone, sans le mot écrit.
+- **Groupe : une seule page** (décision du propriétaire, 27 décembre 2026), plus de fiche : toucher son nom ouvre la page.
 - **Temps qui reste** (décision du propriétaire, 27 décembre 2026) : la même pastille à droite, au contour qui se vide, pour un message,
   une épingle, un groupe temporaire et une identité jetable.
 - **Document reçu** (décision du propriétaire, 27 décembre 2026) : l'expéditeur choisit, comme pour une photo. Envoi classique :
-  « Télécharger » l'enregistre dans les fichiers du téléphone, et l'autre le voit (comme D42-166). Une seule vue : « Ouvrir » seulement,
+  « Télécharger », seul bouton (sans réponse, il s'efface avec le message), l'enregistre dans les fichiers du téléphone, et l'autre le voit (comme D42-166). Une seule vue : « Ouvrir » seulement,
   dans l'app, sans copie, partage ni impression, puis effacé des deux côtés en fermant. Limite : une copie enregistrée ne s'efface plus avec
   le message et n'est plus protégée par l'app ; et rien n'empêche de photographier l'écran avec un autre appareil.
 - **Message épinglé** (décision du propriétaire, 27 décembre 2026) : le bandeau est vu des deux. Glissé vers le haut, il est masqué ;
