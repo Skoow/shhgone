@@ -103,7 +103,7 @@ const injoignable = (k) => PRESENCE[k]?.[1] === "Hors ligne";
 // En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
 const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 604800]];
 const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Hors ligne"], _: 0 };
-const presence = (k) => { if (JETABLES.has(k)) return `<small class="jett">Identité jetable</small>`; const p = GROUPES[k] ? [2, GROUPES[k].m.length + " membres" + (GROUPES[k].fin ? `, encore ${reste(GROUPES[k])}` : "")] : PRESENCE[k]; return p && (enLigne || p[0] === 2) ? `<small class="${p[0] === 1 ? "la" : ""}">${p[1]}</small>` : ""; };
+const presence = (k) => { const p = GROUPES[k] ? [2, GROUPES[k].m.length + " membres" + (GROUPES[k].fin ? `, encore ${reste(GROUPES[k])}` : "")] : PRESENCE[k]; return p && (enLigne || p[0] === 2) ? `<small class="${p[0] === 1 ? "la" : ""}">${p[1]}${JETABLES.has(k) ? "<i> · jetable</i>" : ""}</small>` : ""; };
 // Photo prise avec l'appareil de l'app : la marque et l'heure de prise vivent sous l'image, jamais dessus.
 const MARQUE = (h, q = "moi", j = "aujourd'hui") => `<button class="trb pris" data-a="prisinfo" data-q="${q}" data-j="${j}">${ic("camera")}<i>Prise à l'instant</i><b>${h}</b></button>`;
 const jour = (t) => `<span class="jour">${t}</span>`;
