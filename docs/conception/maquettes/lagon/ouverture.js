@@ -115,19 +115,19 @@ function leve(o, fin) {
 // Des phrases qui se changent l'une en l'autre par la même fumée, sur une nuit bleue éclairée par le bas.
 const ECH = .5;
 const TONS = {
-  ciel: { HAUT: "#1F55E6", MILIEU: "#3A78FA", BAS: "#6FA6FF", LUEUR: "#1c2a1c", ENCRE: "#ffffff", ENCRE2: "#EAF2FF" },
-  aube: { HAUT: "#F3F6FF", MILIEU: "#DCE8FF", BAS: "#9DC0FF", LUEUR: "#000000", ENCRE: "#0E2A6E", ENCRE2: "#1F55E6" },
-  lagon: { HAUT: "#1559C9", MILIEU: "#1787C2", BAS: "#3FC1BE", LUEUR: "#182818", ENCRE: "#ffffff", ENCRE2: "#E6FBFA" },
-  soir: { HAUT: "#3B4FD8", MILIEU: "#7A6BE8", BAS: "#EFA3BE", LUEUR: "#1a1206", ENCRE: "#ffffff", ENCRE2: "#FFEFF6" },
-}, TON = window.TON || "ciel", glsl = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join();
-document.documentElement.classList.add("ton-" + TON);
+  brume: { HAUT: "#F5F6F9", MILIEU: "#E9EDF4", BAS: "#D3DDEC", LUEUR: "#000000", ENCRE: "#14182B", ENCRE2: "#34425F" },
+  perle: { HAUT: "#FAF9F7", MILIEU: "#F1EEEA", BAS: "#E2DCD6", LUEUR: "#000000", ENCRE: "#1B1A1E", ENCRE2: "#4A4550" },
+  ardoise: { HAUT: "#56657F", MILIEU: "#64748F", BAS: "#8494AD", LUEUR: "#0a0c10", ENCRE: "#ffffff", ENCRE2: "#EEF2F8" },
+  argent: { HAUT: "#DDE1E8", MILIEU: "#CBD2DD", BAS: "#B2BDCD", LUEUR: "#0c0c0c", ENCRE: "#14182B", ENCRE2: "#2B3750" },
+}, TON = window.TON || "brume", glsl = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join();
+{ const r = document.documentElement, t = TONS[TON]; r.classList.toggle("tonclair", t.ENCRE !== "#ffffff"); r.style.setProperty("--tone", t.ENCRE); r.style.setProperty("--tonf", `linear-gradient(${t.HAUT},${t.MILIEU} 50%,${t.BAS})`); }
 const FM = Object.entries(TONS[TON]).reduce((x, [k, v]) => x.replaceAll(`vec3(${k})`, `vec3(${glsl(v)})`), FS.slice(0, FS.indexOf("void main()")).replace("uniform float q,", "uniform float en,es,temps,lueur,q,").replace(/276\.\/\(float.*?\.\)\)?,r=/, "en),r=").replace("lire(sig,o,1.25)", "lire(sig,o,es)")
   .replace("vec2 fumee(vec2 p){", "vec2 fumee(vec2 p){if(q<=0.||q>=1.){float d=q<=0.?lire(nom,p,en):lire(sig,p,es);return vec2(clamp(encre(d,0.,p),0.,1.),exp(-max(d,0.)/12.)*(1.-smoothstep(12.,31.,d)));}") + `
 void main(){vec2 e=vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr,p=(e-ecran*vec2(.5,.39))/(min(ecran.x,460.)/390.),u=e/ecran;
  vec2 w=texture(vent,u*vec2(.35,.5)+vec2(temps*.006,-temps*.004)).xy;float y=u.y+w.y*.10+w.x*.05;
  vec3 c=mix(vec3(HAUT),vec3(MILIEU),smoothstep(.0,.62,y));c=mix(c,vec3(BAS),smoothstep(.45,1.12,y+.10*sin(u.x*3.1+temps*.13)));
  c+=vec3(LUEUR)*exp(-dot((u-vec2(.5+.12*sin(temps*.11),1.06))*vec2(1.1,2.6),(u-vec2(.5+.12*sin(temps*.11),1.06))*vec2(1.1,2.6))*3.4);
- vec2 D=fumee(p);c=mix(c,mix(vec3(ENCRE),vec3(ENCRE2),smoothstep(-60.,70.,p.y)*lueur),D.x);
+ vec2 D=fumee(p);if(en>.01)c=mix(c,mix(vec3(ENCRE),vec3(ENCRE2),smoothstep(-60.,70.,p.y)*lueur),D.x);
  sortie=vec4(c+(h1(gl_FragCoord.xy)-.5)*.012,1.);}`);
 let mots2;
 const enFumee = (phrases) => mots2 ??= document.fonts.load("600 90px Titre").then(() => {

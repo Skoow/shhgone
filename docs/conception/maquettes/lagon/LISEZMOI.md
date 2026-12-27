@@ -194,7 +194,7 @@ d'exemple.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
 - 27 décembre (demandes du propriétaire) : demande ouverte sur place, réglage pour la couper ; flamme pour « une seule fois », à côté du logo
-  du vocal, de la photo, de la vidéo ou du fichier ; fond de départ plus clair, un seul jour et nuit, quatre tons à comparer (`TONS`).
+  du vocal, de la photo, de la vidéo ou du fichier ; fond de départ clair et neutre, un seul jour et nuit, quatre tons à comparer (`TONS`).
 - 27 décembre (demandes du propriétaire) : groupe, une seule page ; demande reçue en direct posée en haut, puis rangée avec les autres ;
   même fond bleu vivant, un peu plus clair, au premier lancement, à la connexion, à la création et au déverrouillage.
 - 27 décembre (demandes du propriétaire) : temps qui reste, même pastille à droite partout (en-tête, fiche et liste pour un groupe) ;
