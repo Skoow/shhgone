@@ -63,7 +63,7 @@ en plus pour gagner autant. Baisser un prix se fait en un jour ; l'augmenter fâ
 
 ## 3. Quoi vendre
 
-Trois règles : ce qui protège est gratuit ; ce qui sert à parler est gratuit, l'autre n'a jamais besoin de payer ; ce qui est vendu
+Trois règles : la protection de base est gratuite, l'anonymat en plus est payant (D42-181) ; ce qui sert à parler est gratuit, l'autre n'a jamais besoin de payer ; ce qui est vendu
 est, autant que possible, **donné par le serveur** (D42-178), sinon une app modifiée l'a sans payer.
 
 | Fonction | Qui l'accorde | Coût pour nous | Avis |
@@ -76,10 +76,11 @@ est, autant que possible, **donné par le serveur** (D42-178), sinon une app mod
 | Profil animé, bannière, pseudo en couleur dans les discussions | téléphone, chiffré | presque nul | **Confort** ; la couleur du pseudo est nouvelle |
 | Belles icônes de l'app, sonneries et sons | téléphone | nul | **Confort**, nouveau ; l'icône discrète reste gratuite |
 | Un thème et un lot de stickers nouveaux chaque mois | téléphone | ton temps | **Confort**, nouveau : donne une raison de rester |
-| Dossiers et épingles illimités | téléphone | nul | **Confort**, avec 3 dossiers gratuits |
+| Dossiers et épingles | téléphone | nul | **Gratuit**, sans limite |
 | Badge « Soutien » | téléphone | nul | **Confort**, éteint au départ |
-| Pseudos jetables (2 au plus) | app, serveur pour 1 création par jour | nul | **Gratuit** : séparent les identités, donc protègent |
-| Changer sa voix | téléphone | nul | **Gratuit** : sert à ne pas être reconnu, donc protège |
+| 2e profil fixe | app | nul | **Confort** ; hors ligne si l'abonnement s'arrête |
+| Pseudo jetable, 1 en même temps | serveur pour les créations | nul | 1 création par mois gratuite, 1 par jour en **Confort** |
+| Changer sa voix | téléphone | nul | **Confort** |
 | Icône discrète, minuteurs, message protégé, verrou | téléphone | nul | **Gratuit**, déjà décidé |
 | Appels, groupes, fichiers de 5 Go | serveur | le vrai coût | **Gratuit** : sert à parler |
 
@@ -89,7 +90,7 @@ est, autant que possible, **donné par le serveur** (D42-178), sinon une app mod
 - **Plus de pseudos jetables** : on vendrait un moyen de revenir après un blocage.
 
 **Faiblesse honnête** : presque tout ce qui est vendu vit dans le téléphone ; une app modifiée l'aurait donc sans payer. Acceptable, car cela
-ne coûte rien au serveur et ne met personne en danger ; seul le changement de pseudo est vraiment gardé par le serveur.
+ne coûte rien au serveur et ne met personne en danger ; seuls le changement de pseudo et la création de jetables sont vraiment gardés par le serveur.
 
 Plus tard, si l'usage le demande : ordinateur relié au téléphone (gratuit, attendu de tous), offre pour associations et petites
 entreprises, à part. Jamais : publicité, données vendues, abonnement exigé de l'autre.
@@ -109,7 +110,6 @@ Limite honnête : un 4e changement de pseudo dans l'année montre au serveur que
 ## 5. À trancher
 
 1. Prix à l'année : 39,99 € proposé (26 % de moins que douze mois).
-2. Pseudos jetables et changer sa voix : mis dans l'abonnement le 14 décembre, proposés gratuits, car ils protègent (D42-174).
 
 Décidé le 26 décembre : renouvellement automatique dans les apps, à la place de « sans renouvellement automatique » (14 décembre). Le site
 garde le paiement unique (D42-121).

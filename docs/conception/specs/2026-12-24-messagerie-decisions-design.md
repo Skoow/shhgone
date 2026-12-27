@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-180.
+Numéros : D42-123 à D42-181.
 
 ## 1. Aspect
 
@@ -149,9 +149,9 @@ tranche »), à confirmer :
 ## 6. Identités
 
 - **D42-139.** Plusieurs identités dans une même app, toutes tenues par **le même compte** (même passkey, même clé de
-  récupération). **2 fixes et 2 jetables au plus.** Chacune a son nom de compte, ses contacts, ses discussions, ses
+  récupération). **2 fixes et 1 jetable au plus** (D42-181 ; 2 jetables avant). Chacune a son nom de compte, ses contacts, ses discussions, ses
   non-lus. Une jetable s'efface seule après 1, 7 ou 30 jours ; le contour de sa photo se vide avec le temps restant.
-- **D42-140.** Une création de jetable par jour. Supprimer une jetable avant sa fin ne bloque pas la suivante (décision du
+- **D42-140.** Une création de jetable par jour (abonnés ; une par mois en gratuit, D42-181). Supprimer une jetable avant sa fin ne bloque pas la suivante (décision du
   24 décembre : le blocage de toutes les identités, D42-145, suffit contre le harcèlement).
 - **D42-141.** La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger » (1 heure,
   8 heures, ou jusqu'à l'arrêt) : les messages arrivent sans bruit ni notification, et les alertes graves passent (appel à
@@ -629,6 +629,17 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   par l'app seule. Chaque fonction nouvelle dit dans sa conception : ce que fait quelqu'un avec une app modifiée, qui l'en empêche
   (serveur, chiffrement, app de l'autre), et ce qui reste possible. Elle passe aussi par la liste d'attaques de
   `docs/suivi/2026-12-26-audit-securite.md`.
+- **D42-181, gratuit ou abonnement** (remplace « tout ce qui protège est gratuit » de D42-174) : la protection de base est gratuite, l'anonymat en
+  plus est dans l'abonnement.
+  - Gratuit : messages, minuteurs, message protégé, appels, groupes, fichiers, 1 profil fixe, 1 jetable en même temps et 1 création par mois,
+    3 changements de pseudo par an, 3 thèmes, dossiers sans limite, icône discrète, bloquer, signaler, verrouiller, effacer.
+  - Abonnement : 2e profil fixe, 1 création de jetable par jour, changer sa voix, 1 changement de pseudo par mois, tout le reste de Confort.
+  - **Abonnement arrêté** : le 2e profil fixe passe hors ligne (D42-141) : ni message, ni appel, ni notification. Rien n'est effacé ; il revient avec
+    l'abonnement. Les messages reçus pendant ce temps attendent 7 jours au serveur, puis sont perdus. Les contacts ne sont pas prévenus et ne
+    savent pas pourquoi. On peut toujours le supprimer. Le premier profil n'est jamais touché ; une jetable en cours va jusqu'à sa fin.
+  - Limite : c'est l'app qui le met hors ligne, car le serveur ne sait pas quels profils vont ensemble (D42-139, conception des identités §4). Une app
+    modifiée pourrait le garder ouvert ; l'attestation (D42-155) la freine. Les créations, elles, sont comptées par le serveur (jetons, à coder
+    avec le paiement).
 - **D42-180, prix** (remplace le prix de D42-174) : 4,50 € par mois, prix à l'année à fixer ; renouvellement automatique
   dans les apps (achat intégré d'Apple et de Google), arrêtable quand on veut ; le site garde le paiement unique ; thèmes et « Mes couleurs » dans l'abonnement.
   Contenu : `docs/conception/etudes/2026-12-26-offre-confort.md`.
