@@ -903,6 +903,8 @@ impl Discussion {
             }
             MessageConv::Nettoyage => self.nettoyer(true),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
+            // Traitée par les conversations.
+            MessageConv::Fin => {}
             MessageConv::Capture => {
                 // Plusieurs de suite : une seule ligne.
                 let derniere = self.fil.lignes.values().next_back();

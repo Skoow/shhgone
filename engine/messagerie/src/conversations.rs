@@ -31,8 +31,9 @@ use crate::relais::Relais;
 use crate::transport::{self, Contexte, Etape, Issue, Raison, Resultat, Signal, Transport};
 use serde_json::{Value, json};
 use shhdrop_salon::{
-    Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Error, IdentiteCompte, Message, Minuteur,
-    Recu, Regle, cles_boite, decoder, effacer_json, encoder, nouvel_id, revenir,
+    Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Error, IdentiteCompte, Message,
+    MessageConv, Minuteur, Recu, Regle, cles_boite, decoder, decoder_conv, effacer_json, encoder,
+    nouvel_id, revenir,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -402,7 +403,8 @@ pub enum Action {
     },
     Signaler(Signal),
     /// La conversation avec `ik` est effacée parce que sa boîte n'existe plus, sans annonce de
-    /// fermeture : « Conversation terminée », rien ne dit s'il y a eu blocage.
+    /// fermeture, ou que l'autre identité a pris fin : « Conversation terminée », rien ne dit s'il
+    /// y a eu blocage.
     Terminee {
         ik: Ik,
     },
@@ -416,7 +418,7 @@ enum Par {
     Nous,
     /// L'autre a fermé la boîte (« Tu as été bloqué »).
     Autre,
-    /// Boîte disparue sans annonce (« Conversation terminée »).
+    /// Boîte disparue sans annonce, ou message `fin` (« Conversation terminée »).
     Purge,
 }
 
@@ -724,6 +726,10 @@ fn echue(cx: &Cx, g: &Conv) -> bool {
 fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     let e = decoder(donnees).ok()?;
     Some((matches!(e.message, Message::Profil { .. }), e.id))
+}
+
+fn est_fin(donnees: &[u8]) -> bool {
+    matches!(decoder_conv(donnees), Ok(Some(e)) if e.message == MessageConv::Fin)
 }
 
 /// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications
@@ -1517,22 +1523,7 @@ impl Conversations {
             Sorte::Abandonner { inconnue, .. } if g.accepte || !(inconnue || echue(cx, &g)) => {
                 return Ok(Lance::Rien);
             }
-            // Par l'autre : mention gardée ; par nous : bloqué, contact retiré.
-            Sorte::Finir(par) => {
-                let ik = g.ik_autre;
-                let de_la_boite = |s: &&Zeroizing<[u8; 32]>| *cles_boite(s).boite() == boite;
-                let s_conv = self.coffre.get(&ik).filter(de_la_boite).cloned();
-                let coffre = match par {
-                    Par::Autre => Coffre::Bloque { ik, s_conv },
-                    Par::Purge => Coffre::Terminee { ik, s_conv },
-                    Par::Nous => Coffre::Bloquer {
-                        ik,
-                        s_conv,
-                        nom: self.noms.get(&ik).cloned().unwrap_or_default(),
-                    },
-                };
-                return Ok(Lance::Effacer(Box::new(g), Some(coffre), false));
-            }
+            Sorte::Finir(par) => return Ok(self.finale(boite, g, par)),
             Sorte::Volatile(_) if !g.accepte || g.retenus.is_some() => return Ok(Lance::Rien),
             Sorte::Volatile(_) if !self.contacts.contains(&g.ik_autre) => return Ok(Lance::Rien),
             // Blocage en cours : aucun appel d'un compte bloqué ne sonne.
@@ -1885,6 +1876,14 @@ impl Conversations {
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
                     }));
+                } else if !doublon && g.accepte && est_fin(&donnees) {
+                    // L'identité de l'autre a pris fin. Rien d'acquitté avant l'effacement : app
+                    // arrêtée au milieu, la trame est relue. Notre blocage en cours l'emporte.
+                    if !self.bloquees.contains(&boite) {
+                        self.finies.insert(boite, Par::Purge);
+                        self.retours.remove(&boite);
+                        return Ok(self.finale(boite, g, Par::Purge));
+                    }
                 } else if !doublon && !profil && g.accepte {
                     let minuteur = minuteur.map_or(0, |m| m as u8);
                     avant = Some(Avant::Message(g.ik_autre, donnees, minuteur));
@@ -1923,6 +1922,23 @@ impl Conversations {
         }
         let x = self.garder(boite, &g, x)?;
         Ok(Lance::Ranger(Box::new(x), avant, pas))
+    }
+
+    /// Coffre, puis effacement. Par l'autre : mention gardée ; par nous : bloqué, contact retiré.
+    fn finale(&self, boite: IdBoite, g: Conv, par: Par) -> Lance {
+        let ik = g.ik_autre;
+        let de_la_boite = |s: &&Zeroizing<[u8; 32]>| *cles_boite(s).boite() == boite;
+        let s_conv = self.coffre.get(&ik).filter(de_la_boite).cloned();
+        let coffre = match par {
+            Par::Autre => Coffre::Bloque { ik, s_conv },
+            Par::Purge => Coffre::Terminee { ik, s_conv },
+            Par::Nous => Coffre::Bloquer {
+                ik,
+                s_conv,
+                nom: self.noms.get(&ik).cloned().unwrap_or_default(),
+            },
+        };
+        Lance::Effacer(Box::new(g), Some(coffre), false)
     }
 
     /// Rattrapage fini : messages en attente de plus d'une époque de retard rechiffrés depuis

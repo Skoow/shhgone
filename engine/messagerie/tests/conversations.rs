@@ -13,8 +13,9 @@ use shhdrop_messagerie::conversations::{
 use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
-    CleIdentite, Conversation, Enveloppe, IdentiteCompte, Message, Regle, TAILLE_TRAME, boite_de,
-    cles_boite, creer_conversation, encoder, key_package_compte, rejoindre_conversation,
+    CleIdentite, Conversation, Enveloppe, EnveloppeConv, IdentiteCompte, Message, MessageConv,
+    Regle, TAILLE_TRAME, boite_de, cles_boite, creer_conversation, encoder, encoder_conv,
+    key_package_compte, rejoindre_conversation,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
@@ -2844,6 +2845,81 @@ fn blocage_coffre_pas_ecrit_rejoue_a_l_ouverture() {
     m.ouvrir(A);
     m.finie(A, false);
     assert!(m.apps[A].p4.blocages.is_empty());
+}
+
+fn fin() -> Vec<u8> {
+    let e = EnveloppeConv {
+        id: [9; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: MessageConv::Fin,
+    };
+    encoder_conv(&e).unwrap().to_vec()
+}
+
+/// Message `fin` (identité de l'autre terminée) : conversation effacée, « Conversation terminée »,
+/// jamais « Tu as été bloqué ». Coffre pas écrit ou app arrêtée au milieu : rejoué.
+#[test]
+fn message_de_fin_conversation_terminee_sans_mention() {
+    for cas in ["en direct", "coffre raté", "arrêt au milieu", "au retour"] {
+        let (mut m, _) = Monde::nouveau();
+        m.dire(A, B, "avant");
+        let deja = m.apps[B].recus.len();
+        match cas {
+            "coffre raté" => m.apps[B].coffre_rate = 1,
+            "arrêt au milieu" => m.apps[B].coffre_rate = 2,
+            "au retour" => m.tuer(B),
+            _ => {}
+        }
+        m.demander(A, &fin(), 5);
+        match cas {
+            "coffre raté" => {
+                assert_eq!(m.apps[B].disque.len(), 1);
+                m.ev(B, |_| Evenement::ReseauRevenu);
+            }
+            "arrêt au milieu" => {
+                m.tuer(B);
+                m.apps[B].coffre_rate = 0;
+                m.ouvrir(B);
+            }
+            "au retour" => m.ouvrir(B),
+            _ => {}
+        }
+        let b = &m.apps[B];
+        assert!(b.disque.is_empty() && b.coffre.is_empty(), "{cas}");
+        assert!(b.p4.mentions.is_empty() && b.p4.bloques.is_empty(), "{cas}");
+        assert_eq!((b.p4.terminees.len(), b.recus.len()), (1, deja), "{cas}");
+        assert_eq!(m.ecrire(B, "x", 5), Err(Erreur::ConversationInconnue));
+    }
+}
+
+/// Blocage demandé pendant que le message `fin` attend son tour : le blocage l'emporte.
+#[test]
+fn message_de_fin_pendant_notre_blocage_reste_bloque() {
+    let (mut m, boite) = Monde::nouveau();
+    let abonnes = std::mem::take(&mut m.serveur.abonnes);
+    m.demander(A, &fin(), 5);
+    m.serveur.abonnes = abonnes;
+    let ik = ik(1);
+    let ecrire = Evenement::Ecrire {
+        demande: 900,
+        ik,
+        donnees: Secret::new(enveloppe("x")),
+        minuteur: 5,
+    };
+    m.file.push_back((B, ecrire));
+    let rang = m.serveur.boites[&boite].rang;
+    m.pousser(boite, rang, None);
+    let bloquer = Evenement::Bloquer {
+        demande: 901,
+        ik,
+        nom: String::new(),
+    };
+    m.file.push_back((B, bloquer));
+    m.vider();
+    let b = &m.apps[B];
+    assert!(b.disque.is_empty() && b.p4.terminees.is_empty());
+    assert_eq!(b.p4.bloques, [ik]);
 }
 
 /// Boîte disparue du serveur sans annonce de fermeture (purgée) : conversation effacée,

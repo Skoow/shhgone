@@ -2,7 +2,7 @@
 //! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
 //! réseau, ni écran.
 //!
-//! Neuf sortes nouvelles, dans la même enveloppe que `message.rs`
+//! Dix sortes nouvelles, dans la même enveloppe que `message.rs`
 //! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
 //! connaît pas les lit `Message::Inconnu`, avec le texte de secours `"x"` pour celles qui
 //! s'affichent :
@@ -27,6 +27,7 @@
 //! - `vu_discret` : `"ids":[…]` comme `vu` : le minuteur part, mais l'app ne montre pas « Vu »
 //!   (accusés coupés, D42-168).
 //! - `capture` : aucun champ (l'autre a fait une capture d'écran, D42-169).
+//! - `fin` : aucun champ (l'identité de l'autre a pris fin : la discussion s'efface).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
@@ -141,6 +142,7 @@ pub enum MessageConv {
         ids: Vec<IdMessage>,
     },
     Capture,
+    Fin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,7 +203,8 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::ProtegeEchec { .. }
         | MessageConv::Epingle { .. }
         | MessageConv::Nettoyage
-        | MessageConv::Capture => Ok(()),
+        | MessageConv::Capture
+        | MessageConv::Fin => Ok(()),
         MessageConv::VuDiscret { ids } if (1..=IDS_MAX).contains(&ids.len()) => Ok(()),
         MessageConv::VuDiscret { .. } => invalide(),
     }
@@ -309,6 +312,7 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             ids(w, i)?;
         }
         MessageConv::Capture => k(w, "capture")?,
+        MessageConv::Fin => k(w, "fin")?,
     }
     w.write_all(b"}")
 }
@@ -417,6 +421,7 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         "nettoyage" => MessageConv::Nettoyage,
         "vu_discret" => MessageConv::VuDiscret { ids: liste_ids(o)? },
         "capture" => MessageConv::Capture,
+        "fin" => MessageConv::Fin,
         _ => return Ok(None),
     };
     sans_reste(o)?;
