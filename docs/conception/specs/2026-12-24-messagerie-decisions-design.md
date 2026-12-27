@@ -488,7 +488,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   mise en ligne : les règles d'Apple et de Google sur le signalement des contenus.
 - **Demande reçue en direct** (décision du propriétaire, 27 décembre 2026) : app ouverte, elle arrive en haut, avec accepter, refuser et
   bloquer. Sans réponse au bout de 7 secondes, ou poussée vers le haut, elle rejoint les demandes à côté du titre de Discussions. Une
-  seule à la fois, jamais pendant un appel ni en « Ne pas déranger ». App fermée : notification du téléphone, sans le mot écrit.
+  seule à la fois, jamais pendant un appel ni en « Ne pas déranger ». Touchée, elle s'ouvre sur place (mot entier, membres), sans carte au
+  milieu de l'écran. Réglage « Demandes de contact » dans Notifications : coupé, seul le nombre augmente. App fermée : notification du téléphone, sans le mot écrit.
 - **Groupe : une seule page** (décision du propriétaire, 27 décembre 2026), plus de fiche : toucher son nom ouvre la page.
 - **Temps qui reste** (décision du propriétaire, 27 décembre 2026) : la même pastille à droite, au contour qui se vide, pour un message,
   une épingle, un groupe temporaire et une identité jetable.

@@ -19,11 +19,11 @@ const OPT = {
 };
 Object.assign(OPT, {
   ecriture: ["megaphone-simple", "Qui peut écrire", ["Tout le monde", "Administrateurs"], 0, "Administrateurs : comme un canal. Les autres lisent, réagissent et votent."],
-  vie: ["hourglass-medium", "Durée du groupe", VIES.map((v) => v[0]), 0, "À la fin, le groupe et tout ce qu'il contient s'effacent chez tout le monde. L'anneau autour de son image montre le temps qui reste."],
+  vie: ["hourglass-medium", "Durée du groupe", VIES.map((v) => v[0]), 0, "À la fin, le groupe et tout ce qu'il contient s'effacent chez tout le monde. La pastille à côté de son nom montre le temps qui reste."],
 });
 OPT.son = ["speaker-high", "Son des messages", ["Navette", "Comète", "Satellite", "Aucun"], 0, "Quand vous êtes tous les deux dans la discussion. Jamais si le téléphone est en silencieux, ou si la discussion est en sourdine."];
 const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.nom === "conversation" && enLigne && PRESENCE[x.qui]?.[0] === 1 && !x.muet[x.qui] && !(tard && h)) son(OPT.son[2][i], recu); };
-const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
+const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
 const STRICT = { opt: { trouver: 2, demander: 1, groupes: 0, photo: 0 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true, nomnotif: false } };
@@ -57,8 +57,10 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${av(k)}<i>${ic(i)}</i></div><b>${t}</b><p>${d}</p><button data-a="vrai">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
+// Une seule fois : la même flamme pour un vocal, une photo, une vidéo ou un fichier. Elle brûle après lecture.
+const UNEFOIS = `<i class="unefois">${ic("flame!")}</i>`;
 // Document : envoi classique, « Télécharger » l'enregistre sur le téléphone ; une seule vue, il ne fait que s'ouvrir, puis il s'efface.
-const docu = (n, t, etat, une) => `<div class="docu ${une ? "une" : ""}" data-n="${n}" data-t="${t}"><span class="rondd">${ic(une ? "eye" : "file-pdf")}${une ? "<b>1</b>" : ""}</span><span><b>${n}</b><br><em>${t}${une ? " · Une seule vue" : ""}</em></span></div>${etat !== "demande" ? "" : une ? `<button class="dansb" data-a="telecharge">Ouvrir</button>` : `<button class="dansb" data-a="telecharge">${ic("download-simple")}Télécharger</button>`}`;
+const docu = (n, t, etat, une) => `<div class="docu ${une ? "une" : ""}" data-n="${n}" data-t="${t}"><span class="rondd">${ic("file-pdf")}${une ? UNEFOIS : ""}</span><span><b>${n}</b><br><em>${t}${une ? " · Une seule vue" : ""}</em></span></div>${etat !== "demande" ? "" : une ? `<button class="dansb" data-a="telecharge">Ouvrir</button>` : `<button class="dansb" data-a="telecharge">${ic("download-simple")}Télécharger</button>`}`;
 const sondage = (q, l, multi, fin = "", cache) => `<div class="sond ${cache ? "cache" : ""}" data-multi="${multi ? 1 : ""}"><b>${q}</b>${l.map(([o, n, m]) => `<button data-a="vote" data-n="${n}" aria-pressed="${!!m}"><span>${o}</span><em></em></button>`).join("")}${fin ? `<small>${fin}${cache ? ", résultats à ce moment-là" : ""}</small>` : ""}</div>`;
 const compteS = (s) => { const b = $$("button", s), v = b.map((x) => +x.dataset.n + (x.getAttribute("aria-pressed") === "true")), t = Math.max(1, ...v); b.forEach((x, i) => { x.style.setProperty("--p", v[i] / t); $("em", x).textContent = v[i] || ""; }); };
 
@@ -128,7 +130,7 @@ Object.assign(ECRANS, {
   guide: (x) => { const p = x.pas || 0, [d, t, s] = GUIDE[p]; return `<div class="ecran guidee"><button class="passer" data-a="guidefin">Passer</button><div class="scene3">${d}</div><h1>${t}</h1><p>${s}</p><div class="pas3">${GUIDE.map((_, i) => `<span ${i === p ? 'class="ici3"' : ""}></span>`).join("")}</div>${gros(p < 2 ? "Continuer" : "C'est parti", "guidesuite")}</div>`; },
   bloques: () => page("Bloqués", BLOQUES.length ? `<div class="idl blq">${BLOQUES.map(([k, d]) => `<div class="idr"><span class="li">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span><span>Bloqué le ${d}</span></span></span><button class="idd" data-a="debloque" data-k="${k}">Débloquer</button></div>`).join("")}</div>` : `<p class="vide">Personne</p>`, "confid"),
   confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("trouver"), rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Présence, dans les deux sens", rSw("enligne"), rSw("ecrit"), rSw("vu")) + `<p class="sousgr">Si tu caches les tiens, tu ne vois plus ceux des autres.</p>` + section("Mon profil", rOpt("photo")) + section("Ma position en direct", [...directs].some(([, d]) => d & 1) ? [...directs.keys()].filter((k) => directs.get(k) & 1).map((k) => `<button role="switch" aria-checked="true" data-a="direct" data-q="${k}">${ic("map-pin")}<span>${NOMS[k]}</span><i class="int"></i></button>`).join("") : `<button disabled>${ic("map-pin")}<span>Personne ne la voit</span></button>`) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
-  notifs: () => page("Notifications", section("Ce qui s'affiche", rSw("nomnotif")) + `<p class="sousgr">Jamais le message. Elle disparaît dès qu'il est vu ou effacé.</p>` + section("Sons et vibrations", rOpt("son"), rSw("vibre"), rOpt("horaires"))),
+  notifs: () => page("Notifications", section("Ce qui s'affiche", rSw("nomnotif"), rSw("demnotif")) + `<p class="sousgr">Jamais le message. Elle disparaît dès qu'il est vu ou effacé. Sans les demandes de contact, seul leur nombre augmente, en haut des discussions.</p>` + section("Sons et vibrations", rOpt("son"), rSw("vibre"), rOpt("horaires"))),
   verrou: () => page("Verrou de l'app", section("Quand redemander Face ID", rOpt("delai")) + `<p class="sousgr">Si Face ID échoue, le code de ton téléphone ouvre l'app.</p>` + section("Discussions", rOpt("verdisc"), codePrive ? rg("eye-slash", "Code des discussions cachées", "Changer", "codeprive") : "")),
   compte: () => page("Compte", section("Me trouver", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom")) + section("Si je perds mon téléphone", rg("key", "Clé de récupération", "", "cle")) + section("En cas de danger", rg("trash", "Tout effacer", "", "toutsur", "d"), rSw("volume")) + `<h3 class="titreg">Partir${PI}</h3><p class="aide sousgr" hidden>Sans aucune ouverture pendant 14 mois, le compte est supprimé. Chaque ouverture repart de zéro.</p>` + gr(rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
   groupe: (x) => { const g = GROUPES[x.qui], adm = g.a.includes("moi"); OPT.ecriture[3] = +!!g.canal; OPT.vie[3] = g.vie || 0; return page("Groupe", `<div class="carte">${av(x.qui)}<label>${adm ? `<input data-s="nomgroupe" value="${esc(NOMS[x.qui])}" aria-label="Nom du groupe" maxlength="40">${ic("pencil-simple")}` : `<b>${esc(NOMS[x.qui])}</b>`}</label>${g.fin ? `<p>S'efface dans ${tempsGr(g)}</p>` : ""}</div>
@@ -170,7 +172,7 @@ const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>
 // La bulle passe de son ancienne taille à la nouvelle ; ce qui suit se déplace avec elle.
 const grandit = (p, change) => { const w = p.offsetWidth, h = p.offsetHeight; change(); if (!fige() && (p.offsetHeight !== h || p.offsetWidth !== w)) p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], { duration: T3, easing: VITE }); };
 const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("beforebegin", html));
-const unique = (q) => `<div class="unique">${ic(q === "voc" ? "ear" : "eye")}<i>1</i><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
+const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}${UNEFOIS}<span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
 const capture = (t) => sys(ic("crop") + t, "", "capt");
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
@@ -292,7 +294,7 @@ const ACT = {
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
   bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
   // fichiers
-  image(x) { x.photo = ""; x.prise = null; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois"><span class="oeil1">${ic("eye")}<b>1</b></span>Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+  image(x) { x.photo = ""; x.prise = null; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${ic("flame!")}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   photoune(x) { const h = marque(x); x.ferme(); x.ajoute(UNIQUE + h, h && "pris"); },
   // Écoute unique : la bulle joue une fois, puis s'efface.
   // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : effacé chez les deux.
@@ -307,7 +309,7 @@ const ACT = {
   declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
   // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
   prise(x) { x.photo = ""; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false;
-    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="Photo prise à l'instant"></div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant<b>${x.prise}</b></p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois"><span class="oeil1">${ic("eye")}<b>1</b></span>Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="Photo prise à l'instant"></div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant<b>${x.prise}</b></p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${ic("flame!")}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
@@ -360,13 +362,13 @@ const ACT = {
     $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`;
     x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c && !injoignable(k)) { c.classList.remove("sonne"); $("small", c).textContent = ""; son("Arrivée", true); } }, 2600); },
   envoiephoto(x) { if (x.long) { x.long = false; return; } const h = marque(x); x.ferme(); x.ajoute(laPhoto(x) + h, h ? "photo pris" : "photo"); },
-  envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2><div class="choixdoc">${docu("Programme.pdf", "820 Ko")}</div><div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois"><span class="oeil1">${ic("eye")}<b>1</b></span>Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
+  envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2><div class="choixdoc">${docu("Programme.pdf", "820 Ko")}</div><div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois">${ic("flame!")}Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
   docpart(x, b) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko", "", b.dataset.une)); },
   // Le pourcentage est dans le rond, à la place de l'icône ; à la fin, le rond montre le résultat.
   telecharge(x, b) {
     const m = b.closest(".b"), d = $(".docu", m), r = $(".rondd", d), une = d.matches(".une"), t0 = performance.now(); b.outerHTML = `<button class="dansb" data-a="arretedoc">Annuler</button>`; d.classList.add("charge");
     const bt = $("[data-a=arretedoc]", m), tic = (t) => { if (!d.isConnected) return; const p = Math.max(0, Math.min(1, (t - t0) / 1800)); d.style.setProperty("--p", p); r.innerHTML = `<small>${Math.round(p * 100)}<i>%</i></small>`; if (p < 1) return requestAnimationFrame(tic);
-      d.classList.remove("charge"); r.innerHTML = ic(une ? "eye" : "check"); bt.dataset.a = "ouvredoc"; bt.textContent = "Ouvrir"; if (une) return ACT.ouvredoc(x, bt); d.classList.add("surtel"); $("em", d).textContent = "Enregistré sur ton téléphone"; };
+      d.classList.remove("charge"); r.innerHTML = ic(une ? "file-pdf" : "check"); bt.dataset.a = "ouvredoc"; bt.textContent = "Ouvrir"; if (une) return ACT.ouvredoc(x, bt); d.classList.add("surtel"); $("em", d).textContent = "Enregistré sur ton téléphone"; };
     requestAnimationFrame(tic);
   },
   arretedoc(x, b) { const d = $(".docu", b.closest(".b")); b.outerHTML = ""; d.outerHTML = docu(d.dataset.n, d.dataset.t, "demande", d.matches(".une")); },
@@ -516,9 +518,9 @@ const popAppel = (x) => { const nom = SW.nomnotif[2]; $(".popa", x.el)?.remove()
 // Une demande reçue en direct : la même ligne que dans la liste, posée en haut. Sans réponse, elle rejoint les demandes, à côté du titre.
 // Une seule à la fois, et jamais pendant un appel : les suivantes vont droit dans la pile.
 function arriveDemande(x, d) {
-  if (demandes.some((y) => y[0] === d[0])) return; demandes = [d, ...demandes]; x.compte(); if (x.debut || $(".demd", x.el)) return;
+  if (demandes.some((y) => y[0] === d[0])) return; demandes = [d, ...demandes]; x.compte(); if (!SW.demnotif[2] || x.debut || $(".demd", x.el)) return;
   x.el.insertAdjacentHTML("beforeend", ligneDem(d, "demd")); const e = $(".demd", x.el); let t;
-  const veille = () => { clearTimeout(t); t = setTimeout(() => { if (!e.isConnected || e.matches(".oui,.non")) return; $(".carre", x.el) ? veille() : x.rangeDem(); }, 7000); }; veille();
+  const veille = () => { clearTimeout(t); t = setTimeout(() => { if (!e.isConnected || e.matches(".oui,.non")) return; e.matches(".grand") ? veille() : x.rangeDem(); }, 7000); }; veille();
 }
 const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic("phone-x!")}Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
 function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }

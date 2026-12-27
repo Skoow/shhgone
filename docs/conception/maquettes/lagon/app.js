@@ -56,7 +56,7 @@ const rangees = [
   ["famille", "Famille", 0, "<span>Papa : on mange à 20 h</span>", "17:48", 2],
   ["lac", "Week-end au lac", 0, "<span>Noé : je prends la tente</span>", "17:31", 0],
   ["max", "Max", 1, `${coche("lu")}<span>Le dossier est parti</span>`, "16:20", 0],
-  ["awa", "Awa", 0, `${ic("eye")}<span>Photo à vue unique</span>`, "Hier", 1],
+  ["awa", "Awa", 0, `${ic("camera")}<span>Photo à vue unique</span>`, "Hier", 1],
   ["club", "Club photo", 0, "<span>Sarah : sortie samedi à 9 h</span>", "Hier", 1],
   ["noe", "Noé", 0, `${coche("recu")}<span>On se voit demain ?</span>`, "Hier", 0],
   ["sarah", "Sarah", 1, `${coche("envoye")}<span>Je t'envoie l'adresse</span>`, "Dim.", "sab"],
@@ -100,7 +100,7 @@ const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
 
 const pileDem = () => `<span class="piled">${demandes.slice(0, 3).map((d) => av(d[0])).join("")}</span>`;
 // Une demande : accepter, refuser, bloquer. La même ligne dans la liste et quand elle arrive en direct.
-const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="carre" data-k="${k}">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? "" : `<button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button>`}<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`;
+const ligneDem = ([k, n, mot, fois], c = "") => `<div class="dem ${c}" data-k="${k}"><button class="p" data-a="voirdem">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois > 1 ? "" : `<button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button>`}<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`;
 const choixDuree = (x) => `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Comment ça marche">i</button></p><div class="seg" style="--k:${x.durees[x.qui] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (x.durees[x.qui] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`;
 const communs = (q) => Object.keys(GROUPES).filter((k) => GROUPES[k].m.includes(q) && !demandes.some((d) => d[0] === k));
 let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 3]];
@@ -336,17 +336,13 @@ class App {
       vaepingle: () => this.montre(this.pin()),
       infos: () => { const x = this.cible, lu = $(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0]; this.feuille(`<h2>Infos</h2><dl class="infos"><dt>Envoyé</dt><dd>${h}</dd>${lu ? `<dt>Vu</dt><dd>${h}</dd>` : ""}<dt>Effacement</dt><dd>${x.dataset.r ? "1 h après lecture" : "Après 7 jours si le message n'est pas ouvert"}</dd>${x.matches(".parautre") ? `<dt>Épinglé</dt><dd>Par ${NOMS[this.qui]}, 24 h</dd>` : ""}</dl>`); },
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; const i = $(".champ textarea", this.el); i.value = $(".peau", x).firstChild.textContent; this.bouton(); i.focus({ preventScroll: true }); },
-      carre: () => { const k = b.dataset.k, d = demandes.find((x) => x[0] === k), g = GROUPES[k]; this.el.insertAdjacentHTML("beforeend", `<div class="voile haut"></div><div class="carre verre" role="dialog" aria-label="${d[1]}">${av(k)}<h2>${d[1]}</h2><small>${g ? `${g.m.length} membres` : `@${k}`}</small>${JETABLES.has(k) ? JET : ""}${g ? `<div class="gens">${g.m.map((m) => `<span class="g">${av(m)}${NOMS[m]}${m === d[4] ? "<small>te propose</small>" : ""}</span>`).join("")}</div>` : `<p class="citem">${d[2]}</p><p class="garde">${ic("shield-check")}Ne donne ni argent ni code</p>`}<div class="deux"><button class="p" data-a="carreoui" data-k="${k}">Accepter</button><button data-a="carrenon" data-k="${k}">Refuser</button></div><button class="ligne d" data-k="${k}" data-a="bloque">${g ? "Ne plus être invité ici" : "Bloquer"}</button></div>`); const c = $(".carre", this.el); Verre(c); this.sortDe(c, b.closest(".dem")); },
-      carreoui: () => this.reponse(b.dataset.k, true), carrenon: () => this.reponse(b.dataset.k, false),
-      bloque: () => { const k = b.dataset.k; if (!GROUPES[k]) BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); this.reponse(k, false); },
+      // Touchée, la demande s'ouvre sur place : le mot entier, ou les membres du groupe. Rien ne couvre l'écran.
+      voirdem: () => { const l = b.closest(".dem"), k = l.dataset.k, d = demandes.find((x) => x[0] === k), g = GROUPES[k], h = l.offsetHeight, on = l.classList.toggle("grand"); $(".detaild", l)?.remove(); if (on) l.insertAdjacentHTML("beforeend", `<div class="detaild">${g ? `<div class="gens">${g.m.map((m) => `<span class="g">${av(m)}${NOMS[m]}${m === d[4] ? "<small>te propose</small>" : ""}</span>`).join("")}</div>` : `<p>${d[2]}</p><p class="garde">${ic("shield-check")}${JETABLES.has(k) ? "Identité jetable. " : ""}Ne donne ni argent ni code</p>`}</div>`); if (!fige()) l.animate([{ height: h + "px" }, { height: l.offsetHeight + "px" }], { duration: T3, easing: VITE }); },
+      bloque: () => { const k = b.dataset.k; if (!GROUPES[k]) BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); this.repondDemande(b, false); },
       unique: () => vision(this, `<img src="${paysage}" alt="${b.dataset.video ? "Vidéo" : "Photo"} à vue unique">${marqueGrand(b.closest(".b"))}${b.dataset.video ? `<div class="film"><i></i></div>` : ""}`, b.closest(".b"), "Effacée en fermant"),
     })[a]?.();
     ACT[a]?.(this, b);
   }
-  // Le carré sort de la ligne touchée, et y retourne.
-  sortDe(c, l) { const r = l.getBoundingClientRect(), q = c.getBoundingClientRect(), k = this.el.offsetWidth / this.el.getBoundingClientRect().width; c.dataset.de = `translate(-50%,-50%) translateY(${(r.top + r.height / 2 - q.top - q.height / 2) * k}px) scale(.94,${Math.min(1, r.height / q.height)})`; if (!fige()) c.animate([{ transform: c.dataset.de, opacity: .2 }, { transform: "translate(-50%,-50%)", opacity: 1 }], { duration: T3, easing: VITE }); }
-  fermeCarre() { const c = $(".carre", this.el); $(".voile.haut", this.el)?.remove(); if (!c) return; c.className = "carre part verre"; c.animate([{ transform: "translate(-50%,-50%)", opacity: 1 }, { transform: c.dataset.de, opacity: 0 }], { duration: T2, easing: FILE }).onfinish = () => c.remove(); }
-  reponse(k, oui) { this.fermeCarre(); this.repondDemande($(`.dem[data-k="${k}"] .rond`, this.el), oui); }
   repondDemande(b, oui) {
     const l = b.closest(".dem"), k = l.dataset.k, n = demandes.find((d) => d[0] === k)[1]; demandes = demandes.filter((d) => d[0] !== k);
     l.classList.add(oui ? "oui" : "non"); l.style.height = l.offsetHeight + "px"; this.plus(() => { l.style.height = 0; l.style.opacity = 0; }, oui ? 380 : 60); this.plus(() => { l.remove(); if (!demandes.length) this.ferme(); }, oui ? 680 : 360);

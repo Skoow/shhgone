@@ -52,7 +52,7 @@ function tireFeuille(x, e0) {
 // Glisser depuis le bord gauche revient en arrière : l'écran d'avant est dessous. Rien n'est quitté tant que le geste n'est pas allé au bout.
 function tireRetour(x, e0) {
   const b = $(".ecran [data-va][data-r]", x.el), hote = x.el.parentNode, z = x.el.getBoundingClientRect(), k = x.el.offsetWidth / z.width, W = x.el.offsetWidth, a = allure();
-  let g = x.bord, non; if (!g && (!b || (e0.clientX - z.left) * k > 22 || $(".feuille,.menu,.vision,.carre,.prisevue", x.el))) return false;
+  let g = x.bord, non; if (!g && (!b || (e0.clientX - z.left) * k > 22 || $(".feuille,.menu,.vision,.prisevue", x.el))) return false;
   let p0 = 0, p = 0, x0 = e0.clientX; const pose = (n) => hote.style.setProperty("--gp", p = n);
   if (g) { p0 = +getComputedStyle(hote).getPropertyValue("--gp"); g.anim.onfinish = null; g.anim.cancel(); pose(p0); }
   a.note(e0.timeStamp, e0.clientX * k);
