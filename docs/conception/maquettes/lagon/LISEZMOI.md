@@ -178,14 +178,16 @@ d'exemple.
 - 24 décembre (décision du propriétaire) : photo « Prise à l'instant », marque verte sous l'image, dans la bulle (Club photo).
 - 27 décembre (demandes du propriétaire, après trois dispositions puis cinq gestes comparés) : « Mes identités » en cartes compactes, sans
   bouton visible. Sous le nom : le nom de compte, puis le type ou le temps restant. Sur la ligne du nom, le logo du mode (en ligne, hors
-  ligne, ne pas déranger) ; touché, ou quand le mode change, une petite info-bulle le nomme. Glisser la carte de droite à gauche (ou appui
+  ligne, ne pas déranger) ; touché, une petite info-bulle le nomme. Glisser la carte de droite à gauche (ou appui
   long) découvre « Hors ligne » et « Supprimer » ; le profil principal n'a que « Ne pas déranger ». À la première ouverture, une carte bouge un peu pour montrer
   le geste. 2 fixes et 1 jetable (D42-181) ; les boutons de création ne s'affichent que s'il reste une place.
+- 27 décembre (demande du propriétaire : tout homogène) : un seul geste de glisser. Une discussion se glisse comme une identité, de droite
+  à gauche, et découvre « Archiver » et « Supprimer » ; elle ne part plus d'un seul grand glissement.
 - 27 décembre (question du propriétaire : montrer « jetable », le temps et les non-lus sans charger) : un seul signe, le
   trait plein de base collé à la photo (celui des groupes temporaires), à la place de l'étiquette au sablier, qui se confondait avec le
   temps des messages. Chez moi, il se vide, la pastille reste dessus et le temps est écrit en grand à droite de la carte. Chez l'autre, il reste entier : la
   date de fin n'est jamais dite ; toucher le logo dit « Identité jetable » dans une info-bulle, la même partout (liste,
-  recherche, demande, conversation) ; le mot est écrit dans la demande ouverte et dans la fiche. Un petit logo est posé sur la photo, de la couleur
+  recherche, demande) : elle ne couvre rien, les lignes s'écartent s'il le faut ; dans la conversation, la photo ouvre la fiche, qui le dit ; le mot est écrit dans la demande ouverte et dans la fiche. Un petit logo est posé sur la photo, de la couleur
   du trait ; les deux passent au rouge vers la fin, chez moi seulement. L'en-tête garde la présence. Même dessin que le groupe (`anneau`).
 - 24 décembre (décisions du propriétaire) : la première identité n'a pas « hors ligne » mais « Ne pas déranger » (1 heure, 8 heures, ou
   jusqu'à l'arrêt) : les messages arrivent sans bruit, les alertes graves passent. Plus de blocage d'un jour après la suppression

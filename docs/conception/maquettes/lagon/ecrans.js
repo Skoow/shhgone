@@ -77,20 +77,35 @@ const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin.
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur)) : ""}${nb ? `<b class="nb">${nb}</b>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
 const idsous = (d) => d.fin ? "Jetable" : d.e;
-// Le temps qui reste, à droite, au milieu de la carte.
+// Le temps qui reste, sur son propre fond, au bout de la carte.
 const idtemps = (d) => { if (!d.fin) return ""; const [n, u] = idreste(d).split(" "); return `<span class="idt ${d.fin - Date.now() < d.dur * .15 ? "bout" : ""}"><b>${n}</b>${u === "h" ? "heure" : "jour"}${+n > 1 ? "s" : ""}</span>`; };
-// Le mode, sur la ligne du nom : un logo seul ; une info-bulle le nomme quand on le touche ou quand il change.
+// Le mode, sur la ligne du nom : un logo seul ; une info-bulle le nomme quand on le touche.
 const idmode = (i) => { const [c, t, g] = !IDS[i].hl ? ["", "En ligne", "<u></u>"] : i ? ["off", "Hors ligne", ic("wifi-slash")] : ["calme", "Ne pas déranger", ic("moon")]; return `<button class="mode ${c}" data-a="idmode" aria-label="${t}">${g}</button>`; };
 const idacte = (i) => { const [g, t] = IDS[i].hl ? (i ? ["broadcast", "En ligne"] : ["bell", "Arrêter"]) : i ? ["wifi-slash", "Hors ligne"] : ["moon", "Ne pas déranger"]; return `${ic(g)}<span>${t}</span>`; };
-// Glisser une carte de droite à gauche, ou appuyer longtemps, découvre ses actions ; une seule carte ouverte à la fois.
-const idouvre = (g, on) => { for (const o of $$(".idg", g.parentNode)) o.classList.toggle("ouverte", o === g && on); };
-function glisseId(x, e0) {
-  const g = e0.target.closest(".idg"); if (!g || e0.target.closest(".ida")) return;
-  const p = g.firstElementChild, W = p.scrollWidth - g.offsetWidth, k = x.el.offsetWidth / x.el.getBoundingClientRect().width, d0 = g.classList.contains("ouverte") ? -W : 0; let d = d0, bouge = false;
-  const long = setTimeout(() => { bouge = true; d = -W; idouvre(g, true); }, 420);
-  const m = (e) => { const dx = (e.clientX - e0.clientX) * k; if (!bouge && Math.abs(dx) < 9) return; clearTimeout(long); bouge = true; d = Math.max(-W - 12, Math.min(0, d0 + dx)); p.style.transition = "none"; p.style.translate = `${d}px 0`; };
-  const fin = () => { clearTimeout(long); for (const n of ["pointermove", "pointerup", "pointercancel"]) removeEventListener(n, n === "pointermove" ? m : fin); p.style.cssText = ""; if (!bouge) return; x.glissee = true; setTimeout(() => (x.glissee = false)); idouvre(g, d < (d0 ? -W * .7 : -W * .3)); };
+// Glisser de droite à gauche découvre les actions, puis on touche : le même geste pour une identité et pour une discussion.
+// Une seule ligne ouverte à la fois ; une discussion refermée quitte son enveloppe.
+const idouvre = (g, on) => { for (const o of $$(".idg", g.parentNode)) { const ici = o === g && on; o.classList.toggle("ouverte", ici); if (!ici && o.matches(".disc")) setTimeout(() => { if (o.isConnected && !o.matches(".ouverte")) o.replaceWith($(".li", o)); }, T3); } };
+function glisse(x, e0, g, long) {
+  if (e0.target.closest(".ida")) return;
+  const k = x.el.offsetWidth / x.el.getBoundingClientRect().width; let p, W, d0, d, y;
+  const tient = long && setTimeout(() => { x.glissee = true; idouvre(g(), true); fini(); }, 420);
+  const m = (e) => {
+    const dx = (e.clientX - e0.clientX) * k; if (!p && (Math.abs(dx) < 9 || Math.abs(e.clientY - e0.clientY) * k > Math.abs(dx))) return; clearTimeout(tient); clearTimeout(x.appui);
+    if (!p) { y = g(); p = y.firstElementChild; W = p.scrollWidth - y.offsetWidth; d0 = y.matches(".ouverte") ? -W : 0; }
+    d = Math.max(-W - 12, Math.min(0, d0 + dx)); p.style.transition = "none"; p.style.translate = `${d}px 0`;
+  };
+  const fini = () => { clearTimeout(tient); removeEventListener("pointermove", m); for (const n of ["pointerup", "pointercancel"]) removeEventListener(n, fin); };
+  const fin = () => { fini(); if (!p) return; p.offsetWidth; p.style.cssText = ""; x.glissee = true; setTimeout(() => (x.glissee = false)); idouvre(y, d < (d0 ? -W * .7 : -W * .3)); };
   addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
+}
+const glisseId = (x, e) => { const g = e.target.closest(".idg"); if (g) glisse(x, e, () => g, true); };
+function glisseLigne(x, l, e) {
+  glisse(x, e, () => {
+    if (l.closest(".idg")) return l.closest(".idg");
+    const g = document.createElement("div"), k = l.dataset.q, rendu = archives.has(k); g.className = "idg disc";
+    g.innerHTML = `<div class="idp"><div class="ida"><button data-a="archive" data-k="${k}">${ic(rendu ? "arrow-u-up-left" : "archive")}<span>${rendu ? "Désarchiver" : "Archiver"}</span></button><button class="d" data-a="supdisc" data-k="${k}">${ic("trash")}<span>Supprimer</span></button></div></div>`;
+    l.before(g); g.firstElementChild.prepend(l); return g;
+  });
 }
 // On ne propose de créer que s'il reste une place.
 const idplace = () => { const j = IDS.filter((d) => d.fin).length, l = [j < JET_MAX && `<button data-a="idneuve" data-j="1">Nouvelle jetable</button>`, IDS.length - j < FIXES_MAX && `<button class="p" data-a="idneuve">Nouvelle fixe</button>`].filter(Boolean); return l.length ? `<div class="deux" style="grid-template-columns:repeat(${l.length},1fr)">${l.join("")}</div>` : ""; };
@@ -296,28 +311,35 @@ const ACT = {
   // La traduction est automatique et la bulle le dit. Toucher « Traduit » montre les originaux de toute la conversation ; retoucher y revient.
   traduit(x) { const f = $(".fil", x.el); glisseVers(() => $$(":scope>*", f), () => f.classList.toggle("vo")); },
   debloque(x, b) { x.fait(b, "", () => { b.closest(".idr").classList.add("sort"); setTimeout(() => { BLOQUES.splice(BLOQUES.findIndex((l) => l[0] === b.dataset.k), 1); relit(x); }, 300); }); },
-  identites(x) { x.feuille(`<h2>Mes identités${PI}</h2><p class="aide" hidden>Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Les autres ne peuvent pas voir que deux identités sont la même personne. Toutes tiennent au même compte : même passkey, même clé de récupération. ${FIXES_MAX} identités fixes au plus (perso et pro, par exemple) et ${JET_MAX} jetable à la fois (une soirée, une vente). Hors ligne : ni message, ni appel, ni notification pour cette identité. La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger ».</p><div class="idl ids">${IDS.map((d, i) => `<div class="idg"><div class="idp"><div class="idr ${d.hl && i ? "hl" : ""}" aria-current="${i === idc}"><button class="toucher" data-a="idchoix" data-i="${i}" aria-label="${esc(d.n)}"></button><div class="li">${idav(i, 1, i !== idc && d.nb)}<div class="m"><div class="idn"><b>${esc(d.n)}</b>${idmode(i)}</div><span>@${d.p}</span><span>${idsous(d)}</span></div>${idtemps(d)}</div></div><div class="ida"><button data-a="idhors" data-i="${i}">${idacte(i)}</button>${i ? `<button class="d" data-a="idjette" data-i="${i}">${ic("trash")}<span>Supprimer</span></button>` : ""}</div></div></div>`).join("")}</div>${idplace()}`);
+  identites(x) { x.feuille(`<h2>Mes identités${PI}</h2><p class="aide" hidden>Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Les autres ne peuvent pas voir que deux identités sont la même personne. Toutes tiennent au même compte : même passkey, même clé de récupération. ${FIXES_MAX} identités fixes au plus (perso et pro, par exemple) et ${JET_MAX} jetable à la fois (une soirée, une vente). Hors ligne : ni message, ni appel, ni notification pour cette identité. La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger ».</p><div class="idl ids">${IDS.map((d, i) => `<div class="idg"><div class="idp"><div class="idr ${d.hl && i ? "hl" : ""}" aria-current="${i === idc}"><button class="toucher" data-a="idchoix" data-i="${i}" aria-label="${esc(d.n)}"></button><div class="li ${d.fin ? "avect" : ""}">${idav(i, 1, i !== idc && d.nb)}<div class="m"><div class="idn"><b>${esc(d.n)}</b>${idmode(i)}</div><span>@${d.p}</span><span>${idsous(d)}</span></div>${idtemps(d)}</div></div><div class="ida"><button data-a="idhors" data-i="${i}">${idacte(i)}</button>${i ? `<button class="d" data-a="idjette" data-i="${i}">${ic("trash")}<span>Supprimer</span></button>` : ""}</div></div></div>`).join("")}</div>${idplace()}`);
     const l = $(".ids", x.el); l.addEventListener("pointerdown", (e) => glisseId(x, e)); l.addEventListener("contextmenu", (e) => e.preventDefault()); l.addEventListener("focusin", (e) => { const a = e.target.closest(".ida"); if (a) idouvre(a.closest(".idg"), true); });
     if (!x.idvu && IDS.length > 1) { x.idvu = true; l.children[1].classList.add("montre"); }
   },
-  // Un logo touché dit son nom dans une petite bulle, la même partout ; retoucher la ferme.
+  // Un logo touché dit son nom dans une petite bulle, la même partout ; retoucher la ferme. Elle ne couvre rien : s'il n'y a pas
+  // la place entre deux lignes, elles s'écartent. Logo du mode : au-dessus de la ligne ; logo jetable : en dessous.
   infobulle(x, b) {
-    const v = $(".bulleid", x.el), meme = v && v.de === b; v?.remove(); if (meme) return;
-    const L = x.el.offsetWidth, z = x.el.getBoundingClientRect(), k = L / z.width, r = b.getBoundingClientRect(), n = document.createElement("span"), c = (r.left + r.width / 2 - z.left) * k, haut = (r.top - z.top) * k;
-    n.className = "bulleid"; n.setAttribute("role", "status"); n.textContent = b.getAttribute("aria-label"); n.de = b; x.el.append(n);
-    const l = n.offsetWidth, g = Math.max(10, Math.min(L - l - 10, c - l / 2)), dessous = haut < 60 || b.matches(".jl"); n.classList.toggle("dessous", dessous);
-    n.style.left = g + "px"; n.style.top = (dessous ? (r.bottom - z.top) * k + 9 : haut - n.offsetHeight - 9) + "px"; n.style.setProperty("--f", c - g + "px"); setTimeout(() => n.remove(), 2400);
+    const meme = x.bulle === b; x.finbulle?.(); if (meme) return;
+    const g = b.closest(".idg") || b.closest(".dem") || b.closest(".li"); if (!g) return;
+    const haut = !b.matches(".jl"), cote = haut ? "marginTop" : "marginBottom", z = x.el.getBoundingClientRect(), k = x.el.offsetWidth / z.width, n = document.createElement("span");
+    n.className = "bulleid" + (haut ? "" : " dessous"); n.setAttribute("role", "status"); n.textContent = b.getAttribute("aria-label"); x.el.append(n);
+    let v = g, bord; do { let f = v; while ((f = haut ? f.previousElementSibling : f.nextElementSibling) && !f.offsetHeight); if (f) bord = f.getBoundingClientRect()[haut ? "bottom" : "top"]; else v = v.parentNode; } while (bord === undefined && !v.matches(".feuille,.defile")); bord ??= v.getBoundingClientRect()[haut ? "top" : "bottom"];
+    const r0 = g.getBoundingClientRect(), H = n.offsetHeight + 14, manque = Math.max(0, H - (haut ? r0.top - bord : bord - r0.bottom) * k), base = parseFloat(getComputedStyle(g)[cote]);
+    // Mesure à la place finale, puis écarte en douceur.
+    g.style.transition = "none"; g.style[cote] = base + manque + "px"; const r = g.getBoundingClientRect(), c = b.getBoundingClientRect(); g.style[cote] = base + "px"; g.offsetHeight; g.style.transition = `margin ${T2}ms ${VITE}`; g.style[cote] = base + manque + "px";
+    const X = (c.left + c.width / 2 - z.left) * k, l = n.offsetWidth, G = Math.max(24, Math.min(x.el.offsetWidth - l - 24, X - l / 2));
+    n.style.left = G + "px"; n.style.top = (haut ? (r.top - z.top) * k - n.offsetHeight - 7 : (r.bottom - z.top) * k + 7) + "px"; n.style.setProperty("--f", X - G + "px"); x.bulle = b;
+    const t = setTimeout(() => x.finbulle?.(), 2500); x.finbulle = () => { clearTimeout(t); n.remove(); g.style[cote] = ""; x.bulle = x.finbulle = null; };
   },
   idmode(x, b) { ACT.infobulle(x, b); },
   // La première identité ne se met pas hors ligne : « Ne pas déranger », pour une durée, et les alertes graves passent.
   idhors(x, b) {
     if (b.dataset.i === "0" && !IDS[0].hl) return x.feuille(`<h2>Ne pas déranger</h2><p class="aide">Tes messages arrivent sans bruit ni notification. Les alertes graves passent toujours : appel à l'aide, Famille, sécurité du compte.</p>${["1 heure", "8 heures", "Jusqu'à ce que je l'arrête"].map((t) => `<button class="ligne" data-a="idcalme" data-t="${t}"><span>${t}</span></button>`).join("")}`);
-    const i = +b.dataset.i, d = IDS[i], g = b.closest(".idg"); d.hl = !d.hl; $(".idr", g).classList.toggle("hl", d.hl && !!i); b.innerHTML = idacte(i); $(".mode", g).outerHTML = idmode(i); idouvre(g, false); ACT.idmode(x, $(".mode", g)); if (d.hl) x.dit("Les messages t'attendent 7 jours, puis sont perdus"); },
+    const i = +b.dataset.i, d = IDS[i], g = b.closest(".idg"); d.hl = !d.hl; $(".idr", g).classList.toggle("hl", d.hl && !!i); b.innerHTML = idacte(i); $(".mode", g).outerHTML = idmode(i); idouvre(g, false); if (d.hl) x.dit("Les messages t'attendent 7 jours, puis sont perdus"); },
   prisinfo(x, b) { const q = b.dataset.q; x.feuille(`<h2>Prise à l'instant</h2><p class="aide">${q === "moi" ? "Tu as" : NOMS[q] + " a"} pris cette photo avec l'appareil photo de Shhgone, ${b.dataset.j} à ${$("b", b).textContent}. Elle ne vient pas de la galerie et n'a pas été retouchée. La marque est affichée par l'app, hors de l'image : une image ne peut pas l'imiter. Elle dit « prise avec l'appareil, à cette heure », pas « la scène est vraie ».</p>`); },
-  idcalme(x, b) { IDS[0].hl = b.dataset.t; ACT.identites(x); ACT.idmode(x, $(".ids .mode", x.el)); },
+  idcalme(x, b) { IDS[0].hl = b.dataset.t; ACT.identites(x); },
   idjette(x, b) { x.sur("Supprimer cette identité ?", "Ses discussions et son nom de compte sont effacés, chez toi et sur le serveur.", "Supprimer", "idjetteoui", "identites"); x.jette = +b.dataset.i; },
   idjetteoui(x) { IDS.splice(x.jette, 1); idc = 0; x.ferme(); relit(x, true); x.dit("Identité supprimée"); },
-  idchoix(x, b) { const g = b.closest(".idg"); if (g.classList.contains("ouverte")) return idouvre(g, false); const autre = idc !== +b.dataset.i; idc = +b.dataset.i; IDS[idc].nb = 0; x.ferme(); relit(x, autre); },
+  idchoix(x, b) { const autre = idc !== +b.dataset.i; idc = +b.dataset.i; IDS[idc].nb = 0; x.ferme(); relit(x, autre); },
   idneuve(x, b) { const j = b.dataset.j; x.feuille(`<h2>${j ? "Identité jetable" : "Nouvelle identité"}</h2><div class="champl"><input data-s="idnom" placeholder="${j ? "À quoi sert-elle ?" : "Nom affiché"}" aria-label="Nom" maxlength="40"></div>${j ? `<p class="sousgr">Elle s'efface après</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm")}` : ""}${gros("Créer", "idcree", "", j ? 'data-j="1"' : "")}`); },
   idcree(x, b) { const j = b.dataset.j, dur = j && parseInt($(".seg [aria-checked=true]", x.el).textContent) * 864e5; IDS.push({ n: $("[data-s=idnom]", x.el).value.trim() || (j ? "Jetable" : "Nouvelle identité"), p: (j ? "j-" : "") + Math.random().toString(36).slice(2, 7), e: "Nouvelle", nb: 0, d: [], t: 60 * IDS.length, ...(j ? { fin: Date.now() + dur, dur } : {}) }); idc = IDS.length - 1; x.ferme(); relit(x); },
   // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.

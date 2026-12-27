@@ -246,7 +246,8 @@ class App {
     if (this.long) { this.long = false; return; }
     const vue = e.target.closest(".b.photo .vue"); if (vue) return vision(this, `<img src="${vue.src}" alt="${vue.alt}">${marqueGrand(vue.closest(".b"))}${vue.closest(".moi") ? "" : `<button class="rond verre droite" data-a="enregistre" aria-label="Enregistrer la photo">${ic("download-simple")}</button>`}`, null, "", vue);
     const z = e.target.closest(".films .caze:not(.moivu)"); if (z) return Date.now() - this.glisseZ < 400 || ACT.zoomcaze(this, z);
-    const jl = e.target.closest(".jl"); if (jl) return ACT.infobulle(this, jl);
+    const jl = e.target.closest(".jl"), og = e.target.closest(".idg.ouverte"); if (!e.target.closest(".jl,.mode")) this.finbulle?.();
+    if (jl && !jl.closest(".ctete")) return ACT.infobulle(this, jl); if (og && !e.target.closest(".ida")) return idouvre(og, false);
     const b = e.target.closest("button") || e.target.closest(".trad,.orig,.transc"); if (e.target.closest(".voile")) { if ($("[data-reste]", this.el)) return; const perdue = this.prise && $(".choisie.instant", this.el); e.target.matches(".haut") ? this.fermeCarre() : this.ferme(); if (perdue) { this.prise = null; this.dit("Photo perdue : elle n'était pas enregistrée", 0, 0, "trash"); } return; } if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
     if (b.dataset.fin) { this.debut = 0; this.reduit = false; this.voix = ""; this.preuve = null; if (this.salle?.length > 1) { this.ouvert = { qui: this.qui, salle: this.salle }; ligneSys(this, "Tu as quitté l'appel, les autres continuent", "phone-x"); } }
