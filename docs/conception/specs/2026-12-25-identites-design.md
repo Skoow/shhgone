@@ -275,7 +275,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
 6. **Blocage** (§5, fait le 27 décembre) : `interdits`, `bloque_par` par identité, demande bloquée qui ferme sa boîte, vérification avant une demande.
    Tests : bloquée d'une identité, aucune autre n'envoie de demande, avant et après « quitter » ; une discussion déjà acceptée avec une
    autre identité continue, sans rien de changé dans ce qui sort ; identité hors ligne ; déblocage puis demande en retour.
-7. **« Le serveur ne voit rien »** (bloquant) : vrai serveur, un compte et 3 identités ; dossier de données, journaux et mémoire
+7. **« Le serveur ne voit rien »** (bloquant ; fait le 27 décembre, `web/e2e/identites-sees-nothing.test.ts`) : vrai serveur, un compte et 3 identités ; dossier de données, journaux et mémoire
    fouillés comme `web/e2e/compte-sees-nothing.test.ts` : ni nom affiché, ni graine, ni `S_conv`. Sur le disque, `h` et l'`id`, la
    boîte ou l'`ik` d'une ajoutée ne sont **jamais dans la même ligne** ni reliés par une valeur commune ; aucune table ne compte
    les identités d'un compte. Témoin : la première identité, elle, est retrouvée à côté de `h`.

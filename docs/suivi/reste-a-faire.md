@@ -40,7 +40,7 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    téléphone (§4, point 5) ; rien à coder pour les moins de 18 ans
    (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
-3. Coder ce qui était prêt : étape 7 des identités (essai bloquant « le serveur ne voit rien » ; étapes 1 à 6 faites), puis 8 (écrans), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
+3. Coder ce qui était prêt : étape 8 des identités (écrans ; étapes 1 à 7 faites), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir), revue de `go-jose`. Proposé après l'audit : `go-jose` et l'attestation (D42-155) d'abord, seule réponse à une app modifiée.
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
