@@ -77,8 +77,8 @@ const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin.
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? `<svg viewBox="0 0 52 52" aria-hidden="true"><rect x="1.5" y="1.5" width="49" height="49" rx="15.5"/><rect x="1.5" y="1.5" width="49" height="49" rx="15.5" pathLength="1" style="--o:${(1 - Math.max(.02, (d.fin - Date.now()) / d.dur)).toFixed(3)}"/></svg>` : ""}${nb ? `<b class="nb">${nb}</b>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
 const idsous = (d) => d.fin ? `Jetable, ${idreste(d)}` : d.e;
-// Le mode, sur la ligne du nom : un logo, qui s'écrit en toutes lettres quand on le touche ou quand il change.
-const idmode = (i) => { const [c, t, g] = !IDS[i].hl ? ["", "En ligne", "<u></u>"] : i ? ["off", "Hors ligne", ic("wifi-slash")] : ["calme", "Ne pas déranger", ic("moon")]; return `<button class="mode ${c}" data-a="idmode" aria-label="${t}">${g}<span><i>${t}</i></span></button>`; };
+// Le mode, sur la ligne du nom : un logo seul ; une info-bulle le nomme quand on le touche ou quand il change.
+const idmode = (i) => { const [c, t, g] = !IDS[i].hl ? ["", "En ligne", "<u></u>"] : i ? ["off", "Hors ligne", ic("wifi-slash")] : ["calme", "Ne pas déranger", ic("moon")]; return `<button class="mode ${c}" data-a="idmode" aria-label="${t}">${g}</button>`; };
 const idacte = (i) => { const [g, t] = IDS[i].hl ? (i ? ["broadcast", "En ligne"] : ["bell", "Arrêter"]) : i ? ["wifi-slash", "Hors ligne"] : ["moon", "Ne pas déranger"]; return `${ic(g)}<span>${t}</span>`; };
 // Glisser une carte de droite à gauche, ou appuyer longtemps, découvre ses actions ; une seule carte ouverte à la fois.
 const idouvre = (g, on) => { for (const o of $$(".idg", g.parentNode)) o.classList.toggle("ouverte", o === g && on); };
@@ -298,7 +298,11 @@ const ACT = {
     const l = $(".ids", x.el); l.addEventListener("pointerdown", (e) => glisseId(x, e)); l.addEventListener("contextmenu", (e) => e.preventDefault()); l.addEventListener("focusin", (e) => { const a = e.target.closest(".ida"); if (a) idouvre(a.closest(".idg"), true); });
     if (!x.idvu && IDS.length > 1) { x.idvu = true; l.children[1].classList.add("montre"); }
   },
-  idmode(x, b) { clearTimeout(b.t); b.classList.toggle("dit1"); b.t = setTimeout(() => b.classList.remove("dit1"), 2600); },
+  idmode(x, b) {
+    const l = b.closest(".ids"), v = $(".bulleid", l), meme = v && v.de === b; v?.remove(); if (meme) return;
+    const k = l.offsetWidth / l.getBoundingClientRect().width, z = l.getBoundingClientRect(), r = b.getBoundingClientRect(), n = document.createElement("span");
+    n.className = "bulleid"; n.setAttribute("role", "status"); n.textContent = b.getAttribute("aria-label"); n.de = b; n.style.left = (r.left + r.width / 2 - z.left) * k + "px"; n.style.top = (r.top - z.top) * k - 8 + "px"; l.append(n); setTimeout(() => n.remove(), 2400);
+  },
   // La première identité ne se met pas hors ligne : « Ne pas déranger », pour une durée, et les alertes graves passent.
   idhors(x, b) {
     if (b.dataset.i === "0" && !IDS[0].hl) return x.feuille(`<h2>Ne pas déranger</h2><p class="aide">Tes messages arrivent sans bruit ni notification. Les alertes graves passent toujours : appel à l'aide, Famille, sécurité du compte.</p>${["1 heure", "8 heures", "Jusqu'à ce que je l'arrête"].map((t) => `<button class="ligne" data-a="idcalme" data-t="${t}"><span>${t}</span></button>`).join("")}`);
