@@ -28,7 +28,11 @@ func newEnvAnnuaire(t *testing.T) (envCompte, *annuaire.Service) {
 
 func newEnvAnnuairePlaces(t *testing.T, places paiement.Places) (envCompte, *annuaire.Service) {
 	t.Helper()
-	e := newEnvCompte(t)
+	return newEnvCompte(t).avecAnnuaire(t, places)
+}
+
+func (e envCompte) avecAnnuaire(t *testing.T, places paiement.Places) (envCompte, *annuaire.Service) {
+	t.Helper()
 	e.cles.Annuaire[0] = 1
 	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now,
 		Emetteur: "shhgone.test", Places: places})

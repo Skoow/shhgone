@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/attestation"
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -41,6 +42,8 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account/recovery", a.recup)
 	mux.HandleFunc("POST /api/account/device/wait", a.attendre)
 	mux.HandleFunc("POST /api/account/device/answer", a.repondre)
+	mux.HandleFunc("POST /api/account/attest/begin", a.attestationDebut)
+	mux.HandleFunc("POST /api/account/attest/finish", a.attestationFin)
 	// Passkeys du compte, réauthentification, nouvelle clé de récupération.
 	mux.HandleFunc("POST /api/account/reauth/begin", a.reauthDebut)
 	mux.HandleFunc("POST /api/account/reauth/finish", a.reauthFin)
@@ -106,6 +109,14 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusForbidden, finJSON{"pause_appareil", pa.Fin})
 	case errors.Is(err, compte.ErrAppareilRefuse):
 		writeErr(w, http.StatusForbidden, "appareil_refuse")
+	case errors.Is(err, compte.ErrAttestationRequise):
+		writeErr(w, http.StatusForbidden, "attestation_requise")
+	case errors.Is(err, attestation.ErrRefusee):
+		writeErr(w, http.StatusForbidden, "attestation_refusee")
+	case errors.Is(err, attestation.ErrVersion):
+		writeErr(w, http.StatusForbidden, "app_outdated")
+	case errors.Is(err, compte.ErrTelephoneLie):
+		writeErr(w, http.StatusConflict, "telephone_deja_lie")
 	case errors.As(err, &lim):
 		writeLimit(w, lim.Retry)
 	case errors.As(err, &cl):
@@ -696,10 +707,12 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		Ajoute string `json:"ajoute"`
 		Refuse bool   `json:"refuse"`
 		ClePub string `json:"cle_pub"`
+		// AttMois : mois de la dernière attestation de l'app.
+		AttMois string `json:"att_mois,omitempty"`
 	}
 	as := make([]connu, 0, len(x.Appareils))
 	for _, v := range x.Appareils {
-		as = append(as, connu{v.Ajoute, v.Refuse, b64.EncodeToString(v.ClePub)})
+		as = append(as, connu{v.Ajoute, v.Refuse, b64.EncodeToString(v.ClePub), v.Atteste})
 	}
 	type entree struct {
 		Niveau      string `json:"niveau"`

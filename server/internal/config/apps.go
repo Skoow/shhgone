@@ -1,6 +1,11 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -54,6 +59,41 @@ func appsFromEnv(c *Config) error {
 		for i := range c.AppVersionMin {
 			c.AppVersionMin[i], _ = strconv.Atoi(m[i+1])
 		}
+	}
+	return nil
+}
+
+// attestationFromEnv, après comptesFromEnv et appsFromEnv. SHH_ATTESTATION : 0 (défaut), « mesure »
+// (vérifie et compte, ne refuse rien) ou « exigee », qui refuse de démarrer si une plateforme manque.
+// SHH_PLAY_CLE_FILE et SHH_PLAY_CLE_PUBLIQUE : clés de réponse de la Play Console, ensemble.
+func attestationFromEnv(c *Config) error {
+	switch v := os.Getenv("SHH_ATTESTATION"); v {
+	case "", "0":
+	case "mesure", "exigee":
+		c.Attestation = v
+	default:
+		return fmt.Errorf("SHH_ATTESTATION invalide (0, mesure ou exigee): %q", v)
+	}
+	var err error
+	if c.PlayCleFile, err = secretFile("SHH_PLAY_CLE_FILE", c.DataDir); err != nil {
+		return err
+	}
+	if v := os.Getenv("SHH_PLAY_CLE_PUBLIQUE"); v != "" {
+		der, _ := base64.StdEncoding.DecodeString(v)
+		k, _ := x509.ParsePKIXPublicKey(der)
+		var ok bool
+		if c.PlayClePublique, ok = k.(*ecdsa.PublicKey); !ok || c.PlayClePublique.Curve != elliptic.P256() {
+			return errors.New("SHH_PLAY_CLE_PUBLIQUE invalide (clé de vérification de la Play Console, en base64)")
+		}
+	}
+	if (c.PlayCleFile == "") != (c.PlayClePublique == nil) {
+		return errors.New("SHH_PLAY_CLE_FILE et SHH_PLAY_CLE_PUBLIQUE vont ensemble")
+	}
+	if c.Attestation != "" && !c.Comptes {
+		return errors.New("SHH_ATTESTATION exige SHH_COMPTES=1")
+	}
+	if c.Attestation == "exigee" && (c.AppleAppIDs == nil || c.AndroidPaquet == "" || c.PlayCleFile == "") {
+		return errors.New("SHH_ATTESTATION=exigee exige SHH_APPLE_APP_IDS, SHH_ANDROID_APP_PACKAGE, SHH_ANDROID_APP_SHA256, SHH_PLAY_CLE_FILE et SHH_PLAY_CLE_PUBLIQUE")
 	}
 	return nil
 }

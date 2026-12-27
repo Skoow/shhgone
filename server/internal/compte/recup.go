@@ -75,6 +75,7 @@ func (s *Service) ouvrirSession(h [16]byte, vuMois int64, a appareilVu, en entre
 		if refus, err = admettreTx(tx, h, a, en, now); err != nil || refus != nil {
 			return err
 		}
+		en.o.appareil = a.e[:]
 		tok, err = s.ouvrirSessionTx(tx, h, vuMois, en.o, en.parRecup, now)
 		return err
 	})

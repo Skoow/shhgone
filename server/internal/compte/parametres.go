@@ -166,11 +166,13 @@ type PasskeyExport struct {
 	Compteur int64
 }
 
-// AppareilExport : un appareil connu ou refusé (D42-119) : mois d'ajout, clé publique.
+// AppareilExport : un appareil connu ou refusé (D42-119) : mois d'ajout, clé publique, mois
+// de la dernière attestation (vide : aucune).
 type AppareilExport struct {
-	Ajoute string
-	Refuse bool
-	ClePub []byte
+	Ajoute  string
+	Refuse  bool
+	ClePub  []byte
+	Atteste string
 }
 
 // Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons,

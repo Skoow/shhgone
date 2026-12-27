@@ -153,9 +153,9 @@ func (s *Service) insererSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, par
 	if o.Etiquette != nil {
 		etiq = o.Etiquette
 	}
-	if _, err := tx.Exec(`INSERT INTO sessions(t_v, sid, h, etiquette, cree_mois, expire_jour, persistante, par_recup)
-		VALUES(?,?,?,?,?,?,?,?)`, tv[:], sid[:], h[:], etiq, m, echeance(o.Persistante, m, now),
-		boolInt(o.Persistante), boolInt(parRecup)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO sessions(t_v, sid, h, etiquette, cree_mois, expire_jour, persistante, par_recup, e)
+		VALUES(?,?,?,?,?,?,?,?,?)`, tv[:], sid[:], h[:], etiq, m, echeance(o.Persistante, m, now),
+		boolInt(o.Persistante), boolInt(parRecup), o.appareil); err != nil {
 		return jeton, err
 	}
 	s.act.modifier(tv, now, func(a *activite) { a.vu, a.recente = now, now.Add(dureeRecente) })

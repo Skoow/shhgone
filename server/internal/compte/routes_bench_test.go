@@ -8,9 +8,13 @@ package compte
 //	go test -run '^$' -bench 'Session|LireCoffre|Supprimer' -benchmem ./internal/compte/
 
 import (
+	"database/sql"
 	"errors"
 	"strconv"
 	"testing"
+	"time"
+
+	"github.com/skoow/shhdrop/server/internal/attestation"
 )
 
 func BenchmarkSession(b *testing.B) {
@@ -107,4 +111,55 @@ func BenchmarkAttendreDemande(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+// Attestation de l'app : contrôle fait par l'entrée d'annuaire, les KeyPackages et les jetons, puis
+// attest/begin et attest/finish hors vérification (attestation.BenchmarkApple).
+func BenchmarkAttestation(b *testing.B) {
+	bc := nouveauBanc(b)
+	bc.s.att = &Attestation{Exigee: true, Verifier: func(attestation.Preuve, [32]byte, time.Time) error { return nil }}
+	h, _, _ := bc.inscrire(b, "banc")
+	a := nouvelAppareil()
+	var tok [32]byte
+	err := bc.s.tx(func(tx *sql.Tx) error {
+		v, err := a.signer([32]byte{}).vu([32]byte{})
+		if err != nil {
+			return err
+		}
+		if err := ajouterConnuTx(tx, h, v, bc.clk.Now()); err != nil {
+			return err
+		}
+		tok, err = bc.s.creerSessionTx(tx, h, OptionsSession{appareil: v.e[:]}, false, bc.clk.Now())
+		return err
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	c, err := bc.s.Session(tok)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Run("finish", func(b *testing.B) {
+		for range b.N {
+			b.StopTimer()
+			bc.s.mu.Lock()
+			j, err := bc.s.nouvelleEtapeLocked(&etape{sorte: etapeAttestation, h: h, bloc: blocCompte(h)}, bc.clk.Now())
+			bc.s.mu.Unlock()
+			if err != nil {
+				b.Fatal(err)
+			}
+			app := a.signer(j)
+			b.StartTimer()
+			if err := bc.s.AttestationFin(c, j, app, attestation.Preuve{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("controle", func(b *testing.B) {
+		for range b.N {
+			if err := bc.s.Attestee(c); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

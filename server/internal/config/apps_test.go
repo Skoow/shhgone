@@ -1,6 +1,11 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -54,6 +59,60 @@ func TestAppVersionMin(t *testing.T) {
 		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_APP_VERSION_MIN": v})
 		if _, err := FromEnv(); err == nil {
 			t.Errorf("%q accepté", v)
+		}
+	}
+}
+
+// Attestation de l'app (D42-155) : éteinte par défaut ; « exigee » incomplète refuse de démarrer.
+func TestAttestationConfig(t *testing.T) {
+	fp := strings.TrimSuffix(strings.Repeat("AB:", 32), ":")
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	complet := func() map[string]string {
+		return map[string]string{"SHH_DATA_DIR": "/d", "SHH_COMPTES": "1", "SHH_COMPTES_CLE_FILE": "/run/secrets/c", "SHH_ORIGIN": "https://exemple.fr",
+			"SHH_ATTESTATION": "exigee", "SHH_APPLE_APP_IDS": "ABCDE12345.fr.exemple.app", "SHH_ANDROID_APP_PACKAGE": "fr.exemple.app",
+			"SHH_ANDROID_APP_SHA256": fp, "SHH_PLAY_CLE_FILE": "/run/secrets/p", "SHH_PLAY_CLE_PUBLIQUE": base64.StdEncoding.EncodeToString(der)}
+	}
+	env(t, complet())
+	if c, err := FromEnv(); err != nil || c.Attestation != "exigee" || c.PlayCleFile != "/run/secrets/p" || !k.PublicKey.Equal(c.PlayClePublique) {
+		t.Fatal(c, err)
+	}
+	for _, v := range []string{"", "0"} {
+		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_ATTESTATION": v})
+		if c, err := FromEnv(); err != nil || c.Attestation != "" {
+			t.Fatal(c.Attestation, err)
+		}
+	}
+	kv := complet()
+	kv["SHH_ATTESTATION"] = "mesure"
+	for _, n := range []string{"SHH_APPLE_APP_IDS", "SHH_PLAY_CLE_FILE", "SHH_PLAY_CLE_PUBLIQUE"} {
+		kv[n] = ""
+	}
+	env(t, kv)
+	if c, err := FromEnv(); err != nil || c.Attestation != "mesure" {
+		t.Fatal(c.Attestation, err)
+	}
+	p384, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	der384, _ := x509.MarshalPKIXPublicKey(&p384.PublicKey)
+	for nom, faux := range map[string][]string{
+		"valeur inconnue":          {"SHH_ATTESTATION", "1"},
+		"sans compte":              {"SHH_COMPTES", "0"},
+		"sans iPhone":              {"SHH_APPLE_APP_IDS", ""},
+		"sans Android":             {"SHH_ANDROID_APP_PACKAGE", "", "SHH_ANDROID_APP_SHA256", ""},
+		"sans clé AES":             {"SHH_PLAY_CLE_FILE", ""},
+		"sans clé publique":        {"SHH_PLAY_CLE_PUBLIQUE", ""},
+		"clé publique illisible":   {"SHH_PLAY_CLE_PUBLIQUE", "AAAA"},
+		"clé publique P-384":       {"SHH_PLAY_CLE_PUBLIQUE", base64.StdEncoding.EncodeToString(der384)},
+		"clé AES dans les données": {"SHH_PLAY_CLE_FILE", "/d/p"},
+		"mesure, une seule clé":    {"SHH_ATTESTATION", "mesure", "SHH_PLAY_CLE_FILE", ""},
+	} {
+		kv := complet()
+		for i := 0; i < len(faux); i += 2 {
+			kv[faux[i]] = faux[i+1]
+		}
+		env(t, kv)
+		if _, err := FromEnv(); err == nil {
+			t.Errorf("%s accepté", nom)
 		}
 	}
 }

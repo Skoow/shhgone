@@ -58,7 +58,7 @@ func routesApps(root *http.ServeMux, a Apps) {
 // SHH_APP_VERSION_MIN, une version plus ancienne ou illisible reçoit 403 app_outdated sur toute
 // l'API, WebSocket compris (guard). L'en-tête n'est lu qu'ici, avec le réglage posé, comparé puis
 // oublié : jamais gardé, journalisé ni recopié. Ce n'est pas une preuve : un client modifié peut
-// mentir ou taire l'en-tête ; l'attestation de l'app viendra à part.
+// mentir ou taire l'en-tête ; l'attestation de l'app (handlers_attestation.go) en est une.
 func (s *server) versionRefusee(r *http.Request) bool {
 	if s.versionMin == ([3]int{}) {
 		return false

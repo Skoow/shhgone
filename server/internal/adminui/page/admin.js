@@ -796,6 +796,9 @@ function afficherComptes(a) {
   chiffre(u, 'Échecs de connexion', a.echecs_connexion);
   chiffre(u, 'Récupérations par la clé', a.recuperations);
   chiffre(u, 'Suppressions de compte', a.suppressions);
+  const att = [['justes', a.attestations_justes], ['absentes', a.attestations_absentes], ['refusées', a.attestations_refusees],
+    ["d'une app ancienne", a.attestations_app_ancienne]];
+  if (att.some(([, n]) => n > 0)) for (const [nom, n] of att) chiffre(u, "Preuves d'app " + nom, n);
 }
 
 // ----- Accès offerts (conception du paiement, « Accès offerts ») -----

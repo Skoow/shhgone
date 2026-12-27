@@ -32,6 +32,8 @@ const (
 	// AjoutsPasskeyParJour : passkeys ajoutées par jour de Paris et par compte (décision du
 	// propriétaire du 15 décembre ; une cérémonie annulée ne compte pas).
 	AjoutsPasskeyParJour = 5
+	// AttestationsParJour : attestations de l'app commencées par compte et par jour (D42-155).
+	AttestationsParJour = 10
 	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
 	// (relevées le 7 décembre, décision du propriétaire).
 	EcrituresCoffreParHeure = 600
@@ -164,6 +166,15 @@ func (l *Limiter) AllowAjoutPasskey(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.jetonsJour, l.cleLocked("passkey", h[:]), AjoutsPasskeyParJour)
+}
+
+// AllowAttestation : une attestation de l'app commencée par le compte h, comptée à l'appel ; même
+// table, sorte « attestation » ; refus : JourRetry.
+func (l *Limiter) AllowAttestation(h [16]byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.jetonsJour, l.cleLocked("attestation", h[:]), AttestationsParJour)
 }
 
 // AllowEcritureCoffre : une écriture d'un des deux coffres du compte h (EcrituresCoffreParHeure

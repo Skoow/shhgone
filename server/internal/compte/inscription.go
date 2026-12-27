@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/attestation"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paris"
 )
@@ -74,6 +75,7 @@ type FinInscription struct {
 	Credential    []byte
 	Env           []byte
 	CredEtiquette []byte
+	Attestation   *attestation.Preuve // nil : aucune
 }
 
 // InscriptionFin : la passkey est vérifiée pour le h de l'étape, puis le compte, la passkey et
@@ -128,6 +130,10 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if !s.lim.AllowPseudoVerifier(k[:]) {
 		return [32]byte{}, [16]byte{}, ErrLimit{heureSuivante(now)}
 	}
+	atteste, err := s.attester(f.Attestation, jeton, a.cle, now)
+	if err != nil {
+		return [32]byte{}, [16]byte{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ei := s.et.trouverLocked(jeton, etapeInscription, now)
@@ -146,11 +152,18 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	}
 	var tok [32]byte
 	err = s.tx(func(tx *sql.Tx) error {
+		if err := s.telephoneLibreTx(tx, a.e); err != nil {
+			return err
+		}
+		o.appareil = a.e[:]
 		var err error
 		if tok, err = s.creerCompteTx(tx, h, nc, pk, o, now); err != nil {
 			return err
 		}
-		return ajouterConnuTx(tx, h, a, now)
+		if err := ajouterConnuTx(tx, h, a, now); err != nil || !atteste {
+			return err
+		}
+		return noterAttestationTx(tx, h, a.e, now)
 	})
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err

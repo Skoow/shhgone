@@ -25,33 +25,40 @@ type Cles struct {
 	Annuaire [32]byte // graine Ed25519 de l'annuaire
 }
 
-// LireCles lit K_serveur (exactement 32 octets, fichier ordinaire, droits 0400 ou 0600) et en
-// tire la sous-clé ; le tampon de K_serveur est effacé. Messages pour l'exploitant : le chemin
-// seulement, jamais le contenu.
-func LireCles(chemin string) (Cles, error) {
+// LireSecret : fichier ordinaire de 32 octets exactement, droits 0400 ou 0600, désigné par le réglage
+// nom ; à effacer (clear) après usage. Messages pour l'exploitant : le chemin seulement.
+func LireSecret(nom, chemin string) ([]byte, error) {
 	f, err := os.Open(chemin)
 	if err != nil {
-		return Cles{}, fmt.Errorf("SHH_COMPTES_CLE_FILE %s illisible", chemin)
+		return nil, fmt.Errorf("%s %s illisible", nom, chemin)
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
-		return Cles{}, fmt.Errorf("SHH_COMPTES_CLE_FILE %s : fichier ordinaire attendu", chemin)
+		return nil, fmt.Errorf("%s %s : fichier ordinaire attendu", nom, chemin)
 	}
 	if st.Mode().Perm()&^0o600 != 0 {
-		return Cles{}, fmt.Errorf("SHH_COMPTES_CLE_FILE %s : droits %o, attendu 0400 ou 0600 (chmod 0400)", chemin, st.Mode().Perm())
+		return nil, fmt.Errorf("%s %s : droits %o, attendu 0400 ou 0600 (chmod 0400)", nom, chemin, st.Mode().Perm())
 	}
 	k := make([]byte, 33)
-	defer clear(k)
 	n, err := io.ReadFull(f, k)
 	if n != 32 || !errors.Is(err, io.ErrUnexpectedEOF) {
-		return Cles{}, fmt.Errorf("SHH_COMPTES_CLE_FILE %s : exactement 32 octets attendus "+
-			"(head -c 32 /dev/urandom > fichier)", chemin)
+		clear(k)
+		return nil, fmt.Errorf("%s %s : exactement 32 octets attendus", nom, chemin)
 	}
-	k = k[:32]
 	if [32]byte(k) == [32]byte{} {
-		return Cles{}, fmt.Errorf("SHH_COMPTES_CLE_FILE %s : clé nulle (32 zéros), à tirer au hasard", chemin)
+		return nil, fmt.Errorf("%s %s : clé nulle (32 zéros)", nom, chemin)
 	}
+	return k[:32], nil
+}
+
+// LireCles lit K_serveur et en tire les sous-clés ; le tampon de K_serveur est effacé.
+func LireCles(chemin string) (Cles, error) {
+	k, err := LireSecret("SHH_COMPTES_CLE_FILE", chemin)
+	if err != nil {
+		return Cles{}, err
+	}
+	defer clear(k)
 	var c Cles
 	for _, sk := range []struct {
 		dst       *[32]byte

@@ -41,7 +41,8 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
    (D42-172 : trouvables comme tout le monde).
 2. ~~Bannissement avec recours et 7 jours (D42-167)~~ : fait le 26 décembre (serveur, administration, site, textes légaux).
 3. Coder ce qui était prêt : étape 8 des identités (écrans ; étapes 1 à 7 faites), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
-   anonymes (à concevoir), revue de `go-jose`. Proposé après l'audit : `go-jose` et l'attestation (D42-155) d'abord, seule réponse à une app modifiée.
+   anonymes (à concevoir). Attestation de l'app (D42-155) : côté serveur fait le 27 décembre, éteint ; reste les apps, puis les
+   réglages de `deploy/` (dont la clé de Google en saisie masquée) au moment des essais.
 4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
 5. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).

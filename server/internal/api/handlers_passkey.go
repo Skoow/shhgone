@@ -82,7 +82,7 @@ func (a compteAPI) inscriptionDebut(w http.ResponseWriter, r *http.Request) {
 
 // inscriptionFin : { etape, credential, p_canon, pseudo, env, v_r, env_r, blob_profil, blob_prive,
 // persistante, etiquette, cred_etiquette } → 201 { session, h }. env, etiquette, cred_etiquette :
-// "" pour « aucune ». Réussie, la difficulté de la preuve anti-robot de cette connexion double
+// "" pour « aucune » ; attestation { sorte, preuve } : apps seulement. Réussie, la difficulté de la preuve anti-robot de cette connexion double
 // pour l'heure qui suit (captcha.RecordCreate, comme une création de partage ou de salon).
 func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	var b struct {
@@ -99,12 +99,13 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		Etiquette     *string         `json:"etiquette"`
 		CredEtiquette *string         `json:"cred_etiquette"`
 		Appareil      *appareilJSON   `json:"appareil"`
+		Attestation   *preuveJSON     `json:"attestation"`
 	}
 	if err := a.lireGros(w, r, &b, maxInscriptionJSON); err != nil {
 		failCompte(w, err)
 		return
 	}
-	var errs [10]error
+	var errs [11]error
 	var e, vr [32]byte
 	var nc compte.NouveauCompte
 	var f compte.FinInscription
@@ -121,7 +122,10 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	f.CredEtiquette, errs[8] = etiquetteOpt(b.CredEtiquette)
 	app, err := b.Appareil.lire()
 	errs[9] = err
-	if errs != [10]error{} || b.PCanon == "" {
+	if b.Attestation != nil {
+		f.Attestation, errs[10] = b.Attestation.lire()
+	}
+	if errs != [11]error{} || b.PCanon == "" {
 		failCompte(w, errBadRequest)
 		return
 	}

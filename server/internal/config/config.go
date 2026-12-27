@@ -2,6 +2,7 @@
 package config
 
 import (
+	"crypto/ecdsa"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -104,6 +105,10 @@ type Config struct {
 	AndroidPaquet     string   // SHH_ANDROID_APP_PACKAGE
 	AndroidEmpreintes []string // SHH_ANDROID_APP_SHA256
 	AppVersionMin     [3]int   // SHH_APP_VERSION_MIN ; zéro : aucune exigence
+	// Attestation de l'app (SHH_ATTESTATION, D42-155) : "" (éteinte), « mesure » ou « exigee ».
+	Attestation     string
+	PlayCleFile     string           // SHH_PLAY_CLE_FILE : clé AES des jetons Play Integrity (32 octets)
+	PlayClePublique *ecdsa.PublicKey // SHH_PLAY_CLE_PUBLIQUE : vérification de ces jetons
 	// Paiement (SHH_PAIEMENT=1, conception du paiement §10) : vente de Plus et Pro. Désactivé
 	// par défaut (aucune route, aucun fichier, aucun appel sortant) ; exige SHH_ORIGIN
 	// (Pay). Aucun prestataire (D42-121), aucun réglage de TVA (D42-53).
@@ -232,6 +237,9 @@ func FromEnv() (Config, error) {
 		return Config{}, err
 	}
 	if err := appsFromEnv(&c); err != nil {
+		return Config{}, err
+	}
+	if err := attestationFromEnv(&c); err != nil {
 		return Config{}, err
 	}
 	if err := appelsFromEnv(&c); err != nil {

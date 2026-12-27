@@ -6,10 +6,47 @@ package attestation
 import (
 	"crypto/sha256"
 	"errors"
+	"slices"
+	"time"
 )
 
-// ErrRefusee : seule erreur rendue, sans dire quelle étape a refusé.
-var ErrRefusee = errors.New("attestation refusée")
+var (
+	// ErrRefusee : ne dit pas quelle étape a refusé.
+	ErrRefusee = errors.New("attestation refusée")
+	// ErrVersion : preuve juste, app plus ancienne que Reglages.VersionMin.
+	ErrVersion = errors.New("app trop ancienne")
+)
+
+// Preuve : ce que l'app envoie. Sorte : « apple » ou « google ».
+type Preuve struct {
+	Sorte  string
+	Octets []byte
+}
+
+// Reglages : nos apps. Apple vide ou Google nil : preuves de cette sorte refusées.
+type Reglages struct {
+	Apple      []string // « TEAMID.identifiant »
+	Google     *ReglagesGoogle
+	VersionMin Version
+}
+
+// Verifier : nil, ErrRefusee ou ErrVersion.
+func (r Reglages) Verifier(p Preuve, d [32]byte, maintenant time.Time) error {
+	switch {
+	case p.Sorte == "apple":
+		return r.minimum(Apple(p.Octets, d, r.Apple, maintenant))
+	case p.Sorte == "google" && r.Google != nil:
+		return r.minimum(Google(string(p.Octets), d, *r.Google, maintenant))
+	}
+	return ErrRefusee
+}
+
+func (r Reglages) minimum(v Version, err error) error {
+	if err == nil && v != (Version{}) && slices.Compare(v[:], r.VersionMin[:]) < 0 {
+		return ErrVersion
+	}
+	return err
+}
 
 // Version de l'app attestée : majeure, mineure, correctif. Nulle : l'attestation ne la dit pas.
 type Version [3]int

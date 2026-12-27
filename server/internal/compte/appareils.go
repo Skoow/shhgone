@@ -223,6 +223,7 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 		if err := ajouterConnuTx(tx, ov.H, a, now); err != nil {
 			return err
 		}
+		en.o.appareil = a.e[:]
 		ov.Jeton, err = s.ouvrirSessionTx(tx, ov.H, vuMois, en.o, en.parRecup, now)
 		return err
 	})
@@ -303,7 +304,7 @@ func (s *Service) Repondre(c Courante, accepter bool) error {
 }
 
 func (s *Service) appareilsExport(h [16]byte) ([]AppareilExport, error) {
-	rows, err := s.db.Query(`SELECT ajoute_mois, refuse, cle_pub FROM appareils WHERE h=? ORDER BY rowid`, h[:])
+	rows, err := s.db.Query(`SELECT ajoute_mois, refuse, cle_pub, att_mois FROM appareils WHERE h=? ORDER BY rowid`, h[:])
 	if err != nil {
 		return nil, err
 	}
@@ -311,9 +312,12 @@ func (s *Service) appareilsExport(h [16]byte) ([]AppareilExport, error) {
 	out := []AppareilExport{}
 	for rows.Next() {
 		var a AppareilExport
-		var m int64
-		if err := rows.Scan(&m, &a.Refuse, &a.ClePub); err != nil {
+		var m, att int64
+		if err := rows.Scan(&m, &a.Refuse, &a.ClePub, &att); err != nil {
 			return nil, err
+		}
+		if att != 0 {
+			a.Atteste = time.Unix(att, 0).UTC().Format("2006-01")
 		}
 		a.Ajoute = time.Unix(m, 0).UTC().Format("2006-01")
 		out = append(out, a)

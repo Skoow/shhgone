@@ -364,3 +364,36 @@ func BenchmarkApple(b *testing.B) {
 		}
 	}
 }
+
+func TestReglages(t *testing.T) {
+	cle, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	verifier(t, err)
+	empreinte := sha256.Sum256([]byte("c"))
+	g := &ReglagesGoogle{Paquet: "fr.exemple.app", Empreintes: [][32]byte{empreinte}, Cle: make([]byte, 32), ClePublique: &cle.PublicKey}
+	jeton := (&fauxGoogle{alg: jose.ES256, cleSig: cle, algCle: jose.A256KW, enc: jose.A256GCM, cle: g.Cle, verdict: objet{
+		"requestDetails": objet{"requestPackageName": g.Paquet, "nonce": base64.RawURLEncoding.EncodeToString(dTest[:]),
+			"timestampMillis": big.NewInt(maintenant.UnixMilli()).String()},
+		"appIntegrity": objet{"appRecognitionVerdict": "PLAY_RECOGNIZED", "packageName": g.Paquet, "versionCode": "10040203",
+			"certificateSha256Digest": []string{base64.RawURLEncoding.EncodeToString(empreinte[:])}},
+		"deviceIntegrity": objet{"deviceRecognitionVerdict": []string{"MEETS_DEVICE_INTEGRITY"}}}}).jeton(t)
+	for _, c := range []struct {
+		sorte string
+		r     Reglages
+		err   error
+	}{
+		{"google", Reglages{Google: g}, nil},
+		{"google", Reglages{Google: g, VersionMin: Version{1, 4, 2}}, nil},
+		{"google", Reglages{Google: g, VersionMin: Version{1, 4, 3}}, ErrVersion},
+		{"google", Reglages{Apple: []string{appTest}}, ErrRefusee},
+		{"apple", Reglages{Google: g, Apple: []string{appTest}}, ErrRefusee},
+		{"autre", Reglages{Google: g}, ErrRefusee},
+	} {
+		if err := c.r.Verifier(Preuve{c.sorte, []byte(jeton)}, dTest, maintenant); err != c.err {
+			t.Errorf("%s, %v : %v, attendu %v", c.sorte, c.r.VersionMin, err, c.err)
+		}
+	}
+	// Un ancien iPhone ne dit pas la version : pas un refus.
+	if err := (Reglages{VersionMin: Version{9, 0, 0}}).minimum(Version{}, nil); err != nil {
+		t.Error(err)
+	}
+}

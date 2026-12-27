@@ -621,3 +621,17 @@ func TestAllowRecherche(t *testing.T) {
 		t.Fatal("compteurs non oubliés à l'heure suivante")
 	}
 }
+
+// AllowAttestation : AttestationsParJour essais par compte et par jour, rendus à minuit.
+func TestAttestationsParJour(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	allowN(t, "attestation", AttestationsParJour, func() bool { return l.AllowAttestation(hDe("a")) })
+	if !l.AllowAttestation(hDe("b")) || !l.AllowAjoutPasskey(hDe("a")) {
+		t.Fatal("autre compte ou autre limite touchés")
+	}
+	now = paris.ProchainMinuit(t0)
+	if !l.AllowAttestation(hDe("a")) {
+		t.Fatal("essais non rendus à minuit")
+	}
+}

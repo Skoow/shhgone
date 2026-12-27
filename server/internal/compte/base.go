@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   expire_jour INTEGER NOT NULL CHECK(` + jourCheck("expire_jour") + `),
   persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
   par_recup INTEGER NOT NULL CHECK(par_recup IN (0,1)),
-  cred BLOB CHECK(` + credSessionCheck + `)) WITHOUT ROWID;
+  cred BLOB CHECK(` + credSessionCheck + `), ` + colonneSessionE + `) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS sessions_sid ON sessions(sid);
 CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
 ` + ddlBannis + `;
@@ -259,8 +259,9 @@ var (
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
   cle_pub BLOB NOT NULL CHECK(` + blobN("cle_pub", 65) + `),
   refuse INTEGER NOT NULL CHECK(refuse IN (0,1)),
-  ajoute_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoute_mois") + `),
+  ajoute_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoute_mois") + `), ` + colonneAttMois + `,
   PRIMARY KEY(h, e));
+CREATE INDEX IF NOT EXISTS appareils_e ON appareils(e);
 CREATE TABLE IF NOT EXISTS demandes_appareil(
   h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE,
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
@@ -274,6 +275,13 @@ CREATE TABLE IF NOT EXISTS demandes_appareil(
   accepte INTEGER NOT NULL CHECK(accepte IN (0,1))) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS demandes_appareil_t_v ON demandes_appareil(t_v);
 `
+)
+
+// Schéma 20 (attestation de l'app, D42-155) : mois de la dernière attestation de l'appareil (0 :
+// jamais) ; appareil connu qui a ouvert la session (NULL pour les sessions d'avant).
+var (
+	colonneAttMois  = `att_mois INTEGER NOT NULL DEFAULT 0 CHECK(` + moisCheck("att_mois") + `)`
+	colonneSessionE = `e BLOB CHECK(e IS NULL OR (` + blobN("e", 32) + `))`
 )
 
 // ddlBannis : table des bannissements (schéma 18), créée avec ce même texte par une
@@ -371,7 +379,9 @@ func coffreCheck(col string) string {
 // les jetons dépensés) sont recréées vides ; chaque appareil republie son entrée à son ouverture ;
 // comptes, passkeys, coffres et pseudos ne changent pas. Un binaire d'avant donnerait le pseudo d'une
 // identité : refusé par ErrBasePlusRecente.
-const VersionBase = 19
+// 20 (27 décembre, attestation de l'app, D42-155) : colonnes appareils.att_mois et sessions.e, index
+// appareils_e ; rien d'autre ne change.
+const VersionBase = 20
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -502,6 +512,14 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		// Version 17 (ou avant) → 18 : aucun compte bloqué.
 		if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
 			return nil, errors.Join(fmt.Errorf("migration 17 → 18 de comptes.db (bannissements) : %w", err), db.Close())
+		}
+	}
+	// Version 19 (ou avant) → 20 : aucun appareil attesté, sessions sans appareil.
+	for _, c := range [][3]string{{"appareils", "att_mois", colonneAttMois}, {"sessions", "e", colonneSessionE}} {
+		if colonne(db, c[0], "h") && !colonne(db, c[0], c[1]) {
+			if _, err := db.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[2]); err != nil {
+				return nil, errors.Join(fmt.Errorf("migration 19 → 20 de comptes.db (attestation) : %w", err), db.Close())
+			}
 		}
 	}
 	if _, err := db.Exec(schemaComptes); err != nil {

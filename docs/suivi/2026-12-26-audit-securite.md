@@ -86,7 +86,7 @@ correction. Un audit ne prouve jamais l'absence de faille ; §5 dit ce qui n'a p
 | Verrou d'ouverture | il protège le téléphone de son propriétaire, pas les autres |
 
 Réponse à cette seconde partie : l'attestation (D42-155, App Attest et Play Integrity), qui refuse les jetons à une app non
-reconnue. Conçue, pas codée ; elle attend la revue de `go-jose`. Elle rend la triche bien plus difficile, sans l'exclure
+reconnue. Codée côté serveur le 27 décembre, éteinte tant que les apps n'existent pas. Elle rend la triche bien plus difficile, sans l'exclure
 (téléphone débridé).
 
 ## 4. Ce qui reste, dit honnêtement

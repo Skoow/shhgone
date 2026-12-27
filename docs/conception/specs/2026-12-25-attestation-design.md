@@ -1,7 +1,8 @@
 # App authentique seulement : attestation de l'app (D42-155)
 
-Statut : conception du 25 décembre 2026, choix tranchés le 26 (§13). **Codé le 27 décembre : les deux vérifications du §5**
-(`server/internal/attestation`, pas encore reliées aux routes ; revue `../revues/2026-12-27-revue-go-jose.md`). Reste : §8, puis les apps.
+Statut : conception du 25 décembre 2026, choix tranchés le 26 (§13). **Côté serveur codé le 27 décembre, éteint par défaut**
+(`server/internal/attestation`, `compte/attestation.go`, `api/handlers_attestation.go` ; revue `../revues/2026-12-27-revue-go-jose.md`).
+Reste : les apps, puis `deploy/` (réglages et clé AES en saisie masquée) au passage en `mesure`.
 Base : « DEC » = `2026-12-24-messagerie-decisions-design.md`, §9 quinquies, §9 sexies, §11, §12 ; compte :
 `2026-11-22-compte-passkey-design.md` §3.7 (appareil connu, D42-119). Sources officielles au §14, lues le 25 décembre.
 
@@ -171,7 +172,10 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 - **`SHH_ATTESTATION`** : `0` (défaut) ; `mesure` : vérifie et compte, ne refuse rien, `att_mois` écrit si la preuve est juste ;
   `exigee`. Dans ces deux modes, quatre compteurs en mémoire, sans plateforme ni compte : juste, absente, refusée, version.
 - `exigee` refuse de démarrer sans identifiants d'apps ni clés Google : jamais d'ouverture silencieuse. Clés : `SHH_PLAY_CLE_FILE` (AES,
-  secret) et `SHH_PLAY_CLE_PUBLIQUE` (vérification). Un environnement d'essai d'Apple n'est jamais accepté en production.
+  secret : fichier de 32 octets, 0400) et `SHH_PLAY_CLE_PUBLIQUE` (vérification, base64 de la Play Console).
+- Éteinte (`0`) : `attest/*` répond 404 avec une session, et une attestation envoyée à l'inscription est ignorée.
+- `telephone_deja_lie` (§7) ne joue qu'en `exigee` : avant, le site doit pouvoir créer plusieurs comptes sur un même navigateur.
+- Plusieurs étapes d'`attest/begin` peuvent vivre à la fois (10 par jour de toute façon) : pas de règle « une par compte » en plus. Un environnement d'essai d'Apple n'est jamais accepté en production.
 
 ## 9. Ce que chacun garde ou apprend
 
@@ -182,7 +186,7 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 | Apple | qu'un téléphone atteste notre app, quand, et `D` ; dit tenir des mesures par appareil | compte, pseudo, contacts, messages |
 | Google | paquet, version, licence des comptes Google du téléphone, preuve matérielle, `D` ; effacé « après une durée fixe », non précisée | idem ; ni l'adresse du serveur, ni l'usage du jeton |
 
-- Schéma 18 : ces deux colonnes, plus un index sur `appareils.e` (§7). Durée : celle de la ligne de l'appareil ou de la session ; tout
+- Schéma 20 : ces deux colonnes, plus un index sur `appareils.e` (§7). Durée : celle de la ligne de l'appareil ou de la session ; tout
   part avec le compte. L'export du compte montre `att_mois`. Registre des traitements et politique de confidentialité à compléter.
 - **Clé App Attest non gardée (choix)** : Apple conseille de la garder et de demander ensuite des « assertions », sans rappeler Apple. Mais
   Apple certifie cette clé : la garder mettrait sur notre disque un repère commun entre un compte et un iPhone. On préfère une clé neuve

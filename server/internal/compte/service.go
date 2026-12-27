@@ -59,6 +59,7 @@ type Service struct {
 	// cpt : compteurs depuis le démarrage, pour le tableau de bord (agregats.go).
 	cpt compteurs
 	// supprimes : file des comptes effacés (Config.Supprimes).
+	att       *Attestation
 	supprimes string
 }
 
@@ -90,6 +91,8 @@ type Config struct {
 	// OffreDuPass (D42-86, SHH_PAIEMENT=1) : offre valable d'un pass par son empreinte et jour
 	// UTC de sa prochaine remise à neuf mensuelle (paiement.Service.OffreActive) ; (0, 0) sinon.
 	OffreDuPass func(q [32]byte) (int, int64, error)
+	// Attestation de l'app (SHH_ATTESTATION) ; nil : éteinte.
+	Attestation *Attestation
 	// Supprimes : dossier de la file des comptes effacés (SHH_DATA_DIR/supprimes), relevée et
 	// envoyée au stockage des sauvegardes par deploy/sauvegarder.sh (README §12.4) ; vide : rien
 	// n'est noté (tests).
@@ -117,7 +120,7 @@ func NewService(c Config) (*Service, error) {
 	s := &Service{db: c.DB, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
 		fermerSalons: c.FermerSalons, salonsActifs: c.SalonsActifs, salonsVivants: c.SalonsVivants,
 		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, offreDuPass: c.OffreDuPass, refs: map[[16]byte]refSalon{},
-		supprimes: c.Supprimes}
+		supprimes: c.Supprimes, att: c.Attestation}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parGroupe = map[groupe][][32]byte{}
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()
@@ -154,6 +157,8 @@ func (e ErrConflit) Error() string { return "conflict" }
 type OptionsSession struct {
 	Persistante bool
 	Etiquette   []byte
+	// appareil : empreinte de la clé de l'appareil connu qui ouvre la session.
+	appareil []byte
 }
 
 func (o OptionsSession) valide() bool { return o.Etiquette == nil || len(o.Etiquette) == 64 }

@@ -137,6 +137,9 @@ func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 	var b corpsEcriture
 	c, err := sessionAnnuaire(a.c, r, func() error { return lire(w, r, &b, maxJSON) })
+	if err == nil {
+		err = a.c.Attestee(c)
+	}
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -178,6 +181,9 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 		Dernier *int     `json:"dernier_recours"`
 	}
 	c, err := sessionAnnuaire(a.c, r, func() error { return a.lireGros(w, r, &b, maxKeyPackagesJSON) })
+	if err == nil {
+		err = a.c.Attestee(c)
+	}
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -236,6 +242,9 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 		Identite  []string `json:"identite"`
 	}
 	c, err := sessionAnnuaire(a.c, r, func() error { return a.lireGros(w, r, &b, maxJetonsJSON) })
+	if err == nil {
+		err = a.c.Attestee(c)
+	}
 	if err != nil {
 		failAnnuaire(w, err)
 		return

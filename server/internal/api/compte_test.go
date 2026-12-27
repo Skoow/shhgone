@@ -45,7 +45,10 @@ func ceremoniesTest(t testing.TB) *compte.Ceremonies {
 	return wa
 }
 
-func newEnvCompte(t testing.TB) envCompte {
+func newEnvCompte(t testing.TB) envCompte { return newEnvAttestation(t, nil) }
+
+// newEnvAttestation : att, vérification de l'attestation de l'app (nil : éteinte).
+func newEnvAttestation(t testing.TB, att *compte.Attestation) envCompte {
 	t.Helper()
 	e := newEnv(t, false, nil)
 	db, err := compte.OuvrirBase(filepath.Join(e.dir, "comptes.db"))
@@ -56,7 +59,7 @@ func newEnvCompte(t testing.TB) envCompte {
 	var c compte.Cles
 	rand.Read(c.Pseudo[:])
 	s, err := compte.NewService(compte.Config{DB: db, Cles: c, Ceremonies: ceremoniesTest(t), Limites: e.srv.lim,
-		Now: e.clk.Now, Max: 100})
+		Now: e.clk.Now, Max: 100, Attestation: att})
 	if err != nil {
 		t.Fatal(err)
 	}

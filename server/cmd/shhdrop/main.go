@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -16,11 +17,13 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/api"
+	"github.com/skoow/shhdrop/server/internal/attestation"
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/captcha"
@@ -398,6 +401,30 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 	return c, nil
 }
 
+// attestationDe : vérification de l'attestation de l'app (D42-155), nil si elle est éteinte.
+func attestationDe(cfg config.Config) (*compte.Attestation, error) {
+	if cfg.Attestation == "" {
+		return nil, nil
+	}
+	r := attestation.Reglages{Apple: cfg.AppleAppIDs, VersionMin: cfg.AppVersionMin}
+	if cfg.AndroidPaquet != "" && cfg.PlayCleFile != "" {
+		cle, err := compte.LireSecret("SHH_PLAY_CLE_FILE", cfg.PlayCleFile)
+		if err != nil {
+			return nil, err
+		}
+		g := &attestation.ReglagesGoogle{Paquet: cfg.AndroidPaquet, Cle: cle, ClePublique: cfg.PlayClePublique}
+		for _, e := range cfg.AndroidEmpreintes {
+			b, err := hex.DecodeString(strings.ReplaceAll(e, ":", ""))
+			if err != nil {
+				return nil, err
+			}
+			g.Empreintes = append(g.Empreintes, [32]byte(b))
+		}
+		r.Google = g
+	}
+	return &compte.Attestation{Exigee: cfg.Attestation == "exigee", Verifier: r.Verifier}, nil
+}
+
 // brancherComptes : service du compte (aucune connexion sortante : plus d'e-mail), sur le
 // limiteur de l'API. sm (SHH_SALONS=1, sinon nil) : crochets des salons du
 // compte (fermeture, nombre, liste, destruction). pai (SHH_PAIEMENT=1, sinon nil) : crochets des
@@ -410,6 +437,9 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 		}
 		cc := compte.Config{DB: cpt.db, Cles: cpt.cles, Ceremonies: wa, Limites: lim, Now: cfg.Now, Max: cfg.ComptesMax,
 			Jour: cfg.ComptesJour, Supprimes: filepath.Join(cfg.DataDir, compte.DossierSupprimes)}
+		if cc.Attestation, err = attestationDe(cfg); err != nil {
+			return shown(err.Error())
+		}
 		if sm != nil {
 			api.BrancherSalonsDuCompte(&cc, sm)
 		}
