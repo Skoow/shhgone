@@ -338,6 +338,11 @@ perdue, jeton perdu, effacée ailleurs). `App` les relie aux discussions et
 aux appels (27 décembre) : `Evenement::OuvrirIdentite` porte aussi les discussions gardées, `DiscussionsDe` les gestes d'une
 identité ; un correspondant d'appel est `appels::Qui` (identité, `ik`). À `Depart`, l'app efface aussi les discussions.
 
+**Demande et blocage** (D42-177, 27 décembre, `src/contacts/verification.rs`) : `bloque_par` est propre à chaque identité, `interdits`
+commun. Avant une demande vers un compte qu'une autre identité a en discussion : en ligne, celle-ci doit être à jour ; hors ligne,
+le point de sa boîte est lu sur une connexion à son nom (`De { id, Conversations(Connecter…) }`, même si l'identité est fermée),
+15 s au plus. Sans réponse : `Erreur::Reseau`, rien ne part.
+
 **Départ d'une identité** (27 décembre, `src/contacts/depart.rs`) : `SupprimerIdentite`, ou une jetable arrivée à sa fin. L'app reçoit
 `Depart { octets }` : elle efface **d'un bloc** tout ce qu'elle garde de l'identité et range la note à la place (`None` : la note
 part aussi), puis répond `DepartRange`. Ensuite : coffre, serveur (`POST identities/delete`), un message `fin` par discussion,
@@ -612,8 +617,9 @@ déchiffrer ou à chiffrer.
   de `bloques_infos` (ni le contact ni les messages ne reviennent ; sa demande suivante est montrée comme une
   première) ;
   `Evenement::Quitter { demande, ik }`, pour la discussion d'un compte qui nous a bloqués, retire sa mention
-  de `bloque_par` et le contact ; fin par `Action::CoffreModifie`. Tant que la mention est là, une demande
-  vers ce compte est refusée (`Erreur::BloquePar`, « aucune action possible ») sans rien lire ni dépenser ;
+  de `bloque_par` et le contact ; fin par `Action::CoffreModifie`. Une demande vers ce
+  compte est refusée au nom de toutes les identités (`Erreur::BloquePar`, liste `interdits` du coffre, 500 au plus),
+  même la discussion quittée, jusqu'à ce qu'on accepte une demande venue de lui ;
   vers un compte qu'on a bloqué, de même (`Erreur::Bloque`, « débloque d'abord »). La demande reçue d'un
   compte qui nous a bloqués est montrée comme une première (`Nouvelle`) ; acceptée, la mention s'en va et
   l'ancien contact est remplacé (décisions du propriétaire, 25 décembre 2026).

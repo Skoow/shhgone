@@ -219,7 +219,8 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   inconnue » efface.
   Coffre privé (25 décembre) : qui bloque écrit l'autre dans `bloques` et retire contact et `S_conv` ; qui est
   bloqué garde l'autre dans `bloque_par`, contact compris, jusqu'à ce qu'il quitte la discussion (mention et
-  contact retirés) ; tant que la mention est là, le moteur refuse toute demande vers ce compte ; débloquer
+  contact retirés) ; le moteur refuse toute demande vers ce compte, au nom de toutes les identités, même la discussion quittée, tant que
+  l'autre n'a pas écrit le premier (`interdits`, D42-177, 27 décembre) ; débloquer
   retire de `bloques`, rien d'autre. Décisions du propriétaire, 25 décembre 2026 : la page « Personnes
   bloquées » lit `bloques_infos`, champ facultatif du coffre privé à côté de `bloques` (`ik`, `pseudo` : nom de
   compte, `nom` : nom affiché, `depuis` : jour du serveur), écrit par les apps au blocage, retiré au déblocage,
@@ -641,7 +642,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - Limite : c'est l'app qui le met hors ligne, car le serveur ne sait pas quels profils vont ensemble (D42-139, conception des identités §4). Une app
     modifiée pourrait le garder ouvert ; l'attestation (D42-155) la freine. Les créations, elles, sont comptées par le serveur (jetons, à coder
     avec le paiement).
-- **D42-180, prix** (remplace le prix de D42-174) : 3,50 € par mois (le 27 décembre ; 4,50 € la veille), prix à l'année à fixer ; renouvellement automatique
+- **D42-180, prix** (remplace le prix de D42-174) : 3,50 € par mois (le 27 décembre ; 4,50 € la veille), au mois seulement, pas d'offre à l'année ; renouvellement automatique
   dans les apps (achat intégré d'Apple et de Google), arrêtable quand on veut ; le site garde le paiement unique ; thèmes et « Mes couleurs » dans l'abonnement.
   Contenu : `docs/conception/etudes/2026-12-26-offre-confort.md`.
 - **D42-179, pseudo** : choisi à l'inscription, puis tout changement compte dans les 3 par an, dès le premier jour ; plus de corrections

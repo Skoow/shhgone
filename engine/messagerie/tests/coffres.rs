@@ -426,7 +426,7 @@ fn prive_vide_forme_exacte_du_vecteur_ancien_relu_et_reecrit_octet_pour_octet() 
     let j = futur(1000);
     assert_eq!(&Prive::de_json(&j).unwrap().en_json().unwrap()[..], &j[..]);
     let mut plein = Prive::de_json(&futur(262_000)).unwrap();
-    plein.bloque_par = (0..9).map(ik).collect();
+    plein.premiere.bloque_par = (0..9).map(ik).collect();
     assert_eq!(plein.en_json().err(), Some(Erreur::TropGrand));
     assert_eq!(
         prive(json!({ "v": 3, "salons": [] })).err(),
@@ -935,6 +935,15 @@ fn coffre_prive_v1() -> Value {
             format!(r#"{{{racine}{messagerie},"vu_masque":true,{identites},"interdits":["{}","{}"],"x":1}}"#, k(9), k(6)),
             None,
         ),
+        cas(
+            "bloque_par_d_une_ajoutee",
+            format!(
+                r#"{{{racine},"bloque_par":["{}"],"identites":[{{"id":"0101010101010101","sorte":"fixe","pseudo":"p","nom":"n","bloque_par":["{}"]}}]}}"#,
+                k(9),
+                k(6)
+            ),
+            None,
+        ),
         cas("interdits_seul", format!(r#"{{{racine},"interdits":["{}"]}}"#, k(9)), None),
         cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
         cas(
@@ -1099,7 +1108,7 @@ fn vecteurs_coffre_prive() {
         assert_eq!(texte(&relu), c["relu"].as_str().unwrap(), "{}", c["label"]);
     }
     let messagerie = Prive::de_json(v["prive"][2]["json"].as_str().unwrap().as_bytes()).unwrap();
-    assert_eq!(messagerie.bloque_par, [ik(6), ik(7)]);
+    assert_eq!(messagerie.premiere.bloque_par, [ik(6), ik(7)]);
     let max = Bloque {
         ik: ik(4),
         pseudo: "max".into(),
@@ -1131,7 +1140,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (12, 25)
+        (13, 25)
     );
 }
 
@@ -1140,9 +1149,9 @@ fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
     let p = Prive {
         premiere: Jeu {
             demandes: Some(Zeroizing::new(vec![1; 42])),
+            bloque_par: vec![ik(8), ik(9)],
             ..Jeu::default()
         },
-        bloque_par: vec![ik(8), ik(9)],
         ..Prive::default()
     };
     let j = p.en_json().unwrap();
@@ -1152,9 +1161,15 @@ fn prive_bloque_par_ecrit_apres_demandes_s_il_n_est_pas_vide_doublon_refuse() {
         "09".repeat(32)
     );
     assert!(texte(&j).ends_with(&fin));
-    assert_eq!(Prive::de_json(&j).unwrap().bloque_par, [ik(8), ik(9)]);
+    assert_eq!(
+        Prive::de_json(&j).unwrap().premiere.bloque_par,
+        [ik(8), ik(9)]
+    );
     let double = Prive {
-        bloque_par: vec![ik(8), ik(8)],
+        premiere: Jeu {
+            bloque_par: vec![ik(8), ik(8)],
+            ..Jeu::default()
+        },
         ..Prive::default()
     };
     assert_eq!(double.en_json().err(), Some(Erreur::Invalide));

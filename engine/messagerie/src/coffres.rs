@@ -491,7 +491,7 @@ const CHAMPS: [&str; 24] = [
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 17] = [
+const CHAMPS_AJOUTEE: [&str; 18] = [
     "id",
     "sorte",
     "fin",
@@ -509,6 +509,7 @@ const CHAMPS_AJOUTEE: [&str; 17] = [
     "conversations",
     "appareil",
     "demandes",
+    "bloque_par",
 ];
 
 /// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
@@ -527,6 +528,8 @@ pub struct Jeu {
     pub conversations: Vec<Conversation>,
     pub appareil: Option<Secret>,
     pub demandes: Option<Secret>,
+    /// Comptes qui ont bloqué cette identité (mention « Tu as été bloqué »).
+    pub bloque_par: Vec<Ik>,
 }
 
 /// Jetable : jusqu'à cette heure (ms UTC).
@@ -566,8 +569,6 @@ pub struct Prive {
     /// Première identité, écrite à la racine.
     pub premiere: Jeu,
     pub bloques: Vec<Ik>,
-    /// Comptes qui nous ont bloqués (mention « Tu as été bloqué »).
-    pub bloque_par: Vec<Ik>,
     /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir
     /// (bloqué par le site).
     pub bloques_infos: Vec<Bloque>,
@@ -684,6 +685,7 @@ impl Jeu {
             conversations: champ(o, "conversations", conversations)?.unwrap_or_default(),
             appareil: champ(o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
             demandes: champ(o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
+            bloque_par: champ(o, "bloque_par", iks)?.unwrap_or_default(),
         })
     }
 
@@ -695,6 +697,7 @@ impl Jeu {
             && self.code.as_deref().is_none_or(code)
             && self.appareil.as_ref().is_none_or(|a| appareil(a))
             && self.demandes.as_ref().is_none_or(|t| trousseau(t))
+            && uniques(&self.bloque_par)
     }
 
     /// Chaque champ précédé d'une virgule ; `bloques` : ceux de la racine, écrits à leur place
@@ -748,6 +751,7 @@ impl Jeu {
             j.brut(",\"demandes\":");
             j.hex(x);
         }
+        j.iks("bloque_par", &self.bloque_par);
     }
 }
 
@@ -846,7 +850,6 @@ impl Prive {
             cle_verifiee: champ(&o, "cle_verifiee", |v| chaine(v).filter(|s| mois(s)))?,
             premiere: Jeu::lire(&o)?,
             bloques: champ(&o, "bloques", iks)?.unwrap_or_default(),
-            bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
             bloques_infos: champ(&o, "bloques_infos", bloques_infos)?.unwrap_or_default(),
             vu_masque: champ(&o, "vu_masque", booleen)?.unwrap_or_default(),
             identites: champ(&o, "identites", identites)?.unwrap_or_default(),
@@ -861,7 +864,6 @@ impl Prive {
         let valide = self.cle_verifiee.as_deref().is_none_or(mois)
             && self.premiere.valide()
             && uniques(&self.bloques)
-            && uniques(&self.bloque_par)
             && uniques(&iks_infos)
             && ajoutees(&self.identites)
             && self.identites.iter().all(|a| a.jeu.valide())
@@ -890,7 +892,6 @@ impl Prive {
             j.texte(m);
         }
         self.premiere.ecrire(&mut j, &self.bloques);
-        j.iks("bloque_par", &self.bloque_par);
         if !self.bloques_infos.is_empty() {
             j.brut(",\"bloques_infos\":");
             j.liste(&self.bloques_infos, |j, b| {

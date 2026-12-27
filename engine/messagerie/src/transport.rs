@@ -702,6 +702,11 @@ impl Transport {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Abonnée et relue jusqu'au bout sur la connexion ouverte.
+    pub(crate) fn prete(&self, boite: &IdBoite) -> bool {
+        self.lien == Lien::Ouvert && self.vivante(boite).is_some_and(|b| b.pret == self.conn)
+    }
+
     fn demander(
         &mut self,
         cx: &Contexte,

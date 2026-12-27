@@ -50,9 +50,11 @@ use std::collections::VecDeque;
 mod commun;
 mod demandes;
 mod depart;
+mod verification;
 use commun::{Commun, Fini};
 pub use demandes::DemandeRecue;
 use depart::Depart;
+use verification::Verification;
 use zeroize::Zeroizing;
 
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
@@ -104,7 +106,7 @@ pub enum Erreur {
     Absent,
     /// Demande reçue inconnue, ou déjà en cours de décision.
     DemandeInconnue,
-    /// Ce compte nous a bloqués (« Tu as été bloqué ») : aucune demande vers lui.
+    /// Ce compte a bloqué une de nos identités (« Tu as été bloqué ») : aucune demande vers lui.
     BloquePar,
     /// Nous avons bloqué ce compte : à débloquer d'abord.
     Bloque,
@@ -196,11 +198,17 @@ fn ajouter(l: &mut Vec<Ik>, ik: Ik) {
     }
 }
 
-/// `ik` aux bloqués : plus de mention « Tu as été bloqué » ; ce que la page « Personnes bloquées »
-/// en montre est ajouté s'il n'y est pas déjà.
+/// Plus aucune demande vers `ik`, d'aucune identité ; au-delà de 500, les plus anciennes oubliées.
+fn interdire(p: &mut Prive, ik: Ik) {
+    ajouter(&mut p.interdits, ik);
+    let trop = p.interdits.len().saturating_sub(INTERDITS_MAX);
+    p.interdits.drain(..trop);
+}
+
+/// `ik` aux bloqués ; ce que la page « Personnes bloquées » en montre est ajouté s'il n'y est pas
+/// déjà.
 fn bloquer(p: &mut Prive, ik: Ik, pseudo: String, nom: String, depuis: u32) {
     ajouter(&mut p.bloques, ik);
-    p.bloque_par.retain(|i| *i != ik);
     if !p.bloques_infos.iter().any(|x| x.ik == ik) {
         p.bloques_infos.push(Bloque {
             ik,
@@ -321,11 +329,14 @@ impl Ecriture {
                 if qr.is_some() {
                     j.qr = qr.clone();
                 }
-                p.bloque_par.retain(|i| i != ik);
+                j.bloque_par.retain(|i| i != ik);
+                // Sa demande acceptée : il nous écrit de nouveau.
+                p.interdits.retain(|i| i != ik);
             }
             Ecriture::Refus { ik } => ajouter(&mut j.refuses, *ik),
             Ecriture::Blocage { ik, pseudo, depuis } => {
                 oublier(j, ik);
+                j.bloque_par.retain(|i| i != ik);
                 bloquer(p, *ik, pseudo.clone(), String::new(), *depuis)
             }
             Ecriture::Conversations(quoi, jour) => {
@@ -343,17 +354,19 @@ impl Ecriture {
                         let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour);
                         poser_contact(j, c.marquer(*jetable));
                         poser_conversation(j, *ik, s_conv);
-                        p.bloque_par.retain(|i| i != ik);
+                        j.bloque_par.retain(|i| i != ik);
                     }
                     C::Bloque { ik, s_conv } => {
                         retirer_conversation(j, ik, s_conv.as_ref());
-                        ajouter(&mut p.bloque_par, *ik);
+                        ajouter(&mut j.bloque_par, *ik);
+                        interdire(p, *ik);
                     }
                     C::Terminee { ik, s_conv } => retirer_conversation(j, ik, s_conv.as_ref()),
                     C::Bloquer { ik, s_conv, nom } => {
                         let contact = j.contacts.iter().find(|x| x.ik() == ik);
                         let pseudo = contact.map(|x| x.pseudo().to_owned()).unwrap_or_default();
                         oublier(j, ik);
+                        j.bloque_par.retain(|i| i != ik);
                         retirer_conversation(j, ik, s_conv.as_ref());
                         bloquer(p, *ik, pseudo, nom.clone(), *jour);
                     }
@@ -361,9 +374,9 @@ impl Ecriture {
             }
             Ecriture::Depart { ik } => {
                 j.contacts.retain(|x| x.ik() != ik);
-                let avant = p.bloque_par.len();
-                p.bloque_par.retain(|i| i != ik);
-                return p.bloque_par.len() < avant;
+                let avant = j.bloque_par.len();
+                j.bloque_par.retain(|i| i != ik);
+                return j.bloque_par.len() < avant;
             }
             Ecriture::Creation(_)
             | Ecriture::Retrait
@@ -776,12 +789,15 @@ struct Inscription {
     pour_envoi: bool,
 }
 
+const INTERDITS_MAX: usize = 500;
+
 /// Contacts du compte : ce que ses identités partagent, et ses identités.
 pub struct Contacts {
     commun: Commun,
     premiere: Identite,
     ajoutees: Vec<Identite>,
     departs: Vec<Depart>,
+    verification: Option<Verification>,
     /// Fin pour laquelle un réveil est demandé.
     prochaine_fin: Option<u64>,
     /// Identités en cours d'écriture au coffre : numéro ici, demande.
@@ -843,6 +859,7 @@ impl Contacts {
             departs: (o.departs.iter())
                 .map(|(id, note)| Depart::repris(*id, note))
                 .collect(),
+            verification: None,
             creations: Vec::new(),
             premiere: Identite::nouvelle(
                 None,
@@ -913,6 +930,7 @@ impl Contacts {
             }
         }
         self.echoir(cx, &mut out);
+        self.reprendre(cx, &mut out);
         out
     }
 
@@ -995,27 +1013,46 @@ impl Contacts {
                 self.ajoutees.clear();
                 self.departs(out, |d, commun, out| d.fermer(commun, cx, out));
                 self.departs.clear();
+                self.verifiee(cx, Err(Erreur::Ferme), out);
                 self.commun.fermer(out);
             }
-            e => {
-                let moi = |x: &Identite| x.soi == id;
-                let depart = self.departs.iter().position(|d| Some(d.id) == id);
-                if let Some(i) = depart {
-                    self.au_depart(cx, i, e, out);
-                } else if id.is_none() {
-                    use conversations::Evenement as C;
-                    let revenu = matches!(
-                        e,
-                        Evenement::Conversations(C::ReseauRevenu | C::PremierPlan)
-                    );
-                    self.premiere.donner(commun, cx, e, out);
-                    if revenu {
-                        self.departs(out, |d, commun, out| d.reseau_revenu(commun, cx, out));
-                    }
-                } else if let Some(i) = self.ajoutees.iter().position(moi) {
-                    self.avec(i, out, |moi, commun, out| moi.donner(commun, cx, e, out));
+            e @ Evenement::Demander { .. } => self.demander(cx, id, e, Vec::new(), out),
+            Evenement::Conversations(e)
+                if self.verification.as_ref().is_some_and(|v| Some(v.id) == id) =>
+            {
+                let fin = self.pour_verification(out, |v, out| v.conversations(cx, e, out));
+                if let Some(r) = fin.flatten() {
+                    self.verifiee(cx, r, out);
                 }
             }
+            e => self.a_l_identite(cx, id, e, out),
+        }
+    }
+
+    fn a_l_identite(
+        &mut self,
+        cx: &Cx,
+        id: Option<IdIdentite>,
+        e: Evenement,
+        out: &mut Vec<Action>,
+    ) {
+        let commun = &mut self.commun;
+        let moi = |x: &Identite| x.soi == id;
+        let depart = self.departs.iter().position(|d| Some(d.id) == id);
+        if let Some(i) = depart {
+            self.au_depart(cx, i, e, out);
+        } else if id.is_none() {
+            use conversations::Evenement as C;
+            let revenu = matches!(
+                e,
+                Evenement::Conversations(C::ReseauRevenu | C::PremierPlan)
+            );
+            self.premiere.donner(commun, cx, e, out);
+            if revenu {
+                self.departs(out, |d, commun, out| d.reseau_revenu(commun, cx, out));
+            }
+        } else if let Some(i) = self.ajoutees.iter().position(moi) {
+            self.avec(i, out, |moi, commun, out| moi.donner(commun, cx, e, out));
         }
     }
 
@@ -1060,6 +1097,143 @@ impl Contacts {
         // De la dernière à la première : une création refusée quitte la liste.
         for i in (0..self.ajoutees.len()).rev() {
             self.avec(i, out, &f);
+        }
+    }
+
+    // ------------------------------------------------------------ demande et blocage
+
+    /// Demande `e` au nom de `pour`. Une autre identité a peut-être appris, ou va apprendre, que
+    /// ce compte l'a bloquée : ses discussions avec lui sont mises à jour d'abord.
+    fn demander(
+        &mut self,
+        cx: &Cx,
+        pour: Option<IdIdentite>,
+        e: Evenement,
+        faites: Vec<IdIdentite>,
+        out: &mut Vec<Action>,
+    ) {
+        let Evenement::Demander { demande, a, .. } = &e else {
+            return;
+        };
+        let demande = *demande;
+        let r = match self.a_verifier(pour, &a.fiche.ik, &faites) {
+            Ok(None) => return self.a_l_identite(cx, pour, e, out),
+            Ok(Some(_)) if self.verification.is_some() => Err(Erreur::EnCours),
+            Ok(Some(cible)) => {
+                let (id, mut actions) = (cible.0, Vec::new());
+                let v = Verification::nouvelle(cx, cible, (pour, e), faites, &mut actions);
+                self.au_nom(id, actions, out);
+                v.map(|v| self.verification = Some(v))
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = r {
+            self.refuser(pour, demande, e, out);
+        }
+    }
+
+    /// Discussion d'une identité hors ligne avec `ik`, à vérifier. En ligne, elle doit être à jour.
+    fn a_verifier(
+        &self,
+        pour: Option<IdIdentite>,
+        ik: &Ik,
+        faites: &[IdIdentite],
+    ) -> Result<Option<verification::Cible>, Erreur> {
+        let (Some(p), Some(m)) = (self.prive(), self.conversations_en(pour)) else {
+            return Ok(None);
+        };
+        // Refusée de toute façon.
+        if m.avec(ik) || p.interdits.contains(ik) || p.bloques.contains(ik) {
+            return Ok(None);
+        }
+        let mut cible = None;
+        let ajoutees = p.identites.iter().map(|a| Some(a.id));
+        for soi in ajoutees.chain([None]).filter(|soi| *soi != pour) {
+            let l = p.jeu(soi).map_or(&[][..], |j| &j.conversations);
+            let Some(c) = l.iter().find(|c| c.ik == *ik) else {
+                continue;
+            };
+            match soi.filter(|id| self.commun.hors_ligne(Some(*id))) {
+                Some(id) if faites.contains(&id) || self.en_depart(id) => {}
+                Some(id) => cible = Some((id, *ik, c.s_conv.clone())),
+                None if self.conversations_en(soi).is_some_and(|m| m.suivie(ik)) => {}
+                None => return Err(Erreur::Reseau),
+            }
+        }
+        Ok(cible)
+    }
+
+    fn conversations_en(&self, soi: Option<IdIdentite>) -> Option<&Conversations> {
+        soi.map_or_else(|| self.conversations(), |id| self.conversations_de(id))
+    }
+
+    fn pour_verification<R>(
+        &mut self,
+        out: &mut Vec<Action>,
+        f: impl FnOnce(&mut Verification, &mut Vec<Action>) -> R,
+    ) -> Option<R> {
+        let mut actions = Vec::new();
+        let v = self.verification.as_mut()?;
+        let id = v.id;
+        let r = f(v, &mut actions);
+        self.au_nom(id, actions, out);
+        Some(r)
+    }
+
+    /// Fin de la vérification : `Ok(vrai)`, la boîte est fermée ; sinon la demande reprend.
+    fn verifiee(&mut self, cx: &Cx, r: Result<bool, Erreur>, out: &mut Vec<Action>) {
+        self.pour_verification(out, |v, out| v.fermer(cx, out));
+        let Some(mut v) = self.verification.take() else {
+            return;
+        };
+        let e = match r {
+            Ok(false) => {
+                v.faites.push(v.id);
+                return self.demander(cx, v.pour, v.demande, v.faites, out);
+            }
+            Ok(true) => {
+                let s_conv = Some(v.s_conv);
+                let quoi = conversations::Coffre::Bloque { ik: v.ik, s_conv };
+                let quoi = Ecriture::Conversations(quoi, self.commun.jour);
+                self.commun.ecrire(Some(v.id), quoi, out);
+                Erreur::BloquePar
+            }
+            Err(e) => e,
+        };
+        if let Evenement::Demander { demande, .. } = v.demande {
+            self.refuser(v.pour, demande, e, out);
+        }
+    }
+
+    /// Délai passé, identité qui demande fermée, ou identité vérifiée remise en ligne ou partie.
+    fn reprendre(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let Some(v) = &self.verification else {
+            return;
+        };
+        if v.trop_longue(cx) {
+            self.verifiee(cx, Err(Erreur::Reseau), out);
+        } else if self.conversations_en(v.pour).is_none() {
+            self.verifiee(cx, Err(Erreur::Ferme), out);
+        } else if !self.commun.hors_ligne(Some(v.id)) || self.en_depart(v.id) {
+            self.pour_verification(out, |v, out| v.fermer(cx, out));
+            if let Some(v) = self.verification.take() {
+                self.demander(cx, v.pour, v.demande, v.faites, out);
+            }
+        }
+    }
+
+    fn refuser(
+        &mut self,
+        pour: Option<IdIdentite>,
+        demande: u64,
+        e: Erreur,
+        out: &mut Vec<Action>,
+    ) {
+        let resultat = Err(e);
+        let a = Action::Demandee { demande, resultat };
+        match pour {
+            Some(id) => self.au_nom(id, vec![a], out),
+            None => out.push(a),
         }
     }
 
@@ -1428,8 +1602,8 @@ fn autre_ik(j: &Jeu, pseudo: &str, ik: &Ik) -> Option<bool> {
 }
 
 /// Aucune demande vers un compte qui nous a bloqués, ni vers un compte bloqué d'ici.
-fn interdit(c: &Prive, ik: &Ik) -> Result<(), Erreur> {
-    if c.bloque_par.contains(ik) {
+fn interdit(c: &Prive, id: Option<IdIdentite>, ik: &Ik) -> Result<(), Erreur> {
+    if c.jeu(id).is_some_and(|j| j.bloque_par.contains(ik)) {
         Err(Erreur::BloquePar)
     } else if c.bloques.contains(ik) {
         Err(Erreur::Bloque)
@@ -2667,9 +2841,14 @@ impl Identite {
             return Err(Erreur::MemeCompte);
         }
         // Dit avant « déjà demandé » : le contact reste au coffre sous la mention.
-        commun.prive().map_or(Ok(()), |c| interdit(c, &f.ik))?;
+        commun
+            .prive()
+            .map_or(Ok(()), |c| interdit(c, self.soi, &f.ik))?;
         if m.avec(&f.ik) || self.envoi.as_ref().is_some_and(|e| e.a.fiche.ik == f.ik) {
             return Err(Erreur::DejaDemande);
+        }
+        if commun.prive().is_some_and(|c| c.interdits.contains(&f.ik)) {
+            return Err(Erreur::BloquePar);
         }
         if self.envoi.is_some() || self.inscription.is_some() {
             return Err(Erreur::EnCours);
@@ -2723,9 +2902,12 @@ impl Identite {
             return Ok(());
         };
         // Bloqués, acceptée ou demandée, vu par un autre appareil entre-temps.
-        interdit(c, &e.a.fiche.ik)?;
+        interdit(c, self.soi, &e.a.fiche.ik)?;
         if m.avec(&e.a.fiche.ik) {
             return Err(Erreur::DejaDemande);
+        }
+        if c.interdits.contains(&e.a.fiche.ik) {
+            return Err(Erreur::BloquePar);
         }
         let jour = e.a.fiche.jour;
         let du_jour =

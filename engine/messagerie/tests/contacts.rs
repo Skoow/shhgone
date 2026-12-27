@@ -2876,10 +2876,11 @@ fn refusee_puis_redemandee_seconde_bloquee_la_suivante_est_jetee_sans_reponse() 
         (&b.coffre().bloques[..], &b.coffre().premiere.refuses[..]),
         (&[a.ik()][..], &[][..])
     );
-    // A l'apprend (« Tu as été bloqué »), quitte, puis redemande.
+    // A l'apprend (« Tu as été bloqué »), quitte, puis son app modifiée redemande.
     let mut a = a.recharger_inscrit(&mut srv);
-    assert_eq!(a.coffre().bloque_par, [b.ik()]);
+    assert_eq!(a.coffre().premiere.bloque_par, [b.ik()]);
     assert_eq!(a.quitter(&mut srv, b.ik()), Ok(()));
+    let mut a = sans_interdit(&mut srv, a);
     assert_eq!(demander_a(&mut srv, &mut a, "bob", &mut b), []);
     assert_eq!(depots(&srv, &b), 0);
 }
@@ -3776,11 +3777,15 @@ fn boite_disparue_sans_annonce_conversation_terminee_aucune_mention_au_coffre() 
     let b = b.recharger_inscrit(&mut srv);
     assert_eq!(b.terminees, [a.ik()]);
     let p = b.coffre();
-    assert!(p.bloque_par.is_empty() && p.bloques.is_empty() && p.premiere.conversations.is_empty());
+    assert!(
+        p.premiere.bloque_par.is_empty()
+            && p.bloques.is_empty()
+            && p.premiere.conversations.is_empty()
+    );
     assert_eq!(b.contacts().len(), 1);
     assert!(b.disque.is_empty());
     assert!(!b.m.conversations().unwrap().avec(&a.ik()));
-    assert!(b.m.prive().unwrap().bloque_par.is_empty());
+    assert!(b.m.prive().unwrap().premiere.bloque_par.is_empty());
 }
 
 /// A bloque son contact B. Chez A : B aux bloqués du coffre, contact et `S_conv` retirés.
@@ -3802,27 +3807,28 @@ fn blocage_d_un_contact_bloques_au_coffre_mention_gardee_chez_l_autre() {
     assert!(
         p.premiere.contacts.is_empty()
             && p.premiere.conversations.is_empty()
-            && p.bloque_par.is_empty()
+            && p.premiere.bloque_par.is_empty()
     );
     let p = b.coffre();
-    assert_eq!(p.bloque_par, [a.ik()]);
+    assert_eq!(p.premiere.bloque_par, [a.ik()]);
     assert!(p.premiere.conversations.is_empty() && p.bloques.is_empty());
     assert_eq!(b.contacts().len(), 1);
     assert!(a.disque.is_empty() && b.disque.is_empty());
-    assert_eq!(b.m.prive().unwrap().bloque_par, [a.ik()]);
+    assert_eq!(b.m.prive().unwrap().premiere.bloque_par, [a.ik()]);
     // Plus de conversation, d'un côté comme de l'autre.
     for (x, ik) in [(&a, b.ik()), (&b, a.ik())] {
         assert!(!x.m.conversations().unwrap().avec(&ik));
     }
     let b = b.recharger_inscrit(&mut srv);
-    assert_eq!(b.m.prive().unwrap().bloque_par, [a.ik()]);
+    assert_eq!(b.m.prive().unwrap().premiere.bloque_par, [a.ik()]);
     let b2 = b.second(&mut srv);
-    assert_eq!(b2.m.prive().unwrap().bloque_par, [a.ik()]);
+    assert_eq!(b2.m.prive().unwrap().premiere.bloque_par, [a.ik()]);
     // Une demande de B, bloqué (discussion quittée), est jetée chez A sans être montrée.
     let sans = Rc::new(RefCell::new(b.coffre.borrow().clone()));
     ailleurs(&sans, |p| {
         p.premiere.contacts.clear();
-        p.bloque_par.clear();
+        p.premiere.bloque_par.clear();
+        p.interdits.clear();
     });
     let mut b3 = App::page("bob", sans, None);
     b3.t = b.t;
@@ -3945,7 +3951,7 @@ fn mention_gardee_malgre_un_conflit_avec_un_autre_appareil() {
     assert_eq!(srv.journal[n..], ["coffre", "lecture", "coffre"]);
     let p = b.coffre();
     assert_eq!(
-        (&p.bloque_par[..], p.premiere.code.as_deref()),
+        (&p.premiere.bloque_par[..], p.premiere.code.as_deref()),
         (&[a.ik()][..], Some("0427"))
     );
     assert!(p.premiere.conversations.is_empty() && b.disque.is_empty());
@@ -4135,7 +4141,7 @@ fn blocage_et_mention_hors_ligne_rejoues_a_l_ouverture_et_au_retour_du_reseau() 
         echanger(&mut srv, &mut [&mut a, &mut b]);
         for x in [&a, &b] {
             let p = x.coffre();
-            assert!(p.bloques.is_empty() && p.bloque_par.is_empty());
+            assert!(p.bloques.is_empty() && p.premiere.bloque_par.is_empty());
             assert_eq!((p.premiere.conversations.len(), x.disque.len()), (1, 1));
         }
         assert_eq!(blocages_gardes(&a), 1);
@@ -4164,7 +4170,7 @@ fn blocage_et_mention_hors_ligne_rejoues_a_l_ouverture_et_au_retour_du_reseau() 
         );
         assert_eq!(blocages_gardes(&a), 0);
         let p = b.coffre();
-        assert_eq!(p.bloque_par, [a.ik()]);
+        assert_eq!(p.premiere.bloque_par, [a.ik()]);
         assert!(p.premiere.conversations.is_empty() && b.disque.is_empty());
     }
 }
@@ -4225,6 +4231,12 @@ fn releve_coffre_illisible_la_boite_de_demandes_n_est_pas_lue() {
 
 const REFUSEE: Erreur = Erreur::Coffre(ErreurEcriture::Refusee);
 
+/// App modifiée, rouverte : elle ne se retient plus d'écrire à qui l'a bloquée.
+fn sans_interdit(srv: &mut Serveur, a: App) -> App {
+    ailleurs(&a.coffre, |p| p.interdits.clear());
+    a.recharger_inscrit(srv)
+}
+
 /// `a` et `b` contacts, puis `a` bloque `b` : `b` a la mention.
 fn bloques(srv: &mut Serveur) -> (App, App) {
     let mut a = App::compte(srv, "alice");
@@ -4232,7 +4244,7 @@ fn bloques(srv: &mut Serveur) -> (App, App) {
     lier(srv, &mut a, &mut b);
     assert_eq!(bloquer_contact(srv, &mut a, b.ik()), Ok(()));
     echanger(srv, &mut [&mut a, &mut b]);
-    assert_eq!(b.coffre().bloque_par, [a.ik()]);
+    assert_eq!(b.coffre().premiere.bloque_par, [a.ik()]);
     (a, b)
 }
 
@@ -4251,10 +4263,13 @@ fn demande_vers_un_compte_qui_nous_a_bloques_refusee_sans_rien_envoyer() {
     // Appareil qui ne le sait pas encore (coffre d'avant) : il l'apprend en relisant le coffre.
     let mut b2 = b.autre_appareil();
     let avant = b.coffre.borrow().clone();
-    ailleurs(&b.coffre, |p| p.bloque_par.clear());
+    ailleurs(&b.coffre, |p| {
+        p.premiere.bloque_par.clear();
+        p.interdits.clear();
+    });
     assert_eq!(b2.trouvable(&mut srv), Ok(()));
     ailleurs(&b.coffre, |p| {
-        p.bloque_par = Prive::de_json(&avant.1).unwrap().bloque_par
+        p.premiere.bloque_par = Prive::de_json(&avant.1).unwrap().premiere.bloque_par
     });
     let f = b2.fiche(&mut srv, "alice");
     let n = srv.journal.len();
@@ -4264,8 +4279,8 @@ fn demande_vers_un_compte_qui_nous_a_bloques_refusee_sans_rien_envoyer() {
 }
 
 /// Quitter la discussion où l'on a été bloqué : mention et contact quittent le coffre, les
-/// autres contacts restent ; ensuite une demande part de nouveau (jetée chez qui bloque
-/// encore).
+/// autres contacts restent ; plus aucune demande ne part, même débloqué, jusqu'à
+/// ce que l'autre écrive le premier (identités §5.1).
 #[test]
 fn quitter_la_discussion_ou_l_on_a_ete_bloque_mention_et_contact_retires() {
     let mut srv = Serveur::nouveau();
@@ -4281,16 +4296,21 @@ fn quitter_la_discussion_ou_l_on_a_ete_bloque_mention_et_contact_retires() {
     assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
     assert_eq!(srv.journal[n..], ["coffre"]);
     let p = b.coffre();
-    assert!(p.bloque_par.is_empty() && p.bloques.is_empty());
+    assert!(p.premiere.bloque_par.is_empty() && p.bloques.is_empty());
     assert_eq!(b.contacts(), [(c.ik(), "chloe".to_owned(), false, JOUR)]);
-    assert!(b.m.prive().unwrap().bloque_par.is_empty());
+    assert!(b.m.prive().unwrap().premiere.bloque_par.is_empty());
     assert_eq!(b.quitter(&mut srv, a.ik()), Err(REFUSEE));
     parler(&mut srv, &mut c, &mut b);
-    // La demande repart ; A bloque toujours : jetée sans être montrée.
+    // Débloqué, B n'écrit toujours pas : c'est à A de revenir vers lui.
     let mut b = b.recharger_inscrit(&mut srv);
+    assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
     let f = b.fiche(&mut srv, "alice");
-    assert_eq!(b.demander(&mut srv, &f, "encore"), Ok(()));
-    assert_eq!((a.relever(&mut srv), depots(&srv, &a)), (Ok(Vec::new()), 0));
+    assert_eq!(b.demander(&mut srv, &f, "encore"), Err(Erreur::BloquePar));
+    assert_eq!(depots(&srv, &a), 0);
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    assert!(b.coffre().interdits.is_empty());
+    parler(&mut srv, &mut a, &mut b);
 }
 
 /// Discussion déjà quittée sur un autre appareil pendant qu'on la quitte ici : le coffre est
@@ -4300,7 +4320,7 @@ fn quitter_deja_fait_sur_un_autre_appareil_refuse_apres_relecture() {
     let mut srv = Serveur::nouveau();
     let (a, mut b) = bloques(&mut srv);
     b.ailleurs_au = Some((1, |p| {
-        p.bloque_par.clear();
+        p.premiere.bloque_par.clear();
         p.premiere.contacts.clear();
         p.premiere.code = Some("0427".to_owned());
     }));
@@ -4311,9 +4331,9 @@ fn quitter_deja_fait_sur_un_autre_appareil_refuse_apres_relecture() {
 }
 
 /// « Débloquer » : la personne quitte les bloqués ; ni le contact ni la conversation ne
-/// reviennent ; sa demande suivante est montrée comme une première demande.
+/// reviennent ; une demande venue d'elle est montrée comme une première demande.
 #[test]
-fn debloquer_rien_ne_revient_la_personne_peut_redemander() {
+fn debloquer_rien_ne_revient_sa_demande_est_montree() {
     let mut srv = Serveur::nouveau();
     let (mut a, mut b) = bloques(&mut srv);
     assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
@@ -4331,7 +4351,7 @@ fn debloquer_rien_ne_revient_la_personne_peut_redemander() {
     let n = srv.journal.len();
     assert_eq!(a.debloquer(&mut srv, b.ik()), Err(REFUSEE));
     assert_eq!(srv.journal.len(), n);
-    let mut b = b.recharger_inscrit(&mut srv);
+    let mut b = sans_interdit(&mut srv, b);
     let l = demander_a(&mut srv, &mut b, "alice", &mut a);
     assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
     assert_eq!(a.accepter(&mut srv, &l[0]), Ok(()));
@@ -4348,6 +4368,7 @@ fn demande_bloquee_puis_debloquee_la_suivante_est_montree() {
     assert_eq!(a.bloquer(&mut srv, &l[0]), Ok(()));
     let mut b = b.recharger_inscrit(&mut srv);
     assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
+    let mut b = sans_interdit(&mut srv, b);
     assert_eq!(demander_a(&mut srv, &mut b, "alice", &mut a), []);
     assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
     let mut b = b.recharger_inscrit(&mut srv);
@@ -4423,20 +4444,20 @@ fn demande_de_qui_nous_a_bloques_montree_comme_une_premiere() {
         let l = demander_a(&mut srv, &mut a, "bob", &mut b);
         assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
         assert_eq!(
-            (b.coffre().bloque_par, b.contacts().len()),
+            (b.coffre().premiere.bloque_par, b.contacts().len()),
             (vec![a.ik()], 1)
         );
         if accepter {
             assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
             let p = b.coffre();
-            assert!(p.bloque_par.is_empty() && p.bloques.is_empty());
+            assert!(p.premiere.bloque_par.is_empty() && p.bloques.is_empty());
             assert_eq!(b.contacts(), [(a.ik(), "alice".to_owned(), false, JOUR)]);
             assert_eq!(p.premiere.conversations.len(), 1);
             parler(&mut srv, &mut a, &mut b);
         } else {
             assert_eq!(b.bloquer(&mut srv, &l[0]), Ok(()));
             let p = b.coffre();
-            assert!(p.bloque_par.is_empty() && p.premiere.contacts.is_empty());
+            assert!(p.premiere.bloque_par.is_empty() && p.premiere.contacts.is_empty());
             assert_eq!(p.bloques_infos, [info(a.ik(), "alice", "")]);
         }
     }
@@ -4540,7 +4561,7 @@ fn demande_bloquee_sa_boite_est_fermee_le_demandeur_a_la_mention() {
         }
         echanger(&mut srv, &mut [&mut a, &mut b]);
         let p = a.coffre();
-        assert_eq!(p.bloque_par, [b.ik()]);
+        assert_eq!(p.premiere.bloque_par, [b.ik()]);
         assert!(p.premiere.conversations.is_empty() && a.disque.is_empty());
     }
 }
@@ -5119,7 +5140,7 @@ fn partie(srv: &mut Serveur, a: &App, b: &mut App, id: Id, ik: Ik) {
     assert!(srv.fiches.contains_key("alice"));
     b.derouler(srv, Vec::new());
     assert_eq!(b.terminees, [ik]);
-    assert!(b.coffre().bloque_par.is_empty());
+    assert!(b.coffre().premiere.bloque_par.is_empty());
     let (ici, la) = (a.m.conversations().unwrap(), b.m.conversations().unwrap());
     assert!(ici.avec(&b.ik()) && la.avec(&a.ik()) && !la.avec(&ik));
 }
@@ -5300,4 +5321,219 @@ fn fin_d_une_jetable_jamais_loin_de_la_duree_choisie() {
         let ecart = fin as i64 - voulue - retenu * JOUR_IDENTITE as i64;
         assert!(ecart.abs() < 3_600_000, "{ecart}");
     }
+}
+
+/// Demande vers `pseudo` au nom de l'identité ajoutée `id`.
+fn demander_au_nom(srv: &mut Serveur, a: &mut App, id: Id, pseudo: &str) -> Result<(), Erreur> {
+    let f = a.fiche(srv, pseudo);
+    a.demande += 1;
+    let demande = a.demande;
+    let actions = a.envoyer(de(id, demande_vers(demande, f)));
+    a.derouler(srv, actions);
+    a.demandees.remove(&demande).expect("demande sans fin")
+}
+
+fn demande_vers(demande: u64, a: Resultat) -> Evenement {
+    Evenement::Demander {
+        demande,
+        a,
+        message: "Bonjour".into(),
+        malgre_ik: false,
+    }
+}
+
+/// Alice et sa jetable « vente-velo », seule en discussion avec Bob.
+fn une_discussion(srv: &mut Serveur) -> (App, App, Id) {
+    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    let mut b = App::compte(srv, "bob");
+    let mut a = App::compte(srv, "alice");
+    let id = a.creer_identite(srv, "vente-velo", 7).unwrap();
+    assert_eq!(demander_au_nom(srv, &mut a, id, "bob"), Ok(()));
+    for d in b.relever(srv).unwrap() {
+        assert_eq!(b.accepter(srv, &d), Ok(()));
+    }
+    a.derouler(srv, Vec::new());
+    b.derouler(srv, Vec::new());
+    assert_eq!(a.ajoutee(id).jeu.contacts.len(), 1);
+    (a, b, id)
+}
+
+/// D42-177 : bloquée d'une identité, la personne n'écrit plus à Bob d'aucune autre, même créée
+/// plus tard ; rien ne part. Celle que Bob avait acceptée continue, sans mention.
+#[test]
+fn bloquee_d_une_identite_aucune_autre_n_envoie_de_demande() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, id) = deux_discussions(&mut srv);
+    assert_eq!(bloquer_contact(&mut srv, &mut b, a.ik()), Ok(()));
+    echanger(&mut srv, &mut [&mut a, &mut b]);
+    let p = a.coffre();
+    assert_eq!(
+        (&p.premiere.bloque_par, &p.interdits),
+        (&vec![b.ik()], &vec![b.ik()])
+    );
+    let velo = &a.ajoutee(id).jeu;
+    assert!(velo.bloque_par.is_empty() && velo.conversations.len() == 1);
+    assert!(a.m.conversations_de(id).unwrap().en_conversation(&b.ik()));
+    // Déjà en discussion : pas « Tu as été bloqué », ce serait faux.
+    let e = demander_au_nom(&mut srv, &mut a, id, "bob");
+    assert_eq!(e, Err(Erreur::DejaDemande));
+    assert_eq!(a.quitter(&mut srv, b.ik()), Ok(()));
+    a.t += JOUR_MS;
+    srv.maintenant += JOUR_MS;
+    srv.identites_emises.clear();
+    a.fiche(&mut srv, "bob");
+    let neuve = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let n = depots(&srv, &b);
+    let e = demander_au_nom(&mut srv, &mut a, neuve, "bob");
+    assert_eq!((e, depots(&srv, &b)), (Err(Erreur::BloquePar), n));
+    // L'identité supprimée, l'interdit reste.
+    assert_eq!(a.supprimer_identite(&mut srv, neuve), Some(Ok(neuve)));
+    assert_eq!(a.coffre().interdits, [b.ik()]);
+}
+
+/// Alice bloque Bob depuis sa première identité : sa demande à « vente-velo » est jetée.
+#[test]
+fn demandes_d_une_ik_bloquee_jetees_pour_toutes_mes_identites() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, _) = deux_discussions(&mut srv);
+    assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
+    // Bob, app modifiée, a oublié « vente-velo » et redemande.
+    let f = b.fiche(&mut srv, "vente-velo");
+    ailleurs(&b.coffre, |p| {
+        p.premiere.contacts.clear();
+        p.premiere.conversations.clear();
+    });
+    let mut b = App::page("bob", b.coffre.clone(), None);
+    b.t = a.t;
+    assert_eq!(b.trouvable(&mut srv), Ok(()));
+    assert_eq!(b.demander(&mut srv, &f, "encore"), Ok(()));
+    a.demande += 1;
+    let demande = a.demande;
+    let id = a.coffre().identites[0].id;
+    let actions = a.envoyer(de(id, Evenement::Relever { demande }));
+    a.derouler(&mut srv, actions);
+    assert_eq!(a.relevees.remove(&demande), Some(Ok(Vec::new())));
+}
+
+/// Mise hors ligne, l'identité bloquée ne l'a pas appris : sa boîte est regardée avant la demande.
+#[test]
+fn blocage_d_une_identite_hors_ligne_appris_avant_la_demande_d_une_autre() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, id) = une_discussion(&mut srv);
+    let ik = ik_ajoutee(&a, id);
+    assert_eq!(a.hors_ligne(&mut srv, id, true), Ok(()));
+    assert_eq!(bloquer_contact(&mut srv, &mut b, ik), Ok(()));
+    let f = a.fiche(&mut srv, "bob");
+    let n = depots(&srv, &b);
+    srv.journal.clear();
+    assert_eq!(a.demander(&mut srv, &f, "Bonjour"), Err(Erreur::BloquePar));
+    assert_eq!(depots(&srv, &b), n);
+    assert_eq!(srv.journal, ["coffre"], "rien n'est demandé à l'annuaire");
+    let velo = a.ajoutee(id).jeu;
+    assert!(velo.conversations.is_empty() && velo.bloque_par == [b.ik()]);
+    assert_eq!(a.coffre().interdits, [b.ik()]);
+    // Rouverte, elle montre la mention.
+    assert_eq!(a.hors_ligne(&mut srv, id, false), Ok(()));
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+    assert!(!a.m.conversations_de(id).unwrap().avec(&b.ik()));
+    assert_eq!(a.ajoutee(id).jeu.bloque_par, [b.ik()]);
+}
+
+#[test]
+fn identite_hors_ligne_pas_bloquee_la_demande_d_une_autre_part() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, mut b, id) = une_discussion(&mut srv);
+    assert_eq!(a.hors_ligne(&mut srv, id, true), Ok(()));
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(a.demander(&mut srv, &f, "Bonjour"), Ok(()));
+    assert_eq!(b.relever(&mut srv).unwrap().len(), 1);
+    assert_eq!(a.ajoutee(id).jeu.conversations.len(), 1);
+}
+
+/// Sans réponse de la boîte, rien ne part : la connexion perdue, muette, ou l'app fermée.
+#[test]
+fn boite_de_l_identite_hors_ligne_illisible_la_demande_attend() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, b, id) = une_discussion(&mut srv);
+    assert_eq!(a.hors_ligne(&mut srv, id, true), Ok(()));
+    let f = a.fiche(&mut srv, "bob");
+    let n = depots(&srv, &b);
+    a.hors_reseau = true;
+    assert_eq!(a.demander(&mut srv, &f, "x"), Err(Erreur::Reseau));
+    a.hors_reseau = false;
+
+    let fin = |a: &mut App, e: Evenement| -> Vec<Result<(), Erreur>> {
+        let l = a.envoyer(e).into_iter();
+        l.filter_map(|x| match x {
+            Action::Demandee { resultat, .. } => Some(resultat),
+            _ => None,
+        })
+        .collect()
+    };
+    let (_, actions) = a.lancer_demande(&f, "x");
+    assert_eq!(actions.len(), 2, "se connecter, et le délai");
+    // Une seconde demande pendant ce temps : refusée.
+    let (_, l) = a.lancer_demande(&f, "y");
+    assert!(matches!(
+        l[..],
+        [Action::Demandee {
+            resultat: Err(Erreur::EnCours),
+            ..
+        }]
+    ));
+    assert_eq!(fin(&mut a, Evenement::Heure), []);
+    a.horloge += 15_000;
+    assert_eq!(fin(&mut a, Evenement::Heure), [Err(Erreur::Reseau)]);
+
+    a.lancer_demande(&f, "x");
+    assert_eq!(fin(&mut a, Evenement::Fermer), [Err(Erreur::Ferme)]);
+    assert_eq!(depots(&srv, &b), n);
+}
+
+/// Remise en ligne pendant ce temps, l'identité répond elle-même : une seule connexion à son nom.
+#[test]
+fn identite_remise_en_ligne_pendant_la_verification() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, _b, id) = une_discussion(&mut srv);
+    assert_eq!(a.hors_ligne(&mut srv, id, true), Ok(()));
+    let f = a.fiche(&mut srv, "bob");
+    let (demande, _) = a.lancer_demande(&f, "x");
+    assert_eq!(a.hors_ligne(&mut srv, id, false), Ok(()));
+    // Pas encore rouverte.
+    assert_eq!(a.demandees.remove(&demande), Some(Err(Erreur::Reseau)));
+    assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
+    assert_eq!(a.demander(&mut srv, &f, "x"), Ok(()));
+}
+
+#[test]
+fn au_dela_de_500_interdits_les_plus_anciens_oublies() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    ailleurs(&b.coffre, |p| {
+        p.interdits = (0..500u16)
+            .map(|n| [n.to_be_bytes(); 16].concat().try_into().unwrap())
+            .collect()
+    });
+    assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
+    echanger(&mut srv, &mut [&mut a, &mut b]);
+    let l = b.coffre().interdits;
+    assert_eq!((l.len(), l[499]), (500, a.ik()));
+    assert_eq!(l[0][..2], [0, 1]);
+}
+
+/// En ligne mais sans réseau, une identité peut ignorer qu'elle est bloquée : la demande attend.
+#[test]
+fn discussion_d_une_identite_en_ligne_pas_a_jour_la_demande_attend() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, _b, id) = une_discussion(&mut srv);
+    let f = a.fiche(&mut srv, "bob");
+    let connexion = a.ajouts[&id].connexion.unwrap();
+    let e = conversations::Evenement::Fermee {
+        connexion,
+        code: 1006,
+    };
+    a.envoyer(de(id, Evenement::Conversations(e)));
+    assert_eq!(a.demander(&mut srv, &f, "x"), Err(Erreur::Reseau));
 }

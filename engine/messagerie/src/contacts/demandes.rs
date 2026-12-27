@@ -332,7 +332,7 @@ impl Identite {
         // un contact : sa demande est jugée comme une première.
         let contacts = j.contacts.iter().map(|x| *x.ik());
         let contacts: Vec<Ik> = contacts
-            .filter(|i| !c.bloque_par.contains(i) && m.en_conversation(i))
+            .filter(|i| !j.bloque_par.contains(i) && m.en_conversation(i))
             .collect();
         let mut vues = self.appareil.vues.clone();
         vues.extend(self.demandes.vues.iter().map(|v| v.to_vec()));

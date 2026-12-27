@@ -110,7 +110,7 @@ Limite honnête : un 4e changement de pseudo dans l'année montre au serveur que
 
 ## 5. À trancher
 
-1. Prix à l'année : aucun, ou 34,99 € (17 % de moins que douze mois à 3,50 €, soit 42 €).
+Rien. Décidé le 27 décembre : au mois seulement, pas d'offre à l'année.
 
 Décidé le 26 décembre : renouvellement automatique dans les apps, à la place de « sans renouvellement automatique » (14 décembre). Le site
 garde le paiement unique (D42-121).

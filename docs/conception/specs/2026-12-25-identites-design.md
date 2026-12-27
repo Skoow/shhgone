@@ -38,9 +38,9 @@ Chaque entrée :
 - `id` (8 octets au hasard, local, jamais envoyé), `sorte` (`fixe`, `jetable`), `fin` (ms UTC, jetable seulement), `pseudo`,
   `nom`, `hors_ligne` ;
 - puis les mêmes champs, de même nom et de même forme, que la racine : `identite`, `boite`, `qr`, `entree`, `niveau`, `code`,
-  `demandes`, `appareil`, `contacts`, `refuses`, `conversations`.
+  `demandes`, `appareil`, `contacts`, `refuses`, `conversations`, `bloque_par`.
 
-Restent à la racine, pour tout le compte : `bloques`, `bloques_infos`, `bloque_par`, et la liste nouvelle `interdits` (§5).
+Restent à la racine, pour tout le compte : `bloques`, `bloques_infos`, et la liste nouvelle `interdits` (§5).
 
 **Danger, traité en premier** (étape 1) : un champ inconnu de la racine ne doit jamais être perdu quand le site ou le moteur
 réécrit un coffre, sinon ouvrir le site effacerait des identités, sans retour. Le site garde `identites` et `interdits` tels
@@ -151,9 +151,12 @@ voit pas. Écartée aussi : une étiquette de la personne dans chaque demande, q
    avait bloqué écrit le premier. 500 `IK` au plus, les plus anciennes oubliées.
 4. Avant une demande vers une `IK` qu'une autre identité a déjà en discussion, cette discussion est mise à jour, même si l'identité est
    hors ligne ; sinon « Pas de réseau, réessaie ». Sans cela, mettre « Lina » hors ligne suffirait à ignorer le blocage.
+   Codé le 27 décembre : une identité en ligne doit être à jour ; pour une identité hors ligne, le point de reprise de sa boîte est lu
+   sur une connexion à son nom, 15 s au plus (« boîte fermée » : bloquée, coffre écrit ; ouverte, sans point ou disparue : la
+   demande part).
 
 ### 5.2 Chez celui qui bloque
-- Bloquer depuis une **demande** ferme aussi sa boîte (`0x09`, jeton de lecture tiré du `S_conv` du Welcome) : à coder.
+- Bloquer depuis une **demande** ferme aussi sa boîte (`0x09`, jeton de lecture tiré du `S_conv` du Welcome) : codé.
 - Les demandes de l'`IK` bloquée sont jetées en silence pour **toutes** mes identités : comme une demande ignorée.
 - Si Lina est aussi contact d'une autre de mes identités, seule la discussion choisie est fermée. La confirmation le dit.
 
@@ -163,6 +166,9 @@ voit pas. Écartée aussi : une étiquette de la personne dans chaque demande, q
   personne bloquée qui s'arrête. Une app modifiée n'obtient pas de jetons (D42-155) ; un autre compte passe, et reste à bloquer.
 - La même personne en contact avec deux identités peut se reconnaître à sa façon d'écrire ou à ses horaires. L'app prévient avant
   d'accepter ou de demander une `IK` déjà contact d'une autre identité.
+- Un autre téléphone de la personne a pu, juste avant, ouvrir une discussion que celui-ci ignore encore : elle n'est pas vérifiée.
+- La vérification d'une identité hors ligne la connecte un instant, juste avant la demande d'une autre : un indice de plus, par
+  l'heure et l'adresse, pour un serveur malveillant (§12, première limite).
 - Groupes : D42-151 sera étendu à leur conception.
 
 ## 6. Fin d'une jetable, suppression
@@ -266,7 +272,7 @@ Avant l'étape 4, `Contacts` tenait d'un bloc le coffre privé, la réserve de j
    MLS, boîtes), clés publiques du serveur à part ;
    arrêt de l'app entre chaque étape de la fin ; horloge reculée et avancée ; deux identités avec le même contact ; coffre changé
    ailleurs.
-6. **Blocage** (§5) : `interdits`, `bloque_par` par identité, demande bloquée qui ferme sa boîte, vérification avant une demande.
+6. **Blocage** (§5, fait le 27 décembre) : `interdits`, `bloque_par` par identité, demande bloquée qui ferme sa boîte, vérification avant une demande.
    Tests : bloquée d'une identité, aucune autre n'envoie de demande, avant et après « quitter » ; une discussion déjà acceptée avec une
    autre identité continue, sans rien de changé dans ce qui sort ; identité hors ligne ; déblocage puis demande en retour.
 7. **« Le serveur ne voit rien »** (bloquant) : vrai serveur, un compte et 3 identités ; dossier de données, journaux et mémoire

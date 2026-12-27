@@ -1072,7 +1072,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     assert_eq!(p.bloques_infos[0].nom, "Nom affiché");
     // Chez B : « Tu as été bloqué », conversation effacée, appel arrêté, pas d'appel manqué.
     let p = m.tels[B].prive();
-    assert_eq!(p.bloque_par, [ika]);
+    assert_eq!(p.premiere.bloque_par, [ika]);
     assert!(p.premiere.conversations.is_empty() && m.tels[B].disque.is_empty());
     assert!(m.tels[B].m.appel(&qui(ika), m.t).is_none());
     assert!(m.tels[B].terminees.is_empty());
@@ -1361,7 +1361,7 @@ fn conversation_terminee_pendant_un_appel_l_appel_s_arrete() {
     assert_eq!(m.tels[B].terminees, [ika]);
     assert!(m.tels[B].m.appel(&qui(ika), m.t).is_none());
     assert!(m.tels[B].pc().fermee && m.tels[B].eteint() && m.tels[B].manques.is_empty());
-    assert!(m.tels[B].prive().bloque_par.is_empty());
+    assert!(m.tels[B].prive().premiere.bloque_par.is_empty());
     // A, sans nouvelle : l'autre est retiré, puis A raccroche.
     assert_eq!(
         m.tels[A].m.appel(&qui(ikb), m.t).map(|v| v.etat),

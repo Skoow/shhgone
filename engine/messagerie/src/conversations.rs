@@ -880,6 +880,14 @@ impl Conversations {
         self.demandees.contains(ik) || self.en_conversation(ik)
     }
 
+    /// Toutes les boîtes de `ik` à jour : s'il nous avait bloqués, ce serait su.
+    pub(crate) fn suivie(&self, ik: &Ik) -> bool {
+        let au_coffre = self.coffre.get(ik).map(|s| *cles_boite(s).boite());
+        let ici = self.garde.convs.values();
+        let ici = ici.filter(|g| g.ik_autre == *ik && !g.perdue);
+        (ici.map(|g| g.boite).chain(au_coffre)).all(|b| self.transport.prete(&b))
+    }
+
     /// Une conversation avec ce compte, même perdue : son fil reste lisible.
     pub(crate) fn gardee(&self, ik: &Ik) -> bool {
         self.avec(ik) || self.garde.convs.values().any(|g| g.ik_autre == *ik)

@@ -658,6 +658,7 @@ impl Serveur {
                     return self.courrier.push((i, refus(1)));
                 };
                 let r = match m[0] {
+                    _ if x.fermee => refus(9),
                     0x05 => {
                         let n = usize::from(m[49]);
                         let rang = x.rang;
