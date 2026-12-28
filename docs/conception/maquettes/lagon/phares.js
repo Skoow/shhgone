@@ -17,7 +17,7 @@ const vraiF = (x, c, h, p, suite = "") => x.feuille(`<div class="vrai ${c}"><div
 // La vérification a échoué : le vert part, l'envoi est retenu, et on dit quoi faire.
 function pasElle(x, d) {
   const n = NOMS[x.qui], appel = x.nom === "appel"; OSES.delete(x.qui); VERIF.delete(x.qui); PERDU.add(x.qui); preuveAppel(x, false); plusVerifie(x, d);
-  x.feuille(`<h2>${/ajouté/.test(d) ? "C'est peut-être quelqu'un d'autre" : `Ce n'est sans doute pas ${n}`}</h2><p class="aide">${d} Ne lui écris plus rien ici, et préviens ${n} dans une autre application ou de vive voix.</p><div class="deux">${appel ? `<button class="p danger" data-fin="1" data-va="conversation" data-r="1">Raccrocher</button><button data-a="ferme">Rester</button>` : `<button class="p" data-a="previens">Prévenir ${n}</button><button data-a="ferme">Plus tard</button>`}</div>`);
+  x.feuille(`<h2>${/ajouté/.test(d) ? "C'est peut-être quelqu'un d'autre" : `Ce n'est sans doute pas ${n}`}</h2><p class="aide">${d} N'envoie rien d'important avant d'avoir revérifié.</p>${appel ? `<div class="deux"><button class="p danger" data-fin="1" data-va="conversation" data-r="1">Raccrocher</button><button data-a="ferme">Rester</button></div>` : gros("OK", "ferme")}`);
 }
 Object.assign(ACT, {
   vamessage(x, b) { x.va("conversation", { qui: b.dataset.k }); const m = $$(".b", x.el)[b.dataset.j]; if (m) { m.scrollIntoView({ block: "center" }); m.classList.add("trouvee"); } },
@@ -50,10 +50,8 @@ Object.assign(ACT, {
     x.feuille(`<h2>${q}</h2><p class="aide" role="status">${n} écrit sa réponse…</p><div class="reponseq" hidden><small>${n} répond</small><b>au lac d'anecy</b></div><div class="deux" hidden><button class="p" data-a="questoui">C'est ${n}</button><button data-a="questnon">Ce n'est pas ${n}</button></div>`);
     const f = $(".feuille", x.el); setTimeout(() => { if (!$(".reponseq", f)) return; $(".aide", f).hidden = true; $(".reponseq", f).hidden = false; $(".deux", f).hidden = false; }, 2600);
   },
-  // La fenêtre de partage du téléphone, avec un texte tout prêt qui ne nomme pas Shhgone.
-  previens(x) { x.ferme(); x.dit("Choisis une autre application. Texte prêt : « Quelqu'un utilise peut-être ton compte, regarde ton téléphone »"); },
   // Refus ou silence : ça ne prouve rien dans un sens ni dans l'autre ; le bouclier reste, et la question est proposée.
-  sansreponse(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Pas de réponse</h2><p class="aide">${n} n'a pas montré son visage. Tant que tu as un doute, n'envoie rien d'important.</p><div class="deux"><button class="p" data-a="question">Poser une question</button><button data-a="ferme">Plus tard</button></div>`); },
+  sansreponse(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Pas de réponse</h2><p class="aide">${n} n'a pas montré son visage. Tant que tu as un doute, n'envoie rien d'important.</p><div class="deux"><button class="p" data-a="question">Poser une question</button><button data-a="ferme">Fermer</button></div>`); },
   questoui(x) { reconnu(x); vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
   questnon(x) { pasElle(x, "Sa réponse à ta question n'était pas la bonne."); },
   // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, la personne ou le groupe reçoit le lieu.
