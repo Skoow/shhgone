@@ -170,6 +170,38 @@ func TestPseudoInterdits(t *testing.T) {
 	}
 }
 
+// Noms du service déguisés (décision du propriétaire, 28 décembre 2026) : chiffres pour des lettres,
+// lettres doublées ou oubliées, une lettre d'écart avec Shhgone.
+func TestPseudoDeguises(t *testing.T) {
+	c := clesTest(1)
+	refuse := func(p string) bool {
+		canon, ok := CanonPseudo([]byte(p))
+		if !ok {
+			t.Fatalf("%q mal formé", p)
+		}
+		_, err := c.EmpreintePseudo(canon)
+		return errors.Is(err, ErrPseudoReserve)
+	}
+	for _, p := range []string{
+		"support", "Supp0rt", "5upport", "suppor7", "5upp0r7", "Suport", "Supportt", "su_pport", "Le_Suport", "suport24",
+		"adm1n", "4dmin", "Addmin", "m0d3rateur", "0ff1c1el", "Oficiel", "offficiel",
+		"Shhg0ne", "5hhgone", "shhg0n3", "Shgone", "Shhhgone", "shgone_aide", "Shhgon", "shhgome", "Shhqone", "hhgone",
+		"5hhdrop", "Shdrop", "Aide", "4ide", "Service", "ServiceClient", "Assistance", "Equipe", "s3curite", "n4zi", "c0nn4rd",
+	} {
+		if !refuse(p) {
+			t.Errorf("%q accepté", p)
+		}
+	}
+	for _, p := range []string{
+		"Lina", "Shone", "Sport", "Simone", "Gone", "Al", "Boot", "Nulle", "Lea75", "Max34", "karim7", "ines24", "Leo_54", "Aidez",
+		"Serviceman", "Contessa", "Emma33", "Hugo2003", "Ashton", "Le_Supermarche", "Adele", "Admete",
+	} {
+		if refuse(p) {
+			t.Errorf("%q refusé", p)
+		}
+	}
+}
+
 // interdits.txt : chaque ligne est « exact <forme> », « contient <forme> » ou « bord <forme> », forme canonique
 // (minuscules, sans espace ni ponctuation ASCII, « i » déjà replié en « l ») ; aucune forme en double ; aucune forme
 // « exact » n'est déjà dans reserves.txt (liste commune au moteur, à ne pas dédoubler ; une

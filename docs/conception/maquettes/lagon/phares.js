@@ -13,12 +13,14 @@ SAISIE.discus = (x, i) => {
 const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle,.vuune", b);
 const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.parentNode);
-const BIENTOI = `<div class="bientoi"><b>${ic("user-focus")}C'est bien toi ?</b></div>`, REPONDU = (t) => `<span role="status">${ic("check")}${t}</span>`;
+const BIENTOI = `<div class="bientoi"><b>${ic("user-focus")}C'est bien toi ?</b></div>`, REPONDU = (t, c = "") => `<span class="${c}" role="status">${ic(c ? "clock-countdown" : "check")}${t}</span>`;
+// Troisième coche, verte : c'est bien la personne, rien d'autre à lire.
+const confirme = (m) => { const c = $(".pied .co", m); c.outerHTML = coche("ouvert").replace("Vu et ouvert", "Vu et confirmé"); };
 const vraiF = (x, c, h, p, suite = "") => x.feuille(`<div class="vrai ${c}"><div class="lueur">${av(x.qui)}<i>${ic("check")}</i></div><h2>${h}</h2><p role="status">${p}</p></div>${suite}`);
 // La vérification a échoué : le vert part, l'envoi est retenu, et on dit quoi faire.
 function pasElle(x, d) {
   const n = NOMS[x.qui], appel = x.nom === "appel"; OSES.delete(x.qui); VERIF.delete(x.qui); PERDU.add(x.qui); preuveAppel(x, false); plusVerifie(x, d);
-  x.feuille(`<h2>${/ajouté/.test(d) ? "C'est peut-être quelqu'un d'autre" : `Ce n'est sans doute pas ${n}`}</h2><p class="aide">${d} N'envoie rien d'important avant d'avoir revérifié.</p>${appel ? `<div class="deux"><button class="p danger" data-fin="1" data-va="conversation" data-r="1">Raccrocher</button><button data-a="ferme">Rester</button></div>` : gros("OK", "ferme")}`);
+  x.feuille(`<h2>${/ajouté|deux fois/.test(d) ? "C'est peut-être quelqu'un d'autre" : `Ce n'est sans doute pas ${n}`}</h2><p class="aide">${d} N'envoie rien d'important avant d'avoir revérifié.</p>${appel ? `<div class="deux"><button class="p danger" data-fin="1" data-va="conversation" data-r="1">Raccrocher</button><button data-a="ferme">Rester</button></div>` : gros("OK", "ferme")}`);
 }
 Object.assign(ACT, {
   vamessage(x, b) { x.va("conversation", { qui: b.dataset.k }); const m = $$(".b", x.el)[b.dataset.j]; if (m) { m.scrollIntoView({ block: "center" }); m.classList.add("trouvee"); } },
@@ -49,9 +51,10 @@ Object.assign(ACT, {
       vraiF(x, "", `C'est bien toi, ${n} ?`, `${n} reçoit la question…`); const f = $(".vrai", x.el);
       return setTimeout(() => { if (!f.isConnected) return; if (pirate) return pasElle(x, pirate); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${n}`; $("p", f).textContent = "Confirmé par son visage, à l'instant"; }, 3200);
     }
-    // Une bulle avec ses coches : vue sans réponse, l'app ne dit rien de plus, chacun en juge.
+    // Une bulle avec ses coches. Vue, elle a 30 s pour répondre : une fois sans réponse, rien n'est dit ; deux de suite, le bouclier part.
     x.ferme(); x.ajoute(BIENTOI, "preuve"); const b = $$(".fil .preuve.moi", x.el).pop();
-    if (b && pirate !== "voleur") setTimeout(() => { if (!b.isConnected) return; if (pirate) return pasElle(x, pirate); $(".bientoi", b).insertAdjacentHTML("beforeend", REPONDU("Confirmé par son visage")); b.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 4200);
+    if (!b) return; const manque = pirate === "voleur"; if (manque && !x.manquee) { x.manquee = 1; x.pirate = pirate; return; } x.manquee = 0;
+    setTimeout(() => { if (!b.isConnected) return; if (manque) return pasElle(x, `${n} a vu ta demande deux fois, sans répondre.`); if (pirate) return pasElle(x, pirate); confirme(b); }, 4200);
   },
   // Une question dont toi seul juges la réponse : une faute de frappe ne compte pas, et rien ne se devine au hasard.
   question(x) { x.feuille(`<h2>Pose une question</h2><p class="aide">Une chose que ${NOMS[x.qui]} sait et que vous n'avez jamais écrite ici. Tu juges sa réponse.</p><label class="champl"><input data-s="quest" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer", "questenvoi", "", "disabled")}`); },
@@ -60,12 +63,12 @@ Object.assign(ACT, {
     if (x.nom !== "appel") {
       const perdu = PERDU.delete(x.qui); x.ferme(); x.ajoute(`<div class="bientoi"><b>${ic("chat-circle-dots")}Ta question</b><p>${q}</p></div>`, "preuve"); if (perdu) PERDU.add(x.qui);
       const m = $$(".fil .preuve.moi", x.el).pop();
-      return setTimeout(() => { if (!m.isConnected) return; $(".bientoi", m).insertAdjacentHTML("beforeend", `<p class="sarep"><small>${n} répond</small>au lac d'Annecy</p><div class="dansb2"><button class="dansb" data-a="questoui">C'est ${n}</button><button class="dansb non" data-a="questnon">Pas ${n}</button></div>`); m.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 4200);
+      return setTimeout(() => { if (!m.isConnected) return; $(".bientoi", m).insertAdjacentHTML("beforeend", `<p class="sarep"><small>${n} répond</small>au lac d'Annecy</p><div class="dansb2"><button class="dansb" data-a="questoui">Accepter</button><button class="dansb non" data-a="questnon">Refuser</button></div>`); m.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 4200);
     }
-    x.feuille(`<h2>${q}</h2><p class="aide" role="status">${n} écrit sa réponse…</p><div class="reponseq" hidden><small>${n} répond</small><b>au lac d'anecy</b></div><div class="deux" hidden><button class="p" data-a="questoui">C'est ${n}</button><button data-a="questnon">Ce n'est pas ${n}</button></div>`);
+    x.feuille(`<h2>${q}</h2><p class="aide" role="status">${n} écrit sa réponse…</p><div class="reponseq" hidden><small>${n} répond</small><b>au lac d'anecy</b></div><div class="deux" hidden><button class="p" data-a="questoui">Accepter</button><button data-a="questnon">Refuser</button></div>`);
     const f = $(".feuille", x.el); setTimeout(() => { if (!$(".reponseq", f)) return; $(".aide", f).hidden = true; $(".reponseq", f).hidden = false; $(".deux", f).hidden = false; }, 2600);
   },
-  questoui(x, b) { const m = b.closest(".b"); reconnu(x); if (m) { $(".dansb2", m).outerHTML = REPONDU("C'est bien " + NOMS[x.qui]); return; } vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
+  questoui(x, b) { const m = b.closest(".b"); reconnu(x); if (m) { $(".dansb2", m).remove(); confirme(m); return; } vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
   questnon(x, b) { const m = b.closest(".b"); if (m) $(".dansb2", m).remove(); pasElle(x, "Sa réponse à ta question n'était pas la bonne."); },
   // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, la personne ou le groupe reçoit le lieu.
   rdv(x) { const g = GROUPES[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2><p class="aide" hidden>${g ? "Le groupe" : NOMS[x.qui]} reçoit la demande tout de suite et confirme. Le lieu reste caché. À l'heure dite, l'app te demande si tout va bien. Sans réponse au bout de 10 minutes, ${g ? "le groupe" : NOMS[x.qui]} reçoit le lieu et ta position.</p><div class="champl"><input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120"></div><p class="etiq">Prévenir ${g ? "le groupe" : NOMS[x.qui]} si je ne réponds pas dans</p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "segm")}${gros("Commencer", "rdvgo", "", "disabled")}`); },

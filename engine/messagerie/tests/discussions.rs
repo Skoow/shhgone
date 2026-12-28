@@ -7,7 +7,9 @@ use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::conversations::{self, Cx};
 use shhdrop_messagerie::discussions::*;
-use shhdrop_messagerie::preuve::{Reconnue, Reponse, Verdict, enonce};
+use shhdrop_messagerie::preuve::{
+    ATTENTE_PREUVE_MS, DELAI_PREUVE_MS, Reconnue, Reponse, Verdict, enonce,
+};
 use shhdrop_messagerie::protocole::Id;
 use shhdrop_messagerie::{Ik, Secret};
 use shhdrop_salon::{
@@ -1529,25 +1531,103 @@ fn c_est_bien_toi_autre_telephone_ou_visage_ajoute() {
     }
 }
 
-/// Les coches d'un message : la personne a vu et n'a rien fait, l'app ne conclut rien.
+/// Demande vue par B, laissée sans réponse jusqu'au bout du délai.
+fn manquer(m: &mut Monde) -> Id {
+    let id = demander_preuve(m).unwrap().unwrap();
+    m.vus(B, &[id]);
+    m.avancer(ATTENTE_PREUVE_MS);
+    id
+}
+
+/// Vue une fois sans réponse : les coches le montrent, l'app n'en conclut rien.
 #[test]
 fn c_est_bien_toi_vu_sans_reponse() {
     let mut m = Monde::nouveau();
     let id = demander_preuve(&mut m).unwrap().unwrap();
-    assert_eq!(m.tels[A].m.vu_montre(m.ligne(A, &id).unwrap()), None);
     m.avancer(HEURE);
+    assert_eq!(verdict(&m, &id), None, "le délai part quand elle est vue");
+    assert_eq!(m.tels[A].m.vu_montre(m.ligne(A, &id).unwrap()), None);
     m.vus(B, &[id]);
     let vu = m.tels[A].m.vu_montre(m.ligne(A, &id).unwrap());
     assert_eq!(vu, Some(T0 + HEURE));
-    assert_eq!((verdict(&m, &id), m.tels[A].suspects), (None, 0));
+    let encore = demander_preuve(&mut m);
+    assert_eq!(encore, Err(Refus::Interdit), "une à la fois");
+    m.avancer(ATTENTE_PREUVE_MS);
+    assert_eq!(verdict(&m, &id), Some(Verdict::SansReponse));
+    assert_eq!(m.tels[A].suspects, 0);
+}
+
+#[test]
+fn c_est_bien_toi_trente_secondes_pour_repondre() {
+    for (attente, attendu) in [
+        (DELAI_PREUVE_MS - 1, Ok(None)),
+        (DELAI_PREUVE_MS, Err(Refus::Interdit)),
+    ] {
+        let mut m = Monde::nouveau();
+        let id = demander_preuve(&mut m).unwrap().unwrap();
+        m.vus(B, &[id]);
+        m.avancer(attente);
+        assert_eq!(repondre(&mut m, id, 10, Some(20)), attendu);
+    }
+}
+
+#[test]
+fn deux_demandes_vues_sans_reponse_font_tomber_la_coche() {
+    let mut m = Monde::nouveau();
+    manquer(&mut m);
+    m.relancer(A);
+    let id = manquer(&mut m);
+    assert_eq!(verdict(&m, &id), Some(Verdict::EncoreSansReponse));
+    assert_eq!(m.tels[A].suspects, 1);
+    let id = manquer(&mut m);
     assert_eq!(
-        demander_preuve(&mut m),
-        Err(Refus::Interdit),
-        "une à la fois"
+        verdict(&m, &id),
+        Some(Verdict::SansReponse),
+        "reconfirmée : on repart de zéro"
     );
+}
+
+#[test]
+fn une_reponse_ou_un_jour_entre_les_deux_remet_a_zero() {
+    let mut m = Monde::nouveau();
+    manquer(&mut m);
+    let id = demander_preuve(&mut m).unwrap().unwrap();
+    m.vus(B, &[id]);
+    repondre(&mut m, id, 10, Some(20)).unwrap();
+    let id = manquer(&mut m);
+    assert_eq!(verdict(&m, &id), Some(Verdict::SansReponse));
     m.avancer(JOUR);
-    assert!(m.ligne(A, &id).is_none() && m.ligne(B, &id).is_none());
-    demander_preuve(&mut m).unwrap();
+    let id = manquer(&mut m);
+    assert_eq!(verdict(&m, &id), Some(Verdict::SansReponse));
+    assert_eq!(m.tels[A].suspects, 0);
+}
+
+/// Réponse faite à temps, arrivée après le délai (réseau coupé).
+#[test]
+fn reponse_en_retard_compte_encore() {
+    let mut m = Monde::nouveau();
+    let id = demander_preuve(&mut m).unwrap().unwrap();
+    m.vus(B, &[id]);
+    m.coupe = true;
+    repondre(&mut m, id, 10, Some(20)).unwrap();
+    m.coupe = false;
+    m.avancer(ATTENTE_PREUVE_MS);
+    assert_eq!(verdict(&m, &id), Some(Verdict::SansReponse));
+    let reponse = m.tels[B].partis.last().unwrap().clone();
+    m.recu(A, reponse, SEPT_JOURS);
+    m.tourner();
+    assert_eq!(verdict(&m, &id), Some(Verdict::Confirmee));
+}
+
+/// « Vu » coupé d'un côté ou de l'autre (D42-168) : la lecture ne se devine pas par la coche.
+#[test]
+fn vu_coupe_aucun_delai() {
+    for coupe in [A, B] {
+        let mut m = Monde::nouveau();
+        m.tels[coupe].m.masquer_vu(true);
+        let id = manquer(&mut m);
+        assert_eq!(verdict(&m, &id), None);
+    }
 }
 
 /// Téléphone éteint deux jours, puis les deux apps relancées : la réponse compte encore.

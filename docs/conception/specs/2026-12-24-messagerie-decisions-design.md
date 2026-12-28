@@ -685,7 +685,9 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   Les noms qui se ressemblent ne sont plus bloqués (« l1na » et « lina », « a_wa » et « awa ») : on ne pourra jamais tous les bloquer.
   Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent le nom en vert (confirmé en personne),
   le sceau bleu et le motif de signalement « Se fait passer pour quelqu'un ».
-  Proposé, à valider : les noms réservés au service et les mots interdits restent refusés même déguisés (forme stricte actuelle).
+  **Noms du service et mots interdits refusés, même déguisés** (décision du propriétaire, 28 décembre), par le serveur seul : chiffres pour des
+  lettres (« 5upp0r7 »), lettres doublées ou oubliées (« suport »), une lettre d'écart avec Shhgone (« shhgon »). Codé :
+  `interdit` (`server/internal/compte/pseudo.go`). Limite : un compte qui porte déjà un nom devenu interdit ne se trouve plus par la recherche.
   À coder : `pseudo_canon` (moteur) et `CanonPseudo` (serveur), avec leurs vecteurs communs ; affichage des majuscules (D42-61 n'envoie
   que des minuscules au serveur).
 - **D42-189, trois choix pour les notifications** (décision du propriétaire, 28 décembre 2026) : « Nom et message », « Nom seul » (au départ),
@@ -828,8 +830,13 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - Accepté tel quel (propriétaire, 28 décembre) : visage d'un proche enregistré **avant** la confirmation, vrai jumeau, personne
     forcée. Geste d'alerte discret (appui long) refusé : trop technique, personne ne s'en souviendrait. Refuser : la demande reste « vue », sans réponse (point suivant).
   - **La demande est une bulle de la discussion, avec les coches d'un message** (décision du propriétaire, 28 décembre ; remplace la fenêtre
-    « Pas de réponse » de D42-196) : une coche envoyée, deux reçue, deux bleues vue. Vue sans réponse : l'app n'affiche rien de plus et ne conclut
-    rien, chacun en juge ; le bouclier reste. La question posée suit la même règle : même bulle, mêmes coches, sa réponse et mon jugement dedans. Elle s'efface 24 h après avoir été vue ; la supprimer permet d'en refaire une.
+    « Pas de réponse » de D42-196) : une coche envoyée, deux reçue, deux bleues vue, une troisième
+    verte confirmée, sans autre texte. La question posée suit la même règle : même bulle, mêmes coches, sa réponse dedans, « Accepter » ou « Refuser ». Elle s'efface 24 h après avoir été vue ; la supprimer permet d'en refaire une.
+  - **30 secondes pour montrer son visage, dès que la demande est vue** (décision du propriétaire, 28 décembre), avec un décompte chez la personne.
+    Une fois sans réponse : rien n'est dit, le bouclier reste. Deux de suite en 24 h : bouclier perdu. L'app de qui demande compte
+    60 s après l'accusé de lecture (temps du réseau) ; une bonne réponse faite à temps mais arrivée après est encore acceptée. Une question
+    écrite n'a pas de délai : il faut le temps de taper. « Vu » coupé d'un côté : aucun compte, le bouclier perdu dirait que la
+    demande a été vue ; un voleur qui coupe « Vu », ou qui n'ouvre pas, ne fait donc jamais tomber le bouclier tout seul.
   - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
     y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; « Vu »
     coupé (D42-168) s'arrête à deux coches grises, ici aussi ; une app modifiée peut taire « Vu ».
@@ -839,7 +846,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   entreprises, après contrôle de Meta (faq.whatsapp.com/794517045178057). Snapchat : étoile pour créateurs et personnalités (creators.snap.com).
   Partout, c'est l'éditeur qui décide ; aucun ne dit « c'est bien ton amie, sur son téléphone » : c'est notre bouclier, deux signes distincts.
   - Sans signe, rien ne distingue un faux « support Shhgone » : le service n'écrit jamais à personne dans l'app, l'aide le dit, et les noms du service restent
-    refusés (D42-183, proposé). Si le signe revient un jour : signé par une clé de Shhgone, jamais vendu, contrôle humain.
+    refusés, même déguisés (D42-183). Si le signe revient un jour : signé par une clé de Shhgone, jamais vendu, contrôle humain.
   - WhatsApp, Signal et iMessage remplacent la comparaison de chiffres par un registre public des clés, contrôlé automatiquement. C'est ce qui fermerait la
     limite écrite en D42-196 sans rien demander à la personne : à étudier après la sortie.
 - **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible

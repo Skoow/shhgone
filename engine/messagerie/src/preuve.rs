@@ -9,6 +9,10 @@ use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 /// Clé publique P-256 non compressée (`04 ‖ x ‖ y`).
 pub type ClePub = [u8; 65];
 
+/// Temps pour montrer son visage, dès que la demande est vue (décision du propriétaire).
+pub const DELAI_PREUVE_MS: u64 = 30_000;
+/// Chez qui demande : de l'accusé de lecture à « sans réponse », le temps du réseau compris.
+pub const ATTENTE_PREUVE_MS: u64 = 60_000;
 const ETIQUETTE: &[u8] = b"shhgone/v1/preuve/visage";
 
 /// La personne telle que je l'ai reconnue : son compte, son téléphone, son visage.
@@ -56,11 +60,15 @@ pub enum Verdict {
     Confirmee,
     AutreTelephone,
     VisageChange,
+    /// Vue, sans réponse à temps : ne prouve rien.
+    SansReponse,
+    /// Deux fois de suite.
+    EncoreSansReponse,
 }
 
 impl Verdict {
     pub fn garde_la_coche(self) -> bool {
-        self == Self::Confirmee
+        matches!(self, Self::Confirmee | Self::SansReponse)
     }
 }
 

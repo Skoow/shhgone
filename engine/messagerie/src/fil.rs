@@ -80,10 +80,11 @@ pub enum Corps {
         x: Texte,
         etat: QuestionRecue,
     },
-    /// « C'est bien toi ? » que j'ai demandé (D42-197). Sans verdict : pas de réponse ; les coches
-    /// disent si l'autre l'a vu, l'app n'en conclut rien.
+    /// « C'est bien toi ? » que j'ai demandé (D42-197) ; les coches disent si l'autre l'a vu.
     PreuvePosee {
         defi: Box<Defi>,
+        /// Sans réponse à cette heure, une fois la demande vue.
+        limite: Option<u64>,
         verdict: Option<Verdict>,
     },
     /// L'autre demande si c'est bien moi.
@@ -227,17 +228,24 @@ impl Ligne {
                     QuestionRecue::Refusee => "refusee",
                 },
             }),
-            Corps::PreuvePosee { defi, verdict } => json!({
+            Corps::PreuvePosee {
+                defi,
+                limite,
+                verdict,
+            } => json!({
                 "k": "preuve_posee",
                 "n": b64u(defi.nonce()),
                 "moi": b64u(&defi.moi),
                 "ik": b64u(&defi.reconnue.ik),
                 "telephone": b64u(&defi.reconnue.telephone),
                 "visage": defi.reconnue.visage.map(|v| b64u(&v)),
+                "limite": limite,
                 "verdict": verdict.map(|v| match v {
                     Verdict::Confirmee => "confirmee",
                     Verdict::AutreTelephone => "autre_telephone",
                     Verdict::VisageChange => "visage_change",
+                    Verdict::SansReponse => "sans_reponse",
+                    Verdict::EncoreSansReponse => "encore_sans_reponse",
                 }),
             }),
             Corps::PreuveRecue { nonce, repondue } => json!({
@@ -333,11 +341,14 @@ impl Ligne {
                         "confirmee" => Verdict::Confirmee,
                         "autre_telephone" => Verdict::AutreTelephone,
                         "visage_change" => Verdict::VisageChange,
+                        "sans_reponse" => Verdict::SansReponse,
+                        "encore_sans_reponse" => Verdict::EncoreSansReponse,
                         _ => return None,
                     })
                 };
                 Corps::PreuvePosee {
                     defi: Box::new(Defi::avec_nonce(moi, reconnue, nonce)),
+                    limite: ou_rien(c.get("limite")?, entier)?,
                     verdict: ou_rien(c.get("verdict")?, verdict)?,
                 }
             }

@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -81,8 +82,50 @@ func lireInterdits(s string) ([3][]string, error) {
 	return out, nil
 }
 
-// interdit : p_canon réservé (reserves.txt, commun au moteur) ou interdit (interdits.txt).
+// chiffresLettres : chiffres lus comme des lettres (« 5upp0r7 ») ; « 0 » et « 1 » le sont déjà dans p_canon.
+var chiffresLettres = strings.NewReplacer("3", "e", "4", "a", "5", "s", "7", "t", "8", "b", "9", "g")
+
+// interdit : p_canon réservé (reserves.txt, commun au moteur) ou interdit (interdits.txt), même
+// déguisé (décision du propriétaire, 28 décembre 2026) : chiffres pour des lettres ; pour les noms du
+// service et les rôles, lettres doublées ou oubliées ; une lettre d'écart avec Shhgone ou Shhdrop.
 func interdit(p string) bool {
+	q := chiffresLettres.Replace(p)
+	if enListe(p) || enListe(q) || unEcart(q, "shhgone") || unEcart(q, "shhdrop") {
+		return true
+	}
+	s := sansDoubles(q)
+	if strings.Contains(s, "shgone") || strings.Contains(s, "shdrop") {
+		return true
+	}
+	for _, r := range interditsBord {
+		if r = sansDoubles(r); strings.HasPrefix(s, r) || strings.HasSuffix(s, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// sansDoubles : chaque suite d'une même lettre réduite à une seule.
+func sansDoubles(p string) string {
+	return string(slices.Compact([]byte(p)))
+}
+
+// unEcart : a devient b en changeant, ajoutant ou retirant une lettre au plus.
+func unEcart(a, b string) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	i := 0
+	for i < len(a) && a[i] == b[i] {
+		i++
+	}
+	if len(a) == len(b) {
+		return i == len(a) || a[i+1:] == b[i+1:]
+	}
+	return len(b) == len(a)+1 && a[i:] == b[i+1:]
+}
+
+func enListe(p string) bool {
 	for _, l := range [2][]string{reserves, interditsExacts} {
 		for _, r := range l {
 			if p == r {

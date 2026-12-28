@@ -30,6 +30,9 @@ exact owner
 exact fondateur
 exact founder
 exact help
+exact servlce  service
+bord servlcecllent  service client
+exact asslstance
 exact lnfo
 exact noreply  no-reply, no reply
 exact postrnaster  postmaster

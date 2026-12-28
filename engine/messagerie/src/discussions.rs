@@ -27,7 +27,7 @@ use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
 pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
 use crate::fil::{Fil, Quoi, SEPT_JOURS, enveloppe, enveloppe_texte, piece};
 use crate::garde::{JOUR, RECUL, Secret};
-use crate::preuve::{Defi, Reconnue, Reponse};
+use crate::preuve::{ATTENTE_PREUVE_MS, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict};
 use crate::protocole::Id;
 use crate::regles::Ik;
 use shhdrop_core::compte::contient_cle_recup;
@@ -283,6 +283,8 @@ struct Discussion {
     en_cours: Option<(u64, u64)>,
     /// Prochain envoi : pas avant cette heure.
     attente: u64,
+    /// [`Action::Suspect`] donnée.
+    suspect_dit: bool,
 }
 
 pub struct Discussions {
@@ -318,14 +320,22 @@ fn minuteur_de(l: &Ligne) -> u8 {
     }
 }
 
-/// Demande de preuve encore sans réponse, de moi ou de l'autre.
-fn attend_preuve(l: &Ligne, moi: bool) -> bool {
-    let attend = match l.corps {
-        Corps::PreuvePosee { verdict, .. } => verdict.is_none(),
-        Corps::PreuveRecue { repondue, .. } => !repondue,
-        _ => false,
-    };
-    attend && l.moi == moi && !matches!(l.etat, Etat::Echec | Etat::NonVu)
+/// Ma demande de preuve attend encore.
+fn preuve_attendue(l: &Ligne) -> bool {
+    matches!(l.corps, Corps::PreuvePosee { verdict: None, .. })
+        && !matches!(l.etat, Etat::Echec | Etat::NonVu)
+}
+
+/// Demande de l'autre à laquelle je peux encore répondre : pas vue, ou vue depuis moins de 30 s.
+fn preuve_ouverte(l: &Ligne, maintenant: u64) -> bool {
+    let attend = matches!(
+        l.corps,
+        Corps::PreuveRecue {
+            repondue: false,
+            ..
+        }
+    );
+    attend && (l.vu).is_none_or(|vu| maintenant < vu.saturating_add(DELAI_PREUVE_MS))
 }
 
 fn neuf() -> Result<Id, Refus> {
@@ -935,7 +945,7 @@ impl Discussion {
             // Traitée par les conversations.
             MessageConv::Fin => {}
             MessageConv::PreuveDemande { nonce } => {
-                if !self.fil.lignes.values().any(|l| attend_preuve(l, false)) {
+                if !(self.fil.lignes.values()).any(|l| preuve_ouverte(l, cx.maintenant)) {
                     let corps = Corps::PreuveRecue {
                         nonce,
                         repondue: false,
@@ -949,12 +959,14 @@ impl Discussion {
                 par_telephone,
                 par_visage,
             } => {
-                if self
-                    .fil
-                    .ligne(&cible)
-                    .is_some_and(|l| attend_preuve(l, true))
+                let attend = |l: &Ligne| {
+                    let tard = Some(Verdict::SansReponse);
+                    preuve_attendue(l)
+                        || matches!(l.corps, Corps::PreuvePosee { verdict, .. } if verdict == tard)
+                };
+                if self.fil.ligne(&cible).is_some_and(attend)
                     && let Some(l) = self.fil.changer(&cible)
-                    && let Corps::PreuvePosee { defi, verdict } = &mut l.corps
+                    && let Corps::PreuvePosee { defi, verdict, .. } = &mut l.corps
                 {
                     let v = defi.juger(&Reponse {
                         telephone,
@@ -980,7 +992,7 @@ impl Discussion {
     }
 
     fn demander_preuve(&mut self, cx: &Cx, moi: Ik, r: Reconnue) -> Result<Id, Refus> {
-        if self.fil.lignes.values().any(|l| attend_preuve(l, true)) {
+        if self.fil.lignes.values().any(preuve_attendue) {
             return Err(Refus::Interdit);
         }
         if self.fil.sortie.len() >= SORTIE_MAX {
@@ -992,6 +1004,7 @@ impl Discussion {
         let donnees = enveloppe_conv(cx, id, MessageConv::PreuveDemande { nonce })?;
         let corps = Corps::PreuvePosee {
             defi: Box::new(defi),
+            limite: None,
             verdict: None,
         };
         self.envoyer(cx, id, corps, donnees, UN_JOUR);
@@ -999,7 +1012,7 @@ impl Discussion {
     }
 
     fn prouver(&mut self, cx: &Cx, id: Id, r: Reponse) -> Result<(), Refus> {
-        if !attend_preuve(self.ligne(&id)?, false) {
+        if !preuve_ouverte(self.ligne(&id)?, cx.maintenant) {
             return Err(Refus::Interdit);
         }
         let Reponse {
@@ -1022,12 +1035,66 @@ impl Discussion {
         Ok(())
     }
 
+    /// Mes demandes vues : le délai part. Pas si « Vu » est coupé d'un côté (D42-168), la coche
+    /// perdue le dirait.
+    fn minuter_preuves(&mut self, cx: &Cx) {
+        let vue = |l: &&Ligne| {
+            preuve_attendue(l)
+                && l.vu.is_some()
+                && !l.vu_discret
+                && matches!(l.corps, Corps::PreuvePosee { limite: None, .. })
+        };
+        let l = self.fil.lignes.values().filter(vue);
+        for id in l.map(|l| l.id).collect::<Vec<_>>() {
+            if let Some(l) = self.fil.changer(&id)
+                && let Corps::PreuvePosee { limite, .. } = &mut l.corps
+            {
+                *limite = Some(cx.maintenant.saturating_add(ATTENTE_PREUVE_MS));
+            }
+        }
+    }
+
+    /// Demandes vues restées sans réponse ; la deuxième de suite fait tomber la coche.
+    fn preuves_manquees(&mut self, t: u64) {
+        let (mut manquees, mut avant) = (Vec::new(), None);
+        for l in self.fil.lignes.values() {
+            if let Corps::PreuvePosee {
+                limite, verdict, ..
+            } = &l.corps
+            {
+                if verdict.is_none() && limite.is_some_and(|f| f <= t) {
+                    let v = if avant == Some(Verdict::SansReponse) {
+                        Verdict::EncoreSansReponse
+                    } else {
+                        Verdict::SansReponse
+                    };
+                    manquees.push((l.id, v));
+                    avant = Some(v);
+                } else {
+                    avant = *verdict;
+                }
+            }
+        }
+        for (id, v) in manquees {
+            if let Some(l) = self.fil.changer(&id)
+                && let Corps::PreuvePosee { verdict, .. } = &mut l.corps
+            {
+                *verdict = Some(v);
+            }
+            if !v.garde_la_coche() {
+                self.fil.suspect = true;
+                self.fil.tete_touchee = true;
+            }
+        }
+    }
+
     // ------------------------------------------------------------ temps
 
     /// Ce qui est échu s'en va.
     fn echoir(&mut self, cx: &Cx) {
         let t = cx.maintenant;
         let maintenant_ms = cx.t;
+        self.preuves_manquees(t);
         let lu = |l: &Ligne| {
             matches!(&l.corps, Corps::Protege { lecture, .. }
                 if lecture.reste_ms(maintenant_ms) == Some(0))
@@ -1089,6 +1156,11 @@ impl Discussion {
                 lecture: Lecture::Ouvert { fin_ms: Some(f) },
                 ..
             } => *f,
+            Corps::PreuvePosee {
+                limite: Some(f),
+                verdict: None,
+                ..
+            } => monotone(l.fin().min(*f)),
             _ => monotone(l.fin()),
         };
         let epingles = [self.fil.epingle, self.fil.epingle_autre];
@@ -1128,11 +1200,6 @@ impl Discussions {
                 _ => {}
             }
         }
-        for (ik, d) in &m.discussions {
-            if d.fil.suspect {
-                out.push(Action::Suspect { ik: *ik });
-            }
-        }
         m.suivre(cx, &mut out);
         (m, out)
     }
@@ -1147,13 +1214,12 @@ impl Discussions {
                 minuteur,
             } => {
                 let d = self.discussions.entry(ik).or_default();
-                let avant = d.fil.suspect;
                 d.echoir(cx);
                 d.recevoir(cx, donnees, minuteur);
-                d.apres.push(Apres::Remis(remise));
-                if d.fil.suspect && !avant {
-                    out.push(Action::Suspect { ik });
+                if !self.vu_masque {
+                    d.minuter_preuves(cx);
                 }
+                d.apres.push(Apres::Remis(remise));
             }
             Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
             Evenement::Range { ecriture, ok } => self.range(cx, ecriture, ok, &mut out),
@@ -1175,14 +1241,10 @@ impl Discussions {
                 acte,
             } => {
                 let d = self.discussions.entry(ik).or_default();
-                let avant = d.fil.suspect;
                 // Un message échu que l'horloge n'a pas encore retiré n'existe plus.
                 d.echoir(cx);
                 let r = d.agir(cx, id, acte).map(|()| None);
                 d.apres.push(Apres::Reponse(demande, r));
-                if d.fil.suspect && !avant {
-                    out.push(Action::Suspect { ik });
-                }
             }
             Evenement::Ouvrir {
                 demande,
@@ -1251,6 +1313,7 @@ impl Discussions {
             Evenement::SuspectNote { ik } => {
                 if let Some(d) = self.discussions.get_mut(&ik) {
                     d.fil.suspect = false;
+                    d.suspect_dit = false;
                     d.fil.tete_touchee = true;
                 }
             }
@@ -1406,6 +1469,10 @@ impl Discussions {
         }
         for (ik, d) in &mut self.discussions {
             d.echoir(cx);
+            if d.fil.suspect && !d.suspect_dit {
+                d.suspect_dit = true;
+                out.push(Action::Suspect { ik: *ik });
+            }
             let f = &mut d.fil;
             let a_ranger = f.tete_touchee || !f.touchees.is_empty();
             if !a_ranger {
