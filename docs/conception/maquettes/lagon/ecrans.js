@@ -46,8 +46,8 @@ const preuveAppel = (x, ok) => { const c = x.nom === "appel" && $(".cbt", x.el);
 // La marque d'une photo prise à l'instant, en haut de la photo ouverte en grand.
 const marqueGrand = (b) => { const m = b && $(".trb.pris", b); return m ? `<p class="prisv">${ic("camera")}Prise à l'instant<b>${m.dataset.j === "hier" ? "hier, " : ""}${$("b", m).textContent}</b></p>` : ""; };
 
-Object.assign(NOMS, { "zoe.m": "Zoé", zoelie: "Zoélie", "martin.l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
-Object.assign(TEINTE, { "zoe.m": 40, zoelie: 290, "martin.l": 230, marie_d: 330, marius: 120, maman: 20 });
+Object.assign(NOMS, { "zoe_m": "Zoé", zoelie: "Zoélie", "martin_l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
+Object.assign(TEINTE, { "zoe_m": 40, zoelie: 290, "martin_l": 230, marie_d: 330, marius: 120, maman: 20 });
 const compte = (k) => COMPTE[k] || k;
 const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 
@@ -77,7 +77,7 @@ let idc = 0;
 const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
 const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
-const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin.l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]);
+const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]);
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur)) : ""}${nb ? `<b class="nb">${nb}</b>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
@@ -450,7 +450,7 @@ const ACT = {
   // compte
   nouvtel(x) { x.feuille(`<div class="tel2">${ic("device-mobile")}</div><h2>Un nouveau téléphone veut entrer dans ton compte</h2><dl><dd>iPhone, aujourd'hui à 18:06. Sans réponse, il entrera le 24 décembre. Si ce n'est pas toi, refuse.</dd></dl><div class="deux"><button class="p" data-a="telok">Accepter</button><button data-a="telnon">Refuser</button></div>`); },
   telok(x) { x.ferme(); x.dit("Ce téléphone sera déconnecté"); }, telnon(x) { x.feuille(`<h2>Téléphone refusé</h2><dl><dd>Si ce n'était pas toi, crée une nouvelle clé de récupération : l'ancienne ne marchera plus.</dd></dl>${gros("Nouvelle clé", "cle")}`); },
-  changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi.</p><div class="champl"><b>@</b><input data-s="nomcpt" value="${COMPTE.moi}" aria-label="Nom de compte" autocapitalize="off" maxlength="24"></div><p class="etatnom"></p>${gros("Changer", "changeok", "", "disabled")}`); },
+  changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi.</p>${champNom(COMPTE.moi)}${gros("Changer", "changeok", "", "disabled")}`); },
   changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
   cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
   supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); },
@@ -468,7 +468,9 @@ const ACT = {
   attend(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Accepte sur ton ancien téléphone</h2><dl><dd>Il vient de recevoir une demande. Tu ne l'as plus ? Ce téléphone entrera tout seul le 24 décembre.</dd></dl>${gros("Annuler", "ferme", "vide2")}`); },
 };
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
-const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe.m", "zoelie", "martin.l", "marie_d", "marius"];
+const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe_m", "zoelie", "martin_l", "marie_d", "marius"];
+const REGLES = ["2 à 24 signes", "Lettres, chiffres, _", "Disponible"];
+const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"><span class="vuc" aria-hidden="true">${ic("check")}${ic("x")}</span></label><ul class="regles" id="regles" aria-live="polite">${REGLES.map((r) => `<li>${r}</li>`).join("")}</ul></div>`;
 const SAISIE = {
   idnom() {},
   codeprot(x, i) { i.value = i.value.replace(/\D/g, "").slice(0, 4); if (i.value.length === 4) ACT.motouvre(x, i); },
@@ -484,7 +486,12 @@ const SAISIE = {
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
-  nomcpt: (x) => { const i = $("[data-s=nomcpt]", x.el), n = i.value = i.value.replace(/\s/g, ""), ok = /^(?=(?:_*[a-z0-9]){2})[a-z0-9]\w{1,23}$/i.test(n), pris = PRIS.has(n.toLowerCase()), age = $(".age", x.el), e = $(".etatnom", x.el); e.textContent = !n || n === COMPTE.moi ? "" : !ok ? (n[0] === "_" ? "Pas de _ au début" : /\W/.test(n) ? "Lettres, chiffres ou _" : "Trop court") : pris ? "Déjà pris" : "Libre"; e.classList.toggle("ok", ok && !pris); const majeur = age?.getAttribute("aria-checked") === "true"; $(".gros", i.closest(".feuille,.panc")).disabled = !ok || pris || (age ? !majeur : n === COMPTE.moi); cercleNom(x, n, ok && !pris, majeur); },
+  nomcpt: (x) => {
+    const i = $("[data-s=nomcpt]", x.el), z = i.closest(".nomc"), n = i.value = i.value.replace(/\s/g, ""), mien = n === COMPTE.moi && !$(".age", x.el), pris = PRIS.has(n.toLowerCase()), souligne = n[0] === "_";
+    const vu = [/^(?=(?:_*[a-z0-9]){2})/i.test(n), !souligne && /^\w+$/.test(n)]; vu.push(vu[0] && vu[1] && !pris); const bon = vu[2];
+    $$(".regles li", z).forEach((l, k) => { l.classList.toggle("oui", !!n && !mien && vu[k]); l.classList.toggle("non", !!n && !mien && !vu[k] && (k === 1 || k === 2 && pris)); l.textContent = k === 1 && souligne ? "Pas de _ au début" : k === 2 && pris && !mien ? "Déjà pris" : REGLES[k]; });
+    z.classList.toggle("bon", bon && !mien); z.classList.toggle("faux", !!n && !mien && !!$(".non", z)); const a = $(".age", x.el), accord = a?.getAttribute("aria-checked") === "true"; $(".gros", i.closest(".feuille,.panc")).disabled = !bon || mien || !!a && !accord; nomVu(x, n, bon, accord);
+  },
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }

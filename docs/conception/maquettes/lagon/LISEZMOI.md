@@ -193,11 +193,11 @@ d'exemple.
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
-- 28 décembre (choix du propriétaire) : bienvenue, se connecter, créer et ouverture dans un seul décor, « le cercle » (`cercle.js`,
-  `cercle.css`) : au centre l'app, puis la personne ; ses proches autour tant que personne n'est entré ; le tour se ferme quand tout est bon.
-  Remplace la fumée des phrases et les tons à comparer.
-  Le logo reste visible partout : au milieu, puis en haut. Création en deux étapes (nom, âge et conditions ; puis Face ID).
-  « Autre compte » ouvre la liste du téléphone, que l'app ne voit pas ; un seul compte ouvert à la fois. « Se déconnecter » ajouté.
+- 28 décembre (demandes du propriétaire) : bienvenue, se connecter, créer et ouverture dans un seul décor (`entree.js`, `entree.css`). Une
+  conversation vit et s'efface, le contour montre le temps qui reste ; à la porte, les bulles perdent leurs mots et passent derrière la
+  photo. Le logo et le nom restent en haut, toujours pareils. Création en deux étapes (nom et accord ; puis Face ID). Le champ du nom de
+  compte est le même à la création et dans les réglages, ses règles toujours visibles. « Autre compte » : la liste vient du téléphone,
+  l'app ne la voit pas ; un seul compte ouvert à la fois. « Se déconnecter » ajouté. Remplace la fumée des phrases et le cercle.
 - 27 décembre (demandes du propriétaire) : demande ouverte sur place, réglage pour la couper ; 1 en pointillé pour « une seule fois », dans
   une découpe du rond du vocal, de la photo, de la vidéo ou du fichier ; fond de départ clair et neutre, un seul jour et nuit, quatre tons à comparer (`TONS`).
 - 27 décembre (demandes du propriétaire) : groupe, une seule page ; demande reçue en direct posée en haut, puis rangée avec les autres ;
