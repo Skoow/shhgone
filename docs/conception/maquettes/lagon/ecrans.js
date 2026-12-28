@@ -454,7 +454,6 @@ const ACT = {
   changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
   cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
   supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); },
-  etape1(x) { x.feuille(`<h2>Ton nom de compte${PI}</h2><p class="aide" hidden>Il sert à te trouver. Ton nom affiché se choisit après, et change quand tu veux.</p><div class="champl"><b>@</b><input data-s="nomcpt" placeholder="nom de compte" aria-label="Nom de compte" autocapitalize="off" maxlength="24"></div><p class="etatnom"></p><button class="ligne age" role="checkbox" aria-checked="false" data-a="age"><i class="rad">${ic("check")}</i><span>J'ai 15 ans ou plus</span></button>${gros(`${ic("user-focus")}Créer avec Face ID`, "passkey", "", "disabled")}`); },
   age(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); SAISIE.nomcpt(x); },
   passkey(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); ACT.cle(x); },
   fincompte(x) { x.va("guide"); },
@@ -465,7 +464,7 @@ const ACT = {
   // « Je vais bien » : un geste. Depuis Discussions, la famille est prévenue ; dans une discussion, la personne.
   jevaisbien(x, b) { const m = `<span class="jvb">${ic("heart")}Je vais bien</span>`; if (x.nom === "conversation") { x.ferme(); return x.ajoute(m); }
     const f = x.filDe("famille"); f.insertAdjacentHTML("beforeend", bulle(1, m, "18:07", { e: "envoye" })); f.lastElementChild.dataset.neuf = 1; remonte("famille"); x.fait(b, "Envoyé"); },
-  guidesuite(x) { x.pas = (x.pas || 0) + 1; x.va(x.pas > 2 ? "discussions" : "guide"); if (x.pas > 2) x.pas = 0; }, guidefin(x) { x.pas = 0; x.va("discussions"); }, dejacompte(x) { x.feuille(`<h2>Entrer dans mon compte</h2>${gros(`${ic("user-focus")}Avec Face ID`, "attend")}${gros("Avec ma clé de récupération", "avecle", "vide2")}`); },
+  guidesuite(x) { x.pas = (x.pas || 0) + 1; x.va(x.pas > 2 ? "discussions" : "guide"); if (x.pas > 2) x.pas = 0; }, guidefin(x) { x.pas = 0; x.va("discussions"); },
   avecle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "attend", "", "disabled")}`); },
   attend(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Accepte sur ton ancien téléphone</h2><dl><dd>Il vient de recevoir une demande. Tu ne l'as plus ? Ce téléphone entrera tout seul le 24 décembre.</dd></dl>${gros("Annuler", "ferme", "vide2")}`); },
 };
@@ -486,7 +485,7 @@ const SAISIE = {
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
-  nomcpt: (x) => { const i = $("[data-s=nomcpt]", x.el), n = i.value = i.value.replace(/\s/g, ""), ok = /^(?=(?:_*[a-z0-9]){2})[a-z0-9]\w{1,23}$/i.test(n), pris = PRIS.has(n.toLowerCase()), age = $(".age", x.el), e = $(".etatnom", x.el); e.textContent = !n || n === COMPTE.moi ? "" : !ok ? "2 à 24 lettres ou chiffres, et _ sauf au début" : pris ? "Déjà pris" : "Libre"; e.classList.toggle("ok", ok && !pris); $(".feuille .gros", x.el).disabled = !ok || pris || (age ? age.getAttribute("aria-checked") !== "true" : n === COMPTE.moi); },
+  nomcpt: (x) => { const i = $("[data-s=nomcpt]", x.el), n = i.value = i.value.replace(/\s/g, ""), ok = /^(?=(?:_*[a-z0-9]){2})[a-z0-9]\w{1,23}$/i.test(n), pris = PRIS.has(n.toLowerCase()), age = $(".age", x.el), e = $(".etatnom", x.el); e.textContent = !n || n === COMPTE.moi ? "" : !ok ? (n[0] === "_" ? "Pas de _ au début" : /\W/.test(n) ? "Lettres, chiffres ou _" : "Trop court") : pris ? "Déjà pris" : "Libre"; e.classList.toggle("ok", ok && !pris); const majeur = age?.getAttribute("aria-checked") === "true"; $(".gros", i.closest(".feuille,.panc")).disabled = !ok || pris || (age ? !majeur : n === COMPTE.moi); cercleNom(x, n, ok && !pris, majeur); },
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }

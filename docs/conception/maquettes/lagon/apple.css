@@ -123,7 +123,6 @@
 /* Langue affichée : la partie pleine. */
 .fil .trb.lg{gap:0;padding:2px;height:22px;border-radius:11px}.fil .trb.lg i{display:grid!important;place-items:center;height:18px;padding:0 8px;border-radius:9px;font-size:11.5px;letter-spacing:.02em}.trb.lg b{font-weight:600;opacity:.75}.fil:not(.vo) .trb.lg i+i,.fil.vo .trb.lg i:first-child{background:var(--encre)}.fil:not(.vo) .trb.lg i+i b,.fil.vo .trb.lg i:first-child b{color:var(--carte);opacity:1;font-weight:700}
 /* Déverrouillage : la même nuit bleue que le premier lancement et les appels, le même bouton. */
-.app .ouv .fondb::after{display:none}
 .motif span{font-weight:500}
 .feuille .motif .rad{box-shadow:inset 0 0 0 1.8px color-mix(in srgb,var(--encre) 38%,transparent)}.feuille .motif[aria-checked=true] .rad{box-shadow:none}.app .etatc.non{color:var(--gris)}.app b>.ic.verif{width:18px!important;height:18px!important}
 .app .ctete .qui>span:last-child b{white-space:nowrap}.ctete .qui small:has(.tps)>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -138,14 +137,8 @@
 .feuille .ligne:has(>span>small){gap:14px;height:auto;min-height:58px}.feuille .ligne>span>small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--gris)}.feuille .ligne:has(>span>small)>span{flex:1;text-align:left}
 .app .fil .dansb:has(.ic){display:grid;grid-auto-flow:column;grid-template-columns:auto auto;justify-content:center;place-items:center;gap:7px}
 .app .dem.grand{height:auto;min-height:72px;flex-wrap:wrap;padding-top:13px;padding-bottom:14px}.dem.grand .p .m>span{display:none}.detaild{flex-basis:100%;font-size:15.5px;line-height:1.4;animation:app var(--t2)}.detaild .garde{justify-content:flex-start;margin:10px 0 0}.detaild .gens{margin:4px 0 0}
-/* Premier lancement, connexion, création, ouverture : le même fond, jour et nuit. Logo, visage et Face ID : trois ronds du même verre. */
-.app:is([data-ecran=ouverture],[data-ecran=bienvenue]),.nuit .app:is([data-ecran=ouverture],[data-ecran=bienvenue]){background:var(--tonf)!important}.app:is([data-ecran=ouverture],[data-ecran=bienvenue]) .etat,.app .ouv,.app .accueilc{color:var(--tone)!important}
-.app .ouv .fondb,.nuit .app .ouv .fondb{background:none}.app .ouv .cartouche,.app .ouvrir span,.app .cestmoi .av{background:#ffffff26!important;box-shadow:inset 0 0 0 1px #ffffff40!important}.tonclair .app .ouv .cartouche,.tonclair .app .ouvrir span,.tonclair .app .cestmoi .av{background:#ffffff8f!important;box-shadow:inset 0 0 0 1px #ffffffd9,0 10px 34px -14px #14182b38!important}
-.app .cestmoi .av{display:grid;place-items:center;font:500 54px/1 var(--pt);color:var(--tone)}
-.app .accueilc .gros.clair{background:#fff!important;color:#2F3D58!important}.app .accueilc .gros.vide{background:#ffffff26!important;color:#fff!important;margin-top:9px}.tonclair .app .accueilc .gros.clair{background:#1552C0!important;color:#fff!important}.tonclair .app .accueilc .gros.vide{background:#ffffff8f!important;color:var(--tone)!important}
 .ic.un{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ic.un circle{stroke-dasharray:4.6 5.4}
 .rondd>.unefois{position:absolute;right:-6px;bottom:-6px;width:23px;height:23px;color:inherit}.unefois .ic.ic{display:block;width:100%;height:100%;padding:0;background:none;color:inherit}.app .rondd:has(.unefois){background:none;isolation:isolate}.rondd:has(.unefois)::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:color-mix(in srgb,currentColor 15%,transparent);-webkit-mask:radial-gradient(circle at 42.5px 42.5px,#0000 14px,#000 14.6px);mask:radial-gradient(circle at 42.5px 42.5px,#0000 14px,#000 14.6px)}.rondd:has(.unefois)>.ic{translate:-2px -2px;-webkit-mask:radial-gradient(circle at 32.5px 32.5px,#0000 13px,#000 13.6px);mask:radial-gradient(circle at 32.5px 32.5px,#0000 13px,#000 13.6px)}
 .unique .rondd{color:inherit}.app .unique .rondd>.ic{width:24px;height:24px;padding:0;background:none;border-radius:0;color:inherit}.app .unique{color:var(--encre)}.app .moi .unique{color:var(--smoi)}.envois>button:first-child>.ic.un{width:23px;height:23px}
-.app .accueilc .gros.vide{display:grid;place-items:center}
 .unique:has(.unefois),.docu:has(.unefois){gap:15px}.app .envois>button:first-child{border-radius:16px}.app .envois>button:first-child>.ic.un{display:block;flex:none;color:inherit}
 .app .ic.un{background:none!important;box-shadow:none!important}.app .ic.un circle,.app .ic.un path{fill:none!important}
