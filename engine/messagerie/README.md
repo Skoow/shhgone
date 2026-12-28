@@ -921,3 +921,9 @@ cargo test -p shhdrop-messagerie --test appels                                  
 cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 ```
+
+## « C'est bien toi ? »
+
+`src/preuve.rs` (DEC D42-197) : la personne telle que je l'ai reconnue (compte, clé de son téléphone, clé de son visage, P-256
+dans la puce), une demande à usage unique, et le jugement de la réponse : confirmée, autre téléphone, visage changé, sans
+preuve. Logique pure, pas encore reliée aux conversations ni aux clés des apps. Tests : `tests/preuve.rs`, 16 cas.

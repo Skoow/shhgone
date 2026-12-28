@@ -23,6 +23,9 @@ zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 # « raw_value » (coffres) : les entrées et les secrets d'un coffre sont lus sans copie et réécrits
 # tels quels ; aucune crate de plus.
 serde_json = { version = "1", features = ["raw_value"] }
+# Clé du téléphone et clé du visage, dans la puce (Secure Enclave, Keystore : P-256 seulement) ; déjà tirée par OpenMLS.
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
+getrandom = { version = "=0.4.4", default-features = false }
 
 [dev-dependencies]
 # Tests seulement : le faux annuaire de `tests/contacts.rs` signe les entrées (Ed25519) comme le
