@@ -23,8 +23,14 @@ const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEME
   return z.toDataURL(); });
 // Les dessins du thème, posés sur la soie : un masque, teinté par la couleur du thème.
 const motifDe = (t) => memo(`m${THEMES[t]?.d || t}`, () => { const z = toileNeuve(CARREAU[0] * 2, CARREAU[1] * 2); peinsSemis(z.getContext("2d"), semis(THEMES[t]?.d || t), 2); return `url(${z.toDataURL()})`; });
-// Une personne sans photo a sa propre soie, tirée de son compte : toujours la même, différente des autres.
 const graine = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (n) => { const x = Math.sin(h * .0001 + n * 91.7) * 43758.5; return x - Math.floor(x); }; };
+// Une personne sans photo a son aplat et ses points, tirés de son compte : la matière du S et du QR code, sans relief. Le sens et le rythme changent d'une personne à l'autre.
+const trameDe = (k, teinte) => memo(`p${k}`, () => {
+  const g = graine(k), h = teinte ?? g(1) * 360, a = g(2) * 6.28, creux = .35 + g(3) * .5, N = 11, P = 200 / N; let o = "";
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (i + .5) * P, y = (j + .5) * P, d = ((x - 100) * Math.cos(a) + (y - 100) * Math.sin(a)) / 140, r = P * .47 * Math.min(1, Math.max(0, .5 + d * .75 + .16 * Math.sin(d * 7 * creux + g(4) * 6))); if (r > 1) o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}"/>`; }
+  return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path fill="${okl(.47, .12, h)}" d="M0 0h200v200H0z"/><g fill="${okl(.57, .13, h + 12)}">${o}</g></svg>`);
+});
+// La soie : un fond de discussion au choix.
 const soieDe = (k, teinte, taille = 200) => memo(`s${k}${taille}`, () => { const g = graine(k), h = teinte ?? g(1) * 360, z = toileNeuve(taille, taille), c = z.getContext("2d"), a = g(2) * 6.28;
   c.fillStyle = okl(.42, .1, h); c.fillRect(0, 0, taille, taille);
   if (window.Soie) Soie.peins(z, [[-.62, .1], [.05, 0], [.7, -.1]].map(([d], i) => ({ ligne: (u) => { const x = -1.7 + 3.4 * u, y = d + .22 * Math.sin(u * 5 + g(3 + i) * 6); return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), i * .1]; }, larg: () => .52, tors: (u) => .9 * Math.sin(u * 5 + g(7 + i) * 6), galbe: .34, fils: 40, ombre: .5, pal: [okl(.72, .11, h), okl(.55, .13, h + 14), okl(.5, .14, h + 45), okl(.7, .12, h + 75)] })), { ech: taille / 2, garde: true });

@@ -12,7 +12,7 @@ SAISIE.discus = (x, i) => {
 };
 const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const MOTS = ["violon", "marée", "lanterne"];
-const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle", b);
+const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle,.vuune", b);
 const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.parentNode);
 Object.assign(ACT, {
   vamessage(x, b) { x.va("conversation", { qui: b.dataset.k }); const m = $$(".b", x.el)[b.dataset.j]; if (m) { m.scrollIntoView({ block: "center" }); m.classList.add("trouvee"); } },
@@ -38,7 +38,7 @@ Object.assign(ACT, {
   },
   // « C'est bien toi ? » : la question part toute seule, la réponse vient avec Face ID. Sans réseau ou au téléphone : 3 mots.
   vrai(x) {
-    const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${OKV}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>${x.nom === "appel" ? "Lui demander ses 3 mots" : `Je suis au téléphone avec ${n}`}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);
+    const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${ic("check")}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>${x.nom === "appel" ? "Lui demander ses 3 mots" : `Je suis au téléphone avec ${n}`}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);
     const f = $(".vrai", x.el); setTimeout(() => { if (!f.isConnected) return; f.classList.add("oui"); $("p", f).textContent = "Confirmé avec Face ID, à l'instant"; $("h2", f).textContent = `C'est bien ${n}`; const neuf = !VERIF.has(q); VERIF.add(q); PERDU.delete(q); preuveAppel(x, true); if (neuf && x.nom === "conversation") verifie(x); }, 3600);
   },
   // Une question dont toi seul juges la réponse : une faute de frappe ne compte pas, et rien ne se devine au hasard.

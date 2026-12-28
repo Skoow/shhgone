@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-184.
+Numéros : D42-123 à D42-187.
 
 ## 1. Aspect
 
@@ -653,7 +653,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   L'app ne demande donc pas l'âge : la réponse ne servirait à rien. Les protections sont celles de tous : demande à accepter avant
   d'écrire, réglage « avec code » ou « introuvable », blocage, signalement. Limite : un adulte inconnu peut trouver le nom d'un
   mineur et lui envoyer une demande ; à faire valider par le juriste (`docs/juridique/app-confidentialite-projet.md`).
-- **D42-173, notifications** : jamais le texte. Le nom est une option, éteinte au départ ; la notification est retirée dès que le
+- **D42-173, notifications** : jamais le texte. Le nom est une option, allumée au départ depuis le 28 décembre (D42-185) ; la notification est retirée dès que le
   message est vu ou effacé. Limite à écrire à côté du réglage : le téléphone peut en garder une trace à lui.
 - **D42-174, argent** (remplace D42-121 et D42-148 sur ce point) : tout ce qui protège est gratuit ; offre Confort par abonnement dans
   l'app, 7,99 € par mois ou 59 € par an. L'icône discrète protège : elle est gratuite.
@@ -683,15 +683,27 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-183, nom de compte** (décision du propriétaire, 28 décembre 2026) : un seul nom quelle que soit la casse (« Nina_B » et « nina_b »).
   Les majuscules choisies sont gardées : on trouve la personne en tapant n'importe quelle casse, on la voit comme elle s'est écrite.
   Les noms qui se ressemblent ne sont plus bloqués (« l1na » et « lina », « a_wa » et « awa ») : on ne pourra jamais tous les bloquer.
-  Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent l'empreinte verte (confirmé en personne),
-  l'étiquette « Officiel » et le motif de signalement « Se fait passer pour quelqu'un ».
+  Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent le nom surligné (confirmé en personne),
+  le sceau bleu et le motif de signalement « Se fait passer pour quelqu'un ».
   Proposé, à valider : les noms réservés au service et les mots interdits restent refusés même déguisés (forme stricte actuelle).
   À coder : `pseudo_canon` (moteur) et `CanonPseudo` (serveur), avec leurs vecteurs communs ; affichage des majuscules (D42-61 n'envoie
   que des minuscules au serveur).
 - **D42-184, demandes et signes** (décision du propriétaire, 28 décembre 2026) : on ne trouve quelqu'un que par son nom de compte ; le réglage « Me trouver »
   et le code à 4 chiffres pour être trouvé sont retirés. « Demandes » : tout le monde, ou personne (nom introuvable, même réponse qu'un nom
-  qui n'existe pas ; QR code et lien marchent toujours). Compte officiel : étiquette dorée « Officiel », plus de coche bleue. Appel à
+  qui n'existe pas ; QR code et lien marchent toujours). Compte officiel : le sceau bleu coché, gardé (une étiquette dorée a été essayée le même jour). Appel à
   l'aide : on glisse jusqu'au bout. Maquette `docs/conception/maquettes/lagon/`.
+- **D42-185, nom dans les notifications** (décision du propriétaire, 28 décembre 2026) : allumé au départ, coupé par le mode strict. Jamais le texte.
+  Limite : qui voit l'écran verrouillé voit qui écrit, sauf si le téléphone cache les aperçus ; le nom passe par l'historique du téléphone.
+  **Historique d'Android** : à chaque ouverture, quand aucune notification n'est affichée, l'app supprime son canal de notifications et le
+  recrée avec le même identifiant ; Android efface alors l'historique de ce canal (code source d'Android 12, 13, 14 et suivant :
+  `NotificationManagerService.deleteNotificationChannel` ; absent d'Android 11). Jamais pendant un appel ni un trajet (canal d'un
+  service actif). **iPhone** : pas d'historique visible ; une base interne gardait des notifications supprimées, corrigé par Apple dans
+  iOS 26.4.2 ; l'app retire les siennes dès que le message est vu. Limites : entre l'arrivée et l'ouverture, le nom y est ; une app à qui
+  la personne a donné l'accès aux notifications peut les copier ; les surcouches des marques sont à vérifier. À prouver sur de vrais téléphones.
+- **D42-186, confirmé en personne** (décision du propriétaire, 28 décembre 2026) : plus d'empreinte verte. Proposé, à valider : le nom lui-même est
+  surligné en vert, partout ; confirmation perdue : un simple contour, sans couleur. Le lecteur d'écran dit « confirmé ».
+- **D42-187, vu une seule fois** (décision du propriétaire, 28 décembre 2026) : photo, vidéo, vocal, document. Le contenu est effacé dès qu'on
+  ferme ; il ne reste que « Photo vue » pendant 30 s, puis plus rien chez les deux, comme un message protégé lu.
 - **D42-180, prix** (remplace le prix de D42-174) : 3,50 € par mois (le 27 décembre ; 4,50 € la veille), au mois seulement, pas d'offre à l'année ; renouvellement automatique
   dans les apps (achat intégré d'Apple et de Google), arrêtable quand on veut ; le site garde le paiement unique ; thèmes et « Mes couleurs » dans l'abonnement.
   Contenu : `docs/conception/etudes/2026-12-26-offre-confort.md`.

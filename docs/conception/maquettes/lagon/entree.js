@@ -1,23 +1,19 @@
 // Bienvenue, se connecter, créer, ouverture : un seul décor, des points dessinés derrière la personne. Le texte garde toujours sa place : le décor s'arrête au-dessus.
 {
-const PHRASES = ["Parle librement.", "Sans numéro, sans e-mail.", "Lu, puis effacé.", "Personne d'autre ne lit.", "Même pas nous."];
-const doux = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, PAS = 9, DUREE = 3.6;
-// Une figure en points par phrase, dans le même ordre ; `null` : le S de Shhgone.
-const FIGURES = ["chat-circle-dots!", null, "hourglass-medium!", "eye-slash", "cadenas"].map((n) => {
-  const z = document.createElement("canvas"); z.width = z.height = 100; const c = z.getContext("2d", { willReadFrequently: true });
-  if (n === "cadenas") { c.lineWidth = 11; c.beginPath(); c.moveTo(29, 46); c.lineTo(29, 31); c.arc(50, 31, 21, Math.PI, 0); c.lineTo(71, 46); c.stroke(); c.beginPath(); c.roundRect(13, 43, 74, 52, 15); c.fill(); c.globalCompositeOperation = "destination-out"; c.beginPath(); c.arc(50, 63, 8.5, 0, 7); c.rect(46, 66, 8, 17); c.fill(); }
-  else if (n) { c.scale(100 / 256, 100 / 256); for (const [, d] of ICONES[n].matchAll(/ d="([^"]+)"/g)) { const f = new Path2D(d); c.fill(f); if (!n.endsWith("!")) { c.lineWidth = 9; c.stroke(f); } } }
-  else { c.lineWidth = 15; c.lineCap = "round"; c.stroke(new Path2D(TRACE)); c.beginPath(); c.arc(23.5, 78, 7.5, 0, 7); c.fill(); }
+const PHRASES = ["Parle librement.", "Sans numéro, sans e-mail.", "Lu, puis effacé.", "Personne d'autre ne lit,<br>même pas nous."];
+const doux = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, PAS = 9, DUREE = 4;
+const SIGNE = (() => {
+  const z = document.createElement("canvas"); z.width = z.height = 100; const c = z.getContext("2d"); c.lineWidth = 15; c.lineCap = "round"; c.stroke(new Path2D(TRACE)); c.beginPath(); c.arc(23.5, 78, 7.5, 0, 7); c.fill();
   const d = c.getImageData(0, 0, 100, 100).data; return Float32Array.from({ length: 1e4 }, (_, i) => d[i * 4 + 3] / 255);
-});
-// Des points, comme sur le QR code. c : le dessin ; l, h0, h1 : la zone libre ; t : secondes ; p : 0 à la bienvenue, 1 à la porte ;
+})();
+// Le S de Shhgone en points, comme sur le QR code : il respire, et une vague le traverse à chaque phrase. c : le dessin ; l, h0, h1 : la zone libre ; t : secondes ; p : 0 à la bienvenue, 1 à la porte ;
 // y, r : la photo ; ondes : les cercles qui partent de la photo (une lettre tapée, le visage reconnu), en points parcourus et force.
 const points = (c, { l, h0, h1, t, p, y, r, ondes }) => {
-  const H = h1 - h0, T = Math.min(l * .74, H * .84), cy = h0 + H / 2, k = Math.floor(t / DUREE), q = t - k * DUREE, N = FIGURES.length, ici = FIGURES[k % N], avant = k ? FIGURES[(k - 1) % N] : null, front = q / 1.1 * 2.1 - .5, efface = k % N === 2 ? doux(1.5, 3.3, q) : 0, etait = k % N === 3;
+  const H = h1 - h0, T = Math.min(l * .74, H * .84), cy = h0 + H / 2, q = t % DUREE, front = q / 1.3 * 2.1 - .5;
   const g = c.createLinearGradient(l * .12, h0, l * .88, h1); g.addColorStop(0, "#0E8CA8"); g.addColorStop(.45, "#1552C0"); g.addColorStop(1, "#5B45C9"); c.fillStyle = g;
   for (let a = h0 + PAS / 2, j = 0; a < h1; a += PAS, j++) for (let x = (l % PAS) / 2, i = 0; x < l; x += PAS, i++) {
     const u = (x - l / 2) / T + .5, w = (a - cy) / T + .5, dans = u >= 0 && u < 1 && w >= 0 && w < 1, o = (w * 100 | 0) * 100 + (u * 100 | 0), h = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1, bord = Math.sin(Math.PI * Math.min(1, Math.max(0, (a - h0) / H)));
-    let f = 0, s = 0; if (p < 1) { const m = doux(-.12, .12, front - (u * .62 + w * .38) - h * .12); if (dans) f = ici[o] * m * (h < efface * 1.02 ? 0 : 1) + (avant && !etait ? avant[o] * (1 - m) : 0); s = Math.exp(-((front - (u * .62 + w * .38)) ** 2) * 160) * .5; f *= 1 - p; s *= (1 - p) * bord; }
+    let f = 0, s = 0; if (p < 1) { const m = front - (u * .62 + w * .38), creux = Math.exp(-m * m * 55); if (dans) f = SIGNE[o] * (t < DUREE ? doux(-.12, .12, m - h * .12) : 1 - .7 * creux) * (.9 + .1 * Math.sin(t * 1.6 - u * 4 - w * 3)) * (1 - p); s = creux * .5 * (1 - p) * bord; }
     const d = Math.hypot(x - l / 2, a - y), hors = d > r * 1.16 ? 1 : 1 - p; let e = p * (.5 + .5 * Math.sin(d * .062 - t * 1.4)) * Math.exp(-Math.max(0, d - r) / 105); for (const [z, b] of ondes) e += b * Math.exp(-((d - z) ** 2) / 420); e = Math.min(1.2, e) * bord;
     const v = Math.min(1, f + s * .5 + e * .75) * hors; c.globalAlpha = Math.min(1, .1 * bord * hors + v * .92); if (c.globalAlpha < .02) continue; c.beginPath(); c.arc(x, a, .9 + v * 3.1, 0, 7); c.fill();
   }
@@ -71,7 +67,7 @@ Object.assign(ACT, {
   },
 });
 // Création : la première lettre devient ta photo ; le tour se ferme en deux moitiés, le nom libre puis l'accord.
-window.nomVu = (x, n, libre, accord) => { const e = $(".entree", x.el); if (!e) return; const l = /^[a-z0-9]/i.test(n); if (l) $(".cn b", e).innerHTML = `<img src="${soieDe("moi", TEINTE.moi)}" alt=""><span>${esc(n[0].toUpperCase())}</span>`; e.classList.toggle("lettre", l); if (n) e.frappe = performance.now(); tour(e, (libre ? 50 : 0) + (accord ? 50 : 0)); };
+window.nomVu = (x, n, libre, accord) => { const e = $(".entree", x.el); if (!e) return; const l = /^[a-z0-9]/i.test(n); if (l) $(".cn b", e).innerHTML = `<img src="${trameDe("moi", TEINTE.moi)}" alt=""><span>${esc(n[0].toUpperCase())}</span>`; e.classList.toggle("lettre", l); if (n) e.frappe = performance.now(); tour(e, (libre ? 50 : 0) + (accord ? 50 : 0)); };
 // Le clavier pousse le bas ; la photo se fait plus petite au-dessus.
 window.visualViewport?.addEventListener("resize", () => { const h = innerHeight - visualViewport.height; $$(".entree").forEach((e) => { e.style.setProperty("--clavier", `${h}px`); }); });
 }
