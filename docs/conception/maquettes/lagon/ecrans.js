@@ -71,7 +71,7 @@ const GUIDE = [
 const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
 const voixNom = (v) => v === "Normale" ? "Voix" : v;
 // Plusieurs identités dans la même app : nom, nom de compte, étiquette, non lus, discussions (rien = toutes celles de la démo).
-const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0 }, { n: "Hugo Martin", p: "h.martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120 }, { n: "Vélo à vendre", p: "velo-7k2", nb: 1, d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
+const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0 }, { n: "Hugo Martin", p: "h_martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120 }, { n: "Vélo à vendre", p: "velo_7k2", nb: 1, d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
 let idc = 0;
 // La pastille des réglages : les messages non lus des autres identités en ligne, jamais les demandes de contact (elles sont en haut des discussions).
 const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
@@ -450,7 +450,7 @@ const ACT = {
   // compte
   nouvtel(x) { x.feuille(`<div class="tel2">${ic("device-mobile")}</div><h2>Un nouveau téléphone veut entrer dans ton compte</h2><dl><dd>iPhone, aujourd'hui à 18:06. Sans réponse, il entrera le 24 décembre. Si ce n'est pas toi, refuse.</dd></dl><div class="deux"><button class="p" data-a="telok">Accepter</button><button data-a="telnon">Refuser</button></div>`); },
   telok(x) { x.ferme(); x.dit("Ce téléphone sera déconnecté"); }, telnon(x) { x.feuille(`<h2>Téléphone refusé</h2><dl><dd>Si ce n'était pas toi, crée une nouvelle clé de récupération : l'ancienne ne marchera plus.</dd></dl>${gros("Nouvelle clé", "cle")}`); },
-  changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi.</p>${champNom(COMPTE.moi)}${gros("Changer", "changeok", "", "disabled")}`); },
+  changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi. Hugo et hugo sont le même nom : tes majuscules s'affichent, et tu les changes quand tu veux.</p>${champNom(COMPTE.moi)}${gros("Changer", "changeok", "", "disabled")}`); },
   changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
   cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button><button data-a="copie">Copier</button></div>`); },
   supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); },
@@ -469,8 +469,10 @@ const ACT = {
 };
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe_m", "zoelie", "martin_l", "marie_d", "marius"];
-const REGLES = ["2 à 24 signes", "Lettres, chiffres, _", "Disponible"];
-const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"><span class="vuc" aria-hidden="true">${ic("check")}${ic("x")}</span></label><ul class="regles" id="regles" aria-live="polite">${REGLES.map((r) => `<li>${r}</li>`).join("")}</ul></div>`;
+const REGLES = ["2 à 24 caractères", "a-z, A-Z, 0-9 et _", ""];
+// Un seul nom quelle que soit la casse, comme dans le moteur (`pseudo_canon`) : « Nina_B » et « nina_b », mais aussi I, l et 1, ou O et 0. Les majuscules choisies restent affichées.
+const memeNom = (n) => n.toLowerCase().replace(/_/g, "").replace(/[i1]/g, "l").replace(/0/g, "o");
+const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"><span class="vuc" aria-hidden="true">${ic("check")}${ic("x")}</span></label><ul class="regles" id="regles" aria-live="polite">${REGLES.map((r) => `<li><i>${ic("check")}${ic("x")}</i><span>${r}</span></li>`).join("")}</ul></div>`;
 const SAISIE = {
   idnom() {},
   codeprot(x, i) { i.value = i.value.replace(/\D/g, "").slice(0, 4); if (i.value.length === 4) ACT.motouvre(x, i); },
@@ -487,9 +489,9 @@ const SAISIE = {
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
   nomcpt: (x) => {
-    const i = $("[data-s=nomcpt]", x.el), z = i.closest(".nomc"), n = i.value = i.value.replace(/\s/g, ""), mien = n === COMPTE.moi && !$(".age", x.el), pris = PRIS.has(n.toLowerCase()), souligne = n[0] === "_";
+    const i = $("[data-s=nomcpt]", x.el), z = i.closest(".nomc"), n = i.value = i.value.replace(/\s/g, ""), mien = n === COMPTE.moi && !$(".age", x.el), pris = memeNom(n) !== memeNom(COMPTE.moi) && [...PRIS].some((q) => memeNom(q) === memeNom(n)), souligne = n[0] === "_";
     const vu = [/^(?=(?:_*[a-z0-9]){2})/i.test(n), !souligne && /^\w+$/.test(n)]; vu.push(vu[0] && vu[1] && !pris); const bon = vu[2];
-    $$(".regles li", z).forEach((l, k) => { l.classList.toggle("oui", !!n && !mien && vu[k]); l.classList.toggle("non", !!n && !mien && !vu[k] && (k === 1 || k === 2 && pris)); l.textContent = k === 1 && souligne ? "Pas de _ au début" : k === 2 && pris && !mien ? "Déjà pris" : REGLES[k]; });
+    $$(".regles li", z).forEach((l, k) => { l.classList.toggle("oui", !!n && !mien && vu[k]); l.classList.toggle("non", !!n && !mien && !vu[k] && (k === 1 || k === 2 && pris)); $("span", l).textContent = k === 1 && souligne ? "Pas de _ au début" : k < 2 ? REGLES[k] : mien || !vu[0] || !vu[1] ? "" : pris ? "Déjà pris" : "Disponible"; });
     z.classList.toggle("bon", bon && !mien); z.classList.toggle("faux", !!n && !mien && !!$(".non", z)); const a = $(".age", x.el), accord = a?.getAttribute("aria-checked") === "true"; $(".gros", i.closest(".feuille,.panc")).disabled = !bon || mien || !!a && !accord; nomVu(x, n, bon, accord);
   },
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },

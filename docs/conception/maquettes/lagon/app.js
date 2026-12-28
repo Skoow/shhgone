@@ -256,7 +256,7 @@ class App {
     $$(".rang>[aria-checked=true],.polices>[aria-checked=true],.motifs>[aria-checked=true]", this.el).forEach((b) => (b.parentNode.scrollLeft = b.offsetLeft - (b.parentNode.clientWidth - b.offsetWidth) / 2));
     $$(".verre", this.el).forEach(Verre);
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui]; if (t) { $(".champ textarea", this.el).value = t; this.bouton(); } }
-    if (nom === "famille") tientSos(this);
+    if (nom === "famille") tientSos(this); if (nom === "ouverture" || nom === "bienvenue") entree(this);
     if (nom === "entrant") this.anneau(); if (nom !== "dehors") $(".popa", this.el)?.remove();
     if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
     const nm = $(".nommoi", this.el); if (nm) nm.textContent = nomMoi;
