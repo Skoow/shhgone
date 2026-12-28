@@ -164,7 +164,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .appel{align-items:center;text-align:center;padding:26px 0 0;color:#fff;position:relative}
 .app[data-ecran=appel]{background:radial-gradient(110% 60% at 50% 44%,var(--nuit1),var(--nuit2) 80%)}
 .appel h1{font:600 33px/1.15 var(--pt);display:flex;gap:7px;align-items:center;justify-content:center;z-index:1}.appel h1 .ic{width:24px;height:24px;color:var(--clair)}
-.chrono{font-size:17px;color:#ffffffc9;font-variant-numeric:tabular-nums;margin-top:4px;display:flex;gap:6px;align-items:center;justify-content:center;z-index:1}.chrono .ic{width:16px;height:16px}
+.chf{display:flex;align-items:center;gap:5px;height:24px;margin:0 0 20px;font-size:13.5px;color:#ffffffa6}.chf .ic{width:13px;height:13px}.chrono{font-size:21px;font-weight:560;color:#ffffffe6;font-variant-numeric:tabular-nums;margin-top:4px;display:flex;gap:6px;align-items:center;justify-content:center;z-index:1}.chrono .ic{width:16px;height:16px}
 .voixrond{flex:1;min-height:0;display:grid;place-items:center;position:relative;width:100%}
 .voixrond canvas{position:absolute;width:min(350px,100%);aspect-ratio:1}
 .voixrond .av{--t:186px;border-radius:50%;z-index:1}
@@ -408,7 +408,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* discussions : glisser, tenir, verrou */
 .li[data-q]{touch-action:pan-y;user-select:none;-webkit-user-select:none}.mdisc{left:50%;translate:-50% 0;transform-origin:top}.tenue{background:var(--creux)}.arch .av{--t:52px;border-radius:36%;background:var(--creux);color:var(--action);display:grid;place-items:center}.arch .av .ic{width:24px;height:24px}
 .scan{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:30;width:124px;height:124px;border-radius:36px;display:grid;place-items:center;color:var(--action);animation:menu var(--t2) var(--vite)}.scan .ic{width:62px;height:62px;animation:pouls .4s infinite alternate}
-.fiche small .ic,.aide .ic{display:inline-block}.deux :disabled{opacity:.4}.vrai.oui~.ligne{visibility:hidden}.voixrond .caze .av{font-size:34px}.lieu>div,.rdv{text-align:left}.lieu>div b,.rdv>b{justify-content:flex-start}
+.fiche small .ic,.aide .ic{display:inline-block}.deux :disabled{opacity:.4}.vrai:is(.att,.oui)~*{visibility:hidden}.voixrond .caze .av{font-size:34px}.lieu>div,.rdv{text-align:left}.lieu>div b,.rdv>b{justify-content:flex-start}
 /* envoi unique : la pastille « 1 » */
 .envois>button:first-child b,.unique>i{font-family:var(--pt);font-weight:700;font-style:normal}
 .piste{padding:5px;gap:0}.piste button{height:42px;border-radius:21px;padding:0 16px;font-size:15.500px;font-weight:600;color:var(--action);transition:background var(--t1),color var(--t1)}.piste button:first-child{color:var(--danger)}.piste button:last-child{flex:1}.piste .prise1,.piste [aria-pressed=true]{background:var(--action);color:var(--sur)}.piste .prise1:first-child{background:var(--danger);color:#fff}

@@ -51,7 +51,7 @@
 .app:not([data-ecran=contacts]) .defile:not(.trouve *) .liste .li.li.li.nl{width:calc(100% - 16px)!important;margin:3px 8px!important;padding:8px 12px!important;border-radius:22px!important;background:color-mix(in srgb,var(--action) 4%,var(--fond))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--action) 45%,var(--fond))!important}
 .app .defile .liste .li.li.li.nl::before,.app .defile .liste .li.li.li.nl+.li::before{display:none}
 /* Épingle : une pastille à cheval sur l'angle du haut, côté centre de l'écran, loin de l'heure et du temps qui reste. */
-.app .b>.epi.epi{position:absolute;z-index:1;top:0;left:50%;translate:-50%;width:74px;height:23px;display:grid;place-items:center;pointer-events:none;color:var(--rect,var(--encre))!important;--ve:color-mix(in srgb,var(--rect,var(--encre)) 21%,transparent)}.app .b.moi>.epi.epi{color:var(--smoi)!important;--ve:color-mix(in srgb,var(--smoi) 21%,transparent)}.app .b.photo>.epi.epi{color:var(--epingle)!important;--ve:var(--carte)}
+.app .b>.epi.epi{position:absolute;z-index:1;top:0;left:50%;translate:-50%;width:74px;height:23px;display:grid;place-items:center;pointer-events:none;color:#fff!important;--ve:var(--epingle)}.nuit .app .b>.epi.epi{color:#06282a!important}
 .app .b>.epi::before{display:none}.app .b>.epi>svg:first-child{position:absolute;inset:0;width:100%;height:100%;fill:var(--ve)}.app .b>.epi .ic{position:relative;width:13px!important;height:13px!important;margin-top:-4px}.app .b:not(.photo):has(>.epi) .peau{min-width:112px;padding-top:25px}
 /* Signes : nom surligné, confirmé par moi ; sceau bleu, compte officiel. */
 .app .ic.verif.officiel,.app .ligne .vert.off{color:#1668E3!important}.nuit .app .ic.verif.officiel,.nuit .app .ligne .vert.off{color:#6FB0FF!important}

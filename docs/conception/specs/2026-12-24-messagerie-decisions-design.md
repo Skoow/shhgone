@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-189.
+Numéros : D42-123 à D42-191.
 
 ## 1. Aspect
 
@@ -246,7 +246,7 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
 
 ## 8. Vérification
 
-- **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
+- **D42-147** (règles précisées par D42-190). « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
   Signe à côté du nom (changé le 27 décembre 2026) : empreinte verte « Confirmé » (reconnu par moi), grise
   (confirmation perdue, à refaire), coche bleue « Vérifié » (personne connue, contrôlée par Shhgone). L'empreinte verte tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
   protégé faux, réponse refusée. Alertes dans la conversation pour un nouveau téléphone et, en rouge, pour une
@@ -689,12 +689,42 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   À coder : `pseudo_canon` (moteur) et `CanonPseudo` (serveur), avec leurs vecteurs communs ; affichage des majuscules (D42-61 n'envoie
   que des minuscules au serveur).
 - **D42-189, trois choix pour les notifications** (décision du propriétaire, 28 décembre 2026) : « Nom et message », « Nom seul » (au départ),
-  « Rien » (Shhgone, « Nouveau message »). Le mode strict met « Rien ». Le texte est déchiffré sur le téléphone, jamais envoyé au serveur ni à
+  « Shhgone seul » (« Nouveau message »). Le mode strict met « Shhgone seul ». Le texte est déchiffré sur le téléphone, jamais envoyé au serveur ni à
   Apple ou Google : le signal d'arrivée est vide, l'app ouvre le message et écrit elle-même la notification (iPhone : extension de service de
   notification ; Android : l'app en arrière-plan). Message protégé ou à voir une seule fois : jamais affiché, quel que soit le choix.
   Limite écrite à côté du réglage : avec « Nom et message », le téléphone et les apps qui ont accès aux notifications voient le texte.
 - **D42-188, longueur du nom** (décision du propriétaire, 28 décembre 2026) : 3 à 24 caractères (2 avant). Lettres seules permises : chiffres et `_` ne
   sont jamais obligatoires ; `_` toujours refusé au début. Les noms de 2 caractères déjà pris restent à leur propriétaire.
+- **D42-190, nom en vert : ce qu'il garantit** (demande du propriétaire, 28 décembre 2026 : revoir tous les cas ; règles proposées, à valider).
+  Le vert veut dire « c'est le même téléphone que le jour où je l'ai reconnu ». Il est lié à **deux** clés : la clé d'identité du compte **et** la
+  clé de ce téléphone. L'app de celui qui regarde en juge seule, jamais le serveur ni l'app de l'autre.
+  - Vert : aucun bouton pendant un appel. « Lui demander maintenant » reste dans la fiche (Face ID, empreinte ou code sur son téléphone).
+  - Jamais confirmé, ou téléphone changé : bouton pendant l'appel ; premier envoi retenu (« Vérifier » ou « Envoyer quand même », une fois par
+    changement). On ne revient au vert que par une reconnaissance humaine : code scanné ensemble, voix ou visage avec les mêmes chiffres,
+    question dont on juge la réponse. **Jamais par Face ID** : il ne prouverait que le nouveau téléphone.
+  | Cas | Ce qui se passe |
+  |---|---|
+  | Nouveau téléphone, avec sa passkey | clé de téléphone neuve : vert perdu, carte dans la discussion, envoi retenu |
+  | Clé de récupération, compte volé ou non | pareil, carte rouge |
+  | Quelqu'un reprend son nom après suppression | autre clé d'identité : nouvelle personne, jamais en vert |
+  | Le serveur ment ou cache le changement | un nouveau téléphone ne peut ni lire ni écrire sans se présenter avec sa clé : l'app le voit elle-même |
+  | App modifiée chez l'autre | elle ne peut pas signer avec la clé de l'ancien téléphone |
+  | Données copiées sur un autre téléphone | clé tirée et gardée dans la puce sécurisée, impossible à copier |
+  | Je suis hors ligne pendant le changement | vu avant tout nouveau message ; un appel vérifie la clé avant de sonner |
+  | Mon propre téléphone change | mes noms en vert suivent dans mon coffre, avec les deux clés ; chez les autres, je suis à reconfirmer |
+  | Groupe | même marque que dans la discussion à deux |
+  | Autre identité de la même personne | marque à part : aucun lien n'est dit |
+  | **Son téléphone est volé ouvert, ou le voleur connaît son code** | **reste vert, l'app ne peut pas le savoir** : question ou voix |
+  | Voix imitée | sans son téléphone, pas de vert |
+  **Deux écarts du code, bloquants avant la sortie** : (1) la clé d'appareil est aujourd'hui dans le coffre et reprise par un nouveau téléphone
+  (écart M1, `2026-12-14-messagerie-design.md` §5) : personne ne serait prévenu ; il faut une clé par téléphone, dans la puce sécurisée
+  (P-256 : Secure Enclave, Keystore), qui signe la clé MLS ; (2) le code de sécurité ne porte que sur les clés d'identité, donc ne change pas
+  avec le téléphone : il doit inclure la clé de téléphone. Tests bloquants : un par ligne du tableau.
+  La réponse par Face ID signe un défi neuf, lié aux deux clés et à cet instant : elle ne se rejoue pas.
+  3 mots : affichés par l'app, rien à retenir ; ils ne prouvent que le téléphone, comme Face ID. Proposé, à valider : les retirer.
+- **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible
+  pour une personne ou un groupe (« Comme l'app » au départ ; le mode strict passe avant). « J'ai au moins 15 ans et j'accepte les conditions » :
+  à la dernière étape, avant « Créer mon compte ». Appel : « Chiffré de bout en bout » en haut, la durée sous le nom.
 - **D42-184, demandes et signes** (décision du propriétaire, 28 décembre 2026) : on ne trouve quelqu'un que par son nom de compte ; le réglage « Me trouver »
   et le code à 4 chiffres pour être trouvé sont retirés. « Demandes » : tout le monde, ou personne (nom introuvable, même réponse qu'un nom
   qui n'existe pas ; QR code et lien marchent toujours). Compte officiel : le sceau bleu coché, gardé (une étiquette dorée a été essayée le même jour). Appel à

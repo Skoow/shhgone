@@ -40,8 +40,8 @@ const PANS = {
   // Cette liste vient du téléphone, pas de l'app : elle ne connaît que le compte déjà ouvert ici, et apprend l'autre une fois choisi.
   choix: () => `<h1>Choisis ton compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}">${ic("key")}<span>${c}</span><small>${ic("caret-right")}</small></button>`).join("")}</div>${clef}`,
   retrouve: () => qui("Bon retour"),
-  creer: () => `<h1>Ton nom de compte</h1>${champNom(choisi)}<div class="accord"><button class="age" role="checkbox" aria-checked="false" aria-labelledby="accord" data-a="age"><i class="rad">${ic("check")}</i></button><p id="accord">J'ai au moins 15 ans et j'accepte les <button data-a="conditions">conditions</button></p></div>${gros("Suivant", "suivant", "", "disabled")}`,
-  valider: () => `<h1>@${choisi}</h1><p>Face ID remplace le mot de passe</p>${gros(`${visage}Créer mon compte`, "passkey")}`,
+  creer: () => `<h1>Ton nom de compte</h1>${champNom(choisi)}${gros("Suivant", "suivant", "", "disabled")}`,
+  valider: () => `<h1>@${choisi}</h1><p>Face ID remplace le mot de passe</p><div class="accord"><button class="age" role="checkbox" aria-checked="false" aria-labelledby="accord" data-a="age"><i class="rad">${ic("check")}</i></button><p id="accord">J'ai au moins 15 ans et j'accepte les <button data-a="conditions">conditions</button></p></div>${gros(`${visage}Créer mon compte`, "passkey", "", "disabled")}`,
   ouvert: () => `${qui()}<button class="ouvrir" data-a="ouvrir" aria-label="Déverrouiller avec Face ID">${visage}</button>`,
 };
 const decor = (temps) => `<div class="ecran entree" data-temps="${temps}"><canvas class="fondc" aria-hidden="true"></canvas><div class="hautc"><button class="retourc" data-a="cretour" aria-label="Retour">${ic("caret-left")}</button><span class="marque" role="img" aria-label="Shhgone"><i>${LOGO}</i>Shhgone</span></div>
@@ -50,11 +50,12 @@ const decor = (temps) => `<div class="ecran entree" data-temps="${temps}"><canva
   <div class="panc">${PANS[temps]()}</div></div>`;
 window.entree = anime; ECRANS.bienvenue = () => decor("accueil"); ECRANS.ouverture = () => decor("ouvert");
 const passe = (x, temps) => {
-  const e = $(".entree", x.el), p = $(".panc", e), neuf = document.createElement("div"); e.dataset.temps = temps; tour(e, temps === "valider" ? 100 : 0); neuf.className = "panc"; neuf.innerHTML = PANS[temps]();
+  const e = $(".entree", x.el), p = $(".panc", e), neuf = document.createElement("div"); e.dataset.temps = temps; tour(e, temps === "valider" ? 50 : 0); neuf.className = "panc"; neuf.innerHTML = PANS[temps]();
   $$(".panc.sort", e).forEach((v) => v.remove()); p.classList.add("sort"); p.inert = true; p.after(neuf); setTimeout(() => p.remove(), 260); const i = $("input", neuf); if (i) { i.focus({ preventScroll: true }); SAISIE.nomcpt(x); }
 };
 const tour = (e, n) => $(".tour", e).style.setProperty("--n", n);
 Object.assign(ACT, {
+  age(x, b) { const oui = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", oui); $("[data-a=passkey]", x.el).disabled = !oui; tour($(".entree", x.el), oui ? 100 : 50); },
   etape1: (x) => { choisi = ""; passe(x, "creer"); }, dejacompte: (x) => passe(x, connu ? "connexion" : "choix"), comptes: (x) => passe(x, "choix"),
   suivant: (x) => { choisi = $("[data-s=nomcpt]", x.el).value; passe(x, "valider"); }, passkey: (x) => { COMPTE.moi = choisi; connu = true; ACT.cle(x); },
   cretour: (x) => { const t = $(".entree", x.el).dataset.temps; passe(x, t === "valider" ? "creer" : t === "choix" && connu ? "connexion" : "accueil"); },
@@ -67,7 +68,7 @@ Object.assign(ACT, {
   },
 });
 // Création : la première lettre devient ta photo ; le tour se ferme en deux moitiés, le nom libre puis l'accord.
-window.nomVu = (x, n, libre, accord) => { const e = $(".entree", x.el); if (!e) return; const l = /^[a-z0-9]/i.test(n); if (l) $(".cn b", e).innerHTML = `<img src="${trameDe("moi", TEINTE.moi)}" alt=""><span>${esc(n[0].toUpperCase())}</span>`; e.classList.toggle("lettre", l); if (n) e.frappe = performance.now(); tour(e, (libre ? 50 : 0) + (accord ? 50 : 0)); };
+window.nomVu = (x, n, libre) => { const e = $(".entree", x.el); if (!e) return; const l = /^[a-z0-9]/i.test(n); if (l) $(".cn b", e).innerHTML = `<img src="${trameDe("moi", TEINTE.moi)}" alt=""><span>${esc(n[0].toUpperCase())}</span>`; e.classList.toggle("lettre", l); if (n) e.frappe = performance.now(); tour(e, libre ? 50 : 0); };
 // Le clavier pousse le bas ; la photo se fait plus petite au-dessus.
 window.visualViewport?.addEventListener("resize", () => { const h = innerHeight - visualViewport.height; $$(".entree").forEach((e) => { e.style.setProperty("--clavier", `${h}px`); }); });
 }
