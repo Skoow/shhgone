@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-195.
+Numéros : D42-123 à D42-196.
 
 ## 1. Aspect
 
@@ -797,6 +797,15 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   5. *Moyen.* Refus ou silence à « c'est bien toi ? » : l'app conseille la question ou l'appel vidéo ; elle ne retire pas le vert, ce n'est pas une preuve.
   Reste vrai : le vert dit « même téléphone », pas « même main ». Contre une main étrangère sur le bon téléphone, seuls le message protégé, le visage redemandé et la
   question tiennent ; contre une personne forcée ou un espion dans le téléphone, rien ne tient.
+- **D42-196, signe « confirmé »** (demande du propriétaire, 28 décembre 2026 ; forme proposée, à valider ; remplace le nom en vert et le cadre de D42-192 : là où
+  ce document dit « en vert », lire « avec le bouclier »). Le nom ne change plus de couleur. Bouclier au coin de la photo, après le nom en appel :
+  bleu avec une coche, confirmée ; rouge avec « ! » et « À reconfirmer » à la place de « En ligne », vert perdu ; rien, jamais confirmée. Le vert revient
+  à « En ligne ». La coche ronde après un nom reste réservée aux comptes officiels.
+  - L'app conclut seule : la personne ne voit jamais « pirate », « voleur » ou « proche », seulement ce qu'il faut faire.
+  - Alerte : plus aucun appel proposé vers le téléphone douteux. « Prévenir Lina » ouvre le partage du téléphone, avec un texte qui ne nomme pas
+    Shhgone. Visage ajouté : ton plus doux, elle a pu l'ajouter elle-même. Pas de réponse : « Poser une question ».
+  - **Comparaison de chiffres retirée** (décision du propriétaire ; change D42-194). Limite écrite : à distance, plus rien ne montre qu'un serveur menteur a
+    glissé sa clé au tout premier contact ; seul le code scanné ensemble le prouve. Une voix ou une question prouve la personne, pas la clé.
 - **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible
   pour une personne ou un groupe (« Comme l'app » au départ ; le mode strict passe avant). « J'ai au moins 15 ans et j'accepte les conditions » :
   à la dernière étape, avant « Créer mon compte ». Appel : « Chiffré de bout en bout » en haut, la durée sous le nom.
