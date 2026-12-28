@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-192.
+Numéros : D42-123 à D42-195.
 
 ## 1. Aspect
 
@@ -51,7 +51,7 @@ Numéros : D42-123 à D42-192.
 
 ## 3. Messages
 
-- **D42-130, message protégé.** Un seul contenu. Bulle sur une ligne : cadenas au trait, icône et silhouette de la sorte
+- **D42-130, message protégé** (ouverture et code : D42-193, proposé). Un seul contenu. Bulle sur une ligne : cadenas au trait, icône et silhouette de la sorte
   (message, vocal avec durée, photo, fichier), « Toucher pour ouvrir ». Derrière le toucher, selon le choix de
   l'expéditeur : **Face ID**, ou **un code de 4 chiffres** (chiffres seulement). La bulle s'allonge vers le bas pour le
   montrer. Trois teintes tirées du thème : normal, protégé, protégé ouvert (tirant vers le vert). L'heure entourée et le
@@ -692,7 +692,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   « Shhgone seul » (« Nouveau message »). Le mode strict met « Shhgone seul ». Le texte est déchiffré sur le téléphone, jamais envoyé au serveur ni à
   Apple ou Google : le signal d'arrivée est vide, l'app ouvre le message et écrit elle-même la notification (iPhone : extension de service de
   notification ; Android : l'app en arrière-plan). Message protégé ou à voir une seule fois : le nom et « Message
-  protégé » ou « Photo à voir une fois », jamais le contenu (propriétaire, 28 décembre).
+  protégé » pour toute sorte de contenu, ou « Photo à vue unique » (vidéo, vocal, document de même), jamais le contenu (propriétaire, 28 décembre).
   Limite écrite à côté du réglage : avec « Nom et message », le téléphone et les apps qui ont accès aux notifications voient le texte.
 - **D42-188, longueur du nom** (décision du propriétaire, 28 décembre 2026) : 3 à 24 caractères (2 avant). Lettres seules permises : chiffres et `_` ne
   sont jamais obligatoires ; `_` toujours refusé au début. Les noms de 2 caractères déjà pris restent à leur propriétaire.
@@ -725,12 +725,78 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   Les 3 mots sont retirés (D42-192).
 - **D42-192, redemander à une personne en vert** (décision du propriétaire, 28 décembre 2026 : Face ID et une question, plus de 3 mots). Le vert suffit
   tous les jours ; on redemande en cas de doute : téléphone peut-être volé, demande d'argent ou de code, façon d'écrire étrange. Dans la fiche seulement.
-  Proposé, à valider, pour répondre : **visage ou empreinte seulement, jamais le code du téléphone**. Clé à part dans la puce, réservée à cette
+  Pour répondre (décision du propriétaire, 28 décembre) : **visage ou empreinte seulement, jamais le code du téléphone**. Clé à part dans la puce, réservée à cette
   réponse, perdue dès qu'un visage ou un doigt est ajouté au téléphone (iPhone : `biometryCurrentSet` ; Android : `BIOMETRIC_STRONG` et
   `setInvalidatedByBiometricEnrollment`) : qui connaît le code ne peut ni répondre, ni ajouter son visage pour répondre. Clé perdue : « Lina ne
   peut plus répondre par son visage », le vert part, reconnaissance humaine. Sans visage ni empreinte sur le téléphone : la question seulement.
   Pas de réponse ou refus : dit tel quel, le vert reste. Mauvaise réponse à la question : vert perdu.
   Limites : visage ou doigt d'un proche déjà enregistré avant ; personne forcée (elle peut répondre faux exprès à la question).
+- **D42-193, vue unique, protégé et nom en vert : étude d'ensemble** (demandée par le propriétaire, 28 décembre 2026 ; proposé, à valider).
+  Deux niveaux, une seule différence, la preuve de qui ouvre :
+  | | Vue unique | Protégé |
+  |---|---|---|
+  | Qui peut ouvrir | qui tient le téléphone déverrouillé | seulement la personne confirmée |
+  | Combien de fois | une | une (texte : 30 s) |
+  | Groupe | oui, une fois par membre | non |
+  **Protégé dépend du vert** ; l'app choisit seule, il n'y a qu'un bouton :
+  - personne en vert : son visage ou son empreinte ouvre ;
+  - jamais confirmée, à reconfirmer, ou sans visage ni empreinte sur son téléphone : elle répond d'abord à une question. **Le message reste sur le
+    téléphone de l'expéditeur** et ne part que s'il juge la réponse bonne ; la personne passe alors en vert (change le choix 2 du §3 bis).
+  Failles trouvées dans ce qui est décidé ou codé, et correction :
+  1. *Grave.* « Protégé par Face ID » n'est qu'un écran : le contenu est déjà déchiffré à l'arrivée, une app modifiée le lit. Correction : le contenu est
+     scellé pour une clé d'accord P-256 gardée dans la puce du téléphone, utilisable seulement par le visage ou l'empreinte (HPKE, RFC 9180 ; Secure
+     Enclave ; Keystore, Android 12 et plus), en plus de MLS qui garde le post-quantique. Bibliothèque et paramètres à faire relire avant de coder.
+     Plus vieux Android : question.
+  2. *Grave.* Personne non confirmée : son Face ID prouve seulement que le porteur du téléphone est… le porteur du téléphone. Correction : question.
+  3. *Moyen.* Code à 4 chiffres : 10 000 essais, faisables hors ligne par une app modifiée, malgré Argon2id ; et un tiers qui se trompe exprès faisait perdre
+     le vert. Correction : code retiré.
+  4. *Moyen.* La maquette laissait la réponse écrite ouvrir le message toute seule, contre D42-131. Correction : l'expéditeur juge toujours.
+  5. *Moyen.* Téléphone changé, visage ou doigt ajouté entre l'envoi et l'ouverture : la clé n'existe plus, le message ne s'ouvre pas ; les deux le voient,
+     et l'expéditeur doit reconfirmer.
+  6. *Grave.* Pirate avec le compte sur un autre téléphone et son propre visage, sans que je l'aie remarqué : sa réponse n'est pas signée par la clé retenue
+     le jour de la confirmation, elle est refusée et le vert part. **Un visage ne met ni ne remet jamais en vert.** Une clé de visage créée après la
+     confirmation ne compte pas non plus.
+  Une même confirmation retient donc trois clés : identité du compte, téléphone, visage. Une seule change : vert perdu.
+  Visage ou doigt ajouté par la personne elle-même : l'app la prévient que ses contacts devront la reconfirmer.
+  Limites : photo de l'écran avec un autre appareil ; app modifiée qui garde le contenu une fois ouvert ; visage ou doigt d'un proche enregistré avant la
+  confirmation ; visage ajouté vu seulement à la prochaine ouverture de l'app ou à la prochaine réponse ; pirate qui repose ma question à la vraie
+  personne ; personne forcée ; les deux doivent être joignables pour la question.
+- **D42-194, code de sécurité** (question du propriétaire, 28 décembre 2026) : retiré de la fiche d'une personne en vert, il n'y servait à rien.
+  Au téléphone : « Tu reconnais Lina ? », voix ou visage en vidéo. Comparer les chiffres reste une option en dessous : c'est la seule preuve à distance que
+  notre serveur n'a pas glissé une fausse clé le premier jour. Un code scanné ensemble le fait tout seul. En ligne : écrit sans couleur ; le vert
+  de l'en-tête ne veut dire que « confirmé ».
+- **D42-195, qui a quoi en main** (cas demandés par le propriétaire, 28 décembre 2026 ; proposé, à valider). Raisonné sur la conception, essayé dans la maquette pour
+  pirate, voleur et proche ; rien n'est prouvé tant que ce n'est pas codé et essayé sur de vrais téléphones.
+  | Qui | Lit les discussions | Ouvre un protégé | Répond « c'est bien moi » | Écrit à sa place |
+  |---|---|---|---|---|
+  | Pirate, compte sur un autre téléphone | non : rien d'ancien ne le suit s'il n'a pas aussi le coffre | non | non, vert perdu | oui, mais plus en vert |
+  | Pirate du serveur, ou serveur saisi | non | non | non | non, sauf premier contact jamais comparé |
+  | Voleur, téléphone verrouillé | non | non | non | non |
+  | Voleur, téléphone arraché ouvert, app ouverte | **oui** | non | non | **oui, en vert** |
+  | Proche qui connaît le code du téléphone | **oui** | non | non | **oui, en vert** |
+  | Proche qui ajoute son visage | **oui** | non, clé perdue | non, vert perdu | oui, plus en vert |
+  | Proche dont le doigt était déjà enregistré, vrai jumeau | **oui** | **oui** | **oui** | **oui, en vert** |
+  | Collègue ou enfant, téléphone prêté ouvert | **oui** | non | non | **oui, en vert** |
+  | Personne forcée d'ouvrir | **oui** | **oui** | **oui** | **oui, en vert** |
+  | Logiciel espion, téléphone piraté | **oui** | ce qui s'affiche | à sa demande si on montre son visage | **oui, en vert** |
+  | Police, gendarmerie | selon le téléphone et le droit | pareil | sans objet | sans objet |
+  Police : aucune fonction contre une autorité (décision du 17 décembre), et « Tout effacer » n'est jamais présenté pour cela. Le serveur ne peut remettre que
+  ce qu'il a : jamais un contenu. Un message effacé n'est plus dans l'app ; une sauvegarde, une capture ou l'autre téléphone peuvent l'avoir encore.
+  En France, refuser le code du téléphone à la justice peut être un délit (Cass., ass. plén., 7 novembre 2022, n° 21-83.146). Visage et doigt : aucun
+  arrêt trouvé ; à faire préciser par l'avocat.
+  Failles trouvées et correction :
+  1. *Grave.* **Le code du téléphone ouvre l'app entière** (décision du 25 décembre) : un proche qui le connaît lit tout et écrit en vert. Réglage « Le code du
+     téléphone ouvre l'app », à éteindre ; alors seul le visage ou l'empreinte ouvre, et la clé de récupération dépanne. Allumé ou éteint au départ : au
+     propriétaire de choisir.
+  2. *Grave.* Téléphone arraché pendant que l'app est ouverte : le verrou ne compte que le temps hors de l'app. Correction : aussi après 5 min sans toucher
+     l'écran, jamais pendant un appel, un vocal ou une vidéo.
+  3. *Grave.* Voleur avec le téléphone déjà connu : il pourrait refuser le nouveau téléphone de la vraie personne (compte passkey, §5 : l'ancien accepte ou
+     refuse). Correction : accepter, refuser ou déconnecter un téléphone exige le visage ou l'empreinte, et la clé de récupération passe toujours. À vérifier
+     dans le code du compte.
+  4. *Moyen.* Visage ou doigt ajouté : l'app le voit à son ouverture, le dit en rouge et redemande la clé de récupération si le réglage 1 est éteint.
+  5. *Moyen.* Refus ou silence à « c'est bien toi ? » : l'app conseille la question ou l'appel vidéo ; elle ne retire pas le vert, ce n'est pas une preuve.
+  Reste vrai : le vert dit « même téléphone », pas « même main ». Contre une main étrangère sur le bon téléphone, seuls le message protégé, le visage redemandé et la
+  question tiennent ; contre une personne forcée ou un espion dans le téléphone, rien ne tient.
 - **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible
   pour une personne ou un groupe (« Comme l'app » au départ ; le mode strict passe avant). « J'ai au moins 15 ans et j'accepte les conditions » :
   à la dernière étape, avant « Créer mon compte ». Appel : « Chiffré de bout en bout » en haut, la durée sous le nom.

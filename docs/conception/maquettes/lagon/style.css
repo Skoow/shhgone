@@ -221,7 +221,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .ctete{gap:8px;padding:4px 10px;color:var(--encre)}.ctete>.rond{width:50px;height:50px;color:var(--action)}
 .ctete .qui{height:50px;border-radius:25px;padding:0 14px 0 5px}.ctete .av{--t:40px}.ctete .av:not(.grp){border-radius:50%}.ctete .av.grp .av{--t:27px}
 .ctete .qui>span:last-child{min-width:0;flex:1}.ctete .qui>span:last-child b{font-size:17px}.ctete .qui b .ic{width:16px;height:16px;color:var(--action)}
-.ctete .qui small{color:var(--gris);font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ctete .qui .la{color:var(--la);font-weight:600}.la::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px}
+.ctete .qui small{color:var(--gris);font-size:12.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ctete .qui .la{color:var(--encre);font-weight:560}
 .paire{display:flex;border-radius:25px;height:50px;align-items:center;padding:0 3px;color:var(--action)}
 .pose{position:absolute;left:0;right:0;bottom:0;z-index:2}
 .jour{margin:0 0 8px}
