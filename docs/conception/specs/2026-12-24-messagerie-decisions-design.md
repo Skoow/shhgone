@@ -824,7 +824,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - **Garder 20 à 30 points du visage : abandonné** (propriétaire, 28 décembre). Apple et Google ne donnent pas ceux de Face ID ; il faudrait
     faire notre propre mesure, donc garder une donnée biométrique (RGPD, article 9), avec son consentement et ses risques de fuite. Une app
     modifiée renverrait des points copiés : rien de plus que la clé de la puce, qui prouve déjà « ce téléphone, ce visage enregistré ».
-  - Accepté tel quel (propriétaire, 28 décembre) : visage d'un proche enregistré **avant** la confirmation, vrai jumeau. Reste aussi : personne forcée.
+  - Accepté tel quel (propriétaire, 28 décembre) : visage d'un proche enregistré **avant** la confirmation, vrai jumeau, personne
+    forcée. Geste d'alerte discret (appui long) refusé : trop technique, personne ne s'en souviendrait. Refuser se voit seulement comme « Pas de réponse ».
 - **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel
   pour l'instant**, il faudrait contrôler chaque demande à la main ; seul le bouclier reste. Retire le sceau bleu de D42-183 et du §13.
   Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les
