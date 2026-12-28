@@ -196,6 +196,8 @@ d'exemple.
 - 28 décembre (choix du propriétaire) : bienvenue, se connecter, créer et ouverture dans un seul décor, « le cercle » (`cercle.js`,
   `cercle.css`) : au centre l'app, puis la personne ; ses proches autour tant que personne n'est entré ; le tour se ferme quand tout est bon.
   Remplace la fumée des phrases et les tons à comparer.
+  Le logo reste visible partout : au milieu, puis en haut. Création en deux étapes (nom, âge et conditions ; puis Face ID).
+  « Autre compte » ouvre la liste du téléphone, que l'app ne voit pas ; un seul compte ouvert à la fois. « Se déconnecter » ajouté.
 - 27 décembre (demandes du propriétaire) : demande ouverte sur place, réglage pour la couper ; 1 en pointillé pour « une seule fois », dans
   une découpe du rond du vocal, de la photo, de la vidéo ou du fichier ; fond de départ clair et neutre, un seul jour et nuit, quatre tons à comparer (`TONS`).
 - 27 décembre (demandes du propriétaire) : groupe, une seule page ; demande reçue en direct posée en haut, puis rangée avec les autres ;
