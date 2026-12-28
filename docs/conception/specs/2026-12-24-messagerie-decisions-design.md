@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-191.
+Numéros : D42-123 à D42-192.
 
 ## 1. Aspect
 
@@ -246,7 +246,7 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
 
 ## 8. Vérification
 
-- **D42-147** (règles précisées par D42-190). « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
+- **D42-147** (règles précisées par D42-190). « C'est bien toi ? » : Face ID ou une question dont celui qui demande juge lui-même la réponse.
   Signe à côté du nom (changé le 27 décembre 2026) : empreinte verte « Confirmé » (reconnu par moi), grise
   (confirmation perdue, à refaire), coche bleue « Vérifié » (personne connue, contrôlée par Shhgone). L'empreinte verte tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
   protégé faux, réponse refusée. Alertes dans la conversation pour un nouveau téléphone et, en rouge, pour une
@@ -683,7 +683,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-183, nom de compte** (décision du propriétaire, 28 décembre 2026) : un seul nom quelle que soit la casse (« Nina_B » et « nina_b »).
   Les majuscules choisies sont gardées : on trouve la personne en tapant n'importe quelle casse, on la voit comme elle s'est écrite.
   Les noms qui se ressemblent ne sont plus bloqués (« l1na » et « lina », « a_wa » et « awa ») : on ne pourra jamais tous les bloquer.
-  Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent le nom surligné (confirmé en personne),
+  Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent le nom en vert (confirmé en personne),
   le sceau bleu et le motif de signalement « Se fait passer pour quelqu'un ».
   Proposé, à valider : les noms réservés au service et les mots interdits restent refusés même déguisés (forme stricte actuelle).
   À coder : `pseudo_canon` (moteur) et `CanonPseudo` (serveur), avec leurs vecteurs communs ; affichage des majuscules (D42-61 n'envoie
@@ -691,14 +691,15 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-189, trois choix pour les notifications** (décision du propriétaire, 28 décembre 2026) : « Nom et message », « Nom seul » (au départ),
   « Shhgone seul » (« Nouveau message »). Le mode strict met « Shhgone seul ». Le texte est déchiffré sur le téléphone, jamais envoyé au serveur ni à
   Apple ou Google : le signal d'arrivée est vide, l'app ouvre le message et écrit elle-même la notification (iPhone : extension de service de
-  notification ; Android : l'app en arrière-plan). Message protégé ou à voir une seule fois : jamais affiché, quel que soit le choix.
+  notification ; Android : l'app en arrière-plan). Message protégé ou à voir une seule fois : le nom et « Message
+  protégé » ou « Photo à voir une fois », jamais le contenu (propriétaire, 28 décembre).
   Limite écrite à côté du réglage : avec « Nom et message », le téléphone et les apps qui ont accès aux notifications voient le texte.
 - **D42-188, longueur du nom** (décision du propriétaire, 28 décembre 2026) : 3 à 24 caractères (2 avant). Lettres seules permises : chiffres et `_` ne
   sont jamais obligatoires ; `_` toujours refusé au début. Les noms de 2 caractères déjà pris restent à leur propriétaire.
 - **D42-190, nom en vert : ce qu'il garantit** (demande du propriétaire, 28 décembre 2026 : revoir tous les cas ; règles proposées, à valider).
   Le vert veut dire « c'est le même téléphone que le jour où je l'ai reconnu ». Il est lié à **deux** clés : la clé d'identité du compte **et** la
   clé de ce téléphone. L'app de celui qui regarde en juge seule, jamais le serveur ni l'app de l'autre.
-  - Vert : aucun bouton pendant un appel. « Lui demander maintenant » reste dans la fiche (Face ID, empreinte ou code sur son téléphone).
+  - Vert : aucun bouton pendant un appel. « Lui demander maintenant » reste dans la fiche (D42-192).
   - Jamais confirmé, ou téléphone changé : bouton pendant l'appel ; premier envoi retenu (« Vérifier » ou « Envoyer quand même », une fois par
     changement). On ne revient au vert que par une reconnaissance humaine : code scanné ensemble, voix ou visage avec les mêmes chiffres,
     question dont on juge la réponse. **Jamais par Face ID** : il ne prouverait que le nouveau téléphone.
@@ -721,7 +722,15 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   (P-256 : Secure Enclave, Keystore), qui signe la clé MLS ; (2) le code de sécurité ne porte que sur les clés d'identité, donc ne change pas
   avec le téléphone : il doit inclure la clé de téléphone. Tests bloquants : un par ligne du tableau.
   La réponse par Face ID signe un défi neuf, lié aux deux clés et à cet instant : elle ne se rejoue pas.
-  3 mots : affichés par l'app, rien à retenir ; ils ne prouvent que le téléphone, comme Face ID. Proposé, à valider : les retirer.
+  Les 3 mots sont retirés (D42-192).
+- **D42-192, redemander à une personne en vert** (décision du propriétaire, 28 décembre 2026 : Face ID et une question, plus de 3 mots). Le vert suffit
+  tous les jours ; on redemande en cas de doute : téléphone peut-être volé, demande d'argent ou de code, façon d'écrire étrange. Dans la fiche seulement.
+  Proposé, à valider, pour répondre : **visage ou empreinte seulement, jamais le code du téléphone**. Clé à part dans la puce, réservée à cette
+  réponse, perdue dès qu'un visage ou un doigt est ajouté au téléphone (iPhone : `biometryCurrentSet` ; Android : `BIOMETRIC_STRONG` et
+  `setInvalidatedByBiometricEnrollment`) : qui connaît le code ne peut ni répondre, ni ajouter son visage pour répondre. Clé perdue : « Lina ne
+  peut plus répondre par son visage », le vert part, reconnaissance humaine. Sans visage ni empreinte sur le téléphone : la question seulement.
+  Pas de réponse ou refus : dit tel quel, le vert reste. Mauvaise réponse à la question : vert perdu.
+  Limites : visage ou doigt d'un proche déjà enregistré avant ; personne forcée (elle peut répondre faux exprès à la question).
 - **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible
   pour une personne ou un groupe (« Comme l'app » au départ ; le mode strict passe avant). « J'ai au moins 15 ans et j'accepte les conditions » :
   à la dernière étape, avant « Créer mon compte ». Appel : « Chiffré de bout en bout » en haut, la durée sous le nom.
@@ -737,8 +746,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   service actif). **iPhone** : pas d'historique visible ; une base interne gardait des notifications supprimées, corrigé par Apple dans
   iOS 26.4.2 et 18.7.8, pour toutes les apps ; l'app retire les siennes dès que le message est vu. Limites : entre l'arrivée et l'ouverture, le nom y est ; une app à qui
   la personne a donné l'accès aux notifications peut les copier ; les surcouches des marques sont à vérifier. À prouver sur de vrais téléphones.
-- **D42-186, confirmé en personne** (décision du propriétaire, 28 décembre 2026) : plus d'empreinte verte. Proposé, à valider : le nom lui-même est
-  surligné en vert, partout ; confirmation perdue : un simple contour, sans couleur. Le lecteur d'écran dit « confirmé ».
+- **D42-186, confirmé en personne** (décision du propriétaire, 28 décembre 2026) : plus d'empreinte verte. Le nom lui-même est
+  écrit en vert, sans fond ni trait ; confirmation perdue : un simple contour, sans couleur. Le lecteur d'écran dit « confirmé ».
 - **D42-187, vu une seule fois** (décision du propriétaire, 28 décembre 2026) : photo, vidéo, vocal, document. Le contenu est effacé dès qu'on
   ferme ; il ne reste que « Photo vue » pendant 30 s, puis plus rien chez les deux, comme un message protégé lu.
 - **D42-180, prix** (remplace le prix de D42-174) : 3,50 € par mois (le 27 décembre ; 4,50 € la veille), au mois seulement, pas d'offre à l'année ; renouvellement automatique

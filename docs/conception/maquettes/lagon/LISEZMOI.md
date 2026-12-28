@@ -195,7 +195,7 @@ d'exemple.
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
 - 28 décembre (demandes du propriétaire) : bienvenue, se connecter, créer et ouverture dans un seul décor (`entree.js`, `entree.css`). Le
   S en points, comme sur le QR code, y reste toujours ; une vague le traverse à chaque phrase, puis les points ondulent autour de la photo.
-  Même matière pour les photos de profil (`trameDe`, sans relief). Nom confirmé en personne : surligné en vert (`nomSur`). Vu une fois :
+  Même matière pour les photos de profil (`trameDe`, sans relief). Nom confirmé en personne : écrit en vert (`nomSur`). Vu une fois :
   la bulle dit « Photo vue », puis s'efface après 30 s (`vueUne`). Le logo et le nom restent en haut, toujours pareils. Création en deux étapes (nom et accord ; puis Face ID). Le champ du nom de
   compte est le même à la création et dans les réglages, les signes permis en touches de clavier,
   la case du bout sur toute la hauteur ; un seul nom quelle que soit la casse ; les noms qui se ressemblent ne sont plus bloqués. « Autre compte » : la liste vient du téléphone,
