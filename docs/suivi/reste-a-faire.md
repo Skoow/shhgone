@@ -24,7 +24,7 @@ site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatr
 repasser pour chaque nouvelle fonction).
 
 **Décisions du 26 décembre** : toutes les questions importantes ont leur réponse, dans
-`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-181). Étude des autres apps :
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-184). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
 **On attend le propriétaire** : le site. Base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
@@ -200,6 +200,8 @@ Essais sur de vrais téléphones
 
 - Capacité, moyenne : 10 000 téléphones connectés au plus, plafond fixe dans le code ; le calculer d'après la mémoire de la machine, comme
   les autres places, et faire un essai de charge sur le vrai modèle de serveur, jamais sur la production, avant l'ouverture.
+- Nom de compte (DEC D42-183) : comparer sans la casse seulement, garder les majuscules à l'affichage ; moteur, serveur et vecteurs communs.
+- Demandes (DEC D42-184) : retirer « nom et code » ; tout le monde ou personne.
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.

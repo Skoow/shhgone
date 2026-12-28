@@ -52,15 +52,15 @@
 .app .defile .liste .li.li.li.nl::before,.app .defile .liste .li.li.li.nl+.li::before{display:none}
 /* Épingle : une pastille à cheval sur l'angle du haut, côté centre de l'écran, loin de l'heure et du temps qui reste. */
 .app .b:has(>.epi){margin-top:10px}.app .b>.epi.epi{position:absolute;z-index:2;top:-10px;right:-8px;width:26px;height:26px;margin:0;color:var(--epingle)!important;background:var(--fond);box-shadow:0 1px 5px #00000026}.app .b.moi>.epi.epi{right:auto;left:-8px}.app .b>.epi .ic{width:13px!important;height:13px!important}
-/* Signes : bouclier vert, vérifié par moi ; sceau bleu au S de Shhgone, compte officiel, le même bleu dans tous les thèmes. */
-.app .ic.verif.officiel,.app .ligne .vert.off{color:#1668E3!important}.nuit .app .ic.verif.officiel,.nuit .app .ligne .vert.off{color:#6FB0FF!important}.app .ic.verif.perdu{background:none!important}
+/* Signes : empreinte verte, confirmé par moi. */
+.app .ic.verif.perdu{background:none!important}
 /* Champ du message : il grandit avec le texte. */
 .app .saisie{align-items:flex-end}.app .saisie .barre:not(.piste){height:auto;min-height:50px;padding:10px 16px}.saisie textarea{display:block;flex:1;min-width:0;height:30px;padding:4px 0;border:0;outline:0;resize:none;background:none;color:inherit;font:inherit;font-size:16.5px;line-height:22px;scrollbar-width:none;caret-color:var(--action);user-select:text;-webkit-user-select:text}.saisie textarea::placeholder{color:var(--gris);opacity:1}.saisie:has(textarea:not(:placeholder-shown)) [data-a=photo]{display:none}
 .app .conv .fil{padding-bottom:calc(88px + var(--gi,0px))}
 /* Ajout d'un contact depuis une discussion : la coche se dessine à la place du bouton, puis la carte s'en va. */
 .app .dansb.fait{display:flex;align-items:center;justify-content:center;gap:6px;padding:0;font-size:14.5px;color:#178A5B!important;opacity:1}.dansb.fait :is(.ic,span){flex:none;margin:0}.nuit .app .dansb.fait{color:#4FD69B!important}.dansb.fait .ic{width:20px;height:20px;animation:coche .45s cubic-bezier(.3,1.5,.5,1) both}.dansb.fait span{animation:app var(--t3) .1s both}@keyframes coche{from{scale:0;rotate:-35deg}}
 /* « Aide » : rouge plein, écrit en blanc. */
-.app .sos.sos:not(.envoye){background:#D42C47!important;color:#fff!important;box-shadow:none!important}
+
 /* Appel entrant hors de l'app : une notification en haut de l'écran. */
 .popa{position:absolute;z-index:23;top:max(52px,env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:30px;background:#1B1C21;color:#fff;box-shadow:0 14px 40px #0000004d;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:left}.popa .av{--t:48px}.popa .qui2>span:not(.av){display:grid}.popa b{display:flex;align-items:center;gap:5px;font-size:17px}.popa b .ic{width:17px;height:17px;color:#4FD69B!important}.popa small{font-size:14px;color:#B9BBC6}
 .app .popa .rond.rond{flex:none;width:48px;height:48px;color:#fff!important;box-shadow:none!important}.app .popa .non.non{background:#D42C47!important}.app .popa .oui2.oui2{background:#1F9D57!important}
@@ -142,3 +142,7 @@
 .unique .rondd{color:inherit}.app .unique .rondd>.ic{width:24px;height:24px;padding:0;background:none;border-radius:0;color:inherit}.app .unique{color:var(--encre)}.app .moi .unique{color:var(--smoi)}.envois>button:first-child>.ic.un{width:23px;height:23px}
 .unique:has(.unefois),.docu:has(.unefois){gap:15px}.app .envois>button:first-child{border-radius:16px}.app .envois>button:first-child>.ic.un{display:block;flex:none;color:inherit}
 .app .ic.un{background:none!important;box-shadow:none!important}.app .ic.un circle,.app .ic.un path{fill:none!important}
+
+/* Icônes des réglages : une teinte par famille, dessin foncé sur fond pâle. Le rouge plein est gardé pour ce qui efface. */
+.app .gr>*>.ic:first-child:is([data-i=shield-check],[data-i=eye-slash],[data-i=eye],[data-i=key],[data-i=lock-simple],[data-i=check],[data-i=fingerprint],[data-i=chat-circle-dots],[data-i=pencil-simple],[data-i=clock-countdown]){--ti:160}.app .gr>*>.ic:first-child:is([data-i=user-focus],[data-i=user-plus],[data-i=users-three],[data-i=user-sound],[data-i=sign-out],[data-i=megaphone-simple],[data-i=prohibit],[data-i=user-circle-plus]){--ti:300}.app .gr>*>.ic:first-child:is([data-i=bell],[data-i=speaker-high],[data-i=vibrate],[data-i=moon],[data-i=timer],[data-i=hourglass-medium]){--ti:75}.app .gr>*>.ic:first-child:is([data-i=palette],[data-i=map-pin],[data-i=path],[data-i=floppy-disk],[data-i=link],[data-i=phone-incoming],[data-i=phone-x],[data-i=device-mobile],[data-i=lifebuoy],[data-i=wifi-slash],[data-i=broadcast],[data-i=monitor],[data-i=trash]){--ti:215}
+.app .gr>*:not(.d)>.ic:first-child{background:oklch(93% .05 var(--ti));color:oklch(36% .1 var(--ti))}.nuit .app .gr>*:not(.d)>.ic:first-child{background:oklch(33% .055 var(--ti));color:oklch(91% .07 var(--ti))}

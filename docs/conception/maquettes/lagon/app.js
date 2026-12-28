@@ -13,9 +13,9 @@ const glisseVers = (liste, change, cle = (e) => e) => {
 };
 // Un changement qui repeint tout (jour ou nuit, thème) : fondu de la page par le navigateur quand il sait le faire, sinon tout de suite.
 const fondu = (f) => { if (document.startViewTransition && !fige()) document.startViewTransition(f); else f(); };
-const ic = (n) => `<svg class="ic" viewBox="0 0 256 256" aria-hidden="true">${ICONES[n]}</svg>`;
+const ic = (n) => `<svg class="ic" data-i="${n}" viewBox="0 0 256 256" aria-hidden="true">${ICONES[n]}</svg>`;
 // Personne que j'ai confirmée moi-même : empreinte verte, perdue à la première action suspecte.
-const OKV = ic("fingerprint!").replace('"ic"', '"ic verif"'), OKP = OKV.replace("verif", "verif perdu"), OKO = ic("seal-check!").replace('"ic"', '"ic verif officiel"');
+const OKV = ic("fingerprint!").replace('"ic"', '"ic verif"'), OKP = OKV.replace("verif", "verif perdu"), OKO = `<i class="offi"><svg viewBox="8 8 84 84" aria-hidden="true"><path d="${TRACE}"/><circle cx="23.5" cy="78" r="7.5"/></svg>Officiel</i>`;
 // Deux signes, deux mots. Coche bleue, « Vérifié » : personne connue, contrôlée par Shhgone. Empreinte verte, « Confirmé » : quelqu'un que j'ai reconnu moi-même ; grise : à refaire (nouveau téléphone, clé de récupération).
 const PERDU = new Set(), JETABLES = new Set(["ines24", "marie_d"]), JET = `<i class="jett">Jetable</i>`, OFFICIEL = new Set(["awa"]), signe = (q) => (OFFICIEL.has(q) ? OKO : "") + (VERIF.has(q) ? OKV : PERDU.has(q) ? OKP : "");
 // Envoyé, reçu, vu, et pour un message protégé seulement : ouvert (troisième coche, verte).
@@ -109,7 +109,7 @@ const nuitOn = () => racine.classList.contains("nuit");
 const vignette = (t) => `<span class="vi" data-teint="${t}" style="${habits(t).map(([k, v]) => `${k}:${v ?? "initial"}`).join(";")}"><i></i><i></i><i></i><em>${ic("check")}</em></span>`;
 const vignettes = (choisi, a) => Object.keys(THEMES).filter((k) => k !== "essai").sort((a, b) => mien(b) - mien(a)).map((k) => `<button role="radio" aria-checked="${k === choisi}" data-a="${a}" data-t="${k}">${vignette(k)}${esc(THEMES[k].n)}</button>`).join("");
 // À côté du nom, dans la fiche : l'état du code de sécurité, en toutes lettres ; à vérifier, il s'ouvre d'un toucher.
-const etatCode = (q) => (OFFICIEL.has(q) ? `<span class="etatc off">${OKO}Vérifié</span>` : "") + (VERIF.has(q) ? `<span class="etatc">${OKV}Confirmé</span>` : "");
+const etatCode = (q) => (OFFICIEL.has(q) ? OKO : "") + (VERIF.has(q) ? `<span class="etatc">${OKV}Confirmé</span>` : "");
 const VERIF = new Set(["lina", "max", "sarah"]);
 const DISC = "[data-ecran=discussions] .li[data-q],[data-ecran=archives] .li[data-q]";
 const injoignable = (k) => PRESENCE[k]?.[1] === "Hors ligne";

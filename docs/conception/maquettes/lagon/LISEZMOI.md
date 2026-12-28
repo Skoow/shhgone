@@ -193,10 +193,10 @@ d'exemple.
   une coche, puis la carte du contact s'en va ; « Aide » en rouge plein ; le temps toujours sous le lieu ; ligne du 112 retirée.
   Appel entrant : plein écran dans l'app et téléphone verrouillé, notification en haut hors de l'app ; décrocher à gauche, refuser à
   droite ; sans le nom si « Nom dans les notifications » est éteint. Tout effacer : un seul geste, cinq appuis sur le volume bas.
-- 28 décembre (demandes du propriétaire) : bienvenue, se connecter, créer et ouverture dans un seul décor (`entree.js`, `entree.css`). Un
-  voile de soie, la matière des photos de profil, passe derrière la personne (`FONDS` : soie, onde, points, à choisir). Le logo et le nom restent en haut, toujours pareils. Création en deux étapes (nom et accord ; puis Face ID). Le champ du nom de
-  compte est le même à la création et dans les réglages, ses règles en colonne,
-  la case du bout sur toute la hauteur ; un seul nom quelle que soit la casse, comme dans le moteur. « Autre compte » : la liste vient du téléphone,
+- 28 décembre (demandes du propriétaire) : bienvenue, se connecter, créer et ouverture dans un seul décor (`entree.js`, `entree.css`). Des
+  points, comme sur le QR code, dessinent une figure par phrase, puis ondulent autour de la photo (`points`). Le logo et le nom restent en haut, toujours pareils. Création en deux étapes (nom et accord ; puis Face ID). Le champ du nom de
+  compte est le même à la création et dans les réglages, les signes permis en touches de clavier,
+  la case du bout sur toute la hauteur ; un seul nom quelle que soit la casse ; les noms qui se ressemblent ne sont plus bloqués. « Autre compte » : la liste vient du téléphone,
   l'app ne la voit pas ; un seul compte ouvert à la fois. « Se déconnecter » ajouté. Remplace la fumée des phrases, le cercle et la conversation.
 - 27 décembre (demandes du propriétaire) : demande ouverte sur place, réglage pour la couper ; 1 en pointillé pour « une seule fois », dans
   une découpe du rond du vocal, de la photo, de la vidéo ou du fichier ; fond de départ clair et neutre, un seul jour et nuit, quatre tons à comparer (`TONS`).

@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-181.
+Numéros : D42-123 à D42-184.
 
 ## 1. Aspect
 
@@ -680,6 +680,18 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - Limite : c'est l'app qui le met hors ligne, car le serveur ne sait pas quels profils vont ensemble (D42-139, conception des identités §4). Une app
     modifiée pourrait le garder ouvert ; l'attestation (D42-155) la freine. Les créations, elles, sont comptées par le serveur (jetons, à coder
     avec le paiement).
+- **D42-183, nom de compte** (décision du propriétaire, 28 décembre 2026) : un seul nom quelle que soit la casse (« Nina_B » et « nina_b »).
+  Les majuscules choisies sont gardées : on trouve la personne en tapant n'importe quelle casse, on la voit comme elle s'est écrite.
+  Les noms qui se ressemblent ne sont plus bloqués (« l1na » et « lina », « a_wa » et « awa ») : on ne pourra jamais tous les bloquer.
+  Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent l'empreinte verte (confirmé en personne),
+  l'étiquette « Officiel » et le motif de signalement « Se fait passer pour quelqu'un ».
+  Proposé, à valider : les noms réservés au service et les mots interdits restent refusés même déguisés (forme stricte actuelle).
+  À coder : `pseudo_canon` (moteur) et `CanonPseudo` (serveur), avec leurs vecteurs communs ; affichage des majuscules (D42-61 n'envoie
+  que des minuscules au serveur).
+- **D42-184, demandes et signes** (décision du propriétaire, 28 décembre 2026) : on ne trouve quelqu'un que par son nom de compte ; le réglage « Me trouver »
+  et le code à 4 chiffres pour être trouvé sont retirés. « Demandes » : tout le monde, ou personne (nom introuvable, même réponse qu'un nom
+  qui n'existe pas ; QR code et lien marchent toujours). Compte officiel : étiquette dorée « Officiel », plus de coche bleue. Appel à
+  l'aide : on glisse jusqu'au bout. Maquette `docs/conception/maquettes/lagon/`.
 - **D42-180, prix** (remplace le prix de D42-174) : 3,50 € par mois (le 27 décembre ; 4,50 € la veille), au mois seulement, pas d'offre à l'année ; renouvellement automatique
   dans les apps (achat intégré d'Apple et de Google), arrêtable quand on veut ; le site garde le paiement unique ; thèmes et « Mes couleurs » dans l'abonnement.
   Contenu : `docs/conception/etudes/2026-12-26-offre-confort.md`.

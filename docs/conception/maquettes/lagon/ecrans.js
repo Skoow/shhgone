@@ -9,8 +9,7 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
 const OPT = {
-  trouver: ["magnifying-glass", "Me trouver", ["Par nom de compte", "Nom et code", "Introuvable"], 0, "Nom et code : la personne tape aussi un code à 4 chiffres que tu lui donnes. Introuvable : par ton QR code ou ton lien seulement."],
-  demander: ["user-plus", "Demandes", ["Tout le monde", "QR et lien seulement"], 0, ""],
+  demander: ["user-plus", "Demandes", ["Tout le monde", "Personne"], 0, "Personne : ton nom de compte devient introuvable, comme s'il n'existait pas. Tu peux toujours ajouter quelqu'un, ou montrer ton QR code ou ton lien."],
   groupes: ["users-three", "Qui peut m'ajouter", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
@@ -26,7 +25,7 @@ const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.no
 const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], vu: ["chat-circle-dots", "« Vu »", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], demnotif: ["user-plus", "Demandes de contact", true], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], volume: ["speaker-high", "5 appuis rapides sur le volume bas", false] };
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
-const STRICT = { opt: { trouver: 2, demander: 1, groupes: 0, photo: 0 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true, nomnotif: false } };
+const STRICT = { opt: { demander: 1, groupes: 0, photo: 0 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true, nomnotif: false } };
 let voixDefaut = "Normale", avantStrict = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
 // Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
 const APORTEE = new Set(["lina"]), loin = (q) => maille && !APORTEE.has(q);
@@ -46,8 +45,8 @@ const preuveAppel = (x, ok) => { const c = x.nom === "appel" && $(".cbt", x.el);
 // La marque d'une photo prise à l'instant, en haut de la photo ouverte en grand.
 const marqueGrand = (b) => { const m = b && $(".trb.pris", b); return m ? `<p class="prisv">${ic("camera")}Prise à l'instant<b>${m.dataset.j === "hier" ? "hier, " : ""}${$("b", m).textContent}</b></p>` : ""; };
 
-Object.assign(NOMS, { "zoe_m": "Zoé", zoelie: "Zoélie", "martin_l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
-Object.assign(TEINTE, { "zoe_m": 40, zoelie: 290, "martin_l": 230, marie_d: 330, marius: 120, maman: 20 });
+Object.assign(NOMS, { "zoe_m": "Zoé", Zoelie: "Zoélie", "martin_l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
+Object.assign(TEINTE, { "zoe_m": 40, Zoelie: 290, "martin_l": 230, marie_d: 330, marius: 120, maman: 20 });
 const compte = (k) => COMPTE[k] || k;
 const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 
@@ -77,7 +76,7 @@ let idc = 0;
 const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
 const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
-const BLOQUES = [["karim7", "12 décembre"], ["zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]);
+const BLOQUES = [["karim7", "12 décembre"], ["Zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]);
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
 const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur)) : ""}${nb ? `<b class="nb">${nb}</b>` : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
@@ -129,10 +128,10 @@ Object.assign(ECRANS, {
   // Premier lancement : trois écrans courts, chacun montre un geste de l'app. « Passer » sort tout de suite.
   guide: (x) => { const p = x.pas || 0, [d, t, s] = GUIDE[p]; return `<div class="ecran guidee"><button class="passer" data-a="guidefin">Passer</button><div class="scene3">${d}</div><h1>${t}</h1><p>${s}</p><div class="pas3">${GUIDE.map((_, i) => `<span ${i === p ? 'class="ici3"' : ""}></span>`).join("")}</div>${gros(p < 2 ? "Continuer" : "C'est parti", "guidesuite")}</div>`; },
   bloques: () => page("Bloqués", BLOQUES.length ? `<div class="idl blq">${BLOQUES.map(([k, d]) => `<div class="idr"><span class="li">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span><span>Bloqué le ${d}</span></span></span><button class="idd" data-a="debloque" data-k="${k}">Débloquer</button></div>`).join("")}</div>` : `<p class="vide">Personne</p>`, "confid"),
-  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("trouver"), rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Présence, dans les deux sens", rSw("enligne"), rSw("ecrit"), rSw("vu")) + `<p class="sousgr">Si tu caches les tiens, tu ne vois plus ceux des autres.</p>` + section("Mon profil", rOpt("photo")) + section("Ma position en direct", [...directs].some(([, d]) => d & 1) ? [...directs.keys()].filter((k) => directs.get(k) & 1).map((k) => `<button role="switch" aria-checked="true" data-a="direct" data-q="${k}">${ic("map-pin")}<span>${NOMS[k]}</span><i class="int"></i></button>`).join("") : `<button disabled>${ic("map-pin")}<span>Personne ne la voit</span></button>`) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
+  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Présence, dans les deux sens", rSw("enligne"), rSw("ecrit"), rSw("vu")) + `<p class="sousgr">Si tu caches les tiens, tu ne vois plus ceux des autres.</p>` + section("Mon profil", rOpt("photo")) + section("Ma position en direct", [...directs].some(([, d]) => d & 1) ? [...directs.keys()].filter((k) => directs.get(k) & 1).map((k) => `<button role="switch" aria-checked="true" data-a="direct" data-q="${k}">${ic("map-pin")}<span>${NOMS[k]}</span><i class="int"></i></button>`).join("") : `<button disabled>${ic("map-pin")}<span>Personne ne la voit</span></button>`) + section("Liens et appels", rSw("apercu"), rSw("ip")) + section("Blocage", rg("prohibit", "Personnes bloquées", BLOQUES.length || "", "@bloques"))),
   notifs: () => page("Notifications", section("Ce qui s'affiche", rSw("nomnotif"), rSw("demnotif")) + `<p class="sousgr">Jamais le message. Elle disparaît dès qu'il est vu ou effacé. Sans les demandes de contact, seul leur nombre augmente, en haut des discussions.</p>` + section("Sons et vibrations", rOpt("son"), rSw("vibre"), rOpt("horaires"))),
   verrou: () => page("Verrou de l'app", section("Quand redemander Face ID", rOpt("delai")) + `<p class="sousgr">Si Face ID échoue, le code de ton téléphone ouvre l'app.</p>` + section("Discussions", rOpt("verdisc"), codePrive ? rg("eye-slash", "Code des discussions cachées", "Changer", "codeprive") : "")),
-  compte: () => page("Compte", section("Me trouver", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom")) + section("Si je perds mon téléphone", rg("key", "Clé de récupération", "", "cle")) + section("En cas de danger", rg("trash", "Tout effacer", "", "toutsur", "d"), rSw("volume")) + `<h3 class="titreg">Partir${PI}</h3><p class="aide sousgr" hidden>Sans aucune ouverture pendant 14 mois, le compte est supprimé. Chaque ouverture repart de zéro.</p>` + gr(rg("sign-out", "Se déconnecter", "", "deconnecte"), rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
+  compte: () => page("Compte", section("Mon nom", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom")) + section("Si je perds mon téléphone", rg("key", "Clé de récupération", "", "cle")) + section("En cas de danger", rg("trash", "Tout effacer", "", "toutsur", "d"), rSw("volume")) + `<h3 class="titreg">Partir${PI}</h3><p class="aide sousgr" hidden>Sans aucune ouverture pendant 14 mois, le compte est supprimé. Chaque ouverture repart de zéro.</p>` + gr(rg("sign-out", "Se déconnecter", "", "deconnecte"), rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
   groupe: (x) => { const g = GROUPES[x.qui], adm = g.a.includes("moi"); OPT.ecriture[3] = +!!g.canal; OPT.vie[3] = g.vie || 0; return page("Groupe", `<div class="carte">${av(x.qui)}<label>${adm ? `<input data-s="nomgroupe" value="${esc(NOMS[x.qui])}" aria-label="Nom du groupe" maxlength="40">${ic("pencil-simple")}` : `<b>${esc(NOMS[x.qui])}</b>`}</label>${g.fin ? `<p>S'efface dans ${tempsGr(g)}</p>` : ""}</div>
     ${choixDuree(x)}${gr(`<button role="switch" aria-checked="${!x.muet[x.qui]}" data-a="muet">${ic("bell")}<span>Notifications</span><i class="int"></i></button>`, rg("palette", "Thème", x.themes[x.qui] ? THEMES[x.themes[x.qui]].n : "Celui de l'app", "themes"))}
     ${adm ? section("Règles du groupe", rOpt("ecriture"), rOpt("vie"), rOpt("duree")) + section("Inviter",  rg("user-plus", "Ajouter des membres", "", "ajoutm"), rg("link", "Lien d'invitation", "", "liengroupe")) : ""}
@@ -468,11 +467,11 @@ const ACT = {
   attend(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Accepte sur ton ancien téléphone</h2><dl><dd>Il vient de recevoir une demande. Tu ne l'as plus ? Ce téléphone entrera tout seul le 24 décembre.</dd></dl>${gros("Annuler", "ferme", "vide2")}`); },
 };
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
-const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe_m", "zoelie", "martin_l", "marie_d", "marius"];
-const REGLES = ["2 à 24 caractères", "a-z, A-Z, 0-9 et _", ""];
-// Un seul nom quelle que soit la casse, comme dans le moteur (`pseudo_canon`) : « Nina_B » et « nina_b », mais aussi I, l et 1, ou O et 0. Les majuscules choisies restent affichées.
-const memeNom = (n) => n.toLowerCase().replace(/_/g, "").replace(/[i1]/g, "l").replace(/0/g, "o");
-const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"><span class="vuc" aria-hidden="true">${ic("check")}${ic("x")}</span></label><ul class="regles" id="regles" aria-live="polite">${REGLES.map((r) => `<li><i>${ic("check")}${ic("x")}</i><span>${r}</span></li>`).join("")}</ul></div>`;
+const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe_m", "Zoelie", "martin_l", "marie_d", "marius"];
+// Un seul nom quelle que soit la casse : « Nina_B » et « nina_b » sont la même personne, affichée comme elle l'a écrit.
+const memeNom = (n) => n.toLowerCase(), TOUCHES = [["a-z", /[a-z]/], ["A-Z", /[A-Z]/], ["0-9", /\d/], ["_", /_/]];
+// Les signes permis sont des touches de clavier : elles s'allument quand on s'en sert ; un signe refusé arrive en rouge.
+const champNom = (v) => `<div class="nomc"><label class="champc"><b>@</b><input data-s="nomcpt" value="${esc(v)}" placeholder="nom" aria-label="Nom de compte" aria-describedby="regles" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="24"><small class="ditn" aria-hidden="true"></small><span class="vuc" aria-hidden="true">${ic("check")}${ic("x")}</span></label><div class="clavn" aria-hidden="true">${TOUCHES.map(([t]) => `<i>${t.replace("-", "<s></s>")}</i>`).join("")}<i class="refus"></i><small></small></div><p class="lu-seul" id="regles" aria-live="polite"></p></div>`;
 const SAISIE = {
   idnom() {},
   codeprot(x, i) { i.value = i.value.replace(/\D/g, "").slice(0, 4); if (i.value.length === 4) ACT.motouvre(x, i); },
@@ -480,7 +479,7 @@ const SAISIE = {
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
   // Mes contacts d'abord ; dès 3 lettres, les noms de compte de l'annuaire, à ajouter d'une touche.
   contact: (x, i) => {
-    const q = sobre(i.value), l = mesContacts(q), t = q.length < 3 ? [] : ANNU.filter((k) => k.startsWith(q)).slice(0, 5), reste = 3 - q.length;
+    const q = sobre(i.value), l = mesContacts(q), t = q.length < 3 ? [] : ANNU.filter((k) => memeNom(k).startsWith(q)).slice(0, 5), reste = 3 - q.length;
     i.closest(".nappe").classList.toggle("trouve", !!q && (!!l || reste <= 0)); $("small", i.parentNode).textContent = q && !l && reste > 0 ? `encore ${reste} lettre${reste > 1 ? "s" : ""}` : "";
     $(".liste", x.el).innerHTML = l; $(".resul", x.el).innerHTML = t.length ? `<h3 class="titreg">Ajouter</h3>${t.map((k) => BLOQUEPAR.has(k) ? `<button class="li" disabled>${av(k)}<span class="m"><b>${NOMS[k]}</b><span>Tu as été bloqué</span></span>${ic("prohibit")}</button>` : `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span>${ic("user-plus")}</button>`).join("")}` : l || reste > 0 ? "" : `<p class="vide">Personne à ce nom</p>`;
   },
@@ -489,10 +488,11 @@ const SAISIE = {
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
   nomcpt: (x) => {
-    const i = $("[data-s=nomcpt]", x.el), z = i.closest(".nomc"), n = i.value = i.value.replace(/\s/g, ""), mien = n === COMPTE.moi && !$(".age", x.el), pris = memeNom(n) !== memeNom(COMPTE.moi) && [...PRIS].some((q) => memeNom(q) === memeNom(n)), souligne = n[0] === "_";
-    const vu = [/^(?=(?:_*[a-z0-9]){2})/i.test(n), !souligne && /^\w+$/.test(n)]; vu.push(vu[0] && vu[1] && !pris); const bon = vu[2];
-    $$(".regles li", z).forEach((l, k) => { l.classList.toggle("oui", !!n && !mien && vu[k]); l.classList.toggle("non", !!n && !mien && !vu[k] && (k === 1 || k === 2 && pris)); $("span", l).textContent = k === 1 && souligne ? "Pas de _ au début" : k < 2 ? REGLES[k] : mien || !vu[0] || !vu[1] ? "" : pris ? "Déjà pris" : "Disponible"; });
-    z.classList.toggle("bon", bon && !mien); z.classList.toggle("faux", !!n && !mien && !!$(".non", z)); const a = $(".age", x.el), accord = a?.getAttribute("aria-checked") === "true"; $(".gros", i.closest(".feuille,.panc")).disabled = !bon || mien || !!a && !accord; nomVu(x, n, bon, accord);
+    const i = $("[data-s=nomcpt]", x.el), z = i.closest(".nomc"), n = i.value = i.value.replace(/\s/g, ""), mien = n === COMPTE.moi && !$(".age", x.el), pris = memeNom(n) !== memeNom(COMPTE.moi) && PRIS.has(memeNom(n)), souligne = n[0] === "_";
+    const refus = [...n].find((c) => !/\w/.test(c)), assez = /^(?=(?:_*[a-z0-9]){2})/i.test(n), bon = assez && !refus && !souligne && !pris, dit = mien ? "" : pris ? "Déjà pris" : souligne ? "Pas au début" : "";
+    const [t, taille] = [$$(".clavn i", z), $(".clavn small", z)]; TOUCHES.forEach(([, m], k) => t[k].classList.toggle("sert", m.test(n))); t[3].classList.toggle("mal", souligne); t[4].textContent = refus || ""; taille.textContent = n.length < 2 ? "2 à 24" : `${n.length}/24`;
+    $(".ditn", z).textContent = dit; $("#regles", z).textContent = !n ? "2 à 24 caractères : lettres sans accent, chiffres et _" : refus ? `Le signe ${refus} n'est pas permis` : dit || (bon && !mien ? "Nom libre" : "");
+    z.classList.toggle("bon", bon && !mien); z.classList.toggle("faux", !mien && !!(refus || souligne || pris)); const a = $(".age", x.el), accord = a?.getAttribute("aria-checked") === "true"; $(".gros", i.closest(".feuille,.panc")).disabled = !bon || mien || !!a && !accord; nomVu(x, n, bon, accord);
   },
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
 };
