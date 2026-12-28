@@ -5602,6 +5602,10 @@ fn bouclier_perdu_quand_la_conversation_est_refaite() {
     let mut b = App::compte(&mut srv, "bob");
     lier(&mut srv, &mut a, &mut b);
     assert_eq!(reconnaitre(&mut srv, &mut b, a.ik()), Ok(()));
+    // La conversation est perdue des deux côtés, le contact reste.
+    for x in [&a, &b] {
+        ailleurs(&x.coffre, |p| p.premiere.conversations.clear());
+    }
     let mut b = b.second(&mut srv);
     let mut a = a.second(&mut srv);
     let l = demander_a(&mut srv, &mut a, "bob", &mut b);
