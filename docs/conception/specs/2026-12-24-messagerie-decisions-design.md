@@ -808,7 +808,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - **Comparaison de chiffres retirée** (décision du propriétaire ; change D42-194). Limite écrite : à distance, plus rien ne montre qu'un serveur menteur a
     glissé sa clé au tout premier contact ; seul le code scanné ensemble le prouve. Une voix ou une question prouve la personne, pas la clé.
 - **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 16 cas
-  dans `tests/preuve.rs`. Pas encore relié aux conversations, aucun écran, rien essayé sur un vrai téléphone.
+  dans `tests/preuve.rs`. Demande et réponse reliées aux discussions (`preuve_demande`, `preuve_reponse`) : une à la fois, 5 min, un refus n'envoie rien.
+  Reste : garder les clés avec le contact, clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
   - Deux clés P-256 par installation, créées dans la puce, jamais sorties : téléphone et visage. Mes contacts retiennent leurs parties publiques le jour où ils
     me confirment. P-256 : la seule courbe de ces puces ; `p256` 0.14.0 de RustCrypto, déjà présent par OpenMLS.
   - **À chaque reconnexion**, le téléphone signe avec sa clé. Même téléphone : bouclier gardé, « Se déconnecter » ne l'efface pas. App supprimée puis

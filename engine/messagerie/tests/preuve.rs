@@ -29,18 +29,19 @@ fn defi() -> Defi {
 fn par_visage(d: &Defi, telephone: &SigningKey, visage: &SigningKey) -> Reponse {
     let t = publique(telephone);
     let m = enonce(d.nonce(), &MOI, &LINA, &t, true);
-    Reponse::Visage {
+    Reponse {
         telephone: t,
         par_telephone: signe(telephone, &m),
-        par_visage: signe(visage, &m),
+        par_visage: Some(signe(visage, &m)),
     }
 }
 fn visage_change(d: &Defi, telephone: &SigningKey) -> Reponse {
     let t = publique(telephone);
     let m = enonce(d.nonce(), &MOI, &LINA, &t, false);
-    Reponse::VisageChange {
+    Reponse {
         telephone: t,
         par_telephone: signe(telephone, &m),
+        par_visage: None,
     }
 }
 
@@ -63,10 +64,10 @@ fn autre_telephone_qui_annonce_la_cle_de_l_ancien() {
     let d = defi();
     let t = publique(&cle(10));
     let m = enonce(d.nonce(), &MOI, &LINA, &t, true);
-    let r = Reponse::Visage {
+    let r = Reponse {
         telephone: t,
         par_telephone: signe(&cle(11), &m),
-        par_visage: signe(&cle(21), &m),
+        par_visage: Some(signe(&cle(21), &m)),
     };
     assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
 }
@@ -94,11 +95,10 @@ fn visage_cree_apres_la_reconnaissance_ne_compte_pas() {
 }
 
 #[test]
-fn refus_ne_prouve_rien_et_garde_la_coche() {
-    let v = defi().juger(&reconnue(), &Reponse::Refus, T0);
-    assert_eq!(v, Verdict::SansPreuve);
-    assert!(v.garde_la_coche() && Verdict::Confirmee.garde_la_coche());
+fn le_silence_garde_la_coche() {
+    assert!(Verdict::SansPreuve.garde_la_coche() && Verdict::Confirmee.garde_la_coche());
     assert!(!Verdict::AutreTelephone.garde_la_coche() && !Verdict::VisageChange.garde_la_coche());
+    assert_eq!(defi().fin(), T0 + DUREE_DEFI_MS + 1);
 }
 
 #[test]
@@ -113,10 +113,10 @@ fn reponse_faite_pour_quelqu_un_d_autre() {
     let d = defi();
     let t = publique(&cle(10));
     let m = enonce(d.nonce(), &[9; 32], &LINA, &t, true);
-    let r = Reponse::Visage {
+    let r = Reponse {
         telephone: t,
         par_telephone: signe(&cle(10), &m),
-        par_visage: signe(&cle(20), &m),
+        par_visage: Some(signe(&cle(20), &m)),
     };
     assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
 }
@@ -167,10 +167,10 @@ fn cles_et_signatures_illisibles() {
     assert!(Reconnue::nouvelle(LINA, [0; 65], None).is_none());
     assert!(Reconnue::nouvelle(LINA, publique(&cle(10)), Some([4; 65])).is_none());
     let d = defi();
-    let r = Reponse::Visage {
+    let r = Reponse {
         telephone: publique(&cle(10)),
         par_telephone: vec![],
-        par_visage: vec![0x30; 200],
+        par_visage: Some(vec![0x30; 200]),
     };
     assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
 }
@@ -197,10 +197,10 @@ fn signature_a_s_haut_acceptee() {
     };
     for (a, b) in haut(&cle(10)).into_iter().zip(haut(&cle(20))) {
         let e = Defi::avec_nonce(MOI, LINA, T0, *d.nonce());
-        let r = Reponse::Visage {
+        let r = Reponse {
             telephone: t,
             par_telephone: a,
-            par_visage: b,
+            par_visage: Some(b),
         };
         assert_eq!(e.juger(&reconnue(), &r, T0), Verdict::Confirmee);
     }

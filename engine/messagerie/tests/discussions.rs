@@ -1,11 +1,13 @@
 //! Discussions (`src/discussions.rs`) : deux téléphones qui s'écrivent, chacun avec son disque ;
 //! les conversations sont remplacées par une file. À chaque envoi, le test vérifie qu'il est déjà
 //! sur le disque (« gardé avant envoyé ») ; les messages hostiles sont écrits à la main.
+use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde_json::Value;
 use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::conversations::{self, Cx};
 use shhdrop_messagerie::discussions::*;
+use shhdrop_messagerie::preuve::{DUREE_DEFI_MS, Reconnue, Reponse, Verdict, enonce};
 use shhdrop_messagerie::protocole::Id;
 use shhdrop_messagerie::{Ik, Secret};
 use shhdrop_salon::{
@@ -33,6 +35,9 @@ struct Tel {
     reponses: BTreeMap<u64, Fin>,
     contenus: BTreeMap<u64, Contenu>,
     suspects: usize,
+    /// « C'est bien toi ? » reçus, et verdicts des miens.
+    preuves: Vec<(Id, [u8; 32])>,
+    verdicts: Vec<Verdict>,
     remis: Vec<u64>,
     /// Tout ce qui est parti vers les conversations.
     partis: Vec<Vec<u8>>,
@@ -91,6 +96,8 @@ fn tel(cx: &Cx, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, Vec<Actio
         reponses: BTreeMap::new(),
         contenus: BTreeMap::new(),
         suspects: 0,
+        preuves: vec![],
+        verdicts: vec![],
         remis: vec![],
         partis: vec![],
         oublies: vec![],
@@ -181,6 +188,8 @@ impl Monde {
                     let e = Evenement::Donne { demande, resultat };
                     self.file.push_back((i, e));
                 }
+                Action::PreuveDemandee { id, nonce, .. } => x.preuves.push((id, nonce)),
+                Action::Preuve { verdict, .. } => x.verdicts.push(verdict),
                 Action::Oublier {
                     demande, ids, par, ..
                 } => {
@@ -1439,4 +1448,153 @@ fn vu_coupe_dans_les_deux_sens_effacement_garde() {
     let encore = m.dire(A, "encore", UNE_HEURE);
     m.vus(B, &[encore]);
     assert!(vu(&m, A, &encore));
+}
+
+fn cle(graine: u8) -> SigningKey {
+    SigningKey::from_slice(&[graine; 32]).unwrap()
+}
+
+fn publique(c: &SigningKey) -> [u8; 65] {
+    c.verifying_key()
+        .to_sec1_point(false)
+        .as_bytes()
+        .try_into()
+        .unwrap()
+}
+
+/// Réponse de B, avec ces deux clés dans sa puce (`None` : visage changé).
+fn prouver(m: &Monde, telephone: u8, visage: Option<u8>) -> (Id, Reponse) {
+    let (id, nonce) = *m.tels[B].preuves.last().unwrap();
+    let t = publique(&cle(telephone));
+    let e = enonce(&nonce, &ik(A), &ik(B), &t, visage.is_some());
+    let signe = |g: u8| {
+        let s: Signature = cle(g).sign(&e);
+        s.to_der().as_bytes().to_vec()
+    };
+    let r = Reponse {
+        telephone: t,
+        par_telephone: signe(telephone),
+        par_visage: visage.map(signe),
+    };
+    (id, r)
+}
+
+fn demander_preuve(m: &mut Monde) -> Fin {
+    let r = Reconnue::nouvelle(ik(B), publique(&cle(10)), Some(publique(&cle(20)))).unwrap();
+    m.fin(A, |demande, ik_b| Evenement::DemanderPreuve {
+        demande,
+        ik: ik_b,
+        moi: ik(A),
+        reconnue: r,
+    })
+}
+
+fn repondre(m: &mut Monde, telephone: u8, visage: Option<u8>) -> Fin {
+    let (id, reponse) = prouver(m, telephone, visage);
+    m.fin(B, |demande, ik| Evenement::Prouver {
+        demande,
+        ik,
+        id,
+        reponse,
+    })
+}
+
+#[test]
+fn c_est_bien_toi_meme_telephone_meme_visage() {
+    let mut m = Monde::nouveau();
+    demander_preuve(&mut m).unwrap();
+    assert_eq!(m.tels[B].preuves.len(), 1);
+    repondre(&mut m, 10, Some(20)).unwrap();
+    assert_eq!(
+        (m.tels[A].verdicts.clone(), m.tels[A].suspects),
+        (vec![Verdict::Confirmee], 0)
+    );
+    assert!(
+        m.textes(A).is_empty() && m.textes(B).is_empty(),
+        "rien dans le fil"
+    );
+    assert_eq!(
+        repondre(&mut m, 10, Some(20)),
+        Err(Refus::Absent),
+        "une seule réponse"
+    );
+    m.avancer(DUREE_DEFI_MS + 2);
+    assert_eq!(m.tels[A].verdicts.len(), 1, "un seul verdict");
+}
+
+#[test]
+fn c_est_bien_toi_autre_telephone_ou_visage_ajoute() {
+    for (telephone, visage, attendu) in [
+        (11, Some(21), Verdict::AutreTelephone),
+        (10, Some(21), Verdict::VisageChange),
+        (10, None, Verdict::VisageChange),
+    ] {
+        let mut m = Monde::nouveau();
+        demander_preuve(&mut m).unwrap();
+        repondre(&mut m, telephone, visage).unwrap();
+        assert_eq!(
+            (m.tels[A].verdicts.clone(), m.tels[A].suspects),
+            (vec![attendu], 1)
+        );
+    }
+}
+
+/// Refuser n'envoie rien : vu de l'autre, c'est la même chose qu'un téléphone éteint.
+#[test]
+fn c_est_bien_toi_sans_reponse() {
+    let mut m = Monde::nouveau();
+    demander_preuve(&mut m).unwrap();
+    assert_eq!(
+        demander_preuve(&mut m),
+        Err(Refus::Interdit),
+        "une à la fois"
+    );
+    m.avancer(DUREE_DEFI_MS);
+    assert!(m.tels[A].verdicts.is_empty());
+    m.avancer(2);
+    assert_eq!(
+        (m.tels[A].verdicts.clone(), m.tels[A].suspects),
+        (vec![Verdict::SansPreuve], 0)
+    );
+    assert_eq!(
+        repondre(&mut m, 10, Some(20)),
+        Err(Refus::Absent),
+        "trop tard"
+    );
+    demander_preuve(&mut m).unwrap();
+    assert_eq!(m.tels[B].preuves.len(), 2);
+}
+
+#[test]
+fn preuves_hostiles_sans_effet() {
+    let mut m = Monde::nouveau();
+    for n in 0..20 {
+        m.hostile_conv(B, [n; 16], MessageConv::PreuveDemande { nonce: [n; 32] });
+    }
+    assert_eq!(m.tels[B].preuves.len(), 1, "une demande à la fois");
+    let r = |cible| MessageConv::PreuveReponse {
+        cible,
+        telephone: publique(&cle(11)),
+        par_telephone: vec![0x30; 70],
+        par_visage: None,
+    };
+    m.hostile_conv(A, [30; 16], r([1; 16]));
+    demander_preuve(&mut m).unwrap();
+    m.hostile_conv(A, [31; 16], r([2; 16]));
+    assert!(
+        m.tels[A].verdicts.is_empty(),
+        "réponse à rien, ou à une autre demande"
+    );
+}
+
+#[test]
+fn vieille_demande_de_preuve_ignoree() {
+    let mut m = Monde::nouveau();
+    m.coupe = true;
+    demander_preuve(&mut m).unwrap();
+    let vieille = m.tels[A].partis.last().unwrap().clone();
+    m.avancer(DUREE_DEFI_MS + 1);
+    m.recu(B, vieille, SEPT_JOURS);
+    m.tourner();
+    assert!(m.tels[B].preuves.is_empty());
 }

@@ -43,20 +43,14 @@ impl Reconnue {
     }
 }
 
-/// Réponse de l'autre téléphone.
+/// Réponse de l'autre téléphone. Un refus n'envoie rien : il ne se distingue pas d'un téléphone éteint.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Reponse {
-    Visage {
-        telephone: ClePub,
-        par_telephone: Vec<u8>,
-        par_visage: Vec<u8>,
-    },
-    /// Le système a détruit la clé du visage. Dit seulement ici, en réponse à une demande (vie privée).
-    VisageChange {
-        telephone: ClePub,
-        par_telephone: Vec<u8>,
-    },
-    Refus,
+pub struct Reponse {
+    pub telephone: ClePub,
+    pub par_telephone: Vec<u8>,
+    /// `None` : le système a détruit la clé du visage. Dit seulement ici, en réponse à une demande
+    /// (vie privée).
+    pub par_visage: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +58,7 @@ pub enum Verdict {
     Confirmee,
     AutreTelephone,
     VisageChange,
-    /// Refus, silence ou réponse trop tardive.
+    /// Silence (refus compris) ou réponse trop tardive.
     SansPreuve,
 }
 
@@ -105,19 +99,17 @@ impl Defi {
         &self.nonce
     }
 
+    /// Heure (horloge de mon téléphone) à partir de laquelle une réponse ne vaut plus rien.
+    pub fn fin(&self) -> u64 {
+        self.emis.saturating_add(DUREE_DEFI_MS + 1)
+    }
+
     pub fn juger(self, reconnue: &Reconnue, reponse: &Reponse, maintenant: u64) -> Verdict {
-        let (telephone, par_telephone, par_visage) = match reponse {
-            Reponse::Refus => return Verdict::SansPreuve,
-            Reponse::Visage {
-                telephone,
-                par_telephone,
-                par_visage,
-            } => (telephone, par_telephone, Some(par_visage)),
-            Reponse::VisageChange {
-                telephone,
-                par_telephone,
-            } => (telephone, par_telephone, None),
-        };
+        let Reponse {
+            telephone,
+            par_telephone,
+            par_visage,
+        } = reponse;
         let m = enonce(
             &self.nonce,
             &self.moi,

@@ -2,7 +2,7 @@
 //! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
 //! réseau, ni écran.
 //!
-//! Dix sortes nouvelles, dans la même enveloppe que `message.rs`
+//! Douze sortes nouvelles, dans la même enveloppe que `message.rs`
 //! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
 //! connaît pas les lit `Message::Inconnu`, avec le texte de secours `"x"` pour celles qui
 //! s'affichent :
@@ -28,6 +28,9 @@
 //!   (accusés coupés, D42-168).
 //! - `capture` : aucun champ (l'autre a fait une capture d'écran, D42-169).
 //! - `fin` : aucun champ (l'identité de l'autre a pris fin : la discussion s'efface).
+//! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
+//! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,
+//!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien.
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
@@ -59,6 +62,8 @@ pub const TAILLE_CODE: usize = 4;
 /// Début des données authentifiées du contenu chiffré par le code.
 pub const ETIQUETTE_PROTEGE: &[u8] = b"shhgone/v1/protege";
 const TAG: usize = 16;
+/// Longueur d'une signature ECDSA P-256 en DER.
+const SIGNATURE_DER: std::ops::RangeInclusive<usize> = 8..=72;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Genre {
@@ -143,6 +148,17 @@ pub enum MessageConv {
     },
     Capture,
     Fin,
+    PreuveDemande {
+        nonce: [u8; 32],
+    },
+    /// Jugée par `shhdrop-messagerie` (`preuve.rs`).
+    PreuveReponse {
+        cible: IdMessage,
+        telephone: [u8; 65],
+        par_telephone: Vec<u8>,
+        /// `None` : un visage ou une empreinte a été ajouté.
+        par_visage: Option<Vec<u8>>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,7 +220,20 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::Epingle { .. }
         | MessageConv::Nettoyage
         | MessageConv::Capture
-        | MessageConv::Fin => Ok(()),
+        | MessageConv::Fin
+        | MessageConv::PreuveDemande { .. } => Ok(()),
+        MessageConv::PreuveReponse {
+            par_telephone,
+            par_visage,
+            ..
+        } => {
+            let bornee = |s: &Vec<u8>| SIGNATURE_DER.contains(&s.len());
+            if bornee(par_telephone) && par_visage.as_ref().is_none_or(bornee) {
+                Ok(())
+            } else {
+                invalide()
+            }
+        }
         MessageConv::VuDiscret { ids } if (1..=IDS_MAX).contains(&ids.len()) => Ok(()),
         MessageConv::VuDiscret { .. } => invalide(),
     }
@@ -313,6 +342,29 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
         }
         MessageConv::Capture => k(w, "capture")?,
         MessageConv::Fin => k(w, "fin")?,
+        MessageConv::PreuveDemande { nonce } => {
+            k(w, "preuve_demande")?;
+            write!(w, ",\"n\":\"{}\"", b64u(nonce))?;
+        }
+        MessageConv::PreuveReponse {
+            cible,
+            telephone,
+            par_telephone,
+            par_visage,
+        } => {
+            k(w, "preuve_reponse")?;
+            cle_id(w, "cible", cible)?;
+            write!(
+                w,
+                ",\"tel\":\"{}\",\"st\":\"{}\",\"sv\":",
+                b64u(telephone),
+                b64u(par_telephone)
+            )?;
+            match par_visage {
+                Some(s) => write!(w, "\"{}\"", b64u(s))?,
+                None => w.write_all(b"null")?,
+            }
+        }
     }
     w.write_all(b"}")
 }
@@ -330,6 +382,12 @@ fn octets<const N: usize>(o: &mut Map<String, Value>, cle: &str) -> Result<[u8; 
     unb64u(&texte(o, cle)?)
         .ok()
         .and_then(|v| v.try_into().ok())
+        .map_or_else(invalide, Ok)
+}
+
+fn signature(v: Value) -> Result<Vec<u8>> {
+    v.as_str()
+        .and_then(|s| unb64u(s).ok())
         .map_or_else(invalide, Ok)
 }
 
@@ -422,6 +480,18 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         "vu_discret" => MessageConv::VuDiscret { ids: liste_ids(o)? },
         "capture" => MessageConv::Capture,
         "fin" => MessageConv::Fin,
+        "preuve_demande" => MessageConv::PreuveDemande {
+            nonce: octets(o, "n")?,
+        },
+        "preuve_reponse" => MessageConv::PreuveReponse {
+            cible: id(o, "cible")?,
+            telephone: octets(o, "tel")?,
+            par_telephone: signature(prendre(o, "st")?)?,
+            par_visage: match prendre(o, "sv")? {
+                Value::Null => None,
+                v => Some(signature(v)?),
+            },
+        },
         _ => return Ok(None),
     };
     sans_reste(o)?;

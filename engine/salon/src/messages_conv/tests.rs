@@ -82,6 +82,18 @@ fn protege(genre: Genre, duree_ms: Option<u32>, coffre: Coffre) -> MessageConv {
     }
 }
 
+fn preuve(par_visage: Option<Vec<u8>>) -> MessageConv {
+    let mut telephone = [4; 65];
+    telephone[1..33].copy_from_slice(&derive::<32>("telephone_x"));
+    telephone[33..].copy_from_slice(&derive::<32>("telephone_y"));
+    MessageConv::PreuveReponse {
+        cible: derive("id/preuve_demande"),
+        telephone,
+        par_telephone: vec![0x30; 70],
+        par_visage,
+    }
+}
+
 fn json_de(e: &EnveloppeConv) -> String {
     String::from_utf8(encoder_conv(e).unwrap().to_vec()).unwrap()
 }
@@ -403,6 +415,20 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ),
         ("capture", env("capture", MessageConv::Capture)),
         ("fin", env("fin", MessageConv::Fin)),
+        (
+            "preuve_demande",
+            env(
+                "preuve_demande",
+                MessageConv::PreuveDemande {
+                    nonce: derive("nonce_preuve"),
+                },
+            ),
+        ),
+        (
+            "preuve_visage",
+            env("preuve_visage", preuve(Some(vec![0x30; 72]))),
+        ),
+        ("preuve_visage_change", env("preuve_change", preuve(None))),
     ]
 }
 
@@ -1293,6 +1319,41 @@ fn sceller_tire_sel_et_nonce() {
         ouvrir_code(&id, Genre::Texte, &Coffre::Face(c), "4812"),
         Err(Error::MessageInvalide)
     );
+}
+
+#[test]
+fn preuve_bornee() {
+    for (n, ok) in [(0, false), (7, false), (8, true), (72, true), (73, false)] {
+        let m = |t: usize, v: usize| {
+            let MessageConv::PreuveReponse {
+                cible, telephone, ..
+            } = preuve(None)
+            else {
+                unreachable!()
+            };
+            let (par_telephone, par_visage) = (vec![0x30; t], Some(vec![0x30; v]));
+            encoder_conv(&env(
+                "p",
+                MessageConv::PreuveReponse {
+                    cible,
+                    telephone,
+                    par_telephone,
+                    par_visage,
+                },
+            ))
+        };
+        assert_eq!(m(n, 70).is_ok(), ok, "téléphone {n}");
+        assert_eq!(m(70, n).is_ok(), ok, "visage {n}");
+    }
+    let j = json_de(&env("p", preuve(None)));
+    for (a, b) in [
+        (r#""sv":null"#, r#""sv":"""#),
+        (r#","sv":null"#, ""),
+        (r#""tel":"B"#, r#""tel":"BB"#),
+    ] {
+        assert!(j.contains(a));
+        assert!(decoder_conv(j.replace(a, b).as_bytes()).is_err(), "{b}");
+    }
 }
 
 #[test]
