@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-187.
+Numéros : D42-123 à D42-189.
 
 ## 1. Aspect
 
@@ -653,7 +653,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   L'app ne demande donc pas l'âge : la réponse ne servirait à rien. Les protections sont celles de tous : demande à accepter avant
   d'écrire, réglage « avec code » ou « introuvable », blocage, signalement. Limite : un adulte inconnu peut trouver le nom d'un
   mineur et lui envoyer une demande ; à faire valider par le juriste (`docs/juridique/app-confidentialite-projet.md`).
-- **D42-173, notifications** : jamais le texte. Le nom est une option, allumée au départ depuis le 28 décembre (D42-185) ; la notification est retirée dès que le
+- **D42-173, notifications** : jamais le texte, sauf choix de la personne (D42-189). Le nom est une option, allumée au départ depuis le 28 décembre (D42-185) ; la notification est retirée dès que le
   message est vu ou effacé. Limite à écrire à côté du réglage : le téléphone peut en garder une trace à lui.
 - **D42-174, argent** (remplace D42-121 et D42-148 sur ce point) : tout ce qui protège est gratuit ; offre Confort par abonnement dans
   l'app, 7,99 € par mois ou 59 € par an. L'icône discrète protège : elle est gratuite.
@@ -688,17 +688,24 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   Proposé, à valider : les noms réservés au service et les mots interdits restent refusés même déguisés (forme stricte actuelle).
   À coder : `pseudo_canon` (moteur) et `CanonPseudo` (serveur), avec leurs vecteurs communs ; affichage des majuscules (D42-61 n'envoie
   que des minuscules au serveur).
+- **D42-189, trois choix pour les notifications** (décision du propriétaire, 28 décembre 2026) : « Nom et message », « Nom seul » (au départ),
+  « Rien » (Shhgone, « Nouveau message »). Le mode strict met « Rien ». Le texte est déchiffré sur le téléphone, jamais envoyé au serveur ni à
+  Apple ou Google : le signal d'arrivée est vide, l'app ouvre le message et écrit elle-même la notification (iPhone : extension de service de
+  notification ; Android : l'app en arrière-plan). Message protégé ou à voir une seule fois : jamais affiché, quel que soit le choix.
+  Limite écrite à côté du réglage : avec « Nom et message », le téléphone et les apps qui ont accès aux notifications voient le texte.
+- **D42-188, longueur du nom** (décision du propriétaire, 28 décembre 2026) : 3 à 24 caractères (2 avant). Lettres seules permises : chiffres et `_` ne
+  sont jamais obligatoires ; `_` toujours refusé au début. Les noms de 2 caractères déjà pris restent à leur propriétaire.
 - **D42-184, demandes et signes** (décision du propriétaire, 28 décembre 2026) : on ne trouve quelqu'un que par son nom de compte ; le réglage « Me trouver »
   et le code à 4 chiffres pour être trouvé sont retirés. « Demandes » : tout le monde, ou personne (nom introuvable, même réponse qu'un nom
   qui n'existe pas ; QR code et lien marchent toujours). Compte officiel : le sceau bleu coché, gardé (une étiquette dorée a été essayée le même jour). Appel à
   l'aide : on glisse jusqu'au bout. Maquette `docs/conception/maquettes/lagon/`.
-- **D42-185, nom dans les notifications** (décision du propriétaire, 28 décembre 2026) : allumé au départ, coupé par le mode strict. Jamais le texte.
+- **D42-185, nom dans les notifications** (décision du propriétaire, 28 décembre 2026) : allumé au départ, coupé par le mode strict. Le texte seulement si la personne le choisit (D42-189).
   Limite : qui voit l'écran verrouillé voit qui écrit, sauf si le téléphone cache les aperçus ; le nom passe par l'historique du téléphone.
   **Historique d'Android** : à chaque ouverture, quand aucune notification n'est affichée, l'app supprime son canal de notifications et le
   recrée avec le même identifiant ; Android efface alors l'historique de ce canal (code source d'Android 12, 13, 14 et suivant :
   `NotificationManagerService.deleteNotificationChannel` ; absent d'Android 11). Jamais pendant un appel ni un trajet (canal d'un
   service actif). **iPhone** : pas d'historique visible ; une base interne gardait des notifications supprimées, corrigé par Apple dans
-  iOS 26.4.2 ; l'app retire les siennes dès que le message est vu. Limites : entre l'arrivée et l'ouverture, le nom y est ; une app à qui
+  iOS 26.4.2 et 18.7.8, pour toutes les apps ; l'app retire les siennes dès que le message est vu. Limites : entre l'arrivée et l'ouverture, le nom y est ; une app à qui
   la personne a donné l'accès aux notifications peut les copier ; les surcouches des marques sont à vérifier. À prouver sur de vrais téléphones.
 - **D42-186, confirmé en personne** (décision du propriétaire, 28 décembre 2026) : plus d'empreinte verte. Proposé, à valider : le nom lui-même est
   surligné en vert, partout ; confirmation perdue : un simple contour, sans couleur. Le lecteur d'écran dit « confirmé ».

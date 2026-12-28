@@ -408,7 +408,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* discussions : glisser, tenir, verrou */
 .li[data-q]{touch-action:pan-y;user-select:none;-webkit-user-select:none}.mdisc{left:50%;translate:-50% 0;transform-origin:top}.tenue{background:var(--creux)}.arch .av{--t:52px;border-radius:36%;background:var(--creux);color:var(--action);display:grid;place-items:center}.arch .av .ic{width:24px;height:24px}
 .scan{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:30;width:124px;height:124px;border-radius:36px;display:grid;place-items:center;color:var(--action);animation:menu var(--t2) var(--vite)}.scan .ic{width:62px;height:62px;animation:pouls .4s infinite alternate}
-.fiche small .ic,.aide .ic{display:inline-block}.deux :disabled{opacity:.4}.vrai.oui+.ligne{visibility:hidden}.voixrond .caze .av{font-size:34px}.lieu>div,.rdv{text-align:left}.lieu>div b,.rdv>b{justify-content:flex-start}
+.fiche small .ic,.aide .ic{display:inline-block}.deux :disabled{opacity:.4}.vrai.oui~.ligne{visibility:hidden}.voixrond .caze .av{font-size:34px}.lieu>div,.rdv{text-align:left}.lieu>div b,.rdv>b{justify-content:flex-start}
 /* envoi unique : la pastille « 1 » */
 .envois>button:first-child b,.unique>i{font-family:var(--pt);font-weight:700;font-style:normal}
 .piste{padding:5px;gap:0}.piste button{height:42px;border-radius:21px;padding:0 16px;font-size:15.500px;font-weight:600;color:var(--action);transition:background var(--t1),color var(--t1)}.piste button:first-child{color:var(--danger)}.piste button:last-child{flex:1}.piste .prise1,.piste [aria-pressed=true]{background:var(--action);color:var(--sur)}.piste .prise1:first-child{background:var(--danger);color:#fff}
@@ -538,7 +538,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .cazes.films.zoomee[data-bord=g]{grid-template-columns:74px 1fr!important;padding:20px 14px 14px 24px}.cazes.films.zoomee[data-bord=g] .caze:not(.zoom,.moivu){grid-column:1}
 .cazes.films.zoomee[data-bord=h],.cazes.films.zoomee[data-bord=b]{grid-template-columns:repeat(auto-fit,minmax(0,74px))!important;padding:20px 24px 24px}.cazes.films.zoomee[data-bord=h] .caze:not(.zoom,.moivu),.cazes.films.zoomee[data-bord=b] .caze:not(.zoom,.moivu){grid-column:auto;grid-row:1;width:auto}
 .cazes.films.zoomee[data-bord=b]{align-content:end;padding-right:112px}
-.voc .lire{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,currentColor 12%,transparent)}.voc .lire .ic{width:18px;height:18px}.b.moi .voc .lire{display:none}.voc .lire[aria-expanded=true]{background:var(--moi1);color:#fff}
+.b.moi .voc .lire{display:none}
 .transc{margin:8px 2px 2px;font-size:15.5px;line-height:1.35}.transc small{display:block;margin-top:3px;font-size:12.5px;color:var(--gris)}
 .cazes.films.zoomee[data-bord=b] .caze.zoom>b{bottom:auto;top:14px}
 .idav{display:inline-grid;flex:none}
@@ -587,7 +587,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* « Traduit » : une pastille au pied de la bulle, sur la ligne de l'heure. */
 .peau:has(.trb){min-width:176px}.trb{position:absolute;left:12px;bottom:8px;z-index:1;margin:0;gap:4px;height:20px;padding:0 8px 0 6px;border-radius:10px;font-size:12px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 34%,transparent)}.trb .ic{width:13px;height:13px}
 /* Boutons ronds à icône : un seul style partout. Neutres d'abord, puis ceux de l'action principale (même teinte, même contour que le « + »). */
-:is(.app,.fant) :where(.rond,.lire,.qui.verre,.bandeaupos,[data-a=retourne],.idb,.touches span,.actf button){background-image:none!important;background-color:color-mix(in srgb,var(--encre) 8%,transparent)!important;box-shadow:inset 0 0 0 1.5px var(--b2c)!important}
+:is(.app,.fant) :where(.rond,.qui.verre,.bandeaupos,[data-a=retourne],.idb,.touches span,.actf button){background-image:none!important;background-color:color-mix(in srgb,var(--encre) 8%,transparent)!important;box-shadow:inset 0 0 0 1.5px var(--b2c)!important}
 :is(.app,.fant) :where(.touches span){box-shadow:inset 0 0 0 1.5px #ffffff59!important;background-color:#ffffff1a!important}:is(.app,.fant) :where(.touches [aria-pressed=true] span){background-color:#fff!important}
 :is(.app,.fant) :where(.touches .fin span,.duo .ko span){background-color:color-mix(in srgb,var(--br) 30%,transparent)!important;box-shadow:inset 0 0 0 1.5px var(--br)!important;color:#fff!important}
 :is(.app,.fant) :where(.plus,.saisie .fort,.motc .rond,.rond.oui,.voc>[data-a=ecoute],.duo .ok span){background-image:none!important;background-color:color-mix(in srgb,var(--bc) 30%,var(--fond))!important;box-shadow:inset 0 0 0 1.5px var(--bc)!important;color:var(--bt)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -612,8 +612,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Demandes répétées : le nombre de fois, à côté du nom. */
 .fois{flex:none;margin-left:6px;padding:0 7px;height:19px;border-radius:10px;font-style:normal;font-size:12px;font-weight:700;line-height:19px;color:var(--br);box-shadow:inset 0 0 0 1.2px var(--br);display:inline-block;vertical-align:middle}
 /* « Lire » un vocal : même pastille que « Traduit », au pied de la bulle. */
-.peau:has(.voc .lire){min-width:196px}:is(.app,.fant) .voc .lire{position:absolute;left:12px;bottom:8px;z-index:1;width:auto;height:20px;display:flex;align-items:center;gap:4px;padding:0 8px 0 6px;border-radius:10px;font-size:12px;font-weight:600;color:var(--gris);background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 34%,transparent)!important}:is(.app,.fant) .voc .lire .ic{width:13px;height:13px}.voc .lire i{font-style:normal}
-.voc .lire[aria-expanded=false] i+i,.voc .lire[aria-expanded=true] i:first-of-type{display:none}:is(.app,.fant) .voc .lire[aria-expanded=true]{color:var(--action)}
+.peau:has(.voc .lire){min-width:196px}:is(.app,.fant) .voc .lire{position:absolute;left:12px;bottom:8px;z-index:1}
 /* Rouge lisible dans les deux thèmes ; pastilles « Traduit » et « Lire » : zone de toucher agrandie. */
 .app,.fant{--brx:#B3243F}.nuit .app,.app.nuit{--brx:#FF8F9C}
 .resul .li[disabled] .m span,.resul .li[disabled]>.ic{color:var(--brx)}.fois{color:var(--brx);box-shadow:inset 0 0 0 1.2px var(--brx)}:is(.app,.fant) :where(.dem .rond.d){color:var(--brx)!important}
@@ -655,7 +654,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .curseur::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:color-mix(in srgb,var(--encre) 16%,transparent)}.curseur::-moz-range-track{height:6px;border-radius:3px;background:color-mix(in srgb,var(--encre) 16%,transparent)}
 .curseur::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:color-mix(in srgb,var(--bc) 30%,var(--fond));box-shadow:inset 0 0 0 1.5px var(--bc)}.curseur::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:color-mix(in srgb,var(--bc) 30%,var(--fond));box-shadow:inset 0 0 0 1.5px var(--bc)}
 /* « C'est bien toi ? » pendant un appel : neutre, vérifié (vert), pas vérifié (rouge). */
-.cbt{position:relative;z-index:1;display:flex;align-items:center;gap:7px;height:38px;margin-top:12px;padding:0 15px 0 11px;border-radius:16px;font-weight:600;font-size:14.5px;color:#fff;background:color-mix(in srgb,var(--bc) 22%,transparent);box-shadow:inset 0 0 0 1.5px var(--bc)}.cbt .ic{width:19px;height:19px}
+.cbt{position:relative;z-index:1;display:flex;align-items:center;gap:7px;height:38px;margin-top:14px;padding:0 17px 0 13px;border-radius:19px;font-weight:650;font-size:15px;color:#14182b;background:#fff;transition:scale var(--t2)}.cbt:active{scale:.96}.cbt:is(.ok,.ko){color:#fff}.cbt .ic{width:19px;height:19px}
 .cbt.ok{background:color-mix(in srgb,#35C98A 22%,transparent);box-shadow:inset 0 0 0 1.5px #35C98A}.cbt.ko{background:color-mix(in srgb,var(--br) 26%,transparent);box-shadow:inset 0 0 0 1.5px var(--br)}
 /* Photo prise à l'instant : heure de prise à côté de la marque, marque en haut de la photo ouverte, appareil photo qui n'enregistre rien. */
 .trb.pris b{font-weight:500;font-variant-numeric:tabular-nums}.b.pris .unique{margin-bottom:30px}

@@ -41,7 +41,7 @@
 :is(.app,.fant) :is(.deux button:not(.p),.dansb.non,.idd,.gros.vide2,.rdv button:not(.p),.dem .rond:not(.oui)){background:var(--creux)!important;box-shadow:none!important}
 :is(.app,.fant) .deux .p.danger{background:color-mix(in srgb,var(--br) 16%,var(--fond))!important;box-shadow:none!important}
 :is(.app,.fant) .monte{background:var(--carte)!important;color:var(--action)!important;box-shadow:0 3px 14px #00000024!important}.nuit :is(.app,.fant) .monte{background:#2c2c31!important}
-:is(.app,.fant) .voc>[data-a=ecoute]:not(.moi *){background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important;box-shadow:none!important}:is(.app,.fant) .voc .lire{box-shadow:none!important}
+:is(.app,.fant) .voc>[data-a=ecoute]:not(.moi *){background:var(--plein,var(--action))!important;color:var(--surp,var(--sur))!important;box-shadow:none!important}
 :is(.app,.fant) .b:not(.moi) .dansb.dansb{background:#fff!important}.nuit :is(.app,.fant) .b:not(.moi) .dansb.dansb{background:#ffffff17!important}
 .app .ids .idr{background:var(--carte);box-shadow:none}.app .feuille:has(.ids){background:#F2F2F6}.nuit .app .feuille:has(.ids){background:#0d0d0f}.app .ids .idr[aria-current=true]{box-shadow:inset 0 0 0 2px var(--action)}
 /* Thèmes : la vignette montre ce qu'on aura vraiment. */
@@ -51,7 +51,8 @@
 .app:not([data-ecran=contacts]) .defile:not(.trouve *) .liste .li.li.li.nl{width:calc(100% - 16px)!important;margin:3px 8px!important;padding:8px 12px!important;border-radius:22px!important;background:color-mix(in srgb,var(--action) 4%,var(--fond))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--action) 45%,var(--fond))!important}
 .app .defile .liste .li.li.li.nl::before,.app .defile .liste .li.li.li.nl+.li::before{display:none}
 /* Épingle : une pastille à cheval sur l'angle du haut, côté centre de l'écran, loin de l'heure et du temps qui reste. */
-.app .b:has(>.epi){margin-top:10px}.app .b>.epi.epi{position:absolute;z-index:2;top:-10px;right:-8px;width:26px;height:26px;margin:0;color:var(--epingle)!important;background:var(--fond);box-shadow:0 1px 5px #00000026}.app .b.moi>.epi.epi{right:auto;left:-8px}.app .b>.epi .ic{width:13px!important;height:13px!important}
+.app .b>.epi.epi{position:absolute;z-index:1;top:0;left:50%;translate:-50%;width:74px;height:23px;display:grid;place-items:center;pointer-events:none;color:var(--rect,var(--encre))!important;--ve:color-mix(in srgb,var(--rect,var(--encre)) 21%,transparent)}.app .b.moi>.epi.epi{color:var(--smoi)!important;--ve:color-mix(in srgb,var(--smoi) 21%,transparent)}.app .b.photo>.epi.epi{color:var(--epingle)!important;--ve:var(--carte)}
+.app .b>.epi::before{display:none}.app .b>.epi>svg:first-child{position:absolute;inset:0;width:100%;height:100%;fill:var(--ve)}.app .b>.epi .ic{position:relative;width:13px!important;height:13px!important;margin-top:-4px}.app .b:not(.photo):has(>.epi) .peau{min-width:112px;padding-top:25px}
 /* Signes : nom surligné, confirmé par moi ; sceau bleu, compte officiel. */
 .app .ic.verif.officiel,.app .ligne .vert.off{color:#1668E3!important}.nuit .app .ic.verif.officiel,.nuit .app .ligne .vert.off{color:#6FB0FF!important}
 /* Champ du message : il grandit avec le texte. */
@@ -149,3 +150,6 @@
 /* Bouton principal d'une carte reçue : fond blanc, donc texte de la couleur de la bulle, comme « Ajouter ». */
 .app.crec .b:not(.moi) :is(.rdv,.recu) .p.p{background:var(--rect)!important;color:var(--rec)!important}
 .aide .surl{margin-left:.1em}
+/* Un seul petit choix à deux mots : EN ou FR pour un message traduit, Voix ou Texte pour un vocal. */
+.app .voc .lire{display:flex;padding:2px;height:22px;border-radius:11px;color:var(--rect,var(--encre));background:color-mix(in srgb,currentColor 16%,transparent)}.app .voc .lire i{display:grid;place-items:center;height:18px;padding:0 8px;border-radius:9px;font:600 11.5px/1 var(--px);letter-spacing:.01em;opacity:.8}.app .voc .lire[aria-expanded=false] i:first-child,.app .voc .lire[aria-expanded=true] i+i{opacity:1;font-weight:700;background:var(--rect,var(--encre));color:var(--rec,var(--carte))}
+.exn{display:flex;align-items:center;gap:12px;margin:4px 14px 18px;padding:12px 14px;border-radius:22px;background:var(--carte);box-shadow:0 6px 22px #0000001a}.exn .av{--t:42px;flex:none}.exn>span:nth-child(2){flex:1;min-width:0;display:grid;gap:1px}.exn small{font-size:15px;color:var(--gris);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.exn time{align-self:start;font-size:13px;color:var(--gris)}.logon{display:grid;place-items:center;border-radius:13px;background:var(--action)}.logon svg{width:62%;height:62%;fill:none;stroke:#fff;stroke-width:12;stroke-linecap:round}.logon circle{fill:#fff;stroke:none}
