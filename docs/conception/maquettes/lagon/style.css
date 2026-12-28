@@ -85,7 +85,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .li.nl .m>span{color:var(--encre);font-weight:500}
 .li .f{display:grid;justify-items:end;gap:5px;font-size:13.5px;color:var(--gris);align-self:start;padding-top:4px}.li .f .past{position:static}
 .sab{display:flex;align-items:center;gap:3px;font-weight:600}.sab .ic{width:15px;height:15px}
-.co{width:19px;height:12px;stroke:var(--gris);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}.co.lu{stroke:var(--lu,var(--coche));stroke-width:2.2}
+.co{width:20px;height:12px;stroke:var(--gris);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}.co.lu{stroke:var(--lu,var(--coche));stroke-width:2.2}
 /* onglets : un fil passe de l'un à l'autre, il s'étire puis se resserre */
 .onglets{position:absolute;left:12px;right:12px;bottom:14px;z-index:5;display:grid;grid-template-columns:repeat(var(--n,4),1fr);padding:9px 6px 8px;background:color-mix(in srgb,var(--carte) 88%,transparent);backdrop-filter:blur(22px) saturate(1.4);border-radius:28px;box-shadow:none}
 .onglets button{display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--gris);padding:5px 0 4px}
@@ -309,7 +309,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .quest{margin:8px 0 0;font-size:15.5px;max-width:230px}.quest.voixh{display:flex;align-items:center;justify-content:space-between;gap:10px}.quest button{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--action)}
 .peau{transition:padding var(--t2) var(--vite)}
 /* message protégé : troisième coche verte une fois ouvert */
-.co.trois{width:25px}.co .vert{stroke:#178A46}.moi .co .vert,.nuit .co .vert{stroke:#7BF0A2}
+.co.trois{width:29px}.co.une:not(.b *){margin-left:-7px}.co .vert{stroke:#178A46}.moi .co .vert,.nuit .co .vert{stroke:#7BF0A2}
 .vision>.droite{left:auto;right:14px}.champl>span{color:var(--gris)}
 .duo .ok span{animation:none;box-shadow:none}
 /* répondeur */

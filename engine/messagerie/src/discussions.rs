@@ -1035,13 +1035,11 @@ impl Discussion {
         Ok(())
     }
 
-    /// Mes demandes vues : le délai part. Pas si « Vu » est coupé d'un côté (D42-168), la coche
-    /// perdue le dirait.
+    /// Mes demandes vues : le délai part.
     fn minuter_preuves(&mut self, cx: &Cx) {
         let vue = |l: &&Ligne| {
             preuve_attendue(l)
                 && l.vu.is_some()
-                && !l.vu_discret
                 && matches!(l.corps, Corps::PreuvePosee { limite: None, .. })
         };
         let l = self.fil.lignes.values().filter(vue);
@@ -1216,9 +1214,7 @@ impl Discussions {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
                 d.recevoir(cx, donnees, minuteur);
-                if !self.vu_masque {
-                    d.minuter_preuves(cx);
-                }
+                d.minuter_preuves(cx);
                 d.apres.push(Apres::Remis(remise));
             }
             Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
@@ -1549,9 +1545,11 @@ impl Discussions {
     // ------------------------------------------------------------ lectures
 
     /// Heure à laquelle l'autre a vu mon message, si elle se montre. [`Ligne::vu`] ne sert qu'à
-    /// l'effacement.
+    /// l'effacement. Une demande de preuve le montre toujours, « Vu » coupé ou non (décision du
+    /// propriétaire, D42-197).
     pub fn vu_montre(&self, l: &Ligne) -> Option<u64> {
-        l.vu.filter(|_| l.moi && !l.vu_discret && !self.vu_masque)
+        let preuve = matches!(l.corps, Corps::PreuvePosee { .. });
+        l.vu.filter(|_| l.moi && (preuve || !l.vu_discret && !self.vu_masque))
     }
 
     /// Discussions, dans l'ordre de la liste (D42-126) : épinglées, puis non lues, puis les

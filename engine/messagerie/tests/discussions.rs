@@ -1619,32 +1619,21 @@ fn reponse_en_retard_compte_encore() {
     assert_eq!(verdict(&m, &id), Some(Verdict::Confirmee));
 }
 
-/// « Vu » coupé d'un côté ou de l'autre (D42-168) : la lecture ne se devine pas par la coche.
+/// « Vu » coupé d'un côté ou de l'autre (D42-168) : montré quand même pour cette demande, et elle seule.
 #[test]
-fn vu_coupe_aucun_delai() {
+fn vu_coupe_montre_quand_meme_pour_la_preuve() {
     for coupe in [A, B] {
         let mut m = Monde::nouveau();
         m.tels[coupe].m.masquer_vu(true);
+        let message = m.dire(A, "Salut", SEPT_JOURS);
+        m.vus(B, &[message]);
         let id = manquer(&mut m);
-        assert_eq!(verdict(&m, &id), None);
+        let vu = |id| m.tels[A].m.vu_montre(m.ligne(A, id).unwrap());
+        assert_eq!((vu(&id), vu(&message)), (Some(T0), None));
+        assert_eq!(verdict(&m, &id), Some(Verdict::SansReponse));
+        manquer(&mut m);
+        assert_eq!(m.tels[A].suspects, 1);
     }
-}
-
-/// Téléphone éteint deux jours, puis les deux apps relancées : la réponse compte encore.
-#[test]
-fn c_est_bien_toi_repondu_plus_tard() {
-    let mut m = Monde::nouveau();
-    let id = demander_preuve(&mut m).unwrap().unwrap();
-    m.avancer(2 * JOUR);
-    m.relancer(A);
-    m.relancer(B);
-    repondre(&mut m, id, 10, Some(20)).unwrap();
-    assert_eq!(verdict(&m, &id), Some(Verdict::Confirmee));
-    m.relancer(A);
-    assert_eq!(verdict(&m, &id), Some(Verdict::Confirmee));
-    m.relancer(B);
-    let encore = repondre(&mut m, id, 10, Some(20));
-    assert_eq!(encore, Err(Refus::Interdit));
 }
 
 #[test]

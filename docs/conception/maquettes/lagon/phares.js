@@ -61,7 +61,7 @@ Object.assign(ACT, {
   questenvoi(x) {
     const n = NOMS[x.qui], q = esc($("[data-s=quest]", x.el).value.trim());
     if (x.nom !== "appel") {
-      const perdu = PERDU.delete(x.qui); x.ferme(); x.ajoute(`<div class="bientoi"><b>${ic("chat-circle-dots")}Ta question</b><p>${q}</p></div>`, "preuve"); if (perdu) PERDU.add(x.qui);
+      const perdu = PERDU.delete(x.qui); x.ferme(); x.ajoute(`<div class="bientoi"><b>${ic("chat-circle-dots")}Ta question</b><p>${q}</p></div>`, "preuve qst"); if (perdu) PERDU.add(x.qui);
       const m = $$(".fil .preuve.moi", x.el).pop();
       return setTimeout(() => { if (!m.isConnected) return; $(".bientoi", m).insertAdjacentHTML("beforeend", `<p class="sarep"><small>${n} répond</small>au lac d'Annecy</p><div class="dansb2"><button class="dansb" data-a="questoui">Accepter</button><button class="dansb non" data-a="questnon">Refuser</button></div>`); m.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 4200);
     }

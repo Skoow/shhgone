@@ -835,11 +835,12 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - **30 secondes pour montrer son visage, dès que la demande est vue** (décision du propriétaire, 28 décembre), avec un décompte chez la personne.
     Une fois sans réponse : rien n'est dit, le bouclier reste. Deux de suite en 24 h : bouclier perdu. L'app de qui demande compte
     60 s après l'accusé de lecture (temps du réseau) ; une bonne réponse faite à temps mais arrivée après est encore acceptée. Une question
-    écrite n'a pas de délai : il faut le temps de taper. « Vu » coupé d'un côté : aucun compte, le bouclier perdu dirait que la
-    demande a été vue ; un voleur qui coupe « Vu », ou qui n'ouvre pas, ne fait donc jamais tomber le bouclier tout seul.
+    écrite n'a pas de délai : il faut le temps de taper. « Vu » coupé : montré quand même pour cette demande, et elle seule
+    (décision du propriétaire), à dire dans le réglage. Un voleur qui n'ouvre pas la discussion ne fait pas tomber le bouclier.
+  - **Coches entières** (demande du propriétaire, 28 décembre), dans toute l'app : chaque coche est complète, l'une à côté de l'autre, et non plus un
+    trait derrière la première ; à trois, un dégradé du bleu au vert.
   - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
-    y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; « Vu »
-    coupé (D42-168) s'arrête à deux coches grises, ici aussi ; une app modifiée peut taire « Vu ».
+    y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; une app modifiée peut taire « Vu ».
 - **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel
   pour l'instant**, il faudrait contrôler chaque demande à la main ; seul le bouclier reste. Retire le sceau bleu de D42-183 et du §13.
   Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les
