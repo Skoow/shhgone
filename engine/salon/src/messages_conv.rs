@@ -30,7 +30,7 @@
 //! - `fin` : aucun champ (l'identité de l'autre a pris fin : la discussion s'efface).
 //! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
 //! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,
-//!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien.
+//!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien : la demande reste « vue ».
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus

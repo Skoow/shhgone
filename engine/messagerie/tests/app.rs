@@ -530,8 +530,6 @@ impl Tel {
                 return None;
             }
             D::Suspect { ik } => E::SuspectNote { ik },
-            // Montrées par l'app.
-            D::PreuveDemandee { .. } | D::Preuve { .. } => return None,
             D::Remis { .. } | D::Ecrire { .. } | D::Oublier { .. } | D::Reveiller { .. } => {
                 panic!("action de la machine rendue à l'app")
             }

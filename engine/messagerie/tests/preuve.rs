@@ -1,10 +1,9 @@
 //! « C'est bien toi ? » : un cas par façon de se faire passer pour une personne reconnue (D42-190, D42-197).
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
-use shhdrop_messagerie::preuve::{DUREE_DEFI_MS, Defi, Reconnue, Reponse, Verdict, enonce};
+use shhdrop_messagerie::preuve::{Defi, Reconnue, Reponse, Verdict, enonce};
 
 const MOI: [u8; 32] = [1; 32];
 const LINA: [u8; 32] = [2; 32];
-const T0: u64 = 1_798_000_000_000;
 
 fn cle(graine: u8) -> SigningKey {
     SigningKey::from_slice(&[graine; 32]).unwrap()
@@ -24,7 +23,7 @@ fn reconnue() -> Reconnue {
     Reconnue::nouvelle(LINA, publique(&cle(10)), Some(publique(&cle(20)))).unwrap()
 }
 fn defi() -> Defi {
-    Defi::neuf(MOI, LINA, T0).unwrap()
+    Defi::neuf(MOI, reconnue()).unwrap()
 }
 fn par_visage(d: &Defi, telephone: &SigningKey, visage: &SigningKey) -> Reponse {
     let t = publique(telephone);
@@ -49,14 +48,14 @@ fn visage_change(d: &Defi, telephone: &SigningKey) -> Reponse {
 fn son_telephone_et_son_visage_confirment() {
     let d = defi();
     let r = par_visage(&d, &cle(10), &cle(20));
-    assert_eq!(d.juger(&reconnue(), &r, T0 + 5_000), Verdict::Confirmee);
+    assert_eq!(d.juger(&r), Verdict::Confirmee);
 }
 
 #[test]
 fn compte_restaure_sur_un_autre_telephone_avec_un_autre_visage() {
     let d = defi();
     let r = par_visage(&d, &cle(11), &cle(21));
-    assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
+    assert_eq!(d.juger(&r), Verdict::AutreTelephone);
 }
 
 #[test]
@@ -69,43 +68,36 @@ fn autre_telephone_qui_annonce_la_cle_de_l_ancien() {
         par_telephone: signe(&cle(11), &m),
         par_visage: Some(signe(&cle(21), &m)),
     };
-    assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
+    assert_eq!(d.juger(&r), Verdict::AutreTelephone);
 }
 
 #[test]
 fn visage_ajoute_dit_par_le_telephone() {
     let d = defi();
     let r = visage_change(&d, &cle(10));
-    assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::VisageChange);
+    assert_eq!(d.juger(&r), Verdict::VisageChange);
 }
 
 #[test]
 fn visage_ajoute_cache_par_une_app_modifiee() {
     let d = defi();
     let r = par_visage(&d, &cle(10), &cle(21));
-    assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::VisageChange);
+    assert_eq!(d.juger(&r), Verdict::VisageChange);
 }
 
 #[test]
 fn visage_cree_apres_la_reconnaissance_ne_compte_pas() {
     let sans = Reconnue::nouvelle(LINA, publique(&cle(10)), None).unwrap();
-    let d = defi();
+    let d = Defi::neuf(MOI, sans).unwrap();
     let r = par_visage(&d, &cle(10), &cle(20));
-    assert_eq!(d.juger(&sans, &r, T0), Verdict::VisageChange);
-}
-
-#[test]
-fn le_silence_garde_la_coche() {
-    assert!(Verdict::SansPreuve.garde_la_coche() && Verdict::Confirmee.garde_la_coche());
-    assert!(!Verdict::AutreTelephone.garde_la_coche() && !Verdict::VisageChange.garde_la_coche());
-    assert_eq!(defi().fin(), T0 + DUREE_DEFI_MS + 1);
+    assert_eq!(d.juger(&r), Verdict::VisageChange);
 }
 
 #[test]
 fn ancienne_reponse_rejouee() {
     let ancien = defi();
     let r = par_visage(&ancien, &cle(10), &cle(20));
-    assert_eq!(defi().juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
+    assert_eq!(defi().juger(&r), Verdict::AutreTelephone);
 }
 
 #[test]
@@ -118,34 +110,7 @@ fn reponse_faite_pour_quelqu_un_d_autre() {
         par_telephone: signe(&cle(10), &m),
         par_visage: Some(signe(&cle(20), &m)),
     };
-    assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
-}
-
-#[test]
-fn reponse_trop_tardive_ou_horloge_reculee() {
-    let (d, e, f) = (defi(), defi(), defi());
-    let (r, s, t) = (
-        par_visage(&d, &cle(10), &cle(20)),
-        par_visage(&e, &cle(10), &cle(20)),
-        par_visage(&f, &cle(10), &cle(20)),
-    );
-    assert_eq!(
-        d.juger(&reconnue(), &r, T0 + DUREE_DEFI_MS),
-        Verdict::Confirmee
-    );
-    assert_eq!(
-        e.juger(&reconnue(), &s, T0 + DUREE_DEFI_MS + 1),
-        Verdict::SansPreuve
-    );
-    assert_eq!(f.juger(&reconnue(), &t, T0 - 1), Verdict::SansPreuve);
-}
-
-#[test]
-fn question_posee_a_une_personne_jugee_sur_une_autre() {
-    let autre = Reconnue::nouvelle([3; 32], publique(&cle(10)), Some(publique(&cle(20)))).unwrap();
-    let d = defi();
-    let r = par_visage(&d, &cle(10), &cle(20));
-    assert_eq!(d.juger(&autre, &r, T0), Verdict::AutreTelephone);
+    assert_eq!(d.juger(&r), Verdict::AutreTelephone);
 }
 
 #[test]
@@ -172,7 +137,7 @@ fn cles_et_signatures_illisibles() {
         par_telephone: vec![],
         par_visage: Some(vec![0x30; 200]),
     };
-    assert_eq!(d.juger(&reconnue(), &r, T0), Verdict::AutreTelephone);
+    assert_eq!(d.juger(&r), Verdict::AutreTelephone);
 }
 
 #[test]
@@ -196,13 +161,13 @@ fn signature_a_s_haut_acceptee() {
         ]
     };
     for (a, b) in haut(&cle(10)).into_iter().zip(haut(&cle(20))) {
-        let e = Defi::avec_nonce(MOI, LINA, T0, *d.nonce());
+        let e = Defi::avec_nonce(MOI, reconnue(), *d.nonce());
         let r = Reponse {
             telephone: t,
             par_telephone: a,
             par_visage: Some(b),
         };
-        assert_eq!(e.juger(&reconnue(), &r, T0), Verdict::Confirmee);
+        assert_eq!(e.juger(&r), Verdict::Confirmee);
     }
 }
 

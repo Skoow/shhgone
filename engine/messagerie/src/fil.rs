@@ -5,6 +5,7 @@
 //! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
 use crate::garde::{JOUR, RECUL, Secret, echeance, en_ids, entier, hex, id, liste, octets};
+use crate::preuve::{Defi, Reconnue, Verdict};
 use crate::protocole::Id;
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
@@ -78,6 +79,17 @@ pub enum Corps {
     QuestionRecue {
         x: Texte,
         etat: QuestionRecue,
+    },
+    /// « C'est bien toi ? » que j'ai demandé (D42-197). Sans verdict : pas de réponse ; les coches
+    /// disent si l'autre l'a vu, l'app n'en conclut rien.
+    PreuvePosee {
+        defi: Box<Defi>,
+        verdict: Option<Verdict>,
+    },
+    /// L'autre demande si c'est bien moi.
+    PreuveRecue {
+        nonce: [u8; 32],
+        repondue: bool,
     },
     /// L'autre a enregistré ma photo `cible` (peut-être déjà effacée) (D42-166).
     Enregistree {
@@ -215,6 +227,24 @@ impl Ligne {
                     QuestionRecue::Refusee => "refusee",
                 },
             }),
+            Corps::PreuvePosee { defi, verdict } => json!({
+                "k": "preuve_posee",
+                "n": b64u(defi.nonce()),
+                "moi": b64u(&defi.moi),
+                "ik": b64u(&defi.reconnue.ik),
+                "telephone": b64u(&defi.reconnue.telephone),
+                "visage": defi.reconnue.visage.map(|v| b64u(&v)),
+                "verdict": verdict.map(|v| match v {
+                    Verdict::Confirmee => "confirmee",
+                    Verdict::AutreTelephone => "autre_telephone",
+                    Verdict::VisageChange => "visage_change",
+                }),
+            }),
+            Corps::PreuveRecue { nonce, repondue } => json!({
+                "k": "preuve_recue",
+                "n": b64u(nonce),
+                "repondue": repondue,
+            }),
             Corps::Enregistree { cible } => json!({ "k": "enregistree", "cible": hex(cible) }),
             Corps::Capture => json!({ "k": "capture" }),
             Corps::Vide => json!({ "k": "vide" }),
@@ -291,6 +321,30 @@ impl Ligne {
                     _ => return None,
                 },
             },
+            "preuve_posee" => {
+                let reconnue = Reconnue::nouvelle(
+                    fixe(c.get("ik")?)?,
+                    fixe(c.get("telephone")?)?,
+                    ou_rien(c.get("visage")?, fixe)?,
+                )?;
+                let (moi, nonce) = (fixe(c.get("moi")?)?, fixe(c.get("n")?)?);
+                let verdict = |v: &Value| {
+                    Some(match v.as_str()? {
+                        "confirmee" => Verdict::Confirmee,
+                        "autre_telephone" => Verdict::AutreTelephone,
+                        "visage_change" => Verdict::VisageChange,
+                        _ => return None,
+                    })
+                };
+                Corps::PreuvePosee {
+                    defi: Box::new(Defi::avec_nonce(moi, reconnue, nonce)),
+                    verdict: ou_rien(c.get("verdict")?, verdict)?,
+                }
+            }
+            "preuve_recue" => Corps::PreuveRecue {
+                nonce: fixe(c.get("n")?)?,
+                repondue: c.get("repondue")?.as_bool()?,
+            },
             "enregistree" => Corps::Enregistree {
                 cible: id(c.get("cible")?)?,
             },
@@ -315,6 +369,10 @@ impl Ligne {
             sa_reaction: ou_rien(j.get("sa_reaction")?, emoji)?,
         })
     }
+}
+
+fn fixe<const N: usize>(v: &Value) -> Option<[u8; N]> {
+    octets(v)?.try_into().ok()
 }
 
 /// Fin d'un minuteur parti à `vu`. « Dès lu » : 30 s (`effacement.rs`) ; un numéro que personne ne

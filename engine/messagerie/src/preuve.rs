@@ -9,16 +9,14 @@ use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 /// Clé publique P-256 non compressée (`04 ‖ x ‖ y`).
 pub type ClePub = [u8; 65];
 
-/// Temps laissé pour répondre.
-pub const DUREE_DEFI_MS: u64 = 5 * 60 * 1000;
 const ETIQUETTE: &[u8] = b"shhgone/v1/preuve/visage";
 
 /// La personne telle que je l'ai reconnue : son compte, son téléphone, son visage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reconnue {
-    ik: [u8; 32],
-    telephone: ClePub,
-    visage: Option<ClePub>,
+    pub(crate) ik: [u8; 32],
+    pub(crate) telephone: ClePub,
+    pub(crate) visage: Option<ClePub>,
 }
 
 impl Reconnue {
@@ -43,7 +41,7 @@ impl Reconnue {
     }
 }
 
-/// Réponse de l'autre téléphone. Un refus n'envoie rien : il ne se distingue pas d'un téléphone éteint.
+/// Réponse de l'autre téléphone. Un refus n'envoie rien : la demande reste « vue », sans réponse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reponse {
     pub telephone: ClePub,
@@ -58,40 +56,37 @@ pub enum Verdict {
     Confirmee,
     AutreTelephone,
     VisageChange,
-    /// Silence (refus compris) ou réponse trop tardive.
-    SansPreuve,
 }
 
 impl Verdict {
     pub fn garde_la_coche(self) -> bool {
-        matches!(self, Self::Confirmee | Self::SansPreuve)
+        self == Self::Confirmee
     }
 }
 
-/// Une demande, jugée une seule fois.
-#[derive(Debug)]
+/// Une demande, et la personne attendue. Valable tant que sa ligne existe : la réponse signe un nonce
+/// neuf, elle a donc été faite après la demande.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Defi {
-    moi: [u8; 32],
-    autre: [u8; 32],
+    pub(crate) moi: [u8; 32],
+    pub(crate) reconnue: Reconnue,
     nonce: [u8; 32],
-    emis: u64,
 }
 
 impl Defi {
-    /// `maintenant` : horloge de mon téléphone (ms). `None` : pas d'aléa du système.
-    pub fn neuf(moi: [u8; 32], autre: [u8; 32], maintenant: u64) -> Option<Self> {
+    /// `None` : pas d'aléa du système.
+    pub fn neuf(moi: [u8; 32], reconnue: Reconnue) -> Option<Self> {
         let mut nonce = [0; 32];
         getrandom::fill(&mut nonce).ok()?;
-        Some(Self::avec_nonce(moi, autre, maintenant, nonce))
+        Some(Self::avec_nonce(moi, reconnue, nonce))
     }
 
     /// Reprendre une demande gardée.
-    pub fn avec_nonce(moi: [u8; 32], autre: [u8; 32], emis: u64, nonce: [u8; 32]) -> Self {
+    pub fn avec_nonce(moi: [u8; 32], reconnue: Reconnue, nonce: [u8; 32]) -> Self {
         Self {
             moi,
-            autre,
+            reconnue,
             nonce,
-            emis,
         }
     }
 
@@ -99,12 +94,8 @@ impl Defi {
         &self.nonce
     }
 
-    /// Heure (horloge de mon téléphone) à partir de laquelle une réponse ne vaut plus rien.
-    pub fn fin(&self) -> u64 {
-        self.emis.saturating_add(DUREE_DEFI_MS + 1)
-    }
-
-    pub fn juger(self, reconnue: &Reconnue, reponse: &Reponse, maintenant: u64) -> Verdict {
+    pub fn juger(&self, reponse: &Reponse) -> Verdict {
+        let reconnue = &self.reconnue;
         let Reponse {
             telephone,
             par_telephone,
@@ -113,22 +104,17 @@ impl Defi {
         let m = enonce(
             &self.nonce,
             &self.moi,
-            &self.autre,
+            &reconnue.ik,
             telephone,
             par_visage.is_some(),
         );
-        if !reconnue.meme_telephone(&self.autre, telephone)
-            || !signe(&reconnue.telephone, &m, par_telephone)
-        {
+        if reconnue.telephone != *telephone || !signe(&reconnue.telephone, &m, par_telephone) {
             return Verdict::AutreTelephone;
         }
         if !matches!((&reconnue.visage, par_visage), (Some(v), Some(s)) if signe(v, &m, s)) {
             return Verdict::VisageChange;
         }
-        match maintenant.checked_sub(self.emis) {
-            Some(d) if d <= DUREE_DEFI_MS => Verdict::Confirmee,
-            _ => Verdict::SansPreuve,
-        }
+        Verdict::Confirmee
     }
 }
 

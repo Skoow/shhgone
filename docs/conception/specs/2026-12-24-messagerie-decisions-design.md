@@ -807,8 +807,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     Visage ajouté : ton plus doux, elle a pu l'ajouter elle-même. Pas de réponse : « Poser une question » ou « Fermer ».
   - **Comparaison de chiffres retirée** (décision du propriétaire ; change D42-194). Limite écrite : à distance, plus rien ne montre qu'un serveur menteur a
     glissé sa clé au tout premier contact ; seul le code scanné ensemble le prouve. Une voix ou une question prouve la personne, pas la clé.
-- **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 16 cas
-  dans `tests/preuve.rs`. Demande et réponse reliées aux discussions (`preuve_demande`, `preuve_reponse`) : une à la fois, 5 min, un refus n'envoie rien.
+- **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 13 cas
+  dans `tests/preuve.rs`. Demande et réponse reliées aux discussions (`preuve_demande`, `preuve_reponse`) : une à la fois, un refus n'envoie rien.
   Reste : garder les clés avec le contact, clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
   - Deux clés P-256 par installation, créées dans la puce, jamais sorties : téléphone et visage. Mes contacts retiennent leurs parties publiques le jour où ils
     me confirment. P-256 : la seule courbe de ces puces ; `p256` 0.14.0 de RustCrypto, déjà présent par OpenMLS.
@@ -826,7 +826,13 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     faire notre propre mesure, donc garder une donnée biométrique (RGPD, article 9), avec son consentement et ses risques de fuite. Une app
     modifiée renverrait des points copiés : rien de plus que la clé de la puce, qui prouve déjà « ce téléphone, ce visage enregistré ».
   - Accepté tel quel (propriétaire, 28 décembre) : visage d'un proche enregistré **avant** la confirmation, vrai jumeau, personne
-    forcée. Geste d'alerte discret (appui long) refusé : trop technique, personne ne s'en souviendrait. Refuser se voit seulement comme « Pas de réponse ».
+    forcée. Geste d'alerte discret (appui long) refusé : trop technique, personne ne s'en souviendrait. Refuser : la demande reste « vue », sans réponse (point suivant).
+  - **La demande est une bulle de la discussion, avec les coches d'un message** (décision du propriétaire, 28 décembre ; remplace la fenêtre
+    « Pas de réponse » de D42-196) : une coche envoyée, deux reçue, deux bleues vue. Vue sans réponse : l'app n'affiche rien de plus et ne conclut
+    rien, chacun en juge ; le bouclier reste. Elle s'efface 24 h après avoir été vue ; la supprimer permet d'en refaire une.
+  - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
+    y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; « Vu »
+    coupé (D42-168) s'arrête à deux coches grises, ici aussi ; une app modifiée peut taire « Vu ».
 - **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel
   pour l'instant**, il faudrait contrôler chaque demande à la main ; seul le bouclier reste. Retire le sceau bleu de D42-183 et du §13.
   Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les

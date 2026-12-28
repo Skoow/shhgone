@@ -13,6 +13,7 @@ SAISIE.discus = (x, i) => {
 const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle,.vuune", b);
 const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.parentNode);
+const BIENTOI = `<div class="bientoi"><b>${ic("user-focus")}C'est bien toi ?</b></div>`, REPONDU = (t) => `<span role="status">${ic("check")}${t}</span>`;
 const vraiF = (x, c, h, p, suite = "") => x.feuille(`<div class="vrai ${c}"><div class="lueur">${av(x.qui)}<i>${ic("check")}</i></div><h2>${h}</h2><p role="status">${p}</p></div>${suite}`);
 // La vérification a échoué : le vert part, l'envoi est retenu, et on dit quoi faire.
 function pasElle(x, d) {
@@ -42,7 +43,16 @@ Object.assign(ACT, {
     x.dit("Signalement envoyé");
   },
   // « C'est bien toi ? » : seulement pour une personne en vert. Son visage ou son empreinte, jamais le code du téléphone.
-  vrai(x) { if (!VERIF.has(x.qui)) return; const n = NOMS[x.qui]; vraiF(x, "", `C'est bien toi, ${n} ?`, `${n} reçoit la question…`); const f = $(".vrai", x.el); const pirate = x.pirate; x.pirate = false; setTimeout(() => { if (!f.isConnected) return; if (pirate === "voleur") return ACT.sansreponse(x); if (pirate) return pasElle(x, pirate); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${n}`; $("p", f).textContent = "Confirmé par son visage, à l'instant"; }, 3200); },
+  vrai(x) {
+    if (!VERIF.has(x.qui)) return; const n = NOMS[x.qui], pirate = x.pirate; x.pirate = false;
+    if (x.nom === "appel") {
+      vraiF(x, "", `C'est bien toi, ${n} ?`, `${n} reçoit la question…`); const f = $(".vrai", x.el);
+      return setTimeout(() => { if (!f.isConnected) return; if (pirate) return pasElle(x, pirate); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${n}`; $("p", f).textContent = "Confirmé par son visage, à l'instant"; }, 3200);
+    }
+    // Une bulle avec ses coches : vue sans réponse, l'app ne dit rien de plus, chacun en juge.
+    x.ferme(); x.ajoute(BIENTOI, "preuve"); const b = $$(".fil .preuve.moi", x.el).pop();
+    if (b && pirate !== "voleur") setTimeout(() => { if (!b.isConnected) return; if (pirate) return pasElle(x, pirate); $(".bientoi", b).insertAdjacentHTML("beforeend", REPONDU("Confirmé par son visage")); b.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 4200);
+  },
   // Une question dont toi seul juges la réponse : une faute de frappe ne compte pas, et rien ne se devine au hasard.
   question(x) { x.feuille(`<h2>Pose une question</h2><p class="aide">Une chose que ${NOMS[x.qui]} sait et que vous n'avez jamais écrite ici. Tu juges sa réponse.</p><label class="champl"><input data-s="quest" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer", "questenvoi", "", "disabled")}`); },
   questenvoi(x) {
@@ -50,8 +60,6 @@ Object.assign(ACT, {
     x.feuille(`<h2>${q}</h2><p class="aide" role="status">${n} écrit sa réponse…</p><div class="reponseq" hidden><small>${n} répond</small><b>au lac d'anecy</b></div><div class="deux" hidden><button class="p" data-a="questoui">C'est ${n}</button><button data-a="questnon">Ce n'est pas ${n}</button></div>`);
     const f = $(".feuille", x.el); setTimeout(() => { if (!$(".reponseq", f)) return; $(".aide", f).hidden = true; $(".reponseq", f).hidden = false; $(".deux", f).hidden = false; }, 2600);
   },
-  // Refus ou silence : ça ne prouve rien dans un sens ni dans l'autre ; le bouclier reste, et la question est proposée.
-  sansreponse(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Pas de réponse</h2><p class="aide">${n} n'a pas montré son visage. Tant que tu as un doute, n'envoie rien d'important.</p><div class="deux"><button class="p" data-a="question">Poser une question</button><button data-a="ferme">Fermer</button></div>`); },
   questoui(x) { reconnu(x); vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
   questnon(x) { pasElle(x, "Sa réponse à ta question n'était pas la bonne."); },
   // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, la personne ou le groupe reçoit le lieu.

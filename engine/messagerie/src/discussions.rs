@@ -27,7 +27,7 @@ use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
 pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
 use crate::fil::{Fil, Quoi, SEPT_JOURS, enveloppe, enveloppe_texte, piece};
 use crate::garde::{JOUR, RECUL, Secret};
-use crate::preuve::{DUREE_DEFI_MS, Defi, Reconnue, Reponse, Verdict};
+use crate::preuve::{Defi, Reconnue, Reponse};
 use crate::protocole::Id;
 use crate::regles::Ik;
 use shhdrop_core::compte::contient_cle_recup;
@@ -46,6 +46,8 @@ const ATTENTE_RANGEMENT: u64 = 5_000;
 const ATTENTE_ENVOI: u64 = 60_000;
 /// Identifiants par accusé de lecture (borne du format).
 const IDS_MAX: usize = 50;
+/// Minuteur d'une demande de preuve : 24 h après avoir été vue.
+const UN_JOUR: u8 = 4;
 /// Envois en attente par discussion ; au-delà, un nouveau message est refusé.
 pub const SORTIE_MAX: usize = 500;
 
@@ -169,15 +171,15 @@ pub enum Evenement {
     EpinglerDiscussion { demande: u64, ik: Ik, pose: bool },
     /// La coche du contact est tombée, c'est écrit (réponse à [`Action::Suspect`]).
     SuspectNote { ik: Ik },
-    /// « C'est bien toi ? » : une demande à la fois, gardée en mémoire seulement. `moi` : mon `IK`.
-    /// Fin : [`Action::Preuve`].
+    /// « C'est bien toi ? » : une ligne du fil ([`Corps::PreuvePosee`]), avec les coches d'un message ;
+    /// une sans réponse à la fois. `moi` : mon `IK`.
     DemanderPreuve {
         demande: u64,
         ik: Ik,
         moi: Ik,
         reconnue: Reconnue,
     },
-    /// Réponse à [`Action::PreuveDemandee`], signée par la puce. Un refus ne donne rien ici.
+    /// Réponse à la demande `id` ([`Corps::PreuveRecue`]), signée par la puce. Un refus ne donne rien ici.
     Prouver {
         demande: u64,
         ik: Ik,
@@ -234,10 +236,6 @@ pub enum Action {
     /// La coche verte du contact devient grise ([`Coche::suspect`]) : à écrire, puis répondre
     /// [`Evenement::SuspectNote`] ; redit à chaque ouverture jusque-là.
     Suspect { ik: Ik },
-    /// `ik` demande si c'est bien moi : à montrer, puis [`Evenement::Prouver`], ou rien.
-    PreuveDemandee { ik: Ik, id: Id, nonce: [u8; 32] },
-    /// Issue de ma demande ; coche perdue : [`Action::Suspect`] est aussi donné.
-    Preuve { ik: Ik, verdict: Verdict },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
     Reveiller { a: u64 },
 }
@@ -264,8 +262,6 @@ enum Apres {
     Remis(u64),
     Reponse(u64, Result<Option<Id>, Refus>),
     Contenu(u64, Id, Contenu),
-    PreuveDemandee(Id, [u8; 32]),
-    Preuve(Verdict),
 }
 
 /// Rangement en cours.
@@ -287,10 +283,6 @@ struct Discussion {
     en_cours: Option<(u64, u64)>,
     /// Prochain envoi : pas avant cette heure.
     attente: u64,
-    /// Ma demande de preuve en cours.
-    ma_preuve: Option<(Id, Defi, Reconnue)>,
-    /// Sa demande de preuve, et jusqu'à quand y répondre.
-    sa_preuve: Option<(Id, u64)>,
 }
 
 pub struct Discussions {
@@ -324,6 +316,16 @@ fn minuteur_de(l: &Ligne) -> u8 {
     } else {
         SEPT_JOURS
     }
+}
+
+/// Demande de preuve encore sans réponse, de moi ou de l'autre.
+fn attend_preuve(l: &Ligne, moi: bool) -> bool {
+    let attend = match l.corps {
+        Corps::PreuvePosee { verdict, .. } => verdict.is_none(),
+        Corps::PreuveRecue { repondue, .. } => !repondue,
+        _ => false,
+    };
+    attend && l.moi == moi && !matches!(l.etat, Etat::Echec | Etat::NonVu)
 }
 
 fn neuf() -> Result<Id, Refus> {
@@ -933,10 +935,12 @@ impl Discussion {
             // Traitée par les conversations.
             MessageConv::Fin => {}
             MessageConv::PreuveDemande { nonce } => {
-                let fin = e.heure_ms.min(cx.maintenant).saturating_add(DUREE_DEFI_MS);
-                if self.sa_preuve.is_none() && cx.maintenant <= fin {
-                    self.sa_preuve = Some((e.id, fin));
-                    self.apres.push(Apres::PreuveDemandee(e.id, nonce));
+                if !self.fil.lignes.values().any(|l| attend_preuve(l, false)) {
+                    let corps = Corps::PreuveRecue {
+                        nonce,
+                        repondue: false,
+                    };
+                    self.arrivee(cx, e.id, e.heure_ms, corps, UN_JOUR);
                 }
             }
             MessageConv::PreuveReponse {
@@ -945,13 +949,24 @@ impl Discussion {
                 par_telephone,
                 par_visage,
             } => {
-                if let Some((_, defi, r)) = self.ma_preuve.take_if(|(id, ..)| *id == cible) {
-                    let reponse = Reponse {
+                if self
+                    .fil
+                    .ligne(&cible)
+                    .is_some_and(|l| attend_preuve(l, true))
+                    && let Some(l) = self.fil.changer(&cible)
+                    && let Corps::PreuvePosee { defi, verdict } = &mut l.corps
+                {
+                    let v = defi.juger(&Reponse {
                         telephone,
                         par_telephone,
                         par_visage,
-                    };
-                    self.jugee(defi.juger(&r, &reponse, cx.maintenant));
+                    });
+                    *verdict = Some(v);
+                    l.non_lu = true;
+                    if !v.garde_la_coche() {
+                        self.fil.suspect = true;
+                        self.fil.tete_touchee = true;
+                    }
                 }
             }
             MessageConv::Capture => {
@@ -964,25 +979,29 @@ impl Discussion {
         }
     }
 
-    fn demander_preuve(&mut self, cx: &Cx, moi: Ik, autre: Ik, r: Reconnue) -> Result<(), Refus> {
-        if self.ma_preuve.is_some() {
+    fn demander_preuve(&mut self, cx: &Cx, moi: Ik, r: Reconnue) -> Result<Id, Refus> {
+        if self.fil.lignes.values().any(|l| attend_preuve(l, true)) {
             return Err(Refus::Interdit);
         }
+        if self.fil.sortie.len() >= SORTIE_MAX {
+            return Err(Refus::Pleine);
+        }
         let id = neuf()?;
-        let defi = Defi::neuf(moi, autre, cx.maintenant).ok_or(Refus::Moteur(Error::MlsInterne))?;
-        let m = MessageConv::PreuveDemande {
-            nonce: *defi.nonce(),
+        let defi = Defi::neuf(moi, r).ok_or(Refus::Moteur(Error::MlsInterne))?;
+        let nonce = *defi.nonce();
+        let donnees = enveloppe_conv(cx, id, MessageConv::PreuveDemande { nonce })?;
+        let corps = Corps::PreuvePosee {
+            defi: Box::new(defi),
+            verdict: None,
         };
-        let donnees = enveloppe_conv(cx, id, m)?;
-        self.fil.sortir(None, ecrire(donnees, SEPT_JOURS));
-        self.ma_preuve = Some((id, defi, r));
-        Ok(())
+        self.envoyer(cx, id, corps, donnees, UN_JOUR);
+        Ok(id)
     }
 
     fn prouver(&mut self, cx: &Cx, id: Id, r: Reponse) -> Result<(), Refus> {
-        self.sa_preuve
-            .take_if(|(i, _)| *i == id)
-            .ok_or(Refus::Absent)?;
+        if !attend_preuve(self.ligne(&id)?, false) {
+            return Err(Refus::Interdit);
+        }
         let Reponse {
             telephone,
             par_telephone,
@@ -995,15 +1014,12 @@ impl Discussion {
             par_visage,
         };
         self.fil.sortir(None, geste(cx, m)?);
-        Ok(())
-    }
-
-    fn jugee(&mut self, v: Verdict) {
-        if !v.garde_la_coche() {
-            self.fil.suspect = true;
-            self.fil.tete_touchee = true;
+        if let Some(l) = self.fil.changer(&id)
+            && let Corps::PreuveRecue { repondue, .. } = &mut l.corps
+        {
+            *repondue = true;
         }
-        self.apres.push(Apres::Preuve(v));
+        Ok(())
     }
 
     // ------------------------------------------------------------ temps
@@ -1012,10 +1028,6 @@ impl Discussion {
     fn echoir(&mut self, cx: &Cx) {
         let t = cx.maintenant;
         let maintenant_ms = cx.t;
-        if self.ma_preuve.take_if(|(_, d, _)| d.fin() <= t).is_some() {
-            self.jugee(Verdict::SansPreuve);
-        }
-        self.sa_preuve.take_if(|(_, fin)| *fin < t);
         let lu = |l: &Ligne| {
             matches!(&l.corps, Corps::Protege { lecture, .. }
                 if lecture.reste_ms(maintenant_ms) == Some(0))
@@ -1086,7 +1098,6 @@ impl Discussion {
             .values()
             .map(ligne)
             .chain(epingles.into_iter().flatten().map(|(_, fin)| monotone(fin)))
-            .chain(self.ma_preuve.iter().map(|(_, d, _)| monotone(d.fin())))
             .chain(self.refaire.filter(|a| *a > cx.t))
             .chain((attente && self.attente > cx.t).then_some(self.attente))
             .min()
@@ -1251,7 +1262,11 @@ impl Discussions {
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                let r = d.demander_preuve(cx, moi, ik, reconnue).map(|()| None);
+                let r = if reconnue.ik == ik {
+                    d.demander_preuve(cx, moi, reconnue).map(Some)
+                } else {
+                    Err(Refus::Interdit)
+                };
                 d.apres.push(Apres::Reponse(demande, r));
             }
             Evenement::Prouver {
@@ -1328,8 +1343,6 @@ impl Discussions {
         let absent = Err(Refus::Absent);
         out.push(match a {
             Apres::Remis(remise) => Action::Remis { remise },
-            Apres::PreuveDemandee(id, nonce) => Action::PreuveDemandee { ik, id, nonce },
-            Apres::Preuve(verdict) => Action::Preuve { ik, verdict },
             Apres::Reponse(demande, r) => Action::Reponse {
                 demande,
                 resultat: if d.is_some() { r } else { absent },
@@ -1536,6 +1549,8 @@ impl Discussions {
                 Corps::Piece(p) => &p.nom,
                 Corps::Protege { .. }
                 | Corps::Enregistree { .. }
+                | Corps::PreuvePosee { .. }
+                | Corps::PreuveRecue { .. }
                 | Corps::Capture
                 | Corps::Vide => return false,
             };

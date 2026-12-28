@@ -926,6 +926,6 @@ cargo test -p shhdrop-messagerie --test app                                     
 
 `src/preuve.rs` (DEC D42-197) : la personne telle que je l'ai reconnue (compte, clé de son téléphone, clé de son visage, P-256
 dans la puce), une demande à usage unique, et le jugement de la réponse : confirmée, autre téléphone, visage changé, sans
-preuve. `src/discussions.rs` porte la demande et la réponse (`DemanderPreuve`, `Prouver`) : une demande à la fois, 5 min, gardée en
-mémoire seulement ; un refus n'envoie rien ; autre téléphone ou visage changé : la coche tombe. Reste : ranger les clés de la personne avec le
-contact, et les clés de la puce côté apps. Tests : `tests/preuve.rs` (16 cas), `tests/discussions.rs` (5).
+preuve. `src/discussions.rs` porte la demande et la réponse (`DemanderPreuve`, `Prouver`) : une ligne du fil avec ses coches, une sans
+réponse à la fois, valable tant qu'elle existe ; un refus n'envoie rien, l'app n'en conclut rien ; autre téléphone ou visage changé : la coche tombe. Reste : ranger les clés de la personne avec le
+contact, et les clés de la puce côté apps. Tests : `tests/preuve.rs` (13 cas), `tests/discussions.rs` (5).
