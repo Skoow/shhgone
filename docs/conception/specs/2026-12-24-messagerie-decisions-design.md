@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-197.
+Numéros : D42-123 à D42-198.
 
 ## 1. Aspect
 
@@ -821,10 +821,19 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     ou qu'un de ses messages protégés soit ouvert : le message reste fermé, le bouclier part, et la discussion dit « Un visage ou une empreinte a été ajouté sur son téléphone ».
     L'app ne publie donc jamais une nouvelle clé de visage d'elle-même. Annule « ou à la prochaine ouverture de l'app » de D42-193.
   - **Face ID est celui du téléphone** : l'app reçoit oui ou non, jamais le visage.
-  - **Garder 20 à 30 points du visage : déconseillé** (idée du propriétaire, à confirmer). Apple et Google ne donnent pas ceux de Face ID ; il faudrait
+  - **Garder 20 à 30 points du visage : abandonné** (propriétaire, 28 décembre). Apple et Google ne donnent pas ceux de Face ID ; il faudrait
     faire notre propre mesure, donc garder une donnée biométrique (RGPD, article 9), avec son consentement et ses risques de fuite. Une app
     modifiée renverrait des points copiés : rien de plus que la clé de la puce, qui prouve déjà « ce téléphone, ce visage enregistré ».
-  - Reste vrai : visage d'un proche enregistré **avant** la confirmation, vrai jumeau, personne forcée. Contre eux, la question.
+  - Accepté tel quel (propriétaire, 28 décembre) : visage d'un proche enregistré **avant** la confirmation, vrai jumeau. Reste aussi : personne forcée.
+- **D42-198, compte officiel, et ce que font les autres** (question du propriétaire, 28 décembre 2026 ; proposé, à valider).
+  Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les
+  entreprises, après contrôle de Meta (faq.whatsapp.com/794517045178057). Snapchat : étoile pour créateurs et personnalités (creators.snap.com).
+  Partout, c'est l'éditeur qui décide ; aucun ne dit « c'est bien ton amie, sur son téléphone » : c'est notre bouclier, deux signes distincts.
+  - Au lancement : sceau pour le seul compte Shhgone (aide), pour qu'on ne puisse pas l'imiter. Autres comptes : plus tard, sur demande, contrôle humain, jamais
+    vendu avec l'abonnement. Contrôler une personne connue oblige à garder un lien entre un nom réel et un compte : à peser avant (registre, avocat).
+  - Le sceau doit être signé par une clé de Shhgone que l'app connaît, pas être une simple case dite par le serveur.
+  - WhatsApp, Signal et iMessage remplacent la comparaison de chiffres par un registre public des clés, contrôlé automatiquement. C'est ce qui fermerait la
+    limite écrite en D42-196 sans rien demander à la personne : à étudier après la sortie.
 - **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible
   pour une personne ou un groupe (« Comme l'app » au départ ; le mode strict passe avant). « J'ai au moins 15 ans et j'accepte les conditions » :
   à la dernière étape, avant « Créer mon compte ». Appel : « Chiffré de bout en bout » en haut, la durée sous le nom.

@@ -24,7 +24,7 @@ site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatr
 repasser pour chaque nouvelle fonction).
 
 **Décisions du 26 décembre** : toutes les questions importantes ont leur réponse, dans
-`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-197). Étude des autres apps :
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-198). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
 **On attend le propriétaire** : le site. Base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
