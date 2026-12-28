@@ -800,8 +800,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-196, signe « confirmé »** (demande du propriétaire, 28 décembre 2026 ; forme validée le même jour ; remplace le nom en vert et le cadre de D42-192 : là où
   ce document dit « en vert », lire « avec le bouclier »). Le nom ne change plus de couleur. Bouclier au coin de la photo, après le nom en appel :
   bleu avec une coche, confirmée ; rouge avec « ! » et « À reconfirmer » à la place de « En ligne », vert perdu ; rien, jamais confirmée. Le vert revient
-  à « En ligne ». La coche ronde après un nom reste réservée aux comptes officiels :
-  le bouclier va donc sur la photo, jamais à côté du nom là où une photo est montrée.
+  à « En ligne ». Il va sur la photo, jamais à côté du nom là où une
+  photo est montrée.
   - L'app conclut seule : la personne ne voit jamais « pirate », « voleur » ou « proche », seulement ce qu'il faut faire.
   - Alerte : plus aucun appel proposé vers le téléphone douteux. Une simple information, fermée par « OK » (« Prévenir » retiré, propriétaire).
     Visage ajouté : ton plus doux, elle a pu l'ajouter elle-même. Pas de réponse : « Poser une question » ou « Fermer ».
@@ -825,13 +825,13 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     faire notre propre mesure, donc garder une donnée biométrique (RGPD, article 9), avec son consentement et ses risques de fuite. Une app
     modifiée renverrait des points copiés : rien de plus que la clé de la puce, qui prouve déjà « ce téléphone, ce visage enregistré ».
   - Accepté tel quel (propriétaire, 28 décembre) : visage d'un proche enregistré **avant** la confirmation, vrai jumeau. Reste aussi : personne forcée.
-- **D42-198, compte officiel, et ce que font les autres** (question du propriétaire, 28 décembre 2026 ; proposé, à valider).
+- **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel
+  pour l'instant**, il faudrait contrôler chaque demande à la main ; seul le bouclier reste. Retire le sceau bleu de D42-183 et du §13.
   Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les
   entreprises, après contrôle de Meta (faq.whatsapp.com/794517045178057). Snapchat : étoile pour créateurs et personnalités (creators.snap.com).
   Partout, c'est l'éditeur qui décide ; aucun ne dit « c'est bien ton amie, sur son téléphone » : c'est notre bouclier, deux signes distincts.
-  - Au lancement : sceau pour le seul compte Shhgone (aide), pour qu'on ne puisse pas l'imiter. Autres comptes : plus tard, sur demande, contrôle humain, jamais
-    vendu avec l'abonnement. Contrôler une personne connue oblige à garder un lien entre un nom réel et un compte : à peser avant (registre, avocat).
-  - Le sceau doit être signé par une clé de Shhgone que l'app connaît, pas être une simple case dite par le serveur.
+  - Sans signe, rien ne distingue un faux « support Shhgone » : le service n'écrit jamais à personne dans l'app, l'aide le dit, et les noms du service restent
+    refusés (D42-183, proposé). Si le signe revient un jour : signé par une clé de Shhgone, jamais vendu, contrôle humain.
   - WhatsApp, Signal et iMessage remplacent la comparaison de chiffres par un registre public des clés, contrôlé automatiquement. C'est ce qui fermerait la
     limite écrite en D42-196 sans rien demander à la personne : à étudier après la sortie.
 - **D42-191, réglages et entrée** (décision du propriétaire, 28 décembre 2026) : notifications réglées pour toute l'app, avec un autre choix possible
