@@ -26,6 +26,7 @@ pub use ecriture::{
 
 use crate::Secret;
 use crate::annuaire::Niveau;
+use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::value::RawValue;
 use shhdrop_core::encoding::{b64u, unb64u};
@@ -339,6 +340,14 @@ impl Liste {
     }
 }
 
+/// Bouclier d'un contact (D42-196, D42-197). Une personne l'a reconnue, ou il est perdu : à
+/// reconfirmer. Jamais effacé en silence.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Bouclier {
+    Reconnue(Reconnue),
+    Perdu,
+}
+
 /// Contact : `pseudo` tel que vu à l'acceptation, `verifie` (en personne : QR scanné ou code de
 /// sécurité comparé), `depuis` (jour du serveur). Les champs inconnus d'une version future sont
 /// gardés tels quels.
@@ -349,6 +358,7 @@ pub struct Contact {
     verifie: bool,
     depuis: u32,
     jetable: bool,
+    bouclier: Option<Bouclier>,
     brut: Option<String>,
 }
 
@@ -360,6 +370,7 @@ impl Contact {
             verifie,
             depuis,
             jetable: false,
+            bouclier: None,
             brut: None,
         }
     }
@@ -371,6 +382,16 @@ impl Contact {
 
     pub fn jetable(&self) -> bool {
         self.jetable
+    }
+
+    /// `None` : jamais confirmé.
+    pub fn bouclier(&self) -> Option<&Bouclier> {
+        self.bouclier.as_ref()
+    }
+
+    pub(crate) fn poser(&mut self, bouclier: Option<Bouclier>) {
+        self.bouclier = bouclier;
+        self.brut = None;
     }
 
     pub fn ik(&self) -> &Ik {
@@ -396,13 +417,27 @@ impl Contact {
             return None;
         }
         let jetable = o.get("jetable");
-        let connus = 4 + usize::from(jetable.is_some());
+        let (telephone, visage) = (o.get("telephone"), o.get("visage"));
+        let perdu = o.get("perdu");
+        let ik = *fixe(o.get("ik")?)?;
+        let bouclier = match (telephone, visage, perdu) {
+            (None, None, None) => None,
+            (Some(t), v, None) => {
+                let visage = v.map(|v| fixe(v).ok_or(())).transpose().ok()?;
+                let r = Reconnue::nouvelle(ik, *fixe(t)?, visage.map(|v| *v))?;
+                Some(Bouclier::Reconnue(r))
+            }
+            (None, None, Some(p)) if booleen(p)? => Some(Bouclier::Perdu),
+            _ => return None,
+        };
+        let connus = 4 + [jetable, telephone, visage, perdu].iter().flatten().count();
         Some(Contact {
-            ik: *fixe(o.get("ik")?)?,
+            ik,
             pseudo: chaine(o.get("pseudo")?)?,
             verifie: booleen(o.get("verifie")?)?,
             depuis: depuis as u32,
             jetable: jetable.map_or(Some(false), |v| booleen(v))?,
+            bouclier,
             brut: (o.len() != connus).then(|| v.get().to_owned()),
         })
     }
@@ -421,11 +456,22 @@ impl Contact {
             ",\"verifie\":false,\"depuis\":"
         });
         j.brut(&self.depuis.to_string());
-        j.brut(if self.jetable {
-            ",\"jetable\":true}"
-        } else {
-            "}"
-        });
+        if self.jetable {
+            j.brut(",\"jetable\":true");
+        }
+        match &self.bouclier {
+            None => {}
+            Some(Bouclier::Perdu) => j.brut(",\"perdu\":true"),
+            Some(Bouclier::Reconnue(r)) => {
+                j.brut(",\"telephone\":");
+                j.hex(&r.telephone);
+                if let Some(v) = &r.visage {
+                    j.brut(",\"visage\":");
+                    j.hex(v);
+                }
+            }
+        }
+        j.brut("}");
     }
 }
 

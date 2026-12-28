@@ -811,11 +811,16 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     glissé sa clé au tout premier contact ; seul le code scanné ensemble le prouve. Une voix ou une question prouve la personne, pas la clé.
 - **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 13 cas
   dans `tests/preuve.rs`. Demande et réponse reliées aux discussions (`preuve_demande`, `preuve_reponse`) : une à la fois, un refus n'envoie rien.
-  Reste : garder les clés avec le contact, clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
+  Clés gardées avec le contact, dans le coffre privé chiffré (`Reconnaitre`, `PerdreBouclier`). Reste : la signature du téléphone à chaque reconnexion, clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
   - Deux clés P-256 par installation, créées dans la puce, jamais sorties : téléphone et visage. Mes contacts retiennent leurs parties publiques le jour où ils
     me confirment. P-256 : la seule courbe de ces puces ; `p256` 0.14.0 de RustCrypto, déjà présent par OpenMLS.
   - **À chaque reconnexion**, le téléphone signe avec sa clé. Même téléphone : bouclier gardé, « Se déconnecter » ne l'efface pas. App supprimée puis
     réinstallée, téléphone remis à zéro : clé perdue, à reconfirmer, pareil sur iPhone et Android.
+  - **Dans le coffre** (28 décembre) : trois états, jamais confirmée, reconnue (clés du téléphone et du visage), perdu. La perte se voit tout de suite, même
+    hors ligne, et s'écrit au coffre à l'ouverture suivante s'il était injoignable. Discussion refaite avec le même compte : bouclier perdu, jamais effacé en
+    silence. Reconnue de nouveau : les demandes d'avant s'en vont, elles jugeaient l'ancien téléphone. Limites : tant que le coffre n'est pas écrit, mes autres
+    appareils montrent encore l'ancien bouclier ; tant que la signature à la reconnexion n'est pas codée, une conversation remplacée par un nouveau téléphone
+    n'est repérée qu'à la demande suivante (**bloquant avant la sortie**).
   - **Restauration sur un autre téléphone** : la sauvegarde peut ramener l'entrée du trousseau, jamais une clé utilisable. L'app ne se fie donc pas à sa
     présence, elle exige une signature. À prouver avec deux vrais iPhone, câble et iCloud, et deux Android.
   - **Jailbreak ou root** : la clé ne se copie pas vers un autre téléphone. Sur ce téléphone même, un espion peut se servir de la clé du téléphone, et lire ce qui
@@ -838,7 +843,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     écrite n'a pas de délai : il faut le temps de taper. « Vu » coupé : montré quand même pour cette demande, et elle seule
     (décision du propriétaire), à dire dans le réglage. Un voleur qui n'ouvre pas la discussion ne fait pas tomber le bouclier.
   - **Coches entières** (demande du propriétaire, 28 décembre), dans toute l'app : chaque coche est complète, l'une à côté de l'autre, et non plus un
-    trait derrière la première ; à trois, un dégradé du bleu au vert.
+    trait derrière la première ; à trois, un dégradé du bleu au vert (validé par le propriétaire).
   - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
     y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; une app modifiée peut taire « Vu ».
 - **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel

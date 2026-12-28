@@ -10,11 +10,12 @@ use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{
-    self, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
+    self, Bouclier, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
+use shhdrop_messagerie::preuve;
 use shhdrop_messagerie::profil::{self, Changement};
 use shhdrop_salon::{Contenu, Genre, Graine, Message};
 use std::collections::{BTreeMap, VecDeque};
@@ -83,6 +84,8 @@ struct Tel {
     demande: u64,
     /// Lectures du coffre de profil ratées (hors ligne).
     profil_coupe: bool,
+    /// Écritures du coffre privé ratées (hors ligne).
+    prive_coupe: bool,
     /// Écritures de l'enregistrement de l'appareil gardées sans réponse.
     tenir_etat: bool,
     /// Un autre exemplaire de l'app a écrit les enregistrements.
@@ -166,6 +169,7 @@ impl Tel {
             journal: Vec::new(),
             demande: 0,
             profil_coupe: false,
+            prive_coupe: false,
             tenir_etat: false,
             conflit: false,
             etats_tenus: Vec::new(),
@@ -390,7 +394,10 @@ impl Tel {
             }) => {
                 self.journal.push("privé écrit".into());
                 Prive::de_json(&json).expect("coffre écrit illisible");
-                let resultat = Self::sceller(&mut self.prive, si_version, version, &json);
+                let resultat = match self.prive_coupe {
+                    true => coffres::Ecrit::Echec(coffres::Echec::Autre),
+                    false => Self::sceller(&mut self.prive, si_version, version, &json),
+                };
                 E::CoffreEcrit { requete, resultat }
             }
             C::Coffre(K::Retenir { rangement, version }) => {
@@ -529,7 +536,7 @@ impl Tel {
                 self.contenus.push(contenu);
                 return None;
             }
-            D::Suspect { ik } => E::SuspectNote { ik },
+            D::Suspect { .. } => panic!("bouclier tenu par la machine"),
             D::Remis { .. } | D::Ecrire { .. } | D::Oublier { .. } | D::Reveiller { .. } => {
                 panic!("action de la machine rendue à l'app")
             }
@@ -1008,8 +1015,9 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     assert_eq!(m.tels[B].recus(&ika), ["bonjour Bob"]);
     assert_eq!(m.tels[A].recus(&ikb), ["bonjour Alice"]);
     assert!(!m.trames().is_empty());
+    // Pas « bob » : trois octets tombent parfois par hasard dans du chiffré.
     for t in m.trames() {
-        assert!(!contient(t, b"bonjour") && !contient(t, b"alice") && !contient(t, b"bob"));
+        assert!(!contient(t, b"bonjour") && !contient(t, b"alice"));
     }
 
     // Appel : B appelle, A sonne ; rien d'un appel n'est gardé par le serveur.
@@ -1870,4 +1878,71 @@ fn identite_ajoutee_un_seul_appel_adresse_ip_toujours_masquee() {
     m.appels(A, appeler(demande, bob));
     assert_eq!(m.tels[A].appeles.pop(), Some(Err(appels::Erreur::Ferme)));
     assert_eq!(m.appeler(A, B), Ok(()));
+}
+
+/// Clé publique d'une puce, tirée d'une graine.
+fn puce(graine: u8) -> preuve::ClePub {
+    let c = p256::ecdsa::SigningKey::from_slice(&[graine; 32]).unwrap();
+    let p = c.verifying_key().to_sec1_point(false);
+    p.as_bytes().try_into().unwrap()
+}
+
+/// D42-197 : deux demandes vues sans réponse. Le bouclier tombe à l'écran même si le coffre est
+/// injoignable ; il y est écrit à l'ouverture suivante. Reconnue de nouveau, il revient, et les
+/// demandes d'avant ne le font plus tomber.
+#[test]
+fn bouclier_perdu_a_l_ecran_puis_au_coffre_puis_reconfirme() {
+    let mut m = Monde::contacts_faits();
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    let reconnue = preuve::Reconnue::nouvelle(ikb, puce(10), Some(puce(20))).unwrap();
+    let reconnaitre = |m: &mut Monde| {
+        let reconnue = reconnue.clone();
+        let r = m.fin(A, |demande| contacts::Evenement::Reconnaitre {
+            demande,
+            reconnue,
+        });
+        assert_eq!(r, Ok(()));
+    };
+    let etats = |m: &Monde| {
+        let ecran = m.tels[A].m.bouclier(None, &ikb).cloned();
+        let l = m.tels[A].prive().premiere.contacts;
+        (ecran, l[0].bouclier().cloned())
+    };
+    let manquer = |m: &mut Monde| {
+        let demande = m.numero(A);
+        let e = discussions::Evenement::DemanderPreuve {
+            demande,
+            ik: ikb,
+            moi: ika,
+            reconnue: reconnue.clone(),
+        };
+        m.ev(A, Evenement::Discussions(e));
+        let id = m.tels[A].dits.remove(&demande).unwrap().unwrap().unwrap();
+        let ids = vec![id];
+        let vus = discussions::Evenement::Vus { ik: ika, ids };
+        m.ev(B, Evenement::Discussions(vus));
+        m.avancer(preuve::ATTENTE_PREUVE_MS);
+    };
+    let (posee, perdu) = (
+        Some(Bouclier::Reconnue(reconnue.clone())),
+        Some(Bouclier::Perdu),
+    );
+    assert_eq!(etats(&m), (None, None));
+    reconnaitre(&mut m);
+    manquer(&mut m);
+    assert_eq!(etats(&m), (posee.clone(), posee.clone()));
+    m.tels[A].prive_coupe = true;
+    manquer(&mut m);
+    assert_eq!(etats(&m), (perdu.clone(), posee.clone()));
+
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    assert_eq!(etats(&m), (perdu.clone(), perdu));
+
+    reconnaitre(&mut m);
+    manquer(&mut m);
+    reconnaitre(&mut m);
+    manquer(&mut m);
+    assert_eq!(etats(&m), (posee.clone(), posee));
 }

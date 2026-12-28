@@ -38,6 +38,10 @@ impl Reconnue {
         })
     }
 
+    pub fn ik(&self) -> &[u8; 32] {
+        &self.ik
+    }
+
     /// À chaque reconnexion : la coche ne reste que pour le même compte sur le même téléphone. L'appelant
     /// a vérifié que `telephone` signe.
     pub fn meme_telephone(&self, ik: &[u8; 32], telephone: &ClePub) -> bool {

@@ -28,7 +28,7 @@
 //! machine.
 use crate::annuaire::Niveau;
 use crate::appels::{self, Appels, Qui, Vue};
-use crate::coffres::{self, Coffre, ErreurEcriture, IdIdentite, Prive, Profil};
+use crate::coffres::{self, Bouclier, Coffre, ErreurEcriture, IdIdentite, Prive, Profil};
 use crate::contacts::{self, Contacts};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
@@ -44,6 +44,8 @@ const TETE: u64 = 1 << 62;
 const OUVERTURE: u64 = TETE | 1 << 61;
 /// Envois des discussions demandés aux conversations.
 const FIL: u64 = TETE | 1 << 60;
+/// Bouclier perdu, à écrire au coffre.
+const BOUCLIER: u64 = TETE | 1 << 58;
 /// Photo d'une identité partie, retirée du profil.
 const PHOTO: u64 = TETE | 1 << 59;
 
@@ -167,6 +169,8 @@ pub struct App {
     /// Enregistrements des discussions, jusqu'à leur ouverture.
     gardees: BTreeMap<Soi, Vec<discussions::Enregistrement>>,
     discussions: BTreeMap<Soi, Discussions>,
+    /// Boucliers posés ou perdus, en cours d'écriture au coffre.
+    boucliers: BTreeMap<u64, Qui>,
     /// Ouverture en cours.
     ouverture: Option<u64>,
     /// Échéances des contacts (plusieurs), des conversations, des appels, des discussions ; celle
@@ -196,6 +200,7 @@ impl App {
             compte: o.compte,
             gardees: BTreeMap::from([(None, o.discussions)]),
             discussions: BTreeMap::new(),
+            boucliers: BTreeMap::new(),
             ouverture: None,
             reveils: BTreeSet::new(),
             reveils_conv: BTreeMap::new(),
@@ -231,6 +236,14 @@ impl App {
         self.discussions.get(&Some(id))
     }
 
+    /// Bouclier à montrer : perdu dès qu'une preuve échoue, avant même que le coffre soit écrit.
+    pub fn bouclier(&self, identite: Soi, ik: &Ik) -> Option<&Bouclier> {
+        let l = &self.contacts()?.prive()?.jeu(identite)?.contacts;
+        let b = l.iter().find(|c| c.ik() == ik)?.bouclier()?;
+        let suspect = (self.discussions.get(&identite)).is_some_and(|d| d.suspect(ik));
+        Some(if suspect { &Bouclier::Perdu } else { b })
+    }
+
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         use contacts::Evenement as C;
         use conversations::Evenement as V;
@@ -258,6 +271,10 @@ impl App {
                             ik: *ik,
                         };
                         self.aux_appels(cx, appels::Evenement::Oublier { qui }, &mut out);
+                    }
+                    if let C::Reconnaitre { demande, reconnue } = &e {
+                        let (identite, ik) = (soi, *reconnue.ik());
+                        self.boucliers.insert(*demande, Qui { identite, ik });
                     }
                     self.aux_contacts(cx, soi, e, &mut out);
                 }
@@ -517,6 +534,23 @@ impl App {
                 Ok(()) => self.inscrit(cx, out),
                 Err(e) => self.ouverte(Err(Erreur::Contacts(e)), out),
             },
+            C::CoffreModifie { demande, resultat } if self.boucliers.contains_key(&demande) => {
+                use discussions::Evenement as D;
+                let perdu = demande & BOUCLIER == BOUCLIER;
+                if let (Some(Qui { identite, ik }), Ok(())) =
+                    (self.boucliers.remove(&demande), &resultat)
+                {
+                    let e = if perdu {
+                        D::SuspectNote { ik }
+                    } else {
+                        D::Reconfirmee { ik }
+                    };
+                    self.aux_discussions(cx, identite, e, out);
+                }
+                if !perdu {
+                    out.push(Action::Contacts(C::CoffreModifie { demande, resultat }));
+                }
+            }
             C::Conversations(V::Reveiller { a }) => {
                 self.reveils_conv.insert(soi, a);
             }
@@ -610,7 +644,13 @@ impl App {
         use discussions::Evenement as D;
         let permis = !matches!(
             e,
-            D::Recu { .. } | D::Donne { .. } | D::Heure | D::ArrierePlan | D::Oublier { .. }
+            D::Recu { .. }
+                | D::Donne { .. }
+                | D::Heure
+                | D::ArrierePlan
+                | D::Oublier { .. }
+                | D::SuspectNote { .. }
+                | D::Reconfirmee { .. }
         );
         if permis {
             self.aux_discussions(cx, soi, e, out);
@@ -667,6 +707,14 @@ impl App {
                 },
                 D::Reveiller { a } => {
                     self.reveils_fil.insert(soi, a);
+                    continue;
+                }
+                D::Suspect { ik } => {
+                    let n = self.boucliers.last_key_value().map_or(0, |(n, _)| n + 1);
+                    let demande = BOUCLIER | n;
+                    self.boucliers.insert(demande, Qui { identite: soi, ik });
+                    let e = contacts::Evenement::PerdreBouclier { demande, ik };
+                    self.aux_contacts(cx, soi, e, out);
                     continue;
                 }
                 a => {

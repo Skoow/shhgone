@@ -6,11 +6,14 @@ use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Corps, Niveau};
-use shhdrop_messagerie::coffres::{self, Bloque, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive};
+use shhdrop_messagerie::coffres::{
+    self, Bloque, Bouclier, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive,
+};
 use shhdrop_messagerie::contacts::{
     Action, Contacts, DemandeRecue, Erreur, Evenement, Ouverture, Resultat,
 };
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::preuve::{self, Reconnue};
 use shhdrop_messagerie::{Decision, Ik, Issue, Secret};
 use shhdrop_salon::{
     CleIdentite, Demande, IdentiteCompte, Trousseau, boite_demandes, lire_certificat,
@@ -5536,4 +5539,72 @@ fn discussion_d_une_identite_en_ligne_pas_a_jour_la_demande_attend() {
     };
     a.envoyer(de(id, Evenement::Conversations(e)));
     assert_eq!(a.demander(&mut srv, &f, "x"), Err(Erreur::Reseau));
+}
+
+/// Clé publique d'une puce, tirée d'une graine.
+fn puce(graine: u8) -> preuve::ClePub {
+    let c = p256::ecdsa::SigningKey::from_slice(&[graine; 32]).unwrap();
+    let p = c.verifying_key().to_sec1_point(false);
+    p.as_bytes().try_into().unwrap()
+}
+
+fn reconnaitre(srv: &mut Serveur, b: &mut App, ik: Ik) -> Result<(), Erreur> {
+    b.demande += 1;
+    let demande = b.demande;
+    let reconnue = Reconnue::nouvelle(ik, puce(10), Some(puce(20))).unwrap();
+    b.modifier(srv, Evenement::Reconnaitre { demande, reconnue })
+}
+
+fn perdre(srv: &mut Serveur, b: &mut App, ik: Ik) -> Result<(), Erreur> {
+    b.demande += 1;
+    let demande = b.demande;
+    b.modifier(srv, Evenement::PerdreBouclier { demande, ik })
+}
+
+fn bouclier(b: &App, ik: &Ik) -> Option<Bouclier> {
+    let l = b.coffre().premiere.contacts;
+    l.iter().find(|c| c.ik() == ik)?.bouclier().cloned()
+}
+
+/// D42-197 : posé par la personne qui reconnaît, perdu, puis reconfirmé.
+#[test]
+fn bouclier_pose_perdu_reconfirme() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    assert_eq!(
+        reconnaitre(&mut srv, &mut b, a.ik()),
+        Err(REFUSEE),
+        "pas un contact"
+    );
+    lier(&mut srv, &mut a, &mut b);
+    assert_eq!(perdre(&mut srv, &mut b, a.ik()), Ok(()));
+    assert_eq!(
+        bouclier(&b, &a.ik()),
+        None,
+        "jamais confirmée : rien à perdre"
+    );
+    assert_eq!(reconnaitre(&mut srv, &mut b, a.ik()), Ok(()));
+    let posee = bouclier(&b, &a.ik());
+    assert!(matches!(posee, Some(Bouclier::Reconnue(_))));
+    assert_eq!(perdre(&mut srv, &mut b, a.ik()), Ok(()));
+    assert_eq!(bouclier(&b, &a.ik()), Some(Bouclier::Perdu));
+    assert_eq!(reconnaitre(&mut srv, &mut b, a.ik()), Ok(()));
+    assert_eq!(bouclier(&b, &a.ik()), posee);
+}
+
+/// Conversation refaite avec le même compte, peut-être depuis un autre téléphone : à reconfirmer,
+/// jamais effacé en silence.
+#[test]
+fn bouclier_perdu_quand_la_conversation_est_refaite() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    assert_eq!(reconnaitre(&mut srv, &mut b, a.ik()), Ok(()));
+    let mut b = b.second(&mut srv);
+    let mut a = a.second(&mut srv);
+    let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    assert_eq!(bouclier(&b, &a.ik()), Some(Bouclier::Perdu));
 }

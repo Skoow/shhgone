@@ -171,6 +171,9 @@ pub enum Evenement {
     EpinglerDiscussion { demande: u64, ik: Ik, pose: bool },
     /// La coche du contact est tombée, c'est écrit (réponse à [`Action::Suspect`]).
     SuspectNote { ik: Ik },
+    /// Une personne vient de reconnaître le contact : mes demandes d'avant, qui jugeaient l'ancien
+    /// téléphone, s'en vont.
+    Reconfirmee { ik: Ik },
     /// « C'est bien toi ? » : une ligne du fil ([`Corps::PreuvePosee`]), avec les coches d'un message ;
     /// une sans réponse à la fois. `moi` : mon `IK`.
     DemanderPreuve {
@@ -318,6 +321,12 @@ fn minuteur_de(l: &Ligne) -> u8 {
     } else {
         SEPT_JOURS
     }
+}
+
+/// Ma demande peut encore être jugée : sans réponse, ou marquée « sans réponse » trop tôt.
+fn preuve_reste(l: &Ligne) -> bool {
+    let tard = Some(Verdict::SansReponse);
+    preuve_attendue(l) || matches!(l.corps, Corps::PreuvePosee { verdict, .. } if verdict == tard)
 }
 
 /// Ma demande de preuve attend encore.
@@ -959,12 +968,7 @@ impl Discussion {
                 par_telephone,
                 par_visage,
             } => {
-                let attend = |l: &Ligne| {
-                    let tard = Some(Verdict::SansReponse);
-                    preuve_attendue(l)
-                        || matches!(l.corps, Corps::PreuvePosee { verdict, .. } if verdict == tard)
-                };
-                if self.fil.ligne(&cible).is_some_and(attend)
+                if self.fil.ligne(&cible).is_some_and(preuve_reste)
                     && let Some(l) = self.fil.changer(&cible)
                     && let Corps::PreuvePosee { defi, verdict, .. } = &mut l.corps
                 {
@@ -989,6 +993,12 @@ impl Discussion {
                 }
             }
         }
+    }
+
+    fn suspect_note(&mut self) {
+        self.fil.suspect = false;
+        self.suspect_dit = false;
+        self.fil.tete_touchee = true;
     }
 
     fn demander_preuve(&mut self, cx: &Cx, moi: Ik, r: Reconnue) -> Result<Id, Refus> {
@@ -1308,9 +1318,16 @@ impl Discussions {
             }
             Evenement::SuspectNote { ik } => {
                 if let Some(d) = self.discussions.get_mut(&ik) {
-                    d.fil.suspect = false;
-                    d.suspect_dit = false;
-                    d.fil.tete_touchee = true;
+                    d.suspect_note();
+                }
+            }
+            Evenement::Reconfirmee { ik } => {
+                if let Some(d) = self.discussions.get_mut(&ik) {
+                    d.suspect_note();
+                    let l = d.fil.lignes.values().filter(|l| preuve_reste(l));
+                    for id in l.map(|l| l.id).collect::<Vec<_>>() {
+                        d.retirer(&id);
+                    }
                 }
             }
             Evenement::DemanderPreuve {
@@ -1572,6 +1589,11 @@ impl Discussions {
     }
 
     /// Messages de la discussion, du plus ancien au plus récent.
+    /// Bouclier tombé, pas encore écrit au coffre.
+    pub fn suspect(&self, ik: &Ik) -> bool {
+        self.discussions.get(ik).is_some_and(|d| d.fil.suspect)
+    }
+
     pub fn fil<'a>(&'a self, ik: &Ik) -> impl DoubleEndedIterator<Item = &'a Ligne> + use<'a> {
         let d = self.discussions.get(ik).into_iter();
         d.flat_map(|d| d.fil.lignes.values())

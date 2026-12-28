@@ -1636,6 +1636,19 @@ fn vu_coupe_montre_quand_meme_pour_la_preuve() {
     }
 }
 
+/// Reconnue de nouveau : une demande d'avant, faite à l'ancien téléphone, ne juge plus le nouveau.
+#[test]
+fn reconfirmee_les_demandes_d_avant_ne_comptent_plus() {
+    let mut m = Monde::nouveau();
+    let vue = manquer(&mut m);
+    let ouverte = demander_preuve(&mut m).unwrap().unwrap();
+    m.ev(A, Evenement::Reconfirmee { ik: ik(B) });
+    assert!(m.ligne(A, &vue).is_none() && m.ligne(A, &ouverte).is_none());
+    let _ = repondre(&mut m, ouverte, 11, Some(21));
+    manquer(&mut m);
+    assert_eq!(m.tels[A].suspects, 0);
+}
+
 #[test]
 fn preuves_hostiles_sans_effet() {
     let mut m = Monde::nouveau();

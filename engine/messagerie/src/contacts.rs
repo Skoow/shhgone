@@ -31,11 +31,12 @@
 //! boîte. Rien n'est journalisé.
 use crate::annuaire::{self, Fiche, Niveau, Reponse as ReponseHttp, Requete, Sorte};
 use crate::coffres::{
-    self, Ajoutee, Bloque, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus, Jeu, Lu,
-    Prive,
+    self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus,
+    Jeu, Lu, Prive,
 };
 use crate::conversations::{self, Adieu, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
+use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
 use shhdrop_core::compte::contient_cle_recup;
@@ -184,6 +185,8 @@ enum Ecriture {
     Creation(Box<Ajoutee>),
     /// L'identité est retirée : création refusée par le serveur, ou départ.
     Retrait,
+    /// `reconnue` : bouclier posé ; `None` : perdu.
+    Bouclier { ik: Ik, reconnue: Option<Reconnue> },
 }
 
 struct Neuf {
@@ -225,8 +228,14 @@ fn oublier(j: &mut Jeu, ik: &Ik) {
     j.refuses.retain(|i| i != ik);
 }
 
-/// Contact à la place de celui de même `ik` ; il n'est plus refusé.
-fn poser_contact(j: &mut Jeu, c: Contact) {
+/// Contact à la place de celui de même `ik` ; il n'est plus refusé. Autre conversation, peut-être
+/// un autre téléphone : son bouclier est à reconfirmer (D42-197).
+fn poser_contact(j: &mut Jeu, mut c: Contact, s_conv: &Zeroizing<[u8; 32]>) {
+    let meme = (j.conversations.iter()).any(|x| x.ik == *c.ik() && x.s_conv == *s_conv);
+    let avant = j.contacts.iter().find(|x| x.ik() == c.ik());
+    if let Some(b) = avant.and_then(Contact::bouclier) {
+        c.poser(Some(if meme { b.clone() } else { Bouclier::Perdu }));
+    }
     oublier(j, c.ik());
     j.contacts.push(c);
 }
@@ -324,7 +333,7 @@ impl Ecriture {
                 qr,
             } => {
                 let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis);
-                poser_contact(j, c.marquer(*jetable));
+                poser_contact(j, c.marquer(*jetable), s_conv);
                 poser_conversation(j, *ik, s_conv);
                 if qr.is_some() {
                     j.qr = qr.clone();
@@ -332,6 +341,16 @@ impl Ecriture {
                 j.bloque_par.retain(|i| i != ik);
                 // Sa demande acceptée : il nous écrit de nouveau.
                 p.interdits.retain(|i| i != ik);
+            }
+            Ecriture::Bouclier { ik, reconnue } => {
+                let Some(c) = j.contacts.iter_mut().find(|c| c.ik() == ik) else {
+                    return false;
+                };
+                match reconnue {
+                    Some(r) => c.poser(Some(Bouclier::Reconnue(r.clone()))),
+                    None if c.bouclier().is_some() => c.poser(Some(Bouclier::Perdu)),
+                    None => {}
+                }
             }
             Ecriture::Refus { ik } => ajouter(&mut j.refuses, *ik),
             Ecriture::Blocage { ik, pseudo, depuis } => {
@@ -352,7 +371,7 @@ impl Ecriture {
                         s_conv,
                     } => {
                         let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *jour);
-                        poser_contact(j, c.marquer(*jetable));
+                        poser_contact(j, c.marquer(*jetable), s_conv);
                         poser_conversation(j, *ik, s_conv);
                         j.bloque_par.retain(|i| i != ik);
                     }
@@ -492,6 +511,12 @@ pub enum Evenement {
     /// Coches « Vu » coupées ou rallumées, dans les deux sens (D42-168). Fin :
     /// [`Action::CoffreModifie`].
     MasquerVu { demande: u64, oui: bool },
+    /// Une personne reconnaît ce contact : bouclier posé, avec les clés de son téléphone et de son
+    /// visage (D42-197). Pas un contact : `Coffre(Refusee)`. Fin : [`Action::CoffreModifie`].
+    Reconnaitre { demande: u64, reconnue: Reconnue },
+    /// Bouclier perdu, à reconfirmer ; sans effet sur un contact jamais confirmé. Fin :
+    /// [`Action::CoffreModifie`].
+    PerdreBouclier { demande: u64, ik: Ik },
     /// Réponse à [`Action::Appareil`].
     AppareilRange { ecriture: u64, ok: bool },
     /// Réponse à [`Action::Jetons`].
@@ -577,8 +602,8 @@ pub enum Action {
     /// Coffre privé : `Lire` (réponse [`Evenement::CoffreLu`]), `Sceller` ([`Evenement::CoffreEcrit`])
     /// ou `Retenir` ([`Evenement::CoffreRetenu`]) ; jamais `Fait`. Le JSON est SECRET.
     Coffre(coffres::Action),
-    /// Fin d'un [`Evenement::Debloquer`], d'un [`Evenement::Quitter`] ou d'un
-    /// [`Evenement::MasquerVu`].
+    /// Fin d'un [`Evenement::Debloquer`], [`Evenement::Quitter`], [`Evenement::MasquerVu`],
+    /// [`Evenement::Reconnaitre`] ou [`Evenement::PerdreBouclier`].
     CoffreModifie {
         demande: u64,
         resultat: Result<(), Erreur>,
@@ -999,6 +1024,15 @@ impl Contacts {
             }
             Evenement::MasquerVu { demande, oui } => {
                 self.modifier(id, demande, Ecriture::VuMasque(oui), out)
+            }
+            Evenement::Reconnaitre { demande, reconnue } => {
+                let ik = *reconnue.ik();
+                let reconnue = Some(reconnue);
+                self.modifier(id, demande, Ecriture::Bouclier { ik, reconnue }, out)
+            }
+            Evenement::PerdreBouclier { demande, ik } => {
+                let reconnue = None;
+                self.modifier(id, demande, Ecriture::Bouclier { ik, reconnue }, out)
             }
             Evenement::HorsLigne { demande, id, oui } => {
                 self.modifier(Some(id), demande, Ecriture::HorsLigne(oui), out)

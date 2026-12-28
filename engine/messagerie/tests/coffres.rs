@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::coffres::{
-    Ajoutee, Bloque, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste, PhotoAjoutee, Prive,
-    Profil, Sorte, Theme, VERSION_MAX, Verrou, clair, decouper, donnees_authentifiees,
-    json_du_clair, sceller,
+    Ajoutee, Bloque, Bouclier, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste,
+    PhotoAjoutee, Prive, Profil, Sorte, Theme, VERSION_MAX, Verrou, clair, decouper,
+    donnees_authentifiees, json_du_clair, sceller,
 };
+use shhdrop_messagerie::preuve::{self, Reconnue};
 use zeroize::Zeroizing;
 
 const FICHIER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/compte-v3.json");
@@ -1341,5 +1342,56 @@ fn profil_photos_des_identites_ajoutees_quatre_photos_tiennent_au_dela_refuse() 
         json!([{ "id": "01".repeat(8), "photo": "a".repeat(43692) }]),
     ] {
         assert_eq!(lire(mauvais.clone()), Err(Erreur::Illisible), "{mauvais}");
+    }
+}
+
+/// Clé publique d'une puce, tirée d'une graine.
+fn puce(graine: u8) -> preuve::ClePub {
+    let c = p256::ecdsa::SigningKey::from_slice(&[graine; 32]).unwrap();
+    let p = c.verifying_key().to_sec1_point(false);
+    p.as_bytes().try_into().unwrap()
+}
+
+/// D42-197 : téléphone et visage reconnus, ou bouclier perdu, gardés avec le contact ; un ancien
+/// contact n'en a pas.
+#[test]
+fn prive_bouclier_garde_avec_le_contact() {
+    let coffre = |suite: &str| {
+        let c = format!(
+            r#"{{"ik":"{}","pseudo":"Lina","verifie":false,"depuis":1{suite}}}"#,
+            "01".repeat(32)
+        );
+        format!(r#"{{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[],"contacts":[{c}]}}"#)
+    };
+    let (t, v) = (hex(&puce(10)), hex(&puce(20)));
+    let reconnue = |visage| Reconnue::nouvelle(ik(1), puce(10), visage).unwrap();
+    for (suite, attendu) in [
+        (String::new(), None),
+        (
+            format!(r#","telephone":"{t}""#),
+            Some(Bouclier::Reconnue(reconnue(None))),
+        ),
+        (
+            format!(r#","telephone":"{t}","visage":"{v}""#),
+            Some(Bouclier::Reconnue(reconnue(Some(puce(20))))),
+        ),
+        (r#","perdu":true"#.into(), Some(Bouclier::Perdu)),
+    ] {
+        let json = coffre(&suite);
+        let p = Prive::de_json(json.as_bytes()).unwrap();
+        assert_eq!(p.premiere.contacts[0].bouclier(), attendu.as_ref());
+        assert_eq!(texte(&p.en_json().unwrap()), json);
+    }
+    for hostile in [
+        format!(r#","visage":"{v}""#),
+        format!(r#","telephone":"{t}","visage":"{t}""#),
+        format!(r#","telephone":"{}""#, "04".repeat(65)),
+        format!(r#","telephone":"{t}","perdu":true"#),
+        r#","perdu":false"#.into(),
+    ] {
+        assert!(
+            Prive::de_json(coffre(&hostile).as_bytes()).is_err(),
+            "{hostile}"
+        );
     }
 }
