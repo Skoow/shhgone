@@ -829,7 +829,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     forcée. Geste d'alerte discret (appui long) refusé : trop technique, personne ne s'en souviendrait. Refuser : la demande reste « vue », sans réponse (point suivant).
   - **La demande est une bulle de la discussion, avec les coches d'un message** (décision du propriétaire, 28 décembre ; remplace la fenêtre
     « Pas de réponse » de D42-196) : une coche envoyée, deux reçue, deux bleues vue. Vue sans réponse : l'app n'affiche rien de plus et ne conclut
-    rien, chacun en juge ; le bouclier reste. Elle s'efface 24 h après avoir été vue ; la supprimer permet d'en refaire une.
+    rien, chacun en juge ; le bouclier reste. La question posée suit la même règle : même bulle, mêmes coches, sa réponse et mon jugement dedans. Elle s'efface 24 h après avoir été vue ; la supprimer permet d'en refaire une.
   - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
     y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; « Vu »
     coupé (D42-168) s'arrête à deux coches grises, ici aussi ; une app modifiée peut taire « Vu ».

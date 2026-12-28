@@ -57,11 +57,16 @@ Object.assign(ACT, {
   question(x) { x.feuille(`<h2>Pose une question</h2><p class="aide">Une chose que ${NOMS[x.qui]} sait et que vous n'avez jamais écrite ici. Tu juges sa réponse.</p><label class="champl"><input data-s="quest" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer", "questenvoi", "", "disabled")}`); },
   questenvoi(x) {
     const n = NOMS[x.qui], q = esc($("[data-s=quest]", x.el).value.trim());
+    if (x.nom !== "appel") {
+      const perdu = PERDU.delete(x.qui); x.ferme(); x.ajoute(`<div class="bientoi"><b>${ic("chat-circle-dots")}Ta question</b><p>${q}</p></div>`, "preuve"); if (perdu) PERDU.add(x.qui);
+      const m = $$(".fil .preuve.moi", x.el).pop();
+      return setTimeout(() => { if (!m.isConnected) return; $(".bientoi", m).insertAdjacentHTML("beforeend", `<p class="sarep"><small>${n} répond</small>au lac d'Annecy</p><div class="dansb2"><button class="dansb" data-a="questoui">C'est ${n}</button><button class="dansb non" data-a="questnon">Pas ${n}</button></div>`); m.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 4200);
+    }
     x.feuille(`<h2>${q}</h2><p class="aide" role="status">${n} écrit sa réponse…</p><div class="reponseq" hidden><small>${n} répond</small><b>au lac d'anecy</b></div><div class="deux" hidden><button class="p" data-a="questoui">C'est ${n}</button><button data-a="questnon">Ce n'est pas ${n}</button></div>`);
     const f = $(".feuille", x.el); setTimeout(() => { if (!$(".reponseq", f)) return; $(".aide", f).hidden = true; $(".reponseq", f).hidden = false; $(".deux", f).hidden = false; }, 2600);
   },
-  questoui(x) { reconnu(x); vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
-  questnon(x) { pasElle(x, "Sa réponse à ta question n'était pas la bonne."); },
+  questoui(x, b) { const m = b.closest(".b"); reconnu(x); if (m) { $(".dansb2", m).outerHTML = REPONDU("C'est bien " + NOMS[x.qui]); return; } vraiF(x, "oui", `C'est bien ${NOMS[x.qui]}`, "Sa réponse est la bonne"); },
+  questnon(x, b) { const m = b.closest(".b"); if (m) $(".dansb2", m).remove(); pasElle(x, "Sa réponse à ta question n'était pas la bonne."); },
   // Rendez-vous sûr, dans la discussion : sans réponse à l'heure dite, la personne ou le groupe reçoit le lieu.
   rdv(x) { const g = GROUPES[x.qui]; x.feuille(`<h2>Rendez-vous sûr${PI}</h2><p class="aide" hidden>${g ? "Le groupe" : NOMS[x.qui]} reçoit la demande tout de suite et confirme. Le lieu reste caché. À l'heure dite, l'app te demande si tout va bien. Sans réponse au bout de 10 minutes, ${g ? "le groupe" : NOMS[x.qui]} reçoit le lieu et ta position.</p><div class="champl"><input data-id="lieu" data-s="rdv" placeholder="Où, avec qui ?" aria-label="Où, avec qui ?" maxlength="120"></div><p class="etiq">Prévenir ${g ? "le groupe" : NOMS[x.qui]} si je ne réponds pas dans</p>${seg(["1 h", "2 h", "3 h", "5 h"], 1, "segm")}${gros("Commencer", "rdvgo", "", "disabled")}`); },
   rdvgo(x) { const qui = NOMS[GROUPES[x.qui] ? GROUPES[x.qui].m.find((m) => m !== "moi") : x.qui], fin = Date.now() + [1, 2, 3, 5][$(".feuille .seg [aria-checked=true]", x.el).dataset.i] * 36e5; x.ferme(); x.ajoute(`<div class="rdv" data-t="${fin}"><b>${ic("shield-check")}Rendez-vous sûr</b><span>Jusqu'à <time>${heure(fin)}</time></span><span class="veilleur" role="status">${ic("hourglass-medium")}<em>En attente de ${qui}</em></span><div><button data-a="rdvplus">+ 30 min</button><button class="p" data-a="rdvfin">Je vais bien</button></div></div>`, "riche"); const v = $$(".veilleur", x.el).pop(); setTimeout(() => { if (v.isConnected) { v.classList.add("ok"); v.innerHTML = `${ic("eye")}<em>${qui} veille</em>`; } }, 3200); },
