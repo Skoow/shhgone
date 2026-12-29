@@ -28,7 +28,7 @@ img,svg,canvas{display:block}
 :root:not(.nuit),:root:not(.nuit) [data-teint=minuit]{--moi1:oklch(54% .185 260);--moi2:oklch(46% .18 263);--action:oklch(47% .18 261);--nuit1:oklch(28% .07 262);--nuit2:oklch(17% .04 264)}
 :root:not(.nuit) [data-teint=orchidee]{--moi1:oklch(54% .2 325);--moi2:oklch(44% .19 312);--action:oklch(47% .19 320);--nuit1:oklch(28% .07 318);--nuit2:oklch(17% .035 318)}
 [data-teint]{color:var(--encre)}
-:root{--coche:#1673E6;--cochem:#74E4FF}:root.nuit{--coche:#62B0FF}
+:root{--coche:#1673E6;--cochem:#8FD0FF}:root.nuit{--coche:#62B0FF}
 /* Mes couleurs (couleurs.js) : par-dessus le thème, seulement ce qui est choisi. */
 :root,[data-teint]{--bu1:var(--moi1);--bu2:var(--moi2);--smoi:#fff;--sbt:#fff}
 .mesbt>*{--moi1:var(--bt1);--moi2:var(--bt2);--action:var(--bta);--sur:var(--btsur)}
@@ -727,10 +727,10 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .sond>small{position:relative;display:flex;align-items:center;gap:6px;justify-self:start;margin-top:4px;height:28px;padding:0 13px;border-radius:14px;font-weight:600;opacity:1;background:color-mix(in srgb,currentColor 13%,transparent)}.sond>small .ic{width:16px;height:16px;flex:none}
 .sond.fini button[aria-pressed]{box-shadow:none;font-weight:500}.sond.fini button:not(.gagne){opacity:.78}.sond.fini .gagne.gagne{background:#fff;color:#16325F;font-weight:700}.sond.fini .gagne::before{display:none}.sond .gagne span{display:flex;align-items:center;gap:7px}.sond .gagne .ic{width:19px;height:19px;color:#1553BD}
 /* Confort */
-.soutien{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:5px;border-radius:50%;vertical-align:-3px;color:#fff;background:linear-gradient(140deg,#8B5CF6,#E0559B)}.soutien .logo{width:12px;height:12px}:is(.soutien,.ofh) .logo{fill:none;stroke:currentColor;stroke-width:15;stroke-linecap:round}:is(.soutien,.ofh) .logo circle{fill:currentColor;stroke:none}.ofh .logo{width:38px;height:38px}
+.soutien{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:5px;border-radius:50%;vertical-align:-3px;color:var(--ofi);background:var(--ofb)}.soutien .logo{width:12px;height:12px}:is(.soutien,.ofh) .logo{fill:none;stroke:currentColor;stroke-width:15;stroke-linecap:round}:is(.soutien,.ofh) .logo circle{fill:currentColor;stroke:none}.ofh .logo{width:38px;height:38px}
 .vignettes button{position:relative}.vignettes .soutien{position:absolute;top:6px;right:6px;margin:0;width:20px;height:20px}
-.app .gr>*>.ic[data-i=etincelle]:first-child{color:#fff!important;background:linear-gradient(140deg,#8B5CF6,#E0559B)!important}.app .defile>.achat{margin:0 16px 14px}.achat .gros.gros{margin:0}
-.offre{margin:18px 16px 14px;padding:18px 20px;display:grid;gap:14px;border-radius:26px;color:#fff;background:radial-gradient(circle at 88% 0,#ffffff3d,#0000 55%),linear-gradient(135deg,#6D45E0,#B0479F)}.ofh{display:flex;justify-content:space-between;align-items:center}.ofh .ic{width:30px;height:30px}.ofh em{font-style:normal;font-size:14px;font-weight:600;padding:5px 12px;border-radius:14px;background:#ffffff2e}.offre strong{font-size:44px;line-height:1;letter-spacing:-.035em;font-weight:680}.offre strong small{font-size:17px;letter-spacing:0;font-weight:500;margin-left:8px}.ofd{display:flex;justify-content:space-between;padding-top:13px;border-top:1px solid #ffffff40;font-size:15.5px}
+.app .gr>*>.ic[data-i=etincelle]:first-child{color:var(--ofi)!important;background:var(--ofb)!important}.app .defile>.achat{margin:0 16px 14px}.achat .gros.gros{margin:0}
+:root{--ofc:linear-gradient(135deg,#1A2340,#34457A);--ofl:#F4C869;--ofb:linear-gradient(140deg,#F8D581,#E3A53C);--ofi:#2A1E07}.ofh .logo{color:var(--ofl)}.offre{margin:18px 16px 14px;padding:18px 20px;display:grid;gap:14px;border-radius:26px;color:#fff;background:radial-gradient(circle at 88% 0,#ffffff3d,#0000 55%),var(--ofc)}.ofh{display:flex;justify-content:space-between;align-items:center}.ofh .ic{width:30px;height:30px}.ofh em{font-style:normal;font-size:14px;font-weight:600;padding:5px 12px;border-radius:14px;background:#ffffff2e}.offre strong{font-size:44px;line-height:1;letter-spacing:-.035em;font-weight:680}.offre strong small{font-size:17px;letter-spacing:0;font-weight:500;margin-left:8px}.ofd{display:flex;justify-content:space-between;padding-top:13px;border-top:1px solid #ffffff40;font-size:15.5px}
 .numm{text-align:center;color:var(--gris);margin:6px 0 0}
 /* Téléchargement, façon B : la bulle se remplit. */
 .app .defile>.achat.fin{margin-top:18px}
@@ -767,3 +767,6 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .app .b.prot .quest.face button{width:auto;height:40px;margin-top:8px;padding:0 22px;border-radius:20px;background:var(--encre);color:var(--carte);font-size:15px;font-weight:600}
 .texsig{display:block;width:100%;margin:10px 0;padding:12px 14px;border:0;border-radius:16px;background:var(--carte);color:var(--encre);font:inherit;resize:none}
 :is(.trio button,.ligne):disabled{opacity:.45}
+/* Heure et coches : une pastille plus foncée que la bulle, la même des deux côtés ; l'anneau du minuteur en suit le bord. */
+.app .b:not(.photo) .pied>span{padding:1px 8px;background:#0003;box-shadow:none;color:var(--smoi)}.app .b .pied>span{font-size:12.5px;font-weight:600}
+.app .b:not(.photo,:has(.reacs,.reaction):not(.moi)) .pied>span{margin-right:-9px}.app .b .co{width:17px;height:10px;stroke-width:1.9}.app .b .co.lu{stroke-width:2.1}.app .b .co.une{width:9.4px}.app .b .co.trois{width:25px}

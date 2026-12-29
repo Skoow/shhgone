@@ -1047,14 +1047,16 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       octets, le plus petit qui convient. Limite : le serveur voit ce palier, donc un message court ou long, jamais lequel est une coche, une
       réaction ou un texte court. Compression des textes mesurée et écartée : rien sous 230 caractères, un palier au-delà.
     - **Téléchargement** : l'anneau autour du fichier (décision du propriétaire, 29 décembre 2026). Fichier au trait dans un rond, son type
-      écrit dedans, l'anneau au bord du rond ; au plus une pastille pleine en bas à droite, de la couleur du texte : sur le téléphone, échec,
-      une seule vue (même dessin pour photo, vidéo et vocal).
+      écrit dedans, l'anneau au bord du rond ; au plus une pastille en bas à droite : coche verte (sur le téléphone), « ! » rouge
+      avec un bouton « Réessayer » (échec), 1 dans un rond en tirets (une seule vue ; même dessin pour photo, vidéo et vocal).
+    - **Heure et coches** (décision du propriétaire, 29 décembre 2026) : sur un fond plus foncé que la bulle, heure plus nette, coches plus
+      fines. Les deux dans la pastille, bleu ciel : proposition appliquée à la maquette.
     - **Confirmer une personne** (décision du propriétaire, 29 décembre 2026) : par le QR code ou par une bonne réponse à la question ; ensuite
       Face ID suffit pour ses messages protégés.
     - **Signaler** (décision du propriétaire, 29 décembre 2026, complète D42-182) : une seule fois par personne, ensuite « Signalé » ; un motif
       obligatoire et un texte facultatif (demandé pour « Autre », proposition).
     - **Pastille Confort** : le « S » de notre logo à la place de l'étoile (demande du propriétaire, 29 décembre 2026).
-    - **Proposé, sans réponse** : seuils du signalement automatique et protection contre les faux signalements ; dessin des coches (dix idées montrées).
+    - **Proposé, sans réponse** : seuils du signalement automatique et protection contre les faux signalements ; couleur de Confort (nuit et or appliqué, turquoise, corail et violet montrés).
   - **Ordre décidé par le propriétaire** (29 décembre 2026) : finir le visuel de l'app (le même sur Android et iPhone), puis celui du site, puis
     mettre le site en ligne, puis les fonctions de l'app.
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
