@@ -158,7 +158,13 @@ enum Ecriture {
         verifie: bool,
         depuis: u32,
         s_conv: Zeroizing<[u8; 32]>,
-        qr: Option<Zeroizing<[u8; 16]>>,
+    },
+    /// `ik` a scanné le QR de secret `avant`, remplacé par `neuf` : usage unique ; refusée s'il a
+    /// déjà changé.
+    Scan {
+        ik: Ik,
+        avant: Zeroizing<[u8; 16]>,
+        neuf: Zeroizing<[u8; 16]>,
     },
     /// `ik` ajoutée aux refusés.
     Refus { ik: Ik },
@@ -324,14 +330,11 @@ impl Ecriture {
                 verifie,
                 depuis,
                 s_conv,
-                qr,
             } => {
                 let c = Contact::nouveau(*ik, pseudo.clone(), *verifie, *depuis);
                 poser_contact(j, c.marquer(*jetable), s_conv);
                 poser_conversation(j, *ik, s_conv);
-                if qr.is_some() {
-                    j.qr = qr.clone();
-                }
+                j.scannes.retain(|i| i != ik);
                 j.bloque_par.retain(|i| i != ik);
                 // Sa demande acceptée : il nous écrit de nouveau.
                 p.interdits.retain(|i| i != ik);
@@ -346,9 +349,20 @@ impl Ecriture {
                     None => {}
                 }
             }
-            Ecriture::Refus { ik } => ajouter(&mut j.refuses, *ik),
+            Ecriture::Scan { ik, avant, neuf } => {
+                if j.qr.as_ref() != Some(avant) {
+                    return false;
+                }
+                j.qr = Some(neuf.clone());
+                ajouter(&mut j.scannes, *ik);
+            }
+            Ecriture::Refus { ik } => {
+                j.scannes.retain(|i| i != ik);
+                ajouter(&mut j.refuses, *ik);
+            }
             Ecriture::Blocage { ik, pseudo, depuis } => {
                 oublier(j, ik);
+                j.scannes.retain(|i| i != ik);
                 j.bloque_par.retain(|i| i != ik);
                 bloquer(p, *ik, pseudo.clone(), String::new(), *depuis)
             }
@@ -1749,13 +1763,13 @@ impl Identite {
             }
             Evenement::Relever { demande } => self.relever(commun, demande, out),
             Evenement::Accepter { demande, n } => {
-                self.trancher(commun, cx, Some(demande), n, demandes::Choix::Accepter, out)
+                self.trancher(commun, Some(demande), n, demandes::Choix::Accepter, out)
             }
             Evenement::Refuser { demande, n } => {
-                self.trancher(commun, cx, Some(demande), n, demandes::Choix::Refuser, out)
+                self.trancher(commun, Some(demande), n, demandes::Choix::Refuser, out)
             }
             Evenement::Bloquer { demande, n } => {
-                self.trancher(commun, cx, Some(demande), n, demandes::Choix::Bloquer, out)
+                self.trancher(commun, Some(demande), n, demandes::Choix::Bloquer, out)
             }
             Evenement::Reponse { requete, reponse } => {
                 self.reponse(commun, cx, requete, reponse, out)
@@ -1935,7 +1949,7 @@ impl Identite {
             let e = conversations::Evenement::CoffreEcrit { ecriture, ok };
             return self.vers_conversations(commun, cx, e, out);
         }
-        if self.releve_relue(commun, cx, n, r, out) {
+        if self.releve_relue(commun, n, r, out) {
             return;
         }
         let attendue = |i: &&mut Inscription| matches!(i.etape, Etape::Coffre(x) if x == n);

@@ -3304,9 +3304,12 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_pr
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
     let l = b.relever(&mut srv).unwrap();
     assert_eq!((l[0].qr, l[0].pseudo.as_deref()), (true, Some("alice")));
+    // Remplacé dès qu'il a servi, avant toute décision.
+    assert_ne!(b.coffre().premiere.qr, secret);
+    assert_ne!(b.m.mon_qr().unwrap(), qr);
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     assert!(b.contacts()[0].2);
-    assert_ne!(b.coffre().premiere.qr, secret);
+    assert!(b.coffre().premiere.scannes.is_empty());
     assert_ne!(b.m.mon_qr().unwrap(), qr);
     // Le même QR ensuite : preuve sans valeur.
     let f = c.chercher_qr(&mut srv, &qr).unwrap().unwrap();
@@ -3321,6 +3324,74 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_pr
     );
     assert_eq!(b.coffre().premiere.qr, neuf);
     parler(&mut srv, &mut a, &mut b);
+}
+
+/// Un QR ne sert qu'une fois : deux scans du même, un seul est « vérifié » ; refusé, il a changé
+/// quand même ; le suivant scanne le neuf. Tout tient après une relance, et sur un autre appareil.
+#[test]
+fn qr_change_a_chaque_usage_meme_refuse() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut c = App::compte(&mut srv, "chloe");
+    let mut d = App::compte(&mut srv, "diane");
+    let mut b = App::compte(&mut srv, "bob");
+    let qr = b.m.mon_qr().unwrap();
+    for x in [&mut a, &mut c] {
+        let f = x.chercher_qr(&mut srv, &qr).unwrap().unwrap();
+        assert_eq!(x.demander(&mut srv, &f, ""), Ok(()));
+    }
+    let par_qr = |l: &[DemandeRecue]| l.iter().map(|x| x.qr).collect::<Vec<_>>();
+    assert_eq!(par_qr(&b.relever(&mut srv).unwrap()), [true, false]);
+    let neuf = b.m.mon_qr().unwrap();
+    assert_ne!(neuf, qr);
+    // Relancée : la preuve jugée reste, le QR ne change plus tout seul.
+    let mut b = b.rouvrir();
+    assert_eq!(b.trouvable(&mut srv), Ok(()));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(
+        (par_qr(&l), b.m.mon_qr().unwrap()),
+        (vec![true, false], neuf.clone())
+    );
+    assert_eq!(b.trancher(&mut srv, 'r', l[0].n), Ok(()));
+    assert!(b.coffre().premiere.scannes.is_empty());
+
+    let f = d.chercher_qr(&mut srv, &neuf).unwrap().unwrap();
+    assert_eq!(d.demander(&mut srv, &f, ""), Ok(()));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(par_qr(&l), [false, true]);
+    assert_ne!(b.m.mon_qr().unwrap(), neuf);
+    assert_eq!(b.accepter(&mut srv, &l[1]), Ok(()));
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    let verifies: Vec<_> = b.contacts().iter().map(|x| (x.1.clone(), x.2)).collect();
+    assert!(
+        verifies.contains(&("diane".into(), true)) && verifies.contains(&("chloe".into(), false))
+    );
+}
+
+/// Coffre injoignable au moment de changer le QR : la relève échoue, rien n'est montré comme
+/// vérifié ; la suivante reprend.
+#[test]
+fn qr_pas_remplace_releve_refaite() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    let qr = b.m.mon_qr().unwrap();
+    let f = a.chercher_qr(&mut srv, &qr).unwrap().unwrap();
+    assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
+    // Un autre appareil change le coffre entre-temps : relu, écrit dessus.
+    b.ailleurs_au = Some((1, |p| p.premiere.refuses.push([7; 32])));
+    let l = b.relever(&mut srv).unwrap();
+    assert!(l[0].qr && b.coffre().premiere.refuses == [[7; 32]]);
+    // Un autre appareil a déjà changé ce QR : le sien reste.
+    let f = App::compte(&mut srv, "chloe");
+    let mut c = f;
+    let qr = b.m.mon_qr().unwrap();
+    let f = c.chercher_qr(&mut srv, &qr).unwrap().unwrap();
+    assert_eq!(c.demander(&mut srv, &f, ""), Ok(()));
+    b.ailleurs_au = Some((1, |p| p.premiere.qr = Some(Zeroizing::new([9; 16]))));
+    let l = b.relever(&mut srv).unwrap();
+    assert_eq!(l.iter().map(|x| x.qr).collect::<Vec<_>>(), [true, false]);
+    assert_eq!(b.coffre().premiere.qr, Some(Zeroizing::new([9; 16])));
 }
 
 /// Contact pris par QR : son nom vient de son entrée signée, reçue dans la conversation ; un

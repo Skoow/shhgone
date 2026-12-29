@@ -7,7 +7,7 @@ use super::{
     Suite, autre_ik, secrets,
 };
 use crate::annuaire::{self, LOT_DEMANDES, Reponse as ReponseHttp};
-use crate::coffres::IdIdentite;
+use crate::coffres::{ErreurEcriture, IdIdentite};
 use crate::conversations::{self, Cx, Sortante};
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
@@ -25,7 +25,7 @@ const KP_RENOUVELER: u64 = 10;
 const TOURS: u8 = 8;
 
 /// Demande reçue, à montrer. `pseudo` absent : entrée jointe refusée, « non vérifié » ; `qr` :
-/// preuve du QR en cours valide.
+/// a scanné notre QR, remplacé depuis.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DemandeRecue {
     /// Numéro du dépôt, à redonner à la décision.
@@ -102,6 +102,8 @@ enum Lecture {
     Lot(u64),
     /// Accusé des dépôts jetés, et la suite : le lot d'après ce dépôt, ou la fin.
     Accuse(u64, Option<(u32, u64)>),
+    /// QR scanné, en cours de remplacement au coffre.
+    Scan(u64),
     Croisees,
 }
 
@@ -173,20 +175,30 @@ impl Identite {
         });
     }
 
-    /// Fin de la lecture `n` du coffre, si la relève l'attendait : le premier lot.
+    /// Fin de la lecture ou de l'écriture `n` du coffre, si la relève l'attendait : le premier lot,
+    /// ou la suite d'un QR remplacé (déjà changé ailleurs : la preuve est rejugée).
     pub(super) fn releve_relue(
         &mut self,
         commun: &mut Commun,
-        cx: &Cx,
         n: u64,
         r: &Result<(), Erreur>,
         out: &mut Vec<Action>,
     ) -> bool {
-        let attendue = |x: &&mut Releve| matches!(x.etape, Lecture::Coffre(x) if x == n);
+        let attendue =
+            |x: &&mut Releve| matches!(x.etape, Lecture::Coffre(x) | Lecture::Scan(x) if x == n);
         let Some(x) = self.demandes.releve.as_mut().filter(attendue) else {
             return false;
         };
-        x.etape = Lecture::Croisees;
+        if let Lecture::Scan(_) = std::mem::replace(&mut x.etape, Lecture::Croisees) {
+            let suite = match r {
+                Ok(()) | Err(Erreur::Coffre(ErreurEcriture::Refusee)) => {
+                    self.apres_lot(commun, None, out)
+                }
+                Err(e) => Err(e.clone()),
+            };
+            self.suite_releve(commun, suite, out);
+            return true;
+        }
         let suite = r.clone().and_then(|()| match commun.cle_serveur {
             Some(_) => self.lire_lot(commun, out),
             None => {
@@ -197,29 +209,17 @@ impl Identite {
                 Ok(())
             }
         });
-        self.suite_releve(commun, cx, suite, out);
+        self.suite_releve(commun, suite, out);
         true
     }
 
-    fn suite_releve(
-        &mut self,
-        commun: &mut Commun,
-        cx: &Cx,
-        r: Result<(), Erreur>,
-        out: &mut Vec<Action>,
-    ) {
+    fn suite_releve(&mut self, commun: &mut Commun, r: Result<(), Erreur>, out: &mut Vec<Action>) {
         if let Err(e) = r {
-            self.finir_releve(commun, cx, Err(e), out);
+            self.finir_releve(commun, Err(e), out);
         }
     }
 
-    fn finir_releve(
-        &mut self,
-        commun: &mut Commun,
-        cx: &Cx,
-        r: Result<(), Erreur>,
-        out: &mut Vec<Action>,
-    ) {
+    fn finir_releve(&mut self, commun: &mut Commun, r: Result<(), Erreur>, out: &mut Vec<Action>) {
         let Some(x) = self.demandes.releve.take() else {
             return;
         };
@@ -237,7 +237,7 @@ impl Identite {
             demande: x.demande,
             resultat,
         });
-        self.decision_suivante(commun, cx, out);
+        self.decision_suivante(commun, out);
     }
 
     fn lire_lot(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<(), Erreur> {
@@ -266,7 +266,7 @@ impl Identite {
         });
         let de_la_releve = |x: &&mut Releve| match x.etape {
             Lecture::Cle(n) | Lecture::Lot(n) | Lecture::Accuse(n, _) => n == requete,
-            Lecture::Croisees | Lecture::Coffre(_) => false,
+            Lecture::Croisees | Lecture::Coffre(_) | Lecture::Scan(_) => false,
         };
         if let Some(x) = self.demandes.releve.as_mut().filter(de_la_releve) {
             let etape = std::mem::replace(&mut x.etape, Lecture::Croisees);
@@ -278,13 +278,13 @@ impl Identite {
                         commun.cle_serveur = Some(cle);
                         self.lire_lot(commun, out)
                     }),
-                (Lecture::Lot(_), Some(r)) => self.lot(commun, cx, &r, out),
+                (Lecture::Lot(_), Some(r)) => self.lot(commun, &r, out),
                 (Lecture::Accuse(_, suite), Some(r)) => annuaire::lire_rien(&r)
                     .map_err(Erreur::Annuaire)
-                    .and_then(|()| self.apres_lot(commun, cx, suite, out)),
-                (Lecture::Croisees | Lecture::Coffre(_), _) => Ok(()),
+                    .and_then(|()| self.apres_lot(commun, suite, out)),
+                (Lecture::Croisees | Lecture::Coffre(_) | Lecture::Scan(_), _) => Ok(()),
             };
-            self.suite_releve(commun, cx, suite, out);
+            self.suite_releve(commun, suite, out);
             return true;
         }
         let recu = match r {
@@ -314,7 +314,6 @@ impl Identite {
     fn lot(
         &mut self,
         commun: &mut Commun,
-        cx: &Cx,
         r: &ReponseHttp,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
@@ -387,11 +386,6 @@ impl Identite {
             if avant.is_some_and(|x| x.1) {
                 continue;
             }
-            let valide = |p: &[u8; 32]| {
-                j.qr.as_ref()
-                    .is_some_and(|q| verifier_preuve_qr(q, &dem.ik, p))
-            };
-            let qr = dem.preuve_qr.as_ref().is_some_and(valide);
             // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt en attente.
             let a = authentifier(m.identite(), &dem, &cle_serveur, depot.jour);
             vue();
@@ -421,7 +415,7 @@ impl Identite {
                 pseudo,
                 jetable,
                 message: dem.message.clone(),
-                qr,
+                qr: false,
             };
             let x = EnAttente {
                 recue,
@@ -439,7 +433,7 @@ impl Identite {
             _ => None,
         };
         if jeter.is_empty() {
-            return self.apres_lot(commun, cx, suite, out);
+            return self.apres_lot(commun, suite, out);
         }
         let n = commun.demander(annuaire::acquitter(&boite, &s, &jeter), out);
         if let Some(x) = &mut self.demandes.releve {
@@ -448,11 +442,11 @@ impl Identite {
         Ok(())
     }
 
-    /// Lot plein : le suivant ; sinon les demandes croisées gagnantes sont acceptées, puis fin.
+    /// Lot plein : le suivant ; sinon le QR scanné est remplacé, les demandes croisées gagnantes
+    /// sont acceptées, puis fin.
     fn apres_lot(
         &mut self,
         commun: &mut Commun,
-        cx: &Cx,
         suite: Option<(u32, u64)>,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
@@ -467,6 +461,9 @@ impl Identite {
             x.apres = Some(apres);
             return self.lire_lot(commun, out);
         }
+        if self.remplacer_qr(commun, out)? {
+            return Ok(());
+        }
         let d = &mut self.demandes;
         let croisees = d
             .attente
@@ -476,18 +473,45 @@ impl Identite {
             x.en_cours = true;
             d.file.push_back((None, *n, Choix::Accepter));
         }
-        self.decision_suivante(commun, cx, out);
-        self.fin_des_croisees(commun, cx, out);
+        self.decision_suivante(commun, out);
+        self.fin_des_croisees(commun, out);
         Ok(())
     }
 
+    /// La première demande qui prouve avoir scanné le QR en cours l'use : remplacé au coffre avant
+    /// que rien ne soit montré ; vrai : écriture en route. Sinon chaque demande dit si elle en
+    /// vient.
+    fn remplacer_qr(&mut self, commun: &mut Commun, out: &mut Vec<Action>) -> Result<bool, Erreur> {
+        let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
+        let attente = &mut self.demandes.attente;
+        for x in attente.values_mut() {
+            x.recue.qr = j.scannes.contains(&x.recue.ik);
+        }
+        let Some(avant) = j.qr.clone() else {
+            return Ok(false);
+        };
+        let use_le_qr = |x: &&EnAttente| {
+            let p = x.preuve.as_ref();
+            !x.recue.qr && p.is_some_and(|p| verifier_preuve_qr(&avant, &x.recue.ik, p))
+        };
+        let Some(ik) = attente.values().find(use_le_qr).map(|x| x.recue.ik) else {
+            return Ok(false);
+        };
+        let neuf = Zeroizing::new(nouvel_id().map_err(Erreur::Moteur)?);
+        let n = commun.ecrire(self.soi, Ecriture::Scan { ik, avant, neuf }, out);
+        if let Some(x) = &mut self.demandes.releve {
+            x.etape = Lecture::Scan(n);
+        }
+        Ok(true)
+    }
+
     /// Plus de demande croisée à accepter : la relève rend les demandes en attente.
-    fn fin_des_croisees(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
+    fn fin_des_croisees(&mut self, commun: &mut Commun, out: &mut Vec<Action>) {
         let d = &self.demandes;
         let reste = d.decision.as_ref().is_some_and(|x| x.demande.is_none())
             || d.file.iter().any(|x| x.0.is_none());
         if !reste && matches!(d.releve.as_ref().map(|x| &x.etape), Some(Lecture::Croisees)) {
-            self.finir_releve(commun, cx, Ok(()), out);
+            self.finir_releve(commun, Ok(()), out);
         }
     }
 
@@ -496,7 +520,6 @@ impl Identite {
     pub(super) fn trancher(
         &mut self,
         commun: &mut Commun,
-        cx: &Cx,
         demande: Option<u64>,
         n: u64,
         choix: Choix,
@@ -518,7 +541,7 @@ impl Identite {
             (Some(_), None) => {}
             (None, _) => {
                 self.demandes.file.push_back((demande, n, choix));
-                self.decision_suivante(commun, cx, out);
+                self.decision_suivante(commun, out);
             }
         }
     }
@@ -530,7 +553,7 @@ impl Identite {
     }
 
     /// La décision suivante : le coffre d'abord.
-    fn decision_suivante(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
+    fn decision_suivante(&mut self, commun: &mut Commun, out: &mut Vec<Action>) {
         if self.demandes.decision.is_some() {
             return;
         }
@@ -538,35 +561,24 @@ impl Identite {
             return;
         };
         let Some(x) = self.demandes.attente.get(&n) else {
-            return self.decision_suivante(commun, cx, out);
+            return self.decision_suivante(commun, out);
         };
         let (ik, par_qr) = (x.recue.ik, x.preuve.is_some());
         let quoi = match choix {
-            Choix::Refuser => Ok(Ecriture::Refus { ik }),
-            Choix::Bloquer => Ok(Ecriture::Blocage {
+            Choix::Refuser => Ecriture::Refus { ik },
+            Choix::Bloquer => Ecriture::Blocage {
                 ik,
                 pseudo: x.recue.pseudo.clone().unwrap_or_default(),
                 depuis: commun.jour,
-            }),
-            Choix::Accepter => {
-                // « Vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage unique.
-                let valide = |p: &[u8; 32]| {
-                    let qr = commun.jeu(self.soi).and_then(|c| c.qr.as_ref());
-                    qr.is_some_and(|q| verifier_preuve_qr(q, &ik, p))
-                };
-                let verifie = x.preuve.as_ref().is_some_and(valide);
-                nouvel_id()
-                    .map_err(Erreur::Moteur)
-                    .map(|neuf| Ecriture::Contact {
-                        ik,
-                        pseudo: x.recue.pseudo.clone().unwrap_or_default(),
-                        jetable: x.recue.jetable,
-                        verifie,
-                        depuis: commun.jour,
-                        s_conv: Zeroizing::new(*x.conversation.s_conv()),
-                        qr: verifie.then(|| Zeroizing::new(neuf)),
-                    })
-            }
+            },
+            Choix::Accepter => Ecriture::Contact {
+                ik,
+                pseudo: x.recue.pseudo.clone().unwrap_or_default(),
+                jetable: x.recue.jetable,
+                verifie: x.recue.qr,
+                depuis: commun.jour,
+                s_conv: Zeroizing::new(*x.conversation.s_conv()),
+            },
         };
         self.demandes.decision = Some(EnDecision {
             demande,
@@ -578,13 +590,8 @@ impl Identite {
             conversation: None,
             par_qr,
         });
-        match quoi {
-            Ok(quoi) => {
-                let n = commun.ecrire(self.soi, quoi, out);
-                self.set_pas(Pas::Coffre(n));
-            }
-            Err(e) => self.echouer(commun, cx, e, out),
-        }
+        let n = commun.ecrire(self.soi, quoi, out);
+        self.set_pas(Pas::Coffre(n));
     }
 
     /// Décision ratée avant d'être gardée : la demande reste en attente, rien n'est acquitté.
@@ -611,11 +618,11 @@ impl Identite {
             (None, Ok(())) => {
                 let e = conversations::Evenement::Remplacee { ik: d.ik };
                 self.vers_conversations(commun, cx, e, out);
-                self.fin_des_croisees(commun, cx, out);
+                self.fin_des_croisees(commun, out);
             }
-            (None, Err(e)) => return self.finir_releve(commun, cx, Err(e), out),
+            (None, Err(e)) => return self.finir_releve(commun, Err(e), out),
         }
-        self.decision_suivante(commun, cx, out);
+        self.decision_suivante(commun, out);
     }
 
     pub(super) fn coffre_decision(

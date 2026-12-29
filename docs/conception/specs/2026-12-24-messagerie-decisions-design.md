@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-213.
+Numéros : D42-123 à D42-214.
 
 ## 1. Aspect
 
@@ -1217,3 +1217,5 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-213, contrôle contre l'écoute** (demande du propriétaire, 29 décembre 2026) : résultat et limites dans `docs/suivi/2026-12-29-controle-ecoute.md`.
   Nouveau message de conversation `entree` : qui a été ajouté par QR code envoie, avant son profil, son entrée d'annuaire signée ; l'autre la vérifie et
   range son nom. Rien de neuf n'est dit : le profil portait déjà ce nom, non vérifié.
+- **D42-214, QR code à usage unique** (décision du propriétaire, 29 décembre 2026) : il change dès qu'il a servi, demande acceptée ou refusée.
+  Codé dans le moteur ; détail et limite : `2026-12-14-messagerie-design.md` §6, point 4.

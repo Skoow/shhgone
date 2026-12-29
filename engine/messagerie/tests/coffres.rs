@@ -930,6 +930,7 @@ fn coffre_prive_v1() -> Value {
             ),
             None,
         ),
+        cas("scannes_seul", format!(r#"{{{racine},"scannes":["{}"]}}"#, k(9)), None),
         cas("interdits_seul", format!(r#"{{{racine},"interdits":["{}"]}}"#, k(9)), None),
         cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
         cas(
@@ -1126,7 +1127,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (13, 25)
+        (14, 25)
     );
 }
 

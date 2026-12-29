@@ -509,7 +509,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 23] = [
+const CHAMPS: [&str; 24] = [
     "v",
     "salons",
     "recus",
@@ -529,6 +529,7 @@ const CHAMPS: [&str; 23] = [
     "appareil",
     "demandes",
     "bloque_par",
+    "scannes",
     "bloques_infos",
     "vu_masque",
     "identites",
@@ -536,7 +537,7 @@ const CHAMPS: [&str; 23] = [
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 17] = [
+const CHAMPS_AJOUTEE: [&str; 18] = [
     "id",
     "sorte",
     "fin",
@@ -554,6 +555,7 @@ const CHAMPS_AJOUTEE: [&str; 17] = [
     "appareil",
     "demandes",
     "bloque_par",
+    "scannes",
 ];
 
 /// Ce qui est propre à une identité ; rien n'en est commun avec une autre. `identite` (graine),
@@ -573,6 +575,8 @@ pub struct Jeu {
     pub demandes: Option<Secret>,
     /// Comptes qui ont bloqué cette identité (mention « Tu as été bloqué »).
     pub bloque_par: Vec<Ik>,
+    /// Ont scanné notre QR, pas encore acceptés ni refusés : la preuve a été jugée, puis le QR changé.
+    pub scannes: Vec<Ik>,
 }
 
 /// Jetable : jusqu'à cette heure (ms UTC).
@@ -723,6 +727,7 @@ impl Jeu {
             appareil: champ(o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
             demandes: champ(o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
             bloque_par: champ(o, "bloque_par", iks)?.unwrap_or_default(),
+            scannes: champ(o, "scannes", iks)?.unwrap_or_default(),
         })
     }
 
@@ -734,6 +739,7 @@ impl Jeu {
             && self.appareil.as_ref().is_none_or(|a| appareil(a))
             && self.demandes.as_ref().is_none_or(|t| trousseau(t))
             && uniques(&self.bloque_par)
+            && uniques(&self.scannes)
     }
 
     /// Chaque champ précédé d'une virgule ; `bloques` : ceux de la racine, écrits à leur place
@@ -784,6 +790,7 @@ impl Jeu {
             j.hex(x);
         }
         j.iks("bloque_par", &self.bloque_par);
+        j.iks("scannes", &self.scannes);
     }
 }
 
