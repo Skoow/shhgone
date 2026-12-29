@@ -994,7 +994,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Captures** : l'icône et le nombre (« ×4 ») dans une seule pastille, en tête de la ligne ; le texte passe à la ligne, rien ne sort.
   - **« Supprimer »** est le seul mot des balayages et des suppressions de personnes ; « Déconnecter » pour un téléphone du compte. Un seul
     bouton dans le code (`glisseSup`), pour que les écrans ne puissent plus diverger.
-  - **Réactions en groupe** : une pastille par émoji sous le message, avec le nombre de personnes à partir de deux. Toucher met ou enlève la
+  - **Réactions en groupe** : une vague creusée dans le bas du message (la même que sur le côté à deux), un émoji par sorte, avec le nombre de personnes à partir de deux. Toucher met ou enlève la
     même réaction, un appui long montre qui a réagi. Une réaction par personne et par message, comme avant. Au-delà de quatre sortes elles
     se resserrent, au-delà de six les dernières passent dans « +N ». À deux, rien ne change. Dans un canal, on ne voit que les nombres.
     À coder côté moteur ; dans un canal, l'app de chaque membre doit recevoir des nombres, jamais des noms seulement cachés à l'écran.
