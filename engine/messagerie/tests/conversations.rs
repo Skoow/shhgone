@@ -13,9 +13,9 @@ use shhdrop_messagerie::conversations::{
 use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
-    CleIdentite, Conversation, Enveloppe, EnveloppeConv, IdentiteCompte, Message, MessageConv,
-    Regle, TAILLE_TRAME, boite_de, cles_boite, creer_conversation, encoder, encoder_conv,
-    key_package_compte, rejoindre_conversation,
+    CleIdentite, Coffre as Scelle, Contenu, Conversation, Enveloppe, EnveloppeConv, Genre,
+    IdentiteCompte, Message, MessageConv, Regle, TAILLE_TRAME, boite_de, cles_boite,
+    creer_conversation, encoder, encoder_conv, key_package_compte, rejoindre_conversation,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
@@ -1545,6 +1545,39 @@ fn retour_apres_trou() {
     // D42-199 : chacun sait qu'il faut prouver les téléphones.
     let vus = |i: usize| (m.apps[i].revenus, m.apps[i].rentres);
     assert_eq!((vus(A), vus(B)), ((1, 0), (0, 1)));
+}
+
+fn protege(x: &str) -> String {
+    let e = EnveloppeConv {
+        id: [7; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: MessageConv::Protege {
+            secours: "Message protégé".into(),
+            genre: Genre::Texte,
+            duree_ms: None,
+            coffre: Scelle::Face(Contenu::Texte {
+                x: Zeroizing::new(x.into()),
+            }),
+        },
+    };
+    String::from_utf8(encoder_conv(&e).unwrap().to_vec()).unwrap()
+}
+
+/// D42-200 : l'autre reprend la conversation, peut-être d'un autre téléphone. Le message ordinaire
+/// le suit, jamais le message protégé.
+#[test]
+fn message_protege_jamais_renvoye_a_qui_revient() {
+    let (mut m, boite) = Monde::nouveau();
+    let secret = protege("code du garage");
+    m.tuer(B);
+    let id = m.envoi(A, &secret, 5);
+    m.envoi(A, "ordinaire", 5);
+    m.rouvrir(B);
+    m.calme(A, B, &boite, 3);
+    assert_eq!(m.textes(B), ["ordinaire"]);
+    assert_eq!(m.remise(A, &id), Remise::Expire);
+    m.dire(A, B, &protege("après le retour"));
 }
 
 /// Retour pas gardé par l'app : redit à la réouverture, jamais perdu.

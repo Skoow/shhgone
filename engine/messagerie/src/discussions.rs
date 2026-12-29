@@ -887,8 +887,35 @@ impl Discussion {
         }
     }
 
-    /// Une conversation vient d'être reprise par l'un de nous : chacun prouve son téléphone.
+    /// Mes messages `ids` ne seront plus vus : « pas vu », et la boîte d'envoi lâche les siens.
+    fn jamais_vus(&mut self, mut ids: Vec<Id>) {
+        ids.retain(|id| {
+            let parti = self.fil.parti(id);
+            self.fil.sortie.retain(|s| s.cible != Some(*id));
+            self.fil.tete_touchee = true;
+            if let Some(l) = self.fil.changer(id) {
+                l.etat = Etat::NonVu;
+                // « Dès lu », message protégé, question : aucune copie n'est gardée.
+                if l.minuteur == 1 || !matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_)) {
+                    l.corps = Corps::Vide;
+                }
+            }
+            parti
+        });
+        if !ids.is_empty() {
+            self.fil.sortir(None, Quoi::Oublier { ids, par: None });
+        }
+    }
+
+    /// Une conversation vient d'être reprise par l'un de nous : chacun prouve son téléphone, et
+    /// mes messages protégés pas encore ouverts ne suivent pas (D42-200).
     fn a_prouver(&mut self, reconnu: bool, cache: bool) {
+        let secret = |l: &&Ligne| {
+            let protege = matches!(l.corps, Corps::Protege { .. });
+            protege && l.moi && l.vu.is_none() && l.etat != Etat::NonVu
+        };
+        let l = self.fil.lignes.values().filter(secret).map(|l| l.id);
+        self.jamais_vus(l.collect());
         self.prouve = false;
         self.vite = true;
         if reconnu {
@@ -1224,25 +1251,10 @@ impl Discussion {
                     self.fil.retirer(&id);
                     continue;
                 }
-                if self.fil.parti(&id) {
-                    non_vus.push(id);
-                }
-                self.fil.sortie.retain(|s| s.cible != Some(id));
-                self.fil.tete_touchee = true;
-                if let Some(l) = self.fil.changer(&id) {
-                    l.etat = Etat::NonVu;
-                    // « Dès lu », message protégé, question : aucune copie n'est gardée.
-                    if l.minuteur == 1 || !matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_))
-                    {
-                        l.corps = Corps::Vide;
-                    }
-                }
+                non_vus.push(id);
             }
         }
-        if !non_vus.is_empty() {
-            let (ids, par) = (non_vus, None);
-            self.fil.sortir(None, Quoi::Oublier { ids, par });
-        }
+        self.jamais_vus(non_vus);
         let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
         let fini = |f: &Fil, e: Option<(Id, u64)>| {
             e.is_some_and(|(i, fin)| {

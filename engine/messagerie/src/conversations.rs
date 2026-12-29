@@ -752,6 +752,10 @@ fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     Some((matches!(e.message, Message::Profil { .. }), e.id))
 }
 
+fn est_protege(donnees: &[u8]) -> bool {
+    matches!(decoder_conv(donnees), Ok(Some(e)) if matches!(e.message, MessageConv::Protege { .. }))
+}
+
 fn est_fin(donnees: &[u8]) -> bool {
     matches!(decoder_conv(donnees), Ok(Some(e)) if e.message == MessageConv::Fin)
 }
@@ -1824,18 +1828,20 @@ impl Conversations {
     }
 
     /// Clairs de `l` rechiffrés à l'époque courante (un par clair, dans l'ordre), et les
-    /// messages dont le minuteur est fini (sans clair), à retirer au lieu d'être rechiffrés.
+    /// messages à retirer au lieu d'être rechiffrés : minuteur fini (sans clair), ou protégés si la
+    /// conversation vient d'être reprise (`reprise`), peut-être d'un autre téléphone (D42-200).
     fn rechiffrer(
         &mut self,
         cx: &Cx,
         boite: IdBoite,
         l: &[Envoi],
+        reprise: bool,
     ) -> Result<(Vec<Envoi>, Vec<Id>), Erreur> {
         let mut faits: Vec<&Secret> = Vec::new();
         let (mut refaits, mut echus) = (Vec::new(), Vec::new());
         for e in l {
             match &e.clair {
-                Some(clair) if !e.echu(cx.maintenant) => {
+                Some(clair) if !e.echu(cx.maintenant) && !(reprise && est_protege(clair)) => {
                     if !faits.contains(&clair) {
                         faits.push(clair);
                         let refait = self.chiffrer(cx, boite, clair.clone(), e.minuteur)?;
@@ -1950,7 +1956,7 @@ impl Conversations {
                     let l = g.recents.iter().chain(&g.envois);
                     let mut vieux: Vec<Envoi> = l.filter(|e| e.epoque < ep).cloned().collect();
                     vieux.sort_by_key(|e| e.depuis);
-                    let (refaits, echus) = self.rechiffrer(cx, boite, &vieux)?;
+                    let (refaits, echus) = self.rechiffrer(cx, boite, &vieux, true)?;
                     x.envois.retain(|e| e.epoque >= ep);
                     pas.extend(refaits.iter().map(|e| Pas::Deposer(e.id)));
                     x.envois.extend(refaits);
@@ -2025,7 +2031,7 @@ impl Conversations {
         if l.is_empty() {
             return Ok(Lance::Rien);
         }
-        let (refaits, echus) = self.rechiffrer(cx, boite, &l)?;
+        let (refaits, echus) = self.rechiffrer(cx, boite, &l, false)?;
         let mut x = g.clone();
         x.envois.retain(|e| !vieux(e));
         x.envois.extend(refaits);
@@ -2609,7 +2615,7 @@ impl Conversations {
             .chain(g.retenus.iter().flatten())
             .cloned()
             .collect();
-        let (mut refaits, echus) = self.rechiffrer(cx, boite, &attente)?;
+        let (mut refaits, echus) = self.rechiffrer(cx, boite, &attente, true)?;
         if g.profil {
             refaits.push(self.envoi_profil(cx, boite)?);
         }

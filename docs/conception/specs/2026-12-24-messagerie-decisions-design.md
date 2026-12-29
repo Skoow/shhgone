@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-199.
+Numéros : D42-123 à D42-201.
 
 ## 1. Aspect
 
@@ -845,6 +845,17 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     trait derrière la première ; à trois, un dégradé du bleu au vert (validé par le propriétaire).
   - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
     y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; une app modifiée peut taire « Vu ».
+- **D42-200, un message sensible ne suit jamais un changement de téléphone** (décision du propriétaire, 29 décembre 2026). Protégé ou à vue unique : il s'ouvre sur le
+  téléphone où il est arrivé, sinon jamais. Dès qu'un des deux reprend la conversation, les siens pas encore ouverts deviennent « pas vus » chez
+  l'expéditeur, sans copie, et ne sont pas renvoyés ; il réécrit s'il veut. Les messages ordinaires suivent. Codé dans le moteur pour les protégés ; la vue
+  unique n'est pas encore dans le moteur et suivra la même règle.
+  - Limite : même téléphone, resté très longtemps hors ligne : un protégé déjà arrivé s'y ouvre encore, alors que l'expéditeur lit « pas vu ».
+- **D42-201, sensibles : une seule ouverture, et captures** (décision du propriétaire, 29 décembre 2026).
+  - Protégé = une seule ouverture **et** le visage ou l'empreinte (déjà D42-193) : pas de troisième niveau à ajouter.
+  - Android : captures et enregistrement d'écran bloqués pour les deux (D42-169).
+  - iPhone : le système ne permet pas de bloquer une capture. Contenu caché pendant un enregistrement ou une recopie d'écran ; capture faite : l'expéditeur
+    lit « Lina a fait une capture ». Se code avec les apps, à vérifier sur de vrais téléphones.
+  - Limites : l'écran photographié avec un autre appareil ; une app modifiée, qui ne cache rien et ne prévient pas.
 - **D42-199, le téléphone se prouve à chaque reconnexion et à chaque déverrouillage** (décision du propriétaire, 29 décembre 2026). Codé dans le moteur.
   La clé du téléphone signe dans sa puce, sans rien demander à la personne : numéro et heure du message, compte qui signe, compte qui lit (`telephone`,
   P-256, ECDSA SHA-256). Une signature ne sert donc ni à un autre contact, ni pour un autre message.
@@ -854,8 +865,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     serveur sauraient quand elle est ouverte.
   - Je reviens moi-même : le retour de l'autre a pu m'échapper. Son bouclier reste, mais son prochain message doit être prouvé.
   - Limites : une preuve omise au simple déverrouillage ne se voit pas (l'autre app ne sait pas qu'il a eu lieu) ; le serveur voit passer une trame de plus ;
-    un téléphone volé, déverrouillé, signe toujours ; les messages en attente repartent vers l'appareil revenu **avant** sa preuve (à décider : retenir au moins
-    les protégés et les vues uniques) ; la clé d'appareil du coffre reste partagée (écart M1).
+    un téléphone volé, déverrouillé, signe toujours ; les messages ordinaires en attente repartent vers l'appareil revenu **avant** sa preuve
+    (les protégés jamais : D42-200) ; la clé d'appareil du coffre reste partagée (écart M1).
 - **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel
   pour l'instant**, il faudrait contrôler chaque demande à la main ; seul le bouclier reste. Retire le sceau bleu de D42-183 et du §13.
   Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les

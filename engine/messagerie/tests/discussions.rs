@@ -1724,6 +1724,46 @@ fn revenu_sur_le_meme_telephone() {
     assert_eq!(m.tels[B].partis.len(), n + 3);
 }
 
+/// D42-200 : après un retour de l'un ou de l'autre, un message protégé pas encore ouvert est
+/// « pas vu », sans copie ; l'ordinaire reste, et un protégé écrit ensuite part.
+#[test]
+fn message_protege_ne_suit_pas_un_retour() {
+    for rentre in [false, true] {
+        let mut m = Monde::nouveau();
+        let ordinaire = m.dire(A, "ordinaire", SEPT_JOURS);
+        let secret = m.proteger(A, "code du garage", None);
+        m.tels[A].refus = Some(conversations::Erreur::Reseau);
+        let en_file = m.proteger(A, "pas parti", None);
+        let (ik, reconnu) = (ik(B), false);
+        m.ev(
+            A,
+            match rentre {
+                true => Evenement::Rentre { ik, reconnu },
+                false => Evenement::Revenu {
+                    remise: Some(77),
+                    ik,
+                    reconnu,
+                },
+            },
+        );
+        for id in [secret, en_file] {
+            let l = m.ligne(A, &id).unwrap();
+            assert!(l.etat == Etat::NonVu && l.corps == Corps::Vide);
+        }
+        assert!(!m.sur_disque(A, "garage") && !m.sur_disque(A, "pas parti"));
+        m.tels[A].refus = None;
+        m.avancer(HEURE);
+        assert!(
+            m.ligne(B, &secret).is_some(),
+            "arrivé avant : il s'y ouvre encore"
+        );
+        assert!(m.ligne(B, &en_file).is_none());
+        assert_ne!(m.ligne(A, &ordinaire).unwrap().etat, Etat::NonVu);
+        let apres = m.proteger(A, "après", None);
+        assert!(m.ligne(B, &apres).is_some());
+    }
+}
+
 /// Un autre téléphone sur son compte : le bouclier tombe dès la preuve.
 #[test]
 fn revenu_sur_un_autre_telephone() {
