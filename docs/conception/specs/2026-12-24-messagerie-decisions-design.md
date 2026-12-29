@@ -1056,11 +1056,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       Face ID suffit pour ses messages protégés.
     - **Signaler** (décision du propriétaire, 29 décembre 2026, complète D42-182) : une seule fois par personne, ensuite « Signalé » ; un motif
       obligatoire et un texte facultatif (demandé pour « Autre », proposition).
-    - **Pastille Confort** (décision du propriétaire, 29 décembre 2026) : carte de l'offre violette ; dix couleurs de pastille au choix, ou pas
-      de pastille. Essayé dans la maquette, à confirmer : huit signes (le « S », cœur, lune, soleil, éclair, feuille, diamant, fleur) et le
-      nom de la même couleur, éclaircie ou foncée pour rester lisible. Ni bleu du bouclier, ni bouclier, ni coche, ni étoile, ni couronne :
-      rien qui ressemble à une vérification ou à un rôle. Couleurs et signes dans une liste fixe, jamais une image ni un texte libre. Réglés
-      pour chaque identité, sans rien reprendre d'une autre, pour ne pas les relier.
+    - **Confort, nom et pastille** (décision du propriétaire, 29 décembre 2026) : carte de l'offre violette. La pastille est toujours le « S »
+      de notre logo, dans une couleur au choix parmi dix, ou absente ; pas d'autre signe, pour qu'elle se reconnaisse d'un coup d'œil. Le nom
+      a sa propre couleur : une seule, un dégradé, ou lettre par lettre ; et un fond au choix. Chaque lettre est éclaircie ou foncée pour
+      rester lisible de jour, de nuit et sur son fond. Pastille jamais bleue comme le bouclier. Couleurs dans une liste fixe. Réglés pour
+      chaque identité, sans rien reprendre d'une autre, pour ne pas les relier. À voir dans les apps : écritures liées (arabe), où une
+      couleur par lettre casse les liaisons.
 - **D42-208, signalement automatique et faux signalements** (principe validé par le propriétaire, 29 décembre 2026 ; complète D42-182).
   **Conçu, pas codé.**
   - **Preuve qu'ils se sont parlé.** Le serveur ne sait pas qui parle à qui et ne doit pas l'apprendre. À la première réponse, chaque app
@@ -1071,13 +1072,17 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     les identités : il donne à un compte connecté de 30 jours des jetons anonymes « signalement » (même protocole que les autres sortes),
     dépensés sans session. Un seul signalement compté par couple d'identités. Sans jeton, le signalement est lu mais ne compte pas.
   - **Trop de signalements.** 3 jetons par jour et 10 sur 30 jours, au plus. Au-delà, le compte ne reçoit plus de jeton : ses signalements
-    sont en pause. Il peut toujours bloquer, et « Danger pour un enfant » reste ouvert, sans jeton mais avec l'attestation.
+    sont en pause. Il peut toujours bloquer. Aucun motif n'échappe
+    à la limite, « Danger pour un enfant » compris : ce passage servirait aux abus (décision du propriétaire, 29 décembre 2026, limites 3 et 10
+    validées).
   - **Effet.** 5 personnes différentes en 7 jours : 24 h sans écrire à de nouvelles personnes ; ensuite 7 jours, puis 30 jours et un mail
     au propriétaire. Les discussions en cours continuent. Le niveau redescend après 90 jours sans mesure. Jamais de bannissement
     automatique : un humain décide (D42-167).
   - **Attaque de groupe.** 5 signalements ou plus le même jour contre la même personne : aucune mesure automatique, un mail au propriétaire.
     « Danger pour un enfant » : un mail dès le premier ; on ne demande jamais d'image, l'app renvoie vers la police.
-  - **La personne limitée** voit le motif et la fin de la mesure, jamais qui l'a signalée, et peut contester.
+  - **La personne limitée** voit le motif et la fin de la mesure, jamais qui l'a signalée, et peut contester. La décision lui
+    arrive par une notification de l'app, « Réponse à ta contestation », sans le contenu. Sa contestation est chiffrée vers la clé du
+    propriétaire et la réponse vers la clé de son identité : le serveur ne lit ni l'une ni l'autre.
   - **Le texte** du signalement est chiffré sur le téléphone vers une clé du propriétaire, absente du serveur, qui ne peut pas le lire.
   - **App modifiée.** Elle ne peut ni fabriquer un jeton, ni une attestation, ni dépasser 3 par jour : le serveur vérifie tout.
   - **Limites.** Cinq amis patients, à qui la personne a vraiment parlé, peuvent encore la limiter 24 h s'ils étalent leurs signalements.

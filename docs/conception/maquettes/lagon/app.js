@@ -96,14 +96,17 @@ const avecEmo = (n) => n.nodeType === 3 ? n.data : n.matches?.("img") ? n.alt : 
 // Les six réactions de devant : les plus utilisées d'abord. Compté sur le téléphone, jamais envoyé.
 const USAGE = {}, DEPART = ["pouce", "coeur", "rire", "surpris", "triste", "merci"], rapides = () => [...new Set([...Object.keys(USAGE), ...DEPART])].sort((a, b) => (USAGE[b] || 0) - (USAGE[a] || 0)).slice(0, 6);
 // La pastille Confort, à côté du nom ; jamais sur une identité jetable.
-const SIGNALES = new Set(), CONFORTS = new Set(["sarah", "max"]), pastille = (k) => { if (!(CONFORTS.has(k) || (k === "moi" && confortOn && pastOn))) return ""; const [c, s] = PERSO[k]; return `<i class="soutien" role="img" aria-label="Abonné à Confort" style="${fondPast(c)}">${SIGNES[s][1]}</i>`; };
-// Confort : la couleur et le signe de la pastille, et le nom de la même couleur. Ni bleu du bouclier, ni coche, ni étoile, ni couronne :
-// rien qui ressemble à une vérification ou à un rôle.
-const TEINTES = [["Violet", "#6c4fe0"], ["Nuit", "#2f3f78"], ["Turquoise", "#0f8f8a"], ["Vert", "#1e8a55"], ["Or", "#e9ae3f"], ["Orange", "#d9661f"], ["Rouge", "#c62f45"], ["Framboise", "#b83a80"], ["Lilas", "#ab90ee"], ["Gris", "#69707f"]];
-const signe = (d) => `<svg class="embl" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`, SIGNES = [["Shhgone", LOGO], ["Cœur", signe('<path d="M12 20 4.700 12.800a4.700 4.700 0 0 1 6.700-6.600l.6.6.6-.6a4.700 4.700 0 0 1 6.700 6.600z"/>')], ["Lune", signe('<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/>')], ["Soleil", signe('<circle cx="12" cy="12" r="4.500"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/>')], ["Éclair", signe('<path d="M13.500 3 5.500 13.500h5.700L10.200 21l8.300-10.500h-5.700z"/>')], ["Feuille", signe('<path d="M20 4c.5 9.500-3 15.500-9.500 15.500C6.500 19.500 4 17 4 13.500 4 7.500 10 4 20 4z"/>')], ["Diamant", signe('<path d="M7.500 5h9L21 10.200 12 20 3 10.200z"/>')], ["Fleur", signe('<circle cx="12" cy="6.600" r="3.300"/><circle cx="17.200" cy="10.400" r="3.300"/><circle cx="15.200" cy="16.500" r="3.300"/><circle cx="8.800" cy="16.500" r="3.300"/><circle cx="6.800" cy="10.400" r="3.300"/>')]];
-const PERSO = { moi: [0, 0, 1], sarah: [2, 1, 1], max: [0, 0, 0] };
-const fondPast = (i) => { const c = TEINTES[i][1]; return `background:linear-gradient(140deg,${eclaire(c, .06)},${eclaire(c, -.05)});color:${contraste(c, "#ffffff") > 3.6 ? "#fff" : "#231a05"}`; };
-const nomc = (k, n = NOMS[k]) => { if (!((CONFORTS.has(k) || (k === "moi" && confortOn)) && PERSO[k][2])) return n; const c = TEINTES[PERSO[k][0]][1]; return `<span class="nomc" style="--nj:${lisible(c, "#eceef3", 4.5)};--nn:${lisible(c, "#23242b", 4.5)}">${n}</span>`; };
+const SIGNALES = new Set(), CONFORTS = new Set(["sarah", "max"]), pastille = (k) => { const p = PERSO[k]?.p; return p == null || !(CONFORTS.has(k) || (k === "moi" && confortOn)) ? "" : `<i class="soutien" role="img" aria-label="Abonné à Confort" style="${fondPast(p)}">${LOGO}</i>`; };
+// Confort : p, la couleur de la pastille ; n, le nom (m : 0 une couleur, 1 dégradé, 2 lettre par lettre) ; f, le fond du nom.
+// La pastille est toujours notre S, jamais bleue comme le bouclier : rien ne doit ressembler à une vérification.
+const TEINTES = [["Violet", "#6c4fe0"], ["Nuit", "#2f3f78"], ["Turquoise", "#0f8f8a"], ["Vert", "#1e8a55"], ["Or", "#e9ae3f"], ["Orange", "#d9661f"], ["Rouge", "#c62f45"], ["Framboise", "#b83a80"], ["Lilas", "#ab90ee"], ["Gris", "#69707f"], ["Bleu", "#2563d9"]];
+const PERSO = { moi: { p: 0, n: null, f: null }, sarah: { p: 2, n: { m: 1, c: [2, 0] }, f: null }, max: { p: 0, n: { m: 2, c: [6, 3, 10] }, f: null } };
+const encreSur = (c, mini = 4.5) => (contraste(c, "#ffffff") >= mini ? "#ffffff" : "#231a05"), fondPast = (i) => { const c = TEINTES[i][1]; return `background:linear-gradient(140deg,${eclaire(c, .06)},${eclaire(c, -.05)});color:${encreSur(c, 3)}`; };
+const lettresDe = (n) => [...new Intl.Segmenter("fr").segment(n)].map((s) => s.segment);
+// Chaque lettre a sa couleur, corrigée une à une : le nom se lit partout, de jour, de nuit et sur son fond.
+const nomc = (k, n = NOMS[k]) => { const P = PERSO[k]; if (!P || !(P.n || P.f != null) || !(CONFORTS.has(k) || (k === "moi" && confortOn))) return esc(n);
+  const l = lettresDe(n), t = (i) => TEINTES[i]?.[1], fond = t(P.f), N = P.n, c = (i) => !N ? null : N.m === 2 ? t(N.c[i]) : N.m ? melange(t(N.c[0]), t(N.c[1]), l.length > 1 ? i / (l.length - 1) : 0) : t(N.c[0]);
+  return `<span class="ncoul ${fond ? "surfond" : ""}" role="img" aria-label="${esc(n)}" ${fond ? `style="background:${fond};color:${encreSur(fond)}"` : ""}>${l.map((x, i) => { const v = c(i); return v ? `<i style="--nj:${lisible(v, fond || "#eceef3", 4.5)};--nn:${lisible(v, fond || "#23242b", 4.5)}">${esc(x)}</i>` : esc(x); }).join("")}</span>`; };
 // `r` : durée après lecture (s) ; `de` : part qui reste. La fin est une heure fixe : rouvrir la discussion ne recharge rien.
 const fine = (t) => t.replace(/ ([?!:;])/g, "\u202f$1");
 const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.c || ""} ${corps && seulEmo(corps) ? "geant" : ""}" ${o.r ? `data-r="${o.r}" data-fin="${Date.now() + o.r * (o.de ?? 1) * 1000}"` : ""} ${o.l ? `data-l="${o.l}"` : ""} ${o.m ? `data-m="${o.m}"` : ""} ${o.n ? `data-de="${o.n}"` : ""} ${o.rs ? `data-rs='${JSON.stringify(o.rs)}'` : ""}><div class="peau">${o.n ? `<b class="de" style="--t0:${TEINTE[o.n]}">${NOMS[o.n]}</b>` : ""}${dessineEmo(fine(corps))}${o.rs ? `<div class="dessous">${reacs(o.rs, /photo/.test(o.c))}` : ""}<div class="pied"><span>${o.s ? `${ic("hourglass-medium!")}${o.s}<i class="sep"></i>` : ""}${h}${moi ? coche(o.e || "lu") : ""}${o.r ? ANNEAU : ""}</span></div>${o.rs ? "</div>" : ""}${o.l || o.m ? reaction(o) : ""}</div>${o.p ? EPI.replace("<i", `<i role="img" aria-label="Épinglé par ${NOMS[o.p]}"`) : ""}</div>`;
@@ -279,7 +282,7 @@ class App {
     const d = this.el.cloneNode(), a = this.el; d.classList.add("dessous"); d.inert = true; d.dataset.ecran = nom; d.style.cssText += `;left:${a.offsetLeft}px;top:${a.offsetTop}px;width:${a.offsetWidth}px;height:${a.offsetHeight}px`;
     d.innerHTML = `<div class="fondec"></div>${BARRE}${this.dessine(nom)}`; a.before(d); this.teinte(true, d, nom); $(".onglets", d)?.style.setProperty("--k", onglets().findIndex((o) => o[0] === nom));
     if (nom === "conversation") { const f = this.filDe(this.qui).cloneNode(true); $(".fil", d).replaceWith(f); f.scrollTop = f.scrollHeight; }
-    const nm = $(".nommoi", d); if (nm) nm.innerHTML = nomc("moi", esc(nomMoi)); $$(".verre", d).forEach(Verre); return d;
+    const nm = $(".nommoi", d); if (nm) nm.innerHTML = nomc("moi", nomMoi); $$(".verre", d).forEach(Verre); return d;
   }
   va(nom, { retour, video, qui } = {}) {
     if (nom === "conversation" && qui && verrous.has(qui) && this.libre !== qui) return deverrouille(this, qui);
@@ -302,7 +305,7 @@ class App {
     if (nom === "famille") tientSos(this); if (nom === "ouverture" || nom === "bienvenue") entree(this);
     if (nom === "entrant") this.anneau(); if (nom === "guide") demoEfface(this); if (nom !== "dehors") $(".popa", this.el)?.remove();
     if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
-    const nm = $(".nommoi", this.el); if (nm) nm.innerHTML = nomc("moi", esc(nomMoi));
+    const nm = $(".nommoi", this.el); if (nm) nm.innerHTML = nomc("moi", nomMoi);
     if (nom === "appel") { this.salle = null; this.appel(); if (video) this.camera(); }
   }
   clic(e) {
