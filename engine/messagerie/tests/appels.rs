@@ -41,7 +41,7 @@ fn sdp(role: &str) -> String {
     let mut l = vec![
         "v=0".to_owned(),
         format!("a=setup:{role}"),
-        "a=fingerprint:sha-256 AA:BB".to_owned(),
+        format!("a=fingerprint:sha-256 {}", ["AB"; 32].join(":")),
         "m=audio 9 UDP/TLS/RTP/SAVPF 111".to_owned(),
         format!("a={HOTE}"),
         format!("a={RELAIS_BRUT}"),
@@ -55,6 +55,16 @@ fn sdp(role: &str) -> String {
     }
     l.join("\r\n") + "\r\n"
 }
+
+/// La plus courte description acceptée : un son, une image, une empreinte.
+fn courte(empreinte: &str) -> String {
+    format!(
+        "v=0\r\na=fingerprint:sha-256 {}\r\n{SON}{IMAGE}",
+        [empreinte; 32].join(":")
+    )
+}
+const SON: &str = "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+const IMAGE: &str = "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
 
 fn candidat(c: &str) -> Candidat {
     Candidat {
@@ -518,7 +528,7 @@ fn sonne_est_decroche_connecte_en_direct_raccroche() {
         // Adresses directes échangées, relais en secours ; l'adresse publique jamais.
         assert_eq!(pc.candidats, [HOTE, RELAIS]);
         let (_, recue) = pc.distante.as_ref().unwrap();
-        assert!(recue.contains(HOTE) && recue.contains("a=fingerprint:sha-256 AA:BB"));
+        assert!(recue.contains(HOTE) && recue.contains("a=fingerprint:sha-256 AB:AB:"));
     }
     assert!(!signaux(&m).contains("198.51.100.77"));
     assert_eq!(m.bouts[B].medias, [(1, true)]);
@@ -1317,12 +1327,13 @@ fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
     let (mut m, id) = forge();
     m.avancer(10_000);
     let pcs = m.bouts[B].pcs.len();
-    let piege = "v=0\r\nm=audio 9 X 1\r\nm=video 9 X 1\r\nm=audio 9 X 1\r\n";
+    let bon = &courte("AB");
+    let piege = &format!("{bon}{SON}");
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, piege));
     m.forger(
         A,
         B,
-        morceau(id, 1, SorteSignal::Offre, 0, 1, "v=0\r\nm=audio 9 X 1\r\n"),
+        morceau(id, 1, SorteSignal::Offre, 0, 1, &bon.replace(IMAGE, "")),
     );
     m.forger(
         A,
@@ -1333,11 +1344,10 @@ fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
             SorteSignal::Offre,
             0,
             1,
-            "v=0\r\nm=audiovisuel 9\r\nm=video 9 X\r\n",
+            &bon.replace("m=audio ", "m=audiovisuel "),
         ),
     );
     // Morceau 1 sans le 0, puis nombre de morceaux qui change en route.
-    let bon = "v=0\r\nm=audio 9 X 1\r\nm=video 9 X 1\r\n";
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, bon));
@@ -1345,10 +1355,10 @@ fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 1, bon));
     // Un morceau sauté.
-    let (audio, video) = ("m=audio 9 X 1\r\n", "m=video 9 X 1\r\n");
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, "v=0\r\n"));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 2, 3, video));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, audio));
+    let sans = &bon.replace(SON, "").replace(IMAGE, "");
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, sans));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 2, 3, IMAGE));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, SON));
     assert_eq!(m.bouts[B].pcs.len(), pcs);
     // Un premier morceau recommence tout.
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, "x"));
@@ -1360,10 +1370,33 @@ fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
     assert_eq!(recue, &format!("v=0\r\n{bon}"));
 }
 
+/// Un correspondant modifié, ou un signal altéré, ne peut pas glisser une seconde clé de son.
+#[test]
+fn offre_ou_reponse_a_deux_empreintes_refusee() {
+    let double = &format!("{}{}", courte("AB"), "a=fingerprint:sha-256 CD\r\n");
+    let (mut m, id) = forge();
+    m.avancer(10_000);
+    let pcs = m.bouts[B].pcs.len();
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, double));
+    assert_eq!(m.bouts[B].pcs.len(), pcs);
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].webrtc_muet = true;
+    m.a_deux();
+    let id = m.id(A);
+    m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, double));
+    assert!(m.pc(A).distante.is_none());
+    m.forger(
+        B,
+        A,
+        morceau(id, 0, SorteSignal::Reponse, 0, 1, &courte("AB")),
+    );
+    assert!(m.pc(A).distante.is_some());
+}
+
 #[test]
 fn reponse_sans_offre_de_nous_ou_en_double_ignoree() {
     let (mut m, id) = forge();
-    let reponse = "v=0\r\na=setup:active\r\n";
+    let reponse = &courte("AB");
     // B n'a rien proposé.
     m.forger(A, B, morceau(id, 1, SorteSignal::Reponse, 0, 1, reponse));
     assert_eq!(m.pc(B).distante.as_ref().unwrap().0, Description::Offre);
@@ -1428,7 +1461,7 @@ fn candidats_arrives_avant_l_offre_gardes_64_au_plus_poses_apres_la_description(
     for _ in 0..70 {
         m.forger(A, B, morceau(id, 1, SorteSignal::Glace, 0, 1, &x));
     }
-    let offre = "v=0\r\nm=audio 9 X 1\r\nm=video 9 X 1\r\n";
+    let offre = &courte("AB");
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, offre));
     assert_eq!(m.pc(B).candidats.len(), 64);
 }
@@ -1696,7 +1729,7 @@ fn candidats_recus_avant_la_reponse_poses_apres_elle() {
     let x = format!(r#"{{"c":"{RELAIS}","m":"0","l":0}}"#);
     m.forger(B, A, morceau(id, 0, SorteSignal::Glace, 0, 1, &x));
     assert!(m.pc(A).candidats.is_empty());
-    let reponse = "v=0\r\na=setup:active\r\n";
+    let reponse = &courte("AB");
     m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, reponse));
     assert_eq!(m.pc(A).candidats, [RELAIS]);
 }
@@ -1704,7 +1737,7 @@ fn candidats_recus_avant_la_reponse_poses_apres_elle() {
 #[test]
 fn reponse_commencee_pour_une_connexion_fermee_jamais_posee_sur_la_suivante() {
     let (mut m, id) = forge();
-    let reponse = "v=0\r\na=setup:active\r\n";
+    let reponse = &courte("AB");
     m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 2, "v=0\r\n"));
     m.bouts[B].webrtc_muet = true;
     m.lien(A, B, EtatLien::Echec);
@@ -2017,7 +2050,7 @@ fn offre_recue_avec_une_adresse_directe_retiree_si_l_un_masque() {
     m.a_deux();
     let id = m.id(A);
     m.avancer(10_000);
-    let offre = format!("v=0\r\nm=audio 9 X 1\r\na={HOTE}\r\na={RELAIS}\r\nm=video 9 X 1\r\n");
+    let offre = courte("AB").replace(IMAGE, &format!("a={HOTE}\r\na={RELAIS}\r\n{IMAGE}"));
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 1, &offre));
     let recue = &m.pc(B).distante.as_ref().unwrap().1;
     assert!(recue.contains("typ relay") && !recue.contains("typ host"));

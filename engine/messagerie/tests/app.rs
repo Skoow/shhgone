@@ -29,7 +29,7 @@ type Dit = Result<Option<[u8; 16]>, Refus>;
 
 const A: usize = 0;
 const B: usize = 1;
-const SDP: &str = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
+const SDP: &str = "v=0\r\na=fingerprint:sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
 const CANDIDAT: &str = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host";
 
 /// Coffre du compte chez le faux serveur : numéro et JSON en clair (le chiffrement est le

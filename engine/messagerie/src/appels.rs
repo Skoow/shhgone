@@ -388,11 +388,31 @@ pub fn filtrer_sdp(sdp: &str, direct: bool) -> String {
     out
 }
 
-/// Offre acceptable : exactement une ligne `m=audio` et une `m=video`, rien d'autre.
-pub fn offre_saine(sdp: &str) -> bool {
-    let m = || sdp.split('\n').filter(|l| l.starts_with("m="));
-    let une = |debut: &str| m().filter(|l| l.starts_with(debut)).count() == 1;
-    m().count() == 2 && une("m=audio ") && une("m=video ")
+/// Offre ou réponse acceptable : un son et une image, rien d'autre, chiffrés par DTLS avec une
+/// seule empreinte SHA-256, et aucune clé en clair.
+pub fn description_saine(sdp: &str) -> bool {
+    let lignes = |debut| sdp.lines().filter_map(move |l| l.strip_prefix(debut));
+    let un = |sorte: &str| {
+        let mut m = lignes("m=").filter_map(|m| m.strip_prefix(sorte)?.split_once(' '));
+        m.next()
+            .is_some_and(|(_, m)| m.starts_with("UDP/TLS/RTP/SAVPF "))
+            && m.next().is_none()
+    };
+    let mut empreintes = lignes("a=fingerprint:");
+    let premiere = empreintes.next();
+    lignes("m=").count() == 2
+        && un("audio ")
+        && un("video ")
+        && premiere.is_some_and(|e| empreinte_sha256(e) && empreintes.all(|x| x == e))
+        && lignes("a=crypto").next().is_none()
+}
+
+/// « sha-256 » puis 32 octets en hexadécimal séparés par « : ».
+fn empreinte_sha256(e: &str) -> bool {
+    e.strip_prefix("sha-256 ").is_some_and(|h| {
+        let octet = |o: &str| o.len() == 2 && o.bytes().all(|b| b.is_ascii_hexdigit());
+        h.split(':').count() == 32 && h.split(':').all(octet)
+    })
 }
 
 /// Ce que le moteur accepte dans un signal : ASCII imprimable et fins de ligne.
@@ -1112,6 +1132,9 @@ impl Appel {
         }
         let entier = self.morceaux[rang].take().map(|a| a.1.concat());
         let sdp = filtrer_sdp(&entier.unwrap_or_default(), self.direct());
+        if !description_saine(&sdp) {
+            return;
+        }
         if rang == 1 {
             // Une connexion ouverte sur l'offre de l'autre a déjà sa description.
             if self.paire.as_ref().is_some_and(|p| !p.distante) {
@@ -1122,7 +1145,7 @@ impl Appel {
         // Offres en rafale : une connexion établie ou trop récente n'est pas refaite. Seule la
         // place 0 propose : son offre n'est lue que par la place 1.
         let tenue = |p: &Connexion| p.lien == Lien::Lie || s.t - p.debut < OFFRE_INTERVALLE_MS;
-        if self.paire.as_ref().is_some_and(tenue) || !offre_saine(&sdp) || self.moi == 0 {
+        if self.paire.as_ref().is_some_and(tenue) || self.moi == 0 {
             return;
         }
         let tot = std::mem::take(&mut self.tot);
@@ -1584,18 +1607,41 @@ mod tests {
         }
     }
 
+    /// Une clé de son par appel, en SHA-256, et le chiffrement DTLS seulement : sinon, un
+    /// correspondant modifié pourrait affaiblir l'appel.
     #[test]
-    fn offre_saine_une_ligne_audio_et_une_ligne_video() {
-        assert!(offre_saine("v=0\r\nm=audio 9 X\r\nm=video 9 X\r\n"));
-        assert!(offre_saine("m=video 9 X\nm=audio 9 X"));
+    fn description_saine_un_son_une_image_une_seule_empreinte() {
+        let e = |octet: &str| format!("a=fingerprint:sha-256 {}\r\n", [octet; 32].join(":"));
+        let (a, b) = (e("AB"), e("CD"));
+        let (son, image) = (
+            "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n",
+        );
+        assert!(description_saine(&format!("v=0\r\n{a}{son}{image}")));
+        assert!(description_saine(&format!("v=0\r\n{image}{a}{son}{a}")));
+        assert!(description_saine(&format!("{son}{image}{}", e("ab"))));
         for sdp in [
-            "v=0\r\nm=audio 9 X\r\n",
-            "m=audio 9 X\r\nm=audio 9 X\r\n",
-            "m=audio 9 X\r\nm=video 9 X\r\nm=application 9 X\r\n",
-            "m=audio\r\nm=video 9 X\r\n",
-            "",
+            String::new(),
+            format!("{a}{son}"),
+            format!("{a}{son}{son}"),
+            format!("{a}{son}{image}m=application 9 UDP/DTLS/SCTP x\r\n"),
+            format!("{a}m=audio\r\n{image}"),
+            // Pas d'empreinte, deux empreintes, une empreinte faible, tronquée ou mal écrite.
+            format!("{son}{image}"),
+            format!("{a}{son}{b}{image}"),
+            format!(
+                "{a}{son}{image}a=fingerprint:sha-1 {}\r\n",
+                ["AB"; 20].join(":")
+            ),
+            format!("{son}{image}a=fingerprint:sha-256 AB:AB\r\n"),
+            format!("{son}{image}{}", a.replace("AB", "XY")),
+            format!("{son}{image}{}", a.replace("AB:AB", "ABAAB")),
+            // Clé en clair dans le SDP, ou média sans DTLS.
+            format!("{a}{son}a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:x\r\n{image}"),
+            format!("{a}{image}m=audio 9 RTP/AVP 111\r\n"),
+            format!("{a}{image}m=audio 9 RTP/SAVPF 111\r\n"),
         ] {
-            assert!(!offre_saine(sdp), "{sdp:?}");
+            assert!(!description_saine(&sdp), "{sdp:?}");
         }
     }
 }
