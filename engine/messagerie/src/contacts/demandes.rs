@@ -91,6 +91,8 @@ struct EnDecision {
     /// KeyPackages dont l'identité garde les clés, au renouvellement.
     gardes: Option<Vec<Vec<u8>>>,
     conversation: Option<Conversation>,
+    /// Notre QR a été scanné : l'autre ne sait pas encore notre nom.
+    par_qr: bool,
 }
 
 enum Lecture {
@@ -538,7 +540,7 @@ impl Identite {
         let Some(x) = self.demandes.attente.get(&n) else {
             return self.decision_suivante(commun, cx, out);
         };
-        let ik = x.recue.ik;
+        let (ik, par_qr) = (x.recue.ik, x.preuve.is_some());
         let quoi = match choix {
             Choix::Refuser => Ok(Ecriture::Refus { ik }),
             Choix::Bloquer => Ok(Ecriture::Blocage {
@@ -574,6 +576,7 @@ impl Identite {
             pas: Pas::Appareil,
             gardes: None,
             conversation: None,
+            par_qr,
         });
         match quoi {
             Ok(quoi) => {
@@ -731,6 +734,8 @@ impl Identite {
             return;
         };
         let conversation = d.conversation.take();
+        let entree = commun.jeu(self.soi).filter(|_| d.par_qr);
+        let entree = entree.and_then(|j| j.entree.clone());
         match (d.choix, conversation) {
             (choix @ (Choix::Accepter | Choix::Bloquer), Some(c)) => {
                 let demande = INTERNE | commun.suivant();
@@ -744,6 +749,7 @@ impl Identite {
                     _ => conversations::Evenement::Rejoindre {
                         demande,
                         conversation,
+                        entree,
                     },
                 };
                 self.vers_conversations(commun, cx, e, out);

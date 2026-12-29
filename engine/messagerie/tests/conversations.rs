@@ -250,6 +250,8 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         actif: false,
         maj,
         pseudo: "bob".into(),
+        annuaire: None,
+        entree: None,
         profil: false,
         retenus: None,
         recents: vec![],
@@ -356,6 +358,7 @@ impl Monde {
             conversation: Box::new(ca),
             qr,
             pseudo,
+            annuaire: None,
         })
     }
 
@@ -376,6 +379,7 @@ impl Monde {
         let d = self.ev(B, |demande| Evenement::Rejoindre {
             demande,
             conversation: Box::new(cb),
+            entree: None,
         });
         assert_eq!(self.apps[B].reponses[&d], Ok(None));
     }
@@ -1220,6 +1224,7 @@ fn coupure_avant_profil() {
     m.ev(B, |demande| Evenement::Rejoindre {
         demande,
         conversation: Box::new(cb),
+        entree: None,
     });
     assert!(m.apps[B].m.is_none());
     assert_eq!(m.disque(B, &boite)["profil"], true);

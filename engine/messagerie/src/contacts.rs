@@ -3030,6 +3030,7 @@ impl Identite {
             qr: e.a.secret_qr.is_some(),
             pseudo: e.a.pseudo.clone().unwrap_or_default(),
             jetable: e.a.fiche.jetable,
+            annuaire: commun.cle_serveur.filter(|_| e.a.secret_qr.is_some()),
         };
         self.vers_conversations(commun, cx, creation, out);
         Ok(())

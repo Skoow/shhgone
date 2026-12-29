@@ -1,0 +1,33 @@
+# Contrôle contre l'écoute des appels et des messages (29 décembre 2026)
+
+Demande du propriétaire : vérifier que personne ne peut écouter, voir ou entendre un appel ou un message, et que les corrections déjà
+décidées sont bien dans le code. Deux relectures séparées du code (appels, messages), puis chaque défaut corrigé avec un essai qui échoue
+sans la correction. Aucun essai contre le site en ligne, aucun vrai téléphone.
+
+**Résultat** : si les clés des deux contacts sont les bonnes et que l'app n'est pas modifiée, aucun chemin trouvé pour que le serveur, le
+relais ou le réseau lise un message, entende ou voie un appel. Six défauts corrigés :
+
+| Gravité | Défaut | Correction |
+|---|---|---|
+| Moyenne | Salon : un appel audio pouvait devenir vidéo juste avant « Décrocher » ; la caméra s'ouvrait par surprise. La sonnerie pouvait ne jamais finir. | Une sonnerie en cours n'est ni remplacée ni prolongée (`appel.ts`). |
+| Moyenne | Téléphone remplacé (volé) : il pouvait encore écrire et appeler au nom de la personne, jusqu'au prochain changement de clés. | Au retour d'un contact, les clés de l'époque quittée sont effacées (`conversation.rs`). |
+| Moyenne | Le même, déjà dans un appel, y restait. | L'appel en cours est raccroché quand le contact rentre d'un autre appareil (`app.rs`). |
+| Moyenne | Contact ajouté par QR code : il n'avait pas de nom vérifié, donc aucune alerte si un serveur menteur donnait ce nom à une autre clé. | Son entrée d'annuaire signée arrive par la conversation (`entree`), et le nomme. |
+| Basse | Nom cherché avec un accent ou une espace : l'alerte de changement de clé ne sortait pas. | Le nom est comparé tel que l'annuaire l'écrit. |
+| Basse | Une preuve « même téléphone » pas encore livrée repartait après un retour. | Jamais renvoyée, comme un message protégé. |
+
+**Vérifié, tient** : empreinte DTLS chiffrée et signée dans la conversation, comparée avant tout son ; relais par défaut, autres adresses
+jetées à l'envoi et à la réception ; relais fermé vers Internet et le réseau interne ; micro et caméra éteints en raccrochant ; membre exclu
+ou bloqué coupé aussitôt ; offre rejouée ou d'un autre appel refusée ; expéditeur tiré de la signature MLS ; effacer un message retire aussi
+les copies en attente ; aucun journal d'appel ni de contenu.
+
+**Reste** (déjà écrit ailleurs) :
+- Premier contact par le nom : un serveur menteur peut glisser sa clé ; seul le code de sécurité ou le QR le montre (D42-196).
+- Une clé par téléphone dans la puce : bloquant avant la sortie (D42-190). D'ici là, un téléphone volé et ouvert peut revenir dans une conversation.
+- Chiffrement de chaque trame d'appel (SFrame) et TLS jusqu'au relais : avec les apps (D42-209, D42-210). Un son enregistré aujourd'hui
+  n'est pas protégé des futurs ordinateurs quantiques.
+- Un serveur malveillant peut cacher un message ou une demande d'effacement ; il ne peut ni le lire ni en écrire un faux.
+- Demande acceptée alors que son nom n'était pas vérifié : le contact reste sans nom, donc sans cette alerte.
+- Une preuve « même téléphone » n'est pas datée par rapport au retour : il faudrait avoir copié l'état ouvert de l'app pour s'en servir.
+- Site : une page modifiée par le serveur pourrait tout écouter ; c'est la limite de tout site, pas des apps.
+- Pas couvert : l'intérieur d'OpenMLS, les vrais téléphones. Un audit extérieur reste nécessaire avant le lancement.

@@ -86,10 +86,14 @@ pub struct Conv {
     pub maj: u64,
     /// Pseudo de l'autre donné par l'annuaire à la demande, sinon vide.
     pub pseudo: String,
+    /// Demande par le QR : clé de l'annuaire, pour lire l'entrée signée de l'autre, qui le nomme.
+    pub annuaire: Option<[u8; 32]>,
     /// Son identité est jetable, dit par l'annuaire à la demande.
     pub jetable: bool,
     /// Profil à déposer (acceptation gardée, profil pas encore mis en boîte).
     pub profil: bool,
+    /// Notre entrée d'annuaire signée, à déposer avant le profil : l'autre nous a ajouté par QR.
+    pub entree: Option<Vec<u8>>,
     /// Retour par le point en cours : messages mis en boîte depuis, gardés même remis, pour être
     /// rechiffrés si ce retour est perdu.
     pub retenus: Option<Vec<Envoi>>,
@@ -177,6 +181,12 @@ impl Conv {
         if self.jetable {
             j["jetable"] = true.into();
         }
+        if let Some(cle) = &self.annuaire {
+            j["annuaire"] = b64u(cle).into();
+        }
+        if let Some(entree) = &self.entree {
+            j["entree"] = b64u(entree).into();
+        }
         j
     }
 
@@ -204,8 +214,16 @@ impl Conv {
             actif: j.get("actif")?.as_bool()?,
             maj,
             pseudo: j.get("pseudo")?.as_str()?.to_owned(),
+            annuaire: j
+                .get("annuaire")
+                .map(tab)
+                .map_or(Some(None), |t| t.map(Some))?,
             jetable: j.get("jetable").and_then(Value::as_bool).unwrap_or(false),
             profil: j.get("profil")?.as_bool()?,
+            entree: j
+                .get("entree")
+                .map(octets)
+                .map_or(Some(None), |t| t.map(Some))?,
             retenus: match j.get("retenus")? {
                 Value::Null => None,
                 v => Some(liste(v, de_envoi)?),

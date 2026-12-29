@@ -65,6 +65,8 @@ pub const TAILLE_CODE: usize = 4;
 pub const ETIQUETTE_PROTEGE: &[u8] = b"shhgone/v1/protege";
 const TAG: usize = 16;
 /// Longueur d'une signature ECDSA P-256 en DER.
+/// Un nom de 1 à 64 octets (`lire_entree_signee`).
+const ENTREE_SIGNEE: std::ops::RangeInclusive<usize> = 102..=165;
 const SIGNATURE_DER: std::ops::RangeInclusive<usize> = 8..=72;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +238,10 @@ pub enum MessageConv {
     Telephone {
         signature: Vec<u8>,
     },
+    /// Entrée d'annuaire signée de qui l'envoie : son nom, pour qui l'a ajouté par QR.
+    Entree {
+        signee: Vec<u8>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -313,6 +319,8 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         }
         MessageConv::Telephone { signature } if SIGNATURE_DER.contains(&signature.len()) => Ok(()),
         MessageConv::Telephone { .. } => invalide(),
+        MessageConv::Entree { signee } if ENTREE_SIGNEE.contains(&signee.len()) => Ok(()),
+        MessageConv::Entree { .. } => invalide(),
         MessageConv::VuDiscret { ids } if (1..=IDS_MAX).contains(&ids.len()) => Ok(()),
         MessageConv::VuDiscret { .. } => invalide(),
     }
@@ -454,6 +462,10 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             k(w, "telephone")?;
             write!(w, ",\"s\":\"{}\"", b64u(signature))?;
         }
+        MessageConv::Entree { signee } => {
+            k(w, "entree")?;
+            write!(w, ",\"s\":\"{}\"", b64u(signee))?;
+        }
     }
     w.write_all(b"}")
 }
@@ -587,6 +599,9 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         },
         "telephone" => MessageConv::Telephone {
             signature: signature(prendre(o, "s")?)?,
+        },
+        "entree" => MessageConv::Entree {
+            signee: signature(prendre(o, "s")?)?,
         },
         _ => return Ok(None),
     };

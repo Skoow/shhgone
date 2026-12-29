@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-212.
+Numéros : D42-123 à D42-213.
 
 ## 1. Aspect
 
@@ -1214,3 +1214,6 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Encoche** : une seule mesure, donnée par le téléphone, place le haut de tous les écrans (aucune, petite, grande, île).
   - **Filmer** : les secondes s'affichent ; la vidéo a son bouton de lecture. « Prise à l'instant » ne répète plus l'heure.
   - **Site** : `docs/conception/maquettes/service/q-page/`, vraie barre de menu, vrai pied de page, jour et nuit. Pas de bouton « Télécharger » tant que l'app n'existe pas. Le site attend ; le fond passe d'abord.
+- **D42-213, contrôle contre l'écoute** (demande du propriétaire, 29 décembre 2026) : résultat et limites dans `docs/suivi/2026-12-29-controle-ecoute.md`.
+  Nouveau message de conversation `entree` : qui a été ajouté par QR code envoie, avant son profil, son entrée d'annuaire signée ; l'autre la vérifie et
+  range son nom. Rien de neuf n'est dit : le profil portait déjà ce nom, non vérifié.

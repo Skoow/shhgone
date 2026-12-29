@@ -1083,7 +1083,7 @@ impl Discussion {
             MessageConv::Nettoyage => self.nettoyer(true),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
             // Traités par les conversations et par `recevoir`.
-            MessageConv::Fin | MessageConv::Telephone { .. } => {}
+            MessageConv::Fin | MessageConv::Telephone { .. } | MessageConv::Entree { .. } => {}
             MessageConv::PreuveDemande { nonce } => {
                 if !(self.fil.lignes.values()).any(|l| preuve_ouverte(l, cx.maintenant)) {
                     let corps = Corps::PreuveRecue {

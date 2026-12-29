@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use shhdrop_salon::{
     Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error, IdentiteCompte,
     Message, MessageConv, Minuteur, Recu, Regle, cles_boite, decoder, decoder_conv, effacer_json,
-    encoder, encoder_conv, nouvel_id, revenir,
+    encoder, encoder_conv, lire_entree_signee, nouvel_id, revenir,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -235,14 +235,15 @@ pub enum Evenement {
         ok: bool,
     },
     /// Conversation acceptée (`S_conv` déjà au coffre avec le contact) : gardée avec le profil
-    /// dû, abonnée, profil déposé, puis mise à jour ; son `S_conv` est retenu comme ceux de
+    /// dû (et avant lui `entree`, notre entrée d'annuaire signée, si l'autre a scanné notre QR), abonnée, profil déposé, puis mise à jour ; son `S_conv` est retenu comme ceux de
     /// [`Ouverture::coffre`].
     Rejoindre {
         demande: u64,
         conversation: Box<Conversation>,
+        entree: Option<Vec<u8>>,
     },
     /// Conversation créée pour une demande (`pseudo` : celui de la recherche, vide par un QR ;
-    /// `qr` : QR de l'autre scanné). `S_conv` au coffre ([`Action::Coffre`]), conversation gardée
+    /// `qr` : QR de l'autre scanné, `annuaire` : clé qui signe l'entrée qu'il enverra). `S_conv` au coffre ([`Action::Coffre`]), conversation gardée
     /// « pas encore acceptée », boîte créée contre un jeton ([`Action::Jeton`]), demande déposée
     /// ([`Action::DeposerDemande`]), puis abonnée, point posé. Coupure ou limite : création et
     /// dépôt refaits, cinq fois au plus. Refus sans dépôt peut-être arrivé : `S_conv` retiré du
@@ -253,6 +254,7 @@ pub enum Evenement {
         qr: bool,
         pseudo: String,
         jetable: bool,
+        annuaire: Option<[u8; 32]>,
     },
     /// Réponse à [`Action::Coffre`].
     CoffreEcrit {
@@ -725,8 +727,10 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         actif: false,
         maj: 0,
         pseudo: String::new(),
+        annuaire: None,
         jetable: false,
         profil: true,
+        entree: None,
         retenus: None,
         recents: Vec::new(),
         expires: Vec::new(),
@@ -754,6 +758,15 @@ fn echue(cx: &Cx, g: &Conv) -> bool {
 fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     let e = decoder(donnees).ok()?;
     Some((matches!(e.message, Message::Profil { .. }), e.id))
+}
+
+/// Nom que porte l'entrée d'annuaire signée pour `ik`.
+fn nom_signe(donnees: &[u8], cle: &[u8; 32], ik: &Ik) -> Option<String> {
+    let MessageConv::Entree { signee } = decoder_conv(donnees).ok()??.message else {
+        return None;
+    };
+    let e = lire_entree_signee(&signee, cle).ok()?;
+    (e.ik == *ik).then_some(e.pseudo)
 }
 
 /// Lié au téléphone de l'autre ou au nôtre : message protégé, preuve du téléphone.
@@ -1036,8 +1049,9 @@ impl Conversations {
             Evenement::Rejoindre {
                 demande,
                 conversation,
+                entree,
             } => {
-                self.rejoindre(cx, demande, *conversation, &mut out);
+                self.rejoindre(cx, demande, *conversation, entree, &mut out);
                 None
             }
             Evenement::Creer {
@@ -1046,8 +1060,9 @@ impl Conversations {
                 qr,
                 pseudo,
                 jetable,
+                annuaire,
             } => {
-                let de = (pseudo, jetable);
+                let de = (pseudo, jetable, annuaire);
                 self.creer(cx, demande, *conversation, qr, de, &mut out);
                 None
             }
@@ -1780,16 +1795,18 @@ impl Conversations {
         if !g.profil {
             return Ok(None);
         }
-        let envoi = self.envoi_profil(cx, boite)?;
-        let id = envoi.id;
         let mut x = g.clone();
-        x.envois.push(envoi);
+        let mut envois = Vec::new();
+        if let Some(signee) = x.entree.take() {
+            envois.push(self.envoi_entree(cx, boite, signee)?);
+        }
+        envois.push(self.envoi_profil(cx, boite)?);
+        let depots = envois.iter().map(|e| Pas::Deposer(e.id));
+        let pas = depots.chain([Pas::MettreAJour]).collect();
+        x.envois.extend(envois);
         x.actif = true;
         x.profil = false;
-        Ok(Some((
-            self.garder(boite, g, x)?,
-            [Pas::Deposer(id), Pas::MettreAJour].into(),
-        )))
+        Ok(Some((self.garder(boite, g, x)?, pas)))
     }
 
     fn envoi_profil(&mut self, cx: &Cx, boite: IdBoite) -> Result<Envoi, Erreur> {
@@ -1805,6 +1822,26 @@ impl Conversations {
             message,
         };
         let clair = encoder(&e).map_err(Erreur::Moteur)?;
+        self.envoi_presentation(cx, boite, clair)
+    }
+
+    fn envoi_entree(&mut self, cx: &Cx, boite: IdBoite, signee: Vec<u8>) -> Result<Envoi, Erreur> {
+        let e = EnveloppeConv {
+            id: nouvel_id().map_err(Erreur::Moteur)?,
+            heure_ms: cx.maintenant,
+            regle: Regle::Desactive,
+            message: MessageConv::Entree { signee },
+        };
+        let clair = encoder_conv(&e).map_err(Erreur::Moteur)?;
+        self.envoi_presentation(cx, boite, clair)
+    }
+
+    fn envoi_presentation(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        clair: Secret,
+    ) -> Result<Envoi, Erreur> {
         Ok(Envoi {
             profil: true,
             retire: None,
@@ -1948,6 +1985,11 @@ impl Conversations {
                     x.vus.drain(..trop);
                 }
                 let profil = env.is_some_and(|(profil, _)| profil);
+                if let Some(cle) = g.annuaire
+                    && let Some(nom) = nom_signe(&donnees, &cle, &g.ik_autre)
+                {
+                    x.pseudo = nom;
+                }
                 if profil && !g.accepte {
                     // Acceptation : contact et `S_conv` au coffre avant l'état.
                     x.accepte = true;
@@ -2646,6 +2688,9 @@ impl Conversations {
             .collect();
         let (mut refaits, echus) = self.rechiffrer(cx, boite, &attente, true)?;
         if g.profil {
+            if let Some(signee) = g.entree.clone() {
+                refaits.push(self.envoi_entree(cx, boite, signee)?);
+            }
             refaits.push(self.envoi_profil(cx, boite)?);
         }
         let externe = self.sceller(cx, boite, commit)?;
@@ -2657,6 +2702,7 @@ impl Conversations {
             actif: g.actif || !refaits.is_empty(),
             maj: externe.depuis,
             profil: false,
+            entree: None,
             retenus: Some(refaits.clone()),
             perdue: false,
             retour_depuis: None,
@@ -2677,12 +2723,20 @@ impl Conversations {
 
     // ------------------------------------------------------------ demandes de l'app
 
-    fn rejoindre(&mut self, cx: &Cx, demande: u64, c: Conversation, out: &mut Vec<Action>) {
+    fn rejoindre(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        c: Conversation,
+        entree: Option<Vec<u8>>,
+        out: &mut Vec<Action>,
+    ) {
         let (ik, cles) = (*c.ik_autre(), c.cles());
         let nouvelle = || -> Result<Conv, Error> {
             Ok(Conv {
                 lecture: c.lecture()?,
                 mls: c.exporter()?,
+                entree,
                 ..minimale(cx, ik, *cles.boite(), *cles.ecriture())
             })
         };
@@ -2732,7 +2786,7 @@ impl Conversations {
         demande: u64,
         c: Conversation,
         qr: bool,
-        (pseudo, jetable): (String, bool),
+        (pseudo, jetable, annuaire): (String, bool, Option<[u8; 32]>),
         out: &mut Vec<Action>,
     ) {
         let (ik, cles) = (*c.ik_autre(), c.cles());
@@ -2746,6 +2800,7 @@ impl Conversations {
                 maj: cx.maintenant,
                 pseudo,
                 jetable,
+                annuaire,
                 profil: false,
                 ..minimale(cx, ik, boite, ecriture)
             })

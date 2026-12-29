@@ -2075,10 +2075,12 @@ fn creation_venue_de_l_app_refusee() {
             qr: false,
             pseudo: "bob".into(),
             jetable: false,
+            annuaire: None,
         },
         conversations::Evenement::Rejoindre {
             demande: 8,
             conversation: Box::new(creer()),
+            entree: None,
         },
         conversations::Evenement::BloquerDemande {
             demande: 9,
@@ -3409,6 +3411,36 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_pr
     );
     assert_eq!(b.coffre().premiere.qr, neuf);
     parler(&mut srv, &mut a, &mut b);
+}
+
+/// Contact pris par QR : son nom vient de son entrée signée, reçue dans la conversation ; un
+/// serveur menteur qui donne ensuite ce nom à une autre clé est démasqué. L'entrée d'un autre
+/// compte ne donne aucun nom.
+#[test]
+fn contact_par_qr_nomme_par_son_entree_signee() {
+    for menteur in [false, true] {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        let mut b = App::compte(&mut srv, "bob");
+        let c = App::compte(&mut srv, "chloe");
+        let f = a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap());
+        assert_eq!(a.demander(&mut srv, &f.unwrap().unwrap(), ""), Ok(()));
+        let l = b.relever(&mut srv).unwrap();
+        if menteur {
+            let entree = c.coffre().premiere.entree.clone();
+            ailleurs(&b.coffre, |p| p.premiere.entree = entree);
+        }
+        assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+        parler(&mut srv, &mut a, &mut b);
+        let nom = if menteur { "" } else { "bob" };
+        assert_eq!((a.contacts()[0].1.as_str(), a.contacts()[0].2), (nom, true));
+        if !menteur {
+            App::compte(&mut srv, "bob");
+            let f = a.fiche(&mut srv, "bob");
+            let change = Erreur::IdentiteChangee { verifie: true };
+            assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Err(change));
+        }
+    }
 }
 
 /// Après l'acceptation, l'identité gardée n'ouvre plus un second Welcome pour le même KeyPackage.

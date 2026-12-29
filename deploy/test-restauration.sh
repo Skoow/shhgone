@@ -424,8 +424,8 @@ id_hex=$(printf 'd5%.0s' $(seq 1 16))
 identites() { sqlite3 "$racine/data/comptes.db" "SELECT count(*) FROM annuaire WHERE id=x'$id_hex';"; }
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$racine/data/comptes.db" \
 	"INSERT INTO comptes_pass(q, h) VALUES(x'$q_hex', x'$h_hex');
-	 INSERT INTO annuaire(id, p_empreinte, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
-		VALUES(x'$id_hex', zeroblob(32), zeroblob(32), 0, 86400 * 40000, zeroblob(32), zeroblob(1216), zeroblob(64), zeroblob(16), 0);"
+	 INSERT INTO annuaire(id, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+		VALUES(x'$id_hex', zeroblob(32), 0, 86400 * 40000, zeroblob(32), zeroblob(1216), zeroblob(64), zeroblob(16), 0);"
 rm -f -- "${depot:?}"/*
 check "8 : sauvegarde avec le compte et son lien de pass" sauvegarder "$work/env"
 ancienne=$work/$(find "$depot" -type f -name 'comptes-*.db.age' -printf '%f\n' | sed -n 1p)

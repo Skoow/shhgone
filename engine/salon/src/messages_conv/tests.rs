@@ -99,6 +99,11 @@ fn telephone(n: usize) -> MessageConv {
     MessageConv::Telephone { signature }
 }
 
+fn entree(n: usize) -> MessageConv {
+    let signee = vec![1; n];
+    MessageConv::Entree { signee }
+}
+
 fn json_de(e: &EnveloppeConv) -> String {
     String::from_utf8(encoder_conv(e).unwrap().to_vec()).unwrap()
 }
@@ -458,6 +463,7 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ),
         ("preuve_visage_change", env("preuve_change", preuve(None))),
         ("telephone", env("telephone", telephone(71))),
+        ("entree", env("entree", entree(102 + 3))),
     ]
 }
 
@@ -1070,7 +1076,7 @@ fn build() -> Value {
     m.insert(
         "about".into(),
         "Message protégé et question jugée par l'expéditeur de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §3, D42-130 à D42-133 ; §8, D42-147), produit par le moteur Rust (engine/salon/src/messages_conv/tests.rs, SHH_GEN_PROTEGE=1). \
-Messages : JSON strict de message.rs, sortes « protege », « question », « question_reponse », « question_verdict », « protege_echec », « epingle », « nettoyage », « vu_discret », « capture », « fin », « preuve_demande », « preuve_reponse », « telephone ». \
+Messages : JSON strict de message.rs, sortes « protege », « question », « question_reponse », « question_verdict », « protege_echec », « epingle », « nettoyage », « vu_discret », « capture », « fin », « preuve_demande », « preuve_reponse », « telephone », « entree ». \
 Coffre à code : chiffre = XChaCha20-Poly1305(cle, nonce, clair) ‖ tag (16), cle = Argon2id v0x13 (code de 4 chiffres ASCII, sel de 16 octets, 3 passes, 64 Mio, 1 fil, 32 octets), données authentifiées = « shhgone/v1/protege » ‖ id (16) ‖ nom du genre ; dans le message : sel, n (nonce) et c (chiffre) en base64url sans bourrage. \
 Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/protege-v1/ » + étiquette)), tronqué (id/…, sel/… : 16 octets ; nonce/… : 24 ; r/… : 32 ; piece/… : 16). Hex minuscule ; voir engine/vectors/README.md."
             .into(),
