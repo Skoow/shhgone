@@ -835,6 +835,7 @@ fn config_creation(nom: Option<&str>) -> Result<MlsGroupCreateConfig> {
         .capabilities(capacites(&[]))
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .sender_ratchet_configuration(cles_en_retard())
         .max_past_epochs(1);
     if let Some(e) = contexte_creation(nom)? {
         c = c.with_group_context_extensions(e);
@@ -842,10 +843,17 @@ fn config_creation(nom: Option<&str>) -> Result<MlsGroupCreateConfig> {
     Ok(c.build())
 }
 
+/// Un message retenu reste lisible après 256 plus récents (signaux d'appel compris), et 10 000
+/// jamais remis n'empêchent pas de lire la suite. Défaut d'OpenMLS : 5 et 1 000.
+pub(crate) fn cles_en_retard() -> SenderRatchetConfiguration {
+    SenderRatchetConfiguration::new(256, 10_000)
+}
+
 pub(crate) fn config_jonction() -> MlsGroupJoinConfig {
     MlsGroupJoinConfig::builder()
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .sender_ratchet_configuration(cles_en_retard())
         .max_past_epochs(1)
         .build()
 }

@@ -3421,23 +3421,80 @@ fn couper(mut m: &[u8]) -> Vec<Vec<u8>> {
     l
 }
 
-/// Effacé avant d'être remis : l'autre ne reçoit rien du message, et la suite s'ouvre normalement.
+// ------------------------------------------------------------ audit offensif du 29 décembre 2026
+
+/// Message retenu par le serveur, signaux d'appel remis avant lui : il se lit quand même.
 #[test]
-fn message_efface_avant_d_etre_remis_vide_sur_le_serveur() {
-    let (mut m, _) = Monde::nouveau();
-    m.dire(A, B, "avant");
-    m.hors_ligne(B);
-    let id = m.envoi(A, "jamais lu", 5);
-    let ik = m.apps[A].ik_autre;
-    m.ev(A, |demande| Evenement::Ecrire {
-        demande,
-        ik,
-        donnees: Secret::new(b"retrait".to_vec()),
-        minuteur: 5,
-        retire: Some(id),
-    });
-    m.envoi(A, "apres", 5);
-    m.en_ligne(B);
-    let lus = ["avant", "jamais lu", "retrait", "apres"].map(|t| m.fois(B, t));
-    assert_eq!(lus, [1, 0, 1, 1]);
+fn message_retenu_lu_apres_des_signaux() {
+    for (n, lus) in [(0, 1), (5, 1), (200, 1)] {
+        let (mut m, boite) = Monde::nouveau();
+        m.serveur.retenir = true;
+        let id = m.envoi(A, "important", 5);
+        for _ in 0..n {
+            assert_eq!(m.appeler(A, sonne()), Ok(None));
+        }
+        assert_eq!(m.apps[B].p4.appels.len(), n);
+        m.serveur.retenir = false;
+        m.liberer();
+        m.avancer(2 * HEURE);
+        m.dire(A, B, "suivant");
+        m.tuer(B);
+        m.ouvrir(B);
+        assert_eq!(m.fois(B, "important"), lus, "{n} signaux");
+        assert_eq!(m.remise(A, &id), Remise::Depose);
+        assert_eq!(m.trames(&boite) as u64, m.disque(B, &boite)["curseur"]);
+    }
+}
+
+/// Dépôt refusé pour l'instant (trop de demandes), signaux partis entre-temps : le message
+/// redéposé se lit.
+#[test]
+fn message_redepose_lu_apres_des_signaux() {
+    for (n, lus) in [(0, 1), (8, 1)] {
+        let (mut m, _boite) = Monde::nouveau();
+        m.serveur.refus = Some(4);
+        m.envoi(A, "refusé puis redéposé", 5);
+        for _ in 0..n {
+            assert_eq!(m.appeler(A, sonne()), Ok(None));
+        }
+        m.serveur.refus = None;
+        m.avancer(HEURE);
+        assert_eq!(m.fois(B, "refusé puis redéposé"), lus, "{n} signaux");
+    }
+}
+
+/// Des appels, même sans un mot écrit, renouvellent les clés MLS : un état volé une fois n'ouvre
+/// pas les clés de tous les appels suivants.
+#[test]
+fn appels_seuls_renouvellent_les_cles() {
+    for (ecrit, avance) in [(false, true), (true, true)] {
+        let (mut m, boite) = Monde::nouveau();
+        // Les mises à jour dues à l'acceptation passent d'abord.
+        m.avancer(48 * HEURE);
+        let avant = m.epoque(A, &boite);
+        for _ in 0..10 {
+            assert_eq!(m.appeler(A, sonne()), Ok(None));
+            assert_eq!(m.appeler(B, sonne()), Ok(None));
+            if ecrit {
+                m.envoi(A, "a", 5);
+            }
+            m.avancer(24 * HEURE);
+        }
+        assert_eq!(m.epoque(A, &boite) > avant, avance);
+    }
+}
+
+/// Plus de 1 000 signaux jamais remis (contact hors ligne) : la suite se lit.
+#[test]
+fn mille_signaux_jetes_la_suite_reste_lisible() {
+    for (n, lus) in [(1001, 1)] {
+        let (mut m, _boite) = Monde::nouveau();
+        m.hors_ligne(B);
+        for _ in 0..n {
+            assert_eq!(m.appeler(A, sonne()), Ok(None));
+        }
+        m.en_ligne(B);
+        m.envoi(A, "après", 5);
+        assert_eq!(m.fois(B, "après"), lus, "{n} signaux");
+    }
 }

@@ -206,7 +206,9 @@ pub enum Evenement {
         direct: bool,
     },
     /// Décroche l'appel de `qui` qui sonne, avec la caméra si c'est un appel vidéo.
-    Decrocher { qui: Qui, direct: bool },
+    /// `video` : l'appel affiché était un appel vidéo ; sinon la caméra reste fermée, même si
+    /// l'appelant l'a changé entre-temps.
+    Decrocher { qui: Qui, video: bool, direct: bool },
     /// Refuse l'appel de `qui` qui sonne : il le voit.
     Refuser { qui: Qui },
     /// Raccroche, ou annule l'entrée en cours.
@@ -255,7 +257,9 @@ pub enum Paire {
     /// « tout » si `direct`, sinon « relais » ; `max-bundle`, `rtcp-mux` exigé ; micro et caméra
     /// de l'entrée `essai`. `offre` : une ligne audio et une ligne vidéo en envoi et réception,
     /// offre créée et rendue par [`Evenement::Decrit`]. `cle` (SECRET, AES-256-GCM) : chiffre
-    /// chaque trame envoyée, avant SRTP ; aucune trame ne part en clair.
+    /// chaque trame envoyée, avant SRTP ; aucune trame ne part en clair. Le son et l'image ont
+    /// chacun leur clé dérivée (SFrame, RFC 9605 : un numéro de clé par piste), et le compteur
+    /// d'une piste ne repart jamais de zéro tant que la connexion vit.
     Ouvrir {
         essai: u64,
         relais: Relais,
@@ -382,42 +386,67 @@ pub fn sans_adresse_liee(c: &str) -> String {
 }
 
 /// SDP sans candidat interdit (seuls ceux du relais, sauf `direct`), adresses liées retirées,
-/// son à débit constant, fins de ligne CRLF.
+/// son à débit constant, volume de la voix jamais envoyé, fins de ligne CRLF.
 pub fn filtrer_sdp(sdp: &str, direct: bool) -> String {
     let mut out = String::with_capacity(sdp.len());
-    let opus = sdp
-        .lines()
-        .find_map(|l| l.strip_prefix("a=rtpmap:")?.strip_suffix(" opus/48000/2"));
-    let reglage = opus.map(|n| format!("a=fmtp:{n} "));
-    for l in sdp.split('\n') {
-        let l = l.strip_suffix('\r').unwrap_or(l);
+    let lignes = || sdp.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l));
+    let charge = |l: &'_ str| {
+        let (n, codec) = l.strip_prefix("a=rtpmap:")?.split_once(' ')?;
+        let opus = codec.split('/').next()?.eq_ignore_ascii_case("opus");
+        opus.then(|| n.to_owned())
+    };
+    let opus: Vec<String> = lignes().filter_map(charge).collect();
+    let reglage = |l: &str| {
+        let (n, p) = l.strip_prefix("a=fmtp:")?.split_once(' ')?;
+        opus.iter()
+            .any(|o| o == n)
+            .then(|| (n.to_owned(), p.to_owned()))
+    };
+    for l in lignes() {
+        if l.is_empty() || !extension_permise(l) || reglage(l).is_some() {
+            continue;
+        }
         match l.strip_prefix("a=").filter(|c| c.starts_with("candidate:")) {
-            _ if l.is_empty() => continue,
             Some(c) if !candidat_permis(c, direct) => continue,
             Some(c) => {
                 out.push_str("a=");
                 out.push_str(&sans_adresse_liee(c));
             }
-            None => match reglage
-                .as_deref()
-                .and_then(|r| Some((r, l.strip_prefix(r)?)))
-            {
-                Some((r, p)) => {
-                    out.push_str(r);
-                    for p in p.split(';').map(str::trim) {
-                        if !p.is_empty() && !p.starts_with("cbr=") && !p.starts_with("usedtx=") {
-                            out.push_str(p);
-                            out.push(';');
-                        }
-                    }
-                    out.push_str("cbr=1;usedtx=0");
-                }
-                None => out.push_str(l),
-            },
+            None => out.push_str(l),
         }
         out.push_str("\r\n");
+        if let Some(n) = charge(l) {
+            out.push_str("a=fmtp:");
+            out.push_str(&n);
+            out.push(' ');
+            for (_, p) in lignes().filter_map(reglage).filter(|r| r.0 == n) {
+                for p in p.split(';').map(str::trim) {
+                    let nom = p.split('=').next().unwrap_or(p).trim();
+                    if !["", "cbr", "usedtx"]
+                        .iter()
+                        .any(|x| nom.eq_ignore_ascii_case(x))
+                    {
+                        out.push_str(p);
+                        out.push(';');
+                    }
+                }
+            }
+            out.push_str("cbr=1;usedtx=0\r\n");
+        }
     }
     out
+}
+
+/// En-têtes ajoutés aux paquets, hors du chiffrement SRTP : le tri des pistes et la mesure du
+/// débit, jamais le volume de la voix (RFC 6464), que le relais lirait.
+fn extension_permise(l: &str) -> bool {
+    const PERMISES: [&str; 3] = [
+        "urn:ietf:params:rtp-hdrext:sdes:mid",
+        "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
+        "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
+    ];
+    l.strip_prefix("a=extmap:")
+        .is_none_or(|x| x.split(' ').nth(1).is_some_and(|u| PERMISES.contains(&u)))
 }
 
 const CLE: &str = "cle:";
@@ -543,6 +572,8 @@ struct Connexion {
     debut: u64,
     /// Notre clé, dite avec notre description.
     cle: Cle,
+    /// Candidats reçus, posés ou en attente.
+    recus: usize,
     /// Candidats reçus avant la description de l'autre.
     attente: Vec<Candidat>,
 }
@@ -588,6 +619,8 @@ struct Appel {
     debut: Option<u64>,
     /// On nous appelle : appel vidéo, fin de la sonnerie.
     sonnerie: Option<(bool, u64)>,
+    /// Dernier appel qui a sonné ici : il ne ressonne pas.
+    sonnee: Option<IdMessage>,
     /// Ça sonne chez l'autre, jusqu'à cette heure.
     appele: Option<u64>,
     fin_seul: Option<u64>,
@@ -628,6 +661,7 @@ impl Appel {
             fin_proche: false,
             debut: None,
             sonnerie: None,
+            sonnee: None,
             appele: None,
             fin_seul: None,
             proche_a: None,
@@ -799,6 +833,7 @@ impl Appel {
             lien: Lien::Connexion,
             debut: s.t,
             cle: cle.clone(),
+            recus: 0,
             attente: Vec::new(),
         });
         let direct = self.direct();
@@ -941,6 +976,7 @@ impl Appel {
         }
         self.erreur = None;
         self.arreter_sonnerie();
+        self.micro = true;
         self.masquer = masquer;
         let essai = s.numero();
         self.entree = Some(Entree {
@@ -997,7 +1033,7 @@ impl Appel {
         }
         self.relais = Some(relais);
         self.media = Some(e.essai);
-        self.camera = camera;
+        self.camera = camera && e.video;
         self.dans = true;
         self.debut = self.autre.as_ref().map(|_| s.t);
         self.id = Some(id);
@@ -1083,11 +1119,11 @@ impl Appel {
                 if !pour.contains(&self.moi) || self.occupe() {
                     return;
                 }
-                if *self.id.get_or_insert(appel) != appel {
+                if self.sonnee == Some(appel) || *self.id.get_or_insert(appel) != appel {
                     return;
                 }
-                // Répétée : la fin de la sonnerie n'est pas repoussée.
-                self.sonnerie.get_or_insert((video, s.t + SONNERIE_MS));
+                self.sonnee = Some(appel);
+                self.sonnerie = Some((video, s.t + SONNERIE_MS));
                 self.veiller(s.t);
                 self.change = true;
             }
@@ -1177,8 +1213,14 @@ impl Appel {
                     return;
                 };
                 let attente = match &mut self.paire {
-                    Some(p) if p.distante => return self.agir(s, Paire::Candidat(c)),
-                    Some(p) => &mut p.attente,
+                    Some(p) if p.recus >= CANDIDATS => return,
+                    Some(p) => {
+                        p.recus += 1;
+                        if p.distante {
+                            return self.agir(s, Paire::Candidat(c));
+                        }
+                        &mut p.attente
+                    }
                     None => &mut self.tot,
                 };
                 if attente.len() < CANDIDATS {
@@ -1206,6 +1248,10 @@ impl Appel {
         let Some((cle, sdp)) = lire_cle(&entier) else {
             return;
         };
+        // La même clé dans les deux sens répéterait un compteur.
+        if *cle == [0; 32] || self.paire.as_ref().is_some_and(|p| p.cle == cle) {
+            return;
+        }
         let sdp = filtrer_sdp(sdp, self.direct());
         if !description_saine(&sdp) {
             return;
@@ -1396,13 +1442,20 @@ impl Appels {
                 direct,
             } => {
                 let nous = self.nous.get(&qui.identite);
+                let en_cours = self.appels.iter().any(|(k, a)| *k != qui && a.occupe());
                 let resultat = match nous {
                     None => Err(Erreur::Ferme),
-                    Some(_) if pris(&qui) => Err(Erreur::EnCours),
+                    Some(_) if en_cours => Err(Erreur::EnCours),
                     Some(_) => Ok(()),
                 };
                 s.out.push(Action::Appele { demande, resultat });
                 if let (Some(nous), Ok(())) = (nous, resultat) {
+                    // Appeler quelqu'un refuse l'appel d'un autre qui sonnait.
+                    if let Some((q, _)) = self.sonne.take_if(|x| x.0 != qui)
+                        && let Some(a) = self.appels.get_mut(&q)
+                    {
+                        a.refuser(&mut s);
+                    }
                     let a = self
                         .appels
                         .entry(qui)
@@ -1411,11 +1464,11 @@ impl Appels {
                     a.rejoindre(&mut s, video, true, qui.masque(direct));
                 }
             }
-            Evenement::Decrocher { qui, direct } => {
+            Evenement::Decrocher { qui, video, direct } => {
                 if let Some(a) = self.appels.get_mut(&qui)
-                    && let Some((video, _)) = a.sonnerie
+                    && let Some((propose, _)) = a.sonnerie
                 {
-                    a.rejoindre(&mut s, video, false, qui.masque(direct));
+                    a.rejoindre(&mut s, video && propose, false, qui.masque(direct));
                 }
             }
             Evenement::Refuser { qui } => {
@@ -1430,15 +1483,18 @@ impl Appels {
                 }
             }
             Evenement::Micro { qui, actif } => {
-                if let Some(a) = self.appels.get_mut(&qui).filter(|a| a.dans) {
+                if let Some(a) = self.appels.get_mut(&qui).filter(|a| a.occupe()) {
                     a.micro = actif;
                     a.annoncer(&mut s, true);
                     a.change = true;
                 }
             }
             Evenement::Camera { qui, active } => {
-                if let Some(a) = self.appels.get_mut(&qui).filter(|a| a.dans) {
-                    a.camera = active;
+                if let Some(a) = self.appels.get_mut(&qui).filter(|a| a.occupe()) {
+                    match &mut a.entree {
+                        Some(e) => e.video = active,
+                        None => a.camera = active,
+                    }
                     a.annoncer(&mut s, true);
                     a.change = true;
                 }

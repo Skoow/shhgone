@@ -220,12 +220,23 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const deHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 const ASCII = /^[\x20-\x7e\r\n]+$/;
 
+/**
+ * En-têtes ajoutés aux paquets, hors du chiffrement SRTP : le tri des pistes et la mesure du débit,
+ * jamais le volume de la voix (RFC 6464), que le relais lirait. Même liste que le moteur (appels.rs).
+ */
+const EXTENSIONS = [
+  "urn:ietf:params:rtp-hdrext:sdes:mid",
+  "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
+  "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
+];
+const extensionPermise = (l: string) => !l.startsWith("a=extmap:") || EXTENSIONS.includes(l.split(" ")[1] ?? "");
+
 /** SDP sans candidat autre que « relay » (aucune adresse d'un participant) sauf `direct`, fins de ligne CRLF. */
 export function filtrerSdp(sdp: string, direct = false): string {
   return (
     sdp
       .split(/\r?\n/)
-      .filter((l) => l !== "" && !(l.startsWith("a=candidate:") && !candidatPermis(l.slice(2), direct)))
+      .filter((l) => l !== "" && extensionPermise(l) && !(l.startsWith("a=candidate:") && !candidatPermis(l.slice(2), direct)))
       .map((l) => (l.startsWith("a=candidate:") ? "a=" + sansAdresseLiee(l.slice(2)) : l))
       .join("\r\n") + "\r\n"
   );

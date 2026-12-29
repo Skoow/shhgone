@@ -874,7 +874,14 @@ impl Monde {
         let ik = self.tels[j].ik();
         let direct = true;
         let qui = qui(ik);
-        self.appels(i, appels::Evenement::Decrocher { qui, direct });
+        self.appels(
+            i,
+            appels::Evenement::Decrocher {
+                qui,
+                video: true,
+                direct,
+            },
+        );
     }
 
     fn raccrocher(&mut self, i: usize, j: usize) {
@@ -1879,10 +1886,17 @@ fn identite_ajoutee_un_seul_appel_adresse_ip_toujours_masquee() {
     let etat = |m: &Monde, q: &Qui| m.tels[A].m.appel(q, m.t).map(|v| v.etat);
     assert_eq!(m.tels[A].m.appel(&bob, m.t).unwrap().sonnerie, Some(false));
     assert_eq!(etat(&m, &qui(ikb)), None);
-    assert_eq!(m.appeler(A, B), Err(appels::Erreur::EnCours));
     let direct = true;
-    m.appels(A, appels::Evenement::Decrocher { qui: bob, direct });
+    m.appels(
+        A,
+        appels::Evenement::Decrocher {
+            qui: bob,
+            video: true,
+            direct,
+        },
+    );
     assert_eq!(etat(&m, &bob), Some(Etat::Dans));
+    assert_eq!(m.appeler(A, B), Err(appels::Erreur::EnCours));
     assert!(!m.tels[A].pc().direct && !m.tels[B].pc().direct);
     let hors = |demande| contacts::Evenement::HorsLigne {
         demande,

@@ -5,7 +5,7 @@ use shhdrop_messagerie::Relais;
 use shhdrop_messagerie::appels::{
     APPEL_DUREE_S, Action, Appels, Autre, Candidat, Description, Erreur, Etat, EtatLien, Evenement,
     Fin, Issue, Lien, MORCEAU, PRESENCE_MS, PRESENCE_PERDUE_MS, Paire, Qui, SEUL_MS, SONNERIE_MS,
-    Son, Vue,
+    Son, Vue, description_saine, filtrer_sdp,
 };
 use shhdrop_messagerie::conversations::Cx;
 use shhdrop_salon::{Message, SorteSignal};
@@ -368,6 +368,7 @@ impl Monde {
             i,
             Evenement::Decrocher {
                 qui: qui(j),
+                video: true,
                 direct,
             },
         );
@@ -2146,4 +2147,206 @@ fn son_a_debit_constant() {
             "{sdp}"
         );
     }
+}
+
+// ------------------------------------------------------------ audit offensif du 29 décembre 2026
+// Chaque attaque prouvée ce jour-là, repoussée depuis.
+
+fn offre_avec(son: &str) -> String {
+    courte("AB").replace(SON, son)
+}
+
+/// Le volume de la voix voyage hors du chiffrement SRTP (RFC 6464 §4) : le relais le lirait. Il
+/// n'est négocié ni à l'envoi ni à la réception ; le tri des pistes reste.
+#[test]
+fn volume_de_la_voix_jamais_envoye() {
+    const NIVEAU: &str = "a=extmap:1 urn:ietf:params:rtp-hdrext:ssrc-audio-level";
+    let son = format!("{SON}{NIVEAU}\r\na=rtpmap:111 opus/48000/2\r\n");
+    let brut = offre_avec(&son);
+    let (_, brut) = brut.split_once("\r\n").unwrap();
+    assert!(!filtrer_sdp(brut, false).contains("audio-level"));
+    let mid = "a=extmap:4 urn:ietf:params:rtp-hdrext:sdes:mid\r\n";
+    assert_eq!(filtrer_sdp(mid, false), mid);
+    assert_eq!(filtrer_sdp("a=extmap:4\r\n", false), "");
+    let (mut m, id) = forge();
+    m.avancer(10_000);
+    m.forger(
+        A,
+        B,
+        morceau(id, 1, SorteSignal::Offre, 0, 1, &offre_avec(&son)),
+    );
+    assert!(!m.pc(B).distante.as_ref().unwrap().1.contains("audio-level"));
+}
+
+/// Débit constant imposé à chaque charge opus : sans ligne `fmtp`, à deux, ou en majuscules.
+#[test]
+fn debit_constant_toujours_impose() {
+    let sans = "a=rtpmap:111 opus/48000/2\r\n";
+    let constant = format!("{sans}a=fmtp:111 cbr=1;usedtx=0\r\n");
+    assert_eq!(filtrer_sdp(sans, false), constant);
+    assert_eq!(filtrer_sdp(&constant, false), constant);
+    let deux = "a=fmtp:111 a=1\r\na=rtpmap:111 opus/48000/2\r\na=rtpmap:112 OPUS/48000/2\r\n\
+                a=fmtp:112 UseDTX=1; b=2\r\na=fmtp:96 usedtx=1\r\n";
+    let attendu = "a=rtpmap:111 opus/48000/2\r\na=fmtp:111 a=1;cbr=1;usedtx=0\r\n\
+                   a=rtpmap:112 OPUS/48000/2\r\na=fmtp:112 b=2;cbr=1;usedtx=0\r\na=fmtp:96 usedtx=1\r\n";
+    assert_eq!(filtrer_sdp(deux, false), attendu);
+}
+
+/// Appel audio changé en appel vidéo juste avant « Décrocher » : la caméra reste fermée.
+#[test]
+fn sonnerie_audio_changee_en_video_la_camera_reste_fermee() {
+    let mut m = Monde::nouveau(2);
+    m.forger(A, B, sonne([5; 16], 1));
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    let (appel, gratuit) = ([5; 16], false);
+    m.forger(A, B, Message::AppelFin { appel, gratuit });
+    let (appel, video, pour) = ([6; 16], true, vec![1]);
+    m.forger(A, B, Message::AppelSonne { appel, video, pour });
+    assert_eq!(m.vue(B, A).sonnerie, Some(true));
+    let (qui, video, direct) = (qui(A), false, false);
+    m.ev(B, Evenement::Decrocher { qui, video, direct });
+    assert!(!m.bouts[B].medias.last().unwrap().1);
+}
+
+/// Refusé, fini ou échu, le même appel ne ressonne pas ; un appel qui sonne n'empêche pas d'en
+/// passer un : il est refusé.
+#[test]
+fn un_appel_sonne_une_fois_et_n_empeche_pas_d_appeler() {
+    let mut m = Monde::nouveau(3);
+    m.liens.insert((A, C));
+    m.forger(B, A, sonne([5; 16], 0));
+    m.ev(A, Evenement::Refuser { qui: qui(B) });
+    m.forger(B, A, sonne([5; 16], 0));
+    assert_eq!(m.vue(A, B).sonnerie, None);
+    let (appel, gratuit) = ([5; 16], false);
+    m.forger(B, A, Message::AppelFin { appel, gratuit });
+    m.forger(B, A, sonne([5; 16], 0));
+    assert_eq!(m.vue(A, B).sonnerie, None);
+    m.forger(B, A, Message::AppelFin { appel, gratuit });
+    m.forger(B, A, sonne([6; 16], 0));
+    assert_eq!(m.vue(A, B).sonnerie, Some(false));
+    assert_eq!(m.appeler(A, C, false), Ok(()));
+    assert_eq!(m.vue(A, B).sonnerie, None);
+    assert_eq!(m.vue(C, A).sonnerie, Some(false));
+}
+
+/// Micro coupé ou caméra éteinte pendant l'entrée : retenu, et dit à l'autre.
+#[test]
+fn micro_et_camera_coupes_pendant_l_entree_retenus() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].micro_lent = true;
+    assert_eq!(m.appeler(A, B, true), Ok(()));
+    m.decrocher(B, A);
+    assert_eq!(m.etat(B, A), Etat::Entree);
+    let (qui, actif, active) = (qui(A), false, false);
+    m.ev(B, Evenement::Micro { qui, actif });
+    m.ev(B, Evenement::Camera { qui, active });
+    let (essai, video) = m.bouts[B].en_attente.pop().unwrap();
+    m.bouts[B].ouverts.push(essai);
+    let camera = Some(video);
+    m.ev(B, Evenement::Media { essai, camera });
+    assert!(!m.vue(B, A).micro && !m.vue(B, A).camera);
+    let autre = m.vue(A, B).autre.unwrap();
+    assert!(autre.muet && !autre.video);
+}
+
+/// Notre propre clé renvoyée comme clé de l'autre, ou une clé nulle : refusée.
+#[test]
+fn cle_reflechie_ou_nulle_refusee() {
+    for nulle in [false, true] {
+        let mut m = Monde::nouveau(2);
+        m.bouts[B].webrtc_muet = true;
+        m.a_deux();
+        let id = m.id(A);
+        let cle = if nulle { [0; 32] } else { m.pc(A).cle };
+        let hex: String = cle.iter().map(|b| format!("{b:02x}")).collect();
+        let x = courte("AB").replace(&"ab".repeat(32), &hex);
+        m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, &x));
+        assert!(m.pc(A).cle_autre.is_none());
+    }
+}
+
+/// Candidats reçus plafonnés, description posée ou non.
+#[test]
+fn candidats_plafonnes_apres_la_description() {
+    let (mut m, id) = forge();
+    let x = serde_json::json!({ "c": RELAIS, "m": "0", "l": 0 }).to_string();
+    for _ in 0..5000 {
+        m.forger(A, B, morceau(id, 1, SorteSignal::Glace, 0, 1, &x));
+    }
+    assert_eq!(m.pc(B).candidats.len(), 64);
+}
+
+/// Morceaux de deux offres recollés (le serveur jette la fin de l'une et le début de l'autre) :
+/// la clé de la première est posée avec la description de la seconde. Appel muet, rien d'ouvert.
+#[test]
+fn morceaux_de_deux_offres_recolles_appel_muet() {
+    let (mut m, id) = forge();
+    m.avancer(10_000);
+    let (un, deux) = (
+        courte("AB"),
+        courte("CD").replace(&"ab".repeat(32), &"cd".repeat(32)),
+    );
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, &un[..70]));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, &deux[70..]));
+    let pc = m.pc(B);
+    assert_eq!(pc.cle_autre, Some([0xab; 32]));
+    assert!(pc.distante.as_ref().unwrap().1.contains("CD:CD"));
+}
+
+/// Fins de ligne piégées : aucune ligne à nous (coupée sur `\n`, comme libwebrtc) ne devient un
+/// candidat direct ni une clé en clair ; un `\r` seul reste dans sa ligne, il n'est pas refusé.
+#[test]
+fn lignes_piegees() {
+    for x in [
+        format!("a={HOTE}\r\r\n"),
+        format!("a={HOTE}\n"),
+        format!("a={HOTE} typ relay\r\n"),
+        format!("\r\na={HOTE}\n\n"),
+    ] {
+        assert!(!filtrer_sdp(&x, false).contains("192.168.1.20"), "{x:?}");
+    }
+    let seul = format!("a=x\ra={HOTE}\r\n");
+    let f = filtrer_sdp(&seul, false);
+    assert!(f.split('\n').all(|l| !l.starts_with("a=candidate")));
+    assert!(f.contains("192.168.1.20"), "conservé dans la ligne a=x");
+    let sain = courte("AB");
+    let (_, sain) = sain.split_once("\r\n").unwrap();
+    for mauvais in [
+        "a=crypto:1 x\n",
+        "a=crypto:1 x\r\r\n",
+        "m=audio 9 RTP/AVP 0\n",
+    ] {
+        assert!(!description_saine(&filtrer_sdp(
+            &format!("{sain}{mauvais}"),
+            false
+        )));
+    }
+}
+
+/// Aucun message du contact n'ouvre le micro : seuls « Appeler » et « Décrocher » le font.
+#[test]
+fn micro_jamais_ouvert_par_un_message() {
+    let mut m = Monde::nouveau(2);
+    let id = [5; 16];
+    for x in [
+        present(id),
+        sonne(id, 1),
+        present([1; 16]),
+        sonne([1; 16], 1),
+    ] {
+        m.forger(A, B, x);
+        m.forger(
+            A,
+            B,
+            morceau(id, 1, SorteSignal::Offre, 0, 1, &courte("AB")),
+        );
+        m.forger(
+            A,
+            B,
+            morceau(id, 1, SorteSignal::Reponse, 0, 1, &courte("AB")),
+        );
+    }
+    m.avancer(120_000);
+    assert!(m.bouts[B].medias.is_empty() && m.bouts[B].pcs.is_empty());
 }

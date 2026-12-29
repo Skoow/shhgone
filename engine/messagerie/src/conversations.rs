@@ -1663,8 +1663,13 @@ impl Conversations {
                 let mls = c.envoyer(&self.identite, &clair).map_err(Erreur::Moteur)?;
                 let trames = c.sceller(en_tete, &mls).map_err(Erreur::Moteur)?;
                 let trame = trames.first().ok_or(Erreur::PasMaintenant)?.to_vec();
-                // État rangé avant l'envoi : une clé de message ne sert qu'une fois.
-                let x = self.garder(boite, &g, g.clone())?;
+                // État rangé avant l'envoi : une clé de message ne sert qu'une fois. Un appel compte
+                // comme un message : les clés de la conversation sont renouvelées.
+                let x = Conv {
+                    actif: true,
+                    ..g.clone()
+                };
+                let x = self.garder(boite, &g, x)?;
                 Ok(ranger(x, [Pas::Volatil(trame)].into()))
             }
             Sorte::Volatile(trame) => {

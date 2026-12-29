@@ -33,8 +33,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{Error, Result};
 use crate::groupe::{
-    SUITE, config_jonction, erreur_reception, lire_group_info, lire_key_package, lire_mls,
-    serialiser, suite_annoncee, vie_sans_horloge,
+    SUITE, cles_en_retard, config_jonction, erreur_reception, lire_group_info, lire_key_package,
+    lire_mls, serialiser, suite_annoncee, vie_sans_horloge,
 };
 use crate::identite::{Certificat, CleIdentite, TAILLE_CERTIFICAT, certifier, lire_certificat};
 use crate::point::{ouvrir_point, sceller_point};
@@ -348,6 +348,7 @@ pub fn creer_conversation(
         .capabilities(capacites_compte(&[]))
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .sender_ratchet_configuration(cles_en_retard())
         .max_past_epochs(1)
         .build();
     let mut groupe = MlsGroup::new_with_group_id(
