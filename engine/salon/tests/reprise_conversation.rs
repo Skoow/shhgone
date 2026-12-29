@@ -368,6 +368,21 @@ fn retour_message_de_l_epoque_quittee_rechiffre() {
     echange(&a, &b, &mut ca2, &mut cb);
 }
 
+/// Ancien téléphone de B, remplacé par son retour : ce qu'il écrit encore à l'époque quittée n'est
+/// plus lu (il porterait le nom de B : message, appel), relecture de l'état comprise.
+#[test]
+fn ancien_appareil_plus_lu_apres_le_retour_de_l_autre() {
+    let (a, b, mut ca, mut ancien) = deux();
+    let s_conv = *ca.s_conv();
+    let p = ca.point(&a).unwrap();
+    let (mut neuf, retour) = revenir(&b, &s_conv, &cle(1).ik(), &p).unwrap();
+    revenu(&mut neuf, &mut ca, &retour);
+    let m = ancien.envoyer(&b, b"c'est B").unwrap();
+    assert_eq!(relu(&ca).recevoir(&m), Ok(Recu::Ignore));
+    assert_eq!(ca.recevoir(&m), Ok(Recu::Ignore));
+    echange(&a, &b, &mut ca, &mut neuf);
+}
+
 /// Commit de l'autre manqué : ses messages suivants sont d'une époque à venir (`EpoquePerdue`),
 /// jamais ignorés en silence.
 #[test]

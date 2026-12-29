@@ -1723,6 +1723,11 @@ impl Identite {
                 code,
             } => {
                 let code = code.filter(|c| !c.is_empty());
+                // Le nom tel que l'annuaire l'écrit : `autre_ik` le compare à celui des contacts.
+                let Ok(pseudo) = pseudo_valide(&sans_accents(pseudo.trim())) else {
+                    let resultat = Ok(None);
+                    return out.push(Action::Trouve { demande, resultat });
+                };
                 self.file(commun, cx, demande, Tache::Chercher { pseudo, code }, out);
             }
             Evenement::Suggerer { demande, debut } => self.suggerer(cx, demande, &debut, out),

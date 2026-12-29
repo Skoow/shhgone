@@ -594,6 +594,9 @@ impl App {
                 self.aux_discussions(cx, soi, e, out)
             }
             C::Conversations(V::Revenu { remise, ik }) => {
+                // L'appel en cours est peut-être tenu par le téléphone qu'il vient de remplacer.
+                let qui = Qui { identite: soi, ik };
+                self.aux_appels(cx, appels::Evenement::Raccrocher { qui }, out);
                 let e = discussions::Evenement::Revenu {
                     remise: Some(remise),
                     ik,

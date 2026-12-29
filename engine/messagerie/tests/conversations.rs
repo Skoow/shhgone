@@ -1595,6 +1595,27 @@ fn message_protege_jamais_renvoye_a_qui_revient() {
     m.dire(A, B, &protege("après le retour"));
 }
 
+/// Preuve d'avant le retour : elle ferait passer le nouveau téléphone de A pour l'ancien.
+#[test]
+fn preuve_du_telephone_jamais_renvoyee_au_retour() {
+    let (mut m, boite) = Monde::nouveau();
+    let e = EnveloppeConv {
+        id: [8; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: MessageConv::Telephone {
+            signature: vec![0x30; 70],
+        },
+    };
+    let preuve = String::from_utf8(encoder_conv(&e).unwrap().to_vec()).unwrap();
+    m.tuer(B);
+    m.envoi(A, &preuve, 5);
+    m.envoi(A, "ordinaire", 5);
+    m.rouvrir(B);
+    m.calme(A, B, &boite, 3);
+    assert_eq!(m.textes(B), ["ordinaire"]);
+}
+
 /// Retour pas gardé par l'app : redit à la réouverture, jamais perdu.
 #[test]
 fn retour_de_l_autre_redit_tant_qu_il_n_est_pas_garde() {

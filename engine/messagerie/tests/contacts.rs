@@ -5312,6 +5312,17 @@ fn autre_ik_sous_le_pseudo_d_un_contact_jamais_en_silence() {
     App::compte(&mut srv, "b0b");
     let sosie = a.fiche(&mut srv, "B0b");
     assert_eq!(a.demander(&mut srv, &sosie, "bonjour"), Ok(()));
+    // Tapé avec un accent ou une espace : le même nom, la même alerte.
+    let f = a.fiche(&mut srv, " B\u{f3}b ");
+    assert_eq!(f.pseudo.as_deref(), Some("Bob"));
+    assert_eq!(
+        a.demander(&mut srv, &f, "c'est moi"),
+        Err(Erreur::IdentiteChangee { verifie: false })
+    );
+    // Lettre d'un autre alphabet : aucun nom, rien ne part.
+    let n = srv.journal.len();
+    assert!(a.chercher(&mut srv, "b\u{43e}b").unwrap().is_none());
+    assert_eq!(srv.journal.len(), n);
     a.malgre_ik = true;
     assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Ok(()));
 }

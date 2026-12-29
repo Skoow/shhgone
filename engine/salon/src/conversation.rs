@@ -849,6 +849,13 @@ impl Conversation {
         self.groupe
             .merge_staged_commit(&self.fournisseur, sc)
             .map_err(|_| Error::MlsInterne)?;
+        if externe {
+            // L'autre rentre, peut-être d'un nouveau téléphone : ce que l'ancien écrirait encore à
+            // l'époque quittée n'est plus lu.
+            self.groupe
+                .delete_past_epoch_secrets(&self.fournisseur, PastEpochDeletion::delete_all())
+                .map_err(|_| Error::MlsInterne)?;
+        }
         if let Some(a) = autre {
             self.autre = a;
         }

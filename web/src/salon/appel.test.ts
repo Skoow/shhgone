@@ -884,6 +884,24 @@ describe("sonnerie (D42-67)", () => {
     ]);
   });
 
+  it("sonnerie répétée pendant qu'elle dure : ni prolongée, ni changée en vidéo sous le doigt (caméra jamais ouverte par surprise)", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    const c = w.membre(2);
+    await a.rejoindre(false, [1, 2]);
+    await w.avancer(SONNERIE_MS - 1_000);
+    const video = { k: "appel_sonne", appel: new Uint8Array(16).fill(1), video: true, pour: [1, 2] } as const;
+    b.recu(0, { ...video, pour: [...video.pour] });
+    b.recu(2, { ...video, pour: [...video.pour] });
+    c.recu(0, { ...video, pour: [...video.pour] });
+    expect(b.sonnerie).toEqual({ de: 0, video: false });
+    await b.decrocher();
+    expect([b.etat, b.camera]).toEqual(["dans", false]);
+    await w.avancer(1_000);
+    expect(c.sonnerie).toBe(null);
+  });
+
   it("qui appelle raccroche avant la réponse : la sonnerie s'arrête ; un refus d'un non-appelé ou d'un autre appel ne change rien", async () => {
     const w = new Monde();
     const a = w.membre(0);

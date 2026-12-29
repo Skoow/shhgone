@@ -756,8 +756,10 @@ fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     Some((matches!(e.message, Message::Profil { .. }), e.id))
 }
 
-fn est_protege(donnees: &[u8]) -> bool {
-    matches!(decoder_conv(donnees), Ok(Some(e)) if matches!(e.message, MessageConv::Protege { .. }))
+/// Lié au téléphone de l'autre ou au nôtre : message protégé, preuve du téléphone.
+fn est_du_telephone(donnees: &[u8]) -> bool {
+    use MessageConv::{Protege, Telephone};
+    matches!(decoder_conv(donnees), Ok(Some(e)) if matches!(e.message, Protege { .. } | Telephone { .. }))
 }
 
 fn est_fin(donnees: &[u8]) -> bool {
@@ -1853,8 +1855,9 @@ impl Conversations {
     }
 
     /// Clairs de `l` rechiffrés à l'époque courante (un par clair, dans l'ordre), et les
-    /// messages à retirer au lieu d'être rechiffrés : minuteur fini (sans clair), ou protégés si la
-    /// conversation vient d'être reprise (`reprise`), peut-être d'un autre téléphone (D42-200).
+    /// messages à retirer au lieu d'être rechiffrés : minuteur fini (sans clair), ou liés au téléphone
+    /// (`est_du_telephone`) si la conversation vient d'être reprise (`reprise`), peut-être d'un autre
+    /// téléphone (D42-200).
     fn rechiffrer(
         &mut self,
         cx: &Cx,
@@ -1866,7 +1869,7 @@ impl Conversations {
         let (mut refaits, mut echus) = (Vec::new(), Vec::new());
         for e in l {
             match &e.clair {
-                Some(clair) if !e.echu(cx.maintenant) && !(reprise && est_protege(clair)) => {
+                Some(clair) if !e.echu(cx.maintenant) && !(reprise && est_du_telephone(clair)) => {
                     if !faits.contains(&clair) {
                         faits.push(clair);
                         let refait = self.chiffrer(cx, boite, clair.clone(), e.minuteur)?;

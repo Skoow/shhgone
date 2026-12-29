@@ -943,10 +943,11 @@ export class Appel {
    * Sonnerie reçue : seulement si elle nous vise, pour l'appel connu, et hors de l'appel. En
    * attente des appels gratuits (sans pass sur l'appareil) : ni sonnerie ni vibration, refus
    * envoyé tout seul (l'appelant lit « ne peut pas rejoindre pour le moment ») et une ligne
-   * discrète (n° 28).
+   * discrète (n° 28). Une sonnerie en cours n'est ni prolongée ni remplacée : un appel audio ne
+   * devient pas vidéo au moment où l'on décroche (audit du 29 décembre 2026).
    */
   #sonne(siege: number, id: string, video: boolean, pour: number[]): void {
-    if (!pour.includes(this.#d.moi) || this.#dans || this.#entree) return;
+    if (!pour.includes(this.#d.moi) || this.#dans || this.#entree || this.sonnerie) return;
     if (this.#id === null) this.#adopter(id);
     if (id !== this.#id) return;
     if (!this.offre && this.temps().attente > 0) {
@@ -956,7 +957,6 @@ export class Appel {
       this.#d.change();
       return;
     }
-    this.#finSonnerie?.();
     this.sonnerie = { de: siege, video };
     this.#finSonnerie = this.#d.plusTard(SONNERIE_MS, () => {
       this.#finSonnerie = null;

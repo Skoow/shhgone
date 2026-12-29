@@ -1402,6 +1402,19 @@ fn conversation_terminee_pendant_un_appel_l_appel_s_arrete() {
     );
 }
 
+/// L'autre rentre depuis un autre appareil pendant l'appel : raccroché, le téléphone encore en
+/// ligne est peut-être celui qu'il a remplacé.
+#[test]
+fn autre_revenu_pendant_un_appel_raccroche() {
+    let mut m = Monde::en_appel();
+    let mut b = m.tels.remove(B);
+    b.disque.clear();
+    m.tels.insert(B, b.relance());
+    assert_eq!(m.ouvrir(B), Ok(()));
+    assert_ne!(m.etat(A, B), Etat::Dans);
+    assert!(m.tels[A].pc().fermee && m.tels[A].eteint());
+}
+
 /// « Se déconnecter » : appel raccroché, connexion fermée, plus rien dans la machine, plus rien
 /// n'est traité.
 #[test]
