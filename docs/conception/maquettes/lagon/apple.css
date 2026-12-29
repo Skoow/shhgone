@@ -171,6 +171,9 @@
 .recours{align-items:center}.recours b{display:block;padding-top:7px;font-weight:650;color:var(--danger)}
 /* Un événement : la même ligne, posée sur une bande. */
 .app .evt{min-height:38px;padding:7px 12px;border-radius:15px;background:color-mix(in srgb,var(--encre) 5%,var(--carte))}.app .evt::before,.app .evt::after{--ton:var(--gris)}.app .et em{color:var(--encre)}.app .evt+.evt{margin-top:-3px}
+/* Dit une fois, au-dessus du premier d'un groupe : ces lignes viennent de l'app, pas de l'autre personne. */
+.app .evt{position:relative}.app :not(.evt)+.evt,.app .evt:first-child{margin-top:26px}.app :not(.evt)+.evt .et::before,.app .evt:first-child .et::before{content:"Message système";position:absolute;left:0;right:0;top:-19px;text-align:center;font-size:12px;font-weight:500;color:var(--gris)}
+.app .sysg::before{content:"Message système";margin:-6px 0 12px;font-size:12px;font-weight:500;color:var(--gris)}
 /* Groupe : ses deux photos restent dans le cadre. Identité jetable dans une demande : même place que les autres. */
 .app .carte:has(>.av.grp){padding-top:20px;margin-top:14px}.app .carte>.av.grp{margin-top:0}.app .gr .dem:has(.jet){margin-left:0;padding-left:16px}.app .dem .av.jet{margin:0}
 .app .choisie .apercu{display:block;padding:0;margin:0 0 12px;border-radius:20px}.filme .prise i{transform:scale(.5);background:#FF4560;border-radius:30%}

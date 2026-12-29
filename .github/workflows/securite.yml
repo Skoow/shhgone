@@ -87,7 +87,7 @@ jobs:
           go test -run='^$' -fuzz=FuzzTrame -fuzztime=120s ./internal/salon
           go test -run='^$' -fuzz=FuzzFlux -fuzztime=120s ./internal/salon
           go test -run='^$' -fuzz=FuzzReadJSON -fuzztime=120s ./internal/api
-          go test -run='^$' -fuzz=FuzzExclure -fuzztime=120s ./internal/api
+          go test -run='^$' -fuzz=FuzzExclure -fuzztime=120s -fuzzminimizetime=1x ./internal/api
           go test -run='^$' -fuzz=FuzzCheck -fuzztime=120s ./internal/token
           go test -run='^$' -fuzz=FuzzDemande -fuzztime=120s ./internal/boites
           go test -run='^$' -fuzz=FuzzService -fuzztime=120s ./internal/boites
