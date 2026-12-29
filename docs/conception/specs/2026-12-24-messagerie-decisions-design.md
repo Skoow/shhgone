@@ -980,4 +980,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   ligne, avec « ×2 », « ×3 »… Codé dans le moteur (`Corps::Capture { quoi, fois }`), gardé après une relance.
 - **D42-205, site** : ni « La ville », ni la conversation géante. Page complète proposée dans `maquettes/service/l-points/` : une seule
   nuée de points, ceux des photos de l'app, qui devient tour à tour messages, nom de compte, anneau, serveur, bouclier et téléphone vidé.
-  À valider par le propriétaire.
+  Style validé par le propriétaire le 29 décembre 2026. Ajouté le même jour, à sa demande :
+  - quatre scènes (vue unique, voix modifiée, identités séparées, trajet du retour) et « Ce qui change avec Shhgone », sans nommer
+    d'autre app ; chaque ligne est à vérifier avec une source avant la mise en ligne (publicité comparative) ;
+  - « Se connecter » : ouvre « Mon compte » (D42-149), jamais la messagerie. Passkey, ou clé de récupération ; déconnecter le téléphone,
+    supprimer le compte, se déconnecter du site. Pas de création de compte sur le site.
+  - Risque (moyen) : un faux site peut demander la clé de récupération. À faire en codant : la passkey d'abord (elle ne marche que
+    sur la vraie adresse), la clé en second choix, et une nouvelle confirmation avant de déconnecter le téléphone ou de supprimer.
