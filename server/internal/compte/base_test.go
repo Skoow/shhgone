@@ -57,7 +57,7 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_empreinte,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:demandes_appareil,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
@@ -81,7 +81,7 @@ func TestSchemaComptes(t *testing.T) {
 		"appareils": "h:BLOB,e:BLOB,cle_pub:BLOB,refuse:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER",
 		"demandes_appareil": "h:BLOB,e:BLOB,cle_pub:BLOB,t_v:BLOB,sorte:INTEGER,cred_id:BLOB,persistante:INTEGER," +
 			"etiquette:BLOB,fin_jour:INTEGER,accepte:INTEGER",
-		"annuaire": "id:BLOB,h:BLOB,p_empreinte:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
+		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 		"kp_pris":           "id:BLOB,e:BLOB",
@@ -122,7 +122,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "21" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "22" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -424,7 +424,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=22`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=23`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -497,7 +497,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -550,7 +550,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -595,7 +595,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -638,7 +638,7 @@ func TestMigrationCredSession(t *testing.T) {
 	if !colonne(db, "sessions", "cred") {
 		t.Fatal("colonne cred absente")
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 		t.Fatal(v)
 	}
 }
@@ -690,7 +690,7 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 		t.Fatal("migration 7 → 9 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 		t.Fatal(v)
 	}
 	if got := schemaTexte(t, db); got != schemaNeuf(t) {
@@ -780,7 +780,7 @@ func TestMigrationBannisSansPseudo(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 8 → 9 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 			t.Fatal(v)
 		}
 		// comptes.p_exact ajoutée en place (ALTER TABLE : texte du schéma différent, colonnes égales).
@@ -851,7 +851,7 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 10 → 11 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "22" {
 			t.Fatal(v)
 		}
 		if colonne(db, "comptes", "compte_des") {
@@ -930,7 +930,7 @@ func TestMigrationTelephones(t *testing.T) {
 //go:embed testdata/annuaire-18.sql
 var annuaire18 string
 
-// Versions 12 à 18 → 19 (26 décembre 2026, identités ajoutées) : tables de l'annuaire recréées
+// Versions 12 à 21 → 22 (29 décembre 2026, un seul nom quelle que soit la casse) : tables de l'annuaire recréées
 // vides, mêmes objets qu'une base neuve ; le compte reste ; une entrée publiée ensuite est gardée
 // par les ouvertures suivantes.
 func TestMigrationAnnuaire(t *testing.T) {
@@ -969,7 +969,7 @@ func TestMigrationAnnuaire(t *testing.T) {
 		if err != nil {
 			t.Fatal(v, err)
 		}
-		if got := compte(db); got != "1 0 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "21" {
+		if got := compte(db); got != "1 0 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "22" {
 			t.Fatal("après la migration depuis", v, ":", got)
 		}
 		if got, want := lignes(t, db, ddl), lignes(t, neuve, ddl); !slices.Equal(got, want) {
@@ -987,20 +987,20 @@ func TestMigrationAnnuaire(t *testing.T) {
 	}
 }
 
-// insIdentite : entrée d'annuaire id avec un KeyPackage, un donné et une demande ; pe nil : la
+// insIdentite : entrée d'annuaire id avec un KeyPackage, un donné et une demande ; px nil : la
 // première identité du compte id, sinon une identité ajoutée de ce pseudo.
-func insIdentite(t *testing.T, db *sql.DB, id [16]byte, pe []byte, jetable int, fin int64) {
+func insIdentite(t *testing.T, db *sql.DB, id [16]byte, px []byte, jetable int, fin int64) {
 	t.Helper()
 	boite := alea32()
-	var h, px, j, f any = id[:], nil, nil, nil
-	if pe != nil {
-		h, px, j, f = nil, make([]byte, 32), jetable, fin
+	var h, j, f any = id[:], nil, nil
+	if px != nil {
+		h, j, f = nil, jetable, fin
 	}
-	if _, err := db.Exec(`INSERT INTO annuaire(id, h, p_empreinte, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
-			VALUES(?1, ?2, ?3, ?4, ?5, ?6, zeroblob(32), zeroblob(1216), zeroblob(64), ?7, 0);
+	if _, err := db.Exec(`INSERT INTO annuaire(id, h, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+			VALUES(?1, ?2, ?3, ?4, ?5, zeroblob(32), zeroblob(1216), zeroblob(64), ?6, 0);
 		INSERT INTO kp(id, n, kp, dernier_recours) VALUES(?1, 0, zeroblob(2432), 1);
 		INSERT INTO kp_pris(id, e) VALUES(?1, zeroblob(32));
-		INSERT INTO demandes(boite, n, jour, blob) VALUES(?7, 1, ?8, zeroblob(16384))`, id[:], h, pe, px, j, f, boite[:16],
+		INSERT INTO demandes(boite, n, jour, blob) VALUES(?6, 1, ?7, zeroblob(16384))`, id[:], h, px, j, f, boite[:16],
 		// demande jamais échue pour l'horloge des tests
 		int64(jour)*2); err != nil {
 		t.Fatal(err)
@@ -1015,38 +1015,36 @@ func TestIdentitesContraintes(t *testing.T) {
 	if err := insCompte(db, h1, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	ins := func(id, h, pe, px, jetable, fin string) error {
-		_, err := db.Exec(`INSERT INTO annuaire(id, h, p_empreinte, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
-			VALUES(` + strings.Join([]string{id, h, pe, px, jetable, fin}, ",") + `, randomblob(32), zeroblob(1216), zeroblob(64), randomblob(16), 0)`)
+	ins := func(id, h, px, jetable, fin string) error {
+		_, err := db.Exec(`INSERT INTO annuaire(id, h, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+			VALUES(` + strings.Join([]string{id, h, px, jetable, fin}, ",") + `, randomblob(32), zeroblob(1216), zeroblob(64), randomblob(16), 0)`)
 		return err
 	}
 	h, id, e, fin := "x'"+h1+"'", "randomblob(16)", "randomblob(32)", itoa(jour)
-	for _, c := range [][6]string{
-		{id, h, "NULL", "NULL", "NULL", "NULL"}, // id d'un autre
-		{id, "NULL", "NULL", "NULL", "NULL", "NULL"},
-		{h, h, e, e, "1", fin}, // reliée à son compte
-		{h, h, "NULL", "NULL", "NULL", fin},
-		{h, h, "NULL", "NULL", "1", "NULL"},
-		{h, h, "NULL", e, "NULL", "NULL"},
-		{id, "NULL", e, "NULL", "1", fin},
-		{id, "NULL", "NULL", e, "1", fin},
-		{id, "NULL", e, e, "NULL", fin},
-		{id, "NULL", e, e, "1", "NULL"},
-		{id, "NULL", e, e, "2", fin},
-		{id, "NULL", e, e, "1", itoa(jour + 1)},
-		{id, "NULL", "randomblob(31)", e, "1", fin},
-		{id, "NULL", e, "randomblob(31)", "1", fin},
-		{"randomblob(15)", "NULL", e, e, "1", fin},
+	for _, c := range [][5]string{
+		{id, h, "NULL", "NULL", "NULL"}, // id d'un autre
+		{id, "NULL", "NULL", "NULL", "NULL"},
+		{h, h, e, "1", fin}, // reliée à son compte
+		{h, h, "NULL", "NULL", fin},
+		{h, h, "NULL", "1", "NULL"},
+		{h, h, e, "NULL", "NULL"},
+		{id, "NULL", "NULL", "1", fin},
+		{id, "NULL", e, "NULL", fin},
+		{id, "NULL", e, "1", "NULL"},
+		{id, "NULL", e, "2", fin},
+		{id, "NULL", e, "1", itoa(jour + 1)},
+		{id, "NULL", "randomblob(31)", "1", fin},
+		{"randomblob(15)", "NULL", e, "1", fin},
 	} {
-		if err := ins(c[0], c[1], c[2], c[3], c[4], c[5]); err == nil {
+		if err := ins(c[0], c[1], c[2], c[3], c[4]); err == nil {
 			t.Errorf("%v accepté", c)
 		}
 	}
-	pe := "x'" + strings.Repeat("11", 32) + "'"
-	if err := errors.Join(ins(h, h, "NULL", "NULL", "NULL", "NULL"), ins(id, "NULL", pe, e, "0", fin), ins(id, "NULL", e, e, "1", fin)); err != nil {
+	px := "x'" + strings.Repeat("11", 32) + "'"
+	if err := errors.Join(ins(h, h, "NULL", "NULL", "NULL"), ins(id, "NULL", px, "0", fin), ins(id, "NULL", e, "1", fin)); err != nil {
 		t.Fatal(err)
 	}
-	if err := ins(id, "NULL", pe, e, "1", fin); err == nil {
+	if err := ins(id, "NULL", px, "1", fin); err == nil {
 		t.Error("pseudo en double accepté")
 	}
 	if _, err := db.Exec(`DELETE FROM comptes`); err != nil {

@@ -100,7 +100,7 @@ func TestSuppressionEfface(t *testing.T) {
 	if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
 		t.Fatal(err)
 	}
-	// Pseudo gardé 30 jours (anti-usurpation), sosies compris, puis libre et oublié.
+	// Pseudo gardé 30 jours (anti-usurpation), quelle que soit la casse, puis libre et oublié.
 	for _, p := range []string{"lea", "Lea"} {
 		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(p)); err != nil || libre {
 			t.Fatal("pseudo libéré aussitôt :", p, err)
@@ -238,22 +238,22 @@ func TestPseudoLibereGarde(t *testing.T) {
 
 // Identité ajoutée échue (conception 2026-12-25-identites §6) : effacée à fin_jour, jamais avant,
 // avec ses KeyPackages et ses demandes ; notée dans la file ; son pseudo pris tant qu'elle est là
-// (inscription, changement de pseudo, sosies compris), puis gardé 30 jours.
+// (inscription, changement de pseudo, quelle que soit la casse), puis gardé 30 jours.
 func TestIdentiteEchue(t *testing.T) {
 	b := nouveauBanc(t)
 	_, j, _ := b.inscrire(t, "lea")
 	r := alea32()
 	id, autre := [16]byte(r[:16]), [16]byte(r[16:])
-	pe := func(p string) []byte {
-		e, err := b.s.cles.EmpreintePseudo([]byte(p))
+	px := func(p string) []byte {
+		e, err := b.s.cles.EmpreinteExacte([]byte(p))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return e[:]
 	}
 	fin := jourDe(b.clk.Now()) + 7*jourS
-	insIdentite(t, b.db, id, pe("velo"), 1, fin)
-	insIdentite(t, b.db, autre, pe("lou"), 0, fin+jourS)
+	insIdentite(t, b.db, id, px("velo"), 1, fin)
+	insIdentite(t, b.db, autre, px("lou"), 0, fin+jourS)
 	pris := func(quand string) {
 		t.Helper()
 		for _, p := range []string{"velo", "Velo"} {

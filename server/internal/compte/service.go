@@ -1,9 +1,9 @@
 package compte
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"net/netip"
@@ -302,7 +302,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	j, m := jourDe(now), moisDe(now)
 	if _, err := tx.Exec(`INSERT INTO comptes(h, p_empreinte, pseudo_jour, v_r, env_r, blob_profil, gen_profil,
 		blob_prive, gen_prive, cree_jour, vu_mois, p_exact) VALUES(?,?,0,?,?,?,1,?,1,?,?,?)`,
-		h[:], pe[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, m, px[:]); err != nil {
+		h[:], px[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, m, px[:]); err != nil {
 		return [32]byte{}, err
 	}
 	if err := insererPasskeyTx(tx, h, pk, now); err != nil {
@@ -369,16 +369,14 @@ func (s *Service) txDe(c Courante, f func(*sql.Tx) error) error {
 	})
 }
 
-// pseudoPrisTx : un compte ou une identité ajoutée a déjà cette empreinte de pseudo (forme
-// canonique : sosies compris),
-// ou l'a libérée il y a moins de PseudoGardeJours jours, ou un bannissement garde ce pseudo exact
-// (px, casse comprise ; D42-61 : seulement le pseudo exact du banni, jamais ses sosies) : même
-// réponse qu'un pseudo pris, « pas disponible ». Empreinte nulle : jamais.
+// pseudoPrisTx : un compte ou une identité ajoutée a déjà ce pseudo (px, casse ignorée), ou l'a libéré
+// il y a moins de PseudoGardeJours jours, ou un bannissement le garde : même réponse, « pas
+// disponible ». pe (forme canonique) : seulement les pseudos gardés avant le schéma 22 sans p_exact.
 func pseudoPrisTx(tx *sql.Tx, pe, px [32]byte, now time.Time) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=? UNION ALL SELECT 1 FROM annuaire WHERE p_empreinte=?
-UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_empreinte=? AND fin_jour>?
-UNION ALL SELECT 1 FROM bannis WHERE p_exact=? LIMIT 1`, pe[:], pe[:], pe[:], jourDe(now), px[:]).Scan(&x)
+	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte IN (?1,?2) UNION ALL SELECT 1 FROM annuaire WHERE p_exact=?1
+UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_empreinte IN (?1,?2) AND fin_jour>?3
+UNION ALL SELECT 1 FROM bannis WHERE p_exact=?1 LIMIT 1`, px[:], pe[:], jourDe(now)).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -410,7 +408,7 @@ func pseudoExactBanniTx(tx *sql.Tx, px [32]byte) (bool, error) {
 	return err == nil, err
 }
 
-// empreintePseudo : p_empreinte de p_canon ; forme fausse : ErrRequete ; réservé ou interdit :
+// empreintePseudo : empreinte de p_canon (EmpreintePseudo) ; forme fausse : ErrRequete ; réservé ou interdit :
 // l'empreinte nulle (même réponse qu'un pseudo pris, après les mêmes contrôles).
 func (s *Service) empreintePseudo(pCanon []byte) ([32]byte, error) {
 	pe, err := s.cles.EmpreintePseudo(pCanon)
@@ -480,19 +478,19 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 	if err != nil || !libre {
 		return false, err
 	}
-	pe, err := s.empreintePseudo(pCanon)
+	px, err := s.cles.EmpreinteExacte(exact)
 	if err != nil {
-		return false, err
+		return false, ErrRequete
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.et.trouverLocked(jeton, etapeInscription, now) == nil {
 		return false, ErrEtape
 	}
-	if s.pseudoReserveLocked(pe, k, e.bloc, now) {
+	if s.pseudoReserveLocked(px, k, e.bloc, now) {
 		return false, nil
 	}
-	e.pe = pe
+	e.px = px
 	return true, nil
 }
 
@@ -545,9 +543,8 @@ func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1
 
 // ChangerPseudo : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste
 // pris pour les autres pendant PseudoGardeJours (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
-// (le nouveau doit toujours être libre). Le même pseudo canonique que le sien : seul le pseudo
-// exact gardé change (casse, séparateurs), sans compter comme un changement, sauf s'il est celui
-// d'un banni.
+// (le nouveau doit toujours être libre). Le sien dans une autre casse : pas un changement, sauf si
+// c'est celui d'un banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
 	if !PseudoChoisi(pCanon, exact) {
@@ -575,14 +572,15 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		if d := pseudoAttente(now, jours); d > 0 {
 			return ErrLimit{d}
 		}
-		if pe != [32]byte{} && subtle.ConstantTimeCompare(actuel, pe[:]) == 1 {
+		// Compte d'avant le schéma 9 : son pseudo n'est connu que par sa forme canonique.
+		if pe != [32]byte{} && (bytes.Equal(actuel, px[:]) || bytes.Equal(actuel, pe[:])) {
 			if banni, err := pseudoExactBanniTx(tx, px); err != nil || banni {
 				if err == nil {
 					err = ErrPseudoPris
 				}
 				return err
 			}
-			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_exact=? WHERE h=?`, px[:], c.H[:])
+			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?1, p_exact=?1 WHERE h=?2`, px[:], c.H[:])
 		}
 		// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier.
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {
@@ -596,12 +594,12 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		if err := libererPseudoTx(tx, now, c.H); err != nil {
 			return err
 		}
-		return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
-			pe[:], px[:], jourDe(now), jours[0], jours[1], c.H[:])
+		return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?1, p_exact=?1, pseudo_jour=?2, pseudo_jour2=?3, pseudo_jour3=?4 WHERE h=?5`,
+			px[:], jourDe(now), jours[0], jours[1], c.H[:])
 	})
 }
 
-// pseudoChangeTx : le pseudo du compte h change (q, casse ou séparateurs compris) ; son entrée
+// pseudoChangeTx : le pseudo du compte h change (q, casse comprise) ; son entrée
 // d'annuaire n'est plus trouvable par la recherche ni proposée en suggestion (cle_recherche,
 // pseudo_affiche et canon NULL) jusqu'à la prochaine
 // écriture de l'appareil, qui envoie le nouveau pseudo (messagerie étape 1). Sans entrée : rien.

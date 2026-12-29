@@ -131,7 +131,7 @@ describe("inscription par passkey", () => {
     expect(document.querySelector("[data-regle=longueur]")!.getAttribute("data-etat")).toBe("ko");
     const err = document.querySelector("[data-pseudo-err]")!;
     expect(err.querySelector(".err-ic")).toBeNull();
-    expect(err.querySelector(".sr-only")!.textContent).toBe("2\u202fcaractères au moins"); // lecteurs d'écran seulement
+    expect(err.querySelector(".sr-only")!.textContent).toBe("3\u202fcaractères au moins"); // lecteurs d'écran seulement
   });
 
   it("pseudo invalide : croix dans le champ, raison visible, aucune requête de disponibilité", async () => {

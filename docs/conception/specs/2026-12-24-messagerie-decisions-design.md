@@ -683,6 +683,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-183, nom de compte** (décision du propriétaire, 28 décembre 2026) : un seul nom quelle que soit la casse (« Nina_B » et « nina_b »).
   Les majuscules choisies sont gardées : on trouve la personne en tapant n'importe quelle casse, on la voit comme elle s'est écrite.
   Les noms qui se ressemblent ne sont plus bloqués (« l1na » et « lina », « a_wa » et « awa ») : on ne pourra jamais tous les bloquer.
+  Codé le 29 décembre 2026 (schéma 22 de comptes.db) : l'unicité passe à l'empreinte du nom en minuscules. L'app envoie toujours l'ancienne
+  forme, qui ne sert plus qu'aux noms interdits. Un compte créé avant le 2 décembre garde ses sosies pris jusqu'à ce qu'il redise son nom.
   Limite : « Iina » (i majuscule) et « lina » se lisent pareil dans beaucoup de polices. Restent le nom en vert (confirmé en personne),
   le sceau bleu et le motif de signalement « Se fait passer pour quelqu'un ».
   **Noms du service et mots interdits refusés, même déguisés** (décision du propriétaire, 28 décembre), par le serveur seul : chiffres pour des
@@ -697,7 +699,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   protégé » pour toute sorte de contenu, ou « Photo à vue unique » (vidéo, vocal, document de même), jamais le contenu (propriétaire, 28 décembre).
   Limite écrite à côté du réglage : avec « Nom et message », le téléphone et les apps qui ont accès aux notifications voient le texte.
 - **D42-188, longueur du nom** (décision du propriétaire, 28 décembre 2026) : 3 à 24 caractères (2 avant). Lettres seules permises : chiffres et `_` ne
-  sont jamais obligatoires ; `_` toujours refusé au début. Les noms de 2 caractères déjà pris restent à leur propriétaire.
+  sont jamais obligatoires ; `_` toujours refusé au début. Les noms de 2 caractères déjà pris restent à leur propriétaire. Codé le 29 décembre 2026.
 - **D42-190, nom en vert : ce qu'il garantit** (demande du propriétaire, 28 décembre 2026 : revoir tous les cas ; règles proposées, à valider).
   Le vert veut dire « c'est le même téléphone que le jour où je l'ai reconnu ». Il est lié à **deux** clés : la clé d'identité du compte **et** la
   clé de ce téléphone. L'app de celui qui regarde en juge seule, jamais le serveur ni l'app de l'autre.

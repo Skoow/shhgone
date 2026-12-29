@@ -790,7 +790,7 @@
       "affiche_hex": "3432",
       "entree_hex": "3432",
       "label": "chiffres_seuls",
-      "nouveau": true,
+      "nouveau": false,
       "p_canon_hex": "3432",
       "reserve": false
     },
@@ -895,7 +895,7 @@
       "affiche_hex": "6162",
       "entree_hex": "6162",
       "label": "deux_graphemes",
-      "nouveau": true,
+      "nouveau": false,
       "p_canon_hex": "6162",
       "reserve": false
     },

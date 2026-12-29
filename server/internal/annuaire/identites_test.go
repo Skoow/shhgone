@@ -3,6 +3,7 @@ package annuaire
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,19 +29,11 @@ func (b *banc) creer(t testing.TB, p string, jours int, jeton []byte) (identite,
 
 func (b *banc) trouve(t testing.TB, p string) bool {
 	t.Helper()
-	f, err := b.a.chercher(canonDe(t, p), nil)
+	f, err := b.a.chercher([]byte(p), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return f != nil
-}
-
-func canonDe(t testing.TB, p string) []byte {
-	c, ok := compte.CanonPseudo([]byte(p))
-	if !ok {
-		t.Fatal(p)
-	}
-	return c
 }
 
 // Durées (conception 2026-12-25-identites §6) : fin = maintenant + 1, 7 ou 30 jours, fin_jour =
@@ -71,7 +64,7 @@ func TestCreerIdentiteDurees(t *testing.T) {
 			t.Fatal(p, ": fin", fin, exacte)
 		}
 		if n := b.compter(t, `SELECT count(*) FROM annuaire WHERE h IS NULL AND jetable=? AND fin_jour=? AND canon=?`,
-			c.jetable, finJour, string(canonDe(t, p))); n != 1 {
+			c.jetable, finJour, strings.ToLower(p)); n != 1 {
 			t.Fatal(p, ": ligne")
 		}
 	}
@@ -106,7 +99,7 @@ func TestCreerIdentiteJeton(t *testing.T) {
 	if err := creer("velo", nil); !errors.Is(err, ErrJeton) {
 		t.Fatal("sans jeton :", err)
 	}
-	for _, p := range []string{"lea", "L_e_a", "admin"} {
+	for _, p := range []string{"lea", "LEA", "admin"} {
 		if err := creer(p, j); !errors.Is(err, compte.ErrPseudoPris) {
 			t.Fatal(p, ":", err)
 		}
@@ -327,7 +320,7 @@ func BenchmarkSupprimerIdentite(bm *testing.B) {
 	}
 }
 
-// pseudoN : suffixe propre à n, stable sous la forme canonique (ni « i », ni « l », ni chiffre).
+// pseudoN : suffixe propre à n, en lettres.
 func pseudoN(n int) string {
 	out := []byte("aaaa")
 	for i := range out {

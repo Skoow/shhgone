@@ -8,7 +8,7 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{Corps, Methode, Requete};
 use shhdrop_messagerie::contacts::Recue;
-use shhdrop_salon::{boite_de, boite_demandes, cle_unicite, taille4};
+use shhdrop_salon::{boite_de, boite_demandes, taille4};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const JOUR_MS: u64 = 86_400_000;
@@ -364,8 +364,11 @@ impl Serveur {
                     return Some(rendre(403, json!({ "error": "fenetre" })));
                 }
                 let code = j["code"].as_str();
-                let canon = cle_unicite(j["pseudo"].as_str().unwrap());
-                let f = self.fiches.iter().find(|(p, _)| cle_unicite(p) == canon);
+                let cherche = j["pseudo"].as_str().unwrap();
+                let f = self
+                    .fiches
+                    .iter()
+                    .find(|(p, _)| p.eq_ignore_ascii_case(cherche));
                 let f = f.map(|(_, f)| f);
                 let visible = |f: &&Fiche| match f.niveau.as_str() {
                     "trouvable" => code.is_none(),
@@ -383,8 +386,9 @@ impl Serveur {
                 }
                 let debut = j["debut"].as_str().unwrap();
                 let l = self.fiches.iter();
-                let l =
-                    l.filter(|(p, f)| f.niveau == "trouvable" && cle_unicite(p).starts_with(debut));
+                let l = l.filter(|(p, f)| {
+                    f.niveau == "trouvable" && p.to_ascii_lowercase().starts_with(debut)
+                });
                 json!({ "pseudos": l.map(|(p, _)| p.clone()).collect::<Vec<_>>() })
             }
             (Methode::Post, route) if route.starts_with("requests/") && route.ends_with("/key") => {

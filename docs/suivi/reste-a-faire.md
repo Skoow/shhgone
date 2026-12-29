@@ -207,7 +207,6 @@ Essais sur de vrais téléphones
 
 - Capacité, moyenne : 10 000 téléphones connectés au plus, plafond fixe dans le code ; le calculer d'après la mémoire de la machine, comme
   les autres places, et faire un essai de charge sur le vrai modèle de serveur, jamais sur la production, avant l'ouverture.
-- Nom de compte (DEC D42-183, D42-188) : 3 caractères au moins pour un nouveau nom ; comparer sans la casse seulement, garder les majuscules à l'affichage ; moteur, serveur et vecteurs communs.
 - **Bloquant avant la sortie** (DEC D42-190) : une clé par téléphone dans la puce sécurisée, jamais dans le coffre ; code de sécurité qui l'inclut ; nom en vert lié aux deux clés ; un test par cas du tableau. Réponse par visage ou empreinte seulement, jamais le code (DEC D42-192). Message protégé scellé pour la clé du visage, question avant l'envoi sinon, code à 4 chiffres retiré du moteur (DEC D42-193, à valider ; revue de la bibliothèque HPKE). Verrou : écran sans toucher, ancien téléphone volé qui refuse le nouveau (DEC D42-195, à valider). Jugement « même téléphone, même visage » codé (`preuve.rs`, DEC D42-197) ; demande et réponse reliées aux discussions ; reste : clés de la puce dans le certificat et le contact, message protégé scellé, essais sur vrais téléphones.
 - Appels (DEC D42-209, D42-210), avec les apps : couche qui chiffre chaque trame (SFrame, une clé par piste), TLS du relais, retard mesuré sur
   de vrais réseaux.

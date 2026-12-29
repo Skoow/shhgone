@@ -47,13 +47,13 @@ const (
 )
 
 // etape : une cérémonie en cours. h : compte (inscription : tiré au début ; reauth et ajout :
-// compte de la session ; connexion : nul). pe : empreinte du pseudo réservé pendant
+// compte de la session ; connexion : nul). px : empreinte du pseudo réservé pendant
 // l'inscription (pseudo/verifier libre, conception §6.4), nulle sinon. defi : données de la
 // bibliothèque WebAuthn (défi, rp.id, vérification exigée, passkeys permises), jamais écrites.
 type etape struct {
 	sorte  sorteEtape
 	h      [16]byte
-	pe     [32]byte
+	px     [32]byte
 	defi   *defi
 	expire time.Time
 	// bloc : clé du bloc qui l'a commencée (plafondEtapes) : clé HMAC du jour du /48
@@ -168,13 +168,13 @@ func (s *Service) blocIP(ip netip.Addr) string {
 func blocCompte(h [16]byte) string { return "h|" + string(h[:]) }
 
 // pseudoReserveLocked : une inscription vivante autre que sauf, venue d'un AUTRE bloc, a réservé
-// l'empreinte pe. Une inscription du même bloc (même connexion, clé HMAC du jour) ne bloque pas :
+// l'empreinte px. Une inscription du même bloc (même connexion, clé HMAC du jour) ne bloque pas :
 // sans cela, recharger la page ou recommencer une inscription rendait son propre pseudo
 // « pas disponible » pendant 15 min (décision du 2 décembre). L'unicité finale reste garantie par
 // la base à inscription/fin.
-func (s *Service) pseudoReserveLocked(pe [32]byte, sauf [32]byte, bloc string, now time.Time) bool {
+func (s *Service) pseudoReserveLocked(px [32]byte, sauf [32]byte, bloc string, now time.Time) bool {
 	for k, e := range s.et.m {
-		if k != sauf && e.sorte == etapeInscription && e.pe == pe && pe != [32]byte{} && now.Before(e.expire) &&
+		if k != sauf && e.sorte == etapeInscription && e.px == px && now.Before(e.expire) &&
 			(bloc == "" || e.bloc != bloc) {
 			return true
 		}

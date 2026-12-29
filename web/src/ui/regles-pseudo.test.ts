@@ -8,9 +8,9 @@ const racine = new URL("../../../", import.meta.url);
 const vecteurs = JSON.parse(readFileSync(new URL("engine/vectors/compte-v3.json", racine), "utf8")) as { pseudo: { label: string; entree_hex: string; error?: string; nouveau?: boolean }[] };
 
 describe("règles du pseudo", () => {
-  it("bornes : celles du moteur (PSEUDO_MIN, PSEUDO_MAX de texte.rs)", () => {
+  it("bornes : celles du moteur (PSEUDO_NOUVEAU_MIN, PSEUDO_MAX de texte.rs)", () => {
     const rs = readFileSync(new URL("engine/core/src/texte.rs", racine), "utf8");
-    expect(rs).toContain(`pub const PSEUDO_MIN: usize = ${PSEUDO_MIN};`);
+    expect(rs).toContain(`pub const PSEUDO_NOUVEAU_MIN: usize = ${PSEUDO_MIN};`);
     expect(rs).toContain(`pub const PSEUDO_MAX: usize = ${PSEUDO_MAX};`);
   });
 
@@ -21,7 +21,7 @@ describe("règles du pseudo", () => {
       const r = reglesPseudo(v);
       if (c.error === "pseudo_longueur") expect(r.longueur, c.label).toBe(false);
       else if (c.error === "pseudo_caracteres") expect(r.caracteres, c.label).toBe(false);
-      else if (!c.nouveau) expect(r.caracteres, c.label).toBe(false); // « - » : seulement un pseudo déjà pris
+      else if (!c.nouveau) expect(r.caracteres && r.longueur, c.label).toBe(false); // « - » ou 2 caractères : seulement un pseudo déjà pris
       else expect(r, c.label).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: true });
       // Caractères : les deux lignes de la liste et la place de _ à la fois.
       expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux && r.debut);
@@ -55,7 +55,8 @@ describe("règles du pseudo", () => {
     expect(raisonPseudo("Lea!")).toBe("caracteres");
     expect(raisonPseudo("_Lea")).toBe("debut");
     expect(raisonPseudo("Le-a")).toBe("caracteres");
-    expect(raisonPseudo("a_")).toBe("court");
+    expect(raisonPseudo("a__")).toBe("court");
+    expect(raisonPseudo("al")).toBe("court");
     expect(raisonPseudo("a")).toBe("court");
     expect(raisonPseudo("a".repeat(25))).toBe("long");
     for (const c of vecteurs.pseudo) {

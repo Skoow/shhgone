@@ -20,7 +20,7 @@ const joursFixe = 430
 
 // ajoutee : ce qu'une ligne d'identité ajoutée a de plus que la première d'un compte.
 type ajoutee struct {
-	pe, px  []byte
+	px      []byte
 	jetable bool
 	fin     int64 // minuit UTC à partir duquel elle est refusée, puis effacée
 }
@@ -67,14 +67,14 @@ func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []b
 		if err := s.jetons.marquer(tx, jeton); err != nil {
 			return err
 		}
-		canon, pe, px, err := compte.PseudoNouveauTx(tx, s.cles, e.Pseudo, now)
+		px, err := compte.PseudoNouveauTx(tx, s.cles, e.Pseudo, now)
 		if err != nil {
 			return err
 		}
-		a.pe, a.px = pe[:], px[:]
+		a.px = px[:]
 		var id [16]byte
 		rand.Read(id[:])
-		if l, err = s.ligne(id, e, canon); err != nil {
+		if l, err = s.ligne(id, e); err != nil {
 			return err
 		}
 		l.ajoutee = &a
@@ -121,8 +121,7 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 				a.fin = finJour(now, joursFixe)
 			}
 		}
-		canon, _ := compte.CanonPseudo(e.Pseudo)
-		l, err := s.ligne(avant.id, e, canon)
+		l, err := s.ligne(avant.id, e)
 		if err != nil {
 			return err
 		}
@@ -188,9 +187,9 @@ func (s *Service) ajouteeTx(tx *sql.Tx, sBoite [32]byte) (ligne, error) {
 	var l ligne
 	var a ajoutee
 	var id, ik []byte
-	err := tx.QueryRow(`SELECT id, ik, cle_demandes, jour_cle / 86400, p_empreinte, p_exact, jetable, fin_jour
+	err := tx.QueryRow(`SELECT id, ik, cle_demandes, jour_cle / 86400, p_exact, jetable, fin_jour
 		FROM annuaire WHERE boite=? AND h IS NULL AND fin_jour > ?`, b[:], s.now().Unix()/jourS*jourS).
-		Scan(&id, &ik, &l.cleDemandes, &l.jourCle, &a.pe, &a.px, &a.jetable, &a.fin)
+		Scan(&id, &ik, &l.cleDemandes, &l.jourCle, &a.px, &a.jetable, &a.fin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSansEntree
 	}

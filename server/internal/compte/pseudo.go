@@ -146,12 +146,13 @@ func enListe(p string) bool {
 	return false
 }
 
-// Pseudo : 2 à 24 caractères A-Z, a-z, 0-9 ; sa clé (pseudo_canon du moteur) n'a donc que
+// Pseudo : 2 à 24 caractères A-Z, a-z, 0-9 (3 au moins pour un nom choisi maintenant) ; sa clé (pseudo_canon du moteur) n'a donc que
 // des minuscules et des chiffres, sans « i » ni « 1 » (devenus « l »), sans « 0 » (« o »)
 // ni « m » (« rn ») : de 2 à 48 octets.
 const (
 	pseudoCanonMin      = 2
 	pseudoCanonMaxForme = 48
+	pseudoNouveauMin    = 3
 )
 
 // FormeCanonique : p_canon a la forme que pseudo_canon donne à un pseudo valable (sans ce
@@ -171,7 +172,8 @@ func FormeCanonique(p []byte) bool {
 }
 
 // EmpreintePseudo : p_empreinte = HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0x00 ‖ p_canon)
-// (conception §21.2.2). Refus : p_canon vide, de plus de PseudoCanonMax octets ou en UTF-8
+// (conception §21.2.2) : depuis le schéma 22, elle ne sert plus qu'aux noms gardés avant lui
+// (pseudoPrisTx) et au refus des noms réservés. Refus : p_canon vide, de plus de PseudoCanonMax octets ou en UTF-8
 // invalide, ou hors de la forme canonique (FormeCanonique) (ErrPseudoCanon) ; pseudo réservé ou
 // interdit (ErrPseudoReserve). Ne vérifie pas que p_canon est celui du pseudo affiché : le
 // service le fait avant (CanonCorrespond, audit R2).
@@ -211,9 +213,10 @@ func PseudoExactForme(p []byte) bool {
 }
 
 // PseudoChoisi : pCanon correspond à exact (CanonCorrespond) et exact peut être choisi maintenant
-// (pseudo_nouveau du moteur, D42-159) : sans « - », qui ne reste que dans des pseudos déjà pris.
+// (pseudo_nouveau du moteur, D42-159, D42-188) : 3 caractères au moins et sans « - », gardés seulement
+// par les pseudos déjà pris.
 func PseudoChoisi(pCanon, exact []byte) bool {
-	return !bytes.Contains(exact, []byte("-")) && CanonCorrespond(pCanon, exact)
+	return len(exact) >= pseudoNouveauMin && !bytes.Contains(exact, []byte("-")) && CanonCorrespond(pCanon, exact)
 }
 
 // CanonPseudo : forme canonique (pseudo_canon du moteur, engine/core/src/texte.rs) d'un pseudo
@@ -259,9 +262,8 @@ func CanonCorrespond(pCanon, exact []byte) bool {
 }
 
 // EmpreinteExacte : p_exact = HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo affiché
-// en minuscules) : le pseudo d'un compte banni reste indisponible quelle que soit la casse
-// (« Lea » banni : « lea » et « LEA » aussi, décision du propriétaire du 2 décembre), mais pas
-// ses autres sosies (« le-a », « Le_a » restent possibles). Forme fausse : ErrPseudoCanon.
+// en minuscules), clé d'unicité depuis le schéma 22 (D42-183) : « Lea » pris ou banni, « lea » et
+// « LEA » le sont aussi, jamais ses sosies (« le_a », « 1ea »). Forme fausse : ErrPseudoCanon.
 // Jamais le pseudo en clair sur le disque.
 func (c Cles) EmpreinteExacte(p []byte) ([32]byte, error) {
 	if !PseudoExactForme(p) {
@@ -278,21 +280,26 @@ var ErrPseudoAutre = errors.New("pseudo")
 const CodeRecherche = 4
 
 // EmpreinteRecherche : clé de recherche de l'annuaire (messagerie étape 1), sous K_pseudo.
-// Sans code (nil) : EmpreintePseudo(p_canon), la même empreinte que p_empreinte. Avec code
-// (exactement CodeRecherche chiffres ASCII) : HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0x00 ‖ p_canon ‖
-// « # » ‖ code), jamais égale à une empreinte sans code (une forme canonique n'a pas de « # »).
-// Refus : ceux d'EmpreintePseudo (forme, réservé ou interdit) ; code mal formé : ErrPseudoCanon.
-func (c Cles) EmpreinteRecherche(pCanon, code []byte) ([32]byte, error) {
-	pe, err := c.EmpreintePseudo(pCanon)
-	if err != nil || code == nil {
-		return pe, err
+// Sans code (nil) : EmpreinteExacte(pseudo). Avec code (exactement CodeRecherche chiffres ASCII) :
+// HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo en minuscules ‖ « # » ‖ code), jamais égale à
+// une empreinte sans code (un pseudo n'a pas de « # »). Refus : pseudo ou code mal formé
+// (ErrPseudoCanon), réservé ou interdit (ErrPseudoReserve).
+func (c Cles) EmpreinteRecherche(pseudo, code []byte) ([32]byte, error) {
+	canon, ok := CanonPseudo(pseudo)
+	if !ok {
+		return [32]byte{}, ErrPseudoCanon
+	}
+	if interdit(string(canon)) {
+		return [32]byte{}, ErrPseudoReserve
+	}
+	if code == nil {
+		return c.EmpreinteExacte(pseudo)
 	}
 	if !CodeRechercheValide(code) {
 		return [32]byte{}, ErrPseudoCanon
 	}
-	v := make([]byte, 0, len(pCanon)+1+len(code))
-	v = append(append(append(v, pCanon...), '#'), code...)
-	return empreinte(c.Pseudo[:], "pseudo", v), nil
+	v := append(append(bytes.ToLower(pseudo), '#'), code...)
+	return empreinte(c.Pseudo[:], "pseudo-exact", v), nil
 }
 
 // CodeRechercheValide : exactement CodeRecherche chiffres ASCII.
@@ -308,45 +315,45 @@ func CodeRechercheValide(code []byte) bool {
 	return true
 }
 
-// PseudoNouveauTx : forme canonique et empreintes (p_empreinte, p_exact) du pseudo affiché, s'il est
-// libre pour une identité ajoutée, dans la transaction qui l'écrit. Mauvaise forme : ErrRequete ;
+// PseudoNouveauTx : empreinte p_exact du pseudo affiché, s'il est libre pour une identité ajoutée, dans la transaction qui l'écrit. Mauvaise forme : ErrRequete ;
 // pris, gardé, banni, réservé ou interdit : ErrPseudoPris.
-func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (canon []byte, pe, px [32]byte, err error) {
+func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (px [32]byte, err error) {
 	canon, ok := CanonPseudo(pseudo)
 	if !ok || !PseudoChoisi(canon, pseudo) {
-		return nil, pe, px, ErrRequete
+		return px, ErrRequete
 	}
 	if px, err = c.EmpreinteExacte(pseudo); err != nil {
-		return nil, pe, px, ErrRequete
+		return px, ErrRequete
 	}
-	if pe, err = c.EmpreintePseudo(canon); err != nil {
-		return nil, pe, px, ErrPseudoPris
+	pe, err := c.EmpreintePseudo(canon)
+	if err != nil {
+		return px, ErrPseudoPris
 	}
 	pris, err := pseudoPrisTx(tx, pe, px, now)
 	if err == nil && pris {
 		err = ErrPseudoPris
 	}
-	return canon, pe, px, err
+	return px, err
 }
 
-// CanonDuCompteTx : forme canonique du pseudo affiché si c'est celui du compte h, dans la
+// PseudoDuCompteTx : nil si pseudo est celui du compte h, dans la
 // transaction de l'appelant (l'annuaire écrit la clé de recherche dans la même transaction : un
 // changement de pseudo ne peut pas s'intercaler). Le pseudo n'est gardé nulle part : seulement
 // comparé aux empreintes du compte, EmpreinteExacte(pseudo) = p_exact (casse ignorée, comme
 // p_exact), ou, pour un compte d'avant le schéma 9 (p_exact NULL),
 // EmpreintePseudo(canon) = p_empreinte (sosies compris). Pseudo de mauvaise forme : ErrRequete ;
 // compte inconnu : ErrSession ; autre pseudo : ErrPseudoAutre.
-func CanonDuCompteTx(tx *sql.Tx, c Cles, h [16]byte, pseudo []byte) ([]byte, error) {
+func PseudoDuCompteTx(tx *sql.Tx, c Cles, h [16]byte, pseudo []byte) error {
 	canon, ok := CanonPseudo(pseudo)
 	if !ok {
-		return nil, ErrRequete
+		return ErrRequete
 	}
 	var pe, px []byte
 	if err := tx.QueryRow(`SELECT p_empreinte, p_exact FROM comptes WHERE h=?`, h[:]).Scan(&pe, &px); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrSession
+			return ErrSession
 		}
-		return nil, err
+		return err
 	}
 	var e [32]byte
 	var err error
@@ -357,7 +364,7 @@ func CanonDuCompteTx(tx *sql.Tx, c Cles, h [16]byte, pseudo []byte) ([]byte, err
 		e, err = c.EmpreintePseudo(canon)
 	}
 	if err != nil || subtle.ConstantTimeCompare(e[:], pe) != 1 {
-		return nil, ErrPseudoAutre
+		return ErrPseudoAutre
 	}
-	return canon, nil
+	return nil
 }

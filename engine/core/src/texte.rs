@@ -8,10 +8,11 @@
 //! 4. toute espace Unicode (`White_Space`) devient U+0020, regroupées et rognées ; 5. 2 à 24
 //! graphèmes (UAX #29) ; 6. seulement A-Z, a-z, 0-9, `_` et `-`, une lettre ou un chiffre en
 //! premier, deux au moins en tout (ni accent, ni autre écriture, ni espace, ni autre signe).
-//! **Pseudo choisi** (`pseudo_nouveau`, D42-159 du 25 décembre 2026) : la même règle sans `-`,
-//! qui ne reste que dans des pseudos déjà pris.
+//! **Pseudo choisi** (`pseudo_nouveau`, D42-159, D42-188) : la même règle, 3 caractères au moins et
+//! sans `-`, gardés seulement par les pseudos déjà pris.
 //!
-//! **Forme canonique** (`pseudo_canon`, clé d'unicité) : NFKC, minuscules, squelette UTS #39
+//! **Forme canonique** (`pseudo_canon` : noms réservés du compte, clé d'unicité dans un salon ; l'unicité
+//! d'un compte ne regarde que la casse, D42-183) : NFKC, minuscules, squelette UTS #39
 //! (sosies : « А » cyrillique = « A », « 0 » = « o », « 1 » = « l », « m » = « rn »), minuscules,
 //! NFKC, i = l (donc i, l et 1 sont une seule lettre), puis seuls restent lettres, chiffres et marques non ASCII : `-` et `_` disparaissent de
 //! la clé, donc « jean-luc », « jean_luc » et « jeanluc » sont un seul pseudo.
@@ -22,6 +23,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 /// Graphèmes d'un pseudo, au moins et au plus.
 pub const PSEUDO_MIN: usize = 2;
+pub const PSEUDO_NOUVEAU_MIN: usize = 3;
 pub const PSEUDO_MAX: usize = 24;
 
 /// Entrée brute au-delà de laquelle un pseudo est refusé sans l'examiner (24 graphèmes).
@@ -96,9 +98,13 @@ pub fn pseudo_valide(s: &str) -> Result<String> {
     Ok(p)
 }
 
-/// [`pseudo_valide`] pour un pseudo choisi maintenant (création, changement) : sans `-`.
+/// [`pseudo_valide`] pour un pseudo choisi maintenant (création, changement) : 3 caractères au
+/// moins, sans `-`.
 pub fn pseudo_nouveau(s: &str) -> Result<String> {
     let p = pseudo_valide(s)?;
+    if p.len() < PSEUDO_NOUVEAU_MIN {
+        return Err(Error::PseudoLongueur);
+    }
     if p.contains('-') {
         return Err(Error::PseudoCaracteres);
     }
@@ -166,7 +172,7 @@ pub fn pseudo_salon_canon(pseudo: &str) -> String {
     pseudo_canon(&sans_accents(pseudo))
 }
 
-/// Forme canonique (clé d'unicité, `p_canon` du compte) d'un pseudo déjà rendu par
+/// Forme canonique (`p_canon` du compte) d'un pseudo déjà rendu par
 /// [`pseudo_valide`] : voir l'en-tête du module. « Lea », « LEA » et « le_a » ont la même.
 pub fn pseudo_canon(pseudo: &str) -> String {
     let bas: String = pseudo.nfkc().collect::<String>().to_lowercase();

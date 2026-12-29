@@ -121,9 +121,9 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if !PseudoChoisi(nc.PCanon, nc.PExact) {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}
-	pe, err := s.empreintePseudo(nc.PCanon)
+	px, err := s.cles.EmpreinteExacte(nc.PExact)
 	if err != nil {
-		return [32]byte{}, [16]byte{}, err
+		return [32]byte{}, [16]byte{}, ErrRequete
 	}
 	k := cleEtape(jeton)
 	// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier, par étape.
@@ -143,7 +143,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if ei == nil {
 		return [32]byte{}, [16]byte{}, ErrEtape
 	}
-	if s.pseudoReserveLocked(pe, k, ei.bloc, now) {
+	if s.pseudoReserveLocked(px, k, ei.bloc, now) {
 		return [32]byte{}, [16]byte{}, ErrPseudoPris
 	}
 	if s.plafondJourLocked(now, ip) {

@@ -114,7 +114,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			seuil, jourDebutEchu(now)); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM annuaire WHERE fin_jour<=?`,
+		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_exact, ? FROM annuaire WHERE fin_jour<=?`,
 			finGarde(now), jourDe(now)); err != nil {
 			return err
 		}

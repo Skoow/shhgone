@@ -3,9 +3,9 @@
 // écrit : clé de recherche (empreinte à clé du pseudo, ou NULL), clé d'identité ik, clé de
 // demandes certifiée par ik avec son jour de création (clé tournante : l'appareil la change
 // chaque semaine), boîte de demandes et KeyPackages MLS publiés d'avance. Le serveur
-// signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et forme
-// canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
-// propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
+// signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et en
+// minuscules) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
+// propriétaire du 14 décembre) ; aux autres niveaux, seulement les empreintes du compte ;
 // ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
 // fenetre.go, recherche.go ; boîte de demandes : boites.go ; identités ajoutées : identites.go.
 package annuaire
@@ -14,6 +14,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -25,9 +26,9 @@ import (
 type Niveau uint8
 
 const (
-	// Trouvable : par le pseudo seul (cle_recherche = EmpreintePseudo(canon)).
+	// Trouvable : par le pseudo seul (cle_recherche = EmpreinteExacte(pseudo)).
 	Trouvable Niveau = iota + 1
-	// AvecCode : par le pseudo et un code à 4 chiffres (canon ‖ « # » ‖ code).
+	// AvecCode : par le pseudo et un code à 4 chiffres (EmpreinteRecherche).
 	AvecCode
 	// Introuvable : jamais par la recherche (cle_recherche NULL) ; QR et liens seulement.
 	Introuvable
@@ -127,11 +128,10 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 		return nil, err
 	}
 	err := s.tx(func(tx *sql.Tx) error {
-		canon, err := compte.CanonDuCompteTx(tx, s.cles, h, e.Pseudo)
-		if err != nil {
+		if err := compte.PseudoDuCompteTx(tx, s.cles, h, e.Pseudo); err != nil {
 			return err
 		}
-		l, err := s.ligne(h, e, canon)
+		l, err := s.ligne(h, e)
 		if err != nil {
 			return err
 		}
@@ -166,12 +166,12 @@ func (s *Service) verifier(e Ecriture) error {
 	return nil
 }
 
-// ligne : la ligne id de l'écriture e, dont canon est la forme canonique du pseudo, déjà comparé à
-// celui du compte ou de l'identité.
-func (s *Service) ligne(id [16]byte, e Ecriture, canon []byte) (ligne, error) {
+// ligne : la ligne id de l'écriture e, dont le pseudo est déjà comparé à celui du compte ou de
+// l'identité.
+func (s *Service) ligne(id [16]byte, e Ecriture) (ligne, error) {
 	l := ligne{id: id, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle}
 	if e.Niveau != Introuvable {
-		cr, err := s.cles.EmpreinteRecherche(canon, e.Code)
+		cr, err := s.cles.EmpreinteRecherche(e.Pseudo, e.Code)
 		if err != nil {
 			// Pseudo devenu réservé ou interdit depuis son choix : jamais trouvable.
 			return l, compte.ErrPseudoAutre
@@ -179,7 +179,7 @@ func (s *Service) ligne(id [16]byte, e Ecriture, canon []byte) (ligne, error) {
 		l.cleRecherche = cr[:]
 	}
 	if e.Niveau == Trouvable {
-		l.pseudo, l.canon = string(e.Pseudo), string(canon)
+		l.pseudo, l.canon = string(e.Pseudo), strings.ToLower(string(e.Pseudo))
 	}
 	return l, nil
 }

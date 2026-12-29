@@ -178,10 +178,10 @@ func TestRechercheAvecCodeSansCodeAbsent(t *testing.T) {
 	b := nouveauBanc(t)
 	_, e, _ := b.inscrit(t, "Le-a", AvecCode, "0042", 2)
 	w := b.fenetre(t)
-	if f, err := b.a.Rechercher([]byte("lea"), nil, w); f != nil || err != nil {
+	if f, err := b.a.Rechercher([]byte("le-a"), nil, w); f != nil || err != nil {
 		t.Fatal("sans code :", f, err)
 	}
-	f, err := b.a.Rechercher([]byte("LEA"), []byte("0042"), w)
+	f, err := b.a.Rechercher([]byte("LE-A"), []byte("0042"), w)
 	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) {
 		t.Fatal("avec code :", f, err)
 	}
@@ -376,25 +376,24 @@ func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 	}
 }
 
-// Tri : égal, puis plus court, puis alphabétique ; 5 au plus ; casse choisie rendue ;
-// « m » cherché sous sa forme canonique « rn ».
+// Tri : égal, puis plus court, puis alphabétique ; 5 au plus ; casse choisie rendue.
 func TestSuggestionsTri(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, p := range []string{"marco", "Marc", "mar", "Marcel", "marc-o2", "mara", "Marius", "maree"} {
 		b.inscrit(t, p, Trouvable, "", 1)
 	}
-	if got := strings.Join(b.suggerer(t, "rnarc"), ","); got != "Marc,marco,Marcel,marc-o2" {
+	if got := strings.Join(b.suggerer(t, "marc"), ","); got != "Marc,marco,Marcel,marc-o2" {
 		t.Fatal(got)
 	}
-	if got := strings.Join(b.suggerer(t, "rnar"), ","); got != "mar,mara,Marc,marco,maree" {
+	if got := strings.Join(b.suggerer(t, "mar"), ","); got != "mar,mara,Marc,marco,maree" {
 		t.Fatal(got)
 	}
 	// Plans : l'égal par annuaire_canon ; les autres dans l'ordre de l'index annuaire_suggestions,
 	// qu'il couvre, sans tri (lecture arrêtée au LIMIT, quel que soit le nombre de comptes).
-	if p := plan(t, b.db, sqlSuggestionEgale, "rnar"); !strings.Contains(p, "annuaire_canon (canon=?)") {
+	if p := plan(t, b.db, sqlSuggestionEgale, "mar"); !strings.Contains(p, "annuaire_canon (canon=?)") {
 		t.Fatal("égal :", p)
 	}
-	p := plan(t, b.db, sqlSuggestions, "rna", "rnar", "rnar{", SuggestionsMax)
+	p := plan(t, b.db, sqlSuggestions, "mar", "mar", "mar{", SuggestionsMax)
 	if !strings.Contains(p, "USING COVERING INDEX annuaire_suggestions") || strings.Contains(p, "TEMP B-TREE") {
 		t.Fatal("suggestions :", p)
 	}
@@ -421,8 +420,7 @@ func plan(t *testing.T, db *sql.DB, q string, args ...any) string {
 }
 
 // Mêmes suggestions, dans le même ordre, que le tri complet d'avant (l'égal, puis les plus courts,
-// puis l'ordre alphabétique des minuscules) sur 400 pseudos tirés au hasard (casse, séparateurs,
-// sosies « m », « i », « 0 », « 1 ») et des débuts de 3 à 6 caractères.
+// puis l'ordre alphabétique des minuscules) sur 400 pseudos tirés au hasard (casse, séparateurs, chiffres) et des débuts de 3 à 6 caractères.
 func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 	const triComplet = `SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
 		ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
@@ -437,12 +435,12 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 		for _, x := range r[:2+int(r[0])%8] {
 			p = append(p, alpha[int(x)%len(alpha)])
 		}
-		c, ok := compte.CanonPseudo(p)
-		if !ok || vus[string(c)] {
+		c := strings.ToLower(string(p))
+		if !compte.PseudoExactForme(p) || vus[c] {
 			continue
 		}
-		vus[string(c)] = true
-		canons = append(canons, string(c))
+		vus[c] = true
+		canons = append(canons, c)
 		b.inscrit(t, string(p), Trouvable, "", 1)
 	}
 	f := b.fenetre(t)
@@ -450,9 +448,6 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 	for _, c := range canons {
 		for n := 3; n <= 6 && n <= len(c) && essais < 30; n += 3 {
 			d := c[:n]
-			if !debutCanonique(d) {
-				continue
-			}
 			got, err := b.a.Suggerer(d, f)
 			essais++
 			if err != nil {
@@ -483,7 +478,7 @@ func TestSuggestionsMoinsDe3Refusees(t *testing.T) {
 	b := nouveauBanc(t)
 	f := b.fenetre(t)
 	for range SuggestionsParFenetre {
-		for _, d := range []string{"", "le", "Lea", "lea-", "lei", "lem", "le1", strings.Repeat("a", 49)} {
+		for _, d := range []string{"", "le", "Lea", "_ea", "léa", "le a", strings.Repeat("a", 25)} {
 			if _, err := b.a.Suggerer(d, f); !errors.Is(err, ErrRequete) {
 				t.Errorf("%q : %v", d, err)
 			}
@@ -495,18 +490,12 @@ func TestSuggestionsMoinsDe3Refusees(t *testing.T) {
 	}
 }
 
-// debutCanonique accepte exactement les formes que compte.CanonPseudo laisse telles quelles.
-func TestDebutCanonique(t *testing.T) {
-	const alpha = "abcdefghijklmnopqrstuvwxyz0123456789"
-	for _, x := range alpha {
-		for _, y := range alpha {
-			for _, z := range alpha {
-				d := string([]rune{x, y, z})
-				c, ok := compte.CanonPseudo([]byte(d))
-				if debutCanonique(d) != (ok && string(c) == d) {
-					t.Fatal(d)
-				}
-			}
+// Début d'un pseudo : 3 à 24 caractères permis, en minuscules.
+func TestDebutValide(t *testing.T) {
+	for d, ok := range map[string]bool{"lin": true, "m1a": true, "l_a": true, "le-a": true, strings.Repeat("a", 24): true,
+		"li": false, "Lin": false, "_li": false, "l a": false, "lé": false, "lin{": false, strings.Repeat("a", 25): false} {
+		if debutValide(d) != ok {
+			t.Error(d, !ok)
 		}
 	}
 }
@@ -678,7 +667,7 @@ func TestIdentiteEchueAbsente(t *testing.T) {
 		fin  int64
 		vive bool
 	}{{jour + jourS, true}, {jour, false}} {
-		if _, err := b.db.Exec(`UPDATE annuaire SET h=NULL, p_empreinte=zeroblob(32), p_exact=zeroblob(32), jetable=1, fin_jour=? WHERE id=?`,
+		if _, err := b.db.Exec(`UPDATE annuaire SET h=NULL, p_exact=zeroblob(32), jetable=1, fin_jour=? WHERE id=?`,
 			c.fin, h[:]); err != nil {
 			t.Fatal(err)
 		}

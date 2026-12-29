@@ -552,12 +552,12 @@ func TestPseudoCanonRecalculeHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
 		body: []byte(`{"p_canon":"ernrna","pseudo":"emma"}`)}), 200, `{"libre":true}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
-		body: []byte(`{"p_canon":"lea","pseudo":"le-a"}`)}), 200, `{"libre":false}`)
+		body: []byte(`{"p_canon":"lea","pseudo":"le_a"}`)}), 200, `{"libre":true}`) // un autre nom que « lea » (D42-183)
 	// Rien n'a changé : le pseudo est toujours « lea », puis un vrai changement passe.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(in.session),
 		body: []byte(`{"p_canon":"bobl","pseudo":"b0b1"}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
-		body: []byte(`{"p_canon":"bobl","pseudo":"bob1"}`)}), 200, `{"libre":false}`)
+		body: []byte(`{"p_canon":"bobl","pseudo":"B0B1"}`)}), 200, `{"libre":false}`)
 }
 
 // Appareil connu par HTTP (D42-119) : un nouvel appareil attend (202), l'appareil connu voit la

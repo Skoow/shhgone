@@ -64,7 +64,7 @@ describe("PseudoField", () => {
     // Trois lignes (8 décembre), dans cet ordre ; _ en premier n'est pas une ligne.
     expect(regles[0]).toContain("Lettres majuscules et minuscules, chiffres");
     expect(regles[1]).toContain("Caractère spécial : _, sauf en premier");
-    expect(regles[2]).toContain("De 2 à 24 caractères");
+    expect(regles[2]).toContain("De 3 à 24 caractères");
     expect(document.body.textContent).not.toContain("Commencez par une lettre");
     expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. Vu par les membres de vos discussions. 3 changements sur 12 mois au plus.");
     // Règle du pseudo (réponses finales du 6 décembre, n° 4) : jamais « 24 h ».
@@ -81,10 +81,10 @@ describe("PseudoField", () => {
     expect(document.querySelector("[data-regle=longueur]")!.textContent).toContain("non respectée");
     expect(carre()).toBe("ko");
     expect(input.getAttribute("aria-invalid")).toBe("true");
-    type(input, "Lé");
+    type(input, "Léo");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ko", "ok", "ok"]);
     // _ en premier : les trois lignes tenues, mais la ligne rouge sous le champ le dit.
-    type(input, "_Le");
+    type(input, "_Leo");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
     expect(ligne()).toBe("Commencez par une lettre ou un chiffre");
     expect(carre()).toBe("ko");
@@ -147,7 +147,7 @@ describe("PseudoField", () => {
     const cas: [string, string, string, boolean][] = [
       ["Lea!", "Caractères non autorisés\u202f: seulement A-Z, 0-9\u00a0et\u00a0_", "Caractères non autorisés", false],
       ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9\u00a0et\u00a0_", "Caractères non autorisés", false],
-      ["L", "2\u202fcaractères au moins", "Trop court", false],
+      ["Le", "3\u202fcaractères au moins", "Trop court", false],
       ["A".repeat(25), "24\u202fcaractères au plus", "Trop long", false],
       ["_Lea", "Commencez par une lettre ou un chiffre", "Pas de _ en premier", true],
       ["__a", "Commencez par une lettre ou un chiffre", "Pas de _ en premier", true],

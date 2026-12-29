@@ -132,14 +132,14 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // pseudo remette cle_recherche à NULL dans la même transaction (ChangerPseudo).
 // annuaire : id ; h (compte) de la première identité, id = h, NULL pour une identité ajoutée : rien
 // n'écrit à quel compte elle appartient, ni ses sœurs (id au hasard ; WITHOUT ROWID : l'ordre des
-// lignes ne dit pas l'ordre des créations) ; elle seule a p_empreinte et p_exact (comme comptes),
-// jetable et fin_jour (effacée ce jour-là : Effacer) ; cle_recherche (empreinte à clé du pseudo canonique, avec « # » et le code à
+// lignes ne dit pas l'ordre des créations) ; elle seule a p_exact (comme comptes),
+// jetable et fin_jour (effacée ce jour-là : Effacer) ; cle_recherche (empreinte à clé du pseudo en minuscules, avec « # » et le code à
 // 4 chiffres au niveau « avec code » ; NULL : introuvable par la recherche, ou pseudo changé
 // depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes
 // (clé publique X-Wing, 1 216), jour_cle (son jour de création, annoncé par l'appareil) et
 // cert_cle (signature par ik du jour et de la clé, 64), vérifiés à l'écriture ; boite
 // (identifiant de la boîte de demandes, 16) ; pseudo_affiche
-// et canon (pseudo affiché, casse choisie, et sa forme canonique, pour les suggestions en tapant :
+// et canon (pseudo affiché, casse choisie, et le même en minuscules, pour les suggestions en tapant :
 // décision du propriétaire du 14 décembre) : seules colonnes TEXT de comptes.db, remplies au
 // niveau « trouvable » seulement (jamais sans clé de recherche), NULL aux niveaux « avec code » et
 // « introuvable » et au changement de pseudo. Aucun autre pseudo en clair, ni entrée signée
@@ -164,7 +164,6 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   id BLOB PRIMARY KEY CHECK(` + blobN("id", 16) + `),
   h BLOB REFERENCES comptes(h) ON DELETE CASCADE CHECK(h IS NULL OR h = id),
-  p_empreinte BLOB CHECK(p_empreinte IS NULL OR (` + blobN("p_empreinte", 32) + `)),
   ` + colonnePExact + `,
   jetable INTEGER CHECK(jetable IS NULL OR jetable IN (0,1)),
   fin_jour INTEGER CHECK(fin_jour IS NULL OR (` + jourCheck("fin_jour") + `)),
@@ -175,12 +174,12 @@ var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   boite BLOB NOT NULL CHECK(` + blobN("boite", 16) + `),
   jour_cle INTEGER NOT NULL CHECK(` + jourCheck("jour_cle") + `),
   pseudo_affiche TEXT CHECK(pseudo_affiche IS NULL OR (typeof(pseudo_affiche)='text' AND length(CAST(pseudo_affiche AS BLOB)) BETWEEN 2 AND 24)),
-  canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 2 AND 48)),
+  canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 2 AND 24)),
   CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL)),
-  CHECK((h IS NULL) = (p_empreinte IS NOT NULL) AND (h IS NULL) = (p_exact IS NOT NULL)
+  CHECK((h IS NULL) = (p_exact IS NOT NULL)
     AND (h IS NULL) = (jetable IS NOT NULL) AND (h IS NULL) = (fin_jour IS NOT NULL))) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS annuaire_h ON annuaire(h);
-CREATE UNIQUE INDEX IF NOT EXISTS annuaire_p_empreinte ON annuaire(p_empreinte);
+CREATE UNIQUE INDEX IF NOT EXISTS annuaire_p_exact ON annuaire(p_exact);
 CREATE INDEX IF NOT EXISTS annuaire_fin ON annuaire(fin_jour) WHERE fin_jour IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS annuaire_cle_recherche ON annuaire(cle_recherche);
 CREATE INDEX IF NOT EXISTS annuaire_canon ON annuaire(canon);
@@ -393,7 +392,12 @@ func coffreCheck(col string) string {
 // 20 (27 décembre, attestation de l'app, D42-155) : colonnes appareils.att_mois et sessions.e, index
 // appareils_e ; rien d'autre ne change.
 // 21 (29 décembre, téléphone banni, D42-208) : colonne bannis.telephones (0), table bans_leves, vide.
-const VersionBase = 21
+// 22 (29 décembre, un seul nom quelle que soit la casse, D42-183) : p_empreinte = p_exact ; un compte
+// d'avant le schéma 9 (p_exact NULL) garde l'empreinte de sa forme canonique jusqu'au prochain
+// changement. Tables de l'annuaire recréées vides (canon : le pseudo en minuscules ; plus de
+// p_empreinte), comme à la version 19. Un binaire d'avant ne verrait plus un pseudo pris : refusé
+// par ErrBasePlusRecente.
+const VersionBase = 22
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -493,11 +497,11 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			return nil, fmt.Errorf("migration 14 → 15 de comptes.db (appareils) : %w", err)
 		}
 	}
-	if v >= 12 && v <= 18 {
-		// Version 18 (ou avant) → 19 : tables de l'annuaire retirées, recréées vides avec le schéma.
+	if v >= 12 && v <= 21 {
+		// Version 21 (ou avant) → 22 : tables de l'annuaire retirées, recréées vides avec le schéma.
 		if _, err := db.Exec(`DROP TABLE IF EXISTS demandes; DROP TABLE IF EXISTS kp_pris; DROP TABLE IF EXISTS kp;
 			DROP TABLE IF EXISTS annuaire; DROP TABLE IF EXISTS annuaire_cles`); err != nil {
-			return nil, errors.Join(fmt.Errorf("migration 18 → 19 de comptes.db (annuaire) : %w", err), db.Close())
+			return nil, errors.Join(fmt.Errorf("migration 21 → 22 de comptes.db (annuaire) : %w", err), db.Close())
 		}
 	}
 	if colonne(db, "comptes", "compte_des") {
@@ -538,6 +542,11 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			if _, err := db.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[2]); err != nil {
 				return nil, errors.Join(fmt.Errorf("migration 19 → 20 de comptes.db (attestation) : %w", err), db.Close())
 			}
+		}
+	}
+	if v < 22 && colonne(db, "comptes", "h") {
+		if _, err := db.Exec(`UPDATE comptes SET p_empreinte=p_exact WHERE p_exact IS NOT NULL`); err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 21 → 22 de comptes.db (pseudos) : %w", err), db.Close())
 		}
 	}
 	if _, err := db.Exec(schemaComptes); err != nil {

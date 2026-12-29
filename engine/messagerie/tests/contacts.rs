@@ -1777,16 +1777,18 @@ fn suggestions_300_ms_apres_la_frappe_une_requete_par_rafale_rien_sous_3_caracte
         Some(Ok(Some(vec!["albert".to_owned()])))
     );
     assert_eq!(srv.compter(SUGGESTION), 1);
-    // Forme canonique : majuscules et accents retirés avant l'envoi.
+    // Majuscules et accents retirés avant l'envoi, jamais les lettres qui se ressemblent (D42-183).
     assert_eq!(
         a.suggerer(&mut srv, "ALB"),
         Ok(Some(vec!["albert".to_owned()]))
     );
     assert_eq!(srv.dernier_corps()["debut"], "alb");
-    // Hors de l'alphabet du serveur, ou plus de 48 caractères : rien ne part.
+    assert_eq!(a.suggerer(&mut srv, "Mí1_0"), Ok(Some(Vec::new())));
+    assert_eq!(srv.dernier_corps()["debut"], "mi1_0");
+    // Hors de l'alphabet du serveur, ou plus de 24 caractères : rien ne part.
     let n = srv.journal.len();
     assert_eq!(a.suggerer(&mut srv, "al中"), Ok(Some(Vec::new())));
-    assert_eq!(a.suggerer(&mut srv, &"a".repeat(49)), Ok(Some(Vec::new())));
+    assert_eq!(a.suggerer(&mut srv, &"a".repeat(25)), Ok(Some(Vec::new())));
     assert_eq!(srv.journal.len(), n);
     // Une frappe trop courte remplace aussi celle qui attendait.
     let alb = a.frapper(&mut srv, "alb");
@@ -5306,6 +5308,10 @@ fn autre_ik_sous_le_pseudo_d_un_contact_jamais_en_silence() {
     );
     let l = demander_a(&mut srv, &mut faux, "alice", &mut a);
     assert!(l[0].ik_change);
+    // « b0b » est un autre nom que « bob » (D42-183), pas « bob » qui aurait changé de clé.
+    App::compte(&mut srv, "b0b");
+    let sosie = a.fiche(&mut srv, "B0b");
+    assert_eq!(a.demander(&mut srv, &sosie, "bonjour"), Ok(()));
     a.malgre_ik = true;
     assert_eq!(a.demander(&mut srv, &f, "c'est moi"), Ok(()));
 }

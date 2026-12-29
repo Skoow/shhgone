@@ -391,7 +391,7 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   `Action::Trouve` (`None` : personne ; `Resultat` : la fiche, le pseudo cherché ou le secret du QR scanné, et
   pour un QR le KeyPackage pris au scan). Fiche d'un QR dont l'`ik` ou la boîte n'est pas celle du QR :
   `IkDifferente`.
-- `Suggerer { debut }` : forme canonique (`cle_unicite`), rien ne part sous 3 caractères, au-delà de 48 ou
+- `Suggerer { debut }` : en minuscules et sans accents, rien ne part sous 3 caractères, au-delà de 24 ou
   hors de l'alphabet du serveur ; sinon `Action::Reveiller` à 300 ms, que l'app rend par `Evenement::Heure`
   (réveil à part de celui des conversations). Une frappe plus récente remplace celle qui attendait
   (`Suggestions` avec `None`).

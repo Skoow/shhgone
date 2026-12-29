@@ -31,7 +31,7 @@ func (b *banc) aujourdhui() int64 { return jourDe(b.clk.Now()) }
 // lettres : pseudo de test sans « i » ni « m » (forme canonique inchangée par canonTest).
 func lettres(i int) string {
 	const a = "abcdefghjklnopqrstuvwxyz"
-	s := "p"
+	s := "pa"
 	for {
 		s += string(a[i%len(a)])
 		if i /= len(a); i == 0 {
@@ -155,7 +155,7 @@ func TestBannirBloquePuisEfface(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	f := b.fichiers(t)
-	vus := map[string][]byte{"h": h[:], "p_empreinte": pe, "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
+	vus := map[string][]byte{"h": h[:], "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
 	for i, c := range creds {
 		vus["cred_id "+string(rune('0'+i))] = c
 	}
@@ -189,8 +189,7 @@ func TestBannirBloquePuisEfface(t *testing.T) {
 	if _, _, err := b.s.passkeyDe(creds[0]); !errors.Is(err, ErrIdentifiants) {
 		t.Fatal("passkey du banni encore connue :", err)
 	}
-	// Pseudo du banni (« lea »), quelle que soit la casse : indisponible ; ses autres sosies
-	// (« le_a ») : libres, sa forme canonique n'étant plus gardée par aucun compte.
+	// Pseudo du banni (« lea »), quelle que soit la casse : indisponible ; « le_a » : un autre nom, libre.
 	oLeo, err := b.connecter(hLeo)
 	if err != nil {
 		t.Fatal(err)
@@ -362,7 +361,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	}
 	j3 = o3.Jeton
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
-		t.Fatal("même canon, pseudo exact banni :", err)
+		t.Fatal("retour au pseudo banni :", err)
 	}
 	// Changement de casse vers le pseudo banni : refusé aussi.
 	if err := b.s.ChangerPseudo(b.session(t, j3), []byte("lea"), []byte("LEA")); !errors.Is(err, ErrPseudoPris) {

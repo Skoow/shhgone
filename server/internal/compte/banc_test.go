@@ -87,20 +87,19 @@ func coffreTest(magic string, gen uint64, palier int) []byte {
 func alea32() (k [32]byte) { rand.Read(k[:]); return }
 
 // canonTest : pseudo_canon du moteur pour un pseudo ASCII (minuscules ; i et 1 → l ; 0 → o ;
-// m → rn), complété à 2 caractères pour les pseudos d'une lettre.
+// m → rn), complété à 3 caractères pour les pseudos d'une lettre.
 func canonTest(p string) string {
-	r := strings.NewReplacer("i", "l", "1", "l", "0", "o", "m", "rn").Replace(strings.ToLower(p))
-	if len(r) == 1 {
-		r += "x"
+	if len(p) == 1 {
+		p += "xx"
 	}
-	return r
+	return strings.NewReplacer("i", "l", "1", "l", "0", "o", "m", "rn").Replace(strings.ToLower(p))
 }
 
 // nouveauCompteTest : ce que l'appareil enverrait (v_r, Env_r, coffres au palier 4 Kio).
 func nouveauCompteTest(pseudo string) NouveauCompte {
 	exact := pseudo
 	if len(exact) == 1 {
-		exact += "x"
+		exact += "xx"
 	}
 	nc := NouveauCompte{PCanon: []byte(canonTest(pseudo)), PExact: []byte(exact), VR: alea32(),
 		BlobProfil: coffreTest("SHH-PROF1", 1, 4096), BlobPrive: coffreTest("SHH-ACCT1", 1, 4096)}

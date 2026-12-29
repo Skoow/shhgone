@@ -1,9 +1,11 @@
 package annuaire
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
@@ -49,8 +51,7 @@ func (s *Service) jourCleMin() int64 {
 // codes faux pour ce pseudo aujourd'hui, toute recherche avec code est absente. Refus : pseudo ou
 // code mal formé (ErrRequete, rien de compté) ; fenêtre (ErrFenetre).
 func (s *Service) Rechercher(pseudo, code []byte, fen [16]byte) (*Fiche, error) {
-	canon, ok := compte.CanonPseudo(pseudo)
-	if !ok || code != nil && !compte.CodeRechercheValide(code) {
+	if !compte.PseudoExactForme(pseudo) || code != nil && !compte.CodeRechercheValide(code) {
 		return nil, ErrRequete
 	}
 	err := s.prendre(fen, func(x *fenetre) bool {
@@ -67,21 +68,21 @@ func (s *Service) Rechercher(pseudo, code []byte, fen [16]byte) (*Fiche, error) 
 		return nil, err
 	}
 	if code == nil {
-		return s.chercher(canon, nil)
+		return s.chercher(pseudo, nil)
 	}
-	rendre, ok := s.lim.ReserverCodeFaux(canon)
+	rendre, ok := s.lim.ReserverCodeFaux(bytes.ToLower(pseudo))
 	if !ok {
 		return nil, nil
 	}
-	f, err := s.chercher(canon, code)
+	f, err := s.chercher(pseudo, code)
 	if f != nil || err != nil {
 		rendre()
 	}
 	return f, err
 }
 
-func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
-	cr, err := s.cles.EmpreinteRecherche(canon, code)
+func (s *Service) chercher(pseudo, code []byte) (*Fiche, error) {
+	cr, err := s.cles.EmpreinteRecherche(pseudo, code)
 	if err != nil {
 		// Pseudo réservé ou interdit : aucun compte ne le porte.
 		return nil, nil
@@ -141,22 +142,22 @@ func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 }
 
 const (
-	// sqlSuggestionEgale : le compte « trouvable » dont la forme canonique est le début tapé.
+	// sqlSuggestionEgale : le compte « trouvable » dont le pseudo, en minuscules, est le début tapé.
 	sqlSuggestionEgale = `SELECT pseudo_affiche FROM annuaire WHERE canon = ?`
 	// sqlSuggestions : les autres, lus dans l'ordre de l'index annuaire_suggestions (3 premiers
-	// caractères de la forme canonique, longueur, minuscules), qu'il couvre : sans tri, la lecture
+	// caractères, longueur, minuscules), qu'il couvre : sans tri, la lecture
 	// s'arrête au LIMIT. Moins de réponses que LIMIT : tous les pseudos aux mêmes 3 premiers caractères
 	// sont lus (≈ 10 ms pour 200 000).
 	sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE substr(canon, 1, 3) = ? AND canon > ? AND canon < ?
 	ORDER BY length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
 )
 
-// Suggerer : au plus SuggestionsMax pseudos affichés de comptes « trouvables » dont la forme
-// canonique commence par debut (forme canonique, 3 caractères ou plus) : l'égal d'abord, puis les
+// Suggerer : au plus SuggestionsMax pseudos affichés de comptes « trouvables » dont le pseudo
+// commence par debut (minuscules, 3 caractères ou plus) : l'égal d'abord, puis les
 // plus courts, puis l'ordre alphabétique des minuscules, dans la fenêtre fen. Refus : debut mal
 // formé (ErrRequete, rien de compté) ; fenêtre (ErrFenetre).
 func (s *Service) Suggerer(debut string, fen [16]byte) ([]string, error) {
-	if !debutCanonique(debut) {
+	if !debutValide(debut) {
 		return nil, ErrRequete
 	}
 	err := s.prendre(fen, func(x *fenetre) bool {
@@ -177,7 +178,7 @@ func (s *Service) Suggerer(debut string, fen [16]byte) ([]string, error) {
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
-	// « { » suit « z » : toute forme canonique qui commence par debut est dans [debut, debut{).
+	// « { » suit « z » : tout pseudo qui commence par debut est dans [debut, debut{).
 	rows, err := s.db.Query(sqlSuggestions, debut[:3], debut, debut+"{", SuggestionsMax-len(out))
 	if err != nil {
 		return nil, err
@@ -192,16 +193,7 @@ func (s *Service) Suggerer(debut string, fen [16]byte) ([]string, error) {
 	return out, rows.Err()
 }
 
-// debutCanonique : 3 à 48 octets (longueur de la colonne canon) que compte.CanonPseudo laisse
-// tels quels : a-z sauf « i » et « m », 2-9 (TestDebutCanonique).
-func debutCanonique(d string) bool {
-	if len(d) < 3 || len(d) > 48 {
-		return false
-	}
-	for _, b := range []byte(d) {
-		if !(b >= 'a' && b <= 'z' && b != 'i' && b != 'm' || b >= '2' && b <= '9') {
-			return false
-		}
-	}
-	return true
+// debutValide : le début d'un pseudo en minuscules, 3 caractères au moins.
+func debutValide(d string) bool {
+	return len(d) >= 3 && compte.PseudoExactForme([]byte(d)) && strings.ToLower(d) == d
 }

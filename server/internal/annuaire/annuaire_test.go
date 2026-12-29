@@ -76,11 +76,10 @@ func (b *banc) compte(t testing.TB, pseudo string, sansExact bool) [16]byte {
 	}
 	var px any
 	if !sansExact {
-		e, err := b.cles.EmpreinteExacte([]byte(pseudo))
-		if err != nil {
+		if pe, err = b.cles.EmpreinteExacte([]byte(pseudo)); err != nil {
 			t.Fatal(err)
 		}
-		px = e[:]
+		px = pe[:]
 	}
 	vr := make([]byte, 32)
 	rand.Read(vr)
@@ -156,16 +155,15 @@ func (b *banc) compter(t testing.TB, q string, args ...any) int {
 	return n
 }
 
-// Trois niveaux (conception de la messagerie §6) : trouvable → EmpreintePseudo(canon) ; avec code
-// → empreinte de canon ‖ « # » ‖ code ; introuvable → NULL (l'entrée reste, pour le QR et les
+// Trois niveaux (conception de la messagerie §6) : trouvable → EmpreinteExacte(pseudo) ; avec code
+// → la même avec « # » ‖ code ; introuvable → NULL (l'entrée reste, pour le QR et les
 // liens). L'entrée signée rendue porte le pseudo affiché, l'ik et le jour du serveur.
 func TestEntreeNiveaux(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "Le-a", false)
 	id := nouvelleIdentite()
-	canon := []byte("lea")
-	trouvable, _ := b.cles.EmpreintePseudo(canon)
-	avecCode, err := b.cles.EmpreinteRecherche(canon, []byte("0427"))
+	trouvable, _ := b.cles.EmpreinteExacte([]byte("le-a"))
+	avecCode, err := b.cles.EmpreinteRecherche([]byte("LE-A"), []byte("0427"))
 	if err != nil || avecCode == trouvable {
 		t.Fatal(err)
 	}
@@ -291,13 +289,13 @@ func TestCertCleRefuseALEcriture(t *testing.T) {
 	}
 }
 
-// Changement de pseudo (même forme canonique ou non) : cle_recherche remise à NULL dans la même
+// Changement de pseudo (casse seule ou non) : cle_recherche remise à NULL dans la même
 // transaction, jusqu'à la prochaine écriture de l'appareil avec le nouveau pseudo.
 func TestPseudoChangeMetAJour(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea", false)
 	id := nouvelleIdentite()
-	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Le_a", "lea"}, {"Le_a", "bob", "bob"}} {
+	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Lea", "lea"}, {"Lea", "bob", "bob"}} {
 		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable, "")); err != nil {
 			t.Fatal(err)
 		}
@@ -314,13 +312,13 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 			t.Errorf("%s → %s : pseudo %s, canon %s gardés", c.ancien, c.nouveau, deref(p), deref(k))
 		}
 		// L'ancien pseudo n'est plus signé.
-		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable, "")); !errors.Is(err, compte.ErrPseudoAutre) {
+		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable, "")); !strings.EqualFold(c.ancien, c.nouveau) && !errors.Is(err, compte.ErrPseudoAutre) {
 			t.Errorf("ancien pseudo %s : %v", c.ancien, err)
 		}
 		if _, err := b.a.EcrireEntree(h, id.ecriture(c.nouveau, Trouvable, "")); err != nil {
 			t.Fatal(err)
 		}
-		want, _ := b.cles.EmpreintePseudo([]byte(c.canon))
+		want, _ := b.cles.EmpreinteExacte([]byte(c.nouveau))
 		if !bytes.Equal(b.cleRecherche(t, h), want[:]) {
 			t.Error("nouvelle clé de recherche fausse")
 		}
@@ -420,7 +418,7 @@ func TestRienDeSecretStocke(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]string{
-		"annuaire": "id:BLOB,h:BLOB,p_empreinte:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
+		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp": "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 	} {
@@ -539,9 +537,9 @@ func TestPseudoClairTrouvableSeul(t *testing.T) {
 		n             Niveau
 		code, pseudo  string
 		affiche, cano string
-	}{{Trouvable, "", "Eric-33", "Eric-33", "erlc33"}, {AvecCode, "1234", "Eric-33", "", ""},
-		{Trouvable, "", "Eric-33", "Eric-33", "erlc33"}, {Introuvable, "", "Eric-33", "", ""},
-		{Trouvable, "", "ERIC-33", "ERIC-33", "erlc33"}} {
+	}{{Trouvable, "", "Eric-33", "Eric-33", "eric-33"}, {AvecCode, "1234", "Eric-33", "", ""},
+		{Trouvable, "", "Eric-33", "Eric-33", "eric-33"}, {Introuvable, "", "Eric-33", "", ""},
+		{Trouvable, "", "ERIC-33", "ERIC-33", "eric-33"}} {
 		if _, err := b.a.EcrireEntree(h, id.ecriture(c.pseudo, c.n, c.code)); err != nil {
 			t.Fatal(err)
 		}

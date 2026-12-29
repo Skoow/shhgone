@@ -120,7 +120,7 @@ func TestReauthBut(t *testing.T) {
 // une assertion sans le drapeau UV est refusée, rien n'est ouvert. Test de non-régression.
 func TestReauthExigeUV(t *testing.T) {
 	e := newEnvCompte(t)
-	in := e.inscrire(t, "203.0.113.124:1", "uv")
+	in := e.inscrire(t, "203.0.113.124:1", "uvx")
 	S := in.session
 	for _, but := range []string{"salons", "compte"} {
 		w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: mustJSON(map[string]any{"but": but})})

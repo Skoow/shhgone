@@ -1394,10 +1394,7 @@ export async function pseudoLibreSalon(p: string): Promise<boolean> {
     throw e;
   }
   const mien = ouverte ? account.profil?.pseudo : undefined;
-  if (mien) {
-    const k = await pseudoCanon(mien, "pseudoValide").then((x) => x.pCanon, () => null);
-    if (k === canon) return true;
-  }
+  if (mien?.toLowerCase() === affiche.toLowerCase()) return true;
   try {
     return await api.pseudoLibreInvite(deps.net, canon, affiche);
   } catch (e) {

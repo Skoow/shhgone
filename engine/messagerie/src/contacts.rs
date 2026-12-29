@@ -39,12 +39,13 @@ use crate::garde::{Appareil, Blocage, Secret};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
-use shhdrop_core::compte::contient_cle_recup;
+use shhdrop_core::compte::{contient_cle_recup, pseudo_valide};
+use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, boite_demandes,
-    cle_unicite, code_securite, creer_conversation, effacer_json, graine_identite_neuve,
-    invitation_qr, key_package_compte, key_package_compte_ordinaire, lire_entree_signee,
-    lire_invitation_qr, nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
+    code_securite, creer_conversation, effacer_json, graine_identite_neuve, invitation_qr,
+    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
+    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
 use std::collections::VecDeque;
 
@@ -689,7 +690,7 @@ enum Tache {
         pseudo: String,
         code: Option<String>,
     },
-    /// Début de pseudo, sous sa forme canonique.
+    /// Début de pseudo, en minuscules.
     Suggerer(String),
     Qr {
         ik: Ik,
@@ -856,7 +857,7 @@ struct Identite {
     fenetre: Option<[u8; 16]>,
     recherche: Option<Recherche>,
     taches: VecDeque<(u64, Tache)>,
-    /// Dernière frappe en attente : demande, début canonique, échéance.
+    /// Dernière frappe en attente : demande, début, échéance.
     frappe: Option<(u64, String, u64)>,
     envoi: Option<Envoi>,
     demandes: demandes::Etat,
@@ -864,10 +865,9 @@ struct Identite {
     ecritures_conv: Vec<(u64, u64)>,
 }
 
-/// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
-fn debut_valide(canon: &str) -> bool {
-    let lettre = |c: u8| matches!(c, b'a'..=b'h' | b'j'..=b'l' | b'n'..=b'z' | b'2'..=b'9');
-    (3..=48).contains(&canon.len()) && canon.bytes().all(lettre)
+/// Début de pseudo que le serveur accepte : 3 à 24 caractères permis, en minuscules.
+fn debut_valide(debut: &str) -> bool {
+    debut.len() >= 3 && pseudo_valide(debut).is_ok_and(|p| p == debut)
 }
 
 /// Identité exportée `e`, si elle est celle de l'`ik`.
@@ -1626,11 +1626,10 @@ fn creation_refusee(e: &Erreur) -> bool {
 
 /// Contact du même pseudo avec une autre `IK` que `ik` : son code de sécurité a-t-il été comparé.
 fn autre_ik(j: &Jeu, pseudo: &str, ik: &Ik) -> Option<bool> {
-    let canon = cle_unicite(pseudo);
     let memes = j
         .contacts
         .iter()
-        .filter(|c| cle_unicite(c.pseudo()) == canon);
+        .filter(|c| c.pseudo().eq_ignore_ascii_case(pseudo));
     let autres: Vec<_> = memes.filter(|c| c.ik() != ik).collect();
     (!autres.is_empty()).then(|| autres.iter().any(|c| c.verifie()))
 }
@@ -1839,8 +1838,8 @@ impl Identite {
     }
 
     fn heure(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
-        if let Some((demande, canon, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
-            self.file(commun, cx, demande, Tache::Suggerer(canon), out);
+        if let Some((demande, debut, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
+            self.file(commun, cx, demande, Tache::Suggerer(debut), out);
         }
     }
 
@@ -2536,13 +2535,13 @@ impl Identite {
             let resultat = Ok(None);
             out.push(Action::Suggestions { demande, resultat });
         }
-        let canon = cle_unicite(debut);
-        if !debut_valide(&canon) {
+        let debut = sans_accents(debut).to_ascii_lowercase();
+        if !debut_valide(&debut) {
             let resultat = Ok(Some(Vec::new()));
             return out.push(Action::Suggestions { demande, resultat });
         }
         let a = cx.t + ATTENTE_MS;
-        self.frappe = Some((demande, canon, a));
+        self.frappe = Some((demande, debut, a));
         out.push(Action::Reveiller { a });
     }
 
@@ -2602,7 +2601,7 @@ impl Identite {
                 Tache::Chercher { pseudo, code } => {
                     annuaire::rechercher(pseudo, code.as_deref(), &f)
                 }
-                Tache::Suggerer(canon) => annuaire::suggerer(canon, &f),
+                Tache::Suggerer(debut) => annuaire::suggerer(debut, &f),
                 _ => return,
             };
             return self.attendre(commun, quoi, Attente::Requete, out);
