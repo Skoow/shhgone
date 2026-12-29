@@ -506,6 +506,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       // Fichiers : `fin` est la seule heure de la base, ronde.
       ...["fichier", "boite", "auteur", "morceaux", "fin", "masque"].map((c) => `fichiers.${c}`),
       ...["boite", "l", "curseur"].map((c) => `lecteurs.${c}`),
+      // Point d'un grand groupe, en morceaux scellés de 65 536 o.
+      ...["boite", "epoque", "i", "point"].map((c) => `morceaux_point.${c}`),
       ...["boite", "rang", "jour", "id", "trame"].map((c) => `trames.${c}`),
     ]);
     const jour = Math.floor(Date.now() / 86_400_000);
