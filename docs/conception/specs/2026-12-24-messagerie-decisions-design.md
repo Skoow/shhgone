@@ -45,7 +45,7 @@ Numéros : D42-123 à D42-206.
 - **D42-129, demandes.** Visages et nombre dans une pastille à côté du titre. Trois boutons par demande : accepter,
   supprimer, bloquer. Une personne qui redemande après avoir été supprimée porte « ×3 » à côté du nom et n'a plus que
   accepter et bloquer. Le compte des demandes passées est tenu sur le téléphone.
-- **Réactions** : une seule par personne et par message. **Écrans** : construits directement dans les apps, pas sur un
+- **Réactions** : à deux, une seule par personne et par message ; en groupe, voir D42-206. **Écrans** : construits directement dans les apps, pas sur un
   site d'essai (décisions du 24 décembre).
 - Écrans vides, bandeau « Pas de réseau », vibrations désactivables, premier lancement en trois écrans avec « Passer ».
 
@@ -995,7 +995,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **« Supprimer »** est le seul mot des balayages et des suppressions de personnes ; « Déconnecter » pour un téléphone du compte. Un seul
     bouton dans le code (`glisseSup`), pour que les écrans ne puissent plus diverger.
   - **Réactions en groupe** : une vague creusée dans le bas du message (la même que sur le côté à deux), un émoji par sorte, avec le nombre de personnes à partir de deux. Toucher met ou enlève la
-    même réaction, un appui long montre qui a réagi. Une réaction par personne et par message, comme avant. Au-delà de quatre sortes elles
+    même réaction, un appui long montre qui a réagi. Chacun choisit un émoji à lui, et peut toucher en plus autant d'émojis déjà affichés qu'il veut (décision du
+    propriétaire, 29 décembre 2026) ; les miens sont sur fond bleu. La vague ne couvre jamais l'heure, l'anneau ni les coches : faute de
+    place, l'heure passe au-dessus. Au-delà de quatre sortes elles
     se resserrent, au-delà de six les dernières passent dans « +N ». À deux, rien ne change. Dans un canal, on ne voit que les nombres.
     À coder côté moteur ; dans un canal, l'app de chaque membre doit recevoir des nombres, jamais des noms seulement cachés à l'écran.
   - **Langues** : deux grands boutons (message en, traduit en), recherche, langues déjà sur le téléphone puis langues à télécharger. La taille
