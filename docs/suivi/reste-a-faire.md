@@ -199,6 +199,7 @@ Juridique
 
 Essais sur de vrais téléphones
 - Appel audio et vidéo entre deux réseaux, sonnerie, écouteur et haut-parleur, téléphone tourné (`docs/suivi/essais-appels.md`).
+- Appel : casque branché ou débranché en cours, micro coupé par le système, caméra retournée sur iPhone (soupçons de la relecture du 29 décembre, jamais prouvés).
 - Passkey par QR entre ordinateur et téléphone, Face ID ou empreinte (`docs/conception/specs/2026-11-22-compte-passkey-design.md`).
 - Lecture d'un QR par l'appareil photo d'un iPhone et d'un Android (jamais essayée).
 - Petits sons d'envoi et de réception, mode sans réseau (journal, 22 décembre ; DEC §13).
