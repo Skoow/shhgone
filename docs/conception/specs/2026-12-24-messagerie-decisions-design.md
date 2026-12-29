@@ -1051,8 +1051,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
       avec un bouton « Réessayer » (échec), 1 dans un rond en tirets (une seule vue ; même dessin pour photo, vidéo et vocal).
     - **Heure et coches** (décision du propriétaire, 29 décembre 2026) : fond foncé autour des coches seulement ; heure de la même taille
       qu'avant, sans gras, d'une couleur pleine (elle était à moitié transparente). « Vu » en vert, choisi seul selon le thème pour rester
-      lisible, jaune sur une bulle verte. Trois coches (« C'est bien toi ? » confirmé) : dégradé du vert
-      au jaune, ou du jaune au vert sur une bulle verte. Dans un thème créé, la personne choisit la couleur de ses coches ; elle est corrigée si elle se lit mal.
+      lisible, jaune sur une bulle verte. Trois coches (message protégé ou à vue unique ouvert, « C'est bien toi ? » confirmé) :
+      les deux premières comme « Vu », la troisième de la même couleur, plus claire. Contour de l'heure : blanc, rose, orange, orange foncé, puis rouge vif. Dans un thème créé, la personne choisit la couleur de ses coches ; elle est corrigée si elle se lit mal.
     - **Confirmer une personne** (décision du propriétaire, 29 décembre 2026) : par le QR code ou par une bonne réponse à la question ; ensuite
       Face ID suffit pour ses messages protégés.
     - **Signaler** (décision du propriétaire, 29 décembre 2026, complète D42-182) : une seule fois par personne, ensuite « Signalé » ; un motif
@@ -1077,21 +1077,24 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     à la limite, « Danger pour un enfant » compris : ce passage servirait aux abus (décision du propriétaire, 29 décembre 2026, limites 3 et 10
     validées).
   - **Effet.** 5 personnes différentes en 7 jours : 24 h sans ajouter de nouvelles personnes ; ensuite 7 jours, puis 30 jours et un mail
-    au propriétaire. Les discussions en cours continuent. Le niveau redescend après 90 jours sans mesure. Jamais de bannissement
+    au propriétaire. Au-delà de la troisième (proposé, 29 décembre 2026) : de nouveau 30 jours, et le compte passe « À décider » dans le
+    panneau, où le propriétaire lève, garde ou bannit. Les discussions en cours continuent. Le niveau redescend après 90 jours sans mesure. Jamais de bannissement
     automatique : un humain décide (D42-167).
   - **Attaque de groupe.** 5 signalements ou plus le même jour contre la même personne : aucune mesure automatique, un mail au propriétaire.
     « Danger pour un enfant » : un mail dès le premier ; on ne demande jamais d'image, l'app renvoie vers la police.
   - **La personne limitée** voit le motif et la fin de la mesure, jamais qui l'a signalée, et peut contester. La décision lui
-    arrive par une notification de l'app, « Réponse à ta contestation », sans le contenu. Sa contestation est chiffrée vers la clé du
+    arrive par une notification : « Ta limite est levée » ou « Ta limite est gardée », écrite par l'app elle-même ; le serveur d'envoi n'en sait rien. Sa contestation est chiffrée vers la clé du
     propriétaire et la réponse vers la clé de son identité : le serveur ne lit ni l'une ni l'autre.
-  - **Contestation** (décision du propriétaire, 29 décembre 2026) : une seule par limite, 1 000 caractères et trois fichiers au plus, 10 Mo chacun
-    (photo, vidéo, PDF), chiffrés sur le téléphone vers la clé du propriétaire, effacés 30 jours après la décision (durées et tailles proposées).
-    Motif « Danger pour un enfant » : aucun fichier, jamais d'image. Une capture peut être truquée : elle aide à décider, elle ne prouve pas.
-  - **Panneau d'administration** (décision du propriétaire, 29 décembre 2026) : section Modération, carte « Comptes limités » : nom de compte,
-    motif, nombre de personnes, durée, fin ; contestations d'abord. « Lever la limite » ou « Garder la limite », réponse facultative, et
-    l'app de la personne la prévient. Lever efface aussi le niveau. Le texte et les preuves se déchiffrent dans la page, avec une clé que le
-    propriétaire garde sur son ordinateur et qui n'est jamais envoyée au serveur ; sans elle, on voit la liste et on peut lever. Une preuve est
-    un fichier d'inconnu : image redessinée avant affichage, le reste téléchargé, jamais ouvert dans la page. Chaque action laisse une trace sans
+  - **Contestation** (décision du propriétaire, 29 décembre 2026) : une seule par limite, 2 000 caractères et cinq photos au maximum, ni vidéo ni PDF.
+    L'app redessine et réduit chaque photo avant l'envoi : rien de caché dedans, ni lieu ni appareil. Photos et texte sont chiffrés sur le téléphone vers la clé du propriétaire, effacés 30 jours après la décision (durée proposée).
+    Motif « Danger pour un enfant » : aucune photo. Une capture peut être truquée : elle aide à décider, elle ne prouve pas.
+  - **Panneau d'administration** (décision du propriétaire, 29 décembre 2026) : section Modération, une liste, une ligne par compte : nom,
+    motif, nombre de personnes, limites passées, fin, état ; onglets « Contestent », « À décider », « Limités », « Bannis » et recherche. Toucher une ligne
+    ouvre son détail : limites passées, explication, photos, réponse facultative, « Lever la limite » ou « Garder la limite ». Les limites passées sont
+    gardées 90 jours après la fin de la dernière, puis effacées (proposé). Lever efface aussi le niveau. Le texte et les preuves se déchiffrent dans la page, avec une clé que le
+    propriétaire garde sur son ordinateur et qui n'est jamais envoyée au serveur ; sans elle, on voit la liste et on peut lever. Une photo vient
+    d'un inconnu, et une app modifiée peut envoyer autre chose : chiffré, le serveur n'en contrôle que le nombre et la taille. La page n'accepte que
+    JPEG, PNG et WebP, redessine l'image avant de l'afficher et refuse le reste ; elle ne télécharge et n'ouvre rien d'autre. Chaque action laisse une trace sans
     contenu. Maquette : `docs/conception/maquettes/admin/`. Limite : 24 h passent vite, la réponse peut arriver après la fin ; elle compte quand
     même, puisqu'elle efface le niveau.
   - **Le texte** du signalement est chiffré sur le téléphone vers une clé du propriétaire, absente du serveur, qui ne peut pas le lire.

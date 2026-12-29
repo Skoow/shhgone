@@ -27,8 +27,8 @@ const peinsCouleurs = (el, t) => {
   const [m1, m2, mt] = moi ? rendu(moi, page) : [], [r1, r2, rt] = recu ? rendu(recu, page) : [], [b1, b2, b3] = bt ? rendu(bt, page) : [], a = bt && lisible(b1, page, 4.5), sousLu = m1 || okl(.5, THEMES[t].c, THEMES[t].h);
   s("--bu1", m1); s("--bu2", m2); s("--smoi", mt); s("--rec", r1); s("--rec2", r2); s("--rect", rt);
   s("--bt1", b1); s("--bt2", b2); s("--sbt", b3); s("--bta", a); s("--btsur", a && surCouleur(a)); s("--plein", bt && `linear-gradient(155deg,${b1},${b2})`); s("--surp", b3);
-  const fondCo = melange(sousLu, "#000000", .25), premiere = lu ? lu.c : cocheAuto(sousLu), vers = versOkl(premiere), H = (vers[2] + 360) % 360, verte = vers[1] > .04 && H > 110 && H < 200;
-  s("--lub", lisible(premiere, fondCo, lu ? 3 : 4.5)); s("--lub3", lisible(verte ? "#ffd66b" : "#74f0a0", fondCo, 4.5)); s("--lu", lu && lisible(lu.c, page, 3));
+  const fondCo = melange(sousLu, "#000000", .25), premiere = lu ? lu.c : cocheAuto(sousLu), deux = lisible(premiere, fondCo, lu ? 3 : 4.5);
+  s("--lub", deux); s("--lub3", melange(deux, "#ffffff", .48)); s("--lu", lu && lisible(lu.c, page, 3));
   el.classList.toggle("mesbt", !!bt);
 };
 

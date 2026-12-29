@@ -22,8 +22,8 @@ const PERDU = new Set(), OSES = new Set(), JETABLES = new Set(["ines24", "marie_
 // Envoyé, reçu, vu, et pour un message protégé seulement : ouvert (troisième coche, verte).
 // Des coches entières, côte à côte ; à trois, un dégradé du bleu au vert.
 const TRAIT = (x) => `<path d="m${x} 6.6 2.900 3.200 5.500-7.400"/>`;
-// Trois coches : du vert des deux premières à une autre couleur, en dégradé, chacune lisible sur son fond.
-let ndeg = 0; const troisCoches = (id = `deg${ndeg++}`) => `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="9" y1="0" x2="22" y2="0"><stop style="stop-color:var(--lub,var(--cochem))"/><stop offset="1" style="stop-color:var(--lub3,#ffd66b)"/></linearGradient></defs><g stroke="url(#${id})">${TRAIT(1.2)}${TRAIT(10.2)}${TRAIT(19.2)}</g>`;
+// Trois coches : les deux de « Vu », puis une troisième de la même couleur, plus claire.
+const troisCoches = () => `${TRAIT(1.2)}${TRAIT(10.2)}<g class="claire">${TRAIT(19.2)}</g>`;
 const coche = (e) => e === "attente" ? `<svg class="co" viewBox="0 0 20 12" role="img" aria-label="Pas encore envoyé"><circle cx="9.500" cy="6" r="5"/><path d="M9.500 3v3.200l2 1.200"/></svg>` : e === "ouvert" ? `<svg class="co lu trois" viewBox="0 0 29 12" role="img" aria-label="Vu et ouvert">${troisCoches()}</svg>` : `<svg class="co ${{ lu: "lu", envoye: "une" }[e] || ""}" viewBox="${e === "envoye" ? "9 0 11 12" : "0 0 20 12"}" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu" }[e]}">${e === "envoye" ? "" : TRAIT(1.2)}${TRAIT(10.2)}</svg>`;
 const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280, leo_v: 45 }, NOMS = { lina: "Lina", leo_v: "Léo", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", lac: "Week-end au lac", rando: "Rando", club: "Club photo", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
 const GROUPES = { famille: { m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", ""], ["marius", "Retiré du groupe le 2 décembre"]] },
