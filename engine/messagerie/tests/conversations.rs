@@ -3358,6 +3358,37 @@ fn message_oublie_quitte_la_boite_d_envoi() {
     m.dire(A, B, "ensuite");
 }
 
+/// La réponse à une question part avec elle.
+#[test]
+fn reponse_oubliee_avec_sa_question() {
+    let (mut m, boite) = Monde::nouveau();
+    let e = EnveloppeConv {
+        id: [7; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: MessageConv::QuestionReponse {
+            cible: [8; 16],
+            x: "à la gare".into(),
+        },
+    };
+    m.demander(A, &encoder_conv(&e).unwrap(), 5);
+    let gardee = |m: &Monde| {
+        let g = Conv::de_json(&m.disque(A, &boite)).unwrap();
+        let l = g.envois.iter().chain(&g.recents);
+        let mut l = l.filter_map(|e| e.clair.as_ref());
+        l.any(|c| String::from_utf8_lossy(c).contains("à la gare"))
+    };
+    assert!(gardee(&m));
+    let ik = m.apps[A].ik_autre;
+    m.ev(A, |demande| Evenement::Oublier {
+        demande,
+        ik,
+        ids: vec![[8; 16]],
+        par: None,
+    });
+    assert!(!gardee(&m));
+}
+
 /// Pendant un retour par le point, la file attend, mais un message supprimé part tout de suite
 /// de l'état gardé.
 #[test]

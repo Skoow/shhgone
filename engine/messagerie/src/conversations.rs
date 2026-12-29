@@ -40,6 +40,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
 const HEURE: u64 = 3_600_000;
+/// En ms.
+const JOUR: u64 = 24 * HEURE;
 const TIC: u64 = 60_000;
 const ATTENTE_MIN: u64 = 1000;
 const ATTENTE_MAX: u64 = 60_000;
@@ -760,13 +762,17 @@ fn enveloppe(donnees: &[u8]) -> Option<(bool, Id)> {
     Some((matches!(e.message, Message::Profil { .. }), e.id))
 }
 
-/// Nom que porte l'entrée d'annuaire signée pour `ik`.
-fn nom_signe(donnees: &[u8], cle: &[u8; 32], ik: &Ik) -> Option<String> {
+/// Un nom quitté revient à tous après ce délai (serveur, `pseudos_liberes`).
+const NOM_RESERVE_JOURS: u64 = 30;
+
+/// Nom que porte l'entrée d'annuaire signée pour `ik`, s'il n'a pas pu passer à un autre depuis.
+fn nom_signe(cx: &Cx, donnees: &[u8], cle: &[u8; 32], ik: &Ik) -> Option<String> {
     let MessageConv::Entree { signee } = decoder_conv(donnees).ok()??.message else {
         return None;
     };
     let e = lire_entree_signee(&signee, cle).ok()?;
-    (e.ik == *ik).then_some(e.pseudo)
+    let recente = cx.maintenant / JOUR < u64::from(e.jour) + NOM_RESERVE_JOURS;
+    (e.ik == *ik && recente).then_some(e.pseudo)
 }
 
 /// Lié au téléphone de l'autre ou au nôtre : message protégé, preuve du téléphone.
@@ -782,6 +788,13 @@ fn est_fin(donnees: &[u8]) -> bool {
 /// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications
 /// et ses réactions.
 fn oublier(e: &mut Envoi, ids: &[Id], par: Option<&Secret>) -> bool {
+    let clair = e.clair.as_ref();
+    let conv = clair.and_then(|c| decoder_conv(c).ok().flatten());
+    if let Some(MessageConv::QuestionReponse { cible, .. }) = conv.map(|c| c.message)
+        && ids.contains(&cible)
+    {
+        return false;
+    }
     let Some(v) = e.clair.as_ref().and_then(|c| decoder(c).ok()) else {
         return true;
     };
@@ -1986,7 +1999,7 @@ impl Conversations {
                 }
                 let profil = env.is_some_and(|(profil, _)| profil);
                 if let Some(cle) = g.annuaire
-                    && let Some(nom) = nom_signe(&donnees, &cle, &g.ik_autre)
+                    && let Some(nom) = nom_signe(cx, &donnees, &cle, &g.ik_autre)
                 {
                     x.pseudo = nom;
                 }

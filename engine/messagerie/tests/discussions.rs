@@ -1633,6 +1633,52 @@ fn manquer(m: &mut Monde) -> Id {
     id
 }
 
+/// Qui tient le téléphone de l'autre ne fait pas disparaître mes demandes : supprimées ou
+/// nettoyées de chez lui, elles comptent comme vues sans réponse. Moi, je peux les retirer.
+#[test]
+fn c_est_bien_toi_jamais_effacee_par_l_autre() {
+    let mut m = Monde::nouveau();
+    let mut ids = Vec::new();
+    for nettoyer in [false, true] {
+        let id = demander_preuve(&mut m).unwrap().unwrap();
+        m.vus(B, &[id]);
+        if nettoyer {
+            let e = |demande, ik| Evenement::Nettoyer {
+                demande,
+                ik,
+                pour_deux: true,
+            };
+            m.fin(B, e).unwrap();
+        } else {
+            m.hostile(A, [77; 16], Message::Retrait { cible: id });
+        }
+        m.avancer(ATTENTE_PREUVE_MS);
+        ids.push(id);
+    }
+    let v: Vec<_> = ids.iter().map(|i| verdict(&m, i)).collect();
+    let attendu = [Verdict::SansReponse, Verdict::EncoreSansReponse];
+    assert_eq!((v, m.tels[A].suspects), (attendu.map(Some).to_vec(), 1));
+    m.agir(A, ids[0], Acte::Supprimer { pour_deux: true })
+        .unwrap();
+    assert!(m.ligne(A, &ids[0]).is_none());
+}
+
+/// Message protégé ouvert : la copie gardée pour un renvoi s'en va aussitôt, chez l'expéditeur
+/// aussi. Question supprimée par qui a répondu : la copie de sa réponse aussi.
+#[test]
+fn copies_de_renvoi_oubliees() {
+    let mut m = Monde::nouveau();
+    let id = m.proteger(A, "sous Face ID", None);
+    assert!(m.tels[A].oublies.is_empty());
+    m.ouvrir(B, id, None).unwrap();
+    assert_eq!(m.tels[A].oublies, [(vec![id], None)]);
+    let q = MessageConv::Question { x: "où ?".into() };
+    m.hostile_conv(B, [5; 16], q);
+    m.agir(B, [5; 16], Acte::Supprimer { pour_deux: false })
+        .unwrap();
+    assert_eq!(m.tels[B].oublies, [(vec![[5; 16]], None)]);
+}
+
 /// Vue une fois sans réponse : les coches le montrent, l'app n'en conclut rien.
 #[test]
 fn c_est_bien_toi_vu_sans_reponse() {

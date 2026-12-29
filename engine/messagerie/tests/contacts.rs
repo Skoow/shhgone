@@ -3396,26 +3396,40 @@ fn qr_pas_remplace_releve_refaite() {
 
 /// Contact pris par QR : son nom vient de son entrée signée, reçue dans la conversation ; un
 /// serveur menteur qui donne ensuite ce nom à une autre clé est démasqué. L'entrée d'un autre
-/// compte ne donne aucun nom.
+/// compte ne donne aucun nom, ni une vieille : ce nom a pu passer à quelqu'un d'autre.
 #[test]
 fn contact_par_qr_nomme_par_son_entree_signee() {
-    for menteur in [false, true] {
+    for (autre, age, nom) in [
+        (false, 0, "bob"),
+        (true, 0, ""),
+        (false, 29, "bob"),
+        (false, 30, ""),
+    ] {
         let mut srv = Serveur::nouveau();
-        let mut a = App::compte(&mut srv, "alice");
+        srv.maintenant = u64::from(AUJ) * JOUR_MS + 1000;
         let mut b = App::compte(&mut srv, "bob");
+        let vieille = b.coffre().premiere.entree;
+        srv.maintenant += age * JOUR_MS;
+        b.t += age * JOUR_MS;
+        assert_eq!(b.trouvable(&mut srv), Ok(()));
+        let mut a = App::compte(&mut srv, "alice");
+        a.t = srv.maintenant;
         let c = App::compte(&mut srv, "chloe");
         let f = a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap());
         assert_eq!(a.demander(&mut srv, &f.unwrap().unwrap(), ""), Ok(()));
         let l = b.relever(&mut srv).unwrap();
-        if menteur {
-            let entree = c.coffre().premiere.entree.clone();
+        if autre || age > 0 {
+            let entree = if autre {
+                c.coffre().premiere.entree
+            } else {
+                vieille
+            };
             ailleurs(&b.coffre, |p| p.premiere.entree = entree);
         }
         assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
         parler(&mut srv, &mut a, &mut b);
-        let nom = if menteur { "" } else { "bob" };
         assert_eq!((a.contacts()[0].1.as_str(), a.contacts()[0].2), (nom, true));
-        if !menteur {
+        if age == 0 && !autre {
             App::compte(&mut srv, "bob");
             let f = a.fiche(&mut srv, "bob");
             let change = Erreur::IdentiteChangee { verifie: true };

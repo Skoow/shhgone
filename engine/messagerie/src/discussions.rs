@@ -381,6 +381,16 @@ fn preuve_reste(l: &Ligne) -> bool {
     preuve_attendue(l) || matches!(l.corps, Corps::PreuvePosee { verdict, .. } if verdict == tard)
 }
 
+/// Ma demande « C'est bien toi ? », attendue ou jugée.
+fn ma_preuve(l: &Ligne) -> bool {
+    matches!(l.corps, Corps::PreuvePosee { .. })
+}
+
+/// Une copie peut rester pour un renvoi : mon message, ou ma réponse à sa question.
+fn copie(l: &Ligne) -> bool {
+    l.moi || matches!(l.corps, Corps::QuestionRecue { .. })
+}
+
 /// Ma demande de preuve attend encore.
 fn preuve_attendue(l: &Ligne) -> bool {
     matches!(l.corps, Corps::PreuvePosee { verdict: None, .. })
@@ -537,8 +547,8 @@ impl Discussion {
     /// Mon message `id` quitte le fil et la boîte d'envoi ; vrai : l'autre l'a peut-être.
     fn retirer(&mut self, id: &Id) -> bool {
         let parti = self.fil.parti(id);
-        let moi = self.fil.retirer(id).is_some_and(|l| l.moi);
-        if moi && parti {
+        let copie = self.fil.retirer(id).is_some_and(|l| copie(&l));
+        if copie && parti {
             let ids = vec![*id];
             self.fil.sortir(None, Quoi::Oublier { ids, par: None });
         }
@@ -797,14 +807,16 @@ impl Discussion {
     }
 
     /// Tout le fil effacé ; `garder` (demandé par l'autre) : mes messages qu'il n'a pas encore pu
-    /// recevoir restent, et les lignes qui disent ce qu'il a enregistré ou capturé.
+    /// recevoir restent, les lignes qui disent ce qu'il a enregistré ou capturé, et mes « C'est bien
+    /// toi ? » : les effacer serait un moyen de ne pas répondre.
     fn nettoyer(&mut self, garder: bool) {
-        let part = |l: &&Ligne| !garder || self.fil.parti(&l.id) && !l.corps.systeme();
+        let reste = |l: &Ligne| l.corps.systeme() || ma_preuve(l);
+        let part = |l: &&Ligne| !garder || self.fil.parti(&l.id) && !reste(l);
         let l = self.fil.lignes.values().filter(part);
         let mut ids: Vec<Id> = l.map(|l| l.id).collect();
         ids.retain(|i| {
             let parti = self.fil.parti(i);
-            self.fil.retirer(i).is_some_and(|l| l.moi) && parti
+            self.fil.retirer(i).is_some_and(|l| copie(&l)) && parti
         });
         if !ids.is_empty() {
             self.fil.sortir(None, Quoi::Oublier { ids, par: None });
@@ -975,8 +987,10 @@ impl Discussion {
                 }
             }
             Message::Retrait { cible } => {
-                if self.fil.ligne(&cible).is_some() {
-                    self.retirer(&cible);
+                if let Some(l) = self.fil.ligne(&cible) {
+                    if !ma_preuve(l) {
+                        self.retirer(&cible);
+                    }
                 } else if !self.fil.passes.contains(&cible) {
                     // Retrait arrivé avant son message : celui-ci ne sera pas montré.
                     self.fil.passe(cible);
@@ -1002,6 +1016,8 @@ impl Discussion {
 
     /// Mes messages `ids` vus par l'autre à `heure`.
     fn lus(&mut self, cx: &Cx, ids: Vec<Id>, heure: u64, discret: bool) {
+        // Protégé et ouvert : plus rien à renvoyer.
+        let mut ouverts = Vec::new();
         for id in ids {
             let attend = |l: &Ligne| l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
             if self.fil.ligne(&id).is_some_and(attend)
@@ -1009,7 +1025,14 @@ impl Discussion {
             {
                 l.vu = Some(heure.clamp(l.heure, cx.maintenant.max(l.heure)));
                 l.vu_discret = discret;
+                if matches!(l.corps, Corps::Protege { .. }) {
+                    ouverts.push(id);
+                }
             }
+        }
+        if !ouverts.is_empty() {
+            let (ids, par) = (ouverts, None);
+            self.fil.sortir(None, Quoi::Oublier { ids, par });
         }
     }
 
