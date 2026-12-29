@@ -1046,7 +1046,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     - **Taille des paquets** (décision du propriétaire, 29 décembre 2026, remplace la taille unique de 4 140 octets) : 512, 1 024, 2 048 ou 4 140
       octets, le plus petit qui convient. Limite : le serveur voit ce palier, donc un message court ou long, jamais lequel est une coche, une
       réaction ou un texte court. Compression des textes mesurée et écartée : rien sous 230 caractères, un palier au-delà.
-    - **Proposé, sans réponse** : téléchargement A ou B ; signalement automatique (question posée).
+    - **Téléchargement** : l'anneau autour du fichier (décision du propriétaire, 29 décembre 2026). Fichier dessiné en feuille, son type écrit
+      dessus ; pastille verte cochée une fois sur le téléphone.
+    - **Proposé, sans réponse** : signalement automatique (question posée).
   - **Ordre décidé par le propriétaire** (29 décembre 2026) : finir le visuel de l'app (le même sur Android et iPhone), puis celui du site, puis
     mettre le site en ligne, puis les fonctions de l'app.
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
