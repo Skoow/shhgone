@@ -521,6 +521,21 @@
       },
       {
         "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"protege\"}",
+        "label": "capture_sans_issue"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"r\":true}",
+        "label": "capture_sans_sorte"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"photo\",\"r\":true}",
+        "label": "capture_inconnue"
+      },
+      {
+        "error": "message_invalide",
         "json": "{\"v\":3,\"id\":\"BtKYfJb0l5xTmdpFmnq1Gw\",\"t\":1798070400000,\"e\":3,\"k\":\"fin\",\"x\":\"bloque\"}",
         "label": "fin_avec_raison"
       }
@@ -609,6 +624,16 @@
       {
         "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\"}",
         "label": "capture",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"protege\",\"r\":false}",
+        "label": "capture_protege_bloquee",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"unique\",\"r\":true}",
+        "label": "capture_unique_reussie",
         "secours": null
       },
       {

@@ -418,7 +418,24 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
             "vu_discret",
             env("vu_discret", MessageConv::VuDiscret { ids: vec![cible] }),
         ),
-        ("capture", env("capture", MessageConv::Capture)),
+        (
+            "capture",
+            env("capture", MessageConv::Capture(Capture::Ordinaire)),
+        ),
+        (
+            "capture_protege_bloquee",
+            env(
+                "capture",
+                MessageConv::Capture(Capture::Protege { reussie: false }),
+            ),
+        ),
+        (
+            "capture_unique_reussie",
+            env(
+                "capture",
+                MessageConv::Capture(Capture::Unique { reussie: true }),
+            ),
+        ),
         ("fin", env("fin", MessageConv::Fin)),
         (
             "preuve_demande",
@@ -729,6 +746,24 @@ fn messages_refuses() -> Value {
             &capture,
             r#""k":"capture""#,
             r#""k":"capture","cible":"AAAAAAAAAAAAAAAAAAAAAA""#.into(),
+        ),
+        (
+            "capture_sans_issue",
+            &capture,
+            r#""k":"capture""#,
+            r#""k":"capture","q":"protege""#.into(),
+        ),
+        (
+            "capture_sans_sorte",
+            &capture,
+            r#""k":"capture""#,
+            r#""k":"capture","r":true"#.into(),
+        ),
+        (
+            "capture_inconnue",
+            &capture,
+            r#""k":"capture""#,
+            r#""k":"capture","q":"photo","r":true"#.into(),
         ),
         (
             "fin_avec_raison",

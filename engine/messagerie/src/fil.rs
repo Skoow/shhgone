@@ -10,8 +10,8 @@ use crate::protocole::Id;
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{
-    AFFICHAGE_MS, Enveloppe, Error, Genre, Graine, Lecture, Message, QuestionPosee, QuestionRecue,
-    Regle, SortePiece, decoder, delai_ms, effacer_json, encoder,
+    AFFICHAGE_MS, Capture, Enveloppe, Error, Genre, Graine, Lecture, Message, QuestionPosee,
+    QuestionRecue, Regle, SortePiece, decoder, delai_ms, effacer_json, encoder,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::{Zeroize, Zeroizing};
@@ -96,8 +96,8 @@ pub enum Corps {
     Enregistree {
         cible: Id,
     },
-    /// L'autre a fait une capture d'écran de la discussion (D42-169).
-    Capture,
+    /// L'autre a fait, ou tenté, une capture d'écran (D42-169, D42-201).
+    Capture(Capture),
     /// Message effacé sans avoir été vu, dont rien n'est gardé.
     Vide,
 }
@@ -106,7 +106,7 @@ impl Corps {
     /// Ligne écrite par l'app de l'autre, pas un message : ni accusée, ni comptée, ni effacée par
     /// son « Nettoyer ».
     pub fn systeme(&self) -> bool {
-        matches!(self, Corps::Enregistree { .. } | Corps::Capture)
+        matches!(self, Corps::Enregistree { .. } | Corps::Capture(_))
     }
 }
 
@@ -254,7 +254,10 @@ impl Ligne {
                 "repondue": repondue,
             }),
             Corps::Enregistree { cible } => json!({ "k": "enregistree", "cible": hex(cible) }),
-            Corps::Capture => json!({ "k": "capture" }),
+            Corps::Capture(c) => match c.sensible() {
+                None => json!({ "k": "capture" }),
+                Some((sorte, reussie)) => json!({ "k": "capture", "q": sorte, "r": reussie }),
+            },
             Corps::Vide => json!({ "k": "vide" }),
         };
         Some(json!({
@@ -359,7 +362,10 @@ impl Ligne {
             "enregistree" => Corps::Enregistree {
                 cible: id(c.get("cible")?)?,
             },
-            "capture" => Corps::Capture,
+            "capture" => Corps::Capture(match c.get("q") {
+                None => Capture::Ordinaire,
+                Some(q) => Capture::depuis(q.as_str()?, c.get("r")?.as_bool()?)?,
+            }),
             "vide" => Corps::Vide,
             _ => return None,
         };

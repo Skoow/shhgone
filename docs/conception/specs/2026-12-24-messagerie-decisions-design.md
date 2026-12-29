@@ -859,6 +859,12 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     comportement peut changer avec une version d'iOS, et l'avis de l'App Store n'est pas garanti. Écrit par nous en quelques lignes, sans bibliothèque ;
     essayé sur de vrais iPhone à chaque version d'iOS. En secours, s'il ne marche plus : contenu caché pendant un enregistrement ou une recopie
     d'écran, et « Lina a fait une capture » chez l'expéditeur.
+  - Seulement ces deux sortes de messages ; ailleurs, la capture reste permise et dite (D42-169).
+  - L'expéditeur est prévenu dans la discussion, bloquée ou réussie : « Awa a essayé de capturer ta photo à vue unique. Shhgone l'a bloquée. », ou, en
+    rouge, « Awa a réussi à capturer ton message protégé ». Codé dans le moteur (`capture`, sorte et issue) ; une réussie n'est jamais cachée par une bloquée.
+  - Bloquée ou réussie : l'app ne peut pas regarder l'image prise. Sur iPhone, le système la prévient de toute capture ; elle dit « bloquée » seulement si la
+    couche protégée est en place et si nous avons vérifié cette version d'iOS ; dans le doute, « réussie ». Sur Android, le blocage est celui du système,
+    mais une tentative bloquée **n'est pas signalée à l'app** (`Activity.ScreenCaptureCallback`) : aucune ligne dans ce cas.
   - Limites : l'écran photographié avec un autre appareil ; une app modifiée, qui ne cache rien et ne prévient pas.
 - **D42-199, le téléphone se prouve à chaque reconnexion et à chaque déverrouillage** (décision du propriétaire, 29 décembre 2026). Codé dans le moteur.
   La clé du téléphone signe dans sa puce, sans rien demander à la personne : numéro et heure du message, compte qui signe, compte qui lit (`telephone`,

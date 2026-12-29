@@ -31,6 +31,7 @@
 //! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
 //! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,
 //!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien : la demande reste « vue ».
+//! - `capture` : rien de plus, ou `"q":"protege"|"unique","r":<bool>` : contenu sensible, capture réussie ou bloquée (D42-201).
 //! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
@@ -116,6 +117,40 @@ pub enum Coffre {
     },
 }
 
+/// Capture d'écran faite par l'autre (D42-169, D42-201). `reussie` : le contenu n'était pas
+/// protégé, ou l'app n'en est pas sûre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Capture {
+    Ordinaire,
+    /// Message protégé à l'écran.
+    Protege {
+        reussie: bool,
+    },
+    /// Message à vue unique à l'écran.
+    Unique {
+        reussie: bool,
+    },
+}
+
+impl Capture {
+    /// Sorte et issue, dans le message et sur l'appareil ; `None` : ordinaire.
+    pub const fn sensible(self) -> Option<(&'static str, bool)> {
+        match self {
+            Capture::Ordinaire => None,
+            Capture::Protege { reussie } => Some(("protege", reussie)),
+            Capture::Unique { reussie } => Some(("unique", reussie)),
+        }
+    }
+
+    pub fn depuis(sorte: &str, reussie: bool) -> Option<Self> {
+        match sorte {
+            "protege" => Some(Capture::Protege { reussie }),
+            "unique" => Some(Capture::Unique { reussie }),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageConv {
     Protege {
@@ -147,7 +182,7 @@ pub enum MessageConv {
     VuDiscret {
         ids: Vec<IdMessage>,
     },
-    Capture,
+    Capture(Capture),
     Fin,
     PreuveDemande {
         nonce: [u8; 32],
@@ -224,7 +259,7 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::ProtegeEchec { .. }
         | MessageConv::Epingle { .. }
         | MessageConv::Nettoyage
-        | MessageConv::Capture
+        | MessageConv::Capture(_)
         | MessageConv::Fin
         | MessageConv::PreuveDemande { .. } => Ok(()),
         MessageConv::PreuveReponse {
@@ -347,7 +382,12 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             k(w, "vu_discret")?;
             ids(w, i)?;
         }
-        MessageConv::Capture => k(w, "capture")?,
+        MessageConv::Capture(c) => {
+            k(w, "capture")?;
+            if let Some((sorte, reussie)) = c.sensible() {
+                write!(w, ",\"q\":\"{sorte}\",\"r\":{reussie}")?;
+            }
+        }
         MessageConv::Fin => k(w, "fin")?,
         MessageConv::PreuveDemande { nonce } => {
             k(w, "preuve_demande")?;
@@ -489,7 +529,10 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         },
         "nettoyage" => MessageConv::Nettoyage,
         "vu_discret" => MessageConv::VuDiscret { ids: liste_ids(o)? },
-        "capture" => MessageConv::Capture,
+        "capture" => MessageConv::Capture(match o.contains_key("q") {
+            false => Capture::Ordinaire,
+            true => Capture::depuis(&texte(o, "q")?, booleen(o, "r")?).map_or_else(invalide, Ok)?,
+        }),
         "fin" => MessageConv::Fin,
         "preuve_demande" => MessageConv::PreuveDemande {
             nonce: octets(o, "n")?,

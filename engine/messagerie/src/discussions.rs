@@ -35,9 +35,9 @@ use crate::protocole::Id;
 use crate::regles::Ik;
 use shhdrop_core::compte::contient_cle_recup;
 use shhdrop_salon::{
-    Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Lecture, Message, MessageConv,
-    QuestionPosee, QuestionRecue, Regle, TENTATIVES, cle_recherche, code_valide, decoder,
-    decoder_conv, encoder_conv, nouvel_id, ouvrir_code, preparer_texte, sceller_code,
+    Capture, Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Lecture, Message,
+    MessageConv, QuestionPosee, QuestionRecue, Regle, TENTATIVES, cle_recherche, code_valide,
+    decoder, decoder_conv, encoder_conv, nouvel_id, ouvrir_code, preparer_texte, sceller_code,
 };
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -161,8 +161,9 @@ pub enum Evenement {
     Quitter { ik: Ik },
     /// App en arrière-plan : comme [`Evenement::Quitter`], pour toutes les discussions (D42-165).
     ArrierePlan,
-    /// Capture d'écran de la discussion `ik` (Android 14 ou plus) : l'autre le voit (D42-169).
-    Capture { demande: u64, ik: Ik },
+    /// Capture d'écran de la discussion `ik`, tentée ou réussie : l'autre le voit (D42-169, D42-201).
+    /// Dans le doute, l'app dit « réussie ».
+    Capture { demande: u64, ik: Ik, quoi: Capture },
     /// « Nettoyer la discussion ».
     Nettoyer {
         demande: u64,
@@ -1103,11 +1104,12 @@ impl Discussion {
                     }
                 }
             }
-            MessageConv::Capture => {
-                // Plusieurs de suite : une seule ligne.
+            MessageConv::Capture(quoi) => {
+                // Plusieurs de suite, pareilles : une seule ligne.
+                let corps = Corps::Capture(quoi);
                 let derniere = self.fil.lignes.values().next_back();
-                if derniere.is_none_or(|l| l.corps != Corps::Capture) {
-                    self.arrivee(cx, e.id, e.heure_ms, Corps::Capture, SEPT_JOURS);
+                if derniere.is_none_or(|l| l.corps != corps) {
+                    self.arrivee(cx, e.id, e.heure_ms, corps, SEPT_JOURS);
                 }
             }
         }
@@ -1418,9 +1420,9 @@ impl Discussions {
                     d.quitter();
                 }
             }
-            Evenement::Capture { demande, ik } => {
+            Evenement::Capture { demande, ik, quoi } => {
                 let d = self.discussions.entry(ik).or_default();
-                let r = geste(cx, MessageConv::Capture).map(|g| {
+                let r = geste(cx, MessageConv::Capture(quoi)).map(|g| {
                     d.fil.sortir(None, g);
                     None
                 });
@@ -1842,7 +1844,7 @@ impl Discussions {
                 | Corps::Enregistree { .. }
                 | Corps::PreuvePosee { .. }
                 | Corps::PreuveRecue { .. }
-                | Corps::Capture
+                | Corps::Capture(_)
                 | Corps::Vide => return false,
             };
             l.etat != Etat::NonVu && Zeroizing::new(cle_recherche(x)).contains(&mot)

@@ -13,8 +13,9 @@ use shhdrop_messagerie::preuve::{
 use shhdrop_messagerie::protocole::Id;
 use shhdrop_messagerie::{Ik, Secret};
 use shhdrop_salon::{
-    Coffre, Contenu, Enveloppe, EnveloppeConv, Genre, Graine, Lecture, Message, MessageConv,
-    QuestionPosee, QuestionRecue, Regle, SortePiece, decoder, decoder_conv, encoder, encoder_conv,
+    Capture, Coffre, Contenu, Enveloppe, EnveloppeConv, Genre, Graine, Lecture, Message,
+    MessageConv, QuestionPosee, QuestionRecue, Regle, SortePiece, decoder, decoder_conv, encoder,
+    encoder_conv,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
@@ -1396,16 +1397,39 @@ fn photo_enregistree_dite_a_l_autre() {
     assert!(lignes(&m).is_empty());
 }
 
+fn capturer(m: &mut Monde, quoi: Capture) -> Result<Option<Id>, Refus> {
+    m.fin(B, |demande, ik| Evenement::Capture { demande, ik, quoi })
+}
+
+/// D42-201 : capture d'un message protégé ou à vue unique, bloquée ou réussie. Une réussie n'est
+/// jamais cachée derrière une bloquée, et tout reste après une relance.
+#[test]
+fn capture_sensible_bloquee_ou_reussie() {
+    let mut m = Monde::nouveau();
+    let bloquee = Capture::Protege { reussie: false };
+    let reussie = Capture::Protege { reussie: true };
+    let unique = Capture::Unique { reussie: false };
+    for quoi in [bloquee, bloquee, reussie, reussie, unique] {
+        assert_eq!(capturer(&mut m, quoi), Ok(None));
+    }
+    m.relancer(A);
+    let l = m.tels[A].m.fil(&ik(B)).map(|l| l.corps.clone());
+    let voulu = [bloquee, reussie, unique].map(Corps::Capture);
+    assert!(l.collect::<Vec<_>>() == voulu);
+    assert_eq!(m.tels[A].suspects, 0, "le bouclier ne change pas");
+}
+
 /// D42-169 : « Lina a fait une capture ». Ni accusée, ni comptée dans les non-lus ; celui qui
 /// capture ne peut pas la faire disparaître en nettoyant pour les deux.
 #[test]
 fn capture_dite_a_l_autre() {
     let mut m = Monde::nouveau();
     m.dire(A, "un", UNE_HEURE);
-    let capture = |m: &mut Monde| m.fin(B, |demande, ik| Evenement::Capture { demande, ik });
+    let capture = |m: &mut Monde| capturer(m, Capture::Ordinaire);
     let captures = |m: &Monde, i: usize| {
         let l = m.tels[i].m.fil(&ik(1 - i));
-        l.filter(|l| l.corps == Corps::Capture).count()
+        l.filter(|l| l.corps == Corps::Capture(Capture::Ordinaire))
+            .count()
     };
     // De suite : une seule ligne.
     for _ in 0..3 {

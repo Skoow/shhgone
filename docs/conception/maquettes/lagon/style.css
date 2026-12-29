@@ -264,7 +264,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .titreg{display:flex;justify-content:space-between;align-items:center;font:600 15px/1.3 var(--px);color:var(--gris);margin:20px 32px 8px}.titreg button{color:var(--action);font-weight:600;padding:8px 0;margin:-8px 0}
 .gr .d,.gr .d>.ic:first-child,.non.d{color:var(--danger)}.gr .dem{padding:10px 12px 10px 16px;min-height:72px}.gr .dem .p>.m{flex:1}.gr .dem .p>.av{flex:none}.gr .dem .av{--t:46px}
 .m b small{font:400 13.5px/1.3 var(--px);color:var(--gris);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dem .m b{white-space:nowrap;min-width:0}
-.basfixe{position:absolute;left:16px;right:16px;bottom:22px}.etiq{font-weight:600;margin-bottom:8px}.seg.trois{grid-template-columns:repeat(3,1fr)}.seg.trois::before{width:calc(33.33% - 3px)}.seg.deuxs{grid-template-columns:1fr 1fr}.seg.deuxs::before{width:calc(50% - 4px)}
+.basfixe{position:absolute;left:16px;right:16px;bottom:22px}.defile.bas:has(>.basfixe){-webkit-mask:none;mask:none}.etiq{font-weight:600;margin-bottom:8px}.seg.trois{grid-template-columns:repeat(3,1fr)}.seg.trois::before{width:calc(33.33% - 3px)}.seg.deuxs{grid-template-columns:1fr 1fr}.seg.deuxs::before{width:calc(50% - 4px)}
 .age{justify-content:flex-start;gap:12px;margin-top:0}
 .rien{text-align:center;color:var(--gris);padding:90px 0}.brou{color:var(--danger)}
 .viseur{aspect-ratio:1;border-radius:30px;background:#0b1518;color:#fff;display:grid;place-items:center}.viseur .ic{width:62%;height:62%;stroke-width:1;opacity:.9}
@@ -336,7 +336,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 [hidden]{display:none!important}
 .feuille{max-height:calc(100% - 16px);overflow-y:auto;scrollbar-width:none}
 .seg+.champl,.champl+.champl{margin-top:10px}
-.sousgr{margin:-4px 32px 0;font-size:14.5px;line-height:1.4;color:var(--gris)}.dem .av.grp .av{--t:34px}
+.sousgr:first-of-type:has(+.gr){margin-bottom:14px}.sousgr{margin:-4px 32px 0;font-size:14.5px;line-height:1.4;color:var(--gris)}.dem .av.grp .av{--t:34px}
 /* message protégé : violet clair ; il glisse vers le bleu une fois ouvert */
 .prot .peau{background:color-mix(in srgb,#2B57C4 22%,var(--carte));color:var(--encre);--bout:#D6242F;--vif:var(--action);transition:background var(--t3)}.nuit .prot .peau{background:color-mix(in srgb,#5E8CFF 30%,var(--carte))}
 .prot.libre .peau{background:color-mix(in srgb,#3FA2FF 25%,var(--carte))}.nuit .prot.libre .peau{background:color-mix(in srgb,#3FA2FF 34%,var(--carte))}.prot.moi .peau{box-shadow:none}
