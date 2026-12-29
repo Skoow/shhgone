@@ -186,6 +186,20 @@ code=0
 verifier_provenance "$work/cosign" "$work/docker" "$work/curl" "$FAUX_IMAGE" "$V" "$work/cache-altere" >/dev/null 2>"$work/altere.err" || code=$?
 [ "$code" != 0 ] || ko "cache altéré : accepté"
 grep -q "signature refusée" "$work/altere.err" || ko "cache altéré : $(cat "$work/altere.err")"
+grep -q "efface ce dossier et relance" "$work/altere.err" || ko "cache altéré : quoi faire n'est pas dit"
+# Disque plein pendant la mise en cache : dit, rien de tronqué gardé ; place revenue, accepté.
+(
+	# shellcheck disable=SC2317,SC2329 # appelée par mettre_en_cache
+	cp() {
+		head -c 100 "$2" >"$3"
+		return 1
+	}
+	essai plein "$V"
+)
+if [ "$(cat "$work/plein.code")" = 0 ] || ! grep -q "disque plein" "$work/plein.err"; then ko "plein : échec de la mise en cache non dit ($(cat "$work/plein.err"))"; fi
+[ -z "$(ls -A "$work/cache-plein/$V")" ] || ko "plein : fichier tronqué gardé dans le cache : $(ls -A "$work/cache-plein/$V")"
+essai plein "$V"
+[ "$(cat "$work/plein.code")" = 0 ] || ko "plein : version refusée une fois la place revenue ($(cat "$work/plein.err"))"
 
 # 6. Signature refusée : manifeste modifié après signature (une empreinte changée).
 publie "$V" "$work/bon"
@@ -346,6 +360,18 @@ done
 verifier_image "$work/cosign" "$work/curl" "$D" "$V" "$work/cimg-img-bon" >/dev/null 2>&1 || ko "img-bon : refusé au deuxième passage"
 grep -q -- -fsSL "$FAUX_JOURNAL" && ko "img-bon : retéléchargé alors qu'en cache"
 [ "$(grep -c '^verify' "$FAUX_JOURNAL")" = 3 ] || ko "img-bon : signatures non revérifiées depuis le cache ($(cat "$FAUX_JOURNAL"))"
+# Disque plein pendant la mise en cache, puis place revenue (comme pour verifier_provenance).
+(
+	# shellcheck disable=SC2317,SC2329 # appelée par mettre_en_cache
+	cp() {
+		command cp "$@"
+		case $2 in */image.json) : >"$3" && return 1 ;; esac
+	}
+	essai_image img-plein "$D" "$V"
+)
+[ "$(cat "$work/img-plein.code")" != 0 ] || ko "img-plein : échec de la mise en cache non dit"
+essai_image img-plein "$D" "$V"
+[ "$(cat "$work/img-plein.code")" = 0 ] || ko "img-plein : version refusée une fois la place revenue ($(cat "$work/img-plein.err"))"
 # Puis verifier_provenance (site) se sert du même cache, sans rien télécharger.
 : >"$FAUX_JOURNAL"
 verifier_provenance "$work/cosign" "$work/docker" "$work/curl" "$FAUX_IMAGE" "$V" "$work/cimg-img-bon" >/dev/null 2>&1 || ko "img-bon : provenance du site refusée après verifier_image"

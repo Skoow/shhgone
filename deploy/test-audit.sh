@@ -163,6 +163,19 @@ surv() { # <nom> : installation sur le faux système ; sortie dans $work/<nom>.o
 }
 appele() { grep -qF -- "$1" "$work/appels"; }
 
+# interrompu : arrêté pendant l'installation du paquet, policy-rc.d est remis comme avant ; laissé par
+# une coupure nette, il est retiré au passage suivant (sinon plus aucun service relancé par apt).
+prc=$s/usr/sbin/policy-rc.d
+printf '#!/bin/sh\nexit 0\n' >"$prc"
+cp "$work/apt" "$work/apt.sauve"
+# shellcheck disable=SC2016 # développé par le faux apt
+printf '#!/usr/bin/env bash\ncase "$*" in *auditd*) kill -TERM "$PPID"; sleep 1 ;; esac\n' >"$work/apt"
+surv interrompu
+[ "$code" != 0 ] || ko "interrompu : cas d'essai faux"
+[ "$(cat "$prc" 2>/dev/null)" = $'#!/bin/sh\nexit 0' ] || ko "interrompu : policy-rc.d d'origine non remis"
+mv "$work/apt.sauve" "$work/apt"
+printf '#!/bin/sh\n# Shhdrop : aucun service lancé pendant cette installation.\nexit 101\n' >"$prc"
+
 # installation : paquet posé sans démarrer auditd (policy-rc.d), configuration en mémoire, règles.
 surv pose
 [ "$code" = 0 ] || ko "pose : code $code ($(cat "$work/pose.err"))"

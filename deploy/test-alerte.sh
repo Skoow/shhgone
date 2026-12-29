@@ -1460,6 +1460,18 @@ exec 7<&-
 grep -q 'URGENT serveur' "$work/installation.out" && ko "installation : URGENT serveur pendant deploy.sh"
 SHH_ALERTE_DEPLOY_VERROU="$work/deploy.lock" lance installation-finie
 grep -q '^ALERTE URGENT serveur' "$work/installation-finie.out" || ko "installation : serveur en panne non signalé hors installation"
+# Dans l'autre sens : alerte.sh tient ce verrou un instant ; deploy.sh et preprod.sh l'attendent.
+for f in deploy.sh preprod.sh; do
+	flock "$work/deploy.lock" sleep 1 &
+	until ! flock -n "$work/deploy.lock" true; do sleep 0.05; done
+	(
+		# shellcheck disable=SC2317,SC2329 # appelée par eval
+		die() { exit 1; }
+		cd "$work"
+		eval "$(sed -n 's/^\t*exec 9>\.deploy\.lock$/exec 9>deploy.lock/p; /^\t*flock .* 9 || die /p' "$here/$f")"
+	) || ko "$f : « une autre installation est en cours » pendant un passage d'alerte.sh"
+	wait
+done
 
 # I5 (exercice). État daté dans le futur (horloge avancée puis corrigée) : traité comme périmé.
 sain

@@ -294,7 +294,11 @@ ports_turn() {
 	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
 		for r in 3478/udp 3478/tcp 49160:49999/udp; do
 			if ! ufw status 2>/dev/null | grep -qE "^${r}[[:space:]]+ALLOW"; then
-				ufw allow "$r" >/dev/null && echo "appels : pare-feu ouvert pour $r (relais TURN)"
+				if ufw allow "$r" >/dev/null; then
+					echo "appels : pare-feu ouvert pour $r (relais TURN)"
+				else
+					echo "AVERTISSEMENT : ufw n'a pas ouvert $r : le relais d'appel peut être injoignable (sudo ufw allow $r)" >&2
+				fi
 			fi
 		done
 	else
@@ -926,6 +930,37 @@ sortie_finir() {
 	sortie_pid=""
 }
 
+# noter_release <suffixe> <contenu>… : fichiers deploy/.release<suffixe>, tous écrits à part (disque
+# plein : rien n'est changé, rend 1), puis renommés d'une traite.
+noter_release() {
+	local f noms=()
+	while [ $# -gt 1 ]; do
+		noms+=(".release$1")
+		printf '%s\n' "$2" >".release$1.tmp" || break
+		shift 2
+	done
+	if [ $# -gt 0 ] || ! sync -- "${noms[@]/%/.tmp}"; then
+		rm -f -- "${noms[@]/%/.tmp}"
+		return 1
+	fi
+	for f in "${noms[@]}"; do mv -f -- "$f.tmp" "$f" || return 1; done
+	sync -- .
+}
+
+# lever_coupure <version> : installation publique réussie alors que le site était coupé exprès
+# (urgence.sh couper) : il est de nouveau en ligne, le drapeau est effacé (sinon alerte.sh tairait
+# une vraie panne). Rien d'autre n'est rouvert ; ce qui reste arrêté est dit.
+lever_coupure() {
+	local f=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}/couper-volontaire
+	[ "$1" != preprod ] && [ -f "$f" ] || return 0
+	if rm -f -- "$f"; then
+		bilan_lignes+=("Coupure volontaire : levée, le site est EN LIGNE et surveillé de nouveau")
+	else
+		bilan_lignes+=("Coupure volontaire : drapeau NON effacé ($f) : une panne ne serait pas signalée, efface-le")
+	fi
+	bilan_lignes+=("Encore arrêtés    : créations gelées, actions du tableau de bord ; pour les rouvrir : sudo $depot/deploy/urgence.sh remettre")
+}
+
 # mettre_en_service <état> <version> <commit> <suite|retour> : démarre l'image de cet état, la
 # contrôle (check), puis note l'état ; si le contrôle échoue, remet la version en service avant.
 # Appelé seulement après les verrous et les vérifications propres à chaque chemin (provenance et
@@ -935,8 +970,14 @@ sortie_finir() {
 # bases dont le schéma a changé sont remises à cette copie avant de relancer l'ancienne image
 # (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue.
 mettre_en_service() {
-	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
+	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 meme="" donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
+	local etats=(.version "$2" .commit "$3")
 	sortie_sure
+	# Installation précédente coupée (courant, kill) : ses bases d'abord.
+	[ "$new" != "$cur" ] || meme=$cur
+	if [ -f "$retour/versions" ]; then dc "$new" stop shhdrop || true; fi
+	reprendre_bases "$donnees" "$retour" "$meme" ||
+		die "bases non remises (copie gardée dans $retour) : serveur laissé arrêté ; corrige la cause ci-dessus (disque plein ?), puis relance la même commande"
 	if [ "$new" != "$cur" ] && etat_valide "$cur"; then
 		echo "arrêt de $cur et copie des bases (retour arrière possible même après une migration de schéma)"
 		dc "$cur" stop shhdrop || true
@@ -954,15 +995,15 @@ mettre_en_service() {
 	if [ "$appels" = 0 ]; then dc "$new" rm -sf relais-turn >/dev/null 2>&1 || true; fi
 	if check "$new" "$new_v"; then
 		if [ "$new" != "$cur" ]; then
+			etats=("" "$new" "${etats[@]}")
 			if etat_valide "$cur"; then
-				printf '%s\n' "$cur" >.release.prev
-				printf '%s\n' "$cur_v" >.release.prev.version
-				if commit_valide "$cur_c"; then printf '%s\n' "$cur_c" >.release.prev.commit; else rm -f .release.prev.commit; fi
+				etats+=(.prev "$cur" .prev.version "$cur_v")
+				if commit_valide "$cur_c"; then etats+=(.prev.commit "$cur_c"); else rm -f .release.prev.commit; fi
 			fi
-			printf '%s\n' "$new" >.release.tmp && mv .release.tmp .release
 		fi
-		printf '%s\n' "$new_v" >.release.version.tmp && mv .release.version.tmp .release.version
-		printf '%s\n' "$new_c" >.release.commit.tmp && mv .release.commit.tmp .release.commit
+		# Avant d'effacer la copie des bases : elle ne sert plus une fois cet état sur le disque.
+		noter_release "${etats[@]}" ||
+			die "en service, mais son état (deploy/.release*) n'a pas pu être écrit (disque plein ?) : libère de la place, puis relance la même commande"
 		# V2 : le commit installé n'avance qu'après une installation réussie, et jamais en arrière
 		# (un retour arrière ou une réinstallation le laisse tel quel).
 		if [ "$mode" = suite ]; then
@@ -980,6 +1021,7 @@ mettre_en_service() {
 			bilan_titre="PRÉPRODUCTION EN SERVICE"
 			bilan_lignes=("Commit            : $new_c" "Site              : conforme à l'image construite ici (non signée) ; le public voit la page de maintenance")
 		fi
+		lever_coupure "$new_v"
 		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
 		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.
 		local arriere=false
@@ -1005,6 +1047,9 @@ mettre_en_service() {
 			echo "retour arrière fait : $cur est en service" >&2
 			bilan_titre="ÉCHEC : NOUVELLE VERSION REFUSÉE, ANCIENNE REMISE"
 			bilan_lignes=("Version en ligne  : web-v${cur_v:-?} (inchangée)" "Empreinte image   : $cur" "Refusée           : web-v$new_v ($new)" "Cause             : $cause")
+			if [ -f "${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}/couper-volontaire" ]; then
+				bilan_lignes+=("Coupure volontaire : toujours notée, une panne ne serait pas signalée ; sudo $depot/deploy/urgence.sh couper ou remettre")
+			fi
 			noter_deploiement false false true "$new_v" "$new_c"
 		else
 			echo "ATTENTION : le retour arrière échoue aussi au contrôle. Site à vérifier à la main." >&2

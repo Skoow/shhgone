@@ -392,11 +392,9 @@ integrite_en_cours() {
 }
 # ecrire_etat <nom> <ligne> : fichier d'état des alertes en 0600, remplacé d'un coup.
 ecrire_etat() {
-	mkdir -p "$etat_alerte"
-	chmod 0700 "$etat_alerte"
-	printf '%s\n' "$2" >"$etat_alerte/$1.neuf"
-	chmod 0600 "$etat_alerte/$1.neuf"
-	mv -f -- "$etat_alerte/$1.neuf" "$etat_alerte/$1"
+	mkdir -p "$etat_alerte" && chmod 0700 "$etat_alerte" &&
+		printf '%s\n' "$2" >"$etat_alerte/$1.neuf" && chmod 0600 "$etat_alerte/$1.neuf" &&
+		mv -f -- "$etat_alerte/$1.neuf" "$etat_alerte/$1"
 }
 alerter() { # <n°>
 	local k=$1 t prec_t="" heure texte code=0 envoi nb=0 nums="" der="" prem=""

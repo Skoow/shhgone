@@ -51,7 +51,7 @@ etat=preprod:$c
 
 # Une seule installation à la fois (même verrou que deploy.sh).
 exec 9>.deploy.lock
-flock -n 9 || die "une autre installation est en cours"
+flock -w 5 9 || die "une autre installation est en cours"
 # Verrous V1 et V2, avant tout le reste (README §3.5) ; la copie est alors propre, au commit $c.
 verrous "$c" suite
 preflight

@@ -159,7 +159,14 @@ fi
 
 # 4. SFTP coupé.
 sauve=$(mktemp -d)
-trap 'rm -rf -- "$sauve"' EXIT
+prc="" prc_garde=0
+# rendre_policy : policy-rc.d (point 5) remis comme avant, même si le script est arrêté en route.
+rendre_policy() {
+	[ -n "$prc" ] || return 0
+	if [ "$prc_garde" = 1 ]; then cp -p "$sauve/policy-rc.d" "$prc"; else rm -f -- "$prc"; fi
+	prc=""
+}
+trap 'rendre_policy; rm -rf -- "$sauve"' EXIT
 change=0
 for f in "$r/etc/ssh/sshd_config" "$r"/etc/ssh/sshd_config.d/*.conf; do
 	[ -f "$f" ] || continue
@@ -207,18 +214,23 @@ fi
 auditctl_=${SHH_SURV_AUDITCTL:-auditctl}
 augenrules_=${SHH_SURV_AUGENRULES:-augenrules}
 mountpoint_=${SHH_SURV_MOUNTPOINT:-mountpoint}
+# Laissé par une installation d'auditd coupée net (courant) : plus aucun service ne serait relancé
+# par une mise à jour du système.
+if grep -qsxF '# Shhdrop : aucun service lancé pendant cette installation.' "$r/usr/sbin/policy-rc.d"; then
+	rm -f -- "$r/usr/sbin/policy-rc.d"
+	echo "surveillance : policy-rc.d d'une installation interrompue retiré"
+fi
 if ! "$auditctl_" -v >/dev/null 2>&1; then
 	echo "surveillance : installation d'auditd (enregistrement des commandes, en mémoire)"
 	prc=$r/usr/sbin/policy-rc.d
-	prc_garde=0
 	if [ -e "$prc" ]; then cp -p "$prc" "$sauve/policy-rc.d" && prc_garde=1; fi
 	if mkdir -p "${prc%/*}" && printf '#!/bin/sh\n# Shhdrop : aucun service lancé pendant cette installation.\nexit 101\n' >"$prc" && chmod 0755 "$prc"; then
 		DEBIAN_FRONTEND=noninteractive "$apt_" install -y --no-install-recommends auditd >/dev/null ||
 			pb "auditd non installé (apt-get install auditd) : commandes non enregistrées"
-		if [ "$prc_garde" = 1 ]; then cp -p "$sauve/policy-rc.d" "$prc"; else rm -f -- "$prc"; fi
 	else
 		pb "policy-rc.d impossible à poser : auditd non installé (il démarrerait avec un journal sur le disque)"
 	fi
+	rendre_policy
 fi
 if [ ! -r "$here/audit.rules" ]; then
 	pb "deploy/audit.rules illisible : règles d'audit non posées"

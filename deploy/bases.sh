@@ -16,7 +16,10 @@
 #     schéma : la seule que l'image en service (notée dans « image ») sache ouvrir ;
 #   - restaurer_bases : retour arrière, serveur arrêté : chaque base dont le schéma a changé depuis
 #     la copie est remise à la copie (l'ancienne image ne l'ouvrirait pas) ; une base au même
-#     schéma est gardée telle quelle (rien de perdu). Dit ce qui est perdu ;
+#     schéma est gardée telle quelle (rien de perdu). Dit ce qui est perdu. Coupée (courant, kill),
+#     elle se reprend : les bases en cours de remise sont notées dans « remise » avant d'y toucher ;
+#   - reprendre_bases : début de l'installation suivante, une remise coupée est terminée, ou, si l'image
+#     en service est réinstallée, faite ;
 #   - effacer_copie : la copie est effacée (shred) dès que la mise à jour est validée, ou après le
 #     retour arrière : elle garderait sinon des lignes que le serveur a effacées depuis (partages
 #     détruits, salons finis).
@@ -29,9 +32,10 @@
 # Bases du dossier de données, dans l'ordre de la copie. messagerie.db n'est jamais copiée : ses
 # trames ne vivent que 7 jours, copies comprises (décision 11 de l'étape 2 de la messagerie), et
 # elle n'est jamais sauvegardée (sauvegarder.sh). La version en ligne (1.0.7) ne la connaît pas :
-# un retour vers elle l'ignore. Limite : une fois la messagerie en ligne (schéma 3), une image
+# un retour vers elle l'ignore. Limite : une fois la messagerie en ligne (schéma 4), une image
 # plus ancienne refuserait de l'ouvrir après une montée ; la première montée qui suivra devra dire
-# quoi faire au retour arrière.
+# quoi faire au retour arrière. La remettre comme les autres ne suffirait pas : les rangs des trames
+# reculeraient, et un appareil déjà plus loin ne relèverait pas les messages suivants.
 BASES_NOMS=(shares comptes paiements)
 
 # _base_sql <base> <arguments de sqlite3…> : sqlite3 sous le compte propriétaire de la base (ses
@@ -48,12 +52,13 @@ _base_sql() {
 	fi
 }
 
-# _effacer <fichier…> : effacement sûr (shred), sinon simple suppression ; absent : rien.
+# _effacer <fichier…> : effacement sûr (shred), sinon simple suppression ; absent : rien. Un fichier
+# qui porte encore un autre nom perd seulement celui-ci (shred détruirait le contenu de l'autre).
 _effacer() {
 	local f
 	for f in "$@"; do
 		[ -e "$f" ] || [ -L "$f" ] || continue
-		if [ -f "$f" ] && [ ! -L "$f" ] && command -v shred >/dev/null 2>&1; then
+		if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %h -- "$f")" = 1 ] && command -v shred >/dev/null 2>&1; then
 			shred -u -- "$f" 2>/dev/null || rm -f -- "$f"
 		else
 			rm -f -- "$f"
@@ -61,11 +66,12 @@ _effacer() {
 	done
 }
 
-# effacer_copie <dossier de la copie> : la copie (bases, versions) effacée ; le dossier reste.
+# effacer_copie <dossier de la copie> : la copie (bases, versions, puis « remise ») effacée ; le
+# dossier reste.
 effacer_copie() {
 	local d=$1
 	[ -d "$d" ] && [ ! -L "$d" ] || return 0
-	_effacer "$d"/*.db "$d"/*.db-wal "$d"/*.db-shm "$d"/*.db-journal "$d/versions" "$d/image"
+	_effacer "$d"/*.db "$d"/*.db-wal "$d"/*.db-shm "$d"/*.db-journal "$d/versions" "$d/versions.tmp" "$d/image" "$d/remise"
 }
 
 # copie_a_garder <dossier des données> <dossier de la copie> <image en service> : vrai si une
@@ -102,7 +108,6 @@ copie_bases() {
 		return 0
 	fi
 	effacer_copie "$dest"
-	_effacer "$dest/versions.tmp"
 	(umask 077 && : >"$dest/versions.tmp") || return 1
 	for b in "${BASES_NOMS[@]}"; do
 		db=$data/$b.db
@@ -113,23 +118,26 @@ copie_bases() {
 			! chmod 0600 "$dest/$b.db"; then
 			echo "copie des bases : copie de $b.db impossible ou abîmée" >&2
 			effacer_copie "$dest"
-			_effacer "$dest/versions.tmp"
 			return 1
 		fi
 		printf '%s %s\n' "$b" "$v" >>"$dest/versions.tmp"
 	done
-	printf '%s\n' "$image" >"$dest/image" && mv -f -- "$dest/versions.tmp" "$dest/versions" || return 1
+	# Sur le disque avant que la nouvelle image ne touche aux bases : « versions » vide après une
+	# coupure ferait refaire, donc perdre, la seule bonne copie.
+	printf '%s\n' "$image" >"$dest/image" && sync -- "$dest/image" "$dest/versions.tmp" &&
+		mv -f -- "$dest/versions.tmp" "$dest/versions" && sync -- "$dest" || return 1
 	sed 's/^/  copie : /; s/ \([0-9]*\)$/.db (schéma \1)/' "$dest/versions"
 }
 
 # restaurer_bases <dossier des données> <dossier de la copie> : serveur arrêté ; chaque base dont
 # le schéma a changé depuis la copie est remise à la copie. Rend 1 si une remise échoue (la
-# copie de cette base reste alors dans le dossier de la copie).
+# copie de cette base reste alors dans le dossier de la copie). Coupée à n'importe quelle étape, elle
+# se relance : jusqu'au renommage final, la bonne base reste dans le dossier de la copie.
 restaurer_bases() {
 	local data=$1 dest=$2 b v n db err=0
 	[ -f "$dest/versions" ] || { echo "retour arrière : aucune copie des bases ($dest/versions absent)" >&2 && return 1; }
 	while read -r b v; do
-		[[ $b =~ ^(shares|comptes|paiements)$ ]] && [[ $v =~ ^[0-9]+$ ]] && [ -f "$dest/$b.db" ] || {
+		[[ $b =~ ^(shares|comptes|paiements)$ ]] && [[ $v =~ ^[0-9]+$ ]] || {
 			echo "retour arrière : copie illisible ($dest/versions)" >&2
 			err=1
 			continue
@@ -137,14 +145,27 @@ restaurer_bases() {
 		db=$data/$b.db
 		n=
 		[ -f "$db" ] && n=$(_base_sql "$db" ".timeout 10000" "PRAGMA user_version;" 2>/dev/null)
-		if [ "$n" = "$v" ]; then
+		if [ ! -f "$dest/$b.db" ]; then
+			if [ "$n" = "$v" ]; then
+				_effacer "$db.ancienne" # déjà remise avant une coupure
+			else
+				echo "retour arrière : copie de $b.db absente ($dest)" >&2
+				err=1
+			fi
+			continue
+		fi
+		if [ "$n" = "$v" ] && ! grep -qxF -- "$b" "$dest/remise" 2>/dev/null; then
 			echo "  $b.db : schéma inchangé ($v), gardée telle quelle (rien de perdu)"
 			continue
 		fi
-		# Copie d'abord à côté de la base (même dossier : renommage atomique), puis base,
-		# journal et fichiers du WAL effacés, puis la copie à sa place (-T : un lien posé là par le
-		# serveur est remplacé, jamais suivi).
-		if mv -fT -- "$dest/$b.db" "$db.retour" && _effacer "$db" "$db-wal" "$db-shm" "$db-journal" && mv -fT -- "$db.retour" "$db"; then
+		# Notée d'abord : sans son WAL, la base en place peut se dire à l'ancien schéma. Puis
+		# journaux effacés, copie mise à la place de la base par un seul renommage (-T : un lien posé
+		# là par le serveur est remplacé, jamais suivi), et ancienne base, gardée jusque-là sous un
+		# second nom, effacée.
+		if printf '%s\n' "$b" >>"$dest/remise" && sync -- "$dest/remise" "$dest" &&
+			_effacer "$db.ancienne" "$db-wal" "$db-shm" "$db-journal" &&
+			{ [ ! -f "$db" ] || [ -L "$db" ] || ln -T -- "$db" "$db.ancienne"; } &&
+			mv -fT -- "$dest/$b.db" "$db" && sync -- "$data" && _effacer "$db.ancienne"; then
 			echo "  $b.db : remise à la copie d'avant la mise à jour (schéma ${n:-?} → $v) ; perdu : ce qui y a été écrit depuis la mise à jour"
 		else
 			echo "retour arrière : remise de $b.db impossible" >&2
@@ -152,4 +173,20 @@ restaurer_bases() {
 		fi
 	done <"$dest/versions"
 	return "$err"
+}
+
+# reprendre_bases <dossier des données> <dossier de la copie> [image] : serveur arrêté. Remise coupée
+# en route : terminée. [image] (réinstallation de l'image en service) : copie faite pour elle, donc
+# installation d'une autre coupée : bases remises ; copie d'une image d'avant, donc mise à jour déjà
+# validée : effacée, comme une copie incomplète. Sinon rien (copie_bases garde la copie). Rend 1 si une remise échoue.
+reprendre_bases() {
+	if [ ! -f "$2/versions" ]; then
+		:
+	elif [ -e "$2/remise" ] || { [ -n "${3:-}" ] && [ "$(cat "$2/image" 2>/dev/null)" = "$3" ]; }; then
+		echo "installation précédente interrompue : bases remises à la copie si leur schéma a changé"
+		restaurer_bases "$1" "$2" || return 1
+	elif [ -z "${3:-}" ]; then
+		return 0
+	fi
+	effacer_copie "$2"
 }

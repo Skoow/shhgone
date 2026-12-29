@@ -325,6 +325,17 @@ ln -sfn /usr/bin/mawk "$r/etc/alternatives/awk"
 printf '%s upgrade dash:amd64 2 3\n' "$(date -d '+1 min' '+%F %T')" >>"$r/var/log/dpkg.log"
 lance liens-maj verifier
 [ ! -s "$w/liens-maj.mail" ] && [ "$(etat resultat)" = ok ] || ko "liens : mise à jour officielle signalée ($(grep -a '^- ' "$w/liens-maj.out"))"
+# Passage à l'heure d'hiver : base à 2 h 50 (été), paquet mis à jour à 2 h 10 (hiver), 20 min après.
+mkdir -p "$w/hiver/tmp" "$w/hiver/var/log" "$w/hiver/var/lib/dpkg/info"
+echo "$(date -d 2026-10-25T00:50:00Z +%s) x" >"$w/hiver/journal-base"
+echo "2026-10-25 02:10:00 upgrade dash:amd64 1 2" >"$w/hiver/var/log/dpkg.log"
+{
+	printf 'r=%q etat=%q tmp=%q now=%s\n' "$w/hiver" "$w/hiver" "$w/hiver/tmp" "$(date -d 2026-10-26T03:00:00Z +%s)"
+	sed -n '/^usrmerge() /p;/^preparer_paquets() {$/,/^}$/p' "$here/integrite.sh"
+	echo preparer_paquets
+} >"$w/hiver/essai"
+TZ=Europe/Paris bash "$w/hiver/essai" 2>/dev/null || true
+grep -qx dash "$w/hiver/tmp/recents" || ko "heure d'hiver : mise à jour officielle prise pour antérieure à la base"
 # Fichier ajouté par un paquet dont les sommes sont encore sous « bin/ » (/usr fusionné).
 printf 'neuf\n' >"$r/usr/bin/neuf"
 printf '/bin/neuf\n' >"$r/var/lib/dpkg/info/neuf.list"

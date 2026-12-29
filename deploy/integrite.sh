@@ -287,9 +287,14 @@ preparer_paquets() {
 		awk '/^Conffiles:/{c=1; next} /^[^ ]/{c=0} c && $1 ~ /^\// {sub(/^\//, "", $1); print $2 "  " $1}' \
 			"$r/var/lib/dpkg/status" 2>/dev/null || true
 	} | usrmerge >"$tmp/sommes"
-	# Paquets installés ou mis à jour depuis la base (dpkg.log et sa rotation, heure locale).
+	# Paquets installés ou mis à jour depuis la base (dpkg.log et sa rotation, heure locale). Si
+	# l'heure a changé depuis la base, une heure de marge : celle du passage à l'heure d'hiver est
+	# écrite deux fois.
+	local base
+	base=$(tail -n 1 "$etat/journal-base" 2>/dev/null | grep -oE '^[0-9]+' || echo 0)
+	if [ "$base" -ge 3600 ] && [ "$(date -d "@$base" +%z)" != "$(date -d "@$now" +%z)" ]; then base=$((base - 3600)); fi
 	{ cat "$r/var/log/dpkg.log.1" "$r/var/log/dpkg.log" 2>/dev/null || true; } |
-		awk -v base="$(date -d "@$(tail -n 1 "$etat/journal-base" 2>/dev/null | grep -oE '^[0-9]+' || echo 0)" '+%F %T')" \
+		awk -v base="$(date -d "@$base" '+%F %T')" \
 			'($1 " " $2) >= base && ($3 == "install" || $3 == "upgrade") {print $4; sub(/:.*/, "", $4); print $4}' | sort -u >"$tmp/recents"
 }
 # lien_recent <chemin> : vrai si un paquet qui installe ce chemin a changé depuis la base.

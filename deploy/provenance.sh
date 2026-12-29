@@ -173,6 +173,25 @@ telecharger() {
 	}
 }
 
+# mettre_en_cache <dossier vérifié> <cache/x.y.z> <fichier…> : chaque fichier écrit à part, puis
+# renommé : un fichier tronqué (disque plein) dans le cache ferait refuser la version à chaque essai.
+mettre_en_cache() {
+	local de=$1 vers=$2 f
+	shift 2
+	mkdir -p -- "$vers" || return 1
+	for f in "$@"; do
+		if cp -- "$de/$f" "$vers/$f.neuf" && sync -- "$vers/$f.neuf" && mv -f -- "$vers/$f.neuf" "$vers/$f"; then continue; fi
+		rm -f -- "$vers/$f.neuf"
+		echo "manifeste vérifié, mais impossible à garder dans $vers (disque plein ?)" >&2
+		return 1
+	done
+}
+
+# cache_refuse <cache/x.y.z> : dit quoi faire quand ce sont les fichiers gardés qui sont refusés.
+cache_refuse() {
+	echo "fichiers gardés dans $1 refusés (abîmés ou modifiés) : s'ils ont été abîmés (disque plein, coupure), efface ce dossier et relance, ils seront retéléchargés et revérifiés" >&2
+}
+
 # verifier_provenance <cosign> <docker> <curl> <image> <x.y.z> <cache> :
 #   1. le manifeste et son bundle de la Release web-v<x.y.z> (téléchargés une fois dans
 #      <cache>/<x.y.z>/, mais revérifiés à chaque appel) ;
@@ -203,11 +222,9 @@ verifier_provenance() {
 	if verifier_signature "$cosign" "$version" "$src/release.json" "$src/release.json.sigstore.json" &&
 		site_de_l_image "$docker" "$image" "$tmp" &&
 		controle_site "$tmp/site" "$src/release.json" "$version"; then
-		ok=1
-		if [ "$src" = "$tmp" ]; then
-			mkdir -p -- "$dir"
-			cp -- "$tmp/release.json" "$tmp/release.json.sigstore.json" "$dir/"
-		fi
+		if [ "$src" = "$dir" ] || mettre_en_cache "$tmp" "$dir" release.json release.json.sigstore.json; then ok=1; fi
+	elif [ "$src" = "$dir" ]; then
+		cache_refuse "$dir"
 	fi
 	rm -rf -- "$tmp"
 	[ "$ok" = 1 ] || {
@@ -356,11 +373,9 @@ verifier_image() {
 		verifier_signature "$cosign" "$version" "$src/image.json" "$src/image.json.sigstore.json" &&
 		controle_description_image "$src/image.json" "$src/release.json" "$version" "$digest" &&
 		verifier_signature_image "$cosign" "$version" "$digest"; then
-		ok=1
-		if [ "$src" = "$tmp" ]; then
-			mkdir -p -- "$dir"
-			for f in "${fichiers[@]}"; do cp -- "$tmp/$f" "$dir/$f"; done
-		fi
+		if [ "$src" = "$dir" ] || mettre_en_cache "$tmp" "$dir" "${fichiers[@]}"; then ok=1; fi
+	elif [ "$src" = "$dir" ]; then
+		cache_refuse "$dir"
 	fi
 	rm -rf -- "$tmp"
 	[ "$ok" = 1 ] || {

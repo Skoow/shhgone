@@ -16,7 +16,13 @@
 #      démarrée après, copie effacée, état noté ;
 #   4. contrôle raté après une migration : nouveau serveur arrêté, bases remises AVANT de relancer
 #      l'ancienne image, copie effacée, état inchangé ;
-#   5. copie impossible : mise à jour annulée, ancienne image relancée, nouvelle jamais démarrée.
+#   5. copie impossible : mise à jour annulée, ancienne image relancée, nouvelle jamais démarrée ;
+#   6. installation tuée avant chaque commande qui écrit (mv, ln, rm, sync, shred au milieu, et
+#      pendant le contrôle) : relancée, réinstallée ou revenue en arrière, elle retrouve les comptes ;
+#   7. état deploy/.release* : disque plein, rien n'est changé et l'échec est dit ;
+#   8. site coupé exprès (couper-volontaire) : drapeau levé par une installation publique réussie
+#      seulement, ce qui reste arrêté est dit ;
+#   9. ports du relais (ports_turn) : une règle ufw refusée est dite et n'arrête rien.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,9 +34,15 @@ command -v sqlite3 >/dev/null || {
 . "$here/bases.sh"
 
 work=$(mktemp -d)
+[ -n "$work" ] && [ -d "$work" ] || exit 1
+export SHH_ALERTE_ETAT="$work/alerte" # jamais /var/lib
 # État d'entretien (deploy/entretien.sh, D42-71) : jamais dans /var/lib pendant un essai.
 export SHH_ENTRETIEN_DIR="$work/entretien"
-trap 'rm -rf -- "$work"' EXIT
+# Coupures (point 6) : en mémoire si possible, chaque étape efface et synchronise.
+vite=$(mktemp -d /dev/shm/test-bases.XXXXXX 2>/dev/null) || vite=$work
+[ -n "$vite" ] && [ -d "$vite" ] || exit 1
+trap 'rm -rf -- "$work" "$vite"' EXIT
+chmod 0755 "$vite"
 chmod 0755 "$work"
 echec=0
 ko() {
@@ -132,7 +144,7 @@ effacer_copie "$r"
 copie_bases "$d" "$r" >/dev/null
 _base_sql "$d/shares.db" "PRAGMA user_version=7;"
 mkdir "$work/hote"
-ln -s "$work/hote" "$d/shares.db.retour"
+ln -s "$work/hote" "$d/shares.db.ancienne"
 restaurer_bases "$d" "$r" >/dev/null || ko "remise refusée (lien posé)"
 [ -z "$(ls -A "$work/hote")" ] && [ -f "$d/shares.db" ] && [ ! -L "$d/shares.db" ] && [ "$(version "$d/shares.db")" = 6 ] ||
 	ko "remise : lien du serveur suivi"
@@ -143,7 +155,7 @@ if restaurer_bases "$d" "$r" >/dev/null 2>&1; then ko "remise sans copie accept�
 ok "copie effacée ; remise sans copie : refus"
 
 # --- 3 à 5. mettre_en_service (commun.sh), avec dc et check imités ----------------------------
-eval "$(sed -n '/^mettre_en_service() {$/,/^}$/p' "$here/commun.sh")"
+eval "$(sed -n '/^mettre_en_service() {$/,/^}$/p;/^noter_release() {$/,/^}$/p;/^lever_coupure() {$/,/^}$/p;/^ports_turn() {$/,/^}$/p' "$here/commun.sh")"
 # Cause du refus et bilan encadré (commun.sh), pour vérifier que la vraie cause y est écrite.
 eval "$(sed -n '/^refus_controle() {$/,/^}$/p;/^afficher_bilan() {$/,/^}$/p;/^sortie_sure() {$/,/^}$/p;/^sortie_finir() {$/,/^}$/p' "$here/commun.sh")"
 # shellcheck disable=SC2034 # lues par les fonctions chargées par eval
@@ -247,7 +259,7 @@ racine=$work/ms-coupe
 donnees "$racine/data"
 export proprio racine COUPER="$racine/coupe"
 export -f lancer migrer version mettre_en_service refus_controle afficher_bilan sortie_sure sortie_finir \
-	copie_bases copie_a_garder restaurer_bases effacer_copie _base_sql _effacer noter_deploiement entretien_ecrire
+	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _base_sql _effacer noter_deploiement entretien_ecrire
 python3 -I - "$racine" <<'EOF'
 import os, pty, sys, time
 r = sys.argv[1]
@@ -317,6 +329,197 @@ if lancer "$racine" ok 1 >"$racine/sortie" 2>&1; then ko "copie impossible : mis
 [ "$(appels "$racine")" = "sha256:ancienne stop shhdrop|sha256:ancienne up -d --remove-orphans|" ] || ko "copie impossible, appels : $(appels "$racine")"
 grep -q 'mise à jour annulée' "$racine/sortie" || ko "copie impossible : message $(cat "$racine/sortie")"
 ok "copie impossible : mise à jour annulée, ancienne image relancée"
+
+# --- 6. Installation coupée à chaque étape -----------------------------------------------------
+# tuer_a <n> : mv, ln, rm, sync, shred et le contrôle deviennent des étapes ; le script est tué
+# (kill -9) juste avant la n-ième, un shred après avoir abîmé le fichier. 0 : jamais.
+# shellcheck disable=SC2317,SC2329 # appelées par le code chargé par eval
+tuer_a() {
+	couper_a=$1 etape=0
+	pas() {
+		etape=$((etape + 1))
+		[ "$etape" != "$couper_a" ] || { [ "$1" != shred ] || printf 'XXXXXXXXXXXXXXXXXXXX' | dd of="${!#}" conv=notrunc status=none; kill -9 "$BASHPID"; }
+	}
+	mv() { pas mv "$@" && command mv "$@"; }
+	ln() { pas ln "$@" && command ln "$@"; }
+	rm() { pas rm "$@" && command rm "$@"; }
+	sync() { pas sync "$@" && command sync "$@"; }
+	shred() { pas shred "$@" && command shred "$@"; }
+}
+schema_image() { if [ "$1" = sha256:ancienne ]; then echo 6; else echo 7; fi; }
+# installer <dossier> <image> <contrôle : ok|ko> <étape coupée> : un serveur imité ouvre la base comme
+# le vrai (créée vide si elle manque, montée si elle est plus vieille, le tout laissé dans le WAL,
+# refusée si elle est plus récente).
+# shellcheck disable=SC2034,SC2317,SC2329 # lues et appelées par mettre_en_service (eval)
+installer() (
+	set -euo pipefail
+	cd "$1"
+	dossier=$1 issue=$3 sain=0
+	SHH_DATA_ROOT=$dossier cur=$(cat .release) cur_v=$(cat .release.version) cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$dossier/commit appels=1
+	etat_valide() { [ -n "$1" ]; }
+	commit_valide() { [ ${#1} = 40 ]; }
+	ecrire_commit_installe() { :; }
+	noter_deploiement() { :; }
+	sortie_sure() { :; }
+	die() {
+		echo "erreur: $1"
+		exit 1
+	}
+	dc() {
+		[ "$2" = up ] || return 0
+		sain=0
+		if python3 -I - "$dossier/data/comptes.db" "$(schema_image "$1")" <<'EOF'; then sain=1; fi
+import os, sqlite3, sys
+c = sqlite3.connect(sys.argv[1], isolation_level=None)
+voulu = int(sys.argv[2])
+if c.execute("PRAGMA user_version").fetchone()[0] > voulu:
+    sys.exit(1)
+c.execute("PRAGMA journal_mode=WAL").fetchone()
+c.execute("PRAGMA wal_autocheckpoint=0").fetchone()
+c.execute("CREATE TABLE IF NOT EXISTS comptes(h BLOB PRIMARY KEY)")
+if c.execute("PRAGMA user_version").fetchone()[0] < voulu:
+    c.execute("CREATE TABLE IF NOT EXISTS neuve(x)")
+    c.execute("PRAGMA user_version=%d" % voulu)
+os._exit(0)
+EOF
+		chown "$proprio" "$dossier/data"/*.db*
+	}
+	tuer_a "$4"
+	check() {
+		pas controle
+		[ "$sain" = 1 ] && { [ "$issue" = ok ] || [ "$1" = sha256:ancienne ]; }
+	}
+	v=2.0.0
+	if [ "$2" = sha256:ancienne ]; then v=1.0.0; fi
+	mettre_en_service "$2" "$v" "$(printf 'b%.0s' {1..40})" suite
+)
+contenu() { find "$1" -mindepth 1 -printf '%f '; }
+# etat_sain <nom> <image attendue> : trois comptes, schéma de l'image, rien qui traîne.
+etat_sain() {
+	local d=$racine/data
+	[ "$(cat "$racine/.release" "$racine/.release.version" | tr '\n' ' ')" = "$2 $([ "$2" = sha256:ancienne ] && echo 1.0.0 || echo 2.0.0) " ] ||
+		ko "$1 : état $(cat "$racine/.release" "$racine/.release.version" | tr '\n' ' ')"
+	[ "$(compte "$d/comptes.db" comptes)" = 3 ] || ko "$1 : $(compte "$d/comptes.db" comptes) comptes au lieu de 3"
+	[ "$(version "$d/comptes.db")" = "$(schema_image "$2")" ] || ko "$1 : schéma $(version "$d/comptes.db")"
+	[ -z "$(ls -A "$racine/retour")" ] || ko "$1 : copie restée : $(contenu "$racine/retour")"
+	[ -z "$(find "$d" -mindepth 1 ! -name '*.db' ! -name '*.db-wal' ! -name '*.db-shm')" ] || ko "$1 : reste dans les données : $(contenu "$d")"
+}
+racine=$vite/coupe
+neuf() {
+	rm -rf -- "${vite:?}/coupe"
+	donnees "$racine/data"
+	sqlite3 "$racine/data/comptes.db" "INSERT INTO comptes VALUES(x'02'), (x'03');"
+	printf 'sha256:ancienne\n' >"$racine/.release"
+	printf '1.0.0\n' >"$racine/.release.version"
+	printf 'a%.0s' {1..40} >"$racine/.release.commit"
+}
+for issue in ok ko; do
+	n=1
+	while :; do
+		for suite in relance reinstallation retour; do
+			neuf
+			c=0
+			installer "$racine" sha256:nouvelle "$issue" "$n" >"$racine/sortie" 2>&1 || c=$?
+			[ "$c" = 137 ] || break 2
+			nom="coupure n°$n (contrôle $issue), $suite"
+			servie=$(cat "$racine/.release")
+			case $suite in
+			relance)
+				# Entre les renommages de l'état : la même commande le complète.
+				installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie2" 2>&1 || ko "$nom : $(cat "$racine/sortie2")"
+				etat_sain "$nom" sha256:nouvelle
+				;;
+			reinstallation)
+				[ "$servie" = sha256:ancienne ] || continue
+				installer "$racine" sha256:ancienne ok 0 >"$racine/sortie2" 2>&1 || ko "$nom : $(cat "$racine/sortie2")"
+				etat_sain "$nom" sha256:ancienne
+				;;
+			retour)
+				[ "$servie" = sha256:ancienne ] || continue
+				if installer "$racine" sha256:nouvelle ko 0 >"$racine/sortie2" 2>&1; then ko "$nom : succès rendu"; fi
+				etat_sain "$nom" sha256:ancienne
+				;;
+			esac
+		done
+		n=$((n + 1))
+	done
+	[ "$n" -gt 10 ] || ko "coupures (contrôle $issue) : seulement $((n - 1)) étapes"
+	ok "installation coupée à chacune de ses $((n - 1)) étapes (contrôle $issue) : les 3 comptes retrouvés"
+done
+# Reprise elle-même coupée : installation tuée pendant le contrôle, puis réinstallation tuée à
+# chaque étape, puis réinstallation.
+n=1
+while :; do
+	neuf
+	installer "$racine" sha256:nouvelle ko 0 >/dev/null 2>&1 || true
+	k=1
+	until grep -q pendant "$racine/sortie3" 2>/dev/null; do # étape du contrôle
+		neuf
+		c=0
+		installer "$racine" sha256:nouvelle ok "$k" >/dev/null 2>&1 || c=$?
+		if [ "$(version "$racine/data/comptes.db")" = 7 ]; then echo pendant >"$racine/sortie3"; fi
+		k=$((k + 1))
+	done
+	c=0
+	installer "$racine" sha256:ancienne ok "$n" >"$racine/sortie" 2>&1 || c=$?
+	[ "$c" = 137 ] || break
+	installer "$racine" sha256:ancienne ok 0 >"$racine/sortie2" 2>&1 || ko "reprise coupée n°$n : $(cat "$racine/sortie2")"
+	etat_sain "reprise coupée n°$n" sha256:ancienne
+	n=$((n + 1))
+done
+if [ "$c" != 0 ] || [ "$n" -le 5 ]; then ko "reprise : code $c après $((n - 1)) étapes"; fi
+ok "reprise coupée à chacune de ses $((n - 1)) étapes : les 3 comptes retrouvés"
+
+# --- 7. État deploy/.release* : disque plein ---------------------------------------------------
+racine=$work/plein
+mkdir "$racine"
+(
+	cd "$racine"
+	printf 'sha256:ancienne\n' >.release
+	printf '1.0.0\n' >.release.version
+	trap '' XFSZ
+	ulimit -f 0
+	noter_release "" sha256:nouvelle .version 2.0.0
+) 2>/dev/null && ko "disque plein : état dit écrit"
+[ "$(cat "$racine/.release" "$racine/.release.version" | tr '\n' ' ')$(contenu "$racine" | wc -w)" = "sha256:ancienne 1.0.0 2" ] ||
+	ko "disque plein : état changé ($(contenu "$racine"))"
+ok "état : disque plein, rien de changé, échec rendu"
+
+# --- 8. Site coupé exprès ----------------------------------------------------------------------
+# shellcheck disable=SC2034 # lue par lever_coupure
+depot=/depot
+drapeau=$SHH_ALERTE_ETAT/couper-volontaire
+mkdir -p "$SHH_ALERTE_ETAT"
+for cas in ok ko; do
+	racine=$work/voulu-$cas
+	donnees "$racine/data"
+	echo 1 >"$drapeau"
+	lancer "$racine" "$cas" 0 >"$racine/sortie" 2>&1 || [ "$cas" = ko ] || ko "coupure voulue : installation en échec : $(cat "$racine/sortie")"
+	if [ "$cas" = ok ]; then
+		[ ! -e "$drapeau" ] || ko "coupure voulue : drapeau gardé après une installation réussie (panne jamais signalée)"
+		grep -q 'Encore arrêtés .*créations gelées.*urgence.sh remettre' "$racine/sortie" || ko "coupure voulue : ce qui reste arrêté n'est pas dit"
+	else
+		[ -e "$drapeau" ] || ko "coupure voulue : drapeau effacé après une installation ratée"
+		grep -q 'Coupure volontaire : toujours notée' "$racine/sortie" || ko "coupure voulue : drapeau gardé sans le dire"
+	fi
+done
+bilan_lignes=()
+lever_coupure preprod
+if [ ! -e "$drapeau" ] || [ ${#bilan_lignes[@]} != 0 ]; then ko "coupure voulue : levée par une préproduction"; fi
+ok "site coupé exprès : drapeau levé par une installation publique réussie seulement"
+
+# --- 9. Pare-feu : règle refusée ---------------------------------------------------------------
+# shellcheck disable=SC2317,SC2329 # appelées par ports_turn (eval)
+sortie=$(
+	# shellcheck disable=SC2034 # lue par ports_turn
+	appels=1
+	sysctl() { echo 49160-49999; }
+	ufw() { if [ "$1" = status ]; then echo "Status: active"; else [ "$2" != 49160:49999/udp ]; fi; }
+	ports_turn 2>&1
+	echo suite
+) || ko "ports_turn : une règle refusée arrête l'installation sans rien dire"
+grep -q "n'a pas ouvert 49160:49999/udp" <<<"$sortie" || ko "ports_turn : refus non dit : $sortie"
+ok "pare-feu : règle refusée dite, installation poursuivie"
 
 if [ "$echec" != 0 ]; then
 	echo "test-bases : ÉCHEC" >&2

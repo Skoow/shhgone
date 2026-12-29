@@ -119,7 +119,7 @@ install_version() {
 		die "commit refusé : « $new_c » (le commit complet, 40 chiffres hexadécimaux, donné par la conversation de développement : README §3.5)" 2
 	# Une seule installation à la fois (status et admin restent possibles pendant ce temps).
 	exec 9>.deploy.lock
-	flock -n 9 || die "une autre installation est en cours"
+	flock -w 5 9 || die "une autre installation est en cours"
 	# Verrous V1 et V2, avant tout le reste (README §3.5).
 	verrous "$new_c" "$mode"
 	preflight

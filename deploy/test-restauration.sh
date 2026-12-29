@@ -462,6 +462,22 @@ check "8 : objet déchiffré : une ligne « date H »" \
 check "8 : liste locale : la même ligne, root 0600 ; file vidée" \
 	test "$(stat -c %u:%a "$sup/liste") $(cat "$sup/liste") $(find "$racine/data/supprimes" -mindepth 1 | wc -l)" = "0:600 $(cat "$work/objet.txt") 0"
 printf '2000-01-01T000000Z %s\n' "$(printf 'AB%.0s' $(seq 1 16))" >>"$sup/liste"
+# Disque plein pendant l'ajout à la liste (cat coupé au milieu d'une ligne) : liste intacte, file
+# gardée ; à la place revenue, tout y est.
+cp -p -- "$sup/liste" "$work/liste.avant"
+faux=$work/faux
+mkdir "$faux"
+printf '#!/bin/sh\ncase "$*" in *envoi*) /bin/cat "$@" | head -c -20; exit 1 ;; esac\nexec /bin/cat "$@"\n' >"$faux/cat"
+chmod +x "$faux/cat"
+q2=$racine/data/supprimes/$(printf 'cd%.0s' $(seq 1 16))
+install -o 65532 -g 65532 -m 0600 /dev/null "$q2"
+sleep 1 # objet nommé à la seconde : ne pas remplacer celui du compte
+PATH=$faux:$PATH refuse "8 : disque plein pendant l'ajout à la liste : échec dit" envoyer_file "$work/env"
+check "8 : disque plein : liste intacte, file gardée" cmp "$sup/liste" "$work/liste.avant"
+check "8 : disque plein : file gardée" test -f "$q2"
+check "8 : place revenue : envoi" envoyer_file "$work/env"
+check "8 : place revenue : liste bien formée, une ligne de plus, file vidée" \
+	test "$(grep -cE '^[0-9TZ-]{18} [0-9A-F]{32}$' "$sup/liste") $(wc -l <"$sup/liste") $(stat -c %u:%a "$sup/liste") $(find "$racine/data/supprimes" -mindepth 1 | wc -l)" = "3 3 0:600 0"
 rm -f -- "$depot"/comptes-* "$depot"/paiements-*
 check "8 : sauvegarde quotidienne" sauvegarder "$work/env"
 check "8 : liste : ligne de plus de 31 jours retirée, celle du compte gardée" \

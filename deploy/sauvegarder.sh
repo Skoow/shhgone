@@ -277,7 +277,13 @@ envoyer_supprimes() {
 	printf '%s\n' "${noms[@]^^}" | sed "s/^/$stamp /" >"$sup/envoi" || die "liste des comptes supprimés : écriture impossible"
 	age -r "$dest" -o "$sup/envoi.age" "$sup/envoi" || die "chiffrement de la liste des comptes supprimés impossible"
 	envoyer "$sup/envoi.age" "supprimes-$stamp.txt.age" 600
-	cat -- "$sup/envoi" >>"$sup/liste" || die "liste des comptes supprimés : écriture impossible"
+	# Liste entière à part, puis renommée : un ajout coupé (disque plein) y laisserait une ligne
+	# mal formée, et restaurer.sh refuserait toute restauration.
+	[ -f "$sup/liste" ] || : >"$sup/liste"
+	if ! cat -- "$sup/liste" "$sup/envoi" >"$sup/liste.nouvelle" || ! sync -- "$sup/liste.nouvelle" ||
+		! mv -f -- "$sup/liste.nouvelle" "$sup/liste"; then
+		die "liste des comptes supprimés : écriture impossible"
+	fi
 	rm -f -- "$sup/envoi" "$sup/envoi.age"
 	for n in "${noms[@]}"; do rm -f -- "${file:?}/$n"; done
 	printf 'comptes supprimés envoyés : %s\n' "${#noms[@]}"

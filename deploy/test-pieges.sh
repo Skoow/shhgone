@@ -302,6 +302,17 @@ read -r _ _ der prem <"$w/alerte/piege-ouvertures" 2>/dev/null || true
 [[ ${der:-} =~ ^[0-9]+$ ]] && [ "$der" -ge "$quand" ] || ko "premiere_ouverture : dernière ouverture « ${der:-} »"
 # Ancien format (3 champs) : la dernière connue sert de première.
 cp "$w/alerte/piege-ouvertures" "$w/ouvertures.sauve"
+# Disque plein : l'échec est rendu, les ouvertures déjà notées restent.
+(
+	# shellcheck disable=SC2034 # lue par ecrire_etat
+	etat_alerte=$w/alerte
+	eval "$(sed -n '/^ecrire_etat() {$/,/^}$/p' "$P")"
+	trap '' XFSZ
+	ulimit -f 0
+	if ecrire_etat piege-ouvertures "1 1 1 1" 2>/dev/null; then exit 1; fi
+) || ko "disque plein : ouverture dite notée"
+cmp -s "$w/alerte/piege-ouvertures" "$w/ouvertures.sauve" || ko "disque plein : ouvertures déjà notées perdues"
+rm -f -- "$w/alerte/piege-ouvertures.neuf"
 cp "$w/alerte/piege" "$w/piege.sauve"
 printf '3 2 %s\n' $((quand - 50)) >"$w/alerte/piege-ouvertures"
 printf '%s\n' "$p1" >"$w/evenements"
