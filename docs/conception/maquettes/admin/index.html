@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Poste de pilotage : comptes limités (maquette)</title>
+<title>Poste de pilotage : personnes bloquées (maquette)</title>
 <!-- Le vrai style du panneau, pour voir la nouvelle carte à sa place. -->
 <link rel="stylesheet" href="../../../../server/internal/adminui/page/admin.css">
 <style>
@@ -12,7 +12,7 @@
 .barre input { width: 15rem; min-height: 2.5rem; }
 .segments b { margin-left: .375rem; font-weight: 500; color: var(--text-3); }
 .rangs { display: grid; }
-.rang, .titres { display: grid; grid-template-columns: minmax(7rem, 1.1fr) minmax(8rem, 1.4fr) 6rem 7.5rem minmax(7rem, 1fr) 6.5rem; gap: .75rem; align-items: center; }
+.rang, .titres { display: grid; grid-template-columns: minmax(7rem, 1.1fr) minmax(8rem, 1.4fr) 6rem 8.5rem minmax(7rem, 1fr) 6.5rem; gap: .75rem; align-items: center; }
 .titres { color: var(--text-3); font-size: .8125rem; padding: 0 .75rem .5rem; border-bottom: 1px solid var(--hair); }
 .rangs details { border-bottom: 1px solid var(--hair); }
 .rang { cursor: pointer; list-style: none; padding: .5rem .75rem; min-height: 2.75rem; font-size: .9375rem; border-radius: var(--r-sm); }
@@ -23,6 +23,9 @@
 .rang .badge { justify-self: start; overflow: visible; }
 .plus { padding: .5rem .75rem 1rem; display: grid; gap: .625rem; background: var(--surface-2); border-radius: 0 0 var(--r-md) var(--r-md); max-width: none; }
 .dit { max-width: 80ch; overflow-wrap: anywhere; white-space: pre-line; }
+.sens { font-weight: 600; } .histo { font-size: .875rem; } .histo :is(th, td) { padding: .375rem .75rem .375rem 0; } .histo thead td { color: var(--text-3); } .histo td:nth-child(odd) { white-space: nowrap; } @media (max-width: 600px) { .histo { font-size: .75rem; } .histo :is(th, td) { padding-right: .5rem; } .histo .badge { margin: .25rem 0 0; } } .histo .ici td { font-weight: 600; } .histo .badge { margin-left: .5rem; }
+.reproche { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; } .reproche button { width: 3.25rem; min-height: 3.25rem; }
+.boutons p { width: 100%; }
 .photos, .boutons { display: flex; flex-wrap: wrap; gap: .5rem; }
 .photos button { width: 4rem; min-height: 4rem; padding: 0; background: linear-gradient(150deg, #33405f, #202533); color: var(--text-2); font-size: .75rem; }
 .boutons button { margin: 0; }
@@ -48,43 +51,43 @@ textarea { width: 100%; max-width: 40rem; padding: .5rem .75rem; border-radius: 
   <main class="contenu">
     <section class="vue" aria-labelledby="t">
       <header class="tete-vue"><h2 id="t">Modération</h2></header>
-      <section class="carte" aria-label="Comptes limités et bannis">
+      <section class="carte" aria-label="Personnes bloquées et bannies">
         <div class="barre"><div class="segments" role="radiogroup" aria-label="Afficher" id="filtres"></div><input type="search" id="cherche" placeholder="Chercher un nom" aria-label="Chercher un nom" autocomplete="off"></div>
         <div class="rangs"><div class="titres" aria-hidden="true"><span>Compte</span><span>Motif</span><span>Signalé par</span><span>Avant</span><span>Jusqu’au</span><span>État</span></div><div id="rangs"></div></div>
         <p class="resultat" id="resultat" role="status"></p>
+        <p class="note">Un blocage fini quitte la liste tout seul. Si la personne revient, ses anciens blocages reviennent avec elle.</p>
       </section>
     </section>
   </main>
 </div>
 <script>
-const P = (nom, motif, gens, fin, passe = [], plus = {}) => ({ nom, motif, gens, fin, passe, etat: "Limité", ...plus });
+const P = (nom, motif, gens, duree, debut, fin, passe = [], plus = {}) => ({ nom, motif, gens, duree, debut, fin, passe, etat: "En cours", ...plus });
 const GENS = [
-  P("@martin_l", "Harcèlement ou menaces", 6, "3 janvier, 18:20", ["12 novembre : arnaque, 24 h, terminée"], { etat: "Conteste", texte: "Ce sont cinq amis de mon ex. Ils m’ont tous signalé la même semaine, après notre dispute. Je joins leur discussion de groupe où ils se mettent d’accord.", recu: "aujourd’hui à 18:31", photos: 2 }),
-  P("@ines.b", "Arnaque", 5, "30 décembre, 11:40", [], { etat: "Conteste", texte: "Je vends des vêtements d’occasion. Les colis ont eu du retard à cause de la grève, tout est arrivé depuis.", recu: "aujourd’hui à 14:02", photos: 5 }),
-  P("@promo_max", "Arnaque", 9, "27 janvier, 08:15", ["2 décembre : arnaque, 30 jours, terminée", "20 octobre : arnaque, 7 jours, terminée", "11 octobre : arnaque, 24 h, terminée"], { etat: "À décider" }),
-  P("@zed_92", "Arnaque", 5, "30 décembre, 09:05"), P("@k_dubois", "Contenu sexuel non voulu", 7, "4 janvier, 21:30", ["3 décembre : contenu sexuel non voulu, 24 h, terminée"]),
-  P("@leo.rx", "Se fait passer pour quelqu’un", 5, "30 décembre, 16:12"), P("@sam_t", "Harcèlement ou menaces", 6, "30 décembre, 19:48", ["8 novembre : autre, 24 h, levée par toi"]),
-  P("@nora77", "Autre", 5, "30 décembre, 20:10"), P("@vente_pro", "Arnaque", 8, "22 janvier, 10:00", ["9 décembre : arnaque, 7 jours, terminée", "1er décembre : arnaque, 24 h, terminée"]),
-  P("B-4F2K-9QXM", "Arnaque", 0, "effacé le 1er janvier", [], { etat: "Banni" }),
+  P("@martin_l", "Harcèlement ou menaces", 6, "3 jours", "29 déc. 2026", "1er janv., 18:20", [["12 nov. 2026", "Arnaque", "24 heures", "Terminé"]], { etat: "Conteste", texte: "Ce sont cinq amis de mon ex. Ils m’ont tous signalé la même semaine, après notre dispute. Je joins leur discussion de groupe où ils se mettent d’accord.", recu: "aujourd’hui à 18:31", photos: 2, dits: [["Il m’écrit sans arrêt depuis que je l’ai quitté.", 1], ["Insultes tous les soirs.", 2], ["Il menace de venir chez moi.", 0]] }),
+  P("@ines.b", "Arnaque", 5, "24 heures", "29 déc. 2026", "30 déc., 11:40", [], { etat: "Conteste", texte: "Je vends des vêtements d’occasion. Les colis ont eu du retard à cause de la grève, tout est arrivé depuis.", recu: "aujourd’hui à 14:02", photos: 5, dits: [["Payé il y a dix jours, rien reçu.", 1]] }),
+  P("@promo_max", "Arnaque", 9, "7 jours", "28 déc. 2026", "4 janv., 08:15", [["2 déc. 2026", "Arnaque", "7 jours", "Terminé"], ["20 oct. 2026", "Arnaque", "3 jours", "Terminé"], ["11 oct. 2026", "Autre", "24 heures", "Terminé"]], { etat: "À décider", dits: [["Faux concours, il demande un code.", 3], ["Il se fait passer pour une marque.", 1]] }),
+  P("@zed_92", "Arnaque", 5, "24 heures", "29 déc. 2026", "30 déc., 09:05"), P("@k_dubois", "Contenu sexuel non voulu", 7, "3 jours", "28 déc. 2026", "31 déc., 21:30", [["3 déc. 2026", "Contenu sexuel non voulu", "24 heures", "Terminé"]]),
+  P("@leo.rx", "Se fait passer pour quelqu’un", 5, "24 heures", "29 déc. 2026", "30 déc., 16:12"), P("@sam_t", "Harcèlement ou menaces", 6, "24 heures", "29 déc. 2026", "30 déc., 19:48", [["8 nov. 2026", "Autre", "24 heures", "Levé par toi"]]),
+  P("@vente_pro", "Arnaque", 8, "7 jours", "27 déc. 2026", "3 janv., 10:00", [["9 déc. 2026", "Arnaque", "3 jours", "Terminé"], ["1er déc. 2026", "Arnaque", "24 heures", "Terminé"]]),
+  P("B-4F2K-9QXM", "Arnaque", 0, "Banni", "24 déc. 2026", "Définitif", [], { etat: "Banni" }),
 ];
-const FILTRES = ["Tous", "Contestent", "À décider", "Limités", "Bannis"], CLE = { Contestent: "Conteste", "À décider": "À décider", Limités: "Limité", Bannis: "Banni" };
+const FILTRES = ["Tous", "Contestent", "À décider", "En cours", "Bannis"], CLE = { Contestent: "Conteste", "À décider": "À décider", "En cours": "En cours", Bannis: "Banni" };
 let filtre = "Tous"; const $ = (id) => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; };
 const bouton = (t, c, f) => { const b = el("button", t, c); b.type = "button"; b.onclick = f; return b; };
 const voulus = (f) => GENS.filter((g) => f === "Tous" || g.etat === CLE[f]);
-const fini = (g, dit, reste) => { if (reste) g.etat = "Limité", delete g.texte; else GENS.splice(GENS.indexOf(g), 1); dessine(); $("resultat").textContent = dit; };
+const fini = (g, dit, reste) => { if (reste) { g.etat = "En cours"; delete g.texte; } else GENS.splice(GENS.indexOf(g), 1); dessine(); $("resultat").textContent = dit; };
+const SENS = { "En cours": "Rien à faire : ce blocage finit seul, puis quitte la liste.", Conteste: "Cette personne conteste son blocage. À toi de trancher.", "À décider": "Déjà bloqué 3 fois. À toi de choisir la suite.", Banni: "Son compte est fermé et son téléphone ne peut pas en recréer un." };
+const vignettes = (n) => { const d = el("div", "", "photos"); for (let i = 1; i <= n; i++) d.append(bouton(`Photo ${i}`, "", () => {})); return d; };
 function detail(g) {
-  const d = el("div", "", "plus"), b = el("div", "", "boutons"), banni = g.etat === "Banni";
-  if (!banni) d.append(el("p", g.passe.length ? "Limites passées" : "Jamais limité avant.", "note")); g.passe.forEach((p) => d.append(el("p", p)));
-  if (g.texte) {
-    const ph = el("div", "", "photos"), t = el("textarea"); t.rows = 2; t.maxLength = 500; t.placeholder = "Ta réponse (facultative)"; t.setAttribute("aria-label", "Ta réponse, facultative");
-    for (let i = 1; i <= g.photos; i++) ph.append(bouton(`Photo ${i}`, "", () => {})); d.append(el("p", `Son explication, reçue ${g.recu}`, "note"), el("p", g.texte, "dit"), ph, t);
-  }
-  if (banni) b.append(bouton("Lever le bannissement", "discret", () => fini(g, `Bannissement levé pour ${g.nom}.`)));
-  else {
-    b.append(bouton("Lever la limite", g.texte ? "agir" : "discret", () => fini(g, `Limite levée. ${g.nom} reçoit « Ta limite est levée ».`)));
-    if (g.texte) b.append(bouton("Garder la limite", "discret", () => fini(g, `Limite gardée. ${g.nom} reçoit « Ta limite est gardée ».`, true)));
-    if (g.etat === "À décider") b.append(bouton("Garder 30 jours", "discret", () => fini(g, `Limite gardée pour ${g.nom}.`, true)), bouton("Bannir", "detruire", () => { g.etat = "Banni"; dessine(); $("resultat").textContent = `${g.nom} est banni.`; }));
-  }
+  const d = el("div", "", "plus"), b = el("div", "", "boutons"), t = el("table", "", "tableau histo"), tb = el("tbody"), ligne = (l, c) => { const r = el("tr", "", c); l.forEach((x) => r.append(el("td", x))); return r; };
+  d.append(el("p", SENS[g.etat], "sens")); t.append(el("thead")); t.firstChild.append(ligne(["Date", "Motif", "Durée", "État"])); t.append(tb);
+  tb.append(ligne([g.debut, g.motif, g.duree, g.etat === "Banni" ? "" : "En cours"], "ici")); g.passe.forEach((p) => { const r = ligne(p); if (p[1] === g.motif) r.children[1].append(el("span", "même motif", "badge attention")); tb.append(r); }); d.append(t);
+  if (g.dits) { d.append(el("p", "Ce qu’on lui reproche", "note")); g.dits.forEach(([x, n]) => { const l = el("div", "", "reproche"); l.append(el("p", `« ${x} »`)); if (n) l.append(vignettes(n)); d.append(l); }); }
+  let rep; if (g.texte) { rep = el("textarea"); rep.rows = 2; rep.maxLength = 500; rep.placeholder = "Ta réponse (facultative)"; rep.setAttribute("aria-label", "Ta réponse, facultative"); d.append(el("p", `Son explication, reçue ${g.recu}`, "note"), el("p", g.texte, "dit"), vignettes(g.photos), rep); }
+  const leve = () => fini(g, `Blocage levé. ${g.nom} reçoit « Ton blocage est levé ».`), garde = () => fini(g, `Blocage gardé. ${g.nom} reçoit « Ton blocage reste actif jusqu’au ${g.fin} ».`, true);
+  const bannir = () => { b.replaceChildren(el("p", `Bannir ${g.nom} et son téléphone ? Son compte sera effacé dans 7 jours.`), bouton("Oui, bannir", "detruire", () => { g.etat = "Banni"; g.fin = "Définitif"; dessine(); $("resultat").textContent = `${g.nom} est banni.`; }), bouton("Annuler", "discret", dessine)); };
+  if (g.etat === "Banni") b.append(bouton("Lever le bannissement", "discret", () => fini(g, `Bannissement levé pour ${g.nom}, téléphone compris.`)));
+  else { b.append(bouton("Lever le blocage", g.texte ? "agir" : "discret", leve)); if (g.etat !== "En cours") b.append(bouton(g.texte ? "Garder le blocage" : "Garder 7 jours", "discret", garde)); b.append(bouton("Bannir", g.etat === "À décider" ? "detruire" : "discret", bannir)); }
   d.append(b); return d;
 }
 function dessine() {
@@ -92,7 +95,7 @@ function dessine() {
   const q = $("cherche").value.trim().toLowerCase(), l = voulus(filtre).filter((g) => g.nom.toLowerCase().includes(q)), n = GENS.filter((g) => ["Conteste", "À décider"].includes(g.etat)).length; $("n").textContent = n; $("n").hidden = !n;
   $("rangs").replaceChildren(...l.map((g) => {
     const d = el("details"), r = el("summary", "", "rang"), n = g.passe.length; d.name = "compte";
-    r.append(el("span", g.nom, "nom qui"), el("span", g.motif, "gris motif"), el("span", g.gens ? `${g.gens} personnes` : "", "gris gens"), el("span", n ? `Déjà ${n} fois` : g.etat === "Banni" ? "" : "Première fois", n ? "deja" : "gris jamais"), el("span", g.fin, "gris fin"), el("span", g.etat, `badge ${{ Conteste: "attention", "À décider": "grave", Banni: "grave" }[g.etat] || ""}`));
+    r.append(el("span", g.nom, "nom qui"), el("span", g.motif, "gris motif"), el("span", g.gens ? `${g.gens} personnes` : "", "gris gens"), el("span", n ? `Déjà bloqué ${n} fois` : g.etat === "Banni" ? "" : "Première fois", n ? "deja" : "gris jamais"), el("span", g.fin, "gris fin"), el("span", g.etat, `badge ${{ Conteste: "attention", "À décider": "grave", Banni: "grave" }[g.etat] || ""}`));
     d.append(r, detail(g)); return d;
   })); if (!l.length) $("rangs").append(el("p", "Personne ici.", "note"));
 }

@@ -28,7 +28,7 @@ const peinsCouleurs = (el, t) => {
   s("--bu1", m1); s("--bu2", m2); s("--smoi", mt); s("--rec", r1); s("--rec2", r2); s("--rect", rt);
   s("--bt1", b1); s("--bt2", b2); s("--sbt", b3); s("--bta", a); s("--btsur", a && surCouleur(a)); s("--plein", bt && `linear-gradient(155deg,${b1},${b2})`); s("--surp", b3);
   const fondCo = melange(sousLu, "#000000", .25), premiere = lu ? lu.c : cocheAuto(sousLu), deux = lisible(premiere, fondCo, lu ? 3 : 4.5);
-  s("--lub", deux); s("--lub3", melange(deux, "#ffffff", .48)); s("--lu", lu && lisible(lu.c, page, 3));
+  s("--lub", deux); s("--lub3", lu ? eclaire(deux, .13) : "#8cff66"); s("--lu", lu && lisible(lu.c, page, 3));
   el.classList.toggle("mesbt", !!bt);
 };
 
