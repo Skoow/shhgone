@@ -58,8 +58,7 @@ fn requetes_avec_session_seulement_pour_entree_keypackages_et_jetons() {
         jour_cle: 20_812,
         cert_cle: &[3; 64],
         s_boite: &[4; 32],
-        niveau: Niveau::Code,
-        code: Some("0420"),
+        niveau: Niveau::Trouvable,
     };
     let r = annuaire::ecrire_entree(&e);
     assert!((r.methode, r.route.as_str(), r.session) == (Methode::Put, "directory/entry", true));
@@ -68,19 +67,12 @@ fn requetes_avec_session_seulement_pour_entree_keypackages_et_jetons() {
         json_de(&r),
         json!({
             "pseudo": "alice", "ik": b(1, 32), "cle_demandes": b(2, 5), "jour_cle": 20_812,
-            "cert_cle": b(3, 64), "s_boite": b(4, 32), "niveau": "code", "code": "0420",
+            "cert_cle": b(3, 64), "s_boite": b(4, 32), "niveau": "trouvable",
         })
     );
-    let sans_code = Ecriture {
-        niveau: Niveau::Trouvable,
-        code: None,
-        ..e
-    };
-    let j = json_de(&annuaire::ecrire_entree(&sans_code));
-    assert_eq!((j.get("code"), &j["niveau"]), (None, &json!("trouvable")));
     let introuvable = Ecriture {
         niveau: Niveau::Introuvable,
-        ..sans_code
+        ..e
     };
     assert_eq!(
         json_de(&annuaire::ecrire_entree(&introuvable))["niveau"],
@@ -124,16 +116,11 @@ fn requetes_sans_session() {
     sans_session(&r, Methode::Post, "directory/window");
     assert_eq!(json_de(&r), json!({ "jeton": b(11, 6) }));
 
-    let r = annuaire::rechercher("bob", None, &fenetre);
+    let r = annuaire::rechercher("bob", &fenetre);
     sans_session(&r, Methode::Post, "directory/search");
     assert_eq!(
         json_de(&r),
         json!({ "pseudo": "bob", "fenetre": b(10, 16) })
-    );
-    let r = annuaire::rechercher("bob", Some("1234"), &fenetre);
-    assert_eq!(
-        json_de(&r),
-        json!({ "pseudo": "bob", "fenetre": b(10, 16), "code": "1234" })
     );
 
     let r = annuaire::suggerer("bob", &fenetre);

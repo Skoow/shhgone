@@ -13,7 +13,7 @@
 //!
 //! Part 2 : **inscription à l'annuaire** ([`Evenement::Inscrire`]), dans cet ordre :
 //! 1. identité, boîte de demandes et secret du QR tirés s'ils manquent, écrits au coffre avec le
-//!    niveau et le code, avant toute requête ;
+//!    niveau, avant toute requête ;
 //! 2. trousseau des clés de demandes tourné au jour de l'appareil (neuf s'il manque), gardé au
 //!    coffre **avant** la publication de la clé neuve ;
 //! 3. entrée écrite (`PUT /entry`), relue et vérifiée avec la clé de l'annuaire : même `ik`, même
@@ -83,8 +83,6 @@ pub enum Erreur {
     Conversations(conversations::Erreur),
     /// Une inscription est déjà en cours.
     EnCours,
-    /// Code d'un compte « avec code » : 4 chiffres exactement ; aucun code pour les autres niveaux.
-    CodeInvalide,
     /// Jeton refusé par la bibliothèque (clé, demande ou signature aveugle fausse).
     Jeton,
     /// `ik` ou boîte rendue par le serveur autre que celle du QR.
@@ -132,13 +130,9 @@ pub struct Resultat {
 
 /// Écriture du coffre privé, rejouée telle quelle sur le coffre du serveur après un conflit.
 enum Ecriture {
-    /// `identite`, `boite` et `qr` posés s'ils manquent encore ; niveau et code remplacés (`code`
+    /// `identite`, `boite` et `qr` posés s'ils manquent encore ; niveau remplacé (`code`
     /// absent : retiré).
-    Inscription {
-        neuf: Option<Neuf>,
-        niveau: Niveau,
-        code: Option<String>,
-    },
+    Inscription { neuf: Option<Neuf>, niveau: Niveau },
     /// Trousseau `apres`, seulement si celui du coffre est encore `avant` ; sinon refusée.
     Trousseau {
         avant: Option<Secret>,
@@ -288,14 +282,13 @@ impl Ecriture {
             return false;
         };
         match self {
-            Ecriture::Inscription { neuf, niveau, code } => {
+            Ecriture::Inscription { neuf, niveau } => {
                 if let Some(n) = neuf {
                     j.identite.get_or_insert_with(|| n.identite.clone());
                     j.boite.get_or_insert_with(|| n.boite.clone());
                     j.qr.get_or_insert_with(|| n.qr.clone());
                 }
                 j.niveau = Some(*niveau);
-                j.code = code.clone();
             }
             Ecriture::Trousseau { avant, apres } => {
                 if j.demandes != *avant {
@@ -439,21 +432,13 @@ pub struct Ouverture {
 }
 
 pub enum Evenement {
-    /// Entrée d'annuaire du compte (`code` à 4 chiffres pour [`Niveau::Code`]), identité créée si
+    /// Entrée d'annuaire du compte, identité créée si
     /// elle manque, conversations ouvertes : voir l'en-tête du module. Le coffre privé est lu
     /// d'abord s'il ne l'a pas encore été.
-    Inscrire {
-        demande: u64,
-        niveau: Niveau,
-        code: Option<String>,
-    },
-    /// Recherche par pseudo exact ; `code` envoyé seulement s'il a été saisi. Fin :
+    Inscrire { demande: u64, niveau: Niveau },
+    /// Recherche par pseudo exact. Fin :
     /// [`Action::Trouve`] (`None` : personne).
-    Chercher {
-        demande: u64,
-        pseudo: String,
-        code: Option<String>,
-    },
+    Chercher { demande: u64, pseudo: String },
     /// Suggestions (comptes « trouvables ») 300 ms après la dernière frappe, à partir de 3
     /// caractères. Fin : [`Action::Suggestions`].
     Suggerer { demande: u64, debut: String },
@@ -536,7 +521,6 @@ pub enum Evenement {
         nom: String,
         jours: u8,
         niveau: Niveau,
-        code: Option<String>,
     },
     /// Identité ajoutée du coffre, avec ce que l'appareil garde d'elle. Fin : [`Action::Identite`] ;
     /// [`Erreur::Finie`] : jetable arrivée à sa fin, elle part ([`Action::Depart`]).
@@ -688,7 +672,6 @@ pub enum Action {
 enum Tache {
     Chercher {
         pseudo: String,
-        code: Option<String>,
     },
     /// Début de pseudo, en minuscules.
     Suggerer(String),
@@ -700,9 +683,15 @@ enum Tache {
     /// Jeton `demande` attendu par les conversations (création d'une boîte).
     Jeton,
     /// KeyPackage du compte d'une fiche, pris par sa boîte ; même `ik` exigée.
-    Kp { ik: Ik, boite: [u8; 16] },
+    Kp {
+        ik: Ik,
+        boite: [u8; 16],
+    },
     /// Demande scellée déposée dans la boîte de demandes.
-    Depot { boite: [u8; 16], demande: Vec<u8> },
+    Depot {
+        boite: [u8; 16],
+        demande: Vec<u8>,
+    },
 }
 
 impl Tache {
@@ -803,7 +792,6 @@ enum Puis {
 struct Inscription {
     demande: u64,
     niveau: Niveau,
-    code: Option<String>,
     /// Jour de l'appareil (jours depuis 1970, UTC) : âge des clés de demandes.
     auj: u32,
     etape: Etape,
@@ -970,11 +958,9 @@ impl Contacts {
                 nom,
                 jours,
                 niveau,
-                code,
             } => {
                 let jeu = Jeu {
                     niveau: Some(niveau),
-                    code,
                     ..Jeu::default()
                 };
                 if let Err(e) = self.creer_identite(cx, demande, pseudo, nom, jours, jeu, out) {
@@ -1491,10 +1477,10 @@ impl Contacts {
             Some(a) => a
                 .jeu
                 .niveau
-                .map(|n| (n, a.jeu.code.clone(), a.pseudo.clone()))
+                .map(|n| (n, a.pseudo.clone()))
                 .ok_or(Erreur::IdentiteAbsente),
         };
-        let (niveau, code, pseudo) = match suite {
+        let (niveau, pseudo) = match suite {
             Ok(x) => x,
             Err(e) => {
                 if e == Erreur::Finie && !self.en_depart(id) {
@@ -1513,7 +1499,7 @@ impl Contacts {
             self.ajoutees.len() - 1
         });
         self.avec(i, out, |moi, commun, out| {
-            moi.inscrire(commun, cx, demande, niveau, code, out)
+            moi.inscrire(commun, cx, demande, niveau, out)
         });
     }
 
@@ -1712,23 +1698,16 @@ impl Identite {
 
     fn donner(&mut self, commun: &mut Commun, cx: &Cx, e: Evenement, out: &mut Vec<Action>) {
         match e {
-            Evenement::Inscrire {
-                demande,
-                niveau,
-                code,
-            } => self.inscrire(commun, cx, demande, niveau, code, out),
-            Evenement::Chercher {
-                demande,
-                pseudo,
-                code,
-            } => {
-                let code = code.filter(|c| !c.is_empty());
+            Evenement::Inscrire { demande, niveau } => {
+                self.inscrire(commun, cx, demande, niveau, out)
+            }
+            Evenement::Chercher { demande, pseudo } => {
                 // Le nom tel que l'annuaire l'écrit : `autre_ik` le compare à celui des contacts.
                 let Ok(pseudo) = pseudo_valide(&sans_accents(pseudo.trim())) else {
                     let resultat = Ok(None);
                     return out.push(Action::Trouve { demande, resultat });
                 };
-                self.file(commun, cx, demande, Tache::Chercher { pseudo, code }, out);
+                self.file(commun, cx, demande, Tache::Chercher { pseudo }, out);
             }
             Evenement::Suggerer { demande, debut } => self.suggerer(cx, demande, &debut, out),
             Evenement::ChercherQr { demande, texte } => match lire_invitation_qr(&texte) {
@@ -2090,18 +2069,11 @@ impl Identite {
         cx: &Cx,
         demande: u64,
         niveau: Niveau,
-        code: Option<String>,
         out: &mut Vec<Action>,
     ) {
-        let quatre = |c: &String| c.len() == 4 && c.bytes().all(|b| b.is_ascii_digit());
-        let code_valide = match niveau {
-            Niveau::Code => code.as_ref().is_some_and(quatre),
-            _ => code.is_none(),
-        };
         let refus = match () {
             () if self.ferme => Some(Erreur::Ferme),
             () if self.inscription.is_some() || self.envoi.is_some() => Some(Erreur::EnCours),
-            () if !code_valide => Some(Erreur::CodeInvalide),
             () => None,
         };
         if let Some(e) = refus {
@@ -2114,7 +2086,6 @@ impl Identite {
         self.inscription = Some(Inscription {
             demande,
             niveau,
-            code,
             auj,
             etape: Etape::Appareil,
             puis: Puis::Trousseau,
@@ -2127,14 +2098,14 @@ impl Identite {
         self.attendre_coffre(commun.relire(out), Puis::Debut);
     }
 
-    /// Identité, boîte et secret du QR tirés s'ils manquent, écrits avec le niveau et le code.
+    /// Identité, boîte et secret du QR tirés s'ils manquent, écrits avec le niveau.
     fn debut(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) -> Result<(), Erreur> {
         let (Some(i), Some(c)) = (&self.inscription, commun.jeu(self.soi)) else {
             return Ok(());
         };
-        let (niveau, code) = (i.niveau, i.code.clone());
+        let niveau = i.niveau;
         let complet = c.identite.is_some() && c.boite.is_some() && c.qr.is_some();
-        if complet && c.niveau == Some(niveau) && c.code == code {
+        if complet && c.niveau == Some(niveau) {
             return self.trousseau(commun, cx, out);
         }
         let neuf = || -> Result<Neuf, Error> {
@@ -2148,7 +2119,7 @@ impl Identite {
             })
         };
         let neuf = (!complet).then(neuf).transpose().map_err(Erreur::Moteur)?;
-        let quoi = Ecriture::Inscription { neuf, niveau, code };
+        let quoi = Ecriture::Inscription { neuf, niveau };
         self.attendre_coffre(commun.ecrire(self.soi, quoi, out), Puis::Trousseau);
         Ok(())
     }
@@ -2244,7 +2215,6 @@ impl Identite {
             cert_cle: &k.cert,
             s_boite,
             niveau: i.niveau,
-            code: i.code.as_deref(),
         };
         let ajoutee = self.soi.and_then(|id| commun.prive()?.ajoutee(id));
         let quoi = match ajoutee {
@@ -2603,9 +2573,7 @@ impl Identite {
             && let (Some(f), Some(r)) = (self.fenetre, &self.recherche)
         {
             let quoi = match &r.tache {
-                Tache::Chercher { pseudo, code } => {
-                    annuaire::rechercher(pseudo, code.as_deref(), &f)
-                }
+                Tache::Chercher { pseudo } => annuaire::rechercher(pseudo, &f),
                 Tache::Suggerer(debut) => annuaire::suggerer(debut, &f),
                 _ => return,
             };
@@ -2732,7 +2700,7 @@ impl Identite {
                 };
                 let fiche = |kp| annuaire::lire_fiche(r, kp).map_err(Erreur::Annuaire);
                 let issue = match &x.tache {
-                    Tache::Chercher { pseudo, .. } => {
+                    Tache::Chercher { pseudo } => {
                         Issue::Trouve(fiche(false)?.map(|fiche| Resultat {
                             fiche,
                             pseudo: Some(pseudo.clone()),
@@ -2914,21 +2882,20 @@ impl Identite {
         self.inscription = Some(Inscription {
             demande,
             niveau,
-            code: None,
             auj,
             etape: Etape::Appareil,
             puis: Puis::Envoi,
             neuve: None,
             pour_envoi: true,
         });
-        // Coffre relu d'abord : un autre appareil a pu changer niveau, code, entrée ou
+        // Coffre relu d'abord : un autre appareil a pu changer niveau, entrée ou
         // conversations depuis.
         self.attendre_coffre(commun.relire(out), Puis::Envoi);
         Ok(())
     }
 
     /// Coffre relu. Entrée à joindre : celle du coffre si elle se lit et date au moins du jour du
-    /// serveur, sinon réécrite avec le niveau et le code du coffre (une entrée vieillie au dépôt
+    /// serveur, sinon réécrite avec le niveau du coffre (une entrée vieillie au dépôt
     /// serait jugée « non vérifié »).
     fn entree_du_jour(
         &mut self,
@@ -2956,14 +2923,13 @@ impl Identite {
             _ => false,
         };
         let niveau = j.niveau.ok_or(Erreur::IdentiteAbsente)?;
-        let code = j.code.clone();
         if lisible {
             self.inscription = None;
             self.prendre_kp(commun, cx, out);
             return Ok(());
         }
         if let Some(i) = &mut self.inscription {
-            (i.niveau, i.code) = (niveau, code);
+            i.niveau = niveau;
         }
         self.trousseau(commun, cx, out)
     }

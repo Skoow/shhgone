@@ -48,7 +48,7 @@ func demande() []byte {
 // boite : compte inscrit (entrée, un KeyPackage) ; rend son s_boite.
 func (b *banc) boite(t testing.TB, p string) [32]byte {
 	t.Helper()
-	_, e, _ := b.inscrit(t, p, Introuvable, "", 1)
+	_, e, _ := b.inscrit(t, p, Introuvable, 1)
 	return e.SBoite
 }
 
@@ -317,7 +317,7 @@ func TestPurge30Jours(t *testing.T) {
 // Les dépôts suivent la boîte du compte (nouvelle boîte) et partent avec son entrée.
 func TestServeurNeLitPasLeContenu(t *testing.T) {
 	b := nouveauBanc(t)
-	h, e, _ := b.inscrit(t, "lea", Trouvable, "", 1)
+	h, e, _ := b.inscrit(t, "lea", Trouvable, 1)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
 	d := demande()
 	if err := b.a.Deposer(Boite(e.SBoite), d, j); err != nil {

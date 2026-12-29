@@ -10,7 +10,7 @@ import (
 
 // creation : corps de création d'une identité ajoutée de pseudo p.
 func creation(p string, duree int, jeton string) (map[string]any, ed25519.PublicKey) {
-	c, ik := corpsEntree(p, "trouvable", nil)
+	c, ik := corpsEntree(p, "trouvable")
 	return map[string]any{"ecriture": c, "duree": duree, "jeton": jeton}, ik
 }
 
@@ -19,7 +19,7 @@ func creation(p string, duree int, jeton string) (map[string]any, ed25519.Public
 func TestIdentitesRoutes(t *testing.T) {
 	e, a := newEnvAnnuaire(t)
 	lea, bob := e.inscrire(t, remoteA, "lea").session, e.inscrire(t, remoteA, "bob").session
-	e.publier(t, lea, "lea", "trouvable", nil)
+	e.publier(t, lea, "lea", "trouvable")
 	faire := func(methode, chemin string, corps any, code int, rep string) map[string]any {
 		t.Helper()
 		w := e.do(req{method: methode, path: "/api/identities" + chemin, body: mustJSON(corps)})
@@ -59,7 +59,7 @@ func TestIdentitesRoutes(t *testing.T) {
 	if d := faire("PUT", "", map[string]any{"ecriture": velo}, 200, ""); len(d) != 1 || trouve("velo") {
 		t.Fatal("réécriture :", d)
 	}
-	autre, _ := corpsEntree("velo", "trouvable", nil)
+	autre, _ := corpsEntree("velo", "trouvable")
 	autre["s_boite"] = velo["s_boite"]
 	faire("PUT", "", map[string]any{"ecriture": autre}, 400, badRequest) // autre ik
 
@@ -101,7 +101,7 @@ func TestIdentitesSansSession(t *testing.T) {
 	s := e.inscrire(t, remoteA, "lea").session
 	j := e.jetonsAnnuaire(t, s, "demande", 1)[0]
 	c, _ := creation("velo", 1, j)
-	p, _ := corpsEntree("velo", "trouvable", nil)
+	p, _ := corpsEntree("velo", "trouvable")
 	sb := enc.EncodeToString(rnd(32))
 	for i, r := range []req{
 		{method: "POST", path: "/api/identities", body: mustJSON(c)},

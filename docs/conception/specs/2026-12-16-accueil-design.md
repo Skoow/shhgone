@@ -84,8 +84,8 @@ Logo · « Comparer » · « Vérifier » · « Envoyer un fichier » (masqué s
 - Liste : « **Par pseudo**, si vous le voulez bien. / **Par QR code**, en face à face. / **Par lien**, que vous
   donnez vous-même. »
 - « Un inconnu ne peut envoyer qu'une demande : rien d'autre avant votre accord. » + « i » : « La demande porte
-  un mot de 200 caractères au plus, sans lien ni image. Me trouver : par mon pseudo (par défaut), par pseudo et
-  code à 4 chiffres, ou introuvable. Une personne bloquée n'est pas prévenue et ne peut plus rien demander. »
+  un mot de 200 caractères au plus, sans lien ni image. Me trouver : par mon pseudo (par défaut)
+  ou introuvable. Une personne bloquée n'est pas prévenue et ne peut plus rien demander. »
 - Scène : feuille « Demande de contact », `mathis_r` : « Salut, c'est Mathis, du club d'escalade. On cale la
   sortie de samedi ? », Accepter / Refuser / Bloquer.
 

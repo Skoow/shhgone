@@ -10,22 +10,21 @@ import (
 // Fenêtre de recherche (lot de corrections du 16 décembre, décision 15) : un jeton de recherche
 // ouvre pour FenetreRecherche un identifiant tiré au hasard, gardé en mémoire seulement (ni
 // compte, ni adresse), qui porte au plus SuggestionsParFenetre suggestions et
-// RecherchesParFenetre recherches, dont CodesParFenetre avec un code : une recherche complète
+// RecherchesParFenetre recherches : une recherche complète
 // (frappe, suggestions, pseudo exact) coûte un jeton. Fenêtre échue, épuisée ou inconnue :
 // ErrFenetre, l'appareil en ouvre une autre.
 const (
 	FenetreRecherche      = 2 * time.Minute
 	SuggestionsParFenetre = 60
 	RecherchesParFenetre  = 10
-	CodesParFenetre       = 3
 )
 
 // ErrFenetre : fenêtre échue, épuisée ou inconnue.
 var ErrFenetre = errors.New("fenetre")
 
 type fenetre struct {
-	fin                            time.Time
-	suggestions, recherches, codes int
+	fin                     time.Time
+	suggestions, recherches int
 }
 
 type fenetres struct {

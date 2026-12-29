@@ -102,8 +102,7 @@ fn plein() -> Prive {
             boite: Some(Zeroizing::new([0xcd; 32])),
             qr: Some(Zeroizing::new([0xef; 16])),
             entree: Some([&unhex("0643686c6fc3a9")[..], &[0x11; 100]].concat()),
-            niveau: Some(Niveau::Code),
-            code: Some("0427".into()),
+            niveau: Some(Niveau::Trouvable),
             ..Jeu::default()
         },
         ..Prive::default()
@@ -129,7 +128,6 @@ fn cles(json: &[u8]) -> Vec<String> {
         "qr",
         "entree",
         "niveau",
-        "code",
         "conversations",
         "appareil",
         "demandes",
@@ -495,7 +493,7 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
         cles(&j),
         [
             "v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses",
-            "bloques", "boite", "qr", "entree", "niveau", "code"
+            "bloques", "boite", "qr", "entree", "niveau"
         ]
     );
     let attendu = json!({
@@ -510,8 +508,7 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
         "boite": "cd".repeat(32),
         "qr": "ef".repeat(16),
         "entree": format!("0643686c6fc3a9{}", "11".repeat(100)),
-        "niveau": "code",
-        "code": "0427",
+        "niveau": "trouvable",
     });
     assert_eq!(serde_json::from_slice::<Value>(&j).unwrap(), attendu);
     // Forme du site : ni espace ni retour à la ligne, contact dans l'ordre ik, pseudo, verifie, depuis.
@@ -541,15 +538,12 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
         (relu.premiere.refuses, relu.bloques),
         (vec![ik(3)], vec![ik(4), ik(5)])
     );
-    assert_eq!(
-        (relu.premiere.niveau, relu.premiere.code.as_deref()),
-        (Some(Niveau::Code), Some("0427"))
-    );
+    assert_eq!(relu.premiere.niveau, Some(Niveau::Trouvable));
     assert_eq!(relu.premiere.identite.map(|x| *x), Some([0xab; 32]));
     assert_eq!(relu.premiere.boite.map(|x| *x), Some([0xcd; 32]));
     assert_eq!(relu.premiere.qr.map(|x| *x), Some([0xef; 16]));
     assert_eq!(relu.premiere.entree, p.premiere.entree);
-    for n in [Niveau::Trouvable, Niveau::Code, Niveau::Introuvable] {
+    for n in [Niveau::Trouvable, Niveau::Introuvable] {
         let p = jeu(Jeu {
             niveau: Some(n),
             ..Jeu::default()
@@ -564,7 +558,7 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
     }
     // Chaque champ absent : non écrit.
     for k in [
-        "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau", "code",
+        "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau",
     ] {
         let mut sans = plein();
         match k {
@@ -575,8 +569,7 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
             "boite" => sans.premiere.boite = None,
             "qr" => sans.premiere.qr = None,
             "entree" => sans.premiere.entree = None,
-            "niveau" => sans.premiere.niveau = None,
-            _ => sans.premiere.code = None,
+            _ => sans.premiere.niveau = None,
         }
         let j = sans.en_json().unwrap();
         assert!(!cles(&j).contains(&k.to_owned()), "{k}");
@@ -630,7 +623,7 @@ fn prive_trousseau_conversations_et_identite_d_appareil_apres_les_autres_champs_
         ..plein()
     };
     let j = p.en_json().unwrap();
-    assert_eq!(cles(&j)[14..], ["conversations", "appareil", "demandes"]);
+    assert_eq!(cles(&j)[13..], ["conversations", "appareil", "demandes"]);
     let o: Value = serde_json::from_slice(&j).unwrap();
     assert_eq!(
         o["conversations"][0],
@@ -682,9 +675,7 @@ fn prive_lecture_stricte_hex_de_la_bonne_taille_ik_unique_champs_types() {
         json!({ "demandes": format!("0101{}", "AB".repeat(40)) }),
         json!({ "demandes": format!("0101{}", "ab".repeat(40 * 256)) }),
         json!({ "demandes": 1 }),
-        json!({ "code": "12a4" }),
-        json!({ "code": "12345" }),
-        json!({ "code": 1234 }),
+        json!({ "niveau": "code" }),
         json!({ "contacts": {} }),
         json!({ "contacts": [c.clone(), c.clone()] }),
         c_avec("ik", json!("12")),
@@ -752,12 +743,6 @@ fn prive_ecriture_refusee_doublon_taille_forme() {
         conversations: vec![conv(), conv()],
         ..Jeu::default()
     }));
-    for code in ["1", "12a4", "12345"] {
-        invalide(jeu(Jeu {
-            code: Some(code.into()),
-            ..Jeu::default()
-        }));
-    }
     for n in [0, 101, 166] {
         invalide(jeu(Jeu {
             entree: Some(vec![1; n]),
@@ -859,7 +844,7 @@ fn coffre_prive_v1() -> Value {
         concat!(
             r#","identite":"{}","contacts":[{},{{"ik":"{}","pseudo":"Zoé \"Z\"","verifie":false,"depuis":0}}]"#,
             r#","refuses":["{}"],"bloques":["{}","{}"],"boite":"{}","qr":"{}","entree":"0643686c6fc3a9{}""#,
-            r#","niveau":"code","code":"0427","conversations":[{{"ik":"{}","s_conv":"{}"}}]"#,
+            r#","niveau":"trouvable","conversations":[{{"ik":"{}","s_conv":"{}"}}]"#,
             r#","appareil":"{}","demandes":"0102{}","bloque_par":["{}","{}"]"#,
             r#","bloques_infos":[{{"ik":"{}","pseudo":"max","nom":"Max \"M\" é","depuis":20812}}"#,
             r#",{{"ik":"{}","pseudo":"","nom":"","depuis":0}}]"#
@@ -892,7 +877,7 @@ fn coffre_prive_v1() -> Value {
         format!(
             concat!(
                 r#""identite":"{}","contacts":[{}],"refuses":["{}"],"boite":"{}","qr":"{}","entree":"0643686c6fc3a9{}""#,
-                r#","niveau":"code","code":"0427","conversations":[{{"ik":"{}","s_conv":"{}"}}],"appareil":"{}","demandes":"0102{}""#
+                r#","niveau":"trouvable","conversations":[{{"ik":"{}","s_conv":"{}"}}],"appareil":"{}","demandes":"0102{}""#
             ),
             k(n),
             contact,
@@ -958,7 +943,7 @@ fn coffre_prive_v1() -> Value {
             Some(vide),
         ),
         cas(
-            "niveau_introuvable_sans_code",
+            "niveau_introuvable",
             format!(r#"{{{racine},"niveau":"introuvable"}}"#),
             None,
         ),
@@ -994,7 +979,7 @@ fn coffre_prive_v1() -> Value {
             format!(r#""entree":"{}""#, "11".repeat(101)),
         ),
         refus("niveau_inconnu", r#""niveau":"autre""#.into()),
-        refus("code_5_chiffres", r#""code":"12345""#.into()),
+        refus("niveau_code_retire", r#""niveau":"code""#.into()),
         refus(
             "contact_en_double",
             format!(r#""contacts":[{contact},{contact}]"#),

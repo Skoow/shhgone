@@ -87,13 +87,11 @@ func (a annuaireAPI) cle(w http.ResponseWriter, _ *http.Request) {
 	}{b64.EncodeToString(c[:])})
 }
 
-// niveau : « trouvable », « code » ou « introuvable » (0 : inconnu).
+// niveau : « trouvable » ou « introuvable » (0 : inconnu).
 func niveau(s string) annuaire.Niveau {
 	switch s {
 	case "trouvable":
 		return annuaire.Trouvable
-	case "code":
-		return annuaire.AvecCode
 	case "introuvable":
 		return annuaire.Introuvable
 	}
@@ -102,14 +100,13 @@ func niveau(s string) annuaire.Niveau {
 
 // corpsEcriture : une entrée d'annuaire à écrire.
 type corpsEcriture struct {
-	Pseudo      string  `json:"pseudo"`
-	IK          string  `json:"ik"`
-	CleDemandes string  `json:"cle_demandes"`
-	JourCle     uint32  `json:"jour_cle"`
-	CertCle     string  `json:"cert_cle"`
-	SBoite      string  `json:"s_boite"`
-	Niveau      string  `json:"niveau"`
-	Code        *string `json:"code"`
+	Pseudo      string `json:"pseudo"`
+	IK          string `json:"ik"`
+	CleDemandes string `json:"cle_demandes"`
+	JourCle     uint32 `json:"jour_cle"`
+	CertCle     string `json:"cert_cle"`
+	SBoite      string `json:"s_boite"`
+	Niveau      string `json:"niveau"`
 }
 
 func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
@@ -121,17 +118,12 @@ func (b corpsEcriture) ecriture() (annuaire.Ecriture, error) {
 	if n == 0 || errors.Join(err1, err2, err3, err4) != nil {
 		return annuaire.Ecriture{}, errBadRequest
 	}
-	e := annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, JourCle: b.JourCle, CertCle: [64]byte(cert),
-		SBoite: [32]byte(sb), Niveau: n}
-	if b.Code != nil {
-		e.Code = []byte(*b.Code)
-	}
-	return e, nil
+	return annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, JourCle: b.JourCle, CertCle: [64]byte(cert),
+		SBoite: [32]byte(sb), Niveau: n}, nil
 }
 
-// ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau, code? } → { entree } (entrée
-// signée du jour du serveur ; niveau « trouvable », « code » (code : 4 chiffres) ou
-// « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
+// ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau } → { entree } (entrée
+// signée du jour du serveur ; niveau « trouvable » ou « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
 // autre compte : 409 boite_prise ; jour_cle : jour de création de la clé de demandes, trop vieux
 // ou de l'avenir : 400 cle_perimee).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
@@ -350,14 +342,12 @@ func (a annuaireAPI) ouvrirFenetre(w http.ResponseWriter, r *http.Request) {
 	}{b64.EncodeToString(f[:])})
 }
 
-// rechercher (sans session) : { pseudo, code?, fenetre } ; absent, « avec code » sans le bon
-// code et introuvable : la même réponse { trouve: false } ; fenêtre échue ou épuisée : 403
+// rechercher (sans session) : { pseudo, fenetre } ; absent et introuvable : la même réponse { trouve: false } ; fenêtre échue ou épuisée : 403
 // fenetre.
 func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Pseudo  string  `json:"pseudo"`
-		Code    *string `json:"code"`
-		Fenetre string  `json:"fenetre"`
+		Pseudo  string `json:"pseudo"`
+		Fenetre string `json:"fenetre"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failAnnuaire(w, err)
@@ -368,11 +358,7 @@ func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	var code []byte
-	if b.Code != nil {
-		code = []byte(*b.Code)
-	}
-	f, err := a.a.Rechercher([]byte(b.Pseudo), code, [16]byte(fen))
+	f, err := a.a.Rechercher([]byte(b.Pseudo), [16]byte(fen))
 	repondreFiche(w, f, err)
 }
 

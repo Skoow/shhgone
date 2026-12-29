@@ -129,7 +129,7 @@ sans erreur (20 décembre, revue Privixa).
 - Requêtes **sans session de compte**. Un jeton anonyme de recherche (jetons aveugles déjà dans le projet) ouvre
   une **fenêtre de recherche** de 2 min (`POST /api/directory/window` : identifiant tiré au hasard, gardé en
   mémoire, rien sur disque, `server/internal/annuaire/fenetre.go`). Dans une fenêtre : 60 suggestions et
-  10 recherches exactes, dont 3 avec code, au plus. Une recherche complète (toute la frappe, suggestions
+  10 recherches exactes au plus. Une recherche complète (toute la frappe, suggestions
   comprises) coûte donc un seul jeton. Fenêtre expirée : la frappe suivante en ouvre une autre, sans erreur. En
   plus, 1 000 requêtes sans session par heure et par connexion, 10 000 par /48 ou par IPv4 (3 000 avant le 22 décembre 2026 ;
   texte corrigé le 24 décembre 2026, D42-120 ; clés HMAC du jour).
@@ -540,20 +540,16 @@ lot de corrections du 16 décembre.
 ## 9 bis. Options de confidentialité (demande du 14 décembre : « plus d'options »)
 
 Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
-- **Me trouver** (trois niveaux, décision du 14 décembre) : par mon pseudo (défaut) / par pseudo + code à 4
-  chiffres que je donne / introuvable (QR et lien seulement). Code à 4 chiffres (lot du 16 décembre, décision 18) :
-  au plus **20 codes faux par pseudo et par jour** (compteur en mémoire, sous la clé HMAC du jour du pseudo) ;
-  au-delà, « absent » jusqu'à minuit, même avec le bon code. Revers : quelqu'un peut rendre un compte introuvable
-  par code pour la journée ; le QR et le lien restent. À dire dans le « i » du niveau « avec code » quand son écran
-  sera fait (pas encore à l'écran au 17 décembre).
+- **Me trouver** (D42-184, 28 décembre) : par mon nom (défaut), ou introuvable (QR et lien seulement). Le niveau « nom + code
+  à 4 chiffres » du 14 décembre est retiré.
 - **Suggestions en tapant** (décision du propriétaire, 14 décembre) : à partir de 3 caractères, au plus 5 pseudos de
   comptes « trouvables » qui commencent par ce qui est tapé, les plus proches d'abord (le pseudo exact, puis les plus
   courts, puis l'ordre alphabétique), ajustées à chaque caractère (attente de 300 ms après la frappe : une rafale = une
   requête). Suggestions et recherches se font dans une **fenêtre de recherche** de 2 min payée par un seul jeton (§6) :
-  60 suggestions et 10 recherches exactes, dont 3 avec code, au plus ; **100 recherches complètes par jour** et par
+  60 suggestions et 10 recherches exactes au plus ; **100 recherches complètes par jour** et par
   compte (décision du propriétaire du 15 décembre ; avant : 30 requêtes). Seuls les pseudos des comptes « trouvables »
-  sont gardés en clair par le serveur, pour ces suggestions ; « avec code » et « introuvable » n'y apparaissent jamais
-  et restent sous empreinte seulement. Risque accepté par le propriétaire (16 décembre : un pseudo seul n'ouvre rien,
+  sont gardés en clair par le serveur, pour ces suggestions ; les introuvables n'y apparaissent jamais
+  et n'ont aucune clé de recherche. Risque accepté par le propriétaire (16 décembre : un pseudo seul n'ouvre rien,
   il n'y a aucun mot de passe à trouver) : un listage des comptes trouvables est possible, plus vite qu'avant
   (60 suggestions de 5 pseudos par fenêtre, 100 fenêtres par jour et par compte, contre 30 requêtes avant).
   Majuscules : un seul compte pour « Eric33 » et « eric33 », la recherche ignore la casse, l'affichage garde les

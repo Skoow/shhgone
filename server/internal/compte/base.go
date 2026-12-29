@@ -133,15 +133,15 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // annuaire : id ; h (compte) de la première identité, id = h, NULL pour une identité ajoutée : rien
 // n'écrit à quel compte elle appartient, ni ses sœurs (id au hasard ; WITHOUT ROWID : l'ordre des
 // lignes ne dit pas l'ordre des créations) ; elle seule a p_exact (comme comptes),
-// jetable et fin_jour (effacée ce jour-là : Effacer) ; cle_recherche (empreinte à clé du pseudo en minuscules, avec « # » et le code à
-// 4 chiffres au niveau « avec code » ; NULL : introuvable par la recherche, ou pseudo changé
+// jetable et fin_jour (effacée ce jour-là : Effacer) ; cle_recherche (empreinte à clé du pseudo en
+// minuscules ; NULL : introuvable par la recherche, ou pseudo changé
 // depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes
 // (clé publique X-Wing, 1 216), jour_cle (son jour de création, annoncé par l'appareil) et
 // cert_cle (signature par ik du jour et de la clé, 64), vérifiés à l'écriture ; boite
 // (identifiant de la boîte de demandes, 16) ; pseudo_affiche
 // et canon (pseudo affiché, casse choisie, et le même en minuscules, pour les suggestions en tapant :
 // décision du propriétaire du 14 décembre) : seules colonnes TEXT de comptes.db, remplies au
-// niveau « trouvable » seulement (jamais sans clé de recherche), NULL aux niveaux « avec code » et
+// niveau « trouvable » seulement (jamais sans clé de recherche), NULL au niveau
 // « introuvable » et au changement de pseudo. Aucun autre pseudo en clair, ni entrée signée
 // (rendue à l'appareil, jamais gardée), ni secret.
 // kp : KeyPackages MLS publiés d'avance (opaques pour le serveur, bornés en taille), n de 0 à 19,

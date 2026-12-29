@@ -412,7 +412,6 @@ impl App {
         let e = contacts::Evenement::Inscrire {
             demande: OUVERTURE,
             niveau: p.premiere.niveau.unwrap_or(Niveau::Trouvable),
-            code: p.premiere.code.clone(),
         };
         self.aux_contacts(cx, None, e, out);
     }

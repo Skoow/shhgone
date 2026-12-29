@@ -221,7 +221,6 @@ Essais sur de vrais téléphones
   comment limiter une identité alors que les demandes arrivent sans expéditeur.
 - Notifications (DEC D42-189, D42-191) : réglage général et par personne, trois choix ; texte déchiffré sur le téléphone, signal d'arrivée vide.
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
-- Demandes (DEC D42-184) : retirer « nom et code » ; tout le monde ou personne.
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
 Le reste est tranché (§0). Aucune ne bloque un morceau.

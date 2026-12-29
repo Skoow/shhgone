@@ -73,7 +73,6 @@ pub type Signatures = Vec<Vec<u8>>;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Niveau {
     Trouvable,
-    Code,
     Introuvable,
 }
 
@@ -125,7 +124,6 @@ pub struct Ecriture<'a> {
     pub cert_cle: &'a [u8; 64],
     pub s_boite: &'a [u8; 32],
     pub niveau: Niveau,
-    pub code: Option<&'a str>,
 }
 
 fn requete(methode: Methode, route: String, session: bool, corps: Option<Value>) -> Requete {
@@ -167,7 +165,7 @@ pub fn cle_annuaire() -> Requete {
 }
 
 fn ecriture(e: &Ecriture) -> Value {
-    let mut corps = json!({
+    json!({
         "pseudo": e.pseudo,
         "ik": b64u(e.ik),
         "cle_demandes": b64u(e.cle_demandes),
@@ -176,14 +174,9 @@ fn ecriture(e: &Ecriture) -> Value {
         "s_boite": b64u(e.s_boite),
         "niveau": match e.niveau {
             Niveau::Trouvable => "trouvable",
-            Niveau::Code => "code",
             Niveau::Introuvable => "introuvable",
         },
-    });
-    if let Some(code) = e.code {
-        corps["code"] = code.into();
-    }
-    corps
+    })
 }
 
 /// Entrée du compte (session) : [`lire_entree`].
@@ -257,13 +250,9 @@ pub fn ouvrir_fenetre(jeton: &[u8]) -> Requete {
     requete(Methode::Post, "directory/window".into(), false, Some(corps))
 }
 
-/// Recherche par pseudo, dans une fenêtre ; `code` seulement s'il a été saisi ; [`lire_fiche`]
-/// sans KeyPackage.
-pub fn rechercher(pseudo: &str, code: Option<&str>, fenetre: &[u8; 16]) -> Requete {
-    let mut corps = json!({ "pseudo": pseudo, "fenetre": b64u(fenetre) });
-    if let Some(code) = code {
-        corps["code"] = code.into();
-    }
+/// Recherche par pseudo, dans une fenêtre  ; [`lire_fiche`] sans KeyPackage.
+pub fn rechercher(pseudo: &str, fenetre: &[u8; 16]) -> Requete {
+    let corps = json!({ "pseudo": pseudo, "fenetre": b64u(fenetre) });
     requete(Methode::Post, "directory/search".into(), false, Some(corps))
 }
 

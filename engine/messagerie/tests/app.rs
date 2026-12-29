@@ -793,7 +793,6 @@ impl Monde {
         let demande = self.contacts(i, |demande| contacts::Evenement::Chercher {
             demande,
             pseudo,
-            code: None,
         });
         self.tels[i]
             .trouves
@@ -1170,19 +1169,15 @@ fn ouverture_au_niveau_garde_au_coffre() {
     assert_eq!(m.ouvrir(A), Ok(()));
     let inscrire = |demande| contacts::Evenement::Inscrire {
         demande,
-        niveau: Niveau::Code,
-        code: Some("4821".into()),
+        niveau: Niveau::Introuvable,
     };
     assert_eq!(m.fin(A, inscrire), Ok(()));
     let a = m.tels.remove(A).relance();
     m.tels.insert(A, a);
     assert_eq!(m.ouvrir(A), Ok(()));
     let p = m.tels[A].prive();
-    assert_eq!(
-        (p.premiere.niveau, p.premiere.code.as_deref()),
-        (Some(Niveau::Code), Some("4821"))
-    );
-    assert_eq!(m.srv.fiches["alice"].niveau, "code");
+    assert_eq!(p.premiere.niveau, Some(Niveau::Introuvable));
+    assert_eq!(m.srv.fiches["alice"].niveau, "introuvable");
 }
 
 /// Un seul réveil pour tous les organes : la frappe d'une recherche (contacts), l'entretien des
@@ -1749,7 +1744,6 @@ impl Monde {
                     nom: "Vélo".into(),
                     jours: 7,
                     niveau: Niveau::Trouvable,
-                    code: None,
                 })
             })
             .unwrap();

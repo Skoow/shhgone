@@ -201,7 +201,7 @@ type Limiter struct {
 	coffreCpt, pseudoCpt map[string]int
 	cnx64, cnx48         map[string]int
 	// jetonsJour : jetons anonymes de l'annuaire émis du jour, par compte et par sorte
-	// (AllowJetonsAnnuaire, HMAC du jour de h), codes faux, ajouts de passkey ; rech64, rech48 : requêtes sans session de
+	// (AllowJetonsAnnuaire, HMAC du jour de h), ajouts de passkey ; rech64, rech48 : requêtes sans session de
 	// l'annuaire de l'heure (AllowRecherche).
 	jetonsJour     map[string]int
 	rech64, rech48 map[string]int

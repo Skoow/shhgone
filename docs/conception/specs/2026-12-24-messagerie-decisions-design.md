@@ -651,7 +651,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   et par consultation, pas une par seconde. Limite : une app modifiée pourrait ne pas prévenir.
 - **D42-172, moins de 18 ans** (remplacé le même jour par le propriétaire) : trouvables comme tout le monde, aucune fonction à part.
   L'app ne demande donc pas l'âge : la réponse ne servirait à rien. Les protections sont celles de tous : demande à accepter avant
-  d'écrire, réglage « avec code » ou « introuvable », blocage, signalement. Limite : un adulte inconnu peut trouver le nom d'un
+  d'écrire, réglage « introuvable », blocage, signalement. Limite : un adulte inconnu peut trouver le nom d'un
   mineur et lui envoyer une demande ; à faire valider par le juriste (`docs/juridique/app-confidentialite-projet.md`).
 - **D42-173, notifications** : jamais le texte, sauf choix de la personne (D42-189). Le nom est une option, allumée au départ depuis le 28 décembre (D42-185) ; la notification est retirée dès que le
   message est vu ou effacé. Limite à écrire à côté du réglage : le téléphone peut en garder une trace à lui.
@@ -894,7 +894,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 - **D42-184, demandes et signes** (décision du propriétaire, 28 décembre 2026) : on ne trouve quelqu'un que par son nom de compte ; le réglage « Me trouver »
   et le code à 4 chiffres pour être trouvé sont retirés. « Demandes » : tout le monde, ou personne (nom introuvable, même réponse qu'un nom
   qui n'existe pas ; QR code et lien marchent toujours). Compte officiel : le sceau bleu coché, gardé (une étiquette dorée a été essayée le même jour). Appel à
-  l'aide : on glisse jusqu'au bout. Maquette `docs/conception/maquettes/lagon/`.
+  l'aide : on glisse jusqu'au bout. Maquette `docs/conception/maquettes/lagon/`. Codé le 29 décembre pour la recherche (serveur, moteur, site).
 - **D42-185, nom dans les notifications** (décision du propriétaire, 28 décembre 2026) : allumé au départ, coupé par le mode strict. Le texte seulement si la personne le choisit (D42-189).
   Limite : qui voit l'écran verrouillé voit qui écrit, sauf si le téléphone cache les aperçus ; le nom passe par l'historique du téléphone.
   **Historique d'Android** : à chaque ouverture, quand aucune notification n'est affichée, l'app supprime son canal de notifications et le

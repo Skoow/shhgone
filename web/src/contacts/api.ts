@@ -83,12 +83,11 @@ export async function cleAnnuaire(n: Net): Promise<Bytes> {
   return octets((await appel(n, "GET", "directory/key")).o, "cle", 32);
 }
 
-export type Ecriture = { pseudo: string; ik: Uint8Array; cleDemandes: Uint8Array; jourCle: number; certCle: Uint8Array; sBoite: Uint8Array; niveau: Niveau; code?: string };
+export type Ecriture = { pseudo: string; ik: Uint8Array; cleDemandes: Uint8Array; jourCle: number; certCle: Uint8Array; sBoite: Uint8Array; niveau: Niveau };
 
 /** Entrée du compte écrite (session) : l'entrée signée et le jour du serveur. */
 export async function ecrireEntree(n: Net, session: Readonly<Record<string, string>>, e: Ecriture): Promise<{ entree: Bytes; jour: number }> {
   const body: Obj = { pseudo: e.pseudo, ik: b64(e.ik), cle_demandes: b64(e.cleDemandes), jour_cle: e.jourCle, cert_cle: b64(e.certCle), s_boite: b64(e.sBoite), niveau: e.niveau };
-  if (e.code !== undefined) body.code = e.code;
   const { o, r } = await appel(n, "PUT", "directory/entry", { session, body });
   return { entree: octets(o, "entree"), jour: jourDe(r) };
 }
@@ -137,10 +136,9 @@ export async function ouvrirFenetre(n: Net, jeton: Uint8Array): Promise<Bytes> {
   return octets((await appel(n, "POST", "directory/window", { body: { jeton: b64(jeton) } })).o, "fenetre", 16);
 }
 
-/** Recherche par pseudo (sans session, dans une fenêtre) ; `code` seulement s'il a été saisi ; null : personne. */
-export async function rechercher(n: Net, pseudo: string, code: string | undefined, fenetre: Uint8Array): Promise<Fiche | null> {
+/** Recherche par pseudo (sans session, dans une fenêtre) ; null : personne. */
+export async function rechercher(n: Net, pseudo: string, fenetre: Uint8Array): Promise<Fiche | null> {
   const body: Obj = { pseudo, fenetre: b64(fenetre) };
-  if (code !== undefined) body.code = code;
   return fiche(await appel(n, "POST", "directory/search", { body }), false);
 }
 

@@ -3,7 +3,7 @@
 // Chargé à la demande (import() d'un écran, jamais au chargement d'une page).
 //
 // Recherche (lot du 16 décembre, décision 15) : un jeton de recherche ouvre une fenêtre de 2 min
-// (60 suggestions, 10 recherches dont 3 avec code), partagée par la frappe ; échue ou épuisée, la
+// (60 suggestions, 10 recherches), partagée par la frappe ; échue ou épuisée, la
 // requête suivante en ouvre une autre, sans erreur. La fiche de recherche ne porte pas de
 // KeyPackage : il est pris à l'envoi, par la boîte de la fiche, contre un jeton de demande
 // (décision 16) ; celle d'un QR le porte déjà. Une demande coûte ainsi 3 jetons de demande.
@@ -364,7 +364,7 @@ export async function ouvrirContacts(d: Deps) {
   }
 
   /** Entrée du compte écrite et vérifiée, gardée au coffre ; rend l'entrée et le jour du serveur. */
-  async function ecrireEntree(g: Uint8Array, niveau: api.Niveau, code?: string): Promise<{ entree: Uint8Array; jour: number }> {
+  async function ecrireEntree(g: Uint8Array, niveau: api.Niveau): Promise<{ entree: Uint8Array; jour: number }> {
     const ik = M.ikIdentite(g);
     const pseudo = d.pseudo();
     const auj = aujourdhui();
@@ -372,7 +372,7 @@ export async function ouvrirContacts(d: Deps) {
     const k = M.cleDemandes(unhex(t), g);
     const s = secret("boite");
     try {
-      const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: k.cle, jourCle: k.jour, certCle: k.cert, sBoite: s, niveau, code });
+      const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: k.cle, jourCle: k.jour, certCle: k.cert, sBoite: s, niveau });
       const e = M.lireEntreeSignee(r.entree, await cleServeur());
       if (!egal(e.ik, ik) || e.pseudo !== pseudo) throw new Error("reponse_invalide");
       // Clé acceptée : notée publiée (ses anciennes seront effacées 31 jours plus tard), avec l'entrée.
@@ -391,8 +391,8 @@ export async function ouvrirContacts(d: Deps) {
    * serveur `j`, sinon réécrite (une entrée vieillie au dépôt serait jugée « non vérifié »).
    */
   async function entreeDuJour(j: number): Promise<Uint8Array> {
-    // Relu : un autre onglet a pu changer niveau, code ou entrée depuis.
-    const { entree: e, niveau, code } = await d.coffre.relire();
+    // Relu : un autre onglet a pu changer niveau ou entrée depuis.
+    const { entree: e, niveau } = await d.coffre.relire();
     if (e !== undefined) {
       try {
         if (M.lireEntreeSignee(unhex(e), await cleServeur()).jour >= j) return unhex(e);
@@ -403,7 +403,7 @@ export async function ouvrirContacts(d: Deps) {
     if (niveau === undefined) throw new Error("identite_absente");
     const g = secret("identite");
     try {
-      return (await ecrireEntree(g, niveau, code)).entree;
+      return (await ecrireEntree(g, niveau)).entree;
     } finally {
       g.fill(0);
     }
@@ -421,13 +421,13 @@ export async function ouvrirContacts(d: Deps) {
 
   const fonctions = {
     /**
-     * Entrée d'annuaire du compte (`niveau`, `code` à 4 chiffres pour « code »), identité créée
-     * si elle manque ; identité, niveau et code écrits au coffre d'abord (ils servent ensuite à
+     * Entrée d'annuaire du compte (`niveau`), identité créée
+     * si elle manque ; identité et niveau écrits au coffre d'abord (ils servent ensuite à
      * toute réécriture de l'entrée). Identité d'appareil relue de l'état, sinon neuve (son
      * certificat porte le jour du serveur, en-tête `Date` de la réponse) ; KeyPackages publiés
      * seulement s'ils ne l'ont pas encore été.
      */
-    async inscrireAnnuaire(niveau: api.Niveau, code?: string): Promise<void> {
+    async inscrireAnnuaire(niveau: api.Niveau): Promise<void> {
       const p = d.coffre.valeur;
       let neuf: { identite?: string; boite?: string; qr?: string } = {};
       if (p.identite === undefined || p.boite === undefined || p.qr === undefined) {
@@ -435,15 +435,11 @@ export async function ouvrirContacts(d: Deps) {
         neuf = { identite: hex(g.graine), boite: hex(tirer(32)), qr: hex(tirer(16)) };
         g.graine.fill(0);
       }
-      if (neuf.identite !== undefined || p.niveau !== niveau || p.code !== code)
-        await d.coffre.ecrire((x) => {
-          const y = { ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr, niveau, code };
-          if (code === undefined) delete y.code;
-          return y;
-        });
+      if (neuf.identite !== undefined || p.niveau !== niveau)
+        await d.coffre.ecrire((x) => ({ ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr, niveau }));
       const g = secret("identite");
       try {
-        const r = await ecrireEntree(g, niveau, code);
+        const r = await ecrireEntree(g, niveau);
         id ??= await (chargement ??= identite(g, r.jour).finally(() => {
           chargement = undefined;
         }));
@@ -469,9 +465,9 @@ export async function ouvrirContacts(d: Deps) {
       }
     },
 
-    /** Recherche par pseudo exact ; `code` envoyé seulement s'il a été saisi ; null : personne. */
-    async chercher(pseudo: string, code?: string): Promise<Resultat | null> {
-      const f = await dansFenetre((w) => api.rechercher(d.net, pseudo, code === "" ? undefined : code, w));
+    /** Recherche par pseudo exact ; null : personne. */
+    async chercher(pseudo: string): Promise<Resultat | null> {
+      const f = await dansFenetre((w) => api.rechercher(d.net, pseudo, w));
       return f && { ...f, pseudo };
     },
 

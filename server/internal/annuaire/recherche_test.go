@@ -79,12 +79,12 @@ func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 	return finir(sigs[so-1])
 }
 
-// inscrit : compte de pseudo p, entrée au niveau n (code pour AvecCode), nk KeyPackages (le
+// inscrit : compte de pseudo p, entrée au niveau n nk KeyPackages (le
 // dernier de dernier recours).
-func (b *banc) inscrit(t testing.TB, p string, n Niveau, code string, nk int) ([16]byte, Ecriture, [][]byte) {
+func (b *banc) inscrit(t testing.TB, p string, n Niveau, nk int) ([16]byte, Ecriture, [][]byte) {
 	t.Helper()
 	h := b.compte(t, p, false)
-	e := nouvelleIdentite().ecriture(p, n, code)
+	e := nouvelleIdentite().ecriture(p, n)
 	if _, err := b.a.EcrireEntree(h, e); err != nil {
 		t.Fatal(err)
 	}
@@ -134,18 +134,14 @@ func bancCompte(t *testing.T) *banc {
 	return bancSur(t, db)
 }
 
-// Absent, « avec code » cherché sans code ou avec un autre code, « introuvable » : même résultat
-// (nil), même nombre de requêtes SQL ; boîte inconnue : nil, jeton de demande dépensé.
+// Absent, « introuvable » : même résultat (nil), même nombre de requêtes SQL ; boîte inconnue : nil, jeton de demande dépensé.
 func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	b := bancCompte(t)
-	b.inscrit(t, "lea", AvecCode, "0042", 2)
-	b.inscrit(t, "bob", Introuvable, "", 2)
+	b.inscrit(t, "bob", Introuvable, 2)
 	f := b.fenetre(t)
 	cas := map[string]func() (*Fiche, error){
-		"absent":      func() (*Fiche, error) { return b.a.Rechercher([]byte("zoe"), nil, f) },
-		"sans code":   func() (*Fiche, error) { return b.a.Rechercher([]byte("lea"), nil, f) },
-		"autre code":  func() (*Fiche, error) { return b.a.Rechercher([]byte("lea"), []byte("0043"), f) },
-		"introuvable": func() (*Fiche, error) { return b.a.Rechercher([]byte("bob"), nil, f) },
+		"absent":      func() (*Fiche, error) { return b.a.Rechercher([]byte("zoe"), f) },
+		"introuvable": func() (*Fiche, error) { return b.a.Rechercher([]byte("bob"), f) },
 	}
 	n := map[string]int64{}
 	for nom, f := range cas {
@@ -172,18 +168,13 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	}
 }
 
-// Point d'attention 1 : un compte « avec code » cherché par le pseudo seul est absent ; avec le
-// bon code, trouvé.
-func TestRechercheAvecCodeSansCodeAbsent(t *testing.T) {
+// Trouvable : la fiche, sans KeyPackage, quelle que soit la casse du nom cherché.
+func TestRechercheTrouvable(t *testing.T) {
 	b := nouveauBanc(t)
-	_, e, _ := b.inscrit(t, "Le-a", AvecCode, "0042", 2)
-	w := b.fenetre(t)
-	if f, err := b.a.Rechercher([]byte("le-a"), nil, w); f != nil || err != nil {
-		t.Fatal("sans code :", f, err)
-	}
-	f, err := b.a.Rechercher([]byte("LE-A"), []byte("0042"), w)
-	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) {
-		t.Fatal("avec code :", f, err)
+	_, e, _ := b.inscrit(t, "Le-a", Trouvable, 2)
+	f, err := b.a.Rechercher([]byte("LE-A"), b.fenetre(t))
+	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) || f.KP != nil {
+		t.Fatal(f, err)
 	}
 }
 
@@ -260,7 +251,7 @@ func TestSorteString(t *testing.T) {
 // Un KeyPackage ordinaire rendu est effacé ; épuisés, le dernier recours est rendu et reste.
 func TestKeyPackageConsomme(t *testing.T) {
 	b := nouveauBanc(t)
-	hb, e, k := b.inscrit(t, "lea", Trouvable, "", 3)
+	hb, e, k := b.inscrit(t, "lea", Trouvable, 3)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
 	for i, attendu := range [][]byte{k[0], k[1], k[2], k[2]} {
 		f, err := b.a.CleParBoite(Boite(e.SBoite), j[i])
@@ -285,7 +276,7 @@ func TestKeyPackageConsomme(t *testing.T) {
 // déjà donné n'est jamais redonné ; un lot neuf oublie leurs empreintes.
 func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 	b := nouveauBanc(t)
-	hb, e, k := b.inscrit(t, "lea", Trouvable, "", 3)
+	hb, e, k := b.inscrit(t, "lea", Trouvable, 3)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 3)
 	donne := func(i int, attendu []byte) {
 		t.Helper()
@@ -317,7 +308,7 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 // Clé par boîte (QR) : tout niveau, jeton de demande, KeyPackage consommé comme la recherche.
 func TestCleParBoite(t *testing.T) {
 	b := nouveauBanc(t)
-	_, e, k := b.inscrit(t, "bob", Introuvable, "", 2)
+	_, e, k := b.inscrit(t, "bob", Introuvable, 2)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 2)
 	f, err := b.a.CleParBoite(Boite(e.SBoite), j[0])
 	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || !bytes.Equal(f.KP, k[0]) {
@@ -331,11 +322,11 @@ func TestCleParBoite(t *testing.T) {
 // Une nouvelle ik efface les KeyPackages de l'ancienne ; la même ik les garde.
 func TestIKChangeEffaceKeyPackages(t *testing.T) {
 	b := nouveauBanc(t)
-	h, e, _ := b.inscrit(t, "lea", Trouvable, "", 3)
+	h, e, _ := b.inscrit(t, "lea", Trouvable, 3)
 	if _, err := b.a.EcrireEntree(h, e); err != nil || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]) != 3 {
 		t.Fatal("même ik :", err)
 	}
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("lea", Trouvable, "")); err != nil {
+	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("lea", Trouvable)); err != nil {
 		t.Fatal(err)
 	}
 	if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); got != 0 {
@@ -354,21 +345,20 @@ func (b *banc) suggerer(t testing.TB, debut string) []string {
 
 func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 	b := nouveauBanc(t)
-	b.inscrit(t, "Lea", Trouvable, "", 1)
-	b.inscrit(t, "Leon", AvecCode, "1234", 1)
-	b.inscrit(t, "Leonie", Introuvable, "", 1)
+	b.inscrit(t, "Lea", Trouvable, 1)
+	b.inscrit(t, "Leonie", Introuvable, 1)
 	if got := strings.Join(b.suggerer(t, "leo"), ","); got != "" {
 		t.Fatal(got)
 	}
 	if got := strings.Join(b.suggerer(t, "lea"), ","); got != "Lea" {
 		t.Fatal(got)
 	}
-	// Passé « avec code » : retiré des suggestions.
+	// Devenu introuvable : retiré des suggestions.
 	h := b.compte(t, "Leane", false)
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Trouvable, "")); err != nil {
+	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Trouvable)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", AvecCode, "0001")); err != nil {
+	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Introuvable)); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(b.suggerer(t, "lea"), ","); got != "Lea" {
@@ -380,7 +370,7 @@ func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 func TestSuggestionsTri(t *testing.T) {
 	b := nouveauBanc(t)
 	for _, p := range []string{"marco", "Marc", "mar", "Marcel", "marc-o2", "mara", "Marius", "maree"} {
-		b.inscrit(t, p, Trouvable, "", 1)
+		b.inscrit(t, p, Trouvable, 1)
 	}
 	if got := strings.Join(b.suggerer(t, "marc"), ","); got != "Marc,marco,Marcel,marc-o2" {
 		t.Fatal(got)
@@ -441,7 +431,7 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 		}
 		vus[c] = true
 		canons = append(canons, c)
-		b.inscrit(t, string(p), Trouvable, "", 1)
+		b.inscrit(t, string(p), Trouvable, 1)
 	}
 	f := b.fenetre(t)
 	essais := 0
@@ -521,13 +511,13 @@ func (b *banc) fenetres(t testing.TB, n int) [][16]byte {
 func BenchmarkRecherche(bm *testing.B) {
 	b := nouveauBanc(bm)
 	for i := range 1000 {
-		b.inscrit(bm, nom("u", i), Trouvable, "", 1)
+		b.inscrit(bm, nom("u", i), Trouvable, 1)
 	}
-	b.inscrit(bm, "lea", Trouvable, "", 1)
+	b.inscrit(bm, "lea", Trouvable, 1)
 	f := b.fenetres(bm, (bm.N+RecherchesParFenetre-1)/RecherchesParFenetre)
 	bm.ResetTimer()
 	for i := range bm.N {
-		if f, err := b.a.Rechercher([]byte("lea"), nil, f[i/RecherchesParFenetre]); f == nil || err != nil {
+		if f, err := b.a.Rechercher([]byte("lea"), f[i/RecherchesParFenetre]); f == nil || err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -559,7 +549,7 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 func BenchmarkSuggerer(bm *testing.B) {
 	b := nouveauBanc(bm)
 	for i := range 1000 {
-		b.inscrit(bm, nom("lea", i), Trouvable, "", 1)
+		b.inscrit(bm, nom("lea", i), Trouvable, 1)
 	}
 	for _, c := range []struct {
 		nom, debut string
@@ -594,7 +584,7 @@ func nom(prefixe string, i int) string {
 // après que ses 19 ordinaires ont été donnés (19 empreintes lues, toutes regardées, gardées).
 func BenchmarkPoserKeyPackages(bm *testing.B) {
 	b := nouveauBanc(bm)
-	h, _, k := b.inscrit(bm, "lea", Trouvable, "", 20)
+	h, _, k := b.inscrit(bm, "lea", Trouvable, 20)
 	for _, kp := range k[:19] {
 		e := sha256.Sum256(kp)
 		if _, err := b.db.Exec(`INSERT INTO kp_pris(id, e) VALUES(?,?)`, h[:], e[:]); err != nil {
@@ -612,7 +602,7 @@ func BenchmarkPoserKeyPackages(bm *testing.B) {
 // BenchmarkCleParBoite : fiche et KeyPackage ordinaire donnés contre un jeton (vérifié et dépensé).
 func BenchmarkCleParBoite(bm *testing.B) {
 	b := nouveauBanc(bm)
-	h, e, k := b.inscrit(bm, "lea", Introuvable, "", 20)
+	h, e, k := b.inscrit(bm, "lea", Introuvable, 20)
 	bx := Boite(e.SBoite)
 	var j [][]byte
 	for k := 0; k < bm.N; k += 20 {
@@ -636,7 +626,7 @@ func BenchmarkCleParBoite(bm *testing.B) {
 // BenchmarkEffacerEntree : entrée et 20 KeyPackages effacés ; reposés hors du temps mesuré.
 func BenchmarkEffacerEntree(bm *testing.B) {
 	b := nouveauBanc(bm)
-	h, e, k := b.inscrit(bm, "lea", Trouvable, "", 20)
+	h, e, k := b.inscrit(bm, "lea", Trouvable, 20)
 	for i := range bm.N {
 		if i > 0 {
 			bm.StopTimer()
@@ -659,7 +649,7 @@ func BenchmarkEffacerEntree(bm *testing.B) {
 // marche.
 func TestIdentiteEchueAbsente(t *testing.T) {
 	b := nouveauBanc(t)
-	h, e, k := b.inscrit(t, "velo", Trouvable, "", 2)
+	h, e, k := b.inscrit(t, "velo", Trouvable, 2)
 	jour := b.clk.Now().Unix() / jourS * jourS
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
 	boite := Boite(e.SBoite)
@@ -671,7 +661,7 @@ func TestIdentiteEchueAbsente(t *testing.T) {
 			c.fin, h[:]); err != nil {
 			t.Fatal(err)
 		}
-		if f, err := b.a.Rechercher([]byte("velo"), nil, b.fenetre(t)); err != nil || (f != nil) != c.vive {
+		if f, err := b.a.Rechercher([]byte("velo"), b.fenetre(t)); err != nil || (f != nil) != c.vive {
 			t.Fatal(c, "recherche :", f, err)
 		}
 		if f, err := b.a.CleParBoite(boite, j[2*i]); err != nil || (f != nil) != c.vive || c.vive && !bytes.Equal(f.KP, k[0]) {

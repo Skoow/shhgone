@@ -22,10 +22,10 @@ func (b *banc) fenetre(t testing.TB) [16]byte {
 }
 
 // Une recherche complète (frappe, suggestions, pseudo exact) pour un seul jeton : 60
-// suggestions et 10 recherches, dont 3 avec code ; au-delà, ErrFenetre.
+// suggestions et 10 recherches ; au-delà, ErrFenetre.
 func TestFenetreUnJetonPourTouteLaFrappe(t *testing.T) {
 	b := nouveauBanc(t)
-	b.inscrit(t, "lea", Trouvable, "", 2)
+	b.inscrit(t, "lea", Trouvable, 2)
 	h := b.compte(t, "moi", false)
 	f, err := b.a.OuvrirFenetre(b.jetonsDe(t, h, Recherche, 1)[0])
 	if err != nil {
@@ -39,36 +39,28 @@ func TestFenetreUnJetonPourTouteLaFrappe(t *testing.T) {
 	if _, err := b.a.Suggerer("lea", f); !errors.Is(err, ErrFenetre) {
 		t.Fatal("61e suggestion :", err)
 	}
-	for i := range CodesParFenetre {
-		if _, err := b.a.Rechercher([]byte("lea"), []byte("0001"), f); err != nil {
-			t.Fatalf("recherche avec code %d : %v", i+1, err)
-		}
-	}
-	if _, err := b.a.Rechercher([]byte("lea"), []byte("0001"), f); !errors.Is(err, ErrFenetre) {
-		t.Fatal("4e code :", err)
-	}
-	for i := CodesParFenetre; i < RecherchesParFenetre; i++ {
-		if r, err := b.a.Rechercher([]byte("lea"), nil, f); err != nil || r == nil {
+	for i := range RecherchesParFenetre {
+		if r, err := b.a.Rechercher([]byte("lea"), f); err != nil || r == nil {
 			t.Fatalf("recherche %d : %v %v", i+1, r, err)
 		}
 	}
-	if _, err := b.a.Rechercher([]byte("lea"), nil, f); !errors.Is(err, ErrFenetre) {
+	if _, err := b.a.Rechercher([]byte("lea"), f); !errors.Is(err, ErrFenetre) {
 		t.Fatal("11e recherche :", err)
 	}
 	if got := b.compter(t, `SELECT count(*) FROM annuaire_depenses`); got != 1 {
 		t.Fatalf("%d jetons dépensés, attendu 1", got)
 	}
-	if SuggestionsParFenetre != 60 || RecherchesParFenetre != 10 || CodesParFenetre != 3 || FenetreRecherche != 2*time.Minute {
+	if SuggestionsParFenetre != 60 || RecherchesParFenetre != 10 || FenetreRecherche != 2*time.Minute {
 		t.Fatal("bornes")
 	}
 	// Forme fausse : refusée avant la fenêtre, qui ne compte rien.
 	g := b.fenetre(t)
 	for range RecherchesParFenetre + 1 {
-		if _, err := b.a.Rechercher([]byte("z"), nil, g); !errors.Is(err, ErrRequete) {
+		if _, err := b.a.Rechercher([]byte("z"), g); !errors.Is(err, ErrRequete) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := b.a.Rechercher([]byte("lea"), nil, g); err != nil {
+	if _, err := b.a.Rechercher([]byte("lea"), g); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,7 +88,7 @@ func TestFenetreExpiree(t *testing.T) {
 	if _, err := b.a.Suggerer("lea", f); !errors.Is(err, ErrFenetre) {
 		t.Fatal("à 2 min :", err)
 	}
-	if _, err := b.a.Rechercher([]byte("lea"), nil, f); !errors.Is(err, ErrFenetre) {
+	if _, err := b.a.Rechercher([]byte("lea"), f); !errors.Is(err, ErrFenetre) {
 		t.Fatal("recherche à 2 min :", err)
 	}
 	if _, err := b.a.Suggerer("lea", [16]byte{1}); !errors.Is(err, ErrFenetre) {
@@ -124,10 +116,10 @@ func TestFenetreExpiree(t *testing.T) {
 // KeyPackage reste absente.
 func TestFicheSansKeyPackage(t *testing.T) {
 	b := nouveauBanc(t)
-	hb, e, _ := b.inscrit(t, "lea", Trouvable, "", 3)
+	hb, e, _ := b.inscrit(t, "lea", Trouvable, 3)
 	f := b.fenetre(t)
 	for range RecherchesParFenetre {
-		r, err := b.a.Rechercher([]byte("lea"), nil, f)
+		r, err := b.a.Rechercher([]byte("lea"), f)
 		if err != nil || r == nil || r.KP != nil || r.IK != e.IK || r.Boite != Boite(e.SBoite) {
 			t.Fatal(r, err)
 		}
@@ -138,7 +130,7 @@ func TestFicheSansKeyPackage(t *testing.T) {
 	if _, err := b.db.Exec(`DELETE FROM kp WHERE id=?`, hb[:]); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := b.a.Rechercher([]byte("lea"), nil, b.fenetre(t)); r != nil || err != nil {
+	if r, err := b.a.Rechercher([]byte("lea"), b.fenetre(t)); r != nil || err != nil {
 		t.Fatal(r, err)
 	}
 }
@@ -146,8 +138,8 @@ func TestFicheSansKeyPackage(t *testing.T) {
 // Le KeyPackage se prend au geste, par la boîte de la fiche, contre un jeton de demande.
 func TestFicheKpDepenseUnJetonDemande(t *testing.T) {
 	b := nouveauBanc(t)
-	_, e, k := b.inscrit(t, "lea", Trouvable, "", 2)
-	r, err := b.a.Rechercher([]byte("lea"), nil, b.fenetre(t))
+	_, e, k := b.inscrit(t, "lea", Trouvable, 2)
+	r, err := b.a.Rechercher([]byte("lea"), b.fenetre(t))
 	if err != nil || r == nil {
 		t.Fatal(r, err)
 	}
@@ -162,39 +154,6 @@ func TestFicheKpDepenseUnJetonDemande(t *testing.T) {
 	}
 	if _, err := b.a.CleParBoite(r.Boite, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("rejoué :", err)
-	}
-}
-
-// 20 codes faux par pseudo et par jour : le 21e essai est absent, même avec le bon code ; un
-// bon code ne compte pas ; le lendemain, trouvé.
-func TestCodesFauxBornesParPseudo(t *testing.T) {
-	b := nouveauBanc(t)
-	b.inscrit(t, "lea", AvecCode, "0042", 2)
-	if limits.CodesFauxParPseudoJour != 20 {
-		t.Fatal("borne")
-	}
-	chercher := func(code string) *Fiche {
-		t.Helper()
-		f, err := b.a.Rechercher([]byte("Lea"), []byte(code), b.fenetre(t))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return f
-	}
-	for i := range limits.CodesFauxParPseudoJour {
-		if chercher("0042") == nil {
-			t.Fatalf("bon code %d : absent", i+1)
-		}
-		if chercher("0043") != nil {
-			t.Fatal("code faux trouvé")
-		}
-	}
-	if chercher("0042") != nil {
-		t.Fatal("21e essai du jour avec le bon code : trouvé")
-	}
-	b.clk.Add(24 * time.Hour)
-	if chercher("0042") == nil {
-		t.Fatal("lendemain : absent")
 	}
 }
 

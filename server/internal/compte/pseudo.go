@@ -276,15 +276,9 @@ func (c Cles) EmpreinteExacte(p []byte) ([32]byte, error) {
 // messagerie étape 1) ; l'appareil relit son pseudo.
 var ErrPseudoAutre = errors.New("pseudo")
 
-// CodeRecherche : longueur du code de l'annuaire au niveau « avec code » (4 chiffres ASCII).
-const CodeRecherche = 4
-
-// EmpreinteRecherche : clé de recherche de l'annuaire (messagerie étape 1), sous K_pseudo.
-// Sans code (nil) : EmpreinteExacte(pseudo). Avec code (exactement CodeRecherche chiffres ASCII) :
-// HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo en minuscules ‖ « # » ‖ code), jamais égale à
-// une empreinte sans code (un pseudo n'a pas de « # »). Refus : pseudo ou code mal formé
-// (ErrPseudoCanon), réservé ou interdit (ErrPseudoReserve).
-func (c Cles) EmpreinteRecherche(pseudo, code []byte) ([32]byte, error) {
+// EmpreinteRecherche : clé de recherche de l'annuaire, EmpreinteExacte(pseudo). Refus : pseudo mal
+// formé (ErrPseudoCanon), réservé ou interdit (ErrPseudoReserve).
+func (c Cles) EmpreinteRecherche(pseudo []byte) ([32]byte, error) {
 	canon, ok := CanonPseudo(pseudo)
 	if !ok {
 		return [32]byte{}, ErrPseudoCanon
@@ -292,27 +286,7 @@ func (c Cles) EmpreinteRecherche(pseudo, code []byte) ([32]byte, error) {
 	if interdit(string(canon)) {
 		return [32]byte{}, ErrPseudoReserve
 	}
-	if code == nil {
-		return c.EmpreinteExacte(pseudo)
-	}
-	if !CodeRechercheValide(code) {
-		return [32]byte{}, ErrPseudoCanon
-	}
-	v := append(append(bytes.ToLower(pseudo), '#'), code...)
-	return empreinte(c.Pseudo[:], "pseudo-exact", v), nil
-}
-
-// CodeRechercheValide : exactement CodeRecherche chiffres ASCII.
-func CodeRechercheValide(code []byte) bool {
-	if len(code) != CodeRecherche {
-		return false
-	}
-	for _, b := range code {
-		if b < '0' || b > '9' {
-			return false
-		}
-	}
-	return true
+	return c.EmpreinteExacte(pseudo)
 }
 
 // PseudoNouveauTx : empreinte p_exact du pseudo affiché, s'il est libre pour une identité ajoutée, dans la transaction qui l'écrit. Mauvaise forme : ErrRequete ;

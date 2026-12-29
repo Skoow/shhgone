@@ -413,8 +413,6 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   (`fenetre`) : rouverte une seule fois pour la requête en cours.
 - Une tâche à la fois, dans l'ordre (le site les mène de front) : des recherches simultanées ne font qu'un
   remplissage et qu'une fenêtre. `Fermer` : tout ce qui attend reçoit `Ferme`, jetons et fenêtre lâchés.
-- Inscription : code à 4 chiffres exactement pour « avec code », aucun code pour les autres niveaux, vérifié
-  avant toute écriture (`CodeInvalide`).
 - Limites : conception du 14 décembre, §11 (quotas du serveur, repli au dernier moment, jetons de la veille
   jetés, réserve jetée réécrite à l'écriture suivante).
 

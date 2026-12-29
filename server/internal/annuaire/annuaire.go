@@ -28,8 +28,6 @@ type Niveau uint8
 const (
 	// Trouvable : par le pseudo seul (cle_recherche = EmpreinteExacte(pseudo)).
 	Trouvable Niveau = iota + 1
-	// AvecCode : par le pseudo et un code à 4 chiffres (EmpreinteRecherche).
-	AvecCode
 	// Introuvable : jamais par la recherche (cle_recherche NULL) ; QR et liens seulement.
 	Introuvable
 )
@@ -53,7 +51,6 @@ type Ecriture struct {
 	CertCle     [64]byte
 	SBoite      [32]byte // secret de la boîte de demandes : le serveur en garde Boite(SBoite), jamais lui
 	Niveau      Niveau
-	Code        []byte // 4 chiffres ASCII au niveau AvecCode, nil sinon
 }
 
 // Config : comptes.db (OuvrirBase du compte, schéma 12), sous-clés de K_serveur, limiteur de
@@ -156,8 +153,6 @@ func (s *Service) verifier(e Ecriture) error {
 	switch {
 	case !compte.PseudoExactForme(e.Pseudo),
 		e.Niveau < Trouvable || e.Niveau > Introuvable,
-		(e.Niveau == AvecCode) != (e.Code != nil),
-		e.Code != nil && !compte.CodeRechercheValide(e.Code),
 		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.JourCle, e.CertCle[:]):
 		return ErrRequete
 	case !cleRecente(e.JourCle, s.jour(), RotationCleJours):
@@ -170,15 +165,13 @@ func (s *Service) verifier(e Ecriture) error {
 // l'identité.
 func (s *Service) ligne(id [16]byte, e Ecriture) (ligne, error) {
 	l := ligne{id: id, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle}
-	if e.Niveau != Introuvable {
-		cr, err := s.cles.EmpreinteRecherche(e.Pseudo, e.Code)
+	if e.Niveau == Trouvable {
+		cr, err := s.cles.EmpreinteRecherche(e.Pseudo)
 		if err != nil {
 			// Pseudo devenu réservé ou interdit depuis son choix : jamais trouvable.
 			return l, compte.ErrPseudoAutre
 		}
 		l.cleRecherche = cr[:]
-	}
-	if e.Niveau == Trouvable {
 		l.pseudo, l.canon = string(e.Pseudo), strings.ToLower(string(e.Pseudo))
 	}
 	return l, nil

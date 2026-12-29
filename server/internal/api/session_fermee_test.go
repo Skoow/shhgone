@@ -31,7 +31,7 @@ func (e envCompte) lente(r req, pendant func()) int {
 // l'annuaire ne changent.
 func TestSessionFermeePendantLeCorps(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
-	entree, _ := corpsEntree("lea", "trouvable", nil)
+	entree, _ := corpsEntree("lea", "trouvable")
 	in := e.inscrire(t, remoteA, "lea")
 	jeton, _ := enc.DecodeString(in.session)
 	tv := sha256.Sum256(jeton)

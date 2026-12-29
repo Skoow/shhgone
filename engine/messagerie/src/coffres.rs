@@ -509,7 +509,7 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 24] = [
+const CHAMPS: [&str; 23] = [
     "v",
     "salons",
     "recus",
@@ -525,7 +525,6 @@ const CHAMPS: [&str; 24] = [
     "qr",
     "entree",
     "niveau",
-    "code",
     "conversations",
     "appareil",
     "demandes",
@@ -537,7 +536,7 @@ const CHAMPS: [&str; 24] = [
 ];
 
 /// Champs connus d'une identité ajoutée.
-const CHAMPS_AJOUTEE: [&str; 18] = [
+const CHAMPS_AJOUTEE: [&str; 17] = [
     "id",
     "sorte",
     "fin",
@@ -551,7 +550,6 @@ const CHAMPS_AJOUTEE: [&str; 18] = [
     "qr",
     "entree",
     "niveau",
-    "code",
     "conversations",
     "appareil",
     "demandes",
@@ -570,7 +568,6 @@ pub struct Jeu {
     pub qr: Option<Zeroizing<[u8; 16]>>,
     pub entree: Option<Vec<u8>>,
     pub niveau: Option<Niveau>,
-    pub code: Option<String>,
     pub conversations: Vec<Conversation>,
     pub appareil: Option<Secret>,
     pub demandes: Option<Secret>,
@@ -663,10 +660,6 @@ fn mois(s: &str) -> bool {
         )
 }
 
-fn code(s: &str) -> bool {
-    s.len() == 4 && s.bytes().all(|c| c.is_ascii_digit())
-}
-
 /// Entrée d'annuaire signée : 1 + 1 à 64 + 32 + 4 + 64 octets.
 fn entree(o: &[u8]) -> bool {
     (102..=165).contains(&o.len())
@@ -681,9 +674,8 @@ fn trousseau(o: &[u8]) -> bool {
     o.len() >= 42 && (o.len() - 2).is_multiple_of(40) && (o.len() - 2) / 40 <= 255
 }
 
-const NIVEAUX: [(&str, Niveau); 3] = [
+const NIVEAUX: [(&str, Niveau); 2] = [
     ("trouvable", Niveau::Trouvable),
-    ("code", Niveau::Code),
     ("introuvable", Niveau::Introuvable),
 ];
 
@@ -727,7 +719,6 @@ impl Jeu {
                 octets(v).filter(|e| entree(e)).map(|e| e.to_vec())
             })?,
             niveau: champ(o, "niveau", niveau)?,
-            code: champ(o, "code", |v| chaine(v).filter(|s| code(s)))?,
             conversations: champ(o, "conversations", conversations)?.unwrap_or_default(),
             appareil: champ(o, "appareil", |v| octets(v).filter(|a| appareil(a)))?,
             demandes: champ(o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
@@ -740,7 +731,6 @@ impl Jeu {
             && uniques(&self.refuses)
             && uniques(&self.conversations.iter().map(|c| c.ik).collect::<Vec<_>>())
             && self.entree.as_deref().is_none_or(entree)
-            && self.code.as_deref().is_none_or(code)
             && self.appareil.as_ref().is_none_or(|a| appareil(a))
             && self.demandes.as_ref().is_none_or(|t| trousseau(t))
             && uniques(&self.bloque_par)
@@ -774,10 +764,6 @@ impl Jeu {
         if let Some(n) = self.niveau {
             let nom = NIVEAUX.iter().find(|x| x.1 == n).map_or("", |x| x.0);
             j.brut(&format!(",\"niveau\":\"{nom}\""));
-        }
-        if let Some(c) = &self.code {
-            j.brut(",\"code\":");
-            j.texte(c);
         }
         if !self.conversations.is_empty() {
             j.brut(",\"conversations\":");

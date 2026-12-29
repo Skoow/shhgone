@@ -47,10 +47,6 @@ const (
 	JetonsDemandeParJour   = 150
 	// JetonsIdentiteParJour : une identité ajoutée par compte et par jour (D42-140).
 	JetonsIdentiteParJour = 1
-	// CodesFauxParPseudoJour : recherches avec un code qui ne trouvent rien, par pseudo canonique
-	// et par jour de Paris (décision 18) ; au-delà, « absent » jusqu'à minuit, même avec le bon
-	// code (QR et lien restent).
-	CodesFauxParPseudoJour = 20
 	// RecherchesPer64, RecherchesPer48 : fenêtres de recherche ouvertes, clés par boîte et boîtes
 	// de demandes (dépôt, relevé, effacement ; routes sans session) par heure, par connexion et
 	// par /48, en plus des jetons : bornent le coût des vérifications de jetons et des lectures
@@ -208,28 +204,6 @@ func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd, ni int) bool {
 		l.jetonsJour[ki] += ni
 	}
 	return true
-}
-
-// ReserverCodeFaux : un essai de code pour le pseudo canonique canon, compté tout de suite comme
-// faux s'il en reste sous CodesFauxParPseudoJour aujourd'hui ; rendre() le retire (code juste),
-// une seule fois, et après minuit ne touche que le jour passé. Même table que les jetons, sorte
-// « codes-faux », clé HMAC du jour : le pseudo n'y est jamais en clair.
-func (l *Limiter) ReserverCodeFaux(canon []byte) (rendre func(), ok bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	m, k := l.jetonsJour, l.cleLocked("codes-faux", canon)
-	if !allowUnLocked(m, k, CodesFauxParPseudoJour) {
-		return func() {}, false
-	}
-	var une sync.Once
-	return func() {
-		une.Do(func() {
-			l.mu.Lock()
-			defer l.mu.Unlock()
-			m[k]--
-		})
-	}, true
 }
 
 // JourRetry : délai jusqu'au prochain minuit de Paris (refus des limites du jour).

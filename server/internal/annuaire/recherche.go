@@ -1,7 +1,6 @@
 package annuaire
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -12,8 +11,7 @@ import (
 
 // Lectures sans session (conception de la messagerie §6, §9 bis ; plan de l'étape 1, tâche 6) :
 // recherche et suggestions dans une fenêtre de recherche (fenetre.go), clé par boîte contre un
-// jeton de demande dépensé même quand rien n'est trouvé. « Absent », « avec code » cherché sans
-// le code ou avec un autre, « introuvable » et boîte inconnue suivent le même chemin (aucune ligne
+// jeton de demande dépensé même quand rien n'est trouvé. « Absent », « introuvable » et boîte inconnue suivent le même chemin (aucune ligne
 // pour la clé cherchée) : même réponse, mêmes requêtes.
 
 // Fiche : ce qu'il faut pour écrire une demande au compte trouvé ; KP (clé par boîte seulement,
@@ -46,43 +44,21 @@ func (s *Service) jourCleMin() int64 {
 	return (s.now().Unix()/jourS - ValiditeCleJours - ToleranceJours) * jourS
 }
 
-// Rechercher : fiche sans KeyPackage du compte au pseudo affiché pseudo (et au code, niveau
-// « avec code »), nil si aucune, dans la fenêtre fen. Au-delà de limits.CodesFauxParPseudoJour
-// codes faux pour ce pseudo aujourd'hui, toute recherche avec code est absente. Refus : pseudo ou
-// code mal formé (ErrRequete, rien de compté) ; fenêtre (ErrFenetre).
-func (s *Service) Rechercher(pseudo, code []byte, fen [16]byte) (*Fiche, error) {
-	if !compte.PseudoExactForme(pseudo) || code != nil && !compte.CodeRechercheValide(code) {
+// Rechercher : fiche sans KeyPackage de l'identité trouvable au pseudo affiché pseudo, nil si
+// aucune, dans la fenêtre fen. Refus : pseudo mal formé (ErrRequete, rien de compté) ; fenêtre
+// (ErrFenetre).
+func (s *Service) Rechercher(pseudo []byte, fen [16]byte) (*Fiche, error) {
+	if !compte.PseudoExactForme(pseudo) {
 		return nil, ErrRequete
 	}
 	err := s.prendre(fen, func(x *fenetre) bool {
-		if x.recherches >= RecherchesParFenetre || code != nil && x.codes >= CodesParFenetre {
-			return false
-		}
 		x.recherches++
-		if code != nil {
-			x.codes++
-		}
-		return true
+		return x.recherches <= RecherchesParFenetre
 	})
 	if err != nil {
 		return nil, err
 	}
-	if code == nil {
-		return s.chercher(pseudo, nil)
-	}
-	rendre, ok := s.lim.ReserverCodeFaux(bytes.ToLower(pseudo))
-	if !ok {
-		return nil, nil
-	}
-	f, err := s.chercher(pseudo, code)
-	if f != nil || err != nil {
-		rendre()
-	}
-	return f, err
-}
-
-func (s *Service) chercher(pseudo, code []byte) (*Fiche, error) {
-	cr, err := s.cles.EmpreinteRecherche(pseudo, code)
+	cr, err := s.cles.EmpreinteRecherche(pseudo)
 	if err != nil {
 		// Pseudo réservé ou interdit : aucun compte ne le porte.
 		return nil, nil

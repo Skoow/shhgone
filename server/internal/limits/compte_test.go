@@ -550,43 +550,6 @@ func TestAllowJetonsAnnuaire(t *testing.T) {
 	}
 }
 
-// Codes faux (lot du 16 décembre, décision 18) : 20 par pseudo et par jour de Paris ; un essai
-// rendu (code juste) ne compte pas ; un rendu après minuit ne touche pas le jour neuf.
-func TestReserverCodeFaux(t *testing.T) {
-	now := t0
-	l := newLim(&now)
-	if CodesFauxParPseudoJour != 20 {
-		t.Fatal("borne : 20 codes faux par pseudo et par jour")
-	}
-	rendre, ok := l.ReserverCodeFaux([]byte("lea"))
-	if !ok {
-		t.Fatal("premier essai refusé")
-	}
-	rendre()
-	rendre()
-	for i := range CodesFauxParPseudoJour {
-		if _, ok := l.ReserverCodeFaux([]byte("lea")); !ok {
-			t.Fatalf("essai %d refusé", i+1)
-		}
-	}
-	if _, ok := l.ReserverCodeFaux([]byte("lea")); ok {
-		t.Fatal("21e code faux accepté")
-	}
-	if _, ok := l.ReserverCodeFaux([]byte("leo")); !ok {
-		t.Fatal("autre pseudo refusé")
-	}
-	// Même table que les jetons, sorte séparée : aucun jeton pris.
-	if !l.AllowJetonsAnnuaire(hDe("lea"), JetonsRechercheParJour, JetonsDemandeParJour, 0) {
-		t.Fatal("codes faux comptés comme jetons")
-	}
-	rendre, _ = l.ReserverCodeFaux([]byte("zoe"))
-	now = paris.ProchainMinuit(now)
-	rendre()
-	if _, ok := l.ReserverCodeFaux([]byte("lea")); !ok {
-		t.Fatal("non remis à zéro à minuit à Paris")
-	}
-}
-
 // Fenêtres de recherche, clé par boîte et boîtes de demandes (sans session) : RecherchesPer64
 // par heure par connexion et RecherchesPer48 par /48, comptées à l'appel.
 func TestAllowRecherche(t *testing.T) {

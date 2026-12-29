@@ -71,7 +71,6 @@ pub struct Fiche {
     pub boite: [u8; 16],
     pub jour_cle: u64,
     pub niveau: String,
-    pub code: Option<String>,
     pub kps: Vec<Vec<u8>>,
     pub dernier: u64,
 }
@@ -363,19 +362,13 @@ impl Serveur {
                 if !ouverte {
                     return Some(rendre(403, json!({ "error": "fenetre" })));
                 }
-                let code = j["code"].as_str();
                 let cherche = j["pseudo"].as_str().unwrap();
                 let f = self
                     .fiches
                     .iter()
                     .find(|(p, _)| p.eq_ignore_ascii_case(cherche));
                 let f = f.map(|(_, f)| f);
-                let visible = |f: &&Fiche| match f.niveau.as_str() {
-                    "trouvable" => code.is_none(),
-                    "code" => code.is_some() && f.code.as_deref() == code,
-                    _ => false,
-                };
-                f.filter(visible)
+                f.filter(|f| f.niveau == "trouvable")
                     .map_or(json!({ "trouve": false }), fiche_json)
             }
             (Methode::Post, "directory/suggest") => {
@@ -512,7 +505,6 @@ impl Serveur {
             boite: boite_demandes(&oct("s_boite").try_into().unwrap()),
             jour_cle: j["jour_cle"].as_u64().unwrap(),
             niveau: j["niveau"].as_str().unwrap().to_owned(),
-            code: j["code"].as_str().map(str::to_owned),
             kps: avant.map(|f| f.kps.clone()).unwrap_or_default(),
             dernier: avant.map_or(0, |f| f.dernier),
         };

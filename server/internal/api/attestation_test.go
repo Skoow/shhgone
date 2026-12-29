@@ -109,7 +109,7 @@ func TestAttestationExigee(t *testing.T) {
 
 	ouvert := func(s string, code int, corps string) {
 		t.Helper()
-		c, _ := corpsEntree("lea", "introuvable", nil)
+		c, _ := corpsEntree("lea", "introuvable")
 		c["jour_cle"] = e.clk.Now().Unix() / 86400
 		for _, r := range []req{{method: "PUT", path: "/api/directory/entry", body: mustJSON(c)},
 			{method: "POST", path: "/api/directory/keypackages", body: mustJSON(map[string]any{"kps": []string{enc.EncodeToString(rnd(2780))}, "dernier_recours": 0})},

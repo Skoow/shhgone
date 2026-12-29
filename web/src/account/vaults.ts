@@ -147,9 +147,8 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * - `boite` : `s_boite` (32 octets, hex), secret de la boîte de demandes.
  * - `qr` : secret du QR en cours (16 octets, hex), à usage unique.
  * - `entree` : dernière entrée d'annuaire signée reçue du serveur (octets du moteur, hex).
- * - `niveau`, `code` : niveau de l'entrée d'annuaire (« trouvable », « code », « introuvable ») et
- *   code de recherche (4 chiffres, niveau « code » seulement) choisis par la personne ; l'entrée
- *   est réécrite avec eux, jamais avec l'état d'un onglet.
+ * - `niveau` : niveau de l'entrée d'annuaire (« trouvable » ou « introuvable ») choisi par la
+ *   personne ; l'entrée est réécrite avec lui, jamais avec l'état d'un onglet.
  * Messagerie, étape 2 (plan du transport, décision 24 ; JSON `{ ik, s_conv }`) :
  * - `conversations` : `ik` de l'autre (hex, unique) et `S_conv` (32 octets, hex) ; SECRET. Écrit
  *   avant tout dépôt dans la boîte : retour par le point de reprise quand l'état de l'appareil
@@ -183,7 +182,6 @@ export type CoffrePrive = {
   qr?: string;
   entree?: string;
   niveau?: Niveau;
-  code?: string;
   conversations?: ConversationCoffre[];
   appareil?: string;
   /** Trousseau des clés de demandes (état du moteur, hex) : la clé courante et les anciennes encore gardées. */
@@ -203,8 +201,8 @@ const HEX16 = /^[0-9a-f]{32}$/;
 const ENTREE = /^(?:[0-9a-f]{2}){102,165}$/;
 const JOUR_MAX = 2 ** 32 - 1;
 /** Niveau d'une entrée d'annuaire (contacts/api.ts, Niveau). */
-export type Niveau = "trouvable" | "code" | "introuvable";
-const NIVEAUX: readonly string[] = ["trouvable", "code", "introuvable"];
+export type Niveau = "trouvable" | "introuvable";
+const NIVEAUX: readonly string[] = ["trouvable", "introuvable"];
 
 /** Liste d'`ik` (hex de 32 octets) sans doublon, sinon `null`. */
 function iks(v: unknown): string[] | null {
@@ -267,7 +265,6 @@ const MESSAGERIE = [
   ["qr", (v: unknown) => (typeof v === "string" && HEX16.test(v) ? v : null), false],
   ["entree", (v: unknown) => (typeof v === "string" && ENTREE.test(v) ? v : null), false],
   ["niveau", (v: unknown) => (typeof v === "string" && NIVEAUX.includes(v) ? (v as Niveau) : null), false],
-  ["code", (v: unknown) => (typeof v === "string" && /^[0-9]{4}$/.test(v) ? v : null), false],
   ["conversations", (v: unknown) => conversations(v, "s_conv"), true, (v: unknown) => conversations(v, "sConv")?.map((c) => ({ ik: c.ik, s_conv: c.sConv })) ?? null],
   ["appareil", (v: unknown) => (typeof v === "string" && /^(?:[0-9a-f]{2}){1,4096}$/.test(v) ? v : null), false],
   // 2 + 40 par clé, 255 clés au plus (engine/salon/src/demande.rs, Trousseau).

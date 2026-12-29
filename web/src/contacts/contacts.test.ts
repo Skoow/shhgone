@@ -128,21 +128,13 @@ describe("clé de demandes tournante", () => {
 });
 
 describe("recherche", () => {
-  it("le code ne part que s'il a été saisi ; « trouvable » cherché avec un code : absent ; « code » : trouvé avec le bon code seulement", async () => {
+  it("« trouvable » trouvé, quelle que soit la casse ; « introuvable » : comme un nom qui n'existe pas", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     await compte(srv, "bob");
-    await compte(srv, "chloe", "code", "1234");
-    const corps = () => jsonDe(srv.corps[srv.corps.length - 1]);
-    expect(await a.c.chercher("Bob")).not.toBeNull();
-    expect("code" in corps()).toBe(false);
-    expect(await a.c.chercher("bob", "")).not.toBeNull();
-    expect("code" in corps()).toBe(false);
-    expect(await a.c.chercher("bob", "1234")).toBeNull();
-    expect(corps().code).toBe("1234");
+    await compte(srv, "chloe", "introuvable");
+    expect((await a.c.chercher("Bob"))?.ik).toEqual(unb64u(srv.ficheDe("bob").ik));
     expect(await a.c.chercher("chloe")).toBeNull();
-    expect(await a.c.chercher("chloe", "9999")).toBeNull();
-    expect((await a.c.chercher("chloe", "1234"))?.ik).toEqual(unb64u(srv.ficheDe("chloe").ik));
     expect(await a.c.chercher("personne")).toBeNull();
   });
 
@@ -445,19 +437,15 @@ describe("demande, relève et décisions", () => {
     expect((await d.c.releverDemandes())[0]!.pseudo).toBe("chloe");
   });
 
-  it("niveau et code au coffre : un ancien onglet « trouvable » ne défait pas « introuvable » choisi ailleurs", async () => {
+  it("niveau au coffre : un ancien onglet « trouvable » ne défait pas « introuvable » choisi ailleurs", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     await compte(srv, "bob");
     expect(a.coffre.valeur).toMatchObject({ niveau: "trouvable" });
-    expect(a.coffre.valeur.code).toBeUndefined();
     const vieux = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: onglet(a.coffre), pseudo: () => "alice", etat: await etatDe(nouvelAppareil(), []) });
     await vieux.inscrireAnnuaire("trouvable");
-    await a.c.inscrireAnnuaire("code", "0427");
-    expect(a.coffre.valeur).toMatchObject({ niveau: "code", code: "0427" });
     await a.c.inscrireAnnuaire("introuvable");
     expect(a.coffre.valeur).toMatchObject({ niveau: "introuvable" });
-    expect(a.coffre.valeur.code).toBeUndefined();
     // Le lendemain, l'ancien onglet (sa copie du coffre dit encore « trouvable ») envoie.
     srv.maintenant = MAINTENANT + 86_400_000;
     const avant = srv.corps.length;

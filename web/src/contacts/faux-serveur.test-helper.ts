@@ -30,7 +30,7 @@ const cat = (...p: (Uint8Array | string)[]) => new Uint8Array(Buffer.concat(p.ma
 const be32 = (n: number) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 export const jsonDe = (b: unknown) => JSON.parse(b as string) as Obj;
 
-type Fiche = { pseudo: string; ik: string; cle: string; jourCle: number; cert: string; boite: string; niveau: string; code?: string; kps: string[]; dernier: number };
+type Fiche = { pseudo: string; ik: string; cle: string; jourCle: number; cert: string; boite: string; niveau: string; kps: string[]; dernier: number };
 
 export class FauxServeur {
   readonly journal: string[] = [];
@@ -41,7 +41,7 @@ export class FauxServeur {
   readonly depots = new Map<string, { n: number; blob: string; jour: number }[]>();
   readonly depenses = new Set<string>();
   /** Fenêtres de recherche : échéance (heure du serveur) et requêtes restantes. */
-  readonly fenetres = new Map<string, { fin: number; suggestions: number; recherches: number; codes: number }>();
+  readonly fenetres = new Map<string, { fin: number; suggestions: number; recherches: number }>();
   readonly boites = new FauxBoites();
   /** Fiche rendue par la route du QR à la place de celle de la boîte (serveur menteur). */
   substitut: string | null = null;
@@ -102,12 +102,11 @@ export class FauxServeur {
     return o;
   }
 
-  /** Une requête de la fenêtre `id` (annuaire/fenetre.go) : ouverte, et `k` (et `codes`) pas épuisés. */
-  private prendre(id: unknown, k: "suggestions" | "recherches", code = false): boolean {
+  /** Une requête de la fenêtre `id` (annuaire/fenetre.go) : ouverte, et `k` pas épuisé. */
+  private prendre(id: unknown, k: "suggestions" | "recherches"): boolean {
     const w = this.fenetres.get(id as string);
-    if (w === undefined || this.maintenant >= w.fin || w[k] === 0 || (code && w.codes === 0)) return false;
+    if (w === undefined || this.maintenant >= w.fin || w[k] === 0) return false;
     w[k]--;
-    if (code) w.codes--;
     return true;
   }
 
@@ -134,7 +133,7 @@ export class FauxServeur {
       // Les KeyPackages restent, sauf si l'ik change (annuaire/base.go, ecrireTx).
       const avant = this.annuaire.get(session!.toLowerCase());
       const kps = avant !== undefined && avant.ik === b.ik ? { kps: avant.kps, dernier: avant.dernier } : { kps: [], dernier: 0 };
-      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, jourCle: b.jour_cle as number, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, ...kps });
+      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, jourCle: b.jour_cle as number, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, ...kps });
       this.depots.set(b64u(boite), this.depots.get(b64u(boite)) ?? []);
       return ok({ entree: b64u(cat(corps, this.signer("shhgone/v1/annuaire", corps))) });
     }
@@ -166,13 +165,13 @@ export class FauxServeur {
     if (route === "directory/window") {
       if (!this.jeton(b.jeton)) return non(403, "jeton");
       const id = b64u(new Uint8Array(randomBytes(16)));
-      this.fenetres.set(id, { fin: this.maintenant + 120_000, suggestions: 60, recherches: 10, codes: 3 });
+      this.fenetres.set(id, { fin: this.maintenant + 120_000, suggestions: 60, recherches: 10 });
       return ok({ fenetre: id });
     }
     if (route === "directory/search") {
-      if (!this.prendre(b.fenetre, "recherches", b.code !== undefined)) return non(403, "fenetre");
+      if (!this.prendre(b.fenetre, "recherches")) return non(403, "fenetre");
       const f = this.annuaire.get((b.pseudo as string).toLowerCase());
-      const trouve = f !== undefined && (f.niveau === "trouvable" ? b.code === undefined : f.niveau === "code" && b.code === f.code);
+      const trouve = f?.niveau === "trouvable";
       return ok(this.fiche(trouve ? f : undefined, false));
     }
     if (route === "directory/suggest") {
@@ -291,7 +290,7 @@ export async function etatDe(a: Appareil, journal: string[]): Promise<Etat> {
 }
 
 /** Page d'un compte sur l'appareil `appareil`, puis inscription. */
-export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<typeof fauxCoffre>, appareil: Appareil, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string): Promise<Compte> {
+export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<typeof fauxCoffre>, appareil: Appareil, niveau: "trouvable" | "introuvable" = "trouvable"): Promise<Compte> {
   vi.stubGlobal("WebSocket", srv.boites.WebSocket);
   const f = fausseFenetre();
   vi.stubGlobal("document", f.document);
@@ -316,11 +315,11 @@ export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<
       x.surAppel?.(ik, m);
     },
   });
-  await x.c.inscrireAnnuaire(niveau, code);
+  await x.c.inscrireAnnuaire(niveau);
   return x;
 }
 
-export const compte = (srv: FauxServeur, pseudo: string, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string) => page(srv, pseudo, fauxCoffre(srv.journal), nouvelAppareil(), niveau, code);
+export const compte = (srv: FauxServeur, pseudo: string, niveau: "trouvable" | "introuvable" = "trouvable") => page(srv, pseudo, fauxCoffre(srv.journal), nouvelAppareil(), niveau);
 
 /** Même compte sur un autre appareil : mémoire et état vides, même coffre, inscription refaite. */
 export const rouvrir = (srv: FauxServeur, x: Compte, pseudo: string) => page(srv, pseudo, x.coffre, nouvelAppareil());

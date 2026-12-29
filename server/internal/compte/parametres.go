@@ -194,8 +194,7 @@ type Export struct {
 }
 
 // AnnuaireExport : entrée de l'annuaire du compte (messagerie, ddlAnnuaire). Niveau lu de ce que
-// le serveur garde : « trouvable » (pseudo en clair), « code » (clé de recherche sans pseudo),
-// « introuvable » (sans clé de recherche, aussi après un changement de pseudo jusqu'à la
+// le serveur garde : « trouvable » (pseudo en clair), « introuvable » (sans pseudo, aussi après un changement de pseudo jusqu'à la
 // prochaine écriture de l'entrée).
 type AnnuaireExport struct {
 	Niveau      string
@@ -261,24 +260,19 @@ func (s *Service) Export(c Courante) (Export, error) {
 		return Export{}, err
 	}
 	var a AnnuaireExport
-	var code bool
 	var pseudo sql.NullString
-	err = s.db.QueryRow(`SELECT cle_recherche IS NOT NULL, pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.id = annuaire.id),
+	err = s.db.QueryRow(`SELECT pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.id = annuaire.id),
 		(SELECT count(*) FROM demandes d WHERE d.boite = annuaire.boite)
-		FROM annuaire WHERE h=?`, c.H[:]).Scan(&code, &pseudo, &a.IK, &a.Boite, &a.KeyPackages, &a.Demandes)
+		FROM annuaire WHERE h=?`, c.H[:]).Scan(&pseudo, &a.IK, &a.Boite, &a.KeyPackages, &a.Demandes)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return x, nil
 	case err != nil:
 		return Export{}, err
 	}
-	switch {
-	case pseudo.Valid:
+	a.Niveau = "introuvable"
+	if pseudo.Valid {
 		a.Niveau, a.Pseudo = "trouvable", pseudo.String
-	case code:
-		a.Niveau = "code"
-	default:
-		a.Niveau = "introuvable"
 	}
 	x.Annuaire = &a
 	return x, nil

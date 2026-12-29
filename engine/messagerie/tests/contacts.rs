@@ -236,7 +236,7 @@ impl App {
     /// Compte inscrit (« trouvable »).
     fn compte(srv: &mut Serveur, pseudo: &'static str) -> Self {
         let mut a = Self::neuve(pseudo);
-        assert_eq!(a.inscrire(srv, Niveau::Trouvable, None), Ok(()));
+        assert_eq!(a.inscrire(srv, Niveau::Trouvable), Ok(()));
         a
     }
 
@@ -729,7 +729,6 @@ impl App {
             nom: format!("Nom de {pseudo}"),
             jours,
             niveau: Niveau::Trouvable,
-            code: None,
         };
         let actions = self.envoyer(e);
         self.derouler(srv, actions);
@@ -818,24 +817,18 @@ impl App {
         self.etat_au_rang = None;
     }
 
-    fn lancer(&mut self, niveau: Niveau, code: Option<&str>) -> (u64, Vec<Action>) {
+    fn lancer(&mut self, niveau: Niveau) -> (u64, Vec<Action>) {
         self.demande += 1;
         let e = Evenement::Inscrire {
             demande: self.demande,
             niveau,
-            code: code.map(str::to_owned),
         };
         let cx = self.cx();
         (self.demande, self.m.traiter(&cx, e))
     }
 
-    fn inscrire(
-        &mut self,
-        srv: &mut Serveur,
-        niveau: Niveau,
-        code: Option<&str>,
-    ) -> Result<(), Erreur> {
-        let (demande, actions) = self.lancer(niveau, code);
+    fn inscrire(&mut self, srv: &mut Serveur, niveau: Niveau) -> Result<(), Erreur> {
+        let (demande, actions) = self.lancer(niveau);
         self.derouler(srv, actions);
         self.resultats
             .remove(&demande)
@@ -847,31 +840,21 @@ impl App {
         self.m.traiter(&cx, e)
     }
 
-    fn lancer_recherche(&mut self, pseudo: &str, code: Option<&str>) -> (u64, Vec<Action>) {
+    fn lancer_recherche(&mut self, pseudo: &str) -> (u64, Vec<Action>) {
         self.demande += 1;
         let e = Evenement::Chercher {
             demande: self.demande,
             pseudo: pseudo.to_owned(),
-            code: code.map(str::to_owned),
         };
         (self.demande, self.envoyer(e))
     }
 
-    fn chercher_code(
-        &mut self,
-        srv: &mut Serveur,
-        pseudo: &str,
-        code: Option<&str>,
-    ) -> Result<Option<Resultat>, Erreur> {
-        let (demande, actions) = self.lancer_recherche(pseudo, code);
+    fn chercher(&mut self, srv: &mut Serveur, pseudo: &str) -> Result<Option<Resultat>, Erreur> {
+        let (demande, actions) = self.lancer_recherche(pseudo);
         self.derouler(srv, actions);
         self.trouves
             .remove(&demande)
             .expect("recherche sans réponse")
-    }
-
-    fn chercher(&mut self, srv: &mut Serveur, pseudo: &str) -> Result<Option<Resultat>, Erreur> {
-        self.chercher_code(srv, pseudo, None)
     }
 
     fn chercher_qr(&mut self, srv: &mut Serveur, texte: &str) -> Result<Option<Resultat>, Erreur> {
@@ -965,7 +948,7 @@ impl App {
     }
 
     fn trouvable(&mut self, srv: &mut Serveur) -> Result<(), Erreur> {
-        self.inscrire(srv, Niveau::Trouvable, None)
+        self.inscrire(srv, Niveau::Trouvable)
     }
 
     fn etat(&self) -> Value {
@@ -1051,7 +1034,7 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     let f = srv.fiches["alice"].clone();
     assert_eq!((f.kps.len(), f.dernier), (20, 0));
     assert_eq!(f.ik, a.ik());
-    assert_eq!((f.niveau.as_str(), f.code), ("trouvable", None));
+    assert_eq!(f.niveau, "trouvable");
     // Clé de demandes publiée : celle du trousseau, au jour de l'appareil.
     let k = Trousseau::importer(&d).unwrap();
     let k = k
@@ -1085,7 +1068,7 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     }
     assert!(a.m.conversations().is_some());
     // Une seconde inscription garde la même identité, et ne republie aucun KeyPackage.
-    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     assert_eq!(a.coffre().premiere.niveau, Some(Niveau::Introuvable));
     assert_eq!(a.coffre().premiere.identite, Some(graine));
     assert_eq!(a.coffre().premiere.qr, Some(qr));
@@ -1160,36 +1143,13 @@ fn trousseau_change_ailleurs_rien_n_est_publie() {
 }
 
 #[test]
-fn niveau_et_code_au_coffre() {
+fn niveau_au_coffre() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    assert_eq!(
-        (a.coffre().premiere.niveau, a.coffre().premiere.code.clone()),
-        (Some(Niveau::Trouvable), None)
-    );
-    assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
-    assert_eq!(
-        (
-            a.coffre().premiere.niveau,
-            a.coffre().premiere.code.as_deref()
-        ),
-        (Some(Niveau::Code), Some("0427"))
-    );
-    let f = &srv.fiches["alice"];
-    assert_eq!(
-        (f.niveau.as_str(), f.code.as_deref()),
-        ("code", Some("0427"))
-    );
-    assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("1234")), Ok(()));
-    assert_eq!(a.coffre().premiere.code.as_deref(), Some("1234"));
-    assert_eq!(srv.fiches["alice"].code.as_deref(), Some("1234"));
-    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
-    assert_eq!(
-        (a.coffre().premiere.niveau, a.coffre().premiere.code.clone()),
-        (Some(Niveau::Introuvable), None)
-    );
-    let f = &srv.fiches["alice"];
-    assert_eq!((f.niveau.as_str(), f.code.clone()), ("introuvable", None));
+    assert_eq!(a.coffre().premiere.niveau, Some(Niveau::Trouvable));
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
+    assert_eq!(a.coffre().premiere.niveau, Some(Niveau::Introuvable));
+    assert_eq!(srv.fiches["alice"].niveau, "introuvable");
 }
 
 /// Part de `rechargement_garde_identite` : même clé d'appareil, aucun KeyPackage republié.
@@ -1341,7 +1301,7 @@ fn fermer_pendant_inscrire_annuaire_refus_ferme_messagerie_jamais_laissee_ouvert
     let mut srv = Serveur::nouveau();
     let a = App::compte(&mut srv, "alice");
     let mut c = a.recharger();
-    let (demande, mut actions) = c.lancer(Niveau::Trouvable, None);
+    let (demande, mut actions) = c.lancer(Niveau::Trouvable);
     // Coffre lu, puis l'entrée part.
     let lu = c.executer(&mut srv, actions.remove(0)).unwrap();
     let actions = c.envoyer(lu);
@@ -1368,7 +1328,7 @@ fn fermer_a_chaque_etape_plus_rien_ne_part() {
     for etape in 0..9 {
         let mut srv = Serveur::nouveau();
         let mut a = App::neuve("alice");
-        let (demande, mut actions) = a.lancer(Niveau::Trouvable, None);
+        let (demande, mut actions) = a.lancer(Niveau::Trouvable);
         let cx = a.cx();
         for _ in 0..etape {
             assert_eq!(actions.len(), 1, "{etape}");
@@ -1409,8 +1369,8 @@ fn fermer_apres_l_inscription() {
 fn deux_inscriptions_a_la_fois_la_seconde_refusee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::neuve("alice");
-    let (premiere, actions) = a.lancer(Niveau::Trouvable, None);
-    let (seconde, refus) = a.lancer(Niveau::Introuvable, None);
+    let (premiere, actions) = a.lancer(Niveau::Trouvable);
+    let (seconde, refus) = a.lancer(Niveau::Introuvable);
     a.derouler(&mut srv, refus);
     assert_eq!(a.resultats.remove(&seconde), Some(Err(Erreur::EnCours)));
     a.derouler(&mut srv, actions);
@@ -1453,7 +1413,7 @@ fn coffre_en_panne_a_chaque_etape() {
     for (avant, journal) in cas {
         let mut srv = Serveur::nouveau();
         let mut a = App::neuve("alice");
-        let (demande, actions) = a.lancer(Niveau::Trouvable, None);
+        let (demande, actions) = a.lancer(Niveau::Trouvable);
         let mut file = actions;
         let mut ecrites = 0;
         while a.resultats.is_empty() {
@@ -1509,7 +1469,7 @@ fn etat_en_panne_aucun_keypackage_publie() {
     assert_eq!(srv.fiches["alice"].kps.len(), 20);
     // Publiés, mais l'oubli ne s'écrit pas : republiés tels quels à la page suivante.
     let mut c = App::neuve("carole");
-    let (_, actions) = c.lancer(Niveau::Trouvable, None);
+    let (_, actions) = c.lancer(Niveau::Trouvable);
     // Deuxième écriture de l'état (l'oubli) ratée.
     c.derouler_avec_etat_rate(&mut srv, actions, 2);
     assert_eq!(c.resultats.values().next(), Some(&Err(Erreur::Rangement)));
@@ -1560,41 +1520,12 @@ fn ik_de(r: Result<Option<Resultat>, Erreur>) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn code_a_4_chiffres_exactement_avant_tout_envoi() {
-    let mut srv = Serveur::nouveau();
-    let mut a = App::neuve("alice");
-    let faux = [
-        Some("123"),
-        Some("12345"),
-        Some("12a4"),
-        Some("١٢٣٤"),
-        Some(""),
-        None,
-    ];
-    for code in faux {
-        assert_eq!(
-            a.inscrire(&mut srv, Niveau::Code, code),
-            Err(Erreur::CodeInvalide)
-        );
-    }
-    // Un code sans le niveau « code » : refusé aussi.
-    assert_eq!(
-        a.inscrire(&mut srv, Niveau::Trouvable, Some("1234")),
-        Err(Erreur::CodeInvalide)
-    );
-    assert!(srv.journal.is_empty() && a.coffre().premiere.identite.is_none());
-    assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
-    assert_eq!(srv.fiches["alice"].code.as_deref(), Some("0427"));
-}
-
-#[test]
-fn le_code_ne_part_que_s_il_a_ete_saisi_trouvable_cherche_avec_un_code_absent_code_trouve_avec_le_bon_code_seulement()
- {
+fn trouvable_trouve_introuvable_comme_un_nom_qui_n_existe_pas() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     App::compte(&mut srv, "bob");
     let mut c = App::neuve("chloe");
-    assert_eq!(c.inscrire(&mut srv, Niveau::Code, Some("1234")), Ok(()));
+    assert_eq!(c.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let r = a.chercher(&mut srv, "Bob").unwrap().unwrap();
     assert_eq!(r.pseudo.as_deref(), Some("Bob"));
     assert!(r.fiche.kp.is_none() && r.secret_qr.is_none());
@@ -1604,27 +1535,7 @@ fn le_code_ne_part_que_s_il_a_ete_saisi_trouvable_cherche_avec_un_code_absent_co
         (f.ik.clone(), f.boite)
     );
     assert_eq!((r.fiche.cle_demandes, r.fiche.jour), (f.cle.clone(), JOUR));
-    assert!(srv.dernier_corps().get("code").is_none());
-    assert!(
-        a.chercher_code(&mut srv, "bob", Some(""))
-            .unwrap()
-            .is_some()
-    );
-    assert!(srv.dernier_corps().get("code").is_none());
-    assert!(
-        a.chercher_code(&mut srv, "bob", Some("1234"))
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(srv.dernier_corps()["code"], "1234");
     assert!(a.chercher(&mut srv, "chloe").unwrap().is_none());
-    assert!(
-        a.chercher_code(&mut srv, "chloe", Some("9999"))
-            .unwrap()
-            .is_none()
-    );
-    let r = a.chercher_code(&mut srv, "chloe", Some("1234"));
-    assert_eq!(ik_de(r), Some(srv.fiches["chloe"].ik.clone()));
     assert!(a.chercher(&mut srv, "personne").unwrap().is_none());
 }
 
@@ -1666,7 +1577,7 @@ fn reserve_vide_recherches_simultanees_un_seul_remplissage() {
     let mut actions = Vec::new();
     let mut demandes = Vec::new();
     for _ in 0..3 {
-        let (d, l) = a.lancer_recherche("alice", None);
+        let (d, l) = a.lancer_recherche("alice");
         demandes.push(d);
         actions.extend(l);
     }
@@ -1727,7 +1638,7 @@ fn fenetre_rouverte_une_seule_fois() {
     srv.maintenant += 120_000;
     let n = srv.journal.len();
     let fige = srv.maintenant;
-    let (demande, actions) = a.lancer_recherche("alice", None);
+    let (demande, actions) = a.lancer_recherche("alice");
     let mut file = actions;
     while a.trouves.is_empty() {
         let x = file.remove(0);
@@ -1757,7 +1668,7 @@ fn suggestions_300_ms_apres_la_frappe_une_requete_par_rafale_rien_sous_3_caracte
     let mut a = App::compte(&mut srv, "alice");
     App::compte(&mut srv, "albert");
     App::neuve("alban")
-        .inscrire(&mut srv, Niveau::Introuvable, None)
+        .inscrire(&mut srv, Niveau::Introuvable)
         .unwrap();
     assert_eq!(a.suggerer(&mut srv, "al"), Ok(Some(Vec::new())));
     assert_eq!(a.reveil, None);
@@ -1811,7 +1722,7 @@ fn jeton_refuse_la_reserve_est_jetee_de_nouveaux_jetons_sont_demandes() {
     let mut srv = Serveur::nouveau();
     let mut a = sans_reserve(&mut srv);
     // Le serveur refuse le premier jeton présenté (il le tient pour déjà dépensé).
-    let (demande, actions) = a.lancer_recherche("bob", None);
+    let (demande, actions) = a.lancer_recherche("bob");
     let mut file = actions;
     while a.trouves.is_empty() {
         let x = file.remove(0);
@@ -1931,7 +1842,7 @@ fn qr_du_compte_et_fiche_du_qr_scanne() {
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
     assert_eq!(b.m.mon_qr().err(), Some(Erreur::IdentiteAbsente));
-    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
     let qr = b.m.mon_qr().unwrap();
     let q = lire_invitation_qr(&qr).unwrap();
@@ -2021,8 +1932,8 @@ fn jeton_de_demande_refuse_reserve_jetee() {
 fn fermer_pendant_des_recherches() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let (d1, actions) = a.lancer_recherche("alice", None);
-    let (d2, rien) = a.lancer_recherche("bob", None);
+    let (d1, actions) = a.lancer_recherche("alice");
+    let (d2, rien) = a.lancer_recherche("bob");
     assert!(rien.is_empty());
     let d3 = a.frapper(&mut srv, "ali");
     let fin = a.envoyer(Evenement::Fermer);
@@ -2229,7 +2140,7 @@ fn double_clic_deux_envois_simultanes_vers_le_meme_compte_un_seul_depot_la_secon
     a.derouler(&mut srv, actions);
     assert_eq!(a.demandees.remove(&d1), Some(Ok(())));
     // Ni une demande pendant une inscription.
-    let (i, inscription) = a.lancer(Niveau::Trouvable, None);
+    let (i, inscription) = a.lancer(Niveau::Trouvable);
     assert_eq!(a.demander(&mut srv, &g, "z"), Err(Erreur::EnCours));
     a.derouler(&mut srv, inscription);
     assert_eq!(a.resultats.remove(&i), Some(Ok(())));
@@ -2345,14 +2256,13 @@ fn entree_du_coffre_d_un_jour_passe_ou_illisible_reecrite_avant_l_envoi_la_deman
 }
 
 #[test]
-fn niveau_et_code_au_coffre_un_ancien_onglet_trouvable_ne_defait_pas_introuvable_choisi_ailleurs() {
+fn niveau_au_coffre_un_ancien_onglet_trouvable_ne_defait_pas_introuvable_choisi_ailleurs() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     App::compte(&mut srv, "bob");
     let mut vieux = App::page("alice", a.coffre.clone(), a.etat.clone());
     assert_eq!(vieux.trouvable(&mut srv), Ok(()));
-    assert_eq!(a.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
-    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     // Le lendemain, l'ancienne page envoie : coffre relu, entrée réécrite avec son niveau.
     srv.maintenant += JOUR_MS;
     let f = vieux.fiche(&mut srv, "bob");
@@ -2396,7 +2306,7 @@ fn demande_par_qr_preuve_jointe_keypackage_du_scan() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
-    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let f = a
         .chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
         .unwrap()
@@ -2598,7 +2508,7 @@ fn jeton_retire_de_la_reserve_gardee_avant_d_etre_presente() {
     let mut a = App::compte(&mut srv, "alice");
     let avant = gardes(&a);
     // L'écriture de la réserve part avant la requête qui présente le jeton.
-    let (d, mut actions) = a.lancer_recherche("alice", None);
+    let (d, mut actions) = a.lancer_recherche("alice");
     assert!(matches!(
         actions[..],
         [Action::Reveiller { .. }, Action::Jetons { .. }]
@@ -3385,7 +3295,7 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_pr
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
-    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let mut c = App::compte(&mut srv, "chloe");
     assert_eq!(a.chercher(&mut srv, "bob").map(|r| r.is_none()), Ok(true));
     let qr = b.m.mon_qr().unwrap();
@@ -3633,12 +3543,12 @@ fn coffre_lu_a_la_premiere_inscription_seulement() {
     let mut a = App::neuve("alice");
     assert!(a.m.prive().is_none() && a.m.mon_qr() == Err(Erreur::IdentiteAbsente));
     assert_eq!(a.trouvable(&mut srv), Ok(()));
-    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let lectures = |srv: &Serveur| srv.journal.iter().filter(|x| *x == "lecture").count();
     assert_eq!(lectures(&srv), 1);
     let mut a = a.rouvrir();
     assert!(a.m.prive().is_none());
-    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable, None), Ok(()));
+    assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     assert_eq!(lectures(&srv), 2);
 }
 
@@ -3683,11 +3593,11 @@ fn conflit_avec_un_autre_appareil_pendant_une_decision_coffre_relu_decision_rejo
     let l = demander_a(&mut srv, &mut c, "bob", &mut b1);
     let de = |ik: Ik| l.iter().find(|d| d.ik == ik).unwrap().n;
     let mut b2 = b1.second(&mut srv);
-    // L'acceptation de A est en route quand l'autre appareil change niveau et code.
+    // L'acceptation de A est en route quand l'autre appareil change le niveau.
     b1.retenir_coffre = true;
     let (d, actions) = b1.lancer_decision('a', de(a.ik()));
     b1.derouler(&mut srv, actions);
-    assert_eq!(b2.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    assert_eq!(b2.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let (n, avant) = (srv.journal.len(), b1.coffre.borrow().0);
     b1.lacher(&mut srv);
     assert_eq!(b1.tranchees.remove(&d), Some(Ok(())));
@@ -3701,17 +3611,17 @@ fn conflit_avec_un_autre_appareil_pendant_une_decision_coffre_relu_decision_rejo
     assert_eq!(b1.trancher(&mut srv, 'r', de(c.ik())), Ok(()));
     assert_eq!(srv.journal[n..n + 2], ["coffre", "etat"]);
     let p = b1.coffre();
-    assert_eq!(
-        (p.premiere.niveau, p.premiere.code.as_deref()),
-        (Some(Niveau::Code), Some("0427"))
-    );
+    assert_eq!(p.premiere.niveau, Some(Niveau::Introuvable));
     assert_eq!(b1.contacts(), [(a.ik(), "alice".to_owned(), false, JOUR)]);
     assert_eq!(p.premiere.refuses, [c.ik()]);
     // La machine a le coffre relu ; la conversation marche.
-    assert_eq!(b1.m.prive().unwrap().premiere.code.as_deref(), Some("0427"));
+    assert_eq!(
+        b1.m.prive().unwrap().premiere.niveau,
+        Some(Niveau::Introuvable)
+    );
     parler(&mut srv, &mut a, &mut b1);
     // L'autre appareil, lui, écrit à son tour sur un coffre changé : même reprise.
-    assert_eq!(b2.inscrire(&mut srv, Niveau::Trouvable, None), Ok(()));
+    assert_eq!(b2.inscrire(&mut srv, Niveau::Trouvable), Ok(()));
     let p = b2.coffre();
     assert_eq!(
         (
@@ -3737,9 +3647,7 @@ fn conflit_a_chaque_essai_la_decision_echoue_la_demande_reste() {
     while b.tranchees.is_empty() {
         let x = file.remove(0);
         if matches!(x, Action::Coffre(coffres::Action::Sceller { .. })) {
-            ailleurs(&b.coffre, |p| {
-                p.premiere.code = Some(format!("000{envois}"))
-            });
+            ailleurs(&b.coffre, |p| p.premiere.niveau = Some(Niveau::Introuvable));
             envois += 1;
         }
         let cx = b.cx();
@@ -3937,7 +3845,7 @@ fn deux_appareils_s_inscrivent_en_meme_temps_une_seule_identite() {
     let mut a1 = App::neuve("alice");
     let mut a2 = a1.autre_appareil();
     a1.retenir_coffre = true;
-    let (d, actions) = a1.lancer(Niveau::Trouvable, None);
+    let (d, actions) = a1.lancer(Niveau::Trouvable);
     a1.derouler(&mut srv, actions);
     assert_eq!(a2.trouvable(&mut srv), Ok(()));
     let secrets = |a: &App| {
@@ -3982,15 +3890,15 @@ fn mention_gardee_malgre_un_conflit_avec_un_autre_appareil() {
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
     lier(&mut srv, &mut a, &mut b);
-    ailleurs(&b.coffre, |p| p.premiere.code = Some("0427".to_owned()));
+    ailleurs(&b.coffre, |p| p.premiere.niveau = Some(Niveau::Introuvable));
     assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
     let n = srv.journal.len();
     echanger(&mut srv, &mut [&mut a, &mut b]);
     assert_eq!(srv.journal[n..], ["coffre", "lecture", "coffre"]);
     let p = b.coffre();
     assert_eq!(
-        (&p.premiere.bloque_par[..], p.premiere.code.as_deref()),
-        (&[a.ik()][..], Some("0427"))
+        (&p.premiere.bloque_par[..], p.premiere.niveau),
+        (&[a.ik()][..], Some(Niveau::Introuvable))
     );
     assert!(p.premiere.conversations.is_empty() && b.disque.is_empty());
 }
@@ -4005,12 +3913,15 @@ fn numero_en_retour_arriere_refuse_en_cours_de_session_rien_n_est_ecrit() {
     let mut b = App::compte(&mut srv, "bob");
     let vieux = b.coffre.borrow().clone();
     let l = demander_a(&mut srv, &mut a, "bob", &mut b);
-    assert_eq!(b.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let (courant, vu) = (b.coffre.borrow().clone(), b.vu);
     assert!(vieux.0 < vu && vu == courant.0);
     *b.coffre.borrow_mut() = vieux.clone();
     assert_eq!(b.relire(&mut srv), Err(RECULE));
-    assert_eq!(b.m.prive().unwrap().premiere.niveau, Some(Niveau::Code));
+    assert_eq!(
+        b.m.prive().unwrap().premiere.niveau,
+        Some(Niveau::Introuvable)
+    );
     // Décision : le conflit annonce le vieux numéro ; ni relecture, ni autre envoi.
     let n = srv.journal.len();
     assert_eq!(b.accepter(&mut srv, &l[0]), Err(RECULE));
@@ -4031,7 +3942,7 @@ fn numero_en_retour_arriere_refuse_en_cours_de_session_rien_n_est_ecrit() {
     assert!(b.m.prive().is_none());
     // Le bon coffre revenu : tout reprend, la demande est encore là.
     *b.coffre.borrow_mut() = courant;
-    assert_eq!(b.inscrire(&mut srv, Niveau::Code, Some("0427")), Ok(()));
+    assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let l = b.relever(&mut srv).unwrap();
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     parler(&mut srv, &mut a, &mut b);
@@ -4360,12 +4271,12 @@ fn quitter_deja_fait_sur_un_autre_appareil_refuse_apres_relecture() {
     b.ailleurs_au = Some((1, |p| {
         p.premiere.bloque_par.clear();
         p.premiere.contacts.clear();
-        p.premiere.code = Some("0427".to_owned());
+        p.premiere.niveau = Some(Niveau::Introuvable);
     }));
     let n = srv.journal.len();
     assert_eq!(b.quitter(&mut srv, a.ik()), Err(REFUSEE));
     assert_eq!(srv.journal[n..], ["coffre", "lecture"]);
-    assert_eq!(b.coffre().premiere.code.as_deref(), Some("0427"));
+    assert_eq!(b.coffre().premiere.niveau, Some(Niveau::Introuvable));
 }
 
 /// « Débloquer » : la personne quitte les bloqués ; ni le contact ni la conversation ne
@@ -4937,7 +4848,6 @@ fn hors_ligne_l_identite_se_ferme_et_ne_fait_que_se_renouveler() {
     let e = Evenement::Chercher {
         demande: 9_999,
         pseudo: "bob".into(),
-        code: None,
     };
     assert!(a.envoyer(de(id, e)).is_empty());
 
