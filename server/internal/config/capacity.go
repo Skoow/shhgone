@@ -47,6 +47,9 @@ type Capacity struct {
 	// Jamais réglé à part : le quart de DiskOps (au moins 1). Fils du système au pire, tous
 	// appels de fichiers confondus : DiskThreads.
 	ConvDiskOps int
+	// Telephones : WebSocket des boîtes ouverts, un par app ouverte (à part de WebSockets).
+	// Calculé seulement.
+	Telephones int
 }
 
 const (
@@ -60,6 +63,10 @@ const (
 	// connexion (sans lui, aucun budget ne comptait les WebSocket ; 2 000 connexions tenaient ≈
 	// 600 Mio pour GOMEMLIMIT = 900 Mio).
 	wsCost = WebSocketMem
+	// telephoneCost : mémoire budgétée par WebSocket des boîtes (≈ 50 Kio mesurés au repos avec
+	// 7 502 connexions, 26 décembre 2026), files d'écriture à part (BoitesMem).
+	telephoneCost     = 64 << 10
+	defaultTelephones = 10000
 	// Valeurs sans GOMEMLIMIT (aucune base de calcul : valeurs fixes).
 	defaultUploads, defaultDownloads = 64, 256
 	defaultWebSockets                = 2000
@@ -204,25 +211,30 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //     (900 Mio → 1 440).
 //   - Journaux des salons : 10 % au plus (checkSalons).
 //   - Files des WebSocket des boîtes : 10 % (BoitesMem ; 900 Mio → 90 Mio).
-//   - Le reste (≈ 20 %) pour SQLite, les conversations et la marge. Avec GOMEMLIMIT, le
+//   - Téléphones connectés (WebSocket des boîtes) : 20 % à 64 Kio (900 Mio → 2 880 ; 3 686 Mio
+//     → 11 795 ; 10 000 fixes avant le 29 décembre 2026, que 900 Mio ne portaient pas).
+//   - Ces parts sont des maxima, jamais atteints ensemble : SQLite et les conversations vivent
+//     sur ce qu'elles laissent (WebSocket du salon à 2 000 au plus, journaux). Avec GOMEMLIMIT, le
 //     ramasse-miettes passe plus souvent quand le tas vivant approche de la limite, au lieu de
 //     le laisser doubler.
 //   - Surveillances : autant que de lectures. Celles de « Mes partages » (POST
 //     /api/manage/watch) ont une réserve à part, du quart de ce nombre (api.manageParts).
 //   - Descripteurs : chaque catégorie a au plus nofile / 8 places (lectures et envois : 2
 //     descripteurs chacun), soit 3/4 de la limite au total, plus nofile / 32 pour les
-//     surveillances de « Mes partages » ; le reste pour la base, les conversations et la marge.
+//     surveillances de « Mes partages » et 3/16 pour les téléphones ; le reste pour la base, les conversations et la marge.
 //   - Une valeur réglée (SHH_UPLOADS_MAX, SHH_DOWNLOADS_MAX, SHH_WS_MAX) au-delà de son budget
 //     de mémoire refuse le démarrage (checkTransferts, checkWebSockets).
 func computeCapacity(mem int64, nofile uint64) Capacity {
 	c := Capacity{Uploads: defaultUploads, Downloads: defaultDownloads, WebSockets: defaultWebSockets, DiskOps: defaultDiskOps,
-		SegmentsPerMin: defaultSegmentsPerMin, SalonFramesTotal: defaultSalonFramesTotal, BoitesMem: defaultBoitesMem}
+		SegmentsPerMin: defaultSegmentsPerMin, SalonFramesTotal: defaultSalonFramesTotal, BoitesMem: defaultBoitesMem,
+		Telephones: defaultTelephones}
 	if mem > 0 && mem < math.MaxInt64 {
 		c.Uploads = clamp(mem*3/10/uploadCost, 8, capMax)
 		c.Downloads = clamp(mem/10/downloadCost, 16, capMax)
 		c.SalonFramesTotal = clamp(mem/10/salonFrameMem, 1000, framesTotalMax)
 		c.WebSockets = clamp(mem/10/wsCost, 16, defaultWebSockets)
 		c.BoitesMem = mem / 10
+		c.Telephones = clamp(mem/5/telephoneCost, 16, capMax)
 	}
 	c.Watches = c.Downloads
 	if fd := fdShare(nofile); fd > 0 {
@@ -230,6 +242,7 @@ func computeCapacity(mem int64, nofile uint64) Capacity {
 		c.Downloads = min(c.Downloads, max(fd, 1))
 		c.Watches = min(c.Watches, max(fd, 1))
 		c.WebSockets = min(c.WebSockets, max(fd, 1))
+		c.Telephones = min(c.Telephones, max(fd*3/2, 1))
 	}
 	c.ConvDiskOps = max(1, c.DiskOps/4)
 	return c

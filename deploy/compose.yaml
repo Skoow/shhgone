@@ -46,8 +46,8 @@ services:
     ulimits:
       core: 0
       # Descripteurs : explicites, pour que les places calculées (au plus nofile / 8 par
-      # catégorie, config/capacity.go) ne dépendent pas du réglage de Docker sur la machine.
-      nofile: 65536
+      # catégorie, 3/16 pour les téléphones, config/capacity.go) ne dépendent pas du réglage de Docker sur la machine.
+      nofile: 262144
     # Fils du système : Go crée un fil par appel système bloquant
     # (lecture, écriture, fsync, SQLite). 256 pouvait être atteint sous un disque lent, et le
     # processus s'arrêtait net (« failed to create new OS thread »). 1 024, et les appels de

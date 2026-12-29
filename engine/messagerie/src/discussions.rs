@@ -161,7 +161,7 @@ pub enum Evenement {
     Quitter { ik: Ik },
     /// App en arrière-plan : comme [`Evenement::Quitter`], pour toutes les discussions (D42-165).
     ArrierePlan,
-    /// Capture d'écran de la discussion `ik`, tentée ou réussie : l'autre le voit (D42-169, D42-201).
+    /// Capture d'écran de la discussion `ik`, ou écran filmé, tentée ou réussie : l'autre le voit (D42-169, D42-201).
     /// Dans le doute, l'app dit « réussie ».
     Capture { demande: u64, ik: Ik, quoi: Capture },
     /// « Nettoyer la discussion ».

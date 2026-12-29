@@ -457,7 +457,7 @@ func TestOrigineDifferenteRefusee(t *testing.T) {
 func TestConnexionsAnonymesParIPv4(t *testing.T) {
 	e, _, url := wsBoites(t)
 	var cs []*websocket.Conn
-	for range limits.ConnexionsAnonymes / limits.FairShare {
+	for range telephonesTotal / limits.FairShare {
 		c, _, err := dialBoites(t, url, nil)
 		if err != nil {
 			t.Fatal(err)

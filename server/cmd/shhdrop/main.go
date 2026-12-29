@@ -266,7 +266,8 @@ func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) 
 // capacityOf : places du serveur (config.Capacity) données à l'API.
 func capacityOf(cfg config.Config) api.Capacity {
 	c := cfg.Capacity
-	return api.Capacity{Uploads: c.Uploads, Downloads: c.Downloads, Watches: c.Watches, WebSockets: c.WebSockets}
+	return api.Capacity{Uploads: c.Uploads, Downloads: c.Downloads, Watches: c.Watches, WebSockets: c.WebSockets,
+		Telephones: c.Telephones}
 }
 
 // Dossiers du salon sous SHH_DATA_DIR : conversations et pièces (jamais blobs/, que

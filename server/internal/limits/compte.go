@@ -276,11 +276,9 @@ const (
 	// comptes remplissait le budget en un jour.
 	DepotOctetsPer64Jour = 256 << 20
 	DepotOctetsPer48Jour = 768 << 20
-	// ConnexionsAnonymes : WebSocket anonymes ouverts (boîtes) sur le serveur, à part
-	// des places du salon ; ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : par connexion et par
-	// /48 (décision du propriétaire : 500 par adresse, bureaux, écoles). Places de
-	// NewFairSlots : par /48, ramené à la part équitable (ConnexionsAnonymes / FairShare = 1 250).
-	ConnexionsAnonymes      = 10000
+	// ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : WebSocket des boîtes ouverts par connexion
+	// et par /48 (décision du propriétaire : 500 par adresse, bureaux, écoles), ramenés par
+	// NewFairSlots à la part équitable des places du serveur (config.Capacity.Telephones).
 	ConnexionsAnonymesPer64 = 500
 	ConnexionsAnonymesPer48 = 1500
 )

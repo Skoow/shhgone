@@ -111,7 +111,8 @@ func TestDepotsParConnexion(t *testing.T) {
 // Connexions anonymes (boîtes) : 500 par /64, et par /48 la part équitable de 10 000
 // places (1 250, sous les 1 500 voulus), à part des places du salon.
 func TestConnexionsAnonymesPlaces(t *testing.T) {
-	s := NewFairSlots(ConnexionsAnonymes, ConnexionsAnonymesPer64, ConnexionsAnonymesPer48)
+	const places = 10000
+	s := NewFairSlots(places, ConnexionsAnonymesPer64, ConnexionsAnonymesPer48)
 	var rendres []func()
 	for i := range ConnexionsAnonymesPer64 {
 		r, err := s.Acquire("a", "x")
@@ -130,15 +131,15 @@ func TestConnexionsAnonymesPlaces(t *testing.T) {
 			}
 		}
 	}
-	if n := s.Len(); n != ConnexionsAnonymes/FairShare {
+	if n := s.Len(); n != places/FairShare {
 		t.Fatal("par /48 :", n)
 	}
 	rendres[0]()
 	if _, err := s.Acquire("c", "x"); err != nil {
 		t.Fatal("place rendue non reprise :", err)
 	}
-	if ConnexionsAnonymes != 10000 || ConnexionsAnonymesPer64 != 500 || ConnexionsAnonymesPer48 != 1500 {
-		t.Fatal("bornes : 10 000, 500, 1 500")
+	if ConnexionsAnonymesPer64 != 500 || ConnexionsAnonymesPer48 != 1500 {
+		t.Fatal("bornes : 500, 1 500")
 	}
 }
 

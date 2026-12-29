@@ -18,6 +18,9 @@ import (
 // HTTP/2, GODEBUG=http2xconnect=0, et le refuse en HTTP/3 : deploy/Caddyfile). Protocole :
 // server/internal/boites/protocole.go.
 
+// telephonesTotal : WebSocket des boîtes ouverts au plus sans capacité donnée (Capacity.Telephones).
+const telephonesTotal = 10000
+
 type boitesAPI struct {
 	*server
 	b      *boites.Service

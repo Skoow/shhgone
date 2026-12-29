@@ -122,9 +122,9 @@ func transfersFor(c Capacity) transfers {
 }
 
 // Capacity : places du serveur (config.Capacity). Une valeur nulle prend la valeur par défaut
-// (dlTotal, ulTotal, watchTotal, wsTotal).
+// (dlTotal, ulTotal, watchTotal, wsTotal, telephonesTotal).
 type Capacity struct {
-	Uploads, Downloads, Watches, WebSockets int
+	Uploads, Downloads, Watches, WebSockets, Telephones int
 }
 
 // WithDefaults : places effectives (une valeur nulle prend sa valeur par défaut), pour
@@ -139,7 +139,8 @@ func (c Capacity) withDefaults() Capacity {
 		return d
 	}
 	return Capacity{Uploads: def(c.Uploads, ulTotal), Downloads: def(c.Downloads, dlTotal),
-		Watches: def(c.Watches, watchTotal), WebSockets: def(c.WebSockets, wsTotal)}
+		Watches: def(c.Watches, watchTotal), WebSockets: def(c.WebSockets, wsTotal),
+		Telephones: def(c.Telephones, telephonesTotal)}
 }
 
 // perWindow : octets exigés par tranche (au moins 1).
@@ -333,7 +334,7 @@ func newServerCap(svc *share.Service, sig *token.Signer, lim *limits.Limiter, ca
 		xfer: transfersFor(c), dlTTL: downloadTTL, watchSlots: limits.NewFairSlots(c.Watches, watchPer64, c.Watches),
 		manageSlots: limits.NewFairSlots(max(1, c.Watches/manageParts), watchPer64, max(1, c.Watches/manageParts)),
 		wsSlots:     limits.NewFairSlots(c.WebSockets, wsPer64, wsPer48),
-		connexionsAnonymes: limits.NewFairSlots(limits.ConnexionsAnonymes, limits.ConnexionsAnonymesPer64,
+		connexionsAnonymes: limits.NewFairSlots(c.Telephones, limits.ConnexionsAnonymesPer64,
 			limits.ConnexionsAnonymesPer48),
 		wait: timerWait, usage: &usage.Counters{}, latences: &usage.Latences{}}
 	if svc != nil {

@@ -842,7 +842,7 @@ vont des conversations aux discussions sans passer par l'app, qui ne voit que de
   minuteurs, « pas vu en 7 jours » et « Renvoyer » (24 h, D42-117).
 - **Gestes** : répondre, réagir, modifier, supprimer (pour moi, pour les deux), épingler, message protégé, question.
 - **Lignes système** (D42-163) : « photo enregistrée » (`Acte::Enregistree`, message `piece_telechargee`, D42-166) et
-  « capture faite » (`Evenement::Capture`, message `capture`, D42-169), chez l'autre seulement, 7 jours. Son
+  « capture faite » (`Evenement::Capture`, message `capture`, D42-169 ; `q` = `filme` : écran filmé, D42-211), chez l'autre seulement, 7 jours. Son
   « Nettoyer pour nous deux » ne les efface pas. Ni non-lues, ni accusées.
 - **Coches « Vu » coupées** (D42-168) : `contacts::Evenement::MasquerVu`, rangé au coffre privé (`vu_masque`). La lecture
   part alors en `vu_discret` : le minuteur démarre chez l'autre sans que « Vu » se montre. L'écran lit

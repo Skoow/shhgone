@@ -205,8 +205,8 @@ Essais sur de vrais téléphones
 
 ## 7. Décisions en attente
 
-- Capacité, moyenne : 10 000 téléphones connectés au plus, plafond fixe dans le code ; le calculer d'après la mémoire de la machine, comme
-  les autres places, et faire un essai de charge sur le vrai modèle de serveur, jamais sur la production, avant l'ouverture.
+- Capacité : places calculées d'après la mémoire (`deploy/README.md` §11) ; reste l'essai de charge sur le vrai modèle de serveur, jamais sur la
+  production, avant l'ouverture.
 - **Bloquant avant la sortie** (DEC D42-190) : une clé par téléphone dans la puce sécurisée, jamais dans le coffre ; code de sécurité qui l'inclut ; nom en vert lié aux deux clés ; un test par cas du tableau. Réponse par visage ou empreinte seulement, jamais le code (DEC D42-192). Message protégé scellé pour la clé du visage, question avant l'envoi sinon, code à 4 chiffres retiré du moteur (DEC D42-193, à valider ; revue de la bibliothèque HPKE). Verrou : écran sans toucher, ancien téléphone volé qui refuse le nouveau (DEC D42-195, à valider). Jugement « même téléphone, même visage » codé (`preuve.rs`, DEC D42-197) ; demande et réponse reliées aux discussions ; reste : clés de la puce dans le certificat et le contact, message protégé scellé, essais sur vrais téléphones.
 - Appels (DEC D42-209, D42-210), avec les apps : couche qui chiffre chaque trame (SFrame, une clé par piste), TLS du relais, retard mesuré sur
   de vrais réseaux.
@@ -215,7 +215,6 @@ Essais sur de vrais téléphones
 - Panneau (DEC D42-210, D42-211, maquette `docs/conception/maquettes/admin/`) : à relire par le propriétaire, puis à coder : comptes robots, interrupteurs
   du serveur, historique de 5 ans, paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
-- Moteur des apps (D42-211) : capture de la discussion et écran filmé ; aujourd'hui, seuls les contenus protégés le disent.
 - Signalement (DEC D42-208) : attestation « on s'est parlé », jetons anonymes « signalement », compteurs, limite, contestation avec preuves et
   carte « Comptes limités » du panneau d'administration (maquette `docs/conception/maquettes/admin/`) ; d'abord trouver
   comment limiter une identité alors que les demandes arrivent sans expéditeur.

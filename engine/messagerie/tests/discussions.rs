@@ -1409,7 +1409,7 @@ fn capturer(m: &mut Monde, quoi: Capture) -> Result<Option<Id>, Refus> {
     m.fin(B, |demande, ik| Evenement::Capture { demande, ik, quoi })
 }
 
-/// D42-201 : capture d'un message protégé ou à vue unique, bloquée ou réussie. Une réussie n'est
+/// D42-201 : capture d'un message protégé ou à vue unique, bloquée ou réussie, écran filmé (D42-211). Une réussie n'est
 /// jamais cachée derrière une bloquée, et tout reste après une relance.
 #[test]
 fn capture_sensible_bloquee_ou_reussie() {
@@ -1424,13 +1424,30 @@ fn capture_sensible_bloquee_ou_reussie() {
     };
     let (bloquee, reussie) = (protege(false), protege(true));
     let (photo, vocal) = (unique(Nature::Photo), unique(Nature::Vocal));
-    for quoi in [bloquee, bloquee, reussie, reussie, photo, vocal] {
+    for quoi in [
+        bloquee,
+        bloquee,
+        reussie,
+        reussie,
+        photo,
+        vocal,
+        Capture::Filmee,
+        Capture::Filmee,
+        Capture::Ordinaire,
+    ] {
         assert_eq!(capturer(&mut m, quoi), Ok(None));
     }
     m.relancer(A);
     let l = m.tels[A].m.fil(&ik(B)).map(|l| l.corps.clone());
-    let voulu = [(bloquee, 2), (reussie, 2), (photo, 1), (vocal, 1)]
-        .map(|(quoi, fois)| Corps::Capture { quoi, fois });
+    let voulu = [
+        (bloquee, 2),
+        (reussie, 2),
+        (photo, 1),
+        (vocal, 1),
+        (Capture::Filmee, 2),
+        (Capture::Ordinaire, 1),
+    ]
+    .map(|(quoi, fois)| Corps::Capture { quoi, fois });
     assert!(l.collect::<Vec<_>>() == voulu);
     assert_eq!(m.tels[A].suspects, 0, "le bouclier ne change pas");
 }

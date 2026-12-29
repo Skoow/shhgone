@@ -1040,14 +1040,15 @@ Variables :
 
 ## 11. Capacité du serveur
 
-Aucune limite de capacité n'est fixée en dur : chaque valeur se règle dans `deploy/.env` ; laissée vide, elle est **calculée au démarrage** d'après `GOMEMLIMIT` (tiré lui-même de la mémoire de la machine par `commun.sh`, D42-51) et la limite de descripteurs (`ulimits.nofile`, 65 536 dans `compose.yaml`). Les limites anti-abus **par personne** (créations, octets par jour, places par connexion et par /48, requêtes par minute) ne changent pas et ne se règlent pas ici.
+Aucune limite de capacité n'est fixée en dur : chaque valeur se règle dans `deploy/.env` ; laissée vide, elle est **calculée au démarrage** d'après `GOMEMLIMIT` (tiré lui-même de la mémoire de la machine par `commun.sh`, D42-51) et la limite de descripteurs (`ulimits.nofile`, 262 144 dans `compose.yaml`). Les limites anti-abus **par personne** (créations, octets par jour, places par connexion et par /48, requêtes par minute) ne changent pas et ne se règlent pas ici.
 
-| Variable | Rôle | Valeur calculée | Exemple : `GOMEMLIMIT` de 3 600 Mio, 65 536 descripteurs |
+| Variable | Rôle | Valeur calculée | Exemple : `GOMEMLIMIT` de 3 600 Mio, 262 144 descripteurs |
 |---|---|---|---|
 | `SHH_UPLOADS_MAX` | envois de segments simultanés (partages et pièces) | 30 % de `GOMEMLIMIT` ÷ 4 Mio (corps gardé en mémoire), au moins 8 ; 64 sans `GOMEMLIMIT`. Une valeur réglée au-delà de ce budget empêche le serveur de démarrer (message `SHH_UPLOADS_MAX=… : … au plus …`) | 270 |
 | `SHH_DOWNLOADS_MAX` | lectures de segments simultanées | 10 % de `GOMEMLIMIT` ÷ 256 Kio (tampon), au moins 16 ; 256 sans `GOMEMLIMIT`. Une valeur réglée au-delà de ce budget empêche le serveur de démarrer | 1 440 |
 | `SHH_WATCH_MAX` | surveillances tenues (`/api/shares/watch`) ; « Mes partages » (`/api/manage/watch`) a en plus sa propre réserve, du quart de cette valeur | autant que de lectures | 1 440 (+ 360) |
 | `SHH_WS_MAX` | WebSocket du salon ouverts | 10 % de `GOMEMLIMIT` ÷ 64 Kio (un lot de rattrapage tenu par un client qui ne lit plus, et la marge de la connexion), au moins 16, au plus 2 000 ; 2 000 sans `GOMEMLIMIT`. Une valeur réglée au-delà de ce budget empêche le serveur de démarrer (message `SHH_WS_MAX=… : … au plus …`) | 2 000 |
+| (non réglable) | téléphones connectés en même temps : un WebSocket des boîtes par app ouverte ; au-delà, « occupé » | 20 % de `GOMEMLIMIT` ÷ 64 Kio (≈ 50 Kio mesurés au repos), au moins 16, au plus 3/16 de `nofile` ; 10 000 sans `GOMEMLIMIT` | 11 520 |
 | `SHH_SALON_FRAMES_TOTAL` | trames non volatiles rangées au plus **en mémoire, tous salons confondus** ; au-delà, `0x0C` quel que soit le salon. Vrai garde-fou de la mémoire du salon | 10 % de `GOMEMLIMIT` ÷ 64 o la trame, au moins 1 000 ; 1 000 000 sans `GOMEMLIMIT` | ≈ 5 898 240 |
 | `SHH_DISK_OPS_MAX` | appels système de fichiers simultanés (partages et pièces) ; au-delà, ils attendent leur tour. Les fichiers de conversation du salon ont deux bornes à part, chacune du quart de cette valeur : une pour les écritures, une pour les lectures | 64 (conversations : 16 + 16) | 64 (16 + 16) |
 

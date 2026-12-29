@@ -428,6 +428,10 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
             env("capture", MessageConv::Capture(Capture::Ordinaire)),
         ),
         (
+            "ecran_filme",
+            env("capture", MessageConv::Capture(Capture::Filmee)),
+        ),
+        (
             "capture_protege_bloquee",
             env(
                 "capture",
@@ -764,6 +768,12 @@ fn messages_refuses() -> Value {
             &capture,
             r#""k":"capture""#,
             r#""k":"capture","q":"protege","g":"message""#.into(),
+        ),
+        (
+            "ecran_filme_avec_nature",
+            &capture,
+            r#""k":"capture""#,
+            r#""k":"capture","q":"filme","g":"photo","r":true"#.into(),
         ),
         (
             "capture_sans_sorte",

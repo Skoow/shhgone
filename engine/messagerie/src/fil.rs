@@ -264,9 +264,10 @@ impl Ligne {
                 "repondue": repondue,
             }),
             Corps::Enregistree { cible } => json!({ "k": "enregistree", "cible": hex(cible) }),
-            Corps::Capture { quoi, fois } => match quoi.sensible() {
+            Corps::Capture { quoi, fois } => match quoi.sorte() {
                 None => json!({ "k": "capture", "n": fois }),
-                Some((q, g, r)) => {
+                Some((q, None)) => json!({ "k": "capture", "q": q, "n": fois }),
+                Some((q, Some((g, r)))) => {
                     json!({ "k": "capture", "q": q, "g": g.nom(), "r": r, "n": fois })
                 }
             },
@@ -379,7 +380,11 @@ impl Ligne {
                 quoi: match c.get("q") {
                     None => Capture::Ordinaire,
                     Some(q) => {
-                        Capture::depuis(q.as_str()?, c.get("g")?.as_str()?, c.get("r")?.as_bool()?)?
+                        let contenu = match c.get("g") {
+                            Some(g) => Some((g.as_str()?, c.get("r")?.as_bool()?)),
+                            None => None,
+                        };
+                        Capture::depuis(q.as_str()?, contenu)?
                     }
                 },
                 fois: c.get("n")?.as_u64()?.try_into().ok()?,
