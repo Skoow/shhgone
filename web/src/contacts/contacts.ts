@@ -105,7 +105,7 @@ function refus(e: unknown, ...codes: string[]): void {
   if (!(e instanceof Error && codes.includes(e.message))) throw e;
 }
 
-type Attente = { recue: DemandeRecue; conversation: Conversation; /** Secret du QR qu'elle prouve avoir scanné. */ secretQr?: string; empreinte: string; /** La nôtre lui est déjà partie, la sienne gagne : acceptée sans geste. */ croisee: boolean; enCours?: boolean };
+type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null; empreinte: string; /** La nôtre lui est déjà partie, la sienne gagne : acceptée sans geste. */ croisee: boolean; enCours?: boolean };
 
 /** Contact `k` (hex) écrit, retiré des refus. */
 function avecContact(p: CoffrePrive, k: string, pseudo: string, verifie: boolean, depuis: number): CoffrePrive {
@@ -130,8 +130,6 @@ export async function ouvrirContacts(d: Deps) {
   /** Dépôts au Welcome refusé (KeyPackage d'une autre page ou d'un autre appareil) : laissés à la purge. */
   const laisses = new Set<number>();
   const attente = new Map<number, Attente>();
-  /** Secrets de QR déjà prouvés, et par quelle IK : deux scans du même, un seul « vérifié » (D42-214). */
-  const scannes = new Map<string, string>();
   /** Remplissage en cours de chaque sorte de jetons (partagé par les dépenses simultanées). */
   const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
   /** IK des demandes en cours d'envoi (réservées avant la première attente). */
@@ -260,7 +258,9 @@ export async function ouvrirContacts(d: Deps) {
     x.enCours = true;
     let gardes: Uint8Array[] | null = null;
     try {
-      await d.coffre.ecrire(patch(x, hex(x.recue.ik)));
+      const k = hex(x.recue.ik);
+      const f = patch(x, k);
+      await d.coffre.ecrire((p) => f({ ...p, scannes: p.scannes?.filter((i) => i !== k) }));
       await d.etat.ecrireAppareil((a) => {
         const b = { ...a, vues: [...a.vues, x.empreinte], decisions: a.decisions + 1 };
         // Lu au moment de l'écriture : un Welcome ouvert par une relève est déjà dans `attente`
@@ -441,6 +441,22 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
+  /**
+   * QR à usage unique (D42-214) : la première demande qui prouve avoir scanné celui du coffre l'use ;
+   * il est remplacé avant que rien ne soit montré, et la preuve jugée gardée jusqu'à la décision.
+   */
+  async function remplacerQr(): Promise<void> {
+    const qr = d.coffre.valeur.qr;
+    const deja = d.coffre.valeur.scannes ?? [];
+    const x = [...attente.values()].find((x) => x.preuve !== null && qr !== undefined && !deja.includes(hex(x.recue.ik)) && M.verifierPreuveQr(unhex(qr), x.recue.ik, x.preuve));
+    if (x !== undefined) {
+      const k = hex(x.recue.ik);
+      const neuf = hex(tirer(16));
+      await d.coffre.ecrire((p) => (p.qr === qr ? { ...p, qr: neuf, scannes: [...(p.scannes ?? []).filter((i) => i !== k), k] } : p));
+    }
+    for (const x of attente.values()) x.recue.qr ||= d.coffre.valeur.scannes?.includes(hex(x.recue.ik)) ?? false;
+  }
+
   const fonctions = {
     /**
      * Entrée d'annuaire du compte (`niveau`), identité créée
@@ -619,8 +635,6 @@ export async function ouvrirContacts(d: Deps) {
             }
             const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
             if (avant?.enCours) continue;
-            const qr = d.coffre.valeur.qr;
-            const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr) && (scannes.get(qr) ?? hex(dem.ik)) === hex(dem.ik);
             // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt mis en attente.
             const a = authentifier(nous, dem, k, depose);
             vues.add(empreinte);
@@ -634,14 +648,14 @@ export async function ouvrirContacts(d: Deps) {
               attente.delete(avant.recue.n);
               jeter.push(avant.recue.n);
             }
-            if (valide) scannes.set(qr, hex(dem.ik));
-            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, secretQr: valide ? qr : undefined, empreinte, croisee });
+            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: false }, conversation: a.conversation, preuve: dem.preuveQr, empreinte, croisee });
           }
           if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
           if (depots.length < api.LOT_DEMANDES) break;
           const x = depots[depots.length - 1]!;
           apres = { jour: x.jour, n: x.n };
         }
+        await remplacerQr();
         for (const x of [...attente.values()].filter((x) => x.croisee && !x.enCours)) {
           await fonctions.accepter(x.recue);
           await conversations().remplacee(x.recue.ik);
@@ -654,21 +668,16 @@ export async function ouvrirContacts(d: Deps) {
     },
 
     /**
-     * Accepte : contact (« vérifié » avec la preuve du QR jugée à la relève ; ce QR est alors remplacé :
-     * usage unique) et `S_conv` écrits au coffre, contact retiré des refus ; puis conversation gardée,
+     * Accepte : contact (« vérifié » avec la preuve du QR jugée à la relève) et `S_conv` écrits au coffre, contact retiré des refus ; puis conversation gardée,
      * profil déposé et mise à jour (messagerie/conversations.ts, `rejoindre`) ; puis accusé de relève.
      */
     async accepter(r: DemandeRecue): Promise<void> {
       const m = conversations();
-      const nouveau = hex(tirer(16));
       const a = attente.get(r.n);
       const s = a?.conversation.sConv();
       const sConv = s === undefined ? "" : hex(s);
       s?.fill(0);
-      const x = await trancher(r.n, (a, k) => (p) => ({
-        ...avecConversation(avecContact(p, k, a.recue.pseudo ?? "", a.recue.qr, jour), k, sConv),
-        qr: p.qr !== undefined && p.qr === a.secretQr ? nouveau : p.qr,
-      }));
+      const x = await trancher(r.n, (a, k) => (p) => avecConversation(avecContact(p, k, a.recue.pseudo ?? "", a.recue.qr, jour), k, sConv));
       await m.rejoindre(x.conversation);
       await acquitter([r.n]);
     },

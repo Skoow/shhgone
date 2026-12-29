@@ -123,12 +123,12 @@ describe("contacts de bout en bout", () => {
     expect(qr).toMatch(/^shg1:/);
     const f = (await a.x.chercherQr(qr))!;
     await a.x.envoyerDemande(f, "");
+    const secret = d.coffre.valeur.qr;
     const [r] = await d.x.releverDemandes();
     expect(r).toMatchObject({ sorte: "nouvelle", pseudo: PSEUDO.a, qr: true });
-    const secret = d.coffre.valeur.qr;
+    expect(d.coffre.valeur.qr).not.toBe(secret);
     await d.x.accepter(r!);
     expect(d.coffre.valeur.contacts).toMatchObject([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: true }]);
-    expect(d.coffre.valeur.qr).not.toBe(secret);
     await dire(a, f.ik, d, "salut Dartagnan");
     // Le QR ne porte pas de pseudo, et celui du profil de D (déclaré) n'est pas gardé.
     expect(a.coffre.valeur.contacts).toContainEqual(expect.objectContaining({ ik: hex(f.ik), pseudo: "", verifie: true }));

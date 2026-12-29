@@ -159,10 +159,12 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * - `bloquePar` (JSON `bloque_par`) : `ik` (hex, uniques) des comptes qui nous ont bloqués (mention
  *   « Tu as été bloqué » des apps) ; le site ne s'en sert pas, il le relit et le réécrit sans le
  *   perdre, après `demandes`, seulement s'il n'est pas vide.
+ * - `scannes` : `ik` (hex, uniques) qui ont prouvé avoir scanné notre QR, pas encore acceptés ni refusés :
+ *   la preuve a été jugée, puis le QR changé (D42-214) ; écrit après `bloque_par`.
  * - `bloquesInfos` (JSON `bloques_infos`) : pour la page « Personnes bloquées » des apps, `ik` (hex,
  *   unique), `pseudo` (nom de compte), `nom` (nom affiché), `depuis` (jour du serveur), ces quatre
  *   champs exactement ; un bloqué peut ne pas en avoir. Le site ne s'en sert pas, il le relit et le
- *   réécrit sans le perdre, après `bloque_par`, seulement s'il n'est pas vide.
+ *   réécrit sans le perdre, après `scannes`, seulement s'il n'est pas vide.
  */
 export type BloqueInfo = { ik: string; pseudo: string; nom: string; depuis: number };
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
@@ -187,6 +189,7 @@ export type CoffrePrive = {
   /** Trousseau des clés de demandes (état du moteur, hex) : la clé courante et les anciennes encore gardées. */
   demandes?: string;
   bloquePar?: string[];
+  scannes?: string[];
   bloquesInfos?: BloqueInfo[];
   /** Champs inconnus de la racine (version plus récente), réécrits en dernier. */
   inconnus?: Record<string, unknown>;
@@ -271,7 +274,7 @@ const MESSAGERIE = [
   ["demandes", (v: unknown) => (typeof v === "string" && /^[0-9a-f]{4}(?:[0-9a-f]{80}){1,255}$/.test(v) ? v : null), false],
 ] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown, boolean, ((v: unknown) => unknown)?])[];
 
-const CONNUS: readonly string[] = ["v", ...LISTES, "pass", "cle_verifiee", ...MESSAGERIE.map(([k]) => k), "bloque_par", "bloques_infos"];
+const CONNUS: readonly string[] = ["v", ...LISTES, "pass", "cle_verifiee", ...MESSAGERIE.map(([k]) => k), "bloque_par", "scannes", "bloques_infos"];
 
 export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });
 
@@ -385,6 +388,11 @@ export function priveEnJson(p: CoffrePrive): Bytes {
     if (l === null) throw new Error("coffre_invalide");
     o.bloque_par = l;
   }
+  if (p.scannes !== undefined && p.scannes.length > 0) {
+    const l = iks(p.scannes);
+    if (l === null) throw new Error("coffre_invalide");
+    o.scannes = l;
+  }
   if (p.bloquesInfos !== undefined && p.bloquesInfos.length > 0) {
     const l = bloquesInfos(p.bloquesInfos);
     if (l === null) throw new Error("coffre_invalide");
@@ -412,6 +420,11 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
     const l = iks(o.bloque_par);
     if (l === null) throw illisible();
     out.bloquePar = l;
+  }
+  if (o.scannes !== undefined) {
+    const l = iks(o.scannes);
+    if (l === null) throw illisible();
+    out.scannes = l;
   }
   if (o.bloques_infos !== undefined) {
     const l = bloquesInfos(o.bloques_infos);

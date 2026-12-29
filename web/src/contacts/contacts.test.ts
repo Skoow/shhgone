@@ -734,9 +734,11 @@ describe("QR", () => {
     await a.c.envoyerDemande((await a.c.chercherQr(qr))!, "");
     const [r] = await b.c.releverDemandes();
     expect(r).toMatchObject({ qr: true, pseudo: "alice" });
+    // Remplacé dès qu'il a servi, avant toute décision.
+    expect(b.coffre.valeur.qr).not.toBe(secret);
     await b.c.accepter(r!);
     expect(b.coffre.valeur.contacts![0]!.verifie).toBe(true);
-    expect(b.coffre.valeur.qr).not.toBe(secret);
+    expect(b.coffre.valeur.scannes ?? []).toEqual([]);
     const neuf = await b.c.afficherQr();
     expect(await c.c.chercherQr(qr)).toBeNull();
     expect(await c.c.chercherQr(neuf)).not.toBeNull();
@@ -830,14 +832,35 @@ describe("QR", () => {
     expect(b.coffre.valeur.qr).toBe(secret);
   });
 
-  it("deux scans du même QR : un seul est montré « vérifié »", async () => {
+  it("relève : remplacement du QR refusé par le réseau, rien n'est montré ; la suivante le remplace, demande « vérifiée »", async () => {
+    const srv = new FauxServeur();
+    const { b } = await scanner(srv);
+    const secret = b.coffre.valeur.qr;
+    const ecrire = b.coffre.ecrire.bind(b.coffre);
+    b.coffre.ecrire = async () => { throw new Error("reseau"); };
+    await expect(b.c.releverDemandes()).rejects.toThrow("reseau");
+    b.coffre.ecrire = ecrire;
+    expect((await b.c.releverDemandes()).map((r) => r.qr)).toEqual([true]);
+    expect(b.coffre.valeur.qr).not.toBe(secret);
+  });
+
+  it("deux scans du même QR : un seul « vérifié », même la page rechargée ; refusé, le QR a changé et la preuve s'oublie", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
     const c = await compte(srv, "chloe");
     const qr = await b.c.afficherQr();
     for (const x of [a, c]) await x.c.envoyerDemande((await x.c.chercherQr(qr))!, "");
+    const avant = b.coffre.valeur.qr;
     expect((await b.c.releverDemandes()).map((r) => r.qr)).toEqual([true, false]);
+    const apres = b.coffre.valeur.qr;
+    expect(apres).not.toBe(avant);
+    const b2 = await recharger(srv, b, "bob");
+    const l = await b2.c.releverDemandes();
+    expect(l.map((r) => r.qr)).toEqual([true, false]);
+    await b2.c.refuser(l[0]!);
+    expect(b2.coffre.valeur.scannes ?? []).toEqual([]);
+    expect(b2.coffre.valeur.qr).toBe(apres);
   });
 });
 

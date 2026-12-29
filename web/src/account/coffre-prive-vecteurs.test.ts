@@ -23,6 +23,14 @@ describe("coffre privé : vecteurs communs avec le moteur des apps", () => {
     expect(Object.keys(JSON.parse(dec(priveEnJson(p)))).slice(-3)).toEqual(["demandes", "bloque_par", "bloques_infos"]);
   });
 
+  it("« scannes » (apps et site) : lu et réécrit", () => {
+    expect(priveDeJson(enc(V.prive.find((x) => x.label === "scannes_seul")!.json)).scannes).toEqual(["09".repeat(32)]);
+    const o = JSON.parse(V.prive.find((x) => x.label === "messagerie")!.json);
+    const p = priveDeJson(enc(JSON.stringify({ ...o, scannes: ["09".repeat(32)] })));
+    expect(Object.keys(JSON.parse(dec(priveEnJson(p)))).slice(-3)).toEqual(["bloque_par", "scannes", "bloques_infos"]);
+    expect(() => priveDeJson(enc(JSON.stringify({ ...o, scannes: ["x"] })))).toThrow("coffre_illisible");
+  });
+
   it("« bloques_infos » (apps) : lu, gardé et réécrit après « bloque_par »", () => {
     const c = V.prive.find((x) => x.label === "messagerie")!;
     expect(priveDeJson(enc(c.json)).bloquesInfos).toEqual([
