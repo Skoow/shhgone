@@ -20,8 +20,8 @@ import (
 //   - 0x04 volatil : ecriture 32 ‖ trame (relayée aux abonnés en direct, jamais rangée) ;
 //   - 0x05 créer : id ‖ ecriture 32 ‖ n u8 ‖ n × lecture 32 ‖ longueur u16 ‖ jeton « demande »
 //     (longueur 0 : lecteurs d'une boîte existante remplacés) ;
-//   - 0x06 poser le point : id ‖ ecriture 32 ‖ point (TaillePoint) ;
-//   - 0x07 lire le point : id ‖ ecriture 32 ;
+//   - 0x06 poser le point, ou un de ses morceaux : id ‖ ecriture 32 ‖ point (TaillePoint) ;
+//   - 0x07 lire le point : id ‖ ecriture 32 (‖ morceau u8, 1 et suivants, d'un point « SHP2 ») ;
 //   - 0x08 relais d'appel : id ‖ boite 16 ‖ lecture 32 (seulement pour une boîte abonnée sur cette
 //     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete) ;
 //   - 0x09 fermer : id ‖ boite 16 ‖ lecture 32 (par un lecteur de la boîte, abonné ou non, sinon
@@ -132,6 +132,7 @@ type Demande struct {
 	Lecteurs    [][32]byte   // 0x05
 	Jeton       []byte       // 0x05 (nil : remplacement) ; sous-tranche du message
 	Point       []byte       // 0x06 ; sous-tranche du message
+	Morceau     byte         // 0x07 (0 : le point, ou son premier morceau)
 	Fichier     [16]byte     // 0x0B, 0x0C
 	Morceaux    uint32       // 0x0A
 }
@@ -203,7 +204,10 @@ func LireDemande(b []byte) (Demande, error) {
 		}
 		d.Id, d.Ecriture, d.Point = [16]byte(p), [32]byte(p[16:]), p[48:]
 	case DemLirePoint:
-		if len(p) != 48 {
+		// Morceau 0 : forme courte seulement.
+		if len(p) == 49 && p[48] > 0 {
+			d.Morceau = p[48]
+		} else if len(p) != 48 {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])

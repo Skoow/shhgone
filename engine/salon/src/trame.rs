@@ -220,13 +220,13 @@ pub const MAX_MLS: usize = DONNEES_MORCEAU * MAX_MORCEAUX;
 const MAX_EN_COURS: usize = 20;
 
 /// Charges des trames d'un message MLS `mls` : une seule s'il tient (le message lui-même), sinon
-/// ses morceaux sous l'identifiant `id`. Plus de `MAX_MLS` octets : `trop_grand`.
-pub(crate) fn decouper(mls: &[u8], id: [u8; 8]) -> Result<Vec<Zeroizing<Vec<u8>>>> {
+/// ses morceaux sous l'identifiant `id`. Plus de `max` morceaux : `trop_grand`.
+pub(crate) fn decouper(mls: &[u8], id: [u8; 8], max: usize) -> Result<Vec<Zeroizing<Vec<u8>>>> {
     if mls.len() <= MAX_CHARGE {
         return Ok(vec![Zeroizing::new(mls.to_vec())]);
     }
     let n = mls.len().div_ceil(DONNEES_MORCEAU);
-    if n > MAX_MORCEAUX {
+    if n > max {
         return Err(Error::TropGrand);
     }
     Ok(mls
@@ -250,22 +250,22 @@ pub(crate) fn decouper(mls: &[u8], id: [u8; 8]) -> Result<Vec<Zeroizing<Vec<u8>>
 pub fn sceller_controle(cles: &ClesSalon, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
     let mut id = [0u8; 8];
     getrandom::fill(&mut id).map_err(|_| Error::MlsInterne)?;
-    decouper(mls, id)?
+    decouper(mls, id, MAX_MORCEAUX)?
         .iter()
         .map(|c| sceller(cles, EN_TETE_CONTROLE, c).map(|t| t.to_vec()))
         .collect()
 }
 
 /// Morceau (charge qui commence par `MARQUE_MORCEAU`) → identifiant, numéro, nombre, données ;
-/// `None` s'il est mal formé : 2 à 16 morceaux, numéro inférieur au nombre, chacun plein sauf le
+/// `None` s'il est mal formé : 2 à `max` morceaux, numéro inférieur au nombre, chacun plein sauf le
 /// dernier (1 à `DONNEES_MORCEAU` octets).
-pub(crate) fn lire_morceau(c: &[u8]) -> Option<([u8; 8], u8, u8, &[u8])> {
+pub(crate) fn lire_morceau(c: &[u8], max: usize) -> Option<([u8; 8], u8, u8, &[u8])> {
     if c.len() <= EN_TETE_MORCEAU {
         return None;
     }
     let id: [u8; 8] = c[1..9].try_into().ok()?;
     let (i, n, d) = (c[9], c[10], &c[EN_TETE_MORCEAU..]);
-    if !(2..=MAX_MORCEAUX).contains(&usize::from(n)) || i >= n {
+    if !(2..=max).contains(&usize::from(n)) || i >= n {
         return None;
     }
     let plein = if i + 1 < n {
@@ -348,7 +348,7 @@ impl Recollage {
         }
         let pos = self.en_cours.iter().position(|e| e.siege == siege);
         let forme = if en_tete == EN_TETE_CONTROLE {
-            lire_morceau(&charge)
+            lire_morceau(&charge, MAX_MORCEAUX)
         } else {
             None
         };
@@ -685,18 +685,21 @@ mod tests {
         assert_eq!(MAX_MLS, 65312);
         // Tient dans une charge : jamais découpé.
         for n in [1, 4093] {
-            let c = decouper(&mls(n), [7; 8]).unwrap();
+            let c = decouper(&mls(n), [7; 8], MAX_MORCEAUX).unwrap();
             assert_eq!(c.len(), 1);
             assert_eq!(&c[0][..], &mls(n)[..]);
         }
-        let c = decouper(&mls(4094), [7; 8]).unwrap();
+        let c = decouper(&mls(4094), [7; 8], MAX_MORCEAUX).unwrap();
         assert_eq!(c.len(), 2);
         assert_eq!(c[0].len(), MAX_CHARGE);
         assert_eq!(&c[0][..11], &[0xF5, 7, 7, 7, 7, 7, 7, 7, 7, 0, 2]);
         assert_eq!(c[1].len(), 11 + 12);
-        assert_eq!(decouper(&mls(MAX_MLS), [1; 8]).unwrap().len(), 16);
         assert_eq!(
-            decouper(&mls(MAX_MLS + 1), [1; 8]).unwrap_err(),
+            decouper(&mls(MAX_MLS), [1; 8], MAX_MORCEAUX).unwrap().len(),
+            16
+        );
+        assert_eq!(
+            decouper(&mls(MAX_MLS + 1), [1; 8], MAX_MORCEAUX).unwrap_err(),
             Error::TropGrand
         );
     }
@@ -704,7 +707,7 @@ mod tests {
     #[test]
     fn morceaux_recolles_entre_d_autres_trames() {
         let m = mls(20_408);
-        let c = decouper(&m, [3; 8]).unwrap();
+        let c = decouper(&m, [3; 8], MAX_MORCEAUX).unwrap();
         assert_eq!(c.len(), 5);
         let mut r = Recollage::default();
         for (k, x) in c.iter().enumerate() {
@@ -722,8 +725,8 @@ mod tests {
 
     #[test]
     fn morceaux_desordre_ou_suite_tronquee_ignores() {
-        let c = decouper(&mls(9_000), [3; 8]).unwrap();
-        let d = decouper(&mls(9_000), [4; 8]).unwrap();
+        let c = decouper(&mls(9_000), [3; 8], MAX_MORCEAUX).unwrap();
+        let d = decouper(&mls(9_000), [4; 8], MAX_MORCEAUX).unwrap();
         let mut r = Recollage::default();
         // Suite commencée avant notre arrivée : ignorée.
         assert_eq!(recoller(&mut r, 1, &c[1]).unwrap(), None);
@@ -748,7 +751,7 @@ mod tests {
     fn morceau_en_double_sans_effet() {
         // Coupure avant l'accusé : le client renvoie le même morceau, rangé deux fois.
         let m = mls(12_000);
-        let c = decouper(&m, [5; 8]).unwrap();
+        let c = decouper(&m, [5; 8], MAX_MORCEAUX).unwrap();
         assert_eq!(c.len(), 3);
         let mut r = Recollage::default();
         for k in [0, 1, 1, 0, 1] {
@@ -772,7 +775,7 @@ mod tests {
 
     #[test]
     fn morceaux_mal_formes_refuses() {
-        let c = decouper(&mls(9_000), [3; 8]).unwrap();
+        let c = decouper(&mls(9_000), [3; 8], MAX_MORCEAUX).unwrap();
         let mut r = Recollage::default();
         let mut faux = |f: &dyn Fn(&mut Vec<u8>)| {
             let mut x = c[0].to_vec();

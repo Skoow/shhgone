@@ -679,7 +679,7 @@ func TestPointPlusHautGarde(t *testing.T) {
 			t.Fatal(ep, err)
 		}
 	}
-	if ep, p, err := b.s.LirePoint(e); ep != 3 || !bytes.Equal(p, point(3, 3)) || err != nil {
+	if ep, p, err := b.s.LirePoint(e, 0); ep != 3 || !bytes.Equal(p, point(3, 3)) || err != nil {
 		t.Fatal(ep, err)
 	}
 	if err := b.s.PoserPoint(alea32(), point(9, 9)); !errors.Is(err, ErrBoite) {
@@ -695,7 +695,7 @@ func TestPointEpoqueLueDansLePoint(t *testing.T) {
 		if err := b.s.PoserPoint(e, point(ep, 1)); err != nil {
 			t.Fatal(ep, err)
 		}
-		if got, p, err := b.s.LirePoint(e); got != ep || !bytes.Equal(p, point(ep, 1)) || err != nil {
+		if got, p, err := b.s.LirePoint(e, 0); got != ep || !bytes.Equal(p, point(ep, 1)) || err != nil {
 			t.Fatal(ep, got, err)
 		}
 	}
@@ -712,7 +712,7 @@ func TestPointMarqueFausse(t *testing.T) {
 			t.Fatal(m, err)
 		}
 	}
-	if _, _, err := b.s.LirePoint(e); !errors.Is(err, ErrPasDePoint) {
+	if _, _, err := b.s.LirePoint(e, 0); !errors.Is(err, ErrPasDePoint) {
 		t.Fatal(err)
 	}
 }
@@ -729,7 +729,7 @@ func TestPointEpoqueTropGrande(t *testing.T) {
 			t.Fatal(ep, err)
 		}
 	}
-	if ep, p, _ := b.s.LirePoint(e); ep != 5 || !bytes.Equal(p, point(5, 5)) {
+	if ep, p, _ := b.s.LirePoint(e, 0); ep != 5 || !bytes.Equal(p, point(5, 5)) {
 		t.Fatal(ep)
 	}
 }
@@ -738,7 +738,7 @@ func TestPointEpoqueTropGrande(t *testing.T) {
 func TestLirePointAbsent(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
-	if ep, p, err := b.s.LirePoint(e); !errors.Is(err, ErrPasDePoint) || errors.Is(err, ErrBoite) || ep != 0 || p != nil {
+	if ep, p, err := b.s.LirePoint(e, 0); !errors.Is(err, ErrPasDePoint) || errors.Is(err, ErrBoite) || ep != 0 || p != nil {
 		t.Fatal(ep, p, err)
 	}
 }
@@ -746,7 +746,7 @@ func TestLirePointAbsent(t *testing.T) {
 // Boîte inconnue (jamais créée, ou effacée par la purge) : ErrBoite, jamais ErrPasDePoint.
 func TestLirePointBoiteInconnue(t *testing.T) {
 	b := nouveauBanc(t)
-	if _, _, err := b.s.LirePoint(alea32()); !errors.Is(err, ErrBoite) {
+	if _, _, err := b.s.LirePoint(alea32(), 0); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 	e, _ := b.boite(t, alea32())
@@ -757,7 +757,7 @@ func TestLirePointBoiteInconnue(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.s.LirePoint(e); !errors.Is(err, ErrBoite) {
+	if _, _, err := b.s.LirePoint(e, 0); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 }
@@ -813,11 +813,12 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":   {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point", "fermee"},
-		"lecteurs": {"boite", "l", "curseur"},
-		"trames":   {"boite", "rang", "jour", "id", "trame"},
-		"fichiers": {"fichier", "boite", "auteur", "morceaux", "fin", "masque"},
-		"attendus": {"fichier", "l"},
+		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point", "fermee"},
+		"lecteurs":       {"boite", "l", "curseur"},
+		"trames":         {"boite", "rang", "jour", "id", "trame"},
+		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "fin", "masque"},
+		"attendus":       {"fichier", "l"},
+		"morceaux_point": {"boite", "epoque", "i", "point"},
 	} {
 		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
 		if err != nil {
@@ -834,7 +835,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 5 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 6 {
 		t.Fatal(n, "tables")
 	}
 	var sd int
@@ -922,7 +923,7 @@ func TestBudgetMessagerieRefuse(t *testing.T) {
 	if o := b.s.Octets(); o != 3*TailleTrame+TaillePoint || len(b.rangs(t, id)) != 3 {
 		t.Fatal(o, b.rangs(t, id))
 	}
-	if _, _, err := b.s.LirePoint(e2); !errors.Is(err, ErrPasDePoint) {
+	if _, _, err := b.s.LirePoint(e2, 0); !errors.Is(err, ErrPasDePoint) {
 		t.Fatal(err)
 	}
 }
@@ -1181,7 +1182,7 @@ func TestFermer(t *testing.T) {
 	_, refus["dépôt"] = b.s.Deposer(e, [16]byte{1}, trames(1))
 	_, refus["volatile"] = b.s.Verifier(e)
 	refus["point posé"] = b.s.PoserPoint(e, point(2, 2))
-	_, _, refus["point lu"] = b.s.LirePoint(e)
+	_, _, refus["point lu"] = b.s.LirePoint(e, 0)
 	_, refus["lecteurs remplacés"] = b.s.Creer(e, [][32]byte{alea32()}, nil)
 	_, refus["recréée"] = b.s.Creer(e, [][32]byte{alea32()}, jeton())
 	for quoi, err := range refus {
@@ -1292,7 +1293,7 @@ CREATE UNIQUE INDEX trames_id ON trames(boite, id);
 CREATE INDEX trames_jour ON trames(jour);
 PRAGMA user_version=1;`
 
-// Base de version 1 ouverte par ce binaire : colonne fermee et tables des fichiers ajoutées, version 3, boîtes, lecteurs,
+// Base de version 1 ouverte par ce binaire : colonne fermee et tables des fichiers et des morceaux de point ajoutées, version 4, boîtes, lecteurs,
 // trames et point relus tels quels, boîtes ouvertes ; une seconde ouverture ne change rien.
 func TestMigrationDepuisVersion1(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "messagerie.db")
@@ -1325,7 +1326,7 @@ func TestMigrationDepuisVersion1(t *testing.T) {
 		}
 		var version, cree, dernier, rang, trou, epoque, fermee int
 		var gv, gp []byte
-		if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 3 || VersionBase != 3 {
+		if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 4 || VersionBase != 4 {
 			t.Fatal(version, err)
 		}
 		if err := db.QueryRow(`SELECT v, cree, dernier, rang, trou, epoque, point, fermee FROM boites WHERE boite=?`, id[:]).
@@ -1349,5 +1350,107 @@ func TestMigrationDepuisVersion1(t *testing.T) {
 			t.Fatal("fermee hors de 0 et 1 acceptée")
 		}
 		db.Close()
+	}
+}
+
+// morceau : morceau i sur n d'un point SHP2 de l'époque ep, rempli de x.
+func morceau(ep uint64, i, n, x byte) []byte {
+	p := point(ep, x)
+	copy(p, marqueMorceau)
+	p[12], p[13] = i, n
+	return p
+}
+
+// Point d'un grand groupe : gardé quand tous ses morceaux sont là ; d'ici là, le précédent reste
+// lisible. Octets comptés, repris au remplacement, à la fermeture et au redémarrage.
+func TestPointEnMorceaux(t *testing.T) {
+	b := nouveauBanc(t)
+	lj := alea32()
+	e, id := b.boite(t, lj)
+	poser := func(p []byte, attendu error) {
+		t.Helper()
+		if err := b.s.PoserPoint(e, p); !errors.Is(err, attendu) {
+			t.Fatal(err, attendu)
+		}
+	}
+	lire := func(i byte, attendu []byte) {
+		t.Helper()
+		ep, p, err := b.s.LirePoint(e, i)
+		if attendu == nil {
+			if !errors.Is(err, ErrPasDePoint) {
+				t.Fatal(err)
+			}
+			return
+		}
+		if err != nil || !bytes.Equal(p, attendu) || ep != binary.BigEndian.Uint64(p[4:12]) {
+			t.Fatal(ep, err)
+		}
+	}
+	octets := func(points int64) {
+		t.Helper()
+		if o := b.s.Octets(); o != points*TaillePoint {
+			t.Fatal(o/TaillePoint, points)
+		}
+	}
+	poser(point(1, 1), nil)
+	poser(morceau(5, 2, 3, 0x52), nil)
+	poser(morceau(5, 0, 3, 0x50), nil)
+	poser(morceau(5, 0, 3, 0x50), nil) // renvoi
+	lire(0, point(1, 1))
+	lire(2, nil)
+	octets(3)
+	// Une époque plus basse que celle en cours d'arrivée est périmée ; une plus haute la remplace.
+	poser(morceau(4, 0, 2, 0x40), ErrPerime)
+	poser(morceau(6, 1, 2, 0x61), nil)
+	octets(2)
+	poser(morceau(5, 1, 3, 0x51), ErrPerime)
+	poser(morceau(6, 0, 2, 0x60), nil)
+	lire(0, morceau(6, 0, 2, 0x60))
+	lire(1, morceau(6, 1, 2, 0x61))
+	lire(2, nil)
+	octets(2)
+	poser(morceau(6, 0, 2, 0x60), ErrPerime)
+	if o := b.service(t, 1<<40).Octets(); o != 2*TaillePoint {
+		t.Fatal(o)
+	}
+	// Groupe redevenu petit : un seul morceau.
+	poser(point(7, 7), nil)
+	lire(0, point(7, 7))
+	lire(1, nil)
+	octets(1)
+	for _, p := range [][]byte{morceau(9, 0, 1, 1), morceau(9, 2, 2, 1), morceau(9, 0, MorceauxPoint+1, 1), morceau(EpoqueMax+1, 0, 2, 1)} {
+		poser(p, ErrRequete)
+	}
+	poser(morceau(9, 0, 2, 0x90), nil)
+	poser(morceau(9, 1, 2, 0x91), nil)
+	poser(morceau(10, 0, 2, 0xA0), nil)
+	octets(3)
+	if err := b.s.Fermer(id, lj); err != nil {
+		t.Fatal(err)
+	}
+	octets(0)
+	if n := b.compter(t, `SELECT count(*) FROM morceaux_point`); n != 0 {
+		t.Fatal(n)
+	}
+}
+
+// Budget atteint : le morceau est refusé et rien ne change ; purge : les octets sont rendus.
+func TestPointEnMorceauxBudgetEtPurge(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s = b.service(t, 2*TaillePoint)
+	e, _ := b.boite(t, alea32())
+	for i, attendu := range []error{nil, nil, ErrPleine} {
+		if err := b.s.PoserPoint(e, morceau(3, byte(i), 3, 1)); !errors.Is(err, attendu) {
+			t.Fatal(i, err)
+		}
+	}
+	if o := b.s.Octets(); o != 2*TaillePoint {
+		t.Fatal(o)
+	}
+	if err := b.s.Purger(b.clk.Now().AddDate(1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if o := b.s.Octets(); o != 0 || b.compter(t, `SELECT count(*) FROM morceaux_point`) != 0 {
+		t.Fatal(o)
 	}
 }

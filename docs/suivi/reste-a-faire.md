@@ -116,10 +116,12 @@ développement seulement : regarder avant d'effacer.
 3. Appels à deux dans ces écrans (`web/src/messagerie/appels.ts`), sans dépendre de `web/src/salon/appel.ts`
    (MSG §9 ; journal, 19 décembre).
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
-   **Grave, à corriger d'abord** (mesuré le 29 décembre 2026) : le moteur refuse le 47e membre (`TropGrand`). L'arbre du groupe, avec ses
-   clés post-quantiques (≈ 1,4 Ko par membre), ne tient plus dans les 64 Ko d'un Commit ou d'un accueil (`trame.rs`, `MAX_MORCEAUX` = 16)
-   ni du point de reprise (`point.rs`, `TAILLE_POINT`). Correction : tailles par paliers (64, 128, 256, 512 Ko), les mêmes dans le moteur, le
-   serveur et le site ; test bloquant avec un groupe plein à 200, retraits et retours compris ; mesurer aussi la charge du serveur.
+   Tailles prêtes depuis le 29 décembre 2026 : un groupe s'arrêtait à 64 Ko (46 membres, ou environ 24 une fois que chacun avait
+   écrit). Accueil et Commit découpés en 255 morceaux au plus, déposés par 16 ; point de reprise en 16 morceaux de 64 Ko au plus
+   (« SHP2 », table `morceaux_point`). Prouvé par `engine/salon/tests/groupe_200.rs` (arbre plein, 557 Ko, retraits et retours) et
+   `TestPointEnMorceaux`. À faire avec les groupes : dépôts successifs dans la boîte d'envoi, lecture des morceaux du point.
+   Accusés « Vu » (mesuré, `BenchmarkRelais4`) : un accusé remis à 200 membres coûte 0,7 ms au serveur, 0,54 ms à 50 ; un message
+   lu par tous fait sortir ≈ 10 Mo à 50 membres et ≈ 166 Mo à 200 (calcul : membres² × 4,2 Ko). Règle au-delà de 50 : à décider.
 5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.

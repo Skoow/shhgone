@@ -373,7 +373,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Point() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		_, p, err := c.s.LirePoint(d.Ecriture)
+		_, p, err := c.s.LirePoint(d.Ecriture, d.Morceau)
 		if err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
 		}

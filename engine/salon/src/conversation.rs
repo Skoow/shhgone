@@ -41,8 +41,8 @@ use crate::point::{ouvrir_point, sceller_point};
 use crate::stockage::{Fournisseur, Stockage};
 use crate::trame::{MARQUE_MORCEAU, TAILLE_TRAME};
 use crate::trame4::{
-    EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Minuteur, Recollage4, ouvrir4, sceller_controle4,
-    sceller4,
+    EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Minuteur, Morceau, Recollage4, ouvrir4,
+    sceller_controle4, sceller4,
 };
 use crate::transport::{ClesBoite, cles_boite, jeton_lecture};
 
@@ -65,7 +65,7 @@ type EtatConversation<'a, S = [u8; 32]> = (
     &'a [u8],
     &'a [u8],
     S,
-    Option<EnCours4Brut<'a>>,
+    Vec<EnCours4Brut<'a>>,
     Option<[u8; 32]>,
     Option<[u8; 32]>,
     &'a [u8],
@@ -590,7 +590,7 @@ impl Conversation {
             return Err(Error::EtatIllisible);
         }
         let autre = lire_certificat(autre).map_err(illisible)?;
-        let recollage = Recollage4::depuis_brut(recollage).ok_or(Error::EtatIllisible)?;
+        let recollage = Recollage4::depuis_brut(&recollage).ok_or(Error::EtatIllisible)?;
         let fournisseur =
             Fournisseur::avec_stockage(Stockage::importer(stockage).map_err(illisible)?);
         let groupe = MlsGroup::load(fournisseur.storage(), &GroupId::from_slice(gid))
@@ -859,9 +859,8 @@ impl Conversation {
     }
 
     /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni
-    /// recollée). Les morceaux d'un message de contrôle se suivent (dépôt d'un bloc) : `EnCours`
-    /// tant qu'il en manque ; un rang déjà passé dans le message en cours : `Ignore`, sans
-    /// l'oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame qui
+    /// recollée). Morceau d'un message de contrôle : `EnCours` tant qu'il en manque ; rejoué ou
+    /// mal formé : `Ignore`, sans rien oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame qui
     /// n'est pas de contrôle : `EnTeteInvalide`. De même une trame volatile à un rang, ou rangée au
     /// rang 0 : refusée avant que sa clé serve.
     pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
@@ -875,13 +874,14 @@ impl Conversation {
             }
             charge
         } else {
-            if self.recollage.brut().is_some_and(|b| rang <= b.0) {
-                return Ok(Recu::Ignore);
-            }
-            match self.recollage.ajouter(rang, &charge) {
-                Some(mls) => mls,
-                None if self.recollage.brut().is_some() => return Ok(Recu::EnCours),
-                None => return Ok(Recu::Ignore),
+            if charge.first() == Some(&MARQUE_MORCEAU) {
+                match self.recollage.ajouter(rang, &charge) {
+                    Morceau::Entier(mls) => mls,
+                    Morceau::EnCours => return Ok(Recu::EnCours),
+                    Morceau::Ignore => return Ok(Recu::Ignore),
+                }
+            } else {
+                charge
             }
         };
         controle(e, &mls)?;
@@ -894,7 +894,7 @@ impl Conversation {
         })
     }
 
-    /// Trames d'un message MLS : de contrôle, 1 à 16 trames à déposer d'un bloc ; sinon une
+    /// Trames d'un message MLS : de contrôle, 1 à 255 trames à déposer dans l'ordre, par 16 au plus ; sinon une
     /// seule (`TropGrand` au-delà d'une charge). En-tête qui ne suit pas le contenu
     /// (`controle`) : `EnTeteInvalide`.
     pub fn sceller(&self, e: EnTete4, mls: &[u8]) -> Result<Vec<[u8; TAILLE_TRAME]>> {

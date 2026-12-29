@@ -153,7 +153,7 @@ func BenchmarkLirePoint(bm *testing.B) {
 	}
 	bm.ResetTimer()
 	for range bm.N {
-		if _, p, err := b.s.LirePoint(e); err != nil || len(p) != TaillePoint {
+		if _, p, err := b.s.LirePoint(e, 0); err != nil || len(p) != TaillePoint {
 			bm.Fatal(err)
 		}
 	}
@@ -259,7 +259,7 @@ func (p puits) Fermer(int, string) error {
 // Une trame déposée puis remise à n abonnés en direct (enregistrement 0x81 construit une fois,
 // mis dans la file de chaque connexion) : dépôt de la connexion unique, transaction comprise.
 func BenchmarkRelais4(bm *testing.B) {
-	for _, n := range []int{2, 200} {
+	for _, n := range []int{2, 50, 200} {
 		bm.Run(strconv.Itoa(n), func(bm *testing.B) {
 			b := nouveauBanc(bm)
 			ls := make([][32]byte, n)

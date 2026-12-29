@@ -22,8 +22,10 @@ import (
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres.
 // fichiers, attendus (version 3) : fichiers.go.
+// morceaux_point (version 4) : point d'un grand groupe, morceaux 1 et suivants de l'époque gardée, et
+// tous ceux d'une époque plus haute pas encore entière.
 const schema = schemaBoites + schemaFichiers + `
-PRAGMA user_version=3;`
+PRAGMA user_version=4;`
 
 const schemaBoites = `
 CREATE TABLE IF NOT EXISTS boites(
@@ -48,11 +50,17 @@ CREATE TABLE IF NOT EXISTS trames(
   id BLOB CHECK(id IS NULL OR (typeof(id)='blob' AND length(id)=16)),
   trame BLOB NOT NULL CHECK(typeof(trame)='blob' AND length(trame)=4140),
   PRIMARY KEY(boite, rang)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS morceaux_point(
+  boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
+  epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
+  i INTEGER NOT NULL CHECK(typeof(i)='integer' AND i >= 0),
+  point BLOB NOT NULL CHECK(typeof(point)='blob' AND length(point)=65536),
+  PRIMARY KEY(boite, epoque, i)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS trames_id ON trames(boite, id);
 CREATE INDEX IF NOT EXISTS trames_jour ON trames(jour);`
 
 // VersionBase : version du schéma de messagerie.db.
-const VersionBase = 3
+const VersionBase = 4
 
 // versLa2 : colonne fermee ajoutée à une base de version 1, les lignes gardées (0 : ouverte).
 const versLa2 = `ALTER TABLE boites ADD COLUMN fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1))`
@@ -103,7 +111,7 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 }
 
 // migrer : de la version 1 à la 2, tout ou rien (la version est posée dans la même transaction) ;
-// la 3 n'ajoute que des tables, créées par le schéma.
+// les 3 et 4 n'ajoutent que des tables, créées par le schéma.
 func migrer(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {

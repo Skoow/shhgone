@@ -59,6 +59,12 @@ func (s *Service) Purger(maintenant time.Time) error {
 		var points int64
 		n = 0
 		err := s.tx(func(tx *sql.Tx) error {
+			// Les morceaux partent avec leur boîte (ON DELETE CASCADE) : comptés avant et après.
+			const morceaux = `SELECT count(*) FROM morceaux_point`
+			var avant, apres int64
+			if err := tx.QueryRow(morceaux).Scan(&avant); err != nil {
+				return err
+			}
 			rows, err := tx.Query(`DELETE FROM boites WHERE boite IN (SELECT boite FROM boites
 				WHERE rang = 0 AND cree <= ?1 OR rang > 0 AND dernier <= ?2 LIMIT ?3) RETURNING point IS NOT NULL`,
 				j-JoursVide, j-JoursBoite, PurgeLot)
@@ -67,16 +73,20 @@ func (s *Service) Purger(maintenant time.Time) error {
 			}
 			defer rows.Close()
 			for rows.Next() {
-				var p bool
+				var p int64
 				if err := rows.Scan(&p); err != nil {
 					return err
 				}
 				n++
-				if p {
-					points++
-				}
+				points += p
 			}
-			return rows.Err()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			rows.Close()
+			err = tx.QueryRow(morceaux).Scan(&apres)
+			points += avant - apres
+			return err
 		})
 		if err != nil {
 			return err

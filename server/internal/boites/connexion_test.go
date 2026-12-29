@@ -845,8 +845,12 @@ func TestCreationEtPointParLaConnexion(t *testing.T) {
 		{msgLirePoint([16]byte{5}, e), EnrRefusDe([16]byte{5}, RefusNoPoint)},
 		{msgPoserPoint([16]byte{6}, e, point(3, 7)), EnrResultatDe([16]byte{6}, nil)},
 		{msgLirePoint([16]byte{7}, e), EnrResultatDe([16]byte{7}, point(3, 7))},
+		{msgPoserPoint([16]byte{12}, e, morceau(4, 1, 2, 9)), EnrResultatDe([16]byte{12}, nil)},
+		{msgPoserPoint([16]byte{13}, e, morceau(4, 0, 2, 8)), EnrResultatDe([16]byte{13}, nil)},
+		{append(msgLirePoint([16]byte{14}, e), 1), EnrResultatDe([16]byte{14}, morceau(4, 1, 2, 9))},
+		{append(msgLirePoint([16]byte{15}, e), 2), EnrRefusDe([16]byte{15}, RefusNoPoint)},
 		{msgPoserPoint([16]byte{8}, e, point(3, 8)), EnrRefusDe([16]byte{8}, RefusPerime)},
-		{msgPoserPoint([16]byte{9}, alea32(), point(4, 8)), EnrRefusDe([16]byte{9}, RefusBoite)},
+		{msgPoserPoint([16]byte{9}, alea32(), point(5, 8)), EnrRefusDe([16]byte{9}, RefusBoite)},
 		{msgPoserPoint([16]byte{10}, e, make([]byte, TaillePoint)), EnrRefusDe([16]byte{10}, RefusRequete)},
 		{msgLirePoint([16]byte{11}, alea32()), EnrRefusDe([16]byte{11}, RefusBoite)},
 	} {
@@ -1365,7 +1369,7 @@ func TestReponseApresEcriture(t *testing.T) {
 		t.Fatalf("%x", m)
 	}
 	s = figer(t, chemin)
-	if ep, lu, err := s.LirePoint(e); err != nil || ep != 7 || !bytes.Equal(lu, p) {
+	if ep, lu, err := s.LirePoint(e, 0); err != nil || ep != 7 || !bytes.Equal(lu, p) {
 		t.Fatal("point posé :", ep, err)
 	}
 
@@ -1380,7 +1384,7 @@ func TestReponseApresEcriture(t *testing.T) {
 	if lues, err := s.Lire(id, 0, 10); err != nil || len(lues) != 0 {
 		t.Fatal("trames d'une boîte fermée :", len(lues), err)
 	}
-	if _, _, err := s.LirePoint(e); !errors.Is(err, ErrFermee) {
+	if _, _, err := s.LirePoint(e, 0); !errors.Is(err, ErrFermee) {
 		t.Fatal("point d'une boîte fermée :", err)
 	}
 }

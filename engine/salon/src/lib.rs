@@ -65,7 +65,10 @@ pub use messages_conv::{
     Lecture, MessageConv, Nature, QuestionPosee, QuestionRecue, TAILLE_CODE, TENTATIVES,
     code_valide, decoder_conv, encoder_conv, ouvrir_code, sceller_code,
 };
-pub use point::{TAILLE_POINT, ouvrir_point, sceller_point};
+pub use point::{
+    MAX_MORCEAUX_POINT, TAILLE_POINT, ouvrir_point, ouvrir_point_groupe, sceller_point,
+    sceller_point_groupe,
+};
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{
     NOM_SALON_MAX, cle_recherche, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte,
@@ -76,7 +79,8 @@ pub use trame::{
     TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,
 };
 pub use trame4::{
-    EN_TETE4_CONTROLE, EnTete4, Minuteur, lire_en_tete4, ouvrir4, sceller_controle4, sceller4,
+    EN_TETE4_CONTROLE, EnTete4, MAX_MORCEAUX4, Minuteur, lire_en_tete4, ouvrir4, sceller_controle4,
+    sceller4,
 };
 pub use transport::{
     ClesBoite, boite_de, cles_boite, empreinte_lecteur, jeton_lecture, verif_ecriture,

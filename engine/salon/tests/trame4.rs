@@ -223,7 +223,7 @@ fn commit_16_morceaux() {
 
 #[test]
 fn morceaux_17_trop_grand() {
-    let e = sceller_controle4(&cles("a"), &mls(MAX_MLS + 1)).unwrap_err();
+    let e = sceller_controle4(&cles("a"), &mls(255 * 4082 + 1)).unwrap_err();
     assert_eq!(e.to_string(), "trop_grand");
 }
 

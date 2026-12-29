@@ -38,7 +38,11 @@ const (
 	// PartMessagerie : la messagerie garde au plus SHH_STORAGE_MAX / PartMessagerie octets (20 %).
 	PartMessagerie = 5
 
+	// MorceauxPoint : morceaux d'un point au plus (1 Mio : groupe de 200 membres, 557 536 octets).
+	MorceauxPoint = 16
+
 	marquePoint    = "SHP1"
+	marqueMorceau  = "SHP2"
 	prefixeVerif   = "shhgone/v1/boite/verif"
 	prefixeBoite   = "shhgone/v1/boite/id"
 	prefixeLecteur = "shhgone/v1/boite/lecteur"
@@ -105,7 +109,7 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 	s := &Service{db: db, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
 		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
-	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + (SELECT count(point) FROM boites) * ?`,
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + ((SELECT count(point) FROM boites) + (SELECT count(*) FROM morceaux_point)) * ?`,
 		TailleTrame, TaillePoint).Scan(&o); err != nil {
 		return nil, err
 	}
@@ -383,9 +387,10 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 	var rendus int64
 	var retires [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
-		var fermee, point bool
-		err := tx.QueryRow(`SELECT b.fermee, b.point IS NOT NULL FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
-			id[:], l[:]).Scan(&fermee, &point)
+		var fermee bool
+		var points int64
+		err := tx.QueryRow(`SELECT b.fermee, `+pointsDe+` FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
+			id[:], l[:]).Scan(&fermee, &points)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			return ErrBoite
@@ -401,10 +406,11 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 		}
 		n, err := r.RowsAffected()
 		rendus = n * TailleTrame
-		if point {
-			rendus += TaillePoint
-		}
+		rendus += points * TaillePoint
 		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=?`, id[:]); err != nil {
 			return err
 		}
 		retires, err = idsFichiers(tx, `DELETE FROM fichiers WHERE boite=? RETURNING fichier`, id[:])
@@ -487,12 +493,27 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error
 	return curseur, nil
 }
 
-// PoserPoint : point de reprise p (TaillePoint octets, scellé), gardé si son époque (octets 4 à
-// 11) est plus haute que celle du point gardé ; sinon ErrPerime, rien ne change. Refus :
-// ErrRequete (taille, marque « SHP1 », époque au-delà d'EpoqueMax) ; ErrBoite ; ErrFermee ;
-// ErrPleine (premier point de la boîte, budget atteint ; un point remplacé ne prend rien de plus).
+// pointsDe : blobs de point gardés de la boîte b (le point ou son morceau 0, les autres morceaux).
+const pointsDe = `(b.point IS NOT NULL) + (SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite)`
+
+// PoserPoint : point de reprise p (TaillePoint octets, scellé), ou morceau d'un point « SHP2 »
+// (numéro et nombre aux octets 12 et 13), gardé si son époque (octets 4 à 11) est plus haute que
+// celle du point gardé ; sinon ErrPerime, rien ne change. Le point précédent reste jusqu'à ce que
+// tous les morceaux du nouveau soient là ; un seul nouveau à la fois, celui de l'époque la plus
+// haute. Refus : ErrRequete (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ;
+// ErrFermee ; ErrPleine (budget atteint ; un point remplacé ne prend rien de plus).
 func (s *Service) PoserPoint(e [32]byte, p []byte) error {
-	if len(p) != TaillePoint || string(p[:4]) != marquePoint {
+	if len(p) != TaillePoint {
+		return ErrRequete
+	}
+	i, n := byte(0), byte(1)
+	switch string(p[:4]) {
+	case marquePoint:
+	case marqueMorceau:
+		if i, n = p[12], p[13]; n < 2 || n > MorceauxPoint || i >= n {
+			return ErrRequete
+		}
+	default:
 		return ErrRequete
 	}
 	epoque := binary.BigEndian.Uint64(p[4:12])
@@ -503,42 +524,80 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 	var pris int64
 	err := s.tx(func(tx *sql.Tx) error {
 		var g []byte
-		var ep int64
-		var premier, fermee bool
-		err := tx.QueryRow(`SELECT v, epoque, point IS NULL, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &ep, &premier, &fermee)
+		var ep, avant, apres int64
+		var fermee bool
+		err := tx.QueryRow(`SELECT v, epoque, fermee, `+pointsDe+` FROM boites b WHERE boite=?`, id[:]).Scan(&g, &ep, &fermee, &avant)
 		if err := verifie(v, g, err); err != nil {
 			return err
 		}
 		if fermee {
 			return ErrFermee
 		}
-		if epoque <= uint64(ep) {
+		var enCours int64
+		if err := tx.QueryRow(`SELECT coalesce(max(epoque), 0) FROM morceaux_point WHERE boite=?`, id[:]).Scan(&enCours); err != nil {
+			return err
+		}
+		if epoque <= uint64(ep) || epoque < uint64(enCours) {
 			return ErrPerime
 		}
-		if premier {
-			if !s.reserver(TaillePoint) {
-				return ErrPleine
-			}
-			pris = TaillePoint
+		if err := poserMorceau(tx, id, ep, int64(epoque), i, n, p); err != nil {
+			return err
 		}
-		_, err = tx.Exec(`UPDATE boites SET epoque=?, point=? WHERE boite=?`, int64(epoque), p, id[:])
-		return err
+		if err := tx.QueryRow(`SELECT `+pointsDe+` FROM boites b WHERE boite=?`, id[:]).Scan(&apres); err != nil {
+			return err
+		}
+		pris = (apres - avant) * TaillePoint
+		if pris > 0 && !s.reserver(pris) {
+			pris = 0
+			return ErrPleine
+		}
+		return nil
 	})
-	if err != nil {
-		s.octets.Add(-pris)
-	} else if pris == 0 {
+	switch {
+	case err != nil:
+		s.octets.Add(-max(pris, 0))
+	case pris <= 0:
+		s.octets.Add(pris)
 		s.vidage.Demander() // point remplacé
 	}
 	return err
 }
 
-// LirePoint : point gardé et son époque. Refus : ErrBoite ; ErrFermee ; ErrPasDePoint.
-func (s *Service) LirePoint(e [32]byte) (uint64, []byte, error) {
+// poserMorceau : garde le morceau i sur n de l'époque epoque ; au dernier, il remplace le point de
+// l'époque ep.
+func poserMorceau(tx *sql.Tx, id [16]byte, ep, epoque int64, i, n byte, p []byte) error {
+	if n > 1 {
+		if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque>? AND epoque<?`, id[:], ep, epoque); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO morceaux_point(boite, epoque, i, point) VALUES(?,?,?,?)`, id[:], epoque, i, p); err != nil {
+			return err
+		}
+		var la byte
+		if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite=? AND epoque=? AND i<?`, id[:], epoque, n).Scan(&la); err != nil || la < n {
+			return err
+		}
+		if err := tx.QueryRow(`DELETE FROM morceaux_point WHERE boite=? AND epoque=? AND i=0 RETURNING point`, id[:], epoque).Scan(&p); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque<?`, id[:], epoque); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE boites SET epoque=?, point=? WHERE boite=?`, epoque, p, id[:])
+	return err
+}
+
+// LirePoint : morceau i du point gardé (0 : le point, ou son premier morceau, qui dit leur nombre)
+// et son époque. Refus : ErrBoite ; ErrFermee ; ErrPasDePoint.
+func (s *Service) LirePoint(e [32]byte, i byte) (uint64, []byte, error) {
 	v, id := deriver(e)
 	var g, p []byte
 	var ep int64
 	var fermee bool
-	err := s.db.QueryRow(`SELECT v, epoque, point, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &ep, &p, &fermee)
+	err := s.db.QueryRow(`SELECT v, epoque, CASE ?2 WHEN 0 THEN point ELSE
+		(SELECT m.point FROM morceaux_point m WHERE m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2) END, fermee
+		FROM boites b WHERE boite=?1`, id[:], i).Scan(&g, &ep, &p, &fermee)
 	if err := verifie(v, g, err); err != nil {
 		return 0, nil, err
 	}

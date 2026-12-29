@@ -440,6 +440,12 @@ lot de corrections du 16 décembre.
   règlent le minuteur par défaut, le nom et la photo, et ferment le groupe. Tout membre peut quitter.
 - Rôles dans une extension du contexte de groupe (chiffrée par MLS), vérifiée par chaque membre : un Commit
   d'ajout ou de retrait signé par un non-administrateur est refusé (`politique.rs`).
+- **Tailles** (29 décembre 2026) : à 200 membres, arbre plein, l'accueil et le point de reprise font 557 Ko. Un message
+  de contrôle est découpé en 255 trames au plus, déposées par 16 ; d'autres trames peuvent passer entre deux
+  dépôts. Un point qui dépasse 65 480 octets est scellé en 2 à 16 morceaux `SHP2` de 65 536 octets ; le serveur
+  garde le précédent jusqu'au dernier morceau. Aucun message du protocole ne grandit : même mémoire par
+  connexion. **Limite** : le nombre de morceaux dit au serveur la taille approximative du groupe, que le nombre
+  de lecteurs de la boîte lui disait déjà.
 - **Lien d'invitation à un groupe** : il dépose une demande d'entrée ; un administrateur l'accepte (ajout normal).
   Jamais d'entrée sans accord, conformément à l'anti-objectif.
 - **Demandes d'entrée** (décision du propriétaire du 20 décembre) : aucun plafond du nombre de demandes en
