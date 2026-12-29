@@ -42,6 +42,8 @@ const (
 	// etapeReauthSalons : réauthentification de but « salons » (ButSalons, passkeys.go).
 	etapeReauthSalons
 	etapeAttestation
+	// etapeBanni : marquer le téléphone d'un compte banni (telephone.go).
+	etapeBanni
 )
 
 // etape : une cérémonie en cours. h : compte (inscription : tiré au début ; reauth et ajout :
@@ -57,6 +59,7 @@ type etape struct {
 	// bloc : clé du bloc qui l'a commencée (plafondEtapes) : clé HMAC du jour du /48
 	// (limits.Limiter.Key, jamais le préfixe en clair) ou, pour un ajout de passkey, le compte.
 	bloc string
+	ban  [8]byte // etapeBanni : le bannissement
 }
 
 // groupe : les étapes d'une sorte commencées par un bloc.

@@ -54,7 +54,7 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_empreinte,index:comptes_pass_h," +
-		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys," +
+		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
 	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_empreinte,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
@@ -72,7 +72,8 @@ func TestSchemaComptes(t *testing.T) {
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,sid:BLOB,h:BLOB,etiquette:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
 			"par_recup:INTEGER,cred:BLOB,e:BLOB",
-		"bannis":          "id:BLOB,debut_jour:INTEGER,motif:INTEGER,salons_fermes:INTEGER,p_exact:BLOB,h:BLOB",
+		"bannis":          "id:BLOB,debut_jour:INTEGER,motif:INTEGER,salons_fermes:INTEGER,p_exact:BLOB,h:BLOB,telephones:INTEGER",
+		"bans_leves":      "id:BLOB,reste:INTEGER",
 		"comptes_pass":    "q:BLOB,h:BLOB",
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 		"pseudos_liberes": "p_empreinte:BLOB,fin_jour:INTEGER",
@@ -121,7 +122,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "20" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "21" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -423,7 +424,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=21`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=22`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -496,7 +497,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -549,7 +550,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -594,7 +595,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -637,7 +638,7 @@ func TestMigrationCredSession(t *testing.T) {
 	if !colonne(db, "sessions", "cred") {
 		t.Fatal("colonne cred absente")
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 		t.Fatal(v)
 	}
 }
@@ -689,7 +690,7 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 		t.Fatal("migration 7 → 9 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 		t.Fatal(v)
 	}
 	if got := schemaTexte(t, db); got != schemaNeuf(t) {
@@ -779,7 +780,7 @@ func TestMigrationBannisSansPseudo(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 8 → 9 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 			t.Fatal(v)
 		}
 		// comptes.p_exact ajoutée en place (ALTER TABLE : texte du schéma différent, colonnes égales).
@@ -850,7 +851,7 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 10 → 11 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "20" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "21" {
 			t.Fatal(v)
 		}
 		if colonne(db, "comptes", "compte_des") {
@@ -892,6 +893,29 @@ func TestMigrationAttestation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := lignes(t, db, `SELECT a.att_mois || ' ' || (s.e IS NULL) FROM appareils a JOIN sessions s ON s.h = a.h`); len(got) != 1 || got[0] != "0 1" {
+		t.Fatal(got)
+	}
+	neuve, _ := ouvrir(t)
+	ddl := `SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name`
+	if got, want := lignes(t, db, ddl), lignes(t, neuve, ddl); !slices.Equal(got, want) {
+		t.Fatalf("base migrée :\n%s\nneuve :\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Version 20 → 21 (29 décembre 2026, téléphone banni) : mêmes objets qu'une base neuve ; les
+// bannissements restent, sans téléphone marqué.
+func TestMigrationTelephones(t *testing.T) {
+	db, p := ouvrir(t)
+	if _, err := db.Exec(`DROP TABLE bans_leves; ALTER TABLE bannis DROP COLUMN telephones;
+		INSERT INTO bannis(id, debut_jour, motif, salons_fermes) VALUES(x'0102030405060708', 0, 6, 0); PRAGMA user_version=20`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err := OuvrirBase(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lignes(t, db, `SELECT motif || ' ' || telephones FROM bannis`); len(got) != 1 || got[0] != "6 0" {
 		t.Fatal(got)
 	}
 	neuve, _ := ouvrir(t)
@@ -945,7 +969,7 @@ func TestMigrationAnnuaire(t *testing.T) {
 		if err != nil {
 			t.Fatal(v, err)
 		}
-		if got := compte(db); got != "1 0 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "20" {
+		if got := compte(db); got != "1 0 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "21" {
 			t.Fatal("après la migration depuis", v, ":", got)
 		}
 		if got, want := lignes(t, db, ddl), lignes(t, neuve, ddl); !slices.Equal(got, want) {

@@ -35,6 +35,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/store"
+	"github.com/skoow/shhdrop/server/internal/telephone"
 	"github.com/skoow/shhdrop/server/internal/token"
 )
 
@@ -422,10 +423,43 @@ func attestationDe(cfg config.Config) (*compte.Attestation, error) {
 		}
 		r.Google = g
 	}
-	return &compte.Attestation{Exigee: cfg.Attestation == "exigee", Verifier: r.Verifier}, nil
+	tel, err := telephoneDe(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &compte.Attestation{Exigee: cfg.Attestation == "exigee", Verifier: r.Verifier, Telephone: tel}, nil
 }
 
-// brancherComptes : service du compte (aucune connexion sortante : plus d'e-mail), sur le
+// telephoneDe : bannissement du téléphone (D42-208), nil sans réglage.
+func telephoneDe(cfg config.Config) (*telephone.Marques, error) {
+	if cfg.DeviceCheckCleFile == "" && cfg.PlayCompteFile == "" {
+		return nil, nil
+	}
+	const max = 16 << 10
+	var m telephone.Marques
+	if cfg.DeviceCheckCleFile != "" {
+		b, err := compte.LireFichierSecret("SHH_DEVICECHECK_CLE_FILE", cfg.DeviceCheckCleFile, max)
+		if err != nil {
+			return nil, err
+		}
+		equipe, _, _ := strings.Cut(cfg.AppleAppIDs[0], ".")
+		if m.Apple, err = telephone.NouvelApple(b, cfg.DeviceCheckCleID, equipe); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.PlayCompteFile != "" {
+		b, err := compte.LireFichierSecret("SHH_PLAY_COMPTE_FILE", cfg.PlayCompteFile, max)
+		if err != nil {
+			return nil, err
+		}
+		if m.Google, err = telephone.NouveauGoogle(b, cfg.AndroidPaquet); err != nil {
+			return nil, err
+		}
+	}
+	return &m, nil
+}
+
+// brancherComptes : service du compte (aucune connexion sortante, sauf telephoneDe), sur le
 // limiteur de l'API. sm (SHH_SALONS=1, sinon nil) : crochets des salons du
 // compte (fermeture, nombre, liste, destruction). pai (SHH_PAIEMENT=1, sinon nil) : crochets des
 // pass rattachés au compte (pass connu, révocation à l'effacement d'un banni ; D42-61).

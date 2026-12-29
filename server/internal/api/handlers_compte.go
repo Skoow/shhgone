@@ -44,6 +44,7 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account/device/answer", a.repondre)
 	mux.HandleFunc("POST /api/account/attest/begin", a.attestationDebut)
 	mux.HandleFunc("POST /api/account/attest/finish", a.attestationFin)
+	mux.HandleFunc("POST /api/account/ban/phone", a.marquerTelephone)
 	// Passkeys du compte, réauthentification, nouvelle clé de récupération.
 	mux.HandleFunc("POST /api/account/reauth/begin", a.reauthDebut)
 	mux.HandleFunc("POST /api/account/reauth/finish", a.reauthFin)
@@ -115,6 +116,8 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusForbidden, "attestation_refusee")
 	case errors.Is(err, attestation.ErrVersion):
 		writeErr(w, http.StatusForbidden, "app_outdated")
+	case errors.Is(err, compte.ErrTelephoneBanni):
+		writeErr(w, http.StatusForbidden, "telephone_banni")
 	case errors.Is(err, compte.ErrTelephoneLie):
 		writeErr(w, http.StatusConflict, "telephone_deja_lie")
 	case errors.As(err, &lim):
@@ -131,13 +134,19 @@ func failCompte(w http.ResponseWriter, err error) {
 	case errors.Is(err, compte.ErrIdentifiants):
 		writeErr(w, http.StatusForbidden, "identifiants")
 	case errors.As(err, &ban):
-		// Signature ou clé de récupération vérifiée (D42-61) : de quoi contester (D42-167).
+		// Signature ou clé de récupération vérifiée (D42-61) : de quoi contester (D42-167), et le
+		// jeton de ban/phone si le bannissement du téléphone est réglé (D42-208).
+		var jeton string
+		if ban.Jeton != ([32]byte{}) {
+			jeton = b64.EncodeToString(ban.Jeton[:])
+		}
 		writeJSON(w, http.StatusForbidden, struct {
 			Error  string `json:"error"`
 			ID     string `json:"id"`
 			Motif  uint8  `json:"motif"`
 			Efface string `json:"efface,omitempty"`
-		}{"banni", ban.ID, ban.Motif, ban.Efface})
+			Jeton  string `json:"jeton,omitempty"`
+		}{"banni", ban.ID, ban.Motif, ban.Efface, jeton})
 	case errors.Is(err, compte.ErrRecent):
 		writeErr(w, http.StatusForbidden, "recent")
 	case errors.Is(err, compte.ErrEtape):

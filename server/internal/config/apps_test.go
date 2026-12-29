@@ -63,6 +63,48 @@ func TestAppVersionMin(t *testing.T) {
 	}
 }
 
+// Bannissement du téléphone (D42-208) : éteint par défaut ; chaque plateforme se règle à part.
+func TestTelephoneConfig(t *testing.T) {
+	fp := strings.TrimSuffix(strings.Repeat("AB:", 32), ":")
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	lire := func(kv ...string) (Config, error) {
+		m := map[string]string{"SHH_DATA_DIR": "/d", "SHH_APPLE_APP_IDS": "ABCDE12345.fr.exemple.app,ABCDE12345.fr.exemple.essai",
+			"SHH_ANDROID_APP_PACKAGE": "fr.exemple.app", "SHH_ANDROID_APP_SHA256": fp,
+			"SHH_PLAY_CLE_FILE": "/run/secrets/p", "SHH_PLAY_CLE_PUBLIQUE": base64.StdEncoding.EncodeToString(der)}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		env(t, m)
+		return FromEnv()
+	}
+	if c, err := lire(); err != nil || c.DeviceCheckCleFile != "" || c.PlayCompteFile != "" {
+		t.Fatal(c, err)
+	}
+	if c, err := lire("SHH_DEVICECHECK_CLE_FILE", "/run/secrets/a", "SHH_DEVICECHECK_CLE_ID", "CLE1234567"); err != nil ||
+		c.DeviceCheckCleFile != "/run/secrets/a" || c.DeviceCheckCleID != "CLE1234567" || c.PlayCompteFile != "" {
+		t.Fatal(c, err)
+	}
+	if c, err := lire("SHH_PLAY_COMPTE_FILE", "/run/secrets/g"); err != nil || c.PlayCompteFile != "/run/secrets/g" || c.DeviceCheckCleFile != "" {
+		t.Fatal(c, err)
+	}
+	for nom, kv := range map[string][]string{
+		"clé sans identifiant":    {"SHH_DEVICECHECK_CLE_FILE", "/run/secrets/a"},
+		"identifiant sans clé":    {"SHH_DEVICECHECK_CLE_ID", "CLE1234567"},
+		"identifiant mal formé":   {"SHH_DEVICECHECK_CLE_FILE", "/run/secrets/a", "SHH_DEVICECHECK_CLE_ID", "cle1234567"},
+		"sans app iPhone":         {"SHH_DEVICECHECK_CLE_FILE", "/run/secrets/a", "SHH_DEVICECHECK_CLE_ID", "CLE1234567", "SHH_APPLE_APP_IDS", ""},
+		"deux équipes":            {"SHH_DEVICECHECK_CLE_FILE", "/run/secrets/a", "SHH_DEVICECHECK_CLE_ID", "CLE1234567", "SHH_APPLE_APP_IDS", "ABCDE12345.a.b,ZZZZZ12345.a.b"},
+		"clé dans les données":    {"SHH_DEVICECHECK_CLE_FILE", "/d/a", "SHH_DEVICECHECK_CLE_ID", "CLE1234567"},
+		"sans clés Play":          {"SHH_PLAY_COMPTE_FILE", "/run/secrets/g", "SHH_PLAY_CLE_FILE", "", "SHH_PLAY_CLE_PUBLIQUE", ""},
+		"sans app Android":        {"SHH_PLAY_COMPTE_FILE", "/run/secrets/g", "SHH_ANDROID_APP_PACKAGE", "", "SHH_ANDROID_APP_SHA256", ""},
+		"compte dans les données": {"SHH_PLAY_COMPTE_FILE", "/d/g"},
+	} {
+		if _, err := lire(kv...); err == nil {
+			t.Errorf("%s accepté", nom)
+		}
+	}
+}
+
 // Attestation de l'app (D42-155) : éteinte par défaut ; « exigee » incomplète refuse de démarrer.
 func TestAttestationConfig(t *testing.T) {
 	fp := strings.TrimSuffix(strings.Repeat("AB:", 32), ":")

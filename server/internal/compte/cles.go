@@ -8,7 +8,6 @@ import (
 	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -28,6 +27,22 @@ type Cles struct {
 // LireSecret : fichier ordinaire de 32 octets exactement, droits 0400 ou 0600, désigné par le réglage
 // nom ; à effacer (clear) après usage. Messages pour l'exploitant : le chemin seulement.
 func LireSecret(nom, chemin string) ([]byte, error) {
+	k, err := LireFichierSecret(nom, chemin, 33)
+	if err != nil {
+		return nil, err
+	}
+	if len(k) != 32 {
+		clear(k)
+		return nil, fmt.Errorf("%s %s : exactement 32 octets attendus", nom, chemin)
+	}
+	if [32]byte(k) == [32]byte{} {
+		return nil, fmt.Errorf("%s %s : clé nulle (32 zéros)", nom, chemin)
+	}
+	return k, nil
+}
+
+// LireFichierSecret : comme LireSecret, sans longueur imposée ; max octets lus au plus.
+func LireFichierSecret(nom, chemin string, max int64) ([]byte, error) {
 	f, err := os.Open(chemin)
 	if err != nil {
 		return nil, fmt.Errorf("%s %s illisible", nom, chemin)
@@ -40,16 +55,11 @@ func LireSecret(nom, chemin string) ([]byte, error) {
 	if st.Mode().Perm()&^0o600 != 0 {
 		return nil, fmt.Errorf("%s %s : droits %o, attendu 0400 ou 0600 (chmod 0400)", nom, chemin, st.Mode().Perm())
 	}
-	k := make([]byte, 33)
-	n, err := io.ReadFull(f, k)
-	if n != 32 || !errors.Is(err, io.ErrUnexpectedEOF) {
-		clear(k)
-		return nil, fmt.Errorf("%s %s : exactement 32 octets attendus", nom, chemin)
+	b, err := io.ReadAll(io.LimitReader(f, max))
+	if err != nil {
+		return nil, fmt.Errorf("%s %s illisible", nom, chemin)
 	}
-	if [32]byte(k) == [32]byte{} {
-		return nil, fmt.Errorf("%s %s : clé nulle (32 zéros)", nom, chemin)
-	}
-	return k[:32], nil
+	return b, nil
 }
 
 // LireCles lit K_serveur et en tire les sous-clés ; le tampon de K_serveur est effacé.

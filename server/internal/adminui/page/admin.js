@@ -798,6 +798,7 @@ function afficherComptes(a) {
   chiffre(u, 'Suppressions de compte', a.suppressions);
   const att = [['justes', a.attestations_justes], ['absentes', a.attestations_absentes], ['refusées', a.attestations_refusees],
     ["d'une app ancienne", a.attestations_app_ancienne]];
+  if (a.telephones_pannes > 0) chiffre(u, 'Téléphones bannis : Apple ou Google en panne', a.telephones_pannes);
   if (att.some(([, n]) => n > 0)) for (const [nom, n] of att) chiffre(u, "Preuves d'app " + nom, n);
 }
 

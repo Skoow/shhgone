@@ -27,7 +27,7 @@ const appTest = "ABCDE12345.fr.exemple.app"
 
 var (
 	maintenant = time.Date(2027, 1, 15, 12, 0, 0, 0, time.UTC)
-	dTest      = Defi(bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{4}, 65))
+	dTest      = Defi(bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{4}, 65), nil)
 )
 
 func verifier(t testing.TB, err error) {
@@ -41,7 +41,7 @@ func TestDefi(t *testing.T) {
 	brut, err := os.ReadFile("../../../engine/vectors/attestation-v1.json")
 	verifier(t, err)
 	var v struct {
-		Cas []struct{ Defi, Cle, D string }
+		Cas []struct{ Defi, Cle, Telephone, D string }
 	}
 	verifier(t, json.Unmarshal(brut, &v))
 	if len(v.Cas) == 0 {
@@ -50,7 +50,8 @@ func TestDefi(t *testing.T) {
 	for _, c := range v.Cas {
 		defi, _ := hex.DecodeString(c.Defi)
 		cle, _ := hex.DecodeString(c.Cle)
-		if d := Defi(defi, cle); hex.EncodeToString(d[:]) != c.D {
+		tel, _ := hex.DecodeString(c.Telephone)
+		if d := Defi(defi, cle, tel); hex.EncodeToString(d[:]) != c.D {
 			t.Errorf("D = %x, attendu %s", d, c.D)
 		}
 	}
@@ -278,8 +279,24 @@ func TestGoogle(t *testing.T) {
 			"accountDetails":  objet{"appLicensingVerdict": "UNLICENSED"},
 		}}
 	}
-	if v, err := Google(juste().jeton(t), dTest, r, maintenant); err != nil || v != (Version{1, 4, 2}) {
-		t.Fatalf("jeton juste : %v, %v", v, err)
+	if v, m, err := Google(juste().jeton(t), dTest, r, maintenant); err != nil || m || v != (Version{1, 4, 2}) {
+		t.Fatalf("jeton juste : %v, %v, %v", v, m, err)
+	}
+	// Rappel d'appareil : le premier bit seul compte ; non évalué ou d'une autre forme, aucun refus.
+	for _, c := range []struct {
+		rappel any
+		marque bool
+	}{
+		{objet{"values": objet{"bitFirst": true, "bitSecond": false, "bitThird": false}, "writeDates": objet{"yyyymmFirst": 202612}}, true},
+		{objet{"values": objet{"bitFirst": false, "bitSecond": true, "bitThird": true}, "writeDates": objet{}}, false},
+		{objet{"values": objet{}, "writeDates": objet{}}, false},
+		{"autre forme", false},
+	} {
+		f := juste()
+		f.verdict["deviceIntegrity"].(objet)["deviceRecall"] = c.rappel
+		if _, m, err := Google(f.jeton(t), dTest, r, maintenant); err != nil || m != c.marque {
+			t.Errorf("rappel %v : %v, %v", c.rappel, m, err)
+		}
 	}
 	requete := func(k string, v any) func(*fauxGoogle) {
 		return func(f *fauxGoogle) { f.verdict["requestDetails"].(objet)[k] = v }
@@ -320,11 +337,11 @@ func TestGoogle(t *testing.T) {
 	} {
 		f := juste()
 		fausser(f)
-		if v, err := Google(f.jeton(t), dTest, r, maintenant); err != ErrRefusee || v != (Version{}) {
+		if v, m, err := Google(f.jeton(t), dTest, r, maintenant); err != ErrRefusee || m || v != (Version{}) {
 			t.Errorf("%s : %v, %v", nom, v, err)
 		}
 	}
-	if _, err := Google("", dTest, r, maintenant); err != ErrRefusee {
+	if _, _, err := Google("", dTest, r, maintenant); err != ErrRefusee {
 		t.Error("jeton vide accepté")
 	}
 }
@@ -350,7 +367,7 @@ func FuzzGoogle(f *testing.F) {
 	f.Add(g.jeton(f))
 	r := ReglagesGoogle{Paquet: "fr.exemple.app", Empreintes: [][32]byte{{}}, Cle: make([]byte, 32), ClePublique: &cle.PublicKey}
 	f.Fuzz(func(t *testing.T, s string) {
-		if _, err := Google(s, dTest, r, maintenant); err != ErrRefusee {
+		if _, _, err := Google(s, dTest, r, maintenant); err != ErrRefusee {
 			t.Fatal("jeton fabriqué accepté")
 		}
 	})
@@ -388,7 +405,7 @@ func TestReglages(t *testing.T) {
 		{"apple", Reglages{Google: g, Apple: []string{appTest}}, ErrRefusee},
 		{"autre", Reglages{Google: g}, ErrRefusee},
 	} {
-		if err := c.r.Verifier(Preuve{c.sorte, []byte(jeton)}, dTest, maintenant); err != c.err {
+		if _, err := c.r.Verifier(Preuve{Sorte: c.sorte, Octets: []byte(jeton)}, dTest, maintenant); err != c.err {
 			t.Errorf("%s, %v : %v, attendu %v", c.sorte, c.r.VersionMin, err, c.err)
 		}
 	}

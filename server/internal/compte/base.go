@@ -116,6 +116,7 @@ CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
 ` + ddlBannisH + `;
 ` + ddlBannisPasskeys + `;
 ` + ddlBannisPasskeysID + `;
+` + ddlBansLeves + `;
 CREATE TABLE IF NOT EXISTS comptes_pass(
   q BLOB PRIMARY KEY CHECK(` + blobN("q", 32) + `),
   h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE) WITHOUT ROWID;
@@ -292,7 +293,17 @@ var ddlBannis = `CREATE TABLE IF NOT EXISTS bannis(
   motif INTEGER NOT NULL CHECK(motif BETWEEN 1 AND 10),
   salons_fermes INTEGER NOT NULL CHECK(salons_fermes >= 0),
   ` + colonnePExact + `,
-  ` + colonneBannisH + `) WITHOUT ROWID`
+  ` + colonneBannisH + `, ` + colonneTelephones + `) WITHOUT ROWID`
+
+// Schéma 21 (téléphone banni, D42-208) : nombre de téléphones marqués chez Apple ou Google pour ce
+// bannissement ; bans_leves : bannissements levés dont des marques restent à effacer, combien. Ni
+// téléphone, ni compte, ni date.
+const (
+	colonneTelephones = `telephones INTEGER NOT NULL DEFAULT 0 CHECK(telephones BETWEEN 0 AND 10)`
+	ddlBansLeves      = `CREATE TABLE IF NOT EXISTS bans_leves(
+  id BLOB PRIMARY KEY CHECK(typeof(id)='blob' AND length(id)=8),
+  reste INTEGER NOT NULL CHECK(reste BETWEEN 0 AND 10)) WITHOUT ROWID`
+)
 
 // ddlBannisPasskeys : passkeys des comptes bannis (schéma 9) : empreinte de l'identifiant ; clé
 // publique, algorithme et BE tous trois présents, ou tous trois absents (lignes du schéma 8).
@@ -381,7 +392,8 @@ func coffreCheck(col string) string {
 // identité : refusé par ErrBasePlusRecente.
 // 20 (27 décembre, attestation de l'app, D42-155) : colonnes appareils.att_mois et sessions.e, index
 // appareils_e ; rien d'autre ne change.
-const VersionBase = 20
+// 21 (29 décembre, téléphone banni, D42-208) : colonne bannis.telephones (0), table bans_leves, vide.
+const VersionBase = 21
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -512,6 +524,12 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		// Version 17 (ou avant) → 18 : aucun compte bloqué.
 		if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
 			return nil, errors.Join(fmt.Errorf("migration 17 → 18 de comptes.db (bannissements) : %w", err), db.Close())
+		}
+	}
+	if colonne(db, "bannis", "id") && !colonne(db, "bannis", "telephones") {
+		// Version 20 (ou avant) → 21 : aucun téléphone marqué.
+		if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneTelephones); err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 20 → 21 de comptes.db (téléphones) : %w", err), db.Close())
 		}
 	}
 	// Version 19 (ou avant) → 20 : aucun appareil attesté, sessions sans appareil.

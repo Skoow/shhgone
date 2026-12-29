@@ -109,6 +109,10 @@ type Config struct {
 	Attestation     string
 	PlayCleFile     string           // SHH_PLAY_CLE_FILE : clé AES des jetons Play Integrity (32 octets)
 	PlayClePublique *ecdsa.PublicKey // SHH_PLAY_CLE_PUBLIQUE : vérification de ces jetons
+	// Bannissement du téléphone (D42-208) : vides, éteint, aucune requête sortante.
+	DeviceCheckCleFile string // SHH_DEVICECHECK_CLE_FILE : clé .p8 d'Apple
+	DeviceCheckCleID   string // SHH_DEVICECHECK_CLE_ID
+	PlayCompteFile     string // SHH_PLAY_COMPTE_FILE : compte de service de Google (JSON)
 	// Paiement (SHH_PAIEMENT=1, conception du paiement §10) : vente de Plus et Pro. Désactivé
 	// par défaut (aucune route, aucun fichier, aucun appel sortant) ; exige SHH_ORIGIN
 	// (Pay). Aucun prestataire (D42-121), aucun réglage de TVA (D42-53).
@@ -240,6 +244,9 @@ func FromEnv() (Config, error) {
 		return Config{}, err
 	}
 	if err := attestationFromEnv(&c); err != nil {
+		return Config{}, err
+	}
+	if err := telephoneFromEnv(&c); err != nil {
 		return Config{}, err
 	}
 	if err := appelsFromEnv(&c); err != nil {

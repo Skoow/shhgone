@@ -24,16 +24,20 @@ import (
 // ajout d'une passkey) tant que le bannissement n'est pas levé à la main ; à la connexion, une
 // signature vérifiée de l'une d'elles reçoit ErrBanni (identifiant, motif, jour d'effacement : de
 // quoi contester), jamais avant la vérification.
-// Limites : une nouvelle passkey et un autre pseudo font un nouveau compte ; rien n'identifie un
-// appareil (aucun traçage). Les partages de fichiers ne sont liés à aucun compte sur le serveur :
+// Limites : une nouvelle passkey et un autre pseudo font un nouveau compte, sauf depuis un téléphone
+// marqué (telephone.go) ; rien n'identifie un appareil (aucun traçage). Les partages de fichiers ne sont liés à aucun compte sur le serveur :
 // ceux d'un banni finissent à leur échéance ou se détruisent lien par lien, et ses pass servent encore
 // à partager jusqu'à l'effacement.
 
 // BlocageJours : jours pleins entre un bannissement et l'effacement du compte.
 const BlocageJours = 7
 
-// ErrBanni : connexion à un compte banni, après vérification de la signature ou de la clé.
-type ErrBanni struct{ BanVue }
+// ErrBanni : connexion à un compte banni, après vérification de la signature ou de la clé. Jeton
+// (nul : bannissement du téléphone éteint) : pour marquer ce téléphone (MarquerTelephone).
+type ErrBanni struct {
+	BanVue
+	Jeton [32]byte
+}
 
 func (ErrBanni) Error() string { return "banni" }
 
@@ -171,7 +175,7 @@ func bloqueTx(tx *sql.Tx, h [16]byte) error {
 	if err != nil {
 		return err
 	}
-	return ErrBanni{l.vue()}
+	return ErrBanni{BanVue: l.vue()}
 }
 
 // credBannieTx : l'identifiant de passkey credID appartient à un compte banni.
@@ -321,6 +325,10 @@ func (s *Service) LeverBan(id string) (BanVue, error) {
 			return err
 		}
 		avant = l.vue()
+		// Le numéro servira à effacer la marque de chaque téléphone marqué.
+		if _, err := tx.Exec(`INSERT INTO bans_leves(id, reste) SELECT id, telephones FROM bannis WHERE id=? AND telephones>0`, k[:]); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`DELETE FROM bannis WHERE id=?`, k[:])
 		return err
 	})

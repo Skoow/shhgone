@@ -17,10 +17,13 @@ var (
 	ErrVersion = errors.New("app trop ancienne")
 )
 
-// Preuve : ce que l'app envoie. Sorte : « apple » ou « google ».
+// Preuve : ce que l'app envoie. Sorte : « apple » ou « google ». Telephone : jeton DeviceCheck de
+// l'iPhone, couvert par D. Levee : numéro du bannissement levé dont la marque est à effacer (D42-208).
 type Preuve struct {
-	Sorte  string
-	Octets []byte
+	Sorte     string
+	Octets    []byte
+	Telephone []byte
+	Levee     string
 }
 
 // Reglages : nos apps. Apple vide ou Google nil : preuves de cette sorte refusées.
@@ -30,15 +33,19 @@ type Reglages struct {
 	VersionMin Version
 }
 
-// Verifier : nil, ErrRefusee ou ErrVersion.
-func (r Reglages) Verifier(p Preuve, d [32]byte, maintenant time.Time) error {
+// Verifier : nil, ErrRefusee ou ErrVersion ; marque : téléphone marqué d'après le verdict de Google
+// (D42-208 ; toujours faux pour Apple, qu'il faut interroger).
+func (r Reglages) Verifier(p Preuve, d [32]byte, maintenant time.Time) (marque bool, err error) {
+	var v Version
 	switch {
 	case p.Sorte == "apple":
-		return r.minimum(Apple(p.Octets, d, r.Apple, maintenant))
+		v, err = Apple(p.Octets, d, r.Apple, maintenant)
 	case p.Sorte == "google" && r.Google != nil:
-		return r.minimum(Google(string(p.Octets), d, *r.Google, maintenant))
+		v, marque, err = Google(string(p.Octets), d, *r.Google, maintenant)
+	default:
+		err = ErrRefusee
 	}
-	return ErrRefusee
+	return marque, r.minimum(v, err)
 }
 
 func (r Reglages) minimum(v Version, err error) error {
@@ -54,9 +61,13 @@ type Version [3]int
 // parCorrectif : le dernier nombre envoyé aux magasins vaut correctif × 100 + construction (§8).
 const parCorrectif = 100
 
-// Defi : D, la valeur que l'app fait attester (§4). defi : jeton d'étape, 32 octets ; cle : clé
-// publique d'appareil, 65 octets.
-func Defi(defi, cle []byte) [32]byte {
-	b := append([]byte("shhdrop/v3/compte/attestation\x00"), defi...)
-	return sha256.Sum256(append(b, cle...))
+// Defi : D, la valeur que l'app fait attester (§4). defi : jeton d'étape, 32 octets ; cle : clé publique
+// d'appareil, 65 octets ; telephone : jeton DeviceCheck joint, ou rien (D ne change pas).
+func Defi(defi, cle, telephone []byte) [32]byte {
+	b := slices.Concat([]byte("shhdrop/v3/compte/attestation\x00"), defi, cle)
+	if len(telephone) > 0 {
+		h := sha256.Sum256(telephone)
+		b = append(b, h[:]...)
+	}
+	return sha256.Sum256(b)
 }

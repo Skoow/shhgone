@@ -2,7 +2,7 @@
 
 Statut : conception du 25 décembre 2026, choix tranchés le 26 (§13). **Côté serveur codé le 27 décembre, éteint par défaut**
 (`server/internal/attestation`, `compte/attestation.go`, `api/handlers_attestation.go` ; revue `../revues/2026-12-27-revue-go-jose.md`).
-Reste : les apps, puis `deploy/` (réglages et clé AES en saisie masquée) au passage en `mesure`.
+Bannissement du téléphone codé côté serveur le 29 décembre, éteint par défaut (§7.1). Reste : les apps, puis `deploy/` (réglages et clé AES en saisie masquée) au passage en `mesure`.
 Base : « DEC » = `2026-12-24-messagerie-decisions-design.md`, §9 quinquies, §9 sexies, §11, §12 ; compte :
 `2026-11-22-compte-passkey-design.md` §3.7 (appareil connu, D42-119). Sources officielles au §14, lues le 25 décembre.
 
@@ -61,6 +61,7 @@ D = SHA-256( « shhdrop/v3/compte/attestation » ‖ 0x00 ‖ défi (32) ‖ cl�
 ```
 
 - `défi` : jeton d'étape tiré par le serveur, à usage unique (`compte/defis.go`) : celui de l'inscription, ou celui de `attest/begin`.
+- Un jeton DeviceCheck joint (§7.1) est couvert : `D` = SHA-256( … ‖ clé publique d'appareil ‖ SHA-256(jeton) ). Sans lui, `D` ne change pas.
 - `clé publique d'appareil` : celle de D42-119 (ECDSA P-256, dans la Secure Enclave ou l'Android Keystore). Elle signe déjà le défi.
   L'app officielle n'atteste que la clé qu'elle vient de créer ou qu'elle possède : un robot ne peut pas y glisser la sienne.
 - iOS : nouvelle clé App Attest à chaque fois, `attestKey(clé, clientDataHash: D)`. Android : `nonce` = `D` en base64 URL sans bourrage.
@@ -139,9 +140,79 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 - **Honnêtement** : « Tout effacer » ou une réinstallation donne une nouvelle clé, donc un nouveau compte possible. La règle évite les
   comptes en double dans l'usage normal et oblige un robot à tout refaire à chaque compte, sur un vrai téléphone. Les plafonds
   existants (ALTCHA, 10 comptes par jour et par connexion, plafond du serveur) font le reste.
-- DeviceCheck écarté : sans équivalent ouvert à tous sur Android, un robot passerait simplement par Android. On paierait en
+- DeviceCheck écarté **contre les robots** (repris le 29 décembre pour les seuls téléphones bannis, §7.1) : sans équivalent ouvert à tous sur Android, un robot passerait simplement par Android. On paierait en
   confidentialité pour rien.
 - Conséquence : deux personnes ne peuvent pas avoir chacune leur compte sur le même téléphone.
+
+### 7.1 Bannir le téléphone (décision du propriétaire, 29 décembre 2026, D42-208)
+
+Codé côté serveur (`server/internal/telephone`, `compte/telephone.go`), éteint sans réglage : alors aucune requête sortante, rien ne change.
+Il ne joue qu'en `SHH_ATTESTATION=exigee`, comme `telephone_deja_lie` : sans preuve obligatoire, il suffirait de ne rien envoyer.
+
+| | iPhone, DeviceCheck | Android, rappel d'appareil (bêta) |
+|---|---|---|
+| Marque | `bit0` | `bitFirst` |
+| Lire, à la création d'un compte | le serveur appelle Apple (`query_two_bits`) | dans le verdict déjà déchiffré sur place, sans appel |
+| Poser, effacer | le serveur appelle Apple (`update_two_bits`) | le serveur appelle Google (`deviceRecall:write`) |
+| L'app joint | sa preuve App Attest et un jeton DeviceCheck neuf | sa preuve Play Integrity, rien de plus |
+
+**Parcours**
+1. **Création.** `signup/finish` vérifie la preuve, puis la marque : posée, refus 403 `telephone_banni`, rien n'est créé.
+2. **Bannissement.** Connexion ou clé de récupération d'un compte banni : la réponse `banni` porte en plus `jeton` (15 min, un seul usage),
+   donné seulement après la signature ou la clé vérifiée. L'app l'atteste et appelle `POST /api/account/ban/phone`
+   `{ jeton, appareil, attestation }` → 204. Aucun autre chemin ne pose de marque. Le site reçoit aussi ce jeton et l'ignore.
+3. **Levée.** Rien ne désigne le téléphone : c'est lui qui se présente avec le numéro du bannissement levé (`attestation.levee`, « B-… », que
+   l'app garde ou que la personne tape), dans `signup/finish`, ou dans `attest/finish` si le compte existe encore. Le serveur efface la marque.
+   Un numéro sert autant de fois que ce bannissement a marqué de téléphones, 10 au plus.
+4. L'app prend une preuve et un jeton DeviceCheck neufs à chaque essai : après une levée, l'ancien verdict de Google dit encore « marqué ».
+
+**Panne : on refuse.** À la création, si Apple ne répond pas en 3 s ou refuse notre clé, 503 `busy` : l'étape reste valable 30 min, il suffit
+de réessayer. Laisser passer créerait pour de bon le compte d'un banni, et App Attest ferme déjà l'inscription dans le même cas (§10). Android
+n'appelle personne à la création. Un compte existant ne dépend jamais de cette marque ni d'une panne. Au bannissement, l'app
+recommence à la connexion suivante. Compteur « Apple ou Google en panne » au tableau de bord ; panne longue : retirer les réglages DeviceCheck.
+
+**Une app modifiée**
+
+| Elle essaie | Ce qui l'arrête |
+|---|---|
+| pas de jeton DeviceCheck | 403 `attestation_requise`, avant tout appel à Apple |
+| le jeton d'un autre téléphone, ou un jeton rejoué | `D` couvre le jeton et le défi à usage unique : 403 `attestation_refusee` |
+| faire marquer un téléphone sans compte banni | pas de `jeton` : 404 |
+| inventer un numéro de levée | 64 bits au hasard, et le numéro doit être levé |
+| ne pas envoyer sa preuve après le bannissement | **rien** : ce téléphone n'est pas marqué |
+
+**Ce qui est gardé** (schéma 21) : `bannis.telephones`, combien de téléphones marqués ; `bans_leves`, le numéro d'un bannissement levé et combien
+de marques restent à effacer. Ni jeton, ni identifiant, ni plateforme, ni lien vers un téléphone, sur disque ou dans un journal.
+Apple et Google apprennent qu'un téléphone est marqué par notre équipe, et le mois ; pour un iPhone, aussi l'heure de chaque création de compte.
+
+**Limites honnêtes**
+- *Moyenne.* Un autre téléphone passe. Qui ne rouvre plus son compte banni sur ce téléphone, ou modifie l'app, n'est pas marqué.
+- *Moyenne.* Android : bêta réservée aux apps acceptées par Google, qui demande déjà un usage minimal de sa facturation. Sans elle, aucun
+  Android n'est marqué. Avec elle, un compte Google sans licence de l'app (app installée hors de Google Play) donne un rappel vide, qu'on laisse passer ;
+  exiger `LICENSED` fermerait ce trou, à décider à l'entrée dans la bêta.
+- *Moyenne.* Un téléphone au système modifié peut tromper l'app officielle et lui donner le jeton d'un autre.
+- *Moyenne.* Le téléphone prêté sur lequel un banni ouvre son compte est marqué aussi.
+- *Moyenne, manque.* Téléphone revendu ou prêté : son nouveau propriétaire n'a pas de numéro de levée. Proposé : une action du panneau qui
+  crée un numéro pour un seul téléphone (la table `bans_leves` suffit).
+- *Faible.* Google : la marque met jusqu'à 30 s à se voir, dure 3 ans après le dernier accès, et environ 0,05 % des téléphones se confondent. Apple ne dit
+  ni la durée de la marque ni celle d'un jeton.
+
+**À fournir par le propriétaire**
+- Apple : une clé DeviceCheck (`.p8`) : `SHH_DEVICECHECK_CLE_FILE` (secret) et `SHH_DEVICECHECK_CLE_ID`, 10 caractères. L'équipe est celle de `SHH_APPLE_APP_IDS`.
+- Google : accès à la bêta (formulaire), option « Device recall » allumée dans la Play Console, un compte de service autorisé sur Play Integrity :
+  `SHH_PLAY_COMPTE_FILE`, son fichier JSON (secret).
+- Les deux fichiers comme les autres secrets : hors des données, 0400, posés en saisie masquée.
+
+**Réseau, pas encore ouvert.** Le serveur est sur un réseau sans route vers Internet (`deploy/compose.yaml`, `internal: true`, vérifié par
+`deploy/test-sortie.sh`). Avec un réglage iPhone et ce réseau fermé, toute création de compte sur iPhone répondrait 503. À ouvrir en même temps que les
+réglages, en 443 seulement : `api.devicecheck.apple.com`, `playintegrity.googleapis.com`, `oauth2.googleapis.com`. Proposé : un petit relais
+`CONNECT` à part, limité à ces trois noms, que le serveur prend par `HTTPS_PROXY` ; TLS reste de bout en bout, et le serveur garde son
+réseau fermé. `TestNoOutgoingHTTP` n'admet que ces trois adresses, dans ce seul fichier.
+
+**Pas vérifié** : aucun appel réel, faute de clés. La documentation d'Apple donne « Bit State Not Found » en 200 sans dire la forme exacte
+du corps : toute réponse 200 qui n'est pas un objet JSON vaut « jamais marqué ». L'en-tête du JWT DeviceCheck est celui d'APNs, auquel Apple renvoie.
+La page OAuth de Google n'était pas joignable : format repris de la bibliothèque Go officielle (`golang.org/x/oauth2`).
+Taille d'un jeton DeviceCheck non publiée : 8 Kio admis, à mesurer.
 
 ## 8. Routes, erreurs, limites, réglages
 
@@ -150,6 +221,9 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 | `POST /api/account/signup/finish` | `attestation: { sorte: "apple" \| "google", preuve }` | inchangée |
 | `POST /api/account/attest/begin` (session) | `{}` | `{ jeton }`, étape de 15 min, une par compte |
 | `POST /api/account/attest/finish` (session) | `{ jeton, appareil, attestation }`, `appareil` comme dans D42-119 | 204 |
+| `POST /api/account/ban/phone` (§7.1) | `{ jeton, appareil, attestation }`, `jeton` de la réponse `banni` | 204 |
+
+`attestation` porte aussi, si besoin (§7.1), `telephone` (jeton DeviceCheck, base64 URL) et `levee` (« B-… »).
 
 - `attest/finish` n'accepte que la clé de l'appareil qui a ouvert la session. `preuve` : base64 URL, 16 Kio au plus (Apple : environ
   8 Kio ; Google : taille à mesurer).
@@ -161,6 +235,7 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 | 403 `attestation_requise` | absente ou périmée | atteste, puis recommence une fois |
 | 403 `attestation_refusee` | vérification ratée, **sans dire laquelle** | un nouvel essai, puis « Installe l'app officielle » |
 | 403 `app_outdated` | preuve juste, version trop ancienne | « Mets à jour l'app » |
+| 403 `telephone_banni` | §7.1 | écran de refus, numéro de levée, adresse pour contester |
 | 409 `telephone_deja_lie` | §7 | ouvrir, récupérer ou « Tout effacer » |
 | 429 | plus de 10 essais d'`attest/begin` par jour et par compte | attendre minuit |
 
@@ -229,7 +304,7 @@ propose alors d'ouvrir ce compte, de le récupérer, ou « Tout effacer ». Supp
 4. **Service** : défi rejoué, échu, d'un autre compte ; clé d'un autre appareil ; fin de mois et passage d'année ; `telephone_deja_lie` puis
    suppression du compte ; attestation périmée qui ne coupe ni les boîtes, ni l'export, ni la suppression.
 5. **Bloquant, « le serveur ne voit rien »** : ni `D`, ni objet, ni jeton, ni certificat, ni plateforme dans la base, les journaux ou les
-   erreurs ; schéma exact ; `TestNoOutgoingHTTP` sans exception ; aucune route sans session ne lit une attestation.
+   erreurs ; schéma exact ; `TestNoOutgoingHTTP`, seule exception §7.1 ; aucune route sans session ne lit une attestation.
 6. **Réglages** : `exigee` incomplète refuse de démarrer ; `mesure` ne refuse rien. **Fuzz** des deux lecteurs. Banc de temps des deux routes.
 7. **Vrais téléphones** : iPhone (TestFlight, App Store), Android 13 et plus, Android plus ancien, téléphone débridé, avion, réinstallation.
 

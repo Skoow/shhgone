@@ -1091,6 +1091,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     robots). Au bannissement seulement, le serveur demande à Apple (DeviceCheck, 2 bits) ou à Google (rappel d'appareil, 3 bits) de marquer ce
     téléphone « banni » ; à la création d'un compte, il lit la marque et refuse. Nous n'apprenons aucun numéro de téléphone ni de série. La
     marque survit à la réinstallation (Google : aussi à la remise à zéro, gardée 3 ans). Lever le bannissement l'efface.
+    - **Codé côté serveur le 29 décembre, éteint sans réglage** : parcours, limites et réglages dans l'attestation §7.1.
     - *Moyenne.* Google : encore en bêta, à demander pour notre app. *Moyenne.* Sortie réseau du serveur vers Apple et Google, à fermer à ces deux
       adresses. *Faible.* Pour marquer, il faut un jeton récent du téléphone : pris à l'ouverture qui montre le bannissement ; qui n'ouvre plus
       jamais l'app sur ce téléphone y échappe. Un autre téléphone passe. Un téléphone banni puis revendu gêne son nouveau

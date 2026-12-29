@@ -18,15 +18,18 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// verifierTest : la preuve juste est D ; D suivi de « v » : preuve juste d'une app trop ancienne.
-func verifierTest(p attestation.Preuve, d [32]byte, _ time.Time) error {
+// verifierTest : la preuve juste est D ; D suivi de « m » : verdict d'un téléphone marqué ; de « v » :
+// preuve juste d'une app trop ancienne.
+func verifierTest(p attestation.Preuve, d [32]byte, _ time.Time) (bool, error) {
 	switch {
 	case bytes.Equal(p.Octets, d[:]):
-		return nil
+		return false, nil
+	case bytes.Equal(p.Octets, append(d[:], 'm')):
+		return true, nil
 	case bytes.Equal(p.Octets, append(d[:], 'v')):
-		return attestation.ErrVersion
+		return false, attestation.ErrVersion
 	}
-	return attestation.ErrRefusee
+	return false, attestation.ErrRefusee
 }
 
 func cleAppareil(k *ecdsa.PrivateKey) []byte {
@@ -37,7 +40,7 @@ func cleAppareil(k *ecdsa.PrivateKey) []byte {
 // preuveDe : l'attestation juste de la clé k pour ce jeton d'étape.
 func preuveDe(etape string, k *ecdsa.PrivateKey) map[string]string {
 	j, _ := enc.DecodeString(etape)
-	d := attestation.Defi(j, cleAppareil(k))
+	d := attestation.Defi(j, cleAppareil(k), nil)
 	return map[string]string{"sorte": "apple", "preuve": enc.EncodeToString(d[:])}
 }
 
@@ -180,7 +183,7 @@ func TestAttestationExigee(t *testing.T) {
 	expect(t, fin(zoe, j, appTest, preuveDe(j, appTest)), 404, `{"error":"not_found"}`)
 
 	// Rien de l'attestation sur le disque.
-	d := attestation.Defi(func() []byte { x, _ := enc.DecodeString(j); return x }(), cleAppareil(appTest))
+	d := attestation.Defi(func() []byte { x, _ := enc.DecodeString(j); return x }(), cleAppareil(appTest), nil)
 	fichiers, _ := filepath.Glob(filepath.Join(e.dir, "comptes.db*"))
 	for _, f := range fichiers {
 		octets, err := os.ReadFile(f)

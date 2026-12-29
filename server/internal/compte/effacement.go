@@ -96,7 +96,7 @@ const clePerimeeJours = 31
 // passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; le pseudo
 // d'un inactif gardé PseudoGardeJours jours), identités ajoutées échues (avec leurs KeyPackages et
 // leurs demandes ; notées et leur pseudo gardé de même), pseudos libérés échus, sessions échues,
-// demandes de contact déposées depuis DemandesJours jours ; WAL vidé ensuite. Rend le nombre de comptes effacés (aucun identifiant n'en
+// demandes de contact déposées depuis DemandesJours jours, levées épuisées ; WAL vidé ensuite. Rend le nombre de comptes effacés (aucun identifiant n'en
 // sort).
 func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
@@ -136,6 +136,9 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			return err
 		}
 		if _, err = tx.Exec(`DELETE FROM demandes_appareil WHERE fin_jour<=?`, now.Unix()-DemandeOubliJours*jourS); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(`DELETE FROM bans_leves WHERE reste=0`); err != nil {
 			return err
 		}
 		return s.noter(append(ids, hs...))

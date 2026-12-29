@@ -282,7 +282,7 @@ func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche cherche
 		return [16]byte{}, nil, 0, ErrIdentifiants
 	}
 	if banni != nil {
-		return [16]byte{}, nil, 0, ErrBanni{*banni}
+		return [16]byte{}, nil, 0, ErrBanni{BanVue: *banni}
 	}
 	return trouve, bytes.Clone(p.RawID), cr.Authenticator.SignCount, nil
 }

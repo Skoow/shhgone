@@ -117,7 +117,7 @@ func BenchmarkAttendreDemande(b *testing.B) {
 // attest/begin et attest/finish hors vérification (attestation.BenchmarkApple).
 func BenchmarkAttestation(b *testing.B) {
 	bc := nouveauBanc(b)
-	bc.s.att = &Attestation{Exigee: true, Verifier: func(attestation.Preuve, [32]byte, time.Time) error { return nil }}
+	bc.s.att = &Attestation{Exigee: true, Verifier: func(attestation.Preuve, [32]byte, time.Time) (bool, error) { return false, nil }}
 	h, _, _ := bc.inscrire(b, "banc")
 	a := nouvelAppareil()
 	var tok [32]byte

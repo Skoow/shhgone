@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -288,12 +289,22 @@ var boucleLocaleTexte = []string{
 	`c.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/healthz/admin")`,
 }
 
-// TestNoOutgoingHTTP : aucun client sortant hors du client de boucle locale de la ligne de commande (boucleLocale) ;
+// magasins : seule sortie vers Internet, le bannissement du téléphone (internal/telephone, décision du
+// propriétaire du 29 décembre, D42-208), éteinte sans réglage : un client, une requête, trois adresses
+// d'Apple et de Google écrites en toutes lettres.
+var magasins = map[string]bool{"http.Client": true, "http.NewRequest": true}
+
+var magasinsAdresses = []string{"https://api.devicecheck.apple.com", "https://oauth2.googleapis.com/token", "https://playintegrity.googleapis.com"}
+
+// TestNoOutgoingHTTP : aucun client sortant hors du client de boucle locale de la ligne de commande (boucleLocale)
+// et du bannissement du téléphone (magasins) ;
 // aucun client SMTP nulle part (plus d'exception SMTP, conception du compte par passkey §8).
 func TestNoOutgoingHTTP(t *testing.T) {
-	locaux := map[string]int{}
+	locaux, dehors := map[string]int{}, map[string]int{}
+	var adresses []string
 	for _, g := range sources(t, "..") {
 		aideGo := g.rel == "cmd/shhdrop/admin_aide.go"
+		telephoneGo := g.rel == "internal/telephone/telephone.go"
 		for _, imp := range g.f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			if paquetsReseau[p] && imp.Name != nil {
@@ -304,6 +315,10 @@ func TestNoOutgoingHTTP(t *testing.T) {
 			}
 		}
 		ast.Inspect(g.f, func(n ast.Node) bool {
+			if l, ok := n.(*ast.BasicLit); ok && telephoneGo && strings.Contains(l.Value, "://") {
+				a, _ := strconv.Unquote(l.Value)
+				adresses = append(adresses, a)
+			}
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
 				return true
@@ -311,6 +326,8 @@ func TestNoOutgoingHTTP(t *testing.T) {
 			if id, ok := sel.X.(*ast.Ident); ok {
 				k := id.Name + "." + sel.Sel.Name
 				switch {
+				case telephoneGo && magasins[k]:
+					dehors[k]++
 				case aideGo && boucleLocale[k]:
 					locaux[k]++
 				case sortants[k]:
@@ -319,6 +336,11 @@ func TestNoOutgoingHTTP(t *testing.T) {
 			}
 			return true
 		})
+	}
+	slices.Sort(adresses)
+	if want := append([]string{"https://www.googleapis.com/auth/playintegrity"}, magasinsAdresses...); dehors["http.Client"] != 1 || dehors["http.NewRequest"] != 1 ||
+		!slices.Equal(adresses, slices.Sorted(slices.Values(want))) {
+		t.Errorf("internal/telephone : %v, adresses %q", dehors, adresses)
 	}
 	if locaux["http.Client"] != 1 || locaux["http.Transport"] != 1 {
 		t.Errorf("cmd/shhdrop/admin_aide.go : %v (attendu un seul client et un seul transport, de boucle locale ; sinon exemption périmée)", locaux)

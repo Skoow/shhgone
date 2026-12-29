@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -98,7 +99,37 @@ func attestationFromEnv(c *Config) error {
 	return nil
 }
 
+// telephoneFromEnv, après attestationFromEnv : bannissement du téléphone, sans effet tant que
+// SHH_ATTESTATION n'est pas « exigee ». SHH_DEVICECHECK_CLE_FILE (clé .p8) et SHH_DEVICECHECK_CLE_ID (son
+// identifiant, 10 caractères) vont ensemble ; l'équipe est celle de SHH_APPLE_APP_IDS.
+// SHH_PLAY_COMPTE_FILE : compte de service autorisé à écrire le rappel d'appareil.
+func telephoneFromEnv(c *Config) (err error) {
+	if c.DeviceCheckCleFile, err = secretFile("SHH_DEVICECHECK_CLE_FILE", c.DataDir); err != nil {
+		return err
+	}
+	if c.PlayCompteFile, err = secretFile("SHH_PLAY_COMPTE_FILE", c.DataDir); err != nil {
+		return err
+	}
+	c.DeviceCheckCleID = os.Getenv("SHH_DEVICECHECK_CLE_ID")
+	if (c.DeviceCheckCleFile == "") != (c.DeviceCheckCleID == "") {
+		return errors.New("SHH_DEVICECHECK_CLE_FILE et SHH_DEVICECHECK_CLE_ID vont ensemble")
+	}
+	if c.DeviceCheckCleID != "" {
+		if !cleAppleRe.MatchString(c.DeviceCheckCleID) {
+			return fmt.Errorf("SHH_DEVICECHECK_CLE_ID invalide (10 caractères A-Z0-9): %q", c.DeviceCheckCleID)
+		}
+		if len(c.AppleAppIDs) == 0 || slices.ContainsFunc(c.AppleAppIDs, func(id string) bool { return id[:10] != c.AppleAppIDs[0][:10] }) {
+			return errors.New("SHH_DEVICECHECK_CLE_FILE exige SHH_APPLE_APP_IDS, d'une seule équipe")
+		}
+	}
+	if c.PlayCompteFile != "" && (c.AndroidPaquet == "" || c.PlayCleFile == "") {
+		return errors.New("SHH_PLAY_COMPTE_FILE exige SHH_ANDROID_APP_PACKAGE et SHH_PLAY_CLE_FILE")
+	}
+	return nil
+}
+
 var (
+	cleAppleRe  = regexp.MustCompile(`^[A-Z0-9]{10}$`)
 	appleIDRe   = regexp.MustCompile(`^[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
 	paquetRe    = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`)
 	versionRe   = regexp.MustCompile(`^([0-9]{1,5})\.([0-9]{1,5})\.([0-9]{1,5})$`)

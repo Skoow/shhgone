@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/attestation"
+	"github.com/skoow/shhdrop/server/internal/telephone"
 )
 
 // Attestation de l'app (D42-155, conception 2026-12-25-attestation-design.md) : preuve d'Apple ou de
@@ -15,8 +16,11 @@ import (
 // Attestation : Verifier rend nil, attestation.ErrRefusee ou attestation.ErrVersion. Sans Exigee
 // (« mesure »), les preuves sont comptées et rien n'est refusé.
 type Attestation struct {
-	Exigee   bool
-	Verifier func(p attestation.Preuve, d [32]byte, maintenant time.Time) error
+	Exigee bool
+	// marque : téléphone marqué « banni » d'après la preuve (Google).
+	Verifier func(p attestation.Preuve, d [32]byte, maintenant time.Time) (marque bool, err error)
+	// Telephone : marques d'Apple et de Google (telephone.go), nil : éteint ; ne joue qu'avec Exigee.
+	Telephone *telephone.Marques
 }
 
 var (
@@ -25,14 +29,15 @@ var (
 	ErrTelephoneLie = errors.New("telephone_deja_lie")
 )
 
-// attester : juste si p prouve cle pour ce jeton d'étape ; refus seulement si l'attestation est exigée.
-func (s *Service) attester(p *attestation.Preuve, jeton [32]byte, cle [65]byte, now time.Time) (juste bool, refus error) {
+// attester : juste si p prouve cle pour ce jeton d'étape ; refus seulement si l'attestation est
+// exigée ; marque : voir Attestation.Verifier.
+func (s *Service) attester(p *attestation.Preuve, jeton [32]byte, cle [65]byte, now time.Time) (juste, marque bool, refus error) {
 	if s.att == nil {
-		return false, nil
+		return false, false, nil
 	}
 	err := ErrAttestationRequise
 	if p != nil {
-		err = s.att.Verifier(*p, attestation.Defi(jeton[:], cle[:]), now)
+		marque, err = s.att.Verifier(*p, attestation.Defi(jeton[:], cle[:], p.Telephone), now)
 	}
 	switch err {
 	case nil:
@@ -45,9 +50,9 @@ func (s *Service) attester(p *attestation.Preuve, jeton [32]byte, cle [65]byte, 
 		s.cpt.attRefusees.Add(1)
 	}
 	if !s.att.Exigee {
-		return err == nil, nil
+		return err == nil, marque, nil
 	}
-	return err == nil, err
+	return err == nil, marque, err
 }
 
 func noterAttestationTx(tx *sql.Tx, h [16]byte, e [32]byte, now time.Time) error {
@@ -99,7 +104,8 @@ func (s *Service) AttestationDebut(c Courante) ([32]byte, error) {
 }
 
 // AttestationFin : attest/finish, pour la clé de l'appareil qui a ouvert la session (sinon
-// ErrRequete) ; l'étape ne sert qu'une fois, preuve juste ou non.
+// ErrRequete) ; l'étape ne sert qu'une fois, preuve juste ou non. p.Levee : efface aussi la marque du
+// téléphone ; sans elle, ni marque ni panne ne gênent un compte existant.
 func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p attestation.Preuve) error {
 	a, err := app.vu(jeton)
 	if err != nil {
@@ -121,9 +127,13 @@ func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p att
 	if !sienne {
 		return ErrRequete
 	}
-	juste, err := s.attester(&p, jeton, a.cle, now)
+	juste, marque, err := s.attester(&p, jeton, a.cle, now)
 	if err != nil || !juste {
 		return err
 	}
-	return s.txDe(c, func(tx *sql.Tx) error { return noterAttestationTx(tx, c.H, a.e, now) })
+	err = s.txDe(c, func(tx *sql.Tx) error { return noterAttestationTx(tx, c.H, a.e, now) })
+	if err != nil || p.Levee == "" {
+		return err
+	}
+	return s.telephoneAdmis(&p, marque, now)
 }

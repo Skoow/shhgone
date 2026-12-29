@@ -130,8 +130,11 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if !s.lim.AllowPseudoVerifier(k[:]) {
 		return [32]byte{}, [16]byte{}, ErrLimit{heureSuivante(now)}
 	}
-	atteste, err := s.attester(f.Attestation, jeton, a.cle, now)
+	atteste, marque, err := s.attester(f.Attestation, jeton, a.cle, now)
 	if err != nil {
+		return [32]byte{}, [16]byte{}, err
+	}
+	if err := s.telephoneAdmis(f.Attestation, marque, now); err != nil {
 		return [32]byte{}, [16]byte{}, err
 	}
 	s.mu.Lock()
@@ -261,7 +264,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 		s.cpt.echecs.Add(1)
 	}
 	if err != nil {
-		return Ouverture{}, err
+		return Ouverture{}, s.offrirMarque(err, ip, now)
 	}
 	if err := s.noterCompteur(credID, n); err != nil {
 		return Ouverture{}, err
@@ -279,7 +282,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 		return Ouverture{}, err
 	}
 	if ov.Jeton, err = s.ouvrirSession(h, vuMois, a, entree{cred: credID, o: o}, now); err != nil {
-		return Ouverture{}, err
+		return Ouverture{}, s.offrirMarque(err, ip, now)
 	}
 	s.lierPasskey(ov.Jeton, credID)
 	s.cpt.connexions.Add(1)

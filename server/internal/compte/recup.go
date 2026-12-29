@@ -55,7 +55,7 @@ func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app Appare
 		return Ouverture{}, err
 	}
 	if ov.Jeton, err = s.ouvrirSession(ov.H, vuMois, a, entree{parRecup: true, o: o}, now); err != nil {
-		return Ouverture{}, err
+		return Ouverture{}, s.offrirMarque(err, ip, now)
 	}
 	s.cpt.recuperations.Add(1)
 	return ov, nil

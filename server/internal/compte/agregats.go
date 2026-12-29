@@ -11,7 +11,7 @@ import "sync/atomic"
 // compteurs : depuis le démarrage du processus.
 type compteurs struct {
 	inscriptions, connexions, echecs, recuperations, suppressions atomic.Int64
-	attJustes, attAbsentes, attRefusees, attVersions              atomic.Int64
+	attJustes, attAbsentes, attRefusees, attVersions, telPannes   atomic.Int64
 	// effaces : comptes effacés pour inactivité à la dernière passe quotidienne.
 	effaces atomic.Int64
 }
@@ -57,6 +57,8 @@ type AgregatsComptes struct {
 	AttAbsentes int64 `json:"attestations_absentes"`
 	AttRefusees int64 `json:"attestations_refusees"`
 	AttVersions int64 `json:"attestations_app_ancienne"`
+	// TelPannes : marques de téléphone ni lues ni posées (Apple ou Google en panne, ou clé refusée).
+	TelPannes int64 `json:"telephones_pannes"`
 }
 
 // Agregats : lus à l'instant (quatre requêtes d'agrégat ; une seule connexion à la base).
@@ -64,7 +66,7 @@ func (s *Service) Agregats() (AgregatsComptes, error) {
 	now := s.now()
 	auj := jourDe(now)
 	a := AgregatsComptes{AttJustes: s.cpt.attJustes.Load(), AttAbsentes: s.cpt.attAbsentes.Load(),
-		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), Max: s.max, EffacesDernierPassage: int(s.cpt.effaces.Load()),
+		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), TelPannes: s.cpt.telPannes.Load(), Max: s.max, EffacesDernierPassage: int(s.cpt.effaces.Load()),
 		Inscriptions: s.cpt.inscriptions.Load(), Connexions: s.cpt.connexions.Load(), EchecsConnexion: s.cpt.echecs.Load(),
 		Recuperations: s.cpt.recuperations.Load(), Suppressions: s.cpt.suppressions.Load()}
 	q := s.db.QueryRow(`SELECT count(*),

@@ -498,7 +498,7 @@ func TestListeBans(t *testing.T) {
 	b := nouveauBanc(t)
 	auj := b.aujourdhui()
 	for i := range 53 {
-		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,0,NULL,NULL)`, alea8(), auj-int64(i)*jourS); err != nil {
+		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,0,NULL,NULL,0)`, alea8(), auj-int64(i)*jourS); err != nil {
 			t.Fatal(err)
 		}
 	}
