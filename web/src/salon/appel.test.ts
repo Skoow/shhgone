@@ -139,6 +139,12 @@ describe("filtre des candidats", () => {
     expect(candidatRelais("candidate:1 1 udp 1 10.0.0.5 9 typ host x typ relay")).toBe(false);
     expect(filtrerSdp("v=0\r\na=candidate:1 1 udp 1 10.0.0.5 9 typ host x typ relay\r\n")).toBe("v=0\r\n");
   });
+
+  // Le volume de la voix voyage hors du chiffrement SRTP (RFC 6464 §4) : le relais le lirait.
+  it("volume de la voix jamais négocié, tri des pistes gardé", () => {
+    const mid = "a=extmap:4 urn:ietf:params:rtp-hdrext:sdes:mid\r\n";
+    expect(filtrerSdp(`${mid}a=extmap:1 urn:ietf:params:rtp-hdrext:ssrc-audio-level\r\na=extmap:2/recvonly urn:ietf:params:rtp-hdrext:ssrc-audio-level\r\na=extmap:9\r\n`)).toBe(mid);
+  });
   it("adresse liée d'un candidat relais (IP publique vue par le relais) remise à 0.0.0.0 (audit du 5 décembre)", () => {
     const fuite = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 198.51.100.77 rport 61234 generation 0";
     expect(sansAdresseLiee(fuite)).toBe("candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0 generation 0");

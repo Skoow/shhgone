@@ -646,18 +646,17 @@ fn un_autre_contact_appelle_pendant_un_appel_occupe_pour_lui_un_appel_manque_pou
 }
 
 #[test]
-fn un_autre_contact_appelle_pendant_que_ca_sonne_occupe_et_notre_appel_a_lui_est_refuse() {
+fn un_autre_contact_appelle_pendant_que_ca_sonne_occupe_et_l_appeler_refuse_l_appel_qui_sonne() {
     let mut m = Monde::nouveau(3);
     assert_eq!(m.appeler(A, B, false), Ok(()));
     assert_eq!(m.appeler(C, B, true), Ok(()));
     assert_eq!(m.vue(C, B).issue, Some(Issue::Occupe));
     assert_eq!(m.bouts[B].manques, [(qui(C), true)]);
-    assert_eq!(m.appeler(B, C, false), Err(Erreur::EnCours));
     assert_eq!(m.vue(B, A).sonnerie, Some(false));
-    // La sonnerie de A refusée, C peut appeler.
-    m.ev(B, Evenement::Refuser { qui: qui(A) });
-    assert_eq!(m.appeler(C, B, true), Ok(()));
-    assert_eq!(m.vue(B, C).sonnerie, Some(true));
+    assert_eq!(m.appeler(B, C, false), Ok(()));
+    assert_eq!(m.vue(B, A).sonnerie, None);
+    assert_eq!(m.vue(A, B).issue, Some(Issue::Refus));
+    assert_eq!(m.vue(C, B).sonnerie, Some(false));
 }
 
 #[test]
@@ -2200,6 +2199,7 @@ fn sonnerie_audio_changee_en_video_la_camera_reste_fermee() {
     assert_eq!(m.vue(B, A).sonnerie, Some(false));
     let (appel, gratuit) = ([5; 16], false);
     m.forger(A, B, Message::AppelFin { appel, gratuit });
+    m.avancer(10_000);
     let (appel, video, pour) = ([6; 16], true, vec![1]);
     m.forger(A, B, Message::AppelSonne { appel, video, pour });
     assert_eq!(m.vue(B, A).sonnerie, Some(true));
@@ -2222,7 +2222,7 @@ fn un_appel_sonne_une_fois_et_n_empeche_pas_d_appeler() {
     m.forger(B, A, Message::AppelFin { appel, gratuit });
     m.forger(B, A, sonne([5; 16], 0));
     assert_eq!(m.vue(A, B).sonnerie, None);
-    m.forger(B, A, Message::AppelFin { appel, gratuit });
+    m.avancer(10_000);
     m.forger(B, A, sonne([6; 16], 0));
     assert_eq!(m.vue(A, B).sonnerie, Some(false));
     assert_eq!(m.appeler(A, C, false), Ok(()));

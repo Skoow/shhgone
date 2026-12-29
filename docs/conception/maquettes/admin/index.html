@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Poste de pilotage : personnes bloquées (maquette)</title>
-<!-- Le vrai style du panneau, pour voir la nouvelle carte à sa place. -->
+<title>Poste de pilotage (maquette)</title>
+<!-- Style de base du vrai panneau. Une seule façon de faire partout : la liste, le dossier, l'action en bas. -->
 <link rel="stylesheet" href="../../../../server/internal/adminui/page/admin.css">
 <style>
 .contenu:has(.poste) { padding: 0; max-width: none; }
@@ -13,7 +13,7 @@
 .file { display: grid; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--hair); min-width: 0; min-height: 0; }
 .haut { padding: 1.5rem 1rem .75rem; display: grid; gap: .875rem; } .haut h2 { font-size: 1.5rem; letter-spacing: -.02em; padding: 0 .25rem; }
 .haut input { width: 100%; min-height: 2.5rem; border-radius: 999px; padding: 0 1rem; background: var(--surface); border-color: transparent; }
-.tris { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 2px 1rem; }
+.tris { display: flex; flex-wrap: wrap; gap: .375rem; }
 .tris button { margin: 0; white-space: nowrap; min-height: 2rem; padding: 0 .75rem; border-radius: 999px; border: 0; background: var(--surface); color: var(--text-2); font-size: .875rem; font-weight: 500; }
 .tris button[aria-checked=true] { background: var(--text); color: var(--bg); } .tris b { margin-left: .375rem; font-weight: 500; opacity: .65; }
 #liste { overflow-y: auto; padding: .25rem .5rem 1.5rem; }
@@ -47,31 +47,46 @@ dialog figure { margin: 0; display: grid; gap: .875rem; justify-items: center; }
 dialog button { position: absolute; margin: 0; width: 3rem; min-height: 3rem; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--text); font-size: 1.25rem; } .fermer { top: 1.25rem; right: 1.25rem; } .avant { left: 1.25rem; top: 50%; } .apres { right: 1.25rem; top: 50%; }
 .retour { display: none; }
 @media (max-width: 60rem) {
-  .cadre { grid-template-columns: minmax(0, 1fr); box-shadow: none; } .cadre > .rail { display: none; }
+  .cadre { grid-template-columns: minmax(0, 1fr); box-shadow: none; } 
   .poste { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .cas { position: fixed; inset: 0; z-index: 3; transform: translateX(100%); visibility: hidden; transition: transform .28s cubic-bezier(.3, .8, .3, 1), visibility .28s; } .ouvert .cas { transform: none; visibility: visible; }
   .pers[aria-current=true] { background: none; } .retour { display: grid; place-items: center; margin: 0 0 1rem -.5rem; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--text); font-size: 1.375rem; } .lecture { padding-top: 1rem; }
   .deux { grid-template-columns: minmax(0, 1fr); } kbd { display: none; } .actes { flex-wrap: wrap; gap: .5rem; } .actes :is(input, p) { flex: 1 0 100%; } dialog :is(.avant, .apres) { top: auto; bottom: 1.25rem; } .actes button { flex: 1; padding: 0 .5rem; } .etapes { font-size: .8125rem; } .etapes li { font-size: .75rem; } .etapes b { font-size: .8125rem; } .dit { bottom: 9.5rem; width: max-content; }
 }
 @media (prefers-reduced-motion: reduce) { .cas, .dit { transition: none; } }
+.nav { gap: 4px; } .nav a { justify-content: flex-start; gap: .75rem; } .nav a svg { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .nav .compte { margin-left: auto; } .nav a[aria-current=page] svg { color: var(--ok); }
+.titre-file { display: flex; align-items: center; justify-content: space-between; } .plus { margin: 0; width: 2.5rem; min-height: 2.5rem; padding: 0; border: 0; border-radius: 50%; background: var(--ok); color: #06231A; font-size: 1.5rem; line-height: 1; }
+.pers .droite { color: var(--text-2); font-weight: 500; font-size: .875rem; text-align: right; } .pers.sans { grid-template-columns: minmax(0, 1fr) auto; } .pers.sans .trace { width: 4.5rem; height: 1.75rem; display: block; margin-bottom: 1px; }
+.puce { width: 2.75rem; height: 2.75rem; border-radius: 34%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: var(--c); } .puce svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .puce.grand { width: 4rem; height: 4rem; flex: none; } .puce.grand svg { width: 1.875rem; height: 1.875rem; }
+.cote { margin-left: auto; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--bg); } .cote button { margin: 0; min-height: 2.125rem; padding: 0 .875rem; border: 0; border-radius: 999px; background: none; color: var(--text-2); font-size: .875rem; font-weight: 600; } .cote [aria-checked=true] { background: var(--surface-3); color: var(--text); }
+.enorme { font-size: clamp(2.75rem, 6vw, 4rem); font-weight: 650; letter-spacing: -.035em; line-height: 1.05; margin-top: 2rem; } .enorme small { font-size: 1rem; font-weight: 500; letter-spacing: 0; color: var(--text-2); margin-left: .75rem; } .enorme small.bien { color: var(--ok); } .enorme small.mal { color: var(--warn); }
+.courbe { position: relative; margin-top: 1.5rem; } .courbe svg { display: block; width: 100%; height: clamp(11rem, 34vh, 19rem); overflow: visible; } .courbe path { vector-effect: non-scaling-stroke; } .courbe .axe { display: flex; justify-content: space-between; margin-top: .625rem; color: var(--text-3); font-size: .8125rem; } .courbe .ici { position: absolute; top: 0; bottom: 1.75rem; width: 1px; background: var(--line-strong); pointer-events: none; opacity: 0; } .courbe .ici b { position: absolute; top: -2.25rem; transform: translateX(-50%); white-space: nowrap; padding: .25rem .75rem; border-radius: 999px; background: var(--text); color: var(--bg); font-size: .8125rem; font-weight: 600; } .courbe .ici i { position: absolute; left: -4.5px; width: 10px; height: 10px; border-radius: 50%; background: var(--data); box-shadow: 0 0 0 3px var(--surface); }
+.faits2 { margin: 2.25rem 0 0; max-width: 40rem; } .faits2 div { display: flex; justify-content: space-between; gap: 1.5rem; padding: .8125rem 0; border-bottom: 1px solid var(--hair); } .faits2 div:last-child { border: 0; } .faits2 dt { color: var(--text-2); } .faits2 dd { margin: 0; text-align: right; font-weight: 500; overflow-wrap: anywhere; }
+.phrase { margin-top: 1.75rem; font-size: 1.1875rem; line-height: 1.5; max-width: 38rem; } .jauge { height: .625rem; border-radius: 999px; background: var(--surface-3); margin-top: 1.25rem; max-width: 40rem; overflow: hidden; } .jauge i { display: block; height: 100%; border-radius: inherit; background: var(--c); }
+.saisie { display: grid; gap: .5rem; margin-top: 2rem; max-width: 30rem; } .saisie label { font-weight: 600; } .saisie input { min-height: 3rem; border-radius: 14px; padding: 0 1rem; background: var(--bg); border-color: transparent; width: 100%; } .saisie .cote { margin: 0; justify-self: start; } .saisie label + .cote { margin-bottom: 1rem; } .saisie input + label { margin-top: 1rem; }
+.lien { margin-top: 2rem; max-width: 40rem; padding: 1.25rem; border-radius: 18px; background: var(--bg); font-family: var(--mono); overflow-wrap: anywhere; }
+.accueil { height: 100dvh; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; align-content: start; } .accueil .grand-mot { padding: 2.5rem clamp(1rem, 4vw, 3rem) 0; } .accueil h2 { font-size: clamp(2.25rem, 4.4vw, 3.5rem); letter-spacing: -.035em; line-height: 1.05; } .accueil h2 + p { color: var(--text-2); font-size: 1.0625rem; margin-top: .5rem; }
+.chiffres3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin: 2.75rem -1rem 0; } .chiffres3 button { margin: 0; min-width: 0; padding: .875rem 1rem; border: 0; border-radius: 16px; background: none; color: var(--text); text-align: left; min-height: 0; } .chiffres3 button:hover { background: var(--surface); } .chiffres3 [aria-checked=true] { background: var(--surface-2); } .chiffres3 span { display: block; color: var(--text-2); font-weight: 500; font-size: .875rem; } .chiffres3 b { display: block; font-size: 1.75rem; font-weight: 650; letter-spacing: -.025em; line-height: 1.25; } .chiffres3 em { font-style: normal; font-weight: 500; font-size: .8125rem; color: var(--text-3); } .chiffres3 em.bien { color: var(--ok); } .accueil .courbe { margin: 3.25rem 0 2rem; } .accueil .courbe .ici i { box-shadow: 0 0 0 3px var(--bg); }
+.volet { border-left: 1px solid var(--hair); min-height: 100dvh; padding: 2.5rem .75rem 2rem; } .volet h3 { font-size: 1.0625rem; padding: 0 .75rem .5rem; } .volet h3:not(:first-child) { margin-top: 2rem; } .volet .rien { padding: .5rem .75rem; color: var(--text-2); } .volet .pers .rond::after { border-color: var(--bg); } .volet .aller { color: var(--text-3); font-size: 1.25rem; }
+.feux2 { display: grid; } .feux2 button { display: flex; align-items: center; gap: .75rem; margin: 0; min-height: 2.75rem; padding: 0 .75rem; border: 0; border-radius: 12px; background: none; color: var(--text); font-weight: 500; text-align: left; } .feux2 button:hover { background: var(--surface); } .feux2 i { width: .625rem; height: .625rem; border-radius: 50%; background: var(--c); } .feux2 span { margin-left: auto; color: var(--text-2); font-weight: 400; font-size: .875rem; }
+@media (max-width: 60rem) {
+  .cadre > .rail { display: block; position: fixed; inset: auto 0 0; z-index: 2; height: auto; padding: .375rem .25rem max(.375rem, env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--hair); } .rail .marque { display: none; } .nav { flex-direction: row; gap: 0; } .nav a { position: relative; flex: 1; flex-direction: column; justify-content: center; gap: .1875rem; padding: .375rem 0; font-size: .6875rem; min-width: 0; } .nav a[aria-current=page] { background: none; box-shadow: none; } .nav a svg { width: 1.5rem; height: 1.5rem; } .nav .compte { position: absolute; top: 0; left: calc(50% + .375rem); margin: 0; }
+  .poste, .accueil { height: calc(100dvh - 4rem - env(safe-area-inset-bottom)); } .accueil { grid-template-columns: minmax(0, 1fr); } .accueil .grand-mot { padding-top: 1.75rem; } .chiffres3 { grid-template-columns: 1fr 1fr; margin: 1.5rem 0 0; } .volet { border: 0; min-height: 0; padding: .5rem .25rem 1.5rem; order: 1; } .accueil .courbe { margin-bottom: 1rem; } .courbe svg { height: 11rem; }
+  .entete { flex-wrap: wrap; } .entete > div:not(.cote) { flex: 1; min-width: 0; } .entete .cote { flex: 1 0 100%; } .cote button { flex: 1; } .cote { margin: 0; }
+}
 </style>
 </head>
 <body>
 <div class="cadre">
   <aside class="rail">
     <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone <span class="marque-2">pilotage</span></p>
-    <nav class="nav" aria-label="Sections">
-      <a href="#">Vue d’ensemble</a><a href="#">Activité</a><a href="#">Comptes</a>
-      <a href="#moderation" aria-current="page">Modération <span class="compte grave" id="n"></span></a>
-      <a href="#">Actions</a><a href="#">Entretien</a><a href="#">Versions</a>
+    <nav class="nav" id="nav" aria-label="Rubriques">
     </nav>
   </aside>
   <main class="contenu">
-    <div class="poste" id="poste">
-      <section class="file" aria-labelledby="t">
-        <div class="haut"><h2 id="t">Modération</h2><input type="search" id="cherche" placeholder="Chercher un nom" aria-label="Chercher un nom" autocomplete="off"><div class="tris" role="radiogroup" aria-label="Afficher" id="filtres"></div></div>
-        <div id="liste"></div>
-      </section>
-      <section class="cas" id="cas" aria-label="Dossier"></section>
+    <div class="accueil" id="accueil" hidden></div>
+    <div class="poste" id="poste" hidden>
+      <section class="file" aria-labelledby="t"><div class="haut" id="haut"></div><div id="liste"></div></section>
+      <section class="cas" id="cas" aria-label="Détail"></section>
     </div>
     <div class="dit" id="dit" role="status"><span></span><button type="button">Annuler</button></div>
     <dialog id="photo" aria-label="Photo"></dialog>
@@ -94,8 +109,7 @@ const GROUPES = [["À toi de trancher", ["Conteste", "À décider"]], ["Finissen
 const $ = (id) => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; };
 const bouton = (t, c, f, touche) => { const b = el("button", t, c); b.type = "button"; b.onclick = f; if (touche) { b.append(el("kbd", touche)); b.dataset.touche = touche.toLowerCase(); } return b; };
 const lui = (g, c = "") => { const r = el("span", (g.nom.match(/[a-z0-9]/i) || "?")[0].toUpperCase(), "rond " + c); r.style.cssText = `--fond:${FONDS[[...g.nom].reduce((a, x) => a + x.charCodeAt(0), 0) % FONDS.length]};--etat:${TEINTE[g.etat]}`; r.ariaHidden = "true"; return r; };
-let filtre = "Tous", choisi = null, minuterie;
-const liste = () => { const q = $("cherche").value.trim().toLowerCase(); return GENS.filter((g) => (filtre === "Tous" || g.etat === CLE[filtre]) && g.nom.toLowerCase().includes(q)).sort((a, b) => ORDRE.indexOf(a.etat) - ORDRE.indexOf(b.etat)); };
+let ici = "accueil", filtre = "Tous", cherche = "", choisi = null, minuterie, periode = 30;
 // Fausse capture de discussion, différente à chaque fois.
 const capture = (n, c = "") => { let y = 34, x = `<rect width="150" height="200" fill="#E4E9F2"/><rect width="150" height="24" fill="#fff"/><circle cx="16" cy="12" r="7" fill="${FONDS[n % 6]}"/><rect x="28" y="9" width="42" height="6" rx="3" fill="#B9C2D2"/>`; for (let i = 0; y < 180; i++) { const m = (n * 5 + i * 3) % 4 === 0, w = 48 + (n * 31 + i * 47) % 58, h = 14 + (n + i) % 3 * 9; x += `<rect x="${m ? 142 - w : 8}" y="${y}" width="${w}" height="${h}" rx="7" fill="${m ? "#2F6BD6" : "#5C6B89"}"/>`; y += h + 7; } return `<svg class="${c}" viewBox="0 0 150 200" aria-hidden="true">${x}</svg>`; };
 function voir(n, total, base, qui) {
@@ -110,31 +124,119 @@ function etapes(g) {
     l.append(el("b", ici ? (g.etat === "Banni" ? "Banni" : i === 3 ? "À toi de décider" : g.duree) : p ? p[2] : noms[i] || "Ta décision"), ici ? `depuis le ${g.debut.replace(" 2026", "")}` : p ? `${p[0].replace(" 2026", "")}, ${p[1].toLowerCase()}${p[3] === "Levé par toi" ? ", levé par toi" : ""}` : ""); u.append(l); }
   return u;
 }
-function decider(g, dit, fait) { const i = GENS.indexOf(g), copie = { ...g }, l = liste(), n = l.indexOf(g); fait(); const reste = liste(); choisi = reste.find((x) => ["Conteste", "À décider"].includes(x.etat)) || reste[Math.min(n, reste.length - 1)] || null; dessine(); annonce(dit, () => { const k = GENS.indexOf(g); if (k >= 0) GENS.splice(k, 1); Object.keys(g).forEach((c) => delete g[c]); GENS.splice(i, 0, Object.assign(g, copie)); choisi = g; dessine(); }); }
-function annonce(t, retour) { const d = $("dit"); d.children[0].textContent = t; d.children[1].onclick = () => { d.classList.remove("la"); retour(); }; d.classList.add("la"); clearTimeout(minuterie); minuterie = setTimeout(() => d.classList.remove("la"), 6000); }
-function dossier(g) {
-  const c = $("cas"); if (!g) { const v = el("div", "", "vide"); v.append(el("b", "Rien à trancher"), "Les blocages finissent tout seuls."); return c.replaceChildren(v); }
+function decider(g, dit, fait) { const avant = GENS.map((x) => ({ x, copie: { ...x } })), n = rangs().indexOf(g); fait(); const reste = rangs(); choisi = reste.find((x) => ["Conteste", "À décider"].includes(x.etat)) || reste[Math.min(n, reste.length - 1)] || null; dessine(); annonce(dit, () => { GENS.splice(0, GENS.length, ...avant.map(({ x, copie }) => { Object.keys(x).forEach((c) => delete x[c]); return Object.assign(x, copie); })); ouvrir("moderation", g); }); }
+function annonce(t, retour) { const d = $("dit"); d.children[0].textContent = t; d.children[1].hidden = !retour; d.children[1].onclick = () => { d.classList.remove("la"); retour(); }; d.classList.add("la"); clearTimeout(minuterie); minuterie = setTimeout(() => d.classList.remove("la"), 6000); }
+function page(icone, nom, sous, cote) {
   const l = el("div", "", "lecture"), a = el("div", "", "actes"), e = el("div", "", "entete"), q = el("div"), r = bouton("‹", "retour", () => $("poste").classList.remove("ouvert")); r.setAttribute("aria-label", "Retour à la liste");
-  q.append(el("h3", g.nom), el("p", g.motif + (g.gens ? `, signalé par ${g.gens} personnes` : "") + (g.etat === "Banni" ? "" : `, bloqué jusqu’au ${g.fin}`))); e.append(lui(g, "grand"), q); l.append(r, e, etapes(g));
+  q.append(el("h3", nom), el("p", sous)); e.append(icone, q); if (cote) e.append(cote); l.append(r, e); return [l, a];
+}
+function personne(g) {
+  const [l, a] = page(lui(g, "grand"), g.nom, g.motif + (g.gens ? `, signalé par ${g.gens} personnes` : "") + (g.etat === "Banni" ? "" : `, bloqué jusqu’au ${g.fin}`)); l.append(etapes(g));
   const deux = el("div", "", g.texte ? "deux" : "deux seul");
   if (g.dits) { const x = el("div"), n = g.dits.reduce((s, d) => s + d[1], 0); x.append(el("h4", "Ce qu’on lui reproche")); g.dits.forEach(([t]) => x.append(el("p", t, "dire"))); if (n) x.append(photos(n, 3, "Jointe aux signalements")); deux.append(x); }
   if (g.texte) { const x = el("div", "", "elle"), h = el("h4", "Sa réponse"); h.append(el("span", g.recu)); x.append(h, el("p", g.texte, "dire")); if (g.photos) x.append(photos(g.photos, 20, `Envoyée par ${g.nom}`)); deux.append(x); }
   l.append(deux);
   const lever = () => decider(g, `Blocage levé pour ${g.nom}`, () => GENS.splice(GENS.indexOf(g), 1)), garder = () => decider(g, g.texte ? `Blocage gardé pour ${g.nom}` : `${g.nom} reste bloqué 7 jours`, () => { g.etat = "En cours"; delete g.texte; }), bannir = () => decider(g, `${g.nom} et son téléphone sont bannis`, () => { g.etat = "Banni"; g.fin = "Définitif"; delete g.texte; });
-  const demander = () => { a.replaceChildren(el("p", `Bannir ${g.nom} et son téléphone ? Son compte sera effacé dans 7 jours.`), bouton("Annuler", "", () => dossier(g)), bouton("Oui, bannir", "non sur", bannir)); a.lastChild.focus(); };
+  const demander = () => { a.replaceChildren(el("p", `Bannir ${g.nom} et son téléphone ? Son compte sera effacé dans 7 jours.`), bouton("Annuler", "", dessine), bouton("Oui, bannir", "non sur", bannir)); a.lastChild.focus(); };
   if (g.etat === "Banni") a.append(el("p", "Compte fermé, téléphone bloqué."), bouton("Lever le bannissement", "", lever));
-  else { if (g.texte) { const i = el("input"); i.maxLength = 500; i.placeholder = "Ta réponse (facultative)"; i.setAttribute("aria-label", "Ta réponse, facultative"); a.append(i); } else a.append(el("p", g.etat === "En cours" ? "Rien à faire, il finit tout seul." : "Quatrième blocage : à toi de choisir."));
+  else { if (g.texte) { const i = el("input"); i.maxLength = 500; i.placeholder = "Ta réponse (facultative)"; i.setAttribute("aria-label", "Ta réponse, facultative"); a.append(i); } else a.append(el("p", g.etat === "En cours" ? "Rien à faire, il finit tout seul." : "Quatrième blocage : à toi de choisir."));
     a.append(bouton("Bannir", "non", demander, "B")); if (g.etat !== "En cours") a.append(bouton(g.texte ? "Garder" : "Garder 7 jours", "", garder, "G")); a.append(bouton("Lever", g.texte ? "oui" : "", lever, "L")); }
-  c.replaceChildren(l, a);
+  return [l, a];
+}
+const DESSINS = { accueil: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z", moderation: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z", activite: "M3 13h4l3-8 4 14 3-6h4", offerts: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-5-7-3-5 0M12 7c2-5 7-3 5 0", sante: "M12 20C5 15 3 11 4 8c1-4 6-4 8 0 2-4 7-4 8 0 1 3-1 7-8 12z", commandes: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", pause: "M9 6v12M15 6v12", lien: "M9 15l6-6M8 11l-2 2a4 4 0 0 0 5 5l2-2M16 13l2-2a4 4 0 0 0-5-5l-2 2", appel: "M6 4h3l2 5-2 1c1 2 3 4 5 5l1-2 5 2v3c0 1-1 2-2 2C11 20 4 13 4 6c0-1 1-2 2-2z", vente: "M4 7h16v11H4zM4 11h16", effacer: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", disque: "M5 6c0-3 14-3 14 0v12c0 3-14 3-14 0zM5 12c0 3 14 3 14 0", temps: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2", copie: "M8 8h12v12H8zM4 16V4h12", mise: "M12 4v11M8 11l4 4 4-4M5 20h14", faute: "M12 4l9 16H3zM12 10v4M12 17v.1", version: "M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4" };
+const dessin = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESSINS[n]}"/></svg>`, puce = (n, c, g = "") => { const p = el("span", "", "puce " + g); p.innerHTML = dessin(n); p.style.setProperty("--c", c); return p; };
+const nombre = (n) => n.toLocaleString("fr-FR"), faits = (t) => { const d = el("dl", "", "faits2"); t.forEach(([a, b]) => { const x = el("div"); x.append(el("dt", a), el("dd", b)); d.append(x); }); return d; };
+const choix = (nom, t, lu, f) => { const d = el("div", "", "cote"); d.setAttribute("role", "radiogroup"); d.ariaLabel = nom; t.forEach(([v, x]) => { const b = bouton(x, "", () => f(v)); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", v === lu); d.append(b); }); return d; };
+// Valeurs inventées, toujours les mêmes, avec un creux la semaine et une hausse douce.
+const suite = (g, base, n = 365) => Array.from({ length: n }, (_, i) => { const x = Math.sin((i + g) * 12.9898) * 43758.5453, h = x - Math.floor(x); return Math.max(0, Math.round(base * (.12 + .88 * (i / n) ** 1.6) * (.9 + .16 * h + .09 * Math.sin((i + g) / 7 * 6.283)))); });
+const jour = (k) => new Date(2026, 11, 29 - k).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const chemin = (v, w, h) => { const m = Math.max(...v, 1) * 1.08, p = v.map((y, i) => [i / (v.length - 1) * w, h - y / m * h]); return p.reduce((d, [x, y], i) => { if (!i) return `M${x} ${y}`; const [a, b] = p[i - 1], c = (a + x) / 2; return `${d}C${c.toFixed(1)} ${b.toFixed(1)} ${c.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }, ""); };
+const trace = (v) => `<svg class="trace" viewBox="0 0 72 28" preserveAspectRatio="none" aria-hidden="true"><path d="${chemin(v, 72, 26)}" fill="none" stroke="#8DB2FF" stroke-width="1.75" vector-effect="non-scaling-stroke"/></svg>`;
+function courbe(v, dit = nombre, quand = (k) => k ? jour(k) : "aujourd’hui") {
+  const c = el("div", "", "courbe"), d = chemin(v, 1000, 300), i = el("div", "", "ici"), b = el("b"), pt = el("i"), m = Math.max(...v, 1) * 1.08; i.append(b, pt);
+  c.innerHTML = `<svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Courbe, dernière valeur ${dit(v.at(-1))}"><defs><linearGradient id="fondu" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8DB2FF" stop-opacity=".28"/><stop offset="1" stop-color="#8DB2FF" stop-opacity="0"/></linearGradient></defs><path d="${d}L1000 300L0 300Z" fill="url(#fondu)"/><path d="${d}" fill="none" stroke="#8DB2FF" stroke-width="2.5"/></svg>`;
+  const axe = el("div", "", "axe"); [v.length - 1, Math.round((v.length - 1) / 2), 0].forEach((k) => axe.append(el("span", quand(k)))); c.append(i, axe);
+  c.onpointermove = (e) => { const q = c.firstChild.getBoundingClientRect(), n = Math.max(0, Math.min(v.length - 1, Math.round((e.clientX - q.left) / q.width * (v.length - 1)))), x = n / (v.length - 1) * q.width, w = 70; i.style.cssText = `left:${x}px;opacity:1`; b.textContent = `${dit(v[n])}, ${quand(v.length - 1 - n)}`; b.style.left = `${Math.max(w - x, Math.min(0, q.width - w - x))}px`; pt.style.top = `${(1 - v[n] / m) * q.height - 5}px`; }; c.onpointerleave = () => { i.style.opacity = 0; }; return c;
+}
+const total = (m, n, fin = 0) => { const v = m.v.slice(-n - fin, m.v.length - fin); return m.pic ? Math.max(...v) : v.reduce((a, b) => a + b, 0); }, evolue = (m, n) => Math.round((total(m, n) / (total(m, n, n) || 1) - 1) * 100), dire = (p) => (p > 0 ? `+${p}` : `${p}`.replace("-", "−")) + " %";
+const M = (nom, groupe, g, base, sous, plus) => ({ nom, groupe, sous, ...plus, v: suite(g, base, 730) });
+const MESURES = [M("Comptes créés", "Personnes", 3, 190, "Un compte par téléphone"), M("Téléphones connectés", "Personnes", 41, 2900, "En même temps, au plus fort", { pic: true }), M("Messages remis", "Échanges", 11, 41000, "Comptés, jamais lus"), M("Appels", "Échanges", 23, 760, "Voix et vidéo ensemble"), M("Fichiers partagés", "Échanges", 31, 1300, "Par lien, sans compte"), M("Abonnés Confort", "Offre", 53, 24, "Nouveaux abonnés"), M("Signalements", "À surveiller", 61, 14, "Personnes et liens", { mauvais: true }), M("Demandes refusées", "À surveiller", 71, 85, "Trop de demandes d’un coup", { mauvais: true })];
+const O = (nom, debut, fin, plus = {}) => ({ nom, debut, fin, etat: "En cours", ...plus }), OFFERTS = [O("Nora", "3 déc. 2026", "3 déc. 2027"), O("Karim, testeur", "18 nov. 2026", "18 janv. 2027", { bientot: true }), O("Maman", "25 nov. 2026", "Sans fin")];
+const VERT = "var(--ok)", ORANGE = "var(--warn)";
+const S = (nom, d, valeur, phrase, plus = {}) => ({ nom, d, valeur, phrase, c: VERT, ...plus });
+const SANTE = [
+  S("Mises à jour du système", "mise", "4 prêtes", "4 mises à jour du système attendent. Le service continue pendant l’installation.", { c: ORANGE, faits: [["Dernière installation", "21 déc., 03:10"], ["Redémarrage", "Pas nécessaire"]], geste: ["Installer", "Installation demandée, un e-mail te dira quand c’est fait"], reglee: ["À jour", "Tout est installé."] }),
+  S("Vitesse", "temps", "38 ms", "Le serveur répond vite.", { v: suite(5, 40, 24), dit: (x) => `${x} ms`, faits: [["Une réponse sur deux", "moins de 12 ms"], ["95 sur 100", "moins de 38 ms"]] }),
+  S("Erreurs", "faute", "0 aujourd’hui", "Aucune erreur aujourd’hui.", { v: suite(9, 2, 24).map((x, i) => i % 9 ? 0 : x), faits: [["7 derniers jours", "3"], ["La dernière", "26 déc., vers 14 h"]] }),
+  S("Appels", "appel", "Ouverts", "Le relais fonctionne, l’adresse des téléphones reste cachée.", { v: suite(15, 48, 24), faits: [["En ce moment", "41 appels"], ["Place utilisée", "27 %"]] }),
+  S("Stockage", "disque", "31 %", "Il reste 276 Go sur 400.", { part: 31, faits: [["Messages en attente", "38 Go"], ["Fichiers partagés", "86 Go"], ["Plein dans", "plus d’un an, à ce rythme"]] }),
+  S("Sauvegarde", "copie", "Cette nuit", "La dernière sauvegarde est complète et chiffrée.", { faits: [["Faite le", "29 déc., 03:04"], ["Taille", "2,1 Go"], ["Dernière relecture", "27 déc., réussie"]], geste: ["Sauvegarder maintenant", "Sauvegarde demandée"] }),
+  S("Failles connues", "moderation", "Aucune", "Aucune faille connue dans les outils utilisés.", { faits: [["Vérifié", "aujourd’hui, 06:00"], ["Outils vérifiés", "312"]] }),
+  S("Apple et Google", "sante", "Répondent", "Les téléphones sont vérifiés, les bannis restent dehors.", { faits: [["Apple", "Répond"], ["Google", "Répond"]] }),
+  S("Version", "version", "1.0.9", "La dernière version signée est en service.", { faits: [["Mise en ligne", "22 déc., 21:40"], ["En marche depuis", "6 jours"]], geste: ["Chercher une version", "Rien de plus récent"] }),
+];
+const C = (nom, d, sous, phrase, plus) => ({ nom, d, sous, phrase, ...plus });
+const COMMANDES = [
+  C("Nouveaux comptes", "pause", "Ouverts", "En pause, personne ne peut créer de compte ni de lien. Tout le reste continue : messages, appels, comptes existants.", { inter: ["Ouverts", "En pause"], boutons: ["Mettre en pause", "Rouvrir"], dits: ["Nouveaux comptes en pause", "Nouveaux comptes rouverts"] }),
+  C("Offre Confort", "vente", "En vente", "Suspendue, plus personne ne peut s’abonner. Les abonnés gardent tout jusqu’à la fin.", { inter: ["En vente", "Suspendue"], boutons: ["Suspendre", "Remettre en vente"], dits: ["Offre Confort suspendue", "Offre Confort en vente"] }),
+  C("Supprimer un lien", "lien", "Fichier ou salon signalé", "Le contenu est effacé tout de suite, pour toujours. Qui ouvre le lien lit qu’il a été supprimé par Shhgone.", { champ: "Lien signalé" }),
+  C("Couper les appels", "appel", "Depuis la machine", "Arrête aussi les appels en cours. Volontairement impossible d’ici.", { ssh: "sudo docker stop shhdrop-relais-turn-1" }),
+  C("Tout effacer", "effacer", "Depuis la machine", "Efface tous les messages, liens et comptes du serveur, sans retour. Volontairement impossible d’ici.", { ssh: "cd /opt/shhdrop && sudo deploy/deploy.sh admin wipe --yes" }),
+];
+const PERIODES = [[7, "7 j"], [30, "30 j"], [365, "1 an"]], periodes = () => choix("Période", PERIODES, periode, (p) => { periode = p; dessine(); });
+const gros = (t, sous, c) => { const p = el("p", t, "enorme"); if (sous) p.append(el("small", sous, c)); return p; };
+const sens = (m, p) => p === 0 ? "" : (p > 0) === !m.mauvais ? "bien" : "mal";
+function mesure(m) { const v = m.v.slice(-periode), p = evolue(m, periode), fort = v.indexOf(Math.max(...v)), [l] = page(puce("activite", "var(--data)", "grand"), m.nom, m.sous, periodes()); l.append(gros(nombre(total(m, periode)), `${dire(p)} par rapport à avant`, sens(m, p)), courbe(v), faits([["Aujourd’hui", nombre(v.at(-1))], ["Par jour, en moyenne", nombre(Math.round(v.reduce((a, b) => a + b, 0) / v.length))], ["Le plus fort", `${nombre(v[fort])}, le ${jour(v.length - 1 - fort)}`]])); return [l]; }
+function etat(x) { const [l, a] = page(puce(x.d, x.c, "grand"), x.nom, x.phrase); l.append(gros(x.valeur)); if (x.part) { const j = el("div", "", "jauge"); j.innerHTML = `<i style="width:${x.part}%;--c:${x.c}"></i>`; l.append(j); } if (x.v) l.append(courbe(x.v, x.dit, (k) => k ? `il y a ${k} h` : "maintenant")); l.append(faits(x.faits)); if (!x.geste) return [l]; a.append(el("p", ""), bouton(x.geste[0], x.reglee ? "oui" : "", () => { if (x.reglee) { [x.valeur, x.phrase] = x.reglee; x.c = VERT; delete x.geste; } annonce(x.geste ? x.geste[1] : "Installation demandée, un e-mail te dira quand c’est fait"); dessine(); })); return [l, a]; }
+let neuf = { nom: "", duree: "1 an" };
+function offert(o) {
+  if (o === neuf) { const [l, a] = page(puce("offerts", VERT, "grand"), "Offrir Confort", "Pour quelqu’un que tu connais"), f = el("div", "", "saisie"), n = el("label", "Nom, pour t’y retrouver"), i = el("input"); i.maxLength = 40; i.value = neuf.nom; i.id = "nom-offert"; n.htmlFor = i.id; i.oninput = () => { neuf.nom = i.value; }; f.append(n, i, el("label", "Durée"), choix("Durée", ["1 mois", "1 an", "Sans fin"].map((x) => [x, x]), neuf.duree, (d) => { neuf.duree = d; dessine(); })); l.append(f);
+    a.append(el("p", ""), bouton("Annuler", "", () => { choisi = null; $("poste").classList.remove("ouvert"); dessine(); }), bouton("Créer le lien", "oui", () => { const x = O(neuf.nom.trim() || "Sans nom", "29 déc. 2026", { "1 mois": "29 janv. 2027", "1 an": "29 déc. 2027", "Sans fin": "Sans fin" }[neuf.duree], { lien: "https://shhgone.com/offert#7Qm2-VxKd-9tRa-Lw4P" }); OFFERTS.unshift(x); neuf = { nom: "", duree: "1 an" }; choisi = x; dessine(); })); return [l, a]; }
+  const [l, a] = page(lui(o, "grand"), o.nom, o.lien ? "Pas encore ouvert" : "Utilise Confort");
+  if (o.lien) { l.append(el("p", "Envoie-lui ce lien en privé : il ne sera plus jamais affiché.", "phrase"), el("p", o.lien, "lien")); a.append(el("p", ""), bouton("Copier et masquer", "oui", () => { navigator.clipboard?.writeText(o.lien).catch(() => {}); delete o.lien; annonce("Lien copié"); dessine(); })); return [l, a]; }
+  l.append(faits([["Offert le", o.debut], ["Finit le", o.fin]])); a.append(el("p", ""), bouton("Retirer", "non", () => { const k = OFFERTS.indexOf(o); OFFERTS.splice(k, 1); choisi = null; $("poste").classList.remove("ouvert"); dessine(); annonce(`Confort retiré à ${o.nom}`, () => { OFFERTS.splice(k, 0, o); ouvrir("offerts", o); }); }));
+  if (o.fin !== "Sans fin") a.append(bouton("Prolonger d’un an", o.bientot ? "oui" : "", () => { const avant = { ...o }; o.fin = o.fin.replace(/\d{4}$/, (x) => +x + 1); o.bientot = false; dessine(); annonce(`Prolongé jusqu’au ${o.fin}`, () => { Object.assign(o, avant); ouvrir("offerts", o); }); })); return [l, a];
+}
+function commande(c) {
+  const [l, a] = page(puce(c.d, c.inter && c.sous === c.inter[1] ? ORANGE : c.inter ? VERT : "var(--danger)", "grand"), c.nom, c.sous); l.append(el("p", c.phrase, "phrase"));
+  if (c.ssh) { l.append(el("p", c.ssh, "lien")); a.append(el("p", ""), bouton("Copier la commande", "", () => { navigator.clipboard?.writeText(c.ssh).catch(() => {}); annonce("Commande copiée"); })); return [l, a]; }
+  if (c.inter) { const k = c.inter.indexOf(c.sous), f = () => { c.sous = c.inter[1 - k]; dessine(); annonce(c.dits[k], () => { c.sous = c.inter[k]; ouvrir("commandes", c); }); }; a.append(el("p", ""), bouton(c.boutons[k], k ? "oui" : "non", f)); return [l, a]; }
+  const f = el("div", "", "saisie"), n = el("label", c.champ), i = el("input"); i.id = "lien-signale"; i.type = "password"; i.autocomplete = "off"; n.htmlFor = i.id; f.append(n, i); l.append(f);
+  const poser = () => { a.replaceChildren(el("p", "Une seconde question avant d’effacer."), bouton("Supprimer", "non", () => { if (!i.value.trim()) return i.focus(); a.replaceChildren(el("p", "Effacer pour toujours ? Aucun retour possible."), bouton("Annuler", "", poser), bouton("Oui, supprimer", "non sur", () => { i.value = ""; poser(); annonce("Lien supprimé"); })); a.lastChild.focus(); })); }; poser(); return [l, a];
+}
+const RUBRIQUES = {
+  accueil: { nom: "Accueil" },
+  moderation: { nom: "Modération", cherche: "Chercher un nom", filtres: FILTRES, garde: (g) => filtre === "Tous" || g.etat === CLE[filtre], tous: () => GENS, groupes: GROUPES.map(([t, e]) => [t, (g) => e.includes(g.etat)]), ligne: (g) => [lui(g), g.nom, g.etat === "Conteste" ? "Conteste, " + g.motif.toLowerCase() : g.motif, g.etat === "Banni" ? "" : g.fin.split(",")[0]], voir: personne, vide: ["Rien à trancher", "Les blocages finissent tout seuls."] },
+  activite: { nom: "Activité", tous: () => MESURES, groupes: [...new Set(MESURES.map((m) => m.groupe))].map((t) => [t, (m) => m.groupe === t]), ligne: (m) => [null, m.nom, `${dire(evolue(m, periode))} sur ${PERIODES.find((p) => p[0] === periode)[1]}`, nombre(total(m, periode)), trace(m.v.slice(-30))], voir: mesure },
+  offerts: { nom: "Offerts", titre: "Accès offerts", cherche: "Chercher un nom", plus: ["Offrir un accès", () => { choisi = neuf; dessine(); $("poste").classList.add("ouvert"); }], tous: () => OFFERTS, groupes: [["Pas encore ouverts", (o) => o.lien], ["Finissent bientôt", (o) => o.bientot], ["En cours", (o) => !o.lien && !o.bientot]], ligne: (o) => [lui({ ...o, etat: o.bientot || o.lien ? "Conteste" : "En cours" }), o.nom, o.fin === "Sans fin" ? "Sans fin" : `Jusqu’au ${o.fin}`, ""], voir: offert, vide: ["Aucun accès offert", "Le bouton + en crée un."] },
+  sante: { nom: "Santé", tous: () => SANTE, groupes: [["À regarder", (x) => x.c !== VERT], ["Tout va bien", (x) => x.c === VERT]], ligne: (x) => [puce(x.d, x.c), x.nom, x.valeur, ""], voir: etat },
+  commandes: { nom: "Commandes", tous: () => COMMANDES, groupes: [["Ouvrir et fermer", (c) => c.inter], ["Supprimer", (c) => c.champ], ["Urgence", (c) => c.ssh]], ligne: (c) => [puce(c.d, c.inter ? (c.sous === c.inter[1] ? ORANGE : VERT) : "var(--danger)"), c.nom, c.sous, ""], voir: commande },
+};
+const rangs = () => { const R = RUBRIQUES[ici], q = cherche.trim().toLowerCase(), t = R.tous().filter((g) => (!R.garde || R.garde(g)) && g.nom.toLowerCase().includes(q)); return R.groupes.flatMap(([, f]) => t.filter(f)); };
+function rang(R, g, f) { const [icone, nom, sous, droite, tr] = R.ligne(g), b = bouton("", "pers" + (icone ? "" : " sans"), f), m = el("span"), d = el("span", "", "droite"), n = el("span", nom, "nom"); n.style.display = "block"; m.append(n, el("small", sous)); if (tr) d.innerHTML = tr; d.append(droite); if (icone) b.append(icone); b.append(m, d); return b; }
+function ouvrir(r, g) { ici = r; filtre = "Tous"; cherche = ""; if (g) choisi = g; else choisi = null; $("poste").classList.toggle("ouvert", !!g); if (location.hash.slice(1) !== r) history.replaceState(null, "", "#" + r); dessine(); }
+const HERO = [0, 2, 3, 5]; let hero = 0;
+function accueil() {
+  const a = $("accueil"), g = el("div", "", "grand-mot"), v = el("div", "", "volet"), quoi = SANTE.filter((x) => x.c !== VERT), gens = GENS.filter((x) => ["Conteste", "À décider"].includes(x.etat)), m = MESURES[HERO[hero]], c = el("div", "", "chiffres3"), fini = OFFERTS.filter((o) => o.bientot);
+  c.setAttribute("role", "radiogroup"); c.ariaLabel = "Chiffre montré"; HERO.forEach((k, i) => { const x = MESURES[k], p = evolue(x, periode), b = bouton("", "", () => { hero = i; dessine(); }); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", i === hero); b.append(el("span", x.nom), el("b", nombre(total(x, periode))), el("em", dire(p), sens(x, p) === "bien" ? "bien" : "")); c.append(b); });
+  const e = el("div", "", "entete"), t = el("div"); t.append(el("h2", "Tout tourne."), el("p", "Mardi 29 décembre, 41 appels en cours")); e.append(t, periodes()); g.append(e, c, courbe(m.v.slice(-periode)));
+  v.append(el("h3", "À faire")); const faire = [...gens.map((x) => ["moderation", x]), ...quoi.map((x) => ["sante", x]), ...fini.map((x) => ["offerts", x])];
+  faire.forEach(([r, x]) => { const b = rang(RUBRIQUES[r], x, () => ouvrir(r, x)); b.lastChild.replaceWith(el("span", "›", "aller")); v.append(b); }); if (!faire.length) v.append(el("p", "Rien, tu peux fermer.", "rien"));
+  v.append(el("h3", "Santé")); const f = el("div", "", "feux2"); SANTE.filter((x) => x.c === VERT).slice(0, 6).forEach((x) => { const b = bouton("", "", () => ouvrir("sante", x)), i = el("i"); i.style.setProperty("--c", x.c); b.append(i, x.nom, el("span", x.valeur)); f.append(b); }); v.append(f); a.replaceChildren(g, v);
 }
 function dessine() {
-  const l = liste(), compte = (f) => GENS.filter((g) => f === "Tous" || g.etat === CLE[f]).length, n = compte("Contestent") + compte("À décider"); if (!l.includes(choisi)) choisi = l[0] || null; $("n").textContent = n; $("n").hidden = !n;
-  $("filtres").replaceChildren(...FILTRES.map((f) => { const b = bouton(f, "", () => { filtre = f; dessine(); }); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", f === filtre); b.append(el("b", String(compte(f)))); return b; }));
-  $("liste").replaceChildren(...GROUPES.flatMap(([t, etats]) => { const x = l.filter((g) => etats.includes(g.etat)); return x.length ? [el("h3", t), ...x.map((g) => { const b = bouton("", "pers", () => { choisi = g; dessine(); $("poste").classList.add("ouvert"); }), m = el("span"); b.setAttribute("aria-current", g === choisi); m.append(el("span", g.nom, "nom"), el("small", (g.etat === "Conteste" ? "Conteste, " + g.motif.toLowerCase() : g.motif))); m.firstChild.style.display = "block"; b.append(lui(g), m, el("time", g.etat === "Banni" ? "" : g.fin.split(",")[0])); return b; })] : []; }));
-  if (!l.length) $("liste").append(el("h3", "Personne ici.")); dossier(choisi);
+  const n = GENS.filter((g) => ["Conteste", "À décider"].includes(g.etat)).length, s = SANTE.filter((x) => x.c !== VERT).length, R = RUBRIQUES[ici];
+  $("nav").replaceChildren(...Object.entries(RUBRIQUES).map(([k, x]) => { const a = el("a"), q = { moderation: n, sante: s }[k]; a.href = "#" + k; a.innerHTML = dessin(k); a.append(x.nom); if (k === ici) a.setAttribute("aria-current", "page"); if (q) a.append(el("span", String(q), "compte" + (k === "moderation" ? " grave" : ""))); return a; }));
+  $("accueil").hidden = ici !== "accueil"; $("poste").hidden = ici === "accueil"; if (ici === "accueil") return accueil();
+  const l = rangs(); if (choisi !== neuf && !l.includes(choisi)) choisi = l[0] || null;
+  const h = $("haut"); if (h.dataset.r !== ici) { h.dataset.r = ici; const t = el("div", "", "titre-file"), x = el("h2", R.titre || R.nom); x.id = "t"; t.append(x); if (R.plus) { const b = bouton("+", "plus", R.plus[1]); b.ariaLabel = R.plus[0]; t.append(b); } h.replaceChildren(t); if (R.cherche) { const i = el("input"); i.type = "search"; i.placeholder = i.ariaLabel = R.cherche; i.autocomplete = "off"; i.oninput = () => { cherche = i.value; dessine(); }; h.append(i); } if (R.filtres) { const f = el("div", "", "tris"); f.id = "filtres"; f.setAttribute("role", "radiogroup"); f.ariaLabel = "Afficher"; h.append(f); } }
+  if (R.filtres) $("filtres").replaceChildren(...R.filtres.map((f) => { const b = bouton(f, "", () => { filtre = f; dessine(); }); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", f === filtre); b.append(el("b", String(GENS.filter((g) => f === "Tous" || g.etat === CLE[f]).length))); return b; }));
+  $("liste").replaceChildren(...R.groupes.flatMap(([t, f]) => { const x = l.filter(f); return x.length ? [el("h3", t), ...x.map((g) => { const b = rang(R, g, () => { choisi = g; dessine(); $("poste").classList.add("ouvert"); }); b.setAttribute("aria-current", g === choisi); return b; })] : []; }));
+  if (!l.length) $("liste").append(el("h3", "Rien ici.")); if (choisi) return $("cas").replaceChildren(...R.voir(choisi));
+  const v = el("div", "", "vide"); v.append(el("b", R.vide?.[0] || "Rien ici"), R.vide?.[1] || ""); $("cas").replaceChildren(v);
 }
-document.addEventListener("keydown", (e) => { if (e.target.matches("input") || $("photo").open || e.metaKey || e.ctrlKey || e.altKey) return; const pas = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (pas) { const l = liste(); choisi = l[Math.max(0, Math.min(l.length - 1, l.indexOf(choisi) + pas))]; dessine(); document.querySelector(".pers[aria-current=true]")?.scrollIntoView({ block: "nearest" }); e.preventDefault(); } else document.querySelector(`.actes [data-touche="${e.key.toLowerCase()}"]`)?.click(); });
-$("cherche").oninput = dessine; dessine();
+document.addEventListener("keydown", (e) => { if (e.target.matches("input") || $("photo").open || e.metaKey || e.ctrlKey || e.altKey || ici === "accueil") return; const pas = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (pas) { const l = rangs(); choisi = l[Math.max(0, Math.min(l.length - 1, l.indexOf(choisi) + pas))]; dessine(); document.querySelector(".pers[aria-current=true]")?.scrollIntoView({ block: "nearest" }); e.preventDefault(); } else document.querySelector(`.actes [data-touche="${e.key.toLowerCase()}"]`)?.click(); });
+const aller = () => ouvrir(RUBRIQUES[location.hash.slice(1)] ? location.hash.slice(1) : "accueil"); addEventListener("hashchange", aller); aller();
 </script>
 </body>
 </html>
