@@ -1049,14 +1049,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     - **Téléchargement** : l'anneau autour du fichier (décision du propriétaire, 29 décembre 2026). Fichier au trait dans un rond, son type
       écrit dedans, l'anneau au bord du rond ; au plus une pastille en bas à droite : coche verte (sur le téléphone), « ! » rouge
       avec un bouton « Réessayer » (échec), 1 dans un rond en tirets (une seule vue ; même dessin pour photo, vidéo et vocal).
-    - **Heure et coches** (décision du propriétaire, 29 décembre 2026) : sur un fond plus foncé que la bulle, heure plus nette, coches plus
-      fines. Les deux dans la pastille, bleu ciel : proposition appliquée à la maquette.
+    - **Heure et coches** (décision du propriétaire, 29 décembre 2026) : fond foncé autour des coches seulement ; heure de la même taille
+      qu'avant, sans gras, d'une couleur pleine (elle était à moitié transparente). « Vu » en vert, choisi seul selon le thème pour rester
+      lisible, jaune sur une bulle verte. Dans un thème créé, la personne choisit la couleur de ses coches ; elle est corrigée si elle se lit mal.
     - **Confirmer une personne** (décision du propriétaire, 29 décembre 2026) : par le QR code ou par une bonne réponse à la question ; ensuite
       Face ID suffit pour ses messages protégés.
     - **Signaler** (décision du propriétaire, 29 décembre 2026, complète D42-182) : une seule fois par personne, ensuite « Signalé » ; un motif
       obligatoire et un texte facultatif (demandé pour « Autre », proposition).
-    - **Pastille Confort** : le « S » de notre logo à la place de l'étoile (demande du propriétaire, 29 décembre 2026).
-    - **Proposé, sans réponse** : couleur de Confort (nuit et or appliqué, turquoise, corail et violet montrés).
+    - **Pastille Confort** (décision du propriétaire, 29 décembre 2026) : carte de l'offre violette ; dix couleurs de pastille au choix, ou pas
+      de pastille. Essayé dans la maquette, à confirmer : huit signes (le « S », cœur, lune, soleil, éclair, feuille, diamant, fleur) et le
+      nom de la même couleur, éclaircie ou foncée pour rester lisible. Ni bleu du bouclier, ni bouclier, ni coche, ni étoile, ni couronne :
+      rien qui ressemble à une vérification ou à un rôle. Couleurs et signes dans une liste fixe, jamais une image ni un texte libre. Réglés
+      pour chaque identité, sans rien reprendre d'une autre, pour ne pas les relier.
 - **D42-208, signalement automatique et faux signalements** (principe validé par le propriétaire, 29 décembre 2026 ; complète D42-182).
   **Conçu, pas codé.**
   - **Preuve qu'ils se sont parlé.** Le serveur ne sait pas qui parle à qui et ne doit pas l'apprendre. À la première réponse, chaque app

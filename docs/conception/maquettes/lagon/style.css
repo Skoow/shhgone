@@ -28,7 +28,7 @@ img,svg,canvas{display:block}
 :root:not(.nuit),:root:not(.nuit) [data-teint=minuit]{--moi1:oklch(54% .185 260);--moi2:oklch(46% .18 263);--action:oklch(47% .18 261);--nuit1:oklch(28% .07 262);--nuit2:oklch(17% .04 264)}
 :root:not(.nuit) [data-teint=orchidee]{--moi1:oklch(54% .2 325);--moi2:oklch(44% .19 312);--action:oklch(47% .19 320);--nuit1:oklch(28% .07 318);--nuit2:oklch(17% .035 318)}
 [data-teint]{color:var(--encre)}
-:root{--coche:#1673E6;--cochem:#8FD0FF}:root.nuit{--coche:#62B0FF}
+:root{--coche:#178A46;--cochem:#74F0A0}:root.nuit{--coche:#74F0A0}
 /* Mes couleurs (couleurs.js) : par-dessus le thème, seulement ce qui est choisi. */
 :root,[data-teint]{--bu1:var(--moi1);--bu2:var(--moi2);--smoi:#fff;--sbt:#fff}
 .mesbt>*{--moi1:var(--bt1);--moi2:var(--bt2);--action:var(--bta);--sur:var(--btsur)}
@@ -730,7 +730,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .soutien{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:5px;border-radius:50%;vertical-align:-3px;color:var(--ofi);background:var(--ofb)}.soutien .logo{width:12px;height:12px}:is(.soutien,.ofh) .logo{fill:none;stroke:currentColor;stroke-width:15;stroke-linecap:round}:is(.soutien,.ofh) .logo circle{fill:currentColor;stroke:none}.ofh .logo{width:38px;height:38px}
 .vignettes button{position:relative}.vignettes .soutien{position:absolute;top:6px;right:6px;margin:0;width:20px;height:20px}
 .app .gr>*>.ic[data-i=etincelle]:first-child{color:var(--ofi)!important;background:var(--ofb)!important}.app .defile>.achat{margin:0 16px 14px}.achat .gros.gros{margin:0}
-:root{--ofc:linear-gradient(135deg,#1A2340,#34457A);--ofl:#F4C869;--ofb:linear-gradient(140deg,#F8D581,#E3A53C);--ofi:#2A1E07}.ofh .logo{color:var(--ofl)}.offre{margin:18px 16px 14px;padding:18px 20px;display:grid;gap:14px;border-radius:26px;color:#fff;background:radial-gradient(circle at 88% 0,#ffffff3d,#0000 55%),var(--ofc)}.ofh{display:flex;justify-content:space-between;align-items:center}.ofh .ic{width:30px;height:30px}.ofh em{font-style:normal;font-size:14px;font-weight:600;padding:5px 12px;border-radius:14px;background:#ffffff2e}.offre strong{font-size:44px;line-height:1;letter-spacing:-.035em;font-weight:680}.offre strong small{font-size:17px;letter-spacing:0;font-weight:500;margin-left:8px}.ofd{display:flex;justify-content:space-between;padding-top:13px;border-top:1px solid #ffffff40;font-size:15.5px}
+:root{--ofc:linear-gradient(135deg,#3F2D9E,#6C55DB);--ofl:#fff;--ofb:linear-gradient(140deg,#8A74F2,#5137C4);--ofi:#fff}.ofh .logo{color:var(--ofl)}.offre{margin:18px 16px 14px;padding:18px 20px;display:grid;gap:14px;border-radius:26px;color:#fff;background:radial-gradient(circle at 88% 0,#ffffff3d,#0000 55%),var(--ofc)}.ofh{display:flex;justify-content:space-between;align-items:center}.ofh .ic{width:30px;height:30px}.ofh em{font-style:normal;font-size:14px;font-weight:600;padding:5px 12px;border-radius:14px;background:#ffffff2e}.offre strong{font-size:44px;line-height:1;letter-spacing:-.035em;font-weight:680}.offre strong small{font-size:17px;letter-spacing:0;font-weight:500;margin-left:8px}.ofd{display:flex;justify-content:space-between;padding-top:13px;border-top:1px solid #ffffff40;font-size:15.5px}
 .numm{text-align:center;color:var(--gris);margin:6px 0 0}
 /* Téléchargement, façon B : la bulle se remplit. */
 .app .defile>.achat.fin{margin-top:18px}
@@ -767,6 +767,13 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .app .b.prot .quest.face button{width:auto;height:40px;margin-top:8px;padding:0 22px;border-radius:20px;background:var(--encre);color:var(--carte);font-size:15px;font-weight:600}
 .texsig{display:block;width:100%;margin:10px 0;padding:12px 14px;border:0;border-radius:16px;background:var(--carte);color:var(--encre);font:inherit;resize:none}
 :is(.trio button,.ligne):disabled{opacity:.45}
-/* Heure et coches : une pastille plus foncée que la bulle, la même des deux côtés ; l'anneau du minuteur en suit le bord. */
-.app .b:not(.photo) .pied>span{padding:1px 8px;background:#0003;box-shadow:none;color:var(--smoi)}.app .b .pied>span{font-size:12.5px;font-weight:600}
-.app .b:not(.photo,:has(.reacs,.reaction):not(.moi)) .pied>span{margin-right:-9px}.app .b .co{width:17px;height:10px;stroke-width:1.9}.app .b .co.lu{stroke-width:2.1}.app .b .co.une{width:9.4px}.app .b .co.trois{width:25px}
+/* Heure nette, sans gras ; seules les coches ont un fond, plus foncé que la bulle. */
+.app .b .pied>span{font-size:12px;font-weight:450;letter-spacing:.01em}.app .b:not(.photo) .pied>span{color:var(--rect,#fff)}.app .b.moi:not(.photo) .pied>span{color:var(--smoi)}
+.app .b:not(.photo) .pied>span:has(.mince){padding:1px 8px}.app .b:not(.photo,:has(.reacs,.reaction):not(.moi)) .pied>span{margin-right:-7px}.app .b:not(.photo,:has(.reacs,.reaction):not(.moi)) .pied>span:not(:has(.mince,.co)){margin-right:0}
+.app .b:not(.photo) .co{box-sizing:content-box;padding:4px 6px;margin-right:-3px;border-radius:9px;background:#00000040}.app .b:not(.photo) .pied>span:has(.mince) .co{padding:3px 6px;margin:0 -5px 0 0}
+.app .b .co{width:17px;height:10px;stroke-width:1.9}.app .b .co.lu{stroke-width:2.1}.app .b .co.une{width:9.4px}.app .b .co.trois{width:25px}
+/* Pastille et nom en couleur (Confort) */
+.nomc{color:var(--nj)}.nuit .nomc{color:var(--nn)}.soutien{box-shadow:inset 0 0 0 1px #ffffff2e}.soutien .embl{width:12px;height:12px;fill:currentColor;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.perso{margin:0 16px 14px;padding:18px 12px 10px;display:grid;gap:14px;border-radius:26px;background:var(--carte)}.perso .montre{display:flex;align-items:center;justify-content:center;padding:0;min-height:0;font-size:22px;font-weight:650}.perso .montre .soutien{width:24px;height:24px;margin-left:8px}.perso .montre :is(.embl,.logo){width:16px;height:16px}
+.perso .nuances{display:grid;grid-template-columns:repeat(5,1fr);gap:10px 0;padding:0;margin:0}.perso .signes{grid-template-columns:repeat(8,1fr)}.perso .signes button{width:40px;height:44px;color:var(--gris)}.perso .signes :is(.embl,.logo){width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.perso .signes .logo{fill:none;stroke:currentColor;stroke-width:15;stroke-linecap:round}.perso .signes .logo circle{fill:currentColor;stroke:none}.perso .signes [aria-checked=true]{color:var(--encre,inherit);background:color-mix(in srgb,currentColor 13%,transparent);border-radius:14px}.perso .signes.off{opacity:.35;pointer-events:none}
+.app .nuances:not(.signes) [aria-checked=true]{box-shadow:inset 0 0 0 2px var(--encre)}.app .nuances:not(.signes) i{transition:scale var(--t2)}.app .nuances:not(.signes) [aria-checked=true] i{scale:.88}

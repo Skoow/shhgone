@@ -19,20 +19,22 @@ const melange = (a, b, k) => { const m = canaux(a), n = canaux(b); return "#" + 
 const rendu = ({ c, d, i = 100 }, page) => { let l = [c, d || c].map((x) => melange(page, x, i / 100)); const note = (t) => Math.min(...[0, .25, .5, .75, 1].map((k) => contraste(melange(...l, k), t))), t = note("#ffffff") >= 4.5 || note("#ffffff") > note("#14162a") ? "#ffffff" : "#14162a";
   for (let n = 0; n < 40 && note(t) < 4.5; n++) l = l.map((x) => eclaire(x, t === "#ffffff" ? -.02 : .02)); return [...l, t]; };
 
+// Coches « Vu » : vertes ; jaunes quand la bulle est déjà verte. Toujours lisibles sur leur fond.
+const cocheAuto = (bulle) => { const [, C, h] = versOkl(bulle); return C > .04 && Math.abs((h + 360) % 360 - 155) < 35 ? "#ffd66b" : "#74f0a0"; };
 const peinsCouleurs = (el, t) => {
   habits(t).forEach(([k, v]) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k))); el.classList.toggle("fimage", THEMES[t].fd === "image");
   const { moi, recu, bt, lu } = THEMES[t].mes || {}, page = nuitOn() ? "#08090c" : "#eceef3", s = (k, v) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
   const [m1, m2, mt] = moi ? rendu(moi, page) : [], [r1, r2, rt] = recu ? rendu(recu, page) : [], [b1, b2, b3] = bt ? rendu(bt, page) : [], a = bt && lisible(b1, page, 4.5), sousLu = m1 || okl(.5, THEMES[t].c, THEMES[t].h);
   s("--bu1", m1); s("--bu2", m2); s("--smoi", mt); s("--rec", r1); s("--rec2", r2); s("--rect", rt);
   s("--bt1", b1); s("--bt2", b2); s("--sbt", b3); s("--bta", a); s("--btsur", a && surCouleur(a)); s("--plein", bt && `linear-gradient(155deg,${b1},${b2})`); s("--surp", b3);
-  s("--lu", lu && lisible(lu.c, page, 3)); s("--lub", lu ? lisible(lu.c, sousLu, 3) : m1 && lisible("#8fd0ff", m1, 3));
+  s("--lu", lu && lisible(lu.c, page, 3)); s("--lub", lisible(lu ? lu.c : cocheAuto(sousLu), melange(sousLu, "#000000", .25), lu ? 3 : 4.5));
   el.classList.toggle("mesbt", !!bt);
 };
 
 const hsv = (h, s, v) => "#" + [5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");
 let cible = "moi", bout = "c", libre3 = [265, .7, .85];
 const nuancesDe = () => { const v = mesCouleurs[cible]?.[bout], prete = Object.values(PRETES).includes(v);
-  return `<button role="radio" aria-checked="${!v}" data-a="teinteoui" data-c="" aria-label="Celle du thème"><i class="duth"></i></button>${Object.entries(PRETES).filter(([n]) => cible !== "lu" || n !== "Vert").map(([n, c]) => `<button role="radio" aria-checked="${v === c}" data-a="teinteoui" data-c="${c}" aria-label="${n}"><i style="background:${c}"></i></button>`).join("")}<button role="radio" aria-checked="${!!v && !prete}" data-a="teintelibre" aria-label="Choisir une autre couleur"><i class="arc"></i></button>`; };
+  return `<button role="radio" aria-checked="${!v}" data-a="teinteoui" data-c="" aria-label="${cible === "lu" ? "Automatique" : "Celle du thème"}"><i class="duth"></i></button>${Object.entries(PRETES).map(([n, c]) => `<button role="radio" aria-checked="${v === c}" data-a="teinteoui" data-c="${c}" aria-label="${n}"><i style="background:${c}"></i></button>`).join("")}<button role="radio" aria-checked="${!!v && !prete}" data-a="teintelibre" aria-label="Choisir une autre couleur"><i class="arc"></i></button>`; };
 const palette = () => `<div class="libre"><div class="carrec" style="--t:${libre3[0]};--x:${libre3[1]};--y:${1 - libre3[2]}"><i></i></div><input type="range" class="arcl" min="0" max="359" value="${libre3[0]}" aria-label="Teinte"></div>`;
 // Unie ou dégradé, puis l'intensité. Le dégradé a deux bouts : la palette règle celui qu'on a touché.
 const piste = ({ c, d }) => `linear-gradient(90deg,#0000,${d ? melange(c, d, .5) : c})`;
