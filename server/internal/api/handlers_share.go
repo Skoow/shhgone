@@ -133,7 +133,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	// dans sa clé ; rien ne relie le partage au jeton ni au pass. Rendu si la création échoue.
 	tier, jeton, err := s.jetonDeCreation(r)
 	if err != nil {
-		fail(w, errBadRequest)
+		fail(w, err)
 		return
 	}
 	req.Tier = tier
@@ -765,7 +765,7 @@ func (s *server) pay(w http.ResponseWriter, r *http.Request) {
 			o, err := s.jetons.Depenser(j)
 			if err != nil {
 				undo()
-				return nil, errBadRequest
+				return nil, erreurJeton(err)
 			}
 			spent = append(spent, j)
 			if share.Tier(o) != t {

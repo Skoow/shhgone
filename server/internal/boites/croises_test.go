@@ -264,3 +264,32 @@ func boitesAleatoire(t *testing.T, graine uint64, pas int) {
 		t.Error(ok, err)
 	}
 }
+
+// Horloge en avance d'un mois pendant un dépôt, puis corrigée : les deux trames se lisent ; la purge de la plus
+// récente emporte celle d'avant, que le trou couvre et qu'aucun lecteur ne lirait plus.
+func TestCroisesHorlogeCorrigee(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.clk.Add(30 * 24 * time.Hour)
+	b.deposer(t, e, trames(1))
+	b.clk.Add(-30 * 24 * time.Hour)
+	b.deposer(t, e, trames(1))
+	if ts, err := b.s.Lire(id, 0, 10); err != nil || len(ts) != 2 {
+		t.Fatal(len(ts), err)
+	}
+	b.clk.Add(8 * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, trou, err := b.abonner(id, l); err != nil || !trou {
+		t.Fatal("trou tu", err)
+	}
+	if r := b.rangs(t, id); len(r) != 0 || b.s.octets.Load() != 0 {
+		t.Fatal("gardées", r, "octets", b.s.octets.Load())
+	}
+	b.deposer(t, e, trames(1))
+	if ts, err := b.s.Lire(id, 0, 10); err != nil || len(ts) != 1 {
+		t.Fatal("après la purge :", len(ts), err)
+	}
+}

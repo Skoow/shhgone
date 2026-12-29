@@ -173,10 +173,13 @@ func (g *Google) marquer(jeton string, banni bool, now time.Time) error {
 	type bits struct {
 		Premier bool `json:"bitFirst"`
 	}
-	_, _, err = poster(g.Base+"/v1/"+g.paquet+"/deviceRecall:write", jwt, struct {
+	code, _, err := poster(g.Base+"/v1/"+g.paquet+"/deviceRecall:write", jwt, struct {
 		Jeton string `json:"integrityToken"`
 		Bits  bits   `json:"newValues"`
 	}{jeton, bits{banni}})
+	if code == http.StatusUnauthorized {
+		g.acces.oublier()
+	}
 	return err
 }
 
@@ -221,6 +224,13 @@ func (a *acces) lire(now time.Time, neuf func() (string, time.Duration, error)) 
 	}
 	a.v, a.fin = v, now.Add(duree)
 	return v, nil
+}
+
+// oublier : jeton d'accès refusé, un neuf à la demande suivante.
+func (a *acces) oublier() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.fin = time.Time{}
 }
 
 func poster(adresse, jwt string, corps any) (int, []byte, error) {

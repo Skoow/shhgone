@@ -435,10 +435,10 @@ func TestSuggestionsTri(t *testing.T) {
 	}
 	// Plans : l'égal par annuaire_canon ; les autres dans l'ordre de l'index annuaire_suggestions,
 	// qu'il couvre, sans tri (lecture arrêtée au LIMIT, quel que soit le nombre de comptes).
-	if p := plan(t, b.db, sqlSuggestionEgale, "mar"); !strings.Contains(p, "annuaire_canon (canon=?)") {
+	if p := plan(t, b.db, sqlSuggestionEgale, "mar", 0); !strings.Contains(p, "annuaire_canon (canon=?)") {
 		t.Fatal("égal :", p)
 	}
-	p := plan(t, b.db, sqlSuggestions, "mar", "mar", "mar{", SuggestionsMax)
+	p := plan(t, b.db, sqlSuggestions, "mar", "mar", "mar{", 0, SuggestionsMax)
 	if !strings.Contains(p, "USING COVERING INDEX annuaire_suggestions") || strings.Contains(p, "TEMP B-TREE") {
 		t.Fatal("suggestions :", p)
 	}

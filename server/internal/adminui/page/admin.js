@@ -1285,14 +1285,14 @@ function feuVentes(e) {
   if (!e.sante.paiement_actif) return ['Ventes', 'neutre', 'paiement désactivé', '#paiement'];
   const a = dernierPaiement;
   if (!a) return ['Ventes', 'neutre', 'lecture en cours', '#paiement'];
-  if (a.anomalies_gardees > 0 || a.crypto.anomalies > 0 || a.crypto.webhooks_refuses > 0) {
+  if (a.anomalies_gardees > 0 || a.carte.anomalies > 0 || a.carte.webhooks_refuses > 0) {
     return ['Ventes', 'grave', 'anomalie ou webhook refusé', '#paiement'];
   }
-  // ADMIN-8 : sans clé marchand, aucune vente n'est possible ; une suspension n'y change rien
+  // ADMIN-8 : sans prestataire, aucune vente n'est possible ; une suspension n'y change rien
   // (pas de fausse alerte).
-  if (!a.crypto.configure) return ['Ventes', 'neutre', 'clé marchand non posée', '#paiement'];
+  if (!a.carte.configure) return ['Ventes', 'neutre', 'aucun prestataire', '#paiement'];
   if (a.ventes_suspendues) return ['Ventes', 'attention', 'suspendues', '#actions'];
-  if (!a.crypto.vendable) return ['Ventes', 'attention', 'webhooks seulement', '#paiement'];
+  if (!a.carte.vendable) return ['Ventes', 'attention', 'webhooks seulement', '#paiement'];
   return ['Ventes', 'ok', 'ouvertes', '#paiement'];
 }
 

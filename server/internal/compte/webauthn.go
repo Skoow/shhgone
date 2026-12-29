@@ -251,10 +251,14 @@ func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche cherche
 	var trouve [16]byte
 	var cr *webauthn.Credential
 	var banni *BanVue
+	var panne error
 	if h == nil {
 		cr, err = c.w.ValidateDiscoverableLogin(func(rawID, userHandle []byte) (webauthn.User, error) {
 			hh, pk, ban, err := cherche(rawID)
 			if err != nil {
+				if !errors.Is(err, ErrIdentifiants) {
+					panne = err
+				}
 				return nil, ErrIdentifiants
 			}
 			if ban != nil {
@@ -275,6 +279,9 @@ func (c *Ceremonies) verifierAssertion(sd *defi, reponse []byte, cherche cherche
 		}
 		trouve = *h
 		cr, err = c.w.ValidateLogin(u, *sd, p)
+	}
+	if panne != nil {
+		return [16]byte{}, nil, 0, panne
 	}
 	// UpdateCounter (go-webauthn) : CloneWarning si le compteur reçu n'est pas supérieur au
 	// compteur gardé, sauf s'ils valent 0 tous les deux.

@@ -318,7 +318,8 @@ func (l *Limiter) DistinctCreators() int {
 
 func (l *Limiter) rotateLocked(now time.Time) {
 	t := now.Unix()
-	if d := paris.Jour(now); d != l.day {
+	// Horloge ramenée juste avant minuit (NTP) : le jour ouvert continue.
+	if d := paris.Jour(now); d != l.day && d != l.day-1 {
 		// Envois en cours créés depuis moins d'UploadLife : gardés.
 		// Sans cela, un envoi à cheval sur minuit n'était plus compté (4 Gio par connexion
 		// et par jour hors quota) et les places d'envoi en cours repartaient de zéro. Un

@@ -203,6 +203,15 @@ func privateToken(r *http.Request) ([]byte, error) {
 	return j, nil
 }
 
+// erreurJeton : 400 pour un jeton refusé ; une panne de paiements.db reste une panne (500), le jeton
+// est encore bon.
+func erreurJeton(err error) error {
+	if errors.Is(err, paiement.ErrJeton) {
+		return errBadRequest
+	}
+	return err
+}
+
 // jetonAppelDe : « Authorization: PrivateToken token=<base64url> » (RFC 9577) sur
 // POST /api/rooms/call : un jeton d'appel (campagne d'essais, n° 30), vérifié puis dépensé.
 // Sans en-tête : nil, nil. Paiement désactivé, jeton invalide, déjà dépensé ou d'une autre clé
@@ -212,8 +221,11 @@ func (s *server) jetonAppelDe(r *http.Request) ([]byte, error) {
 	if err != nil || jeton == nil {
 		return nil, err
 	}
-	if s.jetons == nil || s.jetons.DepenserAppel(jeton) != nil {
+	if s.jetons == nil {
 		return nil, errBadRequest
+	}
+	if err := s.jetons.DepenserAppel(jeton); err != nil {
+		return nil, erreurJeton(err)
 	}
 	return jeton, nil
 }
@@ -234,7 +246,7 @@ func (s *server) jetonDeCreation(r *http.Request) (share.Tier, []byte, error) {
 	}
 	o, err := s.jetons.Depenser(jeton)
 	if err != nil {
-		return 0, nil, errBadRequest
+		return 0, nil, erreurJeton(err)
 	}
 	return share.Tier(o), jeton, nil
 }
@@ -290,7 +302,7 @@ func (s *server) jetonsAcces(r *http.Request, extra []string) (share.Tier, [][]b
 		o, err := s.jetons.Depenser(j)
 		if err != nil {
 			s.rendreJetons(spent)
-			return 0, nil, errBadRequest
+			return 0, nil, erreurJeton(err)
 		}
 		spent = append(spent, j)
 		if share.Tier(o) != tier {

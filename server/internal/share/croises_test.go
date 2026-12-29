@@ -324,3 +324,42 @@ func partageAleatoire(t *testing.T, graine uint64, pas int) {
 		t.Errorf("%d fichiers à la fin", len(es))
 	}
 }
+
+// Base qui refuse la plage qui complète un segment : le client renvoie cette plage seule, les précédentes,
+// acquittées, sont toujours là.
+func TestCroisesPlageFinaleRefusee(t *testing.T) {
+	s, _ := newSvc(t)
+	id, _, err := s.createAny(newKeys().req(80, 1, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutChunks(id, 0, 0, chunkBody(0, 0, 40, 1)); err != nil {
+		t.Fatal(err)
+	}
+	figer := func(oui bool) {
+		if _, err := s.DB.Exec(fmt.Sprintf(`PRAGMA query_only=%t`, oui)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	figer(true)
+	if err := s.PutChunks(id, 0, 40, chunkBody(0, 40, 24, 2)); err == nil {
+		t.Fatal("acquittée sans être rangée")
+	}
+	figer(false)
+	if err := s.PutChunks(id, 0, 40, chunkBody(0, 40, 24, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Finalize(id, draftFin(id, 80)); err != nil {
+		t.Fatal(err)
+	}
+	b := fileBytes(t, s, id)
+	for _, c := range []int{1, 39, 40, 63} {
+		x := byte(1)
+		if c >= 40 {
+			x = 2
+		}
+		if !bytes.Equal(chunkAt(b, 80, 0, c), bytes.Repeat([]byte{x}, ChunkCT)) {
+			t.Errorf("morceau %d perdu", c)
+		}
+	}
+}

@@ -90,15 +90,17 @@ func (s *Service) PutChunks(id string, n, from int, body []byte) error {
 	}
 	p[n] |= bits
 	full := p[n]&all == all
-	if full {
-		delete(p, n)
-	}
 	s.mem.mu.Unlock()
 	// Morceaux reçus rangés avant la réponse : après un redémarrage, le client ne renvoie
 	// jamais une plage acquittée (il ne peut plus la rechiffrer). Segment complété : masque et
-	// rangement dans une même transaction (segmentRecu).
+	// rangement dans une même transaction (segmentRecu) ; ses morceaux ne sont oubliés qu'ensuite : si
+	// elle échoue, le client ne renvoie que cette plage.
 	if full {
-		return s.segmentRecu(id, n)
+		if err := s.segmentRecu(id, n); err != nil {
+			return err
+		}
+		s.clearPart(id, n, n+1)
+		return nil
 	}
 	s.touchUpload(id, s.now())
 	return s.rangerEnvoi(id)

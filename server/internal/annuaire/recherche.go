@@ -131,12 +131,14 @@ func (s *Service) CleParBoite(boite [16]byte, i Invitation, jeton []byte) (*Fich
 
 const (
 	// sqlSuggestionEgale : le compte « trouvable » dont le pseudo, en minuscules, est le début tapé.
-	sqlSuggestionEgale = `SELECT pseudo_affiche FROM annuaire WHERE canon = ?`
+	// Une identité échue (fin_jour), pas encore effacée, n'est plus suggérée.
+	sqlSuggestionEgale = `SELECT pseudo_affiche FROM annuaire WHERE canon = ? AND (fin_jour IS NULL OR fin_jour > ?)`
 	// sqlSuggestions : les autres, lus dans l'ordre de l'index annuaire_suggestions (3 premiers
 	// caractères, longueur, minuscules), qu'il couvre : sans tri, la lecture
 	// s'arrête au LIMIT. Moins de réponses que LIMIT : tous les pseudos aux mêmes 3 premiers caractères
 	// sont lus (≈ 10 ms pour 200 000).
 	sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE substr(canon, 1, 3) = ? AND canon > ? AND canon < ?
+	AND id NOT IN (SELECT id FROM annuaire WHERE fin_jour <= ?)
 	ORDER BY length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
 )
 
@@ -160,14 +162,15 @@ func (s *Service) Suggerer(debut string, fen [16]byte) ([]string, error) {
 	}
 	out := []string{}
 	var p string
-	switch err := s.db.QueryRow(sqlSuggestionEgale, debut).Scan(&p); {
+	jour := s.now().Unix() / jourS * jourS
+	switch err := s.db.QueryRow(sqlSuggestionEgale, debut, jour).Scan(&p); {
 	case err == nil:
 		out = append(out, p)
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
 	// « { » suit « z » : tout pseudo qui commence par debut est dans [debut, debut{).
-	rows, err := s.db.Query(sqlSuggestions, debut[:3], debut, debut+"{", SuggestionsMax-len(out))
+	rows, err := s.db.Query(sqlSuggestions, debut[:3], debut, debut+"{", jour, SuggestionsMax-len(out))
 	if err != nil {
 		return nil, err
 	}

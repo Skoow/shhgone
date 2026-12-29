@@ -392,9 +392,10 @@ func (h *Historique) ecrire(j int64, c Compteurs) error {
 	return err
 }
 
-// purger : jours plus vieux que Garde (aujourd'hui compris) effacés.
+// purger : jours plus vieux que Garde (aujourd'hui compris) effacés, s'il en reste de plus récents : une
+// horloge en avance de plus de Garde ne vide pas l'historique.
 func (h *Historique) purger() error {
-	_, err := h.db.Exec(`DELETE FROM jours WHERE jour <= ?`, h.jour-Garde*jourS)
+	_, err := h.db.Exec(`DELETE FROM jours WHERE jour <= ?1 AND EXISTS(SELECT 1 FROM jours WHERE jour > ?1)`, h.jour-Garde*jourS)
 	return err
 }
 
@@ -417,7 +418,7 @@ func (h *Historique) Releve() error {
 	}
 	h.precedent = lu
 	var errs []error
-	if j > h.jour {
+	if j != h.jour { // ou un jour d'avant : horloge en avance, puis corrigée
 		// Ce qui a été compté depuis le relevé précédent appartient au jour fini (le relevé
 		// est réglé sur minuit) ; les expéditeurs distincts lus maintenant, au nouveau jour.
 		ajouter(&h.courant, d)

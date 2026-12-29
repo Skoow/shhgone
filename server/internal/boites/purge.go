@@ -27,13 +27,14 @@ var crochetPurge func()
 const lotEchues = `SELECT boite, rang FROM trames WHERE jour <= ?1 ORDER BY jour, boite, rang LIMIT ?2`
 
 // Purger : trames d'au moins JoursTrames jours effacées par lots, le plus grand rang ainsi effacé
-// gardé par boîte (trou) dans la transaction du lot ; puis boîtes échues effacées par lots
+// gardé par boîte (trou) dans la transaction du lot, et toute trame de rang inférieur avec lui (déposée
+// avant, sous une horloge en avance corrigée depuis) ; puis boîtes échues effacées par lots
 // (JoursBoite, JoursVide). Appelée au démarrage et à chaque changement de jour UTC
 // (janitor.Boites).
 func (s *Service) Purger(maintenant time.Time) error {
 	defer s.vidage.Demander()
 	j := maintenant.Unix() / jourS
-	for n := int64(PurgeLot); n == PurgeLot; {
+	for n := int64(PurgeLot); n >= PurgeLot; {
 		var octets int64
 		err := s.tx(func(tx *sql.Tx) error {
 			if _, err := tx.Exec(`UPDATE boites SET trou = max(trou, x.m)
@@ -42,7 +43,8 @@ func (s *Service) Purger(maintenant time.Time) error {
 				return err
 			}
 			var err error
-			n, octets, err = effacerTrames(tx, `(boite, rang) IN (`+lotEchues+`)`, j-JoursTrames, PurgeLot)
+			n, octets, err = effacerTrames(tx, `boite IN (SELECT boite FROM (`+lotEchues+`))
+				AND rang <= (SELECT trou FROM boites b WHERE b.boite = trames.boite)`, j-JoursTrames, PurgeLot)
 			return err
 		})
 		if err != nil {

@@ -295,3 +295,22 @@ func TestCroisesConnexionRateeGardeActivite(t *testing.T) {
 		t.Errorf("session active fermée par une connexion ratée : %v", err)
 	}
 }
+
+// Le sien dans une autre casse ne compte pas parmi les changements de l'année : permis même après le dernier.
+func TestCroisesCasseApresLimite(t *testing.T) {
+	b := nouveauBanc(t)
+	_, tok, _ := b.inscrire(t, "lea")
+	for i := range PseudoChangementsAn {
+		if err := b.s.ChangerPseudo(b.session(t, tok), []byte(lettres(i)), []byte(lettres(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nom := lettres(PseudoChangementsAn - 1)
+	if err := b.s.ChangerPseudo(b.session(t, tok), []byte(nom), []byte(strings.ToUpper(nom))); err != nil {
+		t.Fatal("autre casse :", err)
+	}
+	var lim ErrLimit
+	if err := b.s.ChangerPseudo(b.session(t, tok), []byte("autre"), []byte("autre")); !errors.As(err, &lim) {
+		t.Fatal("autre nom :", err)
+	}
+}
