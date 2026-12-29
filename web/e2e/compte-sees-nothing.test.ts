@@ -481,11 +481,13 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       // Dépôt : 0x02 ‖ id (16) ‖ écriture (32) ‖ n ‖ n trames ; trame relayée : 0x81 ‖ boîte (16) ‖ rang (8) ‖ trame.
       if (envoye && m[0] === 0x02) {
         depots += m[49]!;
-        expect(m.length).toBe(50 + m[49]! * 4140);
+        let o = 50;
+        for (let i = 0; i < m[49]!; i++) o += [4140, 512, 1024, 2048][(m[o + 4]! >> 1) & 3]!;
+        expect(m.length).toBe(o);
       }
       if (!envoye && m[0] === 0x81) {
         trames++;
-        expect(m.length).toBe(25 + 4140);
+        expect([512, 1024, 2048, 4140]).toContain(m.length - 25);
       }
     }
     // Témoins : l'IK de C, cherchée sous ses formes, est bien dans l'écriture de son entrée d'annuaire ;
@@ -498,7 +500,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(points).toBeGreaterThan(0);
   });
 
-  it("boîtes, ligne « Conversation » : messagerie.db n'a que les colonnes prévues, des jours sans heure, des trames de 4 140 o et des points de 65 536 o ; ni compte, ni IK, ni pseudo, ni contenu ; coffre privé envoyé chiffré", async () => {
+  it("boîtes, ligne « Conversation » : messagerie.db n'a que les colonnes prévues, des jours sans heure, des trames de 512 à 4 140 o et des points de 65 536 o ; ni compte, ni IK, ni pseudo, ni contenu ; coffre privé envoyé chiffré", async () => {
     const cols = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all(), "messagerie.db");
     expect(cols.map((x) => `${x.t}.${x.c}`)).toEqual([
       ...["fichier", "l"].map((c) => `attendus.${c}`),
@@ -523,7 +525,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(l.boites).toHaveLength(3);
     for (const x of l.boites) expect([Math.abs((x.cree as number) - jour) <= 1, Math.abs((x.dernier as number) - jour) <= 1, x.point]).toEqual([true, true, 65_536]);
     expect(Math.max(...l.boites.map((x) => x.epoque as number))).toBeGreaterThanOrEqual(2);
-    expect(l.trames.map((x) => x.n)).toEqual(l.trames.map(() => 4140));
+    for (const x of l.trames) expect([512, 1024, 2048, 4140]).toContain(x.n);
     for (const x of l.trames) expect(Math.abs((x.jour as number) - jour)).toBeLessThanOrEqual(1);
     expect(l.lecteurs).toEqual({ n: 6 });
     expect(scanDir(srv.dataDir, comptesCD).filter((x) => /messagerie\.db/.test(x))).toEqual([]);

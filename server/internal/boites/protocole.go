@@ -163,13 +163,19 @@ func LireDemande(b []byte) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		k := int(p[48])
-		if k < 1 || k > MaxDepot || len(p) != 49+k*TailleTrame {
+		if k < 1 || k > MaxDepot {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
+		d.Trames = make([][]byte, k)
+		reste, ok := p[49:], false
 		for i := range k {
-			o := 49 + i*TailleTrame
-			d.Trames = append(d.Trames, p[o:o+TailleTrame:o+TailleTrame])
+			if d.Trames[i], reste, ok = couper(reste); !ok {
+				return Demande{}, ErrProtocole
+			}
+		}
+		if len(reste) > 0 {
+			return Demande{}, ErrProtocole
 		}
 	case DemLu:
 		if len(p) != 56 {
@@ -177,10 +183,14 @@ func LireDemande(b []byte) (Demande, error) {
 		}
 		d.Boite, d.Lecture, d.Rang = [16]byte(p), [32]byte(p[16:]), binary.BigEndian.Uint64(p[48:])
 	case DemVolatil:
-		if len(p) != 32+TailleTrame {
+		if len(p) < 32 {
 			return Demande{}, ErrProtocole
 		}
-		d.Ecriture, d.Trames = [32]byte(p), [][]byte{p[32:]}
+		t, reste, ok := couper(p[32:])
+		if !ok || len(reste) > 0 {
+			return Demande{}, ErrProtocole
+		}
+		d.Ecriture, d.Trames = [32]byte(p), [][]byte{t}
 	case DemCreer:
 		if len(p) < 49 {
 			return Demande{}, ErrProtocole

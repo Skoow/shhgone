@@ -60,7 +60,7 @@ const B = hex(BOITE);
 const LECTURE = octets(32, 0xd1);
 const ECRITURE = octets(32, 0xe1);
 const T1 = octets(4140, 0x71);
-const T2 = octets(4140, 0x72);
+const T2 = octets(4140, 0x78);
 const ID = "aa".repeat(16);
 
 const enTrame = (boite: Uint8Array, rang: number, t: Uint8Array) => cat([0x81], boite, u64(rang), t);

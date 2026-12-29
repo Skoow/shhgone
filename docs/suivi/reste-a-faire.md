@@ -121,7 +121,8 @@ développement seulement : regarder avant d'effacer.
    (« SHP2 », table `morceaux_point`). Prouvé par `engine/salon/tests/groupe_200.rs` (arbre plein, 557 Ko, retraits et retours) et
    `TestPointEnMorceaux`. À faire avec les groupes : dépôts successifs dans la boîte d'envoi, lecture des morceaux du point.
    Accusés « Vu » (mesuré, `BenchmarkRelais4`) : un accusé remis à 200 membres coûte 0,7 ms au serveur, 0,54 ms à 50 ; un message
-   lu par tous fait sortir ≈ 10 Mo à 50 membres et ≈ 166 Mo à 200 (calcul : membres² × 4,2 Ko). Règle au-delà de 50 : à décider.
+   lu par tous fait sortir ≈ 1,3 Mo à 50 membres et ≈ 21 Mo à 200, tous téléphones réunis (calcul : membres² × 0,53 Ko, paquets de
+   512 octets ; 10 et 166 Mo avant). « Vu » gardé partout (décision du propriétaire, 29 décembre 2026).
 5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.

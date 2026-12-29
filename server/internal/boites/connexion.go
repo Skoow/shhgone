@@ -329,7 +329,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Depot() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		rendre, ok := lim.Octets(len(d.Trames) * TailleTrame)
+		rendre, ok := lim.Octets(int(poids(d.Trames)))
 		if !ok {
 			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
 		}

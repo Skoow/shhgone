@@ -1343,6 +1343,12 @@ func TestMigrationDepuisVersion1(t *testing.T) {
 		if c, _, _, fermee, err := s.abonner(id, l); err != nil || c != 4 || fermee {
 			t.Fatal(c, fermee, err)
 		}
+		if _, err := db.Exec(`UPDATE trames SET trame=? WHERE rang=5`, tramePalier(1, false)); err != nil {
+			t.Fatal("trame de 512 octets refusée après la migration :", err)
+		}
+		if _, err := db.Exec(`UPDATE trames SET trame=? WHERE rang=5`, tr); err != nil {
+			t.Fatal(err)
+		}
 		if ts, err := s.Lire(id, 4, 8); err != nil || len(ts) != 1 || ts[0].Rang != 5 || !bytes.Equal(ts[0].Trame, tr) {
 			t.Fatal(len(ts), err)
 		}
@@ -1453,4 +1459,73 @@ func TestPointEnMorceauxBudgetEtPurge(t *testing.T) {
 	if o := b.s.Octets(); o != 0 || b.compter(t, `SELECT count(*) FROM morceaux_point`) != 0 {
 		t.Fatal(o)
 	}
+}
+
+// tramePalier : trame du palier p (0 à 3), rangée ou volatile.
+func tramePalier(p byte, volatil bool) []byte {
+	t := trame(volatil)[:tailles[p]]
+	t[4] |= p << 1
+	return t
+}
+
+// Trames de taille variable : chacune gardée et rendue telle quelle, comptée pour son poids, qui
+// est rendu à la lecture, à la purge et à la fermeture ; taille et palier qui ne vont pas
+// ensemble : refusé.
+func TestTramesParPalier(t *testing.T) {
+	b := nouveauBanc(t)
+	lj := alea32()
+	e, id := b.boite(t, lj)
+	ts := [][]byte{tramePalier(1, false), tramePalier(0, false), tramePalier(3, false), tramePalier(2, false)}
+	const total = 512 + 4140 + 2048 + 1024
+	octets := func(n int64) {
+		t.Helper()
+		if o := b.s.Octets(); o != n {
+			t.Fatal(o, n)
+		}
+	}
+	b.deposer(t, e, ts)
+	octets(total)
+	if o := b.service(t, 1<<40).Octets(); o != total {
+		t.Fatal(o)
+	}
+	lus, err := b.s.Lire(id, 0, 8)
+	if err != nil || len(lus) != 4 {
+		t.Fatal(len(lus), err)
+	}
+	for i, l := range lus {
+		if !bytes.Equal(l.Trame, ts[i]) {
+			t.Fatal(i)
+		}
+	}
+	d, err := LireDemande(msgDeposer([16]byte{1}, e, ts))
+	if err != nil || !slices.EqualFunc(d.Trames, ts, bytes.Equal) {
+		t.Fatal(err)
+	}
+	if _, err := LireDemande(msgVolatil(e, tramePalier(1, true))); err != nil {
+		t.Fatal(err)
+	}
+	faux := tramePalier(1, false)
+	faux[4] = 2 << 1
+	for _, m := range [][]byte{msgDeposer([16]byte{1}, e, [][]byte{faux}), append(msgDeposer([16]byte{1}, e, ts), 0), msgVolatil(e, faux), msgDeposer([16]byte{1}, e, ts)[:60]} {
+		if _, err := LireDemande(m); !errors.Is(err, ErrProtocole) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := b.s.Deposer(e, [16]byte{9}, [][]byte{faux}); !errors.Is(err, ErrRequete) {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Acquitter(id, lj, 2); err != nil {
+		t.Fatal(err)
+	}
+	octets(2048 + 1024)
+	if err := b.s.Fermer(id, lj); err != nil {
+		t.Fatal(err)
+	}
+	octets(0)
+	e, _ = b.boite(t, alea32())
+	b.deposer(t, e, ts)
+	if err := b.s.Purger(b.clk.Now().AddDate(1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	octets(0)
 }

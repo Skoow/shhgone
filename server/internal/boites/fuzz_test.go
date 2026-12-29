@@ -3,6 +3,7 @@ package boites
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -28,7 +29,7 @@ func FuzzDemande(f *testing.F) {
 				t.Fatalf("demande hors bornes : %#02x", d.Type)
 			}
 			for _, tr := range d.Trames {
-				if len(tr) != TailleTrame || cap(tr) > cap(m) {
+				if !slices.Contains(tailles[:], len(tr)) || cap(tr) > len(tr) {
 					t.Fatal("trame hors du message")
 				}
 			}

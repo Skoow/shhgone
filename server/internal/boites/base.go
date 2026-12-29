@@ -22,6 +22,7 @@ import (
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres.
 // fichiers, attendus (version 3) : fichiers.go.
+// trames de taille variable (version 4) : paliers de trame4.go.
 // morceaux_point (version 4) : point d'un grand groupe, morceaux 1 et suivants de l'époque gardée, et
 // tous ceux d'une époque plus haute pas encore entière.
 const schema = schemaBoites + schemaFichiers + `
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS trames(
   rang INTEGER NOT NULL CHECK(typeof(rang)='integer' AND rang >= 1),
   jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
   id BLOB CHECK(id IS NULL OR (typeof(id)='blob' AND length(id)=16)),
-  trame BLOB NOT NULL CHECK(typeof(trame)='blob' AND length(trame)=4140),
+  trame BLOB NOT NULL CHECK(typeof(trame)='blob' AND length(trame) IN (512, 1024, 2048, 4140)),
   PRIMARY KEY(boite, rang)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS morceaux_point(
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
@@ -91,8 +92,8 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		db.Close()
 		return nil, ErrBasePlusRecente
 	}
-	if v == 1 {
-		if err := migrer(db); err != nil {
+	if v > 0 && v < VersionBase {
+		if err := migrer(db, v); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migration de messagerie.db : %w", err)
 		}
@@ -110,18 +111,29 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 	return db, nil
 }
 
-// migrer : de la version 1 à la 2, tout ou rien (la version est posée dans la même transaction) ;
-// les 3 et 4 n'ajoutent que des tables, créées par le schéma.
-func migrer(db *sql.DB) error {
+// versLa4 : table des trames refaite avec sa nouvelle contrainte de taille, les lignes gardées ; les
+// tables nouvelles des versions 3 et 4 viennent du schéma.
+const versLa4 = `
+DROP INDEX trames_id;
+DROP INDEX trames_jour;
+ALTER TABLE trames RENAME TO trames_v3;` + schema + `
+INSERT INTO trames SELECT boite, rang, jour, id, trame FROM trames_v3;
+DROP TABLE trames_v3;`
+
+// migrer : de la version v à VersionBase, tout ou rien (la version est posée dans la même
+// transaction).
+func migrer(db *sql.DB, v int) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(versLa2); err != nil {
-		return err
+	if v == 1 {
+		if _, err := tx.Exec(versLa2); err != nil {
+			return err
+		}
 	}
-	if _, err := tx.Exec(`PRAGMA user_version=2`); err != nil {
+	if _, err := tx.Exec(versLa4); err != nil {
 		return err
 	}
 	return tx.Commit()

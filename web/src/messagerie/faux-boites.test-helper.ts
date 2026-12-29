@@ -12,7 +12,15 @@ type Cnx = { envoyer: (m: Uint8Array) => void; abos: Map<string, { l: string; cu
 /** `depots` : id du dépôt → rang de sa dernière trame. */
 type Boite = { v: string; trames: Map<number, Uint8Array>; rang: number; trou: number; lecteurs: Map<string, number>; point: { epoque: number; point: Uint8Array } | null; depots: Map<string, number> };
 
-const TRAME = 4140;
+/** Trames d'un dépôt : chacune annonce sa taille (bits 1-2 des drapeaux). */
+export function couper(m: Uint8Array): Uint8Array[] {
+  const l: Uint8Array[] = [];
+  for (let o = 0; o < m.length; ) {
+    const n = [4140, 512, 1024, 2048][(m[o + 4]! >> 1) & 3]!;
+    l.push(m.slice(o, (o += n)));
+  }
+  return l;
+}
 const sha = (...p: (Uint8Array | string)[]) => new Uint8Array(createHash("sha256").update(Buffer.concat(p.map((x) => Buffer.from(x as Uint8Array)))).digest());
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const u64 = (n: number) => {
@@ -206,7 +214,7 @@ export class FauxBoites {
 
   private recevoir(c: Cnx, m: Uint8Array) {
     if (m[0] === 0x04) {
-      if (m.length !== 33 + TRAME) return c.fermer(4003);
+      if (couper(m.subarray(33)).length !== 1) return c.fermer(4003);
       const { boite } = boiteDe(m.subarray(1, 33));
       if (!this.boites.has(boite)) return c.envoyer(cat([0x83], new Uint8Array(16), [1]));
       this.volatiles.push(boite);
@@ -253,8 +261,8 @@ export class FauxBoites {
       if (this.perdreDepots) return;
       const id = m.subarray(1, 17);
       const k = m[49]!;
-      if (k < 1 || k > 16 || m.length !== 50 + k * TRAME) return c.fermer(4003);
-      const trames = Array.from({ length: k }, (_, i) => m.slice(50 + i * TRAME, 50 + (i + 1) * TRAME));
+      const trames = couper(m.subarray(50));
+      if (k < 1 || k > 16 || trames.length !== k) return c.fermer(4003);
       const { boite, v } = boiteDe(m.subarray(17, 49));
       const x = this.boites.get(boite);
       if (x === undefined || x.v !== v) return c.envoyer(cat([0x83], id, [1]));

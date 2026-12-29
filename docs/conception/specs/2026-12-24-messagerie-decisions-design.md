@@ -1041,7 +1041,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     - **Pastille Confort** à côté du nom, visible des autres, qu'on peut cacher. Jamais sur une identité jetable : elle aiderait à la relier. Elle
       voyage dans le profil chiffré, donc le serveur n'apprend pas quel compte paie ; revers : une app modifiée peut l'afficher sans payer.
       Elle ne ressemble pas au bouclier bleu, pour ne pas faire croire à une identité vérifiée.
-    - **Proposé, sans réponse** : thèmes gratuits Minuit, Pétale, Forêt ; téléchargement A ou B ; règles de signalement (question posée).
+    - **Thèmes gratuits** : Minuit, Pétale, Forêt (décision du propriétaire, 29 décembre 2026).
+    - **Coches « Vu »** : les mêmes partout, quel que soit le nombre de membres (décision du propriétaire, 29 décembre 2026).
+    - **Taille des paquets** (décision du propriétaire, 29 décembre 2026, remplace la taille unique de 4 140 octets) : 512, 1 024, 2 048 ou 4 140
+      octets, le plus petit qui convient. Limite : le serveur voit ce palier, donc un message court ou long, jamais lequel est une coche, une
+      réaction ou un texte court. Compression des textes mesurée et écartée : rien sous 230 caractères, un palier au-delà.
+    - **Proposé, sans réponse** : téléchargement A ou B ; signalement automatique (question posée).
   - **Ordre décidé par le propriétaire** (29 décembre 2026) : finir le visuel de l'app (le même sur Android et iPhone), puis celui du site, puis
     mettre le site en ligne, puis les fonctions de l'app.
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).

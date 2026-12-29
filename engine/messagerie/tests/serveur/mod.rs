@@ -8,7 +8,7 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{Corps, Methode, Requete};
 use shhdrop_messagerie::contacts::Recue;
-use shhdrop_salon::{TAILLE_TRAME, boite_de, boite_demandes, cle_unicite};
+use shhdrop_salon::{boite_de, boite_demandes, cle_unicite, taille4};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const JOUR_MS: u64 = 86_400_000;
@@ -595,9 +595,9 @@ impl Serveur {
                     return self.courrier.push((i, accuse(der + 1 - k)));
                 }
                 let premier = x.rang + 1;
-                for t in m[50..].chunks(TAILLE_TRAME) {
+                for t in couper(&m[50..]) {
                     x.rang += 1;
-                    x.trames.insert(x.rang, t.to_vec());
+                    x.trames.insert(x.rang, t);
                 }
                 x.depots.insert(id.clone(), x.rang);
                 self.courrier.push((i, accuse(premier)));
@@ -728,4 +728,15 @@ pub fn fiche_json(f: &Fiche) -> Value {
         "boite": b64u(&f.boite),
         "jetable": f.jetable,
     })
+}
+
+/// Trames qui se suivent dans un dépôt : chacune annonce sa taille.
+fn couper(mut m: &[u8]) -> Vec<Vec<u8>> {
+    let mut l = vec![];
+    while !m.is_empty() {
+        let (t, reste) = m.split_at(taille4(m[4]));
+        l.push(t.to_vec());
+        m = reste;
+    }
+    l
 }

@@ -287,7 +287,8 @@ lot de corrections du 16 décembre.
   `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), boîte = SHA-256(« shhgone/v1/boite/id » ‖ `v`), 16
   premiers octets (vecteurs `engine/vectors/transport-v1.json`). Le serveur ne garde que la boîte et `v` ; il ne
   sait pas à quels comptes elle appartient.
-- **Dépôt** : trame de taille fixe (4 140 octets, `SHC4`, §8), 1 à 16 trames d'un bloc (un Commit découpé) ; le
+- **Dépôt** : trame `SHC4` (§8) de 512, 1 024, 2 048 ou 4 140 octets, palier dit par les bits 1-2 de ses drapeaux
+  (décision du propriétaire du 29 décembre 2026 ; 4 140 octets toujours avant), 1 à 16 trames d'un bloc (un Commit découpé) ; le
   serveur donne un rang `seq` par boîte (ordre des Commits, « le premier gagne », comme aujourd'hui).
 - **Écriture** : seul qui connaît `S_conv` dépose (jeton d'écriture `ecriture`, vérifié par le serveur contre
   `v`) ; un inconnu qui devine l'identifiant ne peut rien déposer.

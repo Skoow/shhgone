@@ -1,7 +1,7 @@
 //! Messages du WebSocket des boîtes, côté client (`GET /api/boxes/ws` ;
 //! `server/internal/boites/protocole.go` ; octets d'exemple `engine/vectors/boites-ws-v1.json`) :
 //! messages binaires, entiers gros-boutistes. Porté de `web/src/messagerie/transport.ts`.
-use shhdrop_salon::{TAILLE_POINT, TAILLE_TRAME};
+use shhdrop_salon::{TAILLE_POINT, TAILLES4};
 
 pub type IdBoite = [u8; 16];
 /// Identifiant de requête ou de dépôt, choisi par le client.
@@ -181,7 +181,7 @@ fn u64_a(m: &[u8], o: usize) -> u64 {
 pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
     let t = *m.first()?;
     Some(match (t, m.len()) {
-        (TRAME, l) if l == 25 + TAILLE_TRAME => Recu::Trame {
+        (TRAME, l) if l > 25 && TAILLES4.contains(&(l - 25)) => Recu::Trame {
             boite: seize(m),
             rang: u64_a(m, 17),
             trame: &m[25..],

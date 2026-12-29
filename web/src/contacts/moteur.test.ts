@@ -241,13 +241,13 @@ function xchacha(cle: Uint8Array, n: Uint8Array): { cle: Buffer; nonce: Buffer }
 function ouvrir4(kTrame: Uint8Array, boite: Uint8Array, t: Uint8Array): EnTete4 & { charge: Uint8Array } {
   const { cle, nonce } = xchacha(kTrame, t.subarray(5, 29));
   const d = createDecipheriv("chacha20-poly1305", cle, nonce, { authTagLength: 16 });
-  d.setAAD(Buffer.concat([t.subarray(0, 5), boite]), { plaintextLength: 4095 });
-  d.setAuthTag(t.subarray(4124));
-  const o = Buffer.concat([d.update(t.subarray(29, 4124)), d.final()]);
+  d.setAAD(Buffer.concat([t.subarray(0, 5), boite]), { plaintextLength: t.length - 45 });
+  d.setAuthTag(t.subarray(-16));
+  const o = Buffer.concat([d.update(t.subarray(29, -16)), d.final()]);
   const mot = o.readUInt16BE(0);
   const fin = 2 + (mot & 0xfff);
   expect(o.subarray(fin).every((x) => x === 0)).toBe(true);
-  return { volatil: t[4] === 1, minuteur: (mot >> 12) as EnTete4["minuteur"], charge: new Uint8Array(o.subarray(2, fin)) };
+  return { volatil: (t[4]! & 1) === 1, minuteur: (mot >> 12) as EnTete4["minuteur"], charge: new Uint8Array(o.subarray(2, fin)) };
 }
 function sceller4(kTrame: Uint8Array, boite: Uint8Array, e: EnTete4, charge: Uint8Array): Uint8Array {
   const tete = Buffer.from([...utf8b("SHC4"), e.volatil ? 1 : 0]);
@@ -301,7 +301,7 @@ describe("vecteurs shc4-v1.json", () => {
   it("trames : ouvertes à part (formule vérifiée) ; sceller du site au même format, recevoirTrame ouvre ce format", async () => {
     for (const c of S4.trames) {
       const t = unhex(c.trame);
-      expect(t.length, c.label).toBe(S4.constants.taille_trame);
+      expect(t.length, c.label).toBe(S4.constants.tailles[(t[4]! >> 1) & 3]);
       const o = ouvrir4(await hkdf(unhex(c.s_conv), T.constants.info_trame), unhex(c.boite), t);
       expect({ volatil: o.volatil, minuteur: o.minuteur, charge: hex(o.charge) }, c.label).toEqual({ volatil: c.en_tete.volatile, minuteur: c.en_tete.minuteur, charge: c.charge });
     }
@@ -311,7 +311,7 @@ describe("vecteurs shc4-v1.json", () => {
     const m = cA.envoyer(idA, utf8b("bonjour"));
     for (const e of [UN_JOUR, { volatil: true, minuteur: 1 }] as const) {
       const [t] = cA.sceller(e, m);
-      expect([...t!.subarray(0, 5)]).toEqual([...utf8b(S4.constants.marque), e.volatil ? 1 : 0]);
+      expect([...t!.subarray(0, 5)]).toEqual([...utf8b(S4.constants.marque), 2 | (e.volatil ? 1 : 0)]);
       expect(ouvrir4(k, cA.boite(), t!)).toEqual({ ...e, charge: m });
     }
     expect(cB.recevoirTrame(1, sceller4(k, cA.boite(), { volatil: false, minuteur: 6 }, m))).toEqual({ sorte: "message", donnees: utf8b("bonjour"), minuteur: 6 });
@@ -376,7 +376,7 @@ describe("transport", () => {
     const { idA, idB, cA, cB } = deux();
     const t = cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("bonjour")));
     expect(t.length).toBe(1);
-    expect(t[0]!.length).toBe(S4.constants.taille_trame);
+    expect(S4.constants.tailles).toContain(t[0]!.length);
     expect(cB.recevoirTrame(1, t[0]!)).toEqual({ sorte: "message", donnees: utf8b("bonjour"), minuteur: 4 });
     expect(cB.recevoirTrame(1, t[0]!)).toEqual({ sorte: "ignore" });
     // L'expéditeur relit sa propre trame : ignorée.

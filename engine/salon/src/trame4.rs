@@ -1,13 +1,14 @@
 //! Trame `SHC4` des boîtes de conversation (conception messagerie 2026-12-14 §8 ; plan de
-//! l'étape 2, décisions 6 et 7). Même enveloppe que `SHC3` (4 140 octets, `O` de 4 095 octets,
-//! XChaCha20-Poly1305), sous `k_trame` de la boîte, données authentifiées `"SHC4"` ‖ drapeaux ‖
-//! boîte (16). Seul le bit 0 des drapeaux est en clair (volatil : le serveur relaie sans ranger) ;
-//! bits 1-7 à zéro. Le minuteur est scellé (décision du propriétaire du 15 décembre : le serveur
-//! n'en a aucun usage) : `O` = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur,
+//! l'étape 2, décisions 6 et 7). Même enveloppe que `SHC3` (XChaCha20-Poly1305), sous `k_trame` de
+//! la boîte, données authentifiées `"SHC4"` ‖ drapeaux ‖ boîte (16). Drapeaux en clair : bit 0
+//! volatil (le serveur relaie sans ranger), bits 1-2 palier de taille (`TAILLES4` ; décision du
+//! propriétaire du 29 décembre 2026 : la trame suit ce qu'elle porte, le serveur ne voit que le
+//! palier), bits 3-7 à zéro. Le minuteur est scellé (décision du propriétaire du 15 décembre : le
+//! serveur n'en a aucun usage) : `O` = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur,
 //! bits 0-11 `len`) ‖ charge ‖ zéros. Une trame de contrôle (Commit, Welcome) n'est jamais
 //! volatile. Toute ouverture ratée donne la seule erreur `trame_corrompue`.
 use crate::error::{Error, Result};
-use crate::trame::{DONNEES_MORCEAU, MAX_CHARGE, TAILLE_O, TAILLE_TRAME, decouper, lire_morceau};
+use crate::trame::{DONNEES_MORCEAU, MAX_CHARGE, TAILLE_TRAME, decouper, lire_morceau};
 use crate::transport::ClesBoite;
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
@@ -16,7 +17,21 @@ use zeroize::Zeroizing;
 const MARQUE: &[u8; 4] = b"SHC4";
 const DEBUT_NONCE: usize = 5;
 const DEBUT_CHIFFRE: usize = DEBUT_NONCE + 24;
-const FIN_CHIFFRE: usize = DEBUT_CHIFFRE + TAILLE_O;
+const TAILLE_TAG: usize = 16;
+
+/// Taille d'une trame selon son palier (bits 1-2 des drapeaux). Palier 0 : seule taille d'avant.
+pub const TAILLES4: [usize; 4] = [TAILLE_TRAME, 512, 1024, 2048];
+
+/// Taille annoncée par les drapeaux d'une trame.
+pub fn taille4(drapeaux: u8) -> usize {
+    TAILLES4[usize::from(drapeaux >> 1 & 3)]
+}
+
+/// Plus petit palier qui porte `n` octets de charge.
+fn palier(n: usize) -> u8 {
+    let tient = |p: &u8| n + 2 + DEBUT_CHIFFRE + TAILLE_TAG <= TAILLES4[usize::from(*p)];
+    [1, 2, 3].into_iter().find(tient).unwrap_or(0)
+}
 
 /// Effacement du message (3 bits ; conception §8). `Controle` : trame de contrôle MLS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,10 +75,10 @@ pub const EN_TETE4_CONTROLE: EnTete4 = EnTete4 {
 
 /// Seule lecture sans clé : la trame est-elle volatile ?
 pub fn lire_en_tete4(t: &[u8]) -> Result<bool> {
-    if t.len() != TAILLE_TRAME || &t[..4] != MARQUE || t[4] > 1 {
+    if t.len() < DEBUT_NONCE || &t[..4] != MARQUE || t[4] > 7 || t.len() != taille4(t[4]) {
         return Err(Error::EnTeteInvalide);
     }
-    Ok(t[4] == 1)
+    Ok(t[4] & 1 == 1)
 }
 
 fn donnees_associees(d: u8, boite: &[u8; 16]) -> [u8; 21] {
@@ -79,28 +94,18 @@ fn sceller_o(
     k_trame: &[u8; 32],
     boite: &[u8; 16],
     d: u8,
-    o: &mut [u8; TAILLE_O],
+    o: &mut [u8],
     nonce: &[u8; 24],
-) -> [u8; TAILLE_TRAME] {
+) -> Vec<u8> {
     let tag = XChaCha20Poly1305::new(k_trame.into())
-        .encrypt_inout_detached(
-            nonce.into(),
-            &donnees_associees(d, boite),
-            o.as_mut_slice().into(),
-        )
-        // Seule une entrée de plus de 2^38 octets échoue : exclue (4 095 octets).
-        .expect("chiffrement de 4 095 octets");
-    let mut t = [0u8; TAILLE_TRAME];
-    t[..4].copy_from_slice(MARQUE);
-    t[4] = d;
-    t[DEBUT_NONCE..DEBUT_CHIFFRE].copy_from_slice(nonce);
-    t[DEBUT_CHIFFRE..FIN_CHIFFRE].copy_from_slice(o);
-    t[FIN_CHIFFRE..].copy_from_slice(&tag);
-    t
+        .encrypt_inout_detached(nonce.into(), &donnees_associees(d, boite), (&mut *o).into())
+        // Seule une entrée de plus de 2^38 octets échoue : exclue (4 095 octets au plus).
+        .expect("chiffrement d'une trame");
+    [&MARQUE[..], &[d], nonce, o, &tag].concat()
 }
 
 /// Nonce tiré ici (getrandom ; `crypto.getRandomValues` dans le navigateur).
-pub fn sceller4(c: &ClesBoite, e: EnTete4, charge: &[u8]) -> Result<[u8; TAILLE_TRAME]> {
+pub fn sceller4(c: &ClesBoite, e: EnTete4, charge: &[u8]) -> Result<Vec<u8>> {
     let mut nonce = [0u8; 24];
     getrandom::fill(&mut nonce).map_err(|_| Error::MlsInterne)?;
     sceller4_avec_nonce(c, e, charge, &nonce)
@@ -113,31 +118,27 @@ pub(crate) fn sceller4_avec_nonce(
     e: EnTete4,
     charge: &[u8],
     nonce: &[u8; 24],
-) -> Result<[u8; TAILLE_TRAME]> {
+) -> Result<Vec<u8>> {
     if e.volatile && e.minuteur == Minuteur::Controle {
         return Err(Error::EnTeteInvalide);
     }
     if charge.len() > MAX_CHARGE {
         return Err(Error::TropGrand);
     }
-    let mut o = Zeroizing::new([0u8; TAILLE_O]);
+    let p = palier(charge.len());
+    let d = p << 1 | u8::from(e.volatile);
+    let mut o = Zeroizing::new(vec![0u8; taille4(d) - DEBUT_CHIFFRE - TAILLE_TAG]);
     let mot = ((e.minuteur as u16) << 12) | charge.len() as u16;
     o[..2].copy_from_slice(&mot.to_be_bytes());
     o[2..2 + charge.len()].copy_from_slice(charge);
-    Ok(sceller_o(
-        c.k_trame(),
-        c.boite(),
-        u8::from(e.volatile),
-        &mut o,
-        nonce,
-    ))
+    Ok(sceller_o(c.k_trame(), c.boite(), d, &mut o, nonce))
 }
 
 pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)> {
     let corrompue = Error::TrameCorrompue;
     let volatile = lire_en_tete4(t).map_err(|_| corrompue)?;
-    let mut o = Zeroizing::new([0u8; TAILLE_O]);
-    o.copy_from_slice(&t[DEBUT_CHIFFRE..FIN_CHIFFRE]);
+    let fin = t.len() - TAILLE_TAG;
+    let mut o = Zeroizing::new(t[DEBUT_CHIFFRE..fin].to_vec());
     XChaCha20Poly1305::new(c.k_trame().into())
         .decrypt_inout_detached(
             t[DEBUT_NONCE..DEBUT_CHIFFRE]
@@ -145,14 +146,14 @@ pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)>
                 .map_err(|_| corrompue)?,
             &donnees_associees(t[4], c.boite()),
             o.as_mut_slice().into(),
-            t[FIN_CHIFFRE..].try_into().map_err(|_| corrompue)?,
+            t[fin..].try_into().map_err(|_| corrompue)?,
         )
         .map_err(|_| corrompue)?;
     let mot = u16::from_be_bytes([o[0], o[1]]);
     let minuteur = Minuteur::depuis(mot >> 12).ok_or(corrompue)?;
     let len = usize::from(mot & 0x0FFF);
     if (volatile && minuteur == Minuteur::Controle)
-        || len > MAX_CHARGE
+        || len > o.len() - 2
         || o[2 + len..].iter().any(|&b| b != 0)
     {
         return Err(corrompue);
@@ -163,7 +164,7 @@ pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)>
 
 /// Trames d'un message MLS de contrôle, découpé en 1 à 255 morceaux (format de `SHC3`), à
 /// déposer dans l'ordre, par 16 au plus.
-pub fn sceller_controle4(c: &ClesBoite, mls: &[u8]) -> Result<Vec<[u8; TAILLE_TRAME]>> {
+pub fn sceller_controle4(c: &ClesBoite, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
     let mut id = [0u8; 8];
     getrandom::fill(&mut id).map_err(|_| Error::MlsInterne)?;
     decouper(mls, id, MAX_MORCEAUX4)?
@@ -472,14 +473,14 @@ mod tests {
         json!({ "volatile": e.volatile, "minuteur": e.minuteur as u8 })
     }
 
-    fn trame_cas(label: &str, conv: &str, e: EnTete4, charge: &[u8]) -> (Value, [u8; 4140]) {
+    fn trame_cas(label: &str, conv: &str, e: EnTete4, charge: &[u8]) -> (Value, Vec<u8>) {
         let s_conv = derive(conv);
         let c = cles_boite(&s_conv);
         let n = nonce(label);
         let t = sceller4_avec_nonce(&c, e, charge, &n).unwrap();
         let v = json!({
             "label": label, "s_conv": hex(&s_conv), "boite": hex(c.boite()),
-            "en_tete": en_tete(e), "drapeaux": u8::from(e.volatile), "nonce": hex(&n),
+            "en_tete": en_tete(e), "drapeaux": t[4], "nonce": hex(&n),
             "charge": hex(charge), "trame": hex(&t),
         });
         (v, t)
@@ -572,8 +573,18 @@ mod tests {
             t
         };
         let mut r = vec![
-            refus("taille_4139", "en-tete", &s_conv, &base[..4139]),
-            refus("taille_4141", "en-tete", &s_conv, &modifier(&|t| t.push(0))),
+            refus(
+                "taille_moins_un",
+                "en-tete",
+                &s_conv,
+                &base[..base.len() - 1],
+            ),
+            refus(
+                "taille_plus_un",
+                "en-tete",
+                &s_conv,
+                &modifier(&|t| t.push(0)),
+            ),
             refus("vide", "en-tete", &s_conv, &[]),
             refus(
                 "marque_shc3",
@@ -588,20 +599,23 @@ mod tests {
                 &modifier(&|t| t[3] = b'5'),
             ),
         ];
-        for bit in 1..8 {
+        for p in [0u8, 1, 2] {
+            let t = modifier(&|t| t[4] = p << 1);
+            r.push(refus(&format!("palier_faux_{p}"), "en-tete", &s_conv, &t));
+        }
+        for bit in 3..8 {
             let t = modifier(&|t| t[4] |= 1 << bit);
             r.push(refus(&format!("bit_reserve_{bit}"), "en-tete", &s_conv, &t));
         }
         // `O` fabriqués : mot (minuteur ‖ len) puis « salut ».
-        let scelle =
-            |d: u8, mot: u16, f: &dyn Fn(&mut [u8; TAILLE_O]), boite: &[u8; 16], label: &str| {
-                let mut o = [0u8; TAILLE_O];
-                o[..2].copy_from_slice(&mot.to_be_bytes());
-                o[2..7].copy_from_slice(b"salut");
-                f(&mut o);
-                sceller_o(c.k_trame(), boite, d, &mut o, &nonce(label))
-            };
-        let rien = |_: &mut [u8; TAILLE_O]| {};
+        let scelle = |d: u8, mot: u16, f: &dyn Fn(&mut [u8]), boite: &[u8; 16], label: &str| {
+            let mut o = [0u8; 4095];
+            o[..2].copy_from_slice(&mot.to_be_bytes());
+            o[2..7].copy_from_slice(b"salut");
+            f(&mut o);
+            sceller_o(c.k_trame(), boite, d, &mut o, &nonce(label))
+        };
+        let rien = |_: &mut [u8]| {};
         let mut autre = *c.boite();
         autre[0] ^= 1;
         let heure = (Minuteur::UneHeure as u16) << 12;
@@ -620,7 +634,7 @@ mod tests {
                 &scelle(0, heure | 5, &rien, &autre, "autre_boite"),
             ),
             refus("autre_conversation", "aead", &s_conv, &autre_conv),
-            refus("volatil_ajoute", "aead", &s_conv, &modifier(&|t| t[4] = 1)),
+            refus("volatil_ajoute", "aead", &s_conv, &modifier(&|t| t[4] |= 1)),
             refus(
                 "nonce_altere",
                 "aead",
@@ -637,7 +651,7 @@ mod tests {
                 "tag_altere",
                 "aead",
                 &s_conv,
-                &modifier(&|t| t[4139] ^= 0x80),
+                &modifier(&|t| *t.last_mut().unwrap() ^= 0x80),
             ),
             refus(
                 "minuteur_7",
@@ -674,15 +688,15 @@ mod tests {
         m.insert(
             "about".into(),
             "Trame SHC4 des boîtes de conversation Shhgone (conception 2026-12-14-messagerie-design.md §8 ; plan de l'étape 2, décisions 6 et 7), produit par le moteur Rust (engine/salon/src/trame4.rs, test unitaire vecteurs_ecrits, SHH_GEN_TRANSPORT=1). \
-Trame de 4 140 octets : « SHC4 » ‖ drapeaux (1) ‖ nonce (24) ‖ XChaCha20-Poly1305(k_trame, nonce, O) ; données authentifiées : « SHC4 » ‖ drapeaux ‖ boite (16). k_trame et boite viennent de s_conv (transport-v1.json). \
-Drapeaux, seule partie en clair : bit 0 volatil, bits 1-7 à zéro. O (4 095 octets) = mot (2, gros-boutiste : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 len) ‖ charge ‖ zéros. Minuteur scellé (décision du propriétaire du 15 décembre : le serveur n'en a aucun usage) : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours ; 2 et 6 retirés par le propriétaire le 16 décembre (le site ne les envoie plus, le moteur les ouvre encore) ; 7 refusé ; volatil avec le minuteur 0 refusé. \
+Trame de 512, 1 024, 2 048 ou 4 140 octets : « SHC4 » ‖ drapeaux (1) ‖ nonce (24) ‖ XChaCha20-Poly1305(k_trame, nonce, O) ; données authentifiées : « SHC4 » ‖ drapeaux ‖ boite (16). k_trame et boite viennent de s_conv (transport-v1.json). \
+Drapeaux, seule partie en clair : bit 0 volatil, bits 1-2 palier (0 : 4 140, 1 : 512, 2 : 1 024, 3 : 2 048 octets ; le plus petit qui porte la charge à l'envoi), bits 3-7 à zéro. O (trame moins 45 octets) = mot (2, gros-boutiste : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 len) ‖ charge ‖ zéros. Minuteur scellé (décision du propriétaire du 15 décembre : le serveur n'en a aucun usage) : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours ; 2 et 6 retirés par le propriétaire le 16 décembre (le site ne les envoie plus, le moteur les ouvre encore) ; 7 refusé ; volatil avec le minuteur 0 refusé. \
 trames : entrées (s_conv, en_tete, nonce, charge) → trame. refus : couche « en-tete » (refusée sans clé : en_tete_invalide, ce que le serveur rejoue) ou « aead » (en-tête valide, ouverture refusée avec les clés de s_conv : trame_corrompue, dont minuteur 7 et volatil avec le minuteur 0, invisibles du serveur) ; toute ouverture ratée donne trame_corrompue. \
 Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/shc4-v1/ » + étiquette)), nonce = SHA-256(… + « nonce/ » + étiquette)[0..24]. Hex minuscule ; voir engine/vectors/README.md."
                 .into(),
         );
         m.insert(
             "constants".into(),
-            json!({ "taille_trame": TAILLE_TRAME, "taille_o": TAILLE_O, "max_charge": MAX_CHARGE, "marque": "SHC4" }),
+            json!({ "tailles": TAILLES4, "max_charge": MAX_CHARGE, "marque": "SHC4" }),
         );
         m.insert("trames".into(), Value::Array(trames));
         m.insert("refus".into(), Value::Array(r));

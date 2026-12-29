@@ -112,7 +112,7 @@ const TROP = 0x00;
 const REFUS_BOITE = 1, REFUS_PLEINE = 2, REFUS_LIMITE = 4;
 /** Codes de refus (0x83), table commune du serveur. */
 const CODES = ["", "boite_inconnue", "boite_pleine", "trame", "limite", "jeton", "perime", "no_point", "requete"];
-const TAILLE_TRAME = 4140, TAILLE_POINT = 65536;
+const TAILLES_TRAME = [512, 1024, 2048, 4140], TAILLE_POINT = 65536;
 const LOT = 64, MAX_ABONNEMENTS = 1024;
 const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 15_000, CACHEE_MS = 30_000, OUVERTURE_MS = 15_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
@@ -325,7 +325,7 @@ export function ouvrirTransport(d: Deps): Transport {
 
   function recu(g: number, m: Uint8Array) {
     let cle: string | undefined;
-    if (m[0] === TRAME && m.length !== 25 + TAILLE_TRAME) {
+    if (m[0] === TRAME && !TAILLES_TRAME.includes(m.length - 25)) {
       if (g === gen && ws) couper();
       return;
     }

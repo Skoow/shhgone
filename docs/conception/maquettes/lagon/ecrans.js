@@ -318,7 +318,7 @@ const ACT = {
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
   repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(c[0]), "prot " + c[1]); if (essaiRate) essaisRates(x, $(".fil", x.el).lastElementChild); },
   // Refuser : le message est effacé chez l'autre, et sa vérification tombe.
-  reprefuse(x, b) { const q = x.qui; VERIF.delete(q); PERDU.add(q); OSES.delete(q); x.efface(b.closest(".b")); plusVerifie(x, "Tu as refusé sa réponse. Ton message n'est pas parti."); },
+  reprefuse(x, b) { const q = x.qui, d = "Tu as refusé sa réponse. Ton message n'est pas parti."; x.efface(b.closest(".b")); OSES.delete(q); if (VERIF.delete(q)) { PERDU.add(q); return plusVerifie(x, d); } poseSys(x, grave(q, "shield-warning", `${NOMS[q]} n'est pas confirmé`, d)); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
   opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
   optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); const i = +b.dataset.i; setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },

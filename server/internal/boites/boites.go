@@ -86,7 +86,7 @@ type Service struct {
 	db       *sql.DB
 	depenser func(jeton []byte) error
 	now      func() time.Time
-	// budget : octets gardés au plus ; octets : trames × TailleTrame et points × TaillePoint
+	// budget : octets gardés au plus ; octets : ceux des trames et points × TaillePoint
 	// gardés, réservés avant chaque écriture qui en ajoute (reserver).
 	budget int64
 	octets atomic.Int64
@@ -109,8 +109,8 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 	s := &Service{db: db, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
 		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
-	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + ((SELECT count(point) FROM boites) + (SELECT count(*) FROM morceaux_point)) * ?`,
-		TailleTrame, TaillePoint).Scan(&o); err != nil {
+	if err := db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + ((SELECT count(point) FROM boites) + (SELECT count(*) FROM morceaux_point)) * ?`,
+		TaillePoint).Scan(&o); err != nil {
 		return nil, err
 	}
 	s.octets.Store(o)
@@ -248,22 +248,28 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	return id, nil
 }
 
-// efface : lus trames viennent d'être effacées (place rendue, WAL à vider).
+// efface : lus octets de trames viennent d'être effacés (place rendue, WAL à vider).
 func (s *Service) efface(lus int64) {
 	if lus > 0 {
-		s.octets.Add(-lus * TailleTrame)
+		s.octets.Add(-lus)
 		s.vidage.Demander()
 	}
 }
 
-// effacerLus : trames de rang inférieur ou égal au plus petit curseur des lecteurs ; rend leur
-// nombre.
-func effacerLus(tx *sql.Tx, id [16]byte) (int64, error) {
-	r, err := tx.Exec(`DELETE FROM trames WHERE boite=?1 AND rang <= (SELECT min(curseur) FROM lecteurs WHERE boite=?1)`, id[:])
-	if err != nil {
-		return 0, err
+// effacerTrames : trames où cond est vrai ; rend leur nombre et leurs octets.
+func effacerTrames(tx *sql.Tx, cond string, args ...any) (n, octets int64, err error) {
+	if err := tx.QueryRow(`SELECT count(*), coalesce(sum(length(trame)), 0) FROM trames WHERE `+cond, args...).Scan(&n, &octets); err != nil || n == 0 {
+		return 0, 0, err
 	}
-	return r.RowsAffected()
+	_, err = tx.Exec(`DELETE FROM trames WHERE `+cond, args...)
+	return n, octets, err
+}
+
+// effacerLus : trames de rang inférieur ou égal au plus petit curseur des lecteurs ; rend leurs
+// octets.
+func effacerLus(tx *sql.Tx, id [16]byte) (int64, error) {
+	_, octets, err := effacerTrames(tx, `boite=?1 AND rang <= (SELECT min(curseur) FROM lecteurs WHERE boite=?1)`, id[:])
+	return octets, err
 }
 
 // Deposer : range les trames ts (1 à MaxDepot, en-tête SHC4 valide et non volatil) à des rangs
@@ -313,10 +319,10 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 		if err := tx.QueryRow(`SELECT coalesce(?1 - min(rang) + 1, 0) FROM trames WHERE boite=?2`, rang, id[:]).Scan(&gardees); err != nil {
 			return err
 		}
-		if gardees+n > MaxTrames || !s.reserver(n*TailleTrame) {
+		if gardees+n > MaxTrames || !s.reserver(poids(ts)) {
 			return ErrPleine
 		}
-		pris = n * TailleTrame
+		pris = poids(ts)
 		args := make([]any, 0, 5*n)
 		for i, t := range ts {
 			var d any
@@ -400,16 +406,10 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 		if _, err := tx.Exec(`UPDATE boites SET fermee=1, point=NULL WHERE boite=?`, id[:]); err != nil {
 			return err
 		}
-		r, err := tx.Exec(`DELETE FROM trames WHERE boite=?`, id[:])
-		if err != nil {
+		if _, rendus, err = effacerTrames(tx, `boite=?`, id[:]); err != nil {
 			return err
 		}
-		n, err := r.RowsAffected()
-		rendus = n * TailleTrame
 		rendus += points * TaillePoint
-		if err != nil {
-			return err
-		}
 		if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=?`, id[:]); err != nil {
 			return err
 		}

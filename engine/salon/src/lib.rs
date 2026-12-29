@@ -79,8 +79,8 @@ pub use trame::{
     TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,
 };
 pub use trame4::{
-    EN_TETE4_CONTROLE, EnTete4, MAX_MORCEAUX4, Minuteur, lire_en_tete4, ouvrir4, sceller_controle4,
-    sceller4,
+    EN_TETE4_CONTROLE, EnTete4, MAX_MORCEAUX4, Minuteur, TAILLES4, lire_en_tete4, ouvrir4,
+    sceller_controle4, sceller4, taille4,
 };
 pub use transport::{
     ClesBoite, boite_de, cles_boite, empreinte_lecteur, jeton_lecture, verif_ecriture,

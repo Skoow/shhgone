@@ -11,7 +11,7 @@ use shhdrop_core::kdf::sha256;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
     ClesBoite, EN_TETE_CONTROLE, EN_TETE4_CONTROLE, EnTete4, MAX_MLS, Minuteur, cles_boite,
-    cles_salon, lire_en_tete4, ouvrir4, sceller, sceller_controle4, sceller4,
+    cles_salon, lire_en_tete4, ouvrir4, sceller, sceller_controle4, sceller4, taille4,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/shc4-v1.json");
@@ -67,7 +67,7 @@ fn a_part(
     nonce: &[u8],
     charge: &[u8],
 ) -> Vec<u8> {
-    let mut o = vec![0u8; 4095];
+    let mut o = vec![0u8; taille4(drapeaux) - 45];
     o[..2].copy_from_slice(&((minuteur << 12) | charge.len() as u16).to_be_bytes());
     o[2..2 + charge.len()].copy_from_slice(charge);
     let aad = [b"SHC4".as_slice(), &[drapeaux], boite].concat();
@@ -101,17 +101,28 @@ fn aller_retour() {
     }
 }
 
+/// La trame prend le plus petit palier qui porte sa charge ; le palier est authentifié.
 #[test]
-fn taille_fixe() {
+fn taille_par_palier() {
     let c = cles("a");
-    for n in [0usize, 1, 100, 4093] {
+    for (n, taille) in [
+        (0usize, 512),
+        (465, 512),
+        (466, 1024),
+        (977, 1024),
+        (978, 2048),
+        (2001, 2048),
+        (2002, 4140),
+        (4093, 4140),
+    ] {
         let t = sceller4(&c, EN_TETE4_CONTROLE, &vec![9; n]).unwrap();
-        assert_eq!(t.len(), 4140);
+        assert_eq!((t.len(), taille4(t[4])), (taille, taille));
+        assert_eq!(&*ouvrir4(&c, &t).unwrap().1, &vec![9; n]);
         assert_eq!(&t[..4], b"SHC4");
     }
     let e = sceller4(&c, EN_TETE4_CONTROLE, &[1; 4094]).unwrap_err();
     assert_eq!(e.to_string(), "trop_grand");
-    refus_en_tete(&sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap()[..4139]);
+    refus_en_tete(&sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap()[..511]);
     refus_en_tete(&[&sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap()[..], &[0]].concat());
 }
 
@@ -147,8 +158,8 @@ fn shc3_refusee() {
 fn bits_reserves_refuses() {
     let c = cles("a");
     let t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
-    for bit in 1..8 {
-        let mut x = t;
+    for bit in 3..8 {
+        let mut x = t.clone();
         x[4] |= 1 << bit;
         refus_en_tete(&x);
     }
@@ -232,8 +243,7 @@ fn vecteurs_shc4() {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(FILE).expect("shc4-v1.json"))
         .expect("JSON de shc4-v1.json");
     let c = &v["constants"];
-    assert_eq!(c["taille_trame"], 4140);
-    assert_eq!(c["taille_o"], 4095);
+    assert_eq!(c["tailles"], serde_json::json!([4140, 512, 1024, 2048]));
     assert_eq!(c["max_charge"], 4093);
 
     let trames = v["trames"].as_array().unwrap();
@@ -249,7 +259,7 @@ fn vecteurs_shc4() {
         };
         assert_eq!(
             u8::from(e.volatile),
-            t["drapeaux"].as_u64().unwrap() as u8,
+            t["drapeaux"].as_u64().unwrap() as u8 & 1,
             "{label}"
         );
         let charge = unhex(s(&t["charge"]));
@@ -257,7 +267,7 @@ fn vecteurs_shc4() {
         let refaite = a_part(
             cl.k_trame(),
             cl.boite(),
-            u8::from(e.volatile),
+            t["drapeaux"].as_u64().unwrap() as u8,
             e.minuteur as u16,
             &unhex(s(&t["nonce"])),
             &charge,

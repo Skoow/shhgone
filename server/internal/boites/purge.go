@@ -34,23 +34,21 @@ func (s *Service) Purger(maintenant time.Time) error {
 	defer s.vidage.Demander()
 	j := maintenant.Unix() / jourS
 	for n := int64(PurgeLot); n == PurgeLot; {
+		var octets int64
 		err := s.tx(func(tx *sql.Tx) error {
 			if _, err := tx.Exec(`UPDATE boites SET trou = max(trou, x.m)
 				FROM (SELECT boite, max(rang) AS m FROM (`+lotEchues+`) GROUP BY boite) AS x
 				WHERE boites.boite = x.boite`, j-JoursTrames, PurgeLot); err != nil {
 				return err
 			}
-			r, err := tx.Exec(`DELETE FROM trames WHERE (boite, rang) IN (`+lotEchues+`)`, j-JoursTrames, PurgeLot)
-			if err != nil {
-				return err
-			}
-			n, err = r.RowsAffected()
+			var err error
+			n, octets, err = effacerTrames(tx, `(boite, rang) IN (`+lotEchues+`)`, j-JoursTrames, PurgeLot)
 			return err
 		})
 		if err != nil {
 			return err
 		}
-		s.octets.Add(-n * TailleTrame)
+		s.octets.Add(-octets)
 		if crochetPurge != nil {
 			crochetPurge()
 		}

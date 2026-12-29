@@ -39,7 +39,7 @@ use crate::groupe::{
 use crate::identite::{Certificat, CleIdentite, TAILLE_CERTIFICAT, certifier, lire_certificat};
 use crate::point::{ouvrir_point, sceller_point};
 use crate::stockage::{Fournisseur, Stockage};
-use crate::trame::{MARQUE_MORCEAU, TAILLE_TRAME};
+use crate::trame::MARQUE_MORCEAU;
 use crate::trame4::{
     EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Minuteur, Morceau, Recollage4, ouvrir4,
     sceller_controle4, sceller4,
@@ -897,7 +897,7 @@ impl Conversation {
     /// Trames d'un message MLS : de contrôle, 1 à 255 trames à déposer dans l'ordre, par 16 au plus ; sinon une
     /// seule (`TropGrand` au-delà d'une charge). En-tête qui ne suit pas le contenu
     /// (`controle`) : `EnTeteInvalide`.
-    pub fn sceller(&self, e: EnTete4, mls: &[u8]) -> Result<Vec<[u8; TAILLE_TRAME]>> {
+    pub fn sceller(&self, e: EnTete4, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
         controle(e, mls)?;
         if e == EN_TETE4_CONTROLE {
             sceller_controle4(&self.cles, mls)

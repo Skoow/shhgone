@@ -13,9 +13,9 @@ use shhdrop_messagerie::conversations::{
 use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
-    CleIdentite, Coffre as Scelle, Contenu, Conversation, Enveloppe, EnveloppeConv, Genre,
-    IdentiteCompte, Message, MessageConv, Regle, TAILLE_TRAME, boite_de, cles_boite,
-    creer_conversation, encoder, encoder_conv, key_package_compte, rejoindre_conversation,
+    CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv, Genre,
+    IdentiteCompte, Message, MessageConv, Minuteur, Regle, TAILLE_TRAME, boite_de, cles_boite,
+    creer_conversation, encoder, encoder_conv, key_package_compte, rejoindre_conversation, taille4,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
@@ -786,16 +786,16 @@ impl Monde {
                     return self.envoyer_a(i, refus(code));
                 }
                 let k = u64::from(m[49]);
-                assert_eq!(m.len(), 50 + usize::from(m[49]) * TAILLE_TRAME);
+                assert_eq!(couper(&m[50..]).len(), usize::from(m[49]));
                 let accuse = |premier: u64| [&[0x82][..], &id, &premier.to_be_bytes()].concat();
                 if let Some(der) = x.depots.get(&id).filter(|d| x.trames.contains_key(d)) {
                     let rejoue = accuse(der + 1 - k);
                     return self.envoyer_a(i, rejoue);
                 }
                 let premier = x.rang + 1;
-                for t in m[50..].chunks(TAILLE_TRAME) {
+                for t in couper(&m[50..]) {
                     x.rang += 1;
-                    x.trames.insert(x.rang, t.to_vec());
+                    x.trames.insert(x.rang, t);
                 }
                 let dernier = x.rang;
                 x.depots.insert(id, dernier);
@@ -2261,9 +2261,13 @@ fn qr_verifie() {
 fn avant_acceptation_rien_que_le_profil() {
     let (mut m, boite, mut cb) = Monde::demande(false, "bob");
     let b = IdentiteCompte::importer(&m.apps[B].identite).unwrap();
-    let trames = cb.envoyer(&b, &enveloppe("pas un profil")).unwrap();
-    for t in trames.chunks(TAILLE_TRAME) {
-        let rang = m.injecter(boite, t.to_vec());
+    let mls = cb.envoyer(&b, &enveloppe("pas un profil")).unwrap();
+    let e = EnTete4 {
+        volatile: false,
+        minuteur: Minuteur::SeptJours,
+    };
+    for t in cb.sceller(e, &mls).unwrap() {
+        let rang = m.injecter(boite, t);
         m.pousser(boite, rang, None);
     }
     m.vider();
@@ -3388,4 +3392,15 @@ fn sonnerie_retenue_ne_sonne_pas() {
         m.vider();
         assert_eq!(m.apps[B].p4.appels.len(), recus);
     }
+}
+
+/// Trames qui se suivent dans un dépôt : chacune annonce sa taille.
+fn couper(mut m: &[u8]) -> Vec<Vec<u8>> {
+    let mut l = vec![];
+    while !m.is_empty() {
+        let (t, reste) = m.split_at(taille4(m[4]));
+        l.push(t.to_vec());
+        m = reste;
+    }
+    l
 }
