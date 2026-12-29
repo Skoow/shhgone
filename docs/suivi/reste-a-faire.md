@@ -27,7 +27,7 @@ repasser pour chaque nouvelle fonction).
 `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-198). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
-**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style validé, page complète avec la connexion à relire dans `docs/conception/maquettes/service/l-points/` (D42-205). Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
+**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style « points » validé (D42-205) ; nouvelle page à relire dans `docs/conception/maquettes/service/m-message/` (D42-209). Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
 a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni e-mail ; 2. ce que le serveur voit et ne voit pas ;
 3. effacement et « Tout effacer » ; 4. message protégé et photo « Prise à l'instant » ; 5. code ouvert, questions, fin. Mesuré :
 384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
