@@ -11,10 +11,10 @@ import (
 )
 
 // Bannir le téléphone (D42-208, conception 2026-12-25-attestation-design.md §7) : Apple ou Google garde
-// une marque sur le téléphone, lue à la création d'un compte. Le serveur ne reçoit aucun identifiant
+// une marque sur le téléphone, lue à la création d'un compte et à chaque attestation. Le serveur ne reçoit aucun identifiant
 // de téléphone et ne garde que le nombre de téléphones marqués par bannissement.
 
-// ErrTelephoneBanni : téléphone marqué, aucun compte créé.
+// ErrTelephoneBanni : téléphone marqué, aucun compte ne s'y crée ni ne s'y ouvre.
 var ErrTelephoneBanni = errors.New("telephone_banni")
 
 func (s *Service) telephoneActif() bool {
@@ -22,7 +22,7 @@ func (s *Service) telephoneActif() bool {
 }
 
 // telephoneAdmis : ErrTelephoneBanni si le téléphone de la preuve p, déjà vérifiée, est marqué, sauf si
-// p.Levee permet d'effacer la marque. Apple ou Google en panne : ErrBusy, on ne crée rien sans réponse.
+// p.Levee permet d'effacer la marque. Apple ou Google en panne : ErrBusy, on n'accorde rien sans réponse.
 func (s *Service) telephoneAdmis(p *attestation.Preuve, vu bool, now time.Time) error {
 	if !s.telephoneActif() {
 		return nil

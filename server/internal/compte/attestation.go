@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"time"
@@ -104,8 +105,9 @@ func (s *Service) AttestationDebut(c Courante) ([32]byte, error) {
 }
 
 // AttestationFin : attest/finish, pour la clé de l'appareil qui a ouvert la session (sinon
-// ErrRequete) ; l'étape ne sert qu'une fois, preuve juste ou non. p.Levee : efface aussi la marque du
-// téléphone ; sans elle, ni marque ni panne ne gênent un compte existant.
+// ErrRequete) ; l'étape ne sert qu'une fois, preuve juste ou non. téléphone marqué, sans p.Levee qui
+// efface la marque : ErrTelephoneBanni, les sessions du compte sur cet appareil sont fermées. Apple en
+// panne : ErrBusy, la session reste et l'app réessaie.
 func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p attestation.Preuve) error {
 	a, err := app.vu(jeton)
 	if err != nil {
@@ -131,9 +133,19 @@ func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p att
 	if err != nil || !juste {
 		return err
 	}
-	err = s.txDe(c, func(tx *sql.Tx) error { return noterAttestationTx(tx, c.H, a.e, now) })
-	if err != nil || p.Levee == "" {
+	err = s.telephoneAdmis(&p, marque, now)
+	if err == ErrTelephoneBanni {
+		s.act.oublier(c.tv)
+		return cmp.Or(s.txDe(c, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`UPDATE appareils SET att_mois=0 WHERE h=? AND e=?`, c.H[:], a.e[:]); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND e=?`, c.H[:], a.e[:])
+			return err
+		}), err)
+	}
+	if err != nil {
 		return err
 	}
-	return s.telephoneAdmis(&p, marque, now)
+	return s.txDe(c, func(tx *sql.Tx) error { return noterAttestationTx(tx, c.H, a.e, now) })
 }

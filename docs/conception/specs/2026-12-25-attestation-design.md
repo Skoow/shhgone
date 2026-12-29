@@ -152,12 +152,15 @@ Il ne joue qu'en `SHH_ATTESTATION=exigee`, comme `telephone_deja_lie` : sans pre
 | | iPhone, DeviceCheck | Android, rappel d'appareil (bêta) |
 |---|---|---|
 | Marque | `bit0` | `bitFirst` |
-| Lire, à la création d'un compte | le serveur appelle Apple (`query_two_bits`) | dans le verdict déjà déchiffré sur place, sans appel |
+| Lire, à la création d'un compte et à chaque attestation | le serveur appelle Apple (`query_two_bits`) | dans le verdict déjà déchiffré sur place, sans appel |
 | Poser, effacer | le serveur appelle Apple (`update_two_bits`) | le serveur appelle Google (`deviceRecall:write`) |
 | L'app joint | sa preuve App Attest et un jeton DeviceCheck neuf | sa preuve Play Integrity, rien de plus |
 
 **Parcours**
 1. **Création.** `signup/finish` vérifie la preuve, puis la marque : posée, refus 403 `telephone_banni`, rien n'est créé.
+   **Compte existant** (décision du propriétaire, 29 décembre 2026, D42-211) : l'app atteste dès qu'une session s'ouvre, avant de rien afficher.
+   Téléphone marqué : `attest/finish` répond 403 `telephone_banni`, ferme les sessions du compte sur ce téléphone et lui retire ses droits. Le compte, lui,
+   n'est pas banni : il s'ouvre sur un autre téléphone. Après `ban/phone`, l'app atteste de même le compte encore ouvert sur ce téléphone.
 2. **Bannissement.** Connexion ou clé de récupération d'un compte banni : la réponse `banni` porte en plus `jeton` (15 min, un seul usage),
    donné seulement après la signature ou la clé vérifiée. L'app l'atteste et appelle `POST /api/account/ban/phone`
    `{ jeton, appareil, attestation }` → 204. Aucun autre chemin ne pose de marque. Le site reçoit aussi ce jeton et l'ignore.
@@ -168,7 +171,8 @@ Il ne joue qu'en `SHH_ATTESTATION=exigee`, comme `telephone_deja_lie` : sans pre
 
 **Panne : on refuse.** À la création, si Apple ne répond pas en 3 s ou refuse notre clé, 503 `busy` : l'étape reste valable 30 min, il suffit
 de réessayer. Laisser passer créerait pour de bon le compte d'un banni, et App Attest ferme déjà l'inscription dans le même cas (§10). Android
-n'appelle personne à la création. Un compte existant ne dépend jamais de cette marque ni d'une panne. Au bannissement, l'app
+n'appelle personne à la création. Compte existant et Apple en panne : 503, la session reste ; un nouveau téléphone attend ses jetons, un téléphone déjà
+attesté garde les siens jusqu'à la fin du mois suivant. Au bannissement, l'app
 recommence à la connexion suivante. Compteur « Apple ou Google en panne » au tableau de bord ; panne longue : retirer les réglages DeviceCheck.
 
 **Une app modifiée**
@@ -180,6 +184,7 @@ recommence à la connexion suivante. Compteur « Apple ou Google en panne » au 
 | faire marquer un téléphone sans compte banni | pas de `jeton` : 404 |
 | inventer un numéro de levée | 64 bits au hasard, et le numéro doit être levé |
 | ne pas envoyer sa preuve après le bannissement | **rien** : ce téléphone n'est pas marqué |
+| ne pas attester en ouvrant un compte existant | ni jetons, ni annuaire, ni KeyPackages : elle peut relire, pas chercher ni écrire à une nouvelle personne |
 
 **Ce qui est gardé** (schéma 21) : `bannis.telephones`, combien de téléphones marqués ; `bans_leves`, le numéro d'un bannissement levé et combien
 de marques restent à effacer. Ni jeton, ni identifiant, ni plateforme, ni lien vers un téléphone, sur disque ou dans un journal.
@@ -191,8 +196,8 @@ Apple et Google apprennent qu'un téléphone est marqué par notre équipe, et l
   Android n'est marqué. Avec elle, un compte Google sans licence de l'app (app installée hors de Google Play) donne un rappel vide, qu'on laisse passer ;
   exiger `LICENSED` fermerait ce trou, à décider à l'entrée dans la bêta.
 - *Moyenne.* Un téléphone au système modifié peut tromper l'app officielle et lui donner le jeton d'un autre.
-- *Moyenne.* Le téléphone prêté sur lequel un banni ouvre son compte est marqué aussi.
-- *Moyenne, manque.* Téléphone revendu ou prêté : son nouveau propriétaire n'a pas de numéro de levée. Proposé : une action du panneau qui
+- *Moyenne.* Le téléphone prêté sur lequel un banni ouvre son compte est marqué aussi : depuis D42-211, son propriétaire ne peut plus s'en servir.
+- *Élevée depuis D42-211, manque.* Téléphone revendu ou prêté : son nouveau propriétaire n'a pas de numéro de levée. Proposé : une action du panneau qui
   crée un numéro pour un seul téléphone (la table `bans_leves` suffit).
 - *Faible.* Google : la marque met jusqu'à 30 s à se voir, dure 3 ans après le dernier accès, et environ 0,05 % des téléphones se confondent. Apple ne dit
   ni la durée de la marque ni celle d'un jeton.

@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-210.
+Numéros : D42-123 à D42-211.
 
 ## 1. Aspect
 
@@ -1168,10 +1168,37 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     l'empêche. L'opérateur voit qu'il y a du trafic, quand et combien. Audit extérieur conseillé avant le lancement.
   - **Phrase du site.** « Effacé de ton téléphone, de notre serveur, et du sien dès qu'il se connecte. » À ne mettre en ligne qu'une fois
     l'effacement prouvé sur de vrais téléphones ; la question « Un message effacé peut-il être retrouvé ? » dit les 7 jours et la copie du contact.
-- **Page d'accueil du site** (en cours, 29 décembre 2026). Les deux premières idées sont écartées. Par étapes : 10 directions
-  (`docs/conception/maquettes/service/o-directions/`), le propriétaire retient la preuve, le produit seul et peut-être les tuiles, avec un message
-  qui s'efface une ou deux fois au plus ; 3 pages entières à choisir (`docs/conception/maquettes/service/p-pages/`).
+- **Page d'accueil du site** (29 décembre 2026) : une seule page, `docs/conception/maquettes/service/q-page/`. Ouverture en deux moitiés (ce que Lina lit,
+  ce que nous voyons), un seul message qui s'efface, trois tuiles, « Bientôt sur iPhone et Android » une seule fois, en bas. Rien n'est dit deux fois
+  (demande du propriétaire).
 - **Panneau** (proposé, 29 décembre 2026, `docs/conception/maquettes/admin/`) : une seule façon de faire, la liste à gauche, le détail à droite,
   l'action en bas. Six rubriques au lieu de dix : Accueil, Modération, Activité (avec Salons et Comptes), Offerts (avec Paiement), Santé (avec
   Erreurs, Entretien et Versions), Commandes. Compteurs à ajouter au serveur, des totaux seulement : messages remis, téléphones connectés, abonnés
   Confort, blocages.
+
+- **D42-211, téléphone banni, panneau, messages système, caméra** (demandes du propriétaire, 29 décembre 2026).
+  - **Téléphone banni : plus aucun compte.** Ni nouveau compte, ni compte existant pas banni. Codé côté serveur (attestation, §7.1).
+  - **Caméra : chacun la sienne.** Pendant un appel vocal, l'un allume sa caméra, l'autre le voit et la sienne reste éteinte tant qu'il ne touche pas
+    « Caméra ». C'est déjà le comportement prévu du moteur et du site (appels, §1) ; la maquette allumait les deux, corrigé.
+  - **Messages système** : une ligne fine, sans bulle, un filet de points de chaque côté. Pas d'étiquette « message système » : l'absence de bulle le dit.
+    Écrits : capture de la discussion, d'un contenu protégé ou à vue unique, écran filmé. Pas écrit : capture d'un vocal, qui n'en garde rien.
+    « Enregistrée, Lina le voit » se pose sur la photo elle-même. *Limite, moyenne* : un autre appareil qui filme ne se voit jamais ; Android ne
+    signale la capture que depuis la version 14 et l'enregistrement de l'écran que depuis la 15. Avant, seuls les contenus protégés sont bloqués.
+  - **Signaler n'est pas porter plainte** : après l'envoi, une feuille le dit et donne le 17, et le 119 pour un enfant.
+  - **Panneau, essais en continu.** Des comptes robots font le vrai chemin toutes les 5 minutes : message, vocal, photo, fichier, téléchargement, appels
+    vocal et vidéo, compte, connexion, contact, groupe, position, notification, effacement. Deux échecs de suite : rouge, et e-mail. Chaque rouge ou
+    orange dit quoi faire. *Limite* : ils prouvent le serveur et le moteur, pas l'app sur un vrai téléphone. Leurs comptes ne sont pas comptés, ne sont pas
+    trouvables, et leur clé reste sur la machine.
+  - **Panneau, interrupteurs** : messages, appels vocaux, appels vidéo, fichiers, position, nouveaux comptes, nouveaux contacts, achats ; message à tous ;
+    version minimale. Le serveur refuse, l'app n'est que prévenue, par la connexion ouverte ou à l'ouverture (D42-178). « Appeler à l'aide » n'est jamais
+    coupé. *Limite* : le serveur ne voit pas si un appel est vocal ou vidéo ; il borne le débit du relais, trop bas pour une image. Un appel direct
+    en cours lui échappe.
+  - **Panneau, failles** : la base OSV réunit déjà GitHub, Go, Rust, npm et Debian ; `deploy/dependances.sh` la lit chaque jour. À ajouter : les paquets de la
+    machine. Une faille de nos bibliothèques se corrige par une version signée, jamais depuis le panneau seul.
+  - **Panneau, installer une version** : *élevé*, change le verrou V3 (installation en SSH seulement). La maquette demande le code de la version, donné hors du
+    panneau : un panneau volé n'installe pas une fausse version. **À confirmer par le propriétaire.**
+  - **Panneau, durées** : 1 jour à 5 ans ; le serveur garde 400 jours aujourd'hui, passer à 5 ans (des totaux par jour, rien sur les personnes).
+  - **Panneau sur le téléphone** (proposé) : la même page, ouverte depuis l'e-mail d'alerte, Face ID par passkey, seulement par un réseau privé (VPN) installé sur
+    ses appareils. Pas de mode administrateur dans l'app : le code serait dans le téléphone de tout le monde. **À confirmer.**
+  - **Lien pour un fichier** (proposé) : à retirer avec l'arrivée des apps. N'importe qui peut l'utiliser pour héberger n'importe quoi à notre nom, et
+    l'app envoie déjà les fichiers. **À confirmer.**

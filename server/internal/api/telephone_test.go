@@ -361,8 +361,79 @@ func TestTelephoneBanniGoogle(t *testing.T) {
 	}
 }
 
-// Compte rendu avant son effacement : attest/finish efface la marque avec le numéro. Sans numéro, un
-// téléphone marqué ou une panne ne gêne jamais un compte existant.
+func (n nouveau) attester(session, tel, levee string) *httptest.ResponseRecorder {
+	S := sess(session)
+	w := n.e.do(req{method: "POST", path: "/api/account/attest/begin", hdr: S, body: []byte(`{}`)})
+	var d struct{ Jeton string }
+	json.Unmarshal(w.Body.Bytes(), &d)
+	preuve := android(d.Jeton, n.cle, "m", levee)
+	if tel != "" {
+		preuve = iphone(d.Jeton, n.cle, tel, levee)
+	}
+	return n.e.do(req{method: "POST", path: "/api/account/attest/finish", hdr: S, body: mustJSON(map[string]any{"jeton": d.Jeton,
+		"appareil": appareil(n.cle, map[string]any{"etape": d.Jeton})["appareil"], "attestation": preuve})})
+}
+
+func ouverte(t testing.TB, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	expect(t, w, 200, "")
+	return jsonOf(t, w)["session"].(string)
+}
+
+// Téléphone marqué : aucun compte existant ne s'y ouvre, ni n'y reste ouvert ; ailleurs, rien ne change.
+func TestTelephoneBanniCompteExistant(t *testing.T) {
+	e, f := newEnvTelephone(t, true)
+	f.marques["A"] = true
+	vivante := func(session string) int {
+		return e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(session)}).Code
+	}
+	droit := func(session string) bool {
+		j, _ := enc.DecodeString(session)
+		c, err := e.svc.Session([32]byte(j))
+		return err == nil && e.svc.Attestee(c) == nil
+	}
+	for pseudo, tel := range map[string]string{"hugo": "A:2", "zoe": ""} { // iPhone, Android
+		n := e.commencer(t, pseudo)
+		expect(t, n.finir(iphone(n.etape, n.cle, "B:1", "")), 201, "")
+		chezLui := ouverte(t, n.connexion(t))
+		banni := n
+		banni.cle = nouvelleCle()
+		w := banni.connexion(t)
+		expect(t, w, 202, "")
+		if c, _ := e.reauth(t, chezLui, n.auth, n.pk); c != 200 {
+			t.Fatal(c)
+		}
+		expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: sess(chezLui), body: []byte(`{"accepter":true}`)}), 200, "")
+		S := ouverte(t, e.do(req{method: "POST", path: "/api/account/device/wait", body: mustJSON(map[string]any{"jeton": jsonOf(t, w)["jeton"]})}))
+		if tel != "" { // panne : la session reste, sans jetons, et l'app réessaie
+			f.panne = "/"
+			expect(t, banni.attester(S, tel, ""), 503, "")
+			f.panne = ""
+			if vivante(S) != 200 || droit(S) {
+				t.Fatal("panne : session fermée, ou jetons donnés sans réponse d'Apple")
+			}
+		}
+		expect(t, banni.attester(S, tel, ""), 403, telBanni)
+		if vivante(S) != 401 {
+			t.Fatal("session ouverte sur un téléphone banni")
+		}
+		// Un seul appareil à la fois : le sien s'est fermé, il s'y reconnecte et garde tout.
+		if chezLui = ouverte(t, n.recup(t)); !droit(chezLui) {
+			t.Fatal("le compte est gêné sur un autre téléphone")
+		}
+
+		// Attesté avant d'être marqué : il perd aussi ses droits, même si l'app rouvre une session
+		// sans plus rien prouver.
+		f.marques["B"] = true
+		expect(t, n.attester(chezLui, "B:2", ""), 403, telBanni)
+		if S := ouverte(t, n.recup(t)); vivante(chezLui) != 401 || droit(S) {
+			t.Fatal("droits gardés")
+		}
+		f.marques["B"] = false
+	}
+}
+
+// Compte rendu avant son effacement : attest/finish efface la marque avec le numéro.
 func TestTelephoneLeveCompteRendu(t *testing.T) {
 	e, f := newEnvTelephone(t, true)
 	lea := e.commencer(t, "lea")
@@ -372,22 +443,10 @@ func TestTelephoneLeveCompteRendu(t *testing.T) {
 	j := jetonBan(t, lea.recup(t))
 	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:2", "")), 204, "")
 	e.lever(t, id)
-	r := lea.recup(t)
-	expect(t, r, 200, "")
-	S := sess(jsonOf(t, r)["session"].(string))
-	attester := func(levee string) *httptest.ResponseRecorder {
-		w := e.do(req{method: "POST", path: "/api/account/attest/begin", hdr: S, body: []byte(`{}`)})
-		j := jsonOf(t, w)["jeton"].(string)
-		return e.do(req{method: "POST", path: "/api/account/attest/finish", hdr: S, body: mustJSON(map[string]any{"jeton": j,
-			"appareil": appareil(lea.cle, map[string]any{"etape": j})["appareil"], "attestation": iphone(j, lea.cle, "A:3", levee)})})
-	}
-	f.panne = "/"
-	expect(t, attester(""), 204, "")
-	f.panne = ""
-	if expect(t, attester(""), 204, ""); !f.marques["A"] {
+	expect(t, lea.attester(ouverte(t, lea.recup(t)), "A:3", ""), 403, telBanni)
+	if S := ouverte(t, lea.recup(t)); !f.marques["A"] {
 		t.Fatal("marque effacée sans numéro")
-	}
-	if expect(t, attester(id), 204, ""); f.marques["A"] {
+	} else if expect(t, lea.attester(S, "A:3", id), 204, ""); f.marques["A"] {
 		t.Fatal("marque gardée")
 	}
 }

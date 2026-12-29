@@ -27,7 +27,7 @@ repasser pour chaque nouvelle fonction).
 `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-198). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
-**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style « points » validé (D42-205) ; 3 pages entières à choisir dans `docs/conception/maquettes/service/p-pages/`. Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
+**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style « points » validé (D42-205) ; une seule page à valider, `docs/conception/maquettes/service/q-page/`. Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
 a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni e-mail ; 2. ce que le serveur voit et ne voit pas ;
 3. effacement et « Tout effacer » ; 4. message protégé et photo « Prise à l'instant » ; 5. code ouvert, questions, fin. Mesuré :
 384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
@@ -213,7 +213,11 @@ Essais sur de vrais téléphones
   de vrais réseaux.
 - Bannir le téléphone (DEC D42-208) : serveur fait, éteint (`2026-12-25-attestation-design.md` §7.1). Reste : clé DeviceCheck d'Apple, bêta du
   rappel d'appareil de Google, sortie réseau vers ces trois adresses seulement, écran de l'app, numéro de levée pour un téléphone revendu.
-- Panneau (DEC D42-210, maquette `docs/conception/maquettes/admin/`) : à relire par le propriétaire, puis à coder.
+- Panneau (DEC D42-210, D42-211, maquette `docs/conception/maquettes/admin/`) : à relire par le propriétaire, puis à coder : comptes robots, interrupteurs
+  du serveur, historique de 5 ans, paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
+  panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
+- Téléphone banni (attestation §7.1, D42-211) : numéro de levée pour un téléphone revendu ou prêté, **avant** d'allumer le réglage.
+- Moteur des apps (D42-211) : capture de la discussion et écran filmé ; aujourd'hui, seuls les contenus protégés le disent.
 - Signalement (DEC D42-208) : attestation « on s'est parlé », jetons anonymes « signalement », compteurs, limite, contestation avec preuves et
   carte « Comptes limités » du panneau d'administration (maquette `docs/conception/maquettes/admin/`) ; d'abord trouver
   comment limiter une identité alors que les demandes arrivent sans expéditeur.

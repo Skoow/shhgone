@@ -68,9 +68,9 @@ Object.assign(ACT, {
   motif(x, b) { x.coche(b); const non = /enfant|sexuel/.test(b.textContent), z = $(".joint", x.el); if (non) $$(".pj", z).forEach((p) => p.remove()); $("label", z).hidden = false; z.style.visibility = non ? "hidden" : ""; ACT.sigpret(x); },
   sigpret(x) { $("[data-a=signalfait]", x.el).disabled = !$(".motif[aria-checked=true]", x.el) || $(".texsig", x.el).value.trim().length < 10; },
   signalfait(x) {
-    const k = x.vise, bloque = $("[data-id=aussi]", x.el).getAttribute("aria-checked") === "true"; SIGNALES.add(k); x.ferme();
+    const motif = $(".motif[aria-checked=true]", x.el).textContent, k = x.vise, bloque = $("[data-id=aussi]", x.el).getAttribute("aria-checked") === "true"; SIGNALES.add(k); x.ferme();
     if (bloque) { BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); if (!GROUPES[x.qui]) { partis.add(k); x.va("discussions", { retour: 1 }); } }
-    x.dit("Signalement envoyé");
+    setTimeout(() => x.feuille(`<h2>Signalement envoyé</h2><p class="aide">Merci. Nous le lisons, et nous pouvons bloquer ce compte.</p><div class="recours">${ic("warning-circle")}<span>Si c'est grave, porte plainte aussi, à la police ou à la gendarmerie. Notre blocage ne remplace pas une plainte.<a href="tel:17">En danger : appelle le 17</a>${/enfant/.test(motif) ? `<a href="tel:119">Pour un enfant : le 119</a>` : ""}</span></div>${gros("J'ai compris", "ferme")}`), 450);
   },
   // « C'est bien toi ? » : seulement pour une personne en vert. Son visage ou son empreinte, jamais le code du téléphone.
   vrai(x) {
