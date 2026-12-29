@@ -38,7 +38,7 @@ d'exemple.
 - **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle.
 - **Douze thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
-- Écriture : Onest (OFL). Icônes : Phosphor (MIT). Émojis : les nôtres, dessinés par `../outils/emojis.cjs` ; les tracés des mains viennent de Noto Emoji (Google, Apache 2.0), couleurs changées (`img/LICENCE.txt`).
+- Écriture : Onest (OFL). Icônes : Phosphor (MIT). Émojis : les nôtres, dessinés par `../outils/emojis.cjs` (qui écrit `emojis.js`) ; les tracés des mains viennent de Noto Emoji (Google, Apache 2.0), couleurs changées (licence en tête d'`emojis.js`).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
 - 24 décembre, trajet simplifié (retour du propriétaire : « ni jolie ni simple à comprendre ») : remplace la présentation de la ligne « relecture du
   trajet » ci-dessous, la lecture reste la même. Sur la carte, quatre choses seulement : tout le chemin en un seul bleu pâle (même épaisseur,

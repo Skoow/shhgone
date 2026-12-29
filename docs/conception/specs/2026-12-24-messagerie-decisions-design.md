@@ -1004,5 +1004,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     affichée (30 Mo) est provisoire, à mesurer avec les vrais modèles.
   - **Émojis** : les nôtres, plats, dessinés par `maquettes/outils/emojis.cjs` ; tracés des mains de Noto Emoji (Apache 2.0). La licence doit
     figurer dans l'app. Les réactions voyagent toujours en Unicode, seul le dessin est à nous.
+  - **Émojis, suite** : 164 dessins, pour les réactions et pour les messages (bouton dans la barre de saisie). Une à trois images seules
+    s'affichent en grand. Un émoji pas encore dessiné, ou avec une couleur de peau, garde le dessin du téléphone. Dans les apps, ils
+    seront livrés en police de caractères, pour se voir aussi pendant qu'on écrit.
+  - **Le chiffre d'une réaction est toujours affiché**, même « 1 » : rien ne bouge quand on la touche.
+  - **Sondage : il ne s'efface jamais avant la fin du vote.** Tout sondage a une fin (1 h, 1 jour, 3 jours, 7 jours ; plus de « Sans »), au
+    plus tard celle du groupe à durée de vie. Son temps d'effacement ne part qu'à la fin du vote, lu ou non ; avant, pas d'anneau. Même
+    règle pour le rendez-vous sûr, qui avait le même défaut : son temps ne part qu'à « Tout va bien ». L'auteur peut toujours supprimer.
+    À coder côté moteur : la fin du vote voyage dans le message chiffré ; chaque app la borne à 7 jours, pour qu'une app modifiée ne
+    puisse pas faire garder un message plus longtemps.
   - **Site** : les dessins en points ont du relief et tournent ; un essai chiffre pour de vrai ce que le visiteur tape, dans sa page, sans rien
     envoyer.

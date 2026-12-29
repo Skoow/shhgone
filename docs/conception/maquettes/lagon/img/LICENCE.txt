@@ -1,4 +1,0 @@
-Émojis de Shhgone, dessinés par docs/conception/maquettes/outils/emojis.cjs.
-Mains (1f44c, 1f44e, 1f44f, 1f44b, 1f4aa, 1f64c, 1f91d, 1f91e, 270c-fe0f, pouce, merci) : tracés de Noto Emoji, Google Inc,
-https://github.com/googlefonts/noto-emoji, licence Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0), couleurs changées.
-Tous les autres : dessins de Shhgone, sous la licence du projet.
