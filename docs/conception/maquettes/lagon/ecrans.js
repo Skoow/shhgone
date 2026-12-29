@@ -74,7 +74,7 @@ const sondage = (q, l, multi, fin, cache, h, sur, duree = h) => `<div class="son
 // Le vote finit toujours, et jamais après le groupe.
 const finsVote = (x) => { const g = GROUPES[x.qui], l = [["1 h", 1], ["1 jour", 24], ["3 jours", 72], ["7 jours", 168]]; return g?.fin ? l.filter(([, h]) => Date.now() + h * 36e5 < g.fin) : l; };
 const compteS = (s) => { const b = $$("button", s), v = b.map((x) => +x.dataset.n + (x.getAttribute("aria-pressed") === "true")), t = Math.max(1, ...v); b.forEach((x, i) => { x.style.setProperty("--p", v[i] / t); $("em", x).textContent = v[i] || ""; });
-  const sur = +s.dataset.sur, ont = +s.dataset.v + b.some((x) => x.getAttribute("aria-pressed") === "true"), n = Math.min(sur, 10), on = ont && Math.max(1, Math.floor(ont / sur * n)); $(".votants", s).innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < on ? "on" : ""}"></i>`).join("") + `${ont} sur ${sur} ${ont > 1 ? "ont" : "a"} voté`; };
+  const sur = +s.dataset.sur, ont = +s.dataset.v + b.some((x) => x.getAttribute("aria-pressed") === "true"); s.style.setProperty("--ont", ont / sur); $(".votants", s).textContent = `${ont} sur ${sur} ${ont > 1 ? "ont" : "a"} voté`; };
 
 // Une vraie discussion, en accéléré : chaque message arrive, son temps se vide, il s'efface.
 const DEMO = [[1, "On se voit à 20 h ?"], [0, "Oui, j'apporte le dessert"], [1, "Le code : 4817"], [0, "Merci, à ce soir !"]];
@@ -291,11 +291,12 @@ const ACT = {
     const p = s.parentNode; b.remove(); $("em", s).hidden = true;
     allonge(p, `<p class="quest face">${ic("user-focus")}Face ID</p>`); setTimeout(() => devoile(x, s, c), 900);
   },
+  // Acceptée, le message arrive fermé : il ne se lit qu'une fois, la personne l'ouvre quand elle est prête.
   // La réponse à une question part chez l'expéditeur : c'est lui qui valide ou refuse (dans la maquette, « faux » est refusé).
   repenvoie(x, b) {
     const f = b.parentNode, i = $("input", f), v = i.value.trim(); if (!v) return i.focus(); const p = f.parentNode, s = $(".scelle", p), m = f.closest(".b");
-    f.outerHTML = `<p class="quest att">${ic("hourglass-medium")}Réponse envoyée. ${NOMS[x.qui]} doit la valider.</p>`;
-    setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); $(".att", p).remove(); devoile(x, s, SCELLES[s.dataset.n]); }, 2200);
+    grandit(p, () => { f.outerHTML = `<p class="reponse"><small>Ta réponse</small><b>${esc(v)}</b></p><p class="quest att">${ic("hourglass-medium")}${NOMS[x.qui]} doit la valider</p>`; });
+    setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".reponse,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
   },
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
   repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(c[0]), "prot " + c[1]); },
