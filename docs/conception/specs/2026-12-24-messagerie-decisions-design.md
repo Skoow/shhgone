@@ -1207,8 +1207,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Contacts** : toucher une personne, ou la glisser vers la droite, ouvre la discussion ; la glisser vers la gauche l'appelle. Sa fiche s'ouvre
     depuis la discussion.
   - **Appels** : un nombre rouge sur l'onglet, les appels manqués et les répondeurs pas encore vus.
-  - **Appel** : trois lignes suivent la voix autour de la photo ; quand ça sonne, des anneaux en partent et sa lettre s'agite. Le bouclier est
+  - **Appel** : des barres de son, comme dans un vocal, suivent la voix autour de la photo ; quand ça sonne, deux halos discrets en partent et sa lettre s'agite. Le bouclier est
     découpé dans la photo, partout. Raccrocher a le rouge de Refuser.
   - **Encoche** : une seule mesure, donnée par le téléphone, place le haut de tous les écrans (aucune, petite, grande, île).
   - **Filmer** : les secondes s'affichent ; la vidéo a son bouton de lecture. « Prise à l'instant » ne répète plus l'heure.
-  - **Site** : `docs/conception/maquettes/service/q-page/`, vraie barre de menu, vrai pied de page, jour et nuit. « Télécharger » suppose l'app sortie.
+  - **Site** : `docs/conception/maquettes/service/q-page/`, vraie barre de menu, vrai pied de page, jour et nuit. Pas de bouton « Télécharger » tant que l'app n'existe pas. Le site attend ; le fond passe d'abord.

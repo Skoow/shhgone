@@ -563,14 +563,20 @@ class App {
   }
   anneau() {
     const cv = $(".voixrond canvas", this.el); cv.width = cv.height = 640;
-    // En appel, trois lignes ondulent autour de la photo avec la voix. Quand ça sonne, un anneau part de la photo à chaque battement et sa lettre s'agite un peu.
-    const c = cv.getContext("2d"), av = $(".voixrond .av", this.el), bloc = av.closest(".avs") || av, lettre = $("b,.ic", av), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; let p = 0; const t0 = performance.now(), T = 1500;
+    const c = cv.getContext("2d"), av = $(".voixrond .av", this.el), bloc = av.closest(".avs") || av, lettre = $("b,.ic", av), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; let p = 0; const t0 = performance.now(), T = 1500, barres = new Float32Array(84);
     const tic = (t) => {
       const sonne = this.nom === "entrant" || !(this.debut || this.enr), ms = t - t0, z = (ms % T) / T, but = calme ? .3 : sonne ? Math.exp(-z * 5) * Math.min(1, z * 14) : voix(t); p += (but - p) * (sonne ? 1 : .11);
       if (cv.offsetWidth) {
         const r = av.offsetWidth / cv.offsetWidth * 320; c.clearRect(0, 0, 640, 640); c.lineJoin = "round";
-        if (sonne) for (let i = 0; i < 3; i++) { const n = calme ? i : ms / T - i, f = calme ? (i + 1) / 4 : (n - Math.floor(n / 3) * 3) / 3; if (n < 0) continue; const e = 1 - (1 - f) ** 2.2; c.beginPath(); c.arc(320, 320, r + (314 - r) * e, 0, 7); c.lineWidth = 7 - 6 * e; c.strokeStyle = `rgba(255,255,255,${.75 * (1 - f) ** 1.5})`; c.stroke(); c.fillStyle = `rgba(255,255,255,${.07 * (1 - f)})`; c.fill(); }
-        else { const s = t / 1000, l = Math.min(1, p * 1.25), creux = 314 - r * 1.05; [[.62, 1.5, 2, .3, 5], [.8, -1.1, 2, .5, 7], [1, .9, 4, .95, 6]].forEach(([k, vite, trait, a, n], j) => { c.beginPath(); for (let i = 0; i <= 240; i++) { const o = i / 240 * 2 * Math.PI, h = .5 + .5 * (.5 * Math.sin(n * o + s * vite * 3) + .3 * Math.sin((n + 4) * o - s * vite * 4.3 + j) + .2 * Math.sin(3 * o + s * 1.7 + j * 2)), q = r * 1.05 + 4 + creux * l * k * h * .8; c.lineTo(320 + Math.cos(o) * q, 320 + Math.sin(o) * q); } c.closePath(); c.lineWidth = trait; c.strokeStyle = `rgba(255,255,255,${a * (.35 + .65 * l)})`; c.stroke(); if (j === 2) { c.fillStyle = `rgba(255,255,255,${.05 + .07 * l})`; c.fill(); } }); }
+        // Sonnerie : deux halos discrets de la couleur de l'écran. Voix : des barres de son tout autour, comme dans un vocal, hautes là où ça parle.
+        if (sonne) for (let i = 0; i < 2; i++) { const n = calme ? i : ms / T - i, f = calme ? (i + 1) / 3 : (n - Math.floor(n / 2) * 2) / 2; if (n < 0) continue; const e = 1 - (1 - f) ** 2; c.beginPath(); c.arc(320, 320, r + (300 - r) * e, 0, 7); c.fillStyle = `rgba(120,165,255,${.2 * (1 - f) ** 1.6})`; c.fill(); }
+        else {
+          const N = 84, s = t / 1000, large = 2 * Math.PI * r / N * .5; c.lineCap = "round"; c.lineWidth = large;
+          for (let i = 0; i < N; i++) {
+            const o = i / N * 2 * Math.PI, d = Math.abs(((i / N + .25) % 1) * 2 - 1), h = Math.abs(.5 * Math.sin(d * 19 + s * 5.3) + .32 * Math.sin(d * 41 - s * 8.1) + .28 * Math.sin(d * 67 + s * 11.7)), but2 = calme ? .3 : Math.min(1, p * (.25 + h * 1.15));
+            barres[i] += (but2 - barres[i]) * (but2 > barres[i] ? .4 : .14); const r0 = r + 15, l = 3 + barres[i] * (300 - r0); c.beginPath(); c.moveTo(320 + Math.cos(o) * r0, 320 + Math.sin(o) * r0); c.lineTo(320 + Math.cos(o) * (r0 + l), 320 + Math.sin(o) * (r0 + l)); c.strokeStyle = `rgba(150,190,255,${.35 + .6 * barres[i]})`; c.stroke();
+          }
+        }
         if (!calme) { bloc.style.transform = `scale(${1 + p * (sonne ? .05 : .025)})`; if (lettre) lettre.style.transform = sonne ? `rotate(${Math.sin(z * 38) * 9 * Math.exp(-z * 6)}deg)` : ""; } this.el.style.setProperty("--p", p.toFixed(3)); }
       this.raf = requestAnimationFrame(tic); }; this.raf = requestAnimationFrame(tic);
   }
