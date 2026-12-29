@@ -372,6 +372,7 @@ impl Tel {
                 let ok = true;
                 E::DepartRange { ecriture, ok }
             }
+            C::Qr { .. } => panic!("aucun QR dans ces essais"),
             C::Reveiller { .. } => panic!("réveil d'un organe rendu à l'app"),
             C::Requete { requete, quoi } => {
                 let route = match quoi.route.strip_prefix("requests/") {

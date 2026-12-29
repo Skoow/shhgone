@@ -31,3 +31,19 @@ les copies en attente ; aucun journal d'appel ni de contenu.
 - Une preuve « même téléphone » n'est pas datée par rapport au retour : il faudrait avoir copié l'état ouvert de l'app pour s'en servir.
 - Site : une page modifiée par le serveur pourrait tout écouter ; c'est la limite de tout site, pas des apps.
 - Pas couvert : l'intérieur d'OpenMLS, les vrais téléphones. Un audit extérieur reste nécessaire avant le lancement.
+
+## Suite du 29 décembre : app, serveur et réseau face à un attaquant
+
+Deux relectures d'attaquant (app et site ; serveur et réseau) et onze robots de données au hasard sur les lecteurs du serveur, sans échec.
+
+| Gravité | Défaut | Correction |
+|---|---|---|
+| Élevée | Coupure seulement, rien de lisible : 4 à 7 adresses gardant des connexions ouvertes remplissaient la mémoire de Caddy avant les places du serveur ; beaucoup de vrais utilisateurs auraient suffi. | Mémoire de Caddy réglée sur le nombre de téléphones acceptés, 20 000 au plus (`ressources_machine`, `capacity.go`), essai dans `test-outils.sh`. |
+| Moyenne | L'autre pouvait effacer « C'est bien toi ? » de la discussion. | La question reste chez qui l'a posée. |
+| Moyenne | Une vieille entrée d'annuaire signée pouvait redonner un ancien nom. | Refusée à partir de 30 jours. |
+| Basse | Copies de renvoi gardées après l'ouverture d'un message protégé, ou après l'oubli de la question. | Oubliées en même temps. |
+| Basse | Compte banni : le même téléphone, marqué plusieurs fois, donnait autant de levées pour d'autres téléphones. | Un téléphone déjà marqué n'est plus compté. |
+
+**Reste** : la mémoire de Caddy est calculée d'après une mesure (100 Ko par téléphone), à refaire sur le vrai serveur ; une attaque venue de
+milliers d'adresses relève de la protection de l'hébergeur. Pas relus en entier : reprise et persistance des salons, partages détachés,
+sauvegarde.

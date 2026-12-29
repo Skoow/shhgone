@@ -262,6 +262,9 @@ func TestTelephoneBanniApple(t *testing.T) {
 	if !f.marques["A"] {
 		t.Fatal("téléphone pas marqué")
 	}
+	// Déjà marqué : pas compté une fois de plus.
+	j = jetonBan(t, lea.recup(t))
+	expect(t, e.marquer(j, lea.cle, iphone(j, lea.cle, "A:6", "")), 204, "")
 
 	// App réinstallée (autre clé d'appareil) : ce téléphone est refusé, un autre passe.
 	zoe := e.commencer(t, "zoe")

@@ -29,7 +29,7 @@
 //! gardé en est. Secrets : la graine d'identité, le trousseau et le secret du QR ne quittent
 //! jamais l'appareil ; `s_boite` ne part que vers le serveur, comme preuve de propriété de la
 //! boîte. Rien n'est journalisé.
-use crate::annuaire::{self, Fiche, Niveau, Reponse as ReponseHttp, Requete, Sorte};
+use crate::annuaire::{self, Fiche, Invitation, Niveau, Reponse as ReponseHttp, Requete, Sorte};
 use crate::coffres::{
     self, Ajoutee, Bloque, Bouclier, Contact, Duree, Ecrit, ErreurEcriture, IdIdentite, Inconnus,
     Jeu, Lu, Prive,
@@ -42,10 +42,10 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_valide};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, boite_demandes,
-    code_securite, creer_conversation, effacer_json, graine_identite_neuve, invitation_qr,
-    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
-    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, code_securite,
+    creer_conversation, effacer_json, graine_identite_neuve, jeton_qr, key_package_compte,
+    key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr, nouvel_id, preuve_qr,
+    sceller_demande, verifier_cle_demandes,
 };
 use std::collections::VecDeque;
 
@@ -159,6 +159,8 @@ enum Ecriture {
         depuis: u32,
         s_conv: Zeroizing<[u8; 32]>,
     },
+    /// QR neuf affiché.
+    Qr(Zeroizing<[u8; 16]>),
     /// `ik` a scanné le QR de secret `avant`, remplacé par `neuf` : usage unique ; refusée s'il a
     /// déjà changé.
     Scan {
@@ -349,6 +351,7 @@ impl Ecriture {
                     None => {}
                 }
             }
+            Ecriture::Qr(neuf) => j.qr = Some(neuf.clone()),
             Ecriture::Scan { ik, avant, neuf } => {
                 if j.qr.as_ref() != Some(avant) {
                     return false;
@@ -462,6 +465,10 @@ pub enum Evenement {
         demande: u64,
         texte: Zeroizing<String>,
     },
+    /// QR neuf à afficher (D42-214) : le précédent ne vaut plus rien. À redemander à chaque ouverture
+    /// de l'écran, après une demande reçue pendant qu'il est ouvert, et avant dix minutes. Un à la
+    /// fois. Fin : [`Action::Qr`].
+    AfficherQr { demande: u64 },
     /// Demande de contact au compte d'une fiche (`message` : une ligne, 200 graphèmes, sans lien) :
     /// coffre relu, entrée réécrite si elle est illisible ou d'avant le jour de la fiche, KeyPackage
     /// pris (un jeton de demande, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un
@@ -640,6 +647,11 @@ pub enum Action {
         demande: u64,
         resultat: Result<Option<Vec<String>>, Erreur>,
     },
+    /// Fin d'un [`Evenement::AfficherQr`] : invitation « shg1: », SECRET.
+    Qr {
+        demande: u64,
+        resultat: Result<Zeroizing<String>, Erreur>,
+    },
     /// Fin d'un [`Evenement::Relever`].
     Relevees {
         demande: u64,
@@ -700,6 +712,7 @@ enum Tache {
     Kp {
         ik: Ik,
         boite: [u8; 16],
+        pseudo: String,
     },
     /// Demande scellée déposée dans la boîte de demandes.
     Depot {
@@ -931,18 +944,6 @@ impl Contacts {
     /// Dernier jour du serveur connu (0 : aucun).
     pub fn jour(&self) -> u32 {
         self.commun.jour
-    }
-
-    /// Invitation QR du compte (« shg1: », SECRET : elle porte le secret du QR).
-    pub fn mon_qr(&self) -> Result<Zeroizing<String>, Erreur> {
-        let c = self.prive().ok_or(Erreur::IdentiteAbsente)?;
-        let (Some(g), Some(s), Some(qr)) =
-            (&c.premiere.identite, &c.premiere.boite, &c.premiere.qr)
-        else {
-            return Err(Erreur::IdentiteAbsente);
-        };
-        let cle = CleIdentite::depuis_graine(g);
-        Ok(Zeroizing::new(invitation_qr(&cle, &boite_demandes(s), qr)))
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -1762,6 +1763,7 @@ impl Identite {
                 }
             }
             Evenement::Relever { demande } => self.relever(commun, demande, out),
+            Evenement::AfficherQr { demande } => self.afficher_qr(commun, demande, out),
             Evenement::Accepter { demande, n } => {
                 self.trancher(commun, Some(demande), n, demandes::Choix::Accepter, out)
             }
@@ -1949,7 +1951,7 @@ impl Identite {
             let e = conversations::Evenement::CoffreEcrit { ecriture, ok };
             return self.vers_conversations(commun, cx, e, out);
         }
-        if self.releve_relue(commun, n, r, out) {
+        if self.qr_ecrit(commun, n, r, out) || self.releve_relue(commun, n, r, out) {
             return;
         }
         let attendue = |i: &&mut Inscription| matches!(i.etape, Etape::Coffre(x) if x == n);
@@ -2300,7 +2302,9 @@ impl Identite {
     ) {
         let attendue = |i: &Inscription| matches!(i.etape, Etape::Entree(n) | Etape::Cle(n, ..) | Etape::Kps(n) if n == requete);
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
-            if self.reponse_demandes(commun, cx, requete, r.as_ref(), out) {
+            if self.qr_pose(commun, requete, r.as_ref(), out)
+                || self.reponse_demandes(commun, cx, requete, r.as_ref(), out)
+            {
                 return;
             }
             return self.reponse_recherche(commun, cx, requete, r, out);
@@ -2623,12 +2627,14 @@ impl Identite {
 
     fn presenter(&mut self, commun: &mut Commun, cx: &Cx, jeton: Vec<u8>, out: &mut Vec<Action>) {
         match self.recherche.as_ref().map(|r| &r.tache) {
-            Some(Tache::Qr { boite, .. }) => {
-                let quoi = annuaire::cle_par_boite(boite, &jeton);
+            Some(Tache::Qr { boite, secret, .. }) => {
+                let par = Invitation::Qr(&jeton_qr(secret));
+                let quoi = annuaire::cle_par_boite(boite, &par, &jeton);
                 self.attendre(commun, quoi, Attente::Requete, out);
             }
-            Some(Tache::Kp { boite, .. }) => {
-                let quoi = annuaire::cle_par_boite(boite, &jeton);
+            Some(Tache::Kp { boite, pseudo, .. }) => {
+                let par = Invitation::Nom(pseudo);
+                let quoi = annuaire::cle_par_boite(boite, &par, &jeton);
                 self.attendre(commun, quoi, Attente::Requete, out);
             }
             Some(Tache::Depot { boite, demande }) => {
@@ -2960,6 +2966,7 @@ impl Identite {
                 let tache = Tache::Kp {
                     ik: f.ik,
                     boite: f.boite,
+                    pseudo: e.a.pseudo.clone().unwrap_or_default(),
                 };
                 self.file(commun, cx, e.interne, tache, out);
                 Ok(())

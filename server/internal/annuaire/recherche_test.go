@@ -160,10 +160,10 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	var boite [16]byte
 	rand.Read(boite[:])
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
-	if r, err := b.a.CleParBoite(boite, j); r != nil || err != nil {
+	if r, err := b.parQR(boite, j); r != nil || err != nil {
 		t.Fatal(r, err)
 	}
-	if _, err := b.a.CleParBoite(boite, j); !errors.Is(err, ErrJeton) {
+	if _, err := b.parQR(boite, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("jeton dépensé accepté de nouveau :", err)
 	}
 }
@@ -193,7 +193,7 @@ func TestJetonUneFois(t *testing.T) {
 	if _, err := b.a.OuvrirFenetre(jd[0]); !errors.Is(err, ErrJeton) {
 		t.Fatal("jeton de demande pour une recherche :", err)
 	}
-	if _, err := b.a.CleParBoite([16]byte{}, jr[1]); !errors.Is(err, ErrJeton) {
+	if _, err := b.parQR([16]byte{}, jr[1]); !errors.Is(err, ErrJeton) {
 		t.Fatal("jeton de recherche pour une boîte :", err)
 	}
 	faux := bytes.Clone(jr[1])
@@ -254,7 +254,7 @@ func TestKeyPackageConsomme(t *testing.T) {
 	hb, e, k := b.inscrit(t, "lea", Trouvable, 3)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
 	for i, attendu := range [][]byte{k[0], k[1], k[2], k[2]} {
-		f, err := b.a.CleParBoite(Boite(e.SBoite), j[i])
+		f, err := b.parQR(Boite(e.SBoite), j[i])
 		if err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
 			t.Fatalf("recherche %d : %v", i, err)
 		}
@@ -267,7 +267,7 @@ func TestKeyPackageConsomme(t *testing.T) {
 	if _, err := b.db.Exec(`DELETE FROM kp WHERE id=?`, hb[:]); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := b.a.CleParBoite(Boite(e.SBoite), b.jetonsDe(t, hb, Demande, 1)[0]); f != nil || err != nil {
+	if f, err := b.parQR(Boite(e.SBoite), b.jetonsDe(t, hb, Demande, 1)[0]); f != nil || err != nil {
 		t.Fatal(f, err)
 	}
 }
@@ -280,7 +280,7 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 3)
 	donne := func(i int, attendu []byte) {
 		t.Helper()
-		if f, err := b.a.CleParBoite(Boite(e.SBoite), j[i]); err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
+		if f, err := b.parQR(Boite(e.SBoite), j[i]); err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
 			t.Fatalf("demande %d : %v", i, err)
 		}
 	}
@@ -305,16 +305,71 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 	}
 }
 
+// parQR : clé par boîte, QR à l'instant affiché.
+func (b *banc) parQR(boite [16]byte, jeton []byte) (*Fiche, error) {
+	b.a.qrs.actifs[boite] = qrActif{jeton: [32]byte{7}, fin: b.clk.Now().Add(ValiditeQR)}
+	return b.a.CleParBoite(boite, Invitation{QR: &[32]byte{7}}, jeton)
+}
+
+// Un QR ne vaut que ValiditeQR après son affichage, et seulement le dernier affiché ; sans lui, il
+// faut le nom de l'identité trouvable. Toujours la même réponse, jeton dépensé.
+func TestCleParBoiteInvitation(t *testing.T) {
+	b := nouveauBanc(t)
+	_, cache, _ := b.inscrit(t, "bob", Introuvable, 9)
+	_, visible, _ := b.inscrit(t, "lea", Trouvable, 9)
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 20)
+	donne := func(quoi string, e Ecriture, i Invitation, attendu bool) {
+		t.Helper()
+		f, err := b.a.CleParBoite(Boite(e.SBoite), i, j[0])
+		if err != nil || (f != nil) != attendu {
+			t.Fatal(quoi, f, err)
+		}
+		j = j[1:]
+	}
+	qr := func(n byte) Invitation { return Invitation{QR: &[32]byte{n}} }
+	nom := func(p string) Invitation { return Invitation{Pseudo: []byte(p)} }
+	poser := func(e Ecriture, n byte) {
+		t.Helper()
+		if err := b.a.PoserQR(Boite(e.SBoite), e.SBoite, [32]byte{n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	donne("rien d'affiché", cache, qr(0), false)
+	donne("introuvable par son nom", cache, nom("bob"), false)
+	donne("par son nom", visible, nom("lea"), true)
+	donne("sous un autre nom", visible, nom("bob"), false)
+	donne("nom mal formé", visible, nom("é"), false)
+	poser(cache, 1)
+	donne("affiché", cache, qr(1), true)
+	donne("d'une autre boîte", visible, qr(1), false)
+	poser(cache, 2)
+	donne("remplacé", cache, qr(1), false)
+	donne("le neuf", cache, qr(2), true)
+	b.clk.Add(ValiditeQR - time.Second)
+	donne("juste avant la fin", cache, qr(2), true)
+	b.clk.Add(time.Second)
+	donne("vieille photo", cache, qr(2), false)
+	if err := b.a.PoserQR(Boite(cache.SBoite), visible.SBoite, [32]byte{3}); !errors.Is(err, ErrPreuve) {
+		t.Fatal("secret d'une autre boîte :", err)
+	}
+	// Boîte sans identité : rien en mémoire ; les QR finis en sortent.
+	poser(Ecriture{SBoite: [32]byte{9}}, 4)
+	poser(visible, 5)
+	if n := len(b.a.qrs.actifs); n != 1 {
+		t.Fatal(n, "QR en mémoire")
+	}
+}
+
 // Clé par boîte (QR) : tout niveau, jeton de demande, KeyPackage consommé comme la recherche.
 func TestCleParBoite(t *testing.T) {
 	b := nouveauBanc(t)
 	_, e, k := b.inscrit(t, "bob", Introuvable, 2)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 2)
-	f, err := b.a.CleParBoite(Boite(e.SBoite), j[0])
+	f, err := b.parQR(Boite(e.SBoite), j[0])
 	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || !bytes.Equal(f.KP, k[0]) {
 		t.Fatal(f, err)
 	}
-	if f, err := b.a.CleParBoite(Boite(e.SBoite), j[1]); err != nil || !bytes.Equal(f.KP, k[1]) {
+	if f, err := b.parQR(Boite(e.SBoite), j[1]); err != nil || !bytes.Equal(f.KP, k[1]) {
 		t.Fatal("second :", err)
 	}
 }
@@ -617,7 +672,7 @@ func BenchmarkCleParBoite(bm *testing.B) {
 			}
 			bm.StartTimer()
 		}
-		if f, err := b.a.CleParBoite(bx, j[i]); err != nil || f == nil {
+		if f, err := b.parQR(bx, j[i]); err != nil || f == nil {
 			bm.Fatal(i, err)
 		}
 	}
@@ -664,7 +719,7 @@ func TestIdentiteEchueAbsente(t *testing.T) {
 		if f, err := b.a.Rechercher([]byte("velo"), b.fenetre(t)); err != nil || (f != nil) != c.vive {
 			t.Fatal(c, "recherche :", f, err)
 		}
-		if f, err := b.a.CleParBoite(boite, j[2*i]); err != nil || (f != nil) != c.vive || c.vive && !bytes.Equal(f.KP, k[0]) {
+		if f, err := b.parQR(boite, j[2*i]); err != nil || (f != nil) != c.vive || c.vive && !bytes.Equal(f.KP, k[0]) {
 			t.Fatal(c, "clé par boîte :", f, err)
 		}
 		if err := b.a.Deposer(boite, demande(), j[2*i+1]); err != nil {

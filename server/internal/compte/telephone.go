@@ -95,8 +95,13 @@ func (s *Service) MarquerTelephone(jeton [32]byte, app Appareil, p attestation.P
 	if e == nil {
 		return ErrEtape
 	}
-	if _, _, err := s.attester(&p, jeton, a.cle, now); err != nil {
+	_, vu, err := s.attester(&p, jeton, a.cle, now)
+	if err != nil {
 		return err
+	}
+	// Déjà marqué : compté une fois de plus, il donnerait une levée pour un autre téléphone.
+	if deja, err := s.att.Telephone.Banni(p, vu, now); err != nil || deja {
+		return s.erreurTelephone(err)
 	}
 	// Compté avant d'être marqué : une marque sans levée possible serait pire qu'une levée de trop.
 	r, err := s.db.Exec(`UPDATE bannis SET telephones=min(telephones+1, 10) WHERE id=?`, e.ban[:])

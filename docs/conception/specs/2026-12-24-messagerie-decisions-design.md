@@ -1218,4 +1218,4 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   Nouveau message de conversation `entree` : qui a été ajouté par QR code envoie, avant son profil, son entrée d'annuaire signée ; l'autre la vérifie et
   range son nom. Rien de neuf n'est dit : le profil portait déjà ce nom, non vérifié.
 - **D42-214, QR code à usage unique** (décision du propriétaire, 29 décembre 2026) : il change dès qu'il a servi, demande acceptée ou refusée.
-  Codé dans le moteur ; détail et limite : `2026-12-14-messagerie-design.md` §6, point 4.
+  La photo d'un ancien QR ne permet plus aucune demande : dix minutes au plus, refus par le serveur. Codé dans le serveur, le moteur et le site ; détail et limites : `2026-12-14-messagerie-design.md` §6, point 4.

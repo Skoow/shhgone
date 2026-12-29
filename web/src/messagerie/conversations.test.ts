@@ -24,7 +24,7 @@ const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 
 /** A envoie une demande à B (par pseudo, ou par son QR), B la relève et l'accepte. */
 async function lier(a: Compte, b: Compte, qr = false) {
-  const f = qr ? await a.c.chercherQr(b.c.monQr()) : await a.c.chercher("bob");
+  const f = qr ? await a.c.chercherQr(await b.c.afficherQr()) : await a.c.chercher("bob");
   await a.c.envoyerDemande(f!, "Salut");
   const [r] = await b.c.releverDemandes();
   await b.c.accepter(r!);
@@ -817,9 +817,9 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     const lot0 = [...srv.ficheDe("bob").kps];
     // Fiches avec KeyPackage (QR) servies sur le lot 0, demandes envoyées plus tard.
     const c = await compte(srv, "carole");
-    const fc = (await c.c.chercherQr(b.c.monQr()))!;
+    const fc = (await c.c.chercherQr(await b.c.afficherQr()))!;
     const e = await compte(srv, "emile");
-    const fe = (await e.c.chercherQr(b.c.monQr()))!;
+    const fe = (await e.c.chercherQr(await b.c.afficherQr()))!;
     await dixDecisions("u");
     const lot1 = srv.ficheDe("bob").kps;
     expect(lot1).toHaveLength(20);

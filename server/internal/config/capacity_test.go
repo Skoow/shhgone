@@ -23,6 +23,8 @@ func TestCapaciteCalculee(t *testing.T) {
 		{"production", 900 << 20, 65536, Capacity{67, 360, 360, 1440, 90 * mib, 64, 1500, 1474560, 16, 2880}},
 		// 4 Gio de mémoire : 307 envois, 1 638 lectures, le plafond global monte avec la mémoire.
 		{"4 Gio", 4 << 30, 1 << 20, Capacity{307, 1638, 1638, 2000, (4 << 30) / 10, 64, 1500, 6710886, 16, 13107}},
+		// Une seule adresse et un seul port entre Caddy et le serveur : 28 232 connexions au plus, tous usages.
+		{"16 Gio", 16 << 30, 262144, Capacity{1228, 6553, 6553, 2000, (16 << 30) / 10, 64, 1500, 26843545, 16, 20000}},
 		// Descripteurs rares : nofile / 8 par catégorie (sans effet sur le plafond global).
 		{"1 024 descripteurs", 4 << 30, 1024, Capacity{128, 128, 128, 128, (4 << 30) / 10, 64, 1500, 6710886, 16, 192}},
 		// Très peu de mémoire : planchers.

@@ -2,8 +2,8 @@
 //! (mêmes règles que `web/src/contacts/api.ts`).
 use serde_json::{Value, json};
 use shhdrop_messagerie::annuaire::{
-    self, CleJetons, Corps, Depot, Ecriture, Erreur, Fiche, Methode, Niveau, Reponse, Requete,
-    Sorte,
+    self, CleJetons, Corps, Depot, Ecriture, Erreur, Fiche, Invitation, Methode, Niveau, Reponse,
+    Requete, Sorte,
 };
 
 /// 5 janvier 1970, 12 h.
@@ -127,10 +127,19 @@ fn requetes_sans_session() {
     sans_session(&r, Methode::Post, "directory/suggest");
     assert_eq!(json_de(&r), json!({ "debut": "bob", "fenetre": b(10, 16) }));
 
-    let r = annuaire::cle_par_boite(&boite, &[12; 6]);
-    sans_session(&r, Methode::Post, &route("/key"));
-    assert_eq!(json_de(&r), json!({ "jeton": b(12, 6) }));
-    assert!(r.jeton.is_none());
+    for (par, champ, valeur) in [
+        (Invitation::Qr(&[15; 32]), "qr", b(15, 32)),
+        (Invitation::Nom("bob"), "pseudo", "bob".into()),
+    ] {
+        let r = annuaire::cle_par_boite(&boite, &par, &[12; 6]);
+        sans_session(&r, Methode::Post, &route("/key"));
+        assert_eq!(json_de(&r), json!({ "jeton": b(12, 6), champ: valeur }));
+        assert!(r.jeton.is_none());
+    }
+    let r = annuaire::poser_qr(&boite, &s_boite, &[15; 32]);
+    sans_session(&r, Methode::Post, &route("/qr"));
+    let attendu = json!({ "s_boite": b(9, 32), "qr": b(15, 32) });
+    assert_eq!(json_de(&r), attendu);
 
     // Dépôt : octets bruts, jeton dans l'en-tête.
     let r = annuaire::deposer(&boite, &[13; 40], &[14; 6]);

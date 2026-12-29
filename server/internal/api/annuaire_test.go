@@ -235,12 +235,19 @@ func (e envCompte) fenetre(t *testing.T, session string) string {
 // publier : entrée du compte de session au niveau donné et deux KeyPackages ; rend sa boîte.
 func (e envCompte) publier(t *testing.T, session, pseudo, niveau string) string {
 	t.Helper()
+	boite, _ := e.publierBoite(t, session, pseudo, niveau)
+	return boite
+}
+
+// publierBoite : publier, avec le secret de la boîte.
+func (e envCompte) publierBoite(t *testing.T, session, pseudo, niveau string) (boite, sBoite string) {
+	t.Helper()
 	s := map[string]string{"X-Shh-Session": session}
 	c, _ := corpsEntree(pseudo, niveau)
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(c)}), 200, "")
 	expect(t, e.do(req{method: "POST", path: "/api/directory/keypackages", hdr: s,
 		body: mustJSON(map[string]any{"kps": []string{enc.EncodeToString(rnd(2780)), enc.EncodeToString(rnd(2780))}, "dernier_recours": 1})}), 200, `{}`)
-	return boiteDe(c)
+	return boiteDe(c), c["s_boite"].(string)
 }
 
 // boiteDe : la boîte (base64url) du corps d'entrée c, dérivée de son s_boite.
@@ -286,7 +293,7 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 		b["fenetre"] = f
 		expect(t, e.do(req{method: "POST", path: "/api/directory/search", body: mustJSON(b)}), 200, `{"trouve":false}`)
 	}
-	r := req{method: "POST", path: "/api/requests/" + enc.EncodeToString(rnd(16)) + "/key", body: mustJSON(map[string]any{"jeton": jd[0]})}
+	r := req{method: "POST", path: "/api/requests/" + enc.EncodeToString(rnd(16)) + "/key", body: mustJSON(map[string]any{"jeton": jd[0], "pseudo": "bob"})}
 	expect(t, e.do(r), 200, `{"trouve":false}`)
 	expect(t, e.do(r), 403, `{"error":"jeton"}`)
 }
@@ -309,26 +316,40 @@ func TestRechercheTrouvable(t *testing.T) {
 	}
 }
 
-// Clé par boîte (QR) : boîte connue, inconnue (identique à absent), jeton de demande exigé, boîte
-// mal formée 400 sans dépenser le jeton.
+// Clé par boîte : le QR affiché à l'instant ou le nom, un seul des deux ; boîte inconnue ou QR
+// remplacé : comme absent ; jeton de demande exigé ; corps ou boîte mal formés : 400, jeton gardé.
 func TestCleParBoite(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
-	boite := e.publier(t, e.inscrire(t, remoteA, "bob").session, "bob", "introuvable")
+	bob := e.inscrire(t, remoteA, "bob").session
+	boite, sb := e.publierBoite(t, bob, "bob", "introuvable")
 	moi := e.inscrire(t, remoteB, "zed").session
-	jd := e.jetonsAnnuaire(t, moi, "demande", 2)
+	jd := e.jetonsAnnuaire(t, moi, "demande", 4)
 	jr := e.jetonsAnnuaire(t, moi, "recherche", 1)
-	cle := func(b, j string) *httptest.ResponseRecorder {
-		return e.do(req{method: "POST", path: "/api/requests/" + b + "/key", body: mustJSON(map[string]any{"jeton": j})})
+	post := func(chemin string, corps map[string]any) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/requests/" + chemin, body: mustJSON(corps)})
 	}
-	expect(t, cle(boite, jr[0]), 403, `{"error":"jeton"}`)
-	expect(t, cle("x", jd[0]), 400, badRequest)
-	expect(t, cle(enc.EncodeToString(rnd(17)), jd[0]), 400, badRequest)
-	expect(t, e.do(req{method: "POST", path: "/api/requests/" + boite + "/key", body: []byte(`{}`)}), 403, `{"error":"jeton"}`)
-	w := cle(boite, jd[0])
+	qr, vieux := enc.EncodeToString(rnd(32)), enc.EncodeToString(rnd(32))
+	poser := func(q string) map[string]any { return map[string]any{"s_boite": sb, "qr": q} }
+	expect(t, post(boite+"/qr", poser(vieux)), 200, `{}`)
+	expect(t, post(boite+"/qr", poser(qr)), 200, `{}`)
+	expect(t, post(boite+"/qr", poser("AA")), 400, badRequest)
+	expect(t, post(enc.EncodeToString(rnd(16))+"/qr", poser(qr)), 403, `{"error":"preuve"}`)
+	cle := func(b, q, j string) *httptest.ResponseRecorder {
+		return post(b+"/key", map[string]any{"jeton": j, "qr": q})
+	}
+	expect(t, cle(boite, qr, jr[0]), 403, `{"error":"jeton"}`)
+	expect(t, cle("x", qr, jd[0]), 400, badRequest)
+	expect(t, cle(enc.EncodeToString(rnd(17)), qr, jd[0]), 400, badRequest)
+	expect(t, cle(boite, "AA", jd[0]), 400, badRequest)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0]}), 400, badRequest)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[0], "qr": qr, "pseudo": "bob"}), 400, badRequest)
+	w := cle(boite, qr, jd[0])
 	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 7 || d["kp"] == nil {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	expect(t, cle(enc.EncodeToString(rnd(16)), jd[1]), 200, `{"trouve":false}`)
+	expect(t, cle(enc.EncodeToString(rnd(16)), qr, jd[1]), 200, `{"trouve":false}`)
+	expect(t, cle(boite, vieux, jd[2]), 200, `{"trouve":false}`)
+	expect(t, post(boite+"/key", map[string]any{"jeton": jd[3], "pseudo": "bob"}), 200, `{"trouve":false}`)
 }
 
 // Les routes sans session ne lisent jamais X-Shh-Session : même réponse avec ou sans, et
@@ -352,7 +373,7 @@ func TestRechercheSansSession(t *testing.T) {
 		for _, r := range []req{
 			{method: "POST", path: "/api/directory/search", hdr: h, body: mustJSON(map[string]any{"pseudo": "zoe", "fenetre": f})},
 			{method: "POST", path: "/api/directory/suggest", hdr: h, body: mustJSON(map[string]any{"debut": "lea", "fenetre": f})},
-			{method: "POST", path: "/api/requests/" + enc.EncodeToString(rnd(16)) + "/key", hdr: h, body: mustJSON(map[string]any{"jeton": jd[i]})},
+			{method: "POST", path: "/api/requests/" + enc.EncodeToString(rnd(16)) + "/key", hdr: h, body: mustJSON(map[string]any{"jeton": jd[i], "pseudo": "lea"})},
 		} {
 			w := e.do(r)
 			if w.Code != 200 || (w.Body.String() != `{"trouve":false}` && w.Body.String() != `{"pseudos":["lea"]}`) {
@@ -415,7 +436,7 @@ func TestRechercheLimiteConnexion(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	boite := "/api/requests/" + enc.EncodeToString(rnd(16))
-	for _, p := range []string{boite + "/key", boite, boite + "/read", boite + "/ack"} {
+	for _, p := range []string{boite + "/key", boite + "/qr", boite, boite + "/read", boite + "/ack"} {
 		if w := e.do(req{method: "POST", path: p, remote: r.remote, body: []byte(`{}`)}); w.Code != 429 {
 			t.Fatal(p, w.Code, w.Body.String())
 		}

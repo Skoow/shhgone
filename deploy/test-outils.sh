@@ -739,6 +739,25 @@ if [ -z "$ar" ]; then ko "commun.sh : adresse_relais absente"; else
 	) >"$work/adresse-relais.txt" 2>&1
 	[ ! -s "$work/adresse-relais.txt" ] || ko "adresse_relais : $(cat "$work/adresse-relais.txt")"
 fi
+# ressources_machine (commun.sh) : Caddy porte tous les téléphones que le serveur accepte (20 % de
+# GOMEMLIMIT à 64 Kio, 20 000 au plus : config/capacity.go), à 128 Kio chacun, et 256 Mio de plus.
+rm_f=$(sed -n '/^ressources_machine() {/,/^}/p' "$here/commun.sh")
+if [ -z "$rm_f" ]; then ko "commun.sh : ressources_machine absente"; else
+	for gio in 4 8 16 64 256; do
+		(
+			die() { echo "$*"; exit 1; }
+			awk() { echo $((gio * 1024 * 1024)); }
+			nproc() { echo 4; }
+			eval "$rm_f"
+			ressources_machine
+			tel=$((${SHH_SERVEUR_GOMEM%MiB} * 1024 / 5 / 64))
+			tel=$((tel > 20000 ? 20000 : tel))
+			[ "${SHH_CADDY_MEM%m}" -ge $((tel / 8 + 256)) ] || echo "$gio Gio : $SHH_CADDY_MEM pour $tel téléphones"
+			[ $((${SHH_CADDY_MEM%m} + ${SHH_SERVEUR_MEM%m})) -le $((gio * 512)) ] || echo "$gio Gio : plus de la moitié de la machine"
+		)
+	done >"$work/ressources.txt" 2>&1
+	[ ! -s "$work/ressources.txt" ] || ko "ressources_machine : $(cat "$work/ressources.txt")"
+fi
 # integrite_permis (commun.sh, 8 décembre) : « changé-droits » d'un fichier suivi et changé
 # accepté si ses droits sur le disque sont exactement ceux du commit (0644 ou 0755, root) ;
 # jamais pour d'autres droits.

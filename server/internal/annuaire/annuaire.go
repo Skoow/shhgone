@@ -75,6 +75,7 @@ type Service struct {
 	now      func() time.Time
 	jetons   *jetons
 	fenetres fenetres
+	qrs      qrs
 }
 
 // NewService : rien n'est lu ni écrit. Graine de l'annuaire nulle : refus (clé non dérivée).
@@ -91,7 +92,7 @@ func NewService(c Config) (*Service, error) {
 	sig := NouveauSignataire(c.Cles.Annuaire)
 	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
 		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: c.Places},
-		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}}, nil
+		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte]qrActif{}}}, nil
 }
 
 // Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).

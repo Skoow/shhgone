@@ -75,24 +75,36 @@ func (s *Service) Rechercher(pseudo []byte, fen [16]byte) (*Fiche, error) {
 	return &f, nil
 }
 
-// CleParBoite : fiche du compte de la boîte de demandes boite (QR : ik ‖ boîte ‖ secret ; ou
-// boîte d'une fiche de recherche, au moment d'envoyer la demande), quel que soit son niveau, et
-// son premier KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans
-// kp_pris : poserKeyPackagesTx), sinon celui de dernier
-// recours ; nil sans entrée, identité échue, sans KeyPackage ou si la clé de demandes est trop vieille
-// (sqlFiche) ; jeton de demande.
-func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
+// CleParBoite : fiche du compte de la boîte de demandes boite, sur invitation (son QR affiché à
+// l'instant, quel que soit son niveau, ou le nom d'une identité trouvable), et son premier
+// KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans kp_pris :
+// poserKeyPackagesTx), sinon celui de dernier recours ; nil sans entrée, invitation sans valeur,
+// identité échue, sans KeyPackage ou si la clé de demandes est trop vieille (sqlFiche) ; jeton de
+// demande, dépensé dans tous les cas.
+func (s *Service) CleParBoite(boite [16]byte, i Invitation, jeton []byte) (*Fiche, error) {
 	if err := s.jetons.depenser(Demande, jeton); err != nil {
 		return nil, err
+	}
+	var cr any
+	if i.QR != nil {
+		if !s.qrs.vaut(boite, *i.QR, s.now()) {
+			return nil, nil
+		}
+	} else {
+		x, err := s.cles.EmpreinteRecherche(i.Pseudo)
+		if err != nil {
+			return nil, nil
+		}
+		cr = x[:]
 	}
 	var f Fiche
 	err := s.tx(func(tx *sql.Tx) error {
 		var id, ik, cert, b []byte
 		var n, dernier int
 		err := tx.QueryRow(`SELECT a.id, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, COALESCE(a.jetable, 0), k.n, k.kp, k.dernier_recours
-			FROM annuaire a JOIN kp k ON k.id = a.id WHERE a.boite=? AND a.jour_cle >= ?
-			AND (a.fin_jour IS NULL OR a.fin_jour > ?) ORDER BY k.dernier_recours, k.n LIMIT 1`,
-			boite[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).
+			FROM annuaire a JOIN kp k ON k.id = a.id WHERE a.boite=?1 AND a.jour_cle >= ?2
+			AND (a.fin_jour IS NULL OR a.fin_jour > ?3) AND (?4 IS NULL OR a.cle_recherche = ?4) ORDER BY k.dernier_recours, k.n LIMIT 1`,
+			boite[:], s.jourCleMin(), s.now().Unix()/jourS*jourS, cr).
 			Scan(&id, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &f.Jetable, &n, &f.KP, &dernier)
 		if err != nil {
 			return err

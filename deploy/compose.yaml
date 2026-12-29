@@ -293,8 +293,8 @@ services:
       core: 0
     pids_limit: 256
     # Caddy relaie les corps sans les garder en entier (tampons de quelques dizaines de Kio par
-    # connexion). Ressources adaptées à la machine (D42-51, commun.sh) : mémoire = 1/32 de la
-    # machine (256 Mio à 1 Gio), processeurs = la moitié (1 au moins) : HTTP/3 (QUIC, chiffrement
+    # connexion). Ressources adaptées à la machine (D42-51, commun.sh) : de quoi
+    # porter tous les téléphones que le serveur accepte (768 Mio à 3 Gio), processeurs = la moitié (1 au moins) : HTTP/3 (QUIC, chiffrement
     # paquet par paquet) et l'échange de clés hybride X25519MLKEM768 de chaque connexion coûtent
     # plus de processeur que TCP.
     mem_limit: ${SHH_CADDY_MEM:-512m}

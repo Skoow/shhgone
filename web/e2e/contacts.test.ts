@@ -119,7 +119,7 @@ describe("contacts de bout en bout", () => {
       .map((r) => `${r.status} ${r.response.toString("utf8")}`);
     expect(introuvable).toBe('200 {"trouve":false}');
     expect(absent).toBe(introuvable);
-    const qr = d.x.monQr();
+    const qr = await d.x.afficherQr();
     expect(qr).toMatch(/^shg1:/);
     const f = (await a.x.chercherQr(qr))!;
     await a.x.envoyerDemande(f, "");

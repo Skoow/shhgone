@@ -145,14 +145,14 @@ func TestFicheKpDepenseUnJetonDemande(t *testing.T) {
 	}
 	avant := b.compter(t, `SELECT count(*) FROM annuaire_depenses`)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
-	f, err := b.a.CleParBoite(r.Boite, j)
+	f, err := b.parQR(r.Boite, j)
 	if err != nil || f == nil || f.IK != e.IK || !bytes.Equal(f.KP, k[0]) {
 		t.Fatal(f, err)
 	}
 	if got := b.compter(t, `SELECT count(*) FROM annuaire_depenses`); got != avant+1 {
 		t.Fatalf("%d jetons dépensés, attendu %d", got, avant+1)
 	}
-	if _, err := b.a.CleParBoite(r.Boite, j); !errors.Is(err, ErrJeton) {
+	if _, err := b.parQR(r.Boite, j); !errors.Is(err, ErrJeton) {
 		t.Fatal("rejoué :", err)
 	}
 }

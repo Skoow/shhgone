@@ -105,6 +105,8 @@ pub const ETIQUETTE_BOITE: &[u8] = b"shhgone/v1/boite-demandes";
 pub const ETIQUETTE_ANNUAIRE: &[u8] = b"shhgone/v1/annuaire";
 /// Message HMAC de la preuve QR (préfixe, suivi de l'`ik` de l'expéditeur).
 pub const ETIQUETTE_PREUVE_QR: &[u8] = b"shhgone/v1/demande/qr";
+/// Message HMAC du jeton d'un QR affiché.
+pub const ETIQUETTE_JETON_QR: &[u8] = b"shhgone/v1/qr-affiche";
 /// Énoncé signé par le serveur pour publier une clé de jetons (préfixe).
 pub const ETIQUETTE_CLE_JETONS: &[u8] = b"shhgone/v1/cle-jetons";
 /// Pseudo d'une entrée d'annuaire : 64 octets UTF-8 au plus.
@@ -419,6 +421,14 @@ pub fn boite_demandes(s_boite: &[u8; 32]) -> [u8; 16] {
     b
 }
 
+/// Jeton d'un QR affiché : HMAC-SHA-256(clé = `secret`, « shhgone/v1/qr-affiche »). Déposé par qui
+/// affiche, présenté par qui scanne : le serveur refuse un ancien QR sans connaître `secret`.
+pub fn jeton_qr(secret: &[u8; 16]) -> [u8; 32] {
+    let mut m = cle_qr(secret);
+    m.update(ETIQUETTE_JETON_QR);
+    m.finalize().into_bytes().into()
+}
+
 /// Preuve QR : HMAC-SHA-256(clé = `secret`, « shhgone/v1/demande/qr » ‖ `ik_expediteur`).
 pub fn preuve_qr(secret: &[u8; 16], ik_expediteur: &[u8; 32]) -> [u8; 32] {
     mac_preuve(secret, ik_expediteur)
@@ -427,10 +437,14 @@ pub fn preuve_qr(secret: &[u8; 16], ik_expediteur: &[u8; 32]) -> [u8; 32] {
         .into()
 }
 
-fn mac_preuve(secret: &[u8; 16], ik_expediteur: &[u8; 32]) -> Hmac<Sha256> {
+fn cle_qr(secret: &[u8; 16]) -> Hmac<Sha256> {
     // HMAC accepte une clé de toute longueur : `new_from_slice` ne peut pas échouer ici.
-    let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(secret)
-        .unwrap_or_else(|_| unreachable!("HMAC : clé de toute longueur"));
+    <Hmac<Sha256> as KeyInit>::new_from_slice(secret)
+        .unwrap_or_else(|_| unreachable!("HMAC : clé de toute longueur"))
+}
+
+fn mac_preuve(secret: &[u8; 16], ik_expediteur: &[u8; 32]) -> Hmac<Sha256> {
+    let mut m = cle_qr(secret);
     m.update(ETIQUETTE_PREUVE_QR);
     m.update(ik_expediteur);
     m
@@ -703,6 +717,19 @@ mod tests {
             message: message.to_owned(),
             preuve_qr: None,
         }
+    }
+
+    /// Valeur calculée à part (HMAC-SHA-256 de Python).
+    #[test]
+    fn jeton_du_qr_affiche() {
+        let hex: String = jeton_qr(&[5; 16])
+            .iter()
+            .map(|o| format!("{o:02x}"))
+            .collect();
+        assert_eq!(
+            hex,
+            "0602732717ebf6776f38f47a175d50a7e96eed77e5876a24259c4529daf1582c"
+        );
     }
 
     #[test]

@@ -168,7 +168,13 @@ sans erreur (20 décembre, revue Privixa).
    deux côtés et marqué « vérifié ». **Le QR change dès qu'il a servi** (décision du propriétaire, 29 décembre 2026, D42-214) : à la relève
    d'une demande qui prouve l'avoir scanné, avant qu'elle ne soit montrée, qu'elle soit ensuite acceptée ou refusée ; deux scans du même :
    un seul est « vérifié » (`Ecriture::Scan`, champ `scannes` du coffre). L'écran du QR relève les demandes tant qu'il est ouvert.
-   *Limite, faible* : un ancien QR photographié ouvre encore une demande ordinaire, jamais « vérifiée », même à un compte introuvable.
+   **La photo d'un ancien QR n'ouvre rien** (décision du propriétaire, 29 décembre 2026) : chaque affichage tire un secret neuf
+   (`Evenement::AfficherQr`), dont l'app dépose le jeton, `HMAC-SHA-256(secret, « shhgone/v1/qr-affiche »)`, par
+   `POST /api/requests/{boite}/qr` (preuve `s_boite`). Le serveur garde le dernier par boîte, dix minutes, en mémoire seulement, et
+   n'apprend jamais le secret. `requests/{boite}/key` exige ce jeton, ou le nom d'un compte trouvable : une app modifiée n'obtient
+   rien de plus. L'app en affiche un neuf avant dix minutes et après chaque demande reçue. *Limites* : pendant qu'il est affiché,
+   une photo du QR marche encore ; une demande envoyée juste après son remplacement arrive sans « vérifié » ; qui a scanné à temps
+   garde de quoi envoyer cette seule demande plus tard.
 - **Clé de demandes tournante** (acceptée le 22 décembre, codée le 24 décembre 2026 ; `engine/salon/src/demande.rs`,
   vecteurs `engine/vectors/demande-v3.json`). La demande est scellée (HPKE) pour la **clé de demandes** de B, publiée
   dans son entrée d'annuaire. Cette clé n'est plus tirée de la graine d'identité : elle est tirée au hasard sur

@@ -539,7 +539,7 @@ describe("demande, relève et décisions", () => {
     const coffre = fauxCoffre(srv.journal);
     const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("x"), coffre, pseudo: () => "x", etat: await etatDe(nouvelAppareil(), []) });
     await expect(c.releverDemandes()).rejects.toThrow("identite_absente");
-    expect(() => c.monQr()).toThrow("identite_absente");
+    await expect(c.afficherQr()).rejects.toThrow("identite_absente");
   });
 });
 
@@ -661,13 +661,13 @@ describe("serveur menteur", () => {
 });
 
 describe("QR", () => {
-  it("scanné : preuve valide, contact « vérifié », secret remplacé ; le même QR ensuite : preuve sans valeur", async () => {
+  it("scanné : preuve valide, contact « vérifié », secret remplacé ; un ancien QR n'ouvre rien", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob", "introuvable");
     const c = await compte(srv, "chloe");
     expect(await a.c.chercher("bob")).toBeNull();
-    const qr = b.c.monQr();
+    const qr = await b.c.afficherQr();
     const secret = b.coffre.valeur.qr;
     await a.c.envoyerDemande((await a.c.chercherQr(qr))!, "");
     const [r] = await b.c.releverDemandes();
@@ -675,12 +675,9 @@ describe("QR", () => {
     await b.c.accepter(r!);
     expect(b.coffre.valeur.contacts![0]!.verifie).toBe(true);
     expect(b.coffre.valeur.qr).not.toBe(secret);
-    expect(b.c.monQr()).not.toBe(qr);
-    await c.c.envoyerDemande((await c.c.chercherQr(qr))!, "");
-    const [r2] = await b.c.releverDemandes();
-    expect(r2).toMatchObject({ qr: false, pseudo: "chloe" });
-    await b.c.accepter(r2!);
-    expect(b.coffre.valeur.contacts![1]).toMatchObject({ pseudo: "chloe", verifie: false });
+    const neuf = await b.c.afficherQr();
+    expect(await c.c.chercherQr(qr)).toBeNull();
+    expect(await c.c.chercherQr(neuf)).not.toBeNull();
   });
 
   it("ik rendue par le serveur autre que celle du QR : envoi refusé, rien déposé", async () => {
@@ -689,7 +686,7 @@ describe("QR", () => {
     const b = await compte(srv, "bob");
     await compte(srv, "eve");
     srv.substitut = "eve";
-    await expect(a.c.chercherQr(b.c.monQr())).rejects.toThrow("ik_differente");
+    await expect(a.c.chercherQr(await b.c.afficherQr())).rejects.toThrow("ik_differente");
     expect(srv.journal.some((x) => x === "POST requests/B")).toBe(false);
   });
 });

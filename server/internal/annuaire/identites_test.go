@@ -365,7 +365,7 @@ func TestMarqueJetable(t *testing.T) {
 		if err != nil || f == nil || f.Jetable != jetable {
 			t.Fatal("recherche", f, err)
 		}
-		f, err = b.a.CleParBoite(f.Boite, b.jetonsDe(t, b.compte(t, "moi"+c.pseudo, false), Demande, 1)[0])
+		f, err = b.parQR(f.Boite, b.jetonsDe(t, b.compte(t, "moi"+c.pseudo, false), Demande, 1)[0])
 		if err != nil || f == nil || f.Jetable != jetable {
 			t.Fatal("clé par boîte", f, err)
 		}

@@ -1848,6 +1848,12 @@ pub fn preuve_qr(secret: &Uint8Array, ik: &[u8]) -> R<Uint8Array> {
     )))
 }
 
+/// Jeton (32 octets) d'un QR affiché, tiré de son secret (16 octets, SECRET).
+#[wasm_bindgen(js_name = jetonQr)]
+pub fn jeton_qr(secret: &Uint8Array) -> R<Uint8Array> {
+    Ok(octets(&salon::jeton_qr(&*secret16(secret)?)))
+}
+
 /// Vrai si `preuve` est la preuve QR de `ik` pour `secret` (temps constant).
 #[wasm_bindgen(js_name = verifierPreuveQr)]
 pub fn verifier_preuve_qr(secret: &Uint8Array, ik: &[u8], preuve: &[u8]) -> R<bool> {

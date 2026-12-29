@@ -67,6 +67,9 @@ const (
 	// 7 502 connexions, 26 décembre 2026), files d'écriture à part (BoitesMem).
 	telephoneCost     = 64 << 10
 	defaultTelephones = 10000
+	// telephonesMax : Caddy joint le serveur depuis une seule adresse, donc 28 232 connexions au plus,
+	// et sa mémoire en dépend (ressources_machine, deploy/commun.sh).
+	telephonesMax = 20000
 	// Valeurs sans GOMEMLIMIT (aucune base de calcul : valeurs fixes).
 	defaultUploads, defaultDownloads = 64, 256
 	defaultWebSockets                = 2000
@@ -211,7 +214,7 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //     (900 Mio → 1 440).
 //   - Journaux des salons : 10 % au plus (checkSalons).
 //   - Files des WebSocket des boîtes : 10 % (BoitesMem ; 900 Mio → 90 Mio).
-//   - Téléphones connectés (WebSocket des boîtes) : 20 % à 64 Kio (900 Mio → 2 880 ; 3 686 Mio
+//   - Téléphones connectés (WebSocket des boîtes) : 20 % à 64 Kio, 20 000 au plus (900 Mio → 2 880 ; 3 686 Mio
 //     → 11 795 ; 10 000 fixes avant le 29 décembre 2026, que 900 Mio ne portaient pas).
 //   - Ces parts sont des maxima, jamais atteints ensemble : SQLite et les conversations vivent
 //     sur ce qu'elles laissent (WebSocket du salon à 2 000 au plus, journaux). Avec GOMEMLIMIT, le
@@ -234,7 +237,7 @@ func computeCapacity(mem int64, nofile uint64) Capacity {
 		c.SalonFramesTotal = clamp(mem/10/salonFrameMem, 1000, framesTotalMax)
 		c.WebSockets = clamp(mem/10/wsCost, 16, defaultWebSockets)
 		c.BoitesMem = mem / 10
-		c.Telephones = clamp(mem/5/telephoneCost, 16, capMax)
+		c.Telephones = clamp(mem/5/telephoneCost, 16, telephonesMax)
 	}
 	c.Watches = c.Downloads
 	if fd := fdShare(nofile); fd > 0 {

@@ -236,7 +236,7 @@ export async function ouvrirContacts(d: Deps) {
   /** KeyPackage du compte de `f` : celui du QR, sinon pris par sa boîte (un jeton de demande), même `ik` exigée. */
   async function keyPackage(f: Resultat): Promise<Uint8Array> {
     if (f.kp !== undefined) return f.kp;
-    const x = await depenser("demande", (j) => api.cleParBoite(d.net, f.boite, j));
+    const x = await depenser("demande", (j) => api.cleParBoite(d.net, f.boite, { pseudo: f.pseudo ?? "" }, j));
     if (x === null) throw new Error("absent");
     if (!egal(x.ik, f.ik)) throw new Error("ik_differente");
     return x.kp;
@@ -484,12 +484,16 @@ export async function ouvrirContacts(d: Deps) {
       return dansFenetre((w) => api.suggerer(d.net, canon, w));
     },
 
-    /** Invitation QR du compte (« shg1: ») ; son secret change à la première demande acceptée par lui. */
-    monQr(): string {
+    /** QR neuf à afficher (« shg1: »), valable dix minutes ; le précédent ne vaut plus rien (D42-214). */
+    async afficherQr(): Promise<string> {
       const g = secret("identite");
       const s = secret("boite");
       try {
-        return M.invitationQr(g, M.boiteDemandes(s), secret("qr"));
+        const neuf = tirer(16);
+        await d.coffre.ecrire((p) => ({ ...p, qr: hex(neuf) }));
+        const boite = M.boiteDemandes(s);
+        await api.poserQr(d.net, boite, s, M.jetonQr(neuf));
+        return M.invitationQr(g, boite, neuf);
       } finally {
         g.fill(0);
         s.fill(0);
@@ -499,7 +503,7 @@ export async function ouvrirContacts(d: Deps) {
     /** Fiche du compte d'un QR scanné ; `ik` rendue par le serveur autre que celle du QR : `ik_differente`. */
     async chercherQr(texte: string): Promise<Resultat | null> {
       const q = M.lireInvitationQr(texte);
-      const f = await depenser("demande", (j) => api.cleParBoite(d.net, q.boite, j));
+      const f = await depenser("demande", (j) => api.cleParBoite(d.net, q.boite, { qr: M.jetonQr(q.secret) }, j));
       if (f === null) return null;
       if (!egal(f.ik, q.ik) || !egal(f.boite, q.boite)) throw new Error("ik_differente");
       return { ...f, secretQr: q.secret };

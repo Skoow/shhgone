@@ -368,7 +368,8 @@ controle_pare_feu_relais() {
 # machine (restart: unless-stopped) jusqu'au prochain lancement par ces scripts.
 #   serveur : mémoire = 1/4 de la machine (1 Gio à 16 Gio), GOMEMLIMIT = 90 % de cette mémoire
 #             (le serveur en tire ses places, README §11), processeurs = tous sauf un ;
-#   Caddy   : mémoire = 1/32 de la machine (256 Mio à 1 Gio), processeurs = la moitié (1 au moins).
+#   Caddy   : mémoire = 384 Mio + 3/8 de celle du serveur (3 Gio au plus), de quoi porter tous les
+#             téléphones que le serveur accepte (≈ 100 Ko chacun), processeurs = la moitié (1 au moins).
 # Le reste (sshd, déverrouillage du volume, cache disque, relais des appels) garde de la marge.
 ressources_machine() {
 	local kio n mem caddy
@@ -379,8 +380,8 @@ ressources_machine() {
 	fi
 	mem=$((kio / 1024 / 4))
 	mem=$((mem < 1024 ? 1024 : mem > 16384 ? 16384 : mem))
-	caddy=$((kio / 1024 / 32))
-	caddy=$((caddy < 256 ? 256 : caddy > 1024 ? 1024 : caddy))
+	caddy=$((384 + mem * 3 / 8))
+	caddy=$((caddy > 3072 ? 3072 : caddy))
 	SHH_SERVEUR_MEM=${mem}m
 	SHH_SERVEUR_GOMEM=$((mem * 9 / 10))MiB
 	SHH_SERVEUR_CPUS=$((n > 1 ? n - 1 : 1))

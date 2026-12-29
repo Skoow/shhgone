@@ -149,11 +149,20 @@ export async function suggerer(n: Net, debut: string, fenetre: Uint8Array): Prom
   return o.pseudos as string[];
 }
 
-/** Fiche et KeyPackage par la boîte de demandes (sans session, jeton de demande) ; null : boîte inconnue. */
-export async function cleParBoite(n: Net, boite: Uint8Array, jeton: Uint8Array): Promise<FicheKp | null> {
-  const x = await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton) } });
+/**
+ * Fiche et KeyPackage par la boîte de demandes (sans session, jeton de demande), sur invitation : le
+ * jeton du QR affiché, ou le nom ; null : boîte inconnue, QR qui n'est plus affiché, autre nom.
+ */
+export async function cleParBoite(n: Net, boite: Uint8Array, par: { qr: Uint8Array } | { pseudo: string }, jeton: Uint8Array): Promise<FicheKp | null> {
+  const invitation = "qr" in par ? { qr: b64(par.qr) } : par;
+  const x = await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton), ...invitation } });
   const f = fiche(x, true);
   return f && { ...f, kp: octets(x.o, "kp") };
+}
+
+/** QR affiché : son jeton remplace celui du précédent, pour dix minutes (sans session, preuve `s_boite`). */
+export async function poserQr(n: Net, boite: Uint8Array, sBoite: Uint8Array, jeton: Uint8Array): Promise<void> {
+  await appel(n, "POST", `requests/${b64(boite)}/qr`, { body: { s_boite: b64(sBoite), qr: b64(jeton) } });
 }
 
 /** Dépôt d'une demande scellée (sans session, jeton de demande). */

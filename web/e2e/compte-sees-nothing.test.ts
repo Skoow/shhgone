@@ -256,10 +256,10 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const C = await ouvrir(PSEUDO_C, ETIQ_PK_C);
     const D = await ouvrir(PSEUDO_D, ETIQ_PK_D);
     E = await ouvrir(PSEUDO_E, ETIQ_PK_E, "introuvable");
-    const qrD = D.coffre.valeur.qr!;
     expect(await C.x.suggerer(PSEUDO_D.slice(0, 5))).toEqual([PSEUDO_D]);
     expect(await C.x.chercher(PSEUDO_D)).not.toBeNull();
-    const ficheD = (await C.x.chercherQr(D.x.monQr()))!;
+    const ficheD = (await C.x.chercherQr(await D.x.afficherQr()))!;
+    const qrD = D.coffre.valeur.qr!;
     // Témoin du coffre : écritures du coffre privé de C (sa session) faites par la demande.
     etat.avantDemande = log.length;
     etat.sessionC = C.compte.session;
@@ -448,7 +448,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(sansSession.filter(({ r }) => r.headers.some(([k]) => k === "x-shh-session" || k === "cookie")).map(({ r, chemin }) => `${r.method} ${chemin}`)).toEqual([]);
     // Témoins : chaque route a servi ; la demande est partie scellée (16 Kio) ; les jetons, avec la session.
     const vues = new Set(sansSession.map(({ chemin }) => chemin.replace(/^\/api\/requests\/[^/]+/, "/api/requests/B")));
-    for (const c of ["/api/directory/window", "/api/directory/search", "/api/directory/suggest", "/api/requests/B/key", "/api/requests/B", "/api/requests/B/read", "/api/requests/B/ack"]) expect(vues, c).toContain(c);
+    for (const c of ["/api/directory/window", "/api/directory/search", "/api/directory/suggest", "/api/requests/B/qr", "/api/requests/B/key", "/api/requests/B", "/api/requests/B/read", "/api/requests/B/ack"]) expect(vues, c).toContain(c);
     expect(routes.some(({ r, chemin }) => /^\/api\/requests\/[^/]+$/.test(chemin) && r.body.length === 16_384)).toBe(true);
     expect(routes.some(({ r, chemin }) => chemin === "/api/directory/tokens" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
     // Repères des contacts (C, D, E : graine, clé d'appareil, QR, clé privée de demandes ; QR scanné, message, contacts, refus, blocages) fouillés avec jamaisRecus.

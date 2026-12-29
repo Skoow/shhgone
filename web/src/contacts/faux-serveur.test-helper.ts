@@ -38,6 +38,8 @@ export class FauxServeur {
   readonly corps: string[] = [];
   readonly comptes = new Map<string, string>();
   readonly annuaire = new Map<string, Fiche>();
+  /** Jeton du QR affiché, par boîte. */
+  qrs = new Map<string, string>();
   readonly depots = new Map<string, { n: number; blob: string; jour: number }[]>();
   readonly depenses = new Set<string>();
   /** Fenêtres de recherche : échéance (heure du serveur) et requêtes restantes. */
@@ -178,12 +180,13 @@ export class FauxServeur {
       if (!this.prendre(b.fenetre, "suggestions")) return non(403, "fenetre");
       return ok({ pseudos: [...this.annuaire.values()].filter((f) => f.niveau === "trouvable" && f.pseudo.toLowerCase().startsWith(b.debut as string)).map((f) => f.pseudo) });
     }
-    const m = /^requests\/([^/]+)(?:\/(key|read|ack))?$/.exec(route)!;
+    const m = /^requests\/([^/]+)(?:\/(key|qr|read|ack))?$/.exec(route)!;
     const boite = m[1]!;
     const f = [...this.annuaire.values()].find((x) => x.boite === boite);
     if (m[2] === "key") {
       if (!this.jeton(b.jeton)) return non(403, "jeton");
-      return ok(this.fiche(this.substitut !== null ? this.ficheDe(this.substitut) : f, true));
+      const invite = b.qr === undefined ? f?.niveau === "trouvable" && f.pseudo === b.pseudo : this.qrs.get(boite) === b.qr;
+      return ok(this.fiche(this.substitut !== null ? this.ficheDe(this.substitut) : invite ? f : undefined, true));
     }
     if (m[2] === undefined) {
       if (!this.jeton(/^PrivateToken token=(.+)$/.exec(h.Authorization ?? "")?.[1])) return non(403, "jeton");
@@ -194,6 +197,10 @@ export class FauxServeur {
     }
     const sBoite = unb64u(b.s_boite as string);
     if (b64u(new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16)) !== boite) return non(403, "preuve");
+    if (m[2] === "qr") {
+      this.qrs.set(boite, b.qr as string);
+      return ok({});
+    }
     const l = this.depots.get(boite)!;
     if (m[2] === "read") {
       const c = b.apres as { jour: number; n: number } | undefined;

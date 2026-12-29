@@ -268,11 +268,29 @@ pub fn suggerer(debut: &str, fenetre: &[u8; 16]) -> Requete {
     )
 }
 
+/// Ce qui donne le droit d'écrire à une boîte : le jeton de son QR affiché, ou le nom.
+pub enum Invitation<'a> {
+    Qr(&'a [u8; 32]),
+    Nom(&'a str),
+}
+
 /// Fiche et KeyPackage par la boîte de demandes (jeton de demande) ; [`lire_fiche`] avec
 /// KeyPackage.
-pub fn cle_par_boite(boite: &[u8; 16], jeton: &[u8]) -> Requete {
-    let corps = json!({ "jeton": b64u(jeton) });
+pub fn cle_par_boite(boite: &[u8; 16], par: &Invitation, jeton: &[u8]) -> Requete {
+    let mut corps = json!({ "jeton": b64u(jeton) });
+    match par {
+        Invitation::Qr(q) => corps["qr"] = b64u(*q).into(),
+        Invitation::Nom(nom) => corps["pseudo"] = (*nom).into(),
+    }
     let route = format!("requests/{}/key", b64u(boite));
+    requete(Methode::Post, route, false, Some(corps))
+}
+
+/// QR affiché : son jeton remplace celui du précédent, pour dix minutes, preuve `s_boite` ;
+/// [`lire_rien`].
+pub fn poser_qr(boite: &[u8; 16], s_boite: &[u8; 32], jeton: &[u8; 32]) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "qr": b64u(jeton) });
+    let route = format!("requests/{}/qr", b64u(boite));
     requete(Methode::Post, route, false, Some(corps))
 }
 

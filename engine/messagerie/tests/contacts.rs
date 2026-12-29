@@ -145,6 +145,7 @@ struct App {
     /// Fins des demandes de contact.
     demandees: BTreeMap<u64, Result<(), Erreur>>,
     trouves: BTreeMap<u64, Result<Option<Resultat>, Erreur>>,
+    qrs: BTreeMap<u64, Result<Zeroizing<String>, Erreur>>,
     suggestions: BTreeMap<u64, Result<Option<Vec<String>>, Erreur>>,
 }
 
@@ -225,6 +226,7 @@ impl App {
             boite_refusee: None,
             demandees: BTreeMap::new(),
             trouves: BTreeMap::new(),
+            qrs: BTreeMap::new(),
             suggestions: BTreeMap::new(),
         }
     }
@@ -553,6 +555,10 @@ impl App {
                 assert!(self.resultats.insert(demande, resultat).is_none());
                 return None;
             }
+            Action::Qr { demande, resultat } => {
+                assert!(self.qrs.insert(demande, resultat).is_none());
+                return None;
+            }
             Action::Trouve { demande, resultat } => {
                 assert!(self.trouves.insert(demande, resultat).is_none());
                 return None;
@@ -855,6 +861,21 @@ impl App {
         self.trouves
             .remove(&demande)
             .expect("recherche sans réponse")
+    }
+
+    fn afficher(&mut self, srv: &mut Serveur) -> Result<String, Erreur> {
+        self.demande += 1;
+        let demande = self.demande;
+        let actions = self.envoyer(Evenement::AfficherQr { demande });
+        self.derouler(srv, actions);
+        let r = self.qrs.remove(&demande).expect("QR sans réponse");
+        r.map(|x| x.to_string())
+    }
+
+    /// Scan du QR que `autre` affiche.
+    fn scanner(&mut self, srv: &mut Serveur, autre: &mut App) -> Result<Option<Resultat>, Erreur> {
+        let qr = autre.afficher(srv)?;
+        self.chercher_qr(srv, &qr)
     }
 
     fn chercher_qr(&mut self, srv: &mut Serveur, texte: &str) -> Result<Option<Resultat>, Erreur> {
@@ -1763,12 +1784,11 @@ fn jeton_refuse_la_reserve_est_jetee_de_nouveaux_jetons_sont_demandes() {
 fn jetons_verifies_par_la_cle_publique_jamais_rejoues_ni_reliables() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
-    let qr = b.m.mon_qr().unwrap();
+    let mut b = App::compte(&mut srv, "bob");
     for _ in 0..7 {
         srv.maintenant += 120_000;
         assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
-        assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+        assert!(a.scanner(&mut srv, &mut b).unwrap().is_some());
     }
     assert_eq!(srv.depenses.len(), 14);
     assert_eq!(srv.emis, [10, 18]);
@@ -1841,10 +1861,10 @@ fn qr_du_compte_et_fiche_du_qr_scanne() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
-    assert_eq!(b.m.mon_qr().err(), Some(Erreur::IdentiteAbsente));
+    assert_eq!(b.afficher(&mut srv), Err(Erreur::IdentiteAbsente));
     assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
-    let qr = b.m.mon_qr().unwrap();
+    let qr = b.afficher(&mut srv).unwrap();
     let q = lire_invitation_qr(&qr).unwrap();
     let c = &b.coffre();
     assert_eq!(q.ik, b.ik());
@@ -1881,10 +1901,10 @@ fn qr_du_compte_et_fiche_du_qr_scanne() {
 fn ik_rendue_par_le_serveur_autre_que_celle_du_qr_refusee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
+    let mut b = App::compte(&mut srv, "bob");
     App::compte(&mut srv, "eve");
     // Même boîte, autre `ik`.
-    let qr = b.m.mon_qr().unwrap();
+    let qr = b.afficher(&mut srv).unwrap();
     let q = lire_invitation_qr(&qr).unwrap();
     srv.fiches.get_mut("eve").unwrap().boite = q.boite;
     srv.substitut = Some("eve");
@@ -1906,8 +1926,8 @@ fn ik_rendue_par_le_serveur_autre_que_celle_du_qr_refusee() {
 fn jeton_de_demande_refuse_reserve_jetee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
-    let qr = b.m.mon_qr().unwrap();
+    let mut b = App::compte(&mut srv, "bob");
+    let qr = b.afficher(&mut srv).unwrap();
     assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
     assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
     // Le serveur change de clé de jetons : tout jeton déjà émis est refusé.
@@ -2033,8 +2053,8 @@ fn creation_sans_jeton_refusee() {
 fn reserve_remplie_d_avance_regarnie_apres_un_delai() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
-    let qr = b.m.mon_qr().unwrap();
+    let mut b = App::compte(&mut srv, "bob");
+    let qr = b.afficher(&mut srv).unwrap();
     assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 12], 2));
     // Recherche et QR : jetons de la réserve, aucune émission.
     a.alea = 1000;
@@ -2285,7 +2305,7 @@ fn sans_inscription_dans_cette_page_identite_absente() {
     assert_eq!(c.demander(&mut srv, &f, ""), Err(Erreur::IdentiteAbsente));
     assert_eq!(srv.journal.len(), n);
     assert_eq!(
-        App::neuve("x").m.mon_qr().err(),
+        App::neuve("x").afficher(&mut srv).err(),
         Some(Erreur::IdentiteAbsente)
     );
 }
@@ -2307,10 +2327,7 @@ fn demande_par_qr_preuve_jointe_keypackage_du_scan() {
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
     assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
-    let f = a
-        .chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-        .unwrap()
-        .unwrap();
+    let f = a.scanner(&mut srv, &mut b).unwrap().unwrap();
     let n = srv.journal.len();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
     assert_eq!(srv.journal[n..], ["lecture", "coffre", DEPOT]);
@@ -2327,7 +2344,7 @@ fn demande_par_qr_preuve_jointe_keypackage_du_scan() {
 fn jeton_refuse_a_la_creation_de_la_boite_reserve_jetee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
+    let mut b = App::compte(&mut srv, "bob");
     let f = a.fiche(&mut srv, "bob");
     a.boite_refusee = Some(5);
     let e = Erreur::Conversations(conversations::Erreur::Jeton);
@@ -2335,11 +2352,7 @@ fn jeton_refuse_a_la_creation_de_la_boite_reserve_jetee() {
     assert_eq!(depots(&srv, &b), 0);
     // Quatre jetons de demande restaient : ils ne sont plus présentés, un lot neuf est émis.
     let emis = srv.emis;
-    assert!(
-        a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-            .unwrap()
-            .is_some()
-    );
+    assert!(a.scanner(&mut srv, &mut b).unwrap().is_some());
     assert_eq!(srv.emis, [emis[0] + 1, emis[1] + 6]);
     // Autre refus (limite du serveur des boîtes épuisée) : la réserve reste.
     let mut c = App::compte(&mut srv, "chloe");
@@ -2348,11 +2361,7 @@ fn jeton_refuse_a_la_creation_de_la_boite_reserve_jetee() {
     let e = Erreur::Conversations(conversations::Erreur::Refuse);
     assert_eq!(c.demander(&mut srv, &g, ""), Err(e));
     let emis = srv.emis;
-    assert!(
-        c.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-            .unwrap()
-            .is_some()
-    );
+    assert!(c.scanner(&mut srv, &mut b).unwrap().is_some());
     assert_eq!(srv.emis, emis);
 }
 
@@ -2535,12 +2544,8 @@ fn jeton_retire_de_la_reserve_gardee_avant_d_etre_presente() {
     let presentations = srv.corps.iter().filter(|c| contient(c, coupe.as_bytes()));
     assert_eq!(presentations.count(), 1);
     // Demande : pareil, pour le KeyPackage d'un QR.
-    let b = App::compte(&mut srv, "bob");
-    assert!(
-        a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-            .unwrap()
-            .is_some()
-    );
+    let mut b = App::compte(&mut srv, "bob");
+    assert!(a.scanner(&mut srv, &mut b).unwrap().is_some());
     let pris = presente(&srv);
     assert!(avant[1].contains(&pris) && !gardes(&a)[1].contains(&pris));
 }
@@ -2572,8 +2577,7 @@ fn reserve_qui_ne_s_ecrit_pas_jeton_jamais_presente() {
 fn jetons_d_un_jour_passe_jetes() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
-    let qr = b.m.mon_qr().unwrap();
+    let mut b = App::compte(&mut srv, "bob");
     let jour = |a: &App| {
         let v: Value = serde_json::from_slice(a.jetons.as_ref().unwrap()).unwrap();
         v["jour"].as_u64().unwrap() as u32
@@ -2594,7 +2598,7 @@ fn jetons_d_un_jour_passe_jetes() {
     srv.maintenant += JOUR_MS;
     assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
     assert_eq!(srv.emis, [6, 18]);
-    assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+    assert!(a.scanner(&mut srv, &mut b).unwrap().is_some());
     assert_eq!(
         (srv.emis, tailles(&a), jour(&a)),
         ([8, 24], [2, 5], JOUR + 2)
@@ -3291,14 +3295,14 @@ fn empreinte_gardee_a_la_decision_une_copie_du_depot_relevee_apres_un_rechargeme
 }
 
 #[test]
-fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_preuve_sans_valeur() {
+fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_n_ouvre_rien() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::neuve("bob");
     assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let mut c = App::compte(&mut srv, "chloe");
     assert_eq!(a.chercher(&mut srv, "bob").map(|r| r.is_none()), Ok(true));
-    let qr = b.m.mon_qr().unwrap();
+    let qr = b.afficher(&mut srv).unwrap();
     let secret = b.coffre().premiere.qr.clone();
     let f = a.chercher_qr(&mut srv, &qr).unwrap().unwrap();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
@@ -3306,28 +3310,17 @@ fn qr_scanne_preuve_valide_contact_verifie_secret_remplace_le_meme_qr_ensuite_pr
     assert_eq!((l[0].qr, l[0].pseudo.as_deref()), (true, Some("alice")));
     // Remplacé dès qu'il a servi, avant toute décision.
     assert_ne!(b.coffre().premiere.qr, secret);
-    assert_ne!(b.m.mon_qr().unwrap(), qr);
+    assert_ne!(b.afficher(&mut srv).unwrap(), qr);
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     assert!(b.contacts()[0].2);
     assert!(b.coffre().premiere.scannes.is_empty());
-    assert_ne!(b.m.mon_qr().unwrap(), qr);
-    // Le même QR ensuite : preuve sans valeur.
-    let f = c.chercher_qr(&mut srv, &qr).unwrap().unwrap();
-    assert_eq!(c.demander(&mut srv, &f, ""), Ok(()));
-    let l = b.relever(&mut srv).unwrap();
-    assert_eq!((l[0].qr, l[0].pseudo.as_deref()), (false, Some("chloe")));
-    let neuf = b.coffre().premiere.qr.clone();
-    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
-    assert_eq!(
-        (b.contacts()[1].1.as_str(), b.contacts()[1].2),
-        ("chloe", false)
-    );
-    assert_eq!(b.coffre().premiere.qr, neuf);
+    assert_ne!(b.afficher(&mut srv).unwrap(), qr);
+    assert!(c.chercher_qr(&mut srv, &qr).unwrap().is_none());
     parler(&mut srv, &mut a, &mut b);
 }
 
 /// Un QR ne sert qu'une fois : deux scans du même, un seul est « vérifié » ; refusé, il a changé
-/// quand même ; le suivant scanne le neuf. Tout tient après une relance, et sur un autre appareil.
+/// quand même. La photo d'un ancien, ou de celui affiché il y a dix minutes, n'ouvre rien.
 #[test]
 fn qr_change_a_chaque_usage_meme_refuse() {
     let mut srv = Serveur::nouveau();
@@ -3335,37 +3328,53 @@ fn qr_change_a_chaque_usage_meme_refuse() {
     let mut c = App::compte(&mut srv, "chloe");
     let mut d = App::compte(&mut srv, "diane");
     let mut b = App::compte(&mut srv, "bob");
-    let qr = b.m.mon_qr().unwrap();
+    let qr = b.afficher(&mut srv).unwrap();
     for x in [&mut a, &mut c] {
         let f = x.chercher_qr(&mut srv, &qr).unwrap().unwrap();
         assert_eq!(x.demander(&mut srv, &f, ""), Ok(()));
     }
     let par_qr = |l: &[DemandeRecue]| l.iter().map(|x| x.qr).collect::<Vec<_>>();
+    let secret = |b: &App| b.coffre().premiere.qr;
+    let avant = secret(&b);
     assert_eq!(par_qr(&b.relever(&mut srv).unwrap()), [true, false]);
-    let neuf = b.m.mon_qr().unwrap();
-    assert_ne!(neuf, qr);
-    // Relancée : la preuve jugée reste, le QR ne change plus tout seul.
+    let apres = secret(&b);
+    assert_ne!(apres, avant);
+    // Relancée : la preuve jugée reste, le secret ne change plus tout seul.
     let mut b = b.rouvrir();
     assert_eq!(b.trouvable(&mut srv), Ok(()));
     let l = b.relever(&mut srv).unwrap();
-    assert_eq!(
-        (par_qr(&l), b.m.mon_qr().unwrap()),
-        (vec![true, false], neuf.clone())
-    );
+    assert_eq!((par_qr(&l), secret(&b)), (vec![true, false], apres));
     assert_eq!(b.trancher(&mut srv, 'r', l[0].n), Ok(()));
     assert!(b.coffre().premiere.scannes.is_empty());
 
+    let neuf = b.afficher(&mut srv).unwrap();
+    assert!(d.chercher_qr(&mut srv, &qr).unwrap().is_none(), "ancien");
+    let t = srv.maintenant;
+    srv.maintenant = t + 600_000;
+    assert!(d.chercher_qr(&mut srv, &neuf).unwrap().is_none(), "vieux");
+    srv.maintenant = t + 599_999;
     let f = d.chercher_qr(&mut srv, &neuf).unwrap().unwrap();
     assert_eq!(d.demander(&mut srv, &f, ""), Ok(()));
     let l = b.relever(&mut srv).unwrap();
     assert_eq!(par_qr(&l), [false, true]);
-    assert_ne!(b.m.mon_qr().unwrap(), neuf);
     assert_eq!(b.accepter(&mut srv, &l[1]), Ok(()));
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     let verifies: Vec<_> = b.contacts().iter().map(|x| (x.1.clone(), x.2)).collect();
     assert!(
         verifies.contains(&("diane".into(), true)) && verifies.contains(&("chloe".into(), false))
     );
+}
+
+/// QR pas posé chez le serveur (réseau, panne), ou deux demandés à la fois : rien à afficher.
+#[test]
+fn qr_pas_affiche() {
+    let mut srv = Serveur::nouveau();
+    let mut b = App::compte(&mut srv, "bob");
+    srv.coupee = Some(QR);
+    assert_eq!(b.afficher(&mut srv), Err(Erreur::Reseau));
+    srv.coupee = None;
+    b.envoyer(Evenement::AfficherQr { demande: 900 });
+    assert_eq!(b.afficher(&mut srv), Err(Erreur::EnCours));
 }
 
 /// Coffre injoignable au moment de changer le QR : la relève échoue, rien n'est montré comme
@@ -3375,7 +3384,7 @@ fn qr_pas_remplace_releve_refaite() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
-    let qr = b.m.mon_qr().unwrap();
+    let qr = b.afficher(&mut srv).unwrap();
     let f = a.chercher_qr(&mut srv, &qr).unwrap().unwrap();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
     // Un autre appareil change le coffre entre-temps : relu, écrit dessus.
@@ -3385,7 +3394,7 @@ fn qr_pas_remplace_releve_refaite() {
     // Un autre appareil a déjà changé ce QR : le sien reste.
     let f = App::compte(&mut srv, "chloe");
     let mut c = f;
-    let qr = b.m.mon_qr().unwrap();
+    let qr = b.afficher(&mut srv).unwrap();
     let f = c.chercher_qr(&mut srv, &qr).unwrap().unwrap();
     assert_eq!(c.demander(&mut srv, &f, ""), Ok(()));
     b.ailleurs_au = Some((1, |p| p.premiere.qr = Some(Zeroizing::new([9; 16]))));
@@ -3415,7 +3424,7 @@ fn contact_par_qr_nomme_par_son_entree_signee() {
         let mut a = App::compte(&mut srv, "alice");
         a.t = srv.maintenant;
         let c = App::compte(&mut srv, "chloe");
-        let f = a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap());
+        let f = a.scanner(&mut srv, &mut b);
         assert_eq!(a.demander(&mut srv, &f.unwrap().unwrap(), ""), Ok(()));
         let l = b.relever(&mut srv).unwrap();
         if autre || age > 0 {
@@ -3479,15 +3488,9 @@ fn renouvellement_apres_dix_decisions() {
     let lot0 = srv.fiches["bob"].kps.clone();
     // Fiches avec KeyPackage (QR) servies sur le lot 0, demandes envoyées plus tard.
     let mut c = App::compte(&mut srv, "carole");
-    let fc = c
-        .chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-        .unwrap()
-        .unwrap();
+    let fc = c.scanner(&mut srv, &mut b).unwrap().unwrap();
     let mut e = App::compte(&mut srv, "emile");
-    let fe = e
-        .chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-        .unwrap()
-        .unwrap();
+    let fe = e.scanner(&mut srv, &mut b).unwrap().unwrap();
     let publies = srv.publies();
     dix_decisions(&mut srv, &mut b, 'u');
     let lot1 = srv.fiches["bob"].kps.clone();
@@ -3626,7 +3629,7 @@ fn compte_neuf_premiere_ecriture_du_coffre_au_numero_1_sans_lecture() {
 fn coffre_lu_a_la_premiere_inscription_seulement() {
     let mut srv = Serveur::nouveau();
     let mut a = App::neuve("alice");
-    assert!(a.m.prive().is_none() && a.m.mon_qr() == Err(Erreur::IdentiteAbsente));
+    assert!(a.m.prive().is_none() && a.afficher(&mut srv) == Err(Erreur::IdentiteAbsente));
     assert_eq!(a.trouvable(&mut srv), Ok(()));
     assert_eq!(a.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
     let lectures = |srv: &Serveur| srv.journal.iter().filter(|x| *x == "lecture").count();

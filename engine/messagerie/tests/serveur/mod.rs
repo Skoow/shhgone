@@ -29,6 +29,7 @@ pub const FENETRE: &str = "POST directory/window";
 pub const RECHERCHE: &str = "POST directory/search";
 pub const SUGGESTION: &str = "POST directory/suggest";
 pub const KP: &str = "POST requests/B/key";
+pub const QR: &str = "POST requests/B/qr";
 pub const LIRE: &str = "POST requests/B/read";
 pub const ACCUSE: &str = "POST requests/B/ack";
 pub const DEPOT: &str = "POST requests/B";
@@ -123,6 +124,8 @@ pub struct Serveur {
     pub sessions: BTreeSet<String>,
     /// Serveur menteur : la clé par boîte rend la fiche de ce compte.
     pub substitut: Option<&'static str>,
+    /// Jeton du QR affiché, par boîte, et sa fin.
+    pub qrs: BTreeMap<[u8; 16], (Vec<u8>, u64)>,
     /// Demandes déposées, par boîte : demande scellée, jour du dépôt.
     pub depots: BTreeMap<[u8; 16], Vec<Depot>>,
     /// Numéro du prochain dépôt.
@@ -147,6 +150,7 @@ impl Serveur {
         Self {
             cle: SigningKey::from_bytes(&[7; 32]),
             fiches: BTreeMap::new(),
+            qrs: BTreeMap::new(),
             journal: Vec::new(),
             corps: Vec::new(),
             maintenant: u64::from(JOUR) * JOUR_MS + 1000,
@@ -188,6 +192,7 @@ impl Serveur {
         let nom = nom.replacen("Post", "POST", 1).replacen("Get", "GET", 1);
         let court = match r.route.strip_prefix("requests/") {
             Some(x) if x.ends_with("/key") => KP.to_owned(),
+            Some(x) if x.ends_with("/qr") => QR.to_owned(),
             Some(x) if x.ends_with("/read") => LIRE.to_owned(),
             Some(x) if x.ends_with("/ack") => ACCUSE.to_owned(),
             Some(_) => DEPOT.to_owned(),
@@ -390,11 +395,21 @@ impl Serveur {
                     return Some(rendre(403, json!({ "error": "jeton" })));
                 }
                 let boite = unb64u(&route[9..route.len() - 4]).unwrap();
+                let invite = |p: &String, f: &Fiche| match j.get("qr") {
+                    None => {
+                        let nom = j["pseudo"].as_str().unwrap().to_lowercase();
+                        f.niveau == "trouvable" && nom == p.to_lowercase()
+                    }
+                    Some(_) => {
+                        let q = self.qrs.get(&f.boite);
+                        q.is_some_and(|q| q.0 == oct("qr") && maintenant < q.1)
+                    }
+                };
                 let pseudo = match self.substitut {
                     Some(p) => Some(p.to_owned()),
                     None => {
                         let mut l = self.fiches.iter();
-                        l.find(|(_, f)| f.boite[..] == boite[..])
+                        l.find(|(p, f)| f.boite[..] == boite[..] && invite(p, f))
                             .map(|(p, _)| p.clone())
                     }
                 };
@@ -411,6 +426,14 @@ impl Serveur {
                         v
                     }
                 }
+            }
+            (Methode::Post, route) if route.starts_with("requests/") && route.ends_with("/qr") => {
+                assert!(!r.session);
+                let boite = unb64u(&route[9..route.len() - 3]).unwrap();
+                let boite: [u8; 16] = boite.try_into().unwrap();
+                assert_eq!(boite_demandes(&oct("s_boite").try_into().unwrap()), boite);
+                self.qrs.insert(boite, (oct("qr"), maintenant + 600_000));
+                json!({})
             }
             (Methode::Post, route)
                 if route.starts_with("requests/") && route.ends_with("/read") =>

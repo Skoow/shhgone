@@ -202,6 +202,8 @@ export type MoteurContacts = {
   lireEntreeSignee(octets: Uint8Array, cleServeur: Uint8Array): EntreeSignee;
   /** Preuve QR (32 octets) de l'expéditeur `ik` ; `secret` : 16 octets du QR scanné. */
   preuveQr(secret: Uint8Array, ik: Uint8Array): Uint8Array;
+  /** Jeton d'un QR affiché, tiré de son secret : le serveur ne connaît que lui. */
+  jetonQr(secret: Uint8Array): Uint8Array;
   /** Vrai si `preuve` est la preuve QR de `ik` pour notre `secret` (temps constant). */
   verifierPreuveQr(secret: Uint8Array, ik: Uint8Array, preuve: Uint8Array): boolean;
   /** Boîte de demandes (16 octets) de `s_boite` (32 octets, SECRET). */
@@ -250,6 +252,7 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     ouvrirDemande: (e, b, bo) => (octets(e), octets(b), octets(bo), a(() => wasm.ouvrirDemande(e, b, bo))),
     verifierDemande: (d, k, j) => (demande(d), octets(k), nombre(j), a(() => wasm.verifierDemande(d, k, j))),
     lireEntreeSignee: (o, k) => (octets(o), octets(k), a(() => wasm.lireEntreeSignee(o, k))),
+    jetonQr: (s) => (octets(s), a(() => wasm.jetonQr(s))),
     preuveQr: (s, ik) => (octets(s), octets(ik), a(() => wasm.preuveQr(s, ik))),
     verifierPreuveQr: (s, ik, p) => (octets(s), octets(ik), octets(p), a(() => wasm.verifierPreuveQr(s, ik, p))),
     boiteDemandes: (s) => (octets(s), a(() => wasm.boiteDemandes(s))),

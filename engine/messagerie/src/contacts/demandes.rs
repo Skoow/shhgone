@@ -11,9 +11,9 @@ use crate::coffres::{ErreurEcriture, IdIdentite};
 use crate::conversations::{self, Cx, Sortante};
 use crate::regles::{Decision, Ik, Regles, decider};
 use shhdrop_salon::{
-    Conversation, EntreeSignee, IdentiteCompte, boite_demandes, key_package_compte,
-    key_package_compte_ordinaire, nouvel_id, rejoindre_conversation, verifier_demande,
-    verifier_preuve_qr,
+    CleIdentite, Conversation, EntreeSignee, IdentiteCompte, boite_demandes, invitation_qr,
+    jeton_qr, key_package_compte, key_package_compte_ordinaire, nouvel_id, rejoindre_conversation,
+    verifier_demande, verifier_preuve_qr,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -114,6 +114,14 @@ struct Releve {
     etape: Lecture,
 }
 
+/// QR neuf : écrit au coffre, puis son jeton posé chez le serveur.
+struct Affichage {
+    demande: u64,
+    neuf: Zeroizing<[u8; 16]>,
+    /// Écriture attendue, puis requête.
+    attend: Result<u64, u64>,
+}
+
 #[derive(Default)]
 pub(super) struct Etat {
     attente: BTreeMap<u64, EnAttente>,
@@ -124,6 +132,7 @@ pub(super) struct Etat {
     vues: BTreeSet<[u8; 32]>,
     releve: Option<Releve>,
     decision: Option<EnDecision>,
+    affichage: Option<Affichage>,
     file: VecDeque<(Option<u64>, u64, Choix)>,
 }
 
@@ -153,6 +162,84 @@ fn boite(
 }
 
 impl Identite {
+    // ------------------------------------------------------------ QR affiché
+
+    pub(super) fn afficher_qr(&mut self, commun: &mut Commun, demande: u64, out: &mut Vec<Action>) {
+        let neuf = match () {
+            () if self.ferme => Err(Erreur::Ferme),
+            () if self.demandes.affichage.is_some() => Err(Erreur::EnCours),
+            () => boite(commun, self.soi)
+                .and_then(|_| nouvel_id().map(Zeroizing::new).map_err(Erreur::Moteur)),
+        };
+        let neuf = match neuf {
+            Ok(x) => x,
+            Err(e) => {
+                let resultat = Err(e);
+                return out.push(Action::Qr { demande, resultat });
+            }
+        };
+        let n = commun.ecrire(self.soi, Ecriture::Qr(neuf.clone()), out);
+        self.demandes.affichage = Some(Affichage {
+            demande,
+            neuf,
+            attend: Ok(n),
+        });
+    }
+
+    /// Fin de l'écriture `n` : son jeton part au serveur.
+    pub(super) fn qr_ecrit(
+        &mut self,
+        commun: &mut Commun,
+        n: u64,
+        r: &Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let Some(x) = (self.demandes.affichage.as_mut()).filter(|x| x.attend == Ok(n)) else {
+            return false;
+        };
+        match r.clone().and_then(|()| boite(commun, self.soi)) {
+            Ok((s, boite)) => {
+                let quoi = annuaire::poser_qr(&boite, &s, &jeton_qr(&x.neuf));
+                x.attend = Err(commun.demander(quoi, out));
+            }
+            Err(e) => self.finir_qr(Err(e), out),
+        }
+        true
+    }
+
+    pub(super) fn qr_pose(
+        &mut self,
+        commun: &Commun,
+        requete: u64,
+        r: Option<&Recue>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let Some(x) = (self.demandes.affichage.as_ref()).filter(|x| x.attend == Err(requete))
+        else {
+            return false;
+        };
+        let recu = match r {
+            None => Err(Erreur::Reseau),
+            Some(r) => annuaire::lire_rien(&r.http()).map_err(Erreur::Annuaire),
+        };
+        let texte = recu.and_then(|()| {
+            let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
+            let g = j.identite.as_ref().ok_or(Erreur::IdentiteAbsente)?;
+            let (_, boite) = boite(commun, self.soi)?;
+            let cle = CleIdentite::depuis_graine(g);
+            Ok(Zeroizing::new(invitation_qr(&cle, &boite, &x.neuf)))
+        });
+        self.finir_qr(texte, out);
+        true
+    }
+
+    fn finir_qr(&mut self, resultat: Result<Zeroizing<String>, Erreur>, out: &mut Vec<Action>) {
+        if let Some(x) = self.demandes.affichage.take() {
+            let demande = x.demande;
+            out.push(Action::Qr { demande, resultat });
+        }
+    }
+
     // ------------------------------------------------------------ relève
 
     pub(super) fn relever(&mut self, commun: &mut Commun, demande: u64, out: &mut Vec<Action>) {
@@ -800,6 +887,7 @@ impl Identite {
 
     /// « Se déconnecter » : relève et décisions refusées, demandes en attente lâchées.
     pub(super) fn fermer_demandes(&mut self, out: &mut Vec<Action>) {
+        self.finir_qr(Err(Erreur::Ferme), out);
         let d = std::mem::take(&mut self.demandes);
         if let Some(x) = d.releve {
             out.push(Action::Relevees {

@@ -619,7 +619,7 @@ func TestCleDemandesTropVieilleAbsente(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		q, err := b.a.CleParBoite(Boite(e.SBoite), b.jetonsDe(t, moi, Demande, 1)[0])
+		q, err := b.parQR(Boite(e.SBoite), b.jetonsDe(t, moi, Demande, 1)[0])
 		if err != nil {
 			t.Fatal(err)
 		}
