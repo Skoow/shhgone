@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-201.
+Numéros : D42-123 à D42-205.
 
 ## 1. Aspect
 
@@ -283,7 +283,7 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   mode de déplacement (marche, course, vélo, voiture, donné par le téléphone ; train, tram, métro déduits, approximatifs).
   Le trajet est gardé chiffré sur les téléphones, jamais lisible par le serveur, effacé après 72 h, sauf enregistrement
   volontaire (à remettre à la police).
-- La carte montre l'emplacement des caméras connues publiquement le long du trajet, avec l'heure de passage. Jamais
+- (Retiré le 29 décembre 2026, D42-203 : les rues et les numéros à la place.) La carte montre l'emplacement des caméras connues publiquement le long du trajet, avec l'heure de passage. Jamais
   d'images : elles ne sont pas publiques, seule la police les obtient.
 - Relecture : le chemin entier reste visible en transparence ; la lecture rejoue le trajet en avance rapide depuis le
   départ, le point bleu suit le chemin et le trait plein se redessine derrière lui, pour voir le sens, les arrêts (durée
@@ -956,3 +956,28 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     jusqu'à « Je vais bien » ; téléphone éteint : la dernière position connue. Proposé par le propriétaire.
   - **Bouclier** : sur la photo partout, appels compris ; touché dans la fiche, il dit « Confirmé ».
   - **Nettoyer** une discussion : aussi depuis la liste, par appui long ou en glissant.
+- **D42-203, deuxième série de retouches du propriétaire (29 décembre 2026)**, visibles dans la maquette `lagon` :
+  - **Trajet : plus de caméras.** Vérifié : aucune liste nationale, quelques villes seulement, souvent anciennes, et des relevés de
+    bénévoles incomplets. À la place, le panneau dit la rue et le numéro, qui changent en avançant. Ils sont lus sur la carte déjà
+    téléchargée, jamais demandés à Apple, à Google ni à notre serveur : une demande d'adresse leur dirait où est la personne.
+    Le numéro est approximatif. Sous terre ou en train : pas de rue.
+  - **Captures, la phrase suit ce qui est capturé** : message, photo, vidéo, document (capturer) ou vocal (enregistrer), protégé ou à
+    vue unique. Moteur : `Nature`, champ `g` du message « capture ».
+  - **Bouclier** : « Identité vérifiée » quand on le touche ; en appel, en bas à droite de la photo, comme partout.
+  - **Cacher** : ne demande jamais le code. Il faut l'avoir choisi avant, dans Réglages, Verrou de l'app. Pour revoir : le code dans
+    Rechercher, puis valider au clavier. Pour en sortir : balayage, « Ne plus cacher ».
+  - **Un geste, un seul endroit** : nettoyer et archiver dans le balayage seulement ; retirer un proche aussi, avec « Annuler ». Dans
+    les apps, VoiceOver et TalkBack doivent proposer ces actions sans le geste.
+  - **Envoi par lien** retiré de l'app. **Demande de contact** : « Ton message pour Zoé » au-dessus du champ.
+  - **Mouvement** : mes messages partent vers la droite, ceux de l'autre vers la gauche, à l'arrivée comme à l'effacement. La bulle à
+    trois points grandit jusqu'au message.
+  - **Traduction** : sur le téléphone, avec les modèles de Firefox (Mozilla, MPL-2.0, environ 30 Mo par sens et par langue, passage par
+    l'anglais) : 57 langues au 29 décembre 2026. Pas ML Kit de Google, qui lui envoie les langues choisies et des mesures d'usage.
+    Appui long sur la pastille : choisir la langue du message et celle de la traduction. À faire avant de coder : revue de la
+    bibliothèque, essai sur de vrais téléphones, modèles servis par notre serveur (qui verra donc qu'un téléphone inconnu prend telle
+    langue).
+- **D42-204, captures répétées** (décision du propriétaire, 29 décembre 2026) : plusieurs captures pareilles à la suite font une seule
+  ligne, avec « ×2 », « ×3 »… Codé dans le moteur (`Corps::Capture { quoi, fois }`), gardé après une relance.
+- **D42-205, site** : ni « La ville », ni la conversation géante. Page complète proposée dans `maquettes/service/l-points/` : une seule
+  nuée de points, ceux des photos de l'app, qui devient tour à tour messages, nom de compte, anneau, serveur, bouclier et téléphone vidé.
+  À valider par le propriétaire.

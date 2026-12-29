@@ -27,7 +27,7 @@ repasser pour chaque nouvelle fonction).
 `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-198). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
-**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; trois pistes à choisir dans `docs/conception/maquettes/service/k-pistes/`. Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
+**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; page complète à valider dans `docs/conception/maquettes/service/l-points/` (D42-205). Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
 a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni e-mail ; 2. ce que le serveur voit et ne voit pas ;
 3. effacement et « Tout effacer » ; 4. message protégé et photo « Prise à l'instant » ; 5. code ouvert, questions, fin. Mesuré :
 384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
@@ -43,7 +43,7 @@ a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni 
 3. Coder ce qui était prêt : étape 8 des identités (écrans ; étapes 1 à 7 faites), restes du moteur des discussions (§4, point 1), quota de 5 Go par jetons
    anonymes (à concevoir). Attestation de l'app (D42-155) : côté serveur fait le 27 décembre, éteint ; reste les apps, puis les
    réglages de `deploy/` (dont la clé de Google en saisie masquée) au moment des essais.
-4. Le vrai site, une fois « La ville » allégée. À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
+4. Le vrai site, une fois `l-points` validée (« La ville » est écartée). À revoir alors : elle dit que le serveur voit « que tes identités vont ensemble », ce qui
    sera faux ; extraits de code copiés à la main ; rien de publié avant que l'app sache le faire (§1).
 5. Mises à jour des dépendances une fois passés leurs 7 jours (dates dans `docs/suivi/2026-12-25-tri-dependabot.md`).
 
@@ -128,7 +128,7 @@ développement seulement : regarder avant d'effacer.
    écrans et les groupes.
 10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
     (DEC §7, §12 ; MSG §9 bis, §10).
-11. Fonctions en plus : épingle 24 h, envoyer plus tard, par lien, nettoyer la discussion, « C'est bien toi ? »,
+11. Fonctions en plus : épingle 24 h, envoyer plus tard, nettoyer la discussion, « C'est bien toi ? »,
     traduction, lecture d'un vocal, voix, position et Famille, rendez-vous sûr, récupération par des proches
     (DEC §2 à §4, §8, §9 ; journal §5).
 12. Paiement, après la décision du §7 (MSG §12).

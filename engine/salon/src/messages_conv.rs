@@ -117,35 +117,72 @@ pub enum Coffre {
     },
 }
 
+/// Ce qui était à l'écran pendant la capture : la phrase montrée s'y accorde (D42-203).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nature {
+    Message,
+    Photo,
+    Video,
+    Document,
+    Vocal,
+}
+
+impl Nature {
+    const TOUTES: [Self; 5] = [
+        Nature::Message,
+        Nature::Photo,
+        Nature::Video,
+        Nature::Document,
+        Nature::Vocal,
+    ];
+
+    pub const fn nom(self) -> &'static str {
+        match self {
+            Nature::Message => "message",
+            Nature::Photo => "photo",
+            Nature::Video => "video",
+            Nature::Document => "document",
+            Nature::Vocal => "vocal",
+        }
+    }
+
+    fn depuis(nom: &str) -> Option<Self> {
+        Self::TOUTES.into_iter().find(|n| n.nom() == nom)
+    }
+}
+
 /// Capture d'écran faite par l'autre (D42-169, D42-201). `reussie` : le contenu n'était pas
 /// protégé, ou l'app n'en est pas sûre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capture {
     Ordinaire,
-    /// Message protégé à l'écran.
+    /// Contenu protégé à l'écran.
     Protege {
+        nature: Nature,
         reussie: bool,
     },
-    /// Message à vue unique à l'écran.
+    /// Contenu à vue unique à l'écran.
     Unique {
+        nature: Nature,
         reussie: bool,
     },
 }
 
 impl Capture {
-    /// Sorte et issue, dans le message et sur l'appareil ; `None` : ordinaire.
-    pub const fn sensible(self) -> Option<(&'static str, bool)> {
+    /// Sorte, nature et issue, dans le message et sur l'appareil ; `None` : ordinaire.
+    pub const fn sensible(self) -> Option<(&'static str, Nature, bool)> {
         match self {
             Capture::Ordinaire => None,
-            Capture::Protege { reussie } => Some(("protege", reussie)),
-            Capture::Unique { reussie } => Some(("unique", reussie)),
+            Capture::Protege { nature, reussie } => Some(("protege", nature, reussie)),
+            Capture::Unique { nature, reussie } => Some(("unique", nature, reussie)),
         }
     }
 
-    pub fn depuis(sorte: &str, reussie: bool) -> Option<Self> {
+    pub fn depuis(sorte: &str, nature: &str, reussie: bool) -> Option<Self> {
+        let nature = Nature::depuis(nature)?;
         match sorte {
-            "protege" => Some(Capture::Protege { reussie }),
-            "unique" => Some(Capture::Unique { reussie }),
+            "protege" => Some(Capture::Protege { nature, reussie }),
+            "unique" => Some(Capture::Unique { nature, reussie }),
             _ => None,
         }
     }
@@ -384,8 +421,9 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
         }
         MessageConv::Capture(c) => {
             k(w, "capture")?;
-            if let Some((sorte, reussie)) = c.sensible() {
-                write!(w, ",\"q\":\"{sorte}\",\"r\":{reussie}")?;
+            if let Some((sorte, nature, reussie)) = c.sensible() {
+                let nature = nature.nom();
+                write!(w, ",\"q\":\"{sorte}\",\"g\":\"{nature}\",\"r\":{reussie}")?;
             }
         }
         MessageConv::Fin => k(w, "fin")?,
@@ -531,7 +569,8 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         "vu_discret" => MessageConv::VuDiscret { ids: liste_ids(o)? },
         "capture" => MessageConv::Capture(match o.contains_key("q") {
             false => Capture::Ordinaire,
-            true => Capture::depuis(&texte(o, "q")?, booleen(o, "r")?).map_or_else(invalide, Ok)?,
+            true => Capture::depuis(&texte(o, "q")?, &texte(o, "g")?, booleen(o, "r")?)
+                .map_or_else(invalide, Ok)?,
         }),
         "fin" => MessageConv::Fin,
         "preuve_demande" => MessageConv::PreuveDemande {

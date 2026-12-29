@@ -14,8 +14,8 @@ use shhdrop_messagerie::protocole::Id;
 use shhdrop_messagerie::{Ik, Secret};
 use shhdrop_salon::{
     Capture, Coffre, Contenu, Enveloppe, EnveloppeConv, Genre, Graine, Lecture, Message,
-    MessageConv, QuestionPosee, QuestionRecue, Regle, SortePiece, decoder, decoder_conv, encoder,
-    encoder_conv,
+    MessageConv, Nature, QuestionPosee, QuestionRecue, Regle, SortePiece, decoder, decoder_conv,
+    encoder, encoder_conv,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
@@ -1406,15 +1406,23 @@ fn capturer(m: &mut Monde, quoi: Capture) -> Result<Option<Id>, Refus> {
 #[test]
 fn capture_sensible_bloquee_ou_reussie() {
     let mut m = Monde::nouveau();
-    let bloquee = Capture::Protege { reussie: false };
-    let reussie = Capture::Protege { reussie: true };
-    let unique = Capture::Unique { reussie: false };
-    for quoi in [bloquee, bloquee, reussie, reussie, unique] {
+    let protege = |reussie| Capture::Protege {
+        nature: Nature::Message,
+        reussie,
+    };
+    let unique = |nature| Capture::Unique {
+        nature,
+        reussie: false,
+    };
+    let (bloquee, reussie) = (protege(false), protege(true));
+    let (photo, vocal) = (unique(Nature::Photo), unique(Nature::Vocal));
+    for quoi in [bloquee, bloquee, reussie, reussie, photo, vocal] {
         assert_eq!(capturer(&mut m, quoi), Ok(None));
     }
     m.relancer(A);
     let l = m.tels[A].m.fil(&ik(B)).map(|l| l.corps.clone());
-    let voulu = [bloquee, reussie, unique].map(Corps::Capture);
+    let voulu = [(bloquee, 2), (reussie, 2), (photo, 1), (vocal, 1)]
+        .map(|(quoi, fois)| Corps::Capture { quoi, fois });
     assert!(l.collect::<Vec<_>>() == voulu);
     assert_eq!(m.tels[A].suspects, 0, "le bouclier ne change pas");
 }
@@ -1428,14 +1436,19 @@ fn capture_dite_a_l_autre() {
     let capture = |m: &mut Monde| capturer(m, Capture::Ordinaire);
     let captures = |m: &Monde, i: usize| {
         let l = m.tels[i].m.fil(&ik(1 - i));
-        l.filter(|l| l.corps == Corps::Capture(Capture::Ordinaire))
-            .count()
+        l.filter_map(|l| match l.corps {
+            Corps::Capture { fois, .. } => Some(fois),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
     };
-    // De suite : une seule ligne.
+    // De suite : une seule ligne, qui compte (D42-204).
     for _ in 0..3 {
         assert_eq!(capture(&mut m), Ok(None));
     }
-    assert_eq!((captures(&m, A), captures(&m, B)), (1, 0));
+    assert_eq!((captures(&m, A), captures(&m, B)), (vec![3], vec![]));
+    m.relancer(A);
+    assert_eq!(captures(&m, A), [3], "le compte est gardé");
     assert_eq!(m.tels[A].m.liste()[0].non_lus, 0);
     let (id, partis) = {
         let l = m.tels[A].m.fil(&ik(B)).next_back().unwrap();
@@ -1450,7 +1463,7 @@ fn capture_dite_a_l_autre() {
 
     m.dire(A, "deux", UNE_HEURE);
     capture(&mut m).unwrap();
-    assert_eq!(captures(&m, A), 2);
+    assert_eq!(captures(&m, A), [3, 1]);
     let nettoyer = |pour_deux| {
         move |demande, ik| Evenement::Nettoyer {
             demande,
@@ -1459,9 +1472,9 @@ fn capture_dite_a_l_autre() {
         }
     };
     m.fin(B, nettoyer(true)).unwrap();
-    assert_eq!((m.textes(A).len(), captures(&m, A)), (2, 2));
+    assert_eq!((m.textes(A).len(), captures(&m, A)), (2, vec![3, 1]));
     m.fin(A, nettoyer(false)).unwrap();
-    assert_eq!(captures(&m, A), 0);
+    assert!(captures(&m, A).is_empty());
 }
 
 /// D42-168 : accusés coupés chez B, « Vu » ne se montre ni chez A ni chez B, dans les deux sens ;

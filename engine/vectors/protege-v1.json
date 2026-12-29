@@ -521,7 +521,7 @@
       },
       {
         "error": "message_invalide",
-        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"protege\"}",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"protege\",\"g\":\"message\"}",
         "label": "capture_sans_issue"
       },
       {
@@ -531,8 +531,18 @@
       },
       {
         "error": "message_invalide",
-        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"photo\",\"r\":true}",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"photo\",\"g\":\"photo\",\"r\":true}",
         "label": "capture_inconnue"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"unique\",\"r\":true}",
+        "label": "capture_sans_nature"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"unique\",\"g\":\"gif\",\"r\":true}",
+        "label": "capture_nature_inconnue"
       },
       {
         "error": "message_invalide",
@@ -627,12 +637,12 @@
         "secours": null
       },
       {
-        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"protege\",\"r\":false}",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"protege\",\"g\":\"message\",\"r\":false}",
         "label": "capture_protege_bloquee",
         "secours": null
       },
       {
-        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"unique\",\"r\":true}",
+        "json": "{\"v\":3,\"id\":\"Z7ppgFANnNlcL5mVHXlk6w\",\"t\":1798070400000,\"e\":3,\"k\":\"capture\",\"q\":\"unique\",\"g\":\"photo\",\"r\":true}",
         "label": "capture_unique_reussie",
         "secours": null
       },

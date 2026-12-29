@@ -1105,11 +1105,27 @@ impl Discussion {
                 }
             }
             MessageConv::Capture(quoi) => {
-                // Plusieurs de suite, pareilles : une seule ligne.
-                let corps = Corps::Capture(quoi);
-                let derniere = self.fil.lignes.values().next_back();
-                if derniere.is_none_or(|l| l.corps != corps) {
-                    self.arrivee(cx, e.id, e.heure_ms, corps, SEPT_JOURS);
+                // Plusieurs de suite, pareilles : une seule ligne, qui compte. Une même capture remise
+                // deux fois ne compte qu'une.
+                let vue = self.fil.par_id.contains_key(&e.id) || self.fil.passes.contains(&e.id);
+                let derniere = self.fil.lignes.last_key_value();
+                let suite = derniere.filter(
+                    |(_, l)| matches!(l.corps, Corps::Capture { quoi: q, .. } if q == quoi),
+                );
+                match suite.map(|(_, l)| l.id) {
+                    _ if vue => {}
+                    Some(id) => {
+                        if let Some(Corps::Capture { fois, .. }) =
+                            self.fil.changer(&id).map(|l| &mut l.corps)
+                        {
+                            *fois = fois.saturating_add(1);
+                        }
+                        self.fil.passe(e.id);
+                    }
+                    None => {
+                        let corps = Corps::Capture { quoi, fois: 1 };
+                        self.arrivee(cx, e.id, e.heure_ms, corps, SEPT_JOURS);
+                    }
                 }
             }
         }
@@ -1844,7 +1860,7 @@ impl Discussions {
                 | Corps::Enregistree { .. }
                 | Corps::PreuvePosee { .. }
                 | Corps::PreuveRecue { .. }
-                | Corps::Capture(_)
+                | Corps::Capture { .. }
                 | Corps::Vide => return false,
             };
             l.etat != Etat::NonVu && Zeroizing::new(cle_recherche(x)).contains(&mot)

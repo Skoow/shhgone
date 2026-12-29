@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Shhgone, la messagerie qui s'efface</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Onest;src:url(onest.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}
+:root{--encre:#0E1525;--gris:#4A5467;--bleu:#1553BD;--fond:#F6F8FD;--trait:#0e152516}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{font-family:Onest,sans-serif;color:var(--encre);background:var(--fond);line-height:1.45;font-size:18px}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid #7FB2FF;outline-offset:3px;border-radius:12px}
+h1,h2{font-weight:650;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
+h1{font-size:clamp(44px,5.6vw,84px)}h2{font-size:clamp(34px,4vw,60px)}
+p{text-wrap:pretty}
+.go{display:inline-flex;align-items:center;min-height:48px;background:var(--bleu);color:#fff;border-radius:24px;padding:0 24px;font-weight:600}
+header{position:fixed;z-index:5;top:16px;left:50%;translate:-50%;width:min(1180px,100% - 32px);display:flex;align-items:center;gap:30px;padding:8px 8px 8px 18px;border-radius:32px;background:#ffffffd9;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 6px 30px #0e152512;font-size:16px;font-weight:500;color:#0E1525}
+header>a:first-child{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:650;letter-spacing:-.02em;margin-right:auto}
+.logo{width:30px;height:30px}
+/* Les scènes : une seule nuée de points, fixe, qui change de forme quand on descend. */
+.scenes{position:relative;background:var(--f,#F6F8FD);color:var(--c,#0E1525)}
+.scenes canvas{position:sticky;top:0;display:block;width:100%;height:100vh;height:100svh}
+.textes{position:relative;margin-top:-100vh;margin-top:-100svh}
+.s{height:150vh;height:150svh}.s:last-child{height:100vh;height:100svh}
+.s>div{position:sticky;top:0;height:100vh;height:100svh;width:min(1180px,100% - 48px);margin:auto;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.s>div>*{max-width:530px}
+.s p{font-size:20px;margin-top:22px;opacity:.8}.s .go{margin-top:30px}
+.deuxc{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:28px;font-size:17px}.deuxc b{display:block;margin-bottom:8px}.deuxc span{display:block;opacity:.8;padding:5px 0}
+/* Le reste de la page */
+.bloc{width:min(1180px,100% - 48px);margin:auto;padding:130px 0 0}
+.bloc>p{color:var(--gris);font-size:20px;max-width:34em;margin-top:18px}
+.ecrans{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:56px}
+.ecrans figure{margin:0;border-radius:40px;padding:34px 30px 0;overflow:hidden;height:660px;display:flex;flex-direction:column}
+.ecrans figcaption{flex:none;min-height:172px}.ecrans b{display:block;font-size:25px;letter-spacing:-.02em;line-height:1.15;font-weight:620;margin-bottom:10px}.ecrans figcaption span{font-size:17px;opacity:.86}
+.ecrans img{width:100%;border-radius:38px 38px 0 0;border:7px solid #0b0f1a;border-bottom:0;display:block}
+.e1{background:#DDE6F7}.e2{background:#0F1D45;color:#fff}.e3{background:#D9EBDD}
+.prix{display:grid;grid-template-columns:1.5fr 1fr;gap:28px;margin-top:130px;padding:0}
+.prix>div{border-radius:40px;padding:48px 46px}.prix .g{background:var(--bleu);color:#fff}.prix .c{background:#fff}
+.prix h2{font-size:clamp(32px,3.4vw,50px)}.prix p{margin-top:16px;font-size:18px;opacity:.88}.prix .c b{font-size:32px;font-weight:650;letter-spacing:-.03em}
+.ouvert{display:grid;grid-template-columns:1fr 1fr;gap:70px;align-items:center}
+.ouvert ul{list-style:none;padding:0}.ouvert li{padding:22px 0;border-top:1px solid var(--trait)}.ouvert li b{display:block;font-weight:620;font-size:20px}.ouvert li span{color:var(--gris)}
+.ouvert p{color:var(--gris);font-size:20px;margin-top:18px}
+.quest{display:grid;grid-template-columns:.8fr 1.2fr;gap:70px}
+details{border-top:1px solid var(--trait)}details:last-child{border-bottom:1px solid var(--trait)}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px;align-items:center;min-height:72px;font-weight:600;font-size:20px}
+summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:12px;height:12px;border:solid var(--bleu);border-width:0 2.5px 2.5px 0;rotate:45deg;translate:0 -3px;transition:rotate .25s}
+[open]>summary::after{rotate:225deg;translate:0 3px}details p{color:var(--gris);padding:0 40px 26px 0}
+.fin{margin-top:140px;background:#0A1430;color:#fff;text-align:center;padding:130px 24px 40px;position:relative;overflow:hidden}
+.fin h2{font-size:clamp(44px,6.4vw,96px)}.fin .go{margin-top:36px;background:#fff;color:#0A1430}
+footer{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:center;margin-top:120px;font-size:16px;color:#B9C6E6}footer a{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:860px){
+ body{font-size:17px}header{padding-left:14px}header>a:not(:first-child,.go){display:none}header .go{min-height:44px;padding:0 20px}
+ .s>div{justify-content:flex-end;padding-bottom:44px}.s p{font-size:17.5px;margin-top:14px}.s .go{margin-top:20px}.deuxc{gap:16px;margin-top:16px;font-size:15.5px}.deuxc span{padding:3px 0}
+ .bloc{padding-top:90px}.ecrans,.ouvert,.quest,.prix{grid-template-columns:minmax(0,1fr);gap:20px}.ouvert,.quest{gap:36px}.ecrans figure{height:600px}.ecrans figcaption{min-height:0;margin-bottom:26px}.prix{margin-top:90px}.prix>div{padding:36px 30px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}summary::after{transition:none}}
+</style>
+<body>
+<header><a href="#haut"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#1553BD"/><g transform="translate(24 24) scale(.52)"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="6" fill="#fff"/></g></svg>Shhgone</a><a href="#app">L'app</a><a href="#code">Code ouvert</a><a href="#questions">Questions</a><a class="go" href="#fin">Bientôt</a></header>
+<main id="haut">
+<div class="scenes"><canvas aria-hidden="true"></canvas><div class="textes">
+ <section class="s"><div><h1>Dis-le. Puis ça disparaît.</h1><p>La messagerie chiffrée de bout en bout, sans numéro ni e-mail. Chaque message s'efface à l'heure que tu choisis.</p><a class="go" href="#fin">Bientôt sur iPhone et Android</a></div></section>
+ <section class="s"><div><h2>Un nom de compte. Rien d'autre.</h2><p>On ne te demande ni numéro, ni e-mail, ni carnet d'adresses. Tu donnes ton nom de compte à qui tu veux, et personne ne te retrouve par ton téléphone.</p></div></section>
+ <section class="s"><div><h2>L'anneau, c'est le temps qui reste.</h2><p>Il se vide autour de l'heure de chaque message. Quand il est vide, le message est effacé chez toi et chez l'autre.</p></div></section>
+ <section class="s"><div><h2>Notre serveur transporte. Il ne lit pas.</h2><div class="deuxc"><div><b>Ce qu'il voit</b><span>Un paquet chiffré</span><span>Sa taille</span><span>L'heure où il passe</span><span>La boîte où le déposer</span></div><div><b>Ce qu'il ne voit pas</b><span>Tes messages, tes appels</span><span>Tes photos, tes fichiers</span><span>Le nom de tes fichiers</span><span>Tes clés</span></div></div></div></section>
+ <section class="s"><div><h2>Tu sais à qui tu écris.</h2><p>Une fois ton contact vérifié, un bouclier bleu se pose sur sa photo. Si son téléphone change sans preuve, le bouclier devient rouge et tu es prévenu avant d'écrire.</p></div></section>
+ <section class="s"><div><h2>Un geste, et il ne reste rien.</h2><p>« Tout effacer » vide l'app d'un coup&nbsp;: discussions, contacts, clés. Pour le jour où ton téléphone tombe entre de mauvaises mains.</p></div></section>
+</div></div>
+<section class="bloc" id="app"><h2>Tout ce qu'il faut pour parler. Rien pour te suivre.</h2>
+ <div class="ecrans">
+  <figure class="e1"><figcaption><b>Une vraie messagerie</b><span>Messages, vocaux, photos, groupes, canaux, appels et vidéo.</span></figcaption><img src="ecran1.webp" alt="Une discussion dans l'app"></figure>
+  <figure class="e2"><figcaption><b>À voir une seule fois</b><span>Photo, vidéo, vocal ou document : ouvert une fois, puis effacé. Si l'autre tente une capture, tu le sais.</span></figcaption><img src="ecran2.webp" alt="Des messages à vue unique dans l'app"></figure>
+  <figure class="e3"><figcaption><b>Rentre tranquille</b><span>Tes proches choisis voient ton trajet. Tu ne réponds pas à l'heure prévue : ils reçoivent ta position.</span></figcaption><img src="ecran3.webp" alt="Le trajet d'un proche dans l'app"></figure>
+ </div></section>
+<section class="bloc prix"><div class="g"><h2>Tout ce qui te protège est gratuit.</h2><p>Chiffrement, effacement, vérification, appel à l'aide : pour tout le monde, sans publicité et sans revente de données.</p></div><div class="c"><b>3,50 € par mois</b><p>L'offre Confort, si tu veux nous soutenir et avoir plus de place et de thèmes. Jamais plus de sécurité que les autres.</p></div></section>
+<section class="bloc ouvert" id="code"><div><h2>Ne nous crois pas sur parole.</h2><p>Une promesse de confidentialité se vérifie. Le code est public : chacun peut le lire, le tester et nous dire ce qui ne va pas.</p></div><ul><li><b>Code ouvert, licence AGPL-3.0</b><span>L'app, le moteur de chiffrement et le serveur.</span></li><li><b>Un chiffrement reconnu</b><span>Le protocole MLS, avec une protection contre les futurs ordinateurs quantiques.</span></li><li><b>Aucun traceur</b><span>Ni ici, ni dans l'app. Aucune adresse IP enregistrée, sauf pendant une attaque, pour l'enquête.</span></li></ul></section>
+<section class="bloc quest" id="questions"><h2>Tes questions</h2><div>
+ <details open><summary>Est-ce que Shhgone peut lire mes messages ?</summary><p>Non. Ils sont chiffrés sur ton téléphone et déchiffrés sur celui de ton contact. Les clés ne passent jamais chez nous en clair.</p></details>
+ <details><summary>Et si l'autre prend une photo de son écran ?</summary><p>Aucune app ne peut l'empêcher. On bloque les captures des messages protégés et à vue unique quand le téléphone le permet, et on te prévient. Mais une photo prise avec un autre appareil reste possible.</p></details>
+ <details><summary>Comment me retrouver sans numéro ?</summary><p>Avec ton nom de compte, ton lien ou ton QR code. Tu décides à qui tu les donnes.</p></details>
+ <details><summary>Que se passe-t-il si je perds mon téléphone ?</summary><p>Tu récupères ton compte sur un nouveau téléphone avec ta clé de récupération ou l'aide de tes proches. Les messages protégés, eux, ne suivent pas.</p></details>
+ <details><summary>Pouvez-vous donner mes messages à quelqu'un ?</summary><p>Nous répondons aux demandes légales, avec ce que nous avons. Nous n'avons pas tes messages.</p></details>
+ <details><summary>C'est pour quand ?</summary><p>L'app est en cours de construction, sur iPhone et Android. La date sera annoncée ici.</p></details>
+</div></section>
+<section class="fin" id="fin"><h2>Shh… bientôt.</h2><span class="go">Bientôt sur iPhone et Android</span>
+<footer><a href="#code">Code source</a><a href="#haut">Confidentialité</a><a href="#haut">Conditions</a><a href="#haut">Mentions légales</a><a href="#haut">Contact</a></footer></section>
+</main>
+<script>
+const cv = document.querySelector("canvas"), c = cv.getContext("2d"), zone = document.querySelector(".scenes"), S = [...document.querySelectorAll(".s")], calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const BLEU = [29, 88, 198], GRIS = [93, 110, 140], CLAIR = [127, 178, 255], BLANC = [214, 226, 255], ROUGE = [217, 56, 80];
+// Fond et texte de chaque scène.
+const TONS = [[246, 248, 253], [246, 248, 253], [227, 233, 244], [10, 20, 48], [246, 248, 253], [246, 248, 253]];
+let germe = 7; const alea = () => (germe = (germe * 16807) % 2147483647) / 2147483647;
+// Une forme : on la dessine en noir sur un carré de 1000, puis on garde un point de grille par case remplie.
+const forme = (pas, dessine) => { const o = document.createElement("canvas"); o.width = o.height = 1000; const g = o.getContext("2d", { willReadFrequently: true }), teintes = []; dessine(g, (t) => { teintes.push(t); return `rgb(${teintes.length * 20},0,0)`; }); const d = g.getImageData(0, 0, 1000, 1000).data, l = [];
+  for (let y = pas / 2; y < 1000; y += pas) for (let x = pas / 2; x < 1000; x += pas) { const i = ((y | 0) * 1000 + (x | 0)) * 4; if (d[i + 3] > 140) l.push({ x, y, r: pas * .41, t: teintes[Math.round(d[i] / 20) - 1] || BLEU }); } return l; };
+const trou = (g, f) => { g.globalCompositeOperation = "destination-out"; f(); g.globalCompositeOperation = "source-over"; };
+const ligne = (g, x, y, w, e) => { g.lineWidth = e; g.lineCap = "round"; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke(); };
+const bulle = (g, t, x, y, w, h, moi, L) => { g.fillStyle = t; g.beginPath(); g.roundRect(x, y, w, h, moi ? [64, 64, 12, 64] : [64, 64, 64, 12]); g.fill(); trou(g, () => L.forEach(([a, b, l]) => ligne(g, x + a, y + b, l, 20))); };
+const nuees = () => [
+  forme(16, (g, t) => { const b = t(BLEU), s = t(GRIS); bulle(g, b, 400, 120, 520, 200, 1, [[70, 74, 370], [70, 128, 230]]); bulle(g, s, 80, 370, 620, 240, 0, [[70, 78, 470], [70, 130, 400], [70, 182, 210]]); bulle(g, b, 330, 660, 590, 200, 1, [[70, 74, 440], [70, 128, 290]]); }),
+  forme(12, (g, t) => { g.fillStyle = t(BLEU); g.font = "700 214px Onest"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("@hugom", 500, 470); g.strokeStyle = t(GRIS); g.lineWidth = 20; g.lineCap = "round"; ligne(g, 70, 690, 860, 20); }),
+  forme(14, (g, t) => { g.strokeStyle = t(BLEU); g.lineWidth = 64; g.beginPath(); g.arc(500, 500, 380, 0, 7); g.stroke(); g.fillStyle = t([14, 21, 37]); g.font = "700 220px Onest"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("18:06", 500, 512); }),
+  (() => { const l = forme(16, (g, t) => { const b = t(CLAIR); bulle(g, b, 250, 60, 500, 180, 1, [[70, 66, 350], [70, 116, 210]]); bulle(g, b, 250, 760, 500, 180, 0, [[70, 66, 350], [70, 116, 210]]); }); for (let i = 0; i < 620; i++) l.push({ x: 180 + alea() * 640, y: 330 + alea() * 340, r: 2 + alea() * 6, t: alea() < .5 ? GRIS : BLANC, brouille: 1 }); return l; })(),
+  forme(15, (g, t) => { g.fillStyle = t(BLEU); g.save(); g.translate(20, 10); g.scale(40, 40); g.fill(new Path2D("M12 1.600 20.600 4.800v6.400c0 5.500-3.600 9.300-8.600 11.200-5-1.900-8.600-5.700-8.600-11.200V4.800z")); g.restore(); trou(g, () => { g.lineWidth = 74; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(345, 490); g.lineTo(462, 606); g.lineTo(672, 380); g.stroke(); }); }),
+  (() => { const l = forme(14, (g, t) => { g.strokeStyle = t([14, 21, 37]); g.lineWidth = 30; g.beginPath(); g.roundRect(270, 40, 460, 920, 86); g.stroke(); g.fillStyle = g.strokeStyle; g.beginPath(); g.roundRect(430, 84, 140, 34, 17); g.fill(); }); for (let i = 0; i < 260; i++) { const y = alea(); l.push({ x: 310 + alea() * 380, y: 922 - y * y * 520, r: 2 + (1 - y) * 4.5, t: alea() < .6 ? BLEU : GRIS, tombe: 1 }); } return l; })()
+];
+let N = 0, P = [], F = [], W, H, ech, ox, oy, dpr;
+const taille = () => { dpr = Math.min(2, devicePixelRatio); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; const tel = W < 861, cote = tel ? Math.min(W * .94, H * .46) : Math.min(W * .47, H * .8); ech = cote / 1000; const marge = Math.max(24, (W - 1180) / 2); ox = tel ? (W - cote) / 2 : W - marge - cote; oy = tel ? 84 : (H - cote) / 2 + 24; };
+const prepare = () => { const f = nuees(); N = Math.max(...f.map((l) => l.length));
+  // Chaque point garde sa place de gauche à droite d'une forme à l'autre ; ceux en trop attendent, invisibles, autour.
+  F = f.map((l) => { l.sort((a, b) => a.x + a.y * .35 - b.x - b.y * .35); const pris = new Array(N).fill(null); l.forEach((p, i) => { pris[Math.floor(i * N / l.length)] = p; }); let av = l[0]; return pris.map((p) => p ? (av = p) : { x: av.x + (alea() - .5) * 260, y: av.y + (alea() - .5) * 260, r: 0, t: av.t }); });
+  P = Array.from({ length: N }, () => ({ a: alea(), b: alea(), c: alea() })); };
+const doux = (t) => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t), mel = (a, b, t) => a + (b - a) * t;
+// Ce que fait la forme quand elle est posée : les bulles s'effacent, l'anneau se vide, le paquet chiffré bouillonne, les restes tombent.
+const vie = (k, p, q, t) => { let { x, y, r } = p, o = 1;
+  if (k === 0) { const l = p.y < 340 ? 0 : p.y < 640 ? 1 : 2, u = ((t / 12 + (2 - l) * .3) % 1) * 2.4, bord = 1080 - Math.min(1, Math.max(0, u - 1)) * 1500, e = Math.max(0, (p.x - bord) / 330); if (u > 2.25) { const v = doux((u - 2.25) / .15); return [x, y, r * v, v]; } if (e > 0) { const g = Math.min(1, e * (.6 + q.a * .8)); x += g * g * (90 + q.b * 150); y -= g * g * (q.c - .35) * 190; r *= 1 - g; o = 1 - g * .6; } }
+  if (k === 2 && Math.hypot(p.x - 500, p.y - 500) > 330) { const a = (Math.atan2(p.x - 500, 500 - p.y) / 6.2832 + 1) % 1, reste = 1 - (t / 14) % 1; if (a > reste) { const g = Math.min(1, (a - reste) * 14), e = 1 + g * .12; x = 500 + (x - 500) * e; y = 500 + (y - 500) * e; r *= 1 - g * .72; o = 1 - g * .7; } }
+  if (p.brouille) { x += Math.sin(t * 1.3 + q.a * 40) * 26; y += Math.cos(t * 1.1 + q.b * 40) * 26; r *= .6 + .6 * Math.abs(Math.sin(t * 2 + q.c * 9)); }
+  if (p.tombe) { const g = (t * .16 + q.a) % 1; if (q.b < .3) { y = 180 + g * g * 740; r *= Math.sin(g * 3.14); } }
+  return [x, y, r, o]; };
+let souris = [-1e4, -1e4], t0 = 0;
+const dessine = (ms) => { const t = calme ? 3.4 : ms / 1000, haut = zone.getBoundingClientRect(); if (haut.bottom < 0) return;
+  const h = S[0].offsetHeight, av = Math.max(0, Math.min(S.length - 1, -haut.top / h)), k = Math.min(S.length - 2, Math.floor(av)), brut = (av - k - .42) / .5, v = doux(brut);
+  const a = TONS[k], z = TONS[k + 1], nuit = mel(k === 3 ? 1 : 0, k + 1 === 3 ? 1 : 0, v), coul = nuit > .5; zone.style.setProperty("--f", `rgb(${a.map((n, i) => Math.round(mel(n, z[i], v)))})`); zone.style.setProperty("--c", coul ? "#fff" : "#0E1525");
+  S.forEach((s, i) => { const d = Math.abs(i - (k + v)), e = s.firstElementChild; e.style.opacity = Math.max(0, 1 - d * 2.4); e.style.visibility = d > .45 ? "hidden" : ""; });
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  for (let i = 0; i < N; i++) { const q = P[i], p1 = F[k][i], p2 = F[k + 1][i], g = calme ? (v > .5 ? 1 : 0) : doux(brut * 1.5 - q.a * .5); if (!p1.r && !p2.r) continue;
+    const [x1, y1, r1, o1] = g < 1 ? vie(k, p1, q, t) : [0, 0, 0, 0], [x2, y2, r2, o2] = g > 0 ? vie(k + 1, p2, q, t) : [0, 0, 0, 0]; let x, y, r, o;
+    if (!g) [x, y, r, o] = [x1, y1, r1, o1]; else if (g === 1) [x, y, r, o] = [x2, y2, r2, o2]; else { const arc = Math.sin(g * 3.1416) * 120; x = mel(x1, x2, g) + (q.b - .5) * arc; y = mel(y1, y2, g) + (q.c - .5) * arc; r = mel(r1, r2, g); o = mel(o1, o2, g); }
+    x = ox + x * ech; y = oy + y * ech; r *= ech; if (r < .25) continue; const dx = x - souris[0], dy = y - souris[1], d = Math.hypot(dx, dy); if (d < 70) { const f = (1 - d / 70) * 16; x += dx / (d || 1) * f; y += dy / (d || 1) * f; }
+    c.globalAlpha = o; c.fillStyle = `rgb(${p1.t.map((n, j) => mel(n, p2.t[j], g) | 0)})`; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); }
+  c.globalAlpha = 1; };
+const boucle = (ms) => { dessine(ms); requestAnimationFrame(boucle); };
+document.fonts.load("700 200px Onest", "@hugom18:06").then(() => { taille(); prepare(); addEventListener("resize", () => { taille(); dessine(t0); }); if (matchMedia("(hover:hover)").matches) addEventListener("pointermove", (e) => { souris = [e.clientX, e.clientY]; }); if (calme) { dessine(0); addEventListener("scroll", () => dessine(0), { passive: true }); } else requestAnimationFrame(boucle); });
+</script>
+</body>
+</html>

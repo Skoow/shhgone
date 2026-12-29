@@ -1,5 +1,7 @@
 # Maquette de l'app, charte « la soie » (22 décembre 2026)
 
+29 décembre 2026 : caméras du trajet et « Par lien » retirés (D42-203) ; ce qui en est dit plus bas est l'historique.
+
 Ouvrir `index.html` (sur un téléphone, l'app occupe l'écran). Maquette seulement : aucun code du produit, messages
 d'exemple.
 

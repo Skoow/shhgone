@@ -426,14 +426,20 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
             "capture_protege_bloquee",
             env(
                 "capture",
-                MessageConv::Capture(Capture::Protege { reussie: false }),
+                MessageConv::Capture(Capture::Protege {
+                    nature: Nature::Message,
+                    reussie: false,
+                }),
             ),
         ),
         (
             "capture_unique_reussie",
             env(
                 "capture",
-                MessageConv::Capture(Capture::Unique { reussie: true }),
+                MessageConv::Capture(Capture::Unique {
+                    nature: Nature::Photo,
+                    reussie: true,
+                }),
             ),
         ),
         ("fin", env("fin", MessageConv::Fin)),
@@ -751,7 +757,7 @@ fn messages_refuses() -> Value {
             "capture_sans_issue",
             &capture,
             r#""k":"capture""#,
-            r#""k":"capture","q":"protege""#.into(),
+            r#""k":"capture","q":"protege","g":"message""#.into(),
         ),
         (
             "capture_sans_sorte",
@@ -763,7 +769,19 @@ fn messages_refuses() -> Value {
             "capture_inconnue",
             &capture,
             r#""k":"capture""#,
-            r#""k":"capture","q":"photo","r":true"#.into(),
+            r#""k":"capture","q":"photo","g":"photo","r":true"#.into(),
+        ),
+        (
+            "capture_sans_nature",
+            &capture,
+            r#""k":"capture""#,
+            r#""k":"capture","q":"unique","r":true"#.into(),
+        ),
+        (
+            "capture_nature_inconnue",
+            &capture,
+            r#""k":"capture""#,
+            r#""k":"capture","q":"unique","g":"gif","r":true"#.into(),
         ),
         (
             "fin_avec_raison",

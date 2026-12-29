@@ -96,8 +96,12 @@ pub enum Corps {
     Enregistree {
         cible: Id,
     },
-    /// L'autre a fait, ou tenté, une capture d'écran (D42-169, D42-201).
-    Capture(Capture),
+    /// L'autre a fait, ou tenté, une capture d'écran (D42-169, D42-201), `fois` fois de suite
+    /// (D42-204 : « ×3 »).
+    Capture {
+        quoi: Capture,
+        fois: u32,
+    },
     /// Message effacé sans avoir été vu, dont rien n'est gardé.
     Vide,
 }
@@ -106,7 +110,7 @@ impl Corps {
     /// Ligne écrite par l'app de l'autre, pas un message : ni accusée, ni comptée, ni effacée par
     /// son « Nettoyer ».
     pub fn systeme(&self) -> bool {
-        matches!(self, Corps::Enregistree { .. } | Corps::Capture(_))
+        matches!(self, Corps::Enregistree { .. } | Corps::Capture { .. })
     }
 }
 
@@ -254,9 +258,11 @@ impl Ligne {
                 "repondue": repondue,
             }),
             Corps::Enregistree { cible } => json!({ "k": "enregistree", "cible": hex(cible) }),
-            Corps::Capture(c) => match c.sensible() {
-                None => json!({ "k": "capture" }),
-                Some((sorte, reussie)) => json!({ "k": "capture", "q": sorte, "r": reussie }),
+            Corps::Capture { quoi, fois } => match quoi.sensible() {
+                None => json!({ "k": "capture", "n": fois }),
+                Some((q, g, r)) => {
+                    json!({ "k": "capture", "q": q, "g": g.nom(), "r": r, "n": fois })
+                }
             },
             Corps::Vide => json!({ "k": "vide" }),
         };
@@ -362,10 +368,15 @@ impl Ligne {
             "enregistree" => Corps::Enregistree {
                 cible: id(c.get("cible")?)?,
             },
-            "capture" => Corps::Capture(match c.get("q") {
-                None => Capture::Ordinaire,
-                Some(q) => Capture::depuis(q.as_str()?, c.get("r")?.as_bool()?)?,
-            }),
+            "capture" => Corps::Capture {
+                quoi: match c.get("q") {
+                    None => Capture::Ordinaire,
+                    Some(q) => {
+                        Capture::depuis(q.as_str()?, c.get("g")?.as_str()?, c.get("r")?.as_bool()?)?
+                    }
+                },
+                fois: c.get("n")?.as_u64()?.try_into().ok()?,
+            },
             "vide" => Corps::Vide,
             _ => return None,
         };

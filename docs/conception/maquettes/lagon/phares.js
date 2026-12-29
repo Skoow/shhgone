@@ -57,7 +57,7 @@ Object.assign(ACT, {
     if (!VERIF.has(x.qui)) return; const n = NOMS[x.qui], pirate = x.pirate; x.pirate = false;
     if (x.nom === "appel") {
       vraiF(x, "", `C'est bien toi, ${n} ?`, `${n} reçoit la question…`); const f = $(".vrai", x.el);
-      return setTimeout(() => { if (!f.isConnected) return; if (pirate) return pasElle(x, pirate); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${n}`; $("p", f).textContent = "Confirmé par son visage, à l'instant"; }, 3200);
+      return setTimeout(() => { if (!f.isConnected) return; if (pirate) return pasElle(x, pirate); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${n}`; $("p", f).textContent = "Identité vérifiée à l'instant"; }, 3200);
     }
     // Une bulle avec ses coches. Vue, elle a 30 s pour répondre : une fois sans réponse, rien n'est dit ; deux de suite, le bouclier part.
     x.ferme(); x.ajoute(BIENTOI, "preuve"); const b = $$(".fil .preuve.moi", x.el).pop();
