@@ -9,7 +9,7 @@ import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { b64u, unb64u } from "../engine/pure";
 import { cleRecupDerivees, cleRecupLire, entreePrf } from "../engine/index";
 import { clesDuCompte, ouvrirEnveloppesPrf, ouvrirRecup } from "./keys";
-import { ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, REGLAGES_DEFAUT, sceller } from "./vaults";
+import { ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, REGLAGES_DEFAUT, sceller } from "./vaults";
 import { accountFlag } from "../app/account-flag.svelte";
 import { lienPasskey, ouvrirEtiquette } from "./device";
 import { configurerNavigateur } from "./webauthn";
@@ -954,6 +954,26 @@ describe("coffres", () => {
     }
   });
 
+  it("retour sur l'onglet : pseudo et verrou changés ailleurs affichés ici", async () => {
+    let t = Date.now();
+    C.configurerCompte({ maintenant: () => t });
+    try {
+      const texte = await inscription();
+      const c = compte();
+      const cles = await clesDuCompte(await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR)));
+      const p = profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, c.coffres.profil.gen));
+      const gen = c.coffres.profil.gen + 1;
+      const verrou = { actif: true, delai: 0 } as const;
+      c.coffres.profil = { blob: await sceller("profil", cles.profil, c.h, gen, profilEnJson({ ...p, pseudo: "Zoe", reglages: { ...p.reglages, verrou } })), gen };
+      t += 600_000; // au-delà de la relecture du test d'avant
+      await C.verifierAuRetour();
+      expect(C.account.profil?.pseudo).toBe("Zoe");
+      expect(C.account.verrou).toEqual(verrou);
+    } finally {
+      C.configurerCompte({ maintenant: () => Date.now() });
+    }
+  });
+
   it("changerPseudo : p_canon envoyé, puis le profil chiffré porte le nouveau pseudo", async () => {
     await inscription();
     await C.changerPseudo("Zoe");
@@ -1821,6 +1841,7 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
     await expect(C.terminerInscription()).rejects.toThrow();
     expect(srv.comptes.size).toBe(1);
     await expect(C.terminerInscription()).rejects.toMatchObject({ code: "not_found" });
+    expect(C.inscriptionIncertaine()).toBe(true);
     expect(await C.abandonnerInscription()).toBe(false);
     expect(signalees).toEqual([]);
   });
@@ -1862,6 +1883,7 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
     await C.creerPasskey("Lea", "fr");
     srv.redemarrer();
     await expect(C.terminerInscription()).rejects.toMatchObject({ code: "not_found" });
+    expect(C.inscriptionIncertaine()).toBe(false);
     expect(await C.abandonnerInscription()).toBe(true);
     expect(signalees).toHaveLength(1);
   });

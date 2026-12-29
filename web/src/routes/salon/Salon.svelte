@@ -62,6 +62,9 @@
     ouvrirFragment(h, null);
   }
 
+  /** Rouvre le même lien après un échec (réseau, serveur) : il n'est plus dans l'adresse. */
+  let reessayer = (): void => undefined;
+
   /**
    * Fragment « #c… » (invitation) ou « #s… » (gestion) : salon ouvert, secret effacé ensuite. `id` :
    * son entrée de la liste ; un lien venu d'ailleurs n'en a pas (sinon le brouillon et l'aperçu du
@@ -69,6 +72,7 @@
    */
   function ouvrirFragment(h: string, id: string | null): void {
     const f = lireFragment(h);
+    reessayer = () => ouvrirFragment(h, id);
     if (f) salonOuvert.id = id;
     if (f?.sorte === "c") void ouvrirInvitation(f.cle).finally(() => f.cle.fill(0));
     else if (f?.sorte === "s") void ouvrirGestion(f.cle).finally(() => f.cle.fill(0));
@@ -326,7 +330,8 @@
     {#if vue.erreur}<Banner kind="danger">{erreur}</Banner>{/if}
     {#snippet actions()}
       <!-- Compte ouvert : « Salons » rouvre d'un clic les salons où l'on est entré (ROBUSTESSE-17, CONV-1). -->
-      {#if account.etat === "ouvert"}<Button onpress={() => navigate("/rooms")}>{t("salon.join.messalons")}</Button>{/if}
+      {#if vue.erreur}<Button onpress={() => reessayer()}>{t("common.retry")}</Button>{/if}
+      {#if account.etat === "ouvert"}<Button variant={vue.erreur ? "secondary" : "primary"} onpress={() => navigate("/rooms")}>{t("salon.join.messalons")}</Button>{/if}
       <Button variant="secondary" onpress={() => navigate("/")}>{t("salon.end.home")}</Button>
     {/snippet}
   </CarteMessage>

@@ -1851,6 +1851,7 @@ export const en = {
   "account.verify.err": "This group does not match. Look at the key again.",
   "account.verify.back": "See the key again",
   "account.verify.done": "Finish",
+  "account.signup.maybe": "Your account may already exist. Try signing in with the passkey you just created.",
   "account.signup.orphan": "You can delete the “{pseudo}” passkey from your password manager.",
   "account.restart": "Start again",
   "account.localKey": "On this device, your data opens with a key kept here, protected by the device lock.",

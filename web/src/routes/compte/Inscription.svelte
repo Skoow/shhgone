@@ -22,7 +22,7 @@
   // (ajout de passkey standard, aucun transfert de clé). Téléphone et tablette : inchangé.
   import { tick, untrack } from "svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
-  import { groupeAVerifier, abandonnerAjout, abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
+  import { groupeAVerifier, abandonnerAjout, abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionIncertaine, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
   import { apresConnexion, arrivee, avecSuite, followLink, href, leaveGuard, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { getDemo } from "../../app/demo-hooks";
   import { guardUnload } from "../../app/lifecycle";
@@ -76,6 +76,7 @@
   let cleSauvee = $state(false);
   let texte = $state("");
   let orpheline = $state(false);
+  let incertaine = $state(false);
   let pseudoCree = $state("");
   /** Groupe à retaper, tiré une fois par clé (COMPTE-19). */
   const groupe = $derived(texte ? groupeAVerifier() : undefined);
@@ -211,12 +212,15 @@
       await terminerInscription();
     } catch (e) {
       bandeau = erreur(e, "inscription").texte;
-      announce(bandeau);
       // Étape échue ou pseudo pris entre-temps : il faut recommencer avec une nouvelle passkey.
       if (["not_found", "pseudo_pris", "aucune_etape"].includes(codeDe(e))) {
-        orpheline = !(await abandonnerInscription());
+        // Réponse perdue à un essai d'avant : la passkey ouvre peut-être le compte, à ne pas supprimer.
+        incertaine = inscriptionIncertaine();
+        if (incertaine) bandeau = t("account.signup.maybe");
+        orpheline = !(await abandonnerInscription()) && !incertaine;
         etape = "echec";
       }
+      announce(bandeau);
       return;
     }
     etape = "fini";
@@ -279,7 +283,7 @@
 
   function recommencer() {
     bandeau = "";
-    orpheline = false;
+    orpheline = incertaine = false;
     pret = false;
     etape = "saisie";
     void preparer();
@@ -363,7 +367,10 @@
     <VerifCle {texte} groupe={groupe!} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")} />
   {:else if etape === "echec"}
     {#if orpheline}<p class="note" data-orpheline>{t("account.signup.orphan", { pseudo: pseudoCree })}</p>{/if}
-    <div class="actions"><Button onpress={recommencer}>{t("account.restart")}</Button></div>
+    <div class="actions">
+      {#if incertaine}<Button onpress={() => navigate(versConnexion)}>{t("account.login.title")}</Button>{/if}
+      <Button variant={incertaine ? "ghost" : "primary"} onpress={recommencer}>{t("account.restart")}</Button>
+    </div>
   {/if}
 </Cadre>
 {/if}

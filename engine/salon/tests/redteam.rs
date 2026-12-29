@@ -510,7 +510,8 @@ fn exclusion_rotation_nouvelle_arrivante() {
     assert_eq!(z.recevoir_t(&cles(1), &t, 1, 0), Err(Error::TrameCorrompue));
 }
 
-/// Rejeu par le serveur d'une trame applicative déjà lue, sous un nouveau rang.
+/// Rejeu par le serveur d'une trame applicative déjà lue, sous un nouveau rang : ignorée,
+/// jamais relue.
 #[test]
 fn rejeu_message_nouveau_rang() {
     let mut n = trio();
@@ -518,7 +519,7 @@ fn rejeu_message_nouveau_rang() {
     let r = n.remettre(1, &t, &[0]);
     assert!(matches!(r[0].1, Ok(Evenement::Message { .. })));
     let r = n.remettre(1, &t, &[0]);
-    assert_eq!(r[0].1, Err(Error::MlsInvalide));
+    assert_eq!(r[0].1, Ok(Evenement::Ignore));
 }
 
 /// Rejeu d'un Commit (retrait) déjà fusionné, sous un nouveau rang : ignoré.

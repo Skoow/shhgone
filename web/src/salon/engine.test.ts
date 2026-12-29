@@ -398,6 +398,28 @@ describe("groupe en trames (I1, I2, M4, M5)", () => {
     expect(errorOf(() => rt(a, cles, autre, seq, 0))).toBe("message_invalide");
     for (const x of [a, b, cles]) x.free();
   });
+
+  it("trame renvoyée telle quelle après une coupure (accusé perdu) : ignorée, la suite reste lisible", () => {
+    const cles = S.clesSalon(new Uint8Array(32).fill(3), new Uint8Array(32).fill(4));
+    const n = (s: number) => new Uint8Array(16).fill(s + 1);
+    const a = S.Salon.creer(0, n(0), cles, true, SG);
+    const b = S.Salon.creer(1, n(1), cles, false);
+    for (const x of [a, b]) x.remplacerAnnonces(0, [0, 1].map((siege) => ({ siege, nonce: n(siege) })));
+    let seq = 0;
+    const tous = (t: Uint8Array | Uint8Array[], de: number) => {
+      seq++;
+      return [rt(a, cles, t, seq, de), rt(b, cles, t, seq, de)];
+    };
+    const kp = tous(b.keyPackage(cles), 1)[0]!;
+    if (kp.type !== "keyPackage") throw new Error(kp.type);
+    const accepte = tous(a.ajouter(cles, kp.octets), 0)[0]!;
+    if (accepte.type !== "commitAccepte" || !accepte.welcome) throw new Error(accepte.type);
+    tous(accepte.welcome, 0);
+    const texte = (x: string) => b.envoyer(cles, { heureMs: 1, regle: 1, message: { k: "texte", x } }).trame;
+    const t = texte("un");
+    expect([t, t, texte("deux")].map((x) => tous(x, 1)[0]!.type)).toEqual(["message", "ignore", "message"]);
+    for (const x of [a, b, cles]) x.free();
+  });
 });
 
 describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {

@@ -498,6 +498,11 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     const tailles = await cmds.locator("button").evaluateAll((els) => els.map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
     expect(new Set(tailles).size).toBe(1);
     await capture(b.page, "appel-reduit");
+    // Menu « ⋮ » au-dessus de l'appel réduit : chaque entrée se touche.
+    const options = bouton(b.page, "Options de la discussion");
+    await options.click();
+    for (const o of await b.page.locator("#salon-options li button").all()) await o.click({ trial: true });
+    await options.click();
     await bouton(b.page, "Agrandir").click();
 
     // À 2 min : B est coupé, A reste (seul).

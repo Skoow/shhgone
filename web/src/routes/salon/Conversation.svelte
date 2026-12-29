@@ -1747,7 +1747,8 @@
     padding: 12px max(var(--marge), env(safe-area-inset-right)) 10px max(var(--marge), env(safe-area-inset-left));
     background: var(--surface-1);
     box-shadow: 0 1px 0 var(--hair);
-    z-index: 2;
+    /* Menu « ⋮ » au-dessus de l'appel réduit (Appel.svelte, 2). */
+    z-index: 3;
   }
   .ident {
     display: flex;

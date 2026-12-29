@@ -1863,6 +1863,7 @@ export const fr = {
   "account.verify.err": "Ce groupe ne correspond pas. Revoyez la clé.",
   "account.verify.back": "Revoir la clé",
   "account.verify.done": "Terminer",
+  "account.signup.maybe": "Votre compte est peut-être déjà créé. Essayez de vous connecter avec la passkey que vous venez de créer.",
   "account.signup.orphan": "Vous pouvez supprimer la passkey «\u00a0{pseudo}\u00a0» de votre gestionnaire.",
   "account.restart": "Recommencer",
   "account.localKey": "Sur cet appareil, vos données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",

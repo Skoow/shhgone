@@ -20,6 +20,7 @@ const C = vi.hoisted(() => ({
   deuxiemeGeste: vi.fn(),
   terminerInscription: vi.fn(),
   abandonnerInscription: vi.fn(),
+  inscriptionIncertaine: vi.fn(),
   pseudoLibre: vi.fn(),
   verifierSaisie: vi.fn(),
   passkeysDisponibles: vi.fn(),
@@ -50,6 +51,7 @@ beforeEach(() => {
   C.cleAffichee.mockReturnValue(CLE);
   C.terminerInscription.mockResolvedValue(undefined);
   C.abandonnerInscription.mockResolvedValue(true);
+  C.inscriptionIncertaine.mockReturnValue(false);
   C.pseudoLibre.mockResolvedValue(true);
   C.verifierSaisie.mockResolvedValue({});
   C.passkeysDisponibles.mockReturnValue(true);
@@ -279,6 +281,21 @@ describe("inscription par passkey", () => {
     expect(texte()).toContain("Vous pouvez supprimer la passkey « Lea » de votre gestionnaire.");
     await presser("Recommencer");
     expect(C.preparerInscription).toHaveBeenCalledTimes(2);
+  });
+
+  it("étape échue après une réponse perdue : le compte existe peut-être, « Se connecter » proposé, passkey à garder", async () => {
+    C.terminerInscription.mockRejectedValue(new CompteError(404, "not_found"));
+    C.inscriptionIncertaine.mockReturnValue(true);
+    C.abandonnerInscription.mockResolvedValue(false);
+    await jusquALaCle();
+    await noterCle();
+    saisir(LG, "CD34");
+    await presser("Terminer");
+    expect(texte()).toContain("Votre compte est peut-être déjà créé.");
+    expect(texte()).not.toContain("supprimer la passkey");
+    expect(texte()).not.toContain("La vérification a expiré");
+    await presser("Se connecter");
+    expect(N.navigate).toHaveBeenCalledWith(expect.stringContaining("/account/sign-in"));
   });
 
   it("page quittée après la création de la passkey : le gestionnaire est prié de l'oublier", async () => {

@@ -764,6 +764,36 @@ fn rejeu_ignore() {
     );
 }
 
+/// La même trame rangée deux fois (renvoyée après une coupure, son accusé perdu) : la deuxième est
+/// ignorée, les messages suivants restent lisibles ; une trame abîmée est toujours refusée.
+#[test]
+fn trame_renvoyee_a_un_rang_suivant_ignoree() {
+    for n in [2, 3] {
+        let mut r = groupe(n);
+        let t = r.salon(1).envoyer(&cles(), &env(1)).unwrap();
+        for (i, ev) in r.diffuser(1, &t) {
+            assert_eq!(matches!(ev, Ok(Evenement::Message { .. })), i != 1);
+        }
+        for (i, ev) in r.diffuser(1, &t) {
+            assert_eq!(ev, Ok(Evenement::Ignore), "membre {i} sur {n}");
+        }
+        r.message(1, 2);
+
+        let bonne = r.salon(1).envoyer(&cles(), &env(3)).unwrap();
+        let mut charge = mls(&bonne);
+        *charge.last_mut().unwrap() ^= 1;
+        let (en_tete, _) = shhdrop_salon::ouvrir(&cles(), &bonne).unwrap();
+        let abimee = shhdrop_salon::sceller(&cles(), en_tete, &charge).unwrap();
+        r.seq += 1;
+        let seq = r.seq;
+        assert_eq!(
+            r.salon(0).recevoir_t(&cles(), &abimee, seq, 1),
+            Err(Error::MlsInvalide)
+        );
+        r.message(1, 4);
+    }
+}
+
 #[test]
 fn exporteur_identique() {
     let mut r = groupe(10);

@@ -267,8 +267,9 @@
   $effect(() => {
     if (phase !== "sealed" || closing) return;
     closing = true;
-    void tick()
-      .then(() => capsule?.close())
+    // Fermeture (1 s) refusée, ou figée par un onglet caché : le lien est prêt, il s'affiche quand même.
+    void Promise.race([tick().then(() => capsule?.close()), new Promise((r) => setTimeout(r, 2_000))])
+      .catch(() => undefined)
       .then(() => onsealed());
   });
 
@@ -361,7 +362,7 @@
 
     {#if phase !== "error" && phase !== "sealed" && phase !== "cancelled"}
       <div class="actions">
-        {#if phase === "finalize"}
+        {#if phase === "finalize" || (phase === "offline" && !s.cancellable)}
           <p class="why">{t("seal.cancel.finalize")}</p>
         {:else}
           {#if phase === "paused"}

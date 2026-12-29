@@ -714,6 +714,9 @@ export async function deuxiemeGeste(): Promise<boolean> {
   return c.prf !== null;
 }
 
+/** Un envoi de « Terminer » est resté sans réponse : le compte existe peut-être avec cette passkey. */
+export const inscriptionIncertaine = (): boolean => creee?.incertaine === true;
+
 /** Texte de la clé de récupération de l'inscription en cours (montré une fois, jamais envoyé). */
 export function cleAffichee(): string {
   if (!creee) throw new Error("aucune_etape");
@@ -1865,7 +1868,8 @@ let coffreRelu = 0;
  * rouverte ; une session fermée ailleurs ou échue est vue tout de suite (401). Puis
  * (PG-9, campagne d'essais du 6 décembre) le coffre privé est relu et fusionné avec « Partages » :
  * un envoi fait sur un autre appareil apparaît sans recharger, dès que cet appareil l'a écrit
- * (écriture différée de 2 à 12 min, §37.11 A-G2, gardée et dite à l'écran).
+ * (écriture différée de 2 à 12 min, §37.11 A-G2, gardée et dite à l'écran). Le profil aussi : pseudo,
+ * photo ou réglages changés ailleurs.
  */
 export async function verifierAuRetour(): Promise<void> {
   if (!ouverte) {
@@ -1877,9 +1881,14 @@ export async function verifierAuRetour(): Promise<void> {
   if (!o || deps.maintenant() - coffreRelu < RELECTURE_COFFRE_MS) return;
   coffreRelu = deps.maintenant();
   try {
-    const relu = await garde(() => o.prive.relire());
+    const gen = o.profil.gen;
+    const [relu] = await garde(() => Promise.all([o.prive.relire(), o.profil.relire()]));
     if (ouverte !== o) return;
     account.prive = relu;
+    if (o.profil.gen !== gen) {
+      account.profil = o.profil.valeur;
+      retenirReglage(deps.idb(), o.h, o.profil.valeur.reglages.verrou ?? VERROU_DEFAUT);
+    }
     await fusionnerAvecCoffre(o);
   } catch {
     // Réseau ou coffre illisible : le prochain retour réessaie.

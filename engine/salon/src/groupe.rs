@@ -2071,9 +2071,14 @@ impl Salon {
             // Propositions : jamais gardées (aucune proposition par référence acceptée).
             ContentType::Proposal => return Ok(Evenement::Ignore),
         }
-        let traite = groupe
-            .process_message(&self.fournisseur, protocole)
-            .map_err(erreur_reception)?;
+        let traite = match groupe.process_message(&self.fournisseur, protocole) {
+            Ok(t) => t,
+            // Trame déjà lue, renvoyée telle quelle par son auteur après une coupure : sans effet.
+            Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
+                MessageDecryptionError::SecretTreeError(SecretTreeError::SecretReuseError),
+            ))) => return Ok(Evenement::Ignore),
+            Err(e) => return Err(erreur_reception(e)),
+        };
         if matches!(traite.sender(), Sender::NewMemberCommit) {
             return self.traiter_externe(traite, siege_emetteur);
         }
