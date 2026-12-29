@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-198.
+Numéros : D42-123 à D42-199.
 
 ## 1. Aspect
 
@@ -811,7 +811,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     glissé sa clé au tout premier contact ; seul le code scanné ensemble le prouve. Une voix ou une question prouve la personne, pas la clé.
 - **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 13 cas
   dans `tests/preuve.rs`. Demande et réponse reliées aux discussions (`preuve_demande`, `preuve_reponse`) : une à la fois, un refus n'envoie rien.
-  Clés gardées avec le contact, dans le coffre privé chiffré (`Reconnaitre`, `PerdreBouclier`). Reste : la signature du téléphone à chaque reconnexion, clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
+  Clés gardées avec le contact, dans le coffre privé chiffré (`Reconnaitre`, `PerdreBouclier`). Signature du téléphone à chaque reconnexion : D42-199. Reste : clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
   - Deux clés P-256 par installation, créées dans la puce, jamais sorties : téléphone et visage. Mes contacts retiennent leurs parties publiques le jour où ils
     me confirment. P-256 : la seule courbe de ces puces ; `p256` 0.14.0 de RustCrypto, déjà présent par OpenMLS.
   - **À chaque reconnexion**, le téléphone signe avec sa clé. Même téléphone : bouclier gardé, « Se déconnecter » ne l'efface pas. App supprimée puis
@@ -819,8 +819,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   - **Dans le coffre** (28 décembre) : trois états, jamais confirmée, reconnue (clés du téléphone et du visage), perdu. La perte se voit tout de suite, même
     hors ligne, et s'écrit au coffre à l'ouverture suivante s'il était injoignable. Discussion refaite avec le même compte : bouclier perdu, jamais effacé en
     silence. Reconnue de nouveau : les demandes d'avant s'en vont, elles jugeaient l'ancien téléphone. Limites : tant que le coffre n'est pas écrit, mes autres
-    appareils montrent encore l'ancien bouclier ; tant que la signature à la reconnexion n'est pas codée, une conversation remplacée par un nouveau téléphone
-    n'est repérée qu'à la demande suivante (**bloquant avant la sortie**).
+    appareils montrent encore l'ancien bouclier ; un nouveau téléphone se repère à la reconnexion (D42-199).
   - **Restauration sur un autre téléphone** : la sauvegarde peut ramener l'entrée du trousseau, jamais une clé utilisable. L'app ne se fie donc pas à sa
     présence, elle exige une signature. À prouver avec deux vrais iPhone, câble et iCloud, et deux Android.
   - **Jailbreak ou root** : la clé ne se copie pas vers un autre téléphone. Sur ce téléphone même, un espion peut se servir de la clé du téléphone, et lire ce qui
@@ -846,6 +845,17 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     trait derrière la première ; à trois, un dégradé du bleu au vert (validé par le propriétaire).
   - La demande vaut tant que sa bulle existe, 7 jours au plus sans être vue : avec une limite de 5 min, une personne absente l'aurait « vue » sans pouvoir
     y répondre. Limites : le serveur peut retarder une réponse, qui prouve donc un moment après la demande, pas l'instant présent ; une app modifiée peut taire « Vu ».
+- **D42-199, le téléphone se prouve à chaque reconnexion et à chaque déverrouillage** (décision du propriétaire, 29 décembre 2026). Codé dans le moteur.
+  La clé du téléphone signe dans sa puce, sans rien demander à la personne : numéro et heure du message, compte qui signe, compte qui lit (`telephone`,
+  P-256, ECDSA SHA-256). Une signature ne sert donc ni à un autre contact, ni pour un autre message.
+  - **Reconnexion** (conversation reprise, par ce téléphone ou un autre) : chez ses contacts, le bouclier est caché jusqu'à la preuve. Bonne signature : il
+    revient, personne n'a rien vu. Autre téléphone : il est perdu aussitôt. Pas de preuve 60 s après son premier message : perdu aussi.
+  - **Déverrouillage** : la preuve part avec le prochain message de chaque discussion, jamais avant ; l'app n'envoie rien à l'ouverture, sinon les contacts et le
+    serveur sauraient quand elle est ouverte.
+  - Je reviens moi-même : le retour de l'autre a pu m'échapper. Son bouclier reste, mais son prochain message doit être prouvé.
+  - Limites : une preuve omise au simple déverrouillage ne se voit pas (l'autre app ne sait pas qu'il a eu lieu) ; le serveur voit passer une trame de plus ;
+    un téléphone volé, déverrouillé, signe toujours ; les messages en attente repartent vers l'appareil revenu **avant** sa preuve (à décider : retenir au moins
+    les protégés et les vues uniques) ; la clé d'appareil du coffre reste partagée (écart M1).
 - **D42-198, compte officiel, et ce que font les autres** (28 décembre 2026). **Décision du propriétaire : aucun signe officiel
   pour l'instant**, il faudrait contrôler chaque demande à la main ; seul le bouclier reste. Retire le sceau bleu de D42-183 et du §13.
   Telegram : coche pour de grands canaux, groupes et bots publics, pas pour les comptes de personnes (telegram.org/verify). WhatsApp : badge pour les

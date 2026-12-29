@@ -484,6 +484,15 @@ pub(crate) struct Sortant {
     pub quoi: Quoi,
 }
 
+/// Preuve du téléphone attendue de l'autre, avant ou avec son prochain message (D42-199).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Du {
+    /// Il est revenu dans la discussion : bouclier caché d'ici là.
+    pub cache: bool,
+    /// Un message est arrivé sans elle : bouclier perdu à cette heure.
+    pub limite: Option<u64>,
+}
+
 #[derive(Default)]
 pub(crate) struct Fil {
     pub lignes: BTreeMap<u64, Ligne>,
@@ -498,6 +507,8 @@ pub(crate) struct Fil {
     pub passes: VecDeque<Id>,
     /// La coche du contact doit tomber, pas encore écrit.
     pub suspect: bool,
+    /// Son téléphone reste à prouver.
+    pub du: Option<Du>,
     pub sortie: VecDeque<Sortant>,
     /// Plus grand numéro déjà donné aux conversations (peut-être, après un arrêt de l'app).
     pub donne: u64,
@@ -606,6 +617,7 @@ impl Fil {
             "epingle_autre": epingle(self.epingle_autre),
             "passes": en_ids(&passes),
             "suspect": self.suspect,
+            "du": self.du.map(|d| json!({ "cache": d.cache, "limite": d.limite })),
             "sortie": self.sortie.iter().map(sortant).collect::<Vec<_>>(),
         });
         en_octets(v, compte)
@@ -638,6 +650,12 @@ impl Fil {
                 },
             })
         };
+        let du = |v: &Value| {
+            Some(Du {
+                cache: v.get("cache")?.as_bool()?,
+                limite: ou_rien(v.get("limite")?, entier)?,
+            })
+        };
         let lue = de_octets(o, compte, |j| {
             Some(Fil {
                 epinglee: j.get("epinglee")?.as_bool()?,
@@ -646,6 +664,7 @@ impl Fil {
                 epingle_autre: ou_rien(j.get("epingle_autre")?, epingle)?,
                 passes: liste(j.get("passes")?, id)?.into(),
                 suspect: j.get("suspect")?.as_bool()?,
+                du: ou_rien(j.get("du")?, du)?,
                 sortie: liste(j.get("sortie")?, sortant)?.into(),
                 ..Fil::default()
             })

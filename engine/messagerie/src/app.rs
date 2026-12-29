@@ -33,6 +33,7 @@ use crate::contacts::{self, Contacts};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
 use crate::garde::Secret;
+use crate::preuve::ClePub;
 use crate::profil::{self, Changement, CoffreProfil};
 use crate::regles::Ik;
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,6 +124,8 @@ pub enum Evenement {
     ArrierePlan,
     /// Le coffre privé est relu.
     PremierPlan,
+    /// Verrou d'ouverture levé par la personne (D42-199) : [`discussions::Evenement::Deverrouillee`].
+    Deverrouillee,
     /// « Se déconnecter ».
     Fermer,
 }
@@ -236,12 +239,28 @@ impl App {
         self.discussions.get(&Some(id))
     }
 
-    /// Bouclier à montrer : perdu dès qu'une preuve échoue, avant même que le coffre soit écrit.
+    /// Bouclier à montrer : perdu dès qu'une preuve échoue, avant même que le coffre soit écrit ;
+    /// caché tant qu'un contact revenu n'a pas prouvé son téléphone.
     pub fn bouclier(&self, identite: Soi, ik: &Ik) -> Option<&Bouclier> {
-        let l = &self.contacts()?.prive()?.jeu(identite)?.contacts;
-        let b = l.iter().find(|c| c.ik() == ik)?.bouclier()?;
-        let suspect = (self.discussions.get(&identite)).is_some_and(|d| d.suspect(ik));
-        Some(if suspect { &Bouclier::Perdu } else { b })
+        let b = self.au_coffre(identite, ik)?;
+        let d = self.discussions.get(&identite);
+        if d.is_some_and(|d| d.suspect(ik)) {
+            return Some(&Bouclier::Perdu);
+        }
+        let cache = *b != Bouclier::Perdu && d.is_some_and(|d| d.attend_telephone(ik));
+        (!cache).then_some(b)
+    }
+
+    fn au_coffre(&self, identite: Soi, ik: &Ik) -> Option<&Bouclier> {
+        let l = &self.contacts.as_ref()?.prive()?.jeu(identite)?.contacts;
+        l.iter().find(|c| c.ik() == ik)?.bouclier()
+    }
+
+    fn telephone_reconnu(&self, identite: Soi, ik: &Ik) -> Option<ClePub> {
+        match self.au_coffre(identite, ik)? {
+            Bouclier::Reconnue(r) => Some(*r.telephone()),
+            Bouclier::Perdu => None,
+        }
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -341,6 +360,7 @@ impl App {
                 self.aux_conversations(cx, || V::PremierPlan, &mut out);
                 self.a_chacune(cx, || D::Heure, &mut out);
             }
+            Evenement::Deverrouillee => self.a_chacune(cx, || D::Deverrouillee, &mut out),
             Evenement::Fermer => self.fermer(cx, &mut out),
         }
         self.suivre(cx, &mut out);
@@ -403,13 +423,13 @@ impl App {
             return;
         };
         self.appels = Some(Appels::ouvrir(ik));
-        self.ouvrir_discussions(cx, None, out);
+        self.ouvrir_discussions(cx, None, ik, out);
         self.ouverte(Ok(()), out);
     }
 
-    fn ouvrir_discussions(&mut self, cx: &Cx, soi: Soi, out: &mut Vec<Action>) {
+    fn ouvrir_discussions(&mut self, cx: &Cx, soi: Soi, moi: Ik, out: &mut Vec<Action>) {
         let l = self.gardees.remove(&soi).unwrap_or_default();
-        let (m, actions) = Discussions::ouvrir(cx, self.compte.clone(), l);
+        let (m, actions) = Discussions::ouvrir(cx, moi, self.compte.clone(), l);
         self.discussions.insert(soi, m);
         self.des_discussions(cx, soi, actions, out);
     }
@@ -420,7 +440,7 @@ impl App {
         let ik = m.map(|m| *m.identite().certificat().ik());
         if let (Some(ik), Some(a), None) = (ik, &mut self.appels, self.discussions.get(&Some(id))) {
             a.ajouter(id, ik);
-            self.ouvrir_discussions(cx, Some(id), out);
+            self.ouvrir_discussions(cx, Some(id), ik, out);
         }
     }
 
@@ -569,8 +589,21 @@ impl App {
                     ik,
                     donnees,
                     minuteur,
+                    telephone: self.telephone_reconnu(soi, &ik),
                 };
                 self.aux_discussions(cx, soi, e, out)
+            }
+            C::Conversations(V::Revenu { remise, ik }) => {
+                let e = discussions::Evenement::Revenu {
+                    remise: Some(remise),
+                    ik,
+                    reconnu: self.telephone_reconnu(soi, &ik).is_some(),
+                };
+                self.aux_discussions(cx, soi, e, out)
+            }
+            C::Conversations(V::Rentre { ik }) => {
+                let reconnu = self.telephone_reconnu(soi, &ik).is_some();
+                self.aux_discussions(cx, soi, discussions::Evenement::Rentre { ik, reconnu }, out)
             }
             C::Conversations(V::Reponse { demande, resultat }) if demande & FIL == FIL => {
                 let demande = demande ^ FIL;
@@ -651,6 +684,9 @@ impl App {
                 | D::Oublier { .. }
                 | D::SuspectNote { .. }
                 | D::Reconfirmee { .. }
+                | D::Revenu { .. }
+                | D::Rentre { .. }
+                | D::Deverrouillee
         );
         if permis {
             self.aux_discussions(cx, soi, e, out);

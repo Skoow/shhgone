@@ -2,6 +2,7 @@
 //! appels) face au faux serveur, faux micro et faux WebRTC, horloge simulée. Chaque téléphone
 //! fait ce qu'une app fait : le réseau, le rangement, le média ; rien d'autre.
 mod serveur;
+use p256::ecdsa::signature::Signer;
 use serde_json::Value;
 use serveur::*;
 use shhdrop_core::encoding::unb64u;
@@ -84,6 +85,8 @@ struct Tel {
     demande: u64,
     /// Lectures du coffre de profil ratées (hors ligne).
     profil_coupe: bool,
+    /// Clé de sa puce ; `None` : elle ne signe pas.
+    puce: Option<u8>,
     /// Écritures du coffre privé ratées (hors ligne).
     prive_coupe: bool,
     /// Écritures de l'enregistrement de l'appareil gardées sans réponse.
@@ -170,6 +173,7 @@ impl Tel {
             demande: 0,
             profil_coupe: false,
             prive_coupe: false,
+            puce: None,
             tenir_etat: false,
             conflit: false,
             etats_tenus: Vec::new(),
@@ -494,6 +498,7 @@ impl Tel {
                 E::Range { ecriture, issue }
             }
             V::Message { .. } => panic!("message rendu à l'app"),
+            V::Revenu { .. } | V::Rentre { .. } => panic!("retour rendu à l'app"),
             V::Reponse { demande, resultat } => {
                 assert!(demande < 1 << 62, "numéro de la machine rendu à l'app");
                 self.convs.insert(demande, resultat.map(|_| ()));
@@ -537,6 +542,16 @@ impl Tel {
                 return None;
             }
             D::Suspect { .. } => panic!("bouclier tenu par la machine"),
+            D::Signer {
+                demande, enonce, ..
+            } => {
+                let signature = self.puce.map(|g| {
+                    let c = p256::ecdsa::SigningKey::from_slice(&[g; 32]).unwrap();
+                    let s: p256::ecdsa::Signature = c.sign(&enonce);
+                    s.to_der().as_bytes().to_vec()
+                });
+                E::Signe { demande, signature }
+            }
             D::Remis { .. } | D::Ecrire { .. } | D::Oublier { .. } | D::Reveiller { .. } => {
                 panic!("action de la machine rendue à l'app")
             }
@@ -1276,6 +1291,7 @@ fn evenements_reserves_a_la_machine_refuses() {
         ik: ikb,
         donnees,
         minuteur: 5,
+        telephone: None,
     };
     m.ev(A, Evenement::Discussions(e));
     let e = discussions::Evenement::Oublier { ik: ikb };
@@ -1945,4 +1961,41 @@ fn bouclier_perdu_a_l_ecran_puis_au_coffre_puis_reconfirme() {
     reconnaitre(&mut m);
     manquer(&mut m);
     assert_eq!(etats(&m), (posee.clone(), posee));
+}
+
+/// D42-199 : B reprend son compte et sa conversation depuis un appareil sans état. Chez A, le
+/// bouclier est caché jusqu'à la preuve : même puce, il revient ; autre puce, il est perdu, et A
+/// n'a rien eu à demander.
+#[test]
+fn retour_sur_un_appareil_prouve_par_sa_puce() {
+    for (puce_apres, attendu) in [(Some(10), true), (Some(11), false), (None, false)] {
+        let mut m = Monde::contacts_faits();
+        let ikb = m.tels[B].ik();
+        let reconnue = preuve::Reconnue::nouvelle(ikb, puce(10), Some(puce(20))).unwrap();
+        let r = m.fin(A, |demande| contacts::Evenement::Reconnaitre {
+            demande,
+            reconnue: reconnue.clone(),
+        });
+        assert_eq!(r, Ok(()));
+        let etat = |m: &Monde| m.tels[A].m.bouclier(None, &ikb).cloned();
+        let posee = Some(Bouclier::Reconnue(reconnue));
+
+        let mut b = m.tels.remove(B);
+        b.disque.clear();
+        let mut b = b.relance();
+        b.puce = puce_apres;
+        m.tels.insert(B, b);
+        assert_eq!(m.ouvrir(B), Ok(()));
+        if puce_apres.is_none() {
+            assert_eq!(etat(&m), None, "caché tant que rien n'est prouvé");
+        }
+        assert!(m.ecrit(B, A, "c'est moi"));
+        m.avancer(preuve::ATTENTE_PREUVE_MS);
+        let voulu = if attendu {
+            posee
+        } else {
+            Some(Bouclier::Perdu)
+        };
+        assert_eq!(etat(&m), voulu, "puce {puce_apres:?}");
+    }
 }

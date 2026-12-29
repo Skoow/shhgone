@@ -48,6 +48,10 @@ struct Tel {
     tenus: Option<Vec<Action>>,
     /// Réponse des conversations à chaque envoi, à la place de l'accord.
     refus: Option<conversations::Erreur>,
+    /// Clé du téléphone dans sa puce ; `None` : elle ne signe pas.
+    puce: Option<u8>,
+    /// Clé du téléphone de l'autre, telle que je l'ai reconnue.
+    reconnu: Option<u8>,
 }
 
 struct Monde {
@@ -82,13 +86,13 @@ fn texte(x: &str) -> Texte {
     Zeroizing::new(x.to_owned())
 }
 
-fn tel(cx: &Cx, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, Vec<Action>) {
+fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, Vec<Action>) {
     let l = disque.iter().map(|((ik, cle), o)| Enregistrement {
         ik: *ik,
         cle: *cle,
         octets: Secret::new(o.clone()),
     });
-    let (m, actions) = Discussions::ouvrir(cx, "compte".into(), l.collect());
+    let (m, actions) = Discussions::ouvrir(cx, moi, "compte".into(), l.collect());
     let t = Tel {
         m,
         disque,
@@ -102,6 +106,8 @@ fn tel(cx: &Cx, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, Vec<Actio
         rates: 0,
         tenus: None,
         refus: None,
+        puce: None,
+        reconnu: None,
     };
     (t, actions)
 }
@@ -113,11 +119,11 @@ impl Monde {
             maintenant: T0,
             alea: 0,
         };
-        let neuf = || tel(&cx, BTreeMap::new()).0;
+        let neuf = |i| tel(&cx, ik(i), BTreeMap::new()).0;
         Self {
             t: 0,
             ecart: T0 as i64,
-            tels: [neuf(), neuf()],
+            tels: [neuf(A), neuf(B)],
             file: VecDeque::new(),
             numero: 0,
             coupe: false,
@@ -171,7 +177,11 @@ impl Monde {
                     assert_eq!(a, ik(1 - i));
                     let tete: Value = serde_json::from_slice(&x.disque[&(a, None)]).unwrap();
                     let brut = String::from_utf8(donnees.to_vec()).unwrap();
-                    assert!(contient(&tete, &brut), "envoyé avant d'être gardé");
+                    let preuve = brut.contains(r#""k":"telephone""#);
+                    assert!(
+                        preuve || contient(&tete, &brut),
+                        "envoyé avant d'être gardé"
+                    );
                     let resultat = match x.refus {
                         Some(e) => Err(e),
                         None => Ok(Some([9; 16])),
@@ -203,6 +213,16 @@ impl Monde {
                     x.contenus.insert(demande, contenu);
                 }
                 Action::Suspect { .. } => x.suspects += 1,
+                Action::Signer {
+                    demande, enonce, ..
+                } => {
+                    let signature = x.puce.map(|g| {
+                        let s: Signature = cle(g).sign(&enonce);
+                        s.to_der().as_bytes().to_vec()
+                    });
+                    let e = Evenement::Signe { demande, signature };
+                    self.file.push_back((i, e));
+                }
                 Action::Reveiller { a } => x.reveil = Some(a),
             }
         }
@@ -215,6 +235,7 @@ impl Monde {
             ik: ik(1 - i),
             donnees: Secret::new(donnees),
             minuteur,
+            telephone: self.tels[i].reconnu.map(|g| publique(&cle(g))),
         };
         self.file.push_back((i, e));
     }
@@ -335,9 +356,19 @@ impl Monde {
     fn relancer(&mut self, i: usize) {
         self.file.retain(|(j, _)| *j != i);
         let disque = std::mem::take(&mut self.tels[i].disque);
-        let (t, actions) = tel(&self.cx(), disque);
-        let refus = self.tels[i].refus;
-        self.tels[i] = Tel { refus, ..t };
+        let (t, actions) = tel(&self.cx(), ik(i), disque);
+        let Tel {
+            refus,
+            puce,
+            reconnu,
+            ..
+        } = self.tels[i];
+        self.tels[i] = Tel {
+            refus,
+            puce,
+            reconnu,
+            ..t
+        };
         self.faire(i, actions);
         self.tourner();
     }
@@ -812,6 +843,7 @@ fn non_lus_et_ordre_de_la_liste() {
                 ik,
                 donnees,
                 minuteur,
+                telephone: None,
             },
         );
         if lu {
@@ -1647,6 +1679,108 @@ fn reconfirmee_les_demandes_d_avant_ne_comptent_plus() {
     let _ = repondre(&mut m, ouverte, 11, Some(21));
     manquer(&mut m);
     assert_eq!(m.tels[A].suspects, 0);
+}
+
+/// A a reconnu le téléphone 10 de B ; B, revenu dans la discussion, a `puce` dans la sienne.
+fn revenu(puce: Option<u8>) -> Monde {
+    let mut m = Monde::nouveau();
+    m.tels[A].reconnu = Some(10);
+    m.tels[B].puce = puce;
+    let ik = ik(B);
+    m.ev(
+        A,
+        Evenement::Revenu {
+            remise: Some(77),
+            ik,
+            reconnu: true,
+        },
+    );
+    assert!(m.tels[A].remis.contains(&77));
+    m
+}
+
+fn attend(m: &Monde) -> bool {
+    m.tels[A].m.attend_telephone(&ik(B))
+}
+
+/// D42-199 : revenu dans la discussion, le même téléphone signe avant son premier message.
+#[test]
+fn revenu_sur_le_meme_telephone() {
+    let mut m = revenu(Some(10));
+    assert!(attend(&m), "rien n'est encore prouvé");
+    m.relancer(A);
+    assert!(attend(&m), "gardé après une relance");
+    m.dire(B, "c'est moi", SEPT_JOURS);
+    assert!(!attend(&m));
+    m.avancer(HEURE);
+    assert_eq!(m.tels[A].suspects, 0);
+    // Prouvé une fois : plus rien à signer jusqu'au prochain déverrouillage.
+    let n = m.tels[B].partis.len();
+    m.dire(B, "encore", SEPT_JOURS);
+    assert_eq!(m.tels[B].partis.len(), n + 1);
+    m.ev(B, Evenement::Deverrouillee);
+    assert_eq!(m.tels[B].partis.len(), n + 1, "déverrouiller n'envoie rien");
+    m.dire(B, "après", SEPT_JOURS);
+    assert_eq!(m.tels[B].partis.len(), n + 3);
+}
+
+/// Un autre téléphone sur son compte : le bouclier tombe dès la preuve.
+#[test]
+fn revenu_sur_un_autre_telephone() {
+    let mut m = revenu(Some(11));
+    m.dire(B, "c'est Lina", SEPT_JOURS);
+    assert_eq!(m.tels[A].suspects, 1);
+}
+
+/// Une app modifiée qui tait la preuve : 60 s après son premier message, le bouclier tombe.
+#[test]
+fn revenu_sans_rien_prouver() {
+    let mut m = revenu(None);
+    m.avancer(HEURE);
+    assert_eq!(m.tels[A].suspects, 0, "rien écrit : rien à conclure");
+    m.dire(B, "c'est Lina", SEPT_JOURS);
+    assert!(attend(&m));
+    m.avancer(ATTENTE_PREUVE_MS - 1);
+    assert_eq!(m.tels[A].suspects, 0);
+    m.avancer(1);
+    assert_eq!(m.tels[A].suspects, 1);
+    assert!(!attend(&m));
+}
+
+/// Je reviens moi-même : son retour a pu m'échapper. Son bouclier reste, mais son prochain message
+/// doit être prouvé ; le mien l'est tout de suite.
+#[test]
+fn je_reviens() {
+    let mut m = Monde::nouveau();
+    m.tels[A].reconnu = Some(10);
+    m.tels[A].puce = Some(20);
+    let e = |reconnu| Evenement::Rentre { ik: ik(B), reconnu };
+    m.ev(A, e(true));
+    assert_eq!(m.tels[A].partis.len(), 1, "prouvé sans attendre un message");
+    assert!(!attend(&m));
+    m.dire(B, "sans preuve", SEPT_JOURS);
+    m.avancer(ATTENTE_PREUVE_MS);
+    assert_eq!(m.tels[A].suspects, 1);
+    // Jamais reconnue : rien à perdre.
+    m.ev(A, e(false));
+    m.dire(B, "encore", SEPT_JOURS);
+    m.avancer(ATTENTE_PREUVE_MS);
+    assert_eq!(m.tels[A].suspects, 1);
+}
+
+/// Preuve refusée un moment par le réseau : elle repart, toujours avant le message.
+#[test]
+fn preuve_du_telephone_avant_le_message_meme_apres_une_coupure() {
+    let mut m = revenu(Some(10));
+    m.tels[B].refus = Some(conversations::Erreur::Reseau);
+    m.dire(B, "c'est moi", SEPT_JOURS);
+    assert!(m.tels[B].partis.is_empty());
+    m.tels[B].refus = None;
+    m.avancer(HEURE);
+    let telephone = |o: &Vec<u8>| String::from_utf8_lossy(o).contains(r#""k":"telephone""#);
+    let l: Vec<bool> = m.tels[B].partis.iter().map(telephone).collect();
+    assert_eq!(l, [true, false]);
+    assert!(!attend(&m) && m.tels[A].suspects == 0);
 }
 
 #[test]

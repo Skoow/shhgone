@@ -195,6 +195,8 @@ struct App {
     issues: VecDeque<Issue>,
     /// Prochaines remises de message refusées par l'app.
     remises_refusees: u32,
+    revenus: u32,
+    rentres: u32,
     /// Page tuée au n-ième rangement à venir, avant qu'il soit écrit.
     tuer_au_rangement: Option<usize>,
     p4: Part4,
@@ -301,6 +303,8 @@ impl Monde {
             rangements: 0,
             issues: VecDeque::new(),
             remises_refusees: 0,
+            revenus: 0,
+            rentres: 0,
             tuer_au_rangement: None,
             p4: Part4::default(),
         };
@@ -466,6 +470,8 @@ impl Monde {
             rangements: 0,
             issues: VecDeque::new(),
             remises_refusees: 0,
+            revenus: 0,
+            rentres: 0,
             tuer_au_rangement: None,
             p4: Part4::default(),
         };
@@ -574,6 +580,14 @@ impl Monde {
                     app.remises_refusees = app.remises_refusees.saturating_sub(1);
                     self.file.push_back((i, Evenement::Remis { remise, ok }));
                 }
+                Action::Revenu { remise, .. } => {
+                    let app = &mut self.apps[i];
+                    app.revenus += 1;
+                    let ok = app.remises_refusees == 0;
+                    app.remises_refusees = app.remises_refusees.saturating_sub(1);
+                    self.file.push_back((i, Evenement::Remis { remise, ok }));
+                }
+                Action::Rentre { .. } => self.apps[i].rentres += 1,
                 Action::Reponse { demande, resultat } => {
                     self.apps[i].reponses.insert(demande, resultat);
                 }
@@ -1528,6 +1542,23 @@ fn retour_apres_trou() {
     m.dire(B, A, "de retour");
     // Message de l'époque que le retour de B quitte : rechiffré par A et renvoyé (récents).
     assert_eq!(m.fois(B, "perdu dans le trou"), 1);
+    // D42-199 : chacun sait qu'il faut prouver les téléphones.
+    let vus = |i: usize| (m.apps[i].revenus, m.apps[i].rentres);
+    assert_eq!((vus(A), vus(B)), ((1, 0), (0, 1)));
+}
+
+/// Retour pas gardé par l'app : redit à la réouverture, jamais perdu.
+#[test]
+fn retour_de_l_autre_redit_tant_qu_il_n_est_pas_garde() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.apps[A].remises_refusees = 1;
+    m.rouvrir(B);
+    assert_eq!(m.apps[A].revenus, 1);
+    m.tuer(A);
+    m.ouvrir(A);
+    m.calme(A, B, &boite, 3);
+    assert_eq!(m.apps[A].revenus, 2);
 }
 
 #[test]

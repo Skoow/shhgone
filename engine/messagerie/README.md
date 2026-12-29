@@ -929,4 +929,6 @@ dans la puce), une demande à usage unique, et le jugement de la réponse : conf
 preuve. `src/discussions.rs` porte la demande et la réponse (`DemanderPreuve`, `Prouver`) : une ligne du fil avec ses coches, une sans
 réponse à la fois, valable tant qu'elle existe ; un refus n'envoie rien ; vue, 30 s pour répondre, deux demandes de suite sans réponse font tomber la coche ; autre téléphone ou visage changé : la coche tombe. Les clés
 reconnues vivent avec le contact dans le coffre privé (`Contact::bouclier`), posées par `Reconnaitre` ; la machine y écrit elle-même la perte
-(`App::bouclier` la montre tout de suite). Reste : la signature du téléphone à chaque reconnexion, et les clés de la puce côté apps. Tests : `tests/preuve.rs` (13 cas), `tests/discussions.rs` (5).
+(`App::bouclier` la montre tout de suite). Le téléphone se prouve seul
+(DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message.
+Reste : les clés de la puce côté apps. Tests : `tests/preuve.rs` (13 cas), `tests/discussions.rs` (5).

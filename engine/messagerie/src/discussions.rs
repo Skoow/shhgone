@@ -25,9 +25,12 @@
 //! protégé ouvert n'est déjà plus sur le disque quand son contenu est rendu.
 use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
 pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
-use crate::fil::{Fil, Quoi, SEPT_JOURS, enveloppe, enveloppe_texte, piece};
+use crate::fil::{Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece};
 use crate::garde::{JOUR, RECUL, Secret};
-use crate::preuve::{ATTENTE_PREUVE_MS, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict};
+use crate::preuve::{
+    ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
+    signe,
+};
 use crate::protocole::Id;
 use crate::regles::Ik;
 use shhdrop_core::compte::contient_cle_recup;
@@ -117,6 +120,8 @@ pub enum Evenement {
         ik: Ik,
         donnees: Secret,
         minuteur: u8,
+        /// Clé du téléphone de l'autre, s'il a le bouclier.
+        telephone: Option<ClePub>,
     },
     /// Issue d'un [`Action::Ecrire`] ou d'un [`Action::Oublier`].
     Donne {
@@ -174,6 +179,23 @@ pub enum Evenement {
     /// Une personne vient de reconnaître le contact : mes demandes d'avant, qui jugeaient l'ancien
     /// téléphone, s'en vont.
     Reconfirmee { ik: Ik },
+    /// L'autre est revenu dans la discussion, peut-être d'un autre téléphone : à prouver
+    /// (D42-199). `reconnu` : il a le bouclier. Fin : [`Action::Remis`].
+    Revenu {
+        remise: Option<u64>,
+        ik: Ik,
+        reconnu: bool,
+    },
+    /// Je suis revenu moi-même dans la discussion : son retour a pu m'échapper.
+    Rentre { ik: Ik, reconnu: bool },
+    /// L'app vient d'être déverrouillée : mon téléphone se prouve de nouveau, avec mon prochain
+    /// message de chaque discussion. Rien ne part avant : mes contacts ne savent pas que je l'ouvre.
+    Deverrouillee,
+    /// Réponse à [`Action::Signer`] ; `None` : la puce n'a pas signé, le message part quand même.
+    Signe {
+        demande: u64,
+        signature: Option<Vec<u8>>,
+    },
     /// « C'est bien toi ? » : une ligne du fil ([`Corps::PreuvePosee`]), avec les coches d'un message ;
     /// une sans réponse à la fois. `moi` : mon `IK`.
     DemanderPreuve {
@@ -239,6 +261,13 @@ pub enum Action {
     /// La coche verte du contact devient grise ([`Coche::suspect`]) : à écrire, puis répondre
     /// [`Evenement::SuspectNote`] ; redit à chaque ouverture jusque-là.
     Suspect { ik: Ik },
+    /// Signer `enonce` (ECDSA P-256, SHA-256, DER) avec la clé du téléphone, dans sa puce, sans
+    /// rien demander à la personne, puis répondre [`Evenement::Signe`].
+    Signer {
+        demande: u64,
+        ik: Ik,
+        enonce: Vec<u8>,
+    },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
     Reveiller { a: u64 },
 }
@@ -259,6 +288,9 @@ pub struct Resume<'a> {
     pub activite: u64,
     pub dernier: Option<&'a Ligne>,
 }
+
+/// Envoi en cours : la preuve de mon téléphone, qui n'est pas dans la file.
+const PREUVE: u64 = 0;
 
 /// À faire une fois l'état rangé.
 enum Apres {
@@ -288,9 +320,26 @@ struct Discussion {
     attente: u64,
     /// [`Action::Suspect`] donnée.
     suspect_dit: bool,
+    /// Mon téléphone s'est prouvé depuis le dernier déverrouillage ou retour.
+    prouve: bool,
+    /// Le prouver sans attendre un message.
+    vite: bool,
+    signature: Signature,
+}
+
+/// Preuve de mon téléphone en route.
+#[derive(Default)]
+enum Signature {
+    #[default]
+    Rien,
+    /// Demandée à la puce : demande, message qui la portera, son heure.
+    Demandee(u64, Id, u64),
+    Prete(Secret),
 }
 
 pub struct Discussions {
+    /// Mon `IK`.
+    moi: Ik,
     compte: String,
     discussions: BTreeMap<Ik, Discussion>,
     ecritures: BTreeMap<u64, Ecriture>,
@@ -773,8 +822,32 @@ impl Discussion {
 
     // ------------------------------------------------------------ messages reçus
 
-    fn recevoir(&mut self, cx: &Cx, donnees: Secret, minuteur: u8) {
+    /// `telephone` : clé reconnue de l'autre, son `IK`, la mienne.
+    fn recevoir(
+        &mut self,
+        cx: &Cx,
+        donnees: Secret,
+        minuteur: u8,
+        telephone: Option<(ClePub, Ik, Ik)>,
+    ) {
         match decoder_conv(&donnees) {
+            Ok(Some(EnveloppeConv {
+                id,
+                heure_ms,
+                message: MessageConv::Telephone { signature },
+                ..
+            })) => {
+                if let Some((cle, lui, moi)) = telephone {
+                    let bonne = signe(
+                        &cle,
+                        &enonce_telephone(&id, heure_ms, &lui, &moi),
+                        &signature,
+                    );
+                    self.fil.du = None;
+                    self.fil.suspect |= !bonne;
+                    self.fil.tete_touchee = true;
+                }
+            }
             Ok(Some(e)) => self.recevoir_conv(cx, e, donnees, minuteur),
             Ok(None) => {
                 if let Ok(e) = decoder(&donnees) {
@@ -807,6 +880,24 @@ impl Discussion {
         };
         if !l.echue(cx.maintenant) {
             self.fil.ajouter(l);
+            if let Some(du) = self.fil.du.as_mut().filter(|_| non_lu) {
+                let limite = cx.maintenant.saturating_add(ATTENTE_PREUVE_MS);
+                du.limite.get_or_insert(limite);
+            }
+        }
+    }
+
+    /// Une conversation vient d'être reprise par l'un de nous : chacun prouve son téléphone.
+    fn a_prouver(&mut self, reconnu: bool, cache: bool) {
+        self.prouve = false;
+        self.vite = true;
+        if reconnu {
+            let avant = self.fil.du;
+            self.fil.du = Some(Du {
+                cache: cache || avant.is_some_and(|d| d.cache),
+                limite: avant.and_then(|d| d.limite),
+            });
+            self.fil.tete_touchee = true;
         }
     }
 
@@ -951,8 +1042,8 @@ impl Discussion {
             }
             MessageConv::Nettoyage => self.nettoyer(true),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
-            // Traitée par les conversations.
-            MessageConv::Fin => {}
+            // Traités par les conversations et par `recevoir`.
+            MessageConv::Fin | MessageConv::Telephone { .. } => {}
             MessageConv::PreuveDemande { nonce } => {
                 if !(self.fil.lignes.values()).any(|l| preuve_ouverte(l, cx.maintenant)) {
                     let corps = Corps::PreuveRecue {
@@ -995,8 +1086,15 @@ impl Discussion {
         }
     }
 
+    fn prouvee(&mut self) {
+        self.prouve = true;
+        self.vite = false;
+        self.signature = Signature::Rien;
+    }
+
     fn suspect_note(&mut self) {
         self.fil.suspect = false;
+        self.fil.du = None;
         self.suspect_dit = false;
         self.fil.tete_touchee = true;
     }
@@ -1103,6 +1201,11 @@ impl Discussion {
         let t = cx.maintenant;
         let maintenant_ms = cx.t;
         self.preuves_manquees(t);
+        if self.fil.du.and_then(|d| d.limite).is_some_and(|f| f <= t) {
+            self.fil.du = None;
+            self.fil.suspect = true;
+            self.fil.tete_touchee = true;
+        }
         let lu = |l: &Ligne| {
             matches!(&l.corps, Corps::Protege { lecture, .. }
                 if lecture.reste_ms(maintenant_ms) == Some(0))
@@ -1172,12 +1275,15 @@ impl Discussion {
             _ => monotone(l.fin()),
         };
         let epingles = [self.fil.epingle, self.fil.epingle_autre];
-        let attente = !self.fil.sortie.is_empty() && self.en_cours.is_none();
+        let a_dire = self.vite || !self.fil.sortie.is_empty();
+        let attente = a_dire && self.en_cours.is_none();
+        let du = self.fil.du.and_then(|d| d.limite);
         self.fil
             .lignes
             .values()
             .map(ligne)
             .chain(epingles.into_iter().flatten().map(|(_, fin)| monotone(fin)))
+            .chain(du.map(monotone))
             .chain(self.refaire.filter(|a| *a > cx.t))
             .chain((attente && self.attente > cx.t).then_some(self.attente))
             .min()
@@ -1187,8 +1293,9 @@ impl Discussion {
 impl Discussions {
     /// `compte` : empreinte du compte, écrite dans chaque enregistrement. Un enregistrement
     /// illisible ou d'un autre compte est effacé.
-    pub fn ouvrir(cx: &Cx, compte: String, l: Vec<Enregistrement>) -> (Self, Vec<Action>) {
+    pub fn ouvrir(cx: &Cx, moi: Ik, compte: String, l: Vec<Enregistrement>) -> (Self, Vec<Action>) {
         let mut m = Self {
+            moi,
             compte,
             discussions: BTreeMap::new(),
             ecritures: BTreeMap::new(),
@@ -1220,13 +1327,35 @@ impl Discussions {
                 ik,
                 donnees,
                 minuteur,
+                telephone,
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                d.recevoir(cx, donnees, minuteur);
+                let telephone = telephone.map(|cle| (cle, ik, self.moi));
+                d.recevoir(cx, donnees, minuteur, telephone);
                 d.minuter_preuves(cx);
                 d.apres.push(Apres::Remis(remise));
             }
+            Evenement::Revenu {
+                remise,
+                ik,
+                reconnu,
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.echoir(cx);
+                d.a_prouver(reconnu, true);
+                d.apres.extend(remise.map(Apres::Remis));
+            }
+            Evenement::Rentre { ik, reconnu } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.a_prouver(reconnu, false);
+            }
+            Evenement::Deverrouillee => {
+                for d in self.discussions.values_mut() {
+                    d.prouve = false;
+                }
+            }
+            Evenement::Signe { demande, signature } => self.signe(demande, signature),
             Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
             Evenement::Range { ecriture, ok } => self.range(cx, ecriture, ok, &mut out),
             Evenement::Heure => self.reveil = None,
@@ -1396,6 +1525,9 @@ impl Discussions {
             d.attente = cx.t + ATTENTE_ENVOI;
             return;
         }
+        if n == PREUVE {
+            return d.prouvee();
+        }
         // Retiré entre-temps : plus rien à noter.
         let Some(i) = d.fil.sortie.iter().position(|s| s.n == n) else {
             return;
@@ -1409,6 +1541,32 @@ impl Discussions {
                 Ok(Some(envoi)) => Etat::Confie(envoi),
                 _ => Etat::Echec,
             };
+        }
+    }
+
+    fn signe(&mut self, demande: u64, signature: Option<Vec<u8>>) {
+        let attendue =
+            |d: &&mut Discussion| matches!(d.signature, Signature::Demandee(n, ..) if n == demande);
+        let Some(d) = self.discussions.values_mut().find(attendue) else {
+            return;
+        };
+        let Signature::Demandee(_, id, heure_ms) = d.signature else {
+            return;
+        };
+        let donnees = signature.and_then(|signature| {
+            let message = MessageConv::Telephone { signature };
+            let regle = Regle::Desactive;
+            encoder_conv(&EnveloppeConv {
+                id,
+                heure_ms,
+                regle,
+                message,
+            })
+            .ok()
+        });
+        match donnees {
+            Some(donnees) => d.signature = Signature::Prete(donnees),
+            None => d.prouvee(),
         }
     }
 
@@ -1518,10 +1676,38 @@ impl Discussions {
                 self.ecritures.insert(self.numero, e);
             }
             let f = &mut d.fil;
-            if d.en_cours.is_none()
-                && d.attente <= cx.t
-                && let Some(s) = f.sortie.front().filter(|s| s.n <= f.garde)
-            {
+            if d.en_cours.is_some() || d.attente > cx.t {
+                continue;
+            }
+            let message = |s: &Sortant| matches!(s.quoi, Quoi::Ecrire { message: true, .. });
+            if !d.prouve && (d.vite || f.sortie.front().is_some_and(message)) {
+                match &d.signature {
+                    Signature::Demandee(..) => {}
+                    Signature::Prete(donnees) => {
+                        self.numero += 1;
+                        d.en_cours = Some((self.numero, PREUVE));
+                        out.push(Action::Ecrire {
+                            demande: self.numero,
+                            ik: *ik,
+                            donnees: donnees.clone(),
+                            minuteur: SEPT_JOURS,
+                        });
+                    }
+                    Signature::Rien => {
+                        if let Ok(id) = neuf() {
+                            self.numero += 1;
+                            d.signature = Signature::Demandee(self.numero, id, cx.maintenant);
+                            out.push(Action::Signer {
+                                demande: self.numero,
+                                ik: *ik,
+                                enonce: enonce_telephone(&id, cx.maintenant, &self.moi, ik),
+                            });
+                        }
+                    }
+                }
+                continue;
+            }
+            if let Some(s) = f.sortie.front().filter(|s| s.n <= f.garde) {
                 self.numero += 1;
                 let (demande, ik) = (self.numero, *ik);
                 d.en_cours = Some((demande, s.n));
@@ -1592,6 +1778,12 @@ impl Discussions {
     /// Bouclier tombé, pas encore écrit au coffre.
     pub fn suspect(&self, ik: &Ik) -> bool {
         self.discussions.get(ik).is_some_and(|d| d.fil.suspect)
+    }
+
+    /// Revenu dans la discussion, son téléphone pas encore prouvé : bouclier caché.
+    pub fn attend_telephone(&self, ik: &Ik) -> bool {
+        let d = self.discussions.get(ik);
+        d.and_then(|d| d.fil.du).is_some_and(|du| du.cache)
     }
 
     pub fn fil<'a>(&'a self, ik: &Ik) -> impl DoubleEndedIterator<Item = &'a Ligne> + use<'a> {

@@ -31,6 +31,7 @@
 //! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
 //! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,
 //!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien : la demande reste « vue ».
+//! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
 //! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
@@ -159,6 +160,10 @@ pub enum MessageConv {
         /// `None` : un visage ou une empreinte a été ajouté.
         par_visage: Option<Vec<u8>>,
     },
+    /// Jugée par `shhdrop-messagerie` (`preuve.rs`).
+    Telephone {
+        signature: Vec<u8>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,6 +239,8 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
                 invalide()
             }
         }
+        MessageConv::Telephone { signature } if SIGNATURE_DER.contains(&signature.len()) => Ok(()),
+        MessageConv::Telephone { .. } => invalide(),
         MessageConv::VuDiscret { ids } if (1..=IDS_MAX).contains(&ids.len()) => Ok(()),
         MessageConv::VuDiscret { .. } => invalide(),
     }
@@ -365,6 +372,10 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
                 None => w.write_all(b"null")?,
             }
         }
+        MessageConv::Telephone { signature } => {
+            k(w, "telephone")?;
+            write!(w, ",\"s\":\"{}\"", b64u(signature))?;
+        }
     }
     w.write_all(b"}")
 }
@@ -491,6 +502,9 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
                 Value::Null => None,
                 v => Some(signature(v)?),
             },
+        },
+        "telephone" => MessageConv::Telephone {
+            signature: signature(prendre(o, "s")?)?,
         },
         _ => return Ok(None),
     };

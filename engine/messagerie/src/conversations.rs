@@ -364,6 +364,16 @@ pub enum Action {
         donnees: Secret,
         minuteur: u8,
     },
+    /// L'autre a repris la conversation par le point, peut-être d'un autre téléphone (D42-199) :
+    /// comme [`Action::Message`], à garder avant de répondre [`Evenement::Remis`].
+    Revenu {
+        remise: u64,
+        ik: Ik,
+    },
+    /// Nous avons repris la conversation par le point.
+    Rentre {
+        ik: Ik,
+    },
     /// Effacer l'enregistrement de `boite`, puis répondre [`Evenement::Range`].
     Effacer {
         ecriture: u64,
@@ -492,6 +502,8 @@ enum Pas {
     Deposer(Id),
     MettreAJour,
     Point,
+    /// Dire [`Action::Rentre`] : la conversation reprise est rangée.
+    Rentre,
     /// Premier échec du retour gardé : borne jugée, puis attente.
     Retour,
     /// Conversation perdue : libérée, point et transport arrêtés.
@@ -509,6 +521,7 @@ enum Attente {
 /// À faire avant de ranger : message à remettre, ou coffre à écrire.
 enum Avant {
     Message(Ik, Secret, u8),
+    Revenu(Ik),
     Coffre(Coffre),
 }
 
@@ -1447,7 +1460,19 @@ impl Conversations {
                     };
                     self.cours.insert(boite, cours);
                     match avant {
-                        Some(Avant::Message(ik, d, m)) => self.remettre(boite, (ik, d, m), out),
+                        Some(Avant::Message(ik, donnees, minuteur)) => {
+                            let remise = self.remettre(boite);
+                            out.push(Action::Message {
+                                remise,
+                                ik,
+                                donnees,
+                                minuteur,
+                            });
+                        }
+                        Some(Avant::Revenu(ik)) => {
+                            let remise = self.remettre(boite);
+                            out.push(Action::Revenu { remise, ik });
+                        }
                         Some(Avant::Coffre(q)) => self.au_coffre(boite, q, out),
                         None => self.ranger(cx, boite, out),
                     }
@@ -1917,6 +1942,7 @@ impl Conversations {
                 externe,
             } => {
                 if externe && !de_nous {
+                    avant = g.accepte.then_some(Avant::Revenu(g.ik_autre));
                     // Retour de l'autre par le point : il n'a jamais eu l'époque quittée ; nos
                     // messages de cette époque, en attente ou déjà remis, sont rechiffrés et
                     // renvoyés.
@@ -2008,22 +2034,12 @@ impl Conversations {
         Ok(Lance::Ranger(Box::new(x), None, VecDeque::new()))
     }
 
-    fn remettre(
-        &mut self,
-        boite: IdBoite,
-        (ik, donnees, minuteur): (Ik, Secret, u8),
-        out: &mut Vec<Action>,
-    ) {
+    fn remettre(&mut self, boite: IdBoite) -> u64 {
         self.numero += 1;
         if let Some(c) = self.cours.get_mut(&boite) {
             c.attente = Attente::Remise(self.numero);
         }
-        out.push(Action::Message {
-            remise: self.numero,
-            ik,
-            donnees,
-            minuteur,
-        });
+        self.numero
     }
 
     fn au_coffre(&mut self, boite: IdBoite, quoi: Coffre, out: &mut Vec<Action>) {
@@ -2247,6 +2263,10 @@ impl Conversations {
                         ik: g.ik_autre,
                         message,
                     });
+                    Ok(None)
+                }
+                Pas::Rentre => {
+                    out.push(Action::Rentre { ik: g.ik_autre });
                     Ok(None)
                 }
                 Pas::Lacher => {
@@ -2615,7 +2635,8 @@ impl Conversations {
         x.envois = [vec![externe], refaits].concat();
         expirer(&mut x, echus);
         let depots = x.envois.iter().map(|e| Pas::Deposer(e.id));
-        let pas = [Pas::Abonner].into_iter().chain(depots).collect();
+        let pas = [Pas::Abonner].into_iter().chain(depots);
+        let pas = pas.chain([Pas::Rentre]).collect();
         Ok((x, pas))
     }
 

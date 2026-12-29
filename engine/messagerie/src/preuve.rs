@@ -14,6 +14,7 @@ pub const DELAI_PREUVE_MS: u64 = 30_000;
 /// Chez qui demande : de l'accusé de lecture à « sans réponse », le temps du réseau compris.
 pub const ATTENTE_PREUVE_MS: u64 = 60_000;
 const ETIQUETTE: &[u8] = b"shhgone/v1/preuve/visage";
+const ETIQUETTE_TELEPHONE: &[u8] = b"shhgone/v1/preuve/telephone";
 
 /// La personne telle que je l'ai reconnue : son compte, son téléphone, son visage.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +41,10 @@ impl Reconnue {
 
     pub fn ik(&self) -> &[u8; 32] {
         &self.ik
+    }
+
+    pub fn telephone(&self) -> &ClePub {
+        &self.telephone
     }
 
     /// À chaque reconnexion : la coche ne reste que pour le même compte sur le même téléphone. L'appelant
@@ -150,11 +155,17 @@ pub fn enonce(
     .concat()
 }
 
+/// « Toujours le même téléphone » (D42-199), dit par la puce sans rien demander à la personne :
+/// étiquette ‖ message qui la porte ‖ son heure (ms) ‖ compte qui signe ‖ compte qui lit.
+pub fn enonce_telephone(id: &[u8; 16], heure_ms: u64, signe: &[u8; 32], lit: &[u8; 32]) -> Vec<u8> {
+    [ETIQUETTE_TELEPHONE, id, &heure_ms.to_be_bytes(), signe, lit].concat()
+}
+
 fn lire(cle: &ClePub) -> Option<VerifyingKey> {
     VerifyingKey::from_sec1_bytes(cle).ok()
 }
 
-fn signe(cle: &ClePub, message: &[u8], signature: &[u8]) -> bool {
+pub(crate) fn signe(cle: &ClePub, message: &[u8], signature: &[u8]) -> bool {
     let (Some(c), Ok(s)) = (lire(cle), Signature::from_der(signature)) else {
         return false;
     };
