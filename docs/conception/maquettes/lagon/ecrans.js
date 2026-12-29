@@ -74,7 +74,7 @@ const sondage = (q, l, multi, fin, cache, h, sur, duree = h) => `<div class="son
 // Le vote finit toujours, et jamais après le groupe.
 const finsVote = (x) => { const g = GROUPES[x.qui], l = [["1 h", 1], ["1 jour", 24], ["3 jours", 72], ["7 jours", 168]]; return g?.fin ? l.filter(([, h]) => Date.now() + h * 36e5 < g.fin) : l; };
 const compteS = (s) => { const b = $$("button", s), v = b.map((x) => +x.dataset.n + (x.getAttribute("aria-pressed") === "true")), t = Math.max(1, ...v); b.forEach((x, i) => { x.style.setProperty("--p", v[i] / t); $("em", x).textContent = v[i] || ""; });
-  const sur = +s.dataset.sur, ont = +s.dataset.v + b.some((x) => x.getAttribute("aria-pressed") === "true"); s.style.setProperty("--ont", ont / sur); $(".votants", s).textContent = `${ont} sur ${sur} ${ont > 1 ? "ont" : "a"} voté`; };
+  const sur = +s.dataset.sur, ont = +s.dataset.v + b.some((x) => x.getAttribute("aria-pressed") === "true"); s.style.setProperty("--ont", ont / sur); $(".votants", s).innerHTML = `<span class="curseurv" role="img" aria-label="${ont} sur ${sur} ${ont > 1 ? "ont" : "a"} voté">${ic("users")}${ont}/${sur}</span>`; };
 
 // Une vraie discussion, en accéléré : chaque message arrive, son temps se vide, il s'efface.
 const DEMO = [[1, "On se voit à 20 h ?"], [0, "Oui, j'apporte le dessert"], [1, "Le code : 4817"], [0, "Merci, à ce soir !"]];
@@ -199,11 +199,11 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 // derrière : le visage ou l'empreinte de la personne confirmée. Personne non confirmée : elle répond d'abord à une question, l'expéditeur juge,
 // et le message ne quitte son téléphone qu'après. Une seule réponse.
 const maQuestion = (t, suite) => `<div class="rdv valide"><div class="scelle">${CADENAS}<b class="sc"><small>Ta question</small><em>${t}</em></b></div>${suite}</div>`;
-const saReponse = (n, r) => `<p class="reponse"><small>${n} répond</small><b>${r}</b></p><div><button class="p" data-a="repvalide">Accepter</button><button data-a="reprefuse">Refuser</button></div>`;
+const saReponse = (n, r) => `<p class="repbul"><small>${n}</small>${r}</p><div><button class="p" data-a="repvalide">Accepter</button><button data-a="reprefuse">Refuser</button></div>`;
 const SCELLES = [];
 const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["chat-text", `<span><i></i><i></i></span>`] };
 const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; const n = SCELLES.push({ par, contenu, photo, q }) - 1;
-  return q ? `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><small>Prouve que c'est toi</small><em>${q}</em></b></div><div class="motc"><input autocomplete="off" placeholder="Ta réponse" aria-label="Ta réponse"><button class="rond" data-a="repenvoie" aria-label="Envoyer ma réponse">${ic("arrow-right")}</button></div>`
+  return q ? `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><small>Prouve que c'est toi</small><em>${q}</em></b></div><div class="motc"><input autocomplete="off" placeholder="Écris ta réponse" aria-label="Ta réponse"><button class="rond" data-a="repenvoie" aria-label="Envoyer ma réponse">${ic("arrow-right")}</button></div>`
     : `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><span class="sil">${ic(i)}${s}</span><em>Toucher pour ouvrir</em></b></div><button class="toucher" data-a="descelle" aria-label="Toucher pour ouvrir"></button>`; };
 // Raté : une bulle rouge avec une croix prend la place du message, qui est effacé.
 const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>*", m.parentNode), () => { m.className = "b rate" + (m.classList.contains("moi") ? " moi" : ""); delete m.dataset.fin; $(".peau", m).innerHTML = `${ic("x-circle")}<span><b>${t}</b>${suite}</span>`; }); if (!fige()) $(".peau", m).animate([{ opacity: 0, transform: "scale(.94)" }, {}], { duration: T2, easing: VITE }); };
@@ -222,7 +222,7 @@ const TOUT = "Tes messages chez les autres, toutes tes discussions sur ce télé
 // Vibration du geste (Android ; un site ne peut pas faire vibrer un iPhone, l'app si).
 const ALERTE = [200, 80, 200];
 const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
-const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;
+const garde = (contenu) => `<div class="msggarde">${CADENAS}<div>${contenu}</div></div>`;
 // Le temps de lire un message protégé, en secondes.
 const LECTURE = 30;
 // Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou tout de suite si on quitte la discussion ou l'app ;
@@ -279,11 +279,11 @@ const ACT = {
   voixchoix(x, b) { const v = b.dataset.q; x.ferme(); if (x.nom === "reglages") { voixDefaut = v; return relit(x); } if (x.nom === "appel") { x.voix = v; const c = $(".voixb", x.el); $("em", c).textContent = voixNom(v); c.setAttribute("aria-pressed", v !== "Normale"); return; } x.ajoute(x.scelle[0] + (v === "Normale" ? "" : VMOD), ""); },
   protface(x) { x.ferme(); $(".guide", x.el)?.remove(); const i = $(".champ textarea", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(x.scelle[0]), "prot " + x.scelle[1]); },
   // Personne non confirmée : le message attend sur mon téléphone ; il part quand j'ai jugé sa réponse bonne.
-  protmot(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Ta question à ${n}</h2><p class="aide">Ton message reste sur ton téléphone. Il part seulement si tu juges sa réponse bonne.</p><label class="champl"><input data-s="motprot" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
+  protmot(x) { const n = NOMS[x.qui], [c, p] = x.scelle, voc = c.includes("voc"); x.feuille(`<h2>Ta question à ${n}</h2><p class="aide">Ton message reste sur ton téléphone. Il part seulement si tu juges sa réponse bonne.</p><p class="apercuq"><small>Ton message</small><span class="repbul mien">${p ? ic("image") + "Photo" : voc ? ic("microphone") + "Vocal" : c}</span></p><p class="etiq">Ta question</p><label class="champl"><input data-s="motprot" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer la question", "motenvoie", "", "disabled")}`); },
   motenvoie(x) {
     const q = x.qui, n = NOMS[q], t = esc($("[data-s=motprot]", x.el).value.trim()), perdu = PERDU.delete(q), i = $(".champ textarea", x.el); x.ferme(); $(".guide", x.el)?.remove(); if (i) { i.value = ""; x.bouton(); }
-    x.ajoute(maQuestion(t, `<p class="reponse att">Ton message attend sa réponse</p>`), "prot"); if (perdu) PERDU.add(q);
-    const m = $(".fil", x.el).lastElementChild; m.retenu = x.scelle; setTimeout(() => { if (!m.isConnected) return; grandit($(".peau", m), () => { $(".reponse", m).outerHTML = saReponse(n, "Au lac d'Annecy"); }); x.barrePin(); const f = $(".fil", x.el); f.scrollTop = f.scrollHeight; }, 2600);
+    x.ajoute(maQuestion(t, `<p class="quest att">${ic("hourglass-medium")}En attente de sa réponse</p>`), "prot"); if (perdu) PERDU.add(q);
+    const m = $(".fil", x.el).lastElementChild; m.retenu = x.scelle; setTimeout(() => { if (!m.isConnected) return; grandit($(".peau", m), () => { $(".att", m).outerHTML = saReponse(n, "Au lac d'Annecy"); }); x.barrePin(); const f = $(".fil", x.el); f.scrollTop = f.scrollHeight; }, 2600);
   },
   tard(x, b) { tard = !tard; b.setAttribute("aria-checked", tard); },
   descelle(x, b) {
@@ -295,8 +295,8 @@ const ACT = {
   // La réponse à une question part chez l'expéditeur : c'est lui qui valide ou refuse (dans la maquette, « faux » est refusé).
   repenvoie(x, b) {
     const f = b.parentNode, i = $("input", f), v = i.value.trim(); if (!v) return i.focus(); const p = f.parentNode, s = $(".scelle", p), m = f.closest(".b");
-    grandit(p, () => { f.outerHTML = `<p class="reponse"><small>Ta réponse</small><b>${esc(v)}</b></p><p class="quest att">${ic("hourglass-medium")}${NOMS[x.qui]} doit la valider</p>`; });
-    setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".reponse,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
+    grandit(p, () => { f.outerHTML = `<p class="repbul mien">${esc(v)}</p><p class="quest att">${ic("hourglass-medium")}${NOMS[x.qui]} doit la valider</p>`; });
+    setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".repbul,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
   },
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
   repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(c[0]), "prot " + c[1]); },
