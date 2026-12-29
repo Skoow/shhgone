@@ -1021,6 +1021,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     un membre parti ou retiré ne compte plus ; un accusé en trop ou d'un inconnu est refusé. Un membre qui coupe ses « Vu » envoie quand
     même cet accusé, sans quoi rien ne s'effacerait ; l'app n'affiche alors pas son nom parmi ceux qui ont vu. Dans un canal, seule l'app
     de l'administrateur compte les vues, et annonce le départ : un membre n'apprend jamais qui d'autre a lu.
+  - **Écrans ajoutés à la maquette** (29 décembre 2026) : Confort (D42-181, 3,50 € par mois), À propos (conditions, ce que nous voyons, code
+    ouvert, licences), app trop ancienne (`app_outdated`), compte bloqué et contestation (D42-167), première demande de notification, essai
+    d'une notification (D42-176), micro refusé. Reste sans réponse : l'adresse où écrire pour contester.
+  - **Ordre décidé par le propriétaire** (29 décembre 2026) : finir le visuel de l'app (le même sur Android et iPhone), puis celui du site, puis
+    mettre le site en ligne, puis les fonctions de l'app.
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
   - **Site** : les dessins en points ont du relief et tournent ; un essai chiffre pour de vrai ce que le visiteur tape, dans sa page, sans rien
     envoyer.
