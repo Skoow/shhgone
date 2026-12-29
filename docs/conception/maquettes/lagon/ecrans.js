@@ -199,7 +199,7 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 // derrière : le visage ou l'empreinte de la personne confirmée. Personne non confirmée : elle répond d'abord à une question, l'expéditeur juge,
 // et le message ne quitte son téléphone qu'après. Une seule réponse.
 const maQuestion = (t, suite) => `<div class="rdv valide"><div class="scelle">${CADENAS}<b class="sc"><small>Ta question</small><em>${t}</em></b></div>${suite}</div>`;
-const saReponse = (n, r) => `<p class="repbul"><small>${n}</small>${r}</p><div><button class="p" data-a="repvalide">Accepter</button><button data-a="reprefuse">Refuser</button></div>`;
+const saReponse = (n, r) => `<p class="repq"><small>${n} répond</small>${r}</p><div><button class="p" data-a="repvalide">Accepter</button><button data-a="reprefuse">Refuser</button></div>`;
 const SCELLES = [];
 const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["chat-text", `<span><i></i><i></i></span>`] };
 const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; const n = SCELLES.push({ par, contenu, photo, q }) - 1;
@@ -231,12 +231,12 @@ const LECTURE = 30;
 const VUES = { Photo: "Photo vue", Vidéo: "Vidéo vue", Vocal: "Vocal écouté" };
 function vueUne(m) {
   if (!m?.isConnected || m.dataset.une) return; m.dataset.une = 1; const p = $(".peau", m), h = p.offsetHeight, w = p.offsetWidth, u = $(".voc,.docu,.unique", m), mot = u?.matches(".voc") ? VUES.Vocal : u?.matches(".docu") ? "Document ouvert" : VUES[u && $("b", u).textContent] || VUES.Photo;
-  m.classList.toggle("libre", m.matches(".prot")); $$(".couvre,.dansb", m).forEach((z) => z.remove()); p.style.minWidth = ""; (u?.closest(".dedans") || u || $(".scelle", p) || $("b", p)).outerHTML = `<div class="vuune">${mot}</div>`;
+  m.classList.toggle("msgouv", m.matches(".prot")); $$(".couvre,.dansb", m).forEach((z) => z.remove()); p.style.minWidth = ""; (u?.closest(".dedans") || u || $(".scelle", p) || $("b", p)).outerHTML = `<div class="vuune">${mot}</div>`;
   m.dataset.r = LECTURE; m.dataset.fin = Date.now() + LECTURE * 1000; $(".mince", p)?.remove(); $(".pied>span", p).insertAdjacentHTML("beforeend", ANNEAU); pose(m); if (!fige()) p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], { duration: T3, easing: VITE });
 }
 function devoile(x, s, c) {
   const p = s.parentNode, m = p.closest(".b"), h = p.offsetHeight, w = p.offsetWidth, t = { duration: T3, easing: VITE }, calme = fige();
-  m.classList.add("libre"); $$(".toucher,.motc,.quest", p).forEach((z) => z.remove()); p.style.minWidth = p.offsetWidth + "px";
+  m.classList.add("msgouv"); $$(".toucher,.motc,.quest", p).forEach((z) => z.remove()); p.style.minWidth = p.offsetWidth + "px";
   if (c.photo) { m.dataset.lu = 1; return setTimeout(() => vision(x, `<img src="${paysage}" alt="Photo protégée">`, m, "Effacée en fermant"), calme ? 0 : 320); }
   const n = $("b", s); n.outerHTML = `<div class="dedans">${c.contenu.startsWith("<") ? c.contenu : fine(c.contenu)}</div>`;
   if (!c.contenu.includes("voc")) { m.dataset.r = LECTURE; m.dataset.fin = Date.now() + LECTURE * 1000; $(".mince", p)?.remove(); $(".pied>span", p).insertAdjacentHTML("beforeend", ANNEAU); pose(m); $(".pied>span", p).insertAdjacentHTML("afterbegin", `<i class="dec"></i>`); const d = $(".dec", p), tic = () => { if (!m.isConnected) return clearInterval(h); d.textContent = Math.max(0, Math.ceil((m.dataset.fin - Date.now()) / 1000)) + " s"; }, h = setInterval(tic, 250); tic(); } if (calme) return;
@@ -268,7 +268,7 @@ const ACT = {
   protege(x, quoi) {
     const i = $(".champ textarea", x.el), photo = quoi === "envoiephoto"; x.prise = null; x.scelle = photo ? [laPhoto(x), "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
     if (quoi === "envoievoc") x.stop();
-    x.feuille(`<h2>Envoyer autrement${PI}</h2><p class="aide" hidden>À vue unique : ouvert une seule fois, par qui tient le téléphone. Protégé : ouvert une seule fois aussi, mais seulement par ${NOMS[x.qui]}. La troisième coche, verte, te dit que c'est fait, puis il s'efface chez vous deux. Plus tard : ton téléphone garde le message et l'envoie à l'heure choisie. ${NOMS[x.qui]} reçoit un message comme les autres. Si ton téléphone est éteint à cette heure, il part dès qu'il se rallume.</p>${GROUPES[x.qui] ? "" : VERIF.has(x.qui) ? `<button class="ligne" data-a="protface"><span>Protégé<small>Une seule lecture, et seulement par ${NOMS[x.qui]}</small></span>${ic("lock-simple")}</button>` : `<button class="ligne" data-a="protmot"><span>Protégé<small>Une seule lecture, et seulement par ${NOMS[x.qui]}</small></span>${ic("lock-simple")}</button>`}<button class="ligne" data-a="plustard"><span>Envoyer plus tard<small>À l'heure que tu choisis</small></span>${ic("clock-countdown")}</button>${quoi === "envoievoc" ? `<button class="ligne" data-a="voix"><span>Changer ma voix<small>Plus grave, plus aiguë ou pour rire</small></span>${ic("user-sound")}</button>` : ""}`); setTimeout(() => { x.long = false; }, 600);
+    x.feuille(`<h2>Envoyer autrement${PI}</h2><p class="aide" hidden>À vue unique : ouvert une seule fois, par qui tient le téléphone. Protégé : ouvert une seule fois aussi, mais seulement par ${NOMS[x.qui]}. La troisième coche, verte, te dit que c'est fait, puis il s'efface chez vous deux. Plus tard : ton téléphone garde le message et l'envoie à l'heure choisie. ${NOMS[x.qui]} reçoit un message comme les autres. Si ton téléphone est éteint à cette heure, il part dès qu'il se rallume.</p>${GROUPES[x.qui] ? "" : VERIF.has(x.qui) ? `<button class="ligne" data-a="protface"><span>Protégé<small>Une seule lecture, et seulement par ${NOMS[x.qui]}</small></span>${ic("lock-simple")}</button>` : `<button class="ligne" data-a="protmot"><span>Protégé par une question<small>${NOMS[x.qui]} répond d'abord, tu valides, puis il part</small></span>${ic("lock-simple")}</button>`}<button class="ligne" data-a="plustard"><span>Envoyer plus tard<small>À l'heure que tu choisis</small></span>${ic("clock-countdown")}</button>${quoi === "envoievoc" ? `<button class="ligne" data-a="voix"><span>Changer ma voix<small>Plus grave, plus aiguë ou pour rire</small></span>${ic("user-sound")}</button>` : ""}`); setTimeout(() => { x.long = false; }, 600);
   },
   // Envoyer plus tard : moi seul vois qu'il attend ; la personne reçoit un message ordinaire à l'heure choisie.
   plustard(x) { x.feuille(`<h2>Envoyer plus tard</h2>${["dans 1 heure", "ce soir à 20:00", "demain à 9:00", "le 31 décembre à minuit"].map((q) => `<button class="ligne" data-a="tardenvoie" data-q="${q}"><span>${q[0].toUpperCase() + q.slice(1)}</span>${ic("caret-right")}</button>`).join("")}`); },
@@ -295,8 +295,8 @@ const ACT = {
   // La réponse à une question part chez l'expéditeur : c'est lui qui valide ou refuse (dans la maquette, « faux » est refusé).
   repenvoie(x, b) {
     const f = b.parentNode, i = $("input", f), v = i.value.trim(); if (!v) return i.focus(); const p = f.parentNode, s = $(".scelle", p), m = f.closest(".b");
-    grandit(p, () => { f.outerHTML = `<p class="repbul mien">${esc(v)}</p><p class="quest att">${ic("hourglass-medium")}${NOMS[x.qui]} doit la valider</p>`; });
-    setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".repbul,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
+    grandit(p, () => { f.outerHTML = `<p class="repq"><small>Ta réponse</small>${esc(v)}</p><p class="quest att">${ic("hourglass-medium")}En attente de ${NOMS[x.qui]}</p>`; });
+    setTimeout(() => { if (!m.isConnected) return; if (/^faux$/i.test(v)) return rate(m, "Réponse refusée"); const c = SCELLES[s.dataset.n]; grandit(p, () => { $$(".repq,.att", p).forEach((z) => z.remove()); s.outerHTML = scelle(c.par, c.contenu, c.photo); }); }, 2200);
   },
   // Validée ou refusée, ma bulle de question s'efface : le résultat ne se voit que chez l'autre (message ouvert, ou bulle rouge).
   repvalide(x, b) { const m = b.closest(".b"), c = m.retenu; x.efface(m); if (!c) return; reconnu(x); x.ajoute(garde(c[0]), "prot " + c[1]); },
@@ -343,7 +343,7 @@ const ACT = {
   photoune(x) { const h = marque(x); x.ferme(); x.ajoute(UNIQUE + h, h && "pris"); },
   // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : le vocal est effacé chez les deux.
   ecouteune(x, b) {
-    const m = b.closest(".b"), D = 8, t0 = performance.now(); if (x.joue) x.ecoute(x.joue); b.remove(); m.classList.add("libre");
+    const m = b.closest(".b"), D = 8, t0 = performance.now(); if (x.joue) x.ecoute(x.joue); b.remove(); m.classList.add("msgouv");
     $(".unique", m).outerHTML = `<div class="voc joue1">${ic("microphone!")}${onde(30, 5)}<time></time></div>`; const v = $(".voc", m), h = $("time", v);
     const tic = (t) => { if (!m.isConnected) return; const p = Math.max(0, t - t0) / 1000 / D; if (p >= 1 || x.joue || !v.isConnected) return vueUne(m); v.style.setProperty("--av", p); h.textContent = "0:0" + Math.ceil(D * (1 - p)); requestAnimationFrame(tic); }; requestAnimationFrame(tic);
   },

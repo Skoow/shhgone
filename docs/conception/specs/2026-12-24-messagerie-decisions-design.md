@@ -1030,6 +1030,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     - **« C'est bien toi ? » proposé avant un envoi sensible** : reporté.
     - **Réactions de devant** (appui long) : les six plus utilisées, par ordre d'utilisation. Comptées sur le téléphone, gardées chiffrées,
       jamais envoyées. L'ordre ne change qu'à l'ouverture suivante, jamais sous le doigt.
+    - **Message protégé** : mêmes couleurs que les autres bulles, le cadenas et un contour fin le distinguent. Un cadenas apparaît dans le champ
+      dès qu'on écrit (à deux seulement) et ouvre « Envoyer autrement » ; l'appui long sur Envoyer reste. Personne non confirmée : la question
+      d'abord ; réponse acceptée, le message arrive fermé, puis Face ID ou empreinte à l'ouverture.
     - **Sondage** : la question a sa zone, avec un trait qui se remplit et porte le nombre de votants, « 3/4 » (le même à 4 ou à 200) ; le temps du vote se vide autour de sa
       fin, comme pour un message. À la fin, mêmes places, la réponse choisie est pleine et cochée.
     - **Pastille Confort** à côté du nom, visible des autres, qu'on peut cacher. Jamais sur une identité jetable : elle aiderait à la relier. Elle
