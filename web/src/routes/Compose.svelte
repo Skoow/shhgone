@@ -835,7 +835,7 @@
 <input bind:this={videoIn} type="file" accept="video/*" capture="environment" hidden tabindex="-1" onchange={(e) => picked(e.currentTarget, "video")} />
 
 <!-- « Commencer » (accueil) mène à la page d'envoi « /send » (retours DROP). -->
-<Home {active} children={app} onfiles={(f, s, folders) => void addFiles(f, s, folders)} />
+<Home {active} max={options.limites.contentMax} children={app} onfiles={(f, s, folders) => void addFiles(f, s, folders)} />
 
 <Sheet bind:open={optionsOpen} title={t("options.title")}>
   <div class="opt-sheet">
@@ -902,7 +902,7 @@
 <CleanConfirm kind="delete" anchor={clearAsk} title={t("compose.clear.confirm", { n: composer.count })} body={t("compose.clear.body")} onconfirm={clearAll} onclose={() => (clearAsk = null)} />
 <CleanConfirm anchor={cleanAsk?.anchor ?? null} title={cleanAsk?.title ?? ""} body={cleanAsk?.body ?? ""} onconfirm={() => { const ids = cleanAsk?.ids ?? []; void runClean(ids); }} onclose={() => (cleanAsk = null)} />
 
-<AddSheet bind:open={addOpen} actions={sheetActions} onpick={addAct} />
+<AddSheet bind:open={addOpen} actions={sheetActions} onpick={addAct} max={options.limites.contentMax} />
 
 <CaptureScreen
   bind:open={capOpen}

@@ -67,6 +67,28 @@ describe("createComposer : ajout", () => {
     await expect(gate(out)).resolves.toBe(out);
   });
 
+  it("« Tout nettoyer » : un fichier à la fois en mémoire, tous marqués en cours ; retiré entre-temps, jamais lu", async () => {
+    let enCours = 0;
+    let max = 0;
+    const strip = vi.fn(async () => {
+      max = Math.max(max, ++enCours);
+      await new Promise((r) => setTimeout(r, 5));
+      enCours--;
+      return nettoye(new Blob(["x"]));
+    });
+    const c = make({ strip, probe: head });
+    await c.add([realJpeg("a.jpg"), realJpeg("b.jpg"), realJpeg("c.jpg")], "fichiers");
+    const ids = c.items.map((i) => i.id);
+    const fin = Promise.all(ids.map((id) => c.clean(id)));
+    expect(ids.every((id) => c.isCleaning(id))).toBe(true);
+    c.remove(ids[2]!);
+    await fin;
+    expect(max).toBe(1);
+    expect(strip).toHaveBeenCalledTimes(2);
+    expect(c.items.map((i) => i.clean)).toEqual(["nettoye", "nettoye"]);
+    expect(ids.some((id) => c.isCleaning(id))).toBe(false);
+  });
+
   it("échec du nettoyage → part sans clic (D41-23), marque « Non nettoyé » et raison ; le verrou le laisse passer", async () => {
     const c = make({ strip: async () => ({ state: "echec", reason: "malformed:jpeg_sos" }), probe: head });
     const f = realJpeg("x.jpg");

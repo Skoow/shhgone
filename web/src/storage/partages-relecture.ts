@@ -175,7 +175,8 @@ export function relecteur(s: Pick<Partages, "get" | "liste" | "modifier">, d: De
       } catch (err) {
         if (!(err instanceof NotFoundError)) return erreurDe(err);
       }
-      if (await s.get(p.id)) await s.modifier(p.id, patchDetruit(d.now()));
+      // Détruit sur le serveur : une base illisible n'en fait pas un échec.
+      await s.get(p.id).then((x) => x && s.modifier(p.id, patchDetruit(d.now()))).catch(() => undefined);
       delete erreurs[p.id];
       return null;
     },

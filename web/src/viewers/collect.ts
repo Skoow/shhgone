@@ -44,7 +44,7 @@ export async function collectPreview(
       done += chunk.length;
       if (pending >= foldBytes) fold();
       onBytes(done, total);
-    });
+    }, signal);
     if (signal?.aborted) throw aborted();
     fold();
     return acc;

@@ -10,8 +10,8 @@
   import Sheet from "./Sheet.svelte";
   import { parOrdreAlpha } from "../i18n/ordre";
 
-  type Props = { open: boolean; actions: AddAction[]; onpick: (id: AddId, live: boolean) => void };
-  let { open = $bindable(false), actions, onpick }: Props = $props();
+  type Props = { open: boolean; actions: AddAction[]; onpick: (id: AddId, live: boolean) => void; /** Taille au plus de la formule choisie. */ max?: number };
+  let { open = $bindable(false), actions, onpick, max }: Props = $props();
 
   function pick(id: AddId, live: boolean) {
     // Fermeture synchrone (flushSync : le <dialog> modal se ferme tout de suite, la page n'est
@@ -43,7 +43,7 @@
     {/each}
   </ul>
   <!-- Limites gratuites, aussi sur téléphone : la zone de dépôt ne s'y affiche pas. -->
-  <p class="lim num" data-limits>{t("compose.drop.limit", limitParams(getLang()))}</p>
+  <p class="lim num" data-limits>{t("compose.drop.limit", limitParams(getLang(), max))}</p>
 </Sheet>
 
 <style>

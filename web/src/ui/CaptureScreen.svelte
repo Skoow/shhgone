@@ -7,6 +7,8 @@
   // et dates effacés de l'en-tête (media/strip-capture.ts). Tout reste en mémoire ; les pistes sont
   // arrêtées à la sortie, au passage en arrière-plan et quand la page se ferme. Refus ou API
   // absente : message clair et repli sur l'appareil photo du système (<input capture>, parent).
+  import { untrack } from "svelte";
+  import { ouvrirCouche } from "../app/precedent";
   import { t } from "../i18n/i18n.svelte";
   import { retrouverDuree } from "../viewers/duree";
   import {
@@ -121,6 +123,13 @@
   });
   $effect(() => () => teardown());
 
+  // « Précédent » du téléphone ferme la caméra, pas la page d'envoi (app/precedent.ts).
+  $effect(() => {
+    if (!open) return;
+    const c = untrack(() => ouvrirCouche(() => dlg?.close()));
+    return () => c.fermer();
+  });
+
   function closed() {
     teardown();
     open = false;
@@ -168,11 +177,21 @@
       return;
     }
     arret = null;
-    const r = startRecorder(stream, picked, "video", {
-      maxMs,
-      onlimit: () => ((arret = "cap.limit"), void finish()),
-      onstopped: () => ((arret = "cap.stopped"), void finish()),
-    });
+    let r: Recording;
+    try {
+      r = startRecorder(stream, picked, "video", {
+        maxMs,
+        onlimit: () => ((arret = "cap.limit"), void finish()),
+        onstopped: () => ((arret = "cap.stopped"), void finish()),
+      });
+    } catch {
+      // Enregistreur refusé par l'appareil (piste coupée, encodeur occupé).
+      stopStream(stream);
+      stream = null;
+      error = "inconnu";
+      phase = "error";
+      return;
+    }
     rec = r;
     elapsed = 0;
     tick = setInterval(() => (elapsed = Math.min(r.elapsedMs(), maxMs)), 250);

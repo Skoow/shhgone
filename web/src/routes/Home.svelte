@@ -22,8 +22,10 @@
     onfiles?: (files: File[], source: Source, folders: string[]) => void;
     /** Faux pendant un envoi : le glisser-déposer n'ouvre pas le voile et n'ajoute rien (S9). */
     active?: boolean;
+    /** Taille au plus de la formule choisie (voile de dépôt). */
+    max?: number;
   };
-  let { children, onfiles, active = true }: Props = $props();
+  let { children, onfiles, active = true, max }: Props = $props();
 
   function give(list: File[], source: Source, folders: string[] = []) {
     if (list.length > 0 || folders.length > 0) onfiles?.(list, source, folders);
@@ -82,7 +84,7 @@
   {/if}
 </div>
 
-<DropOverlay open={over} />
+<DropOverlay open={over} {max} />
 
 <style>
   .home {

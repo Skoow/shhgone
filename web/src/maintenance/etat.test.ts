@@ -55,6 +55,19 @@ describe("état du service", () => {
     expect(maintenance.annonce).toBeNull();
   });
 
+  it("serveur muet : la lecture partagée est abandonnée, la suivante part", async () => {
+    const ac = new AbortController();
+    const delai = vi.spyOn(AbortSignal, "timeout").mockReturnValue(ac.signal);
+    const muet = ((_u: unknown, i?: RequestInit) => new Promise((_, ko) => i!.signal!.addEventListener("abort", () => ko(new DOMException("x", "TimeoutError"))))) as unknown as typeof fetch;
+    const lecture = rafraichir(muet);
+    ac.abort();
+    expect(await lecture).toBe(false);
+    delai.mockRestore();
+    const f = repondre({ maintenance: null });
+    await rafraichir(f);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it("deux lectures demandées ensemble (site et page État) : une seule requête", async () => {
     const f = repondre({ maintenance: null });
     await Promise.all([rafraichir(f), rafraichir(f)]);

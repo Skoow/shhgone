@@ -3,7 +3,8 @@
 // sans boucle d'effets (effect_update_depth_exceeded, constaté le 3 décembre avec un accès offert).
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
-import type { Formule } from "../limits";
+import { formatBytes } from "../i18n/format";
+import { limitesDe, type Formule } from "../limits";
 
 const { setLang } = await import("../i18n/i18n.svelte");
 const { default: Compose } = await import("./Compose.svelte");
@@ -22,4 +23,6 @@ it("formules [plus, pro] : Pro choisi une fois, aucune boucle", () => {
   expect(() => flushSync()).not.toThrow();
   expect(vues.at(-1)).toBe("pro");
   expect(vues.filter((f) => f === "pro")).toHaveLength(1);
+  // Voile de dépôt : la limite de Pro, pas celle de l'offre gratuite.
+  expect(document.querySelector(".overlay")!.textContent).toContain(formatBytes(limitesDe("pro").contentMax, "fr"));
 });

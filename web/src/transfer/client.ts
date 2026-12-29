@@ -615,9 +615,12 @@ export type Opened = {
   item(i: number): Promise<Uint8Array<ArrayBuffer>>;
   /**
    * Déchiffre l'élément i en flux vers `sink` (écrivain de showSaveFilePicker, ou
-   * collectToBlob). Si saveItem échoue, le fichier partiel doit être supprimé.
+   * collectToBlob). Si saveItem échoue, le fichier partiel doit être supprimé. `signal`
+   * interrompt la lecture, requêtes comprises (AbortError).
    */
-  saveItem(i: number, sink: (chunk: Uint8Array<ArrayBuffer>) => Promise<void> | void): Promise<void>;
+  saveItem(i: number, sink: (chunk: Uint8Array<ArrayBuffer>) => Promise<void> | void, signal?: AbortSignal): Promise<void>;
+  /** Octets chiffrés demandés au serveur depuis l'ouverture (budget de lecture estimé, read-meter). */
+  readonly demandes: number;
   /** Fin du téléchargement (le jeton ne lit plus rien) ; le lecteur et ses clés sont oubliés. */
   done(): Promise<void>;
   /**
@@ -760,6 +763,7 @@ async function openWith(
 
     let src: SegmentSource | undefined;
     let finished = false;
+    let demandes = 0;
     // D42-31 : un jeton de lecture ne survit pas à un redémarrage du serveur (clé tirée au
     // démarrage), l'octroi si : un 404 sur un appel porteur du jeton est suivi d'un
     // déverrouillage avec l'octroi (même ouverture, aucune consommée ; un retour compté), une
@@ -810,9 +814,10 @@ async function openWith(
     };
     try {
       if (u.segments !== m.segments) throw new api.BadResponse();
-      const get = async (n: number) => {
+      const get = async (n: number, signal?: AbortSignal) => {
+        demandes += segmentSize(m.bucket, n);
         // Segment de mauvaise taille (tronqué ou allongé, après les nouveaux essais) : modifié en route.
-        const s = await withToken((t) => api.getSegment(c, t, n, segmentSize(m.bucket, n))).catch((e: unknown) => {
+        const s = await withToken((t) => api.getSegment(c, t, n, segmentSize(m.bucket, n), signal)).catch((e: unknown) => {
           throw e instanceof api.BadResponse ? new Error("paquet_corrompu") : e;
         });
         onProgress?.(n + 1, m.segments);
@@ -859,10 +864,10 @@ async function openWith(
       };
       // Lecture de l'élément i, segments [premier, dernier] lus d'avance (offset, size : octets
       // du clair, bornés par le moteur). Un élément inexistant : erreur du moteur, sans lecture d'avance.
-      const within = <T>(i: number, f: () => Promise<T>) => {
+      const within = <T>(i: number, f: () => Promise<T>, signal?: AbortSignal) => {
         const e = rd.manifest.items[i];
-        if (!Number.isInteger(i) || e === undefined || e.size === 0) return segs.within(0, -1, f);
-        return segs.within(Math.floor(e.offset / SEG_PLAIN), Math.floor((e.offset + e.size - 1) / SEG_PLAIN), f);
+        if (!Number.isInteger(i) || e === undefined || e.size === 0) return segs.within(0, -1, f, signal);
+        return segs.within(Math.floor(e.offset / SEG_PLAIN), Math.floor((e.offset + e.size - 1) / SEG_PLAIN), f, signal);
       };
       return {
         manifest: rd.manifest,
@@ -872,7 +877,10 @@ async function openWith(
         previewKind: (i) => previewKindOf(entry(i), typeof navigator !== "undefined" && lowMemory(navigator, Number.MAX_SAFE_INTEGER)),
         isRiskyFile: (i) => isRiskyName(safeName(entry(i).name)),
         item: (i) => wrap(() => within(i, () => rd.item(i))),
-        saveItem: (i, sink) =>
+        get demandes() {
+          return demandes;
+        },
+        saveItem: (i, sink, signal) =>
           wrap(() =>
             within(i, async () => {
               try {
@@ -880,7 +888,7 @@ async function openWith(
               } finally {
                 segs.releaseKept(); // segments 0 et du manifeste gardés jusqu'au premier enregistrement (A3)
               }
-            }),
+            }, signal),
           ),
         // Fin du téléchargement : le lecteur et les clés de ses éléments sont oubliés.
         done: async () => {

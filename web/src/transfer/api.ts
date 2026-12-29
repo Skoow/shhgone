@@ -8,7 +8,7 @@ import { b64u, unb64u, type KAcces, type KPreuve, type SGestion } from "../engin
 import { signalerMaintenance } from "../maintenance/signal";
 import { estDebit, noterDebit } from "../debit";
 import { fetchUploader, xhrUploader, type Uploader } from "./upload";
-import { OPENS_SEEN_MAX, TTL_MAX_HOURS } from "../limits";
+import { OPENS_SEEN_MAX, PAID } from "../limits";
 
 export type Net = {
   fetch?: typeof fetch;
@@ -68,7 +68,24 @@ export class BadResponse extends Error {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Attente ; `signal` l'écourte (la requête suivante est alors refusée par fetch). */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((r) => {
+    const fin = () => {
+      clearTimeout(id);
+      signal?.removeEventListener("abort", fin);
+      r();
+    };
+    const id = setTimeout(fin, ms);
+    if (signal?.aborted) fin();
+    else signal?.addEventListener("abort", fin);
+  });
+
+/**
+ * Délai laissé au serveur pour commencer à répondre (connexion morte sans coupure signalée ;
+ * les surveillances tiennent 25 s) ; c'est aussi l'attente la plus longue entre deux essais.
+ */
+export const REPONSE_MS = 60_000;
 
 type Req = {
   method: string;
@@ -80,6 +97,8 @@ type Req = {
   keepalive?: boolean;
   /** Annulation : l'AbortError est relancée telle quelle (jamais « reseau »). */
   signal?: AbortSignal;
+  /** Réponse longue à préparer, dont l'appelant borne lui-même l'attente : pas de REPONSE_MS. */
+  longue?: boolean;
 };
 
 function httpErrorOf(status: number, v: unknown): HttpError {
@@ -111,6 +130,18 @@ async function httpError(r: Response): Promise<HttpError> {
   return x;
 }
 
+/** Signal d'un essai : celui de l'appelant, plus REPONSE_MS jusqu'au début de la réponse. */
+function borne(q: Req): { signal?: AbortSignal; repondu(): void; fin(): void } {
+  if (q.longue) return { signal: q.signal, repondu: () => undefined, fin: () => undefined };
+  const ac = new AbortController();
+  const stop = () => ac.abort();
+  const id = setTimeout(stop, REPONSE_MS);
+  if (q.signal?.aborted) stop();
+  else q.signal?.addEventListener("abort", stop);
+  const repondu = () => clearTimeout(id);
+  return { signal: ac.signal, repondu, fin: () => (repondu(), q.signal?.removeEventListener("abort", stop)) };
+}
+
 /**
  * Envoie une requête et lit la réponse avec `read`. Si `retry` : coupure réseau, 5xx, 429
  * ou réponse invalide → jusqu'à RETRIES nouveaux essais, attente exponentielle
@@ -125,9 +156,11 @@ async function send<T>(c: Ctx, q: Req, read: (r: Response) => Promise<T>): Promi
     if (i > 0) {
       let wait = c.retryDelayMs * 2 ** (i - 1);
       if (last instanceof HttpError && last.retryAfterS !== undefined) wait = Math.max(wait, last.retryAfterS * 1000);
-      await sleep(wait);
+      if (wait > REPONSE_MS) break; // longue attente demandée : à dire, pas à subir en silence
+      await sleep(wait, q.signal);
     }
     let r: Response;
+    const b = borne(q);
     try {
       r = await c.fetch(c.origin + q.path, {
         method: q.method,
@@ -136,15 +169,17 @@ async function send<T>(c: Ctx, q: Req, read: (r: Response) => Promise<T>): Promi
         credentials: "same-origin",
         redirect: "error",
         keepalive: q.keepalive,
-        signal: q.signal,
+        signal: b.signal,
       });
     } catch (e) {
+      b.fin();
       if (q.signal?.aborted) throw e;
-      last = e; // coupure réseau
+      last = e; // coupure réseau, ou aucune réponse en REPONSE_MS
       continue;
     }
+    b.repondu();
     if (!r.ok) {
-      last = await httpError(r);
+      last = await httpError(r).finally(b.fin);
       // 429 « budget » : l'ouverture a lu tout son budget d'octets ; il ne se recharge pas
       // (seul un nouveau déverrouillage rouvre la lecture) : jamais de nouvel essai.
       if (isBudget(last)) throw last;
@@ -158,6 +193,8 @@ async function send<T>(c: Ctx, q: Req, read: (r: Response) => Promise<T>): Promi
       // BadResponse : réponse invalide ; toute autre erreur de lecture : corps interrompu (réseau).
       last = e;
       if (!q.retry && e instanceof BadResponse) throw e;
+    } finally {
+      b.fin();
     }
   }
   if (last instanceof HttpError || last instanceof BadResponse) throw last;
@@ -349,7 +386,7 @@ export type FinalizeBody = {
  * D42-85 : un partage payant paie ce qu'il envoie (pay), pas sa réservation.
  */
 export async function grow(c: Ctx, token: string, bucket: number, signal?: AbortSignal): Promise<void> {
-  const q: Req = { method: "POST", path: "/api/shares/grow", ...json({ bucket }), signal };
+  const q: Req = { method: "POST", path: "/api/shares/grow", ...json({ bucket }), signal, longue: true };
   q.headers = { ...q.headers, ...bearer(token) };
   await send(c, q, none);
 }
@@ -373,7 +410,7 @@ export async function pay(c: Ctx, token: string, jetons: readonly string[], sign
 
 /** Efface sur le serveur les segments [from, to) d'un élément retiré (un essai). */
 export async function erase(c: Ctx, token: string, from: number, to: number, signal?: AbortSignal): Promise<void> {
-  const q: Req = { method: "POST", path: "/api/shares/erase", ...json({ from, to }), signal };
+  const q: Req = { method: "POST", path: "/api/shares/erase", ...json({ from, to }), signal, longue: true };
   q.headers = { ...q.headers, ...bearer(token) };
   await send(c, q, none);
 }
@@ -384,7 +421,7 @@ export async function keep(c: Ctx, token: string): Promise<void> {
 }
 
 export async function finalize(c: Ctx, token: string, b: FinalizeBody, signal?: AbortSignal): Promise<number> {
-  const q: Req = { method: "POST", path: "/api/shares/finalize", ...json(b), signal };
+  const q: Req = { method: "POST", path: "/api/shares/finalize", ...json(b), signal, longue: true };
   q.headers = { ...q.headers, ...bearer(token) };
   const o = await send(c, q, readJSON);
   return num(o, "expires_in_s");
@@ -428,12 +465,11 @@ export async function meta(c: Ctx, kAcces: KAcces, grant?: string, gestion?: SGe
 }
 
 /**
- * bornes des valeurs du serveur, aux maxima de l'offre actuelle (gratuite :
- * TTL_MAX_HOURS, OPENS_SEEN_MAX) ; marge de 15 min pour l'arrondi de l'échéance côté serveur.
- * Au-delà, la réponse est refusée : un serveur ne fait pas afficher « 27 777 h » ni « 999 999
- * ouvertures ». À relever avec les formules payantes (limits.ts, PAID), le jour où elles existent.
+ * Bornes des valeurs du serveur, aux maxima de toutes les formules (un destinataire ne sait pas
+ * laquelle a servi) ; marge de 15 min pour l'arrondi de l'échéance côté serveur. Au-delà, la
+ * réponse est refusée : un serveur ne fait pas afficher « 27 777 h » ni « 999 999 ouvertures ».
  */
-export const EXPIRES_MAX_S = TTL_MAX_HOURS * 3600 + 900;
+export const EXPIRES_MAX_S = Math.max(...Object.values(PAID).flatMap((f) => f.ttlDays)) * 24 * 3600 + 900;
 function expiresOf(o: Record<string, unknown>): number {
   const v = num(o, "expires_in_s");
   if (v < 0 || v > EXPIRES_MAX_S) throw new BadResponse();
@@ -506,8 +542,8 @@ export async function unlock(
   return { downloadToken: str(o, "download_token"), segments: num(o, "segments"), envelope: envelopeOf(o), grant: grantOf(o), opensLeft: left, lastOpen: lastOpenOf(o, left) };
 }
 
-export async function getSegment(c: Ctx, token: string, n: number, size: number): Promise<Uint8Array<ArrayBuffer>> {
-  return send(c, { method: "GET", path: `/api/shares/segments/${n}`, headers: bearer(token), retry: true }, async (r) => {
+export async function getSegment(c: Ctx, token: string, n: number, size: number, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  return send(c, { method: "GET", path: `/api/shares/segments/${n}`, headers: bearer(token), retry: true, signal }, async (r) => {
     const b = new Uint8Array(await r.arrayBuffer());
     if (b.length !== size) throw new BadResponse(); // rejoué
     return b;

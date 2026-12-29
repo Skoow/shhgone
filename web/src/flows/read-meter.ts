@@ -9,9 +9,9 @@
 //   que tout ce qui a été lu, tous les segments depuis le dernier lu ;
 // - sans reprise au segment (`resumable` faux, client actuel), un nouvel essai relit
 //   l'élément depuis son début ;
-// - une lecture interrompue est comptée entière, et le cache est alors supposé vide ;
-// - exceptions : les nouveaux essais internes du transport (un par segment) et les segments des
-//   notes, lus à l'ouverture, ne sont pas comptés ici.
+// - une lecture en cours est comptée entière ; finie ou interrompue, il reste ce qui a vraiment été
+//   demandé au serveur (`demandes`), et après une interruption le cache est supposé vide ;
+// - exception : les nouveaux essais internes du transport (un par segment) ne sont pas comptés ici.
 import { CHUNK, SEG_CHUNKS, bucketFor, segmentCount, segmentSize } from "../index";
 import { isBucketRange } from "../engine/pure";
 
@@ -22,8 +22,8 @@ export type ReadMeter = {
   cost(i: number, from?: number): number;
   /** La lecture tient-elle dans ce qui reste du budget ? */
   canRead(i: number, from?: number): boolean;
-  /** Lecture commencée : comptée tout de suite, entière (majorant). */
-  charge(i: number, from?: number): void;
+  /** Lecture commencée : comptée tout de suite, entière (majorant) ; rend sa fin, qui n'en laisse que le réel. */
+  charge(i: number, from?: number): () => void;
   /** Lecture interrompue : on ne sait plus quel segment est en cache. */
   interrupted(): void;
   readonly used: number;
@@ -34,8 +34,10 @@ export type ReadMeter = {
  * `opts.bucket` : nombre de morceaux du paquet ouvert (Opened.bucket : taille réelle sans
  * bourrage ou palier, D42-99, déjà vérifié par le lecteur sur le manifeste) ; absent : palier
  * canonique de la fin des données (toutes formules), comme avant.
+ * `opts.demandes` : octets demandés au serveur depuis l'ouverture (Opened.demandes) ; absent :
+ * chaque lecture reste comptée entière.
  */
-export function createReadMeter(items: readonly MeterEntry[], opts: { resumable?: boolean; bucket?: number } = {}): ReadMeter {
+export function createReadMeter(items: readonly MeterEntry[], opts: { resumable?: boolean; bucket?: number; demandes?: () => number } = {}): ReadMeter {
   const dataEnd = Math.max(0, ...items.map((e) => (e.kind === "file" ? e.offset + e.size : 0)));
   const bucket = opts.bucket !== undefined && isBucketRange(opts.bucket) ? opts.bucket : bucketFor(dataEnd, 2);
   const segs = segmentCount(bucket);
@@ -46,7 +48,14 @@ export function createReadMeter(items: readonly MeterEntry[], opts: { resumable?
   const segOf = (p: number) => Math.floor(Math.floor(p / CHUNK) / SEG_CHUNKS);
 
   // À l'ouverture : segment 0 (en-tête), puis le dernier (manifeste), qui reste en cache.
-  let used = segmentSize(bucket, 0) + (last > 0 ? segmentSize(bucket, last) : 0);
+  let compte = segmentSize(bucket, 0) + (last > 0 ? segmentSize(bucket, last) : 0);
+  /** Lectures en cours : coût annoncé, et compteur `demandes` à leur début. */
+  const enCours = new Set<{ cout: number; debut: number }>();
+  const used = () => {
+    if (!opts.demandes) return compte;
+    const lu = opts.demandes();
+    return [...enCours].reduce((n, x) => n + Math.max(0, x.cout - (lu - x.debut)), lu);
+  };
   let cached = last;
   let highest = -1; // plus haut segment de données lu (la lecture monotone repart de 0)
 
@@ -69,19 +78,22 @@ export function createReadMeter(items: readonly MeterEntry[], opts: { resumable?
   }
   return {
     cost,
-    canRead: (i, from = 0) => used + cost(i, from) <= budget,
+    canRead: (i, from = 0) => used() + cost(i, from) <= budget,
     charge(i, from = 0) {
       const s = span(i, from);
-      if (!s) return;
-      used += cost(i, from);
+      if (!s) return () => undefined;
+      const x = { cout: cost(i, from), debut: opts.demandes?.() ?? 0 };
+      compte += x.cout;
+      enCours.add(x);
       highest = Math.max(highest, s[1]);
       cached = s[1];
+      return () => void enCours.delete(x);
     },
     interrupted() {
       cached = -1;
     },
     get used() {
-      return used;
+      return used();
     },
     get budget() {
       return budget;

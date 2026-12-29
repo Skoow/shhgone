@@ -58,8 +58,8 @@ export type ZipJob = {
 };
 
 export type DownloadDeps = {
-  /** Lit l'élément i à partir de l'octet `from` ; `onChunk` attendu avant la tranche suivante. */
-  read(i: number, from: number, onChunk: (c: Uint8Array<ArrayBuffer>) => Promise<void>): Promise<void>;
+  /** Lit l'élément i à partir de l'octet `from` ; `onChunk` attendu avant la tranche suivante ; `signal` interrompt la lecture. */
+  read(i: number, from: number, onChunk: (c: Uint8Array<ArrayBuffer>) => Promise<void>, signal: AbortSignal): Promise<void>;
   /** Puits de l'élément i pour la destination `target` ; null : sélecteur fermé (rien à dire). */
   openSink(i: number, target: Target): Promise<ItemSink | null>;
   meter: ReadMeter;
@@ -78,8 +78,15 @@ type Job = {
   sink: ItemSink | null;
   committed: number;
   paused: boolean;
-  stop: boolean;
+  /** « Arrêter » : interrompt aussi la requête en cours. */
+  ac: AbortController;
   wake: (() => void) | null;
+};
+
+const newJob = (target: Target): Job => ({ target, sink: null, committed: 0, paused: false, ac: new AbortController(), wake: null });
+const arreter = (job: Job) => {
+  job.ac.abort();
+  job.wake?.();
 };
 
 const STOP = Symbol("arret");
@@ -107,9 +114,9 @@ export function classify(e: unknown): { reason: FailReason; retryable: boolean; 
 
 /** Lecture depuis `from` sur un lecteur qui ne sait lire que depuis le début : le début est jeté. */
 export function readSkipping(
-  saveItem: (i: number, sink: (c: Uint8Array<ArrayBuffer>) => Promise<void> | void) => Promise<void>,
+  saveItem: (i: number, sink: (c: Uint8Array<ArrayBuffer>) => Promise<void> | void, signal: AbortSignal) => Promise<void>,
 ): DownloadDeps["read"] {
-  return (i, from, onChunk) => {
+  return (i, from, onChunk, signal) => {
     let skip = from;
     return saveItem(i, async (c) => {
       if (skip >= c.length) {
@@ -121,7 +128,7 @@ export function readSkipping(
       if (skip > 0) c.fill(0);
       skip = 0;
       await onChunk(part);
-    });
+    }, signal);
   };
 }
 
@@ -166,9 +173,9 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
   }
 
   async function checkpoint(job: Job) {
-    while (job.paused && !job.stop) await new Promise<void>((res) => (job.wake = res));
+    while (job.paused && !job.ac.signal.aborted) await new Promise<void>((res) => (job.wake = res));
     job.wake = null;
-    if (job.stop) throw STOP;
+    if (job.ac.signal.aborted) throw STOP;
   }
 
   // Compteur de progression partagé par une ligne ou l'archive.
@@ -263,7 +270,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       }
       job.sink = sink;
     }
-    if (job.stop || closed) {
+    if (job.ac.signal.aborted || closed) {
       await sink.abort().catch(() => undefined);
       jobs.delete(i);
       set(i, IDLE(rows[i]!.total));
@@ -277,7 +284,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       return;
     }
     set(i, { state: job.paused ? "paused" : "downloading", done: from, reason: undefined, retryable: false });
-    if (!hit) deps.meter.charge(i, from);
+    const lu = hit ? undefined : deps.meter.charge(i, from);
     const p = progress(
       (d, rate) => {
         set(i, { done: from + d, rate, stalled: false });
@@ -290,12 +297,12 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
         if (job.paused) {
           await checkpoint(job);
           p.resync();
-        } else if (job.stop) throw STOP;
+        } else if (job.ac.signal.aborted) throw STOP;
         const n = c.length;
         await sink.write(c);
         job.committed += n;
         p.add(n);
-      });
+      }, job.ac.signal);
       await checkpoint(job); // arrêt demandé pendant la dernière tranche
       await sink.close();
       p.add(0, true);
@@ -304,7 +311,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       tracker?.end(true);
     } catch (e) {
       deps.meter.interrupted();
-      if (e === STOP) {
+      if (e === STOP || job.ac.signal.aborted) {
         await sink.abort().catch(() => undefined);
         jobs.delete(i);
         set(i, closed ? { ...IDLE(rows[i]!.total), state: "failed", reason: "gone" } : IDLE(rows[i]!.total));
@@ -323,6 +330,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       tracker?.end(false);
       if (c.reason === "gone") deps.ongone?.();
     } finally {
+      lu?.();
       p.end();
     }
   }
@@ -346,19 +354,18 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
     );
     try {
       await z.spec.run(async (i, write) => {
-        if (!(deps.cached?.(i) ?? false)) {
-          if (!deps.meter.canRead(i, 0)) throw Object.assign(new Error("budget_epuise"), { name: "ReadBudgetError" });
-          deps.meter.charge(i, 0);
-        }
+        const hit = deps.cached?.(i) ?? false;
+        if (!hit && !deps.meter.canRead(i, 0)) throw Object.assign(new Error("budget_epuise"), { name: "ReadBudgetError" });
+        const lu = hit ? undefined : deps.meter.charge(i, 0);
         await deps.read(i, 0, async (c) => {
           if (z.job.paused) {
             await checkpoint(z.job);
             p.resync();
-          } else if (z.job.stop) throw STOP;
+          } else if (z.job.ac.signal.aborted) throw STOP;
           const n = c.length;
           await write(c);
           p.add(n);
-        });
+        }, z.job.ac.signal).finally(() => lu?.());
       });
       p.add(0, true);
       setZip({ state: "done", done: z.spec.total, rate: 0 });
@@ -367,7 +374,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       deps.meter.interrupted();
       await z.spec.abort().catch(() => undefined);
       tracker?.end(false);
-      if (e === STOP) zip = null;
+      if (e === STOP || z.job.ac.signal.aborted) zip = null;
       else {
         const c = classify(e);
         // Une archive interrompue est supprimée : un nouvel essai la recommence.
@@ -384,7 +391,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
     const r = rows[i];
     if (!r || closed) return;
     if (r.state === "idle" || r.state === "done") {
-      jobs.set(i, { target, sink: null, committed: 0, paused: false, stop: false, wake: null });
+      jobs.set(i, newJob(target));
       set(i, { state: "queued", done: 0, rate: 0, reason: undefined, retryable: false });
       queue.push(i);
     } else if (r.state === "failed" && r.retryable) {
@@ -392,7 +399,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       // Autre destination choisie : le partiel de l'ancienne est supprimé, tout repart de zéro.
       if (!job || job.target !== target) {
         void job?.sink?.abort().catch(() => undefined);
-        job = { target, sink: null, committed: 0, paused: false, stop: false, wake: null };
+        job = newJob(target);
         jobs.set(i, job);
       }
       set(i, { state: "queued", done: job.committed, reason: undefined, retryable: false });
@@ -468,8 +475,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
         const r = rows[i];
         if (!job || !r) continue;
         if (active === i) {
-          job.stop = true;
-          job.wake?.();
+          arreter(job);
         } else if (r.state === "queued" || r.state === "paused" || r.state === "failed") {
           void job.sink?.abort().catch(() => undefined);
           jobs.delete(i);
@@ -480,7 +486,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
     /** Archive .zip : une seule à la fois, dans la même file. */
     startZip(spec: ZipJob) {
       if (closed || zipJob || (zip && (zip.state === "downloading" || zip.state === "paused" || zip.state === "queued"))) return;
-      zipJob = { spec, job: { target: null, sink: null, committed: 0, paused: false, stop: false, wake: null } };
+      zipJob = { spec, job: newJob(null) };
       zip = { ...IDLE(spec.total), state: "queued" };
       pump();
     },
@@ -499,8 +505,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
     stopZip() {
       if (!zipJob) return;
       if (active === "zip") {
-        zipJob.job.stop = true;
-        zipJob.job.wake?.();
+        arreter(zipJob.job);
       } else {
         void zipJob.spec.abort().catch(() => undefined);
         zipJob = null;
@@ -518,8 +523,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       for (const [i, job] of jobs) {
         if (active === i && !job.paused) continue;
         if (active === i) {
-          job.stop = true;
-          job.wake?.();
+          arreter(job);
           continue;
         }
         void job.sink?.abort().catch(() => undefined);
@@ -527,8 +531,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
         if (rows[i]!.state !== "done") set(i, { ...IDLE(rows[i]!.total), state: "failed", reason: "gone" });
       }
       if (zipJob && (active !== "zip" || zipJob.job.paused)) {
-        zipJob.job.stop = true;
-        zipJob.job.wake?.();
+        arreter(zipJob.job);
         if (active !== "zip") {
           void zipJob.spec.abort().catch(() => undefined);
           zipJob = null;
@@ -541,13 +544,11 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       closed = true;
       queue.length = 0;
       for (const [i, job] of jobs) {
-        job.stop = true;
-        job.wake?.();
+        arreter(job);
         if (active !== i) void job.sink?.abort().catch(() => undefined);
       }
       if (zipJob) {
-        zipJob.job.stop = true;
-        zipJob.job.wake?.();
+        arreter(zipJob.job);
         if (active !== "zip") void zipJob.spec.abort().catch(() => undefined);
       }
     },

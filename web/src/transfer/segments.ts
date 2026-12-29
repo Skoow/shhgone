@@ -27,8 +27,11 @@ export type SegmentSource = {
   preload(ns: readonly number[]): void;
   /** Fin de l'ouverture : chaque segment gardé ne sera plus rendu qu'une fois. */
   endOpen(): void;
-  /** Lit l'élément dont les segments vont de `first` à `last` (lecture d'avance), un à la fois. */
-  within<T>(first: number, last: number, f: () => Promise<T>): Promise<T>;
+  /**
+   * Lit l'élément dont les segments vont de `first` à `last` (lecture d'avance), un à la fois.
+   * `signal` interrompt ses requêtes en cours.
+   */
+  within<T>(first: number, last: number, f: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   /** Fin d'un enregistrement : les segments gardés qui restent sont lâchés. */
   releaseKept(): void;
   /** Lâche tout (lectures d'avance et segments gardés). */
@@ -38,15 +41,16 @@ export type SegmentSource = {
 /** Efface un segment jamais rendu au moteur, une fois arrivé (une erreur est ignorée). */
 const zeroLater = (p: Promise<Seg>) => void p.then((s) => s.fill(0), () => undefined);
 
-export function segmentSource(fetchOne: (n: number) => Promise<Seg>): SegmentSource {
+export function segmentSource(fetchOne: (n: number, signal?: AbortSignal) => Promise<Seg>): SegmentSource {
   const kept = new Map<number, { p: Promise<Seg>; given: boolean }>();
   const ahead = new Map<number, Promise<Seg>>();
   let opening = true;
   let limit = -1; // dernier segment de l'élément en cours de lecture ; -1 : pas de lecture d'avance
+  let courant: AbortSignal | undefined; // celui de l'élément en cours de lecture
   let tail: Promise<unknown> = Promise.resolve();
 
   const start = (n: number) => {
-    const p = fetchOne(n);
+    const p = fetchOne(n, courant);
     p.catch(() => undefined); // une lecture d'avance jamais demandée n'est pas une erreur ; demandée, elle la rend
     return p;
   };
@@ -80,7 +84,7 @@ export function segmentSource(fetchOne: (n: number) => Promise<Seg>): SegmentSou
       ahead.delete(n);
       // Lecture hors de la fenêtre d'avance (autre élément, retour en arrière) : avance lâchée.
       dropAhead((m) => m > n && m <= n + READ_AHEAD);
-      p ??= fetchOne(n);
+      p ??= fetchOne(n, courant);
       // Segment lu pendant l'ouverture hors de ceux du préchargement (la note, D41-37, qui depuis
       // l'empaquetage contigu, campagne d'essais n° 23, peut partager son segment avec un fichier) :
       // gardé comme eux (A3), rendu une fois de plus au lecteur au lieu d'être relu. L'ouverture
@@ -96,13 +100,16 @@ export function segmentSource(fetchOne: (n: number) => Promise<Seg>): SegmentSou
       for (let m = n + 1; m <= Math.min(n + READ_AHEAD, limit); m++) if (!ahead.has(m) && !kept.has(m)) ahead.set(m, start(m));
       return p;
     },
-    within(first, last, f) {
+    within(first, last, f, signal) {
       const run = async () => {
+        signal?.throwIfAborted();
+        courant = signal;
         limit = last >= first ? last : -1;
         try {
           return await f();
         } finally {
           limit = -1;
+          courant = undefined;
           dropAhead();
         }
       };

@@ -180,4 +180,12 @@ describe("suivi en direct de Partages", () => {
     expect(q.echeance).toBe(T0 + 3600_000);
     expect(q.etat).toBe("actif");
   });
+
+  it("supprimé sur le serveur, base de l'appareil pleine : réussite dite, aucun rejet", async () => {
+    const m = await monter([[]]);
+    const p = await m.s.ajouter(envoi("a"));
+    m.s.modifier = async () => Promise.reject(new DOMException("plein", "QuotaExceededError"));
+    expect(await m.r.detruire(p)).toBeNull();
+    expect(m.d.detruire).toHaveBeenCalled();
+  });
 });

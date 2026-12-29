@@ -7,7 +7,7 @@
   import { Paperclip } from "./Icon";
   import { capPath } from "./motion";
 
-  let { open = false }: { open?: boolean } = $props();
+  let { open = false, max }: { open?: boolean; /** Taille au plus de la formule choisie. */ max?: number } = $props();
   let w = $state(0);
   let h = $state(0);
   const d = $derived(w > 32 && h > 32 ? capPath(w - 32, h - 32, 32) : "");
@@ -22,7 +22,7 @@
   <div class="say">
     <span class="mark"><Paperclip size={28} strokeWidth={1.75} /></span>
     <p class="t">{t("compose.drop")}</p>
-    <p class="s">{t("compose.drop.limit", limitParams(getLang()))}</p>
+    <p class="s">{t("compose.drop.limit", limitParams(getLang(), max))}</p>
   </div>
 </div>
 

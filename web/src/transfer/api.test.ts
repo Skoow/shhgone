@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, surveiller, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { BadResponse, REPONSE_MS, HttpError, captcha, create, ctx, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, surveiller, unlock, watch, type Categorie, type FinalizeBody } from "./api";
 import { couvert, goDeJetons, jetonsPour, OCTETS_PAR_JETON, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
@@ -55,6 +55,50 @@ describe("nouveaux essais (routes rejouables hors envoi)", () => {
     const e = await getSegment(ctx("http://x", { fetch: err500 as unknown as typeof fetch, retryDelayMs: 1 }), "t", 0, 10).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(HttpError);
     expect((e as HttpError).status).toBe(500);
+  });
+
+  /** Connexion morte : rien ne répond, seul le signal y met fin. */
+  const muet = () => vi.fn((_u: unknown, i?: RequestInit) => new Promise<Response>((_, ko) => i!.signal!.addEventListener("abort", () => ko(new DOMException("x", "AbortError")))));
+
+  it("serveur muet : abandonné après REPONSE_MS, puis nouvel essai ou « reseau »", async () => {
+    vi.useFakeTimers();
+    const f = muet();
+    const r = expect(done(ctx("http://x", { fetch: f as unknown as typeof fetch }), "t")).rejects.toThrow("reseau");
+    await vi.advanceTimersByTimeAsync(REPONSE_MS + 500);
+    expect(f).toHaveBeenCalledTimes(2);
+    await vi.runAllTimersAsync();
+    await r;
+    expect(f).toHaveBeenCalledTimes(6);
+  });
+
+  it("réponse commencée : un corps lent n'est pas coupé", async () => {
+    vi.useFakeTimers();
+    const corps = new ReadableStream({ start: (c) => void setTimeout(() => (c.enqueue(new Uint8Array(1)), c.close()), 5 * REPONSE_MS) });
+    const f = vi.fn(async () => new Response(corps));
+    const p = getSegment(ctx("http://x", { fetch: f as unknown as typeof fetch }), "t", 0, 1);
+    await vi.advanceTimersByTimeAsync(5 * REPONSE_MS);
+    expect((await p).length).toBe(1);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("annulation pendant l'attente entre deux essais : AbortError tout de suite", async () => {
+    vi.useFakeTimers();
+    const f = vi.fn(async (_u: unknown, i?: RequestInit) => {
+      if (i!.signal!.aborted) throw new DOMException("x", "AbortError");
+      throw new TypeError("coupure");
+    });
+    const ac = new AbortController();
+    const r = expect(getSegment(ctx("http://x", { fetch: f as unknown as typeof fetch }), "t", 0, 1, ac.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(100); // premier essai échoué, attente de 500 ms
+    ac.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    await r;
+  });
+
+  it("longue attente demandée (429, une heure) : dite tout de suite, pas subie en silence", async () => {
+    const f = vi.fn(async () => new Response('{"error":"limit","retry_after_s":3600}', { status: 429 }));
+    await expect(getSegment(ctx("http://x", { fetch: f as unknown as typeof fetch }), "t", 0, 1)).rejects.toMatchObject({ status: 429, retryAfterS: 3600 });
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -281,13 +325,13 @@ describe("valeurs de meta bornées aux maxima de l'offre", () => {
   const META = { expires_in_s: 3600, salt: "s", kdf: { ops: 3, mem: 1 }, bucket: 1, segments: 1, opens_left: 2 };
   const call = (body: unknown, grant?: string) =>
     meta(ctx("http://x", { fetch: (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch, retryDelayMs: 1 }), new Uint8Array(32) as KAcces, grant);
-  it("dans les bornes : accepté (24 h + 15 min d'arrondi, 10 ouvertures : partage créé avant la limite de 5)", async () => {
-    expect((await call({ ...META, expires_in_s: 24 * 3600 + 900, opens_left: 10 })).opensLeft).toBe(10);
+  it("dans les bornes : accepté (7 jours + 15 min d'arrondi, 10 ouvertures : partage créé avant la limite de 5)", async () => {
+    expect((await call({ ...META, expires_in_s: 168 * 3600 + 900, opens_left: 10 })).opensLeft).toBe(10);
     expect((await call({ ...META, expires_in_s: 0 })).expiresInS).toBe(0);
   });
   it.each([
     ["échéance de 99 999 999 s", { expires_in_s: 99_999_999 }],
-    ["échéance au-delà de 24 h + 15 min", { expires_in_s: 24 * 3600 + 901 }],
+    ["échéance au-delà de 7 jours + 15 min", { expires_in_s: 168 * 3600 + 901 }],
     ["échéance négative", { expires_in_s: -1 }],
     ["999 999 ouvertures", { opens_left: 999_999 }],
     ["21 ouvertures", { opens_left: 21 }],

@@ -365,6 +365,21 @@ it("page quittée pendant la lecture de la liste : le suivi ne part pas", async 
   expect(net.watchShares).not.toHaveBeenCalled();
 });
 
+it.each(["compte", "envoi"])("page ouverte vide, partage arrivé ensuite (%s) : suivi en direct lui aussi", async (source) => {
+  const S = await import("../storage/partages.svelte");
+  const now = Date.now();
+  const e = { sorte: "envoi" as const, gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Devis" };
+  const { ouvrirPartages } = await import("../storage/partages");
+  const { memoryBackend } = await import("../storage/idb");
+  await page();
+  expect(net.watchShares).not.toHaveBeenCalled();
+  if (source === "envoi") await S.garderPartage(e);
+  else await S.importerPartages([await (await ouvrirPartages({ backend: memoryBackend() }))!.ajouter(e)]);
+  await settle();
+  expect(document.body.textContent).toContain("Devis");
+  expect(net.watchShares).toHaveBeenCalled();
+});
+
 describe("Partages : campagne d'essais du 6 décembre", () => {
   const LIEN = "https://x.example/s#" + "k".repeat(43);
   /** Entrée complète (comme venue du coffre), pour poser un état précis. */

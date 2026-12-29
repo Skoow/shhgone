@@ -38,6 +38,11 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => () => clearTimeout(timer));
+  // Nouvelle valeur (« Générer un autre ») : elle n'est pas encore copiée.
+  $effect(() => {
+    void value;
+    copied = false;
+  });
 
   async function copy() {
     const r = await copyText(value);

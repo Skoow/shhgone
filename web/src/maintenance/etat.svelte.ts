@@ -55,6 +55,8 @@ export function lireEtat(o: unknown): Annonce | null {
   return entier(f) && f <= debut ? { debut, dureeMin, retour, imminente, fermeture: f } : { debut, dureeMin, retour, imminente };
 }
 
+/** Au-delà, la lecture est abandonnée : partagée, elle bloquerait toutes les suivantes. */
+const DELAI_MS = 15_000;
 let enVol: Promise<boolean> | null = null;
 /**
  * Lit l'état du service (une lecture en cours est partagée) ; une erreur de réseau laisse l'état
@@ -64,7 +66,7 @@ export const rafraichir = (f: typeof fetch = (i, o) => globalThis.fetch(i, o)): 
 
 async function lire(f: typeof fetch): Promise<boolean> {
   try {
-    const r = await f("/api/status", { method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store" });
+    const r = await f("/api/status", { method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(DELAI_MS) });
     if (!r.ok) return false;
     const o: unknown = await r.json();
     maintenance.annonce = lireEtat(o);

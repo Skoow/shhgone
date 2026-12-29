@@ -26,10 +26,14 @@ export type SavePicker = (o: { suggestedName: string }) => Promise<FileHandle>;
 const named = (e: unknown, name: string) => typeof e === "object" && e !== null && (e as { name?: unknown }).name === name;
 
 /**
- * Puits d'un fichier ouvert en écriture. abort() jette le partiel, puis `retirer` ôte le fichier
- * vide que le navigateur a créé avant l'écriture (au mieux).
+ * Puits d'un fichier ouvert en écriture. Ouverture refusée ou abort() (qui jette le partiel) :
+ * `retirer` ôte le fichier vide que le navigateur a créé avant l'écriture (au mieux).
  */
-function writableSink(w: Writable, retirer: () => Promise<void>): ItemSink {
+async function writableSink(h: FileHandle, retirer: () => Promise<void>): Promise<ItemSink> {
+  const w = await h.createWritable().catch(async (e: unknown) => {
+    await retirer().catch(() => undefined);
+    throw e;
+  });
   return {
     write: (c) => w.write(c),
     close: () => w.close(),
@@ -49,7 +53,7 @@ export async function pickFile(picker: SavePicker, name: string): Promise<ItemSi
     if (named(e, "AbortError")) return null;
     throw e;
   }
-  return writableSink(await h.createWritable(), async () => {
+  return writableSink(h, async () => {
     // Fichier déjà présent choisi pour être remplacé : son contenu est intact, il reste.
     if ((await h.getFile?.())?.size === 0) await h.remove?.();
   });
@@ -68,7 +72,7 @@ export function inDirectory(dir: DirHandle) {
         if (named(e, "TypeMismatchError")) continue; // un dossier porte ce nom
         if (!named(e, "NotFoundError")) throw e;
       }
-      return writableSink(await (await dir.getFileHandle(n, { create: true })).createWritable(), async () => {
+      return writableSink(await dir.getFileHandle(n, { create: true }), async () => {
         await dir.removeEntry(n);
         taken.delete(n.toLowerCase());
       });

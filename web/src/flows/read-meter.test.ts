@@ -76,4 +76,20 @@ describe("budget de lecture estimé (spec §24)", () => {
     old.interrupted();
     expect(old.cost(1, 2 * SEG)).toBe(segmentSize(b, 1) + segmentSize(b, 2) + segmentSize(b, 3));
   });
+
+  it("octets demandés connus : une lecture en cours compte entière, finie ou interrompue seulement ce qui a été demandé", () => {
+    let demandes = 0;
+    const items = [{ kind: "file" as const, offset: 0, size: 3 * SEG }];
+    const m = createReadMeter(items, { demandes: () => demandes });
+    const cout = m.cost(0);
+    const fin = m.charge(0);
+    expect(m.used).toBe(cout);
+    demandes += 1000; // en route : ni compté deux fois, ni oublié
+    expect(m.used).toBe(cout);
+    fin();
+    m.interrupted();
+    expect(m.used).toBe(1000);
+    demandes = m.budget - 1;
+    expect(m.canRead(0)).toBe(false);
+  });
 });

@@ -384,14 +384,18 @@ async function relecteurPret(): Promise<Relecteur | null> {
   }));
 }
 
+/** Arrêts demandés : un suivi encore en préparation à ce moment-là ne part pas. */
+let arrets = 0;
 /** Affichage de « Mes partages » (page visible) : suit les envois actifs en direct jusqu'à arreterRelecture. */
 export async function relirePartages(): Promise<void> {
   if (mesPartages.liste.length === 0) return; // rien à suivre : aucune base ouverte ni créée
+  const a = arrets;
   const r = await relecteurPret();
-  if (!r) return;
+  if (!r || a !== arrets) return;
   await r.suivre();
 }
 export function arreterRelecture(): void {
+  arrets++;
   relect?.arreter();
 }
 

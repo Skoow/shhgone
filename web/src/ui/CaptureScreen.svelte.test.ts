@@ -5,10 +5,11 @@
 // propose aussi une vidéo du système.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { surPopCouche } from "../app/precedent";
 import { setLang } from "../i18n/i18n.svelte";
 import CaptureScreen from "./CaptureScreen.svelte";
 
-const M = vi.hoisted(() => ({ reel: true, photo: async () => new Blob(["photo"]) }));
+const M = vi.hoisted(() => ({ reel: true, enregistreur: true, photo: async () => new Blob(["photo"]) }));
 vi.mock("../media/capture", async (orig) => {
   const vrai = await orig<typeof import("../media/capture")>();
   return {
@@ -17,7 +18,10 @@ vi.mock("../media/capture", async (orig) => {
     stopStream: (s: MediaStream | null) => void (M.reel && vrai.stopStream(s)),
     snapshot: () => M.photo(),
     pickMime: () => ({ mime: "video/webm", ext: "webm" }),
-    startRecorder: () => ({ elapsedMs: () => 1000, stop: async () => new Blob(["video"]), cancel: () => undefined }),
+    startRecorder: () => {
+      if (!M.enregistreur) throw new DOMException("piste coupée", "InvalidStateError");
+      return { elapsedMs: () => 1000, stop: async () => new Blob(["video"]), cancel: () => undefined };
+    },
   };
 });
 vi.mock("../media/strip-capture", () => ({ stripCaptureMeta: async (blob: Blob) => ({ blob, stripped: false }) }));
@@ -35,7 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   if (c) void unmount(c);
   c = undefined;
-  M.reel = true;
+  M.reel = M.enregistreur = true;
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
 });
@@ -131,5 +135,29 @@ describe("CaptureScreen", () => {
     await declencher();
     await revue();
     expect(alerte()).toBeNull();
+  });
+
+  it("enregistreur refusé par l'appareil : dit à l'écran, avec « Réessayer »", async () => {
+    M.reel = M.enregistreur = false;
+    const props = setup(() => Promise.reject(new Error("inutilisé")), true);
+    props.open = true;
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelectorAll(".mode")).toHaveLength(2));
+    document.querySelectorAll<HTMLButtonElement>(".mode")[1]!.click();
+    await vi.waitFor(() => (flushSync(), expect(document.querySelector<HTMLButtonElement>(".shutter")!.disabled).toBe(false)));
+    document.querySelector<HTMLButtonElement>(".shutter")!.click();
+    flushSync();
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+  });
+
+  it("« Précédent » ferme la caméra, pas la page", async () => {
+    const props = setup(() => new Promise<MediaStream>(() => undefined), false);
+    props.open = true;
+    flushSync();
+    history.replaceState(null, ""); // entrée d'avant la caméra
+    expect(surPopCouche()).toBe(true);
+    document.querySelector("dialog")!.dispatchEvent(new Event("close"));
+    flushSync();
+    expect(props.open).toBe(false);
   });
 });

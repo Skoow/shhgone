@@ -47,6 +47,22 @@ describe("pickFile : arrêt", () => {
   });
 });
 
+describe("ouverture en écriture refusée", () => {
+  it("le fichier vide créé par le navigateur est retiré, l'erreur remonte", async () => {
+    const createWritable = async () => Promise.reject(new DOMException("plein", "QuotaExceededError"));
+    const removeEntry = vi.fn(async () => undefined);
+    const dir: DirHandle = {
+      getFileHandle: async (_n, o) => (o?.create ? { createWritable } : Promise.reject(new DOMException("absent", "NotFoundError"))),
+      removeEntry,
+    };
+    await expect(inDirectory(dir)("a.txt")).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect(removeEntry).toHaveBeenCalledWith("a.txt");
+    const remove = vi.fn(async () => undefined);
+    await expect(pickFile(async () => ({ createWritable, getFile: async () => ({ size: 0 }), remove }), "a.txt")).rejects.toMatchObject({ name: "QuotaExceededError" });
+    expect(remove).toHaveBeenCalledOnce();
+  });
+});
+
 describe("inDirectory", () => {
   it("un seul dossier, aucun écrasement : un nom déjà présent reçoit « (2) », deux noms égaux aussi", async () => {
     const existing = new Set(["photo.jpg"]);

@@ -300,12 +300,25 @@ export function createComposer(deps: ComposeDeps = {}) {
    * la version nettoyée (rien de l'ancienne ne reste sur le serveur).
    */
   let cleaning = $state.raw<ReadonlySet<string>>(new Set());
+  /** « Tout nettoyer » : un fichier à la fois en mémoire. */
+  let nettoyages: Promise<unknown> = Promise.resolve();
   async function clean(id: string): Promise<void> {
     const it = items.find((i) => i.id === id);
     if (!it || !canClean(it) || cleaning.has(id) || !(it.data instanceof Blob)) return;
     cleaning = new Set([...cleaning, id]);
     try {
-      const r = await strip(it.data, it.mime, it.base + it.ext, { recorded: it.recorded === true });
+      const avant = it.data;
+      const precedent = cleaning.size > 1 ? nettoyages : undefined;
+      const tour = (async () => {
+        if (precedent) {
+          await precedent;
+          if (!items.some((i) => i.id === id && i.data === avant)) return null; // retiré entre-temps
+        }
+        return strip(avant, it.mime, it.base + it.ext, { recorded: it.recorded === true });
+      })();
+      nettoyages = tour.catch(() => undefined);
+      const r = await tour;
+      if (!r) return;
       const now = items.find((i) => i.id === id);
       // Retiré, ou déjà remplacé, pendant le nettoyage : rien à appliquer.
       if (!now || now.data !== it.data) return;

@@ -116,7 +116,7 @@
   // ---------- Lectures : budget estimé, aperçus en mémoire, file de téléchargements ----------
   const meter = createReadMeter(
     entries.map((e) => ({ kind: e.kind, offset: e.offset, size: e.size })),
-    { bucket: o.bucket },
+    { bucket: o.bucket, demandes: () => o.demandes },
   );
   /** Aperçus déjà lus (Blob), réutilisés par « Télécharger » et l'archive (aucune relecture). */
   const previews = new Map<number, Blob>();
@@ -132,7 +132,7 @@
       previews.delete(k);
     }
   }
-  const serverRead = readSkipping((i, sink) => o.saveItem(i, sink));
+  const serverRead = readSkipping((i, sink, signal) => o.saveItem(i, sink, signal));
   async function blobRead(b: Blob, from: number, on: (c: Uint8Array<ArrayBuffer>) => Promise<void>) {
     const r = b.slice(from).stream().getReader();
     for (;;) {
@@ -142,9 +142,9 @@
     }
   }
   const dl = createDownloads(totals, {
-    read: (i, from, on) => {
+    read: (i, from, on, signal) => {
       const b = previews.get(i);
-      return b ? blobRead(b, from, on) : serverRead(i, from, on);
+      return b ? blobRead(b, from, on) : serverRead(i, from, on, signal);
     },
     // Plus d'historique des téléchargements (D42-33) : le fichier va tout droit au navigateur.
     openSink: (i, target) => (target as (name: string) => Promise<ItemSink | null>)(fileName(i)),
@@ -167,7 +167,7 @@
         const again = previews.get(i);
         if (again) return again;
         if (!meter.canRead(i)) throw Object.assign(new Error("budget_epuise"), { name: "ReadBudgetError" });
-        meter.charge(i);
+        const lu = meter.charge(i);
         try {
           const b = await collectPreview(o, i, (d) => onBytes(d), signal);
           remember(i, b);
@@ -176,6 +176,8 @@
           meter.interrupted();
           if (e instanceof Error && e.name === "NotFoundError") closer.closeToGone("http410");
           throw e;
+        } finally {
+          lu();
         }
       });
     } finally {

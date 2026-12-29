@@ -33,9 +33,9 @@ function fakeReader(sizes: number[]) {
   return {
     served,
     calls,
-    read: ((i, from, on) => {
+    read: ((i, from, on, signal) => {
       calls.push({ i, from });
-      return read(i, from, on);
+      return read(i, from, on, signal);
     }) as DownloadDeps["read"],
     failOnce(i: number, at: number) {
       failAt = { i, at };
@@ -458,7 +458,7 @@ describe("file de téléchargements", () => {
       for (const c of chunks) await sink(c);
     });
     const out: number[] = [];
-    await read(0, 4, async (c) => void out.push(...c));
+    await read(0, 4, async (c) => void out.push(...c), new AbortController().signal);
     expect(out).toEqual([5, 6, 7]);
     expect([...chunks[0]!]).toEqual([0, 0, 0]);
   });
@@ -529,5 +529,40 @@ describe("« Enregistrer sous » en file", () => {
     release();
     await until(() => dl.rows[0]!.state === "done");
     expect(dl.canStart(0)).toBe(true); // enregistrer à nouveau
+  });
+});
+
+describe("lecture bloquée ou coupée", () => {
+  const pend = ((_i, _from, _on, signal) => new Promise((_, ko) => signal.addEventListener("abort", () => ko(new Error("reseau"))))) as DownloadDeps["read"];
+
+  it("« Arrêter » interrompt la requête en cours : ligne et archive au repos, jamais en échec", async () => {
+    const { d, s } = setup([100], { read: pend });
+    d.start([0]);
+    await until(() => d.rows[0]!.state === "downloading");
+    d.stop([0]);
+    await until(() => d.rows[0]!.state !== "downloading");
+    expect(d.rows[0]!.state).toBe("idle");
+    expect(s.files.get(0)!.aborted).toBe(true);
+    const abort = vi.fn(async () => undefined);
+    d.startZip({ total: 100, abort, run: (pipe) => pipe(0, async () => undefined) });
+    await until(() => d.zip?.state === "downloading");
+    d.stopZip();
+    await until(() => d.zip === null);
+    expect(abort).toHaveBeenCalledOnce();
+  });
+
+  it("coupures dès le début d'un gros fichier : encore relançable, seul ce qui a été demandé compte", async () => {
+    const size = 400 * 1048576;
+    let demandes = 0;
+    const read = (async () => {
+      demandes += 4 * 1048576;
+      throw new Error("reseau");
+    }) as DownloadDeps["read"];
+    const { d } = setup([size], { read, meter: createReadMeter([{ kind: "file", offset: 0, size }], { demandes: () => demandes }) });
+    for (let k = 0; k < 10; k++) {
+      d.start([0]);
+      await until(() => d.rows[0]!.state === "failed");
+      expect(d.rows[0]).toMatchObject({ reason: "network", retryable: true });
+    }
   });
 });

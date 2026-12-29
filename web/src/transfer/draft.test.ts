@@ -979,3 +979,154 @@ describe("brouillon : redémarrage du serveur (D42-31)", { timeout: 60_000 }, ()
     expect(Buffer.from(await o.item(0)).equals(Buffer.from(await data.arrayBuffer()))).toBe(true);
   });
 });
+
+describe("liste remaniée avant l'arrivée des envois (spec §41.14, retrait d'un élément)", { timeout: 60_000 }, () => {
+  /** Envois qui pendent tant que `bloque`, ou qui durent `ms` ; interruptibles. */
+  function reseauLent(o: { bloque: boolean; ms: number }) {
+    const fake = createFakeServer({ rateBytesPerS: 1e12 });
+    return (async (u: RequestInfo | URL, i?: RequestInit) => {
+      const req = new Request(u, i);
+      if (req.method === "PUT") {
+        const s = i?.signal ?? req.signal;
+        for (const fin = Date.now() + o.ms; o.bloque || Date.now() < fin; ) {
+          if (s.aborted) throw new DOMException("x", "AbortError");
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      }
+      return fake.handle(req);
+    }) as typeof globalThis.fetch;
+  }
+
+  it("photos retirées avant d'être arrivées : leur place est effacée puis reprise, la suivante s'envoie", async () => {
+    const etat = { bloque: true, ms: 0 };
+    const d = createDraft(ORIGIN, { fetch: reseauLent(etat), retryDelayMs: 1, solveCaptcha, auto: true });
+    for (let k = 0; k < 14; k++) {
+      d.sync([{ id: `p${k}`, data: file(3_900_000, k + 3) }]);
+      await until(() => ["envoi", "erreur"].includes(d.status(`p${k}`)?.phase ?? ""));
+      expect(d.status(`p${k}`)?.phase).toBe("envoi");
+      d.sync([]);
+    }
+    etat.bloque = false;
+    d.sync([{ id: "ok", data: file(3_900_000, 11) }]);
+    await until(() => ["pret", "erreur"].includes(d.status("ok")?.phase ?? ""));
+    expect(d.status("ok")?.phase).toBe("pret");
+  });
+
+  it("douze photos, envoi lent, « Tout nettoyer » : aucune ligne en erreur", async () => {
+    const d = createDraft(ORIGIN, { fetch: reseauLent({ bloque: false, ms: 700 }), retryDelayMs: 1, solveCaptcha, auto: true });
+    const liste = Array.from({ length: 12 }, (_, k) => ({ id: `p${k}`, data: file(3_900_000, k + 3) }));
+    d.sync([...liste]);
+    await until(() => liste.filter((x) => d.status(x.id)?.phase === "envoi").length >= 2);
+    for (const [k, x] of liste.entries()) {
+      liste[k] = { id: x.id, data: file(3_899_000, k + 40) };
+      d.sync([...liste]);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const phases = () => liste.map((x) => d.status(x.id)?.phase);
+    await until(() => phases().every((p) => p === "pret" || p === "erreur"), 40_000);
+    expect(phases()).not.toContain("erreur");
+  });
+});
+
+describe("fichier ajouté hors ligne ou page cachée", () => {
+  const poser = (nom: string, value: unknown) => {
+    const avant = Object.getOwnPropertyDescriptor(globalThis, nom);
+    Object.defineProperty(globalThis, nom, { value, configurable: true });
+    return () => (avant ? Object.defineProperty(globalThis, nom, avant) : delete (globalThis as Record<string, unknown>)[nom]);
+  };
+
+  it.each(["online", "visibilitychange"])("%s : l'envoi part sans autre geste ; fermé, plus aucun écouteur", async (signal) => {
+    const { seen, net } = setup();
+    const cible = new EventTarget();
+    const ecouteurs = new Set<unknown>();
+    const add = cible.addEventListener.bind(cible);
+    const remove = cible.removeEventListener.bind(cible);
+    cible.addEventListener = (t: string, f: never) => (ecouteurs.add(t), add(t, f));
+    cible.removeEventListener = (t: string, f: never) => (ecouteurs.delete(t), remove(t, f));
+    const etat = { onLine: signal !== "online", visibilityState: signal === "online" ? "visible" : "hidden" };
+    const page = Object.assign(cible, etat);
+    const rendre = [poser("navigator", page), poser("window", page), poser("document", page)];
+    try {
+      const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
+      d.sync([{ id: "a", data: file(1000, 3) }]);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(seen).toHaveLength(0);
+      Object.assign(page, { onLine: true, visibilityState: "visible" });
+      cible.dispatchEvent(new Event(signal));
+      await until(() => d.status("a")?.phase === "pret");
+      expect([...ecouteurs].sort()).toEqual(["online", "visibilitychange"]);
+      await d.abandon();
+      expect(ecouteurs.size).toBe(0);
+    } finally {
+      for (const f of rendre) f();
+    }
+  });
+});
+
+describe("partage prêt sur le serveur, réponse perdue ou en route", { timeout: 60_000 }, () => {
+  /** `finalize` abouti dont la réponse se perd (`perdue`) ou tarde ; `status` échoue `coupures` fois. */
+  function serveur(o: { perdue: boolean; tardeMs?: number; coupures?: number }) {
+    const { fake, seen, net } = setup();
+    let perdue = o.perdue;
+    let coupures = o.coupures ?? 0;
+    const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+      const p = new URL(String(u)).pathname;
+      if (p === "/api/manage/status" && coupures-- > 0) throw new TypeError("coupure");
+      const r = await net.fetch(u, i);
+      if (p !== "/api/shares/finalize") return r;
+      if (o.tardeMs) await new Promise((ok) => setTimeout(ok, o.tardeMs));
+      if (perdue) {
+        perdue = false;
+        throw new TypeError("réponse perdue");
+      }
+      return r;
+    }) as typeof globalThis.fetch;
+    return { fake, seen, net: { fetch, retryDelayMs: 1 } };
+  }
+  async function envoyer(s: ReturnType<typeof serveur>, keepMs?: number) {
+    const data = file(1000, 3);
+    const d = createDraft(ORIGIN, { ...s.net, solveCaptcha, auto: true, keepMs });
+    d.sync([{ id: "a", data }]);
+    const r = await d.finalize([{ id: "a", item: fileItem("a.bin", data) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
+    expect(s.seen.map((x) => x.path)).not.toContain("/api/manage/destroy");
+    const o = await openShare(r.link, PW, ORIGIN, undefined, s.net);
+    expect(Buffer.from(await o.item(0)).equals(Buffer.from(await data.arrayBuffer()))).toBe(true);
+  }
+
+  it("coupure aussi sur l'état demandé ensuite : le partage n'est pas détruit, le lien est rendu", async () => {
+    await envoyer(serveur({ perdue: true, coupures: 6 })); // les 6 essais de `status` échouent
+  });
+
+  it("signe de vie refusé (404) pendant que la réponse arrive : le partage n'est pas détruit", async () => {
+    await envoyer(serveur({ perdue: false, tardeMs: 300 }), 40);
+  });
+});
+
+it("lecture interrompue : la requête en cours est abandonnée, la lecture suivante marche ; octets demandés comptés", { timeout: 60_000 }, async () => {
+  const { net } = setup();
+  const data = file(9 * 1048576, 5);
+  const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true });
+  d.sync([{ id: "a", data }]);
+  const r = await d.finalize([{ id: "a", item: fileItem("a.bin", data) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha });
+  let pend = false;
+  let coupees = 0;
+  const fetch = ((u: RequestInfo | URL, i?: RequestInit) =>
+    pend && String(u).includes("/segments/")
+      ? new Promise<Response>((_, ko) => i!.signal!.addEventListener("abort", () => (coupees++, ko(new DOMException("x", "AbortError")))))
+      : net.fetch(u, i)) as typeof globalThis.fetch;
+  const o = await openShare(r.link, PW, ORIGIN, undefined, { fetch, retryDelayMs: 1 });
+  const ouverture = o.demandes;
+  expect(ouverture).toBeGreaterThan(0);
+  pend = true;
+  const ac = new AbortController();
+  const lecture = o.saveItem(0, () => undefined, ac.signal);
+  lecture.catch(() => undefined);
+  await until(() => o.demandes > ouverture);
+  ac.abort();
+  await expect(lecture).rejects.toMatchObject({ name: "AbortError" });
+  expect(coupees).toBeGreaterThan(0);
+  pend = false;
+  const lu: Buffer[] = [];
+  await o.saveItem(0, (c) => void lu.push(Buffer.from(c)));
+  expect(Buffer.concat(lu).equals(Buffer.from(await data.arrayBuffer()))).toBe(true);
+});

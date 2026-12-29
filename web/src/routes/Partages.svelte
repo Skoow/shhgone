@@ -90,6 +90,10 @@
       window.removeEventListener("online", enLigne);
     };
   });
+  // Entrée arrivée pendant que la page est affichée (compte, autre onglet) : suivie elle aussi.
+  $effect(() => {
+    if (mesPartages.liste.length > 0 && document.visibilityState === "visible") untrack(() => void relirePartages().catch(() => undefined));
+  });
 
   /** Sans compte (D42-73) : la liste vit dans l'onglet. */
   const sansCompte = $derived(mesPartages.mode === "onglet");

@@ -1278,13 +1278,22 @@ describe("createShare : reprise sur coupure (budget SERVER_STALL_MS)", () => {
   it.each<[string, () => Reply]>([
     ["404", () => j(404, { error: "not_found" })],
     ["uploading", () => j(200, { ...READY, expires_in_s: 0, state: "uploading" })],
-    ["coupure", () => "net"],
   ])("réponse de finalize perdue, nouvel essai → 404, status %s : destruction et NotFoundError", async (_, status) => {
     const s = sender({ segments: 1, finalize: (a) => (a === 1 ? "net" : j(404, { error: "not_found" })), status });
     expect(await reject(drive(createShare(ORIGIN, SMALL, base(s))))).toBeInstanceOf(NotFoundError);
     expect(s.calls).toContain("GET /api/manage/status");
     expect(s.destroys).toHaveLength(1);
     expect(s.destroys[0]!.keepalive).toBe(true);
+  });
+  it("réponse de finalize perdue, nouvel essai → 404, status coupé : nouvel essai, jamais pris pour un partage disparu", async () => {
+    let coupures = 6; // les 6 essais d'une lecture de l'état
+    const s = sender({ segments: 1, finalize: (a) => (a === 1 ? "net" : j(404, { error: "not_found" })), status: () => (coupures-- > 0 ? "net" : j(200, READY)) });
+    expect((await drive(createShare(ORIGIN, SMALL, base(s)))).expiresInS).toBe(3500);
+    expect(s.destroys).toEqual([]);
+    // Coupure qui dure : « reseau » à l'échéance ; l'échec de createShare détruit alors le brouillon, comme les autres.
+    const s2 = sender({ segments: 1, finalize: (a) => (a === 1 ? "net" : j(404, { error: "not_found" })), status: () => "net" });
+    expect(await reject(drive(createShare(ORIGIN, SMALL, base(s2))))).toMatchObject({ message: "reseau" });
+    expect(s2.destroys).toHaveLength(1);
   });
   it("finalize : réponse définitive dès le premier essai (404, 409) → aucun status, aucun nouvel essai, destruction", async () => {
     for (const [code, err] of [[404, "not_found"], [409, "incomplete"]] as const) {

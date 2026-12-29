@@ -86,6 +86,8 @@ export const CREATE_SEGMENTS = 6;
  * et l'écriture sur disque ; deux en vol plafonnaient vers 500 Mbit/s).
  */
 export const PUT_IN_FLIGHT = 3;
+/** Segments acceptés par Grow au-delà du dernier reçu (growMargin, server/internal/share/draft.go). */
+const GROW_MARGIN = 3;
 
 /**
  * Éléments envoyés en même temps au plus (D42-50) : deux petits fichiers (moins d'un segment)
@@ -217,9 +219,14 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   /**
    * Morceaux [début, fin) de petits éléments retirés après un envoi : jamais
    * effacés sur le disque tout de suite (clé oubliée, indéchiffrables), jamais réutilisés,
-   * remplacés par de l'aléa par le serveur à finalize (`void`).
+   * remplacés par de l'aléa par le serveur à finalize (`void`). Sauf au-delà de `topRecu`,
+   * où ils ne sont peut-être jamais arrivés (`placer`).
    */
-  const voids: [number, number][] = [];
+  let voids: [number, number][] = [];
+  /** 1 + plus haut segment dont un envoi est acquitté : la marge du serveur (GROW_MARGIN) part de là. */
+  let topRecu = 0;
+  /** Éléments retirés dont l'envoi interrompu n'est pas encore fini. */
+  let partants = 0;
   let created: Created | null = null;
   /** Données réservables aujourd'hui par ce brouillon (quota du jour de la connexion), si connues. */
   let allowance: number | undefined;
@@ -238,6 +245,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
    * après un succès, le brouillon est clos et il ne sert plus. `retry` est ignoré.
    */
   let finalizing = false;
+  /** Appel `finalize` du serveur en cours. */
+  let conclusion = false;
   let deferred: { id: string; data: Blob }[] | null = null;
   /** Réveille une finalisation qui attend (abandon : elle échoue sur `closed`). */
   let wake: (() => void) | undefined;
@@ -422,13 +431,22 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
     });
   }
 
+  /** Fichier ajouté hors ligne ou page cachée : la création part au retour, sans autre geste. */
+  function ecouter(oui: boolean) {
+    const m = oui ? "addEventListener" : "removeEventListener";
+    if (typeof window !== "undefined") window[m]("online", background);
+    if (typeof document !== "undefined") document[m]("visibilitychange", background);
+  }
+  if (o.auto) ecouter(true);
+
   async function ping() {
     const cr = created;
     if (!cr || closed) return;
     try {
       await authed(cr, (t) => api.keep(c, t));
     } catch (e) {
-      if (e instanceof api.HttpError && e.status === 404) lost(cr);
+      // Pendant l'appel final, un 404 veut peut-être dire « partage prêt » : finish tranche.
+      if (e instanceof api.HttpError && e.status === 404 && !conclusion) lost(cr);
     }
   }
 
@@ -499,7 +517,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       e.phase = "attente";
       e.error = undefined;
     }
-    voids.length = 0;
+    voids = [];
+    topRecu = 0;
     holds.clear();
     stuck.clear();
     // Pas de nouvelle création en arrière-plan (un serveur qui répond 404 en boucle ferait
@@ -550,6 +569,72 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
     throw new Error("trop_gros");
   }
 
+  /** Segment n encore refusé par Grow : hors de la réservation et trop loin du dernier acquitté. */
+  const loin = (cr: Created, n: number) => (n + 1) * SEG_CHUNKS + 1 > cr.bucket && n >= topRecu + GROW_MARGIN;
+
+  /**
+   * Place de e. Au-delà du dernier segment acquitté, une place partie puis abandonnée (élément
+   * retiré ou en erreur) n'est peut-être jamais arrivée : laissée là, elle éloigne les éléments
+   * suivants jusqu'au refus de Grow. Elle est donc effacée sur le serveur, puis réutilisée.
+   */
+  async function placer(cr: Created, e: El, size: number): Promise<void> {
+    const signal = e.ac.signal;
+    for (;;) {
+      throwIfAborted(signal);
+      const bas = topRecu * SEG_CHUNKS;
+      const vivant = [...els.values()].some((x) => x.first >= 0 && x.phase !== "erreur" && x.first + x.chunks > bas);
+      if (!vivant && partants === 0 && usedChunks() > bas) {
+        if (stuck.size > 0) {
+          await effacerRestes();
+          continue;
+        }
+        if (![...holds].some((h) => h.to > topRecu)) {
+          await rendre(cr);
+          continue;
+        }
+      }
+      e.first = place(size);
+      if (!loin(cr, Math.floor(e.first / SEG_CHUNKS))) return;
+      e.first = -1;
+      await abortable(nextChange(), signal);
+    }
+  }
+
+  /** Efface sur le serveur toute la place prise au-delà de `topRecu` (plus rien n'y vit), puis la rend. */
+  async function rendre(cr: Created): Promise<void> {
+    const bas = topRecu * SEG_CHUNKS;
+    const h: Hold = { from: topRecu, to: Math.ceil(usedChunks() / SEG_CHUNKS), bytes: 0 };
+    for (const x of els.values()) {
+      if (x.first < 0 || x.phase !== "erreur" || x.reach <= bas) continue;
+      voids.push([x.first, x.reach]);
+      x.first = -1;
+      x.reach = 0;
+      x.touched = false;
+    }
+    voids = voids.filter(([a]) => a < bas).map(([a, z]) => [a, Math.min(z, bas)]);
+    holds.add(h);
+    const ok = await eraseOnServer(cr, h);
+    if (created !== cr) return;
+    holds.delete(h);
+    if (!ok) voids.push([bas, h.to * SEG_CHUNKS]);
+    changed();
+    if (!ok) throw new Error("reseau");
+  }
+
+  /** Effacements restés en échec : réessayés ; « reseau » s'ils échouent encore. */
+  async function effacerRestes(): Promise<void> {
+    const cr = created;
+    for (const h of [...stuck]) {
+      // Pris avant l'effacement : demandé deux fois, le second toucherait une place déjà reprise.
+      if (!stuck.delete(h)) continue;
+      const ok = !cr || (await eraseOnServer(cr, h));
+      if (ok) holds.delete(h);
+      else if (created === cr) stuck.add(h);
+      changed();
+      if (!ok) throw new Error("reseau");
+    }
+  }
+
   // --- envoi ----------------------------------------------------------------------------
 
   async function pump() {
@@ -593,14 +678,14 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
 
   async function send(cr: Created, e: El): Promise<void> {
     const signal = e.ac.signal;
-    deadline = Math.max(deadline, Date.now() + SERVER_STALL_MS);
     try {
       e.phase = "chiffrement";
       changed();
       e.data ??= o.prepare ? await o.prepare(e.src) : e.src;
       throwIfAborted(signal);
       e.chunks = footprintFor(e.data.size);
-      e.first = place(e.data.size);
+      await placer(cr, e, e.data.size);
+      deadline = Math.max(deadline, Date.now() + SERVER_STALL_MS);
       const sealer = await elementSealer(e.data, e.first, palier);
       e.sealer = sealer;
       e.parts = sealer.pieces.length;
@@ -624,6 +709,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
           // Réservation agrandie au fil de l'envoi (le serveur n'accepte que 3 segments
           // au-delà du dernier reçu).
           const n = p.seg;
+          while (flying.size > 0 && loin(cr, n)) await Promise.race(flying);
+          if (failure.hit) throw failure.e;
           if ((n + 1) * SEG_CHUNKS + 1 > cr.bucket) {
             const need = reservationFor(n + 1, palier);
             // Un à la fois, et pas deux fois : un autre élément a pu agrandir pendant l'attente.
@@ -666,6 +753,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
           }).then(
             () => {
               sending.delete(j);
+              if (created === cr) topRecu = Math.max(topRecu, n + 1);
               e.acked += data.length;
               e.partsDone++;
               deadline = Date.now() + SERVER_STALL_MS;
@@ -770,8 +858,10 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
     for (const r of [[e.first, Math.min(sent, lo)], [Math.max(e.first, hi), sent]] as [number, number][]) if (r[0] < r[1]) voids.push(r);
     changed();
     let ok = true;
+    partants++;
     try {
-      await e.done;
+      await e.done; // jamais rejetée
+      partants--;
       e.sealer?.forget();
       const cr = created;
       if (cr && hold) ok = await eraseOnServer(cr, hold);
@@ -921,6 +1011,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       wantPw = undefined;
       dropKMdp(); // un calcul en cours est effacé à son arrivée (closed)
       clearInterval(keepTimer);
+      ecouter(false);
       wake?.();
       for (const e of els.values()) {
         e.ac.abort();
@@ -977,11 +1068,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       await waitOrWake(Promise.all([...erasing]), f.signal);
       stopped();
       const lossesAtStart = losses;
-      for (const h of [...stuck]) {
-        if (created && !(await eraseOnServer(created, h))) throw new Error("reseau");
-        stuck.delete(h);
-        holds.delete(h);
-      }
+      await effacerRestes();
       for (;;) {
         stopped();
         if (losses !== lossesAtStart) throw new NotFoundError(); // brouillon perdu pendant l'attente
@@ -1135,15 +1222,20 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       };
       const v = voidRanges(fin.bucket);
       if (v.length > 0) body.void = v;
+      conclusion = true;
       const expiresInS = await withBudget(deadline, f, async (s, attempt) => {
         try {
           // Reprise après un redémarrage (authed) ; si le brouillon est déjà « ready » (essai
           // précédent abouti sans réponse), la reprise rend 404 et status tranche ci-dessous.
           return await authed(cr, (t) => api.finalize(c, t, body, s));
         } catch (e) {
-          // Essai précédent abouti sans réponse : status (S_gestion) tranche.
+          // Essai précédent abouti sans réponse : status (S_gestion) tranche ; sans sa réponse
+          // (coupure), nouvel essai : `lost` détruirait un partage peut-être prêt.
           if (attempt > 1 && e instanceof api.HttpError && e.status === 404) {
-            const st = await api.status(c, cr.sGestion).catch(() => undefined);
+            const st = await api.status(c, cr.sGestion).catch((x: unknown) => {
+              if (x instanceof api.HttpError && x.status === 404) return undefined;
+              throw x;
+            });
             if (st?.state === "ready") return st.expiresInS;
           }
           if (e instanceof api.HttpError && e.status === 404) lost(cr);
@@ -1152,6 +1244,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       });
       closed = true;
       clearInterval(keepTimer);
+      ecouter(false);
       const base = f.base ?? "/";
       // Lien « #l » (sans mot de passe, la marque reste dans le fragment) ou « #<K_lien> ».
       const link = noPassword ? await shareLinkNoPassword(origin, cr.kLien, base) : await shareLink(origin, cr.kLien, base);
@@ -1162,6 +1255,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       created = null;
       return out;
     } finally {
+      conclusion = false;
       for (const b of wipe) b.fill(0);
       for (const x of engine) forget(x);
     }
