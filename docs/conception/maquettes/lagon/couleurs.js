@@ -75,7 +75,7 @@ const teinteImage = (src) => new Promise((ok) => { const i = new Image(); i.onlo
   ok({ h: Math.round(Math.atan2(b, a) * 180 / Math.PI + 360) % 360, c: Math.max(.02, Math.min(.17, s / 256 * 1.2)) }); }; i.src = src; });
 
 ECRANS.apparence = () => page("Thème", `${apercu()}<div class="vignettes rang" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div>
-  ${gr(rg("plus", "Créer un thème", "", "nouveautheme"), ...(mien(themeApp) ? [rg("pencil-simple", `Modifier « ${esc(THEMES[themeApp].n)} »`, "", "modiftheme"), `<button class="d" data-a="oteletheme">${ic("trash")}<span>Supprimer « ${esc(THEMES[themeApp].n)} »</span></button>`] : [`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`]))}`);
+  ${gr(rg("plus", "Créer un thème", "", confortOn ? "nouveautheme" : "@confort"), ...(mien(themeApp) ? [rg("pencil-simple", `Modifier « ${esc(THEMES[themeApp].n)} »`, "", "modiftheme"), `<button class="d" data-a="oteletheme">${ic("trash")}<span>Supprimer « ${esc(THEMES[themeApp].n)} »</span></button>`] : [`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`]))}`);
 
 // Créer un thème, une étape à la fois : le fond donne l'ambiance, la couleur s'y accorde, les bulles s'affinent, puis la police et le nom.
 // L'aperçu et le bouton ne bougent pas ; le nom d'une étape n'apparaît qu'une fois atteinte, et la toucher y ramène.

@@ -1023,7 +1023,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     de l'administrateur compte les vues, et annonce le départ : un membre n'apprend jamais qui d'autre a lu.
   - **Écrans ajoutés à la maquette** (29 décembre 2026) : Confort (D42-181, 3,50 € par mois), À propos (conditions, ce que nous voyons, code
     ouvert, licences), app trop ancienne (`app_outdated`), compte bloqué et contestation (D42-167), première demande de notification, essai
-    d'une notification (D42-176), micro refusé. Reste sans réponse : l'adresse où écrire pour contester.
+    d'une notification (D42-176), micro refusé. Adresse pour écrire et contester : contact@shhgone.com, la seule.
+  - **Réponses du propriétaire** (29 décembre 2026) :
+    - **Verrouillage sans y toucher** : au choix de la personne (1, 5, 15 min ou jamais ; 5 min au départ), en plus du délai hors de l'app.
+    - **Nouveau téléphone** : le visage ou l'empreinte est demandé sur l'ancien téléphone, pour accepter comme pour refuser.
+    - **« C'est bien toi ? » proposé avant un envoi sensible** : reporté.
+    - **Réactions de devant** (appui long) : les six plus utilisées, par ordre d'utilisation. Comptées sur le téléphone, gardées chiffrées,
+      jamais envoyées. L'ordre ne change qu'à l'ouverture suivante, jamais sous le doigt.
+    - **Sondage** : la question a sa zone, séparée des réponses ; à la fin, mêmes places, la réponse choisie est pleine et cochée.
+    - **Pastille Confort** à côté du nom, visible des autres, qu'on peut cacher. Jamais sur une identité jetable : elle aiderait à la relier. Elle
+      voyage dans le profil chiffré, donc le serveur n'apprend pas quel compte paie ; revers : une app modifiée peut l'afficher sans payer.
+      Elle ne ressemble pas au bouclier bleu, pour ne pas faire croire à une identité vérifiée.
+    - **Proposé, sans réponse** : thèmes gratuits Minuit, Pétale, Forêt ; téléchargement A ou B ; règles de signalement (question posée).
   - **Ordre décidé par le propriétaire** (29 décembre 2026) : finir le visuel de l'app (le même sur Android et iPhone), puis celui du site, puis
     mettre le site en ligne, puis les fonctions de l'app.
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
