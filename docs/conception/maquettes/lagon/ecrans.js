@@ -63,6 +63,8 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 // Tout ce que l'app dit elle-même dans le fil a le même dessin : trois petits traits de chaque côté.
 // Message système : reste dans le fil, comme un message. Ordinaire, une ligne ; important (`grave`), une carte avec la personne, la raison et quoi faire.
 const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
+// Un événement dans le fil : qui, quoi, et un détail. La couleur dit si c'est bon, à temps ou à surveiller.
+const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt ${c}" role="note"><span class="ev">${k ? av(k) : ""}<i>${ic(i)}</i></span><span class="et"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${b}</div>`;
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${i === "shield-warning" ? avs(k) : `${av(k)}<i>${ic(i)}</i>`}</div><b>${t}</b><p>${d}</p><button data-a="code">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 // Une seule fois : le même 1 en pointillé pour un vocal, une photo, une vidéo ou un fichier. Le rond est découpé autour, comme une photo de profil.
@@ -223,8 +225,7 @@ const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("
 const unique = (q) => `<div class="unique">${rondf(ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera"), "une")}<span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
 // La phrase suit ce qui a été capturé : un vocal s'enregistre et s'écoute, le reste se capture et se voit.
 const CAPT = { message: ["ton message", "protégé"], photo: ["ta photo", "protégée"], video: ["ta vidéo", "protégée"], document: ["ton document", "protégé"], vocal: ["ton vocal", "protégé"] };
-const motsCapture = (n, une) => `${n === "vocal" ? "enregistrer" : "capturer"} ${CAPT[n][0]} ${une ? n === "vocal" ? "à écoute unique" : "à vue unique" : CAPT[n][1]}`;
-const capture = (t, fois = 1) => sys(`<b class="capn" ${fois > 1 ? `aria-label="${fois} fois"` : ""}>${ic("crop")}${fois > 1 ? "×" + fois : ""}</b><em>${t}</em>`, "", "capt");
+const capture = (k, n, une, fois = 1) => evt(n === "vocal" ? "microphone" : "crop", `${NOMS[k]} a ${n === "vocal" ? "enregistré" : "capturé"}${fois > 1 ? `<em>${fois} fois</em>` : ""}`, `${CAPT[n][0].replace("t", "T")} ${une ? n === "vocal" ? "à écoute unique" : "à vue unique" : CAPT[n][1]}`, { k, c: "stop" });
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
 const TOUT = "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.";
@@ -258,7 +259,7 @@ const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 86
 // « Supprimer pour les deux » : le message pâlit, sablier dans la pastille, et s'efface quand l'autre téléphone l'a effacé aussi.
 function partout(x, b, de) {
   b.classList.add("pale"); $(".mince", b)?.remove(); delete b.dataset.fin; $(".pied", b).innerHTML = ic("hourglass-medium"); const g = GROUPES[x.qui]; if (!g && x.qui !== "lina") return;
-  setTimeout(() => { if (de) b.insertAdjacentHTML("afterend", sys(ic("trash") + `Un administrateur a supprimé un message de ${de}`)); x.efface(b); }, 900);
+  setTimeout(() => { if (de) b.insertAdjacentHTML("afterend", evt("trash", "Message supprimé", `De ${de}, par un administrateur`)); x.efface(b); }, 900);
 }
 // Un code, une carte ou un IBAN : repéré sur le téléphone, jamais envoyé ailleurs.
 const sensible = (t) => /\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){3,}/i.test(t) ? "un IBAN" : /\b(\d[ -]?){13,19}\b/.test(t) ? "un numéro de carte" : /\b(mot de passe|mdp|password)\b\s*(est|:|=)?\s*\S{4,}/i.test(t) ? "un mot de passe" : /\b(code|pin|digicode)\b.*\d{4,}/i.test(t) ? "un code" : "";
@@ -276,7 +277,7 @@ const ACT = {
   mention(x, b) { const i = $(".champ textarea", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); x.scelle = [esc($(".champ textarea", x.el).value.trim()), ""]; ACT[VERIF.has(x.qui) ? "protface" : "protmot"](x); },
   sanson(x) { x.discret = true; x.envoie(); x.discret = false; $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },
-  enregistre(x) { ACT.fermevision(x); ligneSys(x, GROUPES[x.qui] ? "Tu as enregistré une photo du groupe" : `Tu as enregistré une photo de ${NOMS[x.qui]}`, "download-simple"); },
+  enregistre(x) { ACT.fermevision(x); poseSys(x, evt("download-simple", "Photo enregistrée", GROUPES[x.qui] ? "Le groupe le voit" : `${NOMS[x.qui]} le voit`)); },
   protege(x, quoi) {
     const i = $(".champ textarea", x.el), photo = quoi === "envoiephoto", voc = quoi === "envoievoc", b = $(`[data-a=${quoi}]`, x.el), n = NOMS[x.qui], k = x.el.offsetWidth / x.el.getBoundingClientRect().width;
     x.prise = null; x.scelle = photo ? [laPhoto(x), "photo"] : voc ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
@@ -353,13 +354,13 @@ const ACT = {
   nvgroupe(x) { x.canal = 0; OPT.vie[3] = 0; SW.sanstrace[2] = false; x.va("nvgroupe"); },
   nvcanal(x) { x.canal = 1; OPT.vie[3] = 0; SW.sanstrace[2] = true; x.va("nvgroupe"); },
   coche1(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); const g = $(".nvav", x.el), l = $$("[data-a=coche1][aria-checked=true]", x.el).map((c) => c.dataset.k); g.dataset.n = Math.min(3, l.length); g.innerHTML = nvImage(x, l); SAISIE.nvnom(x); },
-  creegroupe(x) { const n = $("[data-s=nvnom]", x.el).value.trim(), m = $$("[data-a=coche1][aria-checked=true]", x.el).map((b) => b.dataset.k), k = "g" + Date.now(); NOMS[k] = n; GROUPES[k] = { m: ["moi", ...m], a: ["moi"], d: [], canal: x.canal }; regleVie(GROUPES[k], OPT.vie[3]); nouvelle(k, jour("Aujourd'hui") + sys(ic("users-three") + "Tu as créé le " + (x.canal ? "canal" : "groupe")) + (OPT.vie[3] ? sys(ic("hourglass-medium") + "Il s'effacera chez tout le monde") : "")); x.va("conversation", { qui: k }); },
+  creegroupe(x) { const n = $("[data-s=nvnom]", x.el).value.trim(), m = $$("[data-a=coche1][aria-checked=true]", x.el).map((b) => b.dataset.k), k = "g" + Date.now(); NOMS[k] = n; GROUPES[k] = { m: ["moi", ...m], a: ["moi"], d: [], canal: x.canal }; regleVie(GROUPES[k], OPT.vie[3]); nouvelle(k, jour("Aujourd'hui") + evt("users-three", "Tu as créé le " + (x.canal ? "canal" : "groupe"), OPT.vie[3] ? "Il s'effacera chez tout le monde" : "", { c: OPT.vie[3] ? "temps" : "" })); x.va("conversation", { qui: k }); },
   ajoutm(x) { const g = GROUPES[x.qui], l = CONTACTS.filter((k) => !g.m.includes(k)); x.feuille(`<h2>Ajouter</h2>${l.length ? liste(l, "ajoutem") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
-  ajoutem(x, b) { GROUPES[x.qui].m.push(b.dataset.k); ligneSys(x, `Tu as ajouté ${NOMS[b.dataset.k]}`, "user-plus"); x.ferme(); relit(x); },
+  ajoutem(x, b) { GROUPES[x.qui].m.push(b.dataset.k); poseSys(x, evt("user-plus", NOMS[b.dataset.k], "Ajouté par toi", { k: b.dataset.k })); x.ferme(); relit(x); },
   liengroupe(x) { x.feuille(`<h2>Lien d'invitation${PI}</h2><p class="aide" hidden>Le lien n'ouvre jamais le groupe tout seul : il t'envoie une demande d'entrée, que tu acceptes ou non.</p><p class="etiq">Valable</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm")}${gros("Partager le lien", "partage")}`); },
   membre(x, b) { const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k); x.membre = k; x.feuille(`${nomPersonne(k)}<button class="ligne" data-a="ouvre" data-k="${k}">Envoyer un message</button>${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Supprimer du groupe</button>` : ""}<button class="ligne d" data-a="signaler" data-k="${k}" ${SIGNALES.has(k) ? "disabled" : ""}>${SIGNALES.has(k) ? "Déjà signalé" : "Signaler"}</button>`); },
-  admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; ligneSys(x, a ? `${NOMS[x.membre]} n'est plus administrateur` : `${NOMS[x.membre]} est maintenant administrateur`, "star"); x.ferme(); relit(x); },
-  retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); ligneSys(x, `Tu as supprimé ${NOMS[x.membre]} du groupe`, "sign-out"); x.ferme(); relit(x); },
+  admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; poseSys(x, evt("star", NOMS[x.membre], a ? "N'est plus administrateur" : "Maintenant administrateur", { k: x.membre })); x.ferme(); relit(x); },
+  retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); poseSys(x, evt("sign-out", NOMS[x.membre], "Retiré du groupe par toi", { k: x.membre })); x.ferme(); relit(x); },
   entre(x, b) { entrer(x, [b.closest(".dem").dataset.k]); }, toutaccepter(x) { entrer(x, GROUPES[x.qui].d.map((d) => d[0])); },
   entrepas(x, b) { const g = GROUPES[x.qui], k = b.closest(".dem").dataset.k; g.d = g.d.filter((d) => d[0] !== k); relit(x); },
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
@@ -518,8 +519,8 @@ const ACT = {
   essairecup(x) { alerteCompte(x, grave("lina", "key", "Lina a récupéré son compte", "Avec sa clé de récupération, sur un nouveau téléphone. Vérifie que c'est bien Lina.", "fort")); },
   // La personne suivie est alertée quand on regarde sa position ou ses trajets passés.
   // Bloquée : rien n'a été pris. Réussie, ou dans le doute : en rouge.
-  essaicapture(x) { x.va("conversation", { qui: "awa" }); setTimeout(() => { $(".fil", x.el).insertAdjacentHTML("beforeend", [["message", 0, 1], ["photo", 0, 2], ["document", 1, 4], ["video", 1, 1], ["vocal", 1, 1]].map(([n, une, fois]) => capture("Awa a réussi à " + motsCapture(n, une), fois)).join("")); $(".fil", x.el).scrollTop = 1e6; }, 700); },
-  essairegarde(x) { x.va("conversation", { qui: "papa" }); ligneSys(x, "Papa a regardé ta position", "map-pin"); ligneSys(x, "Papa a regardé ton trajet d'hier", "path"); },
+  essaicapture(x) { x.va("conversation", { qui: "awa" }); setTimeout(() => { $(".fil", x.el).insertAdjacentHTML("beforeend", [["message", 0, 1], ["photo", 0, 2], ["document", 1, 4], ["video", 1, 1], ["vocal", 1, 1]].map(([n, une, fois]) => capture("awa", n, une, fois)).join("")); $(".fil", x.el).scrollTop = 1e6; }, 700); },
+  essairegarde(x) { x.va("conversation", { qui: "papa" }); poseSys(x, evt("map-pin", "Papa a regardé", "Ta position", { k: "papa" })); poseSys(x, evt("path", "Papa a regardé", "Ton trajet d'hier", { k: "papa" })); },
   secoursle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "secoursok", "", "disabled")}`); },
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },
@@ -641,8 +642,7 @@ function arriveDemande(x, d) {
 }
 const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic("phone-x!")}Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
 function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }
-function ligneSys(x, t, i, b, c) { poseSys(x, sys((i ? ic(i) : "") + t, b, c)); }
-function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => ligneSys(x, `${NOMS[k]} a rejoint le groupe`, "user-plus")); relit(x); }
+function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => poseSys(x, evt("user-plus", NOMS[k], "A rejoint le groupe", { k }))); relit(x); }
 
 // Perdre ou retrouver la confirmation d'une personne : l'en-tête suit, et le fil le garde écrit.
 const CAS = { n: 0 };
@@ -652,4 +652,4 @@ const dejaDit = (x) => $$(".sysg button", x.filDe(x.qui)).forEach((b) => b.remov
 function plusVerifie(x, d) { insigne(x); dejaDit(x); poseSys(x, grave(x.qui, "shield-warning", `${NOMS[x.qui]} est à reconfirmer`, `${d} Ne lui confie rien d'important.`, "fort")); }
 // Reconnu par moi : en personne, à sa voix ou son visage, ou à sa réponse.
 function reconnu(x) { const neuf = !VERIF.has(x.qui); VERIF.add(x.qui); PERDU.delete(x.qui); preuveAppel(x, true); if (neuf) verifie(x); }
-function verifie(x) { insigne(x); dejaDit(x); ligneSys(x, `Tu as confirmé ${NOMS[x.qui]}`, "check", "", "bien"); }
+function verifie(x) { insigne(x); dejaDit(x); poseSys(x, evt("shield-check", `Tu as confirmé ${NOMS[x.qui]}`, "", { k: x.qui, c: "bien" })); }

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Shhgone, demande-lui</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Onest;src:url(onest.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}:root{--encre:#0E1525;--gris:#4A5467;--bleu:#1553BD;--fond:#F6F8FD;--trait:#0e152518;--bord:max(24px,(100vw - 1240px)/2)}
+body{font-family:Onest,sans-serif;color:var(--encre);background:var(--fond);line-height:1.45;font-size:18px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}a{color:inherit;text-decoration:none}:focus-visible{outline:3px solid #7FB2FF;outline-offset:3px;border-radius:14px}
+h1,h2{font-weight:680;letter-spacing:-.045em;line-height:1;text-wrap:balance}p{text-wrap:pretty}
+header{position:absolute;z-index:6;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:18px var(--bord)}header>a{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:650;letter-spacing:-.02em;min-height:44px}.logo{width:32px;height:32px}
+.go{display:inline-flex;align-items:center;min-height:46px;background:var(--bleu);color:#fff;border-radius:23px;padding:0 22px;font-weight:600;font-size:16px}
+.essai{position:fixed;z-index:9;left:50%;bottom:14px;translate:-50%;display:flex;gap:4px;padding:4px;border-radius:24px;background:#0E1525;color:#fff;font-size:14px;font-weight:600;box-shadow:0 0 0 1px #ffffff30,0 8px 30px #0e152540}.essai a{padding:9px 16px;border-radius:20px;white-space:nowrap}.essai [aria-current]{background:#fff;color:#0E1525}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body{height:100svh;min-height:600px;overflow:hidden;transition:background .6s,color .6s;background:var(--f,#F6F8FD)}main{position:absolute;inset:0;display:grid;grid-template:minmax(0,1fr) auto auto/minmax(0,1fr);justify-items:center;padding:84px 20px 76px}
+.dessin{position:relative;min-height:0;width:100%}.net{position:absolute;opacity:0;transition:opacity .5s}.net.vu{opacity:1}main canvas{z-index:0}.tel{position:relative;z-index:1}
+.dessin>.net{z-index:1}.fil{position:relative;z-index:1;width:min(720px,100%);display:grid;gap:8px;min-height:200px;align-content:end}.b{max-width:86%;padding:13px 19px;border-radius:24px 24px 24px 6px;font-size:clamp(18px,1.6vw,22px);line-height:1.38;font-weight:480;background:#fff;color:var(--encre);justify-self:start;animation:entre .35s cubic-bezier(.2,.8,.2,1)}.b.moi{border-radius:24px 24px 6px 24px;background:var(--bleu);color:#fff;justify-self:end}@keyframes entre{from{opacity:0;transform:translateY(12px)}}
+.b i{display:inline-flex;gap:5px}.b i u{width:8px;height:8px;border-radius:4px;background:#8b97ad;animation:pense 1s infinite alternate}.b i u:nth-child(2){animation-delay:.2s}.b i u:nth-child(3){animation-delay:.4s}@keyframes pense{to{opacity:.25}}
+.pose{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:20px;max-width:900px}.pose button{min-height:46px;padding:0 19px;border-radius:23px;background:#fff;font-weight:600;font-size:16px;color:var(--bleu);transition:background .2s,opacity .3s}.pose button:hover{background:#E3ECFB}.pose .dit{opacity:.55}
+@media(max-width:860px){main{padding:74px 14px 72px}.pose{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;width:100vw;padding:4px 14px;margin-top:14px;scrollbar-width:none}.pose button{flex:none;font-size:15.5px}.fil{min-height:190px}.b{max-width:92%}}
+@media(prefers-reduced-motion:reduce){.b,.b i u{animation:none}body{transition:none}}
+</style>
+</head>
+<body>
+<header><a href="#"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#1553BD"/><g transform="translate(24 24) scale(.52)"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="6" fill="#fff"/></g></svg>Shhgone</a><button class="go">Se connecter</button></header>
+<main><canvas aria-hidden="true"></canvas><div class="dessin"></div><div class="fil" aria-live="polite"></div><div class="pose"></div></main>
+<nav class="essai" aria-label="Pour comparer les idées"><a href="index.html">Idée 1</a><a href="discussion.html" aria-current="page">Idée 2</a></nav>
+<script src="points.js"></script>
+<script>
+const $ = (s) => document.querySelector(s), attends = (ms) => new Promise((r) => setTimeout(r, ms)), N = new Nuage($("canvas")), zone = $(".dessin"), fil = $(".fil"), pose = $(".pose"); let n = 0, dernier = 0;
+const bulle = (g, x, y, w, h) => rond(g, x, y, w, h, [h * .36, h * .36, h * .36, h * .07]);
+const DITS = [
+  ["C'est quoi, Shhgone ?", "Une messagerie chiffrée, sans numéro ni e-mail. Tu dis ce que tu veux, puis ça disparaît.", "#F6F8FD", (g, t, w, h) => { const W = Math.min(w * .86, 820), H = Math.min(h * .82, 330, W * .56); g.fillStyle = t(BLEU); bulle(g, (w - W) / 2, (h - H) / 2, W, H); g.fill(); troue(g, () => { g.fillStyle = "#000"; mots(g, "Shh…", w / 2, h / 2, H * .62, W * .8); }); }],
+  ["Qui peut me lire ?", "Toi et ton contact, c'est tout. Notre serveur transporte un paquet fermé, et il n'a pas la clé.", "#DCE6F8", (g, t, w, h) => { const k = Math.min(h * .46, 210), X = w / 2, Y = h / 2 + k * .3; g.strokeStyle = t([92, 128, 200]); g.lineWidth = k * .2; g.beginPath(); g.moveTo(X - k * .46, Y); g.lineTo(X - k * .46, Y - k * .52); g.arc(X, Y - k * .62, k * .46, Math.PI, 0); g.lineTo(X + k * .46, Y); g.stroke(); g.fillStyle = t(BLEU); rond(g, X - k * .8, Y - k * .3, k * 1.6, k * 1.05, k * .2); g.fill(); troue(g, () => { g.beginPath(); g.arc(X, Y + k * .12, k * .15, 0, 7); g.fill(); rond(g, X - k * .06, Y + k * .15, k * .12, k * .32, 6); g.fill(); }); }],
+  ["Et ailleurs ?", "Ailleurs, on te demande souvent ton numéro et ton carnet d'adresses, et tes messages restent si tu ne penses pas à les effacer. Ici, rien de tout ça.", "#1C1F28", (g, t, w, h) => { g.fillStyle = t(ORANGE); if (w < 700) { mots(g, "06 12 34", w / 2, h * .32, 120, w * .9); mots(g, "56 78", w / 2, h * .68, 120, w * .9); return; } mots(g, "06 12 34 56 78", w / 2, h * .42, 190, w * .9); g.fillStyle = t([150, 160, 182]); mots(g, "Maman, Léa, Karim, Dr Roy", w / 2, h * .78, 84, w * .9); }],
+  ["Et une fois effacé ?", "Plus rien chez toi, ni sur notre serveur, ni chez l'autre dès qu'il se connecte. Seule limite : ce qu'il a photographié lui-même.", "#E9EEF7", (g, t, w, h) => { const W = Math.min(w * .8, 640), H = Math.min(h * .66, 250, W * .5); g.strokeStyle = t(BLEU); g.lineWidth = 13; g.setLineDash([30, 24]); bulle(g, (w - W) / 2, (h - H) / 2, W, H); g.stroke(); }],
+  ["Et mes appels ?", "Chiffrés d'un téléphone à l'autre. Celui qui se met au milieu n'entend que du bruit.", "#FFD3DF", (g, t, w, h) => { const c = [t(BLEU), t(ENCRE)], W = Math.min(w * .92, 1100), p = w < 700 ? 15 : 24, R = W * .17; for (let x = -W / 2; x < W / 2; x += p) { const m = Math.abs(x) < R; g.fillStyle = c[m ? 1 : 0]; const a = m ? Math.sqrt(R * R - x * x) * (.35 + .6 * Math.random()) * Math.min(1, h * .45 / R) : h * .4 * Math.abs(Math.sin(x * .013) * Math.sin(x * .0041 + 1)) + 10; rond(g, w / 2 + x, h / 2 - a, p * .62, a * 2, p * .3); g.fill(); } }],
+  ["Tu me suis partout ?", "Non. « Rentre tranquille » est éteint au départ. Tu l'actives pour un trajet, tes proches veillent, et tu l'arrêtes quand tu veux.", "#DDF1EA", (g, t, w, h) => { const k = Math.min(h * .44, 190, w * .36), X = w / 2, W = k * 2.3, H = k * 1.24; g.fillStyle = t([15, 122, 92]); rond(g, X - W / 2, h / 2 - H / 2, W, H, H / 2); g.fill(); troue(g, () => { g.beginPath(); g.arc(X - W / 2 + H / 2, h / 2, H * .39, 0, 7); g.fill(); }); }],
+  ["Montre-moi l'app", "La voilà. Bientôt sur iPhone et Android.", "#E4E9F2", 0]
+];
+const noms = ["discussion", "unique", "carte"], photos = noms.map((n) => Object.assign(new Image(), { src: n + ".webp" }));
+// Trois morceaux de l'app, en points, puis nets.
+const net = document.createElement("canvas"); net.className = "net"; zone.append(net);
+const ecran = (w, h) => { const k = w < 700 ? 1 : 3, L = Math.min(w / k - 20, 330), H = h, x0 = (w - k * L - (k - 1) * 24) / 2, pas = 4, p = [], f = 2, haut = [200, 150, 0]; net.width = w * f; net.height = H * f; net.style.cssText = `inset:auto;left:0;top:0;width:${w}px;height:${H}px`; const n = net.getContext("2d"); n.scale(f, f);
+  for (let i = 0; i < k; i++) { const X = x0 + i * (L + 24), sh = 620 * H / L, c = document.createElement("canvas"), col = Math.floor(L / pas), lig = Math.floor(H / pas); n.save(); rond(n, X, 0, L, H, 30); n.clip(); n.drawImage(photos[i], 0, haut[i], 620, sh, X, 0, L, H); n.restore(); c.width = col; c.height = lig; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(photos[i], 0, haut[i], 620, sh, 0, 0, col, lig); const d = g.getImageData(0, 0, col, lig).data; for (let x = 0; x < col; x++) for (let y = 0; y < lig; y++) { const q = (y * col + x) * 4; p.push({ x: X + (x + .5) * pas, y: (y + .5) * pas, r: pas * .46, c: [d[q], d[q + 1], d[q + 2]] }); } } return p; };
+const forme = (i) => { const w = zone.clientWidth, h = Math.max(120, zone.clientHeight - 20), f = DITS[i][3], p = f ? trame(w, h, w < 700 ? 5.2 : 7.4, (g, t) => f(g, t, w, h)) : ecran(w, h); p.forEach((q) => { q.x += zone.offsetLeft; q.y += zone.offsetTop; }); return f ? p : p.sort((a, b) => a.x - b.x || a.y - b.y); };
+const dis = async (i) => { const moi = ++n; dernier = i; net.classList.remove("vu"); N.alpha = 1; const q = document.createElement("div"), r = document.createElement("div"); q.className = "b moi"; q.textContent = DITS[i][0]; r.className = "b"; r.innerHTML = "<i><u></u><u></u><u></u></i>"; fil.replaceChildren(q); pose.children[i].classList.add("dit"); document.body.style.setProperty("--f", DITS[i][2]); N.vie = DITS[i][3] ? 1 : 0; $("header").style.color = i === 2 ? "#fff" : ""; await attends(calme ? 0 : 260); if (moi !== n) return; fil.append(r); N.va(forme(i)); await attends(calme ? 0 : 750); if (moi !== n) return; r.textContent = DITS[i][1]; if (!DITS[i][3]) { await attends(calme ? 0 : 450); if (moi === n) { net.classList.add("vu"); await attends(500); if (moi === n) N.alpha = 0; } } };
+DITS.forEach(([q], i) => { const b = document.createElement("button"); b.textContent = q; b.addEventListener("click", () => dis(i)); pose.append(b); });
+const boucle = (ms) => { N.dessine(ms); requestAnimationFrame(boucle); };
+addEventListener("resize", () => { N.taille(); const f = forme(dernier); N.va(f, f); });
+Promise.all([document.fonts.load("700 100px Onest"), ...photos.map((p) => p.decode())]).then(() => { N.taille(); dis(0); requestAnimationFrame(boucle); });
+</script>
+</body>
+</html>
