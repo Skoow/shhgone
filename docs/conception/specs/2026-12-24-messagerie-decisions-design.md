@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-205.
+Numéros : D42-123 à D42-206.
 
 ## 1. Aspect
 
@@ -987,3 +987,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     supprimer le compte, se déconnecter du site. Pas de création de compte sur le site.
   - Risque (moyen) : un faux site peut demander la clé de récupération. À faire en codant : la passkey d'abord (elle ne marche que
     sur la vraie adresse), la clé en second choix, et une nouvelle confirmation avant de déconnecter le téléphone ou de supprimer.
+- **D42-206, troisième série de retouches du propriétaire (29 décembre 2026)**, visibles dans la maquette `lagon` :
+  - **Vu et minuteur ensemble** : les deux coches bleuissent et l'anneau d'effacement apparaît autour de l'heure au même instant, celui de
+    la lecture. Si l'autre a coupé « Vu », l'expéditeur ne voit ni le bleu ni l'anneau (l'anneau dirait qu'il a lu) ; le message s'efface
+    quand même à l'heure, et sa disparition dit après coup qu'il avait été lu. Limite qui reste, écrite honnêtement.
+  - **Captures** : l'icône et le nombre (« ×4 ») dans une seule pastille, en tête de la ligne ; le texte passe à la ligne, rien ne sort.
+  - **« Supprimer »** est le seul mot des balayages et des suppressions de personnes ; « Déconnecter » pour un téléphone du compte. Un seul
+    bouton dans le code (`glisseSup`), pour que les écrans ne puissent plus diverger.
+  - **Réactions en groupe** : une pastille par émoji sous le message, avec le nombre de personnes à partir de deux. Toucher met ou enlève la
+    même réaction, un appui long montre qui a réagi. Une réaction par personne et par message, comme avant. Au-delà de quatre sortes elles
+    se resserrent, au-delà de six les dernières passent dans « +N ». À deux, rien ne change. Dans un canal, on ne voit que les nombres.
+    À coder côté moteur ; dans un canal, l'app de chaque membre doit recevoir des nombres, jamais des noms seulement cachés à l'écran.
+  - **Langues** : deux grands boutons (message en, traduit en), recherche, langues déjà sur le téléphone puis langues à télécharger. La taille
+    affichée (30 Mo) est provisoire, à mesurer avec les vrais modèles.
+  - **Émojis** : les nôtres, plats, dessinés par `maquettes/outils/emojis.cjs` ; tracés des mains de Noto Emoji (Apache 2.0). La licence doit
+    figurer dans l'app. Les réactions voyagent toujours en Unicode, seul le dessin est à nous.
+  - **Site** : les dessins en points ont du relief et tournent ; un essai chiffre pour de vrai ce que le visiteur tape, dans sa page, sans rien
+    envoyer.
