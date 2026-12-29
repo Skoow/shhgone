@@ -1386,6 +1386,12 @@ impl Discussions {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
                 d.a_prouver(reconnu, true);
+                let derniere = d.fil.lignes.values().next_back();
+                if derniere.is_none_or(|l| l.corps != Corps::Retour)
+                    && let Ok(id) = neuf()
+                {
+                    d.arrivee(cx, id, cx.maintenant, Corps::Retour, SEPT_JOURS);
+                }
                 d.apres.extend(remise.map(Apres::Remis));
             }
             Evenement::Rentre { ik, reconnu } => {
@@ -1878,6 +1884,7 @@ impl Discussions {
                 | Corps::PreuvePosee { .. }
                 | Corps::PreuveRecue { .. }
                 | Corps::Capture { .. }
+                | Corps::Retour
                 | Corps::Vide => return false,
             };
             l.etat != Etat::NonVu && Zeroizing::new(cle_recherche(x)).contains(&mot)

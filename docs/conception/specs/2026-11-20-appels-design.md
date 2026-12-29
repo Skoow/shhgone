@@ -29,7 +29,7 @@
 La v3 §8 écrivait : « chiffrés de bout en bout par SFrame (RFC 9605), avec une clé tirée de l'exporteur MLS ». **Ce document ne l'applique pas**, pour cette raison :
 
 - SFrame sert quand un serveur de média (SFU) termine le DTLS : il faut alors une seconde couche de chiffrement. En maillage, le DTLS va d'un participant à l'autre et le relais TURN ne le termine pas : le média est déjà chiffré de bout en bout.
-- L'ajouter demanderait une bibliothèque SFrame de plus (revue de chaîne d'approvisionnement), un Worker par flux et une API (`RTCRtpScriptTransform`) absente de certains navigateurs, sans gain de sécurité dans ce montage.
+- L'ajouter demanderait une bibliothèque SFrame de plus (revue de chaîne d'approvisionnement), un Worker par flux et une API (`RTCRtpScriptTransform`) absente de certains navigateurs, sans gain de sécurité dans ce montage. **Corrigé le 29 décembre 2026 (D42-209)** : le gain existe, contre un enregistrement gardé jusqu'aux futurs ordinateurs quantiques ; le moteur dit déjà la clé, la couche reste à écrire avec les apps.
 - `exporterSframe` reste dans le moteur, prêt pour le jour où un SFU remplacerait le maillage (plus de 6 participants).
 
 **Conséquence à connaître :** la sécurité de l'appel repose sur l'authenticité des messages du salon. Qui est membre du groupe MLS peut appeler ; qui n'en est pas ne peut ni lire la signalisation ni se faire passer pour un membre.

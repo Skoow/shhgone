@@ -1744,6 +1744,41 @@ fn revenu(puce: Option<u8>) -> Monde {
     m
 }
 
+/// Retour d'un contact, reconnu ou non : une ligne le dit, une seule de suite, gardée après une
+/// relance ; mon propre retour n'en écrit pas.
+#[test]
+fn retour_de_l_autre_dit_dans_la_discussion() {
+    for reconnu in [false, true] {
+        let mut m = Monde::nouveau();
+        let ik = ik(B);
+        let retours = |m: &Monde| {
+            let l = m.tels[A].m.fil(&ik);
+            l.filter(|l| l.corps == Corps::Retour && !l.non_lu).count()
+        };
+        m.ev(A, Evenement::Rentre { ik, reconnu });
+        assert_eq!(retours(&m), 0);
+        let revenir = |m: &mut Monde| {
+            let remise = None;
+            m.ev(
+                A,
+                Evenement::Revenu {
+                    remise,
+                    ik,
+                    reconnu,
+                },
+            );
+        };
+        revenir(&mut m);
+        revenir(&mut m);
+        assert_eq!(retours(&m), 1);
+        m.relancer(A);
+        assert_eq!(retours(&m), 1);
+        m.dire(B, "me revoilà", SEPT_JOURS);
+        revenir(&mut m);
+        assert_eq!(retours(&m), 2);
+    }
+}
+
 fn attend(m: &Monde) -> bool {
     m.tels[A].m.attend_telephone(&ik(B))
 }

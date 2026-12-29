@@ -102,15 +102,21 @@ pub enum Corps {
         quoi: Capture,
         fois: u32,
     },
+    /// L'autre est revenu dans la discussion, peut-être depuis un autre téléphone (D42-209) :
+    /// écrite par ma propre app, bouclier ou non.
+    Retour,
     /// Message effacé sans avoir été vu, dont rien n'est gardé.
     Vide,
 }
 
 impl Corps {
-    /// Ligne écrite par l'app de l'autre, pas un message : ni accusée, ni comptée, ni effacée par
+    /// Ligne écrite par une app, pas un message : ni accusée, ni comptée, ni effacée par
     /// son « Nettoyer ».
     pub fn systeme(&self) -> bool {
-        matches!(self, Corps::Enregistree { .. } | Corps::Capture { .. })
+        matches!(
+            self,
+            Corps::Enregistree { .. } | Corps::Capture { .. } | Corps::Retour
+        )
     }
 }
 
@@ -264,6 +270,7 @@ impl Ligne {
                     json!({ "k": "capture", "q": q, "g": g.nom(), "r": r, "n": fois })
                 }
             },
+            Corps::Retour => json!({ "k": "retour" }),
             Corps::Vide => json!({ "k": "vide" }),
         };
         Some(json!({
@@ -377,6 +384,7 @@ impl Ligne {
                 },
                 fois: c.get("n")?.as_u64()?.try_into().ok()?,
             },
+            "retour" => Corps::Retour,
             "vide" => Corps::Vide,
             _ => return None,
         };

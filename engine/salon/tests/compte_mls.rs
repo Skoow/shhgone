@@ -460,17 +460,20 @@ fn rejeu_ignore() {
 }
 
 /// Un message manqué n'empêche pas de lire le suivant. Un message en retard se lit encore s'il a
-/// moins de 5 messages d'écart avec le dernier lu (réglage par défaut d'OpenMLS) ; plus vieux,
-/// sa clé est effacée : ignoré.
+/// moins de 256 messages d'écart avec le dernier lu ; plus vieux, sa clé est effacée : ignoré.
 #[test]
 fn message_manque_ou_en_retard() {
     let (a, b, mut ca, mut cb) = deux();
-    let m: Vec<_> = (0..8u8).map(|k| ca.envoyer(&a, &[k]).unwrap()).collect();
-    assert_eq!(cb.recevoir(&m[1]), Ok(msg(&[1])));
-    assert_eq!(cb.recevoir(&m[7]), Ok(msg(&[7])));
-    assert_eq!(cb.recevoir(&m[2]), Ok(Recu::Ignore));
-    assert_eq!(cb.recevoir(&m[3]), Ok(msg(&[3])));
-    assert_eq!(cb.recevoir(&m[0]), Ok(Recu::Ignore));
+    let m: Vec<_> = (0..260u16)
+        .map(|k| ca.envoyer(&a, &k.to_be_bytes()).unwrap())
+        .collect();
+    for (k, lu) in [(3, true), (259, true), (2, false), (3, false), (4, true)] {
+        let attendu = match lu {
+            true => msg(&(k as u16).to_be_bytes()),
+            false => Recu::Ignore,
+        };
+        assert_eq!(cb.recevoir(&m[k]), Ok(attendu), "message {k}");
+    }
     echange(&a, &b, &mut ca, &mut cb);
 }
 

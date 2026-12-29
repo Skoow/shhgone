@@ -27,7 +27,7 @@ repasser pour chaque nouvelle fonction).
 `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-198). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
-**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style « points » validé (D42-205) ; nouvelle page à relire dans `docs/conception/maquettes/service/m-message/` (D42-209). Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
+**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style « points » validé (D42-205) ; 3 pages entières à choisir dans `docs/conception/maquettes/service/p-pages/`. Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
 a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni e-mail ; 2. ce que le serveur voit et ne voit pas ;
 3. effacement et « Tout effacer » ; 4. message protégé et photo « Prise à l'instant » ; 5. code ouvert, questions, fin. Mesuré :
 384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
@@ -209,9 +209,11 @@ Essais sur de vrais téléphones
   les autres places, et faire un essai de charge sur le vrai modèle de serveur, jamais sur la production, avant l'ouverture.
 - Nom de compte (DEC D42-183, D42-188) : 3 caractères au moins pour un nouveau nom ; comparer sans la casse seulement, garder les majuscules à l'affichage ; moteur, serveur et vecteurs communs.
 - **Bloquant avant la sortie** (DEC D42-190) : une clé par téléphone dans la puce sécurisée, jamais dans le coffre ; code de sécurité qui l'inclut ; nom en vert lié aux deux clés ; un test par cas du tableau. Réponse par visage ou empreinte seulement, jamais le code (DEC D42-192). Message protégé scellé pour la clé du visage, question avant l'envoi sinon, code à 4 chiffres retiré du moteur (DEC D42-193, à valider ; revue de la bibliothèque HPKE). Verrou : écran sans toucher, ancien téléphone volé qui refuse le nouveau (DEC D42-195, à valider). Jugement « même téléphone, même visage » codé (`preuve.rs`, DEC D42-197) ; demande et réponse reliées aux discussions ; reste : clés de la puce dans le certificat et le contact, message protégé scellé, essais sur vrais téléphones.
-- Appels et effacement (DEC D42-209), avant les apps : son post-quantique (clé par appel, SFrame), « jamais confirmée » dit pendant l'appel, relais par
-  défaut (à trancher), avis « compte ouvert sur un autre appareil », retrait du dépôt d'un message effacé, débit du son constant, TLS du relais.
-- Bannir le téléphone (DEC D42-208) : DeviceCheck d'Apple et rappel d'appareil de Google (bêta à demander), au bannissement seulement.
+- Appels (DEC D42-209, D42-210), avec les apps : couche qui chiffre chaque trame (SFrame, une clé par piste), TLS du relais, retard mesuré sur
+  de vrais réseaux.
+- Bannir le téléphone (DEC D42-208) : serveur fait, éteint (`2026-12-25-attestation-design.md` §7.1). Reste : clé DeviceCheck d'Apple, bêta du
+  rappel d'appareil de Google, sortie réseau vers ces trois adresses seulement, écran de l'app, numéro de levée pour un téléphone revendu.
+- Panneau (DEC D42-210, maquette `docs/conception/maquettes/admin/`) : à relire par le propriétaire, puis à coder.
 - Signalement (DEC D42-208) : attestation « on s'est parlé », jetons anonymes « signalement », compteurs, limite, contestation avec preuves et
   carte « Comptes limités » du panneau d'administration (maquette `docs/conception/maquettes/admin/`) ; d'abord trouver
   comment limiter une identité alors que les demandes arrivent sans expéditeur.

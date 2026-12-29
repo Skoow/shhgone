@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-209.
+Numéros : D42-123 à D42-210.
 
 ## 1. Aspect
 
@@ -1139,22 +1139,39 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     peut se placer au milieu d'un appel : les clés du son passent par la conversation chiffrée et signée.
   - **Fait.** Le moteur refuse une offre ou une réponse d'appel qui n'a pas exactement un son et une image, chiffrés par DTLS, avec une seule
     empreinte SHA-256 et aucune clé en clair (`description_saine`). Avant, un correspondant modifié pouvait affaiblir l'appel.
-  - **À faire avant les apps, par ordre.**
-    1. *Moyenne à élevée.* Le son n'est pas protégé contre un enregistrement gardé jusqu'aux futurs ordinateurs quantiques ; les messages le
-       sont. Ajouter une clé tirée au hasard à chaque appel, envoyée dans la conversation (déjà post-quantique), qui chiffre aussi chaque trame
-       (SFrame, RFC 9605, bibliothèque reconnue, à relire). Corrige la conception des appels, §2.1, qui disait cette couche « sans gain ».
-    2. *Moyenne.* Serveur piraté : fausse clé donnée à la première recherche d'un nom. La confirmation en personne ou la bonne réponse l'écarte.
-       Pendant un appel avec une personne jamais confirmée, l'écran le dit.
-    3. *Moyenne.* Appel à deux direct par défaut : chacun peut voir l'adresse IP de l'autre. Proposé : relais par défaut, direct au choix.
-    4. *Moyenne.* Compte ouvert sur un autre appareil : une ligne dans chaque discussion et sur l'ancien téléphone, même sans bouclier.
-    5. *Moyenne.* Message effacé ou expiré avant d'avoir été remis : sa copie chiffrée reste jusqu'à 7 jours sur le serveur. L'app demande son
-       retrait à la suppression et à l'échéance.
-    6. *Faible à moyenne.* Le débit du son suit la parole. Débit constant (`cbr=1`), sans pause de transmission (`usedtx=0`).
-    7. *Faible.* TLS jusqu'au relais, pour qu'un opérateur ne relie pas les appels d'un même appareil.
+  - **Fait dans le moteur** (29 décembre 2026, demande du propriétaire).
+    1. Clé de plus par connexion et par sens, tirée au hasard, envoyée dans la conversation (post-quantique) : description sans clé, à clé
+       nulle ou égale à la nôtre refusée. **Reste** : la couche qui chiffre chaque trame avec elle (SFrame, RFC 9605), à écrire avec les apps,
+       une clé dérivée par piste, compteur jamais remis à zéro. Sans elle, le son n'est pas protégé des futurs ordinateurs quantiques.
+    2. Relais par défaut ; direct seulement si les deux ont coupé « Masquer mon adresse IP en appel ». Retard ajouté par notre relais, mesuré
+       en local : 0,06 à 0,2 ms en moyenne, 1,1 ms au pire (20 appels à la fois). Le trajet jusqu'au serveur s'ajoute : à mesurer sur de vrais réseaux.
+    3. Retour d'un contact, peut-être d'un autre téléphone : une ligne dans la discussion, bouclier ou non (`Corps::Retour`).
+    4. Message effacé avant d'être remis : l'app dépose sa demande et le serveur vide sa copie chiffrée (trame `0x0D`). Un message modifié
+       garde l'ancienne version sur le serveur, 7 jours au plus.
+    5. Débit du son constant, sans pause de transmission, quel que soit le codec opus proposé.
+    6. L'écran d'appel dit déjà « jamais confirmée » (maquette).
+  - **À faire.** TLS jusqu'au relais (*faible*) : demande un port et un certificat sur la machine.
+- **D42-210, attaque des appels et des messages** (29 décembre 2026, demande du propriétaire). Neuf défauts prouvés par un test, puis corrigés ;
+  aucun ne laissait écouter ni modifier entre deux contacts dont les clés sont les bonnes.
+  1. *Moyenne.* Le volume de la voix voyageait en clair (RFC 6464) : le relais savait qui parle et à quel rythme. Retiré, moteur et site : seuls
+     le tri des pistes et la mesure du débit restent dans les en-têtes.
+  2. *Moyenne.* Cinq signaux d'appel remis avant un message le détruisaient sans rien dire. Un message se lit désormais après 256 plus récents, et
+     10 000 jamais remis n'empêchent pas la suite. Au-delà, il serait encore perdu sans être dit. En échange, le téléphone garde les clés des
+     messages manqués plus longtemps (jusqu'à la mise à jour des clés).
+  3. *Moyenne.* Appel audio changé en vidéo juste avant « Décrocher » : la caméra s'ouvrait. `Decrocher` dit ce que la personne a vu.
+  4. *Faible à moyenne.* Sonnerie sans fin qui empêchait d'appeler : un appel sonne une fois, et appeler quelqu'un refuse celui qui sonne.
+     Un contact peut encore lancer un nouvel appel après l'autre ; le bloquer l'arrête.
+  5. *Faible à moyenne.* Les appels seuls ne renouvelaient pas les clés : ils comptent maintenant comme des messages.
+  6. *Faible.* Micro ou caméra coupés pendant l'entrée oubliés ; débit constant contournable ; clé renvoyée acceptée ; candidats sans plafond (64).
+  - **Non vérifié** : vrai son, vrais téléphones, annuaire. Audit extérieur toujours nécessaire avant le lancement.
   - **Limites, à ne jamais cacher.** Téléphone piraté, micro dans la pièce, contact qui enregistre avec un autre appareil : aucune app ne
     l'empêche. L'opérateur voit qu'il y a du trafic, quand et combien. Audit extérieur conseillé avant le lancement.
   - **Phrase du site.** « Effacé de ton téléphone, de notre serveur, et du sien dès qu'il se connecte. » À ne mettre en ligne qu'une fois
     l'effacement prouvé sur de vrais téléphones ; la question « Un message effacé peut-il être retrouvé ? » dit les 7 jours et la copie du contact.
-- **Page d'accueil du site** (proposée, 29 décembre 2026, `docs/conception/maquettes/service/m-message/`) : le message du visiteur, en points,
-  traverse la page (écrit, chiffré pour de vrai, transporté, inaudible au milieu, compté, effacé partout), puis comparaison sans nommer
-  personne, app, preuves, questions. 11 écrans au lieu de 18.
+- **Page d'accueil du site** (en cours, 29 décembre 2026). Les deux premières idées sont écartées. Par étapes : 10 directions
+  (`docs/conception/maquettes/service/o-directions/`), le propriétaire retient la preuve, le produit seul et peut-être les tuiles, avec un message
+  qui s'efface une ou deux fois au plus ; 3 pages entières à choisir (`docs/conception/maquettes/service/p-pages/`).
+- **Panneau** (proposé, 29 décembre 2026, `docs/conception/maquettes/admin/`) : une seule façon de faire, la liste à gauche, le détail à droite,
+  l'action en bas. Six rubriques au lieu de dix : Accueil, Modération, Activité (avec Salons et Comptes), Offerts (avec Paiement), Santé (avec
+  Erreurs, Entretien et Versions), Commandes. Compteurs à ajouter au serveur, des totaux seulement : messages remis, téléphones connectés, abonnés
+  Confort, blocages.
