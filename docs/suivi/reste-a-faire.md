@@ -116,6 +116,10 @@ développement seulement : regarder avant d'effacer.
 3. Appels à deux dans ces écrans (`web/src/messagerie/appels.ts`), sans dépendre de `web/src/salon/appel.ts`
    (MSG §9 ; journal, 19 décembre).
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
+   **Grave, à corriger d'abord** (mesuré le 29 décembre 2026) : le moteur refuse le 47e membre (`TropGrand`). L'arbre du groupe, avec ses
+   clés post-quantiques (≈ 1,4 Ko par membre), ne tient plus dans les 64 Ko d'un Commit ou d'un accueil (`trame.rs`, `MAX_MORCEAUX` = 16)
+   ni du point de reprise (`point.rs`, `TAILLE_POINT`). Correction : tailles par paliers (64, 128, 256, 512 Ko), les mêmes dans le moteur, le
+   serveur et le site ; test bloquant avec un groupe plein à 200, retraits et retours compris ; mesurer aussi la charge du serveur.
 5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
