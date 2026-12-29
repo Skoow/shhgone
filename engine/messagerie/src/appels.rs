@@ -16,10 +16,14 @@
 //!   nous avons un appel manqué. L'appel lancé s'arrête dès qu'il est refusé, occupé ou sans
 //!   réponse (30 s).
 //! - Deux appels lancés en même temps : le plus petit identifiant l'emporte, l'autre s'y rallie.
-//! - Adresse IP : directe, sauf si l'un des deux la masque ([`Evenement::Appeler`], `masquer`) ;
-//!   alors relais seulement, des deux côtés, et tout candidat qui n'est pas du relais est jeté,
+//! - Adresse IP : relais seulement, sauf si les deux ont choisi la connexion directe
+//!   ([`Evenement::Appeler`], `direct`). Tout candidat qui n'est pas du relais est alors jeté,
 //!   à l'envoi comme à la réception. L'adresse liée d'un candidat du relais (notre adresse
 //!   publique, vue par lui) est toujours remise à zéro.
+//! - Une clé de plus que DTLS, tirée ici à chaque connexion et dite dans la conversation (déjà
+//!   post-quantique) : l'app en chiffre chaque trame du son et de l'image ([`Paire::Ouvrir`],
+//!   [`Paire::Distante`]). Une description sans clé est refusée.
+//! - Son à débit constant : la taille des paquets ne dit rien de la parole.
 //! - Rien n'est gardé : ni ici, ni par le serveur. Un contact hors ligne ne sonne pas.
 use crate::coffres::IdIdentite;
 use crate::conversations::Cx;
@@ -28,6 +32,10 @@ use crate::relais::Relais;
 use serde_json::{Value, json};
 use shhdrop_salon::{IdMessage, Message, SIGNAL_MAX, SIGNAL_MORCEAUX, SorteSignal, nouvel_id};
 use std::collections::{BTreeMap, VecDeque};
+use zeroize::Zeroizing;
+
+/// Clé des trames du son et de l'image, dans un sens, pour une connexion.
+pub type Cle = Zeroizing<[u8; 32]>;
 
 /// Une sonnerie dure au plus ce temps, des deux côtés.
 pub const SONNERIE_MS: u64 = 30_000;
@@ -181,23 +189,24 @@ pub struct Qui {
 impl Qui {
     /// Adresse IP toujours masquée pour une identité ajoutée : un contact des deux identités
     /// verrait la même.
-    fn masque(&self, masquer: bool) -> bool {
-        masquer || self.identite.is_some()
+    fn masque(&self, direct: bool) -> bool {
+        !direct || self.identite.is_some()
     }
 }
 
 pub enum Evenement {
-    /// Appelle le contact `qui` (`video` : caméra allumée ; `masquer` : « Masquer mon adresse
-    /// IP », lu au début de chaque appel). Fin : [`Action::Appele`], tout de suite ; la suite se
+    /// Appelle le contact `qui` (`video` : caméra allumée ; `direct` : réglage « Connexion
+    /// directe », éteint au départ, lu au début de chaque appel).
+    /// Fin : [`Action::Appele`], tout de suite ; la suite se
     /// lit dans [`Appels::de`] à chaque [`Action::Change`].
     Appeler {
         demande: u64,
         qui: Qui,
         video: bool,
-        masquer: bool,
+        direct: bool,
     },
     /// Décroche l'appel de `qui` qui sonne, avec la caméra si c'est un appel vidéo.
-    Decrocher { qui: Qui, masquer: bool },
+    Decrocher { qui: Qui, direct: bool },
     /// Refuse l'appel de `qui` qui sonne : il le voit.
     Refuser { qui: Qui },
     /// Raccroche, ou annule l'entrée en cours.
@@ -245,18 +254,22 @@ pub enum Paire {
     /// Créer la connexion : un seul serveur ICE (`relais`, `credential` SECRET), politique
     /// « tout » si `direct`, sinon « relais » ; `max-bundle`, `rtcp-mux` exigé ; micro et caméra
     /// de l'entrée `essai`. `offre` : une ligne audio et une ligne vidéo en envoi et réception,
-    /// offre créée et rendue par [`Evenement::Decrit`].
+    /// offre créée et rendue par [`Evenement::Decrit`]. `cle` (SECRET, AES-256-GCM) : chiffre
+    /// chaque trame envoyée, avant SRTP ; aucune trame ne part en clair.
     Ouvrir {
         essai: u64,
         relais: Relais,
         direct: bool,
         offre: bool,
+        cle: Cle,
     },
     /// Description de l'autre à poser (`setRemoteDescription`) ; après une offre : réponse
-    /// créée et rendue par [`Evenement::Decrit`].
+    /// créée et rendue par [`Evenement::Decrit`]. `cle` (SECRET) ouvre ses trames ; une trame qui
+    /// ne s'ouvre pas est jetée.
     Distante {
         sorte: Description,
         sdp: String,
+        cle: Cle,
     },
     /// Candidat de l'autre, toujours après [`Paire::Distante`].
     Candidat(Candidat),
@@ -369,9 +382,13 @@ pub fn sans_adresse_liee(c: &str) -> String {
 }
 
 /// SDP sans candidat interdit (seuls ceux du relais, sauf `direct`), adresses liées retirées,
-/// fins de ligne CRLF.
+/// son à débit constant, fins de ligne CRLF.
 pub fn filtrer_sdp(sdp: &str, direct: bool) -> String {
     let mut out = String::with_capacity(sdp.len());
+    let opus = sdp
+        .lines()
+        .find_map(|l| l.strip_prefix("a=rtpmap:")?.strip_suffix(" opus/48000/2"));
+    let reglage = opus.map(|n| format!("a=fmtp:{n} "));
     for l in sdp.split('\n') {
         let l = l.strip_suffix('\r').unwrap_or(l);
         match l.strip_prefix("a=").filter(|c| c.starts_with("candidate:")) {
@@ -381,11 +398,54 @@ pub fn filtrer_sdp(sdp: &str, direct: bool) -> String {
                 out.push_str("a=");
                 out.push_str(&sans_adresse_liee(c));
             }
-            None => out.push_str(l),
+            None => match reglage
+                .as_deref()
+                .and_then(|r| Some((r, l.strip_prefix(r)?)))
+            {
+                Some((r, p)) => {
+                    out.push_str(r);
+                    for p in p.split(';').map(str::trim) {
+                        if !p.is_empty() && !p.starts_with("cbr=") && !p.starts_with("usedtx=") {
+                            out.push_str(p);
+                            out.push(';');
+                        }
+                    }
+                    out.push_str("cbr=1;usedtx=0");
+                }
+                None => out.push_str(l),
+            },
         }
         out.push_str("\r\n");
     }
     out
+}
+
+const CLE: &str = "cle:";
+
+/// Offre ou réponse précédée de la clé de ses trames.
+fn avec_cle(cle: &Cle, sdp: &str) -> String {
+    let mut out = String::with_capacity(CLE.len() + 66 + sdp.len());
+    out.push_str(CLE);
+    for b in cle.iter() {
+        for q in [b >> 4, b & 15] {
+            out.push(char::from_digit(q.into(), 16).unwrap_or('0'));
+        }
+    }
+    out + "\r\n" + sdp
+}
+
+fn lire_cle(x: &str) -> Option<(Cle, &str)> {
+    let (h, sdp) = x.strip_prefix(CLE)?.split_once("\r\n")?;
+    let h = h.as_bytes();
+    let q = |b: u8| char::from(b).to_digit(16);
+    let mut cle = Cle::default();
+    if h.len() != 64 {
+        return None;
+    }
+    for (o, p) in cle.iter_mut().zip(h.chunks(2)) {
+        *o = (q(p[0])? << 4 | q(p[1])?) as u8;
+    }
+    Some((cle, sdp))
 }
 
 /// Offre ou réponse acceptable : un son et une image, rien d'autre, chiffrés par DTLS avec une
@@ -481,6 +541,8 @@ struct Connexion {
     distante: bool,
     lien: Lien,
     debut: u64,
+    /// Notre clé, dite avec notre description.
+    cle: Cle,
     /// Candidats reçus avant la description de l'autre.
     attente: Vec<Candidat>,
 }
@@ -726,12 +788,17 @@ impl Appel {
             return;
         };
         self.fermer_paire(s);
+        let mut cle = Cle::default();
+        if getrandom::fill(&mut *cle).is_err() {
+            return;
+        }
         self.paire = Some(Connexion {
             n: s.numero(),
             offre,
             distante: false,
             lien: Lien::Connexion,
             debut: s.t,
+            cle: cle.clone(),
             attente: Vec::new(),
         });
         let direct = self.direct();
@@ -742,13 +809,14 @@ impl Appel {
                 relais,
                 direct,
                 offre,
+                cle,
             },
         );
     }
 
     /// Description de l'autre posée, puis les candidats qui l'attendaient.
-    fn poser(&mut self, s: &mut Sortie, sorte: Description, sdp: String) {
-        self.agir(s, Paire::Distante { sorte, sdp });
+    fn poser(&mut self, s: &mut Sortie, sorte: Description, cle: Cle, sdp: String) {
+        self.agir(s, Paire::Distante { sorte, sdp, cle });
         let Some(p) = &mut self.paire else {
             return;
         };
@@ -760,11 +828,14 @@ impl Appel {
 
     /// Offre ou réponse à nous, filtrée, en morceaux.
     fn decrire(&mut self, s: &mut Sortie, sorte: Description, brut: &str) {
-        let sdp = filtrer_sdp(brut, self.direct());
+        let Some(p) = &self.paire else {
+            return;
+        };
+        let sdp = Zeroizing::new(avec_cle(&p.cle, &filtrer_sdp(brut, self.direct())));
         let n = sdp.len().div_ceil(MORCEAU);
         let Some(appel) = self
             .id
-            .filter(|_| ascii(&sdp) && n <= SIGNAL_MORCEAUX.into())
+            .filter(|_| ascii(brut) && n <= SIGNAL_MORCEAUX.into())
         else {
             return self.fermer_paire(s);
         };
@@ -1131,14 +1202,18 @@ impl Appel {
             return;
         }
         let entier = self.morceaux[rang].take().map(|a| a.1.concat());
-        let sdp = filtrer_sdp(&entier.unwrap_or_default(), self.direct());
+        let entier = Zeroizing::new(entier.unwrap_or_default());
+        let Some((cle, sdp)) = lire_cle(&entier) else {
+            return;
+        };
+        let sdp = filtrer_sdp(sdp, self.direct());
         if !description_saine(&sdp) {
             return;
         }
         if rang == 1 {
             // Une connexion ouverte sur l'offre de l'autre a déjà sa description.
             if self.paire.as_ref().is_some_and(|p| !p.distante) {
-                self.poser(s, Description::Reponse, sdp);
+                self.poser(s, Description::Reponse, cle, sdp);
             }
             return;
         }
@@ -1153,7 +1228,7 @@ impl Appel {
         if let Some(p) = &mut self.paire {
             p.attente = tot;
         }
-        self.poser(s, Description::Offre, sdp);
+        self.poser(s, Description::Offre, cle, sdp);
     }
 
     // ---------------------------------------------------------- minuteurs
@@ -1318,7 +1393,7 @@ impl Appels {
                 demande,
                 qui,
                 video,
-                masquer,
+                direct,
             } => {
                 let nous = self.nous.get(&qui.identite);
                 let resultat = match nous {
@@ -1333,14 +1408,14 @@ impl Appels {
                         .entry(qui)
                         .or_insert_with(|| Appel::nouveau(nous, qui, t));
                     a.issue = None;
-                    a.rejoindre(&mut s, video, true, qui.masque(masquer));
+                    a.rejoindre(&mut s, video, true, qui.masque(direct));
                 }
             }
-            Evenement::Decrocher { qui, masquer } => {
+            Evenement::Decrocher { qui, direct } => {
                 if let Some(a) = self.appels.get_mut(&qui)
                     && let Some((video, _)) = a.sonnerie
                 {
-                    a.rejoindre(&mut s, video, false, qui.masque(masquer));
+                    a.rejoindre(&mut s, video, false, qui.masque(direct));
                 }
             }
             Evenement::Refuser { qui } => {

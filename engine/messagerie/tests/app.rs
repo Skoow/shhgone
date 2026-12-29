@@ -606,6 +606,7 @@ impl Tel {
                         relais,
                         direct,
                         offre,
+                        ..
                     } => {
                         assert!(self.micros.contains(&essai) && !self.laches.contains(&essai));
                         self.pcs.push(Pc {
@@ -863,7 +864,7 @@ impl Monde {
                 demande,
                 qui: qui(ik),
                 video: false,
-                masquer: false,
+                direct: true,
             },
         );
         self.tels[i].appeles.pop().expect("appel sans réponse")
@@ -871,9 +872,9 @@ impl Monde {
 
     fn decrocher(&mut self, i: usize, j: usize) {
         let ik = self.tels[j].ik();
-        let masquer = false;
+        let direct = true;
         let qui = qui(ik);
-        self.appels(i, appels::Evenement::Decrocher { qui, masquer });
+        self.appels(i, appels::Evenement::Decrocher { qui, direct });
     }
 
     fn raccrocher(&mut self, i: usize, j: usize) {
@@ -1867,7 +1868,7 @@ fn identite_ajoutee_un_seul_appel_adresse_ip_toujours_masquee() {
         demande,
         qui,
         video: false,
-        masquer: false,
+        direct: true,
     };
     m.appels(B, appeler(demande, qui(velo)));
     let bob = Qui {
@@ -1878,8 +1879,8 @@ fn identite_ajoutee_un_seul_appel_adresse_ip_toujours_masquee() {
     assert_eq!(m.tels[A].m.appel(&bob, m.t).unwrap().sonnerie, Some(false));
     assert_eq!(etat(&m, &qui(ikb)), None);
     assert_eq!(m.appeler(A, B), Err(appels::Erreur::EnCours));
-    let masquer = false;
-    m.appels(A, appels::Evenement::Decrocher { qui: bob, masquer });
+    let direct = true;
+    m.appels(A, appels::Evenement::Decrocher { qui: bob, direct });
     assert_eq!(etat(&m, &bob), Some(Etat::Dans));
     assert!(!m.tels[A].pc().direct && !m.tels[B].pc().direct);
     let hors = |demande| contacts::Evenement::HorsLigne {

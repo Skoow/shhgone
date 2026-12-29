@@ -43,6 +43,8 @@ fn sdp(role: &str) -> String {
         format!("a=setup:{role}"),
         format!("a=fingerprint:sha-256 {}", ["AB"; 32].join(":")),
         "m=audio 9 UDP/TLS/RTP/SAVPF 111".to_owned(),
+        "a=rtpmap:111 opus/48000/2".to_owned(),
+        "a=fmtp:111 minptime=10;useinbandfec=1".to_owned(),
         format!("a={HOTE}"),
         format!("a={RELAIS_BRUT}"),
         "m=video 9 UDP/TLS/RTP/SAVPF 96".to_owned(),
@@ -59,7 +61,8 @@ fn sdp(role: &str) -> String {
 /// La plus courte description acceptée : un son, une image, une empreinte.
 fn courte(empreinte: &str) -> String {
     format!(
-        "v=0\r\na=fingerprint:sha-256 {}\r\n{SON}{IMAGE}",
+        "cle:{}\r\nv=0\r\na=fingerprint:sha-256 {}\r\n{SON}{IMAGE}",
+        "ab".repeat(32),
         [empreinte; 32].join(":")
     )
 }
@@ -81,6 +84,9 @@ struct Pc {
     relais: Relais,
     direct: bool,
     offre: bool,
+    /// Clés du son et de l'image : la nôtre, celle de l'autre.
+    cle: [u8; 32],
+    cle_autre: Option<[u8; 32]>,
     distante: Option<(Description, String)>,
     candidats: Vec<String>,
     fermee: bool,
@@ -273,6 +279,7 @@ impl Monde {
                         relais,
                         direct,
                         offre,
+                        cle,
                     } => {
                         assert!(b.ouverts.contains(&essai) && !b.laches.contains(&essai));
                         b.pcs.push(Pc {
@@ -281,6 +288,8 @@ impl Monde {
                             relais,
                             direct,
                             offre,
+                            cle: *cle,
+                            cle_autre: None,
                             distante: None,
                             candidats: Vec::new(),
                             fermee: false,
@@ -293,7 +302,8 @@ impl Monde {
                         let pc = b.pcs.iter_mut().find(|p| p.n == paire).unwrap();
                         assert!(!pc.fermee, "action pour une connexion fermée");
                         match q {
-                            Paire::Distante { sorte, sdp } => {
+                            Paire::Distante { sorte, sdp, cle } => {
+                                pc.cle_autre = Some(*cle);
                                 assert!(pc.distante.is_none());
                                 assert_eq!(pc.offre, sorte == Description::Reponse);
                                 pc.distante = Some((sorte, sdp));
@@ -346,19 +356,19 @@ impl Monde {
             demande: self.demande,
             qui: qui(j),
             video,
-            masquer: self.bouts[i].masquer,
+            direct: !self.bouts[i].masquer,
         };
         self.ev(i, e);
         self.bouts[i].appeles.pop().expect("appel sans réponse")
     }
 
     fn decrocher(&mut self, i: usize, j: usize) {
-        let masquer = self.bouts[i].masquer;
+        let direct = !self.bouts[i].masquer;
         self.ev(
             i,
             Evenement::Decrocher {
                 qui: qui(j),
-                masquer,
+                direct,
             },
         );
     }
@@ -1269,7 +1279,7 @@ fn offre_de_la_plus_grande_cle_signal_pour_une_autre_place_ou_d_un_autre_appel_i
     m.lien(A, B, EtatLien::Ferme);
     m.lien(B, A, EtatLien::Ferme);
     let (pcs_a, pcs_b) = (m.bouts[A].pcs.len(), m.bouts[B].pcs.len());
-    let offre = sdp("actpass");
+    let offre = format!("cle:{}\r\n{}", "ab".repeat(32), sdp("actpass"));
     // B (place 1) propose à A (place 0) : ignoré.
     m.forger(
         B,
@@ -1301,7 +1311,7 @@ fn offre_de_la_plus_grande_cle_signal_pour_une_autre_place_ou_d_un_autre_appel_i
 #[test]
 fn offres_en_boucle_la_connexion_etablie_ou_recente_n_est_pas_refaite() {
     let (mut m, id) = forge();
-    let offre = sdp("actpass");
+    let offre = format!("cle:{}\r\n{}", "ab".repeat(32), sdp("actpass"));
     let une = |m: &mut Monde| {
         m.forger(
             A,
@@ -1347,13 +1357,14 @@ fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
             &bon.replace("m=audio ", "m=audiovisuel "),
         ),
     );
+    let (tete, suite) = bon.split_at(bon.find("v=0").unwrap());
     // Morceau 1 sans le 0, puis nombre de morceaux qui change en route.
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, bon));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 1, bon));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, suite));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, tete));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 3, suite));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, suite));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, tete));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 1, suite));
     // Un morceau sauté.
     let sans = &bon.replace(SON, "").replace(IMAGE, "");
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, sans));
@@ -1363,11 +1374,11 @@ fn offre_piegee_ou_morceaux_dans_le_desordre_refuses_aucune_connexion_creee() {
     // Un premier morceau recommence tout.
     m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 3, "x"));
     // Dans l'ordre : acceptée.
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, "v=0\r\n"));
-    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, bon));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 0, 2, tete));
+    m.forger(A, B, morceau(id, 1, SorteSignal::Offre, 1, 2, suite));
     assert_eq!(m.bouts[B].pcs.len(), pcs + 1);
     let recue = &m.pc(B).distante.as_ref().unwrap().1;
-    assert_eq!(recue, &format!("v=0\r\n{bon}"));
+    assert_eq!(recue, suite);
 }
 
 /// Un correspondant modifié, ou un signal altéré, ne peut pas glisser une seconde clé de son.
@@ -1848,7 +1859,7 @@ fn entrer(m: &mut Appels) -> u64 {
         demande: 1,
         qui: qui(B),
         video: false,
-        masquer: false,
+        direct: true,
     };
     let (actions, _) = seule(m, 0, e);
     let essai = actions.iter().find_map(|a| match a {
@@ -1909,7 +1920,7 @@ fn reponse_du_relais_pour_une_entree_annulee_ignoree() {
         demande,
         qui: qui(B),
         video: false,
-        masquer: false,
+        direct: true,
     };
     let ancien = essai(&seule(&mut m, 0, appeler(1)).0);
     seule(&mut m, 0, Evenement::Raccrocher { qui: qui(B) });
@@ -2065,4 +2076,74 @@ fn sonnerie_repetee_la_fin_n_est_pas_repoussee() {
     assert_eq!(m.vue(B, A).sonnerie, Some(false));
     m.avancer(1);
     assert_eq!(m.vue(B, A).sonnerie, None);
+}
+
+/// Le relais par défaut : une connexion directe demande l'accord des deux.
+#[test]
+fn directe_seulement_si_les_deux_le_demandent() {
+    for (a, b) in [(true, true), (true, false), (false, true), (false, false)] {
+        let mut m = Monde::nouveau(2);
+        (m.bouts[A].masquer, m.bouts[B].masquer) = (!a, !b);
+        m.a_deux();
+        assert_eq!([m.pc(A).direct, m.pc(B).direct], [a && b; 2]);
+    }
+}
+
+/// Chaque connexion a ses clés, une par sens, tirées au hasard et passées par la conversation :
+/// l'autre reçoit la nôtre, jamais WebRTC.
+#[test]
+fn cles_du_son_echangees_par_la_conversation_neuves_a_chaque_connexion() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let (a, b) = (m.pc(A), m.pc(B));
+    assert_eq!((a.cle_autre, b.cle_autre), (Some(b.cle), Some(a.cle)));
+    assert_ne!(a.cle, b.cle);
+    for p in [a, b] {
+        assert!(p.distante.as_ref().unwrap().1.starts_with("v=0"));
+    }
+    let avant = a.cle;
+    m.raccrocher(A, B);
+    m.a_deux();
+    assert_ne!(m.pc(A).cle, avant);
+}
+
+/// Sans clé, ou avec une clé mal écrite, rien n'est posé : jamais de repli sur WebRTC seul.
+#[test]
+fn description_sans_cle_refusee() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[B].webrtc_muet = true;
+    m.a_deux();
+    let id = m.id(A);
+    let nue = courte("AB");
+    let nue = nue.split_once("\r\n").unwrap().1;
+    let long = format!("cle:{}\r\n{nue}", "a".repeat(66));
+    for x in [
+        nue,
+        &format!("cle:\r\n{nue}"),
+        &format!("cle:{}\r\n{nue}", "zz".repeat(32)),
+        &long,
+    ] {
+        m.forger(B, A, morceau(id, 0, SorteSignal::Reponse, 0, 1, x));
+        assert!(m.pc(A).distante.is_none());
+    }
+    m.forger(
+        B,
+        A,
+        morceau(id, 0, SorteSignal::Reponse, 0, 1, &courte("AB")),
+    );
+    assert_eq!(m.pc(A).cle_autre, Some([0xab; 32]));
+}
+
+/// Débit constant dans les deux sens, même si l'autre ne le demande pas.
+#[test]
+fn son_a_debit_constant() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    for i in [A, B] {
+        let sdp = &m.pc(i).distante.as_ref().unwrap().1;
+        assert!(
+            sdp.contains("a=fmtp:111 minptime=10;useinbandfec=1;cbr=1;usedtx=0\r\n"),
+            "{sdp}"
+        );
+    }
 }
