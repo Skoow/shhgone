@@ -91,6 +91,13 @@ export function attenteAvantReprise(e: unknown, i: number): number | null {
 }
 
 const attendreParDefaut = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+/** Attente finie, ou « Annuler » touché avant : la pièce suivante n'attend pas. */
+const jusquaAbandon = (attente: Promise<void>, signal?: AbortSignal) =>
+  new Promise<void>((ok, ko) => {
+    const abandon = () => ko(new DOMException("Aborted", "AbortError"));
+    signal?.addEventListener("abort", abandon, { once: true });
+    void attente.then(ok, ko).finally(() => signal?.removeEventListener("abort", abandon));
+  });
 
 /**
  * Un appel d'envoi (segment, finalisation) avec son jeton, repris après une coupure ou un
@@ -151,7 +158,7 @@ export class EnvoiRepris {
     if (ms === null || this.attendu + ms > ENVOI_PATIENCE_MS) throw e;
     this.attendu += ms;
     this.pause?.(Date.now() + ms);
-    await this.attendre(ms);
+    await jusquaAbandon(this.attendre(ms), this.signal);
     this.reprend?.();
   }
 }
@@ -180,7 +187,7 @@ export async function creerPatiemment(
       if (ms === null || attendu + ms > ENVOI_PATIENCE_MS) throw e;
       attendu += ms;
       o.pause?.(Date.now() + ms);
-      await attendre(ms);
+      await jusquaAbandon(attendre(ms), o.signal);
     }
   }
 }

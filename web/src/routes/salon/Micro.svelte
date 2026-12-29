@@ -110,7 +110,14 @@
     // Relâché pendant l'ouverture (demande d'autorisation du navigateur) : verrouillé, jamais envoyé seul.
     if (!appui) mode = "verrou";
     choisi = p;
-    const r = startVoice(flux, p, { maxMs, onlimit: () => ((limite = true), void arreter()) });
+    let r: VoiceRecording;
+    try {
+      r = startVoice(flux, p, { maxMs, onlimit: () => ((limite = true), void arreter()) });
+    } catch {
+      stopStream(flux);
+      echouer("indisponible");
+      return;
+    }
     rec = r;
     immobile = reducedMotion();
     minuteur = setInterval(() => {

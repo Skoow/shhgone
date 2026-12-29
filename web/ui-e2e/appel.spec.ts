@@ -374,14 +374,14 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
 
 // À deux : l'attente se lit en entier au-dessus des boutons, le raccroché termine l'appel des deux
 // côtés tout de suite, et la durée dite est la même (la sonnerie ne compte pas).
-test("à deux : attente lisible, raccrocher termine l'appel des deux côtés, même durée", async ({ page, context, shh, browser }, info) => {
+test("à deux : attente lisible, raccrocher termine l'appel des deux côtés, même durée ; refusé, sans réponse", async ({ page, context, shh, browser }, info) => {
   const r = randomBytes(4).toString("hex");
   await espionner(context);
   const { lien, mdp } = await salonDeA(page, shh, r);
-  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
+  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh); // avec un pass : sans lui, le 2e appel serait refusé (attente)
   try {
     await appelVideo(page);
-    await expect(appel(page).locator("[data-appel-seul]")).toBeVisible({ timeout: 30_000 });
+    await expect(appel(page).getByText("En attente des autres participants…")).toBeVisible({ timeout: 30_000 });
     await expect(tuiles(page).locator("video")).toBeVisible();
     await capture(page, "appel-seul-video");
     expect(await appel(page).locator(".centre").evaluate((c) => c.scrollHeight - c.clientHeight)).toBeLessThanOrEqual(1);
@@ -402,6 +402,24 @@ test("à deux : attente lisible, raccrocher termine l'appel des deux côtés, m�
     }
     expect(durees[0]).toBeGreaterThan(0);
     expect(Math.abs(durees[0]! - durees[1]!)).toBeLessThanOrEqual(2);
+
+    // Refusé : raccroché tout de suite, l'issue reste un moment à l'écran, puis dans le fil.
+    const issue = page.locator("[data-appel-issue]");
+    await appelVideo(page);
+    await b.page.locator("[data-sonnerie]").getByRole("button", { name: "Refuser", exact: true }).click();
+    await expect(issue).toContainText("a refusé l'appel");
+    await expect(appel(page)).toHaveCount(0);
+    await expect(fil(page).getByText(/^Appel refusé/)).toBeVisible();
+    await capture(page, "appel-refuse");
+    await expect(issue).toHaveCount(0, { timeout: 15_000 });
+    // Sans réponse : 30 s de sonnerie des deux côtés, puis raccroché.
+    await appelVideo(page);
+    await expect(b.page.locator("[data-sonnerie]")).toBeVisible();
+    await page.waitForTimeout(20_000);
+    await expect(appel(page)).toBeVisible();
+    await expect(issue).toContainText("ne répond pas", { timeout: 20_000 });
+    for (const x of [appel(page), b.page.locator("[data-sonnerie]")]) await expect(x).toHaveCount(0);
+    await expect(fil(page).getByText(/^Appel sans réponse/)).toBeVisible();
   } finally {
     await b.ctx.close();
   }

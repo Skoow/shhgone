@@ -96,12 +96,15 @@
       champ?.focus();
     }
   }
-  async function changerPhoto(p: Uint8Array | null): Promise<void> {
+  async function changerPhoto(p: Uint8Array | null): Promise<boolean> {
     erreurPhoto = "";
     try {
       await S.choisirAvatar(p);
+      return true;
     } catch {
       erreurPhoto = t("salon.moi.photo.err");
+      photo = S.maPhoto();
+      return false;
     }
   }
 </script>

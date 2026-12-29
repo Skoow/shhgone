@@ -184,10 +184,11 @@ export type Energie = { e: number; d: number };
  * « gratuit » : l'appel gratuit a atteint sa durée (2 min) ; « attente » : appel gratuit refusé
  * pendant l'attente (`rappel` dit quand) ; « finit » : l'appel gratuit en cours se termine dans
  * quelques secondes (APPELS-3) ; « debit » : trop de requêtes depuis la connexion (`rappelLimite`) ;
- * « seul » :
- * raccroché après une minute seul (n° 29).
+ * « camera » : caméra refusée ou absente pendant l'appel, qui continue ; « place » : notre place
+ * dans la discussion a changé, l'appel est coupé ; « fini » : l'appel s'est terminé
+ * pendant qu'on y entrait ; « seul » : raccroché après une minute seul (n° 29).
  */
-export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "debit" | "seul";
+export type ErreurAppel = "micro" | "camera" | "place" | "fini" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "debit" | "seul";
 /** Départ récent d'un participant, montré quelques secondes (APPELS-10) : `gratuit` si son appel gratuit est fini. */
 export type Depart = { siege: number; gratuit: boolean };
 /**
@@ -507,11 +508,19 @@ export class Appel {
       }
     }
     if (essai !== this.#essai) return this.#arreter(flux.getTracks());
+    // Micro perdu pendant ces attentes : rien ne le surveillait encore.
+    if (flux.getAudioTracks().some((t) => t.readyState === "ended")) {
+      this.#arreter(flux.getTracks());
+      this.#entree = false;
+      this.erreur = "perdu";
+      this.#d.change();
+      return;
+    }
     // Pendant ces attentes, l'appel rejoint a pu finir ou se remplir.
     if ((enCours && this.#presents.size === 0) || this.#presents.size >= APPEL_MAX) {
       this.#arreter(flux.getTracks());
       this.#entree = false;
-      if (this.#presents.size > 0) this.erreur = "complet";
+      this.erreur = this.#presents.size > 0 ? "complet" : "fini";
       this.#d.change();
       return;
     }
@@ -612,9 +621,14 @@ export class Appel {
     }
   }
 
-  /** Seul dans l'appel : décompte d'une minute, puis raccroché (n° 29) ; arrêté dès qu'un autre est là. */
+  /** Quelqu'un que nous appelons sonne encore. */
+  #sonnent(): boolean {
+    return [...this.appeles.values()].includes("sonne");
+  }
+
+  /** Seul dans l'appel : décompte d'une minute, puis raccroché (n° 29) ; arrêté dès qu'un autre est là ou sonne. */
   #majSeul(): void {
-    const seul = this.#dans && this.#presents.size === 0;
+    const seul = this.#dans && this.#presents.size === 0 && !this.#sonnent();
     if (!seul) {
       this.#seul?.();
       this.#seul = null;
@@ -635,7 +649,7 @@ export class Appel {
 
   /**
    * Fait sonner ces sièges (dans l'appel seulement) : une sonnerie chiffrée comme tout message,
-   * que les autres membres ignorent. Sans réponse en 30 s : « Pas de réponse ».
+   * que les autres membres ignorent. Sans réponse en 30 s : « ne répond pas ».
    */
   sonner(pour: number[]): void {
     if (!this.#dans || this.#id === null) return;
@@ -680,7 +694,10 @@ export class Appel {
     this.#d.change();
   }
 
-  /** Change l'état d'un appelé ; « refus » et « absent » s'effacent après quelques secondes. */
+  /**
+   * Change l'état d'un appelé ; « refus » et « absent » s'effacent après quelques secondes. Plus
+   * personne ne sonne et personne n'est venu : raccroché tout de suite (30 décembre 2026).
+   */
   #appele(s: number, e: Appele | null): void {
     this.#minuteursAppeles.get(s)?.();
     this.#minuteursAppeles.delete(s);
@@ -689,6 +706,8 @@ export class Appel {
       this.appeles.set(s, e);
       if (e !== "sonne") this.#minuteursAppeles.set(s, this.#d.plusTard(REPONSE_VUE_MS, () => this.#appele(s, null)));
     }
+    this.#majSeul();
+    if (e !== null && this.#dans && this.debut === null && this.#presents.size === 0 && !this.#sonnent()) return this.quitter();
     this.#majSon();
     this.#d.change();
   }
@@ -701,16 +720,21 @@ export class Appel {
     this.#majSon();
   }
 
+  /** Mode silencieux changé pendant une sonnerie. */
+  resonner(): void {
+    this.#d.sonnerie?.(this.#son);
+  }
+
   /** Son voulu : sonnerie entrante, retour d'appel (seuls, des appelés qui sonnent), ou rien. */
   #majSon(): void {
-    const attend = this.#dans && this.#presents.size === 0 && [...this.appeles.values()].includes("sonne");
+    const attend = this.#dans && this.#presents.size === 0 && this.#sonnent();
     const mode = this.sonnerie && !this.#dans && !this.#entree ? "entrant" : attend ? "sortant" : null;
     if (mode === this.#son) return;
     this.#son = mode;
     this.#d.sonnerie?.(mode);
   }
 
-  /** Raccroche : les autres continuent sans nous. `gratuit` : fin de notre appel gratuit (les autres le lisent). */
+  /** Raccroche : les autres continuent sans nous ; « a refusé » et « ne répond pas » restent quelques secondes. `gratuit` : fin de notre appel gratuit (les autres le lisent). */
   quitter(gratuit = false): void {
     if (this.#entree) {
       // Entrée en cours (droit, micro, relais) : annulée ; un micro obtenu ensuite est arrêté.
@@ -733,7 +757,8 @@ export class Appel {
     }
     this.#dans = false;
     this.#majSeul();
-    for (const s of [...this.appeles.keys()]) this.#appele(s, null);
+    if (this.erreur === "camera") this.erreur = null;
+    for (const [s, e] of [...this.appeles]) if (e === "sonne") this.#appele(s, null);
     for (const s of [...this.#paires.keys()]) this.#fermer(s);
     this.#lacher();
     this.#majSon();
@@ -747,6 +772,7 @@ export class Appel {
   /** Fin du salon ou départ de la page : tout est fermé, rien n'est gardé. */
   fermer(): void {
     this.quitter();
+    for (const s of [...this.appeles.keys()]) this.#appele(s, null);
     this.#arreterSonnerie();
     this.#presents.clear();
     this.#id = null;
@@ -770,6 +796,7 @@ export class Appel {
   async basculerCamera(): Promise<void> {
     const local = this.#local;
     if (!local || !this.#dans) return;
+    if (this.erreur === "camera") this.erreur = null;
     if (this.camera) {
       const v = local.getVideoTracks();
       this.#arreter(v);
@@ -785,11 +812,13 @@ export class Appel {
         piste = undefined;
       }
       if (!piste) {
-        this.erreur = "micro";
+        if (this.#local !== local || !this.#dans || this.camera) return;
+        this.erreur = "camera";
         this.#d.change();
         return;
       }
-      if (this.#local !== local || !this.#dans) {
+      // Appel quitté, ou caméra déjà allumée par un second geste.
+      if (this.#local !== local || !this.#dans || this.camera) {
         piste.stop();
         return;
       }
@@ -902,8 +931,7 @@ export class Appel {
     if (m.k === "appel_fin") {
       this.parti(siege, m.gratuit === true);
       // Le dernier autre a raccroché : rien à attendre (la minute de `#majSeul` vaut pour une coupure).
-      const appelle = [...this.appeles.values()].includes("sonne");
-      if (this.debut !== null && this.#presents.size === 0 && !m.gratuit && !appelle) this.quitter();
+      if (this.debut !== null && this.#presents.size === 0 && !m.gratuit && !this.#sonnent()) this.quitter();
       return;
     }
     if (m.k === "appel_refus") {
@@ -950,6 +978,8 @@ export class Appel {
     if (!pour.includes(this.#d.moi) || this.#dans || this.#entree || this.sonnerie) return;
     if (this.#id === null) this.#adopter(id);
     if (id !== this.#id) return;
+    // Présence perdue (trame volatile) : la sonnerie la vaut ; relais seulement tant qu'elle n'a rien dit d'autre.
+    if (!this.#presents.has(siege)) this.#present(siege, id, video, false, true);
     if (!this.offre && this.temps().attente > 0) {
       this.#mettre({ k: "appel_refus", appel: deHex(id), attente: true });
       this.manque = { de: siege, video };
@@ -970,7 +1000,12 @@ export class Appel {
 
   #present(siege: number, id: string, video: boolean, muet: boolean, masque: boolean): void {
     if (this.#id === null) this.#adopter(id);
-    else if (id !== this.#id) {
+    else if (id !== this.#id && !this.#dans && !this.#entree && this.#presents.size === 1 && this.#presents.has(siege)) {
+      // Le seul présent en annonce un autre (page rechargée sans avoir raccroché) : l'ancien est fini.
+      this.#arreterSonnerie();
+      this.#bascules.clear();
+      this.#adopter(id);
+    } else if (id !== this.#id) {
       // Deux appels lancés en même temps : le plus petit identifiant l'emporte. Seulement tant
       // qu'aucune connexion n'est établie, et une fois par siège (des
       // identifiants toujours plus petits démontaient sinon toutes les connexions de tous, en

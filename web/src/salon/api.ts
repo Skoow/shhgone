@@ -79,7 +79,10 @@ export async function lireReponse(r: Response): Promise<Obj> {
   return o as Obj;
 }
 
-async function requete(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
+/** Réseau figé pendant l'entrée dans un appel : au-delà, une coupure (« reseau »), comme pour le compte. */
+const DELAI_APPEL_MS = 30_000;
+
+async function requete(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown, signal?: AbortSignal): Promise<Response> {
   try {
     return await n.fetch(n.origin + "/api/rooms" + path, {
       method,
@@ -88,14 +91,15 @@ async function requete(n: Net, method: "GET" | "POST" | "PUT", path: string, hea
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
+      signal,
     });
   } catch {
     throw new Error("reseau");
   }
 }
 
-async function appel(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown): Promise<Obj> {
-  return lireReponse(await requete(n, method, path, headers, body));
+async function appel(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown, signal?: AbortSignal): Promise<Obj> {
+  return lireReponse(await requete(n, method, path, headers, body, signal));
 }
 
 /** En-tête d'un secret de 32 octets (base64url, 43 caractères). */
@@ -222,7 +226,7 @@ export async function relaisAppel(n: Net, jeton: string, o: { jetonAnonyme?: str
     if (!/^[A-Za-z0-9_-]{472}$/.test(o.jetonAnonyme)) throw new Error("jeton_invalide");
     h.Authorization = `PrivateToken token=${o.jetonAnonyme}`;
   }
-  const r = await appel(n, "POST", "/call", h, body);
+  const r = await appel(n, "POST", "/call", h, body, AbortSignal.timeout(DELAI_APPEL_MS));
   const x = lireRelais(r);
   if (x === null || typeof r.gratuit !== "boolean") throw invalide();
   return x;
@@ -235,7 +239,7 @@ export async function relaisAppel(n: Net, jeton: string, o: { jetonAnonyme?: str
  * refus que relaisAppel en gratuit.
  */
 export async function sondeAppel(n: Net, jeton: string): Promise<{ gratuit: boolean; ttlS: number }> {
-  const r = await appel(n, "POST", "/call", { "X-Shh-Membre": jeton }, { gratuit: true, sonde: true });
+  const r = await appel(n, "POST", "/call", { "X-Shh-Membre": jeton }, { gratuit: true, sonde: true }, AbortSignal.timeout(DELAI_APPEL_MS));
   if (typeof r.gratuit !== "boolean") throw invalide();
   return { gratuit: r.gratuit, ttlS: entier(r, "ttl_s") };
 }

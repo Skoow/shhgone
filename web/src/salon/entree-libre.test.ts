@@ -703,6 +703,13 @@ describe("réponse d'une exclusion perdue", () => {
     expect(evs.some((e) => e.k === "rotation")).toBe(true);
   });
 
+  it("deux demandes à la fois : les deux ont leur réponse", async () => {
+    const { c } = await perdue(false);
+    const p = [c.rotationAppliquee(1), c.rotationAppliquee(1)];
+    c.fermer();
+    expect(await Promise.all(p)).toEqual([false, false]);
+  });
+
   it("jamais arrivée au serveur : dite telle", async () => {
     const { rendu, evs } = await perdue(false);
     expect(rendu).toBe(false);

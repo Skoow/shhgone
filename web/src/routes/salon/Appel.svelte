@@ -19,7 +19,7 @@
   import { tick } from "svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { texteDebit } from "../../ui/debit-texte";
-  import { announce } from "../../ui/announce";
+  import { announce, retirerAnnonce } from "../../ui/announce";
   import { href } from "../../app/router.svelte";
   import * as S from "../../salon/salon.svelte";
   import { APPEL_MAX, type Appele } from "../../salon/appel";
@@ -151,14 +151,17 @@
   // Lecteurs d'écran (APPELS-17) : l'appel entrant est dit sans prendre le focus (on peut être
   // en train d'écrire) ; arrivées, départs et raccroché proche aussi.
   let sonnerieDite: string | null = null;
+  let texteSonnerie = "";
   $effect(() => {
     const s = sonnerie;
     const cle = s && etat !== "dans" && etat !== "entree" ? `${s.de}:${s.video}` : null;
     if (cle !== null && cle !== sonnerieDite && s) {
       // Clavier fermé s'il était ouvert (demande du 9 décembre), sans donner le focus à autre chose.
       fermerClavier(document);
-      announce(`${t("salon.appel.sonne", { nom: nom(s.de) })}. ${t(s.video ? "salon.appel.sonne.video" : "salon.appel.sonne.audio")}. ${t("salon.appel.sonne.choix")}`);
+      texteSonnerie = `${t("salon.appel.sonne", { nom: nom(s.de) })}. ${t(s.video ? "salon.appel.sonne.video" : "salon.appel.sonne.audio")}. ${t("salon.appel.sonne.choix")}`;
+      announce(texteSonnerie);
     }
+    if (cle === null && sonnerieDite !== null) retirerAnnonce(texteSonnerie);
     sonnerieDite = cle;
   });
   let vus = new Set<number>();
@@ -334,8 +337,14 @@
 {:else if erreur === "debit"}
   <!-- Limite générale des requêtes de la connexion (429 « rate », 7 décembre). -->
   <p class="appel-err" role="alert">{texteDebit(Math.max(1, temps.limite))}</p>
-{:else if erreur && erreur !== "attente"}
+{:else if erreur && erreur !== "attente" && etat !== "dans"}
   <p class="appel-err" role="alert">{t(`salon.appel.err.${erreur}`, { n: APPEL_MAX })}</p>
+{/if}
+{#if appeles.length > 0 && etat !== "dans"}
+  <!-- Raccroché sans que personne ne vienne : pourquoi, quelques secondes. -->
+  <div class="appel-err" role="status" data-appel-issue>
+    {#each appeles as [s, e] (s)}<p>{t(`salon.appel.appele.${e}`, { nom: nom(s) })}</p>{/each}
+  </div>
 {/if}
 {#if etat === "sonne" && !sonnerie}
   <div class="appel-bandeau" role="status" data-appel="sonne">
@@ -370,6 +379,9 @@
     {#if vue.connexion === "coupe" && !reduit}
       <!-- Le bandeau du salon est caché par l'écran d'appel : dit ici (APPELS-20). -->
       <p class="avis alerte" role="status" data-appel-salon-coupe>{t("salon.appel.salon.coupe")}</p>
+    {/if}
+    {#if erreur === "camera" && !reduit}
+      <p class="avis alerte" role="alert" data-appel-camera>{t("salon.appel.err.camera")}</p>
     {/if}
     {#if limiteJour && !reduit}
       <p class="avis" role="status" data-appel-limite-jour>{t("salon.appel.limite.jour")}</p>

@@ -412,7 +412,7 @@ function lireContenuEtat(o: Record<string, unknown>): EtatGarde | null {
       if (sig.length !== 64) return null;
       carnet.push({ siege: p[0], pseudo: p[1], couleur: p[2], sig });
     }
-    return { etat: unb64u(o.etat), jeton: o.jeton, siege: o.siege, nonce, dernierSeq: o.dernierSeq, depart: o.depart, dernierR: o.dernierR, places: o.places, journal, carnet, silence: entier(o.silence) ? o.silence : 0, averti: lireAverti(o.averti) };
+    return { etat: unb64u(o.etat), jeton: o.jeton, siege: o.siege, nonce, dernierSeq: o.dernierSeq, depart: o.depart, dernierR: o.dernierR, places: o.places, journal, carnet, silence: Number.isSafeInteger(o.silence) && (o.silence as number) >= -1 ? (o.silence as number) : 0, averti: lireAverti(o.averti) };
   } catch {
     return null;
   }

@@ -230,6 +230,12 @@ describe("effacerHistorique", () => {
     await expect(effacerHistorique()).resolves.toBeUndefined();
   });
 
+  it("« Toujours silencieux » gardé après un rechargement", async () => {
+    const i = await indexEtat(J);
+    await ecrireEtat(i, { ...etat(J), silence: -1 }, Date.now() + HEURE);
+    expect((await lireEtat(i))!.silence).toBe(-1);
+  });
+
   it("entrée illisible (déplacée sous un autre index) : effacée", async () => {
     const [iJ, iK] = await Promise.all([indexEtat(J), indexEtat(K)]);
     await ecrireEtat(iJ, etat(J), Date.now() + HEURE);

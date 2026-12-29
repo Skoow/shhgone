@@ -270,8 +270,8 @@ export class ClientSalon {
   #dernierR = 0;
   /** Dernière rotation dont nous tenons la clé (colis ouvert, ou G' adopté par le créateur). */
   #rAdopte = 0;
-  /** Rattrapage attendu par `rotationAppliquee`. */
-  #surRattrapage: (() => void) | undefined;
+  /** Rattrapage attendu par `rotationAppliquee` (plusieurs à la fois possibles). */
+  #surRattrapage: (() => void)[] = [];
   /** Nouvelle entrée différée par une limite du serveur : `reveiller` ne l'écourte pas. */
   #attenteEntree: (() => void) | undefined;
   /** Rotation de l'invitation préparée par le créateur, en attente de son envoi ou de son écho. */
@@ -880,8 +880,7 @@ export class ClientSalon {
     }
     // L'état peut être gardé à partir d'ici (`exporterEtat`) : l'appelant l'écrit sans attendre.
     if (!this.#fini) this.#emettre({ k: "rattrape" });
-    this.#surRattrapage?.();
-    this.#surRattrapage = undefined;
+    for (const f of this.#surRattrapage.splice(0)) f();
   }
 
   /** L'état gardé ne peut pas servir : reprise (nouvelle identité), et l'écran le dit. */
@@ -1238,7 +1237,7 @@ export class ClientSalon {
   async rotationAppliquee(r: number): Promise<boolean> {
     if (!this.#fini && this.#dernierR < r) {
       await new Promise<void>((f) => {
-        this.#surRattrapage = f;
+        this.#surRattrapage.push(f);
         this.reveiller(true);
       });
     }
@@ -2116,8 +2115,7 @@ export class ClientSalon {
   /** Ferme tout et efface les secrets gardés (K_lien, S_gestion, clés, état MLS). */
   fermer(): void {
     this.#fini = true;
-    this.#surRattrapage?.();
-    this.#surRattrapage = undefined;
+    for (const f of this.#surRattrapage.splice(0)) f();
     this.#attenteEntree?.();
     this.#reconnexion?.();
     this.#finSilence();

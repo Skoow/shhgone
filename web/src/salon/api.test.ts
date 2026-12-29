@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cleRetourDeposer, clesRetour, colisLire, decrireDeposer, decrireLire, detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, relaisAppel, SalonError, signaler, sondeAppel, verifier, type Net } from "./api";
 import { creerSalon } from "../account/api";
 import { CompteError } from "../account/api";
@@ -136,6 +136,14 @@ describe("salon/api", () => {
 
 describe("salon/api : relais d'appel", () => {
   const M = "M".repeat(43);
+  it("réseau figé : la demande est coupée après 30 s", async () => {
+    const delai = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+    const n: Net = { origin: "https://shhgone.test", fetch: (_u, i) => new Promise((_ok, ko) => i?.signal?.aborted && ko(i.signal.reason)) };
+    await expect(relaisAppel(n, M)).rejects.toThrow("reseau");
+    await expect(sondeAppel(n, M)).rejects.toThrow("reseau");
+    expect(delai.mock.calls).toEqual([[30_000], [30_000]]);
+    delai.mockRestore();
+  });
   const rep = { urls: ["turn:turn.example:3478?transport=udp", "turns:turn.example:5349?transport=tcp"], username: `1797990888:${"a".repeat(32)}`, credential: `${"b".repeat(27)}=`, ttl_s: 120, gratuit: true, attente_s: 1920 };
   it("gratuit : aucun jeton anonyme joint, même donné ; payant : jeton en en-tête, jamais dans le corps", async () => {
     const r = net(200, rep);

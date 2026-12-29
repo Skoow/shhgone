@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { SuiviAppel, type Instant } from "./suivi-appel";
 
-const rien: Instant = { etat: "aucun", sonnerie: null, manque: null, camera: false, debut: null };
-const sonne = (de: number, video = false): Instant => ({ etat: "sonne", sonnerie: { de, video }, manque: null, camera: false, debut: null });
+const rien: Instant = { etat: "aucun", sonnerie: null, manque: null, camera: false, debut: null, refus: false };
+const sonne = (de: number, video = false): Instant => ({ etat: "sonne", sonnerie: { de, video }, manque: null, camera: false, debut: null, refus: false });
 
 describe("lignes système des appels (§3 du 9 décembre)", () => {
   it("appel reçu, décroché, puis terminé avec sa durée", () => {
     const t = { v: 0 };
     const s = new SuiviAppel(0, () => t.v);
     expect(s.suivre(sonne(2, true))).toEqual([{ sorte: "lance", siege: 2, video: true }]);
-    expect(s.suivre({ ...rien, etat: "entree", camera: true })).toEqual([{ sorte: "rejoint", siege: 0, video: true }]);
-    expect(s.suivre({ ...rien, etat: "dans", camera: true, debut: 0 })).toEqual([]);
+    expect(s.suivre({ ...rien, etat: "entree", camera: true })).toEqual([]);
+    expect(s.suivre({ ...rien, etat: "dans", camera: true, debut: 0 })).toEqual([{ sorte: "rejoint", siege: 0, video: true }]);
     t.v = 125_400;
     expect(s.suivre(rien)).toEqual([{ sorte: "fin", siege: 0, video: true, dureeS: 125 }]);
   });
@@ -38,10 +38,13 @@ describe("lignes système des appels (§3 du 9 décembre)", () => {
     s.suivre(sonne(2));
     expect(s.suivre(rien)).toEqual([{ sorte: "manque", siege: 2, video: false }]);
   });
-  it("nous appelons : « lancé » par nous ; entrée ratée : ni rejoint ni terminé en double", () => {
+  it("nous appelons : « lancé » une fois l'appel ouvert ; entrée ratée (serveur, micro) : aucune ligne", () => {
     const s = new SuiviAppel(3, () => 0);
-    expect(s.suivre({ ...rien, etat: "entree" })).toEqual([{ sorte: "lance", siege: 3, video: false }]);
+    expect(s.suivre({ ...rien, etat: "entree" })).toEqual([]);
     expect(s.suivre(rien)).toEqual([]);
+    s.suivre({ ...rien, etat: "entree" });
+    expect(s.suivre({ ...rien, etat: "dans" })).toEqual([{ sorte: "lance", siege: 3, video: false }]);
+    expect(s.suivre({ ...rien, refus: true })).toEqual([{ sorte: "refusee", siege: 3, video: false }]);
   });
   it("appel reçu pendant l'attente des appels gratuits : manqué, une fois", () => {
     const s = new SuiviAppel(0, () => 0);
@@ -52,6 +55,7 @@ describe("lignes système des appels (§3 du 9 décembre)", () => {
   it("rejoindre un appel déjà en cours (bandeau) : rejoint", () => {
     const s = new SuiviAppel(0, () => 0);
     s.suivre({ ...rien, etat: "sonne" });
-    expect(s.suivre({ ...rien, etat: "entree" })).toEqual([{ sorte: "rejoint", siege: 0, video: false }]);
+    s.suivre({ ...rien, etat: "entree" });
+    expect(s.suivre({ ...rien, etat: "dans", debut: 0 })).toEqual([{ sorte: "rejoint", siege: 0, video: false }]);
   });
 });

@@ -114,11 +114,11 @@ export type Systeme = { fige?: Fige } & (
   /**
    * Appel (conception du 9 décembre, §3), vu sur cet appareil seulement (rien n'est envoyé) :
    * lancé (`siege` : qui appelle), rejoint (par nous), refusé (par nous), manqué (il a sonné sans
-   * nous), terminé pour nous (`dureeS` : notre temps à deux au moins), resté sans réponse.
+   * nous), terminé pour nous (`dureeS` : notre temps à deux au moins), resté sans réponse, ou refusé.
    */
   | { k: "sys"; cle: string; quoi: "appel"; siege: number; sorte: SorteAppel; video: boolean; dureeS?: number }
 );
-export type SorteAppel = "lance" | "rejoint" | "refuse" | "manque" | "fin" | "sansreponse";
+export type SorteAppel = "lance" | "rejoint" | "refuse" | "manque" | "fin" | "sansreponse" | "refusee";
 
 export type Element = Bulle | Systeme;
 type SansCle<T> = T extends unknown ? Omit<T, "cle"> : never;

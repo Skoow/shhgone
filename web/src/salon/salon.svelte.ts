@@ -312,7 +312,7 @@ function suivreAppel(x: Session): void {
   if (!a || !x.conv || !x.client) return;
   let suivi = suivis.get(x);
   if (!suivi) suivis.set(x, (suivi = new SuiviAppel(x.client.siege, () => performance.now())));
-  for (const e of suivi.suivre({ etat: a.etat, sonnerie: a.sonnerie, manque: a.manque, camera: a.camera, debut: a.debut })) x.conv.appel(e.sorte, e.siege, e.video, e.dureeS);
+  for (const e of suivi.suivre({ etat: a.etat, sonnerie: a.sonnerie, manque: a.manque, camera: a.camera, debut: a.debut, refus: a.appeles.size > 0 && [...a.appeles.values()].every((e) => e === "refus") })) x.conv.appel(e.sorte, e.siege, e.video, e.dureeS);
 }
 /** « Refuser » l'appel qui sonne : la ligne du fil dit « refusé », pas « manqué ». */
 export function refuserAppel(): void {
@@ -716,8 +716,10 @@ let gestionColle: Uint8Array<ArrayBuffer> | undefined;
  */
 export async function ouvrirGestion(sG: Uint8Array<ArrayBuffer>): Promise<void> {
   oublier();
+  const n = ouverture;
   vue.etape = "chargement";
   const eng = await loadSalonEngine().catch(() => null);
+  if (n !== ouverture) return;
   if (!eng) {
     vue.erreur = { code: "reseau" };
     vue.etape = "vide";
@@ -726,12 +728,14 @@ export async function ouvrirGestion(sG: Uint8Array<ArrayBuffer>): Promise<void> 
   const j = eng.jetonGestion(sG);
   try {
     const g = await api.gestion(net(), j);
+    if (n !== ouverture) return;
     oublierGestion();
     gestionColle = sG.slice();
     vue.gestionSeule = { present: g.present };
     vue.finMs = Date.now() + g.expiresInS * 1000;
     vue.etape = "gestion";
   } catch (e) {
+    if (n !== ouverture) return;
     vue.erreur = erreurEntree(e);
     vue.etape = "vide";
   } finally {
@@ -878,8 +882,18 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
     o.onEtape?.("envoi");
     if (preuve.kind !== "pow") return { code: "robot" };
-    if (n !== ouverture) return { code: "reseau" }; // autre salon ouvert pendant la préparation
+    if (n !== ouverture) {
+      oublierPreparation(p); // autre salon ouvert pendant la préparation
+      return { code: "reseau" };
+    }
     await creerAvecSession(p.entetes, { ...p.corps, altcha: preuve.payload, hp: "", shown_at: cap.shownAt });
+    if (n !== ouverture) {
+      // Page quittée pendant la requête : son lien n'a jamais été montré, il est détruit.
+      const j = eng.jetonGestion(p.sGestion);
+      oublierPreparation(p);
+      await api.detruire(net(), j).catch(() => undefined).finally(() => j.fill(0));
+      return { code: "reseau" };
+    }
     const acces = { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion };
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
     const gestion = lienSalon(origin, "s", p.sGestion, import.meta.env.BASE_URL);
@@ -912,7 +926,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     vue.etape = "pret";
     return null;
   } catch (e) {
-    if (p && !s) oublierPreparation(p);
+    if (p) oublierPreparation(p);
     if (e instanceof CompteError) {
       if (e.code === "palier" && e.palier) return { code: "palier", ...e.palier };
       if (e.code === "compte_requis" || e.code === "aucune_session") return { code: "compte_requis" };
@@ -1001,7 +1015,7 @@ function demarrer(x: Session, c: ClientSalon, e: api.Entree): void {
       if (s !== x) return;
       vue.offrePayante = l.length > 0;
       vue.offreSalon = l.includes("pro") ? "pro" : l.includes("plus") ? "plus" : "free";
-      if (e.appels) vue.offreAppel = l.length > 0;
+      vue.offreAppel = l.length > 0;
       if (x.appel) x.appel.offre = vue.offreAppel;
     })
     .catch(() => undefined);
@@ -1078,6 +1092,13 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
     // Mode silencieux : la carte d'appel s'affiche, sans son ni vibration (APPELS-11).
     sonnerie: (m) => sonnerieAppel(m === "entrant" && enSilence(vue.silence, Date.now()) ? null : m),
   });
+}
+
+/** Notre pseudonyme pris par un siège arrivé avant : retour au champ. */
+function redemanderPseudo(): void {
+  if (vue.etape !== "conversation") return;
+  vue.monPseudo = null;
+  vue.etape = "explication";
 }
 
 function surEvenement(x: Session, ev: EvClient): void {
@@ -1163,11 +1184,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       // Réaction ou modification d'un message déjà retiré (arrivée après le retrait) : jamais gardée.
       if ((m.k === "reaction" || m.k === "modif") && conv.estRetire(hexDe(m.cible))) break;
       noterMessage(x, ev.seq, ev.siege, ev.epoque, ev.enveloppe);
-      // Notre pseudonyme pris par un siège arrivé avant : retour au champ.
-      if (conv.pseudoRefuse && vue.etape === "conversation") {
-        vue.monPseudo = null;
-        vue.etape = "explication";
-      }
+      if (conv.pseudoRefuse) redemanderPseudo();
       break;
     }
     case "expires":
@@ -1200,6 +1217,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       if (p) {
         profilsEnVol.delete(ev.local);
         conv.monProfil(p.pseudo, p.couleur, ev.seq);
+        if (conv.pseudoRefuse) redemanderPseudo();
       }
       break;
     }
@@ -1255,9 +1273,12 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "nouvelleEntree":
       conv.changerDeSiege(ev.siege);
       // Nouveau siège : l'appel en cours est quitté (les paires sont nommées par siège).
+      const enAppel = x.appel?.etat === "dans" || x.appel?.etat === "entree";
       x.appel?.fermer();
       suivis.delete(x);
       x.appel = nouvelAppel(x, c);
+      x.appel.offre = vue.offreAppel;
+      if (enAppel) x.appel.erreur = "place";
       ecrirePreuve(x);
       if (vue.monPseudo) envoyerProfil(x);
       break;
@@ -1265,6 +1286,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       vue.fin = ev.raison;
       vue.finLe = Date.now();
       vue.etape = "fin";
+      envois.vider();
       x.appel?.fermer();
       // Créateur délogé (35) : pas de reconnexion d'elle-même ; « Reprendre la main ici »
       // rouvre le lien d'invitation (mot de passe redemandé). S_gestion reste EN MÉMOIRE de cet
@@ -1665,6 +1687,7 @@ function ecrirePreuve(x: Session): void {
 export function silencieux(choix: "toujours" | 1 | 8 | null): void {
   vue.silence = choix === null ? 0 : finSilence(choix, Date.now());
   if (!s) return;
+  s.appel?.resonner();
   ecrirePreuve(s);
   garderEtat(s);
 }
@@ -2512,7 +2535,7 @@ export async function quitterEtSignaler(categorie?: number): Promise<boolean> {
   } catch {
     return false;
   }
-  x.client.arreter("quitte");
+  x.client?.arreter("quitte"); // la fin a pu arriver avant la réponse
   return true;
 }
 
@@ -2523,7 +2546,7 @@ export async function reglerPlaces(n: number): Promise<string | null> {
   if (!j) return "forbidden";
   try {
     const r = await api.reglages(net(), j, { maxMembers: n });
-    vue.places = r.maxMembers;
+    if (s === x) vue.places = r.maxMembers;
     return null;
   } catch (e) {
     return e instanceof api.SalonError ? e.code : "reseau";
@@ -2544,7 +2567,7 @@ export async function renouveler(h: Duree): Promise<string | null> {
   const p = await solvePow(cap.challenge).catch(() => null);
   if (!p || p.kind !== "pow") return "robot";
   await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
-  const j = x.client.jetonGestion();
+  const j = x.client?.jetonGestion();
   if (!j) return "forbidden";
   // Réservé à Plus et Pro (D42-64). Salon d'un compte Plus ou Pro (D42-86) : renouvelé sans
   // jeton ; on essaie donc d'abord sans, et le serveur répond 402 `offre_requise` AVANT de
@@ -2554,7 +2577,7 @@ export async function renouveler(h: Duree): Promise<string | null> {
   const preuve = { altcha: p.payload, hp: "" as const, shown_at: cap.shownAt };
   try {
     const r = await api.reglages(net(), j, { renouvelerH: h, preuve });
-    vue.finMs = Date.now() + r.expiresInS * 1000;
+    if (s === x) vue.finMs = Date.now() + r.expiresInS * 1000;
     return null;
   } catch (e) {
     if (!(e instanceof api.SalonError)) {
@@ -2573,7 +2596,7 @@ export async function renouveler(h: Duree): Promise<string | null> {
   }
   try {
     const r = await api.reglages(net(), j, { renouvelerH: h, preuve, jetonsAnonymes: lot.jetons });
-    vue.finMs = Date.now() + r.expiresInS * 1000;
+    if (s === x) vue.finMs = Date.now() + r.expiresInS * 1000;
     return null;
   } catch (e) {
     // Réponse du serveur : rien de dépensé, ou tout rendu ; les jetons reviennent au portefeuille.

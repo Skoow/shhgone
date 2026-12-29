@@ -52,12 +52,12 @@ type Obj = Record<string, unknown>;
 const estObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const chaines = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
-/** Réseau figé : au-delà, comme une coupure. */
+/** Réseau figé : au-delà, une coupure, comme pour le compte (un appel attend son jeton). */
 const DELAI_MS = 30_000;
 
 async function appel(n: Net, route: string, init: RequestInit): Promise<Response | null> {
   try {
-    const r = await n.fetch(`${n.origin}/api/payment${route}`, { ...init, signal: AbortSignal.timeout(DELAI_MS), credentials: "same-origin", redirect: "error", cache: "no-store" });
+    const r = await n.fetch(`${n.origin}/api/payment${route}`, { ...init, credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(DELAI_MS) });
     if (r.status === 429) await noterSiDebit(r);
     return r;
   } catch {
@@ -320,7 +320,7 @@ export type Defi = { challenge: Record<string, unknown>; shownAt: string; receiv
 export async function lireDefi(n: Net = netParDefaut()): Promise<Defi | "limite" | null> {
   let r: Response;
   try {
-    r = await n.fetch(n.origin + "/api/captcha", { signal: AbortSignal.timeout(DELAI_MS), method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store" });
+    r = await n.fetch(n.origin + "/api/captcha", { method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store" });
   } catch {
     return null;
   }

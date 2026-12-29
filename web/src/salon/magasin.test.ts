@@ -32,7 +32,7 @@ function fauxClient() {
     fini: false,
     v4: true,
     ecouter: (f: typeof ecoute) => ((ecoute = f), () => undefined),
-    envoyer: () => 1,
+    envoyer: (_m: Message, _r: Regle, _i?: Uint8Array, local?: (l: number) => void) => (local?.(1), 1),
     lu: () => undefined,
     accuser: () => undefined,
     retirerTrames: (s: number[]) => void retires.push(...s),
@@ -160,4 +160,13 @@ describe("salon quitté ou remplacé pendant une attente", () => {
     oublier();
     expect(vue.renommage).toBeNull();
   });
+});
+
+it("pseudonyme perdu contre un siège antérieur, su à l'acceptation de notre profil : retour au champ", () => {
+  expect(vue.etape).toBe("conversation");
+  ecoute({ k: "arrivee", siege: 1, seq: 3 });
+  recu(4, 4, { k: "profil", pseudo: "ALICE", couleur: 1, avatar: null });
+  expect(vue.etape).toBe("conversation");
+  ecoute({ k: "accepte", local: 1, id: id(9), seq: 9 } as EvClient);
+  expect([vue.etape, vue.monPseudo]).toEqual(["explication", null]);
 });

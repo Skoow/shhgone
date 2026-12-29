@@ -1196,7 +1196,7 @@ describe("appel quitté pendant l'entrée", () => {
     expect(m.minuteries.filter((x) => !x.morte)).toEqual([]);
   });
 
-  it("l'appelant raccroche pendant que le micro s'ouvre : aucun nouvel appel, micro arrêté", async () => {
+  it("l'appelant raccroche pendant que le micro s'ouvre : aucun nouvel appel, micro arrêté, « L'appel est terminé »", async () => {
     const m = new Monde();
     const a = m.membre(0);
     const b = m.membre(1);
@@ -1204,7 +1204,7 @@ describe("appel quitté pendant l'entrée", () => {
     const p = b.rejoindre(false);
     a.quitter();
     await p;
-    expect([b.etat, b.erreur]).toEqual(["aucun", null]);
+    expect([b.etat, b.erreur]).toEqual(["aucun", "fini"]);
     expect(m.envoyes.filter((x) => x.de === 1)).toEqual([]);
     for (const t of (m.locaux.get(1) ?? []).flatMap((f) => f.getTracks())) expect(t.arretee).toBe(true);
   });
@@ -1255,5 +1255,184 @@ describe("signaux perdus ou retardés", () => {
     await m.avancer(1_000);
     expect(m.envoyes.map((x) => x.m.k)).toEqual(["appel_fin", "appel_present"]);
     expect(b.sonnerie).toBeNull();
+  });
+});
+
+// Essais croisés du 29 décembre 2026.
+describe("sonnerie sans réponse", () => {
+  it("personne ne répond en 30 s : l'appelant est raccroché, micro éteint", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    w.membre(1);
+    await a.rejoindre(false, [1]);
+    await w.avancer(SONNERIE_MS + 5_000);
+    expect(a.etat).not.toBe("dans");
+    expect(w.locaux.get(0)![0]!.getTracks().every((t) => (t as unknown as Piste).arretee)).toBe(true);
+  });
+  it("le seul appelé refuse : l'appelant est raccroché sans attendre la minute", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false, [1]);
+    b.refuser();
+    await w.avancer(10_000);
+    expect(a.etat).not.toBe("dans");
+  });
+  it("« Ajouter » pendant que ça sonne ailleurs : pas de raccrochage tant que quelqu'un sonne", async () => {
+    const w = new Monde();
+    const [a, , c] = [w.membre(0), w.membre(1), w.membre(2)];
+    await a.rejoindre(false, [1]);
+    await w.avancer(20_000);
+    a.sonner([2]);
+    await w.avancer(20_000);
+    expect([a.etat, a.appeles.get(1), a.temps().seul]).toEqual(["dans", undefined, null]);
+    expect(c.sonnerie).not.toBeNull();
+    await w.avancer(10_000);
+    expect([a.etat, [...a.appeles]]).toEqual(["aucun", [[2, "absent"]]]);
+  });
+  it("après une conversation, l'autre coupé, quelqu'un d'autre a ses 30 s ; puis la minute seul repart", async () => {
+    const w = new Monde();
+    const [a, b, c] = [w.membre(0), w.membre(1), w.membre(2)];
+    await a.rejoindre(false, [1]);
+    await b.decrocher();
+    w.muets.add(1);
+    a.parti(1);
+    await w.avancer(45_000);
+    a.sonner([2]);
+    await w.avancer(20_000);
+    expect(a.etat).toBe("dans");
+    expect(c.sonnerie).not.toBeNull();
+    await w.avancer(10_000);
+    expect([a.etat, a.temps().seul]).toEqual(["dans", 60]);
+  });
+  it("salon quitté juste après un appel sans réponse : plus aucune issue affichée", async () => {
+    const w = new Monde();
+    const [a, b] = [w.membre(0), w.membre(1)];
+    await a.rejoindre(false, [1]);
+    b.refuser();
+    expect([...a.appeles]).toEqual([[1, "refus"]]);
+    a.fermer();
+    expect(a.appeles.size).toBe(0);
+  });
+});
+
+describe("l'appelant recharge sa page et rappelle", () => {
+  for (const [nom, second] of [["identifiant plus petit", 5], ["identifiant plus grand", 200]] as const)
+    it(`${nom} : le nouvel appel sonne`, async () => {
+      const w = new Monde();
+      w.ids.set(0, 100);
+      const a = w.membre(0);
+      const b = w.membre(1);
+      await a.rejoindre(false, [1]);
+      expect(b.sonnerie).not.toBeNull();
+      await w.avancer(3_000);
+      // Onglet tombé : rien n'est dit ; la même personne revient sur sa place et rappelle.
+      w.muets.add(0);
+      w.appels.delete(0);
+      a.fermer(); // onglet mort : plus aucune minuterie
+      await w.avancer(SONNERIE_MS); // l'ancienne sonnerie est finie, la présence pas encore oubliée
+      expect(b.sonnerie).toBeNull();
+      w.muets.delete(0);
+      w.ids.set(0, second);
+      const a2 = w.membre(0);
+      await a2.rejoindre(false, [1]);
+      await w.avancer(1_000);
+      expect(b.sonnerie).toEqual({ de: 0, video: false });
+    });
+});
+
+describe("appareils pendant l'entrée ou un double geste", () => {
+  it("micro débranché pendant la demande du relais : jamais un appel avec un micro mort, sans le dire", async () => {
+    const w = new Monde();
+    w.gratuits.add(1);
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    w.avantGratuit = () => {
+      const t = w.locaux.get(1)![0]!.getTracks()[0]! as unknown as { readyState: string; onended?: (() => void) | null };
+      t.readyState = "ended";
+      t.onended?.();
+    };
+    await b.rejoindre(false);
+    expect([b.etat, b.erreur]).toEqual(["sonne", "perdu"]);
+  });
+  it("caméra touchée deux fois pendant la demande d'autorisation : une seule caméra ouverte", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    await a.rejoindre(false);
+    await Promise.all([a.basculerCamera(), a.basculerCamera()]);
+    const vives = (w.locaux.get(0) ?? []).flatMap((f) => f.getVideoTracks() as unknown as Piste[]).filter((t) => !t.arretee);
+    expect(new Set(vives).size).toBe(1);
+    expect(a.camera).toBe(true);
+  });
+  it("caméra refusée pendant l'appel : il continue, et l'erreur parle de la caméra", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    await a.rejoindre(false);
+    w.refuseMedia.add(0);
+    await a.basculerCamera();
+    expect([a.etat, a.camera, a.erreur]).toEqual(["dans", false, "camera"]);
+    w.refuseMedia.delete(0);
+    await a.basculerCamera();
+    expect([a.camera, a.erreur]).toEqual([true, null]);
+  });
+  it("retourner la caméra deux fois de suite : une seule caméra reste ouverte", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    await a.rejoindre(true);
+    await Promise.all([a.retournerCamera(), a.retournerCamera()]);
+    const vives = (w.locaux.get(0) ?? []).flatMap((f) => f.getVideoTracks() as unknown as Piste[]).filter((t) => !t.arretee);
+    expect(new Set(vives).size).toBe(1);
+  });
+  it("éteindre la caméra pendant qu'elle se retourne, puis la rallumer : une seule caméra", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    await a.rejoindre(true);
+    const r = a.retournerCamera();
+    await a.basculerCamera();
+    await a.basculerCamera();
+    await r;
+    const vives = (w.locaux.get(0) ?? []).flatMap((f) => f.getVideoTracks() as unknown as Piste[]).filter((t) => !t.arretee);
+    expect(new Set(vives).size).toBe(1);
+  });
+});
+
+describe("croisements", () => {
+  it("présence de l'appelant perdue : sa sonnerie dure 30 s, ou s'arrête quand il raccroche", async () => {
+    const appel = new Uint8Array(16).fill(9);
+    for (const raccroche of [false, true]) {
+      const w = new Monde();
+      const b = w.membre(1);
+      b.recu(0, { k: "appel_sonne", appel, video: false, pour: [1] });
+      await w.avancer(SONNERIE_MS - 1_000);
+      expect(b.sonnerie).toEqual({ de: 0, video: false });
+      if (raccroche) b.recu(0, { k: "appel_fin", appel });
+      else await w.avancer(1_000);
+      expect(b.sonnerie).toBeNull();
+      if (raccroche) expect(b.etat).toBe("aucun");
+    }
+  });
+  it("l'autre recharge sa page en plein appel et rejoint : la connexion se refait en moins de 10 s", async () => {
+    const w = new Monde();
+    w.ttlS = 4 * 3600;
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false, [1]);
+    await b.decrocher();
+    await w.avancer(5_000);
+    for (const s of [0, 1]) w.pc(s).etat?.("connected");
+    w.muets.add(1);
+    w.appels.delete(1);
+    b.fermer(); // onglet mort : plus aucune minuterie
+    await w.avancer(5_000);
+    w.muets.delete(1);
+    a.parti(1);
+    const b2 = w.membre(1);
+    await w.avancer(16_000);
+    await b2.rejoindre(false);
+    await w.avancer(10_000);
+    expect(a.participants.map((p) => p.siege)).toEqual([1]);
+    expect(b2.participants.map((p) => p.siege)).toEqual([0]);
+    expect(w.pcs.get(1)!.length).toBe(2);
   });
 });

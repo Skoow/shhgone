@@ -6,6 +6,7 @@ const MAX_QUEUE = 3;
 type Listener = (text: string) => void;
 const listeners = new Set<Listener>();
 let queue: string[] = [];
+let dernier = "";
 let lastAt = -Infinity;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -14,6 +15,7 @@ function flush(): void {
   const text = queue.shift();
   if (text === undefined) return;
   lastAt = Date.now();
+  dernier = text;
   for (const l of listeners) l(text);
   if (queue.length > 0) timer = setTimeout(flush, MIN_GAP_MS);
 }
@@ -27,6 +29,14 @@ export function announce(text: string): void {
   timer = setTimeout(flush, wait);
 }
 
+/** Annonce qui n'est plus vraie : ôtée de la file, ou de la région si elle y est encore. */
+export function retirerAnnonce(text: string): void {
+  queue = queue.filter((x) => x !== text);
+  if (dernier !== text) return;
+  dernier = "";
+  for (const l of listeners) l("");
+}
+
 export function onAnnounce(l: Listener): () => void {
   listeners.add(l);
   return () => void listeners.delete(l);
@@ -37,5 +47,6 @@ export function resetAnnounce(): void {
   if (timer !== undefined) clearTimeout(timer);
   timer = undefined;
   queue = [];
+  dernier = "";
   lastAt = -Infinity;
 }

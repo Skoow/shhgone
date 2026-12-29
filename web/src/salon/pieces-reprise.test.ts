@@ -2,7 +2,8 @@
 // « redémarre » au milieu de l'envoi (jetons d'envoi d'avant refusés en 404, coupure réseau le
 // temps du redémarrage) ; l'envoi reprend par le jeton de membre au premier segment non
 // acquitté, sans rien renvoyer d'acquitté, et la pièce relue est exactement celle envoyée.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { FileEnvois } from "./envois.svelte";
 import { ENVOI_PATIENCE_MS, EnvoiRepris, envoyerPiece, lirePiece } from "./pieces";
 import { SalonError, type Net } from "./api";
 
@@ -107,5 +108,32 @@ describe("envoi de pièce repris après un redémarrage du serveur", () => {
     await expect(r.appel(async () => { throw new Error("reseau"); })).rejects.toThrow("reseau");
     expect(attendu).toBeLessThanOrEqual(ENVOI_PATIENCE_MS);
     expect(attendu).toBeGreaterThan(ENVOI_PATIENCE_MS - 30_000);
+  });
+});
+
+describe("« Annuler » pendant une pause (serveur qui demande d'attendre)", () => {
+  it("la pièce suivante part tout de suite", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const f = new FileEnvois(() => "x");
+    const n: Net = { origin: "https://x.test", fetch: async () => new Response(JSON.stringify({ error: "limit", retry_after_s: 60 }), { status: 429, headers: { "Retry-After": "60" } }) };
+    let pause = false;
+    f.ajouter({
+      cle: "a",
+      voie: "petite",
+      executer: (signal, phase) => envoyerPiece(n, JETON, new Blob(["x"]), { nom: "a", mime: "text/plain", vocal: false, signal, phase: (p) => ((pause ||= p.k === "pause"), phase(p)) }).then(() => undefined),
+      echec: () => undefined,
+    });
+    const b = vi.fn(async () => undefined);
+    f.ajouter({ cle: "b", voie: "petite", executer: b, echec: () => undefined });
+    for (let i = 0; i < 400 && !pause; i++) {
+      await vi.advanceTimersByTimeAsync(1);
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(pause).toBe(true);
+    f.annuler("a");
+    await vi.advanceTimersByTimeAsync(2_000);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    vi.useRealTimers();
+    expect(b).toHaveBeenCalled();
   });
 });
