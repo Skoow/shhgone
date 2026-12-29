@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-207.
+Numéros : D42-123 à D42-208.
 
 ## 1. Aspect
 
@@ -1056,7 +1056,32 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     - **Signaler** (décision du propriétaire, 29 décembre 2026, complète D42-182) : une seule fois par personne, ensuite « Signalé » ; un motif
       obligatoire et un texte facultatif (demandé pour « Autre », proposition).
     - **Pastille Confort** : le « S » de notre logo à la place de l'étoile (demande du propriétaire, 29 décembre 2026).
-    - **Proposé, sans réponse** : seuils du signalement automatique et protection contre les faux signalements ; couleur de Confort (nuit et or appliqué, turquoise, corail et violet montrés).
+    - **Proposé, sans réponse** : couleur de Confort (nuit et or appliqué, turquoise, corail et violet montrés).
+- **D42-208, signalement automatique et faux signalements** (principe validé par le propriétaire, 29 décembre 2026 ; complète D42-182).
+  **Conçu, pas codé.**
+  - **Preuve qu'ils se sont parlé.** Le serveur ne sait pas qui parle à qui et ne doit pas l'apprendre. À la première réponse, chaque app
+    remet à l'autre une attestation signée par son identité : « j'ai parlé avec telle identité, tel jour ». Elle reste sur le téléphone ;
+    seul un signalement la montre au serveur, pour cette personne-là. L'app refuse les messages d'un contact qui ne l'a pas remise ou
+    dont elle est fausse : une app modifiée ne peut donc ni l'inventer, ni s'en passer pour écrire.
+  - **Qui compte.** Un signalement compte si le compte a au moins 30 jours et si l'attestation est bonne. Le serveur le sait sans lier
+    les identités : il donne à un compte connecté de 30 jours des jetons anonymes « signalement » (même protocole que les autres sortes),
+    dépensés sans session. Un seul signalement compté par couple d'identités. Sans jeton, le signalement est lu mais ne compte pas.
+  - **Trop de signalements.** 3 jetons par jour et 10 sur 30 jours, au plus. Au-delà, le compte ne reçoit plus de jeton : ses signalements
+    sont en pause. Il peut toujours bloquer, et « Danger pour un enfant » reste ouvert, sans jeton mais avec l'attestation.
+  - **Effet.** 5 personnes différentes en 7 jours : 24 h sans écrire à de nouvelles personnes ; ensuite 7 jours, puis 30 jours et un mail
+    au propriétaire. Les discussions en cours continuent. Le niveau redescend après 90 jours sans mesure. Jamais de bannissement
+    automatique : un humain décide (D42-167).
+  - **Attaque de groupe.** 5 signalements ou plus le même jour contre la même personne : aucune mesure automatique, un mail au propriétaire.
+    « Danger pour un enfant » : un mail dès le premier ; on ne demande jamais d'image, l'app renvoie vers la police.
+  - **La personne limitée** voit le motif et la fin de la mesure, jamais qui l'a signalée, et peut contester.
+  - **Le texte** du signalement est chiffré sur le téléphone vers une clé du propriétaire, absente du serveur, qui ne peut pas le lire.
+  - **App modifiée.** Elle ne peut ni fabriquer un jeton, ni une attestation, ni dépasser 3 par jour : le serveur vérifie tout.
+  - **Limites.** Cinq amis patients, à qui la personne a vraiment parlé, peuvent encore la limiter 24 h s'ils étalent leurs signalements.
+    Une personne qui a plusieurs comptes de 30 jours compte plusieurs fois. Une personne qui n'a jamais eu de réponse ne peut pas être
+    signalée automatiquement : on la refuse ou on la bloque. L'attestation prouve qu'on s'est parlé, jamais ce qui a été dit.
+  - **À résoudre avant de coder.** Les demandes arrivent sans session, sans nom d'expéditeur : le serveur ne peut pas refuser celles d'une
+    identité limitée. Piste : il signe la limite dans l'annuaire, et l'app qui reçoit la demande l'écarte. Durée de garde des compteurs,
+    motif et contestation (règlement européen sur les services numériques) : à valider par le juriste.
   - **Ordre décidé par le propriétaire** (29 décembre 2026) : finir le visuel de l'app (le même sur Android et iPhone), puis celui du site, puis
     mettre le site en ligne, puis les fonctions de l'app.
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
