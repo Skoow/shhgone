@@ -36,7 +36,7 @@ d'exemple.
 - **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle.
 - **Douze thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
-- Écriture : Onest (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
+- Écriture : Onest (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT ; `img/emo/` tiré du paquet npm `@lobehub/fluent-emoji-3d` 1.1.0, MIT).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
 - 24 décembre, trajet simplifié (retour du propriétaire : « ni jolie ni simple à comprendre ») : remplace la présentation de la ligne « relecture du
   trajet » ci-dessous, la lecture reste la même. Sur la carte, quatre choses seulement : tout le chemin en un seul bleu pâle (même épaisseur,

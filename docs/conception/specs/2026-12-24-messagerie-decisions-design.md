@@ -939,3 +939,20 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   site seront retirés du code (D42-149).
 - **Apps natives.** Traduction, lecture d'un vocal, voix, Face ID et anti-capture reposent sur le téléphone : rien de
   cela ne marche dans un navigateur.
+- **D42-202, retouches du propriétaire (29 décembre 2026)**, visibles dans la maquette `lagon` :
+  - **Groupe et canal** : on choisit à la création, ensuite cela ne change plus. Groupe : tout le monde écrit. Canal : seuls
+    les administrateurs écrivent, les noms de compte sont cachés par défaut. La durée (éphémère ou non) se choisit aussi à la
+    création et ne change plus, dans aucun sens. À reporter dans le moteur.
+  - **Écriture** : une bulle à trois points, à la place du futur message, qui s'ouvre en message. Plus rien en haut.
+  - **Non lus** : le bouton « 6 messages non lus » reste jusqu'à ce que le premier non lu soit vu, même si on répond avant.
+  - **Recherche dans Discussions** : contacts, groupes, messages, noms de fichiers et jours (« mardi », « hier »,
+    « 22 décembre »), sur le téléphone seulement ; jamais une discussion verrouillée ou cachée, ni un message protégé ou à vue unique.
+  - **Traduction** : proposée seulement si la langue du message, reconnue sur le téléphone, n'est pas celle du téléphone ;
+    vers la langue du téléphone.
+  - **Clair ou nuit** : automatique (comme le téléphone) par défaut, ou toujours clair, ou toujours nuit.
+  - **Fichiers** : le bouton « Télécharger » se replie, l'anneau tourne autour du fichier, puis une coche ; même geste pour tous.
+  - **Anti-capture** des photos ordinaires retirée : les captures ne sont bloquées que pour protégé et vue unique (D42-201).
+  - **Rendez-vous sûr** : sans réponse 10 min après l'heure, la personne qui veille reçoit le lieu et la position en direct
+    jusqu'à « Je vais bien » ; téléphone éteint : la dernière position connue. Proposé par le propriétaire.
+  - **Bouclier** : sur la photo partout, appels compris ; touché dans la fiche, il dit « Confirmé ».
+  - **Nettoyer** une discussion : aussi depuis la liste, par appui long ou en glissant.
