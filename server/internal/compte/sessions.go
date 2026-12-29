@@ -130,12 +130,9 @@ func echeance(persistante bool, creeMois int64, now time.Time) int64 {
 // appareil par compte, décision du propriétaire du 13 décembre).
 // parRecup : session ouverte par la clé de récupération (montrée aux autres appareils).
 func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, parRecup bool, now time.Time) ([32]byte, error) {
-	fermees, err := fermerSessionsTx(tx, h)
-	if err != nil {
+	// Leur activité reste en mémoire jusqu'à son ménage : si la transaction échoue, elles vivent encore.
+	if _, err := fermerSessionsTx(tx, h); err != nil {
 		return [32]byte{}, err
-	}
-	for _, tv := range fermees {
-		s.act.oublier(tv)
 	}
 	return s.insererSessionTx(tx, h, o, parRecup, now)
 }

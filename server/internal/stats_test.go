@@ -109,6 +109,7 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:rech64":       "§9.5 requêtes sans session de l'annuaire (fenêtres de recherche) et des boîtes de demandes de l'heure par connexion (1 000)",
 	"limits/limits.go:rech48":       "§9.5 requêtes sans session de l'annuaire (fenêtres de recherche) et des boîtes de demandes de l'heure par /48 (3 000)",
 	"annuaire/fenetre.go:ouvertes":  "§9.5 fenêtres de recherche ouvertes (2 min, 60 suggestions et 10 recherches), identifiant tiré au hasard, ni compte ni adresse",
+	"annuaire/qr.go:actifs":         "§9.5 QR affichés (jeton dérivé du secret du QR, 10 min), par boîte, un seul par boîte",
 	"limits/limits.go:echec64":      "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par connexion (20)",
 	"limits/limits.go:echec48":      "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par /48 (60)",
 	"limits/limits.go:recup64":      "conception du compte par passkey §7.2 essais de la clé de récupération de l'heure par connexion (10)",

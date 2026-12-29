@@ -267,6 +267,7 @@ type upload struct {
 	recv     int64 // reçus (Receive) : jamais rendus
 	born     int64 // création (secondes Unix), en mémoire seulement : borne le report à minuit
 	old      bool  // créé la veille : ses clés sont celles du secret de la veille
+	repris   bool  // repris au démarrage (resume) : sa création n'est pas comptée ici
 	piece    bool  // pièce jointe du salon (BeginPiece) : jamais comptée comme création
 	tier     int   // 0 gratuit, 1 Plus, 2 Pro (BeginPaidUpload)
 }
@@ -632,7 +633,7 @@ func (l *Limiter) endLocked(id string, refund, abandoned bool, finisher *netip.A
 	decr(l.pend64, u.k64)
 	decr(l.pend48, u.k48)
 	m64, m48, _, _ := l.octets(u)
-	creee := !u.piece && u.tier == 0
+	creee := !u.piece && !u.repris && u.tier == 0
 	if refund {
 		// La création et la réservation non remplie sont rendues ; les octets reçus, jamais.
 		if creee {
@@ -802,7 +803,7 @@ func (l *Limiter) resume(ip netip.Addr, id string, bytes int64, tier int, piece 
 		tier = 0
 	}
 	k64, k48 := l.keyLocked(ip)
-	u := upload{k64: k64, k48: k48, bytes: bytes, born: now.Unix(), piece: piece, tier: tier}
+	u := upload{k64: k64, k48: k48, bytes: bytes, born: now.Unix(), repris: true, piece: piece, tier: tier}
 	m64, m48, _, _ := l.octets(u)
 	m64[k64] += u.counted()
 	m48[k48] += u.counted()

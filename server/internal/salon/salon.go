@@ -322,6 +322,7 @@ func (s *salon) installerLocked(n uint8, reprise bool, now time.Time) (jeton [32
 	}
 	s.sieges[n] = x
 	s.jetons[x.jetonV] = n
+	s.salirEntreeLocked()
 	return jeton, x, nil
 }
 
@@ -361,5 +362,6 @@ func (s *salon) oublierLocked(n uint8) (jetonV [32]byte, ok bool) {
 	s.sieges[n] = nil
 	s.occ.Add(-1)
 	delete(s.jetons, x.jetonV)
+	s.salirEntreeLocked()
 	return x.jetonV, true
 }

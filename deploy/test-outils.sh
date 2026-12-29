@@ -744,6 +744,7 @@ fi
 rm_f=$(sed -n '/^ressources_machine() {/,/^}/p' "$here/commun.sh")
 if [ -z "$rm_f" ]; then ko "commun.sh : ressources_machine absente"; else
 	for gio in 4 8 16 64 256; do
+		# shellcheck disable=SC2329 # appelées par ressources_machine (eval)
 		(
 			die() { echo "$*"; exit 1; }
 			awk() { echo $((gio * 1024 * 1024)); }
@@ -758,6 +759,8 @@ if [ -z "$rm_f" ]; then ko "commun.sh : ressources_machine absente"; else
 	done >"$work/ressources.txt" 2>&1
 	[ ! -s "$work/ressources.txt" ] || ko "ressources_machine : $(cat "$work/ressources.txt")"
 fi
+# sauvegarder.sh : « ok » (fichier de la dernière réussite) jamais masqué par une variable locale.
+grep -nE 'local .*\bok\b' "$here/sauvegarder.sh" && ko "sauvegarder.sh : « local ok » masque le fichier de la dernière réussite"
 # integrite_permis (commun.sh, 8 décembre) : « changé-droits » d'un fichier suivi et changé
 # accepté si ses droits sur le disque sont exactement ceux du commit (0644 ou 0755, root) ;
 # jamais pour d'autres droits.

@@ -192,15 +192,15 @@ sauver() {
 
 	clair=$tmp/$base-$stamp.db
 	chiffre=$clair.age
-	local nom=${chiffre##*/} ok n taille
+	local nom=${chiffre##*/} integre n taille
 
 	# 1. Copie cohérente (API de sauvegarde de SQLite ; attend au plus 10 s une écriture en cours).
 	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" ".backup '$clair'" ||
 		die "copie de $base.db impossible"
 
 	# 2. Intégrité, et c'est bien la base attendue (ses trois tables).
-	ok=$("${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA integrity_check;") || ok=
-	[ "$ok" = ok ] || die "copie de $base.db abîmée (integrity_check) : rien n'est envoyé"
+	integre=$("${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA integrity_check;") || integre=
+	[ "$integre" = ok ] || die "copie de $base.db abîmée (integrity_check) : rien n'est envoyé"
 	n=$("${as_owner[@]}" sqlite3 -bail "$clair" \
 		"SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('$2','$3','$4');") || n=
 	[ "$n" = 3 ] || die "copie de $base.db sans les tables $2, $3 et $4 : rien n'est envoyé"

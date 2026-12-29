@@ -315,6 +315,7 @@ func (m *Manager) inscrire(ctx context.Context, mb Membre, a Accueil, l Lien) (*
 		x.nonce = nonce
 		x.repris = seq
 		x.reprises = append(x.reprises, now)
+		s.salirEntreeLocked()
 		s.plusAttenduLocked(mb.siege, false) // nouvelle identité
 		// Salon v4 : rattrapage depuis la description courante (le titulaire, sans état, y entre
 		// par external commit) ; v3 : depuis ce 0x0A.

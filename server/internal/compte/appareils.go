@@ -114,12 +114,17 @@ func admettreTx(tx *sql.Tx, h [16]byte, a appareilVu, en entree, now time.Time) 
 	var tok [32]byte
 	rand.Read(tok[:])
 	tv := sha256.Sum256(tok[:])
+	var etiq any
+	if en.o.Etiquette != nil {
+		etiq = en.o.Etiquette
+	}
 	var e []byte
 	var fin int64
 	err = tx.QueryRow(`SELECT e, fin_jour FROM demandes_appareil WHERE h=?`, h[:]).Scan(&e, &fin)
 	switch {
 	case err == nil && string(e) == string(a.e[:]):
-		_, err = tx.Exec(`UPDATE demandes_appareil SET t_v=? WHERE h=?`, tv[:], h[:])
+		_, err = tx.Exec(`UPDATE demandes_appareil SET t_v=?, sorte=?, cred_id=?, persistante=?, etiquette=? WHERE h=?`,
+			tv[:], boolInt(en.parRecup), en.cred, boolInt(en.o.Persistante), etiq, h[:])
 		return ErrEnAttente{tok, fin}, err
 	case err == nil && now.Unix() < fin+DemandeOubliJours*jourS:
 		return ErrDemandeEnCours{fin}, nil
@@ -138,10 +143,6 @@ func admettreTx(tx *sql.Tx, h [16]byte, a appareilVu, en entree, now time.Time) 
 		return ErrPauseAppareil{pause}, nil
 	}
 	fin = jourDe(now) + DemandeJours*jourS
-	var etiq any
-	if en.o.Etiquette != nil {
-		etiq = en.o.Etiquette
-	}
 	_, err = tx.Exec(`INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, cred_id, persistante, etiquette, fin_jour, accepte)
 		VALUES(?,?,?,?,?,?,?,?,?,0)`, h[:], a.e[:], a.cle[:], tv[:], boolInt(en.parRecup), en.cred,
 		boolInt(en.o.Persistante), etiq, fin)
