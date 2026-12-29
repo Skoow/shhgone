@@ -10,7 +10,7 @@ const SIGNE = (() => {
 // y, r : la photo ; ondes : les cercles qui partent de la photo (une lettre tapée, le visage reconnu), en points parcourus et force.
 const points = (c, { l, h0, h1, t, p, y, r, ondes }) => {
   const H = h1 - h0, T = Math.min(l * .74, H * .84), cy = h0 + H / 2, q = t % DUREE, front = q / 1.3 * 2.1 - .5;
-  const g = c.createLinearGradient(l * .12, h0, l * .88, h1); g.addColorStop(0, "#0E8CA8"); g.addColorStop(.45, "#1552C0"); g.addColorStop(1, "#5B45C9"); c.fillStyle = g;
+  const g = c.createLinearGradient(l * .12, h0, l * .88, h1); (nuitOn() ? ["#3FC6E0", "#5C92FF", "#A08BFF"] : ["#0E8CA8", "#1552C0", "#5B45C9"]).forEach((x, i) => g.addColorStop([0, .45, 1][i], x)); c.fillStyle = g;
   for (let a = h0 + PAS / 2, j = 0; a < h1; a += PAS, j++) for (let x = (l % PAS) / 2, i = 0; x < l; x += PAS, i++) {
     const u = (x - l / 2) / T + .5, w = (a - cy) / T + .5, dans = u >= 0 && u < 1 && w >= 0 && w < 1, o = (w * 100 | 0) * 100 + (u * 100 | 0), h = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1, bord = Math.sin(Math.PI * Math.min(1, Math.max(0, (a - h0) / H)));
     let f = 0, s = 0; if (p < 1) { const m = front - (u * .62 + w * .38), creux = Math.exp(-m * m * 55); if (dans) f = SIGNE[o] * (t < DUREE ? doux(-.12, .12, m - h * .12) : 1 - .7 * creux) * (.9 + .1 * Math.sin(t * 1.6 - u * 4 - w * 3)) * (1 - p); s = creux * .5 * (1 - p) * bord; }

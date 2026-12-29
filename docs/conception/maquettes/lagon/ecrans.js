@@ -52,7 +52,7 @@ const aTrajet = (k) => typeof TRAJETS !== "undefined" && TRAJETS[k] && PROCHES.g
 const pastilleVrai = (x) => { const p = x.preuve; return `<button class="cbt ${p ? (p.ok ? "ok" : "ko") : ""}" data-a="code">${ic(p ? (p.ok ? "check-circle!" : "shield-warning") : "user-focus")}${p ? (p.ok ? `Identité vérifiée à ${p.h}` : "Identité pas vérifiée") : `Vérifier que c'est ${NOMS[x.qui]}`}</button>`; };
 const preuveAppel = (x, ok) => { const c = x.nom === "appel" && $(".cbt", x.el); if (!c) return; x.preuve = { ok, h: "18:07" }; c.outerHTML = pastilleVrai(x); $(".voixrond>.avs", x.el).outerHTML = avs(x.qui); };
 // La marque d'une photo prise à l'instant, en haut de la photo ouverte en grand.
-const marqueGrand = (b) => { const m = b && $(".trb.pris", b); return m ? `<p class="prisv">${ic("camera")}Prise à l'instant<b>${m.dataset.j === "hier" ? "hier, " : ""}${$("b", m).textContent}</b></p>` : ""; };
+const marqueGrand = (b) => { const m = b && $(".trb.pris", b); return m ? `<p class="prisv">${ic("camera")}Prise à l'instant<b>${m.dataset.j === "hier" ? "hier, " : ""}${m.dataset.h}</b></p>` : ""; };
 
 Object.assign(NOMS, { "zoe_m": "Zoé", Zoelie: "Zoélie", "martin_l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
 Object.assign(TEINTE, { "zoe_m": 40, Zoelie: 290, "martin_l": 230, marie_d: 330, marius: 120, maman: 20 });
@@ -130,6 +130,19 @@ function glisse(x, e0, g, long) {
   });
 }
 const glisseId = (x, e) => { const g = e.target.closest(".idg"); if (g) glisse(x, e, () => g, true); };
+// Un contact : vers la droite, on lui écrit ; vers la gauche, on l'appelle. Le geste ne part que s'il est allé assez loin.
+function glisseContact(x, l, e0) {
+  const k = x.el.offsetWidth / x.el.getBoundingClientRect().width, a = allure(); let g, d = 0;
+  const arrete = suis(e0, (e) => {
+    const dx = (e.clientX - e0.clientX) * k, dy = Math.abs(e.clientY - e0.clientY) * k;
+    if (!g) { if (dy > 9 && dy > Math.abs(dx)) return arrete(); if (Math.abs(dx) < 9) return; clearTimeout(x.appui); g = document.createElement("div"); g.className = "glc"; g.innerHTML = `<i>${ic("chat-circle-dots!")}Écrire</i><i>${ic("phone!")}Appeler</i>`; l.before(g); g.append(l); }
+    a.note(e.timeStamp, dx); d = Math.abs(dx) > 120 ? Math.sign(dx) * (120 + resiste(Math.abs(dx) - 120, 60)) : dx; l.style.translate = `${d}px 0`; g.dataset.sens = d > 0 ? "ecrire" : "appeler"; g.classList.toggle("assez", Math.abs(d) > 84);
+  }, (e) => {
+    if (!g) return; avale(x); const oui = e.type === "pointerup" && Math.abs(d) > 84, q = l.dataset.q; l.style.translate = "";
+    if (oui) return x.va(d > 0 ? "conversation" : "appel", { qui: q });
+    l.animate([{ translate: `${d}px 0` }, { translate: "0 0" }], elan(d, -a.v(e.timeStamp))).onfinish = () => g.isConnected && g.replaceWith(l);
+  });
+}
 function glisseLigne(x, l, e) {
   glisse(x, e, () => {
     if (l.closest(".idg")) return l.closest(".idg");
@@ -156,7 +169,7 @@ Object.assign(ECRANS, {
     ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", "Face ID", "@verrou"), partagee() ? "" : rg("lifebuoy", "Famille", "", "@famille"), rg("user-sound", "Ma voix", voixDefaut, "voix"))}
     ${section("Apparence", inter("sun", "Thème automatique", "themeauto", !themeFixe) + (themeFixe ? inter("moon", "Thème nuit", "themenuit", nuitOn()) : ""), rg("palette", "Couleurs", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"), rg("info", "À propos", "", "@apropos"))}
-    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "essaiappel"), rg("phone-incoming", "Appel, hors de l'app", "", "essaidehors"), rg("lock-simple", "Appel, téléphone verrouillé", "", "essaiverr"), rg("phone-x", "Appel manqué pendant un appel", "", "essaimanque"), rg("video-camera", "Lina allume sa caméra", "", "essaicam"), rg("user-plus", "Recevoir une demande", "", "essaidemande"), rg("warning-circle", "Téléchargement raté", "", "essaidl"), rg("flag", "Signalements en pause", "", "essaipause"), rg("flag", "Blocage de 24 heures", "", "essailimite"), rg("flag", "Blocage de 3 jours", "", "essaiblocage"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("device-mobile", "Lina change de téléphone", "", "essaichange"), rg("key", "Lina utilise sa clé de récupération", "", "essairecup"), rg("user-focus", "Lina me demande si c'est moi", "", "essaivrai"), rg("shield-warning", "Quelqu'un se fait passer pour Lina", "", "essaiqui"), rg("crop", "Awa fait une capture d'écran", "", "essaicapture"), rg("map-pin", "Papa regarde ma position", "", "essairegarde"), rg("lifebuoy", "Page de secours du site", "", "@secours"), `<button role="switch" aria-checked="${essaiRate}" data-a="essaiface">${ic("user-focus")}<span>Visage non reconnu</span><i class="int"></i></button>`, rg("bell", "Première demande de notification", "", "demandenotif"), rg("microphone-slash", "Micro refusé", "", "microrefuse"), rg("arrow-clockwise", "App trop ancienne", "", "@ancienne"), rg("prohibit", "Compte bloqué", "", "@suspendu"), `<button role="switch" aria-checked="${videTout}" data-a="essaivide">${ic("chat-circle-dots")}<span>Écrans vides</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${horsLigne}" data-a="essaihors">${ic("wifi-slash")}<span>Sans réseau</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${maille}" data-a="essaimaille">${ic("broadcast")}<span>Sans réseau, par les téléphones proches</span><i class="int"></i></button>`, rg("monitor", "Photographier un écran", "", "essaiecran"), rg("timer", "Premier lancement guidé", "", "@guide"), rg("eye-slash", "Photo anti-capture", "", "anti"), rg("trash", "Tout effacer, écran verrouillé", "", "@verrouille"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}<div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
+    <div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
   // L'offre : une seule, au mois. Une fois active, la même page dit jusqu'à quand et comment arrêter.
   confort: () => page("Confort", `<div class="offre"><span class="ofh">${LOGO}${confortOn ? "<em>Actif</em>" : ""}</span><strong>3,50 €<small>par mois</small></strong><span class="ofd">${confortOn ? "<span>Prochain paiement</span><b>25 janvier</b>" : "<span>Tu arrêtes quand tu veux</span>"}</span></div>${confortOn ? `<div class="perso">${perso()}</div>` : `<div class="achat">${gros("Prendre Confort", "confortoui")}</div>`}${gr(...CONFORT.slice(0, confortOn ? -1 : 9).map(([i, t]) => `<div>${ic(i)}<span>${t}</span></div>`))}<p class="sousgr">Parler, appeler et se protéger reste gratuit.</p>${confortOn ? `<div class="achat fin">${gros("Arrêter", "confortstop", "vide2")}</div>` : ""}`),
   apropos: () => page("À propos", gr(`<div>${ic("device-mobile")}<span>Version</span><small>1.0</small></div>`) + gr(rg("info", "Conditions", "", "conditions"), rg("eye-slash", "Ce que nous voyons", "", "voyons"), rg("export", "Code ouvert", "", "codeouvert"), rg("file", "Licences", "", "licences"), rg("chat-text", "Nous écrire", "contact@shhgone.com", "rienmail"))),
@@ -270,8 +283,13 @@ App.prototype.guette = function (i) {
   if (!h) return a?.remove(); if (a?.dataset.h === h) return; const n = document.createElement("div"); n.className = "guide verre " + (q ? "noms" : ""); n.dataset.h = h; n.innerHTML = h; if (a) { n.style.animation = "none"; a.replaceWith(n); } else $(".pose", this.el).prepend(n);
 };
 let tard = false;
-const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
+const lecteur = (s) => `<i class="lecv"><span>${ic("play!")}</span><em>0:${String(s).padStart(2, "0")}</em></i>`;
+const laPhoto = (x) => (x.photo ? vuePhoto(x.photo) : scene) + (x.film ? lecteur(x.film) : "");
 // La marque ne vient que de l'aperçu d'une photo prise à l'instant, encore à l'écran : aucun autre chemin ne la donne.
+// Tenir le bouton filme : le temps s'écrit à la place du mot ; lâcher arrête. En dessous d'une seconde, c'est une photo.
+const filme = (x, v) => { x.film = 0; let t0, h, att; const b = $(".prise", v), mot = $(".mot", v), nom = mot.innerHTML; b.oncontextmenu = () => false;
+  b.onpointerdown = () => { att = setTimeout(() => { t0 = Date.now(); v.classList.add("filme"); const tic = () => { const s = Math.floor((Date.now() - t0) / 1000); mot.innerHTML = `<b class="chronof" role="timer"><i></i>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</b>`; }; tic(); h = setInterval(tic, 200); }, 350); };
+  b.onpointerup = b.onpointercancel = b.onpointerleave = () => { clearTimeout(att); clearInterval(h); if (!t0) return; x.film = Math.round((Date.now() - t0) / 1000); t0 = 0; v.classList.remove("filme"); mot.innerHTML = nom; }; };
 const marque = (x) => { const h = $(".choisie.instant", x.el) && x.prise; x.prise = null; return h && h !== "doute" ? MARQUE(h) : ""; };
 const ACT = {
   mention(x, b) { const i = $(".champ textarea", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
@@ -366,8 +384,8 @@ const ACT = {
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
   bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
   // fichiers
-  image(x) { x.photo = ""; x.prise = null; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
-  photoune(x) { const h = marque(x); x.ferme(); x.ajoute(UNIQUE + h, h && "pris"); },
+  image(x) { x.photo = ""; x.prise = null; x.film = 0; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+  photoune(x) { const h = marque(x); x.ferme(); x.ajoute((x.film ? unique(1) : UNIQUE) + h, h && "pris"); x.film = 0; },
   // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : le vocal est effacé chez les deux.
   ecouteune(x, b) {
     const m = b.closest(".b"), D = 8, t0 = performance.now(); if (x.joue) x.ecoute(x.joue); b.remove(); m.classList.add("msgouv");
@@ -375,17 +393,17 @@ const ACT = {
     const tic = (t) => { if (!m.isConnected) return; const p = Math.max(0, t - t0) / 1000 / D; if (p >= 1 || x.joue || !v.isConnected) return vueUne(m); v.style.setProperty("--av", p); h.textContent = "0:0" + Math.ceil(D * (1 - p)); requestAnimationFrame(tic); }; requestAnimationFrame(tic);
   },
   // Le viseur : un toucher prend la photo, un appui long filme. Pas de galerie ici : une photo déjà faite passe par « + », « Photos », et n'a jamais la marque.
-  photo(x) { if (horsPortee(x, "photo")) return; x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue ${x.ecran ? "ecranv" : ""}" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p class="nonenr">Pas enregistrée sur ton téléphone. Perdue si tu fermes.</p><p>Maintiens pour filmer</p><div><span></span><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
-  fermeviseur(x) { x.sort($(".prisevue", x.el), { opacity: 0 }, T1); x.ecran = false; }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
-  declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
+  photo(x) { if (horsPortee(x, "photo")) return; x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue ${x.ecran ? "ecranv" : ""}" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p class="mot"><span>Maintiens pour filmer</span><span class="nonenr" role="status">Pas enregistrée, perdue si tu fermes</span></p><div><span></span><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); filme(x, $(".prisevue", x.el)); },
+  fermeviseur(x) { x.film = 0; x.sort($(".prisevue", x.el), { opacity: 0 }, T1); x.ecran = false; }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
+  declenche(x) { const v = $(".prisevue", x.el); if (!x.film) v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
   // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
   prise(x) { x.photo = ""; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false;
-    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="Photo prise à l'instant"></div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant<b>${x.prise}</b></p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="${x.film ? "Vidéo" : "Photo"} prise à l'instant">${x.film ? lecteur(x.film) : ""}</div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant</p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
   // Le téléphone écrit le vocal : on le lit quand on ne peut pas l'écouter. Rien ne sort du téléphone.
-  transcrit(x, b) { const p = b.closest(".peau"), t = $(".transc", p); b = $(".lire", p); grandit(p, () => { if (t) t.remove(); else $(".voc", p).insertAdjacentHTML("afterend", `<p class="transc" data-a="transcrit">On se retrouve devant la gare à 19 h, j'ai les billets.<small>Écrit par ton téléphone</small></p>`); b.setAttribute("aria-expanded", !t); }); },
+  transcrit(x, b) { const p = b.closest(".peau"), t = $(".transc", p); b = $(".lire", p); grandit(p, () => { if (t) t.remove(); else $(".voc", p).insertAdjacentHTML("afterend", `<p class="transc" data-a="transcrit">On se retrouve devant la gare à 19 h, j'ai les billets.</p>`); b.setAttribute("aria-expanded", !t); }); },
   // Qui a réagi : tout, ou un seul émoji. Un canal cache ses lecteurs : on n'y voit que les nombres.
   quireac(x, m, e = "") { if (x.nom !== "conversation") return; if (GROUPES[x.qui].canal && !GROUPES[x.qui].a.includes("moi")) return x.dit("Dans un canal, personne ne voit qui réagit"); const rs = JSON.parse(m.dataset.rs), n = rs.reduce((s, z) => s + z[1].length, 0); x.qreac = m;
     x.feuille(`<h2>Réactions</h2><div class="filtrer" role="radiogroup"><button role="radio" aria-checked="${!e}" data-a="filtrereac" data-e="">Toutes <b>${n}</b></button>${rs.map(([k, q]) => `<button role="radio" aria-checked="${k === e}" data-a="filtrereac" data-e="${k}">${emo(k)}<b>${q.length}</b></button>`).join("")}</div><div class="quir">${ACT.lignesreac(rs, e)}</div>`); },
@@ -422,7 +440,7 @@ const ACT = {
   idhors(x, b) {
     if (b.dataset.i === "0" && !IDS[0].hl) return x.feuille(`<h2>Ne pas déranger</h2><p class="aide">Tes messages arrivent sans bruit ni notification. Les alertes graves passent toujours : appel à l'aide, Famille, sécurité du compte.</p>${["1 heure", "8 heures", "Jusqu'à ce que je l'arrête"].map((t) => `<button class="ligne" data-a="idcalme" data-t="${t}"><span>${t}</span></button>`).join("")}`);
     const i = +b.dataset.i, d = IDS[i], g = b.closest(".idg"); d.hl = !d.hl; $(".idr", g).classList.toggle("hl", d.hl && !!i); b.innerHTML = idacte(i); $(".mode", g).outerHTML = idmode(i); idouvre(g, false); if (d.hl) x.dit("Les messages t'attendent 7 jours, puis sont perdus"); },
-  prisinfo(x, b) { const q = b.dataset.q; x.feuille(`<h2>Prise à l'instant</h2><p class="aide">${q === "moi" ? "Tu as" : NOMS[q] + " a"} pris cette photo avec l'appareil photo de Shhgone, ${b.dataset.j} à ${$("b", b).textContent}. Elle ne vient pas de la galerie et n'a pas été retouchée. La marque est affichée par l'app, hors de l'image : une image ne peut pas l'imiter. Elle dit « prise avec l'appareil, à cette heure », pas « la scène est vraie ».</p>`); },
+  prisinfo(x, b) { const q = b.dataset.q; x.feuille(`<h2>Prise à l'instant</h2><p class="aide">${q === "moi" ? "Tu as" : NOMS[q] + " a"} pris cette photo avec l'appareil photo de Shhgone, ${b.dataset.j} à ${b.dataset.h}. Elle ne vient pas de la galerie et n'a pas été retouchée. La marque est affichée par l'app, hors de l'image : une image ne peut pas l'imiter. Elle dit « prise avec l'appareil, à cette heure », pas « la scène est vraie ».</p>`); },
   idcalme(x, b) { IDS[0].hl = b.dataset.t; ACT.identites(x); },
   idjette(x, b) { x.sur("Supprimer cette identité ?", "Ses discussions et son nom de compte sont effacés, chez toi et sur le serveur.", "Supprimer", "idjetteoui", "identites"); x.jette = +b.dataset.i; },
   idjetteoui(x) { IDS.splice(x.jette, 1); idc = 0; x.ferme(); relit(x, true); x.dit("Identité supprimée"); },
@@ -441,7 +459,7 @@ const ACT = {
     if (!v.classList.contains("salle")) { v.classList.add("salle"); v.insertAdjacentHTML("beforeend", `<div class="cazes">${caze(x.qui)}</div>`); }
     $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`;
     x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c && !injoignable(k)) { c.classList.remove("sonne"); $("small", c).textContent = ""; son("Arrivée", true); } }, 2600); },
-  envoiephoto(x) { if (x.long) { x.long = false; return; } const h = marque(x); x.ferme(); x.ajoute(laPhoto(x) + h, h ? "photo pris" : "photo"); },
+  envoiephoto(x) { if (x.long) { x.long = false; return; } const h = marque(x); x.ferme(); x.ajoute(laPhoto(x) + h, h ? "photo pris" : "photo"); x.film = 0; },
   envoiedoc(x) { x.feuille(`<h2>Envoyer un document</h2><div class="choixdoc">${docu("Programme.pdf", "820 Ko")}</div><div class="envois"><button data-a="docpart" data-une="1" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "docpart")}</div>`); },
   docpart(x, b) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko", "", b.dataset.une)); },
   // Le pourcentage est dans le rond, à la place de l'icône ; à la fin, le rond montre le résultat.
@@ -471,7 +489,7 @@ const ACT = {
   essaiappel(x) { x.verr = false; x.va("entrant"); },
   essaidehors(x) { x.verr = false; x.va("dehors"); setTimeout(() => x.nom === "dehors" && popAppel(x), 700); },
   essaiverr(x) { x.verr = true; x.va("entrant"); },
-  essaicam(x) { x.va("appel", { qui: "lina" }); setTimeout(() => x.nom === "appel" && x.sacamera(true), 1500); },
+  essaicam(x) { x.va("appel", { qui: "lina" }); setTimeout(() => x.nom === "appel" && x.sacamera(), 1500); },
   essaidemande(x) { x.va("discussions"); setTimeout(() => arriveDemande(x, ["leo_v", "Léo", "Salut, c'est Léo du bureau"]), 900); },
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
   favori(x, b) { const k = x.qui; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus : retires-en un d'abord`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
@@ -609,7 +627,7 @@ const SAISIE = {
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
-function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p>${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }
+function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p class="finv">${ic("hourglass-medium!")}${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }
 // La photo grandit depuis sa place dans la bulle, et y retourne : même image, recadrée comme dans la bulle au départ.
 function depuis(x, m, de) {
   if (fige()) return; m.style.animation = "none"; const a = x.boite(de), b = x.boite(m); if (!b.h || !a.w) return;

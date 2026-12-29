@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-211.
+Numéros : D42-123 à D42-212.
 
 ## 1. Aspect
 
@@ -1202,3 +1202,13 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     ses appareils. Pas de mode administrateur dans l'app : le code serait dans le téléphone de tout le monde. **À confirmer.**
   - **Lien pour un fichier** (proposé) : à retirer avec l'arrivée des apps. N'importe qui peut l'utiliser pour héberger n'importe quoi à notre nom, et
     l'app envoie déjà les fichiers. **À confirmer.**
+- **D42-212, téléphone banni revendu, contacts, appels, encoche, site** (demandes du propriétaire, 29 décembre 2026) :
+  - **Téléphone banni** : il le reste, même revendu ou prêté. Pas de numéro de levée.
+  - **Contacts** : toucher une personne, ou la glisser vers la droite, ouvre la discussion ; la glisser vers la gauche l'appelle. Sa fiche s'ouvre
+    depuis la discussion.
+  - **Appels** : un nombre rouge sur l'onglet, les appels manqués et les répondeurs pas encore vus.
+  - **Appel** : trois lignes suivent la voix autour de la photo ; quand ça sonne, des anneaux en partent et sa lettre s'agite. Le bouclier est
+    découpé dans la photo, partout. Raccrocher a le rouge de Refuser.
+  - **Encoche** : une seule mesure, donnée par le téléphone, place le haut de tous les écrans (aucune, petite, grande, île).
+  - **Filmer** : les secondes s'affichent ; la vidéo a son bouton de lecture. « Prise à l'instant » ne répète plus l'heure.
+  - **Site** : `docs/conception/maquettes/service/q-page/`, vraie barre de menu, vrai pied de page, jour et nuit. « Télécharger » suppose l'app sortie.

@@ -197,8 +197,8 @@ Apple et Google apprennent qu'un téléphone est marqué par notre équipe, et l
   exiger `LICENSED` fermerait ce trou, à décider à l'entrée dans la bêta.
 - *Moyenne.* Un téléphone au système modifié peut tromper l'app officielle et lui donner le jeton d'un autre.
 - *Moyenne.* Le téléphone prêté sur lequel un banni ouvre son compte est marqué aussi : depuis D42-211, son propriétaire ne peut plus s'en servir.
-- *Élevée depuis D42-211, manque.* Téléphone revendu ou prêté : son nouveau propriétaire n'a pas de numéro de levée. Proposé : une action du panneau qui
-  crée un numéro pour un seul téléphone (la table `bans_leves` suffit).
+- Téléphone revendu ou prêté : il reste banni, sans numéro de levée (décision du propriétaire, 29 décembre 2026, D42-212). Une erreur se corrige
+  par la contestation du compte banni, qui lève aussi la marque du téléphone.
 - *Faible.* Google : la marque met jusqu'à 30 s à se voir, dure 3 ans après le dernier accès, et environ 0,05 % des téléphones se confondent. Apple ne dit
   ni la durée de la marque ni celle d'un jeton.
 

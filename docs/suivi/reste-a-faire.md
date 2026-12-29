@@ -212,11 +212,10 @@ Essais sur de vrais téléphones
 - Appels (DEC D42-209, D42-210), avec les apps : couche qui chiffre chaque trame (SFrame, une clé par piste), TLS du relais, retard mesuré sur
   de vrais réseaux.
 - Bannir le téléphone (DEC D42-208) : serveur fait, éteint (`2026-12-25-attestation-design.md` §7.1). Reste : clé DeviceCheck d'Apple, bêta du
-  rappel d'appareil de Google, sortie réseau vers ces trois adresses seulement, écran de l'app, numéro de levée pour un téléphone revendu.
+  rappel d'appareil de Google, sortie réseau vers ces trois adresses seulement, écran de l'app.
 - Panneau (DEC D42-210, D42-211, maquette `docs/conception/maquettes/admin/`) : à relire par le propriétaire, puis à coder : comptes robots, interrupteurs
   du serveur, historique de 5 ans, paquets Debian dans la recherche de failles, avis des magasins. À confirmer : installer une version depuis le panneau,
   panneau sur téléphone par VPN et passkey, retrait du lien de fichier.
-- Téléphone banni (attestation §7.1, D42-211) : numéro de levée pour un téléphone revendu ou prêté, **avant** d'allumer le réglage.
 - Moteur des apps (D42-211) : capture de la discussion et écran filmé ; aujourd'hui, seuls les contenus protégés le disent.
 - Signalement (DEC D42-208) : attestation « on s'est parlé », jetons anonymes « signalement », compteurs, limite, contestation avec preuves et
   carte « Comptes limités » du panneau d'administration (maquette `docs/conception/maquettes/admin/`) ; d'abord trouver

@@ -16,7 +16,7 @@ SAISIE.discus = (x, i) => {
   const trouves = (titre, l) => l.length ? `<h3 class="titreg">${titre}</h3>${l.map(([k, n, t, h, j]) => `<button class="li" data-a="vamessage" data-k="${k}" data-j="${j}">${avs(k)}<span class="m"><b>${n}</b><span><span>${t}</span></span></span><span class="f">${h}</span></button>`).join("")}` : "";
   const marque = (l) => l.map(([k, n, t, ...z]) => [k, n, surligne(t, q), ...z]);
   i.closest(".nappe").classList.toggle("trouve", !!q); $(".liste", x.el).innerHTML = l.map((l) => rangee(l, x)).join("");
-  $(".resul", x.el).innerHTML = jours.map(([d, l]) => trouves(d, l)).join("") + (gens.length ? `<h3 class="titreg">Contacts</h3>${gens.map((k) => `<button class="li" data-a="fichede" data-q="${k}">${avs(k)}<span class="m"><b>${NOMS[k]}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}` : "") + trouves("Fichiers", marque(m.filter((o) => o[5]))) + trouves("Messages", marque(m.filter((o) => !o[5]))) || (q && !l.length ? `<p class="vide">Rien trouvé sur ce téléphone</p>` : "");
+  $(".resul", x.el).innerHTML = jours.map(([d, l]) => trouves(d, l)).join("") + (gens.length ? `<h3 class="titreg">Contacts</h3>${gens.map((k) => `<button class="li" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${NOMS[k]}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}` : "") + trouves("Fichiers", marque(m.filter((o) => o[5]))) + trouves("Messages", marque(m.filter((o) => !o[5]))) || (q && !l.length ? `<p class="vide">Rien trouvé sur ce téléphone</p>` : "");
 };
 const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle,.vuune", b);
@@ -70,7 +70,7 @@ Object.assign(ACT, {
   signalfait(x) {
     const motif = $(".motif[aria-checked=true]", x.el).textContent, k = x.vise, bloque = $("[data-id=aussi]", x.el).getAttribute("aria-checked") === "true"; SIGNALES.add(k); x.ferme();
     if (bloque) { BLOQUES.unshift([k, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); if (!GROUPES[x.qui]) { partis.add(k); x.va("discussions", { retour: 1 }); } }
-    setTimeout(() => x.feuille(`<h2>Signalement envoyé</h2><p class="aide">Merci. Nous le lisons, et nous pouvons bloquer ce compte.</p><div class="recours">${ic("warning-circle")}<span>Si c'est grave, porte plainte aussi, à la police ou à la gendarmerie. Notre blocage ne remplace pas une plainte.<a href="tel:17">En danger : appelle le 17</a>${/enfant/.test(motif) ? `<a href="tel:119">Pour un enfant : le 119</a>` : ""}</span></div>${gros("J'ai compris", "ferme")}`), 450);
+    setTimeout(() => x.feuille(`<h2>Signalement envoyé</h2><p class="aide">Merci. Une personne de notre équipe examinera ta demande.</p><div class="recours">${ic("warning-circle")}<span>Si c'est grave, porte plainte aussi, à la police ou à la gendarmerie. Notre blocage ne remplace pas une plainte.<b>En danger : appelle le 17</b>${/enfant/.test(motif) ? `<b>Pour un enfant : le 119</b>` : ""}</span></div>${gros("J'ai compris", "ferme")}`), 450);
   },
   // « C'est bien toi ? » : seulement pour une personne en vert. Son visage ou son empreinte, jamais le code du téléphone.
   vrai(x) {

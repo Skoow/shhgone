@@ -166,7 +166,7 @@ const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 6
 const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Hors ligne"], _: 0 };
 const presence = (k) => { const p = PERDU.has(k) ? [3, "À revérifier"] : GROUPES[k] ? [2, GROUPES[k].fin ? `<span>Encore ${reste(GROUPES[k])}</span>` : `<span>${GROUPES[k].m.length} membres</span>`] : PRESENCE[k]; return p && (enLigne || p[0] > 1) ? `<small class="${["", "la", "", "arec"][p[0]]}">${p[1]}</small>` : ""; };
 // Photo prise avec l'appareil de l'app : la marque et l'heure de prise vivent sous l'image, jamais dessus.
-const MARQUE = (h, q = "moi", j = "aujourd'hui") => `<button class="trb pris" data-a="prisinfo" data-q="${q}" data-j="${j}">${ic("camera")}<i>Prise à l'instant</i><b>${h}</b></button>`;
+const MARQUE = (h, q = "moi", j = "aujourd'hui") => `<button class="trb pris" data-a="prisinfo" data-q="${q}" data-j="${j}" data-h="${h}">${ic("camera")}<i>Prise à l'instant</i></button>`;
 const jour = (t) => `<span class="jour">${t}</span>`;
 const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, g)}<button class="lire" data-a="transcrit" aria-expanded="false" aria-label="Lire le vocal en texte"><i>Voix</i><i>Texte</i></button></div>`;
 // Message reçu dans une autre langue : l'original, et un bouton qui le remplace par sa traduction.
@@ -187,8 +187,8 @@ const muetEn = (k) => GROUPES[k]?.canal && !GROUPES[k].a.includes("moi");
 // Favoris : 5 au plus, sur une ligne en haut des contacts, dans l'ordre où on les a choisis ; rien si aucun.
 const FAVORIS_MAX = 6;
 const FAVORIS = new Set(["lina", "max", "sarah"]);
-const favoris = () => { const l = [...FAVORIS].filter((k) => !partis.has(k) && !caches.has(k)); return l.length ? `<section class="favoris" aria-label="Favoris"><h3 class="titreg">Favoris</h3><div>${l.map((k) => `<button data-a="fichede" data-q="${k}">${av(k)}<span>${NOMS[k]}</span></button>`).join("")}</div></section>` : ""; };
-const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && !caches.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li" data-a="fichede" data-q="${k}">${avs(k)}<span class="m"><b>${nomc(k, n)}${pastille(k)}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
+const favoris = () => { const l = [...FAVORIS].filter((k) => !partis.has(k) && !caches.has(k)); return l.length ? `<section class="favoris" aria-label="Favoris"><h3 class="titreg">Favoris</h3><div>${l.map((k) => `<button data-va="conversation" data-q="${k}">${av(k)}<span>${NOMS[k]}</span></button>`).join("")}</div></section>` : ""; };
+const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && !caches.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li ct" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${nomc(k, n)}${pastille(k)}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
 const sobre = (t) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9._]/g, "");
 const ECRANS = {
   discussions: (x) => `<div class="ecran"><div class="tete"><h1>Discussions</h1><button class="demvis demx" data-a="demandes" aria-label="Demandes" ${demandes.length ? "" : "hidden"}>${pileDem()}<b class="nbdem">${demandes.length}</b></button></div><div class="nappe"><label class="cherche">${ic("magnifying-glass")}<input data-s="discus" enterkeyhint="search" placeholder="Rechercher" aria-label="Rechercher un contact, un message, un fichier ou un jour" autocomplete="off"></label>${horsReseau()}${voitTrajet()}<div class="filtres" role="tablist">${FILTRES.map((f, i) => `<button role="tab" aria-selected="${i === filtre}" data-a="filtre" data-i="${i}">${f}</button>`).join("")}<button class="notesb" data-a="mesnotes" aria-label="Notes pour moi">${ic("note-pencil")}</button></div>
@@ -241,7 +241,7 @@ class App {
     const lache = () => { const g = this.geste; if (!g) return; clearTimeout(g.t); const c = $(".cazes", this.el); this.geste = null; if (!c) return; c.classList.remove("porte");
       if (g.porte && g.lx !== undefined) { this.glisseZ = Date.now(); const r = c.getBoundingClientRect(), fx = (g.lx - r.left) / r.width, fy = (g.ly - r.top) / r.height, d = [["d", 1 - fx], ["g", fx], ["h", fy], ["b", 1 - fy]].sort((a, b) => a[1] - b[1])[0][0]; c.dataset.bord = d; } c.style.removeProperty("--dx"); c.style.removeProperty("--dy"); };
     this.el.addEventListener("pointerup", lache); this.el.addEventListener("pointercancel", lache);
-    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); if (e.target.closest(".reacs")) { const m = e.target.closest(".b"); this.appui = setTimeout(() => { this.long = true; ACT.quireac(this, m); }, 420); } if (e.target.closest(".trb.lg")) this.appui = setTimeout(() => { this.long = true; ACT.langues(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]") && !horsPortee(this, "vocal")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const pr = e.target.closest(".idg.pr"); if (pr) glisse(this, e, () => pr, true); const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
+    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); if (e.target.closest(".reacs")) { const m = e.target.closest(".b"); this.appui = setTimeout(() => { this.long = true; ACT.quireac(this, m); }, 420); } if (e.target.closest(".trb.lg")) this.appui = setTimeout(() => { this.long = true; ACT.langues(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]") && !horsPortee(this, "vocal")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const pr = e.target.closest(".idg.pr"); if (pr) glisse(this, e, () => pr, true); const ct = e.target.closest(".li.ct"); if (ct) glisseContact(this, ct, e); const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
     this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button")) this.reagit(b, "coeur"); });
     for (const n of ["pointerup", "pointermove", "pointercancel"]) this.el.addEventListener(n, (e) => { if (n !== "pointermove" || Math.abs(e.movementY) > 3) clearTimeout(this.appui); });
     this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else if (e.target.dataset.s) SAISIE[e.target.dataset.s](this, e.target); else if (!e.target.closest(".feuille")) { this.bouton(); this.guette(e.target); } });
@@ -277,7 +277,7 @@ class App {
   }
   dessine(nom) {
     const ONGLETS = onglets(), k = ONGLETS.findIndex((o) => o[0] === nom), ac = ACTION[nom];
-    return ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (k >= 0 ? `<nav class="onglets verre" style="--n:${ONGLETS.length}"><i class="goutte"></i>${ONGLETS.map((o, i) => `<button data-va="${o[0]}" ${i === k ? 'aria-current="page"' : ""} ${o[0] === "reglages" ? `aria-label="${o[2]}${ailleurs() ? `, ${ailleurs()} messages non lus sur tes autres identités` : ""}"` : ""}>${o[0] === "reglages" ? idav(idc, 0, ailleurs()) : ic(i === k && ICONES[o[1] + "!"] ? o[1] + "!" : o[1]) + o[2]}</button>`).join("")}</nav>` : "");
+    return ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (k >= 0 ? `<nav class="onglets verre" style="--n:${ONGLETS.length}"><i class="goutte"></i>${ONGLETS.map((o, i) => `<button data-va="${o[0]}" ${i === k ? 'aria-current="page"' : ""} ${o[0] === "reglages" ? `aria-label="${o[2]}${ailleurs() ? `, ${ailleurs()} messages non lus sur tes autres identités` : ""}"` : ""}>${o[0] === "appels" && k !== i && !videTout && !apercus.has("appels") ? `<b class="nb" aria-label="1 appel manqué">1</b>` : ""}${o[0] === "reglages" ? idav(idc, 0, ailleurs()) : ic(i === k && ICONES[o[1] + "!"] ? o[1] + "!" : o[1]) + o[2]}</button>`).join("")}</nav>` : "");
   }
   // L'écran d'avant, montré sous le doigt pendant un retour depuis le bord : une image, rien n'y est vivant.
   dessous(nom) {
@@ -314,7 +314,7 @@ class App {
     if (Date.now() < this.sourd) return;
     if (this.glissee) { this.glissee = false; return; }
     if (this.long) { this.long = false; return; }
-    const vue = e.target.closest(".b.photo .vue"); if (vue) return this.gardee = vue.parentNode, vision(this, `<img src="${vue.src}" alt="${vue.alt}">${marqueGrand(vue.closest(".b"))}${vue.closest(".moi") ? "" : `<button class="rond verre droite" data-a="enregistre" aria-label="Enregistrer la photo">${ic("download-simple")}</button>`}`, null, "", vue);
+    const vue = e.target.closest(".b.photo .vue"); if (vue) return this.gardee = vue.parentNode, vision(this, `<img src="${vue.src}" alt="${vue.alt}">${$(".lecv", vue.parentNode) ? `<div class="film"><i></i></div>` : ""}${marqueGrand(vue.closest(".b"))}${vue.closest(".moi") ? "" : `<button class="rond verre droite" data-a="enregistre" aria-label="Enregistrer la photo">${ic("download-simple")}</button>`}`, null, "", vue);
     const z = e.target.closest(".films .caze:not(.moivu)"); if (z) return Date.now() - this.glisseZ < 400 || ACT.zoomcaze(this, z);
     const jl = e.target.closest(".jl"), og = e.target.closest(".idg.ouverte"); const bc = e.target.closest(".feuille .bcl"); if (!e.target.closest(".jl,.mode,.bcl")) this.finbulle?.(); if (bc) return ACT.infobulle(this, bc);
     if (jl && !jl.closest(".ctete")) return ACT.infobulle(this, jl); if (og && !e.target.closest(".ida")) return idouvre(og, false);
@@ -325,7 +325,6 @@ class App {
     const a = b.dataset.a; if (!a) return;
     ({
       nouveau: () => this.feuille(`<h2>Nouveau</h2><div class="neufs">${[["nvdisc", "Discussion", "À deux"], ["nvgroupe", "Groupe", "Tous écrivent"], ["nvcanal", "Canal", "Toi seul écris"]].map(([a, n, t]) => `<button data-a="${a}">${enPoints(a)}<b>${n}</b><small>${t}</small></button>`).join("")}</div>`),
-      fichede: () => { this.qui = b.dataset.q; this.lafiche(); },
       fiche: () => this.lafiche(),
       infoduree: () => this.feuille(`<h2>Effacer mes messages</h2><dl><dt>Après lecture</dt><dd>Le contour de l'heure montre le temps qui reste. À zéro, il disparaît sur les deux téléphones.</dd><dt>Pas ouvert</dt><dd>Effacé au bout de 7 jours.</dd><dt>Pâle, avec un sablier</dt><dd>Son téléphone est éteint : il l'effacera dès son retour.</dd></dl>`),
       themes: () => this.feuille(`<h2>Thème de cette discussion</h2><div class="vignettes rang" role="radiogroup" aria-label="Thème de cette discussion"><button role="radio" aria-checked="${!this.themes[this.qui]}" data-a="themec" data-t="">${vignette(themeApp)}Celui de l'app</button>${vignettes(this.themes[this.qui], "themec")}</div><button class="ligne" data-a="nouveautheme" data-conv="1"><span>Créer un thème</span><small>${ic("caret-right")}</small></button>${COMPTE[this.qui] && !THEMES[this.themes[this.qui]]?.photo ? `<button class="ligne" role="switch" aria-checked="${!!this.deux}" data-a="deux"><span>Le même chez ${NOMS[this.qui]}</span><i class="int"></i></button>` : ""}`),
@@ -478,12 +477,12 @@ class App {
     f.insertAdjacentHTML("beforeend", bulle(1, corps, "18:07", { e: horsLigne && this.qui !== "notes" ? "attente" : "envoye", c }));
     f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const nb = f.lastElementChild; nb.dataset.neuf = 1; remonte(this.qui); nb.classList.add("part"); if (horsLigne && this.qui !== "notes") this.attend(nb, this.qui); else this.livre(nb, this.qui);
   }
-  montre(b) { b.scrollIntoView({ block: "center", behavior: "smooth" }); b.animate([{ scale: 1 }, { scale: 1.04 }, { scale: 1 }], { duration: 500, delay: 250 }); }
+  montre(b) { b.scrollIntoView({ block: "center", behavior: "smooth" }); $(".peau", b).animate([{ outlineColor: "transparent" }, { outlineColor: "var(--epingle)", offset: .2 }, { outlineColor: "var(--epingle)", offset: .6 }, { outlineColor: "transparent" }], { duration: 1500, delay: 200 }); }
   // Masquer garde la marque sur la bulle, retirer l'enlève. Mon épingle : pour nous deux ; la sienne : de mon côté, et la fiche la garde dans Épinglés.
   rangePin(ote, jet) { const b = this.pin(), p = $(".barrepin", this.el), moi = b.matches(".mienne"), avant = b.className;
     if (!ote) b.classList.add("pmasq"); else if (!moi) b.classList.add("pote"); else b.classList.remove("mienne", ...(b.matches(".parautre") ? [] : ["epingle"]));
     p.animate({ transform: ote ? "translateX(110%)" : "translateY(-52px)", opacity: 0 }, { ...jet, fill: "forwards" }).onfinish = () => this.barrePin();
-    this.defais = () => { b.className = avant; this.barrePin(); return true; }; const qui = GROUPES[this.qui] ? "tous" : "vous deux"; this.dit(`${ote ? "Retiré" : "Masqué"} pour ${moi ? qui : "toi"}`, true, 0, "push-pin"); }
+    this.defais = () => { b.className = avant; this.barrePin(); return true; }; if (ote && moi) this.dit(`Retiré pour ${GROUPES[this.qui] ? "tous" : "vous deux"}`, true, 0, "push-pin"); }
   // Sans réseau : le message reste dans la discussion, son état dans la bulle. Il se relance seul 5 fois au plus, toutes les 30 s (6 s ici, pour
   // l'essai), puis attend ; la toucher le relance. Au retour du réseau, tout part sans attendre.
   attend(nb, qui, n = 0) { if (nb.matches(".efface")) return void this.retard.delete(nb); this.retard.set(nb, qui); $(".relance", nb)?.remove(); const fini = n >= ESSAIS; nb.classList.toggle("arret", fini);
@@ -564,11 +563,15 @@ class App {
   }
   anneau() {
     const cv = $(".voixrond canvas", this.el); cv.width = cv.height = 640;
-    // Une seule valeur p fait vivre la photo, les halos et le bouton : tout bouge ensemble. En appel p suit la voix ; quand ça sonne, elle bat.
-    const c = cv.getContext("2d"), av = $(".voixrond .av", this.el), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; let p = 0; const t0 = performance.now();
+    // En appel, trois lignes ondulent autour de la photo avec la voix. Quand ça sonne, un anneau part de la photo à chaque battement et sa lettre s'agite un peu.
+    const c = cv.getContext("2d"), av = $(".voixrond .av", this.el), bloc = av.closest(".avs") || av, lettre = $("b,.ic", av), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; let p = 0; const t0 = performance.now(), T = 1500;
     const tic = (t) => {
-      const sonne = this.nom === "entrant" || !(this.debut || this.enr), z = ((t - t0) % 1800) / 1800, but = calme ? .3 : sonne ? (z < .22 ? doux(0, .22, z) : 1 - doux(.22, .95, z)) : voix(t); p += (but - p) * (sonne ? 1 : .09);
-      if (cv.offsetWidth) { const r = av.offsetWidth / cv.offsetWidth * 320; c.clearRect(0, 0, 640, 640); [[1.07 + .06 * p, 3 + 5 * p, .2 + .6 * p], [1.2 + .2 * p, 2, .28 * p]].forEach(([k, l, a]) => { c.beginPath(); c.arc(320, 320, Math.min(316, r * k), 0, 7); c.lineWidth = l; c.strokeStyle = `rgba(255,255,255,${a})`; c.stroke(); }); av.style.transform = `scale(${1 + p * .025})`; this.el.style.setProperty("--p", p.toFixed(3)); }
+      const sonne = this.nom === "entrant" || !(this.debut || this.enr), ms = t - t0, z = (ms % T) / T, but = calme ? .3 : sonne ? Math.exp(-z * 5) * Math.min(1, z * 14) : voix(t); p += (but - p) * (sonne ? 1 : .11);
+      if (cv.offsetWidth) {
+        const r = av.offsetWidth / cv.offsetWidth * 320; c.clearRect(0, 0, 640, 640); c.lineJoin = "round";
+        if (sonne) for (let i = 0; i < 3; i++) { const n = calme ? i : ms / T - i, f = calme ? (i + 1) / 4 : (n - Math.floor(n / 3) * 3) / 3; if (n < 0) continue; const e = 1 - (1 - f) ** 2.2; c.beginPath(); c.arc(320, 320, r + (314 - r) * e, 0, 7); c.lineWidth = 7 - 6 * e; c.strokeStyle = `rgba(255,255,255,${.75 * (1 - f) ** 1.5})`; c.stroke(); c.fillStyle = `rgba(255,255,255,${.07 * (1 - f)})`; c.fill(); }
+        else { const s = t / 1000, l = Math.min(1, p * 1.25), creux = 314 - r * 1.05; [[.62, 1.5, 2, .3, 5], [.8, -1.1, 2, .5, 7], [1, .9, 4, .95, 6]].forEach(([k, vite, trait, a, n], j) => { c.beginPath(); for (let i = 0; i <= 240; i++) { const o = i / 240 * 2 * Math.PI, h = .5 + .5 * (.5 * Math.sin(n * o + s * vite * 3) + .3 * Math.sin((n + 4) * o - s * vite * 4.3 + j) + .2 * Math.sin(3 * o + s * 1.7 + j * 2)), q = r * 1.05 + 4 + creux * l * k * h * .8; c.lineTo(320 + Math.cos(o) * q, 320 + Math.sin(o) * q); } c.closePath(); c.lineWidth = trait; c.strokeStyle = `rgba(255,255,255,${a * (.35 + .65 * l)})`; c.stroke(); if (j === 2) { c.fillStyle = `rgba(255,255,255,${.05 + .07 * l})`; c.fill(); } }); }
+        if (!calme) { bloc.style.transform = `scale(${1 + p * (sonne ? .05 : .025)})`; if (lettre) lettre.style.transform = sonne ? `rotate(${Math.sin(z * 38) * 9 * Math.exp(-z * 6)}deg)` : ""; } this.el.style.setProperty("--p", p.toFixed(3)); }
       this.raf = requestAnimationFrame(tic); }; this.raf = requestAnimationFrame(tic);
   }
   camera() {
@@ -577,9 +580,8 @@ class App {
     if (on) e.insertAdjacentHTML("afterbegin", `<div class="moimeme">${portrait("m")}<button data-a="retourne" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div>`); else $(".moimeme", e)?.remove();
   }
   // Chacun allume la sienne : la caméra de l'autre n'allume jamais la tienne.
-  sacamera(dire) {
+  sacamera() {
     const e = $(".appel", this.el); if (!e || this.salle || $(".vfond", e)) return; e.classList.add("video"); e.insertAdjacentHTML("afterbegin", `<div class="vfond">${portrait("l")}</div>`);
-    if (dire) this.dit(`${NOMS[this.qui]} a allumé sa caméra`, 0, 0, "video-camera");
   }
 }
 // Niveau d'une voix qui parle : syllabes rapides, pauses entre les phrases.
