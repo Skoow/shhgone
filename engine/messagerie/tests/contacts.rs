@@ -3371,7 +3371,9 @@ fn qr_pas_affiche() {
     let mut srv = Serveur::nouveau();
     let mut b = App::compte(&mut srv, "bob");
     srv.coupee = Some(QR);
+    let avant = b.coffre().premiere.qr;
     assert_eq!(b.afficher(&mut srv), Err(Erreur::Reseau));
+    assert_eq!(b.coffre().premiere.qr, avant);
     srv.coupee = None;
     b.envoyer(Evenement::AfficherQr { demande: 900 });
     assert_eq!(b.afficher(&mut srv), Err(Erreur::EnCours));

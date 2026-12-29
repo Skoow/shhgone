@@ -114,11 +114,11 @@ struct Releve {
     etape: Lecture,
 }
 
-/// QR neuf : écrit au coffre, puis son jeton posé chez le serveur.
+/// QR neuf : son jeton posé chez le serveur, puis son secret écrit au coffre.
 struct Affichage {
     demande: u64,
     neuf: Zeroizing<[u8; 16]>,
-    /// Écriture attendue, puis requête.
+    /// Requête attendue, puis écriture.
     attend: Result<u64, u64>,
 }
 
@@ -165,67 +165,69 @@ impl Identite {
     // ------------------------------------------------------------ QR affiché
 
     pub(super) fn afficher_qr(&mut self, commun: &mut Commun, demande: u64, out: &mut Vec<Action>) {
-        let neuf = match () {
+        let pret = match () {
             () if self.ferme => Err(Erreur::Ferme),
             () if self.demandes.affichage.is_some() => Err(Erreur::EnCours),
-            () => boite(commun, self.soi)
-                .and_then(|_| nouvel_id().map(Zeroizing::new).map_err(Erreur::Moteur)),
+            () => boite(commun, self.soi).and_then(|b| {
+                let neuf = nouvel_id().map_err(Erreur::Moteur)?;
+                Ok((b, Zeroizing::new(neuf)))
+            }),
         };
-        let neuf = match neuf {
+        let ((s, boite), neuf) = match pret {
             Ok(x) => x,
             Err(e) => {
                 let resultat = Err(e);
                 return out.push(Action::Qr { demande, resultat });
             }
         };
-        let n = commun.ecrire(self.soi, Ecriture::Qr(neuf.clone()), out);
+        let quoi = annuaire::poser_qr(&boite, &s, &jeton_qr(&neuf));
         self.demandes.affichage = Some(Affichage {
             demande,
             neuf,
-            attend: Ok(n),
+            attend: Ok(commun.demander(quoi, out)),
         });
     }
 
-    /// Fin de l'écriture `n` : son jeton part au serveur.
-    pub(super) fn qr_ecrit(
+    /// Réponse à la requête `n`. Au coffre seulement maintenant : une pose ratée laisse l'ancien
+    /// QR, que l'on vient peut-être de scanner, faire sa preuve.
+    pub(super) fn qr_pose(
         &mut self,
         commun: &mut Commun,
         n: u64,
-        r: &Result<(), Erreur>,
-        out: &mut Vec<Action>,
-    ) -> bool {
-        let Some(x) = (self.demandes.affichage.as_mut()).filter(|x| x.attend == Ok(n)) else {
-            return false;
-        };
-        match r.clone().and_then(|()| boite(commun, self.soi)) {
-            Ok((s, boite)) => {
-                let quoi = annuaire::poser_qr(&boite, &s, &jeton_qr(&x.neuf));
-                x.attend = Err(commun.demander(quoi, out));
-            }
-            Err(e) => self.finir_qr(Err(e), out),
-        }
-        true
-    }
-
-    pub(super) fn qr_pose(
-        &mut self,
-        commun: &Commun,
-        requete: u64,
         r: Option<&Recue>,
         out: &mut Vec<Action>,
     ) -> bool {
-        let Some(x) = (self.demandes.affichage.as_ref()).filter(|x| x.attend == Err(requete))
-        else {
+        let Some(x) = (self.demandes.affichage.as_mut()).filter(|x| x.attend == Ok(n)) else {
             return false;
         };
         let recu = match r {
             None => Err(Erreur::Reseau),
             Some(r) => annuaire::lire_rien(&r.http()).map_err(Erreur::Annuaire),
         };
-        let texte = recu.and_then(|()| {
+        match recu {
+            Ok(()) => {
+                x.attend = Err(commun.ecrire(self.soi, Ecriture::Qr(x.neuf.clone()), out));
+            }
+            Err(e) => self.finir_qr(Err(e), out),
+        }
+        true
+    }
+
+    /// Fin de l'écriture `n` : l'invitation à afficher.
+    pub(super) fn qr_ecrit(
+        &mut self,
+        commun: &Commun,
+        n: u64,
+        r: &Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) -> bool {
+        let Some(x) = (self.demandes.affichage.as_ref()).filter(|x| x.attend == Err(n)) else {
+            return false;
+        };
+        let texte = r.clone().and_then(|()| {
+            let (_, boite) = boite(commun, self.soi)?;
             let j = commun.jeu(self.soi).ok_or(Erreur::IdentiteAbsente)?;
             let g = j.identite.as_ref().ok_or(Erreur::IdentiteAbsente)?;
-            let (_, boite) = boite(commun, self.soi)?;
             let cle = CleIdentite::depuis_graine(g);
             Ok(Zeroizing::new(invitation_qr(&cle, &boite, &x.neuf)))
         });
