@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Poste de pilotage : comptes limités (maquette)</title>
+<!-- Le vrai style du panneau, pour voir la nouvelle carte à sa place. -->
+<link rel="stylesheet" href="../../../../server/internal/adminui/page/admin.css">
+<style>
+.boutons { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.boutons .agir { margin: 0; }
+.dit { background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-md); padding: .75rem .875rem; margin-top: .5rem; white-space: pre-line; overflow-wrap: anywhere; }
+.preuves { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.preuves button { background: var(--surface-3); color: var(--text); font-weight: 500; font-size: .875rem; }
+textarea { width: 100%; padding: .5rem .75rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+details { margin-top: .25rem; }
+summary { cursor: pointer; color: var(--data); min-height: 2.25rem; display: flex; align-items: center; }
+</style>
+</head>
+<body>
+<div class="cadre">
+  <aside class="rail">
+    <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone <span class="marque-2">pilotage</span></p>
+    <nav class="nav" aria-label="Sections">
+      <a href="#">Vue d’ensemble</a><a href="#">Activité</a><a href="#">Comptes</a>
+      <a href="#moderation" aria-current="page">Modération <span class="compte grave" id="n">1</span></a>
+      <a href="#">Actions</a><a href="#">Entretien</a><a href="#">Versions</a>
+    </nav>
+  </aside>
+  <main class="contenu">
+    <section class="vue" aria-labelledby="t">
+      <header class="tete-vue"><h2 id="t">Modération</h2></header>
+      <section class="carte" aria-labelledby="t-limites">
+        <div class="entete"><h3 class="titre" id="t-limites">Comptes limités</h3><button class="discret" type="button">Actualiser</button></div>
+        <p class="note">Limités par des signalements : ils ne peuvent pas ajouter de nouvelles personnes. Les contestations d’abord. Le texte et les preuves s’ouvrent dans cette page avec ta clé ; le serveur ne peut pas les lire.</p>
+        <ul class="liste" id="limites"></ul>
+        <p class="resultat" id="resultat" role="status"></p>
+      </section>
+      <section class="carte" aria-labelledby="t-bannis">
+        <div class="entete"><h3 class="titre" id="t-bannis">Bannis</h3></div>
+        <ul class="liste"><li><p class="tete"><span class="code">B-4F2K-9QXM-7T2HD</span><span class="badge grave">bloqué</span></p><p class="meta">Depuis le 24 décembre 2026 · motif : arnaque · compte effacé le 1er janvier 2027</p><div class="outils"><button class="detruire" type="button">Lever le bannissement</button></div></li></ul>
+      </section>
+    </section>
+  </main>
+</div>
+<script>
+const LIMITES = [
+  { nom: "@martin_l", motif: "Harcèlement ou menaces", gens: 6, niveau: "7 jours", fin: "3 janvier 2027 à 18:20", conteste: { quand: "aujourd’hui à 18:31", texte: "Ce sont cinq amis de mon ex. Ils m’ont tous signalé la même semaine, après notre dispute. Je joins leur discussion de groupe où ils se mettent d’accord.", preuves: ["Capture 1.jpg, 0,8 Mo", "Capture 2.jpg, 1,1 Mo"] } },
+  { nom: "@zed_92", motif: "Arnaque", gens: 5, niveau: "24 heures", fin: "demain à 09:05" },
+];
+const $ = (id) => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; };
+const bouton = (t, c, f) => { const b = el("button", t, c); b.type = "button"; b.onclick = f; return b; };
+function dessine() {
+  const ul = $("limites"); ul.replaceChildren(); $("n").textContent = LIMITES.filter((l) => l.conteste).length; $("n").hidden = !LIMITES.some((l) => l.conteste);
+  if (!LIMITES.length) return ul.append(el("li", "Aucun compte limité.", "vide"));
+  for (const l of LIMITES) {
+    const li = el("li", "", l.conteste ? "grave" : ""), tete = el("p", "", "tete"), outils = el("div", "", "boutons"), c = l.conteste;
+    tete.append(el("span", l.nom)); if (c) tete.append(el("span", "conteste", "badge grave"));
+    li.append(tete, el("p", `${l.motif} · signalé par ${l.gens} personnes en 7 jours · ${l.niveau}, jusqu’au ${l.fin}`.replace("au demain", "à demain"), "meta"));
+    const fini = (dit) => { LIMITES.splice(LIMITES.indexOf(l), 1); $("resultat").textContent = dit; dessine(); };
+    if (c) {
+      const d = el("details"), p = el("div", "", "preuves"), t = el("textarea"), lb = el("label", "Ta réponse (facultative)"); d.open = true; t.rows = 2; t.maxLength = 500; t.id = "rep"; lb.htmlFor = "rep";
+      p.append(...c.preuves.map((x) => bouton(x, "", () => {}))); d.append(el("summary", `Son explication, reçue ${c.quand}`), el("p", c.texte, "dit"), p, lb, t); li.append(d);
+      outils.append(bouton("Lever la limite", "agir", () => fini(`Limite levée pour ${l.nom}. Sa notification est partie.`)), bouton("Garder la limite", "discret", () => { delete l.conteste; $("resultat").textContent = `Limite gardée pour ${l.nom}. Sa notification est partie.`; dessine(); }));
+    } else outils.append(bouton("Lever la limite", "discret", () => fini(`Limite levée pour ${l.nom}. Sa notification est partie.`)));
+    li.append(outils); ul.append(li);
+  }
+}
+dessine();
+</script>
+</body>
+</html>
