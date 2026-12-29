@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Shhgone, la messagerie qui s'efface</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Onest;src:url(onest.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}
+:root{--encre:#0E1525;--gris:#4A5467;--bleu:#1553BD;--nuit:#0A1430;--fond:#F6F8FD;--rose:#FFD3DF;--trait:#0e152518;--bord:max(24px,(100vw - 1280px)/2)}
+html{scroll-behavior:smooth;scroll-padding-top:100px}
+body{font-family:Onest,sans-serif;color:var(--encre);background:#fff;line-height:1.45;font-size:18px;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid #7FB2FF;outline-offset:3px;border-radius:12px}
+h1,h2{font-weight:680;letter-spacing:-.045em;line-height:.98;text-wrap:balance}
+h1{font-size:clamp(50px,min(6.2vw,12svh),100px)}h2{font-size:clamp(42px,min(6vw,11svh),96px)}
+p{text-wrap:pretty}
+.go{display:inline-flex;align-items:center;min-height:48px;background:var(--bleu);color:#fff;border-radius:24px;padding:0 24px;font-weight:600}
+header{position:fixed;z-index:5;top:16px;left:50%;translate:-50%;width:min(1280px,100% - 32px);display:flex;align-items:center;gap:30px;padding:8px 8px 8px 18px;border-radius:32px;background:#fffffff2;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);font-size:16px;font-weight:500;color:var(--encre)}
+header>a:first-child{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:650;letter-spacing:-.02em;margin-right:auto}
+.logo{width:30px;height:30px;overflow:visible;margin:0 3px}.lu{fill:none;stroke:var(--bleu);stroke-width:6;stroke-linecap:round;stroke-dasharray:1 1;transform:rotate(-90deg);transform-origin:50px 50px}
+/* La traversée : un seul nuage de points, qui est le message du visiteur du début à la fin. */
+.fil{height:680svh;position:relative}.scene{position:sticky;top:0;height:100svh;min-height:520px;overflow:hidden;background:var(--f,#F6F8FD);color:var(--c,#0E1525)}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%}
+.t{position:absolute;left:var(--bord);right:var(--bord);bottom:max(34px,5.5svh);display:grid;grid-template-columns:1.45fr 1fr;gap:20px 72px;align-items:end}
+.t:first-of-type{grid-template-columns:2fr 1fr}.t:first-of-type h1 span{display:block}.t:not(:first-of-type){opacity:0}.t>div{font-size:20px;max-width:27em;padding-bottom:.3em}
+.champ{display:block;margin-top:22px;font-size:16px;font-weight:600}.champ input{display:block;width:100%;margin-top:8px;height:60px;padding:0 24px;border:2px solid var(--bleu);border-radius:30px;background:#fff;color:var(--encre);font:500 19px Onest}.champ input:focus{outline:4px solid #7FB2FF80;outline-offset:0}
+.t small{display:block;margin-top:14px;font-size:16px;opacity:.8}
+.voit{display:grid;grid-template-columns:1fr 1.15fr;gap:28px;font-size:17.5px}.voit b{display:block;margin-bottom:6px;font-weight:640}.voit span{display:block;padding:3px 0;opacity:.84}
+/* La suite */
+.bloc{padding:150px var(--bord) 0}.bloc>h2{max-width:13em}
+.comp{margin-top:64px;width:100%;border-collapse:collapse;text-align:left}.comp :is(th,td){padding:24px 32px 24px 0;border-top:1px solid var(--trait);vertical-align:baseline}
+.comp thead :is(th,td){border:0;padding-top:0;font-size:17px;font-weight:600;color:var(--gris)}.comp thead th:last-child{color:var(--bleu)}
+.comp tbody th{width:22%;font-weight:500;color:var(--gris);font-size:17px}.comp td:nth-child(2){width:35%;color:var(--gris);font-size:19px}.comp td:nth-child(3){font-size:clamp(20px,1.75vw,25px);font-weight:640;letter-spacing:-.02em;line-height:1.25;color:var(--bleu);padding-right:0}
+.note{margin-top:22px;color:var(--gris);font-size:16px;max-width:44em}
+.app{margin-top:150px;padding:120px var(--bord) 0;background:var(--rose);overflow:hidden}.app h2{text-align:center;margin:auto;max-width:12em}
+.vitrine{display:grid;grid-template-columns:1fr min(350px,31vw) 1fr;gap:clamp(24px,5vw,84px);margin-top:70px;align-items:start}
+.vitrine>div{display:grid;gap:14px;padding-top:20px}.vitrine>div button{text-align:left;padding:20px 22px;border-radius:26px;font-size:17px;line-height:1.42;color:#4d3340;transition:background .25s}.vitrine>div b{display:block;font-size:23px;font-weight:650;letter-spacing:-.025em;margin-bottom:4px;color:var(--encre)}
+.vitrine>div button:hover{background:#ffffff59}.vitrine>div button[aria-pressed=true]{background:#fff}
+.tel{position:relative;border:9px solid #0b0f1a;border-bottom:0;border-radius:54px 54px 0 0;overflow:hidden;height:660px;background:#eceef3}.tel img{position:absolute;inset:0;width:100%;opacity:0;transition:opacity .35s}.tel img.vu{opacity:1}
+.preuve{display:grid;grid-template-columns:1.2fr 1fr;gap:72px;align-items:end}.preuve ul{list-style:none;padding:0}.preuve li{padding:20px 0;border-top:1px solid var(--trait);color:var(--gris)}.preuve li b{display:block;color:var(--encre);font-weight:640;font-size:21px;letter-spacing:-.02em}
+.quest{display:grid;grid-template-columns:.8fr 1.2fr;gap:72px;padding-bottom:150px}.quest h2{font-size:clamp(40px,4.6vw,72px)}
+details{border-top:1px solid var(--trait)}details:last-child{border-bottom:1px solid var(--trait)}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px;align-items:center;min-height:72px;font-weight:600;font-size:20px}
+summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:12px;height:12px;border:solid var(--bleu);border-width:0 2.5px 2.5px 0;rotate:45deg;translate:0 -3px;transition:rotate .25s}
+[open]>summary::after{rotate:225deg;translate:0 3px}details p{color:var(--gris);padding:0 40px 26px 0}
+.fin{background:var(--nuit);color:#fff;padding:140px var(--bord) 40px}.fin h2{font-size:clamp(64px,13vw,220px);line-height:.9}.fin p{font-size:22px;margin-top:30px}
+footer{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:110px;font-size:16px;color:#B9C6E6}footer>*{min-height:44px;display:inline-flex;align-items:center}
+dialog{border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--fond);color:var(--encre)}dialog[open]{display:grid;grid-template-columns:1fr 1fr;align-items:center;animation:vient .35s cubic-bezier(.2,.8,.2,1)}@keyframes vient{from{opacity:0;transform:translateY(18px)}}
+dialog canvas{width:min(44vw,78vh);aspect-ratio:1;justify-self:center}.ferme{position:fixed;top:20px;right:20px;width:52px;height:52px;border-radius:26px;background:#fff;display:grid;place-items:center;box-shadow:0 6px 30px #0e152512}.ferme svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.cadre{width:min(460px,100% - 48px);justify-self:start}.cadre h2{font-size:clamp(36px,3.6vw,54px)}.cadre p{color:var(--gris);margin-top:16px}.cadre .go,.cadre .non{width:100%;min-height:56px;justify-content:center;border-radius:28px;margin-top:12px}.cadre p+.go{margin-top:30px}.non{font-weight:600;color:var(--bleu);background:#fff}.cadre .go.stop{background:#C4263F}.cadre .go:disabled{opacity:.4;cursor:default}
+.cadre label{display:block;margin-top:26px;font-weight:600}.cadre textarea{display:block;width:100%;height:108px;margin-top:10px;padding:18px 20px;border:1.5px solid #0e152533;border-radius:24px;background:#fff;color:inherit;font:500 21px/1.6 Onest;letter-spacing:.06em;resize:none;text-transform:uppercase}
+.qui{display:flex;align-items:center;gap:16px;margin-bottom:26px}.qui i{width:68px;height:68px;border-radius:36%;background:#1D6E7E;color:#fff;display:grid;place-items:center;font:640 28px Onest}.qui b{display:block;font-size:26px;letter-spacing:-.02em;line-height:1.2}.qui span{color:var(--gris)}
+.cartes{background:#fff;border-radius:28px;padding:0 24px;margin-bottom:14px}.cartes button,.cartes div{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:72px;text-align:left;font-weight:560;padding:0}.cartes>*+*{border-top:1px solid var(--trait)}.cartes em{font-style:normal;color:var(--bleu);font-weight:600}.cartes .d{color:#C4263F}.cartes small{display:block;color:var(--gris);font-size:15px;font-weight:450}
+@media(max-width:860px){
+ body{font-size:17px}header{padding-left:14px}header>a:not(:first-child){display:none}header .go{min-height:44px;padding:0 20px}
+ .fil{height:620svh}.t,.t:first-of-type{grid-template-columns:minmax(0,1fr);gap:14px;bottom:max(24px,3.5svh)}.t>div{font-size:17.5px;padding:0}h1{font-size:clamp(44px,13.4vw,64px)}h2{font-size:clamp(38px,11vw,54px)}.champ{margin-top:14px;font-size:15px}.champ input{height:54px;font-size:17px}.t small{margin-top:10px;font-size:15px}.voit{gap:18px;font-size:15.5px}.voit span{padding:1px 0}
+ .bloc{padding-top:100px}.comp{margin-top:40px}.comp,.comp :is(tbody,tr,th,td){display:block;width:auto!important}.comp thead{display:none}.comp tr{border-top:1px solid var(--trait);padding:20px 0}.comp tbody :is(th,td){border:0;padding:0}.comp tbody th{font-size:15.5px}.comp td:nth-child(2){font-size:17px;margin:6px 0 8px}.comp td:nth-child(2)::before{content:"Souvent ailleurs : "}.comp td:nth-child(3){font-size:22px}
+ .app{margin-top:100px;padding-top:80px}.vitrine{grid-template-columns:minmax(0,1fr);gap:0;margin-top:36px}.vitrine .tel{order:-1;width:min(300px,78vw);height:430px;margin:0 auto;border-bottom:9px solid #0b0f1a;border-radius:46px}.vitrine .tel+div{margin-bottom:60px}.vitrine .tel~div,.vitrine>div:first-child{position:relative}.vitrine>div:first-child{margin-top:22px}.vitrine>div{padding:0;gap:0}.vitrine>div button{padding:14px 18px;border-radius:20px;font-size:16px}.vitrine>div b{font-size:19px;margin:0}.vitrine>div span{display:none}.vitrine>div [aria-pressed=true] span{display:block}
+ .preuve,.quest{grid-template-columns:minmax(0,1fr);gap:36px}.quest{padding-bottom:100px}
+ dialog[open]{overflow:auto;grid-template-columns:minmax(0,1fr);align-content:center}dialog canvas{width:min(66vw,34vh)}.cadre{justify-self:center;margin-top:22px}
+}
+@media(prefers-reduced-motion:reduce){dialog[open]{animation:none}html{scroll-behavior:auto}summary::after,.tel img,.vitrine button{transition:none}}
+</style>
+</head>
+<body>
+<header><a href="#haut"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#1553BD"/><circle class="lu" cx="50" cy="50" r="60" pathLength="1"/><g transform="translate(24 24) scale(.52)"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="6" fill="#fff"/></g></svg>Shhgone</a><a href="#compare">La différence</a><a href="#app">L'app</a><a href="#code">Code ouvert</a><a href="#questions">Questions</a><button class="go" data-o="entree">Se connecter</button></header>
+<main>
+<div class="fil" id="haut"><div class="scene"><canvas aria-hidden="true"></canvas>
+ <section class="t"><h1><span>Dis-le.</span> <span>Puis ça disparaît.</span></h1><div><p>La messagerie chiffrée de bout en bout, sans numéro ni e-mail.</p><label class="champ">Écris un message et suis-le<input maxlength="44" value="On se voit à 18 h ?" autocomplete="off" enterkeyhint="done"></label><small>Bientôt sur iPhone et Android</small></div></section>
+ <section class="t"><h2>Il part illisible.</h2><div><p>Ton message est chiffré avant de quitter ton téléphone. Tu vois ici le vrai résultat, calculé dans ton navigateur. Rien n'est envoyé.</p></div></section>
+ <section class="t"><h2>Notre serveur transporte. Il ne lit pas.</h2><div class="voit"><div><b>Ce qu'il voit</b><span>Un paquet chiffré</span><span>Sa taille, son heure</span><span>La boîte où le déposer</span></div><div><b>Ce qu'il ne voit pas</b><span>Tes messages, tes photos</span><span>Tes appels</span><span>Tes clés</span></div></div></section>
+ <section class="t"><h2>Au milieu, on n'entend que du bruit.</h2><div><p>Opérateur, pirate, ou nous : écouter un appel en chemin ne donne rien. Le bouclier bleu confirme que c'est bien ton contact au bout.</p></div></section>
+ <section class="t"><h2>L'anneau, c'est le temps qui reste.</h2><div><p>Tu choisis la durée. Il se vide autour de l'heure du message, du blanc au rouge.</p></div></section>
+ <section class="t"><h2>Et il n'est plus nulle part.</h2><div><p>Effacé de ton téléphone, de notre serveur, et du sien dès qu'il se connecte. Ni corbeille, ni sauvegarde.</p></div></section>
+</div></div>
+<section class="bloc" id="compare"><h2>Ailleurs, c'est normal. Pas ici.</h2><table class="comp"><thead><tr><td></td><th scope="col">Souvent ailleurs</th><th scope="col">Avec Shhgone</th></tr></thead><tbody>
+<tr><th scope="row">Pour t'inscrire</th><td>Ton numéro de téléphone</td><td>Un nom de compte</td></tr>
+<tr><th scope="row">Ton carnet d'adresses</th><td>Demandé, puis comparé sur un serveur</td><td>Jamais demandé</td></tr>
+<tr><th scope="row">Tes messages</th><td>Gardés, sauf si tu penses à activer l'effacement</td><td>Effacés à l'heure que tu choisis</td></tr>
+<tr><th scope="row">Les sauvegardes</th><td>Une copie de tes discussions en ligne, parfois sans chiffrement complet</td><td>Aucune sauvegarde de tes discussions</td></tr>
+<tr><th scope="row">Les futurs ordinateurs quantiques</th><td>Pas toujours prévus</td><td>Tes messages y sont déjà préparés</td></tr>
+<tr><th scope="row">Ton contact change de téléphone</th><td>Une ligne grise, vite oubliée</td><td>Un bouclier rouge, avant que tu écrives</td></tr>
+<tr><th scope="row">Une capture d'écran</th><td>Rarement signalée</td><td>Signalée, et bloquée quand le téléphone le permet</td></tr>
+<tr><th scope="row">Le code</th><td>Fermé, ou seulement celui de l'app</td><td>Tout est ouvert, le serveur aussi</td></tr>
+</tbody></table></section>
+<section class="app" id="app"><h2>Et une vraie messagerie.</h2><div class="vitrine"><div>
+<button data-e="discussion" aria-pressed="true"><b>Tout pour parler</b><span>Messages, vocaux, photos, documents, groupes et traduction.</span></button>
+<button data-e="unique" aria-pressed="false"><b>Vue une fois, plus jamais</b><span>Photo, vidéo ou vocal : il s'ouvre une fois, puis il s'efface.</span></button>
+<button data-e="identites" aria-pressed="false"><b>Plusieurs toi, bien séparés</b><span>Une identité perso, une pour le travail, une jetable.</span></button></div>
+<div class="tel"><img src="discussion.webp" alt="Une discussion" data-n="discussion" class="vu" loading="lazy"><img src="unique.webp" alt="Des messages à vue unique" data-n="unique" class="" loading="lazy"><img src="identites.webp" alt="Le choix de l'identité" data-n="identites" class="" loading="lazy"><img src="groupe.webp" alt="Un groupe éphémère" data-n="groupe" class="" loading="lazy"><img src="carte.webp" alt="La carte des proches" data-n="carte" class="" loading="lazy"><img src="effacer.webp" alt="Tout effacer" data-n="effacer" class="" loading="lazy"></div><div>
+<button data-e="groupe" aria-pressed="false"><b>Des groupes qui finissent</b><span>Un week-end, un projet : à la date choisie, tout s'efface.</span></button>
+<button data-e="carte" aria-pressed="false"><b>Rentre tranquille</b><span>Tes proches sont prévenus si tu n'arrives pas à l'heure.</span></button>
+<button data-e="effacer" aria-pressed="false"><b>Tout effacer d'un geste</b><span>Tes discussions disparaissent, chez toi et chez les autres.</span></button></div></div></section>
+<section class="bloc preuve" id="code"><h2>Ne nous crois pas sur parole.</h2><ul><li><b>Le code est public</b>L'app, le chiffrement et le serveur, sous licence AGPL-3.0. Chacun peut vérifier.</li><li><b>Aucun traceur, aucune publicité</b>Ni ici, ni dans l'app. Aucune donnée revendue.</li><li><b>Tout ce qui te protège est gratuit</b>L'offre Confort, à 3,50 € par mois, ajoute des thèmes et de la place. Jamais plus de sécurité que les autres.</li></ul></section>
+<section class="bloc quest" id="questions"><h2>Tes questions</h2><div>
+<details><summary>Un message effacé peut-il être retrouvé ?</summary><p>Pas dans Shhgone : il n'y a ni corbeille ni sauvegarde. S'il n'a jamais été reçu, sa copie chiffrée attend sur notre serveur, 7 jours au plus. Reste ce que ton contact a copié ou photographié lui-même.</p></details>
+<details><summary>Et si l'autre photographie son écran ?</summary><p>Aucune app ne peut l'empêcher. On bloque les captures des messages protégés et à vue unique quand le téléphone le permet, et on te prévient. Une photo prise avec un autre appareil reste possible.</p></details>
+<details><summary>Pouvez-vous donner mes messages à quelqu'un ?</summary><p>Nous répondons aux demandes légales, avec ce que nous avons. Nous n'avons pas tes messages.</p></details>
+<details><summary>Comment me retrouver sans numéro ?</summary><p>Avec ton nom de compte ou ton lien. Tu décides à qui tu les donnes.</p></details>
+<details><summary>Et si je perds mon téléphone ?</summary><p>Tu récupères ton compte sur un nouveau téléphone avec ta clé de récupération. Tu peux déconnecter le téléphone perdu ici, avec « Se connecter ».</p></details>
+<details><summary>Je peux écrire depuis mon ordinateur ?</summary><p>Non. Tes discussions restent sur ton téléphone. Ici, tu gères seulement ton compte.</p></details>
+</div></section>
+<section class="fin"><h2>Shh… bientôt.</h2><p>Sur iPhone et Android.</p><footer><button data-o="entree">Mon compte</button><a href="#code">Code source</a><a href="#haut">Confidentialité</a><a href="#haut">Conditions</a><a href="#haut">Mentions légales</a><a href="#haut">Contact</a></footer></section>
+</main>
+<dialog aria-labelledby="ct"><button class="ferme" aria-label="Fermer" data-ferme><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><canvas aria-hidden="true"></canvas><div class="cadre" aria-live="polite"></div></dialog>
+<script src="page.js"></script>
+</body>
+</html>

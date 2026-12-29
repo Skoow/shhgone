@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-208.
+Numéros : D42-123 à D42-209.
 
 ## 1. Aspect
 
@@ -1110,3 +1110,29 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
   - **Site** : les dessins en points ont du relief et tournent ; un essai chiffre pour de vrai ce que le visiteur tape, dans sa page, sans rien
     envoyer.
+
+- **D42-209, écoute des appels et effacement : relecture du 29 décembre 2026** (demande du propriétaire : le niveau le plus haut possible).
+  Relecture du moteur, du serveur et du site ; les apps n'existent pas encore, leurs vrais téléphones ne sont donc pas vérifiés.
+  - **Constat.** Entre deux contacts dont les clés sont les bonnes, ni l'opérateur, ni le relais, ni le serveur, ni quelqu'un sur le réseau ne
+    peut se placer au milieu d'un appel : les clés du son passent par la conversation chiffrée et signée.
+  - **Fait.** Le moteur refuse une offre ou une réponse d'appel qui n'a pas exactement un son et une image, chiffrés par DTLS, avec une seule
+    empreinte SHA-256 et aucune clé en clair (`description_saine`). Avant, un correspondant modifié pouvait affaiblir l'appel.
+  - **À faire avant les apps, par ordre.**
+    1. *Moyenne à élevée.* Le son n'est pas protégé contre un enregistrement gardé jusqu'aux futurs ordinateurs quantiques ; les messages le
+       sont. Ajouter une clé tirée au hasard à chaque appel, envoyée dans la conversation (déjà post-quantique), qui chiffre aussi chaque trame
+       (SFrame, RFC 9605, bibliothèque reconnue, à relire). Corrige la conception des appels, §2.1, qui disait cette couche « sans gain ».
+    2. *Moyenne.* Serveur piraté : fausse clé donnée à la première recherche d'un nom. La confirmation en personne ou la bonne réponse l'écarte.
+       Pendant un appel avec une personne jamais confirmée, l'écran le dit.
+    3. *Moyenne.* Appel à deux direct par défaut : chacun peut voir l'adresse IP de l'autre. Proposé : relais par défaut, direct au choix.
+    4. *Moyenne.* Compte ouvert sur un autre appareil : une ligne dans chaque discussion et sur l'ancien téléphone, même sans bouclier.
+    5. *Moyenne.* Message effacé ou expiré avant d'avoir été remis : sa copie chiffrée reste jusqu'à 7 jours sur le serveur. L'app demande son
+       retrait à la suppression et à l'échéance.
+    6. *Faible à moyenne.* Le débit du son suit la parole. Débit constant (`cbr=1`), sans pause de transmission (`usedtx=0`).
+    7. *Faible.* TLS jusqu'au relais, pour qu'un opérateur ne relie pas les appels d'un même appareil.
+  - **Limites, à ne jamais cacher.** Téléphone piraté, micro dans la pièce, contact qui enregistre avec un autre appareil : aucune app ne
+    l'empêche. L'opérateur voit qu'il y a du trafic, quand et combien. Audit extérieur conseillé avant le lancement.
+  - **Phrase du site.** « Effacé de ton téléphone, de notre serveur, et du sien dès qu'il se connecte. » À ne mettre en ligne qu'une fois
+    l'effacement prouvé sur de vrais téléphones ; la question « Un message effacé peut-il être retrouvé ? » dit les 7 jours et la copie du contact.
+- **Page d'accueil du site** (proposée, 29 décembre 2026, `docs/conception/maquettes/service/m-message/`) : le message du visiteur, en points,
+  traverse la page (écrit, chiffré pour de vrai, transporté, inaudible au milieu, compté, effacé partout), puis comparaison sans nommer
+  personne, app, preuves, questions. 11 écrans au lieu de 18.
