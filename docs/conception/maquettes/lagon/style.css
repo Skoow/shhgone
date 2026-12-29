@@ -201,7 +201,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .saisie{margin-bottom:max(10px,env(safe-area-inset-bottom))}.voixrond .av{--t:min(186px,25vh)}.voixrond canvas{width:min(350px,47vh)}}
 @media(max-width:350px){.m b{font-size:16px}.tuiles span{width:54px;height:54px}.touches span{width:52px;height:52px}.voc{min-width:200px}.vue{width:206px}}
 .fixe :is(*,*::before,*::after){animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}.mince rect{animation-duration:var(--duree)!important;animation-delay:var(--deja)!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}.mince rect{animation-duration:var(--duree)!important;animation-delay:var(--deja)!important}.finvote rect{animation-duration:var(--duree)!important;animation-delay:var(--deja)!important}}
 /* verre : ce qui flotte laisse passer la lumière */
 :root,[data-teint]{--v1:#ffffff94;--v2:#ffffff3d;--lueur:#fff;--lueur2:#ffffffb8}
 :root.nuit,:root.nuit [data-teint]{--v1:#ffffff24;--v2:#ffffff0d;--lueur:#ffffff8c;--lueur2:#ffffff3d}
@@ -725,8 +725,9 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .achat{margin:0 16px}.achat .gros{margin-top:20px}
 .arret .scene3 span{display:grid;place-items:center;width:132px;height:132px;border-radius:50%;background:var(--creux);color:var(--action)}.arret .scene3 .ic{width:58px;height:58px}.arret>p{min-height:0;margin:0}.numb{font-size:26px;font-weight:650;letter-spacing:.04em;text-align:center;margin:18px 0 0}
 /* Sondage : la question en haut, à part ; les réponses dessous. Fini : mêmes places, la réponse choisie est pleine. */
-.sond .qs{display:flex;align-items:center;gap:10px;padding:2px 0 11px;margin-bottom:4px;border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent)}.sond .qs b{margin:0;font-size:17.5px;line-height:1.25}.sond .qs>.ic{flex:none;box-sizing:border-box;width:32px;height:32px;padding:6px;border-radius:10px;background:color-mix(in srgb,currentColor 16%,transparent)}
-.sond>small{display:flex;align-items:center;gap:6px;justify-self:start;margin-top:3px;padding:5px 11px 5px 8px;border-radius:14px;font-weight:600;opacity:1;background:color-mix(in srgb,currentColor 13%,transparent)}.sond>small .ic{width:16px;height:16px;flex:none}
+.sond .qs{padding:2px 0 12px;margin-bottom:5px;border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent)}.sond .qs b{display:block;margin:0;font-size:17.5px;line-height:1.25}.votants{display:flex;white-space:nowrap;align-items:center;margin:8px 0 0;font-size:13.5px;line-height:1.2;font-variant-numeric:tabular-nums}.votants i{flex:none;width:7px;height:7px;margin-right:3.5px;border-radius:50%;background:currentColor;opacity:.28;transition:opacity var(--t3)}.votants i.on{opacity:1}.votants i:last-of-type{margin-right:8px}
+.finvote{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.finvote rect{x:.9px;y:.9px;width:calc(100% - 1.8px);height:calc(100% - 1.8px);rx:13px;fill:none;stroke:currentColor;stroke-width:1.8px;stroke-linecap:round;stroke-dasharray:1 1;animation:retire var(--duree) linear var(--deja) both}
+.sond>small{position:relative;display:flex;align-items:center;gap:6px;justify-self:start;margin-top:4px;height:28px;padding:0 13px;border-radius:14px;font-weight:600;opacity:1;background:color-mix(in srgb,currentColor 13%,transparent)}.sond>small .ic{width:16px;height:16px;flex:none}
 .sond.fini button[aria-pressed]{box-shadow:none;font-weight:500}.sond.fini button:not(.gagne){opacity:.78}.sond.fini .gagne.gagne{background:#fff;color:#16325F;font-weight:700}.sond.fini .gagne::before{display:none}.sond .gagne span{display:flex;align-items:center;gap:7px}.sond .gagne .ic{width:19px;height:19px;color:#1553BD}
 /* Confort */
 .soutien{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:5px;border-radius:50%;vertical-align:-3px;color:#fff;background:linear-gradient(140deg,#8B5CF6,#E0559B)}.soutien .ic.ic{width:12px;height:12px;color:#fff!important}
@@ -737,3 +738,6 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Téléchargement, façon B : la bulle se remplit. */
 [data-dl=b] .docu .rondd::before{display:none}[data-dl=b] .b:has(.docu.charge) .peau{position:relative;overflow:hidden;isolation:isolate}[data-dl=b] .b:has(.docu.charge) .peau::after{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,#fff 26%,transparent);transform-origin:left;transform:scaleX(var(--p,0))}
 .app .defile>.achat.fin{margin-top:18px}
+/* Ma question et sa réponse : le même dessin que la question reçue. */
+.rdv.valide>.scelle{display:flex;margin:0;gap:12px}.rdv.valide .sc small{color:var(--action);font-size:14px;font-weight:600}.rdv.valide .sc em{font-style:normal;font-size:16.5px;font-weight:650;color:var(--encre)}
+.reponse{margin:10px 0 0;padding:9px 16px 10px;border-radius:18px;background:color-mix(in srgb,var(--encre) 8%,transparent);color:var(--encre)}.reponse small{display:block;font-size:13.5px;color:var(--gris)}.reponse b{font-size:18px}.reponse.att{font-size:15px;color:var(--gris);text-align:center}
