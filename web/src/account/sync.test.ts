@@ -144,9 +144,19 @@ describe("Partages ↔ coffre privé", () => {
     expect(fusionner([], coffre, T0).importer).toHaveLength(2);
   });
 
-  it("fini depuis 7 jours : retiré du coffre, pas importé", () => {
+  it("salon changé ici et pas encore écrit : écriture différée ; identique, ou scellé : rien", () => {
+    const coffre: CoffrePrive = { ...priveVide(), rejoints: [versCoffre(rejoint("e"))] };
+    expect(fusionner([rejoint("e")], coffre, T0).differer).toEqual([]);
+    const r = fusionner([rejoint("e", { nom: "Amis" })], coffre, T0);
+    expect(r.differer.map((p) => p.nom)).toEqual(["Amis"]);
+    expect(r.coffre).toBeNull();
+    expect(fusionner([{ ...rejoint("e", { retour: undefined, nom: "" }), scelle: { iv: "aaaa", ct: "bbbb" } }], coffre, T0).differer).toEqual([]);
+  });
+
+  it("fini depuis 7 jours à l'heure du serveur : retiré du coffre, pas importé ; horloge de l'appareil seule : gardé", () => {
     const vieux = versCoffre(envoi("a", { echeance: T0 }));
-    const r = fusionner([], { ...priveVide(), envois: [vieux] }, T0 + GARDE_APRES_FIN_MS);
+    expect(fusionner([], { ...priveVide(), envois: [vieux] }, T0 + 9 * GARDE_APRES_FIN_MS).coffre).toBeNull();
+    const r = fusionner([], { ...priveVide(), envois: [vieux] }, T0, [], T0 + GARDE_APRES_FIN_MS);
     expect(r.importer).toEqual([]);
     expect(r.coffre!.envois).toEqual([]);
   });

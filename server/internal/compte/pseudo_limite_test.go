@@ -79,3 +79,32 @@ func TestPseudoAttente(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Réponse perdue ou coffre pas écrit : l'app redemande le même pseudo ; ce n'est pas un changement,
+// la limite de l'année ne le refuse pas.
+func TestPseudoMemeApresLaLimite(t *testing.T) {
+	b := nouveauBanc(t)
+	h, _, _ := b.inscrire(t, lettres(600))
+	changer := func(n int) error {
+		t.Helper()
+		b.clk.Add(time.Hour)
+		o, err := b.connecter(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := lettres(n)
+		return b.s.ChangerPseudo(b.session(t, o.Jeton), []byte(p), []byte(p))
+	}
+	for i := 1; i <= PseudoChangementsAn; i++ {
+		if err := changer(600 + i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := changer(600 + PseudoChangementsAn); err != nil {
+		t.Fatal("même pseudo après le dernier changement permis :", err)
+	}
+	var lim ErrLimit
+	if err := changer(700); !errors.As(err, &lim) {
+		t.Fatal("autre pseudo :", err)
+	}
+}

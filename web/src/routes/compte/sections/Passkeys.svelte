@@ -80,6 +80,8 @@
     if (annulee(e)) return;
     global = erreur(e, "parametres").texte;
     announce(global);
+    // Réponse perdue : l'ajout ou le retrait a pu se faire au serveur.
+    if (codeDe(e) === "reseau") void charger();
   }
 
   async function ouvrirAjout() {

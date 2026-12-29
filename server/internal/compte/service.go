@@ -569,9 +569,6 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 			}
 			return err
 		}
-		if d := pseudoAttente(now, jours); d > 0 {
-			return ErrLimit{d}
-		}
 		// Compte d'avant le schéma 9 : son pseudo n'est connu que par sa forme canonique.
 		if pe != [32]byte{} && (bytes.Equal(actuel, px[:]) || bytes.Equal(actuel, pe[:])) {
 			if banni, err := pseudoExactBanniTx(tx, px); err != nil || banni {
@@ -581,6 +578,9 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 				return err
 			}
 			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?1, p_exact=?1 WHERE h=?2`, px[:], c.H[:])
+		}
+		if d := pseudoAttente(now, jours); d > 0 {
+			return ErrLimit{d}
 		}
 		// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier.
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {

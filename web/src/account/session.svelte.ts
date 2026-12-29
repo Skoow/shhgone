@@ -52,6 +52,7 @@ import { ajouterEntree, clesDuCoffre, fusionner, remplacerEntree, retirerEntree 
 import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 import { dateParis } from "../jour-paris";
+import { heureServeur } from "../heure-serveur";
 import { salonsDuJour } from "../ui/quotas";
 
 export type { Profil, Reglages, CoffrePrive, ThemeCompte, ReglageVerrou } from "./vaults";
@@ -89,6 +90,8 @@ type Deps = {
   /** Veille des pass pas encore rangés dans le coffre (« Pass et compte ») : lance `f` dans `ms`. */
   planifierPass: (ms: number, f: () => void) => () => void;
   maintenant: () => number;
+  /** Heure du serveur, null tant qu'elle est inconnue. */
+  serveur: () => number | null;
   /** RP ID des passkeys (hôte du site) : signalUnknownCredential. */
   rpId: () => string;
 };
@@ -136,6 +139,7 @@ const defaut = (): Deps => ({
     return () => clearTimeout(t);
   },
   maintenant: () => Date.now(),
+  serveur: heureServeur,
   rpId: () => globalThis.location?.hostname ?? "",
 });
 let deps: Deps = defaut();
@@ -280,7 +284,7 @@ function oublierMemoire(): void {
   account.cleLocale = false;
   account.verrou = VERROU_DEFAUT;
   account.sessionGardee = false;
-  pseudoInvite = null;
+  pseudoInvite = pseudoDu = null;
 }
 /** Tests : simule un rechargement de la page. */
 export const _oublierMemoire = oublierMemoire;
@@ -335,18 +339,32 @@ async function fusionnerAvecCoffre(o: Ouverte): Promise<void> {
     const local = await h.lister();
     const retraits = (await h.retraits?.().catch(() => [] as string[])) ?? [];
     if (ouverte !== o) return;
-    const r = fusionner(local, o.prive.valeur, deps.maintenant(), retraits);
+    const r = fusionner(local, o.prive.valeur, deps.maintenant(), retraits, deps.serveur());
     if (r.retirer.length > 0) await h.retirer(r.retirer);
     if (r.importer.length > 0) await h.importer(r.importer);
     if (r.completer.length > 0) await h.completer?.(r.completer);
     // Partages reçus ouverts sur la page « /s » (D42-75) et entrées créées ici depuis moins de
-    // 12 min (PG-3) : écriture différée, comme un ajout ici.
-    for (const p of r.differer) void ecrirePrive((c) => ajouterEntree(c, p), { differe: true }).catch(() => undefined);
+    // 12 min (PG-3), salons changés ici et pas encore écrits : écriture différée, comme un ajout ici.
+    for (const p of r.differer) void ecrirePrive((c) => remplacerEntree(c, p), { differe: true }).catch(() => undefined);
     // Sur 409, la fusion est refaite sur le coffre relu.
-    if (r.coffre !== null && ouverte === o) await ecrireTout(o, [(p) => fusionner(local, p, deps.maintenant(), retraits).coffre ?? p]);
+    if (r.coffre !== null && ouverte === o) await ecrireTout(o, [(p) => fusionner(local, p, deps.maintenant(), retraits, deps.serveur()).coffre ?? p]);
   } catch {
     // Liste illisible ou coffre refusé : la prochaine fusion rattrape.
   }
+}
+
+/**
+ * « Se déconnecter » : ce que l'appareil garde et que le coffre n'a pas (envoi fait dans un autre
+ * onglet, salon changé avant un rechargement) part avec l'écriture qui précède l'effacement.
+ */
+async function ajouterReste(o: Ouverte): Promise<void> {
+  const local = await deps.partages.lister();
+  const retraits = (await deps.partages.retraits?.()) ?? [];
+  const patch = (c: CoffrePrive) => {
+    const r = fusionner(local, c, deps.maintenant(), retraits, deps.serveur());
+    return r.differer.reduce(remplacerEntree, r.coffre ?? c);
+  };
+  if (ouverte === o && patch(o.prive.valeur) !== o.prive.valeur) await ecrirePrive(patch, { differe: true });
 }
 
 /** Retraits en attente (PG-2) que le coffre écrit ne garde plus : oubliés sur l'appareil. */
@@ -1421,7 +1439,24 @@ export async function changerPseudo(p: string): Promise<void> {
   const o = ouverteOuErreur();
   const { affiche, pCanon } = await pseudoCanon(p);
   await garde(() => api.changerPseudo(deps.net, o.jeton, pCanon, affiche));
-  await ecrireProfil({ pseudo: affiche });
+  pseudoDu = affiche;
+  await ecrirePseudo(o);
+}
+/** Pseudo accepté par le serveur, pas encore écrit dans le coffre de profil. */
+let pseudoDu: string | null = null;
+const PSEUDO_MS = 60_000;
+/** Échec passager : le nouveau pseudo s'affiche déjà, l'écriture est refaite chaque minute. */
+async function ecrirePseudo(o: Ouverte): Promise<void> {
+  const pseudo = pseudoDu;
+  if (pseudo === null || ouverte !== o) return;
+  try {
+    await ecrireProfil({ pseudo });
+    if (pseudoDu === pseudo) pseudoDu = null;
+  } catch (e) {
+    if (!passager(e) || ouverte !== o) throw e;
+    account.profil = { ...account.profil!, pseudo };
+    deps.planifierPass(PSEUDO_MS, () => void ecrirePseudo(o).catch(() => undefined));
+  }
 }
 
 // --- Salon ----------------------------------------------------------------------------------
@@ -1531,10 +1566,10 @@ async function vider(): Promise<void> {
   const ps = prendreAttente();
   if (o && ps.length > 0) await ecrireTout(o, ps).catch((e: unknown) => remettre(o, ps, e));
 }
+const passager = (e: unknown): boolean => (e instanceof api.CompteError ? e.status >= 500 || e.status === 429 || e.status === 409 : e instanceof Error && e.message === "reseau");
 /** Écriture en échec passager (réseau, serveur, limite, conflit) : remise dans l'écriture différée, avant celles venues depuis. */
 function remettre(o: Ouverte, ps: ((p: CoffrePrive) => CoffrePrive)[], e: unknown): void {
-  const passager = e instanceof api.CompteError ? e.status >= 500 || e.status === 429 || e.status === 409 : e instanceof Error && e.message === "reseau";
-  if (ouverte !== o || !passager || ps.length === 0) return;
+  if (ouverte !== o || !passager(e) || ps.length === 0) return;
   differer([...ps, ...prendreAttente()]);
 }
 function differer(patches: ((p: CoffrePrive) => CoffrePrive)[]): void {
@@ -1742,7 +1777,12 @@ export async function seDeconnecter(): Promise<void> {
   // (D42-73) ; sans cela ils seraient perdus. Sans réseau : perdus (dit dans la conception) ;
   // réseau figé : de même après VIDER_MAX_MS, l'effacement a toujours lieu.
   let t: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([vider().catch(() => undefined), new Promise((r) => (t = setTimeout(r, VIDER_MAX_MS)))]);
+  const o = ouverte;
+  const ecrire = async () => {
+    if (o) await Promise.all([ajouterReste(o).catch(() => undefined), ecrirePseudo(o).catch(() => undefined)]);
+    await vider();
+  };
+  await Promise.race([ecrire().catch(() => undefined), new Promise((r) => (t = setTimeout(r, VIDER_MAX_MS)))]);
   clearTimeout(t);
   await oublierAppareil();
   annoncerDeconnexion();
@@ -1792,17 +1832,28 @@ function annoncerDeconnexion(): void {
   c?.postMessage("deconnexion");
   c?.close();
 }
+/**
+ * Session écrite par cet onglet pendant la déconnexion faite dans l'autre : effacée après la
+ * dernière écriture ; une session ouverte depuis (autre jeton) reste.
+ */
+async function effacerEcrite(jeton: string): Promise<void> {
+  await ecritures;
+  const idb = deps.idb();
+  if (idb && (await jetonGarde()) === jeton) await effacer(idb).catch(() => undefined);
+}
 /** Écoute les déconnexions faites dans un autre onglet ; rend l'arrêt. */
 export function ecouterAutresOnglets(): () => void {
   const c = canal();
   if (!c) return () => undefined;
   c.onmessage = (e) => {
     if (e.data !== "deconnexion") return;
+    const jeton = ouverte?.jeton;
     oublis++;
     if (ouverte || account.etat === "verrouille") oublierMemoire();
     account.sessionGardee = false;
     clearOpenGrant();
     void deps.partages.quitterCompte().catch(() => undefined);
+    if (jeton !== undefined) void effacerEcrite(jeton);
   };
   return () => c.close();
 }

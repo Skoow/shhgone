@@ -105,3 +105,21 @@ describe("retour de paiement", () => {
     await vue("aucune");
   });
 });
+
+it("serveur figé (aucune réponse) : la page le dit au lieu de « … » sans fin", async () => {
+  // Délai réseau ramené à 50 ms ; le faux réseau ne répond jamais et respecte le signal, comme fetch.
+  const delai = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { const c = new AbortController(); setTimeout(() => c.abort(), 50); return c.signal; });
+  try {
+    await commande(1, true);
+    const fetch = vi.fn((_u: string, i: RequestInit) => new Promise((_, non) => i.signal?.addEventListener("abort", () => non(new TypeError("délai")))));
+    app = mount(OffersReturn as never, { target: document.body, props: { rapide: 5, net: { origin: "https://shh.test", fetch } } }) as Record<string, unknown>;
+    await vi.waitFor(() => { flushSync(); expect(fetch).toHaveBeenCalled(); });
+    await vi.waitFor(() => { flushSync(); expect(document.querySelector("[data-return]")!.getAttribute("data-return")).toBe("reseau"); });
+  } finally { delai.mockRestore(); }
+});
+
+it("stockage refusé : la page le dit au lieu de « … » sans fin", async () => {
+  vi.stubGlobal("indexedDB", { open: () => { throw new Error("refusé"); }, databases: async () => { throw new Error("refusé"); } });
+  app = mount(OffersReturn as never, { target: document.body, props: { rapide: 5 } }) as Record<string, unknown>;
+  await vue("aucune");
+});

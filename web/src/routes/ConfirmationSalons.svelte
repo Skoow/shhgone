@@ -40,7 +40,7 @@
       if (onok) return onok();
       announce(t("salons.confirmer.ok"));
       await focusTitre();
-    } else if (r === "annule" || r === "pas_prete") void preparerConfirmation(verrouillee());
+    } else if (r !== "reseau") void preparerConfirmation(verrouillee(), r === "echec" || r === "stockage" ? r : "");
   }
 </script>
 

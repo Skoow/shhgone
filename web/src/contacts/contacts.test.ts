@@ -201,6 +201,51 @@ describe("recherche", () => {
     expect(y).toEqual(["albert"]);
     expect(compter()).toBe(1);
   });
+
+  it("suggestions : réponse arrivée après une frappe plus récente : écartée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "albert");
+    const vrai = srv.net.fetch;
+    let liberer = () => undefined as void;
+    const lente = new Promise<void>((r) => (liberer = r));
+    let partie = false;
+    srv.net.fetch = (async (u: string, i: RequestInit) => {
+      if (u.endsWith("/directory/suggest") && !partie) {
+        partie = true;
+        await lente;
+      }
+      return vrai(u, i);
+    }) as typeof fetch;
+    const alb = a.c.suggerer("alb");
+    await vi.waitFor(() => expect(partie).toBe(true));
+    expect(await a.c.suggerer("albe")).toEqual(["albert"]);
+    liberer();
+    expect(await alb).toBeNull();
+  });
+
+  it("jetons périmés à minuit : la recherche suivante en prend de neufs, sans erreur", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "bob");
+    await a.c.chercher("bob");
+    srv.maintenant += 120_000; // fenêtre échue
+    const vrai = srv.net.fetch;
+    let refus = 0;
+    srv.net.fetch = (async (u: string, i: RequestInit) => (u.endsWith("/directory/window") && refus++ === 0 ? new Response('{"error":"jeton"}', { status: 403 }) : vrai(u, i))) as typeof fetch;
+    expect(await a.c.chercher("bob")).not.toBeNull();
+    expect(refus).toBe(2);
+  });
+
+  it("serveur figé : la recherche ne tourne pas sans limite de temps", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let signal: AbortSignal | null | undefined;
+    const vrai = srv.net.fetch;
+    srv.net.fetch = (async (u: string, i: RequestInit) => ((signal = i.signal), vrai(u, i))) as never;
+    await a.c.chercher("bob");
+    expect(signal).toBeDefined();
+  });
 });
 
 const octetsDe = (s: string) => new TextEncoder().encode(s);
@@ -653,12 +698,29 @@ describe("serveur menteur", () => {
     const vrai = srv.net.fetch;
     srv.net.fetch = (async (u: string, i: RequestInit) => (u.endsWith("/directory/window") ? new Response('{"error":"jeton"}', { status: 403 }) : vrai(u, i))) as typeof fetch;
     await expect(a.c.chercher("bob")).rejects.toThrow("jeton");
-    expect(lots()).toBe(1);
+    expect(lots()).toBe(2);
     srv.net.fetch = vrai;
     expect(await a.c.chercher("bob")).toBeNull();
-    expect(lots()).toBe(2);
+    expect(lots()).toBe(3);
   });
 });
+
+const couper = (srv: FauxServeur, quoi: (u: string, i: RequestInit) => boolean, apres = true) => {
+  const vrai = srv.net.fetch;
+  let fait = false;
+  srv.net.fetch = (async (u: string, i: RequestInit) => {
+    if (fait || !quoi(u, i)) return vrai(u, i);
+    fait = true;
+    if (apres) await vrai(u, i);
+    throw new TypeError("réseau");
+  }) as never;
+};
+const scanner = async (srv: FauxServeur) => {
+  const a = await compte(srv, "alice");
+  const b = await compte(srv, "bob");
+  await a.c.envoyerDemande((await a.c.chercherQr(await b.c.afficherQr()))!, "");
+  return { a, b };
+};
 
 describe("QR", () => {
   it("scanné : preuve valide, contact « vérifié », secret remplacé ; un ancien QR n'ouvre rien", async () => {
@@ -688,6 +750,94 @@ describe("QR", () => {
     srv.substitut = "eve";
     await expect(a.c.chercherQr(await b.c.afficherQr())).rejects.toThrow("ik_differente");
     expect(srv.journal.some((x) => x === "POST requests/B")).toBe(false);
+  });
+
+  it("accepter : coffre écrit, réponse perdue, réessai : le contact reste « vérifié »", async () => {
+    const srv = new FauxServeur();
+    const { b } = await scanner(srv);
+    const [r] = await b.c.releverDemandes();
+    const ecrire = b.coffre.ecrire.bind(b.coffre);
+    b.coffre.ecrire = async (p) => { await ecrire(p); b.coffre.ecrire = ecrire; throw new Error("reseau"); };
+    await expect(b.c.accepter(r!)).rejects.toThrow("reseau");
+    await b.c.accepter(r!);
+    expect(b.coffre.valeur.contacts![0]!.verifie).toBe(true);
+  });
+
+  it("deux QR demandés ensemble (double appui) : le dernier affiché donne une demande vérifiée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    // Première pose lente : elle arrive au serveur après la seconde.
+    const vrai = srv.net.fetch;
+    let n = 0;
+    srv.net.fetch = (async (u: string, i: RequestInit) => {
+      if (/qr/i.test(u) && i.method !== "GET" && n++ === 0) await new Promise((r) => setTimeout(r, 50));
+      return vrai(u, i);
+    }) as never;
+    const [, qr2] = await Promise.all([b.c.afficherQr(), b.c.afficherQr()]);
+    const f = await a.c.chercherQr(qr2);
+    expect(f, "QR affiché introuvable").not.toBeNull();
+    await a.c.envoyerDemande(f!, "");
+    expect((await b.c.releverDemandes())[0]).toMatchObject({ qr: true });
+  });
+
+  it("pose du QR en échec : l'ancien QR, encore ouvert au serveur, donne une demande vérifiée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const qr = await b.c.afficherQr();
+    couper(srv, (u, i) => /qr/i.test(u) && i.method !== "GET", false);
+    await expect(b.c.afficherQr()).rejects.toThrow("reseau");
+    const f = await a.c.chercherQr(qr);
+    if (f === null) return; // fermé au serveur : juste
+    await a.c.envoyerDemande(f, "");
+    expect((await b.c.releverDemandes())[0]).toMatchObject({ qr: true });
+  });
+
+  it("deux personnes scannent le même QR affiché, la première acceptée : la seconde n'est pas « non vérifiée » sans le dire", async () => {
+    const srv = new FauxServeur();
+    const { b } = await scanner(srv);
+    const qr = await b.c.afficherQr();
+    const [r] = await b.c.releverDemandes();
+    await b.c.accepter(r!);
+    const c = await compte(srv, "chloe");
+    const f = await c.c.chercherQr(qr);
+    if (f === null) return;
+    await c.c.envoyerDemande(f, "");
+    expect((await b.c.releverDemandes())[0]).toMatchObject({ qr: true });
+  });
+
+  it("scan fait, envoi en échec après la prise du KeyPackage, réessai : la demande s'ouvre", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const f = (await a.c.chercherQr(await b.c.afficherQr()))!;
+    couper(srv, (u, i) => /requests/.test(u) && i.method === "POST");
+    await a.c.envoyerDemande(f, "").catch(() => undefined);
+    await a.c.envoyerDemande(f, "").catch((e: Error) => { if (e.message !== "deja_demande") throw e; });
+    expect(await b.c.releverDemandes()).toHaveLength(1);
+  });
+
+  it("demande montrée « vérifiée », puis nouveau QR affiché : le contact accepté reste « vérifié »", async () => {
+    const srv = new FauxServeur();
+    const { b } = await scanner(srv);
+    const [r] = await b.c.releverDemandes();
+    expect(r).toMatchObject({ qr: true });
+    await b.c.afficherQr();
+    const secret = b.coffre.valeur.qr;
+    await b.c.accepter(r!);
+    expect(b.coffre.valeur.contacts![0]!.verifie).toBe(true);
+    expect(b.coffre.valeur.qr).toBe(secret);
+  });
+
+  it("deux scans du même QR : un seul est montré « vérifié »", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const c = await compte(srv, "chloe");
+    const qr = await b.c.afficherQr();
+    for (const x of [a, c]) await x.c.envoyerDemande((await x.c.chercherQr(qr))!, "");
+    expect((await b.c.releverDemandes()).map((r) => r.qr)).toEqual([true, false]);
   });
 });
 

@@ -105,7 +105,7 @@ function refus(e: unknown, ...codes: string[]): void {
   if (!(e instanceof Error && codes.includes(e.message))) throw e;
 }
 
-type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null; empreinte: string; /** La nôtre lui est déjà partie, la sienne gagne : acceptée sans geste. */ croisee: boolean; enCours?: boolean };
+type Attente = { recue: DemandeRecue; conversation: Conversation; /** Secret du QR qu'elle prouve avoir scanné. */ secretQr?: string; empreinte: string; /** La nôtre lui est déjà partie, la sienne gagne : acceptée sans geste. */ croisee: boolean; enCours?: boolean };
 
 /** Contact `k` (hex) écrit, retiré des refus. */
 function avecContact(p: CoffrePrive, k: string, pseudo: string, verifie: boolean, depuis: number): CoffrePrive {
@@ -130,10 +130,14 @@ export async function ouvrirContacts(d: Deps) {
   /** Dépôts au Welcome refusé (KeyPackage d'une autre page ou d'un autre appareil) : laissés à la purge. */
   const laisses = new Set<number>();
   const attente = new Map<number, Attente>();
+  /** Secrets de QR déjà prouvés, et par quelle IK : deux scans du même, un seul « vérifié » (D42-214). */
+  const scannes = new Map<string, string>();
   /** Remplissage en cours de chaque sorte de jetons (partagé par les dépenses simultanées). */
   const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
   /** IK des demandes en cours d'envoi (réservées avant la première attente). */
   const envois = new Set<string>();
+  /** QR en cours de pose : un second appui rend le même. */
+  let affichage: Promise<string> | undefined;
   /** Fenêtre de recherche en cours, partagée par la frappe. */
   let fenetre: Promise<Bytes> | undefined;
 
@@ -205,8 +209,8 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
-  /** `f` avec un jeton de la sorte `s` ; jeton refusé (périmé) : la réserve est jetée. */
-  async function depenser<T>(s: api.Sorte, f: (j: Bytes) => Promise<T>): Promise<T> {
+  /** `f` avec un jeton de la sorte `s` ; jeton refusé (périmé à minuit) : la réserve est jetée, `essais` autres essais. */
+  async function depenser<T>(s: api.Sorte, f: (j: Bytes) => Promise<T>, essais = 1): Promise<T> {
     while (jetons[s].length === 0)
       await (remplissage[s] ??= remplir(s).finally(() => {
         remplissage[s] = undefined;
@@ -215,8 +219,10 @@ export async function ouvrirContacts(d: Deps) {
       return await f(jetons[s].shift()!);
     } catch (e) {
       // Refus « jeton » d’une route HTTP (CompteError) ou du transport des boîtes.
-      if (e instanceof Error && e.message === "jeton") jetons[s].length = 0;
-      throw e;
+      if (!(e instanceof Error && e.message === "jeton")) throw e;
+      jetons[s].length = 0;
+      if (essais === 0) throw e;
+      return depenser(s, f, essais - 1);
     }
   }
 
@@ -419,6 +425,22 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
+  /** Jeton posé au serveur, puis secret au coffre : une pose en échec laisse l'ancien QR valable. */
+  async function nouveauQr(): Promise<string> {
+    const g = secret("identite");
+    const s = secret("boite");
+    try {
+      const neuf = tirer(16);
+      const boite = M.boiteDemandes(s);
+      await api.poserQr(d.net, boite, s, M.jetonQr(neuf));
+      await d.coffre.ecrire((p) => ({ ...p, qr: hex(neuf) }));
+      return M.invitationQr(g, boite, neuf);
+    } finally {
+      g.fill(0);
+      s.fill(0);
+    }
+  }
+
   const fonctions = {
     /**
      * Entrée d'annuaire du compte (`niveau`), identité créée
@@ -481,24 +503,12 @@ export async function ouvrirContacts(d: Deps) {
       if (!DEBUT.test(canon)) return [];
       await new Promise((r) => setTimeout(r, ATTENTE_MS));
       if (t !== frappe) return null;
-      return dansFenetre((w) => api.suggerer(d.net, canon, w));
+      const l = await dansFenetre((w) => api.suggerer(d.net, canon, w));
+      return t === frappe ? l : null;
     },
 
     /** QR neuf à afficher (« shg1: »), valable dix minutes ; le précédent ne vaut plus rien (D42-214). */
-    async afficherQr(): Promise<string> {
-      const g = secret("identite");
-      const s = secret("boite");
-      try {
-        const neuf = tirer(16);
-        await d.coffre.ecrire((p) => ({ ...p, qr: hex(neuf) }));
-        const boite = M.boiteDemandes(s);
-        await api.poserQr(d.net, boite, s, M.jetonQr(neuf));
-        return M.invitationQr(g, boite, neuf);
-      } finally {
-        g.fill(0);
-        s.fill(0);
-      }
-    },
+    afficherQr: (): Promise<string> => (affichage ??= nouveauQr().finally(() => void (affichage = undefined))),
 
     /** Fiche du compte d'un QR scanné ; `ik` rendue par le serveur autre que celle du QR : `ik_differente`. */
     async chercherQr(texte: string): Promise<Resultat | null> {
@@ -534,8 +544,8 @@ export async function ouvrirContacts(d: Deps) {
           await conversations().creer(
             conversation,
             { qr: f.secretQr !== undefined, pseudo: f.pseudo ?? "" },
-            (g) => depenser("demande", g),
-            () => depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j)),
+            (g) => depenser("demande", g, 0),
+            () => depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j), 0),
           );
         } catch (e) {
           conversation.free();
@@ -610,7 +620,7 @@ export async function ouvrirContacts(d: Deps) {
             const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
             if (avant?.enCours) continue;
             const qr = d.coffre.valeur.qr;
-            const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
+            const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr) && (scannes.get(qr) ?? hex(dem.ik)) === hex(dem.ik);
             // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt mis en attente.
             const a = authentifier(nous, dem, k, depose);
             vues.add(empreinte);
@@ -624,7 +634,8 @@ export async function ouvrirContacts(d: Deps) {
               attente.delete(avant.recue.n);
               jeter.push(avant.recue.n);
             }
-            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte, croisee });
+            if (valide) scannes.set(qr, hex(dem.ik));
+            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, secretQr: valide ? qr : undefined, empreinte, croisee });
           }
           if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
           if (depots.length < api.LOT_DEMANDES) break;
@@ -643,8 +654,8 @@ export async function ouvrirContacts(d: Deps) {
     },
 
     /**
-     * Accepte : contact (« vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage
-     * unique) et `S_conv` écrits au coffre, contact retiré des refus ; puis conversation gardée,
+     * Accepte : contact (« vérifié » avec la preuve du QR jugée à la relève ; ce QR est alors remplacé :
+     * usage unique) et `S_conv` écrits au coffre, contact retiré des refus ; puis conversation gardée,
      * profil déposé et mise à jour (messagerie/conversations.ts, `rejoindre`) ; puis accusé de relève.
      */
     async accepter(r: DemandeRecue): Promise<void> {
@@ -654,10 +665,10 @@ export async function ouvrirContacts(d: Deps) {
       const s = a?.conversation.sConv();
       const sConv = s === undefined ? "" : hex(s);
       s?.fill(0);
-      const x = await trancher(r.n, (a, k) => (p) => {
-        const qr = a.preuve !== null && p.qr !== undefined && M.verifierPreuveQr(unhex(p.qr), a.recue.ik, a.preuve);
-        return { ...avecConversation(avecContact(p, k, a.recue.pseudo ?? "", qr, jour), k, sConv), qr: qr ? nouveau : p.qr };
-      });
+      const x = await trancher(r.n, (a, k) => (p) => ({
+        ...avecConversation(avecContact(p, k, a.recue.pseudo ?? "", a.recue.qr, jour), k, sConv),
+        qr: p.qr !== undefined && p.qr === a.secretQr ? nouveau : p.qr,
+      }));
       await m.rejoindre(x.conversation);
       await acquitter([r.n]);
     },

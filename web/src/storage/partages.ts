@@ -268,8 +268,9 @@ export function finDe(p: Partage, now: number): number {
   if (p.etat === "detruit" || p.etat === "expire") return p.finLe || p.echeance;
   return etatVu(p, now) === "expire" ? p.echeance : 0;
 }
-/** Fini depuis 7 jours ou plus : à retirer. */
-export const perime = (p: Partage, now: number): boolean => {
+/** Fini depuis 7 jours ou plus à l'heure du serveur : à retirer ; heure inconnue (null) : gardé. */
+export const perime = (p: Partage, now: number | null): boolean => {
+  if (now === null) return false;
   const f = finDe(p, now);
   return f > 0 && now - f >= GARDE_APRES_FIN_MS;
 };
@@ -341,8 +342,9 @@ export type Sceau = {
  * écrire, WebCrypto absent) : null. `persist` : demandé une fois, au premier ajout (le navigateur
  * est prié de ne pas effacer ce stockage quand la place manque) ; refus ou erreur sans effet.
  */
-export async function ouvrirPartages(deps: { backend: Backend | null; now?: () => number; persist?: () => Promise<unknown>; sceau?: () => Sceau | null }): Promise<Partages | null> {
+export async function ouvrirPartages(deps: { backend: Backend | null; now?: () => number; serveur?: () => number | null; persist?: () => Promise<unknown>; sceau?: () => Sceau | null }): Promise<Partages | null> {
   const now = deps.now ?? Date.now;
+  const serveur = deps.serveur ?? (() => null);
   const b = deps.backend;
   if (b === null) return null;
   let demande = false;
@@ -419,7 +421,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     }
   }
   async function tout(): Promise<Partage[]> {
-    const t = now();
+    const t = serveur();
     const out: Partage[] = [];
     let cleRelue = false;
     for (const [id, r] of await b!.all()) {
@@ -449,7 +451,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     liste: async () => trier(await tout(), now()),
     async get(id) {
       const p = await ouvrir(id, await b.get(id));
-      return p && !perime(p, now()) ? p : null;
+      return p && !perime(p, serveur()) ? p : null;
     },
     ajouter: (n) => enSerie(async () => {
       const t = now();

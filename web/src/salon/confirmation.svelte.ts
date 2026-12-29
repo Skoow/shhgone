@@ -207,13 +207,14 @@ let chargement: Promise<void> | null = null;
 /**
  * Liste fermée (carte affichée), ou écran verrouillé (`verrou`) : prépare l'état local et charge la
  * cérémonie du serveur avant le geste. Au mieux : un échec réseau est dit, « Réessayer » le refait.
+ * `erreur` : message du geste précédent, gardé à l'écran.
  */
-export async function preparerConfirmation(verrou = false): Promise<void> {
+export async function preparerConfirmation(verrou = false, erreur: typeof confirmation.erreur = ""): Promise<void> {
   // Liste peut-être rouverte sans passkey (clé gardée) : rien à préparer alors pour la carte.
   await reouvertureFaite;
   refleter();
   if (confirmation.statut === "ouverte" && !verrou) return;
-  confirmation.erreur = "";
+  confirmation.erreur = erreur;
   try {
     if (!(await lireEtat())) {
       confirmation.erreur = "stockage";

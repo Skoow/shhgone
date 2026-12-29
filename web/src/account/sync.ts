@@ -140,6 +140,11 @@ export function remplacerEntree(c: CoffrePrive, p: Partage): CoffrePrive {
   return ajouterEntree(retirerEntree(c, p), p);
 }
 
+const memeSalon = (a: Partage, b: Partage): boolean => {
+  const f = (p: Partage) => JSON.stringify(versCoffre({ ...p, id: "", creeLe: 0 }));
+  return f(a) === f(b);
+};
+
 /**
  * `differer` (D42-75) : partages reçus ouverts sur la page « /s » (origine « local », absents du
  * coffre) ; la session les écrit par l'écriture DIFFÉRÉE (2 à 12 min, §37.11 A-G2), jamais avec
@@ -149,12 +154,16 @@ export function remplacerEntree(c: CoffrePrive, p: Partage): CoffrePrive {
  * juste après un envoi ne l'écrit plus aussitôt dans le coffre.
  * `retraits` (PG-2) : clés des entrées retirées ici et pas encore écrites dans le coffre ; celles
  * du coffre sont retirées (écriture immédiate de la fusion) et jamais importées de nouveau.
+ * `serveur` : heure du serveur, seule à faire partir une entrée finie ; null : aucune ne part.
+ * Salon changé ici (nom, retour, invitation) et pas encore écrit (page rechargée avant l'écriture
+ * différée) : dans `differer`. Un seul appareil par compte : la version d'ici est la plus récente.
  */
 export function fusionner(
   local: readonly Partage[],
   coffre: CoffrePrive,
   now: number,
   retraits: readonly string[] = [],
+  serveur: number | null = null,
 ): { coffre: CoffrePrive | null; importer: Partage[]; retirer: string[]; completer: Partage[]; differer: Partage[] } {
   let change = false;
   const retires = new Set(retraits);
@@ -165,7 +174,7 @@ export function fusionner(
     for (const v of coffre[l]) {
       const p = deCoffre(l, v, now);
       // Mal formée (autre version, ancien format, appareil défaillant), finie depuis 7 jours ou en double : retirée.
-      if (p === null || perime(p, now) || retires.has(cleDe(p)) || duCoffre.some((x) => cleDe(x) === cleDe(p))) {
+      if (p === null || perime(p, serveur) || retires.has(cleDe(p)) || duCoffre.some((x) => cleDe(x) === cleDe(p))) {
         change = true;
         continue;
       }
@@ -186,7 +195,9 @@ export function fusionner(
   let c = garde;
   const differer: Partage[] = [];
   for (const p of local) {
-    if (p.origine !== "local" || cles.has(cleDe(p)) || perime(p, now)) continue;
+    const v = p.retour && duCoffre.find((x) => cleDe(x) === cleDe(p));
+    if (v && !memeSalon(p, v)) differer.push(p);
+    if (p.origine !== "local" || cles.has(cleDe(p)) || perime(p, serveur)) continue;
     // Salon encore scellé, liste pas encore confirmée par la passkey (décision du propriétaire du
     // 6 décembre) : rien de lisible à écrire ; il entre dans le coffre à la fusion qui suit la
     // confirmation, avec son retour et son nom.

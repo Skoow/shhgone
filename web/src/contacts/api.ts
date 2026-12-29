@@ -49,6 +49,9 @@ function jourDe(r: Response): number {
 
 type Opts = { session?: Readonly<Record<string, string>>; body?: Obj; brut?: Uint8Array; jeton?: Uint8Array };
 
+/** Réseau figé : au-delà, comme une coupure. */
+const DELAI_MS = 30_000;
+
 async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, o: Opts = {}): Promise<{ o: Obj; r: Response }> {
   const headers: Record<string, string> = { ...o.session };
   if (o.body !== undefined) headers["Content-Type"] = "application/json";
@@ -63,6 +66,7 @@ async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, o: O
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
+      signal: AbortSignal.timeout(DELAI_MS),
     });
   } catch {
     throw new Error("reseau");

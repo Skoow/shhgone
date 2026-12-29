@@ -14,6 +14,7 @@
 // lien de gestion. Une simple visite ne crée rien ; lire la liste ne fait aucune requête ; le
 // suivi en direct passe par partages-relecture.ts (page affichée et visible).
 import { getDemo } from "../app/demo-hooks";
+import { heureServeur } from "../heure-serveur";
 import { TITLE_MAX } from "../limits";
 import { destroyShare, watchShares } from "../index";
 import { idbBackend, memoryBackend, ongletBackend, type Backend } from "./idb";
@@ -137,7 +138,7 @@ export async function passerAuCompte(): Promise<void> {
   let reste = false;
   try {
     if (o && (await o.exists())) {
-      onglet = await ouvrirPartages({ backend: o });
+      onglet = await ouvrirPartages({ backend: o, serveur: heureServeur });
       if (onglet) avant = await onglet.liste();
       else reste = true;
     }
@@ -230,7 +231,7 @@ let ouverture: Promise<Partages | null> | undefined;
 /** Ouvre en créant au besoin (clé, base) : seulement pour écrire. Un échec n'est pas gardé. */
 function stock(): Promise<Partages | null> {
   return (ouverture ??= modeConnu
-    .then(() => ouvrirPartages({ backend: backend(), persist: persister, sceau: () => sceau }))
+    .then(() => ouvrirPartages({ backend: backend(), serveur: heureServeur, persist: persister, sceau: () => sceau }))
     .catch(() => null)
     .then((s) => {
       if (s === null) ouverture = undefined;
@@ -342,7 +343,7 @@ export async function oublierRetraits(cles: readonly string[]): Promise<void> {
  * les entrées en cours restent. Rien n'est détruit sur le serveur (une entrée terminée n'y existe
  * plus). Rend le nombre d'entrées retirées.
  */
-export async function retirerTermines(sorte: Sorte, now = Date.now()): Promise<number> {
+export async function retirerTermines(sorte: Sorte, now = heureServeur() ?? Date.now()): Promise<number> {
   const s = await stock();
   if (!s) return 0;
   const finis = (await s.liste().catch(() => [] as Partage[])).filter((p) => p.sorte === sorte && !estActif(p, now));
@@ -427,7 +428,7 @@ export async function detruirePartage(p: Pick<Partage, "id" | "sorte" | "gestion
 }
 
 /** Envois en cours de la liste (suppression du compte, PG-10) : lecture locale, aucune requête. */
-export async function envoisEnCours(now = Date.now()): Promise<Partage[]> {
+export async function envoisEnCours(now = heureServeur() ?? Date.now()): Promise<Partage[]> {
   return (await tousLesPartages()).filter((p) => p.sorte === "envoi" && p.gestion !== "" && estActif(p, now));
 }
 
@@ -438,7 +439,7 @@ export async function envoisEnCours(now = Date.now()): Promise<Partage[]> {
  * « Supprimer »), AVANT la suppression du compte. Un partage déjà absent compte comme supprimé.
  * Rend le nombre d'échecs (réseau, serveur) : 0 si tout est supprimé.
  */
-export async function detruireEnvoisEnCours(now = Date.now()): Promise<number> {
+export async function detruireEnvoisEnCours(now?: number): Promise<number> {
   const l = await envoisEnCours(now);
   if (l.length === 0) return 0;
   const r = await relecteurPret();

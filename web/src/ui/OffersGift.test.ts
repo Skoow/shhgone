@@ -91,7 +91,7 @@ describe("accès offert", () => {
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[data-account="ajoute"]')).not.toBeNull());
     expect(ranger).toHaveBeenCalledTimes(1);
-    expect(texte()).toContain("Ajouté à votre compte : retrouvé sur tous vos appareils.");
+    expect(texte()).toContain("Ajouté à votre compte : il le suit, sur un appareil à la fois.");
     expect(document.querySelector("[data-signin]")).toBeNull();
   });
 

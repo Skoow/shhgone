@@ -66,17 +66,20 @@ describe("Partages : stockage chiffré", () => {
     expect((await s.ajouter(envoi({ nom: "😀".repeat(80) }))).nom).toHaveLength(160);
   });
 
-  it("échéance passée : vu expiré sans requête ; retiré 7 jours après la fin", async () => {
+  it("échéance passée : vu expiré sans requête ; retiré 7 jours après la fin, à l'heure du serveur seulement", async () => {
     let now = T0;
     const b = memoryBackend();
-    const s = (await ouvrirPartages({ backend: b, now: () => now }))!;
+    let serveur: number | null = null;
+    const s = (await ouvrirPartages({ backend: b, now: () => now, serveur: () => serveur }))!;
     const p = await s.ajouter(envoi());
     now = T0 + 3600_000;
     expect(etatVu(p, now)).toBe("expire");
     expect(estActif(p, now)).toBe(false);
-    now = T0 + 3600_000 + GARDE_APRES_FIN_MS - 1;
-    expect(await s.liste()).toHaveLength(1);
     now = T0 + 3600_000 + GARDE_APRES_FIN_MS;
+    expect(await s.liste()).toHaveLength(1);
+    serveur = now - 1;
+    expect(await s.liste()).toHaveLength(1);
+    serveur = now;
     expect(await s.liste()).toEqual([]);
     expect(b.raw().size).toBe(0);
   });

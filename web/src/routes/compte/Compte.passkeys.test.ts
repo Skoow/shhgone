@@ -221,6 +221,19 @@ describe("paramètres", () => {
     expect(texte()).toContain("Passkey retirée. Supprimez-la aussi de votre gestionnaire.");
   });
 
+  it("retirer, réponse perdue : l'erreur reste dite et la liste est relue", async () => {
+    C.retirerPasskey.mockRejectedValueOnce(new CompteError(0, "reseau"));
+    await monter(Compte);
+    await section("sec-passkeys");
+    const restantes = (await C.listePasskeys()).slice(0, 1);
+    C.listePasskeys.mockResolvedValue(restantes);
+    await presser("Retirer Passkey sans nom");
+    [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Retirer").at(-1)!.click();
+    await attendre();
+    expect(document.querySelectorAll("[data-passkeys] li")).toHaveLength(1);
+    expect(document.querySelector("#sec-passkeys")!.closest("section")!.querySelector("[role=alert]")).not.toBeNull();
+  });
+
   it("retirer, session pas récente : la confirmation demandée n'est dite qu'une fois", async () => {
     C.retirerPasskey.mockRejectedValueOnce(new CompteError(403, "recent"));
     await monter(Compte);
@@ -517,7 +530,7 @@ describe("suppression du compte", () => {
     await section("sec-data");
     await presser("Supprimer le compte");
     const d = texte().replace(/\s+/g, " ");
-    expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, est perdue : elle s'arrête aujourd'hui sur tous vos appareils, sans remboursement.");
+    expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, est perdue : elle s'arrête aujourd'hui, sans remboursement.");
     expect(d.split("Votre offre Plus").length - 1).toBe(1);
     expect(d).not.toMatch(/renouvellement|abonnement|prélèvement/);
   });

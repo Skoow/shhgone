@@ -54,7 +54,7 @@
       // Écran retiré et page rendue active : le focus va au titre de la page.
       await tick();
       document.querySelector<HTMLElement>("main h1")?.focus();
-    } else if (r === "annule" || r === "pas_prete") void preparerConfirmation(true);
+    } else if (r !== "reseau") void preparerConfirmation(true, r === "echec" || r === "stockage" ? r : "");
   }
   const reessayer = () => void (account.etat === "absent" ? restaurer().catch(() => undefined) : preparerConfirmation(true));
   async function deconnecter() {

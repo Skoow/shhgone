@@ -15,6 +15,7 @@
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
 import { estDebit, noterDebit } from "../debit";
+import { noterHeure } from "../heure-serveur";
 import { sansSortiePrf } from "./webauthn";
 import type { SignatureAppareil } from "./appareil";
 
@@ -135,6 +136,7 @@ async function requete(n: Net, method: "GET" | "POST" | "PUT", chemin: string, o
   } catch {
     throw new Error("reseau");
   }
+  noterHeure(r);
   if (!r.ok) throw await erreur(r);
   let t: string;
   try {
