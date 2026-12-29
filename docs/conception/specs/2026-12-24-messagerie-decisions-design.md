@@ -849,12 +849,16 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   téléphone où il est arrivé, sinon jamais. Dès qu'un des deux reprend la conversation, les siens pas encore ouverts deviennent « pas vus » chez
   l'expéditeur, sans copie, et ne sont pas renvoyés ; il réécrit s'il veut. Les messages ordinaires suivent. Codé dans le moteur pour les protégés ; la vue
   unique n'est pas encore dans le moteur et suivra la même règle.
-  - Limite : même téléphone, resté très longtemps hors ligne : un protégé déjà arrivé s'y ouvre encore, alors que l'expéditeur lit « pas vu ».
+  - Limite : même téléphone, resté très longtemps hors ligne : un protégé déjà arrivé s'y ouvre encore, alors que l'expéditeur lit « pas vu ». Il peut
+    le supprimer pour les deux à tout moment, même « pas vu » (testé).
 - **D42-201, sensibles : une seule ouverture, et captures** (décision du propriétaire, 29 décembre 2026).
   - Protégé = une seule ouverture **et** le visage ou l'empreinte (déjà D42-193) : pas de troisième niveau à ajouter.
   - Android : captures et enregistrement d'écran bloqués pour les deux (D42-169).
-  - iPhone : le système ne permet pas de bloquer une capture. Contenu caché pendant un enregistrement ou une recopie d'écran ; capture faite : l'expéditeur
-    lit « Lina a fait une capture ». Se code avec les apps, à vérifier sur de vrais téléphones.
+  - iPhone (corrigé le 29 décembre, demande du propriétaire) : capture **bloquée** aussi, comme dans des apps bancaires. L'écran est dessiné dans la couche
+    protégée d'un champ de mot de passe (`UITextField`, `isSecureTextEntry`) : la capture sort vide. Apple n'offre pas de fonction officielle : ce
+    comportement peut changer avec une version d'iOS, et l'avis de l'App Store n'est pas garanti. Écrit par nous en quelques lignes, sans bibliothèque ;
+    essayé sur de vrais iPhone à chaque version d'iOS. En secours, s'il ne marche plus : contenu caché pendant un enregistrement ou une recopie
+    d'écran, et « Lina a fait une capture » chez l'expéditeur.
   - Limites : l'écran photographié avec un autre appareil ; une app modifiée, qui ne cache rien et ne prévient pas.
 - **D42-199, le téléphone se prouve à chaque reconnexion et à chaque déverrouillage** (décision du propriétaire, 29 décembre 2026). Codé dans le moteur.
   La clé du téléphone signe dans sa puce, sans rien demander à la personne : numéro et heure du message, compte qui signe, compte qui lit (`telephone`,

@@ -1757,6 +1757,9 @@ fn message_protege_ne_suit_pas_un_retour() {
             m.ligne(B, &secret).is_some(),
             "arrivé avant : il s'y ouvre encore"
         );
+        m.agir(A, secret, Acte::Supprimer { pour_deux: true })
+            .unwrap();
+        assert!(m.ligne(A, &secret).is_none() && m.ligne(B, &secret).is_none());
         assert!(m.ligne(B, &en_file).is_none());
         assert_ne!(m.ligne(A, &ordinaire).unwrap().etat, Etat::NonVu);
         let apres = m.proteger(A, "après", None);
