@@ -449,7 +449,12 @@ class App {
   grandit(i) { const f = $(".fil", this.el), c = $(".conv", this.el), av = parseFloat(c.style.getPropertyValue("--gi")) || 0; i.style.height = "auto"; const libre = Math.min(this.el.offsetHeight, window.visualViewport?.height || 1e4), lignes = Math.max(2, Math.min(9, Math.floor((libre * .3 - 28) / 22))), h = Math.min(i.scrollHeight, lignes * 22 + 15), gi = Math.max(0, h - 30); i.style.height = h + "px"; c.style.setProperty("--gi", gi + "px"); if (gi !== av) f.scrollTop += gi - av; }
   bouton() { const i = $(".champ textarea", this.el), f = $(".saisie .fort", this.el), t = !!i.value.trim(); this.grandit(i); if ((f.dataset.a === "envoie") === t) return; f.dataset.a = t ? "envoie" : "micro"; f.innerHTML = ic(t ? "paper-plane-right!" : "microphone!"); f.setAttribute("aria-label", t ? "Envoyer" : "Message vocal"); }
   // Un sondage reste jusqu'à la fin du vote, un rendez-vous sûr jusqu'à « Tout va bien » ; leur temps ne part qu'à ce moment-là.
-  tenu(s) { const m = s.closest(".b"), r = this.duree(); delete s.dataset.t; if (s.matches(".sond")) { s.classList.remove("cache"); s.classList.add("fini"); $("small", s).textContent = "Vote terminé"; } m.dataset.r = r; m.dataset.fin = Date.now() + r * 1000; $(".mince", m) || $(".pied>span", m).insertAdjacentHTML("beforeend", ANNEAU); pose(m); }
+  // Un vote fini devient un résultat en texte. Le temps d'effacement part quand tout le monde a vu ce résultat (simulé).
+  tenu(s) { const m = s.closest(".b"), r = this.duree(); delete s.dataset.t;
+    const part = () => { if (!m.isConnected) return; const c = $(".co", m); if (c) { c.outerHTML = coche("lu"); m.classList.add("vient"); } m.dataset.r = r; m.dataset.fin = Date.now() + r * 1000; $(".mince", m) || $(".pied>span", m).insertAdjacentHTML("beforeend", ANNEAU); pose(m); };
+    if (!s.matches(".sond")) return part();
+    grandit($(".peau", m), () => { s.classList.remove("cache"); s.classList.add("fini"); $("small", s).textContent = "Résultat du vote"; const n = (b) => +$("em", b).textContent, l = $$("button", s), max = Math.max(1, ...l.map(n)); l.forEach((b) => b.classList.toggle("gagne", n(b) === max)); });
+    setTimeout(part, 2300); }
   duree() { return DUREES[this.durees[this.qui] ?? 1][1]; }
   ajoute(corps, c = "") { if (this.doute(() => this.ajoute(corps, c))) return; if (!this.discret) sonne(this);
     const f = $(".fil", this.el), q = $(".cite .citation", this.el); if (q) { corps = q.outerHTML + corps; $(".cite", this.el).remove(); }
@@ -469,10 +474,12 @@ class App {
   relance(nb, n) { const qui = this.retard.get(nb); if (!qui) return; clearTimeout(nb.essai); nb.classList.remove("arret"); $(".relance", nb).innerHTML = `${ic("arrow-clockwise")}Envoi`; $(".relance", nb).classList.add("tourne");
     nb.essai = setTimeout(() => { if (horsLigne) return this.attend(nb, qui, n); this.retard.delete(nb); $(".relance", nb).remove(); $(".co", nb).outerHTML = coche("envoye"); this.livre(nb, qui); }, 900); }
   livre(nb, qui) { const f = nb.parentNode, duree = this.duree(), prot = nb.matches(".prot"), p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
-    if (qui === "notes") return x("lu"); if (qui !== "lina") return;
+    if (qui === "notes") return x("lu"); if (qui !== "lina" && !GROUPES[qui]) return;
     setTimeout(() => x("recu"), 900); const montre = SW.vu[2] || nb.matches(".preuve:not(.qst)");
     // Vu : les coches bleuissent et l'anneau part au même instant. « Vu » coupé : ni l'un ni l'autre, l'anneau dirait qu'elle a lu.
     setTimeout(() => { if (montre) { x("lu"); nb.classList.add("vient"); } const part = (d = duree) => { if ($("[data-t]", nb)) return; nb.dataset.r = d; nb.dataset.fin = Date.now() + d * 1000; if (montre) { $(".pied>span", nb).insertAdjacentHTML("beforeend", ANNEAU); pose(nb); } }; if (prot || $(".unique", nb)) setTimeout(() => { x("ouvert"); nb.classList.add("libre"); prot ? part(LECTURE) : vueUne(nb); }, 2200); else if (!nb.matches(".preuve")) part(); }, 2300);
+    // Dans un groupe : bleues, et l'anneau, quand tout le monde a vu.
+    if (qui !== "lina") return;
     const ici = () => this.nom === "conversation" && this.qui === "lina", dire = (h) => { const q = $(".ctete .qui small", this.el); if (ici() && q) q.outerHTML = h; };
     clearTimeout(this.rep); clearTimeout(this.ecrit); $(".ecritb", f)?.remove();
     // Elle écrit : une petite bulle à trois points, à sa place ; le message s'ouvre à partir d'elle.

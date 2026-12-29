@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-206.
+Numéros : D42-123 à D42-207.
 
 ## 1. Aspect
 
@@ -1009,9 +1009,18 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     seront livrés en police de caractères, pour se voir aussi pendant qu'on écrit.
   - **Le chiffre d'une réaction est toujours affiché**, même « 1 » : rien ne bouge quand on la touche.
   - **Sondage : il ne s'efface jamais avant la fin du vote.** Tout sondage a une fin (1 h, 1 jour, 3 jours, 7 jours ; plus de « Sans »), au
-    plus tard celle du groupe à durée de vie. Son temps d'effacement ne part qu'à la fin du vote, lu ou non ; avant, pas d'anneau. Même
+    plus tard celle du groupe à durée de vie. Une fois le vote fini, le résultat s'affiche en texte simple, et le temps d'effacement
+    part quand tout le monde a vu ce résultat, au plus tard 7 jours après la fin du vote ; avant, pas d'anneau. Même
     règle pour le rendez-vous sûr, qui avait le même défaut : son temps ne part qu'à « Tout va bien ». L'auteur peut toujours supprimer.
     À coder côté moteur : la fin du vote voyage dans le message chiffré ; chaque app la borne à 7 jours, pour qu'une app modifiée ne
     puisse pas faire garder un message plus longtemps.
+  - **D42-207, effacement en groupe** (décision du propriétaire, 29 décembre 2026) : les coches bleuissent et le temps d'effacement part, chez
+    tous, quand **tous les membres** ont vu le message, et non chacun de son côté. La règle des 7 jours en tout reste : sans elle, un seul
+    absent garderait les messages chez tous. **Limite qui reste** : un message « Dès lu » ou « 1 h » peut rester jusqu'à 7 jours chez ceux qui
+    l'ont lu si un membre n'ouvre pas l'app. À coder côté moteur : un seul accusé « vu jusqu'à ce message » par membre, pas un par message ;
+    un membre parti ou retiré ne compte plus ; un accusé en trop ou d'un inconnu est refusé. Un membre qui coupe ses « Vu » envoie quand
+    même cet accusé, sans quoi rien ne s'effacerait ; l'app n'affiche alors pas son nom parmi ceux qui ont vu. Dans un canal, seule l'app
+    de l'administrateur compte les vues, et annonce le départ : un membre n'apprend jamais qui d'autre a lu.
+  - **Site, « Se connecter »** : confirmé, seulement pour gérer le compte (29 décembre 2026).
   - **Site** : les dessins en points ont du relief et tournent ; un essai chiffre pour de vrai ce que le visiteur tape, dans sa page, sans rien
     envoyer.
