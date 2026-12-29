@@ -497,7 +497,7 @@ impl Transport {
                 ecriture,
                 trames,
             } => {
-                let m = protocole::deposer(&id, &ecriture, &trames);
+                let m = protocole::deposer(&id, &ecriture, &trames, None);
                 self.demander(cx, id, Sorte::Deposer, boite_de(&ecriture), m, &mut out);
             }
             Evenement::PoserPoint {
@@ -1176,7 +1176,10 @@ impl Transport {
         }
         self.jetons -= 100;
         self.en_vol.insert(e.id, b.id);
-        self.envoyer(protocole::deposer(&e.id, &c.ecriture, &e.trames), out);
+        self.envoyer(
+            protocole::deposer(&e.id, &c.ecriture, &e.trames, e.retire.as_ref()),
+            out,
+        );
         if let Some(b) = self.boites.get_mut(&n) {
             b.en_vol = Some(e.id);
         }

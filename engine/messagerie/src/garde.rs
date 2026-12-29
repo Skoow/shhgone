@@ -50,6 +50,8 @@ pub struct Envoi {
     pub minuteur: u8,
     /// Le profil déposé à l'acceptation, pas un message de l'utilisateur.
     pub profil: bool,
+    /// Dépôt à vider du serveur : le message que celui-ci efface.
+    pub retire: Option<Id>,
 }
 
 impl Envoi {
@@ -386,7 +388,7 @@ pub(crate) fn en_ids(l: &[Id]) -> Vec<String> {
 
 fn en_envois(l: &[Envoi]) -> Vec<Value> {
     let en = |e: &Envoi| {
-        json!({
+        let mut v = json!({
             "id": hex(&e.id),
             "trames": e.trames.iter().map(|t| b64u(t)).collect::<Vec<_>>(),
             "depuis": e.depuis,
@@ -395,7 +397,11 @@ fn en_envois(l: &[Envoi]) -> Vec<Value> {
             "clair": e.clair.as_ref().map(|c| b64u(c)),
             "minuteur": e.minuteur,
             "profil": e.profil,
-        })
+        });
+        if let Some(r) = &e.retire {
+            v["retire"] = json!(hex(r));
+        }
+        v
     };
     l.iter().map(en).collect()
 }
@@ -408,6 +414,10 @@ fn de_envoi(v: &Value) -> Option<Envoi> {
     let prevue = echeance(minuteur, depuis)?;
     Some(Envoi {
         id: id(e.get("id")?)?,
+        retire: match e.get("retire") {
+            Some(r) => Some(id(r)?),
+            None => None,
+        },
         trames: liste(e.get("trames")?, octets)?,
         depuis,
         echeance: e.get("echeance").map_or(Some(prevue), entier)?,

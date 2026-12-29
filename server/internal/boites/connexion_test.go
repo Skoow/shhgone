@@ -160,6 +160,12 @@ func msgDeposer(id [16]byte, e [32]byte, ts [][]byte) []byte {
 	return m
 }
 
+// msgDeposerRetirer : 0x0D.
+func msgDeposerRetirer(id [16]byte, e [32]byte, retire [16]byte, ts [][]byte) []byte {
+	m := append(append(append([]byte{DemDeposerRetirer}, id[:]...), e[:]...), retire[:]...)
+	return append(m, msgDeposer(id, e, ts)[49:]...)
+}
+
 // msgCreer : 0x05 ; jeton nil : remplacement des lecteurs.
 func msgCreer(id [16]byte, e [32]byte, ls [][32]byte, j []byte) []byte {
 	m := append(append(append([]byte{DemCreer}, id[:]...), e[:]...), byte(len(ls)))
@@ -277,7 +283,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range 20 {
-			if _, err := b.s.deposerRelayer(e, [16]byte{1, byte(i)}, trames(MaxDepot), libres); err != nil {
+			if _, err := b.s.deposerRelayer(e, [16]byte{1, byte(i)}, trames(MaxDepot), nil, libres); err != nil {
 				t.Error(err)
 			}
 		}
@@ -291,7 +297,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	// Direct, puis plus aucune lecture : la file déborde (tenuMax), l'abonnement repart en
 	// rattrapage sans attendre.
 	for i := range 2 * debord / MaxDepot {
-		if _, err := b.s.deposerRelayer(e, [16]byte{2, byte(i)}, trames(MaxDepot), libres); err != nil {
+		if _, err := b.s.deposerRelayer(e, [16]byte{2, byte(i)}, trames(MaxDepot), nil, libres); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -423,7 +429,7 @@ func TestDepuisBorneAuRang(t *testing.T) {
 	if m := c.lire(t); !bytes.Equal(m, enrAJour(id, 3)) {
 		t.Fatalf("0x85 porte le rang atteint : %x", m)
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
@@ -668,7 +674,7 @@ func TestLuParLaConnexion(t *testing.T) {
 	if c, _, _ := b.abonner(id, l); c != 3 {
 		t.Fatal(c)
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
@@ -785,7 +791,7 @@ func TestTrouPendantRattrapageVide(t *testing.T) {
 			t.Fatalf("%x, attendu %x", m[:min(len(m), 25)], a)
 		}
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 5}) {

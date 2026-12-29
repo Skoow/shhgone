@@ -54,6 +54,7 @@ func vecteursAttendus() vecteursWS {
 	tr := append([]byte("SHC4\x00"), remplir("trame", TailleTrame-5)...)
 	vol := append([]byte("SHC4\x01"), remplir("volatile", TailleTrame-5)...)
 	pt := append(append([]byte("SHP1"), binary.BigEndian.AppendUint64(nil, 7)...), remplir("point", TaillePoint-12)...)
+	h1 := h16("retire")
 	l2, j := h32("lecture-2"), remplir("jeton", 70)
 	relais := []byte(`{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"bbbbbbbbbbbbbbbbbbbbbbbbbbb=","ttl_s":14400}`)
 	ab := Abonnement{boite, l, 3}
@@ -65,7 +66,7 @@ func vecteursAttendus() vecteursWS {
 		About: "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; " +
 			"lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, " +
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
-			"par le client (0x02 et 0x05 à 0x09 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
+			"par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
 			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de " +
 			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
 			"vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ " +
@@ -78,6 +79,8 @@ func vecteursAttendus() vecteursWS {
 				msgAbonner(ab, ab2)),
 			m("déposer, une trame", DemDeposer, map[string]string{"id": x(id[:]), "ecriture": x(e[:]), "k": "1", "trame_0": x(tr)},
 				msgDeposer(id, e, [][]byte{tr})),
+			m("déposer en retirant", DemDeposerRetirer, map[string]string{"id": x(id[:]), "ecriture": x(e[:]), "retire": x(h1[:]), "k": "1", "trame_0": x(tr)},
+				msgDeposerRetirer(id, e, h1, [][]byte{tr})),
 			m("lu", DemLu, map[string]string{"boite": x(boite[:]), "lecture": x(l[:]), "rang": u64(9)}, msgLu(boite, l, 9)),
 			m("volatil", DemVolatil, map[string]string{"ecriture": x(e[:]), "trame": x(vol)}, msgVolatil(e, vol)),
 			m("créer contre un jeton", DemCreer, map[string]string{"id": x(id[:]), "ecriture": x(e[:]), "n": "2", "lecture_0": x(l[:]),
@@ -147,6 +150,9 @@ func TestVecteursBoitesWS(t *testing.T) {
 			}
 		case DemDeposer:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && len(d.Trames) == 1 && x(d.Trames[0]) == ch["trame_0"]
+		case DemDeposerRetirer:
+			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && d.Retire != nil && x(d.Retire[:]) == ch["retire"] &&
+				len(d.Trames) == 1 && x(d.Trames[0]) == ch["trame_0"]
 		case DemLu:
 			ok = x(d.Boite[:]) == ch["boite"] && x(d.Lecture[:]) == ch["lecture"] && u64(d.Rang) == ch["rang"]
 		case DemVolatil:

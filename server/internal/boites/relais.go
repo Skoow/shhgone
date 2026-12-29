@@ -44,7 +44,7 @@ func (s *Service) desinscrire(a *abonnement) {
 // deposerRelayer : Deposer sous le verrou de la tranche de la boîte, puis les trames remises aux
 // abonnés en direct ; les enregistrements 0x81 sont construits une fois pour tous. message :
 // seau de la boîte (Limites.Message), refus ErrReessayer ; rendu si le dépôt est refusé.
-func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte, message func([16]byte) (func(), bool)) (uint64, error) {
+func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]byte, message func([16]byte) (func(), bool)) (uint64, error) {
 	_, id := deriver(e)
 	rendre, ok := message(id)
 	if !ok {
@@ -53,7 +53,7 @@ func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte, messag
 	t := s.tranche(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	premier, err := s.Deposer(e, depot, ts)
+	premier, err := s.deposer(e, depot, ts, retire)
 	if err != nil {
 		rendre()
 		return 0, err

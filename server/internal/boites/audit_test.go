@@ -48,7 +48,7 @@ func TestLecteurRetireDeconnecte(t *testing.T) {
 		t.Fatalf("remplacement : %x", m)
 	}
 	r.fermeture(t, CodeTropLent)
-	if _, err := b.s.deposerRelayer(e, id16(), trames(1), libres); err != nil {
+	if _, err := b.s.deposerRelayer(e, id16(), trames(1), nil, libres); err != nil {
 		t.Fatal(err)
 	}
 	if m := g.lire(t); m[0] != EnrTrame {

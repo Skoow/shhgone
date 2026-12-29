@@ -292,7 +292,7 @@ func BenchmarkRelais4(bm *testing.B) {
 				}
 				var d [16]byte
 				rand.Read(d[:])
-				if _, err := b.s.deposerRelayer(e, d, t, libres); err != nil {
+				if _, err := b.s.deposerRelayer(e, d, t, nil, libres); err != nil {
 					bm.Fatal(err)
 				}
 			}

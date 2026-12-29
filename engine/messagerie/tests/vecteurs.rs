@@ -94,7 +94,13 @@ fn octets_du_client() {
     let x = c("déposer, une trame");
     let trames: Vec<Vec<u8>> = (0..x.n("k")).map(|i| x.o(&format!("trame_{i}"))).collect();
     assert_eq!(
-        protocole::deposer(&x.t("id"), &x.t("ecriture"), &trames),
+        protocole::deposer(&x.t("id"), &x.t("ecriture"), &trames, None),
+        x.m
+    );
+    let x = c("déposer en retirant");
+    let retire = x.t("retire");
+    assert_eq!(
+        protocole::deposer(&x.t("id"), &x.t("ecriture"), &trames, Some(&retire)),
         x.m
     );
     let x = c("lu");
@@ -131,7 +137,7 @@ fn octets_du_client() {
         protocole::fermer(&x.t("id"), &x.t("boite"), &x.t("lecture")),
         x.m
     );
-    assert_eq!(v["client"].as_array().unwrap().len(), 10);
+    assert_eq!(v["client"].as_array().unwrap().len(), 11);
 }
 
 /// Chaque message du serveur lu par le codec : mêmes champs que le fichier.

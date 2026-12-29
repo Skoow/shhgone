@@ -1282,6 +1282,7 @@ fn evenements_reserves_a_la_machine_refuses() {
         ik: ikb,
         donnees: donnees.clone(),
         minuteur: 5,
+        retire: None,
     };
     m.ev(
         A,

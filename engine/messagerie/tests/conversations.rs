@@ -763,6 +763,20 @@ impl Monde {
                     self.envoyer_a(i, [&[0x85][..], &boite, &rang.to_be_bytes()].concat());
                 }
             }
+            0x0D => {
+                let boite = boite_de(m[17..49].try_into().unwrap());
+                let retire: Id = m[49..65].try_into().unwrap();
+                self.recu_du(i, &[&[0x02][..], &m[1..49], &m[65..]].concat());
+                let Some(x) = self.serveur.boites.get_mut(&boite) else {
+                    return;
+                };
+                if let Some(der) = x.depots.get(&retire) {
+                    let avant = x.depots.values().filter(|d| *d < der).max();
+                    for (_, t) in x.trames.range_mut(avant.map_or(0, |d| *d) + 1..=*der) {
+                        t[5..].fill(0);
+                    }
+                }
+            }
             0x02 => {
                 let id: Id = m[1..17].try_into().unwrap();
                 let boite = boite_de(m[17..49].try_into().unwrap());
@@ -966,6 +980,7 @@ impl Monde {
             ik,
             donnees,
             minuteur,
+            retire: None,
         })
     }
 
@@ -2977,6 +2992,7 @@ fn message_de_fin_pendant_notre_blocage_reste_bloque() {
         ik,
         donnees: Secret::new(enveloppe("x")),
         minuteur: 5,
+        retire: None,
     };
     m.file.push_back((B, ecrire));
     let rang = m.serveur.boites[&boite].rang;
@@ -3403,4 +3419,25 @@ fn couper(mut m: &[u8]) -> Vec<Vec<u8>> {
         m = reste;
     }
     l
+}
+
+/// Effacé avant d'être remis : l'autre ne reçoit rien du message, et la suite s'ouvre normalement.
+#[test]
+fn message_efface_avant_d_etre_remis_vide_sur_le_serveur() {
+    let (mut m, _) = Monde::nouveau();
+    m.dire(A, B, "avant");
+    m.hors_ligne(B);
+    let id = m.envoi(A, "jamais lu", 5);
+    let ik = m.apps[A].ik_autre;
+    m.ev(A, |demande| Evenement::Ecrire {
+        demande,
+        ik,
+        donnees: Secret::new(b"retrait".to_vec()),
+        minuteur: 5,
+        retire: Some(id),
+    });
+    m.envoi(A, "apres", 5);
+    m.en_ligne(B);
+    let lus = ["avant", "jamais lu", "retrait", "apres"].map(|t| m.fois(B, t));
+    assert_eq!(lus, [1, 0, 1, 1]);
 }

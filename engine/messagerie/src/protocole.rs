@@ -19,6 +19,7 @@ pub const ENTIER_MAX: u64 = (1 << 53) - 1;
 
 const ABONNER: u8 = 0x01;
 const DEPOSER: u8 = 0x02;
+const DEPOSER_RETIRER: u8 = 0x0D;
 const LU: u8 = 0x03;
 const VOLATIL: u8 = 0x04;
 const CREER: u8 = 0x05;
@@ -88,8 +89,13 @@ pub fn abonner(lot: &[(IdBoite, Jeton, u64)]) -> Vec<u8> {
 }
 
 /// `0x02` : 1 à 16 trames (au-delà, le serveur ferme en 4003 ; la boîte d'envoi n'en garde jamais plus).
-pub fn deposer(id: &Id, ecriture: &Jeton, trames: &[Vec<u8>]) -> Vec<u8> {
-    let mut m = message(DEPOSER, &[id, ecriture, &[trames.len() as u8]]);
+/// `0x0D` avec `retire` : ce dépôt, s'il attend encore, est vidé par le serveur.
+pub fn deposer(id: &Id, ecriture: &Jeton, trames: &[Vec<u8>], retire: Option<&Id>) -> Vec<u8> {
+    let n = [trames.len() as u8];
+    let mut m = match retire {
+        None => message(DEPOSER, &[id, ecriture, &n]),
+        Some(r) => message(DEPOSER_RETIRER, &[id, ecriture, r, &n]),
+    };
     for t in trames {
         m.extend_from_slice(t);
     }

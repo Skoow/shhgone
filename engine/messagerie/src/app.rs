@@ -724,11 +724,13 @@ impl App {
                     ik,
                     donnees,
                     minuteur,
+                    retire,
                 } => V::Ecrire {
                     demande: FIL | demande,
                     ik,
                     donnees,
                     minuteur,
+                    retire,
                 },
                 D::Oublier {
                     demande,

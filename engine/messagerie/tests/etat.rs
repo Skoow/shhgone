@@ -314,7 +314,21 @@ fn envoi(x: u8, minuteur: u8, trames: &[u8]) -> Envoi {
         clair: if minuteur == 0 { None } else { clair() },
         minuteur,
         profil: false,
+        retire: None,
     }
+}
+
+/// Le dépôt à vider suit l'envoi d'une relance à l'autre.
+#[test]
+fn depot_a_vider_garde_avec_l_envoi() {
+    let e = Envoi {
+        retire: Some(id(9)),
+        ..envoi(1, 2, &[7])
+    };
+    let c = base(vec![e.clone(), envoi(2, 2, &[8])], None, vec![]);
+    let lu = Conv::de_json(&c.en_json()).unwrap();
+    assert_eq!(lu.envois[0].retire, e.retire);
+    assert_eq!(lu.envois[1].retire, None);
 }
 
 fn base(envois: Vec<Envoi>, retenus: Option<Vec<Envoi>>, recents: Vec<Envoi>) -> Conv {

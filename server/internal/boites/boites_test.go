@@ -1529,3 +1529,52 @@ func TestTramesParPalier(t *testing.T) {
 	}
 	octets(0)
 }
+
+// Message effacé avant d'avoir été remis : son dépôt n'a plus aucun contenu, au même rang et à la
+// même taille ; les dépôts voisins restent, un dépôt inconnu ou déjà lu ne gêne pas.
+func TestDeposerEnRetirant(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	avant, retire, apres := trames(1), trames(3), trames(2)
+	for i, ts := range [][][]byte{avant, retire, apres} {
+		if _, err := b.s.Deposer(e, [16]byte{byte(i + 1)}, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pris := b.s.Octets()
+	r := [16]byte{2}
+	for range 2 {
+		if p, err := b.s.deposer(e, [16]byte{4}, trames(1), &r); err != nil || p != 7 {
+			t.Fatal(p, err)
+		}
+	}
+	if got := b.s.Octets() - pris; got != TailleTrame {
+		t.Fatalf("place : %d", got)
+	}
+	lues, err := b.s.Lire(id, 0, 100)
+	if err != nil || len(lues) != 7 {
+		t.Fatal(len(lues), err)
+	}
+	vide := make([]byte, TailleTrame-5)
+	for i, x := range lues {
+		if x.Rang != uint64(i+1) {
+			t.Fatalf("rang %d : %d", i+1, x.Rang)
+		}
+		if efface := i >= 1 && i <= 3; efface != bytes.Equal(x.Trame[5:], vide) {
+			t.Fatalf("rang %d : effacée %v", x.Rang, !efface)
+		}
+		if _, err := LireEnTete4(x.Trame); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !bytes.Equal(lues[0].Trame, avant[0]) || !bytes.Equal(lues[5].Trame, apres[1]) {
+		t.Fatal("un voisin a changé")
+	}
+	inconnu := [16]byte{99}
+	if _, err := b.s.deposer(e, [16]byte{5}, trames(1), &inconnu); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.deposer(alea32(), [16]byte{6}, trames(1), &r); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+}

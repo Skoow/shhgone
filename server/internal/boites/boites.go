@@ -277,7 +277,12 @@ func effacerLus(tx *sql.Tx, id [16]byte) (int64, error) {
 // rien d'ajouté (renvoi après un accusé perdu ; id gardé sur la dernière trame du dépôt, effacée
 // la dernière). Refus : ErrRequete (dont un renvoi plus long que les rangs avant lui) ; ErrBoite ;
 // ErrFermee ; ErrPleine (MaxTrames gardées, ou budget atteint).
-func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint64, err error) {
+func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (uint64, error) {
+	return s.deposer(e, depot, ts, nil)
+}
+
+// deposer : Deposer ; vide aussi le dépôt retire, s'il est encore gardé.
+func (s *Service) deposer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]byte) (premier uint64, err error) {
 	if len(ts) < 1 || len(ts) > MaxDepot {
 		return 0, ErrRequete
 	}
@@ -290,6 +295,7 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 	n := int64(len(ts))
 	j := s.jour()
 	var pris int64
+	var vide bool
 	err = s.tx(func(tx *sql.Tx) error {
 		var g []byte
 		var rang int64
@@ -335,14 +341,36 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 			strings.Repeat(",(?,?,?,?,?)", len(ts))[1:], args...); err != nil {
 			return err
 		}
+		if retire != nil {
+			if vide, err = vider(tx, id, *retire); err != nil {
+				return err
+			}
+		}
 		premier = uint64(rang + 1)
 		_, err = tx.Exec(`UPDATE boites SET rang=?, dernier=? WHERE boite=?`, rang+n, j, id[:])
 		return err
 	})
 	if err != nil {
 		s.octets.Add(-pris)
+	} else if vide {
+		s.vidage.Demander()
 	}
 	return premier, err
+}
+
+// vider : contenu des trames du dépôt remplacé par des zéros. Rang, taille et en-tête restent : le
+// lecteur passe une trame illisible, sans trou. Un dépôt va du rang qui suit le précédent à la
+// trame qui porte son identifiant.
+func vider(tx *sql.Tx, id, depot [16]byte) (bool, error) {
+	r, err := tx.Exec(`UPDATE trames SET trame=CAST(substr(trame, 1, 5) || zeroblob(length(trame) - 5) AS BLOB)
+		WHERE boite=?1 AND rang <= (SELECT rang FROM trames WHERE boite=?1 AND id=?2)
+		AND rang > (SELECT coalesce(max(rang), 0) FROM trames WHERE boite=?1 AND id IS NOT NULL
+			AND rang < (SELECT rang FROM trames WHERE boite=?1 AND id=?2))`, id[:], depot[:])
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
 }
 
 // Verifier : boîte du jeton d'écriture e, sans rien écrire (trame volatile relayée) ; ErrBoite,

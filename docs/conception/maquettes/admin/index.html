@@ -8,34 +8,51 @@
 <!-- Le vrai style du panneau, pour voir la nouvelle carte à sa place. -->
 <link rel="stylesheet" href="../../../../server/internal/adminui/page/admin.css">
 <style>
-.barre { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
-.barre input { width: 15rem; min-height: 2.5rem; }
-.segments b { margin-left: .375rem; font-weight: 500; color: var(--text-3); }
-.rangs { display: grid; }
-.rang, .titres { display: grid; grid-template-columns: minmax(7rem, 1.1fr) minmax(8rem, 1.4fr) 6rem 8.5rem minmax(7rem, 1fr) 6.5rem; gap: .75rem; align-items: center; }
-.titres { color: var(--text-3); font-size: .8125rem; padding: 0 .75rem .5rem; border-bottom: 1px solid var(--hair); }
-.rangs details { border-bottom: 1px solid var(--hair); }
-.rang { cursor: pointer; list-style: none; padding: .5rem .75rem; min-height: 2.75rem; font-size: .9375rem; border-radius: var(--r-sm); }
-.rang::-webkit-details-marker { display: none; }
-.rang:hover, details[open] > .rang { background: var(--surface-2); }
-.rang > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rang .nom { font-weight: 600; } .rang .gris { color: var(--text-2); } .rang .deja { color: var(--warn); }
-.rang .badge { justify-self: start; overflow: visible; }
-.plus { padding: .5rem .75rem 1rem; display: grid; gap: .625rem; background: var(--surface-2); border-radius: 0 0 var(--r-md) var(--r-md); max-width: none; }
-.dit { max-width: 80ch; overflow-wrap: anywhere; white-space: pre-line; }
-.sens { font-weight: 600; } .histo { font-size: .875rem; } .histo :is(th, td) { padding: .375rem .75rem .375rem 0; } .histo thead td { color: var(--text-3); } .histo td:nth-child(odd) { white-space: nowrap; } @media (max-width: 600px) { .histo { font-size: .75rem; } .histo :is(th, td) { padding-right: .5rem; } .histo .badge { display: block; margin: 0; padding: 0; background: none; } .histo .badge::before { display: none; } } .histo .ici td { font-weight: 600; } .histo .badge { margin-left: .5rem; }
-.reproche { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; } .reproche button { width: 3.25rem; min-height: 3.25rem; }
-.boutons p { width: 100%; }
-.photos, .boutons { display: flex; flex-wrap: wrap; gap: .5rem; }
-.photos button { width: 4rem; min-height: 4rem; padding: 0; background: linear-gradient(150deg, #33405f, #202533); color: var(--text-2); font-size: .75rem; }
-.boutons button { margin: 0; }
-textarea { width: 100%; max-width: 40rem; padding: .5rem .75rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
-@media (max-width: 40rem) {
-  .barre input { width: 100%; } .segments { flex-wrap: nowrap; width: 100%; overflow-x: auto; } .segments button { white-space: nowrap; padding: .25rem .625rem; }
-  .titres { display: none; }
-  .rang { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; padding: .5rem .25rem; }
-  .rang .qui { order: 1; } .rang .badge { order: 2; } .rang .motif { order: 3; font-size: .8125rem; } .rang .deja, .rang .jamais { order: 4; font-size: .8125rem; text-align: right; } .rang .gens, .rang .fin { display: none; }
+.contenu:has(.poste) { padding: 0; max-width: none; }
+.poste { display: grid; grid-template: minmax(0, 1fr) / 21rem minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.file { display: grid; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--hair); min-width: 0; min-height: 0; }
+.haut { padding: 1.5rem 1rem .75rem; display: grid; gap: .875rem; } .haut h2 { font-size: 1.5rem; letter-spacing: -.02em; padding: 0 .25rem; }
+.haut input { width: 100%; min-height: 2.5rem; border-radius: 999px; padding: 0 1rem; background: var(--surface); border-color: transparent; }
+.tris { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 2px 1rem; }
+.tris button { margin: 0; white-space: nowrap; min-height: 2rem; padding: 0 .75rem; border-radius: 999px; border: 0; background: var(--surface); color: var(--text-2); font-size: .875rem; font-weight: 500; }
+.tris button[aria-checked=true] { background: var(--text); color: var(--bg); } .tris b { margin-left: .375rem; font-weight: 500; opacity: .65; }
+#liste { overflow-y: auto; padding: .25rem .5rem 1.5rem; }
+#liste h3 { font-size: .8125rem; font-weight: 500; color: var(--text-3); padding: 1rem .75rem .375rem; }
+.pers { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: 0 .75rem; align-items: center; width: 100%; margin: 0; padding: .625rem .75rem; border: 0; border-radius: 14px; background: none; text-align: left; color: var(--text); }
+.pers:hover { background: var(--surface); } .pers[aria-current=true] { background: var(--surface-3); }
+.pers .nom { font-weight: 600; } .pers small { display: block; font-weight: 400; color: var(--text-2); font-size: .8125rem; } .pers :is(.nom, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pers time { font-weight: 400; color: var(--text-3); font-size: .8125rem; }
+.rond { position: relative; flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 34%; font-weight: 650; font-size: 1.125rem; color: #fff; background: var(--fond); }
+.rond.grand { width: 4rem; height: 4rem; font-size: 1.625rem; }
+.rond::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: .75rem; height: .75rem; border-radius: 50%; border: 3px solid var(--bg); background: var(--etat); box-sizing: content-box; } .grand::after { display: none; }
+.cas { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--surface); }
+.lecture { overflow-y: auto; padding: 2rem clamp(1rem, 4vw, 3rem) 2.5rem; } .lecture > * { max-width: 62rem; }
+.entete { display: flex; justify-content: flex-start; align-items: center; gap: 1.125rem; } .entete h3 { font-size: 1.625rem; letter-spacing: -.02em; overflow-wrap: anywhere; } .entete p { color: var(--text-2); }
+.etapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin: 1.75rem 0 2.25rem; padding: 0; list-style: none; }
+.etapes li { padding-top: .75rem; border-top: 4px solid var(--surface-3); color: var(--text-3); font-size: .875rem; min-width: 0; } .etapes b { display: block; font-weight: 600; font-size: .9375rem; }
+.etapes .fait { border-color: var(--line-strong); color: var(--text-2); } .etapes .ici { border-color: var(--c); color: var(--text-2); } .etapes .ici b { color: var(--c); }
+.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 2.5rem; align-items: start; } .deux.seul { grid-template-columns: minmax(0, 40rem); }
+.deux h4 { font-size: 1.0625rem; margin-bottom: .875rem; } .deux h4 span { color: var(--text-3); font-weight: 400; font-size: .875rem; margin-left: .5rem; }
+.dire { background: var(--surface-3); border-radius: 18px 18px 18px 5px; padding: .75rem 1rem; margin-bottom: .625rem; overflow-wrap: anywhere; } .elle .dire { background: #22407F; border-radius: 18px 18px 5px 18px; }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: .5rem; margin-top: .75rem; }
+.vue1 { aspect-ratio: 3/4; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #E4E9F2; min-height: 0; } .vue1 svg { width: 100%; height: 100%; display: block; } .vue1:hover { filter: brightness(1.12); }
+.actes { display: flex; gap: .625rem; align-items: center; padding: .875rem clamp(1rem, 4vw, 3rem); padding-bottom: max(.875rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); background: var(--surface); }
+.actes button { margin: 0; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 999px; border: 0; background: var(--surface-3); color: var(--text); font-weight: 600; white-space: nowrap; } .actes button.oui { background: var(--ok); color: #06231A; } .actes button.non { background: var(--danger-tint); color: var(--danger); } .actes button.non.sur { background: var(--danger); color: var(--on-danger); }
+.actes input { flex: 1; min-width: 0; min-height: 2.75rem; border-radius: 999px; padding: 0 1.125rem; background: var(--bg); border-color: transparent; } .actes p { flex: 1; color: var(--text-2); }
+kbd { font: 500 .75rem var(--sans); opacity: .6; margin-left: .5rem; }
+.vide { display: grid; place-content: center; text-align: center; gap: .25rem; color: var(--text-2); } .vide b { font-size: 1.25rem; color: var(--text); }
+.dit { position: fixed; z-index: 5; left: 50%; bottom: 5.75rem; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 1rem; max-width: calc(100vw - 2rem); padding: .625rem .625rem .625rem 1.25rem; border-radius: 999px; background: var(--text); color: var(--bg); transition: .2s ease-out; } .dit.la { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; } .dit button { margin: 0; min-height: 2.25rem; border: 0; border-radius: 999px; background: #0b0d1218; color: var(--bg); font-weight: 600; }
+dialog { border: 0; padding: 0; background: none; color: var(--text); max-width: none; max-height: none; width: 100vw; height: 100dvh; } dialog[open] { display: grid; place-items: center; } dialog::backdrop { background: #05070cf2; }
+dialog figure { margin: 0; display: grid; gap: .875rem; justify-items: center; } dialog svg.gr { height: min(76dvh, 118vw); border-radius: 20px; } dialog figcaption { color: var(--text-2); }
+dialog button { position: absolute; margin: 0; width: 3rem; min-height: 3rem; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--text); font-size: 1.25rem; } .fermer { top: 1.25rem; right: 1.25rem; } .avant { left: 1.25rem; top: 50%; } .apres { right: 1.25rem; top: 50%; }
+.retour { display: none; }
+@media (max-width: 60rem) {
+  .cadre { grid-template-columns: minmax(0, 1fr); box-shadow: none; } .cadre > .rail { display: none; }
+  .poste { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .cas { position: fixed; inset: 0; z-index: 3; transform: translateX(100%); visibility: hidden; transition: transform .28s cubic-bezier(.3, .8, .3, 1), visibility .28s; } .ouvert .cas { transform: none; visibility: visible; }
+  .pers[aria-current=true] { background: none; } .retour { display: grid; place-items: center; margin: 0 0 1rem -.5rem; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--text); font-size: 1.375rem; } .lecture { padding-top: 1rem; }
+  .deux { grid-template-columns: minmax(0, 1fr); } kbd { display: none; } .actes { flex-wrap: wrap; gap: .5rem; } .actes :is(input, p) { flex: 1 0 100%; } dialog :is(.avant, .apres) { top: auto; bottom: 1.25rem; } .actes button { flex: 1; padding: 0 .5rem; } .etapes { font-size: .8125rem; } .etapes li { font-size: .75rem; } .etapes b { font-size: .8125rem; } .dit { bottom: 9.5rem; width: max-content; }
 }
+@media (prefers-reduced-motion: reduce) { .cas, .dit { transition: none; } }
 </style>
 </head>
 <body>
@@ -49,15 +66,15 @@ textarea { width: 100%; max-width: 40rem; padding: .5rem .75rem; border-radius: 
     </nav>
   </aside>
   <main class="contenu">
-    <section class="vue" aria-labelledby="t">
-      <header class="tete-vue"><h2 id="t">Modération</h2></header>
-      <section class="carte" aria-label="Personnes bloquées et bannies">
-        <div class="barre"><div class="segments" role="radiogroup" aria-label="Afficher" id="filtres"></div><input type="search" id="cherche" placeholder="Chercher un nom" aria-label="Chercher un nom" autocomplete="off"></div>
-        <div class="rangs"><div class="titres" aria-hidden="true"><span>Compte</span><span>Motif</span><span>Signalé par</span><span>Avant</span><span>Jusqu’au</span><span>État</span></div><div id="rangs"></div></div>
-        <p class="resultat" id="resultat" role="status"></p>
-        <p class="note">Un blocage fini quitte la liste tout seul. Si la personne revient, ses anciens blocages reviennent avec elle.</p>
+    <div class="poste" id="poste">
+      <section class="file" aria-labelledby="t">
+        <div class="haut"><h2 id="t">Modération</h2><input type="search" id="cherche" placeholder="Chercher un nom" aria-label="Chercher un nom" autocomplete="off"><div class="tris" role="radiogroup" aria-label="Afficher" id="filtres"></div></div>
+        <div id="liste"></div>
       </section>
-    </section>
+      <section class="cas" id="cas" aria-label="Dossier"></section>
+    </div>
+    <div class="dit" id="dit" role="status"><span></span><button type="button">Annuler</button></div>
+    <dialog id="photo" aria-label="Photo"></dialog>
   </main>
 </div>
 <script>
@@ -72,33 +89,51 @@ const GENS = [
   P("B-4F2K-9QXM", "Arnaque", 0, "Banni", "24 déc. 2026", "Définitif", [], { etat: "Banni" }),
 ];
 const FILTRES = ["Tous", "Contestent", "À décider", "En cours", "Bannis"], CLE = { Contestent: "Conteste", "À décider": "À décider", "En cours": "En cours", Bannis: "Banni" };
-let filtre = "Tous"; const $ = (id) => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; };
-const bouton = (t, c, f) => { const b = el("button", t, c); b.type = "button"; b.onclick = f; return b; };
-const voulus = (f) => GENS.filter((g) => f === "Tous" || g.etat === CLE[f]);
-const fini = (g, dit, reste) => { if (reste) { g.etat = "En cours"; delete g.texte; } else GENS.splice(GENS.indexOf(g), 1); dessine(); $("resultat").textContent = dit; };
-const SENS = { "En cours": "Rien à faire : ce blocage finit seul, puis quitte la liste.", Conteste: "Cette personne conteste son blocage. À toi de trancher.", "À décider": "Déjà bloqué 3 fois. À toi de choisir la suite.", Banni: "Son compte est fermé et son téléphone ne peut pas en recréer un." };
-const vignettes = (n) => { const d = el("div", "", "photos"); for (let i = 1; i <= n; i++) d.append(bouton(`Photo ${i}`, "", () => {})); return d; };
-function detail(g) {
-  const d = el("div", "", "plus"), b = el("div", "", "boutons"), t = el("table", "", "tableau histo"), tb = el("tbody"), ligne = (l, c) => { const r = el("tr", "", c); l.forEach((x) => r.append(el("td", x))); return r; };
-  d.append(el("p", SENS[g.etat], "sens")); t.append(el("thead")); t.firstChild.append(ligne(["Date", "Motif", "Durée", "État"])); t.append(tb);
-  tb.append(ligne([g.debut, g.motif, g.duree, g.etat === "Banni" ? "" : "En cours"], "ici")); g.passe.forEach((p) => { const r = ligne(p); if (p[1] === g.motif) r.children[1].append(el("span", "même motif", "badge attention")); tb.append(r); }); d.append(t);
-  if (g.dits) { d.append(el("p", "Ce qu’on lui reproche", "note")); g.dits.forEach(([x, n]) => { const l = el("div", "", "reproche"); l.append(el("p", `« ${x} »`)); if (n) l.append(vignettes(n)); d.append(l); }); }
-  let rep; if (g.texte) { rep = el("textarea"); rep.rows = 2; rep.maxLength = 500; rep.placeholder = "Ta réponse (facultative)"; rep.setAttribute("aria-label", "Ta réponse, facultative"); d.append(el("p", `Son explication, reçue ${g.recu}`, "note"), el("p", g.texte, "dit"), vignettes(g.photos), rep); }
-  const leve = () => fini(g, `Blocage levé. ${g.nom} reçoit « Ton blocage est levé ».`), garde = () => fini(g, `Blocage gardé. ${g.nom} reçoit « Ton blocage reste actif jusqu’au ${g.fin} ».`, true);
-  const bannir = () => { b.replaceChildren(el("p", `Bannir ${g.nom} et son téléphone ? Son compte sera effacé dans 7 jours.`), bouton("Oui, bannir", "detruire", () => { g.etat = "Banni"; g.fin = "Définitif"; dessine(); $("resultat").textContent = `${g.nom} est banni.`; }), bouton("Annuler", "discret", dessine)); };
-  if (g.etat === "Banni") b.append(bouton("Lever le bannissement", "discret", () => fini(g, `Bannissement levé pour ${g.nom}, téléphone compris.`)));
-  else { b.append(bouton("Lever le blocage", g.texte ? "agir" : "discret", leve)); if (g.etat !== "En cours") b.append(bouton(g.texte ? "Garder le blocage" : "Garder 7 jours", "discret", garde)); b.append(bouton("Bannir", g.etat === "À décider" ? "detruire" : "discret", bannir)); }
-  d.append(b); return d;
+const TEINTE = { Conteste: "var(--warn)", "À décider": "var(--danger)", "En cours": "var(--ok)", Banni: "var(--line-strong)" }, FONDS = ["#1B7F79", "#6B45C9", "#B4481F", "#A2336B", "#2C62C4", "#5E7414"];
+const GROUPES = [["À toi de trancher", ["Conteste", "À décider"]], ["Finissent tout seuls", ["En cours"]], ["Bannis", ["Banni"]]], ORDRE = GROUPES.flatMap((g) => g[1]);
+const $ = (id) => document.getElementById(id), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; };
+const bouton = (t, c, f, touche) => { const b = el("button", t, c); b.type = "button"; b.onclick = f; if (touche) { b.append(el("kbd", touche)); b.dataset.touche = touche.toLowerCase(); } return b; };
+const lui = (g, c = "") => { const r = el("span", (g.nom.match(/[a-z0-9]/i) || "?")[0].toUpperCase(), "rond " + c); r.style.cssText = `--fond:${FONDS[[...g.nom].reduce((a, x) => a + x.charCodeAt(0), 0) % FONDS.length]};--etat:${TEINTE[g.etat]}`; r.ariaHidden = "true"; return r; };
+let filtre = "Tous", choisi = null, minuterie;
+const liste = () => { const q = $("cherche").value.trim().toLowerCase(); return GENS.filter((g) => (filtre === "Tous" || g.etat === CLE[filtre]) && g.nom.toLowerCase().includes(q)).sort((a, b) => ORDRE.indexOf(a.etat) - ORDRE.indexOf(b.etat)); };
+// Fausse capture de discussion, différente à chaque fois.
+const capture = (n, c = "") => { let y = 34, x = `<rect width="150" height="200" fill="#E4E9F2"/><rect width="150" height="24" fill="#fff"/><circle cx="16" cy="12" r="7" fill="${FONDS[n % 6]}"/><rect x="28" y="9" width="42" height="6" rx="3" fill="#B9C2D2"/>`; for (let i = 0; y < 180; i++) { const m = (n * 5 + i * 3) % 4 === 0, w = 48 + (n * 31 + i * 47) % 58, h = 14 + (n + i) % 3 * 9; x += `<rect x="${m ? 142 - w : 8}" y="${y}" width="${w}" height="${h}" rx="7" fill="${m ? "#2F6BD6" : "#5C6B89"}"/>`; y += h + 7; } return `<svg class="${c}" viewBox="0 0 150 200" aria-hidden="true">${x}</svg>`; };
+function voir(n, total, base, qui) {
+  const d = $("photo"), va = (k) => voir((n + k + total) % total, total, base, qui), f = el("figure"); f.innerHTML = capture(base + n, "gr"); f.append(el("figcaption", `${qui}, ${n + 1} sur ${total}`));
+  const b = [bouton("✕", "fermer", () => d.close()), ...(total > 1 ? [bouton("‹", "avant", () => va(-1)), bouton("›", "apres", () => va(1))] : [])]; ["Fermer", "Photo précédente", "Photo suivante"].forEach((t, i) => b[i]?.setAttribute("aria-label", t));
+  d.replaceChildren(f, ...b); d.onkeydown = (e) => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k && total > 1) { va(k); e.stopPropagation(); } }; d.onclick = (e) => { if (e.target === d) d.close(); }; if (!d.open) d.showModal();
+}
+const photos = (n, base, qui) => { const g = el("div", "", "grille"); for (let i = 0; i < n; i++) { const b = bouton("", "vue1", () => voir(i, n, base, qui)); b.innerHTML = capture(base + i); b.setAttribute("aria-label", `Photo ${i + 1}`); g.append(b); } return g; };
+function etapes(g) {
+  const u = el("ol", "", "etapes"), faits = [...g.passe].reverse(), noms = ["24 heures", "3 jours", "7 jours"];
+  for (let i = 0; i < 4; i++) { const p = faits[i], ici = i === Math.min(faits.length, 3) , l = el("li", "", ici ? "ici" : p ? "fait" : ""); l.style.setProperty("--c", TEINTE[g.etat]);
+    l.append(el("b", ici ? (g.etat === "Banni" ? "Banni" : i === 3 ? "À toi de décider" : g.duree) : p ? p[2] : noms[i] || "Ta décision"), ici ? `depuis le ${g.debut.replace(" 2026", "")}` : p ? `${p[0].replace(" 2026", "")}, ${p[1].toLowerCase()}${p[3] === "Levé par toi" ? ", levé par toi" : ""}` : ""); u.append(l); }
+  return u;
+}
+function decider(g, dit, fait) { const i = GENS.indexOf(g), copie = { ...g }, l = liste(), n = l.indexOf(g); fait(); const reste = liste(); choisi = reste.find((x) => ["Conteste", "À décider"].includes(x.etat)) || reste[Math.min(n, reste.length - 1)] || null; dessine(); annonce(dit, () => { const k = GENS.indexOf(g); if (k >= 0) GENS.splice(k, 1); Object.keys(g).forEach((c) => delete g[c]); GENS.splice(i, 0, Object.assign(g, copie)); choisi = g; dessine(); }); }
+function annonce(t, retour) { const d = $("dit"); d.children[0].textContent = t; d.children[1].onclick = () => { d.classList.remove("la"); retour(); }; d.classList.add("la"); clearTimeout(minuterie); minuterie = setTimeout(() => d.classList.remove("la"), 6000); }
+function dossier(g) {
+  const c = $("cas"); if (!g) { const v = el("div", "", "vide"); v.append(el("b", "Rien à trancher"), "Les blocages finissent tout seuls."); return c.replaceChildren(v); }
+  const l = el("div", "", "lecture"), a = el("div", "", "actes"), e = el("div", "", "entete"), q = el("div"), r = bouton("‹", "retour", () => $("poste").classList.remove("ouvert")); r.setAttribute("aria-label", "Retour à la liste");
+  q.append(el("h3", g.nom), el("p", g.motif + (g.gens ? `, signalé par ${g.gens} personnes` : "") + (g.etat === "Banni" ? "" : `, bloqué jusqu’au ${g.fin}`))); e.append(lui(g, "grand"), q); l.append(r, e, etapes(g));
+  const deux = el("div", "", g.texte ? "deux" : "deux seul");
+  if (g.dits) { const x = el("div"), n = g.dits.reduce((s, d) => s + d[1], 0); x.append(el("h4", "Ce qu’on lui reproche")); g.dits.forEach(([t]) => x.append(el("p", t, "dire"))); if (n) x.append(photos(n, 3, "Jointe aux signalements")); deux.append(x); }
+  if (g.texte) { const x = el("div", "", "elle"), h = el("h4", "Sa réponse"); h.append(el("span", g.recu)); x.append(h, el("p", g.texte, "dire")); if (g.photos) x.append(photos(g.photos, 20, `Envoyée par ${g.nom}`)); deux.append(x); }
+  l.append(deux);
+  const lever = () => decider(g, `Blocage levé pour ${g.nom}`, () => GENS.splice(GENS.indexOf(g), 1)), garder = () => decider(g, g.texte ? `Blocage gardé pour ${g.nom}` : `${g.nom} reste bloqué 7 jours`, () => { g.etat = "En cours"; delete g.texte; }), bannir = () => decider(g, `${g.nom} et son téléphone sont bannis`, () => { g.etat = "Banni"; g.fin = "Définitif"; delete g.texte; });
+  const demander = () => { a.replaceChildren(el("p", `Bannir ${g.nom} et son téléphone ? Son compte sera effacé dans 7 jours.`), bouton("Annuler", "", () => dossier(g)), bouton("Oui, bannir", "non sur", bannir)); a.lastChild.focus(); };
+  if (g.etat === "Banni") a.append(el("p", "Compte fermé, téléphone bloqué."), bouton("Lever le bannissement", "", lever));
+  else { if (g.texte) { const i = el("input"); i.maxLength = 500; i.placeholder = "Ta réponse (facultative)"; i.setAttribute("aria-label", "Ta réponse, facultative"); a.append(i); } else a.append(el("p", g.etat === "En cours" ? "Rien à faire, il finit tout seul." : "Quatrième blocage : à toi de choisir."));
+    a.append(bouton("Bannir", "non", demander, "B")); if (g.etat !== "En cours") a.append(bouton(g.texte ? "Garder" : "Garder 7 jours", "", garder, "G")); a.append(bouton("Lever", g.texte ? "oui" : "", lever, "L")); }
+  c.replaceChildren(l, a);
 }
 function dessine() {
-  $("resultat").textContent = ""; $("filtres").replaceChildren(...FILTRES.map((f) => { const b = bouton(f, "", () => { filtre = f; dessine(); }); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", f === filtre); b.append(el("b", String(voulus(f).length))); return b; }));
-  const q = $("cherche").value.trim().toLowerCase(), l = voulus(filtre).filter((g) => g.nom.toLowerCase().includes(q)), n = GENS.filter((g) => ["Conteste", "À décider"].includes(g.etat)).length; $("n").textContent = n; $("n").hidden = !n;
-  $("rangs").replaceChildren(...l.map((g) => {
-    const d = el("details"), r = el("summary", "", "rang"), n = g.passe.length; d.name = "compte";
-    r.append(el("span", g.nom, "nom qui"), el("span", g.motif, "gris motif"), el("span", g.gens ? `${g.gens} personnes` : "", "gris gens"), el("span", n ? `Déjà bloqué ${n} fois` : g.etat === "Banni" ? "" : "Première fois", n ? "deja" : "gris jamais"), el("span", g.fin, "gris fin"), el("span", g.etat, `badge ${{ Conteste: "attention", "À décider": "grave", Banni: "grave" }[g.etat] || ""}`));
-    d.append(r, detail(g)); return d;
-  })); if (!l.length) $("rangs").append(el("p", "Personne ici.", "note"));
+  const l = liste(), compte = (f) => GENS.filter((g) => f === "Tous" || g.etat === CLE[f]).length, n = compte("Contestent") + compte("À décider"); if (!l.includes(choisi)) choisi = l[0] || null; $("n").textContent = n; $("n").hidden = !n;
+  $("filtres").replaceChildren(...FILTRES.map((f) => { const b = bouton(f, "", () => { filtre = f; dessine(); }); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", f === filtre); b.append(el("b", String(compte(f)))); return b; }));
+  $("liste").replaceChildren(...GROUPES.flatMap(([t, etats]) => { const x = l.filter((g) => etats.includes(g.etat)); return x.length ? [el("h3", t), ...x.map((g) => { const b = bouton("", "pers", () => { choisi = g; dessine(); $("poste").classList.add("ouvert"); }), m = el("span"); b.setAttribute("aria-current", g === choisi); m.append(el("span", g.nom, "nom"), el("small", (g.etat === "Conteste" ? "Conteste, " + g.motif.toLowerCase() : g.motif))); m.firstChild.style.display = "block"; b.append(lui(g), m, el("time", g.etat === "Banni" ? "" : g.fin.split(",")[0])); return b; })] : []; }));
+  if (!l.length) $("liste").append(el("h3", "Personne ici.")); dossier(choisi);
 }
+document.addEventListener("keydown", (e) => { if (e.target.matches("input") || $("photo").open || e.metaKey || e.ctrlKey || e.altKey) return; const pas = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (pas) { const l = liste(); choisi = l[Math.max(0, Math.min(l.length - 1, l.indexOf(choisi) + pas))]; dessine(); document.querySelector(".pers[aria-current=true]")?.scrollIntoView({ block: "nearest" }); e.preventDefault(); } else document.querySelector(`.actes [data-touche="${e.key.toLowerCase()}"]`)?.click(); });
 $("cherche").oninput = dessine; dessine();
 </script>
 </body>

@@ -57,6 +57,7 @@ pub fn un_envoi(id: Id, trames: Vec<Vec<u8>>) -> Envoi {
         clair: None,
         minuteur: 3,
         profil: false,
+        retire: None,
     }
 }
 

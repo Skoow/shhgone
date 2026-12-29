@@ -486,6 +486,8 @@ pub(crate) enum Quoi {
         donnees: Secret,
         minuteur: u8,
         message: bool,
+        /// Dépôt du message que celui-ci efface, à vider du serveur.
+        retire: Option<Id>,
     },
     Oublier {
         ids: Vec<Id>,
@@ -614,11 +616,18 @@ impl Fil {
                     donnees,
                     minuteur,
                     message,
-                } => json!({
-                    "donnees": b64u(donnees),
-                    "minuteur": minuteur,
-                    "message": message,
-                }),
+                    retire,
+                } => {
+                    let mut v = json!({
+                        "donnees": b64u(donnees),
+                        "minuteur": minuteur,
+                        "message": message,
+                    });
+                    if let Some(r) = retire {
+                        v["retire"] = json!(hex(r));
+                    }
+                    v
+                }
                 Quoi::Oublier { ids, par } => {
                     json!({ "oublier": en_ids(ids), "par": par.as_ref().map(|p| b64u(p)) })
                 }
@@ -663,6 +672,10 @@ impl Fil {
                         donnees: par(v.get("donnees")?)?,
                         minuteur: u8::try_from(v.get("minuteur")?.as_u64()?).ok()?,
                         message: v.get("message")?.as_bool()?,
+                        retire: match v.get("retire") {
+                            Some(r) => Some(id(r)?),
+                            None => None,
+                        },
                     },
                 },
             })

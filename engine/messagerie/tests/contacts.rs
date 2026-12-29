@@ -2767,6 +2767,7 @@ fn dire(srv: &mut Serveur, de: &mut App, a: &mut App, texte: &str) {
         ik: a.ik(),
         donnees: Zeroizing::new(texte.as_bytes().to_vec()),
         minuteur: 5,
+        retire: None,
     };
     let actions = de.envoyer(Evenement::Conversations(e));
     de.derouler(srv, actions);

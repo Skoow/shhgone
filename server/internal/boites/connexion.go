@@ -325,7 +325,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 	switch d.Type {
 	case DemAbonner:
 		return c.abonner(d.Abonnements)
-	case DemDeposer:
+	case DemDeposer, DemDeposerRetirer:
 		if !lim.Depot() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
@@ -333,7 +333,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !ok {
 			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
 		}
-		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames, lim.Message)
+		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames, d.Retire, lim.Message)
 		if err != nil {
 			rendre()
 			return c.refuser(d.Id, err, RefusTrame)

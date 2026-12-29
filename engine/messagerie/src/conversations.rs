@@ -318,6 +318,8 @@ pub enum Evenement {
         ik: Ik,
         donnees: Secret,
         minuteur: u8,
+        /// Envoi à vider du serveur s'il y attend encore.
+        retire: Option<Id>,
     },
     /// Messages `ids` (identifiants d'enveloppe) supprimés ou, avec `par`, modifiés : leurs copies
     /// en clair, leurs modifications et leurs réactions quittent la boîte d'envoi et les messages
@@ -459,6 +461,8 @@ enum Sorte {
     Ecrire {
         donnees: Secret,
         minuteur: u8,
+        /// Envoi à vider du serveur s'il y attend encore.
+        retire: Option<Id>,
     },
     Oublier {
         ids: Vec<Id>,
@@ -1124,8 +1128,14 @@ impl Conversations {
                 ik,
                 donnees,
                 minuteur,
+                retire,
             } => {
-                self.ecrire_message(cx, demande, ik, donnees, minuteur, &mut out);
+                let sorte = Sorte::Ecrire {
+                    donnees,
+                    minuteur,
+                    retire,
+                };
+                self.ecrire_message(cx, demande, ik, minuteur, sorte, &mut out);
                 None
             }
             Evenement::Oublier {
@@ -1619,11 +1629,18 @@ impl Conversations {
                 Some((x, id)) => ranger(x, [Pas::Deposer(id)].into()),
                 None => Lance::Rien,
             }),
-            Sorte::Ecrire { donnees, minuteur } => {
+            Sorte::Ecrire {
+                donnees,
+                minuteur,
+                retire,
+            } => {
                 if !g.accepte {
                     return Err(Erreur::NonAcceptee);
                 }
-                let envoi = self.chiffrer(cx, boite, donnees, minuteur)?;
+                let envoi = Envoi {
+                    retire,
+                    ..self.chiffrer(cx, boite, donnees, minuteur)?
+                };
                 let id = envoi.id;
                 let mut x = g.clone();
                 x.actif = true;
@@ -1741,6 +1758,7 @@ impl Conversations {
             clair: Some(clair),
             minuteur,
             profil: false,
+            retire: None,
         })
     }
 
@@ -1782,6 +1800,7 @@ impl Conversations {
         let clair = encoder(&e).map_err(Erreur::Moteur)?;
         Ok(Envoi {
             profil: true,
+            retire: None,
             ..self.chiffrer(cx, boite, clair, 1)?
         })
     }
@@ -1824,6 +1843,7 @@ impl Conversations {
             clair: None,
             minuteur: 0,
             profil: false,
+            retire: None,
         })
     }
 
@@ -1849,6 +1869,7 @@ impl Conversations {
                             depuis: e.depuis,
                             echeance: e.echeance,
                             profil: e.profil,
+                            retire: e.retire,
                             ..refait
                         });
                     }
@@ -2677,8 +2698,8 @@ impl Conversations {
         cx: &Cx,
         demande: u64,
         ik: Ik,
-        donnees: Secret,
         minuteur: u8,
+        sorte: Sorte,
         out: &mut Vec<Action>,
     ) {
         let resultat = match self.boite_de(&ik) {
@@ -2689,7 +2710,6 @@ impl Conversations {
                 Err(Erreur::RetourEnCours)
             }
             Some(boite) => {
-                let sorte = Sorte::Ecrire { donnees, minuteur };
                 return self.ajouter(cx, boite, sorte, Fin::Reponse(demande), out);
             }
         };

@@ -1,8 +1,10 @@
 package boites
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
+	"slices"
 )
 
 // Protocole du WebSocket des boîtes (GET /api/boxes/ws ; plan de l'étape 2 de la messagerie,
@@ -33,13 +35,16 @@ import (
 //   - 0x0C finir un fichier : comme 0x0B (auteur : effacé pour tous ; lecteur : effacé quand il
 //     était le dernier attendu). Les segments passent en HTTP, avec le jeton rendu par 0x0A ou
 //     0x0B, qui ne nomme pas la boîte (api/handlers_boites_fichiers.go). Fichiers fermés sur ce
-//     serveur : RefusRequete pour 0x0A et 0x0B.
+//     serveur : RefusRequete pour 0x0A et 0x0B ;
+//   - 0x0D déposer en retirant : id ‖ ecriture 32 ‖ retire 16 ‖ k u8 ‖ k × trame. Comme 0x02 ; le
+//     dépôt retire, s'il est encore gardé, est vidé (message effacé avant d'être remis). Seul qui
+//     l'a déposé connaît son identifiant.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt ; avant ou après les 0x81 de
 //     ce dépôt si la connexion est abonnée à la boîte) ;
-//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x0C (id nul pour un 0x04) ; une seule table
+//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x0D (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
@@ -53,18 +58,19 @@ import (
 //     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
 //     enregistrement de cette boîte (une trame déjà en file peut encore suivre).
 const (
-	DemAbonner    = 0x01
-	DemDeposer    = 0x02
-	DemLu         = 0x03
-	DemVolatil    = 0x04
-	DemCreer      = 0x05
-	DemPoserPoint = 0x06
-	DemLirePoint  = 0x07
-	DemRelais     = 0x08
-	DemFermer     = 0x09
-	DemCreerFic   = 0x0A
-	DemOuvrirFic  = 0x0B
-	DemFinirFic   = 0x0C
+	DemAbonner        = 0x01
+	DemDeposer        = 0x02
+	DemLu             = 0x03
+	DemVolatil        = 0x04
+	DemCreer          = 0x05
+	DemPoserPoint     = 0x06
+	DemLirePoint      = 0x07
+	DemRelais         = 0x08
+	DemFermer         = 0x09
+	DemCreerFic       = 0x0A
+	DemOuvrirFic      = 0x0B
+	DemFinirFic       = 0x0C
+	DemDeposerRetirer = 0x0D
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -87,8 +93,8 @@ const (
 	RefusFichier = 10 // fichier inconnu, effacé, ou qui n'attend pas ce lecteur
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
-	// trames (66 290 octets) ; la création borne son jeton à ce qui reste.
-	LimiteLecture = 66300
+	// trames en retirant (66 306 octets) ; la création borne son jeton à ce qui reste.
+	LimiteLecture = 66310
 	// MaxAbonnerParMessage : abonnements par message 0x01 ; MaxAbonnements : par WebSocket.
 	MaxAbonnerParMessage = 64
 	MaxAbonnements       = 1024
@@ -123,9 +129,9 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Id          [16]byte     // 0x02, 0x05 à 0x0C
-	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A
-	Trames      [][]byte     // 0x02 (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
+	Id          [16]byte     // 0x02, 0x05 à 0x0D
+	Ecriture    [32]byte     // 0x02, 0x04 à 0x07, 0x0A, 0x0D
+	Trames      [][]byte     // 0x02, 0x0D (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
 	Boite       [16]byte     // 0x03, 0x08, 0x09, 0x0B, 0x0C
 	Lecture     [32]byte     // 0x03, 0x08 à 0x0C
 	Rang        uint64       // 0x03
@@ -135,6 +141,7 @@ type Demande struct {
 	Morceau     byte         // 0x07 (0 : le point, ou son premier morceau)
 	Fichier     [16]byte     // 0x0B, 0x0C
 	Morceaux    uint32       // 0x0A
+	Retire      *[16]byte    // 0x0D
 }
 
 // LireDemande : tailles exactes ; les en-têtes des trames sont vérifiés par Deposer et le relais.
@@ -158,7 +165,14 @@ func LireDemande(b []byte) (Demande, error) {
 			x := p[2+i*tailleAbonnement:]
 			d.Abonnements[i] = Abonnement{[16]byte(x), [32]byte(x[16:]), binary.BigEndian.Uint64(x[48:])}
 		}
-	case DemDeposer:
+	case DemDeposer, DemDeposerRetirer:
+		if d.Type == DemDeposerRetirer {
+			if len(p) < 65 {
+				return Demande{}, ErrProtocole
+			}
+			d.Retire = (*[16]byte)(bytes.Clone(p[48:64]))
+			p = slices.Concat(p[:48], p[64:])
+		}
 		if len(p) < 49 {
 			return Demande{}, ErrProtocole
 		}

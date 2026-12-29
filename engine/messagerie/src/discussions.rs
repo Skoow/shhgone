@@ -226,6 +226,7 @@ pub enum Action {
         ik: Ik,
         donnees: Secret,
         minuteur: u8,
+        retire: Option<Id>,
     },
     /// À donner aux conversations ([`conversations::Evenement::Oublier`]), puis répondre
     /// [`Evenement::Donne`].
@@ -356,6 +357,7 @@ fn ecrire(donnees: Secret, minuteur: u8) -> Quoi {
         donnees,
         minuteur,
         message: false,
+        retire: None,
     }
 }
 
@@ -458,6 +460,7 @@ impl Discussion {
             donnees,
             minuteur,
             message,
+            retire: None,
         };
         self.fil.sortir(Some(id), quoi);
     }
@@ -592,11 +595,20 @@ impl Discussion {
                 }
             }
             Acte::Supprimer { pour_deux } => {
-                self.ligne(&id)?;
+                let retire = match self.ligne(&id)?.etat {
+                    Etat::Confie(envoi) => Some(envoi),
+                    _ => None,
+                };
                 let message = Message::Retrait { cible: id };
-                let retrait = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
+                let donnees = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
                 if self.retirer(&id) && pour_deux {
-                    self.fil.sortir(None, ecrire(retrait, SEPT_JOURS));
+                    let quoi = Quoi::Ecrire {
+                        donnees,
+                        minuteur: SEPT_JOURS,
+                        message: false,
+                        retire,
+                    };
+                    self.fil.sortir(None, quoi);
                 }
             }
             Acte::Epingler(pose) => {
@@ -1721,6 +1733,7 @@ impl Discussions {
                             ik: *ik,
                             donnees: donnees.clone(),
                             minuteur: SEPT_JOURS,
+                            retire: None,
                         });
                     }
                     Signature::Rien => {
@@ -1744,12 +1757,16 @@ impl Discussions {
                 f.donne = f.donne.max(s.n);
                 out.push(match s.quoi.clone() {
                     Quoi::Ecrire {
-                        donnees, minuteur, ..
+                        donnees,
+                        minuteur,
+                        retire,
+                        ..
                     } => Action::Ecrire {
                         demande,
                         ik,
                         donnees,
                         minuteur,
+                        retire,
                     },
                     Quoi::Oublier { ids, par } => Action::Oublier {
                         demande,

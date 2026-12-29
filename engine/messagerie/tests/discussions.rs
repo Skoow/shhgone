@@ -42,6 +42,8 @@ struct Tel {
     /// Tout ce qui est parti vers les conversations.
     partis: Vec<Vec<u8>>,
     oublies: Vec<(Vec<Id>, Option<Secret>)>,
+    /// Dépôts à vider du serveur.
+    retires: Vec<Id>,
     reveil: Option<u64>,
     /// Prochains rangements ratés.
     rates: usize,
@@ -103,6 +105,7 @@ fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, 
         remis: vec![],
         partis: vec![],
         oublies: vec![],
+        retires: vec![],
         reveil: None,
         rates: 0,
         tenus: None,
@@ -174,8 +177,10 @@ impl Monde {
                     ik: a,
                     donnees,
                     minuteur,
+                    retire,
                 } => {
                     assert_eq!(a, ik(1 - i));
+                    x.retires.extend(retire);
                     let tete: Value = serde_json::from_slice(&x.disque[&(a, None)]).unwrap();
                     let brut = String::from_utf8(donnees.to_vec()).unwrap();
                     let preuve = brut.contains(r#""k":"telephone""#);
@@ -634,6 +639,9 @@ fn supprimer_pour_moi_ou_pour_les_deux() {
     );
     m.agir(A, trois, supprimer(true)).unwrap();
     assert_eq!((m.textes(A), m.textes(B).len()), (vec!["un"], 0));
+    // Pas encore remis, le serveur le vide aussi ; celui de l'autre ne m'appartient pas.
+    assert_eq!(m.tels[A].retires, [[9; 16]]);
+    assert!(m.tels[B].retires.is_empty());
     // Les copies de mes messages quittent aussi la boîte d'envoi, le retrait non.
     let oublies: Vec<Id> = m.tels[A].oublies.iter().flat_map(|o| o.0.clone()).collect();
     assert_eq!(oublies, [deux, trois]);
