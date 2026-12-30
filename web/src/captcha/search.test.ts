@@ -8,9 +8,7 @@ const SALT = "0123456789abcdef01234567.0011223344556677.0?expires=1999999999&";
 describe("preuve de travail (UI §9.4.2)", () => {
   it("trouve le nombre (SHA-256 du navigateur), rend la charge utile ALTCHA", async () => {
     const c = parseChallenge({ algorithm: "SHA-256", challenge: sha(SALT + 1234), maxNumber: 5000, salt: SALT, signature: "sig" });
-    const seen: number[] = [];
-    expect(await search(c, webcrypto.subtle as SubtleCrypto, (n) => seen.push(n))).toBe(1234);
-    expect(seen.length).toBeGreaterThan(0);
+    expect(await search(c, webcrypto.subtle as SubtleCrypto)).toBe(1234);
     expect(JSON.parse(atob(payload(c, 1234, 7)))).toEqual({ algorithm: "SHA-256", challenge: c.challenge, number: 1234, salt: SALT, signature: "sig", took: 7 });
   });
 

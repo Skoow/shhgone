@@ -9,7 +9,6 @@ Versions exactes dans `web/package-lock.json` et `web/tools/svelte-check/package
 Exécution (le bundle ne contient que le code d'exécution de Svelte ; le reste de la liste est installé comme dépendance de `svelte`) :
 
 - `svelte` 5.61.1 : MIT, Copyright (c) Svelte contributors
-- `pdfjs-dist` 6.5.438 : Apache-2.0, Copyright Mozilla Foundation et contributeurs de pdf.js (https://github.com/mozilla/pdf.js). Seulement dans le cadre PDF isolé (`pdf-frame.js`), non modifié ; texte de la licence : https://www.apache.org/licenses/LICENSE-2.0. Dépendance facultative `@napi-rs/canvas` (MIT) : pour Node seulement, jamais servie.
 - Dépendances de `svelte` (fermeture complète, outils de compilation compris) :
   - MIT : `@jridgewell/remapping` 2.3.5, `@jridgewell/gen-mapping` 0.3.13, `@jridgewell/sourcemap-codec` 1.6.0, `@jridgewell/trace-mapping` 0.3.31, `@jridgewell/resolve-uri` 3.1.3, `@sveltejs/acorn-typescript` 1.0.13, `@types/estree` 1.0.10, `acorn` 8.19.2, `clsx` 2.1.1, `devalue` 5.9.4, `esm-env` 1.2.2, `esrap` 2.4.0, `is-reference` 3.0.3, `locate-character` 3.0.0, `magic-string` 0.30.21, `zimmerframe` 1.1.5
   - Apache-2.0 : `aria-query` 5.3.1, `axobject-query` 4.1.0
@@ -160,15 +159,9 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## uqr 0.1.3 (recopié dans `web/src/qr/vendor/`)
-
-- Source : archive npm `uqr-0.1.3.tgz` (https://github.com/unjs/uqr), intégrité sha512 `0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==` ; `dist/index.mjs`, `dist/index.d.mts` et `LICENSE` recopiés sans modification, empreintes SHA-256 vérifiées par `web/src/qr/qr.test.ts`. Portage du générateur de QR de Project Nayuki ; seule `encode` est utilisée (QR du lien, « Lien prêt »).
-- Licence : MIT, Copyright (c) Project Nayuki, Copyright (c) 2023 Anthony Fu (texte complet : `web/src/qr/vendor/LICENSE`)
-- Mise à jour : relire le diff (`npm diff --diff=uqr@0.1.3 --diff=uqr@<nouvelle>`), recopier, changer les empreintes du test (audit F3 du 7 novembre).
-
 ## Moteur du salon (crate `shhdrop-salon`, OpenMLS 0.10.0)
 
-Versions exactes dans `engine/Cargo.lock` ; liste : `cargo tree -p shhdrop-salon-wasm --target wasm32-unknown-unknown -e normal` (module `assets/salon-*.wasm`, chargé seulement sur les pages du salon ; vérifiée le 11 novembre 2026, C-1, refaite le 24 décembre 2026 avec OpenMLS 0.10.0). Les macros procédurales et leurs aides de compilation (`proc-macro2`, `quote`, `syn`, `unicode-ident`, `maybe-async` (MIT), `serde_derive`, `thiserror-impl`, `tls_codec_derive`, `zeroize_derive`, `wasm-bindgen-macro*`) ne sont pas dans le `.wasm`. Les crates déjà listées pour le moteur des partages gardent leur licence indiquée plus haut.
+Versions exactes dans `engine/Cargo.lock` ; liste : `cargo tree -p shhdrop-salon-wasm --target wasm32-unknown-unknown -e normal` (module construit pour les essais seulement, `web/e2e/client/pkg` : le site ne le sert plus ; vérifiée le 11 novembre 2026, C-1, refaite le 24 décembre 2026 avec OpenMLS 0.10.0). Les macros procédurales et leurs aides de compilation (`proc-macro2`, `quote`, `syn`, `unicode-ident`, `maybe-async` (MIT), `serde_derive`, `thiserror-impl`, `tls_codec_derive`, `zeroize_derive`, `wasm-bindgen-macro*`) ne sont pas dans le `.wasm`. Les crates déjà listées pour le moteur des partages gardent leur licence indiquée plus haut.
 
 - MIT : `openmls` 0.10.0, `openmls_rust_crypto` 0.7.0, `openmls_basic_credential` 0.7.0, `openmls_traits` 0.7.0, `openmls_memory_storage` 0.7.0, `openmls_serialization_helpers` 0.1.1
 - Code repris et adapté (MIT, Copyright (c) 2020 OpenMLS Authors ; texte complet : `engine/salon/LICENSE-openmls-memory-storage`) : `engine/salon/src/stockage.rs` dérive de `openmls_memory_storage` 0.7.0 (https://github.com/openmls/openmls, `memory_storage`) ; modifications : valeurs en postcard (longueur en tête) plutôt qu'en JSON, valeurs effacées à l'écrasement, à la suppression et à la destruction, erreurs typées à la place des `unwrap`, correction de `clear_proposal_queue`, fonctionnalités optionnelles retirées (mention en tête du fichier). `openmls_memory_storage` reste aussi une dépendance transitive d'`openmls_rust_crypto`, non utilisée par le salon.

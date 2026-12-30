@@ -1,10 +1,6 @@
-// Source du .wasm et du Worker d'Argon2id : tests et développement. Les builds remplacent ce
-// module (greffon shh-engine, vite.config.ts) : source.verified.ts en production (fichier lu avec
-// son empreinte SHA-384, Worker depuis un Blob), source.demo.ts dans la démo (moteur intégré au
-// script). Ici : fichier lu sans empreinte (serveur de développement), ou depuis le disque sous
-// Node (vitest, Playwright) ; Argon2id dans la page.
-import type { StartWorker } from "./argon2";
-
+// Source du .wasm : essais et développement. Les builds remplacent ce module (greffon shh-engine,
+// vite.config.ts) par source.verified.ts (fichier lu avec son empreinte SHA-384). Ici : fichier lu
+// sans empreinte (serveur de développement), ou depuis le disque sous Node.
 const WASM = new URL("./pkg/shhdrop_wasm_bg.wasm", import.meta.url);
 
 export async function wasmBytes(): Promise<ArrayBuffer> {
@@ -23,11 +19,3 @@ export async function wasmBytes(): Promise<ArrayBuffer> {
     throw new Error("reseau");
   }
 }
-
-export const startWorker: StartWorker | undefined = undefined;
-
-/** Pas de Worker de chiffrement des pièces : chiffrement dans la page (salon/pieces.ts). */
-export const startPiecesWorker: StartWorker | undefined = undefined;
-
-/** Rien à précharger (Argon2id dans la page). */
-export function preloadWorker(): void {}

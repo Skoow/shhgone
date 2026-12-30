@@ -1,5 +1,5 @@
 // Pages bilingues : adresses « /en… », langue fixée par l'adresse, liens internes
-// qui restent dans la langue affichée ; rien de tout cela dans la démo.
+// qui restent dans la langue affichée.
 import { describe, expect, it } from "vitest";
 import { langueDeLAdresse } from "../i18n/i18n.svelte";
 import { PAGES_BILINGUES, cheminEn, langueDuChemin } from "./langues";
@@ -15,22 +15,22 @@ describe("pages bilingues", () => {
 
   it("langue de l'adresse : /en… anglais, version française français, le reste null", () => {
     expect(langueDuChemin("/en")).toEqual({ lang: "en", chemin: "/" });
-    expect(langueDuChemin("/en/pricing")).toEqual({ lang: "en", chemin: "/pricing" });
+    expect(langueDuChemin("/en/contact")).toEqual({ lang: "en", chemin: "/contact" });
     expect(langueDuChemin("/security.html")).toEqual({ lang: "fr", chemin: "/security" });
     expect(langueDuChemin("/")).toEqual({ lang: "fr", chemin: "/" });
-    for (const p of ["/en/", "/en/send", "/en/en", "/en/security.html", "/send", "/s", "/account", "/pricing/return", "/enx"]) expect(langueDuChemin(p), p).toBeNull();
+    for (const p of ["/en/", "/en/send", "/en/en", "/en/security.html", "/send", "/s", "/account", "/pricing", "/en/pricing", "/enx"]) expect(langueDuChemin(p), p).toBeNull();
     expect(langueDeLAdresse("/en/security", "/", true)).toBe("en");
     expect(langueDeLAdresse("/security", "/", true)).toBe("fr");
-    expect(langueDeLAdresse("/send", "/", true)).toBeNull();
-    expect(langueDeLAdresse("/en/security", "/", false)).toBeNull(); // démo, vitest
+    expect(langueDeLAdresse("/account", "/", true)).toBeNull();
+    expect(langueDeLAdresse("/en/security", "/", false)).toBeNull(); // vitest
   });
 
   it("routeur : /en… donne la même route, /en/autre est introuvable, sans pages bilingues aussi", () => {
-    const m = (p: string, b = true) => match(p, "", "/", false, false, false, b).name;
+    const m = (p: string, b = true) => match(p, "/", b).name;
     expect(m("/en")).toBe("home");
     expect(m("/en/security")).toBe("securite");
     expect(m("/en/legal")).toBe("mentions");
-    expect(m("/en/pricing")).toBe("offres");
+    expect(m("/en/pricing")).toBe("notfound");
     expect(m("/en/send")).toBe("notfound");
     expect(m("/en/s")).toBe("notfound");
     expect(m("/en", false)).toBe("notfound");
@@ -39,7 +39,7 @@ describe("pages bilingues", () => {
   it("liens internes : version anglaise des seules pages bilingues", () => {
     expect(href("/security", "en", true)).toBe("/en/security");
     expect(href("/", "en", true)).toBe("/en");
-    expect(href("/send", "en", true)).toBe("/send");
+    expect(href("/account", "en", true)).toBe("/account");
     expect(href("/security", "fr", true)).toBe("/security");
     expect(href("/security", "en", false)).toBe("/security");
   });

@@ -46,12 +46,12 @@ it("retour sur l'onglet pendant une lecture : pas de deuxième ; onglet caché :
 });
 
 it("serveur tombé après une première lecture, puis réponse invalide : « ne répond pas », sans liste de services « Fonctionne »", async () => {
-  const services = { partages: "ok", salons: "ok", appels: "ok", compte: "ok", paiement: "ok" };
+  const services = { appels: "ok", compte: "ok" };
   lire.mockImplementationOnce(async () => Response.json({ maintenance: null, services }));
   app = mount(Etat as never, { target: document.body }) as Record<string, unknown>;
   await vi.advanceTimersByTimeAsync(0);
   flushSync();
-  expect(document.querySelectorAll("[data-service]")).toHaveLength(5);
+  expect(document.querySelectorAll("[data-service]")).toHaveLength(2);
   for (const reponse of [() => Promise.reject(new TypeError("réseau")), async () => new Response("{}")]) {
     lire.mockImplementationOnce(reponse);
     await vi.advanceTimersByTimeAsync(60_000);

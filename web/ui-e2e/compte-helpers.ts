@@ -1,0 +1,108 @@
+// « Mon compte » de secours contre le vrai serveur. Le site n'inscrit plus : le compte est créé par
+// HTTP, comme l'app le fait (e2e/inscription.ts), puis ouvert dans le navigateur par la clé de
+// récupération, l'accord donné par la session de l'app (D42-119), et une passkey créée ici.
+// Passkeys : authentificateur virtuel de Chromium (CDP) ; WebKit n'en a pas.
+import { randomBytes } from "node:crypto";
+import { test as base, expect, type Shh } from "./fixtures";
+import type { CDPSession, Page } from "@playwright/test";
+import { inscrire, json, type Compte } from "../e2e/inscription";
+import { sansSortiePrf } from "../src/account/webauthn";
+import { loadEngine, type Wasm } from "../src/engine/load";
+
+export const test = base.extend({
+  shhServer: async ({}, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) } }),
+});
+
+/** Compte créé par l'app ; `cle` : la clé de récupération, telle que l'app l'affiche. */
+export type CompteApp = Compte & { cle: string };
+const net = (shh: Shh) => ({ origin: shh.server.origin, fetch: globalThis.fetch.bind(globalThis) });
+
+export async function compteDeLApp(shh: Shh, pseudo: string): Promise<CompteApp> {
+  const W: Wasm = (await loadEngine()).wasm;
+  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, appareil: "Téléphone", passkey: "App" });
+  return { ...c, cle: W.cleRecupAffichage(c.r) };
+}
+
+/** « Accepter » sur l'app : geste de passkey récent, puis réponse à la demande en attente. */
+export async function accepterParLApp(shh: Shh, c: CompteApp): Promise<void> {
+  const n = net(shh);
+  const d = await json(n, "POST", "/api/account/reauth/begin", { but: "compte" }, c.session);
+  const g = c.auth.obtenir(d.corps.options, shh.origin, c.pk);
+  expect((await json(n, "POST", "/api/account/reauth/finish", { but: "compte", etape: d.corps.etape, credential: sansSortiePrf(g.credential) }, c.session)).status).toBe(200);
+  expect((await json(n, "POST", "/api/account/device/answer", { accepter: true }, c.session)).status).toBe(200);
+}
+
+export const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
+export const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+export const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+/** Téléphone : « avec une passkey » ; ordinateur : par le téléphone (D42-59). */
+export const seConnecter = (page: Page) => bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone"));
+
+/** Authentificateur virtuel de cet onglet : interne sur téléphone, externe sur ordinateur (D42-59). */
+export async function authentificateur(page: Page, prf = true): Promise<CDPSession> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable", { enableUI: false });
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) ? "internal" : "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: prf },
+  });
+  return cdp;
+}
+
+/** Clé de récupération saisie sur cet appareil ; attente de l'accord affichée. */
+export async function saisirCle(page: Page, origin: string, cle: string): Promise<void> {
+  await page.goto(origin + "/account/recovery");
+  await champ(page, "Clé de récupération").fill(cle);
+  await bouton(page, "Ouvrir").click();
+  await expect(titre(page, "En attente d'accord")).toBeVisible({ timeout: 30_000 });
+}
+
+/** Passkey créée sur cet appareil après la clé, puis page Compte. */
+export async function creerPasskey(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name: /^Créez une passkey sur (cet appareil|votre téléphone)$/u })).toBeVisible({ timeout: 30_000 });
+  await bouton(page, "Créer la passkey").click();
+  await expect(page.getByText(/^(Passkey ajoutée|Téléphone ajouté)\./u).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
+  await bouton(page, "Continuer").click();
+  await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
+}
+
+/** Compte de l'app ouvert dans ce navigateur, avec sa passkey ; page Compte affichée. */
+export async function ouvrirCompte(page: Page, shh: Shh, prefixe: string, prf = true): Promise<CompteApp> {
+  const c = await compteDeLApp(shh, prefixe + randomBytes(3).toString("hex"));
+  await authentificateur(page, prf);
+  await saisirCle(page, shh.origin, c.cle);
+  await accepterParLApp(shh, c);
+  await creerPasskey(page);
+  return c;
+}
+
+/** Connexion par la passkey ; rend ce qui suit : page Compte, ou clé de récupération demandée. */
+export async function connecter(page: Page, origin: string): Promise<"ouvert" | "cle"> {
+  await page.goto(origin + "/account/sign-in");
+  await expect(titre(page, "Se connecter")).toBeVisible();
+  await seConnecter(page).click();
+  const repli = page.locator("[data-repli]");
+  await expect(titre(page, "Compte").or(repli)).toBeVisible({ timeout: 30_000 });
+  return (await repli.isVisible()) ? "cle" : "ouvert";
+}
+
+/** Section de la page Compte ; téléphone : une section ouverte cache la liste, « ‹ Compte » y revient. */
+export async function section(page: Page, id: "sec-passkeys" | "sec-recovery" | "sec-data"): Promise<void> {
+  const retour = page.locator("[data-compte-retour]");
+  if (await retour.isVisible()) await retour.click();
+  await page.locator(`[data-onglet="${id}"]`).click();
+}
+
+/** « Se déconnecter », confirmé : menu du pseudo (ordinateur), liste des sections (téléphone). */
+export async function deconnecter(page: Page): Promise<void> {
+  if (page.viewportSize()!.width >= 768) {
+    await page.locator("[data-nav-account]").click();
+    await page.locator("[data-nav-logout]").click();
+  } else {
+    const retour = page.locator("[data-compte-retour]");
+    if (await retour.isVisible()) await retour.click();
+    await page.locator("[data-compte-sortie]").click();
+  }
+  await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click();
+  await expect(titre(page, "Se connecter")).toBeVisible({ timeout: 30_000 });
+}

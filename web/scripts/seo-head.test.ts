@@ -32,7 +32,7 @@ describe("seo-head", () => {
       const titles = new Set<string>();
       const descs = new Set<string>();
       for (const name of Object.keys(INDEXED) as (keyof typeof INDEXED)[]) {
-        const title = routeTitle(name === "home" ? "landing" : name);
+        const title = routeTitle(name);
         const desc = t(`seo.${name}` as "seo.home");
         expect([...title].length, `${lang} ${name} : ${title}`).toBeLessThanOrEqual(60);
         expect([...desc].length, `${lang} ${name} : ${desc}`).toBeLessThanOrEqual(155);
@@ -46,8 +46,8 @@ describe("seo-head", () => {
     setLang("fr");
   });
 
-  it("gabarits (accueil.html, index.html, page.html, s.html) : description par défaut = seo.home, aucun aperçu de lien écrit à la main", () => {
-    for (const f of ["accueil.html", "index.html", "page.html", "s.html"]) {
+  it("gabarits (accueil.html, index.html, page.html) : description par défaut = seo.home, aucun aperçu de lien écrit à la main", () => {
+    for (const f of ["accueil.html", "index.html", "page.html"]) {
       const html = read(f);
       expect(html, f).toContain(`content="${fr["seo.home"]}"`);
       expect(html, f).not.toMatch(/property="og:|name="twitter:|ld\+json/);

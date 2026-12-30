@@ -6,7 +6,13 @@
 // Le faux serveur ne vérifie pas les signatures (c'est le rôle des tests Go et des e2e).
 import { createHash, createHmac, randomFillSync } from "node:crypto";
 import { b64u, unb64u } from "../engine/pure";
-import type { Navigateur } from "./webauthn";
+import { entreePrf } from "../engine/index";
+import { signerAppareil } from "./appareil";
+import { lienPasskey, lienSession, nomAppareil, scellerEtiquette } from "./device";
+import { clesDuCompte, enveloppePrf, enveloppeRecup } from "./keys";
+import * as recup from "./recup";
+import { priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller } from "./vaults";
+import { creer, optionsCreation, prfApresCreation, type Navigateur } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type Obj = Record<string, unknown>;
@@ -144,7 +150,7 @@ type SessionFausse = { h: string; cred: string | null; recente: boolean; geste?:
 
 export function fauxServeur() {
   const comptes = new Map<string, CompteFaux>(); // b64u(h) → compte
-  const etapes = new Map<string, { sorte: "inscription" | "connexion" | "reauth" | "reauth_salons" | "ajout"; h?: Bytes; pseudo?: string }>();
+  const etapes = new Map<string, { sorte: "inscription" | "connexion" | "reauth" | "ajout"; h?: Bytes; pseudo?: string }>();
   const sessions = new Map<string, SessionFausse>();
   const pseudos = new Set<string>();
   const requetes: { method: string; url: string; path: string; headers: Record<string, string>; body: Obj; brut: string }[] = [];
@@ -212,10 +218,10 @@ export function fauxServeur() {
     demandes.set(jeton, { h, cle, sorte, accepte: false, fin: FIN, ouvrir });
     return ok({ attente: true, jeton, fin: FIN }, 202);
   };
-  /** Limite d'enveloppes par passkey (4 au serveur ; réglable pour les tests). */
   /** Identités ajoutées supprimées (s_boite). */
   const identitesSupprimees: string[] = [];
-  const reglages = { identitesEnPanne: false, enveloppesMax: 4, sessionsMax: 1, passAutreCompte: new Set<string>() };
+  /** `enveloppesMax` : limite d'enveloppes par passkey (4 au serveur). */
+  const reglages = { identitesEnPanne: false, enveloppesMax: 4, sessionsMax: 1 };
 
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -330,23 +336,21 @@ export function fauxServeur() {
       }
       case "POST reauth/begin": {
         if (!c) return err(401, "session");
-        // But (décision du propriétaire du 6 décembre) : « salons » ne rend pas la session récente.
-        if (body.but !== "compte" && body.but !== "salons") return err(400, "bad_request");
+        if (body.but !== "compte") return err(400, "bad_request");
         const e = b64u(rnd(32));
-        etapes.set(e, { sorte: body.but === "salons" ? "reauth_salons" : "reauth", h: c.h });
+        etapes.set(e, { sorte: "reauth", h: c.h });
         return ok({ etape: e, options: options(c.passkeys.map((p) => p.credId)) });
       }
       case "POST reauth/finish": {
         if (!c || !s) return err(401, "session");
-        if (body.but !== "compte" && body.but !== "salons") return err(400, "bad_request");
+        if (body.but !== "compte") return err(400, "bad_request");
         const e = etapes.get(body.etape as string);
-        if (!e || e.sorte !== (body.but === "salons" ? "reauth_salons" : "reauth")) return err(404, "not_found");
+        if (!e || e.sorte !== "reauth") return err(404, "not_found");
         etapes.delete(body.etape as string);
         const cr = body.credential as Obj;
         if (!sansSortie(cr)) return err(400, "bad_request");
         const p = c.passkeys.find((x) => x.credId === cr.rawId);
         if (!p) return err(403, "identifiants");
-        if (body.but === "salons") return ok({ enveloppes: [] });
         s.recente = s.geste = true;
         s.cred = p.credId;
         return ok({ enveloppes: p.envs });
@@ -408,8 +412,6 @@ export function fauxServeur() {
       case "GET recovery/envelope":
         if (!c) return err(401, "session");
         return ok({ env_r: c.envR });
-      case "POST username/available":
-        return ok({ libre: !pseudos.has(body.p_canon as string) });
       case "POST username": {
         if (!c) return err(401, "session");
         if (pseudos.has(body.p_canon as string)) return err(409, "pseudo_pris");
@@ -436,7 +438,7 @@ export function fauxServeur() {
         if (!c) return err(401, "session");
         const d = [...demandes.values()].find((x) => x.h === s!.h);
         const vue = d ? { sorte: d.sorte, fin: d.fin } : null;
-        return ok({ h: b64u(c.h), cree_le: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, ...(d?.accepte ? { demande: null, demande_acceptee: vue } : { demande: vue }) });
+        return ok({ h: b64u(c.h), cree_le: "2026-11-14", ...(d?.accepte ? { demande: null, demande_acceptee: vue } : { demande: vue }) });
       case "POST sessions/label":
         if (!s) return err(401, "session");
         s.etiquette = body.etiquette as string;
@@ -450,19 +452,15 @@ export function fauxServeur() {
         return ok({});
       case "GET export":
         if (!c) return err(401, "session");
-        return ok({ cree_le: "2026-11-14", vu_mois: "2026-11", salons_actifs: 1, sessions: [{ ajoutee: "2026-11", persistante: false, par_recup: false }], passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
+        return ok({ cree_le: "2026-11-14", vu_mois: "2026-11", sessions: [{ ajoutee: "2026-11", persistante: false, par_recup: false }], passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
       case "POST delete": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
         pseudos.delete(c.pCanon);
         comptes.delete(b64u(c.h));
         for (const [t, x] of sessions) if (x.h === b64u(c.h)) sessions.delete(t);
-        return ok({ salons_fermes: 2 });
+        return ok({});
       }
-      case "POST pass":
-        // n° 14 (campagne d'essais du 6 décembre) : pass déjà rattaché à un autre compte.
-        if (s && typeof body.pass === "string" && reglages.passAutreCompte.has(body.pass)) return err(409, "pass_autre_compte");
-        break;
       case "POST signout":
         if (!s) return err(401, "session");
         sessions.delete(jeton);
@@ -477,4 +475,47 @@ export function fauxServeur() {
   /** Redémarrage du serveur : les étapes en cours (en mémoire) sont perdues, le reste est en base. */
   const redemarrer = () => etapes.clear();
   return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, identitesSupprimees, appareils, demandes, FAUSSE_ENTREE };
+}
+
+/**
+ * Compte créé comme par l'app (le site n'en crée plus) : passkey de l'authentificateur branché,
+ * enveloppes, coffres neufs ; `idb` : l'appareil connu du compte. Rend la clé de récupération.
+ * Les requêtes de la création ne restent pas dans `srv.requetes`.
+ */
+export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, idb: IDBFactory, pseudo = "Lea"): Promise<string> {
+  const post = async (r: string, corps: Obj): Promise<Obj> => {
+    const rep = await srv.fetch(`https://shh.test/api/account/${r}`, { method: "POST", headers: {}, body: JSON.stringify(corps) });
+    if (!rep.ok) throw new Error(`${r} : ${rep.status}`);
+    return (await rep.json()) as Obj;
+  };
+  const { etape, options } = (await post("signup/begin", { altcha: "p", hp: "", shown_at: "t" })) as { etape: string; options: Obj };
+  const h = unb64u((options.user as { id: string }).id) as Bytes;
+  const e = await entreePrf();
+  const c = await creer(optionsCreation(options, pseudo, e, "defaut"));
+  const prf = c.prf ?? (c.prfAnnonce ? await prfApresCreation(c.rpId, c.credId, e, "defaut") : null);
+  const k = rnd(32);
+  const cles = await clesDuCompte(k);
+  const r = recup.nouvelleCle();
+  const cle = await recup.affichage(r);
+  const { vR, kekR } = await recup.derivees(r);
+  const nom = nomAppareil("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0");
+  const appareil = await signerAppareil(idb, unb64u(etape));
+  const o = await post("signup/finish", {
+    etape,
+    credential: c.credential,
+    p_canon: pseudo.toLowerCase(),
+    pseudo: pseudo.toLowerCase(),
+    env: prf ? b64u(await enveloppePrf(prf, h, c.credId, k)) : "",
+    v_r: b64u(vR),
+    env_r: b64u(await enveloppeRecup(kekR, h, k)),
+    blob_profil: b64u(await sceller("profil", cles.profil, h, 1, profilEnJson({ pseudo, photo: null, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null }))),
+    blob_prive: b64u(await sceller("prive", cles.prive, h, 1, priveEnJson({ ...priveVide(), cleVerifiee: new Date().toISOString().slice(0, 7) }))),
+    persistante: false,
+    etiquette: b64u(await scellerEtiquette(cles.etiquette, h, lienSession(new Uint8Array(16)), nom)),
+    cred_etiquette: b64u(await scellerEtiquette(cles.etiquette, h, lienPasskey(c.credId), nom)),
+    appareil: { cle: b64u(appareil.cle), sig: b64u(appareil.sig) },
+  });
+  srv.sessions.delete(o.session as string);
+  srv.requetes.length = 0;
+  return cle;
 }

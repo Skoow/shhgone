@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
 import { CompteError } from "../../account/api";
-import { LimitError } from "../../transfer/client";
 import { erreur } from "./erreurs";
 
 const longueur = new Error("cle_recup_longueur");
@@ -25,16 +24,15 @@ describe("refus 429 du compte", () => {
   it("rate : trop de requêtes depuis la connexion, FR et EN", () => {
     const rate = new CompteError(429, "rate", { retryAfterS: 60 });
     expect(erreur(rate, "connexion").texte).toBe("Trop de requêtes depuis votre connexion. Réessayez dans 1 min.");
-    expect(erreur(new LimitError(30, "rate"), "parametres").texte).toBe("Trop de requêtes depuis votre connexion. Réessayez dans 30 s.");
+    expect(erreur(new CompteError(429, "rate", { retryAfterS: 30 }), "parametres").texte).toBe("Trop de requêtes depuis votre connexion. Réessayez dans 30 s.");
     setLang("en");
-    expect(erreur(rate, "inscription").texte).toBe("Too many requests from your connection. Try again in 1 min.");
+    expect(erreur(rate, "cle").texte).toBe("Too many requests from your connection. Try again in 1 min.");
   });
   it("limit : ce qui bloque selon le moment", () => {
     const lim = new CompteError(429, "limit", { retryAfterS: 60 });
     expect(erreur(lim, "cle").texte).toBe("Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans 1 min.");
     expect(erreur(lim, "parametres").texte).toBe("Trop de modifications du compte depuis votre connexion. Réessayez dans 1 min.");
-    expect(erreur(lim, "inscription").texte).toMatch(/^Trop de comptes créés depuis cette connexion/u);
-    for (const m of ["connexion", "cle", "parametres", "inscription"] as const) expect(erreur(lim, m).texte).not.toMatch(/tentative/iu);
+    for (const m of ["connexion", "cle", "parametres"] as const) expect(erreur(lim, m).texte).not.toMatch(/tentative/iu);
   });
 });
 

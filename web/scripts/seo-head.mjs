@@ -4,8 +4,7 @@
 // site (origine fixe, chemin fixe, jamais de « # »), l'image d'aperçu est un fichier du site.
 //
 // Aperçus de lien (Open Graph, carte Twitter/X) : seulement sur les pages publiques indexées.
-// Jamais sur la page d'un partage (s.html), ni sur l'application (app.html) : un aperçu de lien de
-// partage ne montre que le titre « Ouvrir un partage », sans image ni texte d'accroche.
+// Jamais sur l'application (app.html).
 // Données structurées (JSON-LD, schema.org) : sur les deux accueils seulement, WebSite et
 // Organization (le nom du service, son adresse et son logo : aucune donnée personnelle, l'éditeur
 // reste anonyme). Pas de FAQPage : Google ne l'affiche plus que pour des sites officiels ou de santé.

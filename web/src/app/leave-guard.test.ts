@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { STAY_MARK, createLeaveGuard, type HistoryWindow } from "./leave-guard";
 
 /** Historique factice : pile d'entrées (état, chemin) ; back() et go() rendent un popstate (asynchrone dans un vrai navigateur, ici à la demande). */
-function fakeWindow(path = "/send") {
+function fakeWindow(path = "/account") {
   const stack: { state: unknown; path: string }[] = [{ state: null, path: "/" }, { state: null, path }];
   let at = 1;
   const pops: number[] = [];
@@ -48,7 +48,7 @@ describe("garde de sortie", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(onleave).not.toHaveBeenCalled();
     expect(f.at()).toBe(2); // entrée de garde remise
-    expect(f.w.location.pathname).toBe("/send");
+    expect(f.w.location.pathname).toBe("/account");
   });
 
   it("confirmation : onleave, puis le vrai retour (un back() de plus), qui passe ensuite normalement", () => {
@@ -64,13 +64,13 @@ describe("garde de sortie", () => {
     expect(g.onPop()).toBe(false); // plus de garde : le routeur suit
   });
 
-  it("saut de plusieurs entrées (autre route) : refus → l'adresse de l'envoi est remise ; accord → le routeur suit", () => {
+  it("saut de plusieurs entrées (autre route) : refus → l'adresse est remise ; accord → le routeur suit", () => {
     const f = fakeWindow();
     const g = createLeaveGuard(f.w);
     g.arm({ confirm: () => false, onleave: vi.fn() });
     f.travel(2); // « / »
     expect(g.onPop()).toBe(true);
-    expect(f.w.location.pathname).toBe("/send");
+    expect(f.w.location.pathname).toBe("/account");
     const onleave = vi.fn();
     const f2 = fakeWindow();
     const g2 = createLeaveGuard(f2.w);
@@ -81,7 +81,7 @@ describe("garde de sortie", () => {
     expect(f2.pops).toEqual([]);
   });
 
-  it("désarmée (Nouveau partage, annulation) : l'entrée de garde est retirée par un back() absorbé ; plus aucune confirmation", () => {
+  it("désarmée (clé gardée) : l'entrée de garde est retirée par un back() absorbé ; plus aucune confirmation", () => {
     const f = fakeWindow();
     const g = createLeaveGuard(f.w);
     const confirm = vi.fn(() => false);
@@ -104,7 +104,7 @@ describe("garde de sortie", () => {
     expect(f.pops).toEqual([]);
   });
 
-  it("réarmée sur l'entrée de garde (envoi → « Lien prêt ») : pas de seconde entrée", () => {
+  it("réarmée sur l'entrée de garde : pas de seconde entrée", () => {
     const f = fakeWindow();
     const g = createLeaveGuard(f.w);
     g.arm({ confirm: () => false, onleave: vi.fn() });
@@ -131,19 +131,6 @@ describe("garde de sortie", () => {
     f.w.history.pushState(null, "", "/");
     expect(g.onPop()).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(2);
-    expect(f.pops).toEqual([]);
-  });
-
-  it("release (navigation voulue) : plus de confirmation, aucun retour lancé", () => {
-    const f = fakeWindow();
-    const g = createLeaveGuard(f.w);
-    const confirm = vi.fn(() => false);
-    const off = g.arm({ confirm, onleave: vi.fn() });
-    g.release();
-    f.w.history.pushState(null, "", "/");
-    expect(g.onPop()).toBe(false);
-    off();
-    expect(confirm).not.toHaveBeenCalled();
     expect(f.pops).toEqual([]);
   });
 });

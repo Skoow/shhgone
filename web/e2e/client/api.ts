@@ -4,7 +4,7 @@
 // base64url sans bourrage, rien de secret dans l'URL (la boîte est publique), un seul essai,
 // erreurs CompteError (code du serveur), coupure : Error("reseau"), réponse 2xx mal formée :
 // Error("reponse_invalide").
-// - Session (en-tête donné par account/api.ts, enteteSession) : seulement PUT /entry,
+// - Session (en-tête X-Shh-Session) : seulement PUT /entry,
 //   POST /keypackages et POST /tokens. Fenêtre de recherche, recherche, suggestions, clé par
 //   boîte, dépôt, relevé et effacement partent SANS session.
 // - Jour du serveur : en-tête `Date` (jours depuis le 1er janvier 1970 UTC), jamais l'horloge de

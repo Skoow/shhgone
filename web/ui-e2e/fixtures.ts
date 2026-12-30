@@ -1,5 +1,4 @@
-// Banc Playwright : un serveur Go neuf par test, sert web/dist (fixture `shh`) ; ou la démo
-// web/dist-demo servie comme par GitHub Pages (fixture `demo`).
+// Banc Playwright : un serveur Go neuf par test, sert web/dist (fixture `shh`).
 // Gardes de fin de test : aucune violation CSP, aucune requête hors de l'origine du serveur,
 // aucune exception non attrapée dans une page du contexte (garde automatique).
 import AxeBuilder from "@axe-core/playwright";
@@ -8,10 +7,8 @@ import { get } from "node:http";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startServer, type StartOpts, type TestServer } from "../e2e/server";
-import { startPagesServer } from "./pages-server";
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
-const DIST_DEMO = fileURLToPath(new URL("../dist-demo", import.meta.url));
 const CAPTURES = fileURLToPath(new URL("./__captures__", import.meta.url));
 
 export type Shh = {
@@ -46,7 +43,7 @@ function swallowHarnessStyle(page: Page, channel: "event" | "console", text: str
     channel === "event"
       ? text.startsWith("style-src-elem inline ")
       : text.startsWith("Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive");
-  // Un refus par document de la page (cadre PDF compris) : Playwright injecte son style dans
+  // Un refus par document de la page : Playwright injecte son style dans
   // chacun (CI). Au-delà du nombre de documents, c'est un vrai refus.
   if (!known || w[channel] >= page.frames().length) return false;
   w[channel]++;
@@ -243,21 +240,11 @@ function noterExceptions(ctx: BrowserContext, seen: string[]): void {
   });
 }
 
-/** Démo servie comme par GitHub Pages (pages-server.ts) : `url` = origine + « /shhgone/ ». */
-export type Demo = {
-  origin: string;
-  url: string;
-  cspViolations: string[];
-  foreignRequests: string[];
-  /** Toutes les requêtes du cadre principal (aucune ne doit viser /api : le faux serveur est dans la page). */
-  requests: { url: string; headers: Record<string, string>; postData: string | null }[];
-};
-
-export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpts, "binary" | "env" | "comptes" | "paiement">; pageErrors: string[] }>({
+export const test = base.extend<{ shh: Shh; shhServer: Pick<StartOpts, "binary" | "env" | "comptes">; pageErrors: string[] }>({
   /**
    * Exceptions non attrapées (erreur levée ou promesse rejetée sans gestionnaire) de toute page
    * du contexte du test, onglets ouverts en cours de test compris (`weberror`). Automatique : un
-   * test qui n'utilise ni `shh` ni `demo` est gardé aussi. Une seule fait échouer le test (« Transition
+   * test qui n'utilise pas `shh` est gardé aussi. Une seule fait échouer le test (« Transition
    * was skipped » passait inaperçu). Les contextes créés à la main (invités, destinataires) sont
    * gardés aussi, et n'ont le droit de joindre aucun hôte tiers.
    */
@@ -314,7 +301,7 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
     // 30 s : dans la CI, sous la charge des navigateurs, deux démarrages ont dépassé 10 s (job
     // appels, 17 décembre 2026 ; le serveur fait ≈ 100 fsync en démarrant). Un serveur qui
     // s'arrête échoue toujours aussitôt.
-    const server = await startServer({ binary: shhServer.binary, comptes: shhServer.comptes, paiement: shhServer.paiement, env: { SHH_STATIC_DIR: DIST, ...shhServer.env }, timeoutMs: 30_000 });
+    const server = await startServer({ binary: shhServer.binary, comptes: shhServer.comptes, env: { SHH_STATIC_DIR: DIST, ...shhServer.env }, timeoutMs: 30_000 });
     // Compte activé : le site est ouvert sur http://localhost:<port> (SHH_ORIGIN du serveur de
     // test) : c'est le rp.id des passkeys, et les navigateurs refusent une adresse IP comme rp.id.
     const nouveau = browser.newContext.bind(browser);
@@ -338,22 +325,6 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
     } finally {
       browser.newContext = nouveau;
       await server.dispose();
-    }
-  },
-  demo: async ({ page }, use) => {
-    const pages = await startPagesServer(DIST_DEMO);
-    try {
-      await probe(`${pages.origin}/shhgone/`);
-      retryFirstGoto(page, pages.origin);
-      const g = await guard(page.context(), pages.origin);
-      const requests: Demo["requests"] = [];
-      page.on("request", (r) => requests.push({ url: r.url(), headers: r.headers(), postData: r.postData() }));
-      await use({ origin: pages.origin, url: `${pages.origin}/shhgone/`, requests, ...g });
-      expect(g.cspViolations).toEqual([]);
-      expect(g.foreignRequests).toEqual([]);
-      expect(requests.filter((r) => /^\/api(\/|$)/i.test(new URL(r.url).pathname))).toEqual([]);
-    } finally {
-      await pages.close();
     }
   },
 });

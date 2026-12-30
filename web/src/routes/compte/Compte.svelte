@@ -1,21 +1,15 @@
 <script lang="ts">
-  // Compte (/account ; conception compte §21.15.3, §21.15.4) : Profil et Paramètres réunis en une
-  // page (25 novembre ; « /account/profile » y mène, app/router.svelte.ts). Monté seulement avec
-  // __COMPTES__ et une session ouverte (App.svelte, pages.ts).
-  // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'offre),
-  // Appareils et passkeys, Clé de récupération, Vos données (avec « Supprimer le compte » : écran
-  // dédié, sans changer l'adresse). « Se déconnecter » : sous la liste des sections sur téléphone
-  // (audit visuel B13 : plus dans la barre du bas), menu du pseudo sur ordinateur ; la même fonction
-  // que l'écran verrouillé (seDeconnecter). Pas de choix de langue : elle suit le navigateur (detectLang). Aucun
-  // pseudo dans le titre de l'onglet ni dans l'adresse de la page.
+  // Compte (/account ; conception compte §21.15.3, §21.15.4). Monté seulement avec une session
+  // ouverte (App.svelte). Profil (photo, pseudo), puis les sections : Appareils et passkeys, Clé de
+  // récupération, Vos données (avec « Supprimer le compte » : écran dédié, sans changer l'adresse).
+  // « Se déconnecter » : sous la liste des sections sur téléphone (audit visuel B13), menu du pseudo
+  // sur ordinateur. Aucun pseudo dans le titre de l'onglet ni dans l'adresse de la page.
   // Profil : photo facultative, ré-encodée SUR L'APPAREIL (256 × 256, 64 Ko au plus, sans
   // métadonnées), rangée dans le coffre de profil ; le nom du fichier n'est ni gardé ni montré.
-  // Pseudo obligatoire, unique parmi les comptes : règle du salon sur l'appareil, puis
+  // Pseudo obligatoire, unique parmi les comptes : règle du pseudo sur l'appareil, puis
   // « Disponible » / « Ce pseudo n'est pas disponible » ; « Enregistrer » (3 changements sur 12 mois glissants au plus).
   // 2 décembre (D42-65) : le pseudo s'affiche en texte, avec un crayon « Modifier le pseudo » ;
-  // seul ce crayon ouvre l'édition (champ, règles, « Enregistrer », « Annuler »). Plus de section
-  // Confidentialité (pseudo et photo toujours proposés dans les salons, « Rester connecté »
-  // retiré) ; Appareils et Passkeys réunis (sections/Passkeys.svelte).
+  // seul ce crayon ouvre l'édition (champ, règles, « Enregistrer », « Annuler »).
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
@@ -28,23 +22,18 @@
   import Button from "../../ui/Button.svelte";
   import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import IconButton from "../../ui/IconButton.svelte";
-  import { ChevronLeft, ChevronRight, KeyRound, LogOut, Pencil, ShieldCheck, SlidersHorizontal, Trash2 } from "../../ui/Icon";
+  import { ChevronLeft, ChevronRight, KeyRound, LogOut, Pencil, ShieldCheck, Trash2 } from "../../ui/Icon";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
   import DemandeAppareil from "./DemandeAppareil.svelte";
-  import Capacites from "./sections/Capacites.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
   import Recuperation from "./sections/Recuperation.svelte";
   import Supprimer from "./Supprimer.svelte";
 
-  /** Au-delà, la carte « Votre compte » dit l'échec au lieu d'attendre sans fin (réseau bloqué). */
-  const DELAI_ETAT_MS = 15_000;
-
   let etat = $state.raw<EtatServeur | null>(null);
-  let erreurEtat = $state("");
   let vue = $state<"page" | "supprimer">("page");
 
   let pseudo = $state(account.profil?.pseudo ?? "");
@@ -72,21 +61,8 @@
     elCrayon?.focus();
   }
 
-  async function chargerEtat(): Promise<void> {
-    erreurEtat = "";
-    let minuterie: ReturnType<typeof setTimeout> | undefined;
-    const delai = new Promise<never>((_, ko) => {
-      minuterie = setTimeout(() => ko(Object.assign(new Error("reseau"), { code: "reseau" })), DELAI_ETAT_MS);
-    });
-    try {
-      etat = await Promise.race([etatCompte(), delai]);
-    } catch (e) {
-      erreurEtat = erreur(e, "parametres").texte;
-    } finally {
-      clearTimeout(minuterie);
-    }
-  }
-  $effect(() => untrack(() => void chargerEtat()));
+  // « Membre depuis » seulement : absent si la lecture échoue.
+  $effect(() => untrack(() => void etatCompte().then((e) => (etat = e), () => undefined)));
 
   const actuel = () => account.profil?.pseudo ?? "";
 
@@ -135,22 +111,21 @@
   // Menu (4 décembre) : une section à la fois, comme une page à part ; le titre de la section
   // reçoit le focus. Le profil (photo, pseudo, « Membre depuis ») est toujours en haut de la page.
   const SECTIONS = [
-    ["sec-capacites", "account.section.capacities"],
     ["sec-passkeys", "account.section.passkeys"],
     ["sec-recovery", "account.section.recovery"],
     ["sec-data", "account.section.data"],
   ] as const;
   type Onglet = (typeof SECTIONS)[number][0];
   // Sections par ordre alphabétique dans la langue affichée (décision du propriétaire du
-  // 9 décembre) ; « Mes capacités » reste celle qui s'ouvre d'abord.
+  // 9 décembre) ; « Appareils et passkeys » s'ouvre d'abord.
   const SOMMAIRE = $derived(parOrdreAlpha(SECTIONS, ([, cle]) => t(cle), getLang()));
   // Clé de récupération venant de servir (bandeau à lire) : sa section d'abord.
-  let onglet = $state<Onglet>(account.recupere || rappelCle() ? "sec-recovery" : "sec-capacites");
+  let onglet = $state<Onglet>(account.recupere || rappelCle() ? "sec-recovery" : "sec-passkeys");
   // Téléphone (décision du propriétaire du 12 décembre) : liste de réglages façon app ; un appui
   // ouvre la section en plein écran, « ‹ Compte » revient à la liste. Ordinateur : inchangé.
   const tel = new MediaQuery("max-width: 767px");
   let dansSection = $state(account.recupere || rappelCle());
-  const ICONES = { "sec-capacites": SlidersHorizontal, "sec-passkeys": KeyRound, "sec-recovery": ShieldCheck, "sec-data": Trash2 } as const;
+  const ICONES = { "sec-passkeys": KeyRound, "sec-recovery": ShieldCheck, "sec-data": Trash2 } as const;
   async function retourListe() {
     if (leaveGuard?.demander() === false) return;
     dansSection = false;
@@ -191,7 +166,7 @@
 </script>
 
 {#if vue === "supprimer"}
-  <Supprimer {etat} {erreurEtat} onrecharger={chargerEtat} onretour={() => void (vue = "page")} />
+  <Supprimer onretour={() => void (vue = "page")} />
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
@@ -241,9 +216,7 @@
       {/if}
       {#if !tel.current || dansSection}
         <div class="secs">
-          {#if onglet === "sec-capacites"}
-            <Capacites {etat} {erreurEtat} onrecharger={() => void chargerEtat()} />
-          {:else if onglet === "sec-passkeys"}
+          {#if onglet === "sec-passkeys"}
             <Passkeys />
           {:else if onglet === "sec-recovery"}
             <Recuperation />

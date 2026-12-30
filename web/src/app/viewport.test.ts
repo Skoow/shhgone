@@ -33,86 +33,64 @@ function fakeWindow(width: number, height: number) {
 }
 const coarse = () => true;
 
+/** Champ actif : amené au centre une fois par ouverture du clavier. */
+function champ() {
+  const vers = vi.fn();
+  return { vers, actif: () => ({ scrollIntoView: vers, matches: () => true }) as unknown as Element };
+}
+
 describe("watchKeyboard", () => {
-  it("Safari iOS (innerHeight fixe) : ouvert quand visualViewport rétrécit, une notification par changement", () => {
+  it("Safari iOS (innerHeight fixe) : ouvert quand visualViewport rétrécit, le champ actif au centre une fois par ouverture", () => {
     const { w, resize } = fakeWindow(390, 844);
-    const set = vi.fn();
-    const off = watchKeyboard(w, set, coarse);
-    expect(set).toHaveBeenLastCalledWith(false);
+    const { vers, actif } = champ();
+    watchKeyboard(w, coarse, actif);
+    expect(vers).not.toHaveBeenCalled();
     resize({ vv: 500 });
-    expect(set).toHaveBeenLastCalledWith(true);
-    const calls = set.mock.calls.length;
     resize({ vv: 480 });
-    expect(set.mock.calls.length).toBe(calls); // pas de répétition
+    expect(vers.mock.calls).toEqual([[{ block: "center" }]]);
     resize({ vv: 844 });
-    expect(set).toHaveBeenLastCalledWith(false);
-    off();
+    resize({ vv: 500 });
+    expect(vers).toHaveBeenCalledTimes(2);
   });
 
   it("Chrome Android avec resizes-content (innerHeight rétrécit aussi) : comparé à la plus grande hauteur vue", () => {
     const { w, resize } = fakeWindow(412, 915);
-    const set = vi.fn();
-    watchKeyboard(w, set, coarse);
+    const { vers, actif } = champ();
+    watchKeyboard(w, coarse, actif);
     resize({ innerHeight: 500, vv: 500 });
-    expect(set).toHaveBeenLastCalledWith(true);
-    resize({ innerHeight: 915, vv: 915 });
-    expect(set).toHaveBeenLastCalledWith(false);
+    expect(vers).toHaveBeenCalledTimes(1);
   });
 
   it("rotation (largeur changée) : la référence repart de la nouvelle hauteur", () => {
     const { w, resize } = fakeWindow(412, 915);
-    const set = vi.fn();
-    watchKeyboard(w, set, coarse);
+    const { vers, actif } = champ();
+    watchKeyboard(w, coarse, actif);
     resize({ innerWidth: 915, innerHeight: 412, vv: 412 }); // paysage, clavier fermé
-    expect(set).toHaveBeenLastCalledWith(false);
+    expect(vers).not.toHaveBeenCalled();
   });
 
-  it("à l'ouverture, le champ actif est amené au centre", () => {
+  it("le retrait arrête le suivi ; sans visualViewport : jamais ouvert", () => {
     const { w, resize } = fakeWindow(390, 844);
-    const scrollIntoView = vi.fn();
-    const field = { scrollIntoView, matches: () => true } as unknown as Element;
-    watchKeyboard(w, () => {}, coarse, () => field);
+    const { vers, actif } = champ();
+    watchKeyboard(w, coarse, actif)();
     resize({ vv: 500 });
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
-  });
-
-  it("le retrait coupe les notifications ; sans visualViewport : toujours fermé", () => {
-    const { w, resize } = fakeWindow(390, 844);
-    const set = vi.fn();
-    watchKeyboard(w, set, coarse)();
-    resize({ vv: 500 });
-    expect(set).toHaveBeenCalledTimes(1);
     const bare = Object.assign(new EventTarget(), { innerWidth: 390, innerHeight: 844, visualViewport: null }) as unknown as Window;
-    const set2 = vi.fn();
-    watchKeyboard(bare, set2, coarse);
-    expect(set2).toHaveBeenCalledWith(false);
+    watchKeyboard(bare, coarse, actif);
+    expect(vers).not.toHaveBeenCalled();
   });
 
-  it("pointeur fin (ordinateur : fenêtre réduite, outils de développement) : jamais ouvert", () => {
-    const { w, resize } = fakeWindow(1440, 900);
-    const set = vi.fn();
-    watchKeyboard(w, set, () => false);
-    resize({ vv: 400 });
-    expect(set.mock.calls).toEqual([[false]]);
-  });
-
-  it("par défaut, lit matchMedia(\"(pointer: coarse)\") à chaque mesure", () => {
+  it("pointeur fin (ordinateur : fenêtre réduite, outils de développement) : jamais ouvert ; matchMedia relu à chaque mesure", () => {
     const { w, resize } = fakeWindow(390, 844);
-    let isCoarse = false;
+    let matches = false;
     const queries: string[] = [];
-    Object.assign(w, {
-      matchMedia: (q: string) => {
-        queries.push(q);
-        return { matches: isCoarse };
-      },
-    });
-    const set = vi.fn();
-    watchKeyboard(w, set);
+    Object.assign(w, { matchMedia: (q: string) => (queries.push(q), { matches }) });
+    const { vers, actif } = champ();
+    watchKeyboard(w, undefined, actif);
     resize({ vv: 500 });
-    expect(set).toHaveBeenLastCalledWith(false);
-    isCoarse = true;
+    expect(vers).not.toHaveBeenCalled();
+    matches = true;
     resize({ vv: 490 });
-    expect(set).toHaveBeenLastCalledWith(true);
+    expect(vers).toHaveBeenCalledTimes(1);
     expect(new Set(queries)).toEqual(new Set(["(pointer: coarse)"]));
   });
 });

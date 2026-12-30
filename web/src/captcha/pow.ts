@@ -3,11 +3,11 @@
 // production (pow-source.verified.ts, spec §28.3).
 // Aucun repli (le repli reCAPTCHA, jamais construit, est retiré) : le calcul va
 // jusqu'au bout, comme le prévoit la spécification.
-import type { CaptchaProof } from "../index";
 import { parseChallenge, payload } from "./search";
 import { startPowWorker } from "./pow-source";
 
-export async function solvePow(challenge: unknown, signal?: AbortSignal, onTried?: (tried: number) => void): Promise<CaptchaProof> {
+/** Preuve à joindre à la requête (champ altcha). */
+export async function solvePow(challenge: unknown, signal?: AbortSignal): Promise<string> {
   const aborted = () => new DOMException("Aborted", "AbortError");
   let c: ReturnType<typeof parseChallenge>;
   let w: Worker;
@@ -37,11 +37,10 @@ export async function solvePow(challenge: unknown, signal?: AbortSignal, onTried
       signal?.removeEventListener("abort", stop);
       w.terminate();
     };
-    w.onmessage = (e: MessageEvent<{ tried?: number; number?: number | null; took?: number }>) => {
+    w.onmessage = (e: MessageEvent<{ number?: number | null; took?: number }>) => {
       const d = e.data;
-      if (typeof d.tried === "number") return onTried?.(d.tried);
       done();
-      if (typeof d.number === "number") resolve({ kind: "pow", payload: payload(c, d.number, d.took ?? 0) });
+      if (typeof d.number === "number") resolve(payload(c, d.number, d.took ?? 0));
       else reject(new Error("pow_echec"));
     };
     w.onerror = () => {

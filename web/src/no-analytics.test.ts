@@ -1,7 +1,7 @@
 // « Aucune statistique » côté navigateur (spec §35.1), bloquant : la liste de §35.1,
 // sans tenir compte de la casse, dans web/src, web/scripts, web/*.html et les noms de paquets
 // de package-lock.json ; aucun écouteur global d'erreurs (liste blanche vide). Le même
-// contrôle tourne sur dist/, dist-verif/ et dist-demo/ (scripts/check-dist.mjs).
+// contrôle tourne sur dist/ (scripts/check-dist.mjs).
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";

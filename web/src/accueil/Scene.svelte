@@ -10,7 +10,7 @@
   // d'une section, figée, hors lecture d'écran (la scène principale porte le texte).
   import type { Snippet } from "svelte";
   import { t } from "../i18n/i18n.svelte";
-  import { Camera, File, Link2, Mic, Phone, Plus, Video } from "../ui/Icon";
+  import { Camera, File, Mic, Phone, Plus, Video } from "../ui/Icon";
   import Segmented from "../ui/Segmented.svelte";
   import { MINUTEURS, type Minuteur } from "./minuteurs";
 
@@ -98,7 +98,6 @@
         <li><Camera size={20} strokeWidth={1.6} aria-hidden="true" />{t("accueil.scene.photo")}</li>
         <li><File size={20} strokeWidth={1.6} aria-hidden="true" />{t("accueil.scene.fichier")}</li>
         <li><Mic size={20} strokeWidth={1.6} aria-hidden="true" />{t("accueil.scene.vocal")}</li>
-        <li><Link2 size={20} strokeWidth={1.6} aria-hidden="true" />{t("accueil.scene.lien")}</li>
       </ul>
     </div>
   </div>

@@ -1,25 +1,19 @@
 // « Précédent » comme dans une application (décision du propriétaire du 6 décembre, campagne
 // d'essais, n° 9 ; MOBILE-2, 3, 4) : le bouton ou le geste « Précédent » du téléphone ferme d'abord
-// ce qui est ouvert par-dessus l'écran (menu ☰, feuille, visionneuse) ; un écran « gardé » (salon,
-// appel) demande confirmation au lieu d'être quitté.
+// ce qui est ouvert par-dessus l'écran (menu ☰, dialogue).
 //
 // Mécanisme commun : chaque couche ouverte pousse une entrée d'historique à la MÊME adresse (rien
 // de plus dans l'adresse ; l'état ne porte qu'un numéro, aucun secret). « Précédent » retire cette
-// entrée : la couche se ferme (ou, gardée, se remet en place et appelle son `surPrecedent`, qui
-// affiche « Quitter le salon ? »). Fermée par ✕, Échap ou un clic, la couche retire elle-même son
-// entrée (history.back), sans effet visible. router.svelte.ts appelle `surPop` avant tout le
+// entrée : la couche se ferme. Fermée par un bouton, Échap ou un clic, la couche retire elle-même son
+// entrée (history.back), sans effet visible. router.svelte.ts appelle `surPopCouche` avant tout le
 // reste dans son gestionnaire popstate.
-//
-// Branchement (salon, appels) :
-//   const c = ouvrirCouche(() => demanderQuitter(), { garde: true });
-//   … à la sortie confirmée : c.fermer() puis navigate(…) ; au démontage : c.fermer().
 
 export type Couche = {
   /** Retire la couche (fermée par l'interface, ou démontée) ; sans effet si déjà retirée. */
   fermer: () => void;
 };
 
-type Entree = { id: number; surPrecedent: () => void; garde: boolean };
+type Entree = { id: number; surPrecedent: () => void };
 
 export const CLE_COUCHE = "shhCouche";
 
@@ -30,12 +24,12 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
   /**
    * Couches fermées pendant qu'un retrait était encore en route (history.back est asynchrone) :
    * leur entrée n'est pas encore l'entrée en cours, elle le sera peut-être après ce retrait (deux
-   * couches fermées ensemble : la question « Quitter le salon ? » et l'écran gardé). Revues à
+   * couches fermées ensemble). Revues à
    * l'arrivée du popstate attendu.
    */
   let differes: number[] = [];
   /**
-   * L'écran change (autre écran du routeur, ou autre fichier HTML, ex. Partages ou Offres depuis le
+   * L'écran change (autre écran du routeur, ou autre fichier HTML, ex. Sécurité depuis le
    * menu ☰) : une couche fermée d'ici là ne recule plus. Son history.back, asynchrone, annulerait le
    * chargement de l'autre fichier, ou arriverait après le pushState de l'écran (WebKit : l'adresse
    * revenait en arrière, l'écran non).
@@ -49,8 +43,7 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
   };
   // Défilement : avec le mode « auto » des navigateurs, revenir sur l'entrée d'avant la couche
   // (retrait sans effet, ou « Précédent ») remet le défilement noté à l'ouverture de la couche, même
-  // si l'écran a changé entre-temps (« Supprimer ce partage » depuis le bas du contenu : l'écran
-  // « Supprimé » remonté en haut redescendait de 200 px). L'entrée sous une couche passe donc en
+  // si l'écran a changé entre-temps. L'entrée sous une couche passe donc en
   // « manual » (mode de chaque entrée, recopié par pushState). « auto » ne revient qu'à la
   // navigation suivante du routeur (`retablirDefilement`), jamais au popstate du retrait : WebKit
   // remet le défilement après ce popstate, en lisant le mode à ce moment-là.
@@ -83,8 +76,8 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     w.history.back();
   }
 
-  function ouvrir(surPrecedent: () => void, opts: { garde?: boolean } = {}): Couche {
-    const e: Entree = { id: ++suivant, surPrecedent, garde: opts.garde === true };
+  function ouvrir(surPrecedent: () => void): Couche {
+    const e: Entree = { id: ++suivant, surPrecedent };
     // Numéro toujours plus grand que celui de l'entrée en cours (rechargement : la pile repart).
     if (e.id <= idCourant()) e.id = suivant = idCourant() + 1;
     pile.push(e);
@@ -121,14 +114,7 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     const cur = idCourant();
     const parties = pile.filter((c) => c.id > cur);
     if (parties.length === 0) return false;
-    // De la plus haute à la plus basse : menu, feuille, visionneuse, puis l'écran gardé.
     for (const c of parties.reverse()) {
-      if (c.garde) {
-        // Écran gardé : remis en place, puis la question (« Quitter le salon ? »).
-        pousser(c.id);
-        c.surPrecedent();
-        return true;
-      }
       pile.splice(pile.indexOf(c), 1);
       c.surPrecedent();
     }
@@ -160,8 +146,8 @@ const precedent = typeof window === "undefined" ? null : creerPrecedent(window);
 if (precedent) window.addEventListener("pageshow", (e) => e.persisted && precedent.revenir());
 
 /** Ouvre une couche fermée par « Précédent » ; hors navigateur (rendu du build), sans effet. */
-export function ouvrirCouche(surPrecedent: () => void, opts: { garde?: boolean } = {}): Couche {
-  return precedent?.ouvrir(surPrecedent, opts) ?? { fermer() {} };
+export function ouvrirCouche(surPrecedent: () => void): Couche {
+  return precedent?.ouvrir(surPrecedent) ?? { fermer() {} };
 }
 
 /** Appelé par le routeur juste avant d'ajouter ou de remplacer l'entrée d'un écran. */

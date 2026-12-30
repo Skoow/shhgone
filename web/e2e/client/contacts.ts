@@ -51,8 +51,8 @@ import type { Coffre, CoffrePrive } from "../../src/account/vaults";
 import { egal, hex } from "../../src/engine/pure";
 import { avecConversation, ouvrirConversations, type Deps as DepsMessagerie, type Messagerie } from "./conversations";
 import type { Etat } from "./etat";
-import { jetonFinaliser, jetonPreparer } from "../../src/paiement/moteur";
-import { loadSalonEngine } from "../../src/salon/engine";
+import { jetonFinaliser, jetonPreparer } from "./jetons";
+import { loadSalonEngine } from "./salon";
 import * as api from "./api";
 import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts } from "./moteur";
 import { decider } from "./regles";
@@ -69,7 +69,7 @@ export type DemandeRecue = { n: number; ik: Uint8Array; sorte: "nouvelle" | "sec
 
 export type Deps = {
   net: Net;
-  /** En-tête de session (account/api.ts, enteteSession). */
+  /** En-tête de session (X-Shh-Session). */
   session: Readonly<Record<string, string>>;
   coffre: Coffre<CoffrePrive>;
   /** Pseudo affiché du compte (coffre de profil). */

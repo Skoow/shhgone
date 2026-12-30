@@ -37,7 +37,6 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   await expect(section).toContainText("Vous n'avez pas à nous croire sur parole");
   await expect(section).toContainText("Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifiez avec un outil qui ne vient pas de ce site.");
   await expect(section).toContainText("contrôle automatique compris");
-  await expect(section).toContainText("applications iOS et Android");
   await expect(section).toContainText("écrivez-nous (page Contact)");
   const cmd = section.locator("[data-cmd]");
   await expect(cmd).toHaveCount(1);

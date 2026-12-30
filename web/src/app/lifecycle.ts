@@ -17,23 +17,3 @@ export function guardUnload(active: () => boolean): () => void {
   window.addEventListener("beforeunload", h);
   return () => window.removeEventListener("beforeunload", h);
 }
-
-/**
- * Hors du composeur (`allow()` faux), un fichier déposé ne doit pas faire naviguer l'onglet
- * vers lui (ce qui abandonnerait un envoi ou perdrait un contenu ouvert). Écoute en capture :
- * aucun élément ne peut l'éviter par stopPropagation.
- */
-export function guardFileDrop(w: Window, allow: () => boolean): () => void {
-  const h = (e: Event) => {
-    if (allow()) return;
-    e.preventDefault();
-    const dt = (e as DragEvent).dataTransfer;
-    if (dt) dt.dropEffect = "none";
-  };
-  w.addEventListener("dragover", h, true);
-  w.addEventListener("drop", h, true);
-  return () => {
-    w.removeEventListener("dragover", h, true);
-    w.removeEventListener("drop", h, true);
-  };
-}

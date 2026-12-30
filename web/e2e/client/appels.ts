@@ -12,9 +12,9 @@
 // - Décroché pendant une coupure (relais d'appel injoignable) : ça ressonne avec l'erreur, jusqu'aux
 //   30 s du premier signal, et on peut décrocher à nouveau.
 // - Limite : rien n'est gardé par le serveur ; un contact hors ligne ne sonne pas.
-import type { Relais } from "../../src/appel/relais";
+import type { Relais } from "./relais";
 import { egal, hex } from "../../src/engine/pure";
-import { Appel, SONNERIE_MS, type DepsAppel, type MessageAppel } from "../../src/salon/appel";
+import { Appel, SONNERIE_MS, type DepsAppel, type MessageAppel } from "./appel";
 
 type Navigateur = Omit<DepsAppel, "moi" | "envoyer" | "droit" | "relaisGratuit" | "masquerIp" | "change" | "sonnerie">;
 export type Deps = Navigateur & {

@@ -1,55 +1,22 @@
 <script lang="ts">
-  // Menu du téléphone (< 768 px) : remplace la barre
-  // d'onglets du bas sur le site. Motif disclosure (bouton aria-expanded qui montre une liste de
+  // Menu du téléphone (< 768 px). Motif disclosure (bouton aria-expanded qui montre une liste de
   // liens, pas un role="menu"), comme les menus de TopNav. Échap ferme et rend le focus au bouton ;
-  // un clic ailleurs ou un changement d'écran le ferme. « Mes partages » puis « Mes salons » (deux
-  // pages depuis le 28 novembre ; « Mes salons » seulement avec __SALONS__) ; plus de
-  // « Téléchargements » (D42-33).
-  import { avecSuite, currentPath, followLink, href, router } from "../app/router.svelte";
-  // Page Offres : « Se connecter » y ramène (« ?next=pricing », COMPTE-21).
-  const versConnexion = $derived(avecSuite("/account/sign-in", router.current.name === "offres" ? "offres" : null));
+  // un clic ailleurs ou un changement d'écran le ferme. « Sécurité » (décision du propriétaire,
+  // 17 décembre : les écrans du compte n'ont pas de pied de page), puis le compte ;
+  // Confidentialité, Conditions, Signaler… restent dans le pied de page.
+  import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { accountFlag } from "../app/account-flag.svelte";
-  import { parOrdreAlpha } from "../i18n/ordre";
   import { ouvrirCouche } from "../app/precedent";
-  import { getLang, t } from "../i18n/i18n.svelte";
-  import { announce } from "./announce";
-  import { ChevronRight, Clock, Plus, ShieldCheck, Tag, User, Users } from "./Icon";
+  import { t } from "../i18n/i18n.svelte";
+  import { ChevronRight, ShieldCheck, User } from "./Icon";
   import { untrack, type Component } from "svelte";
-
-  let { busy = false }: { busy?: boolean } = $props();
 
   let open = $state(false);
   let wrap: HTMLElement | undefined = $state();
   let button: HTMLButtonElement | undefined = $state();
   const uid = $props.id();
 
-  // Les écrans du site, chacun avec son icône ; puis le compte (seulement avec __COMPTES__) :
-  // « Se connecter » et « Créer un compte », ou, connecté, « Mon compte » seul (25 novembre :
-  // plus de « Nouveau partage » ici, c'est le bouton du bas ; plus d'« Accueil », c'est le logo ;
-  // connecté, « Se déconnecter » est en bas de la page Compte). « Mes partages » en tête
-  // (D42-30), avec ou sans compte. Confidentialité, Conditions, Signaler…
-  // restent dans le pied de page.
-  // Plus de « Salon » sur le téléphone (décision du propriétaire, 2 décembre) : un salon se crée
-  // depuis « Mes salons » (onglet « Salons » de la barre du bas, ou l'entrée ci-dessous).
-  // « Sécurité » revient (décision du propriétaire, 17 décembre) : les écrans de l'app n'ont pas de
-  // pied de page, la page Sécurité n'y était joignable que depuis l'accueil ; un lien vers la page,
-  // comme celle du menu Sécurité de l'ordinateur (TopNav.svelte).
-  // Campagne d'essais (6 décembre) : sans barre du bas (sans compte), « Nouveau partage » revient
-  // en tête (MOBILE-15, TRANS-16). Connecté, « Offres » reste dans l'application (« /pricing/buy » :
-  // barre du bas, offre du compte ; MOBILE-11).
-  // Ordre alphabétique dans la langue affichée (décision du propriétaire du 9 décembre).
-  type Link = { label: string; path: string; icon: Component; soon?: string };
-  const links = $derived<Link[]>(parOrdreAlpha([
-    ...(__COMPTES__ && accountFlag.connected ? [] : [{ label: t("shares.new"), path: "/send", icon: Plus }]),
-    { label: t("nav.shares"), path: "/shares", icon: Clock },
-    ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/rooms", icon: Users }] : []),
-    { label: t("nav.offers"), path: __COMPTES__ && accountFlag.connected ? "/pricing/buy" : "/pricing", icon: Tag },
-    { label: t("nav.security"), path: "/security", icon: ShieldCheck },
-    // Compte pas encore ouvert (D8) : « Se connecter » visible, bientôt.
-    ...(__COMPTES__ ? [] : [{ label: t("account.login.title"), path: "", icon: User, soon: t("nav.login.soon") }]),
-  ] as Link[], (l) => l.label, getLang()));
-  const account = $derived<Link[]>(__COMPTES__ && accountFlag.connected ? [{ label: t("nav.menu.myAccount"), path: "/account", icon: User }] : []);
-  const here = (p: string) => (currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
+  const here = (p: string) => (currentPath() === href(p) ? "page" : undefined);
 
   function close(focusBack = false) {
     if (!open) return;
@@ -101,13 +68,28 @@
       c.fermer();
     };
   });
-  // Changement d'écran ou envoi qui commence : menu fermé.
+  // Changement d'écran : menu fermé.
   $effect(() => {
     void router.current;
-    void busy;
     open = false;
   });
 </script>
+
+{#snippet lien(label: string, path: string, Icone: Component)}
+  <a
+    class="mm-l"
+    href={href(path)}
+    aria-current={here(path)}
+    onclick={(e) => {
+      close();
+      followLink(e, path);
+    }}
+  >
+    <span class="mm-ic" aria-hidden="true"><Icone size={20} strokeWidth={1.9} /></span>
+    <span class="mm-t">{label}</span>
+    <ChevronRight size={18} strokeWidth={1.9} aria-hidden="true" />
+  </a>
+{/snippet}
 
 <div class="mm" bind:this={wrap}>
   <button
@@ -117,12 +99,7 @@
     aria-expanded={open}
     aria-controls="{uid}-menu"
     aria-label={open ? t("nav.menu.close") : t("nav.menu.open")}
-    aria-disabled={busy ? "true" : undefined}
-    aria-describedby={busy ? "foot-busy" : undefined}
-    onclick={() => {
-      if (busy) return;
-      open = !open;
-    }}
+    onclick={() => (open = !open)}
     data-menu-button
   >
     <!-- Trois traits qui deviennent une croix. -->
@@ -132,78 +109,24 @@
   {#if open}<div class="mm-scrim" aria-hidden="true"></div>{/if}
   <nav class="mm-p" id="{uid}-menu" aria-label={t("nav.label")} hidden={!open} data-menu>
     <ul class="mm-list">
-      {#each links as l, i (l.label)}
-        <li style:--i={i}>
-          {#if l.soon}
-            <button type="button" class="mm-l soon" aria-disabled="true" aria-describedby="{uid}-soon-{i}" onclick={() => announce(l.soon!)}>
-              <span class="mm-ic" aria-hidden="true"><l.icon size={20} strokeWidth={1.9} /></span>
-              <span class="mm-t">{l.label}</span><span class="mm-soon">{t("foot.soon")}</span>
-            </button>
-            <span id="{uid}-soon-{i}" class="sr-only">{l.soon}</span>
-          {:else}
-            <a
-              class="mm-l"
-              href={href(l.path)}
-              aria-current={here(l.path)}
-              onclick={(e) => {
-                close();
-                followLink(e, l.path);
-              }}
-            >
-              <span class="mm-ic" aria-hidden="true"><l.icon size={20} strokeWidth={1.9} /></span>
-              <span class="mm-t">{l.label}</span>
-              <ChevronRight size={18} strokeWidth={1.9} aria-hidden="true" />
-            </a>
-          {/if}
-        </li>
-      {/each}
+      <li>{@render lien(t("nav.security"), "/security", ShieldCheck)}</li>
     </ul>
-    {#if __COMPTES__}
-      <!-- Compte : seulement si le compte est construit (__COMPTES__). -->
-      <div class="mm-acct" style:--i={links.length}>
-        <p class="mm-h">{t("nav.menu.account")}</p>
-        {#if accountFlag.connected}
-          <ul class="mm-list">
-            {#each account as l (l.label)}
-              <li>
-                <a
-                  class="mm-l"
-                  href={href(l.path)}
-                  aria-current={here(l.path)}
-                  onclick={(e) => {
-                    close();
-                    followLink(e, l.path);
-                  }}
-                >
-                  <span class="mm-ic" aria-hidden="true"><l.icon size={20} strokeWidth={1.9} /></span>
-                  <span class="mm-t">{l.label}</span>
-                  <ChevronRight size={18} strokeWidth={1.9} aria-hidden="true" />
-                </a>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <div class="mm-auth">
-            <a
-              class="mm-in"
-              href={href(versConnexion)}
-              onclick={(e) => {
-                close();
-                followLink(e, versConnexion);
-              }}>{t("account.login.title")}</a
-            >
-            <a
-              class="mm-up"
-              href={href("/account/sign-up")}
-              onclick={(e) => {
-                close();
-                followLink(e, "/account/sign-up");
-              }}>{t("nav.menu.signup")}</a
-            >
-          </div>
-        {/if}
-      </div>
-    {/if}
+    <div class="mm-acct" style:--i={1}>
+      {#if accountFlag.connected}
+        <ul class="mm-list">
+          <li>{@render lien(t("nav.menu.myAccount"), "/account", User)}</li>
+        </ul>
+      {:else}
+        <a
+          class="mm-in"
+          href={href("/account/sign-in")}
+          onclick={(e) => {
+            close();
+            followLink(e, "/account/sign-in");
+          }}>{t("account.login.title")}</a
+        >
+      {/if}
+    </div>
     <!-- Thème : dans le pied de page, au même endroit que sur ordinateur (9 décembre) ; langue :
          celle du navigateur (D42-108), aucun choix ici. -->
   </nav>
@@ -285,10 +208,6 @@
     .burger span {
       background: ButtonText;
     }
-  }
-  .mm-b[aria-disabled="true"] {
-    opacity: 0.45;
-    cursor: not-allowed;
   }
   .mm-b:focus-visible {
     outline: 2px solid var(--accent-text);
@@ -427,21 +346,6 @@
     background: rgb(var(--accent-rgb) / 0.08);
     color: var(--accent-text);
   }
-  .mm-l.soon {
-    color: var(--text-2);
-    cursor: default;
-  }
-  .mm-l.soon .mm-ic {
-    color: var(--text-3);
-  }
-  .mm-soon {
-    padding: 2px 8px;
-    border-radius: var(--r-pill);
-    background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent-text);
-    font-size: var(--fs-micro);
-    font-weight: 600;
-  }
   :global(html.mm-ouvert) {
     overflow: hidden;
   }
@@ -450,21 +354,7 @@
     padding-block-start: var(--sp-3);
     border-block-start: 1px solid var(--hair);
   }
-  .mm-h {
-    margin: 0 0 var(--sp-2);
-    padding-inline: var(--sp-2);
-    /* Casse de phrase (audit du 25 novembre : plus de capitales espacées). */
-    color: var(--text-3);
-    font-size: var(--fs-small);
-    font-weight: 600;
-  }
-  .mm-auth {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--sp-2);
-  }
-  .mm-in,
-  .mm-up {
+  .mm-in {
     display: grid;
     place-items: center;
     min-height: 48px;
@@ -478,18 +368,13 @@
     background: var(--text);
     color: var(--bg);
   }
-  .mm-up {
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-    color: var(--text);
-  }
-  :is(.mm-l, .mm-in, .mm-up):focus-visible {
+  :is(.mm-l, .mm-in):focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
   @media (forced-colors: active) {
     .mm-p,
-    .mm-in,
-    .mm-up {
+    .mm-in {
       border: 1px solid CanvasText;
     }
   }

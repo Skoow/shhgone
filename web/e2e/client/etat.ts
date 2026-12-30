@@ -2,7 +2,7 @@
 // 28) : identité d'appareil exportée (avec les clés privées de ses KeyPackages), KeyPackages pas
 // encore publiés, empreintes des demandes vues et, par conversation, ce que le transport relit
 // pour déposer et se réabonner (boîte, jetons d'écriture et de lecture), l'état MLS exporté, le
-// curseur et la boîte d'envoi. Chiffré dans la base du compte (account/persist.ts, clés
+// curseur et la boîte d'envoi. Chiffré dans la base du compte (persist.ts, clés
 // `messagerie/…`), relu à l'ouverture, réécrit d'un bloc par conversation.
 //
 // Un seul onglet tient la messagerie (Web Locks `shhgone-messagerie`) ; chaque écriture est
@@ -15,7 +15,7 @@
 // revient par le coffre privé) mais sa version reste, pour le réécrire.
 // SECRETS en mémoire : l'identité, l'état MLS (qui contient `S_conv`) et le clair des envois, comme
 // le coffre ouvert ; une chaîne JSON le temps du chiffrement (une chaîne JavaScript ne s'efface pas).
-import { ecrireMessagerie, effacerMessagerie, inscrireAvantEffacer, lireMessagerie } from "../../src/account/persist";
+import { ecrireMessagerie, effacerMessagerie, lireMessagerie } from "./persist";
 import { b64u, unb64u, utf8 } from "../../src/engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -89,8 +89,6 @@ export type Etat = {
   effacer(boite: string): Promise<void>;
   /** Rend le verrou. */
   fermer(): void;
-  /** `f` (arrêt de la messagerie) fait avant que « Se déconnecter » ferme l'état puis efface la base. */
-  avantEffacer(f: () => void): void;
 };
 
 const VERROU = "shhgone-messagerie";
@@ -324,15 +322,6 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
     }
   }
 
-  // « Se déconnecter » (effacer) : messagerie arrêtée, plus d'écriture, celle en cours finie, verrou rendu.
-  const arrets: (() => void)[] = [];
-  const desinscrire = inscrireAvantEffacer(idb, async () => {
-    for (const f of arrets) f();
-    perdu = true;
-    await file;
-    lacher();
-  });
-
   // Conversation illisible : effacée, ses octets ne serviraient plus (un contact revient par le coffre).
   for (const cle of lus.keys()) if (cle.startsWith(CONV) && !conversations.has(cle.slice(CONV.length))) void enFile(() => poser(cle, null)).catch(() => undefined);
 
@@ -360,9 +349,7 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
       }),
     fermer() {
       perdu = true;
-      desinscrire();
       lacher();
     },
-    avantEffacer: (f) => void arrets.push(f),
   };
 }

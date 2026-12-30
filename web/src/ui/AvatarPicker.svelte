@@ -19,7 +19,7 @@
     onchange?: (p: Uint8Array | null) => void | Promise<boolean | void>;
     /** Libellé de l'écran qui l'emploie (salon : « Photo pour ce salon ») ; « Photo de profil » sinon. */
     libelle?: string;
-    /** À côté du rond : le pseudo (paramètres du compte, entrée d'un salon ; 4 décembre). */
+    /** À côté du rond : le pseudo (4 décembre). */
     children?: Snippet;
   };
   let { photo = $bindable(null), initiale = "", grand = false, onchange, libelle, children }: Props = $props();

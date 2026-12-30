@@ -1,8 +1,8 @@
 // « Précédent » comme une application (décision du propriétaire du 6 décembre, n° 9) : une couche
 // ouverte pousse une entrée à la même adresse ; « Précédent » la ferme ; fermée par l'interface,
-// elle retire son entrée sans effet ; un écran gardé se remet en place et demande.
+// elle retire son entrée sans effet.
 import { describe, expect, it, vi } from "vitest";
-import { CLE_COUCHE, creerPrecedent } from "./precedent";
+import { creerPrecedent } from "./precedent";
 
 /**
  * Historique simulé : pile d'états, back() qui appelle surPop comme popstate ; synchrone, ou
@@ -45,7 +45,7 @@ function faux(asynchrone = false) {
   const vider = () => {
     while (attente.length > 0) attente.shift()!();
   };
-  const w = { history, location: { href: "https://x.test/send" } as Location };
+  const w = { history, location: { href: "https://x.test/account" } as Location };
   const p = creerPrecedent(w);
   surPop = p.surPop;
   return { p, history, vider, longueur: () => i + 1, precedent: () => history.back(), modes };
@@ -105,32 +105,16 @@ describe("couches", () => {
     expect(longueur()).toBe(1);
   });
 
-  it("écran gardé (salon) : remis en place et question posée, la couche du dessus fermée d'abord", () => {
-    const { p, history, precedent } = faux();
-    const quitter = vi.fn();
-    const menu = vi.fn();
-    p.ouvrir(quitter, { garde: true });
-    p.ouvrir(menu);
-    precedent();
-    expect(menu).toHaveBeenCalledOnce();
-    expect(quitter).not.toHaveBeenCalled();
-    precedent();
-    expect(quitter).toHaveBeenCalledOnce();
-    expect((history.state as Record<string, unknown>)[CLE_COUCHE]).toBeTypeOf("number");
-    expect(p.taille()).toBe(1);
-  });
-
-  // MOBILE-2 : « Quitter » dans la question ferme la feuille de la question ET l'écran gardé dans
-  // le même tour ; le retrait de la feuille n'est pas encore arrivé quand l'écran gardé se ferme.
+  // MOBILE-2 : le retrait de la couche du dessus n'est pas encore arrivé quand celle du dessous se ferme.
   it("deux couches fermées ensemble (history.back asynchrone) : les deux entrées sont retirées", () => {
     const { p, longueur, vider } = faux(true);
     const quitter = vi.fn();
     const question = vi.fn();
-    const garde = p.ouvrir(quitter, { garde: true });
+    const dessous = p.ouvrir(quitter);
     const feuille = p.ouvrir(question);
     expect(longueur()).toBe(3);
     feuille.fermer();
-    garde.fermer();
+    dessous.fermer();
     vider();
     expect(longueur()).toBe(1);
     expect(p.taille()).toBe(0);
@@ -138,19 +122,7 @@ describe("couches", () => {
     expect(question).not.toHaveBeenCalled();
   });
 
-  it("écran gardé fermé avant la feuille posée dessus : son entrée part avec celle de la feuille", () => {
-    const { p, longueur, vider } = faux(true);
-    const garde = p.ouvrir(vi.fn(), { garde: true });
-    const feuille = p.ouvrir(vi.fn());
-    garde.fermer();
-    expect(longueur()).toBe(3);
-    feuille.fermer();
-    vider();
-    expect(longueur()).toBe(1);
-    expect(p.taille()).toBe(0);
-  });
-
-  it("départ vers l'autre page HTML (Offres depuis le menu ☰) : la couche fermée ne recule plus, le chargement n'est pas annulé", () => {
+  it("départ vers l'autre page HTML (Sécurité depuis le menu ☰) : la couche fermée ne recule plus, le chargement n'est pas annulé", () => {
     const { p, history, longueur } = faux();
     const back = vi.spyOn(history, "back");
     const c = p.ouvrir(vi.fn());
@@ -167,7 +139,7 @@ describe("couches", () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
-  it("autre écran depuis une couche (Partages depuis le menu ☰) : aucun recul, l'écran remplace l'entrée de la couche", () => {
+  it("autre écran depuis une couche (Sécurité depuis le menu ☰) : aucun recul, l'écran remplace l'entrée de la couche", () => {
     const { p, history, longueur, vider } = faux(true);
     const back = vi.spyOn(history, "back");
     const c = p.ouvrir(vi.fn());

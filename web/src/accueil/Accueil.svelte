@@ -74,7 +74,7 @@
         <p class="lede" data-lede>{t("accueil.lede")}</p>
         <div class="actions">
           <Button onpress={voirServeur} aria-pressed={vue === "serveur"} data-voir-serveur>{t("accueil.voir")}</Button>
-          <p class="apps">{t("accueil.apps")} <span class="bientot">{t("foot.soon")}</span>{@render info(t("accueil.apps.i"))}</p>
+          <p class="apps">{t("accueil.apps")}</p>
         </div>
       </section>
 
@@ -112,8 +112,6 @@
       <section id="fichiers" class="chap" data-etat="joindre" aria-labelledby="accueil-fichiers">
         <h2 class="rv" id="accueil-fichiers" tabindex="-1">{t("accueil.fichiers.h")}</h2>
         <p>{t("accueil.fichiers.p")}</p>
-        <p>{t("accueil.fichiers.lien")}</p>
-        <p><a class="lien" href={href("/send")} onclick={(e) => followLink(e, "/send")} data-envoyer>{t("accueil.fichiers.envoyer")}</a></p>
         {@render copie("joindre")}
       </section>
     </div>
@@ -139,7 +137,7 @@
 
   <section class="bande fin" aria-labelledby="accueil-fin2">
     <h2 class="rv" id="accueil-fin2">{t("accueil.fin2.h")}</h2>
-    <p>{t("accueil.fin2.p")} <span class="bientot">{t("foot.soon")}</span></p>
+    <p>{t("accueil.fin2.p")}</p>
   </section>
 </div>
 
@@ -212,15 +210,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-4) var(--sp-5);
-  }
-  .bientot {
-    display: inline-block;
-    padding: 1px 8px;
-    border-radius: 6px;
-    background: var(--surface-3);
-    color: var(--text-2);
-    font-size: 0.8125rem;
-    font-weight: 520;
   }
   /* Bouton « i » : le même petit composant partout (Tip). */
   .i {
@@ -328,10 +317,6 @@
   .fin p {
     color: var(--on-accent);
     font-size: 1.25rem;
-  }
-  .fin .bientot {
-    background: rgb(5 20 15 / 0.12);
-    color: var(--on-accent);
   }
 
   /* Téléphone : sa propre composition, pas de moitié fixe. */

@@ -13,12 +13,8 @@ deploy/*
 **/node_modules/
 web/dist/
 web/src/engine/pkg/
-web/src/salon/pkg/
-web/src/paiement/pkg/
+web/e2e/client/pkg/
 engine/target/
-web/dist-demo/
-web/dist-comptes/
-web/ui-e2e/engine-page/dist-demo/
 web/test-results/
 web/playwright-report/
 web/ui-e2e/__captures__/

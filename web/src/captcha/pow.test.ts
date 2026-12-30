@@ -1,6 +1,6 @@
 // Worker de la preuve de travail : en production, son script est lu
-// avec son empreinte SHA-384 et lancé depuis un Blob de l'origine (pow-source.verified.ts) ; la
-// démo n'en lance aucun. Le chemin réel (navigateur, CSP) : ui-e2e/hygiene.spec.ts.
+// avec son empreinte SHA-384 et lancé depuis un Blob de l'origine (pow-source.verified.ts).
+// Le chemin réel (navigateur, CSP) : ui-e2e/hygiene.spec.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("virtual:shh-pow", () => ({ src: "/assets/pow-worker-AbCd1234.js", integrity: "sha384-pow" }));
@@ -80,16 +80,6 @@ describe("production (pow-source.verified.ts)", () => {
   });
 });
 
-describe("démo (pow-source.demo.ts)", () => {
-  it("aucun Worker, aucune requête (preuve factice du faux serveur)", async () => {
-    const f = vi.fn();
-    vi.stubGlobal("fetch", f);
-    const { startPowWorker } = await import("./pow-source.demo");
-    expect(await errorOf(startPowWorker)).toBe("pow_indisponible");
-    expect(f).not.toHaveBeenCalled();
-  });
-});
-
 const CHALLENGE = { algorithm: "SHA-256", challenge: "a".repeat(64), maxNumber: 10, salt: "s", signature: "x" };
 
 /** Faux Worker : garde les messages reçus, rend ceux qu'on lui donne. */
@@ -123,15 +113,12 @@ describe("solvePow", () => {
   it("solution rendue par le Worker : preuve ; Worker arrêté", async () => {
     vi.doMock("./pow-source", () => ({ startPowWorker: async () => new FakeWorker() as unknown as Worker }));
     const { solvePow } = await import("./pow");
-    const tried: number[] = [];
-    const p = solvePow(CHALLENGE, undefined, (n) => tried.push(n));
+    const p = solvePow(CHALLENGE);
     await vi.waitFor(() => expect(FakeWorker.last?.posted.length).toBe(1));
     const w = FakeWorker.last!;
-    w.reply({ tried: 5 });
     w.reply({ number: 3, took: 7 });
     const proof = await p;
-    expect(proof.kind === "pow" && JSON.parse(atob(proof.payload))).toEqual({ algorithm: CHALLENGE.algorithm, challenge: CHALLENGE.challenge, number: 3, salt: CHALLENGE.salt, signature: CHALLENGE.signature, took: 7 });
-    expect(tried).toEqual([5]);
+    expect(JSON.parse(atob(proof))).toEqual({ algorithm: CHALLENGE.algorithm, challenge: CHALLENGE.challenge, number: 3, salt: CHALLENGE.salt, signature: CHALLENGE.signature, took: 7 });
     expect(w.terminated).toBe(1);
   });
 

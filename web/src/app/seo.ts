@@ -1,9 +1,8 @@
 // Référencement (retours CLEAN2) : seules les pages publiques sont indexées (accueil, sécurité,
-// confidentialité, offres, conditions, mentions légales, contact), avec une description et une adresse
-// canonique ; tout le reste (page d'envoi, partage ouvert, gestion, page introuvable,
-// signalement) porte « noindex ». La démo (GitHub Pages) n'est jamais indexée : pas de doublon
-// du vrai site. Rien ici ne lit ni n'écrit le fragment (« # » = clés) : l'adresse canonique
-// n'est faite que de l'origine et d'un chemin fixe.
+// confidentialité, conditions, mentions légales, contact), avec une description et une adresse
+// canonique ; tout le reste (compte, service arrêté, page introuvable, signalement) porte
+// « noindex ». Rien ici ne lit ni n'écrit le fragment : l'adresse canonique n'est faite que de
+// l'origine et d'un chemin fixe.
 import { getLang, t } from "../i18n/i18n.svelte";
 import { BILINGUE, cheminEn } from "./langues";
 import type { Route } from "./router.svelte";
@@ -13,7 +12,6 @@ export const INDEXED: Readonly<Partial<Record<Route["name"], string>>> = {
   home: "/",
   securite: "/security",
   confidentialite: "/privacy",
-  offres: "/pricing",
   conditions: "/terms",
   mentions: "/legal",
   contact: "/contact",
@@ -29,7 +27,7 @@ function meta(doc: Document, name: string): HTMLMetaElement {
   return m;
 }
 
-export type SeoEnv = { origin: string; base: string; demo: boolean; bilingue?: boolean };
+export type SeoEnv = { origin: string; base: string; bilingue?: boolean };
 
 /** Adresses des deux langues (hreflang fr, en, x-default = fr) d'une page bilingue (app/langues.ts). */
 function alternates(doc: Document, racine: string, path: string | null): void {
@@ -44,9 +42,9 @@ function alternates(doc: Document, racine: string, path: string | null): void {
   }
 }
 
-export function applySeo(name: Route["name"] | "unsupported", doc: Document = document, env: SeoEnv = { origin: location.origin, base: import.meta.env.BASE_URL, demo: import.meta.env.MODE === "demo" }): void {
+export function applySeo(name: Route["name"] | "unsupported", doc: Document = document, env: SeoEnv = { origin: location.origin, base: import.meta.env.BASE_URL }): void {
   const path = name === "unsupported" ? undefined : INDEXED[name];
-  const indexed = path !== undefined && !env.demo;
+  const indexed = path !== undefined;
   const bilingue = env.bilingue ?? BILINGUE;
   const racine = env.origin + env.base.replace(/\/$/, "");
   meta(doc, "robots").content = indexed ? "index, follow" : "noindex";

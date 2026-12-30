@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build reproductible (spec §28.1) : le site et ses modules WebAssembly (engine/, web/src/engine/pkg,
-# web/src/salon/pkg) sont construits deux fois, dans deux dossiers absolus différents (chacun avec son propre
+# Build reproductible (spec §28.1) : le site et son moteur WebAssembly (engine/, web/src/engine/pkg) sont construits deux fois, dans deux dossiers absolus différents (chacun avec son propre
 # engine/target), et chaque fichier doit avoir la même empreinte. Écrit la liste des empreintes dans
 # le fichier donné en argument (défaut : web/SHA256SUMS.repro, ignoré par git) ; la CI compare
 # ensuite les listes de deux machines.
@@ -20,9 +19,7 @@ SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$web" log -1 --format=%ct)}"
 # web-v<x.y.z>) ; vide hors Release (le site montre alors le commit). Il entre dans les octets du
 # site : la Release compare ces builds au sien, fait avec le même numéro (release.yml).
 SHH_VERSION="${SHH_VERSION:-}"
-# Site de production avec le compte (D8), comme deploy/Dockerfile.
-SHH_SITE_COMPTES=1
-export SHH_BUILD_ID SHH_VERSION SOURCE_DATE_EPOCH SHH_SITE_COMPTES
+export SHH_BUILD_ID SHH_VERSION SOURCE_DATE_EPOCH
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -39,12 +36,6 @@ build() { # $1 : dossier absolu de la copie (même disposition que le dépôt : 
   # et sa colle JavaScript). Le greffon shh-engine (vite.config.ts) en émet le .wasm dans dist/assets (déjà compté ci-dessus) ; ces
   # empreintes nomment en plus la sortie brute de wasm-bindgen si les deux builds diffèrent.
   (cd "$1/web/src/engine" && find pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
-  # Module du salon (web/src/salon/pkg) : sortie brute de wasm-bindgen, préfixée « salon/pkg/ »
-  # (le .wasm émis dans dist/assets est déjà compté ci-dessus) ; comparée à celle de l'image par
-  # le job repro-docker de la CI.
-  (cd "$1/web/src" && find salon/pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
-  # Module des jetons anonymes (web/src/paiement/pkg), même règle (conception du paiement §7).
-  (cd "$1/web/src" && find paiement/pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
 }
 
 build "$tmp/a" >"$tmp/a.sums"

@@ -2,9 +2,8 @@
 // 3 décembre 2026) : 320 (petit Android), 375 (iPhone SE et mini), 402 (iPhone Pro récent),
 // 430 (iPhone Pro Max) et le téléphone en paysage (844 × 390), en français et en anglais (les
 // textes anglais ont d'autres longueurs). Pour chaque page : aucun défilement horizontal, aucun
-// élément visible qui sort de l'écran sans être dans une zone qui défile ou rogne (carrousel
-// des offres, tableau comparatif), aucun texte coupé par des points de suspension ni qui déborde
-// de sa boîte. Rapide : aucune capture, une seule fenêtre par taille et par langue.
+// élément visible qui sort de l'écran sans être dans une zone qui défile ou rogne,
+// aucun texte coupé par des points de suspension ni qui déborde de sa boîte. Rapide : aucune capture, une seule fenêtre par taille et par langue.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { defauts, horsEcran } from "./mise-en-page";
@@ -16,8 +15,8 @@ const SIZES = [
   { w: 430, h: 932 },
   { w: 844, h: 390 },
 ] as const;
-/** Pages publiques bilingues (app/langues.ts) et la page d'envoi. */
-const PAGES = ["/", "/send", "/pricing", "/security", "/privacy", "/terms", "/legal", "/report", "/contact", "/status"] as const;
+/** Pages publiques bilingues (app/langues.ts) et une ancienne adresse. */
+const PAGES = ["/", "/send", "/security", "/privacy", "/terms", "/legal", "/report", "/contact", "/status"] as const;
 const url = (lang: "fr" | "en", p: string) => (lang === "fr" || p === "/send" ? p : p === "/" ? "/en" : "/en" + p);
 
 test("témoin : un bouton trop large dans la page est signalé", async ({ page, shh }) => {

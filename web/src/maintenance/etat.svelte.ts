@@ -1,7 +1,6 @@
 // Maintenance programmée (deploy/maintenance.sh, D42-32 de la spécification) : le serveur dit
 // l'horaire annoncé par GET /api/status, lu au chargement puis toutes les quelques minutes ;
-// en mode « redémarrage imminent », il refuse les nouvelles créations (503 maintenance) et le site
-// désactive les boutons concernés. Rien d'autre n'est envoyé ni gardé : la requête ne porte aucune
+// en mode « redémarrage imminent », il refuse les nouvelles créations (503 maintenance). Rien d'autre n'est envoyé ni gardé : la requête ne porte aucune
 // donnée, et la réponse ne dit que l'horaire public (à l'heure locale du visiteur à l'affichage).
 // Les apps liront la même route.
 import { formatClock } from "../i18n/format";
@@ -12,7 +11,7 @@ import { ecouterMaintenance } from "./signal";
 export type Annonce = { debut: number; dureeMin: number; retour: number; imminente: boolean; fermeture?: number };
 
 /** Services décrits par GET /api/status (page « État du service »). */
-export const SERVICES = ["partages", "salons", "appels", "compte", "paiement"] as const;
+export const SERVICES = ["appels", "compte"] as const;
 export type Service = (typeof SERVICES)[number];
 /** « ok », « maintenance » (créations fermées avant un redémarrage), « suspendu » (créations gelées), « ferme » (pas ouvert). */
 export type EtatService = "ok" | "maintenance" | "suspendu" | "ferme";
@@ -140,26 +139,6 @@ export function signalerMaintenance(status: number, corps: unknown): void {
 // Les clients d'API passent par maintenance/signal.ts (sans Svelte) : l'état s'y abonne ici.
 ecouterMaintenance(signalerMaintenance);
 
-/** Créations fermées (mode « redémarrage imminent ») : les boutons concernés sont désactivés. */
-export function creationsFermees(): boolean {
-  return maintenance.annonce?.imminente === true;
-}
-
-/** Créations gelées par l'exploitant (`shhdrop admin freeze`, bouton « Geler ») pour ce service. */
-export function gele(service: "partages" | "salons"): boolean {
-  return maintenance.services?.[service] === "suspendu";
-}
-
-/**
- * Raison pour laquelle une création de ce service est refusée d'avance (ADMIN-5, ADMIN-6) :
- * maintenance imminente, ou créations gelées ; "" si elle est possible. Les boutons de création
- * se désactivent avec cette phrase, avant toute préparation ou tout chiffrement.
- */
-export function creationRefusee(service: "partages" | "salons"): string {
-  if (creationsFermees()) return texteBandeau();
-  return gele(service) ? t("maintenance.gel") : "";
-}
-
 /** Corps d'une réponse 503 « maintenance » : son heure de retour, sinon null. */
 export function retourDe(status: number, corps: unknown): number | null {
   if (status !== 503 || typeof corps !== "object" || corps === null) return null;
@@ -174,7 +153,7 @@ export function texteBandeau(a: Annonce | null = maintenance.annonce): string {
   if (!a) return "";
   if (a.imminente) return texteRefus(a.retour);
   const texte = t("maintenance.annonce", { date: jour(a.debut), heure: formatClock(a.debut * 1000, getLang()), duree: a.dureeMin });
-  // Heure où les nouveaux envois ferment (essais du 28 novembre), si le serveur la donne.
+  // Heure où les créations ferment, si le serveur la donne.
   return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
 }
 

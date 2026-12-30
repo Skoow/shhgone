@@ -1,7 +1,7 @@
 <script lang="ts">
   // Cadre des pages du compte (conception compte §12, §21.15) : titre de l'écran (focus à
   // l'arrivée), sous-titre, contenu. Trois formes :
-  // - « panneaux » (connexion, inscription, récupération ; audit design, direction A) : deux
+  // - « panneaux » (connexion, récupération ; audit design, direction A) : deux
   //   panneaux sur toute la largeur de la fenêtre. À droite le formulaire (colonne de 30 rem) ; à
   //   gauche la promesse, un schéma sobre (appareil, chiffré, serveur) et trois points forts, sans
   //   terme technique et sans rien promettre de faux (le serveur garde l'empreinte du pseudo, des
@@ -11,14 +11,10 @@
   //   redisent le premier point), et chaque idée n'est dite qu'une fois.
   //   Dans le DOM, la scène vient APRÈS le formulaire (le titre, qui prend
   //   le focus, se lit en premier) ; seule la grille la place à gauche ou en haut.
-  //   `etape` (1 à 4) : barre d'étapes de l'inscription (direction C) en tête du formulaire.
   // - « large » (page Compte) : 64 rem au plus ; titre lu mais pas montré (audit visuel B16 : plus
   //   de carte de titre, la carte du profil ouvre la page et l'onglet ou le menu disent « Compte »).
-  // - « carte » (défaut ; profil, suppression, salon) : carte centrée de 30 rem.
-  // Démo : la phrase de la démo sous le titre pour la carte et les paramètres ; dans les panneaux,
-  // chaque écran la pose sous son bouton principal (NoteDemo.svelte).
+  // - « carte » (défaut ; suppression) : carte centrée de 30 rem.
   import { untrack, type Snippet } from "svelte";
-  import { getDemo } from "../../app/demo-hooks";
   import { t } from "../../i18n/i18n.svelte";
   import { KeyRound, Lock, Server, UserX } from "../../ui/Icon";
 
@@ -27,14 +23,12 @@
     sous?: string;
     children: Snippet;
     forme?: "carte" | "panneaux" | "large";
-    etape?: 1 | 2 | 3 | 4;
   };
-  let { titre, sous, children, forme = "carte", etape }: Props = $props();
+  let { titre, sous, children, forme = "carte" }: Props = $props();
   let h1: HTMLHeadingElement | undefined = $state();
   $effect(() => {
     if (h1) untrack(() => h1?.focus({ preventScroll: true }));
   });
-  const ETAPES = ["account.steps.1", "account.steps.2", "account.steps.3", "account.steps.4"] as const;
 </script>
 
 {#snippet tete(bandeau: boolean)}
@@ -49,15 +43,6 @@
     <section class="cadre panneau" aria-labelledby="compte-titre">
       <div class="col">
         {@render tete(false)}
-        {#if etape}
-          <ol class="rail" aria-label={t("account.steps")} data-etapes>
-            {#each ETAPES as cle, i (cle)}
-              <li class={{ on: i + 1 === etape, fait: i + 1 < etape }} aria-current={i + 1 === etape ? "step" : undefined}>
-                <span class="lib"><span class="n">{i + 1}</span>{t(cle)}</span>
-              </li>
-            {/each}
-          </ol>
-        {/if}
         {@render children()}
       </div>
     </section>
@@ -82,7 +67,6 @@
 {:else}
   <section class={["cadre", forme]} aria-labelledby="compte-titre">
     {@render tete(forme === "carte")}
-    {#if getDemo()}<p class="note info-note" data-demo-note>{getDemo()!.compteNote}</p>{/if}
     {@render children()}
   </section>
 {/if}
@@ -224,53 +208,6 @@
   }
   .panneau .sous {
     text-align: start;
-  }
-
-  /* Barre d'étapes (direction C) : quatre traits, l'étape en cours en menthe, les faites pleines.
-     Placée sous le titre dans le DOM (le titre prend le focus), au-dessus à l'écran. */
-  .rail {
-    order: -1;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .rail li {
-    display: grid;
-    gap: var(--sp-2);
-    min-width: 0;
-    color: var(--text-3);
-    font-size: 0.8125rem;
-    line-height: 1.3;
-  }
-  .rail li::before {
-    content: "";
-    height: 3px;
-    border-radius: 2px;
-    background: var(--hair-2);
-  }
-  .rail li.fait::before {
-    background: var(--accent-text);
-  }
-  .rail li.on {
-    color: var(--text);
-    font-weight: 600;
-  }
-  /* Étape en cours : barre pleine d'une autre couleur (jamais à moitié : retour du propriétaire,
-     8 décembre). Faite : pleine, couleur d'accent. À venir : vide. */
-  .rail li.on::before {
-    background: color-mix(in oklab, var(--accent-text) 40%, var(--hair-2));
-  }
-  .rail .n {
-    margin-inline-end: 0.35em;
-    font-family: var(--font-mono);
-    font-weight: 500;
-  }
-  .rail li.on .n,
-  .rail li.fait .n {
-    color: var(--accent-text);
   }
 
   /* Scène : promesse, schéma, points forts. */
@@ -599,30 +536,6 @@
     }
   }
   @media (max-width: 599px) {
-    .rail li .lib {
-      font-size: 0.75rem;
-    }
-    /* Seule l'étape en cours garde son nom à l'écran ; les autres restent lues (texte masqué). */
-    .rail li:not(.on) .lib {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-    /* L'étape en cours a la barre la plus large, où qu'elle soit : son nom tient sur une ligne
-       (audit visuel B3 : « Clé de récupération » se coupait sous la deuxième barre). */
-    .rail {
-      display: flex;
-    }
-    .rail li {
-      flex: 1 1 0;
-    }
-    .rail li.on {
-      flex-grow: 2.5;
-      white-space: nowrap;
-    }
     .carte {
       margin-block: var(--sp-3) var(--sp-6);
       gap: var(--sp-4);
@@ -684,8 +597,7 @@
     height: 44px;
     transform: translateY(-50%);
   }
-  /* Autres chemins (connexion : clé de récupération, création ; inscription : « J'ai déjà un
-     compte ») : séparateur « ou » (deux filets et le mot au milieu), puis des liens en forme de
+  /* Autres chemins (connexion : clé de récupération) : séparateur « ou » (deux filets et le mot au milieu), puis des liens en forme de
      bouton secondaire, pleine largeur, icône menthe à gauche, texte centré. */
   .cadre :global(.ou) {
     display: flex;
@@ -760,10 +672,6 @@
     }
     .cadre :global(.autre) {
       border-color: ButtonText;
-    }
-    .rail li::before,
-    .rail li.on::before {
-      background: CanvasText;
     }
   }
   @media (prefers-contrast: more) {

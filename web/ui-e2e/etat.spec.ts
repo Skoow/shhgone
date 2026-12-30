@@ -5,19 +5,19 @@ import { axe, capture, expect, test } from "./fixtures";
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR" });
 
-  test("cinq services, partages « Fonctionne », services fermés dits « Pas encore ouvert » ; pied de page ; axe ; capture", async ({ page, shh }) => {
+  test("appels et compte, un service fermé dit « Pas encore ouvert » ; pied de page ; axe ; capture", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     await page.locator("footer").getByRole("link", { name: "État du service" }).click();
     await expect(page).toHaveURL(shh.origin + "/status");
     await expect(page).toHaveTitle("État du service · Shhgone");
     await expect(page.getByRole("heading", { level: 1, name: "État du service" })).toBeVisible();
     const lignes = page.locator("[data-service]");
-    await expect(lignes).toHaveCount(5);
-    await expect(page.locator("[data-service=partages]")).toHaveAttribute("data-etat", "ok");
-    await expect(page.locator("[data-service=partages]")).toContainText("Fonctionne");
-    // Serveur de test : sans paiement, donc sans appels.
-    await expect(page.locator("[data-service=paiement]")).toContainText("Pas encore ouvert");
-    await expect(page.locator("[data-service=appels]")).toContainText("Pas encore ouvert");
+    await expect(lignes).toHaveCount(2);
+    // Serveur de test, sans compte ni relais d'appel.
+    for (const x of ["appels", "compte"]) {
+      await expect(page.locator(`[data-service=${x}]`)).toHaveAttribute("data-etat", "ferme");
+      await expect(page.locator(`[data-service=${x}]`)).toContainText("Pas encore ouvert");
+    }
     await expect(page.locator("[data-etat-statut]")).toHaveText(/^Vérifié à \d{1,2}\s?h\s?\d{2}\.$|^Vérifié à \d{1,2}:\d{2}\.$/);
     await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", "noindex");
     expect(await axe(page)).toEqual([]);
@@ -32,13 +32,13 @@ test.describe("fr-FR", () => {
     await page.unroute("**/api/status");
     // Retour sur l'onglet : relu tout de suite.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(page.locator("[data-service]")).toHaveCount(5);
+    await expect(page.locator("[data-service]")).toHaveCount(2);
   });
 });
 
 test("en-US : /en/status en anglais", async ({ page, shh }) => {
   await page.goto(shh.origin + "/en/status");
   await expect(page.getByRole("heading", { level: 1, name: "Service status" })).toBeVisible();
-  await expect(page.locator("[data-service=partages]")).toContainText("Working");
+  await expect(page.locator("[data-service=compte]")).toContainText("Not open yet");
   await capture(page, "etat-en");
 });

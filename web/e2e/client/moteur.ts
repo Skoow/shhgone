@@ -33,11 +33,11 @@
 // - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage ;
 // - `verifierCleDemandes` et `messageDemande` ne servent encore qu'au rejeu des vecteurs communs
 //   (moteur.test.ts).
-import * as wasm from "../../src/salon/pkg/shhdrop_salon_wasm.js";
-import type { Demande, EnTete4, EntreeSignee, InvitationQr, Recu } from "../../src/salon/pkg/shhdrop_salon_wasm.js";
-import { moduleSalon, Poignee } from "../../src/salon/engine";
+import * as wasm from "./pkg/shhdrop_salon_wasm.js";
+import type { Demande, EnTete4, EntreeSignee, InvitationQr, Recu } from "./pkg/shhdrop_salon_wasm.js";
+import { moduleSalon, Poignee } from "./salon";
 
-export type { Demande, EnTete4, EntreeSignee, InvitationQr, Minuteur4, Recu } from "../../src/salon/pkg/shhdrop_salon_wasm.js";
+export type { Demande, EnTete4, EntreeSignee, InvitationQr, Minuteur4, Recu } from "./pkg/shhdrop_salon_wasm.js";
 export type CertificatLu = { ik: Uint8Array; appareil: Uint8Array; jour: number };
 
 const err = (m: string) => new Error(m);

@@ -1,6 +1,6 @@
 // Nom affiché : Shhgone (spec D42-24, UI P9). Tout ce qu'un
 // visiteur voit porte ce nom ; l'interne (dépôt, paquets, bases locales, étiquettes HKDF,
-// en-têtes X-Shh-*, base /shhgone/ de la démo) garde « shhdrop » pour ne rien casser.
+// en-têtes X-Shh-*) garde « shhdrop » pour ne rien casser.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,10 +36,10 @@ describe("nom affiché : Shhgone", () => {
 
   it("index.html : titre, nom d'app iOS et texte sans JavaScript", () => {
     const html = code(read("index.html"));
-    expect(html).toContain("<title>Shhgone · Partage et messagerie chiffrés de bout en bout</title>");
+    expect(html).toContain("<title>Shhgone · Messagerie chiffrée, sans numéro</title>");
     expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Shhgone" />');
     // Sans JavaScript : un paragraphe, pas un second h1 (l'accueil écrit au build porte le seul h1, audit SEO).
-    expect(html).toContain("<p><strong>Shhgone : ");
+    expect(html).toContain("<p><strong>Shhgone</strong></p>");
     expect(html.match(/<h1[ >]/g) ?? []).toHaveLength(0);
     expect(html).not.toMatch(/shhdrop/i);
   });
@@ -66,7 +66,6 @@ describe("nom affiché : Shhgone", () => {
       const rel = relative(srcDir, abs).split(sep).join("/");
       const text = code(readFileSync(abs, "utf8")).replace(/https:\/\/github\.com\/Skoow\/shhdrop[^"'`\s]*/g, "");
       expect(text, rel).not.toMatch(/Shhdrop/);
-      expect(text, rel).not.toContain("shhdrop.zip");
     }
   });
 });

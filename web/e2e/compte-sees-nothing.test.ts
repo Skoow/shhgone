@@ -8,8 +8,8 @@
 // ui-e2e/compte.spec.ts.
 //   A : inscription (pseudo vérifié et réservé), connexion par la passkey (enveloppe PRF
 //       rouverte), coffre privé rempli de liens repères, deuxième passkey sans PRF, nouvel
-//       appareil par la clé de récupération (saisie en minuscules), nouvelle clé, salon créé avec
-//       la session, export, tableau de bord.
+//       appareil par la clé de récupération (saisie en minuscules), nouvelle clé, export,
+//       tableau de bord.
 //   B : inscription puis suppression du compte.
 //   C et D (contacts, messagerie étape 1, client/contacts.ts) : inscription à l'annuaire, C
 //       trouve D (suggestions, recherche, QR) et lui envoie une demande avec un message ; D
@@ -27,7 +27,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { b64u, unb64u, utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
-import * as salonWasm from "../src/salon/pkg/shhdrop_salon_wasm.js";
+import * as salonWasm from "./client/pkg/shhdrop_salon_wasm.js";
 import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Net } from "../src/account/api";
@@ -36,7 +36,6 @@ import type { Niveau } from "./client/api";
 import { defiRecup } from "../src/account/appareil";
 import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
 import { alea, appareil, cleAes, envelopper, hex, page, reseauWs, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";
-import { ClientSalon } from "./salon-client";
 import { capturingFetch, findIn, listFiles, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
 import { Authentificateur } from "./webauthn";
@@ -50,7 +49,6 @@ const ETIQ_PK_A = "iPhoneRepereKz4";
 const ETIQ_PK_A2 = "YubiKeyRepereTq8";
 const ETIQ_APPAREIL = "AppareilRepereWm3";
 const LIEN_RECU = new Uint8Array(randomBytes(32)) as Bytes;
-const INVITATION = new Uint8Array(randomBytes(32)) as Bytes;
 const PSEUDO_C = "CloeRepereNz6"; // contacts : pseudo affiché envoyé à l'annuaire (« trouvable »)
 const PSEUDO_D = "DanRepereWx5";
 const PSEUDO_E = "EveRepereJm3"; // « introuvable » : envoyé à l'écriture de l'entrée, jamais gardé
@@ -161,12 +159,11 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const env2 = await envelopper(kekC, W.adEnveloppePrf(A.h, A.pk.id), A.kCompte);
     expect((await json("POST", "/api/account/passkeys/envelope", { env: b64u(env2) }, S)).corps).toEqual({});
 
-    // ---- Coffre privé : liens repères ----------------------------------------------------------
+    // ---- Coffre privé : lien repère ----------------------------------------------------------
     const now = Date.now();
     const prive = {
       ...priveVide(),
       recus: [{ id: "recu-1", cree: now, expire: now + 3_600_000, lien: `${srv.origin}/s#${b64u(LIEN_RECU)}`, taille: 10, elements: 1, format: "texte" }],
-      rejoints: [{ id: "salon-1", cree: now, expire: now + 3_600_000, invitation: `${srv.origin}/#c${b64u(INVITATION)}`, libelle: "x" }],
     };
     const kPrive = await cleAes(W.clePrive(A.kCompte));
     expect((await json("PUT", "/api/account/vault/private", { if_gen: 1, blob: b64u(await sceller("prive", kPrive, A.h, 2, priveEnJson(prive))) }, S)).corps).toEqual({ gen: 2 });
@@ -211,8 +208,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect((await json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, SR)).corps).toEqual({});
     etat.sessions = (await json("GET", "/api/account/sessions", undefined, SR)).corps;
 
-    // ---- Salon créé avec la session ; export ; tableau de bord ---------------------------------
-    await ClientSalon.creer({ origin: web, fetch: marked }, { maxMembers: 4, session: SR }); // origine du WebSocket = SHH_ORIGIN
+    // ---- Export ; tableau de bord --------------------------------------------------------------
     etat.export = (await json("GET", "/api/account/export", undefined, SR)).corps;
     await admin("GET", "/api/accounts");
     await admin("POST", "/api/banned", { filtre: "", page: 0 });
@@ -220,7 +216,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     // ---- B : inscription puis suppression (session récente) ------------------------------------
     B = await inscrire(PSEUDO_B, null, ETIQ_PK_B);
     ligneB = { credId: B.pk.id, cose: B.pk.cose, vR: W.cleRecupDerivees(B.r).vR as Bytes };
-    expect((await json("POST", "/api/account/delete", {}, B.session)).corps).toEqual({ salons_fermes: 0 });
+    expect((await json("POST", "/api/account/delete", {}, B.session)).status).toBe(200);
     expect((await json("GET", "/api/account", undefined, B.session)).status).toBe(401);
     etat.colonnes = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c, p.type AS ty FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all());
     etat.dates = await base((db) => ({
@@ -358,7 +354,6 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     ...[ETIQ_PK_B, ETIQ_PK_C, ETIQ_PK_D, ETIQ_PK_E].map((e) => needle(`libellé de passkey ${e}`, e)),
     needle("nom d'appareil", ETIQ_APPAREIL),
     octets("lien reçu", LIEN_RECU),
-    octets("invitation", INVITATION),
     ...contacts,
   ];
   /**
@@ -409,7 +404,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(d.demandes).toEqual([]);
   });
 
-  it("requêtes et réponses : rien qui ouvre un coffre ; A_r seulement dans recup ; p_canon seulement où il sert ; X-Shh-Session seulement vers /api/account/*, POST /api/rooms et l'écriture de l'annuaire", () => {
+  it("requêtes et réponses : rien qui ouvre un coffre ; A_r seulement dans recup ; p_canon seulement où il sert ; X-Shh-Session seulement vers /api/account/* et l'écriture de l'annuaire", () => {
     const hits: string[] = [];
     for (const r of log) {
       const chemin = new URL(r.url).pathname;
@@ -418,7 +413,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       for (const l of findIn(Buffer.from(r.url), [...jr, ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} URL : ${l}`);
       for (const [k, v] of r.headers) {
         if (k === "x-shh-session") {
-          if (!chemin.startsWith("/api/account") && !(chemin === "/api/rooms" && r.method === "POST") && !ECRITURE_ANNUAIRE.test(chemin)) hits.push(`${ou} : X-Shh-Session hors des routes permises`);
+          if (!chemin.startsWith("/api/account") && !ECRITURE_ANNUAIRE.test(chemin)) hits.push(`${ou} : X-Shh-Session hors des routes permises`);
           continue;
         }
         for (const l of findIn(Buffer.from(`${k}: ${v}`), [...jr, ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} en-tête ${k} : ${l}`);
@@ -434,10 +429,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       if (r.body.includes(Buffer.from('"results"'))) hits.push(`${ou} corps : prf.results`);
     }
     expect(hits).toEqual([]);
-    // Témoins : l'AAGUID est bien dans l'attestation envoyée (et nulle part gardé) ; A_r est bien parti à recup ; le jeton vers POST /api/rooms ; p_canon à inscription/fin.
+    // Témoins : l'AAGUID est bien dans l'attestation envoyée (et nulle part gardé) ; A_r est bien parti à recup ; p_canon à inscription/fin.
     expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [octets("AAGUID", A.auth.aaguid)]).length === 1)).toBe(true);
     expect(log.some((r) => r.url.endsWith("/api/account/recovery") && findIn(r.body, [octets("A_r", A.aR)]).length === 1)).toBe(true);
-    expect(log.some((r) => r.url.endsWith("/api/rooms") && r.method === "POST" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
     expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [needle("p_canon", A.pCanon)]).length === 1)).toBe(true);
     expect(log.some((r) => r.method === "PUT" && r.url.endsWith("/api/directory/entry") && findIn(r.body, [needle("pseudo de E", PSEUDO_E)]).length === 1)).toBe(true);
   });

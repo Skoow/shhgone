@@ -39,7 +39,7 @@ describe("réseau figé", () => {
   });
 });
 
-const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "confirme", confirme_le: null, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
+const ETAT = { h: S(16, 3), cree_le: "2026-11-14" };
 
 function net(reply: (s: Seen) => Response | Promise<Response>) {
   const seen: Seen[] = [];
@@ -54,23 +54,14 @@ const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { statu
 
 /** Chaque fonction de l'API, sa route, son corps exact, et la réponse que le serveur donne. */
 const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][] = [
-  ["inscriptionDebut", (n) => A.inscriptionDebut(n, { altcha: "x", hp: "", shown_at: "t" }), "POST signup/begin", { altcha: "x", hp: "", shown_at: "t" }, CEREMONIE],
-  [
-    "inscriptionFin",
-    (n) => A.inscriptionFin(n, { etape: S(32), credential: CRED, pCanon: "lea", pseudo: "Lea", env: null, vR: B(32), envR: B(60), blobProfil: B(4141), blobPrive: B(4141), persistante: false, etiquette: B(64), credEtiquette: null, appareil: APP }),
-    "POST signup/finish",
-    { etape: S(32), credential: CRED_NET, p_canon: "lea", pseudo: "lea", env: "", v_r: S(32), env_r: S(60), blob_profil: S(4141), blob_prive: S(4141), persistante: false, etiquette: S(64), cred_etiquette: "", appareil: APP_NET },
-    { session: S(32), h: S(16) },
-  ],
   ["connexionDebut", (n) => A.connexionDebut(n), "POST signin/begin", {}, CEREMONIE],
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
   ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, etiquette: null, appareil: APP }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, etiquette: "", ...PREUVE_A, appareil: APP_NET }, OUV],
   ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, etiquette: null, appareil: APP }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, etiquette: "", ...PREUVE_A, appareil: APP_NET }, RECUP],
   ["attendre", (n) => A.attendre(n, S(32, 6), "passkey"), "POST device/wait", { jeton: S(32, 6) }, OUV],
   ["repondre", (n) => A.repondre(n, JETON, false), "POST device/answer", { accepter: false }, {}],
-  ["reauthDebut", (n) => A.reauthDebut(n, JETON, "compte"), "POST reauth/begin", { but: "compte" }, CEREMONIE],
-  ["reauthDebut salons", (n) => A.reauthDebut(n, JETON, "salons"), "POST reauth/begin", { but: "salons" }, CEREMONIE],
-  ["reauthFin", (n) => A.reauthFin(n, JETON, "compte", S(32), CRED), "POST reauth/finish", { but: "compte", etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
+  ["reauthDebut", (n) => A.reauthDebut(n, JETON), "POST reauth/begin", { but: "compte" }, CEREMONIE],
+  ["reauthFin", (n) => A.reauthFin(n, JETON, S(32), CRED), "POST reauth/finish", { but: "compte", etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
   ["passkeys", (n) => A.passkeys(n, JETON), "GET passkeys", undefined, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: false, prf: true }] }],
   ["passkeysDebut", (n) => A.passkeysDebut(n, JETON), "POST passkeys/begin", {}, CEREMONIE],
   ["passkeysFin", (n) => A.passkeysFin(n, JETON, { etape: S(32), credential: CRED, env: B(60), etiquette: B(64) }), "POST passkeys/finish", { etape: S(32), credential: CRED_NET, env: S(60), etiquette: S(64) }, {}],
@@ -79,27 +70,25 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["passkeysRetirer", (n) => A.passkeysRetirer(n, JETON, B(20)), "POST passkeys/remove", { cred_id: S(20) }, {}],
   ["recupRenouveler", (n) => A.recupRenouveler(n, JETON, B(32), B(60)), "POST recovery/renew", { v_r: S(32), env_r: S(60) }, {}],
   ["recupEnveloppe", (n) => A.recupEnveloppe(n, JETON), "GET recovery/envelope", undefined, { env_r: S(60) }],
-  ["pseudoLibreInvite", (n) => A.pseudoLibreInvite(n, "lea", "Lea"), "POST username/available", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
   ["lireCoffre", (n) => A.lireCoffre(n, JETON, "prive"), "GET vault/private", undefined, { blob: S(4141), gen: 3 }],
   ["ecrireCoffre", (n) => A.ecrireCoffre(n, JETON, "profil", 3, B(4141)), "PUT vault/profile", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
-  ["pseudoVerifier", (n) => A.pseudoVerifier(n, { jeton: JETON }, "lea", "Lea"), "POST username/check", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
-  ["pseudoVerifier (étape)", (n) => A.pseudoVerifier(n, { etape: S(32) }, "lea", "Lea"), "POST username/check", { etape: S(32), p_canon: "lea", pseudo: "lea" }, { libre: false }],
+  ["pseudoVerifier", (n) => A.pseudoVerifier(n, JETON, "lea", "Lea"), "POST username/check", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
   ["changerPseudo", (n) => A.changerPseudo(n, JETON, "lea", "Lea"), "POST username", { p_canon: "lea", pseudo: "lea" }, {}],
-  ["lierPass", (n) => A.lierPass(n, JETON, B(32)), "POST pass", { pass: S(32) }, {}],
   ["deconnexion", (n) => A.deconnexion(n, JETON), "POST signout", {}, {}],
   ["etiquetterSession", (n) => A.etiquetterSession(n, JETON, B(64)), "POST sessions/label", { etiquette: S(64) }, {}],
   ["etat", (n) => A.etat(n, JETON), "GET ", undefined, ETAT],
   ["sessions", (n) => A.sessions(n, JETON), "GET sessions", undefined, { sessions: [{ sid: S(16), ajoutee: "2026-11", etiquette: S(64), courante: true, persistante: false, par_recup: false }] }],
   ["fermerSession", (n) => A.fermerSession(n, JETON, { sid: S(16) }), "POST sessions/close", { sid: S(16) }, {}],
   ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/close", { autres: true }, {}],
-  ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, { salons_fermes: 2 }],
+  ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, {}],
+  ["exporter", (n) => A.exporter(n, JETON), "GET export", undefined, { compte: {} }],
 ];
-const SANS_SESSION = new Set(["attendre", "pseudoLibreInvite", "inscriptionDebut", "inscriptionFin", "connexionDebut", "connexionFin", "recup", "pseudoVerifier (étape)"]);
+const SANS_SESSION = new Set(["attendre", "connexionDebut", "connexionFin", "recup"]);
 
 describe("routes et en-têtes", () => {
   it("toutes les requêtes vont à /api/account*, méthode, chemin et corps exacts, même origine, sans redirection, rien dans l'URL, aucun null", async () => {
     for (const [name, call, route, corps, res] of CALLS) {
-      const { n, seen } = net(() => ok(res, name === "inscriptionFin" ? 201 : 200));
+      const { n, seen } = net(() => ok(res));
       await call(n);
       expect(seen.length, name).toBe(1);
       const s = seen[0]!;
@@ -115,7 +104,7 @@ describe("routes et en-têtes", () => {
 
   it("sortie PRF et hmac-secret : jamais dans une requête, même si le credential les porte", async () => {
     for (const [name, call, , , res] of CALLS) {
-      const { n, seen } = net(() => ok(res, name === "inscriptionFin" ? 201 : 200));
+      const { n, seen } = net(() => ok(res));
       await call(n);
       const t = JSON.stringify(seen[0]!.body ?? {});
       expect(t, name).not.toContain(SORTIE);
@@ -177,7 +166,7 @@ describe("réponses", () => {
       await expect(A.passkeys(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
-  it("appareils et suppression décodés ; forme stricte", async () => {
+  it("appareils décodés ; forme stricte", async () => {
     const ss = await A.sessions(net(() => ok({ sessions: [{ sid: S(16, 7), ajoutee: "2026-11", etiquette: S(64, 8), courante: true, persistante: false, par_recup: true }, { sid: S(16, 9), ajoutee: "2026-10", etiquette: "", courante: false, persistante: true, par_recup: false }] })).n, JETON);
     expect(ss).toEqual([
       { sid: S(16, 7), ajoutee: "2026-11", etiquette: B(64, 8), courante: true, persistante: false, parRecup: true },
@@ -185,34 +174,23 @@ describe("réponses", () => {
     ]);
     for (const bad of [{ sessions: [{ sid: S(15), ajoutee: "2026-11", etiquette: "", courante: true, persistante: false, par_recup: false }] }, { sessions: [{ sid: S(16), ajoutee: "2026-11", etiquette: "", courante: true, persistante: false }] }, { sessions: "x" }])
       await expect(A.sessions(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
-    expect(await A.supprimer(net(() => ok({ salons_fermes: 3 })).n, JETON)).toEqual({ salonsFermes: 3 });
-    await expect(A.supprimer(net(() => ok({ salons_fermes: -1 })).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
-  it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, demande: null });
-    // D42-94 : `palier` et `confirme_le` (gardés pour un site ancien) ne sont pas lus ; leur absence est acceptée.
-    const { palier: _p, confirme_le: _c, ...sans } = ETAT;
-    expect(await A.etat(net(() => ok(sans)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, demande: null });
-    // D42-86 : offre du compte ; D42-87 : compteurs de nouveaux salons retirés (ceux d'un serveur plus ancien sont ignorés).
-    expect(await A.etat(net(() => ok({ ...ETAT, offre: 2 })).n, JETON)).toMatchObject({ offre: 2 });
-    const ancien = await A.etat(net(() => ok({ ...ETAT, offre: 1, salons_jour: 1, salons_mois: 2, salons_mois_max: 60, recharge: "2027-01-03" })).n, JETON);
-    expect(ancien).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1, demande: null });
-    // D42-119 : demande d'un nouvel appareil (null : aucune).
-    expect(await A.etat(net(() => ok({ ...ETAT, demande: { sorte: "cle", fin: 1797984000 } })).n, JETON)).toMatchObject({ demande: { sorte: "cle", fin: 1797984000 } });
-    expect(await A.etat(net(() => ok({ ...ETAT, demande: null })).n, JETON)).toMatchObject({ demande: null });
+  it("GET /api/account : date de création et demande d'un nouvel appareil (D42-119), forme stricte ; le reste n'est pas lu", async () => {
+    const lire = (v: unknown) => A.etat(net(() => ok(v)).n, JETON);
+    expect(await lire(ETAT)).toEqual({ creeLe: "2026-11-14", demande: null });
+    // Serveur d'avant l'arrêt de l'ancien service : ses champs sont ignorés.
+    expect(await lire({ ...ETAT, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, offre: 2 })).toEqual({ creeLe: "2026-11-14", demande: null });
+    expect(await lire({ ...ETAT, demande: { sorte: "cle", fin: 1797984000 } })).toMatchObject({ demande: { sorte: "cle", fin: 1797984000 } });
     // Acceptée, pas encore entrée : champ à part du serveur.
-    expect((await A.etat(net(() => ok({ ...ETAT, demande: null, demande_acceptee: { sorte: "cle", fin: 5 } })).n, JETON)).demande).toEqual({ sorte: "cle", fin: 5, acceptee: true });
-    await expect(A.etat(net(() => ok({ ...ETAT, demande_acceptee: { sorte: "autre", fin: 5 } })).n, JETON)).rejects.toThrow();
-    for (const bad of [{ offre: 3 }, { offre: "1" }, { demande: { sorte: "x", fin: 1 } }, { demande: { sorte: "cle", fin: -1 } }, { demande: "cle" }])
-      await expect(A.etat(net(() => ok({ ...ETAT, ...bad })).n, JETON)).rejects.toThrow();
-    for (const bad of [{ ...ETAT, cree_le: 3 }, { ...ETAT, limites: null }, { ...ETAT, salons_actifs: -1 }])
-      await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
+    expect((await lire({ ...ETAT, demande: null, demande_acceptee: { sorte: "cle", fin: 5 } })).demande).toEqual({ sorte: "cle", fin: 5, acceptee: true });
+    for (const bad of [{ cree_le: 3 }, { demande: { sorte: "x", fin: 1 } }, { demande: { sorte: "cle", fin: -1 } }, { demande: "cle" }, { demande_acceptee: { sorte: "autre", fin: 5 } }])
+      await expect(lire({ ...ETAT, ...bad })).rejects.toThrow("reponse_invalide");
   });
 
   it("réponse mal formée (taille, type) : reponse_invalide", async () => {
     await expect(A.lireCoffre(net(() => ok({ blob: S(10), gen: "3" })).n, JETON, "prive")).rejects.toThrow("reponse_invalide");
-    await expect(A.inscriptionDebut(net(() => new Response("pas du json")).n, { altcha: "", hp: "", shown_at: "" })).rejects.toThrow("reponse_invalide");
+    await expect(A.connexionDebut(net(() => new Response("pas du json")).n)).rejects.toThrow("reponse_invalide");
   });
 
   it("erreurs du serveur : code, date, gen, Retry-After", async () => {

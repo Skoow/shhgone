@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Maintenance programmée (D42-32) : lecture de /api/status, bandeau à l'heure locale,
-// passage en mode imminent par un refus 503 « maintenance », boutons de création désactivés.
+// passage en mode imminent par un refus 503 « maintenance ».
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { creationRefusee, creationsFermees, lireEtat, lireServices, maintenance, rafraichir, surveiller, texteBandeau, PERIODE_ANNONCE_MS, PERIODE_MS } from "./etat.svelte";
+import { lireEtat, lireServices, maintenance, rafraichir, surveiller, texteBandeau, PERIODE_ANNONCE_MS, PERIODE_MS } from "./etat.svelte";
 // Comme les clients d'API : par le relais sans Svelte (signal.ts), auquel l'état s'abonne.
 import { signalerMaintenance } from "./signal";
 import { setLang } from "../i18n/i18n.svelte";
@@ -31,11 +31,11 @@ describe("état du service", () => {
       expect(lireEtat(faux)).toBeNull();
   });
 
-  it("états des services : les cinq, valeurs connues seulement ; ancienne réponse sans services : null", async () => {
-    const services = { partages: "ok", salons: "suspendu", appels: "ferme", compte: "maintenance", paiement: "ferme" };
+  it("états des services : appels et compte, valeurs connues seulement ; sans services : null", async () => {
+    const services = { appels: "ferme", compte: "maintenance" };
     expect(lireServices({ maintenance: null, services })).toEqual(services);
     expect(lireServices({ maintenance: null })).toBeNull();
-    expect(lireServices({ services: { ...services, salons: "panne" } })).toBeNull();
+    expect(lireServices({ services: { ...services, compte: "panne" } })).toBeNull();
     expect(lireServices({ services: { ...services, appels: undefined } })).toBeNull();
     expect(lireServices({ services: [] })).toBeNull();
     await rafraichir(repondre({ maintenance: null, services }));
@@ -133,22 +133,20 @@ describe("état du service", () => {
     await setLang("en");
     expect(texteBandeau()).toBe("Maintenance planned on Wednesday, December 2 at 6:00 AM, about 30 min.");
     await setLang("fr");
-    // Serveur récent : l'heure où les nouveaux envois ferment ; incohérente (après le début) : ignorée.
+    // Serveur récent : l'heure où les nouveaux comptes ferment ; incohérente (après le début) : ignorée.
     maintenance.annonce = lireEtat({ maintenance: { ...annonce, fermeture: debut - 600 } });
-    expect(texteBandeau()).toMatch(/^Maintenance prévue le mercredi 2 décembre à 6\sh\s00, environ 30\smin\. Les nouveaux envois, discussions et comptes seront fermés à partir de 5\sh\s50\.$/);
+    expect(texteBandeau()).toMatch(/^Maintenance prévue le mercredi 2 décembre à 6\sh\s00, environ 30\smin\. Les nouveaux comptes seront fermés à partir de 5\sh\s50\.$/);
     expect(lireEtat({ maintenance: { ...annonce, fermeture: debut + 600 } })).not.toHaveProperty("fermeture");
-    expect(creationsFermees()).toBe(false);
     maintenance.annonce = lireEtat({ maintenance: { ...annonce, imminente: true } });
-    expect(creationsFermees()).toBe(true);
     expect(texteBandeau()).toBe("Le serveur va redémarrer : réessayez après la maintenance (vers 6 h 30).");
   });
 
-  it("un refus 503 « maintenance » d'une création ferme les créations tout de suite ; les autres refus, non", () => {
+  it("un refus 503 « maintenance » passe l'annonce en redémarrage imminent ; les autres refus, non", () => {
     signalerMaintenance(503, { error: "busy", retry_after_s: 5 });
     signalerMaintenance(429, { error: "maintenance", retour: debut });
-    expect(creationsFermees()).toBe(false);
+    expect(maintenance.annonce).toBeNull();
     signalerMaintenance(503, { error: "maintenance", retour: debut + 1800, retry_after_s: 60 });
-    expect(creationsFermees()).toBe(true);
+    expect(maintenance.annonce).toMatchObject({ imminente: true });
     expect(texteBandeau()).toContain("vers 6 h 30");
   });
 
@@ -166,22 +164,5 @@ describe("état du service", () => {
     flushSync();
     expect(document.querySelector("[data-maintenance-banner]")!.classList.contains("imminente")).toBe(true);
     void unmount(c);
-  });
-
-  // ADMIN-5, ADMIN-6 : refus dit d'avance (boutons désactivés) ; gel annoncé dès le chargement.
-  it("creationRefusee : rien d'ordinaire ; gel du service ; maintenance imminente avant le gel", () => {
-    const ok = { partages: "ok", salons: "ok", appels: "ok", compte: "ok", paiement: "ok" } as const;
-    maintenance.services = { ...ok };
-    expect(creationRefusee("partages")).toBe("");
-    expect(creationRefusee("salons")).toBe("");
-    maintenance.services = { ...ok, partages: "suspendu", salons: "suspendu" };
-    expect(creationRefusee("partages")).toContain("suspendus pour le moment");
-    expect(creationRefusee("salons")).toContain("suspendus pour le moment");
-    const c = mount(MaintenanceBanner, { target: document.body });
-    flushSync();
-    expect(document.querySelector("[data-maintenance-banner]")!.textContent).toContain("suspendus pour le moment");
-    void unmount(c);
-    maintenance.annonce = lireEtat({ maintenance: { ...annonce, imminente: true } });
-    expect(creationRefusee("partages")).toContain("Le serveur va redémarrer");
   });
 });

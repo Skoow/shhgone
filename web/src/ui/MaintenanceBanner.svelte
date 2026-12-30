@@ -1,11 +1,9 @@
 <script lang="ts">
   // Bandeau de maintenance programmée (D42-32) : discret, sur toutes les pages (AppShell), à
   // l'heure locale du visiteur ; en mode « redémarrage imminent », il dit de réessayer après.
-  // Créations gelées (ADMIN-6) : dit dès le chargement, sans attendre un refus après préparation.
-  import { gele, maintenance, texteBandeau } from "../maintenance/etat.svelte";
-  import { t } from "../i18n/i18n.svelte";
+  import { maintenance, texteBandeau } from "../maintenance/etat.svelte";
 
-  const texte = $derived(texteBandeau(maintenance.annonce) || (gele("partages") ? t("maintenance.gel") : ""));
+  const texte = $derived(texteBandeau(maintenance.annonce));
 </script>
 
 {#if texte}

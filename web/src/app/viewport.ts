@@ -7,22 +7,21 @@ export function keyboardOpen(vv: VisualViewport | null, innerHeight: number): bo
 const FIELD = "input, textarea, select, [contenteditable]";
 
 /**
- * Suit l'ouverture du clavier et appelle `set` à chaque changement (et une fois au départ).
+ * À l'ouverture du clavier, amène le champ actif au centre.
  * Référence = plus grande `innerHeight` vue à la largeur courante : avec
  * `interactive-widget=resizes-content` (Chrome Android), `innerHeight` rétrécit avec le clavier
  * et ne peut pas servir seule ; elle repart à chaque changement de largeur (rotation).
  * Seulement avec un pointeur grossier (téléphone, tablette) : sur ordinateur, réduire la
- * fenêtre n'est pas un clavier. À l'ouverture, le champ actif est amené au centre.
+ * fenêtre n'est pas un clavier.
  */
 export function watchKeyboard(
   w: Window,
-  set: (open: boolean) => void,
   coarse: () => boolean = () => w.matchMedia?.("(pointer: coarse)").matches === true,
   active: () => Element | null = () => w.document.activeElement,
 ): () => void {
   let width = w.innerWidth;
   let ref = w.innerHeight;
-  let open: boolean | undefined;
+  let open = false;
   const update = () => {
     if (w.innerWidth !== width) {
       width = w.innerWidth;
@@ -32,7 +31,6 @@ export function watchKeyboard(
     const next = coarse() && keyboardOpen(w.visualViewport, ref);
     if (next === open) return;
     open = next;
-    set(next);
     const el = next ? active() : null;
     if (el?.matches(FIELD)) el.scrollIntoView({ block: "center" });
   };

@@ -6,11 +6,11 @@
 // - Choix explicite (bouton soleil et lune) : posé sur <html data-theme>.
 //   - Compte ouvert : gardé dans les réglages du coffre de profil, chiffré (account/vaults.ts,
 //     `reglages.theme`) ; la session le lit par `theme.lireCompte` et l'écrit par `theme.ecrire`,
-//     posés par App.svelte avec __COMPTES__.
+//     posés par App.svelte.
 //   - Avec ou sans compte : le seul mot « light » ou « dark » est aussi gardé sur l'appareil
 //     (app/preferences.ts, décision du propriétaire du 6 décembre, campagne d'essais, n° 17), lu
 //     avant le premier affichage par public/prefs.js sur toutes les pages (application, pages
-//     d'information, « /s ») : le choix tient d'une page à l'autre, sans éclair au rechargement.
+//     d'information) : le choix tient d'une page à l'autre, sans éclair au rechargement.
 //   - Hors ligne (compte ouvert) : le choix s'applique tout de suite et l'écriture dans le coffre
 //     est refaite au retour du réseau (TRANS-9).
 // - Un choix égal au réglage de l'appareil n'est pas gardé (null) : deux appuis ramènent à

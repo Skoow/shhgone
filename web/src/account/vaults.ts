@@ -118,10 +118,9 @@ export type Profil = {
 const CONNUS_PROFIL: readonly string[] = ["v", "pseudo", "photo", "langue", "reglages", "pass"];
 
 /**
- * Entrée d'une liste du coffre privé. Les quatre listes (salons, recus, rejoints, envois) venaient
- * de l'historique local des liens, retiré le 25 novembre (spec §33) ; elles servent de nouveau
- * (envois, salons : D42-30 ; rejoints : D42-69 ; recus : D42-75), contenu fixé par account/sync.ts,
- * forme du coffre inchangée ; une entrée d'un ancien format est retirée à l'ouverture.
+ * Entrée d'une liste du coffre privé. Les quatre listes (salons, recus, rejoints, envois) viennent
+ * de l'ancien service (D42-30, D42-69, D42-75) : le site ne s'en sert plus et les réécrit telles
+ * quelles, l'app les lit (forme du coffre inchangée).
  */
 export type EntreePrivee = { id: string } & Record<string, unknown>;
 /**

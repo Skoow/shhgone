@@ -1,13 +1,12 @@
-// Stockage chiffré de l'appareil : accès à une base IndexedDB (ou à la mémoire, pour la démo et
-// les tests) qui garde des enregistrements déjà chiffrés et leur clé WebCrypto non extractible.
-// Utilisé par les retours sur un partage ouvert (storage/returns.ts), « Mes partages »
-// (storage/partages.ts), le pass des offres (paiement/pass.ts) et la session du
-// compte (account/persist.ts), chacun dans sa propre base. Aucune requête réseau ici.
+// Stockage chiffré de l'appareil : accès à une base IndexedDB qui garde des enregistrements déjà
+// chiffrés et leur clé WebCrypto non extractible. Utilisé par la session du compte
+// (account/persist.ts) et la clé d'appareil (account/appareil.ts), chacune dans sa propre base.
+// Aucune requête réseau ici.
 
 /** Enregistrement chiffré tel qu'il est stocké ; `v` : version, posée par `putSi` seulement. */
 export type Rec = { iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer>; v?: number };
 
-/** Accès au stockage (IndexedDB, ou mémoire pour la démo et les tests). */
+/** Accès au stockage (IndexedDB). */
 export type Backend = {
   /** La base existe déjà (sans la créer : une simple visite n'écrit rien). */
   exists(): Promise<boolean>;
@@ -193,123 +192,6 @@ export function idbBackend(idb: IDBFactory, name: string): Backend & AvecPaire {
         r.onerror = () => ko(r.error ?? new Error("idb"));
         r.onblocked = () => ok(); // un autre onglet la tient : supprimée à sa fermeture
       });
-    },
-  };
-}
-
-/** Démo (origine partagée de GitHub Pages : aucun IndexedDB) et tests : en mémoire seulement. */
-export function memoryBackend(): Backend & { raw(): Map<string, Rec> } {
-  let k: CryptoKey | undefined;
-  const m = new Map<string, Rec>();
-  const flags = new Map<string, unknown>();
-  return {
-    raw: () => m,
-    exists: async () => k !== undefined,
-    key: async (fresh) => (k ??= fresh),
-    all: async () => [...m],
-    get: async (id) => m.get(id),
-    put: async (id, rec) => void m.set(id, rec),
-    async putSi(id, rec, versionLue) {
-      if ((m.get(id)?.v ?? 0) !== versionLue) return false;
-      if (rec === null) m.delete(id);
-      else m.set(id, { ...rec, v: versionLue + 1 });
-      return true;
-    },
-    del: async (id) => m.delete(id),
-    clear: async () => m.clear(),
-    flag: async (n) => flags.get(n),
-    setFlag: async (n, v) => void (v === undefined ? flags.delete(n) : flags.set(n, v)),
-    drop: async () => {
-      m.clear();
-      flags.clear();
-      k = undefined;
-    },
-  };
-}
-
-// ---------- Onglet (partages sans compte, D42-73) ----------
-// Le stockage de l'onglet est passé par storage/partages.svelte.ts (seul à le nommer).
-
-const b64 = (u: Uint8Array): string => btoa(String.fromCharCode(...u));
-const deB64 = (s: unknown): Uint8Array<ArrayBuffer> | null => {
-  if (typeof s !== "string") return null;
-  try {
-    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  } catch {
-    return null;
-  }
-};
-
-/**
- * Liste d'une personne sans compte (D42-73) : les enregistrements, déjà chiffrés, vivent dans
- * `store` (le stockage de l'onglet : effacé quand il est fermé) ; la clé AES NON
- * EXTRACTIBLE est gardée par `cles` (petite base IndexedDB qui ne contient qu'elle : seule, elle
- * ne révèle rien) ou, à défaut, en mémoire de la page (un rechargement rend alors les entrées
- * illisibles : elles sont retirées). `drop` n'efface que cet onglet (la clé sert aux autres).
- */
-export function ongletBackend(store: Storage, cles: Backend | null, prefixe: string): Backend {
-  const E = prefixe + ":e:";
-  const F = prefixe + ":f:";
-  const OUVERTE = prefixe + ":ouverte";
-  let memoire: CryptoKey | undefined;
-  const vide = new Uint8Array(0);
-  const rec = (texte: string | null): Rec => {
-    let o: { iv?: unknown; ct?: unknown; v?: unknown } = {};
-    try {
-      o = JSON.parse(texte ?? "{}") as typeof o;
-    } catch {
-      // abîmé : illisible, retiré à la lecture
-    }
-    return { iv: deB64(o.iv) ?? vide, ct: deB64(o.ct) ?? vide, ...(typeof o.v === "number" ? { v: o.v } : {}) };
-  };
-  const noms = (p: string) => {
-    const out: string[] = [];
-    for (let i = 0; i < store.length; i++) {
-      const k = store.key(i);
-      if (k?.startsWith(p)) out.push(k);
-    }
-    return out;
-  };
-  return {
-    exists: async () => store.getItem(OUVERTE) !== null,
-    async key(fresh) {
-      let k: CryptoKey;
-      try {
-        k = cles ? await cles.key(fresh) : (memoire ??= fresh);
-      } catch {
-        k = memoire ??= fresh;
-      }
-      store.setItem(OUVERTE, "1");
-      return k;
-    },
-    async all() {
-      return noms(E).map((n): [string, Rec] => [n.slice(E.length), rec(store.getItem(n))]);
-    },
-    async get(id) {
-      const texte = store.getItem(E + id);
-      return texte === null ? undefined : rec(texte);
-    },
-    put: async (id, r) => store.setItem(E + id, JSON.stringify({ iv: b64(r.iv), ct: b64(r.ct) })),
-    async putSi(id, r, versionLue) {
-      if ((rec(store.getItem(E + id)).v ?? 0) !== versionLue) return false;
-      if (r === null) store.removeItem(E + id);
-      else store.setItem(E + id, JSON.stringify({ iv: b64(r.iv), ct: b64(r.ct), v: versionLue + 1 }));
-      return true;
-    },
-    async del(id) {
-      const present = store.getItem(E + id) !== null;
-      store.removeItem(E + id);
-      return present;
-    },
-    clear: async () => noms(E).forEach((n) => store.removeItem(n)),
-    async flag(name) {
-      const v = store.getItem(F + name);
-      return v === null ? undefined : (JSON.parse(v) as unknown);
-    },
-    setFlag: async (name, v) => (v === undefined ? store.removeItem(F + name) : store.setItem(F + name, JSON.stringify(v))),
-    drop: async () => {
-      noms(prefixe + ":").forEach((n) => store.removeItem(n));
-      memoire = undefined;
     },
   };
 }

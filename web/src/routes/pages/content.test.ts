@@ -1,181 +1,63 @@
-// Vignette EXIF gardée : elle peut montrer la photo d'avant un
-// recadrage ou une retouche ; la bulle du balai, la confirmation et la page Sécurité le disent.
+// Pages d'information : ce qu'elles disent du site et du compte, ce qu'elles ne disent plus de
+// l'ancien service, et les règles de rédaction (content.ts). Durées et règles comparées au code.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { en } from "../../i18n/en";
 import { fr } from "../../i18n/fr";
-import { lignes } from "../../paiement/note";
-import { PAID } from "../../limits";
-import { CONDITIONS_MAJ, CONTACT_EMAIL, infoPage, type Block, type InfoName, type InfoPage } from "./content";
+import { CONTACT_EMAIL, infoPage, type Block, type InfoName, type InfoPage } from "./content";
 import { typo, typoPage } from "./typo";
 
 /** Tout le texte affiché d'une page : sections, parties, commandes, liens, détails techniques. */
 const PAGES: readonly InfoName[] = ["securite", "confidentialite", "conditions", "mentions", "signaler", "contact"];
+const LANGS = ["fr", "en"] as const;
 const blocTexte = (b: Block) => [b.h, ...(b.p ?? []), ...(b.list ?? []), ...(b.code ?? []), ...(b.after ?? []), b.link?.label ?? "", ...(b.sub ?? []).flatMap((s) => [s.h, ...(s.p ?? []), ...(s.list ?? []), ...(s.code ?? []), ...(s.after ?? [])])];
 const pageTexte = (p: InfoPage) => [p.title, p.lede, ...p.blocks.flatMap(blocTexte), p.tech?.h ?? "", ...(p.tech?.p ?? []), ...(p.tech?.list ?? [])].join("\n");
-
-// Un abonné a des partages et des appels inclus : le mécanisme anonyme reste interne, jamais le
-// mot « jeton » ni « token » dans un texte affiché (la commande de vérification garde l'adresse de
-// l'émetteur de GitHub, qui n'est pas un texte).
-describe("aucun « jeton » ni « token » affiché", () => {
-  test("pages d'information et dictionnaires, en français et en anglais, avec et sans compte", () => {
-    for (const comptes of [false, true])
-      for (const lang of ["fr", "en"] as const)
-        for (const nom of PAGES) {
-          // L'adresse de l'émetteur de GitHub (token.actions…) est dans une commande, pas un texte.
-          const texte = pageTexte(infoPage(nom, lang, comptes)).replace("https://token.actions.githubusercontent.com", "");
-          expect(texte, `${nom} ${lang}`).not.toMatch(/\bjetons?\b|\btokens?\b/iu);
-        }
-    for (const [lang, d] of [["fr", fr], ["en", en]] as const)
-      for (const [k, v] of Object.entries(d)) expect(v, `${lang} ${k}`).not.toMatch(/\bjetons?\b|\btokens?\b/iu);
-  });
-});
-
-const all = (lang: "fr" | "en") => {
-  const p = infoPage("securite", lang);
-  return [p.lede, ...p.blocks.flatMap((b) => [...(b.p ?? []), ...(b.list ?? [])])].join("\n");
+const texte = (nom: InfoName, lang: "fr" | "en") => pageTexte(infoPage(nom, lang));
+const bloc = (nom: InfoName, lang: "fr" | "en", id: string) => {
+  const b = infoPage(nom, lang).blocks.find((x) => x.id === id);
+  return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
 };
-const FR_RE = /vignette[^.]*avant (un )?recadrage ou (une )?retouche/iu;
-const EN_RE = /thumbnail[^.]*before (it was )?cropp(ed|ing) or edit(ed|ing)/iu;
+const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(`../../../../${chemin}`, import.meta.url)), "utf8");
+/** Dictionnaires et pages, dans les deux langues : [où, texte]. */
+const partout = (): [string, string][] => [
+  ...PAGES.flatMap((nom) => LANGS.map((l): [string, string] => [`${nom} ${l}`, texte(nom, l)])),
+  ...[fr, en].flatMap((d) => Object.entries(d) as [string, string][]),
+];
 
-describe("vignette d'aperçu gardée : dite honnêtement", () => {
-  test("page Sécurité, en français et en anglais", () => {
-    expect(all("fr")).toMatch(FR_RE);
-    expect(all("en")).toMatch(EN_RE);
-  });
-  // Plus d'interrupteur dans le pied de page : la bulle
-  // du balai d'une photo et la confirmation de « Tout nettoyer » le disent avant de nettoyer.
-  // Libellés raccourcis le 12 décembre (« avant une retouche ») : la vignette qui peut garder
-  // l'ancienne photo reste dite, avant de nettoyer.
-  test("bulle du balai d'une photo et confirmation de « Tout nettoyer »", () => {
-    const FR_BULLE = /vignette[^.]*(garder|montrer) la photo d'avant (un recadrage ou )?une retouche/iu;
-    const EN_BULLE = /thumbnail[^.]*(keep|show) the photo from before (a crop or )?an edit/iu;
-    for (const k of ["clean.what.photos", "clean.what.all"] as const) {
-      expect(fr[k]).toMatch(FR_BULLE);
-      expect(en[k]).toMatch(EN_BULLE);
-    }
-  });
-});
-
-// Compte par passkey (conception du compte par passkey §8, §12). Règle : les textes
-// qui décrivent le compte n'existent qu'avec __COMPTES__ ; les phrases communes restent vraies
-// avec ou sans compte (le site public n'annonce pas une fonction absente).
-const NOMS = ["securite", "confidentialite", "conditions", "mentions", "signaler"] as const;
-const texte = (name: (typeof NOMS)[number], lang: "fr" | "en", comptes: boolean) => {
-  const p = infoPage(name, lang, comptes);
-  return [p.title, p.lede, ...p.blocks.flatMap((b) => [b.h, ...(b.p ?? []), ...(b.list ?? [])]), ...(p.tech ? [p.tech.h, ...(p.tech.p ?? []), ...(p.tech.list ?? [])] : [])].join("\n");
-};
-const tout = (lang: "fr" | "en", comptes: boolean) => NOMS.map((n) => texte(n, lang, comptes)).join("\n");
-
-describe("textes publics et compte par passkey", () => {
-  test("aucune page ni aucun texte ne promet « ni e-mail » ni « 100 % » ; « Aucun cookie » reste écrit", () => {
-    for (const comptes of [false, true]) {
-      expect(tout("fr", comptes)).not.toMatch(/ni e-mail|100\s?%/iu);
-      expect(tout("en", comptes)).not.toMatch(/no e-?mail|100\s?%/iu);
-      expect(texte("confidentialite", "fr", comptes)).toContain("Aucun cookie de notre part");
-      expect(texte("confidentialite", "en", comptes)).toContain("No cookies of ours");
-    }
-    for (const dict of [fr, en] as Record<string, string>[]) for (const [k, v] of Object.entries(dict)) expect(v, k).not.toMatch(/\b(ni e-mail|no e-?mail)\b|100\s?%/iu);
-  });
-
-  test("sans __COMPTES__ (site public d'aujourd'hui) : aucune page ne décrit le compte", () => {
-    for (const lang of ["fr", "en"] as const) {
-      // Les « empreintes » qui ne parlent pas du compte sont retirées avant la recherche : verrou de
-      // l'appareil (Face ID ou empreinte), empreinte en mémoire de l'adresse IP (TEXTES de la campagne
-      // du 6 décembre), empreinte du code de gestion d'un partage supprimé (causes de fin, PG-6) ;
-      // « pseudonymisée » (IPv4, 5 preuves fausses) n'est pas le pseudo du compte.
-      const t = tout(lang, false)
-        .replace(/Face ID ou empreinte|Face ID or fingerprint/gu, "")
-        .replace(/(qu'une|cette) empreinte|(only a|this) fingerprint/gu, "")
-        .replace(/une empreinte (à sens unique de son code|de son vérificateur) de gestion/gu, "")
-        .replace(/pseudonymisée/gu, "")
-        // Profil d'un membre du salon (pseudonyme, photo), gardé chiffré jusqu'à la fin du salon (6 décembre).
-        .replace(/profils \(pseudonyme, photo\)|profiles \(pseudonym, photo\)/gu, "");
-      const re = lang === "fr" ? /créez un compte|empreinte|séquestr|banni|pseudo/iu : /create an account|fingerprint|banned|nickname/iu;
-      const m = re.exec(t);
-      expect(m && t.slice(Math.max(0, m.index - 80), m.index + 40)).toBeNull();
-      for (const n of NOMS) expect(infoPage(n, lang, false).blocks.some((b) => b.id === "compte"), n).toBe(false);
+describe("règles de rédaction, sur toutes les pages et tous les textes affichés", () => {
+  test("ni « 100 % », ni « ni e-mail », ni jeton (la commande de vérification garde l'adresse de l'émetteur de GitHub)", () => {
+    for (const [ou, t] of partout()) {
+      expect(t, ou).not.toMatch(/100\s?%/u);
+      expect(t, ou).not.toMatch(/\bni e-mail\b|\bno e-?mail\b/iu);
+      expect(t.replace("https://token.actions.githubusercontent.com", ""), ou).not.toMatch(/\bjetons?\b|\btokens?\b/iu);
     }
   });
 
-  test("avec __COMPTES__ : Confidentialité dit ce que garde le compte par passkey, au minimum légal (9 décembre)", () => {
-    const f = texte("confidentialite", "fr", true);
-    for (const re of [
-      /Sans compte pour envoyer, recevoir ou rejoindre une discussion/u,
-      /Pour créer une discussion ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey/u,
-      /clé publique/u,
-      /données pseudonymes, mais personnelles/u,
-      /clé de récupération/u,
-      /le service ne peut pas les lire/u,
-      /Apple, Google ou votre gestionnaire de mots de passe/u,
-      /quelles discussions votre compte a créées/u,
-      /jamais quels partages/u,
-      /au jour/u,
-      /catégorie/u,
-      /Bannissement/u,
-      /30 jours au plus/u,
-      /entre 13 et 14 mois après la dernière/u,
-      /la page Compte montre ce que nous gardons/u,
-    ])
-      expect(f).toMatch(re);
-    expect(f).not.toMatch(/peut donc les lire|peut lire votre profil|mot de passe oublié|adresse e-mail n'est gardée|fournisseur d'envoi/u);
-    const e = texte("confidentialite", "en", true);
-    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /recovery key/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /30 days at most/u, /between 13 and 14 months after the last sign-in/u]) expect(e).toMatch(re);
-    expect(e).not.toMatch(/can therefore read them|can read your profile|forgotten password|email delivery/u);
-    expect(texte("conditions", "fr", true)).toMatch(/au moins 15 ans/u);
-    expect(texte("conditions", "fr", true)).toMatch(/Sans passkey ni clé de récupération, le compte ne peut pas être récupéré/u);
-    expect(texte("conditions", "en", true)).toMatch(/at least 15/u);
-    expect(texte("securite", "fr", true)).toMatch(/Ce que le compte ne protège pas/u);
-    expect(texte("securite", "fr", true)).toMatch(/Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte/u);
-    expect(texte("securite", "en", true)).toMatch(/What the account does not protect/u);
-    for (const lang of ["fr", "en"] as const) expect(tout(lang, true)).not.toMatch(/e-?mail\b[^.]*(code|empreinte|fingerprint)|double authentification|two-factor|séquestr|escrow/iu);
-  });
-  test("Signaler un abus : la catégorie part avec le signalement (feuille, publique)", () => {
-    expect(texte("signaler", "fr", false)).toMatch(/ne contient que la catégorie choisie/u);
-    expect(texte("signaler", "fr", false)).not.toMatch(/ni le motif/u);
-    expect(texte("signaler", "en", false)).toMatch(/only the category you chose/u);
+  // Retrait de l'ancien service (30 décembre 2026) : partages, discussions du site, offres, vente.
+  // Seule la page « Ce service est arrêté » les nomme, pour dire qu'ils n'existent plus.
+  test("aucune page ne décrit l'ancien service, ne vend ni ne promet rien", () => {
+    const ancien = /\bpartages?\b|\bdiscussions?\b|\bsalons?\b|\boffres?\b|\babonnement|remboursement|rétractation|paiement|\bTVA\b|\bshares?\b|\bchats?\b|\brooms?\b|\bplans?\b|subscription|refund|payment|\bVAT\b/iu;
+    for (const nom of PAGES)
+      for (const l of LANGS) {
+        // « share content you have no right to share » : l'usage interdit, pas la fonction.
+        const t = texte(nom, l).replace("share content you have no right to share", "");
+        const m = ancien.exec(t);
+        expect(m && t.slice(Math.max(0, m.index - 60), m.index + 40), `${nom} ${l}`).toBeNull();
+        expect(t, `${nom} ${l}`).not.toMatch(/bientôt|prochainement|\bsoon\b/iu);
+      }
   });
 
-  // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22 et réponse finale) :
-  // ce que le serveur garde d'un partage supprimé avant son échéance, pourquoi et combien de temps.
-  test("Confidentialité : partage ou salon supprimé avant sa fin (code à sens unique et raison, 31 jours au plus)", () => {
-    for (const comptes of [false, true]) {
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre\./u);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : notre intérêt légitime[^\n]*31 jours au plus/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end: a one-way code and the reason/u);
+  // Décision du propriétaire du 9 décembre : Sécurité et Confidentialité au minimum légal, sans
+  // réglage du chiffrement ni mécanisme interne.
+  test("Sécurité et Confidentialité : aucun détail technique de sécurité ; la vérification seule en bas de page", () => {
+    for (const l of LANGS) {
+      for (const nom of ["securite", "confidentialite"] as const)
+        expect(texte(nom, l), `${nom} ${l}`).not.toMatch(/Argon2|HKDF|AES|HMAC|minuit|midnight|volume chiffré|encrypted volume|MLS|X25519|ML-KEM|Ed25519|DTLS|SRTP|Privacy Pass|IndexedDB|Content-Security-Policy|\/64|IPv4/u);
+      expect(infoPage("securite", l).tech!.list!.join("\n")).toMatch(/cosign/u);
     }
   });
-  test("Confidentialité : le contenu d'un partage ouvert n'est jamais écrit dans le stockage du navigateur", () => {
-    expect(texte("confidentialite", "fr", false)).toMatch(/Le contenu d'un partage ouvert reste en mémoire ; il n'est jamais écrit dans le stockage du navigateur\./u);
-    expect(texte("confidentialite", "en", false)).toMatch(/The content of a share you open stays in memory; it is never written to the browser's storage\./u);
-  });
-  test("Confidentialité, « Sur votre appareil » : partages et salons chiffrés, liste effacée à la fermeture de l'onglet sans compte, thème gardé (n° 17)", () => {
-    for (const comptes of [false, true]) {
-      const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
-      expect(fr).toMatch(/Sans compte, la liste des partages s'efface quand vous fermez l'onglet\./u);
-      expect(fr).toMatch(/Votre choix de thème clair ou sombre est gardé sur l'appareil\./u);
-      const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
-      expect(en).toMatch(/Without an account, the list of shares is erased when you close the tab\./u);
-    }
-    expect(texte("confidentialite", "fr", true)).toMatch(/vos listes « Partages » et « Discussions » sont chiffrés sur vos appareils/u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/Jamais un mot de passe de partage\./u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter », qui efface ce que le compte y garde, sauf la clé/u);
-  });
-  // Décision du propriétaire du 9 décembre : pages Sécurité et Confidentialité au minimum légal,
-  // sans réglage du chiffrement ni mécanisme interne (le code et la spécification publics les donnent).
-  test("Sécurité et Confidentialité : aucun détail technique de sécurité (9 décembre)", () => {
-    for (const lang of ["fr", "en"] as const)
-      for (const comptes of [false, true])
-        for (const nom of ["securite", "confidentialite"] as const) {
-          const t = pageTexte(infoPage(nom, lang, comptes));
-          expect(t, `${nom} ${lang}`).not.toMatch(/Argon2|HKDF|AES|64\s?Mio|64\s?MiB|64\s?Kio|64\s?KiB|HMAC|minuit|midnight|volume chiffré|encrypted volume|MLS|X25519|ML-KEM|Ed25519|DTLS|SRTP|Privacy Pass|IndexedDB|toutes les 100 messages|every 100 messages|sept jours à l'avance|seven days ahead|Content-Security-Policy|\/64|IPv4/u);
-          expect(t).not.toMatch(/100\s?%/u);
-        }
-    // Les détails techniques ne gardent que la vérification de la version (spec §28.4).
-    for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang).tech!.list!.join("\n")).toMatch(/cosign/u);
-    expect(fr["options.submit"]).toBe("Chiffrer et envoyer");
-  });
+
   test("typographie des pages : fine insécable en français, `code` intact, idempotente", () => {
     for (const nom of ["securite", "confidentialite", "conditions"] as const) {
       const p = typoPage(infoPage(nom, "fr"), "fr");
@@ -189,44 +71,89 @@ describe("textes publics et compte par passkey", () => {
 
 });
 
-// Paiement (conception du paiement §3, §7, §13, S16 à S19). La page Offres est publique, avec ou
-// sans compte, et le paiement s'ouvre côté serveur (aucun drapeau de construction) : la section
-// est toujours là, écrite au conditionnel « quand il est proposé ».
-describe("Confidentialité : section paiement (minimum légal, 9 décembre)", () => {
-  const section = (lang: "fr" | "en", comptes: boolean) => {
-    const b = infoPage("confidentialite", lang, comptes).blocks.find((x) => x.id === "paiement");
-    return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
-  };
-  test("en français et en anglais, avec et sans compte", () => {
-    for (const comptes of [false, true]) {
-      const f = section("fr", comptes);
-      for (const re of [/sur la page d'un prestataire de paiement/u, /Aucun de ses scripts/u, /jamais votre nom ni votre adresse e-mail/u, /il voit votre adresse IP/u, /responsable de ses propres traitements/u, /« Bientôt », rien ne lui est envoyé/u, /rien ne relie un partage à un pass ni à un compte/u])
-        expect(f).toMatch(re);
-      const e = section("en", comptes);
-      for (const re of [/on the page of a payment provider/u, /None of its scripts/u, /never your name or email address/u, /it sees your IP address/u, /responsible for its own processing/u, /“Soon”, nothing is sent to it/u, /nothing links a share to a pass or to an account/u])
-        expect(e).toMatch(re);
-      // Accès offert nommé par l'éditeur (noms_offerts, 25 novembre) : donnée gardée, dite.
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Accès offert par l'éditeur à une personne qu'il connaît : le nom ou la note qu'il y associe\./u);
+describe("Confidentialité (RGPD art. 13)", () => {
+  test("données, finalités et bases, durées, destinataires, transferts, droits, CNIL ; mêmes sections dans les deux langues", () => {
+    const ids = infoPage("confidentialite", "fr").blocks.map((b) => b.id);
+    expect(ids).toEqual(expect.arrayContaining(["donnees", "compte", "appareil", "bases", "destinataires", "transferts", "responsable", "droits"]));
+    expect(infoPage("confidentialite", "en").blocks.map((b) => b.id)).toEqual(ids);
+    expect(bloc("confidentialite", "fr", "responsable")).toMatch(/L'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\. Pas de délégué à la protection des données/u);
+    expect(infoPage("confidentialite", "fr").blocks.find((b) => b.id === "responsable")?.link?.path).toBe("/legal");
+    const bases = bloc("confidentialite", "fr", "bases");
+    for (const re of [
+      /Compte : l'exécution du service \(article 6\.1\.b\)\. Jusqu'à sa suppression, ou effacé entre 13 et 14 mois après la dernière connexion/u,
+      /Bannissements :[^\n]*\(article 6\.1\.f\)\. Gardés tant que le bannissement n'est pas levé\./u,
+      /Protection contre les abus : notre intérêt légitime \(article 6\.1\.f\) ; en mémoire seulement, 48 heures au plus\./u,
+      /services numériques, article 16 ; RGPD, article 6\.1\.c/u,
+      /Copies de sécurité des comptes[^\n]*30 jours au plus/u,
+      /Messages que vous nous écrivez[^\n]*le temps de la demande/u,
+    ])
+      expect(bases).toMatch(re);
+    const dest = bloc("confidentialite", "fr", "destinataires");
+    for (const re of [/notre hébergeur, en France/u, /copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
+    expect(bloc("confidentialite", "fr", "transferts")).toMatch(/Aucun\./u);
+    const droits = bloc("confidentialite", "fr", "droits");
+    for (const re of [/^Sans compte, et hors d'un message que vous nous écrivez, nous ne gardons rien/mu, /accès[^\n]*rectification[^\n]*effacement[^\n]*limitation[^\n]*portabilité[^\n]*vous opposer[^\n]*après votre décès/u, /sous un mois/u, /3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07/u]) expect(droits).toMatch(re);
+    expect(bloc("confidentialite", "en", "droits")).toMatch(/within one month/u);
+  });
+
+  test("cookies et stockage de l'appareil : aucun cookie, aucun consentement à demander", () => {
+    expect(texte("confidentialite", "fr")).toMatch(/Aucun cookie de notre part[^\n]*stockage du navigateur[^\n]*sert seulement au service[^\n]*article 82/u);
+    expect(texte("confidentialite", "en")).toMatch(/No cookies of ours[^\n]*browser storage[^\n]*only serves the service[^\n]*article 82/u);
+    expect(bloc("confidentialite", "fr", "appareil")).toMatch(/« Se déconnecter », qui efface ce que le compte garde sur l'appareil, sauf la clé/u);
+  });
+
+  test("ce que garde le compte par passkey", () => {
+    const f = bloc("confidentialite", "fr", "compte");
+    for (const re of [/sans e-mail ni mot de passe/u, /clé publique/u, /données pseudonymes, mais personnelles/u, /clé de récupération/u, /le service ne peut pas les lire/u, /Apple, Google ou votre gestionnaire de mots de passe/u, /au jour/u, /au mois/u, /Bannissement/u, /30 jours au plus/u]) expect(f).toMatch(re);
+    const e = bloc("confidentialite", "en", "compte");
+    for (const re of [/neither email nor password/u, /public key/u, /pseudonymous data/u, /recovery key/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /30 days at most/u]) expect(e).toMatch(re);
+  });
+
+  test("durées et règles citées : lues dans le code serveur", () => {
+    expect(lire("server/internal/compte/bannir.go")).toMatch(/const BlocageJours = 7\n/u);
+    expect(lire("server/internal/compte/bannir.go")).toMatch(/func \(s \*Service\) LeverBan/u);
+    expect(lire("server/internal/compte/effacement.go")).toMatch(/const moisInactif = 14\n/u);
+    expect(lire("server/internal/compte/effacement.go")).toMatch(/DELETE FROM comptes WHERE h=\?/u);
+    // Copies de sécurité : un compte supprimé n'en revient jamais (D42-114) : noté pour la restauration.
+    expect(lire("server/internal/compte/effacement.go")).toMatch(/func \(s \*Service\) noter/u);
+  });
+});
+
+describe("Conditions et Sécurité", () => {
+  test("compte : 15 ans, perte sans récupération, bannissement décidé par une personne et contestable", () => {
+    const f = bloc("conditions", "fr", "compte");
+    for (const re of [/au moins 15 ans/u, /Sans passkey ni clé de récupération, le compte ne peut pas être récupéré/u, /peut être banni ; c'est toujours une personne qui le décide\. Le compte est bloqué tout de suite, puis effacé après 7 jours/u, /Pour contester un bannissement, écrivez-nous \(page Contact\) avec son numéro[^\n]*Levé dans les 7 jours, le compte est rendu/u, /entre 13 et 14 mois/u]) expect(f).toMatch(re);
+    const e = bloc("conditions", "en", "compte");
+    for (const re of [/at least 15/u, /a person always makes that decision/u, /To appeal a ban, write to us \(Contact page\) with its number[^\n]*lifted within the 7 days, the account is given back/u]) expect(e).toMatch(re);
+  });
+  test("date en tête, dans les deux langues ; aucune coordonnée d'hébergeur ni plateforme RLL (supprimée)", () => {
+    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 30 décembre 2026\.$/u);
+    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 30 December 2026\.$/u);
+    for (const l of LANGS) {
+      expect(texte("conditions", l)).not.toMatch(/@|SAS|SARL|OVH/u);
+      for (const nom of PAGES) expect(texte(nom, l)).not.toMatch(/\bRLL\b|\bODR\b|règlement en ligne des litiges|online dispute resolution/iu);
     }
+  });
+  test("Sécurité : ce que le compte ne protège pas", () => {
+    expect(bloc("securite", "fr", "compte")).toMatch(/Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte/u);
+    expect(bloc("securite", "en", "compte")).toMatch(/What the account does not protect/u);
   });
 });
 
 // « Vérifier cette version » (spec §28.4, §28.8 C1 et C7) : section de la page Sécurité (25
 // novembre, demande du propriétaire), même contenu que l'ancienne page « /verify ».
 describe("section « Vérifier cette version » de la page Sécurité", () => {
-  const section = (lang: "fr" | "en", comptes = false) => infoPage("securite", lang, comptes).blocks.find((b) => b.id === "verifier")!;
+  const section = (lang: "fr" | "en") => infoPage("securite", lang).blocks.find((b) => b.id === "verifier")!;
   const sub = (lang: "fr" | "en", id: string) => section(lang).sub!.find((s) => s.id === id)!;
   const textes = (lang: "fr" | "en") => {
     const p = infoPage("securite", lang);
     return [...blocTexte(section(lang)), ...(p.tech?.list ?? [])].join("\n");
   };
 
-  test("titre exact, dernière section, avec ou sans compte ; ses parties dans l'ordre", () => {
-    for (const comptes of [false, true]) {
-      expect(section("fr", comptes).h).toBe("Vérifier cette version");
-      expect(section("en", comptes).h).toBe("Verify this version");
-      for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang, comptes).blocks.at(-1)?.id).toBe("verifier");
-    }
+  test("titre exact, dernière section ; ses parties dans l'ordre", () => {
+    expect(section("fr").h).toBe("Vérifier cette version");
+    expect(section("en").h).toBe("Verify this version");
+    for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang).blocks.at(-1)?.id).toBe("verifier");
     for (const lang of ["fr", "en"] as const) expect(section(lang).sub!.map((s) => s.id)).toEqual(["pourquoi", "preuve", "version", "commandes", "verif-limites"]);
     expect(section("fr").p).toEqual(["Vous n'avez pas à nous croire sur parole : n'importe qui peut vérifier que les fichiers servis par ce site sont exactement ceux construits depuis notre code public."]);
   });
@@ -239,12 +166,10 @@ describe("section « Vérifier cette version » de la page Sécurité", () => {
     expect(textes("en")).toContain("This page cannot prove its own integrity: a tampered server could change it too. Verify with a tool that does not come from this site.");
   });
 
-  test("limites honnêtes : victime ciblée, contrôle automatique compris ; apps natives ; en-têtes ; jamais « 100 % »", () => {
+  test("limites honnêtes : victime ciblée, contrôle automatique compris ; en-têtes ; jamais « 100 % »", () => {
     expect(textes("fr")).toMatch(/code piégé à une seule personne[^.]*contrôle automatique compris/u);
-    expect(textes("fr")).toMatch(/applications iOS et Android/u);
     expect(textes("fr")).toMatch(/en-têtes du serveur\) ne sont pas vérifiés/u);
     expect(textes("en")).toMatch(/tampered code to a single person[^.]*automatic check included/u);
-    expect(textes("en")).toMatch(/iOS and Android apps/u);
     for (const lang of ["fr", "en"] as const) expect(textes(lang)).not.toMatch(/100\s?%|garanti|guarantee/iu);
   });
 
@@ -292,135 +217,10 @@ describe("section « Vérifier cette version » de la page Sécurité", () => {
   });
 });
 
-// Pages juridiques (mentions simples, éditeur anonyme,
-// aucun champ d'identité à compléter sur le site ; conditions de vente et confidentialité
-// complétées selon ce que fait le site). Chiffres comparés au code (limits.ts, offres.go,
-// service.go).
-describe("pages juridiques : conditions de vente, confidentialité, mentions", () => {
-  const offres = readFileSync(fileURLToPath(new URL("../../../../server/internal/paiement/offres.go", import.meta.url)), "utf8");
-  const service = readFileSync(fileURLToPath(new URL("../../../../server/internal/paiement/service.go", import.meta.url)), "utf8");
-  const bloc = (name: "conditions" | "confidentialite" | "mentions", lang: "fr" | "en", id: string, comptes = true) => {
-    const b = infoPage(name, lang, comptes).blocks.find((x) => x.id === id);
-    return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
-  };
-
-  test("conditions de vente : aucune mention de TVA sur les pages (décision du propriétaire, 2 décembre), partages inclus et durées lus dans le code, paiement unique sans reconduction ; ni rétractation ni micro-entreprise (D42-56)", () => {
-    // D42-103 : Plus 10 € / 100 €, 150 Go (15 360 jetons de 10 Mo, D42-97) ; Pro 25 € / 250 €, 300 Go.
-    expect(offres).toMatch(/Nom: "plus"[^\n]*Mois: 1000, An: 10000, JetonsPeriod: 15360,/u);
-    expect(offres).toMatch(/Nom: "pro"[^\n]*Mois: 2500, An: 25000, JetonsPeriod: 30720,/u);
-    for (const comptes of [false, true]) {
-      const f = bloc("conditions", "fr", "vente", comptes);
-      for (const re of [
-        /Plus 10 € pour un mois ou 100 € pour un an ; Pro 25 € pour un mois ou 250 € pour un an/u,
-        // D42-90 : 10 ouvertures pour toutes les offres, dites une fois.
-        /Plus, jusqu'à 10\sGo par partage et 2 ou 3 jours ; Pro, jusqu'à 20\sGo et 2, 3 ou 7 jours ; 10 ouvertures au plus, comme en gratuit\./u,
-        /Elles ajoutent de la place et de la durée, et permettent/u,
-        /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près\. Appels de 4 heures au plus chacun, sans rien compter des données incluses \(un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour\)/u,
-        /de date à date, à partir du jour où le paiement est confirmé/u,
-        /Paiement : sur la page du prestataire de paiement/u,
-        /« Bientôt »/u,
-        /Si le montant reçu ne correspond pas à l'offre, elle n'est pas activée : écrivez-nous \(page Contact\) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons/u,
-        /Le prix est fixé en euros\./u,
-        // D42-56 : pas de section de rétractation ; une phrase informe de la renonciation par la case.
-        /Hors garantie légale, une période commencée n'est pas remboursée\. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation \(Code de la consommation, article L221-28\)/u,
-        /Garantie légale de conformité : pendant toute la durée de l'offre[^.]*\. En cas de défaut[^.]*mettons le service en conformité ; à défaut, vous avez droit à une réduction du prix ou à la résolution du contrat/u,
-        // Vendeur et informations précontractuelles en tête.
-        /^Vendeur : l'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\. Pour nous écrire : page Contact\./mu,
-        /un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo/u,
-        /Paiement unique, sans reconduction : un achat donne une seule période/u,
-        /Ce n'est pas un abonnement : rien n'est prélevé ensuite/u,
-        /« Télécharger la note de vente »/u,
-        /Le même prix pour tous : votre pays n'est ni demandé ni gardé/u,
-        /L224-25-12/u,
-      ])
-        expect(f).toMatch(re);
-      const e = bloc("conditions", "en", "vente", comptes);
-      for (const re of [
-        /Plus €10 for one month or €100 for one year; Pro €25 for one month or €250 for one year/u,
-        /Plus, up to 10\sGB per share and 2 or 3 days; Pro, up to 20\sGB and 2, 3 or 7 days; 10 opens at most, as on the free plan\./u,
-        /They add space and duration, and let you/u,
-        /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB\. Calls of up to 4 hours each, counting nothing from the included data \(a daily anti-abuse cap, which normal use never reaches, applies\)/u,
-        /One-time payment, no automatic renewal: one purchase gives a single period/u,
-        /It is not a subscription: nothing is charged afterwards/u,
-        /Payment: on the page of the payment provider/u,
-        /If the amount received does not match the plan, it is not activated: write to us \(Contact page\) with the order number/u,
-        /The price is set in euros\./u,
-        /Apart from the legal guarantee, a period that has started is not refunded\./u,
-        /Legal guarantee of conformity: for the whole length of the plan/u,
-        /^Seller: Shhgone's publisher, a sole trader \(see the legal notice\)\. To write to us: Contact page\./mu,
-        /“Download the sales receipt”/u,
-        /The same price for everyone: your country is neither asked for nor kept/u,
-      ])
-        expect(e).toMatch(re);
-      // Plus de « aucun remboursement possible » ni de « sans frais cachés ».
-      for (const lang of ["fr", "en"] as const)
-        expect(texte("conditions", lang, comptes) + texte("confidentialite", lang, comptes)).not.toMatch(/aucun remboursement possible|no refund is possible|frais cachés|hidden fees/iu);
-      // Décision du propriétaire (2 décembre) : aucune mention de TVA sur les pages (la note de
-      // vente, document remis après l'achat, garde la mention légale de la franchise).
-      for (const lang of ["fr", "en"] as const)
-        for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes)), `${nom} ${lang}`).not.toMatch(/\bTVA\b|\bVAT\b|293 B/u);
-      // D42-56 : ni section ni formulaire de rétractation, ni « micro-entreprise », sur aucune page ;
-      // seule la phrase de renonciation des conditions parle de rétractation.
-      for (const lang of ["fr", "en"] as const)
-        for (const nom of PAGES) {
-          const p = infoPage(nom, lang, comptes);
-          const t = pageTexte(p).replace(/Avant de payer, la page Offres[^.]*\.|Before you pay, the Plans page[^.]*\./gu, "");
-          expect(t, `${nom} ${lang}`).not.toMatch(/rétract|withdraw|R221-1|micro-entreprise|micro-enterprise/iu);
-          expect(p.blocks.some((b) => b.id === "retractation"), `${nom} ${lang}`).toBe(false);
-        }
-      // D42-45 : plus de vente réservée à l'Union européenne, de TVA du pays de l'acheteur ni de pays déclaré.
-      for (const lang of ["fr", "en"] as const)
-        for (const page of ["conditions", "confidentialite"] as const)
-          expect(texte(page, lang, comptes)).not.toMatch(/Union européenne seulement|live in the European Union|TVA de votre pays|your country's VAT|pays que vous déclarez|country you declare|pays déclaré|page sécurisée du prestataire|provider's secure page/iu);
-      // D42-53 : franchise en base de TVA ; plus de prix TTC ni de TVA française.
-      for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, comptes)).not.toMatch(/TTC|TVA française|including VAT|French VAT if/u);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Nous ne vous demandons pas votre pays\./u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/We do not ask for your country\./u);
-    }
-    // Case d'achat (D42-56 : exécution immédiate et renonciation expresse), texte exact ; seule
-    // mention de la rétractation et de la renonciation ; plus de « sans frais cachés » sur la page Offres.
-    expect(fr["offers.waiver"]).toBe("Je demande que l'offre commence dès le paiement et je renonce expressément à mon droit de rétractation.");
-    expect(en["offers.waiver"]).toBe("I ask for the plan to start as soon as I pay and I expressly waive my right of withdrawal.");
-    for (const d of [fr, en] as Record<string, string>[])
-      for (const k of Object.keys(d).filter((k) => k.startsWith("offers.") && k !== "offers.waiver")) expect(d[k], k).not.toMatch(/rétract|withdraw|renonc|waive|micro-entreprise|micro-enterprise/iu);
-    for (const d of [fr, en] as Record<string, string>[]) for (const [k, v] of Object.entries(d)) if (k !== "offers.waiver") expect(v, k).not.toMatch(/renonce|waive|frais cachés|hidden fees/iu);
-    // Libellés cités : ceux de l'interface.
-    expect([fr["offers.ret.note"], fr["offers.title"]]).toEqual(["Télécharger la note de vente", "Offres"]);
-    expect([en["offers.ret.note"], en["offers.title"]]).toEqual(["Download the sales receipt", "Plans"]);
-    // D42-44, D42-52, D42-54 : plus de carte, d'ancien prestataire (Stripe, PayPal, NOWPayments,
-    // BTCPay Server), d'abonnement ni de renouvellement, sur aucune page, dans aucune langue (seule
-    // mention permise : « ce n'est pas un abonnement », « no automatic renewal »).
-    for (const lang of ["fr", "en"] as const)
-      for (const comptes of [false, true])
-        for (const nom of PAGES) {
-          const t = pageTexte(infoPage(nom, lang, comptes));
-          expect(t, `${nom} ${lang}`).not.toMatch(/Stripe|PayPal|NOWPayments|BTCPay|carte bancaire|bank card|prélèvement automatique|Arrêter le renouvellement|Stop renewal|Arrêter l'abonnement|Stop subscription/iu);
-          expect(t.replace(/Ce n'est pas un abonnement|It is not a subscription|no automatic renewal/gu, ""), `${nom} ${lang}`).not.toMatch(/abonnement|subscription|renouvellement de l'offre|se renouvelle|renews/iu);
-        }
-  });
-
-  test("Conditions : aucune coordonnée ni nom d'hébergeur (ui-e2e/pages.spec.ts), aucune case à compléter", () => {
-    for (const lang of ["fr", "en"] as const)
-      for (const comptes of [false, true]) expect(texte("conditions", lang, comptes)).not.toMatch(/@|SAS|SARL|OVH|Hetzner|Scaleway|COMPLÉTER|TO BE COMPLETED/u);
-  });
-
-  test("Confidentialité : durées du paiement lues dans service.go, sauvegardes, CNIL", () => {
-    expect(service).toMatch(/gardeAttente = 7 \* jourS/u);
-    expect(service).toMatch(/gardeLitiges = 180 \* jourS/u);
-    expect(service).toMatch(/gardePass {4}= 31 \* jourS/u);
-    for (const comptes of [false, true]) {
-      expect(bloc("confidentialite", "fr", "bases", comptes)).toMatch(/Commande non payée : 7 jours ; commande payée : 180 jours après la fin de l'offre ; code du pass : 31 jours après la fin de l'offre ; pièces comptables : 10 ans\./u);
-      expect(bloc("confidentialite", "fr", "bases", comptes)).toMatch(/Copies de sécurité des comptes et des paiements[^\n]*30 jours au plus/u);
-      expect(bloc("confidentialite", "en", "bases", comptes)).toMatch(/180 days after the plan ends/u);
-      for (const lang of ["fr", "en"] as const) {
-        expect(texte("confidentialite", lang, comptes)).toMatch(/cnil\.fr/u);
-        expect(texte("confidentialite", lang, comptes)).not.toContain("@");
-      }
-    }
-  });
+describe("Mentions légales et Contact", () => {
   test("Mentions légales : éditeur EI, directeur de la publication, hébergeur OVH, bandeau retiré", () => {
     for (const lang of ["fr", "en"] as const) {
-      const t = texte("mentions", lang, true);
+      const t = texte("mentions", lang);
       expect(t).not.toMatch(/article 1-1, II|non professionnel|non-professional|ne publie pas son identité|does not publish their identity/u);
       expect(t).toContain("contact@shhgone.com");
       expect(t).toMatch(/OVH SAS/u);
@@ -442,213 +242,39 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
       expect(h).toMatch(lang === "fr" ? /^Serveur dédié en France\. Le nom de domaine/mu : /^Dedicated server in France\. The domain name/mu);
     }
   });
-});
 
-// Page Contact (25 novembre, demande du propriétaire) : l'adresse de contact n'est écrite que sur
-// Contact et sur les Mentions légales (obligation légale) ; aucune autre page ne porte d'adresse.
-describe("page Contact et adresses e-mail", () => {
   test("une adresse e-mail seulement sur Contact (bloc « mail ») et Mentions légales, jamais ailleurs", () => {
     expect(CONTACT_EMAIL).toBe("contact@shhgone.com");
-    for (const comptes of [false, true])
-      for (const lang of ["fr", "en"] as const)
-        for (const nom of PAGES) {
-          const p = infoPage(nom, lang, comptes);
-          const texte = pageTexte(p);
-          const mails = p.blocks.filter((b) => b.mail);
-          if (nom === "contact") {
-            expect(mails.map((b) => b.id), `${nom} ${lang}`).toEqual(["adresse"]);
-            expect(texte).not.toContain("@"); // l'adresse vient de CONTACT_EMAIL, rendue par InfoPage
-          } else {
-            expect(mails, `${nom} ${lang}`).toEqual([]);
-            if (nom !== "mentions") expect(texte, `${nom} ${lang}`).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.-]+|mailto/u);
-            else expect(texte.match(/[\w.+-]+@[\w.-]+/gu)?.every((m) => m === CONTACT_EMAIL)).toBe(true);
-          }
-        }
-  });
-
-  test("contenu : pour quoi écrire, ce qu'il ne faut jamais envoyer, langues ; ni adresse postale ni délai promis", () => {
-    const f = pageTexte(infoPage("contact", "fr", false));
-    for (const re of [/En français ou en anglais/u, /Signaler un abus/u, /autorités[^.]*demandes de retrait/u, /RGPD/u, /CNIL/u, /Signaler une faille/u, /Laissez-nous corriger avant de publier/u, /Le lien complet d'un partage, avec son mot de passe s'il en a un/u, /Seule exception, un signalement d'abus par écrit/u, /hébergée par OVH/u])
-      expect(f).toMatch(re);
-    const e = pageTexte(infoPage("contact", "en", false));
-    for (const re of [/In French or English/u, /Report abuse/u, /removal requests/u, /GDPR/u, /Report a security flaw/u, /Let us fix it before you publish/u, /The full link of a share, with its password if it has one/u, /The only exception is a written abuse report/u]) expect(e).toMatch(re);
-    for (const lang of ["fr", "en"] as const)
-      for (const comptes of [false, true]) {
-        const t = pageTexte(infoPage("contact", lang, comptes));
-        expect(t).not.toMatch(/\b\d{5}\b|rue |street|BP \d|cedex|\d+\s?(h|heures?|hours?|jours?|days?)\b|sous \d|within \d|délai|promptly|rapidement/iu);
+    for (const l of LANGS)
+      for (const nom of PAGES) {
+        expect(infoPage(nom, l).blocks.filter((b) => b.mail).map((b) => b.id), `${nom} ${l}`).toEqual(nom === "contact" ? ["adresse"] : []);
+        const mails = texte(nom, l).match(/[\w.+-]+@[\w-]+\.[\w.-]+/gu) ?? [];
+        if (nom === "mentions") expect(mails.every((m) => m === CONTACT_EMAIL)).toBe(true);
+        else expect(mails, `${nom} ${l}`).toEqual([]);
       }
+  });
+
+  test("Contact : pour quoi écrire, ce qu'il ne faut jamais envoyer, langues ; ni adresse postale ni délai promis", () => {
+    for (const re of [/En français ou en anglais/u, /Signaler un abus/u, /demandes de retrait/u, /RGPD/u, /CNIL/u, /Signaler une faille/u, /Laissez-nous corriger avant de publier/u, /Un mot de passe ou votre clé de récupération/u, /hébergée par OVH/u]) expect(texte("contact", "fr")).toMatch(re);
+    for (const re of [/In French or English/u, /Report abuse/u, /removal requests/u, /GDPR/u, /Report a security flaw/u, /Let us fix it before you publish/u, /A password or your account recovery key/u]) expect(texte("contact", "en")).toMatch(re);
+    for (const l of LANGS) expect(texte("contact", l)).not.toMatch(/\b\d{5}\b|rue |street|BP \d|cedex|\d+\s?(h|heures?|hours?|jours?|days?)\b|délai|promptly|rapidement/iu);
     expect(infoPage("contact", "fr").blocks.find((b) => b.id === "pourquoi")?.link?.path).toBe("/report");
-    // Avec le compte : la clé de récupération ne s'envoie jamais non plus.
-    expect(pageTexte(infoPage("contact", "fr", true))).toMatch(/jamais un mot de passe ni votre clé de récupération/u);
-    expect(pageTexte(infoPage("contact", "fr", false))).not.toMatch(/clé de récupération/u);
-    // Plus rien à arrêter après la perte du compte (D42-44 : paiement unique, jamais reconduit).
-    for (const lang of ["fr", "en"] as const) for (const comptes of [false, true]) expect(pageTexte(infoPage("contact", lang, comptes))).not.toMatch(/abonnement|subscription|reçu de paiement|payment receipt/iu);
+    for (const nom of ["mentions", "confidentialite", "signaler"] as const) expect(infoPage(nom, "fr").blocks.some((b) => b.link?.path === "/contact"), nom).toBe(true);
   });
 
-  test("les autres pages renvoient vers la page Contact, plus vers « le contact des mentions légales »", () => {
-    for (const comptes of [false, true])
-      for (const lang of ["fr", "en"] as const) for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes))).not.toMatch(/contact des mentions légales|contact in the legal notice|adresse est dans les mentions|address is in the legal notice/u);
-    for (const [k, v] of Object.entries({ ...fr, ...en })) expect(v, k).not.toMatch(/contact des mentions légales|contact in the legal notice/u);
-    expect(infoPage("mentions", "fr").blocks.some((b) => b.link?.path === "/contact")).toBe(true);
-    expect(infoPage("confidentialite", "en", true).blocks.some((b) => b.link?.path === "/contact")).toBe(true);
-  });
-});
-
-// Revue juridique du 1er décembre 2026 : information du RGPD (art. 13), salons gardés sur disque,
-// stockage sur l'appareil sans consentement (loi Informatique et Libertés, art. 82), signalement
-// depuis un salon, objet élargi aux salons. Durées lues dans le code.
-describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signaler", () => {
-  const bloc = (name: InfoName, lang: "fr" | "en", id: string, comptes: boolean) => {
-    const b = infoPage(name, lang, comptes).blocks.find((x) => x.id === id);
-    return b ? [b.h, ...(b.p ?? []), ...(b.list ?? [])].join("\n") : "";
-  };
-  const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(`../../../../${chemin}`, import.meta.url)), "utf8");
-
-  test("durées et règles citées : lues dans le code serveur", () => {
-    // Bannissement (D42-60, D42-167) : aucune échéance, compte bloqué 7 jours puis effacé, levée à la main.
-    expect(lire("server/internal/compte/bannir.go")).not.toMatch(/jusqu_jour|dureesBan/u);
-    expect(lire("server/internal/compte/bannir.go")).toMatch(/const BlocageJours = 7\n/u);
-    expect(lire("server/internal/compte/effacement.go")).toMatch(/DELETE FROM comptes WHERE h=\?/u);
-    // Copies de sécurité : un compte supprimé n'en revient jamais (D42-114) : noté pour la restauration.
-    expect(lire("server/internal/compte/effacement.go")).toMatch(/func \(s \*Service\) noter/u);
-    expect(lire("server/internal/compte/bannir.go")).toMatch(/func \(s \*Service\) LeverBan/u);
-    expect(lire("server/internal/compte/effacement.go")).toMatch(/const moisInactif = 14\n/u);
-    expect(lire("server/internal/salon/essais.go")).toMatch(/BlocageEssais\s+= 24 \* time\.Hour/u);
-    // Salons : un message n'est jamais gardé plus de 24 h, lu ou non ; durée d'un salon 24 h en
-    // gratuit, 7 jours au plus (Pro), décision du propriétaire du 6 décembre.
-    expect(lire("server/internal/salon/effacement.go")).toMatch(/const VieMessageMax = 24 \* time\.Hour/u);
-    expect(lire("server/internal/salon/effacement.go")).toMatch(/DureeSalonGratuitHeures = 24\b/u);
-    expect(lire("server/internal/salon/effacement.go")).toMatch(/DureeSalonMaxHeures\s+= 7 \* 24\b/u);
-    // Salons jamais sauvegardés.
-    expect(lire("deploy/sauvegarder.sh")).toMatch(/Rien d'autre n'est sauvegardé : ni shares\.db, ni messagerie\.db, ni stats\.db, ni partages, ni/u);
-  });
-
-  test("Confidentialité : RGPD art. 13 (données, finalités et bases, durées, destinataires, transferts, droits, CNIL), avec et sans compte", () => {
-    for (const comptes of [false, true]) {
-      const ids = infoPage("confidentialite", "fr", comptes).blocks.map((b) => b.id);
-      expect(ids).toEqual(expect.arrayContaining(["donnees", "responsable", "bases", "destinataires", "transferts", "droits"]));
-      expect(infoPage("confidentialite", "en", comptes).blocks.map((b) => b.id)).toEqual(ids);
-      expect(bloc("confidentialite", "fr", "responsable", comptes)).toMatch(/L'éditeur de Shhgone, entrepreneur individuel \(voir les mentions légales\)\. Pas de délégué à la protection des données/u);
-      expect(infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "responsable")?.link?.path).toBe("/legal");
-      const bases = bloc("confidentialite", "fr", "bases", comptes);
-      for (const re of [
-        /Partages, discussions et appels : l'exécution du service \(article 6\.1\.b\)/u,
-        /un message de discussion, 24 heures au plus/u,
-        /Protection contre les abus : notre intérêt légitime \(article 6\.1\.f\) ; en mémoire seulement, 48 heures au plus\./u,
-        /services numériques, article 16 ; RGPD, article 6\.1\.c/u,
-        /Offres payantes : l'exécution de la vente \(article 6\.1\.b\) et nos obligations comptables \(article 6\.1\.c\)/u,
-        /Messages que vous nous écrivez[^\n]*le temps de la demande/u,
-      ])
-        expect(bases).toMatch(re);
-      const dest = bloc("confidentialite", "fr", "destinataires", comptes);
-      for (const re of [/notre hébergeur, en France/u, /copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire/u, /le prestataire de paiement, pour les offres payantes/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
-      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Aucun\./u);
-      const droits = bloc("confidentialite", "fr", "droits", comptes);
-      for (const re of [/^Sans compte, et hors d'un achat ou d'un message que vous nous écrivez, nous ne gardons rien/mu, /accès[^\n]*rectification[^\n]*effacement[^\n]*limitation[^\n]*portabilité[^\n]*vous opposer[^\n]*après votre décès/u, /sous un mois/u, /3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07/u]) expect(droits).toMatch(re);
-      expect(bloc("confidentialite", "en", "droits", comptes)).toMatch(/within one month/u);
-      for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, comptes)).not.toMatch(/^(Nous ne gardons rien|Sans compte, nous ne gardons rien|We keep nothing|Without an account, we keep nothing)/mu);
-    }
-    const b = bloc("confidentialite", "fr", "bases", true);
-    expect(b).toMatch(/Compte : l'exécution du service \(article 6\.1\.b\)\. Jusqu'à sa suppression, ou effacé entre 13 et 14 mois après la dernière connexion/u);
-    expect(b).toMatch(/Bannissements :[^\n]*\(article 6\.1\.f\)\. Gardés tant que le bannissement n'est pas levé\./u);
-    expect(bloc("confidentialite", "en", "bases", true)).toMatch(/Kept as long as the ban is not lifted\./u);
-    for (const lang of ["fr", "en"] as const)
-      for (const nom of ["confidentialite", "conditions"] as const)
-        expect(texte(nom, lang, true)).not.toMatch(/30 jours, 1 an|3 ans \(par défaut\)|jusqu'à 5 ans|30 days, 1 year|3 years \(by default\)|up to 5 years/u);
-    expect(bloc("conditions", "fr", "compte", true)).toMatch(/peut être banni ; c'est toujours une personne qui le décide\. Ses discussions sont fermées et effacées, et le compte est bloqué tout de suite\. Il est effacé après 7 jours, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est alors perdue, sans remboursement/u);
-    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Pour contester un bannissement, écrivez-nous \(page Contact\) avec son numéro[^\n]*Levé dans les 7 jours, le compte est rendu/u);
-    expect(bloc("conditions", "en", "compte", true)).toMatch(/can be banned; a person always makes that decision\. Its chats are closed and erased, and the account is blocked at once\. It is erased after 7 days, and the paid plan \(Plus or Pro\) tied to that account is then lost, with no refund/u);
-    expect(bloc("conditions", "en", "compte", true)).toMatch(/To appeal a ban, write to us \(Contact page\) with its number[^\n]*lifted within the 7 days, the account is given back/u);
-    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Supprimer votre compte arrête aussi l'offre payante \(Plus ou Pro\) rattachée au compte : elle est perdue, sans remboursement/u);
-    expect(bloc("conditions", "fr", "vente", true)).toMatch(/Compte supprimé ou banni : [^\n]*l'offre est perdue, sans remboursement/u);
-    expect(bloc("conditions", "fr", "vente", false)).not.toMatch(/banni/u);
-    for (const lang of ["fr", "en"] as const) expect(texte("conditions", lang, true)).not.toMatch(/bannissement est définitif|ban is permanent/iu);
-    // D42-61, D42-65 : offre rattachée au compte dès la commande ; ce que le serveur peut en déduire est dit.
-    expect(texte("confidentialite", "fr", true)).toMatch(/Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand/u);
-    expect(texte("confidentialite", "en", true)).toMatch(/A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when/u);
-    for (const c of [true, false]) {
-      expect(texte("conditions", "fr", c)).not.toMatch(/ne vit que sur cet appareil/u);
-      expect(texte("conditions", "fr", c)).toMatch(/Une offre s'achète avec un compte/u);
-      expect(texte("conditions", "en", c)).toMatch(/A plan is bought with an account/u);
-    }
-    expect(texte("confidentialite", "fr", true)).not.toMatch(/Rester connecté/u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/vous restez connecté jusqu'à « Se déconnecter »/u);
-    expect(bloc("confidentialite", "fr", "droits", true)).toMatch(/Avec un compte : la page Compte montre ce que nous gardons/u);
-  });
-  test("Confidentialité : salons (chiffrés de bout en bout, message 24 h au plus) ; stockage sur l'appareil sans consentement", () => {
-    for (const comptes of [false, true]) {
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Discussions : les messages et fichiers chiffrés de bout en bout, illisibles pour nous/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/Chats: the end-to-end encrypted messages and files, unreadable to us/u);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*stockage du navigateur[^\n]*sert seulement au service[^\n]*article 82/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*browser storage[^\n]*only serves the service[^\n]*article 82/u);
-    }
-  });
-  test("Conditions de vente (campagne d'essais du 6 décembre) : limite du jour (n° 3), pass rattaché pour toujours (n° 14), compte perdu (n° 34)", () => {
-    for (const comptes of [false, true]) {
-      expect(texte("conditions", "fr", comptes)).toContain("Limite du jour : au plus 15\u00a0Go (Plus) ou 30\u00a0Go (Pro) par jour, pris sur les Go du mois ; de nouveau à minuit (heure de Paris).");
-      expect(texte("conditions", "en", comptes)).toContain("Daily limit: at most 15\u00a0GB (Plus) or 30\u00a0GB (Pro) per day");
-      expect(texte("conditions", "fr", comptes)).toContain("elle ne peut pas passer à un autre compte");
-      expect(texte("conditions", "fr", comptes)).toContain("Sans passkey ni clé de récupération, le compte et son offre sont perdus");
-      expect(texte("conditions", "en", comptes)).toContain("Without a passkey or recovery key, the account and its plan are lost");
-    }
-  });
-
-  test("Conditions : date, objet élargi aux salons ; aucune plateforme RLL", () => {
-    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 23 décembre 2026\.$/u);
-    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 23 December 2026\.$/u);
-    // OFFRES-20 (campagne d'essais du 6 décembre) : les chiffres des conditions de vente (PAID)
-    // sont liés à leur date. Si ce test casse, PAID a changé : changez CONDITIONS_MAJ (content.ts)
-    // à la date du changement, puis recopiez ici les nouveaux chiffres et la nouvelle date.
-    expect({ date: CONDITIONS_MAJ.fr, paid: JSON.stringify(PAID) }).toEqual({
-      date: "23 décembre 2026",
-      paid: JSON.stringify({
-        plus: { bytes: 10 * 1024 ** 3, ttlDays: [2, 3], goMois: 150, month: 10, year: 100 },
-        pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 250 },
-      }),
-    });
-    expect(texte("conditions", "fr", false)).toMatch(/échanger dans des discussions temporaires \(texte, voix, vidéo\), chiffrées/u);
-    expect(texte("conditions", "en", false)).toMatch(/talk in temporary chats \(text, voice, video\)/u);
-    // D42-77 : suppression par l'éditeur d'un contenu signalé non conforme, visiteur informé (le
-    // message exact du site), empreinte et date gardées 30 jours (conditions et confidentialité).
-    for (const comptes of [false, true]) {
-      expect(texte("conditions", "fr", comptes)).toContain(`la personne qui ouvre ensuite son lien en est informée : « ${fr["moderated.hint"]} »`);
-      expect(texte("conditions", "en", comptes)).toContain(`whoever opens its link afterwards is told: “${en["moderated.hint"]}”`);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin[^\n]*31 jours au plus/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end[^\n]*31 days at most/u);
-    }
-    // Aucune mention de la plateforme européenne de règlement en ligne des litiges (supprimée).
-    for (const lang of ["fr", "en"] as const)
-      for (const comptes of [false, true]) for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes))).not.toMatch(/\bRLL\b|\bODR\b|ec\.europa\.eu\/consumers\/odr|règlement en ligne des litiges|online dispute resolution/iu);
-  });
-
-  test("Signaler un abus : depuis un salon (« Signaler cette discussion », puis « Quitter et signaler ») ; avec le compte, bannir le créateur", () => {
-    expect(fr["report.room.confirm"]).toBe("Quitter et signaler");
-    expect(fr["salon.report.open"]).toBe("Signaler cette discussion");
-    const f = bloc("signaler", "fr", "salon", false);
-    expect(f).toMatch(/choisissez « Signaler cette discussion », dites ce qui se passe, puis « Quitter et signaler » : vous quittez la discussion, et nous comptons ce signalement pour cette discussion, sans rien qui vous identifie/u);
-    // « tout de suite » : alerte dès qu'un salon est signalé (signalements, 5 décembre, campagne d'essais).
-    expect(f).toMatch(/lien d'invitation de la discussion : nous pouvons fermer la discussion tout de suite\.$/u);
-    expect(bloc("signaler", "fr", "salon", true)).toMatch(/nous pouvons fermer la discussion et bannir le compte qui l'a créée\./u);
-    expect(bloc("signaler", "en", "salon", false)).toMatch(/choose “Report this chat”, say what is happening, then “Leave and report”/u);
-    expect(bloc("signaler", "en", "salon", true)).toMatch(/ban the account that created it/u);
+  test("Signaler un abus : par écrit, lu par une personne, autorités et urgences", () => {
+    for (const re of [/capture d'un contenu d'abus sexuel sur mineur/u, /une personne examine votre signalement/u, /PHAROS/u, /17 ou le 112/u]) expect(texte("signaler", "fr")).toMatch(re);
+    expect(texte("signaler", "en")).toMatch(/a person reviews your report/u);
   });
 });
 
 // Emplacements à compléter : retirés de toutes les pages et de tout texte affiché (décision du
-// propriétaire, 2 décembre 2026) ; les phrases se passent de l'information manquante. Note de vente
-// aussi depuis le 3 décembre (D42-98). deploy/commun.sh refuse toujours la vente réelle s'il en revient un.
-describe("emplacements à compléter : aucun dans les pages, les textes affichés ni la note de vente", () => {
+// propriétaire, 2 décembre 2026) ; les phrases se passent de l'information manquante.
+describe("emplacements à compléter : aucun dans les pages ni les textes affichés", () => {
   // Toute forme entre crochets, quelle que soit la casse : « [À COMPLÉTER », « [a completer »,
   // « [TO BE COMPLETED », « [to be appointed », « [à désigner », « [à vérifier », « [to be checked »…
   const EMPLACEMENT = /\[\s*(?:[àa]\s+(?:compl[ée]ter|d[ée]signer|v[ée]rifier|remplir|pr[ée]ciser|confirmer)|to\s+be\s+(?:completed|appointed|checked|confirmed|filled|defined)|todo|tbd)(?![\p{L}])[^\]]*\]/giu;
-  const textesAffiches = () => {
-    const out: string[] = [];
-    for (const comptes of [false, true]) for (const lang of ["fr", "en"] as const) for (const nom of PAGES) out.push(pageTexte(infoPage(nom, lang, comptes)));
-    out.push(...Object.values(fr), ...Object.values(en));
-    return out;
-  };
   const dans = (textes: string[]) => [...new Set(textes.flatMap((t) => [...t.matchAll(EMPLACEMENT)].map((m) => m[0])))].sort();
-  const note = () => JSON.stringify(lignes({ id: "x", offre: "plus", jours: 30, moyen: "carte", cree: 0, fin: "1970-01-31", maintenant: 0 }));
 
   test("le motif reconnaît les formes connues (garde-fou du test)", () => {
     for (const f of ["[À COMPLÉTER : nom]", "[à compléter]", "[A COMPLETER: x]", "[TO BE COMPLETED: SIREN number]", "[to be appointed, in the EU]", "[À DÉSIGNER]", "[à désigner, dans l'UE]", "[à vérifier : pays]", "[to be checked: country]"])
@@ -656,11 +282,7 @@ describe("emplacements à compléter : aucun dans les pages, les textes affiché
     expect(dans(["[voir plus haut]", "a [b] c", "[à vérifiera]"])).toEqual([]);
   });
 
-  test("aucun emplacement dans les pages (FR, EN, avec et sans compte) ni dans les textes de l'interface", () => {
-    expect(dans(textesAffiches())).toEqual([]);
-  });
-
-  test("aucun emplacement dans la note de vente (D42-98)", () => {
-    expect(dans([note()])).toEqual([]);
+  test("aucun emplacement dans les pages ni dans les textes de l'interface", () => {
+    expect(dans(partout().map(([, t]) => t))).toEqual([]);
   });
 });

@@ -66,16 +66,15 @@ describe("connexion par passkey", () => {
     expect(texte()).not.toMatch(/Rester connecté|vous déconnecte/);
     expect(C.preparerConnexion).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("J'ai ma clé de récupération");
-    expect(texte()).toContain("Créer un compte");
+    expect(texte()).not.toContain("Créer un compte"); // seulement dans l'app
     expect(texte()).not.toMatch(/Mot de passe|Adresse e-mail/);
     await presser("Se connecter avec une passkey");
     expect(C.seConnecter).toHaveBeenCalledWith("defaut", expect.any(Function));
     expect(texte()).toContain("Connexion réussie"); // carte de réussite (4 décembre)
   });
 
-  it("connexion réussie (4 décembre) : coche, puis retour à la page d'avant en 1,5 s ; déjà connecté : redirection directe", async () => {
+  it("connexion réussie (4 décembre) : coche, puis « Mon compte » en 1,5 s ; déjà connecté : redirection directe", async () => {
     const { navigate } = await import("../../app/router.svelte");
-    navigate("/shares");
     navigate("/account/sign-in");
     await monter(Connexion);
     expect(texte()).not.toContain("Continuer");
@@ -84,13 +83,13 @@ describe("connexion par passkey", () => {
     expect(document.querySelector("[data-scene]")).toBeNull(); // plus le panneau « Un compte sans e-mail… »
     expect(location.pathname).toBe("/account/sign-in");
     await new Promise((r) => setTimeout(r, 1600));
-    expect(location.pathname).toBe("/shares");
+    expect(location.pathname).toBe("/account");
     demonter();
     // Déjà connecté en ouvrant la page : aucune carte, redirection tout de suite.
     navigate("/account/sign-in");
     await monter(Connexion);
     await attendre();
-    expect(location.pathname).toBe("/shares");
+    expect(location.pathname).toBe("/account");
     expect(document.querySelector("[data-coche]")).toBeNull();
   });
 
@@ -160,16 +159,16 @@ describe("connexion par passkey", () => {
     };
     const fr = "Se connecter avec une passkey";
     expect(await lire({ efface: "2031-01-03" }, fr)).toContain(
-      "Ce compte a été banni pour non-respect des conditions d'utilisation (motif : Arnaque). Il est bloqué, puis sera effacé le 3 janvier 2031 avec l'offre payante qui y est attachée. Pour contester avant, écrivez à contact@shhgone.com avec le numéro B-7KQ2-M9XA-00001 : une personne vous répondra.",
+      "Ce compte a été banni pour non-respect des conditions d'utilisation (motif : Arnaque). Il est bloqué, puis sera effacé le 3 janvier 2031. Pour contester avant, écrivez à contact@shhgone.com avec le numéro B-7KQ2-M9XA-00001 : une personne vous répondra.",
     );
     expect(await lire({}, fr)).toContain(
-      "Ce compte a été banni pour non-respect des conditions d'utilisation (motif : Arnaque), puis effacé avec l'offre payante qui y était attachée. Pour contester, écrivez à contact@shhgone.com avec le numéro B-7KQ2-M9XA-00001 : une personne vous répondra.",
+      "Ce compte a été banni pour non-respect des conditions d'utilisation (motif : Arnaque), puis effacé. Pour contester, écrivez à contact@shhgone.com avec le numéro B-7KQ2-M9XA-00001 : une personne vous répondra.",
     );
     setLang("en");
     expect(await lire({ efface: "2031-01-03" }, "Sign in with a passkey")).toContain(
-      "This account has been banned for breaching the terms of use (reason: Scam). It is blocked, and will be erased on January 3, 2031 along with the paid plan attached to it. To appeal before then, write to contact@shhgone.com with the number B-7KQ2-M9XA-00001: a person will reply.",
+      "This account has been banned for breaching the terms of use (reason: Scam). It is blocked, and will be erased on January 3, 2031. To appeal before then, write to contact@shhgone.com with the number B-7KQ2-M9XA-00001: a person will reply.",
     );
-    expect(await lire({}, "Sign in with a passkey")).toContain("(reason: Scam), then erased along with the paid plan attached to it. To appeal, write to contact@shhgone.com");
+    expect(await lire({}, "Sign in with a passkey")).toContain("(reason: Scam), then erased. To appeal, write to contact@shhgone.com");
   });
 
   it("données pas ouvertes ici : la raison est dite, la clé est demandée une fois ; erreurs sur le champ ; annuler ferme la session", async () => {
@@ -222,7 +221,6 @@ describe("connexion par passkey", () => {
 
   it.each(["ouvert", "cle_requise", "attente"])("page quittée avant la réponse (%s) : la personne reste où elle est, rien n'est gardé", async (r) => {
     const { navigate } = await import("../../app/router.svelte");
-    navigate("/shares");
     navigate("/account/sign-in");
     let repondre = (_: string) => undefined as void;
     C.seConnecter.mockReturnValue(new Promise((ok) => (repondre = ok)));

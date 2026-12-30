@@ -38,7 +38,7 @@
 //   fermeture par le navigateur (le serveur ne ping qu'au niveau WebSocket, invisible ici).
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../../src/account/api";
-import { lireRelais, type Relais } from "../../src/appel/relais";
+import { lireRelais, type Relais } from "./relais";
 import { egal, hex } from "../../src/engine/pure";
 import { sortir, type Envoi, type Etat, type Refus } from "./etat";
 

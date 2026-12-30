@@ -42,11 +42,8 @@
     el?: HTMLInputElement | undefined;
     relance?: number;
     autocomplete?: "nickname" | "username";
-    /** Ligne « Vu par les membres de vos salons. 3 changements sur 12 mois au plus. » : dans les
-     *  paramètres seulement ; à l'inscription elle n'est pas montrée (demande du propriétaire, 1er décembre). */
-    info?: boolean;
   };
-  let { value = $bindable(""), verifier, error, onstatut, onsaisie, el = $bindable(), relance = 0, autocomplete = "nickname", info = true }: Props = $props();
+  let { value = $bindable(""), verifier, error, onstatut, onsaisie, el = $bindable(), relance = 0, autocomplete = "nickname" }: Props = $props();
   const uid = $props.id();
 
   // Refus venus de la vérification (serveur, moteur), dits sous le champ ; la bulle du carré
@@ -185,12 +182,10 @@
     <!-- Plus de ligne « Disponible » (retour du propriétaire, 1er décembre) : la coche du carré, dans
          le champ, le dit déjà ; un pseudo pris est dit en phrase sous le champ, et la région polie
          ci-dessus le dit aux lecteurs d'écran. -->
-    {#if info}
-      <li class="info" data-regle="info">
-        <span class="ic" aria-hidden="true"><Info size={14} strokeWidth={2} /></span>
-        <span>{t("account.pseudo.rule.info")}</span>
-      </li>
-    {/if}
+    <li class="info" data-regle="info">
+      <span class="ic" aria-hidden="true"><Info size={14} strokeWidth={2} /></span>
+      <span>{t("account.pseudo.rule.info")}</span>
+    </li>
   </ul>
   <!-- Sous la liste, place gardée (audit visuel M1) : ni la liste ni le bouton ne bougent quand
        une erreur ou la proposition sans accent paraît. Région polie toujours présente. -->

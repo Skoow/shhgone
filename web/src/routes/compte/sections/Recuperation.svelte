@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Clé de récupération (conception du compte par passkey §3.4, §3.5, Q10 ; monté seulement avec
-  // __COMPTES__) : ce qu'elle permet, et « Créer une nouvelle clé » : nouvelle clé tirée sur
+  // Clé de récupération (conception du compte par passkey §3.4, §3.5, Q10) : ce qu'elle permet, et « Créer une nouvelle clé » : nouvelle clé tirée sur
   // l'appareil, montrée une fois, un groupe retapé, puis seuls v_r et l'enveloppe partent ; l'ancienne
   // clé ne sert plus. Session récente exigée : passkey demandée avant de montrer la clé, et de
   // nouveau à la fin seulement si la session ne l'est plus. Partir avant la fin demande confirmation.

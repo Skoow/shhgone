@@ -54,12 +54,6 @@ const PAIRS: [string, string, number, number][] = [
   ["--warn", "--surface-2", 10.34, 4.5],
   ["--accent-text", "--accent-tint", 9.54, 4.5],
   ["--info", "--surface-2", 7.98, 4.5],
-  ["--plus", "--surface-2", 8.14, 4.5],
-  ["--plus", "--bg", 9.39, 4.5],
-  ["--pro", "--surface-2", 4.8, 4.5],
-  ["--pro", "--bg", 5.54, 4.5],
-  ["--pro-line", "--surface-2", 3.45, 3],
-  ["--pro-line", "--bg", 3.98, 3],
   ["--line-strong", "--surface-2", 3.5, 3],
 ];
 
@@ -106,34 +100,6 @@ const teinte = (h: string) => {
   return (x * 60 + 360) % 360;
 };
 
-describe("icônes de format en couleur", () => {
-  const FMT = ["pdf", "doc", "sheet", "slides", "archive", "image", "video", "audio", "other"].map((f) => `--fmt-${f}`);
-  const gap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
-  it("libellé --on-fmt ≥ 4,5:1 sur chaque pastille", () => {
-    for (const k of FMT) expect(contrast(hex("--on-fmt"), hex(k)), k).toBeGreaterThanOrEqual(4.5);
-  });
-  it("teintes distinctes entre elles, du vert « vérifié » et des bleus Plus et Pro", () => {
-    const hs = FMT.filter((k) => k !== "--fmt-other").map((k) => [k, teinte(hex(k))] as const);
-    for (const [k, h] of hs) {
-      for (const o of ["--accent", "--plus", "--pro"]) expect(gap(h, teinte(hex(o))), `${k} / ${o}`).toBeGreaterThanOrEqual(12);
-    }
-    for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) expect(gap(hs[i]![1], hs[j]![1]), `${hs[i]![0]} / ${hs[j]![0]}`).toBeGreaterThanOrEqual(12);
-  });
-});
-
-describe("deux bleus Plus (ciel) et Pro (profond), retours BLUE", () => {
-  it("bleus (ni vert ni violet) : teinte entre 185° et 235°", () => {
-    for (const k of ["--plus", "--pro", "--pro-line"]) {
-      expect(teinte(hex(k)), k).toBeGreaterThanOrEqual(185);
-      expect(teinte(hex(k)), k).toBeLessThanOrEqual(235);
-    }
-  });
-  it("Plus et Pro distincts : ≥ 20° de teinte, Plus nettement plus clair", () => {
-    expect(teinte(hex("--pro")) - teinte(hex("--plus"))).toBeGreaterThanOrEqual(20);
-    expect(contrast(hex("--plus"), hex("--pro"))).toBeGreaterThanOrEqual(1.6);
-  });
-});
-
 describe("autres jetons (UI §4.2, §5, §7.2)", () => {
   it("jeu exact de jetons", () => {
     const names = [...T.keys()].sort();
@@ -143,12 +109,9 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--text", "--text-2", "--text-3", "--text-disabled", "--accent", "--accent-hover",
       "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn",
       "--warn-tint", "--info", "--selection", "--scrim",
-      // Formules payantes
-      "--plus", "--pro", "--pro-line",
-      // refonte de l'accueil : boutons pleins
       // §20.3 matière et aurore
-      "--bg-deep", "--hair", "--hair-2", "--vessel", "--edge-hi", "--seal-light",
-      "--ink", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
+      "--bg-deep", "--hair", "--hair-2", "--edge-hi", "--seal-light",
+      "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
       // §4.1 familles
       "--font-sans", "--font-display", "--font-mono",
       // §4.2
@@ -158,16 +121,13 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--fs-h3", "--lh-h3", "--fw-h3", "--wd-h3",
       "--fs-body", "--lh-body", "--fw-body", "--wd-body",
       "--fs-small", "--lh-small", "--fs-note", "--lh-note",
-      "--fs-micro", "--lh-micro",
-      "--fs-mono",
-      "--fs-figure", "--lh-figure", "--fw-figure", "--wd-figure", "--ls-figure",
-      "--fs-ready", "--wd-ready", "--ls-ready", "--fs-screen", "--wd-screen",
+      "--fs-micro",
       // §5
       "--sp-1", "--sp-2", "--sp-3", "--sp-4", "--sp-5", "--sp-6", "--sp-7", "--sp-8",
       "--haut-carte", // même hauteur des cartes et fenêtres (8 décembre)
       "--logo-point-bord", // liseré des points du logo en clair (8 décembre)
       "--r-sm", "--r-md", "--r-lg", "--r-xl", "--r-2xl", "--r-pill",
-      "--e-2", "--e-3", "--edge", "--e-vessel",
+      "--e-3", "--edge",
       // §7.2
       "--dur-instant", "--dur-fast", "--dur-base", "--dur-slow",
       "--ease-out", "--ease-in", "--ease-in-out",
@@ -176,8 +136,6 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--dur-ambient-2", "--dur-ambient-3", "--ease-view",
       // accueil v3
       "--ease-settle",
-      // icônes de format (UI6)
-      "--fmt-pdf", "--fmt-doc", "--fmt-sheet", "--fmt-slides", "--fmt-archive", "--fmt-image", "--fmt-video", "--fmt-audio", "--fmt-other", "--on-fmt",
       // thème clair (UI §3.4) : valeurs écrites jusque-là dans les composants, devenues jetons
       ...THEME_TOKENS,
     ].sort();
@@ -193,12 +151,8 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
     expect(T.get("--fs-micro")).toBe("0.75rem");
     expect(T.get("--fs-note")).toBe("0.8125rem"); // .info-note, point O
     expect(T.get("--lh-note")).toBe("1.45");
-    expect(T.get("--fs-mono")).toBe("1.0625rem");
-    expect(T.get("--fs-figure")).toBe("clamp(3.5rem, 2rem + 6vw, 5.5rem)");
     expect(T.get("--wd-display")).toBe("116%");
     expect(T.get("--fw-body")).toBe("430");
-    expect(T.get("--fs-ready")).toBe("clamp(2rem, 1.4rem + 2.4vw, 3rem)");
-    expect(T.get("--fs-screen")).toBe("clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem)");
   });
 
   it("espacements, rayons, mouvement (§5, §7.2)", () => {
@@ -217,9 +171,6 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
     expect(T.get("--ease-out")).toBe("cubic-bezier(0.16, 1, 0.3, 1)");
     expect(T.get("--ease-in")).toBe("cubic-bezier(0.7, 0, 0.84, 0)");
     expect(T.get("--ease-in-out")).toBe("cubic-bezier(0.65, 0, 0.35, 1)");
-    expect(T.get("--e-2")).toBe(
-      "0 8px 24px -8px rgb(0 0 0 / 0.60), 0 2px 6px rgb(0 0 0 / 0.35)",
-    );
     expect(T.get("--e-3")).toBe("0 24px 64px -16px rgb(0 0 0 / 0.70)");
     expect(T.get("--edge")).toBe("inset 0 1px 0 rgb(255 255 255 / 0.05)");
   });
@@ -231,15 +182,12 @@ describe("direction artistique v2 (UI §20.3)", () => {
       "--bg-deep": "#07080C",
       "--hair": "rgb(233 236 242 / 0.08)",
       "--hair-2": "rgb(233 236 242 / 0.13)",
-      "--vessel": "rgb(17 20 27 / 0.62)",
       "--edge-hi": "inset 0 1px 0 rgb(255 255 255 / 0.06)",
       "--seal-light": "#C9FBE8",
-      "--ink": "#0B0D12",
       "--aur-mint-o": "0.18",
       "--aur-tide-o": "0.34",
       "--aur-ink-o": "0.32",
       "--r-2xl": "32px",
-      "--e-vessel": "0 40px 80px -32px rgb(0 0 0 / 0.75), 0 12px 24px -12px rgb(0 0 0 / 0.5)",
       "--dur-press": "90ms",
       "--dur-view": "420ms",
       "--dur-ambient": "46s",
@@ -274,25 +222,15 @@ describe("direction artistique v2 (UI §20.3)", () => {
       10,
     );
   });
+});
 
-  it("K6 : aucune règle qui utilise --vessel n'a de backdrop-filter (src/**/*.css, *.svelte)", () => {
-    const srcDir = dirname(here);
-    const walk = (d: string): string[] =>
-      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? walk(join(d, e.name)) : /\.(css|svelte)$/.test(e.name) ? [join(d, e.name)] : [],
-      );
-    let rules = 0;
-    for (const f of walk(srcDir)) {
-      const text = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-      // Corps de règle le plus intérieur : ce qui est entre une « { » et la « } » suivante.
-      for (const m of text.matchAll(/\{([^{}]*)\}/g)) {
-        if (!/var\(--vessel\)/.test(m[1]!)) continue;
-        rules++;
-        expect(m[1], f).not.toMatch(/backdrop-filter/);
-      }
-    }
-    expect(rules).toBeGreaterThan(0);
-  });
+it("aucun jeton inutile : chacun est lu quelque part", () => {
+  const srcDir = dirname(here);
+  const texte = (readdirSync(srcDir, { recursive: true }) as string[])
+    .filter((f) => /\.(css|svelte|ts)$/.test(f) && !f.endsWith(".test.ts"))
+    .map((f) => readFileSync(join(srcDir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""))
+    .join("\n");
+  expect([...T.keys()].filter((k) => !new RegExp(`(?:var\\(\\s*|["'\`])${k}(?![\\w-])`).test(texte))).toEqual([]);
 });
 
 it("toute variable CSS lue sans valeur de repli est définie quelque part", () => {
@@ -323,8 +261,8 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
     // Toute couleur de texte, de fond, de trait ou de voile du thème sombre a sa valeur claire.
     const doivent = ["--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong", "--text", "--text-2", "--text-3", "--text-disabled",
       "--accent", "--accent-hover", "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
-      "--plus", "--pro", "--pro-line", "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2", "--vessel",
-      "--edge-hi", "--seal-light", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-2", "--e-3", "--edge", "--e-vessel", ...THEME_TOKENS];
+      "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2",
+      "--edge-hi", "--seal-light", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-3", "--edge", ...THEME_TOKENS];
     for (const k of doivent) expect(LIGHT.has(k), k).toBe(true);
   });
   it("le choix explicite l'emporte : [data-theme] posé sur <html> seulement par app/theme.svelte.ts", () => {
@@ -416,8 +354,8 @@ describe("polices hébergées (UI §4.1)", () => {
     expect(T.get("--font-display")).toBe('"Mona Sans", "Mona Sans repli large", system-ui, sans-serif');
   });
   // Mesuré : le préchargement de la police retardait le premier affichage (index.html).
-  it("index.html, page.html, s.html : aucun préchargement (la police vient par sa feuille de style)", () => {
-    for (const f of ["index.html", "page.html", "s.html"]) {
+  it("index.html, page.html, accueil.html : aucun préchargement (la police vient par sa feuille de style)", () => {
+    for (const f of ["index.html", "page.html", "accueil.html"]) {
       const html = readFileSync(join(webDir, f), "utf8");
       expect([...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)], f).toEqual([]);
     }
@@ -459,32 +397,10 @@ describe("grain (UI §7.4)", () => {
 
 describe("Icon.ts (UI §6, jeu maison UI8)", () => {
   const ICONS = [
-    "paperclip", "camera", "mic", "square", "type", "x", "pencil", "grip-vertical", "arrow-up",
-    "arrow-down", "lock", "lock-open", "shield-check", "shield-alert", "triangle-alert", "copy",
-    "check", "share-2", "qr-code", "refresh-cw", "switch-camera", "eye", "eye-off", "clock", "timer", "pause", "play",
-    "download", "file", "file-text", "image", "music", "film", "trash-2", "flag", "chevron-left",
-    "wifi-off", "circle-help", "minus", "plus", "info", "link-2", "key-round",
-    "server", "user-x", "chevron-down", "arrow-right",
-    "ellipsis", "sliders-horizontal", "file-archive", "upload", "compass", "server-crash",
-    "hourglass", "wrench", "monitor-x", "send", "broom", "volume",
-    // Conception compte §21.15 : accueil connecté, revue du jeu fermé.
-    "search", "user", "messages-square", "chevron-right",
-    // Menu du téléphone, compte et offres.
-    "log-out", "tag",
-    // Appels du salon.
-    "phone", "phone-off", "user-plus", "maximize", "video", "video-off", "mic-off",
-    // En-tête du salon sur téléphone.
-    "folder", "users",
-    // Saisie du salon (sélecteur d'émojis).
-    "smile",
-    // Menu d'un message du salon.
-    "ellipsis-vertical", "reply",
-    // Salons : admin (D42-69).
-    "crown",
-    // Menu « ⋮ » du salon : notifications (5 décembre).
-    "bell", "bell-off",
-    // Thème clair ou sombre (5 décembre).
-    "sun", "moon",
+    "camera", "mic", "phone", "video", "x", "pencil", "chevron-left", "chevron-down", "lock",
+    "shield-check", "triangle-alert", "copy", "check", "sun", "moon", "eye-off", "download", "file",
+    "trash-2", "flag", "info", "plus", "key-round", "server", "user-x", "sliders-horizontal", "compass",
+    "monitor-x", "user", "log-out", "chevron-right", "smartphone",
   ];
   const pascal = (s: string) =>
     s.split("-").map((p) => p[0]!.toUpperCase() + p.slice(1)).join("");
@@ -533,23 +449,17 @@ const lhex = (name: string): string => {
 };
 /** Jetons ajoutés avec le thème clair (anciennes valeurs écrites dans les composants). */
 const THEME_TOKENS = [
-  "--fg-rgb", "--accent-rgb", "--blue-rgb", "--blue-2-rgb", "--blue-3-rgb", "--sky-rgb", "--deep-rgb", "--grey-rgb", "--gold-rgb", "--shadow-rgb",
-  "--night", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg", "--sunk",
-  "--pay-grad", "--drop-bg", "--drop-fill", "--vessel-drop",
+  "--fg-rgb", "--accent-rgb", "--blue-2-rgb", "--blue-3-rgb", "--sky-rgb", "--deep-rgb", "--gold-rgb", "--shadow-rgb",
+  "--night", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg",
   "--fg-hi", "--text-cool-b", "--hue-blue", "--hue-cyan", "--hue-amber",
-  "--link-blue", "--on-plus",
+  "--link-blue",
   "--term-bg-2", "--term-text", "--term-cmd",
-  "--pseudo-0", "--pseudo-1", "--pseudo-2", "--pseudo-3", "--pseudo-4", "--pseudo-5", "--pseudo-6", "--pseudo-7", "--pseudo-8", "--pseudo-9", "--on-pseudo",
-  "--bulle-autre", "--bulle-moi", "--bulle-moi-meta", "--bulle-moi-text-2", "--fil-bg", "--barre-salon", "--pastille", "--reaction-mienne", "--lu",
+  "--bulle-autre", "--bulle-moi", "--bulle-moi-meta",
 ];
 
-/** Fil d'une discussion : pseudos, bulles, heure et accusé de lecture, dans les deux thèmes. */
+/** Bulles de la conversation montrée à l'accueil, dans les deux thèmes. */
 const FIL_PAIRS: [string, string, number][] = [
-  ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--bulle-moi-text-2", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
-  ["--lu", "--bulle-moi", 4.5], ["--text-2", "--fil-bg", 4.5],
-  ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--surface-1", 4.5] as [string, string, number]),
-  ...Array.from({ length: 10 }, (_, i) => ["--on-pseudo", `--pseudo-${i}`, 4.5] as [string, string, number]),
-  ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--fil-bg", 4.5] as [string, string, number]),
+  ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
 ];
 for (const [fg, bg, min] of FIL_PAIRS) it(`thème sombre : ${fg} / ${bg} ≥ ${min}`, () => expect(contrast(hex(fg), hex(bg))).toBeGreaterThanOrEqual(min));
 
@@ -561,7 +471,7 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     ["--accent-text", "--bg", 4.5], ["--accent-text", "--surface-1", 4.5], ["--accent-text", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
     ["--text-cool-b", "--bg", 4.5],
     ["--hue-blue", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
-    ["--fg-hi", "--bg", 4.5], ["--on-plus", "--plus", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5],
+    ["--fg-hi", "--bg", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5],
     ...FIL_PAIRS,
   ];
   for (const [fg, bg, min] of LIGHT_PAIRS) {
@@ -576,10 +486,6 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     expect(lhex("--accent-text").toUpperCase()).toBe("#087553");
     expect(contrast(lhex("--accent-text"), lhex("--bg"))).toBeGreaterThanOrEqual(4.5);
     expect(Math.abs(teinte(lhex("--accent-text")) - teinte(hex("--accent")))).toBeLessThanOrEqual(5);
-  });
-  it("bleus des formules : Plus et Pro distincts, texte blanc lisible sur le bouton bleu", () => {
-    expect(contrast(lhex("--plus"), lhex("--pro"))).toBeGreaterThanOrEqual(1.6);
-    expect(contrast("#FFFFFF", lhex("--plus"))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

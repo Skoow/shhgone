@@ -2,9 +2,9 @@
   // En-tête de page commun (passe de finition du 25 novembre) : titre h1, chapeau facultatif,
   // lignes en plus (compteurs, note) et action à droite, dans le bandeau des titres
   // (.titre-bandeau, ui/base.css). Une seule échelle, deux tailles :
-  //   - « display » : pages à lire (informations, Offres), grand titre ; centré sur téléphone et
+  //   - « display » : pages à lire (informations), grand titre ; centré sur téléphone et
   //     tablette, aligné à gauche à partir de 1100 px (comme avant) ;
-  //   - « screen » : écrans d'outil (Mes partages, Mes salons, Suivi), titre plus court,
+  //   - « screen » : écrans d'outil, titre plus court,
   //     toujours aligné à gauche ; l'action passe dessous, pleine largeur, sur téléphone.
   // Le titre prend le focus à l'arrivée (tabindex -1, sans anneau) et porte data-large-title
   // (titre réduit dans la barre du téléphone, AppShell).

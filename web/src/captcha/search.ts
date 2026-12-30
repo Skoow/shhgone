@@ -27,12 +27,8 @@ export function parseChallenge(c: unknown): Challenge {
 
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
-/** Rend le nombre trouvé, ou null s'il n'existe pas jusqu'à maxNumber. `onTried` : avancée. */
-export async function search(
-  c: Pick<Challenge, "challenge" | "maxNumber" | "salt">,
-  subtle: SubtleCrypto,
-  onTried?: (tried: number) => void,
-): Promise<number | null> {
+/** Rend le nombre trouvé, ou null s'il n'existe pas jusqu'à maxNumber. */
+export async function search(c: Pick<Challenge, "challenge" | "maxNumber" | "salt">, subtle: SubtleCrypto): Promise<number | null> {
   const enc = new TextEncoder();
   for (let start = 0; start <= c.maxNumber; start += BATCH) {
     const end = Math.min(c.maxNumber, start + BATCH - 1);
@@ -40,7 +36,6 @@ export async function search(
     for (let n = start; n <= end; n++) batch.push(subtle.digest("SHA-256", enc.encode(c.salt + n)));
     const hashes = await Promise.all(batch);
     for (let i = 0; i < hashes.length; i++) if (hex(hashes[i]!) === c.challenge) return start + i;
-    onTried?.(end + 1);
   }
   return null;
 }

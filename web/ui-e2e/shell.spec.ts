@@ -12,8 +12,8 @@ test("l'accueil se charge sous la CSP, sans violation ni requête tierce", async
   await capture(page, "accueil");
 });
 
-// Spec §32 : les liens sont sous « /s#… » ; /s/ et /m/ ne sont pas des routes (404 de
-// l'interface), « noindex » comme toute page qui n'est pas publique (audit du 28 novembre).
+// /s/… et /m/… n'ont jamais été des routes : 404 de l'interface, « noindex » comme toute page qui
+// n'est pas publique (audit du 28 novembre).
 for (const p of ["/s/x", "/m/x"]) {
   test(`${p} : 404 de l'interface, X-Robots-Tag: noindex`, async ({ page, shh }) => {
     const res = await page.goto(shh.origin + p);
@@ -25,7 +25,7 @@ for (const p of ["/s/x", "/m/x"]) {
 
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR" });
-test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À propos ; sans traceur ; © ; version du build ; visible en bas de l'accueil, téléphone compris", async ({ page, shh, isMobile }) => {
+test("pied de page (UI5) : Aide, Confiance, Légal ; sans traceur ; © ; version du build ; visible en bas de l'accueil, téléphone compris", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/");
   const foot = page.locator("footer[data-foot]");
   await foot.scrollIntoViewIfNeeded();
@@ -44,19 +44,8 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
     for (const b of boites) expect(b.h).toBeGreaterThanOrEqual(44);
     expect(await horsEcran(page)).toEqual([]);
   }
-  // Sans compte, plus de colonne « Produit » (« Offres » retiré du pied).
-  await expect(foot.getByText("Produit", { exact: true })).toHaveCount(0);
-  // Plus de « Téléchargements » (page retirée, D42-33).
-  await expect(foot.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
-  // Plus d'« Envoyer », de « Partages » ni de « Discussion » dans le pied : le logo, l'en-tête et le menu y mènent.
-  for (const l of ["Envoyer", "Partages"]) await expect(foot.getByRole("link", { name: new RegExp(`^${l}$`) })).toHaveCount(0);
-  await expect(foot.getByText(/^Salon/)).toHaveCount(0);
-  // Phrase de l'hébergeur de la démo : dans la démo seulement.
-  await expect(foot.locator("[data-demo-host]")).toHaveCount(0);
-  // Plus d'« Offres » ni de « Licence » : la licence est dite sur GitHub.
-  for (const l of ["Sécurité", "Confidentialité", "Open source sur GitHub", "Signaler un abus", "Conditions d'utilisation et de vente", "Mentions légales", "Contact", "État du service"])
+  for (const l of ["Sécurité", "Confidentialité", "Open source sur GitHub", "Signaler un abus", "Conditions d'utilisation", "Mentions légales", "Contact", "État du service"])
     await expect(foot.getByRole("link", { name: new RegExp(`^${l}`) })).toBeVisible();
-  for (const l of ["Offres", "Licence"]) await expect(foot.getByRole("link", { name: new RegExp(`^${l}`) })).toHaveCount(0);
   // 7 liens (« Vérifier cette version » est une section de Sécurité, plus un lien à part ; « Contact »
   // ajouté le 25 novembre), plus le logo (retour à l'accueil, UI7) et « Version xxxxxxx », qui mène
   // à cette section ; « État du service » ajouté le 28 novembre (D42-34).
@@ -87,39 +76,6 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
   await page.waitForTimeout(600); // fin des apparitions au défilement
   expect(await axe(page)).toEqual([]);
 });
-
-// D42-33 (28 novembre) : page « Téléchargements » retirée. Jamais dans le menu ni le pied de page,
-// adresse introuvable ; la base `shhdrop-telechargements` d'avant est supprimée à la visite.
-test("Téléchargements retiré : ni menu ni pied de page, adresse introuvable, ancienne base supprimée", async ({ page, shh, isMobile }) => {
-  const foot = page.locator("footer[data-foot]");
-  await page.goto(shh.origin + "/security");
-  // Une base d'avant, activée sur cet appareil.
-  await page.evaluate(
-    () =>
-      new Promise<void>((ok) => {
-        const r = indexedDB.open("shhdrop-telechargements");
-        r.onupgradeneeded = () => r.result.createObjectStore("meta");
-        r.onsuccess = () => {
-          const t = r.result.transaction("meta", "readwrite");
-          t.objectStore("meta").put(true, "flag:on");
-          t.oncomplete = () => (r.result.close(), ok());
-        };
-      }),
-  );
-  for (const path of ["/", "/security"]) {
-    await page.goto(shh.origin + path);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(foot.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
-    if (isMobile) {
-      await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
-      await expect(page.locator("[data-menu]").getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
-      await page.keyboard.press("Escape");
-    }
-    await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).not.toContain("shhdrop-telechargements");
-  }
-  const r = await page.goto(shh.origin + "/downloads");
-  expect(r!.status()).toBe(404);
-});
 });
 
 test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, pages privées « noindex »", async ({ page, request, shh }) => {
@@ -131,7 +87,7 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
   expect(map.headers()["content-type"]).toMatch(/xml/);
   const locs = [...(await map.text()).matchAll(/<loc>https:\/\/shhgone\.com([^<]*)<\/loc>/g)].map((m) => m[1]);
   // Pages bilingues : chaque page indexée et sa version « /en ».
-  expect(locs).toEqual(["/", "/security", "/privacy", "/pricing", "/terms", "/legal", "/contact"].flatMap((p) => [p, p === "/" ? "/en" : "/en" + p]));
+  expect(locs).toEqual(["/", "/security", "/privacy", "/terms", "/legal", "/contact"].flatMap((p) => [p, p === "/" ? "/en" : "/en" + p]));
   const meta = (n: string) => page.locator(`meta[name="${n}"]`);
   const og = (n: string) => page.locator(`meta[property="${n}"]`);
   for (const p of locs) {
@@ -163,10 +119,6 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
   // Barre oblique finale : une seule adresse par page (301).
   const slash = await request.get(shh.origin + "/security/", { maxRedirects: 0 });
   expect([slash.status(), slash.headers()["location"]]).toEqual([301, "/security"]);
-  // Un partage ouvert (« /s#clé ») n'est jamais indexé, et la canonique ne garde aucun fragment.
-  await page.goto(shh.origin + "/s#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
-  await expect(meta("robots")).toHaveAttribute("content", "noindex");
-  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
 });
 
 test("translate=no et meta notranslate", async ({ page, shh }) => {

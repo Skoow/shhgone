@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Nouvel appareil en attente (D42-119, monté seulement avec __COMPTES__ ; conception du compte par passkey §3.7) : la connexion
+  // Nouvel appareil en attente (D42-119 ; conception du compte par passkey §3.7) : la connexion
   // s'ouvre quand l'appareil habituel du compte l'accepte, ou d'elle-même à la date dite. Vérifiée
   // toutes les 5 s, page visible, et au retour sur l'onglet ; « Annuler » ou la page quittée oublie
   // l'attente ici (la même connexion refaite sur cet appareil retrouve la demande).
@@ -17,7 +17,7 @@
   let enCours = false;
   let quittee = false;
   /** Coupure, serveur qui redémarre ou limite de débit : la vérification suivante réessaie. */
-  const passagere = (e: unknown) => e instanceof Error && (e.message === "reseau" || e.name === "LimitError" || (e instanceof CompteError && (e.status >= 500 || e.status === 429)));
+  const passagere = (e: unknown) => e instanceof Error && (e.message === "reseau" || (e instanceof CompteError && (e.status >= 500 || e.status === 429)));
   async function verifier() {
     if (enCours || !account.attente || document.visibilityState !== "visible") return;
     enCours = true;

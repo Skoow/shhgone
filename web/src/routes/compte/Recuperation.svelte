@@ -1,6 +1,6 @@
 <script lang="ts">
   // Récupération par la clé (/account/recovery ; conception du compte par passkey §3.3 c,
-  // §3.4, §5.4). Page montée seulement si __COMPTES__ (App.svelte).
+  // §3.4, §5.4).
   // 1. La clé (collage permis ; contrôle sur l'appareil avant tout envoi : « Clé mal recopiée »),
   //    seul A_r part (route recup) : jamais la clé.
   // 2. « Créez une passkey sur cet appareil » : la cérémonie d'ajout est chargée dès la session
@@ -11,8 +11,9 @@
   // Anti-robot (décision du 26 novembre) : preuve calculée en tâche de fond dès l'ouverture,
   // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
-  import { abandonnerAjout, account, ajouterPasskey, annulerAttente, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, type Preuve } from "../../account/session.svelte";
-  import { apresConnexion, navigate, suite } from "../../app/router.svelte";
+  import { abandonnerAjout, account, ajouterPasskey, annulerAttente, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout } from "../../account/session.svelte";
+  import type { Preuve } from "../../account/api";
+  import { navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
@@ -22,11 +23,9 @@
   import Cadre from "./Cadre.svelte";
   import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
-  import NoteDemo from "./NoteDemo.svelte";
   import { annulee, codeDe, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
 
-  const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
 
@@ -157,7 +156,7 @@
     void abandonnerAjout();
     await reprendre();
   }
-  const continuer = () => navigate(apresConnexion(apres, "/account"));
+  const continuer = () => navigate("/account");
 </script>
 
 <Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "attente" ? t("account.device.wait.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
@@ -165,12 +164,11 @@
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
 
   {#if vue === "cle" && account.etat === "ouvert" && !envoi}
-    <DejaConnecte but="recuperation" />
+    <DejaConnecte />
   {:else if vue === "cle"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>
-      <NoteDemo />
     </form>
   {:else if vue === "attente"}
     <AttenteAccord onfin={() => void ouverte()} onerreur={(x) => ((bandeau = x), (vue = "cle"))} onannuler={() => void (vue = "cle")} />

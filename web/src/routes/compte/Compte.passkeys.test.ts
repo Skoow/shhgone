@@ -28,24 +28,20 @@ const C = vi.hoisted(() => ({
   appareils: vi.fn(),
   abandonnerAjout: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
-  partagesEnCoursDuCompte: vi.fn(),
   supprimerTout: vi.fn(),
-  offresDuCompte: vi.fn(),
   repondreDemande: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
 vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
-const { CompteError, ErreurPartages, ErreurPass, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
+const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
-// Listes du compte en mémoire ici (code d'accès retiré le 6 décembre : Paramètres ne demande rien).
-const { configurerPartages } = await import("../../storage/partages.svelte");
-const { memoryBackend } = await import("../../storage/idb");
-const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1 };
+const { default: DemandeAppareil } = await import("./DemandeAppareil.svelte");
+const { REGLAGES_DEFAUT } = await import("../../account/vaults");
+const ETAT = { creeLe: "2026-11-14", demande: null };
 
 beforeEach(() => {
   setLang("fr");
-  configurerPartages(memoryBackend());
   appareil("telephone"); // téléphone : parcours inchangé ; ordinateur : tests « sur ordinateur » plus bas
   for (const f of Object.values(C)) f.mockReset();
   C.etatCompte.mockResolvedValue(ETAT);
@@ -60,8 +56,6 @@ beforeEach(() => {
   C.enregistrerNouvelleCle.mockResolvedValue(undefined);
   C.groupeAVerifier.mockReturnValue(1);
   C.appareils.mockResolvedValue([]);
-  C.partagesEnCoursDuCompte.mockResolvedValue(0);
-  C.offresDuCompte.mockResolvedValue([]);
   account.etat = "ouvert";
   account.profil = { pseudo: "Lea", photo: null, langue: "fr", reglages: { ...REGLAGES_DEFAUT }, pass: null };
 });
@@ -91,7 +85,7 @@ describe("demande d'un nouvel appareil", () => {
   it("accepter : passkey préparée dès l'affichage, geste annulé : rien, sans message ; puis accepté", async () => {
     account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000 };
     C.repondreDemande.mockRejectedValueOnce(Object.assign(new Error("annule"), { code: "annule" })).mockImplementation(async () => void (account.demande = null));
-    await monter(Compte);
+    await monter(DemandeAppareil, { onaller: () => undefined });
     expect(C.preparerReauth).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("avec une passkey");
     await presser("Accepter");
@@ -106,7 +100,7 @@ describe("demande d'un nouvel appareil", () => {
   it("acceptée, pas encore entrée : seul « Refuser » reste, sans passkey préparée", async () => {
     account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000, acceptee: true };
     C.repondreDemande.mockImplementation(async () => void (account.demande = null));
-    await monter(Compte);
+    await monter(DemandeAppareil, { onaller: () => undefined });
     const carte = document.querySelector("[data-demande-appareil]")!;
     expect(carte.textContent).toContain("Appareil accepté, pas encore entré.");
     expect([...carte.querySelectorAll("button")].map((b) => b.textContent!.trim())).toEqual(["Refuser"]);
@@ -135,7 +129,7 @@ describe("demande d'un nouvel appareil", () => {
     C.repondreDemande.mockImplementation(async () => void (account.demande = null));
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      await monter(Compte);
+      await monter(DemandeAppareil, { onaller: () => undefined });
       expect(C.preparerReauth).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(240_000);
       expect(C.preparerReauth).toHaveBeenCalledTimes(2);
@@ -387,88 +381,35 @@ describe("paramètres", () => {
 });
 
 describe("suppression du compte", () => {
-  it("état du compte pas lu : l'erreur est dite, « Réessayer » le recharge et rend la confirmation possible", async () => {
-    C.etatCompte.mockRejectedValueOnce(new CompteError(0, "reseau"));
-    await monter(Compte);
-    await section("sec-data");
-    await presser("Supprimer le compte");
-    expect(document.querySelector<HTMLButtonElement>("[data-delete-confirm]")).toBeNull();
-    expect(document.querySelector("[data-delete-error]")).not.toBeNull();
-    await presser("Réessayer");
-    expect(document.querySelector("[data-delete-error]")).toBeNull();
-    expect(document.querySelector<HTMLButtonElement>("[data-delete-confirm]")!.disabled).toBe(false);
-  });
-
-  async function* fin() {
-    yield { etape: "compte" as const };
+  const fin = async () => {
     account.supprime = true;
-    yield { etape: "fini" as const, salonsFermes: 1 };
-  }
-  const AB = (o: object = {}) => ({ id: "p1", offre: "plus", fin: "2026-12-27", offert: false, ...o });
+  };
 
   it("deux étapes (D42-65) : un seul écran dit ce qui part et ce qui ne peut pas être garanti ; « Confirmer la suppression de mon compte » : geste de passkey puis suppression ; données de l'appareil toujours effacées ; fin : supprimer la passkey du gestionnaire", async () => {
-    C.supprimerTout.mockImplementation(() => fin());
+    C.supprimerTout.mockImplementation(fin);
     await monter(Compte);
     await section("sec-data");
     await presser("Supprimer le compte");
     expect(texte()).toContain("Une confirmation par passkey vous sera demandée.");
     expect(texte()).toContain("Supprimé tout de suite, sans retour possible.");
     expect(texte()).not.toContain("sauvegarde");
-    expect(texte()).toContain("fermées pour tous leurs membres");
     expect(document.querySelector("[data-delete-device]")!.textContent).toContain("Toutes les données du site sur cet appareil sont aussi effacées");
     expect(texte()).toContain("Ce qui ne peut pas être garanti");
     expect(texte()).not.toMatch(/Mot de passe|adresse bannie|service d'envoi des codes|[Tt]éléchargement/);
     // Plus de case ni de fenêtre de confirmation.
     expect(document.querySelector("input[type=checkbox]")).toBeNull();
     expect(texte()).not.toContain("Supprimer définitivement");
-    // Sans offre payée, rien sur une offre ni sur un remboursement.
-    expect(document.querySelector("[data-delete-sub]")).toBeNull();
     expect(C.confirmerParPasskey).not.toHaveBeenCalled();
     await presser("Confirmer la suppression de mon compte");
     expect(document.querySelector("[data-confirm-dialog]")).toBeNull();
     expect(C.confirmerParPasskey).toHaveBeenCalled();
-    // Aucun partage en cours ici : rien d'autre à supprimer avec le compte (campagne d'essais du 6 décembre).
-    expect(C.supprimerTout).toHaveBeenCalledWith({ partages: false });
+    expect(C.supprimerTout).toHaveBeenCalledOnce();
     expect(texte()).toContain("Compte supprimé.");
     expect(texte()).toContain("Supprimez aussi la passkey « Lea » de votre gestionnaire");
   });
 
-  it("partages en cours : case cochée d'office et transmise ; échec dit, « Réessayer » sans nouveau geste ; décochée : ils restent", async () => {
-    C.partagesEnCoursDuCompte.mockResolvedValue(2);
-    C.supprimerTout.mockImplementationOnce(async function* () {
-      yield { etape: "partages" as const };
-      throw new ErreurPartages(1);
-    });
-    await monter(Compte);
-    await section("sec-data");
-    await presser("Supprimer le compte");
-    const choix = document.querySelector<HTMLInputElement>("[data-delete-shares] input")!;
-    expect(choix.checked).toBe(true);
-    expect(document.querySelector("[data-delete-shares-gone]")).not.toBeNull();
-    await presser("Confirmer la suppression de mon compte");
-    expect(C.supprimerTout).toHaveBeenLastCalledWith({ partages: true });
-    expect(document.querySelector("[data-delete-error]")!.textContent).toMatch(/^1\s*partage n'a pas pu être supprimé/u);
-    expect(texte()).not.toContain("Compte supprimé.");
-    C.supprimerTout.mockImplementation(() => fin());
-    await presser("Réessayer");
-    expect(C.confirmerParPasskey).toHaveBeenCalledTimes(1);
-    expect(C.supprimerTout).toHaveBeenLastCalledWith({ partages: true });
-    expect(texte()).toContain("Compte supprimé.");
-  });
-
-  it("case décochée : les partages restent, l'écran le dit", async () => {
-    C.partagesEnCoursDuCompte.mockResolvedValue(2);
-    C.supprimerTout.mockImplementation(() => fin());
-    await monter(Compte);
-    await section("sec-data");
-    await presser("Supprimer le compte");
-    document.querySelector<HTMLInputElement>("[data-delete-shares] input")!.click();
-    await presser("Confirmer la suppression de mon compte");
-    expect(C.supprimerTout).toHaveBeenLastCalledWith({ partages: false });
-  });
-
   it("suppression faite dont la réponse s'était perdue, vue au nouvel essai : l'écran de fin, pas une erreur", async () => {
-    C.supprimerTout.mockImplementation(async function* () {
+    C.supprimerTout.mockImplementation(async () => {
       account.supprime = true;
       throw new CompteError(401, "session");
     });
@@ -482,9 +423,9 @@ describe("suppression du compte", () => {
 
   it("page quittée avant la fin : pas de retour à l'accueil ensuite", async () => {
     let finir = () => undefined as void;
-    C.supprimerTout.mockImplementation(async function* () {
+    C.supprimerTout.mockImplementation(async () => {
       await new Promise<void>((ok) => (finir = ok));
-      yield* fin();
+      await fin();
     });
     await monter(Compte);
     await section("sec-data");
@@ -492,12 +433,12 @@ describe("suppression du compte", () => {
     await presser("Confirmer la suppression de mon compte");
     demonter();
     const { navigate } = await import("../../app/router.svelte");
-    navigate("/send");
+    navigate("/account");
     vi.useFakeTimers();
     try {
       finir();
       await vi.advanceTimersByTimeAsync(8000);
-      expect(location.pathname).toBe("/send");
+      expect(location.pathname).toBe("/account");
     } finally {
       vi.useRealTimers();
     }
@@ -520,52 +461,6 @@ describe("suppression du compte", () => {
     await presser("Annuler");
     expect(C.confirmerParPasskey).not.toHaveBeenCalled();
     expect(C.supprimerTout).not.toHaveBeenCalled();
-  });
-
-  // Décision du 28 novembre : l'offre payée part toujours avec le compte (pass révoqué ; rien
-  // d'autre à arrêter, D42-44) ; date de fin = veille de `fin` (exclue) ; sans remboursement.
-  it("offre payée : « Votre offre Plus, valable jusqu'au…, est perdue […], sans remboursement », dite une fois ; ni abonnement ni renouvellement", async () => {
-    C.offresDuCompte.mockResolvedValue([AB()]);
-    await monter(Compte);
-    await section("sec-data");
-    await presser("Supprimer le compte");
-    const d = texte().replace(/\s+/g, " ");
-    expect(d).toContain("Votre offre Plus, valable jusqu'au 26 décembre 2026, est perdue : elle s'arrête aujourd'hui, sans remboursement.");
-    expect(d.split("Votre offre Plus").length - 1).toBe(1);
-    expect(d).not.toMatch(/renouvellement|abonnement|prélèvement/);
-  });
-
-  it("accès offert sans date connue ici : perdu, ni remboursement ni renouvellement", async () => {
-    C.offresDuCompte.mockResolvedValue([AB({ offre: "pro", fin: null, offert: true })]);
-    await monter(Compte);
-    await section("sec-data");
-    await presser("Supprimer le compte");
-    const d = document.querySelector("[data-delete-sub]")!.textContent!.replace(/\s+/g, " ");
-    expect(d).toContain("Votre accès offert Pro est perdu : il s'arrête aujourd'hui.");
-    expect(d).not.toContain("remboursement");
-    expect(d).not.toContain("renouvellement");
-  });
-
-  it("pass impossible à révoquer (réseau) : rien n'est supprimé, message clair, « Réessayer » reprend sans nouveau geste", async () => {
-    C.offresDuCompte.mockResolvedValue([AB()]);
-    let essai = 0;
-    C.supprimerTout.mockImplementation(async function* () {
-      essai++;
-      yield { etape: "pass" as const };
-      if (essai === 1) throw new ErreurPass();
-      yield* fin();
-    });
-    await monter(Compte);
-    await section("sec-data");
-    await presser("Supprimer le compte");
-    await presser("Confirmer la suppression de mon compte");
-    expect(document.querySelector("[data-delete-error]")!.textContent).toContain("Votre offre n'a pas pu être désactivée");
-    expect(document.querySelector("[data-delete-error]")!.textContent).toContain("Rien n'a été supprimé");
-    expect(texte()).not.toContain("Compte supprimé.");
-    await presser("Réessayer");
-    expect(C.confirmerParPasskey).toHaveBeenCalledTimes(1);
-    expect(C.supprimerTout).toHaveBeenCalledTimes(2);
-    expect(texte()).toContain("Compte supprimé.");
   });
 });
 

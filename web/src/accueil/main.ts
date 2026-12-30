@@ -1,5 +1,5 @@
-// Point d'entrée de l'accueil (« / », « /en ») : la coque et l'accueil seulement, ni composeur,
-// ni moteur, ni texte des pages d'information.
+// Point d'entrée de l'accueil (« / », « /en ») : la coque et l'accueil seulement, ni moteur,
+// ni texte des pages d'information.
 import { demarrer } from "../pages/demarrer";
 import AccueilApp from "./AccueilApp.svelte";
 

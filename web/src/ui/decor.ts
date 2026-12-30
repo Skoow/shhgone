@@ -22,7 +22,7 @@ export function scramble(text: string, k: number, seed: number): string {
   return chars.join("");
 }
 
-// ---------- Écran « partage détruit » (UI §9.10.1) : document qui se défait en points ----------
+// ---------- Illustration DestroyedArt (UI §9.10.1) : document qui se défait en points ----------
 
 /** Document de l'illustration (repère 120 × 128) : coin haut-gauche, taille, pas de la Trame. */
 export const DOC = { x: 16, y: 8, w: 80, h: 112, step: 8 } as const;

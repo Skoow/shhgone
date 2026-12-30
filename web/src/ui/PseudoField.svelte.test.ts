@@ -66,7 +66,7 @@ describe("PseudoField", () => {
     expect(regles[1]).toContain("Caractère spécial : _, sauf en premier");
     expect(regles[2]).toContain("De 3 à 24 caractères");
     expect(document.body.textContent).not.toContain("Commencez par une lettre");
-    expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. Vu par les membres de vos discussions. 3 changements sur 12 mois au plus.");
+    expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. 3 changements sur 12 mois au plus.");
     // Règle du pseudo (réponses finales du 6 décembre, n° 4) : jamais « 24 h ».
     expect(regles[3]).not.toMatch(/24\s*h/u);
     expect(document.body.textContent).not.toContain("Lettres et chiffres sans accent (A-Z, 0-9). Vu par");

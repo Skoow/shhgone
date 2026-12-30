@@ -1,7 +1,6 @@
 # Shhgone : seules les pages publiques sont indexées (plan du site ci-dessous). Les autres pages
-# (envoi, compte, salon, page d'un partage « /s ») portent « noindex » : elles restent explorables
-# pour que les moteurs lisent cette consigne. Rien de secret n'arrive au serveur : la clé d'un
-# partage suit le « # », que le navigateur n'envoie jamais.
+# (compte, ancien service) portent « noindex » : elles restent explorables pour que les moteurs
+# lisent cette consigne.
 User-agent: *
 Allow: /
 

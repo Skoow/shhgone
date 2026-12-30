@@ -59,11 +59,11 @@ test.describe("français par défaut", () => {
     await expect(en2.page).toHaveURL(shh.origin + "/en");
     await expect(en2.page).toHaveTitle("Shhgone · Encrypted messenger, no phone number");
     await en2.ctx.close();
-    // Accueil : titre descriptif (référencement, retours CLEAN2) ; page d'envoi : « Envoyer ».
+    // Accueil : titre descriptif ; ancienne adresse : « Service arrêté ».
     await page.goto(shh.origin + "/");
     await expect(page).toHaveTitle("Shhgone · Messagerie chiffrée, sans numéro");
     await page.goto(shh.origin + "/send");
-    await expect(page).toHaveTitle("Envoyer · Shhgone");
+    await expect(page).toHaveTitle("Service arrêté · Shhgone");
 
     const stored = await page.evaluate(async () => ({
       local: localStorage.length,
@@ -75,9 +75,8 @@ test.describe("français par défaut", () => {
     expect((await page.context().cookies()).length).toBe(0);
   });
 
-
   test("lien d'évitement : focus sur le contenu, aucun # dans l'adresse", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/send");
+    await page.goto(shh.origin + "/security");
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Aller au contenu" });
     await expect(skip).toBeFocused();
@@ -88,15 +87,15 @@ test.describe("français par défaut", () => {
   });
 
   // Accueil et pages d'information ont leur propre fichier ; la navigation interne sans
-  // rechargement se vérifie donc dans l'application, de la page d'envoi vers « Partages ».
+  // rechargement se vérifie donc dans l'application, d'une ancienne adresse vers la connexion.
   test("navigation interne sans rechargement, focus sur le contenu, retour arrière", async ({ page, shh, isMobile }) => {
     await page.goto(shh.origin + "/send");
     const entrees = await page.evaluate(() => ((window as unknown as { __marque: number }).__marque = 1) && history.length);
     if (isMobile) {
       await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
-      await page.locator("[data-menu]").getByRole("link", { name: "Partages" }).click();
-    } else await page.locator("[data-nav-shares]").click();
-    await expect(page).toHaveURL(shh.origin + "/shares");
+      await page.locator("[data-menu]").getByRole("link", { name: "Se connecter" }).click();
+    } else await page.getByRole("banner").getByRole("link", { name: "Se connecter" }).click();
+    await expect(page).toHaveURL(shh.origin + "/account/sign-in");
     // Une seule entrée de plus : celle du menu ☰ (téléphone) est remplacée par l'écran.
     expect(await page.evaluate(() => history.length)).toBe(entrees + 1);
     // Focus dans le contenu : sur <main>, ou sur le titre de l'écran qui l'a pris (téléphone).
@@ -107,7 +106,7 @@ test.describe("français par défaut", () => {
   });
 
   test("404 de l'interface : axe et capture", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/s/a/b");
+    await page.goto(shh.origin + "/a/b");
     await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Retour à l'accueil" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
@@ -121,8 +120,8 @@ test.describe("anglais par défaut", () => {
   test("langue du navigateur non française → anglais (page de l'application ; version /en des pages bilingues)", async ({ page, shh }) => {
     await page.goto(shh.origin + "/send");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    // WebKit signale comme exception de la page une requête encore en cours (script du Worker
-    // anti-robot) annulée par la navigation suivante : on attend la fin des requêtes.
+    // WebKit signale comme exception de la page une requête encore en cours annulée par la navigation
+    // suivante : on attend la fin des requêtes.
     await page.waitForLoadState("networkidle");
     await page.goto(shh.origin + "/en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");

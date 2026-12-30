@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Connexion ouverte (conception compte §8.5, §21.15.4 point 5 ; monté seulement avec
-  // __COMPTES__), partie de « Appareils et passkeys » : une seule session par compte (décision du
+  // Connexion ouverte (conception compte §8.5, §21.15.4 point 5), partie de « Appareils et passkeys » : une seule session par compte (décision du
   // 13 décembre), donc cet appareil seulement. Nom déchiffré ici (le serveur ne le voit jamais en
   // clair) et mois d'ajout ; ni adresse IP, ni lieu, ni heure.
   import { untrack } from "svelte";

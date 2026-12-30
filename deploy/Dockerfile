@@ -45,27 +45,12 @@ RUN CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/cargo" \
     cargo build --release --target wasm32-unknown-unknown -p shhdrop-wasm --locked \
  && wasm-bindgen --target web --remove-name-section --remove-producers-section --experimental-reset-state-function \
     --out-dir /out/pkg --out-name shhdrop_wasm target/wasm32-unknown-unknown/release/shhdrop_wasm.wasm
-# Moteur du salon (crate shhdrop-salon-wasm, profil wasm-salon) : une commande cargo à part, comme
-# build-engine.mjs (fonctionnalités non unifiées avec le moteur des partages). Importé par le site
-# depuis l'ouverture des comptes (règles du pseudo) et par les écrans du salon.
-RUN CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/cargo" \
-    cargo build --profile wasm-salon --target wasm32-unknown-unknown -p shhdrop-salon-wasm --locked \
- && wasm-bindgen --target web --remove-name-section --remove-producers-section --experimental-reset-state-function \
-    --out-dir /out/salon/pkg --out-name shhdrop_salon_wasm target/wasm32-unknown-unknown/wasm-salon/shhdrop_salon_wasm.wasm
-# Jetons anonymes des offres payantes (crate shhdrop-jetons-wasm, profil wasm-salon ; conception du
-# paiement §7) : module à part, lu seulement pour obtenir des jetons.
-RUN CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO_HOME=/cargo" \
-    cargo build --profile wasm-salon --target wasm32-unknown-unknown -p shhdrop-jetons-wasm --locked \
- && wasm-bindgen --target web --remove-name-section --remove-producers-section \
-    --out-dir /out/paiement/pkg --out-name shhdrop_jetons_wasm target/wasm32-unknown-unknown/wasm-salon/shhdrop_jetons_wasm.wasm
 
 # Le pkg seul, pour la CI (job repro-docker de .github/workflows/ci.yml), qui le compare à celui
 # de ses propres builds ; n'entre pas dans l'image :
 #   docker build -f deploy/Dockerfile --target engine-pkg --output type=local,dest=<dossier> .
 FROM scratch AS engine-pkg
 COPY --from=engine /out/pkg /pkg
-COPY --from=engine /out/salon/pkg /salon/pkg
-COPY --from=engine /out/paiement/pkg /paiement/pkg
 
 # --- Site -------------------------------------------------------------------------------
 FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
@@ -86,17 +71,13 @@ COPY web/package.json web/package-lock.json ./
 # --ignore-scripts : aucun script d'installation d'une dépendance n'est exécuté.
 RUN npm ci --ignore-scripts
 COPY web/ ./
-# Moteurs construits à l'étape précédente ; build:engine vérifie seulement leur présence.
+# Moteur construit à l'étape précédente ; build:engine vérifie seulement leur présence.
 COPY --from=engine /out/pkg ./src/engine/pkg
-COPY --from=engine /out/salon/pkg ./src/salon/pkg
-COPY --from=engine /out/paiement/pkg ./src/paiement/pkg
 # check-dist.mjs : le build de production est conforme (variantes .br et .gz exactes,
-# aucun code de démo, aucune adresse http(s):// externe dans index.html, le CSS et
-# pdf-frame.html). Un écart arrête le build de l'image.
-# Compte par passkey construit : --comptes exige alors le module de compte. Même valeur que
-# web/scripts/repro.sh (images comparées en CI).
+# un seul module WebAssembly, aucune adresse http(s):// externe dans les pages et le CSS). Un
+# écart arrête le build de l'image.
 # Avec un numéro publié, check-dist --version exige aussi que le site l'affiche.
-RUN SHH_SITE_COMPTES=1 SHH_ENGINE_PREBUILT=1 npm run build && node scripts/check-dist.mjs --comptes ${SHH_VERSION:+--version "$SHH_VERSION"}
+RUN SHH_ENGINE_PREBUILT=1 npm run build && node scripts/check-dist.mjs ${SHH_VERSION:+--version "$SHH_VERSION"}
 
 # Le site seul, pour la CI (job repro-docker), qui compare chaque fichier aux empreintes de ses
 # propres builds (même SHH_BUILD_ID) ; n'entre pas dans l'image :

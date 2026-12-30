@@ -15,7 +15,6 @@ import ShellStatic from "./ShellStatic.svelte";
 export const PAGE_FILES: Readonly<Partial<Record<Route["name"], string>>> = {
   securite: "security.html",
   confidentialite: "privacy.html",
-  offres: "pricing.html",
   conditions: "terms.html",
   mentions: "legal.html",
   signaler: "report.html",
@@ -46,11 +45,10 @@ export function renderHome(lang: Lang = "fr"): Rendered {
   void setLang(lang);
   router.current = { name: "home" };
   const { body } = render(AccueilApp);
-  // Titre de l'accueil : « landing », « home » étant l'écran d'envoi.
-  return { body, title: routeTitle("landing"), description: t("seo.home"), path: INDEXED.home };
+  return { body, title: routeTitle("home"), description: t("seo.home"), path: INDEXED.home };
 }
 
-/** Squelette d'app.html et de s.html (U13) : la coque seule, sans contenu, en français. */
+/** Squelette d'app.html (U13) : la coque seule, sans contenu, en français. */
 export function renderShell(): string {
   void setLang("fr");
   router.current = { name: "connexion" }; // écran sans « Retour » ni onglet courant

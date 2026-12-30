@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Demande d'un nouvel appareil, sur l'appareil connu (D42-119, monté seulement avec __COMPTES__ ; conception du compte par passkey
+  // Demande d'un nouvel appareil, sur l'appareil connu (D42-119, conception du compte par passkey
   // §3.7) : en tête de la page Compte, lue avec l'état du compte. « Accepter » passe toujours par
   // la passkey (Face ID, empreinte ou code), préparée dès l'affichage (aucune requête entre le
   // geste et la cérémonie) ; « Refuser », sans geste, bloque cet appareil et propose aussitôt une

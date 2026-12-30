@@ -195,18 +195,15 @@ html.vt-reduced::view-transition-new(root) {
   }
 }
 
-/* Téléphone (< 900 px), façon app (jusqu'à la vraie version mobile) : ni rebond ni « tirer pour
-   rafraîchir » seulement quand une actualisation ferait perdre quelque chose (classe no-pull :
-   composeur ouvert, envoi, page d'un partage),
-   aucun défilement horizontal, pas de délai ni de surlignage gris au toucher
-   (chaque élément touchable a son propre état :active), champs à 16 px au moins (iOS ne zoome
-   pas), place réservée à la barre d'onglets. */
+/* Téléphone (< 900 px), façon app (jusqu'à la vraie version mobile) : aucun
+   défilement horizontal, pas de délai ni de surlignage gris au toucher (chaque élément touchable a
+   son propre état :active), champs à 16 px au moins (iOS ne zoome pas). */
 #app {
   overflow-x: clip;
 }
-/* Squelette d'app.html et de s.html (U13, pages/ShellStatic.svelte) : avant le script, seuls l'ambiance et le
+/* Squelette d'app.html (U13, pages/ShellStatic.svelte) : avant le script, seuls l'ambiance et le
    logo (un lien ordinaire) se voient ; menus, boutons et pied, en français et inertes sans
-   script, sont cachés à leur place (aucun décalage). Attribut retiré au montage (main.ts, open/main.ts). */
+   script, sont cachés à leur place (aucun décalage). Attribut retiré au montage (main.ts). */
 #app[data-squelette] > :not(.night, .aurora, .grain, header),
 #app[data-squelette] > header .bar > :not(.logo) {
   visibility: hidden;
@@ -218,10 +215,6 @@ html.vt-reduced::view-transition-new(root) {
   }
 }
 @media (max-width: 899px) {
-  html.no-pull,
-  html.no-pull body {
-    overscroll-behavior: none;
-  }
   a,
   button,
   summary,
@@ -235,31 +228,6 @@ html.vt-reduced::view-transition-new(root) {
   a:active,
   summary:active {
     opacity: 0.72;
-  }
-  html.has-tabbar body {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  }
-}
-/* Tablette (768 à 899 px) : la barre du haut remplace la barre d'onglets. */
-@media (min-width: 768px) {
-  html.has-tabbar body {
-    padding-bottom: 0;
-  }
-}
-
-/* Barre d'actions collée en bas sur téléphone (classe .dock, UI §9). Elle repasse dans le flux
-   quand le clavier virtuel est ouvert (html.kbd-open, app/viewport.ts) pour ne jamais couvrir
-   le champ actif, et en paysage sur téléphone. */
-.dock {
-  position: sticky;
-  inset-block-end: 0;
-}
-html.kbd-open .dock {
-  position: static;
-}
-@media (max-height: 500px) and (orientation: landscape) {
-  .dock {
-    position: static;
   }
 }
 

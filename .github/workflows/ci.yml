@@ -26,8 +26,7 @@ on:
 # github.workflow vaut « release » quand release.yml appelle ce workflow : groupe à part, jamais
 # annulé par un push.
 # Lancement de nuit ou à la main : groupe à part aussi, sinon un push pendant la nuit annulait
-# le job ui (≈ 1 h 30) et le lancement de 03:37 annulait la CI d'un push en cours (et donc sa
-# publication par pages.yml). À la main : un groupe par commit et par filtre, pour qu'un essai
+# le job ui (≈ 1 h 30) et le lancement de 03:37 annulait la CI d'un push en cours. À la main : un groupe par commit et par filtre, pour qu'un essai
 # filtré n'annule pas la suite entière du commit candidat.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && format('manuel-{0}-{1}', github.sha, inputs.ui_filtre) || github.event_name == 'schedule' && 'schedule' || github.ref }}
@@ -102,9 +101,7 @@ jobs:
       - run: cd web/tools/svelte-check && npm ci --ignore-scripts
       - run: cd web && npm test
       - run: cd web && npm run build
-      # Le code de démo est absent de la production ; la démo porte ses protections (UI §14.3, A41).
       - run: cd web && node scripts/check-dist.mjs
-      - run: cd web && npm run build:demo && node scripts/check-dist.mjs --demo
       - run: cd web && npm run check
       # Toutes les dépendances, outils de build et de test compris :
       # Vite, Vitest, Playwright, svelte-check tournent dans la CI et produisent le site. Cet
@@ -180,8 +177,8 @@ jobs:
       # Traces (trace.zip) et error-context.md des tests échoués, pour diagnostiquer WebKit (absent
       # en local). Aucun secret réel : ce job n'a aucun secret GitHub (persist-credentials: false),
       # les traces ne gardent ni l'environnement ni le disque, seulement les pages de test. Les
-      # liens et mots de passe qu'elles montrent sont ceux de partages de test, sur un serveur
-      # local jetable, avec des clés tirées au hasard pendant le test : acceptable.
+      # clés qu'elles montrent sont celles de comptes de test, sur un serveur local jetable, tirées
+      # au hasard pendant le test : acceptable.
       - name: Traces et rapports en cas d'échec
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -193,9 +190,9 @@ jobs:
           if-no-files-found: ignore
   # Tests navigateur des appels, sur toute étiquette de version (release.yml appelle ce workflow :
   # rien n'est signé s'ils échouent). Bug de la 1.0.6 (10 décembre 2026) : appels fermés en
-  # production (paiement fermé) alors que tous les tests d'appel, lancés paiement ouvert, passaient.
-  # appels-deux.spec.ts : appels de la messagerie. Les autres : appels des salons, tant que le site
-  # les sert ; appel.spec.ts couvre aussi la configuration de production (« paiement fermé »).
+  # production alors que tous les tests d'appel, lancés avec d'autres réglages, passaient.
+  # appels-deux.spec.ts : appels de la messagerie, entre deux navigateurs, avec le code d'essai de
+  # web/e2e/client (le site n'en sert plus aucun).
   # Jamais sauté par une version : une étiquette n'existe que par un push d'étiquette.
   appels:
     needs: [go, web]
@@ -219,7 +216,7 @@ jobs:
       - run: cd web && npm ci --ignore-scripts
       - run: cd web && npx playwright install --with-deps chromium webkit
         timeout-minutes: 15
-      - run: cd web && npm run test:ui -- ui-e2e/appels-deux.spec.ts ui-e2e/appel.spec.ts ui-e2e/appel-matrice.spec.ts ui-e2e/appel-webkit.spec.ts ui-e2e/salon4.spec.ts
+      - run: cd web && npm run test:ui -- ui-e2e/appels-deux.spec.ts
       # Traces des tests d'appel échoués (pages de A, X et Y), mêmes raisons que rapport-ui.
       - name: Traces et rapports en cas d'échec
         if: failure()
@@ -323,24 +320,16 @@ jobs:
         run: |
           docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID --build-arg SHH_VERSION --target engine-pkg --output "type=local,dest=$RUNNER_TEMP/image" .
           docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID --build-arg SHH_VERSION --target web-dist --output "type=local,dest=$RUNNER_TEMP/image" .
-          # SHA256SUMS : « ./… » pour dist/, « pkg/… » pour le moteur, « salon/pkg/… » et « paiement/pkg/… » pour ceux du salon et des jetons (web/scripts/repro.sh).
+          # SHA256SUMS : « ./… » pour dist/ et « pkg/… » pour le moteur (web/scripts/repro.sh).
           grep '  \./' sums/SHA256SUMS > "$RUNNER_TEMP/ci-dist.sums" || true
           grep '  pkg/' sums/SHA256SUMS > "$RUNNER_TEMP/ci-pkg.sums" || true
-          grep '  salon/pkg/' sums/SHA256SUMS > "$RUNNER_TEMP/ci-salon.sums" || true
-          grep '  paiement/pkg/' sums/SHA256SUMS > "$RUNNER_TEMP/ci-paiement.sums" || true
           # Liste vide = rien à comparer : échec. Le diff compare ensuite les listes entières
           # (un fichier en plus ou en moins dans l'image échoue aussi).
           [ -s "$RUNNER_TEMP/ci-dist.sums" ] || { echo "aucun fichier de dist/ dans SHA256SUMS" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/ci-pkg.sums" ] || { echo "aucun fichier pkg/ dans SHA256SUMS" >&2; exit 1; }
-          [ -s "$RUNNER_TEMP/ci-salon.sums" ] || { echo "aucun fichier salon/pkg/ dans SHA256SUMS" >&2; exit 1; }
-          [ -s "$RUNNER_TEMP/ci-paiement.sums" ] || { echo "aucun fichier paiement/pkg/ dans SHA256SUMS" >&2; exit 1; }
           (cd "$RUNNER_TEMP/image/dist" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-dist.sums"
           (cd "$RUNNER_TEMP/image" && find pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-pkg.sums"
-          (cd "$RUNNER_TEMP/image" && find salon/pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-salon.sums"
-          (cd "$RUNNER_TEMP/image" && find paiement/pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-paiement.sums"
           diff "$RUNNER_TEMP/ci-pkg.sums" "$RUNNER_TEMP/image-pkg.sums"
-          diff "$RUNNER_TEMP/ci-salon.sums" "$RUNNER_TEMP/image-salon.sums"
-          diff "$RUNNER_TEMP/ci-paiement.sums" "$RUNNER_TEMP/image-paiement.sums"
           diff "$RUNNER_TEMP/ci-dist.sums" "$RUNNER_TEMP/image-dist.sums"
           echo "image identique à la CI : $(wc -l < "$RUNNER_TEMP/image-pkg.sums") fichiers pkg/, $(wc -l < "$RUNNER_TEMP/image-dist.sums") fichiers dist/"
       - name: Image complète

@@ -1,14 +1,13 @@
 {
   "name": "Shhgone",
   "short_name": "Shhgone",
-  "description": "Partage chiffré de bout en bout, sans compte, avec des liens qui s'effacent tout seuls.",
+  "description": "Messagerie chiffrée de bout en bout, sans numéro de téléphone.",
   "lang": "fr",
   "dir": "ltr",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-
   "theme_color": "#0B0D12",
   "background_color": "#0B0D12",
   "icons": [

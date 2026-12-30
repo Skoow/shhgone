@@ -1,10 +1,8 @@
 // Couche HTTP du compte (conception compte §8.6, §21.6.2 ; serveur : server/internal/api/
 // handlers_compte.go). SEUL fichier du compte qui fait des requêtes, et seul fichier du site qui
 // écrit l'en-tête X-Shh-Session (source-rules.test.ts) :
-// - toutes les routes sont sous /api/account/, sauf supprimerIdentite, sans session ; le jeton de session ne part vers aucune autre route
-//   (ni /api/shares, ni /api/manage, ni les autres routes du salon), sauf POST /api/rooms, la
-//   création d'un salon (creerSalon, conception §10.4 ; écrans du salon), et, par enteteSession,
-//   POST /api/payment/order et l'écriture de l'annuaire (e2e/client/api.ts) ;
+// - toutes les routes sont sous /api/account/, sauf supprimerIdentite, sans session ; le jeton de
+//   session ne part vers aucune autre route ;
 // - JSON strict : clés exactes, jamais `null` (le serveur le refuse), secrets en base64url sans
 //   bourrage ; rien dans l'URL ; credentials: "same-origin" (témoin de préproduction seulement, retiré par
 //   Caddy), sans redirection ;
@@ -14,8 +12,6 @@
 // réseau : Error("reseau") ; réponse 2xx mal formée : Error("reponse_invalide").
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
-import { estDebit, noterDebit } from "../debit";
-import { noterHeure } from "../heure-serveur";
 import { sansSortiePrf } from "./webauthn";
 import type { SignatureAppareil } from "./appareil";
 
@@ -32,15 +28,13 @@ export type Ban = { id: string; motif: number; efface?: string };
 export class CompteError extends Error {
   readonly gen?: number;
   readonly retryAfterS?: number;
-  /** Refus `palier` d'une création de salon (409) : limites du palier du compte. */
-  readonly palier?: { salons: number; places: number; heures: number };
   /** Refus `demande_en_cours` (409) et `pause_appareil` (403) : fin, secondes Unix (D42-119). */
   readonly fin?: number;
   readonly ban?: Ban;
   constructor(
     readonly status: number,
     readonly code: string,
-    extra: { gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number }; fin?: number; ban?: Ban } = {},
+    extra: { gen?: number; retryAfterS?: number; fin?: number; ban?: Ban } = {},
   ) {
     super(code);
     Object.assign(this, extra);
@@ -96,14 +90,9 @@ export async function erreur(r: Response): Promise<CompteError> {
   const int = (x: unknown) => (Number.isSafeInteger(x) ? (x as number) : undefined);
   const ra = r.headers.get("Retry-After")?.trim() ?? "";
   const retryAfterS = int(j.retry_after_s) ?? (/^\d{1,9}$/.test(ra) ? Number(ra) : undefined);
-  if (estDebit(r.status, j.error)) noterDebit(retryAfterS);
   return new CompteError(r.status, typeof j.error === "string" ? j.error : `http_${r.status}`, {
     gen: int(j.gen),
     retryAfterS,
-    palier:
-      j.error === "palier" && int(j.salons) !== undefined && int(j.places) !== undefined && int(j.heures) !== undefined
-        ? { salons: j.salons as number, places: j.places as number, heures: j.heures as number }
-        : undefined,
     fin: j.error === "demande_en_cours" || j.error === "pause_appareil" ? int(j.fin) : undefined,
     ban: j.error === "banni" ? banDe(j) : undefined,
   });
@@ -117,7 +106,7 @@ type Opts = { session?: string; body?: Obj; keepalive?: boolean };
 
 const appel = (n: Net, method: "GET" | "POST" | "PUT", route: string, opts?: Opts) => requete(n, method, `/api/account${route === "" ? "" : "/" + route}`, opts);
 
-async function requete(n: Net, method: "GET" | "POST" | "PUT", chemin: string, opts: Opts = {}): Promise<Obj> {
+async function lireTexte(n: Net, method: "GET" | "POST" | "PUT", chemin: string, opts: Opts = {}): Promise<string> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.session !== undefined) headers["X-Shh-Session"] = opts.session;
@@ -136,14 +125,16 @@ async function requete(n: Net, method: "GET" | "POST" | "PUT", chemin: string, o
   } catch {
     throw new Error("reseau");
   }
-  noterHeure(r);
   if (!r.ok) throw await erreur(r);
-  let t: string;
   try {
-    t = await r.text();
+    return await r.text();
   } catch {
     throw new Error("reseau");
   }
+}
+
+async function requete(...args: Parameters<typeof lireTexte>): Promise<Obj> {
+  const t = await lireTexte(...args);
   try {
     const v: unknown = JSON.parse(t);
     if (typeof v !== "object" || v === null || Array.isArray(v)) throw invalide();
@@ -153,11 +144,11 @@ async function requete(n: Net, method: "GET" | "POST" | "PUT", chemin: string, o
   }
 }
 
-// --- Inscription (conception du compte par passkey §6.4) ------------------------------------------
+// --- Preuve anti-robot, cérémonies ---------------------------------------------------------------
 
 /**
- * Preuve anti-robot ALTCHA (mêmes champs que POST /api/shares), exigée par inscription/debut
- * (avant le geste), connexion/fin (après le geste) et recup (décision du 26 novembre).
+ * Preuve anti-robot ALTCHA, exigée par connexion/fin (après le geste) et recup (décision du
+ * 26 novembre).
  */
 export type Preuve = { altcha: string; hp: string; shown_at: string };
 /** Champs anti-robot d'une requête : jamais d'autres champs que ceux de la preuve. */
@@ -185,52 +176,6 @@ export type Attente = { attente: true; jeton: string; fin: number };
 function attente(o: Obj, jt: string | null): Attente | null {
   if (o.attente !== true) return null;
   return { attente: true, jeton: jt ?? jeton(o, "jeton"), fin: entier(o, "fin") };
-}
-
-export async function inscriptionDebut(n: Net, p: Preuve): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "signup/begin", { body: champsPreuve(p) }));
-}
-
-export type FinInscription = {
-  etape: string;
-  credential: Obj;
-  pCanon: string;
-  /** Pseudo exact affiché (casse comprise), D42-61 : refusé s'il est celui d'un compte banni. */
-  pseudo: string;
-  /** Enveloppe PRF de la passkey (60 octets) ou null (passkey sans PRF). */
-  env: Bytes | null;
-  vR: Bytes;
-  envR: Bytes;
-  blobProfil: Bytes;
-  blobPrive: Bytes;
-  persistante: boolean;
-  /** Nom d'appareil chiffré (64 octets) ou null. */
-  etiquette: Bytes | null;
-  /** Libellé de la passkey chiffré (64 octets) ou null. */
-  credEtiquette: Bytes | null;
-  /** Clé de l'appareil et signature de l'étape (D42-119). */
-  appareil: SignatureAppareil;
-};
-
-export async function inscriptionFin(n: Net, b: FinInscription): Promise<{ session: string; h: Bytes }> {
-  const o = await appel(n, "POST", "signup/finish", {
-    body: {
-      etape: b.etape,
-      credential: cred(b.credential),
-      p_canon: b.pCanon,
-      pseudo: b.pseudo.toLowerCase(),
-      env: opt(b.env),
-      v_r: b64u(b.vR),
-      env_r: b64u(b.envR),
-      blob_profil: b64u(b.blobProfil),
-      blob_prive: b64u(b.blobPrive),
-      persistante: b.persistante,
-      etiquette: opt(b.etiquette),
-      cred_etiquette: opt(b.credEtiquette),
-      appareil: appareil(b.appareil),
-    },
-  });
-  return { session: jeton(o, "session"), h: octets(o, "h", 16) };
 }
 
 // --- Connexion, récupération -------------------------------------------------------------------
@@ -311,20 +256,13 @@ export async function repondre(n: Net, session: string, accepter: boolean): Prom
 
 // --- Réauthentification, passkeys, clé de récupération (session) ------------------------------
 
-/**
- * But d'une réauthentification (décision du propriétaire du 6 décembre, campagne d'essais) :
- * « compte » ouvre les actions sensibles (session récente 5 min, liée à la passkey) ; « salons »
- * confirme seulement la personne (liste « Salons », salon rechargé), sans rien ouvrir du compte.
- */
-export type ButReauth = "compte" | "salons";
-
-export async function reauthDebut(n: Net, session: string, but: ButReauth): Promise<Ceremonie> {
-  return ceremonie(await appel(n, "POST", "reauth/begin", { session, body: { but } }));
+export async function reauthDebut(n: Net, session: string): Promise<Ceremonie> {
+  return ceremonie(await appel(n, "POST", "reauth/begin", { session, body: { but: "compte" } }));
 }
 
-/** But « compte » : session récente (5 min), liée à la passkey qui a signé ; rend ses enveloppes PRF. But « salons » : aucune. */
-export async function reauthFin(n: Net, session: string, but: ButReauth, etape: string, credential: Obj): Promise<Bytes[]> {
-  return enveloppes(await appel(n, "POST", "reauth/finish", { session, body: { but, etape, credential: cred(credential) } }), "enveloppes");
+/** Session récente (5 min), liée à la passkey qui a signé ; rend ses enveloppes PRF. */
+export async function reauthFin(n: Net, session: string, etape: string, credential: Obj): Promise<Bytes[]> {
+  return enveloppes(await appel(n, "POST", "reauth/finish", { session, body: { but: "compte", etape, credential: cred(credential) } }), "enveloppes");
 }
 
 /** Une passkey du compte : mois d'ajout, libellé chiffré (ou aucun), synchronisable, avec enveloppe PRF. */
@@ -387,20 +325,9 @@ export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: 
 
 // --- État du compte (session) --------------------------------------------------------------------
 
-/**
- * GET /api/account : dates au jour (« 2026-11-14 »). Plus de bannissement : un compte banni n'a plus de session (D42-167).
- * D42-94 : plus de paliers « neuf » ni « confirmé » ; `palier` et `confirme_le` ne sont plus envoyés (4 décembre).
- */
+/** GET /api/account : date au jour (« 2026-11-14 »). Un compte banni n'a plus de session (D42-167). */
 export type EtatServeur = {
   creeLe: string;
-  limites: { salons: number; places: number; heures: number };
-  salonsActifs: number;
-  /**
-   * D42-86 : offre d'un pass valable rattaché au compte (0 gratuit, 1 Plus, 2 Pro). D42-87 : plus
-   * de compteurs de nouveaux salons du jour ni du mois (les champs d'un serveur plus ancien sont
-   * ignorés).
-   */
-  offre: 0 | 1 | 2;
   /**
    * Demande d'un nouvel appareil (D42-119) : par passkey ou par la clé ; fin, secondes Unix ;
    * `acceptee` : appareil accepté mais pas encore entré, se refuse encore (`demande_acceptee`).
@@ -418,14 +345,9 @@ function jour(o: Obj, k: string): string {
 
 export async function etat(n: Net, session: string): Promise<EtatServeur> {
   const o = await appel(n, "GET", "", { session });
-  const l = o.limites;
-  if (typeof l !== "object" || l === null) throw invalide();
   const acceptee = demandeDe(o.demande_acceptee);
   return {
     creeLe: jour(o, "cree_le"),
-    limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
-    salonsActifs: entier(o, "salons_actifs"),
-    offre: offreDe(o),
     demande: acceptee ? { ...acceptee, acceptee: true } : demandeDe(o.demande),
   };
 }
@@ -434,12 +356,6 @@ function demandeDe(d: unknown): EtatServeur["demande"] {
   if (d === undefined || d === null) return null;
   if (typeof d !== "object" || ((d as Obj).sorte !== "passkey" && (d as Obj).sorte !== "cle")) throw invalide();
   return { sorte: (d as Obj).sorte as "passkey" | "cle", fin: entier(d as Obj, "fin") };
-}
-
-function offreDe(o: Obj): 0 | 1 | 2 {
-  if (o.offre === undefined || o.offre === 0) return 0;
-  if (o.offre !== 1 && o.offre !== 2) throw invalide();
-  return o.offre;
 }
 
 // --- Coffres, pseudo, déconnexion (session) ---------------------------------------------------
@@ -457,37 +373,17 @@ export async function ecrireCoffre(n: Net, session: string, sorte: "profil" | "p
 }
 
 /**
- * Pseudo libre ? Pendant l'inscription par l'étape, ensuite par la session. `pseudo` : le pseudo
- * en minuscules (seule forme envoyée : la casse affichée ne quitte pas l'appareil), refusé s'il
- * est celui d'un compte banni, quelle que soit la casse (D42-61).
+ * Pseudo libre ? `pseudo` : le pseudo en minuscules (seule forme envoyée : la casse affichée ne
+ * quitte pas l'appareil), refusé s'il est celui d'un compte banni, quelle que soit la casse (D42-61).
  */
-export async function pseudoVerifier(n: Net, par: { jeton: string } | { etape: string }, pCanon: string, pseudo: string): Promise<boolean> {
-  const o =
-    "jeton" in par
-      ? await appel(n, "POST", "username/check", { session: par.jeton, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } })
-      : await appel(n, "POST", "username/check", { body: { etape: par.etape, p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
-  if (typeof o.libre !== "boolean") throw invalide();
-  return o.libre;
-}
-
-/** Invité d'un salon : pseudo ni pris par un compte, ni réservé, ni interdit ? Sans session ni salon. */
-export async function pseudoLibreInvite(n: Net, pCanon: string, pseudo: string): Promise<boolean> {
-  const o = await appel(n, "POST", "username/available", { body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
+export async function pseudoVerifier(n: Net, session: string, pCanon: string, pseudo: string): Promise<boolean> {
+  const o = await appel(n, "POST", "username/check", { session, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
   if (typeof o.libre !== "boolean") throw invalide();
   return o.libre;
 }
 
 export async function changerPseudo(n: Net, session: string, pCanon: string, pseudo: string): Promise<void> {
   await appel(n, "POST", "username", { session, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
-}
-
-/**
- * POST /api/account/pass (D42-61) : rattache au compte un pass payé que détient cet appareil ; le
- * serveur n'en garde que l'empreinte, pour le révoquer si le compte est banni ou supprimé.
- * 404 not_found : pass inconnu du serveur, rien n'est gardé.
- */
-export async function lierPass(n: Net, session: string, pass: Bytes): Promise<void> {
-  await appel(n, "POST", "pass", { session, body: { pass: b64u(pass) } });
 }
 
 /**
@@ -526,9 +422,9 @@ export async function fermerSession(n: Net, session: string, quoi: { sid: string
   await appel(n, "POST", "sessions/close", { session, body: "sid" in quoi ? { sid: quoi.sid } : { autres: true } });
 }
 
-/** Suppression du compte (session récente) : salons créés fermés par le serveur. */
-export async function supprimer(n: Net, session: string): Promise<{ salonsFermes: number }> {
-  return { salonsFermes: entier(await appel(n, "POST", "delete", { session, body: {} }), "salons_fermes") };
+/** Suppression du compte (session récente). */
+export async function supprimer(n: Net, session: string): Promise<void> {
+  await appel(n, "POST", "delete", { session, body: {} });
 }
 
 /** Supprime une identité ajoutée par une app, par son s_boite (base64url), sans session ; inconnue : rien. */
@@ -536,47 +432,5 @@ export async function supprimerIdentite(n: Net, sBoite: string): Promise<void> {
   await requete(n, "POST", "/api/identities/delete", { body: { s_boite: sBoite } });
 }
 
-// --- Salon ----------------------------------------------------------------------------------
-
-/**
- * En-tête de la session pour POST /api/payment/order (D42-65 : une offre s'achète avec un
- * compte ; le serveur rattache le pass au compte dès la commande), donné à paiement/api.ts
- * (commander) par session.svelte.ts seulement (commanderOffre), et pour l'écriture de l'annuaire
- * (e2e/client/api.ts).
- */
-export function enteteSession(session: string): Readonly<Record<string, string>> {
-  return { "X-Shh-Session": session };
-}
-
-/**
- * Création d'un salon avec la session du compte (conception §10.4 ; SHH_COMPTES=1 l'exige) :
- * POST /api/rooms. `acces` :
- * K_accès_s, `gestion` : J_gestion (jamais S_gestion, spec salon v3 §15.2), en base64url ;
- * le corps vient de salon/api.ts (CorpsCreation). Refus : 409 palier (CompteError.palier),
- * 401 compte_requis (aussi pour un compte banni, D42-167), 429 limit, 400 bad_request (preuve anti-robot).
- */
-export async function creerSalon(n: Net, session: string, entetes: { acces: string; gestion: string }, corps: Obj): Promise<{ expiresInS: number }> {
-  let r: Response;
-  try {
-    r = await n.fetch(`${n.origin}/api/rooms`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Shh-Session": session, "X-Shh-Access": entetes.acces, "X-Shh-Manage": entetes.gestion },
-      body: JSON.stringify(corps),
-      credentials: "same-origin",
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(DELAI_MS),
-    });
-  } catch {
-    throw new Error("reseau");
-  }
-  if (!r.ok) throw await erreur(r);
-  let o: unknown;
-  try {
-    o = JSON.parse(await r.text());
-  } catch {
-    throw invalide();
-  }
-  if (typeof o !== "object" || o === null || Array.isArray(o)) throw invalide();
-  return { expiresInS: entier(o as Obj, "expires_in_s") };
-}
+/** GET /api/account/export : ce que le serveur garde du compte, rendu tel quel (JSON) pour l'enregistrer. */
+export const exporter = (n: Net, session: string): Promise<string> => lireTexte(n, "GET", "/api/account/export", { session });

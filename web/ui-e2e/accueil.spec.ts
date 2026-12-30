@@ -1,6 +1,6 @@
 // Page d'accueil (tâche 18, 16 décembre) : la messagerie présentée par une scène d'app, sur
 // téléphone et sur ordinateur, en français et en anglais. Aucun concurrent ni comparaison, aucune
-// requête vers un autre domaine, ni moteur, ni compte, ni salon chargés ; menus et clavier ;
+// requête vers un autre domaine, ni moteur, ni compte chargés ; menus et clavier ;
 // mouvement réduit ; captures.
 import type { Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
@@ -35,7 +35,7 @@ for (const l of LANGUES)
   test.describe(l.lang, () => {
     test.use({ locale: l.lang });
 
-    test("textes clés, titres, aucun concurrent ; rien d'un autre domaine, ni moteur, ni compte, ni salon ; axe ; capture", async ({ page, shh, isMobile }) => {
+    test("textes clés, titres, aucun concurrent ; rien d'un autre domaine, ni moteur, ni compte ; axe ; capture", async ({ page, shh, isMobile }) => {
       const requetes: string[] = [];
       page.on("request", (r) => requetes.push(r.url()));
       await page.goto(shh.origin + l.path);
@@ -50,7 +50,7 @@ for (const l of LANGUES)
       await page.waitForLoadState("networkidle");
       const ailleurs = requetes.filter((u) => !u.startsWith(shh.origin + "/") && !/^(data|blob):/.test(u));
       expect(ailleurs).toEqual([]);
-      expect(requetes.filter((u) => /\.wasm$|\/api\/account|salon/i.test(u))).toEqual([]);
+      expect(requetes.filter((u) => /\.wasm$|\/api\/account/i.test(u))).toEqual([]);
       expect(await horsEcran(page)).toEqual([]);
       expect(await axe(page)).toEqual([]);
       await page.evaluate(() => scrollTo(0, 0));
@@ -122,7 +122,7 @@ test.describe("ordinateur", () => {
     expect(page.url()).not.toContain("#");
   });
 
-  test("clavier : le bouton de la scène, le lien d'envoi, la vérification ; focus visible", async ({ page, shh }) => {
+  test("clavier : le bouton de la scène, la vérification ; focus visible", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     const voir = page.getByRole("button", { name: "Voir ce que reçoit le serveur" });
     await voir.focus();
@@ -134,11 +134,6 @@ test.describe("ordinateur", () => {
     await expect(page.locator(".stage .scene [tabindex], .stage .scene a")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Vérifier cette version", exact: true })).toHaveAttribute("href", "/verify");
     await expect(page.getByRole("link", { name: "Voir le code" })).toHaveAttribute("rel", "noopener noreferrer");
-    const envoyer = page.getByRole("link", { name: "Envoyer un fichier" });
-    await envoyer.focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(shh.origin + "/send");
-    await expect(page.getByRole("heading", { level: 2, name: "Votre partage" })).toBeVisible();
   });
 });
 

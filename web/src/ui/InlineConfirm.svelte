@@ -25,7 +25,7 @@
     narrowIcon?: boolean;
     /**
      * Identifiant de ce dont parle l'action (titre d'une carte, PG-11) : `aria-describedby` du
-     * bouton d'origine et de la question (« Supprimer le partage », « Clavier »).
+     * bouton d'origine et de la question (« Retirer », « iPhone »).
      */
     describedby?: string;
   };

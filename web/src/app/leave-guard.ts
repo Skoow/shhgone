@@ -1,18 +1,17 @@
-// Garde de sortie par le bouton Retour : pendant un envoi et sur « Lien prêt », le
-// Retour du navigateur ou du téléphone ne doit pas faire perdre le lien sans prévenir. Une
-// entrée d'historique de garde (même adresse, état marqué, aucun secret) est ajoutée au début
-// de l'envoi (clic : activation de l'utilisateur, sans quoi Chrome peut sauter l'entrée) ; un
-// Retour qui la quitte demande confirmation : refus → l'entrée est remise et on reste ; accord →
-// `onleave` (annulation, oubli des secrets), puis le vrai retour. Les menus et liens internes
-// (router.navigate) passent par la même confirmation (leave). Fermer l'onglet ou quitter le site
-// reste couvert par `beforeunload`.
+// Garde de sortie par le bouton Retour : tant qu'une nouvelle clé de récupération n'est pas gardée,
+// le Retour du navigateur ou du téléphone ne doit pas la faire perdre sans prévenir. Une entrée
+// d'historique de garde (même adresse, état marqué, aucun secret) est ajoutée au clic (activation de
+// l'utilisateur, sans quoi Chrome peut sauter l'entrée) ; un Retour qui la quitte demande
+// confirmation : refus → l'entrée est remise et on reste ; accord → `onleave`, puis le vrai retour.
+// Les menus et liens internes (router.navigate) passent par la même confirmation (leave). Fermer
+// l'onglet ou quitter le site reste couvert par `beforeunload`.
 
 export const STAY_MARK = "shhStay";
 
 export type LeaveGuard = {
   /** Demande à la personne si elle veut vraiment quitter (vrai : quitter). */
   confirm: () => boolean;
-  /** Sortie confirmée : arrêter l'envoi, oublier les secrets. */
+  /** Sortie confirmée : oublier les secrets. */
   onleave: () => void;
 };
 
@@ -60,10 +59,6 @@ export function createLeaveGuard(w: HistoryWindow) {
     },
     /** Changement d'écran sans navigation (section d'une page) : même question ; vrai : l'écran peut partir. */
     demander: (): boolean => active?.g.confirm() ?? true,
-    /** Navigation voulue par le code (démo « Ouvrir comme destinataire ») : plus de garde, rien n'est retiré. */
-    release(): void {
-      active = null;
-    },
     /** À appeler au début de chaque popstate : vrai si l'événement est absorbé (route inchangée). */
     onPop(): boolean {
       if (skip > 0) {
@@ -79,7 +74,7 @@ export function createLeaveGuard(w: HistoryWindow) {
       }
       active = null;
       g.onleave();
-      // Seule l'entrée de garde a été quittée : on est encore sur la page de l'envoi, le vrai
+      // Seule l'entrée de garde a été quittée : on est encore sur la même page, le vrai
       // retour reste à faire. Sinon (saut de plusieurs entrées), le routeur suit l'adresse.
       if (here() !== url) return false;
       w.history.back();

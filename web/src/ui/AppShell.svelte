@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { SHOWN } from "../app/build";
-  import { chrome } from "../app/chrome.svelte";
-  import { getDemo } from "../app/demo-hooks";
   import { currentPath, followLink, href, router } from "../app/router.svelte";
   import { SOURCE_URL } from "../routes/pages/depot";
   import { t, getLang } from "../i18n/i18n.svelte";
@@ -13,7 +11,6 @@
 
   import LiveRegion from "./LiveRegion.svelte";
   import Logo from "./Logo.svelte";
-  import TabBar from "./TabBar.svelte";
   import TopNav from "./TopNav.svelte";
   import MobileMenu from "./MobileMenu.svelte";
   import { maintenance, surveiller } from "../maintenance/etat.svelte";
@@ -22,35 +19,22 @@
 
   type Props = {
     children: Snippet;
-    /** Emplacement du bandeau de démo (vide hors démo). */
+    /** Bandeaux du compte, sous l'en-tête. */
     banner?: Snippet;
-    /** Vrai pendant un envoi : les liens de l'en-tête et du menu sont désactivés, pour qu'aucun
-     *  clic ne quitte la page et coupe l'envoi. */
-    busy?: boolean;
-    /** Barre d'onglets du téléphone (app/tabbar.ts) ; rendue sous 768 px seulement (CSS). */
-    tabs?: boolean;
   };
-  let { children, banner, busy = false, tabs = false }: Props = $props();
-  // Démo GitHub Pages seulement (null en production) : phrase de l'hébergeur au pied de page.
-  const demo = getDemo();
+  let { children, banner }: Props = $props();
   // Maintenance programmée (D42-32) : état lu au chargement puis toutes les quelques minutes,
   // une fois par page (la coque est montée une fois).
   $effect(() => surveiller(window));
   // Thème clair ou sombre (UI §3.4) : choix posé sur <html>, réglage de l'appareil suivi.
   $effect(() => suivreTheme());
-  const bandeau = $derived(!!banner || maintenance.annonce !== null || maintenance.services?.partages === "suspendu");
-
-  // Téléphone : la page réserve la hauteur de la barre d'onglets (base.css, html.has-tabbar).
-  $effect(() => {
-    document.documentElement.classList.toggle("has-tabbar", tabs);
-    return () => document.documentElement.classList.remove("has-tabbar");
-  });
+  const bandeau = $derived(!!banner || maintenance.annonce !== null);
 
   let main: HTMLElement | undefined = $state();
   let sentinel: HTMLElement | undefined = $state();
   let scrolled = $state(false);
   // Hauteur du bandeau collant (varie avec la largeur et la taille du texte) : l'en-tête se colle
-  // dessous, les écrans fixes (Discussions) commencent dessous.
+  // dessous.
   let bannerH = $state(0);
   $effect(() => {
     document.documentElement.style.setProperty("--banner-h", `${bandeau ? bannerH : 0}px`);
@@ -81,27 +65,19 @@
     main?.focus();
   }
 
-  // Logo désactivé pendant l'envoi : annoncé comme tel, avec sa raison, et GARDÉ dans le parcours
-  // clavier (un élément désactivé reste trouvable, sa raison se lit).
-  const off = $derived(busy ? { "aria-disabled": "true" as const, "aria-describedby": "foot-busy", title: t("foot.busy") } : {});
-
   // Téléphone (< 900 px) : le grand titre de l'écran se réduit dans la barre une fois défilé (titre
   // marqué data-large-title, sinon le h1 de l'écran). Sur ordinateur, rien ne change. Le logo est sur
   // toutes les pages ; « Précédent » du téléphone fait la page d'avant (app/precedent.ts).
-  // Pied de page seulement sur l'accueil, les pages d'information et chez le destinataire (son lien
-  // « Signaler » y vit) ; les écrans de l'application (partage, partages, compte, salons) n'ont que
-  // leur barre, comme une app (décision du propriétaire du 12 décembre).
-  const ECRANS_APP: ReadonlySet<string> = new Set(["envoyer", "envois", "compte", "connexion", "inscription", "recuperation", "salon", "salons", "salonnouveau", "manage"]);
+  // Pied de page seulement sur l'accueil, les pages d'information et les pages d'état ; les écrans du
+  // compte n'ont que leur barre, comme une app (décision du propriétaire du 12 décembre).
+  const ECRANS_APP: ReadonlySet<string> = new Set(["compte", "connexion", "recuperation"]);
   const pied = $derived(!ECRANS_APP.has(router.current.name));
-  type FootLink = { label: string; court?: string; path?: string; url?: string; report?: boolean };
+  type FootLink = { label: string; court?: string; path?: string; url?: string };
   // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
   // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
   // Colonnes rangées de même par leur titre (Aide, Confiance, Légal ; décision du 9 décembre).
   const parLibelle = (l: FootLink[]) => parOrdreAlpha(l, (x) => x.label, getLang());
   const footCols = $derived<{ id: string; title: string; links: FootLink[] }[]>(parOrdreAlpha([
-    // Plus d'« Envoyer », de « Mes partages » ni de « Salon bientôt » ;
-    // plus d'« Offres » (l'en-tête et le menu y mènent). Plus de colonne « Produit » : elle ne
-    // menait qu'à « Téléchargements », retirée le 28 novembre (D42-33).
     // Trois colonnes resserrées (demande du propriétaire, 1er décembre) : ce qui rassure, ce
     // qui est légal, et où s'adresser (contact, état du service, signalement).
     {
@@ -128,18 +104,17 @@
       links: parLibelle([
         { label: t("foot.contact"), path: "/contact" },
         { label: t("foot.etat"), court: t("foot.etat.court"), path: "/status" },
-        { label: t("foot.report"), court: t("foot.report.court"), path: "/report", report: true },
+        { label: t("foot.report"), court: t("foot.report.court"), path: "/report" },
       ]),
     },
   ], (c) => c.title, getLang()));
-  // « Envoyer » (/) n'est la page courante que sur l'accueil : un partage ouvert a aussi « / » pour chemin.
-  const pathHere = (p: string) => (router.current.name !== "notfound" && currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
+  const pathHere = (p: string) => (router.current.name !== "notfound" && currentPath() === href(p) ? "page" : undefined);
 
   let small = $state("");
   let raf = 0;
   function measure() {
     raf = 0;
-    // Le premier titre affiché (un écran caché, comme le composeur pendant l'envoi, ne compte pas).
+    // Le premier titre affiché (un titre caché ne compte pas).
     const shown = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.getClientRects().length > 0);
     const marked = shown("main [data-large-title]");
     if (router.current.name === "home" && !marked) return void (small = "");
@@ -179,26 +154,19 @@
 
 <svelte:window onscroll={queue} onresize={queue} />
 
-<header class={["top", { scrolled, tabs }]}>
+<header class={["top", { scrolled }]}>
   <div class="bar wrap">
     <p class={["small", { on: small !== "" }]} aria-hidden="true">{small}</p>
-    <!-- Pendant un envoi et sur « Lien prêt » : désactivé. -->
-    <a class="logo" href={href("/")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/"))} aria-label={t("shell.home")} {...off}>
+    <a class="logo" href={href("/")} onclick={(e) => followLink(e, "/")} aria-label={t("shell.home")}>
       <!-- Logo « Trame » (scripts/gen-logo.mjs) ; l'introduction ne se joue que sur l'accueil, une fois par chargement. -->
       <Logo />
     </a>
     <!-- Ordinateur et tablette (≥ 768 px) : menus et actions. -->
-    <TopNav {busy} />
+    <TopNav />
     <!-- Téléphone (< 768 px) : menu ☰ à la place de la barre d'onglets. -->
-    <MobileMenu {busy} />
+    <MobileMenu />
   </div>
 </header>
-
-{#if busy}
-  <!-- Envoi en cours : la raison des liens désactivés (en-tête, menu), lue par les lecteurs d'écran
-       (aria-describedby) et en bulle au survol. Hors du pied : la page d'envoi n'en a plus (12 décembre). -->
-  <p id="foot-busy" class="sr-only" data-foot-busy>{t("foot.busy")}</p>
-{/if}
 
 <main id="contenu" tabindex="-1" bind:this={main} class="wrap">
   {@render children()}
@@ -224,10 +192,7 @@
           <ul aria-labelledby="foot-{col.id}">
             {#each col.links as l (l.label)}
               <li>
-                {#if l.report && chrome.report}
-                  <!-- Partage ouvert : la confirmation de signalement de CE partage (même action qu'avant). -->
-                  <button type="button" class="fl" aria-haspopup="dialog" onclick={() => chrome.report?.()} data-report-share>{t("content.report")}</button>
-                {:else if l.url}
+                {#if l.url}
                   <a class="fl" href={l.url} target="_blank" rel="noopener noreferrer">{@render lib(l)}<span class="sr-only"> {t("foot.external")}</span></a>
                 {:else if l.path}
                   <a class="fl" href={href(l.path)} aria-current={pathHere(l.path)} onclick={(e) => followLink(e, l.path!)}>{@render lib(l)}</a>
@@ -243,7 +208,6 @@
     <div class="base">
       <!-- Retours UI9 : le nom en bas à gauche, « © 2026 » à côté (plus de mention « aucune publicité »). -->
       <p class="sig"><span class="wm" translate="no">Shhgone</span><span>{t("foot.copy")}</span></p>
-      {#if demo}<p class="host" data-demo-host>{demo.hostNote}</p>{/if}
       <!-- « Version 1.0.1 » (numéro publié, demande du 4 décembre ; sans numéro, le commit court :
            « Version xxxxxxx ») mène à la section « Vérifier cette version » de la page Sécurité
            (spec §28.4 ; adresse « /verify », ouverte à cette section). -->
@@ -260,14 +224,12 @@
 </footer>
 {/if}
 
-{#if tabs}<TabBar />{/if}
-
 <LiveRegion />
 
 <style>
   .wrap {
     width: 100%;
-    /* Grands écrans : la largeur disponible sert (accueil et composeur), jusqu'à 1 520 px. */
+    /* Grands écrans : la largeur disponible sert (accueil), jusqu'à 1 520 px. */
     max-width: 1520px;
     margin-inline: auto;
     padding-inline: max(var(--sp-4), env(safe-area-inset-left)) max(var(--sp-4), env(safe-area-inset-right));
@@ -298,7 +260,7 @@
     transform: none;
   }
 
-  /* Bandeau de démo collé en haut ; l'en-tête (.top) se colle juste dessous. */
+  /* Bandeau collé en haut ; l'en-tête (.top) se colle juste dessous. */
   .banner-slot {
     position: sticky;
     inset-block-start: 0;
@@ -343,10 +305,10 @@
       padding-top: var(--sp-2);
     }
   }
-  /* Pages du compte et entrée du salon (fond sombre continu) : la barre prenait la lueur bleue du
+  /* Pages du compte (fond sombre continu) : la barre prenait la lueur bleue du
      haut de page et ressortait trop (retour du propriétaire, 1er décembre). Juste milieu : un
      voile du même sombre que la page, à 82 %, et un filet discret dessous. */
-  :global(#app:has([data-panneaux], [data-salon-entree])) .top:not(.scrolled) {
+  :global(#app:has([data-panneaux])) .top:not(.scrolled) {
     background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
     box-shadow: 0 1px 0 rgb(var(--fg-rgb) / 0.04);
   }
@@ -400,9 +362,6 @@
     text-decoration: none;
     border-radius: var(--r-sm);
   }
-  .logo[aria-disabled="true"] {
-    cursor: not-allowed;
-  }
   /* Ordinateur et tablette : l'écart entre le logo et la barre de navigation est porté par le
      logo ; si la barre passe à la ligne (TopNav, tablette), elle commence alors au bord, alignée
      sous le logo. */
@@ -426,11 +385,6 @@
   main:focus {
     outline: none;
   }
-  /* Accueil : sa dernière section (la FAQ, plaque en relief) touche le pied de page ; sinon une
-     bande du fond de page restait entre les deux, comme une couture ratée. */
-  main:has(> :global(.home)) {
-    padding-block-end: 0;
-  }
   /* Pages du compte : le fond continu (.deux, Cadre.svelte) va de l'en-tête au pied, sans marge
      de page à compenser. Avant (9 décembre, point C) : marges négatives de 24 px contre 12 et
      32 px sur téléphone, d'où une bande de 8 px du fond de nuit, presque noire, entre le
@@ -441,9 +395,7 @@
     flex-direction: column;
     padding-block: 0;
   }
-  main:has(> :global(.home)) + .foot,
-  main:has(:global([data-panneaux])) + .foot,
-  main:has(:global([data-salon-entree])) + .foot {
+  main:has(:global([data-panneaux])) + .foot {
     margin-block-start: 0;
   }
 
@@ -626,9 +578,6 @@
   .base .num:focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
-  }
-  .base .host {
-    color: var(--text-2);
   }
   /* Version : discrète, plus petite que le nom. */
   .base [data-build] {

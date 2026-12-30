@@ -33,37 +33,15 @@
   --warn: #F2C46D;
   --warn-tint: #2A2312;
   --info: #8DB2FF;
-  /* Formules payantes (deux bleus depuis BLUE) : jamais le vert de l'action ni le
-     violet. Plus = bleu ciel, Pro = bleu profond, plus intense ; chaque élément prend le jeu de
-     SON offre. Texte (--plus, --pro) ≥ 4,5:1 sur tous les fonds ; --*-line (pointillés,
-     bordures) ≥ 3:1 (tokens.test.ts). */
-  --plus: #3EC1F5;
-  --pro: #5C80FF;
-  --pro-line: #3461FF;
-  /* Icônes de format : une pastille de couleur par famille, libellé toujours
-     écrit en --on-fmt (≥ 4,5:1 sur chacune). Teintes écartées du vert « vérifié » (--accent)
-     et des bleus Plus et Pro : 12° au moins sur la roue, plus clair (tokens.test.ts). */
-  --fmt-pdf: #F87171;
-  --fmt-doc: #6AB0FF;
-  --fmt-sheet: #86D36A;
-  --fmt-slides: #FB9B50;
-  --fmt-archive: #F5B940;
-  --fmt-image: #B89CFF;
-  --fmt-video: #F589C6;
-  --fmt-audio: #3FDCD6;
-  --fmt-other: #A6AEBD;
-  --on-fmt: #0B0D12;
   --selection: rgb(95 227 181 / 0.28);
   --scrim: rgb(5 7 10 / 0.72);
   /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
   --fg-rgb: 233 236 242;
   --accent-rgb: 95 227 181;
-  --blue-rgb: 141 178 255;
   --blue-2-rgb: 150 175 255;
   --blue-3-rgb: 85 150 248;
   --sky-rgb: 62 193 245;
   --deep-rgb: 92 128 255;
-  --grey-rgb: 166 174 189;
   --gold-rgb: 245 185 64;
   --shadow-rgb: 0 0 0;
   /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
@@ -72,54 +50,28 @@
   --card-solid: rgb(14 17 23);
   --ic-grad: linear-gradient(180deg, #1A1F2A, #12151C);
   --menu-bg: #0C1222;
-  --sunk: #0F131A;
-  --pay-grad: linear-gradient(180deg, #161A23, #11141B);
-  --drop-bg: rgb(5 7 10 / 0.84);
-  --drop-fill: rgb(16 42 35 / 0.32);
-  --vessel-drop: rgb(16 42 35 / 0.72);
-  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
+  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu. */
   --fg-hi: #FFFFFF;
   --text-cool-b: #B5C0DA;
   --hue-blue: #9DB4FF;
   --hue-cyan: #7FD6F8;
   --hue-amber: #F5C96B;
   --link-blue: #5596F8;
-  --on-plus: #04121B;
   /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
   --term-bg-2: rgb(3 9 8 / 0.55);
   --term-text: #9FF5D3;
   --term-cmd: #D7FBE9;
-  /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
-  --pseudo-0: #5FE3B5;
-  --pseudo-1: #7CC4FF;
-  --pseudo-2: #B79CFF;
-  --pseudo-3: #FF8FC7;
-  --pseudo-4: #FF9A7A;
-  --pseudo-5: #F2C46D;
-  --pseudo-6: #D8E86A;
-  --pseudo-7: #4FD8E0;
-  --pseudo-8: #E0A8F0;
-  --pseudo-9: #D9C3A0;
-  --on-pseudo: #0B0D12;
+  /* Bulles de la conversation montrée à l'accueil. */
   --bulle-autre: #1A1E29;
   --bulle-moi: #153A30;
   --bulle-moi-meta: #A9D4C4;
-  --bulle-moi-text-2: #C6E4D8;
-  --fil-bg: #090B10;
-  --barre-salon: rgb(9 11 16 / 0.86);
-  --pastille: rgb(26 30 41 / 0.92);
-  --reaction-mienne: #1D3D35;
-  --lu: #6CB6FF;
 
   /* §20.3 profondeur et matière */
   --bg-deep: #07080C;
   --hair: rgb(233 236 242 / 0.08);
   --hair-2: rgb(233 236 242 / 0.13);
-  /* Verre statique : remplissage seul, jamais de backdrop-filter (K6). */
-  --vessel: rgb(17 20 27 / 0.62);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.06);
   --seal-light: #C9FBE8;
-  --ink: #0B0D12;
 
   /* §20.3 lumière d'ambiance (aurore) : plafond de luminance K5 */
   --aur-mint-o: 0.18;
@@ -156,18 +108,6 @@
   --fs-note: 0.8125rem;
   --lh-note: 1.45;
   --fs-micro: 0.75rem;
-  --lh-micro: 1.4;
-  --fs-mono: 1.0625rem;
-  --fs-figure: clamp(3.5rem, 2rem + 6vw, 5.5rem);
-  --lh-figure: 1;
-  --fw-figure: 560;
-  --wd-figure: 112%;
-  --ls-figure: -0.04em;
-  --fs-ready: clamp(2rem, 1.4rem + 2.4vw, 3rem);
-  --wd-ready: 114%;
-  --ls-ready: -0.03em;
-  --fs-screen: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem);
-  --wd-screen: 112%;
 
   /* §5.1 espacement */
   --sp-1: 4px;
@@ -192,10 +132,8 @@
   --r-pill: 999px;
 
   /* §5.3 élévation */
-  --e-2: 0 8px 24px -8px rgb(0 0 0 / 0.60), 0 2px 6px rgb(0 0 0 / 0.35);
   --e-3: 0 24px 64px -16px rgb(0 0 0 / 0.70);
   --edge: inset 0 1px 0 rgb(255 255 255 / 0.05);
-  --e-vessel: 0 40px 80px -32px rgb(0 0 0 / 0.75), 0 12px 24px -12px rgb(0 0 0 / 0.5);
 
   /* §7.2 mouvement */
   --dur-instant: 120ms;
@@ -250,33 +188,25 @@
     --warn: #7D5200;
     --warn-tint: #FAF0D9;
     --info: #2350B8;
-    --plus: #0A6E9F;
-    --pro: #24319A;
-    --pro-line: #3550E0;
     --selection: rgb(8 117 83 / 0.22);
     --scrim: rgb(17 20 27 / 0.45);
     --bg-deep: #E9ECF1;
     --hair: rgb(17 20 27 / 0.09);
     --hair-2: rgb(17 20 27 / 0.15);
-    --vessel: rgb(255 255 255 / 0.78);
     --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
     --seal-light: #087553;
     --aur-mint-o: 0.16;
     --aur-tide-o: 0.14;
     --aur-ink-o: 0;
-    --e-2: 0 8px 24px -8px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.08);
     --e-3: 0 24px 64px -16px rgb(16 24 40 / 0.22);
     --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
-    --e-vessel: 0 40px 80px -32px rgb(16 24 40 / 0.22), 0 12px 24px -12px rgb(16 24 40 / 0.12);
     /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
     --fg-rgb: 17 20 27;
     --accent-rgb: 8 117 83;
-    --blue-rgb: 51 85 200;
     --blue-2-rgb: 51 85 200;
     --blue-3-rgb: 51 102 220;
     --sky-rgb: 10 110 159;
     --deep-rgb: 36 49 154;
-    --grey-rgb: 69 77 94;
     --gold-rgb: 125 82 0;
     --shadow-rgb: 30 40 60;
     /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
@@ -285,44 +215,21 @@
     --card-solid: #FFFFFF;
     --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
     --menu-bg: #FFFFFF;
-    --sunk: #FFFFFF;
-    --pay-grad: linear-gradient(180deg, #FFFFFF, #F6F7F9);
-    --drop-bg: rgb(245 246 248 / 0.9);
-    --drop-fill: rgb(8 117 83 / 0.08);
-    --vessel-drop: rgb(221 243 234 / 0.85);
-    /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
+    /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu. */
     --fg-hi: #11141B;
     --text-cool-b: #3A4560;
     --hue-blue: #2F4AC0;
     --hue-cyan: #0A6E9F;
     --hue-amber: #7D5200;
     --link-blue: #2350B8;
-    --on-plus: #FFFFFF;
     /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
     --term-bg-2: rgb(8 117 83 / 0.06);
     --term-text: #06603F;
     --term-cmd: #173A2E;
-    /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
-    --pseudo-0: #087553;
-    --pseudo-1: #1D63B8;
-    --pseudo-2: #6B45C9;
-    --pseudo-3: #B02A75;
-    --pseudo-4: #B4441F;
-    --pseudo-5: #7D5200;
-    --pseudo-6: #5A6B00;
-    --pseudo-7: #0B6E75;
-    --pseudo-8: #8E3FA6;
-    --pseudo-9: #7A5C2E;
-    --on-pseudo: #FFFFFF;
+    /* Bulles de la conversation montrée à l'accueil. */
     --bulle-autre: #FFFFFF;
     --bulle-moi: #D7F0E5;
     --bulle-moi-meta: #2F5E4E;
-    --bulle-moi-text-2: #24493D;
-    --fil-bg: #F0F2F5;
-    --barre-salon: rgb(255 255 255 / 0.88);
-    --pastille: rgb(255 255 255 / 0.92);
-    --reaction-mienne: #D7F0E5;
-    --lu: #1D63B8;
   }
 }
 :root[data-theme="light"] {
@@ -350,33 +257,25 @@
   --warn: #7D5200;
   --warn-tint: #FAF0D9;
   --info: #2350B8;
-  --plus: #0A6E9F;
-  --pro: #24319A;
-  --pro-line: #3550E0;
   --selection: rgb(8 117 83 / 0.22);
   --scrim: rgb(17 20 27 / 0.45);
   --bg-deep: #E9ECF1;
   --hair: rgb(17 20 27 / 0.09);
   --hair-2: rgb(17 20 27 / 0.15);
-  --vessel: rgb(255 255 255 / 0.78);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
   --seal-light: #087553;
   --aur-mint-o: 0.16;
   --aur-tide-o: 0.14;
   --aur-ink-o: 0;
-  --e-2: 0 8px 24px -8px rgb(16 24 40 / 0.16), 0 2px 6px rgb(16 24 40 / 0.08);
   --e-3: 0 24px 64px -16px rgb(16 24 40 / 0.22);
   --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
-  --e-vessel: 0 40px 80px -32px rgb(16 24 40 / 0.22), 0 12px 24px -12px rgb(16 24 40 / 0.12);
   /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
   --fg-rgb: 17 20 27;
   --accent-rgb: 8 117 83;
-  --blue-rgb: 51 85 200;
   --blue-2-rgb: 51 85 200;
   --blue-3-rgb: 51 102 220;
   --sky-rgb: 10 110 159;
   --deep-rgb: 36 49 154;
-  --grey-rgb: 69 77 94;
   --gold-rgb: 125 82 0;
   --shadow-rgb: 30 40 60;
   /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
@@ -385,44 +284,21 @@
   --card-solid: #FFFFFF;
   --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
   --menu-bg: #FFFFFF;
-  --sunk: #FFFFFF;
-  --pay-grad: linear-gradient(180deg, #FFFFFF, #F6F7F9);
-  --drop-bg: rgb(245 246 248 / 0.9);
-  --drop-fill: rgb(8 117 83 / 0.08);
-  --vessel-drop: rgb(221 243 234 / 0.85);
-  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
+  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu. */
   --fg-hi: #11141B;
   --text-cool-b: #3A4560;
   --hue-blue: #2F4AC0;
   --hue-cyan: #0A6E9F;
   --hue-amber: #7D5200;
   --link-blue: #2350B8;
-  --on-plus: #FFFFFF;
   /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
   --term-bg-2: rgb(8 117 83 / 0.06);
   --term-text: #06603F;
   --term-cmd: #173A2E;
-  /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
-  --pseudo-0: #087553;
-  --pseudo-1: #1D63B8;
-  --pseudo-2: #6B45C9;
-  --pseudo-3: #B02A75;
-  --pseudo-4: #B4441F;
-  --pseudo-5: #7D5200;
-  --pseudo-6: #5A6B00;
-  --pseudo-7: #0B6E75;
-  --pseudo-8: #8E3FA6;
-  --pseudo-9: #7A5C2E;
-  --on-pseudo: #FFFFFF;
+  /* Bulles de la conversation montrée à l'accueil. */
   --bulle-autre: #FFFFFF;
   --bulle-moi: #D7F0E5;
   --bulle-moi-meta: #2F5E4E;
-  --bulle-moi-text-2: #24493D;
-  --fil-bg: #F0F2F5;
-  --barre-salon: rgb(255 255 255 / 0.88);
-  --pastille: rgb(255 255 255 / 0.92);
-  --reaction-mienne: #D7F0E5;
-  --lu: #1D63B8;
 }
 
 /* §3.3 contraste forcé : couleurs système, ni ombres ni verre. */
@@ -437,14 +313,10 @@
     --text-disabled: GrayText;
     --selection: Highlight;
     --glass: Canvas;
-    --vessel: Canvas;
     --hair: CanvasText;
     --hair-2: CanvasText;
-    --ink: CanvasText;
     --seal-light: Highlight;
-    --e-2: none;
     --e-3: none;
-    --e-vessel: none;
     --edge: none;
     --edge-hi: none;
   }

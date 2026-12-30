@@ -97,25 +97,25 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main ||
             { echo "le commit $(git rev-parse HEAD) n'est pas dans main : aucune Release" >&2; exit 1; }
           echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-      # Pas de cache npm : ce job produit ce qui est signé (même règle que pages.yml).
+      # Pas de cache npm : ce job produit ce qui est signé (un cache est inscriptible par les jobs de test).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.node-version
           package-manager-cache: false
       - uses: ./.github/actions/engine-toolchain
       - run: cd web && npm ci --ignore-scripts
-      # Mêmes réglages que web/scripts/repro.sh et deploy/Dockerfile (site avec le compte).
+      # Mêmes réglages que web/scripts/repro.sh et deploy/Dockerfile.
       - name: Site de production
         env:
           SHH_VERSION: ${{ steps.version.outputs.version }}
         run: |
           umask 022
-          export TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8 SHH_SITE_COMPTES=1
+          export TZ=UTC LANG=C.UTF-8 LC_ALL=C.UTF-8
           SHH_BUILD_ID=$(git rev-parse --short=7 HEAD)
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export SHH_BUILD_ID SOURCE_DATE_EPOCH
           [ -n "$SHH_VERSION" ] || { echo "numéro de version vide" >&2; exit 1; }
-          cd web && npm run build && node scripts/check-dist.mjs --comptes --version "$SHH_VERSION"
+          cd web && npm run build && node scripts/check-dist.mjs --version "$SHH_VERSION"
       # Les empreintes du job repro (deux builds sur deux machines, comparées aussi au site de
       # l'image par repro-docker) : le site décrit est celui de ces builds, fichier pour fichier.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

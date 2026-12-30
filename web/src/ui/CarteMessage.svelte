@@ -1,7 +1,6 @@
 <script lang="ts">
   // Carte de message commune à tout le site (demande du propriétaire du 4 décembre, point 24) :
-  // erreur, lien invalide ou incomplet, partage disparu, compte créé ou supprimé, connexion
-  // réussie, salon prêt ou terminé… Une seule mise en forme : même largeur, même visuel en tête
+  // erreur, compte supprimé, connexion réussie, service arrêté… Une seule mise en forme : même largeur, même visuel en tête
   // (une icône dans un rond, ou l'illustration de l'écran), un titre sur une ligne, des
   // paragraphes courts (une idée par ligne, `lignes`), puis les boutons, toujours au même endroit
   // (en bas, centrés ; sur téléphone, l'un sous l'autre sur toute la largeur).

@@ -4,7 +4,7 @@
 // rien en clair ; « Se déconnecter » supprime la base entière.
 import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, ecrireMessagerie, ecrireReglageVerrou, effacer, effacerMessagerie, inscrireAvantEffacer, lire, lireCle, lireGens, lireMessagerie, lireReglageVerrou, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
+import { COMPTE_DB, effacer, lire, lireCle, lireGens, retirerAnciens, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -75,16 +75,6 @@ describe("persistance de la session et de la clé locale", () => {
     expect(await lireCle(idb, sv().h)).toBeNull();
   });
 
-  it("effacer : la base part même si un arrêt inscrit échoue", async () => {
-    const idb = fakeIndexedDB();
-    await sauver(idb, sv());
-    inscrireAvantEffacer(idb, async () => {
-      throw new Error("arret");
-    });
-    await expect(effacer(idb)).rejects.toThrow("arret");
-    expect([...idb.raw().keys()]).toEqual([]);
-  });
-
   it("enregistrement abîmé ou illisible : null (la session redemande la passkey)", async () => {
     const idb = fakeIndexedDB();
     await sauver(idb, sv());
@@ -123,25 +113,7 @@ describe("gen vus des coffres", () => {
   });
 });
 
-// Verrou d'ouverture (16 décembre) : copie du réglage du coffre de profil, pour décider au chargement.
-describe("copie du réglage du verrou", () => {
-  it("reglage_absent_actif_5_min : sans base (rien n'est créé), autre compte ou après « Se déconnecter » ; chiffrée, h jamais écrit", async () => {
-    const idb = fakeIndexedDB();
-    const h = new Uint8Array(16).fill(0xa7);
-    expect(await lireReglageVerrou(idb, h)).toEqual({ actif: true, delai: 300_000 });
-    expect([...idb.raw().keys()]).toEqual([]);
-    await ecrireReglageVerrou(idb, h, { actif: false, delai: 900_000 });
-    expect(await lireReglageVerrou(idb, h)).toEqual({ actif: false, delai: 900_000 });
-    expect(await lireReglageVerrou(idb, new Uint8Array(16).fill(1))).toEqual({ actif: true, delai: 300_000 });
-    const d = disque(idb);
-    expect(d.text).not.toContain("actif");
-    expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
-    await effacer(idb);
-    expect(await lireReglageVerrou(idb, h)).toEqual({ actif: true, delai: 300_000 });
-  });
-});
-
-// Page « /s » (D42-75) : savoir si une session est gardée, sans rien créer ni déchiffrer.
+// Barre du haut des pages d'information : savoir si une session est gardée, sans rien créer ni déchiffrer.
 describe("sessionGardee", () => {
   it("sans base : faux, rien créé ; clé locale seule : faux ; session gardée : vrai ; déconnexion : faux", async () => {
     const idb = fakeIndexedDB();
@@ -157,61 +129,16 @@ describe("sessionGardee", () => {
   });
 });
 
-// État de la messagerie (plan du transport, décisions 16 et 28) : enregistrements `messagerie/…`
-// du magasin `entries`, chiffrés comme le reste, écrits seulement à la version lue.
-describe("état de la messagerie", () => {
-  const clair = new TextEncoder().encode("etat MLS secret de la conversation");
-
-  it("sans base : rien, et rien n'est créé", async () => {
+describe("retirerAnciens", () => {
+  it("enregistrements qui ne servent plus retirés, le reste gardé ; sans base : rien créé", async () => {
     const idb = fakeIndexedDB();
-    expect((await lireMessagerie(idb)).size).toBe(0);
+    await retirerAnciens(idb);
     expect([...idb.raw().keys()]).toEqual([]);
-  });
-
-  it("cles_prefixees_messagerie : une autre clé est refusée, rien n'est écrit", async () => {
-    const idb = fakeIndexedDB();
-    for (const k of ["session", "gens", "messagerie", "Messagerie/x", "x/messagerie/y"]) await expect(ecrireMessagerie(idb, k, clair, 0)).rejects.toThrow("cle_invalide");
-    expect([...idb.raw().keys()]).toEqual([]);
-    expect(await ecrireMessagerie(idb, "messagerie/appareil", clair, 0)).toBe("ok");
-    expect([...idb.raw().get(COMPTE_DB)!.get("entries")!.keys()]).toEqual(["messagerie/appareil"]);
-  });
-
-  it("chiffre_et_relu : relu avec sa version ; aucun clair sur disque ; lié à sa clé ; la session est à part", async () => {
-    const idb = fakeIndexedDB();
     await sauver(idb, sv());
-    expect(await ecrireMessagerie(idb, "messagerie/a", clair, 0)).toBe("ok");
-    expect(await ecrireMessagerie(idb, "messagerie/a", new Uint8Array([7]), 1)).toBe("ok");
-    expect(await ecrireMessagerie(idb, "messagerie/b", clair, 0)).toBe("ok");
-    const lu = await lireMessagerie(idb);
-    expect([...lu.keys()].sort()).toEqual(["messagerie/a", "messagerie/b"]);
-    expect(lu.get("messagerie/a")).toEqual({ version: 2, valeur: new Uint8Array([7]) });
-    expect(lu.get("messagerie/b")).toEqual({ version: 1, valeur: clair });
-    for (const b of disque(idb).bytes) expect(has(b, clair.slice(0, 12))).toBe(false);
-    // Enregistrement d'une clé recopié sous une autre : illisible (données authentifiées), version gardée.
     const e = idb.raw().get(COMPTE_DB)!.get("entries")!;
-    e.set("messagerie/a", e.get("messagerie/b"));
-    expect((await lireMessagerie(idb)).get("messagerie/a")).toEqual({ version: 1, valeur: null });
+    e.set("verrou", { iv: new Uint8Array(12), ct: new Uint8Array(16) });
+    await retirerAnciens(idb);
+    expect([...e.keys()]).toEqual(["session"]);
     expect(await lire(idb)).toEqual(sv());
-  });
-
-  it("conflit_de_version_refuse : une écriture à une version dépassée ne change rien", async () => {
-    const idb = fakeIndexedDB();
-    expect(await ecrireMessagerie(idb, "messagerie/a", clair, 0)).toBe("ok");
-    expect(await ecrireMessagerie(idb, "messagerie/a", new Uint8Array([1]), 0)).toBe("conflit");
-    expect(await ecrireMessagerie(idb, "messagerie/a", new Uint8Array([1]), 2)).toBe("conflit");
-    expect((await lireMessagerie(idb)).get("messagerie/a")).toEqual({ version: 1, valeur: clair });
-  });
-
-  it("deconnexion_efface : « Se déconnecter » emporte l'état ; effacerMessagerie n'emporte que lui", async () => {
-    const idb = fakeIndexedDB();
-    await sauver(idb, sv());
-    await ecrireMessagerie(idb, "messagerie/a", clair, 0);
-    await effacerMessagerie(idb);
-    expect((await lireMessagerie(idb)).size).toBe(0);
-    expect(await lire(idb)).toEqual(sv());
-    await ecrireMessagerie(idb, "messagerie/a", clair, 0);
-    await effacer(idb);
-    expect((await lireMessagerie(idb)).size).toBe(0);
-    expect([...idb.raw().keys()]).toEqual([]);
   });
 });

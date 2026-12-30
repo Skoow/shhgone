@@ -48,16 +48,15 @@
 //   sert qu'une fois, même si la page est coupée) ; perdues si l'autre n'écoute pas. Reçues d'un
 //   contact seulement ; tout autre contenu volatil est ignoré, un refus du moteur aussi.
 // - `conflit` (un autre onglet a pris la messagerie) : arrêt, statut `autre_onglet` (« Messagerie
-//   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()` ;
-//   « Se déconnecter » (account/persist.ts, `effacer`) les fait dans cet ordre avant d'effacer.
+//   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()`.
 // SECRETS : `S_conv` (coffre, moteur) et le clair des envois (état chiffré), jamais journalisés.
 import type { Net } from "../../src/account/api";
 import type { Coffre, CoffrePrive } from "../../src/account/vaults";
 import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "./moteur";
-import type { Relais } from "../../src/appel/relais";
+import type { Relais } from "./relais";
 import { egal, hex } from "../../src/engine/pure";
-import type { MessageAppel } from "../../src/salon/appel";
-import { loadSalonEngine, type SalonEngine } from "../../src/salon/engine";
+import type { MessageAppel } from "./appel";
+import { loadSalonEngine, type SalonEngine } from "./salon";
 import { echeance, echu, MINUTEURS_ENVOI, purgerClairs, type ConvGardee, type Envoi, type Etat, type MinuteurEnvoi } from "./etat";
 import { ouvrirTransport, type EtatEnvoi, type Signal } from "./transport";
 
@@ -776,7 +775,6 @@ export async function ouvrirConversations(d: Deps) {
         }).catch(() => undefined);
   }
 
-  d.etat.avantEffacer(() => fermer());
   const transport = ouvrirTransport({ net: d.net, etat: { conversations: d.etat.conversations, ecrire }, recevoir, volatile, relire: (b) => curseurSeul(b, 0), aJour, signaler });
   const tic = setInterval(entretenir, TIC);
   purger();

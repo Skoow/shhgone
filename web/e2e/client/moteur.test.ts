@@ -9,7 +9,7 @@
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import * as wasm from "../../src/salon/pkg/shhdrop_salon_wasm.js";
+import * as wasm from "./pkg/shhdrop_salon_wasm.js";
 import { chargerMoteurContacts, type Conversation, type Demande, type EnTete4, type IdentiteCompte, type MoteurContacts, type Recu } from "./moteur";
 
 type Cas = Record<string, unknown> & { label: string; error?: string };

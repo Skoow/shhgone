@@ -16,7 +16,7 @@ import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
 import { chargerMoteurContacts } from "./client/moteur";
 import type { ConvGardee } from "./client/etat";
-import type { MessageAppel } from "../src/salon/appel";
+import type { MessageAppel } from "./client/appel";
 import { alea, coffrePrive, hex, inscrire, page, reseauWs, type Appareil, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";

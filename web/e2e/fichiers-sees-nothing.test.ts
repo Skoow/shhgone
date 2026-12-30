@@ -10,13 +10,13 @@ import { createHmac, hkdfSync } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { b64u, CHUNK_CT, concat, HEADER, SEG_CHUNKS, unb64u, utf8 } from "../src/engine/pure";
+import { b64u, concat, unb64u, utf8 } from "../src/engine/pure";
 
 // Aléas de 32 octets tirés par le moteur pendant le scellement : la graine R, puis la graine k de
 // l'élément. Fouillés comme des secrets.
 const tirages = vi.hoisted(() => ({ liste: [] as Uint8Array[], garder: false }));
-vi.mock("../src/engine/provider", async (orig) => {
-  const m = await orig<typeof import("../src/engine/provider")>();
+vi.mock("./client/provider", async (orig) => {
+  const m = await orig<typeof import("./client/provider")>();
   return {
     ...m,
     createProvider: () => {
@@ -32,9 +32,9 @@ vi.mock("../src/engine/provider", async (orig) => {
     },
   };
 });
-import { contentKeys, contentKeysChecked, elementSealer, newSeed, openStream, readHeader, sealFinal, seedBytes, seedFromBytes } from "../src/engine/index";
 import { loadEngine } from "../src/engine/load";
 import type { ConvGardee } from "./client/etat";
+import { lireFichier, sceller } from "./client/fichiers";
 import { alea, hex, inscrire, page, reseauWs, type Page } from "./compte-client";
 import { capturingFetch, findIn, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -64,25 +64,6 @@ const u32 = (n: number) => {
   new DataView(b.buffer).setUint32(0, n);
   return b;
 };
-
-/** Fichier scellé au format commun : ses segments, tels qu'ils partent, et sa graine R. */
-async function sceller(blob: Blob): Promise<{ morceaux: number; segments: Bytes[]; r: Bytes }> {
-  const seed = await newSeed();
-  const cles = await contentKeys(seed);
-  const el = await elementSealer(blob, 0);
-  const fin = await sealFinal([{ kind: "file", name: NOM, mime: MIME, size: blob.size, first: 0, sealer: el }], cles, {});
-  const tout = alea(HEADER + fin.bucket * CHUNK_CT);
-  // La plage du morceau 0 commence par la place de l'en-tête (engine/core/src/elements.rs).
-  for (const [j, p] of el.pieces.entries()) {
-    const m = p.seg * SEG_CHUNKS + p.from;
-    tout.set(await el.piece(j), m === 0 ? 0 : HEADER + m * CHUNK_CT);
-  }
-  tout.set(fin.header, 0);
-  tout.set(fin.tail, tout.length - CHUNK_CT);
-  const segments: Bytes[] = [];
-  for (let o = 0, f = HEADER + SEG_CHUNKS * CHUNK_CT; o < tout.length; o = f, f += SEG_CHUNKS * CHUNK_CT) segments.push(tout.slice(o, f));
-  return { morceaux: fin.bucket, segments, r: await seedBytes(seed) };
-}
 
 describe("le serveur ne voit rien : fichiers de la messagerie", () => {
   let srv: TestServer;
@@ -152,7 +133,7 @@ describe("le serveur ne voit rien : fichiers de la messagerie", () => {
     contenu = new Uint8Array(6 * 1048576).map((_, i) => (i * 131 + 7) & 255);
     for (const o of [0, 3 * 1048576, contenu.length - 64]) contenu.set(utf8(CONTENU), o);
     tirages.garder = true;
-    scelle = await sceller(new Blob([contenu]));
+    scelle = await sceller({ nom: NOM, mime: MIME, octets: contenu });
     tirages.garder = false;
 
     // Le WebSocket posé par page() : en-tête Origin du site, messages gardés dans reseauWs.
@@ -173,14 +154,10 @@ describe("le serveur ne voit rien : fichiers de la messagerie", () => {
     expect([lecture.pret, lecture.morceaux]).toEqual([true, recu.m]);
     jetons = [envoi.jeton, lecture.jeton];
     const lire = async (i: number) => new Uint8Array(await (await segment(i, lecture.jeton)).arrayBuffer());
-    const { engagement } = await readHeader(await lire(0));
-    const rd = await openStream(lire, recu.m, await contentKeysChecked(await seedFromBytes(unb64u(recu.r)), engagement));
-    const morceaux: Bytes[] = [];
-    await rd.streamItem(0, (c) => void morceaux.push(c.slice() as Bytes));
-    const e = rd.manifest.items[0]!;
-    lu = { nom: e.name, mime: e.mime, octets: concat(...morceaux) as Bytes };
+    lu = await lireFichier(lire, recu.m, unb64u(recu.r));
 
     // R capturée est bien celle du fichier (engagement de l'en-tête) ; l'autre tirage : la graine k.
+    const { engagement } = (await loadEngine()).wasm.readHeader(scelle.segments[0]!) as { engagement: Bytes };
     const [r, k] = tirages.liste;
     expect(tirages.liste).toHaveLength(2);
     expect(hex(createHmac("sha256", r!).update("shhdrop/v2/engagement").digest())).toBe(hex(engagement));

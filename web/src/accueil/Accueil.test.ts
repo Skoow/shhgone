@@ -50,10 +50,9 @@ describe("accueil", () => {
       for (const [k, v] of Object.entries(d)) if (k.startsWith("accueil.")) expect(v, k).not.toMatch(CONCURRENTS);
     });
 
-  it("liens : la page d'envoi, les limites (page Sécurité), la vérification, et le dépôt du code (seul lien sortant)", () => {
+  it("liens : les limites (page Sécurité), la vérification, et le dépôt du code (seul lien sortant)", () => {
     show();
     const liens = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(liens).toContain("/send");
     expect(document.querySelector("[data-limites]")!.getAttribute("href")).toBe("/security");
     expect(liens).toContain("/verify");
     expect(liens.filter((h) => /^https?:/.test(h!))).toEqual([SOURCE_URL]);

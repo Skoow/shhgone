@@ -7,7 +7,7 @@ import { plural, type Lang } from "./format";
 type Dict = Record<keyof typeof fr, string>;
 // Une seule langue au démarrage : le français est dans le script (langue par défaut et de repli) ;
 // en production, l'anglais est un fichier à part, lu avec son empreinte seulement s'il sert
-// (en-source.verified.ts). Tests, `vite dev` et démo : intégré (en-source.ts).
+// (en-source.verified.ts). Tests et `vite dev` : intégré (en-source.ts).
 const dicts: Partial<Record<Lang, Dict>> = { fr };
 if (bundled !== undefined) dicts.en = bundled as Dict;
 
@@ -52,7 +52,7 @@ export function detectLang(languages: readonly string[] = typeof navigator === "
 
 /**
  * Langue fixée par l'adresse d'une page bilingue (app/langues.ts) : « /en… » en
- * anglais, la version française en français ; null ailleurs, dans la démo et sous vitest. Le
+ * anglais, la version française en français ; null ailleurs et sous vitest. Le
  * serveur ne renvoie jamais selon la langue (static.go : aucun renvoi, Caddy retire
  * Accept-Language) : un navigateur anglophone arrive sur la version française d'une page
  * bilingue et y voit le bandeau « English version » (ui/EnglishLink.svelte).
@@ -68,13 +68,13 @@ export function langueDeLAdresse(pathname: string, base: string = import.meta.en
  * Langue de départ (D42-108, 8 décembre : plus de lien de langue ni de choix gardé, retour sur
  * la décision n° 16 du 6 décembre) :
  * 1. page bilingue : son adresse (référencement : « / » en français, « /en » en anglais) ;
- * 2. « /en/send », « /en/s »… (enAppli, adresses déjà publiées) : anglais pour cette page, et
- *    « /en » retiré de l'adresse (le « # » et le « ? » restent) ;
+ * 2. « /en/account »… (enAppli, adresses déjà publiées) : anglais pour cette page, et
+ *    « /en » retiré de l'adresse ;
  * 3. sinon la langue du navigateur (detectLang).
  * Jamais de renvoi : un robot d'indexation voit toujours la page de son adresse.
  */
 export function langueDeDepart(
-  loc: Pick<Location, "pathname" | "search" | "hash"> | null,
+  loc: Pick<Location, "pathname"> | null,
   navigateur: readonly string[],
   base: string = import.meta.env.BASE_URL,
   bilingue: boolean = BILINGUE,
@@ -86,7 +86,7 @@ export function langueDeDepart(
   const dansBase = b === "" || loc.pathname === b || loc.pathname.startsWith(b + "/");
   const p = dansBase ? loc.pathname.slice(b.length) || "/" : loc.pathname;
   const app = bilingue && dansBase ? enAppli(p) : null;
-  if (app !== null) return { lang: "en", adresse: b + app + loc.search + loc.hash };
+  if (app !== null) return { lang: "en", adresse: b + app };
   return { lang: detectLang(navigateur), adresse: null };
 }
 

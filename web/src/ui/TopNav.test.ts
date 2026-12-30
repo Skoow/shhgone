@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 // Barre du haut, ordinateur et tablette : menus déroulants en motif
 // « disclosure » (bouton aria-expanded, liste de liens ou boutons), clavier (Entrée, Échap,
-// flèches, Tab), fermeture au clic extérieur ; « Envoyer ▾ » ouvre les gestes du composeur.
+// flèches, Tab), fermeture au clic extérieur .
 import { accountFlag } from "../app/account-flag.svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chrome } from "../app/chrome.svelte";
 import { setLang } from "../i18n/i18n.svelte";
 import TopNav from "./TopNav.svelte";
 
@@ -14,7 +13,9 @@ function show(props: Record<string, unknown> = {}) {
   c = mount(TopNav as never, { target: document.body, props }) as Record<string, unknown>;
   flushSync();
 }
-const btn = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => b.textContent!.trim() === name)!;
+/** Menu du compte (connecté) : le second menu de la barre. */
+const COMPTE = "compte";
+const btn = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => (name === COMPTE ? "navAccount" in b.dataset : b.textContent!.trim() === name))!;
 const panel = (b: HTMLButtonElement) => document.getElementById(b.getAttribute("aria-controls")!)!;
 const key = (el: Element, k: string) => {
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
@@ -26,41 +27,20 @@ afterEach(() => {
   if (c) void unmount(c);
   c = null;
   document.body.innerHTML = "";
-  chrome.add = null;
+  accountFlag.connected = false;
 });
 
 describe("TopNav", () => {
-  it("menus, sans « Salon », Offres, « Partages » ; pas de bouton « Partager »", () => {
+  it("menu « Sécurité » seul, puis « Se connecter » ; plus rien de l'ancien service", () => {
     show();
     const nav = document.querySelector("nav")!;
     expect(nav.getAttribute("aria-label")).toBe("Menu principal");
-    for (const n of ["Envoyer", "Sécurité"]) {
-      const b = btn(n);
-      expect(b.getAttribute("aria-expanded")).toBe("false");
-      expect(panel(b).hidden).toBe(true);
-    }
-    // « Salon » retiré de la barre (doublon avec « Salons », 3 décembre).
-    expect([...nav.querySelectorAll("a, button")].filter((e) => /^Salon/.test(e.textContent!.trim()))).toHaveLength(0);
-    const links = [...document.querySelectorAll("a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
-    expect(links).toEqual(expect.arrayContaining([["Offres", "/pricing"]]));
-    // « Partages » revient (26 novembre, D42-30), avec ou sans compte.
-    expect(links).toEqual(expect.arrayContaining([["Partages", "/shares"]]));
-    const named = (n: string) => [...nav.querySelectorAll("a, button")].filter((e) => e.textContent!.trim() === n);
-    expect(named("Partager")).toHaveLength(0);
-  });
-
-  it("Envoyer : deux gestes (plus de Note ni de Vocal, 13 décembre), chacun avec icône, titre et une ligne", () => {
-    show();
-    btn("Envoyer").click();
-    flushSync();
-    expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("true");
-    const items = [...panel(btn("Envoyer")).querySelectorAll("[data-nav-item]")];
-    expect(items.map((i) => i.querySelector(".it-t")!.textContent)).toEqual(["Fichiers", "Photo ou vidéo"]); // ordre alphabétique (9 décembre)
-    for (const i of items) {
-      expect(i.querySelector(".it-ic svg")).not.toBeNull();
-      expect(i.querySelector(".it-d")!.textContent!.length).toBeGreaterThan(5);
-    }
-    expect(items[0]!.querySelector(".it-d")!.textContent).toContain("2 Go");
+    const b = btn("Sécurité");
+    expect(b.getAttribute("aria-expanded")).toBe("false");
+    expect(panel(b).hidden).toBe(true);
+    expect([...document.querySelectorAll("button[aria-expanded]")]).toHaveLength(1);
+    expect([...document.querySelectorAll(".acts a")].map((a) => [a.textContent!.trim(), a.getAttribute("href")])).toEqual([["Se connecter", "/account/sign-in"]]);
+    expect(nav.textContent).not.toMatch(/Envoyer|Offres|Partages|Salon|Discussions/);
   });
 
   it("Sécurité : vérifier par vous-même, ce que voit le serveur et les pages existantes", () => {
@@ -77,7 +57,7 @@ describe("TopNav", () => {
 
   it("clavier : flèche bas ouvre et va au premier élément, flèches et Échap ; le focus revient au bouton", () => {
     show();
-    const b = btn("Envoyer");
+    const b = btn("Sécurité");
     b.focus();
     key(b, "ArrowDown");
     expect(b.getAttribute("aria-expanded")).toBe("true");
@@ -88,19 +68,20 @@ describe("TopNav", () => {
     key(items[1]!, "ArrowUp");
     expect(document.activeElement).toBe(items[0]);
     key(items[0]!, "ArrowUp");
-    expect(document.activeElement).toBe(items[1]);
-    key(items[1]!, "Escape");
+    expect(document.activeElement).toBe(items.at(-1));
+    key(items.at(-1)!, "Escape");
     expect(b.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(b);
   });
 
   it("un seul menu ouvert ; clic extérieur et sortie au Tab ferment", () => {
+    accountFlag.connected = true;
     show();
-    btn("Envoyer").click();
+    btn(COMPTE).click();
     flushSync();
     btn("Sécurité").click();
     flushSync();
-    expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("false");
+    expect(btn(COMPTE).getAttribute("aria-expanded")).toBe("false");
     expect(btn("Sécurité").getAttribute("aria-expanded")).toBe("true");
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     flushSync();
@@ -113,34 +94,9 @@ describe("TopNav", () => {
     expect(btn("Sécurité").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("un geste du menu Envoyer passe au composeur monté (chrome.add) et ferme le menu", () => {
-    const add = vi.fn();
-    chrome.add = add;
-    show();
-    btn("Envoyer").click();
-    flushSync();
-    const items = [...panel(btn("Envoyer")).querySelectorAll<HTMLButtonElement>("[data-nav-item]")];
-    items[0]!.click();
-    items[1]!.click();
-    flushSync();
-    expect(add.mock.calls).toEqual([["fichiers"], ["media"]]);
-    expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("pendant un envoi : menus et liens désactivés, raison donnée", () => {
-    show({ busy: true });
-    for (const a of document.querySelectorAll("a")) expect(a.getAttribute("aria-disabled")).toBe("true");
-    for (const b of document.querySelectorAll("button[aria-expanded]")) expect(b.getAttribute("aria-disabled")).toBe("true");
-    btn("Envoyer").click();
-    flushSync();
-    expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("false");
-  });
-
   it("anglais", () => {
     setLang("en");
     show();
-    expect(btn("Send")).toBeDefined();
-    expect(btn("Share")).toBeUndefined();
     expect(btn("Security")).toBeDefined();
   });
 });
@@ -175,43 +131,43 @@ describe("TopNav au survol", () => {
   it("ouvre après le délai d'intention, pas en traversant la barre ; sans voler le focus", () => {
     show();
     const before = document.activeElement;
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(60);
-    expect(expanded("Envoyer")).toBe("false");
-    ptr(dd("Envoyer"), "pointerleave");
+    expect(expanded("Sécurité")).toBe("false");
+    ptr(dd("Sécurité"), "pointerleave");
     wait(500);
-    expect(expanded("Envoyer")).toBe("false");
-    ptr(dd("Envoyer"), "pointerenter");
+    expect(expanded("Sécurité")).toBe("false");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(100);
-    expect(expanded("Envoyer")).toBe("true");
-    expect(panel(btn("Envoyer")).hidden).toBe(false);
+    expect(expanded("Sécurité")).toBe("true");
+    expect(panel(btn("Sécurité")).hidden).toBe(false);
     expect(document.activeElement).toBe(before);
   });
 
   it("délai de grâce : glisser du bouton au panneau garde le menu, partir le ferme", () => {
     show();
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(100);
-    ptr(dd("Envoyer"), "pointerleave");
+    ptr(dd("Sécurité"), "pointerleave");
     wait(150);
-    expect(expanded("Envoyer")).toBe("true");
-    ptr(dd("Envoyer"), "pointerenter");
+    expect(expanded("Sécurité")).toBe("true");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(1000);
-    expect(expanded("Envoyer")).toBe("true");
-    ptr(dd("Envoyer"), "pointerleave");
+    expect(expanded("Sécurité")).toBe("true");
+    ptr(dd("Sécurité"), "pointerleave");
     wait(249);
-    expect(expanded("Envoyer")).toBe("true");
+    expect(expanded("Sécurité")).toBe("true");
     wait(1);
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("false");
   });
 
-  it("un seul menu : d'un bouton à l'autre, bascule immédiate", () => {
+  it("un seul menu : du menu du compte ouvert à « Sécurité », bascule immédiate", () => {
+    accountFlag.connected = true;
     show();
-    ptr(dd("Envoyer"), "pointerenter");
-    wait(100);
-    ptr(dd("Envoyer"), "pointerleave");
+    btn(COMPTE).click();
+    flushSync();
     ptr(dd("Sécurité"), "pointerenter");
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded(COMPTE)).toBe("false");
     expect(expanded("Sécurité")).toBe("true");
     wait(1000);
     expect(expanded("Sécurité")).toBe("true");
@@ -219,27 +175,27 @@ describe("TopNav au survol", () => {
 
   it("clic après survol : le menu reste ouvert, même en partant ; un second clic le ferme", () => {
     show();
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(100);
-    btn("Envoyer").click();
+    btn("Sécurité").click();
     flushSync();
-    expect(expanded("Envoyer")).toBe("true");
-    ptr(dd("Envoyer"), "pointerleave");
+    expect(expanded("Sécurité")).toBe("true");
+    ptr(dd("Sécurité"), "pointerleave");
     wait(1000);
-    expect(expanded("Envoyer")).toBe("true");
-    btn("Envoyer").click();
+    expect(expanded("Sécurité")).toBe("true");
+    btn("Sécurité").click();
     flushSync();
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("false");
   });
 
   it("clic pendant le délai d'intention : ouvre une fois, le minuteur ne referme rien", () => {
     show();
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(40);
-    btn("Envoyer").click();
+    btn("Sécurité").click();
     flushSync();
     wait(1000);
-    expect(expanded("Envoyer")).toBe("true");
+    expect(expanded("Sécurité")).toBe("true");
   });
 
   it("clavier après survol : flèche bas va au premier élément, Échap ferme et rend le focus", () => {
@@ -262,33 +218,33 @@ describe("TopNav au survol", () => {
 
   it("Échap ferme un menu ouvert au survol quand le focus est ailleurs, sans le déplacer", () => {
     show();
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(100);
     key(document.body, "Escape");
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("false");
     expect(document.activeElement).toBe(document.body);
   });
 
   it("clic ailleurs ferme un menu ouvert au survol", () => {
     show();
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(100);
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     flushSync();
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("false");
   });
 
   it("changement d'écran : ferme et annule un survol en attente", async () => {
     const { navigate } = await import("../app/router.svelte");
     show();
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(100);
-    navigate("/downloads");
+    navigate("/account/sign-in");
     flushSync();
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("false");
     ptr(dd("Sécurité"), "pointerenter");
     wait(50);
-    navigate("/send");
+    navigate("/account");
     flushSync();
     wait(1000);
     expect(expanded("Sécurité")).toBe("false");
@@ -296,40 +252,32 @@ describe("TopNav au survol", () => {
 
   it("tactile, stylet ou appareil sans survol fin : rien au survol, le toucher ouvre", () => {
     show();
-    ptr(dd("Envoyer"), "pointerenter", "touch");
-    ptr(dd("Envoyer"), "pointerenter", "pen");
+    ptr(dd("Sécurité"), "pointerenter", "touch");
+    ptr(dd("Sécurité"), "pointerenter", "pen");
     wait(1000);
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("false");
     fine = false;
-    ptr(dd("Envoyer"), "pointerenter");
+    ptr(dd("Sécurité"), "pointerenter");
     wait(1000);
-    expect(expanded("Envoyer")).toBe("false");
-    btn("Envoyer").click();
+    expect(expanded("Sécurité")).toBe("false");
+    btn("Sécurité").click();
     flushSync();
-    expect(expanded("Envoyer")).toBe("true");
-  });
-
-  it("pendant un envoi : le survol n'ouvre rien", () => {
-    show({ busy: true });
-    ptr(dd("Envoyer"), "pointerenter");
-    wait(1000);
-    expect(expanded("Envoyer")).toBe("false");
+    expect(expanded("Sécurité")).toBe("true");
   });
 });
 
-// 25 novembre : connecté, plus d'« Accueil » dans l'en-tête (le logo y mène) ; « Partages »
-// revient le 26 novembre (D42-30). « Se déconnecter » n'existe qu'avec __COMPTES__ (faux ici).
+// 25 novembre : connecté, plus d'« Accueil » dans l'en-tête (le logo y mène).
 describe("TopNav connecté", () => {
-  it("pas d'« Accueil » ; « Partages », compte ouvert ou non", () => {
-    const noms = () => [...document.querySelectorAll<HTMLAnchorElement>(".acts a")].map((a) => a.textContent!.trim());
+  it("menu au nom du pseudo : « Paramètres », et « Se déconnecter » seulement si la page sait le faire", () => {
     accountFlag.connected = true;
-    try {
-      show();
-      expect(noms()).not.toContain("Accueil");
-      expect(noms()).toContain("Partages");
-      expect(document.querySelector("[data-nav-logout]")).toBeNull();
-    } finally {
-      accountFlag.connected = false;
-    }
+    show();
+    expect(document.querySelector('.acts a[href="/account/sign-in"]')).toBeNull();
+    expect(btn(COMPTE).textContent).toContain("Mon compte");
+    btn(COMPTE).click();
+    flushSync();
+    const p = panel(btn(COMPTE));
+    expect([...p.querySelectorAll("[data-nav-item]")].map((e) => e.textContent!.trim())).toEqual(["Paramètres"]);
+    expect(p.querySelector("a")!.getAttribute("href")).toBe("/account");
+    expect(document.querySelector("[data-nav-logout]")).toBeNull();
   });
 });

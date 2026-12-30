@@ -1,8 +1,7 @@
 // Ce que le compte garde sur cet appareil (conception compte §9, D7 ; conception du compte par
 // passkey §5.5). EXCEPTION ÉCRITE à « aucun stockage navigateur » (source-rules.test.ts) : base
 // IndexedDB `shhdrop-compte`, nommée et lue seulement ici. Enregistrements chacun chiffré
-// AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base (même mécanisme que
-// « Mes partages », storage/partages.ts) :
+// AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base :
 // - « session » : toujours (plus de case « Rester connecté » depuis D42-65, 2 décembre) : jeton
 //   de session, h, K_compte, passkey de la session, plus grands gen vus ; effacée par « Se
 //   déconnecter » ;
@@ -13,18 +12,7 @@
 //   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
 //   serveur). Deux entiers et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
 //   effacés par « Se déconnecter » avec le reste.
-// - « messagerie/… » (décision du propriétaire du 15 décembre) : l'état chiffré des conversations
-//   de la messagerie (identité d'appareil, conversations MLS, boîte d'envoi, curseurs), écrit
-//   seulement à la version lue ; effacé par « Se déconnecter » avec le reste.
-// - « liste » (décision du propriétaire du 16 décembre) : la clé de la liste de « Salons » (K_L),
-//   chiffrée comme le reste, gardée sans limite de temps : le verrou d'ouverture (app/verrou.svelte.ts)
-//   protège l'écran. Effacée à « Se déconnecter », à l'effacement du compte, et quand le compte de
-//   l'appareil change.
-// - « verrou » (décision du propriétaire du 16 décembre) : copie du réglage du verrou d'ouverture
-//   (coffre de profil), seulement pour décider au chargement avant la lecture du profil ; remplacée
-//   à chaque lecture du profil.
-// Les anciens enregistrements « activite » (60 min) et « parcours » (chemin de passkey retenu sur
-// ordinateur, retiré le 24 décembre, D42-148) sont effacés au chargement.
+// Les anciens enregistrements (`ANCIENS`) sont effacés au chargement.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
 // lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
 // « Se déconnecter » supprime la base entière (clé comprise) : la clé de récupération sera
@@ -33,21 +21,18 @@
 // Apps (D42-20) : trousseau du système à la place, même contenu.
 import { idbBackend, type Backend, type Rec } from "../storage/idb";
 import { b64u, unb64u, utf8 } from "../engine/pure";
-import { lireVerrou, VERROU_DEFAUT, type ReglageVerrou } from "./vaults";
 
 export const COMPTE_DB = "shhdrop-compte";
 const SESSION = "session";
 const CLE = "cle";
 const GENS = "gens";
-const LISTE = "liste";
-const VERROU = "verrou";
-type Id = typeof SESSION | typeof CLE | typeof GENS | typeof LISTE | typeof VERROU;
+/** 60 min d'inactivité, chemin de passkey (D42-148), clé de la liste de Salons, verrou d'ouverture. */
+const ANCIENS = ["activite", "parcours", "liste", "verrou"];
+type Id = typeof SESSION | typeof CLE | typeof GENS;
 const AAD = {
   [SESSION]: /* @__PURE__ */ utf8("shhdrop-compte/v2/session"),
   [CLE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/cle"),
   [GENS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/gens"),
-  [LISTE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/liste"),
-  [VERROU]: /* @__PURE__ */ utf8("shhdrop-compte/v2/verrou"),
 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -191,135 +176,20 @@ export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Pr
   if (!(await b.putSi(GENS, rec, version))) await sauverGens(idb, h, g);
 }
 
-// --- Clé de la liste de « Salons » et réglage du verrou (décision du propriétaire du 16 décembre) --
-// « liste » : K_L (32 octets) du compte `c` (empreinte de h), écrite à la confirmation.
-
-export async function sauverListe(idb: IDBFactory, h: Uint8Array, kl: Uint8Array): Promise<void> {
-  if (kl.length !== 32) throw new Error("cle_invalide");
-  await ecrire(idb, LISTE, { kl: b64u(kl as Bytes), c: await empreinteCompte(h) });
-}
-
-/** K_L gardée pour le compte h, ou null (absente, autre compte, illisible ; aucune base créée). */
-export async function lireListe(idb: IDBFactory, h: Uint8Array): Promise<Bytes | null> {
-  const o = await relire(idb, LISTE);
-  if (!o) return null;
-  try {
-    const kl = octets(o, "kl", 32);
-    if (o.c !== (await empreinteCompte(h))) {
-      kl.fill(0);
-      return null;
-    }
-    return kl;
-  } catch {
-    return null;
-  }
-}
-
-/** Efface la clé de la liste (rien n'est créé s'il n'y a pas de base). */
-export async function effacerListe(idb: IDBFactory): Promise<void> {
-  const b = base(idb);
-  if (await b.exists()) await b.del(LISTE);
-}
-
-/** Retire les enregistrements qui ne servent plus : « activite » (60 min), « parcours » (D42-148). Rien n'est créé sans base. */
+/** Retire les enregistrements qui ne servent plus. Rien n'est créé sans base. */
 export async function retirerAnciens(idb: IDBFactory): Promise<void> {
   const b = base(idb);
-  if (!(await b.exists())) return;
-  await b.del("activite");
-  await b.del("parcours");
-}
-
-/** Réglage du verrou gardé pour le compte h ; absent, autre compte ou illisible : actif, 5 min. */
-export async function lireReglageVerrou(idb: IDBFactory, h: Uint8Array): Promise<ReglageVerrou> {
-  const o = await relire(idb, VERROU);
-  if (!o || o.c !== (await empreinteCompte(h))) return VERROU_DEFAUT;
-  return lireVerrou(o.r) ?? VERROU_DEFAUT;
-}
-
-export async function ecrireReglageVerrou(idb: IDBFactory, h: Uint8Array, r: ReglageVerrou): Promise<void> {
-  await ecrire(idb, VERROU, { r: { actif: r.actif, delai: r.delai }, c: await empreinteCompte(h) });
-}
-
-// --- État de la messagerie (plan du transport, décisions 16 et 28) -----------------------------
-// Enregistrements `messagerie/…` du magasin `entries`, chacun chiffré AES-256-GCM par la même clé
-// non extractible, données authentifiées « shhgone/v1/appareil » ‖ clé de l'enregistrement (un
-// enregistrement recopié sous une autre clé est illisible). Écrits seulement à la version lue
-// (`putSi`) : un onglet qui a perdu la main ne remplace jamais l'état d'un autre. Le contenu
-// (octets) est fait et relu par e2e/client/etat.ts ; « Se déconnecter » l'emporte avec la base.
-
-const MESSAGERIE = "messagerie/";
-const adMessagerie = (cle: string) => utf8("shhgone/v1/appareil" + cle);
-
-export type LuMessagerie = { version: number; valeur: Uint8Array | null };
-
-/**
- * Tous les enregistrements de la messagerie, par clé ; `valeur` null : illisible (sa version
- * reste, pour le réécrire). Aucune base : rien (rien n'est créé).
- */
-export async function lireMessagerie(idb: IDBFactory): Promise<Map<string, LuMessagerie>> {
-  const b = base(idb);
-  const lus = new Map<string, LuMessagerie>();
-  if (!(await b.exists())) return lus;
-  const key = await cleDeLaBase(b);
-  for (const [cle, rec] of await b.all()) {
-    if (!cle.startsWith(MESSAGERIE)) continue;
-    let valeur: Uint8Array | null = null;
-    try {
-      valeur = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv, additionalData: adMessagerie(cle) }, key, rec.ct));
-    } catch {
-      // illisible : null
-    }
-    lus.set(cle, { version: rec.v ?? 0, valeur });
-  }
-  return lus;
-}
-
-/** Écrit `valeur` (null : efface) sous `cle` (`messagerie/…`) si elle est encore à `versionLue` (0 : absente). */
-export async function ecrireMessagerie(idb: IDBFactory, cle: string, valeur: Uint8Array | null, versionLue: number): Promise<"ok" | "conflit"> {
-  if (!cle.startsWith(MESSAGERIE)) throw new Error("cle_invalide");
-  const b = base(idb);
-  let rec: Rec | null = null;
-  if (valeur !== null) {
-    const key = await cleDeLaBase(b);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    rec = { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: adMessagerie(cle) }, key, valeur as Bytes)) };
-  }
-  return (await b.putSi(cle, rec, versionLue)) ? "ok" : "conflit";
-}
-
-/** Efface tout l'état de la messagerie (compte de l'appareil changé), sans toucher au reste. */
-export async function effacerMessagerie(idb: IDBFactory): Promise<void> {
-  const b = base(idb);
-  if (!(await b.exists())) return;
-  for (const [cle] of await b.all()) if (cle.startsWith(MESSAGERIE)) await b.del(cle);
-}
-
-/** Arrêts faits avant l'effacement de la base de `idb` (état de la messagerie ouvert). */
-const avantEffacer = new Map<IDBFactory, Set<() => Promise<void>>>();
-
-/** Inscrit `f`, appelé (et attendu) avant `effacer(idb)` ; rend sa désinscription. */
-export function inscrireAvantEffacer(idb: IDBFactory, f: () => Promise<void>): () => void {
-  const l = avantEffacer.get(idb) ?? new Set();
-  avantEffacer.set(idb, l.add(f));
-  return () => void l.delete(f);
+  if (await b.exists()) for (const id of ANCIENS) await b.del(id);
 }
 
 /**
  * Déconnexion : la base entière disparaît (session gardée, clé locale, gen vus, clé de
- * chiffrement), après l'arrêt de ce qui l'écrit encore (sinon une écriture la recréerait sous une clé neuve).
+ * chiffrement).
  */
-export async function effacer(idb: IDBFactory): Promise<void> {
-  const l = avantEffacer.get(idb);
-  avantEffacer.delete(idb);
-  try {
-    for (const f of l ?? []) await f();
-  } finally {
-    await base(idb).drop();
-  }
-}
+export const effacer = (idb: IDBFactory): Promise<void> => base(idb).drop();
 
 /**
- * Page d'un partage (« /s », D42-75) : une session est-elle gardée sur cet appareil ? Lecture
+ * Barre du haut des pages d'information : une session est-elle gardée sur cet appareil ? Lecture
  * locale, sans rien déchiffrer ni créer (ni jeton ni K_compte en mémoire), aucune requête.
  */
 export async function sessionGardee(idb: IDBFactory): Promise<boolean> {

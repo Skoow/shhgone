@@ -1,5 +1,5 @@
 # Chaîne d'outils du moteur (engine/, web/scripts/build-engine.mjs), pour tout job qui construit
-# ou teste le moteur ou le site (npm test, npm run build, npm run build:demo, npm run check) :
+# ou teste le moteur ou le site (npm test, npm run build, npm run check) :
 # - Rust à la version exacte de engine/rust-toolchain.toml, avec rustfmt, clippy et la cible
 #   wasm32-unknown-unknown, par le rustup déjà présent sur l'exécuteur (aucune action tierce) ;
 # - wasm-bindgen-cli 0.2.130 (même version que la crate wasm-bindgen de engine/Cargo.lock),
