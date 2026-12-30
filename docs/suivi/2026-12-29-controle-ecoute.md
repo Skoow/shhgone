@@ -70,3 +70,14 @@ conversation si une écriture rate ; retour automatique à la 1.0.7 impossible (
 
 **Pas vérifiable ici** : vrais téléphones, micros, casques et notifications ; réglages du serveur en ligne ; TLS et Caddy avec le moteur ; Firefox.
 Aucune relecture ne prouve l'absence de défaut : la dernière passe en a encore trouvé, dont un grave.
+
+## Essais répétés, 30 décembre 2026 (après D42-218 à D42-222)
+
+- **Moteur** : 1 480 parties de simulateur, contact malveillant 130 graines, 555 appels au banc à coupures, vrai serveur 53 puis 30 passages.
+- **Serveur** : 500 inscriptions, 2 000 connexions, 2 000 récupérations, 6 000 écritures concurrentes de coffre, 40 890 requêtes hostiles sans
+  erreur 5xx, 140 arrêts brutaux (15 600 écritures confirmées, toutes retrouvées), 9 fuzz de 3 minutes.
+- **Site** : 650 contrôles de mise en page et d'accessibilité, actions répétées 10 à 40 fois.
+
+**Corrigés** : session fermée ou bannie qui écrivait encore une dernière fois (coffre, nom, passkeys, annuaire, jetons) ; session ouverte avec une passkey
+retirée entre la preuve et l'ouverture ; fin d'appel perdue attendue trop longtemps ; IPv4 partagée limitée à 256 Mio au lieu de 768 ; export en
+erreur pendant une suppression ; fenêtre de confirmation muette après un échec ; double appui sur « Créer une nouvelle clé ».

@@ -9,7 +9,8 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 État : version en ligne `web-v1.0.7` (11 décembre), rien d'étiqueté depuis. Relecture intégrale du 23 décembre
 finie et corrigée (`docs/suivi/2026-12-23-relecture-integrale.md`). Messagerie : moteur, annuaire, transport et
-appels à deux faits, aucun écran. La 1.0.7 en ligne sert encore l'ancien service, jusqu'à la prochaine installation.
+appels à deux faits, aucun écran. La 1.0.7 en ligne sert encore l'ancien service, jusqu'à la prochaine
+installation, qui repart de bases neuves (DEC D42-221).
 
 ## 0. Où on en est (30 décembre 2026)
 
@@ -24,8 +25,23 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
 **Garde-fous** (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`) : codés dans le moteur ; reste la partie des apps (§6 de la
 conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-controle-ecoute.md`.
 
-**On attend le propriétaire** (30 décembre) : retour d'un téléphone absent (`RETOUR_MAX`, 24 h aujourd'hui, 7 jours possibles avec le point reposé
-à l'ouverture).
+**On attend le propriétaire** (30 décembre) :
+- retour d'un téléphone absent (`RETOUR_MAX`, 24 h aujourd'hui, 7 jours possibles avec le point reposé à l'ouverture) ;
+- lire ses messages sans réseau après une relance de l'app (aujourd'hui non : l'heure et l'ouverture viennent du serveur) ;
+- retirer la page « Ce service est arrêté » (410) et la règle des anciens pseudos (tiret, 2 caractères) ;
+- `docs/regles-projet.md`, « Appels » : le job `appels` n'existe plus ; l'essai du moteur contre le vrai relais (job `engine`) le remplace.
+
+**À améliorer, trouvé le 30 décembre**
+- Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
+- Moyen : fin d'appel quand le réseau de l'autre meurt (5 à 15 s) et app de l'autre morte (105 s au plus) : à mesurer sur de vrais téléphones.
+- Faible : ancien nom de compte encore dans le journal SQLite après le passage en « introuvable », jusqu'au prochain vidage : le vider aussitôt.
+- Faible : émission des jetons refusée (503) dès une soixantaine de comptes à la même seconde : l'app réessaie d'elle-même.
+- Faible : modification ou réaction abandonnée après une heure sans le dire.
+- Faible : tableau de bord : « Sessions ouvertes » répète « Comptes » ; la courbe montre un volume, les comptes actifs diraient plus ; liste des
+  modules Go peu utile ; un seul bouton de gel pour comptes et fichiers.
+- Faible : `secret.sh` ne prévoit pas la clé Play ; paliers payants, notes et titre à retirer du format de fichier ; listes `salons`, `recus`,
+  `rejoints`, `envois` du coffre (`web/src/account/vaults.ts`) ; `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon`.
+- Pas relus en détail : `groupe.rs`, `message.rs`, `stockage.rs`, `texte.rs`, `trajet.rs`, `description.rs` d'`engine/salon`, avec les groupes.
 
 **Moteur, manque avant l'app** : inscription, passkey, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne
 sont pas dans le moteur (`tests/reel/` les fait à sa place).
@@ -41,10 +57,7 @@ repasser pour chaque nouvelle fonction).
 `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §13 (D42-162 à D42-198). Étude des autres apps :
 `docs/conception/etudes/2026-12-26-lacunes-messageries.md`.
 
-**On attend le propriétaire** : le site. « La ville » est écartée le 29 décembre 2026 (jolie, mais pas assez liée à l'app) ; style « points » validé (D42-205) ; une seule page à valider, `docs/conception/maquettes/service/q-page/`. Avant : base choisie, « La ville » (`docs/conception/maquettes/service/h-monde/`), à alléger ensemble ; il
-a répondu « on verra plus tard » aux 5 scènes proposées : 1. ni numéro ni e-mail ; 2. ce que le serveur voit et ne voit pas ;
-3. effacement et « Tout effacer » ; 4. message protégé et photo « Prise à l'instant » ; 5. code ouvert, questions, fin. Mesuré :
-384 Ko sur ordinateur, 252 Ko sur téléphone ; ce n'est pas une vidéo, le coût est le calcul des images, à essayer sur un vrai téléphone.
+**Site** : adapté à l'app le 30 décembre (DEC D42-222), dans le code, pas en ligne. À revoir par le propriétaire.
 
 **Ensuite, dans cet ordre**
 1. Décisions du 26 décembre. Codées dans le moteur des apps : message protégé effacé en arrière-plan (D42-165), coches « Vu »
