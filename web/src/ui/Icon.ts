@@ -26,3 +26,5 @@ export { default as LogOut } from "./icons/LogOut.svelte";
 export { default as Phone } from "./icons/Phone.svelte";
 export { default as Sun } from "./icons/Sun.svelte";
 export { default as Moon } from "./icons/Moon.svelte";
+export { default as Smartphone } from "./icons/Smartphone.svelte";
+export { default as MessageCircle } from "./icons/MessageCircle.svelte";

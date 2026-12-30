@@ -185,7 +185,7 @@ describe("Icon.ts (UI §6, jeu maison UI8)", () => {
     "camera", "phone", "x", "chevron-left", "chevron-down", "lock",
     "shield-check", "triangle-alert", "copy", "check", "sun", "moon", "eye-off", "download", "file",
     "trash-2", "info", "plus", "key-round", "server", "user-x", "compass",
-    "monitor-x", "user", "log-out", "chevron-right",
+    "monitor-x", "smartphone", "message-circle", "user", "log-out", "chevron-right",
   ];
   const pascal = (s: string) =>
     s.split("-").map((p) => p[0]!.toUpperCase() + p.slice(1)).join("");

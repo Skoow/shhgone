@@ -6,7 +6,9 @@
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
+  import { Info, KeyRound, MessageCircle, Smartphone, User } from "../../ui/Icon";
   import TextField from "../../ui/TextField.svelte";
+  import Tip from "../../ui/Tip.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import DestroyedArt from "../../ui/DestroyedArt.svelte";
   import Cadre from "./Cadre.svelte";
@@ -61,13 +63,12 @@
   </CarteMessage>
 {:else}
   <Cadre titre={t("account.delete.title")} onretour={enCours ? undefined : onretour}>
-    <div class="carte">
-      <h2>{t("account.delete.gone")}</h2>
-      <p>{t("account.delete.account")}</p>
-      <p data-delete-device>{t("account.delete.device.all")}</p>
-      <h2>{t("account.delete.stays")}</h2>
-      <p>{t("account.delete.stays.messages")}</p>
-    </div>
+    <ul class="carte">
+      <li><User size={20} />{t("account.delete.account")}</li>
+      <li><KeyRound size={20} />{t("account.delete.passkeys")}</li>
+      <li><Smartphone size={20} />{t("account.delete.kept")}</li>
+      <li><MessageCircle size={20} /><span>{t("account.delete.messages")}</span><Tip label={t("account.info", { titre: t("account.delete.messages") })} tip={t("account.delete.messages.info")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip></li>
+    </ul>
     <p class="fin">{t("account.delete.final")}</p>
     {#if account.infos?.attend}<p class="info-note" data-attend>{t("account.request.note")}</p>{/if}
     {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
@@ -83,19 +84,30 @@
 
 <style>
   .carte {
-    display: grid;
-    gap: var(--sp-2);
-    padding: var(--sp-5);
+    margin: 0;
+    padding: 0;
     border-radius: var(--r-xl);
     background: var(--surface-1);
+    list-style: none;
   }
-  h2 {
-    margin: 0;
-    font-size: var(--fs-body);
-    font-weight: 650;
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: 56px;
+    padding: var(--sp-2) var(--sp-4);
+    font-weight: 500;
   }
-  p + h2 {
-    margin-top: var(--sp-3);
+  li + li {
+    border-top: 1px solid var(--hair);
+  }
+  li > :global(svg) {
+    flex: none;
+    color: var(--danger);
+  }
+  li > span {
+    text-wrap: balance;
+    flex: 1;
   }
   p {
     margin: 0;
