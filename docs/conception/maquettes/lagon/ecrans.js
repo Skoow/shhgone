@@ -68,7 +68,7 @@ const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt $
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${i === "shield-warning" ? avs(k) : `${av(k)}<i>${ic(i)}</i>`}</div><b>${t}</b><p>${d}</p><button data-a="code">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 // Une seule fois : le même 1 en pointillé pour un vocal, une photo, une vidéo ou un fichier. Le rond est découpé autour, comme une photo de profil.
-const UN = `<svg class="ic un" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500a10.500 10.500 0 1 0 0 21 10.500 10.500 0 0 0 0-21zM10.300 17.300V10l-1.500.900a1.150 1.150 0 0 1-1.200-2l3.300-2.200a1.150 1.150 0 0 1 1.800 1v9.600a1.200 1.200 0 0 1-2.400 0z"/></svg>`;
+const UN = `<svg class="ic un" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><path d="M10.700 10.100l2-1.400v6.700"/></svg>`;
 // Document : envoi classique, « Télécharger » l'enregistre sur le téléphone ; une seule vue, il ne fait que s'ouvrir, puis il s'efface.
 // Un seul dessin pour tout ce qui se reçoit : un rond, son icône au trait, et au plus une pastille pleine en bas à droite
 // (sur le téléphone, échec, une seule vue). Tout prend la couleur du texte de la bulle.
@@ -581,7 +581,7 @@ const ACT = {
   confortnon(x) { confortOn = false; x.ferme(); x.va("confort"); },
   voyons: (x) => x.feuille(`<h2>Ce que nous voyons</h2><dl><dt>Jamais</dt><dd>Tes messages, tes appels, tes fichiers, ta position.</dd><dt>Oui</dt><dd>Ton nom de compte, ton adresse internet pendant que tu es connecté (jamais enregistrée), et l'heure où un message chiffré passe, sans pouvoir le lire.</dd></dl>`),
   codeouvert: (x) => x.feuille(`<h2>Code ouvert</h2><p class="aide">Tout le monde peut lire et vérifier le code de l'app.</p>${gros("Voir le code", "ferme")}`),
-  licences: (x) => x.feuille(`<h2>Licences</h2><dl><dt>Onest</dt><dd>Écriture, licence OFL</dd><dt>Phosphor</dt><dd>Icônes, licence MIT</dd><dt>Noto Emoji</dt><dd>Mains des émojis, licence Apache 2.0, couleurs changées</dd></dl>`),
+  licences: (x) => x.feuille(`<h2>Licences</h2><dl><dt>Onest</dt><dd>Écriture, licence OFL</dd><dt>Phosphor</dt><dd>Icônes, licence MIT</dd></dl>`),
   testnotif: (x) => x.feuille(`<h2>Notification envoyée</h2><p class="aide">Tu l'as reçue ?</p><div class="deux"><button data-a="notifbloquee">Non</button><button class="p" data-a="ferme">Oui</button></div>`),
   notifbloquee: (x) => x.feuille(`<h2>Ton téléphone les bloque</h2><p class="aide">Autorise Shhgone dans ses réglages.</p>${gros("Ouvrir les réglages", "ferme")}`),
   demandenotif: (x) => x.feuille(`<h2>Être prévenu d'un message ?</h2><p class="aide">Ton écran affiche le nom, jamais le message. Tu peux changer ce choix.</p><div class="deux"><button data-a="ferme">Plus tard</button><button class="p" data-a="ferme">Activer</button></div>`),
