@@ -1105,10 +1105,8 @@ impl App {
                 self.aux_appels(cx, appels::Evenement::Relais { essai, relais }, out)
             }
             C::Identite { demande, resultat } => {
-                match resultat {
-                    Ok(id) => self.identite_ouverte(cx, id, out),
-                    // Finie ou refusée : ses messages ne restent pas ici.
-                    Err(_) => self.gardees.retain(|soi, _| soi.is_none()),
+                if let Ok(id) = resultat {
+                    self.identite_ouverte(cx, id, out);
                 }
                 out.push(Action::Contacts(C::Identite { demande, resultat }));
             }
@@ -1291,6 +1289,10 @@ impl App {
                 a.retirer(id);
             }
         }
+        // Finie, refusée ou déjà ouverte : ses messages ne restent pas ici.
+        let contacts = self.contacts.as_ref();
+        let attendue = |id| contacts.is_some_and(|c| c.en_ouverture(id));
+        self.gardees.retain(|soi, _| soi.is_none_or(attendue));
         let boites: Vec<(Soi, Ik, bool)> = (self.discussions.iter())
             .flat_map(|(soi, d)| d.attentes().map(|(ik, a_jour)| (*soi, ik, a_jour)))
             .filter_map(|(soi, ik, avant)| {

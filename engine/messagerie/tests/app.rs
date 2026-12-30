@@ -2148,6 +2148,31 @@ impl Monde {
         (m, id, ik)
     }
 
+    /// L'app rend à A ce que l'appareil garde de son identité ajoutée.
+    fn rouvrir(&self, id: Id) -> impl FnOnce(u64) -> Evenement + use<> {
+        let x = &self.tels[A].ajouts[&id];
+        let un = |(boite, (version, octets)): (&[u8; 16], &(u64, Vec<u8>))| Enregistrement {
+            boite: *boite,
+            version: *version,
+            octets: Zeroizing::new(octets.clone()),
+        };
+        let fil =
+            |((ik, cle), octets): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
+                ik: *ik,
+                cle: *cle,
+                octets: Zeroizing::new(octets.clone()),
+            };
+        let (appareil, enregistrements) = (x.etat.clone(), x.disque.iter().map(un).collect());
+        let discussions = x.fils.iter().map(fil).collect();
+        move |demande| Evenement::OuvrirIdentite {
+            demande,
+            id,
+            appareil: appareil.map(Zeroizing::new),
+            enregistrements,
+            discussions,
+        }
+    }
+
     fn textes_de(&self, id: Id) -> Vec<String> {
         let l = self.tels[A]
             .m
@@ -2204,26 +2229,7 @@ fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
     assert!(m.tels[A].m.discussions_de(id).is_none() && !m.tels[A].ajouts[&id].fils.is_empty());
     m.texte(velo, "Tu es là ?");
     assert_eq!(m.fin(A, hors(false)), Ok(()));
-    let x = &m.tels[A].ajouts[&id];
-    let un = |(boite, (version, octets)): (&[u8; 16], &(u64, Vec<u8>))| Enregistrement {
-        boite: *boite,
-        version: *version,
-        octets: Zeroizing::new(octets.clone()),
-    };
-    let fil = |((ik, cle), octets): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
-        ik: *ik,
-        cle: *cle,
-        octets: Zeroizing::new(octets.clone()),
-    };
-    let (appareil, enregistrements) = (x.etat.clone(), x.disque.iter().map(un).collect());
-    let discussions = x.fils.iter().map(fil).collect();
-    let ouvrir = |demande| Evenement::OuvrirIdentite {
-        demande,
-        id,
-        appareil: appareil.map(Zeroizing::new),
-        enregistrements,
-        discussions,
-    };
+    let ouvrir = m.rouvrir(id);
     assert_eq!(m.identite(A, ouvrir), Ok(id));
     let attendu = ["Toujours à vendre ?", "Oui", "Tu es là ?"];
     assert_eq!(m.textes_de(id), attendu);
@@ -2252,6 +2258,47 @@ fn identite_ajoutee_ses_discussions_a_part_hors_ligne_puis_supprimee() {
     assert_eq!(m.tels[B].recus(&velo), Vec::<String>::new());
     assert!(m.ecrit(B, A, "Encore là"));
     assert_eq!(m.tels[A].recus(&ikb), ["Ça va ?", "Encore là"]);
+}
+
+/// Deux identités s'ouvrent en même temps, la seconde est refusée ; puis le réseau manque pendant
+/// l'ouverture : celle qui vit encore s'ouvre avec ses messages.
+#[test]
+fn identite_ajoutee_garde_ses_messages_quand_une_ouverture_echoue() {
+    let (mut m, id, velo) = Monde::velo();
+    m.texte(velo, "Toujours à vendre ?");
+    let hors = |oui| move |demande| contacts::Evenement::HorsLigne { demande, id, oui };
+    let fermer = |m: &mut Monde| {
+        assert_eq!(m.fin(A, hors(true)), Ok(()));
+        assert_eq!(m.fin(A, hors(false)), Ok(()));
+    };
+
+    fermer(&mut m);
+    let (ouvrir, demande) = (m.rouvrir(id), m.numero(A));
+    let en_route = m.brut(A, ouvrir(demande));
+    let absente = |demande| Evenement::OuvrirIdentite {
+        demande,
+        id: [9; 8],
+        appareil: None,
+        enregistrements: Vec::new(),
+        discussions: Vec::new(),
+    };
+    let refus = Err(contacts::Erreur::IdentiteAbsente);
+    assert_eq!(m.identite(A, absente), refus);
+    m.faire(A, en_route);
+    m.tourner();
+    assert_eq!(m.tels[A].identites.remove(&demande), Some(Ok(id)));
+    assert_eq!(m.textes_de(id), ["Toujours à vendre ?"]);
+
+    fermer(&mut m);
+    m.srv.coupee = Some(REECRIRE);
+    let ouvrir = m.rouvrir(id);
+    assert!(m.identite(A, ouvrir).is_err());
+    m.srv.coupee = None;
+    let niveau = Niveau::Trouvable;
+    let inscrire = |demande| de(id, contacts::Evenement::Inscrire { demande, niveau });
+    let inscrire = |demande| Evenement::Contacts(inscrire(demande));
+    assert_eq!(m.identite(A, inscrire), Ok(id));
+    assert_eq!(m.textes_de(id), ["Toujours à vendre ?"]);
 }
 
 /// Appel vers une identité ajoutée : à son nom, toujours par le relais, un seul à la fois pour
