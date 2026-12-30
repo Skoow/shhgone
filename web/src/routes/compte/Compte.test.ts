@@ -133,6 +133,8 @@ describe("« Ton téléphone »", () => {
     vi.advanceTimersByTime(5000);
     await attendre();
     expect(el("[data-telephone-etat]")!.textContent).toContain("Aucun téléphone connecté");
+    expect(el("[data-telephone] [data-allure]"), "pas de téléphone dessiné quand il n'y en a pas").toBeNull();
+    expect(el("[data-telephone]")!.textContent).not.toContain("Ton téléphone");
     expect(el("[data-message]")!.textContent).toBe("Téléphone déconnecté.");
   });
 
@@ -381,7 +383,8 @@ describe("suppression", () => {
     srv.reglages.telephone = null;
     await parPasskey();
     await clic("[data-supprimer-compte]");
-    expect(texte()).toContain("reste bloqué 30 jours");
+    expect(texte()).not.toContain("30 jours");
+    expect(texte()).toContain("lus ou non");
     expect(envois("reauth/finish")).toHaveLength(0);
     await confirmerSuppression();
     expect(envois("reauth/finish")).toHaveLength(1);

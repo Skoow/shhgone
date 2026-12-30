@@ -123,23 +123,25 @@
     });
   });
 
+  /** Vie d'un code, en secondes (serveur : 10 min) : le contour se vide avec elle. */
+  const DUREE_CODE = 600;
   const duree = $derived(`${Math.floor(secondes / 60)}:${String(secondes % 60).padStart(2, "0")}`);
 </script>
 
 <section class="tel" aria-labelledby="tel-titre" data-telephone>
-  <DessinTelephone allume={!!telephone?.depuis} marque={telephone ? declare?.marque : null} modele={telephone ? declare?.modele : null} />
+  {#if telephone}<DessinTelephone allume={!!telephone.depuis} marque={declare?.marque} modele={declare?.modele} />{/if}
   <div class="lib">
     <h2 id="tel-titre" tabindex="-1" bind:this={titre}>
-      <span class="sr-only">{t("account.phone.title")}{telephone ? "\u202f: " : ""}</span>{#if telephone}<bdi data-telephone-nom>{nom}</bdi>{:else}<span aria-hidden="true">{t("account.phone.title")}</span>{/if}
+      {#if telephone}<span class="sr-only">{t("account.phone.title")}{"\u202f: "}</span><bdi data-telephone-nom>{nom}</bdi>{:else}<span data-telephone-etat>{t("account.phone.off")}</span>{/if}
     </h2>
     {#if telephone}
       {#if versions}<p class="note" data-telephone-versions><bdi>{versions}</bdi></p>{/if}
       {#if declare?.vu}<p class="note" data-telephone-vu>{t("account.phone.seen", { quand: momentProche(declare.vu) })}</p>{/if}
+      <p class={["etat", { on: telephone.depuis }]} data-telephone-etat>
+        {telephone.depuis ? t("account.phone.on", { mois: moisLong(telephone.depuis) }) : t("account.phone.idle")}
+        {#if declare}<Tip label={t("account.info", { titre: t("account.phone.title") })} tip={t("account.phone.declared")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip>{/if}
+      </p>
     {/if}
-    <p class={["etat", { on: telephone?.depuis }]} data-telephone-etat>
-      {telephone?.depuis ? t("account.phone.on", { mois: moisLong(telephone.depuis) }) : t(telephone ? "account.phone.idle" : "account.phone.off")}
-      {#if telephone && declare}<Tip label={t("account.info", { titre: t("account.phone.title") })} tip={t("account.phone.declared")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip>{/if}
-    </p>
   </div>
 
   {#if demande}
@@ -185,8 +187,11 @@
   {#if code}
     <div class="feuille code-tel">
       <p>{t(telephone ? "account.phone.code.change" : "account.phone.code.body")}</p>
-      <p class="code" data-telephone-code aria-label={code.code.split("").join(" ")}>{code.code.slice(0, 4)}&nbsp;{code.code.slice(4)}</p>
-      <p class="note" role="timer">{t("account.phone.code.left", { duree })}</p>
+      <div class={["cadre", { bout: secondes < 60 }]}>
+        <svg aria-hidden="true"><rect pathLength="1" /><rect pathLength="1" style:stroke-dasharray="{secondes / DUREE_CODE} 1" /></svg>
+        <p class="code" data-telephone-code aria-label={code.code.split("").join(" ")}>{code.code.slice(0, 4)}&nbsp;{code.code.slice(4)}</p>
+        <p class="restant" role="timer" aria-label={t("account.phone.code.left", { duree })}>{duree}</p>
+      </div>
     </div>
   {/if}
 </Sheet>
@@ -301,6 +306,52 @@
     line-height: 1.2;
     white-space: nowrap;
     user-select: all;
+  }
+  /* Le temps qui reste : le contour du code se vide, comme l'heure d'un message dans l'app. */
+  .cadre {
+    position: relative;
+    justify-self: center;
+    margin-bottom: var(--sp-3);
+    padding: var(--sp-5) var(--sp-5);
+    --teinte: var(--accent);
+  }
+  .cadre.bout {
+    --teinte: var(--danger);
+    --sur: var(--on-danger);
+  }
+  .cadre svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .cadre rect {
+    width: 100%;
+    height: 100%;
+    rx: 22px;
+    fill: none;
+    stroke: var(--surface-2);
+    stroke-width: 3;
+  }
+  .cadre rect + rect {
+    stroke: var(--teinte);
+    stroke-linecap: round;
+    transition: stroke-dasharray 1s linear;
+  }
+  .restant {
+    position: absolute;
+    inset-inline: 0;
+    bottom: -13px;
+    width: max-content;
+    margin-inline: auto;
+    padding: 2px 12px;
+    border-radius: 13px;
+    background: var(--teinte);
+    color: var(--sur, var(--on-accent));
+    font-size: var(--fs-small);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
   }
   .err {
     color: var(--danger);
