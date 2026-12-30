@@ -21,7 +21,7 @@ var (
 // connexion repart de zéro sous sa nouvelle clé et peut tenir, le temps que ses anciennes places
 // se libèrent (au plus ReadTimeout et WriteTimeout du serveur, 300 s), jusqu'au double de ses places par connexion et par /48. Le total du serveur
 // et la réserve des nouveaux venus restent tenus. Compter aussi la clé de la veille demanderait
-// de garder le secret de la veille au-delà des seuls envois en cours (Limiter.dropPrevLocked),
+// de garder le secret de la veille,
 // donc de garder plus longtemps de quoi relier deux jours d'une même adresse : non fait, la
 // fenêtre étant courte et bornée.
 type Slots struct {

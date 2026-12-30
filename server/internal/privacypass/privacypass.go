@@ -79,7 +79,6 @@ func Defi(emetteur string) []byte {
 }
 
 // Cle : clé d'émission (RSA 2 048 bits), sa clé publique SPKI et token_key_id (SHA-256 de SPKI).
-// Mêmes règles pour les jetons des offres, des appels et de l'annuaire (internal/annuaire).
 type Cle struct {
 	SK   *rsa.PrivateKey
 	SPKI []byte

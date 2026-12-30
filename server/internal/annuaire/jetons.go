@@ -13,12 +13,11 @@ import (
 )
 
 // Jetons anonymes de l'annuaire (conception de la messagerie §6 ; plan de l'étape 1, tâche 6) :
-// même protocole et même client que les jetons des offres (paiement/jetons.go : Privacy Pass,
-// RFC 9578 type 2, circl blindrsa ; moteur engine/jetons-wasm), émis gratuitement à un compte
+// Privacy Pass (RFC 9578 type 2, circl blindrsa ; moteur engine/jetons-wasm), émis gratuitement à un compte
 // connecté (limits.AllowJetonsAnnuaire), dépensés sans session. Une clé par sorte et par jour de
 // Paris, la même pour tous, tirée à la première demande et gardée dans comptes.db
-// (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance, comme celles
-// des offres, et signée par la clé de l'annuaire (Signataire.CleJetons) : l'appareil accepte toute
+// (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance
+// et signée par la clé de l'annuaire (Signataire.CleJetons) : l'appareil accepte toute
 // clé ainsi signée et ne garde pas les clés vues (limite de l'étape 1 : liste à faire, §3). Un
 // jeton vaut le jour de sa clé et le lendemain ; son empreinte dépensée est gardée deux jours.
 
@@ -155,7 +154,7 @@ func (s *Service) Cles() ([]CleDuJour, error) {
 	return out, nil
 }
 
-// Emetteur : issuer_name du défi (hôte du service, comme les jetons des offres).
+// Emetteur : issuer_name du défi (hôte du service).
 func (s *Service) Emetteur() string { return s.jetons.emetteur }
 
 // EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte h avec les clés

@@ -9,9 +9,8 @@ import (
 	"time"
 )
 
-// Connexion unique des boîtes (un WebSocket par appareil, sans session) : même écrivain à deux
-// modes que salon/connexion.go, repris et non importé (ici ni sièges ni accueil, et les salons
-// seront retirés, conception de la messagerie §13). Une goroutine écrit, par abonnement :
+// Connexion unique des boîtes (un WebSocket par appareil, sans session ; conception de la
+// messagerie §13). Une goroutine écrit, par abonnement :
 //   - rattrapage : lots de lotRattrapage trames de rang > curseur lus dans messagerie.db hors de
 //     tout verrou ; le dernier lot (moins de lotRattrapage) est relu sous le verrou de la tranche
 //     de la boîte et l'abonnement passe au direct dans la même section (relais.go), suivi de 0x85

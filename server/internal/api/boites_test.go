@@ -531,6 +531,24 @@ func TestDemandesBoitesParAdresse(t *testing.T) {
 	}
 }
 
+// Plus de place pour un WebSocket : 503 comptée comme les autres refus de capacité, lus par l'alerte de
+// saturation (deploy/alerte.sh), bien que mesurer n'enveloppe pas cette route.
+func TestWebSocketRefusDeCapaciteCompte(t *testing.T) {
+	e, _, url := wsBoites(t)
+	e.srv.connexionsAnonymes = limits.NewSlots(1, 1, 1)
+	rendre, err := e.srv.connexionsAnonymes.Acquire("a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rendre()
+	if _, resp, err := dialBoites(t, url, nil); err == nil || resp == nil || resp.StatusCode != 503 {
+		t.Fatal(resp, err)
+	}
+	if n := e.srv.usage.Snapshot().RefusCapacite; n != 1 {
+		t.Fatalf("refus de capacité : %d, attendu 1", n)
+	}
+}
+
 // Routes HTTP des boîtes retirées (création, point) : 404 comme une route inconnue.
 func TestRoutesHTTPDesBoitesRetirees(t *testing.T) {
 	e, b := newEnvBoites(t)
