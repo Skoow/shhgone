@@ -1366,3 +1366,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   cas.
 - **D42-245, « Mon compte »** (retours du propriétaire, 30 décembre 2026) : tout message court s'affiche en haut, au milieu, comme dans l'app. Le code n'a plus de contour : la pastille du
   temps se vide. Suppression en trois lignes : compte et passkeys, toutes tes données, tes messages chez les autres.
+- **D42-246, barres, carte, appels, couleurs** (retours du propriétaire, 30 décembre 2026) : vocal, appel réduit et appel reçu font la même hauteur partout ; décrocher à gauche,
+  raccrocher à droite ; le temps est sous le nom (remplace la pastille de D42-240), et une ligne qui avance dit où en est le vocal. La carte montre tout ce que ses données
+  contiennent (rues, numéros, parcs, cours d'eau, gares, commerces utiles). Chaque appel est sur son fond ; le supprimer ne dit rien, donc plus d'« Annuler » (D42-244). La couleur
+  d'une identité se choisit parmi huit ; prise par une autre, les deux s'échangent. Les non lus des autres identités sont à droite de la photo, jamais dessus. Fermer un message
+  système ne l'efface que chez soi.

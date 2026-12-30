@@ -23,7 +23,7 @@ Object.assign(ACT, {
   epingledisc(x, b) { const k = b.dataset.k; epingles.delete(k) || epingles.add(k); relit(x); },
   silence(x, b) { x.muet[b.dataset.k] = !x.muet[b.dataset.k]; relit(x); },
   archive(x, b) { const k = b.dataset.k, on = !archives.has(k); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
-  supappel(x, b) { const h = b.dataset.h; APPELSOTES.add(h); x.defais = () => APPELSOTES.delete(h); relit(x); x.dit("Appel supprimé", true); },
+  supappel(x, b) { const h = b.dataset.h; APPELSOTES.add(h); relit(x); },
   supdisc(x, b) { const k = b.dataset.k; partis.add(k); x.defais = () => partis.delete(k); relit(x); x.dit("Discussion supprimée", true); },
   quitterdisc(x, b) { x.qui = b.dataset.k; x.sur(`Quitter ${NOMS[x.qui]} ?`, "Tu n'y recevras plus rien. Tes messages y restent jusqu'à la fin de leur minuteur.", "Quitter", "retire", "ferme"); },
   verrou1(x, b) {
@@ -38,7 +38,7 @@ Object.assign(ACT, {
     caches.add(b.dataset.k); revele = false; x.va("discussions"); x.dit("Cachée. Pour la revoir, tape ton code dans Rechercher");
   },
   ouvreverrou(x) { x.va("verrou"); },
-  decache(x, b) { const k = b.dataset.k; caches.delete(k); relit(x); x.dit(`${NOMS[k]} est de retour dans la liste`, 0, 0, "eye"); },
+  decache(x, b) { const k = b.dataset.k; caches.delete(k); relit(x); },
   codeprive(x) { scanne(x, () => { x.feuille(`<h2>Mon code secret</h2><div class="champl"><input data-s="prive" placeholder="Nouveau code" aria-label="Nouveau code" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24"><span></span></div>${gros("Enregistrer", "codepriveok", "", "disabled")}`); }); },
   codepriveok(x) { codePrive = $("[data-s=prive]", x.el).value.trim(); x.ferme(); x.dit("Code enregistré"); },
 });

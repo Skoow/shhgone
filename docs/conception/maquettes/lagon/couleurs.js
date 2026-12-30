@@ -119,7 +119,7 @@ Object.assign(ACT, {
   oteletheme(x) { const k = themeApp, t = THEMES[k], th = { ...x.themes }; delete THEMES[k]; themeApp = "minuit"; for (const q in x.themes) if (x.themes[q] === k) delete x.themes[q]; relit(x); x.defais = () => { THEMES[k] = t; themeApp = k; x.themes = th; }; x.dit(`« ${esc(t.n)} » supprimé`, true, 0, "trash"); },
   etape(x, b) { versEtape(x, +b.dataset.i); },
   etapeavant(x) { etape ? versEtape(x, etape - 1) : quitteEssai(x); },
-  suite(x) { if (etape < ETAPES.length - 1) return versEtape(x, etape + 1); const k = modele || `m_${Date.now()}`; THEMES[k] = { ...THEMES.essai, n: THEMES.essai.n.trim() }; delete THEMES.essai; inscrit(); if (pourQui) x.themes[pourQui] = k; else themeApp = k; quitteEssai(x); x.dit("Thème enregistré"); },
+  suite(x) { if (etape < ETAPES.length - 1) return versEtape(x, etape + 1); const k = modele || `m_${Date.now()}`; THEMES[k] = { ...THEMES.essai, n: THEMES.essai.n.trim() }; delete THEMES.essai; inscrit(); if (pourQui) x.themes[pourQui] = k; else themeApp = k; quitteEssai(x); },
   async pfond(x, b) { ACT.segm(x, b); const fd = FONDS[b.dataset.i][0], t = THEMES.essai; essaie(x, { fd, ...(fd === "image" ? await teinteImage(t.photo || soieMur(t.soie)) : {}) }); $(".zfond", x.el).innerHTML = suiteFond(); },
   pg(x, b) { x.coche(b); essaie(x, { g: +b.dataset.v }); },
   pd(x, b) { x.coche(b); essaie(x, { d: b.dataset.v }); },

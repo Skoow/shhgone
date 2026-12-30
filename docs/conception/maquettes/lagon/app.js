@@ -648,9 +648,9 @@ class App {
   barrec() {
     const vieille = $(".barrec", this.el), a = this.debut && this.reduit, v = !a && this.voc, plein = ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(this.nom), k = a ? this.enCours : v?.qui;
     this.el.classList.toggle("enplus", !!(a || v) && !plein); if (!(a || v) || plein) return vieille?.remove();
-    const h = `<button class="bqui" data-va="${a ? "appel" : "conversation"}" data-q="${k}" aria-label="${a ? "Revenir à l'appel" : "Revenir au vocal"}, ${NOMS[k]}">${faceb(k, a ? "phone!" : "microphone!")}<span><b>${NOMS[k]}</b></span></button>` + (a
+    const h = `<button class="bqui" data-va="${a ? "appel" : "conversation"}" data-q="${k}" aria-label="${a ? "Revenir à l'appel" : "Revenir au vocal"}, ${NOMS[k]}">${faceb(k, a ? "phone!" : "microphone!")}<span><b>${NOMS[k]}</b><small><time></time></small></span></button>` + (a
       ? `<button class="rond" data-a="hautp" aria-pressed="${!!this.hp}" aria-label="Haut-parleur">${ic("speaker-high!")}</button><button class="rond ko" data-fin="1" data-va="${this.nom}" aria-label="Raccrocher">${ic("phone-x!")}</button>`
-      : `<button class="rond" data-a="bjoue" aria-label="${this.joue ? "Pause" : "Écouter"}">${ic(this.joue ? "pause!" : "play!")}</button><button class="rond" data-a="bstop" aria-label="Arrêter">${ic("x")}</button><i class="bfait"></i>`) + `<time class="btemps"></time>`, type = a ? "ap" : "vo";
+      : `<button class="rond" data-a="bjoue" aria-label="${this.joue ? "Pause" : "Écouter"}">${ic(this.joue ? "pause!" : "play!")}</button><button class="rond" data-a="bstop" aria-label="Arrêter">${ic("x")}</button><i class="bfait"></i>`), type = a ? "ap" : "vo";
     if (vieille?.dataset.t === type + k) { if (v) { const p = $("[data-a=bjoue]", vieille); p.innerHTML = ic(this.joue ? "pause!" : "play!"); p.setAttribute("aria-label", this.joue ? "Pause" : "Écouter"); } else $("[data-fin]", vieille).dataset.va = this.nom; }
     else { vieille?.remove(); this.corps.insertAdjacentHTML("beforebegin", `<div class="barrec ${type}" data-t="${type + k}">${h}</div>`); }
     if (a) this.chrono(); else this.avance();

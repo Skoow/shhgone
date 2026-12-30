@@ -62,8 +62,8 @@
 
 /* Appel entrant hors de l'app : une notification en haut de l'écran. */
 /* Appel entrant pendant qu'on est dans l'app : la même bande verte que l'appel réduit. */
-.popa{position:absolute;z-index:23;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:46px 14px 12px;background:var(--bande);color:#fff;box-shadow:0 10px 30px #0000002e;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left}.popa .qui2>span:last-child{display:grid;line-height:1.25}.popa b{font-size:20px;font-weight:650}.popa small{font-size:15px;color:#fff}.app:has(.popa) .etat{z-index:24;color:#fff!important}
-.app .popa .rond.rond{flex:none;width:50px;height:50px;color:#fff!important;box-shadow:none!important}.app .popa .non.non{background:#D42C47!important}.app .popa .oui2.oui2{background:#fff!important;color:#0E7A49!important}
+.popa{position:absolute;z-index:23;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;height:var(--hb);box-sizing:content-box;padding:34px 14px 2px;background:var(--bande);color:#fff;box-shadow:0 10px 30px #0000002e;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left}.popa .qui2>span:last-child{display:grid;line-height:1.25}.popa b{font-size:19px;font-weight:650}.popa small{font-size:15px;color:#fff}.app:has(.popa) .etat{z-index:24;color:#fff!important}
+.app .popa .rond.rond{flex:none;width:46px;height:46px;color:#fff!important;box-shadow:none!important}.app .popa .non.non{background:#D42C47!important}.app .popa .oui2.oui2{background:#fff!important;color:#0E7A49!important}
 .app .duo.touches .ok span{background:#1F9D57!important;color:#fff!important;box-shadow:none!important}.app .duo.touches .ko span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}
 .app .appel .reduit.reduit{background:#ffffff24!important;color:#fff!important;box-shadow:none!important}
 .heurev{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:15px;opacity:.8}.heurev .ic{width:15px;height:15px}.anonyme{display:grid;place-items:center;background:#ffffff1f;color:#fff}.anonyme .ic{width:42%;height:42%}
@@ -134,7 +134,7 @@
 .app .dem.demd{position:absolute;z-index:16;top:var(--haut);left:10px;right:10px;height:72px;padding:0 12px;border-radius:30px;background:var(--carte);color:var(--encre);box-shadow:0 14px 40px #00000038;animation:avis var(--t3) var(--vite);touch-action:none}.demd .av{--t:46px}.nuit .app .dem.demd{background:#26262a;box-shadow:0 14px 40px #0009,inset 0 0 0 .5px #ffffff24}
 [data-ecran=groupe] .duree{margin:22px 16px 14px}[data-ecran=groupe] .duree p{margin:0 0 8px 16px;font-size:13.5px;font-weight:500;color:var(--gris)}[data-ecran=groupe] .seg{background:var(--carte)}
 [data-ecran=bienvenue] .voile{background:#0000!important;-webkit-backdrop-filter:none;backdrop-filter:none}
-@media(max-width:700px){.app .dem.demd{top:var(--haut)}.popa{padding-top:max(10px,var(--sat,0px) - 5px)}}
+@media(max-width:700px){.app .dem.demd{top:var(--haut)}.popa{padding-top:max(0px,var(--sat,0px) - var(--colle))}}
 .feuille .ligne:has(>span>small){gap:14px;height:auto;min-height:58px}.feuille .ligne>span>small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--gris)}.feuille .ligne:has(>span>small)>span{flex:1;text-align:left}
 .app .fil .dansb:has(.ic){display:grid;grid-auto-flow:column;grid-template-columns:auto auto;justify-content:center;place-items:center;gap:7px}
 .app .dem.grand{height:auto;min-height:72px;flex-wrap:wrap;padding-top:13px;padding-bottom:14px}.dem.grand .p .m>span{display:none}.detaild{flex-basis:100%;font-size:15.5px;line-height:1.4;animation:app var(--t2)}.detaild .garde{justify-content:flex-start;margin:10px 0 0}.detaild .gens{margin:4px 0 0}
@@ -189,3 +189,7 @@
 .selc i{width:2.5px;border-radius:2px;background:var(--sf);touch-action:none;cursor:ew-resize}.selc i[data-b=a]::before{content:"";position:absolute;left:50%;translate:-50% 0;width:12px;height:12px;border-radius:50%;background:var(--sf);box-shadow:0 0 0 2.5px var(--st),0 2px 6px #0004}.selc i[data-b=a]{margin-left:-2.5px}.selc i[data-b=a]::before{bottom:calc(100% - 3px)}.selc i::after{content:"";position:absolute;inset:-18px -17px}
 .selc button{position:absolute;z-index:1;top:calc(100% - 1px);left:0;display:flex;align-items:center;gap:4px;height:23px;padding:0 9px 0 7px;border-radius:0 12px 12px 12px;background:var(--sf);color:var(--st);font:680 12.5px/1 var(--px);font-style:normal;white-space:nowrap;box-shadow:0 3px 9px #0000002e;touch-action:none;animation:oeil var(--t2) var(--vite)}.selc .ag button{left:auto;right:0;border-radius:12px 0 12px 12px}.selc button .ic{width:13px;height:13px}.selc button::after{content:"";position:absolute;inset:0 -10px -20px}
 @keyframes oeil{from{opacity:0;translate:0 8px;scale:.86}}
+
+/* Appels : chaque ligne sur son fond, comme les contacts. */
+.app[data-ecran=appels] .defile:not(.trouve *) .appels.liste .li.li.li{background:color-mix(in srgb,var(--encre) 5%,var(--carte))!important;border-radius:20px!important;margin:0 14px 7px!important;width:calc(100% - 28px)!important;padding:9px 12px!important}.nuit .app[data-ecran=appels] .defile:not(.trouve *) .appels.liste .li.li.li{background:#19191c!important}.app[data-ecran=appels] .appels .li.li.li.li::before{display:none}
+.app[data-ecran=appels] .appels>.idg{margin:0 14px 7px}.app[data-ecran=appels] .defile:not(.trouve *) .appels.liste>.idg .li.li.li{margin:0!important;width:100%!important}
