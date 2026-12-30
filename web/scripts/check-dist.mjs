@@ -12,7 +12,7 @@ import { findAnalytics, findErrorListeners } from "./no-analytics.mjs";
 import { checkSri, sha384 } from "./sri.mjs";
 
 // Phrase propre au dictionnaire anglais (titre de l'accueil), à garder égale à en.ts (test).
-const EN_PROBE = "Talk. Then it's gone.";
+const EN_PROBE = "Speak freely. It disappears.";
 /** Appel des passkeys du navigateur (account/navigateur.ts) : exigé, « Mon compte » en dépend. */
 const PASSKEY_PROBE = /navigator\??\.credentials/;
 

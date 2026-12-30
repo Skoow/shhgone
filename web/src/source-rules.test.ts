@@ -236,6 +236,7 @@ describe("règles de sources", () => {
   };
   const FINGERPRINT_ALLOWED: Record<string, { apis: string[]; why: string }> = {
     "ui/avatar.ts": { apis: ["toBlob"], why: "réencode la photo de profil choisie par la personne (sans EXIF), jamais une toile de test" },
+    "accueil/Points.svelte": { apis: ["getImageData"], why: "lit le mot du dessin de l'accueil pour en placer les points ; rien n'en est gardé ni envoyé" },
   };
   const codeOnly = (text: string) =>
     text

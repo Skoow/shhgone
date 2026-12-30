@@ -95,7 +95,7 @@ test("autre sortie PRF de la même passkey : clé demandée une fois, enveloppe 
   const recup = () => requetes.filter((r) => r.url.endsWith("/api/account/recovery")).length;
   const avant = recup();
   expect(await connecter(page, shh.origin)).toBe("cle");
-  await expect(page.locator("[data-repli]")).toHaveText("Cet appareil ne permet pas d'ouvrir vos données avec cette passkey. Entrez votre clé de récupération une fois : cet appareil s'en souviendra.");
+  await expect(page.locator("[data-repli]")).toHaveText("Cet appareil ne permet pas d'ouvrir tes données avec cette passkey. Entre ta clé de récupération une fois : cet appareil s'en souviendra.");
   await champ(page, "Clé de récupération").fill(c.cle);
   await bouton(page, "Ouvrir").click();
   await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
@@ -135,7 +135,7 @@ test("nouvel appareil : accord donné depuis ce site ; l'ancienne passkey retir�
     await capture(p2, "attente-accord");
     await page.reload();
     const demande = page.locator("[data-demande-appareil]");
-    await expect(demande).toContainText("Un nouvel appareil veut entrer dans votre compte avec votre clé de récupération.", { timeout: 30_000 });
+    await expect(demande).toContainText("Un nouvel appareil veut entrer dans ton compte avec ta clé de récupération.", { timeout: 30_000 });
     await page.waitForTimeout(500);
     await capture(page, "demande-appareil");
     await demande.getByRole("button", { name: "Accepter" }).click();
@@ -159,7 +159,7 @@ test("nouvel appareil : accord donné depuis ce site ; l'ancienne passkey retir�
     expect(nouvelle).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
     await bouton(p2, "Copier").click(); // « Je l'ai notée » attend la clé copiée ou téléchargée
     await bouton(p2, "Je l'ai notée").click();
-    const label = (await p2.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
+    const label = (await p2.locator("label").filter({ hasText: "Tape le groupe" }).textContent())!;
     await p2.getByLabel(label.trim(), { exact: true }).fill(nouvelle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
     await bouton(p2, "Enregistrer la nouvelle clé").click();
     await expect(p2.getByText("Nouvelle clé enregistrée. L'ancienne ne sert plus.").first()).toBeVisible({ timeout: 30_000 });
@@ -184,9 +184,23 @@ test("« Vérifier ma clé » : comparée sur l'appareil, jamais envoyée ; mal 
   await expect(page.locator("[data-cle-verifiee]")).toHaveCount(0);
   await champ(page, "Clé de récupération").fill(c.cle.toLowerCase());
   await bouton(page, "Vérifier").click();
-  await expect(page.locator("[data-cle-verifiee]")).toHaveText("Clé vérifiée\u202f: elle ouvre bien votre compte. Prochain rappel dans 6\u202fmois.", { timeout: 30_000 });
+  await expect(page.locator("[data-cle-verifiee]")).toHaveText("Clé vérifiée\u202f: elle ouvre bien ton compte. Prochain rappel dans 6\u202fmois.", { timeout: 30_000 });
   expect(requetes.some((r) => r.url.endsWith("/api/account/recovery/envelope"))).toBe(true);
   for (const r of requetes) expect(findIn(Buffer.from(r.body), formesCle(c.cle)), r.url).toEqual([]);
+});
+
+test("bouton occupé : rien ne bouge (un double appui ne tombe pas sur le bouton voisin)", async ({ page, shh }) => {
+  await ouvrirCompte(page, shh, "Noa");
+  await page.reload(); // session plus récente : une passkey est demandée, donc une requête
+  await expect(titre(page, "Compte")).toBeVisible();
+  await section(page, "sec-recovery");
+  await page.route("**/api/**", () => undefined); // réseau figé
+  const b = bouton(page, "Créer une nouvelle clé");
+  const avant = await b.boundingBox();
+  await b.click();
+  await expect(b).toHaveAttribute("aria-busy", "true");
+  expect(await b.boundingBox()).toEqual(avant);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("pseudo changé", async ({ page, shh }) => {
@@ -211,10 +225,10 @@ test("suppression par un geste de passkey ; la passkey n'ouvre plus rien ; le se
   expect(scanDir(dir, [needle("h", c.h)]).length).toBeGreaterThan(0); // témoin
   await section(page, "sec-data");
   await page.locator("[data-supprimer-compte]").click();
-  await expect(page.getByText("Une confirmation par passkey vous sera demandée.")).toBeVisible();
+  await expect(page.getByText("Une confirmation par passkey te sera demandée.")).toBeVisible();
   await bouton(page, "Confirmer la suppression de mon compte").click();
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-passkey-gestionnaire]")).toContainText(`Supprimez aussi la passkey « ${c.pseudo} »`);
+  await expect(page.locator("[data-passkey-gestionnaire]")).toContainText(`Supprime aussi la passkey « ${c.pseudo} »`);
   await page.goto(shh.origin + "/account/sign-in");
   await seConnecter(page).click();
   // signalUnknownCredential a pu faire oublier la passkey : aucune passkey, ou « liée à aucun compte ».

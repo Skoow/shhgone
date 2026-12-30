@@ -15,7 +15,7 @@ test("Sécurité : chiffrement, ce que voit le serveur, limites ; minimum légal
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(shh.origin + "/security");
   await expect(page.getByRole("heading", { level: 1, name: "Sécurité" })).toBeVisible();
-  for (const h of ["Chiffré sur votre appareil", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "Ce que le compte ne protège pas"])
+  for (const h of ["Chiffré sur ton appareil", "Ce que voit notre serveur", "Ce que Shhgone ne peut pas faire", "Ce que le compte ne protège pas"])
     await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
   const main = page.locator("main");
   for (const x of ["adresse IP", "clé de récupération"]) await expect(main).toContainText(x);
@@ -105,7 +105,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
   await expect(page).toHaveTitle(/^Contact · Shhgone$/);
   const main = page.locator("main");
-  for (const h of ["Notre adresse", "Pour quoi nous écrire", "Signaler une faille", "Ce qu'il ne faut jamais nous envoyer", "Ce que devient votre message"])
+  for (const h of ["Notre adresse", "Pour quoi nous écrire", "Signaler une faille", "Ce qu'il ne faut jamais nous envoyer", "Ce que devient ton message"])
     await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
   const mail = page.locator("[data-mail]");
   const addr = mail.getByRole("link", { name: "contact@shhgone.com" });
@@ -113,7 +113,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   // Un lien mailto n'ouvre pas de nouvel onglet et ne charge rien.
   await expect(addr).not.toHaveAttribute("target");
   await expect(main).toContainText("En français ou en anglais");
-  await expect(main).toContainText("Un mot de passe ou votre clé de récupération");
+  await expect(main).toContainText("Un mot de passe ou ta clé de récupération");
   await expect(main.getByRole("link", { name: "Signaler un abus" })).toHaveAttribute("href", "/report");
   const text = await main.innerText();
   expect(text).not.toMatch(/\b\d{5}\b|rue |cedex|délai|sous \d|\d+\s?(h|heures?|jours?)\b/i);

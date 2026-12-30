@@ -4,7 +4,8 @@
 // entre crochets à compléter (décision du propriétaire, 2 décembre 2026), aucune adresse e-mail
 // hors des pages Contact et Mentions légales (CONTACT_EMAIL).
 // Sécurité et Confidentialité au minimum légal (décision du propriétaire, 9 décembre 2026) :
-// phrases courtes et générales. Confidentialité : RGPD art. 13. Éditeur : LCEN art. 1-1, I ;
+// phrases courtes et générales. « tu » comme dans l'app, « vous » dans les textes juridiques
+// (Confidentialité, Conditions, Mentions légales). Confidentialité : RGPD art. 13. Éditeur : LCEN art. 1-1, I ;
 // C. com. R526-26 ; CGI art. 293 B. Tous ces textes sont à relire par le juriste.
 import { BUILD_ID, VERSION } from "../../app/build";
 import type { Lang } from "../../i18n/format";
@@ -83,13 +84,13 @@ const VERIFIER_FR: { block: Block; tech: string[]; links: Tech["links"] } = {
   block: {
     id: "verifier",
     h: "Vérifier cette version",
-    p: ["Vous n'avez pas à nous croire sur parole : n'importe qui peut vérifier que les fichiers servis par ce site sont exactement ceux construits depuis notre code public."],
+    p: ["Tu n'as pas à nous croire sur parole : n'importe qui peut vérifier que les fichiers servis par ce site sont exactement ceux construits depuis notre code public."],
     sub: [
       {
         id: "pourquoi",
         h: "Pourquoi vérifier",
         p: [
-          "Les données de votre compte sont chiffrées dans votre navigateur, par le code que ce site vous envoie. Si ce code était modifié, par exemple sur un serveur piraté, il pourrait voler les clés. Le chiffrement ne vaut donc que ce que vaut le code servi.",
+          "Les données de ton compte sont chiffrées dans ton navigateur, par le code que ce site t'envoie. Si ce code était modifié, par exemple sur un serveur piraté, il pourrait voler les clés. Le chiffrement ne vaut donc que ce que vaut le code servi.",
         ],
       },
       {
@@ -113,28 +114,28 @@ const VERIFIER_FR: { block: Block; tech: string[]; links: Tech["links"] } = {
               ]
             : [
                 `Ce site annonce la version ${BUILD_ID} : c'est le début du commit depuis lequel il a été construit, sans numéro de version publiée.`,
-                "Sur la page des versions publiées (lien dans les détails techniques, en bas de cette page), cherchez la version « web-v… » dont le commit commence ainsi : son numéro (par exemple 1.0.0) est celui à vérifier.",
+                "Sur la page des versions publiées (lien dans les détails techniques, en bas de cette page), cherche la version « web-v… » dont le commit commence ainsi : son numéro (par exemple 1.0.0) est celui à vérifier.",
               ]),
         ],
       },
       {
         id: "commandes",
-        h: "Vérifier vous-même",
+        h: "Vérifier toi-même",
         p: [
           VERSION
-            ? `Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Les commandes vérifient la version ${VERSION} ; pour une autre, changez le numéro de la première ligne :`
-            : "Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Remplacez 1.0.0 par le numéro de la version :",
+            ? `Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Les commandes vérifient la version ${VERSION} ; pour une autre, change le numéro de la première ligne :`
+            : "Sur un ordinateur, avec cosign (l'outil de Sigstore), Node.js et git. Le code du vérificateur se télécharge depuis GitHub, jamais depuis ce site. Remplace 1.0.0 par le numéro de la version :",
         ],
         code: verifyCommands(VERSION ?? "1.0.0"),
         after: [
-          "La commande cosign prouve que le manifeste vient de notre publication : elle doit répondre « Verified OK ». Le vérificateur télécharge ensuite chaque fichier du site et compare sa taille et son empreinte au manifeste : il doit répondre « conforme ». Toute autre réponse est un écart : écrivez-nous (page Contact).",
+          "La commande cosign prouve que le manifeste vient de notre publication : elle doit répondre « Verified OK ». Le vérificateur télécharge ensuite chaque fichier du site et compare sa taille et son empreinte au manifeste : il doit répondre « conforme ». Toute autre réponse est un écart : écris-nous (page Contact).",
         ],
       },
       {
         id: "verif-limites",
         h: "Ce que la vérification ne prouve pas",
         list: [
-          "Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifiez avec un outil qui ne vient pas de ce site.",
+          "Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifie avec un outil qui ne vient pas de ce site.",
           "Un serveur compromis pourrait servir un code piégé à une seule personne, choisie selon son adresse ou son navigateur, et le bon code à tous les autres, contrôle automatique compris. La vérification ne protège vraiment que la personne qui la fait elle-même, avant d'utiliser le site.",
           "La signature prouve d'où vient le code, pas qu'il est sans défaut : c'est la relecture du code public qui peut le dire.",
           "Les réglages de sécurité envoyés avec les pages (les en-têtes du serveur) ne sont pas vérifiés : seul le contenu des fichiers l'est.",
@@ -144,7 +145,7 @@ const VERIFIER_FR: { block: Block; tech: string[]; links: Tech["links"] } = {
   },
   tech: [
     "Manifeste : release.json (schéma 1) donne la version, le commit, et pour chaque fichier servi, variantes .br et .gz comprises, son chemin, sa taille et son SHA-256 ; écrit par web/scripts/release-manifest.mjs, publié avec SHA256SUMS et dist.tar.gz.",
-    "Signature : cosign sign-blob, sans clé, par le workflow release.yml sur une étiquette web-v<x.y.z> (identité OIDC de GitHub Actions, certificat Fulcio, journal Rekor). Vérifiez toujours avec l'identité exacte, jamais avec une expression ouverte, et jamais sans le journal de transparence.",
+    "Signature : cosign sign-blob, sans clé, par le workflow release.yml sur une étiquette web-v<x.y.z> (identité OIDC de GitHub Actions, certificat Fulcio, journal Rekor). Vérifie toujours avec l'identité exacte, jamais avec une expression ouverte, et jamais sans le journal de transparence.",
     "Vérificateur : web/scripts/verify-site.mjs, sans dépendance. Il refuse les redirections, vérifie les variantes compressées et le repli monopage, et ne répond jamais « conforme » après une erreur réseau.",
     "Limite post-quantique : les signatures de Sigstore sont en ECDSA P-256 ; elles seront remplacées quand Sigstore proposera une signature post-quantique.",
   ],
@@ -243,10 +244,10 @@ const FR: Record<InfoName, InfoPage> = {
     blocks: [
       {
         id: "chiffrement",
-        h: "Chiffré sur votre appareil",
+        h: "Chiffré sur ton appareil",
         p: [
-          "Votre pseudo, votre photo et les données gardées dans votre compte sont chiffrés sur vos appareils, avant de partir. Nous ne pouvons pas les lire.",
-          "Votre clé de récupération et vos passkeys ne nous sont jamais envoyées.",
+          "Ton nom de compte, ta photo et les données gardées dans ton compte sont chiffrés sur tes appareils, avant de partir. Nous ne pouvons pas les lire.",
+          "Ta clé de récupération et la partie secrète de tes passkeys ne nous sont jamais envoyées.",
         ],
       },
       {
@@ -254,17 +255,25 @@ const FR: Record<InfoName, InfoPage> = {
         h: "Ce que voit notre serveur",
         list: [
           "Des données chiffrées et leur taille. Jamais leur clé.",
-          "Votre adresse IP pendant la connexion, comme tout site web.",
+          "Ton adresse IP pendant la connexion, comme tout site web.",
           "L'heure des demandes.",
+        ],
+      },
+      {
+        id: "messagerie",
+        h: "Et dans l'app",
+        p: [
+          "L'app arrive sur iPhone et Android. Tes messages et tes appels y seront chiffrés de bout en bout : seuls ton téléphone et celui de l'autre pourront les ouvrir.",
+          "Notre serveur gardera chaque message, chiffré, le temps de le livrer : 7 jours au plus.",
         ],
       },
       {
         id: "limites",
         h: "Ce que Shhgone ne peut pas faire",
         list: [
-          "Protéger votre compte si quelqu'un utilise votre appareil déverrouillé : verrouillez votre appareil.",
-          "Vous protéger si notre site était piégé : c'est pour cela que le code est public et vérifiable.",
-          "Cacher votre adresse IP au serveur et à l'hébergeur pendant la connexion.",
+          "Protéger ton compte si quelqu'un utilise ton appareil déverrouillé : verrouille-le.",
+          "Te protéger si notre site était piégé : c'est pour cela que le code est public et vérifiable.",
+          "Cacher ton adresse IP au serveur et à l'hébergeur pendant la connexion.",
         ],
         link: { label: "Vérifier que ce site sert bien le code public", path: "/verify", section: "verifier" },
       },
@@ -272,10 +281,10 @@ const FR: Record<InfoName, InfoPage> = {
         id: "compte",
         h: "Ce que le compte ne protège pas",
         list: [
-          "Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte. Rangez-la hors ligne ; si elle a pu être vue, créez-en une nouvelle.",
-          "Qui peut utiliser une de vos passkeys (téléphone déverrouillé, gestionnaire de mots de passe) a aussi votre compte.",
+          "Ta clé de récupération est la clé du compte : qui la lit peut prendre le compte. Range-la hors ligne ; si elle a pu être vue, crée-en une nouvelle.",
+          "Qui peut utiliser une de tes passkeys (téléphone déverrouillé, gestionnaire de mots de passe) a aussi ton compte.",
           "Sans passkey ni clé de récupération, le compte et ses données sont perdus.",
-          "Un pseudo ne prouve pas une identité.",
+          "Un nom de compte ne prouve pas une identité.",
         ],
       },
       VERIFIER_FR.block,
@@ -297,13 +306,14 @@ const FR: Record<InfoName, InfoPage> = {
       {
         id: "donnees",
         h: "Ce que nous gardons",
+        p: ["Cette page décrit le site et le compte. Elle sera complétée avant la sortie de l'app."],
         list: ["Si vous avez un compte : ce qui est décrit plus bas.", "Messages que vous nous écrivez : votre message et votre adresse e-mail."],
       },
       {
         id: "pas",
         h: "Ce que nous ne gardons pas",
         list: [
-          "Votre adresse IP n'est pas enregistrée : le serveur la voit le temps de chaque demande, comme tout site web.",
+          "Votre adresse IP n'est pas enregistrée : le serveur la voit le temps de chaque demande, comme tout site web. Seule exception : si nous pensons que nos serveurs ont été piratés, les traces de l'incident sont gardées pour l'enquête (voir plus bas).",
           "Aucun cookie de notre part, aucune mesure d'audience, aucune publicité. Ce que le site garde sur votre appareil (stockage du navigateur) sert seulement au service : il ne demande donc pas de consentement (loi Informatique et Libertés, article 82).",
           "La vérification anti-robot se fait dans votre navigateur, sans service extérieur.",
         ],
@@ -313,12 +323,12 @@ const FR: Record<InfoName, InfoPage> = {
         h: "Si vous avez un compte",
         list: [
           "Le compte s'ouvre par passkey, sans e-mail ni mot de passe. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
-          "Nous gardons la clé publique de chaque passkey et le mois de son ajout, un code à sens unique tiré de votre clé de récupération et de votre pseudo, la date de création (au jour) et de dernière connexion (au mois), votre session en cours. Ce sont des données pseudonymes, mais personnelles.",
+          "Nous gardons la clé publique de chaque passkey et le mois de son ajout, un code à sens unique tiré de votre clé de récupération et de votre nom de compte, la date de création (au jour) et de dernière connexion (au mois), votre session en cours. Ce sont des données pseudonymes, mais personnelles.",
           "Pour reconnaître vos appareils : une clé publique par appareil connu (10 au plus) ou refusé (50 au plus), le mois de son ajout, et la demande d'accord en attente.",
-          "Pseudo changé ou compte supprimé : un code à sens unique de l'ancien pseudo reste 30 jours, pour que personne ne le reprenne aussitôt.",
-          "Votre pseudo, votre photo et les données gardées dans votre compte sont chiffrés sur vos appareils : le service ne peut pas les lire.",
-          "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo.",
-          "Bannissement : le compte est bloqué 7 jours, puis effacé. Le bannissement reste, sans durée, sauf si nous le levons ; nous gardons sa date, sa catégorie, un code à sens unique du pseudo exact et la clé publique des passkeys, pour empêcher leur retour.",
+          "Nom de compte changé ou compte supprimé : un code à sens unique de l'ancien nom de compte reste 30 jours, pour que personne ne le reprenne aussitôt.",
+          "Votre nom de compte, votre photo et les données gardées dans votre compte sont chiffrés sur vos appareils : le service ne peut pas les lire.",
+          "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre nom de compte.",
+          "Bannissement : le compte est bloqué 7 jours, puis effacé. Le bannissement reste, sans durée, sauf si nous le levons ; nous gardons sa date, sa catégorie, un code à sens unique du nom de compte exact et la clé publique des passkeys, pour empêcher leur retour.",
           "Copies de sécurité : un compte supprimé peut y rester, chiffré, 30 jours au plus ; il n'en revient jamais.",
         ],
       },
@@ -340,6 +350,7 @@ const FR: Record<InfoName, InfoPage> = {
           "Protection contre les abus : notre intérêt légitime (article 6.1.f) ; en mémoire seulement, 48 heures au plus.",
           "Signalements : notre obligation légale (règlement européen sur les services numériques, article 16 ; RGPD, article 6.1.c) ; le temps de leur traitement.",
           "Copies de sécurité des comptes : notre intérêt légitime à rétablir le service (article 6.1.f) ; 30 jours au plus.",
+          "Traces d'un piratage présumé, adresses IP comprises : notre intérêt légitime à enquêter et à porter plainte (article 6.1.f) ; 6 mois au plus ou, si une plainte est déposée, jusqu'à la fin de la procédure.",
           "Messages que vous nous écrivez : notre intérêt légitime à vous répondre (article 6.1.f) ; le temps de la demande.",
         ],
       },
@@ -350,7 +361,8 @@ const FR: Record<InfoName, InfoPage> = {
         list: [
           "notre hébergeur, en France, qui agit pour notre compte (voir les mentions légales) ;",
           "le stockage de nos copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire ;",
-          "les autorités, seulement sur demande légale.",
+          "les autorités, seulement sur demande légale ;",
+          "après un piratage présumé, la police ou la gendarmerie, notre avocat et la CNIL, pour les traces de l'incident.",
         ],
       },
       { id: "transferts", h: "Transferts hors de l'Union européenne", p: ["Aucun."] },
@@ -377,14 +389,14 @@ const FR: Record<InfoName, InfoPage> = {
     title: "Conditions d'utilisation",
     lede: `Les règles d'usage du site et du compte Shhgone. Mise à jour le ${CONDITIONS_MAJ.fr}.`,
     blocks: [
-      { h: "Objet", p: ["Ces conditions s'appliquent à toute utilisation du site et du compte Shhgone. En les utilisant, vous les acceptez."] },
+      { h: "Objet", p: ["Ces conditions s'appliquent à toute utilisation du site et du compte Shhgone. En les utilisant, vous les acceptez. Elles seront complétées avant la sortie de l'app."] },
       {
         id: "compte",
         h: "Compte",
         p: [
           "Le compte est gratuit. Il faut avoir au moins 15 ans.",
           "Le compte s'ouvre par une passkey ou par la clé de récupération montrée à sa création. Sans passkey ni clé de récupération, le compte ne peut pas être récupéré : nous n'avons aucun moyen de vous le rendre.",
-          "Un compte qui sert à nuire, ou qui ne respecte pas ces conditions, peut être banni ; c'est toujours une personne qui le décide. Le compte est bloqué tout de suite, puis effacé après 7 jours. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte.",
+          "Un compte qui sert à nuire, ou qui ne respecte pas ces conditions, peut être banni ; c'est toujours une personne qui le décide. Le compte est bloqué tout de suite, puis effacé après 7 jours. Son nom de compte exact et ses passkeys ne peuvent plus servir à un compte.",
           "En se connectant, le titulaire d'un compte banni lit le motif, le numéro du bannissement et la date d'effacement. Pour contester un bannissement, écrivez-nous (page Contact) avec son numéro : une personne réexamine la décision et vous répond. Levé dans les 7 jours, le compte est rendu ; après, le bannissement peut encore être levé, mais le compte ne revient pas.",
           "Vous pouvez supprimer votre compte à tout moment. Un compte resté sans connexion est effacé entre 13 et 14 mois après la dernière.",
         ],
@@ -451,16 +463,16 @@ const FR: Record<InfoName, InfoPage> = {
   },
   signaler: {
     title: "Signaler un abus",
-    lede: "Un contenu illégal, un harcèlement, une arnaque\u202f: écrivez-nous.",
+    lede: "Un contenu illégal, un harcèlement, une arnaque\u202f: écris-nous.",
     blocks: [
       {
         id: "ecrit",
         h: "Ce qu'il faut joindre",
         list: [
-          "Ce qui vous paraît illégal, où, quand et pourquoi.",
-          "Votre nom et votre adresse e-mail (facultatifs pour un contenu d'abus sexuel sur mineur).",
-          "Une phrase qui confirme que vous signalez de bonne foi et que ces informations sont exactes.",
-          "Si vous le pouvez, une capture d'écran. Jamais de capture d'un contenu d'abus sexuel sur mineur : décrivez-le seulement.",
+          "Ce qui te paraît illégal, où, quand et pourquoi.",
+          "Ton nom et ton adresse e-mail (facultatifs pour un contenu d'abus sexuel sur mineur).",
+          "Une phrase qui confirme que tu signales de bonne foi et que ces informations sont exactes.",
+          "Si tu le peux, une capture d'écran. Jamais de capture d'un contenu d'abus sexuel sur mineur : décris-le seulement.",
         ],
         link: { label: "Page Contact", path: "/contact" },
       },
@@ -468,30 +480,30 @@ const FR: Record<InfoName, InfoPage> = {
         id: "suite",
         h: "Ce que nous en faisons",
         p: [
-          "Nous accusons réception, une personne examine votre signalement (jamais un robot seul), puis nous vous répondons avec notre décision et les recours possibles.",
+          "Nous accusons réception, une personne examine ton signalement (jamais un robot seul), puis nous te répondons avec notre décision et les recours possibles.",
           "Si la vie ou la sécurité de quelqu'un est menacée, nous prévenons les autorités.",
         ],
       },
       {
         id: "autorites",
         h: "Prévenir les autorités",
-        p: ["En France, vous pouvez aussi signaler un contenu illégal à PHAROS (internet-signalement.gouv.fr). En cas de danger immédiat, appelez le 17 ou le 112."],
+        p: ["En France, tu peux aussi signaler un contenu illégal à PHAROS (internet-signalement.gouv.fr). En cas de danger immédiat, appelle le 17 ou le 112."],
       },
     ],
   },
   contact: {
     title: "Contact",
-    lede: "Une question, un contenu à signaler, une demande légale ou une faille de sécurité\u202f: écrivez-nous.",
+    lede: "Une question, un contenu à signaler, une demande légale ou une faille de sécurité\u202f: écris-nous.",
     blocks: [
       { id: "adresse", h: "Notre adresse", mail: true, p: ["En français ou en anglais. Chaque message est lu par une personne, jamais par un robot seul."] },
       {
         id: "pourquoi",
         h: "Pour quoi nous écrire",
         list: [
-          "Une question ou de l'aide pour votre compte.",
+          "Une question ou de l'aide pour ton compte.",
           "Un contenu illégal\u202f: la page «\u00a0Signaler un abus\u00a0» dit ce qu'il faut joindre.",
           "Les autorités et les demandes légales, y compris les demandes de retrait\u202f: cette adresse est notre point de contact unique (règlement européen sur les services numériques, articles 11 et 12).",
-          "L'exercice de vos droits sur vos données personnelles (RGPD)\u202f: accès, rectification, effacement, limitation, opposition, portabilité, directives pour après votre décès. Vous pouvez aussi saisir la CNIL (cnil.fr).",
+          "L'exercice de tes droits sur tes données personnelles (RGPD)\u202f: accès, rectification, effacement, limitation, opposition, portabilité, directives pour après ton décès. Tu peux aussi saisir la CNIL (cnil.fr).",
         ],
         link: { label: "Signaler un abus", path: "/report" },
       },
@@ -499,17 +511,17 @@ const FR: Record<InfoName, InfoPage> = {
         id: "faille",
         h: "Signaler une faille",
         list: [
-          "Écrivez-nous en privé, avec «\u00a0sécurité\u00a0» dans l'objet\u202f: ce que vous avez vu, ce qu'un attaquant peut en faire, comment le reproduire. Vous n'avez pas à dire qui vous êtes.",
-          "Essayez seulement sur vos propres comptes, sans saturer le site ni envoyer en masse.",
-          "Si vous tombez sur les données de quelqu'un d'autre, arrêtez-vous, ne gardez rien et dites-le-nous.",
-          "Laissez-nous corriger avant de publier\u202f: nous convenons de la date avec vous. Il n'y a pas de prime.",
+          "Écris-nous en privé, avec «\u00a0sécurité\u00a0» dans l'objet\u202f: ce que tu as vu, ce qu'un attaquant peut en faire, comment le reproduire. Tu n'as pas à dire qui tu es.",
+          "Essaie seulement sur tes propres comptes, sans saturer le site ni envoyer en masse.",
+          "Si tu tombes sur les données de quelqu'un d'autre, arrête-toi, ne garde rien et dis-le-nous.",
+          "Laisse-nous corriger avant de publier\u202f: nous convenons de la date avec toi. Il n'y a pas de prime.",
         ],
       },
-      { id: "jamais", h: "Ce qu'il ne faut jamais nous envoyer", p: ["Un mot de passe ou votre clé de récupération de compte\u202f: nous ne vous les demanderons jamais."] },
+      { id: "jamais", h: "Ce qu'il ne faut jamais nous envoyer", p: ["Un mot de passe ou ta clé de récupération de compte\u202f: nous ne te les demanderons jamais."] },
       {
         id: "message",
-        h: "Ce que devient votre message",
-        p: ["Votre message et votre adresse e-mail arrivent dans notre messagerie, hébergée par OVH. Nous les gardons le temps de traiter votre demande, puis nous les effaçons, sauf obligation légale."],
+        h: "Ce que devient ton message",
+        p: ["Ton message et ton adresse e-mail arrivent dans notre messagerie, hébergée par OVH. Nous les gardons le temps de traiter ta demande, puis nous les effaçons, sauf obligation légale."],
         link: { label: "Confidentialité", path: "/privacy" },
       },
     ],
@@ -526,13 +538,21 @@ const EN: Record<InfoName, InfoPage> = {
         h: "Encrypted on your device",
         p: [
           "Your username, your photo and the data kept in your account are encrypted on your devices, before they leave. We cannot read them.",
-          "Your recovery key and your passkeys are never sent to us.",
+          "Your recovery key and the secret part of your passkeys are never sent to us.",
         ],
       },
       {
         id: "serveur",
         h: "What our server sees",
         list: ["Encrypted data and its size. Never its key.", "Your IP address during the connection, like any website.", "The time of requests."],
+      },
+      {
+        id: "messagerie",
+        h: "And in the app",
+        p: [
+          "The app is coming to iPhone and Android. Your messages and calls will be end-to-end encrypted there: only your phone and the other person's will be able to open them.",
+          "Our server will keep each message, encrypted, for as long as it takes to deliver it: 7 days at most.",
+        ],
       },
       {
         id: "limites",
@@ -573,13 +593,14 @@ const EN: Record<InfoName, InfoPage> = {
       {
         id: "donnees",
         h: "What we keep",
+        p: ["This page covers the site and the account. It will be completed before the app is released."],
         list: ["If you have an account: what is described below.", "Messages you write to us: your message and your email address."],
       },
       {
         id: "pas",
         h: "What we don't keep",
         list: [
-          "Your IP address is not recorded: the server sees it for the time of each request, like any website.",
+          "Your IP address is not recorded: the server sees it for the time of each request, like any website. The only exception: if we believe our servers have been hacked, traces of the incident are kept for the investigation (see below).",
           "No cookies of ours, no audience measurement, no ads. What the site keeps on your device (browser storage) only serves the service: so it asks for no consent (French Data Protection Act, article 82).",
           "The anti-robot check runs in your browser, with no outside service.",
         ],
@@ -616,6 +637,7 @@ const EN: Record<InfoName, InfoPage> = {
           "Protection against abuse: our legitimate interest (article 6.1.f); in memory only, 48 hours at most.",
           "Reports: our legal obligation (EU Digital Services Act, article 16; GDPR, article 6.1.c); for the time they are handled.",
           "Safety copies of accounts: our legitimate interest in restoring the service (article 6.1.f); 30 days at most.",
+          "Traces of a suspected hack, IP addresses included: our legitimate interest in investigating and filing a complaint (article 6.1.f); 6 months at most or, if a complaint is filed, until the proceedings end.",
           "Messages you write to us: our legitimate interest in answering you (article 6.1.f); for the time of the request.",
         ],
       },
@@ -626,7 +648,8 @@ const EN: Record<InfoName, InfoPage> = {
         list: [
           "our host, in France, acting on our behalf (see the legal notice);",
           "the storage of our encrypted safety copies, in the European Union, which cannot read them;",
-          "authorities, only on lawful request.",
+          "authorities, only on lawful request;",
+          "after a suspected hack, the police, our lawyer and the CNIL, for the traces of the incident.",
         ],
       },
       { id: "transferts", h: "Transfers outside the European Union", p: ["None."] },
@@ -653,7 +676,7 @@ const EN: Record<InfoName, InfoPage> = {
     title: "Terms of use",
     lede: `The rules for using the Shhgone site and account. Updated on ${CONDITIONS_MAJ.en}.`,
     blocks: [
-      { h: "Purpose", p: ["These terms apply to any use of the Shhgone site and account. By using them, you accept these terms."] },
+      { h: "Purpose", p: ["These terms apply to any use of the Shhgone site and account. By using them, you accept these terms. They will be completed before the app is released."] },
       {
         id: "compte",
         h: "Account",

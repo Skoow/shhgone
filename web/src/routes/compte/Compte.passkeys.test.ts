@@ -74,10 +74,10 @@ describe("demande d'un nouvel appareil", () => {
     account.demande = { sorte: "cle", fin: Date.UTC(2026, 11, 23) / 1000 };
     C.repondreDemande.mockImplementation(async () => void (account.demande = null));
     await monter(Compte);
-    expect(texte()).toMatch(/Un nouvel appareil veut entrer dans votre compte avec votre clé de récupération\. Il entrera le 23\sdéc\. à \d{1,2}\sh\s\d\d si vous ne répondez pas\./u);
+    expect(texte()).toMatch(/Un nouvel appareil veut entrer dans ton compte avec ta clé de récupération\. Il entrera le 23\sdéc\. à \d{1,2}\sh\s\d\d si tu ne réponds pas\./u);
     await presser("Refuser");
     expect(C.repondreDemande).toHaveBeenCalledWith(false);
-    expect(texte()).toContain("Appareil refusé. Si ce n'était pas vous, créez une nouvelle clé de récupération et vérifiez vos passkeys.");
+    expect(texte()).toContain("Appareil refusé. Si ce n'était pas toi, crée une nouvelle clé de récupération et vérifie tes passkeys.");
     await presser("Créer une nouvelle clé");
     expect(document.querySelector("#sec-recovery")).not.toBeNull();
   });
@@ -166,12 +166,12 @@ describe("paramètres", () => {
     expect(texte()).not.toMatch(/Langue du site|English/);
   });
 
-  it("passkeys : libellé, mois, « liée à son appareil », « ouvre vos données », « Utilisée ici » (badge neutre)", async () => {
+  it("passkeys : libellé, mois, « liée à son appareil », « ouvre tes données », « Utilisée ici » (badge neutre)", async () => {
     await monter(Compte);
     await section("sec-passkeys");
     expect(texte()).toContain("iPhoneUtilisée ici");
     expect(texte()).not.toContain("Cette passkey");
-    expect(texte()).toContain("Ajoutée en novembre 2026 · ouvre vos données");
+    expect(texte()).toContain("Ajoutée en novembre 2026 · ouvre tes données");
     expect(texte()).toContain("Passkey sans nom");
     expect(texte()).toContain("Ajoutée en novembre 2026 · liée à son appareil");
   });
@@ -183,8 +183,8 @@ describe("paramètres", () => {
     expect(() => bouton("Retirer iPhone")).toThrow();
     const r = document.querySelector<HTMLButtonElement>("[data-retirer-seule]")!;
     expect(r.disabled).toBe(true);
-    expect(document.getElementById(r.getAttribute("aria-describedby")!)!.textContent).toBe("Ajoutez d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
-    expect(texte()).toContain("Chacune de vos passkeys ne marche que sur son appareil");
+    expect(document.getElementById(r.getAttribute("aria-describedby")!)!.textContent).toBe("Ajoute d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
+    expect(texte()).toContain("Chacune de tes passkeys ne marche que sur son appareil");
   });
 
   it("ajouter : « Ajouter une passkey », nom, « Créer la passkey » ; session plus récente : confirmation par passkey d'abord", async () => {
@@ -192,7 +192,7 @@ describe("paramètres", () => {
     await monter(Compte);
     await section("sec-passkeys");
     await presser("Ajouter une passkey");
-    expect(texte()).toContain("Pour continuer, confirmez avec une passkey.");
+    expect(texte()).toContain("Pour continuer, confirme avec une passkey.");
     await presser("Confirmer avec une passkey");
     expect(C.confirmerParPasskey).toHaveBeenCalled();
     saisir("Nom de la passkey", "YubiKey");
@@ -212,7 +212,7 @@ describe("paramètres", () => {
     await new Promise((r) => setTimeout(r, 50));
     await presser("Confirmer avec une passkey");
     expect(C.retirerPasskey).toHaveBeenLastCalledWith("BAUG");
-    expect(texte()).toContain("Passkey retirée. Supprimez-la aussi de votre gestionnaire.");
+    expect(texte()).toContain("Passkey retirée. Supprime-la aussi de ton gestionnaire.");
   });
 
   it("retirer, réponse perdue : l'erreur reste dite et la liste est relue", async () => {
@@ -237,18 +237,18 @@ describe("paramètres", () => {
     [...document.querySelectorAll<HTMLButtonElement>("[data-passkeys] button")].filter((b) => b.textContent!.trim() === "Retirer").at(-1)!.click();
     await attendre();
     expect(bouton("Confirmer avec une passkey")).toBeTruthy();
-    expect(document.querySelector("#sec-passkeys")!.closest("section")!.textContent!.split("Pour continuer, confirmez avec une passkey.")).toHaveLength(2);
+    expect(document.querySelector("#sec-passkeys")!.closest("section")!.textContent!.split("Pour continuer, confirme avec une passkey.")).toHaveLength(2);
   });
 
   it("clé de récupération : nouvelle clé montrée, un groupe retapé, enregistrée ; bandeau après usage de la clé", async () => {
     account.recupere = true;
     await monter(Compte);
-    expect(texte()).toContain("Votre clé de récupération a servi.");
+    expect(texte()).toContain("Ta clé de récupération a servi.");
     await presser("Créer une nouvelle clé");
     expect([...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent)).toEqual(CLE.split("-"));
     expect(texte()).toContain("L'ancienne clé sert encore");
     await noterCle();
-    saisir("Tapez le groupe n° 1 de la clé", "ab12");
+    saisir("Tape le groupe n° 1 de la clé", "ab12");
     await presser("Enregistrer la nouvelle clé");
     expect(C.enregistrerNouvelleCle).toHaveBeenCalled();
     expect(texte()).toContain("Nouvelle clé enregistrée. L'ancienne ne sert plus.");
@@ -262,7 +262,7 @@ describe("paramètres", () => {
     await presser("Créer une nouvelle clé");
     expect(C.preparerNouvelleCle).not.toHaveBeenCalled();
     expect(document.querySelector("[data-cle]")).toBeNull();
-    expect(texte()).toContain("Pour continuer, confirmez avec une passkey.");
+    expect(texte()).toContain("Pour continuer, confirme avec une passkey.");
     await presser("Créer une nouvelle clé");
     expect(C.confirmerParPasskey).toHaveBeenCalledTimes(2);
     expect(document.querySelector("[data-cle]")).not.toBeNull();
@@ -279,7 +279,7 @@ describe("paramètres", () => {
       await section("sec-data");
       expect(demander).toHaveBeenCalledWith(expect.stringContaining("La nouvelle clé n'est pas encore enregistrée"));
       expect(document.querySelector("#sec-recovery")).not.toBeNull();
-      saisir("Tapez le groupe n° 1 de la clé", "ab12");
+      saisir("Tape le groupe n° 1 de la clé", "ab12");
       await presser("Enregistrer la nouvelle clé");
       await section("sec-data");
       expect(demander).toHaveBeenCalledOnce();
@@ -318,7 +318,7 @@ describe("paramètres", () => {
       await presser("Créer une nouvelle clé");
       await presser("Copier");
       const ligne = document.querySelector("[data-attente]")!;
-      expect(ligne.textContent).toContain("recopiez la clé à la main");
+      expect(ligne.textContent).toContain("recopie la clé à la main");
       expect(ligne.getAttribute("aria-hidden")).toBeNull();
       expect(ligne.classList.contains("cache")).toBe(false);
       expect(bouton("Je l'ai notée").getAttribute("aria-disabled")).not.toBe("true");
@@ -376,7 +376,7 @@ describe("paramètres", () => {
     account.cleLocale = true;
     await monter(Compte);
     await section("sec-passkeys");
-    expect(texte()).toContain("vos données s'ouvrent grâce à une clé gardée ici");
+    expect(texte()).toContain("tes données s'ouvrent grâce à une clé gardée ici");
   });
 });
 
@@ -390,11 +390,11 @@ describe("suppression du compte", () => {
     await monter(Compte);
     await section("sec-data");
     await presser("Supprimer le compte");
-    expect(texte()).toContain("Une confirmation par passkey vous sera demandée.");
-    expect(texte()).toContain("Supprimé tout de suite, sans retour possible.");
+    expect(texte()).toContain("Une confirmation par passkey te sera demandée.");
+    expect(texte()).toContain("C'est sans retour possible.");
     expect(texte()).not.toContain("sauvegarde");
     expect(document.querySelector("[data-delete-device]")!.textContent).toContain("Toutes les données du site sur cet appareil sont aussi effacées");
-    expect(texte()).toContain("Ce qui ne peut pas être garanti");
+    expect(texte()).toContain("Ce qui reste chez les autres");
     expect(texte()).not.toMatch(/Mot de passe|adresse bannie|service d'envoi des codes|[Tt]éléchargement/);
     // Plus de case ni de fenêtre de confirmation.
     expect(document.querySelector("input[type=checkbox]")).toBeNull();
@@ -405,7 +405,7 @@ describe("suppression du compte", () => {
     expect(C.confirmerParPasskey).toHaveBeenCalled();
     expect(C.supprimerTout).toHaveBeenCalledOnce();
     expect(texte()).toContain("Compte supprimé.");
-    expect(texte()).toContain("Supprimez aussi la passkey « Lea » de votre gestionnaire");
+    expect(texte()).toContain("Supprime aussi la passkey « Lea » de ton gestionnaire");
   });
 
   it("suppression faite dont la réponse s'était perdue, vue au nouvel essai : l'écran de fin, pas une erreur", async () => {
@@ -485,12 +485,12 @@ describe("passkeys sur ordinateur", () => {
     await monter(Compte);
     await section("sec-passkeys");
     await presser("Ajouter mon téléphone");
-    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
+    expect(texte()).toContain("Scanne le QR code qui va s'afficher");
     expect(texte()).toContain("Bluetooth activé sur les deux appareils");
     await presser("Créer la passkey");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
     expect(texte()).toContain("Téléphone ajouté.");
-    expect(texte()).toContain("Votre téléphone n'a pas transmis de quoi ouvrir vos données.");
+    expect(texte()).toContain("Ton téléphone n'a pas transmis de quoi ouvrir tes données.");
   });
 
   it("D42-59 : plus d'ajout « sur cet ordinateur » ; « Ajouter mon téléphone » est le seul ajout proposé", async () => {
@@ -500,7 +500,7 @@ describe("passkeys sur ordinateur", () => {
     expect(() => bouton("Ajouter une passkey")).toThrow();
     expect(bouton("Ajouter mon téléphone")).toBeTruthy();
     await presser("Ajouter mon téléphone");
-    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
+    expect(texte()).toContain("Scanne le QR code qui va s'afficher");
     expect(texte()).toContain("Bluetooth activé sur les deux appareils");
   });
 });

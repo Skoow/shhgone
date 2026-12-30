@@ -1,27 +1,14 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import Logo from "./Logo.svelte";
 
-const mounted: Record<string, unknown>[] = [];
-function show() {
-  const c = mount(Logo as never, { target: document.body }) as Record<string, unknown>;
-  mounted.push(c);
+it("Logo : une seule image nommée « Shhgone », sans attribut style (CSP)", () => {
+  const c = mount(Logo as never, { target: document.body });
   flushSync();
-}
-afterEach(() => {
-  while (mounted.length) void unmount(mounted.pop()!);
-  document.body.innerHTML = "";
-});
-
-describe("Logo", () => {
-  it("mot-symbole : image nommée « Shhgone », S en points puis trame en 6 tranches, aucun attribut style", () => {
-    show();
-    const svg = document.querySelector("svg")!;
-    expect(svg.getAttribute("role")).toBe("img");
-    expect(svg.getAttribute("aria-label")).toBe("Shhgone");
-    expect(svg.querySelectorAll(".dots")).toHaveLength(7);
-    expect(svg.querySelectorAll("*").length).toBeLessThanOrEqual(15); // S + ses 6 points, « hh », trame en 6 tranches
-    expect(document.body.innerHTML).not.toContain("style=");
-  });
+  const images = document.querySelectorAll('[role="img"]');
+  expect(images).toHaveLength(1);
+  expect(images[0]!.getAttribute("aria-label")).toBe("Shhgone");
+  expect(document.body.innerHTML).not.toContain("style=");
+  void unmount(c);
 });

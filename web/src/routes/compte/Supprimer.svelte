@@ -75,10 +75,7 @@
     </div>
     <div class="bloc">
       <h2>{t("account.delete.stays")}</h2>
-      <ul>
-        <li>{t("account.delete.stays.messages")}</li>
-        <li>{t("account.delete.stays.received")}</li>
-      </ul>
+      <p>{t("account.delete.stays.messages")}</p>
     </div>
 
     <form novalidate onsubmit={(e) => e.preventDefault()}>
@@ -107,6 +104,10 @@
     padding-left: 1.2em;
     display: grid;
     gap: var(--sp-2);
+    color: var(--text-2);
+  }
+  .bloc p {
+    margin: 0;
     color: var(--text-2);
   }
   .fin {

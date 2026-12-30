@@ -58,10 +58,10 @@ export async function saisirCle(page: Page, origin: string, cle: string): Promis
 
 /** Passkey créée sur cet appareil après la clé, puis page Compte. */
 export async function creerPasskey(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1, name: /^Créez une passkey sur (cet appareil|votre téléphone)$/u })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: /^Crée une passkey sur (cet appareil|ton téléphone)$/u })).toBeVisible({ timeout: 30_000 });
   await bouton(page, "Créer la passkey").click();
   await expect(page.getByText(/^(Passkey ajoutée|Téléphone ajouté)\./u).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
+  await expect(page.locator("[data-recupere]")).toContainText("Ta clé de récupération a servi.");
   await bouton(page, "Continuer").click();
   await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
 }
@@ -93,7 +93,7 @@ export async function section(page: Page, id: "sec-passkeys" | "sec-recovery" | 
   await page.locator(`[data-onglet="${id}"]`).click();
 }
 
-/** « Se déconnecter », confirmé : menu du pseudo (ordinateur), liste des sections (téléphone). */
+/** « Se déconnecter », confirmé : menu du nom de compte (ordinateur), liste des sections (téléphone). */
 export async function deconnecter(page: Page): Promise<void> {
   if (page.viewportSize()!.width >= 768) {
     await page.locator("[data-nav-account]").click();

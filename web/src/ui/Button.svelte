@@ -80,11 +80,8 @@
   aria-disabled={loading || softDisabled ? "true" : undefined}
   onclick={click}
 >
-  {#if loading}
-    <span class="spin" aria-hidden="true"></span>
-  {:else if icon}
-    <span class="ic" aria-hidden="true">{@render icon()}</span>
-  {/if}
+  {#if loading}<span class="spin" aria-hidden="true"></span>{/if}
+  {#if icon}<span class="ic" aria-hidden="true">{@render icon()}</span>{/if}
   <span class="label">{@render children()}</span>
 </button>
 
@@ -187,7 +184,12 @@
   .ic {
     display: inline-flex;
   }
+  /* Occupé : la roue prend la place du texte, le bouton garde sa taille. */
+  [aria-busy] > :not(.spin) {
+    opacity: 0;
+  }
   .spin {
+    position: absolute;
     width: 16px;
     height: 16px;
     border: 2px solid currentColor;

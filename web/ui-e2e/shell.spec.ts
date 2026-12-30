@@ -71,7 +71,7 @@ test("pied de page (UI5) : Aide, Confiance, Légal ; sans traceur ; © ; version
   await expect(foot.getByRole("switch")).toHaveCount(1);
   await expect(foot.getByRole("switch", { name: "Thème sombre" })).toBeVisible();
   // Plus de « À propos » (pied B) : la phrase de la marque le dit déjà.
-  await expect(foot.getByText("Shhgone chiffre sur votre appareil avant l'envoi.", { exact: false })).toHaveCount(0);
+  await expect(foot.getByText("Shhgone chiffre sur ton appareil avant l'envoi.", { exact: false })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(600); // fin des apparitions au défilement
   expect(await axe(page)).toEqual([]);

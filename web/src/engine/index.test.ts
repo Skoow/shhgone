@@ -31,7 +31,7 @@ describe("panique du moteur (spec moteur §7)", () => {
     expect(arm).toHaveBeenCalledTimes(1);
   });
 
-  it("panique dite par le moteur : la règle du pseudo de l'instance arrêtée est refusée, puis une instance neuve marche", async () => {
+  it("panique dite par le moteur : la règle du nom de compte de l'instance arrêtée est refusée, puis une instance neuve marche", async () => {
     await panique();
     const e = await loadEngine();
     let onPanic: (() => void) | undefined;

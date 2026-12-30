@@ -1,4 +1,4 @@
-/* Jetons « Nuit chiffrée » (UI §3.1, §4.2, §5, §7.2), direction artistique v2 (UI §20.3).
+/* Jetons du site (UI §3.1, §4.2, §5, §7.2, §20.3), couleurs et police de la page « points » (D42-222).
    Deux thèmes (UI §3.4, 5 décembre) : sombre (ce bloc, référence) et clair (« Jour », plus bas).
    Par défaut, le réglage de l'appareil (prefers-color-scheme) ; un choix explicite pose
    html[data-theme] (app/theme.svelte.ts). */
@@ -6,101 +6,86 @@
   color-scheme: dark;
 
   /* §3.1 couleurs */
-  --bg: #0B0D12;
-  --surface-1: #12151C;
-  --surface-2: #191D27;
-  --surface-3: #202533;
-  --glass: rgb(18 21 28 / 0.80);
-  --line: #262B36;
-  --line-strong: #68728A;
-  --text: #E9ECF2;
-  --text-2: #A6AEBD;
-  --text-3: #8A93A4;
-  --text-disabled: #5A6275;
-  /* Accent (8 décembre) : menthe #5FE3B5 et texte foncé #05140F sur les boutons, dans les deux
-     thèmes. --accent-text : l'accent écrit (liens, icônes, contours, traits, anneaux de focus) ;
-     la menthe elle-même en sombre, un vert foncé de la même teinte en clair (≥ 4,5:1). */
-  --accent: #5FE3B5;
-  --accent-hover: #86EDC9;
-  --on-accent: #05140F;
-  --accent-text: #5FE3B5;
-  /* Liseré des points du logo : rien en sombre, vert foncé léger en clair. */
-  --logo-point-bord: transparent;
-  --accent-tint: #102A23;
+  --bg: #0B0F1C;
+  --surface-1: #121829;
+  --surface-2: #171D2F;
+  --surface-3: #1F2740;
+  --glass: rgb(11 15 28 / 0.88);
+  --line: #263050;
+  --line-strong: #6B7694;
+  --text: #F1F4FB;
+  --text-2: #A9B4CB;
+  --text-3: #8E99B2;
+  --text-disabled: #5A6480;
+  /* Accent (page « points », D42-222) : bleu, texte blanc sur les boutons. --accent-text : l'accent
+     écrit (liens, icônes, contours, traits, anneaux de focus), plus clair en sombre. */
+  --accent: #2E66D6;
+  --accent-hover: #2459C2;
+  --on-accent: #FFFFFF;
+  --accent-text: #9DBDFF;
+  --accent-tint: #14264D;
   --danger: #FF8A80;
   --on-danger: #1A0605;
   --danger-tint: #2A1414;
   --warn: #F2C46D;
   --warn-tint: #2A2312;
-  --info: #8DB2FF;
-  --selection: rgb(95 227 181 / 0.28);
-  --scrim: rgb(5 7 10 / 0.72);
+  --info: #9DBDFF;
+  --selection: rgb(111 164 255 / 0.30);
+  --scrim: rgb(4 7 16 / 0.72);
   /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
-  --fg-rgb: 233 236 242;
-  --accent-rgb: 95 227 181;
+  --fg-rgb: 241 244 251;
+  --accent-rgb: 157 189 255;
   --blue-2-rgb: 150 175 255;
-  --blue-3-rgb: 85 150 248;
   --sky-rgb: 62 193 245;
   --deep-rgb: 92 128 255;
   --gold-rgb: 245 185 64;
   --shadow-rgb: 0 0 0;
-  /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
-  --night: linear-gradient(180deg, #070C1F 0%, #060A1A 45%, #05070F 100%);
-  --card-grad: linear-gradient(180deg, #161B25, #0F131A);
-  --card-solid: rgb(14 17 23);
+  /* Cartes et bande de l'accueil, points du dessin. */
+  --ciel: #1A2E55;
+  --lavande: #2D2452;
+  --menthe: #173A2C;
+  --rose: #4A2130;
+  --nuit: #131B33;
+  --points: #7FAAFF;
+  /* Fonds des pages, cartes, menus et tuiles. */
+  --card-grad: linear-gradient(180deg, #171D2F, #171D2F);
+  --card-solid: #171D2F;
   --ic-grad: linear-gradient(180deg, #1A1F2A, #12151C);
-  --menu-bg: #0C1222;
-  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu. */
+  --menu-bg: #171D2F;
+  /* Teintes des tuiles du menu, lien bleu. */
   --fg-hi: #FFFFFF;
-  --text-cool-b: #B5C0DA;
   --hue-blue: #9DB4FF;
   --hue-cyan: #7FD6F8;
   --hue-amber: #F5C96B;
-  --link-blue: #5596F8;
-  /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
-  --term-bg-2: rgb(3 9 8 / 0.55);
-  --term-text: #9FF5D3;
-  --term-cmd: #D7FBE9;
-  /* Bulles de la conversation montrée à l'accueil. */
-  --bulle-autre: #1A1E29;
-  --bulle-moi: #153A30;
-  --bulle-moi-meta: #A9D4C4;
+  --link-blue: #9DBDFF;
+  /* Petits terminaux (commandes des pages d'information). */
+  --term-bg-2: rgb(4 7 16 / 0.55);
+  --term-text: #9DBDFF;
+  --term-cmd: #DCE7FF;
 
   /* §20.3 profondeur et matière */
-  --bg-deep: #07080C;
-  --hair: rgb(233 236 242 / 0.08);
-  --hair-2: rgb(233 236 242 / 0.13);
+  --bg-deep: #080B16;
+  --hair: rgb(241 244 251 / 0.10);
+  --hair-2: rgb(241 244 251 / 0.16);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.06);
 
-  /* §20.3 lumière d'ambiance (aurore) : plafond de luminance K5 */
-  --aur-mint-o: 0.18;
-  --aur-tide-o: 0.34;
-  --aur-ink-o: 0.32;
-
   /* §4.1 familles */
-  --font-sans: "Mona Sans", "Mona Sans repli", system-ui, sans-serif;
-  /* Titres en largeur 116 % : repli élargi (fonts.css). */
-  --font-display: "Mona Sans", "Mona Sans repli large", system-ui, sans-serif;
+  --font-sans: "Onest", "Onest repli", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  /* §4.2 échelle : taille, interligne, poids, largeur (font-stretch) */
-  --wd-display: 116%;
+  /* §4.2 échelle : taille, interligne, poids */
   --fs-h1: 1.75rem;
   --lh-h1: 1.15;
-  --fw-h1: 650;
-  --wd-h1: 108%;
+  --fw-h1: 670;
   --fs-h2: 1.4375rem;
   --lh-h2: 1.2;
-  --fw-h2: 620;
-  --wd-h2: 104%;
+  --fw-h2: 660;
   --fs-h3: 1.1875rem;
   --lh-h3: 1.3;
-  --fw-h3: 600;
-  --wd-h3: 100%;
+  --fw-h3: 640;
   --fs-body: 1rem;
   --lh-body: 1.5;
-  --fw-body: 430;
-  --wd-body: 100%;
+  --fw-body: 400;
   --fs-small: 0.875rem;
   --lh-small: 1.45;
   /* Phrase secondaire ou d'explication (.info-note, point O du 9 décembre) : environ 0,8rem. */
@@ -146,9 +131,6 @@
   /* §20.3 mouvement v2 */
   --dur-press: 90ms;
   --dur-view: 420ms;
-  --dur-ambient: 46s;
-  --dur-ambient-2: 58s;
-  --dur-ambient-3: 64s;
   --ease-view: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Accueil v3 (UI §9.1, §20.4) : titres de section ; courbe « qui se pose » (ressort très
@@ -164,138 +146,130 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
-    --bg: #F5F6F8;
+    --bg: #F2F4F8;
     --surface-1: #FFFFFF;
-    --surface-2: #EEF0F4;
-    --surface-3: #E4E7ED;
-    --glass: rgb(255 255 255 / 0.86);
-    --line: #D9DDE5;
-    --line-strong: #737C90;
-    --text: #11141B;
-    --text-2: #454D5E;
-    --text-3: #596173;
+    --surface-2: #E8ECF3;
+    --surface-3: #DDE3ED;
+    --glass: rgb(242 244 248 / 0.88);
+    --line: #D3DAE6;
+    --line-strong: #6C778E;
+    --text: #0E1525;
+    --text-2: #4C566B;
+    --text-3: #566076;
     --text-disabled: #8E96A5;
-    --accent: #5FE3B5;
-    --accent-hover: #4CD6A5;
-    --on-accent: #05140F;
-    --accent-text: #087553;
-    --logo-point-bord: rgb(8 117 83 / 0.55);
-    --accent-tint: #DDF3EA;
+    --accent: #1553BD;
+    --accent-hover: #0F429A;
+    --on-accent: #FFFFFF;
+    --accent-text: #1553BD;
+    --accent-tint: #E1EAFB;
     --danger: #B8322A;
     --on-danger: #FFFFFF;
     --danger-tint: #FBE8E6;
     --warn: #7D5200;
     --warn-tint: #FAF0D9;
-    --info: #2350B8;
-    --selection: rgb(8 117 83 / 0.22);
-    --scrim: rgb(17 20 27 / 0.45);
-    --bg-deep: #E9ECF1;
-    --hair: rgb(17 20 27 / 0.09);
-    --hair-2: rgb(17 20 27 / 0.15);
+    --info: #1553BD;
+    --selection: rgb(21 83 189 / 0.22);
+    --scrim: rgb(14 21 37 / 0.45);
+    --bg-deep: #E6EAF2;
+    --hair: rgb(14 21 37 / 0.09);
+    --hair-2: rgb(14 21 37 / 0.15);
     --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
-    --aur-mint-o: 0.16;
-    --aur-tide-o: 0.14;
-    --aur-ink-o: 0;
     --e-3: 0 24px 64px -16px rgb(16 24 40 / 0.22);
     --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
     /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
-    --fg-rgb: 17 20 27;
-    --accent-rgb: 8 117 83;
+    --fg-rgb: 14 21 37;
+    --accent-rgb: 21 83 189;
     --blue-2-rgb: 51 85 200;
-    --blue-3-rgb: 51 102 220;
     --sky-rgb: 10 110 159;
     --deep-rgb: 36 49 154;
     --gold-rgb: 125 82 0;
     --shadow-rgb: 30 40 60;
-    /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
-    --night: linear-gradient(180deg, #EEF2F8 0%, #F3F5F9 45%, #F5F6F8 100%);
-    --card-grad: linear-gradient(180deg, #FFFFFF, #F8F9FB);
+    /* Cartes et bande de l'accueil, points du dessin. */
+    --ciel: #D5E3FB;
+    --lavande: #E3D8FF;
+    --menthe: #CFEAD9;
+    --rose: #FFD9E1;
+    --nuit: #0A1430;
+    --points: #1553BD;
+    /* Fonds des pages, cartes, menus et tuiles. */
+    --card-grad: linear-gradient(180deg, #FFFFFF, #FFFFFF);
     --card-solid: #FFFFFF;
     --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
     --menu-bg: #FFFFFF;
-    /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu. */
-    --fg-hi: #11141B;
-    --text-cool-b: #3A4560;
+    /* Teintes des tuiles du menu, lien bleu. */
+    --fg-hi: #0E1525;
     --hue-blue: #2F4AC0;
     --hue-cyan: #0A6E9F;
     --hue-amber: #7D5200;
-    --link-blue: #2350B8;
-    /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
-    --term-bg-2: rgb(8 117 83 / 0.06);
-    --term-text: #06603F;
-    --term-cmd: #173A2E;
-    /* Bulles de la conversation montrée à l'accueil. */
-    --bulle-autre: #FFFFFF;
-    --bulle-moi: #D7F0E5;
-    --bulle-moi-meta: #2F5E4E;
+    --link-blue: #1553BD;
+    /* Petits terminaux (commandes des pages d'information). */
+    --term-bg-2: rgb(21 83 189 / 0.06);
+    --term-text: #1553BD;
+    --term-cmd: #0E2A5E;
   }
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #F5F6F8;
+  --bg: #F2F4F8;
   --surface-1: #FFFFFF;
-  --surface-2: #EEF0F4;
-  --surface-3: #E4E7ED;
-  --glass: rgb(255 255 255 / 0.86);
-  --line: #D9DDE5;
-  --line-strong: #737C90;
-  --text: #11141B;
-  --text-2: #454D5E;
-  --text-3: #596173;
+  --surface-2: #E8ECF3;
+  --surface-3: #DDE3ED;
+  --glass: rgb(242 244 248 / 0.88);
+  --line: #D3DAE6;
+  --line-strong: #6C778E;
+  --text: #0E1525;
+  --text-2: #4C566B;
+  --text-3: #566076;
   --text-disabled: #8E96A5;
-  --accent: #5FE3B5;
-  --accent-hover: #4CD6A5;
-  --on-accent: #05140F;
-  --accent-text: #087553;
-  --logo-point-bord: rgb(8 117 83 / 0.55);
-  --accent-tint: #DDF3EA;
+  --accent: #1553BD;
+  --accent-hover: #0F429A;
+  --on-accent: #FFFFFF;
+  --accent-text: #1553BD;
+  --accent-tint: #E1EAFB;
   --danger: #B8322A;
   --on-danger: #FFFFFF;
   --danger-tint: #FBE8E6;
   --warn: #7D5200;
   --warn-tint: #FAF0D9;
-  --info: #2350B8;
-  --selection: rgb(8 117 83 / 0.22);
-  --scrim: rgb(17 20 27 / 0.45);
-  --bg-deep: #E9ECF1;
-  --hair: rgb(17 20 27 / 0.09);
-  --hair-2: rgb(17 20 27 / 0.15);
+  --info: #1553BD;
+  --selection: rgb(21 83 189 / 0.22);
+  --scrim: rgb(14 21 37 / 0.45);
+  --bg-deep: #E6EAF2;
+  --hair: rgb(14 21 37 / 0.09);
+  --hair-2: rgb(14 21 37 / 0.15);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
-  --aur-mint-o: 0.16;
-  --aur-tide-o: 0.14;
-  --aur-ink-o: 0;
   --e-3: 0 24px 64px -16px rgb(16 24 40 / 0.22);
   --edge: inset 0 1px 0 rgb(255 255 255 / 0.7);
   /* Voiles : triplets RGB (rgb(var(--fg-rgb) / 0.08)), couleur du texte, de l'accent, des bleus, de l'or et des ombres du thème. */
-  --fg-rgb: 17 20 27;
-  --accent-rgb: 8 117 83;
+  --fg-rgb: 14 21 37;
+  --accent-rgb: 21 83 189;
   --blue-2-rgb: 51 85 200;
-  --blue-3-rgb: 51 102 220;
   --sky-rgb: 10 110 159;
   --deep-rgb: 36 49 154;
   --gold-rgb: 125 82 0;
   --shadow-rgb: 30 40 60;
-  /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
-  --night: linear-gradient(180deg, #EEF2F8 0%, #F3F5F9 45%, #F5F6F8 100%);
-  --card-grad: linear-gradient(180deg, #FFFFFF, #F8F9FB);
+  /* Cartes et bande de l'accueil, points du dessin. */
+  --ciel: #D5E3FB;
+  --lavande: #E3D8FF;
+  --menthe: #CFEAD9;
+  --rose: #FFD9E1;
+  --nuit: #0A1430;
+  --points: #1553BD;
+  /* Fonds des pages, cartes, menus et tuiles. */
+  --card-grad: linear-gradient(180deg, #FFFFFF, #FFFFFF);
   --card-solid: #FFFFFF;
   --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
   --menu-bg: #FFFFFF;
-  /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu. */
-  --fg-hi: #11141B;
-  --text-cool-b: #3A4560;
+  /* Teintes des tuiles du menu, lien bleu. */
+  --fg-hi: #0E1525;
   --hue-blue: #2F4AC0;
   --hue-cyan: #0A6E9F;
   --hue-amber: #7D5200;
-  --link-blue: #2350B8;
-  /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
-  --term-bg-2: rgb(8 117 83 / 0.06);
-  --term-text: #06603F;
-  --term-cmd: #173A2E;
-  /* Bulles de la conversation montrée à l'accueil. */
-  --bulle-autre: #FFFFFF;
-  --bulle-moi: #D7F0E5;
-  --bulle-moi-meta: #2F5E4E;
+  --link-blue: #1553BD;
+  /* Petits terminaux (commandes des pages d'information). */
+  --term-bg-2: rgb(21 83 189 / 0.06);
+  --term-text: #1553BD;
+  --term-cmd: #0E2A5E;
 }
 
 /* §3.3 contraste forcé : couleurs système, ni ombres ni verre. */

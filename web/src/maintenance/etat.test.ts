@@ -138,7 +138,7 @@ describe("état du service", () => {
     expect(texteBandeau()).toMatch(/^Maintenance prévue le mercredi 2 décembre à 6\sh\s00, environ 30\smin\. Les nouveaux comptes seront fermés à partir de 5\sh\s50\.$/);
     expect(lireEtat({ maintenance: { ...annonce, fermeture: debut + 600 } })).not.toHaveProperty("fermeture");
     maintenance.annonce = lireEtat({ maintenance: { ...annonce, imminente: true } });
-    expect(texteBandeau()).toBe("Le serveur va redémarrer : réessayez après la maintenance (vers 6 h 30).");
+    expect(texteBandeau()).toBe("Le serveur va redémarrer : réessaie après la maintenance (vers 6 h 30).");
   });
 
   it("un refus 503 « maintenance » passe l'annonce en redémarrage imminent ; les autres refus, non", () => {

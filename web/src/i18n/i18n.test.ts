@@ -35,8 +35,8 @@ describe("dictionnaires", () => {
   });
 
   it("titre de l'accueil", () => {
-    expect(fr["accueil.h1"]).toBe("Parlez. Puis ça s'efface.");
-    expect(en["accueil.h1"]).toBe("Talk. Then it's gone.");
+    expect(fr["accueil.h1"]).toBe("Parle librement. Ça s'efface.");
+    expect(en["accueil.h1"]).toBe("Speak freely. It disappears.");
   });
 
   it("ancien service arrêté : ses textes sont partis", () => {
@@ -50,8 +50,8 @@ describe("dictionnaires", () => {
   it("compte : textes exacts de la conception", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
-      "account.second.body": "Une deuxième confirmation est nécessaire pour chiffrer vos données.",
-      "account.key.body": "Elle remplace vos passkeys si vous les perdez toutes. Sans elle ni passkey, le compte est perdu.",
+      "account.second.body": "Une deuxième confirmation est nécessaire pour chiffrer tes données.",
+      "account.key.body": "Elle remplace tes passkeys si tu les perds toutes. Sans elle ni passkey, le compte est perdu.",
       "account.key.copy": "Copier",
       "account.key.download": "Télécharger (.txt)",
       "account.key.noted": "Je l'ai notée",
@@ -59,22 +59,22 @@ describe("dictionnaires", () => {
       "account.login.title": "Se connecter",
       "account.login.passkey": "Se connecter avec une passkey",
       "account.login.key": "J'ai ma clé de récupération",
-      "account.fallback.body": `Cet appareil ne permet pas d'ouvrir vos données avec cette passkey. Entrez votre clé de récupération une fois${N}: cet appareil s'en souviendra.`,
-      "account.err.cle": `Clé mal recopiée${N}: vérifiez chaque groupe.`,
-      "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Ouvrez Shhgone dans un navigateur récent ou sur votre téléphone.`,
-      "account.localKey": "Sur cet appareil, vos données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
-      "account.recover.passkey.title": "Créez une passkey sur cet appareil",
-      "account.recovered.banner": "Votre clé de récupération a servi. Si elle a pu être vue, créez-en une nouvelle\u202f: page Compte, section « Clé de récupération ».",
+      "account.fallback.body": `Cet appareil ne permet pas d'ouvrir tes données avec cette passkey. Entre ta clé de récupération une fois${N}: cet appareil s'en souviendra.`,
+      "account.err.cle": `Clé mal recopiée${N}: vérifie chaque groupe.`,
+      "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Ouvre Shhgone dans un navigateur récent ou sur ton téléphone.`,
+      "account.localKey": "Sur cet appareil, tes données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
+      "account.recover.passkey.title": "Crée une passkey sur cet appareil",
+      "account.recovered.banner": "Ta clé de récupération a servi. Si elle a pu être vue, crées-en une nouvelle.",
       "account.passkeys.remove.confirm": `Retirer cette passkey${N}? Elle ne pourra plus ouvrir ce compte.`,
-      "account.passkeys.last": `Ajoutez d'abord une autre passkey${N}: la seule passkey du compte ne peut pas être retirée.`,
-      "account.passkeys.removed.manual": "Passkey retirée. Supprimez-la aussi de votre gestionnaire.",
-      "account.delete.passkey": "Supprimez aussi la passkey « {pseudo} » de votre gestionnaire si elle y est encore.",
+      "account.passkeys.last": `Ajoute d'abord une autre passkey${N}: la seule passkey du compte ne peut pas être retirée.`,
+      "account.passkeys.removed.manual": "Passkey retirée. Supprime-la aussi de ton gestionnaire.",
+      "account.delete.passkey": "Supprime aussi la passkey « {pseudo} » de ton gestionnaire si elle y est encore.",
       // 7 décembre : chaque refus dit ce qui bloque (plus de « Trop de tentatives »).
-      "account.err.limit": "Trop de modifications du compte depuis votre connexion. Réessayez dans {duration}.",
-      "account.err.limit.connexion": "Trop d'essais manqués. Réessayez à {heure}.",
-      "account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
-      "account.err.reseau": "Connexion perdue. Vérifiez votre réseau et réessayez.",
-      "account.err.coffre": "Vos données chiffrées ne s'ouvrent pas sur cet appareil. Reconnectez-vous.",
+      "account.err.limit": "Trop de modifications du compte depuis ta connexion. Réessaie dans {duration}.",
+      "account.err.limit.connexion": "Trop d'essais manqués. Réessaie à {heure}.",
+      "account.err.limit.cle": `Trop d'essais de clé de récupération depuis ta connexion. Réessaie dans {duration}.`,
+      "account.err.reseau": "Connexion perdue. Vérifie ton réseau et réessaie.",
+      "account.err.coffre": "Tes données chiffrées ne s'ouvrent pas sur cet appareil. Reconnecte-toi.",
     };
     for (const [k, v] of Object.entries(exacts)) expect((fr as Record<string, string>)[k], k).toBe(v);
     // Aucune étape ni promesse de code de secours (décision 1, §21.2).
@@ -86,10 +86,10 @@ describe("dictionnaires", () => {
   it("profil, paramètres et suppression : textes exacts", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
-      "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202fchangements sur 12\u202fmois au plus).",
+      "account.profile.limit": "Tu pourras changer de nom de compte le {date} (3\u202fchangements sur 12\u202fmois au plus).",
       "account.card.since": "Membre depuis le {date}",
-      "account.recovery.body": "Elle remplace vos passkeys si vous les perdez toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
-      "account.data.inactive": `Après 13${N}mois au moins sans connexion, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de vous joindre.`,
+      "account.recovery.body": "Elle remplace tes passkeys si tu les perds toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
+      "account.data.inactive": `Après 13${N}mois au moins sans connexion, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de te joindre.`,
       "account.delete.done": "Compte supprimé.",
       // 2 décembre (D42-65) : deux étapes, un seul bouton de confirmation.
       "account.delete.confirm": "Confirmer la suppression de mon compte",

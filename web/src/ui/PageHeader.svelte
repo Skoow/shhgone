@@ -1,9 +1,7 @@
 <script lang="ts">
-  // En-tête de page commun (passe de finition du 25 novembre) : titre h1 et chapeau, dans le bandeau
-  // des titres (.titre-bandeau, ui/base.css). Une seule échelle, deux tailles :
-  //   - « display » : pages à lire (informations), grand titre ; centré sur téléphone et
-  //     tablette, aligné à gauche à partir de 1100 px (comme avant) ;
-  //   - « screen » : écrans d'outil, titre plus court, toujours aligné à gauche.
+  // En-tête de page commun (passe de finition du 25 novembre) : titre h1 et chapeau. Une seule échelle, deux tailles :
+  //   - « display » : pages à lire (informations), grand titre ;
+  //   - « screen » : écrans d'outil, titre plus court.
   // Le titre prend le focus à l'arrivée (tabindex -1, sans anneau) et porte data-large-title
   // (titre réduit dans la barre du téléphone, AppShell).
   type Props = {
@@ -15,7 +13,7 @@
   let { id, title, lede, size = "screen" }: Props = $props();
 </script>
 
-<header class={["ph", "titre-bandeau", size]}>
+<header class={["ph", size]}>
   <div class="tx">
     <h1 {id} class="title" tabindex="-1" data-large-title>{title}</h1>
     {#if lede}<p class="lede">{lede}</p>{/if}
@@ -42,7 +40,6 @@
     min-width: 0;
     max-width: 22ch;
     font-weight: 700;
-    font-stretch: var(--wd-display, 112%);
     overflow-wrap: break-word;
     text-wrap: balance;
   }
@@ -52,7 +49,7 @@
   .lede {
     margin: 0;
     max-width: 62ch;
-    color: var(--text-cool-b);
+    color: var(--text-2);
     text-wrap: pretty;
   }
 
@@ -68,12 +65,7 @@
   }
 
   /* Pages à lire. */
-  .display {
-    justify-content: center;
-    text-align: center;
-  }
   .display .tx {
-    justify-items: center;
     gap: var(--sp-4);
   }
   .display .title {
@@ -91,12 +83,7 @@
     .ph {
       margin-block-start: var(--sp-6);
     }
-    .display {
-      justify-content: space-between;
-      text-align: start;
-    }
     .display .tx {
-      justify-items: start;
       gap: var(--sp-5);
     }
     .display .title {

@@ -1,24 +1,22 @@
-// Icônes PNG et ICO du site (marque « S qui s'efface », scripts/gen-logo.mjs), rendues localement par Chromium.
-// Aucune image issue d'un générateur d'images : le SVG construit est rastérisé tel quel.
+// Icônes PNG et ICO du site (marque de scripts/gen-logo.mjs), rendues localement par Chromium.
 //   node scripts/gen-icons.mjs      (PW_LOCAL_CHROMIUM=1 sur le poste de développement)
-// Sorties : public/apple-touch-icon.png (180, plein cadre), public/icon-192.png et public/icon-512.png
-// (marge de sécurité « maskable » : la marque tient dans 80 % du côté), public/favicon.ico (16, variante
-// à trois points, et 32), public/favicon-32.png, public/og-image.png (aperçu de lien, 1200 × 630 : le logo sur le fond du site,
-// sans texte d'une langue ; scripts/seo-head.mjs).
+// Sorties dans public/ : apple-touch-icon.png (180), icon-192.png et icon-512.png (plein cadre ; le S tient
+// dans la zone sûre « maskable »), favicon.ico (16 et 32), favicon-32.png, og-image.png (aperçu de lien,
+// 1200 × 630 : la marque et le nom, sans texte d'une langue ; scripts/seo-head.mjs).
 import { chromium } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COLORS, iconSvg, logoSvg } from "./gen-logo.mjs";
+import { COLORS, iconSvg } from "./gen-logo.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const launch = process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {};
 
 const PNG = {
-  "apple-touch-icon.png": [180, { rounded: false, scale: 0.85 }],
-  "icon-192.png": [192, { rounded: false, scale: 0.78 }],
-  "icon-512.png": [512, { rounded: false, scale: 0.78 }],
-  "favicon-16": [16, { small: true }],
+  "apple-touch-icon.png": [180, { rond: false }],
+  "icon-192.png": [192, { rond: false }],
+  "icon-512.png": [512, { rond: false }],
+  "favicon-16": [16, {}],
   "favicon-32": [32, {}],
 };
 
@@ -52,11 +50,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     await page.addStyleTag({ content: "html,body{margin:0;background:transparent}svg{display:block}" });
     out[name] = await page.locator("#i").screenshot({ omitBackground: true });
   }
-  // Aperçu de lien : logo « Shhgone » centré, 560 px de large (il tient aussi dans le recadrage carré des
-  // messageries, qui gardent le centre).
+  // Aperçu de lien : marque et nom centrés (ils tiennent aussi dans le recadrage carré des messageries).
+  const police = readFileSync(join(web, "src", "assets", "fonts", "onest-latin-wght-normal.woff2")).toString("base64");
   await page.setViewportSize({ width: 1200, height: 630 });
-  await page.setContent(`<div id="og">${logoSvg()}</div>`);
-  await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
+  await page.setContent(`<div id="og">${iconSvg(150).replaceAll(COLORS.bg, "#x").replaceAll(COLORS.trait, COLORS.bg).replaceAll("#x", COLORS.trait)}<b>Shhgone</b></div>`);
+  await page.addStyleTag({
+    content:
+      `@font-face{font-family:Onest;src:url(data:font/woff2;base64,${police});font-weight:100 900}html,body{margin:0}` +
+      `#og{width:1200px;height:630px;display:flex;align-items:center;justify-content:center;gap:32px;background:${COLORS.bg};color:${COLORS.trait}}` +
+      "b{font:660 104px/1 Onest;letter-spacing:-.03em}",
+  });
+  await page.evaluate(() => document.fonts.ready);
   const og = await page.locator("#og").screenshot();
   await browser.close();
   writeFileSync(join(web, "public", "og-image.png"), og);

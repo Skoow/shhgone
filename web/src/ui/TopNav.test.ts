@@ -43,13 +43,13 @@ describe("TopNav", () => {
     expect(nav.textContent).not.toMatch(/Envoyer|Offres|Partages|Salon|Discussions/);
   });
 
-  it("Sécurité : vérifier par vous-même, ce que voit le serveur et les pages existantes", () => {
+  it("Sécurité : vérifier par toi-même, ce que voit le serveur et les pages existantes", () => {
     show();
     btn("Sécurité").click();
     flushSync();
     const p = panel(btn("Sécurité"));
     const titles = [...p.querySelectorAll(".it-t")].map((e) => e.textContent);
-    expect(titles).toEqual(["Ce que voit le serveur", "Confidentialité", "Sécurité en détail", "Signaler un abus", "Vérifier par vous-même"]); // ordre alphabétique (9 décembre)
+    expect(titles).toEqual(["Ce que voit le serveur", "Confidentialité", "Sécurité en détail", "Signaler un abus", "Vérifier par toi-même"]); // ordre alphabétique (9 décembre)
     const hrefs = [...p.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(expect.arrayContaining(["/security", "/privacy", "/report"]));
     expect(hrefs.some((h) => h?.includes("#"))).toBe(false);
@@ -268,7 +268,7 @@ describe("TopNav au survol", () => {
 
 // 25 novembre : connecté, plus d'« Accueil » dans l'en-tête (le logo y mène).
 describe("TopNav connecté", () => {
-  it("menu au nom du pseudo : « Paramètres », et « Se déconnecter » seulement si la page sait le faire", () => {
+  it("menu au nom du nom de compte : « Paramètres », et « Se déconnecter » seulement si la page sait le faire", () => {
     accountFlag.connected = true;
     show();
     expect(document.querySelector('.acts a[href="/account/sign-in"]')).toBeNull();

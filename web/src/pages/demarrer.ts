@@ -9,7 +9,6 @@ import { retirerDiese } from "../app/link";
 import { setEntry } from "../app/router.svelte";
 import { langReady } from "../i18n/i18n.svelte";
 import { effacerAnciennesBases } from "../storage/anciennes-bases";
-import { viderSaufAmbiance } from "../ui/ambiance";
 
 export async function demarrer(page: Component, entree: "pages" | "accueil") {
   setEntry(entree);
@@ -23,6 +22,6 @@ export async function demarrer(page: Component, entree: "pages" | "accueil") {
 
   const target = document.getElementById("app");
   if (!target) throw new Error("#app introuvable");
-  viderSaufAmbiance(target); // lumière d'ambiance gardée (ui/ambiance.ts)
+  target.replaceChildren();
   return mount(page, { target });
 }

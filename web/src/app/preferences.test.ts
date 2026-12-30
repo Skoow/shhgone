@@ -32,8 +32,8 @@ describe("préférences", () => {
   it("public/prefs.js lit la même clé, les mêmes valeurs et les mêmes couleurs que theme.svelte.ts", () => {
     const js = readFileSync(join(webDir, "public/prefs.js"), "utf8");
     expect(js).toContain(`localStorage.getItem("${CLE_THEME}")`);
-    expect(js).toContain('"#F5F6F8"');
-    expect(js).toContain('"#0B0D12"');
+    expect(js).toContain('"#F2F4F8"');
+    expect(js).toContain('"#0B0F1C"');
     expect(js).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|setItem|cookie/);
   });
   it("chaque page charge public/prefs.js dans <head>, avant tout affichage", () => {

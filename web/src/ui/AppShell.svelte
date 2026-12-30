@@ -6,7 +6,6 @@
   import { t, getLang } from "../i18n/i18n.svelte";
   import { parOrdreAlpha } from "../i18n/ordre";
   import ThemeToggle from "./ThemeToggle.svelte";
-  import Aurora from "./Aurora.svelte";
   import EnglishLink from "./EnglishLink.svelte";
 
   import LiveRegion from "./LiveRegion.svelte";
@@ -137,8 +136,6 @@
 
 </script>
 
-<Aurora />
-
 <a class="skip" href="#contenu" onclick={skip}>{t("shell.skip")}</a>
 
 <EnglishLink />
@@ -158,7 +155,6 @@
   <div class="bar wrap">
     <p class={["small", { on: small !== "" }]} aria-hidden="true">{small}</p>
     <a class="logo" href={href("/")} onclick={(e) => followLink(e, "/")} aria-label={t("shell.home")}>
-      <!-- Logo « Trame » (scripts/gen-logo.mjs). -->
       <Logo />
     </a>
     <!-- Ordinateur et tablette (≥ 768 px) : menus et actions. -->
@@ -229,8 +225,8 @@
 <style>
   .wrap {
     width: 100%;
-    /* Grands écrans : la largeur disponible sert (accueil), jusqu'à 1 520 px. */
-    max-width: 1520px;
+    /* Grands écrans : la largeur disponible sert (accueil), jusqu'à 1 320 px. */
+    max-width: 1320px;
     margin-inline: auto;
     padding-inline: max(var(--sp-4), env(safe-area-inset-left)) max(var(--sp-4), env(safe-area-inset-right));
   }
@@ -439,6 +435,7 @@
     display: grid;
     grid-template-columns: minmax(14rem, 1.4fr) minmax(0, 2fr);
     gap: var(--sp-5) var(--sp-6);
+    overflow-wrap: anywhere;
   }
   .brand {
     display: grid;
@@ -451,6 +448,7 @@
     align-items: center;
     min-height: 44px;
     color: var(--text);
+    text-decoration: none;
     border-radius: var(--r-sm);
   }
   .tag {

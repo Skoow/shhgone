@@ -7,7 +7,7 @@ import { claimScreenTitle, routeTitle, setScreenTitle } from "./title";
 afterEach(() => setLang("fr"));
 
 describe("titre de l'onglet", () => {
-  it("par route, en français et en anglais ; jamais d'adresse ni de pseudo", () => {
+  it("par route, en français et en anglais ; jamais d'adresse ni de nom de compte", () => {
     setLang("fr");
     expect(routeTitle("home")).toMatch(/^Shhgone · Messagerie chiffrée, sans numéro/);
     expect(routeTitle("notfound")).toBe("Page introuvable · Shhgone");

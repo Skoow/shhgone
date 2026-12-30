@@ -12,7 +12,7 @@
   if (t !== "light" && t !== "dark") return;
   var html = document.documentElement;
   html.setAttribute("data-theme", t);
-  var c = t === "light" ? "#F5F6F8" : "#0B0D12";
+  var c = t === "light" ? "#F2F4F8" : "#0B0F1C";
   var m = document.querySelectorAll('meta[name="theme-color"]');
   for (var i = 0; i < m.length; i++) m[i].setAttribute("content", c);
 })();

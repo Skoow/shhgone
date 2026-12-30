@@ -49,6 +49,21 @@ for (const lang of ["fr", "en"] as const) {
         expect(trouves).toEqual([]);
       });
     }
+    test(`${lang} : texte à 200 %, 320 et 900 px, rien hors de l'écran`, async ({ page, shh }) => {
+      const trouves: string[] = [];
+      for (const width of [320, 900]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const p of [...PAGES, "/account/recovery"] as const) {
+          await page.goto(shh.origin + (p === "/account/recovery" ? p : url(lang, p)));
+          await page.evaluate(() => {
+            document.documentElement.style.fontSize = "200%";
+            return document.fonts.ready;
+          });
+          for (const d of await defauts(page)) trouves.push(`${width} ${p} : ${d}`);
+        }
+      }
+      expect(trouves).toEqual([]);
+    });
   });
 }
 

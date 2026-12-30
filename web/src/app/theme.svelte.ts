@@ -21,7 +21,7 @@ import { garderTheme, themeGarde } from "./preferences";
 export type Theme = "light" | "dark";
 
 /** Couleur de la barre du navigateur (meta theme-color), égale à --bg de chaque thème. */
-export const THEME_COLOR: Readonly<Record<Theme, string>> = { dark: "#0B0D12", light: "#F5F6F8" };
+export const THEME_COLOR: Readonly<Record<Theme, string>> = { dark: "#0B0F1C", light: "#F2F4F8" };
 
 const REQUETE = "(prefers-color-scheme: light)";
 

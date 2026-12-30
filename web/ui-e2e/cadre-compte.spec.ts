@@ -72,7 +72,7 @@ test.describe("compte et cadre", () => {
     test.describe(a.nom, () => {
       test.use(a.use);
 
-      test(`fond_continu_page_longue, « Se déconnecter » à une seule place, titre sans carte, thème (${a.nom})`, async ({ page, shh }) => {
+      test(`« Se déconnecter » à une seule place, titre sans carte, thème (${a.nom})`, async ({ page, shh }) => {
         mkdirSync(CADRE, { recursive: true });
         // B11 : libellé « Thème » fixe, l'interrupteur dit l'état (pied de page ; la page Compte n'en a pas).
         await page.goto(shh.origin + "/page-inconnue");
@@ -100,33 +100,26 @@ test.describe("compte et cadre", () => {
         // B16 : plus de carte de titre ; « Compte » reste le titre lu (h1), sans être redit à l'écran.
         const h1 = page.getByRole("heading", { level: 1, name: "Compte", exact: true });
         await expect(h1).toHaveCount(1);
-        await expect(page.locator("main .titre-bandeau")).toHaveCount(0);
         expect(await h1.evaluate((e) => e.parentElement!.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 
         // B13 : « Se déconnecter » dans le compte (téléphone) ; sur
-        // ordinateur, le menu du pseudo le garde (une seule place par appareil).
+        // ordinateur, le menu du nom de compte le garde (une seule place par appareil).
         const sortie = page.locator("[data-compte-sortie]");
         if (a.mobile) {
           await expect(sortie).toBeVisible();
           await expect(sortie).toHaveText("Se déconnecter");
         } else await expect(sortie).toHaveCount(0);
 
-        // M6 : page plus haute que l'écran, défilée jusqu'au bas de <main> : le fond (nuit et aurore)
-        // couvre encore tout l'écran.
+        // Page plus haute que l'écran, défilée jusqu'au bas de <main> : capture.
         await section(page, "sec-passkeys");
         await expect(page.locator("[data-passkeys] > li")).toHaveCount(2);
         await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 });
-        const fond = await page.evaluate(() => {
+        const defile = await page.evaluate(() => {
           const main = document.querySelector("main")!;
           scrollTo(0, main.getBoundingClientRect().bottom + scrollY - innerHeight);
-          const couvre = (s: string) => {
-            const r = document.querySelector(s)!.getBoundingClientRect();
-            return r.top <= 0 && r.left <= 0 && r.bottom >= innerHeight && r.right >= innerWidth;
-          };
-          return { defile: scrollY, night: couvre(".night"), aurora: couvre(".aurora") };
+          return scrollY;
         });
-        expect(fond.defile, "page plus haute que l'écran").toBeGreaterThan(200);
-        expect(fond, "fond sous le bas de l'écran").toMatchObject({ night: true, aurora: true });
+        expect(defile, "page plus haute que l'écran").toBeGreaterThan(200);
         await captures(page, `compte-bas-${a.nom}`);
         await page.setViewportSize(a.use.viewport);
         await page.evaluate(() => scrollTo(0, 0));

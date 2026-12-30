@@ -161,7 +161,7 @@ describe("connexion et réparation des enveloppes", () => {
     expect(await C.ouvrirAvecCle(texte.toLowerCase(), P)).toBe("posee");
     expect(C.account.etat).toBe("ouvert");
     // COMPTE-14 (6 décembre) : clé retapée pour réparer, après une vraie connexion par passkey :
-    // pas d'alerte « Votre clé de récupération a servi ».
+    // pas d'alerte « Ta clé de récupération a servi ».
     expect(C.account.recupere).toBe(false);
     expect(C.account.cleLocale).toBe(false);
     expect(compte().passkeys[0]!.envs).toHaveLength(avant + 1);
@@ -387,7 +387,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
 });
 
 describe("saisie et état", () => {
-  it("verifierSaisie : erreur du pseudo, sans requête", async () => {
+  it("verifierSaisie : erreur du nom de compte, sans requête", async () => {
     expect(await C.verifierSaisie({ pseudo: "Lea" })).toEqual({});
     expect(await C.verifierSaisie({ pseudo: "a" })).toEqual({ pseudo: "pseudo_longueur" });
     expect(await C.verifierSaisie({ pseudo: "Admin" })).toEqual({ pseudo: "pseudo_reserve" });

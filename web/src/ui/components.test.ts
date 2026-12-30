@@ -9,7 +9,6 @@ import { resetAnnounce } from "./announce";
 import Banner from "./Banner.svelte";
 import IconButton from "./IconButton.svelte";
 import InlineConfirm from "./InlineConfirm.svelte";
-import Segmented from "./Segmented.svelte";
 import Sheet from "./Sheet.svelte";
 import TextField from "./TextField.svelte";
 
@@ -41,23 +40,6 @@ describe("IconButton", () => {
     expect(document.querySelector("button")!.getAttribute("aria-label")).toBe("Retirer");
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "IconButton.svelte"), "utf8");
     expect(src).toMatch(/\n\s+label: string;/); // ni « label?: » ni valeur par défaut
-  });
-});
-
-describe("Segmented", () => {
-  it("radiogroup nommé, un seul coché, la valeur suit le choix", () => {
-    const opts = [
-      { value: 1, label: "1 h" },
-      { value: 12, label: "12 h" },
-    ];
-    show(Segmented, { label: "Durée", options: opts, value: 12 });
-    const g = document.querySelector('[role="radiogroup"]')!;
-    expect(g.getAttribute("aria-label")).toBe("Durée");
-    const radios = [...g.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(radios.map((r) => r.checked)).toEqual([false, true]);
-    radios[0]!.click();
-    flushSync();
-    expect(radios.map((r) => r.checked)).toEqual([true, false]);
   });
 });
 

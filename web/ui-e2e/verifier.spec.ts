@@ -30,14 +30,14 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   await page.goto(shh.origin + "/security");
   const section = page.locator("#verifier");
   await expect(section.getByRole("heading", { level: 2, name: "Vérifier cette version" })).toBeVisible();
-  for (const h of ["Pourquoi vérifier", "Comment c'est prouvé", "La version de ce site", "Vérifier vous-même", "Ce que la vérification ne prouve pas"])
+  for (const h of ["Pourquoi vérifier", "Comment c'est prouvé", "La version de ce site", "Vérifier toi-même", "Ce que la vérification ne prouve pas"])
     await expect(section.getByRole("heading", { level: 3, name: h })).toBeVisible();
   // Le sommaire la cite.
   await expect(page.getByRole("navigation", { name: "Sommaire" }).getByRole("button", { name: "Vérifier cette version" })).toBeVisible();
-  await expect(section).toContainText("Vous n'avez pas à nous croire sur parole");
-  await expect(section).toContainText("Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifiez avec un outil qui ne vient pas de ce site.");
+  await expect(section).toContainText("Tu n'as pas à nous croire sur parole");
+  await expect(section).toContainText("Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifie avec un outil qui ne vient pas de ce site.");
   await expect(section).toContainText("contrôle automatique compris");
-  await expect(section).toContainText("écrivez-nous (page Contact)");
+  await expect(section).toContainText("écris-nous (page Contact)");
   const cmd = section.locator("[data-cmd]");
   await expect(cmd).toHaveCount(1);
   await expect(cmd).toContainText(`--certificate-identity "${IDENTITE}"`);

@@ -22,7 +22,7 @@ afterEach(async () => {
 describe("ordre alphabétique des menus", () => {
   it("menu « Sécurité », en français puis en anglais", async () => {
     for (const [lang, securite] of [
-      ["fr", ["Ce que voit le serveur", "Confidentialité", "Sécurité en détail", "Signaler un abus", "Vérifier par vous-même"]],
+      ["fr", ["Ce que voit le serveur", "Confidentialité", "Sécurité en détail", "Signaler un abus", "Vérifier par toi-même"]],
       ["en", ["Check for yourself", "Privacy", "Report abuse", "Security in detail", "What the server sees"]],
     ] as const) {
       await setLang(lang);

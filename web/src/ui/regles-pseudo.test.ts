@@ -13,7 +13,7 @@ it("message d'erreur de longueur : les bornes du moteur", () => {
   for (const d of [fr, en]) expect(d["account.err.pseudoLongueur"].match(/\d+/g)!.map(Number)).toEqual([PSEUDO_MIN, PSEUDO_MAX]);
 });
 
-describe("règles du pseudo", () => {
+describe("règles du nom de compte", () => {
   it("bornes : celles du moteur (PSEUDO_NOUVEAU_MIN, PSEUDO_MAX de texte.rs)", () => {
     const rs = readFileSync(new URL("engine/core/src/texte.rs", racine), "utf8");
     expect(rs).toContain(`pub const PSEUDO_NOUVEAU_MIN: usize = ${PSEUDO_MIN};`);

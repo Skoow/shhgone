@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe("page Compte : une seule page, sans doublon", () => {
-  it("titre « Compte » ; sections dans l'ordre, « Appareils et passkeys » d'abord ; sur ordinateur, pas de « Se déconnecter » (menu du pseudo)", async () => {
+  it("titre « Compte » ; sections dans l'ordre, « Appareils et passkeys » d'abord ; sur ordinateur, pas de « Se déconnecter » (menu du nom de compte)", async () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
@@ -77,7 +77,7 @@ describe("page Compte : une seule page, sans doublon", () => {
     // 4 décembre : le profil en tête de page ; le menu ouvre une section à la fois.
     const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
     // Ordre alphabétique (décision du propriétaire du 9 décembre).
-    expect(menu).toEqual(["Appareils et passkeys", "Clé de récupération", "Vos données"]);
+    expect(menu).toEqual(["Appareils et passkeys", "Clé de récupération", "Tes données"]);
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Appareils et passkeys"]);
     expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Appareils et passkeys");
     await section("sec-recovery");
@@ -91,7 +91,7 @@ describe("page Compte : une seule page, sans doublon", () => {
     expect(supprimer()).toHaveLength(0);
     await section("sec-data");
     expect(supprimer()).toHaveLength(1);
-    expect(supprimer()[0]!.closest("section")!.querySelector("h2")!.textContent).toBe("Vos données");
+    expect(supprimer()[0]!.closest("section")!.querySelector("h2")!.textContent).toBe("Tes données");
     expect(texte()).not.toMatch(/[Oo]ffre|[Pp]artage|[Ss]alon/);
   });
 
@@ -129,18 +129,18 @@ describe("profil", () => {
     expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
     expect(document.querySelector("[data-pseudo-regles]")).toBeNull();
     expect(() => bouton("Enregistrer")).toThrow();
-    await presser("Modifier le pseudo");
+    await presser("Modifier le nom de compte");
     expect((document.querySelector('input[autocomplete="nickname"]') as HTMLInputElement).value).toBe("Lea");
     expect(document.activeElement).toBe(document.querySelector('input[autocomplete="nickname"]'));
     expect(document.querySelector("[data-pseudo-regles]")).not.toBeNull();
     // « Annuler » : retour à l'affichage, le crayon reprend le focus.
-    saisir("Pseudo", "Zoe");
+    saisir("Nom de compte", "Zoe");
     await presser("Annuler");
     expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
     expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
     expect(document.activeElement).toBe(document.querySelector("[data-pseudo-crayon]"));
     // Plus de texte d'information au milieu de la page (5 décembre) : il est sur la page Sécurité.
-    expect(texte()).not.toContain("sont chiffrés sur vos appareils");
+    expect(texte()).not.toContain("sont chiffrés sur tes appareils");
     expect(document.querySelector("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
   });
 
@@ -172,29 +172,29 @@ describe("profil", () => {
     expect(document.querySelector("[data-avatar-rond] img")).not.toBeNull();
   });
 
-  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo n'est pas disponible » ; limite : date du prochain changement", async () => {
+  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce nom de compte n'est pas disponible » ; limite : date du prochain changement", async () => {
     await monter(Compte);
-    await presser("Modifier le pseudo");
-    saisir("Pseudo", "LeaB");
+    await presser("Modifier le nom de compte");
+    saisir("Nom de compte", "LeaB");
     await apres400();
     expect(C.pseudoLibre).toHaveBeenCalledWith("LeaB");
     expect(texte()).toContain("Disponible");
     await presser("Enregistrer");
     expect(C.changerPseudo).toHaveBeenCalledWith("LeaB");
-    expect(texte()).toContain("Pseudo enregistré.");
+    expect(texte()).toContain("Nom de compte enregistré.");
     // Enregistré : l'édition se ferme.
     expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
     C.changerPseudo.mockRejectedValueOnce(new CompteError(409, "pseudo_pris"));
-    await presser("Modifier le pseudo");
-    saisir("Pseudo", "Max");
+    await presser("Modifier le nom de compte");
+    saisir("Nom de compte", "Max");
     await apres400();
     await presser("Enregistrer");
-    expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
+    expect(erreurDe("Nom de compte")).toBe("Ce nom de compte n'est pas disponible");
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 3, 12), toFake: ["Date"] });
     try {
       C.changerPseudo.mockRejectedValueOnce(new CompteError(429, "limit", { retryAfterS: 5 * 86_400 }));
       await presser("Enregistrer");
-      expect(erreurDe("Pseudo")).toMatch(/le 8\sdécembre\s/u);
+      expect(erreurDe("Nom de compte")).toMatch(/le 8\sdécembre\s/u);
     } finally {
       vi.useRealTimers();
     }
@@ -202,7 +202,7 @@ describe("profil", () => {
 
   it("pseudo inchangé : aucune vérification ni enregistrement", async () => {
     await monter(Compte);
-    await presser("Modifier le pseudo");
+    await presser("Modifier le nom de compte");
     await apres400();
     expect(C.pseudoLibre).not.toHaveBeenCalled();
     await presser("Enregistrer");

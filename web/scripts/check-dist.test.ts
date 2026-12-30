@@ -122,14 +122,14 @@ describe("check-dist.mjs", () => {
   });
 
   it("D4 : fichier de langue cité avec son empreinte, jamais orphelin ; anglais absent du script principal", () => {
-    const lang = '{"accueil.h1":"Talk. Then it\'s gone."}';
+    const lang = '{"accueil.h1":"Speak freely. It disappears."}';
     const ok = site({ "index.html": PROD_INDEX, "assets/index-a.js": `const s="/assets/locale-en-AbCdEf12.js",i="${sha384(Buffer.from(lang))}";`, "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(ok)).toEqual([]);
     const orphan = site({ "index.html": PROD_INDEX, "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(orphan).join("\n")).toContain("assets/locale-en-AbCdEf12.js : orphelin");
     const noSri = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'const s="/assets/locale-en-AbCdEf12.js";', "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(noSri).join("\n")).toContain("assets/locale-en-AbCdEf12.js : son empreinte SHA-384");
-    const both = site({ "index.html": PROD_INDEX, "assets/index-a.js": `const s="/assets/locale-en-AbCdEf12.js",i="${sha384(Buffer.from(lang))}",t="Talk. Then it's gone.";`, "assets/locale-en-AbCdEf12.js": lang });
+    const both = site({ "index.html": PROD_INDEX, "assets/index-a.js": `const s="/assets/locale-en-AbCdEf12.js",i="${sha384(Buffer.from(lang))}",t="Speak freely. It disappears.";`, "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(both).join("\n")).toContain("dictionnaire anglais dans le script principal");
   });
 

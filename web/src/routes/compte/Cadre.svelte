@@ -31,8 +31,8 @@
   });
 </script>
 
-{#snippet tete(bandeau: boolean)}
-  <div class={["tete", { "titre-bandeau": bandeau, "sr-only": forme === "large" }]}>
+{#snippet tete()}
+  <div class={["tete", { "sr-only": forme === "large" }]}>
     <h1 id="compte-titre" class="titre" tabindex="-1" data-large-title bind:this={h1}>{titre}</h1>
     {#if sous}<p class="sous">{sous}</p>{/if}
   </div>
@@ -42,7 +42,7 @@
   <div class="deux" data-panneaux>
     <section class="cadre panneau" aria-labelledby="compte-titre">
       <div class="col">
-        {@render tete(false)}
+        {@render tete()}
         {@render children()}
       </div>
     </section>
@@ -66,7 +66,7 @@
   </div>
 {:else}
   <section class={["cadre", forme]} aria-labelledby="compte-titre">
-    {@render tete(forme === "carte")}
+    {@render tete()}
     {@render children()}
   </section>
 {/if}
@@ -98,11 +98,11 @@
     margin: 0;
     font-size: clamp(1.875rem, 1.4rem + 1.6vw, 2.5rem);
     font-weight: 700;
-    font-stretch: var(--wd-display, 112%);
     letter-spacing: -0.03em;
     line-height: 1.08;
     text-align: center;
     text-wrap: balance;
+    overflow-wrap: anywhere;
   }
   /* Carte (4 décembre) : titre sur une ligne (« Compte supprimé. » se coupait en deux). */
   .carte .titre {
@@ -112,7 +112,6 @@
   .titre:focus {
     outline: none;
   }
-  /* Titre et sous-titre : dans le bandeau des titres (ui/base.css) pour la carte et les paramètres. */
   .tete {
     display: grid;
     gap: var(--sp-2);
@@ -201,7 +200,6 @@
   .panneau .titre {
     font-size: clamp(1.875rem, 1.5rem + 1vw, 2.25rem);
     font-weight: 680;
-    font-stretch: 108%;
     letter-spacing: -0.025em;
     line-height: 1.1;
     text-align: start;
@@ -241,7 +239,6 @@
     max-width: 13ch;
     font-size: clamp(2.5rem, 1.2rem + 3.2vw, 4.25rem);
     font-weight: 700;
-    font-stretch: var(--wd-display, 112%);
     letter-spacing: -0.035em;
     line-height: 1;
     text-wrap: balance;
@@ -527,12 +524,6 @@
     }
     .panneau .titre {
       font-size: 1.75rem;
-    }
-  }
-  @media (max-width: 359px) {
-    /* « Sans e‑mail, sans téléphone, sans nom » sur une ligne à 320 px. */
-    .ptx strong {
-      font-stretch: 90%;
     }
   }
   @media (max-width: 599px) {

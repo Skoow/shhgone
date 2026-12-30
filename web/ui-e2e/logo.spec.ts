@@ -1,31 +1,10 @@
-// Logo « Trame » (scripts/gen-logo.mjs) et icônes du site, servis par le serveur Go.
-import type { Page } from "@playwright/test";
+// Logo (scripts/gen-logo.mjs) et icônes du site, servis par le serveur Go.
 import { expect, test } from "./fixtures";
-
-const logoAnimations = (page: Page) =>
-  page.evaluate(() => {
-    const logo = document.querySelector("header svg[role='img']");
-    return document
-      .getAnimations()
-      .filter((a) => a.playState === "running" && logo?.contains((a.effect as KeyframeEffect | null)?.target ?? null)).length;
-  });
 
 test("en-tête : le logo est une image nommée « Shhgone », dans le lien d'accueil", async ({ page, shh }) => {
   await page.goto(shh.origin + "/send");
-  const logo = page.locator("header").getByRole("img", { name: "Shhgone" });
+  const logo = page.locator("header a").first().getByRole("img", { name: "Shhgone" });
   await expect(logo).toBeVisible();
-  await expect(page.locator("header a").first().locator("svg[role='img']")).toHaveAttribute("aria-label", "Shhgone");
-});
-
-test("logo : statique à l'arrivée, aucune animation en cours, nom accessible « Shhgone »", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/send");
-  const logo = page.locator("header svg[role='img']");
-  await expect(logo).toHaveAttribute("aria-label", "Shhgone");
-  expect(await logoAnimations(page)).toBe(0);
-  await expect(logo.locator(".head")).toHaveCount(2); // l'initiale S (bouts arrondis) et « hh »
-  await expect(logo.locator(".dots")).toHaveCount(7);
-  await expect(logo.locator("mask, .finger, .wave")).toHaveCount(0);
-  expect(await logo.locator(".dots").evaluateAll((es) => es.map((e) => getComputedStyle(e).opacity))).toEqual(Array(7).fill("1"));
 });
 
 test("logo : l'élément LCP de l'accueil n'est pas le logo", async ({ page, shh }) => {
@@ -41,14 +20,6 @@ test("logo : l'élément LCP de l'accueil n'est pas le logo", async ({ page, shh
       ),
   );
   expect(lcp).not.toBe("header");
-});
-
-test("logo : aucune animation en mouvement réduit", async ({ page, shh }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(shh.origin + "/send");
-  const logo = page.locator("header").getByRole("img", { name: "Shhgone" });
-  await expect(logo).toBeVisible();
-  expect(await logoAnimations(page)).toBe(0);
 });
 
 test("icônes : liens présents dans <head>, fichiers servis (200, bon type)", async ({ page, request, shh }) => {

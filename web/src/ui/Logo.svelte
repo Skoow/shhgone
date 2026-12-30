@@ -1,56 +1,36 @@
-<script lang="ts">
-  // Logo « Trame » (scripts/gen-logo.mjs) : S qui s'efface, « hh » plein, « gone » en trame de points.
-  import { LOGO_CAP, LOGO_CAP_DOTS, LOGO_DOTS, LOGO_HEAD, LOGO_STROKE, LOGO_VIEWBOX } from "./logo-paths";
-</script>
-
-<svg class="logo" viewBox={LOGO_VIEWBOX} role="img" aria-label="Shhgone" focusable="false">
-  <!-- Initiale : le même S que la marque (bouts arrondis), ses points pâlissent vers la fin. -->
-  <path class="head s-trait" d={LOGO_CAP} stroke-width={LOGO_STROKE} />
-  <path class="head" d={LOGO_HEAD} stroke-width={LOGO_STROKE} />
-  <g class="dots">
-    {#each LOGO_CAP_DOTS as p, i (i)}<path d={p.d} fill-opacity={p.o} />{/each}
-  </g>
-  {#each LOGO_DOTS as d, k (k)}
-    <path class="dots" {d} />
-  {/each}
-</svg>
+<!-- Marque (scripts/gen-logo.mjs) et nom, à la couleur du texte. -->
+<span class="logo" role="img" aria-label="Shhgone" translate="no">
+  <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+    <circle cx="50" cy="50" r="50" fill="currentColor" />
+    <g transform="translate(24 24) scale(.52)">
+      <path d="M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="var(--bg)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="23.5" cy="78" r="6" fill="var(--bg)" />
+    </g>
+  </svg>
+  <span aria-hidden="true">Shhgone</span>
+</span>
 
 <style>
   .logo {
-    display: block;
-    height: 30px;
-    width: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
     color: var(--text);
-    overflow: visible;
+    font-size: 1.3125rem;
+    font-weight: 660;
+    letter-spacing: -0.03em;
+    line-height: 1;
   }
-  @media (min-width: 600px) {
-    .logo {
-      height: 34px;
-    }
+  svg {
+    display: block;
+    width: 32px;
+    height: 32px;
   }
-  .head {
-    fill: none;
-    stroke: currentColor;
-  }
-  .s-trait {
-    stroke-linecap: round;
-  }
-  /* Points en menthe dans les deux thèmes (8 décembre) ; sur fond clair, un liseré vert foncé de
-     la même teinte (--logo-point-bord) les garde lisibles (la menthe seule y est trop pâle). */
-  .dots {
-    fill: var(--accent);
-    stroke: var(--logo-point-bord);
-    stroke-width: 0.6;
-    paint-order: stroke;
-  }
-  /* Couleurs forcées : Chromium ne force pas les couleurs dans le SVG ; on suit donc la couleur système. */
+  /* Couleurs forcées : Chromium ne les applique pas dans le SVG. */
   @media (forced-colors: active) {
-    .logo {
+    svg {
+      --bg: Canvas;
       color: CanvasText;
-    }
-    .dots {
-      fill: currentColor;
-      stroke: none;
     }
   }
 </style>

@@ -13,7 +13,10 @@
     untrack(
       () =>
         void appareils()
-          .then((l) => (ici = l.find((a) => a.courante)))
+          .then((l) => {
+            ici = l.find((a) => a.courante);
+            if (!ici) global = t("account.session.closed");
+          })
           .catch((e) => (global = erreur(e, "parametres").texte)),
     ),
   );

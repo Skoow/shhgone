@@ -1,27 +1,16 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { inflateSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { composite, contrast, contrastFromLuminance, luminance } from "./contrast";
+import { composite, contrast } from "./contrast";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webDir = dirname(dirname(here));
 const read = (p: string) => readFileSync(join(here, p), "utf8");
 const css = read("tokens.css");
 
-/** Jetons de `:root` (premier bloc), nom -> valeur. */
-function rootTokens(): Map<string, string> {
-  const m = /:root\s*\{([^}]*)\}/.exec(css);
-  expect(m).not.toBeNull();
-  const out = new Map<string, string>();
-  for (const d of m![1]!.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    out.set(d[1]!, d[2]!.trim().replace(/\s+/g, " "));
-  }
-  return out;
-}
-const T = rootTokens();
+const T = blockTokens(":root {");
 const hex = (name: string): string => {
   const v = T.get(name);
   expect(v, name).toMatch(/^#[0-9A-Fa-f]{6}$/);
@@ -36,191 +25,29 @@ describe("contrast()", () => {
     expect(contrast("#0B0D12", "#E9ECF2")).toBeCloseTo(contrast("#E9ECF2", "#0B0D12"), 10));
 });
 
-// UI §3.2 : [premier plan, fond, ratio publié, seuil]
-const PAIRS: [string, string, number, number][] = [
-  ["--text", "--bg", 16.42, 4.5],
-  ["--text", "--surface-2", 14.24, 4.5],
-  ["--text", "--surface-3", 12.92, 4.5],
-  ["--text-2", "--surface-2", 7.55, 4.5],
-  ["--text-2", "--surface-3", 6.85, 4.5],
-  ["--text-3", "--surface-2", 5.45, 4.5],
-  ["--accent-text", "--bg", 12.16, 3],
-  ["--on-accent", "--accent", 11.8, 4.5],
-  ["--on-accent", "--accent-hover", 13.45, 4.5],
-  ["--danger", "--surface-2", 7.38, 4.5],
-  ["--on-danger", "--danger", 8.58, 4.5],
-  ["--danger", "--danger-tint", 7.61, 4.5],
-  ["--warn", "--warn-tint", 9.57, 4.5],
-  ["--warn", "--surface-2", 10.34, 4.5],
-  ["--accent-text", "--accent-tint", 9.54, 4.5],
-  ["--info", "--surface-2", 7.98, 4.5],
-  ["--line-strong", "--surface-2", 3.5, 3],
+// [premier plan, fond, seuil] : texte 4,5:1, traits et grands éléments 3:1.
+const PAIRS: [string, string, number][] = [
+  ["--text", "--bg", 4.5],
+  ["--text", "--surface-2", 4.5],
+  ["--text", "--surface-3", 4.5],
+  ["--text-2", "--surface-2", 4.5],
+  ["--text-2", "--surface-3", 4.5],
+  ["--text-3", "--surface-2", 4.5],
+  ["--accent-text", "--bg", 3],
+  ["--on-accent", "--accent", 4.5],
+  ["--on-accent", "--accent-hover", 4.5],
+  ["--danger", "--surface-2", 4.5],
+  ["--on-danger", "--danger", 4.5],
+  ["--danger", "--danger-tint", 4.5],
+  ["--warn", "--warn-tint", 4.5],
+  ["--warn", "--surface-2", 4.5],
+  ["--accent-text", "--accent-tint", 4.5],
+  ["--info", "--surface-2", 4.5],
+  ["--line-strong", "--surface-2", 3],
 ];
 
-describe("jetons de couleur (UI §3.1, §3.2)", () => {
-  for (const [fg, bg, published, min] of PAIRS) {
-    it(`${fg} / ${bg} ≥ ${min} et conforme à la spécification (${published})`, () => {
-      const r = contrast(hex(fg), hex(bg));
-      expect(r).toBeGreaterThanOrEqual(min);
-      expect(Math.abs(r - published)).toBeLessThan(0.011);
-    });
-  }
-
-  it("verre sur fond blanc : --text passe, --text-2 reste interdit", () => {
-    const m = /rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)/.exec(T.get("--glass") ?? "");
-    expect(m).not.toBeNull();
-    const [r, g, b, a] = [Number(m![1]), Number(m![2]), Number(m![3]), Number(m![4])];
-    const worst = composite([r, g, b], a, [255, 255, 255]);
-    expect(contrast(hex("--text"), worst)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(hex("--text"), worst)).toBeCloseTo(8.26, 1);
-    expect(contrast(hex("--text-2"), worst)).toBeLessThan(4.5);
-    expect(contrast(hex("--text-2"), worst)).toBeCloseTo(4.38, 1);
-  });
-
-  it("valeurs de UI §3.1 reproduites à l'identique", () => {
-    const expected: Record<string, string> = {
-      "--bg": "#0B0D12", "--surface-1": "#12151C", "--surface-2": "#191D27",
-      "--surface-3": "#202533", "--glass": "rgb(18 21 28 / 0.80)", "--line": "#262B36",
-      "--line-strong": "#68728A", "--text": "#E9ECF2", "--text-2": "#A6AEBD",
-      "--text-3": "#8A93A4", "--text-disabled": "#5A6275", "--accent": "#5FE3B5",
-      "--accent-hover": "#86EDC9", "--on-accent": "#05140F", "--accent-tint": "#102A23",
-      "--danger": "#FF8A80", "--on-danger": "#1A0605", "--danger-tint": "#2A1414",
-      "--warn": "#F2C46D", "--warn-tint": "#2A2312", "--info": "#8DB2FF",
-      "--selection": "rgb(95 227 181 / 0.28)", "--scrim": "rgb(5 7 10 / 0.72)",
-    };
-    for (const [k, v] of Object.entries(expected)) expect(T.get(k), k).toBe(v);
-  });
-});
-
-/** Teinte d'une couleur, en degrés. */
-const teinte = (h: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
-  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
-  const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (x * 60 + 360) % 360;
-};
-
-describe("autres jetons (UI §4.2, §5, §7.2)", () => {
-  it("jeu exact de jetons", () => {
-    const names = [...T.keys()].sort();
-    const expected = [
-      // §3.1
-      "--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong",
-      "--text", "--text-2", "--text-3", "--text-disabled", "--accent", "--accent-hover",
-      "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn",
-      "--warn-tint", "--info", "--selection", "--scrim",
-      // §20.3 matière et aurore
-      "--bg-deep", "--hair", "--hair-2", "--edge-hi",
-      "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
-      // §4.1 familles
-      "--font-sans", "--font-display", "--font-mono",
-      // §4.2
-      "--wd-display",
-      "--fs-h1", "--lh-h1", "--fw-h1", "--wd-h1",
-      "--fs-h2", "--lh-h2", "--fw-h2", "--wd-h2",
-      "--fs-h3", "--lh-h3", "--fw-h3", "--wd-h3",
-      "--fs-body", "--lh-body", "--fw-body", "--wd-body",
-      "--fs-small", "--lh-small", "--fs-note", "--lh-note",
-      "--fs-micro",
-      // §5
-      "--sp-1", "--sp-2", "--sp-3", "--sp-4", "--sp-5", "--sp-6", "--sp-7", "--sp-8",
-      "--haut-carte", // même hauteur des cartes et fenêtres (8 décembre)
-      "--logo-point-bord", // liseré des points du logo en clair (8 décembre)
-      "--r-sm", "--r-md", "--r-lg", "--r-xl", "--r-2xl", "--r-pill",
-      "--e-3", "--edge",
-      // §7.2
-      "--dur-instant", "--dur-fast", "--dur-base", "--dur-slow",
-      "--ease-out", "--ease-in", "--ease-in-out",
-      // §20.3 mouvement v2
-      "--dur-press", "--dur-view", "--dur-ambient",
-      "--dur-ambient-2", "--dur-ambient-3", "--ease-view",
-      // accueil v3
-      "--ease-settle",
-      // thème clair (UI §3.4) : valeurs écrites jusque-là dans les composants, devenues jetons
-      ...THEME_TOKENS,
-    ].sort();
-    expect(names).toEqual(expected);
-  });
-
-  it("échelle typographique (§4.2)", () => {
-    expect(T.get("--fs-h1")).toBe("1.75rem");
-    expect(T.get("--fs-h2")).toBe("1.4375rem");
-    expect(T.get("--fs-h3")).toBe("1.1875rem");
-    expect(T.get("--fs-body")).toBe("1rem");
-    expect(T.get("--fs-small")).toBe("0.875rem");
-    expect(T.get("--fs-micro")).toBe("0.75rem");
-    expect(T.get("--fs-note")).toBe("0.8125rem"); // .info-note, point O
-    expect(T.get("--lh-note")).toBe("1.45");
-    expect(T.get("--wd-display")).toBe("116%");
-    expect(T.get("--fw-body")).toBe("430");
-  });
-
-  it("espacements, rayons, mouvement (§5, §7.2)", () => {
-    const sp = [4, 8, 12, 16, 24, 32, 48, 64];
-    sp.forEach((px, i) => expect(T.get(`--sp-${i + 1}`)).toBe(`${px}px`));
-    expect(T.get("--r-sm")).toBe("6px");
-    expect(T.get("--r-md")).toBe("10px");
-    expect(T.get("--r-lg")).toBe("16px");
-    expect(T.get("--r-xl")).toBe("24px");
-    expect(T.get("--r-2xl")).toBe("32px");
-    expect(T.get("--r-pill")).toBe("999px");
-    expect(T.get("--dur-instant")).toBe("120ms");
-    expect(T.get("--dur-fast")).toBe("180ms");
-    expect(T.get("--dur-base")).toBe("240ms");
-    expect(T.get("--dur-slow")).toBe("400ms");
-    expect(T.get("--ease-out")).toBe("cubic-bezier(0.16, 1, 0.3, 1)");
-    expect(T.get("--ease-in")).toBe("cubic-bezier(0.7, 0, 0.84, 0)");
-    expect(T.get("--ease-in-out")).toBe("cubic-bezier(0.65, 0, 0.35, 1)");
-    expect(T.get("--e-3")).toBe("0 24px 64px -16px rgb(0 0 0 / 0.70)");
-    expect(T.get("--edge")).toBe("inset 0 1px 0 rgb(255 255 255 / 0.05)");
-  });
-});
-
-describe("direction artistique v2 (UI §20.3)", () => {
-  it("valeurs exactes", () => {
-    const expected: Record<string, string> = {
-      "--bg-deep": "#07080C",
-      "--hair": "rgb(233 236 242 / 0.08)",
-      "--hair-2": "rgb(233 236 242 / 0.13)",
-      "--edge-hi": "inset 0 1px 0 rgb(255 255 255 / 0.06)",
-      "--aur-mint-o": "0.18",
-      "--aur-tide-o": "0.34",
-      "--aur-ink-o": "0.32",
-      "--r-2xl": "32px",
-      "--dur-press": "90ms",
-      "--dur-view": "420ms",
-      "--dur-ambient": "46s",
-      "--dur-ambient-2": "58s",
-      "--dur-ambient-3": "64s",
-      "--ease-view": "cubic-bezier(0.22, 1, 0.36, 1)",
-    };
-    for (const [k, v] of Object.entries(expected)) expect(T.get(k), k).toBe(v);
-  });
-
-  it("accueil v3 : courbe qui se pose sans jamais dépasser 1 (aucun rebond, règle v1)", () => {
-    const ease = T.get("--ease-settle")!;
-    const values = [...ease.matchAll(/(?:\(|,)\s*([\d.]+)/g)].map((m) => Number(m[1]));
-    expect(values[0]).toBe(0);
-    expect(values.at(-1)).toBe(1);
-    for (let i = 1; i < values.length; i++) expect(values[i]!).toBeGreaterThanOrEqual(values[i - 1]!);
-    for (const v of values) expect(v).toBeLessThanOrEqual(1);
-  });
-
-  // K5 : l'aurore plafonne à une luminance relative de 0,050 derrière le texte. À ce plafond,
-  // --text-2 garde 4,70:1 ; --text-3 tombe à 3,4:1, d'où la règle « --text-3 jamais sur l'aurore ».
-  it("plafond K5 : --text-2 ≥ 4,70 et --text-3 < 4,5 sur une luminance de 0,050", () => {
-    expect(contrastFromLuminance(luminance(hex("--text-2")), 0.05)).toBeGreaterThanOrEqual(4.7);
-    expect(contrastFromLuminance(luminance(hex("--text-3")), 0.05)).toBeLessThan(4.5);
-  });
-
-  it("contrastFromLuminance : symétrique et cohérent avec contrast()", () => {
-    expect(contrastFromLuminance(1, 0)).toBeCloseTo(21, 5);
-    expect(contrastFromLuminance(0.2, 0.6)).toBeCloseTo(contrastFromLuminance(0.6, 0.2), 10);
-    expect(contrastFromLuminance(luminance("#E9ECF2"), luminance("#0B0D12"))).toBeCloseTo(
-      contrast("#E9ECF2", "#0B0D12"),
-      10,
-    );
-  });
+describe("thème sombre : contrastes WCAG AA", () => {
+  for (const [fg, bg, min] of PAIRS) it(`${fg} / ${bg} ≥ ${min}`, () => expect(contrast(hex(fg), hex(bg))).toBeGreaterThanOrEqual(min));
 });
 
 it("aucun jeton inutile : chacun est lu quelque part", () => {
@@ -229,7 +56,7 @@ it("aucun jeton inutile : chacun est lu quelque part", () => {
     .filter((f) => /\.(css|svelte|ts)$/.test(f) && !f.endsWith(".test.ts"))
     .map((f) => readFileSync(join(srcDir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""))
     .join("\n");
-  expect([...T.keys()].filter((k) => !new RegExp(`(?:var\\(\\s*|["'\`])${k}(?![\\w-])`).test(texte))).toEqual([]);
+  expect([...T.keys()].filter((k) => k !== "color-scheme" && !new RegExp(`(?:var\\(\\s*|["'\`])${k}(?![\\w-])`).test(texte))).toEqual([]);
 });
 
 it("toute variable CSS lue sans valeur de repli est définie quelque part", () => {
@@ -261,7 +88,7 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
     const doivent = ["--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong", "--text", "--text-2", "--text-3", "--text-disabled",
       "--accent", "--accent-hover", "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
       "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2",
-      "--edge-hi", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-3", "--edge", ...THEME_TOKENS];
+      "--edge-hi", "--e-3", "--edge", ...THEME_TOKENS];
     for (const k of doivent) expect(LIGHT.has(k), k).toBe(true);
   });
   it("le choix explicite l'emporte : [data-theme] posé sur <html> seulement par app/theme.svelte.ts", () => {
@@ -308,10 +135,10 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
 describe("polices hébergées (UI §4.1)", () => {
   const sha = (p: string) =>
     createHash("sha256").update(readFileSync(join(webDir, "src", "assets", "fonts", p))).digest("hex");
-  it("Mona Sans : empreinte et taille", () => {
-    const f = "mona-sans-latin-standard-normal.woff2";
-    expect(sha(f)).toBe("5ea3740633e5ac7af56c13d7e8ec32bcae12e7723e53d34284469a8947ccb2f3");
-    expect(readFileSync(join(webDir, "src", "assets", "fonts", f)).length).toBe(98124);
+  it("Onest : empreinte et taille", () => {
+    const f = "onest-latin-wght-normal.woff2";
+    expect(sha(f)).toBe("68263d3805f0a5b63187355d6294831fcbbc07d9df0b4c0f55400ea7718654ea");
+    expect(readFileSync(join(webDir, "src", "assets", "fonts", f)).length).toBe(36896);
   });
   it("JetBrains Mono : empreinte et taille", () => {
     const f = "jetbrains-mono-latin-wght-normal.woff2";
@@ -324,14 +151,13 @@ describe("polices hébergées (UI §4.1)", () => {
     expect(urls.length).toBe(2);
     for (const u of urls) expect(u).toMatch(/^\.\.\/assets\/fonts\/[a-z0-9-]+\.woff2$/);
     expect(t.match(/font-display:\s*swap/g)?.length).toBe(2);
-    expect(t).toMatch(/font-weight:\s*200 900/);
-    expect(t).toMatch(/font-stretch:\s*75% 125%/);
+    expect(t).toMatch(/font-weight:\s*100 900/);
     expect(t).toMatch(/font-weight:\s*100 800/);
     expect(t).toMatch(/unicode-range/);
   });
-  it("repli ajusté de Mona Sans (U4) : polices locales seulement, métriques fixées, juste après Mona Sans", () => {
+  it("repli ajusté d'Onest (U4) : polices locales seulement, métriques fixées", () => {
     const t = read("fonts.css");
-    const faces = [...t.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!).filter((b) => b.includes('"Mona Sans repli"'));
+    const faces = [...t.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!).filter((b) => b.includes('"Onest repli"'));
     expect(faces.length).toBe(2);
     for (const f of faces) {
       const srcs = [.../src:\s*([^;]*);/.exec(f)![1]!.matchAll(/(\w+)\(/g)].map((m) => m[1]);
@@ -340,17 +166,10 @@ describe("polices hébergées (UI §4.1)", () => {
       for (const d of ["size-adjust", "ascent-override", "descent-override", "line-gap-override"]) expect(f).toMatch(new RegExp(`${d}:\\s*[\\d.]+%;`));
     }
     expect(faces[0]).toMatch(/font-weight:\s*100 549;/);
-    expect(faces[0]).toMatch(/size-adjust:\s*103\.66%/);
+    expect(faces[0]).toMatch(/size-adjust:\s*104\.74%/);
     expect(faces[1]).toMatch(/font-weight:\s*550 1000;/);
-    expect(faces[1]).toMatch(/size-adjust:\s*101\.35%/);
-    expect(T.get("--font-sans")).toBe('"Mona Sans", "Mona Sans repli", system-ui, sans-serif');
-    // Titres en largeur 116 % (accueil) : la même police gras, plus grande.
-    const large = [...t.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!).filter((b) => b.includes('"Mona Sans repli large"'));
-    expect(large.length).toBe(1);
-    expect(/src:\s*([^;]*);/.exec(large[0]!)![1]).toBe(/src:\s*([^;]*);/.exec(faces[1]!)![1]);
-    expect(large[0]).toMatch(/font-weight:\s*550 1000;/);
-    expect(large[0]).toMatch(/size-adjust:\s*104\.29%/);
-    expect(T.get("--font-display")).toBe('"Mona Sans", "Mona Sans repli large", system-ui, sans-serif');
+    expect(faces[1]).toMatch(/size-adjust:\s*100\.26%/);
+    expect(T.get("--font-sans")).toBe('"Onest", "Onest repli", system-ui, sans-serif');
   });
   // Mesuré : le préchargement de la police retardait le premier affichage (index.html).
   it("index.html, page.html, accueil.html : aucun préchargement (la police vient par sa feuille de style)", () => {
@@ -358,39 +177,6 @@ describe("polices hébergées (UI §4.1)", () => {
       const html = readFileSync(join(webDir, f), "utf8");
       expect([...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)], f).toEqual([]);
     }
-  });
-});
-
-describe("grain (UI §7.4)", () => {
-  const png = readFileSync(join(webDir, "src", "assets", "grain.png"));
-  it("PNG 128 × 128", () => {
-    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
-    expect(png.readUInt32BE(16)).toBe(128);
-    expect(png.readUInt32BE(20)).toBe(128);
-  });
-  /** IHDR + pixels décodés (inflate de l'IDAT) : indépendant de la version de zlib. */
-  function decode(buf: Buffer) {
-    let off = 8;
-    let ihdr: Buffer = Buffer.alloc(0);
-    const idat: Buffer[] = [];
-    while (off < buf.length) {
-      const len = buf.readUInt32BE(off);
-      const type = buf.subarray(off + 4, off + 8).toString("latin1");
-      const data = buf.subarray(off + 8, off + 8 + len);
-      if (type === "IHDR") ihdr = data;
-      if (type === "IDAT") idat.push(data);
-      off += 12 + len;
-    }
-    return { ihdr, pixels: inflateSync(Buffer.concat(idat)) };
-  }
-  it("déterministe : gen-grain.mjs reproduit l'en-tête et les pixels du fichier commité", async () => {
-    // @ts-expect-error module .mjs sans déclarations
-    const { buildGrain } = await import("../../scripts/gen-grain.mjs");
-    const a = decode(buildGrain());
-    const b = decode(png);
-    expect(a.ihdr.equals(b.ihdr)).toBe(true);
-    expect(a.pixels.length).toBe(128 * (1 + 128 * 2));
-    expect(a.pixels.equals(b.pixels)).toBe(true);
   });
 });
 
@@ -446,46 +232,25 @@ const lhex = (name: string): string => {
   expect(v, name).toMatch(/^#[0-9A-Fa-f]{6}$/);
   return v!;
 };
-/** Jetons ajoutés avec le thème clair (anciennes valeurs écrites dans les composants). */
+/** Autres jetons de couleur : une valeur par thème. */
 const THEME_TOKENS = [
-  "--fg-rgb", "--accent-rgb", "--blue-2-rgb", "--blue-3-rgb", "--sky-rgb", "--deep-rgb", "--gold-rgb", "--shadow-rgb",
-  "--night", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg",
-  "--fg-hi", "--text-cool-b", "--hue-blue", "--hue-cyan", "--hue-amber",
-  "--link-blue",
-  "--term-bg-2", "--term-text", "--term-cmd",
-  "--bulle-autre", "--bulle-moi", "--bulle-moi-meta",
+  "--fg-rgb", "--accent-rgb", "--blue-2-rgb", "--sky-rgb", "--deep-rgb", "--gold-rgb", "--shadow-rgb",
+  "--ciel", "--lavande", "--menthe", "--rose", "--nuit", "--points", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg",
+  "--fg-hi", "--hue-blue", "--hue-cyan", "--hue-amber", "--link-blue", "--term-bg-2", "--term-text", "--term-cmd",
 ];
-
-/** Bulles de la conversation montrée à l'accueil, dans les deux thèmes. */
-const FIL_PAIRS: [string, string, number][] = [
-  ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
-];
-for (const [fg, bg, min] of FIL_PAIRS) it(`thème sombre : ${fg} / ${bg} ≥ ${min}`, () => expect(contrast(hex(fg), hex(bg))).toBeGreaterThanOrEqual(min));
 
 describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
-  // [premier plan, fond, seuil] : texte 4,5:1, traits et grands éléments 3:1.
   const LIGHT_PAIRS: [string, string, number][] = [
-    ...PAIRS.map(([fg, bg, , min]) => [fg, bg, min] as [string, string, number]),
+    ...PAIRS,
     ["--text", "--surface-1", 4.5], ["--text-2", "--bg", 4.5], ["--text-3", "--bg", 4.5], ["--text-3", "--surface-3", 4.5],
     ["--accent-text", "--bg", 4.5], ["--accent-text", "--surface-1", 4.5], ["--accent-text", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
-    ["--text-cool-b", "--bg", 4.5],
     ["--hue-blue", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
     ["--fg-hi", "--bg", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5],
-    ...FIL_PAIRS,
+    ["--text", "--ciel", 4.5], ["--text", "--lavande", 4.5], ["--text", "--menthe", 4.5], ["--text", "--rose", 4.5],
   ];
   for (const [fg, bg, min] of LIGHT_PAIRS) {
     it(`${fg} / ${bg} ≥ ${min}`, () => expect(contrast(lhex(fg), lhex(bg))).toBeGreaterThanOrEqual(min));
   }
-  it("accent (8 décembre) : menthe #5FE3B5 et texte #05140F sur les boutons dans les deux thèmes ; l'accent écrit en vert foncé de la même teinte en clair", () => {
-    for (const get of [hex, lhex]) {
-      expect(get("--accent").toUpperCase()).toBe("#5FE3B5");
-      expect(get("--on-accent").toUpperCase()).toBe("#05140F");
-    }
-    expect(hex("--accent-text").toUpperCase()).toBe("#5FE3B5");
-    expect(lhex("--accent-text").toUpperCase()).toBe("#087553");
-    expect(contrast(lhex("--accent-text"), lhex("--bg"))).toBeGreaterThanOrEqual(4.5);
-    expect(Math.abs(teinte(lhex("--accent-text")) - teinte(hex("--accent")))).toBeLessThanOrEqual(5);
-  });
 });
 
 // Menu ☰ du téléphone en verre (9 décembre, A) : 96 % de --bg sur un fond flouté

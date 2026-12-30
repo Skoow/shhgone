@@ -10,9 +10,9 @@ const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const FONTS = [
   {
-    pkg: "@fontsource-variable/mona-sans",
-    file: "mona-sans-latin-standard-normal.woff2",
-    sha256: "5ea3740633e5ac7af56c13d7e8ec32bcae12e7723e53d34284469a8947ccb2f3",
+    pkg: "@fontsource-variable/onest",
+    file: "onest-latin-wght-normal.woff2",
+    sha256: "68263d3805f0a5b63187355d6294831fcbbc07d9df0b4c0f55400ea7718654ea",
   },
   {
     pkg: "@fontsource-variable/jetbrains-mono",

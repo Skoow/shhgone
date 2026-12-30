@@ -18,7 +18,7 @@ Construction et tests (hors bundle) :
 - `@sveltejs/vite-plugin-svelte` 7.3.3, `vite` 8.4.4, `vitest` 5.1.2, `happy-dom` 21.0.4 : MIT
 - `typescript` 7.0.2 (`web`) et 6.0.3 (`web/tools/svelte-check`), `@playwright/test` 1.66.0 : Apache-2.0
 - `svelte-check` 4.8.1 : MIT
-- `@fontsource-variable/mona-sans` 5.3.1 et `@fontsource-variable/jetbrains-mono` 5.3.1 : OFL-1.1 (sources des polices ci-dessous ; seuls les `.woff2` copiés sont servis)
+- `@fontsource-variable/onest` 6.0.1 et `@fontsource-variable/jetbrains-mono` 5.3.1 : OFL-1.1 (sources des polices ci-dessous ; seuls les `.woff2` copiés sont servis)
 - `@axe-core/playwright` 4.14.1 et `axe-core` 4.14.1 : MPL-2.0
 
 ## Moteur WebAssembly (crates Rust compilées dans `assets/engine-*.wasm`)
@@ -66,7 +66,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Fichiers copiés de `web/node_modules/@fontsource-variable/*/files/` vers `web/src/assets/fonts/` par `web/scripts/copy-fonts.mjs` (empreintes SHA-256 vérifiées, voir `web/src/ui/tokens.test.ts`). Servies par le serveur lui-même, jamais depuis un CDN. Polices non modifiées.
 
-- **Mona Sans** : `web/src/assets/fonts/mona-sans-latin-standard-normal.woff2`, extrait latin de `@fontsource-variable/mona-sans` 5.3.0. Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona".
+- **Onest** : `web/src/assets/fonts/onest-latin-wght-normal.woff2`, extrait latin de `@fontsource-variable/onest` 6.0.1. Copyright 2021 The Onest Project Authors (https://github.com/googlefonts/onest).
 - **JetBrains Mono** : `web/src/assets/fonts/jetbrains-mono-latin-wght-normal.woff2`, extrait latin de `@fontsource-variable/jetbrains-mono` 5.3.0. Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono).
 
 Texte de la licence (identique dans les deux paquets) :

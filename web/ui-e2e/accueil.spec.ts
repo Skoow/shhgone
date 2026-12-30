@@ -1,32 +1,28 @@
-// Page d'accueil (tâche 18, 16 décembre) : la messagerie présentée par une scène d'app, sur
-// téléphone et sur ordinateur, en français et en anglais. Aucun concurrent ni comparaison, aucune
-// requête vers un autre domaine, ni moteur, ni compte chargés ; menus et clavier ;
-// mouvement réduit ; captures.
-import type { Page } from "@playwright/test";
+// Page d'accueil (D42-222), sur téléphone et sur ordinateur, en français et en anglais. Aucun
+// concurrent ni comparaison, aucune requête vers un autre domaine, ni moteur, ni compte chargés ;
+// dessin de points ; menus et clavier ; mouvement réduit ; captures.
 import { axe, capture, expect, test } from "./fixtures";
 import { horsEcran } from "./mise-en-page";
 
 const CONCURRENTS = /WhatsApp|Signal|Telegram|iMessage|Threema|Olvid|SimpleX|\bSession\b|\bWire\b|Element|Messenger|[Cc]oncurren|[Cc]ompetitor|100\s*%/;
 
-const scene = (page: Page) => page.locator(".stage .scene");
-
 const LANGUES = [
   {
     lang: "fr-FR",
     path: "/",
-    h1: "Parlez. Puis ça s'efface.",
-    h2: ["Un pseudo, pas un numéro.", "Chaque message a une fin.", "Ce que notre serveur voit.", "Fichiers et appels aussi.", "Ne nous croyez pas sur parole.", "Gardez votre numéro."],
-    voir: "Voir ce que reçoit le serveur",
-    boite: "Boîte b1c9…e04a",
+    h1: "Parle librement. Ça s'efface.",
+    h2: ["Ce que tu pourras faire", "Ce que nous voyons, et ce que nous ne voyons pas", "Trois étapes, et c'est prêt", "Tes questions"],
+    voir: "Voir les fonctions",
+    arrive: "L'app arrive sur iPhone et Android.",
     titre: "Shhgone · Messagerie chiffrée, sans numéro",
   },
   {
     lang: "en-US",
     path: "/en",
-    h1: "Talk. Then it's gone.",
-    h2: ["A username, not a number.", "Every message has an end.", "What our server sees.", "Files and calls too.", "Don't take our word for it.", "Keep your number."],
-    voir: "See what the server receives",
-    boite: "Box b1c9…e04a",
+    h1: "Speak freely. It disappears.",
+    h2: ["What you'll be able to do", "What we see, and what we don't", "Three steps and you're ready", "Your questions"],
+    voir: "See the features",
+    arrive: "The app is coming to iPhone and Android.",
     titre: "Shhgone · Encrypted messenger, no phone number",
   },
 ] as const;
@@ -43,7 +39,7 @@ for (const l of LANGUES)
       await expect(page.locator("html")).toHaveAttribute("lang", l.lang.slice(0, 2));
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.h1);
       await expect(page.locator("main h2")).toHaveText([...l.h2]);
-      await expect(page.getByRole("button", { name: l.voir })).toBeVisible();
+      await expect(page.getByText(l.arrive, { exact: true })).toBeVisible();
       expect(await page.locator("main").innerText()).not.toMatch(CONCURRENTS);
       expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toMatch(/^https:\/\/shhgone\.com\//);
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
@@ -52,137 +48,93 @@ for (const l of LANGUES)
       expect(ailleurs).toEqual([]);
       expect(requetes.filter((u) => /\.wasm$|\/api\/account/i.test(u))).toEqual([]);
       expect(await horsEcran(page)).toEqual([]);
-      expect(await axe(page)).toEqual([]);
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        expect(await axe(page), colorScheme).toEqual([]);
+      }
       await page.evaluate(() => scrollTo(0, 0));
-      await page.waitForTimeout(600);
       await capture(page, `accueil-${l.lang}-${isMobile ? "telephone" : "ordinateur"}`);
     });
 
-    test("« Voir ce que reçoit le serveur » : la scène bascule, et revient", async ({ page, shh }) => {
+    test("« Voir les fonctions » descend aux fonctions, sans « # » ; une question s'ouvre et se ferme au clavier", async ({ page, shh }) => {
       await page.goto(shh.origin + l.path);
-      const b = page.getByRole("button", { name: l.voir });
-      await expect(scene(page)).toHaveAttribute("data-vue", "vous");
-      await b.click();
-      await expect(b).toHaveAttribute("aria-pressed", "true");
-      await expect(scene(page)).toHaveAttribute("data-vue", "serveur");
-      await expect(scene(page).getByText(l.boite)).toBeVisible();
-      await expect(scene(page)).toBeInViewport();
-      await b.click();
-      await expect(scene(page)).toHaveAttribute("data-vue", "vous");
+      await page.getByRole("button", { name: l.voir }).click();
+      await expect(page.locator("#accueil-fonctions")).toBeFocused();
+      await expect(page.locator("#accueil-fonctions")).toBeInViewport();
+      expect(page.url()).toBe(shh.origin + l.path);
+      const q = page.locator("#questions details").first();
+      await q.locator("summary").focus();
+      await page.keyboard.press("Enter");
+      await expect(q.locator("p")).toBeVisible();
+      await page.keyboard.press("Enter");
+      await expect(q.locator("p")).toBeHidden();
     });
   });
 
+test("dessin : dessiné, caché aux lecteurs d'écran, puis immobile", async ({ page, shh }) => {
+  await page.goto(shh.origin + "/");
+  const toile = page.locator("main canvas");
+  await expect(toile).toHaveAttribute("aria-hidden", "true");
+  const image = () => toile.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const vide = await toile.evaluate((c) => Object.assign(document.createElement("canvas"), { width: (c as HTMLCanvasElement).width, height: (c as HTMLCanvasElement).height }).toDataURL());
+  await page.waitForTimeout(4500);
+  const fin = await image();
+  expect(fin).not.toBe(vide);
+  await page.waitForTimeout(500);
+  expect(await image()).toBe(fin);
+});
+
 test.describe("ordinateur", () => {
   test.use({ locale: "fr-FR" });
-  test.skip(({ isMobile }) => isMobile, "téléphone : une copie fixe de la scène par section");
+  test.skip(({ isMobile }) => isMobile, "menus de la barre du haut");
 
-  test("au défilement, la scène suit la section ; le minuteur se choisit dans la feuille", async ({ page, shh }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(shh.origin + "/");
-    for (const [id, etat, vue] of [["pseudo", "demande", "vous"], ["minuteur", "minuteur", "vous"], ["serveur", "serveur", "serveur"], ["fichiers", "joindre", "vous"]] as const) {
-      await page.locator("#" + id).evaluate((e) => e.scrollIntoView({ block: "center" }));
-      await expect(scene(page), id).toHaveAttribute("data-etat", etat);
-      await expect(scene(page), id).toHaveAttribute("data-vue", vue);
-      await expect(scene(page)).toBeInViewport({ ratio: 0.9 });
-    }
-    await page.locator("#minuteur").evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await expect(scene(page).locator('[data-feuille="minuteur"]')).toBeVisible();
-    await scene(page).locator("label").filter({ hasText: "1 jour" }).click();
-    await expect(scene(page)).toContainText("Minuteur 1 jour");
-    await expect(scene(page).locator('[data-feuille="minuteur"] label')).toHaveText(["Dès lu", "1 h", "1 jour", "7 jours"]);
-  });
-
-  test("au défilement jusqu'aux bandes du bas, la scène ne recouvre jamais « Ne nous croyez pas sur parole »", async ({ page, shh }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(shh.origin + "/");
-    const dl = page.locator("#verifier dl");
-    for (const block of ["end", "center", "start"] as const) {
-      await dl.evaluate((e, b) => e.scrollIntoView({ block: b }), block);
-      const [a, b] = await Promise.all([scene(page).boundingBox(), dl.boundingBox()]);
-      const croise = a!.x < b!.x + b!.width && b!.x < a!.x + a!.width && a!.y < b!.y + b!.height && b!.y < a!.y + a!.height;
-      expect(croise, block).toBe(false);
-    }
-  });
-
-  test("menus : Sécurité › Ce que voit le serveur et Vérifier par vous-même descendent à leur section ; depuis une autre page aussi", async ({ page, shh }) => {
+  test("menu Sécurité : « Ce que voit le serveur » descend à sa section, depuis une autre page aussi ; « Vérifier par toi-même » mène à /verify", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     const sec = page.getByRole("button", { name: "Sécurité" });
+    const serveur = page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" });
     await sec.click();
-    await page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" }).click();
+    await serveur.click();
     await expect(page.locator("#accueil-serveur")).toBeFocused();
     await expect(page.locator("#accueil-serveur")).toBeInViewport();
     await sec.click();
-    await page.locator("[data-nav-item]").filter({ hasText: "Vérifier par vous-même" }).click();
-    await expect(page.locator("#accueil-verifier")).toBeFocused();
-    await page.goto(shh.origin + "/security");
-    await page.getByRole("button", { name: "Sécurité" }).click();
-    await page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" }).click();
+    await page.locator("[data-nav-item]").filter({ hasText: "Vérifier par toi-même" }).click();
+    await expect(page).toHaveURL(shh.origin + "/verify");
+    await sec.click();
+    await serveur.click();
     await expect(page).toHaveURL(shh.origin + "/");
     await expect(page.locator("#accueil-serveur")).toBeFocused();
     expect(page.url()).not.toContain("#");
   });
-
-  test("clavier : le bouton de la scène, la vérification ; focus visible", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
-    const voir = page.getByRole("button", { name: "Voir ce que reçoit le serveur" });
-    await voir.focus();
-    expect(await voir.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");
-    await page.keyboard.press("Enter");
-    await expect(voir).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("Space");
-    await expect(voir).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator(".stage .scene [tabindex], .stage .scene a")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Vérifier cette version", exact: true })).toHaveAttribute("href", "/verify");
-    await expect(page.getByRole("link", { name: "Voir le code" })).toHaveAttribute("rel", "noopener noreferrer");
-  });
 });
 
-test.describe("téléphone", () => {
-  test.use({ locale: "fr-FR" });
-  test.skip(({ isMobile }) => !isMobile, "projets téléphone seulement");
-
-  test("une scène fixe sous chaque section, cachée aux lecteurs d'écran et hors du clavier ; aucun débordement à 320 px", async ({ page, shh }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(shh.origin + "/");
-    const copies = page.locator(".copie .scene");
-    await expect(copies).toHaveCount(4);
-    for (const [i, etat] of ["demande", "minuteur", "serveur", "joindre"].entries()) await expect(copies.nth(i)).toHaveAttribute("data-etat", etat);
-    for (const c of await copies.all()) {
-      await expect(c).toHaveAttribute("aria-hidden", "true");
-      expect(await c.evaluate((e) => (e as HTMLElement).inert)).toBe(true);
-    }
-    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Voir ce que reçoit le serveur" })).toBeInViewport();
-    await page.setViewportSize({ width: 320, height: 720 });
-    expect(await horsEcran(page)).toEqual([]);
-  });
-});
-
-test("texte à 200 % sur 320 px : aucun débordement", async ({ page, shh }) => {
+test("texte à 200 % sur 320 px, toutes les questions ouvertes : aucun débordement", async ({ page, shh }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto(shh.origin + "/");
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
+    for (const d of document.querySelectorAll("details")) d.open = true;
   });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await horsEcran(page)).toEqual([]);
   const deborde = await page.evaluate(() =>
     [...document.querySelectorAll(".accueil section *")]
-      .filter((e) => getComputedStyle(e).overflowX === "visible" && !e.closest(".scene, .sr-only, svg"))
+      .filter((e) => getComputedStyle(e).overflowX === "visible" && !e.closest(".sr-only, svg"))
       .filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
       .map((e) => `${e.tagName}.${(e as HTMLElement).className} ${e.scrollWidth} > ${e.clientWidth}`),
   );
   expect(deborde).toEqual([]);
 });
 
-test("mouvement réduit : aucune animation, ni au chargement, ni au défilement, ni à la bascule", async ({ page, shh }) => {
+test("mouvement réduit : dessin fixe dès l'arrivée, aucune animation, ni au chargement, ni au défilement", async ({ page, shh }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(shh.origin + "/");
   await page.waitForTimeout(100);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
-  await page.getByRole("button", { name: "Voir ce que reçoit le serveur" }).click();
+  const image = () => page.locator("main canvas").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const debut = await image();
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(1500);
+  expect(await image()).toBe(debut);
   expect(
     await page.evaluate(() =>
       document.getAnimations().filter((a) => !(a instanceof CSSTransition) || /transform|translate|scale|rotate|filter/.test(a.transitionProperty)).length,
@@ -190,13 +142,11 @@ test("mouvement réduit : aucune animation, ni au chargement, ni au défilement,
   ).toBe(0);
 });
 
-test("contraste forcé : ambiance retirée, bouton et scène lisibles ; capture", async ({ page, shh, browserName, isMobile }) => {
+test("contraste forcé : bouton bordé ; capture", async ({ page, shh, browserName, isMobile }) => {
   test.skip(browserName !== "chromium", "forcedColors : Chromium seulement");
   await page.emulateMedia({ forcedColors: "active" });
   await page.goto(shh.origin + "/");
-  for (const sel of [".aurora", ".grain"]) expect(await page.locator(sel).first().evaluate((e) => getComputedStyle(e).display), sel).toBe("none");
-  expect(await page.getByRole("button", { name: "Voir ce que reçoit le serveur" }).evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe("solid");
-  await page.waitForTimeout(600);
+  expect(await page.getByRole("button", { name: "Voir les fonctions" }).evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe("solid");
   await capture(page, `accueil-contraste-${isMobile ? "telephone" : "ordinateur"}`);
 });
 

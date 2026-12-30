@@ -135,7 +135,6 @@
     max-width: 100%;
     font-size: clamp(1.25rem, calc(100cqi / (var(--n) * 0.6)), 1.875rem);
     font-weight: 700;
-    font-stretch: var(--wd-display, 112%);
     line-height: 1.15;
     letter-spacing: -0.02em;
     text-wrap: balance;

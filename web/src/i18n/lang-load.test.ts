@@ -31,7 +31,7 @@ describe("langue chargée à la demande", () => {
     await m.langReady;
     expect(src.calls).toBe(0);
     expect(m.getLang()).toBe("fr");
-    expect(m.t("accueil.voir")).toBe("Voir ce que reçoit le serveur");
+    expect(m.t("accueil.voir")).toBe("Voir les fonctions");
   });
 
   it("navigateur en anglais : lu une fois avant l'affichage ; html lang=en", async () => {
@@ -76,7 +76,7 @@ describe("langue chargée à la demande", () => {
       const m = await fresh(["en"]);
       await m.langReady;
       expect(m.getLang()).toBe("fr");
-      expect(m.t("accueil.voir")).toBe("Voir ce que reçoit le serveur");
+      expect(m.t("accueil.voir")).toBe("Voir les fonctions");
       expect(document.documentElement.lang).toBe("fr");
     }
   });

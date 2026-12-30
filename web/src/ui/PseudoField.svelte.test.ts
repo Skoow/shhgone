@@ -54,7 +54,7 @@ function bulle(): { nom: string; texte: string } | null {
 describe("PseudoField", () => {
   it("vide : règles affichées, rien coché ni barré, carré vide ; plus de paragraphe d'aide", () => {
     const { input } = show(async () => "libre");
-    expect(document.querySelector("label")!.textContent).toBe("Pseudo");
+    expect(document.querySelector("label")!.textContent).toBe("Nom de compte");
     expect(carre()).toBe("vide");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["neutre", "neutre", "neutre"]);
     expect(document.querySelector("[data-regle=disponible]")).toBeNull();
@@ -65,8 +65,8 @@ describe("PseudoField", () => {
     expect(regles[0]).toContain("Lettres majuscules et minuscules, chiffres");
     expect(regles[1]).toContain("Caractère spécial : _, sauf en premier");
     expect(regles[2]).toContain("De 3 à 24 caractères");
-    expect(document.body.textContent).not.toContain("Commencez par une lettre");
-    expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même pseudo. 3 changements sur 12 mois au plus.");
+    expect(document.body.textContent).not.toContain("Commence par une lettre");
+    expect(regles[3]).toBe("Majuscules permises : Lea et lea sont le même nom. 3 changements sur 12 mois au plus.");
     // Règle du pseudo (réponses finales du 6 décembre, n° 4) : jamais « 24 h ».
     expect(regles[3]).not.toMatch(/24\s*h/u);
     expect(document.body.textContent).not.toContain("Lettres et chiffres sans accent (A-Z, 0-9). Vu par");
@@ -86,7 +86,7 @@ describe("PseudoField", () => {
     // _ en premier : les trois lignes tenues, mais la ligne rouge sous le champ le dit.
     type(input, "_Leo");
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
-    expect(ligne()).toBe("Commencez par une lettre ou un chiffre");
+    expect(ligne()).toBe("Commence par une lettre ou un chiffre");
     expect(carre()).toBe("ko");
     // Un caractère spécial autre que _ fait passer la ligne 2 au rouge, pas la ligne 1.
     type(input, "Le!a");
@@ -110,15 +110,15 @@ describe("PseudoField", () => {
     expect([regle("lettres"), regle("longueur"), regle("speciaux")]).toEqual(["ok", "ok", "ok"]);
     expect(input.getAttribute("aria-invalid")).toBeNull();
   });
-  it("« Ce pseudo n'est pas disponible » : croix, ligne rouge reliée au champ (région polie), bulle « Pas disponible »", async () => {
+  it("« Ce nom de compte n'est pas disponible » : croix, ligne rouge reliée au champ (région polie), bulle « Pas disponible »", async () => {
     const { input } = show(async () => "pris");
     type(input, "Lea");
     await settle(400);
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(carre()).toBe("ko");
     const ids = input.getAttribute("aria-describedby")!.split(" ");
-    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce pseudo n'est pas disponible");
-    expect(ligne()).toBe("Ce pseudo n'est pas disponible");
+    expect(ids.map((id) => document.getElementById(id)!.textContent).join(" ")).toContain("Ce nom de compte n'est pas disponible");
+    expect(ligne()).toBe("Ce nom de compte n'est pas disponible");
     const err = document.querySelector("[data-pseudo-err]")!;
     expect(err.getAttribute("aria-live")).toBe("polite");
     expect(err.querySelector("svg")).not.toBeNull(); // petite croix
@@ -149,8 +149,8 @@ describe("PseudoField", () => {
       ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9\u00a0et\u00a0_", "Caractères non autorisés", false],
       ["Le", "3\u202fcaractères au moins", "Trop court", false],
       ["A".repeat(25), "24\u202fcaractères au plus", "Trop long", false],
-      ["_Lea", "Commencez par une lettre ou un chiffre", "Pas de _ en premier", true],
-      ["__a", "Commencez par une lettre ou un chiffre", "Pas de _ en premier", true],
+      ["_Lea", "Commence par une lettre ou un chiffre", "Pas de _ en premier", true],
+      ["__a", "Commence par une lettre ou un chiffre", "Pas de _ en premier", true],
     ];
     for (const [saisie, msg, court, montre] of cas) {
       type(input, saisie);
@@ -182,7 +182,7 @@ describe("PseudoField", () => {
     expect(bulle()).toEqual({ nom: "Available", texte: "Available" });
   });
   it("refus du moteur : messages exacts (§39.4)", async () => {
-    for (const [code, msg] of [["pseudo_reserve", "Ce pseudo n'est pas disponible."], ["pseudo_caracteres", t("account.err.pseudoCaracteres")], ["pseudo_longueur", t("account.err.pseudoLongueur")]]) {
+    for (const [code, msg] of [["pseudo_reserve", "Ce nom de compte n'est pas disponible."], ["pseudo_caracteres", t("account.err.pseudoCaracteres")], ["pseudo_longueur", t("account.err.pseudoLongueur")]]) {
       const { input } = show(async () => code!);
       type(input, "Admin");
       await settle(400);

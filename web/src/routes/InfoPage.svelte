@@ -285,6 +285,7 @@
     gap: clamp(48px, 6vw, 72px);
     min-width: 0;
     max-width: 68ch;
+    overflow-wrap: anywhere;
   }
   /* Grand écran (1100 px et plus) : la page prend toute la largeur du contenu (en-tête pleine
      largeur, ui/base.css). La largeur gagnée va aux marges, pas aux lignes : le texte garde 70 à
@@ -393,7 +394,7 @@
   p,
   li {
     margin: 0;
-    color: var(--text-cool-b);
+    color: var(--text-2);
     font-size: 1.0625rem;
     line-height: 1.75;
     text-wrap: pretty;

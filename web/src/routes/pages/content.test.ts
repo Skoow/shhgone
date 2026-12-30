@@ -26,10 +26,9 @@ const partout = (): [string, string][] => [
 ];
 
 describe("règles de rédaction, sur toutes les pages et tous les textes affichés", () => {
-  test("ni « 100 % », ni « ni e-mail », ni jeton (la commande de vérification garde l'adresse de l'émetteur de GitHub)", () => {
+  test("ni « 100 % », ni jeton (la commande de vérification garde l'adresse de l'émetteur de GitHub)", () => {
     for (const [ou, t] of partout()) {
       expect(t, ou).not.toMatch(/100\s?%/u);
-      expect(t, ou).not.toMatch(/\bni e-mail\b|\bno e-?mail\b/iu);
       expect(t.replace("https://token.actions.githubusercontent.com", ""), ou).not.toMatch(/\bjetons?\b|\btokens?\b/iu);
     }
   });
@@ -135,7 +134,7 @@ describe("Conditions et Sécurité", () => {
     }
   });
   test("Sécurité : ce que le compte ne protège pas", () => {
-    expect(bloc("securite", "fr", "compte")).toMatch(/Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte/u);
+    expect(bloc("securite", "fr", "compte")).toMatch(/Ta clé de récupération est la clé du compte : qui la lit peut prendre le compte/u);
     expect(bloc("securite", "en", "compte")).toMatch(/What the account does not protect/u);
   });
 });
@@ -155,14 +154,14 @@ describe("section « Vérifier cette version » de la page Sécurité", () => {
     expect(section("en").h).toBe("Verify this version");
     for (const lang of ["fr", "en"] as const) expect(infoPage("securite", lang).blocks.at(-1)?.id).toBe("verifier");
     for (const lang of ["fr", "en"] as const) expect(section(lang).sub!.map((s) => s.id)).toEqual(["pourquoi", "preuve", "version", "commandes", "verif-limites"]);
-    expect(section("fr").p).toEqual(["Vous n'avez pas à nous croire sur parole : n'importe qui peut vérifier que les fichiers servis par ce site sont exactement ceux construits depuis notre code public."]);
+    expect(section("fr").p).toEqual(["Tu n'as pas à nous croire sur parole : n'importe qui peut vérifier que les fichiers servis par ce site sont exactement ceux construits depuis notre code public."]);
   });
   // Identité exacte du signataire, lue dans deploy/provenance.sh : la page dit ce que vérifie deploy.sh.
   const provenance = readFileSync(fileURLToPath(new URL("../../../../deploy/provenance.sh", import.meta.url)), "utf8");
   const depot = /^readonly PROVENANCE_DEPOT=(\S+)$/mu.exec(provenance)?.[1];
 
   test("la phrase imposée par la spec, en français et en anglais", () => {
-    expect(textes("fr")).toContain("Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifiez avec un outil qui ne vient pas de ce site.");
+    expect(textes("fr")).toContain("Cette page ne peut pas prouver sa propre intégrité : un serveur piégé pourrait la modifier aussi. Vérifie avec un outil qui ne vient pas de ce site.");
     expect(textes("en")).toContain("This page cannot prove its own integrity: a tampered server could change it too. Verify with a tool that does not come from this site.");
   });
 
@@ -210,7 +209,7 @@ describe("section « Vérifier cette version » de la page Sécurité", () => {
   });
 
   test("un écart se signale par la page Contact ; le lien des versions publiées est dit en bas de la page", () => {
-    expect(textes("fr")).toMatch(/Toute autre réponse est un écart : écrivez-nous \(page Contact\)\./u);
+    expect(textes("fr")).toMatch(/Toute autre réponse est un écart : écris-nous \(page Contact\)\./u);
     expect(textes("en")).toMatch(/Any other answer is a difference: write to us \(Contact page\)\./u);
     expect(textes("fr")).toMatch(/lien dans les détails techniques, en bas de cette page/u);
     expect(textes("en")).toMatch(/link in the technical details, at the bottom of this page/u);
@@ -255,7 +254,7 @@ describe("Mentions légales et Contact", () => {
   });
 
   test("Contact : pour quoi écrire, ce qu'il ne faut jamais envoyer, langues ; ni adresse postale ni délai promis", () => {
-    for (const re of [/En français ou en anglais/u, /Signaler un abus/u, /demandes de retrait/u, /RGPD/u, /CNIL/u, /Signaler une faille/u, /Laissez-nous corriger avant de publier/u, /Un mot de passe ou votre clé de récupération/u, /hébergée par OVH/u]) expect(texte("contact", "fr")).toMatch(re);
+    for (const re of [/En français ou en anglais/u, /Signaler un abus/u, /demandes de retrait/u, /RGPD/u, /CNIL/u, /Signaler une faille/u, /Laisse-nous corriger avant de publier/u, /Un mot de passe ou ta clé de récupération/u, /hébergée par OVH/u]) expect(texte("contact", "fr")).toMatch(re);
     for (const re of [/In French or English/u, /Report abuse/u, /removal requests/u, /GDPR/u, /Report a security flaw/u, /Let us fix it before you publish/u, /A password or your account recovery key/u]) expect(texte("contact", "en")).toMatch(re);
     for (const l of LANGS) expect(texte("contact", l)).not.toMatch(/\b\d{5}\b|rue |street|BP \d|cedex|\d+\s?(h|heures?|hours?|jours?|days?)\b|délai|promptly|rapidement/iu);
     expect(infoPage("contact", "fr").blocks.find((b) => b.id === "pourquoi")?.link?.path).toBe("/report");
@@ -263,7 +262,7 @@ describe("Mentions légales et Contact", () => {
   });
 
   test("Signaler un abus : par écrit, lu par une personne, autorités et urgences", () => {
-    for (const re of [/capture d'un contenu d'abus sexuel sur mineur/u, /une personne examine votre signalement/u, /PHAROS/u, /17 ou le 112/u]) expect(texte("signaler", "fr")).toMatch(re);
+    for (const re of [/capture d'un contenu d'abus sexuel sur mineur/u, /une personne examine ton signalement/u, /PHAROS/u, /17 ou le 112/u]) expect(texte("signaler", "fr")).toMatch(re);
     expect(texte("signaler", "en")).toMatch(/a person reviews your report/u);
   });
 });

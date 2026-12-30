@@ -8,8 +8,8 @@ import { appliquerTheme, basculerTheme, prochainChoix, suivreTheme, theme, THEME
 
 function metas() {
   document.head.innerHTML =
-    '<meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)">' +
-    '<meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">';
+    '<meta name="theme-color" content="#0B0F1C" media="(prefers-color-scheme: dark)">' +
+    '<meta name="theme-color" content="#F2F4F8" media="(prefers-color-scheme: light)">';
   return [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((m) => () => m.content);
 }
 
@@ -43,7 +43,7 @@ describe("appliquerTheme", () => {
     expect([sombre!(), clair!()]).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
     appliquerTheme(null);
     expect(document.documentElement.dataset.theme).toBeUndefined();
-    expect([sombre!(), clair!()]).toEqual(["#0B0D12", "#F5F6F8"]);
+    expect([sombre!(), clair!()]).toEqual(["#0B0F1C", "#F2F4F8"]);
   });
 });
 
