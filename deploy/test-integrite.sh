@@ -322,6 +322,25 @@ ln -sfn /usr/bin/mawk "$r/etc/alternatives/awk"
 printf '%s upgrade dash:amd64 2 3\n' "$(date -d '+1 min' '+%F %T')" >>"$r/var/log/dpkg.log"
 lance liens-maj verifier
 [ ! -s "$w/liens-maj.mail" ] && [ "$(etat resultat)" = ok ] || ko "liens : mise à jour officielle signalée ($(grep -a '^- ' "$w/liens-maj.out"))"
+# Détournés vers un fichier qu'AIDE ne surveille pas, paquet à jour ou non ; déclaré par update-alternatives,
+# posé dans un dossier que lui n'emploie jamais, ou sorti de /etc/alternatives par « .. » : tous signalés.
+ln -sfn ../../var/tmp/evil "$r/usr/bin/sh"
+ln -sfn /etc/alternatives/../../var/tmp/evil "$r/usr/bin/awk"
+ln -s /etc/alternatives/awk "$r/usr/bin/inconnu"
+ln -s /etc/alternatives/../../var/tmp/evil "$r/root/.ssh/authorized_keys2"
+ln -s /etc/alternatives/awk "$r/home/debian/.bash_profile"
+lance liens-ailleurs verifier
+for l in "changé : /usr/bin/sh" "changé : /usr/bin/awk" "ajouté : /usr/bin/inconnu" "ajouté : /root/.ssh/authorized_keys2" \
+	"ajouté : /home/debian/.bash_profile"; do
+	grep -qF -- "- $l" "$w/liens-ailleurs.mail" || ko "liens : « $l » non signalé ($(cat "$w/liens-ailleurs.out"))"
+done
+rm -f "$r/usr/bin/inconnu" "$r/usr/bin/awk" "$r/root/.ssh/authorized_keys2" "$r/home/debian/.bash_profile"
+ln -sfn bash "$r/usr/bin/sh"
+lance liens-sans refaire "liens retirés"
+# Nouveau choix posé par update-alternatives : accepté.
+ln -s /etc/alternatives/awk "$r/usr/bin/awk"
+lance liens-pose verifier
+[ ! -s "$w/liens-pose.mail" ] && [ "$(etat resultat)" = ok ] || ko "liens : lien d'update-alternatives signalé ($(grep -a '^- ' "$w/liens-pose.out"))"
 # Passage à l'heure d'hiver : base à 2 h 50 (été), paquet mis à jour à 2 h 10 (hiver), 20 min après.
 mkdir -p "$w/hiver/tmp" "$w/hiver/var/log" "$w/hiver/var/lib/dpkg/info"
 echo "$(date -d 2026-10-25T00:50:00Z +%s) x" >"$w/hiver/journal-base"

@@ -297,9 +297,12 @@ preparer_paquets() {
 		awk -v base="$(date -d "@$base" '+%F %T')" \
 			'($1 " " $2) >= base && ($3 == "install" || $3 == "upgrade") {print $4; sub(/:.*/, "", $4); print $4}' | sort -u >"$tmp/recents"
 }
-# lien_recent <chemin> : vrai si un paquet qui installe ce chemin a changé depuis la base.
+# lien_recent <chemin> <cible> : vrai si un paquet qui installe ce chemin a changé depuis la base. dpkg ne garde
+# pas la cible des liens : hors du système (/usr, /etc) ou de /dev/null, ce n'est pas celle d'un paquet.
 lien_recent() {
-	local l
+	local l m=$2
+	[[ $m == /* ]] || m=${1%/*}/$m
+	[[ $(realpath -ms -- "$m") =~ ^(/(usr|etc|bin|sbin|lib|lib64)/|/dev/null$) ]] || return 1
 	while IFS= read -r l; do
 		l=${l##*/}
 		if grep -qxF -- "${l%.list}" "$tmp/recents"; then return 0; fi
@@ -324,7 +327,7 @@ officiel() {
 			grep -qxF -- "$m  ${p#/}" "$tmp/sommes"
 			return
 		fi
-		[ ! -L "$f" ] || lien_recent "$p"
+		[ ! -L "$f" ] || lien_recent "$p" "$(readlink "$f")"
 		return
 	fi
 	[ -L "$f" ] || return 1
@@ -334,7 +337,7 @@ officiel() {
 		grep -qxF -- "$m" "$tmp/possedes" && grep -qxFs -- "$m" "$r"/var/lib/dpkg/alternatives/*
 		return
 	fi
-	[[ $m == /etc/alternatives/* ]]
+	[[ $m =~ ^/etc/alternatives/[^/]+$ ]] && grep -qxFs -e "$p" -e "${p#/usr}" "$r"/var/lib/dpkg/alternatives/*
 }
 dpkg_ecarts() { # lignes de dpkg --verify hors fichiers de configuration, triées
 	local s
