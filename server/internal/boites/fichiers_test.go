@@ -552,6 +552,38 @@ func TestFichiersAbandonnes(t *testing.T) {
 	}
 }
 
+// Fichier effacé pendant qu'un segment arrive : son compteur, recréé après coup, part au passage suivant.
+func TestFichierCompteurOrphelin(t *testing.T) {
+	f := bancFichiers(t)
+	seg := decoupe(65)[0]
+	for range 50 {
+		id := id16()
+		if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if err := f.s.RecevoirSegment(id, 0, seg); err != nil && !errors.Is(err, ErrFichier) {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Wait()
+		f.s.toucher(id) // pire ordre : le compteur recréé en dernier
+	}
+	garde, _ := f.envoyer(t, 1)
+	if err := f.s.PurgerFichiers(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.s.fic.vifs); n != 1 || f.s.fic.vifs[garde] == nil {
+		t.Fatal("compteurs gardés :", n)
+	}
+}
+
 func msgCreerFichier(id [16]byte, e, l [32]byte, morceaux uint32) []byte {
 	b := append(append(append([]byte{DemCreerFic}, id[:]...), e[:]...), l[:]...)
 	return binary.BigEndian.AppendUint32(b, morceaux)

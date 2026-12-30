@@ -178,12 +178,15 @@ func TestSessionFermeeAvantEcriture(t *testing.T) {
 	b.s.rendreRecente(c, b.credsDe(t, h)[0])
 	c = b.session(t, j)
 	ecritures := map[string]func() error{
-		"supprimer":       func() error { return b.s.Supprimer(c) },
-		"changer pseudo":  func() error { return b.s.ChangerPseudo(c, []byte("zoe"), []byte("zoe")) },
-		"écrire coffre":   func() error { _, err := b.s.EcrireCoffre(c, Profil, 1, coffreTest("SHH-PROF1", 2, 4096)); return err },
-		"répondre":        func() error { return b.s.Repondre(c, false) },
-		"enveloppe":       func() error { return b.s.PasskeysEnveloppe(c, make([]byte, EnveloppeLen)) },
-		"retirer passkey": func() error { return b.s.PasskeysRetirer(c, b.credsDe(t, h)[0]) },
+		"fermer une session": func() error { return b.s.FermerSession(c, c.Sid) },
+		"fermer les autres":  func() error { return b.s.FermerAutres(c) },
+		"nommer":             func() error { return b.s.PasskeysNommer(c, b.credsDe(t, h)[0], make([]byte, 64)) },
+		"supprimer":          func() error { return b.s.Supprimer(c) },
+		"changer pseudo":     func() error { return b.s.ChangerPseudo(c, []byte("zoe"), []byte("zoe")) },
+		"écrire coffre":      func() error { _, err := b.s.EcrireCoffre(c, Profil, 1, coffreTest("SHH-PROF1", 2, 4096)); return err },
+		"répondre":           func() error { return b.s.Repondre(c, false) },
+		"enveloppe":          func() error { return b.s.PasskeysEnveloppe(c, make([]byte, EnveloppeLen)) },
+		"retirer passkey":    func() error { return b.s.PasskeysRetirer(c, b.credsDe(t, h)[0]) },
 	}
 	if _, err := b.db.Exec(`DELETE FROM sessions`); err != nil {
 		t.Fatal(err)

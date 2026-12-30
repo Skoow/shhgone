@@ -373,7 +373,7 @@ lot de corrections du 16 décembre.
   Limite restante : au redémarrage du serveur, une IPv4 partagée qui réabonne plus de 60 000 boîtes dans la minute
   (1 250 appareils à 48 conversations) voit le reste de ses appareils se reconnecter la minute suivante. **Plafond par
   jour** (retiré le 16 décembre, remis le 19 décembre, décision du propriétaire, D42-116) : 256 Mio de trames
-  déposées par jour de Paris et par connexion, 768 Mio par /48, comptés en mémoire sous la clé HMAC du jour,
+  déposées par jour de Paris et par connexion, 768 Mio par /48 ou par IPv4, comptés en mémoire sous la clé HMAC du jour,
   jamais une adresse ; au-delà, même refus « pleine » et même renvoi. Le compteur n'est pas libéré quand les
   messages sont lus : il faudrait relier chaque message à l'adresse qui l'a déposé. Limite restante : avec un budget
   de 40 Gio, environ 160 connexions différentes (ou 53 blocs /48) le remplissent encore en un jour ; les messages des autres

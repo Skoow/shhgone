@@ -289,14 +289,16 @@ func (s *Service) Sessions(c Courante) ([]SessionVue, error) {
 // la personne un à un, mais pas l'inverse indéfiniment : reconnectée par sa passkey (session
 // récente), elle ferme d'un coup toutes les autres (FermerAutres, qui l'exige toujours).
 func (s *Service) FermerSession(c Courante, sid [16]byte) error {
-	r, err := s.db.Exec(`DELETE FROM sessions WHERE h=? AND sid=?`, c.H[:], sid[:])
-	if err != nil {
-		return err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return ErrEtape
-	}
-	return nil
+	return s.txDe(c, func(tx *sql.Tx) error {
+		r, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND sid=?`, c.H[:], sid[:])
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n == 0 {
+			return ErrEtape
+		}
+		return nil
+	})
 }
 
 // FermerAutres : toutes les sessions du compte sauf la courante ; session récente exigée (audit
@@ -305,8 +307,10 @@ func (s *Service) FermerAutres(c Courante) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE h=? AND t_v<>?`, c.H[:], c.tv[:])
-	return err
+	return s.txDe(c, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND t_v<>?`, c.H[:], c.tv[:])
+		return err
+	})
 }
 
 // EtiquetterSession : nom d'appareil de la session courante (64 octets chiffrés par le client

@@ -29,6 +29,7 @@ type Entretien struct {
 	Deploiement EntDeploiement `json:"deploiement"`
 	Systeme     EntSysteme     `json:"systeme"`
 	Redemarrage EntRedemarrage `json:"redemarrage"`
+	Horloge     EntHorloge     `json:"horloge"`
 	Service     EntService     `json:"service"`
 	Dependances EntDependances `json:"dependances"`
 	// Actions : boutons d'action (D42-72), résultat écrit par deploy/entretien-action.sh.
@@ -86,6 +87,13 @@ type EntSysteme struct {
 // EntRedemarrage : redémarrage demandé (/var/run/reboot-required ; Etat « inconnu », « non »,
 // « oui »).
 type EntRedemarrage struct {
+	Niveau string `json:"niveau"`
+	Etat   string `json:"etat"`
+}
+
+// EntHorloge : horloge de la machine synchronisée (NTP ; Etat « inconnu », « oui », « non ») ; les apps
+// se fient à l'heure du serveur (en-tête Date).
+type EntHorloge struct {
 	Niveau string `json:"niveau"`
 	Etat   string `json:"etat"`
 }
@@ -241,6 +249,7 @@ type ficSysteme struct {
 	MajSecurite int64 `json:"maj_securite"`
 	Redemarrage bool  `json:"redemarrage"`
 	Retard      int64 `json:"retard"`
+	Horloge     *bool `json:"horloge"` // nil : illisible
 }
 
 type ficDependances struct {
@@ -324,6 +333,7 @@ func inconnu() Entretien {
 		Deploiement: EntDeploiement{Niveau: NivNeutre, Etat: "inconnu"},
 		Systeme:     EntSysteme{Niveau: NivNeutre, Etat: "inconnu"},
 		Redemarrage: EntRedemarrage{Niveau: NivNeutre, Etat: "inconnu"},
+		Horloge:     EntHorloge{Niveau: NivNeutre, Etat: "inconnu"},
 		Service:     EntService{Niveau: NivNeutre, Etat: "inconnu"},
 		Dependances: EntDependances{Niveau: NivNeutre, Etat: "inconnu", Ecosystemes: []Ecosyst{}, Failles: []FailleDep{}},
 		Actions: EntActions{Sauvegarde: EntAction{Etat: "aucune"}, Systeme: EntAction{Etat: "aucune"},
@@ -476,6 +486,12 @@ func evaluer(e *Entretien, f fichierEntretien, now time.Time) {
 		e.Redemarrage = EntRedemarrage{Niveau: NivOK, Etat: "non"}
 		if s.Redemarrage {
 			e.Redemarrage = EntRedemarrage{Niveau: NivAttention, Etat: "oui"}
+		}
+		if s.Horloge != nil {
+			e.Horloge = EntHorloge{Niveau: NivGrave, Etat: "non"}
+			if *s.Horloge {
+				e.Horloge = EntHorloge{Niveau: NivOK, Etat: "oui"}
+			}
 		}
 		switch {
 		case s.Retard < 0:

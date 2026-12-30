@@ -1056,6 +1056,7 @@ const ETATS_ENTRETIEN = {
   },
   systeme: { inconnu: 'Inconnu', a_jour: 'À jour', en_attente: 'Mises à jour en attente' },
   redemarrage: { inconnu: 'Inconnu', non: 'Non', oui: 'Demandé' },
+  horloge: { inconnu: 'Inconnu', non: 'Non', oui: 'Oui' },
   service: { inconnu: 'Inconnu', a_jour: 'À jour', en_retard: 'Nouveaux commits publiés' },
   dependances: {
     inconnu: 'Jamais vérifiées', injoignable: 'OSV injoignable', ancien: 'Contrôle trop ancien',
@@ -1064,7 +1065,7 @@ const ETATS_ENTRETIEN = {
 };
 const NOMS_ENTRETIEN = {
   sauvegarde: 'sauvegarde', deploiement: 'mise en ligne', systeme: 'paquets du système',
-  redemarrage: 'redémarrage', service: 'nouvelle version', dependances: 'dépendances',
+  redemarrage: 'redémarrage', horloge: 'horloge', service: 'nouvelle version', dependances: 'dépendances',
 };
 const FICHIER_ENTRETIEN = {
   absent: 'État d’entretien absent : pas encore écrit par la machine (deploy.sh crée le dossier ; alerte.sh l’écrit toutes les 15 min). Tout est « inconnu ».',
@@ -1144,6 +1145,7 @@ function afficherEntretien(x) {
     fait(dm, 'En attente', sy.maj > 0 ? nombre.format(sy.maj) + ' dont ' + nombre.format(sy.maj_securite) + ' de sécurité' : 'aucun');
   }
   faitPastille(dm, 'Redémarrage demandé', x.redemarrage.niveau, ETATS_ENTRETIEN.redemarrage[x.redemarrage.etat] || x.redemarrage.etat);
+  faitPastille(dm, 'Horloge synchronisée', x.horloge.niveau, ETATS_ENTRETIEN.horloge[x.horloge.etat] || x.horloge.etat);
   faitPastille(dm, 'Nouvelle version du serveur', x.service.niveau, ETATS_ENTRETIEN.service[x.service.etat] || x.service.etat);
   if (x.service.etat === 'en_retard') {
     fait(dm, 'Commits à installer', nombre.format(x.service.retard_commits) + ' (vérifier la CI, puis deploy.sh)');

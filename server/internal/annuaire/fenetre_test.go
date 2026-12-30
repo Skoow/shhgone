@@ -167,17 +167,17 @@ func TestJetonsParJour100Et150(t *testing.T) {
 	}
 	b.jetonsDe(t, h, Recherche, 99)
 	b.jetonsDe(t, h, Demande, 150)
-	if _, err := b.a.EmettreJetons(h, Lots{{make([]byte, 2+1+256)}}); !errors.Is(err, ErrRequete) {
+	if _, err := b.a.EmettreJetons(b.courante(h), Lots{{make([]byte, 2+1+256)}}); !errors.Is(err, ErrRequete) {
 		t.Fatal("demande mal formée :", err)
 	}
 	b.jetonsDe(t, h, Recherche, 1)
 	var lim compte.ErrLimit
-	cl, _ := b.a.Cles()
+	cl, _ := b.a.Cles(t.Context())
 	vide := func(spki []byte) [][]byte {
 		return [][]byte{append([]byte{0, 2, sha256.Sum256(spki)[31]}, make([]byte, 256)...)}
 	}
 	for i, r := range [][2][][]byte{{vide(cl[0].SPKI), nil}, {nil, vide(cl[1].SPKI)}} {
-		if _, err := b.a.EmettreJetons(h, Lots{r[0], r[1]}); !errors.As(err, &lim) || lim.Retry <= 0 {
+		if _, err := b.a.EmettreJetons(b.courante(h), Lots{r[0], r[1]}); !errors.As(err, &lim) || lim.Retry <= 0 {
 			t.Fatal(i, err)
 		}
 	}

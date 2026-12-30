@@ -72,20 +72,14 @@ func TestSortieDuServeur(t *testing.T) {
 	}
 }
 
-// Trames et points gardés comptent dans la place utilisée dès le démarrage : un disque où
-// SHH_STORAGE_MAX ne tient qu'avec eux démarre, un octet de moins refuse.
-func TestPlaceDeLaMessagerieAuDemarrage(t *testing.T) {
+// SHH_STORAGE_MAX ne tient plus sur le disque : le redémarrage n'est pas refusé (il faut servir pour
+// livrer et effacer, donc rendre de la place).
+func TestDisquePleinAuRedemarrage(t *testing.T) {
 	cfg := adminSetup(t)
 	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
-	messagerieTest(t, cfg, 2, true)
 	orig := diskFree
 	t.Cleanup(func() { diskFree = orig })
-	libre := uint64(cfg.StorageMaxBytes) + storageMargin - 2*boites.TailleTrame - boites.TaillePoint
-	diskFree = func(string) (uint64, error) { return libre - 1, nil }
-	if err := serveErr(t, cfg); err == nil || !strings.Contains(publicMessage(err), "SHH_STORAGE_MAX") {
-		t.Fatal("un octet de trop :", err)
-	}
-	diskFree = func(string) (uint64, error) { return libre, nil }
+	diskFree = func(string) (uint64, error) { return 1 << 20, nil }
 	startServe(t, cfg)
 }
 

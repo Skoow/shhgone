@@ -1134,19 +1134,21 @@ func TestEffaceVideLeWAL(t *testing.T) {
 	}
 }
 
-// Base d'une version plus récente : jamais ouverte, jamais changée.
-func TestBasePlusRecente(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "messagerie.db")
-	db, err := OuvrirBase(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase+1)); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	if db, err := OuvrirBase(p); !errors.Is(err, ErrBasePlusRecente) || db != nil {
-		t.Fatal(err)
+// Base d'une autre version, plus ancienne ou plus récente : jamais ouverte, jamais changée.
+func TestBaseAutreVersion(t *testing.T) {
+	for _, v := range []int{1, VersionBase - 1, VersionBase + 1} {
+		p := filepath.Join(t.TempDir(), "messagerie.db")
+		db, err := OuvrirBase(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, v)); err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+		if db, err := OuvrirBase(p); !errors.Is(err, ErrBaseVersion) || db != nil {
+			t.Fatal(v, err)
+		}
 	}
 }
 
@@ -1263,99 +1265,6 @@ func TestBoiteFermeePurgee(t *testing.T) {
 	}
 	if n := purger(1); n != 0 || b.compter(t, `SELECT count(*) FROM lecteurs`) != 0 {
 		t.Fatal("boîte fermée gardée :", n)
-	}
-}
-
-// schemaV1 : messagerie.db telle que la version 1 l'écrivait.
-const schemaV1 = `
-CREATE TABLE boites(
-  boite BLOB PRIMARY KEY CHECK(typeof(boite)='blob' AND length(boite)=16),
-  v BLOB NOT NULL CHECK(typeof(v)='blob' AND length(v)=32),
-  cree INTEGER NOT NULL CHECK(typeof(cree)='integer' AND cree >= 0),
-  dernier INTEGER NOT NULL CHECK(typeof(dernier)='integer' AND dernier >= 0),
-  rang INTEGER NOT NULL CHECK(typeof(rang)='integer' AND rang >= 0),
-  trou INTEGER NOT NULL CHECK(typeof(trou)='integer' AND trou >= 0),
-  epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
-  point BLOB CHECK(point IS NULL OR (typeof(point)='blob' AND length(point)=65536))) WITHOUT ROWID;
-CREATE TABLE lecteurs(
-  boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
-  l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
-  curseur INTEGER NOT NULL CHECK(typeof(curseur)='integer' AND curseur >= 0),
-  PRIMARY KEY(boite, l)) WITHOUT ROWID;
-CREATE TABLE trames(
-  boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
-  rang INTEGER NOT NULL CHECK(typeof(rang)='integer' AND rang >= 1),
-  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0),
-  id BLOB CHECK(id IS NULL OR (typeof(id)='blob' AND length(id)=16)),
-  trame BLOB NOT NULL CHECK(typeof(trame)='blob' AND length(trame)=4140),
-  PRIMARY KEY(boite, rang)) WITHOUT ROWID;
-CREATE UNIQUE INDEX trames_id ON trames(boite, id);
-CREATE INDEX trames_jour ON trames(jour);
-PRAGMA user_version=1;`
-
-// Base de version 1 ouverte par ce binaire : colonne fermee et tables des fichiers et des morceaux de point ajoutées, version 4, boîtes, lecteurs,
-// trames et point relus tels quels, boîtes ouvertes ; une seconde ouverture ne change rien.
-func TestMigrationDepuisVersion1(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "messagerie.db")
-	db, err := sql.Open("sqlite", "file:"+p+"?"+store.Pragmas)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e, l := alea32(), alea32()
-	v, id := deriver(e)
-	emp := lecteur(l)
-	tr, pt := trame(false), point(4, 9)
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{schemaV1, nil},
-		{`INSERT INTO boites VALUES(?,?,20000,20001,5,2,4,?)`, []any{id[:], v[:], pt}},
-		{`INSERT INTO lecteurs VALUES(?,?,4)`, []any{id[:], emp[:]}},
-		{`INSERT INTO trames VALUES(?,5,20001,?,?)`, []any{id[:], id[:], tr}},
-	} {
-		if _, err := db.Exec(q.sql, q.args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	db.Close()
-	for range 2 {
-		db, err = OuvrirBase(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var version, cree, dernier, rang, trou, epoque, fermee int
-		var gv, gp []byte
-		if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 4 || VersionBase != 4 {
-			t.Fatal(version, err)
-		}
-		if err := db.QueryRow(`SELECT v, cree, dernier, rang, trou, epoque, point, fermee FROM boites WHERE boite=?`, id[:]).
-			Scan(&gv, &cree, &dernier, &rang, &trou, &epoque, &gp, &fermee); err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(gv, v[:]) || !bytes.Equal(gp, pt) || [6]int{cree, dernier, rang, trou, epoque, fermee} != [6]int{20000, 20001, 5, 2, 4, 0} {
-			t.Fatal("boîte changée par la migration")
-		}
-		s, err := NewService(db, nil, func() time.Time { return time.Unix(20001*jourS, 0) }, 1<<40, 1<<40, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c, _, _, fermee, err := s.abonner(id, l); err != nil || c != 4 || fermee {
-			t.Fatal(c, fermee, err)
-		}
-		if _, err := db.Exec(`UPDATE trames SET trame=? WHERE rang=5`, tramePalier(1, false)); err != nil {
-			t.Fatal("trame de 512 octets refusée après la migration :", err)
-		}
-		if _, err := db.Exec(`UPDATE trames SET trame=? WHERE rang=5`, tr); err != nil {
-			t.Fatal(err)
-		}
-		if ts, err := s.Lire(id, 4, 8); err != nil || len(ts) != 1 || ts[0].Rang != 5 || !bytes.Equal(ts[0].Trame, tr) {
-			t.Fatal(len(ts), err)
-		}
-		if _, err := db.Exec(`UPDATE boites SET fermee=2`); err == nil {
-			t.Fatal("fermee hors de 0 et 1 acceptée")
-		}
-		db.Close()
 	}
 }
 

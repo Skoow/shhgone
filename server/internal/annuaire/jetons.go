@@ -2,6 +2,7 @@ package annuaire
 
 import (
 	"bytes"
+	"context"
 	"crypto/rsa"
 	"database/sql"
 	"sync"
@@ -15,7 +16,7 @@ import (
 // Jetons anonymes de l'annuaire (conception de la messagerie §6 ; plan de l'étape 1, tâche 6) :
 // Privacy Pass (RFC 9578 type 2, circl blindrsa ; moteur engine/core/src/jetons.rs), émis gratuitement à un compte
 // connecté (limits.AllowJetonsAnnuaire), dépensés sans session. Une clé par sorte et par jour de
-// Paris, la même pour tous, tirée à la première demande et gardée dans comptes.db
+// Paris, la même pour tous, tirée d'avance et gardée dans comptes.db
 // (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance
 // et signée par la clé de l'annuaire (Signataire.CleJetons) : l'appareil accepte toute
 // clé ainsi signée et ne garde pas les clés vues (limite de l'étape 1 : liste à faire, §3). Un
@@ -137,13 +138,16 @@ type CleDuJour struct {
 	Sig   []byte
 }
 
-// Cles : clés publiques signées d'aujourd'hui à J+JoursAvance (tirées au besoin), par jour
-// croissant puis par sorte.
-func (s *Service) Cles() ([]CleDuJour, error) {
+// Cles : clés publiques signées d'aujourd'hui à J+JoursAvance (tirées au besoin, d'avance par
+// janitor.Cles ; ctx annulé : arrêt après la clé en cours), par jour croissant puis par sorte.
+func (s *Service) Cles(ctx context.Context) ([]CleDuJour, error) {
 	auj := paris.Etiquette(s.now())
 	out := make([]CleDuJour, 0, len(sortes)*(JoursAvance+1))
 	for d := int64(0); d <= JoursAvance; d++ {
 		for _, so := range sortes {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			c, err := s.jetons.cle(auj+d*jourS, so, true)
 			if err != nil {
 				return nil, err
@@ -157,11 +161,11 @@ func (s *Service) Cles() ([]CleDuJour, error) {
 // Emetteur : issuer_name du défi (hôte du service).
 func (s *Service) Emetteur() string { return s.jetons.emetteur }
 
-// EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte h avec les clés
+// EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte de la session c avec les clés
 // du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
 // signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; places de signature prises (privacypass.ErrOccupe, rien n'est
-// compté) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
-func (s *Service) EmettreJetons(h [16]byte, reqs Lots) (sigs Lots, err error) {
+// compté) ; session fermée entre-temps (compte.ErrSession) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
+func (s *Service) EmettreJetons(c compte.Courante, reqs Lots) (sigs Lots, err error) {
 	if len(reqs[0])+len(reqs[1])+len(reqs[2]) == 0 {
 		return Lots{}, ErrRequete
 	}
@@ -181,11 +185,14 @@ func (s *Service) EmettreJetons(h [16]byte, reqs Lots) (sigs Lots, err error) {
 		return Lots{}, err
 	}
 	defer s.jetons.places.Rendre()
-	if !s.lim.AllowJetonsAnnuaire(h, len(reqs[0]), len(reqs[1]), len(reqs[2])) {
+	if err := compte.SessionOuverte(s.db, c); err != nil {
+		return Lots{}, err
+	}
+	if !s.lim.AllowJetonsAnnuaire(c.H, len(reqs[0]), len(reqs[1]), len(reqs[2])) {
 		return Lots{}, compte.ErrLimit{Retry: s.lim.JourRetry()}
 	}
-	for i, c := range cles {
-		if sigs[i], err = c.Signer(reqs[i]); err != nil {
+	for i, cle := range cles {
+		if sigs[i], err = cle.Signer(reqs[i]); err != nil {
 			return Lots{}, err
 		}
 	}

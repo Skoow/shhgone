@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"io/fs"
+	"maps"
 	"math"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -52,15 +54,15 @@ var ErrFichier = segments.ErrNotFound
 // schemaFichiers : masque : segments reçus (bit n % 8 de l'octet n / 8), NULL une fois prêt ; fin :
 // heure d'effacement, en heures depuis 1970 UTC, seule heure de cette base.
 const schemaFichiers = `
-CREATE TABLE IF NOT EXISTS fichiers(
+CREATE TABLE fichiers(
   fichier BLOB PRIMARY KEY CHECK(typeof(fichier)='blob' AND length(fichier)=16),
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
   auteur BLOB NOT NULL CHECK(typeof(auteur)='blob' AND length(auteur)=32),
   morceaux INTEGER NOT NULL CHECK(typeof(morceaux)='integer' AND morceaux > 0),
   fin INTEGER NOT NULL CHECK(typeof(fin)='integer'),
   masque BLOB CHECK(masque IS NULL OR typeof(masque)='blob')) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS fichiers_boite ON fichiers(boite);
-CREATE TABLE IF NOT EXISTS attendus(
+CREATE INDEX fichiers_boite ON fichiers(boite);
+CREATE TABLE attendus(
   fichier BLOB NOT NULL REFERENCES fichiers(fichier) ON DELETE CASCADE,
   l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
   PRIMARY KEY(fichier, l)) WITHOUT ROWID;`
@@ -371,22 +373,23 @@ func (s *Service) PurgerFichiers() error {
 		}
 		s.retirerFichiers(l)
 	}
+	// Compteurs lus avant la base, comme le disque : un segment reçu pendant l'effacement a pu recréer le sien.
+	s.fic.mu.Lock()
+	vus := slices.Collect(maps.Keys(s.fic.vifs))
+	s.fic.mu.Unlock()
+	for _, n := range noms {
+		b, _ := base64.RawURLEncoding.DecodeString(n) // 22 caractères de l'alphabet : List
+		vus = append(vus, [16]byte(b))
+	}
 	gardes, err := idsFichiers(s.db, `SELECT fichier FROM fichiers`)
 	if err != nil {
 		return err
 	}
-	connus := make(map[string]bool, len(gardes))
+	connus := make(map[[16]byte]bool, len(gardes))
 	for _, id := range gardes {
-		connus[nomBlob(id)] = true
+		connus[id] = true
 	}
-	var orphelins [][16]byte
-	for _, n := range noms {
-		if !connus[n] {
-			b, _ := base64.RawURLEncoding.DecodeString(n) // 22 caractères de l'alphabet : List
-			orphelins = append(orphelins, [16]byte(b))
-		}
-	}
-	s.retirerFichiers(orphelins)
+	s.retirerFichiers(slices.DeleteFunc(vus, func(id [16]byte) bool { return connus[id] }))
 	return s.fic.st.ScrubTimes()
 }
 

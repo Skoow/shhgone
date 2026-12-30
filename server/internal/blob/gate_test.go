@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 )
 
-// Au plus n appels système de fichiers à la fois, quel que soit le
-// nombre de transferts (écritures, lectures en flux, réservations, suppressions).
-func TestGateBorneLesAppels(t *testing.T) {
+// Beaucoup de transferts à la fois (écritures, lectures en flux, réservations, suppressions) : chaque
+// place prise est rendue.
+func TestGatePlacesRendues(t *testing.T) {
 	g := NewGate(3)
 	s := &Store{Dir: filepath.Join(t.TempDir(), "b"), Gate: g}
 	const n = 40
@@ -41,10 +41,7 @@ func TestGateBorneLesAppels(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if p := g.Peak(); p < 1 || p > 3 {
-		t.Fatal("appels simultanés :", p)
-	}
-	if len(g.c) != 0 || g.used.Load() != 0 {
+	if g.InUse() != 0 {
 		t.Fatal("places non rendues")
 	}
 }

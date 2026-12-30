@@ -91,7 +91,7 @@ func TestCreerIdentiteJeton(t *testing.T) {
 	j := b.jetonsDe(t, h, Identite, 1)[0]
 	reqs, _ := b.requetesJetons(t, Identite, 1)
 	var lim compte.ErrLimit
-	if _, err := b.a.EmettreJetons(h, Lots{Identite - 1: reqs}); !errors.As(err, &lim) {
+	if _, err := b.a.EmettreJetons(b.courante(h), Lots{Identite - 1: reqs}); !errors.As(err, &lim) {
 		t.Fatal("deuxième jeton du jour :", err)
 	}
 	creer := func(p string, j []byte) error {

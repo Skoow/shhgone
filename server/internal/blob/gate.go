@@ -1,9 +1,6 @@
 package blob
 
-import (
-	"io"
-	"sync/atomic"
-)
+import "io"
 
 // Gate borne les appels système de fichiers simultanés : une lecture ou une écriture de
 // fichier en Go bloque un fil du système pendant l'appel, et le noyau compte chaque fil dans
@@ -16,10 +13,7 @@ import (
 // Règle pour tout appelant hors de ce paquet : ne jamais attendre une place en tenant un
 // verrou qu'un entretien ou une lecture d'état prend aussi : une borne saturée par un disque lent
 // figerait tout ce qui attend ce verrou.
-type Gate struct {
-	c          chan struct{}
-	used, peak atomic.Int64 // tests : appels en cours, plus haut atteint
-}
+type Gate struct{ c chan struct{} }
 
 // NewGate : n appels au plus à la fois (n > 0).
 func NewGate(n int) *Gate {
@@ -39,18 +33,9 @@ func (g *Gate) do(f func() error) error {
 		return f()
 	}
 	g.c <- struct{}{}
-	// Plus haut atteint, mis à jour par comparaison-échange : un Load puis un Store séparés
-	// laissaient deux appels simultanés écrire le plus petit des deux après le plus grand
-	// (TestLecturesBorneesSansAffamerLesEcritures échouait de temps en temps : pic 15 pour 16
-	// appels en cours).
-	for u, p := g.used.Add(1), g.peak.Load(); u > p && !g.peak.CompareAndSwap(p, u); p = g.peak.Load() {
-	}
-	defer func() { g.used.Add(-1); <-g.c }()
+	defer func() { <-g.c }()
 	return f()
 }
-
-// Peak : plus grand nombre d'appels simultanés vus (tests).
-func (g *Gate) Peak() int64 { return g.peak.Load() }
 
 // InUse : appels disque en cours sous la borne, à l'instant (tableau de bord d'administration) ;
 // 0 pour un Gate nil. Un agrégat, sans rien d'autre.
@@ -58,7 +43,7 @@ func (g *Gate) InUse() int64 {
 	if g == nil {
 		return 0
 	}
-	return g.used.Load()
+	return int64(len(g.c))
 }
 
 // Cap : borne du Gate (appels disque simultanés au plus) ; 0 pour un Gate nil.

@@ -25,7 +25,7 @@ import (
 // moteur (vecteurs de paiement/privacypass.json), et de quoi finaliser leurs signatures.
 func (b *banc) requetesJetons(t testing.TB, so Sorte, n int) ([][]byte, func([][]byte) [][]byte) {
 	t.Helper()
-	cl, err := b.a.Cles()
+	cl, err := b.a.Cles(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 	reqs, finir := b.requetesJetons(t, so, n)
 	var l Lots
 	l[so-1] = reqs
-	sigs, err := b.a.EmettreJetons(h, l)
+	sigs, err := b.a.EmettreJetons(b.courante(h), l)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,11 +85,11 @@ func (b *banc) inscrit(t testing.TB, p string, n Niveau, nk int) ([16]byte, Ecri
 	t.Helper()
 	h := b.compte(t, p)
 	e := nouvelleIdentite().ecriture(p, n)
-	if _, err := b.a.EcrireEntree(h, e); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), e); err != nil {
 		t.Fatal(err)
 	}
 	k := kps(nk)
-	if err := b.a.PoserKeyPackages(h, k, nk-1); err != nil {
+	if err := b.a.PoserKeyPackages(b.courante(h), k, nk-1); err != nil {
 		t.Fatal(err)
 	}
 	return h, e, k
@@ -226,12 +226,12 @@ func TestJetonUneFois(t *testing.T) {
 func TestJetonsPlaces(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "moi")
-	cl, _ := b.a.Cles()
+	cl, _ := b.a.Cles(t.Context())
 	req := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
 	for range cap(b.a.jetons.places) {
 		b.a.jetons.places <- struct{}{}
 	}
-	if _, err := b.a.EmettreJetons(h, Lots{{req}}); !errors.Is(err, privacypass.ErrOccupe) {
+	if _, err := b.a.EmettreJetons(b.courante(h), Lots{{req}}); !errors.Is(err, privacypass.ErrOccupe) {
 		t.Fatal("places prises :", err)
 	}
 	for range cap(b.a.jetons.places) {
@@ -285,11 +285,11 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 		}
 	}
 	donne(0, k[0])
-	if err := b.a.PoserKeyPackages(hb, k, 2); err != nil {
+	if err := b.a.PoserKeyPackages(b.courante(hb), k, 2); err != nil {
 		t.Fatal(err)
 	}
 	donne(1, k[1])
-	if err := b.a.PoserKeyPackages(hb, k, 2); err != nil {
+	if err := b.a.PoserKeyPackages(b.courante(hb), k, 2); err != nil {
 		t.Fatal(err)
 	}
 	donne(2, k[2])
@@ -297,7 +297,7 @@ func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 		t.Fatal(got, "empreintes")
 	}
 	neufs := kps(3)
-	if err := b.a.PoserKeyPackages(hb, neufs, 2); err != nil {
+	if err := b.a.PoserKeyPackages(b.courante(hb), neufs, 2); err != nil {
 		t.Fatal(err)
 	}
 	if b.compter(t, `SELECT count(*) FROM kp_pris WHERE id=?`, hb[:]) != 0 || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, hb[:]) != 3 {
@@ -378,10 +378,10 @@ func TestCleParBoite(t *testing.T) {
 func TestIKChangeEffaceKeyPackages(t *testing.T) {
 	b := nouveauBanc(t)
 	h, e, _ := b.inscrit(t, "lea", Trouvable, 3)
-	if _, err := b.a.EcrireEntree(h, e); err != nil || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]) != 3 {
+	if _, err := b.a.EcrireEntree(b.courante(h), e); err != nil || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]) != 3 {
 		t.Fatal("même ik :", err)
 	}
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("lea", Trouvable)); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), nouvelleIdentite().ecriture("lea", Trouvable)); err != nil {
 		t.Fatal(err)
 	}
 	if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); got != 0 {
@@ -410,10 +410,10 @@ func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 	}
 	// Devenu introuvable : retiré des suggestions.
 	h := b.compte(t, "Leane")
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Trouvable)); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), nouvelleIdentite().ecriture("Leane", Trouvable)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Introuvable)); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), nouvelleIdentite().ecriture("Leane", Introuvable)); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(b.suggerer(t, "lea"), ","); got != "Lea" {
@@ -592,7 +592,7 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 	rd, _ := b.requetesJetons(bm, Demande, 2)
 	bm.ResetTimer()
 	for i := range bm.N {
-		if _, err := b.a.EmettreJetons(hs[i/4], Lots{rr, rd}); err != nil {
+		if _, err := b.a.EmettreJetons(b.courante(hs[i/4]), Lots{rr, rd}); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -648,7 +648,7 @@ func BenchmarkPoserKeyPackages(bm *testing.B) {
 	}
 	bm.ResetTimer()
 	for range bm.N {
-		if err := b.a.PoserKeyPackages(h, k, 19); err != nil {
+		if err := b.a.PoserKeyPackages(b.courante(h), k, 19); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -667,7 +667,7 @@ func BenchmarkCleParBoite(bm *testing.B) {
 	for i := range bm.N {
 		if i%19 == 18 {
 			bm.StopTimer()
-			if err := b.a.PoserKeyPackages(h, k, 19); err != nil {
+			if err := b.a.PoserKeyPackages(b.courante(h), k, 19); err != nil {
 				bm.Fatal(err)
 			}
 			bm.StartTimer()
@@ -685,15 +685,15 @@ func BenchmarkEffacerEntree(bm *testing.B) {
 	for i := range bm.N {
 		if i > 0 {
 			bm.StopTimer()
-			if _, err := b.a.EcrireEntree(h, e); err != nil {
+			if _, err := b.a.EcrireEntree(b.courante(h), e); err != nil {
 				bm.Fatal(err)
 			}
-			if err := b.a.PoserKeyPackages(h, k, 19); err != nil {
+			if err := b.a.PoserKeyPackages(b.courante(h), k, 19); err != nil {
 				bm.Fatal(err)
 			}
 			bm.StartTimer()
 		}
-		if err := b.a.EffacerEntree(h); err != nil {
+		if err := b.a.EffacerEntree(b.courante(h)); err != nil {
 			bm.Fatal(err)
 		}
 	}

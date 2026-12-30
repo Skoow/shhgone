@@ -298,14 +298,16 @@ func (s *Service) PasskeysNommer(c Courante, credID, etiquette []byte) error {
 	if len(credID) < 1 || len(credID) > CredIDMax {
 		return ErrRequete
 	}
-	r, err := s.db.Exec(`UPDATE passkeys SET etiquette=? WHERE cred_id=? AND h=?`, etiquette, credID, c.H[:])
-	if err != nil {
-		return err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return ErrEtape
-	}
-	return nil
+	return s.txDe(c, func(tx *sql.Tx) error {
+		r, err := tx.Exec(`UPDATE passkeys SET etiquette=? WHERE cred_id=? AND h=?`, etiquette, credID, c.H[:])
+		if err != nil {
+			return err
+		}
+		if n, _ := r.RowsAffected(); n == 0 {
+			return ErrEtape
+		}
+		return nil
+	})
 }
 
 // PasskeysRetirer : passkeys/retirer (session récente) ; la dernière ne se retire pas

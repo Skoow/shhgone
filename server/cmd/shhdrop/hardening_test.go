@@ -121,11 +121,11 @@ func TestServeDefaultStorageNeeds201Gio(t *testing.T) {
 	orig := diskFree
 	t.Cleanup(func() { diskFree = orig })
 	diskFree = func(string) (uint64, error) { return 200<<30 + 1<<29, nil } // 200,5 Gio libres
-	if err := checkStorage(c.DataDir, c.StorageMaxBytes, 0); err == nil {
+	if err := checkStorage(c.DataDir, c.StorageMaxBytes); err == nil {
 		t.Fatal("démarrage accepté avec moins de 201 Gio libres")
 	}
 	diskFree = func(string) (uint64, error) { return 201 << 30, nil }
-	if err := checkStorage(c.DataDir, c.StorageMaxBytes, 0); err != nil {
+	if err := checkStorage(c.DataDir, c.StorageMaxBytes); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -118,7 +118,7 @@ annuaire(
   changement de pseudo et à la création d'une identité.
 - **Migration 18 → 19** : `annuaire`, `kp`, `kp_pris`, `demandes` et `annuaire_cles` recréées vides ; chaque appareil republie à
   son ouverture, comme aux versions 16 et 17. Comptes, passkeys, coffres et pseudos intacts. La version en ligne n'a pas
-  d'annuaire : rien n'est perdu. Un binaire plus ancien refuse la base (`ErrBasePlusRecente`).
+  d'annuaire : rien n'est perdu. Un binaire plus ancien refuse la base (`ErrBaseVersion`).
 
 ### 4.5 Connexions
 **Une connexion des boîtes par identité en ligne**, au lieu d'une par appareil (écart avec MSG §7). Le serveur ne voit plus d'un

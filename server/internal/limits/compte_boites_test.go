@@ -185,6 +185,19 @@ func TestDepotOctetsPar64EtPar48(t *testing.T) {
 	}
 }
 
+// Une IPv4, souvent partagée, n'a que le plafond du bloc (D42-120).
+func TestDepotOctetsIPv4(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	a := l.AllowDepotOctets(ip("192.0.2.7"))
+	if _, ok := a(DepotOctetsPer48Jour); !ok {
+		t.Fatal("IPv4 : plafond du /64 appliqué")
+	}
+	if _, ok := a(1); ok {
+		t.Fatal("IPv4 : plafond du bloc dépassé")
+	}
+}
+
 // Octets d'un dépôt pris puis rendus sous les clés de la connexion et de son /48.
 func BenchmarkAllowDepotOctets(bm *testing.B) {
 	now := t0

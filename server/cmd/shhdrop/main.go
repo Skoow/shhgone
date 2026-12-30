@@ -198,18 +198,20 @@ var diskFree = statfsFree
 // storageMargin : place laissée libre au-delà de SHH_STORAGE_MAX (base, WAL, système).
 const storageMargin = 1 << 30
 
-// checkStorage : SHH_STORAGE_MAX doit tenir dans l'espace libre plus la place déjà
-// réservée par les fichiers, moins 1 Gio de marge.
-func checkStorage(dataDir string, max int64, used int64) error {
+// checkStorage : au premier démarrage, SHH_STORAGE_MAX doit tenir dans l'espace libre, moins 1 Gio de
+// marge. Ensuite, jamais un refus : un disque rempli se vide en servant (messages livrés, purge), et
+// deploy/alerte.sh prévient bien avant.
+func checkStorage(dataDir string, max int64) error {
+	if _, err := os.Lstat(filepath.Join(dataDir, "comptes.db")); err == nil {
+		return nil
+	}
 	free, err := diskFree(dataDir)
 	if err != nil {
 		return fmt.Errorf("espace disque de %s : %w", dataDir, err)
 	}
-	avail := free + uint64(used)
-	if avail < storageMargin || uint64(max) > avail-storageMargin {
+	if free < storageMargin || uint64(max) > free-storageMargin {
 		return shownf("SHH_STORAGE_MAX (%d octets) dépasse l'espace utilisable de %s "+
-			"(%d libres + %d déjà réservés − 1 Gio de marge) : réduire SHH_STORAGE_MAX ou agrandir le disque",
-			max, dataDir, free, used)
+			"(%d libres − 1 Gio de marge) : réduire SHH_STORAGE_MAX ou agrandir le disque", max, dataDir, free)
 	}
 	return nil
 }
@@ -303,7 +305,7 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 		return nil, err
 	}
 	msg, err := boites.OuvrirBase(filepath.Join(cfg.DataDir, "messagerie.db"))
-	if errors.Is(err, boites.ErrBasePlusRecente) {
+	if errors.Is(err, boites.ErrBaseVersion) {
 		err = shown(err.Error())
 	}
 	if err != nil {
@@ -462,6 +464,9 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if err := tightenPerms(cfg.DataDir); err != nil {
 		return err
 	}
+	if err := checkStorage(cfg.DataDir, cfg.StorageMaxBytes); err != nil {
+		return err
+	}
 	gate := blob.NewGate(max(1, cfg.Capacity.DiskOps))
 	lim := limits.New(cfg.Now)
 	lim.SetSegmentsPerMin(cfg.Capacity.SegmentsPerMin)
@@ -469,7 +474,6 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var used int64
 	if cpt != nil {
 		defer cpt.db.Close()
 		defer cpt.msg.Close()
@@ -487,10 +491,6 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 				return err
 			}
 		}
-		used = cpt.boites.Octets() + cpt.boites.OctetsFichiers()
-	}
-	if err := checkStorage(cfg.DataDir, cfg.StorageMaxBytes, used); err != nil {
-		return err
 	}
 
 	// Clés tirées à chaque démarrage, gardées en mémoire seulement (spec §7.7).
@@ -560,6 +560,9 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		// au premier tour de chaque jour UTC.
 		entretien.Go(func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour) })
 		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })
+		entretien.Go(func() {
+			janitor.Cles(jctx, func(ctx context.Context) error { _, err := cpt.annuaire.Cles(ctx); return err }, time.Hour)
+		})
 		// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues).
 		entretien.Go(func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour) })
 	}

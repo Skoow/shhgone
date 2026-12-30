@@ -228,6 +228,23 @@ func TestEntretienSysteme(t *testing.T) {
 	if e.Systeme.Etat != "inconnu" || e.Redemarrage.Niveau != NivNeutre || e.Service.Niveau != NivNeutre {
 		t.Fatalf("vieux : %+v %+v %+v", e.Systeme, e.Redemarrage, e.Service)
 	}
+	// Horloge : synchronisée, non (grave : les apps se fient à l'heure du serveur), illisible ou trop vieille.
+	for _, c := range []struct {
+		champ string
+		age   time.Duration
+		want  EntHorloge
+	}{
+		{`,"horloge":true`, time.Minute, EntHorloge{NivOK, "oui"}},
+		{`,"horloge":false`, time.Minute, EntHorloge{NivGrave, "non"}},
+		{`,"horloge":null`, time.Minute, EntHorloge{NivNeutre, "inconnu"}},
+		{``, time.Minute, EntHorloge{NivNeutre, "inconnu"}},
+		{`,"horloge":true`, 3 * time.Hour, EntHorloge{NivNeutre, "inconnu"}},
+	} {
+		sys := strings.TrimSuffix(sysJSON(ilYa(c.age), 0, 0, false, 0), "}") + c.champ + "}"
+		if e := LireEntretien(ecrireEntretien(t, complet("", "", sys, "")), maintenant); e.Fichier != "lu" || e.Horloge != c.want {
+			t.Errorf("%q : %s %+v", c.champ, e.Fichier, e.Horloge)
+		}
+	}
 }
 
 // Dépendances (OSV) : aucune faille, faille ouverte (rouge), acceptée avant sa date de réexamen

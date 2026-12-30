@@ -143,7 +143,7 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	entree, err := a.a.EcrireEntree(c.H, e)
+	entree, err := a.a.EcrireEntree(c, e)
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -160,7 +160,7 @@ func (a annuaireAPI) effacer(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	if err := a.a.EffacerEntree(c.H); err != nil {
+	if err := a.a.EffacerEntree(c); err != nil {
 		failAnnuaire(w, err)
 		return
 	}
@@ -188,7 +188,7 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	if err := a.a.PoserKeyPackages(c.H, kps, *b.Dernier); err != nil {
+	if err := a.a.PoserKeyPackages(c, kps, *b.Dernier); err != nil {
 		failAnnuaire(w, err)
 		return
 	}
@@ -198,8 +198,8 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 // clesJetons : clés publiques des jetons de l'annuaire d'aujourd'hui à J+7 (les mêmes pour
 // tous), chacune signée par la clé de l'annuaire (annuaire.Signataire.CleJetons) : { v, emetteur,
 // cles: [{ jour, sorte: « recherche » | « demande » | « identite », spki, sig }] }.
-func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
-	cl, err := a.a.Cles()
+func (a annuaireAPI) clesJetons(w http.ResponseWriter, r *http.Request) {
+	cl, err := a.a.Cles(r.Context())
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -250,7 +250,7 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	s, err := a.a.EmettreJetons(c.H, annuaire.Lots{rr, rd, ri})
+	s, err := a.a.EmettreJetons(c, annuaire.Lots{rr, rd, ri})
 	if err != nil {
 		failAnnuaire(w, err)
 		return

@@ -35,6 +35,22 @@ func Fichiers(ctx context.Context, purger func() error, every time.Duration) {
 	boucle(ctx, purger, every, "janitor: erreur d'effacement des fichiers")
 }
 
+// Cles : clés des jetons de l'annuaire tirées d'avance (annuaire.Service.Cles), au démarrage puis à chaque
+// période, jusqu'à l'annulation de ctx : aucune requête ne les attend.
+func Cles(ctx context.Context, tirer func(context.Context) error, every time.Duration) {
+	f := func() error {
+		if err := tirer(ctx); ctx.Err() == nil {
+			return err
+		}
+		return nil // arrêt pendant le tirage
+	}
+	const msg = "janitor: erreur de tirage des clés de jetons"
+	if protect(f) != nil {
+		fmt.Fprintln(sortie, msg)
+	}
+	boucle(ctx, f, every, msg)
+}
+
 // boucle : f à chaque période ; au plus une ligne fixe par série d'erreurs.
 func boucle(ctx context.Context, f func() error, every time.Duration, msg string) {
 	t := time.NewTicker(every)

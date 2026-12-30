@@ -353,10 +353,10 @@ func TestServeurNeLitPasLeContenu(t *testing.T) {
 	}
 	e2 := e
 	rand.Read(e2.SBoite[:])
-	if _, err := b.a.EcrireEntree(h, e2); err != nil || len(b.releve(t, e2.SBoite)) != 1 || len(b.releve(t, e.SBoite)) != 0 {
+	if _, err := b.a.EcrireEntree(b.courante(h), e2); err != nil || len(b.releve(t, e2.SBoite)) != 1 || len(b.releve(t, e.SBoite)) != 0 {
 		t.Fatal("dépôt resté sur l'ancienne boîte", err)
 	}
-	if err := b.a.EffacerEntree(h); err != nil || b.compter(t, `SELECT count(*) FROM demandes`) != 0 {
+	if err := b.a.EffacerEntree(b.courante(h)); err != nil || b.compter(t, `SELECT count(*) FROM demandes`) != 0 {
 		t.Fatal("dépôt resté après l'entrée", err)
 	}
 }
@@ -365,7 +365,7 @@ func TestServeurNeLitPasLeContenu(t *testing.T) {
 // (u32 BE, jours depuis 1970) ‖ spki.
 func TestClesJetonsSignees(t *testing.T) {
 	b := nouveauBanc(t)
-	cl, err := b.a.Cles()
+	cl, err := b.a.Cles(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,12 +455,12 @@ func BenchmarkReleveSuite(bm *testing.B) {
 // BenchmarkCles : les clés de jetons publiées, signées (GET /api/directory/token-keys).
 func BenchmarkCles(bm *testing.B) {
 	b := nouveauBanc(bm)
-	if _, err := b.a.Cles(); err != nil {
+	if _, err := b.a.Cles(bm.Context()); err != nil {
 		bm.Fatal(err)
 	}
 	bm.ResetTimer()
 	for range bm.N {
-		if _, err := b.a.Cles(); err != nil {
+		if _, err := b.a.Cles(bm.Context()); err != nil {
 			bm.Fatal(err)
 		}
 	}

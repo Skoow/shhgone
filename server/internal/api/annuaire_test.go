@@ -120,7 +120,7 @@ func TestAnnuaireRoutes(t *testing.T) {
 	vieille["cert_cle"] = enc.EncodeToString(ed25519.Sign(priv, append(enonce, cleV...)))
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(vieille)}), 400, `{"error":"cle_perimee"}`)
 	// Jour de la clé absent, négatif ou hors de 32 bits : 400.
-	for _, j := range []any{nil, -1, 1 << 32, "20761", 1.5} {
+	for _, j := range []any{nil, -1, int64(1 << 32), "20761", 1.5} {
 		c, _ := corpsEntree("lea", "trouvable")
 		if j == nil {
 			delete(c, "jour_cle")
@@ -476,7 +476,7 @@ func TestJetonsAnnuaireOccupe(t *testing.T) {
 	places := privacypass.NouvellesPlaces()
 	e, a := newEnvAnnuairePlaces(t, places)
 	session := e.inscrire(t, remoteA, "lea").session
-	cl, err := a.Cles()
+	cl, err := a.Cles(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

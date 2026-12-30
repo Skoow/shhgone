@@ -325,15 +325,21 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 // txDe : tx, si la session c est encore ouverte au moment d'écrire ; sinon ErrSession.
 func (s *Service) txDe(c Courante, f func(*sql.Tx) error) error {
 	return s.tx(func(tx *sql.Tx) error {
-		var x int
-		if err := tx.QueryRow(`SELECT 1 FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&x); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrSession
-			}
+		if err := SessionOuverte(tx, c); err != nil {
 			return err
 		}
 		return f(tx)
 	})
+}
+
+// SessionOuverte : ErrSession si la session c a été fermée depuis son contrôle (déconnexion, autre appareil,
+// bannissement, suppression du compte). q : la transaction qui écrit.
+func SessionOuverte(q interface{ QueryRow(string, ...any) *sql.Row }, c Courante) error {
+	err := q.QueryRow(`SELECT 1 FROM sessions WHERE t_v=?`, c.tv[:]).Scan(new(int))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSession
+	}
+	return err
 }
 
 // pseudoPrisTx : un compte ou une identité ajoutée a déjà ce pseudo (px, casse ignorée), ou l'a libéré

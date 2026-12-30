@@ -271,7 +271,7 @@ const (
 	BoitesPer64 = 6000
 	BoitesPer48 = 60000
 	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
-	// de Paris, par connexion et par /48 (bureaux, écoles), sous le budget de la messagerie
+	// de Paris, par connexion et par /48 ou IPv4 (bureaux, écoles), sous le budget de la messagerie
 	// (boites.PartMessagerie) : remis le 19 décembre (décision du propriétaire), une quinzaine de
 	// comptes remplissait le budget en un jour.
 	DepotOctetsPer64Jour = 256 << 20
@@ -371,7 +371,7 @@ func (l *Limiter) AllowDepotOctets(ip netip.Addr) func(n int) (rendre func(), ok
 		l.rotateLocked(l.now())
 		k64, k48 := l.keyLocked(ip)
 		m64, m48, x := l.depot64, l.depot48, int64(n)
-		if m64[k64]+x > DepotOctetsPer64Jour || m48[k48]+x > DepotOctetsPer48Jour {
+		if k64 != k48 && m64[k64]+x > DepotOctetsPer64Jour || m48[k48]+x > DepotOctetsPer48Jour {
 			return func() {}, false
 		}
 		m64[k64] += x

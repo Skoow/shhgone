@@ -33,6 +33,9 @@ type banc struct {
 	cles compte.Cles
 	c    *compte.Service
 	a    *Service
+
+	tb       testing.TB
+	sessions map[[16]byte]compte.Courante
 }
 
 func nouveauBanc(t testing.TB) *banc {
@@ -48,7 +51,7 @@ func nouveauBanc(t testing.TB) *banc {
 func bancSur(t testing.TB, db *sql.DB) *banc {
 	t.Helper()
 	var err error
-	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)}}
+	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)}, tb: t, sessions: map[[16]byte]compte.Courante{}}
 	rand.Read(b.cles.Pseudo[:])
 	rand.Read(b.cles.Annuaire[:])
 	lim := limits.New(b.clk.Now)
@@ -98,6 +101,19 @@ func (b *banc) session(t testing.TB, h [16]byte) compte.Courante {
 	c, err := b.c.Session(jeton)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return c
+}
+
+// courante : la session du compte h, ouverte au premier appel ; compte inconnu : une session fermée.
+func (b *banc) courante(h [16]byte) compte.Courante {
+	c, ok := b.sessions[h]
+	if !ok {
+		c = compte.Courante{H: h}
+		if b.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, h[:]).Scan(new(int)) == nil {
+			c = b.session(b.tb, h)
+		}
+		b.sessions[h] = c
 	}
 	return c
 }
@@ -172,7 +188,7 @@ func TestEntreeNiveaux(t *testing.T) {
 		n    Niveau
 		want []byte
 	}{{Trouvable, trouvable[:]}, {Introuvable, nil}, {Trouvable, trouvable[:]}} {
-		e, err := b.a.EcrireEntree(h, id.ecriture("Le-a", c.n))
+		e, err := b.a.EcrireEntree(b.courante(h), id.ecriture("Le-a", c.n))
 		if err != nil {
 			t.Fatal(c.n, err)
 		}
@@ -188,28 +204,28 @@ func TestEntreeNiveaux(t *testing.T) {
 		t.Fatalf("%d entrées", n)
 	}
 	for _, n := range []Niveau{0, Introuvable + 1} {
-		if _, err := b.a.EcrireEntree(h, id.ecriture("Le-a", n)); !errors.Is(err, ErrRequete) {
+		if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture("Le-a", n)); !errors.Is(err, ErrRequete) {
 			t.Errorf("niveau %d : %v", n, err)
 		}
 	}
 	// Pseudo : celui du compte (casse ignorée, comme p_exact), jamais un sosie ni un autre.
 	pose := id.ecriture("LE-A", Trouvable)
-	if _, err := b.a.EcrireEntree(h, pose); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), pose); err != nil {
 		t.Error("casse :", err)
 	}
 	for _, p := range []string{"Lea", "le_a", "bob", "Le-a "} {
-		if _, err := b.a.EcrireEntree(h, id.ecriture(p, Trouvable)); !errors.Is(err, compte.ErrPseudoAutre) &&
+		if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture(p, Trouvable)); !errors.Is(err, compte.ErrPseudoAutre) &&
 			!errors.Is(err, ErrRequete) {
 			t.Errorf("%q : %v", p, err)
 		}
 	}
 	h2 := b.compte(t, "Bob")
-	if _, err := b.a.EcrireEntree(h2, nouvelleIdentite().ecriture("Bob", Trouvable)); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h2), nouvelleIdentite().ecriture("Bob", Trouvable)); err != nil {
 		t.Error(err)
 	}
 	// Compte inconnu.
 	var inconnu [16]byte
-	if _, err := b.a.EcrireEntree(inconnu, id.ecriture("Le-a", Trouvable)); !errors.Is(err, compte.ErrSession) {
+	if _, err := b.a.EcrireEntree(b.courante(inconnu), id.ecriture("Le-a", Trouvable)); !errors.Is(err, compte.ErrSession) {
 		t.Error("compte inconnu :", err)
 	}
 	// Boîte d'un autre compte (même s_boite) : refusée, rien n'est écrit.
@@ -224,18 +240,18 @@ func TestEntreeNiveaux(t *testing.T) {
 	}
 	av1, av2 := boites()
 	e3.SBoite = pose.SBoite
-	if _, err := b.a.EcrireEntree(h2, e3); !errors.Is(err, ErrBoitePrise) {
+	if _, err := b.a.EcrireEntree(b.courante(h2), e3); !errors.Is(err, ErrBoitePrise) {
 		t.Error("boîte prise :", err)
 	}
 	if ap1, ap2 := boites(); [16]byte(ap1) != Boite(pose.SBoite) || !bytes.Equal(av1, ap1) || !bytes.Equal(av2, ap2) {
 		t.Error("boîte prise : une ligne a changé")
 	}
 	// Effacer : l'entrée et ses KeyPackages partent ; effacer deux fois ne fait rien.
-	if err := b.a.PoserKeyPackages(h, kps(3), 0); err != nil {
+	if err := b.a.PoserKeyPackages(b.courante(h), kps(3), 0); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := b.a.EffacerEntree(h); err != nil {
+		if err := b.a.EffacerEntree(b.courante(h)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -273,7 +289,7 @@ func TestCertCleRefuseALEcriture(t *testing.T) {
 	e.CleDemandes = append(append([]byte{}, a.cle...), 0)
 	cas["clé longue"] = e
 	for nom, e := range cas {
-		if _, err := b.a.EcrireEntree(h, e); !errors.Is(err, ErrRequete) {
+		if _, err := b.a.EcrireEntree(b.courante(h), e); !errors.Is(err, ErrRequete) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
@@ -290,7 +306,7 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 	id := nouvelleIdentite()
 	cour := b.session(t, h)
 	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Lea", "lea"}, {"Lea", "bob", "bob"}} {
-		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable)); err != nil {
+		if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture(c.ancien, Trouvable)); err != nil {
 			t.Fatal(err)
 		}
 		if b.cleRecherche(t, h) == nil {
@@ -306,10 +322,10 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 			t.Errorf("%s → %s : pseudo %s, canon %s gardés", c.ancien, c.nouveau, deref(p), deref(k))
 		}
 		// L'ancien pseudo n'est plus signé.
-		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable)); !strings.EqualFold(c.ancien, c.nouveau) && !errors.Is(err, compte.ErrPseudoAutre) {
+		if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture(c.ancien, Trouvable)); !strings.EqualFold(c.ancien, c.nouveau) && !errors.Is(err, compte.ErrPseudoAutre) {
 			t.Errorf("ancien pseudo %s : %v", c.ancien, err)
 		}
-		if _, err := b.a.EcrireEntree(h, id.ecriture(c.nouveau, Trouvable)); err != nil {
+		if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture(c.nouveau, Trouvable)); err != nil {
 			t.Fatal(err)
 		}
 		want, _ := b.cles.EmpreinteExacte([]byte(c.nouveau))
@@ -328,10 +344,10 @@ func TestSuppressionCompteVideAnnuaire(t *testing.T) {
 		h [16]byte
 		p string
 	}{{h, "lea"}, {autre, "bob"}} {
-		if _, err := b.a.EcrireEntree(x.h, nouvelleIdentite().ecriture(x.p, Trouvable)); err != nil {
+		if _, err := b.a.EcrireEntree(b.courante(x.h), nouvelleIdentite().ecriture(x.p, Trouvable)); err != nil {
 			t.Fatal(err)
 		}
-		if err := b.a.PoserKeyPackages(x.h, kps(5), 4); err != nil {
+		if err := b.a.PoserKeyPackages(b.courante(x.h), kps(5), 4); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -368,10 +384,10 @@ func kps(n int) [][]byte {
 func TestKeyPackages(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea")
-	if err := b.a.PoserKeyPackages(h, kps(2), 0); !errors.Is(err, ErrSansEntree) {
+	if err := b.a.PoserKeyPackages(b.courante(h), kps(2), 0); !errors.Is(err, ErrSansEntree) {
 		t.Fatal("sans entrée :", err)
 	}
-	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("lea", Trouvable)); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), nouvelleIdentite().ecriture("lea", Trouvable)); err != nil {
 		t.Fatal(err)
 	}
 	trop := kps(1)[0]
@@ -381,13 +397,13 @@ func TestKeyPackages(t *testing.T) {
 		dernier int
 	}{"aucun": {nil, 0}, "21": {kps(21), 0}, "dernier hors liste": {kps(2), 2}, "dernier négatif": {kps(2), -1},
 		"trop court": {[][]byte{make([]byte, compte.KPTailleMin-1)}, 0}, "trop long": {[][]byte{trop}, 0}} {
-		if err := b.a.PoserKeyPackages(h, c.kps, c.dernier); !errors.Is(err, ErrRequete) {
+		if err := b.a.PoserKeyPackages(b.courante(h), c.kps, c.dernier); !errors.Is(err, ErrRequete) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
 	for _, n := range []int{20, 1, 7} {
 		l := kps(n)
-		if err := b.a.PoserKeyPackages(h, l, n-1); err != nil {
+		if err := b.a.PoserKeyPackages(b.courante(h), l, n-1); err != nil {
 			t.Fatal(n, err)
 		}
 		if got := b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); got != n {
@@ -409,7 +425,7 @@ func TestRienDeSecretStocke(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "Zoe-42")
 	id := nouvelleIdentite()
-	e, err := b.a.EcrireEntree(h, id.ecriture("Zoe-42", Introuvable))
+	e, err := b.a.EcrireEntree(b.courante(h), id.ecriture("Zoe-42", Introuvable))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,11 +497,11 @@ func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 		var err error
 		switch i % 3 {
 		case 0:
-			_, err = b.a.EcrireEntree(h, e)
+			_, err = b.a.EcrireEntree(b.courante(h), e)
 		case 1:
-			err = b.a.PoserKeyPackages(h, kps(2), 1)
+			err = b.a.PoserKeyPackages(b.courante(h), kps(2), 1)
 		case 2:
-			err = b.a.EffacerEntree(h)
+			err = b.a.EffacerEntree(b.courante(h))
 		}
 		if err != nil {
 			t.Fatal(i, err)
@@ -493,12 +509,37 @@ func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 	}
 }
 
+// Session fermée (déconnexion, bannissement, compte supprimé) entre son contrôle et l'écriture : rien
+// n'est écrit, signé ni compté.
+func TestAnnuaireSessionFermee(t *testing.T) {
+	b := nouveauBanc(t)
+	h, e, _ := b.inscrit(t, "lea", Trouvable, 3)
+	c := b.session(t, h)
+	reqs, _ := b.requetesJetons(t, Identite, 1)
+	if err := b.c.Deconnexion(c); err != nil {
+		t.Fatal(err)
+	}
+	neuve := e
+	neuve.Niveau = Introuvable
+	_, err1 := b.a.EcrireEntree(c, neuve)
+	_, err4 := b.a.EmettreJetons(c, Lots{Identite - 1: reqs})
+	for i, err := range []error{err1, b.a.EffacerEntree(c), b.a.PoserKeyPackages(c, kps(1), 0), err4} {
+		if !errors.Is(err, compte.ErrSession) {
+			t.Error(i, err)
+		}
+	}
+	if b.cleRecherche(t, h) == nil || b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]) != 3 {
+		t.Error("annuaire changé sans session")
+	}
+	b.jetonsDe(t, h, Identite, 1) // un par jour : le refus n'en a pas compté
+}
+
 func BenchmarkEcrireEntree(bm *testing.B) {
 	b := nouveauBanc(bm)
 	h := b.compte(bm, "lea")
 	e := nouvelleIdentite().ecriture("lea", Trouvable)
 	for bm.Loop() {
-		if _, err := b.a.EcrireEntree(h, e); err != nil {
+		if _, err := b.a.EcrireEntree(b.courante(h), e); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -535,7 +576,7 @@ func TestPseudoClairTrouvableSeul(t *testing.T) {
 		affiche, cano string
 	}{{Trouvable, "Eric-33", "Eric-33", "eric-33"}, {Introuvable, "Eric-33", "", ""},
 		{Trouvable, "ERIC-33", "ERIC-33", "eric-33"}} {
-		if _, err := b.a.EcrireEntree(h, id.ecriture(c.pseudo, c.n)); err != nil {
+		if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture(c.pseudo, c.n)); err != nil {
 			t.Fatal(err)
 		}
 		p, k := b.pseudoClair(t, h)
@@ -556,7 +597,7 @@ func TestPseudoClairTrouvableSeul(t *testing.T) {
 		t.Error("changement de pseudo : pseudo gardé")
 	}
 	// Refusé (autre pseudo) : rien n'est écrit, l'ancien état reste.
-	if _, err := b.a.EcrireEntree(h, id.ecriture("Eric-33", Trouvable)); !errors.Is(err, compte.ErrPseudoAutre) {
+	if _, err := b.a.EcrireEntree(b.courante(h), id.ecriture("Eric-33", Trouvable)); !errors.Is(err, compte.ErrPseudoAutre) {
 		t.Fatal(err)
 	}
 	if p, _ := b.pseudoClair(t, h); p != nil {
@@ -599,7 +640,7 @@ func TestCleDemandesAgeALEcriture(t *testing.T) {
 	} {
 		t.Run(c.nom, func(t *testing.T) {
 			avant := b.compter(t, `SELECT count(*) FROM annuaire WHERE jour_cle = ?`, int64(c.jour)*86400)
-			_, err := b.a.EcrireEntree(h, id.cleDu(c.jour).ecriture("lea", Trouvable))
+			_, err := b.a.EcrireEntree(b.courante(h), id.cleDu(c.jour).ecriture("lea", Trouvable))
 			if c.ok != (err == nil) || !c.ok && !errors.Is(err, ErrClePerimee) {
 				t.Fatal(err)
 			}
@@ -617,10 +658,10 @@ func TestCleDemandesTropVieilleAbsente(t *testing.T) {
 	h, moi := b.compte(t, "lea"), b.compte(t, "moi")
 	id := nouvelleIdentite()
 	e := id.ecriture("lea", Trouvable)
-	if _, err := b.a.EcrireEntree(h, e); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), e); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.a.PoserKeyPackages(h, kps(3), 2); err != nil {
+	if err := b.a.PoserKeyPackages(b.courante(h), kps(3), 2); err != nil {
 		t.Fatal(err)
 	}
 	// trouve : jour de la clé rendue par la recherche et par la boîte, -1 si absent.
@@ -657,7 +698,7 @@ func TestCleDemandesTropVieilleAbsente(t *testing.T) {
 	}
 	neuve := id.cleDu(jourBanc+32).ecriture("lea", Trouvable)
 	neuve.SBoite = e.SBoite
-	if _, err := b.a.EcrireEntree(h, neuve); err != nil {
+	if _, err := b.a.EcrireEntree(b.courante(h), neuve); err != nil {
 		t.Fatal(err)
 	}
 	if r, q := trouve(); r != jourBanc+32 || q != jourBanc+32 {

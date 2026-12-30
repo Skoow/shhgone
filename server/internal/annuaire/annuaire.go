@@ -112,24 +112,34 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// EcrireEntree : pose (ou remplace) l'entrée du compte h et rend l'entrée signée « pseudo ↔ ik »
+// txDe : tx, si la session c est encore ouverte au moment d'écrire ; sinon compte.ErrSession.
+func (s *Service) txDe(c compte.Courante, f func(*sql.Tx) error) error {
+	return s.tx(func(tx *sql.Tx) error {
+		if err := compte.SessionOuverte(tx, c); err != nil {
+			return err
+		}
+		return f(tx)
+	})
+}
+
+// EcrireEntree : pose (ou remplace) l'entrée du compte de la session c et rend l'entrée signée « pseudo ↔ ik »
 // du jour du serveur, que l'appareil garde (champ entree du coffre) et joint à ses demandes ; le
 // serveur ne la garde pas. Le pseudo doit être celui du compte (compte.CanonDuCompteTx), vérifié
 // dans la même transaction que l'écriture de la clé de recherche (un changement de pseudo ne peut
 // pas s'intercaler). Refus : requête mal formée, certificat de la clé de demandes faux
 // (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; clé de demandes de plus de
 // RotationCleJours jours ou datée de l'avenir, à ToleranceJours près (ErrClePerimee) ; autre pseudo
-// (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; compte inconnu
+// (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; session fermée
 // (compte.ErrSession).
-func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
+func (s *Service) EcrireEntree(c compte.Courante, e Ecriture) ([]byte, error) {
 	if err := s.verifier(e); err != nil {
 		return nil, err
 	}
-	err := s.tx(func(tx *sql.Tx) error {
-		if err := compte.PseudoDuCompteTx(tx, s.cles, h, e.Pseudo); err != nil {
+	err := s.txDe(c, func(tx *sql.Tx) error {
+		if err := compte.PseudoDuCompteTx(tx, s.cles, c.H, e.Pseudo); err != nil {
 			return err
 		}
-		l, err := s.ligne(h, e)
+		l, err := s.ligne(c.H, e)
 		if err != nil {
 			return err
 		}
@@ -178,21 +188,21 @@ func (s *Service) ligne(id [16]byte, e Ecriture) (ligne, error) {
 	return l, nil
 }
 
-// EffacerEntree : l'entrée du compte h et ses KeyPackages (sans entrée : rien). Le compte reste ;
+// EffacerEntree : l'entrée du compte de la session c et ses KeyPackages (sans entrée : rien). Le compte reste ;
 // il redevient absent de l'annuaire (ni recherche, ni QR).
-func (s *Service) EffacerEntree(h [16]byte) error {
-	return s.tx(func(tx *sql.Tx) error { return effacerTx(tx, h) })
+func (s *Service) EffacerEntree(c compte.Courante) error {
+	return s.txDe(c, func(tx *sql.Tx) error { return effacerTx(tx, c.H) })
 }
 
-// PoserKeyPackages : remplace les KeyPackages du compte h par kps (1 à compte.KPMax, chacun de
+// PoserKeyPackages : remplace les KeyPackages du compte de la session c par kps (1 à compte.KPMax, chacun de
 // compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]
 // étant celui de dernier recours. Entrée exigée
 // (ErrSansEntree) ; sinon ErrRequete.
-func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error {
+func (s *Service) PoserKeyPackages(c compte.Courante, kps [][]byte, dernier int) error {
 	if !keyPackagesValides(kps, dernier) {
 		return ErrRequete
 	}
-	return s.tx(func(tx *sql.Tx) error { return poserKeyPackagesTx(tx, h, kps, dernier) })
+	return s.txDe(c, func(tx *sql.Tx) error { return poserKeyPackagesTx(tx, c.H, kps, dernier) })
 }
 
 func keyPackagesValides(kps [][]byte, dernier int) bool {
