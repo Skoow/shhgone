@@ -29,7 +29,7 @@ sudo deploy/essais.sh <commit complet de 40 chiffres> complet   # tout, navigate
 - 40 Gio libres exigés pour Docker. Après coup : `sudo docker image prune -f` et `sudo docker builder prune -f` rendent la place.
 - Compte rendu : `/var/lib/shhdrop-essais/<date>-<commit>.log` ; la fin donne chaque étape, sa durée et son résultat.
 
-**À rapporter** : le tableau du résumé (étape, durée, réussi ou échec), les lignes de l'essai de charge (`charge.test.ts` : envois et téléchargements par seconde, mémoire du serveur) et du banc du moteur (Mio/s, Argon2id en ms), et pour chaque échec le nom du test et son message. Comparer les durées à celles de la CI (onglet Actions de GitHub) : l'écart dit ce que cette machine apporte. Un test qui échoue ici et passe en CI se signale avec son message complet ; il ne se corrige pas sur le serveur.
+**À rapporter** : le tableau du résumé (étape, durée, réussi ou échec), les lignes de l'essai de charge (`server/cmd/shhdrop/charge_test.go` : messages par seconde, délais, mémoire du serveur) et du banc du moteur (Mio/s, Argon2id en ms), et pour chaque échec le nom du test et son message. Comparer les durées à celles de la CI (onglet Actions de GitHub) : l'écart dit ce que cette machine apporte. Un test qui échoue ici et passe en CI se signale avec son message complet ; il ne se corrige pas sur le serveur.
 
 ## 1. État de départ (2 minutes)
 

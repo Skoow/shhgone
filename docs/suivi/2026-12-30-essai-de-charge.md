@@ -27,7 +27,8 @@ qui bloque et accélérer, sans rien retirer à la sécurité ni à la confident
 - Paliers de 20 à 60 s, profils pprof (processeur, mémoire, verrous, attentes) à chacun.
 - **Disque lent simulé** : 2 ms ajoutées à chaque `fsync` par `strace -D -f --seccomp-bpf -e trace=fsync,fdatasync
   -e inject=fsync,fdatasync:delay_enter=2000`. Le disque d'essai répond en 0,2 ms, bien mieux qu'un disque ordinaire.
-- Le générateur (test Go à étiquette `charge`, un millier de lignes) n'est **pas** dans le dépôt : trop long.
+- Le générateur est `server/cmd/shhdrop/charge_test.go` (étiquette `charge` : jamais dans la CI ni dans le serveur), gardé pour
+  l'essai sur la vraie machine.
 
 ## 3. Avant et après
 

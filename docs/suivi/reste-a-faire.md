@@ -46,7 +46,8 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
     de la mémoire (`HorsLigne`) ; « enregistrée » acceptée pour un message qui n'est pas une photo de moi.
   - Limite : coffre privé plein vers 940 contacts ; à décider.
 - Limite : un voleur de passkey peut annuler sans fin une demande faite sur le site ; la vraie personne passe avec ses deux preuves.
-- Page d'administration, relue et essayée en vrai le 30 décembre : corrections en cours (« Tout va bien » à tort, place des messages, textes, coût de la relecture).
+- Serveur, essai de charge du 30 décembre (`2026-12-30-essai-de-charge.md`) : 600 messages/s tenus sur 2 cœurs. Reste : l'essai sur la vraie machine ; une alerte à 70 % des
+  places de connexion (après une coupure, une connexion morte garde la sienne 45 s). Base d'essai ou de préproduction créée avant le 30 décembre : à recréer.
 - Avant la sortie : recherche des dessins, marques et brevets déposés (interface, vocal, vue unique) par un conseil en propriété industrielle (D42-223).
 - Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
 - Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à
