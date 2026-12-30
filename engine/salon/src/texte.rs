@@ -113,10 +113,11 @@ pub fn preparer_texte(s: &str) -> Result<String> {
 }
 
 /// Forme comparée par la recherche sur l'appareil : NFKD sans les marques, en minuscules
-/// (« Été » se trouve par « ete »).
+/// (« Été » se trouve par « ete ») ; le sigma final grec est un sigma.
 pub fn cle_recherche(s: &str) -> String {
     let nu = s.nfkd().filter(|c| !is_combining_mark(*c));
-    nu.flat_map(char::to_lowercase).collect()
+    let bas = nu.flat_map(char::to_lowercase);
+    bas.map(|c| if c == 'ς' { 'σ' } else { c }).collect()
 }
 
 /// Renvoie le pseudonyme nettoyé ou `pseudo_invalide` (règle de `shhdrop_core::texte`,
@@ -238,8 +239,9 @@ fn prendre_graphemes(s: &str, points: usize, octets: usize) -> String {
     out
 }
 
+/// Le liant (U+200D) compte : la coupe entre deux graphèmes peut le laisser en dernier.
 fn rogner_fin(s: &str) -> &str {
-    s.trim_end_matches(|c: char| c.is_whitespace() || c == '.')
+    s.trim_end_matches(|c: char| c.is_whitespace() || c == '.' || c == '\u{200D}')
 }
 
 /// Nom de fichier affichable et téléchargeable : voir l'en-tête du module. Ne renvoie jamais de
@@ -331,6 +333,7 @@ mod tests {
         assert_eq!(cle_recherche("e\u{301}te"), "ete");
         assert_eq!(cle_recherche("ﬁn Straße"), "fin straße");
         assert_eq!(cle_recherche("Привет"), "привет");
+        assert_eq!(cle_recherche("ΟΔΟΣ"), cle_recherche("οδός"));
     }
 
     #[test]
@@ -620,8 +623,18 @@ mod tests {
         assert_eq!(s, format!("{}.png", "日".repeat(83))); // (255 - 4) / 3 = 83
         let s = n(&"😀".repeat(130));
         assert_eq!(s, "😀".repeat(63)); // 63 × 4 = 252 octets ; 64 × 4 = 256 > 255
+        // Liant laissé en dernier par la coupe : retiré.
+        assert_eq!(
+            n(&format!("{}❤\u{200D}\u{2388}.pdf", "a".repeat(114))),
+            format!("{}❤.pdf", "a".repeat(114))
+        );
+        assert_eq!(
+            n(&format!("{}❤\u{200D}\u{2388}", "a".repeat(118))),
+            format!("{}❤", "a".repeat(118))
+        );
         // idempotence
         for v in [
+            format!("{}❤\u{200D}\u{2388}.pdf", "a".repeat(114)),
             "a".repeat(500),
             "é".repeat(300) + ".txt",
             "😀".repeat(300),

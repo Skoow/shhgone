@@ -937,9 +937,9 @@ export class ClientSalon {
     if (code === "attente_pleine") return this.#reprendre();
     // Entrée libre : un autre Commit de l'époque est passé avant le nôtre (§7.3).
     if (code === "entree_perdue") return this.#reessayerEntree();
-    // État gardé en retard sur le groupe (un Commit perdu entre la sauvegarde et le départ) :
-    // reprise tout de suite, sans attendre un deuxième expéditeur.
-    if (this.#restaure && (code === "epoque_perdue" || code === "mls_invalide") && siege !== this.siege) return this.#abandonnerRestauration();
+    // État gardé en retard sur le groupe (un Commit, peut-être le nôtre, parti après la
+    // sauvegarde) : reprise tout de suite, sans attendre un deuxième expéditeur.
+    if (this.#restaure && (code === "epoque_perdue" || (code === "mls_invalide" && siege !== this.siege))) return this.#abandonnerRestauration();
     // Message parti juste avant notre entrée : illisible pour nous, sans que nous soyons en retard.
     if (code === "epoque_perdue" && this.#deps.horloge.maintenant() - this.#entreeMs < ENTREE_RECENTE_MS) return;
     if ((code === "epoque_perdue" || code === "mls_invalide") && this.dansLeGroupe()) {

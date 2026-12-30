@@ -4,11 +4,13 @@ use openmls::prelude::tls_codec::{Deserialize as _, Serialize as _};
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 use shhdrop_salon::{
-    CleIdentite, Conversation, EN_TETE4_CONTROLE, Error, Fournisseur, IdentiteCompte, MAX_CHARGE,
-    Recu, TAILLE_POINT, certifier, creer_conversation, key_package_compte,
+    CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Error, Fournisseur, IdentiteCompte,
+    MAX_CHARGE, Minuteur, Recu, TAILLE_POINT, certifier, creer_conversation, key_package_compte,
     key_package_compte_ordinaire, ouvrir_point, rejoindre_conversation, revenir, sceller_controle4,
     sceller_point,
 };
+
+use std::collections::BTreeSet;
 
 const JOUR: u32 = 20_436;
 const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
@@ -398,6 +400,21 @@ fn commit_manque_epoque_perdue() {
     let _ = a;
 }
 
+/// État gardé d'avant notre Commit, déjà dans la boîte : signalé, sinon un second Commit ferait
+/// bifurquer la conversation en silence.
+#[test]
+fn etat_garde_d_avant_notre_commit() {
+    let (a, _, ca, _) = deux();
+    let mut avant = relu(&ca);
+    let mut ca = ca;
+    let c = ca.mettre_a_jour(&a).unwrap();
+    assert_eq!(avant.recevoir(&c), Err(Error::EpoquePerdue));
+    // Même avec un autre Commit de nous déjà en attente.
+    let mut avant = relu(&avant);
+    avant.mettre_a_jour(&a).unwrap();
+    assert_eq!(avant.recevoir(&c), Err(Error::EpoquePerdue));
+}
+
 /// Autre appareil du même compte (même identité d'appareil, gardée au coffre) revenu par le
 /// point : son commit externe retire notre feuille. `AutreAppareil`, état inchangé ; l'autre
 /// membre l'applique comme un retour.
@@ -532,4 +549,269 @@ fn point_autre_suite_refuse() {
         revenir(&a, ca.s_conv(), &cle(2).ik(), &p).unwrap_err(),
         Error::SuiteRefusee
     );
+}
+
+/// Messages, volatils, Commits, états gardés relus trop tard, retours par le point : au hasard
+/// (graines fixes), puis les deux sont à la même époque et se lisent ; rien n'est perdu sans perte
+/// d'état.
+#[test]
+fn conversation_au_hasard() {
+    for graine in 1..=8 {
+        let (a, b, ca, cb) = deux();
+        let mut s = Sim {
+            point: (ca.epoque(), ca.point(&a).unwrap()),
+            id: [a, b],
+            c: [ca, cb],
+            cur: [0; 2],
+            log: vec![],
+            vol: vec![],
+            lus: Default::default(),
+            attendus: Default::default(),
+            restaure: [false; 2],
+            cliche: [None, None],
+            k: 0,
+            calme: graine % 2 == 0,
+            perdue: [false; 2],
+        };
+        let mut al = Alea(graine);
+        for _ in 0..3 {
+            for _ in 0..50 {
+                if s.calme {
+                    s.cliche = [None, None];
+                }
+                s.pas(&mut al);
+            }
+            s.converger();
+        }
+    }
+}
+
+struct Alea(u64);
+impl Alea {
+    fn suivant(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn n(&mut self, n: usize) -> usize {
+        (self.suivant() % n as u64) as usize
+    }
+}
+
+/// Deux appareils et leur boîte : `cur`, trames lues ; `vol`, volatiles en route ; `attendus`,
+/// messages que l'autre doit lire ; `calme`, ni état ancien ni retour ; `perdue`, retour à refaire.
+struct Sim {
+    id: [IdentiteCompte; 2],
+    c: [Conversation; 2],
+    cur: [usize; 2],
+    log: Vec<Vec<u8>>,
+    vol: Vec<(usize, Vec<u8>)>,
+    point: (u64, Vec<u8>),
+    lus: [BTreeSet<Vec<u8>>; 2],
+    attendus: [BTreeSet<Vec<u8>>; 2],
+    restaure: [bool; 2],
+    cliche: [Option<(Vec<u8>, usize)>; 2],
+    k: u32,
+    calme: bool,
+    perdue: [bool; 2],
+}
+
+impl Sim {
+    fn lire(&mut self, i: usize, fin: usize) {
+        while !self.perdue[i] && self.cur[i] < fin.min(self.log.len()) {
+            let r = self.cur[i];
+            self.cur[i] += 1;
+            let rang = r as u64 + 1;
+            let t = self.log[r].clone();
+            match self.c[i].recevoir_trame(rang, &t) {
+                Ok(Recu::Message { donnees, .. }) => {
+                    assert!(
+                        self.lus[i].insert(donnees.to_vec()) || self.restaure[i],
+                        "message en double"
+                    );
+                }
+                Ok(Recu::Commit { .. }) => {
+                    if let Ok(p) = self.c[i].point(&self.id[i])
+                        && self.c[i].epoque() > self.point.0
+                    {
+                        self.point = (self.c[i].epoque(), p);
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    assert!(!matches!(e, Error::MlsInterne), "{e:?}");
+                    // Contrat : le retour est à refaire sur un point plus haut, l'état est à jeter.
+                    if e == Error::EntreePerdue || e == Error::EpoquePerdue && self.restaure[i] {
+                        self.perdue[i] = true;
+                    }
+                }
+            }
+            // La même trame rejouée au même rang : jamais lue deux fois.
+            if rang.is_multiple_of(3) {
+                let x = self.c[i].recevoir_trame(rang, &t);
+                assert!(
+                    !matches!(x, Ok(Recu::Message { .. } | Recu::Commit { .. })),
+                    "rejeu {x:?}"
+                );
+            }
+        }
+    }
+    fn message(&mut self, i: usize, volatile: bool) -> bool {
+        if self.perdue[i] {
+            return false;
+        }
+        self.k += 1;
+        let m = format!("m{} de {i}", self.k).into_bytes();
+        let Ok(x) = self.c[i].envoyer(&self.id[i], &m) else {
+            return false;
+        };
+        let t = self.c[i]
+            .sceller(
+                EnTete4 {
+                    volatile,
+                    minuteur: Minuteur::depuis(1).unwrap(),
+                },
+                &x,
+            )
+            .unwrap();
+        assert_eq!(t.len(), 1);
+        if volatile {
+            self.vol.push((1 - i, t[0].clone()));
+        } else {
+            self.log.extend(t);
+            if self.cur[i] + 1 == self.log.len() {
+                self.attendus[1 - i].insert(m);
+            }
+        }
+        true
+    }
+    fn commit(&mut self, i: usize) {
+        if self.perdue[i] {
+            return;
+        }
+        if let Ok(x) = self.c[i].mettre_a_jour(&self.id[i]) {
+            self.log
+                .extend(self.c[i].sceller(EN_TETE4_CONTROLE, &x).unwrap());
+        }
+    }
+    fn retour(&mut self, i: usize) {
+        self.perdue[i] = false;
+        self.cliche[i] = None;
+        let s = *self.c[i].s_conv();
+        let (c, x) = revenir(&self.id[i], &s, &cle(2 - i as u8).ik(), &self.point.1).unwrap();
+        self.c[i] = c;
+        self.restaure[i] = true;
+        self.log
+            .extend(self.c[i].sceller(EN_TETE4_CONTROLE, &x).unwrap());
+    }
+    fn pas(&mut self, a: &mut Alea) {
+        let i = a.n(2);
+        let op = a.n(14);
+        match op {
+            0..=2 => {
+                self.message(i, false);
+            }
+            3 => {
+                self.message(i, true);
+            }
+            4 | 5 => {
+                let f = self.cur[i] + 1 + a.n(6);
+                self.lire(i, f)
+            }
+            6 | 7 => {
+                let l = self.log.len();
+                self.lire(i, l)
+            }
+            8 => self.commit(i),
+            9 => {
+                let o = self.c[i].exporter().unwrap();
+                self.c[i] = Conversation::importer(&o).unwrap();
+                assert_eq!(self.c[i].exporter().unwrap(), o);
+                let o = self.id[i].exporter().unwrap();
+                self.id[i] = IdentiteCompte::importer(&o).unwrap();
+            }
+            10 => {
+                if !self.perdue[i] {
+                    self.cliche[i] = Some((self.c[i].exporter().unwrap().to_vec(), self.cur[i]))
+                }
+            }
+            11 => {
+                if a.n(3) == 0
+                    && let Some((o, c)) = self.cliche[i].take()
+                {
+                    self.c[i] = Conversation::importer(&o).unwrap();
+                    self.cur[i] = c;
+                    self.perdue[i] = false;
+                    self.restaure[i] = true;
+                }
+            }
+            12 => {
+                if !self.vol.is_empty() {
+                    let (d, t) = self.vol.remove(a.n(self.vol.len()));
+                    let _ = self.c[d].recevoir_trame(0, &t);
+                }
+            }
+            _ => {
+                if a.n(5) == 0 && !self.calme {
+                    self.retour(i)
+                }
+            }
+        }
+    }
+    fn converger(&mut self) {
+        for tour in 0.. {
+            for i in 0..2 {
+                let l = self.log.len();
+                self.lire(i, l)
+            }
+            let e = [self.c[0].epoque(), self.c[1].epoque()];
+            let l = [self.cur[0], self.cur[1]]
+                .iter()
+                .all(|c| *c == self.log.len());
+            let (x, y) = (self.message(0, false), self.message(1, false));
+            for i in 0..2 {
+                let l = self.log.len();
+                self.lire(i, l)
+            }
+            let k = self.k;
+            let ok = |s: &Self, i: usize, k: u32| {
+                s.lus[i].contains(format!("m{k} de {}", 1 - i).as_bytes())
+            };
+            if l && x && y && e[0] == e[1] && ok(self, 1, k - 1) && ok(self, 0, k) {
+                break;
+            }
+            // Les deux ont perdu l'état et le dernier point est dépassé : on repart de la fin de la boîte.
+            if self.perdue[0] && self.perdue[1] {
+                self.cur = [self.log.len(); 2];
+            }
+            assert!(tour < 8, "pas de convergence {e:?} écrit {x} {y}");
+            if e[0] != e[1] || !x || !y {
+                let i = if !x {
+                    0
+                } else if !y {
+                    1
+                } else if e[0] < e[1] {
+                    0
+                } else {
+                    1
+                };
+                assert!(
+                    self.restaure[0] || self.restaure[1],
+                    "retour nécessaire sans perte d'état : {e:?} {x} {y}"
+                );
+                self.retour(i);
+            }
+        }
+        for i in 0..2 {
+            if !self.restaure[0] && !self.restaure[1] {
+                let m: Vec<_> = self.attendus[i]
+                    .difference(&self.lus[i])
+                    .map(|x| String::from_utf8_lossy(x).into_owned())
+                    .collect();
+                assert!(m.is_empty(), "perdus chez {i} : {m:?}");
+            }
+        }
+    }
 }

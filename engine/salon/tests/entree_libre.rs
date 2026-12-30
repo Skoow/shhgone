@@ -9,6 +9,7 @@ use shhdrop_salon::{
     ClesSalon, Enveloppe, Error, Evenement, Message, ProfilSigne, Regle, Salon, TAILLE_DESCRIPTION,
     cle_publique_role, cles_depuis_maitre, cles_salon, identite_createur, nouvelle_identite,
 };
+use std::collections::{HashMap, HashSet, VecDeque};
 
 const GESTION: [u8; 32] = [0x47; 32];
 
@@ -885,4 +886,411 @@ fn arrivant_ne_lit_pas_l_historique() {
     sv.sync(0);
     sv.sync(1);
     sv.message(0, 3, &[1, 2]);
+}
+
+/// Page rechargée entre l'envoi de notre Commit et son écho : l'état gardé est d'avant lui. À deux
+/// et à trois, il est en retard (`epoque_perdue`) ; revenu sans état, tous se lisent.
+#[test]
+fn etat_garde_d_avant_notre_commit() {
+    for n in [1, 2] {
+        let mut sv = Serveur::creer();
+        for s in 1..=n {
+            sv.arriver(s, 0);
+            sv.entrer(s);
+        }
+        for s in 0..=n {
+            sv.sync(s);
+        }
+        let c = cles();
+        let garde = sv.salon(1).exporter().unwrap();
+        let curseur = sv.membre(1).curseur;
+        let t = sv.salon(1).renouveler(&c).unwrap();
+        assert_eq!(sv.salon(1).exporter().err(), Some(Error::CommitEnCours));
+        sv.envoyer_trames(1, t);
+        sv.membre(1).s = Salon::importer(&garde, &c).unwrap();
+        sv.membre(1).curseur = curseur;
+        assert_eq!(sv.sync_dernier(1), Err(Error::EpoquePerdue), "{n}");
+        sv.sync(0);
+        sv.deposer(0);
+        sv.arriver(1, 1);
+        sv.entrer(1);
+        sv.renouveler(1);
+        let autres: Vec<u8> = (0..=n).filter(|&s| s != 1).collect();
+        for &s in &autres {
+            sv.sync(s);
+        }
+        sv.message(1, 1, &autres);
+        sv.message(0, 2, &[1]);
+    }
+}
+
+/// Arrivées, départs, courses, messages, états gardés relus trop tard : au hasard (graines fixes),
+/// puis tous finissent dans le même groupe et se lisent.
+#[test]
+fn salon_au_hasard() {
+    for graine in 1..=4 {
+        let (mut sim, mut a) = (Sim::nouveau(), Alea(graine));
+        for _ in 0..3 {
+            for _ in 0..70 {
+                sim.pas(&mut a);
+            }
+            sim.converger();
+            if sim.orphelin {
+                break;
+            }
+        }
+    }
+}
+
+struct Alea(u64);
+impl Alea {
+    fn suivant(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn n(&mut self, n: usize) -> usize {
+        (self.suivant() % n as u64) as usize
+    }
+}
+
+/// Un salon mené au hasard comme par l'app : `file`, trames prêtes et pas encore parties ;
+/// `cliches`, états gardés ; `ancien`, sièges revenus d'un état gardé.
+struct Sim {
+    sv: Serveur,
+    file: HashMap<u8, VecDeque<Vec<u8>>>,
+    arrivees: HashMap<u8, u8>,
+    cliches: HashMap<u8, (Vec<u8>, u64)>,
+    ancien: HashSet<u8>,
+    msgs: HashMap<[u8; 16], (u8, u32)>,
+    k: u32,
+    /// Plus personne n'a l'état du groupe : l'app le refonde.
+    orphelin: bool,
+}
+
+impl Sim {
+    fn nouveau() -> Sim {
+        Sim {
+            sv: Serveur::creer(),
+            file: HashMap::new(),
+            arrivees: HashMap::new(),
+            cliches: HashMap::new(),
+            ancien: HashSet::new(),
+            msgs: HashMap::new(),
+            k: 0,
+            orphelin: false,
+        }
+    }
+    fn presents(&self) -> Vec<u8> {
+        (0..20u8)
+            .filter(|&i| self.sv.m[i as usize].is_some())
+            .collect()
+    }
+    fn dedans(&mut self, s: u8) -> bool {
+        self.sv.salon(s).epoque().is_some()
+    }
+    fn lire(&mut self, s: u8, fin: u64) {
+        let lu = self.sv.sync_jusqua(s, fin);
+        let (mut depot, mut retard) = (false, false);
+        for (_, r) in lu {
+            match r {
+                Ok(Evenement::Message {
+                    de_siege,
+                    enveloppe,
+                    ..
+                }) => {
+                    let (de, k) = self.msgs[&enveloppe.id];
+                    assert_eq!(de, de_siege);
+                    let Message::Texte { x } = &enveloppe.message else {
+                        panic!()
+                    };
+                    assert_eq!(x, &format!("message {k}"));
+                }
+                Ok(Evenement::CommitAccepte { .. }) => depot = true,
+                Ok(_) => {}
+                Err(e) => {
+                    // État relu en retard sur le groupe : reprise, comme l'app.
+                    retard |= e == Error::EpoquePerdue && self.ancien.contains(&s);
+                    assert!(
+                        self.ancien.contains(&s) || !matches!(e, Error::MessageInvalide),
+                        "{e:?} sans état ancien"
+                    );
+                    assert!(
+                        !matches!(
+                            e,
+                            Error::MlsInterne | Error::TrameCorrompue | Error::AttentePleine
+                        ),
+                        "{e:?}"
+                    );
+                }
+            }
+        }
+        if depot {
+            self.deposer(s)
+        }
+        if retard {
+            self.arrivee(s)
+        }
+    }
+    fn arrivee(&mut self, s: u8) {
+        let g = self.arrivees.entry(s).or_insert(0);
+        *g += 1;
+        let n = nonce(s, *g);
+        self.file.remove(&s);
+        self.cliches.remove(&s);
+        self.ancien.remove(&s);
+        self.sv.ajouter(Ev::Annonce(s, n));
+        let id = if s == 0 {
+            identite_createur(0, n, &GESTION).unwrap()
+        } else {
+            nouvelle_identite(s, n).unwrap()
+        };
+        self.sv.nouveau(s, id);
+    }
+    fn sortir(&mut self, s: u8, t: Vec<Vec<u8>>) {
+        self.file.entry(s).or_default().extend(t);
+    }
+    fn vider_une(&mut self, s: u8) {
+        if let Some(f) = self.file.get_mut(&s).and_then(|q| q.pop_front()) {
+            self.sv.ajouter(Ev::Trame(s, f));
+        }
+    }
+    fn tenter(&mut self, s: u8) {
+        let (r_d, d) = self.sv.desc.clone().unwrap();
+        let c = cles();
+        if let Ok(t) = self.sv.salon(s).entrer_par_description(&c, r_d, &d) {
+            self.sortir(s, t);
+        }
+    }
+    fn deposer(&mut self, s: u8) {
+        let c = cles();
+        if let Ok((r, d)) = self.sv.salon(s).description(&c, &[])
+            && self.sv.desc.as_ref().is_none_or(|x| x.0 < r)
+        {
+            self.sv.desc = Some((r, d));
+        }
+    }
+    fn message(&mut self, s: u8) -> bool {
+        self.k += 1;
+        let mut e = env(self.k);
+        e.id[..4].copy_from_slice(&self.k.to_le_bytes());
+        match self.sv.salon(s).envoyer(&cles(), &e) {
+            Ok(t) => {
+                self.msgs.insert(e.id, (s, self.k));
+                self.sortir(s, vec![t.to_vec()]);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+    fn pas(&mut self, a: &mut Alea) {
+        let p = self.presents();
+        let s = p[a.n(p.len())];
+        let op = a.n(16);
+        let c = cles();
+        match op {
+            0 => {
+                let n = 1 + a.n(6) as u8;
+                if !p.contains(&n) {
+                    self.arrivee(n)
+                }
+            }
+            1 => {
+                if s != 0 && a.n(2) == 0 {
+                    self.sv.ajouter(Ev::Parti(s));
+                    self.sv.m[s as usize] = None;
+                    self.file.remove(&s);
+                    self.cliches.remove(&s);
+                    self.ancien.remove(&s);
+                }
+            }
+            2 => {
+                if a.n(if s == 0 { 12 } else { 3 }) == 0 {
+                    self.arrivee(s)
+                }
+            }
+            3 | 4 => {
+                if !self.dedans(s) && !self.sv.salon(s).entree_en_cours() {
+                    self.tenter(s)
+                }
+            }
+            5 | 6 => {
+                let fin = self.sv.membre(s).curseur + 1 + a.n(12) as u64;
+                self.lire(s, fin)
+            }
+            7 => self.lire(s, u64::MAX),
+            8 => {
+                if let Ok(t) = self.sv.salon(s).renouveler(&c) {
+                    self.sortir(s, t)
+                }
+            }
+            9 => {
+                if let Some(&x) = self.sv.salon(s).a_retirer().first()
+                    && let Ok(t) = self.sv.salon(s).retirer(&c, x)
+                {
+                    self.sortir(s, t)
+                }
+            }
+            10 => {
+                let nom = format!("n{}", a.n(5));
+                if let Ok(t) = self.sv.salon(0).renommer(&c, &nom) {
+                    self.sortir(0, t)
+                }
+            }
+            11 => {
+                self.message(s);
+            }
+            12 => {
+                self.lire(s, u64::MAX);
+                self.deposer(s)
+            }
+            13 => {
+                for _ in 0..1 + a.n(8) {
+                    self.vider_une(s)
+                }
+            }
+            14 => {
+                if let Ok(o) = self.sv.salon(s).exporter() {
+                    let relu = Salon::importer(&o, &c).expect("relire son propre état");
+                    assert_eq!(relu.exporter().unwrap(), o);
+                    if a.n(2) == 0 {
+                        self.sv.membre(s).s = relu;
+                    } else {
+                        let cur = self.sv.membre(s).curseur;
+                        self.cliches.insert(s, (o.to_vec(), cur));
+                    }
+                }
+            }
+            _ => {
+                if let Some((o, cur)) = self.cliches.remove(&s) {
+                    // Arrêt brutal : l'app repart d'un état plus ancien, ce qui n'était pas parti est perdu.
+                    self.sv.m[s as usize] = Some(Membre {
+                        s: Salon::importer(&o, &c).unwrap(),
+                        k: 0,
+                        curseur: cur,
+                    });
+                    self.file.remove(&s);
+                    self.ancien.insert(s);
+                }
+            }
+        }
+    }
+    fn converger(&mut self) {
+        let c = cles();
+        for tour in 0..60 {
+            for s in self.presents() {
+                while self.file.get(&s).is_some_and(|q| !q.is_empty()) {
+                    self.vider_une(s)
+                }
+            }
+            for s in self.presents() {
+                self.lire(s, u64::MAX)
+            }
+            let p = self.presents();
+            let ep: Vec<Option<u64>> = p.iter().map(|&s| self.sv.salon(s).epoque()).collect();
+            let max = ep.iter().flatten().max().copied();
+            if ep.iter().all(|e| *e == max)
+                && p.iter().all(|&s| {
+                    self.sv.salon(s).membres() == p
+                        && self.sv.salon(s).a_retirer().is_empty()
+                        && !self.sv.salon(s).renouvellement_requis()
+                })
+            {
+                break;
+            }
+            assert!(
+                tour < 59,
+                "pas de convergence : présents {p:?} époques {ep:?} membres {:?}",
+                p.iter()
+                    .map(|&s| (s, self.sv.salon(s).membres(), self.sv.salon(s).a_retirer()))
+                    .collect::<Vec<_>>()
+            );
+            if max.is_none() && tour > 5 {
+                // Plus personne n'a l'état du groupe et la description est dépassée : groupe orphelin
+                // (l'app le refonde, `planifierOrphelin`).
+                self.orphelin = true;
+                return;
+            }
+            // En retard après un état ancien : reprise, comme l'app.
+            for (&s, e) in p.iter().zip(&ep) {
+                if e.is_some() && *e != max {
+                    assert!(
+                        self.ancien.contains(&s),
+                        "siège {s} en retard sans état ancien : {ep:?}"
+                    );
+                    self.arrivee(s);
+                }
+            }
+            if let Some(&s) = p
+                .iter()
+                .zip(&ep)
+                .find(|(s, e)| {
+                    **e == max
+                        && max.is_some()
+                        && self.sv.m[**s as usize].as_ref().unwrap().s.epoque() == max
+                })
+                .map(|x| x.0)
+            {
+                self.deposer(s);
+                let x = self.sv.salon(s).a_retirer();
+                let r = self.sv.salon(s).renouvellement_requis();
+                let t = if let Some(&x) = x.first() {
+                    Some(self.sv.salon(s).retirer(&c, x))
+                } else if r {
+                    Some(self.sv.salon(s).renouveler(&c))
+                } else {
+                    None
+                };
+                if let Some(t) = t {
+                    let t = t.unwrap_or_else(|e| panic!("commit de {s} : {e:?}"));
+                    self.sortir(s, t);
+                    continue;
+                }
+            }
+            for s in self.presents() {
+                if !self.dedans(s) && !self.sv.salon(s).entree_en_cours() {
+                    self.tenter(s);
+                    break;
+                }
+                if self.dedans(s)
+                    && self.sv.salon(s).renouvellement_requis()
+                    && let Ok(t) = self.sv.salon(s).renouveler(&c)
+                {
+                    self.sortir(s, t);
+                    break;
+                }
+            }
+        }
+        // Tous d'accord : codes, noms, et chacun lit chacun.
+        let p = self.presents();
+        let codes: Vec<_> = p
+            .iter()
+            .map(|&s| {
+                (
+                    self.sv.salon(s).code_salon().unwrap(),
+                    self.sv.salon(s).nom(),
+                    *self.sv.salon(s).exporter_sframe().unwrap(),
+                )
+            })
+            .collect();
+        assert!(codes.windows(2).all(|w| w[0] == w[1]), "{codes:?}");
+        for &s in &p {
+            assert!(self.message(s), "siège {s} n'écrit pas");
+            self.vider_une(s);
+            let k = self.k;
+            for &l in &p {
+                let r = self.sv.sync_dernier(l);
+                if l != s {
+                    assert!(
+                        matches!(&r, Ok(Evenement::Message { de_siege, enveloppe, .. }) if *de_siege == s && enveloppe.message == env(k).message),
+                        "{s} -> {l} : {r:?}"
+                    );
+                } else {
+                    assert_eq!(r, Ok(Evenement::Ignore));
+                }
+            }
+        }
+    }
 }

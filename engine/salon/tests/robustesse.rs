@@ -8,11 +8,11 @@ use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
     Activite, CleIdentite, ClesSalon, Demande, EN_TETE4_CONTROLE, EnTete, Enveloppe, Graine,
     Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_TRAME, Trousseau,
-    boite_demandes, certifier, cles_boite, cles_salon, decoder, decoder_carnet, encoder,
-    encoder_carnet, invitation_qr, lire_certificat, lire_credential_compte, lire_en_tete,
-    lire_en_tete4, lire_entree_signee, lire_invitation_qr, nettoyer_texte, ouvrir, ouvrir_colis,
-    ouvrir_description, ouvrir4, sceller, sceller_demande, sceller_description, sceller4,
-    verifier_pseudo,
+    boite_demandes, certifier, cle_recherche, cles_boite, cles_salon, decoder, decoder_carnet,
+    encoder, encoder_carnet, invitation_qr, lire_certificat, lire_credential_compte, lire_en_tete,
+    lire_en_tete4, lire_entree_signee, lire_invitation_qr, nettoyer_nom, nettoyer_nom_salon,
+    nettoyer_texte, ouvrir, ouvrir_colis, ouvrir_description, ouvrir4, preparer_texte, sceller,
+    sceller_demande, sceller_description, sceller4, verifier_pseudo,
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -539,4 +539,28 @@ fn verifier_pseudo_sans_panique() {
             let _ = verifier_pseudo(s);
         },
     );
+}
+
+/// Un texte déjà nettoyé ne change plus : ce que l'un envoie, l'autre l'accepte et l'affiche tel
+/// quel.
+#[test]
+fn nettoyages_idempotents() {
+    let mut rng = Xs(0x7E57_0003);
+    for _ in 0..20_000 {
+        let s = texte(&mut rng);
+        let n = nettoyer_nom(&s);
+        assert_eq!(nettoyer_nom(&n), n, "{s:?}");
+        for f in [
+            nettoyer_texte,
+            preparer_texte,
+            nettoyer_nom_salon,
+            verifier_pseudo,
+        ] {
+            if let Ok(p) = f(&s) {
+                assert_eq!(f(&p).as_ref(), Ok(&p), "{s:?}");
+            }
+        }
+        let c = cle_recherche(&s);
+        assert_eq!(cle_recherche(&c), c, "{s:?}");
+    }
 }

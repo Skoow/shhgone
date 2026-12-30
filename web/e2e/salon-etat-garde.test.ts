@@ -79,7 +79,8 @@ describe("salon : retour sur le même appareil avec l'état gardé", () => {
     return { c: client, evs };
   }
 
-  it("B recharge, A écrit pendant l'absence, B revient avec son état : même identité, message relu, conversation qui continue", async () => {
+  /** Salon neuf et son créateur, connecté. */
+  async function ouvrir(): Promise<{ a: Membre; kLien: Uint8Array; mdp: string }> {
     const mdp = generatePassword();
     const p = await preparer(eng, mdp, { ttlHours: 1, maxMembers: 4 });
     const kLien = p.kLien.slice();
@@ -96,6 +97,11 @@ describe("salon : retour sur le même appareil avec l'état gardé", () => {
     expect(r.status).toBe(201);
     const a = await membre({ kLien, mdp, sGestion: p.sGestion, creerGroupe: true, cles: p.cles });
     await attendre(a, (e) => e.k === "connexion" && e.etat === "ouvert");
+    return { a, kLien, mdp };
+  }
+
+  it("B recharge, A écrit pendant l'absence, B revient avec son état : même identité, message relu, conversation qui continue", async () => {
+    const { a, kLien, mdp } = await ouvrir();
     const b = await membre({ kLien, mdp });
     await attendre(b, (e) => e.k === "groupe" && e.dansLeGroupe);
     const c = await membre({ kLien, mdp });
@@ -143,5 +149,49 @@ describe("salon : retour sur le même appareil avec l'état gardé", () => {
     a.c.envoyer({ k: "texte", x: "bon retour" }, 0);
     await attendre(b2, texteRecu("bon retour"));
     for (const m of [a, b2, c]) await attendreMembres(m, [0, 1, 2]);
+  });
+
+  // L'état gardé est d'avant le Commit : le renouvellement du premier retour part, la page se
+  // recharge avant de garder le nouvel état. Sans reprise, B et les autres ne se liraient plus.
+  it.each([2, 3])("B recharge juste après l'envoi de son Commit, à %i : reprise, puis messages dans les deux sens", async (n) => {
+    const { a, kLien, mdp } = await ouvrir();
+    const sieges = Array.from({ length: n }, (_, i) => i);
+    const invites: Membre[] = [];
+    while (invites.length < n - 1) {
+      const m = await membre({ kLien, mdp });
+      await attendre(m, (e) => e.k === "groupe" && e.dansLeGroupe);
+      invites.push(m);
+    }
+    const b = invites[0]!;
+    const autres = [a, ...invites.slice(1)];
+    for (const m of [a, ...invites]) await attendreMembres(m, sieges);
+    let garde: ReturnType<ClientSalon["exporterEtat"]> = null;
+    for (let i = 0; !(garde = b.c.exporterEtat()); i++) {
+      if (i > 200) throw new Error("aucun état exportable");
+      await dormir(50);
+    }
+    b.c.fermer();
+    const revenir = async (): Promise<Membre> => {
+      const evs: EvClient[] = [];
+      const c = ClientSalon.restaurer(deps(srv, eng), { ...garde!, kLien, cles: await cles(kLien, mdp) });
+      c.ecouter((e) => evs.push(e));
+      ouverts.push(c);
+      return { c, evs };
+    };
+    const b2 = await revenir();
+    await attendre(b2, (e) => e.k === "membres" && e.parMoi === true);
+    b2.c.fermer();
+
+    const b3 = await revenir();
+    await attendre(b3, (e) => e.k === "restauration" && !e.ok);
+    await attendre(b3, (e) => e.k === "groupe" && e.dansLeGroupe);
+    b3.c.envoyer({ k: "texte", x: "B est revenu" }, 0);
+    for (const m of autres) await attendre(m, texteRecu("B est revenu"));
+    for (const [i, m] of autres.entries()) {
+      m.c.envoyer({ k: "texte", x: `bon retour ${i}` }, 0);
+      await attendre(b3, texteRecu(`bon retour ${i}`));
+    }
+    for (const m of [...autres, b3]) await attendreMembres(m, sieges);
+    expect(b3.evs.filter((e) => e.k === "restauration")).toHaveLength(1);
   });
 });

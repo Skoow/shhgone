@@ -2052,6 +2052,7 @@ impl Salon {
         }
         let epoque = protocole.epoch().as_u64();
         let courante = groupe.epoch().as_u64();
+        let commit = protocole.content_type() == ContentType::Commit;
         match protocole.content_type() {
             ContentType::Application => {
                 if epoque > courante || courante - epoque > 1 {
@@ -2170,6 +2171,8 @@ impl Salon {
                     (_, membres) => membres,
                 })
             }
+            // Notre Commit, fait après l'état relu : les autres l'ont appliqué, pas nous.
+            ProcessedMessageContent::OwnPrivateMessage if commit => Err(Error::EpoquePerdue),
             _ => Ok(Evenement::Ignore),
         }
     }

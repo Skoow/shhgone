@@ -713,9 +713,9 @@ impl Conversation {
     /// s'il retire la nôtre au profit d'un autre appareil de notre compte : `AutreAppareil`.
     /// Commit d'une époque passée, message applicatif de plus d'une époque de retard ou d'une
     /// époque passée illisible, rejoué, dépassé par plus de 5 messages du même auteur (sa clé
-    /// n'est plus gardée) ou de nous : `Ignore`. Message d'une époque à venir
-    /// (Commit manqué) : `EpoquePerdue`. Proposition, autre groupe, autre message en clair :
-    /// `MlsInvalide`.
+    /// n'est plus gardée) ou de nous : `Ignore`. Message d'une époque à venir (Commit manqué), ou
+    /// Commit de nous que cet état n'a pas en attente (fait après lui) : `EpoquePerdue`.
+    /// Proposition, autre groupe, autre message en clair : `MlsInvalide`.
     pub fn recevoir(&mut self, mls: &[u8]) -> Result<Recu> {
         if let Some(h) = self.retour {
             return self.recevoir_avant_retour(h, mls);
@@ -745,6 +745,7 @@ impl Conversation {
             return Err(Error::MlsInvalide);
         }
         let (epoque, courante) = (protocole.epoch().as_u64(), self.epoque());
+        let commit = protocole.content_type() == ContentType::Commit;
         match protocole.content_type() {
             ContentType::Proposal => return Err(Error::MlsInvalide),
             ContentType::Commit if epoque < courante => return Ok(Recu::Ignore),
@@ -769,6 +770,7 @@ impl Conversation {
         let de_l_autre = externe
             || matches!(traite.sender(), Sender::Member(i) if *i != self.groupe.own_leaf_index());
         match traite.into_content() {
+            ProcessedMessageContent::OwnPrivateMessage if commit => Err(Error::EpoquePerdue),
             ProcessedMessageContent::OwnPrivateMessage => Ok(Recu::Ignore),
             _ if !de_l_autre => Err(Error::MlsInvalide),
             ProcessedMessageContent::ApplicationMessage(a) => Ok(Recu::Message {

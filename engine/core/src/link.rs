@@ -183,7 +183,7 @@ pub fn share_link_with_password(link: &str, password: &str) -> Result<String> {
     if pw.len() > 64 {
         return Err(Error::LienInvalide);
     }
-    Ok(format!("{link}.{}", pw.as_str()))
+    Ok(format!("{}.{}", u.href(), pw.as_str()))
 }
 
 /// Mot de passe du fragment : base64url canonique de 2 à 64 caractères, UTF-8 valide, une
@@ -654,6 +654,11 @@ mod tests {
         assert!(share_fragment(frag).is_none());
         assert_eq!(split_password(&q), (link.clone(), Some(pw.to_owned())));
         assert_eq!(kind(&parse_link(&split_password(&q).0, "/").unwrap()), 's');
+        // Lien collé avec un blanc ou un saut de ligne : le même QR code.
+        for (avant, apres) in [(" ", ""), ("", " "), ("", "\n")] {
+            let colle = format!("{avant}{link}{apres}");
+            assert_eq!(share_link_with_password(&colle, pw).as_ref(), Ok(&q));
+        }
         assert_eq!(
             share_link_with_password(&link, ""),
             Err(Error::LienInvalide)

@@ -258,6 +258,24 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     expect(depuis(ws2)).toBe(DEPUIS_REPRISE);
   });
 
+  // Page rechargée entre l'envoi de notre Commit et son écho : le moteur le dit manqué. Parcours
+  // réel, à deux et à trois : web/e2e/salon-etat-garde.test.ts.
+  it("notre Commit, parti après la sauvegarde, rejoué en boucle : une seule reprise", () => {
+    const b = banc();
+    b.f.reponse = (seq) => (seq >= 42 ? new Error("epoque_perdue") : { type: "ignore" });
+    const c = b.restaurer();
+    const evs: EvClient[] = [];
+    c.ecouter((e) => evs.push(e));
+    const ws1 = b.sockets[0]!;
+    ws1.ouvrir();
+    ws1.recevoir(liste(41, [[0, NONCE0], [1, NONCE1]]));
+    for (const seq of [42, 43, 44]) ws1.recevoir(trame(seq, 1));
+    expect(evs.filter((e) => e.k === "restauration")).toEqual([{ k: "restauration", ok: false }]);
+    expect(b.sockets).toHaveLength(2);
+    b.sockets[1]!.ouvrir();
+    expect(depuis(b.sockets[1]!)).toBe(DEPUIS_REPRISE);
+  });
+
   it("état illisible : restaurer lève, l'appelant passe par une reprise", () => {
     const b = banc({ importerLeve: true });
     expect(() => b.restaurer()).toThrow("etat_illisible");
