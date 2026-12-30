@@ -15,8 +15,20 @@ function souffle(c, s, t, d, de, a, v) {
   const b = c.createBuffer(1, Math.ceil(c.sampleRate * d), c.sampleRate), x = b.getChannelData(0), n = c.createBufferSource(), f = c.createBiquadFilter(); for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1;
   f.type = "bandpass"; f.Q.value = 2.4; f.frequency.setValueAtTime(de, t); f.frequency.exponentialRampToValueAtTime(a, t + d); n.buffer = b; n.connect(f); f.connect(enveloppe(c, s, t, d, v)); n.start(t);
 }
-let audio;
+// Appel. « Retour » : chez moi, tant que ça sonne chez l'autre. « Sonnerie » : chez la personne appelée. « Fin » : l'appel est terminé, micro coupé.
+const TONS = {
+  Retour: [4, (c, s, t) => { note(c, s, t, 1.3, 440, 440, .16); note(c, s, t, 1.3, 554, 554, .1); }],
+  Sonnerie: [2.6, (c, s, t) => { [523, 659, 784, 659].forEach((f, i) => note(c, s, t + i * .19, .34, f, f, .3)); }],
+  Fin: [0, (c, s, t) => { [523, 440, 349].forEach((f, i) => note(c, s, t + i * .2, .2, f, f, .26)); }],
+};
+let audio, ton;
+const ouvreSon = (type) => { audio ||= new AudioContext(); if (navigator.audioSession) navigator.audioSession.type = type; audio.resume(); };
+// Une seule tonalité à la fois ; sans nom, celle en cours s'arrête net.
+function tonalite(nom) {
+  if (ton) { clearInterval(ton.h); ton.g.gain.setTargetAtTime(0, audio.currentTime, .03); ton = null; } if (!nom) return;
+  ouvreSon(nom === "Sonnerie" ? "ambient" : "playback"); const g = audio.createGain(), [tous, joue] = TONS[nom], coup = () => joue(audio, g, audio.currentTime + .02); g.gain.value = .5; g.connect(audio.destination); coup();
+  if (tous) ton = { nom, g, h: setInterval(coup, tous * 1000) };
+}
 function son(nom, recu) {
-  if (!SONS[nom]) return; if (!audio) { if (navigator.audioSession) navigator.audioSession.type = "ambient"; audio = new AudioContext(); }
-  audio.resume(); const g = audio.createGain(); g.gain.value = recu ? .3 : .45; g.connect(audio.destination); SONS[nom](audio, g, audio.currentTime + .01, recu);
+  if (!SONS[nom]) return; ouvreSon("ambient"); const g = audio.createGain(); g.gain.value = recu ? .3 : .45; g.connect(audio.destination); SONS[nom](audio, g, audio.currentTime + .01, recu);
 }

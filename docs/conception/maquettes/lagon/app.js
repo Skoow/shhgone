@@ -291,7 +291,7 @@ class App {
     if (nom === "appel" && maille) return this.dit("Pas d'appel sans réseau", 0, 0, "broadcast");
     if (this.nom === "conversation" && nom !== "conversation" && BLOQUEPAR.has(this.qui)) partis.add(this.qui);
     if (!["conversation", "appel", "groupe", "pave"].includes(nom)) this.libre = null; this.sort($(".dit", this.el), { opacity: 0 }, T1); if (nom !== "discussions") revele = false;
-    this.vocal?.remove(); this.vocal = null; this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } this.joue = null;
+    this.vocal?.remove(); this.vocal = null; this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); tonalite(nom === "entrant" ? "Sonnerie" : ""); if (this.nom === "conversation") { this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } this.joue = null;
     const av0 = this.nom; if (av0 !== nom) (av0 === "discussions" ? rangees.map(([k]) => k) : [av0]).forEach((k) => apercus.add(k)); this.nom = nom; this.el.dataset.ecran = nom; this.ferme(); this.teinte();
     const neuf = av0 !== nom && !this.net, ONGLETS = onglets(), ko = ONGLETS.findIndex((o) => o[0] === av0), plein = (n) => ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(n), vieux = neuf && av0 && !fige() && $(".ecran", this.el), page = vieux && $(":scope>.nappe,:scope>.fil", vieux), r0 = page && this.boite(page), haut0 = page && page.scrollTop, barres = vieux ? $$(".onglets,.plus", this.el) : []; if (page) $$(".defile", page).forEach((d) => (d.dataset.h = d.scrollTop));
     const k = ONGLETS.findIndex((o) => o[0] === nom);
@@ -305,7 +305,7 @@ class App {
     $$(".verre", this.el).forEach(Verre);
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui]; if (t) { $(".champ textarea", this.el).value = t; this.bouton(); } }
     if (nom === "famille") tientSos(this); if (nom === "ouverture" || nom === "bienvenue") entree(this);
-    if (nom === "entrant") this.anneau(); if (nom === "guide") demoEfface(this); if (nom !== "dehors") $(".popa", this.el)?.remove();
+    if (nom === "entrant") this.anneau(); if (this.raccroche) { this.raccroche = false; tonalite("Fin"); } if (nom === "guide") demoEfface(this); if (nom !== "dehors") $(".popa", this.el)?.remove();
     if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
     const nm = $(".nommoi", this.el); if (nm) nm.innerHTML = nomc("moi", nomMoi);
     if (nom === "appel") { this.salle = null; this.appel(); if (video) { this.camera(); this.sacamera(); } }
@@ -320,7 +320,7 @@ class App {
     if (jl && !jl.closest(".ctete")) return ACT.infobulle(this, jl); if (og && !e.target.closest(".ida")) return idouvre(og, false);
     const b = e.target.closest("button") || e.target.closest(".trad,.orig,.transc"); if (e.target.closest(".voile")) { if ($("[data-reste]", this.el)) return; const perdue = this.prise && $(".choisie.instant", this.el); e.target.matches(".haut") ? this.fermeCarre() : this.ferme(); if (perdue) { this.prise = null; this.dit("Photo perdue : elle n'était pas enregistrée", 0, 0, "trash"); } return; } if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
-    if (b.dataset.fin) { this.debut = 0; this.reduit = false; this.voix = ""; this.preuve = null; if (this.salle?.length > 1) { this.ouvert = { qui: this.qui, salle: this.salle }; poseSys(this, evt("phone-x", "Tu as quitté l'appel,", "les autres continuent")); } }
+    if (b.dataset.fin) { this.raccroche = true; this.debut = 0; this.reduit = false; this.voix = ""; this.preuve = null; if (this.salle?.length > 1) { this.ouvert = { qui: this.qui, salle: this.salle }; poseSys(this, evt("phone-x", "Tu as quitté l'appel,", "les autres continuent")); } }
     if (b.dataset.va) return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, qui: b.dataset.q });
     const a = b.dataset.a; if (!a) return;
     ({
@@ -557,9 +557,9 @@ class App {
   // À plusieurs : un anneau net entoure la photo de la personne qui parle, et seulement elle.
   parle() { let i = 0; const tic = () => { const l = $$(".caze:not(.sonne,.moivu)", this.el); l.forEach((c, j) => c.classList.toggle("parle", l.length > 1 && j === i % (l.length + 1))); i++; }; tic(); this.minuteries.push(setInterval(tic, 2200)); }
   chrono() { const m = () => { const s = Math.floor((Date.now() - this.debut) / 1000), t = $(".chrono time,.encours time", this.el); if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; m(); this.sec = setInterval(m, 1000); }
-  // Personne ne répond : on peut laisser un vocal.
+  // Personne ne répond : l'app raccroche seule (30 s dans l'app, 9 s ici), puis on peut laisser un vocal.
   sonne() {
-    const p = $(".chrono", this.el); p.textContent = injoignable(this.qui) ? "Ne sonne pas" : "Sonne…"; this.plus(() => { p.textContent = "Pas de réponse"; $(".reduit", this.el).remove(); const t = $(".touches", this.el); t.className = "touches verre trois"; t.innerHTML = `<button data-a="rappeler"><span>${ic("phone!")}</span>Rappeler</button><button data-a="laissevocal"><span>${ic("voicemail")}</span>Répondeur</button><button class="ko" data-va="conversation" data-r="1"><span>${ic("phone-x!")}</span>Raccrocher</button>`; $$(".sys.appelm", this.filDe(this.qui)).forEach((x) => x.remove()); this.filDe(this.qui).insertAdjacentHTML("beforeend", evt("phone-x", "Appel sans réponse", "18:07", { c: "stop appelm", b: `<button data-va="appel">Rappeler</button>` })); }, 3200);
+    const p = $(".chrono", this.el); p.textContent = injoignable(this.qui) ? "Ne sonne pas" : "Sonne…"; if (!injoignable(this.qui)) tonalite("Retour"); this.plus(() => { tonalite("Fin"); p.textContent = "Pas de réponse"; $(".reduit", this.el).remove(); const t = $(".touches", this.el); t.className = "touches verre trois"; t.innerHTML = `<button data-a="rappeler"><span>${ic("phone!")}</span>Rappeler</button><button data-a="laissevocal"><span>${ic("voicemail")}</span>Répondeur</button><button data-va="conversation" data-r="1"><span>${ic("x")}</span>Fermer</button>`; $$(".sys.appelm", this.filDe(this.qui)).forEach((x) => x.remove()); this.filDe(this.qui).insertAdjacentHTML("beforeend", evt("phone-x", "Appel sans réponse", "18:07", { c: "stop appelm", b: `<button data-va="appel">Rappeler</button>` })); }, 9000);
   }
   anneau() {
     const cv = $(".voixrond canvas", this.el); cv.width = cv.height = 640;

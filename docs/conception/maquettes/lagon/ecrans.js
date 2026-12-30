@@ -485,7 +485,7 @@ const ACT = {
   renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => setTimeout(() => x.ajoute(t), i * 160)); },
   fermevision(x) { const v = $(".vision", x.el), m = x.vu, [de, img] = v.de || []; x.sort(v, { opacity: 0 }); if (de?.isConnected && !fige()) $(":scope>img", v)?.animate([{ transform: "none", clipPath: "inset(0 0 round 0px)" }, { ...img, translate: "0 0", scale: 1 }], { duration: T2, easing: VITE, fill: "forwards" }); x.vu = null; if (m) setTimeout(() => vueUne(m), 260); },
   // appels
-  refusepop(x) { $(".popa", x.el).remove(); },
+  refusepop(x) { tonalite(); $(".popa", x.el).remove(); },
   essaiappel(x) { x.verr = false; x.va("entrant"); },
   essaidehors(x) { x.verr = false; x.va("dehors"); setTimeout(() => x.nom === "dehors" && popAppel(x), 700); },
   essaiverr(x) { x.verr = true; x.va("entrant"); },
@@ -651,7 +651,7 @@ function loupe(m) {
 const ipVisible = (k) => SW.ip[2] || k === "noe" ? "" : `<p class="ipm">${ic("eye")}Appel direct, adresses IP visibles</p>`;
 // Pendant un appel, un autre qui appelle ne sonne pas : un appel manqué, c'est tout.
 // Hors de l'app, l'appel est une notification : la toucher l'ouvre en grand. Toujours : décrocher à gauche, refuser à droite.
-const popAppel = (x) => { const nom = nomMontre("lina"); $(".popa", x.el)?.remove(); x.el.insertAdjacentHTML("beforeend", `<div class="popa" role="alertdialog" aria-label="Appel entrant"><button class="qui2" data-va="entrant">${nom ? avs("lina") : `<span class="av anonyme">${ic("phone-incoming")}</span>`}<span><b>${nom ? NOMS.lina : "Appel Shhgone"}</b><small>Appel vocal</small></span></button><button class="rond oui2" data-va="appel" data-q="lina" aria-label="Décrocher">${ic("phone!")}</button><button class="rond non" data-a="refusepop" aria-label="Refuser">${ic("phone-x!")}</button></div>`); };
+const popAppel = (x) => { tonalite("Sonnerie"); const nom = nomMontre("lina"); $(".popa", x.el)?.remove(); x.el.insertAdjacentHTML("beforeend", `<div class="popa" role="alertdialog" aria-label="Appel entrant"><button class="qui2" data-va="entrant">${nom ? avs("lina") : `<span class="av anonyme">${ic("phone-incoming")}</span>`}<span><b>${nom ? NOMS.lina : "Appel Shhgone"}</b><small>Appel vocal</small></span></button><button class="rond oui2" data-va="appel" data-q="lina" aria-label="Décrocher">${ic("phone!")}</button><button class="rond non" data-a="refusepop" aria-label="Refuser">${ic("phone-x!")}</button></div>`); };
 // Une demande reçue en direct : la même ligne que dans la liste, posée en haut. Sans réponse, elle rejoint les demandes, à côté du titre.
 // Une seule à la fois, et jamais pendant un appel : les suivantes vont droit dans la pile.
 function arriveDemande(x, d) {
