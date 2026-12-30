@@ -1,6 +1,6 @@
 package main
 
-// Relais TURN des appels audio et vidéo du salon (conception des appels,
+// Relais TURN des appels audio et vidéo de la messagerie (conception des appels,
 // docs/conception/specs/2026-11-20-appels-design.md) : dans notre image, lancé par compose.yaml
 // à chaque installation, sans rien à installer sur la machine ni chez les utilisateurs.
 //
@@ -14,19 +14,18 @@ package main
 //	SHH_TURN_PORTS        plage des ports relayés, UDP (49160-49999)
 //	SHH_TURN_ALLOCATIONS  allocations simultanées au plus, pour toute la machine (200)
 //	SHH_TURN_PAR_IP       allocations simultanées au plus par adresse d'origine (24)
-//	SHH_TURN_PAR_NOM      allocations simultanées au plus par siège de salon (10) : les 16 premiers
-//	                      chiffres de l'aléa sont une étiquette du siège, la même pour tous ses identifiants
+//	SHH_TURN_PAR_NOM      allocations simultanées au plus par appareil (10) : les 16 premiers
+//	                      chiffres de l'aléa sont une étiquette de l'appareil, la même pour tous ses identifiants
 //	SHH_TURN_KBPS         débit relayé au plus par allocation, en kbit/s (2500)
 //	SHH_TURN_KBPS_TOTAL   débit relayé au plus pour tout le relais, en kbit/s (150000)
 //
 // Bibliothèque : github.com/pion/turn/v4 (version épinglée par go.mod et go.sum). Identifiants
 // temporaires vérifiés par son LongTermTURNRESTAuthHandler : nom « <échéance>:<aléa> », mot de
-// passe base64(HMAC-SHA1(secret, nom)), calculés par le serveur Go (handlers_salon_appel.go).
+// passe base64(HMAC-SHA1(secret, nom)), calculés par le serveur Go (internal/api/turn.go).
 //
 // Échéance (D42-66) : une allocation est fermée à l'échéance de l'identifiant qui l'a créée,
 // même si la bibliothèque l'aurait laissée vivre jusqu'à sa durée de vie TURN (10 min,
-// renouvelable) : un appel gratuit (identifiants de 2 min) est coupé par le relais lui-même, quoi
-// que fasse le site ; un appel payant l'est à 4 h au plus, comme avant.
+// renouvelable) : un appel est coupé à 4 h au plus, quoi que fasse l'app.
 //
 // Ce qu'il ne fait jamais : écrire quoi que ce soit (aucun journal : le journaliseur de la
 // bibliothèque est coupé), ni relayer vers autre chose que ses propres allocations. Tous les

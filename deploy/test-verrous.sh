@@ -542,16 +542,6 @@ refuse_pp barriere-oui "SHH_PREPROD doit valoir 0 ou 1"
 lance_pp jeton-env deploy.sh "$base_env
 SHH_PREPROD_JETON=$jt" status
 refuse_pp jeton-env "SHH_PREPROD_JETON n'a rien à y faire"
-lance_pp paiement-hors deploy.sh "$base_env
-SHH_PREPROD_PAIEMENT=1" status
-refuse_pp paiement-hors "SHH_PREPROD_PAIEMENT ne sert qu'en préproduction"
-lance_pp servi deploy.sh "$base_env
-SHH_PAIEMENT_SERVI=1" status
-refuse_pp servi "SHH_PAIEMENT_SERVI est posée par deploy.sh seulement"
-sed -i 's/SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"/SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-1}"/' "$pp/deploy/compose.yaml"
-lance_pp essai-public deploy.sh "$base_env" status
-refuse_pp essai-public "SHH_PAIEMENT_ESSAI=1 (base d'essai)"
-git -C "$pp" checkout -q -- deploy/compose.yaml
 if [ ! -e "$PREPROD_JETON_FICHIER" ]; then
 	lance_pp sans-jeton deploy.sh "$base_env
 SHH_PREPROD=1" status

@@ -200,14 +200,12 @@ grep -qE '^(État du serveur|Résumé)' "$w/ssh.txt" && ko "ssh : état ou résu
 envoi retabli Rétabli serveur "Le site est de nouveau en ligne." "Shhgone : site de nouveau en ligne"
 gravite retabli Info "#1c64d6" Rétabli
 grep -qF '>Site de nouveau en ligne</div>' "$w/retabli.html" && ko "retabli : titre de l'objet répété dans le corps"
-envoi signal Signalement salon-signale "Raison : Un salon attend ta décision." "Shhgone Signalement : salon signalé"
-# Lien : seulement la modération par le tunnel SSH (127.0.0.1), texte égal à la cible ; toute
+# Lien : seulement le tableau de bord par le tunnel SSH (127.0.0.1), texte égal à la cible ; toute
 # autre adresse, ou une cible piégée, reste du texte.
-envoi lien Signalement salon-signale $'Raison : Un salon.\nExplication.\n\nModération : http://127.0.0.1:9191/#moderation\nAutre : http://exemple.test:9191/#moderation\nPiège : http://127.0.0.1:9191/#a"onclick=x\nLocal : http://127.0.0.1:9191/x#moderation'
-grep -qF '<a href="http://127.0.0.1:9191/#moderation" style="color:#d9480f;font-weight:600;">http://127.0.0.1:9191/#moderation</a>' "$w/lien.html" || ko "lien : modération sans lien"
+envoi lien URGENT saturation $'Raison : Un constat.\nExplication.\n\nTableau : http://127.0.0.1:9191/#etat\nAutre : http://exemple.test:9191/#etat\nPiège : http://127.0.0.1:9191/#a"onclick=x\nLocal : http://127.0.0.1:9191/x#etat'
+grep -qF '<a href="http://127.0.0.1:9191/#etat" style="color:#c4161c;font-weight:600;">http://127.0.0.1:9191/#etat</a>' "$w/lien.html" || ko "lien : tableau de bord sans lien"
 [ "$(grep -o '<a ' "$w/lien.html" | wc -l)" = 1 ] || ko "lien : autre adresse en lien"
 grep -qF 'onclick=x"' "$w/lien.html" && ko "lien : cible piégée"
-gravite signal Important "#d9480f" Signalement
 envoi action_ko Action Sauvegarde $'Sauvegarde, demandée :\n❌ Sauvegarde ratée' "Shhgone Action : Sauvegarde, ÉCHEC"
 gravite action_ko Important "#d9480f" Action
 grep -qF '>Sauvegarde, ÉCHEC</div>' "$w/action_ko.html" && ko "action_ko : titre de l'objet répété dans le corps"

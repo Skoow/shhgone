@@ -23,7 +23,7 @@
 #   8. barrière de préproduction (SHH_PREPROD=1) : deploy/test-preprod.sh, lancé à la fin.
 #
 # Ce qui n'est PAS prouvé ici : Docker (pilote de journal, réseau), journald, le vrai
-# certificat Let's Encrypt, un envoi complet de partage à travers Caddy (voir README), un
+# certificat Let's Encrypt, un envoi complet de fichier à travers Caddy (voir README), un
 # WebSocket par HTTP/2 (désactivé en production, contrôlé par test-preprod.sh) ; par défaut, un
 # WebSocket au-delà de la première coupure possible de Caddy, à 5 min (« read_body 5m ») :
 # WS_GARDE=660 pour l'essai long (README §9).
@@ -255,17 +255,17 @@ check "via Caddy : deux X-Shh-Client-IP envoyés par le client → 200 (remplac�
 	test "$(code c -H "X-Shh-Client-IP: $spoof" -H 'X-Shh-Client-IP: 203.0.113.5' "$A/api/captcha")" = 200
 c -o "$cli/captcha.json" "$A/api/captcha"
 check "via Caddy : /api/captcha rend du JSON" grep -q '^{.*}$' "$cli/captcha.json"
-check "via Caddy : POST /api/shares, corps invalide → 400 du serveur Go" \
-	test "$(code c -X POST -H 'Content-Type: application/json' -d '{}' "$A/api/shares")" = 400
+check "via Caddy : POST /api/account/signup/begin, corps invalide → 400 du serveur Go" \
+	test "$(code c -X POST -H 'Content-Type: application/json' -d '{}' "$A/api/account/signup/begin")" = 400
 check "via Caddy : /healthz → 404 (réservé à la boucle locale sans proxy)" test "$(code c "$A/healthz")" = 404
 check "direct : shhcheck health → ok" "$shhcheck" health "127.0.0.1:$p_go"
 head -c 4195376 /dev/zero >"$cli/segment.bin"
 head -c 6291456 /dev/zero >"$cli/trop.bin"
-seg=$(code c -X PUT --data-binary "@$cli/segment.bin" "$A/api/shares/segments/0")
+seg=$(code c -X PUT --data-binary "@$cli/segment.bin" "$A/api/boxes/files/segments/0")
 check "via Caddy : PUT d'un segment entier (4 195 376 octets) sans jeton → refus du serveur Go, pas 413 (reçu $seg)" \
 	bash -c "[ '$seg' != 413 ] && [ '$seg' -ge 400 ] && [ '$seg' -lt 500 ]"
 check "via Caddy : PUT de 6 Mio → 413" \
-	test "$(c -X PUT --data-binary "@$cli/trop.bin" -D "$cli/h-413" -o "$cli/b-413" -w '%{http_code}' "$A/api/shares/segments/0")" = 413
+	test "$(c -X PUT --data-binary "@$cli/trop.bin" -D "$cli/h-413" -o "$cli/b-413" -w '%{http_code}' "$A/api/boxes/files/segments/0")" = 413
 check "413 de Caddy : ni Server, ni Via, corps vide" bash -c "! grep -qiE '^(server|via):' '$cli/h-413' && test ! -s '$cli/b-413'"
 check "413 de Caddy : CSP, X-Frame-Options, nosniff, HSTS" bash -c "grep -qi '^content-security-policy: default-src .none.' '$cli/h-413' && grep -qi '^x-frame-options: deny' '$cli/h-413' && grep -qi '^x-content-type-options: nosniff' '$cli/h-413' && grep -qi '^strict-transport-security:' '$cli/h-413'"
 # En-têtes trop grands (audit du 12 décembre) : Caddy coupe lui-même la requête (aucune réponse,
@@ -285,7 +285,7 @@ check "via Caddy : en-têtes de 22 000 octets → coupée, 431 ou 502 (reçu $gr
 # fois ; sur deux fenêtres au plus, l'une en reçoit plus de 6 000. Si l'en-tête du client passait,
 # aucune ne serait refusée.
 for k in $(seq 1 20); do
-	awk -v k="$k" -v u="$A/api/shares/meta" -v ca="$ca" -v ip="$client2" -v r="$name:$p_https:127.0.0.1" 'BEGIN {
+	awk -v k="$k" -v u="$A/api/account" -v ca="$ca" -v ip="$client2" -v r="$name:$p_https:127.0.0.1" 'BEGIN {
 		for (i = 1; i <= 610; i++) {
 			if (i > 1) print "next"
 			printf "url = \"%s\"\ncacert = \"%s\"\ninterface = \"%s\"\nresolve = \"%s\"\nnoproxy = \"*\"\nmax-time = 20\n", u, ca, ip, r
@@ -382,8 +382,8 @@ for port in "$p_https" "$p_https_e"; do
 		bash -c "test ! -s '$cli/b-www-$port' && ! grep -qiE '^(server|via|content-security-policy|x-shh-[a-z-]*):' '$cli/h-www-$port'"
 done
 code_www=$(curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --interface "$client" --resolve "$www:$p_https:127.0.0.1" \
-	-X POST -d x -o /dev/null -w '%{http_code}' "https://$www:$p_https/api/shares")
-check "www : POST /api/shares redirigé aussi (308), jamais relayé ($code_www)" test "$code_www" = 308
+	-X POST -d x -o /dev/null -w '%{http_code}' "https://$www:$p_https/api/account/signup/begin")
+check "www : POST /api/account/signup/begin redirigé aussi (308), jamais relayé ($code_www)" test "$code_www" = 308
 tlswww=$(SSL_CERT_FILE=$ca "$shhcheck" tls "127.0.0.1:$p_https" "$www" 2>&1) || true
 check "www : TLS 1.3 avec X25519MLKEM768 : « $tlswww »" test "$tlswww" = "TLS 1.3, X25519MLKEM768"
 check "www : TLS 1.2 refusé" tls12_refuse "$www"

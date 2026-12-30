@@ -33,12 +33,6 @@ mode_jeton=${jeton_preprod:-lire}
 case $mode_jeton in lire | installer | sans) ;; *) die "jeton_preprod : « $mode_jeton » inconnu" ;; esac
 
 [ -f .env ] || die "deploy/.env absent (copier deploy/env.example et l'adapter)"
-# Hôtes et chemins des anciens prestataires (retirés : D42-44, puis D42-52) : une version
-# d'avant les exportait elle-même avant de relancer le script du commit vérifié (preprod.sh,
-# deploy.sh). Hérités de ce processus, ils ne viennent pas de deploy/.env : oubliés ici, pour que
-# le refus plus bas ne vise que ce que deploy/.env pose réellement (constaté le 1er décembre sur
-# le serveur : « SHH_HOTE_PAYPAL ne sert plus » alors que deploy/.env ne le contenait pas).
-unset SHH_HOTE_STRIPE SHH_HOTE_PAYPAL SHH_HOTE_NOWPAYMENTS SHH_NOWPAYMENTS_CLE_FILE SHH_NOWPAYMENTS_IPN_FILE
 # Lu en NOM=valeur, jamais exécuté ; refusé s'il n'est pas à root ou modifiable par d'autres
 # (lire-env.sh). Toutes ses variables sont exportées, comme avant.
 # shellcheck source=deploy/lire-env.sh
@@ -66,11 +60,6 @@ depot=$(cd "$here/.." && pwd)
 # Autorités pour le contrôle TLS. Changé seulement par les essais (autorité interne de Caddy).
 ca=${SHH_CHECK_CA:-/etc/ssl/certs/ca-certificates.crt}
 
-# Caddyfile et page de maintenance (montés tous deux dans Caddy) : si l'un change, le conteneur
-# est recréé (un fichier monté seul garde l'ancien contenu après un git merge).
-SHH_CADDYFILE_SHA256=$(cat Caddyfile maintenance.html | sha256sum | cut -d' ' -f1)
-export SHH_CADDYFILE_SHA256
-
 cur=$(cat .release 2>/dev/null || true)
 prev=$(cat .release.prev 2>/dev/null || true)
 cur_v=$(cat .release.version 2>/dev/null || true)
@@ -80,6 +69,34 @@ prev_c=$(cat .release.prev.commit 2>/dev/null || true)
 # valid : image de Release (empreinte). etat_valide : Release ou préproduction.
 valid() { [[ $1 =~ ^sha256:[0-9a-f]{64}$ ]]; }
 etat_valide() { valid "$1" || [[ $1 =~ ^preprod:[0-9a-f]{40}$ ]]; }
+secrets=$SHH_DATA_ROOT/secrets
+# fichiers_de <état> : dossier de compose.yaml, Caddyfile et maintenance.html à lancer avec l'image de
+# cet état. Version en service ou précédente dont le commit n'est pas celui de la copie (mise à jour
+# ratée, retour arrière) : ses propres fichiers, tirés de son commit, vérifié à son installation. Ceux
+# d'une version plus récente ne la démarrent pas toujours (l'image de la 1.0.7 n'a pas /caddy).
+# neuf (mettre_en_service) : état en cours d'installation, toujours avec les fichiers de la copie.
+neuf=""
+fichiers_de() {
+	local c="" d f
+	case $1 in
+	"$neuf") ;;
+	"$cur") c=$cur_c ;;
+	"$prev") c=$prev_c ;;
+	esac
+	if ! commit_valide "$c" || [ "$c" = "$(git_sur "$depot" "$VERROUS_SIGNATAIRES" rev-parse HEAD 2>/dev/null)" ]; then
+		printf '%s' "$here"
+		return 0
+	fi
+	d=$here/.retour/$c
+	if [ ! -d "$d" ]; then
+		rm -rf -- "$d.tmp" && mkdir -p -- "$d.tmp" || return 1
+		for f in compose.yaml Caddyfile maintenance.html; do
+			git_sur "$depot" "$VERROUS_SIGNATAIRES" show "$c:deploy/$f" >"$d.tmp/$f" || return 1
+		done
+		mv -T -- "$d.tmp" "$d" || return 1
+	fi
+	printf '%s' "$d"
+}
 # ref_image <état> : référence Docker de l'image d'un état.
 ref_image() {
 	case $1 in
@@ -120,13 +137,6 @@ comptes=$(sed -nE 's/^ +SHH_COMPTES: "([01])"$/\1/p' compose.yaml)
 for v in $(compgen -v); do
 	case $v in
 	SHH_SMTP_* | SHH_MAIL_FROM) die "deploy/.env : $v ne sert plus (le compte se crée par passkey) : l'ôter (README §12)" ;;
-	# Anciens prestataires de paiement (Stripe et PayPal retirés par D42-44, NOWPayments par
-	# D42-52, 1er décembre 2026) : même règle.
-	SHH_STRIPE_* | SHH_PAYPAL_* | SHH_HOTE_STRIPE | SHH_HOTE_PAYPAL) die "deploy/.env : $v ne sert plus (Stripe et PayPal sont retirés) : l'ôter (README §13)" ;;
-	SHH_NOWPAYMENTS_* | SHH_HOTE_NOWPAYMENTS) die "deploy/.env : $v ne sert plus (NOWPayments est retiré) : l'ôter (README §13)" ;;
-	# Régime de TVA retiré (D42-53, 1er décembre 2026 : franchise en base, aucun réglage) ; le
-	# serveur refuserait aussi de démarrer.
-	SHH_TVA) die "deploy/.env : SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA (README §13)" ;;
 	esac
 done
 # rp.id des passkeys = hôte de SHH_ORIGIN (https://SHH_DOMAIN) : définitif, le changer rend
@@ -135,45 +145,6 @@ if [ "$comptes" = 1 ] && [ "$SHH_DOMAIN" != shhgone.com ]; then
 	die "compte activé : SHH_DOMAIN doit valoir shhgone.com (identifiant des passkeys, définitif ; README §12)"
 fi
 profils=
-secrets=$SHH_DATA_ROOT/secrets
-
-# Paiement (README §13 ; conception du paiement §10) : interrupteurs dans compose.yaml
-# seulement. Aucun prestataire choisi (D42-121), donc aucune vente (« Bientôt ») : pass, jetons
-# et accès offerts seulement.
-# une_ligne <variable> : valeur "0" ou "1" de l'unique ligne de compose.yaml, écrite
-# « <variable>: "${<variable>_SERVI:-0}" » (ou 1) : le chiffre est la valeur de production, commitée ;
-# <variable>_SERVI est posée par ce script seulement (plus bas).
-une_ligne() {
-	[ "$(grep -cE "^ +$1:" compose.yaml)" = 1 ] || die "compose.yaml : une seule ligne $1 attendue"
-	local v
-	v=$(sed -nE "s/^ +$1: \"\\$\\{$1_SERVI:-([01])\\}\"\$/\\1/p" compose.yaml)
-	[ "$v" = 0 ] || [ "$v" = 1 ] || die "compose.yaml : $1 doit valoir \"\${$1_SERVI:-0}\" ou \"\${$1_SERVI:-1}\""
-	printf '%s' "$v"
-}
-paiement=$(une_ligne SHH_PAIEMENT)
-essai=$(une_ligne SHH_PAIEMENT_ESSAI)
-for v in SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI; do
-	[ -z "${!v+x}" ] || die "deploy/.env : $v est posée par deploy.sh seulement : l'ôter (préproduction : SHH_PREPROD_PAIEMENT, README §15)"
-done
-# Préproduction seulement (README §15) : SHH_PREPROD_PAIEMENT et SHH_PREPROD_PAIEMENT_ESSAI de
-# deploy/.env remplacent les valeurs de compose.yaml, pour essayer le paiement (pass, jetons,
-# accès offerts) derrière la barrière, sans commit. Hors préproduction, leur présence est refusée :
-# à l'ouverture, rien ne reste ouvert en douce.
-for v in SHH_PREPROD_PAIEMENT SHH_PREPROD_PAIEMENT_ESSAI; do
-	[ -n "${!v+x}" ] || continue
-	[ "$preprod" = 1 ] || die "deploy/.env : $v ne sert qu'en préproduction (SHH_PREPROD=1) : l'ôter (README §15)"
-	[ "${!v}" = 0 ] || [ "${!v}" = 1 ] || die "deploy/.env : $v doit valoir 0 ou 1"
-done
-if [ "$preprod" = 1 ]; then
-	paiement=${SHH_PREPROD_PAIEMENT:-$paiement}
-	essai=${SHH_PREPROD_PAIEMENT_ESSAI:-$essai}
-fi
-# Verrou : en essai, la base est marquée « essai » ; le site n'est jamais public dans ce mode.
-if [ "$essai" = 1 ] && [ "$preprod" != 1 ]; then
-	die "SHH_PAIEMENT_ESSAI=1 (base d'essai) exige la barrière de préproduction (SHH_PREPROD=1, README §13, §15)"
-fi
-SHH_PAIEMENT_SERVI=$paiement SHH_PAIEMENT_ESSAI_SERVI=$essai
-export SHH_PAIEMENT_SERVI SHH_PAIEMENT_ESSAI_SERVI
 
 # Appels audio et vidéo (README §14) : ACTIVÉS par défaut, sans rien à installer. Le relais
 # TURN est dans notre image (profil « appels ») ; son secret, partagé avec le serveur, est tiré
@@ -209,12 +180,6 @@ secrets_auto() {
 			echo "  à faire une fois : une copie hors ligne de cette clé, dans votre propre fenêtre SSH (README §12.2)"
 		fi
 	fi
-	# Clé maîtresse des salons persistants (conception du salon v3 §5.2, README « Salons
-	# persistants ») : enveloppe, le temps d'un redémarrage, la clé de chaque conversation ouverte.
-	# La perdre ne perd que les salons ouverts à ce moment-là (repli : les membres rentrent) : elle
-	# se tire sans condition et ne se sauvegarde pas.
-	tirer_secret "$secrets/shh_salons_cle" 65532:65532 400 octets32 "salons : clé maîtresse" ||
-		die "$secrets/shh_salons_cle mal réglé : fichier du compte 65532, droits 0400 (README, salons persistants)"
 	if [ "$appels" = 1 ]; then
 		# Lu par le serveur (compte 65532) et par le relais (compte 65533, groupe 65532 : audit du
 		# 5 décembre 2026, isolement du relais) : 0440. Un fichier tiré avant (0400) est ouvert au
@@ -364,8 +329,9 @@ controle_pare_feu_relais() {
 # compose.override.yaml posé à côté et suit COMPOSE_FILE (deploy/.env), qui pourraient changer
 # l'environnement du serveur sans rien dire. Un seul fichier fait foi : celui de la copie du
 # dépôt.
-# Même raison pour COMPOSE_PROFILES : posé ici, d'après compose.yaml seulement (une valeur venue
-# de deploy/.env démarrerait un relais, compte ou paiement désactivé).
+# Même raison pour COMPOSE_PROFILES : posé ici (une valeur venue de deploy/.env démarrerait un relais
+# coupé). Caddyfile et page de maintenance sont montés dans Caddy : leur empreinte, en étiquette, fait
+# recréer le conteneur si l'un change (un fichier monté seul garde l'ancien contenu après un git merge).
 # ressources_machine : limites des conteneurs tirées de la machine (D42-51), relues à chaque
 # lancement de docker compose (installation, relance) : une machine plus grosse donne plus aux
 # conteneurs sans rien changer aux fichiers. Docker garde ces limites aux redémarrages de la
@@ -395,34 +361,15 @@ ressources_machine() {
 }
 
 dc() {
-	local image
+	local image d
 	image=$(ref_image "$1") || die "état d'image illisible : « $1 »"
+	d=$(fichiers_de "$1") || die "compose.yaml et Caddyfile de « $1 » illisibles dans la copie du dépôt"
 	shift
 	ressources_machine
-	COMPOSE_PROFILES="$profils" SHH_IMAGE="$image" docker compose -f compose.yaml "$@"
+	SHH_CADDYFILE_SHA256=$(cat "$d/Caddyfile" "$d/maintenance.html" | sha256sum | cut -d' ' -f1) \
+		COMPOSE_PROFILES="$profils" SHH_IMAGE="$image" docker compose -f "$d/compose.yaml" "$@"
 }
 need_current() { etat_valide "$cur" || die "aucune version installée (deploy/.release absent)"; }
-
-# Anciens secrets des prestataires de paiement (Stripe et PayPal retirés par D42-44, NOWPayments
-# par D42-52, 1er décembre 2026) : comme l'ancien mot de passe SMTP, un secret qui ne sert plus
-# ne reste pas, paiement activé ou non. Appelé par preflight (essayé par test-outils.sh).
-refuser_secrets_retires() {
-	local f
-	for f in shh_stripe_cle shh_stripe_webhook shh_paypal_secret; do
-		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
-			die "$secrets/$f ne sert plus (Stripe et PayPal sont retirés) : l'effacer (shred -u), puis révoquer cette clé chez le prestataire (README §13)"
-		fi
-	done
-	for f in shh_nowpayments_cle shh_nowpayments_ipn; do
-		if [ -e "$secrets/$f" ] || [ -L "$secrets/$f" ]; then
-			die "$secrets/$f ne sert plus (NOWPayments est retiré) : l'effacer (shred -u), puis révoquer cette clé chez NOWPayments (README §13)"
-		fi
-	done
-	# Clé d'OxaPay (retiré, D42-121) : plus lue par rien ; dite, sans bloquer la mise à jour.
-	if [ -e "$secrets/shh_oxapay_cle" ] || [ -L "$secrets/shh_oxapay_cle" ]; then
-		echo "AVERTISSEMENT : $secrets/shh_oxapay_cle ne sert plus (OxaPay est retiré) : l'effacer (shred -u), puis révoquer cette clé chez OxaPay (README §13)" >&2
-	fi
-}
 
 # Contrôles de la machine, bloquants (spec §15.1, §22).
 preflight() {
@@ -494,27 +441,12 @@ preflight() {
 	if [ -e "$secrets/shh_smtp_mdp" ] || [ -L "$secrets/shh_smtp_mdp" ]; then
 		die "$secrets/shh_smtp_mdp ne sert plus (le compte se crée par passkey) : l'effacer (shred -u), puis révoquer ce mot de passe chez le fournisseur (README §12)"
 	fi
-	refuser_secrets_retires
-	if [ "$paiement" = 1 ]; then
-		# Vente réelle (pas en essai) : jamais avec des emplacements « [À COMPLÉTER : …] » (ou
-		# « [à vérifier …] », « [à désigner …] » et leurs formes anglaises) encore dans la note de
-		# vente (web/src/paiement/note.ts ; conception du paiement §13 point 12 ;
-		# docs/juridique/avant-la-vente.md). Les pages n'en ont plus (décision du propriétaire,
-		# 2 décembre 2026 ; content.test.ts échoue si un emplacement y réapparaît). Lignes de
-		# commentaire ignorées (elles citent la forme des emplacements). Contrôle sur le dépôt d'où
-		# part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
-		if [ "${essai:-0}" != 1 ]; then
-			f=web/src/paiement/note.ts
-			# (Texte lu en entier avant la recherche : « grep | grep -q » sous pipefail échoue par
-			# hasard quand le second trouve et ferme le tube.)
-			if [ -f "${here:-.}/../$f" ] &&
-				grep -qE '\[(À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)' \
-					<<<"$(grep -vE '^[[:space:]]*(//|\*|/\*)' "${here:-.}/../$f")"; then
-				die "paiement réel refusé : emplacements « [À COMPLÉTER : …] » encore dans $f (docs/juridique/avant-la-vente.md, README §13)"
-			fi
-		fi
-		echo "paiement : aucun prestataire ; pass, jetons et accès offerts seulement, aucune vente" >&2
+	# Clé d'OxaPay (retiré, D42-121) : plus lue par rien ; dite, sans bloquer la mise à jour.
+	if [ -e "$secrets/shh_oxapay_cle" ] || [ -L "$secrets/shh_oxapay_cle" ]; then
+		echo "AVERTISSEMENT : $secrets/shh_oxapay_cle ne sert plus : l'effacer (shred -u), puis révoquer cette clé chez OxaPay" >&2
 	fi
+	# Le paiement disparaît avec cette version : jamais avec l'argent de quelqu'un dedans.
+	paiements_libres "$SHH_DATA_ROOT/data" || die "installation refusée (ci-dessus) : la version en service n'est pas touchée (README §3.4)"
 	# Surveillance de la machine (README, « Intégrité du serveur ») : AIDE, minuteurs (alerte,
 	# purge du journal, intégrité), alerte de connexion SSH, SFTP coupé. Avant le contrôle des
 	# journaux (qui exige le minuteur de purge). Un échec est dit, sans bloquer l'installation.
@@ -632,8 +564,8 @@ check() {
 			--log-driver none --entrypoint /shhcheck "$image" stun "$ip_relais:3478"; then
 			echo "AVERTISSEMENT : le relais des appels ne répond pas sur $ip_relais:3478 (README §14) : les appels ne marcheront pas." >&2
 		fi
-		# Le site annonce les appels ouverts (/api/status, comme les pages de salon après un
-		# rechargement) : la 1.0.6 les fermait sans paiement alors que tout le reste marchait.
+		# Le site annonce les appels ouverts (/api/status) : la 1.0.6 les fermait alors que tout le
+		# reste marchait.
 		site "https://$SHH_DOMAIN/api/status" 2>/dev/null | grep -q '"appels":"ok"' ||
 			echo "AVERTISSEMENT : le site annonce les appels fermés (/api/status) alors que SHH_APPELS=1 : les appels ne marcheront pas." >&2
 	fi
@@ -690,9 +622,9 @@ verrous() {
 		# Toute la commande « case » en cours a été lue avant de s'exécuter : rien de plus n'est
 		# lu de l'ancien fichier. Le verrou est rendu, le nouveau script le reprend.
 		exec 9>&-
-		# Sans les variables que ce fichier pose lui-même (sinon le script relancé les croirait
-		# venues de deploy/.env et refuserait, test-verrous.sh).
-		exec env -u SHH_PREPROD_JETON -u SHH_PAIEMENT_SERVI -u SHH_PAIEMENT_ESSAI_SERVI "$here/$relance" "${args[@]}"
+		# Sans la variable que ce fichier pose lui-même (sinon le script relancé la croirait
+		# venue de deploy/.env et refuserait, test-verrous.sh).
+		exec env -u SHH_PREPROD_JETON "$here/$relance" "${args[@]}"
 	fi
 	resume_changements "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c"
 	integrite_apres "$relance $c"
@@ -835,8 +767,8 @@ integrite_apres() {
 }
 # integrite_ecrits_deploy : lignes « quoi : chemin » de ce que deploy.sh (ou preprod.sh) écrit
 # lui-même pendant l'installation, après le contrôle d'avant : fichiers d'état deploy/.release*,
-# manifestes vérifiés deploy/.provenance/<x.y.z>/ et ceux de deploy/.preprod/<commit>/ (dossiers et
-# fichiers), commit installé (V2), ports réservés au relais (sysctl), unités du pare-feu (relais, plafonds par adresse) et
+# manifestes vérifiés deploy/.provenance/<x.y.z>/, ceux de deploy/.preprod/<commit>/ et fichiers de
+# deploy/.retour/<commit>/ (dossiers et fichiers), commit installé (V2), ports réservés au relais (sysctl), unités du pare-feu (relais, plafonds par adresse) et
 # leurs liens d'activation. Ajoutées à la liste gardée pour
 # « refaire --attendu » : sans elles, il refusait (et urgence.sh integrite aurait noté une
 # fausse compromission ; 8 décembre). Chemins fixes, écrits par ce script seulement.
@@ -851,7 +783,9 @@ integrite_ecrits_deploy() {
 			printf '%s\n' "$reel/deploy/.provenance"
 			find "$reel/deploy/.provenance" -mindepth 1 2>/dev/null || true
 		fi
-		if [ -d "$reel/deploy/.preprod" ]; then find "$reel/deploy/.preprod" 2>/dev/null || true; fi
+		for p in .preprod .retour; do
+			if [ -d "$reel/deploy/$p" ]; then find "$reel/deploy/$p" 2>/dev/null || true; fi
+		done
 		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/sysctl.d/60-shhdrop-relais.conf"
 		for u in shhdrop-relais-pare-feu.service shhdrop-debit-pare-feu.service; do
 			printf '%s\n' "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
@@ -882,7 +816,7 @@ integrite_refaire() {
 		chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
 		printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Liste acceptée par le contrôle d'"'"'avant (%s) :\n' "$f" >&2
 		if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes" | sed 's/^/- /' >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
-		echo "plus ce que deploy.sh écrit lui-même (deploy/.release*, deploy/.provenance, deploy/.preprod, commit installé, ports et pare-feu du relais)" >&2
+		echo "plus ce que deploy.sh écrit lui-même (deploy/.release*, deploy/.provenance, deploy/.preprod, deploy/.retour, commit installé, ports et pare-feu du relais)" >&2
 		printf 'Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire --attendu %s "%s"\nIl refuse toute autre différence ; s'"'"'il refuse : sudo %s/deploy/urgence.sh integrite\n' \
 			"$depot" "$f" "$1" "$depot" >&2
 	else
@@ -968,10 +902,12 @@ lever_coupure() {
 # Bases (D42-32, bases.sh) : avant de changer d'image, le serveur en service est arrêté
 # proprement et ses bases copiées (copie cohérente, volume chiffré) ; si le contrôle échoue, les
 # bases dont le schéma a changé sont remises à cette copie avant de relancer l'ancienne image
-# (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue.
+# (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue. Contrôle
+# réussi : les données de l'ancien service partent aussi (effacer_ancien_service) ; raté : rien n'y est touché.
 mettre_en_service() {
 	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 meme="" donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
 	local etats=(.version "$2" .commit "$3")
+	if [ "$mode" = suite ]; then neuf=$new; fi
 	sortie_sure
 	# Installation précédente coupée (courant, kill) : ses bases d'abord.
 	[ "$new" != "$cur" ] || meme=$cur
@@ -1023,6 +959,19 @@ mettre_en_service() {
 		fi
 		lever_coupure "$new_v"
 		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
+		if [ "$mode" = suite ]; then
+			rm -rf -- .retour
+			if [ -n "$(ancien_service "$donnees" "$secrets")" ]; then
+				if effacer_ancien_service "$donnees" "$secrets" .release.prev .release.prev.version .release.prev.commit; then
+					bilan_lignes+=("Ancien service    : partages, salons et paiement effacés ; retour à la version d'avant impossible")
+				else
+					bilan_lignes+=("Ancien service    : NON EFFACÉ (cause plus haut) ; relance la même commande")
+				fi
+			fi
+		fi
+		if [ -e "$donnees/frozen" ]; then
+			bilan_lignes+=("Créations         : GELÉES (nouveaux comptes et fichiers) ; pour les rouvrir : sudo $depot/deploy/deploy.sh admin unfreeze")
+		fi
 		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.
 		local arriere=false
 		if [ "$mode" = retour ] && [ "$new" != "$cur" ]; then arriere=true; fi

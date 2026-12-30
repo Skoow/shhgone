@@ -856,7 +856,7 @@ func (b *banc) chemin(t testing.TB) string {
 	return f
 }
 
-// deploy/sauvegarder.sh ne sauvegarde que comptes.db et paiements.db : messagerie.db jamais
+// deploy/sauvegarder.sh ne sauvegarde que comptes.db : messagerie.db jamais
 // (trames gardées JoursTrames jours, copies comprises).
 func TestJamaisSauvegardee(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", "sauvegarder.sh"))
@@ -864,10 +864,10 @@ func TestJamaisSauvegardee(t *testing.T) {
 		t.Fatal(err)
 	}
 	var bases []string
-	for _, m := range regexp.MustCompile(`(?m)^sauver (\S+)`).FindAllSubmatch(raw, -1) {
+	for _, m := range regexp.MustCompile(`\bdata/(\w+)\.db`).FindAllSubmatch(raw, -1) {
 		bases = append(bases, string(m[1]))
 	}
-	if !slices.Equal(bases, []string{"comptes", "paiements"}) || regexp.MustCompile(`(?m)^[^#\n]*messagerie`).Match(raw) {
+	if !slices.Equal(bases, []string{"comptes"}) || regexp.MustCompile(`(?m)^[^#\n]*messagerie`).Match(raw) {
 		t.Fatal(bases)
 	}
 }

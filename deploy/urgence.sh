@@ -95,7 +95,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 depot=$(cd "$here/.." && pwd)
 
 # Liste fixe, égale à CAS_URGENCE de alerte.sh (comparées par test-urgence.sh).
-CAS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase reglages pieges traces enquete"
+CAS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme ssh-inconnue restauration phrase reglages pieges traces enquete"
 
 usage() {
 	{
@@ -1344,7 +1344,7 @@ cas_disque() {
 	montrer "Docker" DOCKER docker system df
 	montrer "Journaux (en mémoire : ne prennent pas de disque)" JOURNALCTL journalctl --disk-usage
 	max_storage=${SHH_STORAGE_MAX:-214748364800}
-	dire "Rappel : les partages peuvent occuper jusqu'à SHH_STORAGE_MAX = $((max_storage / 1073741824)) Gio (deploy/.env) ; baisse-le si le disque est petit." \
+	dire "Rappel : les fichiers de la messagerie peuvent occuper jusqu'à SHH_STORAGE_MAX = $((max_storage / 1073741824)) Gio (deploy/.env) ; baisse-le si le disque est petit." \
 		"Les données des utilisateurs ne sont jamais touchées ici." \
 		"Proposé sans risque : retirer les images Docker sans nom inutilisées (la version en service et la précédente sont gardées)."
 	if compromission_notee; then
@@ -1465,16 +1465,6 @@ cas_systeme() {
 			resultat 1
 		}
 	fi
-}
-
-cas_signalements() {
-	titre "Signalements"
-	dire "$(script DEPLOY deploy.sh admin signales || true)"
-	dire "" "Détruire un lien signalé (il est demandé en saisie masquée) :" \
-		"    sudo $depot/deploy/deploy.sh admin destroy -" \
-		"Délais : contenu terroriste, 1 h après une injonction ; abus sexuels sur mineurs et autres contenus manifestement illicites, au plus vite (24 h au plus)." \
-		"Note chaque retrait au registre des retraits, hors du serveur."
-	resultat 1
 }
 
 cas_restauration() {
@@ -2443,7 +2433,7 @@ section_corriger() {
 	*) printf '1. Porte inconnue : traite chaque accès comme connu de l'"'"'attaquant.\n' ;;
 	esac
 	printf '2. Changer les accès, tous, depuis UN AUTRE POSTE (tableau « Accès à changer » de sudo %s/deploy/urgence.sh integrite).\n' "$depot"
-	printf '3. Réinstaller une machine neuve (README §1, §2, §6) ; reprendre les bases comptes.db/paiements.db d'"'"'une sauvegarde d'"'"'AVANT la date d'"'"'entrée ; jamais secrets/ ni caddy/.\n'
+	printf '3. Réinstaller une machine neuve (README §1, §2, §6) ; reprendre comptes.db d'"'"'une sauvegarde d'"'"'AVANT la date d'"'"'entrée ; jamais secrets/ ni caddy/.\n'
 	printf '4. Sur la machine neuve, vérifier : clé SSH (ta nouvelle clé seulement), comptes et sudoers, unités et minuteurs systemd, crontabs, conteneurs (shhdrop, caddy et relais-turn seulement), images signées, pièges reposés.\n'
 	printf '5. Données personnelles peut-être lues : notification à la CNIL dans les 72 h (README §6, point 3).\n'
 	printf 'Ce rapport est une aide, pas une preuve certaine : chaque élément dit d'"'"'où il vient ; ce qui n'"'"'a pas été enregistré (lectures de fichiers ordinaires, journal effacé par un redémarrage) reste inconnu.\n'
@@ -2552,7 +2542,6 @@ certificat) cas_certificat ;;
 domaine) cas_domaine ;;
 materiel) cas_materiel ;;
 systeme) cas_systeme ;;
-signalements) cas_signalements ;;
 ssh-inconnue) cas_ssh_inconnue ;;
 restauration) cas_restauration ;;
 phrase) cas_phrase ;;

@@ -315,7 +315,7 @@ _courriel_analyser() {
 	local niveau=$1 texte=$3 l bloc=0 faire=0 haut=0 bilan=0 sec=-1 dz="" di=-1 info=0 ldef n_ko=0 n_av=0 t
 	_RT=() _RE=() _RV=() _RD=() _FI=() _CM=() _DS=() _DT=() _DE=() _DV=() _DD=()
 	[ "$niveau" != Bilan ] || bilan=1
-	case $niveau in URGENT) ldef=ko ;; "À prévoir" | Rappel | Signalement | Bilan) ldef=av ;; *) ldef=info info=1 ;; esac
+	case $niveau in URGENT) ldef=ko ;; "À prévoir" | Rappel | Bilan) ldef=av ;; *) ldef=info info=1 ;; esac
 	if [ "$bilan" = 0 ] && [ -n "${SHH_DOMAIN:-}" ]; then
 		_DS+=("$sec") _DT+=(K) _DE+=("") _DV+=("Serveur : ${SHH_DOMAIN//[$'\r\n']/ }") _DD+=("")
 	fi
@@ -420,7 +420,6 @@ _courriel_analyser() {
 	# Gravité : niveau donné, ou verdicts (bilan, action du tableau de bord).
 	case $niveau in
 	URGENT) _G=urgent _GN=URGENT ;;
-	Signalement) _G=signal _GN=Signalement ;;
 	"À prévoir") _G=prevoir _GN="À prévoir" ;;
 	Rappel) _G=rappel _GN=Rappel ;;
 	Rétabli) _G=retabli _GN=Rétabli ;;
@@ -441,7 +440,7 @@ _courriel_analyser() {
 
 # Niveau vu d'un coup d'œil (demande du propriétaire du 14 décembre) : trois seulement, dans
 # _NV, avec sa couleur _gc (cadre de la carte, bandeau, trait des consignes) et _gt (texte sur
-# ce fond) : Urgent (rouge), Important (orange : signalement, à prévoir, rappel), Info (bleu :
+# ce fond) : Urgent (rouge), Important (orange : action en échec, à prévoir, rappel), Info (bleu :
 # information, rétabli, bilan sans problème, connexion SSH).
 _courriel_couleurs() {
 	_gt='#ffffff'

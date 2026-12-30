@@ -13,11 +13,11 @@
 #
 # Ce qui est prouvé, pour chaque navigateur :
 #   1. page et fetch en HTTP/3 (QUIC forcé vers l'hôte de banc), GODEBUG de compose.yaml : les
-#      WebSocket de /api/boxes/ws et /api/rooms/ws s'ouvrent et répondent ;
+#      WebSocket de /api/boxes/ws et /api/banc/ws s'ouvrent et répondent ;
 #   2. même page sans la règle 421 du Caddyfile : les deux WebSocket arrivent quand même en
 #      HTTP/1.1 (le navigateur ne les multiplexe pas en HTTP/3, que Caddy annonce pourtant) ;
 #   3. page en HTTP/2 avec http2xconnect=1 (ce que GODEBUG coupe) : le navigateur multiplexe le
-#      WebSocket, reçoit 421 et ne réessaie pas ailleurs (échec) ; le salon passe en HTTP/2. D'où
+#      WebSocket, reçoit 421 et ne réessaie pas ailleurs (échec) ; le témoin passe en HTTP/2. D'où
 #      GODEBUG=http2xconnect=0 et la règle 421, qui ne doit servir qu'en dernier recours.
 # Pas prouvé ici : Safari (WebKit de Playwright sous Linux sans HTTP/3), les navigateurs mobiles.
 set -euo pipefail
@@ -135,7 +135,7 @@ const hote = new URL(origine).host;
       s.onerror = () => { clearTimeout(t); ok("erreur"); };
     });
     return { page: performance.getEntriesByType("navigation")[0].nextHopProtocol, fetch: performance.getEntriesByType("resource").at(-1).nextHopProtocol,
-      boites: await ws("/api/boxes/ws"), salon: await ws("/api/rooms/ws") };
+      boites: await ws("/api/boxes/ws"), temoin: await ws("/api/banc/ws") };
   });
   r.version = b.version();
   console.log(JSON.stringify(r));
@@ -193,7 +193,7 @@ for nav in $navigateurs; do
 	r=$(essai "$nav" prod $((base + 2)) 1) || { ko "$nav : navigateur absent ou en échec"; continue; }
 	echo "$nav $(champ "$r" version)"
 	egal "$(champ "$r" page) $(champ "$r" fetch)" "h3 h3" "$nav : page et fetch en HTTP/3" "$nav : page et fetch en HTTP/3 ($r)"
-	for w in boites salon; do
+	for w in boites temoin; do
 		egal "$(champ "$r" $w)" ouvert "$nav : WebSocket $w ouvert, écho reçu (configuration de production)" "$nav : WebSocket $w ($r)"
 	done
 	r=$(essai "$nav" sans421 $((base + 5)) 1) || { ko "$nav : essai sans la règle 421"; continue; }
@@ -201,15 +201,15 @@ for nav in $navigateurs; do
 		ko "$nav : sans la règle 421, page pas en HTTP/3 ($r) : rien de prouvé"
 		continue
 	fi
-	for c in /api/boxes/ws /api/rooms/ws; do
+	for c in /api/boxes/ws /api/banc/ws; do
 		egal "$(recu sans421 $c)" HTTP/1.1 "$nav : sans la règle 421, page en HTTP/3, $c arrive en HTTP/1.1" \
 			"$nav : sans la règle 421, $c reçu en « $(recu sans421 $c) » ($r)"
 	done
 	r=$(essai "$nav" xconnect $((base + 8)) 0) || { ko "$nav : essai http2xconnect=1"; continue; }
 	# boites : refusé en HTTP/2 (421), jamais reçu par l'amont : le navigateur n'a pas réessayé.
-	vu="$(champ "$r" page) $(champ "$r" boites) $(champ "$r" salon) ; boîtes : $(recu xconnect /api/boxes/ws) ; salon : $(recu xconnect /api/rooms/ws)"
-	egal "$vu" "h2 erreur ouvert ; boîtes :  ; salon : HTTP/2.0" \
-		"$nav : http2xconnect=1 : WebSocket multiplexé en HTTP/2, 421 non réessayé (boîtes en échec), salon ouvert en HTTP/2.0" \
+	vu="$(champ "$r" page) $(champ "$r" boites) $(champ "$r" temoin) ; boîtes : $(recu xconnect /api/boxes/ws) ; témoin : $(recu xconnect /api/banc/ws)"
+	egal "$vu" "h2 erreur ouvert ; boîtes :  ; témoin : HTTP/2.0" \
+		"$nav : http2xconnect=1 : WebSocket multiplexé en HTTP/2, 421 non réessayé (boîtes en échec), témoin ouvert en HTTP/2.0" \
 		"$nav : http2xconnect=1 ($vu)"
 done
 

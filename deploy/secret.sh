@@ -58,11 +58,6 @@ fi
 if [ "$liste" = 1 ]; then
 	echo "Secrets (valeurs jamais affichées) :"
 	liste_secrets "$volume"
-	if [ "$paiement" = 1 ]; then
-		echo "Paiement : activé ($([ "$essai" = 1 ] && echo "essai" || echo "réel")) ; aucun prestataire, aucune vente (« Bientôt »)."
-	else
-		echo "Paiement : désactivé."
-	fi
 	echo "Enregistrer : sudo deploy/secret.sh <nom>, dans votre propre fenêtre SSH."
 	exit 0
 fi

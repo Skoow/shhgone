@@ -10,11 +10,6 @@
 #     serveur        le contrôle de santé ne répond pas, ou Caddy ne répond pas en HTTPS
 #     saturation     le serveur a refusé 10 000 requêtes par la limite de débit, ou 1 000 faute
 #                    de place, depuis le passage précédent (refus_debit, refus_capacite de /healthz)
-#     signalements   au moins 5 signalements dans l'heure, d'au moins 3 connexions (reports_alert
-#                    de /healthz)
-#     salon-signale-grave  un salon vivant signalé pour terrorisme ou abus sexuels sur mineurs
-#                    (salon_signale_grave de /healthz ; décision du propriétaire du 6 décembre),
-#                    sans rappel (décision du 14 décembre)
 #     disque         données ou système à 90 % ou plus ; inodes à 90 % ou plus
 #     memoire        moins de 10 % de mémoire disponible
 #     conteneur      un conteneur « unhealthy » ou qui redémarre en boucle
@@ -39,8 +34,6 @@
 #                    ou journal d'audit tourné qui couvre moins de 6 h (vidé de force ?)
 #     ssh-non-envoye e-mail d'une connexion SSH raté (ssh-connexion.sh l'a noté, sans adresse,
 #                    dans <dossier du registre>/non-envoye) : envoyé à ce passage
-#   signalement (« Signalement ») :
-#     salon-signale  un salon vivant signalé (salon_signale de /healthz), sans rappel
 #
 #   L'état « integrite-muette » part aussi si l'état du contrôle d'intégrité disparaît après
 #   avoir été vu (vu-integrite ; de même vu-pieges, vu-audit).
@@ -273,8 +266,6 @@ now=${SHH_ALERTE_MAINTENANT:-$(date +%s)}
 HEURE=3600
 JOUR=86400
 SEMAINE=604800
-# Sans rappel (salons signalés) : un seul envoi tant que le dossier reste ouvert.
-SANS_RAPPEL=$((3650 * JOUR))
 constats=()
 
 # Commande de remplacement (essais) ou commande réelle ; sortie vide si elle échoue.
@@ -297,7 +288,7 @@ jours_jusqua() {
 
 # Les cas de urgence.sh (liste fixe, comparée par ses essais à « urgence.sh --cas »).
 # shellcheck disable=SC2034 # lue par les essais (test-alerte.sh), qui la comparent à « urgence.sh --cas »
-CAS_URGENCE="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase reglages pieges traces enquete"
+CAS_URGENCE="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme ssh-inconnue restauration phrase reglages pieges traces enquete"
 
 # cas_de <clé> : le cas de urgence.sh de cette clé d'alerte (table du §6) ; rien pour « retabli »
 # et « bilan ». Les clés « bientot » prennent le cas de la clé sans ce suffixe.
@@ -310,7 +301,6 @@ cas_de() {
 	volume) echo volume ;;
 	redemarre) echo redemarre ;;
 	integrite | integrite-differences | integrite-muette | piege | pieges-muets | audit-muet) echo integrite ;;
-	salon-signale-grave | salon-signale | signalements) echo signalements ;;
 	smart | memoire) echo materiel ;;
 	maj-securite | redemarrage | horloge | unites | charge) echo systeme ;;
 	certificat | certificat-inconnu) echo certificat ;;
@@ -332,7 +322,6 @@ envoyer() {
 	local cle=$1 periode=$2 raison=$3 objet=${4:-} explication=${5:-} last=0 niveau="À prévoir" cas texte
 	case $cle in
 	*-bientot | maj-* | redemarrage | horloge | unites | charge | domaine-illisible) ;;
-	salon-signale) niveau="Signalement" ;;
 	bilan) niveau="Bilan" ;;
 	*) niveau="URGENT" ;;
 	esac
@@ -393,43 +382,6 @@ envoyer() {
 	3) die "SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et SHH_ALERTE_FROM" ;;
 	esac
 	return 0
-}
-
-# jour_heure <secondes> : « lundi 14 décembre 2026, 09:12 UTC » (sans dépendre des langues
-# installées sur la machine) ; « ? » si illisible.
-jour_heure() {
-	local d j m n a h
-	d=$(date -u -d "@$1" '+%u %-m %-d %Y %H:%M' 2>/dev/null) || { printf '?'; return 0; }
-	read -r j m n a h <<<"$d"
-	local -a J=(lundi mardi mercredi jeudi vendredi samedi dimanche)
-	local -a M=(janvier février mars avril mai juin juillet août septembre octobre novembre décembre)
-	printf '%s %s %s %s, %s UTC' "${J[j - 1]}" "$n" "${M[m - 1]}" "$a" "$h"
-}
-
-# salon_details <réponse de /healthz> : lignes « Clé : valeur » des salons signalés : nombre (s'il
-# y en a plusieurs), catégories, temps encore en ligne, constat. Champ absent ou illisible : sa
-# ligne est omise (l'e-mail part quand même).
-salon_details() {
-	local n fin cats i=0 c o="" reste
-	local -a C=(Terrorisme "Abus sexuels sur mineurs" "Contenu sexuel non consenti" "Violence ou menaces"
-		"Haine ou discrimination" Harcèlement "Piratage ou logiciel malveillant" Arnaque
-		"Données personnelles exposées" Autre)
-	n=$(grep -o '"salons_signales":[0-9]\{1,6\}' <<<"$1" | cut -d: -f2 | sed -n 1p) || n=""
-	fin=$(grep -o '"salon_fin":[0-9]\{1,12\}' <<<"$1" | cut -d: -f2 | sed -n 1p) || fin=""
-	cats=$(grep -o '"salon_categories":\[[0-9,]\{1,80\}\]' <<<"$1" | sed -n 1p | tr -dc '0-9,') || cats=""
-	if [[ $n =~ ^[0-9]+$ ]] && [ "$n" -gt 1 ]; then printf 'Salons signalés : %s\n' "$n"; fi
-	if [ -n "$cats" ]; then
-		while IFS= read -r c; do
-			if [[ $c =~ ^[0-9]{1,6}$ ]] && [ "$c" -gt 0 ] && [ "$i" -lt 10 ]; then o+="${o:+, }${C[i]} ($c)"; fi
-			i=$((i + 1))
-		done < <(tr ',' '\n' <<<"$cats")
-		[ -z "$o" ] || printf 'Catégorie : %s\n' "$o"
-	fi
-	if [[ $fin =~ ^[0-9]+$ ]] && [ "$fin" -gt "$now" ]; then
-		reste=$(((fin - now) / 60))
-		printf 'Encore en ligne : %s h %02d min, jusqu'"'"'au %s\n' "$((reste / 60))" "$((reste % 60))" "$(jour_heure "$fin")"
-	fi
-	printf 'Constaté : %s\n' "$(jour_heure "$now")"
 }
 
 # envoye <clé> : 0 si l'alerte <clé> vient d'être notée envoyée à ce passage.
@@ -738,12 +690,6 @@ else
 	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
 fi
 if grep -q '"ok":true' <<<"$sante"; then
-	if grep -q '"reports_alert":true' <<<"$sante"; then
-		envoyer signalements $JOUR "5 signalements ou plus dans l'heure." "Shhgone URGENT : vague de signalements" \
-			"Ils viennent d'au moins 3 connexions différentes : regarde le tableau de bord ou contact@."
-	else
-		fini signalements
-	fi
 	# Refus du serveur (24 décembre 2026) : refus_debit (requêtes au-delà d'une limite par
 	# adresse) et refus_capacite (réponses « serveur plein », maintenance ou gel compris) de
 	# /healthz, deux compteurs depuis le démarrage du serveur, sans adresse. Montés de 10 000 ou
@@ -765,59 +711,6 @@ if grep -q '"ok":true' <<<"$sante"; then
 			"Le serveur refuse beaucoup de requêtes : une attaque, un afflux de visiteurs, ou une maintenance annoncée. Le tableau de bord montre les refus et les places prises ; si le site ne répond plus, la protection contre les attaques de l'hébergeur s'active depuis sa console."
 	else
 		fini saturation
-	fi
-	# Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) : un salon
-	# vit 24 h au plus ; non traité avant, il disparaît et son créateur n'est jamais banni.
-	# Catégorie 1 (terrorisme) ou 2 (mineurs) : URGENT ; les autres : « Signalement ».
-	# Pas de rappel (décision du propriétaire du 14 décembre) : un e-mail quand un salon signalé
-	# apparaît (le nombre de salons signalés monte), puis un seul « clos » quand il n'y en a plus.
-	# Détails (même jour) : nombre de salons, catégories, temps encore en ligne (fin la plus
-	# proche), jour et heure du constat, et le lien de la modération, qui ne s'ouvre que par le
-	# tunnel SSH du tableau de bord (port local 9191 du bloc d'admin-jeton.sh). Ni identifiant ni
-	# lien du salon (sa clé n'est jamais au serveur).
-	salons_n=$(grep -o '"salons_signales":[0-9]\{1,6\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || salons_n=0
-	[[ $salons_n =~ ^[0-9]+$ ]] || salons_n=0
-	salons_avant=$(etat_lire salons-signales | sed -n 1p) || salons_avant=0
-	[[ $salons_avant =~ ^[0-9]+$ ]] || salons_avant=0
-	fin_n=$(grep -o '"salon_fin":[0-9]\{1,12\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || fin_n=""
-	fin_avant=$(etat_lire salon-fin | sed -n 1p)
-	dossiers=$(grep -o '"salons_dossiers":[0-9]\{1,12\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || dossiers=""
-	dossiers_avant=$(etat_lire salons-dossiers | sed -n 1p)
-	# Un dossier de plus, même si un autre salon signalé a fini entre deux passages, ou devenu grave :
-	# son propre e-mail. Serveur sans salons_dossiers : nombre qui monte, ou même nombre et autre fin.
-	if if [ -n "$dossiers" ] && [ -n "$dossiers_avant" ]; then
-		[ "$dossiers" != "$dossiers_avant" ]
-	else
-		[ "$salons_avant" -gt 0 ] && { [ "$salons_n" -gt "$salons_avant" ] ||
-			{ [ "$salons_n" = "$salons_avant" ] && [ -n "$fin_avant" ] && [ -n "$fin_n" ] && [ "$fin_n" != "$fin_avant" ]; }; }
-	fi; then
-		etat_effacer salon-signale-grave
-		etat_effacer salon-signale
-	fi
-	[ "$salons_n" = "$salons_avant" ] || etat_ecrire salons-signales "$salons_n" || true
-	[ "$fin_n" = "$fin_avant" ] || etat_ecrire salon-fin "$fin_n" || true
-	[ -z "$dossiers" ] || [ "$dossiers" = "$dossiers_avant" ] || etat_ecrire salons-dossiers "$dossiers" || true
-	if grep -q '"salon_signale_grave":true' <<<"$sante"; then
-		envoyer salon-signale-grave $SANS_RAPPEL "Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure." "Shhgone URGENT : salon signalé (contenu grave)" \
-			"Un salon est signalé pour terrorisme ou abus sexuels sur mineurs : ouvre la modération du tableau de bord (tunnel SSH ouvert).
-
-$(salon_details "$sante")
-Modération : http://127.0.0.1:9191/#moderation"
-	elif grep -q '"salon_signale":true' <<<"$sante"; then
-		envoyer salon-signale $SANS_RAPPEL "Un salon attend ta décision." "Shhgone Signalement : salon signalé" \
-			"Au moins un salon signalé est en attente : ouvre la modération du tableau de bord (tunnel SSH ouvert).
-
-$(salon_details "$sante")
-Modération : http://127.0.0.1:9191/#moderation"
-	fi
-	# Plus de salon signalé (traité, ou effacé à sa fin) : un seul e-mail « Rétabli » qui clôt le
-	# dossier (demande du propriétaire du 14 décembre).
-	if ! grep -q '"salon_signale_grave":true' <<<"$sante"; then
-		retabli salon-signale-grave "Plus aucun salon signalé pour contenu grave : traité depuis le tableau de bord, ou effacé à sa fin.
-Si tu as eu connaissance du contenu (capture transmise par un membre, par exemple), signale-le sur PHAROS : internet-signalement.gouv.fr." "Shhgone : salon signalé (contenu grave) clos"
-	fi
-	if ! grep -q '"salon_signale":true' <<<"$sante"; then
-		retabli salon-signale "Plus aucun salon signalé en attente : traité depuis le tableau de bord, ou effacé à sa fin." "Shhgone : salon signalé clos"
 	fi
 fi
 # (Deux filtres de noms différents dans un même « docker ps » se cumulent : un appel chacun.)

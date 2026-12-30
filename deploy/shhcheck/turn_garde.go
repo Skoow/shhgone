@@ -174,9 +174,9 @@ func (p *parNom) ajouter(nom string, d int) {
 	}
 }
 
-// etiquetteNom : étiquette de siège d'un nom « <échéance>:<32 chiffres hex> », ses 16 premiers
-// chiffres (8 octets tirés par le serveur de HMAC(secret, salon, siège) ; les 8 suivants sont
-// aléatoires). Le relais ne peut pas en retrouver le salon ni le siège. Nom d'une autre forme :
+// etiquetteNom : étiquette d'appareil d'un nom « <échéance>:<32 chiffres hex> », ses 16 premiers
+// chiffres (8 octets tirés par le serveur de HMAC(secret, lecteur de la boîte) ; les 8 suivants sont
+// aléatoires). Le relais ne peut pas en retrouver la boîte ni l'appareil. Nom d'une autre forme :
 // le nom entier (quota par identifiant, comme avant).
 func etiquetteNom(nom string) string {
 	_, a, ok := strings.Cut(nom, ":")

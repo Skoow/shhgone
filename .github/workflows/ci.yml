@@ -401,7 +401,8 @@ jobs:
           sudo env "PATH=$PATH" deploy/test-verrous.sh
           sudo env "PATH=$PATH" deploy/test-outils.sh
           sudo env "PATH=$PATH" deploy/test-integrite.sh
-  # Sauvegarde et restauration de comptes.db et paiements.db (deploy/test-restauration.sh) : en
+          sudo env "PATH=$PATH" deploy/test-bases.sh
+  # Sauvegarde et restauration de comptes.db (deploy/test-restauration.sh) : en
   # root (montage tmpfs, serveur sous le compte 65532), avec age et sqlite3 de la distribution.
   # Ajouté le 29 novembre : hors de la CI, ce test était cassé depuis la preuve anti-robot de la
   # connexion (26 novembre) sans que rien ne le dise.
@@ -418,4 +419,6 @@ jobs:
           cache: false
       - name: age et sqlite3
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age sqlite3
+      # Sources de la version en ligne, pour deploy/test-depart-107.sh.
+      - run: git fetch --depth 1 --no-tags origin refs/tags/web-v1.0.7:refs/tags/web-v1.0.7
       - run: sudo env "PATH=$PATH" "GOPATH=$(go env GOPATH)" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" make test-restauration

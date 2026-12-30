@@ -81,7 +81,7 @@ sain() {
 	echo vert >"$work/gh-mode"
 	export SHH_ENV_FILE="$work/env" SHH_ALERTE_MAINTENANT=$NOW SHH_ALERTE_DEMARRAGE_SERVEUR=$((NOW - 86400))
 	rm -f "$work/donnees/data/maintenance"
-	export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false}"'
+	export SHH_ALERTE_SANTE='echo "{\"ok\":true}"'
 	export SHH_ALERTE_CADDY='echo 200' SHH_ALERTE_DOCKER='true'
 	export SHH_ALERTE_PARE_FEU='printf "\tmeta skuid 65533 ip daddr { 127.0.0.0/8, 172.16.0.0/12 } drop\n\tmeta skuid 65533 ip6 daddr ::1 drop\n"'
 	export SHH_ALERTE_DF='printf "Use%% IUse%%\n 40%%  2%%\n"'
@@ -249,21 +249,21 @@ grep -q "^ALERTE Rétabli serveur" "$work/caddy.out2" || ko "caddy : retour non 
 # 2 ter. Une panne finie depuis 2 h puis revenue le même jour est envoyée ; revenue avant (elle va
 # et vient) : pas de second e-mail.
 sain
-panne_vague() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":'"$1"'}"' SHH_ALERTE_DF='printf "Use%% IUse%%\n '"$2"'%%  2%%\n"'; }
-panne_vague true 95
+panne_vague() { export SHH_ALERTE_DF='printf "Use%% IUse%%\n '"$1"'%%  2%%\n"'; }
+panne_vague 95
 lance retour
-attendu retour "Bilan bilan,URGENT disque-données,URGENT disque-système,URGENT signalements"
-panne_vague false 40
+attendu retour "Bilan bilan,URGENT disque-données,URGENT disque-système"
+panne_vague 40
 SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance retour
-panne_vague true 95
+panne_vague 95
 SHH_ALERTE_MAINTENANT=$((NOW + 4500)) relance retour
 [ "$(nb_alertes "$work/retour.out2")" = 0 ] || ko "retour : e-mail répété pour une panne qui va et vient"
-panne_vague false 40
+panne_vague 40
 for h in 2 3 4; do SHH_ALERTE_MAINTENANT=$((NOW + h * 3600)) relance retour; done
-panne_vague true 95
+panne_vague 95
 SHH_ALERTE_MAINTENANT=$((NOW + 5 * 3600)) relance retour
 attendu2=$(sujets "$work/retour.out2" | paste -sd, -)
-[ "$attendu2" = "URGENT disque-données,URGENT disque-système,URGENT signalements" ] || ko "retour : panne revenue le même jour muette ($attendu2)"
+[ "$attendu2" = "URGENT disque-données,URGENT disque-système" ] || ko "retour : panne revenue le même jour muette ($attendu2)"
 
 # 2 quater. Commandes réelles, avec un faux docker : un conteneur malade OU en boucle suffit ; apt
 # en échec : « illisible », jamais « à jour ».
@@ -315,7 +315,6 @@ sed -i '/^SHH_PREPROD=/d' "$work/env"
 
 # 3. À prévoir.
 sain
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":true}"'
 export SHH_ALERTE_DF='printf "Use%% IUse%%\n 84%%  2%%\n"'
 export SHH_ALERTE_LOADAVG='echo "9 9 9 1/100 42"'
 SHH_ALERTE_CERT_FIN="$(jour 15) 12:00:00 GMT"
@@ -331,7 +330,7 @@ export SHH_ALERTE_RETARD='echo 3' SHH_ALERTE_NTP='echo no' SHH_ALERTE_UNITES='ec
 mkdir -p "$work/etat-prevoir"
 echo "$((NOW - 86400)) 80" >"$work/etat-prevoir/echantillon-données"
 lance prevoir
-attendu prevoir "Bilan bilan,URGENT signalements,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,À prévoir unites"
+attendu prevoir "Bilan bilan,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,À prévoir unites"
 # Commits de retard (3 ici) : aucun e-mail, aucune ligne du bilan (décision du 8 décembre).
 grep -q "de retard sur GitHub" "$work/prevoir.out" && ko "prevoir : commits de retard encore annoncés (e-mail ou bilan)"
 grep -q "2 mise(s) à jour de sécurité" "$work/prevoir.out" || ko "prevoir : nombre de mises à jour"
@@ -832,83 +831,11 @@ rm -rf "$work/donnees/urgence" "$work/urgence-racine"
 courriel traces-effacees
 grep -q 'TRACES' "$work/traces-effacees.mail" && ko "traces : ligne TRACES après l'effacement"
 
-# 9 bis. Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) :
-# « Signalement » ; catégorie grave : « URGENT », sans le message ordinaire en plus. Sans rappel
-# (décision du 14 décembre) : un e-mail quand un salon de plus est signalé, puis « clos ».
-sain
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":2,\"salon_fin\":'$((NOW + 17 * 3600 + 45 * 60))',\"salon_categories\":[0,0,0,0,0,2,0,1,0,0]}"'
-courriel salon
-attendu salon "Bilan bilan,Signalement salon-signale"
-# Détails et lien de la modération (demande du propriétaire du 14 décembre) ; plus de renvoi au
-# README ; seul lien du HTML : la modération par le tunnel SSH, texte égal à la cible.
-sed -n '/^Subject: Shhgone Signalement/,/^Subject: /p' "$work/courriels" >"$work/salon-sig.mail"
-grep -qF "Constaté : lundi 16 novembre 2026, 11:06 UTC" "$work/salon-sig.mail" || ko "salon : jour et heure absents"
-grep -qF "Rappel" "$work/salon-sig.mail" && ko "salon : rappel annoncé"
-grep -qF "Salons signalés : 2" "$work/salon-sig.mail" || ko "salon : nombre absent"
-grep -qF "Catégorie : Harcèlement (2), Arnaque (1)" "$work/salon-sig.mail" || ko "salon : catégories absentes"
-grep -qF "Encore en ligne : 17 h 45 min, jusqu'au mardi 17 novembre 2026, 04:51 UTC" "$work/salon-sig.mail" || ko "salon : temps restant absent ($(grep 'Encore' "$work/salon-sig.mail" | head -1))"
-grep -qF "README" "$work/salon-sig.mail" && ko "salon : renvoi au README"
-h=$(html "$work/salon-sig.mail")
-grep -qF '<a href="http://127.0.0.1:9191/#moderation" style="color:#d9480f;font-weight:600;">http://127.0.0.1:9191/#moderation</a>' <<<"$h" || ko "salon : lien de la modération absent"
-[ "$(grep -o 'href=' <<<"$h" | wc -l)" = 1 ] || ko "salon : autre lien que la modération"
-SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel" ;; esac
-# Un salon de plus (2 → 3) : son propre e-mail ; puis un de moins (3 → 2) : rien.
-# Un salon clos et un autre signalé entre deux passages (même nombre, autre fin) : son propre e-mail.
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":2,\"salon_fin\":'$((NOW + 20 * 3600))'}"'
-SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas d'e-mail pour un salon qui en remplace un autre" ;; esac
-salon_sante() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":'"$1"'}"'; }
-salon_sante 3
-SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas d'e-mail pour un salon de plus" ;; esac
-salon_sante 2
-SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : e-mail pour un salon de moins" ;; esac
-grep -q "^ALERTE Rétabli" "$work/salon.out2" && ko "salon : clos alors qu'il en reste"
-SHH_ALERTE_MAINTENANT=$((NOW + 47 * 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel après un jour" ;; esac
-# salons_dossiers : un salon signalé pendant que deux autres finissent (2 → 1, autre dossier) : son
-# propre e-mail ; même dossier et un salon de moins : rien.
-dossiers_sante() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":'"$1"',\"salons_dossiers\":'"$2"'}"'; }
-dossiers_sante 2 1700000002
-lance salon-dossiers
-dossiers_sante 1 1700000003
-relance salon-dossiers
-case $(sujets "$work/salon-dossiers.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon-dossiers : pas d'e-mail pour un nouveau dossier" ;; esac
-dossiers_sante 1 1700000003
-relance salon-dossiers
-case $(sujets "$work/salon-dossiers.out2" | paste -sd, -) in *salon-signale*) ko "salon-dossiers : e-mail sans nouveau dossier" ;; esac
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":true}"'
-lance salon-grave
-attendu salon-grave "Bilan bilan,URGENT salon-signale-grave"
-grep -q "terrorisme ou abus sexuels sur mineurs" "$work/salon-grave.out" || ko "salon-grave : texte"
-SHH_ALERTE_MAINTENANT=$((NOW + 2 * 3600)) relance salon-grave
-case $(sujets "$work/salon-grave.out2" | paste -sd, -) in *salon-signale*) ko "salon-grave : rappel" ;; esac
-# Plus de salon signalé : un « Rétabli » par dossier ouvert (grave, ordinaire), puis plus rien ;
-# PHAROS rappelé pour le grave seulement. /healthz sans les champs ajoutés (ancien serveur) :
-# l'e-mail part quand même, sans ces lignes.
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":false,\"salon_signale_grave\":false}"'
-relance salon-grave
-grep -q "^ALERTE Rétabli salon-signale-grave : " "$work/salon-grave.out2" || ko "salon clos : pas de Rétabli grave"
-grep -q "^ALERTE Rétabli salon-signale : " "$work/salon-grave.out2" && ko "salon clos : Rétabli d'un dossier jamais ouvert"
-SHH_ALERTE_ETAT="$work/etat-salon" relance salon
-grep -q "^ALERTE Rétabli salon-signale : " "$work/salon.out2" || ko "salon clos : pas de Rétabli ordinaire"
-grep -q "PHAROS" "$work/salon.out2" && ko "salon clos : PHAROS pour un salon ordinaire"
-grep -q "PHAROS" "$work/salon-grave.out2" || ko "salon clos : PHAROS absent"
-relance salon-grave
-grep -q "^ALERTE Rétabli" "$work/salon-grave.out2" && ko "salon clos : Rétabli répété"
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
-: >"$work/courriels"
-lance salon-ancien
-grep -qF "Constaté : " "$work/courriels" || ko "salon-ancien : e-mail sans constat"
-grep -qE "Catégorie|Encore en ligne|Salons signalés" "$work/courriels" && ko "salon-ancien : ligne inventée"
-
 # 9 bis. Refus du serveur (refus_debit et refus_capacite de /healthz, compteurs depuis son
 # démarrage) : URGENT « saturation » quand ils montent de 10 000 (débit) ou de 1 000 (capacité)
 # entre deux passages de moins de 30 min ; rien au premier passage, sans les compteurs (ancien
 # serveur), ni après un long arrêt de l'alerte ; serveur redémarré : compté depuis zéro.
-refus() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"refus_debit\":'"$1"',\"refus_capacite\":'"$2"'}"'; }
+refus() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"refus_debit\":'"$1"',\"refus_capacite\":'"$2"'}"'; }
 sain
 refus 500000 9000
 lance refus
@@ -958,7 +885,7 @@ grep -q "impossible (SMTP)" "$work/courriel-rate.err" || ko "courriel-rate : con
 unset SHH_COURRIEL_ENVOI
 
 # 11. Modèle des e-mails de problème (conception 2026-12-08, §5, §6, §10).
-CAS_ATTENDUS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase reglages pieges traces enquete"
+CAS_ATTENDUS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme ssh-inconnue restauration phrase reglages pieges traces enquete"
 depot=$(cd "$here/.." && pwd)
 # La liste des cas est dans une seule variable de alerte.sh (comparée à « urgence.sh --cas »).
 cas_script=$(sed -n 's/^CAS_URGENCE="\(.*\)"$/\1/p' "$here/alerte.sh")
@@ -980,9 +907,6 @@ integrite-muette integrite
 piege integrite
 pieges-muets integrite
 audit-muet integrite
-salon-signale-grave signalements
-salon-signale signalements
-signalements signalements
 disque-données disque
 disque-système-inodes disque
 disque-données-bientot disque
@@ -1019,18 +943,12 @@ sed -i '/^SHH_SERVEUR_ECHEANCE=/d' "$work/env"
 
 # Banc de plusieurs pannes, e-mails gardés : chaque passage ajoute à $work/courriels.
 capture() { export SHH_COURRIEL_ENVOI=". '$here/courriel.sh'; courriel_lisible >>'$work/courriels'"; }
-passages() { # <préfixe> : urgences, signalements, salon, redémarrage
+passages() { # <préfixe> : urgences, redémarrage
 	local n=$1
 	sain
 	urgences
 	printf "resultat=alerte\ndate=%s\nbase=3f2a-91c0-77de-0b12\nimage=ok\npaquets=0\necarts=5\n" $((NOW - 40 * 3600)) >"$work/integrite-etat"
 	lance "$n-urgent"
-	sain
-	export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":true,\"salon_signale\":true,\"salon_signale_grave\":true}"'
-	lance "$n-grave"
-	sain
-	export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
-	lance "$n-salon"
 	sain
 	lance "$n-boot"
 	export SHH_ALERTE_BOOT_ID='echo boot-2' SHH_ALERTE_MONTE='echo non'
@@ -1045,7 +963,6 @@ cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à ce
 	"Shhgone URGENT : le serveur a redémarré") echo redemarre ;;
 	"Shhgone URGENT intégrité : "* | "Shhgone URGENT : contrôle d'intégrité arrêté" | "Shhgone URGENT : un piège a été ouvert" | \
 		"Shhgone URGENT : surveillance des pièges arrêtée" | "Shhgone URGENT : enregistrement des commandes arrêté") echo integrite ;;
-	"Shhgone URGENT : salon signalé (contenu grave)" | "Shhgone Signalement : salon signalé" | "Shhgone URGENT : vague de signalements") echo signalements ;;
 	"Shhgone URGENT : disque presque plein ("*) echo disque ;;
 	"Shhgone URGENT : disque en panne annoncée" | "Shhgone URGENT : mémoire presque pleine") echo materiel ;;
 	"Shhgone URGENT : certificat HTTPS") echo certificat ;;
@@ -1069,7 +986,7 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 		t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$f" | sed '1,3d')
 		# Modèle (courriel.sh) : gravité et titre, état du serveur, résumé (raison puis
 		# explication), « Ce que tu dois faire » avec la commande, détails ; phrase tout en bas.
-		case $(sed -n 1p <<<"$t") in URGENT | Signalement | Rappel) ;; *) ko "modele ($1) : « $subj » sans gravité seule en première ligne" ;; esac
+		case $(sed -n 1p <<<"$t") in URGENT | Rappel) ;; *) ko "modele ($1) : « $subj » sans gravité seule en première ligne" ;; esac
 		grep -q '^État du serveur : ' <<<"$t" || ko "modele ($1) : « $subj » sans état du serveur"
 		# Règle contre les faux e-mails (M1) : aucune autre commande que urgence.sh.
 		if grep -qE 'systemctl status|auditctl -l|integrite\.sh (verifier|refaire)' <<<"$t"; then ko "commandes ($1) : « $subj » demande une commande hors de urgence.sh"; fi
@@ -1095,13 +1012,11 @@ for o in "Shhgone URGENT : site hors ligne" "Shhgone URGENT : un service redéma
 	"Shhgone URGENT : disque presque plein (95 %)" "Shhgone URGENT : disque en panne annoncée" "Shhgone URGENT : mémoire presque pleine" \
 	"Shhgone URGENT : certificat HTTPS" "Shhgone URGENT : nom de domaine" "Shhgone URGENT : location du serveur" \
 	"Shhgone URGENT : sauvegarde en échec" "Shhgone URGENT intégrité : 5 différence(s)" "Shhgone URGENT : contrôle d'intégrité arrêté" \
-	"Shhgone URGENT : vague de signalements" "Shhgone URGENT : salon signalé (contenu grave)" "Shhgone Signalement : salon signalé" \
 	"Shhgone URGENT : le serveur a redémarré" "Shhgone URGENT : site hors ligne (volume verrouillé)"; do
 	grep -qxF "Subject: $o" "$work/courriels" || ko "objets : « $o » jamais envoyé"
 done
 for r in "Raison : Le serveur ne répond plus à son contrôle de santé" "Raison : Le volume chiffré n'est pas déverrouillé" \
-	"Raison : Démarrage à 2026-11-22 03:12:00" "Raison : Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure" \
-	"Raison : Un salon attend ta décision" "Raison : 5 signalements ou plus dans l'heure" "Raison : Disque données à 93 %" \
+	"Raison : Démarrage à 2026-11-22 03:12:00" "Raison : Disque données à 93 %" \
 	"Raison : Aucune sauvegarde réussie depuis plus de 26 h" "Raison : Le contrôle d'intégrité a trouvé un écart" \
 	"Raison : Pas de contrôle depuis plus de 36 h"; do
 	grep -qF -- "${r#Raison : }" "$work/courriels" || ko "raisons : « $r » absente"

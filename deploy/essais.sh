@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Série complète des tests SUR LE SERVEUR (docs/suivi/essais-serveur-reel.md, partie 0) : les
 # mêmes tests que la CI de GitHub (moteur, serveur, site, bout en bout avec essai de charge,
-# navigateurs Chromium et WebKit, banc du moteur), sur cette machine, pour mesurer ce qu'elle
+# navigateurs Chromium et WebKit), sur cette machine, pour mesurer ce qu'elle
 # tient et ce qu'on peut régler. Lancé en root depuis la copie du dépôt (/opt/shhdrop) :
 #
 #   deploy/essais.sh <commit de 40 chiffres hexadécimaux> [rapide|complet]

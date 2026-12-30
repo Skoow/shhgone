@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Résumé lisible de la machine, en une commande, SANS AUCUN SECRET (README « Commandes du
 # quotidien ») : état du serveur en une ligne (le même que dans les e-mails), version installée,
-# préproduction ou production, conteneurs, certificat HTTPS, disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord,
+# préproduction ou production, conteneurs, certificat HTTPS, disque, volume chiffré, secrets présents ou absents, appels, tableau de bord,
 # mises à jour du système, alertes par e-mail (envoi en échec : en rouge, avec la commande
 # d'essai). Ne change rien. Sans secret : peut être lancé sans terminal.
 #
@@ -63,6 +63,9 @@ if mountpoint -q "$SHH_DATA_ROOT"; then
 	if [ -e "$SHH_DATA_ROOT/retour/versions" ]; then
 		echo "  COPIE DES BASES RESTÉE dans $SHH_DATA_ROOT/retour (installation interrompue ou retour arrière en échec) : relance deploy.sh ; elle est effacée dès qu'une mise à jour réussit"
 	fi
+	if [ -n "$cur" ] && [ -n "$(ancien_service "$SHH_DATA_ROOT/data" "$secrets")" ]; then
+		echo "  données de l'ancien service (partages, salons, paiement) encore là : effacées par la prochaine mise à jour réussie"
+	fi
 else
 	echo "  FERMÉ : le site est arrêté. L'ouvrir (README §5) :"
 	echo "    sudo $here/deverrouiller.sh"
@@ -121,15 +124,8 @@ liste_secrets "$volume_secrets"
 echo "  enregistrer un secret : sudo deploy/secret.sh <nom>, dans ta propre fenêtre SSH"
 
 titre "Fonctions"
-if [ "$paiement" = 1 ]; then
-	m="réel"
-	[ "$essai" = 0 ] || m="ESSAI (base d'essai)"
-	echo "  paiement : activé, $m ; aucun prestataire, aucune vente (« Bientôt »)"
-else
-	echo "  paiement : désactivé"
-fi
 if [ "$appels" = 1 ]; then
-	if [ "$paiement" = 1 ]; then echo "  appels : activés (gratuits 2 min, sans limite avec Plus ou Pro)"; else echo "  appels : activés (gratuits 2 min seulement, paiement fermé)"; fi
+	echo "  appels : activés"
 	# Relais vérifié en direct (5 décembre) : requête STUN sur l'adresse de la machine, comme
 	# deploy.sh (adresse_relais, commun.sh : jamais 127.0.0.1, que le pare-feu du relais lui
 	# interdit). Les ports vus d'Internet (3478 UDP et TCP, 49160 à 49999 UDP) ne se vérifient que
@@ -145,8 +141,7 @@ if [ "$appels" = 1 ]; then
 			echo "  relais des appels : NE RÉPOND PAS sur $ip_relais:3478 (README §14 : SHH_TURN_IP derrière un routeur, ports du pare-feu)"
 		fi
 	fi
-	# Ce que le site annonce aux pages de salon (/api/status) : la 1.0.6 fermait les appels sans
-	# paiement, relais en marche.
+	# Ce que le site annonce (/api/status) : la 1.0.6 fermait les appels, relais en marche.
 	if st=$(site "https://$SHH_DOMAIN/api/status" 2>/dev/null); then
 		case $st in
 		*'"appels":"ok"'*) echo "  appels annoncés par le site : ouverts" ;;

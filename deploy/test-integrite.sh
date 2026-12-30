@@ -26,12 +26,10 @@ moi=$(id -u):$(id -g)
 
 # Copie du dépôt (scripts, compose.yaml, versions des schémas) : .release y est écrit.
 depot=$w/depot
-mkdir -p "$depot/deploy" "$depot/server/internal/store" "$depot/server/internal/compte" "$depot/server/internal/paiement" \
+mkdir -p "$depot/deploy" "$depot/server/internal/compte" \
 	"$depot/server/internal/boites" "$depot/server/internal/historique"
 cp "$here"/integrite.sh "$here"/courriel.sh "$here"/lire-env.sh "$here"/journaux.sh "$here"/compose.yaml "$depot/deploy/"
-printf 'package store\n\nconst SchemaVersion = 4\n' >"$depot/server/internal/store/store.go"
 printf 'package compte\n\nconst VersionBase = 5\n' >"$depot/server/internal/compte/base.go"
-printf 'package paiement\n\nconst VersionBase = 4\n' >"$depot/server/internal/paiement/base.go"
 printf 'package boites\n\nconst VersionBase = 1\n' >"$depot/server/internal/boites/base.go"
 printf 'package historique\n\nconst Version = 1\n' >"$depot/server/internal/historique/historique.go"
 D=sha256:$(printf 'a%.0s' {1..64})
@@ -51,7 +49,7 @@ ln -s /etc/systemd/system/shhdrop-journal.timer "$r/etc/systemd/system/timers.ta
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexemple proprietaire\n' >"$r/home/debian/.ssh/authorized_keys"
 printf 'binaire\n' >"$r/usr/bin/ls"
 printf '%s\n' "$SECRET" >"$r/etc/shhdrop/alerte_smtp_mdp"
-printf '%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_salons_cle"
+printf '%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_comptes_cle"
 # dpkg : ls (paquet coreutils) et moduli (fichier de configuration d'openssh-server).
 printf '/usr/bin/ls\n/bin/ls\n' >"$r/var/lib/dpkg/info/coreutils.list"
 printf '%s  bin/ls\n' "$(md5sum <"$r/usr/bin/ls" | cut -d' ' -f1)" >"$r/var/lib/dpkg/info/coreutils.md5sums"
@@ -70,7 +68,6 @@ base() { # <fichier> <version>
 	chmod 0600 "$1"
 }
 base "$r/srv/shhdrop/data/comptes.db" 5
-base "$r/srv/shhdrop/data/shares.db" 4
 base "$r/srv/shhdrop/data/messagerie.db" 1
 base "$r/srv/shhdrop/data/stats.db" 1
 chmod 0700 "$r/srv/shhdrop/data" "$r/srv/shhdrop/caddy"
@@ -152,7 +149,7 @@ printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIattaquant\n' >>"$r/home/debian/.ssh
 printf 'porte\n' >"$r/usr/bin/porte"
 # Nom de fichier choisi par un intrus, avec du HTML : échappé dans la partie HTML de l'e-mail.
 printf 'x\n' >"$r/usr/bin/<b>piege\"'"
-printf 'autre-%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_salons_cle"
+printf 'autre-%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_comptes_cle"
 lance change verifier
 grep -q '^Subject: Shhgone URGENT intégrité : ' "$w/change.mail" || ko "change : pas d'URGENT"
 h=$(sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
@@ -161,7 +158,7 @@ grep -qF '>Urgent</td>' <<<"$h" || ko "change : niveau « Urgent » absent du HT
 grep -qF '/usr/bin/&lt;b&gt;piege&quot;&#39;' <<<"$h" || ko "change : nom de fichier piégé absent ou non échappé dans le HTML ($(grep -o 'usr/bin/[^ ]*piege[^ ]*' "$w/change.mail" | head -3))"
 grep -qF '<b>piege' <<<"$h" && ko "change : HTML d'un nom de fichier inséré tel quel"
 for p in "changé : /etc/ssh/sshd_config" "changé : /home/debian/.ssh/authorized_keys" "ajouté : /usr/bin/porte" \
-	"changé : /srv/shhdrop/secrets/shh_salons_cle"; do
+	"changé : /srv/shhdrop/secrets/shh_comptes_cle"; do
 	grep -qF -- "- $p" "$w/change.mail" || ko "change : « $p » absent de l'e-mail"
 done
 [ "$(etat resultat)" = alerte ] || ko "change : état $(etat resultat)"
@@ -406,7 +403,7 @@ lance panne-fin refaire "fin des pannes"
 xattr() { python3 -c 'import os, sys
 if sys.argv[1] == "pose": os.setxattr(sys.argv[2], "user.shhdrop-essai", b"1")
 else: os.removexattr(sys.argv[2], "user.shhdrop-essai")' "$@"; }
-for f in /usr/bin/ls /etc/ssh/moduli /srv/shhdrop/secrets/shh_salons_cle; do
+for f in /usr/bin/ls /etc/ssh/moduli /srv/shhdrop/secrets/shh_comptes_cle; do
 	b6=$(etat base)
 	xattr pose "$r$f"
 	lance xattr verifier
@@ -494,22 +491,21 @@ printf 'c1\nc2\n' >"$w/docker-ps"
 
 # 8. Bases de données : version, droits, autre programme en écriture.
 base "$r/srv/shhdrop/data/comptes.db" 3
-chmod 0644 "$r/srv/shhdrop/data/shares.db"
 base "$r/srv/shhdrop/data/messagerie.db" 2
 chmod 0640 "$r/srv/shhdrop/data/messagerie.db"
 base "$r/srv/shhdrop/data/stats.db" 2
+chmod 0644 "$r/srv/shhdrop/data/stats.db"
 mkdir -p "$proc/200/fd" "$proc/200/fdinfo"
 ln -s /usr/bin/python3 "$proc/200/exe"
-ln -s /srv/shhdrop/data/shares.db "$proc/200/fd/5"
+ln -s /srv/shhdrop/data/stats.db "$proc/200/fd/5"
 printf 'flags:\t0100002\n' >"$proc/200/fdinfo/5"
 lance bases verifier
 grep -qF "base comptes.db : version du schéma 3 au lieu de 5" "$w/bases.mail" || ko "bases : version non signalée"
-grep -qF "base shares.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits non signalés"
+grep -qF "base stats.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits non signalés"
 grep -qF "base messagerie.db : version du schéma 2 au lieu de 1" "$w/bases.mail" || ko "bases : version de messagerie.db non signalée"
 grep -qF "base messagerie.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits de messagerie.db non signalés"
-grep -qF "base shares.db : ouverte en écriture par un autre programme que le serveur (/usr/bin/python3)" "$w/bases.mail" || ko "bases : écrivain non signalé"
+grep -qF "base stats.db : ouverte en écriture par un autre programme que le serveur (/usr/bin/python3)" "$w/bases.mail" || ko "bases : écrivain non signalé"
 base "$r/srv/shhdrop/data/comptes.db" 5
-chmod 0600 "$r/srv/shhdrop/data/shares.db"
 grep -qF "base stats.db : version du schéma 2 au lieu de 1" "$w/bases.mail" || ko "bases : version de stats.db non signalée"
 base "$r/srv/shhdrop/data/messagerie.db" 1
 base "$r/srv/shhdrop/data/stats.db" 1

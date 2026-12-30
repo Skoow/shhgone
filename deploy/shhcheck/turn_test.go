@@ -22,7 +22,7 @@ import (
 
 const secretTest = "0123456789abcdef0123456789abcdef"
 
-// identifiants : ceux que calcule le serveur Go (handlers_salon_appel.go).
+// identifiants : ceux que calcule le serveur Go (internal/api/turn.go).
 func identifiants(secret string, exp time.Time) (string, string) {
 	return identifiantsAvec(secret, exp, "00112233445566778899aabbccddeeff")
 }
@@ -380,8 +380,8 @@ func TestPlafondParNom(t *testing.T) {
 		r.Close()
 		t.Fatal("troisième allocation du même identifiant acceptée")
 	}
-	// Audit du 5 décembre : un nouvel identifiant du MÊME siège (même étiquette, autre aléa)
-	// partage le quota ; celui d'un autre siège a le sien.
+	// Audit du 5 décembre : un nouvel identifiant du MÊME appareil (même étiquette, autre aléa)
+	// partage le quota ; celui d'un autre appareil a le sien.
 	meme, mdpM := identifiantsAvec(secretTest, time.Now().Add(2*time.Hour), "0011223344556677ffeeddccbbaa9988")
 	if r, err := client(t, adresse, meme, mdpM).Allocate(); err == nil {
 		r.Close()

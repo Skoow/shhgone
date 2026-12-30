@@ -49,10 +49,8 @@
 		# Données anticipées de TLS 1.3 (0-RTT) refusées : Caddy 2.11.9 les accepte par défaut
 		# en HTTP/3. Une requête reçue en 0-RTT arrive avant que l'adresse du client soit
 		# vérifiée : {remote_host} est vide, le serveur Go reçoit « X-Shh-Client-IP: » vide et
-		# répond 500 (échec fermé), et une requête de surveillance (GET /api/shares/watch) qui
-		# suit un silence d'une demi-minute arrêterait la surveillance de révocation. Ces
-		# requêtes seraient aussi rejouables par qui capte le premier vol de paquets. Contrôlé
-		# par test-proxy.sh (« allow_0rtt »: false).
+		# répond 500 (échec fermé). Ces requêtes seraient aussi rejouables par qui capte le
+		# premier vol de paquets. Contrôlé par test-proxy.sh (« allow_0rtt »: false).
 		0rtt off
 
 		# En-têtes d'une requête : 16 Kio au plus, comme le serveur Go (MaxHeaderBytes), au lieu
@@ -151,8 +149,8 @@
 	}
 	handle @preprod_acces {
 		import entetes_preprod
-		# 30 jours ; Lax et non Strict : envoyé aussi au retour d'une page de paiement (navigation
-		# de premier niveau venue d'un autre site). HttpOnly : aucun script ne le lit.
+		# 30 jours ; Lax et non Strict : envoyé aussi quand un lien d'un autre site ouvre
+		# celui-ci. HttpOnly : aucun script ne le lit.
 		header Set-Cookie "__Host-shh_preprod={$SHH_PREPROD_JETON}; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
 		# « * » : sans lui, « / » serait lu comme un filtre de chemin et la requête irait au
 		# serveur Go (test-preprod.sh le vérifie).

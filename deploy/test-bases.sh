@@ -22,7 +22,10 @@
 #   7. état deploy/.release* : disque plein, rien n'est changé et l'échec est dit ;
 #   8. site coupé exprès (couper-volontaire) : drapeau levé par une installation publique réussie
 #      seulement, ce qui reste arrêté est dit ;
-#   9. ports du relais (ports_turn) : une règle ufw refusée est dite et n'arrête rien.
+#   9. ports du relais (ports_turn) : une règle ufw refusée est dite et n'arrête rien ;
+#  10. ancien service : effacé après un contrôle réussi seulement, fichiers nommés seulement ; coupé à
+#      chaque étape, il se finit à la relance ; refus : commande payée, paiements.db illisible,
+#      comptes.db absente, illisible ou encore ouvrable par la version d'avant.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd)
@@ -176,7 +179,7 @@ lancer() {
 		cd "$racine"
 		# shellcheck disable=SC2030 # propre à ce sous-shell
 		export SHH_ENTRETIEN_DIR=$racine/entretien
-		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
+		SHH_DATA_ROOT=$racine secrets=$racine/secrets depot=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
 		appels=1 issue=$2 migre=$3
 		printf '%s\n' "$cur" >.release
 		etat_valide() { [ -n "$1" ]; }
@@ -257,15 +260,15 @@ ok "contrôle raté : nouveau serveur arrêté, base migrée remise, ancienne im
 # 4 bis. Fenêtre SSH coupée pendant le contrôle de la nouvelle image : le script va au bout.
 racine=$work/ms-coupe
 donnees "$racine/data"
-export proprio racine COUPER="$racine/coupe"
+export proprio racine here COUPER="$racine/coupe"
 export -f lancer migrer version mettre_en_service refus_controle afficher_bilan sortie_sure sortie_finir \
-	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _base_sql _effacer noter_deploiement entretien_ecrire
+	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _sous _base_sql _effacer paiements_libres ancien_service effacer_ancien_service noter_deploiement entretien_ecrire
 python3 -I - "$racine" <<'EOF'
 import os, pty, sys, time
 r = sys.argv[1]
 pid, fd = pty.fork()
 if pid == 0:
-    os.execvp("bash", ["bash", "-c", 'set -euo pipefail; BASES_NOMS=(shares comptes paiements) bilan_titre="" bilan_lignes=() cause_controle="" sortie_pid=""; trap : HUP; lancer "$racine" ko 1'])
+    os.execvp("bash", ["bash", "-c", 'set -euo pipefail; source "$here/bases.sh"; bilan_titre="" bilan_lignes=() cause_controle="" sortie_pid=""; trap : HUP; lancer "$racine" ko 1'])
 vu = b""
 while "contrôle\r\n".encode() not in vu:
     try:
@@ -298,7 +301,7 @@ donnees "$racine/data"
 	export SHH_ENTRETIEN_DIR=$racine/entretien
 	# shellcheck disable=SC2034,SC2329 # lues par mettre_en_service (eval)
 	{
-		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
+		SHH_DATA_ROOT=$racine secrets=$racine/secrets depot=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
 		appels=1
 		etat_valide() { [ -n "$1" ]; }
 		commit_valide() { [ ${#1} = 40 ]; }
@@ -333,6 +336,7 @@ ok "copie impossible : mise à jour annulée, ancienne image relancée"
 # --- 6. Installation coupée à chaque étape -----------------------------------------------------
 # tuer_a <n> : mv, ln, rm, sync, shred et le contrôle deviennent des étapes ; le script est tué
 # (kill -9) juste avant la n-ième, un shred après avoir abîmé le fichier. 0 : jamais.
+eval "$(declare -f _sous | sed '1s/_sous/_sous_vrai/')"
 # shellcheck disable=SC2317,SC2329 # appelées par le code chargé par eval
 tuer_a() {
 	couper_a=$1 etape=0
@@ -345,8 +349,14 @@ tuer_a() {
 	rm() { pas rm "$@" && command rm "$@"; }
 	sync() { pas sync "$@" && command sync "$@"; }
 	shred() { pas shred "$@" && command shred "$@"; }
+	# Commandes lancées sous le compte du serveur : des étapes aussi.
+	_sous() {
+		case $2 in mv | rm | shred) pas "${@:2}" ;; esac
+		_sous_vrai "$@"
+	}
 }
-schema_image() { if [ "$1" = sha256:ancienne ]; then echo 6; else echo 7; fi; }
+schema_neuf=7
+schema_image() { if [ "$1" = sha256:ancienne ]; then echo 6; else echo "$schema_neuf"; fi; }
 # installer <dossier> <image> <contrôle : ok|ko> <étape coupée> : un serveur imité ouvre la base comme
 # le vrai (créée vide si elle manque, montée si elle est plus vieille, le tout laissé dans le WAL,
 # refusée si elle est plus récente).
@@ -355,7 +365,7 @@ installer() (
 	set -euo pipefail
 	cd "$1"
 	dossier=$1 issue=$3 sain=0
-	SHH_DATA_ROOT=$dossier cur=$(cat .release) cur_v=$(cat .release.version) cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$dossier/commit appels=1
+	SHH_DATA_ROOT=$dossier secrets=$dossier/secrets depot=$dossier cur=$(cat .release) cur_v=$(cat .release.version) cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$dossier/commit appels=1
 	etat_valide() { [ -n "$1" ]; }
 	commit_valide() { [ ${#1} = 40 ]; }
 	ecrire_commit_installe() { :; }
@@ -520,6 +530,103 @@ sortie=$(
 ) || ko "ports_turn : une règle refusée arrête l'installation sans rien dire"
 grep -q "n'a pas ouvert 49160:49999/udp" <<<"$sortie" || ko "ports_turn : refus non dit : $sortie"
 ok "pare-feu : règle refusée dite, installation poursuivie"
+
+# --- 10. Ancien service -------------------------------------------------------------------------
+racine=$vite/ancien
+schema_neuf=$SCHEMA_SANS_ANCIEN
+garde="data/comptes.db data/messagerie.db data/fichiers/1 data/supprimes/1 data/stats.db data/salons.txt secrets/shh_comptes_cle"
+# ancien_neuf [<etat d'une commande>] : données d'une 1.0.7, plus ce qui doit rester.
+ancien_neuf() {
+	local f
+	racine=$vite/ancien
+	rm -rf -- "$racine"
+	donnees "$racine/data"
+	sqlite3 "$racine/data/comptes.db" "INSERT INTO comptes VALUES(x'02'), (x'03');"
+	sqlite3 "$racine/data/paiements.db" "PRAGMA journal_mode=WAL; CREATE TABLE commandes(etat INTEGER); CREATE TABLE passes(offert INTEGER); INSERT INTO passes VALUES(1); INSERT INTO commandes VALUES(1), (3), (${1:-3}); PRAGMA user_version=6;" >/dev/null
+	mkdir -p "$racine/secrets" "$racine/data"/{kill,salons,salon-pieces,blobs/ab,fichiers,supprimes}
+	for f in kill.key kill/1 salons/1 salon-pieces/1 blobs/ab/1 ventes-suspendues paiements.db.avant-restauration \
+		messagerie.db fichiers/1 supprimes/1 stats.db salons.txt; do echo "$f" >"$racine/data/$f"; done
+	for f in shh_salons_cle shh_comptes_cle; do echo "$f" >"$racine/secrets/$f"; done
+	chown -R "$proprio" "$racine/data"
+	printf 'sha256:ancienne\n' >"$racine/.release"
+	printf 'sha256:encore-avant\n' >"$racine/.release.prev"
+	printf '1.0.0\n' >"$racine/.release.version"
+	printf 'a%.0s' {1..40} >"$racine/.release.commit"
+}
+somme() { (cd "$racine" && find data secrets -type f ! -name '*-wal' ! -name '*-shm' ! -name '*.db' -exec sha256sum {} + | sort -k2); }
+# ancien_parti <nom> : plus rien de l'ancien service, tout le reste là, plus de version d'avant.
+ancien_parti() {
+	local f
+	[ -z "$(ancien_service "$racine/data" "$racine/secrets")" ] || ko "$1 : reste : $(ancien_service "$racine/data" "$racine/secrets" | tr '\n' ' ')"
+	for f in $garde; do [ -s "$racine/$f" ] || ko "$1 : $f perdu"; done
+	[ "$(compte "$racine/data/comptes.db" comptes)" = 3 ] || ko "$1 : comptes perdus"
+	[ ! -e "$racine/.release.prev" ] || ko "$1 : version d'avant encore proposée au retour"
+}
+ancien_neuf
+installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie" 2>&1 || ko "ancien service : $(cat "$racine/sortie")"
+ancien_parti "ancien service"
+grep -q 'données effacées' "$racine/sortie" || ko "ancien service : effacement non dit"
+ok "ancien service : effacé après un contrôle réussi, le reste gardé"
+# Contrôle raté : rien n'est touché.
+ancien_neuf
+avant=$(somme)
+installer "$racine" sha256:nouvelle ko 0 >"$racine/sortie" 2>&1 && ko "ancien service : contrôle raté, succès rendu"
+[ "$(somme)" = "$avant" ] || ko "ancien service : fichiers touchés malgré un contrôle raté"
+for f in shares paiements; do [ "$(sqlite3 -bail "$racine/data/$f.db" 'PRAGMA integrity_check;')" = ok ] || ko "ancien service : $f.db perdue malgré un contrôle raté"; done
+[ "$(version "$racine/data/comptes.db")" = 6 ] || ko "ancien service : comptes.db non remise"
+ok "contrôle raté : ancien service intact, version d'avant remise"
+# Coupé à chaque étape de l'installation, effacement compris : la même commande le finit.
+n=1 pendant=0
+while :; do
+	ancien_neuf
+	c=0
+	installer "$racine" sha256:nouvelle ok "$n" >"$racine/sortie" 2>&1 || c=$?
+	[ "$c" = 137 ] || break
+	if [ "$(cat "$racine/.release")" = sha256:nouvelle ] && [ ! -e "$racine/secrets/shh_salons_cle" ]; then pendant=$((pendant + 1)); fi
+	paiements_libres "$racine/data" 2>/dev/null || ko "coupure n°$n : la reprise serait refusée (paiements.db)"
+	installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie2" 2>&1 || ko "ancien service, coupure n°$n : $(cat "$racine/sortie2")"
+	ancien_parti "ancien service, coupure n°$n"
+	n=$((n + 1))
+done
+if [ "$c" != 0 ] || [ "$pendant" -le 10 ]; then ko "ancien service : code $c, $pendant étapes d'effacement coupées"; fi
+ok "installation coupée à chacune de ses $((n - 1)) étapes, dont $pendant pendant l'effacement : finie à la relance"
+# Refus : rien n'est effacé.
+refus_ancien() { # <nom> <motif>
+	local s
+	avant=$(somme)
+	if s=$(effacer_ancien_service "$racine/data" "$racine/secrets" 2>&1); then ko "$1 : effacé"; fi
+	grep -q "$2" <<<"$s" || ko "$1 : $s"
+	[ "$(somme)" = "$avant" ] && [ -e "$racine/data/shares.db" ] && [ -e "$racine/data/paiements.db" ] || ko "$1 : données touchées"
+}
+monter() { _base_sql "$racine/data/comptes.db" "PRAGMA user_version=$SCHEMA_SANS_ANCIEN;"; }
+ancien_neuf
+refus_ancien "comptes.db encore ouvrable par la version d'avant" "pas encore au schéma"
+rm -f -- "$racine/data"/comptes.db*
+refus_ancien "comptes.db absente" "comptes.db absente"
+printf 'pas une base SQLite, mais assez long pour en avoir lair...........................' >"$racine/data/comptes.db"
+refus_ancien "comptes.db illisible" "comptes.db absente, illisible"
+for etat in 2 4 5; do
+	ancien_neuf "$etat"
+	monter
+	refus_ancien "commande dans l'état $etat" "payé"
+done
+ancien_neuf
+monter
+_base_sql "$racine/data/paiements.db" "INSERT INTO passes VALUES(0);"
+refus_ancien "pass payé" "payé"
+ancien_neuf
+monter
+rm -f -- "$racine/data"/paiements.db-*
+printf 'pas une base SQLite, mais assez long pour en avoir lair...........................' >"$racine/data/paiements.db"
+refus_ancien "paiements.db illisible" "illisible"
+# Lien posé par le serveur à la place d'un dossier de l'ancien service : le lien part, pas sa cible.
+ancien_neuf
+monter
+rm -rf -- "$racine/data/blobs"
+ln -s "$racine/data/fichiers" "$racine/data/blobs"
+effacer_ancien_service "$racine/data" "$racine/secrets" >/dev/null || ko "lien : effacement refusé"
+[ -s "$racine/data/fichiers/1" ] || ko "lien suivi : fichiers de la messagerie effacés"
+ok "ancien service : refus sans rien toucher (commande payée, base illisible, comptes.db absente ou trop ancienne) ; lien non suivi"
 
 if [ "$echec" != 0 ]; then
 	echo "test-bases : ÉCHEC" >&2

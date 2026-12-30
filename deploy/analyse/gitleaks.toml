@@ -29,9 +29,9 @@ regexes = [
   '''secretTest = "0123456789abcdef0123456789abcdef"''',
   # Octets 0 à 31 en base64 (server/cmd/shhdrop/admin_test.go).
   '''AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8''',
-  # Faux secrets des bancs d'essai (deploy/test-urgence.sh, web/ui-e2e/demo.spec.ts).
+  # Faux secrets des bancs d'essai (deploy/test-urgence.sh ; le second seulement dans l'historique).
   '''SECRET-ESSAI-0123456789''',
   '''secret-de-gestion-0123456789''',
-  # Texte de l'interface (web/src/i18n/en.ts) : « passkey … password to remember ».
+  # Ancien texte de l'interface, dans l'historique : « passkey … password to remember ».
   '''"salon\.vitrine\.p2\.d": "A passkey is enough''',
 ]

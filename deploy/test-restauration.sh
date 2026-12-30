@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Test de la sauvegarde et de la restauration de comptes.db (conception du compte §21.13) et de
-# paiements.db (conception du paiement §5.1), sur des données factices, en mémoire (/dev/shm),
-# avec le vrai serveur Go.
+# Test de la sauvegarde et de la restauration de comptes.db (conception du compte §21.13), sur des
+# données factices, en mémoire (/dev/shm), avec le vrai serveur Go.
 #
 # Ce qui est prouvé :
 #   1. un compte de test est créé par le vrai parcours (ALTCHA, inscription/debut, passkey ES256
@@ -21,18 +20,15 @@
 #      de profil ; avec une autre clé du serveur aussi (depuis le compte par passkey, K_serveur ne
 #      sert plus qu'à l'unicité des pseudos : sa perte ne perd pas les comptes, conception §7.4) ;
 #   6. le pseudo n'est nulle part dans la base restaurée ni dans les sorties du serveur ;
-#   7. paiements.db (créée par le vrai serveur, SHH_PAIEMENT=1 en essai, sans prestataire, un pass factice) :
-#      sauvegardée dans son propre fichier chiffré, sans l'empreinte du pass en clair ;
-#      restaurée (65532, 0600), pass gardé, clés de jetons effacées ;
+#   7. une paiements.db restée de l'ancien service n'est jamais envoyée ;
 #   8. comptes supprimés depuis une sauvegarde (README §12.4, §12.5 ; D42-114) : le compte de
 #      test, sauvegardé, est supprimé par le vrai serveur (POST /api/account/delete), qui le note
 #      dans data/supprimes ; « sauvegarder.sh supprimes » l'envoie au stockage (objet
 #      supprimes-<date>.txt.age chiffré par age, ni h ni pseudo en clair), l'ajoute à
 #      comptes-supprimes/liste (root 0600) et vide la file ; un envoi raté garde la file ;
-#      restaurer la copie d'avant la suppression l'efface de nouveau (passkeys, enveloppes et
-#      liens de pass en cascade, aucun lien orphelin) avec la liste locale, avec les seuls objets
-#      du stockage (volume perdu), et avec la seule file du serveur (pas encore envoyée), et
-#      signale les pass non révoqués ; lignes de plus de 31 jours retirées ; liste mal formée,
+#      restaurer la copie d'avant la suppression l'efface de nouveau (passkeys et
+#      enveloppes en cascade) avec la liste locale, avec les seuls objets
+#      du stockage (volume perdu), et avec la seule file du serveur (pas encore envoyée) ; lignes de plus de 31 jours retirées ; liste mal formée,
 #      lisible par tous, ou absente (sans --sans-liste, même après un passage du minuteur sur un
 #      volume neuf) : refus sans rien installer.
 #
@@ -132,7 +128,7 @@ if [ -z "$shhdrop" ]; then
 fi
 chmod 0755 "$work/bin" "$shhdrop"
 
-# demarrer <fichier de clé> : serveur Go, compte et salon activés (origine http://localhost :
+# demarrer <fichier de clé> : serveur Go, compte activé (origine http://localhost :
 # rp.id des passkeys de test), sous le compte 65532 ; attend SHH_LISTENING.
 demarrer() {
 	: >"$work/srv.stdout"
@@ -171,7 +167,7 @@ vides() { # vides <dossier…> : aucun fichier
 }
 
 # comptes_et_restes : fichiers de la base et restes de restauration du dossier de données
-# (le reste, shares.db et les dossiers du serveur, n'est pas concerné).
+# (le reste n'est pas concerné).
 comptes_et_restes() { find "$racine/data" -mindepth 1 -maxdepth 1 \( -name 'comptes*' -o -name '.restauration*' \) -printf '%f\n' | sort | tr '\n' ' '; }
 
 # --- 1. Compte de test ------------------------------------------------------------------------
@@ -373,61 +369,25 @@ demarrer "$work/autre-cle"
 check "avec une autre clé du serveur : connexion et récupération réussies (la clé ne sert qu'aux pseudos)" compte connecter
 arreter
 
-# --- 7. paiements.db ---------------------------------------------------------------------------------
-: >"$work/srv.stdout"
-env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
-	SHH_ORIGIN="http://127.0.0.1:$p_srv" SHH_PAIEMENT=1 SHH_PAIEMENT_ESSAI=1 \
-	setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
-	>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
-pid_srv=$!
-for _ in $(seq 1 100); do
-	grep -q '^SHH_LISTENING ' "$work/srv.stdout" && break
-	sleep 0.1
-done
-arreter
+# --- 7. Base de l'ancien service -----------------------------------------------------------------
 pdb=$racine/data/paiements.db
-check "paiements.db créée par le serveur (65532, 0600)" test "$(stat -c %u:%a "$pdb" 2>/dev/null)" = 65532:600
-q_hex=5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e
-setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$pdb" \
-	"INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque) VALUES(x'$q_hex', 2, 86400, 864000, 100, 172800, 0);
-	 INSERT INTO cles_jetons(jour, offre, sk) VALUES(86400, 2, x'$(printf 'c3%.0s' $(seq 1 1190))');
-	 INSERT INTO cles_appel(jour, sk) VALUES(86400, x'$(printf 'c5%.0s' $(seq 1 1190))');"
+setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$pdb" 'CREATE TABLE passes(q BLOB);'
 rm -f -- "${depot:?}"/*
-check "sauvegarde des deux bases" sauvegarder "$work/env"
-pcopie=$(find "$depot" -type f -name 'paiements-*.db.age' | sed -n 1p)
-check "deux fichiers envoyés, dont paiements-….db.age" test "$(find "$depot" -type f | wc -l):${pcopie:+1}" = 2:1
-check "paiements : le fichier commence par age-encryption.org/v1" test "$(head -c 22 "$pcopie")" = "age-encryption.org/v1"
-refuse "paiements : pas l'empreinte du pass en clair" contient "$q_hex" "$pcopie"
-refuse "paiements : pas d'en-tête SQLite en clair" grep -qaF -- "SQLite format 3" "$pcopie"
-"$here/restaurer.sh" verifier "$pcopie" "$work/identite.txt" >"$work/verifier-p.txt" 2>&1 || true
-age -d -i "$work/identite.txt" -o "$work/pclair.db" "$pcopie"
-check "paiements : la copie n'a aucune clé de jetons (retirées avant le chiffrement)" test "$(sqlite3 "$work/pclair.db" 'SELECT count(*) FROM cles_jetons;')" = 0
-refuse "paiements : aucun octet d'une clé de jetons dans la copie déchiffrée" grep -qaF -- "$(printf '\303%.0s' $(seq 1 64))" "$work/pclair.db"
-check "paiements : la copie n'a aucune clé de jetons d'appel" test "$(sqlite3 "$work/pclair.db" 'SELECT count(*) FROM cles_appel;')" = 0
-refuse "paiements : aucun octet d'une clé de jetons d'appel dans la copie déchiffrée" grep -qaF -- "$(printf '\305%.0s' $(seq 1 64))" "$work/pclair.db"
-check "paiements : la copie déchiffrée garde le pass" test "$(sqlite3 "$work/pclair.db" "SELECT count(*) FROM passes WHERE q=x'$q_hex';")" = 1
-rm -f -- "$work/pclair.db"
-check "paiements : verifier compte un pass" grep -q '^intégrité : ok ; base des paiements ; schéma [0-9]* ; 1 pass$' "$work/verifier-p.txt"
-rm -f -- "$pdb" "$pdb-wal" "$pdb-shm"
-check "paiements : installer" "$here/restaurer.sh" installer "$pcopie" "$work/identite.txt" "$racine/data"
-check "paiements restaurée : 65532, 0600" test "$(stat -c %u:%a "$pdb")" = 65532:600
-check "paiements restaurée : le pass y est" test "$(sqlite3 "$pdb" "SELECT count(*) FROM passes WHERE q=x'$q_hex';")" = 1
-check "paiements restaurée : clés de jetons effacées (jetons d'avant refusés)" test "$(sqlite3 "$pdb" 'SELECT count(*) FROM cles_jetons;')" = 0
-check "paiements restaurée : clés de jetons d'appel effacées" test "$(sqlite3 "$pdb" 'SELECT count(*) FROM cles_appel;')" = 0
-check "comptes.db intacte à côté" test -f "$racine/data/comptes.db"
+check "sauvegarde à côté d'une paiements.db" sauvegarder "$work/env"
+check "paiements.db jamais envoyée : un seul fichier, celui des comptes" \
+	test "$(find "$depot" -type f | wc -l):$(find "$depot" -type f -name 'comptes-*.db.age' | wc -l)" = 1:1
+rm -f -- "$pdb"
 
 # --- 8. Comptes supprimés depuis la sauvegarde ----------------------------------------------------
-# Un pass est rattaché au compte de test, une sauvegarde le garde (« ancienne ») ; le compte est
-# ensuite supprimé par le vrai serveur, la file est envoyée, puis « ancienne » est restaurée. Une
+# Une sauvegarde garde le compte de test (« ancienne ») ; il est ensuite supprimé par le vrai serveur, la file est envoyée, puis « ancienne » est restaurée. Une
 # identité ajoutée (sans lien avec un compte) est dans « ancienne » aussi.
 id_hex=$(printf 'd5%.0s' $(seq 1 16))
 identites() { sqlite3 "$racine/data/comptes.db" "SELECT count(*) FROM annuaire WHERE id=x'$id_hex';"; }
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$racine/data/comptes.db" \
-	"INSERT INTO comptes_pass(q, h) VALUES(x'$q_hex', x'$h_hex');
-	 INSERT INTO annuaire(id, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
+	"INSERT INTO annuaire(id, p_exact, jetable, fin_jour, ik, cle_demandes, cert_cle, boite, jour_cle)
 		VALUES(x'$id_hex', zeroblob(32), 0, 86400 * 40000, zeroblob(32), zeroblob(1216), zeroblob(64), zeroblob(16), 0);"
 rm -f -- "${depot:?}"/*
-check "8 : sauvegarde avec le compte et son lien de pass" sauvegarder "$work/env"
+check "8 : sauvegarde avec le compte" sauvegarder "$work/env"
 ancienne=$work/$(find "$depot" -type f -name 'comptes-*.db.age' -printf '%f\n' | sed -n 1p)
 cp -- "$depot/${ancienne##*/}" "$ancienne"
 rm -f -- "${depot:?}"/*
@@ -478,7 +438,7 @@ check "8 : disque plein : file gardée" test -f "$q2"
 check "8 : place revenue : envoi" envoyer_file "$work/env"
 check "8 : place revenue : liste bien formée, une ligne de plus, file vidée" \
 	test "$(grep -cE '^[0-9TZ-]{18} [0-9A-F]{32}$' "$sup/liste") $(wc -l <"$sup/liste") $(stat -c %u:%a "$sup/liste") $(find "$racine/data/supprimes" -mindepth 1 | wc -l)" = "3 3 0:600 0"
-rm -f -- "$depot"/comptes-* "$depot"/paiements-*
+rm -f -- "$depot"/comptes-*
 check "8 : sauvegarde quotidienne" sauvegarder "$work/env"
 check "8 : liste : ligne de plus de 31 jours retirée, celle du compte gardée" \
 	test "$(grep -c '^2000-' "$sup/liste" || true) $(grep -c " $H_HEX\$" "$sup/liste")" = "0 1"
@@ -505,10 +465,8 @@ restaurer_ancienne() {
 verifier_rejeu() { # <sortie> <comment>
 	check "8 ($2) : copie d'avant la suppression restaurée, compte effacé de nouveau" \
 		grep -q '^comptes supprimés depuis la sauvegarde, effacés de nouveau : 1$' "$work/$1"
-	check "8 ($2) : pass du compte signalé (non révoqué dans paiements.db)" \
-		grep -q '^attention : 1 pass payé(s) de ces comptes ne sont pas révoqués' "$work/$1"
-	check "8 ($2) : base restaurée : ni compte, ni passkey, ni enveloppe, ni lien de pass, ni session" \
-		test "$(sqlite3 "$racine/data/comptes.db" 'SELECT (SELECT count(*) FROM comptes)+(SELECT count(*) FROM passkeys)+(SELECT count(*) FROM enveloppes)+(SELECT count(*) FROM comptes_pass)+(SELECT count(*) FROM sessions);')" = 0
+	check "8 ($2) : base restaurée : ni compte, ni passkey, ni enveloppe, ni session" \
+		test "$(sqlite3 "$racine/data/comptes.db" 'SELECT (SELECT count(*) FROM comptes)+(SELECT count(*) FROM passkeys)+(SELECT count(*) FROM enveloppes)+(SELECT count(*) FROM sessions);')" = 0
 	check "8 ($2) : base restaurée : integrity_check ok, aucun lien orphelin, 65532 0600, sans reste" \
 		test "$(sqlite3 "$racine/data/comptes.db" 'PRAGMA integrity_check; PRAGMA foreign_key_check;') $(stat -c %u:%a "$racine/data/comptes.db") $(comptes_et_restes)" = "ok 65532:600 comptes.db "
 	refuse "8 ($2) : base restaurée : plus le h du compte" contient "$h_hex" "$racine/data/comptes.db"

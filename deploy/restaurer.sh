@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Restauration de comptes.db ou de paiements.db depuis une sauvegarde chiffrée par
-# deploy/sauvegarder.sh (conception du compte §21.13 ; conception du paiement §5.1).
-# La base est reconnue à ses tables (comptes, sessions, bannis, ou passes, commandes, refs).
+# Restauration de comptes.db depuis une sauvegarde chiffrée par deploy/sauvegarder.sh (conception du
+# compte §21.13), reconnue à ses tables (comptes, sessions, bannis) ; de toute version : le serveur
+# la migre à son démarrage. Une ancienne sauvegarde de paiements.db est refusée : le paiement n'existe plus.
 # Linux, outils : age, sqlite3, coreutils.
 #
 #   restaurer.sh verifier <sauvegarde.age> <identité age>
@@ -28,8 +28,7 @@
 #
 # Règles (README §12) : de préférence la sauvegarde la PLUS RÉCENTE ; ni elle ni une plus
 # ancienne (après une compromission) ne fait revenir un compte supprimé depuis, grâce à la liste
-# des comptes supprimés (sur le volume, et au stockage : D42-114) ; les pass payés de ces comptes, eux, ne sont pas
-# révoqués de nouveau dans paiements.db (README §12.5) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
+# des comptes supprimés (sur le volume, et au stockage : D42-114) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
 # utilisables mais l'unicité des pseudos est perdue (README §12.2). L'identité age peut être
 # protégée par une phrase (age la demande une seule fois : l'identité est déchiffrée en mémoire,
 # /dev/shm, effacée à la fin).
@@ -53,31 +52,16 @@ for c in age sqlite3; do
 	command -v "$c" >/dev/null || die "$c introuvable"
 done
 
-# base_de <clair> : « comptes » ou « paiements » selon les tables ; sinon refus.
-base_de() {
-	local f=$1
-	if [ "$(sqlite3 -bail "$f" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('comptes','sessions','bannis');")" = 3 ]; then
-		echo comptes
-	elif [ "$(sqlite3 -bail "$f" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('passes','commandes','refs');")" = 3 ]; then
-		echo paiements
-	else
-		die "ni une base des comptes (comptes, sessions, bannis) ni une base des paiements (passes, commandes, refs)"
-	fi
-}
 # verifier_copie <clair> : intégrité, tables, version ; affiche le résumé (aucune donnée).
 verifier_copie() {
-	local f=$1 ok v nb base
+	local f=$1 ok v nb
 	ok=$(sqlite3 -bail "$f" "PRAGMA integrity_check;" 2>/dev/null) || ok=
 	[ "$ok" = ok ] || die "base déchiffrée abîmée (integrity_check)"
-	base=$(base_de "$f")
+	[ "$(sqlite3 -bail "$f" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('comptes','sessions','bannis');")" = 3 ] ||
+		die "pas une base des comptes (tables comptes, sessions, bannis)"
 	v=$(sqlite3 -bail "$f" "PRAGMA user_version;")
-	if [ "$base" = comptes ]; then
-		nb=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
-		printf 'intégrité : ok ; schéma %s ; %s comptes\n' "$v" "$nb"
-	else
-		nb=$(sqlite3 -bail "$f" "SELECT count(*) FROM passes;")
-		printf 'intégrité : ok ; base des paiements ; schéma %s ; %s pass\n' "$v" "$nb"
-	fi
+	nb=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
+	printf 'intégrité : ok ; schéma %s ; %s comptes\n' "$v" "$nb"
 }
 
 # dechiffrer <sauvegarde> <identité> <clair>
@@ -122,11 +106,11 @@ liste_supprimes() {
 }
 
 # rejouer_supprimes <clair> <liste> : les comptes de la liste (liste_supprimes) encore présents
-# dans la copie sont effacés, avec leurs passkeys, enveloppes, sessions et liens de pass (clés
+# dans la copie sont effacés, avec leurs passkeys, enveloppes et sessions (clés
 # étrangères en cascade, pages écrasées) ; les identités ajoutées de la liste aussi. Les h sont tirés au hasard et jamais réutilisés : toute
 # la liste est rejouée. Une ligne mal formée arrête tout, avant toute requête.
 rejouer_supprimes() {
-	local f=$1 l=$2 n avant apres np
+	local f=$1 l=$2 n avant apres
 	n=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z [0-9A-F]{32}$' -- "$l" || true)
 	[ "$n" = 0 ] || die "liste des comptes supprimés : $n ligne(s) mal formée(s) : rien n'est installé"
 	avant=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
@@ -134,26 +118,16 @@ rejouer_supprimes() {
 		echo "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; BEGIN;"
 		echo "CREATE TEMP TABLE s(h BLOB PRIMARY KEY);"
 		awk -v q="'" '{ print "INSERT OR IGNORE INTO s VALUES(x" q $2 q ");" }' "$l"
-		if [ "$(sqlite3 -bail "$f" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='comptes_pass';")" = 1 ]; then
-			echo "CREATE TEMP TABLE p AS SELECT count(*) AS n FROM comptes_pass WHERE h IN (SELECT h FROM s);"
-		else
-			echo "CREATE TEMP TABLE p AS SELECT 0 AS n;"
-		fi
 		echo "DELETE FROM comptes WHERE h IN (SELECT h FROM s);"
 		# Identités ajoutées (schéma 19) : notées par leur id, sans lien avec un compte.
 		if [ "$(sqlite3 -bail "$f" "SELECT count(*) FROM pragma_table_info('annuaire') WHERE name='id';")" = 1 ]; then
 			echo "DELETE FROM annuaire WHERE id IN (SELECT h FROM s);"
 		fi
-		echo "COMMIT; SELECT 'pass ' || n FROM p; PRAGMA wal_checkpoint(TRUNCATE);"
-	} | sqlite3 -bail "$f" >"$f.rejeu" || die "effacement des comptes supprimés depuis la sauvegarde impossible"
-	np=$(sed -n 's/^pass //p' "$f.rejeu")
-	rm -f -- "$f.rejeu"
+		echo "COMMIT; PRAGMA wal_checkpoint(TRUNCATE);"
+	} | sqlite3 -bail "$f" >/dev/null || die "effacement des comptes supprimés depuis la sauvegarde impossible"
 	apres=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
 	[ -z "$(sqlite3 -bail "$f" "PRAGMA foreign_key_check;")" ] || die "liens orphelins après l'effacement des comptes supprimés"
 	printf 'comptes supprimés depuis la sauvegarde, effacés de nouveau : %s\n' "$((avant - apres))"
-	if [ "${np:-0}" != 0 ]; then
-		printf 'attention : %s pass payé(s) de ces comptes ne sont pas révoqués dans paiements.db (README §12.5)\n' "$np"
-	fi
 }
 
 # ouverte <fichier> : un processus de la machine (conteneurs compris) a ce fichier ouvert.
@@ -208,8 +182,7 @@ installer)
 	fi
 	dechiffrer "$src" "$id" "$w/copie.db"
 	verifier_copie "$w/copie.db"
-	base=$(base_de "$w/copie.db")
-	db=$dir/$base.db
+	db=$dir/comptes.db
 	for f in "$db" "$db-wal" "$db-shm"; do
 		if ouverte "$f"; then die "$f est ouvert par un processus : arrêter le serveur d'abord (deploy.sh, README §12)"; fi
 	done
@@ -219,38 +192,26 @@ installer)
 	for f in "$db" "$db-wal" "$db-shm"; do
 		[ ! -e "$f.avant-restauration" ] || die "$f.avant-restauration existe déjà (restauration précédente) : l'effacer d'abord"
 	done
-	if [ "$base" = comptes ]; then
-		# Demandes de contact : jamais dans une sauvegarde ; une copie d'avant leur retrait les
-		# perd ici (avant la vérification des liens de rejouer_supprimes).
-		if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
-			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
-				die "effacement des demandes de contact de la copie impossible"
-		fi
-		liste_supprimes "$id" "$dir" "$sans" "$@"
-		rejouer_supprimes "$w/copie.db" "$w/supprimes"
-		# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
-		# changé, appareil retiré) ne doit pas revenir. Chacun se reconnecte (README §12.5).
-		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
-			die "effacement des sessions de la copie impossible"
-		[ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sessions;")" = 0 ] || die "sessions encore présentes"
-		# Demande d'un nouvel appareil : refusée après la sauvegarde, elle le laisserait entrer.
-		# Table absente des sauvegardes d'avant le schéma 15.
-		if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes_appareil';")" = 1 ]; then
-			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes_appareil; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
-				die "effacement des demandes d'appareil de la copie impossible"
-		fi
-	else
-		# Paiements : jetons dépensés depuis la sauvegarde inconnus de la copie ; leurs clés du
-		# jour aussi : effacées, de nouvelles sont tirées (un jeton d'avant ne passe plus, S9).
-		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM cles_jetons; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
-			die "effacement des clés de jetons de la copie impossible"
-		# Table absente des sauvegardes d'avant les appels.
-		if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='cles_appel';")" = 1 ]; then
-			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM cles_appel; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
-				die "effacement des clés de jetons d'appel de la copie impossible"
-		fi
+	# Demandes de contact : jamais dans une sauvegarde ; une copie d'avant leur retrait les
+	# perd ici (avant la vérification des liens de rejouer_supprimes).
+	if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
+		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+			die "effacement des demandes de contact de la copie impossible"
 	fi
-	rm -f -- "$w/copie.db-wal" "$w/copie.db-shm" "$w/copie.db-journal" "$w/copie.db.rejeu"
+	liste_supprimes "$id" "$dir" "$sans" "$@"
+	rejouer_supprimes "$w/copie.db" "$w/supprimes"
+	# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
+	# changé, appareil retiré) ne doit pas revenir. Chacun se reconnecte (README §12.5).
+	sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+		die "effacement des sessions de la copie impossible"
+	[ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sessions;")" = 0 ] || die "sessions encore présentes"
+	# Demande d'un nouvel appareil : refusée après la sauvegarde, elle le laisserait entrer.
+	# Table absente des sauvegardes d'avant le schéma 15.
+	if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes_appareil';")" = 1 ]; then
+		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes_appareil; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+			die "effacement des demandes d'appareil de la copie impossible"
+	fi
+	rm -f -- "$w/copie.db-wal" "$w/copie.db-shm" "$w/copie.db-journal"
 	chown --reference="$dir" "$w/copie.db"
 	chmod 0600 "$w/copie.db"
 	for f in "$db" "$db-wal" "$db-shm"; do
@@ -262,11 +223,7 @@ installer)
 	if [ "$remplacer" = 1 ]; then
 		printf 'ancienne base gardée : %s.avant-restauration (à effacer après contrôle)\n' "$db"
 	fi
-	if [ "$base" = comptes ]; then
-		echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis se connecter avec le compte de contrôle."
-	else
-		echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis vérifier l'état d'un pass de contrôle (page /pricing/return)."
-	fi
+	echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis se connecter avec le compte de contrôle."
 	;;
 *) usage ;;
 esac

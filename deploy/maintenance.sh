@@ -5,7 +5,7 @@
 #   sudo deploy/maintenance.sh annoncer "AAAA-MM-JJ HH:MM" <durée en min> [<avance en min>]
 #        heure de Paris ; bandeau sur tout le site dès maintenant (heure locale du visiteur) ;
 #        <avance> min avant (10 par défaut, de 1 à 120), le serveur refuse les NOUVELLES
-#        créations (partage, salon, pièce de salon, inscription, commande) jusqu'à son
+#        créations (compte, fichier de la messagerie) jusqu'à son
 #        redémarrage ; ce qui est en cours continue. Une nouvelle annonce remplace l'ancienne.
 #   sudo deploy/maintenance.sh annuler    retire l'annonce (bandeau effacé, créations rouvertes)
 #   sudo deploy/maintenance.sh etat       où en est l'annonce

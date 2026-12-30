@@ -3,6 +3,7 @@
 /.env
 /.env.*
 /.preprod/
+/.retour/
 /caddy/caddy
 /.release
 /.release.prev

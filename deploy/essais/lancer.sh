@@ -2,7 +2,7 @@
 # Série des tests, DANS le conteneur de deploy/essais/Dockerfile (lancé par deploy/essais.sh,
 # hors ligne). Commandes du Makefile, comme la CI. Mode :
 #   rapide  : moteur, serveur, site (tests unitaires et contrôles) ;
-#   complet : rapide, plus les builds du site (production, compte, démo), les tests de bout en
+#   complet : rapide, plus le build du site, les tests de bout en
 #             bout (vrai serveur, essai de charge compris) et tous les navigateurs (Playwright :
 #             Chromium et WebKit, ordinateur et téléphone).
 # Chaque étape est chronométrée ; le résumé (étape, durée, résultat) finit la sortie. Code de
@@ -46,10 +46,9 @@ etape "relais TURN (vet, tests)" bash -c 'cd deploy/shhcheck && go vet ./... && 
 etape "site (vitest, types)" bash -c 'cd web && npm test'
 etape "site (svelte-check)" bash -c 'cd web && npm run check'
 if [ "$mode" = complet ]; then
-	etape "site (builds et check-dist)" bash -c 'cd web && npm run build && node scripts/check-dist.mjs && SHH_SITE_COMPTES=1 npm run build && node scripts/check-dist.mjs --comptes && npm run build:demo && node scripts/check-dist.mjs --demo'
+	etape "site (build et check-dist)" bash -c 'cd web && npm run build && node scripts/check-dist.mjs'
 	etape "bout en bout (vrai serveur, charge)" make test-e2e
 	etape "navigateurs (Playwright)" bash -c 'cd web && npx playwright test --trace off'
-	etape "banc du moteur (Chromium)" bash -c 'cd web && node bench/run.mjs /tmp/banc.json && cat /tmp/banc.json'
 fi
 
 printf '\n===== RÉSUMÉ (%s, %s) =====\n' "$mode" "$(date '+%d/%m/%Y %H:%M')"

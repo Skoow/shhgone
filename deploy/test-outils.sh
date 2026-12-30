@@ -163,13 +163,10 @@ awk_int=$(grep -nE '(~|match\(|sub\(|gsub\(|split\([^,]*,[^,]*,)[[:space:]]*/[^/
 REGLAGES_LEGITIMES=" SHH_ADMIN_LISTEN SHH_ADMIN_TOKEN SHH_ADMIN_TOKEN_SHA256 SHH_AGE_VERSION SHH_ALERTE_A
  SHH_ALERTE_DKIM_SELECTEURS SHH_ALERTE_FROM SHH_ALERTE_GITHUB_DEPOT SHH_ALERTE_PHRASE SHH_ALERTE_SMTP_HOST
  SHH_ALERTE_SMTP_USER SHH_APPELS SHH_BUILD_ID SHH_CADDYFILE_SHA256 SHH_CADDY_CPUS SHH_CADDY_MEM SHH_COMPTES
- SHH_DATA_ROOT SHH_DOMAIN SHH_DOMAINE_ECHEANCE SHH_ESSAIS_CPUS SHH_ESSAIS_MEM SHH_HOTE_NOWPAYMENTS
- SHH_HOTE_PAYPAL SHH_HOTE_STRIPE SHH_IMAGE SHH_IMAGE_REPO SHH_MAIL_FROM SHH_NOWPAYMENTS_CLE_FILE
- SHH_NOWPAYMENTS_IPN_FILE SHH_ORIGIN SHH_PAIEMENT SHH_PAIEMENT_ESSAI
- SHH_PAIEMENT_ESSAI_SERVI SHH_PAIEMENT_SERVI SHH_PREPROD SHH_PREPROD_JETON SHH_PREPROD_PAIEMENT
- SHH_PREPROD_PAIEMENT_ESSAI SHH_SALONS SHH_SAUVEGARDE_ACCES SHH_SAUVEGARDE_DESTINATAIRE SHH_SAUVEGARDE_URL
+ SHH_DATA_ROOT SHH_DOMAIN SHH_DOMAINE_ECHEANCE SHH_ESSAIS_CPUS SHH_ESSAIS_MEM SHH_IMAGE
+ SHH_IMAGE_REPO SHH_MAIL_FROM SHH_ORIGIN SHH_PREPROD SHH_PREPROD_JETON SHH_SAUVEGARDE_ACCES SHH_SAUVEGARDE_DESTINATAIRE SHH_SAUVEGARDE_URL
  SHH_SERVEUR_CPUS SHH_SERVEUR_ECHEANCE SHH_SERVEUR_GOMEM SHH_SERVEUR_MEM SHH_STORAGE_MAX SHH_TURN_IP
- SHH_TURN_SECRET_FILE SHH_TURN_URLS SHH_TVA SHH_VERSION SHH_VOLUME_UUID "
+ SHH_TURN_SECRET_FILE SHH_TURN_URLS SHH_VERSION SHH_VOLUME_UUID "
 non_classees=""
 for v in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -ohE 'SHH_[A-Z0-9_]+' {} + | grep -v '_$' | sort -u); do
 	if [[ $v =~ $SHH_ENV_ESSAIS ]] && ! [[ $v =~ $SHH_ENV_REGLAGES_ALERTE ]]; then continue; fi
@@ -179,7 +176,7 @@ done
 [ -z "$non_classees" ] || ko "env_systematique : variables ni refusées dans .env ni réglages légitimes :$non_classees"
 # env_prefixes : un nom formé d'un préfixe (« SHH_X_$y », « SHH_X_* » dans un commentaire) : le
 # préfixe est refusé en entier dans .env, ou fait partie des préfixes de réglages connus.
-PREFIXES_LEGITIMES=" SHH_SMTP_ SHH_STRIPE_ SHH_PAYPAL_ SHH_NOWPAYMENTS_ SHH_ADMIN_ "
+PREFIXES_LEGITIMES=" SHH_SMTP_ SHH_ADMIN_ "
 for p in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -ohE 'SHH_[A-Z0-9_]+_\b' {} + | sort -u); do
 	if [[ ${p}NOUVEAU =~ $SHH_ENV_ESSAIS ]] && ! [[ ${p}NOUVEAU =~ $SHH_ENV_REGLAGES_ALERTE ]]; then continue; fi
 	[[ $PREFIXES_LEGITIMES == *" $p "* ]] || ko "env_prefixes : préfixe $p ni refusé dans .env ni connu"
@@ -308,7 +305,7 @@ if command -v nft >/dev/null 2>&1 && [ "$(id -u)" = 0 ]; then
 else
 	echo "  (nft absent, ou pas root : syntaxe des fichiers .nft non vérifiée)"
 fi
-for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn shh_oxapay_cle; do
+for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn shh_oxapay_cle shh_salons_cle; do
 	fiche_secret "$n" && ko "fiche : $n (retiré) encore connu"
 done
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do fiche_secret "$n" || ko "fiche $n absente"; done
@@ -367,11 +364,11 @@ ecrire_secret "$work/ouvert/s" "$moi_g" 400 0 "x" 2>/dev/null && ko "ecrire_secr
 [ "$(etat_secret "$d/rien" "$moi_g" 400)" = absent ] || ko "etat_secret : absent"
 [[ "$(etat_secret "$d/s" "$moi_g" 600)" == "mal réglé"* ]] || ko "etat_secret : mauvais droits"
 mkdir -p "$secrets"
-printf 'VALEURLISTE0123456789\n' >"$secrets/shh_salons_cle"
-chmod 0400 "$secrets/shh_salons_cle"
+printf 'VALEURLISTE0123456789\n' >"$secrets/shh_turn_secret"
+chmod 0440 "$secrets/shh_turn_secret"
 l=$(liste_secrets 1)
 grep -qE '^  shh_comptes_cle +absent ' <<<"$l" || ko "liste : shh_comptes_cle absent"
-grep -qE '^  shh_salons_cle +(présent|mal réglé)' <<<"$l" || ko "liste : shh_salons_cle"
+grep -qE '^  shh_turn_secret +(présent|mal réglé)' <<<"$l" || ko "liste : shh_turn_secret"
 grep -q VALEURLISTE <<<"$l" && ko "liste : valeur affichée"
 grep -qE '^  shh_comptes_cle +inconnu' <<<"$(liste_secrets 0)" || ko "liste : volume fermé non dit"
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do grep -qE "^  $n " <<<"$l" || ko "liste : $n absent"; done
@@ -432,8 +429,6 @@ b=$(grep -n '^	secrets_auto$' "$com" | cut -d: -f1)
 k=$(grep -n -m1 '\[ -f "$secrets/shh_comptes_cle" \]' "$com" | cut -d: -f1)
 [ -n "$a" ] && [ -n "$b" ] && [ -n "$k" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$k" ] || ko "commun.sh : secrets_auto mal placé"
 [ "$(grep -c 'secrets_auto$' "$com")" = 1 ] || ko "commun.sh : secrets_auto appelé ailleurs"
-# Le compte ne dépend plus des salons (24 décembre 2026) : aucun contrôle de SHH_SALONS au préalable.
-grep -q 'SHH_SALONS' "$com" && ko "commun.sh : le compte exige encore SHH_SALONS"
 # Aucune valeur de secret en argument d'une commande externe (echo et printf sont internes).
 grep -nE '(cat|echo|printf)[^|]*\$(v1|v2)\b' "$here/secret.sh" | grep -v 'printf -v' && ko "secret.sh : valeur affichée"
 grep -qE 'read -rs -p "Valeur' "$here/secret.sh" || ko "secret.sh : saisie non masquée"
@@ -519,8 +514,7 @@ cat >"$D/.env" <<FIN
 SHH_DOMAIN=shhgone.com
 SHH_DATA_ROOT=$W/vol
 SHH_PREPROD=1
-SHH_PREPROD_PAIEMENT=1
-SHH_PREPROD_PAIEMENT_ESSAI=1
+SHH_STORAGE_MAX=1000000000
 FIN
 chmod 0644 "$D/.env"
 pty() { python3 -I "$W/pty.py" "$@"; }
@@ -548,64 +542,26 @@ pty "$D/secret.sh" --liste -- >"$o-liste" 2>&1; echo $? >"$o-liste.code"
 # secrets_auto (commun.sh, comme preflight l'appelle) : tout tiré, puis tout présent.
 auto() { (cd "$D" && here=$PWD jeton_preprod=installer bash -c '. ./commun.sh && secrets_auto && printf "%s" "$SHH_PREPROD_JETON" >"$1"' _ "$1"); }
 auto "$o-auto1.jeton" >"$o-auto1" 2>&1; echo $? >"$o-auto1.code"
-for f in shh_comptes_cle shh_salons_cle shh_turn_secret; do stat -c "$f %u:%g %a %s" "$W/vol/secrets/$f"; done >"$o-auto1.stat" 2>&1
+for f in shh_comptes_cle shh_turn_secret; do stat -c "$f %u:%g %a %s" "$W/vol/secrets/$f"; done >"$o-auto1.stat" 2>&1
 stat -c 'preprod-jeton %u:%g %a %s' /etc/shhdrop/preprod-jeton >>"$o-auto1.stat" 2>&1
-cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_salons_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto1.somme"
+cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto1.somme"
 auto "$o-auto2.jeton" >"$o-auto2" 2>&1; echo $? >"$o-auto2.code"
-cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_salons_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto2.somme"
+cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto2.somme"
 # Secret du relais tiré avant l'isolement du relais (0400) : ouvert au groupe (0440), même valeur.
 chmod 0400 "$W/vol/secrets/shh_turn_secret"
 auto "$o-auto4.jeton" >"$o-auto4" 2>&1; echo $? >"$o-auto4.code"
 stat -c '%u:%g %a' "$W/vol/secrets/shh_turn_secret" >"$o-auto4.stat" 2>&1
-cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_salons_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto4.somme"
+cat "$W/vol/secrets/shh_comptes_cle" "$W/vol/secrets/shh_turn_secret" /etc/shhdrop/preprod-jeton | sha256sum >"$o-auto4.somme"
 # Base de comptes sans sa clé (restauration incomplète) : refus, rien n'est tiré.
 mv "$W/vol/secrets/shh_comptes_cle" "$W/cle-de-cote"
 touch "$W/vol/data/comptes.db"
 auto "$o-auto3.jeton" >"$o-auto3" 2>&1; echo $? >"$o-auto3.code"
 [ ! -e "$W/vol/secrets/shh_comptes_cle" ]; echo $? >"$o-auto3.absente"
 mv "$W/cle-de-cote" "$W/vol/secrets/shh_comptes_cle"
-# Anciens prestataires (Stripe et PayPal, D42-44 ; NOWPayments, D42-52) : un ancien secret ou une
-# ancienne variable fait refuser (commun.sh).
-retire() { (cd "$D" && here=$PWD jeton_preprod=sans bash -c '. ./commun.sh && refuser_secrets_retires'); }
-retire >"$o-ret0" 2>&1; echo $? >"$o-ret0.code"
-printf 'VALEURANCIEN0123456789\n' >"$W/vol/secrets/shh_paypal_secret"
-retire >"$o-ret1" 2>&1; echo $? >"$o-ret1.code"
-rm -f "$W/vol/secrets/shh_paypal_secret"
-ln -s /dev/null "$W/vol/secrets/shh_stripe_cle"
-retire >"$o-ret2" 2>&1; echo $? >"$o-ret2.code"
-rm -f "$W/vol/secrets/shh_stripe_cle"
-printf 'SHH_PAYPAL_PLANS=plus-mois=P-VALEURPLAN\n' >>"$D/.env"
-retire >"$o-ret3" 2>&1; echo $? >"$o-ret3.code"
-sed -i '/^SHH_PAYPAL_PLANS=/d' "$D/.env"
-printf 'SHH_STRIPE_TAXE=1\n' >>"$D/.env"
-retire >"$o-ret4" 2>&1; echo $? >"$o-ret4.code"
-sed -i '/^SHH_STRIPE_TAXE=/d' "$D/.env"
-printf 'VALEURANCIEN0123456789\n' >"$W/vol/secrets/shh_nowpayments_ipn"
-retire >"$o-ret7" 2>&1; echo $? >"$o-ret7.code"
-rm -f "$W/vol/secrets/shh_nowpayments_ipn"
-ln -s /dev/null "$W/vol/secrets/shh_nowpayments_cle"
-retire >"$o-ret8" 2>&1; echo $? >"$o-ret8.code"
-rm -f "$W/vol/secrets/shh_nowpayments_cle"
-# OxaPay (retiré, D42-121) : son ancien secret est dit, sans bloquer.
-printf 'VALEURANCIEN0123456789\n' >"$W/vol/secrets/shh_oxapay_cle"
-retire >"$o-ret11" 2>&1; echo $? >"$o-ret11.code"
-rm -f "$W/vol/secrets/shh_oxapay_cle"
-printf 'SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle\n' >>"$D/.env"
-retire >"$o-ret9" 2>&1; echo $? >"$o-ret9.code"
-sed -i '/^SHH_NOWPAYMENTS_CLE_FILE=/d' "$D/.env"
-# D42-53 : SHH_TVA retiré (franchise en base de TVA) ; une ancienne ligne fait refuser.
-printf 'SHH_TVA=france\n' >>"$D/.env"
-retire >"$o-ret10" 2>&1; echo $? >"$o-ret10.code"
-sed -i '/^SHH_TVA=/d' "$D/.env"
-# Mise à jour depuis une version d'avant D42-44 : l'ancien script exportait SHH_HOTE_STRIPE et
-# SHH_HOTE_PAYPAL avant de relancer celui du commit vérifié. Hérités de l'environnement, ils ne
-# font pas refuser (constaté sur le serveur le 1er décembre) ; posés dans deploy/.env, si.
-SHH_HOTE_STRIPE=api.stripe.com SHH_HOTE_PAYPAL=api-m.paypal.com SHH_HOTE_NOWPAYMENTS=api.nowpayments.io \
-	SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle SHH_NOWPAYMENTS_IPN_FILE=/run/secrets/shh_nowpayments_ipn \
-	retire >"$o-ret5" 2>&1; echo $? >"$o-ret5.code"
-printf 'SHH_HOTE_PAYPAL=api-m.paypal.com\n' >>"$D/.env"
-retire >"$o-ret6" 2>&1; echo $? >"$o-ret6.code"
-sed -i '/^SHH_HOTE_PAYPAL=/d' "$D/.env"
+# Lignes de l'ancien service encore dans deploy/.env (1.0.7) : ignorées, jamais un refus.
+printf 'SHH_SALONS_MAX=50\nSHH_PAIEMENT=1\nSHH_PREPROD_PAIEMENT=1\nSHH_WATCH_MAX=360\nSHH_GRATUIT_PART=50\nSHH_TVA=france\nSHH_STRIPE_TAXE=1\n' >>"$D/.env"
+(cd "$D" && here=$PWD jeton_preprod=sans bash -c '. ./commun.sh && echo chargé') >"$o-ancien" 2>&1; echo $? >"$o-ancien.code"
+sed -i '/^SHH_\(SALONS_MAX\|PAIEMENT\|PREPROD_PAIEMENT\|WATCH_MAX\|GRATUIT_PART\|TVA\|STRIPE_TAXE\)=/d' "$D/.env"
 # lien-acces.sh
 "$D/lien-acces.sh" >"$o-lien-tuyau" 2>&1; echo $? >"$o-lien-tuyau.code"
 pty "$D/lien-acces.sh" -- "effacer l'écran. " "" >"$o-lien" 2>&1; echo $? >"$o-lien.code"
@@ -653,17 +609,15 @@ EOF
 	attendu liste 0 "Secrets (valeurs jamais affichées)"
 	grep -qE '^  alerte_github_jeton +présent' "$o-liste" || ko "--liste : alerte_github_jeton non présent"
 	grep -qE '^  shh_comptes_cle +absent' "$o-liste" || ko "--liste : shh_comptes_cle non absent"
-	grep -q "aucun prestataire, aucune vente" "$o-liste" || ko "--liste : prestataire du paiement non dit"
 	grep -qE '^  alerte_smtp_mdp +présent' "$o-liste" || ko "--liste : alerte_smtp_mdp non présent"
 	attendu auto1 0 "compte : clé du serveur : créé"
 	grep -qx "appels : secret du relais : créé" "$o-auto1" || ko "secrets_auto : relais non créé ($(cat "$o-auto1"))"
-	grep -qx "salons : clé maîtresse : créé" "$o-auto1" || ko "secrets_auto : clé des salons non créée ($(cat "$o-auto1"))"
 	grep -qx "préproduction : jeton d'accès : créé" "$o-auto1" || ko "secrets_auto : jeton non créé"
-	printf 'shh_comptes_cle 65532:65532 400 32\nshh_salons_cle 65532:65532 400 32\nshh_turn_secret 65532:65532 440 49\npreprod-jeton 0:0 600 65\n' |
+	printf 'shh_comptes_cle 65532:65532 400 32\nshh_turn_secret 65532:65532 440 49\npreprod-jeton 0:0 600 65\n' |
 		cmp -s - "$o-auto1.stat" || ko "secrets_auto : droits $(cat "$o-auto1.stat")"
 	[ "$(cat "$o-auto1.jeton")" = "$(cat "$o-jeton-final")" ] || ko "secrets_auto : jeton tiré non donné à Caddy"
 	attendu auto2 0 "compte : clé du serveur : présent"
-	if ! grep -qx "appels : secret du relais : présent" "$o-auto2" || ! grep -qx "salons : clé maîtresse : présent" "$o-auto2" || ! grep -qx "préproduction : jeton d'accès : présent" "$o-auto2"; then
+	if ! grep -qx "appels : secret du relais : présent" "$o-auto2" || ! grep -qx "préproduction : jeton d'accès : présent" "$o-auto2"; then
 		ko "secrets_auto (2e fois) : $(cat "$o-auto2")"
 	fi
 	grep -q créé "$o-auto2" && ko "secrets_auto : recréé"
@@ -675,18 +629,7 @@ EOF
 	[ "$(cat "$o-auto3.absente")" = 0 ] || ko "secrets_auto : clé tirée alors qu'une base de comptes existe"
 	attendu lien-tuyau 1 "le lien est un secret"
 	attendu lien 0 "https://shhgone.com/acces/$(cat "$o-jeton-final")"
-	[ "$(code ret0)" = 0 ] || ko "secrets retirés : refus sans ancien secret ($(cat "$o-ret0"))"
-	attendu ret1 1 "shh_paypal_secret ne sert plus"
-	attendu ret2 1 "shh_stripe_cle ne sert plus"
-	attendu ret3 1 "SHH_PAYPAL_PLANS ne sert plus"
-	attendu ret4 1 "SHH_STRIPE_TAXE ne sert plus"
-	[ "$(code ret5)" = 0 ] || ko "variables héritées d'une ancienne version : refus à tort ($(cat "$o-ret5"))"
-	attendu ret6 1 "SHH_HOTE_PAYPAL ne sert plus"
-	attendu ret7 1 "shh_nowpayments_ipn ne sert plus (NOWPayments est retiré"
-	attendu ret8 1 "shh_nowpayments_cle ne sert plus"
-	attendu ret9 1 "SHH_NOWPAYMENTS_CLE_FILE ne sert plus"
-	attendu ret10 1 "SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA"
-	attendu ret11 0 "shh_oxapay_cle ne sert plus"
+	attendu ancien 0 "chargé"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
 	# Décision du propriétaire du 6 décembre (n° 36) : bloc ~/.ssh/config du tunnel, sans secret.
@@ -699,18 +642,18 @@ EOF
 	grep -qF "$jt" "$o-admin.env" && ko "admin-jeton.sh : jeton écrit dans deploy/.env"
 	grep -qx 'SHH_ADMIN_LISTEN=172.30.53.2:9191' "$o-admin.env" || ko "admin-jeton.sh : SHH_ADMIN_LISTEN absent"
 	grep -q 'SHH_ADMIN_TOKEN=' "$o-admin.env" && ko "admin-jeton.sh : jeton en clair gardé"
-	grep -qx 'SHH_PREPROD_PAIEMENT_ESSAI=1' "$o-admin.env" || ko "admin-jeton.sh : autres réglages perdus"
+	grep -qx 'SHH_STORAGE_MAX=1000000000' "$o-admin.env" || ko "admin-jeton.sh : autres réglages perdus"
 	[ "$(cat "$o-admin.stat")" = "0 644" ] || ko "admin-jeton.sh : droits de deploy/.env changés"
 	attendu admin2 1 "un jeton existe déjà"
 	[ "$(cat "$o-admin2.inchange")" = 0 ] || ko "admin-jeton.sh : deploy/.env changé sans --remplacer"
 	attendu etat 0 "Mode : PRÉPRODUCTION"
-	for m in "Volume chiffré" "Certificat HTTPS" "Disque" "Secrets" "paiement : activé, ESSAI" "aucun prestataire, aucune vente" "Mises à jour du système"; do
+	for m in "Volume chiffré" "Certificat HTTPS" "Disque" "Secrets" "appels : activés" "Mises à jour du système"; do
 		grep -qF "$m" "$o-etat" || ko "etat.sh : « $m » absent"
 	done
 	grep -qE '^  shh_comptes_cle +présent' <(tr -d '\r' <"$o-etat") || ko "etat.sh : secrets non listés"
 	# Aucune valeur de secret dans aucune sortie (sauf le lien, affiché exprès, sur un terminal
 	# seulement ; le jeton du tableau de bord ne l'est plus).
-	for v in VALEURADMIN VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURREMPL VALEURSMTP VALEURTUYAU; do
+	for v in VALEURADMIN VALEURFORME VALEURTEST VALEURREMPL VALEURSMTP VALEURTUYAU; do
 		grep -l "$v" "$o"-* 2>/dev/null | grep -vE 'contenu$' && ko "secret « $v » affiché"
 	done
 	j=$(cat "$o-jeton-final")

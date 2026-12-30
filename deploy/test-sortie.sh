@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Test des sorties (conception du paiement §4) : le serveur Go n'a aucune route vers Internet,
-# même compte ou paiement activé (aucun relais SMTP, aucun relais de paiement).
+# Test des sorties : le serveur Go n'a aucune route vers Internet,
+# même compte activé (aucun relais SMTP).
 #
 # 1. Statique (docker compose config, sans démon) : sur la vraie compose.yaml,
 #    - SHH_COMPTES vaut "1", sans aucune variable SHH_SMTP_* ni
@@ -8,8 +8,7 @@
 #    - le serveur n'est que sur le réseau « interne » (internal: true), le seul de la pile ;
 #    - secrets : /run/secrets en lecture seule, hors de /data, chemins seulement dans
 #      l'environnement (aucune valeur de clé ni de mot de passe) ;
-#    - paiement : SHH_PAIEMENT et SHH_PAIEMENT_ESSAI valent "0" ou "1" ; aucun prestataire, donc
-#      ni variable, ni relais, ni nom dans /etc/hosts.
+#    - ancien service (partages, salons, paiement) : aucune de ses variables.
 # 2. Avec un démon Docker et l'image construite (SHH_IMAGE, binaires de cet arbre) : pile de
 #    test (projet à part, même réseau que la production : à ne PAS lancer sur la machine de
 #    production), depuis un conteneur du service shhdrop (shhcheck joindre) : une adresse
@@ -88,8 +87,8 @@ check "aucun port publié" j '[.services[] | .ports // [] | length] | add == 0' 
 check "serveur : réseau interne seul, internal: true" \
 	j '(.services.shhdrop.networks | keys) == ["interne"] and .networks.interne.internal == true' "$S"
 check "serveur : aucun nom ajouté à /etc/hosts" j '.services.shhdrop.extra_hosts == null' "$S"
-check "aucun prestataire de paiement : aucune variable d'un ancien prestataire" \
-	j '[.services[] | .environment // {} | keys[] | select(test("STRIPE|PAYPAL|NOWPAYMENTS|OXAPAY"))] == []' "$P"
+check "ancien service : aucune variable des partages, des salons ni du paiement" \
+	j '[.services[] | .environment // {} | keys[] | select(test("STRIPE|PAYPAL|NOWPAYMENTS|OXAPAY|PAIEMENT|SALON|EGRESS|GRATUIT|WATCH|WS_MAX"))] == []' "$P"
 check "secrets : /run/secrets en lecture seule, hors de /data, jamais créé par Docker" \
 	j '[.services.shhdrop.volumes[] | select(.target == "/run/secrets")] | length == 1 and .[0].read_only == true and .[0].bind.create_host_path == false and (.[0].source | endswith("/secrets"))' "$S"
 check "écriture : /data et le dossier des demandes d'action (D42-72) seulement, tous deux sur le volume chiffré, jamais créés par Docker" \
@@ -116,9 +115,6 @@ check "relais TURN : seul montage, son seul secret en lecture seule (ni les autr
 check "relais TURN : secret par fichier seulement" \
 	j '.services["relais-turn"].environment.SHH_TURN_SECRET_FILE == "/run/secrets/shh_turn_secret" and ([.services["relais-turn"].environment | keys[] | select(test("SECRET") and (endswith("_FILE") | not))] == [])' "$P"
 
-# Paiement : interrupteurs dans compose.yaml seulement.
-check "SHH_PAIEMENT et SHH_PAIEMENT_ESSAI valent \"0\" ou \"1\" (fichier commité)" \
-	j '.services.shhdrop.environment | (.SHH_PAIEMENT == "0" or .SHH_PAIEMENT == "1") and (.SHH_PAIEMENT_ESSAI == "0" or .SHH_PAIEMENT_ESSAI == "1")' "$S"
 # shellcheck disable=SC2016 # filtre jq
 check "caddy : non root (65532), aucune capacité, no-new-privileges, lecture seule" \
 	j '.services.caddy | .user == "65532:65532" and .cap_drop == ["ALL"] and (.cap_add // [] | length) == 0 and (.security_opt | index("no-new-privileges:true")) != null and .read_only == true' "$S"

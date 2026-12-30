@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
-# Sauvegarde quotidienne chiffrée de comptes.db et de paiements.db (conception du compte §21.13 ;
-# conception du paiement §5.1 : perdre paiements.db perdrait les pass payés).
+# Sauvegarde quotidienne chiffrée de comptes.db (conception du compte §21.13).
 # Lancée par le minuteur systemd deploy/systemd/shhdrop-sauvegarde.timer, en root, sur la
 # machine (jamais dans le conteneur : le serveur Go n'a aucune sortie de plus pour elle).
 #
 # Ce qu'elle fait, dans l'ordre :
-#   pour chaque base présente (comptes.db, puis paiements.db ; une base absente est sautée) :
 #   1. copie cohérente de la base (« sqlite3 .backup », serveur en marche ou non), faite
 #      sous le compte propriétaire de la base (65532), dans <SHH_DATA_ROOT>/sauvegarde/ : le
 #      clair temporaire ne quitte jamais le volume chiffré (refus sinon) ;
-#   2. PRAGMA integrity_check de la copie (une copie abîmée n'est pas envoyée) ; pour
-#      paiements.db, les clés privées d'émission des jetons sont retirées de la copie ;
+#   2. PRAGMA integrity_check de la copie (une copie abîmée n'est pas envoyée) ; clés de
+#      jetons et demandes en sont retirées ;
 #   3. chiffrement par age (format age-encryption.org/v1, X25519) vers la clé PUBLIQUE de
 #      l'exploitant ; le clair est effacé aussitôt après ;
 #   4. envoi du seul chiffré au stockage objet (compte en écriture seule, chez un autre
 #      fournisseur que l'hébergeur), puis effacement du chiffré local.
-# Chaque base part dans son propre fichier : comptes-<date>.db.age, paiements-<date>.db.age.
-# Rien d'autre n'est sauvegardé : ni shares.db, ni messagerie.db, ni stats.db, ni partages, ni
-# salons, ni la clé du serveur
-# (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
+# Fichier envoyé : comptes-<date>.db.age. Rien d'autre n'est sauvegardé : ni messagerie.db, ni ses
+# fichiers, ni stats.db, ni la clé du serveur (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
 # la règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
 # lister ni effacer.
 #
@@ -51,8 +47,7 @@
 #                                 écriture seule, root 0600 ; défaut :
 #                                 <SHH_DATA_ROOT>/sauvegarde-acces.curl (README §12)
 #
-# Codes de sortie : 0 sauvegardes envoyées (ou rien à sauvegarder : compte et paiement
-# désactivés ; « supprimes » : file vide, envoyée, ou sauvegarde en cours qui s'en charge), 1 échec.
+# Codes de sortie : 0 sauvegarde envoyée (ou rien à sauvegarder : compte désactivé ; « supprimes » : file vide, envoyée, ou sauvegarde en cours qui s'en charge), 1 échec.
 # La sortie ne contient ni clé, ni adresse, ni contenu : le nom du fichier envoyé et sa taille.
 set -euo pipefail
 umask 077
@@ -158,22 +153,22 @@ stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }
 
-# retirer_table <table> <quoi> : vide la table de la copie $clair (sous as_owner de sauver), sans
+# retirer_table <table> : vide la table de la copie $clair (sous as_owner), sans
 # page libre qui garde ses octets (secure_delete, VACUUM), et le vérifie.
 retirer_table() {
 	local n
 	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM $1; VACUUM;" >/dev/null ||
-		die "retrait des $2 de la copie impossible : rien n'est envoyé"
+		die "retrait de $1 de la copie impossible : rien n'est envoyé"
 	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM $1;") || n=
-	[ "$n" = 0 ] || die "$2 encore dans la copie : rien n'est envoyé"
+	[ "$n" = 0 ] || die "$1 encore dans la copie : rien n'est envoyé"
 }
 trap 'effacer_clair; [ -z "$chiffre" ] || rm -f -- "$chiffre"; noter_entretien' EXIT
 
-# sauver <base> <table> <table> <table> : une base, ses trois tables attendues.
+# sauver : comptes.db, copiée, vérifiée, chiffrée, envoyée.
 sauver() {
-	local base=$1 db=$root/data/$1.db
+	local db=$root/data/comptes.db
 	if [ ! -e "$db" ]; then
-		echo "sauvegarde : aucun $base.db (désactivé) : sautée"
+		echo "sauvegarde : aucun comptes.db (désactivé) : sautée"
 		return 0
 	fi
 	[ -f "$db" ] && [ ! -L "$db" ] && [ "$(findmnt -no TARGET -T "$db")" = "$cible" ] ||
@@ -190,46 +185,30 @@ sauver() {
 		as_owner=(setpriv --reuid="$owner_uid" --regid="$owner_gid" --clear-groups --)
 	fi
 
-	clair=$tmp/$base-$stamp.db
+	clair=$tmp/comptes-$stamp.db
 	chiffre=$clair.age
-	local nom=${chiffre##*/} integre n taille
+	local nom=${chiffre##*/} integre n taille t
 
 	# 1. Copie cohérente (API de sauvegarde de SQLite ; attend au plus 10 s une écriture en cours).
 	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" ".backup '$clair'" ||
-		die "copie de $base.db impossible"
+		die "copie de comptes.db impossible"
 
 	# 2. Intégrité, et c'est bien la base attendue (ses trois tables).
 	integre=$("${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA integrity_check;") || integre=
-	[ "$integre" = ok ] || die "copie de $base.db abîmée (integrity_check) : rien n'est envoyé"
+	[ "$integre" = ok ] || die "copie de comptes.db abîmée (integrity_check) : rien n'est envoyé"
 	n=$("${as_owner[@]}" sqlite3 -bail "$clair" \
-		"SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('$2','$3','$4');") || n=
-	[ "$n" = 3 ] || die "copie de $base.db sans les tables $2, $3 et $4 : rien n'est envoyé"
+		"SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('comptes','sessions','bannis');") || n=
+	[ "$n" = 3 ] || die "copie de comptes.db sans les tables comptes, sessions et bannis : rien n'est envoyé"
 
-	# 2 bis. paiements.db : clés privées d'émission des jetons retirées de la copie (jamais dans
-	# une sauvegarde : une copie volée ne doit pas permettre de signer des jetons ; les clés du
-	# jour et des 7 jours publiés d'avance (JoursAvance), offres et appels, y seraient ; la
-	# restauration les retire de toute façon, S9). VACUUM : aucune
-	# page libre ne garde leurs octets.
-	if [ "$base" = paiements ]; then
-		retirer_table cles_jetons "clés de jetons"
-		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='cles_appel';")" = 1 ]; then
-			retirer_table cles_appel "clés de jetons d'appel"
+	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volée, elle ne doit pas
+	# permettre de signer des jetons), demandes de contact scellées (une demande effacée par
+	# l'appareil n'y survit pas ; perdues à la restauration, README §12.5) et demandes de nouvel
+	# appareil en attente. Tables absentes d'une base plus ancienne : sautées.
+	for t in annuaire_cles demandes demandes_appareil; do
+		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='$t';")" = 1 ]; then
+			retirer_table "$t"
 		fi
-	fi
-
-	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
-	# que 2 bis) ; demandes de contact scellées aussi (jamais dans une sauvegarde : une demande
-	# effacée par l'appareil n'y survit pas ; perdues à la restauration, README §12.5), et demandes
-	# de nouvel appareil en attente.
-	if [ "$base" = comptes ]; then
-		retirer_table annuaire_cles "clés de jetons de l'annuaire"
-		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
-			retirer_table demandes "demandes de contact"
-		fi
-		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes_appareil';")" = 1 ]; then
-			retirer_table demandes_appareil "demandes d'appareil"
-		fi
-	fi
+	done
 
 	# 3. Chiffrement, puis effacement du clair.
 	age -r "$dest" -o "$chiffre" "$clair" || die "chiffrement par age impossible"
@@ -293,8 +272,7 @@ if [ "$mode" = supprimes ]; then
 	envoyer_supprimes
 	exit 0
 fi
-sauver comptes comptes sessions bannis
-sauver paiements passes commandes refs
+sauver
 envoyer_supprimes
 # Lignes de la liste locale de plus de 31 jours retirées (la plus vieille copie a 30 jours).
 if [ -f "$sup/liste" ]; then

@@ -14,7 +14,7 @@
 #                                                         avec sa version et son commit déjà vérifiés
 #   deploy/deploy.sh rollback                             réinstalle la version précédente
 #   deploy/deploy.sh status                               versions et état des conteneurs
-#   deploy/deploy.sh admin help|etat|signales|freeze|unfreeze|destroy -|bannir -|wipe --yes …
+#   deploy/deploy.sh admin help|etat|freeze|unfreeze|bannir -|bannis …
 #                                                         commandes de la spec §15.3 (liste
 #                                                         complète : deploy.sh admin help)
 #   deploy/deploy.sh diagnose                             serveur au premier plan, pour lire
@@ -37,10 +37,9 @@
 # commandes de ce script (set -a). Compte par passkey activé (SHH_COMPTES: "1" dans
 # compose.yaml) : clé vérifiée avant l'installation, SHH_DOMAIN exigé à shhgone.com (rp.id des
 # passkeys, définitif) ; aucun e-mail, aucun relais (une ancienne variable SHH_SMTP_* ou
-# SHH_MAIL_FROM, ou un ancien secret shh_smtp_mdp, fait refuser l'installation). Paiement
-# activé (SHH_PAIEMENT: "1") : pass, jetons et accès offerts seulement, aucune vente
-# (README §13) ; une ancienne variable ou un ancien secret de Stripe, PayPal ou NOWPayments fait
-# refuser l'installation.
+# SHH_MAIL_FROM, ou un ancien secret shh_smtp_mdp, fait refuser l'installation).
+# Ancien service (partages, salons, paiement) : ses données sont effacées après une installation
+# réussie (bases.sh, README §3.4) ; ses anciennes variables sont ignorées.
 # État : deploy/.release (empreinte en service) et deploy/.release.prev (la précédente), leurs
 # versions dans deploy/.release.version et deploy/.release.prev.version, leurs commits dans
 # deploy/.release.commit et deploy/.release.prev.commit ; manifestes vérifiés dans
@@ -70,9 +69,8 @@
 # deux : deploy/commun.sh.
 #
 # Limites, dites aussi dans le README :
-#   - le retour arrière ne concerne que l'image ; Caddyfile et compose.yaml viennent de la
-#     copie du dépôt, au commit installé (pour les ramener en arrière : un nouveau commit signé,
-#     une nouvelle Release, puis ce script ; README §3.4) ;
+#   - le retour arrière remet l'image, compose.yaml et Caddyfile de la version d'avant ; ces scripts
+#     restent ceux de la copie du dépôt (README §3.4) ;
 #   - la signature prouve « construit par release.yml depuis ce commit », pas que le code est
 #     sain (README §3.1).
 set -euo pipefail
@@ -187,31 +185,30 @@ status)
 	;;
 admin)
 	# Dans le conteneur en marche : même dossier de données, même compte. L'entrée standard
-	# est transmise (destroy - lit le lien dessus). Le code de sortie est celui de la commande.
+	# est transmise (bannir - lit le pseudo dessus). Le code de sortie est celui de la commande.
 	# Décision du propriétaire du 6 décembre (campagne d'essais, n° 37) : tapé dans un terminal,
-	# « destroy - » et « bannir - » demandent le lien ici, en saisie masquée (read -s), validée
+	# « bannir - » demande le pseudo ici, en saisie masquée (read -s), validée
 	# par Entrée (exec -T ne donne pas de terminal au conteneur) ; printf est une commande
-	# interne du shell : le lien ne passe ni dans un argument de processus ni sur le disque.
-	# Par un tuyau (echo … | deploy.sh admin destroy -), l'entrée est transmise telle quelle.
+	# interne du shell : le pseudo ne passe ni dans un argument de processus ni sur le disque.
+	# Par un tuyau (echo … | deploy.sh admin bannir -), l'entrée est transmise telle quelle.
 	[ $# -ge 2 ] || usage
 	need_current
 	shift
-	if [ -t 0 ] && { [ "$1" = destroy ] || [ "$1" = bannir ]; } && [ "${2:-}" = - ]; then
-		lien=
-		IFS= read -rs -p "Collez le lien, puis Entrée (rien ne s'affiche) : " lien || true
+	if [ -t 0 ] && [ "$1" = bannir ] && [ "${2:-}" = - ]; then
+		pseudo=
+		IFS= read -rs -p "Pseudo exact, puis Entrée (rien ne s'affiche) : " pseudo || true
 		echo >&2
 		set +e
-		printf '%s\n' "$lien" | dc "$cur" exec -T shhdrop /shhdrop admin "$@"
+		printf '%s\n' "$pseudo" | dc "$cur" exec -T shhdrop /shhdrop admin "$@"
 		code=$?
 		set -e
-		lien=
-		unset lien
+		unset pseudo
 		exit "$code"
 	fi
 	dc "$cur" exec -T shhdrop /shhdrop admin "$@"
 	;;
 health)
-	# Santé du serveur en marche (JSON de /healthz : ok, reports_alert ; aucune donnée
+	# Santé du serveur en marche (JSON de /healthz : ok, refus_debit, refus_capacite ; aucune donnée
 	# d'utilisateur). Lue par alerte.sh (README §4).
 	[ $# -eq 1 ] || usage
 	need_current

@@ -5,7 +5,7 @@
 //	    Santé du serveur Go, de l'intérieur du conteneur (l'image n'a ni shell ni curl) :
 //	    GET http://127.0.0.1:8080/healthz doit rendre 200 et "ok":true. /healthz ne répond
 //	    qu'à la boucle locale, sans X-Shh-Client-IP (spec §8). La réponse est recopiée sur
-//	    la sortie standard (elle contient aussi le booléen reports_alert, spec §15.2).
+//	    la sortie standard (elle contient aussi les compteurs de refus, lus par alerte.sh).
 //
 //	shhcheck tls <hôte:port> <nom du site>
 //	    Test bloquant de la spec §30 : un client qui ne propose que X25519MLKEM768, en
@@ -18,7 +18,7 @@
 //	    (deploy/test-sortie.sh), il prouve que le serveur n'a aucune route vers Internet.
 //
 //	shhcheck turn
-//	    Relais TURN des appels audio et vidéo du salon (turn.go) ; réglages par l'environnement.
+//	    Relais TURN des appels audio et vidéo de la messagerie (turn.go) ; réglages par l'environnement.
 //
 //	shhcheck stun <hôte:port>
 //	    Contrôle d'exploitation : le relais TURN répond à une requête STUN « Binding » (UDP).

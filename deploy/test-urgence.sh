@@ -41,7 +41,7 @@ U=$dep/deploy/urgence.sh
 
 donnees=$work/donnees
 mkdir -p "$donnees/secrets" "$donnees/data"
-printf '%s\n' "$SECRET" >"$donnees/secrets/shh_salons_cle"
+printf '%s\n' "$SECRET" >"$donnees/secrets/shh_comptes_cle"
 SMTP_USER=utilisateur-smtp-essai
 JETON=$(printf 'd%.0s' {1..64})
 MDP_SAUV=motdepasse-sauvegarde-essai
@@ -128,9 +128,8 @@ case "\$nom \$*" in
 	if [ "\$1" = refaire ] && [ "\$2" = --attendu ]; then cp "\$3" "\$w/attendu-vu"; fi
 	echo "Nouvelle base d'intégrité du serveur." ;;
 "deploy admin unfreeze") [ "\$(mode unfreeze ok)" = echec ] && { echo "unfreeze : refusé"; exit 1; } ;;
-"deploy health") echo '{"ok":true,"reports_alert":false}' ;;
+"deploy health") echo '{"ok":true,"refus_debit":0,"refus_capacite":0}' ;;
 "deploy --apres-tri "*) cp "\$2" "\$w/deploy-attendu"; [ "\$3" = "$CUR" ] || exit 1 ;;
-"deploy admin signales") echo "aucun signalement" ;;
 "secret --liste")
 	echo "Secrets (valeurs jamais affichées) :"
 	echo "  alerte_smtp_mdp      présent     alertes : mot de passe SMTP"
@@ -262,7 +261,7 @@ rm -rf "$work/etat"
 mkdir -p "$donnees/urgence/20260101-000000"
 for integ in propre b c; do
 	for cas in hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine \
-		materiel systeme signalements ssh-inconnue restauration phrase reglages traces "traces effacer" enquete pieges "pieges poser"; do
+		materiel systeme ssh-inconnue restauration phrase reglages traces "traces effacer" enquete pieges "pieges poser"; do
 		for e in 'o\n' 'ouii\n' ' non \n' '\n' -; do
 			modes_defaut
 			mode integ "$integ"

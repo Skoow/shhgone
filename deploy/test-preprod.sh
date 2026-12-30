@@ -29,8 +29,8 @@
 #      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws hors de
 #      HTTP/1.1 : 421 (règle commune à HTTP/2 et HTTP/3, essayée en HTTP/2 : curl n'a pas HTTP/3
 #      ici ; HTTP/3 dans de vrais navigateurs : test-ws-navigateurs.sh), en HTTP/1.1 : relayés ;
-#      /api/rooms/ws en HTTP/2 : relayé.
-# Pas prouvé ici : un vrai navigateur (WebAuthn, WebSocket du salon derrière la barrière : voir
+#      /api/banc/ws en HTTP/2 : relayé.
+# Pas prouvé ici : un vrai navigateur (WebAuthn, WebSocket de la messagerie derrière la barrière : voir
 # README §15), le serveur Go réel derrière la barrière (test-proxy.sh le fait sans barrière).
 set -euo pipefail
 
@@ -170,8 +170,8 @@ style=$(python3 -I -c 'import re,sys,hashlib,base64; s=open(sys.argv[1],encoding
 check "public : CSP sans script, style par l'empreinte de la page (sha256-$style)" \
 	test "$(hdr "$work/h-pub" Content-Security-Policy)" = "default-src 'none'; style-src 'sha256-$style'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 check "page de maintenance : ni script ni ressource externe" bash -c "! grep -qiE '<script|src=|href=|@import|url\\(' '$here/maintenance.html'"
-for r in "GET /api/captcha" "POST /api/shares" "GET /assets/x.js" "GET /robots.txt" "GET /.well-known/acme-challenge/x" \
-	"POST /api/payment/webhook/faux" "POST /api/payment/order" "GET /acces/$faux" "GET /acces/${jeton^^}" \
+for r in "GET /api/captcha" "POST /api/account/signup/begin" "GET /assets/x.js" "GET /robots.txt" "GET /.well-known/acme-challenge/x" \
+	"POST /api/requests/x" "GET /acces/$faux" "GET /acces/${jeton^^}" \
 	"GET /acces/${jeton%?}" "GET /acces/" "GET /acces/$jeton/x" "GET /x/acces/$jeton"; do
 	read -r m p <<<"$r"
 	check "public, $m ${p:0:40} : 503 maintenance" test "$(maint c1 -X "$m" "$P$p")" = 503-maintenance
@@ -181,7 +181,7 @@ check "navigation depuis une page de l'origine sans témoin (Sec-Fetch-Site: sam
 check "requête d'un autre site (Sec-Fetch-Site: cross-site, cors) : 503" \
 	test "$(maint c1 -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: cors' "$P/api/captcha")" = 503-maintenance
 check "requête avec Authorization: Bearer mais sans témoin : 503" \
-	test "$(maint c1 -H 'Authorization: Bearer x' "$P/api/shares/segments/0")" = 503-maintenance
+	test "$(maint c1 -H 'Authorization: Bearer x' "$P/api/boxes/files/segments/0")" = 503-maintenance
 check "HTTP → HTTPS inchangé (308)" test "$(curl -sS --noproxy '*' --max-time 10 -o /dev/null -w '%{http_code}' -H "Host: $name" "http://127.0.0.1:$p_http/x")" = 308
 
 # --- 3. Lien d'accès du propriétaire --------------------------------------------------------------
@@ -197,17 +197,17 @@ done
 
 # --- 4. Jeton : témoin et en-tête ---------------------------------------------------------------
 c1 -H "Cookie: a=1; __Host-shh_preprod=$jeton; b=2" -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Site: cross-site' \
-	-D "$work/h-ck" -o "$work/b-ck" "$P/pricing/return"
-check "témoin, navigation venue d'un autre site (retour de paiement) : relayé (200)" grep -q '^HTTP/[0-9.]* 200' "$work/h-ck"
-check "témoin : l'amont reçoit la requête, sans Cookie ni jeton" bash -c "grep -q '^GET /pricing/return' '$work/b-ck' && ! grep -qi '^cookie:' '$work/b-ck' && ! grep -qF '$jeton' '$work/b-ck'"
+	-D "$work/h-ck" -o "$work/b-ck" "$P/aide"
+check "témoin, navigation venue d'un autre site (lien ouvert) : relayé (200)" grep -q '^HTTP/[0-9.]* 200' "$work/h-ck"
+check "témoin : l'amont reçoit la requête, sans Cookie ni jeton" bash -c "grep -q '^GET /aide' '$work/b-ck' && ! grep -qi '^cookie:' '$work/b-ck' && ! grep -qF '$jeton' '$work/b-ck'"
 check "réponse relayée : X-Shhdrop-Etat: preprod" test "$(hdr "$work/h-ck" X-Shhdrop-Etat)" = preprod
-c1 -X PUT -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: Bearer jeton-du-site' -D "$work/h-br" -o "$work/b-br" "$P/api/shares/segments/0"
+c1 -X PUT -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: Bearer jeton-du-site' -D "$work/h-br" -o "$work/b-br" "$P/api/boxes/files/segments/0"
 check "témoin + Authorization: Bearer (envoi d'un segment) : relayé, Authorization transmis tel quel" \
-	bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-br' && grep -q '^PUT /api/shares/segments/0' '$work/b-br' && grep -qixF 'Authorization: [Bearer jeton-du-site]' '$work/b-br'"
-check "témoin + Authorization: PrivateToken (appel du salon) : relayé" \
-	test "$(code c1 -X POST -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: PrivateToken token=abc' "$P/api/rooms/call")" = 200
-check "témoin, mise à niveau WebSocket (GET /api/rooms/ws) : relayée" \
-	test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Mode: websocket' -H 'Sec-Fetch-Site: same-origin' "$P/api/rooms/ws")" = 200
+	bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-br' && grep -q '^PUT /api/boxes/files/segments/0' '$work/b-br' && grep -qixF 'Authorization: [Bearer jeton-du-site]' '$work/b-br'"
+check "témoin + Authorization: PrivateToken (jeton anonyme) : relayé" \
+	test "$(code c1 -X POST -H "Cookie: __Host-shh_preprod=$jeton" -H 'Authorization: PrivateToken token=abc' "$P/api/directory/search")" = 200
+check "témoin, mise à niveau WebSocket (GET /api/banc/ws) : relayée" \
+	test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Mode: websocket' -H 'Sec-Fetch-Site: same-origin' "$P/api/banc/ws")" = 200
 check "témoin faux : 503" test "$(maint c1 -H "Cookie: __Host-shh_preprod=$faux" "$P/")" = 503-maintenance
 check "témoin tronqué : 503" test "$(maint c1 -H "Cookie: __Host-shh_preprod=${jeton%?}" "$P/")" = 503-maintenance
 check "témoin vide : 503" test "$(maint c1 -H "Cookie: __Host-shh_preprod=" "$P/")" = 503-maintenance
@@ -227,9 +227,9 @@ check "jeton vide dans la configuration : /acces/ → 503, aucun témoin" \
 # Le site envoie tout en credentials: "same-origin" : ses appels portent le témoin.
 for m in cors no-cors same-origin websocket; do
 	check "Sec-Fetch-Site: same-origin, Sec-Fetch-Mode: $m, sans témoin : 503" \
-		test "$(maint c1 -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/rooms/x")" = 503-maintenance
+		test "$(maint c1 -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/banc/x")" = 503-maintenance
 	check "Sec-Fetch-Site: same-origin, Sec-Fetch-Mode: $m, avec le témoin : relayé (200)" \
-		test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/rooms/x")" = 200
+		test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/banc/x")" = 200
 done
 
 # --- 6. Cache, et production inchangée --------------------------------------------------------------
@@ -277,7 +277,7 @@ PY
 check "HTTP/2 : SETTINGS_ENABLE_CONNECT_PROTOCOL absent ou 0 (GODEBUG=$godebug ; lu : $connect)" test "$connect" = 0
 check "/api/boxes/ws en HTTP/2 : 421" test "$(code c0 --http2 "$Q/api/boxes/ws")" = 421
 check "/api/boxes/ws en HTTP/1.1 : relayé (200)" test "$(code c0 --http1.1 "$Q/api/boxes/ws")" = 200
-check "/api/rooms/ws en HTTP/2 : relayé (200)" test "$(code c0 --http2 "$Q/api/rooms/ws")" = 200
+check "/api/banc/ws en HTTP/2 : relayé (200)" test "$(code c0 --http2 "$Q/api/banc/ws")" = 200
 check "/API/BOXES/WS en HTTP/2 (casse) : 421" test "$(code c0 --http2 "$Q/API/BOXES/WS")" = 421
 
 echo
