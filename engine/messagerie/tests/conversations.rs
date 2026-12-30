@@ -1503,9 +1503,10 @@ fn recents_de_deux_epoques_seulement() {
     assert_eq!(m.disque(B, &boite)["recents"], Value::Array(vec![]));
 }
 
-/// Un message en attente d'une seule époque de retard n'est pas rechiffré : l'autre le lit.
+/// Un message en attente d'une époque passée est rechiffré avant de partir : l'autre pourrait en
+/// changer encore avant de le recevoir. Il arrive une fois.
 #[test]
-fn une_epoque_de_retard_pas_rechiffre() {
+fn une_epoque_de_retard_rechiffre() {
     let (mut m, boite) = Monde::nouveau();
     m.hors_ligne(A);
     let id = m.envoi(A, "en attente", 4);
@@ -1522,10 +1523,8 @@ fn une_epoque_de_retard_pas_rechiffre() {
         .filter(|e| e["minuteur"] == 4)
         .collect();
     assert_eq!(attente.len(), 1);
-    assert_eq!(
-        (&attente[0]["id"], &attente[0]["epoque"]),
-        (&hex(&id).into(), &2.into())
-    );
+    assert_ne!(attente[0]["id"], hex(&id));
+    assert_eq!(attente[0]["epoque"], 3);
     m.serveur.refus = None;
     m.avancer(60_000);
     assert_eq!(m.textes(B), ["en attente"]);

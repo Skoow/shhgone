@@ -443,6 +443,11 @@ impl Transport {
         self.lien == Lien::Ouvert && self.vivante(boite).is_some_and(|b| b.pret == self.conn)
     }
 
+    /// Envoi de `boite` parti, pas encore accusé.
+    pub fn en_vol(&self, boite: &IdBoite) -> Option<Id> {
+        self.boites.get(self.par_id.get(boite)?)?.en_vol
+    }
+
     pub fn traiter(&mut self, cx: &Contexte, e: Evenement) -> Vec<Action> {
         let mut out = Vec::new();
         match e {

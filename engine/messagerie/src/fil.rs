@@ -607,6 +607,24 @@ impl Fil {
         self.tete_touchee = true;
     }
 
+    /// Message `id` pas encore parti, réécrit : il attend, avec les suivants, d'être rangé ainsi.
+    pub fn remplacer(&mut self, id: &Id, par: Secret) {
+        let message = |s: &Sortant| {
+            matches!(s.quoi, Quoi::Ecrire { message: true, .. }) && s.cible == Some(*id)
+        };
+        let Some(i) = self.sortie.iter().position(message) else {
+            return;
+        };
+        if let Quoi::Ecrire { donnees, .. } = &mut self.sortie[i].quoi {
+            *donnees = par;
+        }
+        for s in self.sortie.range_mut(i..) {
+            self.numero += 1;
+            s.n = self.numero;
+        }
+        self.tete_touchee = true;
+    }
+
     /// Message `id` peut-être déjà dans la boîte d'envoi (sinon : personne d'autre ne l'a).
     pub fn parti(&self, id: &Id) -> bool {
         !self.sortie.iter().any(|s| {

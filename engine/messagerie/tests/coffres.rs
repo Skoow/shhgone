@@ -328,6 +328,14 @@ fn profil_verrou_octet_pour_octet_comme_le_vecteur_delai_inconnu_lu_comme_absent
     let de = |verrou: Value| {
         profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "reglages": { "verrou": verrou } }))
     };
+    // 6 h, délai des apps : gardé.
+    let long = de(json!({ "actif": true, "delai": 21_600_000 })).unwrap();
+    let six_heures = Verrou {
+        actif: true,
+        delai: 21_600_000,
+    };
+    assert_eq!(long.verrou, Some(six_heures));
+    assert!(texte(&long.en_json().unwrap()).contains(r#""delai":21600000"#));
     let futur = de(json!({ "actif": false, "delai": 7 })).unwrap();
     assert_eq!(futur.verrou, Some(Verrou::DEFAUT));
     for mauvais in [

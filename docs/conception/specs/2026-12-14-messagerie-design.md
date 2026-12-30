@@ -522,6 +522,13 @@ lot de corrections du 16 décembre.
   - **Jamais de double appel** (décision du propriétaire, 23 décembre) : pendant un appel, un autre contact qui
     appelle lit « occupé », et l'appelé reçoit seulement une notification d'appel manqué. L'appel s'arrête dès
     qu'il est refusé, occupé ou sans réponse.
+  - **Sonnerie redite** (30 décembre 2026, site et moteur) : une trame volatile peut se perdre ; présence et
+    sonnerie sont redites toutes les 5 s, 30 s au plus ; l'appelé ne ressonne pas, il redit sa réponse. Décroché
+    sans relais : ça ressonne, jusqu'à la même heure. Moteur : un nouvel appel du même contact remplace l'ancien tant que les deux ne sont pas ensemble ; trois
+    appels sans réponse en 5 min, les suivants ne sonnent plus.
+  - **Micro et caméra permis** : le moteur le dit à l'app par un seul état, vrai seulement dans l'appel ou pendant
+    l'ouverture du micro (une minute au plus). **Sons** (décision du propriétaire, 30 décembre 2026) : retour
+    d'appel, sonnerie, occupé, fin d'appel ; un seul à la fois.
   - Prouvé avec un vrai WebRTC, son et image, en direct et par le relais (`web/ui-e2e/appels-deux.spec.ts`).
   - **Moteur des apps** (25 décembre 2026) : la signalisation et les décisions sont portées dans
     `engine/messagerie/src/appels.rs` (mêmes règles, mêmes délais, 56 scénarios) ; le média reste à l'app.

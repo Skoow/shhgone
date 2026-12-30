@@ -785,8 +785,8 @@ fn est_fin(donnees: &[u8]) -> bool {
     matches!(decoder_conv(donnees), Ok(Some(e)) if e.message == MessageConv::Fin)
 }
 
-/// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications
-/// et ses réactions.
+/// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications ;
+/// ses réactions restent s'il est remplacé.
 fn oublier(e: &mut Envoi, ids: &[Id], par: Option<&Secret>) -> bool {
     let clair = e.clair.as_ref();
     let conv = clair.and_then(|c| decoder_conv(c).ok().flatten());
@@ -799,7 +799,8 @@ fn oublier(e: &mut Envoi, ids: &[Id], par: Option<&Secret>) -> bool {
         return true;
     };
     match &v.message {
-        Message::Modif { cible, .. } | Message::Reaction { cible, .. } => !ids.contains(cible),
+        Message::Modif { cible, .. } => !ids.contains(cible),
+        Message::Reaction { cible, .. } => par.is_some() || !ids.contains(cible),
         _ if !ids.contains(&v.id) => true,
         _ => {
             e.clair = par.cloned();
@@ -2045,8 +2046,15 @@ impl Conversations {
                     pas.extend(refaits.iter().map(|e| Pas::Deposer(e.id)));
                     x.envois.extend(refaits);
                     expirer(&mut x, echus);
-                } else if notre_abandonne {
-                    x.envois.retain(|e| e.minuteur != 0);
+                } else {
+                    if notre_abandonne {
+                        x.envois.retain(|e| e.minuteur != 0);
+                    }
+                    // Pendant le rattrapage : une seule fois, à la fin (`a_jour`).
+                    if self.transport.pret(&boite) {
+                        let en_vol = self.transport.en_vol(&boite);
+                        self.rajeunir(cx, boite, &mut x, en_vol)?;
+                    }
                 }
                 if notre_abandonne {
                     pas.push_back(Pas::MettreAJour);
@@ -2106,22 +2114,47 @@ impl Conversations {
         Lance::Effacer(Box::new(g), Some(coffre), false)
     }
 
-    /// Rattrapage fini : messages en attente de plus d'une époque de retard rechiffrés depuis
-    /// leur clair (rangés en dernier), Commits d'une époque passée retirés.
+    /// Rattrapage fini : envois en attente remis à l'époque courante.
     fn a_jour(&mut self, cx: &Cx, boite: IdBoite, g: Conv) -> Result<Lance, Erreur> {
-        let epoque = self.conv(boite)?.epoque();
-        let vieux = |e: &Envoi| e.epoque + u64::from(e.minuteur != 0) < epoque;
-        let l: Vec<Envoi> = g.envois.iter().filter(|e| vieux(e)).cloned().collect();
-        if l.is_empty() {
+        let mut x = g.clone();
+        if !self.rajeunir(cx, boite, &mut x, None)? {
             return Ok(Lance::Rien);
         }
-        let (refaits, echus) = self.rechiffrer(cx, boite, &l, false)?;
-        let mut x = g.clone();
-        x.envois.retain(|e| !vieux(e));
-        x.envois.extend(refaits);
-        expirer(&mut x, echus);
         let x = self.garder(boite, &g, x)?;
         Ok(Lance::Ranger(Box::new(x), None, VecDeque::new()))
+    }
+
+    /// Le premier message en attente d'une époque passée et tous ceux qui le suivent, rechiffrés
+    /// depuis leur clair dans le même ordre ; Commits d'une époque passée retirés. L'autre lit une
+    /// époque de retard au plus, et son prochain Commit peut arriver avant nos messages : on
+    /// n'attend pas la deuxième. Sans clair (minuteur fini), un message part tel quel tant qu'il a
+    /// une chance d'être lu. `en_vol` : envoi que le serveur a peut-être déjà, laissé tel quel.
+    fn rajeunir(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        x: &mut Conv,
+        en_vol: Option<Id>,
+    ) -> Result<bool, Erreur> {
+        let epoque = self.conv(boite)?.epoque();
+        let clair = |e: &Envoi| e.clair.is_some() && !e.echu(cx.maintenant);
+        let vieux = |e: &Envoi| {
+            let retard = u64::from(e.minuteur != 0 && !clair(e));
+            e.epoque + retard < epoque && Some(e.id) != en_vol
+        };
+        let Some(debut) = x.envois.iter().position(vieux) else {
+            return Ok(false);
+        };
+        for e in x.envois.split_off(debut) {
+            if vieux(&e) || clair(&e) {
+                let (refait, echu) = self.rechiffrer(cx, boite, &[e], false)?;
+                x.envois.extend(refait);
+                expirer(x, echu);
+            } else {
+                x.envois.push(e);
+            }
+        }
+        Ok(true)
     }
 
     fn remettre(&mut self, boite: IdBoite) -> u64 {

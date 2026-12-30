@@ -169,7 +169,8 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   `Erreur::AutreCompte` (l'app efface tout et rouvre sans rien).
 - **Étapes du transport** répondues ici : `Retirer` (envoi sorti, rangé), `Recevoir` (trame lue, message remis par
   `Action::Message` et sa réponse `Remis` **avant** que le curseur soit rangé ; trame illisible : curseur seul),
-  `AJour` (messages de plus d'une époque de retard rechiffrés, échus gardés `Expire`, vieux Commits retirés),
+  `AJour` (messages d'une époque passée rechiffrés, dans l'ordre, de même quand un Commit de l'autre arrive
+  en direct ; sans clair, un message part tel quel jusqu'à une époque de retard, au-delà `Expire` ; vieux Commits retirés),
   `Refus`.
 - **Demandes de l'app** : `Rejoindre` (acceptation gardée avec le profil dû, abonnée, profil déposé, mise à jour),
   `Ecrire` (minuteurs 1, 3, 4, 5), `Fermer` ; `Conversations::remise(id, maintenant)`.
@@ -292,7 +293,7 @@ mentir le moteur ne sont pas repris (`refus_imprevu_du_moteur_n_avance_que_le_cu
 (`conversation_ajoutee_apres_fermer_liberee`, sans objet en Rust). En plus, part 3 : coffre raté à la demande et à
 l'acceptation, création de la boîte bornée, demande croisée, coffre changé ailleurs, abandon d'une demande
 remplacée. En plus :
-conflit, autre compte, récents de deux époques, message effacé par l'âge renvoyé après un Commit, une seule époque de retard, Commit abandonné retiré de la boîte
+conflit, autre compte, récents de deux époques, message effacé par l'âge renvoyé après un Commit, une époque de retard, Commit abandonné retiré de la boîte
 d'envoi, point illisible, retenus d'un retour perdu. Sans scénario : la mise à jour rejugée à l'exécution (après un
 retour, le Commit en attente la retient déjà ; ligne gardée comme sur le site).
 
@@ -707,7 +708,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 | `Lacher { essai }` | arrête ce micro et cette caméra |
 | `Signaler { n, ik, message }` | `conversations::Evenement::SignalerAppel` ; un seul en route par contact |
 | `Paire { ik, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
-| `Sonnerie(Option<Son>)` | son à jouer : `Entrant`, `Sortant` (retour d'appel), ou plus rien |
+| `Son(Option<Son>)` | son à jouer à la place du précédent : `Retour` et `Sonnerie` en boucle, `Occupe` et `Fin` une fois ; `None` : silence |
+| `Permis(bool)` | micro et caméra permis ou non ; non : l'app coupe tout, et lâche ce qui s'ouvrirait encore |
 | `Manque { ik, video }` | appel manqué : à l'app de le noter et de notifier |
 | `Change { ik }` | relire `Appels::de(ik, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
 | `Reveiller { a }` | un seul réveil, redemandé quand l'échéance change |
@@ -718,8 +720,25 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   qu'il lit « occupé » (`Issue::Occupe`), et nous avons `Manque`. L'appel lancé s'arrête dès qu'il est refusé,
   occupé ou sans réponse (30 s, `Issue::Absent`) ; la sonnerie reçue s'arrête 30 s après son premier message, même si l'appelant a
   disparu.
+- **Trames perdues** (30 décembre 2026) : présence et sonnerie sont redites toutes les 5 s tant que ça sonne. Un
+  appel déjà sonné ici ne ressonne pas et sa sonnerie n'est pas prolongée. Un appel fini pour nous (raccroché,
+  refusé, occupé, sonnerie finie) est oublié aussitôt ; à chaque présence que l'autre y dit encore, notre réponse est
+  redite. Un seul appel manqué. Réseau revenu, un appel ne reste ouvert d'un seul côté que jusqu'à la présence suivante
+  (15 s ; `banc_a_coupures`).
+- **Décroché pendant une coupure** (30 décembre 2026) : sans relais, ça ressonne aussitôt avec `Fin::Relais`, jusqu'à la
+  même heure (30 s après le premier signal) ; l'appelant parti entre-temps : appel manqué.
+- **Micro et caméra permis** (30 décembre 2026) : un seul état, `Appels::permis()` (`App::permis()`), dit par
+  `Action::Permis` à chaque changement. Vrai dans l'appel et pendant l'ouverture du micro pour y entrer ; faux partout
+  ailleurs. L'entrée est abandonnée après une minute (`ENTREE_MS`), ou dès que l'appelant raccroche.
+- **Sons** (décision du propriétaire, 30 décembre 2026) : `Fin` quand un appel décroché se termine, des deux côtés et
+  coupure comprise, et chez l'appelant resté sans réponse ; `Occupe` ; rien après un refus, ni pour qui raccroche avant
+  la réponse. Rien de plus ne part sur le réseau.
+- **Un appel remplace l'ancien** (30 décembre 2026) : tant que nous ne sommes pas avec lui (dehors, ou plus de
+  présence depuis 20 s), le dernier appel annoncé par l'autre est le bon ; un appel raccroché ici ne revient jamais.
 - **Appels croisés** : le plus petit identifiant l'emporte ; chacun ne change qu'une fois, et jamais une fois la
   connexion établie. Personne ne sonne.
+- **Sonner en boucle** (30 décembre 2026) : trois appels sans réponse en 5 min par contact, « occupé » compris ; les
+  suivants ne sonnent pas et ne laissent pas d'appel manqué. Décrocher ou l'appeler remet à zéro.
 - **Présence** : redite toutes les 15 s ; l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
   40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
 - **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
@@ -752,9 +771,11 @@ Limites, dites honnêtement :
   scénarios croisés forgent les identifiants.
 - Pas portés, parce que la conception de la messagerie n'en veut pas à deux : appel gratuit de 2 minutes,
   attente, pass, sièges d'un salon, annonces d'arrivée et de départ (`appel_fin.gratuit` est lu comme une fin).
-- Un appel décroché dont le micro est refusé compte comme manqué (comme sur le site).
+- Un appel décroché dont le micro est refusé, ou fini avant que l'autre ait répondu, compte comme manqué.
+- App de l'autre tuée en appel, puis relancée : s'il rappelle alors que l'ancienne connexion se croit encore
+  établie (quelques secondes), l'appel attend la règle des appels croisés.
 
-Tests : `tests/appels.rs`, 56 scénarios à plusieurs appareils (fausses conversations, faux relais, faux micro,
+Tests : `tests/appels.rs`, 90 scénarios à plusieurs appareils (fausses conversations, faux relais, faux micro,
 faux WebRTC, horloge simulée) : les 8 de `appels.test.ts` (les deux qui tiennent aux conversations, « contact
 retiré » et « page rechargée », sont déjà dans `tests/conversations.rs` : `appel_par_trame_volatile`,
 `appel_pas_maintenant`), ce qui vaut à deux dans `salon/appel.test.ts`, le contact malveillant (offre piégée,
@@ -845,6 +866,8 @@ vont des conversations aux discussions sans passer par l'app, qui ne voit que de
 - **Lignes système** (D42-163) : « photo enregistrée » (`Acte::Enregistree`, message `piece_telechargee`, D42-166) et
   « capture faite » (`Evenement::Capture`, message `capture`, D42-169 ; `q` = `filme` : écran filmé, D42-211), chez l'autre seulement, 7 jours. Son
   « Nettoyer pour nous deux » ne les efface pas. Ni non-lues, ni accusées.
+- **« Nettoyer pour nous deux » reçu** (30 décembre 2026) : mes messages qu'il n'avait pas vus ont pu lui arriver après
+  son geste ; je les retire aussi chez lui (les miens seulement).
 - **Coches « Vu » coupées** (D42-168) : `contacts::Evenement::MasquerVu`, rangé au coffre privé (`vu_masque`). La lecture
   part alors en `vu_discret` : le minuteur démarre chez l'autre sans que « Vu » se montre. L'écran lit
   `Discussions::vu_montre`, jamais `Ligne::vu`, ni un compte à rebours sur mon message (il dirait la lecture).
@@ -877,7 +900,8 @@ Limites :
 - « photo enregistrée » et « capture faite » sont dites par l'app de l'autre : une app modifiée peut se taire. Avant
   Android 14, aucune capture n'est signalée ;
 - `Etat::Confie` : après un renvoi au retour de l'autre, l'envoi change d'identifiant et `remise` de l'ancien peut dire
-  « déposé » trop tôt ;
+  « déposé » trop tôt ; supprimé après ce renvoi, il est retiré chez l'autre, mais son dépôt chiffré reste au serveur
+  jusqu'à sa lecture (7 jours au plus) ;
 - pas faits : minuteur par défaut de la discussion (pas de format), vue unique, « Envoyer plus tard », envoi et
   relève des fichiers, groupes.
 
@@ -919,6 +943,9 @@ cargo test -p shhdrop-messagerie --test profil                                  
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
 cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
+cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
+BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
+GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 3
 ```
 
 ## « C'est bien toi ? »
@@ -926,7 +953,7 @@ cargo test -p shhdrop-messagerie --test app                                     
 `src/preuve.rs` (DEC D42-197) : la personne telle que je l'ai reconnue (compte, clé de son téléphone, clé de son visage, P-256
 dans la puce), une demande à usage unique, et le jugement de la réponse : confirmée, autre téléphone, visage changé, sans
 preuve. `src/discussions.rs` porte la demande et la réponse (`DemanderPreuve`, `Prouver`) : une ligne du fil avec ses coches, une sans
-réponse à la fois, valable tant qu'elle existe ; un refus n'envoie rien ; vue, 30 s pour répondre, deux demandes de suite sans réponse font tomber la coche ; autre téléphone ou visage changé : la coche tombe. Les clés
+réponse à la fois, remplaçable après 5 min tant qu'elle n'est pas vue (30 décembre 2026 : effacée chez l'autre, elle bloquait 7 jours) ; un refus n'envoie rien ; vue, 30 s pour répondre, deux demandes de suite sans réponse font tomber la coche ; autre téléphone ou visage changé : la coche tombe. Les clés
 reconnues vivent avec le contact dans le coffre privé (`Contact::bouclier`), posées par `Reconnaitre` ; la machine y écrit elle-même la perte
 (`App::bouclier` la montre tout de suite). Le téléphone se prouve seul
 (DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message.

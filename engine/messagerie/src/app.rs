@@ -229,6 +229,11 @@ impl App {
         self.appels.as_ref()?.de(qui, t)
     }
 
+    /// Micro et caméra permis ([`Appels::permis`]).
+    pub fn permis(&self) -> bool {
+        self.appels.as_ref().is_some_and(Appels::permis)
+    }
+
     /// Contenu des discussions, une fois le compte ouvert.
     pub fn discussions(&self) -> Option<&Discussions> {
         self.discussions.get(&None)
@@ -269,9 +274,17 @@ impl App {
         use discussions::Evenement as D;
         let mut out = Vec::new();
         if self.ferme {
-            if let Evenement::Ouvrir { demande } = e {
-                let resultat = Err(Erreur::Ferme);
-                out.push(Action::Ouverte { demande, resultat });
+            match e {
+                Evenement::Ouvrir { demande } => {
+                    let resultat = Err(Erreur::Ferme);
+                    out.push(Action::Ouverte { demande, resultat });
+                }
+                // Micro ouvert pendant qu'on se déconnectait.
+                Evenement::Appels(appels::Evenement::Media {
+                    essai,
+                    camera: Some(_),
+                }) => out.push(Action::Appels(appels::Action::Lacher { essai })),
+                _ => {}
             }
             return out;
         }

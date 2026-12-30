@@ -40,7 +40,7 @@ use shhdrop_salon::{
     decoder, decoder_conv, encoder_conv, nouvel_id, ouvrir_code, preparer_texte, sceller_code,
 };
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Avant de refaire un rangement raté.
@@ -51,6 +51,8 @@ const ATTENTE_ENVOI: u64 = 60_000;
 const IDS_MAX: usize = 50;
 /// Minuteur d'une demande de preuve : 24 h après avoir été vue.
 const UN_JOUR: u8 = 4;
+/// « C'est bien toi ? » pas encore vue : on peut la remplacer par une autre après ce délai.
+const REDEMANDER_MS: u64 = 5 * 60_000;
 /// Envois en attente par discussion ; au-delà, un nouveau message est refusé.
 pub const SORTIE_MAX: usize = 500;
 
@@ -409,6 +411,19 @@ fn preuve_ouverte(l: &Ligne, maintenant: u64) -> bool {
     attend && (l.vu).is_none_or(|vu| maintenant < vu.saturating_add(DELAI_PREUVE_MS))
 }
 
+/// Retrait d'un message dans l'état `etat` : son dépôt est vidé du serveur s'il y est encore.
+fn retirer_chez_lui(donnees: Secret, etat: Etat) -> Quoi {
+    Quoi::Ecrire {
+        donnees,
+        minuteur: SEPT_JOURS,
+        message: false,
+        retire: match etat {
+            Etat::Confie(envoi) => Some(envoi),
+            _ => None,
+        },
+    }
+}
+
 fn neuf() -> Result<Id, Refus> {
     nouvel_id().map_err(Refus::Moteur)
 }
@@ -591,13 +606,7 @@ impl Discussion {
                     self.fil.sortir(Some(id), Quoi::Oublier { ids, par });
                     self.fil.sortir(Some(id), ecrire(modif, minuteur));
                 } else {
-                    let message = |q: &&mut Quoi| matches!(q, Quoi::Ecrire { message: true, .. });
-                    let l = self.fil.sortie.iter_mut().filter(|s| s.cible == Some(id));
-                    if let Some(Quoi::Ecrire { donnees, .. }) = l.map(|s| &mut s.quoi).find(message)
-                    {
-                        *donnees = remplace;
-                    }
-                    self.fil.tete_touchee = true;
+                    self.fil.remplacer(&id, remplace);
                 }
                 if let Some(l) = self.fil.changer(&id) {
                     l.corps = Corps::Texte { x, cite };
@@ -605,20 +614,11 @@ impl Discussion {
                 }
             }
             Acte::Supprimer { pour_deux } => {
-                let retire = match self.ligne(&id)?.etat {
-                    Etat::Confie(envoi) => Some(envoi),
-                    _ => None,
-                };
+                let etat = self.ligne(&id)?.etat;
                 let message = Message::Retrait { cible: id };
                 let donnees = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
                 if self.retirer(&id) && pour_deux {
-                    let quoi = Quoi::Ecrire {
-                        donnees,
-                        minuteur: SEPT_JOURS,
-                        message: false,
-                        retire,
-                    };
-                    self.fil.sortir(None, quoi);
+                    self.fil.sortir(None, retirer_chez_lui(donnees, etat));
                 }
             }
             Acte::Epingler(pose) => {
@@ -820,6 +820,27 @@ impl Discussion {
         });
         if !ids.is_empty() {
             self.fil.sortir(None, Quoi::Oublier { ids, par: None });
+        }
+    }
+
+    /// L'autre a nettoyé pour nous deux. Mes messages qu'il n'a pas vus ont pu lui arriver après :
+    /// retirés chez lui aussi.
+    fn nettoyer_pour_lui(&mut self, cx: &Cx) {
+        let non_vus = |l: &&Ligne| l.moi && l.vu.is_none();
+        let l = self.fil.lignes.values().filter(non_vus);
+        let l: Vec<_> = l.map(|l| (l.id, l.etat)).collect();
+        self.nettoyer(true);
+        for (cible, etat) in l {
+            if self.fil.ligne(&cible).is_some() {
+                continue;
+            }
+            // Seul l'aléa du système peut manquer.
+            let retrait = neuf().and_then(|id| {
+                enveloppe(id, cx.maintenant, Message::Retrait { cible }).map_err(Refus::Moteur)
+            });
+            if let Ok(donnees) = retrait {
+                self.fil.sortir(None, retirer_chez_lui(donnees, etat));
+            }
         }
     }
 
@@ -1096,25 +1117,37 @@ impl Discussion {
                 }
             }
             MessageConv::Epingle { cible, pose } => {
-                if pose && self.ordinaire(&cible).is_ok() {
-                    self.fil.epingle_autre = Some((cible, cx.maintenant.saturating_add(JOUR)));
-                } else if !pose {
+                if pose {
+                    // Message déjà effacé ici : l'autre n'épingle plus l'ancien pour autant.
+                    let fin = cx.maintenant.saturating_add(JOUR);
+                    let la = self.ordinaire(&cible).is_ok();
+                    self.fil.epingle_autre = la.then_some((cible, fin));
+                } else {
                     self.fil.epingle_autre.take_if(|(i, _)| *i == cible);
                 }
                 self.fil.tete_touchee = true;
             }
-            MessageConv::Nettoyage => self.nettoyer(true),
+            MessageConv::Nettoyage => self.nettoyer_pour_lui(cx),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
             // Traités par les conversations et par `recevoir`.
             MessageConv::Fin | MessageConv::Telephone { .. } | MessageConv::Entree { .. } => {}
             MessageConv::PreuveDemande { nonce } => {
-                if !(self.fil.lignes.values()).any(|l| preuve_ouverte(l, cx.maintenant)) {
-                    let corps = Corps::PreuveRecue {
-                        nonce,
-                        repondue: false,
-                    };
-                    self.arrivee(cx, e.id, e.heure_ms, corps, UN_JOUR);
+                let connue = self.fil.par_id.contains_key(&e.id) || self.fil.passes.contains(&e.id);
+                if connue {
+                    return;
                 }
+                // Une seule demande à la fois : la nouvelle remplace celle qui attend, que l'autre
+                // a retirée de son côté.
+                let l = self.fil.lignes.values();
+                let l = l.filter(|l| preuve_ouverte(l, cx.maintenant));
+                for id in l.map(|l| l.id).collect::<Vec<_>>() {
+                    self.fil.retirer(&id);
+                }
+                let corps = Corps::PreuveRecue {
+                    nonce,
+                    repondue: false,
+                };
+                self.arrivee(cx, e.id, e.heure_ms, corps, UN_JOUR);
             }
             MessageConv::PreuveReponse {
                 cible,
@@ -1180,7 +1213,11 @@ impl Discussion {
     }
 
     fn demander_preuve(&mut self, cx: &Cx, moi: Ik, r: Reconnue) -> Result<Id, Refus> {
-        if self.fil.lignes.values().any(preuve_attendue) {
+        let mut attendues = self.fil.lignes.values().filter(|l| preuve_attendue(l));
+        let ancienne = attendues.next().map(|l| (l.id, l.vu.is_some(), l.depuis));
+        if ancienne.is_some_and(|(_, vue, depuis)| {
+            vue || cx.maintenant < depuis.saturating_add(REDEMANDER_MS)
+        }) {
             return Err(Refus::Interdit);
         }
         if self.fil.sortie.len() >= SORTIE_MAX {
@@ -1195,6 +1232,9 @@ impl Discussion {
             limite: None,
             verdict: None,
         };
+        if let Some((ancienne, ..)) = ancienne {
+            self.retirer(&ancienne);
+        }
         self.envoyer(cx, id, corps, donnees, UN_JOUR);
         Ok(id)
     }
@@ -1709,6 +1749,9 @@ impl Discussions {
                 out.push(Action::Effacer { ecriture, ik });
             }
         }
+        // Une écriture à la fois par discussion : un envoi part quand tout ce qui le précède est
+        // rangé, jamais sur la foi d'une écriture plus récente alors que l'autre a raté.
+        let occupees: BTreeSet<Ik> = self.ecritures.values().map(|e| e.ik).collect();
         for (ik, d) in &mut self.discussions {
             d.echoir(cx);
             if d.fil.suspect && !d.suspect_dit {
@@ -1717,34 +1760,37 @@ impl Discussions {
             }
             let f = &mut d.fil;
             let a_ranger = f.tete_touchee || !f.touchees.is_empty();
-            if !a_ranger {
-                for a in std::mem::take(&mut d.apres) {
-                    Self::finir(Some(d), *ik, a, out);
+            if !occupees.contains(ik) {
+                if !a_ranger {
+                    for a in std::mem::take(&mut d.apres) {
+                        Self::finir(Some(d), *ik, a, out);
+                    }
+                } else if d.refaire.is_none_or(|a| a <= cx.t) && !self.effacements.contains_key(ik)
+                {
+                    d.refaire = None;
+                    self.numero += 1;
+                    let lignes: Vec<u64> = std::mem::take(&mut f.touchees).into_iter().collect();
+                    let tete = std::mem::take(&mut f.tete_touchee);
+                    let mut l: Vec<_> = lignes
+                        .iter()
+                        .map(|n| (Some(*n), f.ranger_ligne(*n, &self.compte)))
+                        .collect();
+                    if tete {
+                        l.push((None, f.ranger_tete(&self.compte)));
+                    }
+                    out.push(Action::Ranger {
+                        ecriture: self.numero,
+                        ik: *ik,
+                        lignes: l,
+                    });
+                    let e = Ecriture {
+                        ik: *ik,
+                        lignes,
+                        tete: tete.then_some(f.numero),
+                        apres: std::mem::take(&mut d.apres),
+                    };
+                    self.ecritures.insert(self.numero, e);
                 }
-            } else if d.refaire.is_none_or(|a| a <= cx.t) && !self.effacements.contains_key(ik) {
-                d.refaire = None;
-                self.numero += 1;
-                let lignes: Vec<u64> = std::mem::take(&mut f.touchees).into_iter().collect();
-                let tete = std::mem::take(&mut f.tete_touchee);
-                let mut l: Vec<_> = lignes
-                    .iter()
-                    .map(|n| (Some(*n), f.ranger_ligne(*n, &self.compte)))
-                    .collect();
-                if tete {
-                    l.push((None, f.ranger_tete(&self.compte)));
-                }
-                out.push(Action::Ranger {
-                    ecriture: self.numero,
-                    ik: *ik,
-                    lignes: l,
-                });
-                let e = Ecriture {
-                    ik: *ik,
-                    lignes,
-                    tete: tete.then_some(f.numero),
-                    apres: std::mem::take(&mut d.apres),
-                };
-                self.ecritures.insert(self.numero, e);
             }
             let f = &mut d.fil;
             if d.en_cours.is_some() || d.attente > cx.t {

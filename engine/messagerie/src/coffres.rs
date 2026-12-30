@@ -41,8 +41,8 @@ pub const PHOTO_MAX: usize = 65536;
 pub const PHOTO_AJOUTEE_MAX: usize = 32768;
 /// Plus grand numéro de version : le plus grand entier que le site lit sans perte.
 pub const VERSION_MAX: u64 = (1 << 53) - 1;
-/// Délais du verrou d'ouverture, en millisecondes.
-pub const DELAIS_VERROU: [u32; 5] = [0, 60_000, 300_000, 900_000, 3_600_000];
+/// Délais du verrou d'ouverture, en millisecondes ; 6 h : apps seulement.
+pub const DELAIS_VERROU: [u32; 6] = [0, 60_000, 300_000, 900_000, 3_600_000, 21_600_000];
 
 const ENTETE: usize = 17;
 const NONCE: usize = 12;

@@ -24,6 +24,12 @@
 //!   post-quantique) : l'app en chiffre chaque trame du son et de l'image ([`Paire::Ouvrir`],
 //!   [`Paire::Distante`]). Une description sans clé est refusée.
 //! - Son à débit constant : la taille des paquets ne dit rien de la parole.
+//! - Une trame volatile se perd si la connexion coupe, ou si deux Commits passent pendant son
+//!   trajet : présence et sonnerie sont redites toutes les 5 s tant que ça sonne ; un appel déjà
+//!   sonné ici ne ressonne pas. Un appel fini pour nous (raccroché, refusé, occupé, sonnerie
+//!   finie) est oublié aussitôt ; si l'autre s'y dit encore présent, notre réponse est redite.
+//! - Micro et caméra : permis seulement entre `Action::Permis(true)` et `Action::Permis(false)`
+//!   ([`Appels::permis`]).
 //! - Rien n'est gardé : ni ici, ni par le serveur. Un contact hors ligne ne sonne pas.
 use crate::coffres::IdIdentite;
 use crate::conversations::Cx;
@@ -39,8 +45,14 @@ pub type Cle = Zeroizing<[u8; 32]>;
 
 /// Une sonnerie dure au plus ce temps, des deux côtés.
 pub const SONNERIE_MS: u64 = 30_000;
+/// Sonneries d'un contact sans réponse de notre part, au plus, en `SONNERIES_MS` : au-delà, ses
+/// appels ne sonnent plus.
+const SONNERIES: usize = 3;
+const SONNERIES_MS: u64 = 5 * 60_000;
 /// Seul dans l'appel (l'autre a disparu sans prévenir) : raccroché au bout de ce temps.
 pub const SEUL_MS: u64 = 60_000;
+/// Relais puis micro attendus au plus ce temps ; au-delà, l'appel est abandonné.
+pub const ENTREE_MS: u64 = 60_000;
 /// Présence redite à cet intervalle.
 pub const PRESENCE_MS: u64 = 15_000;
 /// Sans présence depuis ce temps, l'autre est montré « connexion perdue », puis retiré.
@@ -86,9 +98,9 @@ pub enum Issue {
 /// Pourquoi l'appel s'est arrêté de lui-même.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fin {
-    /// Micro refusé ou absent.
+    /// Micro refusé, absent, ou pas ouvert en une minute.
     Micro,
-    /// Pas d'identifiants du relais (hors ligne, relais fermé).
+    /// Pas d'identifiants du relais (hors ligne, relais fermé). Au décroché, ça ressonne.
     Relais,
     /// 4 heures : rappeler.
     Duree,
@@ -115,10 +127,23 @@ pub enum Lien {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Son {
-    /// On nous appelle.
-    Entrant,
-    /// Retour d'appel : ça sonne chez l'autre.
-    Sortant,
+    /// Retour d'appel, en boucle : ça sonne chez l'autre.
+    Retour,
+    /// On nous appelle, en boucle.
+    Sonnerie,
+    /// L'autre est occupé, une fois.
+    Occupe,
+    /// Appel décroché terminé (d'un côté ou de l'autre, coupure comprise), ou resté sans réponse,
+    /// une fois.
+    Fin,
+}
+
+/// Notre dernier mot sur un appel fini pour nous.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reponse {
+    Fin,
+    Refus,
+    Occupe,
 }
 
 /// L'autre, dans l'appel.
@@ -302,8 +327,11 @@ pub enum Action {
     },
     /// Pour la connexion `paire` avec `qui` ; à faire dans l'ordre, chacune finie avant la suivante.
     Paire { qui: Qui, paire: u64, quoi: Paire },
-    /// Son à jouer en boucle, ou silence.
-    Sonnerie(Option<Son>),
+    /// Son à jouer à la place du précédent, un seul à la fois ; aucun : silence.
+    Son(Option<Son>),
+    /// Micro et caméra permis ou non. Non : l'app coupe tout micro et toute caméra, et lâche ceux
+    /// qui s'ouvriraient encore.
+    Permis(bool),
     /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre.
     Manque { qui: Qui, video: bool },
     /// L'état affiché de l'appel avec `qui` a changé ([`Appels::de`]).
@@ -556,11 +584,13 @@ enum Etape {
 struct Entree {
     essai: u64,
     video: bool,
-    /// Faire sonner l'autre une fois dans l'appel.
+    /// Appel lancé par nous : l'autre sonne une fois l'appel ouvert, sauf s'il y est déjà.
     sonner: bool,
-    /// L'autre était déjà dans l'appel.
-    en_cours: bool,
     etape: Etape,
+    /// Sonnerie décrochée : reprise, avec la même fin, si le relais manque.
+    sonnerie: Option<(bool, u64)>,
+    /// Abandonnée à cette heure.
+    fin: u64,
 }
 
 struct Connexion {
@@ -605,6 +635,8 @@ struct Appel {
     media: Option<u64>,
     autre: Option<Present>,
     paire: Option<Connexion>,
+    /// L'autre a répondu depuis notre entrée : fini, l'appel n'est pas manqué.
+    ensemble: bool,
     /// Offre et réponse en cours de réception : nombre de morceaux, morceaux reçus.
     morceaux: [Option<(u8, Vec<String>)>; 2],
     /// Candidats arrivés avant l'offre.
@@ -621,6 +653,12 @@ struct Appel {
     sonnerie: Option<(bool, u64)>,
     /// Dernier appel qui a sonné ici : il ne ressonne pas.
     sonnee: Option<IdMessage>,
+    /// Heures des dernières sonneries, tant que nous n'avons ni répondu ni rappelé.
+    sonneries: Vec<u64>,
+    /// Dernier appel fini pour nous : ce que l'autre en dit encore est ignoré.
+    fini: Option<(IdMessage, Reponse)>,
+    /// Son à jouer une fois.
+    bref: Option<Son>,
     /// Ça sonne chez l'autre, jusqu'à cette heure.
     appele: Option<u64>,
     fin_seul: Option<u64>,
@@ -650,6 +688,7 @@ impl Appel {
             media: None,
             autre: None,
             paire: None,
+            ensemble: false,
             morceaux: [None, None],
             tot: Vec::new(),
             relais: None,
@@ -662,6 +701,9 @@ impl Appel {
             debut: None,
             sonnerie: None,
             sonnee: None,
+            sonneries: Vec::new(),
+            fini: None,
+            bref: None,
             appele: None,
             fin_seul: None,
             proche_a: None,
@@ -697,6 +739,7 @@ impl Appel {
     fn echeance(&self) -> Option<u64> {
         let l = [
             self.sonnerie.map(|s| s.1),
+            self.entree.as_ref().map(|e| e.fin),
             self.appele,
             self.fin_seul,
             self.proche_a,
@@ -722,6 +765,15 @@ impl Appel {
     fn mettre(&mut self, s: &mut Sortie, m: Message) {
         self.file.push_back((m, s.t));
         self.pousser(s);
+    }
+
+    /// Message à redire : un seul de sa sorte en file, le plus récent.
+    fn redire(&mut self, s: &mut Sortie, m: Message) {
+        let sorte = std::mem::discriminant(&m);
+        let pareil = |m: &Message| std::mem::discriminant(m) == sorte;
+        self.perimer(pareil);
+        self.file.retain(|f| !pareil(&f.0));
+        self.mettre(s, m);
     }
 
     fn pousser(&mut self, s: &mut Sortie) {
@@ -961,12 +1013,49 @@ impl Appel {
         }
     }
 
-    /// Plus personne et nous dehors : l'appel n'existe plus.
+    /// Plus personne et nous dehors : l'appel n'existe plus, ni l'entrée qui le rejoignait.
     fn fin_si_vide(&mut self) {
         if self.autre.is_none() && !self.dans {
             self.id = None;
             self.bascule = false;
+            self.change |= self.entree.take_if(|e| !e.sonner).is_some();
         }
+    }
+
+    /// Fini pour nous sans y être entrés : oublié aussitôt.
+    fn finir(&mut self, reponse: Reponse) {
+        self.arreter_sonnerie();
+        self.fini = self.id.map(|id| (id, reponse)).or(self.fini);
+        self.change |= self.autre.take().is_some();
+        self.fin_si_vide();
+    }
+
+    fn repondre(&mut self, s: &mut Sortie, appel: IdMessage, reponse: Reponse) {
+        let gratuit = false;
+        let m = match reponse {
+            Reponse::Fin => Message::AppelFin { appel, gratuit },
+            r => Message::AppelRefus {
+                appel,
+                attente: r == Reponse::Occupe,
+            },
+        };
+        self.redire(s, m);
+    }
+
+    /// Message d'un appel fini pour nous ; l'autre s'y dit présent : il n'a pas reçu notre réponse.
+    fn deja_fini(&mut self, s: &mut Sortie, m: &Message) -> bool {
+        let (appel, present) = match m {
+            Message::AppelPresent { appel, .. } => (appel, true),
+            Message::AppelSonne { appel, .. } => (appel, false),
+            _ => return false,
+        };
+        let Some((_, reponse)) = self.fini.filter(|f| f.0 == *appel) else {
+            return false;
+        };
+        if present {
+            self.repondre(s, *appel, reponse);
+        }
+        true
     }
 
     /// Lance l'appel ou rejoint celui de l'autre : relais d'abord, micro ensuite.
@@ -974,8 +1063,10 @@ impl Appel {
         if self.occupe() {
             return;
         }
-        self.erreur = None;
+        (self.erreur, self.issue) = (None, None);
+        let sonnerie = self.sonnerie;
         self.arreter_sonnerie();
+        self.sonneries.clear();
         self.micro = true;
         self.masquer = masquer;
         let essai = s.numero();
@@ -983,8 +1074,9 @@ impl Appel {
             essai,
             video,
             sonner,
-            en_cours: self.autre.is_some(),
             etape: Etape::Relais,
+            sonnerie,
+            fin: s.t + ENTREE_MS,
         });
         let qui = self.qui;
         s.out.push(Action::Relais { essai, qui });
@@ -1001,11 +1093,18 @@ impl Appel {
                 e.etape = Etape::Media(r);
                 s.out.push(Action::Media { essai, qui, video });
             }
-            None => {
-                self.entree = None;
-                self.erreur = Some(Fin::Relais);
-                self.change = true;
-            }
+            None => self.sans_relais(s),
+        }
+    }
+
+    /// Entrée sans relais : l'appel décroché sonne encore, jusqu'à la même heure.
+    fn sans_relais(&mut self, s: &mut Sortie) {
+        let sonnerie = self.entree.take().and_then(|e| e.sonnerie);
+        self.erreur = Some(Fin::Relais);
+        self.change = true;
+        self.sonnerie = sonnerie.filter(|x| x.1 > s.t && self.autre.is_some());
+        if sonnerie.is_some() && self.sonnerie.is_none() {
+            self.finir(Reponse::Fin);
         }
     }
 
@@ -1018,10 +1117,7 @@ impl Appel {
             self.erreur = Some(Fin::Micro);
             return;
         };
-        // Pendant ces attentes, l'appel rejoint a pu finir.
-        let fini = e.en_cours && self.autre.is_none();
-        let id = self.id.map_or_else(nouvel_id, Ok);
-        let (false, Ok(id)) = (fini, id) else {
+        let Ok(id) = self.id.map_or_else(nouvel_id, Ok) else {
             s.out.push(Action::Lacher { essai: e.essai });
             return;
         };
@@ -1035,6 +1131,7 @@ impl Appel {
         self.media = Some(e.essai);
         self.camera = camera && e.video;
         self.dans = true;
+        self.ensemble = false;
         self.debut = self.autre.as_ref().map(|_| s.t);
         self.id = Some(id);
         self.annoncer(s, true);
@@ -1043,34 +1140,51 @@ impl Appel {
         }
         self.veiller(s.t);
         self.maj_seul(s.t);
-        if e.sonner && self.autre.is_none() {
+        // Même si l'autre semble là : son app a pu mourir. Présent, il ignore la sonnerie.
+        if e.sonner {
             self.appele = Some(s.t + SONNERIE_MS);
-            self.mettre(
-                s,
-                Message::AppelSonne {
-                    appel: id,
-                    video: camera,
-                    pour: vec![1 - self.moi],
-                },
-            );
+            self.sonner(s);
+        }
+    }
+
+    fn sonner(&mut self, s: &mut Sortie) {
+        if let Some(appel) = self.id.filter(|_| self.appele.is_some()) {
+            let (video, pour) = (self.camera, vec![1 - self.moi]);
+            self.redire(s, Message::AppelSonne { appel, video, pour });
         }
     }
 
     fn refuser(&mut self, s: &mut Sortie) {
-        if self.sonnerie.take().is_none() {
+        if self.sonnerie.is_none() {
             return;
         }
-        self.change = true;
         if let Some(appel) = self.id {
-            let attente = false;
-            self.mettre(s, Message::AppelRefus { appel, attente });
+            self.repondre(s, appel, Reponse::Refus);
         }
+        self.finir(Reponse::Refus);
+    }
+
+    /// Nouvel appel de l'autre ; faux : le contact a déjà trop sonné.
+    fn compter(&mut self, t: u64, appel: IdMessage) -> bool {
+        self.sonneries.retain(|x| t - x < SONNERIES_MS);
+        if self.sonneries.len() >= SONNERIES {
+            return false;
+        }
+        self.sonneries.push(t);
+        self.sonnee = Some(appel);
+        true
     }
 
     /// Raccroche : l'autre le lit ; une entrée en cours est annulée.
     fn quitter(&mut self, s: &mut Sortie) {
         // Micro peut-être déjà demandé : sa réponse le fera arrêter.
-        self.change |= self.entree.take().is_some();
+        if let Some(e) = self.entree.take() {
+            self.change = true;
+            if let Some(appel) = self.id.filter(|_| e.sonnerie.is_some()) {
+                self.repondre(s, appel, Reponse::Refus);
+                self.finir(Reponse::Refus);
+            }
+        }
         if !self.dans {
             return;
         }
@@ -1079,11 +1193,17 @@ impl Appel {
         self.debut = None;
         self.perimer(|_| true);
         self.file.clear();
+        self.bref = match self.issue {
+            Some(Issue::Occupe) => Some(Son::Occupe),
+            _ => self.appele.is_none().then_some(Son::Fin),
+        };
         if let Some(appel) = self.id {
-            let gratuit = false;
-            self.mettre(s, Message::AppelFin { appel, gratuit });
+            self.fini = Some((appel, Reponse::Fin));
+            self.repondre(s, appel, Reponse::Fin);
         }
         self.dans = false;
+        self.autre = None;
+        self.fin_si_vide();
         self.maj_seul(s.t);
         self.appele = None;
         self.fermer_paire(s);
@@ -1093,21 +1213,23 @@ impl Appel {
         self.relais = None;
         self.micro = true;
         self.camera = false;
-        if self.autre.is_none() {
-            self.id = None;
-            self.bascule = false;
-        }
         self.change = true;
     }
 
     fn sans_reponse(&mut self, s: &mut Sortie, issue: Issue) {
         self.issue = Some(issue);
+        if issue == Issue::Absent {
+            self.appele = None;
+        }
         self.quitter(s);
     }
 
     // ---------------------------------------------------------- messages de l'autre
 
     fn recu(&mut self, s: &mut Sortie, m: Message) {
+        if self.deja_fini(s, &m) {
+            return;
+        }
         match m {
             Message::AppelPresent {
                 appel,
@@ -1116,25 +1238,33 @@ impl Appel {
                 masque,
             } => self.present(s, appel, video, muet, masque),
             Message::AppelSonne { appel, video, pour } => {
-                if !pour.contains(&self.moi) || self.occupe() {
+                if self.id == Some(appel) {
+                    // Il ne nous sait pas encore dans l'appel.
+                    self.annoncer(s, false);
+                }
+                let connu = self.sonnee == Some(appel);
+                if !pour.contains(&self.moi) || connu || self.occupe() {
                     return;
                 }
-                if self.sonnee == Some(appel) || *self.id.get_or_insert(appel) != appel {
+                // Un autre appel pendant que ça sonne ne change ni la sonnerie ni sa fin.
+                if self.sonnerie.is_some() {
+                    self.sonnee = Some(appel);
+                } else if self.compter(s.t, appel) {
+                    self.sonnerie = Some((video, s.t + SONNERIE_MS));
+                    self.ensemble = false;
+                } else {
                     return;
                 }
-                self.sonnee = Some(appel);
-                self.sonnerie = Some((video, s.t + SONNERIE_MS));
+                self.adopter(s, appel);
                 self.veiller(s.t);
                 self.change = true;
             }
             Message::AppelFin { appel, .. } if self.id == Some(appel) => {
-                self.arreter_sonnerie();
-                if self.autre.take().is_some() {
-                    self.fin_si_vide();
-                    self.change = true;
-                }
-                // À deux, l'autre a raccroché : rien à attendre.
-                if self.debut.is_some() {
+                self.finir(Reponse::Fin);
+                if self.appele.is_some() {
+                    // Décroché puis raccroché aussitôt, sa présence perdue.
+                    self.sans_reponse(s, Issue::Refus);
+                } else if self.dans {
                     self.quitter(s);
                 }
             }
@@ -1161,20 +1291,32 @@ impl Appel {
         }
     }
 
-    fn present(&mut self, s: &mut Sortie, appel: IdMessage, video: bool, muet: bool, masque: bool) {
+    /// Prend l'appel `appel` de l'autre à la place du nôtre ; faux : le nôtre reste.
+    /// Tant que nous ne sommes pas avec lui, son dernier appel est le bon. Deux appels lancés en
+    /// même temps : le plus petit identifiant l'emporte, une seule fois, et jamais une fois la
+    /// connexion établie.
+    fn adopter(&mut self, s: &mut Sortie, appel: IdMessage) -> bool {
         let connu = *self.id.get_or_insert(appel);
-        if connu != appel {
-            // Deux appels lancés en même temps : le plus petit identifiant l'emporte, une seule
-            // fois, et jamais une fois la connexion établie.
-            let lie = self.paire.as_ref().is_some_and(|p| p.lien == Lien::Lie);
-            if appel > connu || self.bascule || lie {
-                return;
-            }
-            self.bascule = true;
-            self.fermer_paire(s);
-            self.autre = None;
-            self.id = Some(appel);
-            self.annoncer(s, true);
+        if connu == appel {
+            return true;
+        }
+        let la = |a: &Present| s.t - a.vu <= PRESENCE_DOUTE_MS;
+        let avec = self.dans && (self.appele.is_some() || self.autre.as_ref().is_some_and(la));
+        let lie = self.paire.as_ref().is_some_and(|p| p.lien == Lien::Lie);
+        if avec && (appel > connu || self.bascule || lie) {
+            return false;
+        }
+        self.bascule = avec;
+        self.fermer_paire(s);
+        self.autre = None;
+        self.id = Some(appel);
+        self.annoncer(s, true);
+        true
+    }
+
+    fn present(&mut self, s: &mut Sortie, appel: IdMessage, video: bool, muet: bool, masque: bool) {
+        if !self.adopter(s, appel) {
+            return;
         }
         let avant = self.autre.take();
         let nouveau = avant.is_none();
@@ -1187,6 +1329,7 @@ impl Appel {
         });
         self.appele = None;
         if self.dans {
+            self.ensemble = true;
             self.debut.get_or_insert(s.t);
             // Un nouveau venu ne sait pas encore que nous sommes là.
             if nouveau {
@@ -1207,6 +1350,8 @@ impl Appel {
     }
 
     fn signal(&mut self, s: &mut Sortie, sorte: SorteSignal, i: u8, n: u8, x: String) {
+        self.appele = None;
+        self.ensemble = true;
         let rang = match sorte {
             SorteSignal::Glace => {
                 let Some(c) = lire_glace(&x, self.direct()) else {
@@ -1283,7 +1428,12 @@ impl Appel {
         let t = s.t;
         let echu = |a: &mut Option<u64>| a.take_if(|a| *a <= t).is_some();
         if self.sonnerie.is_some_and(|x| x.1 <= t) {
-            self.arreter_sonnerie();
+            self.finir(Reponse::Fin);
+        }
+        if self.entree.as_ref().is_some_and(|e| e.fin <= t) {
+            self.entree = None;
+            self.erreur = Some(Fin::Micro);
+            self.change = true;
         }
         if echu(&mut self.appele) {
             self.sans_reponse(s, Issue::Absent);
@@ -1311,7 +1461,8 @@ impl Appel {
         }
     }
 
-    /// Toutes les 5 s tant qu'un appel est connu : présence redite, autre muet retiré.
+    /// Toutes les 5 s tant qu'un appel est connu : présence redite (avec la sonnerie si ça sonne
+    /// chez l'autre), autre muet retiré.
     fn tour(&mut self, s: &mut Sortie) {
         let silence = self.autre.as_ref().map(|a| s.t - a.vu);
         if silence.is_some_and(|d| d > PRESENCE_PERDUE_MS) {
@@ -1321,11 +1472,19 @@ impl Appel {
         }
         // Connexion perdue à l'écran dès le doute.
         self.change |= silence.is_some_and(|d| d > PRESENCE_DOUTE_MS);
-        if s.t - self.presence >= PRESENCE_MS {
+        if self.appele.is_some() || s.t - self.presence >= PRESENCE_MS {
             self.annoncer(s, true);
         }
-        self.fin_si_vide();
+        self.sonner(s);
+        if self.entree.is_none() && self.sonnerie.is_none() {
+            self.fin_si_vide();
+        }
         self.veiller(s.t);
+    }
+
+    fn permis(&self) -> bool {
+        let ouvre = |e: &Entree| matches!(e.etape, Etape::Media(_));
+        self.dans || self.entree.as_ref().is_some_and(ouvre)
     }
 
     fn vue(&self, t: u64) -> Vue {
@@ -1368,7 +1527,9 @@ pub struct Appels {
     appels: BTreeMap<Qui, Appel>,
     /// Contact dont l'appel sonne ici, tant que nous n'avons ni décroché ni refusé.
     sonne: Option<(Qui, bool)>,
+    /// Son en boucle.
     son: Option<Son>,
+    permis: bool,
     reveil: Option<u64>,
     numero: u64,
     ferme: bool,
@@ -1382,6 +1543,7 @@ impl Appels {
             appels: BTreeMap::new(),
             sonne: None,
             son: None,
+            permis: false,
             reveil: None,
             numero: 0,
             ferme: false,
@@ -1398,14 +1560,21 @@ impl Appels {
         self.nous.remove(&Some(id));
     }
 
-    /// Contacts avec qui un appel est connu.
+    /// Contacts dont un appel est connu, ou l'a été.
     pub fn avec(&self) -> impl Iterator<Item = &Qui> {
         self.appels.keys()
     }
 
     /// Appel avec `qui` à l'heure `t` (horloge monotone), s'il y en a eu un.
     pub fn de(&self, qui: &Qui, t: u64) -> Option<Vue> {
-        self.appels.get(qui).map(|a| a.vue(t))
+        let a = self.appels.get(qui).filter(|a| !a.inerte())?;
+        Some(a.vue(t))
+    }
+
+    /// Micro et caméra permis : dans un appel, ou pendant l'ouverture du micro pour y entrer.
+    /// Faux dans tous les autres états.
+    pub fn permis(&self) -> bool {
+        self.appels.values().any(Appel::permis)
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -1429,6 +1598,8 @@ impl Appels {
             numero: &mut self.numero,
             out: &mut out,
         };
+        // Son d'un appel oublié pendant qu'il durait.
+        let mut bref = None;
         // Un autre appel que celui de `qui` est en cours ou sonne.
         let pris = |qui: &Qui| {
             self.sonne.is_some_and(|x| x.0 != *qui)
@@ -1460,7 +1631,6 @@ impl Appels {
                         .appels
                         .entry(qui)
                         .or_insert_with(|| Appel::nouveau(nous, qui, t));
-                    a.issue = None;
                     a.rejoindre(&mut s, video, true, qui.masque(direct));
                 }
             }
@@ -1479,6 +1649,7 @@ impl Appels {
             }
             Evenement::Raccrocher { qui } => {
                 if let Some(a) = self.appels.get_mut(&qui) {
+                    self.sonne.take_if(|x| x.0 == qui && a.occupe());
                     a.quitter(&mut s);
                 }
             }
@@ -1510,10 +1681,15 @@ impl Appels {
                     .or_insert_with(|| Appel::nouveau(nous, qui, t));
                 match *message {
                     m if !pris => a.recu(&mut s, m),
+                    m if a.deja_fini(&mut s, &m) => {}
                     // Occupé : l'autre le lit, et nous avons un appel manqué.
-                    Message::AppelSonne { appel, video, pour } if pour.contains(&a.moi) => {
-                        let attente = true;
-                        a.mettre(&mut s, Message::AppelRefus { appel, attente });
+                    Message::AppelSonne { appel, video, pour }
+                        if pour.contains(&a.moi)
+                            && a.sonnee != Some(appel)
+                            && a.compter(t, appel) =>
+                    {
+                        a.fini = Some((appel, Reponse::Occupe));
+                        a.repondre(&mut s, appel, Reponse::Occupe);
                         s.out.push(Action::Manque { qui, video });
                     }
                     _ => {}
@@ -1578,8 +1754,10 @@ impl Appels {
             Evenement::Oublier { qui } => {
                 self.sonne.take_if(|x| x.0 == qui);
                 if let Some(mut a) = self.appels.remove(&qui) {
+                    let montre = !a.inerte();
                     a.quitter(&mut s);
-                    s.out.push(Action::Change { qui });
+                    bref = a.bref;
+                    s.out.extend(montre.then_some(Action::Change { qui }));
                 }
             }
             Evenement::Heure => {
@@ -1596,12 +1774,12 @@ impl Appels {
                 self.appels.clear();
             }
         }
-        self.suivre(&mut out);
+        self.suivre(bref, &mut out);
         out
     }
 
-    /// Après chaque événement : appel manqué, état changé, son, réveil.
-    fn suivre(&mut self, out: &mut Vec<Action>) {
+    /// Après chaque événement : appel manqué, état changé, son, micro permis, réveil.
+    fn suivre(&mut self, mut bref: Option<Son>, out: &mut Vec<Action>) {
         for (qui, a) in &mut self.appels {
             if !std::mem::take(&mut a.change) {
                 continue;
@@ -1609,9 +1787,12 @@ impl Appels {
             let qui = *qui;
             match (a.sonnerie, self.sonne) {
                 (Some((video, _)), None) => self.sonne = Some((qui, video)),
-                (None, Some((k, video))) if k == qui && a.entree.is_none() => {
+                // Décroché, mais l'autre était déjà parti : manqué aussi.
+                (None, Some((k, video)))
+                    if k == qui && a.entree.is_none() && (a.ensemble || !a.dans) =>
+                {
                     self.sonne = None;
-                    if !a.dans {
+                    if !a.ensemble {
                         out.push(Action::Manque { qui, video });
                     }
                 }
@@ -1619,19 +1800,28 @@ impl Appels {
             }
             out.push(Action::Change { qui });
         }
-        self.appels.retain(|_, a| !a.inerte());
+        for a in self.appels.values_mut() {
+            bref = a.bref.take().or(bref);
+        }
         let entrant = |a: &Appel| a.sonnerie.is_some();
         let sortant = |a: &Appel| a.appele.is_some();
         let son = if self.appels.values().any(entrant) {
-            Some(Son::Entrant)
+            Some(Son::Sonnerie)
         } else if self.appels.values().any(sortant) {
-            Some(Son::Sortant)
+            Some(Son::Retour)
         } else {
             None
         };
-        if son != self.son {
+        if son != self.son || bref.is_some() {
             self.son = son;
-            out.push(Action::Sonnerie(son));
+            out.push(Action::Son(son.or(bref)));
+        }
+        let permis = self.permis();
+        if permis != self.permis {
+            self.permis = permis;
+            // Permis avant d'ouvrir le micro, retiré après l'avoir lâché.
+            let rang = if permis { 0 } else { out.len() };
+            out.insert(rang, Action::Permis(permis));
         }
         let reveil = self.appels.values().filter_map(Appel::echeance).min();
         if reveil != self.reveil {

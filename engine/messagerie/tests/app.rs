@@ -248,7 +248,8 @@ impl Tel {
     }
 
     fn son(&self) -> Option<Son> {
-        self.sons.last().copied().flatten()
+        let son = self.sons.last().copied().flatten();
+        son.filter(|s| matches!(s, Son::Retour | Son::Sonnerie))
     }
 
     fn pc(&self) -> &Pc {
@@ -645,7 +646,8 @@ impl Tel {
                 self.file.push_back(Evenement::Appels(d));
                 candidat
             }
-            P::Sonnerie(s) => return self.sons.push(s),
+            P::Son(s) => return self.sons.push(s),
+            P::Permis(_) => return,
             P::Manque { qui, .. } => return self.manques.push(qui.ik),
             P::Change { .. } => return,
         };
@@ -1048,7 +1050,7 @@ fn deux_comptes_neufs_de_l_inscription_au_blocage() {
     assert_eq!(m.appeler(B, A), Ok(()));
     assert_eq!(
         [m.tels[A].son(), m.tels[B].son()],
-        [Some(Son::Entrant), Some(Son::Sortant)]
+        [Some(Son::Sonnerie), Some(Son::Retour)]
     );
     assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::SansNous, Etat::Dans]);
     assert!(m.srv.volatiles > volatiles && m.trames().len() == trames);
@@ -1329,7 +1331,7 @@ fn evenements_reserves_a_la_machine_refuses() {
     // Tout marche encore : message, appel, profil.
     assert!(m.ecrit(A, B, "encore là"));
     assert_eq!(m.appeler(A, B), Ok(()));
-    assert_eq!(m.tels[B].son(), Some(Son::Entrant));
+    assert_eq!(m.tels[B].son(), Some(Son::Sonnerie));
     let demande = m.numero(A);
     let quoi = Changement::Langue(Langue::En);
     m.ev(

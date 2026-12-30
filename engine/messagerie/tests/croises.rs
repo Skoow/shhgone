@@ -1,0 +1,2430 @@
+//! Simulateur au hasard : des téléphones entiers face au faux serveur, fonctions croisées, pannes
+//! (réseau, réponse perdue, écriture ratée, app tuée), puis retour au calme et invariants.
+//! Les suites d'actions viennent de la graine ; les identifiants, de l'aléa du système.
+//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..3 REDUIRE=1` pour `hasard`,
+//! `TOUT=1` pour essayer toutes les pannes des croisements précis au lieu d'une sur dix-sept.
+mod serveur;
+use p256::ecdsa::signature::Signer;
+use serveur::*;
+use shhdrop_messagerie::Issue;
+use shhdrop_messagerie::app::{Action, App, Evenement, Ouverture};
+use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
+use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, Lu, Prive, Profil};
+use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
+use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
+use shhdrop_messagerie::preuve;
+use shhdrop_salon::{Capture, Contenu, Genre, Graine, SortePiece};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use zeroize::Zeroizing;
+
+type Ik = [u8; 32];
+type Id = [u8; 16];
+type D = discussions::Evenement;
+type C = contacts::Evenement;
+type V = conversations::Evenement;
+type P = appels::Evenement;
+
+const A: usize = 0;
+const B: usize = 1;
+const PSEUDOS: [&str; 3] = ["alice", "bob", "carole"];
+const GESTES: u64 = 60;
+const MINUTE: u64 = 60_000;
+const BOITE_PLEINE: u8 = 2;
+const SDP: &str = "v=0\r\na=fingerprint:sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
+
+/// Ce que la machine a répondu à une demande.
+enum Rendu {
+    Dit(Result<Option<Id>, discussions::Refus>),
+    Fin,
+    Trouve(Option<Resultat>),
+    Relevees(Vec<DemandeRecue>),
+    Qr(Option<String>),
+}
+
+struct Tel {
+    i: usize,
+    m: App,
+    profil: (u64, Vec<u8>),
+    prive: (u64, Vec<u8>),
+    vus: [u64; 2],
+    etat: Option<Vec<u8>>,
+    jetons: Option<Vec<u8>>,
+    disque: BTreeMap<Id, (u64, Vec<u8>)>,
+    fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    ik: Option<Ik>,
+    connexion: Option<u64>,
+    reveil: Option<u64>,
+    file: VecDeque<Evenement>,
+    demande: u64,
+    attendues: BTreeMap<u64, &'static str>,
+    rendus: BTreeMap<u64, Rendu>,
+    ouvert: bool,
+    /// Machine arrêtée d'elle-même : l'app se relance.
+    arretee: bool,
+    /// Horloge de l'appareil, écart en ms.
+    decalage: i64,
+    reseau: bool,
+    /// Prochaines pannes, une fois chacune : réponse HTTP perdue, écriture d'appareil, coffre.
+    http: u32,
+    ecriture: u32,
+    coffre: u32,
+    son: Option<Son>,
+    manques: usize,
+    micros: BTreeSet<u64>,
+    pcs: BTreeMap<u64, Qui>,
+    /// Micro et caméra permis, et depuis quand sans personne en face.
+    permis: bool,
+    seul: Option<u64>,
+    /// Lignes effacées pour soi seulement.
+    caches: BTreeSet<Id>,
+    /// Trouvés par la recherche ou un QR, demandes relevées.
+    trouve: Option<Resultat>,
+    relevees: Vec<DemandeRecue>,
+}
+
+impl Tel {
+    fn neuf(i: usize) -> Self {
+        let profil = Profil {
+            pseudo: PSEUDOS[i].to_owned(),
+            photo: None,
+            langue: coffres::Langue::Fr,
+            theme: None,
+            verrou: None,
+            pass: None,
+            identites: Vec::new(),
+            inconnus: Default::default(),
+        };
+        Self {
+            i,
+            m: App::nouvelle(Ouverture {
+                profil: Coffre::ouvrir(0),
+                prive: Coffre::ouvrir(0),
+                appareil: None,
+                compte: format!("compte-{i}"),
+                enregistrements: Vec::new(),
+                discussions: Vec::new(),
+                hote: HOTE.to_owned(),
+                jetons: None,
+                departs: Vec::new(),
+            }),
+            profil: (1, profil.en_json().unwrap().to_vec()),
+            prive: (1, Prive::default().en_json().unwrap().to_vec()),
+            vus: [0; 2],
+            etat: None,
+            jetons: None,
+            disque: BTreeMap::new(),
+            fils: BTreeMap::new(),
+            ik: None,
+            connexion: None,
+            reveil: None,
+            file: VecDeque::new(),
+            demande: 0,
+            attendues: BTreeMap::new(),
+            rendus: BTreeMap::new(),
+            ouvert: false,
+            arretee: false,
+            decalage: 0,
+            reseau: true,
+            http: 0,
+            ecriture: 0,
+            coffre: 0,
+            son: None,
+            manques: 0,
+            micros: BTreeSet::new(),
+            pcs: BTreeMap::new(),
+            permis: false,
+            seul: None,
+            caches: BTreeSet::new(),
+            trouve: None,
+            relevees: Vec::new(),
+        }
+    }
+
+    /// App tuée puis relancée sur le même téléphone.
+    fn relancer(&mut self) {
+        let enregistrement = |(boite, (version, o)): (&Id, &(u64, Vec<u8>))| Enregistrement {
+            boite: *boite,
+            version: *version,
+            octets: Zeroizing::new(o.clone()),
+        };
+        let fil = |((ik, cle), o): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
+            ik: *ik,
+            cle: *cle,
+            octets: Zeroizing::new(o.clone()),
+        };
+        self.m = App::nouvelle(Ouverture {
+            profil: Coffre::ouvrir(self.vus[0]),
+            prive: Coffre::ouvrir(self.vus[1]),
+            appareil: self.etat.clone().map(Zeroizing::new),
+            compte: format!("compte-{}", self.i),
+            enregistrements: self.disque.iter().map(enregistrement).collect(),
+            discussions: self.fils.iter().map(fil).collect(),
+            hote: HOTE.to_owned(),
+            jetons: self.jetons.clone().map(Zeroizing::new),
+            departs: Vec::new(),
+        });
+        (self.connexion, self.reveil, self.son) = (None, None, None);
+        self.file.clear();
+        self.attendues.clear();
+        self.rendus.clear();
+        (self.ouvert, self.arretee) = (false, false);
+        self.micros.clear();
+        self.pcs.clear();
+        (self.permis, self.seul) = (false, None);
+        self.trouve = None;
+        self.relevees.clear();
+    }
+
+    fn rendre(&mut self, demande: u64, r: Rendu) {
+        assert!(
+            self.attendues.remove(&demande).is_some(),
+            "réponse en double ou inconnue"
+        );
+        match r {
+            Rendu::Trouve(x) => self.trouve = x,
+            Rendu::Relevees(l) => self.relevees = l,
+            r => {
+                self.rendus.insert(demande, r);
+            }
+        }
+    }
+
+    fn prend(panne: &mut u32) -> bool {
+        let oui = *panne == 1;
+        *panne = panne.saturating_sub(1);
+        oui
+    }
+
+    fn lire(&self, c: &(u64, Vec<u8>)) -> Lu {
+        if !self.reseau {
+            return Lu::Echec(Echec::HorsLigne);
+        }
+        Lu::Coffre {
+            version: c.0,
+            json: Some(Zeroizing::new(c.1.clone())),
+        }
+    }
+
+    fn sceller(&mut self, prive: bool, si: u64, version: u64, json: &[u8]) -> Ecrit {
+        if !self.reseau {
+            return Ecrit::Echec(Echec::HorsLigne);
+        }
+        let perdue = Self::prend(&mut self.coffre);
+        let c = if prive {
+            &mut self.prive
+        } else {
+            &mut self.profil
+        };
+        if si != c.0 {
+            return Ecrit::Conflit(Some(c.0));
+        }
+        *c = (version, json.to_vec());
+        // Écrit chez le serveur, réponse perdue.
+        if perdue {
+            return Ecrit::Echec(Echec::HorsLigne);
+        }
+        Ecrit::Ok(version)
+    }
+
+    fn faire(&mut self, srv: &mut Serveur, a: Action) {
+        use coffres::Action as K;
+        let e = match a {
+            Action::Ouverte { resultat, .. } => {
+                self.ouvert = resultat.is_ok();
+                return;
+            }
+            Action::Reveiller { a } => return self.reveil = Some(a),
+            Action::Profil(K::Lire { requete }) => {
+                let resultat = self.lire(&self.profil);
+                Evenement::Profil(shhdrop_messagerie::profil::Evenement::Lu { requete, resultat })
+            }
+            Action::Profil(K::Retenir { rangement, version }) => {
+                self.vus[0] = version;
+                let ok = true;
+                Evenement::Profil(shhdrop_messagerie::profil::Evenement::Retenu { rangement, ok })
+            }
+            Action::Profil(_) => panic!("profil jamais écrit ici"),
+            Action::Contacts(a) => match self.contacts(srv, a) {
+                Some(e) => Evenement::Contacts(e),
+                None => return,
+            },
+            Action::Appels(a) => return self.appels(a),
+            Action::Discussions(a) => match self.discussions(a) {
+                Some(e) => Evenement::Discussions(e),
+                None => return,
+            },
+            Action::DiscussionsDe { .. } => panic!("une seule identité"),
+        };
+        self.file.push_back(e);
+    }
+
+    fn contacts(&mut self, srv: &mut Serveur, a: contacts::Action) -> Option<C> {
+        use coffres::Action as K;
+        use contacts::Action as Q;
+        Some(match a {
+            Q::Requete { requete, quoi } => {
+                let mut reponse = None;
+                if self.reseau {
+                    reponse = srv.repondre(PSEUDOS[self.i], &quoi);
+                    if Self::prend(&mut self.http) {
+                        reponse = None;
+                    }
+                }
+                C::Reponse { requete, reponse }
+            }
+            Q::Coffre(K::Lire { requete }) => {
+                let resultat = self.lire(&self.prive);
+                C::CoffreLu { requete, resultat }
+            }
+            Q::Coffre(K::Sceller {
+                requete,
+                si_version,
+                version,
+                json,
+            }) => {
+                let resultat = self.sceller(true, si_version, version, &json);
+                C::CoffreEcrit { requete, resultat }
+            }
+            Q::Coffre(K::Retenir { rangement, version }) => {
+                let ok = !Self::prend(&mut self.ecriture);
+                if ok {
+                    self.vus[1] = version;
+                }
+                C::CoffreRetenu { rangement, ok }
+            }
+            Q::Appareil { ecriture, octets } => {
+                let ok = !Self::prend(&mut self.ecriture);
+                if ok {
+                    self.etat = Some(octets.to_vec());
+                }
+                C::AppareilRange { ecriture, ok }
+            }
+            Q::Jetons { ecriture, octets } => {
+                let ok = !Self::prend(&mut self.ecriture);
+                if ok {
+                    self.jetons = Some(octets.to_vec());
+                }
+                C::JetonsRanges { ecriture, ok }
+            }
+            Q::Reponse { demande, .. }
+            | Q::Demandee { demande, .. }
+            | Q::Tranchee { demande, .. }
+            | Q::CoffreRelu { demande, .. }
+            | Q::CoffreModifie { demande, .. } => {
+                self.rendre(demande, Rendu::Fin);
+                return None;
+            }
+            Q::Trouve { demande, resultat } => {
+                self.rendre(demande, Rendu::Trouve(resultat.ok().flatten()));
+                return None;
+            }
+            Q::Relevees { demande, resultat } => {
+                self.rendre(demande, Rendu::Relevees(resultat.unwrap_or_default()));
+                return None;
+            }
+            Q::Qr { demande, resultat } => {
+                let qr = resultat.ok().map(|x| x.to_string());
+                self.rendre(demande, Rendu::Qr(qr));
+                return None;
+            }
+            Q::Conversations(a) => C::Conversations(self.conversations(srv, a)?),
+            _ => panic!("action inattendue"),
+        })
+    }
+
+    fn conversations(&mut self, srv: &mut Serveur, a: conversations::Action) -> Option<V> {
+        use conversations::Action as Q;
+        Some(match a {
+            Q::Connecter { connexion } => {
+                srv.lacher(self.i);
+                if self.reseau {
+                    self.connexion = Some(connexion);
+                    V::Ouverte { connexion }
+                } else {
+                    let code = 1006;
+                    V::Fermee { connexion, code }
+                }
+            }
+            Q::Fermer { connexion } => {
+                if self.connexion == Some(connexion) {
+                    self.connexion = None;
+                    srv.lacher(self.i);
+                }
+                return None;
+            }
+            Q::Envoyer { connexion, octets } => {
+                if self.reseau && self.connexion == Some(connexion) {
+                    srv.recu(self.i, &octets);
+                }
+                return None;
+            }
+            Q::Ranger {
+                ecriture,
+                boite,
+                octets,
+                version,
+            } => {
+                assert_eq!(self.disque.get(&boite).map_or(0, |d| d.0), version);
+                let issue = if Self::prend(&mut self.ecriture) {
+                    Issue::Echec
+                } else {
+                    self.disque.insert(boite, (version + 1, octets.to_vec()));
+                    Issue::Ok
+                };
+                V::Range { ecriture, issue }
+            }
+            Q::Effacer { ecriture, boite } => {
+                let issue = if Self::prend(&mut self.ecriture) {
+                    Issue::Echec
+                } else {
+                    self.disque.remove(&boite);
+                    Issue::Ok
+                };
+                V::Range { ecriture, issue }
+            }
+            Q::Reponse { demande, .. } => {
+                self.rendre(demande, Rendu::Fin);
+                return None;
+            }
+            Q::Statut(s) => {
+                self.arretee |= s != conversations::Statut::Ouverte;
+                return None;
+            }
+            Q::Terminee { .. } | Q::Signaler(_) => return None,
+            _ => panic!("action de la machine rendue à l'app"),
+        })
+    }
+
+    fn discussions(&mut self, a: discussions::Action) -> Option<D> {
+        use discussions::Action as Q;
+        Some(match a {
+            Q::Ranger {
+                ecriture,
+                ik,
+                lignes,
+            } => {
+                let ok = !Self::prend(&mut self.ecriture);
+                for (cle, octets) in lignes.into_iter().filter(|_| ok) {
+                    match octets {
+                        Some(o) => self.fils.insert((ik, cle), o.to_vec()),
+                        None => self.fils.remove(&(ik, cle)),
+                    };
+                }
+                D::Range { ecriture, ok }
+            }
+            Q::Effacer { ecriture, ik } => {
+                let ok = !Self::prend(&mut self.ecriture);
+                if ok {
+                    self.fils.retain(|(k, _), _| *k != ik);
+                }
+                D::Range { ecriture, ok }
+            }
+            Q::Reponse { demande, resultat } => {
+                self.rendre(demande, Rendu::Dit(resultat));
+                return None;
+            }
+            Q::Contenu { demande, .. } => {
+                self.rendre(demande, Rendu::Fin);
+                return None;
+            }
+            Q::Signer {
+                demande, enonce, ..
+            } => {
+                let signature = Some(signer(10 + self.i as u8, &enonce));
+                D::Signe { demande, signature }
+            }
+            _ => panic!("action de la machine rendue à l'app"),
+        })
+    }
+
+    /// Faux micro et faux WebRTC : la connexion s'établit dès les descriptions posées.
+    fn appels(&mut self, a: appels::Action) {
+        use appels::Action as Q;
+        let mut dire = |e| self.file.push_back(Evenement::Appels(e));
+        match a {
+            Q::Appele { demande, .. } => self.rendre(demande, Rendu::Fin),
+            Q::Media { essai, video, .. } => {
+                assert!(self.permis && self.micros.insert(essai));
+                let camera = Some(video);
+                dire(P::Media { essai, camera })
+            }
+            Q::Lacher { essai } => assert!(self.micros.remove(&essai), "micro déjà lâché"),
+            Q::Paire { qui, paire, quoi } => match quoi {
+                Paire::Ouvrir { essai, offre, .. } => {
+                    assert!(self.micros.contains(&essai));
+                    self.pcs.insert(paire, qui);
+                    if offre {
+                        dire(decrit(qui, paire, Description::Offre));
+                    }
+                }
+                Paire::Fermer => assert!(self.pcs.remove(&paire).is_some()),
+                Paire::Distante { sorte, .. } => {
+                    assert!(self.pcs.contains_key(&paire));
+                    if sorte == Description::Offre {
+                        dire(decrit(qui, paire, Description::Reponse));
+                    }
+                    let etat = EtatLien::Lie;
+                    dire(P::Lien { qui, paire, etat })
+                }
+                Paire::Candidat(_) => assert!(self.pcs.contains_key(&paire)),
+            },
+            Q::Son(s) => self.son = s.filter(|s| matches!(s, Son::Retour | Son::Sonnerie)),
+            Q::Permis(p) => {
+                assert_ne!(self.permis, p);
+                self.permis = p;
+            }
+            Q::Manque { .. } => self.manques += 1,
+            Q::Change { .. } => {}
+            _ => panic!("action de la machine rendue à l'app"),
+        }
+    }
+}
+
+fn decrit(qui: Qui, paire: u64, sorte: Description) -> P {
+    P::Decrit {
+        qui,
+        paire,
+        sorte,
+        sdp: SDP.to_owned(),
+    }
+}
+
+fn signer(graine: u8, enonce: &[u8]) -> Vec<u8> {
+    let c = p256::ecdsa::SigningKey::from_slice(&[graine; 32]).unwrap();
+    let s: p256::ecdsa::Signature = c.sign(enonce);
+    s.to_der().as_bytes().to_vec()
+}
+
+fn puce(graine: u8) -> preuve::ClePub {
+    let c = p256::ecdsa::SigningKey::from_slice(&[graine; 32]).unwrap();
+    let p = c.verifying_key().to_sec1_point(false);
+    p.as_bytes().try_into().unwrap()
+}
+
+trait Lacher {
+    fn lacher(&mut self, i: usize);
+    fn recu(&mut self, i: usize, m: &[u8]);
+}
+
+impl Lacher for Serveur {
+    /// Connexion de `i` finie : plus rien ne lui est envoyé.
+    fn lacher(&mut self, i: usize) {
+        self.abonnes.retain(|a| a.0 != i);
+        self.courrier.retain(|c| c.0 != i);
+    }
+
+    /// Comme le vrai serveur, « déposer en retirant » (0x0D) : l'ancien dépôt est vidé (en-tête et
+    /// taille gardés), puis dépôt ordinaire.
+    fn recu(&mut self, i: usize, m: &[u8]) {
+        if m[0] != 0x0D {
+            return self.boite_recu(i, m);
+        }
+        let boite = shhdrop_salon::boite_de(m[17..49].try_into().unwrap());
+        if let Some(x) = self.boites.get_mut(&boite)
+            && let Some(dernier) = x.depots.get(&m[49..65]).copied()
+        {
+            let avant = x.depots.values().filter(|r| **r < dernier).max();
+            let premier = avant.map_or(1, |r| r + 1);
+            for (_, t) in x.trames.range_mut(premier..=dernier) {
+                t[5..].fill(0);
+            }
+        }
+        self.boite_recu(i, &[&[0x02], &m[1..49], &m[65..]].concat());
+    }
+}
+
+/// Hasard à graine (xorshift).
+struct Hasard(u64);
+
+impl Hasard {
+    fn n(&mut self, max: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as usize % max
+    }
+}
+
+struct Monde {
+    srv: Serveur,
+    tels: Vec<Tel>,
+    t: u64,
+    h: Hasard,
+    journal: Vec<String>,
+}
+
+fn qui(ik: Ik) -> Qui {
+    Qui { identite: None, ik }
+}
+
+impl Monde {
+    fn nouveau(n: usize, graine: u64) -> Self {
+        let mut m = Self {
+            srv: Serveur::nouveau(),
+            tels: (0..n).map(Tel::neuf).collect(),
+            t: 1000,
+            h: Hasard(graine.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+            journal: Vec::new(),
+        };
+        for i in 0..n {
+            m.ouvrir(i);
+            let c = m.tels[i].m.contacts().unwrap().conversations().unwrap();
+            m.tels[i].ik = Some(*c.identite().certificat().ik());
+        }
+        m
+    }
+
+    /// Tous contacts les uns des autres.
+    fn contacts_faits(n: usize, graine: u64) -> Self {
+        let mut m = Self::nouveau(n, graine);
+        for i in 0..n {
+            for j in i + 1..n {
+                m.lier(i, j);
+            }
+        }
+        m
+    }
+
+    fn lier(&mut self, i: usize, j: usize) {
+        self.chercher(i, j);
+        self.calmer();
+        self.demander(i, false);
+        self.calmer();
+        self.relever(j);
+        self.calmer();
+        let n = self.tels[j].relevees[0].n;
+        self.contact(j, "accepter", |demande| C::Accepter { demande, n });
+        self.calmer();
+        assert!(self.lies(i, j) && self.lies(j, i));
+    }
+
+    fn cx(&self, i: usize) -> Cx {
+        let maintenant = u64::from(AUJ) * JOUR_MS + 5000 + self.t;
+        Cx {
+            t: self.t,
+            maintenant: maintenant.saturating_add_signed(self.tels[i].decalage),
+            alea: 0,
+        }
+    }
+
+    fn ev(&mut self, i: usize, e: Evenement) {
+        let cx = self.cx(i);
+        for a in self.tels[i].m.traiter(&cx, e) {
+            self.tels[i].faire(&mut self.srv, a);
+        }
+        self.verifier_permis(i);
+    }
+
+    /// À chaque pas : micro permis dans un appel ou à l'entrée seulement, jamais plus longtemps
+    /// sans personne que l'entrée, la présence perdue et la minute seul réunies.
+    fn verifier_permis(&mut self, i: usize) {
+        let t = self.t;
+        let vues: Vec<appels::Vue> = (0..self.tels.len())
+            .filter(|j| *j != i)
+            .filter_map(|j| self.tels[i].m.appel(&qui(self.tels[j].ik?), t))
+            .collect();
+        let x = &mut self.tels[i];
+        assert_eq!(x.permis, x.m.permis());
+        let v = vues
+            .iter()
+            .find(|v| matches!(v.etat, Etat::Dans | Etat::Entree));
+        assert!(!x.permis || v.is_some(), "micro permis sans appel");
+        let ouvre = |e: &Evenement| matches!(e, Evenement::Appels(P::Media { .. }));
+        let lache = x.permis
+            || x.pcs.is_empty() && x.micros.len() <= x.file.iter().filter(|e| ouvre(e)).count();
+        assert!(lache, "micro ouvert sans permission");
+        if x.permis && v.is_some_and(|v| v.autre.is_none()) {
+            let depuis = *x.seul.get_or_insert(t);
+            let max = appels::ENTREE_MS + appels::SEUL_MS + 5000;
+            assert!(t - depuis <= max, "micro permis seul {} ms", t - depuis);
+        } else {
+            x.seul = None;
+        }
+    }
+
+    /// Une réponse d'app ou une trame du serveur, au hasard ; faux : plus rien ne bouge.
+    fn pas(&mut self) -> bool {
+        let pret = |i: &usize| {
+            let x = &self.tels[*i];
+            let trame = x.connexion.is_some() && x.reseau;
+            !x.file.is_empty() || trame && self.srv.courrier.iter().any(|c| c.0 == *i)
+        };
+        let l: Vec<usize> = (0..self.tels.len()).filter(pret).collect();
+        if l.is_empty() {
+            return false;
+        }
+        let i = l[self.h.n(l.len())];
+        let trame = self.srv.courrier.iter().position(|c| c.0 == i);
+        let trame = trame.filter(|_| self.tels[i].reseau);
+        let e = match (self.tels[i].connexion, trame) {
+            (Some(connexion), Some(k)) if self.tels[i].file.is_empty() || self.h.n(2) == 0 => {
+                let octets = self.srv.courrier.remove(k).1;
+                Evenement::Contacts(C::Conversations(V::Recu { connexion, octets }))
+            }
+            _ => match self.tels[i].file.pop_front() {
+                Some(e) => e,
+                None => return true,
+            },
+        };
+        self.ev(i, e);
+        true
+    }
+
+    fn calmer(&mut self) {
+        for _ in 0..200_000 {
+            if !self.pas() {
+                return;
+            }
+        }
+        panic!("échanges sans fin");
+    }
+
+    fn avancer(&mut self, ms: u64) {
+        let fin = self.t + ms;
+        for _ in 0..50_000 {
+            let echu = |x: &Tel| x.reveil.filter(|a| *a <= fin);
+            let l = self.tels.iter().filter_map(|x| Some((echu(x)?, x.i)));
+            let Some((a, i)) = l.min() else {
+                self.srv.maintenant += fin - self.t;
+                self.t = fin;
+                return;
+            };
+            self.srv.maintenant += a.saturating_sub(self.t);
+            self.t = self.t.max(a);
+            self.tels[i].reveil = None;
+            self.ev(i, Evenement::Heure);
+            self.calmer();
+        }
+        panic!("réveils sans fin");
+    }
+
+    fn numero(&mut self, i: usize, quoi: &'static str) -> u64 {
+        let x = &mut self.tels[i];
+        x.demande += 1;
+        x.attendues.insert(x.demande, quoi);
+        x.demande
+    }
+
+    fn ouvrir(&mut self, i: usize) {
+        self.tels[i].demande += 1;
+        let demande = self.tels[i].demande;
+        self.ev(i, Evenement::Ouvrir { demande });
+        self.calmer();
+    }
+
+    fn tuer(&mut self, i: usize) {
+        self.srv.lacher(i);
+        self.tels[i].relancer();
+        self.ouvrir(i);
+    }
+
+    fn couper(&mut self, i: usize) {
+        self.tels[i].reseau = false;
+        // Le serveur voit la connexion finir ; l'app aussi.
+        self.srv.lacher(i);
+        if let Some(connexion) = self.tels[i].connexion.take() {
+            let code = 1006;
+            let e = C::Conversations(V::Fermee { connexion, code });
+            self.tels[i].file.push_back(Evenement::Contacts(e));
+        }
+    }
+
+    fn rebrancher(&mut self, i: usize) {
+        self.tels[i].reseau = true;
+        if !self.tels[i].ouvert {
+            return self.ouvrir(i);
+        }
+        self.ev(i, Evenement::ReseauRevenu);
+    }
+
+    /// « Se déconnecter », puis la même personne revient sur le même téléphone, vidé.
+    fn deconnecter(&mut self, i: usize) {
+        self.ev(i, Evenement::Fermer);
+        // Micro déjà demandé : rendu après la fermeture, il est lâché aussitôt.
+        while let Some(e) = self.tels[i].file.pop_front() {
+            self.ev(i, e);
+        }
+        let x = &mut self.tels[i];
+        assert!(x.micros.is_empty() && x.pcs.is_empty() && x.connexion.is_none());
+        (x.etat, x.jetons, x.vus) = (None, None, [0; 2]);
+        x.disque.clear();
+        x.fils.clear();
+        self.tuer(i);
+    }
+
+    // ------------------------------------------------------------ gestes
+
+    fn dire(&mut self, i: usize, quoi: &'static str, e: impl FnOnce(u64) -> D) -> u64 {
+        // Machine pas ouverte : l'écran n'existe pas.
+        if !self.tels[i].ouvert {
+            return 0;
+        }
+        let demande = self.numero(i, quoi);
+        self.ev(i, Evenement::Discussions(e(demande)));
+        demande
+    }
+
+    fn contact(&mut self, i: usize, quoi: &'static str, e: impl FnOnce(u64) -> C) -> u64 {
+        if !self.tels[i].ouvert {
+            return 0;
+        }
+        let demande = self.numero(i, quoi);
+        self.ev(i, Evenement::Contacts(e(demande)));
+        demande
+    }
+
+    fn appel(&mut self, i: usize, e: P) {
+        self.ev(i, Evenement::Appels(e));
+    }
+
+    fn ik(&self, i: usize) -> Ik {
+        self.tels[i].ik.unwrap()
+    }
+
+    /// `j` est un contact de `i`, avec une conversation qui marche.
+    fn lies(&self, i: usize, j: usize) -> bool {
+        let c = self.tels[i].m.contacts().and_then(|c| c.conversations());
+        c.is_some_and(|c| c.en_conversation(&self.ik(j)))
+    }
+
+    fn fil(&self, i: usize, j: usize) -> Vec<&Ligne> {
+        let d = self.tels[i].m.discussions();
+        d.map_or(Vec::new(), |d| d.fil(&self.ik(j)).collect())
+    }
+
+    fn texte(&mut self, i: usize, j: usize, x: &str, minuteur: u8) -> u64 {
+        let ik = self.ik(j);
+        let x = Zeroizing::new(x.to_owned());
+        self.dire(i, "texte", |demande| D::Envoyer {
+            demande,
+            ik,
+            quoi: Neuf::Texte { x, cite: None },
+            minuteur,
+        })
+    }
+
+    /// Identifiant du message rendu par `demande`.
+    fn id(&self, i: usize, demande: u64) -> Id {
+        match &self.tels[i].rendus[&demande] {
+            Rendu::Dit(Ok(Some(id))) => *id,
+            _ => panic!("message refusé"),
+        }
+    }
+
+    fn agir(&mut self, i: usize, j: usize, id: Id, acte: Acte) {
+        let ik = self.ik(j);
+        self.dire(i, "agir", |demande| D::Agir {
+            demande,
+            ik,
+            id,
+            acte,
+        });
+    }
+
+    fn voir(&mut self, i: usize, j: usize) {
+        let ids = self.fil(i, j).into_iter().filter(|l| !l.moi);
+        let e = D::Vus {
+            ids: ids.map(|l| l.id).collect(),
+            ik: self.ik(j),
+        };
+        self.ev(i, Evenement::Discussions(e));
+    }
+
+    fn reconnue(&self, j: usize) -> preuve::Reconnue {
+        preuve::Reconnue::nouvelle(self.ik(j), puce(10 + j as u8), Some(puce(20 + j as u8)))
+            .unwrap()
+    }
+
+    fn reconnaitre(&mut self, i: usize, j: usize) -> u64 {
+        let reconnue = self.reconnue(j);
+        self.contact(i, "reconnaître", |demande| C::Reconnaitre {
+            demande,
+            reconnue,
+        })
+    }
+
+    fn demander_preuve(&mut self, i: usize, j: usize) -> u64 {
+        let (ik, moi, reconnue) = (self.ik(j), self.ik(i), self.reconnue(j));
+        self.dire(i, "c'est bien toi", |demande| D::DemanderPreuve {
+            demande,
+            ik,
+            moi,
+            reconnue,
+        })
+    }
+
+    /// `i` répond à la demande de preuve ouverte de `j`.
+    fn prouver(&mut self, i: usize, j: usize) {
+        let l = self
+            .fil(i, j)
+            .into_iter()
+            .rev()
+            .find_map(|l| match l.corps {
+                Corps::PreuveRecue {
+                    nonce,
+                    repondue: false,
+                } => Some((l.id, nonce)),
+                _ => None,
+            });
+        let Some((id, nonce)) = l else { return };
+        let telephone = puce(10 + i as u8);
+        let m = preuve::enonce(&nonce, &self.ik(j), &self.ik(i), &telephone, true);
+        let reponse = preuve::Reponse {
+            telephone,
+            par_telephone: signer(10 + i as u8, &m),
+            par_visage: Some(signer(20 + i as u8, &m)),
+        };
+        let ik = self.ik(j);
+        self.dire(i, "prouver", |demande| D::Prouver {
+            demande,
+            ik,
+            id,
+            reponse,
+        });
+    }
+
+    fn chercher(&mut self, i: usize, j: usize) {
+        let pseudo = PSEUDOS[j].to_owned();
+        self.contact(i, "chercher", |demande| C::Chercher { demande, pseudo });
+    }
+
+    fn demander(&mut self, i: usize, malgre_ik: bool) -> u64 {
+        let Some(a) = self.tels[i].trouve.take() else {
+            return 0;
+        };
+        let message = "Salut".to_owned();
+        self.contact(i, "demander", |demande| C::Demander {
+            demande,
+            a,
+            message,
+            malgre_ik,
+        })
+    }
+
+    fn relever(&mut self, i: usize) {
+        self.contact(i, "relever", |demande| C::Relever { demande });
+    }
+
+    fn bloquer(&mut self, i: usize, j: usize) -> u64 {
+        let ik = self.ik(j);
+        let nom = "Nom".to_owned();
+        self.contact(i, "bloquer", |demande| {
+            C::Conversations(V::Bloquer { demande, ik, nom })
+        })
+    }
+
+    fn debloquer(&mut self, i: usize, j: usize) -> u64 {
+        let ik = self.ik(j);
+        self.contact(i, "débloquer", |demande| C::Debloquer { demande, ik })
+    }
+
+    fn appeler(&mut self, i: usize, j: usize) {
+        if !self.tels[i].ouvert {
+            return;
+        }
+        let demande = self.numero(i, "appeler");
+        let e = P::Appeler {
+            demande,
+            qui: qui(self.ik(j)),
+            video: false,
+            direct: true,
+        };
+        self.appel(i, e);
+    }
+
+    fn decrocher(&mut self, i: usize, j: usize) {
+        let e = P::Decrocher {
+            qui: qui(self.ik(j)),
+            video: true,
+            direct: true,
+        };
+        self.appel(i, e);
+    }
+
+    fn raccrocher(&mut self, i: usize, j: usize) {
+        let qui = qui(self.ik(j));
+        self.appel(i, P::Raccrocher { qui });
+    }
+
+    fn vue(&self, i: usize, j: usize) -> Option<appels::Vue> {
+        self.tels[i].m.appel(&qui(self.ik(j)), self.t)
+    }
+
+    fn etat(&self, i: usize, j: usize) -> Etat {
+        self.vue(i, j).map_or(Etat::Aucun, |v| v.etat)
+    }
+
+    // ------------------------------------------------------------ hasard
+
+    fn message_au_hasard(&mut self, i: usize, j: usize, moi: Option<bool>) -> Option<Id> {
+        let l = self.fil(i, j).into_iter();
+        let l = l.filter(|l| moi.is_none_or(|m| l.moi == m));
+        let l: Vec<Id> = l.map(|l| l.id).collect();
+        (!l.is_empty()).then(|| l[l.len() - 1 - self.h.n(l.len().min(6))])
+    }
+
+    fn note(&mut self, x: String) {
+        self.journal.push(x);
+    }
+
+    fn geste(&mut self, mode: usize) {
+        let n = self.tels.len();
+        let i = self.h.n(n);
+        let j = (i + 1 + self.h.n(n - 1)) % n;
+        let ik = self.ik(j);
+        let quoi = match self.h.n(100) {
+            0..=19 => {
+                let x = format!("m{}", self.journal.len());
+                let minuteur = [5, 5, 5, 4, 3, 1][self.h.n(6)];
+                self.texte(i, j, &x, minuteur);
+                "écrit"
+            }
+            20..=25 => {
+                if let Some(id) = self.message_au_hasard(i, j, Some(true)) {
+                    let x = Zeroizing::new(format!("v{}", self.journal.len()));
+                    self.agir(i, j, id, Acte::Modifier(x));
+                }
+                "modifie"
+            }
+            26..=31 => {
+                if let Some(id) = self.message_au_hasard(i, j, None) {
+                    let r = ["👍", "❤️"][self.h.n(2)].to_owned();
+                    self.note(format!("{r} {:02x?}", &id[..2]));
+                    self.agir(i, j, id, Acte::Reagir(r));
+                }
+                "réagit"
+            }
+            32..=36 => {
+                if let Some(id) = self.message_au_hasard(i, j, None) {
+                    let pour_deux = self.h.n(3) > 0;
+                    if !pour_deux {
+                        self.tels[i].caches.insert(id);
+                    }
+                    self.note(format!("{pour_deux} {:02x?}", &id[..2]));
+                    self.agir(i, j, id, Acte::Supprimer { pour_deux });
+                }
+                "supprime"
+            }
+            37..=44 => {
+                self.voir(i, j);
+                "voit"
+            }
+            45..=47 => {
+                if let Some(id) = self.message_au_hasard(i, j, None) {
+                    let pose = self.h.n(3) > 0;
+                    self.note(format!("{pose} {:02x?}", &id[..2]));
+                    self.agir(i, j, id, Acte::Epingler(pose));
+                }
+                "épingle"
+            }
+            48 => {
+                let p = Piece {
+                    r: Graine::new([7; 32]),
+                    piece: [8; 16],
+                    palier: 0,
+                    nom: Zeroizing::new(format!("p{}.pdf", self.journal.len())),
+                    mime: "application/pdf".into(),
+                    taille: 12,
+                    sorte: SortePiece::Fichier,
+                    duree_ms: None,
+                };
+                self.dire(i, "pièce", |demande| D::Envoyer {
+                    demande,
+                    ik,
+                    quoi: Neuf::Piece(Box::new(p)),
+                    minuteur: 5,
+                });
+                "envoie une pièce"
+            }
+            49..=51 => {
+                let code = (self.h.n(3) == 0).then(|| Zeroizing::new("1234".to_owned()));
+                let quoi = Neuf::Protege {
+                    genre: Genre::Texte,
+                    duree_ms: None,
+                    contenu: Contenu::Texte {
+                        x: Zeroizing::new("secret".to_owned()),
+                    },
+                    code,
+                    secours: "Message protégé".into(),
+                };
+                self.dire(i, "protégé", |demande| D::Envoyer {
+                    demande,
+                    ik,
+                    quoi,
+                    minuteur: 5,
+                });
+                "écrit protégé"
+            }
+            52..=55 => {
+                let ferme = |l: &&Ligne| !l.moi && matches!(l.corps, Corps::Protege { .. });
+                let l = self.fil(i, j).into_iter().find(ferme);
+                let l = l.map(|l| (l.id, matches!(l.corps, Corps::Protege { code: true, .. })));
+                if let Some((id, code)) = l {
+                    let c = ["1234", "0000"][self.h.n(2)];
+                    let code = code.then(|| Zeroizing::new(c.to_owned()));
+                    self.dire(i, "ouvrir", |demande| D::Ouvrir {
+                        demande,
+                        ik,
+                        id,
+                        code,
+                    });
+                }
+                "ouvre protégé"
+            }
+            56..=57 => {
+                let quoi = Neuf::Question(Zeroizing::new("Qui ?".to_owned()));
+                self.dire(i, "question", |demande| D::Envoyer {
+                    demande,
+                    ik,
+                    quoi,
+                    minuteur: 5,
+                });
+                "question"
+            }
+            58..=60 => {
+                let l = self.fil(i, j).into_iter().find_map(|l| match l.corps {
+                    Corps::QuestionRecue { .. } => Some((l.id, true)),
+                    Corps::QuestionPosee {
+                        reponse: Some(_), ..
+                    } => Some((l.id, false)),
+                    _ => None,
+                });
+                match l {
+                    Some((id, true)) => {
+                        let x = Zeroizing::new("Moi".to_owned());
+                        self.agir(i, j, id, Acte::Repondre(x));
+                    }
+                    Some((id, false)) => {
+                        let bien = self.h.n(2) == 0;
+                        // Jugée, elle ne reste que chez l'autre.
+                        self.tels[i].caches.insert(id);
+                        self.agir(i, j, id, Acte::Juger(bien));
+                    }
+                    None => {}
+                }
+                "répond ou juge"
+            }
+            61 => {
+                let pour_deux = self.h.n(3) > 0;
+                if !pour_deux {
+                    let ids: Vec<Id> = self.fil(i, j).iter().map(|l| l.id).collect();
+                    self.tels[i].caches.extend(ids);
+                }
+                self.dire(i, "nettoyer", |demande| D::Nettoyer {
+                    demande,
+                    ik,
+                    pour_deux,
+                });
+                if pour_deux { "nettoie" } else { "nettoie seul" }
+            }
+            62 => {
+                self.dire(i, "renvoyer", |demande| D::Renvoyer { demande, ik });
+                "renvoie"
+            }
+            63 => {
+                let quoi = Capture::Ordinaire;
+                self.dire(i, "capture", |demande| D::Capture { demande, ik, quoi });
+                "capture"
+            }
+            64..=66 => {
+                self.reconnaitre(i, j);
+                "reconnaît"
+            }
+            67..=69 => {
+                self.demander_preuve(i, j);
+                "demande preuve"
+            }
+            70..=72 => {
+                self.prouver(i, j);
+                "prouve"
+            }
+            73 if self.h.n(2) == 0 => {
+                let oui = self.h.n(2) == 0;
+                self.contact(i, "vu coupé", |demande| C::MasquerVu { demande, oui });
+                "coupe ou rallume « Vu »"
+            }
+            73 => {
+                self.ev(i, Evenement::ArrierePlan);
+                self.ev(i, Evenement::PremierPlan);
+                self.ev(i, Evenement::Deverrouillee);
+                "arrière-plan"
+            }
+            74..=76 if self.tels[i].reseau => {
+                self.couper(i);
+                "coupé"
+            }
+            74..=79 if !self.tels[i].reseau => {
+                self.rebrancher(i);
+                "rebranché"
+            }
+            77..=78 => {
+                self.tuer(i);
+                "tué"
+            }
+            79 if self.h.n(2) == 0 => {
+                self.srv.depot_refuse = Some(BOITE_PLEINE);
+                "boîte pleine"
+            }
+            79 => {
+                self.tels[i].http = 1 + self.h.n(3) as u32;
+                "réponse perdue"
+            }
+            80 => {
+                self.tels[i].ecriture = 1 + self.h.n(5) as u32;
+                "écriture ratée"
+            }
+            81 => {
+                self.tels[i].coffre = 1;
+                "coffre perdu"
+            }
+            82..=86 => {
+                let ms = [500, 3000, 20_000, 45_000, 5 * MINUTE, 70 * MINUTE][self.h.n(6)];
+                self.avancer(ms);
+                "temps"
+            }
+            _ if mode == 0 => return,
+            87..=88 => {
+                self.appeler(i, j);
+                "appelle"
+            }
+            89..=91 => {
+                self.decrocher(i, j);
+                "décroche"
+            }
+            92 => {
+                let qui = qui(ik);
+                match self.h.n(3) {
+                    0 => self.appel(i, P::Refuser { qui }),
+                    1 => self.appel(i, P::Camera { qui, active: true }),
+                    _ => self.raccrocher(i, j),
+                }
+                "refuse, caméra, raccroche"
+            }
+            93 if mode == 3 => {
+                let l = [0, 200_000, 3_600_000, -200_000, -3_600_000, 86_400_000 * 8];
+                self.tels[i].decalage = l[self.h.n(6)];
+                self.ev(i, Evenement::Heure);
+                "horloge"
+            }
+            _ if mode == 1 => return,
+            93 => {
+                self.bloquer(i, j);
+                "bloque"
+            }
+            94..=95 => {
+                self.debloquer(i, j);
+                "débloque"
+            }
+            96 => {
+                self.chercher(i, j);
+                "cherche"
+            }
+            97 => {
+                self.demander(i, true);
+                "demande"
+            }
+            98 => {
+                self.relever(i);
+                "relève"
+            }
+            _ => {
+                if let Some(d) = self.tels[i].relevees.pop() {
+                    let n = d.n;
+                    match self.h.n(4) {
+                        0 => self.contact(i, "refuser", |demande| C::Refuser { demande, n }),
+                        1 => self.contact(i, "bloquer", |demande| C::Bloquer { demande, n }),
+                        _ => self.contact(i, "accepter", |demande| C::Accepter { demande, n }),
+                    };
+                }
+                "tranche"
+            }
+        };
+        self.journal.push(format!("t={} {i}→{j} {quoi}", self.t));
+        for i in 0..n {
+            if self.tels[i].arretee {
+                self.tuer(i);
+            }
+        }
+        // Une partie seulement des échanges avant le geste suivant.
+        for _ in 0..[0, 2, 6, 20, 2000][self.h.n(5)] {
+            if !self.pas() {
+                break;
+            }
+        }
+    }
+
+    fn retour_au_calme(&mut self) {
+        for i in 0..self.tels.len() {
+            let x = &mut self.tels[i];
+            (x.http, x.ecriture, x.coffre) = (0, 0, 0);
+            if !x.reseau {
+                self.rebrancher(i);
+            }
+            if self.tels[i].arretee || !self.tels[i].ouvert {
+                self.tuer(i);
+            }
+            self.ev(i, Evenement::PremierPlan);
+        }
+        self.calmer();
+        self.avancer(3 * MINUTE);
+    }
+
+    // ------------------------------------------------------------ invariants
+
+    fn verifier(&self) -> Vec<String> {
+        let mut e = Vec::new();
+        for x in &self.tels {
+            if !x.attendues.is_empty() {
+                e.push(format!("{} : sans réponse {:?}", x.i, x.attendues.values()));
+            }
+            if x.arretee || !x.ouvert {
+                e.push(format!("{} : machine arrêtée", x.i));
+            }
+        }
+        for i in 0..self.tels.len() {
+            for j in (0..self.tels.len()).filter(|j| *j != i) {
+                self.verifier_appel(i, j, &mut e);
+                if self.lies(i, j) != self.lies(j, i) {
+                    e.push(format!("{i}→{j} : conversation d'un seul côté"));
+                } else if self.lies(i, j) && self.tels.iter().all(|x| x.decalage == 0) {
+                    self.verifier_fil(i, j, &mut e);
+                }
+            }
+        }
+        e
+    }
+
+    fn verifier_appel(&self, i: usize, j: usize, e: &mut Vec<String>) {
+        let etats = (self.etat(i, j), self.etat(j, i));
+        if !matches!(etats, (Etat::Dans, Etat::Dans) | (Etat::Aucun, Etat::Aucun)) {
+            e.push(format!("{i}→{j} : appel {etats:?}"));
+        }
+        let occupe = (0..self.tels.len()).any(|k| k != i && self.etat(i, k) == Etat::Dans);
+        let x = &self.tels[i];
+        if x.son.is_some() || !occupe && !(x.micros.is_empty() && x.pcs.is_empty()) {
+            e.push(format!("{i} : sonnerie ou micro sans fin"));
+        }
+    }
+
+    fn verifier_fil(&self, i: usize, j: usize, e: &mut Vec<String>) {
+        let maintenant = self.cx(i).maintenant;
+        let (x, y) = (&self.tels[i], &self.tels[j]);
+        let l = self.fil(i, j);
+        let ouverte = |l: &&&Ligne| {
+            let neuve = matches!(
+                l.corps,
+                Corps::PreuveRecue {
+                    repondue: false,
+                    ..
+                }
+            );
+            neuve && l.vu.is_none()
+        };
+        if l.iter().filter(ouverte).count() > 1 {
+            e.push(format!(
+                "{i}→{j} : plusieurs « C'est bien toi ? » à la fois"
+            ));
+        }
+        let autre: BTreeMap<Id, &Ligne> = self.fil(j, i).iter().map(|l| (l.id, *l)).collect();
+        for l in &l {
+            if l.fin() <= maintenant {
+                e.push(format!("{i}→{j} : {} échu encore là", dite(l)));
+            }
+            // Preuves : essais à part.
+            let preuve = matches!(
+                l.corps,
+                Corps::PreuveRecue { .. } | Corps::PreuvePosee { .. }
+            );
+            // Protégé ouvert : chacun l'efface à son heure.
+            let ouvert = matches!(l.corps, Corps::Protege { .. }) && l.vu.is_some();
+            let part = l.corps.systeme() || preuve || ouvert;
+            if part || x.caches.contains(&l.id) || y.caches.contains(&l.id) {
+                continue;
+            }
+            // Minuteur fini avant un rechiffrement : retiré, dit à l'app (conception §8).
+            if let Suite::Confie(envoi) = l.etat {
+                let c = x.m.contacts().unwrap().conversations().unwrap();
+                if c.remise(&envoi, maintenant) == conversations::Remise::Expire {
+                    continue;
+                }
+            }
+            if l.moi && l.etat == Suite::Attente {
+                e.push(format!("{i}→{j} : {} jamais parti", dite(l)));
+            }
+            if matches!(l.etat, Suite::Echec | Suite::NonVu) {
+                continue;
+            }
+            let Some(a) = autre.get(&l.id) else {
+                let c = x.m.contacts().unwrap().conversations().unwrap();
+                let remise = match l.etat {
+                    Suite::Confie(envoi) => format!("{:?}", c.remise(&envoi, maintenant)),
+                    _ => String::new(),
+                };
+                e.push(format!(
+                    "{i}→{j} : {} absent chez l'autre {remise}",
+                    dite(l)
+                ));
+                continue;
+            };
+            // Modification croisée avec la lecture : limite écrite (README).
+            let croisee = l.modifie && a.vu.is_some();
+            if l.moi && !croisee && contenu(l) != contenu(a) {
+                e.push(format!("{i}→{j} : {} / {}", dite(l), dite(a)));
+            }
+            if l.ma_reaction != a.sa_reaction || l.vu.is_some() != a.vu.is_some() {
+                e.push(format!(
+                    "{i}→{j} : réaction ou vu, {} / {}",
+                    dite(l),
+                    dite(a)
+                ));
+            }
+        }
+        // Mes messages, dans le même ordre des deux côtés.
+        let communs = |l: &[&Ligne], moi: bool, autre: &[&Ligne]| -> Vec<Id> {
+            let l = l.iter().filter(|l| l.moi == moi && !l.corps.systeme());
+            let l = l.map(|l| l.id);
+            l.filter(|id| autre.iter().any(|a| a.id == *id)).collect()
+        };
+        let la = self.fil(j, i);
+        if communs(&l, true, &la) != communs(&la, false, &l) {
+            let dites = |l: &[&Ligne]| l.iter().map(|l| dite(l)).collect::<Vec<_>>();
+            let (l, la) = (dites(&l), dites(&la));
+            e.push(format!("{i}→{j} : ordre différent, {l:?} / {la:?}"));
+        }
+        let (di, dj) = (x.m.discussions().unwrap(), y.m.discussions().unwrap());
+        let epingle = di.epingle(&self.ik(j)).map(|l| l.id);
+        let vue = dj.epingle_autre(&self.ik(i)).map(|l| l.id);
+        let cachee = |id: &Id| x.caches.contains(id) || y.caches.contains(id);
+        if epingle != vue && !epingle.iter().chain(&vue).any(cachee) {
+            let (a, b) = (di.epingle(&self.ik(j)), dj.epingle_autre(&self.ik(i)));
+            let (a, b) = (a.map(dite), b.map(dite));
+            e.push(format!(
+                "{i}→{j} : épingle {a:?} / {b:?}, fil {:?}",
+                l.into_iter().map(dite).collect::<Vec<_>>()
+            ));
+        }
+    }
+
+    fn photo(&self, i: usize) -> Vec<String> {
+        let mut l = Vec::new();
+        for j in (0..self.tels.len()).filter(|j| *j != i) {
+            l.push(format!("avec {j} : {}", self.lies(i, j)));
+            l.extend(self.fil(i, j).into_iter().map(dite));
+        }
+        l
+    }
+}
+
+fn contenu(l: &Ligne) -> String {
+    match &l.corps {
+        Corps::Texte { x, .. } => x.to_string(),
+        Corps::Protege { .. } => "protégé".into(),
+        Corps::Piece(p) => p.nom.to_string(),
+        Corps::QuestionPosee { reponse, .. } => format!("question {}", reponse.is_some()),
+        Corps::QuestionRecue { etat, .. } => {
+            format!(
+                "question {}",
+                *etat != shhdrop_salon::QuestionRecue::Attente
+            )
+        }
+        Corps::PreuvePosee { .. } | Corps::PreuveRecue { .. } => "preuve".into(),
+        _ => String::new(),
+    }
+}
+
+fn dite(l: &Ligne) -> String {
+    let id = u32::from_be_bytes(l.id[..4].try_into().unwrap());
+    let etat = match l.etat {
+        Suite::Confie(_) => "confié".to_owned(),
+        e => format!("{e:?}"),
+    };
+    let (r, s) = (&l.ma_reaction, &l.sa_reaction);
+    let vu = l.vu.is_some();
+    format!(
+        "[{id:08x} moi={} {} {etat} vu={vu} {r:?} {s:?}]",
+        l.moi,
+        contenu(l)
+    )
+}
+
+/// Suite de gestes `gestes` de la graine, retour au calme, invariants, relance.
+fn une(mode: usize, graine: u64, gestes: &[u64]) -> Result<(), String> {
+    let mut m = Monde::contacts_faits(if mode == 0 { 2 } else { 3 }, graine);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for g in gestes {
+            m.h = Hasard((graine * 1000 + g + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            m.geste(mode);
+        }
+        m.retour_au_calme();
+        let mut e = m.verifier();
+        if !e.is_empty() {
+            let c = m.tels.iter().map(|x| (x.connexion, x.reveil));
+            e.push(format!(
+                "t={} {:?} {:?}",
+                m.t,
+                c.collect::<Vec<_>>(),
+                m.srv.abonnes
+            ));
+            let b = m.srv.boites.values();
+            let b = b.map(|b| (b.rang, b.lecteurs.values().collect::<Vec<_>>()));
+            e.push(format!("{:?}", b.collect::<Vec<_>>()));
+        }
+        for i in 0..m.tels.len() {
+            let avant = m.photo(i);
+            m.tuer(i);
+            let apres = m.photo(i);
+            if avant != apres {
+                e.push(format!("{i} : relance {avant:#?} → {apres:#?}"));
+            }
+        }
+        e
+    }));
+    match r {
+        Ok(e) if e.is_empty() => Ok(()),
+        Ok(e) => Err(format!("{e:#?}\n{:#?}", m.journal)),
+        Err(_) => Err(format!("panique\n{:#?}", m.journal)),
+    }
+}
+
+/// Gestes retirés tant que l'échec reste.
+fn reduire(mode: usize, graine: u64, mut l: Vec<u64>) -> Vec<u64> {
+    let mut lot = l.len() / 2;
+    while lot > 0 {
+        let mut k = 0;
+        while k < l.len() {
+            let mut moins = l.clone();
+            moins.drain(k..(k + lot).min(l.len()));
+            if une(mode, graine, &moins).is_err() {
+                l = moins;
+            } else {
+                k += lot;
+            }
+        }
+        lot /= 2;
+    }
+    l
+}
+
+#[test]
+fn hasard() {
+    let env = |n: &str| std::env::var(n).ok();
+    let graines = env("GRAINES").unwrap_or("0..1".into());
+    let (a, b) = graines.split_once("..").unwrap();
+    let modes: Vec<usize> = env("MODE").map_or(vec![0, 1, 2], |m| vec![m.parse().unwrap()]);
+    let mut rates = 0;
+    for mode in modes {
+        for g in a.parse().unwrap()..b.parse::<u64>().unwrap() {
+            let mut l: Vec<u64> = (0..GESTES).collect();
+            if une(mode, g, &l).is_ok() {
+                continue;
+            }
+            rates += 1;
+            if env("REDUIRE").is_some() {
+                l = reduire(mode, g, l);
+            }
+            let e = une(mode, g, &l).err();
+            println!(
+                "=== mode {mode} graine {g} {l:?} : {}",
+                e.unwrap_or_default()
+            );
+        }
+    }
+    assert_eq!(rates, 0, "graines en échec");
+}
+
+// ---------------------------------------------------------------- croisements précis
+
+/// Panne numéro `cas` essayée : une sur dix-sept, toutes avec `TOUT`.
+fn essaye(cas: usize) -> bool {
+    cas.is_multiple_of(17) || std::env::var_os("TOUT").is_some()
+}
+
+/// `i` et `j` en appel, établi.
+fn en_appel(m: &mut Monde, i: usize, j: usize) {
+    m.appeler(i, j);
+    m.calmer();
+    assert!(m.tels[j].son.is_some());
+    m.decrocher(j, i);
+    m.calmer();
+    assert_eq!((m.etat(i, j), m.etat(j, i)), (Etat::Dans, Etat::Dans));
+}
+
+/// `i` rappelle `j` : `j` doit sonner dans les 5 s, ou les deux se retrouver en appel.
+fn rappel_sonne(m: &mut Monde, i: usize, j: usize) {
+    m.appeler(i, j);
+    m.calmer();
+    m.avancer(5000);
+    let dit = format!(
+        "sonnerie {:?}, états {:?} et {:?}, manqués {}",
+        m.tels[j].son,
+        m.etat(i, j),
+        m.etat(j, i),
+        m.tels[j].manques
+    );
+    assert!(
+        m.tels[j].son.is_some() || m.etat(j, i) == Etat::Dans,
+        "{dit}"
+    );
+}
+
+/// L'app de A meurt en appel ; B raccroche et rappelle aussitôt.
+#[test]
+fn rappel_apres_app_tuee_en_appel_l_autre_sonne() {
+    let mut m = Monde::contacts_faits(2, 1);
+    en_appel(&mut m, A, B);
+    m.avancer(5000);
+    m.tuer(A);
+    m.avancer(3000);
+    m.raccrocher(B, A);
+    m.calmer();
+    rappel_sonne(&mut m, B, A);
+}
+
+/// Réseau de A coupé, A raccroche ; B, qui n'en sait rien, raccroche et rappelle A revenu.
+#[test]
+fn rappel_apres_raccroche_hors_ligne_l_autre_sonne() {
+    let mut m = Monde::contacts_faits(2, 2);
+    en_appel(&mut m, A, B);
+    m.avancer(5000);
+    m.couper(A);
+    m.calmer();
+    m.raccrocher(A, B);
+    m.calmer();
+    // Fin abandonnée après 20 s hors ligne.
+    m.avancer(22_000);
+    m.rebrancher(A);
+    m.calmer();
+    m.raccrocher(B, A);
+    m.calmer();
+    rappel_sonne(&mut m, B, A);
+}
+
+/// A sonne chez B, son app meurt, il rappelle : B doit sonner à chaque fois (l'identifiant du
+/// nouvel appel est tiré au hasard : 6 essais).
+#[test]
+fn appel_relance_apres_app_tuee_pendant_la_sonnerie_l_autre_sonne() {
+    let mut muets = 0;
+    for g in 0..6 {
+        let mut m = Monde::contacts_faits(2, g);
+        m.appeler(A, B);
+        m.calmer();
+        m.avancer(2000);
+        m.tuer(A);
+        m.calmer();
+        // Sonnerie de l'ancien appel refusée par B, ou laissée : ici refusée.
+        let qui = qui(m.ik(A));
+        m.appel(B, P::Refuser { qui });
+        m.calmer();
+        m.appeler(A, B);
+        m.calmer();
+        m.avancer(5000);
+        muets += usize::from(m.tels[B].son.is_none() && m.etat(B, A) != Etat::Dans);
+    }
+    assert_eq!(muets, 0, "rappels muets sur 6");
+}
+
+/// A raccroche pendant que B, sorti puis revenu, attend son micro : B doit savoir pourquoi rien ne se passe.
+#[test]
+fn appel_fini_pendant_l_attente_du_micro_dit_a_l_ecran() {
+    let mut m = Monde::contacts_faits(2, 3);
+    m.appeler(A, B);
+    m.calmer();
+    m.decrocher(B, A);
+    m.raccrocher(A, B);
+    m.calmer();
+    let v = m.vue(B, A);
+    let dit = v.is_some_and(|v| v.erreur.is_some() || v.issue.is_some());
+    assert!(dit || m.tels[B].manques > 0, "décroché, puis plus rien");
+}
+
+/// Réseau de l'un coupé quand A appelle, revenu 8 s après : B sonne, une seule fois, et décroche.
+#[test]
+fn appel_lance_pendant_une_coupure_sonne_au_retour() {
+    for coupe in [A, B] {
+        let mut m = Monde::contacts_faits(2, 18);
+        m.couper(coupe);
+        m.calmer();
+        m.appeler(A, B);
+        m.calmer();
+        m.avancer(8000);
+        assert!(m.tels[B].son.is_none());
+        m.rebrancher(coupe);
+        m.calmer();
+        m.avancer(6000);
+        if coupe == A {
+            // Sans réseau, pas de relais : l'appel échoue tout de suite, dit à l'écran.
+            assert!(m.vue(A, B).is_some_and(|v| v.erreur.is_some()));
+            continue;
+        }
+        assert!(m.tels[B].son.is_some());
+        m.decrocher(B, A);
+        m.calmer();
+        assert_eq!((m.etat(A, B), m.etat(B, A)), (Etat::Dans, Etat::Dans));
+    }
+}
+
+/// Trames d'appel arrivées deux époques trop tard : illisibles, donc perdues, et rien d'autre ne
+/// casse ; un appel fait ensuite sonne.
+#[test]
+fn trames_d_appel_vieilles_de_deux_epoques_perdues_sans_dommage() {
+    let mut m = Monde::contacts_faits(2, 19);
+    m.appeler(A, B);
+    let mut vieilles = Vec::new();
+    for _ in 0..200 {
+        // Volatile : rang nul après la boîte.
+        let est = |x: &mut (usize, Vec<u8>)| x.1[0] == 0x81 && x.1[17..25] == [0; 8];
+        vieilles.extend(m.srv.courrier.extract_if(.., est));
+        m.pas();
+    }
+    assert!(!vieilles.is_empty() && m.tels[B].son.is_none());
+    m.raccrocher(A, B);
+    m.calmer();
+    for _ in 0..3 {
+        m.avancer(70 * MINUTE);
+        m.texte(A, B, "a", 5);
+        m.calmer();
+        m.texte(B, A, "b", 5);
+        m.calmer();
+    }
+    let sons = m.tels[B].manques;
+    m.srv.courrier.extend(vieilles);
+    m.calmer();
+    assert_eq!((m.tels[B].son, m.tels[B].manques), (None, sons));
+    m.texte(A, B, "après", 5);
+    m.calmer();
+    assert_eq!(m.fil(B, A).last().map(|l| contenu(l)), Some("après".into()));
+    rappel_sonne(&mut m, A, B);
+}
+
+/// B écrit pendant que A, hors ligne, nettoie pour les deux : effacé chez l'un, effacé chez l'autre.
+#[test]
+fn nettoyer_pour_deux_croise_avec_un_message_en_route() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.texte(A, B, "avant", 5);
+    m.calmer();
+    m.couper(A);
+    m.calmer();
+    let ik = m.ik(B);
+    m.dire(A, "nettoyer", |demande| D::Nettoyer {
+        demande,
+        ik,
+        pour_deux: true,
+    });
+    m.calmer();
+    m.avancer(MINUTE);
+    m.texte(B, A, "écrit après le nettoyage", 5);
+    m.calmer();
+    m.rebrancher(A);
+    m.calmer();
+    m.avancer(MINUTE);
+    let chez = |m: &Monde, i, j| m.fil(i, j).into_iter().map(contenu).collect::<Vec<_>>();
+    assert_eq!(chez(&m, A, B), chez(&m, B, A));
+}
+
+/// Demande effacée pour soi, refaite : l'autre voit la nouvelle et peut y répondre.
+#[test]
+fn c_est_bien_toi_redemande_apres_effacement_local() {
+    let mut m = Monde::contacts_faits(2, 5);
+    m.reconnaitre(A, B);
+    m.calmer();
+    let d = m.demander_preuve(A, B);
+    m.calmer();
+    let id = m.id(A, d);
+    m.agir(A, B, id, Acte::Supprimer { pour_deux: false });
+    m.calmer();
+    let d = m.demander_preuve(A, B);
+    m.calmer();
+    let id = m.id(A, d);
+    m.prouver(B, A);
+    m.calmer();
+    let l = m.fil(A, B).into_iter().find(|l| l.id == id).unwrap();
+    let juge = matches!(
+        l.corps,
+        Corps::PreuvePosee {
+            verdict: Some(_),
+            ..
+        }
+    );
+    let recues: Vec<_> = m.fil(B, A).iter().map(|l| l.id == id).collect();
+    assert!(
+        juge,
+        "sans réponse ; chez B, la nouvelle demande : {recues:?}"
+    );
+}
+
+/// L'autre efface la demande sans répondre : on peut redemander.
+#[test]
+fn c_est_bien_toi_effacee_par_l_autre_peut_etre_redemandee() {
+    let mut m = Monde::contacts_faits(2, 6);
+    m.reconnaitre(A, B);
+    m.calmer();
+    let d = m.demander_preuve(A, B);
+    m.calmer();
+    let id = m.id(A, d);
+    m.agir(B, A, id, Acte::Supprimer { pour_deux: true });
+    m.calmer();
+    m.avancer(10 * MINUTE);
+    let d = m.demander_preuve(A, B);
+    m.calmer();
+    let refus = matches!(&m.tels[A].rendus[&d], Rendu::Dit(Err(_)));
+    assert!(!refus, "nouvelle demande refusée");
+}
+
+/// « Ça a coupé » : B raccroche et rappelle avant que la fin de A lui revienne.
+#[test]
+fn raccrocher_puis_rappeler_aussitot_l_autre_sonne() {
+    let mut m = Monde::contacts_faits(2, 7);
+    en_appel(&mut m, A, B);
+    m.raccrocher(B, A);
+    rappel_sonne(&mut m, B, A);
+}
+
+/// App tuée à chaque pas d'un « Nettoyer pour nous deux » : ce qui est écrit après la relance reste.
+#[test]
+fn nettoyer_app_tuee_a_chaque_pas_le_message_suivant_reste() {
+    let mut perdus = Vec::new();
+    for pas in (0..40).filter(|p| essaye(*p)) {
+        let mut m = Monde::contacts_faits(2, 8);
+        m.texte(A, B, "avant", 5);
+        m.calmer();
+        let ik = m.ik(B);
+        m.dire(A, "nettoyer", |demande| D::Nettoyer {
+            demande,
+            ik,
+            pour_deux: true,
+        });
+        for _ in 0..pas {
+            m.pas();
+        }
+        m.tuer(A);
+        m.fil(A, B).is_empty().then(|| m.texte(A, B, "après", 5));
+        m.calmer();
+        m.avancer(MINUTE);
+        let l = |m: &Monde, i, j| m.fil(i, j).into_iter().map(contenu).collect::<Vec<_>>();
+        if l(&m, A, B) != l(&m, B, A) {
+            perdus.push((pas, l(&m, A, B), l(&m, B, A)));
+        }
+    }
+    assert!(perdus.is_empty(), "{perdus:?}");
+}
+
+/// Bloquer, débloquer, redemander, accepter, avec à chaque fois une panne à un pas différent :
+/// une fois les gestes refaits, la conversation marche des deux côtés, appel compris.
+#[test]
+fn bloquer_debloquer_redemander_avec_une_panne_a_chaque_pas() {
+    let mut rates = Vec::new();
+    for genre in 0..4 {
+        for quand in 1..9u32 {
+            for qui in [A, B] {
+                if !essaye(genre * 16 + quand as usize * 2 + qui) {
+                    continue;
+                }
+                let mut m = Monde::contacts_faits(2, 9);
+                m.texte(A, B, "avant", 5);
+                m.calmer();
+                let panne = |m: &mut Monde| match genre {
+                    0 => m.tels[qui].http = quand,
+                    1 => m.tels[qui].ecriture = quand,
+                    2 => m.tels[qui].coffre = quand,
+                    _ => {
+                        for _ in 0..quand * 2 {
+                            m.pas();
+                        }
+                        m.tuer(qui);
+                    }
+                };
+                m.bloquer(A, B);
+                panne(&mut m);
+                m.retour_au_calme();
+                for _ in 0..2 {
+                    m.debloquer(A, B);
+                    m.calmer();
+                }
+                for tour in 0..4 {
+                    if m.lies(A, B) && m.lies(B, A) {
+                        break;
+                    }
+                    let (de, vers) = if tour % 2 == 0 { (A, B) } else { (B, A) };
+                    m.chercher(de, vers);
+                    m.calmer();
+                    m.demander(de, true);
+                    if tour == 0 {
+                        panne(&mut m);
+                    }
+                    m.retour_au_calme();
+                    m.relever(vers);
+                    m.calmer();
+                    if let Some(n) = m.tels[vers].relevees.last().map(|d| d.n) {
+                        m.contact(vers, "accepter", |demande| C::Accepter { demande, n });
+                        if tour == 0 {
+                            panne(&mut m);
+                        }
+                    }
+                    m.retour_au_calme();
+                }
+                m.texte(A, B, "aller", 5);
+                m.calmer();
+                m.texte(B, A, "retour", 5);
+                m.calmer();
+                let mut e = m.verifier();
+                for (i, j) in [(A, B), (B, A)] {
+                    let vus: Vec<_> = m.fil(i, j).into_iter().map(contenu).collect();
+                    if !m.lies(i, j) || !vus.ends_with(&["aller".into(), "retour".into()]) {
+                        e.push(format!("{i}→{j} lié {} {vus:?}", m.lies(i, j)));
+                    }
+                }
+                if !e.is_empty() {
+                    rates.push(format!("genre {genre} quand {quand} qui {qui} : {e:?}"));
+                }
+            }
+        }
+    }
+    assert!(rates.is_empty(), "{rates:#?}");
+}
+
+/// Hors ligne : j'écris, je réagis à mon message, je le modifie ; l'autre voit tout.
+#[test]
+fn reaction_gardee_quand_le_message_est_modifie_hors_ligne() {
+    let mut m = Monde::contacts_faits(2, 10);
+    m.couper(A);
+    m.calmer();
+    let d = m.texte(A, B, "un", 5);
+    m.calmer();
+    let id = m.id(A, d);
+    m.agir(A, B, id, Acte::Reagir("👍".into()));
+    m.calmer();
+    m.agir(A, B, id, Acte::Modifier(Zeroizing::new("deux".into())));
+    m.calmer();
+    m.rebrancher(A);
+    m.calmer();
+    m.avancer(MINUTE);
+    let (ici, la) = (m.fil(A, B)[0], m.fil(B, A)[0]);
+    assert_eq!(contenu(ici), contenu(la));
+    assert_eq!(
+        ici.ma_reaction, la.sa_reaction,
+        "réaction perdue chez l'autre"
+    );
+}
+
+/// Ajout par QR, avec une panne à chaque pas chez l'un puis l'autre ; refait si besoin.
+#[test]
+fn qr_avec_une_panne_a_chaque_pas() {
+    let mut rates = Vec::new();
+    for genre in 0..4 {
+        for quand in 1..9u32 {
+            for qui in [A, B] {
+                if !essaye(genre * 16 + quand as usize * 2 + qui) {
+                    continue;
+                }
+                let mut m = Monde::nouveau(2, 11);
+                for tour in 0..3 {
+                    if m.lies(A, B) && m.lies(B, A) {
+                        break;
+                    }
+                    let d = m.contact(A, "qr", |demande| C::AfficherQr { demande });
+                    m.calmer();
+                    let Some(Rendu::Qr(Some(qr))) = m.tels[A].rendus.remove(&d) else {
+                        continue;
+                    };
+                    let texte = Zeroizing::new(qr);
+                    m.contact(B, "chercher", |demande| C::ChercherQr { demande, texte });
+                    m.calmer();
+                    m.demander(B, false);
+                    if tour == 0 {
+                        match genre {
+                            0 => m.tels[qui].http = quand,
+                            1 => m.tels[qui].ecriture = quand,
+                            2 => m.tels[qui].coffre = quand,
+                            _ => {
+                                for _ in 0..quand * 2 {
+                                    m.pas();
+                                }
+                                m.tuer(qui);
+                            }
+                        }
+                    }
+                    m.calmer();
+                    m.relever(A);
+                    m.calmer();
+                    if let Some(n) = m.tels[A].relevees.last().map(|d| d.n) {
+                        m.contact(A, "accepter", |demande| C::Accepter { demande, n });
+                    }
+                    m.retour_au_calme();
+                }
+                m.texte(A, B, "aller", 5);
+                m.calmer();
+                m.texte(B, A, "retour", 5);
+                m.calmer();
+                let mut e = m.verifier();
+                for (i, j) in [(A, B), (B, A)] {
+                    let vus: Vec<_> = m.fil(i, j).into_iter().map(contenu).collect();
+                    if !m.lies(i, j) || vus != ["aller", "retour"] {
+                        e.push(format!("{i}→{j} lié {} {vus:?}", m.lies(i, j)));
+                    }
+                }
+                if !e.is_empty() {
+                    rates.push(format!("genre {genre} quand {quand} qui {qui} : {e:?}"));
+                }
+            }
+        }
+    }
+    assert!(rates.is_empty(), "{rates:#?}");
+}
+
+/// Deux écritures en route, la première rate, l'app meurt : ce qui est parti chez l'autre reste
+/// chez moi.
+#[test]
+fn ecriture_ratee_puis_app_tuee_message_parti_garde_chez_moi() {
+    let mut m = Monde::contacts_faits(2, 13);
+    m.tels[A].ecriture = 1;
+    m.texte(A, B, "un", 5);
+    m.texte(A, B, "deux", 5);
+    m.calmer();
+    m.tuer(A);
+    m.avancer(MINUTE);
+    let chez = |m: &Monde, i, j| m.fil(i, j).into_iter().map(contenu).collect::<Vec<_>>();
+    assert_eq!(chez(&m, A, B), chez(&m, B, A));
+}
+
+/// A épingle un message, puis un autre que B vient d'effacer : B ne garde pas l'ancienne épingle.
+#[test]
+fn epingle_changee_croisee_avec_un_effacement() {
+    let mut m = Monde::contacts_faits(2, 14);
+    let un = m.texte(A, B, "un", 5);
+    m.calmer();
+    let deux = m.texte(A, B, "deux", 5);
+    m.calmer();
+    let (un, deux) = (m.id(A, un), m.id(A, deux));
+    m.agir(A, B, un, Acte::Epingler(true));
+    m.calmer();
+    m.couper(B);
+    m.calmer();
+    m.agir(B, A, deux, Acte::Supprimer { pour_deux: true });
+    m.agir(A, B, deux, Acte::Epingler(true));
+    m.calmer();
+    m.rebrancher(B);
+    m.calmer();
+    m.avancer(MINUTE);
+    let chez_a = m.tels[A]
+        .m
+        .discussions()
+        .unwrap()
+        .epingle(&m.ik(B))
+        .map(contenu);
+    let chez_b = m.tels[B].m.discussions().unwrap().epingle_autre(&m.ik(A));
+    assert_eq!(chez_a, chez_b.map(contenu));
+}
+
+/// A et B hors ligne plus d'une heure, revenus en même temps : le Commit de B passe avant le message
+/// de A, écrit deux époques plus tôt ; B le jette. L'ordre des trames est tiré : 5 essais.
+#[test]
+fn message_ecrit_hors_ligne_recu_quand_l_autre_revient_en_meme_temps() {
+    let mut perdus = Vec::new();
+    for g in 0..5 {
+        let mut m = Monde::contacts_faits(2, 100 + g);
+        let d = m.texte(A, B, "un", 5);
+        m.calmer();
+        let id = m.id(A, d);
+        m.couper(A);
+        m.calmer();
+        m.avancer(70 * MINUTE);
+        m.agir(B, A, id, Acte::Reagir("👍".into()));
+        m.calmer();
+        let d = m.texte(A, B, "deux", 5);
+        m.calmer();
+        let id = m.id(A, d);
+        m.couper(B);
+        m.calmer();
+        m.avancer(70 * MINUTE);
+        m.retour_au_calme();
+        m.avancer(300 * MINUTE);
+        if !m.fil(B, A).iter().any(|l| l.id == id) {
+            let l = m.fil(A, B).into_iter().find(|l| l.id == id);
+            perdus.push((g, l.map(dite)));
+        }
+    }
+    assert!(perdus.is_empty(), "jamais reçus : {perdus:#?}");
+}
+
+/// Trois messages, une réaction, une modification et un effacement, une écriture ratée puis l'app
+/// tuée, à chaque fois ailleurs : les deux gardent la même chose.
+#[test]
+fn chaque_ecriture_coupee_les_deux_fils_restent_pareils() {
+    let mut ecarts = Vec::new();
+    for quand in 0..10 {
+        for (k, pas) in [0, 1, 2, 3, 5, 8, 13, 21, 34].into_iter().enumerate() {
+            if !essaye(quand as usize * 9 + k) {
+                continue;
+            }
+            let mut m = Monde::contacts_faits(2, 15);
+            m.texte(A, B, "zéro", 5);
+            m.calmer();
+            m.tels[A].ecriture = quand;
+            for x in ["un", "deux", "trois"] {
+                m.texte(A, B, x, 5);
+            }
+            let id = |m: &Monde, k: usize| m.fil(A, B)[k].id;
+            let (zero, deux, trois) = (id(&m, 0), id(&m, 2), id(&m, 3));
+            m.agir(A, B, zero, Acte::Reagir("👍".into()));
+            m.pas();
+            m.agir(
+                A,
+                B,
+                deux,
+                Acte::Modifier(Zeroizing::new("deux bis".into())),
+            );
+            m.agir(A, B, trois, Acte::Supprimer { pour_deux: true });
+            for _ in 0..pas {
+                m.pas();
+            }
+            m.tuer(A);
+            m.retour_au_calme();
+            let vu = |l: &Ligne, r: &Option<String>| (contenu(l), r.clone());
+            let ici: Vec<_> = m.fil(A, B).iter().map(|l| vu(l, &l.ma_reaction)).collect();
+            let la: Vec<_> = m.fil(B, A).iter().map(|l| vu(l, &l.sa_reaction)).collect();
+            if ici != la {
+                ecarts.push((quand, pas, ici, la));
+            }
+        }
+    }
+    assert!(ecarts.is_empty(), "{ecarts:#?}");
+}
+
+/// Boîte pleine pendant deux heures, l'autre reste actif : le message arrive, une seule fois.
+#[test]
+fn boite_pleine_puis_videe_le_message_arrive() {
+    let mut m = Monde::contacts_faits(2, 16);
+    let refuser = |m: &mut Monde| m.srv.depot_refuse = Some(BOITE_PLEINE);
+    refuser(&mut m);
+    let d = m.texte(A, B, "un", 5);
+    m.texte(A, B, "deux", 5);
+    m.calmer();
+    let id = m.id(A, d);
+    let Suite::Confie(envoi) = m.fil(A, B)[0].etat else {
+        panic!("pas confié");
+    };
+    for _ in 0..12 {
+        refuser(&mut m);
+        m.avancer(10 * MINUTE);
+        m.texte(B, A, "là ?", 5);
+        m.calmer();
+    }
+    m.srv.depot_refuse = None;
+    m.avancer(3 * 60 * MINUTE);
+    let recus = m.fil(B, A).into_iter().filter(|l| !l.moi);
+    let recus: Vec<_> = recus.map(contenu).collect();
+    let c = m.tels[A].m.contacts().unwrap().conversations().unwrap();
+    let remise = c.remise(&envoi, m.cx(A).maintenant);
+    assert_eq!(recus, ["un", "deux"], "{id:02x?} {remise:?}");
+}
+
+/// Déconnecté pendant un envoi ou un appel, à chaque pas, puis revenu : rien ne reste ouvert, les
+/// deux se parlent et s'appellent de nouveau.
+#[test]
+fn se_deconnecter_a_chaque_pas_puis_revenir() {
+    let mut rates = Vec::new();
+    for pas in 0..24 {
+        for appel in [false, true] {
+            if !essaye(pas * 2 + usize::from(appel)) {
+                continue;
+            }
+            let mut m = Monde::contacts_faits(2, 17);
+            m.texte(B, A, "avant", 5);
+            m.calmer();
+            if appel {
+                m.appeler(B, A);
+                m.calmer();
+                m.decrocher(A, B);
+            } else {
+                m.texte(A, B, "pendant", 5);
+            }
+            for _ in 0..pas {
+                m.pas();
+            }
+            m.deconnecter(A);
+            m.retour_au_calme();
+            m.texte(B, A, "retour", 5);
+            m.texte(A, B, "aller", 5);
+            m.calmer();
+            let dernier = |m: &Monde, i, j| {
+                let l = m.fil(i, j).into_iter().filter(|l| !l.moi);
+                l.map(contenu).rfind(|x| !x.is_empty())
+            };
+            let recus = (dernier(&m, A, B), dernier(&m, B, A));
+            if recus != (Some("retour".into()), Some("aller".into())) {
+                rates.push(format!("pas {pas} appel {appel} : {recus:?}"));
+                continue;
+            }
+            rappel_sonne(&mut m, B, A);
+        }
+    }
+    assert!(rates.is_empty(), "{rates:#?}");
+}
+
+/// Réseau coupé à chaque pas d'un envoi (l'accusé du serveur peut se perdre), l'autre change
+/// d'époque pendant ce temps : chaque message arrive une fois, dans l'ordre.
+#[test]
+fn envoi_coupe_a_chaque_pas_recu_une_seule_fois() {
+    let mut ecarts = Vec::new();
+    for pas in 0..24 {
+        for (k, minutes) in [1, 70, 140].into_iter().enumerate() {
+            if !essaye(pas * 3 + k) {
+                continue;
+            }
+            let mut m = Monde::contacts_faits(2, 20);
+            for x in ["un", "deux", "trois"] {
+                m.texte(A, B, x, 5);
+            }
+            for _ in 0..pas {
+                m.pas();
+            }
+            m.couper(A);
+            m.texte(B, A, "pendant", 5);
+            m.calmer();
+            m.avancer(minutes * MINUTE);
+            m.texte(B, A, "encore", 5);
+            m.calmer();
+            m.retour_au_calme();
+            m.avancer(140 * MINUTE);
+            let recus = |i, j| {
+                let l = m.fil(i, j).into_iter().filter(|l| !l.moi);
+                l.map(contenu).collect::<Vec<_>>()
+            };
+            let (la, ici) = (recus(B, A), recus(A, B));
+            if la != ["un", "deux", "trois"] || ici != ["pendant", "encore"] {
+                ecarts.push((pas, minutes, la, ici));
+            }
+        }
+    }
+    assert!(ecarts.is_empty(), "{ecarts:#?}");
+}
+
+/// « Nettoyer pour nous deux » : le message de l'autre, en route, part chez les deux ; ce qui est
+/// écrit après, par l'un ou l'autre, reste.
+#[test]
+fn nettoyer_ne_retire_que_ce_qui_precede() {
+    let mut m = Monde::contacts_faits(2, 21);
+    m.texte(A, B, "a1", 5);
+    m.texte(B, A, "b1", 5);
+    m.calmer();
+    m.couper(B);
+    m.calmer();
+    m.texte(B, A, "b2", 5);
+    m.calmer();
+    m.avancer(MINUTE);
+    let ik = m.ik(B);
+    m.dire(A, "nettoyer", |demande| D::Nettoyer {
+        demande,
+        ik,
+        pour_deux: true,
+    });
+    m.calmer();
+    m.avancer(MINUTE);
+    m.texte(A, B, "a3", 5);
+    m.calmer();
+    m.rebrancher(B);
+    m.calmer();
+    m.texte(B, A, "b3", 5);
+    m.calmer();
+    m.avancer(MINUTE);
+    let chez = |i, j| m.fil(i, j).into_iter().map(contenu).collect::<Vec<_>>();
+    let (a, b) = (chez(A, B), chez(B, A));
+    assert_eq!(a, b);
+    assert!(
+        a.contains(&"a3".into()) && a.contains(&"b3".into()),
+        "{a:?}"
+    );
+    assert!(
+        !a.contains(&"a1".into()) && !a.contains(&"b1".into()),
+        "{a:?}"
+    );
+}
+
+/// Demandée chaque minute pendant une demi-heure, l'autre ne regarde pas : une seule demande
+/// vivante, remplacée toutes les 5 min au plus ; vue, jamais pendant les 30 s laissées pour répondre.
+#[test]
+fn c_est_bien_toi_demandee_en_boucle_une_seule_vivante() {
+    let mut m = Monde::contacts_faits(2, 22);
+    m.reconnaitre(A, B);
+    m.calmer();
+    let mut acceptees = 0;
+    for _ in 0..30 {
+        let d = m.demander_preuve(A, B);
+        m.calmer();
+        acceptees += usize::from(matches!(&m.tels[A].rendus[&d], Rendu::Dit(Ok(_))));
+        for (i, j) in [(A, B), (B, A)] {
+            assert_eq!(m.fil(i, j).len(), 1);
+        }
+        m.avancer(MINUTE);
+    }
+    assert!((2..=6).contains(&acceptees), "{acceptees}");
+    m.voir(B, A);
+    m.calmer();
+    m.avancer(20_000);
+    let d = m.demander_preuve(A, B);
+    m.calmer();
+    assert!(matches!(&m.tels[A].rendus[&d], Rendu::Dit(Err(_))));
+}
+
+// ---------------------------------------------------------------- banc à coupures
+
+/// Temps qui passe avec un réseau lent : réveils échus, puis `pas` échanges au plus.
+fn tic(m: &mut Monde, ms: u64, pas: usize) {
+    m.t += ms;
+    m.srv.maintenant += ms;
+    for i in 0..m.tels.len() {
+        if m.tels[i].reveil.is_some_and(|a| a <= m.t) {
+            m.tels[i].reveil = None;
+            m.ev(i, Evenement::Heure);
+        }
+    }
+    for _ in 0..pas {
+        m.pas();
+    }
+}
+
+/// Un appel, 1 à 3 coupures, des messages et des Commits en même temps ; décroché ou refusé dès
+/// que ça sonne. `pile` : coupé juste après les deux premiers décrochés. À la fin, tous les deux
+/// ensemble ou aucun, puis plus rien après avoir raccroché. Rend le plus long temps seul dans
+/// l'appel, et le plus long temps à voir l'appel sans sonnerie, réseau rétabli.
+fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
+    const TIC: u64 = 50;
+    let mut m = Monde::contacts_faits(2, 7000 + graine);
+    m.h = Hasard((graine + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    // Commit de chacun dû pendant l'appel.
+    if m.h.n(2) == 0 {
+        m.texte(A, B, "a", 5);
+        m.texte(B, A, "b", 5);
+        m.calmer();
+        m.avancer(60 * MINUTE - 2000);
+    }
+    let debit = [2, 4, 12][m.h.n(3)];
+    let (p, q) = if m.h.n(2) == 0 { (A, B) } else { (B, A) };
+    let refuse = !pile && m.h.n(2) == 0;
+    let depart = m.t;
+    // Heure, téléphone, coupé (vrai) ou rebranché.
+    let mut coupures: Vec<(u64, usize, bool)> = Vec::new();
+    if !pile {
+        for k in 0..1 + m.h.n(3) {
+            let quand = depart + m.h.n([750, 3000, 15_000][k]) as u64;
+            let duree = 100 + m.h.n(6000) as u64;
+            let qui = m.h.n(3);
+            for i in [A, B].into_iter().filter(|i| qui == 2 || qui == *i) {
+                coupures.extend([(quand, i, true), (quand + duree, i, false)]);
+            }
+        }
+    }
+    let ecrits: Vec<u64> = (0..4).map(|_| depart + m.h.n(8000) as u64).collect();
+    let (mut pires, mut seul, mut muet) = ([0; 2], [0; 2], 0);
+    let mut decroches = 0;
+    let mut raccroche = false;
+    m.appeler(p, q);
+    loop {
+        tic(&mut m, TIC, debit);
+        for (k, quand) in ecrits.iter().enumerate() {
+            if (m.t - TIC..m.t).contains(quand) {
+                m.texte(k % 2, 1 - k % 2, "pendant", 5);
+            }
+        }
+        while let Some(k) = coupures.iter().position(|c| c.0 <= m.t) {
+            let (_, i, coupe) = coupures.remove(k);
+            if coupe {
+                m.couper(i);
+            } else {
+                m.rebrancher(i);
+            }
+        }
+        let v = m.vue(q, p);
+        if let Some(v) = v.filter(|v| v.sonnerie.is_some() && !raccroche) {
+            if refuse {
+                let qui = qui(m.ik(p));
+                m.appel(q, P::Refuser { qui });
+            } else {
+                assert_eq!(v.etat, Etat::SansNous);
+                m.decrocher(q, p);
+                decroches += 1;
+                if pile && decroches <= 2 {
+                    for _ in 0..m.h.n(4) {
+                        m.pas();
+                    }
+                    let qui = m.h.n(3);
+                    let duree = 100 + m.h.n(4000) as u64;
+                    for i in [p, q].into_iter().filter(|i| qui == 2 || qui == *i) {
+                        m.couper(i);
+                        coupures.push((m.t + duree, i, false));
+                    }
+                }
+            }
+        }
+        let etats = [m.etat(p, q), m.etat(q, p)];
+        let dedans = |e: Etat| matches!(e, Etat::Dans | Etat::Entree);
+        if m.tels.iter().all(|x| x.reseau) {
+            for k in 0..2 {
+                let un = etats[k] == Etat::Dans && !dedans(etats[1 - k]);
+                seul[k] = if un { seul[k] + TIC } else { 0 };
+                pires[0] = pires[0].max(seul[k]);
+            }
+            let sans =
+                etats[1] == Etat::SansNous && m.vue(q, p).is_some_and(|v| v.sonnerie.is_none());
+            muet = if sans { muet + TIC } else { 0 };
+            pires[1] = pires[1].max(muet);
+        }
+        let vide = etats == [Etat::Aucun; 2];
+        let avec = |i, j| m.vue(i, j).is_some_and(|v: appels::Vue| v.autre.is_some());
+        let deux = etats == [Etat::Dans; 2] && avec(p, q) && avec(q, p);
+        let calme = coupures.is_empty() && m.t > depart + 15_000;
+        if vide && calme {
+            m.calmer();
+            if m.tels
+                .iter()
+                .any(|x| !x.micros.is_empty() || x.permis || x.son.is_some())
+            {
+                return Err("micro ou son resté".into());
+            }
+            return Ok(pires);
+        }
+        if deux && calme && !raccroche {
+            raccroche = true;
+            let (i, j) = if m.h.n(2) == 0 { (A, B) } else { (B, A) };
+            if m.h.n(2) == 0 {
+                let k = m.h.n(2);
+                m.couper(k);
+                coupures.push((m.t + 100 + m.h.n(5000) as u64, k, false));
+            }
+            m.raccrocher(i, j);
+        }
+        if m.t > depart + 320_000 {
+            return Err(format!(
+                "sans issue {etats:?} {:?} {:?}",
+                m.vue(p, q),
+                m.vue(q, p)
+            ));
+        }
+    }
+}
+
+/// Un appel ne reste jamais ouvert d'un seul côté plus de 20 s une fois le réseau revenu, ni
+/// affiché sans sonner. `BANC=250` : graines au hasard, puis la moitié pile au décroché.
+#[test]
+fn banc_a_coupures() {
+    let n: u64 = std::env::var("BANC").map_or(6, |n| n.parse().unwrap());
+    let mut rates = Vec::new();
+    let mut pires = [0; 2];
+    for (g, pile) in (0..n)
+        .map(|g| (g, false))
+        .chain((0..n / 2).map(|g| (g, true)))
+    {
+        match banc(g, pile) {
+            Ok(l) if l.iter().all(|x| *x <= 20_000) => {
+                pires = [pires[0].max(l[0]), pires[1].max(l[1])];
+            }
+            r => rates.push((g, pile, r)),
+        }
+    }
+    println!(
+        "au pire : seul {} ms, affiché sans sonner {} ms",
+        pires[0], pires[1]
+    );
+    assert!(rates.is_empty(), "{} : {rates:#?}", rates.len());
+}
