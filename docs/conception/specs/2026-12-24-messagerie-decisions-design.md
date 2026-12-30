@@ -1243,11 +1243,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
 - **D42-223, notre propre dessin** (demande du propriétaire, 30 décembre 2026 : reprendre les bonnes idées des autres apps, jamais leur dessin) :
   - **Vocal** (demande du propriétaire, 30 décembre 2026) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre claire comme le champ du message, pause, envoyer. La barre
-    porte le ruban de la voix, la durée en petit dessous à droite (la voix entre par la droite) et, au bout, l'œil « une seule écoute » (rond de couleur quand il est choisi) ; les ronds et les marges se
+    porte le ruban de la voix, la durée dans une étiquette posée sur le bord, à droite (la voix entre par la droite), et, au bout, l'œil « une seule écoute » (rond de couleur quand il est choisi) ; les ronds et les marges se
     réduisent un peu pour lui laisser la place. En pause, la barre devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà
     de 3 s, « Annuler » le rend quelques secondes. Au pouce : on glisse sur le bouton voulu ; lâcher ailleurs envoie.
-  - **Texte sélectionné** (demande du propriétaire) : menu d'un message ouvert, son texte se sélectionne et « Copier » ne copie que le choix. La sélection échange les
-    deux couleurs de la bulle, donc elle se voit sur toutes. Un message protégé ne se sélectionne pas.
+  - **Copier une partie d'un message** (demande du propriétaire, 30 décembre 2026) : deux touchers choisissent un mot, dont on tire les deux bouts ; trois touchers, tout le
+    message ; un seul bouton, « Copier ». L'appui long garde le menu complet. Deux touchers n'envoient donc plus un cœur. Le texte choisi échange les deux couleurs de la
+    bulle, donc il se voit sur toutes. Un message protégé ne se sélectionne pas.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
   - **Une seule fois** : un œil qui porte un « 1 » (choix du propriétaire).
   - **Réactions** (validé par le propriétaire) : seul l'émoji bouge, sur la bulle, et chaque famille d'émojis a son geste (le cœur bat, le rire se secoue, la fusée

@@ -268,8 +268,8 @@ class App {
     this.qui = qui || "lina"; this.themes = theme ? { [this.qui]: theme } : {}; this.retard = new Map(); this.brouillons = {}; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
     hote.innerHTML = `<div class="app crec"><div class="fondec"></div>${BARRE}<div class="corps" style="display:contents"></div></div><div class="fant" aria-hidden="true"></div>`;
     this.el = $(".app", hote); this.corps = $(".corps", hote); this.fant = $(".fant", hote); if (typeof gestes !== "undefined") gestes(this);
-    this.el.addEventListener("click", (e) => e.target.closest(".choisi") || this.clic(e));
-    this.el.addEventListener("contextmenu", (e) => { const b = e.target.closest(".b"); if (b?.matches(".choisi")) return; const l = !b && e.target.closest(DISC); if (b || l) e.preventDefault(); if (b) this.menu(b); else if (l) ACT.menudisc(this, l); });
+    this.el.addEventListener("click", (e) => this.touche(e) || this.clic(e));
+    this.el.addEventListener("contextmenu", (e) => { const b = e.target.closest(".b"); const l = !b && e.target.closest(DISC); if (b || l) e.preventDefault(); if (b) this.menu(b); else if (l) ACT.menudisc(this, l); });
     // Une personne est agrandie : glisser le doigt sur les petites caméras change celle qu'on voit en grand.
     // Appui long sur les petites caméras : on déplace leur colonne où on veut. Sans appui long, glisser change la personne vue en grand.
     const PETITE = ".zoomee .caze:not(.zoom,.moivu)";
@@ -282,10 +282,7 @@ class App {
     const lache = () => { const g = this.geste; if (!g) return; clearTimeout(g.t); const c = $(".cazes", this.el); this.geste = null; if (!c) return; c.classList.remove("porte");
       if (g.porte && g.lx !== undefined) { this.glisseZ = Date.now(); const r = c.getBoundingClientRect(), fx = (g.lx - r.left) / r.width, fy = (g.ly - r.top) / r.height, d = [["d", 1 - fx], ["g", fx], ["h", fy], ["b", 1 - fy]].sort((a, b) => a[1] - b[1])[0][0]; c.dataset.bord = d; } c.style.removeProperty("--dx"); c.style.removeProperty("--dy"); };
     this.el.addEventListener("pointerup", lache); this.el.addEventListener("pointercancel", lache);
-    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); if (e.target.closest(".reacs")) { const m = e.target.closest(".b"); this.appui = setTimeout(() => { this.long = true; ACT.quireac(this, m); }, 420); } if (e.target.closest(".trb.lg")) this.appui = setTimeout(() => { this.long = true; ACT.langues(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]") && !horsPortee(this, "vocal")) { this.micro(); this.tient(e); } if (b && !b.matches(".choisi") && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const pr = e.target.closest(".idg.pr"); if (pr) glisse(this, e, () => pr, true); const ct = e.target.closest(".li.ct"); if (ct) glisseContact(this, ct, e); const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
-    // Menu ouvert, le texte du message se sélectionne : « Copier » ne copie alors que ce qui est choisi.
-    document.addEventListener("selectionchange", () => { const c = $(".menu [data-a=copie]", this.el), g = getSelection(); if (c) c.lastChild.data = !g.isCollapsed && this.cible?.contains(g.anchorNode) ? "Copier la sélection" : "Copier"; });
-    this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !b.matches(".choisi") && !e.target.closest("button")) this.reagit(b, "coeur"); });
+    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); if (e.target.closest(".reacs")) { const m = e.target.closest(".b"); this.appui = setTimeout(() => { this.long = true; ACT.quireac(this, m); }, 420); } if (e.target.closest(".trb.lg")) this.appui = setTimeout(() => { this.long = true; ACT.langues(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]") && !horsPortee(this, "vocal")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const pr = e.target.closest(".idg.pr"); if (pr) glisse(this, e, () => pr, true); const ct = e.target.closest(".li.ct"); if (ct) glisseContact(this, ct, e); const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
     for (const n of ["pointerup", "pointermove", "pointercancel"]) this.el.addEventListener(n, (e) => { if (n !== "pointermove" || Math.abs(e.movementY) > 3) clearTimeout(this.appui); });
     this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else if (e.target.dataset.s) SAISIE[e.target.dataset.s](this, e.target); else if (e.target.closest(".champ")) { this.bouton(); this.guette(e.target); } });
     this.el.addEventListener("keydown", (e) => { if (e.target.closest(".feuille") && e.target.matches("textarea")) return; if (e.key === "Enter" && e.target.matches("textarea")) { if (!e.shiftKey && !e.isComposing) { e.preventDefault(); this.envoie(); } } else if (e.key === "Enter" && e.target.matches("input")) e.target.dataset.s === "discus" ? chercheCode(this, e.target) : e.target.closest(".motc") ? $("button", e.target.parentNode).click() : e.target.blur(); });
@@ -413,6 +410,7 @@ class App {
       autres: () => this.feuille(grilleEmo("reac")),
       emojis: () => { const n = $(".emoclav", this.el), f = $(".fil", this.el), bas = f.scrollHeight - f.scrollTop - f.clientHeight < 40; b.setAttribute("aria-expanded", !n); if (n) { n.remove(); f.style.paddingBottom = ""; } else { $("textarea", this.el).blur(); $(".saisie", this.el).insertAdjacentHTML("afterend", `<div class="emoclav">${grilleEmo("emo")}</div>`); f.style.paddingBottom = parseFloat(getComputedStyle(f).paddingBottom) + 300 + "px"; } if (bas) f.scrollTop = f.scrollHeight; },
       emo: () => { const i = $(".champ textarea", this.el); i.setRangeText(enSigne((COURT[b.dataset.e] || b.dataset.e).replace("emo/", "")), i.selectionStart, i.selectionEnd, "end"); this.bouton(); },
+      copiesel: () => { navigator.clipboard?.writeText(this.choix.texte).catch(() => {}); this.fait(b, "Copié", () => this.lache()); },
       copie: () => this.fait(b, "Copié", () => this.ferme()),
       // Épinglé 24 h : l'épingle porte l'anneau du temps, en haut de la conversation et sur la bulle ; un seul message à la fois.
       // Les deux voient le bandeau. Qui a mis l'épingle la masque ou la retire pour les deux ; l'autre, de son côté seulement.
@@ -487,13 +485,48 @@ class App {
     if (!a || fige()) return; const n = $(".feuille", this.el), d = ha - n.offsetHeight; if (d > 0) this.sort(a, { opacity: 0, transform: `translateY(${d}px)` }, T1); else if (d) n.animate([{ transform: `translateY(${-d}px)` }, { transform: "none" }], { duration: T2, easing: VITE }); }
   ferme() { this.el.classList.remove("ouvert"); $$(".voile,.feuille,.menu", this.el).forEach((x) => x.matches(".feuille") ? this.sort(x, { transform: "translateY(calc(100% + 8px))" }, T2, this.jet) : x.matches(".menu") ? this.sort(x, { opacity: 0, transform: "scale(.96)" }, T1) : this.sort(x, { opacity: 0 })); $(".carre", this.el)?.remove(); $$(".b.choisi", this.el).forEach((x) => x.classList.remove("choisi")); }
   menu(b) {
-    this.ferme(); this.cible = b; const z = this.el.getBoundingClientRect(), r = b.getBoundingClientRect(), k = this.el.offsetWidth / z.width, moi = b.classList.contains("moi"), ecrit = $(".champ", this.el);
+    this.lache(); this.ferme(); this.cible = b; const z = this.el.getBoundingClientRect(), r = b.getBoundingClientRect(), k = this.el.offsetWidth / z.width, moi = b.classList.contains("moi"), ecrit = $(".champ", this.el);
     // Un message protégé ne se copie pas, ne s'épingle pas et ne se transfère pas : on peut seulement le supprimer.
     const l = b.matches(".prot") ? [["trash", "Supprimer", "suppr"]] : [ecrit && ["arrow-bend-up-left", "Répondre", "repondre"], !b.matches(".photo") && !$(".voc,.unique,.cartec", b) && ["copy", "Copier", "copie"], ecrit && moi && !b.matches(".photo") && !$(".voc,.cartec", b) && !$(".co.lu", b) && ["pencil-simple", "Modifier", "modifie"], moi && ["info", "Infos", "infos"], ["push-pin", b.matches(".mienne") ? "Retirer l'épingle" : "Épingler 24 h", "epingle"], ["check", "Sélectionner", "choisirmsg"], ["trash", "Supprimer", "suppr"]].filter(Boolean);
     this.el.insertAdjacentHTML("beforeend", `<div class="voile flou"></div>`); b.classList.add("choisi");
     this.el.insertAdjacentHTML("beforeend", `<div class="menu verre" style="--ox:${moi ? "right" : "left"};${moi ? "right" : "left"}:14px"><div class="emos">${rapides().map((e, i) => `<button data-a="reac" data-e="${e}" style="--i:${i}">${emo(e)}</button>`).join("")}<button data-a="autres" style="--i:6" aria-label="Réagir avec un autre émoji">${ic("plus")}</button></div>${l.map(([i, t, a]) => `<button class="${a === "suppr" ? "d" : ""}" data-a="${a}">${ic(i)}${t}</button>`).join("")}</div>`);
     const m = $(".menu", this.el), bas = (r.bottom - z.top) * k + 8, haut = (r.top - z.top) * k - m.offsetHeight - 8, H = this.el.offsetHeight; const dessous = bas + m.offsetHeight < H - 12; m.style.top = (dessous ? bas : haut > 56 ? haut : H - m.offsetHeight - 12) + "px"; m.style.setProperty("--oy", dessous ? "top" : "bottom");
   }
+  // Texte d'un message : deux touchers choisissent un mot, dont on tire les deux bouts ; trois, tout le message. Un seul bouton, Copier ; toucher ailleurs annule.
+  touche(e) {
+    if (e.timeStamp - this.tireA < 80) return true;
+    const b = e.target.closest(".b"), t = this.tape, n = b && t?.b === b && e.timeStamp - t.t < 380 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 26 ? t.n + 1 : 1; this.tape = { b, n, t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (e.target.closest(".selc button")) return false; if (n < 3 && e.target.closest(".selc")) return true; const avant = !!this.choix; if (n === 1) this.lache();
+    if (!b || e.target.closest("button,a") || b.matches(".prot,.photo,.rate") || $(".voc,.unique,.cartec", b)) return avant && !!b;
+    if (n > 1) { const f = this.feuilles(b), N = f.at(-1)?.fin; if (N) { const i = n > 2 ? -1 : this.lettre(b, e.clientX, e.clientY), T = f.map((x) => x.t).join(""); let a = 0, z = N; if (i >= 0) { const mot = (k) => /[^\s.,;:!?…«»()"]/.test(T[k]); if (!mot(i)) return true; for (a = i; a && mot(a - 1);) a--; for (z = i + 1; z < N && mot(z);) z++; } this.choisit(b, a, z); } }
+    return n > 1 || avant || !!($(".trb", b) && e.target.closest(".trad,.orig"));
+  }
+  // Le texte visible, morceau par morceau ; un émoji compte pour un signe.
+  feuilles(b) {
+    let n = 0; const l = [], va = (x) => { if (x.nodeType === 3 ? !x.data : x.matches("button") || !x.getClientRects().length) return; if (x.nodeType === 3 || x.matches(".emo")) { const t = x.nodeType === 3 ? x.data : "\ufffc"; l.push({ x, t, deb: n, fin: n += t.length }); } else [...x.childNodes].forEach(va); };
+    morceaux(b).forEach(va); return l;
+  }
+  // Le signe le plus proche du doigt.
+  lettre(b, x, y) {
+    let m = [1e9, 0]; const r = document.createRange();
+    for (const f of this.feuilles(b)) for (let i = f.deb; i < f.fin; i++) { if (f.x.nodeType === 3) { r.setStart(f.x, i - f.deb); r.setEnd(f.x, i - f.deb + 1); } const c = (f.x.nodeType === 3 ? r : f.x).getBoundingClientRect(), d = Math.max(0, c.top - y, y - c.bottom) * 9 + Math.abs(c.left + c.width / 2 - x); if (d < m[0]) m = [d, i]; }
+    return m[1];
+  }
+  choisit(b, a, z) {
+    this.lache(true); const c = this.choix = { b, a, z }; let t = "";
+    for (const f of this.feuilles(b)) { const d = Math.max(a, f.deb) - f.deb, g = Math.min(z, f.fin) - f.deb; if (d >= g) continue; let x = f.x; t += x.nodeType === 3 ? f.t.slice(d, g) : enSigne(x.dataset.c); if (x.nodeType === 3) { x = x.splitText(d); x.splitText(g - d); } const m = document.createElement("mark"); x.before(m); m.append(x); }
+    c.texte = t; const l = $$("mark", b); if (!l.length) return this.lache(); const R = b.getBoundingClientRect(), k = b.offsetWidth / R.width, p = l[0].getClientRects()[0], q = [...l.at(-1).getClientRects()].at(-1), X = (v) => (v - R.left) * k, Y = (v) => (v - R.top) * k;
+    const s = $(".selc", b) || b.appendChild(Object.assign(document.createElement("div"), { className: "selc" })); if (!s.firstChild) { s.innerHTML = `<i data-b="a"></i><i data-b="z"></i><button data-a="copiesel">${ic("copy")}Copier</button>`; s.onpointerdown = (e) => this.tire(e); }
+    const [i, j, u] = s.children, haut = (p.top - this.el.getBoundingClientRect().top) * k > 170; i.style.cssText = `left:${X(p.left)}px;top:${Y(p.top)}px;height:${p.height * k}px`; j.style.cssText = `left:${X(q.right)}px;top:${Y(q.top)}px;height:${q.height * k}px`;
+    const L = u.offsetWidth, W = this.el.offsetWidth, ox = (R.left - this.el.getBoundingClientRect().left) * k, m = l.length === 1 && p.top === q.top ? (X(p.left) + X(q.right)) / 2 : b.offsetWidth / 2; u.style.left = Math.max(10 - ox, Math.min(W - ox - L - 10, m - L / 2)) + "px"; u.style.top = (haut ? Y(p.top) - 58 : Y(q.bottom) + 18) + "px";
+  }
+  // Un bout suit le doigt et peut passer de l'autre côté.
+  tire(e) {
+    e.stopPropagation(); const i = e.target.closest("i"); if (!i) return; e.preventDefault(); const s = i.parentNode, { b, a, z } = this.choix, fixe = i.dataset.b === "a" ? z - 1 : a; let der = -1; s.classList.add("tire");
+    const m = (e) => { const n = this.lettre(b, e.clientX, e.clientY - 14); if (n === der) return; der = n; this.choisit(b, Math.min(n, fixe), Math.max(n, fixe) + 1); }, fin = (f) => { if (Math.hypot(f.clientX - e.clientX, f.clientY - e.clientY) > 6) this.tireA = f.timeStamp; removeEventListener("pointermove", m); removeEventListener("pointerup", fin); removeEventListener("pointercancel", fin); s.classList.remove("tire"); };
+    addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
+  }
+  lache(garde) { const c = this.choix; if (!c) return; $$("mark", c.b).forEach((m) => { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); }); if (!garde) { $(".selc", c.b)?.remove(); this.choix = null; } }
   // Un message protégé déjà lu ne survit pas à la sortie de la discussion ou de l'app.
   oublieLus() { $$(".msgouv:not(.moi)", this.el).forEach((x) => x.remove()); }
   // Le message s'efface sur lui-même, de gauche à droite : effacé chez les deux. Pour moi seulement (doux) : il se replie.
@@ -564,14 +597,14 @@ class App {
   micro(de) {
     if ($(".emoclav", this.el)) $("[data-a=emojis]", this.el).click();
     const s = $(".saisie", this.el); this.avant = s.innerHTML;
-    s.innerHTML = `<button class="rond verre jet" data-a="stop" aria-label="Supprimer">${ic("trash")}</button><div class="barre piste"><div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(34, 3)}</div><time>0:00</time><button data-a="vocune" aria-pressed="false" aria-label="Une seule écoute">${UN}</button></div><button class="rond verre" data-a="vocpause" aria-label="Pause">${ic("pause!")}</button><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`;
+    s.innerHTML = `<button class="rond verre jet" data-a="stop" aria-label="Supprimer">${ic("trash")}</button><div class="barre piste"><div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(34, 3)}</div><time><b>0:00</b></time><button data-a="vocune" aria-pressed="false" aria-label="Une seule écoute">${UN}</button></div><button class="rond verre" data-a="vocpause" aria-label="Pause">${ic("pause!")}</button><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`;
     const v = this.vocal = $(".piste", s); v.niv = de?.niv || []; v.ms = de?.ms || 0; if (de?.une) this.vocune(); if (de) { this.heure(); this.fige(); } else this.prend();
   }
-  heure() { const v = this.vocal, n = Math.floor(v.ms / 1000), z = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`, t = $("time", v); if (t.textContent !== z) t.textContent = z; }
+  heure() { const v = this.vocal, n = Math.floor(v.ms / 1000), z = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`, t = $("time b", v); if (t.textContent !== z) t.textContent = z; }
   ruban(niv) { const o = $(".onde", this.vocal), d = trace(niv); o.dataset.h = niv.map((x) => x.toFixed(2)); $$("path", o).forEach((x) => x.setAttribute("d", d)); }
   prend() {
     const v = this.vocal; let der = 0, av = performance.now(); v.classList.remove("fige"); if (this.joue && v.contains(this.joue)) this.ecoute(this.joue); $(".lu", v).style.clipPath = "";
-    const tic = (t) => { this.raf = requestAnimationFrame(tic); if (t - der < 45) return; der = t; v.ms += t - av; av = t; v.niv.push(voix(t)); this.ruban([...Array(34).fill(.06), ...v.niv].slice(-34)); this.heure(); };
+    const tic = (t) => { this.raf = requestAnimationFrame(tic); if (t - der < 45) return; der = t; v.ms += t - av; av = t; v.niv.push(voix(t)); v.style.setProperty("--n", v.niv.at(-1).toFixed(2)); this.ruban([...Array(34).fill(.06), ...v.niv].slice(-34)); this.heure(); };
     this.raf = requestAnimationFrame(tic);
   }
   fige() { const v = this.vocal, n = v.niv; cancelAnimationFrame(this.raf); v.classList.add("fige"); $("[data-a=ecoute]", v).place = 0; this.ruban(Array.from({ length: 34 }, (_, i) => n.length ? n[Math.floor(i * n.length / 34)] : .06)); }
