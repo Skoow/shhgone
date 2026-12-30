@@ -96,7 +96,7 @@
           onkeydown={onButtonKey}
           data-nav-account
         >
-          <Avatar photo={accountFlag.photo} name={accountFlag.pseudo ?? "?"} size={26} />
+          <Avatar photo={accountFlag.photo} name={accountFlag.pseudo ?? "?"} size={30} />
           <span class="acc-n">{accountFlag.pseudo ?? t("nav.menu.myAccount")}</span>
           <ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
         </button>

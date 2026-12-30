@@ -6,6 +6,7 @@
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
+  import TextField from "../../ui/TextField.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import DestroyedArt from "../../ui/DestroyedArt.svelte";
   import Cadre from "./Cadre.svelte";
@@ -17,9 +18,14 @@
   let global = $state("");
   let enCours = $state(false);
   const pseudo = account.profil?.pseudo ?? "";
+  // Contre un clic de trop, rien de plus : ce sont les preuves qui protègent le compte.
+  const chiffres = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0]! % 9000));
+  let saisie = $state("");
+  const recopie = $derived(saisie.trim() === chiffres);
   let avecPasskey = $state(account.passkeys?.length !== 0);
 
   async function supprimer() {
+    if (!recopie) return;
     global = "";
     avecPasskey = account.passkeys?.length !== 0;
     try {
@@ -65,9 +71,12 @@
     <p class="fin">{t("account.delete.final")}</p>
     {#if account.infos?.attend}<p class="info-note" data-attend>{t("account.request.note")}</p>{/if}
     {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
+    <div class="recopie">
+      <TextField label={t("account.delete.type", { chiffres })} inputmode="numeric" autocomplete="off" maxlength={4} bind:value={saisie} data-delete-chiffres={chiffres} />
+    </div>
     <div class="boutons">
       <Button variant="secondary" disabled={enCours} onpress={onretour}>{t("common.cancel")}</Button>
-      <Button variant="danger" onpress={supprimer} data-delete-confirm>{enCours ? t("account.delete.progressAccount") : t("account.delete.confirm")}</Button>
+      <Button variant="danger" disabled={!recopie} onpress={supprimer} data-delete-confirm>{enCours ? t("account.delete.progressAccount") : t("account.delete.confirm")}</Button>
     </div>
   </Cadre>
 {/if}
@@ -108,6 +117,21 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: var(--sp-3);
+  }
+  .recopie {
+    width: min(100%, 16rem);
+    margin-inline: auto;
+    text-align: center;
+  }
+  .recopie :global(label) {
+    color: var(--text);
+    font-size: var(--fs-body);
+  }
+  .recopie :global(input) {
+    font-size: var(--fs-h3);
+    font-weight: 650;
+    letter-spacing: 0.3em;
+    text-align: center;
   }
   .art {
     width: min(100%, 220px);

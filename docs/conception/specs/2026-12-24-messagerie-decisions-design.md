@@ -1318,3 +1318,6 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - Clé de récupération qui a servi : plus de « Vérifier ma clé », seulement « Créer une nouvelle clé ».
   - Le menu « Sécurité » quitte la barre du haut sur ordinateur (ses pages sont dans le pied de page). Sur téléphone, il reste dans le menu.
   - « Partir » devient « Compte » ; chaque groupe a son petit « i » ; la page s'appelle « Mon compte » partout.
+- **D42-232, retouches de « Mon compte »** (demandes du propriétaire, 30 décembre 2026) : croix de fermeture ronde, dans le coin ; fond flouté derrière chaque fenêtre (il manquait
+  dans Chrome et Firefox) ; photo ou lettre en rond de 76 px sur la couleur de l'app, la même dans le menu. **Supprimer le compte** : quatre chiffres affichés, à recopier, avant les
+  preuves ; contre un clic de trop seulement, la protection reste la passkey et la clé.

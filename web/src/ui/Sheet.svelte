@@ -61,13 +61,11 @@
 
 <dialog bind:this={dlg} class="sheet" aria-labelledby="{uid}-t" onclose={closed} onpointerdown={(e) => (appuiSurLeFond = surLeFond(e))} onclick={backdrop}>
   {#if open}
-    <div class="head">
-      <h2 id="{uid}-t">{title}</h2>
-      <IconButton label={t("common.close")} onpress={() => dlg?.close()}>
-        <X size={20} strokeWidth={1.75} />
-      </IconButton>
-    </div>
+    <h2 id="{uid}-t">{title}</h2>
     <div class="body">{@render children()}</div>
+    <div class="croix">
+      <IconButton label={t("common.close")} onpress={() => dlg?.close()}><span class="rond"><X size={18} strokeWidth={2.25} /></span></IconButton>
+    </div>
   {/if}
 </dialog>
 
@@ -101,11 +99,12 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
-  /* UI §5.4 : scrim + flou de 8 px ; repli en surface pleine. */
+  /* UI §5.4 : scrim et flou ; repli en surface pleine. -webkit- toujours en premier : écrit après, la compression du CSS
+     retire l'autre, le seul que lisent Chrome et Firefox. */
   .sheet::backdrop {
     background: var(--scrim);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .sheet::backdrop {
@@ -115,8 +114,8 @@
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     .sheet::backdrop {
       background: var(--surface-1);
-      backdrop-filter: none;
       -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
   .sheet[open] {
@@ -138,41 +137,34 @@
       max-height: calc(100dvh - var(--haut-carte) - env(safe-area-inset-top, 0px) - var(--sp-4) - env(safe-area-inset-bottom, 0px));
     }
   }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    margin-bottom: var(--sp-4);
-  }
-  /* Le titre prend toute la place laissée par la croix (flex 1, base 0) : jamais réduit à la
-     largeur d'une lettre. */
-  .head h2 {
-    flex: 1 1 0;
-    min-width: 0;
-    margin: 0;
+  /* Titre au milieu, à l'écart de la croix. */
+  h2 {
+    margin: 0 0 var(--sp-4);
+    padding-inline: 28px;
     overflow-wrap: anywhere;
     text-align: center;
     text-wrap: balance;
   }
-  /* Titre centré (point B) : une cale de la largeur de la croix, à gauche, le garde au milieu
-     de la fenêtre. */
-  .head::before {
-    content: "";
-    flex: 0 0 44px;
-  }
-  /* Fermer : toujours en haut à droite, 44 × 44 px même sous un titre long. */
-  .head > :global(button) {
-    flex-shrink: 0;
-    align-self: flex-start;
-  }
   @media (max-width: 899px) {
-    .head {
-      gap: 0;
-    }
-    .head h2 {
+    h2 {
       font-size: var(--fs-h3);
     }
+  }
+  /* Fermer : dans le coin, 44 × 44 px à toucher autour du rond. Dernière dans la page : le premier geste proposé au
+     clavier est celui de la fenêtre. */
+  .croix {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+  }
+  .rond {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgb(var(--fg-rgb) / 0.1);
+    color: var(--text);
   }
   @keyframes sheet-in {
     from {

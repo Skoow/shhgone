@@ -59,6 +59,8 @@ describe("règles de sources", () => {
   it("pas de {@html", () => expect(offenders(/\{@html/)).toEqual([]));
   it("pas d'attribut style (style=\"…\" ni style={…}) dans un .svelte", () =>
     expect(offenders(RE_STYLE_ATTR, (r) => r.endsWith(".svelte"))).toEqual([]));
+  it("backdrop-filter : la forme -webkit- d'abord, sinon la compression du CSS retire l'autre et le flou disparaît de Chrome et Firefox", () =>
+    expect(offenders(/^\s*backdrop-filter:[^;]*;\s*-webkit-backdrop-filter/m)).toEqual([]));
   it("pas d'eval ni de new Function", () =>
     expect(offenders(/\beval\s*\(|new\s+Function\b/)).toEqual([]));
   // Moteur : les écrans n'en voient que la partie sans clé (engine/pure.ts) ; le reste

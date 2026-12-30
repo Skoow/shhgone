@@ -355,14 +355,35 @@ describe("clé de récupération", () => {
   });
 });
 
+const confirmerSuppression = async () => {
+  const chiffres = el("[data-delete-chiffres]")!.getAttribute("data-delete-chiffres")!;
+  saisir(`Pour confirmer, recopie ${chiffres}`, chiffres);
+  await clic("[data-delete-confirm]");
+};
+
 describe("suppression", () => {
+  it("rien ne part tant que les chiffres affichés ne sont pas recopiés", async () => {
+    srv.reglages.telephone = null;
+    await parPasskey();
+    await clic("[data-supprimer-compte]");
+    const bouton = () => el("[data-delete-confirm]") as HTMLButtonElement;
+    const chiffres = el("[data-delete-chiffres]")!.getAttribute("data-delete-chiffres")!;
+    expect(chiffres).toMatch(/^[1-9]\d{3}$/u);
+    expect(bouton().disabled).toBe(true);
+    saisir(`Pour confirmer, recopie ${chiffres}`, chiffres === "1234" ? "4321" : "1234");
+    await attendre();
+    expect(bouton().disabled).toBe(true);
+    await clic("[data-delete-confirm]");
+    expect(srv.comptes.size).toBe(1);
+  });
+
   it("un geste de passkey à l'instant, puis l'écran de fin, qui reste", async () => {
     srv.reglages.telephone = null;
     await parPasskey();
     await clic("[data-supprimer-compte]");
     expect(texte()).toContain("reste bloqué 30 jours");
     expect(envois("reauth/finish")).toHaveLength(0);
-    await clic("[data-delete-confirm]");
+    await confirmerSuppression();
     expect(envois("reauth/finish")).toHaveLength(1);
     expect(srv.comptes.size).toBe(0);
     expect(texte()).toContain("Compte supprimé.");
@@ -376,7 +397,7 @@ describe("suppression", () => {
     maintenant += 300_000;
     srv.vieillir();
     await clic("[data-supprimer-compte]");
-    await clic("[data-delete-confirm]");
+    await confirmerSuppression();
     expect(el("[data-preuve-passkey]")).toBeNull();
     await taperCle();
     expect(srv.comptes.size).toBe(0);
@@ -387,7 +408,7 @@ describe("suppression", () => {
     srv.reglages.attend = true;
     await parCle();
     await clic("[data-supprimer-compte]");
-    await clic("[data-delete-confirm]");
+    await confirmerSuppression();
     expect(el("[data-demande]")!.textContent).toContain("Suppression du compte");
     expect(srv.comptes.size).toBe(1);
   });

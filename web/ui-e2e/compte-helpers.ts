@@ -156,6 +156,13 @@ export async function prouverCle(page: Page, cle: string): Promise<void> {
   await expect(d).toHaveCount(0, { timeout: 30_000 });
 }
 
+/** Supprimer mon compte : les chiffres affichés recopiés, puis le bouton. */
+export async function confirmerSuppression(page: Page): Promise<void> {
+  const saisie = page.locator("[data-delete-chiffres]");
+  await saisie.fill((await saisie.getAttribute("data-delete-chiffres"))!);
+  await bouton(page, "Confirmer la suppression").click();
+}
+
 /** « Se déconnecter », confirmé : menu du nom de compte (ordinateur), page Compte (téléphone). */
 export async function deconnecter(page: Page): Promise<void> {
   if (page.viewportSize()!.width >= 768) {

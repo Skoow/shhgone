@@ -157,7 +157,7 @@
       <Button variant="ghost" onpress={annuler} data-demande-annuler>{t("account.request.cancel")}</Button>
     </div>
   {:else}
-    {#if reste}<p class="note reste" data-telephone-reste>{t("account.phone.left", { nom: reste.nom?.trim() || nom })}{account.passkeys?.length === 1 ? ` ${t("account.phone.left.last")}` : ""}</p>{/if}
+    {#if reste}<p class="note reste" data-telephone-reste>{t("account.phone.left")}{account.passkeys?.length === 1 ? ` ${t("account.phone.left.last")}` : ""}</p>{/if}
     <div class="actions">
       {#if reste}<Button variant="danger-line" onpress={retirerReste} data-telephone-reste-retirer>{t("account.phone.left.remove")}</Button>{/if}
       <Button variant={telephone ? "secondary" : "primary"} onpress={connecter} data-telephone-connecter>{t(telephone ? "account.phone.change" : "account.phone.connect")}</Button>

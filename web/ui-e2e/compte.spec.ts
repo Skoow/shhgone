@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import { findIn, needle, scanDir, type Needle } from "../e2e/scan";
-import { appOuverte, authentificateur, autreTelephone, ecrireBase, bouton, champ, compteDeLApp, connecter, deconnecter, deuxPreuves, ouvrirCompte, ouvrirParCle, repondre, saisirCle, sansPasskey, retirerPasskey, prouverCle, seConnecter, test as avecCompte, titre } from "./compte-helpers";
+import { appOuverte, authentificateur, autreTelephone, ecrireBase, bouton, champ, compteDeLApp, confirmerSuppression, connecter, deconnecter, deuxPreuves, ouvrirCompte, ouvrirParCle, repondre, saisirCle, sansPasskey, retirerPasskey, prouverCle, seConnecter, test as avecCompte, titre } from "./compte-helpers";
 import { capture, expect } from "./fixtures";
 
 const test = avecCompte.extend<{ requetes: { url: string; headers: Record<string, string>; body: string }[] }>({
@@ -283,7 +283,7 @@ test("téléphone perdu : déconnecté avec sa passkey, la seule ; la clé ouvre
   await page.reload(); // session plus récente : la clé est redemandée, elle seule
   await page.locator("[data-supprimer-compte]").click();
   await capture(page, "supprimer");
-  await page.locator("[data-delete-confirm]").click();
+  await confirmerSuppression(page);
   await expect(page.locator("[data-preuve]")).toBeVisible();
   await expect(page.locator("[data-preuve-passkey]")).toHaveCount(0);
   await capture(page, "confirmer-cle");
@@ -396,10 +396,10 @@ test("suppression par la clé et la passkey ; la passkey n'ouvre plus rien ; le 
   expect(scanDir(dir, reperes)).toEqual([]);
   expect(scanDir(dir, [needle("h", c.h)]).length).toBeGreaterThan(0); // témoin
   await page.locator("[data-supprimer-compte]").click();
-  await bouton(page, "Confirmer la suppression").click();
+  await confirmerSuppression(page);
   await deuxPreuves(page);
   await page.locator("[data-demande-faire]").click();
-  await bouton(page, "Confirmer la suppression").click();
+  await confirmerSuppression(page);
   await expect(titre(page, "Compte supprimé.")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-passkey-gestionnaire]")).toContainText(`Supprime aussi la passkey « ${c.pseudo} »`);
   await page.goto(shh.origin + "/account/sign-in");

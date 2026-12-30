@@ -121,7 +121,7 @@
     <div class="page">
       <div class="col">
         <section class="profil" data-profil aria-label={t("account.pseudo")}>
-          <Avatar photo={account.profil?.photo ?? null} name={nom} size={104} tuile />
+          <Avatar photo={account.profil?.photo ?? null} name={nom} size={76} cercle />
           <p class="nom" data-pseudo-lu><bdi>{nom}</bdi></p>
           {#if infos}<p class="note" data-membre-depuis>{t("account.card.since", { date: jourAvecAnnee(infos.creeLe) })}</p>{/if}
         </section>
@@ -171,26 +171,23 @@
       width: 100%;
     }
   }
-  /* --haut : ce qui précède la carte. Côte à côte, le titre du premier groupe (Groupe.svelte) : les deux premières cartes
-     commencent à la même hauteur. */
   .profil {
-    --haut: 52px;
     display: grid;
     justify-items: center;
     gap: 2px;
-    margin-top: var(--haut);
-    padding: 0 var(--sp-4) var(--sp-5);
+    padding: var(--sp-5) var(--sp-4);
     border-radius: var(--r-xl);
     background: var(--surface-1);
     text-align: center;
   }
   .profil > :global(.av) {
-    margin-top: calc(-1 * var(--haut));
-    margin-bottom: var(--sp-2);
+    margin-bottom: var(--sp-3);
   }
+  /* Côte à côte : la hauteur du titre du premier groupe (Groupe.svelte), pour que les deux premières cartes commencent
+     au même endroit. */
   @media (min-width: 900px) {
     .profil {
-      --haut: calc(32px + var(--sp-1));
+      margin-top: calc(32px + var(--sp-1));
     }
   }
   p {
