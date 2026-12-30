@@ -1321,3 +1321,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-232, retouches de « Mon compte »** (demandes du propriétaire, 30 décembre 2026) : croix de fermeture ronde, dans le coin ; fond flouté derrière chaque fenêtre (il manquait
   dans Chrome et Firefox) ; photo ou lettre en rond de 76 px sur la couleur de l'app, la même dans le menu. **Supprimer le compte** : quatre chiffres affichés, à recopier, avant les
   preuves ; contre un clic de trop seulement, la protection reste la passkey et la clé.
+- **D42-233, une barre en haut de tous les écrans pour ce qui continue** (demande du propriétaire, 30 décembre 2026 ; dans la maquette) :
+  - **Appel réduit** : photo, nom, durée, haut-parleur, raccrocher ; la toucher rouvre l'appel.
+  - **Vocal écouté depuis une autre discussion** : photo, nom, avancée, vitesse, pause, arrêter ; la toucher ramène à la discussion, où la bulle reprend la main. En pause, elle
+    reste. Elle s'enlève seule à la fin. Un appel, ou un vocal qu'on enregistre, met l'écoute en pause.
+  - Elle pousse la page, sans rien couvrir. Une seule à la fois : l'appel passe avant.
+  - **Jamais pour un vocal protégé ou à une seule écoute** : quitter la discussion l'arrête.
+  - **Vitesse** : un bouton paraît pendant l'écoute, 1×, 1,5×, 2×, 0,5×.
+- **D42-234, changer de téléphone** (précise D42-225 ; remplace le code comparé de D42-164) : l'ancien téléphone (Réglages, Compte) ou le site donne 8 chiffres, valables 10 min, une
+  fois ; le nouveau se connecte avec la passkey ou la clé de récupération, puis les tape. Le code seul n'ouvre rien : qui le lirait par-dessus l'épaule ne pourrait pas entrer.
+  Passkey : retrouvée d'elle-même d'Android à Android (même compte Google) et d'iPhone à iPhone (même compte Apple) ; d'une marque à l'autre, QR code lu par l'ancien téléphone,
+  ou clé de récupération.

@@ -209,6 +209,7 @@ const presence = (k) => { const p = PERDU.has(k) ? [3, "À revérifier"] : GROUP
 // Photo prise avec l'appareil de l'app : la marque et l'heure de prise vivent sous l'image, jamais dessus.
 const MARQUE = (h, q = "moi", j = "aujourd'hui") => `<button class="trb pris" data-a="prisinfo" data-q="${q}" data-j="${j}" data-h="${h}">${ic("camera")}<i>Prise à l'instant</i></button>`;
 const jour = (t) => `<span class="jour">${t}</span>`;
+const VITESSES = ["1×", "1,5×", "2×", "0,5×"];
 const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, g)}<button class="lire" data-a="transcrit" aria-expanded="false" aria-label="Lire le vocal en texte"><i>Voix</i><i>Texte</i></button></div>`;
 // Message reçu dans une autre langue : l'original, et un bouton qui le remplace par sa traduction.
 const etranger = (o, t) => `<span class="trad" data-a="traduit">${t}</span><span class="orig" data-a="traduit">${o}</span><button class="trb lg" data-a="traduit" aria-label="Lire en anglais ou en français"><i><b>EN</b></i><i><b>FR</b></i></button>`;
@@ -239,11 +240,11 @@ const ECRANS = {
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
     <div class="carte">${av("moi")}<label><input value="${nomMoi}" aria-label="Nom affiché" maxlength="40" enterkeyhint="done">${ic("pencil-simple")}</label><p>@${COMPTE.moi}<button data-a="infonom" aria-label="À quoi sert chaque nom">i</button></p>${codeQR()}</div>
     <div class="deux"><button data-a="monlien">${ic("link")}Mon lien</button><button class="p" data-a="scanner">${ic("scan")}Scanner</button></div></div></div></div>`,
-  conversation: (x) => `<div class="ecran conv"><div class="fil"></div><div class="ctete"><button class="rond verre" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui verre" data-a="fiche">${avs(x.qui)}<span><b>${nomc(x.qui)}${pastille(x.qui)}</b>${BLOQUEPAR.has(x.qui) ? "" : presence(x.qui)}</span></button>${x.debut && x.reduit ? `<button class="encours" data-va="appel" data-q="${x.enCours}" aria-label="Revenir à l'appel">${ic("phone!")}<time></time></button>` : x.qui === "notes" || muetEn(x.qui) || BLOQUEPAR.has(x.qui) ? "" : `<div class="paire verre ${maille ? "gris" : ""}"><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>`}</div>${maille || horsLigne ? horsReseau(x.qui) : bandeauDirect(x.qui)}${x.ouvert?.qui === x.qui ? rejoint(x, "flot") : ""}
+  conversation: (x) => `<div class="ecran conv"><div class="fil"></div><div class="ctete"><button class="rond verre" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui verre" data-a="fiche">${avs(x.qui)}<span><b>${nomc(x.qui)}${pastille(x.qui)}</b>${BLOQUEPAR.has(x.qui) ? "" : presence(x.qui)}</span></button>${x.debut && x.reduit || x.qui === "notes" || muetEn(x.qui) || BLOQUEPAR.has(x.qui) ? "" : `<div class="paire verre ${maille ? "gris" : ""}"><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>`}</div>${maille || horsLigne ? horsReseau(x.qui) : bandeauDirect(x.qui)}${x.ouvert?.qui === x.qui ? rejoint(x, "flot") : ""}
     <div class="pose"><button class="descend rond verre"><b></b>${ic("caret-left")}</button>${muetEn(x.qui) || BLOQUEPAR.has(x.qui) || blocage ? `<p class="lecture verre">${blocage ? ic("prohibit") + `Bloqué jusqu'au ${blocage}` : BLOQUEPAR.has(x.qui) ? ic("prohibit") + "Tu as été bloqué" : ic("megaphone-simple") + "Seuls les administrateurs écrivent"}</p></div></div>` : `<div class="saisie"><button class="rond verre" data-a="joindre" aria-label="Joindre">${ic("plus")}</button><div class="barre verre"><label class="champ"><textarea rows="1" placeholder="Message" aria-label="Message" enterkeyhint="send"></textarea></label><button data-a="emojis" aria-label="Émojis" aria-expanded="false">${ic("smiley")}</button></div><button class="rond verre ${loin(x.qui) ? "gris" : ""}" data-a="photo" aria-label="Appareil photo">${ic("camera")}</button><button class="rond fort ${loin(x.qui) ? "gris" : ""}" data-a="micro" aria-label="Message vocal">${ic("microphone!")}</button></div></div></div>`}`,
   appel: (x) => { const t = (i, n, a, p) => `<button data-a="${a}" ${p === undefined ? "" : `aria-pressed="${p}"`}><span>${ic(i)}</span>${n}</button>`;
     return `<div class="ecran appel"><button class="rond reduit verre" data-a="reduire" aria-label="Réduire l'appel">${ic("arrows-in-simple")}</button><button class="rond cachec verre" data-a="cachecams" aria-pressed="false" aria-label="Cacher les petites caméras">${ic("oeil-cam")}${ic("oeil-cam-barre")}</button><p class="chf">${ic("lock-simple!")}Chiffré de bout en bout</p><h1>${NOMS[x.qui]}</h1><p class="chrono"><time></time></p>${ipVisible(x.qui)}<div class="voixrond"><canvas aria-hidden="true"></canvas>${avs(x.qui)}</div>
-    <div class="touches verre cinq"><button class="poignee" data-a="plietouches" aria-label="Réduire ou montrer les boutons"></button>${t("speaker-high!", "Son", "touche", false)}${t("microphone!", "Micro", "coupe", false)}${t("video-camera!", "Caméra", "camera", false)}<button class="voixb" data-a="voix" aria-pressed="${(x.voix ||= voixDefaut) !== "Normale"}"><span>${ic("user-sound")}</span><em>${voixNom(x.voix)}</em></button>${t("user-plus", "Ajouter", "ajouteappel")}<button class="fin" data-fin="1" data-va="conversation" data-r="1" aria-label="Raccrocher"><span>${ic("phone-x!")}Raccrocher</span></button></div></div>`; },
+    <div class="touches verre cinq"><button class="poignee" data-a="plietouches" aria-label="Réduire ou montrer les boutons"></button>${t("speaker-high!", "Son", "hautp", !!x.hp)}${t("microphone!", "Micro", "coupe", false)}${t("video-camera!", "Caméra", "camera", false)}<button class="voixb" data-a="voix" aria-pressed="${(x.voix ||= voixDefaut) !== "Normale"}"><span>${ic("user-sound")}</span><em>${voixNom(x.voix)}</em></button>${t("user-plus", "Ajouter", "ajouteappel")}<button class="fin" data-fin="1" data-va="conversation" data-r="1" aria-label="Raccrocher"><span>${ic("phone-x!")}Raccrocher</span></button></div></div>`; },
 };
 const TOUS = [["appels", "phone", "Appels"], ["discussions", "chat-circle-dots", "Discussions"], ["contacts", "users", "Contacts"], ["famille", "map-trifold", "Carte"], ["reglages", "gear-six", "Réglages"]];
 // La carte n'a son onglet que si une position est partagée, dans un sens ou dans l'autre.
@@ -322,7 +323,7 @@ class App {
   // L'écran d'avant, montré sous le doigt pendant un retour depuis le bord : une image, rien n'y est vivant.
   dessous(nom) {
     const d = this.el.cloneNode(), a = this.el; d.classList.add("dessous"); d.inert = true; d.dataset.ecran = nom; d.style.cssText += `;left:${a.offsetLeft}px;top:${a.offsetTop}px;width:${a.offsetWidth}px;height:${a.offsetHeight}px`;
-    d.innerHTML = `<div class="fondec"></div>${BARRE}${this.dessine(nom)}`; a.before(d); this.teinte(true, d, nom); $(".onglets", d)?.style.setProperty("--k", onglets().findIndex((o) => o[0] === nom));
+    d.innerHTML = `<div class="fondec"></div>${BARRE}${$(".barrec", this.el)?.outerHTML || ""}${this.dessine(nom)}`; a.before(d); this.teinte(true, d, nom); $(".onglets", d)?.style.setProperty("--k", onglets().findIndex((o) => o[0] === nom));
     if (nom === "conversation") { const f = this.filDe(this.qui).cloneNode(true); $(".fil", d).replaceWith(f); f.scrollTop = f.scrollHeight; }
     const nm = $(".nommoi", d); if (nm) nm.innerHTML = nomc("moi", nomMoi); $$(".verre", d).forEach(Verre); return d;
   }
@@ -331,7 +332,9 @@ class App {
     if (nom === "appel" && maille) return this.dit("Pas d'appel sans réseau", 0, 0, "broadcast");
     if (this.nom === "conversation" && nom !== "conversation" && BLOQUEPAR.has(this.qui)) partis.add(this.qui);
     if (!["conversation", "appel", "groupe", "pave"].includes(nom)) this.libre = null; this.sort($(".dit", this.el), { opacity: 0 }, T1); if (nom !== "discussions") revele = false;
-    this.vocal = null; $(".prisevue", this.el)?.remove(); this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); tonalite(nom === "entrant" ? "Sonnerie" : ""); if (this.nom === "conversation") { if ($(".tri", this.el)) ACT.finchoix(this); this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } this.joue = null;
+    // Un vocal en lecture continue quand on change d'écran ; un appel le met en pause ; une seule écoute ou protégé, il s'arrête.
+    if (this.joue) { const b = this.joue; if (["appel", "entrant"].includes(nom)) this.ecoute(b); if (this.nom === "conversation" && this.el.contains(b) && b.closest(".fil") && !b.closest(".prot,.msgouv")) this.voc = { b, qui: this.qui }; else if (!this.voc) this.joue = null; }
+    this.vocal = null; $(".prisevue", this.el)?.remove(); this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); tonalite(nom === "entrant" ? "Sonnerie" : ""); if (this.nom === "conversation") { if ($(".tri", this.el)) ACT.finchoix(this); this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } if (nom === "conversation" && this.voc?.qui === this.qui) this.voc = null;
     const av0 = this.nom; if (av0 !== nom) (av0 === "discussions" ? rangees.map(([k]) => k) : [av0]).forEach((k) => apercus.add(k)); this.nom = nom; this.el.dataset.ecran = nom; this.ferme(); this.teinte();
     const neuf = av0 !== nom && !this.net, ONGLETS = onglets(), ko = ONGLETS.findIndex((o) => o[0] === av0), plein = (n) => ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(n), vieux = neuf && av0 && !fige() && $(".ecran", this.el), page = vieux && $(":scope>.nappe,:scope>.fil", vieux), r0 = page && this.boite(page), haut0 = page && page.scrollTop, barres = vieux ? $$(".onglets,.plus", this.el) : []; if (page) $$(".defile", page).forEach((d) => (d.dataset.h = d.scrollTop));
     const k = ONGLETS.findIndex((o) => o[0] === nom);
@@ -346,7 +349,7 @@ class App {
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui], i = $(".champ textarea", this.el); if (t && i) { i.value = t; this.bouton(); } }
     if (nom === "famille") tientSos(this); if (nom === "ouverture" || nom === "bienvenue") entree(this);
     if (nom === "entrant") this.anneau(); if (this.raccroche) { this.raccroche = false; tonalite("Fin"); } if (nom === "guide") demoEfface(this); if (nom !== "dehors") $(".popa", this.el)?.remove();
-    if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
+    this.barrec();
     const nm = $(".nommoi", this.el); if (nm) nm.innerHTML = nomc("moi", nomMoi);
     if (nom === "appel") { this.salle = null; this.appel(); if (video) { this.camera(); this.sacamera(); } }
   }
@@ -360,7 +363,7 @@ class App {
     if (jl && !jl.closest(".ctete")) return ACT.infobulle(this, jl); if (og && !e.target.closest(".ida")) return idouvre(og, false);
     const b = e.target.closest("button") || e.target.closest(".trad,.orig,.transc"); if (e.target.closest(".voile")) { if ($("[data-reste]", this.el)) return; const perdue = this.prise && $(".choisie.instant", this.el); e.target.matches(".haut") ? this.fermeCarre() : this.ferme(); if (perdue) { this.prise = null; this.dit("Photo perdue : elle n'était pas enregistrée", 0, 0, "trash"); } return; } if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
-    if (b.dataset.fin === "1") { this.raccroche = true; this.debut = 0; this.reduit = false; this.voix = ""; this.preuve = null; if (this.salle?.length > 1) { this.ouvert = { qui: this.qui, salle: this.salle }; poseSys(this, evt("phone-x", "Tu as quitté l'appel,", "les autres continuent")); } }
+    if (b.dataset.fin === "1") { this.raccroche = true; this.debut = 0; this.reduit = false; this.voix = ""; this.preuve = null; if (this.salle?.length > 1) { this.ouvert = { qui: this.enCours, salle: this.salle }; poseSys(this, evt("phone-x", "Tu as quitté l'appel,", "les autres continuent")); } }
     if (b.dataset.va) return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, qui: b.dataset.q });
     const a = b.dataset.a; if (!a) return;
     ({
@@ -400,7 +403,11 @@ class App {
       ferme: () => this.ferme(),
       bascule: () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"),
       ecoute: () => { const x = b.closest(".b"); if (x && !x.matches(".moi,.prot") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".pied>span", x).insertAdjacentHTML("beforeend", ANNEAU); pose(x); } this.ecoute(b); },
-      vitesse: () => { b.textContent = { "1×": "1,5×", "1,5×": "2×", "2×": "1×" }[b.textContent]; },
+      vitesse: () => { b.textContent = VITESSES[(VITESSES.indexOf(b.textContent) + 1) % 4]; b.setAttribute("aria-label", `Vitesse ${b.textContent}`); },
+      bvitesse: () => { const v = $(".vit", this.voc.b.parentNode); v.click(); b.textContent = v.textContent; },
+      bjoue: () => { this.ecoute(this.voc.b); this.barrec(); },
+      bstop: () => { const v = this.voc.b; if (this.joue === v) this.ecoute(v); v.place = 0; $(".lu", v.parentNode).style.clipPath = ""; this.voc = null; this.barrec(); },
+      hautp: () => { this.hp = !this.hp; b.setAttribute("aria-pressed", this.hp); },
       micro: () => { if (!e.detail && !loin(this.qui)) this.micro(); }, envoie: () => { if (this.long) this.long = false; else this.envoie(); }, envoievoc: () => { if (this.long) this.long = false; else this.envoievoc(); }, stop: () => this.jette(),
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
       coupe: () => { const c = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", c); b.innerHTML = `<span>${ic(c ? "microphone-slash!" : "microphone!")}</span>${c ? "Coupé" : "Micro"}`; },
@@ -598,6 +605,7 @@ class App {
   // Vocal, dans la barre de saisie : jeter, le ruban de la voix avec sa durée dessous et l'œil « une seule écoute », pause, envoyer.
   // En pause, la barre devient grise, on se réécoute puis on reprend.
   micro(de) {
+    if (this.joue) this.ecoute(this.joue); this.barrec();
     if ($(".emoclav", this.el)) $("[data-a=emojis]", this.el).click();
     const s = $(".saisie", this.el); this.avant = s.innerHTML;
     s.innerHTML = `<button class="rond verre jet" data-a="stop" aria-label="Supprimer">${ic("trash")}</button><div class="barre piste"><div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(34, 3)}</div><time><b>0:00</b></time><button data-a="vocune" aria-pressed="false" aria-label="Une seule écoute">${UN}</button></div><button class="rond verre" data-a="vocpause" aria-label="Pause">${ic("pause!")}</button><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`;
@@ -635,13 +643,25 @@ class App {
     const fini = () => { if (this.vocal !== v) return; this.stop(); if (de.ms < 3000) return; this.dit("Vocal supprimé", true, 0, "trash"); this.defais = () => { if (this.nom !== "conversation" || this.vocal) return true; this.micro(de); const b = $("[data-a=vocpause]", this.el); b.innerHTML = ic("microphone!"); b.setAttribute("aria-label", "Reprendre"); return true; }; };
     if (CALME()) return fini(); s.classList.add("jete"); effrite($(".onde", v), fini);
   }
+  // En haut de tous les écrans : l'appel réduit, sinon le vocal qu'on écoute depuis une autre discussion.
+  barrec() {
+    const vieille = $(".barrec", this.el), a = this.debut && this.reduit, v = !a && this.voc, plein = ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(this.nom), k = a ? this.enCours : v?.qui;
+    this.el.classList.toggle("enplus", !!(a || v) && !plein); if (!(a || v) || plein) return vieille?.remove();
+    const h = `<button class="bqui" data-va="${a ? "appel" : "conversation"}" data-q="${k}" aria-label="${a ? "Revenir à l'appel" : "Revenir au vocal"}, ${NOMS[k]}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic(a ? "phone!" : "microphone!")}<time></time></small></span></button>` + (a
+      ? `<button class="rond" data-a="hautp" aria-pressed="${!!this.hp}" aria-label="Haut-parleur">${ic("speaker-high!")}</button><button class="rond ko" data-fin="1" data-va="${this.nom}" aria-label="Raccrocher">${ic("phone-x!")}</button>`
+      : `<button class="bvit" data-a="bvitesse" aria-label="Vitesse">${$(".vit", v.b.parentNode).textContent}</button><button class="rond" data-a="bjoue" aria-label="${this.joue ? "Pause" : "Écouter"}">${ic(this.joue ? "pause!" : "play!")}</button><button class="rond" data-a="bstop" aria-label="Arrêter">${ic("x")}</button><i class="bfait"></i>`), type = a ? "ap" : "vo";
+    if (vieille?.dataset.t === type + k) { if (v) { const p = $("[data-a=bjoue]", vieille); p.innerHTML = ic(this.joue ? "pause!" : "play!"); p.setAttribute("aria-label", this.joue ? "Pause" : "Écouter"); } else $("[data-fin]", vieille).dataset.va = this.nom; }
+    else { vieille?.remove(); this.corps.insertAdjacentHTML("beforebegin", `<div class="barrec ${type}" data-t="${type + k}">${h}</div>`); }
+    if (a) this.chrono(); else this.avance();
+  }
+  avance() { const e = $(".barrec.vo", this.el), p = this.voc?.b.place || 0; if (!e) return; $(".bfait", e).style.transform = `scaleX(${p})`; $("time", e).textContent = `0:0${Math.floor(p * 9)} sur 0:09`; }
   ecoute(b) {
     const o = $(".onde", b.parentNode), lu = $(".lu", o), tr = $$("path", o), h0 = o.dataset.h.split(",").map(Number); if (this.joue === b) { this.joue = null; b.innerHTML = ic("play!"); b.parentNode.classList.remove("lit"); return; }
     if (this.joue) { this.joue.innerHTML = ic("play!"); this.joue.parentNode.classList.remove("lit"); } this.joue = b; b.innerHTML = ic("pause!"); b.parentNode.classList.add("lit"); let p = b.place || 0, av = performance.now();
     const tic = (t) => {
-      const v = parseFloat(($(".vit", b.parentNode)?.textContent || "1").replace(",", ".")); p += (t - av) / 9000 * v; av = t; const tete = p * h0.length, fini = p >= 1 || this.joue !== b; b.place = p >= 1 ? 0 : p;
+      const v = parseFloat(($(".vit", b.parentNode)?.textContent || "1").replace(",", ".")); p += (t - av) / 9000 * v; av = t; const tete = p * h0.length, fini = p >= 1 || this.joue !== b; b.place = p >= 1 ? 0 : p; if (this.voc?.b === b) this.avance();
       lu.style.clipPath = `inset(0 ${100 - b.place * 100}% 0 0)`; const d = trace(fini ? h0 : h0.map((h, i) => Math.min(1, h * (1 + Math.max(0, 1 - Math.abs(i - tete) / 4) * (voix(t + i * 60) - .2))))); tr.forEach((x) => x.setAttribute("d", d));
-      if (!fini) requestAnimationFrame(tic); else if (this.joue === b) { this.joue = null; b.parentNode.classList.remove("lit"); b.innerHTML = ic("play!"); if (b.closest(".msgouv:not(.moi)")) vueUne(b.closest(".b")); }
+      if (!fini) requestAnimationFrame(tic); else if (this.joue === b) { this.joue = null; b.parentNode.classList.remove("lit"); b.innerHTML = ic("play!"); if (b.closest(".msgouv:not(.moi)")) vueUne(b.closest(".b")); if (this.voc?.b === b) { this.voc = null; this.barrec(); } }
     }; requestAnimationFrame(tic);
   }
   appel() {
@@ -651,7 +671,7 @@ class App {
   }
   // À plusieurs : un anneau net entoure la photo de la personne qui parle, et seulement elle.
   parle() { let i = 0; const tic = () => { const l = $$(".caze:not(.sonne,.moivu)", this.el); l.forEach((c, j) => c.classList.toggle("parle", l.length > 1 && j === i % (l.length + 1))); i++; }; tic(); this.minuteries.push(setInterval(tic, 2200)); }
-  chrono() { const m = () => { const s = Math.floor((Date.now() - this.debut) / 1000), t = $(".chrono time,.encours time", this.el); if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; m(); this.sec = setInterval(m, 1000); }
+  chrono() { const m = () => { const s = Math.floor((Date.now() - this.debut) / 1000), t = $(".chrono time,.barrec time", this.el); if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; m(); this.sec = setInterval(m, 1000); }
   // Personne ne répond : l'app raccroche seule (30 s dans l'app, 9 s ici), puis on peut laisser un vocal.
   sonne() {
     const p = $(".chrono", this.el); p.textContent = injoignable(this.qui) ? "Ne sonne pas" : "Sonne…"; if (!injoignable(this.qui)) tonalite("Retour"); this.plus(() => { this.ferme(); tonalite("Fin"); p.textContent = "Pas de réponse"; $(".reduit", this.el).remove(); const t = $(".touches", this.el); t.className = "touches verre trois"; t.innerHTML = `<button class="ok" data-a="rappeler"><span>${ic("phone!")}</span>Rappeler</button><button class="voc3" data-a="laissevocal"><span>${ic("voicemail")}</span>Répondeur</button><button class="ko" data-va="conversation" data-r="1"><span>${ic("x")}</span>Fermer</button>`; $$(".sys.appelm", this.filDe(this.qui)).forEach((x) => x.remove()); this.filDe(this.qui).insertAdjacentHTML("beforeend", evt("phone-x", "Appel sans réponse", "18:07", { c: "stop appelm", b: `<button data-va="appel">Rappeler</button>` })); }, 9000);

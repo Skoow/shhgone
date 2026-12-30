@@ -57,7 +57,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .fant{position:absolute;z-index:40;overflow:hidden;border-radius:47px;pointer-events:none;isolation:isolate}.fant,.fant *{animation:none!important}
 .fant>.page{position:absolute;left:0;right:0;overflow:hidden;display:block}
 /* Ce qui change dans une bulle (texte lu, traduction, pastille) se fond ; la pastille d'appel en cours se pose. */
-.transc,.fil :is(.trad,.orig),.trb i{animation:app var(--t2)}.encours{animation:menu var(--t2) var(--vite)}
+.transc,.fil :is(.trad,.orig),.trb i{animation:app var(--t2)}
 .voile.suite,.feuille.suite{animation:none}.feuille.suite>*{animation:app var(--t2)}
 ::view-transition{pointer-events:none}::view-transition-group(root){animation-duration:var(--t3)}
 /* ouverture : le logo se trace, le nom se pose */
@@ -291,7 +291,6 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 /* appels */
 .app[data-ecran=entrant],.app[data-ecran=verrouille],.app[data-ecran=pave],.app[data-ecran=bienvenue]{background:radial-gradient(110% 60% at 50% 40%,var(--nuit1),var(--nuit2) 80%);color:#fff}:is([data-ecran=entrant],[data-ecran=pave],[data-ecran=bienvenue],[data-ecran=appel],[data-ecran=ouverture]) .fondec{visibility:hidden}
 .reduit{position:absolute!important;left:16px;top:16px;z-index:3;--v1:#ffffff3d;--v2:#ffffff14;--lueur:#ffffff8c;--lueur2:#ffffff42}.touches.duo{grid-template-columns:1fr 1fr}.touches.trois{grid-template-columns:repeat(3,1fr)}.duo span{width:74px;height:74px}.duo .ok span{background:linear-gradient(150deg,var(--moi1),var(--moi2));animation:bat2 1s infinite alternate}.duo .ko span{background:#D8324E}@keyframes bat2{to{box-shadow:none}}
-.encours{position:absolute;left:18px;bottom:118px;z-index:7;height:46px;padding:0 17px;border-radius:23px;display:flex;align-items:center;gap:8px;color:var(--sbt);font-weight:600;font-size:15px;background:linear-gradient(150deg,var(--moi1),var(--moi2));box-shadow:none;font-variant-numeric:tabular-nums}.encours .ic{width:18px;height:18px}
 .moimeme button{position:absolute;right:6px;bottom:6px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#0b1d2a7a;color:#fff}.moimeme button .ic{width:20px;height:20px}.moimeme svg{transition:transform var(--t3) var(--vite)}.moimeme.dos>svg{transform:scaleX(-1)}
 /* code et création de compte */
 .pave{align-items:center;padding:12vh 0 30px;text-align:center}.pave h1{font:600 26px/1.2 var(--pt)}.points{display:flex;gap:18px;margin:30px 0 auto}.points span{width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff8c;transition:background var(--t1)}.points .on{background:#fff}
@@ -302,7 +301,6 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 var(--px),syste
 .feuille{color:var(--encre)}.feuille .deux .p{background:linear-gradient(150deg,var(--moi1),var(--moi2));color:var(--sbt)}.feuille .deux .p.danger{background:var(--danger)}
 .carte .av.grp{box-shadow:none;margin-top:-40px}.carte .av.grp .av{--t:74px;margin:0;box-shadow:none}
 .video .touches.verre{background:#10181cb0;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
-.ctete .encours{position:static;height:50px;border-radius:25px;padding:0 15px;flex:none}
 @media(max-width:350px){.sond,.dansb2{min-width:196px}}
 /* réaction : dans la bulle, sur le côté du centre ; le texte lui laisse sa place, l'heure ne bouge pas */
 .quest{margin:8px 0 0;font-size:15.5px;max-width:230px}.quest.voixh{display:flex;align-items:center;justify-content:space-between;gap:10px}.quest button{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--action)}
@@ -562,7 +560,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Boutons (décision du 24 décembre) : toujours un contour, coins doux, fond léger qui laisse voir derrière, jamais de dégradé ni d'ombre. */
 .app,.fant{--bc:#4AA3FF;--bf:color-mix(in srgb,var(--bc) 22%,transparent);--bt:#0B3A6B;--b2:color-mix(in srgb,var(--encre) 6%,transparent);--b2c:color-mix(in srgb,var(--encre) 28%,transparent);--br:#E0506A;--brt:#A3122A}
 .nuit :is(.app,.fant),.app.nuit{--bt:#fff;--br:#FF8F9C;--brt:#fff}
-:is(.app,.fant) :where(.gros:not(.vide,.vide2,.clair),.deux .p,.dansb:not(.non),.saisie .fort,.dem .rond.oui,.duo .ok span,.encours,.adresse button,.fleche,.recu .p,.rdv .p,.b:not(.moi) .voc>[data-a=ecoute],.motc .rond,.plus){background:var(--bf)!important;box-shadow:inset 0 0 0 1.5px var(--bc)!important;color:var(--bt)!important}
+:is(.app,.fant) :where(.gros:not(.vide,.vide2,.clair),.deux .p,.dansb:not(.non),.saisie .fort,.dem .rond.oui,.duo .ok span,.adresse button,.fleche,.recu .p,.rdv .p,.b:not(.moi) .voc>[data-a=ecoute],.motc .rond,.plus){background:var(--bf)!important;box-shadow:inset 0 0 0 1.5px var(--bc)!important;color:var(--bt)!important}
 :is(.app,.fant) :where(.deux button:not(.p),.dansb.non,.idd,.idb,.gros.vide2,.rdv button:not(.p)){background:var(--b2)!important;box-shadow:inset 0 0 0 1.5px var(--b2c)!important;color:var(--encre)!important}
 :is(.app,.fant) .deux .danger{background:color-mix(in srgb,var(--br) 22%,transparent)!important;box-shadow:inset 0 0 0 1.5px var(--br)!important;color:var(--brt)!important}
 :is(.app,.fant) :where(.gros,.deux button,.dansb,.idd,.rdv button,.adresse button,.saisie .fort,.dem .rond.oui,.voc>[data-a=ecoute],.motc .rond,.plus){border-radius:16px!important}:is(.app,.fant) .idb{border-radius:14px!important}
@@ -792,3 +790,13 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Photo gardée par l'autre : dit sur la photo elle-même. */
 .garde{position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border-radius:13px;background:#0b1d2ab8;color:#fff;font-size:12.5px;font-weight:600;animation:app var(--t3)}.garde .ic{width:15px;height:15px}
 .recours{display:flex;gap:10px;margin:14px 0 4px;padding:13px 14px;border-radius:18px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:14.5px;line-height:1.4;text-align:left}.recours>.ic{flex:none;width:21px;height:21px;color:var(--danger)}.recours a{display:block;padding:9px 0 2px;font-weight:650;color:var(--danger)}
+/* En haut de tous les écrans : l'appel réduit, ou le vocal écouté depuis une autre discussion. Dans la page, jamais par-dessus. */
+.barrec{position:relative;z-index:15;flex:none;height:54px;margin:2px 10px 4px;padding:0 7px;display:flex;align-items:center;gap:6px;border-radius:27px;background:color-mix(in srgb,var(--action) 13%,var(--carte));color:var(--encre);overflow:hidden;animation:barrec var(--t3) var(--vite)}
+.app .barrec.ap{background:#0F7A4A;color:#fff}
+.bqui{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:10px;text-align:left}.bqui .av{--t:40px;flex:none}.bqui>span:last-child{min-width:0;display:grid;line-height:1.2}.bqui b{font-weight:650;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bqui small{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--gris);font-variant-numeric:tabular-nums}.bqui small .ic{width:13px;height:13px}.ap .bqui small{color:#ffffffd9}
+.app .barrec .rond{flex:none;width:40px;height:40px;background:var(--carte)!important;color:inherit!important;border:0;box-shadow:none!important}.barrec .rond .ic{width:19px;height:19px}.app .barrec.ap .rond{background:#ffffff2e!important}.app .barrec.ap .rond[aria-pressed=true]{background:#fff!important;color:#0F7A4A!important}.app .barrec.ap .rond.ko{background:#D8324E!important}
+.bvit{flex:none;min-width:46px;height:40px;border-radius:20px;font-weight:700;font-size:13.5px;background:var(--carte)}
+.bfait{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--action);transform:scaleX(0);transform-origin:0 0}
+.enplus{--haut:114px}.enplus .ecran{position:relative}@keyframes barrec{from{margin-top:-60px;opacity:0}}
+@media(max-width:700px){.barrec{margin-top:calc(var(--sat,0px) + 8px)}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 70px)}}
+.codetel{font-size:30px;letter-spacing:.04em}
