@@ -42,18 +42,18 @@ func coffreValide(c Coffre, b []byte, gen uint64) bool {
 }
 
 // LireCoffre : le coffre et son gen. Le coffre privé (secrets de la messagerie) ne se lit depuis le site
-// que pour supprimer le compte et ses identités ajoutées : juste après un geste de passkey, ou par la clé de
-// récupération seule quand aucun téléphone n'est à prévenir (elle pourrait alors déjà en connecter un, qui lit tout).
+// que pour supprimer le compte et ses identités ajoutées : juste après un geste de passkey ou la clé de récupération,
+// les deux tant qu'un téléphone est à prévenir (attend) ; sans téléphone, une seule en connecterait déjà un, qui lit tout.
 func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 	if sorte != Profil && sorte != Prive {
 		return nil, 0, ErrRequete
 	}
-	if sorte == Prive && c.Site && !c.Geste {
+	if sorte == Prive && c.Site {
 		attend, err := s.attend(s.db, c, s.now())
 		if err != nil {
 			return nil, 0, err
 		}
-		if attend || !c.Recente || !s.cleProuvee(c) {
+		if attend || !c.Geste && !(c.Recente && s.cleProuvee(c)) {
 			return nil, 0, ErrRecent
 		}
 	}

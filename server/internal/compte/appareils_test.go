@@ -447,8 +447,8 @@ func TestFermerLesDeux(t *testing.T) {
 	}
 }
 
-// Secrets de la messagerie : jamais rendus au site à l'ouverture ; lus seulement juste après un geste de passkey,
-// jamais écrits.
+// Secrets de la messagerie : jamais rendus au site à l'ouverture, jamais écrits par lui ; lus juste après un geste de
+// passkey, qui ne suffit pas tant qu'un téléphone est relié : une passkey volée ne lit rien à son insu (§3.8).
 func TestCoffrePriveFermeAuSite(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
@@ -464,10 +464,21 @@ func TestCoffrePriveFermeAuSite(t *testing.T) {
 	if _, _, err := b.s.LireCoffre(c, Prive); !c.Recente || !errors.Is(err, ErrRecent) {
 		t.Fatal("lu sans geste :", err)
 	}
-	b.s.rendreRecente(c, nil)
-	c = b.session(t, o.Jeton)
-	if _, _, err := b.s.LireCoffre(c, Prive); err != nil {
+	cred := b.credsDe(t, h)[0]
+	vole := b.sitePasskey(t, h, cred)
+	if _, _, err := b.s.LireCoffre(b.geste(t, vole), Prive); !errors.Is(err, ErrRecent) {
+		t.Fatal("passkey seule, téléphone relié :", err)
+	}
+	if _, _, err := b.s.LireCoffre(b.deux(t, vole, cred), Prive); err != nil {
+		t.Fatal("deux preuves :", err)
+	}
+	if _, err := b.db.Exec(`UPDATE appareils SET coupe=1 WHERE h=?`, h[:]); err != nil {
 		t.Fatal(err)
+	}
+	o.Jeton = b.sitePasskey(t, h, cred)
+	c = b.geste(t, o.Jeton)
+	if _, _, err := b.s.LireCoffre(c, Prive); err != nil {
+		t.Fatal("aucun téléphone relié :", err)
 	}
 	if _, err := b.s.EcrireCoffre(c, Prive, 1, coffreTest("SHH-ACCT1", 2, 4096)); !errors.Is(err, ErrSorte) {
 		t.Fatal("écrit depuis le site :", err)
