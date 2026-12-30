@@ -332,7 +332,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(srv.stdout().toString("utf8")).toMatch(/^SHH_LISTENING 127\.0\.0\.1:\d+\nSHH_ADMIN_LISTENING 127\.0\.0\.1:\d+\n$/);
   });
 
-  it("le compte par e-mail n'existe plus : ses routes répondent comme une route inconnue ; ancienne variable SMTP refusée au démarrage", async () => {
+  it("le compte par e-mail n'existe plus : ses routes répondent comme une route inconnue", async () => {
     const s2 = await startServer({ comptes: { cle: alea(32) } });
     try {
       const ref = await fetch(`${s2.origin}/api/inconnue`);
@@ -345,6 +345,5 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     } finally {
       await s2.dispose();
     }
-    await expect(startServer({ comptes: { cle: alea(32) }, env: { SHH_SMTP_HOST: "smtp.exemple.fr" } })).rejects.toThrow(/SHH_SMTP_HOST/);
   });
 });

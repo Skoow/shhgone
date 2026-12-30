@@ -13,7 +13,7 @@ import (
 )
 
 // Jetons anonymes de l'annuaire (conception de la messagerie §6 ; plan de l'étape 1, tâche 6) :
-// Privacy Pass (RFC 9578 type 2, circl blindrsa ; moteur engine/jetons-wasm), émis gratuitement à un compte
+// Privacy Pass (RFC 9578 type 2, circl blindrsa ; moteur engine/core/src/jetons.rs), émis gratuitement à un compte
 // connecté (limits.AllowJetonsAnnuaire), dépensés sans session. Une clé par sorte et par jour de
 // Paris, la même pour tous, tirée à la première demande et gardée dans comptes.db
 // (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance
