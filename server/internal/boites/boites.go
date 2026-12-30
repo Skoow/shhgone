@@ -117,7 +117,7 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 	s := &Service{db: db, lots: store.NewLots(db), lecture: lecture, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
 		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
-	if err := db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + ((SELECT count(point) FROM boites) + (SELECT count(*) FROM morceaux_point)) * ?`,
+	if err := db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + (SELECT count(*) FROM morceaux_point) * ?`,
 		TaillePoint).Scan(&o); err != nil {
 		lecture.Close()
 		return nil, err
@@ -450,7 +450,7 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 		case err != nil || fermee:
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE boites SET fermee=1, point=NULL WHERE boite=?`, id[:]); err != nil {
+		if _, err := tx.Exec(`UPDATE boites SET fermee=1 WHERE boite=?`, id[:]); err != nil {
 			return err
 		}
 		if _, rendus, err = effacerTrames(tx, `boite=?`, id[:]); err != nil {
@@ -540,8 +540,8 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error
 	return curseur, nil
 }
 
-// pointsDe : blobs de point gardés de la boîte b (le point ou son morceau 0, les autres morceaux).
-const pointsDe = `(b.point IS NOT NULL) + (SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite)`
+// pointsDe : morceaux de point gardés de la boîte b.
+const pointsDe = `(SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite)`
 
 // PoserPoint : point de reprise p (TaillePoint octets, scellé), ou morceau d'un point « SHP2 »
 // (numéro et nombre aux octets 12 et 13), gardé si son époque (octets 4 à 11) est plus haute que
@@ -613,25 +613,30 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 // poserMorceau : garde le morceau i sur n de l'époque epoque ; au dernier, il remplace le point de
 // l'époque ep.
 func poserMorceau(tx *store.Tx, id [16]byte, ep, epoque int64, i, n byte, p []byte) error {
+	effacer := func(apres int64) error {
+		_, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque>? AND epoque<?`, id[:], apres, epoque)
+		return err
+	}
+	if n == 1 {
+		ep = 0 // l'ancien point d'abord : le nouveau prend ses pages, écrites une fois
+	}
+	if err := effacer(ep); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO morceaux_point(rowid, boite, epoque, i, point) VALUES(random(),?,?,?,?)
+		ON CONFLICT(boite, epoque, i) DO UPDATE SET point=excluded.point`, id[:], epoque, i, p); err != nil {
+		return err
+	}
 	if n > 1 {
-		if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque>? AND epoque<?`, id[:], ep, epoque); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO morceaux_point(boite, epoque, i, point) VALUES(?,?,?,?)`, id[:], epoque, i, p); err != nil {
-			return err
-		}
 		var la byte
 		if err := tx.QueryRow(`SELECT count(*) FROM morceaux_point WHERE boite=? AND epoque=? AND i<?`, id[:], epoque, n).Scan(&la); err != nil || la < n {
 			return err
 		}
-		if err := tx.QueryRow(`DELETE FROM morceaux_point WHERE boite=? AND epoque=? AND i=0 RETURNING point`, id[:], epoque).Scan(&p); err != nil {
+		if err := effacer(0); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque<?`, id[:], epoque); err != nil {
-		return err
-	}
-	_, err := tx.Exec(`UPDATE boites SET epoque=?, point=? WHERE boite=?`, epoque, p, id[:])
+	_, err := tx.Exec(`UPDATE boites SET epoque=? WHERE boite=?`, epoque, id[:])
 	return err
 }
 
@@ -642,8 +647,7 @@ func (s *Service) LirePoint(e [32]byte, i byte) (uint64, []byte, error) {
 	var g, p []byte
 	var ep int64
 	var fermee bool
-	err := s.lecture.QueryRow(`SELECT v, epoque, CASE ?2 WHEN 0 THEN point ELSE
-		(SELECT m.point FROM morceaux_point m WHERE m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2) END, fermee
+	err := s.lecture.QueryRow(`SELECT v, epoque, (SELECT m.point FROM morceaux_point m WHERE m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2), fermee
 		FROM boites b WHERE boite=?1`, id[:], i).Scan(&g, &ep, &p, &fermee)
 	if err := verifie(v, g, err); err != nil {
 		return 0, nil, err

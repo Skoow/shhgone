@@ -372,8 +372,9 @@ func TestTableauDeBordMessagerie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = cpt.msg.Exec(`INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque, point) VALUES(?,?,?,?,0,0,1,?)`,
-		make([]byte, 16), make([]byte, 32), time.Now().Unix(), time.Now().Unix(), make([]byte, boites.TaillePoint))
+	_, err = cpt.msg.Exec(`INSERT INTO boites(boite, v, cree, dernier, rang, trou, epoque) VALUES(?1,?2,?3,?3,0,0,1);
+		INSERT INTO morceaux_point(boite, epoque, i, point) VALUES(?1,1,0,?4)`,
+		make([]byte, 16), make([]byte, 32), time.Now().Unix(), make([]byte, boites.TaillePoint))
 	if err := errors.Join(err, cpt.msg.Close(), cpt.db.Close()); err != nil {
 		t.Fatal(err)
 	}

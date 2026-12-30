@@ -14,17 +14,17 @@ import (
 // 1970 UTC ; aucune heure (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
 // création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
-// (plus grand rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun) ;
+// (plus grand rang effacé par l'âge) ; époque du point de reprise gardé (u64, 0 : aucun) ;
 // fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;
-// ni qui l'a fermée ni quand). Pas de WITHOUT ROWID : SQLite relit la ligne entière à
-// chaque comparaison d'une clé d'une telle table, donc 64 Kio par boîte croisée. rowid au hasard (Creer) :
-// l'ordre des lignes ne dit pas l'ordre des créations.
+// ni qui l'a fermée ni quand). rowid au hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations.
 // lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go).
 // fichiers, attendus : fichiers.go.
-// morceaux_point : point d'un grand groupe, morceaux 1 et suivants de l'époque gardée, et
-// tous ceux d'une époque plus haute pas encore entière.
+// morceaux_point : point de reprise scellé (65 536 octets par morceau, un seul sauf grand groupe) de
+// l'époque gardée, et morceaux d'une époque plus haute pas encore entière. Hors de boites, dont chaque dépôt
+// relit et réécrit la ligne. Pas de WITHOUT ROWID : SQLite relit la ligne entière à chaque comparaison d'une
+// clé d'une telle table. rowid au hasard, comme boites.
 const schemaBoites = `
 CREATE TABLE boites(
   boite BLOB PRIMARY KEY CHECK(typeof(boite)='blob' AND length(boite)=16),
@@ -34,7 +34,6 @@ CREATE TABLE boites(
   rang INTEGER NOT NULL CHECK(typeof(rang)='integer' AND rang >= 0),
   trou INTEGER NOT NULL CHECK(typeof(trou)='integer' AND trou >= 0),
   epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
-  point BLOB CHECK(point IS NULL OR (typeof(point)='blob' AND length(point)=65536)),
   fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1)));
 CREATE TABLE lecteurs(
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
@@ -53,7 +52,7 @@ CREATE TABLE morceaux_point(
   epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
   i INTEGER NOT NULL CHECK(typeof(i)='integer' AND i >= 0),
   point BLOB NOT NULL CHECK(typeof(point)='blob' AND length(point)=65536),
-  PRIMARY KEY(boite, epoque, i)) WITHOUT ROWID;
+  PRIMARY KEY(boite, epoque, i));
 CREATE UNIQUE INDEX trames_id ON trames(boite, id);
 CREATE INDEX trames_jour ON trames(jour);`
 

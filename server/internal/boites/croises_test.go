@@ -59,7 +59,7 @@ func boitesAleatoire(t *testing.T, graine uint64, pas int) {
 	verifier := func(i int, quoi string) {
 		t.Helper()
 		var o int64
-		if err := f.db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + ((SELECT count(point) FROM boites) + (SELECT count(*) FROM morceaux_point)) * ?`, TaillePoint).Scan(&o); err != nil {
+		if err := f.db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + (SELECT count(*) FROM morceaux_point) * ?`, TaillePoint).Scan(&o); err != nil {
 			t.Fatal(err)
 		}
 		if got := f.s.Octets(); got != o {

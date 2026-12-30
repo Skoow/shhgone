@@ -901,7 +901,6 @@ fn base_des_boites(srv: &Serveur) {
             "boites.rang",
             "boites.trou",
             "boites.epoque",
-            "boites.point",
             "boites.fermee",
             "lecteurs.boite",
             "lecteurs.l",

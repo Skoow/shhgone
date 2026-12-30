@@ -164,8 +164,9 @@ func preparer(t *testing.T, dir string, cle []byte) {
 	remplir(db, err, nbTel*nbConv/2, func(ex func(string, ...any), i int) {
 		p := octetsDe("SHP1", 0, boites.TaillePoint)
 		binary.BigEndian.PutUint64(p[4:], 1)
-		ex(`INSERT INTO boites(rowid, boite, v, cree, dernier, rang, trou, epoque, point) VALUES(random(),?,?,?,?,0,0,1,?)`, boiteDe(i),
-			empreinte("shhgone/v1/boite/verif", graine("ecriture", i)), jour/86400, jour/86400, p)
+		ex(`INSERT INTO boites(rowid, boite, v, cree, dernier, rang, trou, epoque) VALUES(random(),?,?,?,?,0,0,1)`, boiteDe(i),
+			empreinte("shhgone/v1/boite/verif", graine("ecriture", i)), jour/86400, jour/86400)
+		ex(`INSERT INTO morceaux_point(rowid, boite, epoque, i, point) VALUES(random(),?,1,0,?)`, boiteDe(i), p)
 		for _, x := range []string{"a", "b"} {
 			ex(`INSERT INTO lecteurs(boite, l, curseur) VALUES(?,?,0)`, boiteDe(i), empreinte("shhgone/v1/boite/lecteur", graine(x, i)))
 		}

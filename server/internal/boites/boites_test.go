@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -783,7 +784,7 @@ func TestBoite430Jours(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	for _, tb := range []string{"boites", "lecteurs", "trames"} {
+	for _, tb := range []string{"boites", "lecteurs", "trames", "morceaux_point"} {
 		if n := b.compter(t, `SELECT count(*) FROM `+tb); n != 0 {
 			t.Error(tb, n)
 		}
@@ -814,7 +815,7 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point", "fermee"},
+		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "fermee"},
 		"lecteurs":       {"boite", "l", "curseur"},
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "fin", "masque"},
@@ -1106,13 +1107,14 @@ func TestEffaceVideLeWAL(t *testing.T) {
 		"purger": func(b *banc, _ [32]byte, _ [16]byte) error {
 			return b.s.Purger(b.clk.Now().Add(JoursTrames * 24 * time.Hour))
 		},
-		"point": func(b *banc, e [32]byte, _ [16]byte) error { return b.s.PoserPoint(e, point(2, 0xB1)) },
+		"point":            func(b *banc, e [32]byte, _ [16]byte) error { return b.s.PoserPoint(e, point(2, 0xB1)) },
+		"point, fermeture": func(b *banc, _ [32]byte, id [16]byte) error { return b.s.Fermer(id, l) },
 	} {
 		t.Run(nom, func(t *testing.T) {
 			b := nouveauBanc(t)
 			e, id := b.boite(t, l)
 			x := trame(false)
-			if nom == "point" {
+			if strings.HasPrefix(nom, "point") {
 				x = point(1, 0xA7)
 				if err := b.s.PoserPoint(e, x); err != nil {
 					t.Fatal(err)
@@ -1135,15 +1137,103 @@ func TestEffaceVideLeWAL(t *testing.T) {
 	}
 }
 
-// Lignes de 64 Kio hors de l'arbre de la clé (sinon chaque recherche d'une boîte relit les points de ses
-// voisines), à des rowid au hasard : l'ordre des créations n'est écrit nulle part.
+// Tables ordinaires (une clé WITHOUT ROWID relirait les points voisins à chaque recherche), à des rowid au
+// hasard : ni l'ordre des créations ni celui des points posés n'est écrit.
 func TestBoitesRowidAuHasard(t *testing.T) {
 	b := nouveauBanc(t)
 	for range 3 {
-		b.boite(t, alea32())
+		e, _ := b.boite(t, alea32())
+		if err := b.s.PoserPoint(e, point(1, 1)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM boites WHERE abs(rowid) > 1000`); n != 3 {
-		t.Fatal(n, "rowid au hasard sur 3")
+	for _, tb := range []string{"boites", "morceaux_point"} {
+		if n := b.compter(t, `SELECT count(*) FROM `+tb+` WHERE abs(rowid) > 1000`); n != 3 {
+			t.Fatal(tb, n, "rowid au hasard sur 3")
+		}
+	}
+}
+
+// Coupure de courant à n'importe quel octet écrit pendant le remplacement d'un point (journal coupé là) : la
+// boîte garde un point entier, celui de son époque, l'ancien ou le nouveau, et son compte d'octets est juste.
+func TestPointCoupure(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	points := map[uint64][]byte{1: point(1, 1), 2: point(2, 2), 3: morceau(3, 0, 2, 3)}
+	if err := b.s.PoserPoint(e, points[1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Checkpoint(b.db); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewService(b.db, nil, b.clk.Now, 1<<40, 1<<30, nil) // sans vidage : tout reste au journal
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	for _, p := range [][]byte{points[2], points[3], morceau(3, 1, 2, 4)} {
+		if err := s.PoserPoint(e, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := os.ReadFile(b.chemin(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal, err := os.ReadFile(b.chemin(t) + "-wal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vus := map[uint64]int{}
+	const cadre = 24 + 4096
+	for fin := 32 + cadre/2; fin < len(journal)+cadre/2; fin += cadre / 2 {
+		f := filepath.Join(t.TempDir(), "messagerie.db")
+		if err := errors.Join(os.WriteFile(f, base, 0o600), os.WriteFile(f+"-wal", journal[:min(fin, len(journal))], 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		db, err := OuvrirBase(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := NewService(db, nil, b.clk.Now, 1<<40, 1<<30, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ep, p, err := s.LirePoint(e, 0)
+		if err != nil || !bytes.Equal(p, points[ep]) {
+			t.Fatal("coupure à l'octet", fin, ": époque", ep, err)
+		}
+		var n int64
+		if err := db.QueryRow(`SELECT count(*) FROM morceaux_point`).Scan(&n); err != nil || s.Octets() != n*TaillePoint {
+			t.Fatal(n, s.Octets(), err)
+		}
+		if _, p, err = s.LirePoint(e, 1); ep == 3 && (err != nil || !bytes.Equal(p, morceau(3, 1, 2, 4))) {
+			t.Fatal("coupure à l'octet", fin, ": second morceau", err)
+		}
+		vus[ep]++
+		s.Close()
+		db.Close()
+	}
+	if len(vus) != 3 {
+		t.Fatal("époques vues :", vus)
+	}
+}
+
+// Boîte et point changent ensemble : la mise à jour de l'une refusée, l'autre ne bouge pas.
+func TestPointEtBoiteEnsemble(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	if err := b.s.PoserPoint(e, point(1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.db.Exec(`CREATE TRIGGER panne BEFORE UPDATE OF epoque ON boites BEGIN SELECT raise(ABORT, 'panne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.s.PoserPoint(e, point(2, 2)); err == nil {
+		t.Fatal("accepté")
+	}
+	if ep, p, err := b.s.LirePoint(e, 0); ep != 1 || !bytes.Equal(p, point(1, 1)) || err != nil || b.s.Octets() != TaillePoint {
+		t.Fatal(ep, err, b.s.Octets())
 	}
 }
 
@@ -1184,7 +1274,7 @@ func TestFermer(t *testing.T) {
 	if n := b.compter(t, `SELECT count(*) FROM trames`); n != 0 {
 		t.Fatal(n, "trames gardées")
 	}
-	if n := b.compter(t, `SELECT count(*) FROM boites WHERE fermee=1 AND point IS NULL AND rang=3 AND dernier=?`, avant); n != 1 {
+	if n := b.compter(t, `SELECT count(*) FROM boites WHERE fermee=1 AND NOT EXISTS (SELECT * FROM morceaux_point) AND rang=3 AND dernier=?`, avant); n != 1 {
 		t.Fatal("boîte fermée :", n)
 	}
 	if n := b.compter(t, `SELECT count(*) FROM lecteurs`); n != 2 {
