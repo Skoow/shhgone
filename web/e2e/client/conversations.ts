@@ -1,6 +1,6 @@
 // Conversations à deux sur les boîtes (plan du transport, tâche 10 ; décisions 1, 5, 9, 10, 13, 17,
-// 18, 22, 23, 24) : relie le moteur (contacts/moteur.ts), l'état de l'appareil (etat.ts) et le
-// transport (transport.ts). Chargé avec les contacts, jamais au chargement d'une page.
+// 18, 22, 23, 24) : relie le moteur (moteur.ts), l'état de l'appareil (etat.ts) et le
+// transport (transport.ts).
 // - Une opération à la fois par conversation (`op`) : changement de l'état MLS, puis écriture de
 //   l'état (MLS, boîte d'envoi, curseur, d'un bloc), puis seulement dépôt (« gardé avant envoyé ») ;
 //   une opération ratée oublie la conversation en mémoire, relue de l'état écrit à la suivante.
@@ -51,13 +51,13 @@
 //   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()` ;
 //   « Se déconnecter » (account/persist.ts, `effacer`) les fait dans cet ordre avant d'effacer.
 // SECRETS : `S_conv` (coffre, moteur) et le clair des envois (état chiffré), jamais journalisés.
-import type { Net } from "../account/api";
-import type { Coffre, CoffrePrive } from "../account/vaults";
-import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "../contacts/moteur";
-import type { Relais } from "../appel/relais";
-import { egal, hex } from "../engine/pure";
-import type { MessageAppel } from "../salon/appel";
-import { loadSalonEngine, type SalonEngine } from "../salon/engine";
+import type { Net } from "../../src/account/api";
+import type { Coffre, CoffrePrive } from "../../src/account/vaults";
+import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "./moteur";
+import type { Relais } from "../../src/appel/relais";
+import { egal, hex } from "../../src/engine/pure";
+import type { MessageAppel } from "../../src/salon/appel";
+import { loadSalonEngine, type SalonEngine } from "../../src/salon/engine";
 import { echeance, echu, MINUTEURS_ENVOI, purgerClairs, type ConvGardee, type Envoi, type Etat, type MinuteurEnvoi } from "./etat";
 import { ouvrirTransport, type EtatEnvoi, type Signal } from "./transport";
 

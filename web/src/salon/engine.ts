@@ -191,7 +191,7 @@ function instant(x: unknown): bigint {
 
 /**
  * Poignée du module : libérée une fois ; après une panique, `free` ne touche plus au module.
- * Exportée pour contacts/moteur.ts seulement (même module wasm, mêmes gardes).
+ * Exportée pour e2e/client/moteur.ts seulement (même module wasm, mêmes gardes).
  */
 export class Poignee<H extends { free(): void }> {
   #h: H | undefined;
@@ -681,7 +681,7 @@ let loading: Promise<void> | undefined;
 
 /**
  * Interne au site : le module chargé (`loadSalonEngine`), sa génération (pour les poignées) et un
- * appel gardé (panique, génération passée). Pour contacts/moteur.ts seulement, qui se sert du
+ * appel gardé (panique, génération passée). Pour e2e/client/moteur.ts seulement, qui se sert du
  * même module wasm sans rien charger de plus.
  */
 export async function moduleSalon(): Promise<{ g: number; a: <T>(f: () => T) => T }> {

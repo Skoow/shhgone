@@ -16,7 +16,7 @@ import (
 // (SHH_GEN_BOITES_WS=1 go test ./internal/boites -run TestVecteursBoitesWS) ; sans la variable, le
 // fichier doit être exactement celui que ce test écrit, puis chaque message client est relu par
 // LireDemande et chaque message serveur refait par les fonctions Enr…De. Rejoué par le site
-// (web/src/messagerie/transport.test.ts).
+// (engine/messagerie/tests/vecteurs.rs).
 
 const fichierWS = "boites-ws-v1.json"
 

@@ -11,7 +11,7 @@
 //       appareil par la clé de récupération (saisie en minuscules), nouvelle clé, salon créé avec
 //       la session, export, tableau de bord.
 //   B : inscription puis suppression du compte.
-//   C et D (contacts, messagerie étape 1, src/contacts/contacts.ts) : inscription à l'annuaire, C
+//   C et D (contacts, messagerie étape 1, client/contacts.ts) : inscription à l'annuaire, C
 //       trouve D (suggestions, recherche, QR) et lui envoie une demande avec un message ; D
 //       l'accepte (liste de contacts dans son coffre privé). E (« introuvable », pseudo affiché
 //       jamais gardé) écrit à D, qui refuse ; E redemande d'une page neuve (« seconde »), D bloque.
@@ -32,7 +32,7 @@ import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/devic
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Net } from "../src/account/api";
 import { priveEnJson, priveVide, sceller, type CoffrePrive } from "../src/account/vaults";
-import type { Niveau } from "../src/contacts/api";
+import type { Niveau } from "./client/api";
 import { defiRecup } from "../src/account/appareil";
 import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
 import { alea, appareil, cleAes, envelopper, hex, page, reseauWs, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";

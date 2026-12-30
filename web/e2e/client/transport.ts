@@ -1,8 +1,8 @@
 // Transport des boîtes (plan du transport, tâche 9 ; décisions 5, 9, 10, 15, 23 ; lot du 16
 // décembre, tâche 7) : une seule connexion WebSocket par appareil, sans session (GET
 // /api/boxes/ws ; protocole : server/internal/boites/protocole.go, octets d'exemple :
-// engine/vectors/boites-ws-v1.json). Seul fichier de messagerie/ qui ouvre un WebSocket, et toute
-// opération qui nomme une boîte passe par lui (aucune requête HTTP : source-rules.test.ts).
+// engine/vectors/boites-ws-v1.json). Seul fichier d'ici qui ouvre un WebSocket, et toute
+// opération qui nomme une boîte passe par lui (aucune requête HTTP).
 // - Abonnement de toutes les boîtes à chaque connexion, par messages de 64, depuis le curseur
 //   gardé ; jamais deux fois la même boîte sur une connexion (4003) ; au-delà de 1 024 boîtes
 //   (4007), les suivantes sont signalées `trop_de_boites` (pas « inconnues » : rien n'est abandonné).
@@ -37,9 +37,9 @@
 //   Limite : une connexion morte au premier plan, sans changement de réseau, n'est vue qu'à sa
 //   fermeture par le navigateur (le serveur ne ping qu'au niveau WebSocket, invisible ici).
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
-import type { Net } from "../account/api";
-import { lireRelais, type Relais } from "../appel/relais";
-import { egal, hex } from "../engine/pure";
+import type { Net } from "../../src/account/api";
+import { lireRelais, type Relais } from "../../src/appel/relais";
+import { egal, hex } from "../../src/engine/pure";
 import { sortir, type Envoi, type Etat, type Refus } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;

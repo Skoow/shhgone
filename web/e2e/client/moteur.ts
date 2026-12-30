@@ -1,8 +1,6 @@
 // Moteur des contacts de la messagerie (étape 1 : identité du compte, demandes de contact,
 // invitation QR ; conception messagerie 2026-12-14 §5, §6). Même module WebAssembly que le salon
-// (engine/salon-wasm), chargé au premier appel de `chargerMoteurContacts()` et jamais avant :
-// aucune page ne doit importer ce fichier à son ouverture (règle de rapidité du 14 décembre ;
-// test « chargé à la demande » de moteur.test.ts). Mêmes gardes que salon/engine.ts : panique
+// (engine/salon-wasm). Client des essais contre le vrai serveur, jamais une page du site. Mêmes gardes que salon/engine.ts : panique
 // (`salon_casse`), poignée libérée, arguments contrôlés avant d'entrer dans le module.
 //
 // Contrat (engine/salon-wasm/src/lib.rs, engine/salon/src/demande.rs) :
@@ -35,11 +33,11 @@
 // - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage ;
 // - `verifierCleDemandes` et `messageDemande` ne servent encore qu'au rejeu des vecteurs communs
 //   (moteur.test.ts).
-import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
-import type { Demande, EnTete4, EntreeSignee, InvitationQr, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
-import { moduleSalon, Poignee } from "../salon/engine";
+import * as wasm from "../../src/salon/pkg/shhdrop_salon_wasm.js";
+import type { Demande, EnTete4, EntreeSignee, InvitationQr, Recu } from "../../src/salon/pkg/shhdrop_salon_wasm.js";
+import { moduleSalon, Poignee } from "../../src/salon/engine";
 
-export type { Demande, EnTete4, EntreeSignee, InvitationQr, Minuteur4, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
+export type { Demande, EnTete4, EntreeSignee, InvitationQr, Minuteur4, Recu } from "../../src/salon/pkg/shhdrop_salon_wasm.js";
 export type CertificatLu = { ik: Uint8Array; appareil: Uint8Array; jour: number };
 
 const err = (m: string) => new Error(m);

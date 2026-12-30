@@ -84,8 +84,6 @@ jobs:
         run: |
           set -e
           go test -run='^$' -fuzz=FuzzDecodeB64 -fuzztime=120s ./internal/share
-          go test -run='^$' -fuzz=FuzzTrame -fuzztime=120s ./internal/salon
-          go test -run='^$' -fuzz=FuzzFlux -fuzztime=120s ./internal/salon
           go test -run='^$' -fuzz=FuzzReadJSON -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzExclure -fuzztime=120s -fuzzminimizetime=1x ./internal/api
           go test -run='^$' -fuzz=FuzzCheck -fuzztime=120s ./internal/token

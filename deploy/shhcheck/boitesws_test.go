@@ -1,6 +1,6 @@
 package main
 
-// Essai du WebSocket du salon à travers Caddy (spec §36 S2),
+// Essai du WebSocket des boîtes de la messagerie (GET /api/boxes/ws) à travers Caddy (spec §36 S2),
 // lancé par deploy/test-proxy.sh, qui pose les variables ci-dessous ; sans elles, le test est
 // sauté (go vet et go test de ce module restent possibles hors du banc). Bibliothèque standard
 // seulement, comme shhcheck : le client WebSocket (RFC 6455, HTTP/1.1, trames masquées) est
@@ -13,24 +13,20 @@ package main
 //	SHH_PROXY_SOURCE  adresse source des connexions (facultative : l'adresse repère du client du
 //	                  banc, cherchée ensuite dans tout ce que Caddy et le serveur ont écrit)
 //
-// Ce qui est prouvé : un salon se crée et s'ouvre à travers Caddy ; la mise à niveau passe ;
-// l'en-tête Origin arrive au serveur Go (il refuse sinon, 403) ; le WebSocket reste ouvert
-// SHH_PROXY_GARDE secondes avec les pings du serveur (toutes les 20 s), puis répond encore à un
-// ping du client (0x04 → 0x08) ; une origine étrangère ou absente reçoit 403 à travers Caddy.
+// Ce qui est prouvé : la mise à niveau passe, avec l'origine du site ou sans origine (les apps) ;
+// une origine étrangère reçoit 403, donc l'en-tête Origin arrive au serveur Go ; le WebSocket reste
+// ouvert SHH_PROXY_GARDE secondes avec les pings du serveur (toutes les 20 s), puis répond encore à
+// une requête (0x0B d'un fichier inconnu → 0x83, même identifiant).
 
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha1"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -46,10 +42,9 @@ import (
 var b64u = base64.RawURLEncoding
 
 type banc struct {
-	url, addr, nom string
-	tls            *tls.Config
-	http           *http.Client
-	dialer         *net.Dialer
+	url, addr string
+	tls       *tls.Config
+	dialer    *net.Dialer
 }
 
 func nouveauBanc(t *testing.T) *banc {
@@ -78,100 +73,13 @@ func nouveauBanc(t *testing.T) *banc {
 		}
 		dialer.LocalAddr = &net.TCPAddr{IP: ip}
 	}
-	tr := &http.Transport{
-		Proxy:           nil,
-		TLSClientConfig: cfg.Clone(),
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "tcp", addr)
-		},
-	}
-	return &banc{url: u, addr: addr, nom: nom, tls: cfg, http: &http.Client{Transport: tr, Timeout: 20 * time.Second},
-		dialer: dialer}
-}
-
-func (b *banc) json(t *testing.T, method, path string, h map[string]string, corps any, sortie any) {
-	t.Helper()
-	var r io.Reader
-	if corps != nil {
-		j, _ := json.Marshal(corps)
-		r = bytes.NewReader(j)
-	}
-	req, err := http.NewRequest(method, b.url+path, r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if corps != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	for k, v := range h {
-		req.Header.Set(k, v)
-	}
-	resp, err := b.http.Do(req)
-	if err != nil {
-		t.Fatalf("%s %s : %v", method, path, err)
-	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode/100 != 2 {
-		t.Fatalf("%s %s : %d %s", method, path, resp.StatusCode, data)
-	}
-	if sortie != nil {
-		if err := json.Unmarshal(data, sortie); err != nil {
-			t.Fatalf("%s %s : %v", method, path, err)
-		}
-	}
+	return &banc{url: u, addr: addr, tls: cfg, dialer: dialer}
 }
 
 func alea(n int) []byte {
 	b := make([]byte, n)
 	rand.Read(b)
 	return b
-}
-
-// salon crée un salon de deux places (défi ALTCHA résolu par force brute, 3 s d'attente comme
-// exigé par le serveur) et y entre comme créateur ; rend le jeton de membre.
-func (b *banc) salon(t *testing.T) string {
-	var defi struct {
-		Algorithm string `json:"algorithm"`
-		Challenge string `json:"challenge"`
-		MaxNumber int64  `json:"maxNumber"`
-		Salt      string `json:"salt"`
-		Signature string `json:"signature"`
-		ShownAt   string `json:"shown_at"`
-	}
-	b.json(t, "GET", "/api/captcha", nil, nil, &defi)
-	recu := time.Now()
-	if defi.Algorithm != "SHA-256" {
-		t.Fatalf("algorithme %q", defi.Algorithm)
-	}
-	n := int64(-1)
-	for i := int64(0); i <= defi.MaxNumber; i++ {
-		h := sha256.Sum256([]byte(defi.Salt + strconv.FormatInt(i, 10)))
-		if hex.EncodeToString(h[:]) == defi.Challenge {
-			n = i
-			break
-		}
-	}
-	if n < 0 {
-		t.Fatal("défi ALTCHA sans solution")
-	}
-	preuve, _ := json.Marshal(map[string]any{"algorithm": defi.Algorithm, "challenge": defi.Challenge, "number": n,
-		"salt": defi.Salt, "signature": defi.Signature})
-	time.Sleep(time.Until(recu.Add(3100 * time.Millisecond)))
-	acces, gestion, kPreuve := alea(32), alea(32), alea(32)
-	vPreuve := sha256.Sum256(kPreuve)
-	h := map[string]string{"X-Shh-Access": b64u.EncodeToString(acces), "X-Shh-Manage": b64u.EncodeToString(gestion)}
-	b.json(t, "POST", "/api/rooms", h, map[string]any{"ttl_hours": 1, "max_members": 2, "members_can_destroy": false,
-		"salt": b64u.EncodeToString(alea(16)), "kdf_ops": 3, "kdf_mem": 67108864, "proof_v": b64u.EncodeToString(vPreuve[:]),
-		"altcha": base64.StdEncoding.EncodeToString(preuve), "hp": "", "shown_at": defi.ShownAt}, nil)
-	var e struct {
-		Token string `json:"member_token"`
-	}
-	b.json(t, "POST", "/api/rooms/join", h, map[string]string{"proof": b64u.EncodeToString(kPreuve)}, &e)
-	if len(e.Token) != 43 {
-		t.Fatalf("jeton de %d caractères", len(e.Token))
-	}
-	return e.Token
 }
 
 // ws : connexion WebSocket ouverte (après 101).
@@ -192,7 +100,7 @@ func (b *banc) poignee(t *testing.T, origine string) (*ws, int) {
 	}
 	cle := base64.StdEncoding.EncodeToString(alea(16))
 	var req strings.Builder
-	fmt.Fprintf(&req, "GET /api/rooms/ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
+	fmt.Fprintf(&req, "GET /api/boxes/ws HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
 		"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: %s\r\n", strings.TrimPrefix(b.url, "https://"), cle)
 	if origine != "" {
 		fmt.Fprintf(&req, "Origin: %s\r\n", origine)
@@ -301,7 +209,7 @@ func (w *ws) message(fin time.Time, pings *int) ([]byte, error) {
 	}
 }
 
-func TestSalonWSDerriereCaddy(t *testing.T) {
+func TestBoitesWSDerriereCaddy(t *testing.T) {
 	b := nouveauBanc(t)
 	garde := 75 * time.Second
 	if v := os.Getenv("SHH_PROXY_GARDE"); v != "" {
@@ -312,66 +220,40 @@ func TestSalonWSDerriereCaddy(t *testing.T) {
 		garde = time.Duration(s) * time.Second
 	}
 
-	// Origine étrangère, ou absente : 403 du serveur Go, relayé par Caddy (Origin n'est donc
-	// pas réécrit en chemin).
-	for _, o := range []string{"https://origine-etrangere.example", ""} {
-		if w, code := b.poignee(t, o); w != nil || code != http.StatusForbidden {
-			t.Fatalf("Origin %q : %d, attendu 403", o, code)
-		}
+	if w, code := b.poignee(t, "https://origine-etrangere.example"); w != nil || code != http.StatusForbidden {
+		t.Fatalf("origine étrangère : %d, attendu 403", code)
 	}
+	app, code := b.poignee(t, "")
+	if app == nil {
+		t.Fatalf("mise à niveau sans origine (app) : %d, attendu 101", code)
+	}
+	app.c.Close()
 
-	jeton := b.salon(t)
 	w, code := b.poignee(t, b.url)
 	if w == nil {
 		t.Fatalf("mise à niveau à travers Caddy : %d, attendu 101", code)
 	}
 	defer w.c.Close()
-	accueil := append([]byte(jeton), make([]byte, 8)...)
-	if err := w.ecrire(0x2, accueil); err != nil {
-		t.Fatal(err)
-	}
 	pings := 0
-	for {
-		m, err := w.message(time.Now().Add(10*time.Second), &pings)
-		if err != nil {
-			t.Fatal("accueil :", err)
-		}
-		if m[0] == 0x0D {
-			break
-		}
-	}
-	// Garde : rien d'autre que les pings du serveur (et la présence) pendant `garde`.
+	// Garde : rien d'autre que les pings du serveur pendant `garde`.
 	debut := time.Now()
-	for time.Since(debut) < garde {
-		_, err := w.message(debut.Add(garde), &pings)
-		if err != nil {
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				break
-			}
-			t.Fatalf("après %v : %v", time.Since(debut).Round(time.Second), err)
-		}
+	m, err := w.message(debut.Add(garde), &pings)
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		t.Fatalf("après %v : message %x, %v", time.Since(debut).Round(time.Second), m, err)
 	}
 	if min := int(garde / (20 * time.Second)); pings < min {
 		t.Fatalf("%d pings du serveur en %v, attendu au moins %d", pings, garde, min)
 	}
-	// Toujours ouvert : ping du client (0x04) → pong (0x08) avec les mêmes octets.
-	n := alea(8)
-	if err := w.ecrire(0x2, append([]byte{0x04}, n...)); err != nil {
-		t.Fatal("ping après la garde :", err)
+	// Toujours ouvert : 0x0B id ‖ boite 16 ‖ lecture 32 ‖ fichier 16, inconnus → 0x83 id ‖ code.
+	id := alea(16)
+	if err := w.ecrire(0x2, append(append([]byte{0x0B}, id...), alea(64)...)); err != nil {
+		t.Fatal("requête après la garde :", err)
 	}
-	for {
-		m, err := w.message(time.Now().Add(10*time.Second), &pings)
-		if err != nil {
-			t.Fatal("pong après la garde :", err)
-		}
-		if m[0] == 0x08 {
-			if !bytes.Equal(m[9:], n) {
-				t.Fatal("pong différent")
-			}
-			break
-		}
+	m, err = w.message(time.Now().Add(10*time.Second), &pings)
+	if err != nil || len(m) != 18 || m[0] != 0x83 || !bytes.Equal(m[1:17], id) {
+		t.Fatalf("réponse après la garde : %x, %v", m, err)
 	}
 	w.ecrire(0x8, []byte{0x03, 0xE8}) // fermeture normale (1000)
-	t.Logf("WebSocket à travers Caddy : ouvert %v, %d pings du serveur, pong reçu ensuite", garde, pings)
+	t.Logf("WebSocket à travers Caddy : ouvert %v, %d pings du serveur, réponse reçue ensuite", garde, pings)
 }

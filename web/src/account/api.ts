@@ -4,7 +4,7 @@
 // - toutes les routes sont sous /api/account/, sauf supprimerIdentite, sans session ; le jeton de session ne part vers aucune autre route
 //   (ni /api/shares, ni /api/manage, ni les autres routes du salon), sauf POST /api/rooms, la
 //   création d'un salon (creerSalon, conception §10.4 ; écrans du salon), et, par enteteSession,
-//   POST /api/payment/order et l'écriture de l'annuaire (contacts/api.ts) ;
+//   POST /api/payment/order et l'écriture de l'annuaire (e2e/client/api.ts) ;
 // - JSON strict : clés exactes, jamais `null` (le serveur le refuse), secrets en base64url sans
 //   bourrage ; rien dans l'URL ; credentials: "same-origin" (témoin de préproduction seulement, retiré par
 //   Caddy), sans redirection ;
@@ -83,7 +83,7 @@ function banDe(j: Obj): Ban | undefined {
   return typeof efface === "string" && /^\d{4}-\d\d-\d\d$/.test(efface) ? { id, motif: motif as number, efface } : undefined;
 }
 
-/** Erreur d'une réponse non 2xx (aussi pour contacts/api.ts, routes de l'annuaire). */
+/** Erreur d'une réponse non 2xx (aussi pour e2e/client/api.ts, routes de l'annuaire). */
 export async function erreur(r: Response): Promise<CompteError> {
   let j: Obj = {};
   try {
@@ -542,7 +542,7 @@ export async function supprimerIdentite(n: Net, sBoite: string): Promise<void> {
  * En-tête de la session pour POST /api/payment/order (D42-65 : une offre s'achète avec un
  * compte ; le serveur rattache le pass au compte dès la commande), donné à paiement/api.ts
  * (commander) par session.svelte.ts seulement (commanderOffre), et pour l'écriture de l'annuaire
- * (contacts/api.ts).
+ * (e2e/client/api.ts).
  */
 export function enteteSession(session: string): Readonly<Record<string, string>> {
   return { "X-Shh-Session": session };

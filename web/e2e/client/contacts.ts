@@ -1,6 +1,5 @@
 // Contacts de la messagerie, étape 1 (conception messagerie 2026-12-14 §5, §6, §9 bis ; plan,
 // tâche 8) : inscription à l'annuaire, recherche, QR, envoi et relève des demandes, décisions.
-// Chargé à la demande (import() d'un écran, jamais au chargement d'une page).
 //
 // Recherche (lot du 16 décembre, décision 15) : un jeton de recherche ouvre une fenêtre de 2 min
 // (60 suggestions, 10 recherches), partagée par la frappe ; échue ou épuisée, la
@@ -27,7 +26,7 @@
 // journalisé.
 // Une demande en cours par contact : une seconde vers la même `ik` est refusée (`deja_demande`), et
 // la relève ne garde que la plus récente demande authentifiée de chaque `ik`.
-// État de l'appareil (messagerie/etat.ts, chiffré dans la base du compte) : l'identité d'appareil
+// État de l'appareil (etat.ts, chiffré dans la base du compte) : l'identité d'appareil
 // (clés privées des KeyPackages publiés), gardée avec ses KeyPackages AVANT leur publication et
 // relue à la page suivante (aucun KeyPackage neuf : un Welcome fait avant un rechargement s'ouvre
 // après), et les empreintes des demandes tranchées (écrites avant l'accusé). Quand plus aucune
@@ -36,10 +35,9 @@
 // de ce lot et du précédent (`publies`), celles des plus anciens sont effacées (en mémoire après
 // l'écriture de l'état).
 // Identité d'appareil au coffre privé (`appareil`), exportée avant ses KeyPackages : base perdue ou
-// nouvel appareil, la même clé d'appareil revient, et avec elle les conversations (messagerie/
-// conversations.ts, par le point de reprise). Deux appareils du même compte la partagent donc ;
+// nouvel appareil, la même clé d'appareil revient, et avec elle les conversations (conversations.ts, par le point de reprise). Deux appareils du même compte la partagent donc ;
 // les tenir ouverts ensemble n'est pas pris en charge (plan B).
-// Conversations : messagerie/conversations.ts, ouverte avec l'identité (inscrireAnnuaire).
+// Conversations : conversations.ts, ouverte avec l'identité (inscrireAnnuaire).
 // Limites (docs/suivi/2026-12-14-liste-a-faire.md, §3) :
 // - en mémoire seulement : les jetons et les empreintes des demandes montrées mais pas encore
 //   tranchées (montrées de nouveau à la page suivante). Un Welcome fait pour les KeyPackages d'un
@@ -48,13 +46,13 @@
 // - jetons émis juste avant d'être dépensés (remplir).
 // L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
-import type { Net } from "../account/api";
-import type { Coffre, CoffrePrive } from "../account/vaults";
-import { egal, hex } from "../engine/pure";
-import { avecConversation, ouvrirConversations, type Deps as DepsMessagerie, type Messagerie } from "../messagerie/conversations";
-import type { Etat } from "../messagerie/etat";
-import { jetonFinaliser, jetonPreparer } from "../paiement/moteur";
-import { loadSalonEngine } from "../salon/engine";
+import type { Net } from "../../src/account/api";
+import type { Coffre, CoffrePrive } from "../../src/account/vaults";
+import { egal, hex } from "../../src/engine/pure";
+import { avecConversation, ouvrirConversations, type Deps as DepsMessagerie, type Messagerie } from "./conversations";
+import type { Etat } from "./etat";
+import { jetonFinaliser, jetonPreparer } from "../../src/paiement/moteur";
+import { loadSalonEngine } from "../../src/salon/engine";
 import * as api from "./api";
 import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts } from "./moteur";
 import { decider } from "./regles";
@@ -78,9 +76,9 @@ export type Deps = {
   pseudo: () => string;
   /** État de la messagerie de cet appareil (ouvert par l'appelant, qui le ferme après `fermer()`). */
   etat: Etat;
-  /** Message reçu dans une conversation (messagerie/conversations.ts). */
+  /** Message reçu dans une conversation (conversations.ts). */
   recu?: DepsMessagerie["recu"];
-  /** Message d'appel reçu d'un contact (messagerie/appels.ts). */
+  /** Message d'appel reçu d'un contact (appels.ts). */
   appel?: DepsMessagerie["appel"];
 };
 
@@ -539,7 +537,7 @@ export async function ouvrirContacts(d: Deps) {
      * Demande de contact (message : une ligne, 200 graphèmes, sans lien) : KeyPackage pris (un jeton
      * `demande`, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un jeton `demande`),
      * demande déposée (un autre jeton), puis
-     * conversation gardée « pas encore acceptée » (messagerie/conversations.ts, `creer`) ; rien
+     * conversation gardée « pas encore acceptée » (conversations.ts, `creer`) ; rien
      * n'est déposé dans la boîte avant l'acceptation. Vers soi : `meme_compte` ; conversation déjà
      * gardée avec ce compte : `deja_demande` ; compte disparu depuis la recherche : `absent`.
      */
@@ -669,7 +667,7 @@ export async function ouvrirContacts(d: Deps) {
 
     /**
      * Accepte : contact (« vérifié » avec la preuve du QR jugée à la relève) et `S_conv` écrits au coffre, contact retiré des refus ; puis conversation gardée,
-     * profil déposé et mise à jour (messagerie/conversations.ts, `rejoindre`) ; puis accusé de relève.
+     * profil déposé et mise à jour (conversations.ts, `rejoindre`) ; puis accusé de relève.
      */
     async accepter(r: DemandeRecue): Promise<void> {
       const m = conversations();

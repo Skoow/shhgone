@@ -194,7 +194,8 @@ jobs:
   # Tests navigateur des appels, sur toute étiquette de version (release.yml appelle ce workflow :
   # rien n'est signé s'ils échouent). Bug de la 1.0.6 (10 décembre 2026) : appels fermés en
   # production (paiement fermé) alors que tous les tests d'appel, lancés paiement ouvert, passaient.
-  # appel.spec.ts couvre aussi la configuration de production (« production : paiement fermé »).
+  # appels-deux.spec.ts : appels de la messagerie. Les autres : appels des salons, tant que le site
+  # les sert ; appel.spec.ts couvre aussi la configuration de production (« paiement fermé »).
   # Jamais sauté par une version : une étiquette n'existe que par un push d'étiquette.
   appels:
     needs: [go, web]
@@ -218,7 +219,7 @@ jobs:
       - run: cd web && npm ci --ignore-scripts
       - run: cd web && npx playwright install --with-deps chromium webkit
         timeout-minutes: 15
-      - run: cd web && npm run test:ui -- ui-e2e/appel.spec.ts ui-e2e/appel-matrice.spec.ts ui-e2e/appel-webkit.spec.ts ui-e2e/salon4.spec.ts
+      - run: cd web && npm run test:ui -- ui-e2e/appels-deux.spec.ts ui-e2e/appel.spec.ts ui-e2e/appel-matrice.spec.ts ui-e2e/appel-webkit.spec.ts ui-e2e/salon4.spec.ts
       # Traces des tests d'appel échoués (pages de A, X et Y), mêmes raisons que rapport-ui.
       - name: Traces et rapports en cas d'échec
         if: failure()
@@ -351,7 +352,7 @@ jobs:
             echo "image construite sans SHH_BUILD_ID" >&2; exit 1
           fi
           grep -q 'SHH_BUILD_ID manquant' "$RUNNER_TEMP/sans-id.log" || { cat "$RUNNER_TEMP/sans-id.log" >&2; exit 1; }
-      # deploy/test-proxy.sh lance aussi un go test (WebSocket du salon à travers Caddy).
+      # deploy/test-proxy.sh lance aussi un go test (WebSocket de la messagerie à travers Caddy).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod

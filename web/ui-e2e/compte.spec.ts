@@ -259,7 +259,7 @@ test("regles_ne_bougent_pas", async ({ page, shh }) => {
   await champ(page, "Pseudo").fill("a");
   await expect(page.locator("[data-regle=longueur]")).toHaveAttribute("data-etat", "ko");
   await expect(page.locator("[data-pseudo-err] .err-ic")).toHaveCount(0);
-  await expect(page.locator("[data-pseudo-err] .sr-only")).toHaveText("2\u202fcaractères au moins"); // lecteurs d'écran seulement
+  await expect(page.locator("[data-pseudo-err] .sr-only")).toHaveText("3\u202fcaractères au moins"); // lecteurs d'écran seulement
   await champ(page, "Pseudo").fill("_ab");
   await expect(page.getByText("Commencez par une lettre ou un chiffre")).toBeVisible();
   await capture(page, "inscription-erreur-debut");

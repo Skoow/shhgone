@@ -1,7 +1,7 @@
 // Règles d'une demande de contact reçue (conception messagerie 2026-12-14 §6 ; plan de l'étape 1,
 // tâche 8), jugées sur l'appareil seulement : le serveur ne connaît ni les contacts, ni les refus,
 // ni les blocages.
-import type { CoffrePrive } from "../account/vaults";
+import type { CoffrePrive } from "../../src/account/vaults";
 
 /**
  * - « nouvelle » : 1re demande de cette `IK` (notification ; Accepter, Refuser) ;

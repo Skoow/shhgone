@@ -203,7 +203,7 @@ const HEX16 = /^[0-9a-f]{32}$/;
 /** Entrée d'annuaire signée : 1 + 1 à 64 + 32 + 4 + 64 octets (engine/salon/src/demande.rs). */
 const ENTREE = /^(?:[0-9a-f]{2}){102,165}$/;
 const JOUR_MAX = 2 ** 32 - 1;
-/** Niveau d'une entrée d'annuaire (contacts/api.ts, Niveau). */
+/** Niveau d'une entrée d'annuaire (e2e/client/api.ts, Niveau). */
 export type Niveau = "trouvable" | "introuvable";
 const NIVEAUX: readonly string[] = ["trouvable", "introuvable"];
 

@@ -1,6 +1,6 @@
 // Appel à deux d'une conversation, avec un vrai WebRTC (micro et caméra simulés par Chromium) : le
 // son et l'image arrivent, en direct puis par notre vrai relais quand l'un des deux masque son
-// adresse IP. Messages, « occupé » et appel manqué : src/messagerie/appels.test.ts.
+// adresse IP. Messages, « occupé » et appel manqué : engine/messagerie/tests/appels.rs.
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

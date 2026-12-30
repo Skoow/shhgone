@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 // Accueil (décisions du propriétaire du 16 décembre 2026) : textes clés, aucune comparaison ni
 // messagerie concurrente nommée, aucun lien vers un autre site que le dépôt du code, scène « Vous /
-// Le serveur » et minuteurs du code (messagerie/etat.ts).
+// Le serveur » et minuteurs de l'app (engine/messagerie).
+import { readFileSync } from "node:fs";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { en } from "../i18n/en";
 import { fr } from "../i18n/fr";
 import { setLang } from "../i18n/i18n.svelte";
-import { MINUTEURS_ENVOI } from "../messagerie/etat";
 import { SOURCE_URL } from "../routes/pages/depot";
 import Accueil from "./Accueil.svelte";
 import { MINUTEURS } from "./minuteurs";
@@ -81,6 +81,7 @@ describe("accueil", () => {
     });
 
   it("minuteurs : ceux que la messagerie propose à l'envoi, aucun réglage « jamais »", () => {
-    expect([...MINUTEURS]).toEqual([...MINUTEURS_ENVOI]);
+    const app = readFileSync("../engine/messagerie/src/conversations.rs", "utf8");
+    expect(/MINUTEURS_ENVOI: \[u8; \d+\] = \[([\d, ]+)\]/.exec(app)![1]!.split(", ").map(Number)).toEqual([...MINUTEURS]);
   });
 });

@@ -2,15 +2,14 @@
 // demande-v3.json rejoués par la liaison wasm, comme les apps les rejoueront. Chaque section de
 // refus est parcourue en entier et sans choix à la main : une section ou un cas ajouté au fichier
 // est testé d'office (une section de refus sans règle de rejeu fait échouer le test).
-// Transport (transport-v1.json, shc4-v1.json) : seulement ce que le site calcule (`clesBoite`,
+// Transport (transport-v1.json, shc4-v1.json) : seulement ce que ce client calcule (`clesBoite`,
 // `Conversation.lecture()`, `sceller`, `recevoirTrame`), comparé aux formules refaites à part
 // (WebCrypto, node:crypto) et vérifiées sur les vecteurs ; le reste (ouverture sous un `S_conv`
 // donné, refus de la couche « aead ») est rejoué en Rust (engine/salon/tests) et en Go.
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
+import * as wasm from "../../src/salon/pkg/shhdrop_salon_wasm.js";
 import { chargerMoteurContacts, type Conversation, type Demande, type EnTete4, type IdentiteCompte, type MoteurContacts, type Recu } from "./moteur";
 
 type Cas = Record<string, unknown> & { label: string; error?: string };
@@ -668,24 +667,5 @@ describe("liaison", () => {
       () => M.rejoindreConversation({} as never, new Uint8Array(1), ik),
     ])
       expect(erreur(f)).toBe("argument_invalide");
-  });
-});
-
-describe("chargé à la demande", () => {
-  it("aucun module du site n'importe statiquement contacts/ (hors de ce dossier et des tests) ; import() permis", () => {
-    const src = new URL("..", import.meta.url).pathname;
-    // `import type` : effacé à la compilation, rien n'est chargé.
-    const statique = /\bimport\s+(?!type\b)[^"';]*\bfrom\s*["'][^"']*contacts\/|\bimport\s*["'][^"']*contacts\/|\bexport\s[^"';]*\bfrom\s*["'][^"']*contacts\//;
-    const fichiers = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? fichiers(join(d, n)) : [join(d, n)]));
-    const fautifs = fichiers(src)
-      .filter((f) => /\.(ts|svelte|js)$/.test(f) && !/\.test\.ts$/.test(f) && !relative(src, f).startsWith("contacts/"))
-      .filter((f) => statique.test(readFileSync(f, "utf8")));
-    expect(fautifs).toEqual([]);
-    expect(statique.test('import { x } from "../contacts/contacts";')).toBe(true);
-    expect(statique.test('import "../contacts/moteur";')).toBe(true);
-    expect(statique.test('import { type X, y } from "../contacts/moteur";')).toBe(true);
-    expect(statique.test('export { x } from "../contacts/moteur";')).toBe(true);
-    expect(statique.test('import type { X } from "../contacts/moteur";')).toBe(false);
-    expect(statique.test('const c = await import("../contacts/contacts");')).toBe(false);
   });
 });

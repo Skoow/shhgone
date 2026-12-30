@@ -1685,17 +1685,17 @@ describe("openShare v2 : enveloppe, engagement, rejeu", () => {
 });
 
 describe("budget de lecture par ouverture (spec §24)", () => {
-  // Même formule que share.ReadBudget (Go) : ouverture complète v2 (fichier + segment 0 +
+  // Même formule que segments.ReadBudget (Go) : ouverture complète v2 (fichier + segment 0 +
   // dernier segment) plus un nouvel essai de chaque segment (fichier).
   const readBudget = (bucket: number) => {
     const total = 48 + bucket * 65552;
     const last = Math.ceil(bucket / 64) - 1;
     return 2 * total + segmentSize(bucket, 0) + segmentSize(bucket, last);
   };
-  it("la formule est celle du serveur (budget.go)", async () => {
+  it("la formule est celle du serveur (segments.go)", async () => {
     const { readFileSync } = await import("node:fs");
-    const go = readFileSync(new URL("../../../server/internal/share/budget.go", import.meta.url), "utf8");
-    expect(go).toContain("2*totalSize(bucket) + int64(SegmentSize(bucket, 0)) + int64(SegmentSize(bucket, SegmentCount(bucket)-1))");
+    const go = readFileSync(new URL("../../../server/internal/segments/segments.go", import.meta.url), "utf8");
+    expect(go).toContain("2*TotalSize(bucket) + int64(SegmentSize(bucket, 0)) + int64(SegmentSize(bucket, SegmentCount(bucket)-1))");
   });
 
   it("ouverture complète (tous les éléments enregistrés) + un nouvel essai de chaque segment : sous le budget", async () => {

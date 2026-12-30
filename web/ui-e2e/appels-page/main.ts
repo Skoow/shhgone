@@ -1,9 +1,9 @@
 // Page d'essai des appels des conversations (appels-deux.spec.ts), jamais livrée : deux contacts
-// dans la même page, messages remis de l'un à l'autre, vrai WebRTC (messagerie/appels.ts,
+// dans la même page, messages remis de l'un à l'autre, vrai WebRTC (e2e/client/appels.ts,
 // appel/navigateur.ts tels quels).
 import { navigateurAppel } from "../../src/appel/navigateur";
 import type { Relais } from "../../src/appel/relais";
-import { ouvrirAppels, type Appels } from "../../src/messagerie/appels";
+import { ouvrirAppels, type Appels } from "../../e2e/client/appels";
 
 type Mesure = { octetsSon: number; energie: number; images: number; chemin: string[] };
 

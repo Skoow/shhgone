@@ -25,12 +25,16 @@ func FuzzDemande(f *testing.F) {
 				}
 				continue
 			}
-			if d.Type != m[0] || len(d.Trames) > MaxDepot || len(d.Abonnements) > MaxAbonnerParMessage || len(d.Lecteurs) > 255 {
+			// 0x80 et plus : enregistrements du serveur, jamais une demande.
+			if d.Type != m[0] || d.Type >= 0x80 || len(d.Trames) > MaxDepot || len(d.Abonnements) > MaxAbonnerParMessage || len(d.Lecteurs) > 255 {
 				t.Fatalf("demande hors bornes : %#02x", d.Type)
 			}
 			for _, tr := range d.Trames {
 				if !slices.Contains(tailles[:], len(tr)) || cap(tr) > len(tr) {
 					t.Fatal("trame hors du message")
+				}
+				if vol, err := LireEnTete4(tr); err != nil && (vol || !errors.Is(err, ErrRequete)) {
+					t.Fatalf("en-tête : %v, %v", vol, err)
 				}
 			}
 		}

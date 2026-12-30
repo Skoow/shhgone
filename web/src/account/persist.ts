@@ -245,7 +245,7 @@ export async function ecrireReglageVerrou(idb: IDBFactory, h: Uint8Array, r: Reg
 // non extractible, données authentifiées « shhgone/v1/appareil » ‖ clé de l'enregistrement (un
 // enregistrement recopié sous une autre clé est illisible). Écrits seulement à la version lue
 // (`putSi`) : un onglet qui a perdu la main ne remplace jamais l'état d'un autre. Le contenu
-// (octets) est fait et relu par messagerie/etat.ts ; « Se déconnecter » l'emporte avec la base.
+// (octets) est fait et relu par e2e/client/etat.ts ; « Se déconnecter » l'emporte avec la base.
 
 const MESSAGERIE = "messagerie/";
 const adMessagerie = (cle: string) => utf8("shhgone/v1/appareil" + cle);

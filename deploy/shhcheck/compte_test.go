@@ -97,7 +97,7 @@ func appelSession(t *testing.T, url, chemin, session string, corps, sortie any) 
 }
 
 // preuveAltcha : défi de /api/captcha résolu par force brute, rendu après les 3 s d'attente
-// exigées par le serveur (même méthode que salonws_test.go).
+// exigées par le serveur.
 func preuveAltcha(t *testing.T, url string) (preuve, shownAt string) {
 	var d struct {
 		Algorithm string `json:"algorithm"`

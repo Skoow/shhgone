@@ -1,6 +1,6 @@
 // Couche HTTP de l'annuaire et des demandes de contact (conception messagerie 2026-12-14 §6 ;
-// serveur : server/internal/api/handlers_annuaire.go). Seul fichier de contacts/ qui fait des
-// requêtes (source-rules.test.ts). Même modèle que account/api.ts : JSON strict, octets en
+// serveur : server/internal/api/handlers_annuaire.go). Seul fichier d'ici qui fait des
+// requêtes HTTP. Même modèle que account/api.ts : JSON strict, octets en
 // base64url sans bourrage, rien de secret dans l'URL (la boîte est publique), un seul essai,
 // erreurs CompteError (code du serveur), coupure : Error("reseau"), réponse 2xx mal formée :
 // Error("reponse_invalide").
@@ -9,14 +9,14 @@
 //   boîte, dépôt, relevé et effacement partent SANS session.
 // - Jour du serveur : en-tête `Date` (jours depuis le 1er janvier 1970 UTC), jamais l'horloge de
 //   l'appareil.
-import { b64u, unb64u } from "../engine/pure";
-import { erreur, type Net } from "../account/api";
-import type { Niveau } from "../account/vaults";
+import { b64u, unb64u } from "../../src/engine/pure";
+import { erreur, type Net } from "../../src/account/api";
+import type { Niveau } from "../../src/account/vaults";
 
 type Obj = Record<string, unknown>;
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sorte = "recherche" | "demande";
-export type { Niveau } from "../account/vaults";
+export type { Niveau } from "../../src/account/vaults";
 /** Réponse de la recherche : de quoi trouver la clé et sceller une demande pour ce compte (`jourCle` : jour de création de la clé de demandes), et le jour du serveur. */
 export type Fiche = { ik: Bytes; cleDemandes: Bytes; jourCle: number; certCle: Bytes; boite: Bytes; jour: number };
 /** Réponse de la clé par boîte (QR, ou au moment d'envoyer) : la fiche et un KeyPackage du compte. */

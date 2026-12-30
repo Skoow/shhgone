@@ -1,12 +1,12 @@
 // Transport de la messagerie de bout en bout (étape 2, plan du transport, tâche 11) : vrai binaire Go
 // (SHH_COMPTES=1), comptes par passkey simulée, bibliothèque des contacts et des conversations
-// jouée sous Node comme le site la jouera (aucun écran encore), WebSocket des boîtes vu et
-// intercepté comme par les outils d'un navigateur (compte-client.ts, `reseauWs`). Une page tuée est
-// fermée d'un coup : rien de plus ne part ; rouverte sur le même appareil, elle relit l'état gardé.
-// L'heure de l'appareil (Date.now) est avancée d'une heure pour faire venir la mise à jour horaire ;
-// le serveur garde la sienne. Coupures (a) et (d) : conversations.test.ts (décision 29) ; absence de
-// plus de 7 jours : TestTrouApresPurge (Go, horloge injectée) et retour_apres_trou (TS), aucune
-// horloge réglable dans le binaire servi.
+// (client/) jouée sous Node, WebSocket des boîtes vu et intercepté comme par les outils d'un
+// navigateur (compte-client.ts, `reseauWs`). Une page tuée est fermée d'un coup : rien de plus ne
+// part ; rouverte sur le même appareil, elle relit l'état gardé. L'heure de l'appareil (Date.now)
+// est avancée d'une heure pour faire venir la mise à jour horaire ; le serveur garde la sienne.
+// Coupures (a) et (d), et retour_apres_trou : engine/messagerie/tests/conversations.rs ; absence de
+// plus de 7 jours : TestTrouApresPurge (Go, horloge injectée), aucune horloge réglable dans le
+// binaire servi.
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +14,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { b64u, utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
-import { chargerMoteurContacts } from "../src/contacts/moteur";
-import type { ConvGardee } from "../src/messagerie/etat";
+import { chargerMoteurContacts } from "./client/moteur";
+import type { ConvGardee } from "./client/etat";
 import type { MessageAppel } from "../src/salon/appel";
 import { alea, coffrePrive, hex, inscrire, page, reseauWs, type Appareil, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";

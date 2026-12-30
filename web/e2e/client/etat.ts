@@ -15,8 +15,8 @@
 // revient par le coffre privé) mais sa version reste, pour le réécrire.
 // SECRETS en mémoire : l'identité, l'état MLS (qui contient `S_conv`) et le clair des envois, comme
 // le coffre ouvert ; une chaîne JSON le temps du chiffrement (une chaîne JavaScript ne s'efface pas).
-import { ecrireMessagerie, effacerMessagerie, inscrireAvantEffacer, lireMessagerie } from "../account/persist";
-import { b64u, unb64u, utf8 } from "../engine/pure";
+import { ecrireMessagerie, effacerMessagerie, inscrireAvantEffacer, lireMessagerie } from "../../src/account/persist";
+import { b64u, unb64u, utf8 } from "../../src/engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type Obj = Record<string, unknown>;

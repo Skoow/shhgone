@@ -1,14 +1,14 @@
 // Contacts de la messagerie de bout en bout (étape 1, plan, tâche 9 ; conversations sur les boîtes,
 // étape 2, tâche 10) : vrai binaire Go (SHH_COMPTES=1), comptes par passkey simulée
-// (compte-client.ts), bibliothèque src/contacts/contacts.ts jouée sous Node comme le site la jouera
+// (compte-client.ts), bibliothèque client/contacts.ts jouée sous Node
 // (aucun écran encore), messages par les boîtes (WebSocket du serveur). L'état de l'appareil est
 // propre à chaque page : une page neuve est un autre appareil du même compte.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
-import type { Contacts } from "../src/contacts/contacts";
-import type { Niveau } from "../src/contacts/api";
+import type { Contacts } from "./client/contacts";
+import type { Niveau } from "./client/api";
 import { alea, hex, inscrire, page, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";

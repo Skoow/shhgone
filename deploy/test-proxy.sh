@@ -15,18 +15,18 @@
 #      (Alt-Svc) et écouté en UDP (la requête HTTP/3 elle-même n'est pas faite), 0-RTT refusé
 #      dans la configuration adaptée (« allow_0rtt »:false ; aucune requête 0-RTT n'est faite) ;
 #   6. aucune adresse de client dans ce que Caddy et le serveur écrivent (fichiers, sorties) ;
-#   7. salon (SHH_SALONS=1) : Caddy garde l'en-tête Origin et laisse passer la
-#      mise à niveau WebSocket ; un WebSocket de /api/rooms/ws, ouvert depuis l'adresse repère
-#      du client (couverte par la section 6), reste ouvert SALON_GARDE secondes (75 par défaut,
+#   7. messagerie (SHH_COMPTES=1) : Caddy garde l'en-tête Origin et laisse passer la
+#      mise à niveau WebSocket ; un WebSocket de /api/boxes/ws, ouvert depuis l'adresse repère
+#      du client (couverte par la section 6), reste ouvert WS_GARDE secondes (75 par défaut,
 #      au-delà de « idle 1m ») avec les pings du serveur, puis répond encore ; une origine
-#      étrangère ou absente reçoit 403 à travers Caddy (deploy/shhcheck/salonws_test.go, go test) ;
+#      étrangère reçoit 403 à travers Caddy (deploy/shhcheck/boitesws_test.go, go test) ;
 #   8. barrière de préproduction (SHH_PREPROD=1) : deploy/test-preprod.sh, lancé à la fin.
 #
 # Ce qui n'est PAS prouvé ici : Docker (pilote de journal, réseau), journald, le vrai
 # certificat Let's Encrypt, un envoi complet de partage à travers Caddy (voir README), un
 # WebSocket par HTTP/2 (désactivé en production, contrôlé par test-preprod.sh) ; par défaut, un
 # WebSocket au-delà de la première coupure possible de Caddy, à 5 min (« read_body 5m ») :
-# SALON_GARDE=660 pour l'essai long, condition bloquante d'activation du salon (README §10).
+# WS_GARDE=660 pour l'essai long (README §9).
 #
 # Seules différences avec la production : deux lignes ajoutées au Caddyfile (certificat de
 # l'autorité interne de Caddy, non installée dans le système), et les ports, par variables.
@@ -38,8 +38,8 @@
 #   STATIC_DIR=…   site construit (défaut : web/dist, qui doit exister)
 #   PORT_BASE=…    premier de 6 ports locaux libres (défaut : 18400)
 #   KEEP=1         garde le dossier de travail après le test
-#   SALON_GARDE=…  secondes de garde du WebSocket du salon (défaut : 75)
-# Go (la chaîne de deploy/shhcheck/go.mod) doit être dans le PATH : l'essai du salon est un go test.
+#   WS_GARDE=…     secondes de garde du WebSocket de la messagerie (défaut : 75)
+# Go (la chaîne de deploy/shhcheck/go.mod) doit être dans le PATH : l'essai du WebSocket est un go test.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -108,7 +108,7 @@ handlers=$(SHH_DOMAIN=$name "$caddy" adapt --config "$here/Caddyfile" --adapter 
 	grep -o '"handler":"[a-z_]*"' | sort -u | tr '\n' ' ')
 check "gestionnaires du Caddyfile : headers, request_body, reverse_proxy, static_response, subroute ($handlers)" \
 	test "$handlers" = '"handler":"headers" "handler":"request_body" "handler":"reverse_proxy" "handler":"static_response" "handler":"subroute" '
-# Salon (§36 S2) : aucun en-tête retiré vers l'amont n'est Origin ni un en-tête
+# WebSocket (§36 S2) : aucun en-tête retiré vers l'amont n'est Origin ni un en-tête
 # de la mise à niveau WebSocket (le serveur Go refuse un WebSocket sans Origin exact : 403).
 deleted=$(SHH_DOMAIN=$name "$caddy" adapt --config "$here/Caddyfile" --adapter caddyfile 2>/dev/null |
 	grep -o '"delete":\[[^]]*\]' | tr '\n' ' ')
@@ -137,10 +137,13 @@ fi
 
 # --- Démarrage ------------------------------------------------------------------------------
 # Serveur Go, comme en production : derrière le proxy, échec fermé.
-# Salon activé (SHH_SALONS=1) : SHH_ORIGIN est l'origine publique, telle que la voit le client ;
-# 4 Gio : une création de salon exige 2 Gio libres sous SHH_STORAGE_MAX.
+# Compte et messagerie ouverts (SHH_COMPTES=1) : SHH_ORIGIN est l'origine publique, telle que la
+# voit le client ; clé du serveur tirée pour ce test.
+head -c 32 /dev/urandom >"$work/cle-comptes"
+chmod 0400 "$work/cle-comptes"
 env -i PATH="$PATH" SHH_DATA_DIR="$srv/data" SHH_STATIC_DIR="$static" SHH_LISTEN="127.0.0.1:$p_go" \
-	SHH_BEHIND_PROXY=1 SHH_STORAGE_MAX=4294967296 SHH_SALONS=1 SHH_ORIGIN="https://$name:$p_https" \
+	SHH_BEHIND_PROXY=1 SHH_STORAGE_MAX=4294967296 SHH_ORIGIN="https://$name:$p_https" \
+	SHH_COMPTES=1 SHH_COMPTES_CLE_FILE="$work/cle-comptes" \
 	"$shhdrop" serve >"$srv/shhdrop.stdout" 2>"$srv/shhdrop.stderr" &
 pids+=($!)
 
@@ -230,7 +233,7 @@ for proto in --http1.1 --http2; do
 	check "$proto écho : Sec-Fetch-Site transmis tel quel, seul des Sec-Fetch-* (refus intersite du serveur)" \
 		bash -c "grep -qixF 'Sec-Fetch-Site: [cross-site]' '$out' && test \"\$(grep -ciE '^Sec-Fetch-' '$out')\" = 1"
 	check "$proto écho : Accept-Encoding transmis tel quel" grep -qixF "Accept-Encoding: [br, gzip]" "$out"
-	check "$proto écho : Origin transmis tel quel (WebSocket du salon, §36 S2)" grep -qixF "Origin: [https://$name]" "$out"
+	check "$proto écho : Origin transmis tel quel (WebSocket de la messagerie, §36 S2)" grep -qixF "Origin: [https://$name]" "$out"
 done
 c --http1.1 -o "$cli/echo-noae.txt" "$E/"
 check "écho sans Accept-Encoding : la liste des en-têtes reçus n'est pas vide" grep -qi '^Accept:' "$cli/echo-noae.txt"
@@ -404,18 +407,18 @@ udp_hex=$(printf '%04X' "$p_https")
 check "Caddy écoute en UDP sur $p_https (QUIC)" \
 	bash -c "cat /proc/net/udp /proc/net/udp6 2>/dev/null | awk '{print \$2}' | grep -q ':$udp_hex\$'"
 
-# --- 7. Salon : WebSocket à travers Caddy (avant l'arrêt du serveur Go, section 6) -----------
-garde=${SALON_GARDE:-75}
-echo "salon : WebSocket gardé $garde s à travers Caddy…"
+# --- 7. Messagerie : WebSocket à travers Caddy (avant l'arrêt du serveur Go, section 6) -----------
+garde=${WS_GARDE:-75}
+echo "messagerie : WebSocket gardé $garde s à travers Caddy…"
 if (cd "$here/shhcheck" && SHH_PROXY_URL="$A" SHH_PROXY_ADDR="127.0.0.1:$p_https" SHH_PROXY_CA="$ca" \
-	SHH_PROXY_SOURCE="$client" SHH_PROXY_GARDE="$garde" go test -timeout "$((garde + 300))s" -count=1 -v -run '^TestSalonWSDerriereCaddy$' . >"$cli/salon-ws.txt" 2>&1) &&
-	grep -q -- '--- PASS: TestSalonWSDerriereCaddy' "$cli/salon-ws.txt"; then
-	ok "salon : mise à niveau, Origin gardé, WebSocket ouvert $garde s avec pings puis pong ; origine étrangère ou absente → 403"
+	SHH_PROXY_SOURCE="$client" SHH_PROXY_GARDE="$garde" go test -timeout "$((garde + 300))s" -count=1 -v -run '^TestBoitesWSDerriereCaddy$' . >"$cli/ws.txt" 2>&1) &&
+	grep -q -- '--- PASS: TestBoitesWSDerriereCaddy' "$cli/ws.txt"; then
+	ok "messagerie : mise à niveau, Origin gardé, WebSocket ouvert $garde s avec pings puis réponse ; origine étrangère → 403"
 else
-	ko "salon : WebSocket à travers Caddy"
-	sed 's/^/    /' "$cli/salon-ws.txt"
+	ko "messagerie : WebSocket à travers Caddy"
+	sed 's/^/    /' "$cli/ws.txt"
 fi
-grep -h 'WebSocket à travers Caddy' "$cli/salon-ws.txt" | sed 's/^ */    /' || true
+grep -h 'WebSocket à travers Caddy' "$cli/ws.txt" | sed 's/^ */    /' || true
 
 # --- 6. Rien d'écrit avec l'adresse du client -----------------------------------------------
 # Erreurs provoquées depuis l'adresse repère : HTTP en clair sur le port TLS, TLS 1.2, nom
