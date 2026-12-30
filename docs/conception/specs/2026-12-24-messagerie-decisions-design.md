@@ -1288,3 +1288,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     l'oublie. Il ne peut donc relier l'adresse au compte qu'à cet instant, jamais au repos. À coder avec les notifications.
   - **Limites** : ce que le téléphone volé a déjà reçu et déchiffré, une app modifiée peut le garder ; un téléphone sans réseau n'est ni verrouillé ni effacé avant son retour ;
     une personne qui a la passkey et la clé de récupération est, pour le serveur, la vraie personne.
+- **D42-229, effacer à l'heure, même sans réseau** (demande du propriétaire, 30 décembre 2026) : l'app décompte seule dès la coupure, efface à l'échéance et se remet d'accord
+  avec le serveur au retour, sans rien dire à la personne.
+  - **L'heure du téléphone n'est jamais lue** pour effacer : dernière heure reçue du serveur, plus le compteur interne du téléphone, que le réglage de l'heure ne change pas. Rien
+    à détecter, donc : une heure changée à la main, avec ou sans réseau, n'a aucun effet.
+  - **Fuseaux** : une durée est un nombre de secondes, la même partout ; seule l'heure affichée à côté d'un message suit le fuseau de la personne qui la lit.
+  - **Téléphone redémarré sans réseau** : le temps passé éteint est inconnu. Les messages restent fermés, et l'effacement continue avec le temps compté allumé, donc plus tard au
+    pire, jamais trop tôt.
+  - **App fermée** : ménage par une tâche de fond, sans ouvrir l'app. Limite : iOS ne garantit pas le moment où il la lance.
