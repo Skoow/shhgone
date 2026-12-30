@@ -6,12 +6,15 @@
 // - Un seul appel à la fois : un autre contact qui appelle pendant ce temps lit « occupé », et nous
 //   avons un appel manqué. L'appel s'arrête dès qu'il est refusé, occupé ou sans réponse.
 // - Une trame volatile se perd si la connexion coupe, ou si deux Commits passent pendant son trajet :
-//   présence et sonnerie sont redites tant que ça sonne ; un appel déjà sonné ici ne ressonne pas, son
-//   refus ou sa présence dans l'appel est redit.
+//   présence et sonnerie sont redites tant que ça sonne ; un appel déjà sonné ici ne ressonne pas, sa
+//   présence dans l'appel est redite. Un appel fini pour nous (raccroché, refusé, occupé, sans réponse)
+//   est oublié aussitôt ; si l'autre s'y dit encore présent, notre réponse est redite.
+// - Décroché pendant une coupure (relais d'appel injoignable) : ça ressonne avec l'erreur, jusqu'aux
+//   30 s du premier signal, et on peut décrocher à nouveau.
 // - Limite : rien n'est gardé par le serveur ; un contact hors ligne ne sonne pas.
 import type { Relais } from "../appel/relais";
 import { egal, hex } from "../engine/pure";
-import { Appel, type DepsAppel, type MessageAppel } from "../salon/appel";
+import { Appel, SONNERIE_MS, type DepsAppel, type MessageAppel } from "../salon/appel";
 
 type Navigateur = Omit<DepsAppel, "moi" | "envoyer" | "droit" | "relaisGratuit" | "masquerIp" | "change" | "sonnerie">;
 export type Deps = Navigateur & {
@@ -40,29 +43,50 @@ export function ouvrirAppels(d: Deps) {
   const { ik: nous, signaler, relais, masquerIp, change, manque, sonnerie, ...navigateur } = d;
   const appels = new Map<string, Appel>();
   /** Contact dont l'appel sonne ici, tant que nous n'avons ni accepté ni refusé. */
-  let sonne: { k: string; video: boolean } | null = null;
+  let sonne: { k: string; video: boolean; fin: number; decroche: boolean } | null = null;
   const issues = new Map<string, Issue>();
   /** Sonnerie à redire, par contact appelé. */
   const redites = new Map<string, MessageAppel>();
-  /** Dernier appel de chaque contact qui a sonné ici (ou reçu pendant un autre), et notre refus. */
-  const sonnes = new Map<string, { appel: Uint8Array; refus?: MessageAppel }>();
+  /** Dernier appel connu avec chaque contact ; `reponse` : fini pour nous, à redire. */
+  const connus = new Map<string, { appel: Uint8Array; reponse?: MessageAppel }>();
   let fermee = false;
 
   const place = (ik: Uint8Array) => (hex(nous) < hex(ik) ? 1 : 0);
 
   function suivre(ik: Uint8Array, a: Appel): void {
     const k = hex(ik);
-    if (a.sonnerie !== null) sonne ??= { k, video: a.sonnerie.video };
-    else if (sonne?.k === k && a.etat !== "entree") {
+    if (a.sonnerie !== null) sonne ??= { k, video: a.sonnerie.video, fin: d.maintenant() + SONNERIE_MS, decroche: false };
+    else if (sonne?.k === k && a.etat === "entree") sonne.decroche = true;
+    else if (sonne?.k === k) {
+      if (sonne.decroche && a.erreur === "relais" && resonner(ik, a, sonne)) return;
       const { video } = sonne;
       sonne = null;
-      if (a.etat !== "dans") manque(ik, video);
+      if (a.etat !== "dans") {
+        const s = connus.get(k);
+        if (s !== undefined && a.erreur !== "micro" && a.erreur !== "perdu") s.reponse ??= { k: "appel_fin", appel: s.appel };
+        manque(ik, video);
+      }
     }
     const r = a.participants.length === 0 ? [...a.appeles.values()][0] : undefined;
     if (r !== undefined && r !== "sonne") {
       issues.set(k, r === "attente" ? "occupe" : r);
       a.quitter();
     }
+    const fini = connus.get(k);
+    if (fini?.reponse !== undefined && a.etat === "sonne" && a.sonnerie === null) a.recu(place(ik), { k: "appel_fin", appel: fini.appel });
+  }
+
+  /** Le décroché a échoué faute de relais : sonne à nouveau si l'autre appelle encore. */
+  function resonner(ik: Uint8Array, a: Appel, s: NonNullable<typeof sonne>): boolean {
+    const appel = connus.get(s.k)?.appel;
+    const reste = s.fin - d.maintenant();
+    s.decroche = false;
+    if (appel === undefined || reste <= 0 || a.participants.length === 0) return false;
+    a.recu(place(ik), { k: "appel_sonne", appel, video: s.video, pour: [1 - place(ik)] });
+    d.plusTard(reste, () => {
+      if (sonne === s && a.sonnerie !== null) a.recu(place(ik), { k: "appel_fin", appel });
+    });
+    return a.sonnerie !== null;
   }
 
   const presence = (ik: Uint8Array, a: Appel, appel: Uint8Array) =>
@@ -88,6 +112,9 @@ export function ouvrirAppels(d: Deps) {
         ...navigateur,
         moi: 1 - place(ik),
         envoyer: (m) => {
+          const s = connus.get(k);
+          if (m.k === "appel_fin") connus.set(k, { appel: m.appel, reponse: m });
+          else if (m.k === "appel_present" && s !== undefined && egal(s.appel, m.appel)) delete s.reponse;
           if (!signaler(ik, m)) return false;
           if (m.k === "appel_sonne") redire(ik, x, m);
           return true;
@@ -129,8 +156,8 @@ export function ouvrirAppels(d: Deps) {
     refuser(ik: Uint8Array): void {
       const k = hex(ik);
       if (sonne?.k === k) sonne = null;
-      const s = sonnes.get(k);
-      if (s !== undefined && avec(ik).sonnerie !== null) s.refus = { k: "appel_refus", appel: s.appel };
+      const s = connus.get(k);
+      if (s !== undefined && avec(ik).sonnerie !== null) s.reponse = { k: "appel_refus", appel: s.appel };
       avec(ik).refuser();
     },
 
@@ -138,12 +165,15 @@ export function ouvrirAppels(d: Deps) {
     recu(ik: Uint8Array, m: MessageAppel): void {
       if (fermee) return;
       const k = hex(ik);
-      if (m.k === "appel_sonne") {
-        const s = sonnes.get(k);
-        if (s !== undefined && egal(s.appel, m.appel)) {
+      const s = connus.get(k);
+      if (s !== undefined && egal(s.appel, m.appel)) {
+        if (s.reponse !== undefined) {
+          if (m.k === "appel_present") signaler(ik, s.reponse);
+          return;
+        }
+        if (m.k === "appel_sonne") {
           const a = appels.get(k);
-          if (s.refus !== undefined) signaler(ik, s.refus);
-          else if (a?.etat === "dans") presence(ik, a, m.appel);
+          if (a?.etat === "dans") presence(ik, a, m.appel);
           return;
         }
       }
@@ -151,13 +181,13 @@ export function ouvrirAppels(d: Deps) {
         const a = avec(ik);
         const muet = a.sonnerie === null;
         a.recu(place(ik), m);
-        if (m.k === "appel_sonne" && muet && a.sonnerie !== null) sonnes.set(k, { appel: m.appel });
+        if (m.k === "appel_sonne" && muet && a.sonnerie !== null) connus.set(k, { appel: m.appel });
         return;
       }
       if (m.k !== "appel_sonne") return;
-      const refus = { k: "appel_refus", appel: m.appel, attente: true } as const;
-      sonnes.set(k, { appel: m.appel, refus });
-      signaler(ik, refus);
+      const reponse = { k: "appel_refus", appel: m.appel, attente: true } as const;
+      connus.set(k, { appel: m.appel, reponse });
+      signaler(ik, reponse);
       manque(ik, m.video);
     },
 

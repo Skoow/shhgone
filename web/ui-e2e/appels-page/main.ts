@@ -13,9 +13,15 @@ function ouvrir(relais: Relais, masque: [boolean, boolean]) {
   const pcs: RTCPeerConnection[][] = [[], []];
   // Le son reçu est joué, comme par l'écran d'appel : Chromium ne décode que ce qui est écouté.
   const lecteurs = cles.map(() => Object.assign(document.body.appendChild(document.createElement("audio")), { autoplay: true }));
+  const pistes: MediaStreamTrack[] = [];
   const bouts: Appels[] = cles.map((ik, i) =>
     ouvrirAppels({
       ...navigateurAppel,
+      media: async (o) => {
+        const flux = await navigateurAppel.media(o);
+        pistes.push(...flux.getTracks());
+        return flux;
+      },
       pair: (cfg) => {
         const pc = navigateurAppel.pair(cfg);
         pcs[i]!.push(pc);
@@ -40,6 +46,7 @@ function ouvrir(relais: Relais, masque: [boolean, boolean]) {
   return {
     appeler: (video: boolean) => bouts[0]!.appeler(cles[1], video),
     etat: (i: number) => bouts[i]!.de(cles[1 - i]!)?.etat ?? "aucun",
+    sonne: () => bouts[1]!.de(cles[0])?.sonnerie != null,
     decrocher: () => appel(1).decrocher(),
     raccrocher: () => appel(0).quitter(),
     camera: (i: number) => appel(i).basculerCamera(),
@@ -55,6 +62,7 @@ function ouvrir(relais: Relais, masque: [boolean, boolean]) {
       }
       return r;
     },
+    pistes: () => pistes.map((p) => p.readyState),
     connexionsFermees: () => pcs.flat().every((pc) => pc.connectionState === "closed"),
   };
 }

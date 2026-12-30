@@ -45,7 +45,7 @@ for (const [nom, masque, chemin] of [
     await page.addScriptTag({ content: script });
     await page.evaluate(([x, m]) => (window as Fenetre).ouvrirBanc(x, m), [{ urls: [relais.url], username, credential, ttlS: 600, gratuit: false, attenteS: 0 }, masque] as const);
     await page.evaluate(() => (window as Fenetre).banc.appeler(true));
-    await expect.poll(() => page.evaluate(() => (window as Fenetre).banc.etat(1))).toBe("sonne");
+    await expect.poll(() => page.evaluate(() => (window as Fenetre).banc.sonne())).toBe(true);
     await page.evaluate(() => (window as Fenetre).banc.decrocher());
     for (const i of [0, 1]) {
       await expect.poll(async () => (await mesurer(page, i)).images, { timeout: 60_000 }).toBeGreaterThan(20);
@@ -67,4 +67,7 @@ for (const [nom, masque, chemin] of [
     await page.evaluate(() => (window as Fenetre).banc.raccrocher());
     await expect.poll(() => page.evaluate(() => [0, 1].map((i) => (window as Fenetre).banc.etat(i)))).toEqual(["aucun", "aucun"]);
     expect(await page.evaluate(() => (window as Fenetre).banc.connexionsFermees())).toBe(true);
+    const pistes = await page.evaluate(() => (window as Fenetre).banc.pistes());
+    expect(pistes.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(pistes)).toEqual(new Set(["ended"]));
   });

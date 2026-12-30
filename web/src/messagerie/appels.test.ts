@@ -17,7 +17,7 @@ async function lier(a: Compte, b: Compte, pseudo: string) {
   await b.c.accepter(r!);
 }
 
-type Bout = { appels: Appels; manques: string[]; pcs: FauxPC[]; sons: (string | null)[]; pistes: ReturnType<typeof piste>[] };
+type Bout = { appels: Appels; manques: string[]; pcs: FauxPC[]; sons: (string | null)[]; pistes: ReturnType<typeof piste>[]; micro: Promise<void> };
 const ouverts: Appels[] = [];
 const nomDe = (ik: Uint8Array) => (ik.every((o, i) => o === a.ik()[i]) ? "alice" : ik.every((o, i) => o === b.ik()[i]) ? "bob" : "carole");
 function brancher(x: Compte, masquerIp = false, redite?: number): Bout {
@@ -36,6 +36,7 @@ function brancher(x: Compte, masquerIp = false, redite?: number): Bout {
     media: async (o) => {
       const l = [...(o.audio ? [piste("audio")] : []), ...(o.video ? [piste("video")] : [])];
       pistes.push(...l);
+      await bout.micro;
       return new FauxFlux(l) as unknown as MediaStream;
     },
     pair: (c) => {
@@ -53,7 +54,8 @@ function brancher(x: Compte, masquerIp = false, redite?: number): Bout {
   });
   x.surAppel = (ik, m) => appels.recu(ik, m);
   ouverts.push(appels);
-  return { appels, manques, pcs, sons, pistes };
+  const bout: Bout = { appels, manques, pcs, sons, pistes, micro: Promise.resolve() };
+  return bout;
 }
 
 let srv: FauxServeur;
@@ -197,6 +199,115 @@ describe("appel à deux dans une conversation", () => {
     await y.appels.de(a.ik())!.decrocher();
     await attendre(() => expect(x.appels.de(b.ik())!.participants).toHaveLength(1));
     expect(perdues).toBeGreaterThan(1);
+  });
+
+  /** Le relais d'appel de b échoue `n` fois ; `avant` : juste avant l'échec. */
+  function relaisCoupe(n: number, avant: () => unknown = () => undefined): void {
+    const vrai = b.c.messagerie().relais;
+    b.c.messagerie().relais = async (ik) => {
+      if (n-- <= 0) return vrai(ik);
+      await avant();
+      throw new Error("coupe");
+    };
+  }
+
+  it("décroché pendant une coupure : ça ressonne avec l'erreur, décroché à nouveau, tous les micros rendus", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), true);
+    await attendreSonnerie(y, a);
+    relaisCoupe(2);
+    const z = y.appels.de(a.ik())!;
+    for (let i = 0; i < 2; i++) {
+      await z.decrocher();
+      expect([z.sonnerie?.video, z.erreur, y.sons.at(-1), y.manques, y.pistes]).toEqual([true, "relais", "entrant", [], []]);
+    }
+    await z.decrocher();
+    await attendre(() => expect(x.appels.de(b.ik())!.participants).toHaveLength(1));
+    expect([z.etat, z.erreur, y.sons.at(-1)]).toEqual(["dans", null, null]);
+    z.quitter();
+    await attendre(() => expect(x.appels.de(b.ik())!.etat).toBe("aucun"));
+    expect([...x.pistes, ...y.pistes].map((p) => p.arretee)).toEqual([true, true, true, true]);
+  });
+
+  it("décroché pendant une coupure, puis refusé : l'appelant le voit", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), false);
+    await attendreSonnerie(y, a);
+    relaisCoupe(1);
+    await y.appels.de(a.ik())!.decrocher();
+    y.appels.refuser(a.ik());
+    await attendre(() => expect(x.appels.issue(b.ik())).toBe("refus"));
+    expect([y.manques, y.sons.at(-1), x.pistes.every((p) => p.arretee)]).toEqual([[], null, true]);
+  });
+
+  it("décroché pendant une coupure, l'appelant a raccroché entre-temps : appel manqué, rien ne ressonne", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), false);
+    await attendreSonnerie(y, a);
+    const z = y.appels.de(a.ik())!;
+    relaisCoupe(1, () => {
+      x.appels.de(b.ik())!.quitter();
+      return attendre(() => expect(z.participants).toHaveLength(0));
+    });
+    await z.decrocher();
+    expect([z.etat, z.sonnerie, y.sons.at(-1), y.manques]).toEqual(["aucun", null, null, ["alice"]]);
+  });
+
+  it("décroché pendant une coupure : la sonnerie finit 30 s après le premier signal, pas après l'échec", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), false);
+    await attendreSonnerie(y, a);
+    relaisCoupe(1);
+    const z = y.appels.de(a.ik())!;
+    const vrai = performance.now.bind(performance);
+    const heure = vi.spyOn(performance, "now").mockImplementation(() => vrai() + 29_000);
+    await z.decrocher();
+    expect(z.sonnerie).not.toBeNull();
+    await attendre(() => expect(y.manques).toEqual(["alice"]));
+    heure.mockRestore();
+    expect([z.etat, z.sonnerie, y.sons.at(-1)]).toEqual(["aucun", null, null]);
+  });
+
+  it("l'appelant raccroche pendant que le micro de l'autre s'ouvre : micro rendu", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), true);
+    await attendreSonnerie(y, a);
+    let ouvrir!: () => void;
+    y.micro = new Promise((r) => (ouvrir = r));
+    const z = y.appels.de(a.ik())!;
+    const fin = z.decrocher();
+    await attendre(() => expect(y.pistes).toHaveLength(2));
+    x.appels.de(b.ik())!.quitter();
+    await attendre(() => expect(z.participants).toHaveLength(0));
+    ouvrir();
+    await fin;
+    expect([z.etat, [...x.pistes, ...y.pistes].map((p) => p.arretee), y.manques]).toEqual(["aucun", [true, true, true, true], ["alice vidéo"]]);
+  });
+
+  it("raccroché, fin perdue en route : redite à la présence suivante de l'autre, l'appel finit des deux côtés", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), false);
+    await attendreSonnerie(y, a);
+    const z = y.appels.de(a.ik())!;
+    await z.decrocher();
+    await attendre(() => expect(x.appels.de(b.ik())!.participants).toHaveLength(1));
+    const vrai = b.c.messagerie().signalerAppel;
+    let perdues = 0;
+    b.c.messagerie().signalerAppel = (ik, m) => (m.k === "appel_fin" && perdues++ === 0 ? true : vrai(ik, m));
+    z.quitter();
+    expect([z.etat, z.participants]).toEqual(["aucun", []]);
+    x.appels.de(b.ik())!.basculerMicro(); // présence redite
+    await attendre(() => expect(x.appels.de(b.ik())!.etat).toBe("aucun"));
+    expect([perdues, z.etat, [...x.pistes, ...y.pistes].every((p) => p.arretee)]).toEqual([2, "aucun", true]);
+    // Rappeler marche aussitôt.
+    await y.appels.appeler(a.ik(), false);
+    await attendreSonnerie(x, b);
   });
 
   it("occupé, refus perdu en route : redit, un seul appel manqué", async () => {
