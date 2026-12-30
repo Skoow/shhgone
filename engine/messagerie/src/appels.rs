@@ -47,10 +47,6 @@ pub type Cle = Zeroizing<[u8; 32]>;
 
 /// Une sonnerie dure au plus ce temps, des deux côtés.
 pub const SONNERIE_MS: u64 = 30_000;
-/// Sonneries d'un contact sans réponse de notre part, au plus, en `SONNERIES_MS` : au-delà, ses
-/// appels ne sonnent plus.
-const SONNERIES: usize = 3;
-const SONNERIES_MS: u64 = 5 * 60_000;
 /// Seul dans l'appel (l'autre a disparu sans prévenir) : raccroché au bout de ce temps.
 pub const SEUL_MS: u64 = 60_000;
 /// Relais puis micro attendus au plus ce temps ; au-delà, l'appel est abandonné.
@@ -340,10 +336,8 @@ pub enum Action {
     /// sans bail neuf à cette heure, l'app coupe seule le son et l'image, sans lâcher le micro, et les
     /// rend au bail suivant. `None` : l'app lâche tout de suite, et lâche ceux qui s'ouvriraient encore.
     Permis { jusqu_a: Option<u64> },
-    /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre. `en_trop` : 0, une ligne de
-    /// plus ; sinon, appels de suite qui n'ont pas sonné (trop de sonneries), une seule ligne dont
-    /// c'est le nouveau nombre.
-    Manque { qui: Qui, video: bool, en_trop: u32 },
+    /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre.
+    Manque { qui: Qui, video: bool },
     /// L'état affiché de l'appel avec `qui` a changé ([`Appels::de`]).
     Change { qui: Qui },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
@@ -663,10 +657,6 @@ struct Appel {
     sonnerie: Option<(bool, u64)>,
     /// Dernier appel qui a sonné ici : il ne ressonne pas.
     sonnee: Option<IdMessage>,
-    /// Heures des dernières sonneries, tant que nous n'avons ni répondu ni rappelé.
-    sonneries: Vec<u64>,
-    /// Appels de suite qui n'ont pas sonné.
-    en_trop: u32,
     /// Dernier appel fini pour nous : ce que l'autre en dit encore est ignoré.
     fini: Option<(IdMessage, Reponse)>,
     /// Son à jouer une fois.
@@ -713,8 +703,6 @@ impl Appel {
             debut: None,
             sonnerie: None,
             sonnee: None,
-            sonneries: Vec::new(),
-            en_trop: 0,
             fini: None,
             bref: None,
             appele: None,
@@ -1003,6 +991,10 @@ impl Appel {
                 }
             }
         }
+        // Peut-être raccroché, sa fin perdue : notre présence la lui fait redire.
+        if etat != EtatLien::Lie {
+            self.annoncer(s, false);
+        }
         self.change = true;
     }
 
@@ -1079,8 +1071,6 @@ impl Appel {
         (self.erreur, self.issue) = (None, None);
         let sonnerie = self.sonnerie;
         self.arreter_sonnerie();
-        self.sonneries.clear();
-        self.en_trop = 0;
         self.micro = true;
         self.masquer = masquer;
         let essai = s.numero();
@@ -1178,33 +1168,6 @@ impl Appel {
         self.finir(Reponse::Refus);
     }
 
-    /// Limite des sonneries à répétition, proposée, pas encore validée par le propriétaire. Vrai :
-    /// cet appel ne sonne pas. Pour la retirer : rendre toujours faux.
-    fn trop_sonne(&mut self, t: u64) -> bool {
-        self.sonneries.retain(|x| t - x < SONNERIES_MS);
-        let trop = self.sonneries.len() >= SONNERIES;
-        if !trop {
-            self.sonneries.push(t);
-        }
-        trop
-    }
-
-    /// Nouvel appel de l'autre ; faux : il ne sonne pas, seul l'appel manqué est dit.
-    fn compter(&mut self, s: &mut Sortie, appel: IdMessage, video: bool) -> bool {
-        self.sonnee = Some(appel);
-        let trop = self.trop_sonne(s.t);
-        self.en_trop = if trop { self.en_trop + 1 } else { 0 };
-        if trop {
-            let (qui, en_trop) = (self.qui, self.en_trop);
-            s.out.push(Action::Manque {
-                qui,
-                video,
-                en_trop,
-            });
-        }
-        !trop
-    }
-
     /// Raccroche : l'autre le lit ; une entrée en cours est annulée.
     fn quitter(&mut self, s: &mut Sortie) {
         // Micro peut-être déjà demandé : sa réponse le fera arrêter.
@@ -1277,14 +1240,11 @@ impl Appel {
                 if !pour.contains(&self.moi) || connu || self.occupe() {
                     return;
                 }
+                self.sonnee = Some(appel);
                 // Un autre appel pendant que ça sonne ne change ni la sonnerie ni sa fin.
-                if self.sonnerie.is_some() {
-                    self.sonnee = Some(appel);
-                } else if self.compter(s, appel, video) {
+                if self.sonnerie.is_none() {
                     self.sonnerie = Some((video, s.t + SONNERIE_MS));
                     self.ensemble = false;
-                } else {
-                    return;
                 }
                 self.adopter(s, appel);
                 self.veiller(s.t);
@@ -1734,17 +1694,12 @@ impl Appels {
                     m if a.deja_fini(&mut s, &m) => {}
                     // Occupé : l'autre le lit, et nous avons un appel manqué.
                     Message::AppelSonne { appel, video, pour }
-                        if pour.contains(&a.moi)
-                            && a.sonnee != Some(appel)
-                            && a.compter(&mut s, appel, video) =>
+                        if pour.contains(&a.moi) && a.sonnee != Some(appel) =>
                     {
+                        a.sonnee = Some(appel);
                         a.fini = Some((appel, Reponse::Occupe));
                         a.repondre(&mut s, appel, Reponse::Occupe);
-                        s.out.push(Action::Manque {
-                            qui,
-                            video,
-                            en_trop: 0,
-                        });
+                        s.out.push(Action::Manque { qui, video });
                     }
                     _ => {}
                 }
@@ -1761,13 +1716,9 @@ impl Appels {
                     && pour.contains(&a.moi)
                     && a.sonnee != Some(appel)
                     && !a.occupe()
-                    && a.compter(&mut s, appel, video)
                 {
-                    s.out.push(Action::Manque {
-                        qui,
-                        video,
-                        en_trop: 0,
-                    });
+                    a.sonnee = Some(appel);
+                    s.out.push(Action::Manque { qui, video });
                 }
             }
             Evenement::Relais { essai, relais } => {
@@ -1868,11 +1819,7 @@ impl Appels {
                 {
                     self.sonne = None;
                     if !a.ensemble {
-                        out.push(Action::Manque {
-                            qui,
-                            video,
-                            en_trop: 0,
-                        });
+                        out.push(Action::Manque { qui, video });
                     }
                 }
                 _ => {}

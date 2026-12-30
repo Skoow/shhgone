@@ -124,9 +124,8 @@ struct Bout {
     /// Les messages partent sans réponse de la conversation : numéros gardés.
     tenir: bool,
     tenus: Vec<u64>,
-    /// Bail du micro et de la caméra ; nombre d'appels qui n'ont pas sonné.
+    /// Bail du micro et de la caméra.
     bail: Option<u64>,
-    en_trop: u32,
 }
 
 struct Monde {
@@ -167,7 +166,6 @@ impl Monde {
             tenir: false,
             tenus: Vec::new(),
             bail: None,
-            en_trop: 0,
         };
         Self {
             t: 1000,
@@ -349,12 +347,7 @@ impl Monde {
                 assert!(jusqu_a.map_or(b.bail.is_some(), |a| a == self.t + BAIL_MS));
                 b.bail = jusqu_a;
             }
-            Action::Manque {
-                qui,
-                video,
-                en_trop: 0,
-            } => b.manques.push((qui, video)),
-            Action::Manque { en_trop, .. } => b.en_trop = en_trop,
+            Action::Manque { qui, video } => b.manques.push((qui, video)),
             Action::Change { .. } => b.changes += 1,
             Action::Reveiller { a } => {
                 b.reveil = Some(a);
@@ -2394,30 +2387,32 @@ fn micro_jamais_ouvert_par_un_message() {
     assert!(m.bouts[B].medias.is_empty() && m.bouts[B].pcs.is_empty());
 }
 
-/// Refusé, fini ou échu, sous un nouvel identifiant à chaque fois : trois sonneries en cinq
-/// minutes, jamais plus de 30 s chacune ; répondre ou rappeler remet le compte à zéro.
+/// D42-219 : chaque appel sonne, aussitôt après le précédent, qu'il ait été raccroché avant ou après
+/// la réponse, refusé ou laissé sans réponse ; un appel manqué par appel non répondu.
 #[test]
-fn sonner_en_boucle_impossible() {
+fn rappeler_sans_limite_tout_de_suite() {
     let mut m = Monde::nouveau(2);
-    let debut = m.t;
-    let mut sonne_ms = 0;
-    for i in 0..600u32 {
-        let mut id = [0; 16];
-        id[..4].copy_from_slice(&i.to_be_bytes());
-        m.forger(A, B, present(id));
-        m.forger(A, B, sonne(id, 1));
-        m.avancer(400);
-        sonne_ms += 400 * u64::from(m.son(B).is_some());
+    let mut manques = 0;
+    for i in 0..200 {
+        assert_eq!(m.appeler(A, B, false), Ok(()), "appel {i}");
+        assert_eq!(m.son(A), Some(Son::Retour), "appel {i}");
+        assert_eq!(m.son(B), Some(Son::Sonnerie), "appel {i}");
+        match i % 5 {
+            0 => m.raccrocher(A, B),
+            1 => m.ev(B, Evenement::Refuser { qui: qui(A) }),
+            2 => m.avancer(SONNERIE_MS),
+            x => {
+                m.decrocher(B, A);
+                assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
+                m.raccrocher(if x == 3 { A } else { B }, if x == 3 { B } else { A });
+            }
+        }
+        manques += usize::from(matches!(i % 5, 0 | 2));
+        assert_eq!([m.son(A), m.son(B)], [None; 2]);
+        assert_eq!(m.bouts[B].manques.len(), manques);
+        // La cadence des trames volatiles : ce qu'une personne met au moins à rappeler.
+        m.avancer(3_000);
     }
-    assert!(m.t - debut < 5 * 60_000);
-    assert!(sonne_ms <= 3 * SONNERIE_MS, "{sonne_ms}");
-    assert_eq!(m.bouts[B].manques.len(), 3);
-    // Ceux qui n'ont pas sonné : une seule ligne, avec leur nombre.
-    assert!(m.bouts[B].en_trop > 300, "{}", m.bouts[B].en_trop);
-    assert_eq!(m.appeler(B, A, false), Ok(()));
-    m.raccrocher(B, A);
-    m.forger(A, B, sonne([0xee; 16], 1));
-    assert!(m.vue(B, A).sonnerie.is_some());
 }
 
 /// L'autre est resté dans l'ancien appel (notre fin s'est perdue) : le nouvel appel le remplace.
@@ -2696,6 +2691,46 @@ fn fin_perdue_redite_a_la_presence_suivante_rappeler_marche_aussitot() {
     assert_eq!(m.son(A), Some(Son::Sonnerie));
 }
 
+/// Fin perdue en route : la connexion WebRTC se coupe chez l'autre (quelques secondes), il redit sa
+/// présence, et notre fin lui est redite.
+#[test]
+fn fin_perdue_redite_des_que_la_connexion_se_coupe() {
+    for etat in [EtatLien::Coupe, EtatLien::Echec, EtatLien::Ferme] {
+        for (part, reste) in [(A, B), (B, A)] {
+            let mut m = Monde::nouveau(2);
+            m.a_deux();
+            m.lier();
+            m.avancer(7_000);
+            m.bouts[part].perdre = vec!["fin"];
+            m.raccrocher(part, reste);
+            assert_eq!(m.etat(reste, part), Etat::Dans);
+            m.avancer(2_000);
+            m.lien(reste, part, etat);
+            assert_eq!(m.etat(reste, part), Etat::Aucun, "{etat:?}");
+            assert_eq!(m.bouts[reste].sons.last(), Some(&Some(Son::Fin)));
+            assert!(m.eteint(reste) && m.bouts[reste].bail.is_none());
+        }
+    }
+}
+
+/// Raccroché : fermé chez l'autre au même instant, micro et caméra lâchés, tonalité de fin.
+#[test]
+fn raccroche_ferme_l_appel_chez_l_autre_aussitot() {
+    for (part, reste) in [(A, B), (B, A)] {
+        let mut m = Monde::nouveau(2);
+        assert_eq!(m.appeler(A, B, true), Ok(()));
+        m.decrocher(B, A);
+        m.lier();
+        m.avancer(60_000);
+        let t = m.t;
+        m.raccrocher(part, reste);
+        assert_eq!((m.t, m.etat(reste, part)), (t, Etat::Aucun));
+        assert_eq!(m.bouts[reste].sons.last(), Some(&Some(Son::Fin)));
+        assert!(m.eteint(reste) && m.bouts[reste].bail.is_none());
+        assert_eq!(m.bouts[reste].m.permis(), Default::default());
+    }
+}
+
 /// Raccroché pendant l'ouverture du micro, au décroché : l'appelant le voit, rien n'est manqué.
 #[test]
 fn decroche_puis_raccroche_avant_le_micro_l_appelant_le_voit() {
@@ -2781,37 +2816,6 @@ fn bail_echu_puis_redonne_l_appel_continue() {
         (m.etat(A, B), m.bouts[A].laches.len()),
         (Etat::Dans, laches)
     );
-}
-
-/// Trop de sonneries : les appels en trop laissent une ligne, avec leur nombre, qui repart de zéro.
-#[test]
-fn appels_en_trop_une_seule_ligne_avec_leur_nombre() {
-    let mut m = Monde::nouveau(2);
-    let appel = |m: &mut Monde, n: u8| {
-        let video = n == 5;
-        let (appel, pour) = ([n; 16], vec![1]);
-        for _ in 0..2 {
-            let pour = pour.clone();
-            m.forger(A, B, Message::AppelSonne { appel, video, pour });
-        }
-        m.forger(
-            A,
-            B,
-            Message::AppelFin {
-                appel,
-                gratuit: false,
-            },
-        );
-        (m.bouts[B].manques.len(), m.bouts[B].en_trop)
-    };
-    let suite =
-        |m: &mut Monde, l: std::ops::Range<u8>| -> Vec<_> { l.map(|n| appel(m, n)).collect() };
-    assert_eq!(
-        suite(&mut m, 1..6),
-        [(1, 0), (2, 0), (3, 0), (3, 1), (3, 2)]
-    );
-    m.avancer(5 * 60_000);
-    assert_eq!(suite(&mut m, 6..10), [(4, 2), (5, 2), (6, 2), (6, 1)]);
 }
 
 #[test]

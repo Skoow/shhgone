@@ -712,7 +712,7 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 | `Paire { ik, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
 | `Son(Option<Son>)` | son à jouer à la place du précédent : `Retour` et `Sonnerie` en boucle, `Occupe` et `Fin` une fois ; `None` : silence |
 | `Permis { jusqu_a }` | micro et caméra permis jusqu'à cette heure, à la place du bail d'avant : sans bail neuf, l'app coupe seule le son et l'image, sans lâcher le micro, et les rend au bail suivant ; `None` : elle lâche tout de suite, et lâche ce qui s'ouvrirait encore |
-| `Manque { qui, video, en_trop }` | appel manqué : à l'app de le noter et de notifier ; `en_trop` > 0 : appels qui n'ont pas sonné, une seule ligne dont c'est le nombre |
+| `Manque { qui, video }` | appel manqué : à l'app de le noter et de notifier |
 | `Change { ik }` | relire `Appels::de(ik, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
 | `Reveiller { a }` | un seul réveil, redemandé quand l'échéance change |
 
@@ -740,9 +740,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   présence depuis 20 s), le dernier appel annoncé par l'autre est le bon ; un appel raccroché ici ne revient jamais.
 - **Appels croisés** : le plus petit identifiant l'emporte ; chacun ne change qu'une fois, et jamais une fois la
   connexion établie. Personne ne sonne.
-- **Sonner en boucle** (30 décembre 2026) : trois appels sans réponse en 5 min par contact, « occupé » compris ; les
-  suivants ne sonnent pas et laissent une seule ligne d'appel manqué, avec leur nombre. Décrocher ou l'appeler remet
-  à zéro. Pas encore validé par le propriétaire : tout tient dans `Appel::trop_sonne`.
+- **Rappeler** (D42-219) : sans limite, tout de suite après un appel raccroché, refusé ou sans réponse. Contre un contact
+  qui sonne sans arrêt : « Bloquer ».
 - **Présence** : redite toutes les 15 s ; l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
   40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
 - **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
@@ -779,7 +778,7 @@ Limites, dites honnêtement :
 - App de l'autre tuée en appel, puis relancée : s'il rappelle alors que l'ancienne connexion se croit encore
   établie (quelques secondes), l'appel attend la règle des appels croisés.
 
-Tests : `tests/appels.rs`, 90 scénarios à plusieurs appareils (fausses conversations, faux relais, faux micro,
+Tests : `tests/appels.rs`, 94 scénarios à plusieurs appareils (fausses conversations, faux relais, faux micro,
 faux WebRTC, horloge simulée) : les 8 de `appels.test.ts` (les deux qui tiennent aux conversations, « contact
 retiré » et « page rechargée », sont déjà dans `tests/conversations.rs` : `appel_par_trame_volatile`,
 `appel_pas_maintenant`), ce qui vaut à deux dans `salon/appel.test.ts`, le contact malveillant (offre piégée,

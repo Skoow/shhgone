@@ -492,11 +492,7 @@ impl App {
             rompus.push(contrat);
             let sonnerie = self.appel(&qui, cx.t).and_then(|v| v.sonnerie);
             self.aux_appels(cx, appels::Evenement::Oublier { qui }, out);
-            let manque = sonnerie.map(|video| appels::Action::Manque {
-                qui,
-                video,
-                en_trop: 0,
-            });
+            let manque = sonnerie.map(|video| appels::Action::Manque { qui, video });
             out.extend(manque.map(Action::Appels));
         }
         for contrat in rompus {

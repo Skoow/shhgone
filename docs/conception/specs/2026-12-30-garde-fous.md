@@ -29,7 +29,7 @@ Règle d'écriture : une fonction importante nouvelle n'est pas finie sans son c
 | Appeler | l'autre sonne, ou l'écran dit pourquoi non | 10 s | redit l'appel (toutes les 5 s) ; à 30 s raccroche seule |
 | Sonner | s'arrête : décroché, refusé, appelant parti | 30 s, jamais prolongé | arrête la sonnerie, note un seul appel manqué |
 | Décrocher | on s'entend, ou l'écran dit « Connexion… » | 10 s | ressonne tant que l'autre appelle ; sinon fin dite |
-| L'autre raccroche ou disparaît | l'appel se ferme des deux côtés | tout de suite si sa fin arrive ; sinon « connexion perdue » à 20 s, retiré vers 45 s, raccroché après une minute seul (105 s au plus) | raccroche seule, micro coupé |
+| L'autre raccroche ou disparaît | l'appel se ferme des deux côtés | tout de suite si sa fin arrive ; fin perdue : dès que WebRTC se coupe, sinon à la présence suivante (15 s au plus) ; app de l'autre disparue : « connexion perdue » à 20 s, retiré vers 45 s, raccroché après une minute seul (105 s au plus) | raccroche seule, micro coupé |
 | Couper son micro | plus aucun son ne part | tout de suite | raccroche si le téléphone refuse de couper |
 | Envoyer | la bulle dit la vérité : en attente, déposé, remis, ou échec | toujours | reste « en attente » ; jamais « déposé » sans réponse du serveur |
 | Renvoyer après une coupure | arrive une fois, dans l'ordre, jamais en double | 5 essais, puis signe rouge | garde le message et propose « Réessayer » |
@@ -106,7 +106,7 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
    libérée, session audio désactivée), même si l'app pense l'avoir déjà fait. `Lacher` et `Son(None)` se répètent sans danger aussi.
 5. **`Ecarts { octets }`.** Rangés chiffrés sur l'appareil, à la place des précédents, rendus à l'ouverture (`Ouverture::ecarts`), effacés par « Se déconnecter »
    avec le reste. Jamais envoyés ; la personne peut les joindre à un message d'aide (`App::ecarts()`).
-6. **`Manque { en_trop }`.** 0 : une ligne d'appel manqué de plus. Sinon : une seule ligne « appels qui n'ont pas sonné » par contact, dont c'est le nombre.
+6. **`Manque`.** Une ligne d'appel manqué de plus.
 7. **Identités.** `OuvrirIdentite` seulement après `Ouverte { Ok }` ; avant, la machine le refuse. Toute demande en attente finit par une réponse, même si
    l'identité est supprimée ou mise hors ligne entre-temps.
 
