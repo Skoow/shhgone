@@ -172,6 +172,7 @@ fn octets_du_serveur() {
             0x85 => Recu::AJour(x.t("boite"), x.n("rang") as u64) == lu,
             0x86 => Recu::Trou(x.t("boite")) == lu,
             0x88 => Recu::Fermee(x.t("boite")) == lu,
+            0x89 => Recu::Base(x.t("base")) == lu,
             0x87 => {
                 Recu::Resultat {
                     id: x.t("id"),
@@ -189,7 +190,7 @@ fn octets_du_serveur() {
         let long = cat(&[&x.m, &[0]]);
         assert!(protocole::lire(&long).is_none_or(|r| r == Recu::TrameInvalide || x.m[0] == 0x87));
     }
-    assert!(protocole::lire(&[]).is_none() && protocole::lire(&[0x89; 17]).is_none());
+    assert!(protocole::lire(&[]).is_none() && protocole::lire(&[0x8A; 17]).is_none());
 }
 
 /// Abonner, déposer, lu : octets envoyés par le transport.

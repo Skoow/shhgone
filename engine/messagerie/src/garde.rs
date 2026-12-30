@@ -117,6 +117,8 @@ pub struct Conv {
     pub point_du: bool,
     /// Demande dont l'annuaire n'a pas confirmé le dépôt.
     pub pas_deposee: bool,
+    /// Base du serveur où la boîte a été vue vivante.
+    pub base: Option<[u8; 16]>,
 }
 
 impl Conv {
@@ -208,6 +210,9 @@ impl Conv {
         if self.pas_deposee {
             j["pas_deposee"] = true.into();
         }
+        if let Some(base) = &self.base {
+            j["base"] = hex(base).into();
+        }
         if !self.refaits.is_empty() {
             let l = self.refaits.iter();
             j["refaits"] = l.map(|(a, b)| json!([hex(a), hex(b)])).collect();
@@ -272,6 +277,7 @@ impl Conv {
             },
             point_du: j.get("point_du").map_or(Some(false), Value::as_bool)?,
             pas_deposee: (j.get("pas_deposee")).map_or(Some(false), Value::as_bool)?,
+            base: j.get("base").map_or(Some(None), |v| id(v).map(Some))?,
         })
     }
 }

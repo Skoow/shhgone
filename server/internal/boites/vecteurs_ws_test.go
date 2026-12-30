@@ -68,7 +68,7 @@ func vecteursAttendus() vecteursWS {
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
 			"par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
 			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de " +
-			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
+			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
 			"vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ " +
 			"époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
 		Codes: map[string]int{"boite": RefusBoite, "pleine": RefusPleine, "trame": RefusTrame, "limite": RefusLimite,
@@ -108,6 +108,7 @@ func vecteursAttendus() vecteursWS {
 			m("refus, boîte fermée", EnrRefus, map[string]string{"id": x(id[:]), "code": "9"}, EnrRefusDe(id, RefusFermee)),
 			m("fermée", EnrFermee, map[string]string{"boite": x(boite[:])}, enrBoite(EnrFermee, boite)),
 			m("résultat de fermer", EnrResultat, map[string]string{"id": x(id[:]), "donnees": ""}, EnrResultatDe(id, nil)),
+			m("base", EnrBase, map[string]string{"base": x(boite[:])}, enrBoite(EnrBase, boite)),
 		},
 	}
 }

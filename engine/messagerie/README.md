@@ -64,7 +64,7 @@ pour cette raison).
 
 | Fichier | Contenu | Porté de |
 |---|---|---|
-| `src/protocole.rs` | octets des demandes `0x01` à `0x09`, lecture de `0x81` à `0x88`, codes de refus (1 à 9) | `transport.ts` (codec) |
+| `src/protocole.rs` | octets des demandes `0x01` à `0x09`, lecture de `0x81` à `0x89`, codes de refus (1 à 9) | `transport.ts` (codec) |
 | `src/transport.rs` | la machine : abonnements par lots de 64 (1 024 par connexion), dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes, reprise après coupure (1 s doublée jusqu'à 60 s, tirée entre moitié et tout ; ouverture bornée à 15 s), refus, 4003 et 4007, suspension après 3 échecs, arrêt | `web/src/messagerie/transport.ts` |
 | `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` ; le reste de l'état gardé : voir plus bas | `etat.ts` |
 | `src/relais.rs` | réponse JSON du relais d'appel, vérifiée champ par champ | `web/src/appel/relais.ts` |
@@ -100,7 +100,7 @@ ils n'existent que dans ce crate.
   `0x88` l'a déjà dit à tout abonné) ; la liste des boîtes finies ne vit que le temps du transport (à un
   nouveau lancement, si l'app se réabonnait, le serveur redirait `0x88`) ; une boîte purgée par le serveur répond
   « boîte inconnue » (`Etape::Refus`), que la couche des conversations traite comme une conversation terminée,
-  sans mention (« Bloqué », troisième tranche).
+  sans mention (« Bloqué », troisième tranche), sauf si la base du serveur est neuve (« Base du serveur perdue »).
 
 Écarts voulus avec le site, tous sans effet sur les octets échangés avec un serveur honnête :
 
@@ -262,6 +262,23 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   enregistrement effacé, puis `Action::Terminee { ik }` : l'app affiche « Conversation terminée ». Rejoué comme
   la mention si le coffre ne s'écrit pas. « Tu as été bloqué » n'est écrit que sur l'annonce `0x88` ou le refus 9
   (`BoiteFermee`).
+- **Base du serveur perdue** (disque mort ; `messagerie.db` n'est jamais sauvegardée) : le premier message de chaque
+  connexion (`0x89`) donne l'identifiant de la base. Il est gardé avec chaque conversation dont la boîte a été vue
+  vivante (`Conv::base`). Autre base que la gardée : « boîte inconnue » ne finit plus rien. Tout est relu depuis le
+  rang 0 ; la boîte est recréée avec les mêmes jetons d'écriture et de lecture, contre un jeton `demande` de la
+  réserve (`Action::Jeton`, tenu par les contacts ; l'app n'a rien à faire) ; puis le point de reprise et nos messages
+  des deux dernières époques sont redéposés (l'autre écarte ceux qu'il a déjà). Les deux côtés recréent la même
+  boîte : le second ne fait que remplacer les lecteurs par les mêmes. Pas de jeton, ou refus : nouvel essai, de 1 s
+  à 1 h. Rien n'est dit à la personne. Limites :
+  - un message pas encore reçu et plus vieux que deux changements de clés est perdu ; un blocage ou une identité
+    supprimée, pas encore appris de l'autre, se perdent aussi : la conversation reste, muette ;
+  - les jetons de la réserve se renouvellent peu à peu : avec beaucoup de contacts, la reprise s'étale ;
+  - les deux ont changé de clés chacun de son côté juste avant la perte : muets jusqu'au changement de clés suivant
+    (une heure environ), puis l'un revient par le point ;
+  - téléphone sans état gardé (nouveau, ou revenu de « Se déconnecter ») au moment de la perte, ou demande acceptée
+    avant que l'autre ait recréé la boîte : « Conversation terminée », à redemander ;
+  - un serveur menteur qui change d'identifiant ne gagne que des relectures, des dépôts en double jamais affichés et
+    des jetons dépensés ; il pouvait déjà, et peut encore, finir une conversation en répondant « boîte inconnue ».
 - **Demande ratée** (décision du 25 décembre 2026) : l'enregistrement est d'abord rangé `perdue`, puis le `S_conv`
   retiré du coffre et l'enregistrement effacé ; si le coffre ne s'écrit pas, c'est rejoué à l'ouverture suivante.
 
@@ -287,7 +304,7 @@ Limites de cette part, écrites ici :
   24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
 - un envoi rejeté par le transport reste gardé.
 
-Tests : `tests/conversations.rs`, 98 scénarios entre des appareils (deux comptes, et un second appareil du même
+Tests : `tests/conversations.rs`, 133 scénarios entre des appareils (deux comptes, et un second appareil du même
 compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
 rejoué reconnu, requêtes retenues, boîte neuve contre un jeton, trame volatile relayée, relais, boîte fermée), qui fait échouer le test si un dépôt part sans
 que son envoi soit sur le disque, si une boîte est créée sans son `S_conv` au coffre, ou si une demande est
@@ -994,7 +1011,7 @@ cargo test -p shhdrop-messagerie --test app                                     
 cargo test --release -p shhdrop-messagerie --test menage -- --nocapture             # ménage app fermée : mémoire, temps ; aucune horloge
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
-GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 6
+GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 7
 GRAINES=0..150 cargo test --release -p shhdrop-messagerie --test croises contact_malveillant   # contact à l'app modifiée
 make -C .. test-moteur-serveur                                                    # vrai serveur Go, ≈ 30 s (demande Go et python3)
 ```
@@ -1004,7 +1021,8 @@ appels (UDP), sur des données jetables. Deux essais :
 
 - `moteur_et_serveur` : inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
   fichier et ses refus, deuxième identité, deux appels par le relais (média faux ; adresse masquée si un seul la refuse), coupures,
-  app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour, identité supprimée, minuteur, blocage. Puis « le
+  app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour, identité supprimée, base des boîtes perdue,
+  minuteur, blocage. Puis « le
   serveur ne voit rien » : disque, bases, requêtes, trames, sorties et mémoire sans texte, nom, clé, son ni adresse ; ni ligne,
   requête, connexion ni suite de 16 octets commune à deux identités ; colonnes, dates et tailles exactes ; un coffre laissé en
   clair exprès est trouvé.

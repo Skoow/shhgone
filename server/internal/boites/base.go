@@ -56,6 +56,11 @@ CREATE TABLE morceaux_point(
 CREATE UNIQUE INDEX trames_id ON trames(boite, id);
 CREATE INDEX trames_jour ON trames(jour);`
 
+// schemaBase : identifiant de la base, tiré au hasard à sa création : il ne dit que « base neuve » (EnrBase).
+const schemaBase = `
+CREATE TABLE base(id BLOB NOT NULL CHECK(typeof(id)='blob' AND length(id)=16));
+INSERT INTO base VALUES(randomblob(16));`
+
 // VersionBase : PRAGMA user_version de messagerie.db, le schéma de départ (D42-221). Une version suivante
 // ajoute son étape à OuvrirBase et ce numéro monte d'un ; deploy/integrite.sh le lit ici, et deploy/bases.sh
 // sait revenir en arrière tant qu'aucune colonne n'est retirée ni renommée.
@@ -66,7 +71,7 @@ var ErrBaseVersion = errors.New("messagerie.db créée par une autre version de 
 
 // OuvrirBase ouvre (ou crée) messagerie.db (store.Ouvrir).
 func OuvrirBase(chemin string) (*sql.DB, error) {
-	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers)
+	db, err := store.Ouvrir(chemin, VersionBase, schemaBoites+schemaFichiers+schemaBase)
 	if errors.Is(err, store.ErrVersion) {
 		return nil, ErrBaseVersion
 	}

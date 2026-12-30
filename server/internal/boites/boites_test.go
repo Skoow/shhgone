@@ -837,7 +837,7 @@ func TestColonnesBoites(t *testing.T) {
 			t.Errorf("%s : %v", tb, got)
 		}
 	}
-	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 6 {
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 7 {
 		t.Fatal(n, "tables")
 	}
 	var sd int

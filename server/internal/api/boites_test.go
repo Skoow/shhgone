@@ -99,6 +99,7 @@ func wsBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service, str
 	return e, b, "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/boxes/ws"
 }
 
+// dialBoites : connexion des boîtes, son premier message (identifiant de la base) lu.
 func dialBoites(t testing.TB, url string, h http.Header) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
 	if h == nil {
@@ -110,6 +111,9 @@ func dialBoites(t testing.TB, url string, h http.Header) (*websocket.Conn, *http
 	if c != nil {
 		c.SetReadLimit(1 << 20)
 		t.Cleanup(func() { c.CloseNow() })
+		if m := lireWS(t, c); m[0] != boites.EnrBase || len(m) != 17 {
+			t.Fatalf("premier message %x", m)
+		}
 	}
 	return c, resp, err
 }
@@ -514,6 +518,7 @@ func TestDemandesBoitesParAdresse(t *testing.T) {
 	}
 	defer c3.CloseNow()
 	c3.SetReadLimit(1 << 20)
+	lireWS(t, c3) // identifiant de la base
 	if m := requeteWS(t, c3, lirePointWS([16]byte{1}, ecr)); m[0] != boites.EnrRefus || m[17] != boites.RefusNoPoint {
 		t.Fatalf("autre adresse : %x", m)
 	}

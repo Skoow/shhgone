@@ -79,6 +79,10 @@ pub enum Evenement {
     Oublier {
         boite: IdBoite,
     },
+    /// Base du serveur neuve ([`Action::Base`]) : ces boîtes sont relues depuis le début.
+    Relire {
+        boites: Vec<IdBoite>,
+    },
     /// Trame volatile, relayée en direct, jamais rangée ; boîte pas prête : [`Action::VolatilPerdu`].
     Volatil {
         boite: IdBoite,
@@ -180,6 +184,8 @@ pub enum Action {
         quoi: Etape,
     },
     Signaler(Signal),
+    /// Identifiant de la base du serveur, avant toute réponse de cette connexion.
+    Base([u8; 16]),
     Reponse {
         id: Id,
         resultat: Result<Resultat, Erreur>,
@@ -484,6 +490,7 @@ impl Transport {
                     self.oter(n);
                 }
             }
+            Evenement::Relire { boites } => self.relire(cx, &boites, &mut out),
             Evenement::Volatil { boite, trame } => match cx.garde.convs.get(&boite) {
                 Some(c) if self.pret(&boite) => {
                     self.envoyer(protocole::volatil(&c.ecriture, &trame), &mut out)
@@ -756,6 +763,11 @@ impl Transport {
         }
         if let Some(b) = self.par_id.get(&boite).and_then(|n| self.boites.get_mut(n)) {
             if b.lecture == lecture && b.curseur == depuis {
+                // Abonnement refusé sur cette connexion, boîte recréée depuis.
+                if b.abonnee == 0 {
+                    let n = self.par_id[&boite];
+                    self.abonner_sur(cx, vec![n], out);
+                }
                 return;
             }
             b.lecture = lecture;
@@ -791,6 +803,27 @@ impl Transport {
             self.abonner_sur(cx, vec![n], out);
         } else if self.reconnexion.is_none() {
             self.connecter(cx, out);
+        }
+    }
+
+    fn relire(&mut self, cx: &Contexte, boites: &[IdBoite], out: &mut Vec<Action>) {
+        let mut avance = false;
+        for boite in boites {
+            let n = self.par_id.get(boite);
+            let Some(b) = n.and_then(|n| self.boites.get_mut(n)) else {
+                continue;
+            };
+            avance |= b.curseur != 0;
+            b.file.clear();
+            (b.curseur, b.a_acquitter) = (0, 0);
+            if let Some(a) = &mut b.attente
+                && matches!(a.suite, Suite::Recevoir { .. } | Suite::Recue(_))
+            {
+                a.suite = Suite::Rien;
+            }
+        }
+        if avance {
+            self.renouveler(cx, out);
         }
     }
 
@@ -831,6 +864,7 @@ impl Transport {
         let Some(r) = protocole::lire(m) else { return };
         let (boite, message) = match r {
             Recu::TrameInvalide => return self.couper(cx, out),
+            Recu::Base(id) => return out.push(Action::Base(id)),
             Recu::Resultat { id, donnees } => return self.repondre(id, Ok(donnees), out),
             Recu::Accuse { id, .. } if self.partie(&id).is_some() => {
                 return self.repondre(id, Ok(&[]), out);
@@ -1040,7 +1074,15 @@ impl Transport {
                 };
                 self.retirer(cx, n, id, Some(raison), Suite::Refus(id, raison), out);
             }
-            Message::AbonnementRefuse => self.etape(n, Etape::Refus, false, Suite::Rien, out),
+            Message::AbonnementRefuse => {
+                if conn == self.conn {
+                    self.abonnees.remove(&boite);
+                    if let Some(b) = self.boites.get_mut(&n) {
+                        b.abonnee = 0;
+                    }
+                }
+                self.etape(n, Etape::Refus, false, Suite::Rien, out)
+            }
             Message::Trop => self.etape(n, Etape::TropDeBoites, false, Suite::Rien, out),
             Message::Trou => self.etape(n, Etape::Trou, false, Suite::Rien, out),
             Message::AJour(rang) => {

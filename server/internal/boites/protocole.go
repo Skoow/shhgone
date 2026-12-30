@@ -56,7 +56,10 @@ import (
 //     {urls, username, credential, ttl_s} ; 0x09, 0x0C : rien ; 0x0A, 0x0B : EnrFichierDe) ;
 //   - 0x88 fermée : boite (conversation finie, définitif) : à la place de 0x85 pour un abonnement
 //     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
-//     enregistrement de cette boîte (une trame déjà en file peut encore suivre).
+//     enregistrement de cette boîte (une trame déjà en file peut encore suivre) ;
+//   - 0x89 base : identifiant de messagerie.db (16), premier message de chaque connexion, le même
+//     pour tous. Un autre qu'avant : la base a été perdue, le client recrée ses boîtes au lieu de
+//     croire ses conversations finies.
 const (
 	DemAbonner        = 0x01
 	DemDeposer        = 0x02
@@ -80,6 +83,7 @@ const (
 	EnrTrou             = 0x86
 	EnrResultat         = 0x87
 	EnrFermee           = 0x88
+	EnrBase             = 0x89
 
 	RefusBoite   = 1 // boîte inconnue ou jeton d'écriture faux
 	RefusPleine  = 2
@@ -296,5 +300,5 @@ func enrAJour(boite [16]byte, rang uint64) []byte {
 	return binary.BigEndian.AppendUint64(enrBoite(EnrAJour, boite), rang)
 }
 
-// enrBoite : début de 0x85 ; 0x84, 0x86 ou 0x88 en entier.
+// enrBoite : début de 0x85 ; 0x84, 0x86, 0x88 ou 0x89 en entier.
 func enrBoite(t byte, boite [16]byte) []byte { return append([]byte{t}, boite[:]...) }

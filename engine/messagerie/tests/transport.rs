@@ -11,7 +11,7 @@ mod banc;
 
 use banc::*;
 use serde_json::{Map, Value, json};
-use shhdrop_messagerie::protocole::{Id, IdBoite};
+use shhdrop_messagerie::protocole::{self, Id, IdBoite};
 use shhdrop_messagerie::{
     Contexte, ECHECS_RECU_MAX, EtatEnvoi, Evenement, Garde, Issue, Transport,
 };
@@ -1504,4 +1504,44 @@ fn attente_revenue_a_une_seconde_apres_une_connexion_stable() {
         };
         assert_eq!(va(&mut tr, t, e).1, Some(t + attendu), "{code:?}");
     }
+}
+
+/// Base neuve : une seule connexion refaite, boîtes relues depuis 0 ; l'étape d'une trame de l'ancienne
+/// base, finie ensuite, n'avance pas le curseur. Rien à relire : la connexion reste.
+#[test]
+fn relire_depuis_le_debut_une_seule_connexion() {
+    const BOITE2: IdBoite = [0xb2; 16];
+    let relire = |b: &mut Banc| {
+        let boites = vec![BOITE, BOITE2];
+        b.ev(Evenement::Relire { boites })
+    };
+    let mut b = Banc::avec(vec![]);
+    b.abonner(BOITE, LECTURE, 3);
+    b.abonner(BOITE2, LECTURE, 2);
+    b.ouvrir();
+    b.retenir_recevoir = true;
+    b.recoit(en_trame(&BOITE, 7, &t1()));
+    relire(&mut b);
+    b.repondre(Issue::Ok);
+    b.ouvrir();
+    assert_eq!(b.ws.len(), 2);
+    let abonnes = [(BOITE, LECTURE, 0), (BOITE2, LECTURE, 0)];
+    assert_eq!(b.ws[1].de(0x01), [protocole::abonner(&abonnes)]);
+    assert!(b.ws[1].de(0x03).is_empty());
+    relire(&mut b);
+    assert_eq!(b.ws.len(), 2);
+}
+
+/// Abonnement refusé, puis boîte recréée : réabonnée sur la même connexion.
+#[test]
+fn boite_recreee_reabonnee_sur_la_meme_connexion() {
+    let mut b = Banc::avec(vec![]);
+    b.abonner(BOITE, LECTURE, 0);
+    b.ouvrir();
+    b.recoit(en_boite(0x84, &BOITE));
+    b.abonner(BOITE, LECTURE, 0);
+    b.abonner(BOITE, LECTURE, 0);
+    assert_eq!((b.ws.len(), b.ws[0].de(0x01).len()), (1, 2));
+    b.recoit(a_jour(&BOITE, 0));
+    assert!(b.t.pret(&BOITE));
 }

@@ -137,6 +137,9 @@ pub struct Serveur {
     /// Boîtes des conversations, abonnés (app, boîte) et trames à remettre aux apps.
     pub boites: BTreeMap<[u8; 16], BoiteConv>,
     pub abonnes: Vec<(usize, [u8; 16])>,
+    /// Identifiant de la base des boîtes, et apps à qui il a été dit sur leur connexion.
+    pub base: [u8; 16],
+    pub annonces: BTreeSet<usize>,
     pub courrier: Vec<(usize, Vec<u8>)>,
     /// Prochains dépôts refusés : (statut, code).
     pub depots_refuses: Vec<(u16, &'static str)>,
@@ -205,6 +208,8 @@ impl Serveur {
             acquittes: Vec::new(),
             boites: BTreeMap::new(),
             abonnes: Vec::new(),
+            base: [0; 16],
+            annonces: BTreeSet::new(),
             courrier: Vec::new(),
             depots_refuses: Vec::new(),
             volatiles: 0,
@@ -597,6 +602,10 @@ impl Serveur {
 
     /// Le faux serveur des boîtes de conversation : un message de l'app `i`.
     pub fn boite_recu(&mut self, i: usize, m: &[u8]) {
+        if self.annonces.insert(i) {
+            let base = [&[0x89][..], &self.base].concat();
+            self.courrier.push((i, base));
+        }
         let id = m[1..17].to_vec();
         let refus = |code: u8| [&[0x83][..], &id, &[code]].concat();
         let res = |d: &[u8]| [&[0x87][..], &id, d].concat();

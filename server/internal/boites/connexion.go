@@ -149,6 +149,7 @@ func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 		_ = l.Fermer(CodeArret, "")
 		return nil
 	}
+	c.mettre(enrBoite(EnrBase, s.base)) // jamais refusé : la connexion est vide
 	var wg sync.WaitGroup
 	defer func() {
 		if r := recover(); r != nil {

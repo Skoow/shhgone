@@ -1,7 +1,7 @@
 //! Simulateur au hasard : des téléphones entiers face au faux serveur, fonctions croisées, pannes
 //! (réseau, réponse perdue, écriture ratée, app tuée), puis retour au calme et invariants.
 //! Les suites d'actions viennent de la graine ; les identifiants, de l'aléa du système.
-//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..6 REDUIRE=1` pour `hasard`,
+//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..7 REDUIRE=1` pour `hasard`,
 //! `TOUT=1` pour essayer toutes les pannes des croisements précis au lieu d'une sur dix-sept.
 mod serveur;
 use p256::ecdsa::signature::Signer;
@@ -816,6 +816,7 @@ trait Lacher {
 impl Lacher for Serveur {
     /// Connexion de `i` finie : plus rien ne lui est envoyé.
     fn lacher(&mut self, i: usize) {
+        self.annonces.remove(&i);
         self.abonnes.retain(|a| a.0 != i);
         self.courrier.retain(|c| c.0 != i);
     }
@@ -1994,6 +1995,17 @@ impl Monde {
                 "vieille date"
             }
             _ if mode == 1 => return,
+            93 if mode == 7 => {
+                self.srv.base[0] += 1;
+                self.srv.boites.clear();
+                for i in 0..self.tels.len() {
+                    if self.tels[i].reseau {
+                        self.couper(i);
+                        self.rebrancher(i);
+                    }
+                }
+                "le serveur perd sa base"
+            }
             93 if mode != 4 => {
                 self.bloquer(i, j);
                 "bloque"
@@ -2347,6 +2359,13 @@ fn une(mode: usize, graine: u64, gestes: &[u64]) -> Result<(), String> {
         // Le serveur a pu tout perdre ou abîmer : seul compte ce que fait l'appareil.
         let mut e = if mode == 6 {
             m.sans_reponse()
+        } else if mode == 7 {
+            // Messages perdus avec la base : les conversations, elles, sont toutes là.
+            let finies = m.paires().into_iter().filter(|(i, j)| !m.lies(*i, *j));
+            let mut e: Vec<_> = finies.map(|p| format!("{p:?} : finie")).collect();
+            e.extend(m.sans_reponse());
+            e.extend(m.parler_encore());
+            e
         } else {
             [m.verifier(), m.parler_encore()].concat()
         };
@@ -2427,7 +2446,7 @@ fn graines(defaut: &str) -> std::ops::Range<u64> {
 #[test]
 fn hasard() {
     let env = |n: &str| std::env::var(n).ok();
-    let modes: Vec<usize> = env("MODE").map_or((0..=6).collect(), |m| vec![m.parse().unwrap()]);
+    let modes: Vec<usize> = env("MODE").map_or((0..=7).collect(), |m| vec![m.parse().unwrap()]);
     let mut rates = 0;
     for mode in modes {
         for g in graines("0..1") {

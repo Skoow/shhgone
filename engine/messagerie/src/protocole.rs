@@ -35,6 +35,7 @@ const A_JOUR: u8 = 0x85;
 const TROU: u8 = 0x86;
 const RESULTAT: u8 = 0x87;
 const FERMEE: u8 = 0x88;
+const BASE: u8 = 0x89;
 
 /// Codes de refus de `0x83`, table commune du serveur.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -165,6 +166,8 @@ pub enum Recu<'a> {
     Trou(IdBoite),
     /// `0x88` : conversation finie, à la place de `0x85` ou à tout moment ; définitif.
     Fermee(IdBoite),
+    /// `0x89` : identifiant de la base des boîtes, premier message de chaque connexion.
+    Base([u8; 16]),
     Resultat {
         id: Id,
         donnees: &'a [u8],
@@ -205,6 +208,7 @@ pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
         (A_JOUR, 25) => Recu::AJour(seize(m), u64_a(m, 17)),
         (TROU, 17) => Recu::Trou(seize(m)),
         (FERMEE, 17) => Recu::Fermee(seize(m)),
+        (BASE, 17) => Recu::Base(seize(m)),
         (RESULTAT, 17..) => Recu::Resultat {
             id: seize(m),
             donnees: &m[17..],

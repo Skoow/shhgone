@@ -257,7 +257,7 @@ func (b *bancStats) demande(c *websocket.Conn, voulu byte, m ...[]byte) []byte {
 		if err != nil {
 			b.t.Fatal(err)
 		}
-		if r[0] == boites.EnrTrame {
+		if r[0] == boites.EnrTrame || r[0] == boites.EnrBase {
 			continue
 		}
 		if r[0] != voulu {

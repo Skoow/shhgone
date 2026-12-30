@@ -321,6 +321,12 @@ lot de corrections du 16 décembre.
   HTTP/2 ou HTTP/3 de la session (§11). 500 connexions anonymes par /64, 1 500 voulues par /48 (1 250 par la part
   équitable), 10 000 en tout, à part des places des salons ; `Origin` absente acceptée (apps), présente et
   différente refusée. Remplace « un WebSocket par salon et par siège » (EDL §2.4). Limite honnête §11.
+  **Base perdue** (30 décembre 2026) : `messagerie.db` n'est jamais sauvegardée. Elle porte un identifiant de 16 octets
+  tiré à sa création, dit à chaque connexion avant tout le reste (`0x89`), le même pour tous et jamais renvoyé par
+  l'app : il ne permet de suivre personne. Quand il a changé, « boîte inconnue » ne veut plus dire « conversation
+  finie » : l'app garde tout, recrée la boîte avec les mêmes jetons, redépose son point de reprise et ses messages des
+  deux dernières époques. Un serveur qui ment sur l'identifiant ne fait que faire relire, redéposer et dépenser des
+  jetons. Limites : `engine/messagerie/README.md`, « Base du serveur perdue ».
   Reconnexion (20 décembre, revue Privixa) : délai tiré entre la moitié et le tout de 1 s doublée jusqu'à 60 s
   (après un redémarrage du serveur, les appareils ne reviennent pas tous ensemble) ; réseau revenu (`online`) ou
   page revenue au premier plan après 30 s : connexion ouverte aussitôt, ou renouvelée (une mise en veille ou un

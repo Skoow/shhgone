@@ -1,5 +1,5 @@
 {
-  "about": "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes (codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de 0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. Octets d'exemple : SHA-256(UTF-8(« shhgone/vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
+  "about": "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes (codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de 0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion. Octets d'exemple : SHA-256(UTF-8(« shhgone/vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
   "client": [
     {
       "champs": {
@@ -267,6 +267,14 @@
       "label": "résultat de fermer",
       "octets": "87e1515970170258bf6b0d709f7eb1e6e3",
       "type": 135
+    },
+    {
+      "champs": {
+        "base": "c1f57d40fcc5e8aaa144289e099f024a"
+      },
+      "label": "base",
+      "octets": "89c1f57d40fcc5e8aaa144289e099f024a",
+      "type": 137
     }
   ]
 }

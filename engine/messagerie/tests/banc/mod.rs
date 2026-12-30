@@ -153,6 +153,9 @@ pub fn json_evenement(e: &Evenement) -> Value {
             "type": "creer", "id": h(id), "ecriture": h(ecriture),
             "lecteurs": lecteurs.iter().map(|l| h(l)).collect::<Vec<_>>(), "jeton": h(jeton),
         }),
+        Evenement::Relire { boites } => {
+            json!({ "type": "relire", "boites": boites.iter().map(|b| h(b)).collect::<Vec<_>>() })
+        }
         Evenement::PoserPoint {
             id,
             ecriture,
@@ -383,6 +386,7 @@ pub fn json_action(a: &Action) -> Value {
             json!({ "type": "envoi_rejete", "boite": h(boite), "id": h(id), "erreur": erreur(*e) })
         }
         Action::VolatilPerdu { boite } => json!({ "type": "volatil_perdu", "boite": h(boite) }),
+        Action::Base(base) => json!({ "type": "base", "base": h(base) }),
     }
 }
 
@@ -594,7 +598,7 @@ impl Banc {
                 }
                 Action::Signaler(s) => self.signaux.push(json_signal(&s)),
                 a @ Action::Reponse { .. } => self.reponses.push(json_action(&a)),
-                Action::EnvoiRejete { .. } | Action::VolatilPerdu { .. } => {}
+                Action::EnvoiRejete { .. } | Action::VolatilPerdu { .. } | Action::Base(_) => {}
             }
         }
         for (etape, issue) in faits {
@@ -721,6 +725,7 @@ pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
         retour_depuis: None,
         point_du: false,
         pas_deposee: false,
+        base: None,
     }
 }
 

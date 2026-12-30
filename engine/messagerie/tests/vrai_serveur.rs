@@ -740,6 +740,21 @@ fn moteur_et_serveur() {
     m.echanger(a, b, "texte-repere-apres-suppression");
     m.etape("identité supprimée");
 
+    // Base des boîtes perdue : tout reste, les boîtes sont recréées, ce qui vient d'être écrit arrive.
+    let garde = m.lus(b, a, false).len();
+    m.srv.tuer();
+    m.ecrire(a, b, "texte-repere-base-perdue", SEPT_JOURS);
+    for x in ["", "-wal", "-shm"] {
+        let f = m.srv.donnees.join(format!("messagerie.db{x}"));
+        let _ = std::fs::remove_file(f);
+    }
+    m.srv.relancer();
+    m.attendre("écrit pendant la perte, reçu une fois", |m| {
+        m.lus(b, a, false).len() == garde + 1
+    });
+    m.echanger(a, b, "texte-repere-base-neuve");
+    m.etape("base des boîtes perdue");
+
     // Minuteur d'une heure, dit lu par les deux ; le reste ne bouge pas.
     let id = m.ecrire(a, b, "texte-repere-minuteur", UNE_HEURE);
     m.attendre("reçu", |m| m.ligne(b, a, id).is_some());
@@ -894,6 +909,7 @@ fn base_des_boites(srv: &Serveur) {
     assert_eq!(
         serde_json::Value::from(colonnes),
         serde_json::json!([
+            "base.id",
             "boites.boite",
             "boites.v",
             "boites.cree",

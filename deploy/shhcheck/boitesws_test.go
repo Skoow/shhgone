@@ -241,6 +241,10 @@ func TestBoitesWSDerriereCaddy(t *testing.T) {
 	}
 	defer w.c.Close()
 	pings := 0
+	// Premier message : identifiant de la base des boîtes (0x89).
+	if m, err := w.message(time.Now().Add(10*time.Second), &pings); err != nil || len(m) != 17 || m[0] != 0x89 {
+		t.Fatalf("premier message : %x, %v", m, err)
+	}
 	// Garde : rien d'autre que les pings du serveur pendant `garde`.
 	debut := time.Now()
 	m, err := w.message(debut.Add(garde), &pings)

@@ -589,7 +589,8 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   connecté au moment de la fermeture peut encore lui arriver ; l'app l'ignore. Si le téléphone bloqué ne revient
   qu'après la purge de la boîte (430 jours sans dépôt ni abonnement ; 30 jours pour une boîte jamais utilisée), il
   reçoit « boîte inconnue » et non « fermée » : l'app doit alors traiter une boîte disparue comme une conversation
-  finie. Le serveur sait qu'une conversation est finie, pas qu'il y a eu blocage ; mais tant que « fermer » ne sert
+  finie, sauf si le serveur a perdu sa base (conception du 14 décembre §7, « Base perdue ») : elle la recrée. Un blocage
+  que l'autre n'avait pas encore appris est alors perdu, et la conversation reste chez lui, muette. Le serveur sait qu'une conversation est finie, pas qu'il y a eu blocage ; mais tant que « fermer » ne sert
   qu'au blocage, « fermée » veut dire en pratique « un des deux a bloqué l'autre » : à garder en tête avant de
   l'utiliser, ou non, pour d'autres fins de conversation (suppression de compte, groupe dissous).
 - **Blocage tenu pour fait** seulement quand la boîte est fermée ou n'existe plus ; bloquer une demande ferme aussi sa

@@ -84,6 +84,7 @@ type Trame struct {
 // (annuaire.Service.DepenserJeton) ; now : horloge (injectée par les tests).
 type Service struct {
 	db       *sql.DB
+	base     [16]byte       // identifiant de la base (EnrBase)
 	lots     *store.Lots    // toutes les écritures
 	lecture  *store.Lecture // toutes les lectures hors d'une écriture
 	depenser func(jeton []byte) error
@@ -117,11 +118,13 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 	s := &Service{db: db, lots: store.NewLots(db), lecture: lecture, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
 		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
-	if err := db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + (SELECT count(*) FROM morceaux_point) * ?`,
-		TaillePoint).Scan(&o); err != nil {
+	var base []byte
+	if err := db.QueryRow(`SELECT (SELECT id FROM base), (SELECT coalesce(sum(length(trame)), 0) FROM trames) + (SELECT count(*) FROM morceaux_point) * ?`,
+		TaillePoint).Scan(&base, &o); err != nil {
 		lecture.Close()
 		return nil, err
 	}
+	copy(s.base[:], base)
 	s.octets.Store(o)
 	return s, nil
 }

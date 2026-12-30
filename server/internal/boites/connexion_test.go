@@ -23,7 +23,8 @@ type faux struct {
 	ferme  chan struct{}
 	once   sync.Once
 	code   int
-	muet   bool // aucun pong
+	muet   bool   // aucun pong
+	base   []byte // 0x89, mis de côté
 }
 
 var errFerme = errors.New("fermé")
@@ -40,6 +41,10 @@ func (f *faux) Lire(ctx context.Context) ([]byte, error) {
 }
 
 func (f *faux) Ecrire(ctx context.Context, b []byte) error {
+	if b[0] == EnrBase {
+		f.base = slices.Clone(b)
+		return nil
+	}
 	select {
 	case f.sortie <- slices.Clone(b):
 		return nil
@@ -1458,5 +1463,32 @@ func TestTranchesDistinctes(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("dépôt bloqué par une autre conversation")
+	}
+}
+
+// Identifiant de la base : premier message de chaque connexion, le même tant que la base vit, gardé
+// d'un démarrage à l'autre, neuf avec une base neuve.
+func TestIdentifiantDeLaBase(t *testing.T) {
+	base := func(b *banc) []byte {
+		c := b.ouvrir(t, 1, toujours)
+		c.envoyer(t, msgAbonner(Abonnement{Boite: [16]byte{1}}))
+		if m := c.lire(t); m[0] != EnrAbonnementRefuse {
+			t.Fatalf("reçu %x", m)
+		}
+		if len(c.base) != 17 || bytes.Equal(c.base[1:], make([]byte, 16)) {
+			t.Fatalf("identifiant %x", c.base)
+		}
+		return c.base
+	}
+	b := nouveauBanc(t)
+	un := base(b)
+	if !bytes.Equal(un, base(b)) {
+		t.Fatal("identifiant changé d'une connexion à l'autre")
+	}
+	if s := b.service(t, 1); !bytes.Equal(un[1:], s.base[:]) {
+		t.Fatal("identifiant changé au redémarrage")
+	}
+	if bytes.Equal(un, base(nouveauBanc(t))) {
+		t.Fatal("même identifiant pour deux bases")
 	}
 }

@@ -33,8 +33,6 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 - **Moteur, avant la mise en ligne : suppression du compte (D42-236)** : l'app envoie « Tout effacer » dans toutes ses conversations avant de s'effacer, aussi quand elle apprend du
   serveur que le compte est supprimé (401). Le site le dit déjà.
 - **Carte (D42-243)** : vérifier que les cartes servies par notre serveur contiennent les noms de rues et les numéros, et ce que ça pèse ; écrire la recherche d'adresse sur le téléphone.
-- **Élevé : `messagerie.db` perdue (disque mort)**, chaque app croit ses conversations terminées et les efface toutes (`conversations.rs`, `PointInconnu`). Voulu : le serveur donne
-  l'identifiant de sa base ; base neuve, l'app garde tout et recrée la boîte seule.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).
 - Faible : geste sans état d'avant (suppression, nettoyage, épingle) pris par la boîte d'envoi puis refusé au dépôt : pas dit.

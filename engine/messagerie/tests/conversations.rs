@@ -15,14 +15,16 @@ use shhdrop_messagerie::{Blocage, Conv, Ik, Issue, Relais, Secret};
 use shhdrop_salon::{
     CleIdentite, Coffre as Scelle, Contenu, Conversation, EnTete4, Enveloppe, EnveloppeConv, Genre,
     IdentiteCompte, Message, MessageConv, Minuteur, Regle, TAILLE_TRAME, boite_de, cles_boite,
-    creer_conversation, encoder, encoder_conv, key_package_compte, rejoindre_conversation, taille4,
+    creer_conversation, decoder, encoder, encoder_conv, key_package_compte, rejoindre_conversation,
+    taille4,
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
 
 const JOUR: u32 = 20_436;
 const T0: u64 = 1_800_000_000_000;
-const HEURE: u64 = 3_600_000;
+const MINUTE: u64 = 60_000;
+const HEURE: u64 = 60 * MINUTE;
 const RETOUR_MAX: u64 = 7 * 24 * HEURE;
 const COMPTE: &str = "empreinte-du-compte";
 const A: usize = 0;
@@ -64,6 +66,8 @@ enum Retenue {
 
 #[derive(Default)]
 struct Serveur {
+    /// Identifiant de la base des boîtes.
+    base: [u8; 16],
     boites: BTreeMap<IdBoite, Boite>,
     /// (appareil, boîte, dernier rang remis).
     abonnes: Vec<(usize, IdBoite, u64)>,
@@ -226,6 +230,8 @@ struct Monde {
     apps: Vec<App>,
     file: VecDeque<(usize, Evenement)>,
     demande: u64,
+    /// La réserve de jetons est vide.
+    sans_jeton: bool,
 }
 
 fn identite(n: u8) -> IdentiteCompte {
@@ -266,6 +272,7 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         retour_depuis: None,
         point_du: false,
         pas_deposee: false,
+        base: None,
     }
 }
 
@@ -321,6 +328,7 @@ impl Monde {
             apps: vec![app(&a, 2), app(&b, 1)],
             file: VecDeque::new(),
             demande: 0,
+            sans_jeton: false,
         };
         (m, ca, cb)
     }
@@ -540,6 +548,7 @@ impl Monde {
                     if self.apps[i].en_ligne {
                         self.apps[i].connexion = Some(connexion);
                         self.file.push_back((i, Evenement::Ouverte { connexion }));
+                        self.envoyer_a(i, [&[0x89][..], &self.serveur.base].concat());
                     }
                 }
                 Action::Fermer { .. } => self.fermer_lien(i),
@@ -657,7 +666,7 @@ impl Monde {
                 }
                 Action::Jeton { demande } => {
                     self.apps[i].jetons += 1;
-                    let jeton = Some(vec![self.apps[i].jetons as u8]);
+                    let jeton = (!self.sans_jeton).then(|| vec![self.apps[i].jetons as u8]);
                     self.file
                         .push_back((i, Evenement::Jeton { demande, jeton }));
                 }
@@ -3725,4 +3734,226 @@ fn mille_signaux_jetes_la_suite_reste_lisible() {
         m.envoi(A, "après", 5);
         assert_eq!(m.fois(B, "après"), lus, "{n} signaux");
     }
+}
+
+// ------------------------------------------------------------ base des boîtes perdue (disque mort)
+
+impl Monde {
+    /// Le serveur repart d'une base neuve ; toutes les connexions tombent.
+    fn perdre_la_base(&mut self) {
+        self.serveur.base[0] += 1;
+        self.serveur.boites.clear();
+        for i in 0..self.apps.len() {
+            self.couper(i, 1006);
+        }
+        self.vider();
+    }
+
+    /// Message (enveloppe d'`id`) de `i` ; reçu par `j` autant de fois qu'annoncé.
+    fn message(&mut self, i: usize, id: u8, texte: &str) {
+        let e = Enveloppe {
+            id: [id; 16],
+            heure_ms: T0,
+            regle: Regle::Desactive,
+            message: Message::Texte { x: texte.into() },
+        };
+        self.demander(i, &encoder(&e).unwrap(), 5);
+    }
+
+    /// Identifiants des messages reçus par `i`, dans l'ordre.
+    fn ids(&self, i: usize) -> Vec<u8> {
+        let l = self.apps[i].recus.iter();
+        l.map(|(d, _)| decoder(d).unwrap().id[0]).collect()
+    }
+
+    /// Conversation gardée des deux côtés, contact et `S_conv` au coffre, rien de dit fini.
+    fn intacte(&self, boite: &IdBoite) {
+        for i in [A, B] {
+            assert!(self.apps[i].p4.terminees.is_empty(), "terminée chez {i}");
+            assert_eq!(self.disque(i, boite)["perdue"], false);
+            assert!(!self.apps[i].coffre.is_empty());
+        }
+    }
+}
+
+/// Les deux apps connectées : la boîte est recréée une seule fois, rien n'est perdu ni redit, et la
+/// conversation continue dans les deux sens, mises à jour comprises.
+#[test]
+fn base_perdue_la_boite_est_recreee_et_la_conversation_continue() {
+    let (mut m, boite) = Monde::nouveau();
+    m.message(A, 1, "avant");
+    m.message(B, 2, "avant");
+    let creees = m.serveur.creees;
+    m.perdre_la_base();
+    m.avancer(2 * MINUTE);
+    m.intacte(&boite);
+    assert_eq!(m.serveur.creees, creees + 1);
+    m.message(A, 3, "après");
+    m.message(B, 4, "après");
+    assert_eq!((m.ids(B), m.ids(A)), (vec![1, 3], vec![2, 4]));
+    let ep = m.epoque(A, &boite);
+    m.avancer(2 * HEURE);
+    assert!(m.epoque(A, &boite) > ep && m.epoque(A, &boite) == m.epoque(B, &boite));
+    assert_eq!(m.point(&boite), Some(m.epoque(A, &boite)));
+    // Même base ensuite : rien n'est refait.
+    let (creees, connexions) = (m.serveur.creees, m.apps[A].connexions);
+    m.couper(A, 1006);
+    m.avancer(2 * MINUTE);
+    assert_eq!(
+        (m.serveur.creees, m.apps[A].connexions),
+        (creees, connexions + 1)
+    );
+    m.message(B, 5, "encore");
+    assert_eq!(m.ids(A), [2, 4, 5]);
+}
+
+/// B éteint : ce qui l'attendait au serveur est redéposé par A ; l'app de A rouverte au milieu
+/// reprend.
+#[test]
+fn base_perdue_les_messages_en_attente_sont_redeposes() {
+    let (mut m, boite) = Monde::nouveau();
+    m.message(A, 1, "lu");
+    m.hors_ligne(B);
+    m.message(A, 2, "en attente");
+    m.sans_jeton = true;
+    m.perdre_la_base();
+    m.avancer(2 * MINUTE);
+    assert!(m.serveur.boites.is_empty());
+    m.message(A, 3, "écrit sans boîte");
+    m.tuer(A);
+    m.sans_jeton = false;
+    m.ouvrir(A);
+    m.avancer(MINUTE);
+    m.en_ligne(B);
+    m.intacte(&boite);
+    assert_eq!(m.ids(B), [1, 2, 3]);
+    m.message(B, 4, "bien reçu");
+    assert_eq!(m.ids(A), [4]);
+}
+
+/// A et B recréent la boîte en même temps : elle n'est créée qu'une fois.
+#[test]
+fn base_perdue_les_deux_recreent_en_meme_temps() {
+    let (mut m, boite) = Monde::nouveau();
+    m.retenir(CREER, Retenue::Attente);
+    let creees = m.serveur.creees;
+    m.perdre_la_base();
+    m.avancer(MINUTE);
+    assert_eq!(m.serveur.en_attente.len(), 2);
+    m.lacher(CREER);
+    m.avancer(MINUTE);
+    assert_eq!(m.serveur.creees, creees + 1);
+    m.message(A, 1, "a");
+    m.message(B, 2, "b");
+    assert_eq!((m.ids(B), m.ids(A)), (vec![1], vec![2]));
+    m.intacte(&boite);
+}
+
+/// Réserve de jetons vide des heures, coupures : rien n'est effacé, la boîte est recréée ensuite.
+#[test]
+fn base_perdue_sans_jeton_attend_sans_rien_effacer() {
+    let (mut m, boite) = Monde::nouveau();
+    m.sans_jeton = true;
+    m.perdre_la_base();
+    for _ in 0..5 {
+        m.avancer(HEURE);
+        m.couper(A, 1006);
+    }
+    // L'attente double : pas un jeton demandé sans fin.
+    assert!(m.apps[B].jetons < 20, "{}", m.apps[B].jetons);
+    m.intacte(&boite);
+    m.sans_jeton = false;
+    m.avancer(2 * HEURE);
+    m.message(A, 1, "a");
+    assert_eq!(m.ids(B), [1]);
+}
+
+/// B absent pendant que A renouvelait ses clés, puis la base perdue : B revient par le point que A
+/// repose, et rien de ce que B avait écrit n'est perdu.
+#[test]
+fn base_perdue_celui_qui_avait_du_retard_revient_par_le_point() {
+    let (mut m, boite) = Monde::nouveau();
+    m.hors_ligne(B);
+    for n in 0..4 {
+        m.message(A, n, "a");
+        m.avancer(HEURE);
+    }
+    m.message(B, 10, "écrit hors ligne");
+    m.hors_ligne(A);
+    m.perdre_la_base();
+    // B revient le premier : A ne peut plus lire ce qu'il dépose.
+    m.en_ligne(B);
+    m.en_ligne(A);
+    m.avancer(2 * HEURE);
+    m.intacte(&boite);
+    assert_eq!(m.epoque(A, &boite), m.epoque(B, &boite));
+    assert_eq!(m.ids(A), [10]);
+    // Les messages des deux dernières époques sont redéposés, les plus vieux sont perdus.
+    assert_eq!(m.ids(B).last(), Some(&3));
+    m.message(A, 20, "a");
+    m.message(B, 21, "b");
+    assert_eq!((m.ids(B).last(), m.ids(A)), (Some(&20), vec![10, 21]));
+}
+
+/// Demande pas encore acceptée : sa boîte est recréée, elle n'est pas abandonnée.
+#[test]
+fn base_perdue_la_demande_en_cours_reste_acceptable() {
+    let (mut m, boite, cb) = Monde::demande(false, "bob");
+    m.perdre_la_base();
+    m.avancer(MINUTE);
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+    m.accepter(cb);
+    assert_eq!(m.apps[A].contacts, [(ik(2), "bob".to_owned(), false)]);
+    m.message(A, 1, "a");
+    m.message(B, 2, "b");
+    assert_eq!((m.ids(B), m.ids(A)), (vec![1], vec![2]));
+    m.intacte(&boite);
+}
+
+/// Conversation déjà perdue, son fil encore lisible : la boîte inconnue d'une base neuve ne la
+/// termine pas.
+#[test]
+fn base_perdue_un_fil_perdu_reste_lisible() {
+    let (mut m, boite, _) = Monde::sans_point();
+    m.ouvrir(B);
+    m.avancer(8 * 24 * HEURE);
+    assert_eq!(m.disque(B, &boite)["perdue"], true);
+    m.perdre_la_base();
+    m.tuer(B);
+    m.ouvrir(B);
+    m.avancer(MINUTE);
+    assert!(m.apps[B].p4.terminees.is_empty() && m.apps[B].disque.contains_key(&boite));
+}
+
+/// Un serveur qui change d'identifiant à chaque connexion, boîtes gardées : rien d'effacé, de redit
+/// ni de recréé.
+#[test]
+fn base_annoncee_neuve_a_tort_rien_ne_change() {
+    let (mut m, boite) = Monde::nouveau();
+    let creees = m.serveur.creees;
+    for n in 0..5 {
+        m.message(A, n, "a");
+        m.message(B, 10 + n, "b");
+        m.serveur.base[0] += 1;
+        m.couper(A, 1006);
+        m.couper(B, 1006);
+        m.avancer(2 * MINUTE);
+    }
+    m.intacte(&boite);
+    assert_eq!(
+        (m.ids(B), m.ids(A)),
+        (vec![0, 1, 2, 3, 4], vec![10, 11, 12, 13, 14])
+    );
+    assert_eq!(m.serveur.creees, creees);
+}
+
+/// Même base, boîte disparue (purgée) : la conversation est finie, comme avant.
+#[test]
+fn boite_disparue_de_la_meme_base_conversation_terminee() {
+    let (mut m, boite) = Monde::nouveau();
+    m.serveur.boites.remove(&boite);
+    m.couper(A, 1006);
+    m.avancer(MINUTE);
+    assert_eq!(m.apps[A].p4.terminees, [ik(2)]);
+    assert!(!m.apps[A].disque.contains_key(&boite));
 }

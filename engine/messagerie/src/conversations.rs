@@ -622,6 +622,14 @@ struct Retour {
     phase: Phase,
 }
 
+/// Boîte à recréer dans une base neuve du serveur.
+enum Recreation {
+    /// Numéro de [`Action::Jeton`].
+    Jeton(u64),
+    Boite(Id),
+    Sommeil(u64),
+}
+
 enum Pose {
     Demande(Id),
     Sommeil(u64),
@@ -685,6 +693,10 @@ pub struct Conversations {
     retours: BTreeMap<IdBoite, Retour>,
     /// Points de reprise à poser : attente avant le prochain essai, et où il en est.
     points: BTreeMap<IdBoite, (u64, Pose)>,
+    /// Base du serveur, dite à la connexion.
+    base: Option<[u8; 16]>,
+    /// Boîtes à recréer : attente avant le prochain essai, et où il en est.
+    recreations: BTreeMap<IdBoite, (u64, Recreation)>,
     statut: Statut,
     echecs: u32,
     numero: u64,
@@ -823,6 +835,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         retour_depuis: None,
         point_du: false,
         pas_deposee: false,
+        base: None,
     }
 }
 
@@ -871,6 +884,15 @@ fn nom_signe(cx: &Cx, donnees: &[u8], cle: &[u8; 32], ik: &Ik) -> Option<String>
 fn est_du_telephone(donnees: &[u8]) -> bool {
     use MessageConv::{Protege, Telephone};
     matches!(decoder_conv(donnees), Ok(Some(e)) if matches!(e.message, Protege { .. } | Telephone { .. }))
+}
+
+/// Nos messages remis des dernières époques et ceux en attente, dans l'ordre où ils ont été écrits.
+fn a_redire(g: &Conv) -> Vec<Envoi> {
+    let remis = |e: &&Envoi| !g.envois.iter().any(|v| v.id == e.id);
+    let l = g.recents.iter().filter(remis).chain(&g.envois);
+    let mut l: Vec<Envoi> = l.filter(|e| e.clair.is_some()).cloned().collect();
+    l.sort_by_key(|e| e.depuis);
+    l
 }
 
 fn est_fin(donnees: &[u8]) -> bool {
@@ -938,6 +960,8 @@ impl Conversations {
             relais: BTreeMap::new(),
             retours: BTreeMap::new(),
             points: BTreeMap::new(),
+            base: None,
+            recreations: BTreeMap::new(),
             statut: Statut::Ouverte,
             echecs: 0,
             numero: 0,
@@ -1346,6 +1370,10 @@ impl Conversations {
             Pose::Sommeil(a) => Some(a),
             Pose::Demande(_) => None,
         });
+        let recreations = self.recreations.values().filter_map(|x| match x.1 {
+            Recreation::Sommeil(a) => Some(a),
+            _ => None,
+        });
         let refermer = self.refermer.values().map(|x| x.0);
         let creations = self.creations.values().filter_map(|c| match c.etat {
             Etat::Sommeil(a, _) => Some(a),
@@ -1362,6 +1390,7 @@ impl Conversations {
         .chain(points)
         .chain(creations)
         .chain(refermer)
+        .chain(recreations)
         .min();
         if a != self.reveil {
             self.reveil = a;
@@ -1416,6 +1445,11 @@ impl Conversations {
         for (boite, attente) in l.map(|(b, p)| (*b, p.0)).collect::<Vec<_>>() {
             self.poser_point(cx, boite, (attente * 2).min(ATTENTE_MAX), out);
         }
+        let du = |x: &(u64, Recreation)| matches!(x.1, Recreation::Sommeil(a) if a <= cx.t);
+        let l = self.recreations.iter().filter(|(_, x)| du(x));
+        for (boite, attente) in l.map(|(b, x)| (*b, x.0)).collect::<Vec<_>>() {
+            self.recreer(boite, (attente * 2).min(ATTENTE_RETOUR), out);
+        }
     }
 
     fn transport(&mut self, cx: &Cx, e: transport::Evenement, out: &mut Vec<Action>) {
@@ -1438,6 +1472,7 @@ impl Conversations {
                     self.etape(cx, etape, boite, quoi, out)
                 }
                 transport::Action::Signaler(s) => self.signaler(cx, s, out),
+                transport::Action::Base(id) => self.base_lue(cx, id, out),
                 transport::Action::Reponse { id, resultat } => self.reponse(cx, id, resultat, out),
                 // Un envoi rejeté reste gardé, déposé au prochain abonnement de sa boîte.
                 transport::Action::EnvoiRejete { .. } | transport::Action::VolatilPerdu { .. } => {}
@@ -1455,11 +1490,18 @@ impl Conversations {
             Etape::Recevoir { rang, trame } => Sorte::Recevoir { rang, trame },
             Etape::AJour => {
                 self.refusees.remove(&boite);
+                self.recreations.remove(&boite);
                 self.rattrapees.insert(boite);
                 Sorte::AJour
             }
             Etape::Relire => Sorte::Relire,
             Etape::Trou => Sorte::Trou,
+            Etape::Refus if self.deplacee(&boite) => {
+                if !self.recreations.contains_key(&boite) {
+                    self.recreer(boite, ATTENTE_MIN, out);
+                }
+                return self.fait(cx, etape, Issue::Ok, out);
+            }
             Etape::Refus => {
                 self.refusees.insert(boite);
                 self.verifier(cx, boite, out);
@@ -1522,6 +1564,7 @@ impl Conversations {
         // Avant le transport : une lecture de point coupée par l'arrêt n'est pas comptée.
         self.retours.clear();
         self.points.clear();
+        self.recreations.clear();
         for demande in std::mem::take(&mut self.creations).into_keys() {
             out.push(Action::Reponse {
                 demande,
@@ -2272,11 +2315,20 @@ impl Conversations {
         Lance::Effacer(Box::new(g), Some(coffre), false)
     }
 
-    /// Rattrapage fini : envois en attente remis à l'époque courante ; point dû posé.
+    /// Rattrapage fini : envois en attente remis à l'époque courante ; point dû posé. Base neuve : ce
+    /// que l'autre n'a peut-être jamais eu est redéposé (il écarte ce qu'il a déjà lu), et le point aussi.
     fn a_jour(&mut self, cx: &Cx, boite: IdBoite, g: Conv) -> Result<Lance, Erreur> {
         let mut x = g.clone();
-        let point = g.point_du && !self.points.contains_key(&boite);
-        if !self.rajeunir(cx, boite, &mut x, None)? && !point {
+        x.base = self.base.or(g.base);
+        if self.deplacee(&boite) {
+            x.point_du = true;
+            let (refaits, devenus) = self.rechiffrer(cx, boite, &a_redire(&g), false)?;
+            x.envois.retain(|e| e.clair.is_none());
+            x.envois.extend(refaits);
+            noter(&mut x, devenus);
+        }
+        let point = x.point_du && !self.points.contains_key(&boite);
+        if !self.rajeunir(cx, boite, &mut x, None)? && !point && x.base == g.base {
             return Ok(Lance::Rien);
         }
         let x = self.garder(boite, &g, x)?;
@@ -2693,10 +2745,15 @@ impl Conversations {
             // La boîte n'existe plus (purgée) : conversation terminée, sans mention. Elle existe
             // encore : nos lecteurs ont été remplacés (autre appareil du compte), rien n'est
             // effacé.
-            if matches!(resultat, Ok(Resultat::PointInconnu)) {
+            if matches!(resultat, Ok(Resultat::PointInconnu)) && !self.deplacee(&boite) {
                 self.terminer(cx, boite, Par::Purge, out);
             }
             return;
+        }
+        let boite_de = |x: &(u64, Recreation)| matches!(x.1, Recreation::Boite(i) if i == id);
+        let recreee = self.recreations.iter().find(|(_, x)| boite_de(x));
+        if let Some((boite, attente)) = recreee.map(|(b, x)| (*b, x.0)) {
+            return self.recreee(cx, boite, attente, resultat, out);
         }
         if let Some(demande) = self.relais.remove(&id) {
             let resultat = match resultat {
@@ -2792,11 +2849,14 @@ impl Conversations {
     /// Réponse du serveur à la lecture du point ou au remplacement des lecteurs. Sans vraie
     /// réponse (erreur passagère), on ne sait rien de la boîte : l'essai n'est pas compté.
     fn avancer_retour(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
+        let ailleurs = self.deplacee(&boite);
         let Some(r) = self.retours.get_mut(&boite) else {
             return;
         };
         let mut compte = true;
         match std::mem::replace(&mut r.phase, Phase::Rangement) {
+            // Base neuve : l'autre n'a pas encore recréé la boîte.
+            Phase::Lu(Ok(Resultat::PointInconnu)) if ailleurs => {}
             Phase::Lu(Ok(Resultat::PointInconnu)) => r.inconnues += 1,
             Phase::Lu(Ok(Resultat::Point { epoque, point })) => {
                 r.inconnues = 0;
@@ -2903,12 +2963,10 @@ impl Conversations {
     ) -> Result<(Conv, VecDeque<Pas>), Erreur> {
         let g = self.garde.convs.get(&boite).cloned();
         let g = g.unwrap_or_else(|| minimale(cx, r.ik, boite, r.ecriture));
-        let attente: Vec<Envoi> = g
-            .envois
-            .iter()
-            .chain(g.retenus.iter().flatten())
-            .cloned()
-            .collect();
+        // L'autre avait changé d'époque sans nous : nos derniers messages remis lui étaient illisibles.
+        let remis = |e: &&Envoi| r.curseur.is_some() && !g.envois.iter().any(|v| v.id == e.id);
+        let l = g.recents.iter().filter(remis).chain(&g.envois);
+        let attente: Vec<Envoi> = l.chain(g.retenus.iter().flatten()).cloned().collect();
         let (mut refaits, devenus) = self.rechiffrer(cx, boite, &attente, true)?;
         if g.profil {
             if let Some(signee) = g.entree.clone() {
@@ -3098,6 +3156,11 @@ impl Conversations {
     }
 
     fn jeton(&mut self, cx: &Cx, d: u64, jeton: Option<Vec<u8>>, out: &mut Vec<Action>) {
+        let attendu = |x: &(u64, Recreation)| matches!(x.1, Recreation::Jeton(n) if n == d);
+        let boite = self.recreations.iter().find(|(_, x)| attendu(x));
+        if let Some(boite) = boite.map(|(b, _)| *b) {
+            return self.recreer_avec(cx, boite, jeton, out);
+        }
         let Some(c) = self
             .creations
             .get_mut(&d)
@@ -3229,6 +3292,98 @@ impl Conversations {
                 });
             }
         }
+    }
+
+    // ------------------------------------------------------------ base du serveur perdue
+
+    /// La boîte vivait dans une autre base du serveur, perdue depuis : inconnue, elle n'est pas finie.
+    fn deplacee(&self, boite: &IdBoite) -> bool {
+        let g = self.garde.convs.get(boite).and_then(|g| g.base);
+        g.is_some() && self.base.is_some() && g != self.base
+    }
+
+    /// Les rangs d'une base neuve repartent de 1 : ses boîtes sont relues depuis le début.
+    fn base_lue(&mut self, cx: &Cx, base: [u8; 16], out: &mut Vec<Action>) {
+        self.base = Some(base);
+        let l = self.garde.convs.iter().filter(|(_, g)| !g.perdue);
+        let l = l.map(|(b, _)| *b).filter(|b| self.deplacee(b));
+        let boites: Vec<IdBoite> = l.collect();
+        for boite in &boites {
+            let deja = self.garde.convs.get(boite).is_some_and(|g| g.curseur == 0);
+            if !deja || self.cours.contains_key(boite) || self.files.contains_key(boite) {
+                self.ajouter(cx, *boite, Sorte::Relire, Fin::Rien, out);
+            }
+        }
+        self.transport(cx, transport::Evenement::Relire { boites }, out);
+    }
+
+    /// Boîte recréée contre un jeton, celle de l'autre s'il l'a fait avant : le serveur ne remplace alors
+    /// que les lecteurs, les mêmes.
+    fn recreer(&mut self, boite: IdBoite, attente: u64, out: &mut Vec<Action>) {
+        self.numero += 1;
+        let demande = u64::MAX - self.numero;
+        (self.recreations).insert(boite, (attente, Recreation::Jeton(demande)));
+        out.push(Action::Jeton { demande });
+    }
+
+    fn recreer_avec(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        jeton: Option<Vec<u8>>,
+        out: &mut Vec<Action>,
+    ) {
+        self.charger(&boite);
+        let (Some(c), Some(g), Some(x)) = (
+            self.convs.get(&boite),
+            self.garde.convs.get(&boite),
+            self.recreations.get_mut(&boite),
+        ) else {
+            self.recreations.remove(&boite);
+            return;
+        };
+        let (Some(jeton), Ok(id)) = (jeton, nouvel_id()) else {
+            x.1 = Recreation::Sommeil(cx.t + x.0);
+            return;
+        };
+        x.1 = Recreation::Boite(id);
+        let e = transport::Evenement::Creer {
+            id,
+            ecriture: g.ecriture,
+            lecteurs: vec![g.lecture, c.lecture_autre()],
+            jeton,
+        };
+        self.transport(cx, e, out);
+    }
+
+    fn recreee(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        attente: u64,
+        resultat: Reponse,
+        out: &mut Vec<Action>,
+    ) {
+        if resultat.is_ok()
+            && let Some(g) = self.garde.convs.get(&boite)
+        {
+            self.recreations.remove(&boite);
+            let e = transport::Evenement::Abonner {
+                boite,
+                lecture: g.lecture,
+                depuis: 0,
+            };
+            return self.transport(cx, e, out);
+        }
+        // Réserve de jetons à jeter.
+        if matches!(resultat, Err(transport::Erreur::Refus(Code::Jeton))) {
+            out.push(Action::Reponse {
+                demande: u64::MAX,
+                resultat: Err(Erreur::Jeton),
+            });
+        }
+        let a = Recreation::Sommeil(cx.t + attente);
+        self.recreations.insert(boite, (attente, a));
     }
 
     // ------------------------------------------------------------ appels
