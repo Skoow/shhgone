@@ -115,7 +115,7 @@
 .docu em{font-variant-numeric:tabular-nums}.finc{position:relative;margin-left:auto;width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:50%;color:inherit;opacity:.8}.finc::after{content:"";position:absolute;inset:-7px}.finc .ic{width:17px;height:17px}
 .dansb:has(.ic){display:flex;align-items:center;justify-content:center;gap:7px}.dansb .ic{width:18px;height:18px}.app .fil .docu{min-width:230px}.choixdoc{padding:14px;border-radius:20px;background:var(--carte)}
 /* Sans réponse : rappeler, répondeur, raccrocher, chacun au milieu de son tiers. */
-.app .trois.touches span{width:66px;height:66px}.app .trois.touches .ko span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}
+.app .trois.touches span{width:66px;height:66px}.app .trois.touches :is(.ok,.voc3,.ko) span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}.app .trois.touches .ok span{background:#1F9D57!important}.app .trois.touches .voc3 span{background:#1F6FD6!important}
 /* Le temps qui reste : la même pastille partout, à droite. */
 .tps{position:relative;flex:none;display:inline-block;padding:1px 9px;border-radius:11px;font:500 12px/18px var(--px);color:var(--gris);font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}.tps .mince{color:var(--vif)}
 .app .ctete .qui small:has(.tps){display:flex;justify-content:space-between;align-items:center;gap:6px;overflow:visible}.ctete .tps{margin:-2px -4px -2px 0}.carte .tps,.idl .tps{font-size:14px;line-height:22px;padding:1px 11px;border-radius:12px}.carte p:has(.tps){display:flex;align-items:center;justify-content:center;gap:7px}

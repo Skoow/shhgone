@@ -1226,3 +1226,15 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   Ce que l'app réutilise est gardé ; plan : `docs/plans/2026-12-30-retrait-ancien-service.md`.
 - **D42-217, garde-fous** (demande du propriétaire, 30 décembre 2026) : chaque action importante a un résultat attendu, un délai et une réaction sûre, vérifiés
   dans les essais et dans l'app : `2026-12-30-garde-fous.md`.
+- **D42-218, l'heure vient du serveur** (décision du propriétaire, 30 décembre 2026) : minuteurs, ordre et heures affichées suivent l'heure du serveur,
+  jamais celle du téléphone, avancée ou reculée. Sans réseau, le téléphone compte depuis la dernière heure reçue avec son horloge monotone. Remplace la
+  règle « horloge reculée de plus de 5 min : tout effacer » (MSG §8). Limite : un serveur malveillant peut mentir sur l'heure.
+- **D42-219, appels** (décisions du propriétaire, 30 décembre 2026) : on peut rappeler autant de fois qu'on veut, sans limite de sonneries. Dès que l'autre
+  raccroche, l'appel se ferme ici aussi, avec la tonalité de fin. Sans réponse : Rappeler en vert, Répondeur en bleu, Fermer en rouge. Limite qui reste : un
+  contact peut faire sonner sans arrêt ; « Bloquer » l'arrête.
+- **D42-220, quitter un groupe** (décision du propriétaire, 30 décembre 2026) : mes messages y restent jusqu'à la fin de leur minuteur ; « Tout effacer »
+  reste possible avant de partir.
+- **D42-221, remise à zéro** (décision du propriétaire, 30 décembre 2026) : personne n'utilise la 1.0.7. À l'installation de la prochaine version, tous
+  les comptes repartent de zéro : ni gel, ni attente de 7 jours, ni migration de l'ancienne base.
+- **D42-222, site** (décision du propriétaire, 30 décembre 2026) : le site est adapté à l'app ; le pied de page et ses liens restent, en clair et en sombre ;
+  la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
