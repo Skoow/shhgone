@@ -81,6 +81,8 @@ const moisInactif = 14
 // ToleranceJours).
 const clePerimeeJours = 31
 
+const sqlClesPerimees = `UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE jour_cle<? AND canon IS NOT NULL`
+
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois ou bloqués par un
 // bannissement depuis BlocageJours jours pleins (et leurs
 // passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; le pseudo
@@ -106,8 +108,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			return err
 		}
 		// Clé de demandes périmée : introuvable, donc plus suggérée ni en clair ; l'app qui revient republie tout.
-		if _, err = tx.Exec(`UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE jour_cle<? AND canon IS NOT NULL`,
-			jourDe(now)-clePerimeeJours*jourS); err != nil {
+		if _, err = tx.Exec(sqlClesPerimees, jourDe(now)-clePerimeeJours*jourS); err != nil {
 			return err
 		}
 		if ids, err = effacesTx(tx, `DELETE FROM annuaire WHERE fin_jour<=? RETURNING id`, jourDe(now)); err != nil {

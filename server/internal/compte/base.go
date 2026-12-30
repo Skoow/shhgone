@@ -205,6 +205,7 @@ var ddlAnnuaire = `CREATE TABLE annuaire(
 CREATE UNIQUE INDEX annuaire_h ON annuaire(h);
 CREATE UNIQUE INDEX annuaire_p_exact ON annuaire(p_exact);
 CREATE INDEX annuaire_fin ON annuaire(fin_jour) WHERE fin_jour IS NOT NULL;
+CREATE INDEX annuaire_jour_cle ON annuaire(jour_cle) WHERE canon IS NOT NULL;
 CREATE UNIQUE INDEX annuaire_cle_recherche ON annuaire(cle_recherche);
 CREATE INDEX annuaire_canon ON annuaire(canon);
 CREATE INDEX annuaire_suggestions ON annuaire(substr(canon, 1, 3), length(pseudo_affiche), lower(pseudo_affiche), canon, pseudo_affiche)

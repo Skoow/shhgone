@@ -49,7 +49,7 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_comptes_1,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_jour_cle,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
@@ -400,6 +400,28 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 
 // Base d'une autre version (1.0.7 : 11, versions jamais en ligne, plus récente) : refusée sans y
 // toucher ; droits et contenu de la base du même schéma gardés à la réouverture (store.Ouvrir).
+// La passe quotidienne tient l'écriture de comptes.db : elle ne lit que les clés périmées, jamais tous les comptes.
+func TestClesPerimeesParIndex(t *testing.T) {
+	db, _ := ouvrir(t)
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+sqlClesPerimees, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var a, b, c int
+		var d string
+		if err := rows.Scan(&a, &b, &c, &d); err != nil {
+			t.Fatal(err)
+		}
+		plan += d + "\n"
+	}
+	if !strings.Contains(plan, "annuaire_jour_cle (jour_cle<?)") {
+		t.Fatalf("plan : %s", plan)
+	}
+}
+
 func TestBaseAutreVersion(t *testing.T) {
 	db, p := ouvrir(t)
 	if err := insCompte(db, h1, "", ""); err != nil {

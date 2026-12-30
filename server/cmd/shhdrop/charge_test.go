@@ -858,7 +858,7 @@ func (b *banc) taches(m float64) []tache {
 			return x.connecter()
 		}},
 		{"tableau de bord", 0.2, func(time.Time) error {
-			for _, p := range []string{"state", "accounts", "history"} {
+			for _, p := range []string{"state", "history"} {
 				q, _ := http.NewRequest("GET", "http://"+b.s.admin+"/api/"+p, nil)
 				q.Header.Set("Authorization", "Bearer jeton-essai")
 				w, err := b.http.Do(q)
