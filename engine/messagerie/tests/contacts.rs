@@ -591,6 +591,7 @@ impl App {
                         boite,
                         octets,
                         version,
+                        ..
                     } => {
                         let issue = if self.disque.get(&boite).map_or(0, |d| d.0) == version {
                             self.disque.insert(boite, (version + 1, octets.to_vec()));
@@ -695,6 +696,7 @@ impl App {
                 boite,
                 octets,
                 version,
+                ..
             }) => {
                 assert_eq!(x.disque.get(&boite).map_or(0, |d| d.0), version);
                 x.disque.insert(boite, (version + 1, octets.to_vec()));

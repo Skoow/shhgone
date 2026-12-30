@@ -745,7 +745,7 @@ impl Serveur {
 pub type Depot = (u64, Vec<u8>, u32);
 
 /// Boîte d'une conversation chez le faux serveur.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct BoiteConv {
     pub trames: BTreeMap<u64, Vec<u8>>,
     pub rang: u64,

@@ -252,14 +252,13 @@ pub enum Action {
         ids: Vec<Id>,
         par: Option<Secret>,
     },
-    /// Écrire d'un bloc, chiffrés par l'app, les enregistrements de la discussion `ik` (`None` :
-    /// effacer ; clé `None` : la tête), dans l'ordre des actions, puis répondre
-    /// [`Evenement::Range`]. L'écran de `ik` est à relire. Une pièce que plus aucun message ne
-    /// nomme est à effacer du téléphone.
+    /// Écrire d'un bloc, chiffrés par l'app, les enregistrements de la discussion `ik`, dans l'ordre
+    /// des actions, puis répondre [`Evenement::Range`]. L'écran de `ik` est à relire. Une pièce que
+    /// plus aucun enregistrement ne nomme est à effacer du téléphone.
     Ranger {
         ecriture: u64,
         ik: Ik,
-        lignes: Vec<(Option<u64>, Option<Secret>)>,
+        lignes: Vec<Rangement>,
     },
     /// Effacer tous les enregistrements de `ik`, puis répondre [`Evenement::Range`].
     Effacer { ecriture: u64, ik: Ik },
@@ -291,6 +290,19 @@ pub enum Action {
     },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
     Reveiller { a: u64 },
+}
+
+/// Un enregistrement à écrire, à la place de celui de même `cle`. `fin` et `piece` se rangent à côté,
+/// pour le ménage app fermée ([`crate::hors_ligne`]).
+pub struct Rangement {
+    /// `None` : la tête.
+    pub cle: Option<u64>,
+    /// `None` : à effacer.
+    pub octets: Option<Secret>,
+    /// Quand le message s'efface (ms, heure du serveur) ; rien pour la tête.
+    pub fin: Option<u64>,
+    /// Pièce que le message nomme.
+    pub piece: Option<[u8; 16]>,
 }
 
 /// Enregistrement déchiffré par l'app ; `cle` : celle de [`Action::Ranger`].
@@ -371,6 +383,53 @@ pub struct Discussions {
     numero: u64,
     reveil: Option<u64>,
     vu_masque: bool,
+}
+
+fn rangements(f: &Fil, lignes: &[u64], tete: bool, compte: &str) -> Vec<Rangement> {
+    let une = |n: &u64| {
+        let octets = f.ranger_ligne(*n, compte);
+        let l = f.lignes.get(n).filter(|_| octets.is_some());
+        Rangement {
+            cle: Some(*n),
+            octets,
+            fin: l.map(Ligne::fin),
+            piece: l.and_then(|l| match &l.corps {
+                Corps::Piece(p) => Some(p.piece),
+                _ => None,
+            }),
+        }
+    };
+    let tete = tete.then(|| Rangement {
+        cle: None,
+        octets: f.ranger_tete(compte),
+        fin: None,
+        piece: None,
+    });
+    lignes.iter().map(une).chain(tete).collect()
+}
+
+/// App fermée : effet du temps sur ces lignes, comme [`Discussion::echus`] le ferait dans le fil
+/// entier.
+pub(crate) fn menage(
+    cx: &Cx,
+    compte: &str,
+    tete: Option<&[u8]>,
+    lignes: &[(u64, Secret)],
+) -> Vec<Rangement> {
+    let mut d = Discussion::default();
+    if let Some(o) = tete
+        && d.fil.lire_tete(o, compte).is_none()
+    {
+        d.fil.tete_touchee = true;
+    }
+    for (n, o) in lignes {
+        if d.fil.lire_ligne(*n, o, compte).is_none() {
+            d.fil.touchees.insert(*n);
+        }
+    }
+    d.echus(cx);
+    let touchees: Vec<u64> = d.fil.touchees.iter().copied().collect();
+    rangements(&d.fil, &touchees, d.fil.tete_touchee, compte)
 }
 
 fn ecrire(donnees: Secret, minuteur: u8) -> Quoi {
@@ -1395,7 +1454,6 @@ impl Discussion {
     /// Ce qui est échu s'en va.
     fn echoir(&mut self, cx: &Cx) {
         let t = cx.maintenant;
-        let maintenant_ms = cx.t;
         self.preuves_manquees(t);
         if self.signature_attendue().is_some_and(|a| a <= cx.t) {
             (self.prouve, self.vite) = (true, false);
@@ -1405,6 +1463,23 @@ impl Discussion {
             self.fil.suspect = true;
             self.fil.tete_touchee = true;
         }
+        self.echus(cx);
+        let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
+        let fini =
+            |f: &Fil, e: Option<(Id, u64)>| e.is_some_and(|(i, fin)| t >= fin || !ordinaire(f, &i));
+        if fini(&self.fil, self.fil.epingle) {
+            self.fil.epingle = None;
+            self.fil.tete_touchee = true;
+        }
+        if fini(&self.fil, self.fil.epingle_autre) {
+            self.fil.epingle_autre = None;
+            self.fil.tete_touchee = true;
+        }
+    }
+
+    /// Messages échus.
+    fn echus(&mut self, cx: &Cx) {
+        let (t, maintenant_ms) = (cx.maintenant, cx.t);
         let lu = |l: &Ligne| {
             matches!(&l.corps, Corps::Protege { lecture, .. }
                 if lecture.reste_ms(maintenant_ms) == Some(0))
@@ -1437,17 +1512,6 @@ impl Discussion {
             if self.fil.ligne(&id).is_some_and(|l| l.echue(t)) {
                 self.fil.retirer(&id);
             }
-        }
-        let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
-        let fini =
-            |f: &Fil, e: Option<(Id, u64)>| e.is_some_and(|(i, fin)| t >= fin || !ordinaire(f, &i));
-        if fini(&self.fil, self.fil.epingle) {
-            self.fil.epingle = None;
-            self.fil.tete_touchee = true;
-        }
-        if fini(&self.fil, self.fil.epingle_autre) {
-            self.fil.epingle_autre = None;
-            self.fil.tete_touchee = true;
         }
     }
 
@@ -1929,13 +1993,7 @@ impl Discussions {
                     self.numero += 1;
                     let lignes: Vec<u64> = std::mem::take(&mut f.touchees).into_iter().collect();
                     let tete = std::mem::take(&mut f.tete_touchee);
-                    let mut l: Vec<_> = lignes
-                        .iter()
-                        .map(|n| (Some(*n), f.ranger_ligne(*n, &self.compte)))
-                        .collect();
-                    if tete {
-                        l.push((None, f.ranger_tete(&self.compte)));
-                    }
+                    let l = rangements(f, &lignes, tete, &self.compte);
                     out.push(Action::Ranger {
                         ecriture: self.numero,
                         ik: *ik,

@@ -161,7 +161,7 @@ impl Monde {
                 } => {
                     let ok = x.rates == 0;
                     x.rates = x.rates.saturating_sub(1);
-                    for (cle, o) in lignes.into_iter().filter(|_| ok) {
+                    for Rangement { cle, octets: o, .. } in lignes.into_iter().filter(|_| ok) {
                         match o {
                             Some(o) => x.disque.insert((ik, cle), o.to_vec()),
                             None => x.disque.remove(&(ik, cle)),

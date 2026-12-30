@@ -553,6 +553,7 @@ impl Monde {
                     boite,
                     octets,
                     version,
+                    ..
                 } => {
                     let app = &mut self.apps[i];
                     if let Some(n) = app.tuer_au_rangement.as_mut() {

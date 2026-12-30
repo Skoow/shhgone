@@ -17,10 +17,12 @@ use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
+use shhdrop_messagerie::hors_ligne;
 use shhdrop_messagerie::preuve;
 use shhdrop_salon::{
     Capture, Contenu, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Genre, Graine,
-    IdentiteCompte, Message, Minuteur, Recu, Regle, SortePiece, decoder, encoder, nouvel_id,
+    IdentiteCompte, Lecture, Message, Minuteur, Recu, Regle, SortePiece, decoder, encoder,
+    nouvel_id,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
@@ -57,11 +59,27 @@ struct Ajout {
     etat: Option<Vec<u8>>,
     disque: BTreeMap<Id, (u64, Vec<u8>)>,
     fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    index: Index,
     connexion: Option<u64>,
     /// Note d'une identité supprimée, tant que le serveur et ses contacts ne le savent pas.
     note: Option<Vec<u8>>,
     trouve: Option<Resultat>,
     relevees: Vec<DemandeRecue>,
+}
+
+/// Ce que l'app range à côté des enregistrements, hors du contenu.
+#[derive(Default)]
+struct Index {
+    /// Échéance de chaque ligne, et la pièce qu'elle nomme.
+    lignes: BTreeMap<(Ik, u64), (u64, Option<Id>)>,
+    copies: BTreeMap<Id, u64>,
+}
+
+impl Index {
+    fn premiere(&self) -> Option<u64> {
+        let l = self.lignes.values().map(|x| x.0);
+        l.chain(self.copies.values().copied()).min()
+    }
 }
 
 /// Qui parle : une identité d'un téléphone. Au numéro `i`, la première du téléphone `i`.
@@ -87,6 +105,7 @@ struct Tel {
     jetons: Option<Vec<u8>>,
     disque: BTreeMap<Id, (u64, Vec<u8>)>,
     fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    index: Index,
     connexion: Option<u64>,
     reveil: Option<u64>,
     /// À traiter, chacun avec la `Date` de la réponse qu'il porte.
@@ -97,10 +116,14 @@ struct Tel {
     ouvert: bool,
     /// Machine arrêtée d'elle-même : l'app se relance.
     arretee: bool,
-    /// Horloge monotone du téléphone moins celle du monde (ms), tirée à chaque démarrage, qu'elle
-    /// désigne : c'est la seule que le moteur connaisse.
+    /// Suspendue par le système : ni réveil, ni écran.
+    figee: bool,
+    /// Compteur du téléphone (ms depuis son démarrage) moins l'horloge du monde, modulo 2^64 :
+    /// c'est la seule heure de téléphone que le moteur connaisse.
     origine: u64,
+    demarrage: u64,
     hors_ligne: Option<Vec<u8>>,
+    ancre: Option<Vec<u8>>,
     reseau: bool,
     /// Prochaines pannes, une fois chacune : réponse HTTP perdue, écriture d'appareil, coffre.
     http: u32,
@@ -141,6 +164,7 @@ impl Ajout {
         swap(&mut self.etat, &mut t.etat);
         swap(&mut self.disque, &mut t.disque);
         swap(&mut self.fils, &mut t.fils);
+        swap(&mut self.index, &mut t.index);
         swap(&mut self.connexion, &mut t.connexion);
         swap(&mut self.note, &mut t.note);
         swap(&mut self.trouve, &mut t.trouve);
@@ -224,7 +248,8 @@ impl Tel {
                 departs: Vec::new(),
                 ecarts: Vec::new(),
                 hors_ligne: None,
-                demarrage: Some(origine.to_string()),
+                ancre: None,
+                demarrage: Some("0".to_owned()),
             }),
             profil: (1, profil.en_json().unwrap().to_vec()),
             prive: (1, Prive::default().en_json().unwrap().to_vec()),
@@ -233,6 +258,7 @@ impl Tel {
             jetons: None,
             disque: BTreeMap::new(),
             fils: BTreeMap::new(),
+            index: Index::default(),
             connexion: None,
             reveil: None,
             file: VecDeque::new(),
@@ -241,8 +267,11 @@ impl Tel {
             rendus: BTreeMap::new(),
             ouvert: false,
             arretee: false,
+            figee: false,
             origine,
+            demarrage: 0,
             hors_ligne: None,
+            ancre: None,
             reseau: true,
             http: 0,
             ecriture: 0,
@@ -288,7 +317,8 @@ impl Tel {
             departs: notes.collect(),
             ecarts: Vec::new(),
             hors_ligne: self.hors_ligne.clone().map(Zeroizing::new),
-            demarrage: Some(self.origine.to_string()),
+            ancre: self.ancre.clone().map(Zeroizing::new),
+            demarrage: Some(self.demarrage.to_string()),
         });
         (self.connexion, self.reveil, self.son) = (None, None, None);
         self.file.clear();
@@ -363,7 +393,7 @@ impl Tel {
                 return;
             }
             Action::Reveiller { a } => {
-                return self.reveil = Some(a.saturating_sub(self.origine));
+                return self.reveil = Some(a.wrapping_sub(self.origine));
             }
             Action::Profil(K::Lire { requete }) => {
                 let resultat = self.lire(&self.profil);
@@ -375,6 +405,7 @@ impl Tel {
                 Evenement::Profil(shhdrop_messagerie::profil::Evenement::Retenu { rangement, ok })
             }
             Action::HorsLigne { octets } => return self.hors_ligne = Some(octets.to_vec()),
+            Action::Ancre { octets } => return self.ancrer(srv, &octets),
             Action::Profil(_) => panic!("profil jamais écrit ici"),
             Action::Contacts(a) => match self.contacts(srv, a) {
                 Some(e) => {
@@ -410,6 +441,66 @@ impl Tel {
         };
         let date = datee(&e).then_some(srv.maintenant / 1000 * 1000);
         self.file.push_back((date, e));
+    }
+
+    /// L'heure gardée n'est jamais en avance ; exacte, elle est juste.
+    fn ancrer(&mut self, srv: &Serveur, octets: &[u8]) {
+        let v: Value = serde_json::from_slice(octets).unwrap();
+        let h = v["ecart"].as_u64().unwrap() + v["t"].as_u64().unwrap();
+        let vraie = srv.maintenant;
+        assert!(h <= vraie, "effacerait trop tôt : {h} / {vraie}");
+        assert!(v["exacte"] == false || vraie - h < 2000);
+        self.ancre = Some(octets.to_vec());
+    }
+
+    fn ranger_lignes(&mut self, ik: Ik, l: Vec<discussions::Rangement>) {
+        for x in l {
+            match x.octets {
+                Some(o) => self.fils.insert((ik, x.cle), o.to_vec()),
+                None => self.fils.remove(&(ik, x.cle)),
+            };
+            let Some(n) = x.cle else { continue };
+            match x.fin {
+                Some(fin) => self.index.lignes.insert((ik, n), (fin, x.piece)),
+                None => self.index.lignes.remove(&(ik, n)),
+            };
+        }
+    }
+
+    /// Ce que fait la tâche de fond pour une identité, une transaction par tour ; `ecritures` :
+    /// combien avant d'être coupée.
+    fn faire_menage(&mut self, h: &hors_ligne::Heure, compte: &str, ecritures: &mut usize) {
+        let echu = |fin: u64| fin <= h.maintenant();
+        loop {
+            let mut dues = self.index.lignes.iter().filter(|(_, x)| echu(x.0));
+            let Some(((ik, _), _)) = dues.clone().next() else {
+                break;
+            };
+            if *ecritures == 0 {
+                return;
+            }
+            *ecritures -= 1;
+            let ik = *ik;
+            let l = dues.by_ref().filter(|((k, _), _)| *k == ik);
+            let l = l
+                .take(hors_ligne::LOT)
+                .map(|((_, n), _)| (*n, Zeroizing::new(self.fils[&(ik, Some(*n))].clone())));
+            let l: Vec<_> = l.collect();
+            let tete = self.fils.get(&(ik, None)).map(Vec::as_slice);
+            self.ranger_lignes(ik, hors_ligne::fil(h, compte, tete, &l));
+        }
+        let dues = self.index.copies.iter().filter(|x| echu(*x.1));
+        for boite in dues.map(|x| *x.0).collect::<Vec<_>>() {
+            if *ecritures == 0 {
+                return;
+            }
+            *ecritures -= 1;
+            let octets = &mut self.disque.get_mut(&boite).unwrap().1;
+            let (neufs, fin) = hors_ligne::copies(h, compte, octets).expect("échue");
+            *octets = neufs.to_vec();
+            self.index.copies.remove(&boite);
+            self.index.copies.extend(fin.map(|f| (boite, f)));
+        }
     }
 
     fn contacts(&mut self, srv: &mut Serveur, a: contacts::Action) -> Option<C> {
@@ -496,6 +587,7 @@ impl Tel {
                     self.etat = None;
                     self.disque.clear();
                     self.fils.clear();
+                    self.index = Index::default();
                     self.note = octets.map(|o| o.to_vec());
                 }
                 C::DepartRange { ecriture, ok }
@@ -539,12 +631,15 @@ impl Tel {
                 boite,
                 octets,
                 version,
+                fin,
             } => {
                 assert_eq!(self.disque.get(&boite).map_or(0, |d| d.0), version);
                 let issue = if Self::prend(&mut self.ecriture) {
                     Issue::Echec
                 } else {
                     self.disque.insert(boite, (version + 1, octets.to_vec()));
+                    self.index.copies.remove(&boite);
+                    self.index.copies.extend(fin.map(|f| (boite, f)));
                     Issue::Ok
                 };
                 V::Range { ecriture, issue }
@@ -554,6 +649,7 @@ impl Tel {
                     Issue::Echec
                 } else {
                     self.disque.remove(&boite);
+                    self.index.copies.remove(&boite);
                     Issue::Ok
                 };
                 V::Range { ecriture, issue }
@@ -582,11 +678,8 @@ impl Tel {
                 lignes,
             } => {
                 let ok = !Self::prend(&mut self.ecriture);
-                for (cle, octets) in lignes.into_iter().filter(|_| ok) {
-                    match octets {
-                        Some(o) => self.fils.insert((ik, cle), o.to_vec()),
-                        None => self.fils.remove(&(ik, cle)),
-                    };
+                if ok {
+                    self.ranger_lignes(ik, lignes);
                 }
                 D::Range { ecriture, ok }
             }
@@ -594,6 +687,7 @@ impl Tel {
                 let ok = !Self::prend(&mut self.ecriture);
                 if ok {
                     self.fils.retain(|(k, _), _| *k != ik);
+                    self.index.lignes.retain(|(k, _), _| *k != ik);
                 }
                 D::Range { ecriture, ok }
             }
@@ -866,7 +960,7 @@ impl Monde {
 
     /// Heure monotone du téléphone.
     fn monotone(&self, i: usize) -> u64 {
-        self.t + self.tels[i].origine
+        self.t.wrapping_add(self.tels[i].origine)
     }
 
     /// Heure du serveur que son app connaît.
@@ -878,7 +972,12 @@ impl Monde {
         self.ev_datee(i, (None, e));
     }
 
-    fn ev_datee(&mut self, i: usize, (date_ms, e): (Option<u64>, Evenement)) {
+    fn ev_datee(&mut self, i: usize, e: (Option<u64>, Evenement)) {
+        self.traiter(i, e);
+        self.constater(i);
+    }
+
+    fn traiter(&mut self, i: usize, (date_ms, e): (Option<u64>, Evenement)) {
         let m = Moment {
             t: self.monotone(i),
             date_ms,
@@ -887,7 +986,6 @@ impl Monde {
         for a in self.tels[i].m.traiter(&m, e) {
             self.tels[i].faire(&mut self.srv, a);
         }
-        self.constater(i);
     }
 
     /// À chaque pas, comme l'app : l'heure est celle du serveur, à la seconde de `Date` près ; ce que
@@ -1009,7 +1107,8 @@ impl Monde {
     /// Rien n'est encore affiché après son heure, à celle du serveur : une seconde pour `Date`, une
     /// pour les échanges.
     fn effaces_a_l_heure(&self) {
-        for (v, w) in self.paires() {
+        let affichees = self.paires().into_iter();
+        for (v, w) in affichees.filter(|(v, _)| !self.tels[self.tel(*v)].figee) {
             let trop = |l: &&Ligne| l.fin() + 2000 <= self.srv.maintenant;
             let l = self.fil(v, w).into_iter().find(trop).map(dite);
             assert_eq!(l, None, "{v}→{w} : encore là après son heure");
@@ -1035,12 +1134,140 @@ impl Monde {
             self.srv.lacher(numero);
         }
         if self.h.n(2) == 0 {
-            // Téléphone redémarré : son horloge monotone repart d'ailleurs.
-            self.tels[i].origine = self.h.n(30 * JOUR_MS as usize) as u64;
+            self.redemarrer(i);
+        }
+        if self.h.n(2) == 0 {
+            self.menage(i);
         }
         self.tels[i].relancer();
         self.ouvrir(i);
         self.ouvrir_identites(i);
+    }
+
+    /// Le compteur repart de zéro ; l'app ne tourne plus.
+    fn redemarrer(&mut self, i: usize) {
+        let x = &mut self.tels[i];
+        x.origine = 0u64.wrapping_sub(self.t);
+        x.demarrage += 1;
+        x.reveil = None;
+    }
+
+    /// Ménage d'un autre processus, l'app ouverte, figée ou fermée, arrêté après `ecritures`
+    /// écritures. Rend le compteur du suivant.
+    fn menage_coupe(&mut self, i: usize, mut ecritures: usize) -> Option<u64> {
+        let (t, compte) = (self.monotone(i), format!("compte-{i}"));
+        let x = &mut self.tels[i];
+        let demarrage = Some(x.demarrage.to_string());
+        let (h, ancre) = hors_ligne::reprendre(x.ancre.as_ref()?, &compte, t, &demarrage)?;
+        if let Some(o) = ancre {
+            if ecritures == 0 {
+                return None;
+            }
+            ecritures -= 1;
+            x.ancrer(&self.srv, &o);
+        }
+        let ids: Vec<IdIdentite> = x.ajouts.keys().copied().collect();
+        let mut fins = Vec::new();
+        for id in std::iter::once(None).chain(ids.into_iter().map(Some)) {
+            fins.push(x.au_nom(id, |x| {
+                x.faire_menage(&h, &compte, &mut ecritures);
+                x.index.premiere()
+            }));
+        }
+        h.revenir_a(fins.into_iter().flatten().min())
+    }
+
+    fn menage(&mut self, i: usize) -> Option<u64> {
+        self.menage_coupe(i, usize::MAX)
+    }
+
+    /// Fils des identités ajoutées lus sans réseau.
+    fn identites_gardees(&mut self, i: usize) {
+        let l: Vec<IdIdentite> = self.tels[i].ajouts.keys().copied().collect();
+        for id in l {
+            let demande = self.numero(i, "lire une identité");
+            let e = self.tels[i].au_nom(Some(id), |x| Evenement::OuvrirIdentite {
+                demande,
+                id,
+                appareil: x.etat.clone().map(Zeroizing::new),
+                enregistrements: enregistrements(&x.disque),
+                discussions: fils_gardes(&x.fils),
+            });
+            self.traiter(i, (None, e));
+            // Son réveil sort avec elle, sans attendre un autre événement.
+            let l = self.paires().into_iter().filter(|(v, _)| self.tel(*v) == i);
+            let fin = l.flat_map(|(v, w)| self.fil(v, w)).map(|l| l.fin()).min();
+            if let Some(fin) = fin {
+                let dans = fin.saturating_sub(self.srv.maintenant) + 2000;
+                let reveil = self.tels[i].reveil;
+                assert!(reveil.is_some_and(|a| a <= self.t + dans));
+            }
+            self.constater(i);
+            self.calmer();
+        }
+    }
+
+    /// Relancée sur ce que le téléphone garde.
+    fn rouvrir(&mut self, i: usize) {
+        self.tels[i].relancer();
+        self.ouvrir(i);
+        self.identites_gardees(i);
+    }
+
+    /// Relancée avec le réseau.
+    fn revenir(&mut self, i: usize) {
+        self.tels[i].relancer();
+        self.rebrancher(i);
+        self.calmer();
+        self.ouvrir_identites(i);
+        self.calmer();
+        assert!(self.tels[i].ouvert);
+    }
+
+    /// Le réseau est coupé et l'app tuée.
+    fn fermer_app(&mut self, i: usize) {
+        self.eteindre(i);
+        self.tels[i].relancer();
+    }
+
+    /// Le temps passe, app fermée ou figée : ses ménages sont faits quand ils sont dus.
+    fn dormir(&mut self, i: usize, ms: u64) {
+        let fin = self.t + ms;
+        loop {
+            let a = self.menage(i).map(|a| a.wrapping_sub(self.tels[i].origine));
+            let Some(a) = a.filter(|a| *a <= fin) else {
+                return self.avancer(fin - self.t);
+            };
+            assert!(a > self.t, "ménage sans fin");
+            self.avancer(a - self.t);
+        }
+    }
+
+    /// Lignes gardées sur le disque de `i`, toutes identités comprises.
+    fn lignes(&self, i: usize) -> usize {
+        let x = &self.tels[i];
+        let fils = x.ajouts.values().map(|a| &a.fils).chain([&x.fils]);
+        fils.flat_map(|f| f.keys())
+            .filter(|k| k.1.is_some())
+            .count()
+    }
+
+    /// Copies en clair de messages gardées pour un renvoi sur le disque de `i`, de même.
+    fn clairs(&self, i: usize) -> usize {
+        let x = &self.tels[i];
+        let disques = x.ajouts.values().map(|a| &a.disque).chain([&x.disque]);
+        let mut n = 0;
+        for (_, o) in disques.flat_map(|d| d.values()) {
+            let v: Value = serde_json::from_slice(o).unwrap();
+            for l in ["envois", "recents", "retenus"] {
+                let l = v[l].as_array().into_iter().flatten();
+                let l = l.filter_map(|e| decoder(&unb64u(e["clair"].as_str()?).ok()?).ok());
+                n += l
+                    .filter(|e| matches!(e.message, Message::Texte { .. }))
+                    .count();
+            }
+        }
+        n
     }
 
     /// L'app meurt et n'est pas relancée.
@@ -1115,6 +1342,7 @@ impl Monde {
         let x = &mut self.tels[i];
         assert!(x.micros.is_empty() && x.pcs.is_empty() && x.connexions().count() == 0);
         (x.etat, x.jetons, x.hors_ligne, x.vus) = (None, None, None, [0; 2]);
+        (x.ancre, x.index) = (None, Index::default());
         x.disque.clear();
         x.fils.clear();
         x.ajouts.clear();
@@ -1483,6 +1711,11 @@ impl Monde {
     }
 
     fn geste(&mut self, mode: usize) {
+        // Réveil du téléphone à côté de l'app ouverte.
+        if self.h.n(4) == 0 {
+            let i = self.h.n(self.tels.len());
+            self.menage(i);
+        }
         // Deux gestes ne tombent jamais dans la même milliseconde.
         self.t += 1;
         self.srv.maintenant += 1;
@@ -1554,7 +1787,7 @@ impl Monde {
                 let p = Piece {
                     r: Graine::new([7; 32]),
                     piece: [8; 16],
-                    palier: 0,
+                    palier: 16,
                     nom: Zeroizing::new(format!("p{}.pdf", self.journal.len())),
                     mime: mime.into(),
                     taille: 12,
@@ -1577,7 +1810,7 @@ impl Monde {
                 let piece = |mime: &str| Contenu::Piece {
                     r: Graine::new([7; 32]),
                     piece: [8; 16],
-                    palier: 0,
+                    palier: 16,
                     mime: mime.into(),
                     taille: 12,
                 };
@@ -2055,7 +2288,12 @@ impl Monde {
         let mut l = Vec::new();
         for (i, j) in self.paires().into_iter().filter(|(v, _)| self.tel(*v) == i) {
             l.push(format!("avec {j} : {}", self.lies(i, j)));
-            l.extend(self.fil(i, j).into_iter().map(dite));
+            // Protégé ouvert (photo, vocal) : plus sur le disque, il ne survit pas à l'app.
+            let ouvert = |l: &&Ligne| {
+                let lecture = Lecture::Ouvert { fin_ms: None };
+                !matches!(&l.corps, Corps::Protege { lecture: x, .. } if *x == lecture)
+            };
+            l.extend(self.fil(i, j).into_iter().filter(ouvert).map(dite));
         }
         l
     }
@@ -2302,9 +2540,9 @@ fn appel_relance_apres_app_tuee_pendant_la_sonnerie_l_autre_sonne() {
     assert_eq!(muets, 0, "rappels muets sur 6");
 }
 
-/// Téléphone éteint pendant que le minuteur finit, puis redémarré : son horloge monotone repart de
-/// zéro. Sans réseau, rien ne s'ouvre ; au premier signe du serveur, le message part sans avoir été
-/// affiché, du disque aussi.
+/// Téléphone éteint pendant que le minuteur finit, puis redémarré : son compteur repart de zéro. Sans
+/// réseau, rien ne s'ouvre ; au premier signe du serveur, le message part sans avoir été affiché, du
+/// disque aussi.
 #[test]
 fn minuteur_fini_telephone_eteint_efface_avant_l_affichage() {
     let mut m = Monde::contacts_faits(2, 4);
@@ -2313,11 +2551,10 @@ fn minuteur_fini_telephone_eteint_efface_avant_l_affichage() {
     m.voir(B, A);
     m.calmer();
     assert_eq!(m.fil(B, A).len(), 1);
-    m.couper(B);
-    m.srv.lacher(B);
-    m.tels[B].origine = 0;
-    m.tels[B].relancer();
+    m.fermer_app(B);
     m.avancer(61 * MINUTE);
+    m.redemarrer(B);
+    m.tels[B].relancer();
     assert!(m.fil(A, B).is_empty());
     m.t += 1;
     m.srv.maintenant += 1;
@@ -2391,6 +2628,472 @@ fn relance_sans_reseau_les_messages_se_lisent_et_s_effacent_a_l_heure() {
     assert_eq!(m.verifier(), Vec::<String>::new());
 }
 
+/// Redémarré sans réseau : rien ne se montre, mais l'effacement continue avec le temps compté,
+/// cumulé d'un démarrage à l'autre. La durée éteinte est inconnue : elle retarde, elle n'avance rien.
+#[test]
+fn redemarre_sans_reseau_rien_ne_se_montre_l_effacement_continue() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.texte(A, B, "une heure", 3);
+    m.calmer();
+    m.voir(B, A);
+    m.calmer();
+    m.texte(B, A, "copie d'une heure", 3);
+    m.calmer();
+    let copies = m.clairs(B);
+    m.couper(B);
+    m.calmer();
+    assert!(copies > 0);
+    // 20 minutes comptées, puis 10 heures éteint ; 15 minutes, puis 10 heures ; reste 25.
+    for minutes in [20, 15] {
+        m.avancer(minutes * MINUTE);
+        m.ev(B, Evenement::ArrierePlan);
+        m.calmer();
+        m.fermer_app(B);
+        m.avancer(10 * 60 * MINUTE);
+        m.redemarrer(B);
+        m.rouvrir(B);
+        let x = &m.tels[B].m;
+        assert!(!m.tels[B].ouvert && x.discussions().is_none());
+        assert!(x.nom_garde(&m.ik(A)).is_none() && x.heure(m.monotone(B)).is_none());
+        assert_eq!(m.lignes(B), 2);
+    }
+    m.avancer(24 * MINUTE);
+    assert_eq!((m.lignes(B), m.clairs(B)), (2, copies));
+    m.avancer(2 * MINUTE);
+    // Mon message, jamais vu, reste 7 jours ; la copie à renvoyer, une heure.
+    assert_eq!((m.lignes(B), m.clairs(B)), (1, copies - 1));
+    m.rebrancher(B);
+    m.calmer();
+    assert!(m.tels[B].ouvert);
+    assert_eq!(m.fil(B, A).len(), 1);
+    assert_eq!(m.verifier(), Vec::<String>::new());
+}
+
+/// Compteur qui recule, système Android seul relancé (nouveau démarrage, même compteur), démarrage
+/// illisible : après dix jours allumé, rien ne part avant son heure, tout part quand même.
+#[test]
+fn compteur_ou_demarrage_douteux_rien_ne_part_trop_tot() {
+    let seul = |x: &mut Tel| x.demarrage += 1;
+    let recule = |x: &mut Tel| x.origine = x.origine.wrapping_sub(1000);
+    for change in [seul as fn(&mut Tel), recule] {
+        let mut m = Monde::contacts_faits(2, 4);
+        m.avancer(10 * JOUR_MS);
+        m.texte(A, B, "une heure", 3);
+        m.calmer();
+        m.voir(B, A);
+        m.calmer();
+        m.ev(B, Evenement::ArrierePlan);
+        m.calmer();
+        m.fermer_app(B);
+        change(&mut m.tels[B]);
+        m.dormir(B, 59 * MINUTE);
+        assert_eq!(m.lignes(B), 1);
+        m.dormir(B, 3 * MINUTE);
+        assert_eq!(m.lignes(B), 0);
+    }
+    // Démarrage inconnu, compteur d'un poil en retard sur l'ancre écrite par un autre processus.
+    let m = Monde::contacts_faits(2, 4);
+    let (ancre, t) = (m.tels[B].ancre.as_ref().unwrap(), m.monotone(B));
+    let heure = |t: u64, demarrage: Option<&str>| {
+        let demarrage = demarrage.map(str::to_owned);
+        let (h, _) = hors_ligne::reprendre(ancre, "compte-1", t, &demarrage).unwrap();
+        h.maintenant()
+    };
+    let pose = serde_json::from_slice::<Value>(ancre).unwrap()["t"]
+        .as_u64()
+        .unwrap();
+    let h = heure(pose, Some("0"));
+    assert!(t >= pose && pose > 5 * JOUR_MS);
+    for demarrage in [None, Some("0")] {
+        assert_eq!(heure(pose - 1, demarrage), h);
+        assert_eq!(heure(pose + 7, demarrage), h + 7);
+    }
+    assert_eq!(heure(7, Some("autre")), h + 7);
+    assert_eq!(heure(pose + 7, Some("autre")), h + 7);
+    assert!(hors_ligne::reprendre(ancre, "autre", t, &None).is_none());
+    assert!(hors_ligne::reprendre(b"{", "compte-1", t, &None).is_none());
+}
+
+/// Identité ajoutée lue sans réseau : son réveil sort aussitôt, ses messages et ses copies en clair
+/// partent à l'heure, sans autre événement.
+#[test]
+fn identite_lue_sans_reseau_s_efface_a_l_heure() {
+    let mut m = Monde::deux_identites(4);
+    let v = (0..4).find(|v| m.tel(*v) == B && m.voix[*v].id.is_some());
+    let v = v.unwrap();
+    m.texte(A, v, "une heure", 3);
+    m.calmer();
+    m.voir(v, A);
+    m.texte(v, A, "copie d'une heure", 3);
+    m.calmer();
+    m.avancer(10 * MINUTE);
+    // Heure gardée à l'instant : le réveil d'une heure ne tombe pas à la place de l'échéance.
+    m.ev(B, Evenement::ArrierePlan);
+    m.calmer();
+    m.fermer_app(B);
+    m.ouvrir(B);
+    m.identites_gardees(B);
+    assert_eq!((m.fil(v, A).len(), m.clairs(B)), (2, 1));
+    m.avancer(51 * MINUTE);
+    assert_eq!((m.fil(v, A).len(), m.clairs(B)), (1, 0));
+}
+
+/// Six mois sans réseau, app fermée, ouverte, ou téléphone redémarré chaque semaine : plus aucun
+/// message, copie, pièce ni appel sur le disque, d'aucune identité, neuf jours comptés après la
+/// coupure. Au retour, rien ne réapparaît.
+#[test]
+fn six_mois_sans_reseau_rien_ne_reste() {
+    for cas in ["fermée", "ouverte", "redémarré", "sans tâche de fond"] {
+        let mut m = Monde::deux_identites(4);
+        let l: Vec<_> = m.paires();
+        for (v, w) in &l {
+            for (x, minuteur) in [("dès lu", 1), ("une heure", 3), ("sept jours", 5)] {
+                m.texte(*v, *w, x, minuteur);
+                m.calmer();
+            }
+        }
+        for (v, w) in &l {
+            if m.tel(*v) == B {
+                m.voir(*v, *w);
+                m.calmer();
+            }
+        }
+        m.couper(B);
+        m.calmer();
+        for (v, w) in &l {
+            m.texte(*v, *w, "pas parti", 5);
+        }
+        m.calmer();
+        assert!(m.lignes(B) > 20 && m.clairs(B) > 0);
+        m.ev(B, Evenement::ArrierePlan);
+        m.calmer();
+        m.fermer_app(B);
+        m.fermer_app(A);
+        match cas {
+            "fermée" => {
+                m.dormir(B, 9 * JOUR_MS);
+                assert_eq!((m.lignes(B), m.clairs(B)), (0, 0));
+                assert_eq!(m.menage(B), None);
+                m.dormir(B, 174 * JOUR_MS);
+            }
+            "ouverte" => {
+                m.rouvrir(B);
+                m.avancer(9 * JOUR_MS);
+                assert_eq!((m.lignes(B), m.clairs(B)), (0, 0));
+                m.avancer(174 * JOUR_MS);
+            }
+            "redémarré" => {
+                for _ in 0..26 {
+                    m.dormir(B, 5 * JOUR_MS);
+                    m.avancer(2 * JOUR_MS);
+                    m.redemarrer(B);
+                }
+                assert_eq!((m.lignes(B), m.clairs(B)), (0, 0));
+            }
+            _ => {
+                m.avancer(183 * JOUR_MS);
+                assert!(m.lignes(B) > 20);
+                m.rouvrir(B);
+                assert_eq!((m.lignes(B), m.clairs(B)), (0, 0));
+            }
+        }
+        let rien = |m: &Monde| l.iter().all(|(v, w)| m.fil(*v, *w).is_empty());
+        m.revenir(A);
+        m.revenir(B);
+        assert!(rien(&m), "{cas}");
+        m.avancer(MINUTE);
+        assert!(rien(&m), "{cas}");
+        assert_eq!(m.parler_encore(), Vec::<String>::new(), "{cas}");
+    }
+}
+
+/// Ménage coupé après chacune de ses écritures, puis refait : le même reste qu'en une fois. Refait
+/// encore : rien d'échu, rien d'ouvert.
+#[test]
+fn menage_coupe_n_importe_ou_puis_refait() {
+    let prepare = || {
+        let mut m = Monde::deux_identites(4);
+        for (v, w) in m.paires() {
+            for _ in 0..3 {
+                m.texte(v, w, "une heure", 3);
+            }
+            m.calmer();
+            m.voir(w, v);
+            m.calmer();
+        }
+        m.ev(B, Evenement::ArrierePlan);
+        m.fermer_app(B);
+        m.redemarrer(B);
+        m.avancer(61 * MINUTE);
+        m
+    };
+    let mut m = prepare();
+    m.menage(B);
+    assert_eq!((m.lignes(B), m.clairs(B)), (0, 0));
+    for n in 0..30 {
+        let mut m = prepare();
+        assert!(m.clairs(B) > 0);
+        m.menage_coupe(B, n);
+        let fini = (m.lignes(B), m.clairs(B)) == (0, 0);
+        m.menage(B);
+        assert_eq!((m.lignes(B), m.clairs(B)), (0, 0), "coupé après {n}");
+        let garde = m.tels[B].fils.clone();
+        m.menage(B);
+        assert!(garde == m.tels[B].fils);
+        m.revenir(B);
+        assert!(m.fil(B, A).is_empty());
+        assert_eq!(m.parler_encore(), Vec::<String>::new());
+        if fini {
+            assert!(n > 5);
+            return;
+        }
+    }
+    panic!("ménage trop long");
+}
+
+/// App ouverte mais figée par le système : une extension fait le ménage à côté. L'app reprise ne
+/// perd rien, n'est pas arrêtée, ne fait rien revenir.
+#[test]
+fn menage_a_cote_de_l_app_figee() {
+    let mut m = Monde::contacts_faits(2, 4);
+    for x in ["une heure", "sept jours"] {
+        let minuteur = if x == "une heure" { 3 } else { 5 };
+        m.texte(A, B, x, minuteur);
+        m.texte(B, A, x, minuteur);
+        m.calmer();
+    }
+    m.voir(B, A);
+    m.voir(A, B);
+    m.calmer();
+    m.couper(B);
+    m.calmer();
+    m.texte(B, A, "écrit sans réseau", 5);
+    m.calmer();
+    let copies = m.clairs(B);
+    (m.tels[B].figee, m.tels[B].reveil) = (true, None);
+    m.dormir(B, 61 * MINUTE);
+    assert_eq!(m.lignes(B), 3);
+    assert!(m.clairs(B) < copies);
+    m.tels[B].figee = false;
+    m.rebrancher(B);
+    m.calmer();
+    assert!(!m.tels[B].arretee);
+    let lus = |m: &Monde, v, w| {
+        m.fil(v, w)
+            .into_iter()
+            .map(contenu)
+            .collect::<BTreeSet<_>>()
+    };
+    let attendus = BTreeSet::from(["sept jours".to_owned(), "écrit sans réseau".to_owned()]);
+    assert_eq!((lus(&m, A, B), lus(&m, B, A)), (attendus.clone(), attendus));
+    assert_eq!(m.parler_encore(), Vec::<String>::new());
+    assert_eq!(m.verifier(), Vec::<String>::new());
+}
+
+/// La pièce d'un message renvoyé reste nommée par le nouveau quand l'ancien s'efface ; après lui,
+/// plus rien ne la nomme.
+#[test]
+fn pieces_nommees_jusqu_au_dernier_message() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.couper(B);
+    let p = Piece {
+        r: Graine::new([7; 32]),
+        piece: [8; 16],
+        palier: 16,
+        nom: Zeroizing::new("photo.jpg".to_owned()),
+        mime: "image/jpeg".into(),
+        taille: 12,
+        sorte: SortePiece::Image,
+        duree_ms: None,
+    };
+    let (ik, minuteur) = (m.ik(B), 3);
+    let quoi = Neuf::Piece(Box::new(p));
+    m.dire(A, "pièce", |demande| D::Envoyer {
+        demande,
+        ik,
+        quoi,
+        minuteur,
+    });
+    m.calmer();
+    let nommees = |m: &Monde| {
+        let l = m.tels[A].index.lignes.values();
+        l.filter(|x| x.1 == Some([8; 16])).count()
+    };
+    assert_eq!(nommees(&m), 1);
+    m.avancer(7 * JOUR_MS + MINUTE);
+    m.dire(A, "renvoyer", |demande| D::Renvoyer { demande, ik });
+    m.calmer();
+    m.avancer(MINUTE);
+    m.fermer_app(A);
+    m.fermer_app(B);
+    m.dormir(A, 2 * JOUR_MS);
+    assert_eq!((nommees(&m), m.lignes(A)), (1, 1));
+    m.dormir(A, 7 * JOUR_MS);
+    assert_eq!((nommees(&m), m.lignes(A)), (0, 0));
+}
+
+/// La suppression pour nous deux, faite sans réseau puis suivie d'un redémarrage, part au retour.
+#[test]
+fn suppression_sans_reseau_part_au_retour() {
+    let mut m = Monde::contacts_faits(2, 4);
+    let d = m.texte(A, B, "à supprimer", 5);
+    m.calmer();
+    let id = m.id(A, d);
+    m.voir(B, A);
+    m.calmer();
+    m.couper(B);
+    m.calmer();
+    m.agir(B, A, id, Acte::Supprimer { pour_deux: true });
+    m.calmer();
+    m.fermer_app(B);
+    m.redemarrer(B);
+    m.dormir(B, 3 * JOUR_MS);
+    assert_eq!((m.lignes(B), m.lignes(A)), (0, 1));
+    m.revenir(B);
+    assert_eq!((m.lignes(B), m.lignes(A)), (0, 0));
+    assert_eq!(m.parler_encore(), Vec::<String>::new());
+}
+
+/// Message lu puis effacé sans réseau après un redémarrage, alors que le serveur le redonne : il ne
+/// revient pas.
+#[test]
+fn efface_sans_reseau_ne_revient_pas() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.texte(A, B, "avant", 1);
+    m.calmer();
+    let avant = m.tels[B].disque.values().next().unwrap().1.clone();
+    m.texte(A, B, "une heure", 3);
+    let ici = |m: &Monde| m.fil(B, A).iter().any(|l| contenu(l) == "une heure");
+    while !ici(&m) {
+        assert!(m.pas());
+    }
+    let boites = m.srv.boites.clone();
+    m.calmer();
+    m.voir(B, A);
+    m.calmer();
+    m.fermer_app(B);
+    m.redemarrer(B);
+    m.dormir(B, 61 * MINUTE);
+    assert_eq!(m.lignes(B), 0);
+    // Curseur jamais gardé, trames encore dans la boîte : « une heure » est redonné.
+    m.tels[B].disque.values_mut().next().unwrap().1 = avant;
+    m.srv.boites = boites;
+    m.revenir(B);
+    assert!(m.fil(B, A).is_empty());
+}
+
+/// Trois téléphones, trois compteurs, aucun fuseau : lu à la même seconde, effacé à la même seconde.
+#[test]
+fn trois_pays_effaces_a_la_meme_seconde() {
+    let mut m = Monde::contacts_faits(3, 4);
+    m.avancer(1000 - m.srv.maintenant % 1000);
+    for w in [B, 2] {
+        m.texte(A, w, "une heure", 3);
+    }
+    m.calmer();
+    for w in [B, 2] {
+        m.voir(w, A);
+    }
+    m.calmer();
+    m.redemarrer(2);
+    m.revenir(2);
+    let lus = m.srv.maintenant;
+    let mut fins = [None; 4];
+    while fins.contains(&None) {
+        m.avancer(100);
+        let l = [(A, B), (A, 2), (B, A), (2, A)].map(|(v, w)| m.fil(v, w).is_empty());
+        for (f, _) in fins
+            .iter_mut()
+            .zip(l)
+            .filter(|(f, vide)| f.is_none() && *vide)
+        {
+            *f = Some(m.srv.maintenant);
+        }
+    }
+    let fin = lus + 60 * MINUTE;
+    assert!(
+        fins.iter()
+            .flatten()
+            .all(|f| (fin..=fin + 1100).contains(f)),
+        "{lus} {fins:?}"
+    );
+}
+
+/// Un serveur qui ment ou se trompe sur l'heure. En avance une fois : pas cru. En avance avec
+/// constance : il efface trop tôt, rien de plus. En retard : rien ne revient, rien ne se prolonge tant
+/// que le téléphone n'a pas redémarré. Une heure juste après un redémarrage répare.
+#[test]
+fn serveur_menteur_sur_l_heure() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.texte(A, B, "une heure", 3);
+    m.calmer();
+    m.voir(B, A);
+    m.calmer();
+    m.avancer(2 * MINUTE);
+    m.fermer_app(B);
+    m.avancer(2 * MINUTE);
+    let (x, t, h) = (&m.tels[B], m.monotone(B), m.srv.maintenant);
+    let ouverture = |ancre: Vec<u8>, demarrage: &str| Ouverture {
+        profil: Coffre::ouvrir(x.vus[0]),
+        prive: Coffre::ouvrir(x.vus[1]),
+        appareil: x.etat.clone().map(Zeroizing::new),
+        compte: "compte-1".to_owned(),
+        enregistrements: enregistrements(&x.disque),
+        discussions: fils_gardes(&x.fils),
+        hote: HOTE.to_owned(),
+        jetons: None,
+        departs: Vec::new(),
+        ecarts: Vec::new(),
+        hors_ligne: None,
+        ancre: Some(Zeroizing::new(ancre)),
+        demarrage: Some(demarrage.to_owned()),
+    };
+    let ici = x.demarrage.to_string();
+    let dire = |app: &mut App, t: u64, date_ms: u64| {
+        let demande = 1;
+        let quand = Moment {
+            t,
+            date_ms: Some(date_ms),
+            alea: 0,
+        };
+        let mut l = app.traiter(&quand, Evenement::Ouvrir { demande });
+        l.extend(app.traiter(&quand, Evenement::Heure));
+        let mut g = l.into_iter().filter_map(|a| match a {
+            Action::Ancre { octets } => Some(octets.to_vec()),
+            _ => None,
+        });
+        let n = app.discussions().unwrap().fil(&m.ik(A)).count();
+        (n, app.heure(t).unwrap(), g.next_back())
+    };
+    let garde = x.ancre.clone().unwrap();
+    let mois = 183 * JOUR_MS;
+    // En retard de six mois : l'heure gardée reste, l'effacement est à l'heure.
+    let mut app = App::nouvelle(ouverture(garde.clone(), &ici));
+    let (n, heure, _) = dire(&mut app, t, h - mois);
+    assert!(n == 1 && h - heure < 2000);
+    assert_eq!(dire(&mut app, t + 61 * MINUTE, h - mois).0, 0);
+    // En avance de six mois par erreur : pas crue sur une réponse, ni redite, ni démentie ensuite.
+    let mut app = App::nouvelle(ouverture(garde.clone(), &ici));
+    for (dt, date) in [
+        (0, h + mois),
+        (2 * MINUTE, h + mois),
+        (3 * MINUTE, h + 3 * MINUTE),
+        (4 * MINUTE, h - mois),
+    ] {
+        let (n, heure, _) = dire(&mut app, t + dt, date);
+        assert!(n == 1 && h + dt - heure < 2000);
+    }
+    // En avance pour de bon : une autre réponse le confirme une minute après, tout part. L'heure juste
+    // d'après ne la reprend pas avant un redémarrage.
+    let mut app = App::nouvelle(ouverture(garde, &ici));
+    dire(&mut app, t - MINUTE, h + mois - MINUTE);
+    let (n, heure, g) = dire(&mut app, t, h + mois);
+    assert_eq!((n, heure), (0, h + mois));
+    assert_eq!(dire(&mut app, t, h).1, h + mois);
+    let mut app = App::nouvelle(ouverture(g.unwrap(), "autre"));
+    assert_eq!(dire(&mut app, 5, h).1, h);
+}
+
 /// Rien ne prolonge un message : téléphone redémarré, compteur qui recule, démarrage inconnu ou garde
 /// d'un autre compte, l'app reste fermée jusqu'au réseau.
 #[test]
@@ -2412,6 +3115,7 @@ fn relance_sans_reseau_heure_plus_prouvable_rien_ne_s_ouvre() {
             departs: Vec::new(),
             ecarts: Vec::new(),
             hors_ligne: x.hors_ligne.clone().map(Zeroizing::new),
+            ancre: x.ancre.clone().map(Zeroizing::new),
             demarrage,
         });
         let quand = Moment {
@@ -2432,7 +3136,7 @@ fn relance_sans_reseau_heure_plus_prouvable_rien_ne_s_ouvre() {
         });
         (app.discussions().is_some(), sans_heure)
     };
-    let ici = || Some(x.origine.to_string());
+    let ici = || Some(x.demarrage.to_string());
     assert_eq!(ouvrir(t, ici(), "compte-1"), (true, false));
     assert_eq!(ouvrir(0, ici(), "compte-1"), (false, true));
     assert_eq!(ouvrir(t, Some("autre".into()), "compte-1"), (false, true));
@@ -2495,7 +3199,7 @@ fn ordre_garde_quand_l_heure_recule_d_une_seconde_a_la_relance() {
     m.calmer();
     let avant = m.heure(A);
     // Téléphone redémarré : l'heure gardée ne vaut plus.
-    m.tels[A].hors_ligne = None;
+    m.tels[A].ancre = None;
     m.tuer(A);
     m.calmer();
     assert!(m.heure(A) < avant);

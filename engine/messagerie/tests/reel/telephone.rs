@@ -130,6 +130,7 @@ fn app(compte: &Compte, vus: [u64; 2], jetons: &Option<Vec<u8>>, l: &BTreeMap<So
         departs: notes.collect(),
         ecarts: Vec::new(),
         hors_ligne: None,
+        ancre: None,
         demarrage: None,
     })
 }
@@ -317,7 +318,7 @@ impl Tel {
                 None => return,
             },
             Action::Couper(c) => panic!("le téléphone fait plus que permis : {c:?}"),
-            Action::HorsLigne { .. } => panic!("démarrage inconnu"),
+            Action::HorsLigne { .. } | Action::Ancre { .. } => return,
             Action::Ecarts { octets } => {
                 panic!("contrat rompu : {}", String::from_utf8_lossy(&octets))
             }
@@ -503,6 +504,7 @@ impl Tel {
                 boite,
                 octets,
                 version,
+                fin: _,
             } => {
                 assert_eq!(g.disque.get(&boite).map_or(0, |d| d.0), version);
                 g.disque.insert(boite, (version + 1, octets.to_vec()));
@@ -542,7 +544,7 @@ impl Tel {
                 ik,
                 lignes,
             } => {
-                for (cle, octets) in lignes {
+                for discussions::Rangement { cle, octets, .. } in lignes {
                     match octets {
                         Some(o) => g.fils.insert((ik, cle), o.to_vec()),
                         None => g.fils.remove(&(ik, cle)),

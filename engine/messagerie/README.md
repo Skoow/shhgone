@@ -809,13 +809,15 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
 - **Heure** (D42-218, règle et limites : conception de la messagerie §8) : `App::traiter(&Moment { t, date_ms, alea }, …)`. Seule
   l'heure du serveur compte ; `App::heure(t)` la rend à l'écran. Quand elle avance, ce qui est dû est fait avant l'événement.
   Aucune date encore : `Erreur::SansHeure`, rien n'est ouvert, sauf si l'heure gardée vaut encore.
-- **Sans réseau après une relance** (30 décembre 2026) : `Action::HorsLigne` garde l'écart entre l'heure du serveur et le compteur,
-  le compteur, le démarrage, les pseudos des contacts et le réglage « Vu ». Réécrit quand un contact ou le réglage change, ou quand
-  l'heure s'affine d'une seconde. Même démarrage et compteur qui n'a pas reculé : à `Ouvrir`, les discussions s'ouvrent aussitôt
-  sans conversations (`Discussions::ouvrir` sans `moi`), tout ce qui va aux conversations attend `Discussions::reprendre` ; les copies
+- **Saut d'heure** : une réponse en avance de plus de 5 min sur l'heure connue attend d'être confirmée par une autre, une minute plus tard au moins.
+- **Sans réseau après une relance** (30 décembre 2026, `src/hors_ligne.rs`, garde-fous §7) : `Action::Ancre` garde l'écart entre l'heure du serveur et le compteur,
+  le compteur et le démarrage ; `Action::HorsLigne`, les pseudos des contacts et le réglage « Vu ». Même démarrage et compteur qui n'a pas reculé : à `Ouvrir`, les
+  discussions s'ouvrent aussitôt sans conversations (`Discussions::ouvrir` sans `moi`), tout ce qui va aux conversations attend `Discussions::reprendre` ; les copies
   en clair échues des conversations sont effacées de leur enregistrement (`conversations::purger_garde`). Les identités ajoutées de
-  même par `OuvrirIdentite`, qui répond `IdentiteAbsente` : à refaire une fois le compte ouvert ; leurs copies en clair, elles, s'effacent
-  à leur ouverture complète.
+  même par `OuvrirIdentite`, qui répond `IdentiteAbsente` : à refaire une fois le compte ouvert. Sinon (téléphone redémarré), l'heure n'est connue qu'au moins : les
+  mêmes fils et copies s'effacent, rien ne se montre (`App::discussions()` ne rend rien, `Ouverte { SansHeure }`).
+- **Ménage app fermée** : `hors_ligne::reprendre`, `fil`, `copies` ; fonctions sans état, par lots, pour une alarme, une tâche de fond ou une extension de notification,
+  à côté de l'app s'il le faut. `Ranger` donne pour cela la `fin` de chaque enregistrement et la `piece` de chaque ligne.
 - **Ouverture** (`Ouvrir { demande }`, fin par `Ouverte`), dans l'ordre : coffre de profil lu ; contacts
   ouverts avec le pseudo du profil (l'app ne le donne plus) ; coffre privé lu ; inscription à l'annuaire au
   niveau et au code gardés au coffre privé, « trouvable » si le compte n'en a pas encore (le défaut de la
@@ -844,7 +846,7 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
   finies par `Ferme`), les deux coffres sont lâchés. La machine ne garde alors plus rien : ni profil, ni coffre
   privé, ni identité, ni clés de conversation, ni jetons, ni appel ; tout événement suivant est ignoré
   (`Ouvrir` : `Ferme`). **Ce qui reste à l'app, à effacer par elle** : l'enregistrement de l'appareil, les
-  enregistrements des conversations, la réserve de jetons, les écarts (`Ecarts`), `HorsLigne`, les deux numéros de coffre retenus, la copie du
+  enregistrements des conversations, la réserve de jetons, les écarts (`Ecarts`), `HorsLigne`, `Ancre`, les deux numéros de coffre retenus, la copie du
   réglage du verrou, son historique d'appels et ses messages affichés, la session ; la clé d'appareil
   (`shhdrop-appareil`) reste (règles du projet). Le moteur n'a pas de disque : il ne peut pas vérifier cet
   effacement.
@@ -976,6 +978,7 @@ cargo test -p shhdrop-messagerie --test profil                                  
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
 cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
+cargo test --release -p shhdrop-messagerie --test menage -- --nocapture             # ménage app fermée : mémoire, temps ; aucune horloge
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
 GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 6

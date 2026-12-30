@@ -34,7 +34,7 @@ Règle d'écriture : une fonction importante nouvelle n'est pas finie sans son c
 | Envoyer | la bulle dit la vérité : en attente, déposé, remis, ou échec | toujours | reste « en attente » ; jamais « déposé » sans réponse du serveur |
 | Renvoyer après une coupure | arrive une fois, dans l'ordre, jamais en double | 5 essais, puis signe rouge | garde le message et propose « Réessayer » |
 | Recevoir | visible, ou perte dite | dès la connexion | « Un message n'a pas pu être lu » |
-| Minuteur, protégé | contenu effacé de l'écran, du téléphone et de la notification | à l'heure dite, sinon à l'ouverture de l'app | efface avant d'afficher quoi que ce soit |
+| Minuteur, protégé | contenu effacé de l'écran, du téléphone et de la notification | app ouverte : à l'heure dite ; fermée : au premier réveil du téléphone qui suit (§7) | efface avant d'afficher quoi que ce soit |
 | Supprimer pour nous deux | parti chez les deux | dès que l'autre est en ligne | reste « en cours », jamais « fait » avant l'accusé |
 | Enregistrer un vocal, prendre une photo | micro et caméra éteints dès la fin ou en quittant l'écran | 1 s | coupe de force |
 | Bloquer | plus rien ne passe : message, appel, demande | à la réponse du serveur | reste « en cours » et réessaie |
@@ -88,9 +88,10 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
    `mach_continuous_time` sur iOS, `SystemClock.elapsedRealtime` sur Android ; jamais `Stopwatch` de Dart ni `mach_absolute_time`, qui s'arrêtent en veille.
    **Heure du serveur** (D42-218) : `Moment::date_ms` est l'en-tête `Date` de la dernière réponse du serveur depuis le lancement (HTTP et ouverture du WebSocket,
    sans cache HTTP), donnée à chaque événement, dès celui que porte cette réponse. L'horloge murale du téléphone ne sert nulle part : l'écran lit les heures par
-   `App::heure(t)`. `Ouverte { SansHeure }` : aucune réponse encore et téléphone redémarré, refaire `Ouvrir` après la première.
-   **Sans réseau après une relance** : garder `HorsLigne { octets }` chiffré par le trousseau, à la place du précédent, le rendre par
-   `Ouverture::hors_ligne`, l'effacer avec « Se déconnecter ». `Ouverture::demarrage` : `kern.bootsessionuuid` sur iOS (à confirmer sur un vrai
+   `App::heure(t)`. Lire cet en-tête comme une heure GMT, jamais dans le fuseau du téléphone. `Ouverte { SansHeure }` : aucune réponse encore et
+   téléphone redémarré ; garder la machine et ses réveils (elle efface sans rien montrer, §7), refaire `Ouvrir` après la première réponse.
+   **Sans réseau après une relance** : garder `HorsLigne { octets }` (noms, réglage « Vu ») et `Ancre { octets }` (heure, §7) chiffrés, à la place des
+   précédents, les rendre par `Ouverture::hors_ligne` et `Ouverture::ancre`, les effacer avec « Se déconnecter ». `Ouverture::demarrage` : `kern.bootsessionuuid` sur iOS (à confirmer sur un vrai
    iPhone), `Settings.Global.BOOT_COUNT` sur Android, sinon `None` ; jamais l'heure du démarrage, qui suit l'horloge murale. Dès `Ouvrir`, si
    `App::discussions()` rend les fils, les montrer, même si `Ouverte` finit en erreur ; noms par `App::nom_garde(ik)`. Le verrou suit la copie
    du réglage gardée sur l'appareil ; absente, demander Face ID, l'empreinte ou le code avant de montrer. Au retour du réseau, refaire `Ouvrir`, puis
@@ -139,3 +140,93 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
   minute par le serveur ne sonne pas, mais l'appel manqué est dit.
 - Identité supprimée ou finie alors que le contact avait changé deux fois de clés : son « Conversation terminée » était illisible. Le moteur relit d'abord les
   conversations si le serveur répond (10 s au plus).
+
+## 7. Effacer à l'heure, sans réseau et app fermée
+
+Demandé par le propriétaire le 30 décembre 2026 : un téléphone resté des mois hors ligne ne garde pas de preuves, l'heure du téléphone changée à la main ne
+change rien, une heure reste une heure dans tous les pays, et l'iPhone est aussi précis que possible, app fermée. Moteur : `src/hors_ligne.rs`, codé et essayé ;
+la partie téléphone ci-dessous se code avec les apps.
+
+### L'heure
+
+- Le moteur ne connaît que l'heure du serveur et le **compteur** du téléphone (temps depuis son démarrage, veille comprise). Ni horloge murale, ni fuseau : un
+  essai relit les sources et refuse qu'on en ajoute. Avancer ou reculer le téléphone de six mois, avec ou sans réseau, n'a donc rien à changer ; il n'y a rien
+  à détecter.
+- **Même démarrage** : heure exacte, les messages gardés se lisent.
+- **Téléphone redémarré sans réseau** : la durée éteinte est inconnue. Rien ne se montre, mais l'effacement continue avec l'heure **au moins** : dernière heure gardée,
+  plus le temps compté depuis, cumulé d'un redémarrage à l'autre. Elle retarde de la durée éteinte et d'une heure au plus par redémarrage ; elle n'efface
+  jamais trop tôt.
+- **Dans le doute** : démarrage illisible, ou système seul relancé (Android), seul l'avancement du compteur compte ; compteur qui recule sans redémarrage prouvé,
+  il ne compte pas.
+- **Écritures** : `Ancre { octets }`, une centaine d'octets, à la première réponse du serveur, quand l'heure s'affine d'une seconde, en quittant l'app, sinon une fois par
+  heure.
+- **Serveur qui se trompe ou ment.** Un saut de plus de 5 min en avant n'est cru que si une autre réponse, au moins une minute plus tard, dit la même chose : une seule
+  réponse fausse n'efface plus rien. Une heure crue ne recule jamais avant un redémarrage : le serveur ne peut pas retarder un effacement en cours. Restent
+  possibles : une avance dite avec constance, ou dite par la toute première réponse après un redémarrage (messages effacés trop tôt, jusqu'au redémarrage
+  suivant du téléphone) ; un retard dit par la première réponse après un redémarrage (effacés trop tard). Sans l'horloge du téléphone, rien ne départage. Un relais du réseau, lui, ne
+  peut pas changer l'heure : elle voyage dans la connexion chiffrée.
+
+### Ce que l'app range
+
+- Chaque `Ranger` donne la **`fin`** de l'enregistrement (heure du serveur) et, pour une ligne, sa **`piece`** : deux colonnes à côté du contenu chiffré, `fin`
+  indexée, écrites dans la même transaction. Elles ne disent ni qui, ni quoi. Une ligne de l'historique d'appels a pour `fin` son heure + `APPELS_MS` (7 jours, **à valider**).
+- **Deux clés**, toutes deux lisibles téléphone verrouillé après le premier déverrouillage et jamais copiées ailleurs
+  (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` ; Android Keystore, sans `setUserAuthenticationRequired`) : la **clé des échéances** (`Ancre`, `fin`, `piece`), qui
+  n'ouvre aucun contenu ni nom ; la **clé des contenus**, prise seulement quand quelque chose est échu.
+  La première chiffre la base entière (SQLCipher ou équivalent, dépendance à relire) ; à défaut, `fin` et `piece` n'ont que le chiffrement du téléphone, ce qui ne dit
+  que des dates.
+- Fichiers : `NSFileProtectionCompleteUntilFirstUserAuthentication` (iPhone, dans le groupe partagé avec l'extension), stockage ordinaire de l'app (Android) ; hors de toute
+  sauvegarde. SQLite avec `secure_delete`, et le journal vidé (`wal_checkpoint(TRUNCATE)`) après un ménage.
+
+### Le ménage, le même pour tous les réveils
+
+Sans réseau, passkey ni déverrouillage. Fonctions du moteur seul, appelées depuis Swift ou Kotlin : pas de Flutter (il ne tient pas dans une extension).
+
+1. Android : poser d'abord l'alarme d'une heure plus tard, pour qu'un ménage tué ait une suite.
+2. Lire `Ancre`, puis `hors_ligne::reprendre(ancre, compte, compteur, demarrage)` ; écrire l'ancre rendue s'il y en a une. `None` : heure inconnue, s'arrêter.
+3. Prendre la plus petite `fin`. Après `maintenant()` : aller à 6. C'est le cas ordinaire : aucun contenu ouvert.
+4. Par discussion ayant des lignes échues, `LOT` (200) lignes au plus à la fois : **une** transaction d'écriture (`BEGIN IMMEDIATE`) qui relit la tête et ces lignes, appelle `fil`, et
+   écrit ce qu'il rend. Puis par conversation échue, de même : `copies`, écrit **sans changer la version**. Une clé ou un déchiffrement qui manque : arrêter là, ne
+   jamais donner un enregistrement vide ou illisible.
+5. Effacer les lignes d'appels échues, puis tout fichier reçu qu'aucune colonne `piece` ne nomme (d'aucune identité).
+6. Prochain réveil : `revenir_a(plus petite fin)`, une heure au plus ; `None` : plus rien à effacer.
+
+L'app ouverte fait la même chose elle-même. Relancée, ou reprise par le multitâche : donner `PremierPlan` au moteur et écrire ce qu'il rend **avant** de dessiner la première image
+(l'aperçu du multitâche est déjà caché) ; ce qui est échu n'est donc jamais revu.
+
+**Deux processus à la fois** (app figée ou ouverte, extension) : la transaction suffit. L'app garde ses messages en mémoire et réécrit par-dessus sans dommage : elle refait le même
+effacement, et la version inchangée évite qu'elle s'arrête. iPhone : ne jamais être suspendu avec une transaction ouverte sur la base partagée, sinon iOS tue
+l'app (`0xdead10cc`) : la protéger par `beginBackgroundTask`.
+
+### Les réveils
+
+| Système | Réveil | Sans réseau | Ce qu'il vaut |
+|---|---|---|---|
+| Android | alarme sur le temps écoulé (`setAndAllowWhileIdle`, `ELAPSED_REALTIME_WAKEUP`) | oui | à quelques minutes près, plus en veille profonde ; exacte seulement si la personne l'autorise (`SCHEDULE_EXACT_ALARM`) |
+| Android | démarrage du téléphone (`BOOT_COMPLETED`), app mise à jour | oui | repose l'alarme, perdue au redémarrage |
+| Android | notification reçue ; tâche périodique (WorkManager) en secours | non ; oui | en plus |
+| iPhone | extension de notification, à chaque message ou appel annoncé | non | app fermée ou chassée du multitâche ; 30 s et environ 24 Mo au plus ; doit afficher une notification, sauf autorisation de filtrage d'Apple |
+| iPhone | tâche de fond (`BGAppRefreshTask`, `BGProcessingTask`), redemandée à chaque ménage avec `revenir_a` | oui | quand iOS veut : souvent quelques fois par jour, **jamais garanti** ; aucune si l'app est chassée du multitâche ou l'actualisation en arrière-plan coupée |
+| iPhone | notification silencieuse | non | quelques-unes par heure au plus, pas si l'app est chassée |
+| Les deux | ouverture, retour au premier plan, passage en arrière-plan, tout réveil pour un appel | oui | avant d'afficher quoi que ce soit |
+
+La date que demande `BGTaskScheduler` est celle de l'horloge du téléphone (maintenant + durée) : la changer ne déplace que le réveil, jamais ce qui s'efface.
+
+### Limites, dites honnêtement
+
+- **iPhone fermé, sans réseau** : aucun moyen garanti par Apple de lancer du code à une heure dite. Un message échu peut rester **chiffré** sur le disque jusqu'à un réveil ;
+  il n'est plus jamais montré par l'app. Android est plus précis, pas parfait : certains fabricants retardent les alarmes, « Forcer l'arrêt » les supprime.
+- **Téléphone éteint** : rien ne tourne, rien ne s'efface. Rallumé et jamais déverrouillé : clés illisibles pour tous, l'app comprise ; le ménage attend le premier déverrouillage.
+- **Téléphone rooté ou app modifiée** : peut mentir sur le compteur et le démarrage, ou garder ce qu'il a déjà lu.
+- Mémoire flash : un bloc effacé peut subsister un temps dans la puce, chiffré par la clé du téléphone.
+- **Détruire la clé plutôt que le fichier** : écarté. Il faudrait une clé par message (l'heure change à la lecture), rangée dans une base qui a les mêmes restes que les fichiers, et du code qui
+  tourne à l'heure dite : le vrai problème reste. L'expiration de clé d'Android suit l'horloge du téléphone, qu'on peut changer ; l'iPhone n'en a pas. Seul
+  « Se déconnecter » détruit les clés.
+
+### Preuves (30 décembre 2026)
+
+- `tests/croises.rs` : redémarrages cumulés, compteur ou démarrage douteux, six mois sans réseau (app fermée, ouverte, redémarrée chaque semaine, sans aucune tâche de fond), deux identités,
+  copies en clair, pièces, ménage coupé après chaque écriture, ménage à côté d'une app figée, message redonné par le serveur, suppression faite sans réseau, trois téléphones effacés à la
+  même seconde, serveur menteur. Le simulateur au hasard lance en plus des ménages à côté de l'app et refuse toute heure gardée en avance sur la vraie.
+- `tests/menage.rs`, machine de développement : rien d'échu, 5 µs et 700 octets ; 200 000 messages échus (10 identités), 1,6 s et moins de 1 Mio ; une conversation de 1 000 copies à renvoyer, 17 ms et 13,5 Mio, son
+  enregistrement compris. Hors déchiffrement et base, à mesurer sur de vrais téléphones, comme le délai réel des réveils.

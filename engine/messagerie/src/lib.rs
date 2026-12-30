@@ -14,6 +14,7 @@ pub mod conversations;
 pub mod discussions;
 mod fil;
 mod garde;
+pub mod hors_ligne;
 pub mod preuve;
 pub mod profil;
 pub mod protocole;

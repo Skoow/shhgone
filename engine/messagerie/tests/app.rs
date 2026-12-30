@@ -159,6 +159,7 @@ impl Tel {
             departs: Vec::new(),
             ecarts: Vec::new(),
             hors_ligne: None,
+            ancre: None,
             demarrage: None,
         };
         Self {
@@ -238,6 +239,7 @@ impl Tel {
             departs: Vec::new(),
             ecarts: self.ecarts.clone(),
             hors_ligne: None,
+            ancre: None,
             demarrage: None,
         };
         Self {
@@ -308,7 +310,7 @@ impl Tel {
             Action::Reveiller { a } => return self.reveil = Some(a),
             Action::Couper(c) => return self.coupes.push(c),
             Action::Ecarts { octets } => return self.ecarts = octets,
-            Action::HorsLigne { .. } => panic!("démarrage inconnu"),
+            Action::HorsLigne { .. } | Action::Ancre { .. } => return,
             Action::Profil(K::Lire { requete }) => {
                 self.journal.push("profil lu".into());
                 let resultat = match self.profil_coupe {
@@ -502,6 +504,7 @@ impl Tel {
                 boite,
                 octets,
                 version,
+                fin: _,
             } => {
                 self.journal.push("rangé".into());
                 let libre = !self.conflit;
@@ -542,7 +545,7 @@ impl Tel {
                 ik,
                 lignes,
             } => {
-                for (cle, octets) in lignes {
+                for discussions::Rangement { cle, octets, .. } in lignes {
                     match octets {
                         Some(o) => self.fils.insert((ik, cle), o.to_vec()),
                         None => self.fils.remove(&(ik, cle)),
@@ -1716,6 +1719,7 @@ fn ouverture_neuve() -> Ouverture {
         departs: Vec::new(),
         ecarts: Vec::new(),
         hors_ligne: None,
+        ancre: None,
         demarrage: None,
         profil: Coffre::creer(Tel::profil_neuf("alice")),
         prive: Coffre::creer(Prive::default()),
@@ -1797,7 +1801,8 @@ fn heure_du_serveur_jamais_en_arriere_rattrapee_apres_la_veille() {
     assert!(m.ligne(B, A, &id).unwrap().vu.is_some());
     let fin = m.ligne(B, A, &id).unwrap().fin();
     let t = m.t;
-    let mut dater = |date| {
+    let mut dater = |dt, date| {
+        let t = t + dt;
         let quand = Moment {
             t,
             date_ms: Some(date),
@@ -1813,11 +1818,14 @@ fn heure_du_serveur_jamais_en_arriere_rattrapee_apres_la_veille() {
         )
     };
     for date in [h - 1, h - 3_600_000, 0] {
-        assert_eq!(dater(date), (h, false, false));
+        assert_eq!(dater(0, date), (h, false, false));
     }
-    assert_eq!(dater(fin - 1), (fin - 1, false, false));
-    assert_eq!(dater(fin), (fin, true, true));
-    assert_eq!(dater(h), (fin, true, false));
+    // Un saut n'est cru qu'à sa deuxième réponse, une minute après.
+    assert_eq!(dater(0, fin - 1 - MINUTE), (h, false, false));
+    assert_eq!(dater(MINUTE - 1, fin - 2), (h + MINUTE - 1, false, false));
+    assert_eq!(dater(MINUTE, fin - 1), (fin - 1, false, false));
+    assert_eq!(dater(MINUTE, fin), (fin, true, true));
+    assert_eq!(dater(MINUTE, h), (fin, true, false));
 }
 
 /// Conversations arrêtées (enregistrement écrit par un autre exemplaire de l'app) : leur réveil

@@ -362,12 +362,15 @@ pub enum Action {
         a: u64,
     },
     /// Écrire `octets` (à chiffrer) pour `boite` si sa version gardée est `version`, puis
-    /// répondre [`Evenement::Range`] ; la version suivante est `version + 1`.
+    /// répondre [`Evenement::Range`] ; la version suivante est `version + 1`. `fin` : première
+    /// échéance de ses copies en clair (ms, heure du serveur), gardée à côté pour
+    /// [`crate::hors_ligne::copies`].
     Ranger {
         ecriture: u64,
         boite: IdBoite,
         octets: Secret,
         version: u64,
+        fin: Option<u64>,
     },
     /// Message de l'autre, à remettre avant que son curseur soit rangé : remis au moins une
     /// fois ; l'app écarte un doublon par l'`id` de l'enveloppe.
@@ -714,6 +717,24 @@ fn ecrit(c: &Conv, compte: &str) -> Secret {
     octets
 }
 
+/// Première échéance des copies en clair.
+fn fin_des_copies(c: &Conv) -> Option<u64> {
+    let l = clairs(c).filter(|e| e.clair.is_some());
+    l.map(|e| e.echeance).min()
+}
+
+/// Enregistrement sans ses copies en clair échues à `maintenant`, et la prochaine échéance ; `None` :
+/// illisible, ou rien d'échu.
+pub(crate) fn purger_copies(
+    octets: &[u8],
+    compte: &str,
+    maintenant: u64,
+) -> Option<(Secret, Option<u64>)> {
+    let mut c = lire(octets, compte).ok()??;
+    let purge = c.purger_clairs(maintenant);
+    purge.then(|| (ecrit(&c, compte), fin_des_copies(&c)))
+}
+
 /// Conversations pas ouvertes (sans réseau) : l'enregistrement `e` sans ses copies en clair échues à
 /// `maintenant`, à écrire s'il a changé ; puis la prochaine échéance.
 pub(crate) fn purger_garde(
@@ -721,22 +742,21 @@ pub(crate) fn purger_garde(
     compte: &str,
     maintenant: u64,
 ) -> (Option<Action>, Option<u64>) {
-    let Ok(Some(mut c)) = lire(&e.octets, compte) else {
-        return (None, None);
+    let Some((octets, fin)) = purger_copies(&e.octets, compte, maintenant) else {
+        let c = lire(&e.octets, compte).ok().flatten();
+        return (None, c.and_then(|c| fin_des_copies(&c)));
     };
-    let ranger = c.purger_clairs(maintenant).then(|| {
-        e.octets = ecrit(&c, compte);
-        let version = e.version;
-        e.version += 1;
-        Action::Ranger {
-            ecriture: 0,
-            boite: e.boite,
-            octets: e.octets.clone(),
-            version,
-        }
-    });
-    let a_venir = clairs(&c).filter(|e| e.clair.is_some());
-    (ranger, a_venir.map(|e| e.echeance).min())
+    e.octets = octets.clone();
+    let version = e.version;
+    e.version += 1;
+    let ranger = Action::Ranger {
+        ecriture: 0,
+        boite: e.boite,
+        octets,
+        version,
+        fin,
+    };
+    (Some(ranger), fin)
 }
 
 fn jeton_neuf() -> Option<Jeton> {
@@ -2395,13 +2415,14 @@ impl Conversations {
             });
         }
         c.conv.purger_clairs(cx.maintenant);
-        let octets = ecrit(&c.conv, &self.compte);
+        let (octets, fin) = (ecrit(&c.conv, &self.compte), fin_des_copies(&c.conv));
         let version = self.versions.get(&boite).copied().unwrap_or(0);
         out.push(Action::Ranger {
             ecriture: self.numero,
             boite,
             octets,
             version,
+            fin,
         });
     }
 
