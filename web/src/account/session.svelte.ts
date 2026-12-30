@@ -13,27 +13,28 @@
 //   reste gardée sur l'appareil (persist.ts).
 // - Session toujours gardée sur l'appareil (persist.ts, chiffrée), jusqu'à « Se déconnecter »
 //   (décision du propriétaire du 2 décembre, D42-65 : plus de case « Rester connecté »).
-// - Coffre de profil (vaults.ts : pseudo, photo, langue, réglages), chiffré par une clé tirée de
-//   K_compte. Le coffre privé, secrets de la messagerie, est à l'app : le serveur ne le donne au site que juste après
-//   un geste de passkey, pour supprimer le compte avec ses identités ajoutées (supprimerTout).
-// - Pseudo : règle et p_canon du moteur (engine/index.ts, moteurPseudo).
+// - Coffre de profil (vaults.ts : pseudo, photo, langue, réglages, téléphone), chiffré par une clé tirée de
+//   K_compte ; le site le lit, l'app seule l'écrit. Le coffre privé, secrets de la messagerie, est à l'app : le serveur ne le donne au site que juste après
+//   un geste de passkey ou la clé, pour supprimer le compte avec ses identités ajoutées (supprimerTout).
 // - Déconnexion : le serveur oublie la session (au mieux) ; l'appareil efface la base de
 //   persist.ts (session gardée ET clé locale), K_compte et le clair des coffres.
 import * as api from "./api";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
-import { creerCoffre, ouvrir, priveDeJson, profilDeJson, profilEnJson, type Coffre, type Profil, type ThemeCompte } from "./vaults";
+import { coffreLu, ouvrir, priveDeJson, profilDeJson, type CoffreLu, type Profil } from "./vaults";
 import { lienPasskey, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { effacer, idbDuNavigateur, lire, lireCle, lireGen, retirerAnciens, sauver, sauverCle, sauverGen } from "./persist";
+import { telephoneDeclare, type TelephoneDeclare } from "./telephone";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as recupCle from "./recup";
 import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours } from "./webauthn";
 import { b64u, unb64u } from "../engine/pure";
-import { entreePrf, moteurPseudo, type MoteurPseudo } from "../engine/index";
+import { entreePrf } from "../engine/index";
 import { accountFlag } from "../app/account-flag.svelte";
 export { CompteError, type Demande, type EtatServeur, type Geste } from "./api";
 export { passkeysDisponibles };
 export { estMobile } from "./device";
+export { nomTelephone, type TelephoneDeclare } from "./telephone";
 export type { Parcours };
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -42,13 +43,10 @@ type Deps = {
   net: Net;
   idb: () => IDBFactory | null;
   agent: () => string;
-  pseudo: () => Promise<MoteurPseudo>;
   /** E_prf du moteur (32 octets). */
   ePrf: () => Promise<Uint8Array>;
   /** Compte ouvert ici, vu par la coque (en-tête, menu, onglets ; app/account-flag.svelte.ts). */
   signalerOuvert: (ouvert: boolean) => void;
-  /** Lance `f` dans `ms`. */
-  planifier: (ms: number, f: () => void) => void;
   maintenant: () => number;
   /** RP ID des passkeys (hôte du site) : signalUnknownCredential. */
   rpId: () => string;
@@ -58,10 +56,8 @@ const defaut = (): Deps => ({
   net: netParDefaut(),
   idb: idbDuNavigateur,
   agent: () => globalThis.navigator?.userAgent ?? "",
-  pseudo: moteurPseudo,
   ePrf: entreePrf,
   signalerOuvert: (v) => void (accountFlag.connected = v),
-  planifier: (ms, f) => void setTimeout(f, ms),
   maintenant: () => Date.now(),
   rpId: () => globalThis.location?.hostname ?? "",
 });
@@ -84,12 +80,14 @@ class EtatCompte {
    * rien n'est effacé ni fusionné, sortie par « Se déconnecter »).
    */
   erreur = $state.raw<"coffre_illisible" | "coffre_recule" | undefined>(undefined);
+  /** Le téléphone tel que l'app le déclare dans le coffre de profil. */
+  telephone = $state.raw<TelephoneDeclare | null>(null);
   /**
-   * Session fermée par le serveur (401 : connexion ailleurs, échéance,
-   * bannissement) : la page de connexion le dit (campagne d'essais du 6 décembre, COMPTE-7 et 22).
-   * En mémoire seulement ; remis à faux à l'ouverture suivante.
+   * Session fermée par le serveur : ailleurs, échue ou bannie (« session »), demande refusée par le téléphone
+   * (« refus »), ou compte supprimé (« supprime ») ; la page de connexion le dit (campagne d'essais du
+   * 6 décembre, COMPTE-7 et 22). En mémoire seulement ; remis à faux à l'ouverture suivante.
    */
-  sessionFermee = $state(false);
+  sessionFermee = $state<false | "session" | "refus" | "supprime">(false);
   /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
   recupere = $state(false);
   /** Les données s'ouvrent ici grâce à une clé gardée sur l'appareil (§5.5 : dit à l'écran). */
@@ -100,6 +98,11 @@ class EtatCompte {
   sessionGardee = $state(false);
   /** Geste grave demandé, en attente du téléphone ou accordé (demander, etatCompte). */
   demande = $state.raw<api.Demande | null>(null);
+  /** Dernier état lu du serveur, et passkeys du compte ; null : pas encore lus. */
+  infos = $state.raw<api.EtatServeur | null>(null);
+  passkeys = $state.raw<PasskeyVue[] | null>(null);
+  /** La session est liée à une passkey : le geste se demande sans passer par la fenêtre de confirmation. */
+  passkeyIci = $state(false);
 }
 export const account = new EtatCompte();
 
@@ -112,7 +115,7 @@ type Ouverte = {
   cles: ClesCompte;
   /** Passkey liée à la session (connexion, réauthentification), ou null (clé de récupération). */
   credId: Bytes | null;
-  profil: Coffre<Profil>;
+  profil: CoffreLu<Profil>;
 };
 let ouverte: Ouverte | null = null;
 /**
@@ -157,12 +160,13 @@ function oublierMemoire(): void {
   // ici ou dans un autre onglet (ecouterAutresOnglets n'appelait que oublierMemoire), session échue.
   deps.signalerOuvert(false);
   account.profil = account.erreur = undefined;
+  account.telephone = account.infos = account.passkeys = null;
+  account.passkeyIci = false;
   account.recupere = false;
   account.cleLocale = false;
   account.sessionGardee = false;
   account.demande = null;
-  cleDepuis = null;
-  pseudoDu = null;
+  oublierPreuves();
 }
 /** Tests : simule un rechargement de la page. */
 export const _oublierMemoire = oublierMemoire;
@@ -177,17 +181,18 @@ async function garde<T>(f: () => Promise<T>): Promise<T> {
     return await f();
   } catch (e) {
     if (avant !== oublis) throw e;
-    if (e instanceof api.CompteError && e.status === 401) await (suppressionEnvoyee ?? oublierFermee)();
+    if (e instanceof api.CompteError && e.status === 401) await (suppressionEnvoyee ?? (() => oublierFermee(raison(e))))();
     else if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     throw e;
   }
 }
 
+const raison = (e: api.CompteError) => (e.code === "refus" || e.code === "supprime" ? e.code : "session");
 /**
  * Session fermée par le serveur : oubliée sur l'appareil, et dite sur la page de connexion. Rouverte
  * depuis dans un autre onglet (autre jeton gardé) : reprise ici, jamais effacée.
  */
-async function oublierFermee(jeton = ouverte?.jeton): Promise<void> {
+async function oublierFermee(pourquoi: "session" | "refus" | "supprime", jeton = ouverte?.jeton): Promise<void> {
   oublis++;
   oublierMemoire();
   await ecritures;
@@ -195,7 +200,7 @@ async function oublierFermee(jeton = ouverte?.jeton): Promise<void> {
   if (restant !== undefined && restant !== jeton) return restaurer().catch(() => undefined);
   const idb = deps.idb();
   if (idb) await effacer(idb).catch(() => undefined);
-  account.sessionFermee = true;
+  account.sessionFermee = pourquoi;
 }
 
 async function oublierAppareil(): Promise<void> {
@@ -236,18 +241,17 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   const idb = deps.idb();
   const dejaVu = (idb ? await lireGen(idb, s.h).catch(() => null) : null) ?? 0;
   const src = s.profil;
-  let profil: Coffre<Profil>;
+  let profil: CoffreLu<Profil>;
   try {
     // Session gardée (« relire ») : son gen n'est réécrit qu'à memoriser ; le plus grand gen vu
     // compte aussi (COMPTE-1 et 2).
     const gen = "relire" in src ? Math.max(src.relire, dejaVu) : src.gen;
     if (gen < dejaVu) throw new Error("coffre_recule");
-    profil = creerCoffre<Profil>({
+    profil = coffreLu<Profil>({
       sorte: "profil",
       cle: cles.profil,
       h: s.h,
-      transport: { lire: () => api.lireCoffre(deps.net, s.jeton, "profil"), ecrire: (ifGen, blob) => api.ecrireProfil(deps.net, s.jeton, ifGen, blob) },
-      versJson: profilEnJson,
+      lire: () => api.lireCoffre(deps.net, s.jeton, "profil"),
       deJson: profilDeJson,
       valeur: "blob" in src ? profilDeJson(await ouvrir("profil", cles.profil, s.h, src.blob, src.gen)) : (undefined as unknown as Profil),
       gen,
@@ -268,8 +272,10 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   account.sessionFermee = false;
   account.sessionGardee = true;
   ouverte = { jeton: s.jeton, h: s.h, kCompte: s.kCompte, cles, credId: s.credId, profil };
+  lierPasskey(ouverte, s.credId);
   recenteDepuis = s.restauree ? null : deps.maintenant();
-  account.profil = profil.valeur;
+  passkeyDepuis = s.credId ? recenteDepuis : null;
+  poserProfil(profil.valeur);
   account.etat = "ouvert";
   deps.signalerOuvert(true); // avec l'état, ni avant ni après (la barre du bas suit l'état)
   account.supprime = false;
@@ -281,38 +287,19 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   // Passkey qui n'ouvre pas les données ici : l'appareil garde K_compte (§5.5).
   if (s.cleLocale && !s.restauree) await garderCle(o);
   if (ouverte !== o) throw new Error("session_oubliee");
-  // Aucun mois connu : le compte à rebours des 6 mois part d'ici.
-  if (o.profil.valeur.cleVerifiee === undefined) void noterCleVerifiee().catch(() => undefined);
+}
+
+function poserProfil(p: Profil): void {
+  account.profil = p;
+  account.telephone = telephoneDeclare(p.inconnus?.telephone, deps.maintenant());
+}
+function lierPasskey(o: Ouverte, credId: Bytes | null): void {
+  o.credId = credId;
+  account.passkeyIci = credId !== null;
 }
 
 async function ePrf(): Promise<Uint8Array> {
   return (ePrfCache ??= await deps.ePrf());
-}
-
-/** Pseudo affiché et p_canon ; réservé : Error("pseudo_reserve"). */
-async function pseudoCanon(p: string): Promise<{ affiche: string; pCanon: string }> {
-  const s = await deps.pseudo();
-  const affiche = s.pseudoNouveau(p);
-  const pCanon = s.pseudoCanon(affiche);
-  if (s.pseudoReserve(pCanon)) throw new Error("pseudo_reserve");
-  return { affiche, pCanon };
-}
-
-// --- Saisie (écrans) ----------------------------------------------------------------------------
-
-/**
- * Vérifie sur l'appareil, sans requête, le pseudo saisi : pseudo_longueur, pseudo_caracteres,
- * pseudo_reserve. Objet vide : rien à redire.
- */
-export async function verifierSaisie(s: { pseudo?: string }): Promise<Partial<Record<"pseudo", string>>> {
-  if (s.pseudo === undefined) return {};
-  try {
-    await pseudoCanon(s.pseudo);
-    return {};
-  } catch (e) {
-    if (e instanceof Error) return { pseudo: e.message };
-    throw e;
-  }
 }
 
 /**
@@ -451,8 +438,6 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
     kCompte.fill(0);
     throw e;
   }
-  // La clé vient de servir : elle est donc en main (rappel des 6 mois).
-  void noterCleVerifiee().catch(() => undefined);
   return "recup";
 }
 
@@ -495,7 +480,6 @@ async function reparerParCle(att: { ouv: api.Ouverture; prf: Bytes | null }, r: 
     kCompte.fill(0);
     throw e;
   }
-  void noterCleVerifiee().catch(() => undefined);
   return res;
 }
 
@@ -507,10 +491,23 @@ let recenteDepuis: number | null = null;
 // Le serveur compte 15 min pour qu'une preuve s'ajoute à l'autre ; moins ici, pour la même raison.
 const PREUVE_MS = 780_000;
 let cleDepuis: number | null = null;
-/** Clé de récupération prouvée au serveur, encore assez récente pour s'ajouter à une passkey. */
-export const cleProuvee = (): boolean => cleDepuis !== null && deps.maintenant() - cleDepuis < PREUVE_MS;
+let passkeyDepuis: number | null = null;
+// Le serveur compte 2 min pour un geste de passkey (coffre privé lu en supprimant le compte).
+const GESTE_MS = 90_000;
+let gesteDepuis: number | null = null;
+const depuisMoinsDe = (t: number | null, ms: number): boolean => t !== null && deps.maintenant() - t < ms;
+/** Clé de récupération prouvée au serveur, encore assez récente pour s'ajouter à une passkey. Faux après un rechargement. */
+export const cleProuvee = (): boolean => depuisMoinsDe(cleDepuis, PREUVE_MS);
+/** De même, passkey prouvée. */
+export const passkeyProuvee = (): boolean => depuisMoinsDe(passkeyDepuis, PREUVE_MS);
+/** Geste de passkey tout juste fait (une connexion n'en est pas un). */
+export const gesteRecent = (): boolean => depuisMoinsDe(gesteDepuis, GESTE_MS);
+/** Le serveur ne les a plus (redémarrage, clé renouvelée dans l'app) : elles sont à refaire. */
+export function oublierPreuves(): void {
+  recenteDepuis = passkeyDepuis = gesteDepuis = cleDepuis = null;
+}
 /** Connexion ou geste de passkey de moins de 3 min : une action sensible peut commencer sans autre geste. */
-export const sessionRecente = (): boolean => recenteDepuis !== null && deps.maintenant() - recenteDepuis < RECENTE_MS;
+export const sessionRecente = (): boolean => depuisMoinsDe(recenteDepuis, RECENTE_MS);
 
 /** Charge la cérémonie de réauthentification avant le clic (écran qui en aura besoin). */
 export async function preparerReauth(): Promise<void> {
@@ -527,8 +524,8 @@ async function reauthLien(o: Ouverte): Promise<Lien> {
   const a = await obtenir(optionsAssertion(c.options, await ePrf()));
   const envs = await garde(() => api.reauthFin(deps.net, o.jeton, c.etape, a.credential));
   if (ouverte === o) {
-    o.credId = a.credId;
-    recenteDepuis = deps.maintenant();
+    lierPasskey(o, a.credId);
+    recenteDepuis = passkeyDepuis = gesteDepuis = deps.maintenant();
   }
   return { credId: a.credId, prf: a.prf, enveloppes: envs };
 }
@@ -550,10 +547,10 @@ export async function confirmerParPasskey(): Promise<void> {
 
 // --- Gestes graves (D42-225 ; conception du compte par passkey §3.8) ------------------------------
 
-/** Le geste grave peut-il se faire ? Sinon la demande part au téléphone (account.demande). Session récente. */
-export async function demander(geste: api.Geste): Promise<boolean> {
+/** Le geste grave peut-il se faire ? Sinon la demande part au téléphone (account.demande). `passkey` : celle à retirer. Session récente. */
+export async function demander(geste: api.Geste, passkey?: string): Promise<boolean> {
   const o = ouverteOuErreur();
-  account.demande = await garde(() => api.demander(deps.net, o.jeton, geste));
+  account.demande = await garde(() => api.demander(deps.net, o.jeton, geste, passkey));
   return account.demande === null || account.demande.accord;
 }
 
@@ -601,9 +598,11 @@ export async function listePasskeys(): Promise<PasskeyVue[]> {
   const o = ouverteOuErreur();
   const l = await garde(() => api.passkeys(deps.net, o.jeton));
   const courante = o.credId ? b64u(o.credId) : "";
-  return Promise.all(
+  const vues = await Promise.all(
     l.map(async (p) => ({ id: b64u(p.credId), ajoutee: p.ajoutee, nom: p.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, lienPasskey(p.credId), p.etiquette) : null, synchronisable: p.be, ouvre: p.prf, courante: b64u(p.credId) === courante })),
   );
+  if (ouverte === o) account.passkeys = vues;
+  return vues;
 }
 
 /** Charge la cérémonie d'ajout (session récente) avant le clic ; « recent » : confirmerParPasskey d'abord ; « attente » : demander d'abord. */
@@ -665,7 +664,7 @@ async function finirAjout(prf: Bytes | null): Promise<void> {
     // Session ouverte par la clé de récupération (aucune passkey liée) : une passkey créée sur CET
     // appareil devient « cette passkey » (essais du 28 novembre : l'ordinateur ne marquait aucune).
     if (o.credId === null && a.c.attachement === "platform" && ouverte === o) {
-      o.credId = a.c.credId;
+      lierPasskey(o, a.c.credId);
       await memoriser(o).catch(() => undefined);
     }
   } finally {
@@ -701,12 +700,12 @@ export async function nommerPasskey(id: string, nom: string): Promise<void> {
   await garde(() => api.passkeysNommer(deps.net, o.jeton, unb64u(id), e));
 }
 
-/** Retrait (session récente : 403 recent → confirmerParPasskey ; la dernière : 409 derniere). Vrai si le gestionnaire a été prévenu. */
+/** Retrait (session récente ; la dernière : clé de récupération prouvée, sinon 409 derniere). Vrai si le gestionnaire a été prévenu. */
 export async function retirerPasskey(id: string): Promise<boolean> {
   const o = ouverteOuErreur();
   const credId = unb64u(id);
   await garde(() => api.passkeysRetirer(deps.net, o.jeton, credId));
-  if (o.credId && b64u(o.credId) === id) o.credId = null;
+  if (o.credId && b64u(o.credId) === id) lierPasskey(o, null);
   return signalerInconnue(deps.rpId(), credId);
 }
 
@@ -736,44 +735,14 @@ export async function enregistrerNouvelleCle(): Promise<void> {
   n.r.fill(0);
   nouvelleCle = null;
   account.recupere = false;
+  cleDepuis = null; // la preuve de l'ancienne clé ne vaut plus rien
   await memoriser(o);
-  await noterCleVerifiee().catch(() => undefined);
-}
-
-// --- Rappel des 6 mois : la clé de récupération est-elle encore en main ? -----------------------
-
-/** Mois entre deux rappels. */
-export const RAPPEL_CLE_MOIS = 6;
-
-/** Mois « AAAA-MM » (UTC) d'un instant en millisecondes. */
-export function moisDe(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-/** Rappel dû : 6 mois ou plus depuis le mois noté ; aucun mois noté : non (il est posé à l'ouverture). */
-export function rappelCleDu(mois: string | undefined, maintenant: number): boolean {
-  const m = mois === undefined ? null : /^(\d{4})-(\d{2})$/.exec(mois);
-  if (!m) return false;
-  const d = new Date(maintenant);
-  const ecart = (d.getUTCFullYear() - Number(m[1])) * 12 + (d.getUTCMonth() + 1 - Number(m[2]));
-  return ecart >= RAPPEL_CLE_MOIS;
-}
-
-/** Rappel dû pour le compte ouvert (lu dans un effet ou le gabarit). */
-export const rappelCle = (): boolean => account.etat === "ouvert" && rappelCleDu(account.profil?.cleVerifiee, deps.maintenant());
-
-/** Note le mois courant comme dernière preuve que la clé est en main (coffre de profil). */
-async function noterCleVerifiee(): Promise<void> {
-  const mois = moisDe(deps.maintenant());
-  if (account.profil?.cleVerifiee === mois) return;
-  await ecrireProfil({ cleVerifiee: mois });
 }
 
 /**
  * Vérifie une clé retapée SUR L'APPAREIL : l'enveloppe Env_r du compte est lue (session ouverte),
  * puis ouverte par la clé saisie ; juste si elle rend K_compte. Rien de la clé n'est envoyé.
- * Saisie mal formée : erreurs cle_recup_* du moteur. Juste : mois noté dans le coffre de profil.
+ * Saisie mal formée : erreurs cle_recup_* du moteur.
  */
 export async function verifierCle(saisie: string): Promise<boolean> {
   const o = ouverteOuErreur();
@@ -794,99 +763,30 @@ export async function verifierCle(saisie: string): Promise<boolean> {
   let diff = k.length ^ o.kCompte.length;
   for (let i = 0; i < Math.min(k.length, o.kCompte.length); i++) diff |= k[i]! ^ o.kCompte[i]!;
   k.fill(0);
-  if (diff !== 0) return false;
-  await noterCleVerifiee();
-  return true;
+  return diff === 0;
 }
 
 export { groupeAVerifier, groupeJuste, fichierTexte, jourLocal, nomFichierCle } from "./recup";
 
 // --- État du compte ---------------------------------------------------------------------------
 
-/** GET /api/account : date de création, téléphone connecté. */
-export async function etatCompte(): Promise<api.EtatServeur> {
+/** GET /api/account ; le coffre de profil n'est relu que si l'app l'a changé. */
+export async function etatCompte(): Promise<void> {
   const o = ouverteOuErreur();
   const e = await garde(() => api.etat(deps.net, o.jeton));
-  if (ouverte === o) account.demande = e.demande;
-  return e;
+  if (ouverte !== o) return;
+  account.infos = e;
+  account.demande = e.demande;
+  if (e.genProfil === o.profil.gen) return;
+  const p = await garde(() => o.profil.relire());
+  if (ouverte === o) poserProfil(p);
 }
-
-// --- Pseudo ----------------------------------------------------------------------------------
-
-/** Pseudo libre parmi les comptes ? Réservé : false, sans requête. Règle non tenue : erreur pseudo_*. */
-export async function pseudoLibre(p: string): Promise<boolean> {
-  let canon: string, affiche: string;
-  try {
-    ({ pCanon: canon, affiche } = await pseudoCanon(p));
-  } catch (e) {
-    if (e instanceof Error && e.message === "pseudo_reserve") return false;
-    throw e;
-  }
-  const o = ouverteOuErreur();
-  return garde(() => api.pseudoVerifier(deps.net, o.jeton, canon, affiche));
-}
-
-/** Change le pseudo (libre le premier jour, puis 3 fois sur 12 mois : serveur), puis l'écrit dans le coffre de profil. */
-export async function changerPseudo(p: string): Promise<void> {
-  const o = ouverteOuErreur();
-  const { affiche, pCanon } = await pseudoCanon(p);
-  await garde(() => api.changerPseudo(deps.net, o.jeton, pCanon, affiche));
-  pseudoDu = affiche;
-  await ecrirePseudo(o);
-}
-/** Pseudo accepté par le serveur, pas encore écrit dans le coffre de profil. */
-let pseudoDu: string | null = null;
-const PSEUDO_MS = 60_000;
-/** Échec passager : le nouveau pseudo s'affiche déjà, l'écriture est refaite chaque minute. */
-async function ecrirePseudo(o: Ouverte): Promise<void> {
-  const pseudo = pseudoDu;
-  if (pseudo === null || ouverte !== o) return;
-  try {
-    await ecrireProfil({ pseudo });
-    if (pseudoDu === pseudo) pseudoDu = null;
-  } catch (e) {
-    if (!passager(e) || ouverte !== o) throw e;
-    account.profil = { ...account.profil!, pseudo };
-    deps.planifier(PSEUDO_MS, () => void ecrirePseudo(o).catch(() => undefined));
-  }
-}
-
-// --- Coffres ---------------------------------------------------------------------------------
 
 function ouverteOuErreur(): Ouverte {
   if (!ouverte) throw new Error("aucune_session");
   return ouverte;
 }
 
-export async function ecrireProfil(patch: Partial<Profil>): Promise<void> {
-  const o = ouverteOuErreur();
-  const v = await garde(() => o.profil.ecrire((v) => ({ ...v, ...patch })));
-  if (ouverte !== o) return;
-  account.profil = v;
-  await memoriser(o);
-}
-
-/**
- * Thème du compte (UI §3.4), dans les réglages du coffre de profil : null = suivre le réglage de
- * l'appareil (champ retiré). Calculé depuis le coffre tel qu'il est écrit, pas depuis l'affichage.
- */
-export async function ecrireTheme(theme: ThemeCompte | null): Promise<void> {
-  const o = ouverteOuErreur();
-  const v = await garde(() =>
-    o.profil.ecrire((v) => ({ ...v, reglages: { ...v.reglages, theme: theme ?? undefined } })),
-  );
-  if (ouverte !== o) return;
-  account.profil = v;
-  await memoriser(o);
-}
-
-/** Thème du compte ouvert : undefined sans session ouverte, null (suivre l'appareil) ou un thème. */
-export function themeDuCompte(): ThemeCompte | null | undefined {
-  if (account.etat !== "ouvert" || !account.profil) return undefined;
-  return account.profil.reglages.theme ?? null;
-}
-
-const passager = (e: unknown): boolean => (e instanceof api.CompteError ? e.status >= 500 || e.status === 429 || e.status === 409 : e instanceof Error && e.message === "reseau");
 // --- Rechargement, déconnexion ----------------------------------------------------------------
 
 /** Au démarrage : rouvre la session gardée sur l'appareil ; sinon rien. Session échue : oubliée. */
@@ -916,15 +816,13 @@ export async function restaurer(): Promise<void> {
     s.kCompte.fill(0);
     if (depassee()) return;
     // Session échue ou fermée ailleurs : cas attendu, l'appareil oublie la session sans erreur.
-    if (e instanceof api.CompteError && e.status === 401) return oublierFermee(s.jeton);
+    if (e instanceof api.CompteError && e.status === 401) return oublierFermee(raison(e), s.jeton);
     if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     account.etat = "absent"; // réseau : la session gardée reste, un prochain restaurer() réessaie
     throw e;
   }
 }
 
-/** Attente au plus de l'écriture du coffre avant l'effacement (« Se déconnecter »). */
-const VIDER_MAX_MS = 5_000;
 /**
  * Déconnexion : l'appareil oublie tout (clé locale comprise : la clé de récupération sera
  * redemandée là où la passkey n'ouvre pas les données), même si le serveur ne répond pas ; les
@@ -934,11 +832,6 @@ const VIDER_MAX_MS = 5_000;
 export async function seDeconnecter(): Promise<void> {
   const jeton = ouverte?.jeton ?? (await jetonGarde());
   const enAttente = cleAttendue?.ouv.session;
-  // Pseudo changé et pas encore écrit dans le coffre : écrit maintenant ; réseau figé : perdu après
-  // VIDER_MAX_MS, l'effacement a toujours lieu.
-  let t: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([ouverte ? ecrirePseudo(ouverte).catch(() => undefined) : undefined, new Promise((r) => (t = setTimeout(r, VIDER_MAX_MS)))]);
-  clearTimeout(t);
   await oublierAppareil();
   annoncerDeconnexion();
   for (const j of [jeton, enAttente]) if (j !== undefined) await revoquer(j);
@@ -1010,13 +903,9 @@ export function ecouterAutresOnglets(): () => void {
   };
   return () => c.close();
 }
-/** Relecture du coffre au retour sur l'onglet : au plus une fois par minute. */
-const RELECTURE_COFFRE_MS = 60_000;
-let coffreRelu = 0;
 /**
  * Retour sur l'onglet ou du réseau : une session gardée que le réseau a empêché d'ouvrir est
- * rouverte ; une session fermée ailleurs ou échue est vue tout de suite (401). Puis le coffre de profil
- * est relu : pseudo, photo ou réglages changés ailleurs.
+ * rouverte ; une session fermée ailleurs ou échue est vue tout de suite (401).
  */
 export async function verifierAuRetour(): Promise<void> {
   if (!ouverte) {
@@ -1024,15 +913,6 @@ export async function verifierAuRetour(): Promise<void> {
     return;
   }
   await etatCompte().catch(() => undefined);
-  const o = ouverte;
-  if (!o || deps.maintenant() - coffreRelu < RELECTURE_COFFRE_MS) return;
-  coffreRelu = deps.maintenant();
-  try {
-    const profil = await garde(() => o.profil.relire());
-    if (ouverte === o) account.profil = profil;
-  } catch {
-    // Réseau ou coffre illisible : le prochain retour réessaie.
-  }
 }
 
 // --- Appareil ----------------------------------------------------------------------
@@ -1045,7 +925,7 @@ export function nomAppareilIci(): string {
 // --- Suppression du compte -------------------------------------------------------------------------
 
 /**
- * Supprime le compte (§21.12, §3.6), après confirmerParPasskey (session récente). D'abord les
+ * Supprime le compte (§21.12, §3.6), juste après une preuve (geste de passkey ou clé). D'abord les
  * identités ajoutées par une app, par leur s_boite lu dans le coffre privé, sans session
  * (décision du propriétaire, 26 décembre 2026) ; un échec arrête tout avant la suppression du compte.
  * Puis le compte ; l'appareil l'oublie, et chaque passkey est signalée inconnue au gestionnaire là où

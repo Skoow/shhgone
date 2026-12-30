@@ -8,7 +8,6 @@ import { setLang } from "../i18n/i18n.svelte";
 import { resetAnnounce } from "./announce";
 import Banner from "./Banner.svelte";
 import IconButton from "./IconButton.svelte";
-import InlineConfirm from "./InlineConfirm.svelte";
 import Sheet from "./Sheet.svelte";
 import TextField from "./TextField.svelte";
 
@@ -67,48 +66,6 @@ describe("Banner", () => {
   });
 });
 
-describe("InlineConfirm", () => {
-  it("remplace le bouton, focus sur Annuler, Annuler rend le focus au déclencheur", async () => {
-    const onconfirm = vi.fn();
-    show(InlineConfirm, { label: "Supprimer", message: "Sûr ?", confirmLabel: "Supprimer", onconfirm, kind: "danger" });
-    const trigger = document.querySelector("button")!;
-    trigger.focus();
-    trigger.click();
-    await settle();
-    expect(document.querySelector('[role="group"]')).not.toBeNull();
-    expect(document.activeElement?.textContent).toContain("Annuler");
-    expect(onconfirm).not.toHaveBeenCalled();
-    (document.activeElement as HTMLButtonElement).click();
-    await settle();
-    expect(document.activeElement?.textContent).toContain("Supprimer");
-  });
-  it("Confirmer appelle onconfirm une fois", async () => {
-    const onconfirm = vi.fn();
-    show(InlineConfirm, { label: "Go", message: "Sûr ?", confirmLabel: "Oui", onconfirm });
-    document.querySelector("button")!.click();
-    await settle();
-    const yes = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Oui"))!;
-    yes.click();
-    yes.click();
-    expect(onconfirm).toHaveBeenCalledTimes(1);
-  });
-  // Campagne d'essais du 6 décembre (PG-11).
-  it("Échap = Annuler (focus rendu au déclencheur)", async () => {
-    const onconfirm = vi.fn();
-    show(InlineConfirm, { label: "Supprimer", message: "Sûr ?", confirmLabel: "Oui", onconfirm });
-    const trigger = document.querySelector("button")!;
-    trigger.focus();
-    trigger.click();
-    await settle();
-    expect(document.querySelector('[role="group"]')).not.toBeNull();
-    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await settle();
-    expect(document.querySelector('[role="group"]')).toBeNull();
-    expect(document.activeElement?.textContent).toContain("Supprimer");
-    expect(onconfirm).not.toHaveBeenCalled();
-  });
-});
-
 describe("Sheet", () => {
   it("showModal, Échap/close ferme et le focus revient au déclencheur", async () => {
     const opener = document.createElement("button");
@@ -146,44 +103,6 @@ describe("Sheet", () => {
     expect(props.open).toBe(false);
     expect(document.activeElement).toBe(opener);
     expect(onclose).toHaveBeenCalled();
-  });
-});
-
-describe("InlineConfirm : Annuler inactif pendant l'action (mineur 5)", () => {
-  it("Annuler désactivé tant que onconfirm s'exécute", async () => {
-    let release!: () => void;
-    const onconfirm = vi.fn(() => new Promise<void>((r) => (release = r)));
-    show(InlineConfirm, { label: "Go", message: "Sûr ?", confirmLabel: "Oui", onconfirm });
-    document.querySelector("button")!.click();
-    await settle();
-    const [cancel, yes] = [...document.querySelectorAll<HTMLButtonElement>('[role="group"] button')];
-    yes!.click();
-    flushSync();
-    expect(cancel!.disabled).toBe(true);
-    cancel!.click();
-    expect(document.querySelector('[role="group"]')).not.toBeNull(); // pas de retour au bouton d'origine
-    release();
-    await settle();
-    expect(document.querySelector('[role="group"]')).toBeNull();
-  });
-});
-
-describe("InlineConfirm : une action confirmée n'est lancée qu'une fois", () => {
-  it("téléphone : feuille refermée pendant l'action, second appui sur la question revenue dans la page", async () => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
-    const onconfirm = vi.fn(() => new Promise<void>(() => undefined));
-    show(InlineConfirm, { label: "Détruire", message: "Sûr ?", confirmLabel: "Oui", onconfirm });
-    document.querySelector("button")!.click();
-    await settle();
-    const oui = () => [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent!.trim() === "Oui");
-    const dlg = document.querySelector("dialog")!;
-    expect(dlg.contains(oui()[0]!)).toBe(true);
-    oui()[0]!.click();
-    flushSync();
-    dlg.close();
-    await settle();
-    for (const b of oui()) b.click();
-    expect(onconfirm).toHaveBeenCalledTimes(1);
   });
 });
 

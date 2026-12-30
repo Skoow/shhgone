@@ -42,13 +42,20 @@ func coffreValide(c Coffre, b []byte, gen uint64) bool {
 }
 
 // LireCoffre : le coffre et son gen. Le coffre privé (secrets de la messagerie) ne se lit depuis le site
-// que juste après un geste de passkey, pour supprimer le compte et ses identités ajoutées.
+// que pour supprimer le compte et ses identités ajoutées : juste après un geste de passkey, ou par la clé de
+// récupération seule quand aucun téléphone n'est à prévenir (elle pourrait alors déjà en connecter un, qui lit tout).
 func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 	if sorte != Profil && sorte != Prive {
 		return nil, 0, ErrRequete
 	}
 	if sorte == Prive && c.Site && !c.Geste {
-		return nil, 0, ErrRecent
+		attend, err := s.attend(s.db, c, s.now())
+		if err != nil {
+			return nil, 0, err
+		}
+		if attend || !c.Recente || !s.cleProuvee(c) {
+			return nil, 0, ErrRecent
+		}
 	}
 	col, gcol, _ := sorte.colonnes()
 	var b []byte
@@ -61,13 +68,13 @@ func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 }
 
 // EcrireCoffre : écrit blob si le gen du serveur est ifGen (sinon ErrConflit, avec le gen du
-// serveur) ; blob doit porter gen = ifGen + 1. 600 écritures par heure pour les deux coffres
+// serveur) ; blob doit porter gen = ifGen + 1. App seulement. 600 écritures par heure pour les deux coffres
 // ensemble (une écriture refusée pour conflit compte : elle a été tentée).
 func (s *Service) EcrireCoffre(c Courante, sorte Coffre, ifGen uint64, blob []byte) (uint64, error) {
 	if ifGen >= 1<<62 || !coffreValide(sorte, blob, ifGen+1) {
 		return 0, ErrRequete
 	}
-	if sorte == Prive && c.Site {
+	if c.Site {
 		return 0, ErrSorte
 	}
 	now := s.now()

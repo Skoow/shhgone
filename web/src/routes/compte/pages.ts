@@ -3,7 +3,7 @@ import { account } from "../../account/session.svelte";
 export { default as Compte } from "./Compte.svelte";
 export { default as Connexion } from "./Connexion.svelte";
 export { default as Recuperation } from "./Recuperation.svelte";
-export { ecouterAutresOnglets, ecrireTheme, rappelCle, restaurer, seDeconnecter, themeDuCompte, verifierAuRetour } from "../../account/session.svelte";
+export { ecouterAutresOnglets, restaurer, seDeconnecter, verifierAuRetour } from "../../account/session.svelte";
 /** Session ouverte sur cet appareil (page Compte, menu) ; lu dans un effet ou le gabarit. */
 export const connecte = (): boolean => account.etat === "ouvert";
 /** Pseudo du profil ouvert (menu du compte de la barre du haut), ou null. */
@@ -15,4 +15,4 @@ export const supprime = (): boolean => account.supprime;
 /** Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12) : bloqué. */
 export const coffreRecule = (): boolean => account.erreur === "coffre_recule";
 /** Session fermée par le serveur pendant la visite (COMPTE-7, 22) : dit sur toutes les pages. */
-export const sessionFermee = (): boolean => account.sessionFermee && account.etat !== "ouvert";
+export const sessionFermee = () => account.etat !== "ouvert" && account.sessionFermee;

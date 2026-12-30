@@ -9,11 +9,8 @@
 //   gardée par prudence : rien de secret n'y va. JSON strict `v: 1` ; une version inconnue n'est
 //   ni lue ni réécrite (coffre_version : on n'écrase pas un format plus récent).
 // - Coffre privé : clés, contacts et réglages de la messagerie (CoffrePrive).
-// - Écriture : `if_gen` = gen connu, coffre scellé avec gen + 1 ; 409 → relecture du coffre du
-//   serveur, les modifications en attente sont rejouées dessus (fusion), nouvel essai (3 au plus).
-//   Un gen plus petit que le plus grand vu est refusé (coffre_recule : retour en arrière du
-//   serveur ou rejeu d'un vieux coffre).
-import { CompteError } from "./api";
+// - Le site lit seulement (D42-225) : l'app écrit. Un gen plus petit que le plus grand vu est refusé
+//   (coffre_recule : retour en arrière du serveur ou rejeu d'un vieux coffre).
 import { b64u, concat, unb64u, utf8 } from "../engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -429,73 +426,40 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
   return { ...out, ...inconnusDe(o, CONNUS) };
 }
 
-// --- Écritures avec fusion -------------------------------------------------------------------
+// --- Lecture du coffre de profil par la session ------------------------------------------------
 
-/** Accès au coffre du serveur (api.ts), pour une session. */
-export type Transport = {
-  lire(): Promise<{ blob: Uint8Array; gen: number }>;
-  /** Nouveau gen ; 409 : CompteError("conflict") avec le gen du serveur. */
-  ecrire(ifGen: number, blob: Bytes): Promise<number>;
-};
-
-export type Coffre<T> = {
+export type CoffreLu<T> = {
   readonly valeur: T;
   readonly gen: number;
-  /** Applique `patch` au contenu courant et l'écrit ; sur 409, relit et rejoue `patch`. */
-  ecrire(patch: (v: T) => T): Promise<T>;
   /** Relit le coffre du serveur (gen plus petit que le plus grand vu : coffre_recule). */
   relire(): Promise<T>;
 };
 
-const ESSAIS = 3;
-
-export function creerCoffre<T>(o: {
+/** Coffre que le site ne fait que lire (D42-225 : l'app seule l'écrit). */
+export function coffreLu<T>(o: {
   sorte: Sorte;
   cle: CryptoKey;
   h: Uint8Array;
-  transport: Transport;
-  versJson: (v: T) => Bytes;
+  lire: () => Promise<{ blob: Uint8Array; gen: number }>;
   deJson: (b: Uint8Array) => T;
   valeur: T;
   gen: number;
   /**
-   * Gen authentifié (coffre déchiffré, ou écriture acceptée) plus grand que le plus grand vu :
-   * la session le retient sur l'appareil AVANT que la valeur serve (D42-43 ; campagne d'essais du
-   * 6 décembre, COMPTE-1 et 2 : un coffre plus ancien rendu plus tard est refusé, jamais fusionné).
+   * Gen authentifié (coffre déchiffré) plus grand que le plus grand vu : la session le retient sur l'appareil
+   * AVANT que la valeur serve (D42-43 ; campagne d'essais du 6 décembre, COMPTE-1 et 2).
    */
   surGen?: (g: number) => Promise<void>;
-}): Coffre<T> {
-  let valeur = o.valeur;
-  let gen = o.gen;
-  /** Plus grand gen vu (lu ou écrit) : jamais moins. */
-  let vu = o.gen;
-  const verifier = (g: number) => {
-    if (g < vu) throw new Error("coffre_recule");
-  };
-  const voir = async (g: number) => {
-    verifier(g);
-    if (g > vu) {
-      vu = g;
-      await o.surGen?.(g);
-    }
-  };
-  // L'une après l'autre : une lecture qui croise une écriture d'ici passerait pour un retour en arrière.
+}): CoffreLu<T> {
+  let { valeur, gen } = o;
+  // L'une après l'autre : deux réponses qui se croisent passeraient pour un retour en arrière.
   let file: Promise<unknown> = Promise.resolve();
-  const enFile = <R>(f: () => Promise<R>): Promise<R> => {
-    const p = file.then(f);
-    file = p.catch(() => undefined);
-    return p;
-  };
   async function lire(): Promise<T> {
-    const r = await o.transport.lire();
-    verifier(r.gen);
-    // Retenu seulement une fois le coffre déchiffré : un gen inventé par le serveur (non
-    // authentifié) ne bloque jamais l'appareil.
+    const r = await o.lire();
+    if (r.gen < gen) throw new Error("coffre_recule");
+    // Retenu seulement une fois le coffre déchiffré : un gen inventé par le serveur ne bloque jamais l'appareil.
     const v = o.deJson(await ouvrir(o.sorte, o.cle, o.h, r.blob, r.gen));
-    await voir(r.gen);
-    valeur = v;
-    gen = r.gen;
-    return v;
+    if (r.gen > gen) await o.surGen?.((gen = r.gen));
+    return (valeur = v);
   }
   return {
     get valeur() {
@@ -504,25 +468,10 @@ export function creerCoffre<T>(o: {
     get gen() {
       return gen;
     },
-    relire: () => enFile(lire),
-    ecrire: (patch) =>
-      enFile(async () => {
-        for (let i = 0; ; i++) {
-          const next = patch(valeur);
-          const blob = await sceller(o.sorte, o.cle, o.h, gen + 1, o.versJson(next));
-          try {
-            const g = await o.transport.ecrire(gen, blob);
-            if (g !== gen + 1) throw new Error("reponse_invalide");
-            await voir(g);
-            valeur = next;
-            gen = g;
-            return next;
-          } catch (e) {
-            if (!(e instanceof CompteError && e.status === 409 && e.code === "conflict") || i + 1 >= ESSAIS) throw e;
-            if (e.gen !== undefined) verifier(e.gen);
-            await lire();
-          }
-        }
-      }),
+    relire() {
+      const p = file.then(lire);
+      file = p.catch(() => undefined);
+      return p;
+    },
   };
 }

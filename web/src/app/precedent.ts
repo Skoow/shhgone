@@ -8,6 +8,8 @@
 // entrée (history.back), sans effet visible. router.svelte.ts appelle `surPopCouche` avant tout le
 // reste dans son gestionnaire popstate.
 
+import { STAY_MARK } from "./leave-guard";
+
 export type Couche = {
   /** Retire la couche (fermée par l'interface, ou démontée) ; sans effet si déjà retirée. */
   fermer: () => void;
@@ -97,6 +99,8 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
         }
         // L'entrée de la couche est l'entrée en cours : on la retire sans rien changer à l'écran.
         if (idCourant() === e.id) {
+          // Garde de sortie posée par-dessus (leave-guard.ts) : même numéro, deux entrées à retirer.
+          if ((w.history.state as Record<string, unknown>)[STAY_MARK]) differes.push(e.id);
           ignorer++;
           w.history.back();
         }

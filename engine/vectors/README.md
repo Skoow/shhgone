@@ -335,3 +335,7 @@ Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la 
 ## Attestation de l'app (`attestation-v1.json`)
 
 `cas` : `defi` (32 octets) et `cle` (clé publique d'appareil, 65 octets) → `d` = SHA-256(« shhdrop/v3/compte/attestation » ‖ 0x00 ‖ `defi` ‖ `cle`), suivi de SHA-256(`telephone`) avant le hachage quand un jeton DeviceCheck est joint (D42-208), ce que l'app fait signer par Apple ou Google (conception `docs/conception/specs/2026-12-25-attestation-design.md` §4). Rejoué par le serveur ; le moteur le rejouera quand l'app attestera.
+
+## Téléphone déclaré par l'app (`telephone-v1.json`)
+
+Champ `telephone` du coffre de profil (conception `2026-11-22-compte-passkey-design.md` §3.7), écrit par l'app seule. `cas` : `telephone` tel qu'il est dans le JSON → `attendu`, ce que le site en garde au moment `maintenant` (`null` : rien ; champ faux : `null`), et `affiche`, le nom montré. Rejoué par le site (`web/src/account/telephone.test.ts`) ; le moteur, qui l'écrit, doit le rejouer aussi.

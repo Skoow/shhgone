@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { devices, type Page } from "@playwright/test";
-import { deconnecter, ouvrirCompte, section, test } from "./compte-helpers";
+import { deconnecter, ouvrirCompte, test } from "./compte-helpers";
 import { axe, expect } from "./fixtures";
 
 test.use({ locale: "fr-FR" });
@@ -93,8 +93,6 @@ test.describe("compte et cadre", () => {
         await page.emulateMedia({ colorScheme: null });
 
         await ouvrirCompte(page, shh, "Cap");
-        // Téléphone : la clé vient de servir, sa section est ouverte.
-        if (a.mobile) await page.locator("[data-compte-retour]").click();
         await expect(page.locator("[data-profil]")).toBeVisible();
 
         // B16 : plus de carte de titre ; « Compte » reste le titre lu (h1), sans être redit à l'écran.
@@ -107,11 +105,10 @@ test.describe("compte et cadre", () => {
         const sortie = page.locator("[data-compte-sortie]");
         if (a.mobile) {
           await expect(sortie).toBeVisible();
-          await expect(sortie).toHaveText("Se déconnecter");
+          await expect(sortie).toContainText("Se déconnecter");
         } else await expect(sortie).toHaveCount(0);
 
         // Page plus haute que l'écran, défilée jusqu'au bas de <main> : capture.
-        await section(page, "sec-passkeys");
         await expect(page.locator("[data-passkeys] > li")).toHaveCount(2);
         await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
         const defile = await page.evaluate(() => {
@@ -123,7 +120,6 @@ test.describe("compte et cadre", () => {
         await captures(page, `compte-bas-${a.nom}`);
         await page.setViewportSize(a.use.viewport);
         await page.evaluate(() => scrollTo(0, 0));
-        if (a.mobile) await page.locator("[data-compte-retour]").click();
         await captures(page, `compte-${a.nom}`);
         expect(await axe(page)).toEqual([]);
         await deconnecter(page);

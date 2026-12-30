@@ -24,25 +24,33 @@ type demandeJSON struct {
 	Geste  string `json:"geste"`
 	Fin    int64  `json:"fin"`
 	Accord bool   `json:"accord"`
+	// Passkey : cred_id de celle à retirer ; vide pour les autres gestes.
+	Passkey string `json:"passkey"`
 }
 
 func demandeDe(a *compte.Attente) *demandeJSON {
 	if a == nil {
 		return nil
 	}
-	return &demandeJSON{gestes[a.Geste], a.Fin, a.Accord}
+	return &demandeJSON{gestes[a.Geste], a.Fin, a.Accord, b64.EncodeToString([]byte(a.Passkey))}
 }
 
-// demander : request { geste } (session récente du site) → { demande } ; null : le geste peut se faire tout de suite.
+// demander : request { geste, passkey } (session récente du site ; passkey : cred_id, pour passkey_retrait) → { demande } ; null : le geste peut se faire tout de suite.
 func (a compteAPI) demander(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Geste string `json:"geste"`
+		Geste   string `json:"geste"`
+		Passkey string `json:"passkey"`
 	}
 	c, ok := a.sessionEtCorps(w, r, &b)
 	if !ok {
 		return
 	}
-	d, err := a.c.Demander(c, gesteDe(b.Geste))
+	vise, err := b64.DecodeString(b.Passkey)
+	if err != nil {
+		failCompte(w, errBadRequest)
+		return
+	}
+	d, err := a.c.Demander(c, gesteDe(b.Geste), vise)
 	if err != nil {
 		failCompte(w, err)
 		return
@@ -72,17 +80,19 @@ func (a compteAPI) repondre(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Geste    string `json:"geste"`
 		Fin      int64  `json:"fin"`
+		Passkey  string `json:"passkey"`
 		Accepter *bool  `json:"accepter"`
 	}
 	c, ok := a.sessionEtCorps(w, r, &b)
 	if !ok {
 		return
 	}
-	if b.Accepter == nil {
+	vue, err := b64.DecodeString(b.Passkey)
+	if err != nil || b.Accepter == nil {
 		failCompte(w, errBadRequest)
 		return
 	}
-	if err := a.c.Repondre(c, compte.Attente{Geste: gesteDe(b.Geste), Fin: b.Fin}, *b.Accepter); err != nil {
+	if err := a.c.Repondre(c, compte.Attente{Geste: gesteDe(b.Geste), Fin: b.Fin, Passkey: string(vue)}, *b.Accepter); err != nil {
 		failCompte(w, err)
 		return
 	}

@@ -228,7 +228,7 @@ func TestDeconnecterLeTelephone(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := b.session(t, site.Jeton)
-	if et, err := b.s.Etat(c); err != nil || et.Telephone != b.clk.Now().UTC().Format("2006-01") || et.Site == "" || et.PasskeyTelephone {
+	if et, err := b.s.Etat(c); err != nil || et.Telephone != b.clk.Now().UTC().Format("2006-01") || et.Site == "" || et.PasskeyTelephone != "" {
 		t.Fatalf("état : %+v %v", et, err)
 	}
 	b.clk.Add(dureeRecente)
@@ -371,8 +371,8 @@ func TestCodeApresPreuveRetiree(t *testing.T) {
 	}
 }
 
-// Passkey du téléphone volé retirée dans le même geste : seulement si une autre reste et si le site n'en dépend pas ;
-// sinon rien ne change.
+// Passkey du téléphone volé retirée dans le même geste : sans la clé de récupération, seulement si une autre reste et
+// si le site n'en dépend pas ; sinon rien ne change (avec elle : TestDeconnecterAvecLaSeulePasskey).
 func TestDeconnecterEtRetirerLaPasskey(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
@@ -383,14 +383,11 @@ func TestDeconnecterEtRetirerLaPasskey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b.deux(t, o.Jeton, cred)
+		return b.session(t, o.Jeton)
 	}
 	refuse := func(c Courante, app [32]byte) {
 		t.Helper()
-		if et, err := b.s.Etat(c); err != nil || et.PasskeyTelephone {
-			t.Fatal("retrait proposé :", err)
-		}
-		if err := b.s.FermerTelephone(c, true); !errors.Is(err, ErrDerniere) || !b.ouverte(app) {
+		if _, err := b.s.Demander(c, GestePasskeyTelephone, nil); !errors.Is(err, ErrDerniere) || !b.ouverte(app) {
 			t.Fatal(err)
 		}
 	}
@@ -405,9 +402,10 @@ func TestDeconnecterEtRetirerLaPasskey(t *testing.T) {
 	refuse(site(sienne), app.Jeton) // celle du site aussi
 	b.s.lierPasskey(app.Jeton, volee.CredID)
 	c := site(sienne)
-	if et, err := b.s.Etat(c); err != nil || !et.PasskeyTelephone {
+	if et, err := b.s.Etat(c); err != nil || et.PasskeyTelephone == "" {
 		t.Fatal("retrait pas proposé :", err)
 	}
+	b.s.prouverCle(c)
 	if err := b.s.FermerTelephone(c, true); err != nil || b.ouverte(app.Jeton) {
 		t.Fatal(err)
 	}
@@ -454,7 +452,11 @@ func TestFermerLesDeux(t *testing.T) {
 func TestCoffrePriveFermeAuSite(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
-	o, err := b.recupSite(t, h, alea32())
+	aR := alea32()
+	if _, err := b.recupConnu(t, h, aR, nouvelAppareil()); err != nil {
+		t.Fatal(err)
+	}
+	o, err := b.recupSite(t, h, aR)
 	if err != nil || o.BlobPrive != nil || o.GenPrive != 0 || len(o.BlobProfil) == 0 {
 		t.Fatal("ouverture du site :", err)
 	}

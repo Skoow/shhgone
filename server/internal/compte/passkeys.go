@@ -62,7 +62,7 @@ func (s *Service) Passkeys(c Courante) ([]PasskeyVue, error) {
 }
 
 // ReauthDebut : reauth/debut : options d'une assertion limitée aux passkeys du compte (60 par
-// minute par connexion, comme connexion/debut) .
+// minute par connexion, comme connexion/debut) ; compte sans passkey : ErrSansPasskey.
 func (s *Service) ReauthDebut(ip netip.Addr, c Courante) ([32]byte, json.RawMessage, error) {
 	if s.wa == nil {
 		return [32]byte{}, nil, errSansCeremonies
@@ -76,7 +76,7 @@ func (s *Service) ReauthDebut(ip netip.Addr, c Courante) ([32]byte, json.RawMess
 		return [32]byte{}, nil, err
 	}
 	if len(ps) == 0 {
-		return [32]byte{}, nil, ErrSession
+		return [32]byte{}, nil, ErrSansPasskey
 	}
 	opts, sd, err := s.wa.debutAssertion(c.H[:], ps)
 	if err != nil {
@@ -148,7 +148,7 @@ func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 		return [32]byte{}, nil, ErrRecent
 	}
 	now := s.now()
-	if err := s.txDe(c, func(tx *sql.Tx) error { return s.permisTx(tx, c, GesteAjout) }); err != nil {
+	if err := s.txDe(c, func(tx *sql.Tx) error { return s.permisTx(tx, c, GesteAjout, nil) }); err != nil {
 		return [32]byte{}, nil, err
 	}
 	ps, _, err := s.passkeysDe(c.H)
@@ -202,7 +202,7 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 		return err
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(env), bytes.Clone(etiquette)
-	return s.txGrave(c, GesteAjout, func(tx *sql.Tx, seule bool) error {
+	return s.txGrave(c, GesteAjout, nil, func(tx *sql.Tx, seule bool) error {
 		pk.Seule = seule
 		var n int
 		if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE h=?`, c.H[:]).Scan(&n); err != nil {
@@ -225,8 +225,8 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 	})
 }
 
-// ErrSansPasskey : la session n'est liée à aucune passkey (ouverte par la clé de récupération,
-// ou serveur redémarré depuis) : reauth/debut et reauth/fin d'abord.
+// ErrSansPasskey : le compte n'a aucune passkey, ou la session n'est liée à aucune (ouverte par la clé de
+// récupération, ou serveur redémarré depuis) : reauth/debut et reauth/fin d'abord.
 var ErrSansPasskey = errors.New("sans_passkey")
 
 // ErrEnveloppesMax : la passkey a déjà ses 4 enveloppes.
@@ -314,8 +314,8 @@ func (s *Service) PasskeysNommer(c Courante, credID, etiquette []byte) error {
 	})
 }
 
-// PasskeysRetirer : passkeys/retirer (session récente) ; la dernière ne se retire pas
-// (ErrDerniere : « Ajoutez d'abord une autre passkey ») ; l'autre session se ferme si elle l'a ouverte. WAL vidé ensuite (clé publique effacée).
+// PasskeysRetirer : passkeys/retirer (session récente) ; la dernière ne se retire que si la clé de
+// récupération, qui ouvrira encore le compte, vient d'être prouvée (ErrDerniere sinon) ; l'autre session se ferme si elle l'a ouverte. WAL vidé ensuite (clé publique effacée).
 func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	if !c.Recente {
 		return ErrRecent
@@ -323,7 +323,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	if len(credID) < 1 || len(credID) > CredIDMax {
 		return ErrRequete
 	}
-	err := s.txGrave(c, GesteRetrait, func(tx *sql.Tx, _ bool) error {
+	err := s.txGrave(c, GesteRetrait, credID, func(tx *sql.Tx, _ bool) error {
 		var n, x int
 		if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE h=?`, c.H[:]).Scan(&n); err != nil {
 			return err
@@ -334,8 +334,11 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 		case err != nil:
 			return err
 		}
-		if n <= 1 {
+		if n <= 1 && !s.cleProuvee(c) {
 			return ErrDerniere
+		}
+		if _, err := tx.Exec(`DELETE FROM attentes WHERE h=? AND geste=? AND cred=?`, c.H[:], GesteRetrait, credID); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND h=?`, credID, c.H[:]); err != nil {
 			return err
@@ -366,7 +369,8 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 	if !c.Recente {
 		return ErrRecent
 	}
-	err := s.txGrave(c, GesteCle, func(tx *sql.Tx, seule bool) error {
+	var autre []byte
+	err := s.txGrave(c, GesteCle, nil, func(tx *sql.Tx, seule bool) error {
 		var x int
 		switch err := tx.QueryRow(`SELECT 1 FROM comptes WHERE v_r=?`, vr[:]).Scan(&x); {
 		case err == nil:
@@ -381,10 +385,20 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 		if _, err := tx.Exec(`UPDATE comptes SET v_r=?, env_r=?, cle=? WHERE h=?`, vr[:], envR[:], cle, c.H[:]); err != nil {
 			return err
 		}
+		// Demande faite avec l'ancienne clé : un refus ne marque pas la nouvelle.
+		if _, err := tx.Exec(`UPDATE attentes SET par_cle=0 WHERE h=?`, c.H[:]); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(`SELECT t_v FROM sessions WHERE h=? AND t_v<>?`, c.H[:], c.tv[:]).Scan(&autre); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		return fermerAutreTx(tx, c, nil)
 	})
 	if err != nil {
 		return err
+	}
+	if autre != nil {
+		s.act.modifier([32]byte(autre), s.now(), func(a *activite) { a.cle = time.Time{} })
 	}
 	s.vider()
 	return nil

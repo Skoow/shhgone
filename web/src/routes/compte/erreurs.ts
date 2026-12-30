@@ -7,21 +7,15 @@ import { formatClock, formatDuration } from "../../i18n/format";
 import { getLang, t, type Key } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
 
-export type Champ = "pseudo" | "cle" | "photo" | "nom";
-export type Erreur = { champ?: Champ; texte: string };
+export type Erreur = { champ?: "cle"; texte: string };
 /** Où l'erreur arrive : `identifiants` ne se dit pas de la même façon pour une passkey et pour une clé. */
 export type Moment = "connexion" | "cle" | "parametres";
 
-const CHAMP_CODE: Record<string, [Champ, Parameters<typeof t>[0]]> = {
-  pseudo_longueur: ["pseudo", "account.err.pseudoLongueur"],
-  pseudo_caracteres: ["pseudo", "account.err.pseudoCaracteres"],
-  pseudo_reserve: ["pseudo", "account.err.pseudoReserve"],
-  pseudo_pris: ["pseudo", "account.pseudo.taken"],
-  photo_illisible: ["photo", "account.photo.err"],
-  cle_recup_longueur: ["cle", "account.err.cle"],
-  cle_recup_caractere: ["cle", "account.err.cle"],
-  cle_recup_controle: ["cle", "account.err.cle"],
-  cle_autre_compte: ["cle", "account.err.cleAutre"],
+const CHAMP_CODE: Record<string, Key> = {
+  cle_recup_longueur: "account.err.cle",
+  cle_recup_caractere: "account.err.cle",
+  cle_recup_controle: "account.err.cle",
+  cle_autre_compte: "account.err.cleAutre",
 };
 
 const ILLISIBLE = new Set(["coffre_illisible", "coffre_recule", "coffre_version", "enveloppe_invalide"]);
@@ -52,7 +46,7 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     if (n < CLE_LEN) return { champ: "cle", texte: t("account.err.cle.manque", { n: CLE_LEN - n }) };
   }
   const mapped = CHAMP_CODE[code];
-  if (mapped) return { champ: mapped[0], texte: t(mapped[1]) };
+  if (mapped) return { champ: "cle", texte: t(mapped) };
   switch (code) {
     case "identifiants":
       return moment === "cle" ? { champ: "cle", texte: t("account.err.cleInconnue") } : { texte: t("account.err.identifiants") };
@@ -84,14 +78,15 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     case "maintenance":
       return { texte: texteBandeau() || t("account.err.busyAutre") };
     case "recent":
-    case "sans_passkey":
       return { texte: t("account.reauth.needed") };
+    case "sans_passkey":
+      return { texte: t("account.passkeys.none") };
     case "attente":
       return { texte: t("account.err.attente") };
     case "demande":
       return { texte: t("account.err.demande") };
     case "derniere":
-      return { texte: t("account.passkeys.last") };
+      return { texte: t("account.confirm.last") };
     case "passkeys_max":
       return { texte: t("account.passkeys.max") };
     case "deja_enregistree":
@@ -123,10 +118,16 @@ export function jourLong(iso: string, now = new Date()): string {
 }
 
 /** Secondes Unix → « 31 décembre à 14:05 », heure de l'appareil. */
-export const momentLong = (s: number): string => new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(s * 1000));
+export const momentLong = (s: number): string => new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(s * 1000)).replace(/^(\d+) /u, "$1\u00a0");
 
 /** « 2026-11 » → « novembre 2026 ». */
 export function moisLong(m: string): string {
   const d = new Date(`${m}-01T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? m : new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(d);
+}
+
+/** « 2026-12-30 » (UTC) → « aujourd'hui », « hier », sinon « 21 novembre ». */
+export function jourProche(iso: string, now = new Date()): string {
+  const n = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+  return n >= 0 || n === -1 ? new Intl.RelativeTimeFormat(getLang(), { numeric: "auto" }).format(Math.min(n, 0), "day") : jourLong(iso, now);
 }

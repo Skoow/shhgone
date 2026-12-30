@@ -1,11 +1,9 @@
 // Coffres du compte (conception compte §21.2.2, §21.5, §37.2) : forme « SHH-ACCT1 » / « SHH-PROF1 »,
-// paliers, contenu JSON strict des deux coffres, fusion des écritures concurrentes, refus d'un gen
-// plus petit.
+// paliers, contenu JSON strict des deux coffres, refus d'un gen plus petit.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CompteError } from "./api";
 import {
-  creerCoffre,
+  coffreLu,
   ouvrir,
   PALIERS,
   priveDeJson,
@@ -18,7 +16,6 @@ import {
   type CoffrePrive,
   type Profil,
   type Sorte,
-  type Transport,
 } from "./vaults";
 
 const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/compte-v3.json", import.meta.url), "utf8"));
@@ -314,171 +311,39 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
       expect(() => priveEnJson({ ...priveVide(), ...mauvais }), JSON.stringify(mauvais)).toThrow();
   });
 
-  it("coffre plein (256 Kio) : contacts et blocages jusqu'à la limite ; au-delà coffre_trop_grand, coffre précédent intact", async () => {
-    const key = await aes(new Uint8Array(32).fill(9));
-    const { s, t } = serveur("prive");
-    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
-    s.gen = 1;
-    const coffre = creerCoffre({ sorte: "prive", cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 });
-    const hex64 = (i: number) => i.toString(16).padStart(64, "0");
-    const contacts = (n: number) => Array.from({ length: n }, (_, i) => ({ ik: hex64(i), pseudo: "Camille", verifie: false, depuis: 20_801 }));
-    const bloques = (n: number) => Array.from({ length: n }, (_, i) => hex64(1_000_000 + i));
-    const taille = (p: CoffrePrive) => priveEnJson(p).length;
-    // Plus grand k tel que ok(k) (ok croissant puis faux) : recherche par dichotomie.
-    const plusGrand = (ok: (k: number) => boolean) => {
-      let [lo, hi] = [0, 1];
-      while (ok(hi)) [lo, hi] = [hi, hi * 2];
-      while (hi - lo > 1) {
-        const m = (lo + hi) >> 1;
-        if (ok(m)) lo = m;
-        else hi = m;
-      }
-      return lo;
-    };
-    // Contacts sur la moitié du palier de 256 Kio, puis blocages jusqu'au dernier qui tient.
-    const n = plusGrand((k) => k < 1e5 && taille({ ...priveVide(), contacts: contacts(k) }) <= PALIERS[3] / 2);
-    const b = plusGrand((k) => k < 1e5 && taille({ ...priveVide(), contacts: contacts(n), bloques: bloques(k) }) + 4 <= PALIERS[3]);
-    expect(b).toBeGreaterThan(1000);
-    expect(n).toBeGreaterThan(1000);
-    await coffre.ecrire((p) => ({ ...p, contacts: contacts(n), bloques: bloques(b) }));
-    expect(s.gen).toBe(2);
-    const avant = s.blob;
-    await expect(coffre.ecrire((p) => ({ ...p, bloques: [...p.bloques!, hex64(2_000_000)] }))).rejects.toThrow("coffre_trop_grand");
-    expect(s.blob).toBe(avant);
-    expect(s.gen).toBe(2);
-    expect(coffre.gen).toBe(2);
-    expect(coffre.valeur.contacts).toHaveLength(n);
-    expect(coffre.valeur.bloques).toHaveLength(b);
-    const relu = priveDeJson(await ouvrir("prive", key, H, s.blob, s.gen));
-    expect(relu.contacts).toHaveLength(n);
-    expect(relu.bloques).toHaveLength(b);
-    // Rien de perdu : une écriture qui retire un contact passe ensuite.
-    await coffre.ecrire((p) => ({ ...p, contacts: p.contacts!.slice(1) }));
-    expect(s.gen).toBe(3);
-  });
 });
 
-/** Serveur de coffre en mémoire : if_gen, 409 avec le gen du serveur (§37.2). */
-function serveur(sorte: Sorte) {
-  const s = { blob: new Uint8Array(0), gen: 0, ecritures: 0 };
-  const t: Transport = {
-    lire: async () => ({ blob: s.blob, gen: s.gen }),
-    ecrire: async (ifGen, blob) => {
-      if (ifGen !== s.gen) throw new CompteError(409, "conflict", { gen: s.gen });
-      expect(new TextDecoder().decode(blob.slice(0, 9))).toBe(sorte === "prive" ? "SHH-ACCT1" : "SHH-PROF1");
-      expect(new DataView(blob.buffer, blob.byteOffset + 9, 8).getBigUint64(0)).toBe(BigInt(ifGen + 1));
-      s.blob = blob;
-      s.gen = ifGen + 1;
-      s.ecritures++;
-      return s.gen;
-    },
-  };
-  return { s, t };
-}
-
-describe("écritures : fusion sur 409, gen plus petit refusé", () => {
-  it("coffre privé : deux appareils écrivent en même temps, les deux ajouts restent", async () => {
-    const key = await aes(new Uint8Array(32).fill(4));
-    const { s, t } = serveur("prive");
-    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
-    s.gen = 1;
-    const opts = { sorte: "prive" as const, cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson };
-    const a = creerCoffre({ ...opts, valeur: priveVide(), gen: 1 });
-    const b = creerCoffre({ ...opts, valeur: priveVide(), gen: 1 });
-    await Promise.all([
-      a.ecrire((p) => ({ ...p, refuses: ["0a".repeat(32)] })),
-      b.ecrire((p) => ({ ...p, bloques: ["0b".repeat(32)] })),
-    ]);
-    const fin = priveDeJson(await ouvrir("prive", key, H, s.blob, s.gen));
-    expect(fin.refuses).toEqual(["0a".repeat(32)]);
-    expect(fin.bloques).toEqual(["0b".repeat(32)]);
-    expect(s.gen).toBe(3);
-  });
-
-  it("coffre de profil : deux écritures concurrentes de champs différents sont fusionnées", async () => {
-    const key = await aes(new Uint8Array(32).fill(5));
-    const { s, t } = serveur("profil");
-    s.blob = await sceller("profil", key, H, 1, profilEnJson(profil()));
-    s.gen = 1;
-    const opts = { sorte: "profil" as const, cle: key, h: H, transport: t, versJson: profilEnJson, deJson: profilDeJson };
-    const a = creerCoffre({ ...opts, valeur: profil(), gen: 1 });
-    const b = creerCoffre({ ...opts, valeur: profil(), gen: 1 });
-    await Promise.all([a.ecrire((p) => ({ ...p, langue: "en" })), b.ecrire((p) => ({ ...p, pseudo: "Zoé" }))]);
-    const fin = profilDeJson(await ouvrir("profil", key, H, s.blob, s.gen));
-    expect(fin.langue).toBe("en");
-    expect(fin.pseudo).toBe("Zoé");
-  });
-
-  it("gen plus petit que le plus grand vu : refusé (coffre_recule), rien n'est écrit", async () => {
-    const key = await aes(new Uint8Array(32).fill(6));
-    const { s, t } = serveur("prive");
-    s.blob = await sceller("prive", key, H, 4, priveEnJson(priveVide()));
-    s.gen = 4;
-    const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 5 });
-    await expect(c.relire()).rejects.toThrow("coffre_recule");
-    // 409 avec un gen plus petit : même refus, aucune écriture.
-    await expect(c.ecrire((p) => p)).rejects.toThrow("coffre_recule");
-    expect(s.ecritures).toBe(0);
-  });
-
-  it("même coffre, lecture lente croisée par une écriture : l'une après l'autre, jamais « coffre_recule » ; 5 écritures à la fois passent toutes", async () => {
-    const key = await aes(new Uint8Array(32).fill(9));
-    const { s, t } = serveur("prive");
-    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
-    s.gen = 1;
-    const lent: Transport = {
-      ...t,
-      lire: async () => {
-        const r = await t.lire();
-        await new Promise((f) => setTimeout(f, 50));
-        return r;
-      },
-    };
-    const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: lent, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 });
-    await Promise.all([c.relire(), ...[1, 2, 3, 4, 5].map((i) => c.ecrire((p) => ({ ...p, pass: [...(p.pass ?? []), { id: `s${i}` }] })))]);
-    expect(c.valeur.pass?.map((x) => x.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
-    expect(c.gen).toBe(6);
-  });
-
-  it("conflit à chaque essai : 3 envois puis l'erreur ; gen rendu inattendu : refusé", async () => {
-    const key = await aes(new Uint8Array(32).fill(10));
-    const { s, t } = serveur("prive");
-    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
-    s.gen = 1;
-    let n = 0;
-    const opts = { sorte: "prive" as const, cle: key, h: H, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 };
-    const c = creerCoffre({ ...opts, transport: { ...t, ecrire: async () => (n++, Promise.reject(new CompteError(409, "conflict", { gen: 1 }))) } });
-    await expect(c.ecrire((p) => p)).rejects.toThrow("conflict");
-    expect(n).toBe(3);
-    const d = creerCoffre({ ...opts, transport: { ...t, ecrire: async () => 9 } });
-    await expect(d.ecrire((p) => p)).rejects.toThrow("reponse_invalide");
-    expect(d.gen).toBe(1);
-  });
-
-  // COMPTE-1 et 2 (6 décembre) : chaque gen authentifié plus grand est signalé (la session le
-  // retient avant toute fusion) ; un gen annoncé mais illisible ne l'est jamais.
-  it("surGen : appelé pour un gen lu ou écrit plus grand, jamais pour un coffre illisible", async () => {
+describe("lecture du coffre de profil", () => {
+  async function banc(gen: number, vu: number) {
     const key = await aes(new Uint8Array(32).fill(8));
-    const { s, t } = serveur("prive");
-    s.blob = await sceller("prive", key, H, 3, priveEnJson(priveVide()));
-    s.gen = 3;
+    const s = { blob: await sceller("profil", key, H, gen, profilEnJson(profil())), gen };
     const vus: number[] = [];
-    const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1, surGen: async (g) => void vus.push(g) });
-    await c.relire();
-    await c.ecrire((p) => p);
-    expect(vus).toEqual([3, 4]);
-    s.blob = new Uint8Array(s.blob.length);
+    const c = coffreLu({ sorte: "profil", cle: key, h: H, lire: async () => ({ ...s }), deJson: profilDeJson, valeur: profil(), gen: vu, surGen: async (g) => void vus.push(g) });
+    return { key, s, c, vus };
+  }
+
+  it("coffre changé par l'app : relu, son gen retenu", async () => {
+    const { key, s, c, vus } = await banc(1, 1);
+    s.blob = await sceller("profil", key, H, 3, profilEnJson({ ...profil(), pseudo: "Zoé" }));
+    s.gen = 3;
+    expect((await c.relire()).pseudo).toBe("Zoé");
+    expect(c.valeur.pseudo).toBe("Zoé");
+    expect(c.gen).toBe(3);
+    expect(vus).toEqual([3]);
+  });
+
+  it("gen plus petit que le plus grand vu : refusé (coffre_recule)", async () => {
+    const { c } = await banc(4, 5);
+    await expect(c.relire()).rejects.toThrow("coffre_recule");
+  });
+
+  // COMPTE-1 et 2 (6 décembre).
+  it("gen annoncé mais coffre illisible : jamais retenu", async () => {
+    const { s, c, vus } = await banc(3, 1);
+    s.blob = new Uint8Array(s.blob.length) as typeof s.blob;
     s.gen = 99;
     await expect(c.relire()).rejects.toThrow("coffre_illisible");
-    expect(vus).toEqual([3, 4]);
-  });
-
-  it("une erreur autre qu'un conflit passe telle quelle, sans nouvel essai", async () => {
-    const key = await aes(new Uint8Array(32).fill(7));
-    let n = 0;
-    const t: Transport = { lire: async () => ({ blob: new Uint8Array(0), gen: 0 }), ecrire: async () => (n++, Promise.reject(new CompteError(429, "limit", { retryAfterS: 60 }))) };
-    const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 });
-    await expect(c.ecrire((p) => p)).rejects.toThrow("limit");
-    expect(n).toBe(1);
+    expect(vus).toEqual([]);
+    expect(c.gen).toBe(1);
   });
 });

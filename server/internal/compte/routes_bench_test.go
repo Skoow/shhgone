@@ -185,7 +185,7 @@ func BenchmarkDemande(b *testing.B) {
 				bc.s.lim = limits.New(bc.clk.Now)
 				b.StartTimer()
 			}
-			if a, err := bc.s.Demander(site, GesteTelephone); err != nil || a == nil {
+			if a, err := bc.s.Demander(site, GesteTelephone, nil); err != nil || a == nil {
 				b.Fatal(a, err)
 			}
 			if err := bc.s.Annuler(site); err != nil {
@@ -199,7 +199,7 @@ func BenchmarkDemande(b *testing.B) {
 			if i%3 == 0 {
 				bc.s.lim = limits.New(bc.clk.Now)
 			}
-			a, err := bc.s.Demander(ouvrir(true), GesteTelephone)
+			a, err := bc.s.Demander(ouvrir(true), GesteTelephone, nil)
 			if err != nil {
 				b.Fatal(err)
 			}

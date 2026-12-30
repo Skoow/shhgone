@@ -25,13 +25,15 @@ export function createLeaveGuard(w: HistoryWindow) {
   /** Retours lancés par la garde elle-même (retrait de son entrée) : absorbés. */
   let skip = 0;
   const marked = () => (w.history.state as Record<string, unknown> | null)?.[STAY_MARK] === true;
+  // Le reste de l'état est gardé : le numéro de la couche ouverte dessous (app/precedent.ts).
+  const garder = (url: string) => w.history.pushState({ ...(w.history.state as object | null), [STAY_MARK]: true }, "", url);
   const here = () => w.location.pathname + w.location.search;
 
   return {
     /** Arme la garde ; rend la fonction qui la désarme (et retire son entrée si elle est au sommet). */
     arm(g: LeaveGuard): () => void {
       const url = here();
-      if (!marked()) w.history.pushState({ [STAY_MARK]: true }, "", url);
+      if (!marked()) garder(url);
       const entry = { g, url };
       active = entry;
       return () => {
@@ -69,7 +71,7 @@ export function createLeaveGuard(w: HistoryWindow) {
       if (marked()) return true; // retour sur l'entrée de garde (Avancer) : rien à faire
       const { g, url } = active;
       if (!g.confirm()) {
-        w.history.pushState({ [STAY_MARK]: true }, "", url);
+        garder(url);
         return true;
       }
       active = null;

@@ -7,10 +7,10 @@ import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { b64u, unb64u } from "../engine/pure";
 import { cleRecupDerivees, cleRecupLire, entreePrf } from "../engine/index";
 import { clesDuCompte, ouvrirEnveloppesPrf, ouvrirRecup } from "./keys";
-import { ouvrir, priveDeJson, priveEnJson, profilDeJson, profilEnJson, sceller } from "./vaults";
+import { ouvrir, priveDeJson, priveEnJson, sceller } from "./vaults";
 import { accountFlag } from "../app/account-flag.svelte";
 import { configurerNavigateur } from "./webauthn";
-import { compteDeLApp, FauxAuthentificateur, fauxServeur } from "./passkey.test-helper";
+import { compteDeLApp, ecrireParLApp, FauxAuthentificateur, fauxServeur } from "./passkey.test-helper";
 import * as C from "./session.svelte";
 import { effacer as effacerCompteAppareil } from "./persist";
 
@@ -209,7 +209,7 @@ describe("connexion et réparation des enveloppes", () => {
     srv.sessions.clear();
     await expect(C.ouvrirAvecCle(texte, P)).rejects.toMatchObject({ status: 401 });
     expect(C.cleRequise()).toBe(false);
-    expect(C.account.sessionFermee).toBe(true);
+    expect(C.account.sessionFermee).toBe("session");
     expect(C.account.etat).toBe("absent");
   });
 
@@ -380,32 +380,44 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
   });
 });
 
-describe("saisie et état", () => {
-  it("verifierSaisie : erreur du nom de compte, sans requête", async () => {
-    expect(await C.verifierSaisie({ pseudo: "Lea" })).toEqual({});
-    expect(await C.verifierSaisie({ pseudo: "a" })).toEqual({ pseudo: "pseudo_longueur" });
-    expect(await C.verifierSaisie({ pseudo: "Admin" })).toEqual({ pseudo: "pseudo_reserve" });
-    expect(srv.requetes).toEqual([]);
-  });
-
+describe("état", () => {
   it("etatCompte : GET /api/account avec la session ; sans session, erreur", async () => {
     await expect(C.etatCompte()).rejects.toThrow("aucune_session");
     await inscription();
-    expect(await C.etatCompte()).toMatchObject({ creeLe: "2026-11-14" });
+    await C.etatCompte();
+    expect(C.account.infos).toMatchObject({ creeLe: "2026-11-14", genProfil: 1 });
     expect(srv.requetes.at(-1)!.headers["X-Shh-Session"]).toBeTruthy();
   });
 });
 
 describe("coffres", () => {
-  it("ecrireProfil : écrit tout de suite ; retour en arrière du serveur refusé", async () => {
+  it("profil changé par l'app : l'état le dit, le coffre est relu une fois ; retour en arrière du serveur refusé", async () => {
     await inscription();
     const c = compte();
-    const old = c.coffres.profil.blob;
-    await C.ecrireProfil({ langue: "en" });
-    expect(c.coffres.profil.gen).toBe(2);
-    c.coffres.profil = { blob: old, gen: 1 };
-    await expect(C.ecrireProfil({ pseudo: "Zoe" })).rejects.toThrow("coffre_recule");
+    const ancien = c.coffres.profil;
+    await ecrireParLApp(c, { pseudo: "Zoe", telephone: { marque: "Google", modele: "Pixel 9" } });
+    const lectures = () => srv.requetes.filter((r) => r.path.endsWith("vault/profile")).length;
+    const n = lectures();
+    await C.etatCompte();
+    await C.etatCompte();
+    expect(lectures()).toBe(n + 1);
+    expect(C.account.profil?.pseudo).toBe("Zoe");
+    expect(C.account.telephone).toMatchObject({ marque: "Google", modele: "Pixel 9", systeme: null });
+    c.coffres.profil = ancien;
+    await expect(C.etatCompte()).rejects.toThrow("coffre_recule");
     expect(C.account.erreur).toBe("coffre_recule");
+    expect(C.account.profil?.pseudo).toBe("Zoe");
+  });
+
+  it("le site n'écrit jamais le coffre de profil ni le nom de compte", async () => {
+    const cle = await inscription();
+    await C.verifierCle(cle);
+    await C.confirmerParPasskey();
+    await C.preparerNouvelleCle();
+    await C.enregistrerNouvelleCle();
+    await C.seDeconnecter();
+    await C.ouvrirAvecCle(cle, P).catch(() => undefined);
+    expect(srv.requetes.filter((r) => r.method === "PUT" || r.path.includes("username"))).toEqual([]);
   });
 
   // Campagne d'essais du 6 décembre (COMPTE-1 et 2 ; décision du propriétaire n° 12) : une écriture
@@ -414,9 +426,9 @@ describe("coffres", () => {
   it("session gardée : un coffre plus ancien servi au rechargement est refusé, rien n'est écrit", async () => {
     await inscription();
     const c = compte();
-    const ancien = { ...c.coffres.profil }; // copie : le faux serveur réécrit l'objet en place
-    await C.ecrireProfil({ langue: "en" });
-    expect(c.coffres.profil.gen).toBe(2);
+    const ancien = c.coffres.profil;
+    await ecrireParLApp(c, { langue: "en" });
+    await C.etatCompte();
     const bon = c.coffres.profil;
     recharger();
     c.coffres.profil = ancien;
@@ -439,8 +451,8 @@ describe("coffres", () => {
     await inscription();
     const c = compte();
     const old = c.coffres.profil.blob;
-    await C.ecrireProfil({ langue: "en" });
-    expect(c.coffres.profil.gen).toBe(2);
+    await ecrireParLApp(c, { langue: "en" });
+    await C.etatCompte();
     const bon = c.coffres.profil;
     recharger();
     // Le même coffre : la connexion marche.
@@ -464,76 +476,32 @@ describe("coffres", () => {
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
   });
 
-  // Rappel des 6 mois (28 novembre) : un
-  // compte d'avant (coffre sans ce mois) le reçoit à l'ouverture (le compte à rebours part de là).
-  it("rappel de la clé : compte sans mois noté : noté à l'ouverture", async () => {
-    const texte = await inscription("Lea");
-    const c = compte();
-    const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
-    const cles = await clesDuCompte(k);
-    expect(C.rappelCle()).toBe(false);
-    const { cleVerifiee: _, ...sans } = C.account.profil!;
-    c.coffres.profil = { blob: await sceller("profil", cles.profil, c.h, 2, profilEnJson(sans)), gen: 2 };
-    recharger();
-    await C.restaurer();
-    await vi.waitFor(() => expect(c.coffres.profil.gen).toBe(3));
-    expect(profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, 3)).cleVerifiee).toBe(C.moisDe(Date.now()));
-  });
-
-  it("ecrireTheme : dans les réglages du profil chiffré ; null : suivre l'appareil", async () => {
+  it("retour sur l'onglet : nom de compte changé dans l'app affiché ici", async () => {
     await inscription();
-    await C.ecrireTheme("light");
-    expect(C.themeDuCompte()).toBe("light");
-    recharger();
-    await C.restaurer();
-    expect(C.themeDuCompte()).toBe("light");
-    await C.ecrireTheme(null);
-    recharger();
-    await C.restaurer();
-    expect(C.themeDuCompte()).toBeNull();
-  });
-
-  it("retour sur l'onglet : pseudo changé ailleurs affiché ici", async () => {
-    let t = Date.now();
-    C.configurerCompte({ maintenant: () => t });
-    try {
-      const texte = await inscription();
-      const c = compte();
-      const cles = await clesDuCompte(await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR)));
-      const p = profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, c.coffres.profil.gen));
-      const gen = c.coffres.profil.gen + 1;
-      c.coffres.profil = { blob: await sceller("profil", cles.profil, c.h, gen, profilEnJson({ ...p, pseudo: "Zoe" })), gen };
-      t += 600_000; // au-delà de la relecture du test d'avant
-      await C.verifierAuRetour();
-      expect(C.account.profil?.pseudo).toBe("Zoe");
-    } finally {
-      C.configurerCompte({ maintenant: () => Date.now() });
-    }
-  });
-
-  it("changerPseudo : p_canon envoyé, puis le profil chiffré porte le nouveau pseudo", async () => {
-    await inscription();
-    await C.changerPseudo("Zoe");
-    expect(srv.requetes.find((r) => r.path.endsWith("/username"))!.body).toEqual({ p_canon: "zoe", pseudo: "zoe" });
+    await ecrireParLApp(compte(), { pseudo: "Zoe" });
+    await C.verifierAuRetour();
     expect(C.account.profil?.pseudo).toBe("Zoe");
-    expect(compte().coffres.profil.gen).toBe(2);
   });
 });
 
 // 30 décembre 2026 : « Ton téléphone ». Le site n'a ni clé d'appareil ni coffre privé.
 describe("téléphone", () => {
   it("connecté, code, déconnexion : session récente exigée par le serveur ; les requêtes exactes", async () => {
-    await inscription();
-    srv.reglages.telephone = { depuis: "2026-10", passkey: true };
-    expect((await C.etatCompte()).telephone).toEqual({ depuis: "2026-10", passkey: true });
+    const cle = await inscription();
+    srv.reglages.telephone = { depuis: "2026-10", passkey: "AQ" };
+    await C.etatCompte();
+    expect(C.account.infos?.telephone).toEqual({ depuis: "2026-10", passkey: "AQ" });
     srv.vieillir();
     await expect(C.codeTelephone()).rejects.toMatchObject({ code: "recent" });
     await expect(C.fermerTelephone(false)).rejects.toMatchObject({ code: "recent" });
     await C.confirmerParPasskey();
     expect(await C.codeTelephone()).toEqual({ code: "01234567", fin: 1_797_984_000 });
+    await expect(C.fermerTelephone(true)).rejects.toMatchObject({ code: "derniere" });
+    await C.confirmerParCle(cle);
     await C.fermerTelephone(true);
     expect(srv.requetes.at(-1)!.body).toEqual({ passkey: true });
-    expect((await C.etatCompte()).telephone).toBeNull();
+    await C.etatCompte();
+    expect(C.account.infos?.telephone).toBeNull();
     expect(C.account.etat).toBe("ouvert");
   });
 
@@ -544,11 +512,11 @@ describe("téléphone", () => {
     await expect(C.fermerTelephone(false)).rejects.toMatchObject({ code: "attente" });
     expect(await C.preparerAjout()).toBe("attente");
     expect(await C.demander("telephone")).toBe(false);
-    expect(C.account.demande).toEqual({ geste: "telephone", fin: 1_798_000_020, accord: false });
+    expect(C.account.demande).toEqual({ geste: "telephone", fin: 1_798_000_020, accord: false, passkey: "" });
     await expect(C.demander("cle")).rejects.toMatchObject({ code: "demande" });
     await C.annulerDemande();
     expect(C.account.demande).toBeNull();
-    srv.reglages.demande = { geste: "code", fin: 1_798_000_020, accord: true };
+    srv.reglages.demande = { geste: "code", fin: 1_798_000_020, accord: true, passkey: "" };
     await C.etatCompte();
     expect(C.account.demande?.accord).toBe(true);
     expect(await C.demander("code")).toBe(true);
@@ -599,7 +567,7 @@ describe("session et déconnexion", () => {
     expect(C.account.etat).toBe("absent");
     expect([...idb.raw().keys()]).toEqual([]);
     // COMPTE-7 (6 décembre) : la page de connexion le dira ; remis à faux à l'ouverture suivante.
-    expect(C.account.sessionFermee).toBe(true);
+    expect(C.account.sessionFermee).toBe("session");
     await inscription("Lea2");
     expect(C.account.sessionFermee).toBe(false);
   });
@@ -619,7 +587,7 @@ describe("session et déconnexion", () => {
 
   it("aucune requête hors de /api/account/* ; jeton seulement en X-Shh-Session", async () => {
     await inscription("Lea");
-    await C.ecrireProfil({ langue: "en" });
+    await C.etatCompte();
     const [jeton] = srv.sessions.keys();
     await C.seDeconnecter();
     expect(srv.requetes.filter((r) => r.headers["X-Shh-Session"] === jeton).length).toBeGreaterThan(1);
@@ -668,14 +636,11 @@ describe("session et déconnexion", () => {
     }
   });
 
-  it("« Vérifier ma clé » : la bonne est juste et notée ; celle d'un autre compte, bien formée, est refusée", async () => {
+  it("« Vérifier ma clé » : la bonne est juste ; celle d'un autre compte, bien formée, est refusée", async () => {
     const autre = await inscription("Zoe");
     await C.seDeconnecter();
     const cle = await inscription("Lea");
-    const gen = () => [...srv.comptes.values()].find((c) => c.pCanon === "lea")!.coffres.profil.gen;
-    const g = gen();
     expect(await C.verifierCle(autre)).toBe(false);
-    expect(gen()).toBe(g);
     expect(await C.verifierCle(cle)).toBe(true);
   });
 
@@ -683,11 +648,35 @@ describe("session et déconnexion", () => {
     await inscription("Lea");
     srv.vieillir();
     await C.confirmerParPasskey();
+    expect(C.gesteRecent()).toBe(true);
     await C.supprimerTout();
     expect(srv.comptes.size).toBe(0);
     expect(C.account.supprime).toBe(true);
     expect([...idb.raw().keys()]).toEqual([]);
     expect(signalees.map((s) => s.credentialId)).toEqual([b64u(auth.passkeys[0]!.id)]);
+  });
+
+  it("compte sans passkey : la seule se retire avec la clé, puis le compte se supprime avec elle", async () => {
+    const cle = await inscription("Lea");
+    const [p] = await C.listePasskeys();
+    await expect(C.retirerPasskey(p!.id)).rejects.toMatchObject({ code: "derniere" });
+    await C.confirmerParCle(cle);
+    await C.retirerPasskey(p!.id);
+    expect(C.account.passkeyIci).toBe(false);
+    expect(await C.listePasskeys()).toEqual([]);
+    expect(C.account.passkeys).toEqual([]);
+    await C.supprimerTout();
+    expect(C.account.supprime).toBe(true);
+  });
+
+  it("session fermée par le téléphone : demande refusée, ou compte supprimé ; dit, et l'appareil est vidé", async () => {
+    for (const raison of ["refus", "supprime"] as const) {
+      await inscription(raison);
+      srv.fermer(raison);
+      await expect(C.etatCompte()).rejects.toMatchObject({ code: raison });
+      expect(C.account.sessionFermee).toBe(raison);
+      expect(gardes()).toEqual([]);
+    }
   });
 
   it("suppression dont la réponse se perd : le premier 401 suivant la finit (données de l'appareil effacées, passkeys signalées, autres onglets prévenus)", async () => {
@@ -1007,20 +996,6 @@ describe("déconnexion et réseau : rien ne revient après l'oubli", () => {
     expect(srv.sessions.size).toBe(0);
     expect(gardes()).toEqual([]);
   });
-
-  it("réseau figé pendant l'écriture du coffre : l'appareil est effacé, et rien n'y revient quand elle finit", async () => {
-    await inscription();
-    const r = porte();
-    const e = C.ecrireTheme("light").catch(() => undefined);
-    await vi.waitFor(() => expect(r.vues).toBe(1));
-    const d = C.seDeconnecter();
-    await vi.waitFor(() => expect(gardes()).toEqual([]), { timeout: 7_000 });
-    expect(C.account.etat).toBe("absent");
-    r.lacher();
-    await Promise.all([d, e]);
-    await new Promise((x) => setTimeout(x, 20));
-    expect(gardes()).toEqual([]);
-  }, 10_000);
 
   it("401 tardif d'une session fermée : la nouvelle session reste", async () => {
     await inscription();

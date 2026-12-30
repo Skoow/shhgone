@@ -44,6 +44,8 @@ type activite struct {
 	// passkey, cle : fin de validité de la dernière preuve de chaque sorte (deuxPreuves).
 	passkey, cle time.Time
 	cred         []byte
+	// fermee : pourquoi cette session du site n'existe plus (ErrRefus, ErrSupprime), jusqu'au balayage.
+	fermee error
 }
 
 // activites : t_v → activité (allowedMaps de stats_test.go), son propre verrou (appelé sous
@@ -91,6 +93,11 @@ func (a *activites) credDe(tv [32]byte) []byte {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.m[tv].cred
+}
+
+// fermer : la session tv n'existe plus, et dit pourquoi à qui la présente encore.
+func (a *activites) fermer(tv [32]byte, now time.Time, raison error) {
+	a.modifier(tv, now, func(x *activite) { *x = activite{vu: now, fermee: raison} })
 }
 
 func (a *activites) oublier(tv [32]byte) {
@@ -156,6 +163,9 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 		if ordre {
 			return Courante{}, ErrEffacer
 		}
+		if raison := s.act.lire(tv, now).fermee; raison != nil {
+			return Courante{}, raison
+		}
 		return Courante{}, ErrSession
 	}
 	if err != nil {
@@ -207,10 +217,24 @@ func (s *Service) prouverCle(c Courante) {
 	})
 }
 
-// garderCred : passkey liée à la session, écrite aussi en base (sessions.cred) : le lien survit
+// cleProuvee : la session c a prouvé la clé de récupération depuis moins de 15 min.
+func (s *Service) cleProuvee(c Courante) bool {
+	now := s.now()
+	return now.Before(s.act.lire(c.tv, now).cle)
+}
+
+// garderCred : passkey liée à la session, écrite aussi en base (sessions.cred, appareils.cred) : le lien survit
 // à un redémarrage. Au mieux : un échec d'écriture laisse l'ancienne valeur.
 func (s *Service) garderCred(tv [32]byte, cred []byte) {
-	_, _ = s.db.Exec(`UPDATE sessions SET cred=? WHERE t_v=?`, cred, tv[:])
+	_ = s.tx(func(tx *sql.Tx) error { return garderCredTx(tx, tv, cred) })
+}
+
+func garderCredTx(tx *sql.Tx, tv [32]byte, cred []byte) error {
+	if _, err := tx.Exec(`UPDATE sessions SET cred=? WHERE t_v=?`, cred, tv[:]); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE appareils SET cred=?1 WHERE h=(SELECT h FROM sessions WHERE t_v=?2) AND t_v=?2`, cred, tv[:])
+	return err
 }
 
 // lierPasskey : la session du jeton tok (qui vient d'être créée) est liée à la passkey cred,
@@ -237,9 +261,14 @@ func (s *Service) credDe(c Courante) []byte {
 	return cred
 }
 
-// Deconnexion : la session courante est oubliée.
+// Deconnexion : la session courante est oubliée. L'app a tout effacé avant : plus d'ordre à lui donner.
 func (s *Service) Deconnexion(c Courante) error {
 	s.act.oublier(c.tv)
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE t_v=?`, c.tv[:])
-	return err
+	return s.tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM sessions WHERE t_v=?`, c.tv[:]); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE appareils SET t_v=NULL WHERE h=? AND t_v=?`, c.H[:], c.tv[:])
+		return err
+	})
 }

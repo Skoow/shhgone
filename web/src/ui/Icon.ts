@@ -3,7 +3,6 @@
 export { default as Camera } from "./icons/Camera.svelte";
 export { default as Mic } from "./icons/Mic.svelte";
 export { default as X } from "./icons/X.svelte";
-export { default as Pencil } from "./icons/Pencil.svelte";
 export { default as Lock } from "./icons/Lock.svelte";
 export { default as ShieldCheck } from "./icons/ShieldCheck.svelte";
 export { default as TriangleAlert } from "./icons/TriangleAlert.svelte";

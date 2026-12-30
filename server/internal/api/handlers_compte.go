@@ -96,6 +96,10 @@ func failCompte(w http.ResponseWriter, err error) {
 	case errors.Is(err, compte.ErrEffacer):
 		// Téléphone déconnecté : il efface tout, puis appelle signout.
 		writeErr(w, http.StatusUnauthorized, "effacer")
+	case errors.Is(err, compte.ErrRefus):
+		writeErr(w, http.StatusUnauthorized, "refus")
+	case errors.Is(err, compte.ErrSupprime):
+		writeErr(w, http.StatusUnauthorized, "supprime")
 	case errors.Is(err, compte.ErrSorte):
 		writeErr(w, http.StatusForbidden, "sorte")
 	case errors.Is(err, compte.ErrAttestationRequise):
@@ -479,8 +483,8 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type telephone struct {
-		Depuis  string `json:"depuis"`
-		Passkey bool   `json:"passkey"`
+		Depuis  *string `json:"depuis"`
+		Passkey string  `json:"passkey"`
 	}
 	type site struct {
 		Depuis string `json:"depuis"`
@@ -488,17 +492,24 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		H      string `json:"h"`
 		CreeLe string `json:"cree_le"`
-		// Telephone, Site : la session de l'app et celle du site, mois d'ouverture (null : fermée) ; passkey : celle du
-		// téléphone peut être retirée en le déconnectant.
-		Telephone *telephone `json:"telephone"`
-		Site      *site      `json:"site"`
+		// Telephone : null, aucun ; depuis : mois d'ouverture de sa session (null : fermée, il revient sans code) ;
+		// passkey : cred_id de la sienne, retirable en le déconnectant (vide : aucune). PasskeyRestante : cred_id de celle d'un téléphone
+		// déconnecté, encore au compte (vide : aucune). Site : session du site (null : fermée).
+		Telephone       *telephone `json:"telephone"`
+		PasskeyRestante string     `json:"passkey_restante"`
+		Site            *site      `json:"site"`
 		// Demande : le geste grave en cours (null : aucun) ; Attend : un nouveau attendrait 24 h.
 		Demande     *demandeJSON `json:"demande"`
 		Attend      bool         `json:"attend"`
 		CleAChanger bool         `json:"cle_a_changer"`
-	}{H: b64.EncodeToString(et.H[:]), CreeLe: et.CreeLe, Demande: demandeDe(et.Attente), Attend: et.Attend, CleAChanger: et.CleAChanger}
-	if et.Telephone != "" {
-		out.Telephone = &telephone{et.Telephone, et.PasskeyTelephone}
+		GenProfil   int64        `json:"gen_profil"`
+	}{H: b64.EncodeToString(et.H[:]), CreeLe: et.CreeLe, Demande: demandeDe(et.Attente), Attend: et.Attend, CleAChanger: et.CleAChanger, GenProfil: et.GenProfil,
+		PasskeyRestante: b64.EncodeToString([]byte(et.PasskeyRestante))}
+	if et.Connu || et.Telephone != "" {
+		out.Telephone = &telephone{Passkey: b64.EncodeToString([]byte(et.PasskeyTelephone))}
+		if et.Telephone != "" {
+			out.Telephone.Depuis = &et.Telephone
+		}
 	}
 	if et.Site != "" {
 		out.Site = &site{et.Site}

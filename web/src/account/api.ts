@@ -100,9 +100,9 @@ const DELAI_COFFRE_MS = 120_000;
 
 type Opts = { session?: string; body?: Obj; keepalive?: boolean };
 
-const appel = (n: Net, method: "GET" | "POST" | "PUT", route: string, opts?: Opts) => requete(n, method, `/api/account${route === "" ? "" : "/" + route}`, opts);
+const appel = (n: Net, method: "GET" | "POST", route: string, opts?: Opts) => requete(n, method, `/api/account${route === "" ? "" : "/" + route}`, opts);
 
-async function lireTexte(n: Net, method: "GET" | "POST" | "PUT", chemin: string, opts: Opts = {}): Promise<string> {
+async function lireTexte(n: Net, method: "GET" | "POST", chemin: string, opts: Opts = {}): Promise<string> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.session !== undefined) headers["X-Shh-Session"] = opts.session;
@@ -261,7 +261,7 @@ export async function passkeysNommer(n: Net, session: string, credId: Bytes, eti
   await appel(n, "POST", "passkeys/rename", { session, body: { cred_id: b64u(credId), etiquette: b64u(etiquette) } });
 }
 
-/** Session récente ; la dernière passkey : 409 derniere. */
+/** Session récente ; la dernière passkey : 409 derniere, sauf clé de récupération prouvée (reauth/key). */
 export async function passkeysRetirer(n: Net, session: string, credId: Bytes): Promise<void> {
   await appel(n, "POST", "passkeys/remove", { session, body: { cred_id: b64u(credId) } });
 }
@@ -285,26 +285,30 @@ export async function recupRenouveler(n: Net, session: string, vR: Bytes, envR: 
 /** GET /api/account : date au jour (« 2026-11-14 »). Un compte banni n'a plus de session (D42-167). */
 export type EtatServeur = {
   creeLe: string;
-  /** Session de l'app : mois d'ouverture, et sa passkey se retire-t-elle avec elle ; null : aucun téléphone connecté. */
-  telephone: { depuis: string; passkey: boolean } | null;
+  /** Téléphone du compte ; null : aucun. `depuis` : mois d'ouverture de sa session (null : fermée, il revient sans code) ; `passkey` : la sienne (cred_id, vide : aucune). */
+  telephone: { depuis: string | null; passkey: string } | null;
+  /** Passkey d'un téléphone déconnecté, encore au compte (cred_id) ; vide : aucune. */
+  passkeyRestante: string;
   /** Geste grave en cours (D42-225) ; null : aucun. */
   demande: Demande | null;
   /** Un geste grave demandé maintenant attendrait l'accord du téléphone, ou 24 h. */
   attend: boolean;
   /** Un geste demandé avec la clé de récupération a été refusé par le téléphone. */
   cleAChanger: boolean;
+  /** Version du coffre de profil : relu seulement si elle a changé. */
+  genProfil: number;
 };
 
 const GESTES = ["telephone", "telephone_passkey", "code", "supprimer", "cle", "passkey_ajout", "passkey_retrait"] as const;
 export type Geste = (typeof GESTES)[number];
-/** fin : secondes Unix ; accord : le geste peut se faire. */
-export type Demande = { geste: Geste; fin: number; accord: boolean };
+/** fin : secondes Unix ; accord : le geste peut se faire ; passkey : celle à retirer (cred_id), sinon vide. */
+export type Demande = { geste: Geste; fin: number; accord: boolean; passkey: string };
 
 function demandeDe(v: unknown): Demande | null {
   if (v === null) return null;
   const o = (v ?? {}) as Obj;
-  if (!GESTES.includes(o.geste as Geste) || typeof o.accord !== "boolean") throw invalide();
-  return { geste: o.geste as Geste, fin: entier(o, "fin"), accord: o.accord };
+  if (!GESTES.includes(o.geste as Geste) || typeof o.accord !== "boolean" || typeof o.passkey !== "string") throw invalide();
+  return { geste: o.geste as Geste, fin: entier(o, "fin"), accord: o.accord, passkey: o.passkey };
 }
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -318,17 +322,17 @@ function jour(o: Obj, k: string): string {
 export async function etat(n: Net, session: string): Promise<EtatServeur> {
   const o = await appel(n, "GET", "", { session });
   const creeLe = jour(o, "cree_le");
-  if (typeof o.attend !== "boolean" || typeof o.cle_a_changer !== "boolean") throw invalide();
-  const reste = { creeLe, demande: demandeDe(o.demande), attend: o.attend, cleAChanger: o.cle_a_changer };
+  if (typeof o.attend !== "boolean" || typeof o.cle_a_changer !== "boolean" || typeof o.passkey_restante !== "string") throw invalide();
+  const reste = { creeLe, demande: demandeDe(o.demande), attend: o.attend, cleAChanger: o.cle_a_changer, passkeyRestante: o.passkey_restante, genProfil: entier(o, "gen_profil") };
   if (o.telephone === null) return { ...reste, telephone: null };
   const { depuis, passkey } = (o.telephone ?? {}) as Obj;
-  if (typeof depuis !== "string" || !MOIS.test(depuis) || typeof passkey !== "boolean") throw invalide();
+  if ((depuis !== null && (typeof depuis !== "string" || !MOIS.test(depuis))) || typeof passkey !== "string") throw invalide();
   return { ...reste, telephone: { depuis, passkey } };
 }
 
-/** Demande un geste grave (session récente) ; null : il peut se faire tout de suite ; 409 demande : un autre est en cours. */
-export async function demander(n: Net, session: string, geste: Geste): Promise<Demande | null> {
-  return demandeDe((await appel(n, "POST", "request", { session, body: { geste } })).demande);
+/** Demande un geste grave (session récente ; `passkey` : celle à retirer) ; null : il peut se faire tout de suite ; 409 demande : un autre est en cours. */
+export async function demander(n: Net, session: string, geste: Geste, passkey?: string): Promise<Demande | null> {
+  return demandeDe((await appel(n, "POST", "request", { session, body: { geste, passkey } })).demande);
 }
 
 export async function annulerDemande(n: Net, session: string): Promise<void> {
@@ -352,7 +356,7 @@ export async function fermerTelephone(n: Net, session: string, passkey: boolean)
   await appel(n, "POST", "phone/close", { session, body: { passkey } });
 }
 
-// --- Coffres, pseudo, déconnexion (session) ---------------------------------------------------
+// --- Coffres, déconnexion (session) ---------------------------------------------------
 
 /** Coffre → segment d'adresse (adresses en anglais, D42-39). */
 const SORTE = { profil: "profile", prive: "private" } as const;
@@ -360,25 +364,6 @@ const SORTE = { profil: "profile", prive: "private" } as const;
 export async function lireCoffre(n: Net, session: string, sorte: "profil" | "prive"): Promise<{ blob: Bytes; gen: number }> {
   const o = await appel(n, "GET", `vault/${SORTE[sorte]}`, { session });
   return { blob: octets(o, "blob"), gen: entier(o, "gen") };
-}
-
-/** Coffre de profil seulement : le serveur refuse au site d'écrire le coffre privé. */
-export async function ecrireProfil(n: Net, session: string, ifGen: number, blob: Bytes): Promise<number> {
-  return entier(await appel(n, "PUT", "vault/profile", { session, body: { if_gen: ifGen, blob: b64u(blob) } }), "gen");
-}
-
-/**
- * Pseudo libre ? `pseudo` : le pseudo en minuscules (seule forme envoyée : la casse affichée ne
- * quitte pas l'appareil), refusé s'il est celui d'un compte banni, quelle que soit la casse (D42-61).
- */
-export async function pseudoVerifier(n: Net, session: string, pCanon: string, pseudo: string): Promise<boolean> {
-  const o = await appel(n, "POST", "username/check", { session, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
-  if (typeof o.libre !== "boolean") throw invalide();
-  return o.libre;
-}
-
-export async function changerPseudo(n: Net, session: string, pCanon: string, pseudo: string): Promise<void> {
-  await appel(n, "POST", "username", { session, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
 }
 
 /** Déconnexion : `keepalive` pour qu'elle parte même si l'onglet se ferme aussitôt. */

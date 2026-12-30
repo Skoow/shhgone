@@ -67,7 +67,9 @@ func (s *Service) supprimer(h [16]byte, ordre bool, avant func(*sql.Tx) error) e
 		return err
 	}
 	s.act.oublier(app)
-	s.act.oublier(site)
+	if site != ([32]byte{}) {
+		s.act.fermer(site, s.now(), ErrSupprime)
+	}
 	s.oublierDefisDe(h)
 	s.vider()
 	s.cpt.tousEffaces.Add(1)

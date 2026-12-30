@@ -20,16 +20,24 @@ import (
 func TestEtatCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")
+	e := nouvelAppareil().e()
+	if err := b.s.tx(func(tx *sql.Tx) error { return entrerTx(tx, h, e, b.clk.Now()) }); err != nil {
+		t.Fatal(err)
+	}
 	et, err := b.s.Etat(b.session(t, j))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Etat{H: h, CreeLe: "2026-11-14", Telephone: "2026-11"}
+	want := Etat{H: h, CreeLe: "2026-11-14", Telephone: "2026-11", Connu: true, PasskeyTelephone: string(b.credsDe(t, h)[0]), GenProfil: 1}
 	if et != want {
 		t.Fatalf("%+v", et)
 	}
 	b.clk.Add(7 * 24 * time.Hour)
 	ov, _ := b.connecter(h)
+	if err := b.s.tx(func(tx *sql.Tx) error { return entrerTx(tx, h, e, b.clk.Now()) }); err != nil {
+		t.Fatal(err)
+	}
+	want.PasskeyTelephone = "" // rouverte par la clé de récupération
 	et, err = b.s.Etat(b.session(t, ov.Jeton))
 	if err != nil || et != want {
 		t.Fatalf("%+v %v", et, err)

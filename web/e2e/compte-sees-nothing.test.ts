@@ -39,6 +39,7 @@ const ETIQ_PK_A = "iPhoneRepereKz4";
 const ETIQ_PK_A2 = "YubiKeyRepereTq8";
 const SECRET_PRIVE = new Uint8Array(randomBytes(32)) as Bytes;
 const ETIQ_PK_B = "PixelRepereBv5";
+const TELEPHONE = { marque: "MarqueRepere", modele: "ModeleRepere 9", systeme: "SystemeRepere 16", app: "9.8.7-repere" };
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
 async function ouvrirEnv(kek: Uint8Array, ad: Uint8Array, env: Uint8Array): Promise<Bytes> {
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: env.slice(0, 12), additionalData: ad as Bytes }, await cleAes(kek), env.slice(12))) as Bytes;
@@ -73,7 +74,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   let ligneB: { credId: Bytes; cose: Bytes; vR: Bytes };
   const preuve = () => preuveH(net());
   async function inscrire(pseudo: string, photoProfil: Uint8Array | null, etiqPasskey: string): Promise<Compte> {
-    const c = await inscrireH(net(), W, web, pseudo, { photo: photoProfil, passkey: etiqPasskey });
+    const c = await inscrireH(net(), W, web, pseudo, { photo: photoProfil, passkey: etiqPasskey, telephone: TELEPHONE });
     jetons.push(c.session);
     return c;
   }
@@ -156,7 +157,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(nv.status).toBe(200);
     jetons.push(nv.corps.session);
     expect((await json("GET", "/api/account", undefined, S)).status).toBe(401);
-    expect((await site("GET", "/api/account", undefined, SR)).corps.telephone).toEqual({ depuis: new Date().toISOString().slice(0, 7), passkey: false }); // sa passkey sert aussi ici
+    expect((await site("GET", "/api/account", undefined, SR)).corps.telephone).toEqual({ depuis: new Date().toISOString().slice(0, 7), passkey: b64u(A.pk.id) });
     // Nouvelle clé de récupération (proposée après usage, Q10) : seul v_r part.
     r2 = alea(16);
     const d2 = W.cleRecupDerivees(r2);
@@ -217,6 +218,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     ...cleRecup("R2 de A", r2),
     octets("A_r de R2", aR2),
     needle("photo", PHOTO_MARQUE),
+    ...Object.entries(TELEPHONE).map(([k, v]) => needle(`téléphone déclaré : ${k}`, v)),
     needle("libellé de passkey A", ETIQ_PK_A),
     needle("libellé de passkey A2", ETIQ_PK_A2),
     needle("libellé de passkey B", ETIQ_PK_B),

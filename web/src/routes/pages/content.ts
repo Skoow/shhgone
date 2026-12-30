@@ -324,9 +324,9 @@ const FR: Record<InfoName, InfoPage> = {
         list: [
           "Le compte s'ouvre par passkey, sans e-mail ni mot de passe. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
           "Nous gardons la clé publique de chaque passkey et le mois de son ajout, un code à sens unique tiré de votre clé de récupération et de votre nom de compte, la date de création (au jour) et de dernière connexion (au mois), votre session en cours. Ce sont des données pseudonymes, mais personnelles.",
-          "Pour reconnaître vos appareils : une clé publique par appareil connu (10 au plus) ou refusé (50 au plus), le mois de son ajout, et la demande d'accord en attente.",
+          "Pour reconnaître votre téléphone : une clé publique, le mois de son ajout, et, le temps d'y répondre, la demande faite depuis le site. Pour un téléphone déconnecté depuis le site : un code à sens unique, sans lien avec le compte, jusqu'à ce qu'il se soit effacé.",
           "Nom de compte changé ou compte supprimé : un code à sens unique de l'ancien nom de compte reste 30 jours, pour que personne ne le reprenne aussitôt.",
-          "Votre nom de compte, votre photo et les données gardées dans votre compte sont chiffrés sur vos appareils : le service ne peut pas les lire.",
+          "Votre nom de compte, votre photo, le modèle de votre téléphone et les données gardées dans votre compte sont chiffrés sur vos appareils : le service ne peut pas les lire.",
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre nom de compte.",
           "Bannissement : le compte est bloqué 7 jours, puis effacé. Le bannissement reste, sans durée, sauf si nous le levons ; nous gardons sa date, sa catégorie, un code à sens unique du nom de compte exact et la clé publique des passkeys, pour empêcher leur retour.",
           "Copies de sécurité : un compte supprimé peut y rester, chiffré, 30 jours au plus ; il n'en revient jamais.",
@@ -611,9 +611,9 @@ const EN: Record<InfoName, InfoPage> = {
         list: [
           "The account opens with a passkey, with neither email nor password. We ask for no address, no phone number and no name.",
           "We keep each passkey's public key and the month it was added, a one-way code derived from your recovery key and from your username, the creation date (to the day) and the last sign-in (to the month), your current session. This is pseudonymous data, but personal.",
-          "To recognise your devices: one public key per known device (10 at most) or refused device (50 at most), the month it was added, and any pending approval request.",
+          "To recognise your phone: one public key, the month it was added and, until it is answered, the request made from the website. For a phone disconnected from the website: a one-way code, not linked to the account, until it has erased itself.",
           "Username changed or account deleted: a one-way code of the old username stays for 30 days, so that nobody takes it right away.",
-          "Your username, your photo and the data kept in your account are encrypted on your devices: the service cannot read them.",
+          "Your username, your photo, your phone's model and the data kept in your account are encrypted on your devices: the service cannot read them.",
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your username.",
           "Bans: the account is blocked for 7 days, then erased. The ban stays, with no end date, unless we lift it; we keep the date, the category, a one-way code of the exact username and the public key of the passkeys, to prevent their return.",
           "Safety copies: a deleted account can stay in them, encrypted, for 30 days at most; it never comes back from them.",

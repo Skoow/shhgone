@@ -401,7 +401,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "attend,cle_a_changer,cree_le,demande,h,site,telephone" || et["site"] != nil || fmt.Sprint(et["telephone"]) != "map[depuis:2026-11 passkey:false]" || et["h"] != a.h {
+	if cles(et) != "attend,cle_a_changer,cree_le,demande,gen_profil,h,passkey_restante,site,telephone" || et["site"] != nil || fmt.Sprint(et["telephone"]) != "map[depuis:2026-11 passkey:"+enc.EncodeToString(a.pk.ID)+"]" || et["gen_profil"] != 1.0 || et["h"] != a.h {
 		t.Fatal(w.Body.String())
 	}
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
@@ -553,7 +553,7 @@ func TestTelephoneVoleHTTP(t *testing.T) {
 	S := navigateur(site)
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
-	if d := jsonOf(t, w); fmt.Sprint(d["telephone"], d["site"]) != "map[depuis:2026-11 passkey:false] map[depuis:2026-11]" {
+	if d := jsonOf(t, w); fmt.Sprint(d["telephone"], d["site"]) != "map[depuis:2026-11 passkey:"+enc.EncodeToString(a.pk.ID)+"] map[depuis:2026-11]" {
 		t.Fatal(w.Body.String())
 	}
 	if vivante(a.session) != 200 {
@@ -567,9 +567,13 @@ func TestTelephoneVoleHTTP(t *testing.T) {
 	for _, g := range []string{"", "autre"} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: mustJSON(map[string]any{"geste": g})}), 400, badRequest)
 	}
+	for _, corps := range []string{`{"geste":"passkey_retrait"}`, `{"geste":"passkey_retrait","passkey":"AAAA"}`} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: []byte(corps)}), 404, notFound)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: []byte(`{"geste":"passkey_retrait","passkey":"?"}`)}), 400, badRequest)
 	w = e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: []byte(`{"geste":"telephone"}`)})
 	expect(t, w, 200, "")
-	demande := fmt.Sprintf(`"demande":{"geste":"telephone","fin":%d,"accord":false}`, e.clk.Now().Add(24*time.Hour+time.Minute-1).Truncate(time.Minute).Unix())
+	demande := fmt.Sprintf(`"demande":{"geste":"telephone","fin":%d,"accord":false,"passkey":""}`, e.clk.Now().Add(24*time.Hour+time.Minute-1).Truncate(time.Minute).Unix())
 	if w.Body.String() != "{"+demande+"}" {
 		t.Fatal(w.Body.String())
 	}
@@ -638,6 +642,9 @@ func TestSiteSansMessagerie(t *testing.T) {
 		{"POST", "/api/directory/keypackages", map[string]any{"kps": []string{enc.EncodeToString(rnd(300))}, "dernier_recours": 0}},
 		{"POST", "/api/directory/tokens", map[string]any{"recherche": []string{enc.EncodeToString(rnd(259))}}},
 		{"PUT", "/api/account/vault/private", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)}},
+		{"PUT", "/api/account/vault/profile", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-PROF1", 2)}},
+		{"POST", "/api/account/username", map[string]any{"p_canon": "zoe", "pseudo": "zoe"}},
+		{"POST", "/api/account/username/check", map[string]any{"p_canon": "zoe", "pseudo": "zoe"}},
 	} {
 		expect(t, e.do(req{method: x.methode, path: x.route, hdr: S, body: mustJSON(x.corps)}), 403, sorte)
 	}
@@ -691,7 +698,7 @@ func TestDemandeRefuseePuisDeuxPreuves(t *testing.T) {
 	expect(t, poste(S, "request/answer", rep), 403, `{"error":"sorte"}`)
 	expect(t, poste(app, "request/answer", rep), 200, `{}`)
 	expect(t, poste(app, "request/answer", rep), 404, notFound)
-	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"refus"}`)
 	w = e.do(req{method: "GET", path: "/api/account", hdr: app})
 	if d := jsonOf(t, w); d["demande"] != nil || d["cle_a_changer"] != true || d["attend"] != false {
 		t.Fatal(w.Body.String())

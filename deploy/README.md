@@ -1161,7 +1161,7 @@ Règles et effets :
 - **toutes les sessions sont effacées** à la restauration : chacun se reconnecte (une session fermée depuis la sauvegarde, après un vol par exemple, ne revient pas) ; **les gestes demandés depuis le site et pas encore accordés aussi** (`attentes`, retirés aussi des copies), la personne les redemande ;
 - **ce qui a changé depuis la sauvegarde est perdu** (24 h au plus) :
   - **une passkey retirée depuis revient**, par exemple celle d'un appareil volé ;
-  - **un téléphone déconnecté depuis le site revient sans code**, s'il a encore la passkey ou la clé de récupération : à dire dans l'avis du site (le déconnecter de nouveau depuis « Mon compte ») ; un téléphone remplacé depuis reprend sa place, le nouveau doit un code ;
+  - **un téléphone déconnecté depuis le site revient sans code**, s'il a encore la passkey ou la clé de récupération : à dire dans l'avis du site (le déconnecter de nouveau depuis « Mon compte » : il reçoit alors l'ordre de tout effacer) ; un téléphone remplacé depuis reprend sa place, le nouveau doit un code ;
   - **une clé de récupération renouvelée revient à l'ancienne** ;
   - une passkey ajoutée disparaît ;
   - un compte créé disparaît ;

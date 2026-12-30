@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
 import { CompteError } from "../../account/api";
-import { erreur } from "./erreurs";
+import { erreur, jourProche } from "./erreurs";
 
 const longueur = new Error("cle_recup_longueur");
 
@@ -33,5 +33,13 @@ describe("refus 429 du compte", () => {
     expect(erreur(lim, "cle").texte).toBe("Trop d'essais de clé de récupération depuis ta connexion. Réessaie dans 1 min.");
     expect(erreur(lim, "parametres").texte).toBe("Trop de modifications du compte depuis ta connexion. Réessaie dans 1 min.");
     for (const m of ["connexion", "cle", "parametres"] as const) expect(erreur(lim, m).texte).not.toMatch(/tentative/iu);
+  });
+});
+
+describe("jourProche", () => {
+  it("aujourd'hui, hier, sinon la date ; horloge en avance d'un jour : aujourd'hui", () => {
+    setLang("fr");
+    const la = new Date("2026-12-30T01:00:00Z");
+    expect(["2026-12-31", "2026-12-30", "2026-12-29", "2026-12-28", "2025-12-30"].map((j) => jourProche(j, la))).toEqual(["aujourd’hui", "aujourd’hui", "hier", "28 décembre", "30 décembre 2025"]);
   });
 });

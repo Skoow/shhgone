@@ -261,7 +261,7 @@ describe("connexion par passkey", () => {
 
   // Campagne d'essais du 6 décembre (COMPTE-7, 22) : session fermée par le serveur, dite ici.
   it("session fermée par le serveur (401) : bandeau sur la page de connexion", async () => {
-    account.sessionFermee = true;
+    account.sessionFermee = "session";
     await monter(Connexion);
     expect(texte()).toContain("Session fermée : ton compte a été ouvert dans un autre navigateur, ou elle a expiré. Reconnecte-toi.");
   });

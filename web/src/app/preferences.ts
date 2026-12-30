@@ -2,8 +2,7 @@
 // campagne d'essais, n° 17) : exception écrite à la règle « aucun stockage navigateur »
 // (source-rules.test.ts). Seul module du site qui lit ou écrit localStorage pour elles ; une clé
 // fixe, deux valeurs possibles, rien d'autre :
-//   - « shh-theme » : « light » ou « dark » (choix du bouton soleil et lune, avec ou sans compte ;
-//     avec compte, en plus du coffre chiffré). Absente : le réglage de l'appareil.
+//   - « shh-theme » : « light » ou « dark » (choix du bouton soleil et lune). Absente : le réglage de l'appareil.
 // Plus de langue gardée (D42-108, 8 décembre, revient sur la décision n° 16) : la langue suit le
 // navigateur ; l'ancienne clé « shh-lang » est effacée au chargement (oublierLangue), pour
 // qu'aucun appareil ne reste bloqué dans l'autre langue sans moyen d'en sortir.

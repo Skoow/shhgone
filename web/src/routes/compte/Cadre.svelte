@@ -11,20 +11,21 @@
   //   redisent le premier point), et chaque idée n'est dite qu'une fois.
   //   Dans le DOM, la scène vient APRÈS le formulaire (le titre, qui prend
   //   le focus, se lit en premier) ; seule la grille la place à gauche ou en haut.
-  // - « large » (page Compte) : 64 rem au plus ; titre lu mais pas montré (audit visuel B16 : plus
-  //   de carte de titre, la carte du profil ouvre la page et l'onglet ou le menu disent « Compte »).
-  // - « carte » (défaut ; suppression) : carte centrée de 30 rem.
+  // - « large » (page Compte) : titre lu mais pas montré (la carte du profil ouvre la page).
+  // - « vue » (défaut ; clé de récupération, suppression) : un écran de réglage comme dans l'app, titre et retour rond.
   import { untrack, type Snippet } from "svelte";
   import { t } from "../../i18n/i18n.svelte";
-  import { KeyRound, Lock, Server, UserX } from "../../ui/Icon";
+  import { ChevronLeft, KeyRound, Lock, Server, UserX } from "../../ui/Icon";
+  import IconButton from "../../ui/IconButton.svelte";
 
   type Props = {
     titre: string;
     sous?: string;
     children: Snippet;
-    forme?: "carte" | "panneaux" | "large";
+    forme?: "vue" | "panneaux" | "large";
+    onretour?: () => void;
   };
-  let { titre, sous, children, forme = "carte" }: Props = $props();
+  let { titre, sous, children, forme = "vue", onretour }: Props = $props();
   let h1: HTMLHeadingElement | undefined = $state();
   $effect(() => {
     if (h1) untrack(() => h1?.focus({ preventScroll: true }));
@@ -33,6 +34,7 @@
 
 {#snippet tete()}
   <div class={["tete", { "sr-only": forme === "large" }]}>
+    {#if onretour}<span class="retour"><IconButton label={t("account.back")} onpress={onretour} data-compte-retour><ChevronLeft size={22} strokeWidth={2} /></IconButton></span>{/if}
     <h1 id="compte-titre" class="titre" tabindex="-1" data-large-title bind:this={h1}>{titre}</h1>
     {#if sous}<p class="sous">{sous}</p>{/if}
   </div>
@@ -72,23 +74,6 @@
 {/if}
 
 <style>
-  /* ---------- Forme « carte » (défaut) ---------- */
-  .carte {
-    position: relative;
-    isolation: isolate;
-    width: min(100%, 30rem);
-    margin: var(--sp-6) auto var(--sp-8);
-    padding: clamp(28px, 5vw, 44px) clamp(20px, 5vw, 40px) clamp(28px, 5vw, 40px);
-    border-radius: clamp(20px, 3vw, 28px);
-    background:
-      radial-gradient(90% 60% at 50% -10%, rgb(var(--accent-rgb) / 0.14), transparent 70%),
-      linear-gradient(180deg, rgb(var(--fg-rgb) / 0.045), rgb(var(--fg-rgb) / 0.012)),
-      var(--card-solid);
-    box-shadow:
-      inset 0 0 0 1px rgb(var(--fg-rgb) / 0.1),
-      inset 0 1px 0 rgb(255 255 255 / 0.06),
-      0 40px 80px -48px rgb(var(--shadow-rgb) / 0.9);
-  }
   .cadre {
     display: grid;
     gap: var(--sp-5);
@@ -104,11 +89,6 @@
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
-  /* Carte (4 décembre) : titre sur une ligne (« Compte supprimé. » se coupait en deux). */
-  .carte .titre {
-    font-size: clamp(1.5rem, 1.25rem + 0.9vw, 1.875rem);
-    letter-spacing: -0.02em;
-  }
   .titre:focus {
     outline: none;
   }
@@ -123,10 +103,28 @@
     text-wrap: pretty;
   }
 
-  /* ---------- Forme « large » (paramètres) ---------- */
   .large {
-    width: min(100%, 64rem);
+    width: min(100%, 62rem);
     margin: var(--sp-4) auto var(--sp-8);
+  }
+  .vue {
+    width: min(100%, 34rem);
+    margin: var(--sp-4) auto var(--sp-8);
+  }
+  .vue .tete {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+  .vue .titre {
+    font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);
+    text-align: start;
+  }
+  .retour {
+    display: grid;
+    flex: none;
+    border-radius: 50%;
+    background: var(--surface-1);
   }
 
   /* ---------- Forme « panneaux » (direction A) ---------- */
@@ -526,12 +524,6 @@
       font-size: 1.75rem;
     }
   }
-  @media (max-width: 599px) {
-    .carte {
-      margin-block: var(--sp-3) var(--sp-6);
-      gap: var(--sp-4);
-    }
-  }
 
   /* ---------- Commun aux trois formes ---------- */
   .cadre :global(form) {
@@ -657,7 +649,6 @@
     flex: 1 1 auto;
   }
   @media (forced-colors: active) {
-    .carte,
     .panneau {
       border: 1px solid CanvasText;
     }

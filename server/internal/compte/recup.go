@@ -127,12 +127,10 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 				if _, err := ordonnerTx(tx, h); err != nil {
 					return err
 				}
-				if _, err := tx.Exec(`DELETE FROM attentes WHERE h=? AND geste=?`, h[:], GesteCode); err != nil {
+				// Le code a servi ; une déconnexion demandée visait l'ancien téléphone.
+				if _, err := tx.Exec(`DELETE FROM attentes WHERE h=? AND geste IN (?,?,?)`, h[:], GesteCode, GesteTelephone, GestePasskeyTelephone); err != nil {
 					return err
 				}
-			}
-			if err := entrerTx(tx, h, en.e, now); err != nil {
-				return err
 			}
 		}
 		var vuMois int64
@@ -146,8 +144,10 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 			}
 		}
 		var err error
-		ov.Jeton, err = s.creerSessionTx(tx, h, en.o, now)
-		return err
+		if ov.Jeton, err = s.creerSessionTx(tx, h, en.o, now); err != nil || en.o.Site {
+			return err
+		}
+		return entrerTx(tx, h, en.e, now)
 	})
 	if err != nil {
 		return Ouverture{}, err

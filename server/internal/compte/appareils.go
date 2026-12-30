@@ -1,7 +1,7 @@
 package compte
 
 import (
-	"cmp"
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -73,11 +73,14 @@ func connuTx(tx *sql.Tx, h [16]byte, e [32]byte) (bool, error) {
 	return connu, err
 }
 
-// entrerTx : e devient le téléphone du compte.
+// entrerTx : e devient le téléphone du compte, avec la session de l'app qui vient de s'ouvrir.
 func entrerTx(tx *sql.Tx, h [16]byte, e [32]byte, now time.Time) error {
-	_, err := tx.Exec(`INSERT INTO appareils(h, e, coupe, ajoute_mois) VALUES(?,?,0,?)
+	if _, err := tx.Exec(`INSERT INTO appareils(h, e, coupe, ajoute_mois) VALUES(?,?,0,?)
 		ON CONFLICT(h) DO UPDATE SET e=excluded.e, coupe=0, ajoute_mois=excluded.ajoute_mois, att_mois=0
-		WHERE e<>excluded.e OR coupe=1`, h[:], e[:], moisDe(now))
+		WHERE e<>excluded.e OR coupe=1`, h[:], e[:], moisDe(now)); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE appareils SET (t_v, cred)=(SELECT t_v, cred FROM sessions WHERE h=?1 AND site=0) WHERE h=?1`, h[:])
 	return err
 }
 
@@ -96,7 +99,7 @@ func (s *Service) CodeTelephone(c Courante) (code string, fin int64, err error) 
 		return "", 0, ErrRecent
 	}
 	now := s.now()
-	if err := s.txDe(c, func(tx *sql.Tx) error { return s.permisTx(tx, c, GesteCode) }); err != nil {
+	if err := s.txDe(c, func(tx *sql.Tx) error { return s.permisTx(tx, c, GesteCode, nil) }); err != nil {
 		return "", 0, err
 	}
 	if !s.lim.AllowCode(c.H) {
@@ -167,8 +170,8 @@ func (s *Service) OuvrirParCode(jeton [32]byte, code string) (Ouverture, error) 
 }
 
 // FermerTelephone (site, session récente, geste grave) : déconnecte le téléphone, qui efface tout et ne
-// revient qu'avec un code. passkey : retire aussi la passkey qui l'avait ouvert, si une autre reste et
-// qu'elle n'est pas celle d'ici (ErrDerniere).
+// revient qu'avec un code. passkey : retire aussi la passkey qui l'avait ouvert ; la seule du compte, ou celle
+// d'ici, seulement si la clé de récupération vient d'être prouvée (ErrDerniere).
 func (s *Service) FermerTelephone(c Courante, passkey bool) error {
 	if !c.Site {
 		return ErrSorte
@@ -176,7 +179,7 @@ func (s *Service) FermerTelephone(c Courante, passkey bool) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	ici := s.credDe(c)
+	ici, cle := s.credDe(c), s.cleProuvee(c)
 	return s.couper(c.H, func(tx *sql.Tx) error {
 		if err := SessionOuverte(tx, c); err != nil {
 			return err
@@ -189,7 +192,12 @@ func (s *Service) FermerTelephone(c Courante, passkey bool) error {
 			return ErrAttente
 		}
 		if passkey {
-			return retirerPasskeyTelephoneTx(tx, c.H, ici)
+			cred, err := passkeyTelephoneTx(tx, c.H, ici, cle)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(`DELETE FROM passkeys WHERE cred_id=?`, cred)
+			return err
 		}
 		return nil
 	})
@@ -220,28 +228,24 @@ func (s *Service) couper(h [16]byte, avant func(*sql.Tx) error) error {
 	return err
 }
 
-// passkeyRetirable : passkey de la session de l'app du compte ?1, si une autre reste et que ce n'est pas ?2 (celle du
-// site).
-const passkeyRetirable = ` FROM passkeys WHERE h=?1 AND cred_id IS NOT ?2
-	AND cred_id=(SELECT cred FROM sessions WHERE h=?1 AND site=0) AND (SELECT count(*) FROM passkeys WHERE h=?1) > 1`
-
-func passkeyRetirableTx(tx *sql.Tx, h [16]byte, ici []byte) error {
-	err := tx.QueryRow(`SELECT 1`+passkeyRetirable, h[:], nulle(ici)).Scan(new(int))
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrDerniere
+// passkeyTelephoneTx : la passkey du téléphone du compte h, ou celle que vise la demande en cours ; ErrEtape : aucune
+// (clé de récupération). Déjà retirée depuis la demande : nil.
+// Pas la seule du compte, ni ici (celle du site), sauf cle : la clé de récupération, prouvée, l'ouvre toujours ; sinon ErrDerniere.
+func passkeyTelephoneTx(tx *sql.Tx, h [16]byte, ici []byte, cle bool) ([]byte, error) {
+	var cred []byte
+	var n int
+	var demandee bool
+	err := tx.QueryRow(`SELECT iif(t.h IS NULL, a.cred, t.cred), t.h IS NOT NULL, (SELECT count(*) FROM passkeys WHERE h=?1)
+		FROM appareils a LEFT JOIN attentes t ON t.h=a.h AND t.geste=?2 WHERE a.h=?1`, h[:], GestePasskeyTelephone).Scan(&cred, &demandee, &n)
+	switch {
+	case err == nil && cred == nil && demandee:
+		return nil, nil
+	case errors.Is(err, sql.ErrNoRows) || err == nil && cred == nil:
+		return nil, ErrEtape
+	case err == nil && !cle && (n == 1 || bytes.Equal(cred, ici)):
+		return nil, ErrDerniere
 	}
-	return err
-}
-
-func retirerPasskeyTelephoneTx(tx *sql.Tx, h [16]byte, ici []byte) error {
-	r, err := tx.Exec(`DELETE`+passkeyRetirable, h[:], nulle(ici))
-	if err != nil {
-		return err
-	}
-	if n, err := r.RowsAffected(); err != nil || n == 0 {
-		return cmp.Or(err, ErrDerniere)
-	}
-	return nil
+	return cred, err
 }
 
 // FermerSite (app, session récente) : ferme la session du site.

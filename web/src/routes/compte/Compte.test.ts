@@ -1,211 +1,394 @@
 // @vitest-environment happy-dom
-// Page Compte (/account ; Profil et Paramètres réunis le 25 novembre ; conception du compte par
-// passkey §3.4 à §3.6, conception compte §21.5, §21.15.3) : profil (photo ré-encodée sur
-// l'appareil, pseudo unique), sections (plus d'adresse, de mot de passe ni de double authentification), « Passkeys » (libellé,
-// mois, « liée à son appareil », « ouvre vos données », « cette passkey », ajout, renommage,
-// retrait jamais de la dernière, confirmation par passkey si la session n'est plus récente),
-// « Clé de récupération » (nouvelle clé), suppression par un geste de passkey. Le module de compte
-// est remplacé par un double.
+// Page Compte (/account ; conception du compte par passkey §3.5 à §3.8) avec le vrai module de compte, contre un faux
+// serveur et un faux authentificateur (passkey.test-helper.ts) : ce que la personne voit et peut faire, dans chaque cas.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { compteDeLApp, ecrireParLApp, FauxAuthentificateur, fauxServeur, rnd } from "../../account/passkey.test-helper";
+import { configurerNavigateur } from "../../account/webauthn";
+import { b64u } from "../../engine/pure";
 import { setLang } from "../../i18n/i18n.svelte";
-import { attendre, bouton, demonter, erreurDe, monter, presser, saisir, section } from "./pages.test-helper";
+import { fakeIndexedDB } from "../../storage/fake-idb.test-helper";
+import { appareil, attendre, demonter, erreurDe, monter, presser, PREUVE, saisir } from "./pages.test-helper";
+
+vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
+vi.mock("../../engine/source", async () => {
+  const { readFile } = await import("node:fs/promises");
+  return { wasmBytes: async () => new Uint8Array(await readFile("src/engine/pkg/shhdrop_wasm_bg.wasm")).buffer };
+});
+const C = await import("../../account/session.svelte");
+const { account } = C;
+const { default: Compte } = await import("./Compte.svelte");
+const { dire } = await import("./message.svelte");
 
 const texte = () => document.body.textContent!.replace(/\s+/g, " ");
-const CLE = "AB12-CD34-EF56-GH78-JK90-MN12-PQ3";
-const PK = (o: object = {}) => ({ id: "AQID", ajoutee: "2026-11", nom: "iPhone", synchronisable: true, ouvre: true, courante: true, ...o });
-const C = vi.hoisted(() => ({
-  etatCompte: vi.fn(),
-  listePasskeys: vi.fn(),
-  preparerReauth: vi.fn(),
-  confirmerParPasskey: vi.fn(),
-  preparerAjout: vi.fn(),
-  ajouterPasskey: vi.fn(),
-  retirerPasskey: vi.fn(),
-  preparerNouvelleCle: vi.fn(),
-  enregistrerNouvelleCle: vi.fn(),
-  groupeAVerifier: vi.fn(),
-  supprimerTout: vi.fn(),
-  ecrireProfil: vi.fn(),
-  pseudoLibre: vi.fn(),
-  changerPseudo: vi.fn(),
-  verifierSaisie: vi.fn(),
-}));
-vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
-// L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
-vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
-const AV = vi.hoisted(() => ({ reencoder: vi.fn() }));
-vi.mock("../../ui/avatar", async (orig) => ({ ...(await orig<object>()), ...AV }));
-const { CompteError, account } = await import("../../account/session.svelte");
-const { default: Compte } = await import("./Compte.svelte");
-const { REGLAGES_DEFAUT } = await import("../../account/vaults");
-const ETAT = { creeLe: "2026-11-14", telephone: null, demande: null, attend: false, cleAChanger: false };
+const el = (s: string) => document.querySelector<HTMLElement>(s);
+const clic = async (s: string) => {
+  const e = el(s);
+  if (!e) throw new Error(`${s} absent : ${texte()}`);
+  e.click();
+  await attendre();
+};
+const preuve = async () => PREUVE;
+let srv: ReturnType<typeof fauxServeur>;
+let auth: FauxAuthentificateur;
+let cle: string;
+let maintenant: number;
+const compte = () => [...srv.comptes.values()][0]!;
+const envois = (r: string) => srv.requetes.filter((x) => x.path === `/api/account/${r}`);
 
-beforeEach(() => {
+beforeEach(async () => {
   setLang("fr");
-  for (const f of [...Object.values(C), ...Object.values(AV)]) f.mockReset();
-  C.etatCompte.mockResolvedValue(ETAT);
-  C.listePasskeys.mockResolvedValue([PK(), PK({ id: "BAUG", nom: null, synchronisable: false, ouvre: false, courante: false })]);
-  C.preparerReauth.mockResolvedValue(undefined);
-  C.confirmerParPasskey.mockResolvedValue(undefined);
-  C.preparerAjout.mockResolvedValue("pret");
-  C.ajouterPasskey.mockResolvedValue("ajoutee");
-  C.retirerPasskey.mockResolvedValue(true);
-  C.preparerNouvelleCle.mockResolvedValue(CLE);
-  C.enregistrerNouvelleCle.mockResolvedValue(undefined);
-  C.groupeAVerifier.mockReturnValue(1);
-  C.ecrireProfil.mockImplementation(async (p: object) => void (account.profil = { ...account.profil!, ...p }));
-  C.pseudoLibre.mockResolvedValue(true);
-  C.verifierSaisie.mockResolvedValue({});
-  account.etat = "ouvert";
-  account.profil = { pseudo: "Lea", photo: null, langue: "fr", reglages: { ...REGLAGES_DEFAUT }, pass: null };
+  appareil("telephone");
+  srv = fauxServeur();
+  auth = new FauxAuthentificateur({ prf: "creation" });
+  maintenant = Date.UTC(2026, 11, 30, 12);
+  const idb = fakeIndexedDB();
+  C.configurerCompte({ net: { origin: "https://shh.test", fetch: srv.fetch }, idb: () => idb, agent: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", rpId: () => "shh.test", maintenant: () => maintenant });
+  configurerNavigateur(() => auth.navigateur([]));
+  cle = await compteDeLApp(srv, "Lea");
+  srv.reglages.telephone = { depuis: "2026-11", passkey: compte().passkeys[0]!.credId };
 });
-afterEach(() => {
+afterEach(async () => {
   demonter();
-  account.etat = "absent";
-  account.profil = undefined;
-  account.cleLocale = account.recupere = false;
+  await C.seDeconnecter();
+  account.supprime = false;
+  account.sessionFermee = false;
+  dire("");
+  configurerNavigateur(null);
+  vi.useRealTimers();
 });
 
-describe("page Compte : une seule page, sans doublon", () => {
-  it("titre « Compte » ; sections dans l'ordre, « Passkeys » d'abord ; sur ordinateur, pas de « Se déconnecter » (menu du nom de compte)", async () => {
-    await monter(Compte);
-    expect(document.querySelector("h1")!.textContent).toBe("Compte");
-    // 2 décembre (D42-65) : Passkeys ; plus de Confidentialité (ni « Proposer
-    // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
-    // 4 décembre : le profil en tête de page ; le menu ouvre une section à la fois.
-    const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
-    // Ordre alphabétique (décision du propriétaire du 9 décembre).
-    expect(menu).toEqual(["Clé de récupération", "Passkeys", "Tes données"]);
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Ton téléphone", "Passkeys"]);
-    expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Passkeys");
-    await section("sec-recovery");
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Ton téléphone", "Clé de récupération"]);
-    expect(document.activeElement!.id).toBe("sec-recovery");
-    expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
-    // Sur ordinateur, « Se déconnecter » est dans le menu du pseudo, pas sur la page (sur téléphone :
-    // en bas de la liste des sections) ; « Supprimer le compte » seulement dans « Vos données ».
-    expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(0);
-    const supprimer = () => [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Supprimer le compte");
-    expect(supprimer()).toHaveLength(0);
-    await section("sec-data");
-    expect(supprimer()).toHaveLength(1);
-    expect(supprimer()[0]!.closest("section")!.querySelector("h2")!.textContent).toBe("Tes données");
-    expect(texte()).not.toMatch(/[Oo]ffre|[Pp]artage|[Ss]alon/);
-  });
-
-  // Campagne d'essais du 6 décembre (MOBILE-10) : sur téléphone, le titre de la section choisie
-  // tombait sous la barre du bas ; la page défile jusqu'à lui, seulement s'il est bas dans l'écran.
-  it("section choisie : la page défile jusqu'à son titre s'il est bas dans l'écran, sinon rien", async () => {
-    const vers = vi.fn();
-    const avant = { rect: HTMLElement.prototype.getBoundingClientRect, scroll: HTMLElement.prototype.scrollIntoView };
-    HTMLElement.prototype.scrollIntoView = vers;
-    try {
-      await monter(Compte);
-      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 10 }) as DOMRect;
-      await section("sec-data");
-      expect(vers).not.toHaveBeenCalled();
-      HTMLElement.prototype.getBoundingClientRect = () => ({ top: window.innerHeight - 20 }) as DOMRect;
-      await section("sec-recovery");
-      expect(vers).toHaveBeenCalledOnce();
-      expect(vers.mock.calls[0]![0]).toMatchObject({ block: "start" });
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = avant.rect;
-      HTMLElement.prototype.scrollIntoView = avant.scroll;
-    }
-  });
-});
+/** Le téléphone, tel que l'app le déclare ; sa passkey : la première du compte. */
+const declarer = async (o: object = {}) => ecrireParLApp(compte(), { telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 10), ...o } });
+async function parPasskey() {
+  await C.preparerConnexion();
+  await C.seConnecter("defaut", preuve);
+  await monter(Compte);
+}
+async function parCle() {
+  await C.ouvrirAvecCle(cle, preuve);
+  await monter(Compte);
+}
+/** Passkey de plus, posée au serveur comme par un autre appareil. */
+const autrePasskey = () => void compte().passkeys.push({ credId: b64u(rnd(16)), userHandle: "", envs: [], etiquette: "", be: true });
+const taperCle = async (v = cle) => {
+  saisir("Clé de récupération", v);
+  await presser("Confirmer avec ma clé");
+};
 
 describe("profil", () => {
-  async function apres400() {
-    await new Promise((r) => setTimeout(r, 450));
-    await attendre();
-  }
-
-  it("avatar (initiale), pseudo actuel en texte (crayon pour le modifier, aucun champ ni règle avant), « Membre depuis » ; pas de note de confidentialité", async () => {
-    await monter(Compte);
-    expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
-    expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
-    expect(document.querySelector("[data-pseudo-regles]")).toBeNull();
-    expect(() => bouton("Enregistrer")).toThrow();
-    await presser("Modifier le nom de compte");
-    expect((document.querySelector('input[autocomplete="nickname"]') as HTMLInputElement).value).toBe("Lea");
-    expect(document.activeElement).toBe(document.querySelector('input[autocomplete="nickname"]'));
-    expect(document.querySelector("[data-pseudo-regles]")).not.toBeNull();
-    // « Annuler » : retour à l'affichage, le crayon reprend le focus.
-    saisir("Nom de compte", "Zoe");
-    await presser("Annuler");
-    expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
-    expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
-    expect(document.activeElement).toBe(document.querySelector("[data-pseudo-crayon]"));
-    // Plus de texte d'information au milieu de la page (5 décembre) : il est sur la page Sécurité.
-    expect(texte()).not.toContain("sont chiffrés sur tes appareils");
-    expect(document.querySelector("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
+  it("nom, date ; rien à modifier ici : ni champ, ni crayon, ni photo à choisir, et c'est dit", async () => {
+    await parPasskey();
+    expect(el("[data-pseudo-lu]")!.textContent).toBe("Lea");
+    expect(el("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
+    expect(texte()).toContain("Ton nom de compte et ta photo se changent dans l'app.");
+    expect(document.querySelectorAll("input, [data-profil] button")).toHaveLength(0);
   });
 
-  it("photo : changée (ré-encodée sur l'appareil) puis retirée, écrite dans le coffre de profil", async () => {
-    const octets = new Uint8Array(40_000).fill(7);
-    AV.reencoder.mockResolvedValue(octets);
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x/p");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    await monter(Compte);
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(input, "files", { value: [new File(["x"], "moi.jpg", { type: "image/jpeg" })], configurable: true });
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+  it("nom changé dans l'app pendant que la page est ouverte : affiché seul", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await parPasskey();
+    await ecrireParLApp(compte(), { pseudo: "Zoe" });
+    vi.advanceTimersByTime(20_000);
     await attendre();
-    expect(C.ecrireProfil).toHaveBeenCalledWith({ photo: octets });
-    expect(texte()).not.toContain("moi.jpg"); // le nom du fichier n'est jamais gardé ni montré
-    const retirer = [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Retirer")[0]!;
-    retirer.click();
-    await attendre();
-    expect(C.ecrireProfil).toHaveBeenLastCalledWith({ photo: null });
-  });
-
-  it("photo changée ailleurs, coffre relu au retour sur l'onglet : la nouvelle photo s'affiche", async () => {
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x/p");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    await monter(Compte);
-    expect(document.querySelector("[data-avatar-rond] img")).toBeNull();
-    account.profil = { ...account.profil!, photo: new Uint8Array(10) };
-    await attendre();
-    expect(document.querySelector("[data-avatar-rond] img")).not.toBeNull();
-  });
-
-  it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce nom de compte n'est pas disponible » ; limite : date du prochain changement", async () => {
-    await monter(Compte);
-    await presser("Modifier le nom de compte");
-    saisir("Nom de compte", "LeaB");
-    await apres400();
-    expect(C.pseudoLibre).toHaveBeenCalledWith("LeaB");
-    expect(texte()).toContain("Disponible");
-    await presser("Enregistrer");
-    expect(C.changerPseudo).toHaveBeenCalledWith("LeaB");
-    expect(texte()).toContain("Nom de compte enregistré.");
-    // Enregistré : l'édition se ferme.
-    expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
-    C.changerPseudo.mockRejectedValueOnce(new CompteError(409, "pseudo_pris"));
-    await presser("Modifier le nom de compte");
-    saisir("Nom de compte", "Max");
-    await apres400();
-    await presser("Enregistrer");
-    expect(erreurDe("Nom de compte")).toBe("Ce nom de compte n'est pas disponible");
-    vi.useFakeTimers({ now: Date.UTC(2026, 11, 3, 12), toFake: ["Date"] });
-    try {
-      C.changerPseudo.mockRejectedValueOnce(new CompteError(429, "limit", { retryAfterS: 5 * 86_400 }));
-      await presser("Enregistrer");
-      expect(erreurDe("Nom de compte")).toMatch(/le 8\sdécembre\s/u);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("pseudo inchangé : aucune vérification ni enregistrement", async () => {
-    await monter(Compte);
-    await presser("Modifier le nom de compte");
-    await apres400();
-    expect(C.pseudoLibre).not.toHaveBeenCalled();
-    await presser("Enregistrer");
-    expect(C.changerPseudo).not.toHaveBeenCalled();
+    expect(el("[data-pseudo-lu]")!.textContent).toBe("Zoe");
   });
 });
 
-// Passkeys, clé de récupération et suppression : Compte.passkeys.test.ts.
+describe("« Ton téléphone »", () => {
+  it("marque et modèle, versions, dernière connexion ; rien de déclaré : « Téléphone »", async () => {
+    await parPasskey();
+    expect(el("[data-telephone-nom]")!.textContent).toBe("Téléphone");
+    expect(el("[data-telephone-versions]")).toBeNull();
+    await declarer();
+    demonter();
+    await monter(Compte);
+    expect(el("[data-telephone-nom]")!.textContent).toBe("Google Pixel 9");
+    expect(el("[data-telephone-versions]")!.textContent).toBe("Android 16 · Shhgone 1.2.0");
+    expect(el("[data-telephone-vu]")!.textContent).toMatch(/^Dernière connexion\s: aujourd’hui$/u);
+    expect(el("[data-telephone-etat]")!.textContent).toContain("Connecté depuis novembre 2026");
+  });
+
+  it("champs hostiles : du texte, jamais du balisage ; un champ faux est ignoré", async () => {
+    await declarer({ marque: "<img src=x onerror=alert(1)>", modele: "a".repeat(61) });
+    await parPasskey();
+    expect(el("[data-telephone-nom]")!.textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(el("[data-telephone] img")).toBeNull();
+  });
+
+  it("déconnecter, attente du téléphone : annoncée, demandée, annulée ; acceptée, l'écran le dit seul", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    srv.reglages.attend = true;
+    await parPasskey();
+    await clic("[data-telephone-fermer]");
+    expect(el("[data-attend]")!.textContent).toContain("c'est fait dans 24");
+    await clic("[data-telephone-confirmer]");
+    expect(el("[data-demande]")!.textContent).toContain("Déconnexion du téléphone");
+    expect(envois("phone/close")).toHaveLength(0);
+    expect(el("dialog[open]")).toBeNull();
+    await clic("[data-demande-annuler]");
+    expect(el("[data-demande]")).toBeNull();
+    await clic("[data-telephone-fermer]");
+    await clic("[data-telephone-confirmer]");
+    srv.reglages.demande = srv.reglages.telephone = null;
+    srv.reglages.attend = false;
+    vi.advanceTimersByTime(5000);
+    await attendre();
+    expect(el("[data-telephone-etat]")!.textContent).toContain("Aucun téléphone connecté");
+    expect(el("[data-message]")!.textContent).toBe("Téléphone déconnecté.");
+  });
+
+  it("« Ne pas attendre » : la clé en plus de la passkey ; fausse, dite sous le champ ; puis « Continuer »", async () => {
+    srv.reglages.attend = true;
+    await parPasskey();
+    await clic("[data-telephone-fermer]");
+    await clic("[data-telephone-confirmer]");
+    await clic("[data-demande-vite]");
+    await taperCle("AAAA");
+    expect(erreurDe("Clé de récupération")).toContain("Il manque");
+    await taperCle();
+    expect(el('[data-demande="prete"]')).not.toBeNull();
+    await clic("[data-demande-faire]");
+    expect(el("[data-message]")!.textContent).toBe("Téléphone déconnecté.");
+  });
+
+  it("vendu : déconnecté sans sa passkey ; elle se retire ensuite d'ici, avec la clé puisque c'est la seule", async () => {
+    await declarer();
+    await parPasskey();
+    await clic("[data-telephone-fermer]");
+    await clic("[data-telephone-confirmer]");
+    expect(el("[data-telephone-reste]")!.textContent).toMatch(/ouvre encore ton compte.*C'est la seule/u);
+    await clic("[data-telephone-reste-retirer]");
+    expect(texte()).toContain("ta clé de récupération est demandée");
+    await taperCle();
+    expect(compte().passkeys).toHaveLength(0);
+    expect(el("[data-telephone-reste]")).toBeNull();
+    expect(el("[data-passkeys-aucune]")!.textContent).toContain("seule ta clé de récupération ouvre ce compte");
+  });
+
+  it("volé : sa passkey retirée du même geste ; app qui ne la déclare pas : le serveur demande la clé", async () => {
+    await parPasskey();
+    await clic("[data-telephone-fermer]");
+    await clic("[data-telephone-passkey]");
+    await clic("[data-telephone-confirmer]");
+    await taperCle();
+    expect(envois("phone/close").at(-1)!.body).toEqual({ passkey: true });
+    expect(compte().passkeys).toHaveLength(0);
+    expect(el("[data-message]")!.textContent).toBe("Téléphone déconnecté, passkey retirée.");
+  });
+
+  it("code : affiché, puis fermé dès que le téléphone entre", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: 1_797_983_900_000 });
+    srv.reglages.telephone = null;
+    await parPasskey();
+    await clic("[data-telephone-connecter]");
+    expect(el("[data-telephone-code]")!.textContent).toMatch(/^0123\s4567$/u);
+    srv.reglages.telephone = { depuis: "2026-12", passkey: "" };
+    vi.advanceTimersByTime(5000);
+    await attendre();
+    expect(el("[data-telephone-code]")).toBeNull();
+    expect(el("[data-message]")!.textContent).toBe("Téléphone connecté.");
+  });
+
+  it("session de l'app fermée : le téléphone reste celui du compte, et se déconnecte", async () => {
+    srv.reglages.telephone = { depuis: null, passkey: "" };
+    await declarer();
+    await parPasskey();
+    expect(el("[data-telephone-nom]")!.textContent).toBe("Google Pixel 9");
+    expect(el("[data-telephone-etat]")!.textContent).toContain("Session fermée");
+    await clic("[data-telephone-fermer]");
+    expect(el("[data-telephone-passkey]")).toBeNull();
+    await clic("[data-telephone-confirmer]");
+    expect(el("[data-telephone-etat]")!.textContent).toContain("Aucun téléphone connecté");
+  });
+
+  it("refus du téléphone : la session se ferme, avec la raison", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    srv.reglages.attend = true;
+    await parPasskey();
+    await clic("[data-telephone-fermer]");
+    await clic("[data-telephone-confirmer]");
+    srv.fermer("refus");
+    vi.advanceTimersByTime(5000);
+    await attendre();
+    expect([account.etat, account.sessionFermee]).toEqual(["absent", "refus"]);
+  });
+});
+
+describe("confirmation", () => {
+  it("session ancienne : la passkey dans le même clic ; annulée : la fenêtre propose la clé ; fermée : rien n'est fait", async () => {
+    await parPasskey();
+    maintenant += 300_000;
+    srv.vieillir();
+    await clic("[data-telephone-connecter]");
+    expect(el("[data-telephone-code]")).not.toBeNull();
+    maintenant += 300_000;
+    srv.vieillir();
+    const nav = auth.navigateur([]);
+    const refus = async () => Promise.reject(new DOMException("", "NotAllowedError"));
+    configurerNavigateur(() => ({ ...nav, credentials: { ...nav.credentials!, get: refus } }));
+    await clic("[data-telephone-fermer]");
+    await clic("[data-telephone-confirmer]");
+    expect(el("[data-preuve]")).not.toBeNull();
+    [...document.querySelectorAll<HTMLElement>('[aria-label="Fermer"]')].at(-1)!.click();
+    await attendre();
+    expect(el("[data-preuve]")).toBeNull();
+    expect(envois("phone/close")).toHaveLength(0);
+    await clic("[data-telephone-confirmer]");
+    await taperCle();
+    expect(envois("phone/close")).toHaveLength(1);
+  });
+
+  it("session par la clé, rechargée (ordinateur sans la passkey) : la fenêtre s'ouvre, aucune passkey demandée d'office", async () => {
+    await parCle();
+    maintenant += 300_000;
+    srv.vieillir();
+    await clic("[data-telephone-connecter]");
+    expect(el('[data-preuve="une"]')).not.toBeNull();
+    expect(el("[data-preuve-passkey]")).not.toBeNull();
+    await taperCle();
+    expect(el("[data-telephone-code]")).not.toBeNull();
+  });
+});
+
+describe("passkeys", () => {
+  it("fiche : nom changé ; retirer, avec confirmation ; celle d'ici marquée", async () => {
+    autrePasskey();
+    await parPasskey();
+    expect(document.querySelectorAll("[data-passkeys] > li")).toHaveLength(2);
+    expect(el("[data-passkeys] > li")!.textContent).toContain("Utilisée ici");
+    await clic("[data-passkeys] button");
+    saisir("Nom de la passkey", "Mon Pixel");
+    await presser("Enregistrer");
+    expect(el("[data-passkeys] > li")!.textContent).toContain("Mon Pixel");
+    await clic("[data-passkeys] li:last-child button");
+    await clic("[data-passkey-retirer]");
+    expect(compte().passkeys).toHaveLength(2);
+    await clic("[data-passkey-retirer-oui]");
+    expect(compte().passkeys).toHaveLength(1);
+    expect(el("dialog[open]")).toBeNull();
+  });
+
+  it("la seule : dit que seule la clé ouvrira le compte, la clé est exigée", async () => {
+    await parPasskey();
+    await clic("[data-passkeys] button");
+    await clic("[data-passkey-retirer]");
+    expect(texte()).toContain("est ta seule passkey");
+    await clic("[data-passkey-retirer-oui]");
+    expect(el('[data-preuve="cle"]')).not.toBeNull();
+    expect(el("[data-preuve-passkey]")).toBeNull();
+    expect(compte().passkeys).toHaveLength(1);
+    await taperCle();
+    expect(compte().passkeys).toHaveLength(0);
+  });
+
+  it("ajouter : après la preuve, la cérémonie est chargée avant le clic qui crée ; refus du navigateur : on recommence", async () => {
+    auth = new FauxAuthentificateur({ prf: "creation" });
+    await parCle();
+    await clic("[data-passkey-ajouter]");
+    expect(envois("passkeys/begin")).toHaveLength(1);
+    const n = srv.requetes.length;
+    const nav = auth.navigateur([]);
+    configurerNavigateur(() => ({ ...nav, credentials: { ...nav.credentials!, create: async () => (expect(srv.requetes).toHaveLength(n), Promise.reject(new DOMException("", "NotAllowedError"))) } }));
+    await presser("Créer la passkey");
+    expect(envois("passkeys/begin")).toHaveLength(2);
+    configurerNavigateur(() => nav);
+    await presser("Créer la passkey");
+    expect(compte().passkeys).toHaveLength(2);
+    expect(el("[data-message]")!.textContent).toBe("Passkey ajoutée.");
+  });
+
+  it("ajout et retrait qui attendent : la demande, puis « Continuer » finit le geste une fois accordé", async () => {
+    autrePasskey();
+    srv.reglages.attend = true;
+    await parPasskey();
+    await clic("[data-passkeys] li:last-child button");
+    await clic("[data-passkey-retirer]");
+    await clic("[data-passkey-retirer-oui]");
+    expect(el("[data-demande]")!.textContent).toContain("Retrait d'une passkey");
+    expect(el("[data-demande-passkey]")!.textContent).toBe("Passkey sans nom");
+    demonter(); // rechargée : la demande dit elle-même laquelle retirer
+    await monter(Compte);
+    srv.reglages.demande = { ...srv.reglages.demande, accord: true };
+    await C.etatCompte();
+    await attendre();
+    await clic("[data-demande-faire]");
+    expect(compte().passkeys).toHaveLength(1);
+  });
+});
+
+describe("clé de récupération", () => {
+  it("vérifiée sur l'appareil ; une autre : dite sous le champ", async () => {
+    await parPasskey();
+    await clic('[data-ouvre="cle"]');
+    await presser("Vérifier ma clé");
+    saisir("Clé de récupération", (cle[0] === "A" ? "B" : "A") + cle.slice(1));
+    await presser("Vérifier");
+    expect(erreurDe("Clé de récupération")).not.toBe("");
+    saisir("Clé de récupération", cle);
+    await presser("Vérifier");
+    expect(el("[data-cle-verifiee]")!.textContent).toMatch(/elle ouvre bien ton compte\.$/u);
+    expect(srv.requetes.some((r) => r.brut.includes(cle.slice(0, 9)))).toBe(false);
+  });
+
+  it("nouvelle : montrée, un groupe retapé, l'ancienne ne sert plus ; quitter avant la fin demande confirmation", async () => {
+    await parCle();
+    expect(el('[data-ouvre="cle"]')!.textContent).toContain("Elle a servi");
+    await clic('[data-ouvre="cle"]');
+    await presser("Créer une nouvelle clé");
+    const nouvelle = [...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent!);
+    expect(nouvelle).toHaveLength(8);
+    const refuser = vi.fn(() => false);
+    window.confirm = refuser;
+    await clic("[data-compte-retour]");
+    expect(refuser).toHaveBeenCalledOnce();
+    expect(el("[data-cle]")).not.toBeNull();
+    await clic("[data-cle-telecharger]");
+    await presser("Je l'ai notée");
+    const label = [...document.querySelectorAll("label")].map((l) => l.textContent!.trim()).find((x) => x.startsWith("Tape le groupe"))!;
+    saisir(label, nouvelle[Number(/(\d)/.exec(label)![1]) - 1]!);
+    const avant = compte().vR;
+    await presser("Enregistrer la nouvelle clé");
+    expect(compte().vR).not.toBe(avant);
+    await clic("[data-compte-retour]");
+    expect(refuser).toHaveBeenCalledOnce();
+    expect(el('[data-ouvre="cle"]')!.textContent).not.toContain("Elle a servi");
+  });
+});
+
+describe("suppression", () => {
+  it("un geste de passkey à l'instant, puis l'écran de fin, qui reste", async () => {
+    srv.reglages.telephone = null;
+    await parPasskey();
+    await clic("[data-supprimer-compte]");
+    expect(texte()).toContain("reste bloqué 30 jours");
+    expect(envois("reauth/finish")).toHaveLength(0);
+    await clic("[data-delete-confirm]");
+    expect(envois("reauth/finish")).toHaveLength(1);
+    expect(srv.comptes.size).toBe(0);
+    expect(texte()).toContain("Compte supprimé.");
+    expect(el("[data-passkey-gestionnaire]")).not.toBeNull();
+  });
+
+  it("sans aucune passkey : la clé suffit", async () => {
+    compte().passkeys = [];
+    srv.reglages.telephone = null;
+    await parCle();
+    maintenant += 300_000;
+    srv.vieillir();
+    await clic("[data-supprimer-compte]");
+    await clic("[data-delete-confirm]");
+    expect(el("[data-preuve-passkey]")).toBeNull();
+    await taperCle();
+    expect(srv.comptes.size).toBe(0);
+    expect(el("[data-passkey-gestionnaire]")).toBeNull();
+  });
+
+  it("le téléphone doit accepter : la demande part, rien n'est supprimé", async () => {
+    srv.reglages.attend = true;
+    await parCle();
+    await clic("[data-supprimer-compte]");
+    await clic("[data-delete-confirm]");
+    expect(el("[data-demande]")!.textContent).toContain("Suppression du compte");
+    expect(srv.comptes.size).toBe(1);
+  });
+});

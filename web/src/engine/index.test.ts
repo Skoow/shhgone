@@ -31,19 +31,6 @@ describe("panique du moteur (spec moteur §7)", () => {
     expect(arm).toHaveBeenCalledTimes(1);
   });
 
-  it("panique dite par le moteur : la règle du nom de compte de l'instance arrêtée est refusée, puis une instance neuve marche", async () => {
-    await panique();
-    const e = await loadEngine();
-    let onPanic: (() => void) | undefined;
-    vi.spyOn(e.wasm, "setPanicHandler").mockImplementation((f: Function) => void (onPanic = f as () => void));
-    const m = await F.moteurPseudo();
-    expect(m.pseudoNouveau("Lea")).toBe("Lea");
-    onPanic!();
-    expect(() => m.pseudoNouveau("Lea")).toThrow("paquet_corrompu");
-    vi.restoreAllMocks();
-    expect((await F.moteurPseudo()).pseudoNouveau("Lea")).toBe("Lea");
-  });
-
   it("erreur ordinaire du moteur : rendue telle quelle, l'instance reste", async () => {
     const e = await loadEngine();
     const reset = vi.spyOn(e.wasm, "__wbg_reset_state");

@@ -83,7 +83,7 @@ export type Compte = {
  * Inscription (passkey ES256 avec PRF), coffres de profil et privé neufs (gen 1). `n.origin` :
  * l'origine du serveur ; `web` : l'origine WebAuthn (rp.id localhost).
  */
-export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: { photo: Uint8Array | null; passkey: string }): Promise<Compte> {
+export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: { photo: Uint8Array | null; passkey: string; telephone?: Record<string, string> }): Promise<Compte> {
   const pCanon = W.pseudoCanon(W.pseudoNouveau(pseudo));
   const d = await json(n, "POST", "/api/account/signup/begin", await preuve(n));
   strictEqual(d.status, 200);
@@ -108,7 +108,7 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
   const kProfil = await cleAes(W.cleProfilCompte(kCompte));
   const kPrive = await cleAes(W.clePrive(kCompte));
   const kEtiq = await cleAes(W.cleAppareil(kCompte));
-  const profil = profilEnJson({ pseudo, photo: o.photo, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null });
+  const profil = profilEnJson({ pseudo, photo: o.photo, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null, inconnus: { telephone: o.telephone } });
   const telephone = await cleTelephone();
   const f = await json(n, "POST", "/api/account/signup/finish", {
     etape,

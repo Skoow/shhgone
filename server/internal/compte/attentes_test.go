@@ -53,7 +53,7 @@ func (b *banc) scene(t testing.TB, pseudo string) scene {
 func (b *banc) demander(t testing.TB, jeton [32]byte, g Geste) Attente {
 	t.Helper()
 	c := b.session(t, jeton)
-	a, err := b.s.Demander(c, g)
+	a, err := b.s.Demander(c, g, nil)
 	if err != nil || a == nil || a.Geste != g || a.Accord {
 		t.Fatalf("demande : %+v %v", a, err)
 	}
@@ -97,7 +97,7 @@ func (b *banc) gestes(t testing.TB) map[Geste]func(c Courante) error {
 		GesteCle:       func(c Courante) error { return b.s.RecupRenouveler(c, alea32(), [60]byte{}) },
 		GesteRetrait:   func(c Courante) error { return b.s.PasskeysRetirer(c, autre(c)) },
 		GesteAjout: func(c Courante) error {
-			return b.s.txGrave(c, GesteAjout, func(tx *sql.Tx, seule bool) error { return nil })
+			return b.s.txGrave(c, GesteAjout, nil, func(tx *sql.Tx, seule bool) error { return nil })
 		},
 	}
 }
@@ -181,7 +181,7 @@ func TestPreuveObtenueParLAutre(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := passkeyTest()
-	if err := b.s.txGrave(b.session(t, site.Jeton), GesteAjout, func(tx *sql.Tx, seule bool) error {
+	if err := b.s.txGrave(b.session(t, site.Jeton), GesteAjout, nil, func(tx *sql.Tx, seule bool) error {
 		p.Seule = seule
 		return insererPasskeyTx(tx, s.h, p, b.clk.Now())
 	}); err != nil {
@@ -343,10 +343,10 @@ func TestUneSeuleDemande(t *testing.T) {
 	if x := b.demander(t, s.site, GesteTelephone); x != a {
 		t.Fatal("échéance repoussée ou rapprochée")
 	}
-	if _, err := b.s.Demander(b.session(t, s.site), GesteCode); !errors.Is(err, ErrDemande) {
+	if _, err := b.s.Demander(b.session(t, s.site), GesteCode, nil); !errors.Is(err, ErrDemande) {
 		t.Fatal("deux demandes :", err)
 	}
-	if _, err := b.s.Demander(b.session(t, s.app), GesteCode); !errors.Is(err, ErrSorte) {
+	if _, err := b.s.Demander(b.session(t, s.app), GesteCode, nil); !errors.Is(err, ErrSorte) {
 		t.Fatal("depuis l'app :", err)
 	}
 	if err := b.s.Annuler(b.session(t, s.app)); !errors.Is(err, ErrSorte) {
@@ -370,7 +370,7 @@ func TestUneSeuleDemande(t *testing.T) {
 	refuser()
 	refuser()
 	var lim ErrLimit
-	if _, err := b.s.Demander(b.session(t, s.site), GesteCode); !errors.As(err, &lim) {
+	if _, err := b.s.Demander(b.session(t, s.site), GesteCode, nil); !errors.As(err, &lim) {
 		t.Fatal("quatrième demande du jour :", err)
 	}
 	o, err := b.s.ouvrir(s.h, entree{cred: b.credsDe(t, s.h)[0], o: OptionsSession{Site: true}}, b.clk.Now())

@@ -47,9 +47,11 @@ import (
 // autre lien vers le compte.
 // appareils (conception du compte par passkey §3.7) : le téléphone du compte, un seul : empreinte e de sa clé
 // publique (ECDSA P-256) ; coupe 1 : déconnecté depuis le site, il ne revient qu'avec un code ; mois
-// d'ajout ; att_mois, mois de la dernière attestation de l'app (0 : jamais, D42-155). Rien qui le décrive.
-// attentes (§3.8) : le geste grave demandé depuis le site : sa sorte, son échéance (à la minute), et si la clé de
-// récupération l'a demandé ; effacée dès qu'il est fait, refusé, annulé ou perdu.
+// d'ajout ; att_mois, mois de la dernière attestation de l'app (0 : jamais, D42-155) ; t_v, empreinte du jeton de sa
+// dernière session, gardée après la fin de celle-ci pour pouvoir lui dire de tout effacer (NULL : « Se déconnecter »
+// l'a déjà fait, ou l'ordre est donné) ; cred, la passkey de cette session (NULL : clé de récupération). Rien qui le décrive.
+// attentes (§3.8) : le geste grave demandé depuis le site : sa sorte, son échéance (à la minute), si la clé de
+// récupération l'a demandé, et la passkey à retirer (cred) ; effacée dès qu'il est fait, refusé, annulé ou perdu.
 // a_effacer : empreinte du jeton de session d'un téléphone déconnecté, qui doit tout effacer à son prochain
 // contact ; sans lien avec le compte, sans date ; effacée quand le téléphone l'a fait.
 // comptes.cle : 1, clé de récupération à changer (geste demandé avec elle refusé) ; 2, renouvelée depuis le
@@ -129,13 +131,17 @@ CREATE TABLE appareils(
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
   coupe INTEGER NOT NULL CHECK(coupe IN (0,1)),
   ajoute_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoute_mois") + `),
-  att_mois INTEGER NOT NULL DEFAULT 0 CHECK(` + moisCheck("att_mois") + `)) WITHOUT ROWID;
+  att_mois INTEGER NOT NULL DEFAULT 0 CHECK(` + moisCheck("att_mois") + `),
+  t_v BLOB CHECK(t_v IS NULL OR (` + blobN("t_v", 32) + `)),
+  cred BLOB REFERENCES passkeys(cred_id) ON DELETE SET NULL) WITHOUT ROWID;
 CREATE INDEX appareils_e ON appareils(e);
+CREATE INDEX appareils_cred ON appareils(cred);
 CREATE TABLE attentes(
   h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE,
   geste INTEGER NOT NULL CHECK(geste BETWEEN 1 AND 7),
   fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 60 = 0),
-  par_cle INTEGER NOT NULL CHECK(par_cle IN (0,1))) WITHOUT ROWID;
+  par_cle INTEGER NOT NULL CHECK(par_cle IN (0,1)),
+  cred BLOB REFERENCES passkeys(cred_id) ON DELETE SET NULL) WITHOUT ROWID;
 CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `)) WITHOUT ROWID;
 ` + ddlAnnuaire
 

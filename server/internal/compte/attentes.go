@@ -48,13 +48,18 @@ var (
 	// ErrEffacer : session d'un téléphone déconnecté : il efface tout ce qu'il garde, puis se déconnecte
 	// (EffacementFait).
 	ErrEffacer = errors.New("effacer")
+	// ErrRefus, ErrSupprime : session du site fermée parce que le téléphone a refusé sa demande, ou avec le compte.
+	ErrRefus    = errors.New("refus")
+	ErrSupprime = errors.New("supprime")
 )
 
-// Attente : la demande en cours ; Fin en secondes Unix ; Accord : le geste peut se faire.
+// Attente : la demande en cours ; Fin en secondes Unix ; Accord : le geste peut se faire ; Passkey : celle à retirer
+// (cred_id), vide pour les autres gestes ou si elle ne l'est plus.
 type Attente struct {
-	Geste  Geste
-	Fin    int64
-	Accord bool
+	Geste   Geste
+	Fin     int64
+	Accord  bool
+	Passkey string
 }
 
 type lecteur interface {
@@ -64,7 +69,8 @@ type lecteur interface {
 // attenteDe : la demande du compte h (nil : aucune, ou accord perdu).
 func attenteDe(q lecteur, h [16]byte, now time.Time) (*Attente, error) {
 	var a Attente
-	err := q.QueryRow(`SELECT geste, fin FROM attentes WHERE h=? AND fin>?`, h[:], now.Add(-dureeAttente).Unix()).Scan(&a.Geste, &a.Fin)
+	err := q.QueryRow(`SELECT geste, fin, coalesce(cred, '') FROM attentes WHERE h=? AND fin>?
+		AND (geste<>? OR cred IS NOT NULL)`, h[:], now.Add(-dureeAttente).Unix(), GesteRetrait).Scan(&a.Geste, &a.Fin, &a.Passkey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -100,11 +106,12 @@ func (s *Service) deuxPreuves(q lecteur, c Courante, now time.Time) (bool, error
 	return entieres, err
 }
 
-// txGrave : f, si la session c peut faire le geste g maintenant ; sinon ErrAttente. L'accord sert une fois.
+// txGrave : f, si la session c peut faire le geste g, sur la passkey cred (GesteRetrait), maintenant ; sinon ErrAttente.
+// L'accord sert une fois.
 // seule : le site l'a fait avec une seule preuve.
-func (s *Service) txGrave(c Courante, g Geste, f func(tx *sql.Tx, seule bool) error) error {
+func (s *Service) txGrave(c Courante, g Geste, cred []byte, f func(tx *sql.Tx, seule bool) error) error {
 	return s.txDe(c, func(tx *sql.Tx) error {
-		if err := s.permisTx(tx, c, g); err != nil {
+		if err := s.permisTx(tx, c, g, cred); err != nil {
 			return err
 		}
 		deux, err := s.deuxPreuves(tx, c, s.now())
@@ -112,7 +119,7 @@ func (s *Service) txGrave(c Courante, g Geste, f func(tx *sql.Tx, seule bool) er
 			return err
 		}
 		if c.Site {
-			if _, err := tx.Exec(`DELETE FROM attentes WHERE h=? AND geste=?`, c.H[:], g); err != nil {
+			if _, err := tx.Exec(`DELETE FROM attentes WHERE h=? AND geste=? AND cred IS ?`, c.H[:], g, nulle(cred)); err != nil {
 				return err
 			}
 		}
@@ -121,14 +128,14 @@ func (s *Service) txGrave(c Courante, g Geste, f func(tx *sql.Tx, seule bool) er
 }
 
 // permisTx : le geste g est permis maintenant à la session c, sans utiliser l'accord ; sinon ErrAttente.
-func (s *Service) permisTx(tx *sql.Tx, c Courante, g Geste) error {
+func (s *Service) permisTx(tx *sql.Tx, c Courante, g Geste, cred []byte) error {
 	now := s.now()
 	attend, err := s.attend(tx, c, now)
 	if err != nil || !attend {
 		return err
 	}
 	a, err := attenteDe(tx, c.H, now)
-	if err == nil && (a == nil || a.Geste != g || !a.Accord) {
+	if err == nil && (a == nil || a.Geste != g || a.Passkey != string(cred) || !a.Accord) {
 		err = ErrAttente
 	}
 	return err
@@ -136,7 +143,9 @@ func (s *Service) permisTx(tx *sql.Tx, c Courante, g Geste) error {
 
 // Demander (site, session récente) : demande le geste g ; nil : il peut se faire tout de suite. La même demande
 // déjà en cours est rendue telle quelle ; une autre : ErrDemande. limits.DemandesParJour par preuve et par jour.
-func (s *Service) Demander(c Courante, g Geste) (*Attente, error) {
+// vise : la passkey à retirer (GesteRetrait ; pas une du compte : ErrEtape). Celle du téléphone est notée ici : s'il en
+// change ou se déconnecte ensuite, c'est elle qui part.
+func (s *Service) Demander(c Courante, g Geste, vise []byte) (*Attente, error) {
 	if !c.Site {
 		return nil, ErrSorte
 	}
@@ -151,10 +160,19 @@ func (s *Service) Demander(c Courante, g Geste) (*Attente, error) {
 	parCle := cred == nil || !s.act.lire(c.tv, now).cle.IsZero()
 	var a *Attente
 	err := s.txDe(c, func(tx *sql.Tx) error {
-		if g == GestePasskeyTelephone {
-			if err := passkeyRetirableTx(tx, c.H, cred); err != nil {
-				return err
+		var err error
+		switch g {
+		case GestePasskeyTelephone:
+			vise, err = passkeyTelephoneTx(tx, c.H, cred, s.cleProuvee(c))
+		case GesteRetrait:
+			if err = tx.QueryRow(`SELECT 1 FROM passkeys WHERE cred_id=? AND h=?`, vise, c.H[:]).Scan(new(int)); errors.Is(err, sql.ErrNoRows) {
+				err = ErrEtape
 			}
+		default:
+			vise = nil
+		}
+		if err != nil {
+			return err
 		}
 		attend, err := s.attend(tx, c, now)
 		if err != nil || !attend {
@@ -164,7 +182,7 @@ func (s *Service) Demander(c Courante, g Geste) (*Attente, error) {
 			return err
 		}
 		if a != nil {
-			if a.Geste != g {
+			if a.Geste != g || a.Passkey != string(vise) {
 				return ErrDemande
 			}
 			return nil
@@ -175,8 +193,8 @@ func (s *Service) Demander(c Courante, g Geste) (*Attente, error) {
 		if !s.lim.AllowDemande(c.H, cred) {
 			return ErrLimit{jourSuivant(now)}
 		}
-		a = &Attente{Geste: g, Fin: now.Add(dureeAttente + time.Minute - 1).Truncate(time.Minute).Unix()}
-		_, err = tx.Exec(`INSERT OR REPLACE INTO attentes(h, geste, fin, par_cle) VALUES(?,?,?,?)`, c.H[:], g, a.Fin, boolInt(parCle))
+		a = &Attente{Geste: g, Fin: now.Add(dureeAttente + time.Minute - 1).Truncate(time.Minute).Unix(), Passkey: string(vise)}
+		_, err = tx.Exec(`INSERT OR REPLACE INTO attentes(h, geste, fin, par_cle, cred) VALUES(?,?,?,?,?)`, c.H[:], g, a.Fin, boolInt(parCle), nulle(vise))
 		return err
 	})
 	if err != nil {
@@ -216,7 +234,7 @@ func (s *Service) Repondre(c Courante, vue Attente, accepter bool) error {
 		if err != nil {
 			return err
 		}
-		if a == nil || a.Geste != vue.Geste || a.Fin != vue.Fin {
+		if a == nil || a.Geste != vue.Geste || a.Fin != vue.Fin || a.Passkey != vue.Passkey {
 			return ErrEtape
 		}
 		if accepter {
@@ -237,28 +255,38 @@ func (s *Service) Repondre(c Courante, vue Attente, accepter bool) error {
 		return err
 	}
 	if accepter {
-		return s.Echeances(now)
+		return s.executer(`h=?`, now, c.H[:])
 	}
-	s.act.oublier(fermee)
+	if fermee != ([32]byte{}) {
+		s.act.fermer(fermee, now, ErrRefus)
+	}
 	return nil
 }
 
-// Echeances (chaque minute, et à l'acceptation) : exécute les déconnexions et les suppressions échues, oublie les
-// accords perdus. Une erreur n'arrête pas les autres comptes.
+// Echeances (chaque minute) : exécute les déconnexions et les suppressions échues, oublie les accords perdus.
 func (s *Service) Echeances(now time.Time) error {
-	rows, err := s.db.Query(`SELECT h, geste FROM attentes WHERE fin<=? AND geste IN (?,?,?)`,
-		now.Unix(), GesteTelephone, GestePasskeyTelephone, GesteSupprimer)
+	err := s.executer(`true`, now)
+	_, perdus := s.db.Exec(`DELETE FROM attentes WHERE fin<=?`, now.Add(-dureeAttente).Unix())
+	return errors.Join(err, perdus)
+}
+
+// executer : déconnexions et suppressions échues des comptes ou. Une erreur n'arrête pas les autres comptes.
+func (s *Service) executer(ou string, now time.Time, args ...any) error {
+	rows, err := s.db.Query(`SELECT h, geste, par_cle, cred FROM attentes WHERE `+ou+` AND fin<=? AND geste IN (?,?,?)`,
+		append(args, now.Unix(), GesteTelephone, GestePasskeyTelephone, GesteSupprimer)...)
 	if err != nil {
 		return err
 	}
 	type echue struct {
-		h [16]byte
-		g Geste
+		h      [16]byte
+		g      Geste
+		parCle bool
+		cred   []byte
 	}
 	var es []echue
 	for rows.Next() {
 		var e echue
-		if err = rows.Scan((*octets16)(&e.h), &e.g); err != nil {
+		if err = rows.Scan((*octets16)(&e.h), &e.g, &e.parCle, &e.cred); err != nil {
 			break
 		}
 		es = append(es, e)
@@ -287,28 +315,31 @@ func (s *Service) Echeances(now time.Time) error {
 				if err := encore(tx); err != nil || e.g != GestePasskeyTelephone {
 					return err
 				}
-				// La dernière passkey du compte reste.
-				if err := retirerPasskeyTelephoneTx(tx, e.h, nil); err != ErrDerniere {
-					return err
-				}
-				return nil
+				// Devenue la seule du compte depuis la demande, elle reste, sauf si la clé de récupération l'a demandé :
+				// le site le voit (Etat.PasskeyRestante).
+				_, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND (? OR (SELECT count(*) FROM passkeys WHERE h=?) > 1)`,
+					e.cred, e.parCle, e.h[:])
+				return err
 			})
 		}
 		if !errors.Is(err, ErrEtape) {
 			errs = append(errs, err)
 		}
 	}
-	_, err = s.db.Exec(`DELETE FROM attentes WHERE fin<=?`, now.Add(-dureeAttente).Unix())
-	return errors.Join(append(errs, err)...)
+	return errors.Join(errs...)
 }
 
 // ordonnerTx : ferme la session de l'app du compte h ; son téléphone doit tout effacer, à son premier contact, sans limite de
-// durée. L'ordre ne garde que l'empreinte du jeton de cette session, sans lien avec le compte.
+// durée, même si cette session était déjà fermée. L'ordre ne garde que l'empreinte de son jeton, sans lien avec le compte.
 func ordonnerTx(tx *sql.Tx, h [16]byte) ([32]byte, error) {
 	tv, err := fermerSessionTx(tx, h, false)
-	if err == nil && tv != ([32]byte{}) {
-		_, err = tx.Exec(`INSERT INTO a_effacer(t_v) VALUES(?)`, tv[:])
+	if err != nil {
+		return tv, err
 	}
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO a_effacer(t_v) SELECT t_v FROM appareils WHERE h=? AND t_v IS NOT NULL`, h[:]); err != nil {
+		return tv, err
+	}
+	_, err = tx.Exec(`UPDATE appareils SET t_v=NULL WHERE h=?`, h[:])
 	return tv, err
 }
 

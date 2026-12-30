@@ -282,7 +282,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err == nil {
 		// Dans la transaction (une seule connexion à la base : s.db y attendrait sans fin).
 		tv := sha256.Sum256(tok[:])
-		if _, err := tx.Exec(`UPDATE sessions SET cred=? WHERE t_v=?`, pk.CredID, tv[:]); err != nil {
+		if err := garderCredTx(tx, tv, pk.CredID); err != nil {
 			return [32]byte{}, err
 		}
 		s.lierPasskeyMemoire(tok, pk.CredID)
@@ -466,9 +466,12 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 	return true, nil
 }
 
-// PseudoVerifier : pseudo/verifier avec une session, 300 par heure et par compte. Le pseudo du
+// PseudoVerifier : pseudo/verifier avec une session de l'app, 300 par heure et par compte. Le pseudo du
 // compte lui-même n'est pas « libre ».
 func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error) {
+	if c.Site {
+		return false, ErrSorte
+	}
 	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
@@ -499,11 +502,14 @@ func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duratio
 // unAnApres : le même jour, un an plus tard (29 février → 1er mars), minuit UTC.
 func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1, 0, 0) }
 
-// ChangerPseudo : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste
+// ChangerPseudo (app) : PseudoChangementsAn sur 12 mois glissants, dès l'inscription ; l'ancien pseudo reste
 // pris pour les autres pendant PseudoGardeJours (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
 // (le nouveau doit toujours être libre). Le sien dans une autre casse : pas un changement, sauf si
 // c'est celui d'un banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
+	if c.Site {
+		return ErrSorte
+	}
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
 	if !CanonCorrespond(pCanon, exact) {
 		return ErrRequete

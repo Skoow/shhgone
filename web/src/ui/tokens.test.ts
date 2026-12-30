@@ -182,7 +182,7 @@ describe("polices hébergées (UI §4.1)", () => {
 
 describe("Icon.ts (UI §6, jeu maison UI8)", () => {
   const ICONS = [
-    "camera", "mic", "phone", "video", "x", "pencil", "chevron-left", "chevron-down", "lock",
+    "camera", "mic", "phone", "video", "x", "chevron-left", "chevron-down", "lock",
     "shield-check", "triangle-alert", "copy", "check", "sun", "moon", "eye-off", "download", "file",
     "trash-2", "flag", "info", "plus", "key-round", "server", "user-x", "sliders-horizontal", "compass",
     "monitor-x", "user", "log-out", "chevron-right", "smartphone",

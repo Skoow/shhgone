@@ -36,7 +36,7 @@ describe("réseau figé", () => {
   });
 });
 
-const ETAT = { h: S(16, 3), cree_le: "2026-11-14", telephone: null, site: { depuis: "2026-11" }, demande: null, attend: false, cle_a_changer: false };
+const ETAT = { h: S(16, 3), cree_le: "2026-11-14", telephone: null, site: { depuis: "2026-11" }, demande: null, attend: false, cle_a_changer: false, gen_profil: 3, passkey_restante: "" };
 
 function net(reply: (s: Seen) => Response | Promise<Response>) {
   const seen: Seen[] = [];
@@ -57,7 +57,8 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, ...PREUVE_A }, RECUP],
   ["codeTelephone", (n) => A.codeTelephone(n, JETON), "POST phone/code", {}, { code: "01234567", fin: 5 }],
   ["fermerTelephone", (n) => A.fermerTelephone(n, JETON, true), "POST phone/close", { passkey: true }, {}],
-  ["demander", (n) => A.demander(n, JETON, "cle"), "POST request", { geste: "cle" }, { demande: { geste: "cle", fin: 60, accord: false } }],
+  ["demander", (n) => A.demander(n, JETON, "cle"), "POST request", { geste: "cle" }, { demande: { geste: "cle", fin: 60, accord: false, passkey: "" } }],
+  ["demander", (n) => A.demander(n, JETON, "passkey_retrait", "AQ"), "POST request", { geste: "passkey_retrait", passkey: "AQ" }, { demande: null }],
   ["annulerDemande", (n) => A.annulerDemande(n, JETON), "POST request/cancel", {}, {}],
   ["reauthCle", (n) => A.reauthCle(n, JETON, B(32, 2)), "POST reauth/key", { a_r: S(32, 2) }, {}],
   ["reauthDebut", (n) => A.reauthDebut(n, JETON), "POST reauth/begin", { but: "compte" }, CEREMONIE],
@@ -71,9 +72,6 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["recupRenouveler", (n) => A.recupRenouveler(n, JETON, B(32), B(60)), "POST recovery/renew", { v_r: S(32), env_r: S(60) }, {}],
   ["recupEnveloppe", (n) => A.recupEnveloppe(n, JETON), "GET recovery/envelope", undefined, { env_r: S(60) }],
   ["lireCoffre", (n) => A.lireCoffre(n, JETON, "prive"), "GET vault/private", undefined, { blob: S(4141), gen: 3 }],
-  ["ecrireProfil", (n) => A.ecrireProfil(n, JETON, 3, B(4141)), "PUT vault/profile", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
-  ["pseudoVerifier", (n) => A.pseudoVerifier(n, JETON, "lea", "Lea"), "POST username/check", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
-  ["changerPseudo", (n) => A.changerPseudo(n, JETON, "lea", "Lea"), "POST username", { p_canon: "lea", pseudo: "lea" }, {}],
   ["deconnexion", (n) => A.deconnexion(n, JETON), "POST signout", {}, {}],
   ["etat", (n) => A.etat(n, JETON), "GET ", undefined, ETAT],
   ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, {}],
@@ -147,13 +145,13 @@ describe("réponses", () => {
   });
 
   it("GET /api/account : date de création et téléphone connecté, forme stricte ; code de 8 chiffres", async () => {
-    const VU = { creeLe: "2026-11-14", telephone: null, demande: null, attend: false, cleAChanger: false };
+    const VU = { creeLe: "2026-11-14", telephone: null, demande: null, attend: false, cleAChanger: false, genProfil: 3, passkeyRestante: "" };
     const lire = (v: unknown) => A.etat(net(() => ok(v)).n, JETON);
     expect(await lire(ETAT)).toEqual(VU);
-    const demande = { geste: "code", fin: 60, accord: true };
+    const demande = { geste: "code", fin: 60, accord: true, passkey: "" };
     expect(await lire({ ...ETAT, demande, attend: true, cle_a_changer: true })).toEqual({ ...VU, demande, attend: true, cleAChanger: true });
-    expect(await lire({ ...ETAT, telephone: { depuis: "2026-10", passkey: true } })).toEqual({ ...VU, telephone: { depuis: "2026-10", passkey: true } });
-    for (const bad of [{ cree_le: 3 }, { telephone: undefined }, { telephone: "oui" }, { telephone: { depuis: "2026", passkey: true } }, { telephone: { depuis: "2026-10" } }, { demande: undefined }, { demande: { ...demande, geste: "autre" } }, { demande: { ...demande, fin: "60" } }, { demande: { geste: "code", fin: 60 } }, { attend: undefined }, { cle_a_changer: 1 }])
+    for (const telephone of [{ depuis: "2026-10", passkey: "AQ" }, { depuis: null, passkey: "" }]) expect(await lire({ ...ETAT, telephone, passkey_restante: "Ag" })).toEqual({ ...VU, telephone, passkeyRestante: "Ag" });
+    for (const bad of [{ cree_le: 3 }, { telephone: undefined }, { telephone: "oui" }, { telephone: { depuis: "2026", passkey: "" } }, { telephone: { depuis: "2026-10" } }, { telephone: { passkey: "" } }, { passkey_restante: undefined }, { demande: { ...demande, passkey: undefined } }, { demande: undefined }, { demande: { ...demande, geste: "autre" } }, { demande: { ...demande, fin: "60" } }, { demande: { geste: "code", fin: 60 } }, { attend: undefined }, { cle_a_changer: 1 }, { gen_profil: "3" }])
       await expect(lire({ ...ETAT, ...bad })).rejects.toThrow("reponse_invalide");
     for (const bad of [{ code: "1234567", fin: 5 }, { code: 12345678, fin: 5 }, { code: "12345678" }])
       await expect(A.codeTelephone(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");

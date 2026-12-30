@@ -21,7 +21,7 @@ const net = (shh: Shh) => ({ origin: shh.server.origin, fetch: globalThis.fetch.
 
 export async function compteDeLApp(shh: Shh, pseudo: string): Promise<CompteApp> {
   const W: Wasm = (await loadEngine()).wasm;
-  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, passkey: "App" });
+  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, passkey: "App", telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 10) } });
   return { ...c, cle: W.cleRecupAffichage(c.r) };
 }
 
@@ -54,13 +54,18 @@ export async function repondre(shh: Shh, c: CompteApp, accepter: boolean): Promi
   const d = await json(n, "POST", "/api/account/reauth/begin", { but: "compte" }, c.session);
   const g = c.auth.obtenir(d.corps.options, shh.origin, c.pk);
   expect((await json(n, "POST", "/api/account/reauth/finish", { but: "compte", etape: d.corps.etape, credential: sansSortiePrf(g.credential) }, c.session)).status).toBe(200);
-  expect((await json(n, "POST", "/api/account/request/answer", { geste: demande.geste, fin: demande.fin, accepter }, c.session)).status).toBe(200);
+  expect((await json(n, "POST", "/api/account/request/answer", { geste: demande.geste, fin: demande.fin, passkey: demande.passkey, accepter }, c.session)).status).toBe(200);
 }
 
 /** La clé vient d'ouvrir le site : la passkey en plus, et la demande n'attend plus. */
 export async function deuxPreuves(page: Page): Promise<void> {
   await page.locator("[data-demande-vite]").click();
-  await expect(page.locator('[data-demande="prete"]')).toBeVisible({ timeout: 30_000 });
+  const prete = page.locator('[data-demande="prete"]');
+  const passkey = page.locator("[data-preuve-passkey]");
+  // Passkey de cet appareil : le geste suit le même clic, sans fenêtre.
+  await expect(prete.or(passkey).first()).toBeVisible({ timeout: 30_000 });
+  if (await passkey.isVisible()) await passkey.click();
+  await expect(prete).toBeVisible({ timeout: 30_000 });
 }
 
 /** Session de l'app encore ouverte. */
@@ -89,8 +94,9 @@ export async function saisirCle(page: Page, origin: string, cle: string): Promis
   await bouton(page, "Ouvrir").click();
 }
 
-/** Après la clé, sans passkey créée ici (elle attendrait le téléphone), puis page Compte. */
-export async function sansPasskey(page: Page): Promise<void> {
+/** Après la clé, sans passkey créée ici, puis page Compte. `offerte` : aucun téléphone à attendre, elle est proposée. */
+export async function sansPasskey(page: Page, offerte = false): Promise<void> {
+  if (offerte) await bouton(page, "Plus tard").click();
   await expect(titre(page, "Connecté")).toBeVisible({ timeout: 30_000 });
   await bouton(page, "Continuer").click();
   await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
@@ -135,21 +141,27 @@ export async function connecter(page: Page, origin: string): Promise<"ouvert" | 
   return (await repli.isVisible()) ? "cle" : "ouvert";
 }
 
-/** Section de la page Compte ; téléphone : une section ouverte cache la liste, « ‹ Compte » y revient. */
-export async function section(page: Page, id: "sec-passkeys" | "sec-recovery" | "sec-data"): Promise<void> {
-  const retour = page.locator("[data-compte-retour]");
-  if (await retour.isVisible()) await retour.click();
-  await page.locator(`[data-onglet="${id}"]`).click();
+/** Retire la passkey `nom` depuis sa fiche. */
+export async function retirerPasskey(page: Page, nom: string): Promise<void> {
+  await page.locator("[data-passkeys]").getByRole("button", { name: nom }).click();
+  await page.locator("[data-passkey-retirer]").click();
+  await page.locator("[data-passkey-retirer-oui]").click();
 }
 
-/** « Se déconnecter », confirmé : menu du nom de compte (ordinateur), liste des sections (téléphone). */
+/** Tape la clé dans « Confirme que c'est toi ». */
+export async function prouverCle(page: Page, cle: string): Promise<void> {
+  const d = page.getByRole("dialog", { name: "Confirme que c'est toi" });
+  await d.getByLabel("Clé de récupération", { exact: true }).fill(cle);
+  await d.getByRole("button", { name: "Confirmer avec ma clé", exact: true }).click();
+  await expect(d).toHaveCount(0, { timeout: 30_000 });
+}
+
+/** « Se déconnecter », confirmé : menu du nom de compte (ordinateur), page Compte (téléphone). */
 export async function deconnecter(page: Page): Promise<void> {
   if (page.viewportSize()!.width >= 768) {
     await page.locator("[data-nav-account]").click();
     await page.locator("[data-nav-logout]").click();
   } else {
-    const retour = page.locator("[data-compte-retour]");
-    if (await retour.isVisible()) await retour.click();
     await page.locator("[data-compte-sortie]").click();
   }
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click();

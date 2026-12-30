@@ -1,0 +1,247 @@
+{
+  "about": "Champ « telephone » du coffre de profil, déclaré par l'app (conception 2026-11-22-compte-passkey-design.md §3.7). « attendu » : ce que le site en garde le jour « maintenant » (null : rien) ; « affiche » : le nom montré.",
+  "cas": [
+    {
+      "affiche": "Google Pixel 9 Pro",
+      "attendu": {
+        "app": "1.2.0",
+        "marque": "Google",
+        "modele": "Pixel 9 Pro",
+        "systeme": "Android 16",
+        "vu": "2026-12-30"
+      },
+      "nom": "complet",
+      "telephone": {
+        "app": "1.2.0",
+        "marque": "Google",
+        "modele": "Pixel 9 Pro",
+        "systeme": "Android 16",
+        "vu": "2026-12-30"
+      }
+    },
+    {
+      "affiche": "Apple iPhone 17",
+      "attendu": {
+        "app": "1.2.0",
+        "marque": "Apple",
+        "modele": "iPhone 17",
+        "systeme": "iOS 26.2",
+        "vu": "2026-12-29"
+      },
+      "nom": "iPhone",
+      "telephone": {
+        "app": "1.2.0",
+        "marque": "Apple",
+        "modele": "iPhone 17",
+        "systeme": "iOS 26.2",
+        "vu": "2026-12-29"
+      }
+    },
+    {
+      "affiche": "Fairphone 5",
+      "attendu": {
+        "app": null,
+        "marque": "Fairphone",
+        "modele": "Fairphone 5",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "marque déjà dans le modèle",
+      "telephone": {
+        "marque": "Fairphone",
+        "modele": "Fairphone 5"
+      }
+    },
+    {
+      "affiche": "Nokia",
+      "attendu": {
+        "app": null,
+        "marque": "Nokia",
+        "modele": null,
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "marque seule",
+      "telephone": {
+        "marque": "Nokia"
+      }
+    },
+    {
+      "affiche": "X100",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "X100",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "champ inconnu ignoré",
+      "telephone": {
+        "couleur": "noir",
+        "modele": "X100"
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": null,
+        "systeme": null,
+        "vu": "2026-12-31"
+      },
+      "nom": "jour du lendemain",
+      "telephone": {
+        "vu": "2026-12-31"
+      }
+    },
+    {
+      "affiche": "X100",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "X100",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "jour futur",
+      "telephone": {
+        "modele": "X100",
+        "vu": "2027-01-01"
+      }
+    },
+    {
+      "affiche": "X100",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "X100",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "jour qui n'existe pas",
+      "telephone": {
+        "modele": "X100",
+        "vu": "2026-02-30"
+      }
+    },
+    {
+      "affiche": "Pixel 9",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "Pixel 9",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "inversion de sens",
+      "telephone": {
+        "marque": "Goo‮gle",
+        "modele": "Pixel 9"
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "largeur nulle",
+      "telephone": {
+        "modele": "Pixel​9"
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "remplissage invisible",
+      "telephone": {
+        "modele": "ㅤ"
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "saut de ligne",
+      "telephone": {
+        "modele": "Pixel\n9"
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "espaces au bord ou doublées",
+      "telephone": {
+        "marque": " Google",
+        "modele": "Pixel  9",
+        "systeme": "Android 16 "
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "trop long",
+      "telephone": {
+        "app": "111111111111111111111",
+        "marque": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "modele": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "systeme": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM"
+      }
+    },
+    {
+      "affiche": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+      "attendu": {
+        "app": "11111111111111111111",
+        "marque": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "modele": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+        "systeme": "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+        "vu": null
+      },
+      "nom": "longueur exacte",
+      "telephone": {
+        "app": "11111111111111111111",
+        "marque": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+        "modele": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+        "systeme": "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "mauvais types",
+      "telephone": {
+        "app": {},
+        "marque": 1,
+        "modele": [
+          "x"
+        ],
+        "systeme": null,
+        "vu": 20261230
+      }
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "vide",
+      "telephone": {}
+    },
+    {
+      "affiche": null,
+      "attendu": null,
+      "nom": "pas un objet",
+      "telephone": "Pixel 9"
+    },
+    {
+      "affiche": "<b>X</b>",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "<b>X</b>",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "balises : gardées telles quelles, l'écran les échappe",
+      "telephone": {
+        "modele": "<b>X</b>"
+      }
+    }
+  ],
+  "maintenant": "2026-12-30T23:30:00Z"
+}

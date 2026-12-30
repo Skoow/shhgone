@@ -17,13 +17,17 @@ type Etat struct {
 	CreeLe string
 	// Telephone, Site : mois d'ouverture (« 2026-11 ») de la session de l'app et de celle du site ; vide : fermée.
 	Telephone, Site string
-	// PasskeyTelephone : la passkey du téléphone se retire en le déconnectant (FermerTelephone).
-	PasskeyTelephone bool
+	// Connu : le compte a un téléphone, session ouverte ou non, qui revient sans code ; PasskeyTelephone (cred_id) : la sienne,
+	// retirable en le déconnectant (FermerTelephone) ; PasskeyRestante : celle d'un téléphone déconnecté, encore au compte.
+	Connu                             bool
+	PasskeyTelephone, PasskeyRestante string
 	// Attente : la demande en cours (nil : aucune) ; Attend : un geste grave de cette session attendrait.
 	Attente *Attente
 	Attend  bool
 	// CleAChanger : un geste demandé avec la clé de récupération a été refusé.
 	CleAChanger bool
+	// GenProfil : version du coffre de profil, que le site ne relit que si elle a changé.
+	GenProfil int64
 }
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
@@ -31,12 +35,13 @@ type ligneEtat struct {
 	cree, vuMois int64
 	jours        [PseudoChangementsAn]int64
 	cle          int
+	genProfil    int64
 }
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.db.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, pseudo_jour2, pseudo_jour3, cle FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
-		&l.cree, &l.vuMois, &l.jours[0], &l.jours[1], &l.jours[2], &l.cle)
+	err := s.db.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, pseudo_jour2, pseudo_jour3, cle, gen_profil FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
+		&l.cree, &l.vuMois, &l.jours[0], &l.jours[1], &l.jours[2], &l.cle, &l.genProfil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}
@@ -49,7 +54,7 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if err != nil {
 		return Etat{}, err
 	}
-	et := Etat{H: c.H, CreeLe: dateJour(l.cree), CleAChanger: l.cle == cleAChanger}
+	et := Etat{H: c.H, CreeLe: dateJour(l.cree), CleAChanger: l.cle == cleAChanger, GenProfil: l.genProfil}
 	now := s.now()
 	if et.Attente, err = attenteDe(s.db, c.H, now); err != nil {
 		return Etat{}, err
@@ -57,12 +62,21 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if et.Attend, err = s.attend(s.db, c, now); err != nil {
 		return Etat{}, err
 	}
-	ici := s.credDe(c)
-	err = s.db.QueryRow(`SELECT coalesce(max(mois) FILTER (WHERE site=0), ''), coalesce(max(mois) FILTER (WHERE site=1), ''),
-		coalesce(max(cred IS NOT ?1 AND cred IN (SELECT cred_id FROM passkeys WHERE h=?2)) FILTER (WHERE site=0), 0)
-			AND (SELECT count(*) FROM passkeys WHERE h=?2) > 1
-		FROM (SELECT site, cred, strftime('%Y-%m', cree_mois, 'unixepoch') AS mois FROM sessions WHERE h=?2 AND expire_jour>?3)`,
-		ici, c.H[:], now.Unix()).Scan(&et.Telephone, &et.Site, &et.PasskeyTelephone)
+	if err = s.db.QueryRow(`SELECT coalesce(max(mois) FILTER (WHERE site=0), ''), coalesce(max(mois) FILTER (WHERE site=1), '')
+		FROM (SELECT site, strftime('%Y-%m', cree_mois, 'unixepoch') AS mois FROM sessions WHERE h=? AND expire_jour>?)`,
+		c.H[:], now.Unix()).Scan(&et.Telephone, &et.Site); err != nil {
+		return Etat{}, err
+	}
+	var cred string
+	err = s.db.QueryRow(`SELECT coupe=0, coalesce(cred, '') FROM appareils WHERE h=?`, c.H[:]).Scan(&et.Connu, &cred)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	if et.Connu {
+		et.PasskeyTelephone = cred
+	} else {
+		et.PasskeyRestante = cred
+	}
 	return et, err
 }
 

@@ -22,7 +22,7 @@
   class="theme"
   data-nuit={nuit}
   data-theme-toggle
-  onclick={() => void basculerTheme()}
+  onclick={basculerTheme}
 >
   <span class="piste" aria-hidden="true">
     <span class="curseur"></span>

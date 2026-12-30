@@ -1,126 +1,113 @@
 <script lang="ts">
-  // Supprimer le compte (conception compte §21.12, §21.15.4 point 12), depuis la page Compte. L'écran
-  // dit ce qui part et ce qui ne peut pas être garanti ; « Confirmer la suppression de mon compte »
-  // lance aussitôt le geste de passkey (session « récente », conception du compte par passkey §3.6 :
-  // exigée par le serveur, sans écran de plus). Fin : chaque passkey est signalée inconnue au
-  // gestionnaire là où c'est possible, et l'écran dit de la supprimer aussi du gestionnaire.
-  import { account, confirmerParPasskey, demander, preparerReauth, sessionRecente, supprimerTout } from "../../account/session.svelte";
+  // Supprimer le compte (conception du compte par passkey §3.6) : ce qui part, ce qui reste, puis une preuve faite à
+  // l'instant : la passkey ou, sans elle, la clé. Fait, l'écran de fin reste.
+  import { account, supprimerTout } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
-  import DestroyedArt from "../../ui/DestroyedArt.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
+  import DestroyedArt from "../../ui/DestroyedArt.svelte";
   import Cadre from "./Cadre.svelte";
-  import Confirmer from "./Confirmer.svelte";
-  import { annulee, erreur } from "./erreurs";
+  import { erreur } from "./erreurs";
+  import { grave } from "./preuves.svelte";
 
-  /** `attend` : le téléphone doit accepter, ou 24 h passer ; `ondemande` : la demande est partie. */
-  let { onretour, ondemande, attend }: { onretour: () => void; ondemande: () => void; attend: boolean } = $props();
-  let confirmer = $state(false);
+  /** `ondemande` : le téléphone doit accepter, ou 24 h passer. */
+  let { onretour, ondemande }: { onretour: () => void; ondemande: () => Promise<void> } = $props();
   let global = $state("");
   let enCours = $state(false);
   const pseudo = account.profil?.pseudo ?? "";
+  let avecPasskey = $state(account.passkeys?.length !== 0);
 
   async function supprimer() {
     global = "";
-    // Session ouverte par la clé, sans passkey ici : la demande part avec la clé seule.
-    if (attend && account.recupere && !sessionRecente()) return void (confirmer = true);
-    confirmer = false;
+    avecPasskey = account.passkeys?.length !== 0;
     try {
-      if (attend && account.recupere) {
-        if (!(await demander("supprimer"))) return ondemande();
-      }
-      await confirmerParPasskey();
-      if (!(await demander("supprimer"))) return ondemande();
-      enCours = true;
-      announce(t("account.delete.progressAccount"));
-      await supprimerTout();
+      const r = await grave(
+        "supprimer",
+        async () => {
+          enCours = true;
+          announce(t("account.delete.progressAccount"));
+          await supprimerTout();
+        },
+        "fraiche",
+      );
+      if (r === "attente") await ondemande();
     } catch (e) {
       // Faite par un envoi dont la réponse s'était perdue : l'écran de fin le dit.
-      if (account.supprime) return;
-      preparerReauth().catch(() => undefined);
-      if (annulee(e)) return;
+      if (account.supprime || account.etat !== "ouvert") return;
       global = erreur(e, "parametres").texte;
-      announce(global);
     } finally {
       enCours = false;
     }
   }
 
-  // Retour à l'accueil après le temps de lire la phrase sur la passkey à supprimer du gestionnaire.
-  const ACCUEIL_MS = 8000;
   $effect(() => {
-    if (!account.supprime) return;
-    announce(t("account.delete.done"));
-    const vers = setTimeout(() => navigate("/", { replace: true }), ACCUEIL_MS);
-    return () => clearTimeout(vers);
+    if (account.supprime) announce(t("account.delete.done"));
   });
 </script>
 
 {#if account.supprime}
   <CarteMessage titre={t("account.delete.done")} annonce={false}>
     {#snippet visuel()}<div class="art"><DestroyedArt /></div>{/snippet}
-    <p data-passkey-gestionnaire>{t("account.delete.passkey", { pseudo })}</p>
-    {#snippet actions()}<Button onpress={() => navigate("/")}>{t("account.delete.home")}</Button>{/snippet}
+    {#if avecPasskey}<p data-passkey-gestionnaire>{t("account.delete.passkey", { pseudo })}</p>{/if}
+    {#snippet actions()}<Button onpress={() => navigate("/", { replace: true })}>{t("account.delete.home")}</Button>{/snippet}
   </CarteMessage>
 {:else}
-  <Cadre titre={t("account.delete.title")}>
-    <div class="bloc">
+  <Cadre titre={t("account.delete.title")} onretour={enCours ? undefined : onretour}>
+    <div class="carte">
       <h2>{t("account.delete.gone")}</h2>
-      <ul>
-        <li>{t("account.delete.account")}</li>
-        <li data-delete-device>{t("account.delete.device.all")}</li>
-      </ul>
-    </div>
-    <div class="bloc">
+      <p>{t("account.delete.account")}</p>
+      <p data-delete-device>{t("account.delete.device.all")}</p>
       <h2>{t("account.delete.stays")}</h2>
       <p>{t("account.delete.stays.messages")}</p>
     </div>
-
-    {#if confirmer}
-      <p class="note">{t("account.confirm.key.body")}</p>
-      <Confirmer onfait={supprimer} onannuler={() => void (confirmer = false)} />
-    {:else}
-    <form novalidate onsubmit={(e) => e.preventDefault()}>
-      <p class="note fin">{t("account.delete.final")} {t(attend ? "account.request.note" : "account.delete.gesture")}</p>
-      {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
-      {#if enCours}<p class="note" aria-busy="true">{t("account.delete.progressAccount")}</p>{/if}
-      <div class="actions">
-        <Button variant="danger" disabled={enCours} onpress={supprimer} data-delete-confirm>{t("account.delete.confirm")}</Button>
-        <Button variant="ghost" disabled={enCours} onpress={onretour}>{t("common.cancel")}</Button>
-      </div>
-    </form>
-    {/if}
+    <p class="fin">{t("account.delete.final")}</p>
+    {#if account.infos?.attend}<p class="info-note" data-attend>{t("account.request.note")}</p>{/if}
+    {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
+    <div class="boutons">
+      <Button variant="secondary" disabled={enCours} onpress={onretour}>{t("common.cancel")}</Button>
+      <Button variant="danger" onpress={supprimer} data-delete-confirm>{enCours ? t("account.delete.progressAccount") : t("account.delete.confirm")}</Button>
+    </div>
   </Cadre>
 {/if}
 
 <style>
-  .bloc {
+  .carte {
     display: grid;
     gap: var(--sp-2);
+    padding: var(--sp-5);
+    border-radius: var(--r-xl);
+    background: var(--surface-1);
   }
   h2 {
     margin: 0;
-    font-size: var(--fs-h3);
+    font-size: var(--fs-body);
+    font-weight: 650;
   }
-  ul {
-    margin: 0;
-    padding-left: 1.2em;
-    display: grid;
-    gap: var(--sp-2);
-    color: var(--text-2);
+  p + h2 {
+    margin-top: var(--sp-3);
   }
-  .bloc p {
+  p {
     margin: 0;
     color: var(--text-2);
+    text-wrap: pretty;
+  }
+  .fin,
+  .err {
+    text-align: center;
   }
   .fin {
+    color: var(--text);
     font-weight: 600;
   }
   .err {
-    margin: 0;
     color: var(--danger);
+  }
+  .boutons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--sp-3);
   }
   .art {
     width: min(100%, 220px);

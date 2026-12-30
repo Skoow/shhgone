@@ -65,8 +65,7 @@ describe("dictionnaires", () => {
       "account.localKey": "Sur cet appareil, tes données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
       "account.recover.passkey.title": "Crée une passkey sur cet appareil",
       "account.recovered.banner": "Ta clé de récupération a servi. Si elle a pu être vue, crées-en une nouvelle.",
-      "account.passkeys.remove.confirm": `Retirer cette passkey${N}? Elle ne pourra plus ouvrir ce compte.`,
-      "account.passkeys.last": `Ajoute d'abord une autre passkey${N}: la seule passkey du compte ne peut pas être retirée.`,
+      "account.passkeys.remove.confirm": `«${N}{nom}${N}» n'ouvrira plus ce compte.`,
       "account.passkeys.removed.manual": "Passkey retirée. Supprime-la aussi de ton gestionnaire.",
       "account.delete.passkey": "Supprime aussi la passkey « {pseudo} » de ton gestionnaire si elle y est encore.",
       // 7 décembre : chaque refus dit ce qui bloque (plus de « Trop de tentatives »).
@@ -86,7 +85,6 @@ describe("dictionnaires", () => {
   it("profil, paramètres et suppression : textes exacts", () => {
     const N = NNBSP;
     const exacts: Record<string, string> = {
-      "account.profile.limit": "Tu pourras changer de nom de compte le {date} (3\u202fchangements sur 12\u202fmois au plus).",
       "account.card.since": "Membre depuis le {date}",
       "account.recovery.body": "Elle remplace tes passkeys si tu les perds toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
       "account.data.inactive": `Après 13${N}mois au moins sans connexion, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de te joindre.`,

@@ -45,7 +45,7 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 // TOTP, de séquestre, d'AAGUID, de BS ni de date d'usage.
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
-	const wantMaster = "index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
+	const wantMaster = "index:appareils_cred,index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
 		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
@@ -69,8 +69,8 @@ func TestSchemaComptes(t *testing.T) {
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 		"pseudos_liberes": "p_exact:BLOB,fin_jour:INTEGER",
 		// Appareil connu (D42-119) : clés publiques seulement, rien qui décrive l'appareil.
-		"appareils": "h:BLOB,e:BLOB,coupe:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER",
-		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER",
+		"appareils": "h:BLOB,e:BLOB,coupe:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER,t_v:BLOB,cred:BLOB",
+		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER,cred:BLOB",
 		"a_effacer": "t_v:BLOB",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
