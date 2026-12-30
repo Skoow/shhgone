@@ -2246,6 +2246,16 @@ fn debit_constant_toujours_impose() {
     assert_eq!(filtrer_sdp(deux, false), attendu);
 }
 
+/// Description d'un contact hostile, mille charges opus : réglages repris une fois chacun, sortie
+/// jamais plus de trois fois l'entrée.
+#[test]
+fn description_hostile_filtree_sans_grossir() {
+    let sdp = "a=rtpmap:1 opus\r\na=fmtp:1 x\r\n".repeat(1_000);
+    let filtree = filtrer_sdp(&sdp, false);
+    assert!(filtree.len() <= 3 * sdp.len(), "{}", filtree.len());
+    assert_eq!(filtree.matches("x;").count(), 1_000);
+}
+
 /// Appel audio changé en appel vidéo juste avant « Décrocher » : la caméra reste fermée.
 #[test]
 fn sonnerie_audio_changee_en_video_la_camera_reste_fermee() {

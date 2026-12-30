@@ -430,22 +430,28 @@ pub fn sans_adresse_liee(c: &str) -> String {
 /// SDP sans candidat interdit (seuls ceux du relais, sauf `direct`), adresses liées retirées,
 /// son à débit constant, volume de la voix jamais envoyé, fins de ligne CRLF.
 pub fn filtrer_sdp(sdp: &str, direct: bool) -> String {
+    fn opus(l: &str) -> Option<&str> {
+        let (n, codec) = l.strip_prefix("a=rtpmap:")?.split_once(' ')?;
+        let nom = codec.split('/').next()?;
+        nom.eq_ignore_ascii_case("opus").then_some(n)
+    }
+    fn reglage(l: &str) -> Option<(&str, &str)> {
+        l.strip_prefix("a=fmtp:")?.split_once(' ')
+    }
     let mut out = String::with_capacity(sdp.len());
     let lignes = || sdp.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l));
-    let charge = |l: &'_ str| {
-        let (n, codec) = l.strip_prefix("a=rtpmap:")?.split_once(' ')?;
-        let opus = codec.split('/').next()?.eq_ignore_ascii_case("opus");
-        opus.then(|| n.to_owned())
-    };
-    let opus: Vec<String> = lignes().filter_map(charge).collect();
-    let reglage = |l: &str| {
-        let (n, p) = l.strip_prefix("a=fmtp:")?.split_once(' ')?;
-        opus.iter()
-            .any(|o| o == n)
-            .then(|| (n.to_owned(), p.to_owned()))
-    };
+    // Réglages de chaque charge opus, repris à sa première ligne : le travail et la sortie suivent
+    // la taille du texte, écrit par l'autre.
+    let mut reglages: BTreeMap<&str, Vec<&str>> =
+        lignes().filter_map(opus).map(|n| (n, Vec::new())).collect();
+    for (n, p) in lignes().filter_map(reglage) {
+        if let Some(l) = reglages.get_mut(n) {
+            l.push(p);
+        }
+    }
     for l in lignes() {
-        if l.is_empty() || !extension_permise(l) || reglage(l).is_some() {
+        let repris = reglage(l).is_some_and(|(n, _)| reglages.contains_key(n));
+        if l.is_empty() || !extension_permise(l) || repris {
             continue;
         }
         match l.strip_prefix("a=").filter(|c| c.starts_with("candidate:")) {
@@ -457,20 +463,19 @@ pub fn filtrer_sdp(sdp: &str, direct: bool) -> String {
             None => out.push_str(l),
         }
         out.push_str("\r\n");
-        if let Some(n) = charge(l) {
+        if let Some(n) = opus(l) {
             out.push_str("a=fmtp:");
-            out.push_str(&n);
+            out.push_str(n);
             out.push(' ');
-            for (_, p) in lignes().filter_map(reglage).filter(|r| r.0 == n) {
-                for p in p.split(';').map(str::trim) {
-                    let nom = p.split('=').next().unwrap_or(p).trim();
-                    if !["", "cbr", "usedtx"]
-                        .iter()
-                        .any(|x| nom.eq_ignore_ascii_case(x))
-                    {
-                        out.push_str(p);
-                        out.push(';');
-                    }
+            let repris = reglages.get_mut(n).map(std::mem::take).unwrap_or_default();
+            for p in repris.iter().flat_map(|p| p.split(';')).map(str::trim) {
+                let nom = p.split('=').next().unwrap_or(p).trim();
+                if !["", "cbr", "usedtx"]
+                    .iter()
+                    .any(|x| nom.eq_ignore_ascii_case(x))
+                {
+                    out.push_str(p);
+                    out.push(';');
                 }
             }
             out.push_str("cbr=1;usedtx=0\r\n");
@@ -1414,6 +1419,17 @@ impl Appel {
         }
         let entier = self.morceaux[rang].take().map(|a| a.1.concat());
         let entier = Zeroizing::new(entier.unwrap_or_default());
+        // Offres en rafale : une connexion établie ou trop récente n'est pas refaite. Seule la
+        // place 0 propose : son offre n'est lue que par la place 1. Une connexion ouverte sur
+        // l'offre de l'autre a déjà sa description. Jugé avant de lire le texte.
+        let tenue = |p: &Connexion| p.lien == Lien::Lie || s.t - p.debut < OFFRE_INTERVALLE_MS;
+        let attendue = match rang {
+            0 => self.moi != 0 && !self.paire.as_ref().is_some_and(tenue),
+            _ => self.paire.as_ref().is_some_and(|p| !p.distante),
+        };
+        if !attendue {
+            return;
+        }
         let Some((cle, sdp)) = lire_cle(&entier) else {
             return;
         };
@@ -1426,17 +1442,7 @@ impl Appel {
             return;
         }
         if rang == 1 {
-            // Une connexion ouverte sur l'offre de l'autre a déjà sa description.
-            if self.paire.as_ref().is_some_and(|p| !p.distante) {
-                self.poser(s, Description::Reponse, cle, sdp);
-            }
-            return;
-        }
-        // Offres en rafale : une connexion établie ou trop récente n'est pas refaite. Seule la
-        // place 0 propose : son offre n'est lue que par la place 1.
-        let tenue = |p: &Connexion| p.lien == Lien::Lie || s.t - p.debut < OFFRE_INTERVALLE_MS;
-        if self.paire.as_ref().is_some_and(tenue) || self.moi == 0 {
-            return;
+            return self.poser(s, Description::Reponse, cle, sdp);
         }
         let tot = std::mem::take(&mut self.tot);
         self.ouvrir_paire(s, false);
