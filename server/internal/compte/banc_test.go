@@ -20,8 +20,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// optionsTest : session ouverte par un appareil sans clé connue des tests.
-var optionsTest = OptionsSession{appareil: make([]byte, 32)}
+var optionsTest OptionsSession
 
 // Banc d'essai du compte : horloge figée, base dans un dossier temporaire (TMPDIR), limiteur
 // partagé. Un compte de test se crée directement (creerCompteTx) ou par
@@ -153,7 +152,7 @@ func (b *banc) connecter(h [16]byte) (ouvertureTest, error) {
 }
 
 // session : la session du jeton.
-func (b *banc) session(t *testing.T, j [32]byte) Courante {
+func (b *banc) session(t testing.TB, j [32]byte) Courante {
 	t.Helper()
 	c, err := b.s.Session(j)
 	if err != nil {
@@ -225,79 +224,45 @@ func unhex(t *testing.T, s string) []byte {
 	return b
 }
 
-// Une passkey ou une clé de récupération retirée n'ouvre plus rien : la session qu'elle avait ouverte
-// est fermée par la connexion de la personne, sa demande d'appareil tombe, et la session qui retire reste.
-func TestCleRetireeFermeTout(t *testing.T) {
+// Passkey retirée ou clé de récupération renouvelée : l'autre session se ferme si cette clé l'a ouverte, sinon elle
+// reste ; celle qui retire la clé reste.
+func TestCleRetireeFermeLAutre(t *testing.T) {
 	b := nouveauBanc(t)
-	h, tok, _ := b.inscrire(t, "Leo")
-	volee := []byte("deuxieme-passkey-de-test")
-	if _, err := b.db.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count)
-		SELECT ?, h, cle_pub, alg, be, etiquette, ajoutee_mois, 0 FROM passkeys WHERE h=?`, volee, h[:]); err != nil {
+	h, _, _ := b.inscrire(t, "Leo")
+	volee, aR := passkeyTest(), alea32()
+	if err := b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h, volee, b.clk.Now()) }); err != nil {
 		t.Fatal(err)
 	}
-	b.s.lierPasskey(tok, volee) // session du voleur
-	o, err := b.connecter(h)
+	A := nouvelAppareil()
+	site, err := b.s.ouvrir(h, entree{cred: b.credsDe(t, h)[0], o: OptionsSession{Site: true}}, b.clk.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := b.session(t, o.Jeton)
-	demander := func(sorte int, cred any) {
-		t.Helper()
-		if _, err := b.db.Exec(`INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, cred_id, persistante, fin_jour, accepte)
-			VALUES(?, randomblob(32), randomblob(65), randomblob(32), ?, ?, 1, 0, 1)`, h[:], sorte, cred); err != nil {
+	sienne := b.credsDe(t, h)[0]
+	c := b.session(t, site.Jeton)
+	renouveler := func() error { return b.s.RecupRenouveler(c, alea32(), [60]byte{}) }
+	retirer := func() error { return b.s.PasskeysRetirer(c, volee.CredID) }
+	parCle := func() (Ouverture, error) { return b.recupAvec(t, h, aR, A) }
+	parPasskey := func() (Ouverture, error) { return b.s.ouvrir(h, entree{cred: volee.CredID, e: A.e()}, b.clk.Now()) }
+	for i, x := range []struct {
+		ouvrir func() (Ouverture, error)
+		retire func() error
+		reste  bool
+	}{{parPasskey, renouveler, true}, {parCle, renouveler, false}, {parPasskey, retirer, false}} {
+		b.deux(t, site.Jeton, sienne)
+		if _, err := b.db.Exec(`UPDATE comptes SET cle=0`); err != nil {
 			t.Fatal(err)
 		}
-	}
-	for _, retirer := range []func() error{
-		func() error { demander(0, volee); return b.s.PasskeysRetirer(c, volee) },
-		func() error { demander(1, nil); return b.s.RecupRenouveler(c, [32]byte{7}, [60]byte{}) },
-	} {
-		if err := retirer(); err != nil {
+		app, err := x.ouvrir()
+		if err != nil {
 			t.Fatal(err)
 		}
-		if n := lignes(t, b.db, `SELECT count(*) FROM demandes_appareil`); n[0] != "0" {
-			t.Fatal("demande faite avec la clé retirée gardée")
+		if err := x.retire(); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := b.s.Session(tok); !errors.Is(err, ErrSession) {
-			t.Fatal("session de la clé retirée encore ouverte :", err)
+		if b.ouverte(app.Jeton) != x.reste || !b.ouverte(site.Jeton) {
+			t.Fatal(i, ": mauvaise session fermée")
 		}
-		b.session(t, o.Jeton)
-	}
-}
-
-// Un seul appareil par compte (décision du propriétaire du 13 décembre) : toute nouvelle
-// connexion (passkey ou clé de récupération) ferme la session précédente ; l'ancien appareil
-// reçoit 401 et efface ses données (web/src/account/session.svelte.ts, oublierFermee).
-func TestUnSeulAppareilParCompte(t *testing.T) {
-	b := nouveauBanc(t)
-	h, tok, _ := b.inscrire(t, "Ines")
-	o2, err := b.connecter(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.s.Session(tok); !errors.Is(err, ErrSession) {
-		t.Fatal("première session encore ouverte après une nouvelle connexion :", err)
-	}
-	if _, err := b.s.Session(o2.Jeton); err != nil {
-		t.Fatal("nouvelle session fermée :", err)
-	}
-	var recup [32]byte
-	if err := b.s.tx(func(tx *sql.Tx) error {
-		var err error
-		recup, err = b.s.creerSessionTx(tx, h, optionsTest, b.clk.Now())
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
-		t.Fatal("session encore ouverte après une connexion par la clé de récupération :", err)
-	}
-	if _, err := b.s.Session(recup); err != nil {
-		t.Fatal("session de récupération fermée :", err)
-	}
-	var n int
-	if err := b.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE h=?`, h[:]).Scan(&n); err != nil || n != 1 {
-		t.Fatal("sessions du compte :", n, err)
 	}
 }
 
@@ -307,6 +272,11 @@ type appareilTest struct{ k *ecdsa.PrivateKey }
 func nouvelAppareil() appareilTest {
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	return appareilTest{k}
+}
+
+func (a appareilTest) e() [32]byte {
+	pub, _ := a.k.PublicKey.Bytes()
+	return sha256.Sum256(pub)
 }
 
 func (a appareilTest) signer(defi [32]byte) Appareil {

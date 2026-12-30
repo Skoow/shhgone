@@ -82,8 +82,7 @@ func (a compteAPI) inscriptionDebut(w http.ResponseWriter, r *http.Request) {
 
 // inscriptionFin : { etape, credential, p_canon, pseudo, env, v_r, env_r, blob_profil, blob_prive,
 // persistante, cred_etiquette } → 201 { session, h }. env, cred_etiquette : "" pour « aucune » ;
-// etiquette (nom de session, retiré) : acceptée et jetée tant que l'essai du moteur l'envoie
-// (engine/messagerie/tests/reel/compte.rs) ; attestation { sorte, preuve } : apps seulement. Réussie, la difficulté de la preuve anti-robot de cette connexion double
+// attestation { sorte, preuve } : apps seulement. Réussie, la difficulté de la preuve anti-robot de cette connexion double
 // pour l'heure qui suit (captcha.RecordCreate).
 func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	if a.refusGel(w) {
@@ -100,7 +99,6 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		BlobProfil    string          `json:"blob_profil"`
 		BlobPrive     string          `json:"blob_prive"`
 		Persistante   *bool           `json:"persistante"`
-		Etiquette     string          `json:"etiquette"` // ignorée
 		CredEtiquette *string         `json:"cred_etiquette"`
 		Appareil      *appareilJSON   `json:"appareil"`
 		Attestation   *preuveJSON     `json:"attestation"`
@@ -121,7 +119,7 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	envR, errs[4] = secret(b.EnvR, compte.EnveloppeLen)
 	nc.BlobProfil, errs[5] = b64.DecodeString(b.BlobProfil)
 	nc.BlobPrive, errs[6] = b64.DecodeString(b.BlobPrive)
-	o, err := options(b.Persistante)
+	o, err := options(r, b.Persistante)
 	errs[7] = err
 	f.CredEtiquette, errs[8] = etiquetteOpt(b.CredEtiquette)
 	app, err := b.Appareil.lire()
@@ -131,6 +129,10 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	}
 	if errs != [11]error{} || b.PCanon == "" {
 		failCompte(w, errBadRequest)
+		return
+	}
+	if o.Site {
+		failCompte(w, compte.ErrSorte) // un compte se crée dans l'app
 		return
 	}
 	nc.PCanon, nc.PExact, nc.VR, nc.EnvR = []byte(b.PCanon), []byte(b.Pseudo), vr, [60]byte(envR)
@@ -177,7 +179,6 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 		Etape       string          `json:"etape"`
 		Credential  json.RawMessage `json:"credential"`
 		Persistante *bool           `json:"persistante"`
-		Etiquette   string          `json:"etiquette"` // ignorée (inscriptionFin)
 		Altcha      string          `json:"altcha"`
 		HP          string          `json:"hp"`
 		ShownAt     string          `json:"shown_at"`
@@ -189,8 +190,8 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 	}
 	e, err1 := b32(b.Etape)
 	cr, err2 := objetJSON(b.Credential)
-	o, err3 := options(b.Persistante)
-	app, err4 := b.Appareil.lire()
+	o, err3 := options(r, b.Persistante)
+	app, err4 := b.Appareil.pour(o)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 		failCompte(w, errBadRequest)
 		return
@@ -209,7 +210,7 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 }
 
 // ecrireOuverture : réponse d'une connexion par passkey (cred_id, enveloppes) ou par la clé de
-// récupération (env_r), aussi rendue par device/wait.
+// récupération (env_r), aussi rendue par signin/code. blob_prive, gen_prive : apps seulement.
 func ecrireOuverture(w http.ResponseWriter, ov compte.Ouverture) {
 	if ov.CredID == nil {
 		writeJSON(w, http.StatusOK, struct {
@@ -218,8 +219,8 @@ func ecrireOuverture(w http.ResponseWriter, ov compte.Ouverture) {
 			EnvR       string `json:"env_r"`
 			BlobProfil string `json:"blob_profil"`
 			GenProfil  uint64 `json:"gen_profil"`
-			BlobPrive  string `json:"blob_prive"`
-			GenPrive   uint64 `json:"gen_prive"`
+			BlobPrive  string `json:"blob_prive,omitempty"`
+			GenPrive   uint64 `json:"gen_prive,omitempty"`
 		}{b64.EncodeToString(ov.Jeton[:]), b64.EncodeToString(ov.H[:]), b64.EncodeToString(ov.EnvR),
 			b64.EncodeToString(ov.BlobProfil), ov.GenProfil, b64.EncodeToString(ov.BlobPrive), ov.GenPrive})
 		return
@@ -231,8 +232,8 @@ func ecrireOuverture(w http.ResponseWriter, ov compte.Ouverture) {
 		Enveloppes []string `json:"enveloppes"`
 		BlobProfil string   `json:"blob_profil"`
 		GenProfil  uint64   `json:"gen_profil"`
-		BlobPrive  string   `json:"blob_prive"`
-		GenPrive   uint64   `json:"gen_prive"`
+		BlobPrive  string   `json:"blob_prive,omitempty"`
+		GenPrive   uint64   `json:"gen_prive,omitempty"`
 	}{b64.EncodeToString(ov.Jeton[:]), b64.EncodeToString(ov.H[:]), b64.EncodeToString(ov.CredID), enveloppesJSON(ov.Enveloppes),
 		b64.EncodeToString(ov.BlobProfil), ov.GenProfil, b64.EncodeToString(ov.BlobPrive), ov.GenPrive})
 }

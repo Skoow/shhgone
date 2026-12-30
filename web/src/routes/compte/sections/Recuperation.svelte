@@ -8,7 +8,7 @@
   // l'appareil (verifierCle : l'enveloppe du compte ouverte par elle), jamais envoyée ; rappel dû :
   // bandeau, et « Vous ne l'avez plus ? » mène à « Créer une nouvelle clé ».
   import { tick, untrack } from "svelte";
-  import { account, groupeAVerifier, confirmerParPasskey, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, sessionRecente, verifierCle } from "../../../account/session.svelte";
+  import { account, groupeAVerifier, confirmerParPasskey, demander, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, sessionRecente, verifierCle } from "../../../account/session.svelte";
   import { guardUnload } from "../../../app/lifecycle";
   import { leaveGuard } from "../../../app/router.svelte";
   import { t } from "../../../i18n/i18n.svelte";
@@ -16,12 +16,16 @@
   import Banner from "../../../ui/Banner.svelte";
   import Button from "../../../ui/Button.svelte";
   import CleRecup from "../CleRecup.svelte";
+  import Confirmer from "../Confirmer.svelte";
   import { annulee, codeDe, erreur } from "../erreurs";
   import TextField from "../../../ui/TextField.svelte";
   import VerifCle from "../VerifCle.svelte";
   import Section from "./Section.svelte";
 
-  let vue = $state<"ferme" | "cle" | "verif" | "recent" | "fini" | "controle" | "controlee">("ferme");
+  /** `ondemande` : la nouvelle clé attend le téléphone (D42-225) ; `aChanger` : il a refusé un geste demandé avec celle-ci. */
+  let { ondemande, aChanger }: { ondemande: () => void; aChanger: boolean } = $props();
+
+  let vue = $state<"confirmer" | "ferme" | "cle" | "verif" | "recent" | "fini" | "controle" | "controlee">("ferme");
   let saisie = $state("");
   let errSaisie = $state("");
   let envoi = $state(false);
@@ -71,12 +75,6 @@
     const fermeture = guardUnload(() => true);
     return () => (garde?.(), fermeture());
   });
-  // Cérémonie chargée d'avance (aucune requête entre le geste et la passkey).
-  $effect(() => {
-    preparerReauth().catch(() => undefined);
-    const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
-    return () => clearInterval(m);
-  });
 
   /** Geste de passkey ; vrai si la session est récente. */
   async function passkey(): Promise<boolean> {
@@ -92,8 +90,15 @@
     }
   }
   async function commencer() {
+    if (!sessionRecente() && account.recupere) return void (vue = "confirmer");
     if (!sessionRecente() && !(await passkey())) return;
     global = "";
+    try {
+      if (!(await demander("cle"))) return (vue = "ferme"), ondemande();
+    } catch (e) {
+      vue = "ferme";
+      return void (global = erreur(e, "parametres").texte);
+    }
     texte = await preparerNouvelleCle();
     sauvee = false;
     vue = "cle";
@@ -117,7 +122,8 @@
 </script>
 
 <Section id="sec-recovery" titre={t("account.section.recovery")}>
-  {#if account.recupere && vue !== "fini"}<Banner kind="warn">{t("account.recovered.banner")}</Banner>{/if}
+  {#if aChanger && vue !== "fini"}<Banner kind="warn">{t("account.recovery.refused")}</Banner>
+  {:else if account.recupere && vue !== "fini"}<Banner kind="warn">{t("account.recovered.banner")}</Banner>{/if}
   {#if rappelCle() && (vue === "ferme" || vue === "controle")}<div data-rappel-cle><Banner kind="warn">{t("account.recovery.reminder")}</Banner></div>{/if}
   <!-- Explication affichée directement, sans titre « À quoi sert-elle ? » (10 décembre). Pendant la création d'une clé, l'écran de la clé dit déjà ce qu'elle permet (pas de doublon). -->
   {#if vue !== "cle" && vue !== "verif"}<p class="note info-note" data-recovery-body>{t("account.recovery.body")}</p>{/if}
@@ -147,6 +153,9 @@
     <CleRecup {texte} pseudo={account.profil?.pseudo} avertissement={t("account.recovery.notyet")} bind:sauvee onnotee={() => void (vue = "verif")} />
   {:else if vue === "verif"}
     <VerifCle {texte} groupe={groupe!} bouton={t("account.recovery.save")} onjuste={enregistrer} onrevoir={() => void (vue = "cle")} />
+  {:else if vue === "confirmer" || account.recupere}
+    <p class="note">{t("account.confirm.key.body")}</p>
+    <Confirmer onfait={() => (vue === "confirmer" ? commencer() : enregistrer())} onannuler={() => void (vue = vue === "confirmer" ? "ferme" : "verif")} />
   {:else}
     <p class="note">{t("account.reauth.needed")}</p>
     <div class="actions"><Button onpress={confirmer}>{t("account.reauth.go")}</Button></div>

@@ -184,7 +184,7 @@ func (s *Service) CompteDe(exact []byte) ([16]byte, error) {
 }
 
 // Bannir (§13, §21.11) le compte h, motif 1 à 10 (catégorie de §21.10.1) : dans une transaction, la
-// ligne bannis et ses passkeys sont écrites, et sa session, sa demande d'appareil et son entrée
+// ligne bannis et ses passkeys sont écrites, et ses sessions et son entrée
 // d'annuaire effacées ; WAL vidé. Compte inconnu ou déjà bloqué : ErrEtape. Au-delà de 20 par heure :
 // ErrLimit.
 func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
@@ -197,7 +197,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 	}
 	l := ligneBan{debut: jourDe(now), motif: int64(motif), bloque: true}
 	rand.Read(l.id[:])
-	var fermee [32]byte
+	var fermees [2][32]byte
 	err := s.tx(func(tx *sql.Tx) error {
 		r, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, p_exact, h)
 			SELECT ?, ?, ?, p_exact, h FROM comptes WHERE h=? AND `+nonBanni, l.id[:], l.debut, l.motif, h[:])
@@ -210,20 +210,20 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 		if err := bannirPasskeysTx(tx, h, l.id); err != nil {
 			return err
 		}
-		if fermee, err = fermerSessionTx(tx, h); err != nil {
+		if fermees, err = fermerToutTx(tx, h); err != nil {
 			return err
 		}
-		for _, q := range []string{`DELETE FROM demandes_appareil WHERE h=?`, `DELETE FROM annuaire WHERE h=?`} {
-			if _, err := tx.Exec(q, h[:]); err != nil {
-				return err
-			}
+		if _, err = tx.Exec(`DELETE FROM attentes WHERE h=?`, h[:]); err != nil {
+			return err
 		}
-		return nil
+		_, err = tx.Exec(`DELETE FROM annuaire WHERE h=?`, h[:])
+		return err
 	})
 	if err != nil {
 		return BanVue{}, err
 	}
-	s.act.oublier(fermee)
+	s.act.oublier(fermees[0])
+	s.act.oublier(fermees[1])
 	s.oublierDefisDe(h)
 	s.vider()
 	return l.vue(), nil

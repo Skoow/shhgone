@@ -270,12 +270,9 @@ describe("annonces", () => {
 });
 
 describe("heures de l'historique (spec §33, UI §9.6.3)", () => {
-  it("formatDayTime : « 5 nov. à 21 h 14 » ; « Nov 5 at 9:14 PM » ", async () => {
-    const { formatDayTime, formatClock } = await import("./format");
-    const at = new Date(2026, 10, 5, 21, 14, 30).getTime();
-    expect(formatDayTime(at, "fr")).toBe("5\u00a0nov. à 21\u202fh\u202f14");
-    expect(formatClock(at, "fr")).toBe("21\u202fh\u202f14");
-    expect(formatDayTime(at, "en").replace(/[\u00a0\u202f]/gu, " ")).toBe("Nov 5 at 9:14 PM");
+  it("formatClock : « 21 h 14 »", async () => {
+    const { formatClock } = await import("./format");
+    expect(formatClock(new Date(2026, 10, 5, 21, 14, 30).getTime(), "fr")).toBe("21\u202fh\u202f14");
   });
 });
 

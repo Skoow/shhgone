@@ -46,11 +46,11 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
-		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys,table:bans_leves," +
+		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
-		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:demandes_appareil,table:kp,table:kp_pris"
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
+		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
@@ -59,19 +59,19 @@ func TestSchemaComptes(t *testing.T) {
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,v_r:BLOB,env_r:BLOB,blob_profil:BLOB,gen_profil:INTEGER," +
-			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,refus_fin:INTEGER",
-		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER",
+			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER",
+		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER,seule:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,h:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
-			"cred:BLOB,e:BLOB",
+			"cred:BLOB,site:INTEGER",
 		"bannis":          "id:BLOB,debut_jour:INTEGER,motif:INTEGER,p_exact:BLOB,h:BLOB,telephones:INTEGER",
 		"bans_leves":      "id:BLOB,reste:INTEGER",
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 		"pseudos_liberes": "p_exact:BLOB,fin_jour:INTEGER",
 		// Appareil connu (D42-119) : clés publiques seulement, rien qui décrive l'appareil.
-		"appareils": "h:BLOB,e:BLOB,cle_pub:BLOB,refuse:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER",
-		"demandes_appareil": "h:BLOB,e:BLOB,cle_pub:BLOB,t_v:BLOB,sorte:INTEGER,cred_id:BLOB,persistante:INTEGER," +
-			"fin_jour:INTEGER,accepte:INTEGER",
+		"appareils": "h:BLOB,e:BLOB,coupe:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER",
+		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER",
+		"a_effacer": "t_v:BLOB",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
@@ -299,11 +299,11 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 		t.Fatal(err)
 	}
 	ins := func(v ...string) error {
-		_, err := db.Exec(`INSERT INTO sessions(t_v,h,cree_mois,expire_jour,persistante,e) VALUES(` +
+		_, err := db.Exec(`INSERT INTO sessions(t_v,h,cree_mois,expire_jour,persistante,site) VALUES(` +
 			strings.Join(v, ",") + `)`)
 		return err
 	}
-	ok := []string{"randomblob(32)", "x'" + h1 + "'", itoa(mois), itoa(jour), "1", "randomblob(32)"}
+	ok := []string{"randomblob(32)", "x'" + h1 + "'", itoa(mois), itoa(jour), "1", "0"}
 	if err := ins(ok...); err != nil {
 		t.Fatal("session valide refusée :", err)
 	}

@@ -39,14 +39,20 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account/signin/begin", a.connexionDebut)
 	mux.HandleFunc("POST /api/account/signin/finish", a.connexionFin)
 	mux.HandleFunc("POST /api/account/recovery", a.recup)
-	mux.HandleFunc("POST /api/account/device/wait", a.attendre)
-	mux.HandleFunc("POST /api/account/device/answer", a.repondre)
+	mux.HandleFunc("POST /api/account/signin/code", a.ouvrirParCode)
+	mux.HandleFunc("POST /api/account/phone/code", a.codeTelephone)
+	mux.HandleFunc("POST /api/account/phone/close", a.fermerTelephone)
+	mux.HandleFunc("POST /api/account/site/close", a.fermerSite)
+	mux.HandleFunc("POST /api/account/request", a.demander)
+	mux.HandleFunc("POST /api/account/request/cancel", a.annuler)
+	mux.HandleFunc("POST /api/account/request/answer", a.repondre)
 	mux.HandleFunc("POST /api/account/attest/begin", a.attestationDebut)
 	mux.HandleFunc("POST /api/account/attest/finish", a.attestationFin)
 	mux.HandleFunc("POST /api/account/ban/phone", a.marquerTelephone)
 	// Passkeys du compte, réauthentification, nouvelle clé de récupération.
 	mux.HandleFunc("POST /api/account/reauth/begin", a.reauthDebut)
 	mux.HandleFunc("POST /api/account/reauth/finish", a.reauthFin)
+	mux.HandleFunc("POST /api/account/reauth/key", a.reauthCle)
 	mux.HandleFunc("GET /api/account/passkeys", a.passkeys)
 	mux.HandleFunc("POST /api/account/passkeys/begin", a.passkeysDebut)
 	mux.HandleFunc("POST /api/account/passkeys/finish", a.passkeysFin)
@@ -71,32 +77,27 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 func failCompte(w http.ResponseWriter, err error) {
 	var lim compte.ErrLimit
 	var cl compte.ErrConflit
-	var at compte.ErrEnAttente
-	var dc compte.ErrDemandeEnCours
-	var pa compte.ErrPauseAppareil
+	var cd compte.ErrCodeDemande
 	var ban compte.ErrBanni
-	type finJSON struct {
-		Error string `json:"error"`
-		Fin   int64  `json:"fin"`
-	}
 	switch {
-	case errors.As(err, &at):
-		// Nouvel appareil (D42-119) : aucune session, demande en attente ; pas une erreur.
-		var jeton string
-		if at.Jeton != ([32]byte{}) {
-			jeton = b64.EncodeToString(at.Jeton[:])
-		}
+	case errors.As(err, &cd):
+		// Autre téléphone : aucune session, un code est demandé (signin/code) ; pas une erreur.
 		writeJSON(w, http.StatusAccepted, struct {
-			Attente bool   `json:"attente"`
-			Jeton   string `json:"jeton,omitempty"`
-			Fin     int64  `json:"fin"`
-		}{true, jeton, at.Fin})
-	case errors.As(err, &dc):
-		writeJSON(w, http.StatusConflict, finJSON{"demande_en_cours", dc.Fin})
-	case errors.As(err, &pa):
-		writeJSON(w, http.StatusForbidden, finJSON{"pause_appareil", pa.Fin})
-	case errors.Is(err, compte.ErrAppareilRefuse):
-		writeErr(w, http.StatusForbidden, "appareil_refuse")
+			CodeDemande bool   `json:"code_demande"`
+			Jeton       string `json:"jeton"`
+			Fin         int64  `json:"fin"`
+		}{true, b64.EncodeToString(cd.Jeton[:]), cd.Fin})
+	case errors.Is(err, compte.ErrCode):
+		writeErr(w, http.StatusForbidden, "code")
+	case errors.Is(err, compte.ErrAttente):
+		writeErr(w, http.StatusForbidden, "attente")
+	case errors.Is(err, compte.ErrDemande):
+		writeErr(w, http.StatusConflict, "demande")
+	case errors.Is(err, compte.ErrEffacer):
+		// Téléphone déconnecté : il efface tout, puis appelle signout.
+		writeErr(w, http.StatusUnauthorized, "effacer")
+	case errors.Is(err, compte.ErrSorte):
+		writeErr(w, http.StatusForbidden, "sorte")
 	case errors.Is(err, compte.ErrAttestationRequise):
 		writeErr(w, http.StatusForbidden, "attestation_requise")
 	case errors.Is(err, attestation.ErrRefusee):
@@ -250,10 +251,14 @@ func (a compteAPI) sessionPuis(r *http.Request, lire func() error) (compte.Coura
 }
 
 // sessionAnnuaire : la session de X-Shh-Session pour les routes de l'annuaire écrites par le
-// compte (messagerie étape 1), autour de la lecture du corps ; appelée seulement par ecrire, effacer, keyPackages et jetons, dans
+// compte (messagerie étape 1), autour de la lecture du corps ; session du site refusée (la messagerie est dans l'app) ; appelée seulement par ecrire, effacer, keyPackages et jetons, dans
 // handlers_annuaire.go (TestSessionJamaisLueAilleurs).
 func sessionAnnuaire(c *compte.Service, r *http.Request, lire func() error) (compte.Courante, error) {
-	return compteAPI{c: c}.sessionPuis(r, lire)
+	x, err := compteAPI{c: c}.sessionPuis(r, lire)
+	if err == nil && x.Site {
+		err = compte.ErrSorte
+	}
+	return x, err
 }
 
 func b32(s string) ([32]byte, error) {
@@ -264,12 +269,12 @@ func b32(s string) ([32]byte, error) {
 	return [32]byte(b), nil
 }
 
-// options : persistante, exigée.
-func options(pers *bool) (compte.OptionsSession, error) {
+// options : persistante, exigée ; sorte de la session d'après la requête (duSite).
+func options(r *http.Request, pers *bool) (compte.OptionsSession, error) {
 	if pers == nil {
 		return compte.OptionsSession{}, errBadRequest
 	}
-	return compte.OptionsSession{Persistante: *pers}, nil
+	return compte.OptionsSession{Persistante: *pers, Site: duSite(r)}, nil
 }
 
 // recup : { a_r, persistante, altcha, hp, shown_at } → { session, h, env_r,
@@ -294,8 +299,8 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	}
 	aR, err := b32(b.AR)
 	b.AR = ""
-	o, err2 := options(b.Persistante)
-	app, err3 := b.Appareil.lire()
+	o, err2 := options(r, b.Persistante)
+	app, err3 := b.Appareil.pour(o)
 	if err != nil || err2 != nil || err3 != nil {
 		clear(aR[:])
 		failCompte(w, errBadRequest)
@@ -319,13 +324,17 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	ecrireOuverture(w, ov)
 }
 
+// deconnexion : signout {} → {} ; aussi la réponse d'un téléphone qui a reçu l'ordre d'effacer (401 effacer) et l'a fait.
 func (a compteAPI) deconnexion(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
-	if !ok {
-		return
+	c, err := a.sessionPuis(r, func() error { return lire(w, r, &b, maxJSON) })
+	if err == nil {
+		err = a.c.Deconnexion(c)
+	} else if errors.Is(err, compte.ErrEffacer) {
+		tok, _ := headerSecret(r, "X-Shh-Session")
+		err = a.c.EffacementFait([32]byte(tok))
 	}
-	if err := a.c.Deconnexion(c); err != nil {
+	if err != nil {
 		failCompte(w, err)
 		return
 	}
@@ -469,27 +478,38 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	demande := demandeDe(et.Demande)
-	var acceptee *demandeJSON
-	if et.Demande != nil && et.Demande.Acceptee {
-		demande, acceptee = nil, demande
+	type telephone struct {
+		Depuis  string `json:"depuis"`
+		Passkey bool   `json:"passkey"`
 	}
-	writeJSON(w, http.StatusOK, struct {
+	type site struct {
+		Depuis string `json:"depuis"`
+	}
+	out := struct {
 		H      string `json:"h"`
 		CreeLe string `json:"cree_le"`
-		// D42-119 : demande d'un nouvel appareil, à accepter ou refuser (null : aucune).
-		Demande *demandeJSON `json:"demande"`
-		// Demande acceptée, appareil pas encore entré : se refuse encore (à part de demande, qu'un
-		// site plus ancien proposerait d'accepter de nouveau).
-		DemandeAcceptee *demandeJSON `json:"demande_acceptee,omitempty"`
-	}{b64.EncodeToString(et.H[:]), et.CreeLe, demande, acceptee})
+		// Telephone, Site : la session de l'app et celle du site, mois d'ouverture (null : fermée) ; passkey : celle du
+		// téléphone peut être retirée en le déconnectant.
+		Telephone *telephone `json:"telephone"`
+		Site      *site      `json:"site"`
+		// Demande : le geste grave en cours (null : aucun) ; Attend : un nouveau attendrait 24 h.
+		Demande     *demandeJSON `json:"demande"`
+		Attend      bool         `json:"attend"`
+		CleAChanger bool         `json:"cle_a_changer"`
+	}{H: b64.EncodeToString(et.H[:]), CreeLe: et.CreeLe, Demande: demandeDe(et.Attente), Attend: et.Attend, CleAChanger: et.CleAChanger}
+	if et.Telephone != "" {
+		out.Telephone = &telephone{et.Telephone, et.PasskeyTelephone}
+	}
+	if et.Site != "" {
+		out.Site = &site{et.Site}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :
 // dates, mois d'ouverture de la session, passkeys
 // (mois, liée ou synchronisable, avec ou sans enveloppe PRF, clé publique COSE en base64url pour
-// la portabilité, compteur), jours des changements de pseudo, demande d'un
-// nouvel appareil et pause après un refus. Ni empreinte, ni enveloppe, ni coffre.
+// la portabilité, compteur), jours des changements de pseudo, téléphone. Ni empreinte, ni enveloppe, ni coffre.
 func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
 	if err != nil {
@@ -507,21 +527,22 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		PRF      bool   `json:"prf"`
 		ClePub   string `json:"cle_pub"`
 		Compteur int64  `json:"compteur"`
+		// UnePreuve : ajoutée depuis le site avec une seule preuve.
+		UnePreuve bool `json:"une_preuve"`
 	}
 	ps := make([]passkey, 0, len(x.Passkeys))
 	for _, v := range x.Passkeys {
-		ps = append(ps, passkey{v.Ajoutee, v.BE, v.PRF, b64.EncodeToString(v.ClePub), v.Compteur})
+		ps = append(ps, passkey{v.Ajoutee, v.BE, v.PRF, b64.EncodeToString(v.ClePub), v.Compteur, v.Seule})
 	}
-	type connu struct {
-		Ajoute string `json:"ajoute"`
-		Refuse bool   `json:"refuse"`
-		ClePub string `json:"cle_pub"`
+	type telephone struct {
+		Ajoute     string `json:"ajoute"`
+		Deconnecte bool   `json:"deconnecte"`
 		// AttMois : mois de la dernière attestation de l'app.
 		AttMois string `json:"att_mois,omitempty"`
 	}
-	as := make([]connu, 0, len(x.Appareils))
-	for _, v := range x.Appareils {
-		as = append(as, connu{v.Ajoute, v.Refuse, b64.EncodeToString(v.ClePub), v.Atteste})
+	var tel *telephone
+	if t := x.Telephone; t != nil {
+		tel = &telephone{t.Ajoute, t.Coupe, t.Atteste}
 	}
 	type entree struct {
 		Niveau      string `json:"niveau"`
@@ -536,16 +557,17 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		an = &entree{a.Niveau, a.Pseudo, b64.EncodeToString(a.IK), b64.EncodeToString(a.Boite), a.KeyPackages, a.Demandes}
 	}
 	writeJSON(w, http.StatusOK, struct {
-		CreeLe        string       `json:"cree_le"`
-		VuMois        string       `json:"vu_mois"`
-		PseudoChanges []string     `json:"pseudo_changes"`
-		SessionMois   string       `json:"session_mois"`
-		Passkeys      []passkey    `json:"passkeys"`
-		Appareils     []connu      `json:"appareils"`
-		Demande       *demandeJSON `json:"demande"`
-		PauseAppareil string       `json:"pause_appareil"`
-		Annuaire      *entree      `json:"annuaire,omitempty"`
-	}{x.CreeLe, x.VuMois, x.PseudoChanges, x.SessionMois, ps, as, demandeDe(x.Demande), x.PauseAppareil, an})
+		CreeLe        string     `json:"cree_le"`
+		VuMois        string     `json:"vu_mois"`
+		PseudoChanges []string   `json:"pseudo_changes"`
+		SessionMois   string     `json:"session_mois"`
+		Passkeys      []passkey  `json:"passkeys"`
+		Telephone     *telephone `json:"telephone"`
+		Annuaire      *entree    `json:"annuaire,omitempty"`
+		// Cle : la clé de récupération (« ordinaire », « a_changer », « une_preuve »).
+		Cle     string       `json:"cle"`
+		Demande *demandeJSON `json:"demande,omitempty"`
+	}{x.CreeLe, x.VuMois, x.PseudoChanges, x.SessionMois, ps, tel, an, [...]string{"ordinaire", "a_changer", "une_preuve"}[x.Cle], demandeDe(x.Attente)})
 }
 
 // supprimer : {} → {} (session récente ; plus d'attente).

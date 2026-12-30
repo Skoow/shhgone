@@ -28,16 +28,21 @@ const C = vi.hoisted(() => ({
   abandonnerAjout: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
   supprimerTout: vi.fn(),
-  repondreDemande: vi.fn(),
+  codeTelephone: vi.fn(),
+  fermerTelephone: vi.fn(),
+  demander: vi.fn(),
+  annulerDemande: vi.fn(),
+  confirmerParCle: vi.fn(),
+  cleProuvee: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
 vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
+type Geste = import("../../account/session.svelte").Geste;
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
-const { default: DemandeAppareil } = await import("./DemandeAppareil.svelte");
 const { REGLAGES_DEFAUT } = await import("../../account/vaults");
-const ETAT = { creeLe: "2026-11-14", demande: null };
+const ETAT = { creeLe: "2026-11-14", telephone: null, demande: null, attend: false, cleAChanger: false };
 
 beforeEach(() => {
   setLang("fr");
@@ -54,6 +59,7 @@ beforeEach(() => {
   C.preparerNouvelleCle.mockResolvedValue(CLE);
   C.enregistrerNouvelleCle.mockResolvedValue(undefined);
   C.groupeAVerifier.mockReturnValue(1);
+  C.demander.mockResolvedValue(true);
   account.etat = "ouvert";
   account.profil = { pseudo: "Lea", photo: null, langue: "fr", reglages: { ...REGLAGES_DEFAUT }, pass: null };
 });
@@ -61,82 +67,201 @@ afterEach(() => {
   demonter();
   account.etat = "absent";
   account.profil = undefined;
-  account.cleLocale = account.recupere = account.supprime = false;
   account.demande = null;
+  account.cleLocale = account.recupere = account.supprime = false;
 });
 
-// D42-119 : la demande d'un nouvel appareil en tête de la page Compte ; refuser propose une
-// nouvelle clé et les passkeys ; accepter sans session récente demande une passkey d'abord.
-describe("demande d'un nouvel appareil", () => {
-  it("refuser : appareil refusé, puis « Créer une nouvelle clé » mène à sa section", async () => {
-    account.demande = { sorte: "cle", fin: Date.UTC(2026, 11, 23) / 1000 };
-    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
+describe("« Ton téléphone »", () => {
+  const TEL = { depuis: "2026-10", passkey: true };
+  const connecte = (telephone: object | null) => C.etatCompte.mockResolvedValue({ ...ETAT, telephone });
+  const bloc = () => document.querySelector("[data-telephone]")!.textContent!.replace(/\s+/g, " ");
+  beforeEach(() => {
+    C.fermerTelephone.mockImplementation(async () => connecte(null));
+    C.codeTelephone.mockImplementation(async () => ({ code: "01234567", fin: Math.floor(Date.now() / 1000) + 600 }));
+  });
+
+  it("déconnecter : confirmation qui dit l'effet, sa passkey retirée si on le coche, puis « aucun téléphone »", async () => {
+    connecte(TEL);
     await monter(Compte);
-    expect(texte()).toMatch(/Un nouvel appareil veut entrer dans ton compte avec ta clé de récupération\. Il entrera le 23\sdéc\. à \d{1,2}\sh\s\d\d si tu ne réponds pas\./u);
-    await presser("Refuser");
-    expect(C.repondreDemande).toHaveBeenCalledWith(false);
-    expect(texte()).toContain("Appareil refusé. Si ce n'était pas toi, crée une nouvelle clé de récupération et vérifie tes passkeys.");
-    await presser("Créer une nouvelle clé");
-    expect(document.querySelector("#sec-recovery")).not.toBeNull();
+    expect(bloc()).toContain("Connecté depuis octobre 2026");
+    await presser("Déconnecter");
+    expect(C.fermerTelephone).not.toHaveBeenCalled();
+    expect(bloc()).toContain("il faudra un code affiché ici");
+    document.querySelector<HTMLInputElement>("[data-telephone-passkey]")!.click();
+    await presser("Déconnecter");
+    expect(C.fermerTelephone.mock.calls).toEqual([[true]]);
+    expect(C.confirmerParPasskey).not.toHaveBeenCalled(); // session récente
+    expect(document.querySelector("[data-telephone-fermer]")).toBeNull();
   });
 
-  it("accepter : passkey préparée dès l'affichage, geste annulé : rien, sans message ; puis accepté", async () => {
-    account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000 };
-    C.repondreDemande.mockRejectedValueOnce(Object.assign(new Error("annule"), { code: "annule" })).mockImplementation(async () => void (account.demande = null));
-    await monter(DemandeAppareil, { onaller: () => undefined });
-    expect(C.preparerReauth).toHaveBeenCalledTimes(1);
-    expect(texte()).toContain("avec une passkey");
-    await presser("Accepter");
-    expect(texte()).not.toContain("Appareil accepté.");
-    expect(document.querySelector("[data-demande-appareil] [role=alert]")).toBeNull();
-    expect(C.preparerReauth).toHaveBeenCalledTimes(2);
-    await presser("Accepter");
-    expect(C.repondreDemande.mock.calls).toEqual([[true], [true]]);
-    expect(texte()).toContain("Appareil accepté.");
-  });
-
-  it("acceptée, pas encore entrée : seul « Refuser » reste, sans passkey préparée", async () => {
-    account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000, acceptee: true };
-    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
-    await monter(DemandeAppareil, { onaller: () => undefined });
-    const carte = document.querySelector("[data-demande-appareil]")!;
-    expect(carte.textContent).toContain("Appareil accepté, pas encore entré.");
-    expect([...carte.querySelectorAll("button")].map((b) => b.textContent!.trim())).toEqual(["Refuser"]);
-    expect(C.preparerReauth).not.toHaveBeenCalled();
-    await presser("Refuser");
-    expect(C.repondreDemande.mock.calls).toEqual([[false]]);
-    expect(texte()).toContain("Appareil refusé.");
-  });
-
-  it("nouvelle demande après une réponse : elle s'affiche, avec sa passkey préparée", async () => {
-    account.demande = { sorte: "cle", fin: 1_800_000_000 };
-    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
+  it("sa seule passkey : le dire, rien n'est fermé ; sans passkey à lui : pas de case", async () => {
+    connecte(TEL);
+    C.fermerTelephone.mockRejectedValueOnce(new CompteError(409, "derniere"));
     await monter(Compte);
-    await presser("Refuser");
-    expect(texte()).toContain("Appareil refusé.");
-    C.preparerReauth.mockClear();
-    account.demande = { sorte: "passkey", fin: 1_800_400_000 };
-    await attendre();
-    expect(texte()).not.toContain("Appareil refusé.");
-    expect(bouton("Accepter")).toBeTruthy();
-    expect(C.preparerReauth).toHaveBeenCalledTimes(1);
+    await presser("Déconnecter");
+    document.querySelector<HTMLInputElement>("[data-telephone-passkey]")!.click();
+    await presser("Déconnecter");
+    expect(document.querySelector("[data-telephone] [role=alert]")!.textContent).toMatch(/Sa passkey est la seule du compte/u);
+    demonter();
+    connecte({ ...TEL, passkey: false });
+    await monter(Compte);
+    await presser("Déconnecter");
+    expect(document.querySelector("[data-telephone-passkey]")).toBeNull();
   });
 
-  it("demande laissée affichée : la cérémonie est rechargée avant son échéance, puis plus après la réponse", async () => {
-    account.demande = { sorte: "cle", fin: 1_800_000_000 };
-    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  it("session plus récente : passkey d'abord ; geste annulé : rien n'est fait ni dit", async () => {
+    C.sessionRecente.mockReturnValue(false);
+    C.confirmerParPasskey.mockRejectedValueOnce(Object.assign(new Error("annule"), { code: "annule" }));
+    await monter(Compte);
+    await presser("Connecter un téléphone");
+    expect(C.codeTelephone).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-telephone] [role=alert]")).toBeNull();
+    await presser("Connecter un téléphone");
+    expect(C.codeTelephone).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("[data-telephone-code]")!.textContent).toBe("0123\u00a04567");
+  });
+
+  it("code : durée visible, le bloc se ferme quand le téléphone entre ou que le code finit", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     try {
-      await monter(DemandeAppareil, { onaller: () => undefined });
-      expect(C.preparerReauth).toHaveBeenCalledTimes(1);
-      vi.advanceTimersByTime(240_000);
-      expect(C.preparerReauth).toHaveBeenCalledTimes(2);
-      await presser("Refuser");
-      vi.advanceTimersByTime(480_000);
-      expect(C.preparerReauth).toHaveBeenCalledTimes(2);
+      await monter(Compte);
+      await presser("Connecter un téléphone");
+      expect(bloc()).toContain("10:00");
+      vi.advanceTimersByTime(4000);
+      await attendre();
+      expect(bloc()).toContain("9:56");
+      connecte(TEL);
+      vi.advanceTimersByTime(1000);
+      await attendre();
+      expect(document.querySelector("[data-telephone-code]")).toBeNull();
+      expect(bloc()).toContain("Connecté depuis octobre 2026");
+      await presser("Changer de téléphone");
+      vi.advanceTimersByTime(601_000);
+      await attendre();
+      expect(document.querySelector("[data-telephone-code]")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// D42-225 : une seule preuve, le téléphone doit accepter, ou 24 h passer.
+describe("gestes graves", () => {
+  const TEL = { depuis: "2026-10", passkey: false };
+  const FIN = new Date(2026, 11, 31, 14, 5).getTime() / 1000;
+  const bloc = () => document.querySelector("[data-telephone]")!.textContent!.replace(/\s+/g, " ");
+  const serveur = (o: object) => C.etatCompte.mockResolvedValue({ ...ETAT, telephone: TEL, attend: true, ...o });
+  beforeEach(() => {
+    serveur({});
+    C.demander.mockImplementation(async (geste: Geste) => ((account.demande = { geste, fin: FIN, accord: false }), false));
+    C.annulerDemande.mockImplementation(async () => void (account.demande = null));
+  });
+
+  it("déconnecter : l'attente est annoncée avant, puis la demande, son échéance et « Annuler » ; rien n'est fermé", async () => {
+    await monter(Compte);
+    await presser("Déconnecter");
+    expect(bloc()).toContain("Sans refus de sa part, c'est fait dans 24");
+    await presser("Déconnecter");
+    expect(C.demander).toHaveBeenCalledWith("telephone");
+    expect(C.fermerTelephone).not.toHaveBeenCalled();
+    expect(bloc()).toMatch(/Déconnexion du téléphone.*24.h d'attente.*31 décembre à 14:05/u);
+    expect(document.querySelector("[data-telephone-fermer]")).toBeNull();
+    expect(C.etatCompte).toHaveBeenCalledTimes(2); // attend a pu changer
+    await presser("Annuler la demande");
+    expect(document.querySelector("[data-demande]")).toBeNull();
+    expect(document.querySelector("[data-telephone-fermer]")).not.toBeNull();
+  });
+
+  it("plus vite : la preuve qui manque, puis le geste ; clé fausse : dite sous le champ", async () => {
+    account.demande = { geste: "telephone", fin: FIN, accord: false };
+    await monter(Compte);
+    expect(bloc()).toContain("ta clé de récupération en plus de ta passkey");
+    await presser("Confirmer avec ma clé");
+    C.confirmerParCle.mockRejectedValueOnce(new CompteError(403, "identifiants"));
+    saisir("Clé de récupération", CLE);
+    await presser("Confirmer avec ma clé");
+    expect(document.querySelector("[data-confirmer]")!.textContent).toMatch(/clé/u);
+    serveur({ attend: false });
+    await presser("Confirmer avec ma clé");
+    expect(C.confirmerParCle).toHaveBeenLastCalledWith(CLE);
+    expect(bloc()).toContain("C'est possible maintenant.");
+    await presser("Continuer");
+    expect(C.fermerTelephone.mock.calls).toEqual([[false]]);
+  });
+
+  it("deux preuves dont l'une ne compte pas : l'attente reste, et c'est dit", async () => {
+    C.cleProuvee.mockReturnValue(true);
+    account.demande = { geste: "telephone", fin: FIN, accord: false };
+    await monter(Compte);
+    await presser("Confirmer avec une passkey");
+    expect(document.querySelector("[data-telephone] [role=alert]")!.textContent).toContain("L'attente reste");
+    expect(bloc()).toContain("24");
+  });
+
+  it("ordinateur sans la passkey : dit comment aller plus vite ; session plus récente : la clé redemandée, jamais la passkey d'office", async () => {
+    account.recupere = true;
+    C.cleProuvee.mockReturnValue(true);
+    C.sessionRecente.mockReturnValue(false);
+    account.demande = { geste: "code", fin: FIN, accord: false };
+    await monter(Compte);
+    expect(bloc()).toContain("un téléphone relié au même compte Apple ou Google");
+    await presser("Annuler la demande");
+    expect(C.confirmerParPasskey).not.toHaveBeenCalled();
+    C.sessionRecente.mockReturnValue(true);
+    saisir("Clé de récupération", CLE);
+    await presser("Confirmer avec ma clé");
+    expect(C.annulerDemande).toHaveBeenCalledOnce();
+  });
+
+  it("nouvelle clé, ajout, retrait, suppression : la demande part, rien d'autre ; accordée, « Continuer » y mène", async () => {
+    await monter(Compte);
+    await section("sec-recovery");
+    await presser("Créer une nouvelle clé");
+    expect(C.preparerNouvelleCle).not.toHaveBeenCalled();
+    expect(bloc()).toContain("Nouvelle clé de récupération");
+    account.demande = null;
+    await section("sec-passkeys");
+    C.preparerAjout.mockResolvedValue("attente");
+    await presser("Ajouter une passkey");
+    expect(bloc()).toContain("Ajout d'une passkey");
+    account.demande = null;
+    C.retirerPasskey.mockRejectedValue(new CompteError(403, "attente"));
+    await presser("Retirer Passkey sans nom");
+    [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Retirer").at(-1)!.click();
+    await attendre();
+    expect(bloc()).toContain("Retrait d'une passkey");
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    expect(texte()).toContain("Sans refus de sa part, c'est fait dans 24");
+    await presser("Confirmer la suppression de mon compte");
+    expect(C.supprimerTout).not.toHaveBeenCalled();
+    expect(C.demander.mock.calls.map((x) => x[0])).toEqual(["cle", "passkey_ajout", "passkey_retrait", "supprimer"]);
+    account.demande = { geste: "cle", fin: FIN, accord: true };
+    C.demander.mockResolvedValue(true);
+    await attendre();
+    await presser("Continuer");
+    await presser("Créer une nouvelle clé");
+    expect(document.querySelector("[data-cle]")).not.toBeNull();
+  });
+
+  it("suppression, session ouverte par la clé : aucune passkey demandée", async () => {
+    account.recupere = true;
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    await presser("Confirmer la suppression de mon compte");
+    expect(C.confirmerParPasskey).not.toHaveBeenCalled();
+    expect(bloc()).toContain("Suppression du compte");
+  });
+
+  it("autre demande en cours : dite, rien ne part ; clé refusée par le téléphone : à changer", async () => {
+    serveur({ cleAChanger: true });
+    C.demander.mockRejectedValue(new CompteError(409, "demande"));
+    await monter(Compte);
+    await presser("Changer de téléphone");
+    expect(document.querySelector("[data-telephone] [role=alert]")!.textContent).toContain("Une autre demande est en cours");
+    await section("sec-recovery");
+    expect(texte()).toContain("Ton téléphone a refusé une demande faite avec cette clé.");
   });
 });
 
@@ -147,7 +272,7 @@ describe("paramètres", () => {
     const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
     expect(menu).toContain("Passkeys");
     await section("sec-passkeys");
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Passkeys"]);
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Ton téléphone", "Passkeys"]);
     expect(menu).toContain("Clé de récupération");
     expect(texte()).not.toMatch(/Adresse e-mail|Mot de passe|Double authentification/);
     expect(C.preparerReauth).toHaveBeenCalled(); // geste de confirmation sans requête avant
@@ -191,7 +316,9 @@ describe("paramètres", () => {
     await presser("Confirmer avec une passkey");
     expect(C.confirmerParPasskey).toHaveBeenCalled();
     saisir("Nom de la passkey", "YubiKey");
+    const avant = C.preparerReauth.mock.calls.length;
     await presser("Créer la passkey");
+    expect(C.preparerReauth.mock.calls.length).toBe(avant + 1); // la cérémonie chargée ne la connaît pas
     expect(C.ajouterPasskey).toHaveBeenCalledWith("YubiKey", "defaut");
     expect(texte()).toContain("Passkey ajoutée.");
   });

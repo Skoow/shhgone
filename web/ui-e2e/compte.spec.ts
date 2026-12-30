@@ -1,8 +1,8 @@
 // « Mon compte » de secours, PAR L'INTERFACE, sur le vrai serveur et le site publié (web/dist).
 // Compte créé par HTTP comme dans l'app, puis ouvert ici (compte-helpers.ts). Chaque test a son
-// serveur neuf. Couvert : clé de récupération et accord de l'app, passkey créée ici, connexion en un
+// serveur neuf. Couvert : clé de récupération, passkey créée ici, connexion en un
 // geste, session gardée au rechargement, « Se déconnecter », autre sortie PRF (clé demandée une fois,
-// enveloppe ajoutée), passkey sans PRF, accord donné depuis ce site, passkey retirée, nouvelle clé,
+// enveloppe ajoutée), passkey sans PRF, téléphone déconnecté puis reconnecté par le code, passkey retirée, nouvelle clé,
 // pseudo, export, suppression, bannissement, anti-robot ; et « le serveur ne voit rien » vu du
 // navigateur : sorties PRF, clé de récupération et pseudo affiché, ni dans le dossier de données, ni
 // dans les sorties du serveur, ni dans une requête.
@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import { findIn, needle, scanDir, type Needle } from "../e2e/scan";
-import { accepterParLApp, authentificateur, bouton, champ, compteDeLApp, connecter, creerPasskey, deconnecter, ouvrirCompte, saisirCle, seConnecter, section, test as avecCompte, titre } from "./compte-helpers";
+import { appOuverte, authentificateur, autreTelephone, ecrireBase, bouton, champ, compteDeLApp, connecter, deconnecter, deuxPreuves, ouvrirCompte, ouvrirParCle, repondre, saisirCle, sansPasskey, seConnecter, section, test as avecCompte, titre } from "./compte-helpers";
 import { capture, expect } from "./fixtures";
 
 const test = avecCompte.extend<{ requetes: { url: string; headers: Record<string, string>; body: string }[] }>({
@@ -67,7 +67,7 @@ async function crochetPrf(ctx: BrowserContext): Promise<void> {
 const formesCle = (c: string): Needle[] => [needle("clé (groupée)", c), needle("clé (texte)", c.replaceAll("-", "")), needle("clé (minuscules)", c.toLowerCase()), needle("clé (minuscules, texte)", c.replaceAll("-", "").toLowerCase())];
 const sortiesPrf = async (page: Page): Promise<Needle[]> => ((await page.evaluate(() => (window as unknown as { __prf: string[] }).__prf)) ?? []).map((b, i) => needle(`sortie PRF ${i}`, new Uint8Array(Buffer.from(b, "base64"))));
 
-test("clé de récupération et accord de l'app, passkey créée ici ; connexion en un geste, session gardée au rechargement, oubliée par « Se déconnecter »", async ({ page, shh, requetes }) => {
+test("clé de récupération, passkey créée ici ; connexion en un geste, session gardée au rechargement, oubliée par « Se déconnecter »", async ({ page, shh, requetes }) => {
   await crochetPrf(page.context());
   const c = await ouvrirCompte(page, shh, "Zoe");
   await expect(page.locator("[data-pseudo-lu]")).toContainText(c.pseudo);
@@ -120,7 +120,7 @@ test("passkey sans PRF : session rouverte au rechargement sans clé ; « Se déc
   await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
 });
 
-test("nouvel appareil : accord donné depuis ce site ; l'ancienne passkey retirée, nouvelle clé ; l'ancienne clé ne sert plus", async ({ page, shh, browser }, info) => {
+test("autre navigateur : le premier est fermé ; l'ancienne passkey retirée, nouvelle clé ; l'ancienne clé ne sert plus", async ({ page, shh, browser }, info) => {
   const c = await ouvrirCompte(page, shh, "Leo");
   const ctx = await browser.newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
   try {
@@ -132,29 +132,41 @@ test("nouvel appareil : accord donné depuis ce site ; l'ancienne passkey retir�
     await bouton(p2, "Ouvrir").click();
     await expect(p2.getByText("Il manque 24 caractères.")).toBeVisible();
     await saisirCle(p2, shh.origin, c.cle.toLowerCase().replaceAll("-", " "));
-    await capture(p2, "attente-accord");
-    await page.reload();
-    const demande = page.locator("[data-demande-appareil]");
-    await expect(demande).toContainText("Un nouvel appareil veut entrer dans ton compte avec ta clé de récupération.", { timeout: 30_000 });
-    await page.waitForTimeout(500);
-    await capture(page, "demande-appareil");
-    await demande.getByRole("button", { name: "Accepter" }).click();
-    await expect(demande).toContainText("Appareil accepté.", { timeout: 30_000 });
-    await creerPasskey(p2);
-
-    // Trois passkeys (app, premier navigateur, celui-ci) : l'une se retire, session récente (clé).
+    // La passkey créée ici attend l'accord du téléphone.
+    await sansPasskey(p2);
     await section(p2, "sec-passkeys");
     const zone = p2.getByRole("region", { name: "Passkeys" });
+    const ajouter = bouton(p2, "Ajouter une passkey").or(bouton(p2, "Ajouter mon téléphone")); // téléphone ; ordinateur
+    await ajouter.click();
+    await expect(p2.locator('[data-demande="attente"]')).toContainText("Ajout d'une passkey", { timeout: 30_000 });
+    await capture(p2, "demande-passkey");
+    await repondre(shh, c, true);
+    await expect(p2.locator('[data-demande="prete"]')).toBeVisible({ timeout: 40_000 });
+    await p2.locator("[data-demande-faire]").click();
+    await ajouter.click();
+    await bouton(p2, "Créer la passkey").click();
+    await expect(zone.locator("[data-passkeys] > li")).toHaveCount(3, { timeout: 30_000 });
+    // Et vaut celle du téléphone (compte-helpers.ts).
+    await ecrireBase(shh, "UPDATE passkeys SET seule = 0");
+    await page.reload();
+    await expect(titre(page, "Se connecter")).toBeVisible({ timeout: 30_000 });
+
+    // Trois passkeys (app, premier navigateur, celui-ci) : l'une se retire, session récente (clé).
     const pks = zone.locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(3);
     await zone.getByRole("button", { name: "Retirer App", exact: true }).click();
     await expect(p2.getByText("Retirer cette passkey ? Elle ne pourra plus ouvrir ce compte.")).toBeVisible();
+    await zone.getByRole("button", { name: "Retirer", exact: true }).last().click();
+    await deuxPreuves(p2);
+    await p2.locator("[data-demande-faire]").click();
+    await zone.getByRole("button", { name: "Retirer App", exact: true }).click();
     await zone.getByRole("button", { name: "Retirer", exact: true }).last().click();
     await expect(pks).toHaveCount(2, { timeout: 30_000 });
 
     // Nouvelle clé, proposée après usage (Q10).
     await section(p2, "sec-recovery");
     await bouton(p2, "Créer une nouvelle clé").click();
+    await expect(p2.locator("[data-cle] .g")).toHaveCount(8, { timeout: 30_000 });
     const nouvelle = (await p2.locator("[data-cle] .g").allTextContents()).join("-");
     expect(nouvelle).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
     await bouton(p2, "Copier").click(); // « Je l'ai notée » attend la clé copiée ou téléchargée
@@ -171,6 +183,82 @@ test("nouvel appareil : accord donné depuis ce site ; l'ancienne passkey retir�
   } finally {
     await ctx.close();
   }
+});
+
+const bloc = (page: Page) => page.locator("[data-telephone]");
+const retourListe = async (page: Page) => {
+  const retour = page.locator("[data-compte-retour]");
+  if (await retour.isVisible()) await retour.click();
+};
+const demanderDeconnexion = async (page: Page) => {
+  await bloc(page).locator("[data-telephone-fermer]").click();
+  await bloc(page).locator("[data-telephone-confirmer]").click();
+};
+
+// D42-225 : téléphone volé, clé et passkey ensemble : tout de suite ; il ne revient que par le code du site.
+test("« Ton téléphone », deux preuves : déconnecté aussitôt, il ne revient que par le code affiché ; le nouveau ferme l'ancien", async ({ page, shh }) => {
+  const c = await ouvrirCompte(page, shh, "Tel");
+  await retourListe(page);
+  const b = bloc(page);
+  await expect(b.locator("[data-telephone-etat]")).toContainText("Connecté depuis");
+  await demanderDeconnexion(page);
+  await deuxPreuves(page);
+  expect(await appOuverte(shh, c.session)).toBe(true);
+  await b.locator("[data-demande-faire]").click();
+  await expect(b.getByRole("status")).toBeVisible({ timeout: 30_000 });
+  expect(await appOuverte(shh, c.session)).toBe(false);
+
+  const entrer = await autreTelephone(shh, c);
+  expect((await entrer("00000000")).status).toBe(403);
+  await b.locator("[data-telephone-connecter]").click();
+  const code = b.locator("[data-telephone-code]");
+  await expect(code).toBeVisible({ timeout: 30_000 });
+  await capture(page, "telephone-code");
+  const n = await entrer((await code.textContent())!.replace(/\D/g, ""));
+  expect(n.status).toBe(200);
+  await expect(code).toHaveCount(0, { timeout: 30_000 }); // le site voit entrer le téléphone
+  await expect(b.locator("[data-telephone-etat]")).toContainText("Connecté depuis");
+
+  const suivant = await autreTelephone(shh, c);
+  await b.locator("[data-telephone-connecter]").click();
+  await expect(code).toBeVisible({ timeout: 30_000 });
+  const d = await suivant((await code.textContent())!.replace(/\D/g, ""));
+  expect(d.status).toBe(200);
+  expect([await appOuverte(shh, n.corps.session), await appOuverte(shh, d.corps.session)]).toEqual([false, true]);
+});
+
+// Ordinateur sans la passkey : la clé seule.
+test("une seule preuve : la demande attend le téléphone, s'annule ; refusée, le site se ferme et la clé est à changer ; acceptée, elle se fait", async ({ page, shh }) => {
+  const c = await compteDeLApp(shh, `Une${randomBytes(3).toString("hex")}`);
+  await saisirCle(page, shh.origin, c.cle);
+  await sansPasskey(page);
+  await retourListe(page);
+  await bloc(page).locator("[data-telephone-fermer]").click();
+  await capture(page, "telephone-deconnecter");
+  await bloc(page).locator("[data-telephone-confirmer]").click();
+  await expect(bloc(page).locator('[data-demande="attente"]')).toContainText("24\u202fh d'attente", { timeout: 30_000 });
+  await capture(page, "telephone-demande");
+  expect(await appOuverte(shh, c.session)).toBe(true);
+  await bloc(page).locator("[data-demande-annuler]").click();
+  await expect(bloc(page).locator("[data-demande]")).toHaveCount(0);
+
+  await demanderDeconnexion(page);
+  await expect(bloc(page).locator("[data-demande]")).toBeVisible({ timeout: 30_000 });
+  await repondre(shh, c, false);
+  await page.reload();
+  await expect(titre(page, "Se connecter")).toBeVisible({ timeout: 30_000 });
+  await saisirCle(page, shh.origin, c.cle);
+  await sansPasskey(page);
+  await section(page, "sec-recovery");
+  await expect(page.getByText("Ton téléphone a refusé une demande faite avec cette clé.")).toBeVisible();
+  await capture(page, "cle-a-changer");
+
+  await retourListe(page);
+  await demanderDeconnexion(page);
+  await expect(bloc(page).locator("[data-demande]")).toBeVisible({ timeout: 30_000 });
+  await repondre(shh, c, true);
+  expect(await appOuverte(shh, c.session)).toBe(false);
+  await expect(bloc(page).locator("[data-telephone-etat]")).toHaveText("Aucun téléphone connecté", { timeout: 40_000 }); // relu toutes les 20 s
 });
 
 test("« Vérifier ma clé » : comparée sur l'appareil, jamais envoyée ; mal recopiée, refusée", async ({ page, shh, requetes }) => {
@@ -191,6 +279,8 @@ test("« Vérifier ma clé » : comparée sur l'appareil, jamais envoyée ; mal 
 
 test("bouton occupé : rien ne bouge (un double appui ne tombe pas sur le bouton voisin)", async ({ page, shh }) => {
   await ouvrirCompte(page, shh, "Noa");
+  await deconnecter(page);
+  await connecter(page, shh.origin);
   await page.reload(); // session plus récente : une passkey est demandée, donc une requête
   await expect(titre(page, "Compte")).toBeVisible();
   await section(page, "sec-recovery");
@@ -290,9 +380,7 @@ for (const ralenti of [1, 4]) {
     const c = await compteDeLApp(shh, `Ana${randomBytes(3).toString("hex")}`);
     const cdp = await authentificateur(page);
     if (ralenti > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: ralenti });
-    await saisirCle(page, shh.origin, c.cle);
-    await accepterParLApp(shh, c);
-    await creerPasskey(page);
+    await ouvrirParCle(page, shh, c.cle);
     await deconnecter(page);
     expect(await connecter(page, shh.origin)).toBe("ouvert");
     const de = (fin: string) => requetes.filter((r) => new URL(r.url).pathname === "/api/account/" + fin).map((r) => preuveDe(r.body));

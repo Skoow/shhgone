@@ -20,6 +20,7 @@ import (
 type banc struct {
 	now    time.Time
 	lu     Compteurs // ce que rend Lire
+	mois   Mois
 	chemin string
 }
 
@@ -30,7 +31,7 @@ func nouveauBanc(t *testing.T) *banc {
 
 func (b *banc) ouvrir(t *testing.T) *Historique {
 	t.Helper()
-	h, err := Ouvrir(Config{Chemin: b.chemin, Now: func() time.Time { return b.now }, Lire: func() Compteurs { return b.lu },
+	h, err := Ouvrir(Config{Chemin: b.chemin, Now: func() time.Time { return b.now }, Lire: func() (Compteurs, Mois) { return b.lu, b.mois },
 		Plafond: 1000})
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +140,7 @@ func TestPurge400Jours(t *testing.T) {
 	}
 }
 
-// Le serveur ne voit rien : stats.db n'a qu'une table, jours, dont toutes les colonnes sont
+// Le serveur ne voit rien : stats.db n'a que deux tables, jours et mois, dont toutes les colonnes sont
 // des entiers ≥ 0 (CHECK : ni texte, ni BLOB, ni réel, ni négatif) ; aucune colonne ne peut
 // porter un identifiant, une adresse, un nom ou une heure. Fichier en 0600.
 func TestServeurNeVoitRien(t *testing.T) {
@@ -159,10 +160,10 @@ func TestServeurNeVoitRien(t *testing.T) {
 		objets = append(objets, o)
 	}
 	rows.Close()
-	if !reflect.DeepEqual(objets, []string{"table:jours"}) {
+	if !reflect.DeepEqual(objets, []string{"table:jours", "table:mois"}) {
 		t.Fatalf("objets de stats.db : %v", objets)
 	}
-	rows, err = h.db.Query(`SELECT name, type FROM pragma_table_info('jours')`)
+	rows, err = h.db.Query(`SELECT name, type FROM pragma_table_info('jours') UNION ALL SELECT name, type FROM pragma_table_info('mois')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +177,7 @@ func TestServeurNeVoitRien(t *testing.T) {
 		n++
 	}
 	rows.Close()
-	if n != len(champs)+1 {
+	if n != len(champs)+1+reflect.TypeOf(Mois{}).NumField() {
 		t.Fatalf("%d colonnes", n)
 	}
 	// Toute valeur non entière ou négative est refusée par la base elle-même.
@@ -194,6 +195,14 @@ func TestServeurNeVoitRien(t *testing.T) {
 		if _, err := h.db.Exec(q.sql, q.arg, auj); err == nil {
 			t.Errorf("accepté : %s %v", q.sql, q.arg)
 		}
+	}
+	for _, v := range []any{"un identifiant", []byte{1}, 1.5, -1} {
+		if _, err := h.db.Exec(`UPDATE mois SET actifs=?`, v); err == nil {
+			t.Errorf("mois : %v accepté", v)
+		}
+	}
+	if _, err := h.db.Exec(`UPDATE mois SET mois=mois+86400`); err == nil {
+		t.Error("mois : autre jour que le premier accepté")
 	}
 	// Chaque valeur de chaque ligne est un entier.
 	var autres int
@@ -225,7 +234,7 @@ func TestAutreVersion(t *testing.T) {
 	h := b.ouvrir(t)
 	h.db.Exec(`PRAGMA user_version=99`)
 	h.Close()
-	if _, err := Ouvrir(Config{Chemin: b.chemin, Now: time.Now, Lire: func() Compteurs { return Compteurs{} }}); !errors.Is(err, store.ErrVersion) {
+	if _, err := Ouvrir(Config{Chemin: b.chemin, Now: time.Now, Lire: func() (Compteurs, Mois) { return Compteurs{}, Mois{} }}); !errors.Is(err, store.ErrVersion) {
 		t.Fatal(err)
 	}
 }
@@ -348,11 +357,11 @@ func TestReleveSurPanique(t *testing.T) {
 	b := nouveauBanc(t)
 	panique := true
 	h, err := Ouvrir(Config{Chemin: b.chemin, Now: func() time.Time { return b.now }, Plafond: 1000,
-		Lire: func() Compteurs {
+		Lire: func() (Compteurs, Mois) {
 			if panique {
 				panic("donnée inattendue")
 			}
-			return b.lu
+			return b.lu, b.mois
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -400,7 +409,7 @@ func TestRun(t *testing.T) {
 		time.Sleep(24*time.Hour - 90*time.Second) // 23 h 58 min 30 s
 		var lu atomic.Int64
 		h, err := Ouvrir(Config{Chemin: filepath.Join(t.TempDir(), "stats.db"), Now: time.Now, Plafond: 1000,
-			Lire: func() Compteurs { return Compteurs{Inscriptions: lu.Load()} }})
+			Lire: func() (Compteurs, Mois) { return Compteurs{Inscriptions: lu.Load()}, Mois{} }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -428,4 +437,72 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func moisUnix(a int, m time.Month) int64 { return time.Date(a, m, 1, 0, 0, 0, 0, time.UTC).Unix() }
+
+func lireMois(t *testing.T, h *Historique) []Mois {
+	t.Helper()
+	ms, err := h.Mois()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ms
+}
+
+// Totaux du mois : différences ajoutées, comptes au dernier relevé, actifs au plus haut du mois (un compte
+// supprimé ou déjà revenu le mois d'après ne l'abaisse pas) ; repris après un redémarrage, clos à minuit.
+func TestMois(t *testing.T) {
+	b := nouveauBanc(t) // 2 décembre 2026
+	h := b.ouvrir(t)
+	b.mois = Mois{Inscriptions: 3, Suppressions: 1, Depots: 100, OctetsRecus: 7, IdentifiantsTurn: 2, Comptes: 40, Actifs: 30}
+	releve(t, h)
+	h.Close()
+	b.mois = Mois{Comptes: 40, Actifs: 30} // nouveau processus
+	h = b.ouvrir(t)
+	b.now = time.Date(2026, 12, 31, 23, 59, 0, 0, time.UTC)
+	b.mois = Mois{Inscriptions: 1, Depots: 11, Comptes: 41, Actifs: 28}
+	releve(t, h)
+	b.now = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	b.mois = Mois{Inscriptions: 2, Depots: 12, Comptes: 42, Actifs: 12} // 12 déjà revenus en janvier
+	releve(t, h)
+	b.mois.Depots = 20
+	releve(t, h)
+	dec := Mois{Mois: moisUnix(2026, 12), Inscriptions: 5, Suppressions: 1, Depots: 112, OctetsRecus: 7, IdentifiantsTurn: 2, Comptes: 42, Actifs: 30}
+	jan := Mois{Mois: moisUnix(2027, 1), Depots: 8, Comptes: 42, Actifs: 12}
+	if ms := lireMois(t, h); !reflect.DeepEqual(ms, []Mois{dec, jan}) {
+		t.Fatalf("mois : %+v", ms)
+	}
+	// Comptes illisibles un instant : dernières valeurs gardées.
+	b.mois.Comptes, b.mois.Actifs = -1, -1
+	releve(t, h)
+	if ms := lireMois(t, h); ms[1] != jan {
+		t.Fatalf("après une lecture ratée : %+v", ms[1])
+	}
+}
+
+// Les mois restent au-delà de Garde jours.
+func TestMoisSansLimite(t *testing.T) {
+	b := nouveauBanc(t)
+	h := b.ouvrir(t)
+	b.mois = Mois{Inscriptions: 1}
+	releve(t, h)
+	b.now = b.now.AddDate(5, 0, 0)
+	releve(t, h)
+	if ms := lireMois(t, h); len(ms) != 2 || ms[0].Mois != moisUnix(2026, 12) || ms[0].Inscriptions != 1 {
+		t.Fatalf("mois : %+v", ms)
+	}
+}
+
+// Moins de MinActifs comptes actifs : ni leur nombre ni les dépôts du mois ne sont rendus.
+func TestMoisPetitsNombres(t *testing.T) {
+	b := nouveauBanc(t)
+	h := b.ouvrir(t)
+	for _, c := range []struct{ actifs, a, d int64 }{{0, 0, 5}, {1, -1, -1}, {9, -1, -1}, {10, 10, 5}} {
+		b.mois = Mois{Depots: 5, Actifs: c.actifs, Comptes: 12}
+		releve(t, h)
+		if m := lireMois(t, h)[0]; m.Actifs != c.a || m.Depots != c.d || m.Comptes != 12 {
+			t.Errorf("%d actifs : %+v", c.actifs, m)
+		}
+	}
 }

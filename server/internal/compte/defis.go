@@ -42,6 +42,8 @@ const (
 	etapeAttestation
 	// etapeBanni : marquer le téléphone d'un compte banni (telephone.go).
 	etapeBanni
+	// etapeCode : connexion d'un autre téléphone, en attente de son code (appareils.go).
+	etapeCode
 )
 
 // etape : une cérémonie en cours. h : compte (inscription : tiré au début ; reauth et ajout :
@@ -56,8 +58,9 @@ type etape struct {
 	expire time.Time
 	// bloc : clé du bloc qui l'a commencée (plafondEtapes) : clé HMAC du jour du /48
 	// (limits.Limiter.Key, jamais le préfixe en clair) ou, pour un ajout de passkey, le compte.
-	bloc string
-	ban  [8]byte // etapeBanni : le bannissement
+	bloc   string
+	ban    [8]byte // etapeBanni : le bannissement
+	entree entree  // etapeCode
 }
 
 // groupe : les étapes d'une sorte commencées par un bloc.

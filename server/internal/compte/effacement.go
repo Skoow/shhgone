@@ -13,38 +13,65 @@ import (
 // Suppression et effacements (conception §8.5, §12.4, §21.12, §16 durées) : on supprime ce
 // dont la personne est l'auteur ou l'admin.
 
-// Supprimer (session récente, sans attente : conception du compte par passkey §8) : efface
+// Supprimer (session récente ; depuis le site, geste grave : attentes.go) : efface
 // dans une transaction la ligne du compte (empreinte du pseudo, v_r, Env_r, deux coffres), ses
-// passkeys (clés publiques, enveloppes), sa session, son entrée d'annuaire, ses KeyPackages et ses
+// passkeys (clés publiques, enveloppes), ses sessions, son entrée d'annuaire, ses KeyPackages et ses
 // demandes de contact (cascade), et le note dans la file des comptes effacés (noter) ; son pseudo
-// reste pris PseudoGardeJours jours ; WAL vidé ensuite. Rien n'attend et rien ne se défait.
+// reste pris PseudoGardeJours jours ; WAL vidé ensuite. Rien ne se défait.
 func (s *Service) Supprimer(c Courante) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	var fermee [32]byte
+	return s.supprimer(c.H, c.Site, func(tx *sql.Tx) error {
+		if err := SessionOuverte(tx, c); err != nil {
+			return err
+		}
+		attend, err := s.attend(tx, c, s.now())
+		if err == nil && attend {
+			err = ErrAttente
+		}
+		return err
+	})
+}
+
+// supprimer : avant, puis le compte h est effacé, dans la même transaction ; ordre : son téléphone doit tout effacer (dans l'app, c'est elle
+// qui supprime, et qui efface).
+func (s *Service) supprimer(h [16]byte, ordre bool, avant func(*sql.Tx) error) error {
+	var app, site [32]byte
 	var note bool
-	err := s.txDe(c, func(tx *sql.Tx) error {
-		var err error
-		if fermee, err = fermerSessionTx(tx, c.H); err != nil {
+	err := s.tx(func(tx *sql.Tx) error {
+		err := avant(tx)
+		if err != nil {
 			return err
 		}
-		if err := libererPseudoTx(tx, s.now(), c.H); err != nil {
+		if ordre {
+			if app, err = ordonnerTx(tx, h); err != nil {
+				return err
+			}
+		} else if app, err = fermerSessionTx(tx, h, false); err != nil {
 			return err
 		}
-		note, err = s.effacerTx(tx, c.H)
+		if site, err = fermerSessionTx(tx, h, true); err != nil {
+			return err
+		}
+		if err := libererPseudoTx(tx, s.now(), h); err != nil {
+			return err
+		}
+		note, err = s.effacerTx(tx, h)
 		return err
 	})
 	if err != nil {
 		if note {
-			s.retirer([][16]byte{c.H})
+			s.retirer([][16]byte{h})
 		}
 		return err
 	}
-	s.act.oublier(fermee)
-	s.oublierDefisDe(c.H)
+	s.act.oublier(app)
+	s.act.oublier(site)
+	s.oublierDefisDe(h)
 	s.vider()
 	s.cpt.suppressions.Add(1)
+	s.cpt.tousEffaces.Add(1)
 	return nil
 }
 
@@ -97,9 +124,6 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 		if _, err = tx.Exec(`DELETE FROM pseudos_liberes WHERE fin_jour<=?`, jourDe(now)); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(`DELETE FROM demandes_appareil WHERE fin_jour<=?`, now.Unix()-DemandeOubliJours*jourS); err != nil {
-			return err
-		}
 		if _, err = tx.Exec(`DELETE FROM bans_leves WHERE reste=0`); err != nil {
 			return err
 		}
@@ -111,6 +135,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	}
 	s.vider()
 	s.cpt.effaces.Store(int64(len(hs)))
+	s.cpt.tousEffaces.Add(int64(len(hs)))
 	return len(hs), nil
 }
 

@@ -1020,10 +1020,113 @@ function dessinerCourbes() {
   }
 }
 
+// ----- Évolution par mois : douze mois, chacun devant le même mois de l'an dernier. -----
+
+let mois = []; // /api/history, du plus ancien au mois en cours
+let moisChoisi = 0; // 0 : le dernier mois fini
+let mesure = 0;
+
+// Mesures : libellé, clé, précision.
+const MESURES = [
+  ['Comptes créés', 'inscriptions', ''],
+  ['Comptes actifs', 'actifs', 'Comptes utilisés au moins une fois dans le mois ; en dessous de 10, le nombre n’est pas donné.'],
+  ['Envois chiffrés', 'depots', 'Messages, mais aussi accusés, réactions et leurres : le serveur ne les distingue pas. Masqués sous 10 comptes actifs.'],
+];
+
+function moisPlus(s, n) {
+  const d = new Date(s * 1000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n) / 1000;
+}
+function moisTexte(s, forme) { return new Date(s * 1000).toLocaleDateString('fr-FR', { month: forme, year: forme === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }); }
+
+function boutonsMesure() {
+  const g = $('mesures');
+  vider(g);
+  MESURES.forEach(([nom], i) => {
+    const b = el('button', nom);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(i === mesure));
+    b.addEventListener('click', () => { mesure = i; boutonsMesure(); dessinerEvolution(); });
+    g.append(b);
+  });
+}
+
+function dessinerEvolution() {
+  const box = $('evolution');
+  const focus = box.contains(document.activeElement) ? document.activeElement.dataset.mois : '';
+  vider(box);
+  if (!mois.length) { box.append(el('p', 'Historique indisponible.', 'note')); return; }
+  const [nom, cle, precision] = MESURES[mesure];
+  const parMois = new Map(mois.map((m) => [m.mois, m]));
+  const enCours = mois[mois.length - 1].mois;
+  const lire = (s) => (parMois.has(s) ? parMois.get(s)[cle] : null);
+  const dire = (v) => (v === null ? 'aucune donnée' : v < 0 ? (cle === 'actifs' ? 'moins de 10' : 'masqué') : nombre.format(v));
+  const choisi = moisChoisi || (mois.length > 1 ? moisPlus(enCours, -1) : enCours);
+  const v = lire(choisi);
+
+  const tete = el('div', undefined, 'evo-tete');
+  tete.append(el('p', moisTexte(choisi, 'long') + (choisi === enCours ? ', en cours' : ''), 'kpi-nom'), el('p', dire(v), 'kpi-valeur'));
+  const pied = el('div', undefined, 'evo-ecarts');
+  if (choisi === enCours) pied.append(el('span', 'Comparé une fois le mois fini.', 'kpi-ref'));
+  else for (const s of [moisPlus(choisi, -1), moisPlus(choisi, -12)]) {
+    const avant = lire(s), e = el('span', undefined, 'evo-ecart');
+    if (v !== null && v >= 0 && avant !== null && avant >= 0) e.append(variation(v, avant, 1));
+    else e.append(el('span', '—', 'variation'));
+    e.append(el('span', 'face à ' + moisTexte(s, 'long') + ' (' + dire(avant) + ')', 'kpi-ref'));
+    pied.append(e);
+  }
+  tete.append(pied);
+  box.append(tete);
+
+  const douze = Array.from({ length: 12 }, (_, i) => moisPlus(enCours, i - 11));
+  const haut = arrondi(Math.max(0, ...douze.flatMap((s) => [lire(s), lire(moisPlus(s, -12))])));
+  const zone = el('div', undefined, 'evo-zone');
+  zone.setAttribute('role', 'group');
+  zone.setAttribute('aria-label', nom + ' par mois');
+  const barre = (classe, n) => {
+    const b = el('span', undefined, classe);
+    b.style.height = (n > 0 ? Math.max(1.5, n / haut * 100) : 0) + '%';
+    return b;
+  };
+  for (const s of douze) {
+    const a = lire(s), an = lire(moisPlus(s, -12));
+    const b = el('button', undefined, 'evo-mois');
+    b.type = 'button';
+    b.dataset.mois = String(s);
+    b.setAttribute('aria-pressed', String(s === choisi));
+    b.setAttribute('aria-label', moisTexte(s, 'long') + ' : ' + dire(a) + (an === null ? '' : ' ; un an avant : ' + dire(an)));
+    const colonne = el('span', undefined, 'evo-colonne');
+    colonne.append(barre('evo-avant', an || 0), barre('evo-barre' + (s === enCours ? ' partiel' : ''), a || 0));
+    b.append(colonne, el('span', moisTexte(s, 'short').replace('.', ''), 'evo-nom'));
+    b.addEventListener('click', () => { moisChoisi = s; dessinerEvolution(); });
+    zone.append(b);
+  }
+  zone.append(el('span', nombre.format(haut), 'evo-haut'));
+  box.append(zone);
+
+  const leg = el('p', undefined, 'legende-courbe evo-legende');
+  leg.append(el('span', 'douze derniers mois', 'cle-mois'), el('span', 'même mois un an avant', 'cle-an'));
+  box.append(leg);
+  const m = parMois.get(choisi);
+  if (m) {
+    const d = el('dl', undefined, 'faits');
+    fait(d, choisi === enCours ? 'Comptes' : 'Comptes à la fin du mois', nombre.format(m.comptes));
+    fait(d, 'Comptes supprimés', nombre.format(m.suppressions));
+    fait(d, 'Fichiers chiffrés reçus', octets(m.octets_recus));
+    fait(d, 'Identifiants d’appel donnés', nombre.format(m.identifiants_turn));
+    box.append(d);
+  }
+  if (precision) box.append(el('p', precision, 'note'));
+  if (focus) box.querySelector('[data-mois="' + focus + '"]')?.focus();
+}
+
 async function chargerHistorique() {
   const r = await envoyer('GET', '/api/history');
   if (!r) return;
   jours = r.ok && r.json && Array.isArray(r.json.jours) ? r.json.jours : [];
+  mois = r.ok && r.json && Array.isArray(r.json.mois) ? r.json.mois : [];
+  dessinerEvolution();
   dessinerCourbes();
   dessinerKpis();
 }
@@ -1292,3 +1395,4 @@ addEventListener('hashchange', () => {
 });
 
 boutonsPeriode();
+boutonsMesure();

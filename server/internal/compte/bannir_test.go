@@ -47,7 +47,7 @@ func (b *banc) compte(t *testing.T, i int) [16]byte {
 }
 
 // credsDe : identifiants des passkeys du compte h.
-func (b *banc) credsDe(t *testing.T, h [16]byte) [][]byte {
+func (b *banc) credsDe(t testing.TB, h [16]byte) [][]byte {
 	t.Helper()
 	rows, err := b.db.Query(`SELECT cred_id FROM passkeys WHERE h=?`, h[:])
 	if err != nil {
@@ -192,36 +192,28 @@ func TestBannirBloquePuisEfface(t *testing.T) {
 	}
 }
 
-// Compte bloqué : la clé de récupération, juste, dit le bannissement et n'ouvre rien, même depuis
-// un appareil jamais vu (aucune demande posée) ; une demande d'appareil d'avant le bannissement, même
-// acceptée, n'ouvre rien. Effacé : la clé est inconnue.
+// Compte bloqué : la clé de récupération, juste, dit le bannissement et n'ouvre rien, même depuis un téléphone
+// jamais vu ou un navigateur. Effacé : la clé est inconnue.
 func TestBanniSansSession(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
-	aR := alea32()
-	A, B, C := nouvelAppareil(), nouvelAppareil(), nouvelAppareil()
+	aR, A := alea32(), nouvelAppareil()
 	if _, err := b.recupConnu(t, h, aR, A); err != nil {
 		t.Fatal(err)
 	}
-	_, err := b.recupAvec(t, h, aR, B)
-	at := attente(t, err)
-	if _, err := b.db.Exec(`UPDATE demandes_appareil SET accepte=1`); err != nil {
-		t.Fatal(err)
-	}
 	r := b.ban(t, h, 6)
-	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
-		t.Fatal("appareil accepté entré après le bannissement :", err)
-	}
-	for _, a := range []appareilTest{A, C} {
+	for i, f := range []func() (Ouverture, error){
+		func() (Ouverture, error) { return b.recupAvec(t, h, aR, A) },
+		func() (Ouverture, error) { return b.recupAvec(t, h, aR, nouvelAppareil()) },
+		func() (Ouverture, error) { return b.recupSite(t, h, aR) },
+	} {
 		var ban ErrBanni
-		if _, err := b.recupAvec(t, h, aR, a); !errors.As(err, &ban) || ban.BanVue != r {
-			t.Fatal("clé de récupération d'un compte bloqué :", err)
+		if _, err := f(); !errors.As(err, &ban) || ban.BanVue != r {
+			t.Fatal(i, "clé de récupération d'un compte bloqué :", err)
 		}
 	}
-	for _, table := range []string{"sessions", "demandes_appareil"} {
-		if n := lignes(t, b.db, `SELECT count(*) FROM `+table); n[0] != "0" {
-			t.Fatal(table, n)
-		}
+	if b.nSessions(t) != 0 {
+		t.Fatal("session d'un compte bloqué")
 	}
 	b.effacerBans(t)
 	if _, err := b.recupAvec(t, h, aR, A); !errors.Is(err, ErrIdentifiants) {

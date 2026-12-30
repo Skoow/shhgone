@@ -89,7 +89,12 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 			Bannir: func(pseudo []byte, motif uint8) (compte.BanVue, error) { return bannirPseudo(d.cpt, pseudo, motif) }}
 	}
 	if d.hist != nil {
-		c.Historique = func() ([]historique.Jour, error) { return d.hist.Jours(historique.MaxJours) }
+		c.Historique = func() (x adminui.Historique, err error) {
+			if x.Jours, err = d.hist.Jours(historique.MaxJours); err == nil {
+				x.Mois, err = d.hist.Mois()
+			}
+			return x, err
+		}
 	}
 	versions := adminui.LireVersions(buildID) // fixé à la compilation : lu une fois
 	c.Versions = func() adminui.Versions { return versions }

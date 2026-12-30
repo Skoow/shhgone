@@ -6,10 +6,10 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// Appareil connu (D42-119 ; conception du compte par passkey §3.7).
+// Téléphone du compte et les deux sessions, app et site (conception du compte par passkey §3.7).
 
 // appareilJSON : clé publique d'appareil (65 octets) et signature du défi (64), en base64url ;
-// exigé par signup/finish, signin/finish et recovery.
+// exigé des apps par signup/finish, signin/finish et recovery ; un navigateur n'en a pas.
 type appareilJSON struct {
 	Cle string `json:"cle"`
 	Sig string `json:"sig"`
@@ -30,11 +30,27 @@ func (j *appareilJSON) lire() (compte.Appareil, error) {
 	return a, nil
 }
 
-// attendre : device/wait { jeton } → 202 { attente, fin } ; 200, la réponse de la connexion ;
-// 403 appareil_refuse.
-func (a compteAPI) attendre(w http.ResponseWriter, r *http.Request) {
+// pour : lire, sans objet pour une session du site.
+func (j *appareilJSON) pour(o compte.OptionsSession) (*compte.Appareil, error) {
+	if o.Site {
+		return nil, nil
+	}
+	a, err := j.lire()
+	return &a, err
+}
+
+// duSite : la requête vient d'un navigateur, qui pose lui-même ces en-têtes sans que la page puisse les
+// retirer ; une app n'en envoie pas. Une app modifiée qui les ajoute n'obtient qu'une session du site, sans
+// messagerie.
+func duSite(r *http.Request) bool {
+	return len(r.Header.Values("Origin")) != 0 || len(r.Header.Values("Sec-Fetch-Site")) != 0
+}
+
+// ouvrirParCode : signin/code { jeton, code } → la réponse de la connexion ; 403 code.
+func (a compteAPI) ouvrirParCode(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Jeton string `json:"jeton"`
+		Code  string `json:"code"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failCompte(w, err)
@@ -45,7 +61,7 @@ func (a compteAPI) attendre(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, errBadRequest)
 		return
 	}
-	ov, err := a.c.Attendre(j)
+	ov, err := a.c.OuvrirParCode(j, b.Code)
 	if err != nil {
 		failCompte(w, err)
 		return
@@ -53,39 +69,50 @@ func (a compteAPI) attendre(w http.ResponseWriter, r *http.Request) {
 	ecrireOuverture(w, ov)
 }
 
-// repondre : device/answer { accepter } (session ; récente pour accepter) → {}.
-func (a compteAPI) repondre(w http.ResponseWriter, r *http.Request) {
+// codeTelephone : phone/code {} (session récente) → { code, fin }.
+func (a compteAPI) codeTelephone(w http.ResponseWriter, r *http.Request) {
+	var b struct{}
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
+		return
+	}
+	code, fin, err := a.c.CodeTelephone(c)
+	if err != nil {
+		failCompte(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Code string `json:"code"`
+		Fin  int64  `json:"fin"`
+	}{code, fin})
+}
+
+// fermerTelephone : phone/close { passkey } (session récente du site) → {}.
+func (a compteAPI) fermerTelephone(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Accepter *bool `json:"accepter"`
+		Passkey bool `json:"passkey"`
 	}
 	c, ok := a.sessionEtCorps(w, r, &b)
 	if !ok {
 		return
 	}
-	if b.Accepter == nil {
-		failCompte(w, errBadRequest)
-		return
-	}
-	if err := a.c.Repondre(c, *b.Accepter); err != nil {
+	if err := a.c.FermerTelephone(c, b.Passkey); err != nil {
 		failCompte(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// demandeJSON : la demande d'un nouvel appareil dans GET /api/account (null : aucune).
-type demandeJSON struct {
-	Sorte string `json:"sorte"` // « passkey » ou « cle »
-	Fin   int64  `json:"fin"`
-}
-
-func demandeDe(d *compte.DemandeVue) *demandeJSON {
-	if d == nil {
-		return nil
+// fermerSite : site/close {} (session récente de l'app) → {}.
+func (a compteAPI) fermerSite(w http.ResponseWriter, r *http.Request) {
+	var b struct{}
+	c, ok := a.sessionEtCorps(w, r, &b)
+	if !ok {
+		return
 	}
-	s := "passkey"
-	if d.ParRecup {
-		s = "cle"
+	if err := a.c.FermerSite(c); err != nil {
+		failCompte(w, err)
+		return
 	}
-	return &demandeJSON{s, d.Fin}
+	writeJSON(w, http.StatusOK, struct{}{})
 }

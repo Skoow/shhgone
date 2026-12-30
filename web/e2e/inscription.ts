@@ -3,23 +3,24 @@
 // compte-sees-nothing.test.ts et aux tests navigateur de « Mon compte » (ui-e2e/compte-helpers.ts).
 import { deepStrictEqual, match, notStrictEqual, strictEqual } from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { signerAppareil } from "../src/account/appareil";
 import type { Net } from "../src/account/api";
 import { lienPasskey, scellerEtiquette } from "../src/account/device";
 import { priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller } from "../src/account/vaults";
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Wasm } from "../src/engine/load";
-import { b64u, unb64u } from "../src/engine/pure";
-import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
+import { b64u, concat, unb64u, utf8 } from "../src/engine/pure";
 import { solveAltcha } from "./altcha";
 import { Authentificateur, type Passkey } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
-/** Clé d'appareil du site (D42-119, account/appareil.ts) : champ `appareil`, signature du défi. */
-export async function appareil(idb: IDBFactory, defi: Uint8Array) {
-  const a = await signerAppareil(idb, defi);
-  return { cle: b64u(a.cle), sig: b64u(a.sig) };
+const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const;
+/** Clé d'un téléphone (D42-119), comme l'app la garde. */
+export const cleTelephone = () => crypto.subtle.generateKey(ECDSA, false, ["sign"]);
+/** Champ `appareil` des ouvertures de l'app : clé publique, signature du défi. */
+export async function appareil(k: CryptoKeyPair, defi: Uint8Array) {
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, concat(utf8("shhdrop/v3/compte/appareil\0"), defi));
+  return { cle: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey))), sig: b64u(new Uint8Array(sig)) };
 }
 export const alea = (n: number) => new Uint8Array(randomBytes(n)) as Bytes;
 export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
@@ -74,8 +75,8 @@ export type Compte = {
   sorties: Bytes[];
   kekPrf: Bytes[];
   session: string;
-  /** Base de l'appareil qui a créé le compte (clé d'appareil, D42-119). */
-  idbApp: IDBFactory;
+  /** Clé du téléphone qui a créé le compte (D42-119). */
+  telephone: CryptoKeyPair;
 };
 
 /**
@@ -108,7 +109,7 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
   const kPrive = await cleAes(W.clePrive(kCompte));
   const kEtiq = await cleAes(W.cleAppareil(kCompte));
   const profil = profilEnJson({ pseudo, photo: o.photo, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null });
-  const idbApp = fakeIndexedDB();
+  const telephone = await cleTelephone();
   const f = await json(n, "POST", "/api/account/signup/finish", {
     etape,
     credential,
@@ -121,9 +122,9 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
     blob_prive: b64u(await sceller("prive", kPrive, h, 1, priveEnJson(priveVide()))),
     persistante: false,
     cred_etiquette: b64u(await scellerEtiquette(kEtiq, h, lienPasskey(passkey.id), o.passkey)),
-    appareil: await appareil(idbApp, unb64u(etape)),
+    appareil: await appareil(telephone, unb64u(etape)),
   });
   strictEqual(f.status, 201);
   strictEqual(f.corps.h, b64u(h));
-  return { pseudo, pCanon, h, kCompte, r, aR: aR as Bytes, kekR: kekR as Bytes, auth, pk: passkey, sorties: [sortie!], kekPrf: [kekPrf], session: f.corps.session, idbApp };
+  return { pseudo, pCanon, h, kCompte, r, aR: aR as Bytes, kekR: kekR as Bytes, auth, pk: passkey, sorties: [sortie!], kekPrf: [kekPrf], session: f.corps.session, telephone };
 }

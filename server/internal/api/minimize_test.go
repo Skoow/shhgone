@@ -37,11 +37,16 @@ var gardeHeaders = []string{"Sec-Fetch-Site", "Content-Type"}
 // gardée, journalisée ni recopiée ; le site ne l'envoie pas (§36 S2 à amender en conséquence).
 var appHeaders = []string{"X-Shh-App-Version"}
 
+// sorteHeaders : posés par les navigateurs seulement ; lus dans handlers_appareil.go (duSite) pour leur seule
+// présence, qui décide de la sorte de session (app ou site), jamais gardés, journalisés ni recopiés.
+var sorteHeaders = []string{"Origin", "Sec-Fetch-Site"}
+
 // headerAllowed : en-tête name lisible dans le fichier path (readHeaders partout, les autres dans
 // leur seul fichier).
 func headerAllowed(path, name string) bool {
 	return slices.Contains(readHeaders, name) ||
 		slices.Contains(compteHeaders, name) && filepath.Base(path) == "handlers_compte.go" ||
+		slices.Contains(sorteHeaders, name) && filepath.Base(path) == "handlers_appareil.go" ||
 		slices.Contains(appHeaders, name) && strings.HasSuffix(filepath.ToSlash(path), "internal/api/apps.go") ||
 		slices.Contains(gardeHeaders, name) && filepath.Base(path) == "api.go" && strings.HasSuffix(filepath.ToSlash(path), "internal/api/api.go")
 }

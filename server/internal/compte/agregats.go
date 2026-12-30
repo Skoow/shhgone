@@ -12,13 +12,21 @@ import "sync/atomic"
 type compteurs struct {
 	inscriptions, connexions, echecs, recuperations, suppressions atomic.Int64
 	attJustes, attAbsentes, attRefusees, attVersions, telPannes   atomic.Int64
-	// effaces : comptes effacés pour inactivité à la dernière passe quotidienne.
-	effaces atomic.Int64
+	// effaces : comptes effacés pour inactivité à la dernière passe quotidienne ; tousEffaces : depuis le
+	// démarrage, quelle qu'en soit la cause.
+	effaces, tousEffaces atomic.Int64
 }
 
-// Inscriptions : inscriptions menées au bout depuis le démarrage (historique quotidien du
-// tableau de bord, D42-57) ; un entier, rien d'autre.
-func (s *Service) Inscriptions() int64 { return s.cpt.inscriptions.Load() }
+// TotauxMois : comptes créés et effacés depuis le démarrage, comptes présents et comptes dont le dernier
+// usage est du mois en cours (historique du tableau de bord, D42-57) ; -1, -1 : base illisible.
+func (s *Service) TotauxMois() (crees, effaces, comptes, actifs int64) {
+	crees, effaces = s.cpt.inscriptions.Load(), s.cpt.tousEffaces.Load()
+	if s.db.QueryRow(`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes WHERE vu_mois=?)`,
+		moisDe(s.now())).Scan(&comptes, &actifs) != nil {
+		return crees, effaces, -1, -1
+	}
+	return crees, effaces, comptes, actifs
+}
 
 // AgregatsComptes : GET /api/accounts du tableau de bord.
 type AgregatsComptes struct {

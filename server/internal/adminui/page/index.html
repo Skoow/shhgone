@@ -76,8 +76,15 @@
       <header class="tete-vue">
         <h2 id="t-activite-v">Activité</h2>
         <div class="segments" role="radiogroup" aria-label="Période des courbes" id="periodes-2"></div>
-        <p class="note">Totaux par jour UTC, rangés une fois par minute dans stats.db (400 jours gardés) : des nombres seulement, rien qui désigne une personne ni une conversation. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
+        <p class="note">Totaux par jour UTC (400 jours gardés) et par mois (sans limite), rangés une fois par minute dans stats.db : des nombres seulement, rien qui désigne une personne ni une conversation. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
       </header>
+      <section class="carte" aria-labelledby="t-evolution" id="carte-evolution">
+        <div class="entete">
+          <h3 class="titre" id="t-evolution">Évolution par mois</h3>
+          <div class="segments" role="radiogroup" aria-label="Mesure" id="mesures"></div>
+        </div>
+        <div id="evolution"></div>
+      </section>
       <div class="courbes" id="courbes"></div>
 
       <section class="carte" aria-labelledby="t-resume" id="carte-resume">

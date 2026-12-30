@@ -13,21 +13,30 @@ import (
 // d'attente de récupération ni de retrait de TOTP ; plus de bannissement : un compte banni
 // n'a plus de session (D42-167).
 type Etat struct {
-	H       [16]byte
-	CreeLe  string
-	Demande *DemandeVue // nouvel appareil en attente (D42-119), nil : aucune
+	H      [16]byte
+	CreeLe string
+	// Telephone, Site : mois d'ouverture (« 2026-11 ») de la session de l'app et de celle du site ; vide : fermée.
+	Telephone, Site string
+	// PasskeyTelephone : la passkey du téléphone se retire en le déconnectant (FermerTelephone).
+	PasskeyTelephone bool
+	// Attente : la demande en cours (nil : aucune) ; Attend : un geste grave de cette session attendrait.
+	Attente *Attente
+	Attend  bool
+	// CleAChanger : un geste demandé avec la clé de récupération a été refusé.
+	CleAChanger bool
 }
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
 type ligneEtat struct {
-	cree, vuMois, pause int64
-	jours               [PseudoChangementsAn]int64
+	cree, vuMois int64
+	jours        [PseudoChangementsAn]int64
+	cle          int
 }
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.db.QueryRow(`SELECT cree_jour, vu_mois, refus_fin, pseudo_jour, pseudo_jour2, pseudo_jour3 FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
-		&l.cree, &l.vuMois, &l.pause, &l.jours[0], &l.jours[1], &l.jours[2])
+	err := s.db.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, pseudo_jour2, pseudo_jour3, cle FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
+		&l.cree, &l.vuMois, &l.jours[0], &l.jours[1], &l.jours[2], &l.cle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}
@@ -40,11 +49,21 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if err != nil {
 		return Etat{}, err
 	}
-	d, err := s.demandeDe(c.H)
-	if err != nil {
+	et := Etat{H: c.H, CreeLe: dateJour(l.cree), CleAChanger: l.cle == cleAChanger}
+	now := s.now()
+	if et.Attente, err = attenteDe(s.db, c.H, now); err != nil {
 		return Etat{}, err
 	}
-	return Etat{H: c.H, CreeLe: dateJour(l.cree), Demande: d}, nil
+	if et.Attend, err = s.attend(s.db, c, now); err != nil {
+		return Etat{}, err
+	}
+	ici := s.credDe(c)
+	err = s.db.QueryRow(`SELECT coalesce(max(mois) FILTER (WHERE site=0), ''), coalesce(max(mois) FILTER (WHERE site=1), ''),
+		coalesce(max(cred IS NOT ?1 AND cred IN (SELECT cred_id FROM passkeys WHERE h=?2)) FILTER (WHERE site=0), 0)
+			AND (SELECT count(*) FROM passkeys WHERE h=?2) > 1
+		FROM (SELECT site, cred, strftime('%Y-%m', cree_mois, 'unixepoch') AS mois FROM sessions WHERE h=?2 AND expire_jour>?3)`,
+		ici, c.H[:], now.Unix()).Scan(&et.Telephone, &et.Site, &et.PasskeyTelephone)
+	return et, err
 }
 
 // PasskeyExport : une passkey dans l'export (conception §3.6) : mois d'ajout, liée ou
@@ -55,30 +74,30 @@ type PasskeyExport struct {
 	BE, PRF  bool
 	ClePub   []byte
 	Compteur int64
+	Seule    bool // Passkey.Seule
 }
 
-// AppareilExport : un appareil connu ou refusé (D42-119) : mois d'ajout, clé publique, mois
-// de la dernière attestation (vide : aucune).
-type AppareilExport struct {
+// TelephoneExport : le téléphone du compte : mois d'ajout, déconnecté depuis le site, mois de la dernière
+// attestation (vide : aucune).
+type TelephoneExport struct {
 	Ajoute  string
-	Refuse  bool
-	ClePub  []byte
+	Coupe   bool
 	Atteste string
 }
 
-// Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys,
+// Export : données du serveur sur ce compte (§12.4) : jours, mois, téléphone, passkeys,
 // entrée de l'annuaire.
 // Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
 // déchiffré (profil, listes).
 type Export struct {
 	CreeLe, VuMois string
 	PseudoChanges  []string // jours des 3 derniers changements comptés, le plus récent d'abord
-	SessionMois    string   // mois d'ouverture de la session, la seule du compte
+	SessionMois    string   // mois d'ouverture de cette session
 	Passkeys       []PasskeyExport
-	Appareils      []AppareilExport
-	Demande        *DemandeVue     // nouvel appareil en attente, nil : aucune
-	PauseAppareil  string          // aucune demande avant ce jour, après un refus ; vide : aucune
-	Annuaire       *AnnuaireExport // nil : aucune entrée
+	Telephone      *TelephoneExport // nil : aucun
+	Annuaire       *AnnuaireExport  // nil : aucune entrée
+	Cle            int              // comptes.cle
+	Attente        *Attente
 }
 
 // AnnuaireExport : entrée de l'annuaire du compte (messagerie, ddlAnnuaire). Niveau lu de ce que
@@ -97,10 +116,6 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
-	d, err := s.demandeDe(c.H)
-	if err != nil {
-		return Export{}, err
-	}
 	var ouverte int64
 	if err := s.db.QueryRow(`SELECT cree_mois FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&ouverte); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -108,19 +123,15 @@ func (s *Service) Export(c Courante) (Export, error) {
 		}
 		return Export{}, err
 	}
-	x := Export{CreeLe: dateJour(l.cree), VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
-		SessionMois: time.Unix(ouverte, 0).UTC().Format("2006-01"), PseudoChanges: []string{}, Passkeys: []PasskeyExport{},
-		Appareils: []AppareilExport{}, Demande: d}
+	x := Export{CreeLe: dateJour(l.cree), Cle: l.cle, VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
+		SessionMois: time.Unix(ouverte, 0).UTC().Format("2006-01"), PseudoChanges: []string{}, Passkeys: []PasskeyExport{}}
 	for _, j := range l.jours {
 		if j != 0 {
 			x.PseudoChanges = append(x.PseudoChanges, dateJour(j))
 		}
 	}
-	if s.now().Unix() < l.pause {
-		x.PauseAppareil = dateJour(l.pause)
-	}
 	rows, err := s.db.Query(`SELECT ajoutee_mois, be, EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id),
-		cle_pub, sign_count FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])
+		cle_pub, sign_count, seule FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])
 	if err != nil {
 		return Export{}, err
 	}
@@ -128,7 +139,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	for rows.Next() {
 		var p PasskeyExport
 		var m int64
-		if err := rows.Scan(&m, &p.BE, &p.PRF, &p.ClePub, &p.Compteur); err != nil {
+		if err := rows.Scan(&m, &p.BE, &p.PRF, &p.ClePub, &p.Compteur, &p.Seule); err != nil {
 			return Export{}, err
 		}
 		p.Ajoutee = time.Unix(m, 0).UTC().Format("2006-01")
@@ -137,7 +148,10 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err := rows.Err(); err != nil {
 		return Export{}, err
 	}
-	if x.Appareils, err = s.appareilsExport(c.H); err != nil {
+	if x.Attente, err = attenteDe(s.db, c.H, s.now()); err != nil {
+		return Export{}, err
+	}
+	if x.Telephone, err = s.telephoneExport(c.H); err != nil {
 		return Export{}, err
 	}
 	var a AnnuaireExport

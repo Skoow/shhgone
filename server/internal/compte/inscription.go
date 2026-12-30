@@ -89,7 +89,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if s.wa == nil {
 		return [32]byte{}, [16]byte{}, errSansCeremonies
 	}
-	a, err := app.vu(jeton)
+	cleE, err := app.verifier(jeton)
 	if err != nil || (f.Env != nil && len(f.Env) != EnveloppeLen) || (f.CredEtiquette != nil && len(f.CredEtiquette) != 64) {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}
@@ -130,7 +130,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if !s.lim.AllowPseudoVerifier(k[:]) {
 		return [32]byte{}, [16]byte{}, ErrLimit{heureSuivante(now)}
 	}
-	atteste, marque, err := s.attester(f.Attestation, jeton, a.cle, now)
+	atteste, marque, err := s.attester(f.Attestation, jeton, app.Cle, now)
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err
 	}
@@ -155,18 +155,17 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	}
 	var tok [32]byte
 	err = s.tx(func(tx *sql.Tx) error {
-		if err := s.telephoneLibreTx(tx, a.e); err != nil {
+		if err := s.telephoneLibreTx(tx, cleE); err != nil {
 			return err
 		}
-		o.appareil = a.e[:]
 		var err error
 		if tok, err = s.creerCompteTx(tx, h, nc, pk, o, now); err != nil {
 			return err
 		}
-		if err := ajouterConnuTx(tx, h, a, now); err != nil || !atteste {
+		if err := entrerTx(tx, h, cleE, now); err != nil || !atteste {
 			return err
 		}
-		return noterAttestationTx(tx, h, a.e, now)
+		return noterAttestationTx(tx, h, cleE, now)
 	})
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err
@@ -232,13 +231,13 @@ func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, *BanVue, 
 // PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. La passkey
 // d'un compte banni, bloqué ou effacé, reçoit ErrBanni après la vérification de sa signature
 // (D42-61 ; aucune session, rien n'est compté comme échec). La session est liée à cette passkey (passkeys/enveloppe).
-func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession, app Appareil) (Ouverture, error) {
+func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession, app *Appareil) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies
 	}
-	a, err := app.vu(jeton)
+	en, err := entreeDe(app, jeton, o)
 	if err != nil {
-		return Ouverture{}, ErrRequete
+		return Ouverture{}, err
 	}
 	now := s.now()
 	rendre, ok := s.lim.ReserverEchecConnexion(ip)
@@ -269,24 +268,9 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 	if err := s.noterCompteur(credID, n); err != nil {
 		return Ouverture{}, err
 	}
-	ov := Ouverture{H: h, CredID: credID}
-	if ov.Enveloppes, err = s.enveloppesDe(credID); err != nil {
-		return Ouverture{}, err
-	}
-	var vuMois int64
-	if err := s.db.QueryRow(`SELECT blob_profil, gen_profil, blob_prive, gen_prive, vu_mois FROM comptes WHERE h=?`, h[:]).Scan(
-		&ov.BlobProfil, &ov.GenProfil, &ov.BlobPrive, &ov.GenPrive, &vuMois); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Ouverture{}, ErrIdentifiants // supprimé entre-temps
-		}
-		return Ouverture{}, err
-	}
-	if ov.Jeton, err = s.ouvrirSession(h, vuMois, a, entree{cred: credID, o: o}, now); err != nil {
-		return Ouverture{}, s.offrirMarque(err, ip, now)
-	}
-	s.lierPasskey(ov.Jeton, credID)
-	s.cpt.connexions.Add(1)
-	return ov, nil
+	en.cred = credID
+	ov, err := s.ouvrir(h, en, now)
+	return ov, s.offrirMarque(err, ip, now)
 }
 
 // enveloppesDe : les enveloppes PRF de la passkey cred_id (ordre n ; vide : aucune).

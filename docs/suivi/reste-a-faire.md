@@ -25,23 +25,18 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
 **Garde-fous** (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`) : codés dans le moteur ; reste la partie des apps (§6 de la
 conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-controle-ecoute.md`.
 
-**On attend le propriétaire** (30 décembre) :
-- retour d'un téléphone absent (`RETOUR_MAX`, 24 h aujourd'hui, 7 jours possibles avec le point reposé à l'ouverture) ;
-- lire ses messages sans réseau après une relance de l'app (aujourd'hui non : l'heure et l'ouverture viennent du serveur) ;
-- retirer la page « Ce service est arrêté » (410) et la règle des anciens pseudos (tiret, 2 caractères) ;
-- `docs/regles-projet.md`, « Appels » : le job `appels` n'existe plus ; l'essai du moteur contre le vrai relais (job `engine`) le remplace.
+**Moteur, à brancher sur les deux sessions** (D42-225, serveur et site faits ; contrat : conception du compte par passkey §3.7, §3.8) : code d'un nouveau téléphone,
+demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, réponse après la passkey, effacement complet (identités ajoutées d'abord), 24 h comptées même hors ligne ;
+à la première ouverture du nouveau téléphone, changer les secrets de lecture des boîtes : une app modifiée sur l'ancien les garde.
 
 **À améliorer, trouvé le 30 décembre**
 - Avant la sortie : recherche des dessins, marques et brevets déposés (interface, vocal, vue unique) par un conseil en propriété industrielle (D42-223).
 - Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
-- Moyen : fin d'appel quand le réseau de l'autre meurt (5 à 15 s) et app de l'autre morte (105 s au plus) : à mesurer sur de vrais téléphones.
-- Faible : ancien nom de compte encore dans le journal SQLite après le passage en « introuvable », jusqu'au prochain vidage : le vider aussitôt.
-- Faible : émission des jetons refusée (503) dès une soixantaine de comptes à la même seconde : l'app réessaie d'elle-même.
-- Faible : modification ou réaction abandonnée après une heure sans le dire.
-- Faible : tableau de bord : « Sessions ouvertes » répète « Comptes » ; la courbe montre un volume, les comptes actifs diraient plus ; liste des
-  modules Go peu utile ; un seul bouton de gel pour comptes et fichiers.
-- Faible : `secret.sh` ne prévoit pas la clé Play ; paliers payants, notes et titre à retirer du format de fichier ; listes `salons`, `recus`,
-  `rejoints`, `envois` du coffre (`web/src/account/vaults.ts`) ; `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon`.
+- Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à
+  chaque réveil, même par un message. À mesurer sur de vrais téléphones.
+- Moyen : `stats.db` n'est pas sauvegardée : machine perdue, totaux par mois perdus.
+- Faible : le champ `pass` du coffre et `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon` restent de l'ancien service.
+- Faible : `docs/regles-projet.md` (passkeys du compte) décrit encore la base `shhdrop-appareil` du site, retirée avec D42-225.
 - Pas relus en détail : `groupe.rs`, `message.rs`, `stockage.rs`, `texte.rs`, `trajet.rs`, `description.rs` d'`engine/salon`, avec les groupes.
 
 **Moteur, manque avant l'app** : inscription, passkey, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne

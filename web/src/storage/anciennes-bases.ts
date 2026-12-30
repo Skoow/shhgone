@@ -1,7 +1,7 @@
 // Bases et entrées d'onglet de l'ancien service (partages, salons, pass, historiques), effacées à
-// chaque démarrage, clé comprise. Les bases du compte (account/persist.ts) et de
-// l'appareil (account/appareil.ts) ne sont jamais touchées. deleteDatabase ne crée rien ; une base tenue par un
-// autre onglet part dès qu'il la relâche ; aucune erreur ne remonte.
+// chaque démarrage, clé comprise, avec l'ancienne clé d'appareil du site (seule l'app en a une). La base du
+// compte (account/persist.ts) n'est jamais touchée. deleteDatabase ne crée rien ; une base tenue par
+// un autre onglet part dès qu'il la relâche ; aucune erreur ne remonte.
 export const BASES_RETIREES: readonly string[] = [
   "shhdrop-history",
   "shhdrop-telechargements",
@@ -11,6 +11,7 @@ export const BASES_RETIREES: readonly string[] = [
   "shhdrop-returns",
   "shhdrop-salon",
   "shhdrop-salon-historique",
+  "shhdrop-appareil",
 ];
 const ENTREES_RETIREES: readonly string[] = ["shh.og", "shh.ol", "shhdrop-salon-lien"];
 const PREFIXE_RETIRE = "shhdrop-partages-onglet:";

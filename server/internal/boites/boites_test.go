@@ -1460,6 +1460,10 @@ func TestDeposerEnRetirant(t *testing.T) {
 	if got := b.s.Octets() - pris; got != TailleTrame {
 		t.Fatalf("place : %d", got)
 	}
+	// Un dépôt compte une fois, quels que soient ses trames et ses renvois ; un refus ne compte pas.
+	if _, err := b.s.Deposer(alea32(), [16]byte{9}, trames(1)); err == nil || b.s.Depots() != 4 {
+		t.Fatalf("dépôts : %d (%v)", b.s.Depots(), err)
+	}
 	lues, err := b.s.Lire(id, 0, 100)
 	if err != nil || len(lues) != 7 {
 		t.Fatal(len(lues), err)

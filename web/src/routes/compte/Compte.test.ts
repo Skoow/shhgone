@@ -38,7 +38,7 @@ vi.mock("../../ui/avatar", async (orig) => ({ ...(await orig<object>()), ...AV }
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
 const { REGLAGES_DEFAUT } = await import("../../account/vaults");
-const ETAT = { creeLe: "2026-11-14", demande: null };
+const ETAT = { creeLe: "2026-11-14", telephone: null, demande: null, attend: false, cleAChanger: false };
 
 beforeEach(() => {
   setLang("fr");
@@ -76,10 +76,10 @@ describe("page Compte : une seule page, sans doublon", () => {
     const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
     // Ordre alphabétique (décision du propriétaire du 9 décembre).
     expect(menu).toEqual(["Clé de récupération", "Passkeys", "Tes données"]);
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Passkeys"]);
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Ton téléphone", "Passkeys"]);
     expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Passkeys");
     await section("sec-recovery");
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Clé de récupération"]);
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Ton téléphone", "Clé de récupération"]);
     expect(document.activeElement!.id).toBe("sec-recovery");
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
     // Sur ordinateur, « Se déconnecter » est dans le menu du pseudo, pas sur la page (sur téléphone :

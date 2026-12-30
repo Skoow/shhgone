@@ -196,6 +196,9 @@ installer)
 	# perd ici (avant la vérification des liens de rejouer_supprimes).
 	sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 		die "effacement des demandes de contact de la copie impossible"
+	# Geste demandé avant la sauvegarde, peut-être refusé depuis : il s'exécuterait au démarrage.
+	sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM attentes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+		die "effacement des gestes demandés de la copie impossible"
 	liste_supprimes "$id" "$dir" "$sans" "$@"
 	rejouer_supprimes "$w/copie.db" "$w/supprimes"
 	# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
@@ -203,9 +206,6 @@ installer)
 	sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 		die "effacement des sessions de la copie impossible"
 	[ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sessions;")" = 0 ] || die "sessions encore présentes"
-	# Demande d'un nouvel appareil : refusée après la sauvegarde, elle le laisserait entrer.
-	sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes_appareil; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
-		die "effacement des demandes d'appareil de la copie impossible"
 	rm -f -- "$w/copie.db-wal" "$w/copie.db-shm" "$w/copie.db-journal"
 	chown --reference="$dir" "$w/copie.db"
 	chmod 0600 "$w/copie.db"

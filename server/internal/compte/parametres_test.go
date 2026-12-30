@@ -2,6 +2,7 @@ package compte
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -23,7 +24,7 @@ func TestEtatCompte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Etat{H: h, CreeLe: "2026-11-14"}
+	want := Etat{H: h, CreeLe: "2026-11-14", Telephone: "2026-11"}
 	if et != want {
 		t.Fatalf("%+v", et)
 	}
@@ -41,11 +42,11 @@ func TestEtatCompte(t *testing.T) {
 }
 
 // L'état ne porte plus rien du compte par e-mail.
-func TestEtatSansTOTPNiAttente(t *testing.T) {
+func TestEtatSansTOTP(t *testing.T) {
 	for _, ty := range []reflect.Type{reflect.TypeFor[Etat](), reflect.TypeFor[Export]()} {
 		for i := range ty.NumField() {
 			n := strings.ToLower(ty.Field(i).Name)
-			for _, mot := range []string{"totp", "recup", "retrait", "email", "adresse", "attente", "mdp"} {
+			for _, mot := range []string{"totp", "recup", "retrait", "email", "adresse", "mdp"} {
 				if strings.Contains(n, mot) {
 					t.Errorf("%s.%s", ty.Name(), ty.Field(i).Name)
 				}
@@ -54,13 +55,16 @@ func TestEtatSansTOTPNiAttente(t *testing.T) {
 	}
 }
 
-// Export : données du serveur seulement (jours, mois, appareils, passkeys au mois avec BE et PRF,
+// Export : données du serveur seulement (jours, mois, téléphone, passkeys au mois avec BE et PRF,
 // clé publique pour la portabilité), sans empreinte, h, coffre ni enveloppe.
 func TestExport(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")
 	b.db.Exec(`UPDATE passkeys SET sign_count=7`)
-	b.db.Exec(`UPDATE comptes SET pseudo_jour=cree_jour, refus_fin=cree_jour+?`, 5*jourS)
+	b.db.Exec(`UPDATE comptes SET pseudo_jour=cree_jour`)
+	if err := b.s.tx(func(tx *sql.Tx) error { return entrerTx(tx, h, nouvelAppareil().e(), b.clk.Now()) }); err != nil {
+		t.Fatal(err)
+	}
 	x, err := b.s.Export(b.session(t, j))
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +73,7 @@ func TestExport(t *testing.T) {
 		x.SessionMois != "2026-11" || len(x.Passkeys) != 1 ||
 		x.Passkeys[0].Ajoutee != "2026-11" || !x.Passkeys[0].BE || !x.Passkeys[0].PRF ||
 		x.Passkeys[0].Compteur != 7 ||
-		!slices.Equal(x.PseudoChanges, []string{"2026-11-14"}) || x.PauseAppareil != "2026-11-19" {
+		!slices.Equal(x.PseudoChanges, []string{"2026-11-14"}) || x.Telephone == nil || *x.Telephone != (TelephoneExport{Ajoute: "2026-11"}) {
 		t.Fatalf("%+v", x)
 	}
 	var pub, env, vr, envr, cred, pe, bp, bv []byte

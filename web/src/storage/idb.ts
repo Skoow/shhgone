@@ -1,6 +1,6 @@
 // Stockage chiffré de l'appareil : accès à une base IndexedDB qui garde des enregistrements déjà
 // chiffrés et leur clé WebCrypto non extractible. Utilisé par la session du compte
-// (account/persist.ts) et la clé d'appareil (account/appareil.ts), chacune dans sa propre base.
+// (account/persist.ts).
 // Aucune requête réseau ici.
 
 /** Enregistrement chiffré tel qu'il est stocké ; `v` : version, posée par `putSi` seulement. */
@@ -48,12 +48,8 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
-type PaireGardee = { prive: CryptoKey; pub: Uint8Array };
-/** Clé d'appareil (account/appareil.ts) : la paire gardée si elle est entière, sinon `fraiche`, en une transaction. */
-type AvecPaire = { paire(fraiche: PaireGardee): Promise<PaireGardee> };
-
 /** Base `name` (chaque usage a la sienne, même mécanisme). */
-export function idbBackend(idb: IDBFactory, name: string): Backend & AvecPaire {
+export function idbBackend(idb: IDBFactory, name: string): Backend {
   let opened: Promise<IDBDatabase> | undefined;
   /**
    * Un autre onglet supprime ou fait monter la base : on lâche la connexion (sinon sa
@@ -123,23 +119,6 @@ export function idbBackend(idb: IDBFactory, name: string): Backend & AvecPaire {
       };
       await end;
       return k;
-    },
-    async paire(fraiche) {
-      const tx = (await db()).transaction(META, "readwrite");
-      const end = done(tx);
-      const s = tx.objectStore(META);
-      let p = fraiche;
-      const prive = s.get("key");
-      const pub = s.get("flag:pub");
-      pub.onsuccess = () => {
-        if (prive.result instanceof CryptoKey && pub.result instanceof Uint8Array) p = { prive: prive.result, pub: pub.result };
-        else {
-          s.put(fraiche.prive, "key");
-          s.put(fraiche.pub, "flag:pub");
-        }
-      };
-      await end;
-      return p;
     },
     async all() {
       const tx = (await db()).transaction(ENTRIES, "readonly");

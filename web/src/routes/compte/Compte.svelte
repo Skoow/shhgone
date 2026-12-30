@@ -12,7 +12,7 @@
   // seul ce crayon ouvre l'édition (champ, règles, « Enregistrer », « Annuler »).
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
+  import { account, changerPseudo, ecrireProfil, etatCompte, preparerReauth, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur, type Geste } from "../../account/session.svelte";
   import { leaveGuard, navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { parOrdreAlpha } from "../../i18n/ordre";
@@ -26,12 +26,12 @@
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
-  import DemandeAppareil from "./DemandeAppareil.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
   import Recuperation from "./sections/Recuperation.svelte";
   import Supprimer from "./Supprimer.svelte";
+  import Telephone from "./Telephone.svelte";
 
   let etat = $state.raw<EtatServeur | null>(null);
   let vue = $state<"page" | "supprimer">("page");
@@ -61,8 +61,18 @@
     elCrayon?.focus();
   }
 
-  // « Membre depuis » seulement : absent si la lecture échoue.
-  $effect(() => untrack(() => void etatCompte().then((e) => (etat = e), () => undefined)));
+  // « Membre depuis » et le téléphone : absents si la lecture échoue.
+  const lireEtat = () => etatCompte().then((e) => void (etat = e), () => undefined);
+  $effect(() => untrack(() => void lireEtat()));
+
+  // Réauthentification chargée d'avance pour toute la page, et rechargée avant son échéance (5 min au
+  // serveur) : aucune requête entre un geste et la passkey (Safari).
+  $effect(() => {
+    const preparer = () => void preparerReauth().catch(() => undefined);
+    untrack(preparer);
+    const m = setInterval(preparer, 240_000);
+    return () => clearInterval(m);
+  });
 
   const actuel = () => account.profil?.pseudo ?? "";
 
@@ -153,6 +163,19 @@
     const d = new Date(`${iso}T00:00:00Z`);
     return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
+  // Geste demandé au téléphone depuis une section : le bloc « Ton téléphone » dit la suite.
+  async function voirDemande() {
+    await lireEtat();
+    vue = "page";
+    await tick();
+    const h = document.getElementById("tel-titre");
+    h?.focus({ preventScroll: true });
+    h?.scrollIntoView?.({ block: "center" });
+  }
+  function faire(g: Geste) {
+    if (g === "supprimer") versSupprimer();
+    else void aller(g === "cle" ? "sec-recovery" : "sec-passkeys");
+  }
   let sortir = $state(false);
   async function deconnecter() {
     await seDeconnecter();
@@ -166,12 +189,11 @@
 </script>
 
 {#if vue === "supprimer"}
-  <Supprimer onretour={() => void (vue = "page")} />
+  <Supprimer attend={etat?.attend ?? false} ondemande={voirDemande} onretour={() => void (vue = "page")} />
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
     <CoffreRecule />
-    <DemandeAppareil onaller={(id) => void aller(id)} />
 
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
          son crayon, « Membre depuis » dessous. -->
@@ -199,6 +221,8 @@
       {#if ok}<p class="ok" role="status">{ok}</p>{/if}
     </div>
 
+    {#if etat}<div hidden={tel.current && dansSection && !account.demande}><Telephone {etat} relire={lireEtat} aller={faire} /></div>{/if}
+
     <div class="corps">
       <!-- Menu : une section à la fois (boutons : le « # » de l'adresse est réservé aux clés). -->
       <nav class="sommaire" aria-label={t("info.toc")} hidden={tel.current && dansSection}>
@@ -217,9 +241,9 @@
       {#if !tel.current || dansSection}
         <div class="secs">
           {#if onglet === "sec-passkeys"}
-            <Passkeys />
+            <Passkeys ondemande={voirDemande} />
           {:else if onglet === "sec-recovery"}
-            <Recuperation />
+            <Recuperation ondemande={voirDemande} aChanger={etat?.cleAChanger ?? false} />
           {:else}
             <Donnees onsupprimer={versSupprimer} />
           {/if}

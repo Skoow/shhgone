@@ -4,8 +4,7 @@
   // lance aussitôt le geste de passkey (session « récente », conception du compte par passkey §3.6 :
   // exigée par le serveur, sans écran de plus). Fin : chaque passkey est signalée inconnue au
   // gestionnaire là où c'est possible, et l'écran dit de la supprimer aussi du gestionnaire.
-  import { untrack } from "svelte";
-  import { account, confirmerParPasskey, preparerReauth, supprimerTout } from "../../account/session.svelte";
+  import { account, confirmerParPasskey, demander, preparerReauth, sessionRecente, supprimerTout } from "../../account/session.svelte";
   import { navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -13,26 +12,27 @@
   import DestroyedArt from "../../ui/DestroyedArt.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import Cadre from "./Cadre.svelte";
+  import Confirmer from "./Confirmer.svelte";
   import { annulee, erreur } from "./erreurs";
 
-  let { onretour }: { onretour: () => void } = $props();
+  /** `attend` : le téléphone doit accepter, ou 24 h passer ; `ondemande` : la demande est partie. */
+  let { onretour, ondemande, attend }: { onretour: () => void; ondemande: () => void; attend: boolean } = $props();
+  let confirmer = $state(false);
   let global = $state("");
   let enCours = $state(false);
   const pseudo = account.profil?.pseudo ?? "";
 
-  $effect(() =>
-    untrack(() => {
-      preparerReauth().catch(() => undefined);
-      // Cérémonie rechargée avant son échéance (5 min au serveur) : le geste n'attend jamais de requête.
-      const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
-      return () => clearInterval(m);
-    }),
-  );
-
   async function supprimer() {
     global = "";
+    // Session ouverte par la clé, sans passkey ici : la demande part avec la clé seule.
+    if (attend && account.recupere && !sessionRecente()) return void (confirmer = true);
+    confirmer = false;
     try {
+      if (attend && account.recupere) {
+        if (!(await demander("supprimer"))) return ondemande();
+      }
       await confirmerParPasskey();
+      if (!(await demander("supprimer"))) return ondemande();
       enCours = true;
       announce(t("account.delete.progressAccount"));
       await supprimerTout();
@@ -78,8 +78,12 @@
       <p>{t("account.delete.stays.messages")}</p>
     </div>
 
+    {#if confirmer}
+      <p class="note">{t("account.confirm.key.body")}</p>
+      <Confirmer onfait={supprimer} onannuler={() => void (confirmer = false)} />
+    {:else}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
-      <p class="note fin">{t("account.delete.final")} {t("account.delete.gesture")}</p>
+      <p class="note fin">{t("account.delete.final")} {t(attend ? "account.request.note" : "account.delete.gesture")}</p>
       {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
       {#if enCours}<p class="note" aria-busy="true">{t("account.delete.progressAccount")}</p>{/if}
       <div class="actions">
@@ -87,6 +91,7 @@
         <Button variant="ghost" disabled={enCours} onpress={onretour}>{t("common.cancel")}</Button>
       </div>
     </form>
+    {/if}
   </Cadre>
 {/if}
 

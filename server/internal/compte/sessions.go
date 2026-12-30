@@ -12,9 +12,9 @@ import (
 
 // Sessions (conception §8.5) : jeton de 32 octets (crypto/rand) rendu une fois, envoyé dans
 // X-Shh-Session ; la base n'en garde que SHA-256 (t_v), le mois d'ajout et le jour d'échéance.
-// Aucune heure, aucune adresse IP, aucun nom d'appareil. Une seule par compte (décision du
-// propriétaire, 13 et 30 décembre 2026) : la connexion ferme la précédente, et l'index unique
-// sessions_h refuse qu'il y en ait deux.
+// Aucune heure, aucune adresse IP, aucun nom d'appareil. Deux au plus par compte, une de
+// l'app et une du site (décision du propriétaire, 30 décembre 2026) : la connexion ferme la précédente de sa
+// sorte, et l'index unique sessions_h refuse qu'il y en ait une troisième.
 //
 //   - simple : 2 h sans usage (suivi en mémoire), et au plus jusqu'à la fin du jour UTC suivant
 //     (expire_jour fixé à la création) ;
@@ -28,7 +28,7 @@ import (
 const (
 	inactiviteSimple = 2 * time.Hour
 	dureeRecente     = 5 * time.Minute
-	// Accord d'un nouvel appareil (D42-119) : un geste de passkey de moins de 2 min, pour lui seul.
+	// Coffre privé lu depuis le site : un geste de passkey de moins de 2 min.
 	dureeGeste     = 2 * time.Minute
 	joursSansUsage = 30
 	joursPlafond   = 90
@@ -38,10 +38,12 @@ const (
 // a signé la dernière assertion de cette session (inscription, connexion, reauth), seule à qui
 // une enveloppe PRF peut être ajoutée (passkeys/envelope) ; nil : session ouverte par la clé de
 // récupération, ou lien à relire en base (sessions.cred) ; geste : fin de validité du
-// dernier geste de passkey (reauth), consommé par l'accord d'un nouvel appareil.
+// dernier geste de passkey (reauth).
 type activite struct {
 	vu, recente, geste time.Time
-	cred               []byte
+	// passkey, cle : fin de validité de la dernière preuve de chaque sorte (deuxPreuves).
+	passkey, cle time.Time
+	cred         []byte
 }
 
 // activites : t_v → activité (allowedMaps de stats_test.go), son propre verrou (appelé sous
@@ -100,8 +102,9 @@ func (a *activites) oublier(tv [32]byte) {
 // Courante : la session de la requête.
 type Courante struct {
 	H       [16]byte
+	Site    bool // session du site, sinon de l'app
 	Recente bool
-	Geste   bool // geste de passkey (reauth) de moins de 2 min, pas encore consommé
+	Geste   bool // geste de passkey (reauth) de moins de 2 min
 	tv      [32]byte
 }
 
@@ -114,25 +117,26 @@ func echeance(persistante bool, creeMois int64, now time.Time) int64 {
 	return min(jourDe(now)+joursSansUsage*jourS, plafond(creeMois))
 }
 
-// creerSessionTx : nouvelle session de h (récente) ; la précédente est fermée.
+// creerSessionTx : nouvelle session de h (récente) ; la précédente de la même sorte est fermée.
 func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, now time.Time) ([32]byte, error) {
 	var jeton [32]byte
 	// Son activité reste en mémoire jusqu'à son ménage : si la transaction échoue, elle vit encore.
-	if _, err := fermerSessionTx(tx, h); err != nil {
+	if _, err := fermerSessionTx(tx, h, o.Site); err != nil {
 		return jeton, err
 	}
 	rand.Read(jeton[:])
 	tv := sha256.Sum256(jeton[:])
 	m := moisDe(now)
-	if _, err := tx.Exec(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, persistante, e) VALUES(?,?,?,?,?,?)`,
-		tv[:], h[:], m, echeance(o.Persistante, m, now), boolInt(o.Persistante), o.appareil); err != nil {
+	if _, err := tx.Exec(`INSERT INTO sessions(t_v, h, cree_mois, expire_jour, persistante, site) VALUES(?,?,?,?,?,?)`,
+		tv[:], h[:], m, echeance(o.Persistante, m, now), boolInt(o.Persistante), boolInt(o.Site)); err != nil {
 		return jeton, err
 	}
 	s.act.modifier(tv, now, func(a *activite) { a.vu, a.recente = now, now.Add(dureeRecente) })
 	return jeton, nil
 }
 
-// Session : la session du jeton, ou ErrSession (inconnue, échue : la ligne est alors effacée).
+// Session : la session du jeton, ou ErrSession (inconnue, échue : la ligne est alors effacée), ou ErrEffacer (téléphone
+// déconnecté, qui n'obtient rien d'autre).
 // Chaque usage compte : inactivité remise à zéro, échéance d'une session persistante reculée
 // (au plus une fois par jour), vu_mois du compte (au plus une fois par mois).
 func (s *Service) Session(jeton [32]byte) (Courante, error) {
@@ -141,10 +145,17 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 	var c Courante
 	var creeMois, expire, vuMois int64
 	var pers int
-	err := s.db.QueryRow(`SELECT s.h, s.cree_mois, s.expire_jour, s.persistante, c.vu_mois
+	err := s.db.QueryRow(`SELECT s.h, s.cree_mois, s.expire_jour, s.persistante, s.site, c.vu_mois
 		FROM sessions s JOIN comptes c ON c.h = s.h WHERE s.t_v=?`, tv[:]).Scan(
-		(*octets16)(&c.H), &creeMois, &expire, &pers, &vuMois)
+		(*octets16)(&c.H), &creeMois, &expire, &pers, &c.Site, &vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
+		var ordre bool
+		if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM a_effacer WHERE t_v=?)`, tv[:]).Scan(&ordre); err != nil {
+			return Courante{}, err
+		}
+		if ordre {
+			return Courante{}, ErrEffacer
+		}
 		return Courante{}, ErrSession
 	}
 	if err != nil {
@@ -180,7 +191,7 @@ func (s *Service) rendreRecente(c Courante, cred []byte) {
 	s.act.modifier(c.tv, now, func(a *activite) {
 		a.recente, a.geste = now.Add(dureeRecente), now.Add(dureeGeste)
 		if cred != nil {
-			a.cred = bytes.Clone(cred)
+			a.cred, a.passkey = bytes.Clone(cred), now.Add(dureePreuve)
 		}
 	})
 	if cred != nil {
@@ -188,10 +199,12 @@ func (s *Service) rendreRecente(c Courante, cred []byte) {
 	}
 }
 
-// oublierGeste : le geste de passkey a servi (accord d'un nouvel appareil) ; un autre accord en
-// demande un nouveau.
-func (s *Service) oublierGeste(c Courante) {
-	s.act.modifier(c.tv, s.now(), func(a *activite) { a.geste = time.Time{} })
+// prouverCle : la session courante vient de prouver la clé de récupération.
+func (s *Service) prouverCle(c Courante) {
+	now := s.now()
+	s.act.modifier(c.tv, now, func(a *activite) {
+		a.recente, a.cle = now.Add(dureeRecente), now.Add(dureePreuve)
+	})
 }
 
 // garderCred : passkey liée à la session, écrite aussi en base (sessions.cred) : le lien survit
@@ -208,7 +221,8 @@ func (s *Service) lierPasskey(tok [32]byte, cred []byte) {
 }
 
 func (s *Service) lierPasskeyMemoire(tok [32]byte, cred []byte) {
-	s.act.modifier(sha256.Sum256(tok[:]), s.now(), func(a *activite) { a.cred = bytes.Clone(cred) })
+	now := s.now()
+	s.act.modifier(sha256.Sum256(tok[:]), now, func(a *activite) { a.cred, a.passkey = bytes.Clone(cred), now.Add(dureePreuve) })
 }
 
 // credDe : la passkey liée à la session c (nil : aucune).

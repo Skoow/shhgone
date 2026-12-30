@@ -24,7 +24,7 @@ func setupHistorique(cfg config.Config, d adminDeps) *historique.Historique {
 		plafond -= d.boites.Place() - d.boites.OctetsFichiers()
 	}
 	h, err := historique.Ouvrir(historique.Config{Chemin: filepath.Join(cfg.DataDir, "stats.db"), Now: cfg.Now,
-		Lire: func() historique.Compteurs { return releveHistorique(cfg, d) }, Plafond: plafond})
+		Lire: func() (historique.Compteurs, historique.Mois) { return releveHistorique(cfg, d) }, Plafond: plafond})
 	if err != nil {
 		return nil
 	}
@@ -33,24 +33,27 @@ func setupHistorique(cfg config.Config, d adminDeps) *historique.Historique {
 
 // releveHistorique : compteurs du processus pour l'historique (historique.Config.Lire), une
 // fois par minute : totaux depuis le démarrage, pics depuis le relevé précédent, disque à l'instant. Que des entiers.
-func releveHistorique(cfg config.Config, d adminDeps) historique.Compteurs {
+func releveHistorique(cfg config.Config, d adminDeps) (historique.Compteurs, historique.Mois) {
 	u := d.probes.Usage()
 	e := u.ErreursServeur
 	c := historique.Compteurs{OctetsRecus: u.OctetsRecus, OctetsServis: u.OctetsServis, RefusDebit: u.RefusDebit,
 		Erreurs5xxCompte: e[usage.GroupeCompte], Erreurs5xxAutres: e[usage.GroupeAutres],
 		Paniques: api.PaniquesAPI() + janitor.Paniques(), EntretienRate: janitor.Echecs(), VidagesWalRates: d.vidagesRates()}
+	m := historique.Mois{OctetsRecus: u.OctetsRecus, IdentifiantsTurn: u.IdentifiantsTurn}
 	if d.probes.PicsFenetre != nil {
 		ul, dl := d.probes.PicsFenetre()
 		c.PicEnvois, c.PicLectures = int64(ul), int64(dl)
 	}
 	if d.cpt != nil {
-		c.Inscriptions = d.cpt.Inscriptions()
+		m.Inscriptions, m.Suppressions, m.Comptes, m.Actifs = d.cpt.TotauxMois()
+		c.Inscriptions = m.Inscriptions
 	}
 	if libre, err := diskFree(cfg.DataDir); err == nil && libre < 1<<62 {
 		c.DisqueLibre = int64(libre)
 	}
 	if d.boites != nil {
 		c.OctetsUtilises = d.boites.OctetsFichiers()
+		m.Depots = d.boites.Depots()
 	}
-	return c
+	return c, m
 }

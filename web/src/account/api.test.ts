@@ -12,7 +12,7 @@ const S = (n: number, v = 1) => b64u(B(n, v));
 const JETON = S(32, 9);
 const OPTS = { challenge: S(32), rpId: "shh.test" };
 const CEREMONIE = { etape: S(32, 4), options: OPTS };
-const COFFRES = { blob_profil: S(4141, 6), gen_profil: 1, blob_prive: S(4141, 7), gen_prive: 2 };
+const COFFRES = { blob_profil: S(4141, 6), gen_profil: 1 };
 const OUV = { session: S(32, 2), h: S(16, 3), cred_id: S(20, 5), enveloppes: [S(60, 4), S(60, 8)], ...COFFRES };
 const RECUP = { session: S(32, 2), h: S(16, 3), env_r: S(60, 4), ...COFFRES };
 const PREUVE_A: A.Preuve = { altcha: "cHJldXZl", hp: "", shown_at: "jeton" };
@@ -20,9 +20,6 @@ const PREUVE_A: A.Preuve = { altcha: "cHJldXZl", hp: "", shown_at: "jeton" };
 const CRED = { id: S(20, 5), rawId: S(20, 5), type: "public-key", response: { clientDataJSON: S(10) }, clientExtensionResults: { prf: { enabled: true, results: { first: S(32, 0xee) } }, hmacGetSecret: { output1: S(32, 0xee) } } };
 const CRED_NET = { ...CRED, clientExtensionResults: { prf: { enabled: true } } };
 const SORTIE = S(32, 0xee);
-/** Clé d'appareil et signature (D42-119). */
-const APP = { cle: B(65, 4), sig: B(64, 5) };
-const APP_NET = { cle: S(65, 4), sig: S(64, 5) };
 
 describe("réseau figé", () => {
   it("chaque requête a un délai (2 min pour un coffre, 30 s sinon) ; dépassé : « reseau »", async () => {
@@ -39,7 +36,7 @@ describe("réseau figé", () => {
   });
 });
 
-const ETAT = { h: S(16, 3), cree_le: "2026-11-14" };
+const ETAT = { h: S(16, 3), cree_le: "2026-11-14", telephone: null, site: { depuis: "2026-11" }, demande: null, attend: false, cle_a_changer: false };
 
 function net(reply: (s: Seen) => Response | Promise<Response>) {
   const seen: Seen[] = [];
@@ -56,10 +53,13 @@ const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { statu
 const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][] = [
   ["connexionDebut", (n) => A.connexionDebut(n), "POST signin/begin", {}, CEREMONIE],
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
-  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, appareil: APP }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, ...PREUVE_A, appareil: APP_NET }, OUV],
-  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, appareil: APP }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, ...PREUVE_A, appareil: APP_NET }, RECUP],
-  ["attendre", (n) => A.attendre(n, S(32, 6), "passkey"), "POST device/wait", { jeton: S(32, 6) }, OUV],
-  ["repondre", (n) => A.repondre(n, JETON, false), "POST device/answer", { accepter: false }, {}],
+  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, ...PREUVE_A }, OUV],
+  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, ...PREUVE_A }, RECUP],
+  ["codeTelephone", (n) => A.codeTelephone(n, JETON), "POST phone/code", {}, { code: "01234567", fin: 5 }],
+  ["fermerTelephone", (n) => A.fermerTelephone(n, JETON, true), "POST phone/close", { passkey: true }, {}],
+  ["demander", (n) => A.demander(n, JETON, "cle"), "POST request", { geste: "cle" }, { demande: { geste: "cle", fin: 60, accord: false } }],
+  ["annulerDemande", (n) => A.annulerDemande(n, JETON), "POST request/cancel", {}, {}],
+  ["reauthCle", (n) => A.reauthCle(n, JETON, B(32, 2)), "POST reauth/key", { a_r: S(32, 2) }, {}],
   ["reauthDebut", (n) => A.reauthDebut(n, JETON), "POST reauth/begin", { but: "compte" }, CEREMONIE],
   ["reauthFin", (n) => A.reauthFin(n, JETON, S(32), CRED), "POST reauth/finish", { but: "compte", etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
   ["passkeys", (n) => A.passkeys(n, JETON), "GET passkeys", undefined, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: false, prf: true }] }],
@@ -71,14 +71,14 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["recupRenouveler", (n) => A.recupRenouveler(n, JETON, B(32), B(60)), "POST recovery/renew", { v_r: S(32), env_r: S(60) }, {}],
   ["recupEnveloppe", (n) => A.recupEnveloppe(n, JETON), "GET recovery/envelope", undefined, { env_r: S(60) }],
   ["lireCoffre", (n) => A.lireCoffre(n, JETON, "prive"), "GET vault/private", undefined, { blob: S(4141), gen: 3 }],
-  ["ecrireCoffre", (n) => A.ecrireCoffre(n, JETON, "profil", 3, B(4141)), "PUT vault/profile", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
+  ["ecrireProfil", (n) => A.ecrireProfil(n, JETON, 3, B(4141)), "PUT vault/profile", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
   ["pseudoVerifier", (n) => A.pseudoVerifier(n, JETON, "lea", "Lea"), "POST username/check", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
   ["changerPseudo", (n) => A.changerPseudo(n, JETON, "lea", "Lea"), "POST username", { p_canon: "lea", pseudo: "lea" }, {}],
   ["deconnexion", (n) => A.deconnexion(n, JETON), "POST signout", {}, {}],
   ["etat", (n) => A.etat(n, JETON), "GET ", undefined, ETAT],
   ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, {}],
 ];
-const SANS_SESSION = new Set(["attendre", "connexionDebut", "connexionFin", "recup"]);
+const SANS_SESSION = new Set(["connexionDebut", "connexionFin", "recup"]);
 
 describe("routes et en-têtes", () => {
   it("toutes les requêtes vont à /api/account*, méthode, chemin et corps exacts, même origine, sans redirection, rien dans l'URL, aucun null", async () => {
@@ -132,45 +132,31 @@ describe("réponses", () => {
   });
 
   it("connexion : session, h, passkey, 0 à 4 enveloppes de 60 octets, coffres", async () => {
-    const o = await A.connexionFin(net(() => ok(OUV)).n, { etape: S(32), credential: CRED, persistante: false, appareil: APP }, PREUVE_A);
-    expect(o).toEqual({ session: S(32, 2), h: B(16, 3), credId: B(20, 5), enveloppes: [B(60, 4), B(60, 8)], blobProfil: B(4141, 6), genProfil: 1, blobPrive: B(4141, 7), genPrive: 2 });
+    const o = await A.connexionFin(net(() => ok(OUV)).n, { etape: S(32), credential: CRED, persistante: false }, PREUVE_A);
+    expect(o).toEqual({ session: S(32, 2), h: B(16, 3), credId: B(20, 5), enveloppes: [B(60, 4), B(60, 8)], blobProfil: B(4141, 6), genProfil: 1 });
     for (const bad of [{ ...OUV, enveloppes: [S(59)] }, { ...OUV, enveloppes: [S(60), S(60), S(60), S(60), S(60)] }, { ...OUV, enveloppes: null }, { ...OUV, cred_id: "" }, { ...OUV, h: S(15) }])
-      await expect(A.connexionFin(net(() => ok(bad)).n, { etape: S(32), credential: CRED, persistante: false, appareil: APP }, PREUVE_A)).rejects.toThrow("reponse_invalide");
-  });
-
-  // D42-119 : nouvel appareil, 202 { attente, jeton, fin } ; device/wait rend la même forme sans
-  // jeton (gardé), ou la connexion ouverte (forme de connexion/fin ou de recup).
-  it("attente d'un nouvel appareil : jeton et fin ; device/wait", async () => {
-    const att = { attente: true, jeton: S(32, 6), fin: 1797984000 };
-    const corps = { etape: S(32), credential: CRED, persistante: false, appareil: APP };
-    expect(await A.connexionFin(net(() => ok(att, 202)).n, corps, PREUVE_A)).toEqual(att);
-    expect(await A.recup(net(() => ok(att, 202)).n, { aR: B(32), persistante: false, appareil: APP }, PREUVE_A)).toEqual(att);
-    for (const bad of [{ ...att, jeton: S(31) }, { ...att, fin: -1 }, { attente: true, fin: 1 }])
-      await expect(A.connexionFin(net(() => ok(bad, 202)).n, corps, PREUVE_A)).rejects.toThrow("reponse_invalide");
-    expect(await A.attendre(net(() => ok({ attente: true, fin: 5 }, 202)).n, S(32, 6), "cle")).toEqual({ attente: true, jeton: S(32, 6), fin: 5 });
-    expect(await A.attendre(net(() => ok(RECUP)).n, S(32, 6), "cle")).toMatchObject({ envR: B(60, 4) });
-    expect(await A.attendre(net(() => ok(OUV)).n, S(32, 6), "passkey")).toMatchObject({ credId: B(20, 5) });
-    await expect(A.attendre(net(() => ok(RECUP)).n, S(32, 6), "passkey")).rejects.toThrow("reponse_invalide");
+      await expect(A.connexionFin(net(() => ok(bad)).n, { etape: S(32), credential: CRED, persistante: false }, PREUVE_A)).rejects.toThrow("reponse_invalide");
   });
 
   it("recup : Env_r de 60 octets ; passkeys : libellé de 64 octets ou aucun", async () => {
-    expect(await A.recup(net(() => ok(RECUP)).n, { aR: B(32), persistante: false, appareil: APP }, PREUVE_A)).toMatchObject({ envR: B(60, 4), h: B(16, 3) });
-    await expect(A.recup(net(() => ok({ ...RECUP, env_r: S(61) })).n, { aR: B(32), persistante: false, appareil: APP }, PREUVE_A)).rejects.toThrow("reponse_invalide");
+    expect(await A.recup(net(() => ok(RECUP)).n, { aR: B(32), persistante: false }, PREUVE_A)).toMatchObject({ envR: B(60, 4), h: B(16, 3) });
+    await expect(A.recup(net(() => ok({ ...RECUP, env_r: S(61) })).n, { aR: B(32), persistante: false }, PREUVE_A)).rejects.toThrow("reponse_invalide");
     expect(await A.passkeys(net(() => ok({ passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: S(64, 2), be: true, prf: false }] })).n, JETON)).toEqual([{ credId: B(20), ajoutee: "2026-11", etiquette: B(64, 2), be: true, prf: false }]);
     for (const bad of [{ passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: S(63), be: true, prf: false }] }, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11-02", etiquette: "", be: true, prf: false }] }, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: "oui", prf: false }] }, { passkeys: {} }])
       await expect(A.passkeys(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
-  it("GET /api/account : date de création et demande d'un nouvel appareil (D42-119), forme stricte ; le reste n'est pas lu", async () => {
+  it("GET /api/account : date de création et téléphone connecté, forme stricte ; code de 8 chiffres", async () => {
+    const VU = { creeLe: "2026-11-14", telephone: null, demande: null, attend: false, cleAChanger: false };
     const lire = (v: unknown) => A.etat(net(() => ok(v)).n, JETON);
-    expect(await lire(ETAT)).toEqual({ creeLe: "2026-11-14", demande: null });
-    // Serveur d'avant l'arrêt de l'ancien service : ses champs sont ignorés.
-    expect(await lire({ ...ETAT, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, offre: 2 })).toEqual({ creeLe: "2026-11-14", demande: null });
-    expect(await lire({ ...ETAT, demande: { sorte: "cle", fin: 1797984000 } })).toMatchObject({ demande: { sorte: "cle", fin: 1797984000 } });
-    // Acceptée, pas encore entrée : champ à part du serveur.
-    expect((await lire({ ...ETAT, demande: null, demande_acceptee: { sorte: "cle", fin: 5 } })).demande).toEqual({ sorte: "cle", fin: 5, acceptee: true });
-    for (const bad of [{ cree_le: 3 }, { demande: { sorte: "x", fin: 1 } }, { demande: { sorte: "cle", fin: -1 } }, { demande: "cle" }, { demande_acceptee: { sorte: "autre", fin: 5 } }])
+    expect(await lire(ETAT)).toEqual(VU);
+    const demande = { geste: "code", fin: 60, accord: true };
+    expect(await lire({ ...ETAT, demande, attend: true, cle_a_changer: true })).toEqual({ ...VU, demande, attend: true, cleAChanger: true });
+    expect(await lire({ ...ETAT, telephone: { depuis: "2026-10", passkey: true } })).toEqual({ ...VU, telephone: { depuis: "2026-10", passkey: true } });
+    for (const bad of [{ cree_le: 3 }, { telephone: undefined }, { telephone: "oui" }, { telephone: { depuis: "2026", passkey: true } }, { telephone: { depuis: "2026-10" } }, { demande: undefined }, { demande: { ...demande, geste: "autre" } }, { demande: { ...demande, fin: "60" } }, { demande: { geste: "code", fin: 60 } }, { attend: undefined }, { cle_a_changer: 1 }])
       await expect(lire({ ...ETAT, ...bad })).rejects.toThrow("reponse_invalide");
+    for (const bad of [{ code: "1234567", fin: 5 }, { code: 12345678, fin: 5 }, { code: "12345678" }])
+      await expect(A.codeTelephone(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 
   it("réponse mal formée (taille, type) : reponse_invalide", async () => {
@@ -194,8 +180,6 @@ describe("réponses", () => {
     const lim = await err(new Response(JSON.stringify({ error: "limit" }), { status: 429, headers: { "Retry-After": "120" } }));
     expect([lim.code, lim.retryAfterS]).toEqual(["limit", 120]);
     expect((await err(new Response("", { status: 401 }))).code).toBe("http_401");
-    expect((await err(ok({ error: "pause_appareil", fin: 1797984000 }, 403))).fin).toBe(1797984000);
-    expect((await err(ok({ error: "recent", fin: 1797984000 }, 403))).fin).toBeUndefined();
     const ban = { id: "B-7KQ2-M9XA-00001", motif: 6 };
     expect((await err(ok({ error: "banni", ...ban, efface: "2026-12-04" }, 403))).ban).toEqual({ ...ban, efface: "2026-12-04" });
     expect((await err(ok({ error: "banni", ...ban }, 403))).ban).toEqual(ban);

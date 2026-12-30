@@ -34,6 +34,11 @@ const (
 	AjoutsPasskeyParJour = 5
 	// AttestationsParJour : attestations de l'app commencées par compte et par jour (D42-155).
 	AttestationsParJour = 10
+	// CodesParJour : codes pour connecter un téléphone donnés par compte et par jour ; avec 5 essais par
+	// code, 100 essais par jour sur 10^8.
+	CodesParJour = 20
+	// DemandesParJour : gestes graves demandés depuis le site par jour et par preuve d'un compte (D42-225).
+	DemandesParJour = 3
 	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
 	// (relevées le 7 décembre, décision du propriétaire).
 	EcrituresCoffreParHeure = 600
@@ -171,6 +176,24 @@ func (l *Limiter) AllowAttestation(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.jetonsJour, l.cleLocked("attestation", h[:]), AttestationsParJour)
+}
+
+// AllowCode : un code pour connecter un téléphone donné au compte h, compté à l'appel ; même table,
+// sorte « code » ; refus : JourRetry.
+func (l *Limiter) AllowCode(h [16]byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.jetonsJour, l.cleLocked("code", h[:]), CodesParJour)
+}
+
+// AllowDemande : un geste grave demandé depuis le site avec la passkey cred (nil : la clé de récupération) du compte
+// h ; même table, sorte « demande » ; refus : JourRetry.
+func (l *Limiter) AllowDemande(h [16]byte, cred []byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.jetonsJour, l.cleLocked("demande", append(h[:], cred...)), DemandesParJour)
 }
 
 // AllowEcritureCoffre : une écriture d'un des deux coffres du compte h (EcrituresCoffreParHeure

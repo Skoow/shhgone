@@ -403,11 +403,7 @@ func TestTelephoneBanniCompteExistant(t *testing.T) {
 		banni.cle = nouvelleCle()
 		w := banni.connexion(t)
 		expect(t, w, 202, "")
-		if c, _ := e.reauth(t, chezLui, n.auth, n.pk); c != 200 {
-			t.Fatal(c)
-		}
-		expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: sess(chezLui), body: []byte(`{"accepter":true}`)}), 200, "")
-		S := ouverte(t, e.do(req{method: "POST", path: "/api/account/device/wait", body: mustJSON(map[string]any{"jeton": jsonOf(t, w)["jeton"]})}))
+		S := ouverte(t, e.parCode(t, w, chezLui))
 		if tel != "" { // panne : la session reste, sans jetons, et l'app réessaie
 			f.panne = "/"
 			expect(t, banni.attester(S, tel, ""), 503, "")
@@ -420,8 +416,15 @@ func TestTelephoneBanniCompteExistant(t *testing.T) {
 		if vivante(S) != 401 {
 			t.Fatal("session ouverte sur un téléphone banni")
 		}
-		// Un seul appareil à la fois : le sien s'est fermé, il s'y reconnecte et garde tout.
-		if chezLui = ouverte(t, n.recup(t)); !droit(chezLui) {
+		// Un seul téléphone à la fois : le sien s'est fermé ; il y revient avec un code du site, et l'app atteste
+		// de nouveau.
+		site := e.ouvrirSite(t, remoteA, n.aR)
+		if c, m := e.reauth(t, site, n.auth, n.pk); c != 200 {
+			t.Fatal(m)
+		}
+		chezLui = ouverte(t, e.parCode(t, n.recup(t), site))
+		expect(t, n.attester(chezLui, "B:3", ""), 204, "")
+		if !droit(chezLui) {
 			t.Fatal("le compte est gêné sur un autre téléphone")
 		}
 

@@ -16,7 +16,7 @@
   // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
-  import { account, annulerAttente, annulerCle, cleRequise, CompteError, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter } from "../../account/session.svelte";
+  import { account, annulerCle, cleRequise, CompteError, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter } from "../../account/session.svelte";
   import type { Preuve } from "../../account/api";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
@@ -28,7 +28,6 @@
   import TextField from "../../ui/TextField.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import Cadre from "./Cadre.svelte";
-  import AttenteAccord from "./AttenteAccord.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import { annulee, erreur } from "./erreurs";
@@ -37,8 +36,7 @@
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
 
-  // « attente » : nouvel appareil, accord de l'appareil habituel attendu (D42-119).
-  let vue = $state<"form" | "cle" | "attente" | "connecte">("form");
+  let vue = $state<"form" | "cle" | "connecte">("form");
   /** Coche et « Connexion réussie » le temps de les lire (1,5 s), puis la page Compte. */
   const REUSSITE_MS = 1500;
   let minuteur: ReturnType<typeof setTimeout> | undefined;
@@ -110,24 +108,18 @@
     envoi = true;
     try {
       const r = await seConnecter(mobile ? "defaut" : "hybride", preuve);
-      if (quittee) return annulerAttente(), void annulerCle();
-      if (r === "attente") vue = "attente";
-      else await conclure(r);
+      if (quittee) return void annulerCle();
+      if (r === "ouvert") return await ouvert();
+      vue = "cle";
+      announce(t("account.fallback.body"));
+      await tick();
+      elCle?.focus();
     } catch (e) {
       if (!annulee(e)) bandeau = { kind: "danger", texte: erreur(e, "connexion").texte };
       preparer();
     } finally {
       envoi = false;
     }
-  }
-
-  async function conclure(r: "ouvert" | "cle_requise" | "recup") {
-    if (r === "cle_requise") {
-      vue = "cle";
-      announce(t("account.fallback.body"));
-      await tick();
-      elCle?.focus();
-    } else await ouvert();
   }
 
   async function ouvrir() {
@@ -173,7 +165,7 @@
     {#if account.cleLocale}<p data-cle-locale>{t("account.localKey")}</p>{/if}
   </CarteMessage>
 {:else}
-<Cadre forme="panneaux" titre={vue === "attente" ? t("account.device.wait.title") : t("account.login.title")}>
+<Cadre forme="panneaux" titre={t("account.login.title")}>
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
   {#if bandeau && !(account.erreur === "coffre_recule" && bandeau.texte === t("account.err.recule"))}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
   <CoffreRecule />
@@ -182,9 +174,7 @@
   {#if account.sessionGardee && account.etat === "absent" && !account.erreur && !bandeau}<div data-session-hors-ligne><Banner kind="info">{t("account.err.reseau")}</Banner></div>{/if}
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
-  {#if vue === "attente"}
-    <AttenteAccord onfin={(r) => void conclure(r)} onerreur={(x) => ((bandeau = { kind: "danger", texte: x }), (vue = "form"), preparer())} onannuler={() => ((vue = "form"), preparer())} />
-  {:else if vue === "cle"}
+  {#if vue === "cle"}
     <p class="note info-note" data-repli>{t("account.fallback.body")}</p>
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />

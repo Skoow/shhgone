@@ -23,12 +23,12 @@ func TestHistoriqueRoute(t *testing.T) {
 
 	var echec error
 	h := New(Config{TokenHash: sha256.Sum256([]byte(jeton)), State: func() (State, error) { return State{}, nil },
-		Historique: func() ([]historique.Jour, error) {
+		Historique: func() (Historique, error) {
 			if echec != nil {
-				return nil, echec
+				return Historique{}, echec
 			}
-			return []historique.Jour{{Jour: 1_796_169_600, Compteurs: historique.Compteurs{Inscriptions: 3}},
-				{Jour: 1_796_256_000}}, nil
+			return Historique{Jours: []historique.Jour{{Jour: 1_796_169_600, Compteurs: historique.Compteurs{Inscriptions: 3}},
+				{Jour: 1_796_256_000}}, Mois: []historique.Mois{{Mois: 1_796_083_200, Actifs: -1}}}, nil
 		}})
 	b2 := &banc{h: h}
 	w := b2.faire(req{method: "GET", path: "/api/history", hdr: [][2]string{bon()}})
@@ -44,7 +44,7 @@ func TestHistoriqueRoute(t *testing.T) {
 	}
 	var r Historique
 	json.Unmarshal(w.Body.Bytes(), &r)
-	if len(r.Jours) != 2 || r.Jours[0].Inscriptions != 3 || r.Jours[1].Jour != 1_796_256_000 ||
+	if len(r.Jours) != 2 || len(r.Mois) != 1 || r.Mois[0].Actifs != -1 || r.Jours[0].Inscriptions != 3 || r.Jours[1].Jour != 1_796_256_000 ||
 		!strings.Contains(w.Body.String(), `"inscriptions":3`) {
 		t.Fatalf("réponse : %s", w.Body.String())
 	}
@@ -60,7 +60,7 @@ func TestHistoriqueRoute(t *testing.T) {
 	}
 }
 
-// Le type de la réponse ne porte que des entiers : une seule liste (les jours), de structures
+// Le type de la réponse ne porte que des entiers : deux listes (les jours, les mois), de structures
 // d'entiers ; un champ texte, une table ou une liste ajoutés plus tard font échouer ce test.
 func TestHistoriqueQueDesEntiers(t *testing.T) {
 	var voir func(chemin string, ty reflect.Type)
@@ -71,7 +71,7 @@ func TestHistoriqueQueDesEntiers(t *testing.T) {
 				voir(chemin+"."+ty.Field(i).Name, ty.Field(i).Type)
 			}
 		case reflect.Slice:
-			if chemin != ".Jours" {
+			if chemin != ".Jours" && chemin != ".Mois" {
 				t.Errorf("liste non prévue : %s", chemin)
 			}
 			voir(chemin, ty.Elem())

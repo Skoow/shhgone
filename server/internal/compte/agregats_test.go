@@ -62,18 +62,29 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	if a, _ = b.s.Agregats(); a.InscritsJour != 0 || a.Inscrits7Jours != 0 {
 		t.Fatalf("7 jours après : %+v", a)
 	}
+	totaux := func(want ...int64) {
+		t.Helper()
+		crees, effaces, comptes, actifs := b.s.TotauxMois()
+		if got := []int64{crees, effaces, comptes, actifs}; !reflect.DeepEqual(got, want) {
+			t.Errorf("créés, effacés, comptes, actifs du mois : %v, attendu %v", got, want)
+		}
+	}
 	// Suppression, effacement des inactifs.
 	o, err := b.connecter(h3)
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.db.Exec(`UPDATE comptes SET vu_mois=? WHERE h<>?`, moisDe(b.clk.Now().AddDate(0, -2, 0)), h3[:])
+	totaux(0, 0, 5, 1)
 	if err := b.s.Supprimer(b.session(t, o.Jeton)); err != nil {
 		t.Fatal(err)
 	}
+	totaux(0, 1, 4, 0)
 	b.clk.Add(15 * 31 * 24 * time.Hour)
 	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 4 {
 		t.Fatal(n, err)
 	}
+	totaux(0, 5, 0, 0)
 	a, _ = b.s.Agregats()
 	if a.Suppressions != 1 || a.EffacesDernierPassage != 4 || a.Bannis != 2 || a.Comptes != 0 || a.Passkeys != 0 {
 		t.Fatalf("%+v", a)

@@ -148,6 +148,9 @@ func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 		return [32]byte{}, nil, ErrRecent
 	}
 	now := s.now()
+	if err := s.txDe(c, func(tx *sql.Tx) error { return s.permisTx(tx, c, GesteAjout) }); err != nil {
+		return [32]byte{}, nil, err
+	}
 	ps, _, err := s.passkeysDe(c.H)
 	if err != nil {
 		return [32]byte{}, nil, err
@@ -199,7 +202,8 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 		return err
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(env), bytes.Clone(etiquette)
-	return s.txDe(c, func(tx *sql.Tx) error {
+	return s.txGrave(c, GesteAjout, func(tx *sql.Tx, seule bool) error {
+		pk.Seule = seule
 		var n int
 		if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE h=?`, c.H[:]).Scan(&n); err != nil {
 			return err
@@ -311,7 +315,7 @@ func (s *Service) PasskeysNommer(c Courante, credID, etiquette []byte) error {
 }
 
 // PasskeysRetirer : passkeys/retirer (session récente) ; la dernière ne se retire pas
-// (ErrDerniere : « Ajoutez d'abord une autre passkey »). WAL vidé ensuite (clé publique effacée).
+// (ErrDerniere : « Ajoutez d'abord une autre passkey ») ; l'autre session se ferme si elle l'a ouverte. WAL vidé ensuite (clé publique effacée).
 func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	if !c.Recente {
 		return ErrRecent
@@ -319,7 +323,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	if len(credID) < 1 || len(credID) > CredIDMax {
 		return ErrRequete
 	}
-	err := s.txDe(c, func(tx *sql.Tx) error {
+	err := s.txGrave(c, GesteRetrait, func(tx *sql.Tx, _ bool) error {
 		var n, x int
 		if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE h=?`, c.H[:]).Scan(&n); err != nil {
 			return err
@@ -336,8 +340,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 		if _, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND h=?`, credID, c.H[:]); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND cred_id=?`, c.H[:], credID)
-		return err
+		return fermerAutreTx(tx, c, credID)
 	})
 	if err == nil {
 		s.vider()
@@ -358,12 +361,12 @@ func (s *Service) EnveloppeRecup(c Courante) ([]byte, error) {
 }
 
 // RecupRenouveler : recup/renouveler (session récente) : nouvelle clé de récupération (v_r, Env_r
-// de la nouvelle R) ; l'ancienne ne sert plus. v_r déjà pris : ErrRequete.
+// de la nouvelle R) ; l'ancienne ne sert plus, et l'autre session se ferme si elle l'a ouverte. v_r déjà pris : ErrRequete.
 func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	err := s.txDe(c, func(tx *sql.Tx) error {
+	err := s.txGrave(c, GesteCle, func(tx *sql.Tx, seule bool) error {
 		var x int
 		switch err := tx.QueryRow(`SELECT 1 FROM comptes WHERE v_r=?`, vr[:]).Scan(&x); {
 		case err == nil:
@@ -371,13 +374,14 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE comptes SET v_r=?, env_r=? WHERE h=?`, vr[:], envR[:], c.H[:]); err != nil {
+		cle := 0
+		if seule {
+			cle = cleSeule
+		}
+		if _, err := tx.Exec(`UPDATE comptes SET v_r=?, env_r=?, cle=? WHERE h=?`, vr[:], envR[:], cle, c.H[:]); err != nil {
 			return err
 		}
-		// Ancienne clé peut-être volée (audit du 29 novembre) : la demande d'un nouvel appareil faite
-		// avec elle tombe ; la session qu'elle avait ouverte, si la personne s'est reconnectée, est déjà fermée.
-		_, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND sorte=1`, c.H[:])
-		return err
+		return fermerAutreTx(tx, c, nil)
 	})
 	if err != nil {
 		return err

@@ -35,6 +35,11 @@ func Fichiers(ctx context.Context, purger func() error, every time.Duration) {
 	boucle(ctx, purger, every, "janitor: erreur d'effacement des fichiers")
 }
 
+// Demandes : gestes graves du site échus (compte.Service.Echeances), à chaque période jusqu'à l'annulation de ctx.
+func Demandes(ctx context.Context, executer func() error, every time.Duration) {
+	boucle(ctx, executer, every, "janitor: erreur d'exécution des demandes")
+}
+
 // Cles : clés des jetons de l'annuaire tirées d'avance (annuaire.Service.Cles), au démarrage puis à chaque
 // période, jusqu'à l'annulation de ctx : aucune requête ne les attend.
 func Cles(ctx context.Context, tirer func(context.Context) error, every time.Duration) {

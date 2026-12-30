@@ -13,7 +13,6 @@ const C = vi.hoisted(() => ({
   seConnecter: vi.fn(),
   ouvrirAvecCle: vi.fn(),
   annulerCle: vi.fn(),
-  annulerAttente: vi.fn(),
   abandonnerAjout: vi.fn(),
   cleRequise: vi.fn(),
   etatCompte: vi.fn(),
@@ -106,17 +105,6 @@ describe("connexion par passkey", () => {
     await attendre();
     expect(location.pathname).toBe("/account");
     expect(document.querySelector("[data-coche]")).toBeNull();
-  });
-
-  it("nouvel appareil (D42-119) : attente de l'accord affichée ; « Annuler » ramène au formulaire", async () => {
-    C.seConnecter.mockResolvedValue("attente");
-    await monter(Connexion);
-    await presser("Se connecter avec une passkey");
-    expect(document.querySelector("h1")!.textContent).toBe("En attente d'accord");
-    expect(document.querySelector("[data-attente-accord]")).not.toBeNull();
-    await presser("Annuler");
-    expect(document.querySelector("[data-attente-accord]")).toBeNull();
-    expect(bouton("Se connecter avec une passkey").disabled).toBe(false);
   });
 
   it("feuille annulée : aucun message ; passkey inconnue : message", async () => {
@@ -234,7 +222,7 @@ describe("connexion par passkey", () => {
     expect(C.annulerCle).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["ouvert", "cle_requise", "attente"])("page quittée avant la réponse (%s) : la personne reste où elle est, rien n'est gardé", async (r) => {
+  it.each(["ouvert", "cle_requise"])("page quittée avant la réponse (%s) : la personne reste où elle est, rien n'est gardé", async (r) => {
     const { navigate } = await import("../../app/router.svelte");
     navigate("/account/sign-in");
     let repondre = (_: string) => undefined as void;
@@ -248,7 +236,6 @@ describe("connexion par passkey", () => {
     await new Promise((f) => setTimeout(f, 1600));
     expect(location.pathname).toBe("/send");
     expect(C.annulerCle).toHaveBeenCalledOnce();
-    expect(C.annulerAttente).toHaveBeenCalledOnce();
   });
 
   it("annuler la clé : la session de la passkey est fermée, retour au bouton", async () => {
@@ -276,7 +263,7 @@ describe("connexion par passkey", () => {
   it("session fermée par le serveur (401) : bandeau sur la page de connexion", async () => {
     account.sessionFermee = true;
     await monter(Connexion);
-    expect(texte()).toContain("Session fermée : ton compte a été ouvert sur un autre appareil (un seul à la fois), ou elle a expiré. Reconnecte-toi.");
+    expect(texte()).toContain("Session fermée : ton compte a été ouvert dans un autre navigateur, ou elle a expiré. Reconnecte-toi.");
   });
 
   it("navigateur sans passkeys : message, et le lien de la clé de récupération reste", async () => {

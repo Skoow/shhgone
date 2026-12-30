@@ -11,7 +11,7 @@ import (
 // Schéma de comptes.db (conception du compte par passkey §6.3 ; règles de la
 // conception du compte §8.2 : PRAGMA de store.Pragmas, WITHOUT ROWID, 0600). Seulement des
 // BLOB et des INTEGER (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
-// au mois (premier du mois, minuit UTC), jamais d'heure. Cette base survit aux redémarrages et
+// au mois (premier du mois, minuit UTC), jamais d'heure, sauf l'échéance d'une demande (attentes). Cette base survit aux redémarrages et
 // est sauvegardée (§21.13).
 //
 // comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_exact (empreinte à clé du
@@ -20,8 +20,7 @@ import (
 // v_r (SHA-256 de A_r, index unique : la clé de récupération seule retrouve le compte) ; env_r
 // (K_compte enveloppée par la clé de récupération, 60) ; coffres de profil et privé au palier
 // exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; cree_jour (jour de l'inscription :
-// « Membre depuis », export, inscrits du jour) ; refus_fin : pas de nouvelle demande d'appareil avant
-// ce jour (0 : aucun refus récent). Aucune adresse, aucun mot de passe, aucun TOTP, aucun séquestre.
+// « Membre depuis », export, inscrits du jour). Aucune adresse, aucun mot de passe, aucun TOTP, aucun séquestre.
 // passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8,
 // −257) ; be (passkey synchronisable) ; etiquette (libellé chiffré par l'appareil, 64, ou
 // rien) ; mois d'ajout. sign_count : dernier compteur de signatures. Jamais d'AAGUID, de transports,
@@ -31,9 +30,9 @@ import (
 // (local, QR) ou la version (iCloud, 1Password) ; chaque sortie observée a son enveloppe
 // (« enveloppes multiples »). Ni date, ni ordre d'usage ; effacées
 // avec la passkey, jamais une à une.
-// sessions : t_v (SHA-256 du jeton) ; h (une seule par compte, effacée avec lui) ; mois d'ajout ;
-// jour d'échéance ; cred (passkey qui a ouvert ou confirmé la
-// session, NULL si c'est la clé de récupération) ; e (appareil connu qui l'a ouverte).
+// sessions : t_v (SHA-256 du jeton) ; h (effacée avec lui) ; site 1 : session du
+// site, 0 : de l'app, une de chaque au plus par compte ; mois d'ajout ; jour d'échéance ; cred (passkey qui a ouvert ou confirmé la
+// session, NULL si c'est la clé de récupération).
 // bannis (D42-60, D42-167 ; la ligne survit au compte banni) : id
 // (8, montré au fondateur) ; jour du bannissement ; motif (catégorie 1 à 10, §21.10.1) ;
 // p_exact (empreinte à clé du pseudo exact du compte, D42-61 : lui seul reste indisponible, jamais
@@ -46,13 +45,15 @@ import (
 // libéré par un changement de pseudo ou un compte effacé (par la personne ou après 13 mois sans usage ; pas par un bannissement, D42-61), pris par personne,
 // pas même son ancien titulaire, avant fin_jour (30 jours) ; effacée ensuite (Effacer). Ni h ni
 // autre lien vers le compte.
-// appareils (D42-119, conception du compte par passkey §3.7) : clés publiques
-// d'appareil (ECDSA P-256, 65) d'un compte, par leur empreinte e ; refuse 0 : appareil connu
-// (AppareilsMax), 1 : refusé (RefusesMax) ; mois d'ajout ; att_mois, mois de la dernière attestation
-// de l'app (0 : jamais, D42-155). Rien qui décrive l'appareil.
-// demandes_appareil : la demande d'un nouvel appareil, une par compte : sa clé ;
-// t_v (SHA-256 du jeton d'attente) ; sorte (0 passkey, 1 clé de récupération) ; cred_id de la
-// passkey (sorte 0) ; options de la session à ouvrir ; fin_jour (entrée sans réponse) ; accepte.
+// appareils (conception du compte par passkey §3.7) : le téléphone du compte, un seul : empreinte e de sa clé
+// publique (ECDSA P-256) ; coupe 1 : déconnecté depuis le site, il ne revient qu'avec un code ; mois
+// d'ajout ; att_mois, mois de la dernière attestation de l'app (0 : jamais, D42-155). Rien qui le décrive.
+// attentes (§3.8) : le geste grave demandé depuis le site : sa sorte, son échéance (à la minute), et si la clé de
+// récupération l'a demandé ; effacée dès qu'il est fait, refusé, annulé ou perdu.
+// a_effacer : empreinte du jeton de session d'un téléphone déconnecté, qui doit tout effacer à son prochain
+// contact ; sans lien avec le compte, sans date ; effacée quand le téléphone l'a fait.
+// comptes.cle : 1, clé de récupération à changer (geste demandé avec elle refusé) ; 2, renouvelée depuis le
+// site avec une seule preuve. passkeys.seule : ajoutée depuis le site avec une seule preuve.
 // bannis_passkeys : SHA-256 de l'identifiant de chaque passkey du compte banni (cred_e, 32),
 // refusée ensuite à l'inscription et à l'ajout, avec sa clé publique COSE, son algorithme et son
 // drapeau BE (D42-61) : seule une signature vérifiée de cette passkey reçoit « banni » à la
@@ -72,8 +73,9 @@ CREATE TABLE comptes(
   gen_prive INTEGER NOT NULL CHECK(gen_prive >= 0),
   cree_jour INTEGER NOT NULL CHECK(` + jourCheck("cree_jour") + `),
   vu_mois INTEGER NOT NULL CHECK(` + moisCheck("vu_mois") + `),
-  refus_fin INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("refus_fin") + `)) WITHOUT ROWID;
+  cle INTEGER NOT NULL DEFAULT 0 CHECK(cle IN (0,1,2))) WITHOUT ROWID;
 CREATE UNIQUE INDEX comptes_p_exact ON comptes(p_exact);
+CREATE INDEX comptes_vu_mois ON comptes(vu_mois);
 CREATE UNIQUE INDEX comptes_v_r ON comptes(v_r);
 CREATE TABLE passkeys(
   cred_id BLOB PRIMARY KEY CHECK(typeof(cred_id)='blob' AND length(cred_id) BETWEEN 1 AND 1023),
@@ -83,7 +85,8 @@ CREATE TABLE passkeys(
   be INTEGER NOT NULL CHECK(be IN (0,1)),
   etiquette BLOB CHECK(etiquette IS NULL OR (` + blobN("etiquette", 64) + `)),
   ajoutee_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoutee_mois") + `),
-  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(typeof(sign_count)='integer' AND sign_count BETWEEN 0 AND 4294967295)) WITHOUT ROWID;
+  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(typeof(sign_count)='integer' AND sign_count BETWEEN 0 AND 4294967295),
+  seule INTEGER NOT NULL DEFAULT 0 CHECK(seule IN (0,1))) WITHOUT ROWID;
 CREATE INDEX passkeys_h ON passkeys(h);
 CREATE TABLE enveloppes(
   cred_id BLOB NOT NULL REFERENCES passkeys(cred_id) ON DELETE CASCADE,
@@ -97,8 +100,8 @@ CREATE TABLE sessions(
   expire_jour INTEGER NOT NULL CHECK(` + jourCheck("expire_jour") + `),
   persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
   cred BLOB CHECK(cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)),
-  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `)) WITHOUT ROWID;
-CREATE UNIQUE INDEX sessions_h ON sessions(h);
+  site INTEGER NOT NULL CHECK(site IN (0,1))) WITHOUT ROWID;
+CREATE UNIQUE INDEX sessions_h ON sessions(h, site);
 CREATE TABLE bannis(
   id BLOB PRIMARY KEY CHECK(` + blobN("id", 8) + `),
   debut_jour INTEGER NOT NULL CHECK(` + jourCheck("debut_jour") + `),
@@ -122,25 +125,18 @@ CREATE TABLE pseudos_liberes(
   p_exact BLOB PRIMARY KEY CHECK(` + blobN("p_exact", 32) + `),
   fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `)) WITHOUT ROWID;
 CREATE TABLE appareils(
-  h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE,
-  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
-  cle_pub BLOB NOT NULL CHECK(` + blobN("cle_pub", 65) + `),
-  refuse INTEGER NOT NULL CHECK(refuse IN (0,1)),
-  ajoute_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoute_mois") + `),
-  att_mois INTEGER NOT NULL DEFAULT 0 CHECK(` + moisCheck("att_mois") + `),
-  PRIMARY KEY(h, e));
-CREATE INDEX appareils_e ON appareils(e);
-CREATE TABLE demandes_appareil(
   h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE,
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
-  cle_pub BLOB NOT NULL CHECK(` + blobN("cle_pub", 65) + `),
-  t_v BLOB NOT NULL CHECK(` + blobN("t_v", 32) + `),
-  sorte INTEGER NOT NULL CHECK(sorte IN (0,1)),
-  cred_id BLOB CHECK((sorte = 0) = (cred_id IS NOT NULL) AND (cred_id IS NULL OR (typeof(cred_id)='blob' AND length(cred_id) BETWEEN 1 AND 1023))),
-  persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
-  fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `),
-  accepte INTEGER NOT NULL CHECK(accepte IN (0,1))) WITHOUT ROWID;
-CREATE UNIQUE INDEX demandes_appareil_t_v ON demandes_appareil(t_v);
+  coupe INTEGER NOT NULL CHECK(coupe IN (0,1)),
+  ajoute_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoute_mois") + `),
+  att_mois INTEGER NOT NULL DEFAULT 0 CHECK(` + moisCheck("att_mois") + `)) WITHOUT ROWID;
+CREATE INDEX appareils_e ON appareils(e);
+CREATE TABLE attentes(
+  h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE,
+  geste INTEGER NOT NULL CHECK(geste BETWEEN 1 AND 7),
+  fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 60 = 0),
+  par_cle INTEGER NOT NULL CHECK(par_cle IN (0,1))) WITHOUT ROWID;
+CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `)) WITHOUT ROWID;
 ` + ddlAnnuaire
 
 // ddlAnnuaire (messagerie étape 1 ; conception de la messagerie §6 ; accès par

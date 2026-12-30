@@ -13,7 +13,7 @@
   // nom proposé à l'ajout : navigateur et système (nomAppareilIci), modifiable ; la seule passkey
   // du compte : « Retirer » désactivé, avec la raison à côté.
   import { tick, untrack } from "svelte";
-  import { abandonnerAjout, account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type Parcours, type PasskeyVue } from "../../../account/session.svelte";
+  import { abandonnerAjout, account, ajouterPasskey, confirmerParPasskey, demander, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type Parcours, type PasskeyVue } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -21,8 +21,12 @@
   import InlineConfirm from "../../../ui/InlineConfirm.svelte";
   import TextField from "../../../ui/TextField.svelte";
   import { annulee, codeDe, erreur, moisLong } from "../erreurs";
+  import Confirmer from "../Confirmer.svelte";
   import IndiceQr from "../IndiceQr.svelte";
   import Section from "./Section.svelte";
+
+  /** `ondemande` : l'ajout ou le retrait attend le téléphone (D42-225). */
+  let { ondemande }: { ondemande: () => void } = $props();
 
   let liste = $state.raw<PasskeyVue[] | null>(null);
   let global = $state("");
@@ -51,13 +55,7 @@
   $effect(() =>
     untrack(() => {
       void charger();
-      preparerReauth().catch(() => undefined);
-      // Cérémonie rechargée avant son échéance (5 min au serveur) : le geste n'attend jamais de requête.
-      const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
-      return () => {
-        clearInterval(m);
-        void abandonnerAjout();
-      };
+      return () => void abandonnerAjout();
     }),
   );
 
@@ -78,13 +76,23 @@
     global = ok = "";
     sansPrf = false;
     nom = cible === "hybride" ? t("account.phone.name") : nomAppareilIci();
+    await charge();
+    await tick();
+    elNom?.focus();
+  }
+
+  /** Charge la cérémonie d'ajout, ou demande l'ajout au téléphone. */
+  async function charge() {
     try {
-      ajout = (await preparerAjout()) === "pret" ? "pret" : "recent";
+      let r = await preparerAjout();
+      if (r === "attente") {
+        if (!(await demander("passkey_ajout"))) return (ajout = "ferme"), ondemande();
+        r = await preparerAjout();
+      }
+      ajout = r === "pret" ? "pret" : "recent";
     } catch (e) {
       montrer(e);
     }
-    await tick();
-    elNom?.focus();
   }
 
   // Geste « Confirmer avec une passkey » (cérémonie chargée à l'ouverture de la section).
@@ -98,21 +106,20 @@
       return;
     }
     preparerReauth().catch(() => undefined);
+    await reprendre();
+  }
+  async function reprendre() {
     if (aRetirer) {
       const id = aRetirer;
       aRetirer = null;
       return retirer(id);
     }
-    try {
-      ajout = (await preparerAjout()) === "pret" ? "pret" : "recent";
-    } catch (e) {
-      montrer(e);
-    }
+    await charge();
   }
 
   $effect(() => {
     if (ajout !== "pret") return;
-    const m = setInterval(() => preparerAjout().then((r) => void (r === "recent" && (ajout = "recent"))).catch(() => undefined), 240_000);
+    const m = setInterval(() => preparerAjout().then((r) => void (r !== "pret" && (ajout = "recent"))).catch(() => undefined), 240_000);
     return () => clearInterval(m);
   });
 
@@ -145,10 +152,12 @@
     nom = "";
     ok = cible === "hybride" ? t("account.phone.added") : t("account.passkeys.added");
     announce(ok);
+    // La cérémonie chargée ne connaît pas la nouvelle passkey.
+    preparerReauth().catch(() => undefined);
     await charger();
   }
 
-  async function retirer(id: string) {
+  async function retirer(id: string): Promise<void> {
     global = ok = "";
     let prevenu: boolean;
     try {
@@ -159,7 +168,12 @@
         announce(t("account.reauth.needed"));
         return;
       }
-      return montrer(e);
+      if (codeDe(e) !== "attente") return montrer(e);
+      try {
+        return (await demander("passkey_retrait")) ? await retirer(id) : ondemande();
+      } catch (x) {
+        return montrer(x);
+      }
     }
     ok = prevenu ? t("account.passkeys.removed") : t("account.passkeys.removed.manual");
     announce(ok);
@@ -218,7 +232,10 @@
     </ul>
   {/if}
 
-  {#if aRetirer || ajout === "recent"}
+  {#if (aRetirer || ajout === "recent") && account.recupere}
+    <p class="note">{t("account.confirm.key.body")}</p>
+    <Confirmer onfait={reprendre} onannuler={() => void ((ajout = "ferme"), (aRetirer = null))} />
+  {:else if aRetirer || ajout === "recent"}
     <p class="note">{t("account.reauth.needed")}</p>
     <div class="actions">
       <Button onpress={confirmer}>{t("account.reauth.go")}</Button>

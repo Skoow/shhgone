@@ -161,9 +161,9 @@ test("# collé dans la barre sur la même page (navigation de fragment) : retir�
   expectOnlyOwnEntries(await walkHistory(page, [KEY, KEY2], browserName !== "webkit"), shh.origin, ["/unknown", "/unknown", "/unknown"]);
 });
 
-// Nettoyage unique de l'appareil : bases de l'ancien service effacées, celles du compte jamais.
+// Nettoyage unique de l'appareil : bases de l'ancien service effacées, celle du compte jamais.
 for (const p of ["/", "/security", "/unknown"])
-  test(`${p} : bases des salons, partages et pass effacées ; « shhdrop-compte » et « shhdrop-appareil » intactes`, async ({ page, shh }) => {
+  test(`${p} : bases des salons, partages et pass effacées ; « shhdrop-compte » intacte`, async ({ page, shh }) => {
     await page.route("**/vide", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>vide</title>" }));
     await page.goto(shh.origin + "/vide");
     const noms = ["shhdrop-salon", "shhdrop-history", "shhdrop-pass", "shhdrop-telechargements", "shhdrop-compte", "shhdrop-appareil"];
@@ -176,7 +176,7 @@ for (const p of ["/", "/security", "/unknown"])
         });
     }, noms);
     await page.goto(shh.origin + p);
-    await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name).sort())).toEqual(["shhdrop-appareil", "shhdrop-compte"]);
+    await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name).sort())).toEqual(["shhdrop-compte"]);
   });
 
 test.describe("navigateur sans crypto.subtle", () => {

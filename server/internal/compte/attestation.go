@@ -67,7 +67,7 @@ func (s *Service) telephoneLibreTx(tx *sql.Tx, e [32]byte) error {
 		return nil
 	}
 	var lie bool
-	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM appareils WHERE e=? AND refuse=0)`, e[:]).Scan(&lie)
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM appareils WHERE e=?)`, e[:]).Scan(&lie)
 	if err == nil && lie {
 		return ErrTelephoneLie
 	}
@@ -82,8 +82,8 @@ func (s *Service) Attestee(c Courante) error {
 	}
 	dernier := moisDe(time.Unix(moisDe(s.now())-1, 0))
 	var ok bool
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions s JOIN appareils a ON a.h=s.h AND a.e=s.e
-		WHERE s.t_v=? AND a.refuse=0 AND a.att_mois>=?)`, c.tv[:], dernier).Scan(&ok)
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions s JOIN appareils a ON a.h=s.h
+		WHERE s.t_v=? AND s.site=0 AND a.att_mois>=?)`, c.tv[:], dernier).Scan(&ok)
 	if err == nil && !ok {
 		return ErrAttestationRequise
 	}
@@ -94,6 +94,9 @@ func (s *Service) Attestee(c Courante) error {
 func (s *Service) AttestationDebut(c Courante) ([32]byte, error) {
 	if s.att == nil {
 		return [32]byte{}, ErrEtape
+	}
+	if c.Site {
+		return [32]byte{}, ErrSorte
 	}
 	now := s.now()
 	if !s.lim.AllowAttestation(c.H) {
@@ -109,7 +112,7 @@ func (s *Service) AttestationDebut(c Courante) ([32]byte, error) {
 // efface la marque : ErrTelephoneBanni, la session est fermée. Apple en
 // panne : ErrBusy, la session reste et l'app réessaie.
 func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p attestation.Preuve) error {
-	a, err := app.vu(jeton)
+	cleE, err := app.verifier(jeton)
 	if err != nil {
 		return err
 	}
@@ -123,13 +126,13 @@ func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p att
 	s.et.retirerLocked(jeton)
 	s.mu.Unlock()
 	var sienne bool
-	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE t_v=? AND e=?)`, c.tv[:], a.e[:]).Scan(&sienne); err != nil {
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM appareils WHERE h=? AND e=?)`, c.H[:], cleE[:]).Scan(&sienne); err != nil {
 		return err
 	}
 	if !sienne {
 		return ErrRequete
 	}
-	juste, marque, err := s.attester(&p, jeton, a.cle, now)
+	juste, marque, err := s.attester(&p, jeton, app.Cle, now)
 	if err != nil || !juste {
 		return err
 	}
@@ -137,15 +140,15 @@ func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p att
 	if err == ErrTelephoneBanni {
 		s.act.oublier(c.tv)
 		return cmp.Or(s.txDe(c, func(tx *sql.Tx) error {
-			if _, err := tx.Exec(`UPDATE appareils SET att_mois=0 WHERE h=? AND e=?`, c.H[:], a.e[:]); err != nil {
+			if _, err := tx.Exec(`UPDATE appareils SET att_mois=0 WHERE h=? AND e=?`, c.H[:], cleE[:]); err != nil {
 				return err
 			}
-			_, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND e=?`, c.H[:], a.e[:])
+			_, err := tx.Exec(`DELETE FROM sessions WHERE t_v=?`, c.tv[:])
 			return err
 		}), err)
 	}
 	if err != nil {
 		return err
 	}
-	return s.txDe(c, func(tx *sql.Tx) error { return noterAttestationTx(tx, c.H, a.e, now) })
+	return s.txDe(c, func(tx *sql.Tx) error { return noterAttestationTx(tx, c.H, cleE, now) })
 }

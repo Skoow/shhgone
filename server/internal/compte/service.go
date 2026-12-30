@@ -39,6 +39,8 @@ type Service struct {
 	mu  sync.Mutex
 	et  etapes
 	act activites
+	// codes : code en cours de chaque compte (appareils.go), sous mu (allowedMaps de stats_test.go).
+	codes map[[16]byte]codeTelephone
 
 	// cpt : compteurs depuis le démarrage, pour le tableau de bord (agregats.go).
 	cpt compteurs
@@ -91,6 +93,7 @@ func NewService(c Config) (*Service, error) {
 		supprimes: c.Supprimes, att: c.Attestation}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parGroupe = map[groupe][][32]byte{}
+	s.codes = map[[16]byte]codeTelephone{}
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()
 	return s, nil
 }
@@ -108,6 +111,8 @@ var (
 	ErrBusy         = errors.New("busy")
 	ErrPseudoPris   = errors.New("pseudo_pris")
 	ErrDerniere     = errors.New("derniere")
+	// ErrSorte : geste réservé à l'autre sorte de session (app ou site).
+	ErrSorte = errors.New("sorte")
 )
 
 // ErrLimit : limite atteinte, à réessayer après Retry.
@@ -120,11 +125,10 @@ type ErrConflit struct{ Gen uint64 }
 
 func (e ErrConflit) Error() string { return "conflict" }
 
-// OptionsSession : « Rester connecté ».
+// OptionsSession : « Rester connecté » ; Site : session du site, sinon de l'app.
 type OptionsSession struct {
 	Persistante bool
-	// appareil : empreinte de la clé de l'appareil connu qui ouvre la session.
-	appareil []byte
+	Site        bool
 }
 
 // Dates de comptes.db : jour (minuit UTC) ou mois (premier du mois, minuit UTC).
@@ -182,6 +186,8 @@ type Passkey struct {
 	// SignCount : dernier compteur de signatures reçu (0 : passkey synchronisée, qui n'en tient
 	// pas, ou aucun encore).
 	SignCount uint32
+	// Seule : ajoutée depuis le site avec une seule preuve ; elle n'en vaut pas une seconde (deuxPreuves).
+	Seule bool
 }
 
 // Limites des passkeys (conception §6.3).
@@ -293,9 +299,9 @@ func insererPasskeyTx(tx *sql.Tx, h [16]byte, pk Passkey, now time.Time) error {
 	} else if b {
 		return ErrRequete
 	}
-	if _, err := tx.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count)
-		VALUES(?,?,?,?,?,?,?,?)`, pk.CredID, h[:], pk.ClePub, pk.Alg, boolInt(pk.BE), nulle(pk.Etiquette), moisDe(now),
-		int64(pk.SignCount)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count, seule)
+		VALUES(?,?,?,?,?,?,?,?,?)`, pk.CredID, h[:], pk.ClePub, pk.Alg, boolInt(pk.BE), nulle(pk.Etiquette), moisDe(now),
+		int64(pk.SignCount), boolInt(pk.Seule)); err != nil {
 		return err
 	}
 	if pk.Env == nil {
@@ -563,15 +569,32 @@ func pseudoOublieTx(tx *sql.Tx, h [16]byte) error {
 	return err
 }
 
-// fermerSessionTx : ferme la session du compte h ; rend son t_v (activité à oublier), nul sans session.
-func fermerSessionTx(tx *sql.Tx, h [16]byte) (tv [32]byte, err error) {
+// fermerSessionTx : ferme la session du site ou de l'app du compte h ; rend son t_v (activité à oublier), nul sans session.
+func fermerSessionTx(tx *sql.Tx, h [16]byte, site bool) (tv [32]byte, err error) {
 	var b []byte
-	err = tx.QueryRow(`DELETE FROM sessions WHERE h=? RETURNING t_v`, h[:]).Scan(&b)
+	err = tx.QueryRow(`DELETE FROM sessions WHERE h=? AND site=? RETURNING t_v`, h[:], boolInt(site)).Scan(&b)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tv, nil
 	}
 	copy(tv[:], b)
 	return tv, err
+}
+
+// fermerToutTx : ferme les deux.
+func fermerToutTx(tx *sql.Tx, h [16]byte) (tvs [2][32]byte, err error) {
+	for i, site := range []bool{false, true} {
+		if tvs[i], err = fermerSessionTx(tx, h, site); err != nil {
+			return tvs, err
+		}
+	}
+	return tvs, nil
+}
+
+// fermerAutreTx : clé retirée (passkey cred, ou clé de récupération : nil) : ferme l'autre session si cette clé
+// l'a ouverte ; celle qui la retire vient de le prouver et reste.
+func fermerAutreTx(tx *sql.Tx, c Courante, cred []byte) error {
+	_, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND site=? AND cred IS ?`, c.H[:], boolInt(!c.Site), nulle(cred))
+	return err
 }
 
 // vider : WAL replié et ramené à zéro après un effacement (§8.2 : WAL vidé après chaque

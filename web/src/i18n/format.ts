@@ -31,17 +31,3 @@ export function formatClock(epochMs: number, lang: Lang): string {
   if (lang === "fr") return `${d.getHours()}${sp(lang)}h${sp(lang)}${String(d.getMinutes()).padStart(2, "0")}`;
   return new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(d);
 }
-
-/**
- * Date et heure, format unique du site : « 5 nov. à 21 h 14 » ; « Nov 5 at 9:14 PM ». Insécable entre le jour et le mois.
- */
-export function formatDayTime(epochMs: number, lang: Lang): string {
-  return `${formatDay(epochMs, lang)} ${lang === "fr" ? "à" : "at"} ${formatClock(epochMs, lang)}`;
-}
-
-/** Jour seul : « 5 nov. » ; « Nov 5 ». */
-function formatDay(epochMs: number, lang: Lang): string {
-  const d = new Date(epochMs);
-  if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
-  return new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
-}

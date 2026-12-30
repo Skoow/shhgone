@@ -245,7 +245,8 @@ var routesCompte = [][2]string{
 	{"GET", "/api/account/vault/profile"}, {"PUT", "/api/account/vault/profile"}, {"GET", "/api/account/vault/private"},
 	{"PUT", "/api/account/vault/private"}, {"POST", "/api/account/username/check"}, {"POST", "/api/account/username"},
 	{"GET", "/api/account"}, {"GET", "/api/account/export"}, {"POST", "/api/account/delete"},
-	{"POST", "/api/account/device/wait"}, {"POST", "/api/account/device/answer"},
+	{"POST", "/api/account/signin/code"}, {"POST", "/api/account/phone/code"}, {"POST", "/api/account/phone/close"}, {"POST", "/api/account/site/close"},
+	{"POST", "/api/account/request"}, {"POST", "/api/account/request/cancel"}, {"POST", "/api/account/request/answer"}, {"POST", "/api/account/reauth/key"},
 }
 
 // Récupération par la clé (A_r) : clé inconnue → identifiants (403), forme fausse → 400 ; juste →
@@ -261,7 +262,7 @@ func TestRecupHTTP(t *testing.T) {
 		strings.Contains(w.Body.String(), in.aR) {
 		t.Fatal(w.Body.String())
 	}
-	// Un seul appareil par compte : la session de l'inscription est fermée.
+	// Un seul téléphone connecté : la session de l'inscription est fermée.
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(d["session"].(string))}), 200, "")
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 401, `{"error":"session"}`)
 	for _, b := range []string{
@@ -400,14 +401,14 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "cree_le,demande,h" || et["demande"] != nil || et["h"] != a.h {
+	if cles(et) != "attend,cle_a_changer,cree_le,demande,h,site,telephone" || et["site"] != nil || fmt.Sprint(et["telephone"]) != "map[depuis:2026-11 passkey:false]" || et["h"] != a.h {
 		t.Fatal(w.Body.String())
 	}
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
-	if cles(x) != "appareils,cree_le,demande,passkeys,pause_appareil,pseudo_changes,session_mois,vu_mois" ||
-		!strings.Contains(w.Body.String(), `"refuse":false,"cle_pub":"`) ||
+	if cles(x) != "cle,cree_le,passkeys,pseudo_changes,session_mois,telephone,vu_mois" ||
+		!strings.Contains(w.Body.String(), `"telephone":{"ajoute":"2026-11","deconnecte":false}`) ||
 		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"session_mois":"2026-11"`) ||
 		!strings.Contains(w.Body.String(), `"be":true,"prf":true,"cle_pub":"`) {
 		t.Fatal(w.Body.String())
@@ -499,92 +500,161 @@ func TestPseudoCanonRecalculeHTTP(t *testing.T) {
 		body: []byte(`{"p_canon":"bobl","pseudo":"B0B1"}`)}), 200, `{"libre":false}`)
 }
 
-// Appareil connu par HTTP (D42-119) : un nouvel appareil attend (202), l'appareil connu voit la
-// demande et l'accepte (session récente) ; le nouveau entre par device/wait. Un refus bloque
-// l'appareil et met en pause les demandes.
-func TestAppareilHTTP(t *testing.T) {
-	e := newEnvCompte(t)
+// navigateur : ce qu'un navigateur ajoute de lui-même à un POST ; session (facultative).
+func navigateur(session string) map[string]string {
+	h := map[string]string{"Origin": origineCompte, "Sec-Fetch-Site": "same-origin"}
+	if session != "" {
+		h["X-Shh-Session"] = session
+	}
+	return h
+}
+
+// ouvrirSite : session du site par la clé de récupération, dans un navigateur jamais vu.
+func (e envCompte) ouvrirSite(t testing.TB, remote, aR string) string {
+	t.Helper()
+	m := e.preuve(t, remote, map[string]any{"a_r": aR, "persistante": false})
+	delete(m, "appareil")
+	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: remote, hdr: navigateur(""), body: mustJSON(m)})
+	expect(t, w, 200, "")
+	d := jsonOf(t, w)
+	if cles(d) != "blob_profil,env_r,gen_profil,h,session" { // jamais le coffre privé
+		t.Fatal(cles(d))
+	}
+	return d["session"].(string)
+}
+
+// parCode : finit la connexion w (202) avec un code donné par la session s.
+func (e envCompte) parCode(t testing.TB, w *httptest.ResponseRecorder, s string) *httptest.ResponseRecorder {
+	t.Helper()
+	expect(t, w, 202, "")
+	d := jsonOf(t, w)
+	if cles(d) != "code_demande,fin,jeton" || d["code_demande"] != true {
+		t.Fatal(w.Body.String())
+	}
+	c := e.do(req{method: "POST", path: "/api/account/phone/code", hdr: sess(s), body: []byte(`{}`)})
+	expect(t, c, 200, "")
+	return e.do(req{method: "POST", path: "/api/account/signin/code", body: mustJSON(map[string]any{"jeton": d["jeton"], "code": jsonOf(t, c)["code"]})})
+}
+
+// Téléphone volé, plus aucun appareil : la personne ouvre le site avec sa clé de récupération dans un navigateur
+// jamais vu, demande la déconnexion du téléphone ; 24 h sans réponse : il reçoit l'ordre d'effacer et rien d'autre ; elle
+// en connecte un autre avec le code du site ; le volé reste dehors.
+func TestTelephoneVoleHTTP(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
 	const ip = "203.0.113.150:1"
 	a := e.inscrire(t, ip, "lea")
-	S := sess(a.session)
-	b, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	demander := func(k *ecdsa.PrivateKey) *httptest.ResponseRecorder {
+	recup := func(k *ecdsa.PrivateKey) *httptest.ResponseRecorder {
 		m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false})
 		delete(m, "appareil")
 		return e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(appareil(k, m))})
 	}
-	w := demander(b)
-	expect(t, w, 202, "")
+	vivante := func(s string) int { return e.do(req{method: "GET", path: "/api/account", hdr: sess(s)}).Code }
+	site := e.ouvrirSite(t, ip, a.aR)
+	S := navigateur(site)
+	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
+	expect(t, w, 200, "")
+	if d := jsonOf(t, w); fmt.Sprint(d["telephone"], d["site"]) != "map[depuis:2026-11 passkey:false] map[depuis:2026-11]" {
+		t.Fatal(w.Body.String())
+	}
+	if vivante(a.session) != 200 {
+		t.Fatal("ouvrir le site a fermé le téléphone")
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/phone/close", hdr: sess(a.session), body: []byte(`{}`)}), 403, `{"error":"sorte"}`)
+	for route, corps := range map[string]string{"phone/close": `{"passkey":false}`, "phone/code": `{}`, "delete": `{}`, "passkeys/begin": `{}`,
+		"recovery/renew": string(mustJSON(map[string]any{"v_r": enc.EncodeToString(rnd(32)), "env_r": enc.EncodeToString(rnd(60))}))} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/" + route, hdr: S, body: []byte(corps)}), 403, `{"error":"attente"}`)
+	}
+	for _, g := range []string{"", "autre"} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: mustJSON(map[string]any{"geste": g})}), 400, badRequest)
+	}
+	w = e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: []byte(`{"geste":"telephone"}`)})
+	expect(t, w, 200, "")
+	demande := fmt.Sprintf(`"demande":{"geste":"telephone","fin":%d,"accord":false}`, e.clk.Now().Add(24*time.Hour+time.Minute-1).Truncate(time.Minute).Unix())
+	if w.Body.String() != "{"+demande+"}" {
+		t.Fatal(w.Body.String())
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/request", hdr: S, body: []byte(`{"geste":"code"}`)}), 409, `{"error":"demande"}`)
+	w = e.do(req{method: "GET", path: "/api/account", hdr: sess(a.session)})
+	expect(t, w, 200, "")
+	if !strings.Contains(w.Body.String(), demande) {
+		t.Fatal(w.Body.String())
+	}
+	if _, err := e.cdb.Exec(`UPDATE sessions SET expire_jour=expire_jour+864000, persistante=1`); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.Add(24*time.Hour + time.Minute)
+	if err := e.svc.Echeances(e.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range [][3]string{{"GET", "/api/account"}, {"GET", "/api/account/vault/profile"}, {"DELETE", "/api/directory/entry"},
+		{"POST", "/api/account/request/cancel", `{}`}} {
+		expect(t, e.do(req{method: r[0], path: r[1], hdr: sess(a.session), body: []byte(r[2])}), 401, `{"error":"effacer"}`)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: sess(a.session), body: []byte(`{}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(a.session)}), 401, `{"error":"session"}`)
+	site = e.ouvrirSite(t, ip, a.aR)
+	S = navigateur(site)
+	vole := recup(appTest)
+	expect(t, vole, 202, "")
+	neuf, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	w = e.parCode(t, recup(neuf), site)
+	expect(t, w, 200, "")
 	d := jsonOf(t, w)
-	jeton, _ := d["jeton"].(string)
-	if cles(d) != "attente,fin,jeton" || d["attente"] != true || len(jeton) != 43 {
+	if cles(d) != "blob_prive,blob_profil,env_r,gen_prive,gen_profil,h,session" {
 		t.Fatal(w.Body.String())
 	}
-	attendre := func() *httptest.ResponseRecorder {
-		return e.do(req{method: "POST", path: "/api/account/device/wait", body: mustJSON(map[string]string{"jeton": jeton})})
+	if vivante(d["session"].(string)) != 200 || vivante(site) != 200 {
+		t.Fatal("nouveau téléphone pas entré")
 	}
-	w = attendre()
-	expect(t, w, 202, "")
-	if cles(jsonOf(t, w)) != "attente,fin" {
-		t.Fatal(w.Body.String())
+	const refus = `{"error":"code"}`
+	for _, code := range []string{"", "12345678", "123456789012345678901234567890"} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/signin/code", body: mustJSON(map[string]any{"jeton": jsonOf(t, vole)["jeton"], "code": code})}), 403, refus)
 	}
-	// L'appareil connu reste connecté et voit la demande.
-	w = e.do(req{method: "GET", path: "/api/account", hdr: S})
-	expect(t, w, 200, "")
-	if fmt.Sprint(jsonOf(t, w)["demande"]) != fmt.Sprintf("map[fin:%v sorte:cle]", d["fin"]) {
-		t.Fatal(w.Body.String())
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/code", body: mustJSON(map[string]any{"jeton": enc.EncodeToString(rnd(32)), "code": "12345678"})}), 404, notFound)
+	// L'app ferme le site.
+	app := sess(d["session"].(string))
+	expect(t, e.do(req{method: "POST", path: "/api/account/site/close", hdr: S, body: []byte(`{}`)}), 403, `{"error":"sorte"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/site/close", hdr: app, body: []byte(`{}`)}), 200, `{}`)
+	if vivante(site) != 401 {
+		t.Fatal("site encore ouvert")
 	}
-	// Un autre nouvel appareil : une demande à la fois.
-	c, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	expect(t, demander(c), 409, "")
-	for _, x := range []string{`{}`, `{"accepter":null}`} {
-		expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(x)}), 400, badRequest)
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", body: []byte(`{"accepter":true}`)}), 401, `{"error":"session"}`)
-	e.clk.Add(6 * time.Minute)
-	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 403, `{"error":"recent"}`)
-	// Session rouverte par la clé : récente, mais sans geste de passkey (Face ID) : refusée.
-	r := e.recup(t, ip, a)
-	S = sess(r)
-	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 403, `{"error":"recent"}`)
-	if c, _ := e.reauth(t, r, a.auth, a.pk); c != 200 {
-		t.Fatal(c)
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 200, `{}`)
-	// Acceptée, pas encore entrée : à part, pour se refuser encore.
-	w = e.do(req{method: "GET", path: "/api/account", hdr: S})
-	if m := jsonOf(t, w); m["demande"] != nil || fmt.Sprint(m["demande_acceptee"]) != fmt.Sprintf("map[fin:%v sorte:cle]", d["fin"]) {
-		t.Fatal(w.Body.String())
-	}
-	w = attendre()
-	expect(t, w, 200, "")
-	if cles(jsonOf(t, w)) != "blob_prive,blob_profil,env_r,gen_prive,gen_profil,h,session" {
-		t.Fatal(w.Body.String())
-	}
-	expect(t, attendre(), 403, `{"error":"appareil_refuse"}`) // jeton déjà servi
-	// b est connu : il entre aussitôt. c demande, a refuse : c bloqué, pause des demandes.
-	e.recup(t, ip, a)
-	if w := demander(b); w.Code != 200 {
-		t.Fatal(w.Body.String())
-	}
-	S = sess(e.recup(t, ip, a))
-	expect(t, demander(c), 202, "")
-	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":false}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":false}`)}), 404, `{"error":"not_found"}`)
-	expect(t, demander(c), 403, `{"error":"appareil_refuse"}`)
-	d2, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	w = demander(d2)
-	expect(t, w, 403, "")
-	if jsonOf(t, w)["error"] != "pause_appareil" {
-		t.Fatal(w.Body.String())
-	}
-	// Signature fausse : 400.
-	m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false})
-	m["appareil"].(map[string]string)["sig"] = enc.EncodeToString(rnd(64))
-	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(m)}), 400, badRequest)
 }
 
-// Liste, fermeture à distance et nom des sessions retirés (une seule session par compte) : 404 comme
+// Une session du site ne donne aucun accès à la messagerie : ni secrets, ni entrée d'annuaire, ni jetons ; un compte ne
+// se crée pas depuis un navigateur ; un seul des deux en-têtes suffit à reconnaître un navigateur.
+func TestSiteSansMessagerie(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	const ip = "203.0.113.151:1"
+	a := e.inscrire(t, ip, "lea")
+	S := navigateur(e.ouvrirSite(t, ip, a.aR))
+	entree, _ := corpsEntree("lea", "trouvable")
+	const sorte = `{"error":"sorte"}`
+	for _, x := range []struct {
+		methode, route string
+		corps          any
+	}{
+		{"PUT", "/api/directory/entry", entree},
+		{"DELETE", "/api/directory/entry", nil},
+		{"POST", "/api/directory/keypackages", map[string]any{"kps": []string{enc.EncodeToString(rnd(300))}, "dernier_recours": 0}},
+		{"POST", "/api/directory/tokens", map[string]any{"recherche": []string{enc.EncodeToString(rnd(259))}}},
+		{"PUT", "/api/account/vault/private", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)}},
+	} {
+		expect(t, e.do(req{method: x.methode, path: x.route, hdr: S, body: mustJSON(x.corps)}), 403, sorte)
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/account/vault/private", hdr: S}), 403, `{"error":"recent"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account/vault/profile", hdr: S}), 200, "")
+	etape, opts := e.debutInscription(t, ip)
+	cred, _, err := webauthntest.Nouveau(webauthntest.ES256).Creer(opts, origineCompte, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"Origin", "Sec-Fetch-Site"} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/signup/finish", remote: ip, hdr: map[string]string{h: navigateur("")[h]},
+			body: mustJSON(corpsFin(etape, cred, "zoe", rnd(32)))}), 403, sorte)
+	}
+}
+
+// Liste, fermeture à distance et nom des sessions retirés (une app et un site au plus par compte) : 404 comme
 // une route inconnue, même avec une session, et la session reste ouverte.
 func TestRoutesDesSessionsRetirees(t *testing.T) {
 	e := newEnvCompte(t)
@@ -597,4 +667,44 @@ func TestRoutesDesSessionsRetirees(t *testing.T) {
 		expect(t, e.do(req{method: r.method, path: r.path, body: []byte(r.corps), hdr: sess(in.session)}), 404, notFound)
 	}
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 200, "")
+}
+
+// Le téléphone refuse : le site se ferme, la clé qui l'avait ouvert est à changer. Deux preuves : plus d'attente, et le
+// téléphone est déconnecté aussitôt.
+func TestDemandeRefuseePuisDeuxPreuves(t *testing.T) {
+	e := newEnvCompte(t)
+	const ip = "203.0.113.152:1"
+	a := e.inscrire(t, ip, "lea")
+	poste := func(hdr map[string]string, route string, corps any) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/account/" + route, remote: ip, hdr: hdr, body: mustJSON(corps)})
+	}
+	app := sess(a.session)
+	S := navigateur(e.ouvrirSite(t, ip, a.aR))
+	w := poste(S, "request", map[string]any{"geste": "cle"})
+	expect(t, w, 200, "")
+	rep := jsonOf(t, w)["demande"].(map[string]any)
+	delete(rep, "accord")
+	expect(t, poste(app, "request/answer", rep), 400, badRequest)
+	rep["accepter"] = false
+	expect(t, poste(app, "request/answer", rep), 403, `{"error":"recent"}`)
+	e.reauth(t, a.session, a.auth, a.pk)
+	expect(t, poste(S, "request/answer", rep), 403, `{"error":"sorte"}`)
+	expect(t, poste(app, "request/answer", rep), 200, `{}`)
+	expect(t, poste(app, "request/answer", rep), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
+	w = e.do(req{method: "GET", path: "/api/account", hdr: app})
+	if d := jsonOf(t, w); d["demande"] != nil || d["cle_a_changer"] != true || d["attend"] != false {
+		t.Fatal(w.Body.String())
+	}
+
+	b := e.inscrire(t, "203.0.113.153:1", "zoe")
+	S = navigateur(e.ouvrirSite(t, ip, b.aR))
+	expect(t, poste(S, "phone/close", map[string]any{"passkey": false}), 403, `{"error":"attente"}`)
+	expect(t, poste(S, "reauth/key", map[string]any{"a_r": a.aR}), 403, `{"error":"identifiants"}`)
+	expect(t, poste(S, "reauth/key", map[string]any{"a_r": b.aR}), 200, `{}`)
+	expect(t, poste(S, "phone/close", map[string]any{"passkey": false}), 403, `{"error":"attente"}`) // la clé deux fois
+	e.reauth(t, S["X-Shh-Session"], b.auth, b.pk)
+	expect(t, poste(S, "request", map[string]any{"geste": "telephone"}), 200, `{"demande":null}`)
+	expect(t, poste(S, "phone/close", map[string]any{"passkey": false}), 200, `{}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(b.session)}), 401, `{"error":"effacer"}`)
 }

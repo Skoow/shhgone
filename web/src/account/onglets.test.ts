@@ -28,7 +28,7 @@ const compte = () => [...srv.comptes.values()][0]!;
 /** Onglet connecté à un compte créé dans l'app. */
 async function connecte() {
   configurerNavigateur(() => auth.navigateur([]));
-  await compteDeLApp(srv, idb);
+  await compteDeLApp(srv);
   const c = await onglet();
   await c.seConnecter("defaut", async () => ({ altcha: "x", hp: "", shown_at: "t" }));
   return c;

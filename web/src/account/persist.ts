@@ -3,14 +3,14 @@
 // IndexedDB `shhdrop-compte`, nommée et lue seulement ici. Enregistrements chacun chiffré
 // AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base :
 // - « session » : toujours (plus de case « Rester connecté » depuis D42-65, 2 décembre) : jeton
-//   de session, h, K_compte, passkey de la session, plus grands gen vus ; effacée par « Se
+//   de session, h, K_compte, passkey de la session, plus grand gen vu ; effacée par « Se
 //   déconnecter » ;
 // - « cle » : clé locale de l'appareil (h, K_compte), gardée quand la passkey n'ouvre pas les données ici (pas de PRF, ou sortie PRF sans enveloppe) : sinon chaque
 //   connexion redemanderait la clé de récupération (§5.5). L'écran le dit.
-// - « gens » (décision du propriétaire du 1er décembre, D42-43) : les plus grands numéros de
-//   version (`gen`) vus des deux coffres du compte : à la connexion
+// - « gens » (décision du propriétaire du 1er décembre, D42-43) : le plus grand numéro de
+//   version (`gen`) vu du coffre de profil : à la connexion
 //   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
-//   serveur). Deux entiers et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
+//   serveur). Un entier et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
 //   effacés par « Se déconnecter » avec le reste.
 // Les anciens enregistrements (`ANCIENS`) sont effacés au chargement.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
@@ -36,7 +36,7 @@ const AAD = {
 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
-export type Sauvegarde = { jeton: string; h: Uint8Array; kCompte: Uint8Array; credId: Uint8Array | null; parRecup: boolean; genProfil: number; genPrive: number };
+export type Sauvegarde = { jeton: string; h: Uint8Array; kCompte: Uint8Array; credId: Uint8Array | null; parRecup: boolean; genProfil: number };
 export type CleLocale = { h: Uint8Array; kCompte: Uint8Array };
 
 /** IndexedDB du navigateur, ou null (refusé : navigation privée de certains navigateurs, cadres). */
@@ -103,7 +103,6 @@ export async function sauver(idb: IDBFactory, s: Sauvegarde): Promise<void> {
     cred_id: s.credId === null ? "" : b64u(s.credId as Bytes),
     par_recup: s.parRecup,
     gen_profil: s.genProfil,
-    gen_prive: s.genPrive,
   });
 }
 
@@ -112,13 +111,9 @@ export async function lire(idb: IDBFactory): Promise<Sauvegarde | null> {
   const o = await relire(idb, SESSION);
   if (!o) return null;
   try {
-    const gen = (k: string) => {
-      if (!Number.isSafeInteger(o[k]) || (o[k] as number) < 0) throw new Error();
-      return o[k] as number;
-    };
-    if (typeof o.jeton !== "string" || unb64u(o.jeton).length !== 32 || typeof o.par_recup !== "boolean" || typeof o.cred_id !== "string") return null;
+    if (typeof o.jeton !== "string" || unb64u(o.jeton).length !== 32 || typeof o.par_recup !== "boolean" || typeof o.cred_id !== "string" || !estGen(o.gen_profil)) return null;
     const credId = o.cred_id === "" ? null : unb64u(o.cred_id);
-    return { jeton: o.jeton, h: octets(o, "h", 16), kCompte: octets(o, "k_compte", 32), credId, parRecup: o.par_recup, genProfil: gen("gen_profil"), genPrive: gen("gen_prive") };
+    return { jeton: o.jeton, h: octets(o, "h", 16), kCompte: octets(o, "k_compte", 32), credId, parRecup: o.par_recup, genProfil: o.gen_profil };
   } catch {
     return null;
   }
@@ -145,7 +140,7 @@ export async function lireCle(idb: IDBFactory, h: Uint8Array): Promise<Bytes | n
   }
 }
 
-export type GensVus = { genProfil: number; genPrive: number };
+const estGen = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
 /** Empreinte du compte pour « gens » : SHA-256(étiquette ‖ h), jamais h lui-même. */
 async function empreinteCompte(h: Uint8Array): Promise<string> {
@@ -156,24 +151,21 @@ async function empreinteCompte(h: Uint8Array): Promise<string> {
   return b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", m)));
 }
 
-/** Les plus grands gen vus sur cet appareil pour le compte h, ou null (aucun, autre compte, illisible). */
-export async function lireGens(idb: IDBFactory, h: Uint8Array): Promise<GensVus | null> {
+/** Le plus grand gen vu sur cet appareil pour le compte h, ou null (aucun, autre compte, illisible). */
+export async function lireGen(idb: IDBFactory, h: Uint8Array): Promise<number | null> {
   const o = await relire(idb, GENS);
   if (!o || o.c !== (await empreinteCompte(h))) return null;
-  const ok = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-  return ok(o.gen_profil) && ok(o.gen_prive) ? { genProfil: o.gen_profil, genPrive: o.gen_prive } : null;
+  return estGen(o.gen_profil) ? o.gen_profil : null;
 }
 
-/** Retient les plus grands gen vus pour le compte h (jamais moins que ceux déjà retenus pour lui). */
-export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Promise<void> {
+/** Retient le plus grand gen vu pour le compte h (jamais moins que celui déjà retenu pour lui). */
+export async function sauverGen(idb: IDBFactory, h: Uint8Array, gen: number): Promise<void> {
   const b = base(idb);
   // Version lue avant le contenu : un autre onglet qui écrit entre-temps fait relire.
   const version = (await b.get(GENS))?.v ?? 0;
-  const vus = await lireGens(idb, h);
-  const n = { genProfil: Math.max(g.genProfil, vus?.genProfil ?? 0), genPrive: Math.max(g.genPrive, vus?.genPrive ?? 0) };
-  if (vus && vus.genProfil === n.genProfil && vus.genPrive === n.genPrive) return;
-  const rec = await sceller(b, GENS, { c: await empreinteCompte(h), gen_profil: n.genProfil, gen_prive: n.genPrive });
-  if (!(await b.putSi(GENS, rec, version))) await sauverGens(idb, h, g);
+  if (((await lireGen(idb, h)) ?? -1) >= gen) return;
+  const rec = await sceller(b, GENS, { c: await empreinteCompte(h), gen_profil: gen });
+  if (!(await b.putSi(GENS, rec, version))) await sauverGen(idb, h, gen);
 }
 
 /** Retire les enregistrements qui ne servent plus. Rien n'est créé sans base. */
@@ -183,7 +175,7 @@ export async function retirerAnciens(idb: IDBFactory): Promise<void> {
 }
 
 /**
- * Déconnexion : la base entière disparaît (session gardée, clé locale, gen vus, clé de
+ * Déconnexion : la base entière disparaît (session gardée, clé locale, gen vu, clé de
  * chiffrement).
  */
 export const effacer = (idb: IDBFactory): Promise<void> => base(idb).drop();

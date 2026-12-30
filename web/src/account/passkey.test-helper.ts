@@ -7,7 +7,6 @@
 import { createHash, createHmac, randomFillSync } from "node:crypto";
 import { b64u, unb64u } from "../engine/pure";
 import { entreePrf } from "../engine/index";
-import { signerAppareil } from "./appareil";
 import { lienPasskey, nomAppareil, scellerEtiquette } from "./device";
 import { clesDuCompte, enveloppePrf, enveloppeRecup } from "./keys";
 import * as recup from "./recup";
@@ -172,7 +171,7 @@ export function fauxServeur() {
     for (const c of comptes.values()) for (const p of c.passkeys) if (p.credId === credId) return [c, p];
     return null;
   };
-  const coffres = (c: CompteFaux) => ({ blob_profil: b64u(c.coffres.profil.blob as Bytes), gen_profil: c.coffres.profil.gen, blob_prive: b64u(c.coffres.prive.blob as Bytes), gen_prive: c.coffres.prive.gen });
+  const profil = (c: CompteFaux) => ({ blob_profil: b64u(c.coffres.profil.blob as Bytes), gen_profil: c.coffres.profil.gen });
   const options = (allow: string[]) => ({ challenge: b64u(rnd(32)), rpId: "shh.test", timeout: 300000, userVerification: "required", ...(allow.length ? { allowCredentials: allow.map((id) => ({ type: "public-key", id })) } : {}), extensions: { prf: { eval: { first: FAUSSE_ENTREE } } } });
   const creation = (h: Bytes, exclure: string[]) => ({
     rp: { id: "shh.test", name: "Shhgone" },
@@ -185,42 +184,12 @@ export function fauxServeur() {
     attestation: "none",
     extensions: { credProps: true, prf: { eval: { first: FAUSSE_ENTREE } } },
   });
-  // Appareil connu (D42-119), comme le serveur : signature vérifiée (ECDSA P-256, SHA-256 de
-  // « shhdrop/v3/compte/appareil\0 » ‖ défi) ; un nouvel appareil attend (202) l'accord du connu.
-  const appareils = new Map<string, Set<string>>(); // b64u(h) → clés connues
-  type Demande = { h: string; cle: string; sorte: "passkey" | "cle"; accepte: boolean; fin: number; ouvrir: () => Obj };
-  const demandes = new Map<string, Demande>(); // jeton → demande
-  const refuses = new Set<string>(); // clés refusées, pour toujours
-  const pauses = new Set<string>(); // b64u(h) : aucune demande reçue (2 à 3 jours après un refus)
-  const FIN = 1_797_984_000;
-  const appareilVerifie = async (b: Obj, defi: Uint8Array): Promise<string | null> => {
-    const a = b.appareil as Obj | undefined;
-    if (typeof a?.cle !== "string" || typeof a.sig !== "string") return null;
-    const cle = unb64u(a.cle), sig = unb64u(a.sig);
-    if (cle.length !== 65 || sig.length !== 64) return null;
-    const pub = await crypto.subtle.importKey("raw", cle, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    const msg = new Uint8Array([...new TextEncoder().encode("shhdrop/v3/compte/appareil\0"), ...defi]);
-    return (await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sig, msg)) ? a.cle : null;
-  };
-  /** Connu (ou premier appareil du compte) : null, ouvrir tout de suite ; sinon la réponse 202 ou le refus. */
-  const admettre = (h: string, cle: string, sorte: Demande["sorte"], ouvrir: () => Obj): Response | null => {
-    const connus = appareils.get(h) ?? new Set<string>();
-    appareils.set(h, connus);
-    if (connus.size === 0) connus.add(cle);
-    if (connus.has(cle)) return null;
-    if (refuses.has(cle)) return err(403, "appareil_refuse");
-    const jeton = b64u(rnd(32));
-    const [enCours, d] = [...demandes].find(([, x]) => x.h === h) ?? [];
-    if (d && d.cle !== cle) return err(409, "demande_en_cours", { fin: d.fin });
-    if (!d && pauses.has(h)) return err(403, "pause_appareil", { fin: FIN });
-    if (enCours) demandes.delete(enCours);
-    demandes.set(jeton, { h, cle, sorte, accepte: false, fin: FIN, ouvrir });
-    return ok({ attente: true, jeton, fin: FIN }, 202);
-  };
   /** Identités ajoutées supprimées (s_boite). */
   const identitesSupprimees: string[] = [];
   /** `enveloppesMax` : limite d'enveloppes par passkey (4 au serveur). */
-  const reglages = { identitesEnPanne: false, enveloppesMax: 4 };
+  const reglages = { identitesEnPanne: false, enveloppesMax: 4, telephone: null as { depuis: string; passkey: boolean } | null, demande: null as Obj | null, attend: false };
+  /** Geste grave refusé tant qu'il n'est pas accordé (serveur : permisTx). */
+  const attente = (geste: string) => (reglages.attend && !(reglages.demande?.geste === geste && reglages.demande.accord) ? err(403, "attente") : null);
 
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -257,8 +226,6 @@ export function fauxServeur() {
       case "POST signup/finish": {
         const e = etapes.get(body.etape as string);
         if (!e || e.sorte !== "inscription") return err(404, "not_found");
-        const app = await appareilVerifie(body, unb64u(body.etape as string));
-        if (!app) return err(400, "bad_request");
         const cr = body.credential as Obj;
         if (!sansSortie(cr) || typeof cr?.rawId !== "string") return err(400, "bad_request");
         for (const k of ["env", "cred_etiquette"]) if (typeof body[k] !== "string") return err(400, "bad_request");
@@ -275,7 +242,6 @@ export function fauxServeur() {
           passkeys: [{ credId: cr.rawId as string, userHandle: b64u(h), envs: body.env ? [body.env as string] : [], etiquette: body.cred_etiquette as string, be: true }],
         });
         etapes.delete(body.etape as string);
-        appareils.set(b64u(h), new Set([app]));
         return ok({ session: ouvrirSession(b64u(h), cr.rawId as string, false), h: b64u(h) }, 201);
       }
       case "POST signin/begin": {
@@ -288,8 +254,6 @@ export function fauxServeur() {
         if (!preuveOk(body)) return err(400, "bad_request");
         const e = etapes.get(body.etape as string);
         if (!e || e.sorte !== "connexion") return err(404, "not_found");
-        const app = await appareilVerifie(body, unb64u(body.etape as string));
-        if (!app) return err(400, "bad_request");
         etapes.delete(body.etape as string);
         const cr = body.credential as Obj;
         if (!sansSortie(cr)) return err(400, "bad_request");
@@ -297,40 +261,43 @@ export function fauxServeur() {
         const uh = (cr.response as Obj | undefined)?.userHandle;
         if (!t || uh !== t[1].userHandle) return err(403, "identifiants");
         const [cc, p] = t;
-        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), p.credId, false), h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...coffres(cc) });
-        return admettre(b64u(cc.h), app, "passkey", ouvrir) ?? ok(ouvrir());
+        return ok({ session: ouvrirSession(b64u(cc.h), p.credId, false), h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...profil(cc) });
       }
       case "POST recovery": {
         if (!preuveOk(body)) return err(400, "bad_request");
-        const app = await appareilVerifie(body, sha256(new TextEncoder().encode(body.altcha as string)));
-        if (!app) return err(400, "bad_request");
         const vR = b64u(sha256(unb64u(body.a_r as string)));
         const cc = [...comptes.values()].find((x) => x.vR === vR);
         if (!cc) return err(403, "identifiants");
-        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), null, true), h: b64u(cc.h), env_r: cc.envR, ...coffres(cc) });
-        return admettre(b64u(cc.h), app, "cle", ouvrir) ?? ok(ouvrir());
+        return ok({ session: ouvrirSession(b64u(cc.h), null, true), h: b64u(cc.h), env_r: cc.envR, ...profil(cc) });
       }
-      case "POST device/wait": {
-        const d = demandes.get(body.jeton as string);
-        if (!d) return err(403, "appareil_refuse");
-        if (!d.accepte) return ok({ attente: true, fin: d.fin }, 202);
-        demandes.delete(body.jeton as string);
-        appareils.get(d.h)!.add(d.cle);
-        return ok(d.ouvrir());
-      }
-      case "POST device/answer": {
-        if (!s) return err(401, "session");
-        const j = [...demandes].find(([, d]) => d.h === s.h)?.[0];
-        if (!j || (body.accepter === true && demandes.get(j)!.accepte)) return err(404, "not_found");
-        if (body.accepter === true) {
-          if (!s.geste) return err(403, "recent");
-          s.geste = false;
-          demandes.get(j)!.accepte = true;
-        } else {
-          refuses.add(demandes.get(j)!.cle);
-          pauses.add(s.h);
-          demandes.delete(j);
+      case "POST phone/code":
+        if (!c) return err(401, "session");
+        if (!recente()) return err(403, "recent");
+        return attente("code") ?? ok({ code: "01234567", fin: 1_797_984_000 });
+      case "POST phone/close":
+        if (!c) return err(401, "session");
+        if (!recente()) return err(403, "recent");
+        if (reglages.attend) return err(403, "attente");
+        reglages.telephone = null;
+        return ok({});
+      case "POST request":
+        if (!c) return err(401, "session");
+        if (!recente()) return err(403, "recent");
+        if (reglages.attend) {
+          if (reglages.demande && reglages.demande.geste !== body.geste) return err(409, "demande");
+          reglages.demande ??= { geste: body.geste, fin: 1_798_000_020, accord: false };
         }
+        return ok({ demande: reglages.attend ? reglages.demande : null });
+      case "POST request/cancel":
+        if (!c) return err(401, "session");
+        if (!recente()) return err(403, "recent");
+        reglages.demande = null;
+        return ok({});
+      case "POST reauth/key": {
+        if (!c || !s) return err(401, "session");
+        const vr = b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", unb64u(body.a_r as string))));
+        if (vr !== c.vR) return err(403, "identifiants");
+        s.recente = true;
         return ok({});
       }
       case "POST reauth/begin": {
@@ -360,6 +327,7 @@ export function fauxServeur() {
       case "POST passkeys/begin": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
+        if (attente("passkey_ajout")) return attente("passkey_ajout")!;
         if (c.passkeys.length >= 10) return err(409, "passkeys_max");
         const e = b64u(rnd(32));
         etapes.set(e, { sorte: "ajout", h: c.h });
@@ -421,13 +389,16 @@ export function fauxServeur() {
       case "GET vault/profile":
       case "GET vault/private": {
         if (!c) return err(401, "session");
+        // Le coffre privé ne se lit depuis le site que juste après un geste de passkey.
+        if (r.endsWith("private") && !s?.geste) return err(403, "recent");
         const v = c.coffres[r.endsWith("profile") ? "profil" : "prive"];
         return ok({ blob: b64u(v.blob as Bytes), gen: v.gen });
       }
-      case "PUT vault/profile":
-      case "PUT vault/private": {
+      case "PUT vault/private":
+        return err(403, "sorte");
+      case "PUT vault/profile": {
         if (!c) return err(401, "session");
-        const v = c.coffres[r.endsWith("profile") ? "profil" : "prive"];
+        const v = c.coffres.profil;
         if (body.if_gen !== v.gen) return err(409, "conflict", { gen: v.gen });
         v.blob = unb64u(body.blob as string);
         v.gen++;
@@ -435,9 +406,7 @@ export function fauxServeur() {
       }
       case "GET ":
         if (!c) return err(401, "session");
-        const d = [...demandes.values()].find((x) => x.h === s!.h);
-        const vue = d ? { sorte: d.sorte, fin: d.fin } : null;
-        return ok({ h: b64u(c.h), cree_le: "2026-11-14", ...(d?.accepte ? { demande: null, demande_acceptee: vue } : { demande: vue }) });
+        return ok({ h: b64u(c.h), cree_le: "2026-11-14", telephone: reglages.telephone, demande: reglages.demande, attend: reglages.attend, cle_a_changer: false, site: { depuis: "2026-11" } });
       case "GET export":
         if (!c) return err(401, "session");
         return ok({ cree_le: "2026-11-14", vu_mois: "2026-11", session_mois: "2026-11", passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
@@ -458,19 +427,19 @@ export function fauxServeur() {
   }) as unknown as typeof globalThis.fetch;
   /** Les sessions ne sont plus récentes (5 min passées). */
   const vieillir = () => {
-    for (const x of sessions.values()) x.recente = false;
+    for (const x of sessions.values()) x.recente = x.geste = false;
   };
   /** Redémarrage du serveur : les étapes en cours (en mémoire) sont perdues, le reste est en base. */
   const redemarrer = () => etapes.clear();
-  return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, identitesSupprimees, appareils, demandes, FAUSSE_ENTREE };
+  return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, identitesSupprimees, FAUSSE_ENTREE };
 }
 
 /**
  * Compte créé comme par l'app (le site n'en crée plus) : passkey de l'authentificateur branché,
- * enveloppes, coffres neufs ; `idb` : l'appareil connu du compte. Rend la clé de récupération.
+ * enveloppes, coffres neufs. Rend la clé de récupération.
  * Les requêtes de la création ne restent pas dans `srv.requetes`.
  */
-export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, idb: IDBFactory, pseudo = "Lea"): Promise<string> {
+export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, pseudo = "Lea"): Promise<string> {
   const post = async (r: string, corps: Obj): Promise<Obj> => {
     const rep = await srv.fetch(`https://shh.test/api/account/${r}`, { method: "POST", headers: {}, body: JSON.stringify(corps) });
     if (!rep.ok) throw new Error(`${r} : ${rep.status}`);
@@ -487,7 +456,6 @@ export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, idb: IDB
   const cle = await recup.affichage(r);
   const { vR, kekR } = await recup.derivees(r);
   const nom = nomAppareil("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0");
-  const appareil = await signerAppareil(idb, unb64u(etape));
   const o = await post("signup/finish", {
     etape,
     credential: c.credential,
@@ -496,11 +464,10 @@ export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, idb: IDB
     env: prf ? b64u(await enveloppePrf(prf, h, c.credId, k)) : "",
     v_r: b64u(vR),
     env_r: b64u(await enveloppeRecup(kekR, h, k)),
-    blob_profil: b64u(await sceller("profil", cles.profil, h, 1, profilEnJson({ pseudo, photo: null, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null }))),
-    blob_prive: b64u(await sceller("prive", cles.prive, h, 1, priveEnJson({ ...priveVide(), cleVerifiee: new Date().toISOString().slice(0, 7) }))),
+    blob_profil: b64u(await sceller("profil", cles.profil, h, 1, profilEnJson({ pseudo, photo: null, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null, cleVerifiee: new Date().toISOString().slice(0, 7) }))),
+    blob_prive: b64u(await sceller("prive", cles.prive, h, 1, priveEnJson(priveVide()))),
     persistante: false,
     cred_etiquette: b64u(await scellerEtiquette(cles.etiquette, h, lienPasskey(c.credId), nom)),
-    appareil: { cle: b64u(appareil.cle), sig: b64u(appareil.sig) },
   });
   srv.sessions.delete(o.session as string);
   srv.requetes.length = 0;

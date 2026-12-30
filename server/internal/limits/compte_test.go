@@ -576,3 +576,40 @@ func TestAttestationsParJour(t *testing.T) {
 		t.Fatal("essais non rendus à minuit")
 	}
 }
+
+// Gestes graves demandés depuis le site : DemandesParJour par preuve et par compte, remis à zéro à minuit.
+func TestDemandes(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	pk := []byte("passkey")
+	for i := range DemandesParJour {
+		if !l.AllowDemande(hDe("a"), pk) {
+			t.Fatal(i)
+		}
+	}
+	if l.AllowDemande(hDe("a"), pk) || !l.AllowDemande(hDe("a"), nil) || !l.AllowDemande(hDe("b"), pk) {
+		t.Fatal("borne par preuve et par compte")
+	}
+	now = t0.Add(24 * time.Hour)
+	if !l.AllowDemande(hDe("a"), pk) || DemandesParJour != 3 {
+		t.Fatal("pas remis à zéro")
+	}
+}
+
+// Codes pour connecter un téléphone : CodesParJour par compte, remis à zéro à minuit.
+func TestCodesTelephone(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	for i := range CodesParJour {
+		if !l.AllowCode(hDe("a")) {
+			t.Fatal(i)
+		}
+	}
+	if l.AllowCode(hDe("a")) || !l.AllowCode(hDe("b")) {
+		t.Fatal("borne par compte")
+	}
+	now = t0.Add(24 * time.Hour)
+	if !l.AllowCode(hDe("a")) || CodesParJour != 20 {
+		t.Fatal("pas remis à zéro")
+	}
+}

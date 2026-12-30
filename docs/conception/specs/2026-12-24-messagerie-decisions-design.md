@@ -1268,7 +1268,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     retirer une passkey.
   - **Aller plus vite** (validé) : qui prouve sur le site la passkey **et** la clé de récupération n'attend pas, et le téléphone ne peut pas refuser. Une seule des
     deux : 24 h. Sans la passkey (ordinateur Windows, par exemple), on ouvre le site sur un téléphone relié au même compte Apple ou Google, sinon on attend.
-  - **Limites** : téléphone resté sans réseau 24 h, l'alerte n'est pas vue ; un voleur qui a le téléphone et son code peut refuser une demande faite avec une seule
+  - **Limites** : app fermée, aucune notification ne prévient de la demande (il faudrait relier l'adresse de notification au compte, donc les identités entre elles) : l'app
+    la lit dès qu'elle s'ouvre ou qu'un message la réveille ; téléphone resté sans réseau 24 h, l'alerte n'est pas vue ; un voleur qui a le téléphone et son code peut refuser une demande faite avec une seule
     preuve ; un voleur qui a la passkey et la clé de récupération est, pour le serveur, la personne ; un téléphone sans réseau reçoit l'ordre d'effacer dès que le réseau revient.
 - **D42-226, statistiques** (décision du propriétaire, 30 décembre 2026) : le tableau de bord compare les mois et les années (comptes créés, comptes actifs, messages).
   Des totaux seulement, jamais une donnée par personne ; les comptes actifs se comptent par mois, avec le mois du dernier usage déjà gardé.
+- **D42-227, appels et hors ligne** (décision du propriétaire, 30 décembre 2026) : raccrocher passe par le serveur et ferme aussitôt chez l'autre ; l'autre disparu est
+  raccroché après 16 s de silence. L'app relancée sans réseau montre les messages encore valides, si le téléphone n'a pas redémarré ; les échus sont effacés avant l'affichage.
+  Une réaction ou une modification faite hors ligne attend jusqu'à 7 jours. Un téléphone absent retrouve ses discussions jusqu'à 7 jours.

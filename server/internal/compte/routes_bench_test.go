@@ -9,12 +9,13 @@ package compte
 
 import (
 	"database/sql"
-	"errors"
+	"net/netip"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/attestation"
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
 func BenchmarkSession(b *testing.B) {
@@ -67,9 +68,8 @@ func BenchmarkSupprimer(b *testing.B) {
 	}
 }
 
-// Appareil connu (D42-119) : vérification de la signature d'appareil (ajoutée à inscription/fin,
-// connexion/fin et recup), récupération depuis un appareil connu, et POST device/wait d'une
-// demande en attente (appelée toutes les 5 s par le nouvel appareil).
+// Vérification de la signature du téléphone (inscription/fin, connexion/fin et recup) et récupération depuis le
+// téléphone du compte.
 func BenchmarkVerifierAppareil(b *testing.B) {
 	var defi [32]byte
 	a := nouvelAppareil().signer(defi)
@@ -96,21 +96,150 @@ func BenchmarkRecupAppareilConnu(b *testing.B) {
 	}
 }
 
-func BenchmarkAttendreDemande(b *testing.B) {
+// signin/code et phone/code : un code donné par le site, tapé sur un autre téléphone (la connexion qui le demande est
+// hors du temps mesuré).
+func BenchmarkCodeTelephone(b *testing.B) {
+	bc := nouveauBanc(b)
+	h, _, _ := bc.inscrire(b, "banc")
+	cred := bc.credsDe(b, h)[0]
+	site, err := bc.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: true}}, bc.clk.Now())
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := bc.s.ouvrir(h, entree{cred: cred, e: [32]byte{1}}, bc.clk.Now()); err != nil {
+		b.Fatal(err)
+	}
+	for i := range b.N {
+		b.StopTimer()
+		if i%10 == 9 {
+			bc.s.lim = limits.New(bc.clk.Now)
+		}
+		e := [32]byte{2, byte(i), byte(i >> 8), byte(i >> 16)}
+		_, err := bc.s.ouvrir(h, entree{cred: cred, e: e}, bc.clk.Now())
+		j := codeDemande(b, err)
+		c := bc.deux(b, site.Jeton, cred)
+		b.StartTimer()
+		code, _, err := bc.s.CodeTelephone(c)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := bc.s.OuvrirParCode(j, code); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// phone/close et site/close, deux preuves : la session à fermer est ouverte hors du temps mesuré.
+func BenchmarkFermerLAutre(b *testing.B) {
+	bc := nouveauBanc(b)
+	h, _, _ := bc.inscrire(b, "banc")
+	cred := bc.credsDe(b, h)[0]
+	ouvrir := func(site bool) Courante {
+		bc.db.Exec(`UPDATE appareils SET coupe=0`)
+		o, err := bc.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: site}}, bc.clk.Now())
+		if err != nil {
+			b.Fatal(err)
+		}
+		return bc.deux(b, o.Jeton, cred)
+	}
+	for _, site := range []bool{true, false} {
+		b.Run(map[bool]string{true: "telephone", false: "site"}[site], func(b *testing.B) {
+			c := ouvrir(site)
+			for range b.N {
+				b.StopTimer()
+				ouvrir(!site)
+				b.StartTimer()
+				var err error
+				if site {
+					err = bc.s.FermerTelephone(c, false)
+				} else {
+					err = bc.s.FermerSite(c)
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// request, request/cancel, puis request et request/answer (refus : le site rouvre une session, hors du temps mesuré).
+func BenchmarkDemande(b *testing.B) {
+	bc := nouveauBanc(b)
+	h, _, _ := bc.inscrire(b, "banc")
+	cred := bc.credsDe(b, h)[0]
+	ouvrir := func(site bool) Courante {
+		o, err := bc.s.ouvrir(h, entree{cred: cred, o: OptionsSession{Site: site, Persistante: true}}, bc.clk.Now())
+		if err != nil {
+			b.Fatal(err)
+		}
+		return bc.session(b, o.Jeton)
+	}
+	app := ouvrir(false)
+	app.Geste = true
+	b.Run("demander-annuler", func(b *testing.B) {
+		site := ouvrir(true)
+		for i := range b.N {
+			if i%3 == 0 {
+				b.StopTimer()
+				bc.s.lim = limits.New(bc.clk.Now)
+				b.StartTimer()
+			}
+			if a, err := bc.s.Demander(site, GesteTelephone); err != nil || a == nil {
+				b.Fatal(a, err)
+			}
+			if err := bc.s.Annuler(site); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("refuser", func(b *testing.B) {
+		for i := range b.N {
+			b.StopTimer()
+			if i%3 == 0 {
+				bc.s.lim = limits.New(bc.clk.Now)
+			}
+			a, err := bc.s.Demander(ouvrir(true), GesteTelephone)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.StartTimer()
+			if err := bc.s.Repondre(app, *a, false); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
+// reauth/key.
+func BenchmarkReauthCle(b *testing.B) {
 	bc := nouveauBanc(b)
 	h, _, _ := bc.inscrire(b, "banc")
 	aR := alea32()
-	if _, err := bc.recupConnu(b, h, aR, nouvelAppareil()); err != nil {
+	o, err := bc.recupSite(b, h, aR)
+	if err != nil {
 		b.Fatal(err)
 	}
-	var at ErrEnAttente
-	if _, err := bc.recupAvec(b, h, aR, nouvelAppareil()); !errors.As(err, &at) {
+	c := bc.session(b, o.Jeton)
+	for i := range b.N {
+		ip := netip.AddrFrom16([16]byte{0x20, 1, byte(i >> 24), byte(i >> 16), byte(i >> 8), byte(i)})
+		if err := bc.s.ReauthCle(ip, c, aR); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// GET /api/account : lu toutes les 20 s par le site ouvert.
+func BenchmarkEtat(b *testing.B) {
+	bc := nouveauBanc(b)
+	h, _, _ := bc.inscrire(b, "banc")
+	o, err := bc.recupSite(b, h, alea32())
+	if err != nil {
 		b.Fatal(err)
 	}
-	j := at.Jeton
-	b.ReportAllocs()
-	for range b.N {
-		if _, err := bc.s.Attendre(j); !errors.As(err, &at) {
+	c := bc.session(b, o.Jeton)
+	for b.Loop() {
+		if _, err := bc.s.Etat(c); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -125,14 +254,11 @@ func BenchmarkAttestation(b *testing.B) {
 	a := nouvelAppareil()
 	var tok [32]byte
 	err := bc.s.tx(func(tx *sql.Tx) error {
-		v, err := a.signer([32]byte{}).vu([32]byte{})
-		if err != nil {
+		if err := entrerTx(tx, h, a.e(), bc.clk.Now()); err != nil {
 			return err
 		}
-		if err := ajouterConnuTx(tx, h, v, bc.clk.Now()); err != nil {
-			return err
-		}
-		tok, err = bc.s.creerSessionTx(tx, h, OptionsSession{appareil: v.e[:]}, bc.clk.Now())
+		var err error
+		tok, err = bc.s.creerSessionTx(tx, h, OptionsSession{}, bc.clk.Now())
 		return err
 	})
 	if err != nil {

@@ -4,7 +4,7 @@
 // rien en clair ; « Se déconnecter » supprime la base entière.
 import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, effacer, lire, lireCle, lireGens, retirerAnciens, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
+import { COMPTE_DB, effacer, lire, lireCle, lireGen, retirerAnciens, sauver, sauverCle, sauverGen, sessionGardee, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -13,7 +13,6 @@ const sv = (): Sauvegarde => ({
   credId: new Uint8Array(20).fill(0x33),
   parRecup: false,
   genProfil: 4,
-  genPrive: 9,
 });
 
 /** Tout ce qui est « sur disque », en octets et en texte. */
@@ -83,21 +82,21 @@ describe("persistance de la session et de la clé locale", () => {
   });
 });
 
-// D42-43 : plus grands gen vus, gardés à part de la session.
-describe("gen vus des coffres", () => {
+// D42-43 : plus grand gen vu, gardé à part de la session.
+describe("gen vu du coffre de profil", () => {
   it("jamais moins que déjà retenu ; un autre compte : rien ; h jamais écrit ; effacés avec la base", async () => {
     const idb = fakeIndexedDB();
     const h = new Uint8Array(16).fill(0xa7);
-    expect(await lireGens(idb, h)).toBeNull();
-    await sauverGens(idb, h, { genProfil: 4, genPrive: 9 });
-    await sauverGens(idb, h, { genProfil: 3, genPrive: 12 });
-    expect(await lireGens(idb, h)).toEqual({ genProfil: 4, genPrive: 12 });
-    expect(await lireGens(idb, new Uint8Array(16).fill(1))).toBeNull();
+    expect(await lireGen(idb, h)).toBeNull();
+    await sauverGen(idb, h, 4);
+    await sauverGen(idb, h, 3);
+    expect(await lireGen(idb, h)).toBe(4);
+    expect(await lireGen(idb, new Uint8Array(16).fill(1))).toBeNull();
     const d = disque(idb);
     expect(d.text).not.toContain(Buffer.from(h).toString("base64url"));
     expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
     await effacer(idb);
-    expect(await lireGens(idb, h)).toBeNull();
+    expect(await lireGen(idb, h)).toBeNull();
   });
 
   it("deux onglets à la fois : jamais de recul", async () => {
@@ -106,9 +105,9 @@ describe("gen vus des coffres", () => {
     const autre = await import("./persist");
     for (let i = 0; i < 20; i++) {
       const idb = fakeIndexedDB();
-      await sauverGens(idb, h, { genProfil: 5, genPrive: 5 });
-      await Promise.all([sauverGens(idb, h, { genProfil: 7, genPrive: 5 }), autre.sauverGens(idb, h, { genProfil: 6, genPrive: 6 })]);
-      expect(await lireGens(idb, h)).toEqual({ genProfil: 7, genPrive: 6 });
+      await sauverGen(idb, h, 5);
+      await Promise.all([sauverGen(idb, h, 7), autre.sauverGen(idb, h, 6)]);
+      expect(await lireGen(idb, h)).toBe(7);
     }
   });
 });

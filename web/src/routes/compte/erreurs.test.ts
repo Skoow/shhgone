@@ -35,16 +35,3 @@ describe("refus 429 du compte", () => {
     for (const m of ["connexion", "cle", "parametres"] as const) expect(erreur(lim, m).texte).not.toMatch(/tentative/iu);
   });
 });
-
-// D42-119 : nouvel appareil refusé, autre demande en cours, pause après un refus (avec sa fin).
-describe("nouvel appareil", () => {
-  it("refusé, demande en cours, pause datée ou non, FR et EN", () => {
-    expect(erreur(new CompteError(403, "appareil_refuse"), "connexion").texte).toBe("Connexion refusée par l'appareil habituel du compte.");
-    expect(erreur(new CompteError(409, "demande_en_cours"), "cle").texte).toBe("Un autre appareil attend déjà l'accord de ce compte.");
-    const fin = Date.UTC(2026, 11, 22) / 1000;
-    expect(erreur(new CompteError(403, "pause_appareil", { fin }), "cle").texte).toMatch(/^Jusqu'au 22\sdéc\. à \d{1,2}\sh\s\d\d, ce compte n'accepte aucun nouvel appareil\.$/u);
-    expect(erreur(new CompteError(403, "pause_appareil"), "cle").texte).toBe("Ce compte n'accepte pas de nouvel appareil pour l'instant. Réessaie dans 2\u202fà\u202f3\u202fjours.");
-    setLang("en");
-    expect(erreur(new CompteError(403, "appareil_refuse"), "connexion").texte).toBe("Sign-in refused by the account's usual device.");
-  });
-});

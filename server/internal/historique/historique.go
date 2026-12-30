@@ -4,8 +4,8 @@
 //
 // Règles, vérifiées par les tests :
 //   - une base à part, stats.db, dans SHH_DATA_DIR, ouverte seulement avec le tableau de bord
-//     (SHH_ADMIN_LISTEN) ; une seule table, jours : une ligne par jour UTC (minuit, en secondes
-//     Unix), que des colonnes INTEGER ≥ 0. Aucun identifiant, aucune adresse, aucun pseudo,
+//     (SHH_ADMIN_LISTEN) ; deux tables, jours et mois : une ligne par jour ou par mois UTC (son début, en
+//     secondes Unix), que des colonnes INTEGER ≥ 0. Aucun identifiant, aucune adresse, aucun pseudo,
 //     aucun contenu, aucune heure : rien qui relie une personne ou une conversation ;
 //   - les compteurs du processus (internal/usage et les autres, lus par Config.Lire) sont
 //     relevés une fois par minute et à minuit UTC ; leur différence avec le relevé précédent
@@ -13,7 +13,8 @@
 //     elle a changé : jamais une écriture par requête ;
 //   - au redémarrage, la journée en cours reprend ses totaux depuis la base (les compteurs du
 //     processus repartent de zéro : la différence reste juste) ;
-//   - gardé Garde jours (aujourd'hui compris), puis effacé (à l'ouverture et à chaque jour) ;
+//   - jours : gardés Garde jours (aujourd'hui compris), puis effacés (à l'ouverture et à chaque jour) ;
+//     mois (mois.go) : gardés sans limite, pour comparer les années ;
 //   - dates du fichier effacées par l'entretien (janitor.brouillerDates) ;
 //   - le tableau de bord est un plus : une erreur ici ne coupe jamais le service.
 //
@@ -146,8 +147,9 @@ type Config struct {
 	Now    func() time.Time
 	// Lire : relevé des compteurs du processus. Champs « somme » : totaux depuis le démarrage
 	// (monotones) ; « max » : plus haut depuis le relevé précédent ; « dernier » :
-	// valeur à l'instant. Appelé seulement par le relevé (une fois par minute).
-	Lire func() Compteurs
+	// valeur à l'instant. Mois : totaux depuis le démarrage, comptes et actifs à l'instant (négatifs :
+	// illisibles). Appelé seulement par le relevé (une fois par minute).
+	Lire func() (Compteurs, Mois)
 	// Plafond : SHH_STORAGE_MAX moins la part de la messagerie (jours avant le plafond).
 	Plafond int64
 }
@@ -156,16 +158,17 @@ type Config struct {
 type Historique struct {
 	db      *sql.DB
 	now     func() time.Time
-	lire    func() Compteurs
+	lire    func() (Compteurs, Mois)
 	plafond int64
 
-	mu        sync.Mutex
-	jour      int64     // jour en cours (minuit UTC)
-	courant   Compteurs // ses totaux (repris de la base à l'ouverture)
-	ecrit     Compteurs // ce que la base a pour ce jour
-	precedent Compteurs // relevé précédent (zéro : démarrage du processus)
-	resume    Resume
-	rate      bool // dernière écriture ou lecture ratée
+	mu                             sync.Mutex
+	jour                           int64     // jour en cours (minuit UTC)
+	courant                        Compteurs // ses totaux (repris de la base à l'ouverture)
+	ecrit                          Compteurs // ce que la base a pour ce jour
+	precedent                      Compteurs // relevé précédent (zéro : démarrage du processus)
+	mois, moisEcrit, moisPrecedent Mois      // mois en cours : en mémoire, en base, relevé précédent
+	resume                         Resume
+	rate                           bool // dernière écriture ou lecture ratée
 	// dernieres : pour chaque champ « erreur » (indice de champ), début de l'heure UTC (secondes
 	// Unix) du dernier relevé qui l'a vu monter, depuis le démarrage ; 0 : jamais. En mémoire
 	// seulement, à l'heure près (relevé à la minute, arrondi à l'heure).
@@ -216,6 +219,10 @@ func Ouvrir(c Config) (*Historique, error) {
 		return nil, err
 	}
 	h.ecrit = h.courant
+	if err := h.ouvrirMois(); err != nil {
+		db.Close()
+		return nil, err
+	}
 	h.resume, err = h.calculer()
 	if err != nil {
 		db.Close()
@@ -224,7 +231,8 @@ func Ouvrir(c Config) (*Historique, error) {
 	return h, nil
 }
 
-// completer : colonnes des compteurs ajoutés depuis la création de la base (sans changer Version).
+// completer : colonnes des compteurs ajoutés depuis la création de la base (sans changer Version), et table
+// mois.
 func (h *Historique) completer() error {
 	var connues []string
 	rows, err := h.db.Query(`SELECT name FROM pragma_table_info('jours')`)
@@ -250,7 +258,8 @@ func (h *Historique) completer() error {
 			}
 		}
 	}
-	return nil
+	_, err = h.db.Exec(schemaMois())
+	return err
 }
 
 // Close ferme la base (après l'arrêt de Run).
@@ -306,7 +315,7 @@ func (h *Historique) purger() error {
 // Releve : relevé des compteurs, ajouté au jour en cours ; à minuit UTC, le jour fini est
 // écrit une dernière fois et le nouveau commence. Écrit seulement ce qui a changé.
 func (h *Historique) Releve() error {
-	lu := h.lire()
+	lu, luMois := h.lire()
 	j := jourDe(h.now())
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -321,6 +330,7 @@ func (h *Historique) Releve() error {
 		}
 	}
 	h.precedent = lu
+	h.ajouterMois(luMois)
 	var errs []error
 	if j != h.jour { // ou un jour d'avant : horloge en avance, puis corrigée
 		// Ce qui a été compté depuis le relevé précédent appartient au jour fini (le relevé
@@ -332,6 +342,10 @@ func (h *Historique) Releve() error {
 				return err // le jour fini reste en cours : rien de perdu, réessayé au relevé suivant
 			}
 		}
+		if err := h.ecrireMois(); err != nil {
+			h.rate = true
+			return err
+		}
 		h.jour = j
 		errs = append(errs, h.purger())
 		// La ligne du nouveau jour existe seulement si l'horloge a déjà été plus loin : elle
@@ -342,6 +356,10 @@ func (h *Historique) Releve() error {
 		// Pics et disque : la fenêtre du relevé commence au nouveau jour aussi.
 		ajouter(&h.courant, Compteurs{PicEnvois: d.PicEnvois, PicLectures: d.PicLectures,
 			DisqueLibre: d.DisqueLibre, OctetsUtilises: d.OctetsUtilises})
+		if moisDe(j) != h.mois.Mois {
+			errs = append(errs, h.ouvrirMois())
+			h.ajouterMois(luMois)
+		}
 	} else {
 		ajouter(&h.courant, d)
 	}
@@ -352,6 +370,7 @@ func (h *Historique) Releve() error {
 			h.ecrit = h.courant
 		}
 	}
+	errs = append(errs, h.ecrireMois())
 	r, err := h.calculer()
 	errs = append(errs, err)
 	if err == nil {

@@ -16,7 +16,7 @@ func (b *banc) ouvrirSession(t *testing.T, h [16]byte, persistante bool) [32]byt
 	var j [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		j, err = b.s.creerSessionTx(tx, h, OptionsSession{Persistante: persistante, appareil: optionsTest.appareil}, b.clk.Now())
+		j, err = b.s.creerSessionTx(tx, h, OptionsSession{Persistante: persistante}, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -102,12 +102,15 @@ func TestSessionFermeeAvantEcriture(t *testing.T) {
 	c := b.session(t, j)
 	b.s.rendreRecente(c, b.credsDe(t, h)[0])
 	c = b.session(t, j)
+	site := c
+	site.Site = true
 	ecritures := map[string]func() error{
 		"nommer":          func() error { return b.s.PasskeysNommer(c, b.credsDe(t, h)[0], make([]byte, 64)) },
 		"supprimer":       func() error { return b.s.Supprimer(c) },
 		"changer pseudo":  func() error { return b.s.ChangerPseudo(c, []byte("zoe"), []byte("zoe")) },
 		"écrire coffre":   func() error { _, err := b.s.EcrireCoffre(c, Profil, 1, coffreTest("SHH-PROF1", 2, 4096)); return err },
-		"répondre":        func() error { return b.s.Repondre(c, false) },
+		"téléphone":       func() error { return b.s.FermerTelephone(site, false) },
+		"site":            func() error { return b.s.FermerSite(c) },
 		"enveloppe":       func() error { return b.s.PasskeysEnveloppe(c, make([]byte, EnveloppeLen)) },
 		"retirer passkey": func() error { return b.s.PasskeysRetirer(c, b.credsDe(t, h)[0]) },
 	}
@@ -146,15 +149,14 @@ func TestPreuveRetireeAvantOuverture(t *testing.T) {
 	if _, err := b.recupConnu(t, h, alea32(), a); err != nil {
 		t.Fatal(err)
 	}
-	vu, _ := a.signer([32]byte{}).vu([32]byte{})
 	cred, vr := b.credsDe(t, h)[0], alea32()
 	for _, q := range []string{`UPDATE passkeys SET h=(SELECT h FROM comptes WHERE h<>?1) WHERE h=?1`, `DELETE FROM comptes WHERE h=?1`} {
 		if _, err := b.db.Exec(q, h[:]); err != nil {
 			t.Fatal(err)
 		}
-		for _, en := range []entree{{cred: cred}, {parRecup: true, vr: vr[:]}} {
-			if _, err := b.s.ouvrirSession(h, 0, vu, en, b.clk.Now()); !errors.Is(err, ErrIdentifiants) {
-				t.Errorf("clé %v : %v", en.parRecup, err)
+		for _, en := range []entree{{cred: cred, e: a.e()}, {vr: vr[:], e: a.e()}} {
+			if _, err := b.s.ouvrir(h, en, b.clk.Now()); !errors.Is(err, ErrIdentifiants) {
+				t.Errorf("clé %v : %v", en.cred == nil, err)
 			}
 		}
 	}

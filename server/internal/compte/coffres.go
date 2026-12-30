@@ -41,10 +41,14 @@ func coffreValide(c Coffre, b []byte, gen uint64) bool {
 	return string(b[:9]) == magic && binary.BigEndian.Uint64(b[9:17]) == gen
 }
 
-// LireCoffre : le coffre et son gen.
+// LireCoffre : le coffre et son gen. Le coffre privé (secrets de la messagerie) ne se lit depuis le site
+// que juste après un geste de passkey, pour supprimer le compte et ses identités ajoutées.
 func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 	if sorte != Profil && sorte != Prive {
 		return nil, 0, ErrRequete
+	}
+	if sorte == Prive && c.Site && !c.Geste {
+		return nil, 0, ErrRecent
 	}
 	col, gcol, _ := sorte.colonnes()
 	var b []byte
@@ -62,6 +66,9 @@ func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 func (s *Service) EcrireCoffre(c Courante, sorte Coffre, ifGen uint64, blob []byte) (uint64, error) {
 	if ifGen >= 1<<62 || !coffreValide(sorte, blob, ifGen+1) {
 		return 0, ErrRequete
+	}
+	if sorte == Prive && c.Site {
+		return 0, ErrSorte
 	}
 	now := s.now()
 	if !s.lim.AllowEcritureCoffre(c.H) {

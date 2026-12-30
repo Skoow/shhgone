@@ -560,6 +560,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		// bannis depuis 7 jours, sessions échues, demandes de contact de 30 jours), au démarrage puis
 		// au premier tour de chaque jour UTC.
 		entretien.Go(func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour) })
+		entretien.Go(func() { janitor.Demandes(jctx, func() error { return cpt.svc.Echeances(cfg.Now()) }, time.Minute) })
 		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })
 		entretien.Go(func() {
 			janitor.Cles(jctx, func(ctx context.Context) error { _, err := cpt.annuaire.Cles(ctx); return err }, time.Hour)

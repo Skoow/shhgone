@@ -81,8 +81,7 @@ func (s *Service) offrirMarque(err error, ip netip.Addr, now time.Time) error {
 // MarquerTelephone : ban/phone ; le téléphone qui prouve p est marqué chez Apple ou Google, si le
 // bannissement n'a pas été levé entre-temps (ErrEtape). Le jeton ne sert qu'une fois, preuve juste ou non.
 func (s *Service) MarquerTelephone(jeton [32]byte, app Appareil, p attestation.Preuve) error {
-	a, err := app.vu(jeton)
-	if err != nil {
+	if _, err := app.verifier(jeton); err != nil {
 		return err
 	}
 	now := s.now()
@@ -95,7 +94,7 @@ func (s *Service) MarquerTelephone(jeton [32]byte, app Appareil, p attestation.P
 	if e == nil {
 		return ErrEtape
 	}
-	_, vu, err := s.attester(&p, jeton, a.cle, now)
+	_, vu, err := s.attester(&p, jeton, app.Cle, now)
 	if err != nil {
 		return err
 	}

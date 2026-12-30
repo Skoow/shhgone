@@ -90,6 +90,7 @@ type Service struct {
 	// gardés, réservés avant chaque écriture qui en ajoute (reserver).
 	budget int64
 	octets atomic.Int64
+	depots atomic.Int64  // dépôts rangés depuis le démarrage (Depots)
 	vidage *store.Vidage // WAL de messagerie.db, après chaque effacement (nil : aucun)
 	// Connexions des boîtes (connexion.go, relais.go).
 	tranches [nbTranches]tranche
@@ -119,6 +120,10 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 
 // Octets : octets de trames et de points gardés (SHH_STORAGE_MAX).
 func (s *Service) Octets() int64 { return s.octets.Load() }
+
+// Depots : dépôts rangés depuis le démarrage, renvois non comptés ; le serveur ne sait pas ce qu'ils
+// contiennent.
+func (s *Service) Depots() int64 { return s.depots.Load() }
 
 // Place : octets tenus sous SHH_STORAGE_MAX : le budget entier des messages, même vide (sinon les
 // fichiers prendraient la place qu'il peut encore remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage) ; plus
@@ -351,7 +356,12 @@ func (s *Service) deposer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]b
 	})
 	if err != nil {
 		s.octets.Add(-pris)
-	} else if vide {
+		return premier, err
+	}
+	if pris > 0 {
+		s.depots.Add(1)
+	}
+	if vide {
 		s.vidage.Demander()
 	}
 	return premier, err

@@ -95,7 +95,7 @@ describe("règles de sources", () => {
     const a = texteDe("storage/anciennes-bases.ts");
     const noms = a.match(/BASES_RETIREES: readonly string\[\] = \[([\s\S]*?)\];/)![1]!;
     expect(noms).toContain('"shhdrop-salon"');
-    expect(noms).not.toMatch(/shhdrop-(?:compte|appareil)/);
+    expect(noms).not.toMatch(/shhdrop-compte/);
     expect(a).toMatch(/\.deleteDatabase\(nom\)/);
     expect(a).not.toMatch(/\.open\(|localStorage|getItem|document\.cookie/);
     expect(offenders(/shhdrop-(?:history|telechargements|partages|pass|returns|salon)\b/, (r) => r !== "storage/anciennes-bases.ts")).toEqual([]);
@@ -167,13 +167,8 @@ describe("règles de sources", () => {
     expect(p.text).toMatch(/indexedDB/);
     expect(offenders(/localStorage|sessionStorage|document\.cookie/, (r) => r.startsWith("account/"))).toEqual([]);
   });
-  // D42-119 : la clé d'appareil vit dans sa propre base, nommée seulement par account/appareil.ts,
-  // créée non extractible ; jamais effacée par « Se déconnecter » (persist.ts ne la nomme pas).
-  it("compte : base shhdrop-appareil nommée seulement par account/appareil.ts, clé ECDSA non extractible", () => {
-    expect(offenders(/shhdrop-appareil/, (r) => r !== "account/appareil.ts")).toEqual([]);
-    const a = files.find((f) => f.rel === "account/appareil.ts")!.text;
-    expect(a).toMatch(/generateKey\(ALGO, false, \["sign"\]\)/);
-    expect(a).not.toMatch(/exportKey\("(pkcs8|jwk)"/);
+  it("compte : le site n'a pas de clé d'appareil, son ancienne base n'est nommée que pour l'effacer", () => {
+    expect(offenders(/shhdrop-appareil/, (r) => r !== "storage/anciennes-bases.ts")).toEqual([]);
   });
   // Les écrans ne voient du compte que son état et ses fonctions (account/session.svelte.ts) ;
   // App.svelte n'y entre que par routes/compte/pages.ts. Exceptions écrites : les pages déjà

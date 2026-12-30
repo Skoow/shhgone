@@ -44,9 +44,9 @@ type Config struct {
 	Now func() time.Time
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
 	Comptes *Comptes
-	// Historique : les historique.MaxJours derniers jours de stats.db (courbes de la page,
-	// D42-57) ; nil : historique indisponible, route refusée comme inconnue.
-	Historique func() ([]historique.Jour, error)
+	// Historique : les historique.MaxJours derniers jours et tous les mois de stats.db (D42-57) ; nil :
+	// historique indisponible, route refusée comme inconnue.
+	Historique func() (Historique, error)
 	// Versions : versions du binaire (LireVersions) ; nil : route refusée comme inconnue.
 	Versions func() Versions
 	// EntretienFile : état d'entretien écrit par la machine (SHH_ENTRETIEN_FILE, monté en
@@ -58,9 +58,10 @@ type Config struct {
 }
 
 // Historique : réponse de GET /api/history. Que des entiers : un jour (minuit UTC, secondes
-// Unix) et ses totaux, du plus ancien au plus récent.
+// Unix) ou un mois et ses totaux, du plus ancien au plus récent.
 type Historique struct {
 	Jours []historique.Jour `json:"jours"`
+	Mois  []historique.Mois `json:"mois"`
 }
 
 //go:embed page/index.html page/admin.css page/admin.js
@@ -158,7 +159,7 @@ type file struct {
 //
 //	GET  /, /admin.css, /admin.js   la page (aucune donnée, aucun secret : servie sans jeton)
 //	GET  /api/state                  état agrégé (State)
-//	GET  /api/history                totaux des 90 derniers jours (historique.Jour, D42-57)
+//	GET  /api/history                totaux des 90 derniers jours et de chaque mois (D42-57)
 //	GET  /api/versions               Go et révision du binaire (Versions, D42-57)
 //	GET  /api/entretien              état d'entretien écrit par la machine (D42-71)
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
@@ -285,12 +286,12 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(w)
 			return
 		}
-		j, err := a.c.Historique()
+		x, err := a.c.Historique()
 		if err != nil {
 			write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 			return
 		}
-		writeJSON(w, Historique{Jours: j})
+		writeJSON(w, x)
 	case "GET /api/versions":
 		if a.c.Versions == nil {
 			refuse(w)

@@ -7,7 +7,7 @@ import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { b64u, unb64u } from "../engine/pure";
 import { cleRecupDerivees, cleRecupLire, entreePrf } from "../engine/index";
 import { clesDuCompte, ouvrirEnveloppesPrf, ouvrirRecup } from "./keys";
-import { ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller } from "./vaults";
+import { ouvrir, priveDeJson, priveEnJson, profilDeJson, profilEnJson, sceller } from "./vaults";
 import { accountFlag } from "../app/account-flag.svelte";
 import { configurerNavigateur } from "./webauthn";
 import { compteDeLApp, FauxAuthentificateur, fauxServeur } from "./passkey.test-helper";
@@ -68,7 +68,7 @@ afterEach(async () => {
 
 /** Compte créé dans l'app, puis connexion ici ; rend sa clé de récupération. */
 async function inscription(pseudo = "Lea"): Promise<string> {
-  const cle = await compteDeLApp(srv, idb, pseudo);
+  const cle = await compteDeLApp(srv, pseudo);
   await C.preparerConnexion();
   if ((await C.seConnecter("defaut", P)) === "cle_requise") await C.ouvrirAvecCle(cle, P);
   preuvesDemandees = 0;
@@ -87,10 +87,6 @@ function rienDePrf() {
     expect(tout).not.toContain(Buffer.from(s).toString("hex"));
   }
 }
-/** Nouvel appareil (D42-119) : sa demande acceptée sur l'appareil connu (faux serveur). */
-const accepterAilleurs = () => {
-  for (const d of srv.demandes.values()) d.accepte = true;
-};
 /** Déconnexion de la page sans toucher au serveur ni à l'appareil (un rechargement). */
 const recharger = () => C._oublierMemoire();
 
@@ -188,7 +184,7 @@ describe("connexion et réparation des enveloppes", () => {
     expect(await C.ouvrirAvecCle(texte, P)).toBe("plein");
     expect(C.account.etat).toBe("ouvert");
     expect(C.account.cleLocale).toBe(true);
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil", "shhdrop-compte"]);
+    expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
   });
 
   it("clé d'un autre compte après une connexion par passkey : refus cle_autre_compte, rien d'ouvert", async () => {
@@ -342,9 +338,7 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     // Le téléphone (autre appareil, sans clé locale) : la passkey connecte, la clé de récupération ouvre.
     C._oublierMemoire();
     idb = fakeIndexedDB();
-    expect(await C.seConnecter("defaut", P)).toBe("attente");
-    accepterAilleurs();
-    expect(await C.verifierAttente()).toBe("cle_requise");
+    expect(await C.seConnecter("defaut", P)).toBe("cle_requise");
     expect(await C.ouvrirAvecCle(cle, P)).toBe("sans_prf");
     expect(C.account.etat).toBe("ouvert");
     rienDePrf();
@@ -478,11 +472,12 @@ describe("coffres", () => {
     const k = await ouvrirRecup((await cleRecupDerivees(await cleRecupLire(texte))).kekR, c.h, unb64u(c.envR));
     const cles = await clesDuCompte(k);
     expect(C.rappelCle()).toBe(false);
-    c.coffres.prive = { blob: await sceller("prive", cles.prive, c.h, 2, priveEnJson(priveVide())), gen: 2 };
+    const { cleVerifiee: _, ...sans } = C.account.profil!;
+    c.coffres.profil = { blob: await sceller("profil", cles.profil, c.h, 2, profilEnJson(sans)), gen: 2 };
     recharger();
     await C.restaurer();
-    await vi.waitFor(() => expect(c.coffres.prive.gen).toBe(3));
-    expect(priveDeJson(await ouvrir("prive", cles.prive, c.h, c.coffres.prive.blob, 3)).cleVerifiee).toBe(C.moisDe(Date.now()));
+    await vi.waitFor(() => expect(c.coffres.profil.gen).toBe(3));
+    expect(profilDeJson(await ouvrir("profil", cles.profil, c.h, c.coffres.profil.blob, 3)).cleVerifiee).toBe(C.moisDe(Date.now()));
   });
 
   it("ecrireTheme : dans les réglages du profil chiffré ; null : suivre l'appareil", async () => {
@@ -525,135 +520,67 @@ describe("coffres", () => {
   });
 });
 
-// D42-119 : clé d'appareil ECDSA P-256 non extractible (base shhdrop-appareil, gardée après « Se
-// déconnecter ») ; un nouvel appareil attend l'accord de l'appareil connu, qui accepte ou refuse.
-describe("appareil connu (D42-119)", () => {
-  it("clé d'appareil : signature vérifiée par le serveur, clé privée non extractible, gardée après la déconnexion ; même appareil : aucune attente", async () => {
-    const texte = await inscription();
-    const fin = srv.requetes.find((r) => r.path.endsWith("signin/finish"))!;
-    const cle = (fin.body.appareil as { cle: string }).cle;
-    expect(unb64u(cle)).toHaveLength(65);
-    expect([...srv.appareils.values()][0]).toEqual(new Set([cle]));
-    const meta = idb.raw().get("shhdrop-appareil")!.get("meta")!;
-    const prive = meta.get("key") as CryptoKey;
-    expect([prive.type, prive.extractable, prive.algorithm.name]).toEqual(["private", false, "ECDSA"]);
+// 30 décembre 2026 : « Ton téléphone ». Le site n'a ni clé d'appareil ni coffre privé.
+describe("téléphone", () => {
+  it("connecté, code, déconnexion : session récente exigée par le serveur ; les requêtes exactes", async () => {
+    await inscription();
+    srv.reglages.telephone = { depuis: "2026-10", passkey: true };
+    expect((await C.etatCompte()).telephone).toEqual({ depuis: "2026-10", passkey: true });
+    srv.vieillir();
+    await expect(C.codeTelephone()).rejects.toMatchObject({ code: "recent" });
+    await expect(C.fermerTelephone(false)).rejects.toMatchObject({ code: "recent" });
+    await C.confirmerParPasskey();
+    expect(await C.codeTelephone()).toEqual({ code: "01234567", fin: 1_797_984_000 });
+    await C.fermerTelephone(true);
+    expect(srv.requetes.at(-1)!.body).toEqual({ passkey: true });
+    expect((await C.etatCompte()).telephone).toBeNull();
+    expect(C.account.etat).toBe("ouvert");
+  });
+
+  it("geste grave (D42-225) : demandé, vu par l'état, annulé ; une autre demande refusée ; clé prouvée : A_r seulement", async () => {
+    const cle = await inscription();
+    expect(await C.demander("telephone")).toBe(true); // aucun téléphone à prévenir
+    srv.reglages.attend = true;
+    await expect(C.fermerTelephone(false)).rejects.toMatchObject({ code: "attente" });
+    expect(await C.preparerAjout()).toBe("attente");
+    expect(await C.demander("telephone")).toBe(false);
+    expect(C.account.demande).toEqual({ geste: "telephone", fin: 1_798_000_020, accord: false });
+    await expect(C.demander("cle")).rejects.toMatchObject({ code: "demande" });
+    await C.annulerDemande();
+    expect(C.account.demande).toBeNull();
+    srv.reglages.demande = { geste: "code", fin: 1_798_000_020, accord: true };
+    await C.etatCompte();
+    expect(C.account.demande?.accord).toBe(true);
+    expect(await C.demander("code")).toBe(true);
+    srv.vieillir();
+    expect(C.cleProuvee()).toBe(false);
+    await expect(C.confirmerParCle(cle.slice(0, 8))).rejects.toThrow("cle_recup_longueur");
+    await C.confirmerParCle(cle);
+    expect(C.cleProuvee()).toBe(true);
+    const { path, body, brut } = srv.requetes.at(-1)!;
+    expect([path, Object.keys(body)]).toEqual(["/api/account/reauth/key", ["a_r"]]);
+    expect(brut).not.toContain(cle);
+    await C.codeTelephone(); // de nouveau récente
     await C.seDeconnecter();
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil"]);
-    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
-    expect(await C.ouvrirAvecCle(texte, P)).toBe("recup");
-    const app = srv.requetes.filter((r) => r.path.endsWith("signin/finish") || r.path.endsWith("recovery")).map((r) => (r.body.appareil as { cle: string }).cle);
-    expect(app).toEqual([cle, cle, cle]);
+    expect(C.account.demande).toBeNull();
   });
 
-  it("nouvel appareil par passkey : en attente sans session ; l'appareil connu reste connecté ; refus : appareil_refuse, attente oubliée", async () => {
-    await inscription();
-    const jetonA = [...srv.sessions.keys()][0]!;
-    recharger();
-    idb = fakeIndexedDB();
-    expect(await C.seConnecter("defaut", P)).toBe("attente");
-    expect(C.account.attente).toEqual({ fin: 1_797_984_000 });
-    expect(C.account.etat).toBe("absent");
-    expect(srv.sessions.has(jetonA)).toBe(true);
-    expect(await C.verifierAttente()).toBe("attente");
-    const r = await srv.fetch("https://shh.test/api/account/device/answer" as never, { method: "POST", headers: { "X-Shh-Session": jetonA }, body: JSON.stringify({ accepter: false }) } as never);
-    expect(r.status).toBe(200);
-    await expect(C.verifierAttente()).rejects.toMatchObject({ code: "appareil_refuse" });
-    expect(C.account.attente).toBeNull();
-    await expect(C.verifierAttente()).rejects.toThrow("aucune_etape");
-    rienDePrf();
-  });
-
-  it("une seule demande à la fois ; appareil refusé : refusé pour toujours ; les autres : pause", async () => {
-    await inscription();
-    const jetonA = [...srv.sessions.keys()][0]!;
-    recharger();
-    const b = (idb = fakeIndexedDB());
-    expect(await C.seConnecter("defaut", P)).toBe("attente");
-    recharger();
-    idb = fakeIndexedDB();
-    await expect(C.seConnecter("defaut", P)).rejects.toMatchObject({ code: "demande_en_cours", fin: 1_797_984_000 });
-    expect(C.account.attente).toBeNull();
-    await srv.fetch("https://shh.test/api/account/device/answer" as never, { method: "POST", headers: { "X-Shh-Session": jetonA }, body: JSON.stringify({ accepter: false }) } as never);
-    await expect(C.seConnecter("defaut", P)).rejects.toMatchObject({ code: "pause_appareil", fin: 1_797_984_000 });
-    recharger();
-    idb = b;
-    await expect(C.seConnecter("defaut", P)).rejects.toMatchObject({ code: "appareil_refuse" });
-    expect(C.account.etat).toBe("absent");
-  });
-
-  it("lireDemande : pas relancée tant que la précédente court", async () => {
-    await inscription();
-    let lacher!: () => void;
-    const porte = new Promise<void>((r) => (lacher = r));
-    C.configurerCompte({ net: { origin: "https://shh.test", fetch: (async (...a: Parameters<typeof fetch>) => (await porte, srv.fetch(...a))) as typeof fetch } });
-    const n = srv.requetes.length;
-    const l = [C.lireDemande(), C.lireDemande()];
-    lacher();
-    await Promise.all(l);
-    expect(srv.requetes.length).toBe(n + 1);
-    await C.lireDemande();
-    expect(srv.requetes.length).toBe(n + 2);
-  });
-
-  it("nouvel appareil par la clé : accepté ailleurs, la session s'ouvre par la clé ; annuler oublie l'attente", async () => {
+  it("le coffre privé n'est lu à aucune ouverture ; aucune clé d'appareil envoyée ni gardée", async () => {
     const cle = await inscription();
     recharger();
-    idb = fakeIndexedDB();
-    expect(await C.ouvrirAvecCle(cle, P)).toBe("attente");
-    C.annulerAttente();
-    expect(C.account.attente).toBeNull();
-    // Refaite sur le même appareil : la demande est retrouvée (une seule par compte).
-    expect(await C.ouvrirAvecCle(cle, P)).toBe("attente");
-    expect(srv.demandes.size).toBe(1);
-    accepterAilleurs();
-    expect(await C.verifierAttente()).toBe("recup");
-    expect(C.account.etat).toBe("ouvert");
-    expect(C.account.recupere).toBe(true);
-    expect(srv.appareils.get(b64u(compte().h))!.size).toBe(2);
-  });
-
-  it("appareil connu : la demande se lit avec l'état ; refuser sans geste l'efface", async () => {
-    await inscription();
-    const h = b64u(compte().h);
-    srv.demandes.set("j", { h, cle: "x", sorte: "cle", accepte: false, fin: 1_797_984_000, ouvrir: () => ({}) });
-    await C.lireDemande();
-    expect(C.account.demande).toEqual({ sorte: "cle", fin: 1_797_984_000 });
-    const n = srv.requetes.length;
-    await C.repondreDemande(false);
-    expect(srv.requetes.slice(n).map((r) => r.path)).toEqual(["/api/account/device/answer"]);
-    expect(C.account.demande).toBeNull();
-    expect(srv.demandes.size).toBe(0);
-  });
-
-  it("accepter : toujours un geste de passkey, même session récente (juste inscrite) ; geste annulé : rien n'est envoyé", async () => {
-    await inscription();
-    const h = b64u(compte().h);
-    srv.demandes.set("j", { h, cle: "x", sorte: "cle", accepte: false, fin: 1_797_984_000, ouvrir: () => ({}) });
-    await C.lireDemande();
-    await C.preparerReauth();
-    auth.o.annuler = true;
-    const n0 = srv.requetes.length;
-    await expect(C.repondreDemande(true)).rejects.toBeDefined();
-    expect(srv.requetes.slice(n0).some((r) => r.path.endsWith("device/answer"))).toBe(false);
-    expect(srv.demandes.get("j")!.accepte).toBe(false);
-    await C.preparerReauth();
-    const n = srv.requetes.length;
-    await C.repondreDemande(true);
-    expect(srv.requetes.slice(n).map((r) => r.path)).toEqual(["/api/account/reauth/finish", "/api/account/device/answer"]);
-    expect(srv.demandes.get("j")!.accepte).toBe(true);
-    expect(C.account.demande).toBeNull();
-    // Pas encore entré : relu comme accepté, se refuse encore, sans geste.
-    await C.lireDemande();
-    expect(C.account.demande).toEqual({ sorte: "cle", fin: 1_797_984_000, acceptee: true });
-    await C.repondreDemande(false);
-    expect(srv.demandes.size).toBe(0);
+    await C.restaurer();
+    await C.verifierAuRetour();
+    await C.seDeconnecter();
+    await C.ouvrirAvecCle(cle, P);
+    expect(srv.requetes.some((r) => r.path.endsWith("vault/private") || r.brut.includes("appareil"))).toBe(false);
+    expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
   });
 });
 
 describe("session et déconnexion", () => {
   it("session toujours gardée (D42-65) : restaurer après un rechargement rouvre le compte sans geste", async () => {
     await inscription("Lea");
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil", "shhdrop-compte"]);
+    expect([...idb.raw().keys()]).toEqual(["shhdrop-compte"]);
     recharger();
     expect(C.account.etat).toBe("absent");
     const n = srv.requetes.length;
@@ -670,7 +597,7 @@ describe("session et déconnexion", () => {
     recharger();
     await C.restaurer();
     expect(C.account.etat).toBe("absent");
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil"]); // clé d'appareil gardée (D42-119)
+    expect([...idb.raw().keys()]).toEqual([]);
     // COMPTE-7 (6 décembre) : la page de connexion le dira ; remis à faux à l'ouverture suivante.
     expect(C.account.sessionFermee).toBe(true);
     await inscription("Lea2");
@@ -684,7 +611,7 @@ describe("session et déconnexion", () => {
     expect(kLues).toHaveLength(1);
     await C.seDeconnecter();
     expect(srv.sessions.size).toBe(0);
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil"]); // clé d'appareil gardée (D42-119)
+    expect([...idb.raw().keys()]).toEqual([]);
     expect(C.account.etat).toBe("absent");
     expect(C.account.profil).toBeUndefined();
     expect(kLues[0]!.every((x) => x === 0)).toBe(true);
@@ -745,7 +672,7 @@ describe("session et déconnexion", () => {
     const autre = await inscription("Zoe");
     await C.seDeconnecter();
     const cle = await inscription("Lea");
-    const gen = () => [...srv.comptes.values()].find((c) => c.pCanon === "lea")!.coffres.prive.gen;
+    const gen = () => [...srv.comptes.values()].find((c) => c.pCanon === "lea")!.coffres.profil.gen;
     const g = gen();
     expect(await C.verifierCle(autre)).toBe(false);
     expect(gen()).toBe(g);
@@ -759,12 +686,13 @@ describe("session et déconnexion", () => {
     await C.supprimerTout();
     expect(srv.comptes.size).toBe(0);
     expect(C.account.supprime).toBe(true);
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil"]); // clé d'appareil gardée (D42-119)
+    expect([...idb.raw().keys()]).toEqual([]);
     expect(signalees.map((s) => s.credentialId)).toEqual([b64u(auth.passkeys[0]!.id)]);
   });
 
   it("suppression dont la réponse se perd : le premier 401 suivant la finit (données de l'appareil effacées, passkeys signalées, autres onglets prévenus)", async () => {
     await inscription("Lea");
+    await C.confirmerParPasskey();
     C.configurerCompte({
       net: {
         origin: "https://shh.test",
@@ -782,7 +710,7 @@ describe("session et déconnexion", () => {
       await expect(C.supprimerTout()).rejects.toThrow("reseau");
       expect(srv.comptes.size).toBe(0);
       expect(C.account.supprime).toBe(false);
-      await C.lireDemande();
+      await C.verifierAuRetour();
       expect(C.account.supprime).toBe(true);
       expect(C.account.sessionFermee).toBe(false);
       expect(signalees.map((s) => s.credentialId)).toEqual([b64u(auth.passkeys[0]!.id)]);
@@ -835,7 +763,7 @@ describe("session et déconnexion", () => {
     try {
       await C.seDeconnecter();
       expect(C.account.etat).toBe("absent");
-      expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil"]); // clé d'appareil gardée (D42-119)
+      expect([...idb.raw().keys()]).toEqual([]);
       await vi.advanceTimersByTimeAsync(20_000);
     } finally {
       vi.useRealTimers();

@@ -11,7 +11,7 @@
   // Anti-robot (décision du 26 novembre) : preuve calculée en tâche de fond dès l'ouverture,
   // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
-  import { abandonnerAjout, account, ajouterPasskey, annulerAttente, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout } from "../../account/session.svelte";
+  import { abandonnerAjout, account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout } from "../../account/session.svelte";
   import type { Preuve } from "../../account/api";
   import { navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
@@ -19,7 +19,6 @@
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
   import TextField from "../../ui/TextField.svelte";
-  import AttenteAccord from "./AttenteAccord.svelte";
   import Cadre from "./Cadre.svelte";
   import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
@@ -30,8 +29,7 @@
   const mobile = estMobile();
 
   // Déjà connecté (décision du propriétaire du 6 décembre, n° 15) : « cle » avec DejaConnecte.
-  // « attente » : nouvel appareil, accord de l'appareil habituel attendu (D42-119).
-  let vue = $state<"cle" | "attente" | "passkey" | "second" | "fini">("cle");
+  let vue = $state<"cle" | "passkey" | "second" | "fini">("cle");
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state("");
@@ -72,9 +70,8 @@
     errCle = "";
     bandeau = "";
     envoi = true;
-    let r: Awaited<ReturnType<typeof ouvrirAvecCle>>;
     try {
-      r = await ouvrirAvecCle(cle, preuve);
+      await ouvrirAvecCle(cle, preuve);
     } catch (e) {
       const x = erreur(e, "cle", cle);
       if (x.champ === "cle") {
@@ -87,12 +84,7 @@
       envoi = false;
     }
     cle = "";
-    if (quittee) return annulerAttente();
-    if (r === "attente") return void (vue = "attente");
-    await ouverte();
-  }
-
-  async function ouverte() {
+    if (quittee) return;
     announce(t("account.connected"));
     if (!dispo) return void (vue = "fini");
     vue = "passkey";
@@ -102,7 +94,10 @@
   async function preparer() {
     echec = false;
     try {
-      pret = (await preparerAjout()) === "pret";
+      const r = await preparerAjout();
+      // Le téléphone du compte doit d'abord l'accepter (D42-225) : « Mon compte » le demande.
+      if (r === "attente") return void (vue = "fini");
+      pret = r === "pret";
       if (!pret) bandeau ||= t("account.reauth.needed");
     } catch (e) {
       pret = false;
@@ -159,7 +154,7 @@
   const continuer = () => navigate("/account");
 </script>
 
-<Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "attente" ? t("account.device.wait.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
+<Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
   {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
 
@@ -170,8 +165,6 @@
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>
     </form>
-  {:else if vue === "attente"}
-    <AttenteAccord onfin={() => void ouverte()} onerreur={(x) => ((bandeau = x), (vue = "cle"))} onannuler={() => void (vue = "cle")} />
   {:else if vue === "passkey"}
     <p class="note info-note">{t("account.recover.passkey.body")}</p>
     {#if !mobile}<IndiceQr />{/if}

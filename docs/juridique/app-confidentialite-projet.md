@@ -26,7 +26,7 @@ Nous écrire : contact@shhgone.com. Nous n'avons pas de délégué à la protect
 
 | Quoi | Pourquoi | Combien de temps |
 |---|---|---|
-| **Ton compte** : un numéro tiré au hasard, les clés publiques de tes passkeys et des téléphones acceptés ou refusés, un code tiré de ta clé de récupération (elle-même, nous ne l'avons pas), le jour de création, le mois de dernière connexion, ta session | ouvrir ton compte, et seulement à toi | jusqu'à la suppression du compte, ou 13 à 14 mois après ta dernière connexion |
+| **Ton compte** : un numéro tiré au hasard, les clés publiques de tes passkeys, un code tiré de la clé de ton téléphone, un code tiré de ta clé de récupération (elle-même, nous ne l'avons pas), le jour de création, le mois de dernière connexion, tes sessions (une de l'app, une du site), un geste important demandé depuis le site, le temps qu'il se fasse | ouvrir ton compte, et seulement à toi | jusqu'à la suppression du compte, ou 13 à 14 mois après ta dernière connexion |
 | **Ton profil, tes contacts, tes blocages et tes réglages** : chiffrés par ton téléphone, illisibles pour nous | te les rendre sur un nouveau téléphone | comme le compte |
 | **Ton nom de compte** : lisible si on peut te trouver par lui (réglage de départ) ; sinon, sous forme de code | te trouver, éviter deux noms identiques | comme le compte |
 | **Des clés publiques, avec leur jour** | permettre de t'écrire en chiffré | comme le compte, ou jusqu'à leur remplacement |

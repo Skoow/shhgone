@@ -76,9 +76,9 @@ describe("storage/idb : base IndexedDB", () => {
 });
 
 describe("bases de l'ancien service", () => {
-  it("toutes supprimées au démarrage, clé et entrées comprises ; celles du compte et de l'appareil restent", async () => {
+  it("toutes supprimées au démarrage, clé et entrées comprises ; celle du compte reste", async () => {
     const idb = fakeIndexedDB();
-    const GARDEES = ["shhdrop-compte", "shhdrop-appareil"];
+    const GARDEES = ["shhdrop-compte"];
     for (const nom of [...BASES_RETIREES, ...GARDEES]) {
       const b = idbBackend(idb, nom);
       await b.key(await cle());
