@@ -729,7 +729,7 @@ prendre_traces() { # <liste des différences>
 	{ : >>"$dt/cles.txt"; } 2>/dev/null || incomplet cles.txt
 	{
 		printf '%s\n' "$1"
-		printf '%s\n' "$1" | sed -n 's/^\(ajouté\|changé\|retiré\) : //p' | while IFS= read -r p; do
+		printf '%s\n' "$1" | sed -n 's/^\(ajouté\|changé\|changé-droits\|retiré\) : //p' | while IFS= read -r p; do
 			stat -c '%n %U:%G %a modifié %y changé %z' -- "$sys$p" 2>/dev/null || true
 		done
 	} 2>/dev/null >>"$dt/fichiers.txt" || incomplet fichiers.txt

@@ -112,7 +112,7 @@ case "\$nom \$*" in
 		echo "intégrité : rien de changé (base 1111-2222-3333-4444)" ;;
 	a) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage ghcr.io/skoow/shhgone@$CUR (empreinte différente)\n\nBase d%sintégrité : 1111\n' "'" "'" ;;
 	b) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- ajouté : /usr/bin/nouvel-outil\n- changé : /etc/outil/outil.conf\n\nBase d%sintégrité : 1111\n' "'" ;;
-	c) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- changé : /usr/sbin/sshd\n\nBase d%sintégrité : 1111\n' "'" ;;
+	c) printf 'Raison : Des fichiers du système ont changé.\n\nEn cause (chemins et contrôles seulement, jamais de contenu) :\n- changé : /usr/sbin/sshd\n- changé-droits : /etc/passwd\n\nBase d%sintégrité : 1111\n' "'" ;;
 	cb) printf 'En cause :\n- ajouté : /usr/bin/nouvel-outil\n- changé : /usr/sbin/sshd\n\n' ;;
 	glob) printf 'En cause :\n- ajouté : /usr/bin/sud?\n\n' ;;
 	panne) echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
@@ -455,6 +455,9 @@ for a in alerte_smtp_mdp shh_comptes_cle secret_essai_banc "clé SSH" GitHub reg
 	grep -F -- "$a" "$work/sortie" | grep -c '^- ' >/dev/null || ko "tri_c : accès « $a » absent du tableau"
 done
 dit "Accès à changer" || ko "tri_c : titre du tableau absent"
+
+# traces_droits : propriétaire, droits et dates du fichier dont les droits ont changé.
+grep -q '/etc/passwd [^ ]*:[^ ]* [0-7]* modifié ' "$(dossiers_traces | sed -n 1p)/fichiers.txt" || ko "traces_droits : /etc/passwd sans droits ni dates"
 
 # traces_ip : traces avec l'IP, rapport sans IP ; aucun secret ; empreintes affichées.
 t=$(dossiers_traces | sed -n 1p)
