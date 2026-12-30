@@ -364,10 +364,17 @@ func (s *Service) EnveloppeRecup(c Courante) ([]byte, error) {
 }
 
 // RecupRenouveler : recup/renouveler (session récente) : nouvelle clé de récupération (v_r, Env_r
-// de la nouvelle R) ; l'ancienne ne prouve plus rien, et l'autre session se ferme si elle l'a ouverte. v_r déjà pris : ErrRequete.
+// de la nouvelle R) ; l'ancienne ne prouve plus rien, et l'autre session se ferme si elle l'a ouverte. v_r d'un
+// autre compte : ErrRequete ; déjà celle de ce compte (réponse perdue, renvoi) : rien à refaire.
 func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error {
 	if !c.Recente {
 		return ErrRecent
+	}
+	var deja bool
+	if err := s.txDe(c, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT v_r=? FROM comptes WHERE h=?`, vr[:], c.H[:]).Scan(&deja)
+	}); err != nil || deja {
+		return err
 	}
 	var autre []byte
 	err := s.txGrave(c, GesteCle, nil, func(tx *sql.Tx, seule bool) error {

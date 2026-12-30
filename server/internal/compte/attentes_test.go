@@ -208,6 +208,36 @@ func TestPreuveObtenueParLAutre(t *testing.T) {
 	}
 }
 
+// Réponse perdue : la même nouvelle clé renvoyée est acceptée sans rien refaire, l'accord ayant déjà servi ; celle d'un
+// autre compte est toujours refusée.
+func TestRecupRenouvelerRenvoi(t *testing.T) {
+	b := nouveauBanc(t)
+	s := b.scene(t, "lea")
+	b.demander(t, s.site, GesteCle)
+	b.clk.Add(dureeAttente + time.Minute)
+	site, err := b.recupSite(t, s.h, s.aR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, vr, env := b.session(t, site.Jeton), alea32(), [60]byte{1}
+	for i := range 2 {
+		if err := b.s.RecupRenouveler(c, vr, env); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if err := b.s.RecupRenouveler(c, alea32(), env); !errors.Is(err, ErrAttente) {
+		t.Fatal("autre clé sans accord :", err)
+	}
+	autre := b.scene(t, "leo")
+	if err := b.s.RecupRenouveler(b.session(t, autre.app), vr, env); !errors.Is(err, ErrRequete) {
+		t.Fatal("clé d'un autre compte :", err)
+	}
+	c.Recente = false
+	if err := b.s.RecupRenouveler(c, vr, env); !errors.Is(err, ErrRecent) {
+		t.Fatal(err)
+	}
+}
+
 // Sans réponse : rien ne bouge avant l'échéance ; après, session de l'app fermée et ordre d'effacer, servi sans limite
 // de durée à ce téléphone jusqu'à ce qu'il réponde qu'il l'a fait ; le site ouvert depuis n'importe quel navigateur
 // connecte alors un autre téléphone sans attendre.
