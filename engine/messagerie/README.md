@@ -123,7 +123,7 @@ Corrections faites dans le moteur seulement (décision du 24 décembre 2026 ; le
   boîtes vivantes, les suivantes restent signalées `TropDeBoites` (limite écrite dans la conception du 14 décembre,
   §5).
 - **Suspension levée au retour au premier plan** : `PremierPlan` rend `Signaler(BoiteReprise)` pour chaque boîte
-  suspendue ; l'app la réabonne depuis son curseur gardé. Trois nouveaux échecs de suite la suspendent de nouveau.
+  suspendue ; les conversations rechargent la sienne et la réabonnent depuis son curseur gardé. Trois nouveaux échecs de suite la suspendent de nouveau.
 
 ## Deuxième tranche : état gardé et règles d'une demande
 
@@ -220,7 +220,7 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   entre la confirmation et le rangement : `PasEnvoyee` à tort, sans autre effet.
 - **Avant l'acceptation** (part 3) : rien n'est déposé, `Ecrire` : `Erreur::NonAcceptee` ; pas de retour par le
   point (ni état illisible, ni trou) ; seul le profil de l'autre vaut acceptation : contact (pseudo de la
-  recherche, vérifié si QR scanné) et `S_conv` au coffre, puis état rangé, puis notre profil. Un autre message
+  recherche, vérifié si QR scanné) et `S_conv` au coffre, puis état rangé. Notre profil ne part pas : la demande portait déjà notre entrée signée. Un autre message
   n'est ni remis ni pris pour une acceptation. Une demande remplacée par une nouvelle au même compte reste
   écoutée : acceptée, son `S_conv` reprend la place au coffre.
 - **Abandon** (part 3) : demande jamais acceptée de 29 jours (`ABANDON_DEMANDE`, à l'entretien ; pas abonnée à
@@ -295,7 +295,7 @@ Limites de cette part, écrites ici :
   message neutre ;
 - la liste `blocages` pas réécrite après la réponse du serveur : la fermeture est redemandée à l'ouverture
   suivante (le serveur répond « fermée ») ;
-- une trame volatile reçue pendant un retour par le point attend la fin du retour dans la file de sa boîte ;
+- une trame volatile reçue pendant un retour par le point attend la fin du retour dans la file de sa boîte (64 au plus par boîte, les suivantes jetées, comme pendant toute écriture) ;
 - l'enregistrement illisible d'une demande reste sur le disque (comme sur le site) ;
 - un `S_conv` du coffre dont la boîte n'est pas celle de l'enregistrement est traité comme absent (le site
   lancerait le retour sur l'autre boîte, dans la file de la première) ;
@@ -598,6 +598,8 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   sa décision. `pseudo` : celui de l'entrée jointe, vérifiée au jour du dépôt, sinon absent (« non vérifié »).
   À la fin, les demandes croisées gagnantes sont acceptées sans geste, puis `Remplacee` part aux
   conversations ; si l'une échoue, la relève rend l'erreur et la demande sera acceptée à la relève suivante.
+  *Limite* : A demande B, B refuse sans que A l'apprenne, puis B demande A ; si l'`ik` de A est la plus petite, sa relève jette la
+  demande de B, et chacun reste « en attente » jusqu'à l'abandon (29 jours).
 - **Décisions** : `Evenement::Accepter`, `Refuser`, `Bloquer { demande, n }`, fin par `Action::Tranchee`, l'une
   après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
   de plus ; identité gardée réécrite sans la clé du KeyPackage de la demande tranchée (Welcome rejoué sur une
@@ -814,29 +816,31 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 `web/src/messagerie/appels.ts` et de ce qui, dans `web/src/salon/appel.ts`, ne touche pas au média. Le média
 (micro, caméra, WebRTC, DTLS-SRTP) reste à l'app : le moteur ne chiffre rien ici et ne voit aucun son.
 
+`qui` : le contact (`ik`) et celle de nos identités qui lui parle.
+
 | Événement | Sens |
 |---|---|
-| `Appeler { demande, ik, video, masquer }` | lance l'appel (fait sonner) ou rejoint celui du contact ; `Action::Appele` (`Erreur::EnCours` : un autre appel est en cours ou sonne) |
-| `Decrocher { ik, masquer }`, `Refuser { ik }`, `Raccrocher { ik }` | réponses à la sonnerie, fin de l'appel (ou de l'entrée en cours) |
-| `Micro { ik, actif }`, `Camera { ik, active }` | dans l'appel seulement ; l'autre le lit aussitôt |
-| `Recu { ik, message }` | message d'appel du contact (`conversations::Action::Appel`) |
+| `Appeler { demande, qui, video, direct }` | lance l'appel (fait sonner) ou rejoint celui du contact ; `Action::Appele` (`Erreur::EnCours` : un autre appel est en cours ou sonne) |
+| `Decrocher { qui, video, direct }`, `Refuser { qui }`, `Raccrocher { qui }` | réponses à la sonnerie, fin de l'appel (ou de l'entrée en cours) |
+| `Micro { qui, actif }`, `Camera { qui, active }` | dans l'appel seulement ; l'autre le lit aussitôt |
+| `Recu { qui, message }` | message d'appel du contact (`conversations::Action::Appel`) |
 | `Relais { essai, relais }`, `Media { essai, camera }` | réponses à `Action::Relais` et `Action::Media` (`None` : pas de relais, micro refusé) |
 | `Signale { n, ok }` | fin de `Action::Signaler` (`conversations::Action::Reponse` ; faux : pas parti) |
-| `Decrit`, `Candidat`, `Lien { ik, paire, … }` | ce que WebRTC rend pour la connexion `paire` : description, candidat, état |
-| `Oublier { ik }` | contact bloqué ou retiré : tout s'arrête, plus rien n'est montré |
+| `Decrit`, `Candidat`, `Lien { qui, paire, … }` | ce que WebRTC rend pour la connexion `paire` : description, candidat, état |
+| `Oublier { qui }` | contact bloqué ou retiré : tout s'arrête, plus rien n'est montré |
 | `Heure`, `Fermer` | réveil ; « Se déconnecter » |
 
 | Action | Ce que l'app fait |
 |---|---|
-| `Relais { essai, ik }` | demande les identifiants (`conversations::Evenement::Relais`) |
-| `Media { essai, ik, video }` | ouvre le micro (et la caméra) ; garde le flux sous `essai` |
+| `Relais { essai, qui }` | demande les identifiants (`conversations::Evenement::Relais`) |
+| `Media { essai, qui, video }` | ouvre le micro (et la caméra) ; garde le flux sous `essai` |
 | `Lacher { essai }` | arrête ce micro et cette caméra |
-| `Signaler { n, ik, message }` | `conversations::Evenement::SignalerAppel` ; un seul en route par contact |
-| `Paire { ik, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
+| `Signaler { n, qui, message }` | `conversations::Evenement::SignalerAppel` ; un seul en route par contact |
+| `Paire { qui, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
 | `Son(Option<Son>)` | son à jouer à la place du précédent : `Retour` et `Sonnerie` en boucle, `Occupe` et `Fin` une fois ; `None` : silence |
 | `Permis { jusqu_a }` | micro et caméra permis jusqu'à cette heure, à la place du bail d'avant : sans bail neuf, l'app coupe seule le son et l'image, sans lâcher le micro, et les rend au bail suivant ; `None` : elle lâche tout de suite, et lâche ce qui s'ouvrirait encore |
 | `Manque { qui, video }` | appel manqué : à l'app de le noter et de notifier |
-| `Change { ik }` | relire `Appels::de(ik, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
+| `Change { qui }` | relire `Appels::de(qui, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
 | `Reveiller { a }` | un seul réveil, redemandé quand l'échéance change |
 
 - **Places** : 0 pour la plus petite clé d'identité, la même des deux côtés ; la place 0 propose, l'autre
@@ -873,8 +877,9 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 - **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
   après 20 s : refaite ; offres en rafale : une connexion établie n'est pas refaite, une en cours au plus toutes
   les 10 s. Offre et réponse en morceaux de 3 000 octets (8 au plus, dans l'ordre), candidats arrivés trop tôt
-  gardés (64 au plus).
-- **Adresse IP** : `masquer` (de l'app, à chaque appel) chez l'un vaut pour les deux : relais seulement, aucun
+  gardés (64 au plus). Description jugée attendue avant d'être lue, puis filtrée en un temps qui suit sa taille.
+- **Adresse IP** : `direct` (réglage « Connexion directe » de l'app, éteint au départ, donné à chaque appel) doit être vrai chez
+  les deux ; sinon, et toujours pour une identité ajoutée : relais seulement, aucun
   candidat direct envoyé ni accepté, lignes `a=candidate` directes retirées des descriptions dans les deux sens ;
   l'adresse liée d'un candidat du relais (notre adresse publique) est toujours remise à zéro. Une offre reçue
   doit avoir exactement une section audio et une vidéo.

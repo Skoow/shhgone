@@ -11,7 +11,7 @@ But : que chaque fichier soit lu en entier, une fois, avec la même liste d'atta
 | --- | --- | --- |
 | `engine/core`, `engine/wasm` | 3 700 | 31 décembre 2026, rien de grave |
 | `engine/salon` | 17 700 | 31 décembre 2026, deux points à régler avant les groupes |
-| `engine/messagerie` | 21 600 | en cours |
+| `engine/messagerie` | 21 600 | 31 décembre 2026, un défaut élevé, deux moyens, quatre faibles ; tous corrigés sauf un faible (demandes croisées après un refus, à décider) |
 | `server/internal/compte`, `limits`, `telephone` | 6 100 | 31 décembre 2026 |
 | `server/internal/boites`, `store`, `blob`, `segments`, `janitor` | 4 000 | 31 décembre 2026 |
 | `server/internal/api`, `config` et `server/cmd` | 6 800 | 31 décembre 2026 |
