@@ -48,7 +48,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
 - Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à
   chaque réveil, même par un message. À mesurer sur de vrais téléphones.
-- Moyen : `stats.db` n'est pas sauvegardée : machine perdue, totaux par mois perdus.
 - Faible : le champ `pass` du coffre et `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon` restent de l'ancien service.
 - Faible : `docs/regles-projet.md` (passkeys du compte) décrit encore la base `shhdrop-appareil` du site, retirée avec D42-225.
 - **Avant les groupes, un membre peut faire perdre un grand changement** (`trame4.rs`, `Recollage4`) : le recollage garde 4 messages en cours, tous auteurs confondus, avant de
@@ -138,7 +137,7 @@ développement seulement : regarder avant d'effacer.
 - Mineurs reportés du lot du 16 décembre (`docs/suivi/2026-12-19-reprise.md`).
 - Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
   coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
-- À l'ouverture de l'app, poser dans `deploy/compose.yaml` (rien n'y est aujourd'hui) : `SHH_FICHIERS`, `SHH_ATTESTATION` et ses réglages,
+- À l'ouverture de l'app, poser dans `deploy/.env` (`compose.yaml` les transmet déjà) : `SHH_FICHIERS`, `SHH_ATTESTATION` et ses réglages,
   `SHH_WEBAUTHN_ORIGINES_APPS`.
 - À la version qui suit la prochaine : retirer de `deploy/bases.sh` la section « Ancien service », et `shares` et `paiements` de `BASES_NOMS` ;
   retirer `deploy/test-depart-107.sh`.
@@ -167,7 +166,7 @@ développement seulement : regarder avant d'effacer.
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par
    jetons anonymes (condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
-   rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.
+   rien » depuis une app ; `SHH_FICHIERS` dans `deploy/.env` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres), 2 (base), 3 (routes du serveur) 4 (moteur, coffre et réserve partagés) et début de la 5 (créer, ouvrir) faites ; « Supprimer mon compte » du site les supprime toutes.
 9. Message protégé et question (DEC D42-130 à D42-133) : codés dans le moteur pour les discussions à deux ; reste les

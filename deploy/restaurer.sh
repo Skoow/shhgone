@@ -230,7 +230,7 @@ installer)
 	if [ "$remplacer" = 1 ]; then
 		printf 'ancienne base gardée : %s.avant-restauration (à effacer après contrôle)\n' "$db"
 	fi
-	echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\"), puis se connecter avec le compte de contrôle$([ "$base" = comptes ] || echo " et ouvrir le tableau de bord")."
+	echo "suite : relancer le serveur (deploy/deploy.sh \"\$(cat deploy/.release)\" ; en préproduction : deploy/preprod.sh \"\$(cat deploy/.release.commit)\"), puis se connecter avec le compte de contrôle$([ "$base" = comptes ] || echo " et ouvrir le tableau de bord")."
 	;;
 *) usage ;;
 esac

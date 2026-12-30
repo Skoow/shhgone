@@ -509,7 +509,7 @@ printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc2 
 printf 'c1\nc2\n' >"$w/docker-ps"
 
 # 8. Bases de données : version, droits, autre programme en écriture.
-base "$r/srv/shhdrop/data/comptes.db" 3
+base "$r/srv/shhdrop/data/comptes.db" 6
 base "$r/srv/shhdrop/data/messagerie.db" 2
 chmod 0640 "$r/srv/shhdrop/data/messagerie.db"
 base "$r/srv/shhdrop/data/stats.db" 2
@@ -519,16 +519,22 @@ ln -s /usr/bin/python3 "$proc/200/exe"
 ln -s /srv/shhdrop/data/stats.db "$proc/200/fd/5"
 printf 'flags:\t0100002\n' >"$proc/200/fdinfo/5"
 lance bases verifier
-grep -qF "base comptes.db : version du schéma 3 au lieu de 5" "$w/bases.mail" || ko "bases : version non signalée"
+grep -qF "base comptes.db : version du schéma 6 au lieu de 5 au plus" "$w/bases.mail" || ko "bases : version non signalée"
 grep -qF "base stats.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits non signalés"
-grep -qF "base messagerie.db : version du schéma 2 au lieu de 1" "$w/bases.mail" || ko "bases : version de messagerie.db non signalée"
+grep -qF "base messagerie.db : version du schéma 2 au lieu de 1 au plus" "$w/bases.mail" || ko "bases : version de messagerie.db non signalée"
 grep -qF "base messagerie.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits de messagerie.db non signalés"
 grep -qF "base stats.db : ouverte en écriture par un autre programme que le serveur (/usr/bin/python3)" "$w/bases.mail" || ko "bases : écrivain non signalé"
 base "$r/srv/shhdrop/data/comptes.db" 5
-grep -qF "base stats.db : version du schéma 2 au lieu de 1" "$w/bases.mail" || ko "bases : version de stats.db non signalée"
+grep -qF "base stats.db : version du schéma 2 au lieu de 1 au plus" "$w/bases.mail" || ko "bases : version de stats.db non signalée"
 base "$r/srv/shhdrop/data/messagerie.db" 1
 base "$r/srv/shhdrop/data/stats.db" 1
 rm -rf "$proc/200"
+# Mise à jour arrêtée après l'avance de la copie, ou sauvegarde plus ancienne remise : le serveur
+# migrera la base ; la relance ne doit pas y voir une compromission.
+base "$r/srv/shhdrop/data/comptes.db" 3
+lance ancienne verifier
+grep -qF "version du schéma" "$w/ancienne.mail" && ko "bases : base plus ancienne que la copie signalée"
+base "$r/srv/shhdrop/data/comptes.db" 5
 # ecrivains_peu_de_commandes (A13, B4 de l'exercice) : un processus aux nombreux descripteurs
 # (aucun sur une base) ne lance pas une commande par descripteur (chaque commande remplit le
 # journal d'audit en mémoire) : quelques commandes en tout.

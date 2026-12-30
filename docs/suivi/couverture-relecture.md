@@ -18,4 +18,4 @@ But : que chaque fichier soit lu en entier, une fois, avec la même liste d'atta
 | `server/internal/annuaire`, `privacypass`, `token`, `attestation`, `captcha` | 2 400 | en cours |
 | `server/internal/adminui`, `historique`, `usage`, `maintenance` | 2 900 | en cours |
 | `web/src` | 16 700 | |
-| `deploy` | 24 500 | |
+| `deploy`, `.github`, Dockerfile, Makefile (sauf les bancs `test-*.sh`) | 17 000 | 31 décembre 2026, un défaut élevé, deux consignes, quatre faibles : corrigés |

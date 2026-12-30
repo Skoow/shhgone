@@ -33,8 +33,8 @@
 #      un fichier retiré par dpkg, est accepté : la base est alors mise à jour seule (dite dans le
 #      bilan du lundi, sans e-mail). Tout le reste est une différence ;
 #   3. bases de données (pas leur contenu, qui change sans cesse) : propriétaire, droits,
-#      version du schéma (en-tête du fichier, lu sans ouvrir SQLite : aucun verrou) égale à celle
-#      du code installé, et aucun autre programme que le serveur (ou la sauvegarde) qui les a
+#      version du schéma (en-tête du fichier, lu sans ouvrir SQLite : aucun verrou) pas plus récente
+#      que celle de la copie, et aucun autre programme que le serveur (ou la sauvegarde) qui les a
 #      ouvertes en écriture ;
 #   4. conteneurs en marche (serveur, Caddy, relais) = image signée vérifiée par deploy.sh
 #      (deploy/.release) ; aucun autre conteneur ;
@@ -385,12 +385,11 @@ controle_bases() { # écrit un problème par ligne
 				echo "base $nom.db$ext : propriétaire ou droits inattendus ($(propre "${m%% regular*}") au lieu de $compte 600)"
 		done
 		attendu=$(version_attendue "$src" "$cst")
+		# Plus ancienne : normal, la copie avance avant l'installation et le serveur migre à son démarrage.
 		# Version du schéma : 4 octets (grand-boutiste) à l'octet 60 de l'en-tête de SQLite.
 		v=$(od -An -tu1 -j60 -N4 "$f" 2>/dev/null | awk '{print $1*16777216 + $2*65536 + $3*256 + $4}')
-		if [ -n "$attendu" ] && [ -n "$v" ] && [ "$v" != "$attendu" ]; then
-			# Juste après une migration, l'en-tête peut attendre le vidage du journal (-wal).
-			if [ -s "$f-wal" ]; then continue; fi
-			echo "base $nom.db : version du schéma $v au lieu de $attendu (code installé)"
+		if [ -n "$attendu" ] && [ -n "$v" ] && [ "$v" -gt "$attendu" ]; then
+			echo "base $nom.db : version du schéma $v au lieu de $attendu au plus (copie du dépôt)"
 		fi
 	done
 }

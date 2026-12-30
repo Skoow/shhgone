@@ -35,7 +35,7 @@ test-ui:
 test-repro:
 	web/scripts/repro.sh
 
-# Scripts de déploiement et de build : syntaxe, ShellCheck (0.11.0 en CI, job deploy-lint),
+# Scripts de déploiement et de build : syntaxe, ShellCheck (0.12.0 en CI, job deploy-lint),
 # bancs des e-mails (deploy/test-courriel.sh), de l'alerte, de l'état d'entretien et des failles des dépendances (deploy/test-dependances.sh : fausse API OSV, sans réseau), des boutons d'action du tableau de bord (deploy/test-entretien-action.sh : sans root ni réseau), de l'intégrité (AIDE exigé), de l'alerte SSH et de la provenance (deploy/test-alerte.sh, deploy/test-integrite.sh, deploy/test-ssh-connexion.sh, deploy/test-provenance.sh : sans réseau, Node exigé),
 # de la copie des bases et du retour arrière (deploy/test-bases.sh, sqlite3 exigé) et de la maintenance programmée (deploy/test-maintenance.sh), go vet et tests unitaires de deploy/shhcheck (module à part, hors de test-go : relais TURN,
 # contrôle « joindre » ; les essais de banc, sans leurs variables, sont sautés).
