@@ -61,6 +61,7 @@ type etape struct {
 	bloc   string
 	ban    [8]byte // etapeBanni : le bannissement
 	entree entree  // etapeCode
+	ecrit  bool    // etapeInscription : son compte est en cours d'écriture
 }
 
 // groupe : les étapes d'une sorte commencées par un bloc.

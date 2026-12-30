@@ -77,7 +77,8 @@ type FinInscription struct {
 // ErrBusy (SHH_COMPTES_JOUR et sa réserve) ou ErrLimit (10 par jour par connexion, 100 par
 // /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable jusqu'à son échéance (même passkey : la
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
-// l'étape ; le succès aussi.
+// l'étape ; le succès aussi. L'étape et les places du jour sont prises sous le verrou, puis le compte est
+// écrit hors de lui ; la même étape pendant ce temps : ErrBusy.
 func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte, f FinInscription, o OptionsSession, app Appareil) ([32]byte, [16]byte, error) {
 	if s.wa == nil {
 		return [32]byte{}, [16]byte{}, errSansCeremonies
@@ -130,22 +131,12 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if err := s.telephoneAdmis(f.Attestation, marque, now); err != nil {
 		return [32]byte{}, [16]byte{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ei := s.et.trouverLocked(jeton, etapeInscription, now)
-	if ei == nil {
-		return [32]byte{}, [16]byte{}, ErrEtape
+	rendre, err := s.reserverCompte(ip, jeton, px, now)
+	if err != nil {
+		return [32]byte{}, [16]byte{}, err
 	}
-	if s.pseudoReserveLocked(px, k, ei.bloc, now) {
-		return [32]byte{}, [16]byte{}, ErrPseudoPris
-	}
-	if s.plafondJourLocked(now, ip) {
-		return [32]byte{}, [16]byte{}, ErrBusy
-	}
-	// Relu sous le verrou : des étapes finies ensemble ont toutes passé le premier contrôle.
-	if !s.lim.PeutCreerCompte(ip) {
-		return [32]byte{}, [16]byte{}, ErrLimit{jourSuivant(now)}
-	}
+	cree := false
+	defer func() { rendre(cree) }()
 	var tok [32]byte
 	err = s.tx(func(tx *sql.Tx) error {
 		if err := s.telephoneLibreTx(tx, cleE); err != nil {
@@ -163,11 +154,49 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err
 	}
-	s.et.retirerLocked(jeton)
-	s.creesJour++
-	s.lim.NoterCompte(ip)
+	cree = true
 	s.cpt.inscriptions.Add(1)
 	return tok, h, nil
+}
+
+// reserverCompte : prend l'étape jeton et une place du jour, pour le serveur et pour ip, avant l'écriture du
+// compte ; rendre(true) retire l'étape, rendre(false) rend tout.
+func (s *Service) reserverCompte(ip netip.Addr, jeton, px [32]byte, now time.Time) (rendre func(cree bool), err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.et.trouverLocked(jeton, etapeInscription, now)
+	if e == nil {
+		return nil, ErrEtape
+	}
+	if e.ecrit {
+		return nil, ErrBusy
+	}
+	if s.pseudoReserveLocked(px, cleEtape(jeton), e.bloc, now) {
+		return nil, ErrPseudoPris
+	}
+	if s.plafondJourLocked(now, ip) {
+		return nil, ErrBusy
+	}
+	// Relu sous le verrou : des étapes finies ensemble ont toutes passé le premier contrôle.
+	if !s.lim.PeutCreerCompte(ip) {
+		return nil, ErrLimit{jourSuivant(now)}
+	}
+	e.ecrit = true
+	s.creesJour++
+	jour, rendreIP := s.jourCrees, s.lim.NoterCompte(ip)
+	return func(cree bool) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if cree {
+			s.et.retirerLocked(jeton)
+			return
+		}
+		e.ecrit = false
+		if s.jourCrees == jour {
+			s.creesJour--
+		}
+		rendreIP()
+	}, nil
 }
 
 // ConnexionDebut : connexion/debut (sans preuve : la connexion doit rester un clic), 60 par

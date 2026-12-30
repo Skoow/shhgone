@@ -204,3 +204,101 @@ func TestInscriptionsSimultanees(t *testing.T) {
 		t.Fatalf("%d comptes créés, %d refus", crees.Load(), refus.Load())
 	}
 }
+
+// finInscription : une inscription prête à finir (passkey créée), à finir avec le pseudo donné.
+func finInscription(t testing.TB, s *Service, ip netip.Addr) func(pseudo string) error {
+	t.Helper()
+	jeton, opts, err := s.InscriptionDebut(ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, _, err := webauthntest.Nouveau(-7).Creer(opts, origineTest, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := nouvelAppareil().signer(jeton)
+	return func(pseudo string) error {
+		_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(pseudo), FinInscription{Credential: cred}, OptionsSession{}, app)
+		return err
+	}
+}
+
+// Une inscription qui attend le disque ne bloque aucune autre étape ; la même, renvoyée pendant ce temps, est
+// refusée et ne crée rien de plus ; la dernière place du jour est déjà prise.
+func TestInscriptionEcritHorsDuVerrou(t *testing.T) {
+	b := nouveauBanc(t)
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Jour: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("2001:db8:1:1::1")
+	autre := netip.MustParseAddr("2001:db8:2:1::1")
+	fin, seconde := finInscription(t, s, ip), finInscription(t, s, autre)
+	tx, err := b.db.Begin() // l'écriture attend
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	premiere := make(chan error, 1)
+	go func() { premiere <- fin("lea") }()
+	for fin := time.Now().Add(5 * time.Second); b.db.Stats().WaitCount == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(fin) {
+			t.Fatal("inscription pas arrivée à l'écriture")
+		}
+	}
+	libre := make(chan struct{})
+	go func() {
+		defer close(libre)
+		if _, _, err := s.ConnexionDebut(ip); err != nil {
+			t.Error("connexion :", err)
+		}
+		if err := fin("lea"); !errors.Is(err, ErrBusy) {
+			t.Error("même étape :", err)
+		}
+		if err := seconde("leo"); !errors.Is(err, ErrBusy) {
+			t.Error("plafond du jour :", err)
+		}
+	}()
+	select {
+	case <-libre:
+	case <-time.After(3 * time.Second):
+		t.Error("les autres étapes attendent l'écriture")
+	}
+	tx.Rollback()
+	if err := <-premiere; err != nil {
+		t.Fatal(err)
+	}
+	<-libre
+	if err := fin("lea"); !errors.Is(err, ErrEtape) {
+		t.Fatal("étape finie :", err)
+	}
+	if n := b.nComptes(t); n != 1 {
+		t.Fatal(n)
+	}
+}
+
+// Inscription refusée à l'écriture : l'étape sert encore, et ni la connexion ni le jour ne sont comptés.
+func TestInscriptionRateeRend(t *testing.T) {
+	b := nouveauBanc(t)
+	b.inscrire(t, "lea")
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Jour: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("2001:db8:1:1::1")
+	fin := finInscription(t, s, ip)
+	for range limits.InscriptionsPer64 + 1 {
+		if err := fin("lea"); !errors.Is(err, ErrPseudoPris) {
+			t.Fatal(err)
+		}
+	}
+	if b.lim.BlocACreeCompte(ip) {
+		t.Fatal("compte jamais créé, compté")
+	}
+	if err := fin("leo"); err != nil {
+		t.Fatal(err)
+	}
+	if !b.lim.BlocACreeCompte(ip) || s.creesJour != 1 {
+		t.Fatal("compte créé, pas compté", s.creesJour)
+	}
+}

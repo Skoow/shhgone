@@ -97,14 +97,21 @@ func (l *Limiter) BlocACreeCompte(ip netip.Addr) bool {
 	return l.insc48[k48] > 0
 }
 
-// NoterCompte : un compte créé depuis ip.
-func (l *Limiter) NoterCompte(ip netip.Addr) {
+// NoterCompte : un compte créé depuis ip ; rendre() le retire (création ratée ensuite), une seule fois.
+func (l *Limiter) NoterCompte(ip netip.Addr) (rendre func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	k64, k48 := l.keyLocked(ip)
-	l.insc64[k64]++
-	l.insc48[k48]++
+	m64, m48 := l.insc64, l.insc48
+	m64[k64]++
+	m48[k48]++
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		m64[k64]--
+		m48[k48]--
+	}
 }
 
 // AllowConnexionDebut : connexion/debut, comptée à l'appel.
