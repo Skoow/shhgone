@@ -737,6 +737,38 @@ if [ -z "$ip_f" ]; then ko "commun.sh : integrite_permis absente"; elif [ "$(id 
 else
 	sautes="${sautes:-} integrite_permis,"
 fi
+# heure_exigee (commun.sh) : horloge non synchronisée, une nouvelle version est refusée (après une minute
+# d'attente) ; la version en service se réinstalle et le retour arrière se fait, en le disant.
+heure() ( # <image> <mode> <réponses de timedatectl, une par appel ; la dernière reste>
+	# shellcheck disable=SC2030,SC2034,SC2317,SC2329 # lues et appelées par heure_exigee (eval)
+	{
+		cur=sha256:enservice reponses="$3" attendu=0
+		timedatectl() { cat "$work/ntp"; }
+		sleep() {
+			attendu=$((attendu + $1)) reponses=${reponses#* }
+			echo "${reponses%% *}" >"$work/ntp"
+		}
+		die() {
+			echo "REFUS ($attendu s) : $1"
+			exit 1
+		}
+	}
+	echo "${reponses%% *}" >"$work/ntp"
+	eval "$(sed -n '/^heure_exigee() {/,/^}/p' "$here/commun.sh")"
+	heure_exigee "$1" "$2" 2>&1 && echo "SUITE ($attendu s)"
+)
+[ "$(heure sha256:neuve suite yes)" = "SUITE (0 s)" ] || ko "heure_exigee : horloge juste : $(heure sha256:neuve suite yes)"
+[ "$(heure sha256:neuve suite "no no yes")" = "SUITE (10 s)" ] || ko "heure_exigee : pas d'attente : $(heure sha256:neuve suite "no no yes")"
+for r in no ""; do
+	[[ $(heure sha256:neuve suite "$r") == "REFUS (60 s) : horloge"* ]] || ko "heure_exigee : nouvelle version acceptée sans heure juste (« $r »)"
+done
+for m in "sha256:enservice suite" "sha256:enservice retour" "sha256:avant retour"; do
+	# shellcheck disable=SC2086 # deux mots
+	r=$(heure $m no)
+	grep -c '^AVERTISSEMENT : horloge' <<<"$r" >/dev/null && grep -c '^SUITE (0 s)$' <<<"$r" >/dev/null || ko "heure_exigee : redémarrage d'urgence empêché ($m) : $r"
+done
+grep -qx '	heure_exigee "$new" "$mode"' "$here/deploy.sh" || ko "deploy.sh : heure du serveur non contrôlée"
+grep -qx 'heure_exigee "$etat" suite' "$here/preprod.sh" || ko "preprod.sh : heure du serveur non contrôlée"
 grep -c 'stun 127\.0\.0\.1' "$here/commun.sh" "$here/etat.sh" | grep -v ':0$' && ko "relais encore interrogé sur 127.0.0.1"
 
 if [ "$echec" = 0 ]; then

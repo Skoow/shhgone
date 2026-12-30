@@ -14,6 +14,8 @@
 #                    compte est désactivé (SHH_COMPTES)
 #   SHH_APPLE_APP_IDS, SHH_ANDROID_APP_PACKAGE, SHH_ANDROID_APP_SHA256, SHH_APP_VERSION_MIN :
 #                    apps iOS et Android (README §12), vides tant qu'aucune app n'est publiée
+#   SHH_FICHIERS, SHH_ATTESTATION, SHH_PLAY_CLE_FILE, SHH_PLAY_CLE_PUBLIQUE : fichiers de la
+#                    messagerie et attestation de l'app (README §12), fermés par défaut
 #
 # Réseau : Caddy utilise le réseau de la machine (il voit donc toujours la vraie adresse
 # du client, en IPv4 comme en IPv6, sans dépendre de la traduction d'adresses de Docker).
@@ -107,6 +109,14 @@ services:
       SHH_ANDROID_APP_PACKAGE: ${SHH_ANDROID_APP_PACKAGE:-}
       SHH_ANDROID_APP_SHA256: ${SHH_ANDROID_APP_SHA256:-}
       SHH_APP_VERSION_MIN: ${SHH_APP_VERSION_MIN:-}
+      # Fichiers de la messagerie (1 = acceptés) et attestation de l'app (mesure ou exigee, avec les
+      # clés de réponse de la Play Console, D42-155) : vides = fermés. Les réglages du bannissement
+      # du téléphone (SHH_DEVICECHECK_*, SHH_PLAY_COMPTE_FILE) ne sont pas transmis : ils demandent
+      # une sortie que ce réseau n'a pas, et chaque inscription échouerait (D42-208).
+      SHH_FICHIERS: ${SHH_FICHIERS:-}
+      SHH_ATTESTATION: ${SHH_ATTESTATION:-}
+      SHH_PLAY_CLE_FILE: ${SHH_PLAY_CLE_FILE:-}
+      SHH_PLAY_CLE_PUBLIQUE: ${SHH_PLAY_CLE_PUBLIQUE:-}
       # Tableau de bord d'administration (README §4) : vides, il n'existe pas. Écouteur à part
       # (172.30.53.2:9191, réseau interne, aucun port publié, joint par tunnel SSH) ; Caddy ne
       # relaie que vers :8080, barrière de préproduction comprise. Empreinte du jeton seulement.

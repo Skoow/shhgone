@@ -11,7 +11,8 @@
 #      refus d'un dossier de copie mal réglé ou sur un autre système de fichiers ; base abîmée :
 #      échec, rien de gardé ;
 #   2. remise : la base dont le schéma a changé revient à la copie (ce qui a été écrit depuis est
-#      perdu, -wal et -shm effacés), celle au même schéma est gardée telle quelle ;
+#      perdu, -wal et -shm effacés), celle au même schéma est gardée telle quelle ; messagerie.db n'est
+#      jamais copiée : elle repasse à l'ancien schéma avec ses lignes du moment ;
 #   3. mettre_en_service, contrôle réussi : ancien serveur arrêté AVANT la copie, nouvelle image
 #      démarrée après, copie effacée, état noté ;
 #   4. contrôle raté après une migration : nouveau serveur arrêté, bases remises AVANT de relancer
@@ -157,6 +158,64 @@ effacer_copie "$r"
 if restaurer_bases "$d" "$r" >/dev/null 2>&1; then ko "remise sans copie acceptée"; fi
 ok "copie effacée ; remise sans copie : refus"
 
+# messagerie.db : jamais copiée. Après une montée de schéma, la base en place repasse à l'ancien
+# schéma avec ses lignes du moment : un message effacé depuis la copie ne revient pas, aucun rang ne recule.
+d=$work/v4/data r=$work/v4/retour
+donnees "$d"
+sqlite3 "$d/messagerie.db" "PRAGMA journal_mode=WAL; CREATE TABLE boites(boite BLOB PRIMARY KEY, rang INTEGER NOT NULL, fermee INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+	CREATE TABLE trames(boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE, rang INTEGER NOT NULL, trame BLOB NOT NULL CHECK(length(trame) <= 12), PRIMARY KEY(boite, rang)) WITHOUT ROWID;
+	CREATE INDEX trames_rang ON trames(rang);
+	INSERT INTO boites VALUES(x'01', 2, 0), (x'02', 1, 0);
+	INSERT INTO trames VALUES(x'01', 1, 'MSG-LIVRE'), (x'01', 2, 'MSG-EFFACE'), (x'02', 1, 'MSG-GARDE'); PRAGMA user_version=4;" >/dev/null
+chown "$proprio" "$d"/messagerie.db*
+schema4=$(sqlite3 "$d/messagerie.db" .schema)
+BASES_NOMS=(temoin messagerie comptes)
+copie_bases "$d" "$r" sha256:ancienne >/dev/null || ko "messagerie.db : copie refusée"
+[ "$(cat "$r/versions")" = "temoin 6
+messagerie 4
+comptes 6" ] || ko "messagerie.db : versions notées : $(cat "$r/versions")"
+if grep -aq 'MSG-' "$r"/*; then ko "messagerie.db : un message est dans la copie"; fi
+[ "$(stat -c '%u:%g %a' "$r/messagerie.db" 2>/dev/null)" = "$proprio 600" ] || ko "messagerie.db : droits de la copie"
+# La nouvelle version monte le schéma, livre, efface, ferme et reçoit ; arrêt brutal (tout dans le WAL).
+python3 -I - "$d/messagerie.db" <<'EOF'
+import os, sqlite3, sys
+c = sqlite3.connect(sys.argv[1], isolation_level=None)
+c.executescript("""PRAGMA wal_autocheckpoint=0;
+ALTER TABLE boites ADD COLUMN neuve INTEGER NOT NULL DEFAULT 7; CREATE TABLE ajoutee(x);
+ALTER TABLE trames RENAME TO t4;
+CREATE TABLE trames(boite BLOB NOT NULL, rang INTEGER NOT NULL, trame BLOB NOT NULL, PRIMARY KEY(boite, rang)) WITHOUT ROWID;
+INSERT INTO trames SELECT * FROM t4; DROP TABLE t4;
+DELETE FROM trames WHERE boite=x'01'; UPDATE boites SET rang=3 WHERE boite=x'02'; UPDATE boites SET fermee=1 WHERE boite=x'01';
+INSERT INTO trames VALUES(x'02', 2, 'MSG-NOUVEAU'), (x'02', 3, 'MSG-TROP-LONG-POUR-LA-4');
+PRAGMA user_version=5;""")
+os._exit(0)
+EOF
+chown "$proprio" "$d"/messagerie.db*
+cp -a "$work/v4" "$work/v5"
+sortie=$(restaurer_bases "$d" "$r" 2>&1) || ko "messagerie.db : remise refusée : $sortie"
+[ "$(version "$d/messagerie.db")" = 4 ] && [ "$(sqlite3 "$d/messagerie.db" .schema)" = "$schema4" ] || ko "messagerie.db : ancien schéma pas retrouvé"
+[ "$(sqlite3 "$d/messagerie.db" "SELECT hex(boite), rang, fermee FROM boites; SELECT hex(boite), rang, trame FROM trames;" | tr '\n' ' ')" = \
+	"01|2|1 02|3|0 02|1|MSG-GARDE 02|2|MSG-NOUVEAU " ] || ko "messagerie.db remise : $(sqlite3 "$d/messagerie.db" "SELECT hex(boite), rang, fermee FROM boites; SELECT hex(boite), rang, trame FROM trames;")"
+[ "$(sqlite3 "$d/messagerie.db" 'PRAGMA integrity_check; PRAGMA foreign_key_check;')" = ok ] || ko "messagerie.db remise : abîmée"
+[ "$(stat -c '%u:%g %a' "$d/messagerie.db")" = "$proprio 600" ] || ko "messagerie.db remise : droits"
+grep -q 'messagerie.db : ramenée à son ancien schéma (5 → 4).*1 ligne' <<<"$sortie" || ko "messagerie.db : sortie de la remise : $sortie"
+effacer_copie "$r"
+[ -z "$(ls -A "$r")" ] || ko "messagerie.db : reste : $(ls -A "$r")"
+ok "messagerie.db : ancien schéma, lignes du moment ; rien ne revient, aucun rang ne recule"
+# Coupée juste avant le renommage, puis base en place perdue : la base déjà remplie sert telle quelle.
+d=$work/v5/data r=$work/v5/retour
+(
+	# shellcheck disable=SC2317,SC2329 # appelée par restaurer_bases
+	mv() { kill -9 "$BASHPID"; }
+	restaurer_bases "$d" "$r"
+) >/dev/null 2>&1 || true
+[ "$(cat "$r/remise")" = messagerie ] && [ -f "$r/messagerie.db" ] || ko "messagerie.db : coupure mal placée"
+sqlite3 "$d/messagerie.db" "DELETE FROM trames;"
+restaurer_bases "$d" "$r" >/dev/null 2>&1 || ko "messagerie.db : reprise refusée"
+[ "$(sqlite3 "$d/messagerie.db" "SELECT rang, trame FROM trames;" | tr '\n' ' ')" = "1|MSG-GARDE 2|MSG-NOUVEAU " ] || ko "messagerie.db : reprise après coupure"
+ok "messagerie.db : remise coupée puis reprise, rien de perdu"
+BASES_NOMS=(temoin comptes)
+
 # --- 3 à 5. mettre_en_service (commun.sh), avec dc et check imités ----------------------------
 eval "$(sed -n '/^mettre_en_service() {$/,/^}$/p;/^noter_release() {$/,/^}$/p;/^lever_coupure() {$/,/^}$/p;/^ports_turn() {$/,/^}$/p' "$here/commun.sh")"
 # Cause du refus et bilan encadré (commun.sh), pour vérifier que la vraie cause y est écrite.
@@ -262,7 +321,7 @@ racine=$work/ms-coupe
 donnees "$racine/data"
 export proprio racine here COUPER="$racine/coupe"
 export -f lancer migrer version mettre_en_service refus_controle afficher_bilan sortie_sure sortie_finir \
-	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _sous _base_sql _effacer base_107 ecarter_107 remettre_107 reprendre_107 effacer_107 noter_deploiement entretien_ecrire
+	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _sous _base_sql _base_vide _remplir _effacer base_107 ecarter_107 remettre_107 reprendre_107 effacer_107 noter_deploiement entretien_ecrire
 python3 -I - "$racine" <<'EOF'
 import os, pty, sys, time
 r = sys.argv[1]

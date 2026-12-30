@@ -115,6 +115,12 @@ func (b *banc) poignee(t *testing.T, origine string) (*ws, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Les apps se fient à l'heure du serveur, ouverture du WebSocket comprise (D42-218).
+	if d := resp.Header.Values("Date"); len(d) != 1 {
+		t.Errorf("%d : %d en-têtes Date", resp.StatusCode, len(d))
+	} else if q, err := http.ParseTime(d[0]); err != nil || time.Since(q).Abs() > 2*time.Second {
+		t.Errorf("%d : Date %q", resp.StatusCode, d[0])
+	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		resp.Body.Close()
 		c.Close()

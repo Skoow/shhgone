@@ -364,6 +364,22 @@ dc() {
 }
 need_current() { etat_valide "$cur" || die "aucune version installée (deploy/.release absent)"; }
 
+# heure_exigee <image> <suite|retour> : les apps se fient à l'heure de ce serveur (en-tête Date, D42-218).
+# Horloge non synchronisée (NTP) une minute de suite : nouvelle version refusée. Réinstallation ou retour
+# arrière : dit seulement, un redémarrage d'urgence n'attend pas (l'alerte de la machine suit).
+heure_exigee() {
+	local s
+	for s in 5 5 5 5 5 5 5 5 5 5 5 5 fin; do
+		[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ] || return 0
+		if [ "$2" = retour ] || [ "$1" = "$cur" ]; then
+			echo "AVERTISSEMENT : horloge du serveur non synchronisée (NTP) : les apps se fient à son heure ; sudo deploy/urgence.sh systeme" >&2
+			return 0
+		fi
+		[ "$s" = fin ] || sleep "$s"
+	done
+	die "horloge du serveur non synchronisée (NTP) : les apps se fient à son heure ; sudo deploy/urgence.sh systeme, puis relance la même commande"
+}
+
 # Contrôles de la machine, bloquants (spec §15.1, §22).
 preflight() {
 	local opts src

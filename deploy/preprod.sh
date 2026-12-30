@@ -55,6 +55,7 @@ flock -w 5 9 || die "une autre installation est en cours"
 # Verrous V1 et V2, avant tout le reste (README §3.5) ; la copie est alors propre, au commit $c.
 verrous "$c" suite
 preflight
+heure_exigee "$etat" suite
 ports_turn
 pare_feu_relais
 pare_feu_debit

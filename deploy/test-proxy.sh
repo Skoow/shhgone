@@ -434,6 +434,19 @@ kill "${pids[0]}" && wait "${pids[0]}" 2>/dev/null || true
 check "serveur Go arrêté : 502 de Caddy" \
 	test "$(c -H 'User-Agent: UA-REPERE' -H 'Cookie: c=REPERE' -D "$cli/h-502" -o "$cli/b-502" -w '%{http_code}' "$A/api/captcha")" = 502
 check "502 de Caddy : ni Server, ni Via, corps vide" bash -c "! grep -qiE '^(server|via):' '$cli/h-502' && test ! -s '$cli/b-502'"
+# Heure du serveur (D42-218) : les apps s'y fient, donc un seul en-tête Date, juste, sur chaque réponse, celles
+# de Caddy comprises (h-* écrits plus haut ; le 101 du WebSocket : section 7), et rien de /api en cache.
+dates_fausses=""
+for f in "$cli"/h-caddy* "$cli"/h-413 "$cli"/h-308 "$cli"/h-www-* "$cli"/h-502; do
+	n=$(grep -ci '^date:' "$f" || true)
+	d=$(tr -d '\r' <"$f" | sed -n 's/^[Dd]ate: //p')
+	e=$(($(stat -c %Y "$f") - $(date -d "$d" +%s 2>/dev/null || echo 0)))
+	[ "$n" = 1 ] && [ "$e" -ge -2 ] && [ "$e" -le 2 ] || dates_fausses+=" ${f##*/}($n, écart $e s)"
+done
+check "en-tête Date : une fois et juste sur chaque réponse, celles de Caddy comprises (fausses :${dates_fausses:- aucune})" test -z "$dates_fausses"
+for f in "$cli"/h-caddy_api_captcha "$cli"/h-413 "$cli"/h-502; do
+	check "${f##*/h-} : Cache-Control no-store" grep -qiE '^cache-control: no-store.?$' "$f"
+done
 sleep 1
 for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
 wait 2>/dev/null || true

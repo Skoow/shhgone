@@ -20,6 +20,8 @@
 #     dns            le nom de domaine ne pointe plus vers cette machine, ou ne se résout plus
 #     relais-pare-feu  règles nftables qui isolent le relais d'appel absentes
 #     sauvegarde     aucune sauvegarde réussie depuis 26 h
+#     horloge        horloge non synchronisée (NTP), hors des 30 min d'un démarrage : les apps se fient
+#                    à l'heure du serveur (en-tête Date, D42-218)
 #     smart          un disque annonce une panne (smartctl)
 #     integrite-differences  le contrôle d'intégrité de la nuit a trouvé des différences (rappel ;
 #                    la liste des chemins est dans l'e-mail « URGENT intégrité » d'integrite.sh)
@@ -52,7 +54,6 @@
 #     domaine-illisible  l'échéance du domaine ne se lit plus (RDAP), ni SHH_DOMAINE_ECHEANCE
 #     maj-securite   mises à jour de sécurité du système en attente
 #     redemarrage    redémarrage demandé par une mise à jour (noyau, bibliothèques)
-#     horloge        horloge non synchronisée (NTP) : échéances et codes à usage unique faussés
 #     unites         une unité systemd en échec (sauvegarde, minuteur…)
 #     charge         charge moyenne sur 15 min au-dessus de deux fois le nombre de cœurs
 #   (plus de rappel mensuel « essaie une restauration » : retiré le 8 décembre 2026, décision du
@@ -320,7 +321,7 @@ cas_de() {
 envoyer() {
 	local cle=$1 periode=$2 raison=$3 objet=${4:-} explication=${5:-} last=0 niveau="À prévoir" cas texte
 	case $cle in
-	*-bientot | maj-* | redemarrage | horloge | unites | charge | domaine-illisible) ;;
+	*-bientot | maj-* | redemarrage | unites | charge | domaine-illisible) ;;
 	bilan) niveau="Bilan" ;;
 	*) niveau="URGENT" ;;
 	esac
@@ -1013,16 +1014,20 @@ fi
 # Système : réécrit à chaque passage (le serveur le dit « inconnu » s'il a plus de 2 h). Que des
 # nombres vérifiés ; nombre de mises à jour inconnu (simulation d'apt ratée) : rien d'écrit (la
 # section vieillit, puis « inconnu » ; jamais « à jour » à tort) ; -1 : retard inconnu.
+ntp=$(lire SHH_ALERTE_NTP timeout 10 timedatectl show -p NTPSynchronized --value)
 if [[ ${n_maj:-} =~ ^[0-9]{1,6}$ && ${n_secu:-} =~ ^[0-9]{1,6}$ ]]; then
-	ent_maj=$n_maj ent_retard=-1 ent_reboot=false
+	ent_maj=$n_maj ent_retard=-1 ent_reboot=false ent_horloge=null
 	if [ "$n_secu" -gt "$ent_maj" ]; then ent_maj=$n_secu; fi
 	if [[ ${retard:-} =~ ^[0-9]{1,6}$ ]]; then ent_retard=$retard; fi
 	if [ "$redemarrage_demande" = oui ]; then ent_reboot=true; fi
-	entretien_ecrire systeme "{\"ecrit\":$now,\"maj\":$ent_maj,\"maj_securite\":$n_secu,\"redemarrage\":$ent_reboot,\"retard\":$ent_retard}" || true
+	case $ntp in yes) ent_horloge=true ;; no) ent_horloge=false ;; esac
+	entretien_ecrire systeme "{\"ecrit\":$now,\"maj\":$ent_maj,\"maj_securite\":$n_secu,\"redemarrage\":$ent_reboot,\"retard\":$ent_retard,\"horloge\":$ent_horloge}" || true
 fi
-ntp=$(lire SHH_ALERTE_NTP timeout 10 timedatectl show -p NTPSynchronized --value)
-if [ -n "$ntp" ] && [ "$ntp" != yes ]; then
-	envoyer horloge $JOUR "horloge non synchronisée (timedatectl) : durées de vie des messages, clés du jour et codes à usage unique faussés"
+if [ "$ntp" = no ] && [ "$en_grace" = 0 ]; then
+	envoyer horloge $JOUR "L'horloge du serveur n'est plus synchronisée (NTP)." "Shhgone URGENT : horloge du serveur non synchronisée" \
+		"Les apps se fient à l'heure du serveur : si elle dérive, les durées de vie des messages et les clés du jour sont faussées."
+elif [ "$ntp" = yes ]; then
+	fini horloge
 fi
 unites=$(lire SHH_ALERTE_UNITES timeout 10 systemctl --failed --no-legend --plain | awk '{print $1}' | grep -c . || true)
 if [ "${unites:-0}" -gt 0 ]; then

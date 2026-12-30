@@ -160,7 +160,7 @@ relance sain
 [ ! -s "$work/sain.out2" ] || ko "sain : deuxième passage bavard : $(cat "$work/sain.out2")"
 # Tableau de bord : section « systeme » écrite à chaque passage, sans contrôle OSV (aucune
 # version en service).
-jq -e --argjson t "$NOW" '.systeme == {ecrit: $t, maj: 1, maj_securite: 0, redemarrage: false, retard: 0} and (has("dependances") | not)' \
+jq -e --argjson t "$NOW" '.systeme == {ecrit: $t, maj: 1, maj_securite: 0, redemarrage: false, retard: 0, horloge: true} and (has("dependances") | not)' \
 	"$work/entretien-sain/entretien.json" >/dev/null || ko "sain : entretien $(cat "$work/entretien-sain/entretien.json" 2>&1)"
 [ ! -e "$work/osv-appels" ] || ko "sain : OSV appelé sans version en service"
 # Version en service (commit de cette copie) : contrôle OSV au premier passage, pas au suivant,
@@ -324,13 +324,13 @@ SHH_SERVEUR_ECHEANCE=$(jour 40)
 export SHH_ALERTE_APT='printf "Inst openssl [3.0.15-1] (3.0.16-1~deb12u1 Debian-Security:12/stable-security [amd64])\nInst libssl3 [3.0.15-1] (3.0.16-1~deb12u1 Debian-Security:12/stable-security [amd64])\n"'
 export SHH_ALERTE_REBOOT="$work/redemarrage"
 : >"$work/redemarrage"
-export SHH_ALERTE_RETARD='echo 3' SHH_ALERTE_NTP='echo no' SHH_ALERTE_UNITES='echo "shhdrop-sauvegarde.service failed"'
+export SHH_ALERTE_RETARD='echo 3' SHH_ALERTE_UNITES='echo "shhdrop-sauvegarde.service failed"'
 # Rythme (projection_90) : 80 % hier, 84 % aujourd'hui → 4 points par jour, plein (90 %) dans
 # environ 1 jour (vers 95 %, ce serait 2).
 mkdir -p "$work/etat-prevoir"
 echo "$((NOW - 86400)) 80" >"$work/etat-prevoir/echantillon-données"
 lance prevoir
-attendu prevoir "Bilan bilan,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir horloge,À prévoir maj-securite,À prévoir redemarrage,À prévoir unites"
+attendu prevoir "Bilan bilan,À prévoir certificat-bientot,À prévoir charge,À prévoir disque-données-bientot,À prévoir disque-données-rythme-bientot,À prévoir disque-système-bientot,À prévoir domaine-bientot,À prévoir hebergement-bientot,À prévoir maj-securite,À prévoir redemarrage,À prévoir unites"
 # Commits de retard (3 ici) : aucun e-mail, aucune ligne du bilan (décision du 8 décembre).
 grep -q "de retard sur GitHub" "$work/prevoir.out" && ko "prevoir : commits de retard encore annoncés (e-mail ou bilan)"
 grep -q "2 mise(s) à jour de sécurité" "$work/prevoir.out" || ko "prevoir : nombre de mises à jour"
@@ -869,12 +869,30 @@ attendu refus-vieux "Bilan bilan"
 
 # 9 ter. « À prévoir » : dans le bilan du lundi seulement, aucun e-mail (décision du 8 décembre).
 sain
-export SHH_ALERTE_NTP='echo no'
+export SHH_ALERTE_UNITES='echo "x.service failed"'
 courriel prevoir-mail
-grep -q "^ALERTE À prévoir horloge" "$work/prevoir-mail.out" || ko "prevoir-mail : horloge non constatée"
+grep -q "^ALERTE À prévoir unites" "$work/prevoir-mail.out" || ko "prevoir-mail : unité en échec non constatée"
 grep -q '^Subject: Shhgone À prévoir' "$work/courriels" && ko "prevoir-mail : e-mail « À prévoir » envoyé"
-grep -q "horloge non synchronisée" "$work/prevoir-mail.mail" || ko "prevoir-mail : absent du bilan"
+grep -q "en échec" "$work/prevoir-mail.mail" || ko "prevoir-mail : absent du bilan"
 grep -q "Message automatique\|! à voir · " "$work/courriels" && ko "prevoir-mail : pied ou légende encore là"
+
+# 9 quater. Horloge non synchronisée : URGENT (les apps se fient à l'heure du serveur), rappelé une fois
+# par jour ; pas dans les 30 min d'un démarrage ; illisible : ni alerte, ni « oui » au tableau de bord.
+sain
+export SHH_ALERTE_NTP='echo no'
+lance horloge
+attendu horloge "Bilan bilan,URGENT horloge"
+jq -e '.systeme.horloge == false' "$work/entretien-horloge/entretien.json" >/dev/null || ko "horloge : tableau de bord"
+relance horloge
+[ ! -s "$work/horloge.out2" ] || ko "horloge : rappel trop tôt : $(cat "$work/horloge.out2")"
+mkdir -p "$work/etat-horloge-demarrage"
+echo $((NOW - 1200)) >"$work/etat-horloge-demarrage/grace"
+lance horloge-demarrage
+attendu horloge-demarrage "Bilan bilan"
+export SHH_ALERTE_NTP='false'
+lance horloge-illisible
+attendu horloge-illisible "Bilan bilan"
+jq -e '.systeme.horloge == null' "$work/entretien-horloge-illisible/entretien.json" >/dev/null || ko "horloge illisible : tableau de bord"
 
 # 10. Envoi raté : la date n'est pas retenue, le prochain passage réessaie.
 sain

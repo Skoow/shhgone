@@ -78,6 +78,8 @@ S=$work/sans.json P=$work/appels.json
 check "SHH_COMPTES vaut \"1\" dans compose.yaml" j '.services.shhdrop.environment.SHH_COMPTES == "1"' "$S"
 check "apps : identifiants et version minimale transmis, vides par défaut" \
 	j '.services.shhdrop.environment | [.SHH_APPLE_APP_IDS, .SHH_ANDROID_APP_PACKAGE, .SHH_ANDROID_APP_SHA256, .SHH_APP_VERSION_MIN] == ["", "", "", ""]' "$S"
+check "fichiers et attestation de l'app : transmis, fermés par défaut ; bannissement du téléphone (sortie réseau) jamais" \
+	j '.services.shhdrop.environment | [.SHH_FICHIERS, .SHH_ATTESTATION, .SHH_PLAY_CLE_FILE, .SHH_PLAY_CLE_PUBLIQUE] == ["", "", "", ""] and ([keys[] | select(test("DEVICECHECK|PLAY_COMPTE"))] == [])' "$S"
 check "sans profil : aucun relais, seul réseau « interne »" j '(.services | keys) == ["caddy","shhdrop"] and (.networks | keys) == ["interne"]' "$S"
 check "aucun port publié" j '[.services[] | .ports // [] | length] | add == 0' "$S"
 check "serveur : réseau interne seul, internal: true" \
@@ -91,9 +93,10 @@ check "secrets : chemins seulement (…_FILE sous /run/secrets)" \
 	j '.services.shhdrop.environment.SHH_COMPTES_CLE_FILE == "/run/secrets/shh_comptes_cle"' "$S"
 # Exceptions : …_SHA256 (empreinte d'un jeton, jamais le jeton : tableau de bord, README §4) ;
 # SHH_PREPROD_JETON (jeton de la barrière de préproduction, donné à Caddy seul par deploy.sh depuis
-# /etc/shhdrop/preprod-jeton, vide hors préproduction ; risque faible assumé, README §15).
+# /etc/shhdrop/preprod-jeton, vide hors préproduction ; risque faible assumé, README §15) ;
+# SHH_PLAY_CLE_PUBLIQUE (clé publique de vérification de la Play Console).
 check "aucune variable de secret en valeur (mot de passe, clé, jeton) : des chemins …_FILE seulement" \
-	j '[.services[] | .environment // {} | keys[] | select(test("PASSWORD|MDP|SECRET|TOKEN|CLE|KEY|JETON") and (endswith("_FILE") or endswith("_SHA256") or . == "SHH_PREPROD_JETON" | not))] == []' "$S"
+	j '[.services[] | .environment // {} | keys[] | select(test("PASSWORD|MDP|SECRET|TOKEN|CLE|KEY|JETON") and (endswith("_FILE") or endswith("_SHA256") or . == "SHH_PREPROD_JETON" or . == "SHH_PLAY_CLE_PUBLIQUE" | not))] == []' "$S"
 
 # Appels (README §14) : relais TURN de notre image, profil « appels », réseau de la machine
 # (adresse publique) mais sans aucun accès au réseau interne du serveur ni au disque.

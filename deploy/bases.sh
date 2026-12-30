@@ -15,8 +15,8 @@
 #     d'abord effacée (shred), sauf celle d'une installation interrompue après la montée d'un
 #     schéma : la seule que l'image en service (notée dans « image ») sache ouvrir ;
 #   - restaurer_bases : retour arrière, serveur arrêté : chaque base dont le schéma a changé depuis
-#     la copie est remise à la copie (l'ancienne image ne l'ouvrirait pas) ; une base au même
-#     schéma est gardée telle quelle (rien de perdu). Dit ce qui est perdu. Coupée (courant, kill),
+#     la copie est remise à la copie (l'ancienne image ne l'ouvrirait pas ; messagerie.db : à l'ancien
+#     schéma seulement) ; une base au même schéma est gardée telle quelle (rien de perdu). Dit ce qui est perdu. Coupée (courant, kill),
 #     elle se reprend : les bases en cours de remise sont notées dans « remise » avant d'y toucher ;
 #   - reprendre_bases : début de l'installation suivante, une remise coupée est terminée, ou, si l'image
 #     en service est réinstallée, faite ;
@@ -28,12 +28,13 @@
 # copie sur écriture, des blocs anciens peuvent rester (le volume reste chiffré). Une base remise
 # perd tout ce qui a été écrit entre la mise à jour et le retour arrière.
 
-# Bases du dossier de données, dans l'ordre de la copie. messagerie.db n'est jamais copiée : ses
-# trames ne vivent que 7 jours, copies comprises (décision 11 de l'étape 2 de la messagerie), et
-# elle n'est jamais sauvegardée (sauvegarder.sh). Limite : après une montée de son schéma, une image
-# plus ancienne refuse de l'ouvrir ; la première montée devra dire quoi faire au retour arrière. La remettre comme les autres ne suffirait pas : les rangs des trames
-# reculeraient, et un appareil déjà plus loin ne relèverait pas les messages suivants.
-BASES_NOMS=(comptes)
+# Bases du dossier de données, dans l'ordre de la copie. messagerie.db : seul son schéma est copié, sans
+# aucune ligne. La remettre comme les autres ferait revenir des messages livrés ou effacés et reculer les
+# rangs (un appareil déjà plus loin ne relèverait plus rien). Au retour arrière, la base vide à l'ancien
+# schéma reçoit donc les lignes du moment (_remplir). Limites (README) : une ligne que l'ancien schéma
+# refuse est perdue ; une version qui retire ou renomme une colonne doit prévoir son retour ; il faut
+# la place d'une seconde messagerie.db.
+BASES_NOMS=(messagerie comptes)
 
 # _sous <fichier> <commande…> : commande sous le compte propriétaire du fichier ; root seulement le
 # change.
@@ -54,6 +55,28 @@ _base_sql() {
 	local db=$1
 	shift
 	_sous "$db" sqlite3 -bail "$db" "$@"
+}
+
+# _base_vide <base> <copie> : base neuve au schéma de <base>, sans aucune ligne. « -safe » : le schéma vient
+# d'un fichier du serveur.
+_base_vide() {
+	local s
+	s=$(_base_sql "$1" ".timeout 10000" "SELECT sql || ';' FROM sqlite_schema WHERE type IN ('table', 'index') AND sql IS NOT NULL ORDER BY rowid;
+		SELECT 'PRAGMA user_version=' || user_version || ';' FROM pragma_user_version;") &&
+		_sous "$1" sqlite3 -safe -bail "$2" "BEGIN; $s COMMIT;"
+}
+
+# _remplir <base vide> <base en place> : ses lignes remplacées par celles de la base en place, colonnes de
+# l'ancien schéma seulement, tout ou rien. Écrit le nombre de lignes que l'ancien schéma a refusées.
+_remplir() {
+	local s
+	s=$(_base_sql "$1" "ATTACH '$2' AS neuve;" "
+		WITH t(nom, cols) AS (SELECT m.name, (SELECT group_concat(printf('\"%w\"', name)) FROM pragma_table_info(m.name, 'main')
+			WHERE name IN (SELECT name FROM pragma_table_info(m.name, 'neuve')))
+			FROM main.sqlite_schema m JOIN neuve.sqlite_schema n USING(type, name) WHERE type = 'table')
+		SELECT printf('DELETE FROM main.\"%w\"; INSERT OR IGNORE INTO main.\"%w\"(%s) SELECT %s FROM neuve.\"%w\";', nom, nom, cols, cols, nom) FROM t
+		UNION ALL SELECT 'SELECT 0' || group_concat(printf(' + (SELECT count(*) FROM neuve.\"%w\") - (SELECT count(*) FROM main.\"%w\")', nom, nom), '') || ';' FROM t;") &&
+		_base_sql "$1" "ATTACH '$2' AS neuve;" "BEGIN; $s COMMIT;"
 }
 
 # _effacer <fichier…> : effacement sûr (shred), ou simple suppression s'il échoue ; absent : rien. Un fichier
@@ -115,7 +138,8 @@ copie_bases() {
 	for b in "${BASES_NOMS[@]}"; do
 		db=$data/$b.db
 		[ -e "$db" ] || [ -L "$db" ] || continue
-		if [ ! -f "$db" ] || [ -L "$db" ] || ! _base_sql "$db" ".timeout 10000" ".backup '$dest/$b.db'" ||
+		if [ ! -f "$db" ] || [ -L "$db" ] ||
+			! if [ "$b" = messagerie ]; then _base_vide "$db" "$dest/$b.db"; else _base_sql "$db" ".timeout 10000" ".backup '$dest/$b.db'"; fi ||
 			! ok=$(_base_sql "$dest/$b.db" "PRAGMA integrity_check;") || [ "$ok" != ok ] ||
 			! v=$(_base_sql "$dest/$b.db" "PRAGMA user_version;") || ! [[ $v =~ ^[0-9]+$ ]] ||
 			! chmod 0600 "$dest/$b.db"; then
@@ -137,7 +161,7 @@ copie_bases() {
 # copie de cette base reste alors dans le dossier de la copie). Coupée à n'importe quelle étape, elle
 # se relance : jusqu'au renommage final, la bonne base reste dans le dossier de la copie.
 restaurer_bases() {
-	local data=$1 dest=$2 b v n db err=0
+	local data=$1 dest=$2 b v n db dit refus err=0
 	[ -f "$dest/versions" ] || { echo "retour arrière : aucune copie des bases ($dest/versions absent)" >&2 && return 1; }
 	while read -r b v; do
 		[[ " ${BASES_NOMS[*]} " = *" $b "* ]] && [[ $v =~ ^[0-9]+$ ]] || {
@@ -161,6 +185,16 @@ restaurer_bases() {
 			echo "  $b.db : schéma inchangé ($v), gardée telle quelle (rien de perdu)"
 			continue
 		fi
+		dit="remise à la copie d'avant la mise à jour (schéma ${n:-?} → $v) ; perdu : ce qui y a été écrit depuis la mise à jour"
+		if [ "$b" = messagerie ]; then
+			refus=0
+			if ! grep -qxF -- "$b" "$dest/remise" 2>/dev/null && ! refus=$(_remplir "$dest/$b.db" "$db"); then
+				echo "retour arrière : messages de $b.db pas repris à l'ancien schéma" >&2
+				err=1
+				continue
+			fi
+			dit="ramenée à son ancien schéma (${n:-?} → $v) ; perdu : $refus ligne(s) qu'il refuse"
+		fi
 		# Notée d'abord : sans son WAL, la base en place peut se dire à l'ancien schéma. Puis
 		# journaux effacés, copie mise à la place de la base par un seul renommage (-T : un lien posé
 		# là par le serveur est remplacé, jamais suivi), et ancienne base, gardée jusque-là sous un
@@ -169,7 +203,7 @@ restaurer_bases() {
 			_effacer "$db.ancienne" "$db-wal" "$db-shm" "$db-journal" &&
 			{ [ ! -f "$db" ] || [ -L "$db" ] || ln -T -- "$db" "$db.ancienne"; } &&
 			mv -fT -- "$dest/$b.db" "$db" && sync -- "$data" && _effacer "$db.ancienne"; then
-			echo "  $b.db : remise à la copie d'avant la mise à jour (schéma ${n:-?} → $v) ; perdu : ce qui y a été écrit depuis la mise à jour"
+			echo "  $b.db : $dit"
 		else
 			echo "retour arrière : remise de $b.db impossible" >&2
 			err=1

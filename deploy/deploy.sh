@@ -119,6 +119,7 @@ install_version() {
 	# Verrous V1 et V2, avant tout le reste (README §3.5).
 	verrous "$new_c" "$mode"
 	preflight
+	heure_exigee "$new" "$mode"
 	cosign=$(command -v cosign || true)
 	controle_cosign "$cosign" "$COSIGN_SHA256" || exit 1
 	ports_turn
