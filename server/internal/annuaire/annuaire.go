@@ -121,8 +121,8 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback() // même si f panique : la seule connexion serait perdue
 	if err := f(tx); err != nil {
-		tx.Rollback()
 		return err
 	}
 	return tx.Commit()

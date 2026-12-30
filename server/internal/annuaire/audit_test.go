@@ -1,6 +1,8 @@
 package annuaire
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -43,5 +45,19 @@ func TestIdentiteSansTiret(t *testing.T) {
 	b := nouveauBanc(t)
 	if _, _, err := b.a.CreerIdentite(nouvelleIdentite().ecriture("ve-lo", Trouvable), 7, b.jetonIdentite(t, "lea")); !errors.Is(err, compte.ErrRequete) {
 		t.Fatalf("« ve-lo » : %v", err)
+	}
+}
+
+// Une panique dans une transaction rend la seule connexion d'écriture : la suivante n'attend pas.
+func TestPaniqueRendLaConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	func() {
+		defer func() { recover() }()
+		b.a.tx(func(*sql.Tx) error { panic("essai") })
+	}()
+	ctx, fin := context.WithTimeout(context.Background(), 2*time.Second)
+	defer fin()
+	if err := b.db.PingContext(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
