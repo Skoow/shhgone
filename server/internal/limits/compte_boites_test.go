@@ -109,7 +109,7 @@ func TestDepotsParConnexion(t *testing.T) {
 }
 
 // Connexions anonymes (boîtes) : 500 par /64, et par /48 la part équitable de 10 000
-// places (1 250, sous les 1 500 voulus), à part des places du salon.
+// places (1 250, sous les 1 500 voulus).
 func TestConnexionsAnonymesPlaces(t *testing.T) {
 	const places = 10000
 	s := NewFairSlots(places, ConnexionsAnonymesPer64, ConnexionsAnonymesPer48)
@@ -218,7 +218,7 @@ func TestGardeBoites(t *testing.T) {
 	if !l.GardeBoites(ip("2001:db8:1:2::1"))(1) || !l.GardeBoites(ip("198.51.100.7"))(1) {
 		t.Fatal("autre adresse touchée")
 	}
-	if !l.AllowRequest(ip("2001:db8:1:1::1")) || !l.FrameGuard(ip("2001:db8:1:1::1"))() {
+	if !l.AllowRequest(ip("2001:db8:1:1::1")) {
 		t.Fatal("autres compteurs touchés")
 	}
 	now = now.Add(time.Minute)

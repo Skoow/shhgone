@@ -68,7 +68,7 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.Supprimer(b.session(t, o.Jeton)); err != nil {
+	if err := b.s.Supprimer(b.session(t, o.Jeton)); err != nil {
 		t.Fatal(err)
 	}
 	b.clk.Add(15 * 31 * 24 * time.Hour)

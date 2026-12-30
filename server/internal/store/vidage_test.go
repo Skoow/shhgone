@@ -13,8 +13,12 @@ import (
 func baseVidage(t *testing.T) (*sql.DB, string) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := Open(filepath.Join(dir, "shares.db"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "essai.db")+"?"+Pragmas)
 	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`CREATE TABLE essai(x)`); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
@@ -23,7 +27,7 @@ func baseVidage(t *testing.T) (*sql.DB, string) {
 
 func tailleWAL(t *testing.T, dir string) int64 {
 	t.Helper()
-	fi, err := os.Stat(filepath.Join(dir, "shares.db-wal"))
+	fi, err := os.Stat(filepath.Join(dir, "essai.db-wal"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +36,7 @@ func tailleWAL(t *testing.T, dir string) int64 {
 
 func ecrire(t *testing.T, db *sql.DB) {
 	t.Helper()
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS essai(x); INSERT INTO essai VALUES (1)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO essai VALUES (1)`); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -41,7 +45,7 @@ func ecrire(t *testing.T, db *sql.DB) {
 // transaction de lecture ; rend la fonction qui la termine.
 func lecteurExterne(t *testing.T, dir string) (partir func()) {
 	t.Helper()
-	other, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "shares.db")+"?_pragma=busy_timeout(5000)")
+	other, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "essai.db")+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +55,7 @@ func lecteurExterne(t *testing.T, dir string) (partir func()) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := tx.QueryRow(`SELECT count(*) FROM shares`).Scan(&n); err != nil {
+	if err := tx.QueryRow(`SELECT count(*) FROM essai`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	fait := false

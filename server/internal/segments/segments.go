@@ -1,5 +1,5 @@
 // Package segments : découpage des fichiers chiffrés de bout en bout en segments de transport, et
-// lectures en cours qu'on peut couper. Format commun à la messagerie, aux partages et aux salons.
+// lectures en cours qu'on peut couper.
 package segments
 
 import "errors"
@@ -51,7 +51,7 @@ func TotalSize(bucket int) int64 { return Header + int64(bucket)*ChunkCT }
 // nouveau le segment 0 ; le bourrage n'est jamais lu. Budget = une ouverture complète
 // (fichier + segment 0 + dernier segment) plus un nouvel essai de chaque segment
 // (fichier), soit 2 × fichier chiffré + segment 0 + dernier segment.
-// Sans borne, un jeton relirait le partage pendant 6 h.
+// Sans borne, un jeton relirait le fichier pendant 6 h.
 func ReadBudget(bucket int) int64 {
 	return 2*TotalSize(bucket) + int64(SegmentSize(bucket, 0)) + int64(SegmentSize(bucket, SegmentCount(bucket)-1))
 }

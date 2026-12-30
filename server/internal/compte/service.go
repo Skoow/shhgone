@@ -40,22 +40,6 @@ type Service struct {
 	et  etapes
 	act activites
 
-	// Crochets du salon : fermer les salons créés par un compte, les compter, les
-	// lister, en détruire un. nil (salon désactivé, tests) : aucun salon relié.
-	fermerSalons, salonsActifs func(h [16]byte) (int, error)
-	salonsVivants              func(h [16]byte) ([]SalonVivant, error)
-	detruireSalon              func(h [16]byte, id string) error
-	// Crochets du paiement (D42-61) : pass connu de paiements.db, révocation d'un pass par son
-	// empreinte. nil (paiement désactivé, tests) : aucun pass rattaché, rien à révoquer.
-	passConnu    func(q [32]byte) (bool, error)
-	revoquerPass func(q [32]byte) (bool, error)
-	// offreDuPass (D42-86) : offre (0 aucune, 1 Plus, 2 Pro) et prochaine remise à neuf d'un
-	// pass rattaché ; nil (paiement désactivé, tests) : aucun compte n'a d'offre.
-	offreDuPass func(q [32]byte) (int, int64, error)
-	// refs : salons du compte désignés par une ref éphémère (salons.go), sous refsMu.
-	refsMu sync.Mutex
-	refs   map[[16]byte]refSalon
-
 	// cpt : compteurs depuis le démarrage, pour le tableau de bord (agregats.go).
 	cpt compteurs
 	// supprimes : file des comptes effacés (Config.Supprimes).
@@ -77,20 +61,6 @@ type Config struct {
 	// Jour : comptes créés au plus par jour pour tout le serveur (0 : 500, la valeur par défaut
 	// de SHH_COMPTES_JOUR).
 	Jour int
-	// Crochets du salon (SHH_SALONS=1 ; api.BrancherSalonsDuCompte), nil sinon : fermer les
-	// salons créés par un compte, les compter, les lister (SalonVivant : l'identifiant interne
-	// ne sort jamais du serveur), en détruire un (salon inconnu, fini ou d'un autre compte :
-	// ErrEtape).
-	FermerSalons, SalonsActifs func(h [16]byte) (int, error)
-	SalonsVivants              func(h [16]byte) ([]SalonVivant, error)
-	DetruireSalon              func(h [16]byte, id string) error
-	// Crochets du paiement (SHH_PAIEMENT=1), nil sinon : pass connu (empreinte Q dans
-	// paiements.db), révocation d'un pass par son empreinte (compte banni ou supprimé, D42-61).
-	PassConnu    func(q [32]byte) (bool, error)
-	RevoquerPass func(q [32]byte) (bool, error)
-	// OffreDuPass (D42-86, SHH_PAIEMENT=1) : offre valable d'un pass par son empreinte et jour
-	// UTC de sa prochaine remise à neuf mensuelle (paiement.Service.OffreActive) ; (0, 0) sinon.
-	OffreDuPass func(q [32]byte) (int, int64, error)
 	// Attestation de l'app (SHH_ATTESTATION) ; nil : éteinte.
 	Attestation *Attestation
 	// Supprimes : dossier de la file des comptes effacés (SHH_DATA_DIR/supprimes), relevée et
@@ -118,8 +88,6 @@ func NewService(c Config) (*Service, error) {
 		c.Jour = ComptesJourDefaut
 	}
 	s := &Service{db: c.DB, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
-		fermerSalons: c.FermerSalons, salonsActifs: c.SalonsActifs, salonsVivants: c.SalonsVivants,
-		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, offreDuPass: c.OffreDuPass, refs: map[[16]byte]refSalon{},
 		supprimes: c.Supprimes, att: c.Attestation}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parGroupe = map[groupe][][32]byte{}
@@ -451,9 +419,9 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 // entre-temps) ; réservé par une autre inscription vivante : pris (même réponse).
 //
 // Aussi plafonné par connexion et par /48 (300 et 1 000 par heure, conception du compte §7.2,
-// mêmes compteurs que l'invité d'un salon) : sans cela, chaque nouvelle étape donnait 300
+// mesure de l'audit du 5 décembre) : sans cela, chaque nouvelle étape donnait 300
 // vérifications de plus et un /48 qui fait tourner ses /64 pouvait dresser la liste des pseudos
-// pris (audit du 5 décembre).
+// pris.
 func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
 	// Requête mal formée (p_canon vide ou qui n'est pas celui du pseudo) : refusée sans être
 	// comptée.
@@ -461,7 +429,7 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 		return false, ErrRequete
 	}
 	now := s.now()
-	if !s.lim.AllowPseudoInvite(ip) {
+	if !s.lim.AllowPseudoAdresse(ip) {
 		return false, ErrLimit{heureSuivante(now)}
 	}
 	s.mu.Lock()
@@ -503,20 +471,6 @@ func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error)
 	now := s.now()
 	if !s.lim.AllowPseudoVerifier(c.H[:]) {
 		return false, ErrLimit{heureSuivante(now)}
-	}
-	return s.pseudoLibre(pCanon, exact)
-}
-
-// PseudoVerifierInvite : pseudo d'un invité du salon (unique dans sa conversation, et jamais
-// le pseudo d'un compte, ni réservé, ni interdit). Sans compte ni salon : la requête ne dit
-// pas de quel salon il s'agit et rien n'est gardé ; bornée par connexion
-// (limits.AllowPseudoInvite) contre l'énumération des pseudos des comptes.
-func (s *Service) PseudoVerifierInvite(ip netip.Addr, pCanon, exact []byte) (bool, error) {
-	if !CanonCorrespond(pCanon, exact) {
-		return false, ErrRequete
-	}
-	if !s.lim.AllowPseudoInvite(ip) {
-		return false, ErrLimit{heureSuivante(s.now())}
 	}
 	return s.pseudoLibre(pCanon, exact)
 }

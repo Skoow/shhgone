@@ -22,13 +22,13 @@ import (
 // bancF : banc avec les fichiers ouverts, et une boîte d'un auteur et de deux autres lecteurs.
 type bancF struct {
 	*banc
-	st     *blob.Store
-	autres int64 // octets des partages et des salons
-	max    int64
-	e      [32]byte
-	boite  [16]byte
-	a      [32]byte // auteur
-	b, c   [32]byte
+	st    *blob.Store
+	gele  bool // nouveaux fichiers suspendus
+	max   int64
+	e     [32]byte
+	boite [16]byte
+	a     [32]byte // auteur
+	b, c  [32]byte
 }
 
 func bancFichiers(t testing.TB) *bancF {
@@ -43,7 +43,7 @@ func bancFichiers(t testing.TB) *bancF {
 
 func (f *bancF) ouvrirFichiers(t testing.TB) {
 	t.Helper()
-	if err := f.s.OuvrirFichiers(f.st, func() (int64, error) { return f.autres, nil }, f.max); err != nil {
+	if err := f.s.OuvrirFichiers(f.st, func() bool { return f.gele }, f.max); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -413,22 +413,29 @@ func TestFichierPlace(t *testing.T) {
 		t.Fatal("place non rendue :", err)
 	}
 
-	// Plafond commun : à l'octet près, réserve des partages comprise.
-	f.max = 1 << 30
-	f.autres = blob.StorageLimit(f.max, false) - f.s.Place() - segments.TotalSize(1) + 1
+	// Plafond : à l'octet près, messages compris.
+	f.max = f.s.Place() + segments.TotalSize(1) - 1
 	f.ouvrirFichiers(t)
-	refus("plafond commun", f.c, 1)
-	f.autres--
+	refus("plafond", f.c, 1)
+	f.max++
+	f.ouvrirFichiers(t)
+	// Gel : aucun nouveau fichier ; un envoi commencé se rejoue et se finit.
+	f.gele = true
+	refus("gel", f.c, 1)
+	f.gele = false
 	id = id16()
 	if _, err := f.s.CreerFichier(f.e, f.c, id, 1); err != nil {
 		t.Fatal("sous le plafond :", err)
 	}
+	f.gele = true
 	if _, err := f.s.CreerFichier(f.e, f.c, id, 1); err != nil {
-		t.Fatal("création rejouée, disque plein :", err)
+		t.Fatal("création rejouée, disque plein et gel :", err)
 	}
+	f.gele = false
 	refus("plafond atteint", f.c, 1)
 
-	f.autres = 0
+	f.max = 1 << 40
+	f.ouvrirFichiers(t)
 	defer func(r func(*blob.Store, string, int64) error) { reserverFichier = r }(reserverFichier)
 	for _, e := range []error{syscall.ENOSPC, syscall.EDQUOT, blob.ErrNoAllocate} {
 		reserverFichier = func(*blob.Store, string, int64) error { return e }

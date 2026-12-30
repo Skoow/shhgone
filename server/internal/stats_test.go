@@ -1,8 +1,7 @@
 // Test « aucune statistique » côté serveur (spec §35.1, §9.5), bloquant. Exception : des
 // compteurs d'usage globaux, un entier chacun, en mémoire, existent pour le
 // tableau de bord d'administration (internal/usage) ; ce test garde le reste : aucune
-// télémétrie, aucune table (map) non justifiée, donc rien par personne, par adresse ni par
-// partage.
+// télémétrie, aucune table (map) non justifiée, donc rien par personne ni par adresse.
 package internal_test
 
 import (
@@ -26,86 +25,25 @@ var forbidden = []string{"expvar", "net/http/pprof", "runtime/pprof", "github.co
 // allowedMaps : chaque map déclarée (champ de structure ou variable de paquet) de
 // server/internal, avec la ligne de spec §9.5 qui la justifie. Toute autre fait échouer.
 var allowedMaps = map[string]string{
-	"limits/limits.go:count64":          "§9.5 créations et octets du jour",
-	"limits/limits.go:count48":          "§9.5 créations et octets du jour",
-	"limits/limits.go:bytes64":          "§9.5 créations et octets du jour",
-	"limits/limits.go:bytes48":          "§9.5 créations et octets du jour",
-	"limits/limits.go:req":              "§9.5 requêtes et segments de la minute",
-	"limits/limits.go:req48":            "§9.5 requêtes et segments de la minute",
-	"limits/limits.go:seg":              "§9.5 requêtes et segments de la minute",
-	"limits/limits.go:seg48":            "§9.5 requêtes et segments de la minute",
-	"limits/limits.go:uploads":          "§9.5 envois anticipés en cours",
-	"limits/limits.go:pend64":           "§9.5 envois anticipés en cours",
-	"limits/limits.go:pend48":           "§9.5 envois anticipés en cours",
-	"limits/limits.go:aband64":          "§9.5 octets abandonnés",
-	"limits/limits.go:aband48":          "§9.5 octets abandonnés",
-	"limits/limits.go:join64":           "§9.5 entrées de l'heure (§39.3.6)",
-	"limits/limits.go:join48":           "§9.5 entrées de l'heure (§39.3.6)",
-	"limits/limits.go:inv64":            "§9.5 vérifications du pseudo d'un invité de l'heure",
-	"limits/limits.go:inv48":            "§9.5 vérifications du pseudo d'un invité de l'heure",
-	"limits/limits.go:frame64":          "§9.5 trames de la minute (§39.3.6)",
-	"limits/limits.go:frame48":          "§9.5 trames de la minute (§39.3.6)",
-	"limits/limits.go:paid64":           "§9.5 octets utiles du jour des partages payants par connexion (spec §38.6, conception du paiement §11)",
-	"limits/limits.go:paid48":           "§9.5 octets utiles du jour des partages payants par /48 (spec §38.6)",
-	"limits/limits.go:paie64":           "§9.5 commandes de paiement de l'heure par connexion (conception du paiement §8)",
-	"limits/limits.go:paie48":           "§9.5 commandes de paiement de l'heure par /48 (conception du paiement §8)",
-	"limits/slots.go:c64":               "§9.5 transferts simultanés",
-	"limits/slots.go:c48":               "§9.5 transferts simultanés",
-	"limits/slots.go:n":                 "§9.5 transferts simultanés, par envoi et par ouverture (audit I3, M4 ; id interne, durée du transfert)",
-	"captcha/captcha.go:used":           "§9.5 défis anti-robot consommés",
-	"captcha/captcha.go:creates":        "§9.5 créations de l'heure par connexion",
-	"share/budget.go:m":                 "§9.5 budget de lecture par ouverture",
-	"share/budget.go:shares":            "§9.5 octets servis par partage (plafond de sortie, 24 novembre)",
-	"share/budget.go:stored":            "§9.5 octets lus déjà rangés par ouverture (shares_ouvertures.lus, D42-31)",
-	"share/report.go:m":                 "§9.5 voix de signalement d'un partage (20 novembre)",
-	"share/report.go:votes":             "§9.5 voix de signalement d'un partage (20 novembre)",
-	"share/report.go:qui":               "§9.5 D42-43 connexions pseudonymisées (HMAC du jour) qui ont déjà une voix, en mémoire seulement, oubliées avec le partage",
-	"share/service.go:up":               "§9.5 colonnes d'un partage vivant (échéance d'envoi, dernier segment), en mémoire (§36 S5, S12)",
-	"share/service.go:part":             "§9.5 colonnes d'un partage vivant (morceaux reçus d'un segment partagé, audit H-2), en mémoire",
-	"share/service.go:ids":              "verrou de finalisation (aucun compte : présence seulement, le temps d'un finalize)",
-	"share/service.go:sealing":          "verrou de finalisation : segments refusés (présence seulement, le temps d'un finalize, audit F6)",
-	"share/detached.go:active":          "§9.5 ouvertures actives (§41.8)",
-	"share/detached.go:dead":            "§9.5 ouvertures actives : descripteurs détachés (§41.8)",
-	"share/detached.go:opens":           "§9.5 ouvertures actives : ouvertures d'un descripteur détaché (§41.8)",
-	"share/detached.go:watch":           "§9.5 requêtes watch tenues (§41.8)",
-	"share/detached.go:grants":          "§9.5 octrois d'ouverture (§41.4)",
-	"segments/streams.go:live":          "§9.5 flux de segments annulables (§41.8)",
-	"api/static_paths.go:pdfFrameFiles": "constante (liste de fichiers), aucun compteur",
-	"share/essais.go:p":                 "§9.5 mots de passe faux d'un partage (décision n° 22 du 6 décembre) : id interne → essais, oublié 24 h sans essai faux ou avec le partage",
-	"share/essais.go:parQui":            "§9.5 mots de passe faux d'un partage par connexion pseudonymisée (HMAC du jour et de la veille), 24 h après le premier essai",
-	"share/essais.go:bloques":           "§9.5 connexions pseudonymisées bloquées 24 h pour ce partage (10 essais faux, décision n° 22 du 6 décembre)",
-	"share/gratuit.go:p":                "§9.5 place des partages gratuits (D42-104) : id interne → taille et échéance, oublié à l'échéance",
-	"paiement/jetons.go:lots":           "§9.5 demandes d'émission de jetons par pass (empreinte Q) dans la minute (OFFRES-4), vidé à la minute suivante",
-	"salon/essais.go:s":                 "D42-38 essais faux par salon vivant (en mémoire), effacés avec le salon ou 24 h après le dernier essai",
-	"salon/essais.go:parQui":            "D42-38 essais faux par connexion pseudonymisée (HMAC du jour), même vie que la ligne du salon",
-	"salon/essais.go:bloques":           "D42-38 connexions pseudonymisées bloquées 24 h pour ce salon (10 essais faux)",
-	"salon/jour.go:n":                   "§9.5 salons créés du jour par compte (D42-109), clé HMAC tirée chaque jour, vidés à minuit à Paris",
-	"salon/manager.go:salons":           "§39.3.6 état d'un salon vivant (pas une statistique au sens de §9.5), effacé avec le salon",
-	"salon/manager.go:index":            "§39.3.6 empreintes des jetons de membre → salon vivant, effacées avec le salon",
-	"salon/salon.go:jetons":             "§39.3.6 empreintes des jetons de membre → siège, effacées avec le salon",
-	"salon/salon.go:appelsPayes":        "§9.5 droits d'appel d'un salon vivant : SHA-256 du jeton de membre → fin du droit payant (D42-66), effacés avec le salon",
-	"salon/salon.go:revoques":           "§39.3.6 empreintes des jetons révoqués (exclusion, §39.13), effacées avec le salon",
-	"salon/salon.go:pieces":             "§39.3.4 auteur d'une pièce en mémoire : rang de la trame → pièce liée (plan, point 2), effacé avec le salon",
-	"salon/salon.go:lesPieces":          "§9.5 état d'un salon vivant : pièces vivantes par id, effacées avec elles ou le salon",
-	"salon/salon.go:libres":             "§9.5 état d'un salon vivant : pièces pas encore liées (échéances de 15 min), effacées avec elles ou le salon",
-	"salon/manager.go:pieceIdx":         "§9.5 état d'un salon vivant : id de pièce → salon (routes à jeton d'envoi), effacé avec la pièce",
-	"salon/pieces.go:lus":               "§9.5 budget de lecture par (jeton de membre, pièce) (§24, M1), effacé avec la pièce",
-	"salon/manager.go:vivants":          "§9.5 salons vivants par bloc (§39.3.6, 12 novembre) : id interne → clé de bloc, jusqu'à la fin du salon",
-	"salon/manager.go:parBloc":          "§9.5 salons vivants par bloc (§39.3.6, 12 novembre) : clé de bloc → nombre, jusqu'à la fin du salon",
-	"salon/reprise.go:conv":             "§9.5 démarrage seulement (salons persistants, v3 §5.2) : fichiers de conversation des salons repris, à garder par la purge ; oublié après elle",
-	"salon/reprise.go:pieces":           "§9.5 démarrage seulement (salons persistants, v3 §5.2) : pièces des salons repris, à garder par la purge ; oublié après elle",
-	"salon/persistance.go:sales":        "§9.5 numéros des blocs de l'index changés depuis la dernière écriture (persistance continue, v3 §5.2) ; aucun identifiant, oubliés avec le salon",
-	"salon/persistance.go:enVol":        "§9.5 numéros des blocs pris par la passe d'écriture en cours (persistance continue, v3 §5.2) ; aucun identifiant",
-	"salon/reprise.go:octets":           "§9.5 démarrage seulement (salons persistants, v3 §5.2) : budget recompté des salons repris (pieces_bytes) ; oublié après la purge",
+	"limits/limits.go:req":       "§9.5 requêtes et segments de la minute",
+	"limits/limits.go:req48":     "§9.5 requêtes et segments de la minute",
+	"limits/limits.go:seg":       "§9.5 requêtes et segments de la minute",
+	"limits/limits.go:seg48":     "§9.5 requêtes et segments de la minute",
+	"limits/slots.go:c64":        "§9.5 transferts simultanés",
+	"limits/slots.go:c48":        "§9.5 transferts simultanés",
+	"limits/slots.go:n":          "§9.5 transferts simultanés, par envoi et par ouverture (audit I3, M4 ; id interne, durée du transfert)",
+	"captcha/captcha.go:used":    "§9.5 défis anti-robot consommés",
+	"captcha/captcha.go:creates": "§9.5 créations de l'heure par connexion",
+	"segments/streams.go:live":   "§9.5 flux de segments annulables (§41.8)",
 	// Limites du compte (conception du compte §8.8 ; conception du compte par passkey §7.2) : clés
 	// HMAC du jour, aucune adresse IP ni h en clair, vidées à la minute, à l'heure ou à minuit à Paris.
 	"limits/limits.go:insc64":       "conception du compte par passkey §7.2 comptes créés du jour par connexion (3), minuit à Paris",
 	"limits/limits.go:insc48":       "conception du compte par passkey §7.2 comptes créés du jour par /48 (10), minuit à Paris",
 	"limits/limits.go:cnx48":        "connexion/debut de la minute par /48 (180)",
-	"limits/limits.go:wh64":         "webhooks de paiement de la minute par connexion (600)",
-	"limits/limits.go:wh48":         "webhooks de paiement de la minute par /48 (6 000)",
 	"limits/limits.go:cnx64":        "conception du compte par passkey §7.2 connexion/debut de la minute par connexion (60)",
 	"limits/limits.go:jetonsJour":   "§9.5 jetons anonymes de l'annuaire émis du jour par compte (100 de recherche, 150 de demande, 1 d'identité), HMAC du jour de h ; ajouts de passkey du jour par compte (5), HMAC du jour de h",
+	"limits/limits.go:pseudo64":     "§9.5 demandes de changement de pseudo de l'heure par connexion, HMAC du jour",
+	"limits/limits.go:pseudo48":     "§9.5 demandes de changement de pseudo de l'heure par /48, HMAC du jour",
 	"limits/limits.go:rech64":       "§9.5 requêtes sans session de l'annuaire (fenêtres de recherche) et des boîtes de demandes de l'heure par connexion (1 000)",
 	"limits/limits.go:rech48":       "§9.5 requêtes sans session de l'annuaire (fenêtres de recherche) et des boîtes de demandes de l'heure par /48 (3 000)",
 	"annuaire/fenetre.go:ouvertes":  "§9.5 fenêtres de recherche ouvertes (2 min, 60 suggestions et 10 recherches), identifiant tiré au hasard, ni compte ni adresse",
@@ -136,9 +74,7 @@ var allowedMaps = map[string]string{
 	"compte/defis.go:parGroupe": "plafond des étapes WebAuthn : clés (SHA-256 du jeton) des étapes vivantes par bloc et par sorte d'étape, bloc = clé HMAC du jour du /48 (jamais le préfixe en clair) ou compte d'un ajout de passkey, retiré avec la dernière étape du groupe",
 	"compte/defis.go:m":         "conception du compte par passkey §6.2 cérémonies WebAuthn en cours (défi, rp.id, passkeys permises, h tiré, empreinte du pseudo réservé), clé SHA-256 du jeton d'étape, usage unique, 5 min, 20 000 au plus ; aucune sortie PRF ni clé",
 	"compte/sessions.go:m":      "conception du compte §8.3 dernier usage et « session récente » d'une session, clé t_v (SHA-256 du jeton), oublié 2 h sans usage",
-	"compte/service.go:refs":    "conception du compte §21.6.2 salons du compte (GET salons) : ref aléatoire de 16 octets → h et identifiant interne du salon, 10 min, oubliée à la liste suivante une fois échue ; au plus les salons vivants (et finis depuis moins de 10 min) de chaque compte ; perdue au redémarrage",
 	// Tableau de bord des comptes.
-	"adminui/comptes.go:m": "conception du compte §21.14.3 salons signalés en cours (tableau de bord) : ref aléatoire de 16 octets → identifiant interne du salon, 10 min, oubliée à la liste suivante une fois échue ; au plus les salons vivants signalés ; perdue au redémarrage",
 }
 
 type goFile struct {
@@ -278,7 +214,7 @@ var sortants = map[string]bool{
 // par nom de paquet ci-dessous).
 var paquetsReseau = map[string]bool{"net": true, "net/http": true, "net/smtp": true, "crypto/tls": true}
 
-// boucleLocale : seule exception, la ligne de commande « shhdrop admin etat|signales »
+// boucleLocale : seule exception, la ligne de commande « shhdrop admin etat »
 // (cmd/shhdrop/admin_aide.go), qui lit GET /healthz/admin du serveur en marche sur la boucle
 // locale (spec §15.3 ; campagne d'essais du 6 décembre, ADMIN-12 à 17). Un seul http.Client et
 // un seul http.Transport, sans mandataire, vers 127.0.0.1 en littéral : vérifié par le texte

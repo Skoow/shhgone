@@ -157,7 +157,7 @@ func TestFichierRequetesHostiles(t *testing.T) {
 	id, envoi := f.creer(t, 65)
 	taille := segments.SegmentSize(65, 1)
 	exp := f.clk.Now().Add(time.Hour)
-	autre := f.sig.Issue(token.Upload, string(id[:]), 0, exp)
+	autre := f.sig.Issue(token.CaptchaShown, string(id[:]), exp)
 
 	for nom, c := range map[string]struct {
 		methode, jeton string
@@ -165,20 +165,20 @@ func TestFichierRequetesHostiles(t *testing.T) {
 		corps          []byte
 		code           int
 	}{
-		"envoi sans jeton":               {"PUT", "", 1, rnd(taille), 400},
-		"envoi avec un jeton de lecture": {"PUT", lecture, 1, rnd(taille), 404},
-		"envoi avec un jeton de partage": {"PUT", autre, 1, rnd(taille), 404},
-		"jeton changé":                   {"PUT", envoi[:len(envoi)-2] + "AA", 1, rnd(taille), 404},
-		"trop court":                     {"PUT", envoi, 1, rnd(taille - 1), 400},
-		"trop long":                      {"PUT", envoi, 1, rnd(taille + 1), 400},
-		"au-delà d'un segment":           {"PUT", envoi, 0, rnd(maxSegmentLen + 1), 400},
-		"vide":                           {"PUT", envoi, 1, nil, 400},
-		"segment inconnu":                {"PUT", envoi, 2, rnd(taille), 400},
-		"lecture avec un jeton d'envoi":  {"GET", envoi, 0, nil, 404},
-		"lecture d'un segment inconnu":   {"GET", lecture, 1, nil, 400},
-		"HEAD":                           {"HEAD", lecture, 0, nil, 405},
-		"DELETE":                         {"DELETE", envoi, 0, nil, 405},
-		"POST":                           {"POST", envoi, 0, nil, 405},
+		"envoi sans jeton":                    {"PUT", "", 1, rnd(taille), 400},
+		"envoi avec un jeton de lecture":      {"PUT", lecture, 1, rnd(taille), 404},
+		"envoi avec un jeton d'un autre type": {"PUT", autre, 1, rnd(taille), 404},
+		"jeton changé":                        {"PUT", envoi[:len(envoi)-2] + "AA", 1, rnd(taille), 404},
+		"trop court":                          {"PUT", envoi, 1, rnd(taille - 1), 400},
+		"trop long":                           {"PUT", envoi, 1, rnd(taille + 1), 400},
+		"au-delà d'un segment":                {"PUT", envoi, 0, rnd(maxSegmentLen + 1), 400},
+		"vide":                                {"PUT", envoi, 1, nil, 400},
+		"segment inconnu":                     {"PUT", envoi, 2, rnd(taille), 400},
+		"lecture avec un jeton d'envoi":       {"GET", envoi, 0, nil, 404},
+		"lecture d'un segment inconnu":        {"GET", lecture, 1, nil, 400},
+		"HEAD":                                {"HEAD", lecture, 0, nil, 405},
+		"DELETE":                              {"DELETE", envoi, 0, nil, 405},
+		"POST":                                {"POST", envoi, 0, nil, 405},
 	} {
 		if w := f.segFic(c.methode, c.jeton, c.n, c.corps); w.Code != c.code {
 			t.Errorf("%s : %d %s", nom, w.Code, w.Body)
@@ -245,7 +245,7 @@ func TestFichierEffacePendantLaLecture(t *testing.T) {
 // Interrupteur fermé : aucun nouveau fichier.
 func TestFichiersFermes(t *testing.T) {
 	e, b := newEnvBoites(t)
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b})
+	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b})
 	srv := httptest.NewServer(e.h)
 	t.Cleanup(srv.Close)
 	ecr, a := rnd(32), rnd(32)

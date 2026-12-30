@@ -49,16 +49,10 @@ func (e envCompte) ajouter(t *testing.T, s string, alg int) (int, string, *webau
 	return w.Code, w.Body.String(), a, p
 }
 
-// reauth : reauth/debut puis reauth/fin (but « compte ») avec la passkey p de a.
+// reauth : reauth/begin puis reauth/finish avec la passkey p de a.
 func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
 	t.Helper()
-	return e.reauthBut(t, s, "compte", "compte", a, p)
-}
-
-// reauthBut : reauth/debut avec le but debut, puis reauth/fin avec le but fin.
-func (e envCompte) reauthBut(t *testing.T, s, debut, fin string, a *webauthntest.Authentificateur, p *webauthntest.Passkey) (int, string) {
-	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(s), body: mustJSON(map[string]any{"but": debut})})
+	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(s), body: []byte(`{"but":"compte"}`)})
 	expect(t, w, 200, "")
 	etape, opts := etapeOptions(t, w.Body.Bytes())
 	cred, err := a.Obtenir(opts, origineCompte, p)
@@ -66,14 +60,12 @@ func (e envCompte) reauthBut(t *testing.T, s, debut, fin string, a *webauthntest
 		t.Fatal(err)
 	}
 	w = e.do(req{method: "POST", path: "/api/account/reauth/finish", hdr: sess(s),
-		body: mustJSON(map[string]any{"but": fin, "etape": etape, "credential": json.RawMessage(cred)})})
+		body: mustJSON(map[string]any{"but": "compte", "etape": etape, "credential": json.RawMessage(cred)})})
 	return w.Code, w.Body.String()
 }
 
-// But de la réauthentification (décision du propriétaire du 6 décembre, campagne d'essais) :
-// une confirmation de « Salons » (but « salons ») ne rend pas la session récente, ne la lie pas
-// à la passkey et ne rend aucune enveloppe ; seul le but « compte » ouvre les actions sensibles.
-// But absent ou inconnu : 400 ; but de la fin autre que celui du début : 404, l'étape reste.
+// But de la réauthentification : « compte », le seul, rend la session récente ; absent, inconnu ou
+// « salons » (ancien service) : 400, rien n'est ouvert. La passkey d'un autre compte est refusée.
 func TestReauthBut(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.122:1", "lou")
@@ -84,29 +76,16 @@ func TestReauthBut(t *testing.T) {
 			"v_r": enc.EncodeToString(rnd(32)), "env_r": enc.EncodeToString(rnd(60))})})
 	}
 	expect(t, renouveler(), 403, `{"error":"recent"}`)
-	for _, b := range []string{`{}`, `{"but":""}`, `{"but":"tout"}`, `{"but":"Compte"}`} {
+	for _, b := range []string{`{}`, `{"but":""}`, `{"but":"tout"}`, `{"but":"Compte"}`, `{"but":"salons"}`} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: []byte(b)}), 400, "")
 	}
-	// But « salons » : assertion juste, aucune enveloppe, session toujours non récente.
-	if code, body := e.reauthBut(t, S, "salons", "salons", in.auth, in.pk); code != 200 || body != `{"enveloppes":[]}` {
-		t.Fatal("salons :", code, body)
+	autre := e.inscrire(t, "203.0.113.123:1", "luc")
+	if code, body := e.reauth(t, S, autre.auth, autre.pk); code != 403 || body != `{"error":"identifiants"}` {
+		t.Fatal("autre compte :", code, body)
 	}
 	expect(t, renouveler(), 403, `{"error":"recent"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/envelope", hdr: sess(S),
 		body: mustJSON(map[string]any{"env": enc.EncodeToString(rnd(60))})}), 403, `{"error":"recent"}`)
-	// Passkey d'un autre compte : refusée aussi pour « salons ».
-	autre := e.inscrire(t, "203.0.113.123:1", "luc")
-	if code, body := e.reauthBut(t, S, "salons", "salons", autre.auth, autre.pk); code != 403 || body != `{"error":"identifiants"}` {
-		t.Fatal("salons, autre compte :", code, body)
-	}
-	// Étape « salons » finie comme « compte » (ou l'inverse) : 404, rien n'est ouvert.
-	if code, body := e.reauthBut(t, S, "salons", "compte", in.auth, in.pk); code != 404 || body != `{"error":"not_found"}` {
-		t.Fatal("salons → compte :", code, body)
-	}
-	if code, body := e.reauthBut(t, S, "compte", "salons", in.auth, in.pk); code != 404 || body != `{"error":"not_found"}` {
-		t.Fatal("compte → salons :", code, body)
-	}
-	expect(t, renouveler(), 403, `{"error":"recent"}`)
 	// But « compte » : la session devient récente.
 	if code, body := e.reauth(t, S, in.auth, in.pk); code != 200 {
 		t.Fatal("compte :", code, body)
@@ -114,32 +93,28 @@ func TestReauthBut(t *testing.T) {
 	expect(t, renouveler(), 200, `{}`)
 }
 
-// Verrou d'ouverture (décision du propriétaire du 16 décembre) : « Déverrouiller » est la
-// réauthentification de but « salons », et désactiver le verrou celle de but « compte » ; les deux
-// exigent la vérification de l'utilisateur (Face ID, empreinte, code) : options « required », et
-// une assertion sans le drapeau UV est refusée, rien n'est ouvert. Test de non-régression.
+// La réauthentification exige la vérification de l'utilisateur (Face ID, empreinte, code) : options
+// « required », et une assertion sans le drapeau UV est refusée, rien n'est ouvert.
 func TestReauthExigeUV(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.124:1", "uvx")
 	S := in.session
-	for _, but := range []string{"salons", "compte"} {
-		w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: mustJSON(map[string]any{"but": but})})
-		expect(t, w, 200, "")
-		_, opts := etapeOptions(t, w.Body.Bytes())
-		var o struct {
-			UV string `json:"userVerification"`
-		}
-		if err := json.Unmarshal(opts, &o); err != nil || o.UV != "required" {
-			t.Fatalf("%s : userVerification %q (%v)", but, o.UV, err)
-		}
-		in.auth.UV = false
-		if code, body := e.reauthBut(t, S, but, but, in.auth, in.pk); code != 403 || body != `{"error":"identifiants"}` {
-			t.Fatal(but, "sans UV :", code, body)
-		}
-		in.auth.UV = true
-		if code, body := e.reauthBut(t, S, but, but, in.auth, in.pk); code != 200 {
-			t.Fatal(but, "avec UV :", code, body)
-		}
+	w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: []byte(`{"but":"compte"}`)})
+	expect(t, w, 200, "")
+	_, opts := etapeOptions(t, w.Body.Bytes())
+	var o struct {
+		UV string `json:"userVerification"`
+	}
+	if err := json.Unmarshal(opts, &o); err != nil || o.UV != "required" {
+		t.Fatalf("userVerification %q (%v)", o.UV, err)
+	}
+	in.auth.UV = false
+	if code, body := e.reauth(t, S, in.auth, in.pk); code != 403 || body != `{"error":"identifiants"}` {
+		t.Fatal("sans UV :", code, body)
+	}
+	in.auth.UV = true
+	if code, body := e.reauth(t, S, in.auth, in.pk); code != 200 {
+		t.Fatal("avec UV :", code, body)
 	}
 }
 

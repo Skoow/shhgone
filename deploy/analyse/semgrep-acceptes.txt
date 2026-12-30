@@ -10,10 +10,6 @@ assigned-undefined	web/src/flows/send.svelte.ts	retryAfterS = retryAt = failedIt
 assigned-undefined	web/src/salon/engine.ts	loading.catch(() => (loading = undefined));
 assigned-undefined	web/src/storage/idb.ts	d.onclose = () => (opened = undefined);
 
-# detect-insecure-websocket (2) : Faux positif : ws:// seulement pour une origine http:// de boucle locale (essais) ; wss:// sinon.
-detect-insecure-websocket	server/internal/api/headers.go	// connect-src permet aussi le WebSocket de cette origine (wss://, ou ws:// pour une origine
-detect-insecure-websocket	server/internal/api/headers.go	ws = "ws://" + origin[len("http://"):]
-
 # detect-non-literal-regexp (10) : Faux positif : expressions construites depuis des constantes du code (scripts de build, tests).
 detect-non-literal-regexp	web/scripts/check-dist.mjs	const quoted = new RegExp("[\"'`]" + version.replaceAll(".", "\\.") + "[\"'`]");
 detect-non-literal-regexp	web/scripts/check-dist.mjs	return new RegExp(`^<meta ${parts.join(" ")}\\s*/?>`);
@@ -35,13 +31,13 @@ detect-redos	web/src/ui/regles-pseudo.ts	if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)
 
 # gosql-sqli (7) : Faux positif : PRAGMA user_version / application_id avec des constantes entières du code, ou ALTER TABLE
 # ADD COLUMN avec une définition de colonne constante du code, à la migration.
+gosql-sqli	server/internal/boites/base.go	if _, err := db.Exec(schema); err != nil {
+gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[2]); err != nil {
+gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(schemaComptes); err != nil {
-gosql-sqli	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGMA application_id=%d`, voulu))
-gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
-gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(schemaPaiements + ";" + schemaNomsOfferts); err != nil {
 
 # html-in-template-string (87) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
 # (paiement/note.ts) et esc() (seo-head.mjs, en-têtes écrits au build depuis nos constantes) ; aucun HTML n'est injecté dans la page.
@@ -181,52 +177,34 @@ i18next-key-format	web/src/ui/quotas.ts	fait({ id: "mois", lib: t("quota.mois"),
 i18next-key-format	web/src/ui/quotas.ts	fait({ id: "salons", lib: t("quota.salons"), utilise: n === null ? null : Math.min(n, salons), max: salons, valeur: n === null ? t("quota.parJour", { max: String(salons) }) : sur(String(Math.min(n, salons)), String(salons)), detail: n !== null && n >= salons ? minuit : undefined }),
 i18next-key-format	web/src/ui/quotas.ts	fait({ id: "salons", lib: t("quota.salons"), utilise: n === null ? null : Math.min(n, salons), max: salons, valeur: n === null ? t("quota.parJour", { max: String(salons) }) : sur(String(Math.min(n, salons)), String(salons)), detail: n !== null && n >= salons ? minuit : undefined }),
 
-# incorrect-default-permission (13) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
-incorrect-default-permission	server/cmd/shhdrop/main.go	if err := os.Chmod(d, 0o700); err != nil {
-incorrect-default-permission	server/cmd/shhdrop/main.go	if err := os.MkdirAll(blobs, 0o700); err != nil {
+# incorrect-default-permission (6) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
+incorrect-default-permission	server/cmd/shhdrop/main.go	func tightenPerms(dataDir string) error { return os.Chmod(dataDir, 0o700) }
 incorrect-default-permission	server/cmd/shhdrop/main.go	return os.MkdirAll(dir, 0o700)
 incorrect-default-permission	server/internal/adminui/actions.go	f, err := os.OpenFile(filepath.Join(a.c.DemandesDir, nom), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/compte/effacement.go	if err := os.Mkdir(s.supprimes, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-incorrect-default-permission	server/internal/salon/conversation.go	if err := os.MkdirAll(dossier, 0o700); err != nil {
-incorrect-default-permission	server/internal/salon/fin.go	if err := os.MkdirAll(d, 0o700); err != nil {
-incorrect-default-permission	server/internal/salon/fin.go	return es(os.Chmod(d, 0o700))
-incorrect-default-permission	server/internal/salon/manager.go	if err := os.MkdirAll(c.Pieces.Dir, 0o700); err != nil {
-incorrect-default-permission	server/internal/share/kill.go	if err := os.MkdirAll(dir, 0o700); err != nil {
-incorrect-default-permission	server/internal/share/kill.go	if err := os.MkdirAll(s.killDir(), 0o700); err != nil {
 
-# jquery-insecure-method (30) : Faux positif : pas de jQuery ; Element.append() d'éléments créés par el() (textContent, jamais innerHTML).
+# jquery-insecure-method (19) : Faux positif : pas de jQuery ; Element.append() d'éléments créés par el() (textContent, jamais innerHTML).
 jquery-insecure-method	server/internal/adminui/page/admin.js	box.append(k);
 jquery-insecure-method	server/internal/adminui/page/admin.js	box.append(kpi(nom, f(total), vals, pied, 1));
-jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(cd);
 jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(courbe(nom, lire, format, js, opts, opts && opts.barres ? null : avant));
-jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(el('p', 'Anomalie : un paiement confirmé n’avait pas le montant ou la devise attendus ; rien n’a été crédité. Vérifier chez le prestataire.', 'note'));
 jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(el('p', 'Historique indisponible.', 'note'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	ch.append(cd);
-jquery-insecure-method	server/internal/adminui/page/admin.js	const d = (nom, v) => { const x = el('div'); x.append(el('dt', nom), el('dd', euro(v))); ca.append(x); };
 jquery-insecure-method	server/internal/adminui/page/admin.js	for (const b of r.json.bannis) ul.append(ligneBanni(b));
-jquery-insecure-method	server/internal/adminui/page/admin.js	for (const s of r.json.salons) ul.append(ligneSignale(s));
 jquery-insecure-method	server/internal/adminui/page/admin.js	g.append(b);
-jquery-insecure-method	server/internal/adminui/page/admin.js	if (r.json.offerts.length === 0) ul.append(el('li', 'Aucun accès offert.', 'vide'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	if (r.json.salons.length === 0) ul.append(el('li', 'Aucun salon signalé en cours.', 'vide'));
 jquery-insecure-method	server/internal/adminui/page/admin.js	if (t.firstChild) ul.append(li);
 jquery-insecure-method	server/internal/adminui/page/admin.js	me.append(md);
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(courbe('Partages créés par jour', (x) => x.partages_crees, undefined, js, {}, avant));
+jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(courbe('Volume chiffré reçu par jour', (x) => x.octets_recus, octets, js, {}, avant));
 jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('p', 'Historique indisponible.', 'note'));
 jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.appels_offerts ? el('li', 'Appels proposés', 'badge ok')
 jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	sc.append(sd);
 jquery-insecure-method	server/internal/adminui/page/admin.js	sto.append(sd);
-jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
-jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	te.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	te.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	tf.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(li);
-jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(ligneOffert(o, autres));
 
 # jquery-insecure-selector (1) : Faux positif : pas de jQuery ; $() est un getElementById maison avec des identifiants fixes.
 jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id);
@@ -314,16 +292,15 @@ no-stringify-keys	web/src/transfer/api.test.ts	expect(JSON.stringify([...new Req
 open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusMovedPermanently)
 open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusPermanentRedirect)
 
-# string-formatted-query (9) : Faux positif : mêmes PRAGMA et ALTER TABLE ; noms de colonnes de la liste fixe champs, « ?,?,… ».
+# string-formatted-query (8) : Faux positif : mêmes PRAGMA et ALTER TABLE ; noms de colonnes de la liste fixe champs, « ?,?,… ».
+string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[2]); err != nil {
+string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
 string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
 string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
 string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 string-formatted-query	server/internal/historique/historique.go	_, err = h.db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, Version))
 string-formatted-query	server/internal/historique/historique.go	if _, err := h.db.Exec(`ALTER TABLE jours ADD COLUMN ` + colonne(f.col)); err != nil {
 string-formatted-query	server/internal/historique/historique.go	q := `INSERT INTO jours(jour, ` + colonnes() + `) VALUES(?` + strings.Repeat(",?", len(champs)) +
-string-formatted-query	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGMA application_id=%d`, voulu))
-string-formatted-query	server/internal/paiement/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
-string-formatted-query	server/internal/paiement/base.go	if _, err := db.Exec(schemaPaiements + ";" + schemaNomsOfferts); err != nil {
 
 # unknown-value-with-script-tag (3) : Test seulement : site factice de check-dist.
 unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkDist(site({ "index.html": PROD_INDEX, "assets/index-a.js": `const w="${Buffer.from(wasm + "\x01", "latin1").toString("base64")}"` }), false)).toEqual([

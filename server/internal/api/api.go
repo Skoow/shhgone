@@ -2,8 +2,8 @@
 //
 // Aucun journal d'accès : rien de la requête (adresse, chemin, en-têtes, corps) n'est
 // jamais écrit. Les secrets arrivent en base64url sans bourrage, dans des en-têtes ou le
-// corps, jamais dans l'URL. Toute clé inconnue, partage expiré, détruit ou inexistant
-// donne la même réponse 404 {"error":"not_found"}.
+// corps, jamais dans l'URL. Ce qui est inconnu, expiré ou effacé donne la même réponse
+// 404 {"error":"not_found"}.
 package api
 
 import (
@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"net/netip"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,23 +29,14 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
-	"github.com/skoow/shhdrop/server/internal/paiement"
-	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/segments"
-	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/token"
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
 
 const (
-	maxJSON = 4 << 10
-	// maxFinalizeJSON : finalize d'un brouillon, avec le manifeste chiffré (65 552 octets en
-	// base64url, 87 403 caractères) et l'en-tête.
-	maxFinalizeJSON = 96 << 10
-	captchaTTL      = 10 * time.Minute // durée du jeton shown_at (= celle du défi ALTCHA)
-	// downloadTTL : durée du jeton de téléchargement, qui n'est plus plafonnée à expires_at :
-	// elle borne la grâce d'une ouverture active après l'échéance (spec §41.8).
-	downloadTTL   = 6 * time.Hour
+	maxJSON       = 4 << 10
+	captchaTTL    = 10 * time.Minute // durée du jeton shown_at (= celle du défi ALTCHA)
 	maxSegmentLen = segments.Header + segments.SegChunks*segments.ChunkCT
 )
 
@@ -59,13 +49,9 @@ const (
 const (
 	dlTotal, dlPer64, dlPer48 = 256, 16, 64
 	ulTotal, ulPer64, ulPer48 = 64, 8, 32
-	// Par envoi (jeton d'envoi) et par ouverture (partage, n° d'ouverture).
-	// Le site envoie au plus 3 segments à la fois par brouillon (web/src/transfer/draft.ts :
-	// PUT_IN_FLIGHT, ou 2 petits éléments d'une plage chacun) et lit au plus 4 segments à la
-	// fois par ouverture (segments.ts : le segment demandé et READ_AHEAD = 3 d'avance, D42-50) :
-	// une place de plus laisse celle d'un nouvel essai pendant qu'une requête coupée finit côté
-	// serveur. Une même ouverture ou un même envoi ne prend donc jamais toutes les places d'une
-	// connexion (16 et 8).
+	// Par fichier envoyé et par fichier lu (un lecteur) : le client garde quelques segments en
+	// vol, une place de plus laisse celle d'un nouvel essai pendant qu'une requête coupée finit
+	// côté serveur ; un seul fichier ne prend jamais toutes les places d'une connexion.
 	ulPerUpload, dlPerOpen = 4, 5
 	// Débit minimal d'un transfert, mesuré en continu : au moins xferMinRate ×
 	// xferWindow octets (480 Kio) par tranche de xferWindow, sinon la connexion est coupée et
@@ -76,23 +62,6 @@ const (
 	xferWindow  = 30 * time.Second
 	xferMinRate = 16 << 10 // octets par seconde
 	slotRetry   = 5 * time.Second
-	// Surveillances tenues (GET /api/shares/watch, spec §41.8) : 25 s au plus, 2 par
-	// connexion, 256 au total par défaut (Capacity.Watches ; pas de borne propre au /48 : la
-	// spécification n'en fixe pas).
-	watchHold              = 25 * time.Second
-	watchTotal, watchPer64 = 256, 2
-	// manageParts : les surveillances de « Mes partages » (POST /api/manage/watch) ont leur
-	// propre réserve, du quart de Capacity.Watches (au moins 1), mêmes bornes par connexion :
-	// une page « Mes partages » ne prend plus la place d'un destinataire, ni l'inverse (revue
-	// finale). Le quart : une seule surveillance par page ouverte d'un expéditeur, et
-	// nofile / 32 descripteurs au plus en plus de ceux des autres catégories (config.Capacity).
-	manageParts = 4
-	// reportsAlert : signalements dans l'heure à partir desquels /healthz lève l'alerte (§15.2),
-	// venus d'au moins reportsConnexions connexions distinctes (campagne d'essais du 6 décembre,
-	// ROBUSTESSE-16 : une seule personne ne déclenche plus l'alerte en signalant ses propres
-	// partages).
-	reportsAlert      = 5
-	reportsConnexions = 3
 )
 
 // transfers : places et débit minimal des segments (réglables par les tests).
@@ -123,9 +92,9 @@ func transfersFor(c Capacity) transfers {
 }
 
 // Capacity : places du serveur (config.Capacity). Une valeur nulle prend la valeur par défaut
-// (dlTotal, ulTotal, watchTotal, wsTotal, telephonesTotal).
+// (dlTotal, ulTotal, telephonesTotal).
 type Capacity struct {
-	Uploads, Downloads, Watches, WebSockets, Telephones int
+	Uploads, Downloads, Telephones int
 }
 
 // WithDefaults : places effectives (une valeur nulle prend sa valeur par défaut), pour
@@ -140,7 +109,6 @@ func (c Capacity) withDefaults() Capacity {
 		return d
 	}
 	return Capacity{Uploads: def(c.Uploads, ulTotal), Downloads: def(c.Downloads, dlTotal),
-		Watches: def(c.Watches, watchTotal), WebSockets: def(c.WebSockets, wsTotal),
 		Telephones: def(c.Telephones, telephonesTotal)}
 }
 
@@ -152,7 +120,7 @@ func (t transfers) perWindow() int64 {
 // pacer : débit minimal d'un transfert. Chaque tranche de window doit transférer au moins min
 // octets : l'échéance de la connexion (lecture ou écriture) est repoussée d'une tranche à
 // chaque fois que min octets sont passés ; sinon elle tombe et la connexion est coupée.
-// stop pose une échéance définitive (révocation), que plus rien ne repousse.
+// stop pose une échéance définitive (fichier effacé), que plus rien ne repousse.
 type pacer struct {
 	set    func(time.Time) error
 	now    func() time.Time
@@ -247,111 +215,46 @@ func (w paceWriter) Write(b []byte) (int, error) {
 var b64 = base64.RawURLEncoding.Strict()
 
 type server struct {
-	svc         *share.Service
 	sig         *token.Signer
 	lim         *limits.Limiter
 	cap         *captcha.Captcha
 	behindProxy bool
 	proxies     []netip.Prefix
 	xfer        transfers
-	dlTTL       time.Duration // durée des jetons de téléchargement
-	watchSlots  *limits.Slots // surveillances tenues des destinataires (GET /api/shares/watch)
-	manageSlots *limits.Slots // surveillances tenues de « Mes partages » (POST /api/manage/watch)
-	wsSlots     *limits.Slots // WebSocket du salon ouverts
-	// connexionsAnonymes : WebSocket anonymes ouverts (boîtes), à part des places du
-	// salon.
+	// connexionsAnonymes : WebSocket anonymes ouverts (boîtes).
 	connexionsAnonymes *limits.Slots
-	// salons : gestionnaire du salon (nil : salon désactivé), pour validSegmentToken.
-	salons *salon.Manager
-	// wait : attente d'une surveillance (minuterie ; remplacée par les tests) ; stop la libère.
-	wait    func(time.Duration) (c <-chan time.Time, stop func() bool)
-	reports reportCounter
 	// usage : compteurs d'usage (un entier chacun, sans clé), lus par le tableau de bord.
 	usage *usage.Counters
 	// latences : temps de réponse de l'API sur la dernière heure (mesurer), en mémoire.
 	latences *usage.Latences
-	// jetons : jetons anonymes des partages payants (SHH_PAIEMENT=1), sinon nil : un en-tête
-	// PrivateToken est alors refusé (400).
-	jetons *paiement.Jetons
+	// now : horloge. gel : fichier de gel (Reglages.Gel).
+	now func() time.Time
+	gel string
 	// maint : maintenance annoncée (deploy/maintenance.sh, D42-32) ; nil : jamais de maintenance.
 	maint *maintenance.Suivi
 	// offres : services ouverts (GET /api/status), fixés par newHandler.
 	offres offres
-	// paiementSvc : service du paiement (SHH_PAIEMENT=1), sinon nil ; « paiement » de
-	// GET /api/status lu à chaque requête (vente possible, ventes suspendues).
-	paiementSvc *paiement.Service
 	// versionMin : version minimale de l'app (apps.go) ; zéro : aucune exigence.
 	versionMin [3]int
 }
 
-// reportCounter : signalements de l'heure en cours, un seul entier sans identifiant, remis à
-// zéro chaque heure (spec §9.5, §36 S21) ; exposé seulement en booléen sur /healthz local.
-// Connexions distinctes de l'heure (ROBUSTESSE-16) : clés pseudonymisées du jour
-// (limits.Connexion, jamais l'adresse), en mémoire seulement, oubliées à l'heure suivante ;
-// deux clés qui partagent une partie (« aujourd'hui|hier ») sont la même connexion. Clé vide
-// (aucune connexion connue) : comptée à part à chaque fois.
-type reportCounter struct {
-	mu         sync.Mutex
-	hour       int64
-	n          int
-	connexions [][]string
-}
-
-func (c *reportCounter) add(now time.Time, qui string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if h := now.Unix() / 3600; h != c.hour {
-		c.hour, c.n, c.connexions = h, 0, nil
-	}
-	c.n++
-	parts := strings.Split(qui, "|")
-	if qui != "" {
-		for _, connue := range c.connexions {
-			for _, p := range parts {
-				if slices.Contains(connue, p) {
-					return
-				}
-			}
-		}
-	}
-	c.connexions = append(c.connexions, parts)
-}
-
-func (c *reportCounter) alert(now time.Time) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return now.Unix()/3600 == c.hour && c.n >= reportsAlert && len(c.connexions) >= reportsConnexions
-}
-
-func timerWait(d time.Duration) (<-chan time.Time, func() bool) {
-	t := time.NewTimer(d)
-	return t.C, t.Stop
-}
-
-func newServerCap(svc *share.Service, sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
+func newServerCap(sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
 	behindProxy bool, proxies []netip.Prefix, c Capacity) *server {
 	c = c.withDefaults()
-	s := &server{svc: svc, sig: sig, lim: lim, cap: capt, behindProxy: behindProxy, proxies: proxies,
-		xfer: transfersFor(c), dlTTL: downloadTTL, watchSlots: limits.NewFairSlots(c.Watches, watchPer64, c.Watches),
-		manageSlots: limits.NewFairSlots(max(1, c.Watches/manageParts), watchPer64, max(1, c.Watches/manageParts)),
-		wsSlots:     limits.NewFairSlots(c.WebSockets, wsPer64, wsPer48),
+	return &server{sig: sig, lim: lim, cap: capt, behindProxy: behindProxy, proxies: proxies, xfer: transfersFor(c),
 		connexionsAnonymes: limits.NewFairSlots(c.Telephones, limits.ConnexionsAnonymesPer64,
 			limits.ConnexionsAnonymesPer48),
-		wait: timerWait, usage: &usage.Counters{}, latences: &usage.Latences{}}
-	if svc != nil {
-		s.latences.Now = svc.Now
-	}
-	return s
+		now: time.Now, usage: &usage.Counters{}, latences: &usage.Latences{}}
 }
+
+// gele : nouveaux comptes et nouveaux fichiers refusés par l'exploitant.
+func (s *server) gele() bool { return maintenance.Gele(s.gel) }
 
 type ctxIP struct{}
 
 // Probes : lectures agrégées pour le tableau de bord d'administration ; jamais servies par
 // une route publique.
 type Probes struct {
-	// Alert : alerte des signalements (le même booléen que /healthz : au moins 5 dans
-	// l'heure en cours, spec §15.2, §36 S21). Jamais le nombre.
-	Alert func() bool
 	// Usage : compteurs d'usage depuis le démarrage.
 	Usage func() usage.Snapshot
 	// Uploads, Downloads : envois et lectures de segments en cours, et le plus haut atteint.
@@ -371,12 +274,11 @@ type Probes struct {
 // behindProxy (SHH_BEHIND_PROXY) : une requête d'un pair qui n'est pas un proxy de
 // confiance (boucle locale ou proxies, SHH_TRUSTED_PROXY), ou sans X-Shh-Client-IP
 // valide, reçoit 500 au lieu de partager les limites du proxy (échec fermé).
-// sal : réglages du salon ; valeur zéro = salon désactivé. capa : places du serveur.
-func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
-	static http.Handler, behindProxy bool, proxies []netip.Prefix, sal Salons, capa Capacity) (http.Handler, Probes) {
-	s := newServerCap(svc, sig, lim, capt, behindProxy, proxies, capa)
-	return newHandler(s, static, sal), Probes{
-		Alert:       func() bool { return s.reports.alert(s.svc.Now()) },
+// reg : services ouverts. capa : places du serveur.
+func NewWithProbes(sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
+	static http.Handler, behindProxy bool, proxies []netip.Prefix, reg Reglages, capa Capacity) (http.Handler, Probes) {
+	s := newServerCap(sig, lim, capt, behindProxy, proxies, capa)
+	return newHandler(s, static, reg), Probes{
 		Usage:       s.usage.Snapshot,
 		Uploads:     s.xfer.ul.InUse,
 		Downloads:   s.xfer.dl.InUse,
@@ -386,36 +288,28 @@ func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, c
 	}
 }
 
-// Salons : réglages du salon. Valeur zéro : salon désactivé (aucune route, CSP inchangée).
-// Origin : origine publique du site (config.Config.Origin), donnée seulement si SHH_SALONS=1 ou
-// SHH_COMPTES=1 (WebSocket du salon et des boîtes).
-// M : gestionnaire des salons ; nil → aucune route /api/rooms/* ni /api/account/rooms* (même
-// 404 qu'une route inconnue). Les quotas du salon restent dans cette couche (limiteur lim passé
-// à NewWithProbes).
-//
-// Comptes : service du compte (SHH_COMPTES=1, sans lien avec SHH_SALONS) ; nil → aucune route
-// /api/account/* (même 404 qu'une route inconnue).
-//
-// Paiement : service du paiement (SHH_PAIEMENT=1, conception du paiement §10) ; nil → aucune
-// route /api/payment/* (même 404 qu'une route inconnue). Rangé ici pour garder la signature de
-// NewWithProbes ; indépendant du salon et du compte.
-type Salons struct {
+// Reglages : services ouverts. Valeur zéro : ni compte ni messagerie, créations gelées. Un service nil n'a aucune route (même 404 qu'une route inconnue).
+type Reglages struct {
+	// Origin : origine publique du site (config.Config.Origin), donnée seulement si SHH_COMPTES=1
+	// (WebSocket des boîtes).
 	Origin string
-	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE), du salon et de la
-	// messagerie ; URLs vide : pas d'appels (aucune route /api/rooms/call, `calls: false`, aucun
-	// identifiant donné par le WebSocket des boîtes).
-	Turn    Turn
-	M       *salon.Manager
+	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE) ; URLs vide : aucun
+	// identifiant donné par le WebSocket des boîtes.
+	Turn Turn
+	// Now : horloge ; nil : time.Now.
+	Now func() time.Time
+	// Gel : fichier de gel (maintenance.Gele) ; vide : gelé.
+	Gel string
+	// Comptes : service du compte (SHH_COMPTES=1).
 	Comptes *compte.Service
-	// Annuaire : annuaire de la messagerie (SHH_COMPTES=1, sur comptes.db) ; nil, ou sans
-	// Comptes : aucune route /api/directory/* (même 404 qu'une route inconnue).
+	// Annuaire : annuaire de la messagerie (SHH_COMPTES=1, sur comptes.db) ; sans
+	// effet sans Comptes.
 	Annuaire *annuaire.Service
-	// Boites : boîtes de conversation (SHH_COMPTES=1, messagerie.db) ; nil, ou sans Comptes :
-	// aucun WebSocket /api/boxes/ws (même 404 qu'une route inconnue).
+	// Boites : boîtes de conversation (SHH_COMPTES=1, messagerie.db) ; sans effet
+	// sans Comptes.
 	Boites *boites.Service
 	// Fichiers : fichiers de la messagerie ouverts (SHH_FICHIERS=1).
 	Fichiers bool
-	Paiement *paiement.Service
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
 	// AppVersionMin : version minimale de l'app (SHH_APP_VERSION_MIN, apps.go) ; zéro : aucune.
@@ -425,77 +319,31 @@ type Salons struct {
 	Maintenance *maintenance.Suivi
 }
 
-func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
+func newHandler(s *server, static http.Handler, reg Reglages) http.Handler {
 	api := http.NewServeMux()
-	s.maint = sal.Maintenance
-	s.paiementSvc = sal.Paiement
-	s.versionMin = sal.AppVersionMin
-	s.offres = offres{salons: sal.M != nil, compte: sal.Comptes != nil, paiement: sal.Paiement != nil,
-		// Comme « calls » à l'entrée (salonAPI.appels) : relais seulement, paiement ouvert ou non
-		// (appels gratuits, D42-66 ; exiger le paiement fermait les appels en production, 10 décembre).
-		// Relais et de quoi appeler : un salon, ou la messagerie (identifiants donnés par le
-		// WebSocket des boîtes).
-		appels: sal.Turn.actif() && (sal.M != nil || sal.Comptes != nil && sal.Boites != nil)}
+	s.maint, s.gel, s.versionMin = reg.Maintenance, reg.Gel, reg.AppVersionMin
+	if reg.Now != nil {
+		s.now, s.latences.Now = reg.Now, reg.Now
+	}
+	s.offres = offres{compte: reg.Comptes != nil, appels: reg.Turn.actif() && reg.Comptes != nil && reg.Boites != nil}
 	api.HandleFunc("GET /api/status", s.etatService)
 	api.HandleFunc("GET /api/captcha", s.captcha)
-	api.HandleFunc("GET /api/shares/day-left", s.dayLeft)
-	api.HandleFunc("POST /api/shares", s.create)
-	// Aucun identifiant dans les chemins (spec §29.8, §32) : le partage est désigné par un
-	// jeton signé (envoi, lecture), par K_accès (meta, unlock, destroy) ou par S_gestion.
-	api.HandleFunc("PUT /api/shares/segments/{n}", s.putSegment)
-	api.HandleFunc("POST /api/shares/finalize", s.finalize)
-	api.HandleFunc("POST /api/shares/grow", s.grow)
-	api.HandleFunc("POST /api/shares/pay", s.pay)
-	api.HandleFunc("POST /api/shares/erase", s.erase)
-	api.HandleFunc("POST /api/shares/keep", s.keep)
-	api.HandleFunc("GET /api/shares/meta", s.meta)
-	api.HandleFunc("POST /api/shares/unlock", s.unlock)
-	api.HandleFunc("GET /api/shares/segments/{n}", s.getSegment)
-	api.HandleFunc("/api/shares/segments/{n}", methodNotAllowed)
-	api.HandleFunc("POST /api/shares/done", s.done)
-	api.HandleFunc("POST /api/shares/destroy", s.destroy)
-	api.HandleFunc("GET /api/shares/watch", s.watch)
-	api.HandleFunc("GET /api/manage/status", s.manageStatus)
-	api.HandleFunc("POST /api/manage/watch", s.manageSurveiller)
-	api.HandleFunc("POST /api/manage/destroy", s.manageDestroy)
-	api.HandleFunc("POST /api/manage/resume", s.manageResume)
-	// Salon (SHH_SALONS=1) : sans gestionnaire, aucune route /api/rooms/* (404 uniforme).
-	s.salons = sal.M
-	// Jetons anonymes posés avant les routes du salon : les appels en dépendent (réservés aux
-	// offres payantes, handlers_salon_appel.go).
-	if sal.Paiement != nil {
-		s.jetons = sal.Paiement.Jetons()
-	}
-	if sal.M != nil {
-		salonAPI{server: s, m: sal.M, origin: sal.Origin, comptes: sal.Comptes, turn: sal.Turn}.routes(api)
-	}
-	if sal.Comptes != nil {
-		c := compteAPI{server: s, c: sal.Comptes}
-		c.routes(api)
-		if sal.M != nil {
-			c.routesSalons(api)
+	if reg.Comptes != nil {
+		compteAPI{server: s, c: reg.Comptes}.routes(api)
+		if reg.Annuaire != nil {
+			annuaireAPI{server: s, c: reg.Comptes, a: reg.Annuaire}.routes(api)
 		}
-		if sal.Annuaire != nil {
-			annuaireAPI{server: s, c: sal.Comptes, a: sal.Annuaire}.routes(api)
+		if reg.Boites != nil {
+			boitesAPI{server: s, b: reg.Boites, origin: reg.Origin, turn: reg.Turn, fichiers: reg.Fichiers}.routes(api)
 		}
-		if sal.Boites != nil {
-			boitesAPI{server: s, b: sal.Boites, origin: sal.Origin, turn: sal.Turn, fichiers: sal.Fichiers}.routes(api)
-		}
-	}
-	if sal.Paiement != nil {
-		paiementAPI{server: s, p: sal.Paiement, comptes: sal.Comptes}.routes(api)
-	} else {
-		// Paiement fermé : l'offre répond 200 « aucun moyen » plutôt qu'une 404 que le
-		// navigateur affichait en erreur dans la console. Rien d'autre.
-		api.HandleFunc("GET /api/payment", paiementFerme)
 	}
 	api.HandleFunc("/api/", notFoundAPI)
 
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", s.healthz)
-	root.HandleFunc("GET /healthz/admin", s.etatLocal(sal.Comptes, sal.Paiement))
-	routesApps(root, sal.Apps)
-	routeSecurityTxt(root, sal.Origin)
+	root.HandleFunc("GET /healthz/admin", s.etatLocal)
+	routesApps(root, reg.Apps)
+	routeSecurityTxt(root, reg.Origin)
 	root.Handle("/api/", s.mesurer(s.guard(api)))
 	root.Handle("/api", s.mesurer(s.guard(http.HandlerFunc(notFoundAPI)))) // sans cela : 307 vers /api/
 	// /API/x, /Api… : jamais le repli SPA (200 + index.html), la même 404 que /api/… (limites comprises).
@@ -507,19 +355,19 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 		// Pages et fichiers du site : compteur à part de l'API, par adresse (limits.AllowPage).
 		if ip, _, _ := clientIP(r, s.proxies); !s.lim.AllowPage(ip) {
 			s.usage.RefusDebit()
-			writeRetry(w, http.StatusTooManyRequests, "rate", time.Duration(60-s.svc.Now().Unix()%60)*time.Second)
+			writeRetry(w, http.StatusTooManyRequests, "rate", time.Duration(60-s.now().Unix()%60)*time.Second)
 			return
 		}
 		static.ServeHTTP(w, r)
 	}))
-	return withHeaders(cspFor(sal.Origin), recoverPanic(bornerCorps(root)))
+	return withHeaders(recoverPanic(bornerCorps(root)))
 }
 
 func notFoundAPI(w http.ResponseWriter, _ *http.Request) {
 	writeErr(w, http.StatusNotFound, "not_found")
 }
 
-// methodNotAllowed : routes des segments (partages, pièces du salon) appelées par une autre
+// methodNotAllowed : routes des segments appelées par une autre
 // méthode que GET ou PUT, HEAD compris (le motif « GET » de ServeMux l'accepte aussi) : 405,
 // avant tout jeton ni budget de lecture (un HEAD consommait le budget sans rien servir).
 func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {
@@ -536,8 +384,8 @@ func isAPIPath(p string) bool {
 // /healthz compris : net/http lit et jette le corps qu'un gestionnaire n'a pas lu, jusqu'à
 // ReadTimeout (300 s). Un GET ou un HEAD n'a pas de corps : refusé s'il en annonce un, connexion
 // fermée aussitôt. Toute autre requête qui annonce un corps a jsonReadTimeout pour lui ; les routes
-// à gros corps repoussent l'échéance (lecture JSON selon le plafond, débit minimal des segments,
-// webhook). Sans corps, aucune échéance : elle annulerait le contexte d'un gestionnaire plus long.
+// à gros corps repoussent l'échéance (lecture JSON selon le plafond, débit minimal des segments).
+// Sans corps, aucune échéance : elle annulerait le contexte d'un gestionnaire plus long.
 func bornerCorps(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rc := http.NewResponseController(w)
@@ -569,37 +417,25 @@ func (s *server) guard(next http.Handler) http.Handler {
 			writeErr(w, http.StatusInternalServerError, "internal")
 			return
 		}
-		webhook := isWebhook(r)
 		// Requête d'un autre site (Sec-Fetch-Site posé par le navigateur, jamais par un
 		// script) : refusée avant le limiteur, pour qu'un site tiers ne puisse pas faire
 		// consommer les quotas d'une adresse partagée par des POST « simples » (sans
 		// préflight). Sans l'en-tête (apps, curl, Caddy qui le retire) : rien ne change ; le
-		// type de contenu exigé des corps JSON (jsonType) couvre alors ce cas. Webhooks : appelés
-		// par le prestataire, pas par un navigateur.
-		if !webhook && crossSite(r) {
+		// type de contenu exigé des corps JSON (jsonType) couvre alors ce cas.
+		if crossSite(r) {
 			writeErr(w, http.StatusForbidden, "cross_site")
 			return
 		}
-		allowed := false
-		switch {
-		case webhook:
-			allowed = s.lim.AllowWebhook(ip)
-		case s.validSegmentToken(r):
-			allowed = s.lim.AllowSegment(ip)
-		default:
-			allowed = s.lim.AllowRequest(ip)
+		allow := s.lim.AllowRequest
+		if s.validSegmentToken(r) {
+			allow = s.lim.AllowSegment
 		}
-		if !allowed {
+		if !allow(ip) {
 			s.usage.RefusDebit()
 			// Fenêtre fixe alignée sur la minute (limits.AllowRequest). Code propre « rate »
 			// (décision du propriétaire du 7 décembre) : le site dit « Trop de requêtes depuis
-			// votre connexion », pas une limite d'offre ni une tentative ; les webhooks gardent
-			// « limit » (prestataire, aucun écran).
-			e := "rate"
-			if webhook {
-				e = "limit"
-			}
-			writeRetry(w, http.StatusTooManyRequests, e, time.Duration(60-s.svc.Now().Unix()%60)*time.Second)
+			// votre connexion », pas une tentative de trop.
+			writeRetry(w, http.StatusTooManyRequests, "rate", time.Duration(60-s.now().Unix()%60)*time.Second)
 			return
 		}
 		if s.versionRefusee(r) {
@@ -612,15 +448,14 @@ func (s *server) guard(next http.Handler) http.Handler {
 }
 
 // mesurer (tableau de bord, D42-57) : réponses 5xx comptées (un entier, sans route ni
-// adresse) ; une 503 (busy, gratuit_sature, frozen, maintenance : refus de capacité ou décision
-// de l'exploitant) est comptée à part, jamais comme une erreur serveur (ROBUSTESSE-5) et temps de réponse des requêtes courtes notés (usage.Latences). Les WebSocket
-// (salon, boîtes) ne sont pas enveloppés : leur mise à niveau prend la connexion du ResponseWriter
+// adresse) ; une 503 (busy, frozen, maintenance : refus de capacité ou décision
+// de l'exploitant) est comptée à part, jamais comme une erreur serveur (ROBUSTESSE-5) ; temps de réponse des requêtes courtes
+// notés (usage.Latences). Le WebSocket des boîtes n'est pas enveloppé : sa mise à niveau prend la connexion du ResponseWriter
 // d'origine.
-// Les flux longs (segments, surveillances) sont comptés pour leurs erreurs, pas pour leur
-// durée, qui dépend du débit ou de l'attente du client.
+// Les segments sont comptés pour leurs erreurs, pas pour leur durée, qui dépend du débit du client.
 func (s *server) mesurer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/rooms/ws" || r.URL.Path == "/api/boxes/ws" {
+		if r.URL.Path == "/api/boxes/ws" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -633,7 +468,7 @@ func (s *server) mesurer(next http.Handler) http.Handler {
 		case sw.code >= 500:
 			s.usage.ErreurServeur(groupe(r.URL.Path))
 		}
-		if !long(r.URL.Path) {
+		if !strings.Contains(r.URL.Path, "/segments/") {
 			s.latences.Noter(time.Since(debut))
 		}
 	})
@@ -642,23 +477,10 @@ func (s *server) mesurer(next http.Handler) http.Handler {
 // groupe : groupe fixe d'une route pour les erreurs 5xx (usage.Groupe*), jamais le chemin
 // lui-même.
 func groupe(p string) int {
-	switch {
-	case strings.HasPrefix(p, "/api/shares/"), p == "/api/shares", strings.HasPrefix(p, "/api/manage/"):
-		return usage.GroupePartages
-	case strings.HasPrefix(p, "/api/rooms/"), p == "/api/rooms":
-		return usage.GroupeSalons
-	case strings.HasPrefix(p, "/api/account/"), p == "/api/account":
+	if p == "/api/account" || strings.HasPrefix(p, "/api/account/") {
 		return usage.GroupeCompte
-	case strings.HasPrefix(p, "/api/payment/"), p == "/api/payment":
-		return usage.GroupePaiement
 	}
 	return usage.GroupeAutres
-}
-
-// long : route dont la durée ne mesure pas le serveur (transfert de segments, surveillance
-// tenue jusqu'à un événement).
-func long(p string) bool {
-	return strings.Contains(p, "/segments/") || p == "/api/shares/watch" || p == "/api/manage/watch"
 }
 
 // statutW : retient le code de la réponse. Unwrap : http.ResponseController (Flush, échéances)
@@ -683,12 +505,6 @@ func (w *statutW) Write(b []byte) (int, error) {
 }
 
 func (w *statutW) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-// isWebhook : webhook de paiement (POST /api/payment/webhook/{nom}), limité à part
-// (AllowWebhook), sans contrôle de Sec-Fetch-Site.
-func isWebhook(r *http.Request) bool {
-	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/payment/webhook/")
-}
 
 // crossSite : au moins un en-tête Sec-Fetch-Site vaut « cross-site ».
 func crossSite(r *http.Request) bool {
@@ -716,60 +532,34 @@ func jsonType(r *http.Request) bool {
 	return v[0] == "application/json" || strings.EqualFold(v[0], "application/json; charset=utf-8")
 }
 
-// validSegmentToken : requête de segment (PUT avec jeton d'envoi, GET avec jeton de
-// téléchargement) ou surveillance (GET /api/shares/watch, hors de la limite des requêtes par minute,
-// spec §41.8) dont le jeton est signé et non expiré ; salon actif : segment de pièce (PUT avec
-// jeton d'envoi de pièce, GET avec un X-Shh-Membre valable) ; segment d'un fichier de la
-// messagerie (jetons FichierEnvoi, FichierLecture). Ces requêtes ont leur propre
-// limite (SegmentsPerMin) ; l'état du partage ou de la pièce est revérifié ensuite.
+// validSegmentToken : segment d'un fichier de la messagerie (PUT avec un jeton FichierEnvoi, GET
+// avec un jeton FichierLecture) dont le jeton est signé et non expiré : ces requêtes ont leur propre
+// limite (SegmentsPerMin) ; l'état du fichier est revérifié ensuite.
 func (s *server) validSegmentToken(r *http.Request) bool {
-	if n, ok := strings.CutPrefix(r.URL.Path, "/api/rooms/attachments/segments/"); ok {
-		return s.validPieceSegment(r, n) // handlers_salon_pieces.go
+	n, ok := strings.CutPrefix(r.URL.Path, "/api/boxes/files/segments/")
+	if !ok || n == "" || strings.Contains(n, "/") {
+		return false
 	}
 	var kind byte
-	if r.URL.Path == "/api/shares/watch" && r.Method == http.MethodGet {
-		kind = token.Download
-	} else {
-		envoi, lecture := token.Upload, token.Download
-		n, ok := strings.CutPrefix(r.URL.Path, "/api/shares/segments/")
-		if !ok {
-			envoi, lecture = token.FichierEnvoi, token.FichierLecture
-			n, ok = strings.CutPrefix(r.URL.Path, "/api/boxes/files/segments/")
-		}
-		if !ok || n == "" || strings.Contains(n, "/") {
-			return false
-		}
-		switch r.Method {
-		case http.MethodPut:
-			kind = envoi
-		case http.MethodGet:
-			kind = lecture
-		default:
-			return false
-		}
+	switch r.Method {
+	case http.MethodPut:
+		kind = token.FichierEnvoi
+	case http.MethodGet:
+		kind = token.FichierLecture
+	default:
+		return false
 	}
 	tok, err := bearer(r)
 	if err != nil {
 		return false
 	}
-	_, _, err = s.sig.Subject(tok, kind)
+	_, err = s.sig.Subject(tok, kind)
 	return err == nil
 }
 
 // healthz : santé, pour les appels locaux directs seulement (spec §8). Une requête
 // relayée par Caddy (porteuse de X-Shh-Client-IP) ou distante reçoit 404. Non limité.
-// reports_alert : au moins 5 signalements dans l'heure en cours, venus d'au moins 3 connexions
-// (spec §15.2, §36 S21, ROBUSTESSE-16) ; salon_signale : au moins un salon vivant signalé par
-// au moins la moitié de ses participants (décision du propriétaire du 14 décembre), ou en
-// catégorie grave ; salon_signale_grave : au moins un salon vivant signalé en catégorie 1
-// (terrorisme) ou 2 (abus sexuels sur mineurs), dès le premier signalement (décision du
-// propriétaire du 6 décembre, campagne d'essais, n° 1 : deploy/alerte.sh en fait un e-mail,
-// « URGENT » pour les catégories graves). Avec un salon
-// signalé (décision du propriétaire du 14 décembre, détails de l'e-mail) : salons_signales, leur
-// nombre ; salon_fin, la fin la plus proche (secondes Unix, au quart d'heure comme l'échéance
-// du salon) ; salon_categories, les signalements par catégorie (indice = code − 1), sommés sur
-// ces salons ; salons_dossiers, un entier qui change à chaque nouveau dossier (salon.Manager.Dossiers),
-// à comparer par « différent » d'un passage à l'autre. refus_debit, refus_capacite : requêtes
+// refus_debit, refus_capacite : requêtes
 // refusées par une limite par adresse et réponses 503 depuis le démarrage (usage.Snapshot ;
 // deploy/alerte.sh alerte quand ils montent vite). Aucun identifiant, aucun contenu.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
@@ -777,59 +567,12 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
-	sg, u := s.salonsSignales(), s.usage.Snapshot()
+	u := s.usage.Snapshot()
 	writeJSON(w, http.StatusOK, struct {
-		OK         bool                     `json:"ok"`
-		Alert      bool                     `json:"reports_alert"`
-		Salon      bool                     `json:"salon_signale"`
-		Grave      bool                     `json:"salon_signale_grave"`
-		Nombre     int                      `json:"salons_signales,omitempty"`
-		Dossiers   int64                    `json:"salons_dossiers,omitempty"`
-		Fin        int64                    `json:"salon_fin,omitempty"`
-		Categories *[salon.NbCategories]int `json:"salon_categories,omitempty"`
-		Debit      int64                    `json:"refus_debit"`
-		Capacite   int64                    `json:"refus_capacite"`
-	}{true, s.reports.alert(s.svc.Now()), sg.nombre > 0, sg.grave, sg.nombre, sg.dossiers, sg.fin, sg.categories,
-		u.RefusDebit, u.RefusCapacite})
-}
-
-// signalesResume : salons vivants signalés (aucun identifiant) : nombre, au moins un en
-// catégorie grave (1 ou 2), dossiers ouverts, fin la plus proche (secondes Unix) et signalements par catégorie
-// sommés (nil sans salon signalé).
-type signalesResume struct {
-	nombre     int
-	dossiers   int64
-	grave      bool
-	fin        int64
-	categories *[salon.NbCategories]int
-}
-
-// salonsSignales : résumé des salons vivants signalés par au moins la moitié de leurs
-// participants, ou en catégorie grave (salon.SalonSignale.Recu). Salon désactivé : vide.
-func (s *server) salonsSignales() (r signalesResume) {
-	if s.salons == nil {
-		return r
-	}
-	for _, sg := range s.salons.Signalements() {
-		if !sg.Recu() {
-			continue // moins de la moitié des participants (salon.SalonSignale.Recu)
-		}
-		if r.categories == nil {
-			r.categories = new([salon.NbCategories]int)
-		}
-		r.nombre++
-		r.grave = r.grave || salon.CategorieGrave(sg.Categories)
-		if f := sg.Expire.Unix(); r.fin == 0 || f < r.fin {
-			r.fin = f
-		}
-		for i, n := range sg.Categories {
-			r.categories[i] += n
-		}
-	}
-	if r.nombre > 0 {
-		r.dossiers = s.salons.Dossiers()
-	}
-	return r
+		OK       bool  `json:"ok"`
+		Debit    int64 `json:"refus_debit"`
+		Capacite int64 `json:"refus_capacite"`
+	}{true, u.RefusDebit, u.RefusCapacite})
 }
 
 // sentWriter retient si l'en-tête de réponse est déjà parti.
@@ -920,7 +663,7 @@ func (s *server) slot(w http.ResponseWriter, r *http.Request, sl *limits.Slots) 
 	return release, err == nil
 }
 
-// xferSlot : place de la clé key (envoi ou ouverture, dans per), puis slot. Un refus par clé
+// xferSlot : place de la clé key (fichier envoyé ou lu, dans per), puis slot. Un refus par clé
 // (429) ne prend aucune place du serveur.
 func (s *server) xferSlot(w http.ResponseWriter, r *http.Request, per *limits.Keyed, key string, sl *limits.Slots) (release func(), ok bool) {
 	relKey, err := per.Acquire(key)
@@ -938,65 +681,16 @@ func (s *server) xferSlot(w http.ResponseWriter, r *http.Request, per *limits.Ke
 
 // fail traduit une erreur du service ; toute erreur inattendue → 500 sans détail.
 func fail(w http.ResponseWriter, err error) {
-	var bp *share.BadPassword
-	var np *share.NonPaye
-	var bl *share.Bloque
 	switch {
-	case errors.As(err, &bl) && bl != nil:
-		// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : cette connexion
-		// a fait share.EssaisParConnexion essais faux sur ce partage ; elle est bloquée pour lui (le partage reste ouvert
-		// aux autres). 403 : aucun client ne doit réessayer seul ; le délai est dans le corps.
-		writeJSON(w, http.StatusForbidden, struct {
-			Error string `json:"error"`
-			Retry int64  `json:"retry_after_s"`
-		}{"attempts", max(1, int64(math.Ceil(bl.Attente.Seconds())))})
-	case errors.As(err, &np) && np != nil:
-		// D42-85 : segment au-delà des jetons payés de l'envoi (POST /api/shares/pay d'abord).
-		writeJSON(w, http.StatusPaymentRequired, struct {
-			Error  string `json:"error"`
-			Manque int    `json:"manque"`
-		}{"jetons", np.Manque})
-	case errors.As(err, &bp) && bp.AttemptsLeft > 0:
-		writeJSON(w, http.StatusForbidden, struct {
-			Error string `json:"error"`
-			Left  int    `json:"attempts_left"`
-		}{"bad_password", bp.AttemptsLeft})
-	case errors.Is(err, share.ErrGone):
-		// Seulement derrière un jeton signé valide (segment, done, watch) : spec §41.8.
+	case errors.Is(err, segments.ErrRevoked):
 		writeErr(w, http.StatusGone, "gone")
-	case errors.As(err, &bp), errors.Is(err, share.ErrNotFound), errors.Is(err, token.ErrInvalid):
-		// Filet des 50 essais faux au total : le partage est supprimé, réponse « introuvable »
-		// uniforme (l'expéditeur en lit la cause par son lien de gestion).
+	case errors.Is(err, segments.ErrNotFound), errors.Is(err, token.ErrInvalid):
 		writeErr(w, http.StatusNotFound, "not_found")
-	case errors.Is(err, share.ErrBadSegment), errors.Is(err, share.ErrBadRequest), errors.Is(err, errBadRequest),
-		errors.Is(err, captcha.ErrInvalid):
+	case errors.Is(err, segments.ErrBadRequest), errors.Is(err, errBadRequest), errors.Is(err, captcha.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, "bad_request")
-	case errors.Is(err, share.ErrBusy):
-		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
-	case errors.Is(err, share.ErrIncomplete):
-		writeErr(w, http.StatusConflict, "incomplete")
-	case errors.Is(err, share.ErrGratuitSature):
-		// D42-104 : part gratuite du stockage pleine ; le payant reste servi.
-		writeErr(w, http.StatusServiceUnavailable, "gratuit_sature")
-	case errors.Is(err, share.ErrFull):
-		writeErr(w, http.StatusInsufficientStorage, "full")
-	case errors.Is(err, share.ErrGrantInvalid):
-		writeErr(w, http.StatusConflict, "grant_invalid")
-	case errors.Is(err, share.ErrStillOpen):
-		writeErr(w, http.StatusConflict, "still_open")
-	case errors.Is(err, share.ErrReopenLimit):
-		// Définitif pour cette ouverture (campagne d'essais, ROBUSTESSE-10) : 403 sans délai,
-		// comme egress_limit ; 429 laissait croire à un client générique qu'il suffisait d'attendre.
-		writeErr(w, http.StatusForbidden, "reopen_limit")
-	case errors.Is(err, share.ErrBudget):
-		// Le budget de lecture d'une ouverture ne se recharge pas (ROBUSTESSE-10) : 403, sans délai.
+	case errors.Is(err, segments.ErrBudget):
+		// Le budget de lecture d'un fichier ne se recharge pas (ROBUSTESSE-10) : 403, sans délai.
 		writeErr(w, http.StatusForbidden, "budget")
-	case errors.Is(err, share.ErrEgressLimit):
-		// Plafond de sortie du partage (SHH_SHARE_EGRESS_MAX) : définitif, aucun délai utile.
-		// Seulement derrière le mot de passe (unlock) ou un jeton signé (segment).
-		writeErr(w, http.StatusForbidden, "egress_limit")
-	case errors.Is(err, share.ErrFrozen):
-		writeErr(w, http.StatusServiceUnavailable, "frozen")
 	default:
 		writeErr(w, http.StatusInternalServerError, "internal")
 	}
@@ -1004,14 +698,17 @@ func fail(w http.ResponseWriter, err error) {
 
 var errBadRequest = errors.New("format invalide")
 
-// errInterne : erreur de programmation (readJSONMax sans pointeur) ; fail et failSalon la
-// traduisent en 500 internal, sans détail.
+// errInterne : erreur de programmation (readJSONMax sans pointeur) ; fail la traduit en 500 internal, sans détail.
 var errInterne = errors.New("erreur interne")
 
-// secret décode strictement une valeur base64url sans bourrage de n octets
-// (longueur exacte en caractères, ni \r ni \n : share.DecodeB64).
+// secret décode strictement une valeur base64url sans bourrage de n octets : longueur exacte en
+// caractères et une seule écriture possible (ni \r ni \n, que le décodeur de Go ignore, ni bits de
+// fin non nuls).
 func secret(s string, n int) ([]byte, error) {
-	b, err := share.DecodeB64(s, n)
+	if len(s) != b64.EncodedLen(n) || strings.ContainsAny(s, "\r\n") {
+		return nil, errBadRequest
+	}
+	b, err := b64.DecodeString(s)
 	if err != nil {
 		return nil, errBadRequest
 	}
@@ -1047,8 +744,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	return readJSONMax(w, r, v, maxJSON)
 }
 
-// readJSONMax : readJSON avec un plafond de corps choisi (finalize d'un brouillon porte le
-// morceau chiffré du manifeste, spec §41.14).
+// readJSONMax : readJSON avec un plafond de corps choisi.
 func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 	// v : pointeur non nul exigé par Decode ; autre chose est une erreur de programmation :
 	// erreur interne (500 sans détail), jamais une panique.
@@ -1090,7 +786,7 @@ var jsonReadTimeout = 10 * time.Second
 
 // echeanceLecture : temps laissé pour lire un corps JSON de max octets au plus :
 // jsonReadTimeout, plus le plafond lu au débit minimal des transferts (xferMinRate, 16 Kio/s).
-// 4 Kio : ≈ 10 s ; 96 Kio (finalize) : 16 s ; 384 Kio (coffre) : 34 s ; 1 Mio (inscription) :
+// 4 Kio : ≈ 10 s ; 384 Kio (coffre) : 34 s ; 1 Mio (inscription) :
 // 74 s. Une échéance fixe de 10 s refusait 1 Mio sur un lien de moins de 105 Kio/s (revue
 // finale). Un goutte-à-goutte reste coupé à cette échéance, bien avant ReadTimeout (300 s) ;
 // les gros corps ont en plus leurs places comptées (grosCorps).
@@ -1236,15 +932,4 @@ func withIP(r *http.Request, ip netip.Addr) *http.Request {
 func ipOf(r *http.Request) netip.Addr {
 	ip, _ := r.Context().Value(ctxIP{}).(netip.Addr)
 	return ip
-}
-
-// paiementFerme : GET /api/payment quand le paiement n'est pas ouvert : même forme que
-// l'offre, sans moyen, vente « bientot » ; le site la lit comme « paiement fermé ».
-func paiementFerme(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, struct {
-		V       int      `json:"v"`
-		Moyens  []string `json:"moyens"`
-		Vente   string   `json:"vente"`
-		Bientot []string `json:"bientot"`
-	}{1, []string{}, venteDe(nil), []string{}})
 }

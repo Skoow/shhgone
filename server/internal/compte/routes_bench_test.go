@@ -48,7 +48,7 @@ func BenchmarkLireCoffre(b *testing.B) {
 	}
 }
 
-// Suppression du compte (POST /api/account/delete), sans salon ni pass : une inscription par
+// Suppression du compte (POST /api/account/delete) : une inscription par
 // tour, hors du temps mesuré.
 func BenchmarkSupprimer(b *testing.B) {
 	bc := nouveauBanc(b)
@@ -61,7 +61,7 @@ func BenchmarkSupprimer(b *testing.B) {
 			b.Fatal(err)
 		}
 		b.StartTimer()
-		if _, err := bc.s.Supprimer(c); err != nil {
+		if err := bc.s.Supprimer(c); err != nil {
 			b.Fatal(err)
 		}
 	}

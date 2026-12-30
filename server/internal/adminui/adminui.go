@@ -1,11 +1,10 @@
 // Package adminui : tableau de bord d'administration (conception
 // docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md). Servi par un écouteur
 // distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
-// agrégats : aucun identifiant, aucune adresse, aucun contenu, aucune date de partage ; il
-// n'écrit rien sur disque hors du fichier de gel, de la suspension des ventes, des demandes
-// d'action (actions.go : un nom de la liste fermée, D42-72), des bannissements et des accès offerts, et ne garde rien (ni journal ni dernier
-// accès), sauf, en mémoire et une minute au plus, les compteurs lents (lent.go). L'historique
-// quotidien (stats.db, D42-57) est tenu par internal/historique ; la page ne fait que le lire. Pas d'effacement d'urgence ici : « wipe » reste en ligne de commande.
+// agrégats : aucun identifiant, aucune adresse, aucun contenu ; il n'écrit rien sur disque hors du
+// fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72) et des
+// bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire et une minute au plus, les compteurs lents (lent.go). L'historique
+// quotidien (stats.db, D42-57) est tenu par internal/historique ; la page ne fait que le lire.
 package adminui
 
 import (
@@ -14,7 +13,6 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
-	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -26,23 +24,8 @@ import (
 	"github.com/skoow/shhdrop/server/internal/historique"
 )
 
-// Erreurs d'une destruction demandée depuis la page.
-var (
-	// ErrLienInvalide : ce qui a été collé n'est pas un lien de partage ou de salon.
-	ErrLienInvalide = errors.New("adminui : lien invalide")
-	// ErrIntrouvable : aucun partage ni salon pour ce lien (déjà détruit, expiré ou inconnu).
-	ErrIntrouvable = errors.New("adminui : introuvable")
-)
-
-// DejaModere : lien déjà supprimé par la modération (pierre tombale, D42-77) ; Jour : jour de la
-// suppression, AAAA-MM-JJ (UTC). La page dit « déjà supprimé par Shhgone le … » au lieu de
-// « introuvable » (campagne d'essais du 6 décembre, ADMIN-19).
-type DejaModere struct{ Jour string }
-
-func (DejaModere) Error() string { return "adminui : déjà supprimé par la modération" }
-
 // Config : ce dont la page a besoin, fourni par cmd/shhdrop. Les fonctions sont celles de
-// la ligne de commande (shhdrop admin freeze|unfreeze|destroy -), dans le processus en marche.
+// la ligne de commande (shhdrop admin freeze|unfreeze), dans le processus en marche.
 type Config struct {
 	// TokenHash : SHA-256 du jeton d'administration (config.Config.AdminTokenHash).
 	TokenHash [32]byte
@@ -54,26 +37,12 @@ type Config struct {
 	Peers []netip.Prefix
 	// State : état agrégé, lu à chaque demande ; seuls ses compteurs lents sont gardés (lent.go).
 	State func() (State, error)
-	// Freeze, Unfreeze : gel et dégel des créations (fichier « frozen »).
+	// Freeze, Unfreeze : gel et dégel des nouveaux comptes et des nouveaux fichiers (fichier « frozen »).
 	Freeze, Unfreeze func() error
-	// Destroy : détruit le partage ou le salon du lien signalé ; rend « partage », « salon »
-	// (ligne et fichiers effacés) ou « salon-reste » (salon détruit pour tous, un effacement de
-	// fichier reste à finir par l'entretien), ErrLienInvalide ou ErrIntrouvable. link est effacé
-	// par l'appelant au retour : Destroy ne doit en garder aucune copie (ni chaîne ni tranche).
-	Destroy func(link []byte) (string, error)
-
-	// Comptes (conception du compte §21.14). Now : horloge des refs (nil :
-	// time.Now). Signales, ActionSalon : salons signalés en cours (SHH_SALONS=1 ; nil sinon :
-	// routes refusées comme inconnues) ; ActionSalon reçoit l'identifiant interne retrouvé par la
-	// ref et l'action « detruire » ou « bannir » (définitif, motif vérifié).
-	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon).
-	Now         func() time.Time
-	Signales    func() ([]Signale, error)
-	ActionSalon func(cle, action string, motif uint8) (Resultat, error)
-	Comptes     *Comptes
-	// Paiement : agrégats et suspension des ventes (SHH_PAIEMENT=1 ; nil sinon : routes refusées
-	// comme inconnues).
-	Paiement *Paiement
+	// Now : horloge (nil : time.Now).
+	Now func() time.Time
+	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
+	Comptes *Comptes
 	// Historique : les historique.MaxJours derniers jours de stats.db (courbes de la page,
 	// D42-57) ; nil : historique indisponible, route refusée comme inconnue.
 	Historique func() ([]historique.Jour, error)
@@ -92,9 +61,6 @@ type Config struct {
 type Historique struct {
 	Jours []historique.Jour `json:"jours"`
 }
-
-// maxLink : longueur maximale du lien signalé (comme maxStdinLink de la ligne de commande).
-const maxLink = 4096
 
 //go:embed page/index.html page/admin.css page/admin.js
 var page embed.FS
@@ -120,7 +86,6 @@ type admin struct {
 	c     Config
 	files [3]file
 	frein frein
-	refs  refs
 	lents lents
 }
 
@@ -197,21 +162,11 @@ type file struct {
 //	GET  /api/entretien              état d'entretien écrit par la machine (D42-71)
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
 //	                                 CORPS ; seulement un fichier de demande déposé (actions.go)
-//	POST /api/freeze, /api/unfreeze   gel et dégel des créations
-//	POST /api/destroy              lien signalé dans le CORPS (text/plain), jamais dans l'URL
-//	GET  /api/reports          salons signalés en cours, par ref éphémère
-//	POST /api/rooms/action         { ref, action, motif? }
+//	POST /api/freeze, /api/unfreeze   gel et dégel
 //	POST /api/banned                { page } (liste ; jamais de paramètre d'URL)
 //	POST /api/banned/action         { id, action: "lever" }
-//	POST /api/ban                { lien, motif }
+//	POST /api/ban                { pseudo, motif }
 //	GET  /api/accounts               agrégats des comptes
-//	GET  /api/payment              agrégats du paiement (SHH_PAIEMENT=1)
-//	POST /api/payment/suspend    ventes suspendues, gardé au redémarrage (réversible)
-//	POST /api/payment/restore     ventes rétablies
-//	POST /api/payment/gift       { duree, nom? } : accès offert créé, lien rendu une seule fois
-//	GET  /api/payment/gifts      accès offerts (empreinte, nom, jours, jetons, état ; jamais le pass)
-//	POST /api/payment/gifts/revoke { id } : accès offert révoqué
-//	POST /api/payment/gifts/nommer { id, nom } : nom de l'exploitant posé ou effacé (vide)
 //
 // Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
 // longueur, route inconnue, mauvaise méthode, pair hors boucle locale, requête relayée, hôte
@@ -350,20 +305,6 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.act(w, r, a.c.Freeze)
 	case "POST /api/unfreeze":
 		a.act(w, r, a.c.Unfreeze)
-	case "POST /api/destroy":
-		a.destroy(w, r)
-	case "GET /api/reports":
-		if a.c.Signales == nil {
-			refuse(w)
-			return
-		}
-		a.signalements(w)
-	case "POST /api/rooms/action":
-		if a.c.Signales == nil || a.c.ActionSalon == nil {
-			refuse(w)
-			return
-		}
-		a.actionSalon(w, r)
 	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban", "GET /api/accounts":
 		if a.c.Comptes == nil {
 			refuse(w)
@@ -379,19 +320,6 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			a.comptes(w)
 		}
-	case "GET /api/payment", "POST /api/payment/suspend", "POST /api/payment/restore":
-		if a.c.Paiement == nil {
-			refuse(w)
-			return
-		}
-		a.paiement(w, r)
-	case "GET /api/payment/gifts", "POST /api/payment/gift", "POST /api/payment/gifts/revoke",
-		"POST /api/payment/gifts/nommer":
-		if a.c.Paiement == nil || !a.c.Paiement.offertsActifs() {
-			refuse(w)
-			return
-		}
-		a.paiement(w, r)
 	default:
 		refuse(w)
 	}
@@ -483,43 +411,4 @@ func (a *admin) act(w http.ResponseWriter, r *http.Request, f func() error) {
 		return
 	}
 	write(w, http.StatusOK, []byte(`{"ok":true}`))
-}
-
-// destroy : le lien signalé est lu dans le corps, dans UN seul tampon de taille fixe (jamais
-// recopié par une croissance), effacé au retour ; Destroy le traite en octets et efface ses
-// propres copies (clés). Effacé au mieux : il reste, hors de portée de ce code, le tampon de
-// lecture de la connexion (net/http), récrit par la requête suivante ou rendu au ramasse-miettes
-// à la fermeture, et l'état interne du calcul de K_accès (le commentaire promettait « effacé de
-// la mémoire », alors que le lien, clé comprise, restait en neuf exemplaires). La réponse ne
-// reprend jamais le lien, ni aucun identifiant : seulement ce qui a été détruit.
-func (a *admin) destroy(w http.ResponseWriter, r *http.Request) {
-	tampon := make([]byte, maxLink+1)
-	defer clear(tampon)
-	n, err := io.ReadFull(r.Body, tampon)
-	if (err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF)) || n > maxLink {
-		write(w, http.StatusBadRequest, []byte(`{"error":"lien_invalide"}`))
-		return
-	}
-	body := tampon[:n]
-	kind, err := a.c.Destroy(body)
-	var dm DejaModere
-	switch {
-	case errors.Is(err, ErrLienInvalide):
-		write(w, http.StatusBadRequest, []byte(`{"error":"lien_invalide"}`))
-	case errors.As(err, &dm):
-		writeJSON(w, struct {
-			Detruit  string `json:"detruit"`
-			ModereLe string `json:"modere_le"`
-		}{"aucun", dm.Jour})
-	case errors.Is(err, ErrIntrouvable):
-		write(w, http.StatusOK, []byte(`{"detruit":"aucun"}`))
-	case err != nil:
-		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
-	case kind == "salon":
-		write(w, http.StatusOK, []byte(`{"detruit":"salon"}`))
-	case kind == "salon-reste":
-		write(w, http.StatusOK, []byte(`{"detruit":"salon","reste":true}`))
-	default:
-		write(w, http.StatusOK, []byte(`{"detruit":"partage"}`))
-	}
 }

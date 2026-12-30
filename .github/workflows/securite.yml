@@ -83,9 +83,8 @@ jobs:
         working-directory: server
         run: |
           set -e
-          go test -run='^$' -fuzz=FuzzDecodeB64 -fuzztime=120s ./internal/share
+          go test -run='^$' -fuzz=FuzzSecret -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzReadJSON -fuzztime=120s ./internal/api
-          go test -run='^$' -fuzz=FuzzExclure -fuzztime=120s -fuzzminimizetime=1x ./internal/api
           go test -run='^$' -fuzz=FuzzCheck -fuzztime=120s ./internal/token
           go test -run='^$' -fuzz=FuzzDemande -fuzztime=120s ./internal/boites
           go test -run='^$' -fuzz=FuzzService -fuzztime=120s ./internal/boites

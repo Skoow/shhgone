@@ -10,7 +10,7 @@ import (
 )
 
 // Schéma de messagerie.db, version 3 (plan de l'étape 2 de la messagerie, décisions 11 à 14).
-// Mêmes PRAGMA que shares.db (secure_delete compris), 0600, jamais sauvegardée
+// PRAGMA de store.Pragmas (secure_delete compris), 0600, jamais sauvegardée
 // (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
 // 1970 UTC ; aucune heure (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
@@ -70,7 +70,7 @@ const versLa2 = `ALTER TABLE boites ADD COLUMN fermee INTEGER NOT NULL DEFAULT 0
 var ErrBasePlusRecente = errors.New("messagerie.db créée par une version plus récente de Shhgone : refus d'ouvrir")
 
 // OuvrirBase ouvre (ou crée) messagerie.db comme comptes.db : fichier créé en 0600 avant
-// SQLite, droits resserrés (base, -wal, -shm), mêmes PRAGMA que shares.db, une seule connexion.
+// SQLite, droits resserrés (base, -wal, -shm), PRAGMA de store.Pragmas, une seule connexion.
 // chemin : absolu, sans « ? », « # » ni « % » (SHH_DATA_DIR).
 func OuvrirBase(chemin string) (*sql.DB, error) {
 	f, err := os.OpenFile(chemin, os.O_RDWR|os.O_CREATE, 0o600)

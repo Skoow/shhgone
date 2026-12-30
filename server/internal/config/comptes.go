@@ -12,8 +12,7 @@ import (
 )
 
 // comptesFromEnv : SHH_COMPTES et ses variables (conception du compte par passkey §6.2, §7.2,
-// §17). Une valeur posée est vérifiée même compte désactivé (erreur visible au démarrage, comme
-// SHH_SALONS_MAX) ; les variables obligatoires ne le sont qu'avec SHH_COMPTES=1. Aucun fichier
+// §17). Une valeur posée est vérifiée même compte désactivé (erreur visible au démarrage) ; les variables obligatoires ne le sont qu'avec SHH_COMPTES=1. Aucun fichier
 // n'est lu ici : la clé est lue par compte.LireCles.
 func comptesFromEnv(c *Config) error {
 	if err := sansEmail(); err != nil {

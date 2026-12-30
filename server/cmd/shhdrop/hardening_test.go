@@ -60,26 +60,38 @@ func baseCfg(dir string) config.Config {
 	return config.Config{DataDir: dir, Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30, Now: time.Now}
 }
 
-// Un dossier existant qui n'est pas celui de Shhdrop (/var, $HOME…) voyait ses
-// droits forcés à 0700, et ses fichiers de blobs/ effacés par Reconcile.
+// Un dossier existant qui n'est pas celui de Shhdrop (/var, $HOME…) verrait ses droits forcés à
+// 0700 ; celui d'un Shhdrop dont comptes.db a disparu redémarrerait avec une base vide, en silence.
 func TestServeRefusesForeignDataDir(t *testing.T) {
-	dir := t.TempDir()
-	os.Chmod(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("à moi"), 0o644)
-	err := serveErr(t, baseCfg(dir))
-	if err == nil || !strings.Contains(err.Error(), "shares.db") {
-		t.Fatalf("serve = %v", err)
+	for _, nom := range []string{"notes.txt", "messagerie.db", "shares.db"} {
+		dir := t.TempDir()
+		os.Chmod(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, nom), []byte("à moi"), 0o644)
+		err := serveErr(t, baseCfg(dir))
+		if err == nil || !strings.Contains(publicMessage(err), "comptes.db") {
+			t.Fatalf("%s : serve = %v", nom, err)
+		}
+		fi, _ := os.Stat(dir)
+		if fi.Mode().Perm() != 0o755 {
+			t.Fatalf("droits modifiés : %v", fi.Mode())
+		}
+		if es, _ := os.ReadDir(dir); len(es) != 1 {
+			t.Fatalf("dossier modifié : %v", es)
+		}
 	}
-	fi, _ := os.Stat(dir)
-	if fi.Mode().Perm() != 0o755 {
-		t.Fatalf("droits modifiés : %v", fi.Mode())
-	}
-	if es, _ := os.ReadDir(dir); len(es) != 1 {
-		t.Fatalf("dossier modifié : %v", es)
-	}
-	// Dossier inexistant ou vide : premier démarrage, accepté.
+	// Dossier inexistant, vide, ou qui ne contient que ce que le serveur y pose lui-même.
 	startServe(t, baseCfg(filepath.Join(t.TempDir(), "neuf")))
 	startServe(t, baseCfg(t.TempDir()))
+	dir := t.TempDir()
+	for _, nom := range []string{"frozen", "maintenance", "stats.db", "stats.db-wal"} {
+		os.WriteFile(filepath.Join(dir, nom), nil, 0o600)
+	}
+	startServe(t, baseCfg(dir))
+	// Restes de l'ancien service à côté de comptes.db (l'installation les efface) : pas un obstacle.
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
+	os.WriteFile(filepath.Join(cfg.DataDir, "shares.db"), []byte("reste"), 0o600)
+	startServe(t, cfg)
 }
 
 // SHH_STORAGE_MAX sans plafond réel.
@@ -178,7 +190,7 @@ func TestServeStaticDir(t *testing.T) {
 		p    string
 		want int
 	}{{"/", 200}, {"/index.html", 200}, {"/security", 200}, {"/privacy", 200}, {"/security/x", 404},
-		{"/terms", 200}, {"/legal", 200}, {"/report", 200}, {"/verify", 200}, {"/contact", 200}, {"/pricing", 200}, {"/send", 200}, {"/send/x", 404}, {"/shares", 200}, {"/mentions", 404},
+		{"/terms", 200}, {"/legal", 200}, {"/report", 200}, {"/verify", 200}, {"/contact", 200}, {"/status", 200}, {"/pricing", 410}, {"/s", 410}, {"/send", 410}, {"/send/x", 404}, {"/shares", 410}, {"/rooms", 410}, {"/account/sign-up", 410}, {"/register", 410}, {"/mentions", 404},
 		{"/s/AAAAAAAAAAAAAAAAAAAAAA", 404}, {"/m/x/y", 404}, {"/nope", 404}, {"/Securite", 404}} {
 		p := c.p
 		for _, m := range []string{"GET", "HEAD"} {
@@ -191,29 +203,16 @@ func TestServeStaticDir(t *testing.T) {
 		}
 	}
 	// Pages séparées : une page d'information présente dans le dossier est servie
-	// à son adresse sans extension (200) ; aucun autre fichier .html ne l'est (le cadre PDF garde
-	// ses en-têtes propres à son seul chemin).
-	os.WriteFile(filepath.Join(static, "pricing.html"), []byte("<!doctype html><title>Offres</title>"), 0o600)
-	os.WriteFile(filepath.Join(static, "pdf-frame.html"), []byte("<!doctype html><title>cadre</title>"), 0o600)
-	for _, p := range []string{"/pricing", "/pricing.html"} {
-		if code, body, h := get("GET", p); code != 200 || body != "<!doctype html><title>Offres</title>" || !strings.HasPrefix(h.Get("Content-Type"), "text/html") || h.Get("Content-Security-Policy") == "" {
+	// à son adresse sans extension (200) ; aucun autre fichier .html ne l'est.
+	os.WriteFile(filepath.Join(static, "contact.html"), []byte("<!doctype html><title>Nous écrire</title>"), 0o600)
+	os.WriteFile(filepath.Join(static, "autre.html"), []byte("<!doctype html><title>autre</title>"), 0o600)
+	for _, p := range []string{"/contact", "/contact.html"} {
+		if code, body, h := get("GET", p); code != 200 || body != "<!doctype html><title>Nous écrire</title>" || !strings.HasPrefix(h.Get("Content-Type"), "text/html") || h.Get("Content-Security-Policy") == "" {
 			t.Fatalf("%s : %d %q %v", p, code, body, h)
 		}
 	}
-	// Liens sous « /s » : la page d'ouverture est servie à « /s » seulement.
-	os.WriteFile(filepath.Join(static, "s.html"), []byte("<!doctype html><title>Ouvrir</title>"), 0o600)
-	for _, p := range []string{"/s", "/s.html"} {
-		if code, body, h := get("GET", p); code != 200 || body != "<!doctype html><title>Ouvrir</title>" || h.Get("Content-Security-Policy") == "" || h.Get("Cache-Control") != "no-store" {
-			t.Fatalf("%s : %d %q %v", p, code, body, h)
-		}
-	}
-	for _, p := range []string{"/s/", "/S", "/ss"} {
-		if code, body, _ := get("GET", p); code != 404 || strings.Contains(body, "Ouvrir") {
-			t.Fatalf("%s : %d %q", p, code, body)
-		}
-	}
-	if code, body, _ := get("GET", "/pdf-frame"); code != 404 || strings.Contains(body, "cadre") {
-		t.Fatalf("/pdf-frame : %d %q", code, body)
+	if code, body, _ := get("GET", "/autre"); code != 404 || strings.Contains(body, "autre") {
+		t.Fatalf("/autre : %d %q", code, body)
 	}
 	if code, body, _ := get("GET", "/security"); code != 200 || !strings.Contains(body, "<title>Shhdrop</title>") {
 		t.Fatalf("/security sans security.html : %d %q", code, body)
@@ -253,7 +252,7 @@ func TestServeIgnoresLostAndFound(t *testing.T) {
 	dir = t.TempDir()
 	os.Mkdir(filepath.Join(dir, "lost+found"), 0o700)
 	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("à moi"), 0o644)
-	if err := serveErr(t, baseCfg(dir)); err == nil || !strings.Contains(err.Error(), "shares.db") {
+	if err := serveErr(t, baseCfg(dir)); err == nil || !strings.Contains(err.Error(), "comptes.db") {
 		t.Fatalf("serve = %v", err)
 	}
 	// Un simple fichier nommé lost+found n'est pas le dossier de mkfs : refusé.
@@ -267,22 +266,20 @@ func TestServeIgnoresLostAndFound(t *testing.T) {
 // Tâche M, point 10 : une sonde laissée par un arrêt brutal est supprimée au démarrage ;
 // rien d'autre n'est touché.
 func TestServeRemovesLeftoverProbes(t *testing.T) {
-	dir := t.TempDir()
-	blobs := filepath.Join(dir, "blobs")
-	if err := os.Mkdir(blobs, 0o700); err != nil {
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
+	fichiers := filepath.Join(cfg.DataDir, dirFichiers)
+	if err := os.Mkdir(fichiers, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "shares.db"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	probe := filepath.Join(blobs, ".sonde-123456789")
-	other := filepath.Join(blobs, ".sonde-notes")
+	probe := filepath.Join(fichiers, ".sonde-123456789")
+	other := filepath.Join(fichiers, ".sonde-notes")
 	for _, f := range []string{probe, other} {
 		if err := os.WriteFile(f, make([]byte, 4096), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	startServe(t, baseCfg(dir))
+	startServe(t, cfg)
 	if _, err := os.Stat(probe); !os.IsNotExist(err) {
 		t.Fatalf("sonde laissée : %v", err)
 	}
@@ -309,12 +306,6 @@ func TestAppRoutesMatchClientRouter(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string]bool{"/": true}
-	for _, m := range regexp.MustCompile(`if \(p === "(/[a-z-]+(?:/[a-z-]+)?)"\) return \{ name: "[a-z]+" \}`).FindAllStringSubmatch(string(src), -1) {
-		// Servi par son propre fichier (pages séparées, « /pricing/return ») : pas une route de l'application.
-		if _, ok := pageFiles[m[1]]; !ok || strings.Count(m[1], "/") == 1 {
-			got[m[1]] = true
-		}
-	}
 	// Pages d'information : table INFO_PATHS ("/chemin": "route").
 	// Lue dans son seul bloc : la table COMPTE_PATHS a la même forme de ligne.
 	info := string(src)
@@ -350,6 +341,24 @@ func TestAppRoutesMatchClientRouter(t *testing.T) {
 			t.Fatalf("%s est à la fois une page publique et une page du compte", p)
 		}
 	}
+	// Adresses de l'ancien service : liste ADRESSES_ARRETEES, une par ligne.
+	_, bloc, ok := strings.Cut(string(src), "const ADRESSES_ARRETEES: readonly string[] = [")
+	if !ok {
+		t.Fatal("liste ADRESSES_ARRETEES introuvable")
+	}
+	bloc, _, _ = strings.Cut(bloc, "];")
+	arr := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^  "(/[a-z./-]+)",$`).FindAllStringSubmatch(bloc, -1) {
+		arr[m[1]] = true
+	}
+	if len(arr) == 0 || !maps.Equal(arr, arretees) {
+		t.Fatalf("adresses arrêtées du client %v, du serveur %v", arr, arretees)
+	}
+	for p := range arretees {
+		if appRoutes[p] || compteRoutes[p] || pageFiles[p] != "" || raccourcisCompte[p] != "" {
+			t.Fatalf("%s est aussi une page servie", p)
+		}
+	}
 }
 
 // Les pages du compte ne répondent 200 qu'avec SHH_COMPTES=1.
@@ -359,7 +368,7 @@ func TestPagesDuCompteSeulementAvecComptes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, comptes := range []bool{false, true} {
-		h, err := staticHandler(dir, comptes, false)
+		h, err := staticHandler(dir, comptes)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -368,48 +377,6 @@ func TestPagesDuCompteSeulementAvecComptes(t *testing.T) {
 			h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
 			if want := map[bool]int{false: 404, true: 200}[comptes]; w.Code != want {
 				t.Fatalf("comptes=%v %s : %d, attendu %d", comptes, p, w.Code, want)
-			}
-		}
-	}
-}
-
-// Pages du salon : table SALON_PATHS du routeur égale à salonRoutes, et 200
-// seulement avec le salon (SHH_SALONS=1 et SHH_COMPTES=1), sinon 404 comme une page inconnue.
-func TestPagesDuSalon(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "src", "app", "router.svelte.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := strings.Index(string(src), "const SALON_PATHS")
-	if i < 0 {
-		t.Fatal("table SALON_PATHS introuvable")
-	}
-	bloc := string(src)[i:]
-	bloc = bloc[:strings.Index(bloc, "};")]
-	got := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^  "(/[a-z/-]+)": "[a-z]+",$`).FindAllStringSubmatch(bloc, -1) {
-		got[m[1]] = true
-	}
-	if len(got) == 0 || !maps.Equal(got, salonRoutes) {
-		t.Fatalf("pages du salon du client %v, du serveur %v", got, salonRoutes)
-	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, salons := range []bool{false, true} {
-		h, err := staticHandler(dir, true, salons)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for p := range salonRoutes {
-			if appRoutes[p] || compteRoutes[p] {
-				t.Fatalf("%s est aussi une autre page", p)
-			}
-			w := httptest.NewRecorder()
-			h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
-			if want := map[bool]int{false: 404, true: 200}[salons]; w.Code != want {
-				t.Fatalf("salons=%v %s : %d, attendu %d", salons, p, w.Code, want)
 			}
 		}
 	}

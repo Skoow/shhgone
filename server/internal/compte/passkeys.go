@@ -61,47 +61,11 @@ func (s *Service) Passkeys(c Courante) ([]PasskeyVue, error) {
 	return vs, err
 }
 
-// But : ce qu'ouvre une réauthentification (décision du propriétaire du 6 décembre, campagne
-// d'essais : la confirmation de « Salons » n'ouvre plus les actions sensibles du compte ;
-// conception du compte §5.7, §6.4). Gardé dans l'étape en mémoire seulement (sa sorte), jamais
-// sur disque.
-type But uint8
-
-const (
-	// ButCompte : actions sensibles du compte ; juste, la session devient récente 5 min et liée
-	// à la passkey qui a signé ; ses enveloppes PRF sont rendues.
-	ButCompte But = iota + 1
-	// ButSalons : confirmation de la liste « Salons » (et d'un salon rechargé) : l'assertion est
-	// vérifiée et comptée, rien d'autre ne change (session ni récente ni liée), aucune enveloppe.
-	ButSalons
-)
-
-// ButDe : "compte" ou "salons" (corps de reauth/debut et reauth/fin) ; faux sinon.
-func ButDe(v string) (But, bool) {
-	switch v {
-	case "compte":
-		return ButCompte, true
-	case "salons":
-		return ButSalons, true
-	}
-	return 0, false
-}
-
-func (b But) sorte() sorteEtape {
-	if b == ButSalons {
-		return etapeReauthSalons
-	}
-	return etapeReauth
-}
-
 // ReauthDebut : reauth/debut : options d'une assertion limitée aux passkeys du compte (60 par
-// minute par connexion, comme connexion/debut) ; but gardé dans l'étape.
-func (s *Service) ReauthDebut(ip netip.Addr, c Courante, but But) ([32]byte, json.RawMessage, error) {
+// minute par connexion, comme connexion/debut) .
+func (s *Service) ReauthDebut(ip netip.Addr, c Courante) ([32]byte, json.RawMessage, error) {
 	if s.wa == nil {
 		return [32]byte{}, nil, errSansCeremonies
-	}
-	if but != ButCompte && but != ButSalons {
-		return [32]byte{}, nil, ErrEtape
 	}
 	now := s.now()
 	if !s.lim.AllowConnexionDebut(ip) {
@@ -122,21 +86,16 @@ func (s *Service) ReauthDebut(ip netip.Addr, c Courante, but But) ([32]byte, jso
 	defer s.mu.Unlock()
 	// Comptée par compte (session connue) : d'autres comptes derrière la même adresse ne
 	// remplacent jamais l'étape de l'écran verrouillé.
-	jeton, err := s.nouvelleEtapeLocked(&etape{sorte: but.sorte(), h: c.H, defi: sd, bloc: blocCompte(c.H)}, now)
+	jeton, err := s.nouvelleEtapeLocked(&etape{sorte: etapeReauth, h: c.H, defi: sd, bloc: blocCompte(c.H)}, now)
 	return jeton, opts, err
 }
 
-// ReauthFin : reauth/fin : la passkey doit être du compte de la session et le but celui de
-// l'étape (sinon ErrEtape, l'étape reste) ; but « compte » juste : la session est récente 5 min
-// et liée à cette passkey (passkeys/enveloppe), ses enveloppes PRF rendues ; but « salons »
-// juste : rien ne change, aucune enveloppe. L'étape sert une fois ; échecs comptés comme ceux de
-// la connexion.
-func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, credential []byte) ([][]byte, error) {
+// ReauthFin : reauth/fin : la passkey doit être du compte de la session (sinon ErrEtape, l'étape
+// reste) ; juste : la session est récente 5 min et liée à cette passkey (passkeys/enveloppe), ses
+// enveloppes PRF rendues. L'étape sert une fois ; échecs comptés comme ceux de la connexion.
+func (s *Service) ReauthFin(ip netip.Addr, c Courante, jeton [32]byte, credential []byte) ([][]byte, error) {
 	if s.wa == nil {
 		return nil, errSansCeremonies
-	}
-	if but != ButCompte && but != ButSalons {
-		return nil, ErrEtape
 	}
 	now := s.now()
 	rendre, ok := s.lim.ReserverEchecConnexion(ip)
@@ -150,7 +109,7 @@ func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, 
 		}
 	}()
 	s.mu.Lock()
-	e := s.et.trouverLocked(jeton, but.sorte(), now)
+	e := s.et.trouverLocked(jeton, etapeReauth, now)
 	if e != nil && e.h == c.H {
 		s.et.retirerLocked(jeton)
 	} else {
@@ -174,9 +133,6 @@ func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, 
 	}
 	if err := s.noterCompteur(cred, n); err != nil {
 		return nil, err
-	}
-	if but == ButSalons {
-		return [][]byte{}, nil
 	}
 	s.rendreRecente(c, cred)
 	return s.enveloppesDe(cred)

@@ -63,7 +63,7 @@ func newEnvAttestation(t testing.TB, att *compte.Attestation) envCompte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Comptes: s})
+	e.servir(Reglages{Comptes: s})
 	return envCompte{e, db, c, s}
 }
 
@@ -244,14 +244,13 @@ var routesCompte = [][2]string{
 	{"GET", "/api/account/sessions"}, {"POST", "/api/account/sessions/close"}, {"POST", "/api/account/signout"},
 	{"POST", "/api/account/sessions/label"},
 	{"GET", "/api/account/vault/profile"}, {"PUT", "/api/account/vault/profile"}, {"GET", "/api/account/vault/private"},
-	{"PUT", "/api/account/vault/private"}, {"POST", "/api/account/username/check"}, {"POST", "/api/account/username"}, {"POST", "/api/account/username/available"},
+	{"PUT", "/api/account/vault/private"}, {"POST", "/api/account/username/check"}, {"POST", "/api/account/username"},
 	{"GET", "/api/account"}, {"GET", "/api/account/export"}, {"POST", "/api/account/delete"},
 	{"POST", "/api/account/device/wait"}, {"POST", "/api/account/device/answer"},
-	{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"},
 }
 
-// routesRetirees : le compte par e-mail : ces routes n'existent plus, même
-// SHH_COMPTES=1 (404 uniforme, comme une route inconnue).
+// routesRetirees : le compte par e-mail, puis l'ancien service (partages, salons, paiement) : ces
+// routes n'existent plus, même SHH_COMPTES=1 (404 uniforme, comme une route inconnue).
 var routesRetirees = [][2]string{
 	{"POST", "/api/account/signup/resend"}, {"POST", "/api/account/signin"}, {"POST", "/api/account/reauth"},
 	{"POST", "/api/account/signin/totp"}, {"POST", "/api/account/forgot/begin"}, {"POST", "/api/account/forgot/resend"},
@@ -259,13 +258,23 @@ var routesRetirees = [][2]string{
 	{"POST", "/api/account/email/begin"}, {"POST", "/api/account/email/resend"}, {"POST", "/api/account/email/finish"},
 	{"POST", "/api/account/totp/begin"}, {"POST", "/api/account/totp/finish"}, {"POST", "/api/account/totp/remove"},
 	{"POST", "/api/account/totp/cancel-removal"},
+	{"POST", "/api/shares"}, {"GET", "/api/shares/meta"}, {"POST", "/api/shares/unlock"}, {"GET", "/api/shares/segments/0"},
+	{"PUT", "/api/shares/segments/0"}, {"POST", "/api/shares/destroy"}, {"GET", "/api/shares/watch"}, {"POST", "/api/shares/pay"},
+	{"GET", "/api/manage/status"}, {"POST", "/api/manage/destroy"}, {"POST", "/api/rooms"}, {"POST", "/api/rooms/join"},
+	{"GET", "/api/rooms/ws"}, {"POST", "/api/rooms/call"}, {"POST", "/api/payment/order"}, {"POST", "/api/payment/tokens"},
+	{"POST", "/api/payment/webhook/essai"}, {"GET", "/api/payment/offers"}, {"POST", "/api/account/username/available"},
+	{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"}, {"PUT", "/api/account/pass"},
 }
 
-func TestRoutesEmailRetirees(t *testing.T) {
-	e := newEnvCompte(t)
+func TestRoutesRetirees(t *testing.T) {
+	e := newEnvTout(t)
 	ref := e.do(req{method: "GET", path: "/api/inconnue"})
 	for _, r := range routesRetirees {
-		w := e.do(req{method: r[0], path: r[1], body: []byte(`{}`)})
+		q := req{method: r[0], path: r[1]}
+		if r[0] != "GET" {
+			q.body = []byte(`{}`)
+		}
+		w := e.do(q)
 		if w.Code != ref.Code || w.Body.String() != ref.Body.String() {
 			t.Errorf("%s %s : %d %q", r[0], r[1], w.Code, w.Body.String())
 		}
@@ -356,16 +365,6 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		body: []byte(`{"p_canon":"connard","pseudo":"connard"}`)}), 200, `{"libre":false}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
-	// Invité d'un salon : sans session ; pseudo d'un compte, réservé ou interdit
-	// refusés de la même façon ; 1 000 par heure et par adresse IPv4.
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"lea","pseudo":"lea"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"adrnln","pseudo":"adrnln"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"","pseudo":""}`)}), 400, "")
-	for i := 3; i < limits.PseudoInvitePer48; i++ { // la requête vide n'est pas comptée
-		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 429, "")
 	// Dès l'inscription : 3 changements sur 12 mois glissants, le 4ᵉ attend (429).
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{}`)
@@ -420,7 +419,7 @@ func TestEnTeteSessionSeulementIci(t *testing.T) {
 	if !headerAllowed("internal/api/handlers_compte.go", "X-Shh-Session") {
 		t.Fatal("X-Shh-Session refusé dans handlers_compte.go")
 	}
-	for _, p := range []string{"internal/api/handlers_share.go", "internal/api/handlers_salon.go", "internal/api/api.go"} {
+	for _, p := range []string{"internal/api/handlers_boites.go", "internal/api/api.go"} {
 		if headerAllowed(p, "X-Shh-Session") {
 			t.Fatalf("X-Shh-Session permis dans %s", p)
 		}
@@ -458,15 +457,13 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "cree_le,demande,h,limites,offre,salons_actifs" || et["offre"] != 0.0 || et["demande"] != nil ||
-		et["h"] != a.h ||
-		fmt.Sprint(et["limites"]) != "map[heures:24 places:20 salons:1]" { // 20 places (D42-102)
+	if cles(et) != "cree_le,demande,h" || et["demande"] != nil || et["h"] != a.h {
 		t.Fatal(w.Body.String())
 	}
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
-	if cles(x) != "appareils,cree_le,demande,pass,passkeys,pause_appareil,pseudo_changes,salons_actifs,sessions,vu_mois" ||
+	if cles(x) != "appareils,cree_le,demande,passkeys,pause_appareil,pseudo_changes,sessions,vu_mois" ||
 		!strings.Contains(w.Body.String(), `"refuse":false,"cle_pub":"`) ||
 		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"par_recup":false`) ||
 		!strings.Contains(w.Body.String(), `"be":true,"prf":true,"cle_pub":"`) {
@@ -476,14 +473,14 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	e.clk.Add(6 * time.Minute)
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, `{"error":"recent"}`)
 	S = sess(e.recup(t, ip, a))
-	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{"salons_fermes":0}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
 		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
 }
 
 // TestPseudoVerifierParConnexion (audit du 5 décembre) : ouvrir plusieurs étapes d'inscription
-// ne multiplie pas les vérifications de pseudo. Plafond par connexion (PseudoInvitePer64), en
+// ne multiplie pas les vérifications de pseudo. Plafond par connexion (PseudoAdressePer64), en
 // plus du plafond par étape ; une autre connexion garde les siennes.
 func TestPseudoVerifierParConnexion(t *testing.T) {
 	e := newEnvCompte(t)
@@ -496,7 +493,7 @@ func TestPseudoVerifierParConnexion(t *testing.T) {
 	e1, _ := e.debutInscription(t, remote)
 	e2, _ := e.debutInscription(t, remote)
 	n := 0
-	for i := 0; i < limits.PseudoInvitePer64; i++ {
+	for i := 0; i < limits.PseudoAdressePer64; i++ {
 		et := e1
 		if i%2 == 1 {
 			et = e2
@@ -521,8 +518,8 @@ func TestPseudoVerifierParConnexion(t *testing.T) {
 }
 
 // Audit R2 (5 décembre) : le serveur recalcule p_canon depuis le pseudo affiché qu'il reçoit déjà
-// (compte.CanonCorrespond) ; vérification, inscription (passkey_test.go), changement de pseudo et
-// vérification d'un invité refusent (400) un p_canon qui n'est pas celui du pseudo, sans compter la
+// (compte.CanonCorrespond) ; vérification, inscription (passkey_test.go) et changement de
+// pseudo refusent (400) un p_canon qui n'est pas celui du pseudo, sans compter la
 // requête ni rien changer. Un client honnête (p_canon du moteur) passe.
 func TestPseudoCanonRecalculeHTTP(t *testing.T) {
 	e := newEnvCompte(t)
@@ -537,7 +534,6 @@ func TestPseudoCanonRecalculeHTTP(t *testing.T) {
 		{"p_canon": "lea", "pseudo": ""},
 	}
 	for _, b := range faux {
-		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote, body: mustJSON(b)}), 400, badRequest)
 		expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(in.session), body: mustJSON(b)}), 400, badRequest)
 		be := map[string]any{"etape": etape}
 		for k, v := range b {
@@ -547,16 +543,16 @@ func TestPseudoCanonRecalculeHTTP(t *testing.T) {
 		expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(in.session), body: mustJSON(b)}), 400, badRequest)
 	}
 	// Client honnête : sosies et séparateurs dans le canon du moteur.
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(in.session),
 		body: []byte(`{"p_canon":"adrnln","pseudo":"admin"}`)}), 200, `{"libre":false}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(in.session),
 		body: []byte(`{"p_canon":"ernrna","pseudo":"emma"}`)}), 200, `{"libre":true}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(in.session),
 		body: []byte(`{"p_canon":"lea","pseudo":"le_a"}`)}), 200, `{"libre":true}`) // un autre nom que « lea » (D42-183)
 	// Rien n'a changé : le pseudo est toujours « lea », puis un vrai changement passe.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(in.session),
 		body: []byte(`{"p_canon":"bobl","pseudo":"b0b1"}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
+	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(in.session),
 		body: []byte(`{"p_canon":"bobl","pseudo":"B0B1"}`)}), 200, `{"libre":false}`)
 }
 

@@ -3,7 +3,6 @@ package historique
 import (
 	"reflect"
 	"strings"
-	"time"
 )
 
 // Resume : accueil du tableau de bord, recalculé à chaque relevé (une fois par minute) : la
@@ -13,15 +12,10 @@ type Resume struct {
 	// Aujourdhui, Hier : totaux du jour UTC en cours (au dernier relevé) et de la veille.
 	Aujourdhui Compteurs `json:"aujourdhui"`
 	Hier       Compteurs `json:"hier"`
-	// Sept, SeptAvant : les 7 derniers jours (aujourd'hui compris) et les 7 d'avant. Pics et
-	// expéditeurs : plus haut d'un jour ; disque : 0 (sans objet).
+	// Sept, SeptAvant : les 7 derniers jours (aujourd'hui compris) et les 7 d'avant. Pics :
+	// plus haut d'un jour ; disque : 0 (sans objet).
 	Sept      Compteurs `json:"sept_jours"`
 	SeptAvant Compteurs `json:"sept_jours_avant"`
-	// Chiffre d'affaires ESTIMÉ, en centimes d'euro (CAEstime) : aujourd'hui, mois UTC en
-	// cours, et tout l'historique gardé (Garde jours au plus).
-	CAJour  int64 `json:"ca_estime_jour"`
-	CAMois  int64 `json:"ca_estime_mois"`
-	CATotal int64 `json:"ca_estime_total"`
 	// JoursGardes : jours présents en base (aujourd'hui compris).
 	JoursGardes int64 `json:"jours_gardes"`
 	// JoursDisque, JoursPlafond : jours avant que le disque, ou le plafond de stockage
@@ -47,22 +41,12 @@ type Erreur struct {
 // Erreurs : une Erreur par champ « erreur » de Compteurs, même nom JSON (vérifié par
 // TestErreursCommeCompteurs).
 type Erreurs struct {
-	RefusDebit              Erreur `json:"refus_debit"`
-	RefusSortie             Erreur `json:"refus_sortie"`
-	Erreurs5xxPartages      Erreur `json:"erreurs_5xx_partages"`
-	Erreurs5xxSalons        Erreur `json:"erreurs_5xx_salons"`
-	Erreurs5xxCompte        Erreur `json:"erreurs_5xx_compte"`
-	Erreurs5xxPaiement      Erreur `json:"erreurs_5xx_paiement"`
-	Erreurs5xxAutres        Erreur `json:"erreurs_5xx_autres"`
-	Paniques                Erreur `json:"paniques"`
-	EntretienRate           Erreur `json:"entretien_rate"`
-	VidagesWalRates         Erreur `json:"vidages_wal_rates"`
-	NettoyagesRates         Erreur `json:"nettoyages_rates"`
-	PersistanceRatee        Erreur `json:"persistance_ratee"`
-	WebSocketErreurs        Erreur `json:"websocket_erreurs"`
-	PaiementWebhooksRefuses Erreur `json:"paiement_webhooks_refuses"`
-	PaiementAnomalies       Erreur `json:"paiement_anomalies"`
-	PaiementRelectures      Erreur `json:"paiement_relectures_refusees"`
+	RefusDebit       Erreur `json:"refus_debit"`
+	Erreurs5xxCompte Erreur `json:"erreurs_5xx_compte"`
+	Erreurs5xxAutres Erreur `json:"erreurs_5xx_autres"`
+	Paniques         Erreur `json:"paniques"`
+	EntretienRate    Erreur `json:"entretien_rate"`
+	VidagesWalRates  Erreur `json:"vidages_wal_rates"`
 }
 
 // erreurs : Erreurs au dernier relevé. h.mu tenu.
@@ -102,7 +86,7 @@ func (h *Historique) periode(debut, fin int64) (Compteurs, error) {
 		switch f.agg {
 		case somme:
 			sel[i] = "coalesce(sum(" + f.col + "), 0)"
-		case maxi, duJour:
+		case maxi:
 			sel[i] = "coalesce(max(" + f.col + "), 0)"
 		default:
 			sel[i] = "0"
@@ -133,17 +117,6 @@ func (h *Historique) calculer() (Resume, error) {
 	if r.SeptAvant, err = h.periode(j-13*jourS, j-6*jourS); err != nil {
 		return Resume{}, err
 	}
-	t := time.Unix(j, 0).UTC()
-	debutMois := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC).Unix()
-	mois, err := h.periode(debutMois, j+jourS)
-	if err != nil {
-		return Resume{}, err
-	}
-	tout, err := h.periode(0, j+jourS)
-	if err != nil {
-		return Resume{}, err
-	}
-	r.CAJour, r.CAMois, r.CATotal = CAEstime(h.courant), CAEstime(mois), CAEstime(tout)
 	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE jour != ?`, j).Scan(&r.JoursGardes); err != nil {
 		return Resume{}, err
 	}
@@ -171,8 +144,6 @@ func restants(reste, pris7 int64) int64 {
 type Jour struct {
 	Jour int64 `json:"jour"`
 	Compteurs
-	// CAEstime : chiffre d'affaires estimé du jour, en centimes (CAEstime).
-	CAEstime int64 `json:"ca_estime"`
 }
 
 // MaxJours : jours rendus au plus par Jours (courbes de 7, 30 et 90 jours).
@@ -207,8 +178,5 @@ func (h *Historique) Jours(n int) ([]Jour, error) {
 		return nil, err
 	}
 	out[n-1].Compteurs = h.courant
-	for i := range out {
-		out[i].CAEstime = CAEstime(out[i].Compteurs)
-	}
 	return out, nil
 }

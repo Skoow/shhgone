@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/hex"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,14 +10,9 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/api"
-	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/paiement"
-	"github.com/skoow/shhdrop/server/internal/salon"
-	"github.com/skoow/shhdrop/server/internal/share"
-	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 // Compte désactivé : setupComptes ne lit rien et ne crée rien.
@@ -66,115 +60,48 @@ func TestSetupComptesActive(t *testing.T) {
 	}
 }
 
-// SHH_COMPTES=0 : ni service, ni routes du compte.
-func TestBrancherComptesDesactive(t *testing.T) {
-	if err := brancherComptes(config.Config{}, nil, nil, nil, nil); err != nil {
+// SHH_COMPTES=0 : ni service, ni routes du compte, ni origine. Version minimale de l'app :
+// transmise avec ou sans compte.
+func TestReglages(t *testing.T) {
+	cfg := config.Config{DataDir: t.TempDir(), Origin: origineTest, AppVersionMin: [3]int{1, 4, 0}}
+	if err := brancherComptes(cfg, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if s := salonsOf(config.Config{Salons: true}, nil, &comptes{}, api.Turn{}); s.Comptes != nil {
-		t.Fatal("service du compte sans SHH_COMPTES")
+	if r := reglages(cfg, nil, api.Turn{}); r.Comptes != nil || r.Annuaire != nil || r.Boites != nil || r.Origin != "" ||
+		r.AppVersionMin != cfg.AppVersionMin {
+		t.Fatalf("%+v", r)
 	}
-}
-
-// SHH_COMPTES=1 : service créé (aucun secret d'e-mail lu), routes servies (salonsOf les donne à
-// l'API).
-func TestBrancherComptesActive(t *testing.T) {
-	dir, secrets := t.TempDir(), t.TempDir()
-	cle := filepath.Join(secrets, "cle")
-	os.WriteFile(cle, bytes.Repeat([]byte{9}, 32), 0o400)
-	cfg := config.Config{DataDir: dir, Salons: true, Comptes: true, ComptesCleFile: cle, ComptesMax: 10, ComptesJour: 500,
-		Origin: "http://localhost:8080"}
+	cfg = adminSetup(t)
+	cfg.AppVersionMin = [3]int{1, 4, 0}
 	cpt, err := setupComptes(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cpt.db.Close()
 	defer cpt.msg.Close()
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil, nil); err != nil || cpt.svc == nil || cpt.boites == nil {
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now)); err != nil || cpt.svc == nil {
 		t.Fatal(err)
 	}
-	if s := salonsOf(cfg, nil, cpt, api.Turn{}); s.Comptes != cpt.svc {
-		t.Fatal("service non donné à l'API")
-	}
-}
-
-// SHH_COMPTES=1 et SHH_SALONS=1 : le gestionnaire lit le palier dans le service du
-// compte (une création pour un compte inconnu est refusée), et le service voit les salons du
-// compte (liste) par les crochets du gestionnaire.
-func TestBrancherComptesSalons(t *testing.T) {
-	dir, secrets := t.TempDir(), t.TempDir()
-	cle := filepath.Join(secrets, "cle")
-	os.WriteFile(cle, bytes.Repeat([]byte{9}, 32), 0o400)
-	cfg := config.Config{DataDir: dir, Salons: true, SalonsMax: 10, StorageMaxBytes: 1 << 40, Now: time.Now,
-		Comptes: true, ComptesCleFile: cle, ComptesMax: 10, Origin: "http://localhost:8080"}
-	db, err := store.Open(filepath.Join(dir, "shares.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	svc, err := share.NewService(share.Config{DB: db, Blobs: &blob.Store{Dir: filepath.Join(dir, "blobs")}, Now: time.Now,
-		StorageMax: 1 << 40, FrozenFile: filepath.Join(dir, "frozen")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cpt, err := setupComptes(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cpt.db.Close()
-	defer cpt.msg.Close()
-	lim := limits.New(time.Now)
-	sm, err := setupSalons(cfg, db, svc, lim, blob.NewGate(4), store.NewVidage(db), cpt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := brancherComptes(cfg, cpt, lim, sm, nil); err != nil {
-		t.Fatal(err)
-	}
-	h := [16]byte{7}
-	r := salon.CreerReq{AccessV: bytes.Repeat([]byte{1}, 32), ManageV: bytes.Repeat([]byte{2}, 32),
-		ProofV: bytes.Repeat([]byte{3}, 32), Salt: make([]byte, 16), TTLHours: 1, MaxMembers: 2, KdfOps: 3,
-		KdfMem: 67108864, Bloc: [32]byte{1}, Compte: &h}
-	if _, err := sm.Creer(r); !errors.Is(err, compte.ErrSession) {
-		t.Fatal("création pour un compte inconnu :", err)
-	}
-	if _, err := db.Exec(`INSERT INTO salons(id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members,
-		members_can_destroy,compte) VALUES('salonsalonsalonsalonsa',?,?,?,?,3,67108864,?,2,0,?)`, r.AccessV, r.ManageV,
-		r.ProofV, r.Salt, time.Now().Unix()/900*900+3600, h[:]); err != nil {
-		t.Fatal(err)
-	}
-	if ls, err := cpt.svc.SalonsListe(compte.Courante{H: h}); err != nil || len(ls) != 1 {
-		t.Fatal("salons du compte :", ls, err)
+	if r := reglages(cfg, cpt, api.Turn{}); r.Comptes != cpt.svc || r.Annuaire != cpt.annuaire || r.Boites != cpt.boites ||
+		r.Origin != origineTest || r.AppVersionMin != cfg.AppVersionMin {
+		t.Fatalf("%+v", r)
 	}
 }
 
 // Compte banni par le service branché comme par serve, puis effacé : il est noté dans supprimes/ (une
-// sauvegarde restaurée l'efface de nouveau) et son pass est révoqué.
-func TestBrancherComptesEffacementEtPass(t *testing.T) {
-	cfg := cfgPaiement(t)
-	cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax = true, cleCompteTest(t), 10
-	pai, err := setupPaiement(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pai.db.Close()
+// sauvegarde restaurée l'efface de nouveau).
+func TestBrancherComptesEffacement(t *testing.T) {
+	cfg := adminSetup(t)
 	cpt, err := setupComptes(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cpt.db.Close()
 	defer cpt.msg.Close()
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil, pai); err != nil {
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now)); err != nil {
 		t.Fatal(err)
 	}
 	h := inscrireTest(t, cpt.db, cpt.cles, "lea")
-	p, _, err := pai.svc.Offrir(paiement.JoursOffertMois, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cpt.svc.LierPass(compte.Courante{H: h}, p.Empreinte()); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := cpt.svc.Bannir(h, 6); err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +110,5 @@ func TestBrancherComptesEffacementEtPass(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, compte.DossierSupprimes, hex.EncodeToString(h[:]))); err != nil {
 		t.Fatal("compte effacé non noté :", err)
-	}
-	if et, err := pai.svc.EtatDe(p); err != nil || et.Etat != "revoquee" {
-		t.Fatal("pass du banni :", et, err)
 	}
 }

@@ -1,9 +1,6 @@
 package api
 
-import (
-	"net/http"
-	"strings"
-)
+import "net/http"
 
 // securityHeaders : en-têtes de la spec §10, posés sur toutes les réponses
 // Trusted Types : toute chaîne brute donnée à un point d'injection de script
@@ -23,25 +20,22 @@ import (
 // que des données déjà présentes dans la page : rien ne peut sortir par là.
 var securityHeaders = [][2]string{
 	{"Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; " +
-		"img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src blob:; frame-src 'self'; " +
+		"img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src blob:; frame-src 'none'; " +
 		"object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html shhdrop"},
 	{"Referrer-Policy", "no-referrer"},
 	{"X-Content-Type-Options", "nosniff"},
 	// X-Frame-Options: DENY double frame-ancestors 'none' (ceinture et bretelles) : un très vieux
-	// navigateur sans CSP niveau 2 ne cadre pas non plus les pages qui détiennent des clés. Le
-	// cadre PDF (/pdf-frame.html), volontairement embarqué par l'application en même origine,
-	// repasse à SAMEORIGIN (pathHeaders).
+	// navigateur sans CSP niveau 2 ne cadre pas non plus les pages qui détiennent des clés.
 	{"X-Frame-Options", "DENY"},
-	// camera=(self) : photo et vidéo prises dans l'interface (Q-REC1 acceptée par le propriétaire,
-	// spec §35.3) ; /pdf-frame.html n'a besoin ni du micro ni de la caméra (pathHeaders).
-	// Le reste est refusé explicitement : fonctions puissantes inutilisées, qui
+	// Micro et caméra : jamais demandés par le site (les appels sont dans l'app).
+	// Tout est refusé explicitement : fonctions puissantes inutilisées, qui
 	// valent sinon « self » et serviraient à un script injecté (capture d'écran, lecture du
 	// presse-papiers, périphériques, capteurs). clipboard-write, web-share, screen-wake-lock,
 	// fullscreen restent à leur défaut (self) : utilisés ou prévus (§37.9). Passkeys du compte
 	// (conception du compte par passkey §6.5) : publickey-credentials-create et -get posés
 	// explicitement à self (le défaut aujourd'hui, mais un changement de défaut ne doit rien
-	// ouvrir ni fermer en silence), refusés au cadre PDF.
-	{"Permissions-Policy", "microphone=(self), camera=(self), publickey-credentials-create=(self), publickey-credentials-get=(self), " + deniedFeatures},
+	// ouvrir ni fermer en silence).
+	{"Permissions-Policy", "microphone=(), camera=(), publickey-credentials-create=(self), publickey-credentials-get=(self), " + deniedFeatures},
 	{"Cross-Origin-Opener-Policy", "same-origin"},
 	{"Cross-Origin-Resource-Policy", "same-origin"},
 	{"Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload"},
@@ -53,38 +47,13 @@ const deniedFeatures = "geolocation=(), display-capture=(), clipboard-read=(), u
 	"payment=(), gyroscope=(), accelerometer=(), magnetometer=(), midi=(), " +
 	"xr-spatial-tracking=()"
 
-// cspFor : CSP commune. Salon actif (origin non vide, déjà vérifiée par config.originOK) :
-// connect-src permet aussi le WebSocket de cette origine (wss://, ou ws:// pour une origine
-// http:// de boucle locale) ; 'self' ne couvre pas ws(s) dans tous les navigateurs. Sans
-// salon, la CSP reste exactement celle d'avant le salon.
-func cspFor(origin string) string {
-	var ws string
-	switch {
-	case origin == "":
-		return securityHeaders[0][1]
-	case strings.HasPrefix(origin, "https://"):
-		ws = "wss://" + origin[len("https://"):]
-	case strings.HasPrefix(origin, "http://"):
-		ws = "ws://" + origin[len("http://"):]
-	default:
-		// Inaccessible (origine vérifiée au démarrage) : rien n'est ajouté.
-		return securityHeaders[0][1]
-	}
-	return strings.Replace(securityHeaders[0][1], cspConnect, "connect-src 'self' blob: "+ws+";", 1)
-}
-
-// cspConnect : directive connect-src de la CSP commune (unique dans securityHeaders[0]).
-const cspConnect = "connect-src 'self' blob:;"
-
-// withHeaders : en-têtes communs, CSP calculée une fois par cspFor.
-func withHeaders(csp string, next http.Handler) http.Handler {
+// withHeaders : en-têtes communs.
+func withHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		for _, kv := range securityHeaders {
 			h.Set(kv[0], kv[1])
 		}
-		h.Set("Content-Security-Policy", csp)
-		pathHeaders(h, r.URL.Path)
 		next.ServeHTTP(w, r)
 	})
 }

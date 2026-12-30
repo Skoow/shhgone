@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -185,23 +184,4 @@ func TestAntiRobotRecup(t *testing.T) {
 	if c1, _ := e.defiBrut(t, ip); c1.MaxNumber != c0.MaxNumber {
 		t.Fatalf("difficulté après une connexion : %d puis %d", c0.MaxNumber, c1.MaxNumber)
 	}
-}
-
-// Création d'un salon : preuve fausse, réutilisée ou échue → 400 bad_request (absente, champ
-// piège et trop rapide : TestCreerSalonSansCaptcha ; partages : TestCreateRefusals).
-func TestAntiRobotSalonFausseReutiliseeEchue(t *testing.T) {
-	e, _ := salonEnv(t)
-	post := func(alt, shown string) *httptest.ResponseRecorder {
-		k := newKeys()
-		return e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
-	}
-	ch, shown := envCompte{env: e}.defiBrut(t, "")
-	e.clk.Add(3 * time.Second)
-	expect(t, post(chargeAltcha(ch, solve(t, ch)+1), shown), 400, badRequest)
-	alt, shown := e.captchaFor(t, "")
-	expect(t, post(alt, shown), 201, "")
-	expect(t, post(alt, shown), 400, badRequest)
-	alt, shown = e.captchaFor(t, "")
-	e.clk.Add(captchaTTL)
-	expect(t, post(alt, shown), 400, badRequest)
 }

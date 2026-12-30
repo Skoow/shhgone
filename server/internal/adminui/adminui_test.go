@@ -29,12 +29,9 @@ const jeton = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 // banc : gestionnaire de test, avec le compte des appels à chaque fonction.
 type banc struct {
-	h                              http.Handler
-	etats, gels, degels, destructs int
-	lien                           string // dernier lien reçu par Destroy (copie)
-	corps                          []byte // tampon reçu par Destroy (doit être effacé ensuite)
-	etat                           func() (State, error)
-	detruire                       func([]byte) (string, error)
+	h                   http.Handler
+	etats, gels, degels int
+	etat                func() (State, error)
 }
 
 func nouveauBanc() *banc {
@@ -52,14 +49,6 @@ func nouveauBanc() *banc {
 		},
 		Freeze:   func() error { b.gels++; return nil },
 		Unfreeze: func() error { b.degels++; return nil },
-		Destroy: func(l []byte) (string, error) {
-			b.destructs++
-			b.lien, b.corps = string(l), l
-			if b.detruire != nil {
-				return b.detruire(l)
-			}
-			return "partage", nil
-		},
 	})
 	return b
 }
@@ -90,7 +79,7 @@ func (b *banc) faire(q req) *httptest.ResponseRecorder {
 
 func bon() [2]string { return [2]string{"Authorization", "Bearer " + jeton} }
 
-func (b *banc) appels() int { return b.etats + b.gels + b.degels + b.destructs }
+func (b *banc) appels() int { return b.etats + b.gels + b.degels }
 
 // Jeton absent, faux, de mauvaise longueur, mal présenté ; route inconnue, mauvaise méthode,
 // paramètre d'URL, pair hors boucle locale, requête relayée : exactement la même réponse
@@ -112,7 +101,6 @@ func TestRefusUniforme(t *testing.T) {
 		"Basic":                   {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
 		"deux en-têtes":           {method: "GET", path: "/api/state", hdr: [][2]string{bon(), bon()}},
 		"geler sans jeton":        {method: "POST", path: "/api/freeze"},
-		"détruire sans jeton":     {method: "POST", path: "/api/destroy", corps: "https://x/#abc"},
 		"route inconnue":          {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
 		"mauvaise méthode":        {method: "GET", path: "/api/freeze", hdr: [][2]string{bon()}},
 		"mauvaise méthode 2":      {method: "POST", path: "/api/state", hdr: [][2]string{bon()}},
@@ -159,7 +147,7 @@ func TestEtatEtActions(t *testing.T) {
 	b.etat = func() (State, error) { return State{Sante: Sante{Gele: true}}, nil }
 	w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	var st State
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.Gele || st.Salon != nil {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.Gele {
 		t.Fatalf("état : %d %s", w.Code, w.Body.String())
 	}
 	// Pair de confiance (la machine, par où arrive le tunnel dans le conteneur de production).
@@ -179,50 +167,6 @@ func TestEtatEtActions(t *testing.T) {
 	}
 }
 
-// Le lien signalé : dans le corps seulement, jamais repris dans la réponse, tampon effacé.
-func TestDetruire(t *testing.T) {
-	b := nouveauBanc()
-	lien := "https://shhgone.com/#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	// Dans l'URL : refusé comme une route inconnue, Destroy jamais appelé.
-	for _, p := range []string{"/api/destroy?lien=" + lien[:20], "/api/destroy/" + lien[len(lien)-43:]} {
-		if w := b.faire(req{method: "POST", path: p, hdr: [][2]string{bon()}}); w.Code != 404 || b.destructs != 0 {
-			t.Fatalf("%s : %d, %d appels", p, w.Code, b.destructs)
-		}
-	}
-	w := b.faire(req{method: "POST", path: "/api/destroy", corps: lien, hdr: [][2]string{bon()}})
-	if w.Code != 200 || w.Body.String() != `{"detruit":"partage"}` || b.lien != lien {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
-	}
-	if !bytes.Equal(b.corps, make([]byte, len(lien))) {
-		t.Fatal("le tampon du lien n'a pas été effacé")
-	}
-	for _, c := range []struct {
-		kind string
-		err  error
-		code int
-		body string
-	}{
-		{"salon", nil, 200, `{"detruit":"salon"}`},
-		{"salon-reste", nil, 200, `{"detruit":"salon","reste":true}`},
-		{"", ErrIntrouvable, 200, `{"detruit":"aucun"}`},
-		// ADMIN-19 : déjà supprimé par la modération, avec le jour.
-		{"", DejaModere{Jour: "2026-12-05"}, 200, `{"detruit":"aucun","modere_le":"2026-12-05"}`},
-		{"", ErrLienInvalide, 400, `{"error":"lien_invalide"}`},
-		{"", errors.New("fichier /data/salons/IDSECRET"), 500, `{"error":"internal"}`},
-	} {
-		b.detruire = func([]byte) (string, error) { return c.kind, c.err }
-		w := b.faire(req{method: "POST", path: "/api/destroy", corps: lien, hdr: [][2]string{bon()}})
-		if w.Code != c.code || w.Body.String() != c.body {
-			t.Errorf("%v : %d %s", c.err, w.Code, w.Body.String())
-		}
-	}
-	n := b.destructs
-	w = b.faire(req{method: "POST", path: "/api/destroy", corps: strings.Repeat("a", maxLink+1), hdr: [][2]string{bon()}})
-	if w.Code != 400 || b.destructs != n {
-		t.Fatalf("corps trop long : %d", w.Code)
-	}
-}
-
 // Une panique d'un gestionnaire d'administration : 500 sans détail, et la suite répond.
 func TestPaniqueContenue(t *testing.T) {
 	b := nouveauBanc()
@@ -238,7 +182,7 @@ func TestPaniqueContenue(t *testing.T) {
 }
 
 // La page : servie sans jeton (elle ne contient rien), en-têtes stricts, aucune ressource
-// tierce, aucun stockage du jeton (le navigateur ne garde que les noms des accès offerts), aucun
+// tierce, aucun stockage dans le navigateur, aucun
 // HTML écrit par le script.
 func TestPage(t *testing.T) {
 	b := nouveauBanc()
@@ -260,15 +204,12 @@ func TestPage(t *testing.T) {
 				t.Errorf("espace de noms SVG : attendu une fois dans admin.js")
 			}
 			corps = strings.Replace(corps, "'http://www.w3.org/2000/svg'", "", 1)
+			// Seul accès au stockage : l'effacement des noms qu'une ancienne version y gardait.
+			corps = strings.Replace(corps, "localstorage.removeitem('shh-admin-noms-offerts')", "", 1)
 		}
 		for _, interdit := range []string{"http://", "https://", "src=\"//", "url(", "@import", "innerhtml", "outerhtml",
 			"insertadjacenthtml", "document.write", "eval(", "localstorage", "sessionstorage", "document.cookie", "indexeddb",
 			"style=\"", "onclick", "<script>", "sendbeacon"} {
-			// localStorage : seulement la reprise unique des anciens noms des accès offerts
-			// (TestNomsOffertsSurLeServeur : lue puis effacée, jamais écrite).
-			if interdit == "localstorage" && p == "/admin.js" {
-				continue
-			}
 			if strings.Contains(corps, interdit) {
 				t.Errorf("%s contient %q", p, interdit)
 			}
@@ -314,7 +255,7 @@ func TestEtatQueDesAgregats(t *testing.T) {
 		case reflect.Pointer:
 			voir(chemin, ty.Elem())
 		case reflect.Array:
-			// Tableau de taille fixe d'entiers seulement (signalements par catégorie) :
+			// Tableau de taille fixe d'entiers seulement (erreurs par groupe de routes) :
 			// jamais une liste qui grandit.
 			if k := ty.Elem().Kind(); k != reflect.Int64 && k != reflect.Int {
 				t.Errorf("tableau non agrégé dans l'état : %s (%s)", chemin, ty.Elem().Kind())

@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/share"
+	"github.com/skoow/shhdrop/server/internal/segments"
+	"github.com/skoow/shhdrop/server/internal/token"
 )
 
 // prodServer : serveur net/http réglé comme en production (cmd/shhdrop newHTTPServer).
@@ -38,7 +40,7 @@ func prodServer(t *testing.T, h http.Handler) *httptest.Server {
 
 // slowGET envoie un GET de segment et ne lit jamais la réponse (petite fenêtre TCP).
 // clientIP passe par X-Shh-Client-IP, cru d'un pair en boucle locale.
-func slowGET(t *testing.T, srv *httptest.Server, id string, n int, tok, clientIP string) net.Conn {
+func slowGET(t *testing.T, srv *httptest.Server, n int, tok, clientIP string) net.Conn {
 	t.Helper()
 	cn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {
@@ -48,16 +50,15 @@ func slowGET(t *testing.T, srv *httptest.Server, id string, n int, tok, clientIP
 	if tc, ok := cn.(*net.TCPConn); ok {
 		tc.SetReadBuffer(4096)
 	}
-	_ = id // le jeton désigne le partage (spec §32)
-	fmt.Fprintf(cn, "GET /api/shares/segments/%d HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nX-Shh-Client-IP: %s\r\n\r\n",
+	fmt.Fprintf(cn, "GET /api/boxes/files/segments/%d HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nX-Shh-Client-IP: %s\r\n\r\n",
 		n, tok, clientIP)
 	return cn
 }
 
 // getSeg fait un GET complet (lu jusqu'au bout) et rend la réponse et son corps.
-func getSeg(t *testing.T, srv *httptest.Server, id string, n int, tok, clientIP string) (*http.Response, []byte) {
+func getSeg(t *testing.T, srv *httptest.Server, n int, tok, clientIP string) (*http.Response, []byte) {
 	t.Helper()
-	r, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/shares/segments/%d", srv.URL, n), nil)
+	r, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/boxes/files/segments/%d", srv.URL, n), nil)
 	r.Header.Set("Authorization", "Bearer "+tok)
 	r.Header.Set("X-Shh-Client-IP", clientIP)
 	resp, err := srv.Client().Do(r)
@@ -72,21 +73,71 @@ func getSeg(t *testing.T, srv *httptest.Server, id string, n int, tok, clientIP 
 	return resp, b
 }
 
-// tokens crée des partages du palier donné (share.MaxOpens ouvertures chacun) et rend count jetons
-// de téléchargement, chacun avec son propre budget de lecture.
-func (e *env) tokens(t *testing.T, bucket, count int) (ids, toks []string) {
+// bancSeg : une boîte de lecteurs dans un serveur dont les places sont x ; les jetons de segments
+// sont signés ici, comme par le WebSocket des boîtes.
+type bancSeg struct {
+	envCompte
+	b           *boites.Service
+	ecr, auteur [32]byte
+	boite       [16]byte
+	lecteurs    [][]byte // sans l'auteur
+}
+
+func newBancSeg(t *testing.T, x transfers, lecteurs int) *bancSeg {
 	t.Helper()
-	for len(toks) < count {
-		k := newKeys()
-		c := e.create(t, remoteN(len(toks)), k, bucket, share.MaxOpens)
-		e.upload(t, c, bucket)
-		for i := 0; i < share.MaxOpens && len(toks) < count; i++ {
-			dl, _ := e.unlock(t, c.ID, k)
-			ids, toks = append(ids, c.ID), append(toks, dl)
-		}
-		e.clk.Add(time.Minute) // limite générale : 60 requêtes par minute
+	e, b := newEnvBoites(t)
+	e.srv.xfer = x
+	f := &bancSeg{envCompte: e, b: b, ecr: [32]byte(rnd(32)), auteur: [32]byte(rnd(32))}
+	for range lecteurs {
+		f.lecteurs = append(f.lecteurs, rnd(32))
 	}
-	return ids, toks
+	f.boite = creerBoite(t, b, f.ecr[:], append([][]byte{f.auteur[:]}, f.lecteurs...)...)
+	return f
+}
+
+// envoi : fichier neuf de morceaux morceaux ; rend son identifiant et son jeton d'envoi.
+func (f *bancSeg) envoi(t *testing.T, morceaux int) ([16]byte, string) {
+	t.Helper()
+	id := [16]byte(rnd(16))
+	if _, err := f.b.CreerFichier(f.ecr, f.auteur, id, morceaux); err != nil {
+		t.Fatal(err)
+	}
+	return id, f.sig.Issue(token.FichierEnvoi, string(id[:]), f.clk.Now().Add(fichierTTL))
+}
+
+// envoyer : fichier complet ; rend son identifiant et ses segments.
+func (f *bancSeg) envoyer(t *testing.T, morceaux int) ([16]byte, [][]byte) {
+	t.Helper()
+	id, _ := f.envoi(t, morceaux)
+	segs := make([][]byte, segments.SegmentCount(morceaux))
+	for n := range segs {
+		segs[n] = rnd(segments.SegmentSize(morceaux, n))
+		if err := f.b.RecevoirSegment(id, n, segs[n]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id, segs
+}
+
+// lecture : jeton de lecture du fichier prêt id par le lecteur l.
+func (f *bancSeg) lecture(t *testing.T, id [16]byte, l []byte) string {
+	t.Helper()
+	x, err := f.b.OuvrirFichier(f.boite, [32]byte(l), id)
+	if err != nil || !x.Pret {
+		t.Fatal(x, err)
+	}
+	return f.sig.Issue(token.FichierLecture, string(id[:])+string(x.Lecteur[:]), f.clk.Now().Add(fichierTTL))
+}
+
+// jetons : n jetons de lecture d'un même fichier de morceaux morceaux, un par lecteur, chacun avec
+// son propre budget de lecture.
+func (f *bancSeg) jetons(t *testing.T, morceaux, n int) (toks []string) {
+	t.Helper()
+	id, _ := f.envoyer(t, morceaux)
+	for _, l := range f.lecteurs[:n] {
+		toks = append(toks, f.lecture(t, id, l))
+	}
+	return toks
 }
 
 // waitFor réessaie f jusqu'à ce qu'il rende vrai (5 s au plus).
@@ -110,14 +161,14 @@ func TestSlowReadersHeapBounded(t *testing.T) {
 	const N = 150
 	x := defaultTransfers()
 	x.dl = limits.NewSlots(1000, 1000, 1000) // pas de borne : seule la mémoire est mesurée
-	e := newEnvFull(t, false, nil, nil, x)
-	ids, toks := e.tokens(t, 80, N/3) // 3 lectures du segment 0 par jeton (budget)
+	e := newBancSeg(t, x, N/3)
+	toks := e.jetons(t, 80, N/3) // 3 lectures du segment 0 par jeton (budget)
 	srv := prodServer(t, e.h)
 	runtime.GC()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
 	for i := 0; i < N; i++ {
-		slowGET(t, srv, ids[i/3], 0, toks[i/3], "2001:db8::1")
+		slowGET(t, srv, 0, toks[i/3], "2001:db8::1")
 	}
 	waitFor(t, "toutes les lectures en cours", func() bool { return x.dl.Len() == N })
 	time.Sleep(2 * time.Second)
@@ -130,8 +181,8 @@ func TestSlowReadersHeapBounded(t *testing.T) {
 		t.Fatalf("tas en usage +%d Mio pour %d GET non lus (borne : 48 Mio)", grow>>20, N)
 	}
 	// Témoin : les requêtes étaient bien en cours (un GET lu en entier passe toujours).
-	if resp, b := getSeg(t, srv, ids[len(ids)-1], 1, toks[len(toks)-1], "2001:db8:5::1"); resp.StatusCode != 200 ||
-		len(b) != share.SegmentSize(80, 1) {
+	if resp, b := getSeg(t, srv, 1, toks[len(toks)-1], "2001:db8:5::1"); resp.StatusCode != 200 ||
+		len(b) != segments.SegmentSize(80, 1) {
 		t.Fatal(resp.Status, len(b))
 	}
 }
@@ -141,25 +192,25 @@ func TestSlowReadersHeapBounded(t *testing.T) {
 func TestSegmentConcurrencyCap(t *testing.T) {
 	x := defaultTransfers()
 	x.dl = limits.NewSlots(4, 2, 3)
-	e := newEnvFull(t, false, nil, nil, x)
-	ids, toks := e.tokens(t, 80, 10)
+	e := newBancSeg(t, x, 10)
+	toks := e.jetons(t, 80, 10)
 	srv := prodServer(t, e.h)
 	const a1, a2, a3, b = "2001:db8:1:1::1", "2001:db8:1:2::1", "2001:db8:1:3::1", "2001:db8:2::1"
 	refused := func(ip string, code int, e string) func() bool {
 		return func() bool {
 			// Segment hors palier : une place libre donne 400 sans rien lire, donc sans
 			// entamer le budget de lecture du jeton (qui s'épuiserait pendant l'attente).
-			resp, body := getSeg(t, srv, ids[9], 7, toks[9], ip)
+			resp, body := getSeg(t, srv, 7, toks[9], ip)
 			return resp.StatusCode == code && strings.Contains(string(body), `"error":"`+e+`"`) &&
 				resp.Header.Get("Retry-After") == "5"
 		}
 	}
 	// Une sonde rend sa place juste après sa réponse : un GET tenu lancé à cet instant peut
 	// être refusé. On ne garde donc qu'un GET tenu qui a bien reçu 200 (sinon on recommence).
-	hold := func(id, tok, ip string) net.Conn {
+	hold := func(tok, ip string) net.Conn {
 		t.Helper()
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-			cn := slowGET(t, srv, id, 0, tok, ip)
+			cn := slowGET(t, srv, 0, tok, ip)
 			cn.SetReadDeadline(time.Now().Add(2 * time.Second))
 			line := make([]byte, 12)
 			_, err := io.ReadFull(cn, line)
@@ -173,18 +224,18 @@ func TestSegmentConcurrencyCap(t *testing.T) {
 		return nil
 	}
 	var held []net.Conn
-	held = append(held, hold(ids[0], toks[0], a1), hold(ids[1], toks[1], a1))
+	held = append(held, hold(toks[0], a1), hold(toks[1], a1))
 	waitFor(t, "3ᵉ transfert de la connexion refusé (429)", refused(a1, 429, "limit"))
-	held = append(held, hold(ids[2], toks[2], a2))
+	held = append(held, hold(toks[2], a2))
 	waitFor(t, "4ᵉ transfert du /48 refusé (429)", refused(a3, 429, "limit"))
-	held = append(held, hold(ids[3], toks[3], b))
+	held = append(held, hold(toks[3], b))
 	waitFor(t, "5ᵉ transfert du serveur refusé (503)", refused("2001:db8:3::1", 503, "busy"))
 	for _, cn := range held {
 		cn.Close()
 	}
 	waitFor(t, "places rendues", func() bool {
-		resp, body := getSeg(t, srv, ids[9], 1, toks[9], a1)
-		return resp.StatusCode == 200 && len(body) == share.SegmentSize(80, 1)
+		resp, body := getSeg(t, srv, 1, toks[9], a1)
+		return resp.StatusCode == 200 && len(body) == segments.SegmentSize(80, 1)
 	})
 }
 
@@ -209,20 +260,20 @@ func TestSlowReaderCutOff(t *testing.T) {
 		}
 		return time.Now()
 	}
-	e := newEnvFull(t, false, nil, nil, x)
-	ids, toks := e.tokens(t, 80, 2)
+	e := newBancSeg(t, x, 2)
+	toks := e.jetons(t, 80, 2)
 	srv := prodServer(t, e.h)
 	var once sync.Once
 	free := func() { once.Do(func() { close(release) }) }
 	t.Cleanup(free) // avant srv.Close (ordre inverse) : jamais de gestionnaire bloqué
 	hold.Store(true)
-	cn := slowGET(t, srv, ids[0], 0, toks[0], "2001:db8::1")
+	cn := slowGET(t, srv, 0, toks[0], "2001:db8::1")
 	select {
 	case <-armed:
 	case <-time.After(30 * time.Second):
 		t.Fatal("GET lent jamais servi")
 	}
-	if resp, _ := getSeg(t, srv, ids[1], 1, toks[1], "2001:db8::1"); resp.StatusCode != 429 {
+	if resp, _ := getSeg(t, srv, 1, toks[1], "2001:db8::1"); resp.StatusCode != 429 {
 		t.Fatal("place du client lent non prise :", resp.Status)
 	}
 	start := time.Now()
@@ -236,7 +287,7 @@ func TestSlowReaderCutOff(t *testing.T) {
 	if d := time.Since(start); d < time.Second {
 		t.Fatalf("coupé après %v, avant l'échéance de 1 s", d)
 	}
-	if resp, b := getSeg(t, srv, ids[1], 1, toks[1], "2001:db8::1"); resp.StatusCode != 200 || len(b) != share.SegmentSize(80, 1) {
+	if resp, b := getSeg(t, srv, 1, toks[1], "2001:db8::1"); resp.StatusCode != 200 || len(b) != segments.SegmentSize(80, 1) {
 		t.Fatal("place rendue mais GET refusé :", resp.Status, len(b))
 	}
 	// La place rendue prouve que le gestionnaire est sorti. Le noyau finit d'envoyer ce qu'il
@@ -247,21 +298,19 @@ func TestSlowReaderCutOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	k, _ := io.Copy(io.Discard, resp.Body)
-	if k >= int64(share.SegmentSize(80, 0)) {
+	if k >= int64(segments.SegmentSize(80, 0)) {
 		t.Fatalf("segment reçu en entier (%d octets)", k)
 	}
 }
 
-// Un jeton lit au plus share.ReadBudget octets. Une lecture complète et un
-// nouvel essai de chaque segment passent ; relire au-delà donne 429 « budget ».
+// Un lecteur lit au plus segments.ReadBudget octets. Une lecture complète et un
+// nouvel essai de chaque segment passent ; relire au-delà donne 403 « budget ».
 func TestDownloadBudget(t *testing.T) {
-	e := newEnv(t, false, nil)
-	k := newKeys()
+	e := newBancSeg(t, defaultTransfers(), 2)
 	const bucket = 160 // 3 segments
-	c := e.create(t, "", k, bucket, 2)
-	segs := e.upload(t, c, bucket)
-	dl, n := e.unlock(t, c.ID, k)
-	seg := func(i int) string { return fmt.Sprintf("/api/shares/segments/%d", i) }
+	id, segs := e.envoyer(t, bucket)
+	dl, n := e.lecture(t, id, e.lecteurs[0]), len(segs)
+	seg := func(i int) string { return fmt.Sprintf("/api/boxes/files/segments/%d", i) }
 	var served int64
 	for pass := 0; pass < 2; pass++ {
 		for i := 0; i < n; i++ {
@@ -284,11 +333,11 @@ func TestDownloadBudget(t *testing.T) {
 	if w.Header().Get("Retry-After") != "" { // définitif : aucun délai (ROBUSTESSE-10)
 		t.Fatalf("Retry-After = %q", w.Header().Get("Retry-After"))
 	}
-	if served > share.ReadBudget(bucket) {
-		t.Fatalf("%d octets servis, budget %d", served, share.ReadBudget(bucket))
+	if served > segments.ReadBudget(bucket) {
+		t.Fatalf("%d octets servis, budget %d", served, segments.ReadBudget(bucket))
 	}
-	// Une nouvelle ouverture a son propre budget.
-	dl2, _ := e.unlock(t, c.ID, k)
+	// Un autre lecteur a son propre budget.
+	dl2 := e.lecture(t, id, e.lecteurs[1])
 	expect(t, e.do(req{method: "GET", path: seg(1), hdr: auth(dl2)}), 200, "")
 }
 
@@ -300,7 +349,7 @@ func slowPUT(t *testing.T, srv *httptest.Server, tok, clientIP, first string) ne
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cn.Close() })
-	fmt.Fprintf(cn, "PUT /api/shares/segments/1 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nX-Shh-Client-IP: %s\r\nContent-Length: %d\r\n\r\n%s",
+	fmt.Fprintf(cn, "PUT /api/boxes/files/segments/1 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nX-Shh-Client-IP: %s\r\nContent-Length: %d\r\n\r\n%s",
 		tok, clientIP, maxSegmentLen, first)
 	return cn
 }
@@ -308,7 +357,7 @@ func slowPUT(t *testing.T, srv *httptest.Server, tok, clientIP, first string) ne
 // putSeg envoie le segment n en entier (jeton d'envoi tok) et rend le code de réponse.
 func putSeg(t *testing.T, srv *httptest.Server, tok string, n int, body []byte, clientIP string) int {
 	t.Helper()
-	r, _ := http.NewRequest("PUT", fmt.Sprintf("%s/api/shares/segments/%d", srv.URL, n), strings.NewReader(string(body)))
+	r, _ := http.NewRequest("PUT", fmt.Sprintf("%s/api/boxes/files/segments/%d", srv.URL, n), strings.NewReader(string(body)))
 	r.Header.Set("Authorization", "Bearer "+tok)
 	r.Header.Set("X-Shh-Client-IP", clientIP)
 	resp, err := srv.Client().Do(r)
@@ -371,22 +420,20 @@ func TestDebitMinimalTenu(t *testing.T) {
 func TestSlowPUTsCutByMinRate(t *testing.T) {
 	x := defaultTransfers()
 	x.window = time.Second
-	e := newEnvFull(t, false, nil, nil, x)
+	e := newBancSeg(t, x, 2)
 	var toks []string
-	for i := 0; i < 8; i++ {
-		for j := 0; j < 2; j++ {
-			c := e.create(t, fmt.Sprintf("198.51.100.%d:1000", 10+i), newKeys(), 80, 1)
-			toks = append(toks, c.UploadToken)
-		}
+	for range 16 {
+		_, tok := e.envoi(t, 80)
+		toks = append(toks, tok)
 	}
-	honest := e.create(t, "203.0.113.9:1000", newKeys(), 80, 1)
+	_, honest := e.envoi(t, 80)
 	srv := prodServer(t, e.h)
 	for i := 0; i < 64; i++ {
 		slowPUT(t, srv, toks[i/4], fmt.Sprintf("198.51.100.%d", i/8), "x")
 	}
 	waitFor(t, "places prises par les PUT lents", func() bool { return e.srv.xfer.ul.Len() >= 48 })
 	waitFor(t, "PUT lents coupés", func() bool { return e.srv.xfer.ul.Len() == 0 })
-	if code := putSeg(t, srv, honest.UploadToken, 1, make([]byte, share.SegmentSize(80, 1)), "203.0.113.9"); code != 204 {
+	if code := putSeg(t, srv, honest, 1, make([]byte, segments.SegmentSize(80, 1)), "203.0.113.9"); code != 204 {
 		t.Fatal("envoi honnête refusé :", code)
 	}
 }
@@ -396,10 +443,10 @@ func TestSlowPUTsCutByMinRate(t *testing.T) {
 func TestTricklePUTCut(t *testing.T) {
 	x := defaultTransfers()
 	x.window, x.minRate = 500*time.Millisecond, 64<<10
-	e := newEnvFull(t, false, nil, nil, x)
-	c := e.create(t, "", newKeys(), 80, 1)
+	e := newBancSeg(t, x, 2)
+	_, tok := e.envoi(t, 80)
 	srv := prodServer(t, e.h)
-	cn := slowPUT(t, srv, c.UploadToken, "198.51.100.1", "x")
+	cn := slowPUT(t, srv, tok, "198.51.100.1", "x")
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -421,39 +468,39 @@ func TestTricklePUTCut(t *testing.T) {
 // 4 PUT simultanés au plus par envoi (jeton), quelle que soit l'adresse ; le
 // suivant reçoit 429 sans prendre de place du serveur.
 func TestPUTsPerUpload(t *testing.T) {
-	e := newEnv(t, false, nil)
-	c := e.create(t, "", newKeys(), 80, 1)
+	e := newBancSeg(t, defaultTransfers(), 2)
+	_, tok := e.envoi(t, 80)
 	srv := prodServer(t, e.h)
 	for i := 0; i < ulPerUpload; i++ {
-		slowPUT(t, srv, c.UploadToken, fmt.Sprintf("198.51.100.%d", i), "x")
+		slowPUT(t, srv, tok, fmt.Sprintf("198.51.100.%d", i), "x")
 	}
 	waitFor(t, "places prises", func() bool { return e.srv.xfer.ul.Len() == ulPerUpload })
-	if code := putSeg(t, srv, c.UploadToken, 0, make([]byte, share.SegmentSize(80, 0)), "198.51.100.200"); code != 429 {
+	if code := putSeg(t, srv, tok, 0, make([]byte, segments.SegmentSize(80, 0)), "198.51.100.200"); code != 429 {
 		t.Fatal("5ᵉ PUT du même envoi :", code)
 	}
 	if n := e.srv.xfer.ul.Len(); n != ulPerUpload {
 		t.Fatal("place du serveur prise par un PUT refusé :", n)
 	}
-	other := e.create(t, "198.51.100.77:1", newKeys(), 80, 1)
-	if code := putSeg(t, srv, other.UploadToken, 1, make([]byte, share.SegmentSize(80, 1)), "198.51.100.77"); code != 204 {
+	_, other := e.envoi(t, 80)
+	if code := putSeg(t, srv, other, 1, make([]byte, segments.SegmentSize(80, 1)), "198.51.100.77"); code != 204 {
 		t.Fatal("autre envoi refusé :", code)
 	}
 }
 
-// dlPerOpen GET simultanés au plus par ouverture (partage, n° d'ouverture).
-func TestGETsPerOpen(t *testing.T) {
-	e := newEnv(t, false, nil)
-	ids, toks := e.tokens(t, 80, 2)
+// dlPerOpen GET simultanés au plus par lecteur d'un fichier.
+func TestGETsParLecteur(t *testing.T) {
+	e := newBancSeg(t, defaultTransfers(), 2)
+	toks := e.jetons(t, 80, 2)
 	srv := prodServer(t, e.h)
 	for i := 0; i < dlPerOpen; i++ { // segment 1 (1 Mio) : les lectures tiennent dans le budget
-		slowGET(t, srv, ids[0], 1, toks[0], fmt.Sprintf("198.51.100.%d", i))
+		slowGET(t, srv, 1, toks[0], fmt.Sprintf("198.51.100.%d", i))
 	}
 	waitFor(t, "places prises", func() bool { return e.srv.xfer.dl.Len() == dlPerOpen })
-	if resp, _ := getSeg(t, srv, ids[0], 1, toks[0], "198.51.100.200"); resp.StatusCode != 429 {
-		t.Fatal("GET de trop de la même ouverture :", resp.Status)
+	if resp, _ := getSeg(t, srv, 1, toks[0], "198.51.100.200"); resp.StatusCode != 429 {
+		t.Fatal("GET de trop du même lecteur :", resp.Status)
 	}
-	if resp, b := getSeg(t, srv, ids[1], 1, toks[1], "198.51.100.200"); resp.StatusCode != 200 || len(b) != share.SegmentSize(80, 1) {
-		t.Fatal("autre ouverture refusée :", resp.Status)
+	if resp, b := getSeg(t, srv, 1, toks[1], "198.51.100.200"); resp.StatusCode != 200 || len(b) != segments.SegmentSize(80, 1) {
+		t.Fatal("autre lecteur refusé :", resp.Status)
 	}
 }
 
@@ -462,10 +509,10 @@ func TestGETsPerOpen(t *testing.T) {
 func TestTrickleGETCut(t *testing.T) {
 	x := defaultTransfers()
 	x.window, x.minRate = 500*time.Millisecond, 64<<10
-	e := newEnvFull(t, false, nil, nil, x)
-	ids, toks := e.tokens(t, 80, 1)
+	e := newBancSeg(t, x, 2)
+	toks := e.jetons(t, 80, 1)
 	srv := prodServer(t, e.h)
-	cn := slowGET(t, srv, ids[0], 0, toks[0], "198.51.100.1")
+	cn := slowGET(t, srv, 0, toks[0], "198.51.100.1")
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -495,4 +542,73 @@ func TestTransferMinRate(t *testing.T) {
 	if x.perWindow() != 1 {
 		t.Fatal("tranche minimale d'un octet", x.perWindow())
 	}
+}
+
+// 8 adresses IPv4 à 8 PUT lents chacune ne prennent pas les 64 places d'envoi du serveur : part
+// équitable (limits.NewFairSlots), une adresse ou un /48 au plus 1/8 des places, et le dernier quart
+// aux nouveaux venus.
+func TestHuitAdressesNePriventPlusLesAutres(t *testing.T) {
+	e := newBancSeg(t, defaultTransfers(), 2)
+	srv := prodServer(t, e.h)
+	// 6 adresses × 8 places (part partagée, 48), puis 1 place de réserve pour chacune des deux
+	// dernières : 50 places, jamais 64.
+	for a, places := range []int{8, 16, 24, 32, 40, 48, 49, 50} {
+		for range 2 {
+			_, tok := e.envoi(t, 80)
+			for range ulPerUpload {
+				slowPUT(t, srv, tok, fmt.Sprintf("198.51.100.%d", a+1), "x")
+			}
+		}
+		waitFor(t, fmt.Sprint(places, " places prises"), func() bool { return e.srv.xfer.ul.Len() >= places })
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := e.srv.xfer.ul.Len(); n != 50 {
+		t.Fatalf("places prises par 8 adresses : %d, attendu 50", n)
+	}
+	_, victime := e.envoi(t, 80)
+	if code := putSeg(t, srv, victime, 1, make([]byte, segments.SegmentSize(80, 1)), "192.0.2.50"); code != 204 {
+		t.Fatal("envoi honnête refusé :", code)
+	}
+}
+
+// Segments à jeton valide : hors de la limite générale par minute, avec leur propre limite.
+// Un jeton invalide compte dans la limite générale.
+func TestSegmentRateLimit(t *testing.T) {
+	e := newBancSeg(t, defaultTransfers(), 2)
+	e.srv.lim.SetSegmentsPerMin(150)
+	id, _ := e.envoyer(t, 1)
+	dl := e.lecture(t, id, e.lecteurs[0])
+	_, envoi := e.envoi(t, 1)
+	for range limits.RequestsPer48Min {
+		expect(t, e.do(req{method: "GET", path: "/api/nope"}), 404, notFound)
+	}
+	seg := cheminFic(0)
+	// Le budget de lecture s'épuise vite au palier 1 : une réponse « budget » prouve elle aussi que
+	// la limite de débit a laissé passer.
+	passe := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		if w.Code != 200 && strings.TrimSpace(w.Body.String()) != budgetBody {
+			t.Fatalf("segment refusé par la limite de débit : %d %q", w.Code, w.Body.String())
+		}
+	}
+	for range 100 {
+		passe(e.do(req{method: "GET", path: seg, hdr: auth(dl)}))
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/captcha"}), 429, "")
+	// Jeton du mauvais type, illisible ou absent : limite générale, épuisée.
+	for _, tok := range []string{envoi, "x", ""} {
+		expect(t, e.do(req{method: "GET", path: seg, hdr: auth(tok)}), 429, "")
+	}
+	expect(t, e.do(req{method: "PUT", path: seg, hdr: auth(dl), body: rnd(10)}), 429, "")
+
+	e.clk.Add(time.Minute)
+	for range 10*150 - 1 {
+		passe(e.do(req{method: "GET", path: seg, hdr: auth(dl)}))
+	}
+	expect(t, e.do(req{method: "PUT", path: seg, hdr: auth(envoi), body: rnd(segments.SegmentSize(1, 0))}), 204, "") // même compteur
+	w := e.do(req{method: "GET", path: seg, hdr: auth(dl)})
+	if expect(t, w, 429, ""); jsonOf(t, w)["error"] != "rate" || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("attendu la limite de débit : %q", w.Body.String())
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/captcha"}), 200, "") // limite générale intacte
 }

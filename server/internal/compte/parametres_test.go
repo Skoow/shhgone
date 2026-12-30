@@ -15,7 +15,7 @@ import (
 // État du compte et export (conception du compte §8.6, §12.4, §21.6.2 ; conception du compte par
 // passkey §3.6, §6.4 : plus de TOTP, d'attente de récupération ni d'adresse).
 
-// État (GET /api/account) : dates au jour, limites gratuites quel que soit l'âge (D42-94).
+// État (GET /api/account) : date au jour.
 func TestEtatCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")
@@ -23,7 +23,7 @@ func TestEtatCompte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Etat{H: h, CreeLe: "2026-11-14", Limites: Limites{Salons: 1, Places: 20, Heures: 24}}
+	want := Etat{H: h, CreeLe: "2026-11-14"}
 	if et != want {
 		t.Fatalf("%+v", et)
 	}
@@ -63,7 +63,6 @@ func TestExport(t *testing.T) {
 	b.connecterAncienne(h)
 	b.db.Exec(`UPDATE passkeys SET sign_count=7`)
 	b.db.Exec(`UPDATE comptes SET pseudo_jour=cree_jour, refus_fin=cree_jour+?`, 5*jourS)
-	b.db.Exec(`INSERT INTO comptes_pass(q, h) VALUES(?,?)`, bytes.Repeat([]byte{9}, 32), h[:])
 	x, err := b.s.Export(b.session(t, j))
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +70,7 @@ func TestExport(t *testing.T) {
 	if x.CreeLe != "2026-11-14" || x.VuMois != "2026-11" ||
 		len(x.Sessions) != 2 || x.Sessions[0].Ajoutee != "2026-11" || len(x.Passkeys) != 1 ||
 		x.Passkeys[0].Ajoutee != "2026-11" || !x.Passkeys[0].BE || !x.Passkeys[0].PRF ||
-		x.Passkeys[0].Compteur != 7 || x.Sessions[0].Passkey == x.Sessions[1].Passkey || x.Pass != 1 ||
+		x.Passkeys[0].Compteur != 7 || x.Sessions[0].Passkey == x.Sessions[1].Passkey ||
 		!slices.Equal(x.PseudoChanges, []string{"2026-11-14"}) || x.PauseAppareil != "2026-11-19" {
 		t.Fatalf("%+v", x)
 	}

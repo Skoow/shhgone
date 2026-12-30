@@ -29,9 +29,7 @@ func init() {
 //   - tout nom qui commence par « . » (.env, .git/…) → 404 ;
 //   - un dossier n'est jamais listé : son index.html, sinon 404 ;
 //   - un fichier n'est servi qu'à son chemin exact (exactPath) : « /x.html/ », « /x.html//… »
-//     → 404. Les en-têtes de sécurité propres à un fichier (CSP sandbox du cadre PDF,
-//     api.pathHeaders) suivent le chemin de la requête : aucun autre chemin ne doit donc
-//     rendre les mêmes octets ;
+//     → 404 ;
 //   - repli de l'application monopage : un chemin inconnu dont le dernier segment n'a pas
 //     d'extension sert index.html ; un fichier absent (x.js) → 404. Les liens sont à la
 //     racine (« /#clé », spec §32) : plus de repli particulier sous /s/ ni /m/ ; un chemin
@@ -39,13 +37,15 @@ func init() {
 //   - statut réel : seules les routes de l'application (appRoutes, mêmes que
 //     web/src/app/router.svelte.ts) répondent 200 ; tout autre chemin sans extension reçoit
 //     index.html avec le statut 404 (l'application y affiche « Cette page n'existe pas. »),
-//     jamais un « soft 404 » en 200.
+//     jamais un « soft 404 » en 200 ;
+//   - les adresses de l'ancien service (arretees) reçoivent l'application avec le statut 410 : elle
+//     y affiche « Ce service est arrêté ».
 //
 // Les en-têtes de sécurité sont posés par api.New autour de ce gestionnaire.
 //
 // comptes (SHH_COMPTES=1) : les pages du compte (compteRoutes) répondent 200 aussi ; sans le
 // compte, 404 comme toute page inconnue.
-func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
+func staticHandler(dir string, comptes bool) (http.Handler, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("SHH_STATIC_DIR %s : %w", dir, err)
@@ -69,9 +69,8 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 		}
 		// Barre oblique finale après une page connue (« /security/ », « /en/ ») : redirection
 		// permanente vers l'adresse sans elle (référencement : une seule adresse par page).
-		// Cible fixe, tirée de nos listes : jamais « //hôte ». Pas pour « /s/ », réservé aux liens
-		// universels (spec §16).
-		if to, ok := sansBarreFinale(r.URL.Path, comptes, salons); ok {
+		// Cible fixe, tirée de nos listes : jamais « //hôte ».
+		if to, ok := sansBarreFinale(r.URL.Path, comptes); ok {
 			if r.URL.RawQuery != "" {
 				to += "?" + r.URL.RawQuery
 			}
@@ -83,36 +82,41 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 			http.NotFound(w, r)
 			return
 		}
-		f, fi, err := openRegular(fsys, name)
-		if err == nil && !exactPath(r.URL.Path, name, isDir(fsys, name)) {
-			f.Close()
-			http.NotFound(w, r)
-			return
+		// Page de l'application demandée en anglais (« /en/account » ; décision du propriétaire du
+		// 6 décembre, campagne d'essais, n° 16) : la même que sans « /en » ; le script garde le mot
+		// « en » sur l'appareil et retire « /en » de l'adresse.
+		rp := r.URL.Path
+		if rest, ok := strings.CutPrefix(rp, "/en/"); ok && rest != "" {
+			if _, bilingue := enVersion["/"+rest]; !bilingue {
+				rp = "/" + rest
+			}
 		}
-		status := http.StatusOK
+		status, arrete := http.StatusOK, arretees[rp]
+		f, fi, err := openRegular(fsys, name)
+		if err == nil && (arrete || !exactPath(r.URL.Path, name, isDir(fsys, name))) {
+			f.Close()
+			if !arrete {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		if arrete {
+			status, err = http.StatusGone, fs.ErrNotExist
+		}
 		// Pages séparées : une page d'information a son propre fichier (« /security » →
 		// security.html). Liste fermée : aucun autre fichier .html n'est servi
-		// sans son extension (le cadre PDF garde ses en-têtes propres à son seul chemin).
+		// sans son extension.
 		if file, ok := pageFiles[r.URL.Path]; ok && errors.Is(err, fs.ErrNotExist) {
 			if f2, fi2, err2 := openRegular(fsys, file); err2 == nil {
 				name, f, fi, err = file, f2, fi2, nil
 			}
 		}
-		if errors.Is(err, fs.ErrNotExist) && !strings.Contains(path.Base(name), ".") && !isDir(fsys, name) {
-			// « /en/send », « /en/shares », « /en/account/… » (décision du propriétaire du
-			// 6 décembre, campagne d'essais, n° 16 ; ENVOI-8, TRANS-10) : la même page que sans
-			// « /en » ; le script garde le mot « en » sur l'appareil et retire « /en » de l'adresse.
-			rp := r.URL.Path
-			if rest, ok := strings.CutPrefix(rp, "/en/"); ok && rest != "" {
-				if _, bilingue := enVersion["/"+rest]; !bilingue {
-					rp = "/" + rest
-				}
-			}
-			if !appRoutes[rp] && !(comptes && compteRoutes[rp]) && !(salons && salonRoutes[rp]) {
+		if errors.Is(err, fs.ErrNotExist) && (arrete || !strings.Contains(path.Base(name), ".") && !isDir(fsys, name)) {
+			if !arrete && !appRoutes[rp] && !(comptes && compteRoutes[rp]) {
 				status = http.StatusNotFound
 			}
 			// app.html : la page de l'application sans l'accueil écrit au build
-			// (référencement), pour que « /send », « /shares » ou un 404 ne l'affichent pas
+			// (référencement), pour que « /account » ou un 404 ne l'affichent pas
 			// avant le script ; index.html si le build n'en a pas (anciens dossiers, tests).
 			name = "app.html"
 			f, fi, err = openRegular(fsys, name)
@@ -133,12 +137,11 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 		}
 		h := w.Header()
 		// Référencement : seules les pages publiques (indexedPaths) sont indexables ; toute autre
-		// page HTML (application, partage, 404, « /index.html », « /security.html »,
-		// « /pricing/return »…) porte aussi « noindex » dans l'en-tête, en plus de sa balise.
+		// page HTML (application, 404, « /index.html »…) porte aussi « noindex » dans l'en-tête, en plus de sa balise.
 		if path.Ext(name) == ".html" && !indexedPaths[r.URL.Path] {
 			h.Set("X-Robots-Tag", "noindex")
 		}
-		if status == http.StatusNotFound {
+		if status != http.StatusOK {
 			// ServeContent répondrait 200 : en-têtes posés à la main, corps entier (pas de plage).
 			// Variante précompressée comme pour un 200 (34 Ko → 5 Ko en brotli).
 			var body io.Reader = rs
@@ -155,7 +158,7 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 			}
 			h.Set("Content-Type", "text/html; charset=utf-8")
 			h.Set("Content-Length", strconv.FormatInt(size, 10))
-			w.WriteHeader(http.StatusNotFound)
+			w.WriteHeader(status)
 			if r.Method != http.MethodHead {
 				io.Copy(w, body)
 			}
@@ -191,16 +194,15 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 // immutableAsset : fichiers de /assets/ dont le nom porte une empreinte du contenu (vite :
 // nom-EMPREINTE.ext, 8 caractères base64url ou plus). Leur contenu ne change jamais sous ce
 // nom : cache d'un an. Tout le reste garde le no-store posé par api.New (HTML, routes,
-// cadre PDF, polices de /fonts/ et images sans empreinte, robots.txt, sitemap.xml, manifeste).
+// polices de /fonts/ et images sans empreinte, robots.txt, sitemap.xml, manifeste).
 var immutableAsset = regexp.MustCompile(`^/assets/.+-[A-Za-z0-9_-]{8,}\.(js|css|woff2|png|webp|svg|wasm)$`)
 
 const immutableCache = "public, max-age=31536000, immutable"
 
 // dayAsset : icônes, image d'aperçu de lien (og-image.png), manifeste, polices et images fixes
-// sans empreinte : un jour de cache au
-// lieu de no-store. Rien de secret ni de propre à quelqu'un ; un changement met au plus un jour
-// à être vu. HTML, cadre PDF (intégrité vérifiée), robots.txt et sitemap.xml restent en
-// no-store.
+// sans empreinte : un jour de cache au lieu de no-store. Rien de secret ni de propre à
+// quelqu'un ; un changement met au plus un jour à être vu. HTML, robots.txt et sitemap.xml
+// restent en no-store.
 var dayAsset = regexp.MustCompile(`^/(?:fonts/[a-z0-9-]+\.woff2|assets/[a-z0-9-]+\.(?:png|svg|webp)|favicon\.(?:svg|ico)|favicon-32\.png|apple-touch-icon\.png|icon-(?:192|512)\.png|og-image\.png|logo\.svg|manifest\.webmanifest)$`)
 
 const dayCache = "public, max-age=86400"
@@ -271,39 +273,33 @@ var appRoutes = map[string]bool{
 	"/verify":   true,
 	"/contact":  true,
 	"/status":   true,
-	"/pricing":  true,
-	"/send":     true,
-	"/shares":   true, // « Mes partages » (spec §33, D42-30) : liste de l'appareil, aucun secret
-	// « /downloads » retirée le 28 novembre (D42-33) : 404 comme une adresse inconnue.
-	// Accès offert (conception du paiement, « Accès offerts ») : écran de l'application ; le pass
-	// suit « # », jamais envoyé au serveur.
-	"/pricing/gift": true,
+}
+
+// arretees : adresses de l'ancien service (partages, salons, offres, inscription), arrêté le
+// 30 décembre 2026 (ADRESSES_ARRETEES de web/src/app/router.svelte.ts ; un test compare les deux
+// listes). Statut 410 : elles ne reviendront pas.
+var arretees = map[string]bool{
+	"/s": true, "/s.html": true, "/send": true, "/shares": true,
+	"/room": true, "/room/new": true, "/rooms": true,
+	"/pricing": true, "/pricing.html": true, "/pricing/return": true, "/pricing/gift": true, "/pricing/buy": true,
+	"/account/sign-up": true, "/signup": true, "/sign-up": true, "/register": true,
 }
 
 // pageFiles : pages servies par leur propre fichier HTML : pages d'information (web/vite.config.ts,
-// PAGE_PATHS ; web/scripts/check-dist.mjs, INFO_PAGES) et page d'ouverture « /s » (s.html).
+// PAGE_PATHS ; web/scripts/check-dist.mjs, INFO_PAGES).
 var pageFiles = map[string]string{
 	"/security": "security.html",
 	"/privacy":  "privacy.html",
-	"/pricing":  "pricing.html",
-	// Retour de la page hébergée du prestataire de paiement (conception du paiement §2 point 5) :
-	// même page que les Offres, qui lit l'état chez le serveur ; aucune donnée dans l'adresse.
-	"/pricing/return": "pricing.html",
-	"/terms":          "terms.html",
-	"/legal":          "legal.html",
-	"/report":         "report.html",
-	"/verify":         "verify.html",
-	"/contact":        "contact.html",
-	"/status":         "status.html",
-	// Liens de partage et de gestion sous « /s » : page d'ouverture seule. « /en/s » (OUV-13,
-	// décision du 6 décembre n° 16) : la même page, en anglais (le script retire « /en »).
-	"/s":    "s.html",
-	"/en/s": "s.html",
+	"/terms":    "terms.html",
+	"/legal":    "legal.html",
+	"/report":   "report.html",
+	"/verify":   "verify.html",
+	"/contact":  "contact.html",
+	"/status":   "status.html",
 	// Versions anglaises des pages bilingues (web/vite.config.ts, infoPages).
 	"/en":          "en.html",
 	"/en/security": "en-security.html",
 	"/en/privacy":  "en-privacy.html",
-	"/en/pricing":  "en-pricing.html",
 	"/en/terms":    "en-terms.html",
 	"/en/legal":    "en-legal.html",
 	"/en/report":   "en-report.html",
@@ -319,7 +315,6 @@ var enVersion = map[string]string{
 	"/":         "/en",
 	"/security": "/en/security",
 	"/privacy":  "/en/privacy",
-	"/pricing":  "/en/pricing",
 	"/terms":    "/en/terms",
 	"/legal":    "/en/legal",
 	"/report":   "/en/report",
@@ -328,23 +323,12 @@ var enVersion = map[string]string{
 	"/status":   "/en/status",
 }
 
-// salonRoutes : pages du salon (table SALON_PATHS de web/src/app/router.svelte.ts),
-// servies en 200 seulement avec SHH_SALONS=1 et SHH_COMPTES=1 (le site n'a les écrans du salon
-// qu'avec le compte : créer un salon l'exige). Aucun secret dans le chemin (lien « #c… »).
-var salonRoutes = map[string]bool{
-	"/room":     true,
-	"/room/new": true,
-	"/rooms":    true, // « Mes salons » (28 novembre) : liste de l'appareil et du compte, aucun secret
-}
-
 // compteRoutes : pages du compte (table COMPTE_PATHS de web/src/app/router.svelte.ts),
 // servies en 200 seulement avec SHH_COMPTES=1.
 var compteRoutes = map[string]bool{
 	"/account":          true,
-	"/account/sign-up":  true,
 	"/account/sign-in":  true,
 	"/account/recovery": true,
-	"/pricing/buy":      true, // achat d'une offre payante, compte exigé (D42-65)
 	"/account/profile":  true, // ancienne page Profil : le client la remplace par « /account »
 }
 
@@ -353,7 +337,7 @@ var compteRoutes = map[string]bool{
 // « X-Robots-Tag: noindex ».
 var indexedPaths = func() map[string]bool {
 	m := map[string]bool{}
-	for _, p := range []string{"/", "/security", "/privacy", "/pricing", "/terms", "/legal", "/contact"} {
+	for _, p := range []string{"/", "/security", "/privacy", "/terms", "/legal", "/contact"} {
 		m[p], m[enVersion[p]] = true, true
 	}
 	return m
@@ -361,23 +345,20 @@ var indexedPaths = func() map[string]bool {
 
 // raccourcisCompte : adresses tapées ou dites à l'oral (« /login »…) → pages du compte.
 var raccourcisCompte = map[string]string{
-	"/login":    "/account/sign-in",
-	"/signin":   "/account/sign-in",
-	"/sign-in":  "/account/sign-in",
-	"/signup":   "/account/sign-up",
-	"/sign-up":  "/account/sign-up",
-	"/register": "/account/sign-up",
+	"/login":   "/account/sign-in",
+	"/signin":  "/account/sign-in",
+	"/sign-in": "/account/sign-in",
 }
 
 // sansBarreFinale : « /page/ » → « /page » si « /page » est une page du site (application,
-// fichier propre, compte ou salon s'ils sont activés), sauf « /s ».
-func sansBarreFinale(p string, comptes, salons bool) (string, bool) {
+// fichier propre, compte s'il est activé, ancienne adresse).
+func sansBarreFinale(p string, comptes bool) (string, bool) {
 	t, ok := strings.CutSuffix(p, "/")
-	if !ok || t == "" || t == "/s" {
+	if !ok || t == "" {
 		return "", false
 	}
 	_, page := pageFiles[t]
-	return t, appRoutes[t] || page || comptes && compteRoutes[t] || salons && salonRoutes[t]
+	return t, appRoutes[t] || page || arretees[t] || comptes && compteRoutes[t]
 }
 
 // staticName : chemin de l'URL → nom dans le dossier ; refuse les segments cachés.

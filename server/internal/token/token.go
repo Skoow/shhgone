@@ -1,6 +1,6 @@
 // Package token émet et vérifie les jetons signés (spec §7.7).
 //
-// Jeton = b64u(type ‖ len(id) ‖ id ‖ n° d'ouverture ‖ expiration) "." b64u(HMAC-SHA-256).
+// Jeton = b64u(type ‖ len(id) ‖ id ‖ expiration) "." b64u(HMAC-SHA-256).
 // Les jetons ne sont jamais stockés ; la clé vit en mémoire et change à chaque démarrage.
 package token
 
@@ -10,18 +10,13 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"math"
 	"strings"
 	"time"
 )
 
 // Types de jetons.
 const (
-	Upload       byte = 'u'
-	Download     byte = 'd'
 	CaptchaShown byte = 'c'
-	// SalonPiece : jeton d'envoi d'une pièce jointe du salon.
-	SalonPiece byte = 'p'
 	// FichierEnvoi, FichierLecture : segments d'un fichier de la messagerie.
 	FichierEnvoi   byte = 'e'
 	FichierLecture byte = 'l'
@@ -57,57 +52,36 @@ func (s *Signer) encode(raw []byte) string {
 	return b64.EncodeToString(raw) + "." + b64.EncodeToString(s.mac(raw))
 }
 
-// Issue signe un jeton. len(id) ≤ 255 et 0 ≤ openN ≤ 2³²−1 (sinon erreur de programmation : panique).
-func (s *Signer) Issue(kind byte, id string, openN int, exp time.Time) string {
-	if len(id) > 255 || openN < 0 || uint64(openN) > math.MaxUint32 {
-		panic("token: id ou n° d'ouverture hors limites")
+// Issue signe un jeton. len(id) ≤ 255 (sinon erreur de programmation : panique).
+func (s *Signer) Issue(kind byte, id string, exp time.Time) string {
+	if len(id) > 255 {
+		panic("token: id trop long")
 	}
-	b := make([]byte, 0, 2+len(id)+12)
+	b := make([]byte, 0, 2+len(id)+8)
 	b = append(b, kind, byte(len(id)))
 	b = append(b, id...)
-	b = binary.BigEndian.AppendUint32(b, uint32(openN))
 	b = binary.BigEndian.AppendUint64(b, uint64(exp.Unix()))
 	return s.encode(b)
 }
 
-// CheckExp est Check, et rend aussi l'expiration signée (zéro en cas d'erreur).
-func (s *Signer) CheckExp(tok string, kind byte, id string) (int, time.Time, error) {
-	n, exp, err := s.check(tok, kind, id)
-	if err != nil {
-		return 0, time.Time{}, err
-	}
-	return n, time.Unix(exp, 0), nil
-}
-
-func (s *Signer) check(tok string, kind byte, id string) (int, int64, error) {
-	got, n, exp, err := s.parse(tok, kind)
+// CheckExp vérifie un jeton de type kind pour id et rend son expiration signée.
+func (s *Signer) CheckExp(tok string, kind byte, id string) (time.Time, error) {
+	got, exp, err := s.parse(tok, kind)
 	if err != nil || got != id {
-		return 0, 0, ErrInvalid
+		return time.Time{}, ErrInvalid
 	}
-	return n, exp, nil
+	return time.Unix(exp, 0), nil
 }
 
-// Subject vérifie la signature, le type et l'expiration, et rend l'id signé et le n°
-// d'ouverture : le jeton désigne lui-même le partage (spec §32 : aucun id dans le chemin).
-func (s *Signer) Subject(tok string, kind byte) (string, int, error) {
-	id, n, _, err := s.parse(tok, kind)
-	if err != nil {
-		return "", 0, err
-	}
-	return id, n, nil
+// Subject vérifie la signature, le type et l'expiration, et rend l'id signé : le jeton désigne
+// lui-même le fichier (spec §32 : aucun id dans le chemin).
+func (s *Signer) Subject(tok string, kind byte) (string, error) {
+	id, _, err := s.parse(tok, kind)
+	return id, err
 }
 
-// SubjectExp est Subject, et rend aussi l'expiration signée.
-func (s *Signer) SubjectExp(tok string, kind byte) (string, int, time.Time, error) {
-	id, n, exp, err := s.parse(tok, kind)
-	if err != nil {
-		return "", 0, time.Time{}, err
-	}
-	return id, n, time.Unix(exp, 0), nil
-}
-
-func (s *Signer) parse(tok string, kind byte) (string, int, int64, error) {
-	fail := func() (string, int, int64, error) { return "", 0, 0, ErrInvalid }
+func (s *Signer) parse(tok string, kind byte) (string, int64, error) {
+	fail := func() (string, int64, error) { return "", 0, ErrInvalid }
 	if len(tok) > maxTokenLen {
 		return fail()
 	}
@@ -134,13 +108,12 @@ func (s *Signer) parse(tok string, kind byte) (string, int, int64, error) {
 		return fail()
 	}
 	l := int(raw[1])
-	if len(raw) != 2+l+12 {
+	if len(raw) != 2+l+8 {
 		return fail()
 	}
-	openN := binary.BigEndian.Uint32(raw[2+l:])
-	exp := int64(binary.BigEndian.Uint64(raw[2+l+4:]))
+	exp := int64(binary.BigEndian.Uint64(raw[2+l:]))
 	if exp <= s.now().Unix() {
 		return fail()
 	}
-	return string(raw[2 : 2+l]), int(openN), exp, nil
+	return string(raw[2 : 2+l]), exp, nil
 }

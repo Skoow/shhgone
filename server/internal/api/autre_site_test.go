@@ -31,35 +31,30 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 		expect(t, recup(types[i%len(types)]), 400, badRequest)
 	}
 	expect(t, recup("application/json"), 200, "")
-	// Routes des partages (readJSONMax) : de même.
-	w := e.do(req{method: "POST", path: "/api/shares/unlock", body: mustJSON(map[string]any{"proof": enc.EncodeToString(rnd(32))}),
-		hdr: map[string]string{"Content-Type": "text/plain", "X-Shh-Access": enc.EncodeToString(rnd(32))}})
-	expect(t, w, 400, badRequest)
 }
 
 // « application/json; charset=utf-8 » (casse ignorée) : accepté, comme « application/json » ; le
 // paquet http de Dart l'envoie de lui-même (campagne d'essais du 6 décembre, ROBUSTESSE-7). Il
 // exige lui aussi un préflight CORS : la protection contre les autres sites n'en dépend pas.
 func TestCorpsJSONCharsetUTF8(t *testing.T) {
-	e := newEnv(t, false, nil)
+	e := newEnvCompte(t)
 	for i, ct := range []string{"application/json", "application/json; charset=utf-8", "application/json; charset=UTF-8",
 		"APPLICATION/JSON; CHARSET=UTF-8"} {
-		w := e.do(req{method: "POST", path: "/api/shares/unlock", remote: fmt.Sprintf("203.0.113.65:%d", i+1),
-			body: mustJSON(map[string]any{"proof": enc.EncodeToString(rnd(32))}),
-			hdr:  map[string]string{"Content-Type": ct, "X-Shh-Access": enc.EncodeToString(rnd(32))}})
-		if w.Code == 400 {
+		w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: fmt.Sprintf("203.0.113.65:%d", i+1),
+			body: []byte(`{}`), hdr: map[string]string{"Content-Type": ct}})
+		if w.Code != 200 {
 			t.Fatalf("Content-Type %q refusé : %d %s", ct, w.Code, w.Body.String())
 		}
 	}
 }
 
 // Sec-Fetch-Site: cross-site : 403 avant le limiteur (rien compté) ; same-origin, same-site,
-// none ou absent (apps, curl) : servis. Les webhooks de paiement n'y sont pas soumis.
+// none ou absent (apps, curl) : servis.
 func TestAutreSiteRefuse(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const ip = "203.0.113.70:1"
 	for range limits.RequestsPerMin + 5 {
-		w := e.do(req{method: "POST", path: "/api/shares/unlock", remote: ip, body: []byte(`{}`),
+		w := e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: []byte(`{}`),
 			hdr: map[string]string{"Sec-Fetch-Site": "cross-site"}})
 		expect(t, w, 403, `{"error":"cross_site"}`)
 	}
@@ -71,29 +66,5 @@ func TestAutreSiteRefuse(t *testing.T) {
 		if w := e.do(req{method: "GET", path: "/api/inconnue", remote: ip, hdr: h}); w.Code == 403 || w.Code == 429 {
 			t.Fatalf("Sec-Fetch-Site %q : %d", v, w.Code)
 		}
-	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/essai", remote: ip, body: []byte(`{}`),
-		hdr: map[string]string{"Sec-Fetch-Site": "cross-site"}}); w.Code == 403 {
-		t.Fatal("webhook refusé comme requête d'un autre site")
-	}
-}
-
-// Webhooks : leur propre plafond (AllowWebhook), au moins aussi large que les requêtes
-// ordinaires ; ils ne prennent rien aux requêtes de la même adresse ; refus en « limit » (pas
-// « rate » : aucun écran derrière).
-func TestWebhooksPlafondPropre(t *testing.T) {
-	e := newEnv(t, false, nil)
-	const ip = "198.51.100.9:443"
-	for i := range limits.WebhooksPer48Min {
-		if w := e.do(req{method: "POST", path: "/api/payment/webhook/essai", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
-			t.Fatalf("webhook %d : 429", i+1)
-		}
-	}
-	if w := e.do(req{method: "GET", path: "/api/inconnue", remote: ip}); w.Code == 429 {
-		t.Fatal("les webhooks ont pris sur les requêtes ordinaires")
-	}
-	w := e.do(req{method: "POST", path: "/api/payment/webhook/essai", remote: ip, body: []byte(`{}`)})
-	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
-		t.Fatal("plafond des webhooks sans effet :", w.Code, w.Body.String())
 	}
 }

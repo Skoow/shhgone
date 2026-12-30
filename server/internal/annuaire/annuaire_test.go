@@ -326,7 +326,7 @@ func TestSuppressionCompteVideAnnuaire(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := b.c.Supprimer(compte.Courante{H: h, Recente: true}); err != nil {
+	if err := b.c.Supprimer(compte.Courante{H: h, Recente: true}); err != nil {
 		t.Fatal(err)
 	}
 	if n := b.compter(t, `SELECT count(*) FROM annuaire WHERE h=?`, h[:]) + b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); n != 0 {

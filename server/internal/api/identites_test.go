@@ -118,12 +118,12 @@ func TestIdentitesSansSession(t *testing.T) {
 	}
 }
 
-// Création : limitée par connexion comme la vérification d'un pseudo d'invité (« pris » dit qu'un
+// Création : limitée par connexion comme la vérification d'un pseudo (« pris » dit qu'un
 // pseudo existe).
 func TestCreerIdentiteLimite(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	r := req{method: "POST", path: "/api/identities", remote: "203.0.113.9:1", body: []byte(`{}`)}
-	for i := range limits.PseudoInvitePer48 {
+	for i := range limits.PseudoAdressePer48 {
 		if i%200 == 199 {
 			e.clk.Add(time.Second)
 		}

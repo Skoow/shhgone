@@ -282,7 +282,7 @@ func TestPlafondJour(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Comptes: s})
+	e.servir(Reglages{Comptes: s})
 	etape, opts := e.debutInscription(t, "203.0.113.100:1")
 	e.inscrire(t, "203.0.113.101:1", "aaa")
 	e.inscrire(t, "203.0.113.102:1", "bbb")

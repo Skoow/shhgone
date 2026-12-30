@@ -28,7 +28,7 @@ func TestHistoriqueRoute(t *testing.T) {
 			if echec != nil {
 				return nil, echec
 			}
-			return []historique.Jour{{Jour: 1_796_169_600, Compteurs: historique.Compteurs{PartagesCrees: 3, VentesProAn: 1}, CAEstime: 20000},
+			return []historique.Jour{{Jour: 1_796_169_600, Compteurs: historique.Compteurs{Inscriptions: 3}},
 				{Jour: 1_796_256_000}}, nil
 		}})
 	b2 := &banc{h: h}
@@ -45,8 +45,8 @@ func TestHistoriqueRoute(t *testing.T) {
 	}
 	var r Historique
 	json.Unmarshal(w.Body.Bytes(), &r)
-	if len(r.Jours) != 2 || r.Jours[0].PartagesCrees != 3 || r.Jours[0].CAEstime != 20000 || r.Jours[1].Jour != 1_796_256_000 ||
-		!strings.Contains(w.Body.String(), `"partages_crees":3`) {
+	if len(r.Jours) != 2 || r.Jours[0].Inscriptions != 3 || r.Jours[1].Jour != 1_796_256_000 ||
+		!strings.Contains(w.Body.String(), `"inscriptions":3`) {
 		t.Fatalf("réponse : %s", w.Body.String())
 	}
 	for _, q := range []req{{method: "GET", path: "/api/history"}, {method: "GET", path: "/api/history?jours=400", hdr: [][2]string{bon()}},
@@ -97,7 +97,6 @@ func TestDisqueBas(t *testing.T) {
 		{ok, nil, false, "sain"},
 		{Stockage{DisqueLibre: 9, DisqueTotal: 100, Plafond: 100, Restant: 50}, nil, true, "disque à 9 %"},
 		{Stockage{DisqueLibre: 50, DisqueTotal: 100, Plafond: 100, Restant: 9}, nil, true, "plafond à 9 %"},
-		{Stockage{DisqueLibre: 50, DisqueTotal: 100, Plafond: 100, Restant: 21, Reserve: 12}, nil, true, "9 % avant le premier refus"},
 		{ok, &historique.Resume{JoursDisque: 13, JoursPlafond: -2}, true, "13 jours de disque"},
 		{ok, &historique.Resume{JoursDisque: -1, JoursPlafond: 5}, true, "5 jours de plafond"},
 		{ok, &historique.Resume{JoursDisque: 14, JoursPlafond: -1}, false, "14 jours"},
@@ -133,4 +132,21 @@ func TestVersions(t *testing.T) {
 	if propre("a\"b<c>\n d/e@v1", 64) != "abcd/ev1" || len(propre(strings.Repeat("x", 500), 128)) != 128 {
 		t.Fatal("propre")
 	}
+}
+
+// chainesDe : toutes les chaînes (valeurs) d'un JSON décodé.
+func chainesDe(x any) (out []string) {
+	switch y := x.(type) {
+	case map[string]any:
+		for _, e := range y {
+			out = append(out, chainesDe(e)...)
+		}
+	case []any:
+		for _, e := range y {
+			out = append(out, chainesDe(e)...)
+		}
+	case string:
+		out = append(out, y)
+	}
+	return out
 }

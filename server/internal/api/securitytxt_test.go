@@ -42,7 +42,7 @@ func TestSecurityTxt(t *testing.T) {
 	}
 }
 
-// Sans origine publique (SHH_SALONS=0) : pas servi, 404 comme une page inconnue.
+// Sans origine publique (SHH_COMPTES=0) : pas servi, 404 comme une page inconnue.
 func TestSecurityTxtSansOrigine(t *testing.T) {
 	if w := lireSecurityTxt(t, ""); w.Code != 404 {
 		t.Fatal(w.Code)

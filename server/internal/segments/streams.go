@@ -6,14 +6,11 @@ import (
 	"sync"
 )
 
-// ErrRevoked : cause de l'annulation d'un flux révoqué (signalement, administrateur,
-// exclusion d'un salon, lien révoqué ; spec §41.8).
+// ErrRevoked : cause de l'annulation d'un flux révoqué (fichier effacé).
 var ErrRevoked = errors.New("flux révoqué")
 
-// Streams : flux de segments en cours, par clé de révocation (spec §41.8, §9.5) : (id
-// interne, n° d'ouverture) pour un partage (share.ShareKey) ; empreinte du jeton de membre pour un
-// salon ; (id, étiquette du lien) pour un lien révoqué. Mémoire seulement ; une entrée vit
-// le temps du flux. Valeur zéro prête à l'emploi.
+// Streams : flux de segments en cours, par clé de révocation (nom du fichier). Mémoire seulement ;
+// une entrée vit le temps du flux. Valeur zéro prête à l'emploi.
 type Streams struct {
 	mu   sync.Mutex
 	seq  uint64

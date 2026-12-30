@@ -6,42 +6,55 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Le vidage du WAL au démarrage passait AVANT la purge de
-// démarrage ; avec SHH_SALONS=0 (configuration livrée), les partages purgés (envois en cours,
-// « draining ») restaient lisibles dans shares.db jusqu'au premier passage du janitor (≈ 55 s
-// mesurées). Le vidage se fait maintenant après la purge des partages, la réconciliation et la
-// purge des salons, avant l'écoute : dès que le serveur écoute, ni shares.db ni shares.db-wal
-// ne gardent l'identifiant ou les vérificateurs d'un partage purgé.
-func TestVidageApresLaPurgeDeDemarrage(t *testing.T) {
-	cfg, svc := adminSetup(t)
-	id := mk(t, svc) // envoi en cours : effacé au démarrage (PurgeAtStart)
-	var acc, man []byte
-	if err := svc.DB.QueryRow(`SELECT access_v, manage_v FROM shares WHERE id=?`, id).Scan(&acc, &man); err != nil {
-		t.Fatal(err)
-	}
-	// Replié dans shares.db, comme tout partage plus vieux qu'un passage du janitor, puis
-	// arrêt (la base reste telle quelle sur le disque).
-	if err := store.Checkpoint(svc.DB); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.DB.Close(); err != nil {
-		t.Fatal(err)
-	}
-	base := filepath.Join(cfg.DataDir, "shares.db")
-	if data, _ := os.ReadFile(base); !bytes.Contains(data, acc) || !bytes.Contains(data, []byte(id)) {
-		t.Fatal("témoin : partage absent de shares.db avant le démarrage")
-	}
+// Vidage des WAL avant l'écoute : une ligne effacée par un serveur arrêté brutalement (son -wal
+// resté sur le disque) n'est plus lisible dès que le serveur écoute.
+func TestVidageAvantLEcoute(t *testing.T) {
+	cfg := adminSetup(t)
 	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
-	startServe(t, cfg) // rend la main à « SHH_LISTENING » : purge et vidage sont faits
-	for _, f := range []string{base, base + "-wal"} {
-		data, _ := os.ReadFile(f)
-		for nom, v := range map[string][]byte{"id": []byte(id), "V_accès": acc, "V_gestion": man} {
-			if bytes.Contains(data, v) {
-				t.Errorf("%s contient encore %s du partage purgé au démarrage", filepath.Base(f), nom)
+	cles, err := compte.LireCles(cfg.ComptesCleFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(cfg.DataDir, "comptes.db")
+	db, err := compte.OuvrirBase(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := inscrireTest(t, db, cles, "zorglubien")
+	if err := store.Checkpoint(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM comptes WHERE h=?`, h[:]); err != nil {
+		t.Fatal(err)
+	}
+	// Arrêt brutal : copie des fichiers tels quels, base encore ouverte (la fermer viderait le WAL).
+	copie := adminSetup(t)
+	copie.Listen, copie.StorageMaxBytes, copie.ComptesCleFile = cfg.Listen, cfg.StorageMaxBytes, cfg.ComptesCleFile
+	base2 := filepath.Join(copie.DataDir, "comptes.db")
+	for _, f := range []string{"", "-wal"} {
+		b, err := os.ReadFile(base + f)
+		if err != nil || os.WriteFile(base2+f, b, 0o600) != nil {
+			t.Fatal(f, err)
+		}
+	}
+	db.Close()
+	lisible := func() bool {
+		for _, f := range []string{base2, base2 + "-wal"} {
+			if b, _ := os.ReadFile(f); bytes.Contains(b, h[:]) {
+				return true
 			}
 		}
+		return false
+	}
+	if !lisible() {
+		t.Fatal("témoin : compte effacé déjà illisible avant le démarrage")
+	}
+	startServe(t, copie)
+	if lisible() {
+		t.Error("compte effacé encore lisible pendant que le serveur écoute")
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// sansEcho : coupe l'écho du terminal pendant la saisie du lien (décision du propriétaire du
+// sansEcho : coupe l'écho du terminal pendant la saisie (décision du propriétaire du
 // 6 décembre, campagne d'essais, n° 37 : saisie masquée) ; la fonction rendue le rétablit.
 // Sans effet si le terminal refuse le réglage (la saisie reste possible, visible).
 func sansEcho(f *os.File) func() {

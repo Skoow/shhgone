@@ -7,14 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/paiement"
-	"github.com/skoow/shhdrop/server/internal/salon"
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
 
-// Compteurs lents : avec une lecture toutes les 5 s, un achat, une inscription ou un appel
-// ouvert se datait à 5 s près. Les compteurs qui les trahissent ne changent qu'une fois par
-// periodeLente ; l'état de ce que l'exploitant règle lui-même (gel, ventes, bannissements) et
+// Compteurs lents : avec une lecture toutes les 5 s, une inscription ou un appel se
+// datait à 5 s près. Les compteurs qui les trahissent ne changent qu'une fois par
+// periodeLente ; l'état de ce que l'exploitant règle lui-même (gel, bannissements) et
 // la charge restent lus à l'instant.
 func TestCompteursLents(t *testing.T) {
 	clk := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
@@ -23,25 +22,18 @@ func TestCompteursLents(t *testing.T) {
 	st := func() (State, error) {
 		return State{
 			Sante: Sante{Gele: gele},
-			Usage: Usage{Snapshot: usage.Snapshot{PartagesCrees: n, PartagesPayants: [2]int64{n, n}, AppelsOuverts: n,
-				AppelsGratuits: n, IdentifiantsTurn: n}},
-			Salon: &salon.Stats{AppelsOuverts: int(n), Connexions: n},
+			Usage: Usage{Snapshot: usage.Snapshot{IdentifiantsTurn: n, RefusDebit: n}},
 		}, nil
 	}
-	pai := func() (paiement.Agregats, error) {
-		p := paiement.AgregatsPrestataire{Configure: gele, Vendable: gele, Commandes: n, Credits: n}
-		return paiement.Agregats{Suspendu: gele, Carte: p, PassPlus: int(n), Recentes: n,
-			RecentesMax: int(n), JetonsActif: gele, JetonsEmis: [2]int64{n, n}, JetonsDepenses: [2]int64{n, n}}, nil
-	}
-	cpt := func() (Agregats, error) {
-		var a Agregats
+	cpt := func() (compte.AgregatsComptes, error) {
+		var a compte.AgregatsComptes
 		a.Comptes, a.InscritsJour, a.Inscrits7Jours, a.Sessions, a.Inscriptions = int(n), int(n), int(n), int(n), n
-		a.Max, a.Bannis, a.SalonsDeComptes = int(n), int(n), int(n)
+		a.Max, a.Bannis = int(n), int(n)
 		return a, nil
 	}
 	b := &banc{}
 	b.h = New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
-		Now: func() time.Time { return clk }, State: st, Paiement: &Paiement{Agregats: pai, Suspendre: func(bool) error { return nil }},
+		Now: func() time.Time { return clk }, State: st,
 		Comptes: &Comptes{Agregats: cpt}})
 	lire := func(path string) map[string]any {
 		t.Helper()
@@ -55,54 +47,33 @@ func TestCompteursLents(t *testing.T) {
 		}
 		return v
 	}
-	champ := func(v map[string]any, cles ...any) any {
+	champ := func(v map[string]any, cles ...string) any {
 		var x any = v
 		for _, c := range cles {
-			switch c := c.(type) {
-			case string:
-				x = x.(map[string]any)[c]
-			case int:
-				x = x.([]any)[c]
-			}
+			x = x.(map[string]any)[c]
 		}
 		return x
 	}
 	type attendu struct {
 		path   string
-		chemin []any
+		chemin []string
 		lent   bool
 	}
 	cas := []attendu{
-		{"/api/state", []any{"usage", "partages_payants", 0}, true},
-		{"/api/state", []any{"usage", "partages_payants", 1}, true},
-		{"/api/state", []any{"usage", "appels_ouverts"}, true},
-		{"/api/state", []any{"usage", "appels_gratuits"}, true},
-		{"/api/state", []any{"usage", "identifiants_turn"}, true},
-		{"/api/state", []any{"salon", "salons_appels_ouverts"}, true},
-		{"/api/state", []any{"salon", "connexions"}, false},
-		{"/api/payment", []any{"carte", "commandes"}, true},
-		{"/api/payment", []any{"carte", "paiements_credites"}, true},
-		{"/api/payment", []any{"pass_plus"}, true},
-		{"/api/payment", []any{"commandes_recentes"}, true},
-		{"/api/payment", []any{"jetons_emis", 0}, true},
-		{"/api/payment", []any{"jetons_depenses", 1}, true},
-		{"/api/payment", []any{"commandes_recentes_max"}, false},
-		{"/api/accounts", []any{"inscrits_aujourdhui"}, true},
-		{"/api/accounts", []any{"inscrits_7_jours"}, true},
-		{"/api/accounts", []any{"comptes"}, true},
-		{"/api/accounts", []any{"sessions"}, true},
-		{"/api/accounts", []any{"inscriptions"}, true},
-		{"/api/accounts", []any{"comptes_max"}, false},
-		{"/api/accounts", []any{"bannis"}, false},
-		{"/api/accounts", []any{"salons_de_comptes"}, false},
+		{"/api/state", []string{"usage", "identifiants_turn"}, true},
+		{"/api/state", []string{"usage", "refus_debit"}, false},
+		{"/api/accounts", []string{"inscrits_aujourdhui"}, true},
+		{"/api/accounts", []string{"inscrits_7_jours"}, true},
+		{"/api/accounts", []string{"comptes"}, true},
+		{"/api/accounts", []string{"sessions"}, true},
+		{"/api/accounts", []string{"inscriptions"}, true},
+		{"/api/accounts", []string{"comptes_max"}, false},
+		{"/api/accounts", []string{"bannis"}, false},
 	}
-	booleens := [][]any{{"/api/state", "sante", "creations_gelees"}, {"/api/payment", "ventes_suspendues"},
-		{"/api/payment", "jetons_actif"}, {"/api/payment", "carte", "configure"},
-		{"/api/payment", "carte", "vendable"}}
 	verifier := func(quand string, lents, frais float64) {
 		t.Helper()
 		vus := map[string]map[string]any{}
-		for _, p := range []string{"/api/state", "/api/payment", "/api/accounts"} {
+		for _, p := range []string{"/api/state", "/api/accounts"} {
 			vus[p] = lire(p)
 		}
 		for _, c := range cas {
@@ -114,10 +85,8 @@ func TestCompteursLents(t *testing.T) {
 				t.Errorf("%s : %s %v = %v, attendu %v", quand, c.path, c.chemin, got, want)
 			}
 		}
-		for _, c := range booleens {
-			if got := champ(vus[c[0].(string)], c[1:]...); got != gele {
-				t.Errorf("%s : %v = %v, attendu %v (état lu à l'instant)", quand, c, got, gele)
-			}
+		if got := champ(vus["/api/state"], "sante", "creations_gelees"); got != gele {
+			t.Errorf("%s : gel = %v, attendu %v (lu à l'instant)", quand, got, gele)
 		}
 	}
 

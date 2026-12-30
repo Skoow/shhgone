@@ -26,6 +26,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // envBoites : compte (SHH_COMPTES=1) et boîtes sur une messagerie.db neuve ; les jetons
@@ -58,10 +59,10 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() (int64, error) { return 0, nil }, 1<<42); err != nil {
+	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gele(e.gel()) }, 1<<42); err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b, Fichiers: true, Turn: turnEssai(e.clk.Now)})
+	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Fichiers: true, Turn: turnEssai(e.clk.Now)})
 	return e, b
 }
 
@@ -101,7 +102,7 @@ func wsBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service, str
 func dialBoites(t testing.TB, url string, h http.Header) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
 	if h == nil {
-		h = http.Header{"Origin": {origineSalon}}
+		h = http.Header{"Origin": {origineEssai}}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -348,6 +349,9 @@ func TestPointParWebSocket(t *testing.T) {
 	}
 }
 
+// origineEssai : origine publique des tests.
+const origineEssai = "https://shhdrop.app"
+
 func turnEssai(now func() time.Time) Turn {
 	return Turn{URLs: []string{"turn:relais.example:3478"}, Secret: []byte("secret-du-relais"), Now: now}
 }
@@ -445,7 +449,7 @@ func TestOrigineAbsenteAcceptee(t *testing.T) {
 // Origin d'un autre site, ou en double : 403 avant la mise à niveau.
 func TestOrigineDifferenteRefusee(t *testing.T) {
 	_, _, url := wsBoites(t)
-	for _, o := range [][]string{{"https://evil.test"}, {"null"}, {origineSalon, origineSalon}, {origineSalon + "/"}} {
+	for _, o := range [][]string{{"https://evil.test"}, {"null"}, {origineEssai, origineEssai}, {origineEssai + "/"}} {
 		if _, resp, err := dialBoites(t, url, http.Header{"Origin": o}); err == nil || resp == nil || resp.StatusCode != 403 {
 			t.Fatalf("Origin %q acceptée", o)
 		}
@@ -453,9 +457,9 @@ func TestOrigineDifferenteRefusee(t *testing.T) {
 }
 
 // 1 250 WebSocket anonymes à la fois par adresse IPv4 (part équitable) : la suivante reçoit 429 avant la mise à niveau ;
-// une place rendue se reprend ; les places du salon ne sont pas prises.
+// une place rendue se reprend.
 func TestConnexionsAnonymesParIPv4(t *testing.T) {
-	e, _, url := wsBoites(t)
+	_, _, url := wsBoites(t)
 	var cs []*websocket.Conn
 	for range telephonesTotal / limits.FairShare {
 		c, _, err := dialBoites(t, url, nil)
@@ -466,9 +470,6 @@ func TestConnexionsAnonymesParIPv4(t *testing.T) {
 	}
 	if _, resp, err := dialBoites(t, url, nil); err == nil || resp.StatusCode != 429 {
 		t.Fatal("connexion de trop acceptée")
-	}
-	if n := e.srv.wsSlots.Len(); n != 0 {
-		t.Fatal("places du salon prises :", n)
 	}
 	cs[0].Close(websocket.StatusNormalClosure, "")
 	attendre(t, 5*time.Second, func() bool {
@@ -507,7 +508,7 @@ func TestDemandesBoitesParAdresse(t *testing.T) {
 		LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}).DialContext}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c3, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: autre, HTTPHeader: http.Header{"Origin": {origineSalon}}})
+	c3, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: autre, HTTPHeader: http.Header{"Origin": {origineEssai}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +566,7 @@ func TestSessionJamaisLueBoites(t *testing.T) {
 	for _, r := range routes {
 		var rep [2]string
 		for i, avec := range []bool{false, true} {
-			h := map[string]string{"Origin": origineSalon}
+			h := map[string]string{"Origin": origineEssai}
 			if avec {
 				h["X-Shh-Session"] = in.session
 			}

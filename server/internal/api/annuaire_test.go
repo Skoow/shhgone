@@ -39,7 +39,7 @@ func (e envCompte) avecAnnuaire(t *testing.T, places privacypass.Places) (envCom
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Comptes: e.svc, Annuaire: a})
+	e.servir(Reglages{Comptes: e.svc, Annuaire: a})
 	return e, a
 }
 

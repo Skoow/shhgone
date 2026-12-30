@@ -41,7 +41,7 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		captcha.Challenge
 		ShownAt string `json:"shown_at"`
-	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), 0, s.svc.Now().Add(captchaTTL))})
+	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), s.now().Add(captchaTTL))})
 }
 
 // antiRobot vérifie la preuve anti-robot d'une requête (création, inscription, connexion, récupération) et consomme le
@@ -53,7 +53,7 @@ func (s *server) antiRobot(alt, shownAt, hp string, ip netip.Addr) error {
 	if err != nil {
 		return err
 	}
-	_, exp, err := s.sig.CheckExp(shownAt, token.CaptchaShown, saltID(salt))
+	exp, err := s.sig.CheckExp(shownAt, token.CaptchaShown, saltID(salt))
 	if err != nil || exp.IsZero() {
 		return errBadRequest
 	}

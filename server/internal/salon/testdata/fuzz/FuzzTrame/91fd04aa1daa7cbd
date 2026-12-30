@@ -1,4 +1,0 @@
-go test fuzz v1
-[]byte("\x0400000000")
-uint16(42)
-[]byte("")

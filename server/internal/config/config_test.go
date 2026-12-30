@@ -2,6 +2,7 @@ package config
 
 import (
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -51,31 +52,6 @@ func TestFromEnvStorageMaxInvalide(t *testing.T) {
 	}
 }
 
-// D42-104 : part du stockage ouverte aux partages gratuits, 50 % par défaut, de 10 à 90.
-func TestFromEnvGratuitPart(t *testing.T) {
-	t.Setenv("SHH_DATA_DIR", "/d")
-	t.Setenv("SHH_GRATUIT_PART", "")
-	if c, err := FromEnv(); err != nil || c.GratuitPart != 50 || GratuitPartDefaut != 50 {
-		t.Fatalf("défaut : %d %v", c.GratuitPart, err)
-	}
-	for _, v := range []string{"10", "35", "90"} {
-		t.Setenv("SHH_GRATUIT_PART", v)
-		if c, err := FromEnv(); err != nil || c.GratuitPart == 0 {
-			t.Fatalf("%s : %d %v", v, c.GratuitPart, err)
-		}
-	}
-	t.Setenv("SHH_GRATUIT_PART", "35")
-	if c, _ := FromEnv(); c.GratuitPart != 35 {
-		t.Fatal(c.GratuitPart)
-	}
-	for _, v := range []string{"0", "9", "91", "100", "050", "+50", "-50", "50%", " 50", "abc"} {
-		t.Setenv("SHH_GRATUIT_PART", v)
-		if _, err := FromEnv(); err == nil {
-			t.Fatal("valeur acceptée :", v)
-		}
-	}
-}
-
 func TestFromEnvProxyEtStatique(t *testing.T) {
 	t.Setenv("SHH_DATA_DIR", "/d")
 	t.Setenv("SHH_BEHIND_PROXY", "")
@@ -99,63 +75,6 @@ func TestFromEnvProxyEtStatique(t *testing.T) {
 		if _, err := FromEnv(); err == nil {
 			t.Fatalf("%q accepté", v)
 		}
-	}
-}
-
-// Salon : désactivé par défaut ; 1 000 salons vivants au plus (spec §39.3.2, D42-90), ramenés à
-// ce que la mémoire porte (sans GOMEMLIMIT ici : 500).
-func TestSalonsDefautDesactive(t *testing.T) {
-	env(t, map[string]string{"SHH_DATA_DIR": "/d"})
-	c, err := FromEnv()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := min(SalonsMaxDefaut, SalonsPossibles(c.Capacity, memLimit())); c.Salons || c.SalonsMax != want || c.Origin != "" {
-		t.Fatalf("défauts du salon : Salons=%v SalonsMax=%d Origin=%q", c.Salons, c.SalonsMax, c.Origin)
-	}
-	// Salon activé sans SHH_SALONS_MAX : la valeur par défaut démarre toujours.
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": "https://shhdrop.app"})
-	if c, err := FromEnv(); err != nil || !c.Salons || c.SalonsMax < 1 || c.SalonsMax > SalonsMaxDefaut {
-		t.Fatalf("salon activé, valeur par défaut : %+v %v", c, err)
-	}
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "0"})
-	if c, err := FromEnv(); err != nil || c.Salons {
-		t.Fatalf("SHH_SALONS=0 : %+v %v", c, err)
-	}
-	for _, v := range []string{"2", "true", " 1", "01"} {
-		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": v, "SHH_ORIGIN": "https://shhdrop.app"})
-		if _, err := FromEnv(); err == nil {
-			t.Errorf("SHH_SALONS=%q accepté", v)
-		}
-	}
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": "https://shhdrop.app", "SHH_SALONS_MAX": "500"})
-	c, err = FromEnv()
-	if err != nil || !c.Salons || c.Origin != "https://shhdrop.app" || c.SalonsMax != 500 {
-		t.Fatalf("salon activé : %+v %v", c, err)
-	}
-	// SHH_SALONS_MAX est croisé avec la mémoire
-	// au démarrage (checkSalons). 10 000 salons demandent un plafond global de trames à leur
-	// mesure : refus sans lui, accepté avec ; sans effet si le salon est désactivé.
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": "https://shhdrop.app", "SHH_SALONS_MAX": "10000"})
-	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "SHH_SALONS_MAX=10000") {
-		t.Fatal("10 000 salons sans la mémoire pour acceptés :", err)
-	}
-	t.Setenv("SHH_SALON_FRAMES_TOTAL", "20000000")
-	if c, err = FromEnv(); err != nil || c.SalonsMax != 10000 {
-		t.Fatalf("10 000 salons avec un plafond global à leur mesure : %+v %v", c, err)
-	}
-	t.Setenv("SHH_SALON_FRAMES_TOTAL", "")
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS_MAX": "10000"})
-	if c, err = FromEnv(); err != nil || c.Salons || c.SalonsMax != 10000 {
-		t.Fatalf("salon désactivé : %+v %v", c, err)
-	}
-}
-
-// SHH_ORIGIN sert au contrôle d'Origin du WebSocket et à la CSP.
-func TestOriginObligatoire(t *testing.T) {
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1"})
-	if _, err := FromEnv(); err == nil {
-		t.Fatal("SHH_SALONS=1 sans SHH_ORIGIN accepté")
 	}
 }
 
@@ -200,33 +119,13 @@ func TestOriginInvalide(t *testing.T) {
 		{"http://localhost:5173", true},
 		{"http://localhost", true},
 	} {
-		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": c.v})
+		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_ORIGIN": c.v})
 		got, err := FromEnv()
 		if c.ok && (err != nil || got.Origin != c.v) {
 			t.Errorf("SHH_ORIGIN=%q refusé : %v", c.v, err)
 		}
 		if !c.ok && err == nil {
 			t.Errorf("SHH_ORIGIN=%q accepté", c.v)
-		}
-	}
-	// Une origine invalide est refusée même salon désactivé (erreur de configuration visible).
-	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_ORIGIN": "https://a.test/"})
-	if _, err := FromEnv(); err == nil {
-		t.Error("SHH_ORIGIN invalide accepté avec SHH_SALONS=0")
-	}
-}
-
-func TestSalonsMaxInvalide(t *testing.T) {
-	for _, v := range []string{"0", "-1", "007", "x", "10001", "+5", " 5", "5 ", "1e3", "0x10"} {
-		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": "https://shhdrop.app", "SHH_SALONS_MAX": v})
-		if _, err := FromEnv(); err == nil {
-			t.Errorf("SHH_SALONS_MAX=%q accepté", v)
-		}
-	}
-	for _, v := range []string{"1", "50", "10000"} {
-		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS_MAX": v})
-		if _, err := FromEnv(); err != nil {
-			t.Errorf("SHH_SALONS_MAX=%q refusé : %v", v, err)
 		}
 	}
 }
@@ -250,7 +149,7 @@ func TestComptesDefautDesactive(t *testing.T) {
 // comptesOK : configuration complète et valide avec SHH_COMPTES=1 (aucune variable d'e-mail).
 func comptesOK() map[string]string {
 	return map[string]string{
-		"SHH_DATA_DIR": "/d", "SHH_SALONS": "1", "SHH_ORIGIN": "https://shhgone.com",
+		"SHH_DATA_DIR": "/d", "SHH_ORIGIN": "https://shhgone.com",
 		"SHH_COMPTES": "1", "SHH_COMPTES_CLE_FILE": "/run/secrets/shh_comptes_cle",
 	}
 }
@@ -320,7 +219,7 @@ func TestRPIDProduction(t *testing.T) {
 	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "rp.id") {
 		t.Fatal("origine en adresse IP acceptée avec les comptes :", err)
 	}
-	// Sans compte, une origine en adresse IP reste permise (salon, tests e2e).
+	// Sans compte, une origine en adresse IP reste permise.
 	m := avec(comptesOK(), "SHH_ORIGIN", "http://127.0.0.1:8080")
 	m["SHH_COMPTES"] = "0"
 	env(t, m)
@@ -351,7 +250,6 @@ func TestComptesConfigRefusee(t *testing.T) {
 		"SHH_COMPTES=2":               {"SHH_DATA_DIR": "/d", "SHH_COMPTES": "2"},
 		"SHH_COMPTES=true":            {"SHH_DATA_DIR": "/d", "SHH_COMPTES": "true"},
 		"sans SHH_ORIGIN":             sans("SHH_ORIGIN"),
-		"sans SHH_ORIGIN ni salon":    avec(sans("SHH_ORIGIN"), "SHH_SALONS", "0"),
 		"sans clé":                    sans("SHH_COMPTES_CLE_FILE"),
 		"clé relative":                avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "cle"),
 		"clé dans SHH_DATA_DIR":       avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "/d/cle"),
@@ -364,7 +262,7 @@ func TestComptesConfigRefusee(t *testing.T) {
 		"max 1000001":                 avec(comptesOK(), "SHH_COMPTES_MAX", "1000001"),
 		"max 010":                     avec(comptesOK(), "SHH_COMPTES_MAX", "010"),
 		"max texte":                   avec(comptesOK(), "SHH_COMPTES_MAX", "dix"),
-		// Valeur fausse refusée même compte désactivé (comme SHH_SALONS_MAX, SHH_ORIGIN).
+		// Valeur fausse refusée même compte désactivé (comme SHH_ORIGIN).
 		"max faux, compte coupé":  {"SHH_DATA_DIR": "/d", "SHH_COMPTES_MAX": "0"},
 		"jour faux, compte coupé": {"SHH_DATA_DIR": "/d", "SHH_COMPTES_JOUR": "0"},
 	}
@@ -376,30 +274,22 @@ func TestComptesConfigRefusee(t *testing.T) {
 	}
 }
 
-// TestInterrupteurs : chaque fonction a son interrupteur. Le compte (avec l'annuaire et la
-// messagerie) et le relais des appels démarrent sans SHH_SALONS ; le compte exige SHH_ORIGIN
-// (rp.id des passkeys, origine du WebSocket des boîtes), plus les salons.
+// TestInterrupteurs : le compte (avec l'annuaire et la messagerie) exige SHH_ORIGIN (rp.id des
+// passkeys, origine du WebSocket des boîtes) ; le relais des appels se lit sans lui.
 func TestInterrupteurs(t *testing.T) {
 	const o = "https://shhgone.com"
 	tests := []struct {
-		name                           string
-		salons, comptes, origin, relai string
-		refus                          string
+		name, comptes, origin, relai, refus string
 	}{
 		{name: "rien"},
-		{name: "salons seuls", salons: "1", origin: o},
-		{name: "salons sans origine", salons: "1", refus: "SHH_SALONS=1 exige SHH_ORIGIN"},
 		{name: "compte seul", comptes: "1", origin: o},
-		{name: "compte, salons à 0", salons: "0", comptes: "1", origin: o},
 		{name: "compte sans origine", comptes: "1", refus: "SHH_COMPTES=1 exige SHH_ORIGIN"},
-		{name: "compte et salons", salons: "1", comptes: "1", origin: o},
-		{name: "compte et relais, sans salons", comptes: "1", origin: o, relai: "1"},
-		{name: "compte, salons et relais", salons: "1", comptes: "1", origin: o, relai: "1"},
+		{name: "compte et relais", comptes: "1", origin: o, relai: "1"},
 		{name: "relais seul", relai: "1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": tt.salons, "SHH_COMPTES": tt.comptes, "SHH_ORIGIN": tt.origin}
+			m := map[string]string{"SHH_DATA_DIR": "/d", "SHH_COMPTES": tt.comptes, "SHH_ORIGIN": tt.origin}
 			if tt.comptes == "1" {
 				m["SHH_COMPTES_CLE_FILE"] = "/run/secrets/shh_comptes_cle"
 			}
@@ -417,8 +307,8 @@ func TestInterrupteurs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.Salons != (tt.salons == "1") || c.Comptes != (tt.comptes == "1") || (len(c.TurnURLs) != 0) != (tt.relai == "1") {
-				t.Fatalf("salons %v, comptes %v, relais %v", c.Salons, c.Comptes, c.TurnURLs)
+			if c.Comptes != (tt.comptes == "1") || (len(c.TurnURLs) != 0) != (tt.relai == "1") {
+				t.Fatalf("comptes %v, relais %v", c.Comptes, c.TurnURLs)
 			}
 		})
 	}
@@ -442,6 +332,26 @@ func TestOriginesApps(t *testing.T) {
 		env(t, avec(comptesOK(), "SHH_WEBAUTHN_ORIGINES_APPS", v))
 		if _, err := FromEnv(); err == nil {
 			t.Errorf("%q accepté", v)
+		}
+	}
+}
+
+// Variables de l'ancien service encore dans deploy/.env, justes ou fausses : ignorées, la mise à
+// jour ne doit pas s'arrêter sur elles.
+func TestAnciennesVariablesIgnorees(t *testing.T) {
+	env(t, comptesOK())
+	attendu, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"SHH_SALONS", "SHH_SALONS_MAX", "SHH_SALONS_CLE_FILE", "SHH_SALON_FRAMES_TOTAL", "SHH_WS_MAX",
+		"SHH_WATCH_MAX", "SHH_PAIEMENT", "SHH_PAIEMENT_ESSAI", "SHH_TVA", "SHH_GRATUIT_PART", "SHH_SHARE_EGRESS_MAX"} {
+		for _, v := range []string{"1", "/run/secrets/x", "faux"} {
+			env(t, avec(comptesOK(), k, v))
+			c, err := FromEnv()
+			if c.Now, attendu.Now = nil, nil; err != nil || !reflect.DeepEqual(c, attendu) {
+				t.Errorf("%s=%s : %v", k, v, err)
+			}
 		}
 	}
 }

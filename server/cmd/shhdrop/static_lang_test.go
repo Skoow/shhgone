@@ -52,19 +52,15 @@ func TestPagesBilingues(t *testing.T) {
 		}
 	}
 	// Décision du 6 décembre (campagne d'essais, n° 16 ; ENVOI-8, OUV-13, TRANS-10) : les pages
-	// de l'application et « /s » répondent aussi sous « /en » (même fichier) ; une page inconnue
-	// reste 404.
-	if err := os.WriteFile(filepath.Join(static, "s.html"), []byte("LIEN"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// de l'application répondent aussi sous « /en » (même fichier) ; une page inconnue reste 404,
+	// une adresse de l'ancien service 410.
 	for _, tc := range []struct {
 		path string
 		code int
 		want string
 	}{
-		{"/en/send", 200, "APP"},
-		{"/en/shares", 200, "APP"},
-		{"/en/s", 200, "LIEN"},
+		{"/en/send", 410, "APP"},
+		{"/en/s", 410, "APP"},
 		{"/en/nimporte", 404, "APP"},
 		{"/en/en/send", 404, "APP"},
 	} {

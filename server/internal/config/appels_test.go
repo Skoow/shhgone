@@ -10,30 +10,27 @@ import (
 func TestAppelsFromEnv(t *testing.T) {
 	dir := t.TempDir()
 	sec := filepath.Join(dir, "turn.secret")
-	base := func() Config { return Config{DataDir: "/var/lib/shhdrop", Salons: true} }
+	base := func() Config { return Config{DataDir: "/var/lib/shhdrop"} }
 	for nom, c := range map[string]struct {
 		urls, file string
-		salons     bool
 		err        string
 		n          int
 	}{
-		"rien":             {"", "", true, "", 0},
-		"les deux":         {"turn:turn.shhgone.com:3478?transport=udp,turns:turn.shhgone.com:5349?transport=tcp", sec, true, "", 2},
-		"sans port":        {"turn:turn.shhgone.com", sec, true, "", 1},
-		"adresse seule":    {"turn:turn.shhgone.com:3478", "", true, "vont ensemble", 0},
-		"secret seul":      {"", sec, true, "vont ensemble", 0},
-		"sans salon":       {"turn:turn.shhgone.com:3478", sec, false, "", 1},
-		"stun":             {"stun:turn.shhgone.com:3478", sec, true, "invalide", 0},
-		"majuscules":       {"turn:Turn.shhgone.com:3478", sec, true, "invalide", 0},
-		"espace":           {"turn:a.example:3478, turn:b.example:3478", sec, true, "invalide", 0},
-		"identifiants":     {"turn:user:pass@a.example:3478", sec, true, "invalide", 0},
-		"trop":             {"turn:a.example,turn:b.example,turn:c.example,turn:d.example,turn:e.example", sec, true, "4 adresses", 0},
-		"dans les données": {"turn:a.example", "/var/lib/shhdrop/turn.secret", true, "hors de SHH_DATA_DIR", 0},
+		"rien":             {"", "", "", 0},
+		"les deux":         {"turn:turn.shhgone.com:3478?transport=udp,turns:turn.shhgone.com:5349?transport=tcp", sec, "", 2},
+		"sans port":        {"turn:turn.shhgone.com", sec, "", 1},
+		"adresse seule":    {"turn:turn.shhgone.com:3478", "", "vont ensemble", 0},
+		"secret seul":      {"", sec, "vont ensemble", 0},
+		"stun":             {"stun:turn.shhgone.com:3478", sec, "invalide", 0},
+		"majuscules":       {"turn:Turn.shhgone.com:3478", sec, "invalide", 0},
+		"espace":           {"turn:a.example:3478, turn:b.example:3478", sec, "invalide", 0},
+		"identifiants":     {"turn:user:pass@a.example:3478", sec, "invalide", 0},
+		"trop":             {"turn:a.example,turn:b.example,turn:c.example,turn:d.example,turn:e.example", sec, "4 adresses", 0},
+		"dans les données": {"turn:a.example", "/var/lib/shhdrop/turn.secret", "hors de SHH_DATA_DIR", 0},
 	} {
 		t.Setenv("SHH_TURN_URLS", c.urls)
 		t.Setenv("SHH_TURN_SECRET_FILE", c.file)
 		cfg := base()
-		cfg.Salons = c.salons
 		err := appelsFromEnv(&cfg)
 		if c.err == "" {
 			if err != nil || len(cfg.TurnURLs) != c.n {
@@ -42,25 +39,6 @@ func TestAppelsFromEnv(t *testing.T) {
 		} else if err == nil || !strings.Contains(err.Error(), c.err) {
 			t.Fatalf("%s : %v", nom, err)
 		}
-	}
-}
-
-// Le relais se configure sans les salons (les appels de la messagerie leur survivront) ; la
-// configuration de production (salons et relais) se lit comme avant.
-func TestAppelsSansSalons(t *testing.T) {
-	sec := filepath.Join(t.TempDir(), "turn.secret")
-	relais := map[string]string{"SHH_DATA_DIR": "/d", "SHH_TURN_URLS": "turn:shhgone.com:3478?transport=udp,turn:shhgone.com:3478?transport=tcp",
-		"SHH_TURN_SECRET_FILE": sec}
-	env(t, relais)
-	c, err := FromEnv()
-	if err != nil || c.Salons || len(c.TurnURLs) != 2 || c.TurnSecretFile != sec {
-		t.Fatal(c.Salons, c.TurnURLs, c.TurnSecretFile, err)
-	}
-	relais["SHH_SALONS"], relais["SHH_ORIGIN"] = "1", "https://shhgone.com"
-	env(t, relais)
-	c, err = FromEnv()
-	if err != nil || !c.Salons || len(c.TurnURLs) != 2 || c.TurnSecretFile != sec {
-		t.Fatal(c.Salons, c.TurnURLs, c.TurnSecretFile, err)
 	}
 }
 

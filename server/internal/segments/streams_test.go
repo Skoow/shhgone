@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// Révocation par clé (lien révoqué ; membre exclu d'un salon ; ouverture
-// d'un partage) : seuls les flux de la clé révoquée sont annulés ; registre vide ensuite.
+// Révocation par clé : seuls les flux de la clé révoquée sont annulés ; registre vide ensuite.
 func TestStreamsRevokeOnlyKey(t *testing.T) {
 	var r Streams
 	keys := []string{"s:AAAAAAAAAAAAAAAAAAAAAA:1", "s:AAAAAAAAAAAAAAAAAAAAAA:2",

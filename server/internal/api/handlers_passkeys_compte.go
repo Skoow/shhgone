@@ -19,8 +19,11 @@ func (a compteAPI) sessionEtCorps(w http.ResponseWriter, r *http.Request, v any)
 	return c, true
 }
 
+// butCompte : seul but d'une réauthentification.
+const butCompte = "compte"
+
 // reauthDebut : { but } → { etape, options } (passkeys du compte nommées). but : "compte"
-// (actions sensibles) ou "salons" (liste « Salons », salon rechargé) ; autre ou absent : 400.
+// (actions sensibles) ; autre ou absent : 400.
 func (a compteAPI) reauthDebut(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		But string `json:"but"`
@@ -29,12 +32,11 @@ func (a compteAPI) reauthDebut(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	but, okBut := compte.ButDe(b.But)
-	if !okBut {
+	if b.But != butCompte {
 		failCompte(w, errBadRequest)
 		return
 	}
-	e, opts, err := a.c.ReauthDebut(ipOf(r), c, but)
+	e, opts, err := a.c.ReauthDebut(ipOf(r), c)
 	if err != nil {
 		failCompte(w, err)
 		return
@@ -42,10 +44,8 @@ func (a compteAPI) reauthDebut(w http.ResponseWriter, r *http.Request) {
 	ecrireEtapeOptions(w, e, opts)
 }
 
-// reauthFin : { but, etape, credential } → { enveloppes }. But « compte » : session récente
-// 5 min, liée à la passkey qui a signé ; enveloppes : les siennes, comme signin/finish. But
-// « salons » : assertion vérifiée seulement, enveloppes vides. But autre que celui de l'étape :
-// 404 not_found (l'étape reste) ; but absent ou inconnu : 400.
+// reauthFin : { but, etape, credential } → { enveloppes } : session récente 5 min, liée à la passkey
+// qui a signé ; enveloppes : les siennes, comme signin/finish. but absent ou inconnu : 400.
 func (a compteAPI) reauthFin(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		But        string          `json:"but"`
@@ -56,14 +56,13 @@ func (a compteAPI) reauthFin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	but, okBut := compte.ButDe(b.But)
 	e, err1 := b32(b.Etape)
 	cr, err2 := objetJSON(b.Credential)
-	if !okBut || err1 != nil || err2 != nil {
+	if b.But != butCompte || err1 != nil || err2 != nil {
 		failCompte(w, errBadRequest)
 		return
 	}
-	es, err := a.c.ReauthFin(ipOf(r), c, but, e, cr)
+	es, err := a.c.ReauthFin(ipOf(r), c, e, cr)
 	if err != nil {
 		failCompte(w, err)
 		return

@@ -23,7 +23,7 @@ regexes = [
   # SHA-256 de la chaîne vide (server/internal/config/config.go, deploy/analyse/gosec-acceptes.txt).
   '''e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855''',
   # Clé d'exemple de la RFC 6455, « the sample nonce », et sa variante de 17 octets
-  # (server/internal/api/salon_ws_test.go).
+  # (server/internal/api/ws_test.go).
   '''dGhlIHNhbXBsZSBub25jZ''',
   # Secret d'essai du relais TURN (deploy/shhcheck/turn_test.go).
   '''secretTest = "0123456789abcdef0123456789abcdef"''',

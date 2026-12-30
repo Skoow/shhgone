@@ -4,14 +4,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
 // Compteurs lents. Avec très peu de clients, une lecture toutes les 5 s d'un compteur qui monte
-// d'un à chaque achat, inscription ou appel ouvert date cet événement à 5 s près. Ces compteurs
+// d'un à chaque inscription ou appel date cet événement à 5 s près. Ces compteurs
 // ne sont donc recalculés qu'une fois par periodeLente au plus : la page montre la valeur de la
 // première lecture de la période, gardée en mémoire seulement (jamais sur disque), quel que soit
-// le nombre de lectures. Le reste (santé, gel, suspension des ventes, bannissements, charge) est
+// le nombre de lectures. Le reste (santé, gel, bannissements, charge) est
 // lu à chaque demande : l'exploitant voit tout de suite l'effet de ses propres actions.
 //
 // Ce que cela borne : un événement est daté à periodeLente près, pas mieux. Avec un seul client
@@ -37,60 +37,22 @@ func (l *lent[T]) lire(now time.Time, frais T) T {
 	return l.v
 }
 
-// lents : les valeurs lentes de la page.
+// lents : les valeurs lentes de la page. etat : identifiants du relais, qui datent un appel.
 type lents struct {
-	etat     lent[etatLent]
-	paiement lent[paiement.Agregats]
-	comptes  lent[Agregats]
-}
-
-// etatLent : ce qui, dans /api/state, date un achat ou un appel : jetons dépensés (partages
-// payants, appels ouverts), appels gratuits lancés, identifiants du relais, salons aux appels ouverts.
-type etatLent struct {
-	partagesPayants  [2]int64
-	appelsOuverts    int64
-	appelsGratuits   int64
-	identifiantsTurn int64
-	salonAppels      int
+	etat    lent[int64]
+	comptes lent[compte.AgregatsComptes]
 }
 
 // ralentirEtat : st avec ses compteurs lents.
 func (a *admin) ralentirEtat(st State) State {
-	f := etatLent{partagesPayants: st.Usage.PartagesPayants, appelsOuverts: st.Usage.AppelsOuverts,
-		appelsGratuits: st.Usage.AppelsGratuits, identifiantsTurn: st.Usage.IdentifiantsTurn}
-	if st.Salon != nil {
-		f.salonAppels = st.Salon.AppelsOuverts
-	}
-	l := a.lents.etat.lire(a.now(), f)
-	st.Usage.PartagesPayants, st.Usage.AppelsOuverts, st.Usage.IdentifiantsTurn = l.partagesPayants, l.appelsOuverts, l.identifiantsTurn
-	st.Usage.AppelsGratuits = l.appelsGratuits
-	if st.Salon != nil {
-		salon := *st.Salon
-		salon.AppelsOuverts = l.salonAppels
-		st.Salon = &salon
-	}
+	st.Usage.IdentifiantsTurn = a.lents.etat.lire(a.now(), st.Usage.IdentifiantsTurn)
 	return st
 }
 
-// ralentirPaiement : tous les agrégats du paiement sont lents (pass, commandes, jetons, compteurs
-// par prestataire), sauf ce qui décrit la configuration et l'état des ventes, et les accès offerts,
-// lus à l'instant.
-func (a *admin) ralentirPaiement(frais paiement.Agregats) paiement.Agregats {
-	ag := a.lents.paiement.lire(a.now(), frais)
-	ag.Suspendu, ag.JetonsActif, ag.RecentesMax = frais.Suspendu, frais.JetonsActif, frais.RecentesMax
-	// Accès offerts : ne changent que par l'exploitant (ni vente ni achat à dater), lus à l'instant.
-	ag.AccesOfferts = frais.AccesOfferts
-	ag.Carte.Configure, ag.Carte.Vendable = frais.Carte.Configure, frais.Carte.Vendable
-	return ag
-}
-
 // ralentirComptes : tous les agrégats des comptes sont lents (inscrits, sessions, connexions…),
-// sauf le plafond, les bannissements (qui ne changent que par l'exploitant) et les salons vivants
-// créés par un compte (lus à l'instant comme les salons vivants de /api/state ; un bannissement
-// les ferme).
-func (a *admin) ralentirComptes(frais Agregats) Agregats {
+// sauf le plafond et les bannissements (qui ne changent que par l'exploitant).
+func (a *admin) ralentirComptes(frais compte.AgregatsComptes) compte.AgregatsComptes {
 	ag := a.lents.comptes.lire(a.now(), frais)
-	ag.Max, ag.SalonsDeComptes = frais.Max, frais.SalonsDeComptes
-	ag.Bannis = frais.Bannis
+	ag.Max, ag.Bannis = frais.Max, frais.Bannis
 	return ag
 }

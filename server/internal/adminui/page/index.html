@@ -27,10 +27,8 @@
       <a href="#ensemble">Vue d’ensemble</a>
       <a href="#activite">Activité</a>
       <a href="#erreurs">Erreurs <span class="compte" id="nav-erreurs-n" hidden></span></a>
-      <a href="#salons" id="nav-salons" hidden>Salons</a>
       <a href="#comptes" id="nav-comptes" hidden>Comptes</a>
-      <a href="#paiement" id="nav-paiement" hidden>Paiement</a>
-      <a href="#moderation">Modération <span class="compte grave" id="nav-moderation-n" hidden></span></a>
+      <a href="#moderation" id="nav-moderation" hidden>Modération</a>
       <a href="#actions">Actions</a>
       <a href="#entretien">Entretien <span class="compte" id="nav-entretien-n" hidden></span></a>
       <a href="#versions">Versions</a>
@@ -59,12 +57,8 @@
 
       <div class="grille">
         <section class="carte deux-tiers" aria-labelledby="t-principale">
-          <h3 id="t-principale" class="titre">Partages créés par jour</h3>
+          <h3 id="t-principale" class="titre">Volume chiffré reçu par jour</h3>
           <div id="principale"></div>
-        </section>
-        <section class="carte" aria-labelledby="t-activite">
-          <h3 class="titre" id="t-activite">En ce moment</h3>
-          <dl class="chiffres serres" id="activite"></dl>
         </section>
         <section class="carte" aria-labelledby="t-stockage">
           <h3 class="titre" id="t-stockage">Stockage</h3>
@@ -74,12 +68,6 @@
           <h3 class="titre" id="t-memoire">Mémoire et moteur</h3>
           <div id="memoire"></div>
         </section>
-        <section class="carte" aria-labelledby="t-ca" id="carte-ca" hidden>
-          <h3 class="titre" id="t-ca">Chiffre d’affaires estimé</h3>
-          <dl class="chiffres serres" id="ca"></dl>
-          <dl class="faits apres" id="ca-details"></dl>
-          <p class="note">Pass vendus × prix public de l’offre. Le serveur ne garde aucun montant : ni remboursement, ni écart de cours. Le montant réel se lit chez le prestataire.</p>
-        </section>
       </div>
     </section>
 
@@ -88,7 +76,7 @@
       <header class="tete-vue">
         <h2 id="t-activite-v">Activité</h2>
         <div class="segments" role="radiogroup" aria-label="Période des courbes" id="periodes-2"></div>
-        <p class="note">Totaux par jour UTC, rangés une fois par minute dans stats.db (400 jours gardés) : des nombres seulement, rien qui désigne une personne, un partage ou un salon. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
+        <p class="note">Totaux par jour UTC, rangés une fois par minute dans stats.db (400 jours gardés) : des nombres seulement, rien qui désigne une personne ni une conversation. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
       </header>
       <div class="courbes" id="courbes"></div>
 
@@ -105,12 +93,17 @@
         <section class="carte deux-tiers" aria-labelledby="t-usage">
           <h3 class="titre" id="t-usage">Depuis le démarrage</h3>
           <p class="note" id="usage-note"></p>
-          <dl class="chiffres" id="usage-chiffres"></dl>
-          <dl class="faits apres" id="usage-details"></dl>
+          <dl class="faits" id="usage-details"></dl>
         </section>
         <section class="carte" aria-labelledby="t-charge">
           <h3 class="titre" id="t-charge">Charge et places</h3>
           <div id="charge"></div>
+        </section>
+        <section class="carte deux-tiers" aria-labelledby="t-appels" id="carte-appels" hidden>
+          <h3 class="titre" id="t-appels">Appels audio et vidéo</h3>
+          <ul class="badges" id="appels-pastilles"></ul>
+          <dl class="faits" id="appels"></dl>
+          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les identifiants du relais qu'il a donnés, un nombre qui ne change qu'une fois par minute au plus.</p>
         </section>
       </div>
     </section>
@@ -132,33 +125,16 @@
       </section>
       <section class="carte" aria-labelledby="t-indicateurs">
         <h3 class="titre" id="t-indicateurs">Santé du service</h3>
-        <p class="note">Temps de réponse : requêtes courtes de l’API sur la dernière heure, en mémoire (ni transferts de segments, ni surveillances).</p>
+        <p class="note">Temps de réponse : requêtes courtes de l’API sur la dernière heure, en mémoire (ni transferts de fichiers, ni connexions tenues ouvertes).</p>
         <dl class="faits" id="indicateurs"></dl>
       </section>
-    </section>
-
-    <!-- Salons -->
-    <section class="vue" id="s-salons" aria-labelledby="t-salons-v" hidden>
-      <header class="tete-vue"><h2 id="t-salons-v">Salons</h2></header>
-      <div class="grille">
-        <section class="carte" aria-labelledby="t-salons-vivants">
-          <h3 class="titre" id="t-salons-vivants">En ce moment</h3>
-          <div id="salons-charge"></div>
-        </section>
-        <section class="carte deux-tiers" aria-labelledby="t-appels" id="carte-appels" hidden>
-          <h3 class="titre" id="t-appels">Appels audio et vidéo</h3>
-          <ul class="badges" id="appels-pastilles"></ul>
-          <dl class="faits" id="appels"></dl>
-          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les appels lancés (gratuits ou payants) et les identifiants du relais qu'il a donnés. Ces nombres ne changent qu'une fois par minute au plus.</p>
-        </section>
-      </div>
     </section>
 
     <!-- Comptes -->
     <section class="vue" id="s-comptes" aria-labelledby="t-comptes-v" hidden>
       <header class="tete-vue">
         <h2 id="t-comptes-v">Comptes</h2>
-        <p class="note">Des nombres, jamais une adresse, un pseudo ni un compte. Avec très peu de comptes, un nombre peut désigner une personne : rien n'est enregistré, et ces nombres ne changent qu'une fois par minute au plus, pour ne pas dater une inscription. Plafond, bannissements et salons sont lus à l'instant.</p>
+        <p class="note">Des nombres, jamais une adresse, un pseudo ni un compte. Avec très peu de comptes, un nombre peut désigner une personne : rien n'est enregistré, et ces nombres ne changent qu'une fois par minute au plus, pour ne pas dater une inscription. Plafond et bannissements sont lus à l'instant.</p>
       </header>
       <section class="carte" aria-labelledby="t-comptes" id="carte-comptes" hidden>
         <h3 class="titre" id="t-comptes">Comptes</h3>
@@ -168,107 +144,21 @@
       </section>
     </section>
 
-    <!-- Paiement -->
-    <section class="vue" id="s-paiement" aria-labelledby="t-paiement-v" hidden>
-      <header class="tete-vue">
-        <h2 id="t-paiement-v">Paiement</h2>
-        <p class="note">Lus dans paiements.db : des nombres, jamais un pass, une commande, un montant ni un pays. Pour ne pas dater un achat, tous les nombres du paiement ne changent qu'une fois par minute au plus ; la suspension des ventes est lue à l'instant.</p>
-      </header>
-      <div class="grille deux">
-        <section class="carte" aria-labelledby="t-pass" id="carte-pass" hidden>
-          <h3 class="titre" id="t-pass">Pass et commandes</h3>
-          <dl class="chiffres serres" id="pass"></dl>
-          <div class="apres" id="commandes"></div>
-        </section>
-        <section class="carte" aria-labelledby="t-jetons" id="carte-jetons" hidden>
-          <h3 class="titre" id="t-jetons">Jetons anonymes, depuis le démarrage</h3>
-          <dl class="chiffres serres" id="jetons"></dl>
-          <dl class="faits apres" id="jetons-details"></dl>
-          <p class="note">Émis à un pass, dépensés pour un partage payant ou pour ouvrir les appels d'un salon. Rien ne relie un jeton dépensé au pass qui l'a reçu.</p>
-        </section>
-        <section class="carte plein" aria-labelledby="t-prestataires" id="carte-prestataires" hidden>
-          <h3 class="titre" id="t-prestataires">Par prestataire, depuis le démarrage</h3>
-          <p class="note">En mémoire seulement, tout repart de zéro au redémarrage. « Webhooks refusés » : signature fausse ou commande inconnue ; s'il monte, quelqu'un essaie de forger des paiements, ou un secret de webhook est faux.</p>
-          <table class="tableau empile">
-            <thead><tr><th scope="col">Prestataire</th><th scope="col">État</th><th scope="col" class="n">Pages créées</th><th scope="col" class="n">Payés, crédités</th><th scope="col" class="n">Anomalies</th><th scope="col" class="n">Remboursés, litiges</th><th scope="col" class="n">Webhooks refusés</th></tr></thead>
-            <tbody id="prestataires"></tbody>
-          </table>
-          <p class="note" id="revocations-main"></p>
-        </section>
-        <section class="carte plein" aria-labelledby="t-offerts" id="carte-offerts" hidden>
-          <div class="entete">
-            <h3 class="titre" id="t-offerts">Accès offerts</h3>
-            <button class="discret" type="button" id="offerts-actualiser">Actualiser</button>
-          </div>
-          <p class="note">Un accès Pro sans paiement, pour une personne que vous connaissez : exactement les droits Pro : partages de 20 Go au plus, 7 jours, 10 ouvertures, appels, et 300 Go à envoyer par mois (de date à date ; au plus 30 Go par jour). Le serveur garde l’empreinte du pass, jamais le pass lui-même, et le nom que vous donnez à l’accès (40 caractères au plus, en clair, effacé avec l’accès 31 jours après sa fin) : ne mettez que ce qui vous suffit pour savoir à qui vous l’avez donné.</p>
-          <form id="offrir" class="formulaire" autocomplete="off">
-            <div class="rangee">
-              <div>
-                <label for="offrir-nom">Nom ou pseudo (facultatif, gardé sur le serveur)</label>
-                <input id="offrir-nom" type="text" maxlength="40" autocomplete="off" spellcheck="false">
-              </div>
-              <div>
-                <label for="offrir-duree">Durée</label>
-                <select id="offrir-duree">
-                  <option value="mois">1 mois (de date à date)</option>
-                  <option value="an" selected>1 an (de date à date)</option>
-                  <option value="sans_fin">Sans fin (10 ans)</option>
-                </select>
-              </div>
-            </div>
-            <button class="agir" type="submit" id="offrir-bouton">Offrir un accès</button>
-          </form>
-          <div id="offert-lien" class="apres" hidden>
-            <p class="bandeau" role="alert">Ce lien donne l’accès à qui le possède : transmettez-le par un canal privé. Il ne sera plus affiché.</p>
-            <label for="offert-champ">Lien à transmettre (identifiant <span class="code" id="offert-court"></span>)</label>
-            <input id="offert-champ" type="text" readonly autocomplete="off" spellcheck="false">
-            <div class="outils">
-              <button class="discret" type="button" id="offert-copier">Copier</button>
-              <button class="attention" type="button" id="offert-oublier">Transmis : effacer de la page</button>
-            </div>
-          </div>
-          <p class="resultat" id="offerts-resultat" role="status"></p>
-          <ul class="liste" id="offerts"></ul>
-        </section>
-      </div>
-    </section>
-
     <!-- Modération -->
     <section class="vue" id="s-moderation" aria-labelledby="t-moderation-v" hidden>
       <header class="tete-vue"><h2 id="t-moderation-v">Modération</h2></header>
-      <section class="carte" aria-labelledby="t-signales" id="carte-signales">
-        <div class="entete">
-          <h3 class="titre" id="t-signales">Salons signalés en cours</h3>
-          <button class="discret" type="button" id="signales-actualiser">Actualiser</button>
-        </div>
-        <p class="note">Chaque salon est désigné par une référence qui ne vaut que 10 minutes : ni son lien, ni ses membres, ni l'identité de son créateur. Les plus graves d'abord (terrorisme, abus sur mineurs).</p>
-        <ul class="liste" id="signales"></ul>
-        <p class="resultat" id="signales-resultat" role="status"></p>
+      <section class="carte" aria-labelledby="t-bannir" id="carte-bannir" hidden>
+        <h3 class="titre" id="t-bannir">Bannir</h3>
+        <p class="note">Le pseudo principal exact, tel qu'il est écrit dans le signalement : son compte est bloqué tout de suite, puis effacé 7 jours après. À la connexion, la personne lit le motif, le numéro « B-… », la date d'effacement et l'adresse pour contester. « Lever » dans la liste, avant cette date, rend le compte ; ensuite le compte est perdu, et il ne reste que l'entrée « B-… » (date, motif, empreintes), qui rend son pseudo exact et ses passkeys inutilisables. Le champ est vidé aussitôt ; le pseudo n'est ni gardé ni affiché ensuite.</p>
+        <form id="bannir" class="formulaire" autocomplete="off">
+          <label for="bannir-cible">Pseudo exact</label>
+          <input id="bannir-cible" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" required>
+          <label for="bannir-motif">Motif</label>
+          <select id="bannir-motif"></select>
+          <button class="detruire" type="submit" id="bannir-bouton">Bannir</button>
+        </form>
+        <p class="resultat" id="bannir-resultat" role="status"></p>
       </section>
-
-      <div class="grille deux">
-        <section class="carte" aria-labelledby="t-categories">
-          <h3 class="titre" id="t-categories">Signalements par catégorie, depuis le démarrage</h3>
-          <p class="note">Des nombres en mémoire seulement : aucun contenu, aucun lien, rien qui désigne qui a signalé. L'alerte s'allume à 5 signalements dans l'heure.</p>
-          <table class="tableau categories">
-            <thead><tr><th scope="col">Catégorie</th><th scope="col" class="n">Partages</th><th scope="col" class="n">Salons</th></tr></thead>
-            <tbody id="categories"></tbody>
-          </table>
-        </section>
-
-        <section class="carte" aria-labelledby="t-bannir" id="carte-bannir" hidden>
-          <h3 class="titre" id="t-bannir">Bannir</h3>
-          <p class="note">Le lien d'invitation d'un salon (signalement reçu par la page de contact) : son créateur est banni. Tout de suite, ses salons sont fermés et effacés et son compte est bloqué. À la connexion, la personne lit le motif, le numéro « B-… », la date d'effacement et l'adresse pour contester. « Lever » dans la liste, avant cette date, rend le compte sans ses salons ; ensuite le compte et ses pass payés sont perdus, et il ne reste que l'entrée « B-… » (date, motif, empreintes), qui rend son pseudo exact et ses passkeys inutilisables. Le champ est vidé aussitôt ; rien n'est gardé ni affiché ensuite.</p>
-          <form id="bannir" class="formulaire" autocomplete="off">
-            <label for="bannir-cible">Lien d'invitation</label>
-            <input id="bannir-cible" type="password" autocomplete="off" spellcheck="false" required>
-            <label for="bannir-motif">Motif</label>
-            <select id="bannir-motif"></select>
-            <button class="detruire" type="submit" id="bannir-bouton">Bannir</button>
-          </form>
-          <p class="resultat" id="bannir-resultat" role="status"></p>
-        </section>
-      </div>
 
       <section class="carte" aria-labelledby="t-bannis" id="carte-bannis" hidden>
         <div class="entete">
@@ -294,30 +184,14 @@
       <p class="resultat encart" id="resultat" role="status"></p>
       <div class="grille deux">
         <section class="carte action" aria-labelledby="t-gel">
-          <h3 class="titre" id="t-gel">Créations</h3>
+          <h3 class="titre" id="t-gel">Nouveaux comptes et fichiers</h3>
           <p class="note" id="gel-etat"></p>
           <p class="note" id="maint-etat" hidden></p>
           <button class="attention" type="button" id="gel"></button>
         </section>
-        <section class="carte action" id="action-ventes" aria-labelledby="t-ventes" hidden>
-          <h3 class="titre" id="t-ventes">Ventes des offres</h3>
-          <p class="note" id="ventes-etat"></p>
-          <button class="attention" type="button" id="ventes"></button>
-        </section>
-        <section class="carte action danger" aria-labelledby="t-detruire">
-          <form id="detruire" autocomplete="off">
-            <h3 class="titre" id="t-detruire">Détruire un lien signalé</h3>
-            <p class="note">Partage ou salon. Le lien part dans le corps de la demande, jamais dans l'adresse, et le champ est vidé aussitôt. La destruction est immédiate et définitive. Ensuite, qui ouvre ce lien (et les membres connectés d'un salon) lit : « Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation. » Le serveur ne garde que l'empreinte du lien et la date, 30 jours (D42-77).</p>
-            <p class="note">Vérifier avant de détruire : ouvrir le lien compte une ouverture (la dernière efface le partage pour ses destinataires, et l'expéditeur la voit). Préférez la capture jointe au signalement, sauf pour des abus sexuels sur mineurs : n'en demandez ni n'en gardez jamais (détenir ces images est un délit).</p>
-            <label for="lien">Lien signalé</label>
-            <input id="lien" type="password" autocomplete="off" spellcheck="false" required>
-            <button class="detruire" type="submit" id="detruire-bouton">Détruire ce lien</button>
-          </form>
-        </section>
         <section class="carte" aria-labelledby="t-ssh">
           <h3 class="titre" id="t-ssh">Par SSH seulement</h3>
           <p class="note">Couper les appels tout de suite : <code>sudo docker stop shhdrop-relais-turn-1</code> sur la machine (le relais repart à la prochaine installation). Le serveur ne fait que donner des identifiants ; ceux déjà donnés valent jusqu'à 4 h : une coupure côté serveur n'arrêterait pas les appels en cours.</p>
-          <p class="note">L'effacement d'urgence de tout le serveur n'est pas ici, volontairement : <code>cd /opt/shhdrop &amp;&amp; sudo deploy/deploy.sh admin wipe --yes</code> (efface tous les partages et tous les salons ; README §4).</p>
         </section>
       </div>
     </section>

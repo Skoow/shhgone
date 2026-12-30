@@ -224,7 +224,7 @@ test("Permissions-Policy : refus explicites reconnus, presse-papiers illisible, 
       const fp = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
       return fp && ["clipboard-read", "display-capture", "usb", "camera", "microphone", "clipboard-write"].map((f) => fp.allowsFeature(f));
     });
-    expect(allowed).toEqual([false, false, false, true, true, true]);
+    expect(allowed).toEqual([false, false, false, false, false, true]);
   }
   expect(policyMsgs).toEqual([]);
 });

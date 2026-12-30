@@ -183,7 +183,7 @@ func comptesAleatoire(t *testing.T, graine uint64) {
 				if err != nil {
 					t.Fatal(i, err)
 				}
-				c.ban, c.banLe = x.Vue.ID, jour()
+				c.ban, c.banLe = x.ID, jour()
 				bannis[c.nom] = c.ban
 			}
 		case a == 7 && len(bannis) > 0:
@@ -213,7 +213,7 @@ func comptesAleatoire(t *testing.T, graine uint64) {
 					t.Fatal(i, err)
 				}
 				c.tok = o.Jeton
-				if _, err := b.s.Supprimer(b.session(t, c.tok)); err != nil {
+				if err := b.s.Supprimer(b.session(t, c.tok)); err != nil {
 					t.Fatal(i, err)
 				}
 				c.efface = true

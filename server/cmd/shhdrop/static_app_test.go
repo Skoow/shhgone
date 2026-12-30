@@ -38,9 +38,16 @@ func TestAccueilEcritSeulementSurLaRacine(t *testing.T) {
 	if code, body := get("/"); code != 200 || !strings.Contains(body, "ACCUEIL ECRIT") {
 		t.Fatalf("/ : %d, accueil écrit attendu", code)
 	}
-	for _, p := range []string{"/send", "/shares"} {
-		if code, body := get(p); code != 200 || strings.Contains(body, "ACCUEIL ECRIT") {
-			t.Fatalf("%s : %d, app.html attendu (sans l'accueil écrit)", p, code)
+	if code, body := get("/verify"); code != 200 || strings.Contains(body, "ACCUEIL ECRIT") {
+		t.Fatalf("/verify : %d, app.html attendu (sans l'accueil écrit)", code)
+	}
+	// Ancien service : la même page, statut 410, même si un ancien fichier traîne dans le dossier.
+	if err := os.WriteFile(filepath.Join(static, "s.html"), []byte("ANCIEN"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for p := range arretees {
+		if code, body := get(p); code != 410 || body != "<!doctype html><title>Shhgone</title><div id=\"app\"></div>" {
+			t.Errorf("%s : %d %q", p, code, body)
 		}
 	}
 	// Page « Téléchargements » retirée (D42-33) : introuvable, comme toute adresse inconnue.

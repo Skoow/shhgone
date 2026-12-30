@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -98,19 +97,10 @@ func TestLireGrosCorpsInterdit(t *testing.T) {
 	_ = lire(httptest.NewRecorder(), r, &v, maxJSON+1)
 }
 
-// jamaisLu : corps qui signale sa lecture.
-type jamaisLu struct{ lu bool }
-
-func (j *jamaisLu) Read([]byte) (int, error) { j.lu = true; return 0, io.EOF }
-
-// Places prises : 503 busy, jamais 400 ; exclusion : gestion vérifiée avant toute lecture.
+// Places prises : 503 busy, jamais 400.
 func TestGrosCorpsOccupe(t *testing.T) {
-	e, _ := newEnvSalonCompteAvec(t, true)
+	e := newEnvCompte(t)
 	in := e.inscrire(t, remoteC, "zoe")
-	k := newKeys()
-	if code, corps := e.creerPour(t, k, in.session, remoteC, 4, 1); code != 201 {
-		t.Fatal(code, corps)
-	}
 	k64, k48 := e.srv.lim.Key(netip.MustParseAddr(strings.Split(remoteC, ":")[0]))
 	for range 8 { // IPv4 : le plafond du bloc
 		f, err := grosCorps.Acquire(k64, k48)
@@ -119,31 +109,10 @@ func TestGrosCorpsOccupe(t *testing.T) {
 		}
 		t.Cleanup(f)
 	}
-	for nom, r := range map[string]req{
-		"coffre": {method: "PUT", path: "/api/account/vault/private", hdr: sess(in.session),
-			body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})},
-		"exclusion": {method: "POST", path: "/api/rooms/exclude", hdr: hdrExclure(k.gestion, newKeys()), body: []byte(`{}`)},
-		"jetons": {method: "POST", path: "/api/payment/tokens", hdr: map[string]string{"X-Shh-Pass": passB64(1)},
-			body: []byte(`{"requetes":["AA"]}`)},
-	} {
-		r.remote = remoteC
-		w := e.do(r)
-		if w.Code != 503 || jsonOf(t, w)["error"] != "busy" || w.Header().Get("Retry-After") == "" {
-			t.Errorf("%s : %d %s", nom, w.Code, w.Body)
-		}
-	}
-	// Gestion d'aucun salon : refusée sans lire le corps ni prendre de place.
-	c := &jamaisLu{}
-	r := httptest.NewRequest("POST", "/api/rooms/exclude", c)
-	r.ContentLength = 100 << 10
-	r.Header.Set("Content-Type", "application/json")
-	for n, x := range hdrExclure(rnd(32), newKeys()) {
-		r.Header.Set(n, x)
-	}
-	w := httptest.NewRecorder()
-	e.h.ServeHTTP(w, r)
-	if w.Code != 403 || c.lu {
-		t.Fatalf("gestion inconnue : %d, corps lu %v", w.Code, c.lu)
+	w := e.do(req{method: "PUT", path: "/api/account/vault/private", hdr: sess(in.session), remote: remoteC,
+		body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})})
+	if w.Code != 503 || jsonOf(t, w)["error"] != "busy" || w.Header().Get("Retry-After") == "" {
+		t.Fatal(w.Code, w.Body)
 	}
 }
 

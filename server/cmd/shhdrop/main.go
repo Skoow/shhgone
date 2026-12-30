@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -32,8 +33,6 @@ import (
 	"github.com/skoow/shhdrop/server/internal/janitor"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
-	"github.com/skoow/shhdrop/server/internal/salon"
-	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/store"
 	"github.com/skoow/shhdrop/server/internal/telephone"
 	"github.com/skoow/shhdrop/server/internal/token"
@@ -41,7 +40,7 @@ import (
 
 func main() {
 	// Une panique non rattrapée n'écrit aucune pile ni valeur sur stderr (journaux) : une
-	// variable locale peut contenir un identifiant de partage ou un jeton (audit du 5 décembre).
+	// variable locale peut contenir un identifiant de compte ou un jeton (audit du 5 décembre).
 	debug.SetTraceback("none")
 	os.Exit(runCmd(os.Args, os.Stdout, os.Stderr))
 }
@@ -50,8 +49,8 @@ func main() {
 var serveFn = serve
 
 // runCmd : commande args[1]. Rien de ce que le programme ne maîtrise pas n'est recopié sur
-// stderr : ni l'argument reçu (il peut contenir un lien collé par erreur), ni
-// une erreur système (son chemin peut contenir l'identifiant interne d'un partage), voir
+// stderr : ni l'argument reçu (il peut contenir un secret collé par erreur), ni
+// une erreur système (son chemin peut contenir l'identifiant interne d'un fichier), voir
 // publicMessage. Les erreurs de configuration (config.FromEnv) ne reprennent que les valeurs
 // données par l'exploitant.
 func runCmd(args []string, stdout, stderr io.Writer) int {
@@ -69,9 +68,6 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			fmt.Fprintln(stderr, "erreur:", err)
 			return 1
-		}
-		if cfg.SalonsCleFile != "" && !cfg.Salons {
-			fmt.Fprintln(stderr, "attention: SHH_SALONS_CLE_FILE ignorée : salons coupés (SHH_SALONS), clé jamais lue")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		err = serveFn(ctx, cfg, stdout)
@@ -92,8 +88,7 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "erreur:", err)
 			return 1
 		}
-		// Les commandes d'administration lisent le lien signalé (K_accès en mémoire) : même
-		// durcissement que le serveur.
+		// Les commandes d'administration lisent les clés du serveur : même durcissement que lui.
 		if err := durcir(cfg); err != nil {
 			fmt.Fprintln(stderr, "erreur:", publicMessage(err))
 			return 1
@@ -130,31 +125,20 @@ func shown(msg string) error { return shownError{msg} }
 func shownf(format string, a ...any) error { return shownError{fmt.Sprintf(format, a...)} }
 
 // publicMessage : texte d'une erreur pour stderr. Un message écrit pour l'exploitant
-// (shownError, store.ErrNewerSchema, blob.ErrNoAllocate) est rendu tel quel ; toute autre
+// (shownError, store.ErrCheckpointBusy, blob.ErrNoAllocate) est rendu tel quel ; toute autre
 // erreur (système, base) est remplacée par un message fixe : son texte peut contenir un
-// chemin de fichier de partage, donc un identifiant interne (spec §9.4, §36).
+// chemin de fichier, donc un identifiant interne (spec §9.4, §36).
 func publicMessage(err error) string {
 	var s shownError
 	switch {
 	case errors.As(err, &s):
 		return s.msg
-	case errors.Is(err, store.ErrNewerSchema), errors.Is(err, store.ErrOldSchema), errors.Is(err, store.ErrSalonsPerimes),
-		errors.Is(err, store.ErrCheckpointBusy),
-		errors.Is(err, blob.ErrNoAllocate):
-		return firstKnown(err).Error()
+	case errors.Is(err, store.ErrCheckpointBusy):
+		return store.ErrCheckpointBusy.Error()
+	case errors.Is(err, blob.ErrNoAllocate):
+		return blob.ErrNoAllocate.Error()
 	}
-	return "échec (erreur système, détail non affiché : il peut contenir un identifiant de partage)"
-}
-
-// firstKnown : l'erreur connue de publicMessage contenue dans err.
-func firstKnown(err error) error {
-	for _, k := range []error{store.ErrNewerSchema, store.ErrOldSchema, store.ErrSalonsPerimes, store.ErrCheckpointBusy,
-		blob.ErrNoAllocate} {
-		if errors.Is(err, k) {
-			return k
-		}
-	}
-	return err
+	return "échec (erreur système, détail non affiché : il peut contenir un identifiant de fichier)"
 }
 
 func randomKey() ([]byte, error) {
@@ -176,9 +160,10 @@ func placeholder() http.Handler {
 }
 
 // prepareDataDir : SHH_DATA_DIR (absolu, vérifié par config) est créé s'il n'existe pas.
-// Un dossier existant doit être vide (premier démarrage) ou contenir shares.db et blobs/ :
-// sinon c'est sans doute le dossier d'un autre programme (/var, $HOME…), dont tightenPerms
-// forcerait les droits et dont Reconcile effacerait des fichiers.
+// Un dossier existant doit contenir comptes.db, ou n'avoir rien d'autre que ce que le serveur y
+// pose lui-même (premier démarrage) : sinon c'est le dossier d'un autre programme (/var, $HOME…),
+// dont tightenPerms forcerait les droits, ou un dossier qui a perdu ses comptes, qu'une base vide
+// remplacerait en silence.
 func prepareDataDir(dir string) error {
 	es, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -187,17 +172,22 @@ func prepareDataDir(dir string) error {
 	if err != nil {
 		return fmt.Errorf("SHH_DATA_DIR %s : %w", dir, err)
 	}
-	// lost+found : dossier créé par mkfs à la racine d'un volume ext4 dédié ; ignoré ici.
-	// Un simple fichier de ce nom, lui, n'est pas celui de mkfs.
-	es = slices.DeleteFunc(es, func(e fs.DirEntry) bool { return e.Name() == "lost+found" && e.Type().IsDir() })
+	es = slices.DeleteFunc(es, func(e fs.DirEntry) bool {
+		switch n := e.Name(); n {
+		case "lost+found": // créé par mkfs à la racine d'un volume ext4 dédié
+			return e.Type().IsDir()
+		case "frozen", "maintenance":
+			return e.Type().IsRegular()
+		default:
+			return strings.HasPrefix(n, "stats.db") && e.Type().IsRegular()
+		}
+	})
 	if len(es) == 0 {
 		return nil
 	}
-	db, err1 := os.Stat(filepath.Join(dir, "shares.db"))
-	blobs, err2 := os.Stat(filepath.Join(dir, "blobs"))
-	if err1 != nil || err2 != nil || !db.Mode().IsRegular() || !blobs.IsDir() {
-		return shownf("SHH_DATA_DIR %s n'est pas vide et ne contient pas shares.db et blobs/ : refus "+
-			"(dossier d'un autre programme ?) ; indiquer un dossier vide ou celui de Shhgone", dir)
+	if fi, err := os.Lstat(filepath.Join(dir, "comptes.db")); err != nil || !fi.Mode().IsRegular() {
+		return shownf("SHH_DATA_DIR %s n'est pas vide et ne contient pas comptes.db : refus (dossier d'un autre "+
+			"programme, ou comptes perdus ?) ; indiquer un dossier vide ou celui de Shhgone, ou restaurer une sauvegarde", dir)
 	}
 	return nil
 }
@@ -224,131 +214,58 @@ func checkStorage(dataDir string, max int64, used int64) error {
 	return nil
 }
 
-// tightenPerms resserre les droits au démarrage, même sur un dossier ou une base
-// créés auparavant avec des droits plus larges : dossiers 0700, base et annexes 0600.
-// SQLite crée les fichiers -wal et -shm avec les droits de la base.
-func tightenPerms(dataDir string) error {
-	blobs := filepath.Join(dataDir, "blobs")
-	if err := os.MkdirAll(blobs, 0o700); err != nil {
-		return err
-	}
-	for _, d := range []string{dataDir, blobs} {
-		if err := os.Chmod(d, 0o700); err != nil {
-			return err
-		}
-	}
-	db := filepath.Join(dataDir, "shares.db")
-	for _, f := range []string{db, db + "-wal", db + "-shm"} {
-		if err := os.Chmod(f, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
-}
+// tightenPerms resserre les droits du dossier de données (0700) au démarrage, même créé auparavant
+// avec des droits plus larges ; chaque base resserre les siens à son ouverture.
+func tightenPerms(dataDir string) error { return os.Chmod(dataDir, 0o700) }
 
-// salonsOf : ce que l'API sert, chaque fonction selon son interrupteur. m : gestionnaire des
-// salons (SHH_SALONS=1, sinon nil : aucune de leurs routes). cpt : compte, annuaire et
-// messagerie (SHH_COMPTES=1, sinon nil : aucune de leurs routes). turn : relais des appels du
-// salon et de la messagerie. L'origine n'est donnée qu'avec un salon ou un compte (WebSocket) :
-// sans eux, la CSP reste celle d'avant le salon, même si SHH_ORIGIN est posée.
-func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) api.Salons {
-	s := api.Salons{M: m, Turn: turn, AppVersionMin: cfg.AppVersionMin,
-		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes)}
+// reglages : ce que l'API sert. cpt : compte, annuaire et messagerie (SHH_COMPTES=1, sinon nil :
+// aucune de leurs routes, ni origine). turn : relais des appels.
+func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
+	r := api.Reglages{Turn: turn, Now: cfg.Now, Gel: filepath.Join(cfg.DataDir, "frozen"), AppVersionMin: cfg.AppVersionMin,
+		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes),
+		// Maintenance annoncée par deploy/maintenance.sh (D42-32) : fichier du dossier de données,
+		// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).
+		Maintenance: maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now)}
 	if cpt != nil {
-		s.Comptes, s.Annuaire, s.Boites, s.Fichiers = cpt.svc, cpt.annuaire, cpt.boites, cfg.Fichiers
+		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Fichiers = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cfg.Fichiers
 	}
-	if cfg.Salons || cpt != nil {
-		s.Origin = cfg.Origin
-	}
-	return s
+	return r
 }
 
 // capacityOf : places du serveur (config.Capacity) données à l'API.
 func capacityOf(cfg config.Config) api.Capacity {
 	c := cfg.Capacity
-	return api.Capacity{Uploads: c.Uploads, Downloads: c.Downloads, Watches: c.Watches, WebSockets: c.WebSockets,
-		Telephones: c.Telephones}
+	return api.Capacity{Uploads: c.Uploads, Downloads: c.Downloads, Telephones: c.Telephones}
 }
 
-// Dossiers du salon sous SHH_DATA_DIR : conversations et pièces (jamais blobs/, que
-// janitor.Reconcile vide de ce qu'il n'y connaît pas).
-const dirSalons, dirSalonPieces = "salons", "salon-pieces"
-
-// dirFichiers : fichiers de la messagerie sous SHH_DATA_DIR (jamais blobs/, comme les pièces).
+// dirFichiers : fichiers de la messagerie sous SHH_DATA_DIR.
 const dirFichiers = "fichiers"
 
-// ouvrirFichiers : fichiers de la messagerie sous SHH_STORAGE_MAX, avec les partages et les salons
-// (sm nil : sans salons). Ouverts même avec SHH_FICHIERS=0, pour effacer ceux déjà gardés.
-func ouvrirFichiers(cfg config.Config, cpt *comptes, svc *share.Service, sm *salon.Manager, gate *blob.Gate) error {
-	return cpt.boites.OuvrirFichiers(&blob.Store{Dir: filepath.Join(cfg.DataDir, dirFichiers), NoSparse: cfg.BehindProxy, Gate: gate},
-		func() (int64, error) {
-			u, err := svc.UsedShares()
-			if sm != nil {
-				u += sm.UsedBytes()
-			}
-			return u, err
-		}, cfg.StorageMaxBytes)
+// ouvrirFichiers : fichiers de la messagerie sous SHH_STORAGE_MAX, refusés pendant un gel. Ouverts
+// même avec SHH_FICHIERS=0, pour effacer ceux déjà gardés. En production (derrière le proxy), pas de
+// fichier creux : le disque doit savoir réserver la place.
+func ouvrirFichiers(cfg config.Config, cpt *comptes, gate *blob.Gate) error {
+	st := &blob.Store{Dir: filepath.Join(cfg.DataDir, dirFichiers), NoSparse: cfg.BehindProxy, Gate: gate}
+	gel := filepath.Join(cfg.DataDir, "frozen")
+	if err := cpt.boites.OuvrirFichiers(st, func() bool { return maintenance.Gele(gel) }, cfg.StorageMaxBytes); err != nil {
+		return err
+	}
+	// Sondes laissées par un arrêt brutal pendant CheckAllocate.
+	if err := st.RemoveProbes(); err != nil {
+		return err
+	}
+	if st.NoSparse {
+		if err := st.CheckAllocate(); err != nil {
+			return fmt.Errorf("SHH_BEHIND_PROXY=1 : %w", err)
+		}
+	}
+	return nil
 }
 
-// salonWait : attente, à l'arrêt, de la fin des WebSocket du salon avant la fermeture de la
+// boitesWait : attente, à l'arrêt, de la fin des WebSocket des boîtes avant la fermeture de la
 // base (FermerTout ne les attend pas ; l'écrivain d'un client qui ne lit plus rend au plus
 // après 1 s).
-const salonWait = 5 * time.Second
-
-// setupSalons : sans SHH_SALONS=1, rien (nil : aucune route, aucun dossier créé ; ExtraUsed des
-// partages : la place réservée de la messagerie seule, ou non câblé sans elle). Sinon le gestionnaire du salon, dossiers en 0700, purge au démarrage
-// faite (avant l'écoute), et l'usage du salon ajouté à celui des partages (ExtraUsed). Le
-// gestionnaire voit les partages par UsedShares, qui n'inclut jamais ExtraUsed : aucun double
-// compte. cpt (SHH_COMPTES=1, sinon nil) : le gestionnaire lit le palier d'un compte dans
-// cpt.svc, créé ensuite par brancherComptes (avant l'écoute), et la place réservée de la
-// messagerie (son budget) est vue des deux côtés.
-func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.Limiter, gate *blob.Gate,
-	vidage *store.Vidage, cpt *comptes) (*salon.Manager, error) {
-	if !cfg.Salons {
-		if cpt != nil {
-			svc.ExtraUsed = cpt.boites.Place
-		}
-		return nil, nil
-	}
-	var palier func([16]byte) (salon.Palier, error)
-	if cpt != nil {
-		palier = api.PalierDuCompte(&cpt.svc)
-	}
-	// Salons persistants (conception du salon v3 §5.2) : clé maîtresse lue (tirée si elle manque),
-	// sans elle aucun salon n'est repris après un redémarrage. Message : le chemin, jamais la clé.
-	var cleReprise *[32]byte
-	if cfg.SalonsCleFile != "" {
-		k, _, err := salon.LireCleMaitresse(cfg.SalonsCleFile)
-		if err != nil {
-			return nil, shown(err.Error())
-		}
-		cleReprise = &k
-	}
-	// Messagerie (SHH_COMPTES=1) : sa place réservée (boites.Service.Place) vue par les salons avec
-	// les partages, et par les partages avec les salons.
-	messagerie := func() int64 { return 0 }
-	if cpt != nil {
-		messagerie = cpt.boites.Place
-	}
-	partages := func() (int64, error) {
-		u, err := svc.UsedShares()
-		return u + messagerie(), err
-	}
-	m, err := salon.NewManager(salon.Config{DB: db,
-		Pieces:               &blob.Store{Dir: filepath.Join(cfg.DataDir, dirSalonPieces), NoSparse: cfg.BehindProxy, Gate: gate},
-		DossierConversations: filepath.Join(cfg.DataDir, dirSalons), Now: cfg.Now, Max: cfg.SalonsMax,
-		StorageMax: cfg.StorageMaxBytes, UsedPartages: partages, OnAbandon: lim.AbandonUpload,
-		SalonFramesTotal: cfg.Capacity.SalonFramesTotal,
-		ConvDiskOps:      cfg.Capacity.ConvDiskOps, Vidage: vidage, Palier: palier, CleReprise: cleReprise})
-	if err != nil {
-		return nil, err
-	}
-	if err := m.PurgerAuDemarrage(); err != nil {
-		return nil, err
-	}
-	svc.ExtraUsed = func() int64 { return m.UsedBytes() + messagerie() }
-	return m, nil
-}
+const boitesWait = 5 * time.Second
 
 // comptes : clé du serveur et base des comptes (conception du compte par passkey §6), puis, au
 // branchement (brancherComptes), le service servi par l'API.
@@ -361,8 +278,8 @@ type comptes struct {
 	// msg : messagerie.db (boîtes de conversation, jamais sauvegardée) et son service.
 	msg    *sql.DB
 	boites *boites.Service
-	// vidage : vidages du WAL de messagerie.db.
-	vidage *store.Vidage
+	// vidage, vidageComptes : vidages du WAL de messagerie.db et de comptes.db.
+	vidage, vidageComptes *store.Vidage
 }
 
 // setupComptes : sans SHH_COMPTES=1, rien (nil : aucun fichier lu ni créé). Sinon K_serveur lu
@@ -393,7 +310,7 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 		db.Close()
 		return nil, err
 	}
-	c := &comptes{db: db, cles: cles, msg: msg, vidage: store.NewVidage(msg)}
+	c := &comptes{db: db, cles: cles, msg: msg, vidage: store.NewVidage(msg), vidageComptes: store.NewVidage(db)}
 	if c.boites, err = boites.NewService(msg, func(j []byte) error { return c.annuaire.DepenserJeton(annuaire.Demande, j) },
 		cfg.Now, cfg.StorageMaxBytes/boites.PartMessagerie, cfg.Capacity.BoitesMem, c.vidage); err != nil {
 		msg.Close()
@@ -460,11 +377,19 @@ func telephoneDe(cfg config.Config) (*telephone.Marques, error) {
 	return &m, nil
 }
 
+// emetteurJetons : issuer_name des jetons anonymes de l'annuaire : l'hôte public du site
+// (SHH_ORIGIN sans schéma ni port).
+func emetteurJetons(origine string) string {
+	e := strings.TrimPrefix(strings.TrimPrefix(origine, "https://"), "http://")
+	if h, _, err := net.SplitHostPort(e); err == nil {
+		return h
+	}
+	return e
+}
+
 // brancherComptes : service du compte (aucune connexion sortante, sauf telephoneDe), sur le
-// limiteur de l'API. sm (SHH_SALONS=1, sinon nil) : crochets des salons du
-// compte (fermeture, nombre, liste, destruction). pai (SHH_PAIEMENT=1, sinon nil) : crochets des
-// pass rattachés au compte (pass connu, révocation à l'effacement d'un banni ; D42-61).
-func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *salon.Manager, pai *paiements) error {
+// limiteur de l'API.
+func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter) error {
 	if cpt != nil {
 		wa, err := compte.NouvellesCeremonies(cfg.Origin, cfg.WebAuthnOriginesApps)
 		if err != nil {
@@ -474,17 +399,6 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 			Jour: cfg.ComptesJour, Supprimes: filepath.Join(cfg.DataDir, compte.DossierSupprimes)}
 		if cc.Attestation, err = attestationDe(cfg); err != nil {
 			return shown(err.Error())
-		}
-		if sm != nil {
-			api.BrancherSalonsDuCompte(&cc, sm)
-		}
-		if pai != nil {
-			cc.PassConnu, cc.RevoquerPass = pai.svc.Connu, pai.svc.RevoquerEmpreinte
-			// D42-86 : limites des salons selon l'offre d'un pass rattaché au compte.
-			cc.OffreDuPass = func(q [32]byte) (int, int64, error) {
-				o, r, err := pai.svc.OffreActive(q)
-				return int(o), r, err
-			}
 		}
 		svc, err := compte.NewService(cc)
 		if err != nil {
@@ -497,24 +411,6 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 		}
 	}
 	return nil
-}
-
-// usedAtStart : place déjà prise sous SHH_STORAGE_MAX au démarrage (checkStorage) : partages,
-// salon actif, pièces et conversations (rien après la purge, compté quand même), et, compte actif,
-// trames, points et fichiers de la messagerie.
-func usedAtStart(svc *share.Service, m *salon.Manager, cpt *comptes) (int64, error) {
-	used, err := svc.UsedShares()
-	if err != nil {
-		return 0, err
-	}
-	if cpt != nil {
-		used += cpt.boites.Octets() + cpt.boites.OctetsFichiers()
-	}
-	if m == nil {
-		return used, nil
-	}
-	u, err := m.Usage()
-	return used + u, err
 }
 
 // shutdownTimeout : délai laissé aux requêtes en cours à l'arrêt (variable pour les tests).
@@ -556,106 +452,45 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	static := placeholder()
 	if cfg.StaticDir != "" {
 		var err error
-		if static, err = staticHandler(cfg.StaticDir, cfg.Comptes, cfg.Comptes && cfg.Salons); err != nil {
+		if static, err = staticHandler(cfg.StaticDir, cfg.Comptes); err != nil {
 			return err
 		}
 	}
 	if err := prepareDataDir(cfg.DataDir); err != nil {
 		return err
 	}
-	// Avant l'ouverture (fichiers existants) et après (fichiers que SQLite vient de créer).
 	if err := tightenPerms(cfg.DataDir); err != nil {
 		return err
 	}
-	db, err := store.Open(filepath.Join(cfg.DataDir, "shares.db"))
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if err := tightenPerms(cfg.DataDir); err != nil {
-		return err
-	}
-	// En production (derrière le proxy), pas de fichier creux : la place doit être allouée.
-	// Limites en mémoire ; un envoi effacé sans finalize compte en octets abandonnés (§29.5).
-	// Une seule borne des appels de fichiers pour les partages et les pièces.
 	gate := blob.NewGate(max(1, cfg.Capacity.DiskOps))
-	// Vidages regroupés du WAL, communs aux partages et aux salons ; leur boucle
-	// tourne plus bas, avec le janitor.
-	vidage := store.NewVidage(db)
 	lim := limits.New(cfg.Now)
-	lim.SetStorage(cfg.StorageMaxBytes) // part équitable du stockage
 	lim.SetSegmentsPerMin(cfg.Capacity.SegmentsPerMin)
-	svc, err := share.NewService(share.Config{DB: db, OnAbandon: func(id string, _ int) { lim.AbandonUpload(id) },
-		Blobs: &blob.Store{Dir: filepath.Join(cfg.DataDir, "blobs"), NoSparse: cfg.BehindProxy, Gate: gate},
-		Now:   cfg.Now, StorageMax: cfg.StorageMaxBytes, FrozenFile: filepath.Join(cfg.DataDir, "frozen"), Vidage: vidage,
-		EgressMax: cfg.ShareEgressMax, GratuitPart: cfg.GratuitPart})
-	if err != nil {
-		return err
-	}
-	// Envois en cours, « draining » et ouvertures des partages vivants repris (D42-31 : rien ne
-	// se perd après un redémarrage) ; envois sans ligne de reprise ou échus et partages échus
-	// effacés (spec §36 S12, §41.8) ; puis fichiers sans ligne et lignes sans fichier.
-	if _, err := svc.PurgeAtStart(); err != nil {
-		return err
-	}
-	if err := janitor.Reconcile(svc); err != nil {
-		return err
-	}
-	// Comptes avant salons : le gestionnaire lit le palier dans le service du compte, qui reçoit
-	// ensuite les crochets du gestionnaire (brancherComptes).
 	cpt, err := setupComptes(cfg)
 	if err != nil {
 		return err
 	}
+	var used int64
 	if cpt != nil {
 		defer cpt.db.Close()
 		defer cpt.msg.Close()
-	}
-	sm, err := setupSalons(cfg, db, svc, lim, gate, vidage, cpt)
-	if err != nil {
-		return err
-	}
-	if cpt != nil {
-		if err := ouvrirFichiers(cfg, cpt, svc, sm, gate); err != nil {
+		if err := ouvrirFichiers(cfg, cpt, gate); err != nil {
 			return err
 		}
-	}
-	// Paiement (SHH_PAIEMENT=1) : base à part ouverte avant l'écoute, et avant le service du compte, qui en reçoit les crochets des pass (D42-61).
-	pai, err := setupPaiement(cfg)
-	if err != nil {
-		return err
-	}
-	if pai != nil {
-		defer pai.db.Close()
-	}
-	if err := brancherComptes(cfg, cpt, lim, sm, pai); err != nil {
-		return err
-	}
-	// Vidage du WAL au démarrage, APRÈS les purges (partages : PurgeAtStart et Reconcile ;
-	// salons : PurgerAuDemarrage) et avant l'écoute : ni un -wal laissé par un arrêt brutal ni
-	// les lignes que les purges viennent d'effacer ne restent lisibles dans shares.db-wal ou
-	// dans shares.db (placé avant les purges, il laissait les partages purgés dans la base
-	// jusqu'au premier passage du janitor, ≈ 55 s). Base occupée : seul un autre processus peut
-	// la tenir ici (outil de sauvegarde, sqlite3) ; refus de démarrer, message fixe
-	// (store.ErrCheckpointBusy), comme le fait déjà la purge des salons.
-	if err := store.Checkpoint(db); err != nil {
-		return err
-	}
-	used, err := usedAtStart(svc, sm, cpt)
-	if err != nil {
-		return err
+		if err := brancherComptes(cfg, cpt, lim); err != nil {
+			return err
+		}
+		// Vidage des WAL avant l'écoute : ni un -wal laissé par un arrêt brutal ni des lignes
+		// effacées n'y restent lisibles. Base occupée : seul un autre processus peut la tenir ici
+		// (outil de sauvegarde, sqlite3) ; refus de démarrer, message fixe.
+		for _, db := range []*sql.DB{cpt.db, cpt.msg} {
+			if err := store.Checkpoint(db); err != nil {
+				return err
+			}
+		}
+		used = cpt.boites.Octets() + cpt.boites.OctetsFichiers()
 	}
 	if err := checkStorage(cfg.DataDir, cfg.StorageMaxBytes, used); err != nil {
 		return err
-	}
-	// Sondes laissées par un arrêt brutal pendant CheckAllocate.
-	if err := svc.Blobs.RemoveProbes(); err != nil {
-		return err
-	}
-	if svc.Blobs.NoSparse {
-		if err := svc.Blobs.CheckAllocate(); err != nil {
-			return fmt.Errorf("SHH_BEHIND_PROXY=1 : %w", err)
-		}
 	}
 
 	// Clés tirées à chaque démarrage, gardées en mémoire seulement (spec §7.7).
@@ -675,36 +510,16 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		}
 		turn = api.Turn{URLs: cfg.TurnURLs, Secret: sec}
 	}
-	sal := salonsOf(cfg, sm, cpt, turn)
-	if pai != nil {
-		sal.Paiement = pai.svc // SHH_PAIEMENT=0 : nil, aucune route /api/payment/*
-	}
-	// Maintenance annoncée par deploy/maintenance.sh (D42-32) : fichier du dossier de données,
-	// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).
-	sal.Maintenance = maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now)
-	handler, probes := api.NewWithProbes(svc, token.New(tokKey, cfg.Now), lim,
-		captcha.New(capKey, cfg.Now), static, cfg.BehindProxy, cfg.TrustedProxies, sal, capacityOf(cfg))
+	handler, probes := api.NewWithProbes(token.New(tokKey, cfg.Now), lim, captcha.New(capKey, cfg.Now), static,
+		cfg.BehindProxy, cfg.TrustedProxies, reglages(cfg, cpt, turn), capacityOf(cfg))
 	srv := newHTTPServer(handler)
-	if sm != nil {
-		// net/http ne suit plus une connexion mise à niveau : Shutdown ne l'attend pas.
-		srv.RegisterOnShutdown(sm.FermerTout)
-		// Exécuté avant db.Close (defer) et après l'arrêt de l'entretien (defer posé plus bas, donc
-		// exécuté avant celui-ci) : WebSocket fermés et attendus (au plus salonWait), puis salons
-		// ouverts rangés pour le démarrage suivant (salons persistants ; sans clé maîtresse, rien).
-		// Aucune sortie : une erreur laisse le salon non repris (repli du client : rejoindre).
-		defer func() {
-			sm.FermerTout()
-			sm.AttendreConnexions(salonWait)
-			_, _ = sm.Sauvegarder()
-		}()
-	}
 	if cpt != nil {
-		// Comme les salons : WebSocket des boîtes fermés à l'arrêt, puis attendus avant la
-		// fermeture de messagerie.db (defer posé plus haut, donc exécuté après celui-ci).
+		// net/http ne suit plus une connexion mise à niveau : WebSocket des boîtes fermés à l'arrêt,
+		// puis attendus avant la fermeture de messagerie.db (defer posé plus haut, donc exécuté après).
 		srv.RegisterOnShutdown(cpt.boites.FermerTout)
 		defer func() {
 			cpt.boites.FermerTout()
-			cpt.boites.AttendreConnexions(salonWait)
+			cpt.boites.AttendreConnexions(boitesWait)
 		}()
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)
@@ -717,12 +532,9 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	// Tableau de bord d'administration : écouteur à part, après l'écouteur public ; s'il ne
 	// s'ouvre pas, le serveur public tourne quand même.
-	ad := adminDeps{svc: svc, sm: sm, db: db, gate: gate, lim: lim, probes: probes, start: start}
+	ad := adminDeps{gate: gate, probes: probes, start: start}
 	if cpt != nil {
-		ad.cpt, ad.boites = cpt.svc, cpt.boites
-	}
-	if pai != nil {
-		ad.pai = pai.svc
+		ad.cpt, ad.boites, ad.vidages = cpt.svc, cpt.boites, []*store.Vidage{cpt.vidageComptes, cpt.vidage}
 	}
 	// Historique quotidien du tableau de bord (stats.db, D42-57) : seulement avec
 	// SHH_ADMIN_LISTEN ; fermé après l'arrêt de son relevé (defer posé avant celui de jcancel).
@@ -731,82 +543,33 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	defer startAdmin(cfg, out, ad)()
 	// Entretien hors de ctx (revue finale) : à l'arrêt (SIGTERM), srv.Shutdown laisse jusqu'à
-	// shutdownTimeout aux téléchargements en cours ; l'entretien (octets lus rangés, vidages du
-	// WAL, salon) doit tourner jusqu'au bout. Arrêté par jcancel (defer ci-dessous), donc après
-	// srv.Shutdown et la fin de Serve, ou au retour sur une erreur de Serve.
+	// shutdownTimeout aux requêtes en cours ; l'entretien (vidages du WAL) tourne jusqu'au bout.
+	// Arrêté par jcancel (defer ci-dessous), donc après srv.Shutdown et la fin de Serve, ou au
+	// retour sur une erreur de Serve.
 	jctx, jcancel := context.WithCancel(context.Background())
 	if entretienDemarre != nil {
 		entretienDemarre(jctx)
 	}
-	jdone := make(chan struct{})
-	wdone := make(chan struct{})
-	go func() { janitor.Run(jctx, svc, 60*time.Second); close(jdone) }()
-	// Vidages du WAL demandés par les effacements : au plus un par seconde, hors des requêtes.
-	vdone := make(chan struct{})
-	go func() { vidage.Run(jctx); close(vdone) }()
-	mdone := make(chan struct{})
+	var entretien sync.WaitGroup
+	entretien.Go(func() { janitor.Run(jctx, cfg.DataDir, gate, ad.vidages, 60*time.Second) })
 	if cpt != nil {
-		go func() { cpt.vidage.Run(jctx); close(mdone) }()
-	} else {
-		close(mdone)
-	}
-	// Chaque seconde : partages effacés hors du serveur (shhdrop admin destroy) → flux
-	// coupés et surveillances prévenues (spec §41.8).
-	go func() { janitor.Watch(jctx, svc, time.Second); close(wdone) }()
-	// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go, bannis depuis 7 jours, sessions échues, demandes de contact de 30 jours),
-	// au démarrage puis au premier tour de chaque jour UTC.
-	edone := make(chan struct{})
-	if cpt != nil {
-		go func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour); close(edone) }()
-	} else {
-		close(edone)
-	}
-	// Fichiers de la messagerie : chaque minute.
-	// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues), au
-	// démarrage puis au premier tour de chaque jour UTC.
-	bdone, fdone := make(chan struct{}), make(chan struct{})
-	if cpt != nil {
-		go func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute); close(fdone) }()
-		go func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour); close(bdone) }()
-	} else {
-		close(fdone)
-		close(bdone)
-	}
-	// Paiement : passe quotidienne (commandes non payées, commandes et pass échus).
-	pdone := make(chan struct{})
-	if pai != nil {
-		go func() { janitor.Paiements(jctx, pai.svc, cfg.Now, time.Hour); close(pdone) }()
-	} else {
-		close(pdone)
+		// Vidages du WAL demandés par les effacements : au plus un par seconde, hors des requêtes.
+		entretien.Go(func() { cpt.vidage.Run(jctx) })
+		// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go,
+		// bannis depuis 7 jours, sessions échues, demandes de contact de 30 jours), au démarrage puis
+		// au premier tour de chaque jour UTC.
+		entretien.Go(func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour) })
+		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })
+		// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues).
+		entretien.Go(func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour) })
 	}
 	// Historique : relevé chaque minute et à minuit UTC, un dernier à l'arrêt.
-	hdone := make(chan struct{})
 	if ad.hist != nil {
-		go func() { ad.hist.Run(jctx); close(hdone) }()
-	} else {
-		close(hdone)
-	}
-	// Salon : entretien chaque seconde, passe mémoire et passe disque dans deux boucles
-	// (échéances, sièges hors ligne, pièces, salons échus, lignes supprimées par
-	// l'administrateur), arrêté avant la fermeture de la base.
-	rdone := make(chan struct{})
-	if sm != nil {
-		go func() { sm.Run(jctx); close(rdone) }()
-	} else {
-		close(rdone)
+		entretien.Go(func() { ad.hist.Run(jctx) })
 	}
 	defer func() {
 		jcancel()
-		<-jdone
-		<-wdone
-		<-rdone
-		<-vdone
-		<-mdone
-		<-edone
-		<-bdone
-		<-fdone
-		<-pdone
-		<-hdone
+		entretien.Wait()
 	}()
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()

@@ -6,8 +6,7 @@
 //   - une base à part, stats.db, dans SHH_DATA_DIR, ouverte seulement avec le tableau de bord
 //     (SHH_ADMIN_LISTEN) ; une seule table, jours : une ligne par jour UTC (minuit, en secondes
 //     Unix), que des colonnes INTEGER ≥ 0. Aucun identifiant, aucune adresse, aucun pseudo,
-//     aucun pass, aucune commande, aucun montant reçu, aucun contenu, aucune heure : rien qui
-//     relie une personne, un partage ou un salon ;
+//     aucun contenu, aucune heure : rien qui relie une personne ou une conversation ;
 //   - les compteurs du processus (internal/usage et les autres, lus par Config.Lire) sont
 //     relevés une fois par minute et à minuit UTC ; leur différence avec le relevé précédent
 //     s'ajoute au jour en cours. La ligne du jour n'est écrite qu'à ce relevé, et seulement si
@@ -18,10 +17,12 @@
 //   - dates du fichier effacées par l'entretien (janitor.brouillerDates) ;
 //   - le tableau de bord est un plus : une erreur ici ne coupe jamais le service.
 //
-// Ce que la base dit, et pas plus : l'activité totale de chaque jour (combien de partages,
-// d'ouvertures, d'octets, de salons, de ventes par offre…). Avec très peu d'utilisateurs, un
-// total d'un jour peut correspondre à une seule personne ; le jour d'un achat est déjà dans
-// paiements.db (début du pass), celui d'une inscription dans comptes.db (cree_jour).
+// Ce que la base dit, et pas plus : l'activité totale de chaque jour (octets,
+// inscriptions, erreurs…). Avec très peu d'utilisateurs, un total d'un jour peut correspondre à
+// une seule personne ; le jour d'une inscription est déjà dans comptes.db (cree_jour).
+//
+// Une base écrite avant le 30 décembre 2026 garde ses colonnes de l'ancien service, à zéro pour
+// les nouveaux jours, jusqu'à ce que Garde les efface.
 package historique
 
 import (
@@ -36,7 +37,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
@@ -58,72 +58,29 @@ var ErrPlusRecente = errors.New("stats.db créée par une version plus récente 
 //   - somme : différence de deux relevés d'un compteur du processus, ajoutée ; somme sur une
 //     période ;
 //   - max : plus haut atteint dans la fenêtre du relevé (pics) ; plus haut de la période ;
-//   - jour : valeur du jour au moment du relevé (expéditeurs distincts, lus dans les quotas du
-//     jour, qui repartent de zéro à minuit à Paris, 22 h ou 23 h UTC) : le plus haut relevé du
-//     jour UTC ; plus haut d'un jour sur une période (jamais une somme : une même
-//     connexion compterait deux fois) ;
 //   - dernier : valeur à l'instant du relevé (disque) ; sans objet sur une période (0).
 type Compteurs struct {
-	PartagesCrees  int64 `json:"partages_crees" agg:"somme"`
-	EnvoisTermines int64 `json:"envois_termines" agg:"somme"`
-	// Ouvertures : mots de passe justes (déverrouillages), comme usage.Deverrouillages.
-	Ouvertures   int64 `json:"ouvertures" agg:"somme"`
+	// Fichiers chiffrés de la messagerie reçus et servis.
 	OctetsRecus  int64 `json:"octets_recus" agg:"somme"`
 	OctetsServis int64 `json:"octets_servis" agg:"somme"`
-	Destructions int64 `json:"destructions" agg:"somme"`
-	SalonsCrees  int64 `json:"salons_crees" agg:"somme"`
-	EntreesSalon int64 `json:"entrees_salon" agg:"somme"`
-	// AppelsOuverts : droits d'appel payants pris (un jeton dépensé pour un siège) ;
-	// AppelsGratuits : appels gratuits lancés (D42-66).
-	AppelsOuverts  int64 `json:"appels_ouverts" agg:"somme"`
-	AppelsGratuits int64 `json:"appels_gratuits" agg:"somme"`
 	// Inscriptions : comptes créés (SHH_COMPTES=1, sinon 0).
 	Inscriptions int64 `json:"inscriptions" agg:"somme"`
-	// Partages payants par offre (jetons dépensés).
-	PartagesPlus int64 `json:"partages_plus" agg:"somme"`
-	PartagesPro  int64 `json:"partages_pro" agg:"somme"`
-	// Pass vendus (paiements crédités) par offre et période ; jamais un montant.
-	VentesPlusMois int64 `json:"ventes_plus_mois" agg:"somme"`
-	VentesPlusAn   int64 `json:"ventes_plus_an" agg:"somme"`
-	VentesProMois  int64 `json:"ventes_pro_mois" agg:"somme"`
-	VentesProAn    int64 `json:"ventes_pro_an" agg:"somme"`
-	// Signalements reçus (toutes catégories), partages et salons.
-	SignalementsPartage int64 `json:"signalements_partage" agg:"somme"`
-	SignalementsSalon   int64 `json:"signalements_salon" agg:"somme"`
 	// Erreurs et problèmes (D42-57), catégories fixes, tag erreur : dernière heure d'apparition
-	// suivie en mémoire (Erreurs). Refus pour limites : limite de débit (429), plafond de sortie
-	// d'un partage.
-	RefusDebit  int64 `json:"refus_debit" agg:"somme" erreur:"oui"`
-	RefusSortie int64 `json:"refus_sortie" agg:"somme" erreur:"oui"`
+	// suivie en mémoire (Erreurs). Refus de la limite de débit (429).
+	RefusDebit int64 `json:"refus_debit" agg:"somme" erreur:"oui"`
 	// Réponses 5xx de l'API par groupe de routes (usage.Groupe*).
-	Erreurs5xxPartages int64 `json:"erreurs_5xx_partages" agg:"somme" erreur:"oui"`
-	Erreurs5xxSalons   int64 `json:"erreurs_5xx_salons" agg:"somme" erreur:"oui"`
-	Erreurs5xxCompte   int64 `json:"erreurs_5xx_compte" agg:"somme" erreur:"oui"`
-	Erreurs5xxPaiement int64 `json:"erreurs_5xx_paiement" agg:"somme" erreur:"oui"`
-	Erreurs5xxAutres   int64 `json:"erreurs_5xx_autres" agg:"somme" erreur:"oui"`
-	// Paniques récupérées : gestionnaires de l'API, entretien (partages, comptes, paiement),
-	// entretien du salon.
+	Erreurs5xxCompte int64 `json:"erreurs_5xx_compte" agg:"somme" erreur:"oui"`
+	Erreurs5xxAutres int64 `json:"erreurs_5xx_autres" agg:"somme" erreur:"oui"`
+	// Paniques récupérées : gestionnaires de l'API, entretien.
 	Paniques int64 `json:"paniques" agg:"somme" erreur:"oui"`
-	// Tours d'entretien ratés (janitor : partages, surveillance, comptes, paiement).
+	// Tours d'entretien ratés (janitor).
 	EntretienRate int64 `json:"entretien_rate" agg:"somme" erreur:"oui"`
-	// Vidages du WAL de shares.db ratés (base tenue par un autre programme).
+	// Vidages du WAL ratés (base tenue par un autre programme).
 	VidagesWalRates int64 `json:"vidages_wal_rates" agg:"somme" erreur:"oui"`
-	// Salon : suppressions de lignes ratées par l'entretien ; passes de persistance qui n'ont
-	// pas pu tout écrire sur disque ; WebSocket fermés par le serveur sur une erreur (1011).
-	NettoyagesRates  int64 `json:"nettoyages_rates" agg:"somme" erreur:"oui"`
-	PersistanceRatee int64 `json:"persistance_ratee" agg:"somme" erreur:"oui"`
-	WebSocketErreurs int64 `json:"websocket_erreurs" agg:"somme" erreur:"oui"`
-	// Paiement : webhooks refusés (signature fausse ou commande inconnue), anomalies (montant
-	// ou devise inattendus), relectures chez le prestataire refusées.
-	PaiementWebhooksRefuses int64 `json:"paiement_webhooks_refuses" agg:"somme" erreur:"oui"`
-	PaiementAnomalies       int64 `json:"paiement_anomalies" agg:"somme" erreur:"oui"`
-	PaiementRelectures      int64 `json:"paiement_relectures_refusees" agg:"somme" erreur:"oui"`
-	// Expediteurs : connexions distinctes ayant créé un partage ce jour de Paris (nombre seulement).
-	Expediteurs int64 `json:"expediteurs" agg:"jour"`
 	// Pics d'envois et de lectures de segments simultanés.
 	PicEnvois   int64 `json:"pic_envois" agg:"max"`
 	PicLectures int64 `json:"pic_lectures" agg:"max"`
-	// Disque libre et octets occupés (partages et salon), au dernier relevé du jour : rythme
+	// Disque libre et octets des fichiers de la messagerie, au dernier relevé du jour : rythme
 	// de remplissage, jours restants.
 	DisqueLibre    int64 `json:"disque_libre" agg:"dernier"`
 	OctetsUtilises int64 `json:"octets_utilises" agg:"dernier"`
@@ -134,7 +91,6 @@ type agg uint8
 const (
 	somme agg = iota
 	maxi
-	duJour
 	dernier
 )
 
@@ -162,8 +118,6 @@ var champs = func() []champ {
 		case "somme":
 		case "max":
 			c.agg = maxi
-		case "jour":
-			c.agg = duJour
 		case "dernier":
 			c.agg = dernier
 		default:
@@ -185,22 +139,12 @@ func cumuler(a *Compteurs, b Compteurs) {
 		switch f.agg {
 		case somme:
 			*pa += vb
-		case maxi, duJour:
+		case maxi:
 			*pa = max(*pa, vb)
 		case dernier:
 			*pa = 0
 		}
 	}
-}
-
-// CAEstime : chiffre d'affaires estimé, en centimes d'euro : pass vendus × prix public de
-// l'offre (paiement.Prix, offres.go). Jamais un montant reçu (le serveur n'en garde aucun) :
-// ni remboursement, ni rétractation.
-func CAEstime(c Compteurs) int64 {
-	return c.VentesPlusMois*paiement.Prix(paiement.Plus, paiement.JoursMois) +
-		c.VentesPlusAn*paiement.Prix(paiement.Plus, paiement.JoursAn) +
-		c.VentesProMois*paiement.Prix(paiement.Pro, paiement.JoursMois) +
-		c.VentesProAn*paiement.Prix(paiement.Pro, paiement.JoursAn)
 }
 
 // Config de l'historique.
@@ -209,7 +153,7 @@ type Config struct {
 	Chemin string
 	Now    func() time.Time
 	// Lire : relevé des compteurs du processus. Champs « somme » : totaux depuis le démarrage
-	// (monotones) ; « max » : plus haut depuis le relevé précédent ; « jour » et « dernier » :
+	// (monotones) ; « max » : plus haut depuis le relevé précédent ; « dernier » :
 	// valeur à l'instant. Appelé seulement par le relevé (une fois par minute).
 	Lire func() Compteurs
 	// Plafond : SHH_STORAGE_MAX moins la part de la messagerie (jours avant le plafond).
@@ -420,7 +364,7 @@ func (h *Historique) Releve() error {
 	var errs []error
 	if j != h.jour { // ou un jour d'avant : horloge en avance, puis corrigée
 		// Ce qui a été compté depuis le relevé précédent appartient au jour fini (le relevé
-		// est réglé sur minuit) ; les expéditeurs distincts lus maintenant, au nouveau jour.
+		// est réglé sur minuit).
 		ajouter(&h.courant, d)
 		if h.courant != h.ecrit {
 			if err := h.ecrire(h.jour, h.courant); err != nil {
@@ -441,7 +385,6 @@ func (h *Historique) Releve() error {
 	} else {
 		ajouter(&h.courant, d)
 	}
-	h.courant.Expediteurs = max(h.courant.Expediteurs, lu.Expediteurs)
 	if h.courant != h.ecrit {
 		err := h.ecrire(h.jour, h.courant)
 		errs = append(errs, err)
@@ -459,8 +402,7 @@ func (h *Historique) Releve() error {
 	return e
 }
 
-// ajouter : différence d d'un relevé ajoutée au jour c. Expéditeurs (« jour ») : pris par
-// l'appelant, pour le seul jour du relevé.
+// ajouter : différence d d'un relevé ajoutée au jour c.
 func ajouter(c *Compteurs, d Compteurs) {
 	for _, f := range champs {
 		p, v := c.champ(f.i), *d.champ(f.i)

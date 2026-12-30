@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/config"
 )
 
@@ -78,13 +77,8 @@ func TestServe(t *testing.T) {
 			t.Fatalf("ligne de trop sur stdout : %q", sc.Text())
 		}
 	}
-	for _, p := range []string{"data/shares.db"} {
-		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// Compte désactivé (défaut, SHH_COMPTES=0) : aucun fichier du compte sur disque.
-	for _, p := range []string{"data/comptes.db", "data/comptes.db-wal", "data/comptes.db-shm", "data/messagerie.db"} {
+	for _, p := range []string{"data/comptes.db", "data/comptes.db-wal", "data/comptes.db-shm", "data/messagerie.db", "data/shares.db", "data/blobs"} {
 		if _, err := os.Stat(filepath.Join(dir, p)); !os.IsNotExist(err) {
 			t.Fatalf("%s présent avec le compte désactivé : %v", p, err)
 		}
@@ -106,7 +100,8 @@ func TestServeForcedShutdown(t *testing.T) {
 	old := shutdownTimeout
 	shutdownTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { shutdownTimeout = old })
-	cfg := config.Config{DataDir: t.TempDir(), Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30, Now: time.Now}
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
 	ctx, cancel := context.WithCancel(context.Background())
 	pr, pw := io.Pipe()
 	errc := make(chan error, 1)
@@ -121,7 +116,7 @@ func TestServeForcedShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	io.WriteString(conn, "POST /api/shares HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n{")
+	io.WriteString(conn, "POST /api/account/signin/begin HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{")
 	time.Sleep(100 * time.Millisecond) // le gestionnaire attend la suite du corps
 	start := time.Now()
 	cancel()
@@ -135,16 +130,16 @@ func TestServeForcedShutdown(t *testing.T) {
 	}
 }
 
-// Revue finale : à l'arrêt (SIGTERM), l'entretien (janitor, vidages, salon) continue tant que
-// srv.Shutdown laisse finir les requêtes en cours, et ne s'arrête qu'après : le dernier
-// rangement des octets lus compte alors les téléchargements finis pendant l'arrêt.
+// Revue finale : à l'arrêt (SIGTERM), l'entretien (janitor, vidages) continue tant que
+// srv.Shutdown laisse finir les requêtes en cours, et ne s'arrête qu'après.
 func TestEntretienTenuPendantLArret(t *testing.T) {
 	old, oldHook := shutdownTimeout, entretienDemarre
 	shutdownTimeout = 2 * time.Second
 	jctxc := make(chan context.Context, 1)
 	entretienDemarre = func(c context.Context) { jctxc <- c }
 	t.Cleanup(func() { shutdownTimeout, entretienDemarre = old, oldHook })
-	cfg := config.Config{DataDir: t.TempDir(), Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30, Now: time.Now}
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
 	ctx, cancel := context.WithCancel(context.Background())
 	pr, pw := io.Pipe()
 	errc := make(chan error, 1)
@@ -160,7 +155,7 @@ func TestEntretienTenuPendantLArret(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	io.WriteString(conn, "POST /api/shares HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n{")
+	io.WriteString(conn, "POST /api/account/signin/begin HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{")
 	time.Sleep(100 * time.Millisecond) // une requête en cours retient l'arrêt
 	cancel()
 	time.Sleep(300 * time.Millisecond)
@@ -180,21 +175,19 @@ func TestEntretienTenuPendantLArret(t *testing.T) {
 // Au démarrage, les droits sont resserrés même si dossier, base et fichiers annexes
 // existaient déjà avec des droits trop larges.
 func TestServeTightensPermissions(t *testing.T) {
-	data := filepath.Join(t.TempDir(), "data")
-	blobs := filepath.Join(data, "blobs")
-	if err := os.MkdirAll(blobs, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	db := filepath.Join(data, "shares.db")
-	for _, p := range []string{db, db + "-wal", db + "-shm"} {
-		if err := os.WriteFile(p, nil, 0o644); err != nil {
-			t.Fatal(err)
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
+	messagerieTest(t, cfg, 1, false)
+	data := cfg.DataDir
+	bases := []string{filepath.Join(data, "comptes.db"), filepath.Join(data, "messagerie.db")}
+	os.Chmod(data, 0o755)
+	for _, db := range bases {
+		for _, p := range []string{db, db + "-wal", db + "-shm"} {
+			if err := os.Chmod(p, 0o644); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
 		}
 	}
-	for _, p := range []string{data, blobs} {
-		os.Chmod(p, 0o755)
-	}
-	cfg := config.Config{DataDir: data, Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30, Now: time.Now}
 	ctx, cancel := context.WithCancel(context.Background())
 	pr, pw := io.Pipe()
 	errc := make(chan error, 1)
@@ -206,13 +199,18 @@ func TestServeTightensPermissions(t *testing.T) {
 	go io.Copy(io.Discard, pr)
 	check := func() {
 		t.Helper()
-		for p, want := range map[string]os.FileMode{data: 0o700, blobs: 0o700, db: 0o600, db + "-wal": 0o600, db + "-shm": 0o600} {
-			fi, err := os.Stat(p)
-			if os.IsNotExist(err) && p != data && p != blobs && p != db {
-				continue
-			}
-			if err != nil || fi.Mode().Perm() != want {
-				t.Fatalf("%s : %v %v (attendu %v)", p, err, fi, want)
+		if fi, err := os.Stat(data); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Fatalf("dossier : %v %v", err, fi)
+		}
+		for _, db := range bases {
+			for _, p := range []string{db, db + "-wal", db + "-shm"} {
+				fi, err := os.Stat(p)
+				if os.IsNotExist(err) && p != db {
+					continue
+				}
+				if err != nil || fi.Mode().Perm() != 0o600 {
+					t.Fatalf("%s : %v %v", p, err, fi)
+				}
 			}
 		}
 	}
@@ -222,20 +220,4 @@ func TestServeTightensPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
-}
-
-// Ni salon ni compte : l'API ne reçoit ni gestionnaire ni origine, même avec SHH_ORIGIN posée.
-func TestSalonsOf(t *testing.T) {
-	if s := salonsOf(config.Config{Origin: "https://shhdrop.app"}, nil, nil, api.Turn{}); s.M != nil || s.Origin != "" || s.Comptes != nil {
-		t.Fatalf("salon désactivé : %+v", s)
-	}
-	if s := salonsOf(config.Config{Salons: true, Origin: "https://shhdrop.app"}, nil, nil, api.Turn{}); s.Origin != "https://shhdrop.app" {
-		t.Fatalf("salon actif : %+v", s)
-	}
-	// Version minimale de l'app : transmise avec ou sans salon.
-	for _, salons := range []bool{false, true} {
-		if s := salonsOf(config.Config{Salons: salons, AppVersionMin: [3]int{1, 4, 0}}, nil, nil, api.Turn{}); s.AppVersionMin != ([3]int{1, 4, 0}) {
-			t.Fatalf("salons %v : %v", salons, s.AppVersionMin)
-		}
-	}
 }

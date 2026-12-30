@@ -1,7 +1,7 @@
 package api
 
 // Un corps JSON envoyé au goutte-à-goutte n'avait pas de débit minimal et tenait sa connexion 300 s
-// (ReadTimeout) : 50 POST /api/shares/unlock à 0,5 octet/s restaient ouverts après 20 s.
+// (ReadTimeout) : 50 POST à 0,5 octet/s restaient ouverts après 20 s.
 
 import (
 	"bufio"
@@ -19,7 +19,7 @@ func TestCorpsJSONGoutteAGoutteCoupe(t *testing.T) {
 	old := jsonReadTimeout
 	jsonReadTimeout = time.Second
 	t.Cleanup(func() { jsonReadTimeout = old })
-	e := newEnv(t, false, nil)
+	e := newEnvCompte(t)
 	srv := prodServer(t, e.h)
 	const n = 20
 	var conns []net.Conn
@@ -29,7 +29,7 @@ func TestCorpsJSONGoutteAGoutteCoupe(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer cn.Close()
-		fmt.Fprintf(cn, "POST /api/shares/unlock HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 4000\r\nX-Shh-Access: %s\r\n\r\n{", enc.EncodeToString(rnd(32)))
+		fmt.Fprintf(cn, "POST /api/account/recovery HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 4000\r\n\r\n{")
 		conns = append(conns, cn)
 	}
 	// Goutte-à-goutte : un octet toutes les 200 ms, bien en dessous de tout débit utile.
@@ -89,22 +89,22 @@ func TestCorpsJSONEnDeuxMorceaux(t *testing.T) {
 	old := jsonReadTimeout
 	jsonReadTimeout = 2 * time.Second
 	t.Cleanup(func() { jsonReadTimeout = old })
-	e := newEnv(t, false, nil)
+	e := newEnvCompte(t)
 	srv := prodServer(t, e.h)
 	cn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cn.Close()
-	body := `{"proof":"` + enc.EncodeToString(rnd(32)) + `"}`
-	fmt.Fprintf(cn, "POST /api/shares/unlock HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-Shh-Access: %s\r\n\r\n%s",
-		len(body), enc.EncodeToString(rnd(32)), body[:5])
+	alt, shown := e.captchaFor(t, "127.0.0.1:1")
+	body := string(mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown}))
+	fmt.Fprintf(cn, "POST /api/account/signup/begin HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s",
+		len(body), body[:5])
 	time.Sleep(500 * time.Millisecond)
 	cn.Write([]byte(body[5:]))
 	cn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	line, err := bufio.NewReader(cn).ReadString('\n')
-	// Partage inconnu : 404 uniforme (le corps a été lu en entier, puis jugé).
-	if err != nil || !strings.HasPrefix(line, "HTTP/1.1 404") {
+	if err != nil || !strings.HasPrefix(line, "HTTP/1.1 200") {
 		t.Fatalf("réponse %q %v", line, err)
 	}
 }
@@ -118,13 +118,13 @@ func TestCorpsLentSansJSONCoupe(t *testing.T) {
 	t.Cleanup(func() { jsonReadTimeout = old })
 	e := newEnv(t, false, nil)
 	srv := prodServer(t, e.h)
-	for _, c := range [][2]string{{"/api/manage/resume", "400"}, {"/", ""}, {"/healthz", ""}} {
+	for _, c := range [][2]string{{"/api/inconnue", "404"}, {"/", ""}, {"/healthz", ""}} {
 		cn, err := net.Dial("tcp", srv.Listener.Addr().String())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer cn.Close()
-		fmt.Fprintf(cn, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nX-Shh-Manage: %s\r\n\r\n{", c[0], enc.EncodeToString(rnd(32)))
+		fmt.Fprintf(cn, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{", c[0])
 		fermeeAvant(t, cn, "HTTP/1.1 "+c[1], 3*time.Second)
 	}
 }

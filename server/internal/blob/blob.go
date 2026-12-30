@@ -1,4 +1,4 @@
-// Package blob stocke un fichier de chiffré par partage, de taille réservée à l'avance.
+// Package blob stocke des fichiers chiffrés, de taille réservée à l'avance.
 package blob
 
 import (
@@ -18,27 +18,21 @@ import (
 type Store struct {
 	Dir      string
 	NoSparse bool
-	// CreuxPourTests : Resize agrandit en fichier creux, sans allocation réelle. Pour les tests
-	// seulement (brouillons payants de 20 Gio, D42-81, sur une machine de test sans cette
-	// place) ; jamais posé par le serveur (cmd/shhdrop ne le connaît pas).
-	CreuxPourTests bool
 	// Gate (facultatif) : borne des appels système de fichiers simultanés (gate.go), partagée
 	// par tous les Store du processus.
 	Gate *Gate
 
-	// idMu : Reserve, Resize et Delete d'un même fichier ne se croisent pas (verrous rayés
+	// idMu : Reserve et Delete d'un même fichier ne se croisent pas (verrous rayés
 	// par identifiant) : chacun connaît la taille avant et après, le compteur reste exact.
 	idMu [64]sync.Mutex
 	// usage : octets réservés, comptés en mémoire (UsedBytes) plutôt que relus sur le disque
 	// à chaque création. Jamais sous la somme réelle des fichiers de ce processus :
-	//   - une place créée ou agrandie est comptée avant l'appel au système (inflight), et
+	//   - une place créée est comptée avant l'appel au système (inflight), et
 	//     corrigée ensuite si l'appel a échoué ;
-	//   - une place rendue (Delete, Resize réduit, correction) n'est décomptée qu'après coup,
+	//   - une place rendue (Delete, correction) n'est décomptée qu'après coup,
 	//     et jamais si une relecture du dossier (Resync) a croisé l'opération ;
 	//   - une relecture ajoute à la somme lue la croissance des opérations qui l'ont croisée
 	//     (grown), au risque de la compter deux fois jusqu'à la relecture suivante.
-	// Un fichier supprimé par un autre processus (commande d'administration) reste compté
-	// jusqu'à la relecture suivante.
 	usage struct {
 		mu       sync.Mutex
 		synced   bool   // used vient d'une relecture du dossier
@@ -88,8 +82,7 @@ func (s *Store) end(scans uint64, grow, actual int64) {
 	}
 }
 
-// Resync relit le dossier et recale le compteur d'UsedBytes sur le disque (balayage du
-// janitor) : la commande d'administration supprime des fichiers depuis un autre processus.
+// Resync relit le dossier et recale le compteur d'UsedBytes sur le disque.
 func (s *Store) Resync() error {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
@@ -241,27 +234,17 @@ func (s *Store) RemoveProbes() error {
 	return errors.Join(errs...)
 }
 
-// WriteAt écrit dans la zone réservée ; refuse tout dépassement.
-func (s *Store) WriteAt(id string, off int64, p []byte) error {
-	path, err := s.path(id)
-	if err != nil {
-		return err
-	}
-	return s.Gate.do(func() error { return writeAt(path, off, p, false) })
-}
-
-// WriteAtSync : WriteAt, puis fdatasync avant de rendre la main : les octets écrits survivent
-// à un plantage ou à une coupure de courant (segments d'un envoi repris après un redémarrage,
-// D42-31).
+// WriteAtSync écrit dans la zone réservée (tout dépassement est refusé), puis fdatasync avant de
+// rendre la main : les octets écrits survivent à un plantage ou à une coupure de courant.
 func (s *Store) WriteAtSync(id string, off int64, p []byte) error {
 	path, err := s.path(id)
 	if err != nil {
 		return err
 	}
-	return s.Gate.do(func() error { return writeAt(path, off, p, true) })
+	return s.Gate.do(func() error { return writeAt(path, off, p) })
 }
 
-func writeAt(path string, off int64, p []byte, sync bool) (err error) {
+func writeAt(path string, off int64, p []byte) (err error) {
 	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		return err
@@ -285,7 +268,7 @@ func writeAt(path string, off int64, p []byte, sync bool) (err error) {
 	if off < 0 || off > fi.Size() || int64(len(p)) > fi.Size()-off {
 		return errors.New("blob : écriture hors de la réservation")
 	}
-	if _, err = f.WriteAt(p, off); err != nil || !sync {
+	if _, err = f.WriteAt(p, off); err != nil {
 		return err
 	}
 	return datasync(f)
@@ -330,19 +313,7 @@ func (s *Store) Open(id string, off int64, n int64) (*Section, error) {
 		return nil, errors.New("blob : lecture hors du fichier")
 	}
 	// Chaque lecture de la section passe sous la borne (Gate).
-	return &Section{SectionReader: io.NewSectionReader(s.ReaderAt(f), off, n), f: f}, nil
-}
-
-// OpenFile ouvre le fichier entier en lecture (sans mise à jour de la date d'accès), pour
-// le garder ouvert après sa suppression (spec §41.8 : descripteur détaché). À fermer.
-func (s *Store) OpenFile(id string) (*os.File, error) {
-	path, err := s.path(id)
-	if err != nil {
-		return nil, err
-	}
-	var f *os.File
-	err = s.Gate.do(func() (err error) { f, err = OpenRead(path); return err })
-	return f, err
+	return &Section{SectionReader: io.NewSectionReader(gatedReaderAt{f, s.Gate}, off, n), f: f}, nil
 }
 
 // Delete supprime le fichier ; sans erreur s'il est déjà absent.
@@ -452,95 +423,4 @@ func (s *Store) scan() (int64, error) {
 		total += fi.Size()
 	}
 	return total, nil
-}
-
-// withFile ouvre le fichier id en écriture ; les dates sont remises à l'epoch à la fermeture.
-func (s *Store) withFile(id string, f func(*os.File) error) error {
-	path, err := s.path(id)
-	if err != nil {
-		return err
-	}
-	return s.Gate.do(func() error { return openWith(path, f) })
-}
-
-func openWith(path string, f func(*os.File) error) (err error) {
-	fh, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if werr := wipeTimes(path); err == nil {
-			err = werr
-		}
-	}()
-	defer func() {
-		if cerr := fh.Close(); err == nil {
-			err = cerr
-		}
-	}()
-	return f(fh)
-}
-
-// Resize porte le fichier à size octets : agrandi, la nouvelle place est allouée comme par
-// Reserve ; réduit, la fin est rendue au système de fichiers (spec §41.14).
-func (s *Store) Resize(id string, size int64) error {
-	if size < 0 {
-		return errors.New("blob : taille négative")
-	}
-	mu := s.lock(id)
-	mu.Lock()
-	defer mu.Unlock()
-	return s.withFile(id, func(f *os.File) error {
-		fi, err := f.Stat()
-		if err != nil {
-			return err
-		}
-		old := fi.Size()
-		grow := max(size-old, 0)
-		scans := s.begin(grow)
-		// La taille réelle après l'appel (réussi ou non) fait foi ; illisible : on garde
-		// le compte le plus haut.
-		defer func() {
-			now := max(old, size)
-			if fi, err := f.Stat(); err == nil {
-				now = fi.Size()
-			}
-			s.end(scans, grow, now-old)
-		}()
-		if size <= old || s.CreuxPourTests {
-			return f.Truncate(size)
-		}
-		return allocate(f, size, s.NoSparse)
-	})
-}
-
-// Erase efface la plage [off, off+n) : trou rendu au système de fichiers quand il le permet
-// (relu comme des zéros), sinon écriture de zéros ; puis fsync. Refuse tout dépassement.
-func (s *Store) Erase(id string, off, n int64) error {
-	return s.withFile(id, func(f *os.File) error {
-		fi, err := f.Stat()
-		if err != nil {
-			return err
-		}
-		if off < 0 || n < 0 || off > fi.Size() || n > fi.Size()-off {
-			return errors.New("blob : effacement hors du fichier")
-		}
-		if !punchHole(f, off, n) {
-			zero := make([]byte, min(n, 4<<20))
-			for done := int64(0); done < n; {
-				k := min(int64(len(zero)), n-done)
-				if _, err := f.WriteAt(zero[:k], off+done); err != nil {
-					return err
-				}
-				done += k
-			}
-		}
-		return f.Sync()
-	})
-}
-
-// Sync force le contenu du fichier sur le disque (fdatasync sous Linux : données et taille,
-// sans les dates), avant que le partage soit annoncé prêt.
-func (s *Store) Sync(id string) error {
-	return s.withFile(id, datasync)
 }

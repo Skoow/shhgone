@@ -45,7 +45,7 @@ func TestStaticPrecompressedAndImmutable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h, err := staticHandler(dir, false, false)
+	h, err := staticHandler(dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,15 +184,12 @@ func TestImmutableAsset(t *testing.T) {
 		"/fonts/jetbrains-mono-latin-wght-normal.woff2": false,
 		"/index.html":                                   false,
 		"/":                                             false,
-		"/pdf-frame.html":                               false,
-		"/pdf-frame.js":                                 false,
-		"/pdf-frame.css":                                false,
 		"/robots.txt":                                   false,
 		"/sitemap.xml":                                  false,
 		"/manifest.webmanifest":                         false,
 		"/favicon.svg":                                  false,
 		"/logo.svg":                                     false,
-		"/api/shares/index-AbCdEf12.js":                 false,
+		"/api/boxes/index-AbCdEf12.js":                  false,
 		"/index-AbCdEf12.js":                            false,
 		"/assets/index-AbCdEf1.js":                      false, // 7 caractères
 		"/assets/-AbCdEf12.js":                          false,

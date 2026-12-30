@@ -1,6 +1,6 @@
 // Package paris : le jour du service est le jour civil de Paris (Europe/Paris, heure d'été
 // comprise ; point 14 des demandes du propriétaire du 4 décembre). Les compteurs « du jour »
-// (partages, octets, créations de salons, jetons émis, comptes créés…) se remettent à zéro à
+// (jetons émis, comptes créés, ajouts de passkey…) se remettent à zéro à
 // minuit à Paris, pas à minuit UTC.
 //
 // La base des fuseaux est embarquée dans le binaire (time/tzdata) : l'image Docker minimale

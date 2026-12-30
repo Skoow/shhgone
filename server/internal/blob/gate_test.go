@@ -25,7 +25,7 @@ func TestGateBorneLesAppels(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
 		wg.Go(func() {
-			if err := s.WriteAt(id, 0, bytes.Repeat([]byte{1}, 1<<20)); err != nil {
+			if err := s.WriteAtSync(id, 0, bytes.Repeat([]byte{1}, 1<<20)); err != nil {
 				t.Error(err)
 			}
 			sec, err := s.Open(id, 0, 1<<20)
@@ -35,9 +35,6 @@ func TestGateBorneLesAppels(t *testing.T) {
 			}
 			io.Copy(io.Discard, io.LimitReader(sec, 1<<20))
 			sec.Close()
-			if err := s.Sync(id); err != nil {
-				t.Error(err)
-			}
 			if err := s.Delete(id); err != nil {
 				t.Error(err)
 			}
@@ -57,23 +54,15 @@ func TestGateChaqueAppelAttend(t *testing.T) {
 	const autre = "BBBBBBBBBBBBBBBBBBBBBB"
 	for _, c := range []struct {
 		nom string
-		f   func(*Store, *Section, *Writer) error
+		f   func(*Store, *Section) error
 	}{
-		{"Reserve", func(s *Store, _ *Section, _ *Writer) error { return s.Reserve(autre, 10) }},
-		{"WriteAt", func(s *Store, _ *Section, _ *Writer) error { return s.WriteAt(id1, 0, []byte("a")) }},
-		{"WriteAtSync", func(s *Store, _ *Section, _ *Writer) error { return s.WriteAtSync(id1, 0, []byte("a")) }},
-		{"Open", func(s *Store, _ *Section, _ *Writer) error { return fermer(s.Open(id1, 0, 1)) }},
-		{"OpenFile", func(s *Store, _ *Section, _ *Writer) error { return fermer(s.OpenFile(id1)) }},
-		{"lecture", func(_ *Store, l *Section, _ *Writer) error { _, err := l.ReadAt(make([]byte, 1), 0); return err }},
-		{"OpenWriter", func(s *Store, _ *Section, _ *Writer) error { return fermer(s.OpenWriter(id1)) }},
-		{"Writer.WriteAt", func(_ *Store, _ *Section, w *Writer) error { _, err := w.WriteAt([]byte("a"), 0); return err }},
-		{"Writer.Close", func(_ *Store, _ *Section, w *Writer) error { return w.Close() }},
-		{"Resize", func(s *Store, _ *Section, _ *Writer) error { return s.Resize(id1, 20) }},
-		{"Erase", func(s *Store, _ *Section, _ *Writer) error { return s.Erase(id1, 0, 5) }},
-		{"Sync", func(s *Store, _ *Section, _ *Writer) error { return s.Sync(id1) }},
-		{"Delete", func(s *Store, _ *Section, _ *Writer) error { return s.Delete(id1) }},
-		{"Resync", func(s *Store, _ *Section, _ *Writer) error { return s.Resync() }},
-		{"ScrubTimes", func(s *Store, _ *Section, _ *Writer) error { return s.ScrubTimes() }},
+		{"Reserve", func(s *Store, _ *Section) error { return s.Reserve(autre, 10) }},
+		{"WriteAtSync", func(s *Store, _ *Section) error { return s.WriteAtSync(id1, 0, []byte("a")) }},
+		{"Open", func(s *Store, _ *Section) error { return fermer(s.Open(id1, 0, 1)) }},
+		{"lecture", func(_ *Store, l *Section) error { _, err := l.ReadAt(make([]byte, 1), 0); return err }},
+		{"Delete", func(s *Store, _ *Section) error { return s.Delete(id1) }},
+		{"Resync", func(s *Store, _ *Section) error { return s.Resync() }},
+		{"ScrubTimes", func(s *Store, _ *Section) error { return s.ScrubTimes() }},
 	} {
 		t.Run(c.nom, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -86,15 +75,10 @@ func TestGateChaqueAppelAttend(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer l.Close()
-				w, err := s.OpenWriter(id1)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer w.f.Close()
 				s.Gate.c <- struct{}{}
 				var fini bool
 				go func() {
-					if err := c.f(s, l, w); err != nil {
+					if err := c.f(s, l); err != nil {
 						t.Error(err)
 					}
 					fini = true

@@ -286,7 +286,7 @@ func (a annuaireAPI) limiteConnexion(w http.ResponseWriter, r *http.Request) boo
 	if a.lim.AllowRecherche(ipOf(r)) {
 		return true
 	}
-	writeLimit(w, a.lim.JoinRetry())
+	writeLimit(w, a.lim.HeureRetry())
 	return false
 }
 

@@ -14,24 +14,23 @@ import (
 
 // Segments des fichiers de la messagerie (boites/fichiers.go), en HTTP pour ne pas retenir les
 // messages derrière un fichier de 5 Go. Le jeton signé, reçu par le WebSocket des boîtes, dit seul
-// de quel fichier il s'agit : la requête ne nomme pas la boîte et ne lit aucune session. Mêmes
-// places, débit minimal et coupure que les segments des partages.
+// de quel fichier il s'agit : la requête ne nomme pas la boîte et ne lit aucune session.
 
 // fichierTTL : durée d'un jeton de segments ; au-delà, le client rouvre le fichier (0x0B).
 const fichierTTL = 6 * time.Hour
 
 // jetonFichier : jeton d'envoi du fichier id (l zéro), ou de lecture par le lecteur d'empreinte l.
 func (a boitesAPI) jetonFichier(id [16]byte, l [32]byte) string {
-	exp := a.svc.Now().Add(fichierTTL)
+	exp := a.now().Add(fichierTTL)
 	if l == [32]byte{} {
-		return a.sig.Issue(token.FichierEnvoi, string(id[:]), 0, exp)
+		return a.sig.Issue(token.FichierEnvoi, string(id[:]), exp)
 	}
-	return a.sig.Issue(token.FichierLecture, string(id[:])+string(l[:]), 0, exp)
+	return a.sig.Issue(token.FichierLecture, string(id[:])+string(l[:]), exp)
 }
 
 // envoyerSegment : PUT /api/boxes/files/segments/{n}. 204 : segment gardé même après un redémarrage.
 func (a boitesAPI) envoyerSegment(w http.ResponseWriter, r *http.Request) {
-	sujet, _, err := a.checkToken(r, token.FichierEnvoi)
+	sujet, err := a.checkToken(r, token.FichierEnvoi)
 	if err != nil {
 		fail(w, err)
 		return
@@ -73,6 +72,7 @@ func (a boitesAPI) envoyerSegment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	a.usage.Recu(int64(k))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -83,7 +83,7 @@ func (a boitesAPI) lireSegment(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, r)
 		return
 	}
-	sujet, _, err := a.checkToken(r, token.FichierLecture)
+	sujet, err := a.checkToken(r, token.FichierLecture)
 	if err != nil {
 		fail(w, err)
 		return
@@ -125,4 +125,5 @@ func (a boitesAPI) lireSegment(w http.ResponseWriter, r *http.Request) {
 	if err != nil || k != l.Size() {
 		panic(http.ErrAbortHandler) // réponse tronquée : connexion coupée
 	}
+	a.usage.Servi(k)
 }

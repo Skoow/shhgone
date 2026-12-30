@@ -11,10 +11,10 @@ import (
 )
 
 // Schéma de comptes.db, version 3 (conception du compte par passkey §6.3 ; règles de la
-// conception du compte §8.2 : mêmes PRAGMA que shares.db, WITHOUT ROWID, 0600). Seulement des
+// conception du compte §8.2 : PRAGMA de store.Pragmas, WITHOUT ROWID, 0600). Seulement des
 // BLOB et des INTEGER (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
 // au mois (premier du mois, minuit UTC), jamais d'heure. Cette base survit aux redémarrages et
-// est sauvegardée (§21.13), contrairement à shares.db.
+// est sauvegardée (§21.13).
 //
 // comptes : h (16, tiré par le serveur, user.id de WebAuthn) ; p_empreinte (empreinte à clé du
 // pseudo) ; pseudo_jour, pseudo_jour2, pseudo_jour3 (jours des 3 derniers changements de pseudo
@@ -39,15 +39,11 @@ import (
 // etiquette (nom d'appareil chiffré par le client, 64) ; mois d'ajout ; jour d'échéance ;
 // par_recup (session ouverte par la clé de récupération).
 // bannis (D42-60, D42-167 ; la ligne survit au compte banni) : id
-// (8, montré au fondateur) ; jour du bannissement ; motif (catégorie 1 à 10, §21.10.1) ; salons
-// fermés ; p_exact (empreinte à clé du pseudo exact du compte, casse comprise, D42-61 : ce pseudo
+// (8, montré au fondateur) ; jour du bannissement ; motif (catégorie 1 à 10, §21.10.1) ;
+// salons_fermes (toujours 0 depuis le retrait des salons) ; p_exact (empreinte à clé du pseudo exact du compte, casse comprise, D42-61 : ce pseudo
 // exact reste indisponible, jamais ses sosies ; NULL si le compte n'en avait pas) ; h du compte tant
 // qu'il est bloqué (NULL dès son effacement). Ni empreinte de la forme canonique, ni identité ;
 // aucune échéance : levé seulement à la main.
-// comptes_pass (D42-61, décision du propriétaire) : empreinte Q d'un pass payé (la même que dans
-// paiements.db : SHA-256 de « shhdrop/v2/pass » ‖ 0x00 ‖ P) → compte qui le détient, rattachée
-// par l'appareil connecté ; le pass est révoqué à l'effacement d'un banni et à la suppression par la
-// personne, puis le lien part avec le compte. Ni montant, ni date, ni identité.
 // pseudos_liberes (schéma 13, conception de la messagerie §6, anti-usurpation) : empreinte de la
 // forme canonique d'un pseudo libéré par un changement de pseudo ou un compte effacé (par la
 // personne ou après 13 mois sans usage ; pas par un bannissement, D42-61), pris par personne,
@@ -117,10 +113,6 @@ CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
 ` + ddlBannisPasskeys + `;
 ` + ddlBannisPasskeysID + `;
 ` + ddlBansLeves + `;
-CREATE TABLE IF NOT EXISTS comptes_pass(
-  q BLOB PRIMARY KEY CHECK(` + blobN("q", 32) + `),
-  h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
 CREATE TABLE IF NOT EXISTS pseudos_liberes(
   p_empreinte BLOB PRIMARY KEY CHECK(` + blobN("p_empreinte", 32) + `),
   fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `)) WITHOUT ROWID;
@@ -397,7 +389,9 @@ func coffreCheck(col string) string {
 // changement. Tables de l'annuaire recréées vides (canon : le pseudo en minuscules ; plus de
 // p_empreinte), comme à la version 19. Un binaire d'avant ne verrait plus un pseudo pris : refusé
 // par ErrBasePlusRecente.
-const VersionBase = 22
+// 23 (30 décembre, ancien service retiré) : table comptes_pass (pass payé rattaché au compte)
+// supprimée ; rien d'autre ne change.
+const VersionBase = 23
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -415,7 +409,7 @@ var ErrBaseEmail = errors.New("comptes.db contient des comptes par e-mail (sché
 	"refus d'ouvrir ; la sauvegarder, puis la retirer à la main si ces comptes ne servent plus")
 
 // OuvrirBase ouvre (ou crée) comptes.db : fichier créé en 0600 avant SQLite, droits resserrés
-// (base, -wal, -shm), mêmes PRAGMA que shares.db, une seule connexion, schéma exact. Une base
+// (base, -wal, -shm), PRAGMA de store.Pragmas, une seule connexion, schéma exact. Une base
 // d'une version plus récente n'est pas touchée ; une base de schéma 1 ou 2 sans compte est
 // recréée, avec des comptes refusée (ErrBaseEmail). chemin : absolu, sans « ? », « # » ni « % »
 // (SHH_DATA_DIR, vérifié par config).
@@ -549,6 +543,16 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			return nil, errors.Join(fmt.Errorf("migration 21 → 22 de comptes.db (pseudos) : %w", err), db.Close())
 		}
 	}
+	if v >= 9 && v <= 22 {
+		// Version 22 (ou avant) → 23 : pass payés retirés, base et WAL.
+		_, err := db.Exec(`DROP TABLE IF EXISTS comptes_pass`)
+		if err == nil {
+			err = store.Checkpoint(db)
+		}
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 22 → 23 de comptes.db (pass) : %w", err), db.Close())
+		}
+	}
 	if _, err := db.Exec(schemaComptes); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création du schéma de comptes.db : %w", err)
@@ -661,8 +665,8 @@ func recreerBannisTx(tx *sql.Tx, bans []ligneBan, pks []banPasskey) error {
 	}
 	for _, l := range bans {
 		// Pseudo exact : jamais connu des bannissements d'avant le schéma 9 (NULL).
-		if _, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, salons_fermes) VALUES(?,?,?,?)`,
-			l.id[:], l.debut, l.motif, l.fermes); err != nil {
+		if _, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, salons_fermes) VALUES(?,?,?,0)`,
+			l.id[:], l.debut, l.motif); err != nil {
 			return err
 		}
 	}
@@ -675,9 +679,9 @@ func recreerBannisTx(tx *sql.Tx, bans []ligneBan, pks []banPasskey) error {
 	return nil
 }
 
-// lireBansTx : id, jour, motif et salons fermés de chaque ligne de bannis (schéma 7 ou 8).
+// lireBansTx : id, jour et motif de chaque ligne de bannis (schéma 7 ou 8).
 func lireBansTx(tx *sql.Tx) ([]ligneBan, error) {
-	rows, err := tx.Query(`SELECT id, debut_jour, motif, salons_fermes, 0 FROM bannis`)
+	rows, err := tx.Query(`SELECT id, debut_jour, motif, 0 FROM bannis`)
 	if err != nil {
 		return nil, err
 	}

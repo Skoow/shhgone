@@ -6,15 +6,13 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/token"
 )
 
 func defaultTransfers() transfers { return transfersFor(Capacity{}) }
 
-func newServer(svc *share.Service, sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
-	behindProxy bool, proxies []netip.Prefix) *server {
-	return newServerCap(svc, sig, lim, capt, behindProxy, proxies, Capacity{})
+func newServer(sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha, behindProxy bool, proxies []netip.Prefix) *server {
+	return newServerCap(sig, lim, capt, behindProxy, proxies, Capacity{})
 }
 
 // ClientIP : adresse du client seule (clientIP).

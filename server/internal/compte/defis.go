@@ -39,8 +39,6 @@ const (
 	etapeConnexion
 	etapeReauth
 	etapeAjout
-	// etapeReauthSalons : réauthentification de but « salons » (ButSalons, passkeys.go).
-	etapeReauthSalons
 	etapeAttestation
 	// etapeBanni : marquer le téléphone d'un compte banni (telephone.go).
 	etapeBanni

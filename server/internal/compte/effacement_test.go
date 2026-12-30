@@ -18,17 +18,9 @@ import (
 
 // Suppression : lignes du compte, de ses passkeys, de ses sessions et de son bannissement,
 // coffres, v_r, Env_r, enveloppes, clés publiques et pseudo effacés (fichier et WAL, base encore
-// ouverte) ; salons du compte fermés par le crochet ; pseudo gardé 30 jours.
+// ouverte) ; pseudo gardé 30 jours.
 func TestSuppressionEfface(t *testing.T) {
 	b := nouveauBanc(t)
-	var fermes [][16]byte
-	b.s.fermerSalons = func(h [16]byte) (int, error) {
-		fermes = append(fermes, h)
-		if len(fermes) > 1 {
-			return 0, nil // seconde passe, après l'effacement : plus rien
-		}
-		return 2, nil
-	}
 	_, jLeo, _ := b.inscrire(t, "leo")
 	h, j, _ := b.inscrire(t, "lea")
 	b.connecterAncienne(h)
@@ -42,23 +34,21 @@ func TestSuppressionEfface(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT env FROM enveloppes WHERE cred_id=?`, cred).Scan(&env); err != nil {
 		t.Fatal(err)
 	}
-	// Entrée d'annuaire, KeyPackage, demande de contact et lien de pass : partent avec le compte.
+	// Entrée d'annuaire, KeyPackage et demande de contact : partent avec le compte.
 	boite, kp := alea32(), bytes.Repeat([]byte{0xd7}, KPTailleMin)
 	if _, err := b.db.Exec(`INSERT INTO annuaire(id, h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?1,?1,?2,?3,?4,?5,0);
 		INSERT INTO kp(id, n, kp, dernier_recours) VALUES(?1, 0, ?6, 1);
-		INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7);
-		INSERT INTO comptes_pass(q, h) VALUES(?8, ?1)`, h[:], make([]byte, 32), make([]byte, 1216), make([]byte, 64),
-		boite[:16], kp, make([]byte, TailleDemande), make([]byte, 32)); err != nil {
+		INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7)`, h[:], make([]byte, 32), make([]byte, 1216), make([]byte, 64),
+		boite[:16], kp, make([]byte, TailleDemande)); err != nil {
 		t.Fatal(err)
 	}
 	b.clk.Add(5 * time.Minute)
-	if _, err := b.s.Supprimer(b.session(t, j)); !errors.Is(err, ErrRecent) {
+	if err := b.s.Supprimer(b.session(t, j)); !errors.Is(err, ErrRecent) {
 		t.Fatal("non récente :", err)
 	}
 	b.s.rendreRecente(b.session(t, j), nil)
-	n, err := b.s.Supprimer(b.session(t, j))
-	if err != nil || n != 2 || len(fermes) != 2 || fermes[0] != h || fermes[1] != h {
-		t.Fatal(n, err, fermes)
+	if err := b.s.Supprimer(b.session(t, j)); err != nil {
+		t.Fatal(err)
 	}
 	// Base encore ouverte : la fermeture viderait le WAL d'elle-même.
 	f := b.fichiers(t)
@@ -122,21 +112,6 @@ func TestSuppressionEfface(t *testing.T) {
 	}
 }
 
-// Sans crochet de salons : aucune fermeture, 0 ; un échec du crochet arrête la suppression (le
-// compte reste, on peut réessayer).
-func TestSuppressionCrochetSalons(t *testing.T) {
-	b := nouveauBanc(t)
-	_, j, _ := b.inscrire(t, "lea")
-	b.s.fermerSalons = func([16]byte) (int, error) { return 0, errors.New("salons") }
-	if _, err := b.s.Supprimer(b.session(t, j)); err == nil || b.nComptes(t) != 1 {
-		t.Fatal("suppression malgré l'échec du crochet :", err)
-	}
-	b.s.fermerSalons = nil
-	if n, err := b.s.Supprimer(b.session(t, j)); err != nil || n != 0 || b.nComptes(t) != 0 {
-		t.Fatal(n, err)
-	}
-}
-
 // Comptes sans connexion depuis 13 mois (vu_mois au mois : effacés au début du 14e mois, jamais
 // avant 13 mois pleins), avec leurs passkeys ; sessions échues effacées.
 func TestInactifs13Mois(t *testing.T) {
@@ -182,11 +157,11 @@ func TestFileSupprimes(t *testing.T) {
 	if err := os.WriteFile(b.s.supprimes, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.Supprimer(b.session(t, j)); err == nil || b.nComptes(t) != 1 {
+	if err := b.s.Supprimer(b.session(t, j)); err == nil || b.nComptes(t) != 1 {
 		t.Fatal("effacé sans être noté :", err)
 	}
 	os.Remove(b.s.supprimes)
-	if _, err := b.s.Supprimer(b.session(t, j)); err != nil || b.nComptes(t) != 0 {
+	if err := b.s.Supprimer(b.session(t, j)); err != nil || b.nComptes(t) != 0 {
 		t.Fatal(err)
 	}
 	b.exigerNote(t, h)
@@ -198,7 +173,7 @@ func TestFileSupprimes(t *testing.T) {
 	// Sans dossier configuré (tests, ligne de commande sans base) : rien n'est noté.
 	h2, j2, _ := b.inscrire(t, "leo")
 	b.s.supprimes = ""
-	if _, err := b.s.Supprimer(b.session(t, j2)); err != nil {
+	if err := b.s.Supprimer(b.session(t, j2)); err != nil {
 		t.Fatal(err)
 	}
 	b.s.supprimes = filepath.Join(filepath.Dir(b.chemin), DossierSupprimes)

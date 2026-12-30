@@ -158,7 +158,7 @@ func BenchmarkEtapeRemplacee(b *testing.B) {
 	}
 }
 
-// Réauthentification (déverrouillage, salons) : étapes comptées par compte, pas par adresse ;
+// Réauthentification : étapes comptées par compte, pas par adresse ;
 // des comptes derrière une même adresse ne remplacent jamais l'étape d'un autre.
 func TestEtapesReauthParCompte(t *testing.T) {
 	b := nouveauBanc(t)
@@ -168,7 +168,7 @@ func TestEtapesReauthParCompte(t *testing.T) {
 		_, tok, _ := b.inscrire(t, fmt.Sprintf("reauth%02d", i))
 		// Même /48 (même bloc), une connexion /64 par compte (limite par minute de chacune).
 		ip := netip.MustParseAddr(fmt.Sprintf("2001:db8:5:%x::1", i))
-		j, _, err := b.s.ReauthDebut(ip, b.session(t, tok), ButSalons)
+		j, _, err := b.s.ReauthDebut(ip, b.session(t, tok))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +178,7 @@ func TestEtapesReauthParCompte(t *testing.T) {
 	}
 	b.s.mu.Lock()
 	defer b.s.mu.Unlock()
-	if b.s.et.trouverLocked(premier, etapeReauthSalons, b.clk.Now()) == nil {
+	if b.s.et.trouverLocked(premier, etapeReauth, b.clk.Now()) == nil {
 		t.Fatal("étape d'un compte remplacée par celles d'autres comptes de la même adresse")
 	}
 }

@@ -16,14 +16,14 @@ func TestCroisesHorlogeCorrigee(t *testing.T) {
 	b.now = vrai.Add(time.Hour)
 	releve(t, h) // premier relevé après la correction
 	b.now = vrai.Add(2 * time.Hour)
-	b.lu.PartagesCrees = 9
+	b.lu.Inscriptions = 9
 	releve(t, h)
 	var n int
-	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE jour > ? AND partages_crees > 0`, jourUnix(b.now)).Scan(&n); err != nil {
+	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE jour > ? AND inscriptions > 0`, jourUnix(b.now)).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
-		t.Fatal("9 partages comptés dans un jour futur")
+		t.Fatal("9 inscriptions comptées dans un jour futur")
 	}
 }
 
@@ -31,7 +31,7 @@ func TestCroisesHorlogeCorrigee(t *testing.T) {
 func TestCroisesSautEffaceTout(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
-	b.lu.PartagesCrees = 9
+	b.lu.Inscriptions = 9
 	releve(t, h)
 	vrai := b.now
 	b.now = vrai.AddDate(2, 0, 0)
@@ -39,7 +39,7 @@ func TestCroisesSautEffaceTout(t *testing.T) {
 	b.now = vrai.Add(time.Hour)
 	releve(t, h)
 	var n int
-	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE partages_crees = 9`).Scan(&n); err != nil {
+	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE inscriptions = 9`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n == 0 {

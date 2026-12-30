@@ -188,7 +188,7 @@ func (e envCompte) bannirH(t testing.TB, w *httptest.ResponseRecorder) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return b.Vue.ID
+	return b.ID
 }
 
 func (e envCompte) lever(t testing.TB, id string) {

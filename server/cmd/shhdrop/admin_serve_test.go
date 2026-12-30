@@ -19,11 +19,9 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/api"
-	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/store"
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
@@ -31,7 +29,7 @@ import (
 // sondesVides : lectures du tableau de bord pour les tests sans serveur HTTP.
 func sondesVides() api.Probes {
 	zero := func() (int, int) { return 0, 0 }
-	return api.Probes{Alert: func() bool { return false }, Usage: func() usage.Snapshot { return usage.Snapshot{} },
+	return api.Probes{Usage: func() usage.Snapshot { return usage.Snapshot{} },
 		Uploads: zero, Downloads: zero}
 }
 
@@ -114,10 +112,6 @@ func TestTableauDeBord(t *testing.T) {
 		t.Fatalf("sortie %q", out)
 	}
 
-	// Une ligne de salon existe en base : son identifiant ne doit paraître nulle part.
-	s := nouveauSalonTest(t)
-	insererSalon(t, dir, s)
-
 	code, body := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 	if code != 200 {
 		t.Fatalf("état : %d %s", code, body)
@@ -135,17 +129,17 @@ func TestTableauDeBord(t *testing.T) {
 			t.Errorf("chaîne inattendue dans l'état : %q", c)
 		}
 	}
-	// Ni identifiant, ni adresse IP, ni date, ni chemin dans le texte de la réponse.
-	if strings.Contains(body, s.id) || strings.Contains(body, dir) ||
+	// Ni adresse IP, ni date, ni chemin dans le texte de la réponse.
+	if strings.Contains(body, dir) ||
 		regexp.MustCompile(`\d+\.\d+\.\d+\.\d+|20\d\d-\d\d-\d\d`).MatchString(body) {
 		t.Fatalf("fuite dans l'état : %s", body)
 	}
-	if st.Stockage.Plafond != 1<<30 || st.Stockage.Restant != 1<<30 || st.Stockage.Reserve != 1<<27 ||
+	if st.Stockage.Plafond != 1<<30 || st.Stockage.Restant != 1<<30 ||
 		st.Stockage.DisqueLibre == 0 || st.Stockage.DisqueTotal < st.Stockage.DisqueLibre ||
-		st.Sante.Gele || st.Sante.SalonActif || st.Salon != nil || st.Sante.AlerteSignalements ||
+		st.Sante.Gele || st.Sante.ComptesActif ||
 		st.Memoire.Goroutines == 0 || st.Memoire.Utilisee == 0 ||
 		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 || st.Capacite.AppelsDisqueMax == 0 ||
-		st.Capacite.PlafondSortie != share.DefaultEgressMax || st.Sante.PaiementActif || st.Sante.RelaisTurn ||
+		st.Sante.RelaisTurn ||
 		st.Sante.AppelsOfferts || st.Sante.Maintenance != "aucune" || st.Sante.MaintenanceDebut != 0 {
 		t.Fatalf("état incohérent : %+v", st)
 	}
@@ -166,19 +160,14 @@ func TestTableauDeBord(t *testing.T) {
 	var brutH any
 	json.Unmarshal([]byte(body), &brutH)
 	var chainesH []string
-	if chainesDe(brutH, &chainesH); len(chainesH) != 0 || strings.Contains(body, s.id) {
+	if chainesDe(brutH, &chainesH); len(chainesH) != 0 {
 		t.Fatalf("chaînes dans l'historique : %q", chainesH)
 	}
 	// Versions (D42-57) : modules du binaire, sans réseau.
 	if code, body := adminReq(t, "GET", "http://"+adm+"/api/versions", jetonAdmin, ""); code != 200 ||
-		!strings.Contains(body, `"chemin":"modernc.org/sqlite"`) || strings.Contains(body, s.id) {
+		!strings.Contains(body, `"chemin":"modernc.org/sqlite"`) {
 		t.Fatalf("versions : %d %.300s", code, body)
 	}
-	// Paiement désactivé : son onglet n'a pas de route (refus uniforme).
-	if c, _ := adminReq(t, "GET", "http://"+adm+"/api/payment", jetonAdmin, ""); c != 404 {
-		t.Fatalf("/api/payment sans paiement : %d", c)
-	}
-
 	// Usage : tout à zéro au départ ; une route publique inconnue ne compte rien, et les
 	// compteurs ne sont pas servis par le port public (vérifié plus bas avec les autres routes).
 	if st.Usage != (adminui.Usage{}) {
@@ -260,83 +249,39 @@ func TestTableauDeBordIndisponible(t *testing.T) {
 	res.Body.Close()
 }
 
-// Destruction d'un lien signalé depuis la page : partage, salon, lien de gestion refusé,
-// lien inconnu ; les autres ne sont pas touchés.
-func TestAdminDestroyDepuisLaPage(t *testing.T) {
-	cfg, svc := adminSetup(t)
-	d := adminDeps{svc: svc, db: svc.DB, start: time.Now(), lim: limits.New(time.Now), probes: sondesVides()}
-	_, lien := mkLink(t, svc)
-	mk(t, svc)
-	if kind, err := adminDestroy(cfg, d, []byte(lien+"\n")); err != nil || kind != "partage" || count(t, svc) != 1 {
-		t.Fatalf("partage : %q %v, reste %d", kind, err, count(t, svc))
-	}
-	// ADMIN-19 (campagne d'essais du 6 décembre) : un lien déjà supprimé par la modération répond
-	// avec le jour de la suppression (pierre tombale), plus « introuvable ».
-	var dm adminui.DejaModere
-	if _, err := adminDestroy(cfg, d, []byte(lien)); !errors.As(err, &dm) ||
-		dm.Jour != svc.Now().UTC().Format(time.DateOnly) || count(t, svc) != 1 {
-		t.Fatalf("déjà détruit : %v %q", err, dm.Jour)
-	}
-	for _, mauvais := range []string{"", "bonjour", "https://exemple.org/", "https://exemple.org/#m" + strings.Repeat("A", 43),
-		lien + "\n" + lien, "https://exemple.org/#" + strings.Repeat("A", 42)} {
-		if _, err := adminDestroy(cfg, d, []byte(mauvais)); !errors.Is(err, adminui.ErrLienInvalide) {
-			t.Errorf("%q : %v", mauvais, err)
-		}
-	}
-	s, autre := nouveauSalonTest(t), nouveauSalonTest(t)
-	insererSalon(t, cfg.DataDir, s)
-	insererSalon(t, cfg.DataDir, autre)
-	if kind, err := adminDestroy(cfg, d, []byte(s.lien)); err != nil || kind != "salon" ||
-		salonLignes(t, svc.DB, s.id) != 0 || salonLignes(t, svc.DB, autre.id) != 1 {
-		t.Fatalf("salon : %q %v", kind, err)
-	}
-	if _, err := adminDestroy(cfg, d, []byte(s.lien)); !errors.As(err, &dm) || dm.Jour != svc.Now().UTC().Format(time.DateOnly) {
-		t.Fatalf("salon déjà détruit : %v", err)
-	}
-	// Un lien jamais vu (sans pierre tombale) reste « introuvable ».
-	if _, err := adminDestroy(cfg, d, []byte(nouveauSalonTest(t).lien)); !errors.Is(err, adminui.ErrIntrouvable) {
-		t.Fatalf("lien inconnu : %v", err)
-	}
-	if count(t, svc) != 1 {
-		t.Fatal("un partage a disparu")
-	}
-	// D42-77 : une pierre tombale par lien détruit (partage, salon sans gestionnaire), aucune pour
-	// un lien inconnu ou invalide.
-	var n int
-	if err := svc.DB.QueryRow(`SELECT count(*) FROM moderations`).Scan(&n); err != nil || n != 2 {
-		t.Fatal("pierres tombales :", n, err)
-	}
-}
-
-// Le tableau de bord montre le nombre de vidages du WAL ratés (un entier en mémoire). Un autre
-// processus qui lit la base fait échouer le vidage : le compte monte ; il est nul sinon.
+// Le tableau de bord montre le nombre de vidages du WAL ratés (un entier en mémoire), toutes bases
+// confondues. Un autre processus qui lit la base fait échouer le vidage : le compte monte.
 func TestEtatVidagesRates(t *testing.T) {
-	cfg, svc := adminSetup(t)
-	d := adminDeps{svc: svc, db: svc.DB, start: time.Now(), lim: limits.New(time.Now), probes: sondesVides()}
-	st, err := adminState(cfg, d)
+	f := nouvelleFixture(t)
+	st, err := adminState(f.cfg, f.d)
 	if err != nil || st.Sante.VidagesRates != 0 {
 		t.Fatal("au départ :", st.Sante.VidagesRates, err)
 	}
-	other, err := sql.Open("sqlite", "file:"+filepath.Join(cfg.DataDir, "shares.db")+"?_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer other.Close()
-	tx, err := other.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	var n int
-	if err := tx.QueryRow(`SELECT count(*) FROM shares`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	mk(t, svc) // une écriture : le WAL n'est pas vide
-	if err := svc.Vidage.Maintenant(); !errors.Is(err, store.ErrCheckpointBusy) {
-		t.Fatal("vidage, base occupée :", err)
-	}
-	if st, err = adminState(cfg, d); err != nil || st.Sante.VidagesRates != 1 {
-		t.Fatal("après un vidage raté :", st.Sante.VidagesRates, err)
+	for i, base := range []string{"comptes.db", "messagerie.db"} {
+		other, err := sql.Open("sqlite", "file:"+filepath.Join(f.cfg.DataDir, base)+"?_pragma=busy_timeout(5000)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer other.Close()
+		tx, err := other.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		var n int
+		if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		// Une écriture : le WAL n'est pas vide.
+		if _, err := []*sql.DB{f.cpt.db, f.cpt.msg}[i].Exec(`CREATE TABLE essai(x)`); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.d.vidages[i].Maintenant(); !errors.Is(err, store.ErrCheckpointBusy) {
+			t.Fatal("vidage, base occupée :", err)
+		}
+		if st, err = adminState(f.cfg, f.d); err != nil || st.Sante.VidagesRates != int64(i+1) {
+			t.Fatal("après un vidage raté :", st.Sante.VidagesRates, err)
+		}
 	}
 }
 
@@ -349,7 +294,7 @@ func TestUsageCompteLesRefusDeDebit(t *testing.T) {
 	adm := strings.TrimPrefix(out[1], "SHH_ADMIN_LISTENING ")
 	refuse := false
 	for i := 0; !refuse && i <= 2*limits.RequestsPer48Min; i++ { // IPv4 : plafond du bloc ; 2 × : la minute peut tourner pendant le test
-		c, _ := adminReq(t, "GET", "http://"+pub+"/api/shares/meta", "", "")
+		c, _ := adminReq(t, "GET", "http://"+pub+"/api/status", "", "")
 		refuse = c == 429
 	}
 	if !refuse {
@@ -359,119 +304,6 @@ func TestUsageCompteLesRefusDeDebit(t *testing.T) {
 	var st adminui.State
 	if json.Unmarshal([]byte(body), &st) != nil || st.Usage.RefusDebit != 1 {
 		t.Fatalf("refus comptés %d, attendu 1 : %s", st.Usage.RefusDebit, body)
-	}
-	if st.Usage.PartagesCrees != 0 || st.Usage.ExpediteursDuJour != 0 {
-		t.Fatalf("compteurs étrangers touchés : %+v", st.Usage)
-	}
-}
-
-// « détruire » ne répond « salon » que si le salon est
-// détruit. Un membre commence l'envoi d'une pièce pendant la destruction (la borne des appels
-// disque, occupée, tient la fenêtre ouverte) : avant, la ligne du salon restait et la page
-// répondait quand même « Salon détruit ».
-func TestRT3SalonDetruitMalgreUnePieceDeposeePendant(t *testing.T) {
-	cfg, svc := adminSetup(t)
-	gate := blob.NewGate(1)
-	d := adminDeps{svc: svc, db: svc.DB, gate: gate, start: time.Now(), lim: limits.New(time.Now), probes: sondesVides()}
-	s := nouveauSalonTest(t)
-	insererSalon(t, cfg.DataDir, s)
-	p1 := share.NewID()
-	if _, err := svc.DB.Exec(`INSERT INTO salon_pieces(id,salon_id,bucket,state,segments_mask) VALUES(?,?,1,'ready',x'')`, p1, s.id); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{filepath.Join("salon-pieces", p1), filepath.Join("salons", s.id)} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(cfg.DataDir, f)), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(cfg.DataDir, f), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lache, pris := make(chan struct{}), make(chan struct{})
-	go gate.Do(func() error { close(pris); <-lache; return nil })
-	<-pris
-	type res struct {
-		kind string
-		err  error
-	}
-	fin := make(chan res, 1)
-	go func() { k, err := adminDestroy(cfg, d, []byte(s.lien)); fin <- res{k, err} }()
-	time.Sleep(300 * time.Millisecond) // la destruction attend son tour pour effacer la première pièce
-	// Dès cet instant, plus aucune requête ne voit le salon (ligne morte avant tout le reste).
-	var vivant int
-	if err := svc.DB.QueryRow(`SELECT count(*) FROM salons WHERE id=? AND failed_attempts<10`, s.id).Scan(&vivant); err != nil || vivant != 0 {
-		t.Fatalf("pendant la destruction : ligne encore vivante (%d, %v)", vivant, err)
-	}
-	// Un membre du salon commence l'envoi d'une pièce : même INSERT que salon.CreerPieceID.
-	p2 := share.NewID()
-	if _, err := svc.DB.Exec(`INSERT INTO salon_pieces(id,salon_id,bucket,state,segments_mask) VALUES(?,?,1,'uploading',x'00')`, p2, s.id); err != nil {
-		t.Fatal(err)
-	}
-	close(lache)
-	r := <-fin
-	var pieces int
-	if err := svc.DB.QueryRow(`SELECT count(*) FROM salon_pieces WHERE salon_id=?`, s.id).Scan(&pieces); err != nil {
-		t.Fatal(err)
-	}
-	lignes := salonLignes(t, svc.DB, s.id)
-	if r.err == nil && r.kind == "salon" && (lignes != 0 || pieces != 0) {
-		t.Fatalf("FAIBLESSE F2 : réponse « salon détruit », mais %d ligne de salon et %d pièce restent en base", lignes, pieces)
-	}
-	if r.err != nil || r.kind != "salon" {
-		t.Fatalf("destruction : %q %v (lignes %d, pièces %d)", r.kind, r.err, lignes, pieces)
-	}
-}
-
-// La destruction d'un salon depuis la page passe par le vidage regroupé (store.Vidage, demande non
-// bloquante). Base lue par un autre programme : la destruction répond « salon » sans attendre,
-// aucune autre requête n'attend, et le vidage raté est compté puis redemandé.
-func TestRT3DestructionSalonBaseOccupee(t *testing.T) {
-	cfg, svc := adminSetup(t)
-	svc.Vidage = store.NewVidage(svc.DB)
-	ctx, cancel := context.WithCancel(context.Background())
-	vfini := make(chan struct{})
-	go func() { svc.Vidage.Run(ctx); close(vfini) }()
-	defer func() { cancel(); <-vfini }()
-	d := adminDeps{svc: svc, db: svc.DB, start: time.Now(), lim: limits.New(time.Now), probes: sondesVides()}
-	s := nouveauSalonTest(t)
-	insererSalon(t, cfg.DataDir, s)
-	autre, err := store.OpenExisting(filepath.Join(cfg.DataDir, "shares.db")) // « un autre programme »
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer autre.Close()
-	tx, err := autre.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	var n int
-	if err := tx.QueryRow(`SELECT count(*) FROM salons`).Scan(&n); err != nil { // lecteur ouvert
-		t.Fatal(err)
-	}
-	attente := make(chan time.Duration, 1)
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		t0 := time.Now()
-		svc.CountByState() // une requête ordinaire du serveur public
-		attente <- time.Since(t0)
-	}()
-	t0 := time.Now()
-	kind, err := adminDestroy(cfg, d, []byte(s.lien))
-	dur := time.Since(t0)
-	if err != nil || kind != "salon" || salonLignes(t, svc.DB, s.id) != 0 {
-		t.Fatalf("FAIBLESSE F3 : destruction, base occupée : %q %v après %v (lignes : %d)", kind, err, dur, salonLignes(t, svc.DB, s.id))
-	}
-	if dur > time.Second {
-		t.Fatalf("FAIBLESSE F3 : la destruction a tenu la base %v", dur)
-	}
-	if a := <-attente; a > time.Second {
-		t.Fatalf("FAIBLESSE F3 : une requête ordinaire a attendu %v", a)
-	}
-	for fin := time.Now().Add(5 * time.Second); svc.Vidage.Rates() == 0; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(fin) {
-			t.Fatal("FAIBLESSE F3 : vidage raté ni compté ni redemandé")
-		}
 	}
 }
 
@@ -498,10 +330,11 @@ func TestPasDHistoriqueSansTableauDeBord(t *testing.T) {
 	}
 }
 
-// Appels sans paiement (D42-66) : annoncés par /api/status, donc aussi par le tableau de bord.
-func TestTableauDeBordAppelsSansPaiement(t *testing.T) {
-	cfg := cfgAdmin(filepath.Join(t.TempDir(), "data"))
-	cfg.Salons, cfg.SalonsMax, cfg.Origin = true, 200, origineTest
+// Appels (D42-66) : annoncés par /api/status, donc aussi par le tableau de bord.
+func TestTableauDeBordAppels(t *testing.T) {
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
+	cfg.AdminListen, cfg.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
 	cfg.TurnURLs = []string{"turn:relais.example:3478"}
 	cfg.TurnSecretFile = filepath.Join(t.TempDir(), "turn")
 	if err := os.WriteFile(cfg.TurnSecretFile, []byte(strings.Repeat("s", 32)), 0o400); err != nil {
@@ -514,25 +347,17 @@ func TestTableauDeBordAppelsSansPaiement(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &st) != nil {
 		t.Fatalf("état : %d %s", code, body)
 	}
-	if st.Sante.PaiementActif || !st.Sante.RelaisTurn || !st.Sante.AppelsOfferts {
-		t.Fatalf("appels offerts attendus sans paiement : %+v", st.Sante)
+	if !st.Sante.RelaisTurn || !st.Sante.AppelsOfferts {
+		t.Fatalf("appels attendus : %+v", st.Sante)
 	}
 }
 
 // Compte actif : la part réservée à la messagerie, même vide, compte dans la place utilisée, comme
-// pour les créations (share.Service.ExtraUsed) ; les octets occupés sont dits à part, en un total.
+// pour les nouveaux fichiers ; les octets occupés sont dits à part, en un total.
 func TestTableauDeBordMessagerie(t *testing.T) {
-	cfg := cfgAdmin(filepath.Join(t.TempDir(), "data"))
-	cfg.Salons, cfg.SalonsMax, cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax = true, 10, true, cleCompteTest(t), 10
-	cfg.Origin = "https://shhdrop.app"
-	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "blobs"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	db, err := store.Open(filepath.Join(cfg.DataDir, "shares.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
+	cfg := adminSetup(t)
+	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
+	cfg.AdminListen, cfg.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
 	cpt, err := setupComptes(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -549,7 +374,7 @@ func TestTableauDeBordMessagerie(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	part := cfg.StorageMaxBytes / boites.PartMessagerie
-	if s := st.Stockage; s.Messagerie != part || s.MessagerieOccupe != boites.TaillePoint || s.Utilise != part || s.Restant != cfg.StorageMaxBytes-part {
+	if s := st.Stockage; s.MessagerieOccupe != boites.TaillePoint || s.Utilise != part || s.Restant != cfg.StorageMaxBytes-part {
 		t.Fatalf("%+v", s)
 	}
 }

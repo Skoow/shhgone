@@ -12,7 +12,6 @@ import (
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // Routes du compte (conception du compte §8.6, §21.6.2 ; conception du compte par passkey §6.4),
@@ -66,18 +65,9 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/account/vault/private", a.ecrireCoffre(compte.Prive))
 	mux.HandleFunc("POST /api/account/username/check", a.pseudoVerifier)
 	mux.HandleFunc("POST /api/account/username", a.pseudo)
-	mux.HandleFunc("POST /api/account/username/available", a.pseudoInvite)
-	mux.HandleFunc("POST /api/account/pass", a.lierPass)
 	mux.HandleFunc("GET /api/account", a.etat)
 	mux.HandleFunc("GET /api/account/export", a.export)
 	mux.HandleFunc("POST /api/account/delete", a.supprimer)
-}
-
-// routesSalons : salons vivants créés par le compte, désignés par une ref éphémère
-// (SHH_SALONS=1 seulement).
-func (a compteAPI) routesSalons(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/account/rooms", a.salons)
-	mux.HandleFunc("POST /api/account/rooms/destroy", a.salonsDetruire)
 }
 
 // failCompte : erreur du service → réponse fixe (§8.6) ; toute autre → 500 sans détail.
@@ -159,10 +149,6 @@ func failCompte(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "enveloppes_max")
 	case errors.Is(err, compte.ErrSansPasskey):
 		writeErr(w, http.StatusForbidden, "sans_passkey")
-	case errors.Is(err, compte.ErrPassAutreCompte):
-		// Décision du propriétaire du 6 décembre (campagne d'essais, n° 14) : un pass rattaché
-		// ne passe jamais à un autre compte.
-		writeErr(w, http.StatusConflict, "pass_autre_compte")
 	case errors.Is(err, compte.ErrPseudoPris):
 		writeErr(w, http.StatusConflict, "pseudo_pris")
 	case errors.Is(err, compte.ErrBusy):
@@ -175,7 +161,7 @@ func failCompte(w http.ResponseWriter, err error) {
 // lire : corps JSON strict (readJSONMax) et sans aucun `null`. Même échéance de lecture que
 // readJSONMax, posée avant la première lecture.
 //
-// Gros corps (max au-delà de maxJSON : coffres, fin d'inscription, jetons, exclusion) : lus avant
+// Gros corps (max au-delà de maxJSON : coffres, fin d'inscription) : lus avant
 // de pouvoir tout vérifier. Sans borne, quelques centaines de
 // connexions tenaient chacune 1 Mio pendant l'échéance de lecture et faisaient tuer le serveur
 // par le noyau. Trois garde-fous avant la première lecture :
@@ -231,12 +217,6 @@ func lireCorps(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 // envoient au goutte-à-goutte ne bloquent plus l'inscription ni les coffres de tout le monde.
 var grosCorps = limits.NewFairSlots(64, 2, 8)
 
-// corpsWebhook : lectures simultanées de webhooks de paiement (16 Kio chacun, lus en 3 s au
-// plus). Part équitable et réserve des nouveaux venus (revue du 1er décembre) : un seul bloc
-// /48 qui tient des corps au goutte-à-goutte ne bloque plus les IPN du prestataire (paiements
-// reçus mais non crédités) ; le saturer exige au moins 6 blocs, plus un par place réservée.
-var corpsWebhook = limits.NewFairSlots(32, 2, 4)
-
 func sansNull(b []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	for {
@@ -270,20 +250,6 @@ func (a compteAPI) sessionPuis(r *http.Request, lire func() error) (compte.Coura
 		return c, err
 	}
 	return a.session(r)
-}
-
-// sessionCreation : la session de X-Shh-Session pour POST /api/rooms (SHH_COMPTES=1), seule
-// route hors de /api/account/* où ce jeton part (conception du compte §8.5 ; appelée seulement
-// par salonAPI.creer, TestSessionJamaisLueAilleurs).
-func sessionCreation(c *compte.Service, r *http.Request) (compte.Courante, error) {
-	return compteAPI{c: c}.session(r)
-}
-
-// sessionAchat : la session de X-Shh-Session pour POST /api/payment/order (D42-65 : une offre
-// s'achète avec un compte), seule autre route hors de /api/account/* où ce jeton part ; appelée
-// seulement par paiementAPI.commande (TestSessionJamaisLueAilleurs).
-func sessionAchat(c *compte.Service, r *http.Request) (compte.Courante, error) {
-	return compteAPI{c: c}.session(r)
 }
 
 // sessionAnnuaire : la session de X-Shh-Session pour les routes de l'annuaire écrites par le
@@ -569,26 +535,6 @@ func (a compteAPI) pseudoVerifier(w http.ResponseWriter, r *http.Request) {
 	}{libre})
 }
 
-// pseudoInvite : { p_canon, pseudo } → { libre }, pour l'invité d'un salon (sans compte ni salon).
-func (a compteAPI) pseudoInvite(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		PCanon string `json:"p_canon"`
-		Pseudo string `json:"pseudo"`
-	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failCompte(w, err)
-		return
-	}
-	libre, err := a.c.PseudoVerifierInvite(ipOf(r), []byte(b.PCanon), []byte(b.Pseudo))
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct {
-		Libre bool `json:"libre"`
-	}{libre})
-}
-
 func (a compteAPI) pseudo(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		PCanon string `json:"p_canon"`
@@ -599,34 +545,6 @@ func (a compteAPI) pseudo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.c.ChangerPseudo(c, []byte(b.PCanon), []byte(b.Pseudo)); err != nil {
-		failCompte(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct{}{})
-}
-
-// lierPass : { pass } (P en base64url, 43 caractères) avec une session : le pass détenu par cet
-// appareil est rattaché au compte (D42-61), pour être révoqué si le compte est banni. Pass
-// inconnu du paiement : 404 not_found, rien n'est gardé. Seule l'empreinte Q est gardée.
-func (a compteAPI) lierPass(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Pass string `json:"pass"`
-	}
-	c, ok := a.sessionEtCorps(w, r, &b)
-	if !ok {
-		return
-	}
-	p, err := paiement.PassDe(b.Pass)
-	if err != nil {
-		failCompte(w, errBadRequest)
-		return
-	}
-	q := p.Empreinte()
-	clear(p[:])
-	if err := a.c.LierPass(c, q); err != nil {
-		if errors.Is(err, compte.ErrPassInconnu) {
-			err = compte.ErrEtape
-		}
 		failCompte(w, err)
 		return
 	}
@@ -650,35 +568,21 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 	if et.Demande != nil && et.Demande.Acceptee {
 		demande, acceptee = nil, demande
 	}
-	type limites struct {
-		Salons int `json:"salons"`
-		Places int `json:"places"`
-		Heures int `json:"heures"`
-	}
 	writeJSON(w, http.StatusOK, struct {
 		H      string `json:"h"`
 		CreeLe string `json:"cree_le"`
-		// D42-94 : plus de paliers « neuf » et « confirmé » ; champs palier et confirme_le retirés
-		// le 4 décembre (décision du propriétaire, aucun site en ligne ne les exige plus).
-		Limites      limites `json:"limites"`
-		SalonsActifs int     `json:"salons_actifs"`
-		// D42-86 : offre Plus (1) ou Pro (2) d'un pass valable rattaché au compte, 0 sinon (la
-		// personne la connaît déjà ; rien d'écrit). D42-87 : plus de compteurs de nouveaux salons
-		// du jour ni du mois (salons_jour, salons_mois, salons_mois_max, recharge retirés).
-		Offre int `json:"offre"`
 		// D42-119 : demande d'un nouvel appareil, à accepter ou refuser (null : aucune).
 		Demande *demandeJSON `json:"demande"`
 		// Demande acceptée, appareil pas encore entré : se refuse encore (à part de demande, qu'un
 		// site plus ancien proposerait d'accepter de nouveau).
 		DemandeAcceptee *demandeJSON `json:"demande_acceptee,omitempty"`
-	}{b64.EncodeToString(et.H[:]), et.CreeLe,
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre, demande, acceptee})
+	}{b64.EncodeToString(et.H[:]), et.CreeLe, demande, acceptee})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :
 // dates, appareils (au mois, « Rester connecté », ouverts par la clé de récupération), passkeys
 // (mois, liée ou synchronisable, avec ou sans enveloppe PRF, clé publique COSE en base64url pour
-// la portabilité, compteur), jours des changements de pseudo, salons, nombre de pass, demande d'un
+// la portabilité, compteur), jours des changements de pseudo, demande d'un
 // nouvel appareil et pause après un refus. Ni empreinte, ni enveloppe, ni coffre.
 func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
@@ -739,82 +643,23 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		CreeLe        string       `json:"cree_le"`
 		VuMois        string       `json:"vu_mois"`
 		PseudoChanges []string     `json:"pseudo_changes"`
-		SalonsActifs  int          `json:"salons_actifs"`
-		Pass          int          `json:"pass"`
 		Sessions      []appareil   `json:"sessions"`
 		Passkeys      []passkey    `json:"passkeys"`
 		Appareils     []connu      `json:"appareils"`
 		Demande       *demandeJSON `json:"demande"`
 		PauseAppareil string       `json:"pause_appareil"`
 		Annuaire      *entree      `json:"annuaire,omitempty"`
-	}{x.CreeLe, x.VuMois, x.PseudoChanges, x.SalonsActifs, x.Pass, ss, ps, as, demandeDe(x.Demande), x.PauseAppareil, an})
+	}{x.CreeLe, x.VuMois, x.PseudoChanges, ss, ps, as, demandeDe(x.Demande), x.PauseAppareil, an})
 }
 
-// supprimer : {} → { salons_fermes } (session récente ; plus d'attente).
+// supprimer : {} → {} (session récente ; plus d'attente).
 func (a compteAPI) supprimer(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
 	c, ok := a.sessionEtCorps(w, r, &b)
 	if !ok {
 		return
 	}
-	n, err := a.c.Supprimer(c)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct {
-		Salons int `json:"salons_fermes"`
-	}{n})
-}
-
-// salons : GET /api/account/rooms (session) → { salons: [{ ref, expire_vers, places, sieges }] } :
-// salons vivants créés par ce compte (conception §21.6.2) ; ref : 16 octets aléatoires, valables
-// 10 min, en mémoire ; expire_vers : échéance au quart d'heure (« 2026-11-14T21:45Z », déjà la
-// seule date de la ligne) ; places : max_members ; sieges : sièges occupés. Aucune valeur de la
-// ligne du salon ne sort.
-func (a compteAPI) salons(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	ls, err := a.c.SalonsListe(c)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	type ligne struct {
-		Ref        string `json:"ref"`
-		ExpireVers string `json:"expire_vers"`
-		Places     int    `json:"places"`
-		Sieges     int    `json:"sieges"`
-	}
-	out := make([]ligne, 0, len(ls))
-	for _, l := range ls {
-		out = append(out, ligne{b64.EncodeToString(l.Ref[:]), time.Unix(l.ExpireVers, 0).UTC().Format("2006-01-02T15:04Z"),
-			l.Places, l.Sieges})
-	}
-	writeJSON(w, http.StatusOK, struct {
-		Salons []ligne `json:"salons"`
-	}{out})
-}
-
-// salonsDetruire : POST /api/account/rooms/destroy (session) { ref } → {} : même effet que
-// « Détruire » du créateur. Ref inconnue, échue, d'un autre compte, salon fini : 404 not_found.
-func (a compteAPI) salonsDetruire(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Ref string `json:"ref"`
-	}
-	c, ok := a.sessionEtCorps(w, r, &b)
-	if !ok {
-		return
-	}
-	ref, err := secret(b.Ref, 16)
-	if err != nil {
-		failCompte(w, errBadRequest)
-		return
-	}
-	if err := a.c.DetruireParRef(c, [16]byte(ref)); err != nil {
+	if err := a.c.Supprimer(c); err != nil {
 		failCompte(w, err)
 		return
 	}

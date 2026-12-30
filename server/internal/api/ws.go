@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"github.com/coder/websocket"
+
+	"github.com/skoow/shhdrop/server/internal/boites"
 )
 
-// Outils des WebSocket des boîtes et des salons.
+// Outils du WebSocket des boîtes.
 
 // origineAnonyme : Origin du WebSocket anonyme des boîtes. Absente : acceptée (apps, qui
 // n'en envoient pas) ; présente une seule fois et égale à origin octet pour octet : acceptée ;
@@ -61,8 +63,8 @@ func jeton(vs []string, t string) bool {
 }
 
 // origineHote : hôte (avec port) de l'origine publique, motif de OriginPatterns ; vide si
-// elle est illisible ou porte un caractère de motif (path.Match), le salon étant alors fermé
-// (403 partout). config.originOK n'admet déjà que des noms DNS : aucun motif invalide, donc
+// elle est illisible ou porte un caractère de motif (path.Match), le WebSocket étant alors
+// fermé (403 partout). config.originOK n'admet déjà que des noms DNS : aucun motif invalide, donc
 // jamais le log.Printf de coder/websocket (accept.go, path.ErrBadPattern).
 func origineHote(origin string) string {
 	u, err := url.Parse(origin)
@@ -73,21 +75,17 @@ func origineHote(origin string) string {
 	return u.Host
 }
 
-// wsLien : salon.Lien et boites.Lien sur coder/websocket ; texte : l'erreur d'un message texte
-// (salon.ErrProtocole ou boites.ErrProtocole, 4003).
-type wsLien struct {
-	c     *websocket.Conn
-	texte error
-}
+// wsLien : boites.Lien sur coder/websocket.
+type wsLien struct{ c *websocket.Conn }
 
-// Lire : message binaire suivant ; un message texte rend l.texte.
+// Lire : message binaire suivant ; un message texte rend boites.ErrProtocole (4003).
 func (l wsLien) Lire(ctx context.Context) ([]byte, error) {
 	t, b, err := l.c.Read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if t != websocket.MessageBinary {
-		return nil, l.texte
+		return nil, boites.ErrProtocole
 	}
 	return b, nil
 }

@@ -8,7 +8,7 @@ import (
 )
 
 // Limites du compte (conception du compte §8.8, §21.5, §21.11 ; conception du compte par passkey
-// §7.2). Mêmes règles que les quotas des partages : mémoire seulement, clés HMAC-SHA-256 sous le
+// §7.2). Mémoire seulement, clés HMAC-SHA-256 sous le
 // secret du jour (une adresse IP ou un h n'y est jamais en clair, et la même valeur change de clé
 // chaque jour), compteurs du jour vidés à minuit à Paris, de l'heure à l'heure UTC, de la minute à la
 // minute (fenêtres fixes). Un refus n'est compté nulle part. Plus aucune limite d'e-mail ni de
@@ -217,7 +217,7 @@ func (l *Limiter) JourRetry() time.Duration {
 
 // AllowRecherche : une requête sans session de l'annuaire (fenêtre de recherche, clé par boîte,
 // boîte de demandes) depuis ip, RecherchesPer64 par heure par connexion et
-// RecherchesPer48 par /48, comptée à l'appel ; refus : JoinRetry donne le délai jusqu'à l'heure
+// RecherchesPer48 par /48, comptée à l'appel ; refus : HeureRetry donne le délai jusqu'à l'heure
 // suivante.
 func (l *Limiter) AllowRecherche(ip netip.Addr) bool {
 	l.mu.Lock()
@@ -265,7 +265,7 @@ const (
 	// d'abonnements compte pour son nombre de boîtes (GardeBoites). messagerie.db n'a qu'une
 	// connexion : sans ce plafond, une adresse multipliait les seaux par WebSocket par ses 1 250
 	// places. Par /64 : cinq reconnexions complètes (boites.MaxAbonnements = 1 024) dans la
-	// minute. Par /48 ou IPv4 : 1 250 connexions actives à 48 demandes par minute (FramesPer64),
+	// minute. Par /48 ou IPv4 : 1 250 connexions actives à 48 demandes par minute (accusés, « en train d'écrire », messages),
 	// ou autant de reconnexions à 48 conversations ; au-delà, la reconnexion s'étale sur la minute
 	// suivante.
 	BoitesPer64 = 6000

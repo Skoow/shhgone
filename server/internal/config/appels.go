@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Appels audio et vidéo du salon et de la messagerie (conception des appels) : le média passe toujours
+// Appels audio et vidéo de la messagerie (conception des appels) : le média passe toujours
 // par le relais TURN de notre image (deploy/shhcheck/turn.go), jamais en direct entre participants. Le
 // serveur ne relaie rien lui-même : il donne à un membre des identifiants temporaires, calculés
 // avec le secret partagé du relais.
@@ -19,9 +19,7 @@ import (
 //     128 octets imprimables sur une ligne, 0400 ou 0440 (deploy.sh), sans droit pour les autres,
 //     hors de SHH_DATA_DIR.
 //
-// Les deux ou aucune. Sans elles : aucun appel (aucune route). Le relais ne dépend pas de
-// SHH_SALONS (les salons seront retirés, les appels de la messagerie resteront) ; sans salon ni
-// messagerie, personne ne s'en sert.
+// Les deux ou aucune. Sans elles : aucun appel. Sans SHH_COMPTES=1, personne ne s'en sert.
 
 var turnURL = regexp.MustCompile(`^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\?transport=(udp|tcp))?$`)
 

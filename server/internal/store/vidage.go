@@ -8,16 +8,14 @@ import (
 	"time"
 )
 
-// Vidage : vidages du WAL demandés après chaque suppression ou réécriture sensible (partages
-// et salons), regroupés : au plus un par VidageIntervalle (seules les destructions explicites
-// vidaient le WAL ; une fin de téléchargement, 50 essais faux, toute fin de salon ou un
-// renouvellement laissaient identifiants, vérificateurs, sel et échéance dans shares.db-wal
-// et dans shares.db jusqu'au passage du janitor, 60 s au plus). Demander ne fait que lever un
-// drapeau : ni la requête ni l'entretien n'attendent le vidage, fait par la goroutine de Run.
+// Vidage : vidages du WAL demandés après chaque suppression ou réécriture sensible, regroupés : au
+// plus un par VidageIntervalle (sinon les lignes supprimées resteraient dans le -wal jusqu'au
+// passage du janitor, 60 s au plus). Demander ne fait que lever un drapeau : ni la requête ni
+// l'entretien n'attendent le vidage, fait par la goroutine de Run.
 //
 // Chaque vidage attend au plus vidageAttenteMs un lecteur ou un écrivain d'un AUTRE processus
-// (avec les 5 s du reste des requêtes, un outil qui lisait la base figeait l'API à chaque
-// destruction). Un vidage raté est compté (Rates, tableau de bord) et redemandé.
+// (avec les 5 s du reste des requêtes, un outil qui lit la base figerait l'API). Un vidage raté est
+// compté (Rates, tableau de bord) et redemandé.
 //
 // Une valeur nil ne fait rien (tests, commandes hors du serveur).
 type Vidage struct {
@@ -46,7 +44,7 @@ func (v *Vidage) Demander() {
 	}
 }
 
-// Maintenant : vidage tout de suite, dans l'appelant (destruction explicite, janitor), avec
+// Maintenant : vidage tout de suite, dans l'appelant (janitor), avec
 // l'attente courte. Un échec (ErrCheckpointBusy, ou erreur de la base) est compté et un
 // nouveau vidage demandé à Run.
 func (v *Vidage) Maintenant() error {
@@ -108,7 +106,7 @@ func (v *Vidage) Run(ctx context.Context) {
 // checkpointCourt : Checkpoint qui n'attend une base occupée que vidageAttenteMs, sur la
 // connexion du pool (une seule : SetMaxOpenConns(1)), dont l'attente habituelle est remise
 // ensuite. Si elle ne peut pas l'être, la connexion est écartée : la suivante reprend les
-// réglages du DSN (pragmas).
+// réglages du DSN (Pragmas).
 func checkpointCourt(db *sql.DB) error {
 	ctx := context.Background()
 	c, err := db.Conn(ctx)

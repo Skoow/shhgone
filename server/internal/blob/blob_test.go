@@ -2,7 +2,6 @@ package blob
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -55,7 +54,7 @@ func readAll(s *Store, id string, off, n int64) ([]byte, error) {
 func TestWriteOpen(t *testing.T) {
 	s := newStore(t)
 	s.Reserve(id1, 10)
-	if err := s.WriteAt(id1, 2, []byte("abcd")); err != nil {
+	if err := s.WriteAtSync(id1, 2, []byte("abcd")); err != nil {
 		t.Fatal(err)
 	}
 	fi, _ := os.Stat(filepath.Join(s.Dir, id1))
@@ -71,7 +70,7 @@ func TestWriteOpen(t *testing.T) {
 		off int64
 		p   []byte
 	}{{8, []byte("xyz")}, {-1, []byte("x")}, {11, []byte("x")}, {10, []byte("x")}} {
-		if err := s.WriteAt(id1, c.off, c.p); err == nil {
+		if err := s.WriteAtSync(id1, c.off, c.p); err == nil {
 			t.Fatalf("écriture hors bornes acceptée off=%d", c.off)
 		}
 	}
@@ -130,7 +129,7 @@ func TestDeleteListUsed(t *testing.T) {
 func TestInvalidID(t *testing.T) {
 	s := newStore(t)
 	for _, id := range []string{"", "../etc/passwd", "short", id1 + "A", "AAAAAAAAAAAAAAAAAAAA/A", "AAAAAAAAAAAAAAAAAAAA.."} {
-		if s.Reserve(id, 1) == nil || s.WriteAt(id, 0, []byte("x")) == nil || s.Delete(id) == nil {
+		if s.Reserve(id, 1) == nil || s.WriteAtSync(id, 0, []byte("x")) == nil || s.Delete(id) == nil {
 			t.Fatalf("id invalide accepté: %q", id)
 		}
 		if _, err := s.Open(id, 0, 1); err == nil {
@@ -180,32 +179,6 @@ func TestRemoveProbes(t *testing.T) {
 	// Dossier absent : rien à faire.
 	if err := (&Store{Dir: filepath.Join(t.TempDir(), "absent")}).RemoveProbes(); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Sync force le contenu du fichier sur le disque (avant « ready ») ; les dates
-// restent à l'epoch ; fichier absent : fs.ErrNotExist ; identifiant invalide refusé.
-func TestSync(t *testing.T) {
-	s := &Store{Dir: t.TempDir()}
-	const id = "AAAAAAAAAAAAAAAAAAAAAA"
-	if err := s.Sync(id); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("fichier absent", err)
-	}
-	if err := s.Sync("../x"); err == nil {
-		t.Fatal("identifiant invalide accepté")
-	}
-	if err := s.Reserve(id, 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.WriteAt(id, 10, []byte("abc")); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Sync(id); err != nil {
-		t.Fatal(err)
-	}
-	fi, err := os.Stat(filepath.Join(s.Dir, id))
-	if err != nil || fi.Size() != 100 || !fi.ModTime().Equal(time.Unix(0, 0)) {
-		t.Fatal(fi.Size(), fi.ModTime(), err)
 	}
 }
 

@@ -28,7 +28,7 @@ func TestOpenKeepsAtime(t *testing.T) {
 	if err := s.Reserve(id1, 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.WriteAt(id1, 0, []byte("0123456789")); err != nil {
+	if err := s.WriteAtSync(id1, 0, []byte("0123456789")); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(s.Dir, id1)

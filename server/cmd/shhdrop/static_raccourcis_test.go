@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Campagne d'essais du 6 décembre (COMPTE-20) : « /login », « /signup »… redirigés (308) vers les
+// Campagne d'essais du 6 décembre (COMPTE-20) : « /login »… redirigés (308) vers les
 // pages du compte quand le compte est actif ; sans lui, 404 comme toute page inconnue.
 func TestRaccourcisCompte(t *testing.T) {
 	static := t.TempDir()
@@ -17,17 +17,16 @@ func TestRaccourcisCompte(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	avec, err := staticHandler(static, true, false)
+	avec, err := staticHandler(static, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sans, err := staticHandler(static, false, false)
+	sans, err := staticHandler(static, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for p, want := range map[string]string{
 		"/login": "/account/sign-in", "/signin": "/account/sign-in", "/sign-in": "/account/sign-in",
-		"/signup": "/account/sign-up", "/sign-up": "/account/sign-up", "/register": "/account/sign-up",
 	} {
 		w := httptest.NewRecorder()
 		avec.ServeHTTP(w, httptest.NewRequest("GET", p+"?x=1", nil))

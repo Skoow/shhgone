@@ -26,7 +26,7 @@ type boitesAPI struct {
 	b      *boites.Service
 	origin string
 	turn   Turn
-	// fichiers : nouveaux fichiers acceptés (Salons.Fichiers).
+	// fichiers : nouveaux fichiers acceptés (Reglages.Fichiers).
 	fichiers bool
 }
 
@@ -38,7 +38,7 @@ func (a boitesAPI) routes(mux *http.ServeMux) {
 }
 
 // ws : Origin (origineAnonyme), poignée de main vérifiée, puis une place de connexion anonyme
-// (connexionsAnonymes : 500 par connexion, 1 500 par /48, à part des places du salon ; 429 limit
+// (connexionsAnonymes : 500 par connexion, 1 500 par /48 ; 429 limit
 // ou 503 busy), échéances effacées, compression coupée. Les limites de la connexion sont des
 // seaux sans clé, plus les demandes de la minute (GardeBoites), le point et les jetons vérifiés à
 // la création (AllowRecherche) de son adresse (clés HMAC du jour) ; l'adresse reste en mémoire tant que le WebSocket vit.
@@ -96,14 +96,14 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	if a.fichiers {
 		lim.Fichier = a.jetonFichier
 	}
-	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, lim)
+	_ = a.b.Servir(r.Context(), wsLien{c}, lim)
 }
 
 // relais : identifiants du relais d'appel pour un lecteur de boîte (appels gratuits, sans durée
 // comptée ; conception de la messagerie §9). Le serveur apprend qu'un lecteur de cette boîte veut
 // appeler, jamais qui il est ni qui répond.
 func (a boitesAPI) relais(lecteur []byte) ([]byte, error) {
-	nom, mdp, err := a.turn.identifiants("boite", lecteur, turnTTL)
+	nom, mdp, err := a.turn.identifiants(lecteur, turnTTL)
 	if err != nil {
 		return nil, err
 	}

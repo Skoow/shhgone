@@ -68,9 +68,9 @@ CREATE TABLE IF NOT EXISTS attendus(
 // fichiers : partie des fichiers du Service.
 type fichiers struct {
 	st *blob.Store // nil : aucun fichier (OuvrirFichiers jamais appelée)
-	// autres : octets pris sous max hors de la messagerie (partages, salons).
-	autres func() (int64, error)
-	max    int64
+	// gele : nouveaux fichiers refusés par l'exploitant (reprise et lecture permises).
+	gele func() bool
+	max  int64
 	// placeMu : « place libre ? » et la réservation, une création à la fois.
 	placeMu sync.Mutex
 	flux    segments.Streams // lectures en cours, par nom de fichier
@@ -91,11 +91,11 @@ var reserverFichier = (*blob.Store).Reserve
 
 func nomBlob(id [16]byte) string { return base64.RawURLEncoding.EncodeToString(id[:]) }
 
-// OuvrirFichiers : fichiers rangés dans st, sous le plafond max commun aux partages et aux salons
-// (autres : leurs octets). À appeler avant de servir : lignes sans fichier effacées, puis premier
+// OuvrirFichiers : fichiers rangés dans st, sous le plafond max, messages compris ;
+// gele : nouveaux fichiers refusés (reprise et lecture permises). À appeler avant de servir : lignes sans fichier effacées, puis premier
 // passage de PurgerFichiers.
-func (s *Service) OuvrirFichiers(st *blob.Store, autres func() (int64, error), max int64) error {
-	s.fic.st, s.fic.autres, s.fic.max = st, autres, max
+func (s *Service) OuvrirFichiers(st *blob.Store, gele func() bool, max int64) error {
+	s.fic.st, s.fic.gele, s.fic.max = st, gele, max
 	noms, err := st.List()
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ type EtatFichier struct {
 // CreerFichier : fichier id de morceaux morceaux dans la boîte du jeton d'écriture e, envoyé par le
 // lecteur de jeton j ; place réservée sur le disque. Même demande rejouée : l'état du fichier, rien
 // de plus. Refus : ErrRequete (taille, id déjà pris, personne d'autre dans la boîte) ; ErrBoite ;
-// ErrFermee ; ErrPleine (PlaceAuteur, ou plus de place sous le plafond commun ou sur le disque).
+// ErrFermee ; ErrPleine (PlaceAuteur, nouveaux fichiers gelés, ou plus de place sous le plafond ou sur le disque).
 func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFichier, error) {
 	if morceaux < 1 || morceaux > MorceauxMax {
 		return EtatFichier{}, ErrRequete
@@ -191,10 +191,9 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 	taille := segments.TotalSize(morceaux)
 	s.fic.placeMu.Lock()
 	defer s.fic.placeMu.Unlock()
-	autres, err := s.fic.autres()
-	plein := err != nil || autres+s.Place()+taille > blob.StorageLimit(s.fic.max, false)
+	plein := s.fic.gele() || s.Place()+taille > s.fic.max
 	existe := false
-	err = s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *sql.Tx) error {
 		var g []byte
 		var fermee bool
 		err := tx.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, boite[:]).Scan(&g, &fermee)

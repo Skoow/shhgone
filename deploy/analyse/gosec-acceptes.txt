@@ -9,22 +9,15 @@ G101	server/internal/compte/base.go	const credSessionCheck = `cred IS NULL OR (t
 G101	server/internal/compte/base.go	const ddlBannisPasskeysID = `CREATE INDEX IF NOT EXISTS bannis_passkeys_id ON bannis_passkeys(id)`
 G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-# G104 (169) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
+# G104 (78) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
 # un client déjà parti (rien à faire), suppressions et remises de dates en nettoyage d'un chemin d'échec
-# (le chemin d'erreur principal est déjà rendu). Relu le 28 novembre 2026 : Detruire() (salon) oublie la clé
-# avant de supprimer le fichier, une erreur ne laisse que du chiffré illisible ; tx.Commit() de Revoquer
-# termine une transaction en lecture seule ; os.Remove des fichiers de signalement (kill) et des blocs
-# alloués ne portent aucun contenu en clair. Relu le 15 décembre 2026 : Reserve() de la finalisation (handlers_share.go)
-# ne fait que réduire la réservation (taille finale ≤ réservation, vérifiée par Finalize), sans refus possible ;
-# compteur salons_fermes de Bannir affiché seulement (le ban est déjà écrit).
+# (le chemin d'erreur principal est déjà rendu) ; os.Remove des blocs alloués ne porte aucun contenu en clair.
 # Relu le 21 décembre 2026 : Close() des bases et fichiers (boîtes, annuaire, comptes) ; retirer() des comptes effacés
 # (après une validation ratée, elle-même improbable : un échec laisserait une note d'un compte encore là, limite assumée).
 G104	deploy/shhcheck/turn.go	tcp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
 G104	deploy/shhcheck/turn_garde.go	cn.Close()
-G104	server/cmd/shhdrop/admin.go	db.Close()
-G104	server/cmd/shhdrop/admin.go	return svc, func() { db.Close() }, nil
 G104	server/cmd/shhdrop/admin_serve.go	go func() { srv.Serve(ln); close(done) }()
 G104	server/cmd/shhdrop/admin_serve.go	return func() { srv.Close(); <-done }
 G104	server/cmd/shhdrop/main.go	db.Close()
@@ -33,8 +26,6 @@ G104	server/cmd/shhdrop/main.go	io.WriteString(w, "<!doctype html><html lang=\"f
 G104	server/cmd/shhdrop/main.go	ln.Close()
 G104	server/cmd/shhdrop/main.go	msg.Close()
 G104	server/cmd/shhdrop/main.go	srv.Close()
-G104	server/cmd/shhdrop/paiement.go	db.Close()
-G104	server/cmd/shhdrop/paiement.go	db.Close()
 G104	server/cmd/shhdrop/static.go	f.Close()
 G104	server/cmd/shhdrop/static.go	f.Close()
 G104	server/cmd/shhdrop/static.go	f.Close()
@@ -47,8 +38,6 @@ G104	server/internal/annuaire/base.go	rows.Close()
 G104	server/internal/api/api.go	p.setLocked(t)
 G104	server/internal/api/api.go	w.Write(b)
 G104	server/internal/api/apps.go	w.Write(corps)
-G104	server/internal/api/handlers_paiement.go	io.WriteString(w, "ok")
-G104	server/internal/api/handlers_share.go	s.lim.Reserve(id, share.ContentBytes(req.Bucket))
 G104	server/internal/api/securitytxt.go	w.Write([]byte(tete + jour.AddDate(0, 0, 180).Format(time.RFC3339) + "\n"))
 G104	server/internal/blob/blob.go	f.Close()
 G104	server/internal/blob/blob.go	f.Close()
@@ -56,7 +45,6 @@ G104	server/internal/blob/blob.go	f.Close()
 G104	server/internal/blob/blob.go	h.Write([]byte(id))
 G104	server/internal/blob/blob.go	os.Remove(p)
 G104	server/internal/blob/blob.go	os.Remove(p)
-G104	server/internal/blob/gate.go	f.Close()
 G104	server/internal/blob/gate.go	r.g.do(func() error { n, err = r.r.ReadAt(p, off); return nil })
 G104	server/internal/boites/base.go	db.Close()
 G104	server/internal/boites/base.go	db.Close()
@@ -64,9 +52,9 @@ G104	server/internal/boites/base.go	db.Close()
 G104	server/internal/boites/base.go	db.Close()
 G104	server/internal/boites/base.go	f.Close()
 G104	server/internal/boites/boites.go	tx.Rollback()
+G104	server/internal/boites/purge.go	rows.Close()
 G104	server/internal/compte/bannir.go	rows.Close()
 G104	server/internal/compte/bannir.go	rows.Close()
-G104	server/internal/compte/bannir.go	s.db.Exec(`UPDATE bannis SET salons_fermes=? WHERE id=?`, l.fermes, l.id[:])
 G104	server/internal/compte/base.go	db.Close()
 G104	server/internal/compte/base.go	db.Close()
 G104	server/internal/compte/base.go	db.Close()
@@ -85,10 +73,6 @@ G104	server/internal/compte/base.go	db.Close()
 G104	server/internal/compte/base.go	f.Close()
 G104	server/internal/compte/base.go	tx.Rollback()
 G104	server/internal/compte/effacement.go	os.Remove(filepath.Join(s.supprimes, hex.EncodeToString(h[:])))
-G104	server/internal/compte/parametres.go	rows.Close()
-G104	server/internal/compte/parametres.go	rows.Close()
-G104	server/internal/compte/pass.go	rows.Close()
-G104	server/internal/compte/pass.go	rows.Close()
 G104	server/internal/compte/passkeys.go	rows.Close()
 G104	server/internal/compte/passkeys.go	rows.Close()
 G104	server/internal/compte/passkeys.go	rows.Close()
@@ -105,93 +89,14 @@ G104	server/internal/historique/historique.go	db.Close()
 G104	server/internal/historique/historique.go	f.Close()
 G104	server/internal/historique/historique.go	rows.Close()
 G104	server/internal/historique/historique.go	rows.Close()
-G104	server/internal/janitor/janitor.go	rs.Close()
-G104	server/internal/janitor/janitor.go	rs.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	db.Close()
-G104	server/internal/paiement/base.go	f.Close()
-G104	server/internal/paiement/service.go	s.db.Exec(`DELETE FROM commandes WHERE id=?`, c[:])
-G104	server/internal/paiement/service.go	tx.Commit()
-G104	server/internal/salon/conversation.go	c.Detruire()
-G104	server/internal/salon/conversation.go	c.f.Close()
-G104	server/internal/salon/conversation.go	c.f.Close()
-G104	server/internal/salon/conversation.go	c.lecteur.Close()
-G104	server/internal/salon/conversation.go	c.lecteur.Close()
-G104	server/internal/salon/exclusion.go	s.annoncerLocked(enr, true)
-G104	server/internal/salon/fin.go	rows.Close()
-G104	server/internal/salon/fin.go	rows.Close()
-G104	server/internal/salon/fin.go	rows.Close()
-G104	server/internal/salon/fin.go	rows.Close()
-G104	server/internal/salon/manager.go	conv.Detruire() // une destruction (tombe) ou une autre création est passée entre-temps
-G104	server/internal/salon/manager.go	h.Write([]byte(id))
-G104	server/internal/salon/manager.go	s.annoncerLocked(enr, true)
-G104	server/internal/salon/pieces.go	annuler = append(annuler, func() { m.rendreBudget(s.id, taille) })
-G104	server/internal/salon/pieces.go	m.cfg.DB.Exec(`DELETE FROM salon_pieces WHERE id=?`, id)
-G104	server/internal/salon/pieces.go	sec.Close()
-G104	server/internal/salon/reprise.go	os.Remove(chemin)
-G104	server/internal/salon/reprise.go	rows.Close()
-G104	server/internal/salon/reprise.go	rows.Close()
-G104	server/internal/salon/reprise.go	rows.Close() // une seule connexion à la base : libérée avant la requête suivante
-G104	server/internal/share/detached.go	closeDetached(d.f)
-G104	server/internal/share/detached.go	d.f.Close() // fichier encore dans le dossier : rien n'est rendu au disque ici
-G104	server/internal/share/detached.go	return s.startLocked(parent, k, sec, size, func() { sec.Close() }, nil), false, 0, nil
-G104	server/internal/share/detached.go	rs.Close()
-G104	server/internal/share/detached.go	rs.Close()
-G104	server/internal/share/detached.go	sec.Close()
-G104	server/internal/share/detached.go	sec.Close()
-G104	server/internal/share/draft.go	charge(old) // plus bas que le débit : ne peut pas être refusé
-G104	server/internal/share/kill.go	epoch0(dir)
-G104	server/internal/share/kill.go	epoch0(p)
-G104	server/internal/share/kill.go	epoch0(s.killDir())
-G104	server/internal/share/kill.go	f.Close()
-G104	server/internal/share/kill.go	os.Remove(p)
-G104	server/internal/share/reprise.go	h.Write([]byte(id))
-G104	server/internal/share/reprise.go	rows.Close()
-G104	server/internal/share/reprise.go	rows.Close()
-G104	server/internal/share/reprise.go	rows.Close()
-G104	server/internal/share/reprise.go	rows.Close()
-G104	server/internal/share/service.go	h.Write([]byte(id))
-G104	server/internal/share/service.go	h.Write([]byte(id))
-G104	server/internal/share/service.go	rows.Close()
-G104	server/internal/share/service.go	rows.Close()
-G104	server/internal/share/service.go	rs.Close()
-G104	server/internal/share/service.go	rs.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	db.Close()
-G104	server/internal/store/store.go	rows.Close()
 G104	server/internal/adminui/actions.go	f.Close()
 G104	server/internal/boites/base.go	db.Close()
 G104	server/internal/boites/fichiers.go	sec.Close()
-G104	server/internal/share/reprise.go	rows.Close()
-G104	server/internal/share/reprise.go	rows.Close()
 
-# G115 (81) : Conversions d'entiers relues le 28 novembre 2026 : bornes vérifiées avant (siège 0..255, ports 1024..65535,
-# offres et motifs lus de nos propres bases), longueurs bornées par le protocole (≤ 255 ou ≤ 2^32),
-# dates Unix positives, jours depuis 1970 (u32), tailles de statfs, état des salons scellé par le serveur
-# (AES-GCM) et relu tel qu'écrit, bornes vérifiées après lecture. Aucun dépassement atteignable par une entrée extérieure.
+# G115 (35) : Conversions d'entiers relues le 28 novembre 2026 : bornes vérifiées avant (ports 1024..65535,
+# motifs lus de nos propres bases), longueurs bornées par le protocole (≤ 255 ou ≤ 2^32),
+# dates Unix positives, jours depuis 1970 (u32), tailles de statfs, échéance d'un jeton scellé
+# par le serveur (HMAC vérifié avant). Aucun dépassement atteignable par une entrée extérieure.
 # Relu le 21 décembre 2026 (boîtes) : rangs, curseurs et trou lus de colonnes CHECK >= 0 ; époque écrite seulement bornée
 # (<= 2^53) ; rang borné au dernier rang ; der >= n vérifié (TestDepotRenvoiPlusLong) ; code de fermeture : constantes.
 G115	deploy/shhcheck/turn.go	RelayAddress: net.IP(c.ip.AsSlice()), Address: ecoute, MinPort: uint16(c.min), MaxPort: uint16(c.max),
@@ -204,15 +109,13 @@ G115	server/cmd/shhdrop/main.go	avail := free + uint64(used)
 G115	server/cmd/shhdrop/main.go	if avail < storageMargin || uint64(max) > avail-storageMargin {
 G115	server/internal/annuaire/annuaire.go	func (s *Service) jour() uint32 { return uint32(s.now().Unix() / jourS) }
 G115	server/internal/annuaire/jetons.go	c.sig = j.signe.CleJetons(s, uint32(jour/jourS), k.SPKI)
-G115	server/internal/annuaire/signature.go	m = append(m, byte(len(pseudo)))
-G115	server/internal/api/handlers_salon.go	if !paiement.Offre(tier).A("salon_nouvelle_duree") {
-G115	server/internal/api/handlers_salon.go	siege := uint8(*b.Seat)
-G115	server/internal/api/handlers_share.go	s.usage.PartagePayant(uint8(tier)) // 1 Plus, 2 Pro : jamais lequel ni par qui
-G115	server/internal/boites/boites.go	_, err = tx.Exec(`UPDATE boites SET epoque=?, point=? WHERE boite=?`, int64(epoque), p, id[:])
+G115	server/internal/annuaire/signature.go	l := byte(len(pseudo))
 G115	server/internal/boites/boites.go	id[:], int64(apres), n)
 G115	server/internal/boites/boites.go	if _, err := tx.Exec(`UPDATE lecteurs SET curseur=? WHERE boite=? AND l=?`, int64(r), id[:], l[:]); err != nil {
 G115	server/internal/boites/boites.go	if curseur = uint64(c); r <= curseur {
-G115	server/internal/boites/boites.go	if epoque <= uint64(ep) {
+G115	server/internal/boites/boites.go	if epoque <= uint64(ep) || epoque < uint64(enCours) {
+G115	server/internal/boites/boites.go	if epoque <= uint64(ep) || epoque < uint64(enCours) {
+G115	server/internal/boites/boites.go	if err := poserMorceau(tx, id, ep, int64(epoque), i, n, p); err != nil {
 G115	server/internal/boites/boites.go	premier = uint64(der - n + 1)
 G115	server/internal/boites/boites.go	premier = uint64(rang + 1)
 G115	server/internal/boites/boites.go	r := min(rang, uint64(dernier))
@@ -220,65 +123,23 @@ G115	server/internal/boites/boites.go	return uint64(ep), p, nil
 G115	server/internal/boites/boites.go	return uint64(t), err
 G115	server/internal/boites/boites.go	t.Rang = uint64(r)
 G115	server/internal/boites/connexion.go	if c.code.CompareAndSwap(0, int32(code)) {
-G115	server/internal/compte/bannir.go	v := BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif), SalonsFermes: int(l.fermes)}
+G115	server/internal/compte/bannir.go	v := BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif)}
 G115	server/internal/compte/webauthntest/webauthntest.go	ad = binary.BigEndian.AppendUint16(ad, uint16(len(p.ID)))
 G115	server/internal/privacypass/privacypass.go	d = binary.BigEndian.AppendUint16(d, uint16(len(emetteur)))
-G115	server/internal/paiement/service.go	e.Etat, e.Offre = nomsEtats[etat], Offre(offre)
-G115	server/internal/paiement/service.go	e.JourReste = max(0, min(jetons, EmisParJour(Offre(offre))-emisN))
-G115	server/internal/paiement/service.go	e.Offre, e.Fin, e.Debut = Offre(offre), fin, debut
-G115	server/internal/paiement/service.go	jetons, recharge = reserve(Offre(offre)), ajouterMois(recharge, 1, quantieme(debut))
-G115	server/internal/salon/persistance.go	b = append(b, uint8(len(ev.enr)))
-G115	server/internal/salon/persistance.go	b = append(b, uint8(len(p.id)))
-G115	server/internal/salon/persistance.go	b = append(b, uint8(len(x.reprises)))
-G115	server/internal/salon/persistance.go	b = append(b, uint8(s.occupesLocked()))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(k))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(len(p.lus)))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(len(pretes)))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(len(s.aEcraser)))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(len(s.revoques)))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(nI))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(nJ))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(p.bucket))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint32(b, uint32(s.arrivees))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint64(b, uint64(e.recuMs))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint64(b, uint64(ech[e.seq]))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint64(b, uint64(ms(t)))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint64(b, uint64(ms(x.entre)))
-G115	server/internal/salon/persistance.go	b = binary.BigEndian.AppendUint64(b, uint64(p.lus[jv]))
-G115	server/internal/salon/persistance.go	for _, v := range []uint64{p.rang, p.lien, p.gen, uint64(p.places), uint64(ms(p.activite)), uint64(p.servis)} {
-G115	server/internal/salon/persistance.go	for _, v := range []uint64{p.rang, p.lien, p.gen, uint64(p.places), uint64(ms(p.activite)), uint64(p.servis)} {
-G115	server/internal/salon/persistance.go	for _, v := range []uint64{p.rang, p.lien, p.gen, uint64(p.places), uint64(ms(p.activite)), uint64(p.servis)} {
-G115	server/internal/salon/persistance.go	return id + string(binary.BigEndian.AppendUint32([]byte{byte(genre)}, uint32(n)))
-G115	server/internal/salon/persistance.go	return id + string(binary.BigEndian.AppendUint32([]byte{byte(genre)}, uint32(n)))
-G115	server/internal/salon/protocole.go	b := append(enr(0x0D, seq, 2+tailleAnnonce*len(liste)), createur, uint8(len(liste)))
-G115	server/internal/salon/protocole.go	b = binary.BigEndian.AppendUint64(b, uint64(recuMs))
-G115	server/internal/salon/reglages.go	return EnrReglages(s.seq, s.depart, uint32(reste), uint8(s.maxMembers))
-G115	server/internal/salon/relais.go	k = int(min(uint64(k), s.p.aEcraserSurs-min(s.p.aEcraserSurs, s.p.aEcraserBase)))
-G115	server/internal/salon/reprise.go	e := echeance{ms: int64(l.u64()), seq: l.u64()}
-G115	server/internal/salon/reprise.go	e := entree{seq: seq, recuMs: recu, attendus: uint32(att), emplacement: l.u32(), siege: l.u8(), drapeaux: l.u8()}
-G115	server/internal/salon/reprise.go	ech = int64(l.u64())
-G115	server/internal/salon/reprise.go	r.rotation = uint32(rot)
-G115	server/internal/salon/reprise.go	seq, recu := l.u64(), int64(l.u64())
-G115	server/internal/share/grant.go	binary.BigEndian.PutUint32(b[4:], uint32(exp))
-G115	server/internal/share/reprise.go	out = binary.BigEndian.AppendUint32(out, uint32(n))
-G115	server/internal/share/reprise.go	return aeadFormule(sGestion).Seal(nonce, nonce, []byte{byte(t)}, []byte(etiquetteFormule+id))
-G115	server/internal/share/service.go	if state == "draining" && bits.OnesCount64(uint64(mask)) == issued {
 G115	server/internal/token/token.go	b = append(b, kind, byte(len(id)))
 G115	server/internal/token/token.go	b = binary.BigEndian.AppendUint64(b, uint64(exp.Unix()))
-G115	server/internal/token/token.go	exp := int64(binary.BigEndian.Uint64(raw[2+l+4:]))
 G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
 G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
 G115	server/internal/boites/boites.go	return uint64(c), uint64(r), uint64(t), fermee, nil
 G115	server/internal/boites/protocole.go	b = binary.BigEndian.AppendUint16(b, uint16(len(jeton)))
 G115	server/internal/boites/protocole.go	b = binary.BigEndian.AppendUint32(b, uint32(x.Morceaux))
-G115	server/internal/salon/reprise.go	if k > uint64(max) || k*uint64(taille) > uint64(len(l.b)) {
-G115	server/internal/salon/reprise.go	if k > uint64(max) || k*uint64(taille) > uint64(len(l.b)) {
-G115	server/internal/salon/reprise.go	return int(k)
+G115	server/internal/token/token.go	exp := int64(binary.BigEndian.Uint64(raw[2+l:]))
 
-# G202 (13) : Faux positif : seuls des « ?,?,… » (strings.Repeat) ou des noms de colonnes choisis dans une liste fixe du
+# G202 (10) : Faux positif : seuls des « ?,?,… » (strings.Repeat) ou des noms de colonnes choisis dans une liste fixe du
 # code sont concaténés ; toutes les valeurs passent en paramètres liés.
 G202	server/internal/annuaire/base.go	q := `INSERT INTO kp(id, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
 G202	server/internal/annuaire/boites.go	_, err := s.db.Exec(`DELETE FROM demandes WHERE boite=? AND n IN (?`+strings.Repeat(",?", len(ns)-1)+`)`, args...)
+G202	server/internal/boites/boites.go	_, err = tx.Exec(`DELETE FROM trames WHERE `+cond, args...)
 G202	server/internal/boites/boites.go	if _, err := tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+marques+`)`, args...); err != nil {
 G202	server/internal/boites/boites.go	if _, err := tx.Exec(`INSERT INTO trames(boite, rang, jour, id, trame) VALUES`+
 G202	server/internal/boites/boites.go	if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur) VALUES`+
@@ -286,18 +147,13 @@ G202	server/internal/compte/base.go	var schemaComptes = `
 G202	server/internal/compte/coffres.go	_, err := tx.Exec(`UPDATE comptes SET `+col+`=?, `+gcol+`=? WHERE h=?`, blob, gen, c.H[:])
 G202	server/internal/historique/historique.go	q := `INSERT INTO jours(jour, ` + colonnes() + `) VALUES(?` + strings.Repeat(",?", len(champs)) +
 G202	server/internal/historique/lecture.go	rows, err := h.db.Query(`SELECT jour, `+colonnes()+` FROM jours WHERE jour >= ? AND jour < ? ORDER BY jour`, debut, h.jour)
-G202	server/internal/salon/fin.go	rows, err := m.cfg.DB.Query(`SELECT id FROM salons WHERE id IN (?`+strings.Repeat(",?", len(lot)-1)+
-G202	server/internal/share/detached.go	rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, part...)
-G202	server/internal/share/service.go	rows, err := s.DB.Query(`SELECT manage_v, id, max_opens, opens_left, expires_at, state FROM shares
-G202	server/internal/share/service.go	rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, args...)
 
-# G302 (3) : Faux positif : chmod 0700 sur des DOSSIERS (le x est nécessaire) ; les fichiers sont en 0600 ou 0400, sauf
+# G302 (2) : Faux positif : chmod 0700 sur des DOSSIERS (le x est nécessaire) ; les fichiers sont en 0600 ou 0400, sauf
 # les demandes d'action du tableau de bord (0640) : fichiers vides, seul leur nom compte.
-G302	server/cmd/shhdrop/main.go	if err := os.Chmod(d, 0o700); err != nil {
+G302	server/cmd/shhdrop/main.go	func tightenPerms(dataDir string) error { return os.Chmod(dataDir, 0o700) }
 G302	server/internal/adminui/actions.go	f, err := os.OpenFile(filepath.Join(a.c.DemandesDir, nom), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
-G302	server/internal/salon/fin.go	return es(os.Chmod(d, 0o700))
 
-# G304 (22) : Faux positif : chemins venus de la configuration de l'exploitant (SHH_DATA_DIR, fichiers de secrets) ou
+# G304 (14) : Faux positif : chemins venus de la configuration de l'exploitant (SHH_DATA_DIR, fichiers de secrets) ou
 # construits par le serveur (identifiants tirés au hasard, nom d'action de la liste fixe Actions), jamais d'une requête.
 G304	deploy/shhcheck/turn.go	b, err := os.ReadFile(chemin)
 G304	server/cmd/shhdrop/admin.go	f, err := os.OpenFile(frozen, os.O_CREATE|os.O_WRONLY, 0o600)
@@ -305,8 +161,6 @@ G304	server/internal/adminui/actions.go	f, err := os.OpenFile(filepath.Join(a.c.
 G304	server/internal/adminui/entretien.go	f, err := os.Open(chemin)
 G304	server/internal/blob/blob.go	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 G304	server/internal/blob/blob.go	f, err := os.OpenFile(path, os.O_WRONLY, 0)
-G304	server/internal/blob/blob.go	fh, err := os.OpenFile(path, os.O_WRONLY, 0)
-G304	server/internal/blob/gate.go	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 G304	server/internal/blob/reserve_linux.go	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOATIME, 0)
 G304	server/internal/blob/reserve_linux.go	return os.Open(path)
 G304	server/internal/boites/base.go	f, err := os.OpenFile(chemin, os.O_RDWR|os.O_CREATE, 0o600)
@@ -315,21 +169,10 @@ G304	server/internal/compte/cles.go	f, err := os.Open(chemin)
 G304	server/internal/config/appels.go	b, err := os.ReadFile(chemin)
 G304	server/internal/config/capacity.go	b, err := os.ReadFile(f)
 G304	server/internal/maintenance/maintenance.go	f, err := os.Open(chemin)
-G304	server/internal/paiement/agregats.go	f, err := os.OpenFile(chemin, os.O_CREATE|os.O_WRONLY, 0o600)
-G304	server/internal/paiement/base.go	f, err := os.OpenFile(chemin, os.O_RDWR|os.O_CREATE, 0o600)
-G304	server/internal/salon/reprise.go	f, err := os.OpenFile(chemin, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-G304	server/internal/salon/reprise.go	f, err := os.OpenFile(chemin, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o400)
-G304	server/internal/share/kill.go	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-G304	server/internal/share/kill.go	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREATE, 0o600)
 
 # G505 (1) : HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), validé par le propriétaire le
 # 22 novembre (docs/regles-projet.md) ; jamais pour protéger un contenu.
 G505	server/internal/api/turn.go	"crypto/sha1" //nolint:gosec // HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), pas un choix
-
-# G602 (3) : Faux positif : index bornés juste avant (n < nbSieges ; i ≥ 0 et i < len(nomsPlans)).
-G602	server/internal/salon/relais.go	copy(nonces[n][:], ev.enr[10:26])
-G602	server/internal/salon/relais.go	occupe[n] = false
-G602	server/internal/salon/relais.go	occupe[n] = true
 
 # G703 (2) : Faux positif (relais TURN) : chemin du secret fixé par la configuration du conteneur, lu en Lstat puis
 # ReadFile, jamais d'une requête.

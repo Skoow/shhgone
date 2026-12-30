@@ -20,14 +20,6 @@ type Config struct {
 	DataDir         string // SHH_DATA_DIR : chemin absolu
 	Listen          string // SHH_LISTEN : boucle locale, sauf derrière un proxy déclaré
 	StorageMaxBytes int64
-	// GratuitPart (SHH_GRATUIT_PART, pour cent, 10 à 90 ; défaut 50) : part de StorageMaxBytes
-	// que les partages gratuits peuvent occuper ensemble (D42-104) ; au-delà, une création
-	// gratuite est refusée (503 gratuit_sature) et le payant reste servi.
-	GratuitPart int
-	// ShareEgressMax (SHH_SHARE_EGRESS_MAX, octets, au moins 32 Gio) : octets servis au plus
-	// par un partage, toutes ouvertures confondues ; 0 (absent) : share.DefaultEgressMax
-	// (250 Gio).
-	ShareEgressMax int64
 	// BehindProxy (SHH_BEHIND_PROXY=1) : une requête sans X-Shh-Client-IP valide, ou venue
 	// d'un pair qui n'est pas un proxy de confiance, est refusée au lieu de partager les
 	// limites de l'adresse locale. Active aussi le refus des fichiers creux.
@@ -37,26 +29,11 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	StaticDir      string // SHH_STATIC_DIR : fichiers du site (web/dist), chemin absolu ; vide = page d'attente
 	Now            func() time.Time
-	// Salons (SHH_SALONS=1) : active les routes /api/rooms/* et le WebSocket du salon.
-	// Désactivé par défaut dans le code ; activé au public par compose.yaml (Q-SAL8, décision du
-	// propriétaire du 2 décembre 2026, risque juridique assumé).
-	Salons bool
-	// SalonsMax (SHH_SALONS_MAX, 1 à 10 000) : salons vivants au plus (spec §39.3.2). Non réglé :
-	// SalonsMaxDefaut (1 000 depuis le 3 décembre, D42-90 ; 200 avant), ramené à ce que la mémoire
-	// porte (SalonsPossibles) pour que le serveur démarre sur toute machine ; réglé : tel quel,
-	// et refusé au démarrage si la mémoire ne le porte pas (checkSalons).
-	SalonsMax int
-	// Origin (SHH_ORIGIN, obligatoire avec SHH_SALONS=1 ou SHH_COMPTES=1) : origine publique du site, comparée
+	// Origin (SHH_ORIGIN, obligatoire avec SHH_COMPTES=1) : origine publique du site, comparée
 	// à l'en-tête Origin du WebSocket et copiée dans la CSP (connect-src wss://hôte).
 	Origin string
-	// SalonsCleFile (SHH_SALONS_CLE_FILE, facultatif, sans effet sans SHH_SALONS=1) : clé maîtresse des
-	// salons (32 octets, 0400 ou 0600, chemin absolu hors de SHH_DATA_DIR), qui enveloppe la clé
-	// de chaque conversation ouverte (salons persistants, écrits en continu, conception du salon v3
-	// §5.2). Absente du disque : tirée au premier démarrage (salon.LireCleMaitresse ; en
-	// production, deploy.sh la tire avant). Vide : aucun salon n'est repris après un redémarrage.
-	SalonsCleFile string
 	// TurnURLs, TurnSecretFile (SHH_TURN_URLS, SHH_TURN_SECRET_FILE ; appels.go) : relais des
-	// appels du salon ; vides : pas d'appels.
+	// appels ; vides : pas d'appels.
 	TurnURLs       []string
 	TurnSecretFile string
 	// Capacity : places du serveur (capacity.go), réglables ou calculées d'après la machine.
@@ -81,7 +58,7 @@ type Config struct {
 	DemandesDir string
 	// Comptes (SHH_COMPTES=1, conception du compte par passkey) : compte par passkey et clé de
 	// récupération, avec l'annuaire et la messagerie. Désactivé par défaut (aucune route, aucun
-	// fichier) ; exige SHH_ORIGIN (son hôte est le rp.id des passkeys, RPID), pas SHH_SALONS.
+	// fichier) ; exige SHH_ORIGIN (son hôte est le rp.id des passkeys, RPID).
 	Comptes bool
 	// Fichiers (SHH_FICHIERS=1) : fichiers de la messagerie acceptés, avec SHH_COMPTES=1. Fermés
 	// par défaut tant que rien ne tient les 5 Go en attente par compte (conception de la
@@ -113,19 +90,7 @@ type Config struct {
 	DeviceCheckCleFile string // SHH_DEVICECHECK_CLE_FILE : clé .p8 d'Apple
 	DeviceCheckCleID   string // SHH_DEVICECHECK_CLE_ID
 	PlayCompteFile     string // SHH_PLAY_COMPTE_FILE : compte de service de Google (JSON)
-	// Paiement (SHH_PAIEMENT=1, conception du paiement §10) : vente de Plus et Pro. Désactivé
-	// par défaut (aucune route, aucun fichier, aucun appel sortant) ; exige SHH_ORIGIN
-	// (Pay). Aucun prestataire (D42-121), aucun réglage de TVA (D42-53).
-	Paiement bool
-	Pay      Paiement
 }
-
-// minShareEgress : share.MinEgressMax (un téléchargement complet du plus grand palier payant) ;
-// même valeur vérifiée par TestFromEnvShareEgressMax (config ne dépend d'aucun autre paquet).
-const minShareEgress int64 = 32 << 30
-
-// GratuitPartDefaut : part du stockage ouverte aux partages gratuits, en pour cent (D42-104).
-const GratuitPartDefaut = 50
 
 func FromEnv() (Config, error) {
 	c := Config{
@@ -148,21 +113,6 @@ func FromEnv() (Config, error) {
 			return Config{}, fmt.Errorf("SHH_STORAGE_MAX invalide: %q", v)
 		}
 		c.StorageMaxBytes = n
-	}
-	c.GratuitPart = GratuitPartDefaut
-	if v := os.Getenv("SHH_GRATUIT_PART"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || !digits(v) || v[0] == '0' || n < 10 || n > 90 {
-			return Config{}, fmt.Errorf("SHH_GRATUIT_PART invalide (pour cent, entier de 10 à 90): %q", v)
-		}
-		c.GratuitPart = n
-	}
-	if v := os.Getenv("SHH_SHARE_EGRESS_MAX"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < minShareEgress || !digits(v) || v[0] == '0' {
-			return Config{}, fmt.Errorf("SHH_SHARE_EGRESS_MAX invalide (octets, au moins %d) : %q", minShareEgress, v)
-		}
-		c.ShareEgressMax = n
 	}
 	switch v := os.Getenv("SHH_BEHIND_PROXY"); v {
 	case "", "0":
@@ -206,23 +156,7 @@ func FromEnv() (Config, error) {
 	if c.StaticDir, err = absDir("SHH_STATIC_DIR", os.Getenv("SHH_STATIC_DIR")); err != nil {
 		return Config{}, err
 	}
-	switch v := os.Getenv("SHH_SALONS"); v {
-	case "", "0":
-	case "1":
-		c.Salons = true
-	default:
-		return Config{}, fmt.Errorf("SHH_SALONS invalide (0 ou 1): %q", v)
-	}
-	salonsRegle := false
-	if v := os.Getenv("SHH_SALONS_MAX"); v != "" {
-		salonsRegle = true
-		n, err := strconv.Atoi(v)
-		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 10000 {
-			return Config{}, fmt.Errorf("SHH_SALONS_MAX invalide (entier de 1 à 10000): %q", v)
-		}
-		c.SalonsMax = n
-	}
-	// Vérifiée même salon désactivé : une valeur fausse se voit dès le démarrage.
+	// Vérifiée même compte désactivé : une valeur fausse se voit dès le démarrage.
 	if v := os.Getenv("SHH_ORIGIN"); v != "" {
 		if !originOK(v) {
 			return Config{}, fmt.Errorf("SHH_ORIGIN invalide (https://hôte[:port] en minuscules, sans chemin, "+
@@ -230,12 +164,6 @@ func FromEnv() (Config, error) {
 				"localhost ou 127.0.0.0/8 ; IPv6 non pris en charge): %q", v)
 		}
 		c.Origin = v
-	}
-	if c.Salons && c.Origin == "" {
-		return Config{}, errors.New("SHH_SALONS=1 exige SHH_ORIGIN (origine publique du site, ex. https://shhgone.com)")
-	}
-	if c.SalonsCleFile, err = secretFile("SHH_SALONS_CLE_FILE", c.DataDir); err != nil {
-		return Config{}, err
 	}
 	if err := comptesFromEnv(&c); err != nil {
 		return Config{}, err
@@ -252,22 +180,11 @@ func FromEnv() (Config, error) {
 	if err := appelsFromEnv(&c); err != nil {
 		return Config{}, err
 	}
-	if err := paiementFromEnv(&c); err != nil {
-		return Config{}, err
-	}
 	if c.Capacity, err = capacityFromEnv(memLimit(), nofile()); err != nil {
 		return Config{}, err
 	}
 	if err := checkThreads(c.Capacity, pidsMax(pidsFile)); err != nil {
 		return Config{}, err
-	}
-	if !salonsRegle {
-		c.SalonsMax = min(SalonsMaxDefaut, SalonsPossibles(c.Capacity, memLimit()))
-	}
-	if c.Salons {
-		if err := checkSalons(c.SalonsMax, c.Capacity, memLimit()); err != nil {
-			return Config{}, err
-		}
 	}
 	return c, nil
 }
@@ -384,8 +301,8 @@ func digits(s string) bool {
 }
 
 // checkListen : hôte:port numérique. Sans proxy déclaré, l'hôte doit être la boucle locale
-// (127.0.0.0/8, ::1 ou localhost) : sinon K_accès, K_preuve et S_gestion circuleraient
-// en HTTP clair.
+// (127.0.0.0/8, ::1 ou localhost) : sinon les jetons de session circuleraient en
+// HTTP clair.
 func checkListen(name, l string, proxied bool) error {
 	host, port, err := net.SplitHostPort(l)
 	if err != nil || !digits(port) || len(port) > 5 {

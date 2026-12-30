@@ -10,8 +10,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // banc : horloge et relevé réglables.
@@ -47,30 +45,30 @@ func releve(t *testing.T, h *Historique) {
 func jourUnix(t time.Time) int64 { return jourDe(t) }
 
 // Différences de relevés ajoutées au jour ; à minuit, ce qui précède le relevé reste au jour
-// fini, les expéditeurs (quotas du jour, remis à zéro) vont au nouveau jour ; pics : plus haut.
+// fini ; pics : plus haut.
 func TestReleveEtMinuit(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
-	b.lu = Compteurs{PartagesCrees: 3, OctetsRecus: 100, Expediteurs: 2, PicEnvois: 4, DisqueLibre: 500}
+	b.lu = Compteurs{Inscriptions: 3, OctetsRecus: 100, PicEnvois: 4, DisqueLibre: 500}
 	releve(t, h)
-	b.lu = Compteurs{PartagesCrees: 5, OctetsRecus: 150, Expediteurs: 3, PicEnvois: 1, DisqueLibre: 480}
+	b.lu = Compteurs{Inscriptions: 5, OctetsRecus: 150, PicEnvois: 1, DisqueLibre: 480}
 	releve(t, h)
 	r := h.Resume()
-	if a := r.Aujourdhui; a.PartagesCrees != 5 || a.OctetsRecus != 150 || a.Expediteurs != 3 || a.PicEnvois != 4 || a.DisqueLibre != 480 {
+	if a := r.Aujourdhui; a.Inscriptions != 5 || a.OctetsRecus != 150 || a.PicEnvois != 4 || a.DisqueLibre != 480 {
 		t.Fatalf("aujourd'hui : %+v", a)
 	}
-	// Minuit : 2 partages de plus avant le relevé ; les quotas ont déjà tourné (1 expéditeur).
+	// Minuit : 2 inscriptions de plus avant le relevé.
 	b.now = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
-	b.lu = Compteurs{PartagesCrees: 7, OctetsRecus: 150, Expediteurs: 1, PicEnvois: 2, DisqueLibre: 470}
+	b.lu = Compteurs{Inscriptions: 7, OctetsRecus: 150, PicEnvois: 2, DisqueLibre: 470}
 	releve(t, h)
 	r = h.Resume()
-	if r.Hier.PartagesCrees != 7 || r.Hier.Expediteurs != 3 || r.Hier.PicEnvois != 4 || r.Hier.DisqueLibre != 470 {
+	if r.Hier.Inscriptions != 7 || r.Hier.PicEnvois != 4 || r.Hier.DisqueLibre != 470 {
 		t.Fatalf("hier : %+v", r.Hier)
 	}
-	if a := r.Aujourdhui; a.PartagesCrees != 0 || a.Expediteurs != 1 || a.PicEnvois != 2 || a.DisqueLibre != 470 {
+	if a := r.Aujourdhui; a.Inscriptions != 0 || a.PicEnvois != 2 || a.DisqueLibre != 470 {
 		t.Fatalf("nouveau jour : %+v", a)
 	}
-	if r.Sept.PartagesCrees != 7 || r.Sept.Expediteurs != 3 || r.Sept.DisqueLibre != 0 || r.JoursGardes != 2 {
+	if r.Sept.Inscriptions != 7 || r.Sept.DisqueLibre != 0 || r.JoursGardes != 2 {
 		t.Fatalf("7 jours : %+v (%d jours)", r.Sept, r.JoursGardes)
 	}
 }
@@ -80,19 +78,19 @@ func TestReleveEtMinuit(t *testing.T) {
 func TestRepriseApresRedemarrage(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
-	b.lu = Compteurs{PartagesCrees: 4, VentesProAn: 1, Expediteurs: 5}
+	b.lu = Compteurs{Inscriptions: 4, OctetsRecus: 9}
 	releve(t, h)
 	h.Close()
 
 	b.now = b.now.Add(2 * time.Hour)
 	b.lu = Compteurs{} // nouveau processus
 	h2 := b.ouvrir(t)
-	if a := h2.Resume().Aujourdhui; a.PartagesCrees != 4 || a.VentesProAn != 1 || a.Expediteurs != 5 {
+	if a := h2.Resume().Aujourdhui; a.Inscriptions != 4 || a.OctetsRecus != 9 {
 		t.Fatalf("repris : %+v", a)
 	}
-	b.lu = Compteurs{PartagesCrees: 1, Expediteurs: 2} // quotas du nouveau processus : plus bas
+	b.lu = Compteurs{Inscriptions: 1}
 	releve(t, h2)
-	if a := h2.Resume().Aujourdhui; a.PartagesCrees != 5 || a.Expediteurs != 5 {
+	if a := h2.Resume().Aujourdhui; a.Inscriptions != 5 || a.OctetsRecus != 9 {
 		t.Fatalf("après reprise : %+v", a)
 	}
 	var avant, apres int64
@@ -116,7 +114,7 @@ func TestPurge400Jours(t *testing.T) {
 	h := b.ouvrir(t)
 	auj := jourUnix(b.now)
 	for _, j := range []int64{auj - 400*jourS, auj - 399*jourS, auj - 1*jourS} {
-		if err := h.ecrire(j, Compteurs{PartagesCrees: 1}); err != nil {
+		if err := h.ecrire(j, Compteurs{Inscriptions: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,7 +141,7 @@ func TestPurge400Jours(t *testing.T) {
 func TestServeurNeVoitRien(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
-	b.lu = Compteurs{PartagesCrees: 1, OctetsRecus: 12345, DisqueLibre: 9}
+	b.lu = Compteurs{Inscriptions: 1, OctetsRecus: 12345, DisqueLibre: 9}
 	releve(t, h)
 
 	var objets []string
@@ -183,10 +181,10 @@ func TestServeurNeVoitRien(t *testing.T) {
 		sql string
 		arg any
 	}{
-		{`UPDATE jours SET partages_crees=? WHERE jour=?`, "un identifiant"},
-		{`UPDATE jours SET partages_crees=? WHERE jour=?`, []byte{1, 2, 3}},
-		{`UPDATE jours SET partages_crees=? WHERE jour=?`, 1.5},
-		{`UPDATE jours SET partages_crees=? WHERE jour=?`, -1},
+		{`UPDATE jours SET inscriptions=? WHERE jour=?`, "un identifiant"},
+		{`UPDATE jours SET inscriptions=? WHERE jour=?`, []byte{1, 2, 3}},
+		{`UPDATE jours SET inscriptions=? WHERE jour=?`, 1.5},
+		{`UPDATE jours SET inscriptions=? WHERE jour=?`, -1},
 		{`UPDATE jours SET jour=? WHERE jour=?`, auj + 3600},
 	} {
 		if _, err := h.db.Exec(q.sql, q.arg, auj); err == nil {
@@ -195,7 +193,7 @@ func TestServeurNeVoitRien(t *testing.T) {
 	}
 	// Chaque valeur de chaque ligne est un entier.
 	var autres int
-	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE typeof(jour) != 'integer' OR typeof(partages_crees) != 'integer'`).Scan(&autres); err != nil || autres != 0 {
+	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE typeof(jour) != 'integer' OR typeof(inscriptions) != 'integer'`).Scan(&autres); err != nil || autres != 0 {
 		t.Fatal(autres, err)
 	}
 	// Le type Compteurs ne porte que des entiers (un champ texte ajouté plus tard échoue ici
@@ -236,37 +234,29 @@ func TestColonneAjoutee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE TABLE jours(jour INTEGER PRIMARY KEY, partages_crees INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE jours(jour INTEGER PRIMARY KEY, inscriptions INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`); err != nil {
 		t.Fatal(err)
 	}
 	db.Exec(`INSERT INTO jours VALUES(?, 3)`, jourUnix(b.now))
 	db.Close()
 	h := b.ouvrir(t)
-	if a := h.Resume().Aujourdhui; a.PartagesCrees != 3 || a.Erreurs5xxAutres != 0 {
+	if a := h.Resume().Aujourdhui; a.Inscriptions != 3 || a.Erreurs5xxAutres != 0 {
 		t.Fatalf("%+v", a)
 	}
 }
 
-// Chiffre d'affaires estimé : pass vendus × prix public (offres.go), par jour, mois et total ;
-// jours restants de disque et de plafond au rythme des 7 derniers jours.
-func TestResumeCAEtDisque(t *testing.T) {
+// Jours restants de disque et de plafond au rythme des 7 derniers jours.
+func TestResumeEtDisque(t *testing.T) {
 	b := nouveauBanc(t) // 2 décembre
 	h := b.ouvrir(t)
 	auj := jourUnix(b.now)
-	// 25 novembre (7 jours avant) : 1 Pro an ; 30 novembre : 2 Plus mois ; 1er décembre : 1 Pro mois.
-	h.ecrire(auj-7*jourS, Compteurs{VentesProAn: 1, DisqueLibre: 1400, OctetsUtilises: 300, PartagesCrees: 10})
-	h.ecrire(auj-2*jourS, Compteurs{VentesPlusMois: 2, PartagesCrees: 4})
-	h.ecrire(auj-1*jourS, Compteurs{VentesProMois: 1, PartagesCrees: 1})
-	b.lu = Compteurs{VentesPlusAn: 1, DisqueLibre: 700, OctetsUtilises: 650, PartagesCrees: 2}
+	h.ecrire(auj-7*jourS, Compteurs{DisqueLibre: 1400, OctetsUtilises: 300, Inscriptions: 10})
+	h.ecrire(auj-2*jourS, Compteurs{Inscriptions: 4})
+	h.ecrire(auj-1*jourS, Compteurs{Inscriptions: 1})
+	b.lu = Compteurs{DisqueLibre: 700, OctetsUtilises: 650, Inscriptions: 2}
 	releve(t, h)
 	r := h.Resume()
-	prix := paiement.Prix
-	if r.CAJour != prix(paiement.Plus, paiement.JoursAn) ||
-		r.CAMois != prix(paiement.Plus, paiement.JoursAn)+prix(paiement.Pro, paiement.JoursMois) ||
-		r.CATotal != r.CAMois+2*prix(paiement.Plus, paiement.JoursMois)+prix(paiement.Pro, paiement.JoursAn) {
-		t.Fatalf("CA : %+v", r)
-	}
-	if r.Sept.PartagesCrees != 7 || r.SeptAvant.PartagesCrees != 10 || r.Hier.PartagesCrees != 1 {
+	if r.Sept.Inscriptions != 7 || r.SeptAvant.Inscriptions != 10 || r.Hier.Inscriptions != 1 {
 		t.Fatalf("périodes : %+v / %+v", r.Sept, r.SeptAvant)
 	}
 	// Disque : 700 octets pris en 7 jours, 700 restants → 7 jours ; plafond 1000 : 350 pris,
@@ -276,8 +266,8 @@ func TestResumeCAEtDisque(t *testing.T) {
 	}
 	// Courbes : 10 jours, du plus ancien au plus récent, un jour sans ligne à zéro.
 	js, err := h.Jours(10)
-	if err != nil || len(js) != 10 || js[9].Jour != auj || js[2].Jour != auj-7*jourS || js[2].VentesProAn != 1 ||
-		js[3].PartagesCrees != 0 || js[9].CAEstime != r.CAJour {
+	if err != nil || len(js) != 10 || js[9].Jour != auj || js[2].Jour != auj-7*jourS || js[2].Inscriptions != 10 ||
+		js[3].Inscriptions != 0 || js[9].Inscriptions != 2 {
 		t.Fatalf("jours : %+v (%v)", js, err)
 	}
 	if js, _ := h.Jours(1000); len(js) != MaxJours {
@@ -307,14 +297,14 @@ func TestErreursEtDerniereHeure(t *testing.T) {
 	b := nouveauBanc(t) // 10:00
 	h := b.ouvrir(t)
 	b.now = b.now.Add(37 * time.Minute)
-	b.lu = Compteurs{Erreurs5xxSalons: 2, Paniques: 1}
+	b.lu = Compteurs{Erreurs5xxCompte: 2, Paniques: 1}
 	releve(t, h)
 	b.now = b.now.Add(2 * time.Hour) // 12:37 : rien de nouveau pour les 5xx, une panique de plus
-	b.lu = Compteurs{Erreurs5xxSalons: 2, Paniques: 2}
+	b.lu = Compteurs{Erreurs5xxCompte: 2, Paniques: 2}
 	releve(t, h)
 	e := h.Resume().Erreurs
 	dix := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC).Unix()
-	if e.Erreurs5xxSalons != (Erreur{DepuisDemarrage: 2, Aujourdhui: 2, DerniereHeure: dix}) ||
+	if e.Erreurs5xxCompte != (Erreur{DepuisDemarrage: 2, Aujourdhui: 2, DerniereHeure: dix}) ||
 		e.Paniques != (Erreur{DepuisDemarrage: 2, Aujourdhui: 2, DerniereHeure: dix + 2*3600}) ||
 		e.VidagesWalRates != (Erreur{}) {
 		t.Fatalf("erreurs : %+v", e)
@@ -380,13 +370,13 @@ func TestReleveSurPanique(t *testing.T) {
 func TestMinuitEcritureRefusee(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
-	b.lu = Compteurs{PartagesCrees: 3}
+	b.lu = Compteurs{Inscriptions: 3}
 	releve(t, h)
 	if _, err := h.db.Exec(`CREATE TRIGGER plein BEFORE INSERT ON jours BEGIN SELECT RAISE(ABORT, 'plein'); END`); err != nil {
 		t.Fatal(err)
 	}
 	b.now = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
-	b.lu.PartagesCrees = 5
+	b.lu.Inscriptions = 5
 	if h.Releve() == nil {
 		t.Fatal("témoin : écriture acceptée")
 	}
@@ -395,7 +385,7 @@ func TestMinuitEcritureRefusee(t *testing.T) {
 	}
 	b.now = b.now.Add(time.Minute)
 	releve(t, h)
-	if r := h.Resume(); r.Hier.PartagesCrees != 5 || r.Aujourdhui.PartagesCrees != 0 {
+	if r := h.Resume(); r.Hier.Inscriptions != 5 || r.Aujourdhui.Inscriptions != 0 {
 		t.Fatalf("hier %+v, aujourd'hui %+v", r.Hier, r.Aujourdhui)
 	}
 }
@@ -406,7 +396,7 @@ func TestRun(t *testing.T) {
 		time.Sleep(24*time.Hour - 90*time.Second) // 23 h 58 min 30 s
 		var lu atomic.Int64
 		h, err := Ouvrir(Config{Chemin: filepath.Join(t.TempDir(), "stats.db"), Now: time.Now, Plafond: 1000,
-			Lire: func() Compteurs { return Compteurs{PartagesCrees: lu.Load()} }})
+			Lire: func() Compteurs { return Compteurs{Inscriptions: lu.Load()} }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -416,8 +406,8 @@ func TestRun(t *testing.T) {
 		attendu := func(quand string, hier, auj int64) {
 			t.Helper()
 			synctest.Wait()
-			if r := h.Resume(); r.Hier.PartagesCrees != hier || r.Aujourdhui.PartagesCrees != auj {
-				t.Fatalf("%s : hier %d, aujourd'hui %d", quand, r.Hier.PartagesCrees, r.Aujourdhui.PartagesCrees)
+			if r := h.Resume(); r.Hier.Inscriptions != hier || r.Aujourdhui.Inscriptions != auj {
+				t.Fatalf("%s : hier %d, aujourd'hui %d", quand, r.Hier.Inscriptions, r.Aujourdhui.Inscriptions)
 			}
 		}
 		lu.Store(1)

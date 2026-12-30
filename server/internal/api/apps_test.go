@@ -89,7 +89,7 @@ func TestVersionMinApp(t *testing.T) {
 		})
 	}
 	// Une route inconnue et une écriture sont refusées de la même façon, avant tout traitement.
-	for _, r := range []req{{method: "GET", path: "/api/inconnue"}, {method: "POST", path: "/api/shares", body: []byte(`{}`)}} {
+	for _, r := range []req{{method: "GET", path: "/api/inconnue"}, {method: "POST", path: "/api/account/signout", body: []byte(`{}`)}} {
 		r.hdr = map[string]string{"X-Shh-App-Version": "1.3.9"}
 		if w := e.do(r); w.Code != 403 || !strings.Contains(w.Body.String(), "app_outdated") {
 			t.Fatalf("%s %s : %d %s", r.method, r.path, w.Code, w.Body.String())
@@ -106,14 +106,14 @@ func TestVersionMinApp(t *testing.T) {
 func TestVersionMinAppBoites(t *testing.T) {
 	e, _, url := wsBoites(t)
 	e.srv.versionMin = [3]int{1, 4, 0}
-	_, resp, err := dialBoites(t, url, http.Header{"Origin": {origineSalon}, "X-Shh-App-Version": {"1.3.9"}})
+	_, resp, err := dialBoites(t, url, http.Header{"Origin": {origineEssai}, "X-Shh-App-Version": {"1.3.9"}})
 	if err == nil || resp == nil || resp.StatusCode != 403 {
 		t.Fatal(resp, err)
 	}
 	if n := e.srv.connexionsAnonymes.Len(); n != 0 {
 		t.Fatal("place prise", n)
 	}
-	for _, h := range []http.Header{nil, {"Origin": {origineSalon}, "X-Shh-App-Version": {"1.4.0"}}} {
+	for _, h := range []http.Header{nil, {"Origin": {origineEssai}, "X-Shh-App-Version": {"1.4.0"}}} {
 		c, _, err := dialBoites(t, url, h)
 		if err != nil {
 			t.Fatal(h, err)

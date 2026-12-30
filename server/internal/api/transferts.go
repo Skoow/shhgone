@@ -7,14 +7,14 @@ import (
 	"sync"
 )
 
-// Outils des segments envoyés et servis (messagerie, partages, salons) ; débit minimal et places : api.go.
+// Outils des segments envoyés et servis ; débit minimal et places : api.go.
 
 // checkToken : jeton Bearer du type attendu ; rend l'id interne qu'il désigne (signé par le
-// serveur : aucun id dans le chemin, spec §32) et le n° d'ouverture.
-func (s *server) checkToken(r *http.Request, kind byte) (string, int, error) {
+// serveur : aucun id dans le chemin, spec §32).
+func (s *server) checkToken(r *http.Request, kind byte) (string, error) {
 	tok, err := bearer(r)
 	if err != nil {
-		return "", 0, err
+		return "", err
 	}
 	return s.sig.Subject(tok, kind)
 }

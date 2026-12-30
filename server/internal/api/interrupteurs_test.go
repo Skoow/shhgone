@@ -1,86 +1,50 @@
 package api
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
-	"github.com/skoow/shhdrop/server/internal/blob"
-	"github.com/skoow/shhdrop/server/internal/salon"
 )
 
-// TestInterrupteurs : chaque fonction a son interrupteur. Le compte, l'annuaire, la messagerie et
-// ses appels se servent sans les salons ; sans gestionnaire des salons, aucune de leurs routes
-// (celles du compte comprises) ne répond autre chose que la 404 d'une route inconnue ; GET
-// /api/status dit la même chose que les routes.
+// Le compte, l'annuaire et la messagerie s'ouvrent ensemble, les appels avec le relais ; fermés,
+// leurs routes rendent la 404 d'une route inconnue ; GET /api/status dit la même chose que les routes.
 func TestInterrupteurs(t *testing.T) {
-	type route struct{ method, path string }
-	salons := []route{{"POST", "/api/rooms"}, {"GET", "/api/rooms/meta"}, {"POST", "/api/rooms/join"}, {"GET", "/api/rooms/ws"},
-		{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"}}
-	appelSalon := []route{{"POST", "/api/rooms/call"}}
-	compte := []route{{"GET", "/api/account"}, {"POST", "/api/account/signin/begin"}, {"GET", "/api/directory/key"},
+	routes := [][2]string{{"GET", "/api/account"}, {"POST", "/api/account/signin/begin"}, {"GET", "/api/directory/key"},
 		{"POST", "/api/directory/search"}, {"POST", "/api/identities/delete"}, {"GET", "/api/boxes/ws"}}
-	tests := []struct {
-		name                   string
-		salons, compte, relais bool
-		services               string
+	for _, tt := range []struct {
+		nom            string
+		compte, relais bool
+		services       string
 	}{
-		{name: "rien", services: `"salons":"ferme","appels":"ferme","compte":"ferme"`},
-		{name: "relais seul", relais: true, services: `"salons":"ferme","appels":"ferme","compte":"ferme"`},
-		{name: "salons", salons: true, services: `"salons":"ok","appels":"ferme","compte":"ferme"`},
-		{name: "salons et relais", salons: true, relais: true, services: `"salons":"ok","appels":"ok","compte":"ferme"`},
-		{name: "compte", compte: true, services: `"salons":"ferme","appels":"ferme","compte":"ok"`},
-		{name: "compte et relais", compte: true, relais: true, services: `"salons":"ferme","appels":"ok","compte":"ok"`},
-		{name: "salons et compte", salons: true, compte: true, services: `"salons":"ok","appels":"ferme","compte":"ok"`},
-		{name: "tout", salons: true, compte: true, relais: true, services: `"salons":"ok","appels":"ok","compte":"ok"`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		{"rien", false, false, `{"appels":"ferme","compte":"ferme"}`},
+		{"relais seul", false, true, `{"appels":"ferme","compte":"ferme"}`},
+		{"compte", true, false, `{"appels":"ferme","compte":"ok"}`},
+		{"tout", true, true, `{"appels":"ok","compte":"ok"}`},
+	} {
+		t.Run(tt.nom, func(t *testing.T) {
 			e, bs := newEnvBoites(t)
-			var sal Salons
+			var a *annuaire.Service
+			e, a = e.avecAnnuaire(t, nil)
+			var reg Reglages
 			if tt.relais {
-				sal.Turn = Turn{URLs: urlsTurn, Secret: secretTurn, Now: e.clk.Now}
-			}
-			if tt.salons {
-				m, err := salon.NewManager(salon.Config{DB: e.db, Pieces: &blob.Store{Dir: filepath.Join(e.dir, "salon-pieces")},
-					DossierConversations: filepath.Join(e.dir, "salons"), Now: e.clk.Now, Max: 10, StorageMax: 1 << 40,
-					UsedPartages: e.env.svc.Blobs.UsedBytes})
-				if err != nil {
-					t.Fatal(err)
-				}
-				sal.Origin, sal.M = origineSalon, m
+				reg.Turn = turnEssai(e.clk.Now)
 			}
 			if tt.compte {
-				e.cles.Annuaire[0] = 1
-				a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now, Emetteur: "shhgone.test"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				sal.Origin, sal.Comptes, sal.Annuaire, sal.Boites = origineSalon, e.svc, a, bs
+				reg.Origin, reg.Comptes, reg.Annuaire, reg.Boites = origineEssai, e.svc, a, bs
 			}
-			e.h = newHandler(e.srv, htmlStatic(), sal)
-			servie := func(rs []route, attendu bool) {
-				t.Helper()
-				for _, r := range rs {
-					q := req{method: r.method, path: r.path}
-					if r.method != "GET" {
-						q.body = []byte(`{}`)
-					}
-					w := e.do(q)
-					absente := w.Code == 404 && strings.TrimSpace(w.Body.String()) == notFound
-					if absente == attendu {
-						t.Errorf("%s %s : %d %s, servie attendu %v", r.method, r.path, w.Code, w.Body, attendu)
-					}
+			e.servir(reg)
+			for _, r := range routes {
+				q := req{method: r[0], path: r[1]}
+				if r[0] != "GET" {
+					q.body = []byte(`{}`)
+				}
+				w := e.do(q)
+				if absente := w.Code == 404 && strings.TrimSpace(w.Body.String()) == notFound; absente == tt.compte {
+					t.Errorf("%s : %d %s, servie attendu %v", r, w.Code, w.Body, tt.compte)
 				}
 			}
-			servie(salons[:4], tt.salons)
-			servie(salons[4:], tt.salons && tt.compte)
-			servie(appelSalon, tt.salons && tt.relais)
-			servie(compte, tt.compte)
-			if st := e.do(req{method: "GET", path: "/api/status"}); st.Code != 200 || !strings.Contains(st.Body.String(), tt.services) {
-				t.Errorf("statut : %d %s, attendu %s", st.Code, st.Body, tt.services)
-			}
+			expect(t, e.do(req{method: "GET", path: "/api/status"}), 200, `{"maintenance":null,"services":`+tt.services+`}`)
 		})
 	}
 }

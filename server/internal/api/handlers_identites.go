@@ -10,8 +10,8 @@ import "net/http"
 // duree : 0 (fixe), 1, 7 ou 30 jours ; fin (jetable) : secondes depuis 1970. « Pris » dit
 // l'existence d'un pseudo : même limite par connexion que sa vérification par un invité.
 func (a annuaireAPI) creerIdentite(w http.ResponseWriter, r *http.Request) {
-	if !a.lim.AllowPseudoInvite(ipOf(r)) {
-		writeLimit(w, a.lim.JoinRetry())
+	if !a.lim.AllowPseudoAdresse(ipOf(r)) {
+		writeLimit(w, a.lim.HeureRetry())
 		return
 	}
 	var b struct {
