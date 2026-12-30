@@ -7,7 +7,7 @@ export type TelephoneDeclare = {
   modele: string | null;
   systeme: string | null;
   app: string | null;
-  /** Jour de la dernière ouverture, UTC (« 2026-12-30 »). */
+  /** Dernière ouverture, à la minute, UTC (« 2026-12-30T16:48Z »). */
   vu: string | null;
 };
 
@@ -16,12 +16,12 @@ const LISIBLE = /^(?! )(?:[\p{L}\p{N}\p{P}\p{S}]| (?! |$))+$/u;
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
 const texte = (v: unknown, max: number): string | null => (typeof v === "string" && [...v].length <= max && LISIBLE.test(v) && !INVISIBLE.test(v) ? v : null);
 
-const JOUR_MS = 86_400_000;
-/** Vrai jour, demain au plus (horloge de l'appareil un peu en retard). */
-function jour(v: unknown, maintenant: number): string | null {
-  if (typeof v !== "string" || !/^2\d{3}-\d{2}-\d{2}$/.test(v)) return null;
-  const t = Date.parse(`${v}T00:00:00Z`);
-  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v) && t <= maintenant + JOUR_MS ? v : null;
+const AVANCE_MS = 300_000;
+/** Vraie minute, pas dans l'avenir (5 min d'écart d'horloge admises). */
+function moment(v: unknown, maintenant: number): string | null {
+  if (typeof v !== "string" || !/^2\d{3}-\d{2}-\d{2}T\d{2}:\d{2}Z$/.test(v)) return null;
+  const t = Date.parse(v);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v.slice(0, 16)) && t <= maintenant + AVANCE_MS ? v : null;
 }
 
 /** `v` : le champ `telephone` du coffre ; null : absent ou illisible en entier. */
@@ -33,7 +33,7 @@ export function telephoneDeclare(v: unknown, maintenant: number): TelephoneDecla
     modele: texte(o.modele, 60),
     systeme: texte(o.systeme, 40),
     app: texte(o.app, 20),
-    vu: jour(o.vu, maintenant),
+    vu: moment(o.vu, maintenant),
   };
   return Object.values(t).some((x) => x !== null) ? t : null;
 }

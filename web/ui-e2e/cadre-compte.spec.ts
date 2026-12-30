@@ -96,7 +96,7 @@ test.describe("compte et cadre", () => {
         await expect(page.locator("[data-profil]")).toBeVisible();
 
         // B16 : plus de carte de titre ; « Compte » reste le titre lu (h1), sans être redit à l'écran.
-        const h1 = page.getByRole("heading", { level: 1, name: "Compte", exact: true });
+        const h1 = page.getByRole("heading", { level: 1, name: "Mon compte", exact: true });
         await expect(h1).toHaveCount(1);
         expect(await h1.evaluate((e) => e.parentElement!.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
 

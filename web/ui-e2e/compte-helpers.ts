@@ -21,7 +21,7 @@ const net = (shh: Shh) => ({ origin: shh.server.origin, fetch: globalThis.fetch.
 
 export async function compteDeLApp(shh: Shh, pseudo: string): Promise<CompteApp> {
   const W: Wasm = (await loadEngine()).wasm;
-  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, passkey: "App", telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 10) } });
+  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, passkey: "App", telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 16) + "Z" } });
   return { ...c, cle: W.cleRecupAffichage(c.r) };
 }
 
@@ -99,7 +99,7 @@ export async function sansPasskey(page: Page, offerte = false): Promise<void> {
   if (offerte) await bouton(page, "Plus tard").click();
   await expect(titre(page, "Connecté")).toBeVisible({ timeout: 30_000 });
   await bouton(page, "Continuer").click();
-  await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
+  await expect(titre(page, "Mon compte")).toBeVisible({ timeout: 30_000 });
 }
 
 /** Passkey créée sur cet appareil après la clé, puis page Compte. */
@@ -107,9 +107,9 @@ export async function creerPasskey(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name: /^Crée une passkey sur (cet appareil|ton téléphone)$/u })).toBeVisible({ timeout: 30_000 });
   await bouton(page, "Créer la passkey").click();
   await expect(page.getByText(/^(Passkey ajoutée|Téléphone ajouté)\./u).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-recupere]")).toContainText("Ta clé de récupération a servi.");
+  await expect(page.locator("[data-recupere]")).toContainText("Ta clé de récupération a déjà servi.");
   await bouton(page, "Continuer").click();
-  await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 });
+  await expect(titre(page, "Mon compte")).toBeVisible({ timeout: 30_000 });
 }
 
 /**
@@ -137,7 +137,7 @@ export async function connecter(page: Page, origin: string): Promise<"ouvert" | 
   await expect(titre(page, "Se connecter")).toBeVisible();
   await seConnecter(page).click();
   const repli = page.locator("[data-repli]");
-  await expect(titre(page, "Compte").or(repli)).toBeVisible({ timeout: 30_000 });
+  await expect(titre(page, "Mon compte").or(repli)).toBeVisible({ timeout: 30_000 });
   return (await repli.isVisible()) ? "cle" : "ouvert";
 }
 

@@ -1311,3 +1311,9 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     image, sans animation, puis effacés de la base du téléphone aussitôt. App ouverte : animation d'effacement à la seconde. L'aperçu du multitâche ne montre jamais une discussion.
     Sur le serveur, un message est effacé dès que tous l'ont reçu, donc avant la fin du minuteur ; jamais reçu, il y reste chiffré, 7 jours au plus.
   - **Limites** : iPhone sans réseau et app fermée, aucun réveil à l'heure n'est garanti ; à mesurer sur de vrais téléphones, app balayée par la personne comprise.
+- **D42-231, « Mon compte » relu avec les yeux du client** (demandes du propriétaire, 30 décembre 2026) :
+  - Plus de phrase « se changent dans l'app » ; dernière connexion avec l'heure ; dessin qui rappelle la forme du téléphone (découpe de l'écran, coins, pliant), dessiné par nous.
+  - **Toutes les fenêtres au milieu de l'écran** (remplace la règle du 8 décembre) ; sur téléphone, une fenêtre avec un champ reste en haut, le clavier la couvrirait.
+  - Clé de récupération qui a servi : plus de « Vérifier ma clé », seulement « Créer une nouvelle clé ».
+  - Le menu « Sécurité » quitte la barre du haut sur ordinateur (ses pages sont dans le pied de page). Sur téléphone, il reste dans le menu.
+  - « Partir » devient « Compte » ; chaque groupe a son petit « i » ; la page s'appelle « Mon compte » partout.

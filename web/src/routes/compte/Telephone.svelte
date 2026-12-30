@@ -9,7 +9,7 @@
   import Sheet from "../../ui/Sheet.svelte";
   import Tip from "../../ui/Tip.svelte";
   import DessinTelephone from "./DessinTelephone.svelte";
-  import { erreur, jourProche, moisLong, momentLong } from "./erreurs";
+  import { erreur, moisLong, momentLong, momentProche } from "./erreurs";
   import { dire, message } from "./message.svelte";
   import { avecPreuve, grave, prouver } from "./preuves.svelte";
 
@@ -127,14 +127,14 @@
 </script>
 
 <section class="tel" aria-labelledby="tel-titre" data-telephone>
-  <DessinTelephone allume={!!telephone?.depuis} />
+  <DessinTelephone allume={!!telephone?.depuis} marque={telephone ? declare?.marque : null} modele={telephone ? declare?.modele : null} />
   <div class="lib">
     <h2 id="tel-titre" tabindex="-1" bind:this={titre}>
       <span class="sr-only">{t("account.phone.title")}{telephone ? "\u202f: " : ""}</span>{#if telephone}<bdi data-telephone-nom>{nom}</bdi>{:else}<span aria-hidden="true">{t("account.phone.title")}</span>{/if}
     </h2>
     {#if telephone}
       {#if versions}<p class="note" data-telephone-versions><bdi>{versions}</bdi></p>{/if}
-      {#if declare?.vu}<p class="note" data-telephone-vu>{t("account.phone.seen", { quand: jourProche(declare.vu) })}</p>{/if}
+      {#if declare?.vu}<p class="note" data-telephone-vu>{t("account.phone.seen", { quand: momentProche(declare.vu) })}</p>{/if}
     {/if}
     <p class={["etat", { on: telephone?.depuis }]} data-telephone-etat>
       {telephone?.depuis ? t("account.phone.on", { mois: moisLong(telephone.depuis) }) : t(telephone ? "account.phone.idle" : "account.phone.off")}
@@ -166,7 +166,7 @@
   {/if}
 </section>
 
-<Sheet bind:open={fermeture} title={t("account.phone.close.title")} haut>
+<Sheet bind:open={fermeture} title={t("account.phone.close.title")}>
   <div class="feuille" data-telephone-feuille>
     <p>{t("account.phone.close.body")}</p>
     {#if telephone?.passkey}
@@ -181,7 +181,7 @@
   </div>
 </Sheet>
 
-<Sheet open={code !== null} title={t("account.phone.connect")} haut onclose={() => void (code = null)}>
+<Sheet open={code !== null} title={t("account.phone.connect")} onclose={() => void (code = null)}>
   {#if code}
     <div class="feuille code-tel">
       <p>{t(telephone ? "account.phone.code.change" : "account.phone.code.body")}</p>
@@ -268,6 +268,9 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     gap: var(--sp-2);
     width: 100%;
+  }
+  .feuille p {
+    text-wrap: balance;
   }
   .feuille {
     display: grid;

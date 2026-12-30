@@ -1,6 +1,6 @@
 <script lang="ts">
   // Compte (/account ; conception du compte par passkey §3.5 à §3.8), monté seulement avec une session ouverte (App.svelte).
-  // Une page : le profil, le téléphone, les passkeys, la clé, partir. Le nom et la photo se changent dans l'app seule.
+  // Une page : le profil, le téléphone, les passkeys, la clé, le compte. Le nom et la photo se changent dans l'app seule.
   // L'état est relu tant que la page est visible : ce que le téléphone accepte, refuse ou change s'affiche seul.
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -124,18 +124,17 @@
           <Avatar photo={account.profil?.photo ?? null} name={nom} size={104} tuile />
           <p class="nom" data-pseudo-lu><bdi>{nom}</bdi></p>
           {#if infos}<p class="note" data-membre-depuis>{t("account.card.since", { date: jourAvecAnnee(infos.creeLe) })}</p>{/if}
-          <p class="note">{t("account.profile.app")}</p>
         </section>
         {#if infos}<Telephone bind:this={telephone} bind:code etat={infos} {relire} aller={faire} />{/if}
       </div>
       <div class="col">
         <Passkeys bind:this={passkeys} ondemande={voirDemande} />
-        <Groupe id="sec-recovery" titre={t("account.section.lost")}>
+        <Groupe id="sec-recovery" titre={t("account.section.lost")} info={t("account.lost.info")}>
           <Ligne ton="menthe" libelle={t("account.section.recovery")} sous={infos?.cleAChanger ? t("account.recovery.row.refused") : account.recupere ? t("account.recovery.row.used") : undefined} alerte onclick={() => ouvrir("cle")} data-ouvre="cle">
             {#snippet icone()}<KeyRound size={18} strokeWidth={1.9} />{/snippet}
           </Ligne>
         </Groupe>
-        <Groupe id="sec-data" titre={t("account.section.leave")} info={t("account.data.inactive")}>
+        <Groupe id="sec-data" titre={t("account.section.account")} info={t("account.data.inactive")}>
           {#if etroit.current}
             <Ligne ton="lavande" libelle={t("account.logout")} aria-haspopup="dialog" onclick={() => void (sortir = true)} data-compte-sortie>
               {#snippet icone()}<LogOut size={18} strokeWidth={1.9} />{/snippet}
@@ -172,19 +171,27 @@
       width: 100%;
     }
   }
+  /* --haut : ce qui précède la carte. Côte à côte, le titre du premier groupe (Groupe.svelte) : les deux premières cartes
+     commencent à la même hauteur. */
   .profil {
+    --haut: 52px;
     display: grid;
     justify-items: center;
     gap: 2px;
-    margin-top: 52px;
+    margin-top: var(--haut);
     padding: 0 var(--sp-4) var(--sp-5);
     border-radius: var(--r-xl);
     background: var(--surface-1);
     text-align: center;
   }
   .profil > :global(.av) {
-    margin-top: -52px;
+    margin-top: calc(-1 * var(--haut));
     margin-bottom: var(--sp-2);
+  }
+  @media (min-width: 900px) {
+    .profil {
+      --haut: calc(32px + var(--sp-1));
+    }
   }
   p {
     margin: 0;

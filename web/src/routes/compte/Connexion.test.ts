@@ -289,7 +289,7 @@ describe("récupération par la clé", () => {
     await presser("Créer la passkey");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("");
     expect(texte()).toContain("Passkey ajoutée.");
-    expect(texte()).toContain("Ta clé de récupération a servi.");
+    expect(texte()).toContain("Ta clé de récupération a déjà servi.");
   });
 
   it("passkey pas préparée (réseau) : l'erreur est dite, « Réessayer » la prépare", async () => {

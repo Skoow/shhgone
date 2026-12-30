@@ -11,11 +11,8 @@
     children: Snippet;
     /** Appelé à chaque fermeture (Échap, croix, fond, ou `open` repassé à faux). */
     onclose?: () => void;
-    /** Fenêtre de confirmation : haut à la même distance sous l'en-tête que les cartes de
-     *  message, sur ordinateur comme sur téléphone ; elle grandit vers le bas (8 décembre). */
-    haut?: boolean;
   };
-  let { open = $bindable(false), title, children, onclose, haut = false }: Props = $props();
+  let { open = $bindable(false), title, children, onclose }: Props = $props();
 
   const uid = $props.id();
   let dlg: HTMLDialogElement | undefined = $state();
@@ -62,7 +59,7 @@
   }
 </script>
 
-<dialog bind:this={dlg} class={["sheet", { haut }]} data-fenetre-haut={haut ? "" : undefined} aria-labelledby="{uid}-t" onclose={closed} onpointerdown={(e) => (appuiSurLeFond = surLeFond(e))} onclick={backdrop}>
+<dialog bind:this={dlg} class="sheet" aria-labelledby="{uid}-t" onclose={closed} onpointerdown={(e) => (appuiSurLeFond = surLeFond(e))} onclick={backdrop}>
   {#if open}
     <div class="head">
       <h2 id="{uid}-t">{title}</h2>
@@ -128,25 +125,17 @@
   .sheet[open]::backdrop {
     animation: fade var(--dur-slow) var(--ease-out);
   }
-  /* Fenêtre de confirmation (8 décembre) : son haut tombe là où commence une carte de message
-     (--haut-carte, tokens.css), quel que soit son contenu ; elle grandit vers le bas. */
-  .sheet.haut {
-    margin: var(--haut-carte) auto auto;
-    max-height: calc(100dvh - var(--haut-carte) - var(--sp-4));
-  }
-  /* Téléphone (point B, 9 décembre) : une seule règle pour toutes les fenêtres, confirmations,
-     formulaires et listes d'actions : carte posée à --haut-carte sous le haut de l'écran (plus
-     la zone sûre de l'encoche), gouttière de 16 px, elle grandit vers le bas et défile
-     au-delà. Plus de feuille ancrée en bas (UI §20.4, remplacée). */
+  /* Téléphone : carte à 16 px des bords, au milieu comme sur ordinateur (décision du propriétaire, 30 décembre 2026) ;
+     avec un champ à remplir, posée à --haut-carte pour que le clavier ne la couvre pas. Elle défile si elle dépasse. */
   @media (max-width: 899px) {
-    .sheet,
-    .sheet.haut {
+    .sheet {
       width: calc(100vw - 2 * var(--sp-4));
-      margin: calc(var(--haut-carte) + env(safe-area-inset-top, 0px)) auto auto;
+      max-height: calc(100dvh - 2 * var(--sp-4) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+    .sheet:has(:global(input:not([type="checkbox"]))) {
+      margin-top: calc(var(--haut-carte) + env(safe-area-inset-top, 0px));
+      margin-bottom: auto;
       max-height: calc(100dvh - var(--haut-carte) - env(safe-area-inset-top, 0px) - var(--sp-4) - env(safe-area-inset-bottom, 0px));
-      padding: var(--sp-5);
-      border: 1px solid var(--line);
-      border-radius: var(--r-xl);
     }
   }
   .head {
@@ -176,6 +165,14 @@
   .head > :global(button) {
     flex-shrink: 0;
     align-self: flex-start;
+  }
+  @media (max-width: 899px) {
+    .head {
+      gap: 0;
+    }
+    .head h2 {
+      font-size: var(--fs-h3);
+    }
   }
   @keyframes sheet-in {
     from {

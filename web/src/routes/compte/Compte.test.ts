@@ -58,7 +58,7 @@ afterEach(async () => {
 });
 
 /** Le téléphone, tel que l'app le déclare ; sa passkey : la première du compte. */
-const declarer = async (o: object = {}) => ecrireParLApp(compte(), { telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date().toISOString().slice(0, 10), ...o } });
+const declarer = async (o: object = {}) => ecrireParLApp(compte(), { telephone: { marque: "Google", modele: "Pixel 9", systeme: "Android 16", app: "1.2.0", vu: new Date(maintenant).toISOString().slice(0, 16) + "Z", ...o } });
 async function parPasskey() {
   await C.preparerConnexion();
   await C.seConnecter("defaut", preuve);
@@ -76,11 +76,10 @@ const taperCle = async (v = cle) => {
 };
 
 describe("profil", () => {
-  it("nom, date ; rien à modifier ici : ni champ, ni crayon, ni photo à choisir, et c'est dit", async () => {
+  it("nom, date ; rien à modifier ici : ni champ, ni crayon, ni photo à choisir", async () => {
     await parPasskey();
     expect(el("[data-pseudo-lu]")!.textContent).toBe("Lea");
     expect(el("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
-    expect(texte()).toContain("Ton nom de compte et ta photo se changent dans l'app.");
     expect(document.querySelectorAll("input, [data-profil] button")).toHaveLength(0);
   });
 
@@ -104,7 +103,7 @@ describe("« Ton téléphone »", () => {
     await monter(Compte);
     expect(el("[data-telephone-nom]")!.textContent).toBe("Google Pixel 9");
     expect(el("[data-telephone-versions]")!.textContent).toBe("Android 16 · Shhgone 1.2.0");
-    expect(el("[data-telephone-vu]")!.textContent).toMatch(/^Dernière connexion\s: aujourd’hui$/u);
+    expect(el("[data-telephone-vu]")!.textContent).toMatch(/^Dernière connexion\s: .+ à \d{1,2}:\d\d$/u);
     expect(el("[data-telephone-etat]")!.textContent).toContain("Connecté depuis novembre 2026");
   });
 
@@ -332,8 +331,9 @@ describe("clé de récupération", () => {
 
   it("nouvelle : montrée, un groupe retapé, l'ancienne ne sert plus ; quitter avant la fin demande confirmation", async () => {
     await parCle();
-    expect(el('[data-ouvre="cle"]')!.textContent).toContain("Elle a servi");
+    expect(el('[data-ouvre="cle"]')!.textContent).toContain("Déjà utilisée");
     await clic('[data-ouvre="cle"]');
+    expect(texte()).not.toContain("Vérifier ma clé");
     await presser("Créer une nouvelle clé");
     const nouvelle = [...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent!);
     expect(nouvelle).toHaveLength(8);
@@ -351,7 +351,7 @@ describe("clé de récupération", () => {
     expect(compte().vR).not.toBe(avant);
     await clic("[data-compte-retour]");
     expect(refuser).toHaveBeenCalledOnce();
-    expect(el('[data-ouvre="cle"]')!.textContent).not.toContain("Elle a servi");
+    expect(el('[data-ouvre="cle"]')!.textContent).not.toContain("Déjà utilisée");
   });
 });
 

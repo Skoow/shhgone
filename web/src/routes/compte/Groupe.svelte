@@ -44,7 +44,7 @@
     background: var(--surface-1);
     overflow: hidden;
   }
-  .carte > :global(* + *) {
+  .carte:not(#_) > :global(* + *) {
     border-top: 1px solid var(--hair);
   }
   @media (forced-colors: active) {

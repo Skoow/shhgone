@@ -84,29 +84,6 @@ test("dessin : dessiné, caché aux lecteurs d'écran, puis immobile", async ({ 
   expect(await image()).toBe(fin);
 });
 
-test.describe("ordinateur", () => {
-  test.use({ locale: "fr-FR" });
-  test.skip(({ isMobile }) => isMobile, "menus de la barre du haut");
-
-  test("menu Sécurité : « Ce que voit le serveur » descend à sa section, depuis une autre page aussi ; « Vérifier par toi-même » mène à /verify", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
-    const sec = page.getByRole("button", { name: "Sécurité" });
-    const serveur = page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" });
-    await sec.click();
-    await serveur.click();
-    await expect(page.locator("#accueil-serveur")).toBeFocused();
-    await expect(page.locator("#accueil-serveur")).toBeInViewport();
-    await sec.click();
-    await page.locator("[data-nav-item]").filter({ hasText: "Vérifier par toi-même" }).click();
-    await expect(page).toHaveURL(shh.origin + "/verify");
-    await sec.click();
-    await serveur.click();
-    await expect(page).toHaveURL(shh.origin + "/");
-    await expect(page.locator("#accueil-serveur")).toBeFocused();
-    expect(page.url()).not.toContain("#");
-  });
-});
-
 test("texte à 200 % sur 320 px, toutes les questions ouvertes : aucun débordement", async ({ page, shh }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto(shh.origin + "/");

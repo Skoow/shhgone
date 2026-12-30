@@ -1,7 +1,7 @@
 <script lang="ts">
   // Fenêtre de confirmation Oui / Non (26 novembre : suppression du compte, « Se déconnecter » de la
   // barre du bas et de la ligne du haut). Sur la fenêtre modale de Sheet.svelte (<dialog> natif :
-  // focus piégé, Échap, fond inerte ; posée à --haut-carte sur téléphone comme sur ordinateur). « Non », Échap, la croix
+  // focus piégé, Échap, fond inerte ; au milieu de l'écran). « Non », Échap, la croix
   // et le fond ferment sans rien faire ; « Oui » attend `onyes` (bouton verrouillé pendant ce temps),
   // puis ferme ; un échec se dit dans la fenêtre, qui reste ouverte. Le focus revient au bouton d'origine.
   import { t } from "../i18n/i18n.svelte";
@@ -34,7 +34,7 @@
   }
 </script>
 
-<Sheet bind:open {title} haut>
+<Sheet bind:open {title}>
   <div class="cd" data-confirm-dialog>
     <p class="msg">{message}</p>
     {#if echec}<p class="err" role="alert">{t("account.err.autre")}</p>{/if}

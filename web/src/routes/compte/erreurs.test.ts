@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
 import { CompteError } from "../../account/api";
-import { erreur, jourProche } from "./erreurs";
+import { erreur, momentProche } from "./erreurs";
 
 const longueur = new Error("cle_recup_longueur");
 
@@ -36,10 +36,15 @@ describe("refus 429 du compte", () => {
   });
 });
 
-describe("jourProche", () => {
-  it("aujourd'hui, hier, sinon la date ; horloge en avance d'un jour : aujourd'hui", () => {
+describe("momentProche", () => {
+  it("aujourd'hui, hier, sinon la date, toujours avec l'heure d'ici ; horloge en avance : aujourd'hui", () => {
     setLang("fr");
-    const la = new Date("2026-12-30T01:00:00Z");
-    expect(["2026-12-31", "2026-12-30", "2026-12-29", "2026-12-28", "2025-12-30"].map((j) => jourProche(j, la))).toEqual(["aujourd’hui", "aujourd’hui", "hier", "28 décembre", "30 décembre 2025"]);
+    const la = new Date(2026, 11, 30, 1, 0);
+    const dit = (...d: [number, number, number, number, number]) => momentProche(new Date(...d).toISOString().slice(0, 16) + "Z", la);
+    expect(dit(2026, 11, 30, 0, 58)).toBe("aujourd’hui à 0:58");
+    expect(dit(2026, 11, 31, 0, 2)).toBe("aujourd’hui à 0:02");
+    expect(dit(2026, 11, 29, 23, 59)).toBe("hier à 23:59");
+    expect(dit(2026, 11, 28, 17, 48)).toBe("28 décembre à 17:48");
+    expect(dit(2025, 11, 30, 9, 5)).toBe("30 décembre 2025 à 9:05");
   });
 });

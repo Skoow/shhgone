@@ -36,9 +36,6 @@
   --fg-rgb: 241 244 251;
   --accent-rgb: 157 189 255;
   --blue-2-rgb: 150 175 255;
-  --sky-rgb: 62 193 245;
-  --deep-rgb: 92 128 255;
-  --gold-rgb: 245 185 64;
   --shadow-rgb: 0 0 0;
   /* Cartes et bande de l'accueil, points du dessin. */
   --ciel: #1A2E55;
@@ -52,11 +49,8 @@
   --card-solid: #171D2F;
   --ic-grad: linear-gradient(180deg, #1A1F2A, #12151C);
   --menu-bg: #171D2F;
-  /* Teintes des tuiles du menu, lien bleu. */
+  /* Textes les plus clairs, lien bleu. */
   --fg-hi: #FFFFFF;
-  --hue-blue: #9DB4FF;
-  --hue-cyan: #7FD6F8;
-  --hue-amber: #F5C96B;
   --link-blue: #9DBDFF;
   /* Petits terminaux (commandes des pages d'information). */
   --term-bg-2: rgb(4 7 16 / 0.55);
@@ -132,10 +126,6 @@
   --dur-press: 90ms;
   --dur-view: 420ms;
   --ease-view: cubic-bezier(0.22, 1, 0.36, 1);
-
-  /* Accueil v3 (UI §9.1, §20.4) : titres de section ; courbe « qui se pose » (ressort très
-     amorti, sans dépassement ni rebond : la règle v1 tient), échantillonnée en linear(). */
-  --ease-settle: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.281 6.7%, 0.723 15.4%, 0.856 19.4%, 0.938 23.6%, 0.977 28%, 0.994 33.4%, 1);
 }
 
 /* Thème clair « Jour » (UI §3.4) : mêmes noms, autres valeurs ; seuls les jetons de couleur et
@@ -180,9 +170,6 @@
     --fg-rgb: 14 21 37;
     --accent-rgb: 21 83 189;
     --blue-2-rgb: 51 85 200;
-    --sky-rgb: 10 110 159;
-    --deep-rgb: 36 49 154;
-    --gold-rgb: 125 82 0;
     --shadow-rgb: 30 40 60;
     /* Cartes et bande de l'accueil, points du dessin. */
     --ciel: #D5E3FB;
@@ -196,11 +183,8 @@
     --card-solid: #FFFFFF;
     --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
     --menu-bg: #FFFFFF;
-    /* Teintes des tuiles du menu, lien bleu. */
+    /* Textes les plus clairs, lien bleu. */
     --fg-hi: #0E1525;
-    --hue-blue: #2F4AC0;
-    --hue-cyan: #0A6E9F;
-    --hue-amber: #7D5200;
     --link-blue: #1553BD;
     /* Petits terminaux (commandes des pages d'information). */
     --term-bg-2: rgb(21 83 189 / 0.06);
@@ -244,9 +228,6 @@
   --fg-rgb: 14 21 37;
   --accent-rgb: 21 83 189;
   --blue-2-rgb: 51 85 200;
-  --sky-rgb: 10 110 159;
-  --deep-rgb: 36 49 154;
-  --gold-rgb: 125 82 0;
   --shadow-rgb: 30 40 60;
   /* Cartes et bande de l'accueil, points du dessin. */
   --ciel: #D5E3FB;
@@ -260,11 +241,8 @@
   --card-solid: #FFFFFF;
   --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
   --menu-bg: #FFFFFF;
-  /* Teintes des tuiles du menu, lien bleu. */
+  /* Textes les plus clairs, lien bleu. */
   --fg-hi: #0E1525;
-  --hue-blue: #2F4AC0;
-  --hue-cyan: #0A6E9F;
-  --hue-amber: #7D5200;
   --link-blue: #1553BD;
   /* Petits terminaux (commandes des pages d'information). */
   --term-bg-2: rgb(21 83 189 / 0.06);

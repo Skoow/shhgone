@@ -56,6 +56,8 @@
   let sauvee = $state(false);
   let global = $state("");
 
+  /** Clé qui a servi, ou refusée par le téléphone : la vérifier ne sert plus, seule une nouvelle compte. */
+  const aChanger = $derived(account.infos?.cleAChanger || account.recupere);
   /** Clé montrée, pas encore enregistrée. */
   const enCours = $derived(vue === "cle" || vue === "verif");
   $effect(() => {
@@ -100,7 +102,7 @@
       {:else if vue === "controlee"}<p class="ok" role="status" data-cle-verifiee>{t("account.recovery.check.ok")}</p>
       {:else}<p data-recovery-body>{t("account.recovery.body")}</p>{/if}
       <div class="actions">
-        {#if vue === "ferme"}<Button variant="secondary" onpress={controler}>{t("account.recovery.check")}</Button>{/if}
+        {#if vue === "ferme" && !aChanger}<Button variant="secondary" onpress={controler}>{t("account.recovery.check")}</Button>{/if}
         {#if vue === "ferme"}<Button onpress={commencer}>{t("account.recovery.new")}</Button>
         {:else}<Button onpress={onretour}>{t("account.recovery.close")}</Button>{/if}
       </div>

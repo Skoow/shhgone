@@ -130,7 +130,7 @@
   }
   async function ajoutee(ouvre: boolean) {
     ajout = "";
-    dire([t(mobile ? "account.passkeys.added" : "account.phone.added"), ouvre ? "" : t(mobile ? "account.passkeys.noprf" : "account.phone.noprf")].filter(Boolean).join(" "));
+    dire([t("account.passkeys.added"), ouvre ? "" : t(mobile ? "account.passkeys.noprf" : "account.phone.noprf")].filter(Boolean).join(" "));
     preparerReauth().catch(() => undefined);
     await relire();
   }
@@ -156,7 +156,7 @@
     {:else}
       <p class="aucune" data-passkeys-aucune>{t("account.passkeys.none")}</p>
     {/if}
-    <Ligne ton="menthe" libelle={t(mobile ? "account.passkeys.add" : "account.phone.add")} aria-haspopup="dialog" onclick={() => void ajouter()} data-passkey-ajouter>
+    <Ligne ton="menthe" libelle={t("account.passkeys.add")} aria-haspopup="dialog" onclick={() => void ajouter()} data-passkey-ajouter>
       {#snippet icone()}<Plus size={18} strokeWidth={2.1} />{/snippet}
     </Ligne>
   {:else}
@@ -166,7 +166,7 @@
 {#if sansSync}<p class="info-note" data-passkeys-sans-sync>{t("account.passkeys.nosync")}</p>{/if}
 {#if account.cleLocale}<p class="info-note" data-cle-locale>{t("account.localKey")}</p>{/if}
 
-<Sheet open={fiche !== undefined} title={retrait ? t("account.passkeys.remove.title") : nomDe(fiche ?? { nom: null })} haut onclose={() => void (id = "")}>
+<Sheet open={fiche !== undefined} title={retrait ? t("account.passkeys.remove.title") : nomDe(fiche ?? { nom: null })} onclose={() => void (id = "")}>
   {#if fiche && retrait}
     <div class="feuille">
       <p>{t(liste?.length === 1 ? "account.passkeys.remove.last" : "account.passkeys.remove.confirm", { nom: nomDe(fiche) })}</p>
@@ -190,7 +190,7 @@
   {/if}
 </Sheet>
 
-<Sheet open={ajout !== ""} title={t(mobile ? "account.passkeys.add" : "account.phone.add")} haut onclose={fermerAjout}>
+<Sheet open={ajout !== ""} title={t("account.passkeys.add")} onclose={fermerAjout}>
   {#if ajout === "second"}
     <div class="feuille">
       <p>{t("account.second.body")}</p>

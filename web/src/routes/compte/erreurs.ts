@@ -126,8 +126,13 @@ export function moisLong(m: string): string {
   return Number.isNaN(d.getTime()) ? m : new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 }
 
-/** « 2026-12-30 » (UTC) → « aujourd'hui », « hier », sinon « 21 novembre ». */
-export function jourProche(iso: string, now = new Date()): string {
-  const n = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`)) / 86_400_000);
-  return n >= 0 || n === -1 ? new Intl.RelativeTimeFormat(getLang(), { numeric: "auto" }).format(Math.min(n, 0), "day") : jourLong(iso, now);
+/** « 2026-12-30T16:48Z » → « aujourd'hui à 17:48 », « hier à 9:05 », sinon « 21 novembre à 17:48 », à l'heure d'ici. */
+export function momentProche(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const jour = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const n = Math.round((jour(d) - jour(now)) / 86_400_000);
+  const heure = new Intl.DateTimeFormat(getLang(), { hour: "numeric", minute: "2-digit" }).format(d);
+  const an = d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" as const };
+  const quand = n >= -1 ? new Intl.RelativeTimeFormat(getLang(), { numeric: "auto" }).format(Math.min(n, 0), "day") : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", ...an }).format(d);
+  return t("account.phone.at", { jour: quand, heure });
 }

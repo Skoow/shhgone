@@ -1,26 +1,16 @@
 <script lang="ts">
-  // Barre du haut, ordinateur et tablette : menu « Sécurité » en motif disclosure (bouton
-  // aria-expanded qui montre une liste de liens ou de boutons, pas un role="menu") ; à droite le
-  // compte : « Se connecter », ou, connecté, un menu déroulant au nom du pseudo (« Mon compte » tant
-  // qu'il n'est pas lu) avec « Paramètres » et « Se déconnecter » (fond rouge, confirmation Oui /
-  // Non ; demandes du propriétaire du 26 novembre et du 4 décembre). Clavier : Entrée et Espace
-  // ouvrent, flèches haut et bas parcourent, Échap ferme et rend le focus au bouton, Tab hors du menu
-  // le ferme ; un clic ailleurs le ferme aussi.
-  // Souris (pointeur fin qui survole) : le survol ouvre après un court délai d'intention et
-  // referme après un délai de grâce (pour glisser du bouton au panneau) ; d'un menu ouvert à
-  // l'autre, la bascule est immédiate. Un clic sur un menu ouvert au survol le garde ouvert.
-  // Le survol ne déplace jamais le focus. Tactile : clic ou toucher seulement.
-  // Téléphone (< 768 px) : rien de tout ça, le menu ☰ (MobileMenu.svelte) tient la navigation.
-  import { flushSync, type Component } from "svelte";
+  // Barre du haut, ordinateur et tablette : « Se connecter », ou, connecté, un menu au nom du compte (« Mon compte » tant
+  // qu'il n'est pas lu) avec « Mon compte » et « Se déconnecter ». Motif disclosure (bouton aria-expanded, liste de liens
+  // et de boutons). Clavier : Entrée et Espace ouvrent, flèches haut et bas parcourent, Échap ferme et rend le focus au
+  // bouton, Tab hors du menu le ferme ; un clic ailleurs aussi. Téléphone (< 768 px) : MobileMenu.svelte.
+  import { flushSync } from "svelte";
   import { currentPath, followLink, href, navigate, router } from "../app/router.svelte";
-  import { getLang, t } from "../i18n/i18n.svelte";
+  import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
-  import { ChevronDown, Compass, EyeOff, Flag, LogOut, Server, ShieldCheck, SlidersHorizontal } from "./Icon";
+  import { ChevronDown, LogOut, User } from "./Icon";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Avatar from "./Avatar.svelte";
-  import { allerSection } from "./section";
   import { accountFlag } from "../app/account-flag.svelte";
-  import { parOrdreAlpha } from "../i18n/ordre";
 
   let confirmerSortie = $state(false);
   async function deconnecter() {
@@ -30,244 +20,93 @@
     if (router.current.name === "compte") navigate("/account/sign-in");
   }
 
-  type MenuId = "security" | "account";
-  let open = $state<MenuId | null>(null);
-  /** Ouvert au survol (se referme quand la souris s'en va) ou au clic et au clavier (reste). */
-  let byHover = false;
-  let wrap: HTMLElement | undefined = $state();
+  let open = $state(false);
+  let box: HTMLElement | undefined = $state();
+  let button: HTMLButtonElement | undefined = $state();
+  let panel: HTMLElement | undefined = $state();
   const uid = $props.id();
 
   // Relue à chaque changement de route (router.current) : l'adresse seule n'est pas réactive.
   const here = (p: string) => (void router.current, currentPath() === href(p) ? "page" : undefined);
 
-  function items(id: MenuId): HTMLElement[] {
-    return [...(document.getElementById(`${uid}-${id}`)?.querySelectorAll<HTMLElement>("[data-nav-item]") ?? [])];
-  }
-  function button(id: MenuId): HTMLButtonElement | null {
-    return document.querySelector<HTMLButtonElement>(`[aria-controls="${uid}-${id}"]`);
-  }
-  function toggle(id: MenuId) {
-    stopTimers();
-    // Ouvert au survol : le clic le garde ouvert (il ne se refermera plus en partant).
-    if (open === id && byHover) byHover = false;
-    else {
-      open = open === id ? null : id;
-      byHover = false;
-    }
-  }
-  function openAt(id: MenuId, which: "first" | "last") {
-    stopTimers();
-    byHover = false;
-    flushSync(() => (open = id));
-    const list = items(id);
-    (which === "first" ? list[0] : list[list.length - 1])?.focus();
-  }
+  const items = (): HTMLElement[] => [...(panel?.querySelectorAll<HTMLElement>("[data-nav-item]") ?? [])];
   function close(focusBack = false) {
-    stopTimers();
-    const was = open;
-    open = null;
-    if (focusBack && was) button(was)?.focus();
+    if (open && focusBack) button?.focus();
+    open = false;
   }
-  function onButtonKey(e: KeyboardEvent, id: MenuId) {
-    if (e.key === "ArrowDown") {
+  function onButtonKey(e: KeyboardEvent) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      openAt(id, "first");
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      openAt(id, "last");
+      flushSync(() => (open = true));
+      items().at(e.key === "ArrowDown" ? 0 : -1)?.focus();
     } else if (e.key === "Escape" && open) {
       e.preventDefault();
       close(true);
     }
   }
-  function onPanelKey(e: KeyboardEvent, id: MenuId) {
-    const list = items(id);
+  function onPanelKey(e: KeyboardEvent) {
+    const list = items();
     const i = list.indexOf(document.activeElement as HTMLElement);
-    const go = (k: number) => {
+    const vers = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
+    if (vers !== undefined) {
       e.preventDefault();
-      list[(k + list.length) % list.length]?.focus();
-    };
-    if (e.key === "ArrowDown") go(i + 1);
-    else if (e.key === "ArrowUp") go(i < 0 ? list.length - 1 : i - 1);
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(list.length - 1);
-    else if (e.key === "Escape") {
+      list.at(vers % list.length)?.focus();
+    } else if (e.key === "Escape") {
       e.preventDefault();
       close(true);
     }
   }
-  // Survol à la souris : délai d'intention à l'ouverture, délai de grâce à la fermeture.
-  const HOVER_OPEN_MS = 100;
-  const HOVER_CLOSE_MS = 250;
-  let openTimer: ReturnType<typeof setTimeout> | undefined;
-  let closeTimer: ReturnType<typeof setTimeout> | undefined;
-  function stopTimers() {
-    clearTimeout(openTimer);
-    clearTimeout(closeTimer);
-    openTimer = closeTimer = undefined;
-  }
-  /** Souris sur un appareil qui survole vraiment ; le tactile et le stylet n'ouvrent qu'au toucher. */
-  function hovers(e: PointerEvent): boolean {
-    return e.pointerType === "mouse" && (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false);
-  }
-  /** Focus dans le panneau ouvert (navigation au clavier en cours) : le survol n'y touche pas. */
-  function focusIn(id: MenuId): boolean {
-    return !!document.getElementById(`${uid}-${id}`)?.contains(document.activeElement);
-  }
-  function onEnter(e: PointerEvent, id: MenuId) {
-    if (!hovers(e)) return;
-    stopTimers();
-    if (open === id) return;
-    if (open && focusIn(open)) return;
-    const show = () => {
-      open = id;
-      byHover = true;
-    };
-    if (open) show();
-    else openTimer = setTimeout(show, HOVER_OPEN_MS);
-  }
-  function onLeave(e: PointerEvent, id: MenuId) {
-    if (e.pointerType !== "mouse") return;
-    clearTimeout(openTimer);
-    openTimer = undefined;
-    if (open !== id || !byHover) return;
-    clearTimeout(closeTimer);
-    closeTimer = setTimeout(() => {
-      closeTimer = undefined;
-      if (open === id && byHover && !focusIn(id)) open = null;
-    }, HOVER_CLOSE_MS);
-  }
-  $effect(() => stopTimers);
-  // Survol : complément de la souris, le bouton reste l'élément interactif (clic, clavier).
-  const hoverOf = (id: MenuId) => (node: HTMLElement) => {
-    const enter = (e: PointerEvent) => onEnter(e, id);
-    const leave = (e: PointerEvent) => onLeave(e, id);
-    node.addEventListener("pointerenter", enter);
-    node.addEventListener("pointerleave", leave);
-    return () => {
-      node.removeEventListener("pointerenter", enter);
-      node.removeEventListener("pointerleave", leave);
-    };
+  // Flèches, Début, Fin, Échap : délégués à la liste (les entrées sont des liens et des boutons).
+  const keys = (node: HTMLElement) => {
+    node.addEventListener("keydown", onPanelKey);
+    return () => node.removeEventListener("keydown", onPanelKey);
   };
-  const keysOf = (id: MenuId) => (node: HTMLElement) => {
-    const h = (e: KeyboardEvent) => onPanelKey(e, id);
-    node.addEventListener("keydown", h);
-    return () => node.removeEventListener("keydown", h);
-  };
-  function onFocusOut(e: FocusEvent, id: MenuId) {
+  function onFocusOut(e: FocusEvent) {
     const next = e.relatedTarget as Node | null;
-    const box = document.getElementById(`${uid}-${id}`)?.parentElement;
-    if (open === id && (!next || !box?.contains(next))) close();
+    if (!next || !box?.contains(next)) close();
   }
-  // Clic ailleurs : ferme, sans voler le focus. Échap ferme aussi un menu ouvert au survol
-  // quand le focus est ailleurs (dans la barre, les touches du bouton et du panneau s'en chargent).
+  // Clic ailleurs : ferme, sans voler le focus.
   $effect(() => {
     if (!open) return;
     const down = (e: Event) => {
-      if (!wrap?.contains(e.target as Node)) close();
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !wrap?.contains(document.activeElement)) close();
+      if (!box?.contains(e.target as Node)) close();
     };
     document.addEventListener("pointerdown", down, true);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("keydown", esc);
-    };
+    return () => document.removeEventListener("pointerdown", down, true);
   });
-  // Changement d'écran : menus fermés.
+  // Changement d'écran : menu fermé.
   $effect(() => {
     void router.current;
-    stopTimers();
-    open = null;
+    open = false;
   });
-
-  /** Section de l'accueil (ui/section.ts). */
-  function section(id: string) {
-    close();
-    return allerSection(id);
-  }
-
-  type Item = { id: string; icon: Component<{ size?: number; strokeWidth?: number }>; tint: string; title: string; desc: string; run?: () => void; path?: string };
-  // Entrées par ordre alphabétique dans la langue affichée (décision du 9 décembre, i18n/ordre.ts).
-  const secItems = $derived(parOrdreAlpha<Item>([
-    { id: "how", icon: Compass, tint: "mint", title: t("nav.sec.how.t"), desc: t("nav.sec.how.d"), path: "/verify" },
-    { id: "server", icon: Server, tint: "blue", title: t("nav.sec.server.t"), desc: t("nav.sec.server.d"), run: () => void section("serveur") },
-    { id: "page", icon: ShieldCheck, tint: "cyan", title: t("nav.sec.page.t"), desc: t("nav.sec.page.d"), path: "/security" },
-    { id: "privacy", icon: EyeOff, tint: "blue", title: t("nav.sec.privacy.t"), desc: t("nav.sec.privacy.d"), path: "/privacy" },
-    { id: "report", icon: Flag, tint: "amber", title: t("nav.sec.report.t"), desc: t("nav.sec.report.d"), path: "/report" },
-  ], (x) => x.title, getLang()));
 </script>
 
-{#snippet entry(it: Item)}
-  <span class="it-ic {it.tint}" aria-hidden="true">
-    <it.icon size={18} strokeWidth={1.9} />
-  </span>
-  <span class="it-tx"><span class="it-t">{it.title}</span><span class="it-d">{it.desc}</span></span>
-{/snippet}
-
-{#snippet menu(id: MenuId, label: string, list: Item[])}
-  <div class="dd" onfocusout={(e) => onFocusOut(e, id)} {@attach hoverOf(id)}>
-    <button
-      type="button"
-      class={["nl", "dd-b", { on: open === id }]}
-      aria-expanded={open === id}
-      aria-controls="{uid}-{id}"
-      onclick={() => toggle(id)}
-      onkeydown={(e) => onButtonKey(e, id)}
-    >
-      {label}<ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
-    </button>
-    <div class={["panel", id]} id="{uid}-{id}" hidden={open !== id}>
-      <!-- Flèches, Début, Fin, Échap : délégués à la liste (les entrées sont des liens et des boutons). -->
-      <ul {@attach keysOf(id)}>
-        {#each list as it (it.id)}
-          <li>
-            {#if it.path}
-              <a class="it" href={href(it.path)} aria-current={here(it.path)} data-nav-item onclick={(e) => {
-                  close();
-                  followLink(e, it.path!);
-                }}>{@render entry(it)}</a
-              >
-            {:else}
-              <button type="button" class="it" data-nav-item onclick={it.run}>{@render entry(it)}</button>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    </div>
-  </div>
-{/snippet}
-
-<nav class="topnav" aria-label={t("nav.label")} bind:this={wrap}>
-  <ul class="main">
-    <li>{@render menu("security", t("nav.security"), secItems)}</li>
-  </ul>
+<nav class="topnav" aria-label={t("nav.label")}>
   <div class="acts">
     {#if accountFlag.connected}
-      <div class="dd acc" onfocusout={(e) => onFocusOut(e, "account")}>
+      <div class="acc" bind:this={box} onfocusout={onFocusOut}>
         <button
           type="button"
-          class={["btn", "ghost", "dd-b", "acc-b", { on: open === "account" }]}
-          aria-expanded={open === "account"}
+          bind:this={button}
+          class={["btn", "ghost", "acc-b", { on: open }]}
+          aria-expanded={open}
           aria-controls="{uid}-account"
           aria-current={here("/account")}
-          onclick={() => toggle("account")}
-          onkeydown={(e) => onButtonKey(e, "account")}
+          onclick={() => (open = !open)}
+          onkeydown={onButtonKey}
           data-nav-account
         >
           <Avatar photo={accountFlag.photo} name={accountFlag.pseudo ?? "?"} size={26} />
           <span class="acc-n">{accountFlag.pseudo ?? t("nav.menu.myAccount")}</span>
           <ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
         </button>
-        <div class="panel account" id="{uid}-account" hidden={open !== "account"}>
-          <ul {@attach keysOf("account")}>
+        <div class="panel" id="{uid}-account" hidden={!open} bind:this={panel}>
+          <ul {@attach keys}>
             <li>
               <a class="ai" href={href("/account")} aria-current={here("/account")} data-nav-item onclick={(e) => {
                   close();
                   followLink(e, "/account");
-                }}><SlidersHorizontal size={18} strokeWidth={1.8} aria-hidden="true" />{t("nav.account.settings")}</a
+                }}><User size={18} strokeWidth={1.8} aria-hidden="true" />{t("nav.menu.myAccount")}</a
               >
             </li>
             {#if accountFlag.logout}
@@ -298,9 +137,8 @@
       display: flex;
       flex: 1 1 auto;
       align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-4);
-      /* Jamais rognée : si les menus et les actions (Se connecter) ne
+      justify-content: flex-end;
+      /* Jamais rognée : si les actions (Se connecter) ne
          tiennent pas à côté du logo (tablette en portrait, 768 px), la barre passe sur sa propre
          ligne, sous le logo, au lieu de cacher « Se connecter » hors de l'écran. */
       min-width: max-content;
@@ -311,62 +149,28 @@
     padding: 0;
     list-style: none;
   }
-  /* Liens principaux en simple texte (8 décembre) : plus de capsule autour, ni de bord ; un fond
-     léger au survol et sur la page en cours. */
-  .main {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  .main > li {
-    position: relative;
-  }
-  .nl {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--r-pill);
-    background: transparent;
-    color: var(--fg-hi);
-    font: inherit;
-    font-size: 0.9375rem;
-    font-weight: 560;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .nl:hover,
-  .nl.on,
   .btn.ghost:hover,
   .btn.ghost[aria-current="page"] {
     background: rgb(var(--fg-rgb) / 0.08);
   }
-  .dd-b :global(svg) {
+  .acc-b :global(svg) {
     color: rgb(var(--fg-rgb) / 0.7);
     transition: transform var(--dur-base) var(--ease-out);
   }
-  .dd-b.on :global(svg) {
+  .acc-b.on :global(svg) {
     transform: rotate(180deg);
     color: var(--accent-text);
   }
-  .nl:focus-visible,
-  .btn:focus-visible,
-  .it:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
-  /* Panneau : verre sombre, entrées à tuile teintée. */
   .panel {
     position: absolute;
     inset-block-start: calc(100% + 10px);
-    inset-inline-start: -8px;
+    inset-inline-end: 0;
     z-index: 30;
-    width: 360px;
+    width: 220px;
     padding: 8px;
     border-radius: 18px;
     background: var(--menu-bg);
@@ -374,7 +178,7 @@
       inset 0 0 0 1px rgb(var(--blue-2-rgb) / 0.16),
       inset 0 1px 0 rgb(255 255 255 / 0.06),
       0 24px 48px -24px rgb(var(--shadow-rgb) / 0.7);
-    transform-origin: 24px 0;
+    transform-origin: calc(100% - 24px) 0;
   }
   .panel:not([hidden]) {
     animation: drop 220ms var(--ease-out) both;
@@ -389,69 +193,6 @@
     display: grid;
     gap: 2px;
   }
-  .it {
-    display: grid;
-    grid-template-columns: 36px minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 10px;
-    border: 0;
-    border-radius: 12px;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    text-align: start;
-    text-decoration: none;
-    cursor: pointer;
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .it:hover,
-  .it:focus-visible {
-    background: rgb(var(--fg-rgb) / 0.05);
-  }
-  .it-ic {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    transition: transform 360ms var(--ease-settle);
-  }
-  .it:hover .it-ic {
-    transform: translateY(-1px) scale(1.05);
-  }
-  .it-tx {
-    display: grid;
-    gap: 1px;
-    min-width: 0;
-  }
-  .it-t {
-    font-size: 0.9375rem;
-    font-weight: 620;
-  }
-  .it-d {
-    color: var(--text-2);
-    font-size: 0.8125rem;
-    line-height: 1.35;
-  }
-  .mint {
-    background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent-text);
-  }
-  .blue {
-    background: rgb(var(--deep-rgb) / 0.16);
-    color: var(--hue-blue);
-  }
-  .cyan {
-    background: rgb(var(--sky-rgb) / 0.13);
-    color: var(--hue-cyan);
-  }
-  .amber {
-    background: rgb(var(--gold-rgb) / 0.13);
-    color: var(--hue-amber);
-  }
-
   .acts {
     display: flex;
     align-items: center;
@@ -478,7 +219,7 @@
     color: var(--fg-hi);
   }
   /* Menu du compte (4 décembre) : bouton au nom du pseudo, panneau aligné à droite. */
-  .dd.acc {
+  .acc {
     position: relative;
   }
   .acc-b:not(#_) {
@@ -496,12 +237,6 @@
     max-width: 16ch;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .panel.account {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
-    width: 220px;
-    transform-origin: calc(100% - 24px) 0;
   }
   .ai {
     display: flex;
@@ -544,19 +279,14 @@
   }
   /* Tablette : tout tient sur une ligne. */
   @media (max-width: 1023px) {
-    .nl {
-      padding: 0 8px;
-      font-size: 0.875rem;
-    }
     .btn {
       padding: 0 12px;
       font-size: 0.875rem;
     }
   }
-  /* Tablette tactile (iPad) et téléphone en paysage : cibles d'appui de 44 px (36 et 40 px à la
+  /* Tablette tactile (iPad) et téléphone en paysage : cibles d'appui de 44 px (40 px à la
      souris). */
   @media (pointer: coarse) {
-    .nl,
     .btn {
       min-height: 44px;
     }
@@ -565,11 +295,8 @@
     .panel:not([hidden]) {
       animation: none;
     }
-    .nl,
-    .it,
-    .it-ic,
     .btn,
-    .dd-b :global(svg) {
+    .acc-b :global(svg) {
       transition: none;
     }
   }

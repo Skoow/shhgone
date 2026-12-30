@@ -64,7 +64,7 @@ describe("dictionnaires", () => {
       "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Ouvre Shhgone dans un navigateur récent ou sur ton téléphone.`,
       "account.localKey": "Sur cet appareil, tes données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
       "account.recover.passkey.title": "Crée une passkey sur cet appareil",
-      "account.recovered.banner": "Ta clé de récupération a servi. Si elle a pu être vue, crées-en une nouvelle.",
+      "account.recovered.banner": "Ta clé de récupération a déjà servi. Crée-en une nouvelle\u202f: l'ancienne ne marchera plus.",
       "account.passkeys.remove.confirm": `«${N}{nom}${N}» n'ouvrira plus ce compte.`,
       "account.passkeys.removed.manual": "Passkey retirée. Supprime-la aussi de ton gestionnaire.",
       "account.delete.passkey": "Supprime aussi la passkey « {pseudo} » de ton gestionnaire si elle y est encore.",
@@ -90,7 +90,7 @@ describe("dictionnaires", () => {
       "account.data.inactive": `Après 13${N}mois au moins sans connexion, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de te joindre.`,
       "account.delete.done": "Compte supprimé.",
       // 2 décembre (D42-65) : deux étapes, un seul bouton de confirmation.
-      "account.delete.confirm": "Confirmer la suppression de mon compte",
+      "account.delete.confirm": "Confirmer la suppression",
     };
     for (const [k, v] of Object.entries(exacts)) expect((fr as Record<string, string>)[k], k).toBe(v);
   });

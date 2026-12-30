@@ -8,7 +8,7 @@ const navCss = nav.slice(nav.indexOf("<style>"));
 describe("barre du haut", () => {
   // Thème clair et sombre (UI §3.4, 39f3ffae) : texte du jeton --fg-hi, blanc en sombre (tokens.css).
   it("écritures blanches en sombre : jeton --fg-hi", () => {
-    const nl = /\n {2}\.nl \{[^}]*\}/.exec(navCss)![0];
+    const nl = /\n {2}\.btn\.ghost \{[^}]*\}/.exec(navCss)![0];
     expect(nl).toMatch(/color: var\(--fg-hi\);/);
     expect(readFileSync("src/ui/tokens.css", "utf8")).toMatch(/:root \{[^}]*--fg-hi: #FFFFFF;/);
   });

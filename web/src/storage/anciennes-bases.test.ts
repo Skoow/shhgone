@@ -14,9 +14,9 @@ describe("bases de l'ancien service", () => {
   });
 
   it("retire les entrées d'onglet de l'ancien service, garde les autres", () => {
-    for (const k of ["shh.og", "shh.ol", "shhdrop-salon-lien", "shhdrop-partages-onglet:abc", "shh-section"]) sessionStorage.setItem(k, "x");
+    for (const k of ["shh.og", "shh.ol", "shhdrop-salon-lien", "shhdrop-partages-onglet:abc", "shh-section", "autre"]) sessionStorage.setItem(k, "x");
     effacerAnciennesBases(undefined);
-    expect(Object.keys(sessionStorage)).toEqual(["shh-section"]);
+    expect(Object.keys(sessionStorage)).toEqual(["autre"]);
     sessionStorage.clear();
   });
 

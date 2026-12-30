@@ -64,7 +64,7 @@
   }
 </script>
 
-<Sheet open={f !== null} title={t("account.confirm.title")} haut onclose={() => f?.fin(false)}>
+<Sheet open={f !== null} title={t("account.confirm.title")} onclose={() => f?.fin(false)}>
   <div class="preuve" data-preuve={f?.besoin}>
     {#if f?.raison}<p>{f.raison}</p>{/if}
     {#if manque.cle}

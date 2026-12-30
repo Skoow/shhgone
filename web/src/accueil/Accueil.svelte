@@ -1,17 +1,14 @@
 <script lang="ts">
   // Accueil (D42-222, maquette docs/conception/maquettes/service/q-page) : ce que l'app fera, sans
   // comparaison ni prix. Une fonction pas encore codée n'est dite que dans « Encore en préparation ».
-  import { onMount } from "svelte";
   import { followLink, href } from "../app/router.svelte";
   import { t } from "../i18n/i18n.svelte";
   import type { Key } from "../i18n/i18n.svelte";
   import Button from "../ui/Button.svelte";
   import { Camera, Check, EyeOff, Lock, ShieldCheck, User, UserX } from "../ui/Icon";
-  import { allerSection, reprendreSection } from "../ui/section";
+  import { allerSection } from "../ui/section";
   import Points from "./Points.svelte";
   import Vignette from "./Vignette.svelte";
-
-  onMount(reprendreSection);
 
   const FAITS = [
     [Lock, "chiffre"],

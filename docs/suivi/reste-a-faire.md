@@ -37,6 +37,16 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 - Moyen : dépôt d'une demande, 429 (`limit`, pas `limite`) et 5xx pris pour un refus définitif (`contacts.rs`) ; le faux serveur des essais porte la même faute.
 - Faible : `deja_fini` redit la fin d'un appel sans frein (`appels.rs`) ; `purger_garde`, écriture ratée puis « Conflit » (`app.rs`) ; pas de délai de réponse sur une connexion morte ;
   `Registre.parties` sans borne (à régler avec les groupes).
+- Moteur, relu en entier le 30 décembre (`discussions.rs`, `contacts`, `transport.rs`, `coffres.rs`) :
+  - Moyen : le bouclier d'une personne honnête tombe si l'app est fermée ou hors ligne plus de 60 s pendant l'attente de sa preuve ; « C'est bien toi ? » de même à la deuxième
+    demande (contredit D42-197). Voulu : le délai repart à l'ouverture et au retour du réseau.
+  - Moyen : un 429 `rate` en demandant les jetons fait croire le jeton d'identité du jour pris.
+  - Moyen : demande de contact jamais partie (réseau coupé, app tuée) montrée « en attente » jusqu'à 29 jours.
+  - Faible : attente de reconnexion pas remise à 1 s quand l'app coupe elle-même ; message en retard de 60 s après `Rentre` ; geste refusé pour de bon sans le dire ; noms non effacés
+    de la mémoire (`HorsLigne`) ; « enregistrée » acceptée pour un message qui n'est pas une photo de moi.
+  - Limite : coffre privé plein vers 940 contacts ; à décider.
+- Limite : un voleur de passkey peut annuler sans fin une demande faite sur le site ; la vraie personne passe avec ses deux preuves.
+- Page d'administration, relue et essayée en vrai le 30 décembre : corrections en cours (« Tout va bien » à tort, place des messages, textes, coût de la relecture).
 - Avant la sortie : recherche des dessins, marques et brevets déposés (interface, vocal, vue unique) par un conseil en propriété industrielle (D42-223).
 - Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
 - Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à

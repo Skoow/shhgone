@@ -194,10 +194,8 @@ describe("règles de sources", () => {
   it("aucun WebSocket : les salons et les appels ne sont plus sur le site", () => expect(offenders(/\bWebSocket\b/)).toEqual([]));
   // Jetons de l'ancien service : le site n'écrit plus que l'en-tête de session.
   it("aucun en-tête X-Shh-Manage ni X-Shh-Pass", () => expect(offenders(/X-Shh-(?:Manage|Pass)/i)).toEqual([]));
-  // ui/section.ts : identifiant de section de l'accueil (lettres, chiffres, tirets), le temps
-  // d'un rechargement ; rien de secret.
-  it("sessionStorage seulement dans ui/section.ts et storage/anciennes-bases.ts (retrait)", () =>
-    expect(offenders(/sessionStorage/, (r) => r !== "ui/section.ts" && r !== "storage/anciennes-bases.ts")).toEqual([]));
+  it("sessionStorage seulement dans storage/anciennes-bases.ts (retrait)", () =>
+    expect(offenders(/sessionStorage/, (r) => r !== "storage/anciennes-bases.ts")).toEqual([]));
   it("pas de console.log", () => expect(offenders(/console\.log/)).toEqual([]));
   // UI §20.2 S6 et §20.4 (poussière) : styles par CSSOM et WAAPI seulement, aucune lecture de
   // pixels du contenu hors des visionneuses. Ces deux règles valent pour TOUS les sources.

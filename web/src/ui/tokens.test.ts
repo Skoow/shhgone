@@ -182,10 +182,10 @@ describe("polices hébergées (UI §4.1)", () => {
 
 describe("Icon.ts (UI §6, jeu maison UI8)", () => {
   const ICONS = [
-    "camera", "mic", "phone", "video", "x", "chevron-left", "chevron-down", "lock",
+    "camera", "phone", "x", "chevron-left", "chevron-down", "lock",
     "shield-check", "triangle-alert", "copy", "check", "sun", "moon", "eye-off", "download", "file",
-    "trash-2", "flag", "info", "plus", "key-round", "server", "user-x", "sliders-horizontal", "compass",
-    "monitor-x", "user", "log-out", "chevron-right", "smartphone",
+    "trash-2", "info", "plus", "key-round", "server", "user-x", "compass",
+    "monitor-x", "user", "log-out", "chevron-right",
   ];
   const pascal = (s: string) =>
     s.split("-").map((p) => p[0]!.toUpperCase() + p.slice(1)).join("");
@@ -234,9 +234,9 @@ const lhex = (name: string): string => {
 };
 /** Autres jetons de couleur : une valeur par thème. */
 const THEME_TOKENS = [
-  "--fg-rgb", "--accent-rgb", "--blue-2-rgb", "--sky-rgb", "--deep-rgb", "--gold-rgb", "--shadow-rgb",
+  "--fg-rgb", "--accent-rgb", "--blue-2-rgb", "--shadow-rgb",
   "--ciel", "--lavande", "--menthe", "--rose", "--nuit", "--points", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg",
-  "--fg-hi", "--hue-blue", "--hue-cyan", "--hue-amber", "--link-blue", "--term-bg-2", "--term-text", "--term-cmd",
+  "--fg-hi", "--link-blue", "--term-bg-2", "--term-text", "--term-cmd",
 ];
 
 describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
@@ -244,7 +244,7 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     ...PAIRS,
     ["--text", "--surface-1", 4.5], ["--text-2", "--bg", 4.5], ["--text-3", "--bg", 4.5], ["--text-3", "--surface-3", 4.5],
     ["--accent-text", "--bg", 4.5], ["--accent-text", "--surface-1", 4.5], ["--accent-text", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
-    ["--hue-blue", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
+    ["--link-blue", "--bg", 4.5],
     ["--fg-hi", "--bg", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5],
     ["--text", "--ciel", 4.5], ["--text", "--lavande", 4.5], ["--text", "--menthe", 4.5], ["--text", "--rose", 4.5],
   ];

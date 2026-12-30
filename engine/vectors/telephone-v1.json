@@ -1,5 +1,5 @@
 {
-  "about": "Champ « telephone » du coffre de profil, déclaré par l'app (conception 2026-11-22-compte-passkey-design.md §3.7). « attendu » : ce que le site en garde le jour « maintenant » (null : rien) ; « affiche » : le nom montré.",
+  "about": "Champ « telephone » du coffre de profil, déclaré par l'app (conception 2026-11-22-compte-passkey-design.md §3.7). « attendu » : ce que le site en garde à « maintenant » (null : rien) ; « affiche » : le nom montré.",
   "cas": [
     {
       "affiche": "Google Pixel 9 Pro",
@@ -8,7 +8,7 @@
         "marque": "Google",
         "modele": "Pixel 9 Pro",
         "systeme": "Android 16",
-        "vu": "2026-12-30"
+        "vu": "2026-12-30T16:48Z"
       },
       "nom": "complet",
       "telephone": {
@@ -16,7 +16,7 @@
         "marque": "Google",
         "modele": "Pixel 9 Pro",
         "systeme": "Android 16",
-        "vu": "2026-12-30"
+        "vu": "2026-12-30T16:48Z"
       }
     },
     {
@@ -26,7 +26,7 @@
         "marque": "Apple",
         "modele": "iPhone 17",
         "systeme": "iOS 26.2",
-        "vu": "2026-12-29"
+        "vu": "2026-12-29T07:05Z"
       },
       "nom": "iPhone",
       "telephone": {
@@ -34,7 +34,7 @@
         "marque": "Apple",
         "modele": "iPhone 17",
         "systeme": "iOS 26.2",
-        "vu": "2026-12-29"
+        "vu": "2026-12-29T07:05Z"
       }
     },
     {
@@ -88,11 +88,11 @@
         "marque": null,
         "modele": null,
         "systeme": null,
-        "vu": "2026-12-31"
+        "vu": "2026-12-30T23:35Z"
       },
-      "nom": "jour du lendemain",
+      "nom": "horloge en avance de 5 min",
       "telephone": {
-        "vu": "2026-12-31"
+        "vu": "2026-12-30T23:35Z"
       }
     },
     {
@@ -104,10 +104,10 @@
         "systeme": null,
         "vu": null
       },
-      "nom": "jour futur",
+      "nom": "moment futur",
       "telephone": {
         "modele": "X100",
-        "vu": "2027-01-01"
+        "vu": "2026-12-30T23:36Z"
       }
     },
     {
@@ -122,7 +122,7 @@
       "nom": "jour qui n'existe pas",
       "telephone": {
         "modele": "X100",
-        "vu": "2026-02-30"
+        "vu": "2026-02-30T10:00Z"
       }
     },
     {
@@ -240,6 +240,51 @@
       "nom": "balises : gardées telles quelles, l'écran les échappe",
       "telephone": {
         "modele": "<b>X</b>"
+      }
+    },
+    {
+      "affiche": "X100",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "X100",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "jour sans l'heure",
+      "telephone": {
+        "modele": "X100",
+        "vu": "2026-12-30"
+      }
+    },
+    {
+      "affiche": "X100",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "X100",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "heure qui n'existe pas",
+      "telephone": {
+        "modele": "X100",
+        "vu": "2026-12-30T24:00Z"
+      }
+    },
+    {
+      "affiche": "X100",
+      "attendu": {
+        "app": null,
+        "marque": null,
+        "modele": "X100",
+        "systeme": null,
+        "vu": null
+      },
+      "nom": "secondes en trop",
+      "telephone": {
+        "modele": "X100",
+        "vu": "2026-12-30T16:48:10Z"
       }
     }
   ],

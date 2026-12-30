@@ -14,7 +14,7 @@ describe("titre de l'onglet", () => {
     expect(routeTitle("securite")).toBe("Sécurité et chiffrement · Shhgone");
     expect(routeTitle("connexion")).toBe("Se connecter · Shhgone");
     expect(routeTitle("recuperation")).toBe("Clé de récupération · Shhgone");
-    expect(routeTitle("compte")).toBe("Compte · Shhgone");
+    expect(routeTitle("compte")).toBe("Mon compte · Shhgone");
     setLang("en");
     expect(routeTitle("confidentialite")).toBe("Privacy · Shhgone");
     expect(routeTitle("connexion")).toBe("Sign in · Shhgone");
