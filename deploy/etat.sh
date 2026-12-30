@@ -63,8 +63,8 @@ if mountpoint -q "$SHH_DATA_ROOT"; then
 	if [ -e "$SHH_DATA_ROOT/retour/versions" ]; then
 		echo "  COPIE DES BASES RESTÉE dans $SHH_DATA_ROOT/retour (installation interrompue ou retour arrière en échec) : relance deploy.sh ; elle est effacée dès qu'une mise à jour réussit"
 	fi
-	if [ -n "$cur" ] && [ -n "$(ancien_service "$SHH_DATA_ROOT/data" "$secrets")" ]; then
-		echo "  données de l'ancien service (partages, salons, paiement) encore là : effacées par la prochaine mise à jour réussie"
+	if [ -d "$SHH_DATA_ROOT/remise-107" ]; then
+		echo "  données de la 1.0.7 encore dans $SHH_DATA_ROOT/remise-107 (installation interrompue ou effacement incomplet) : relance deploy.sh"
 	fi
 else
 	echo "  FERMÉ : le site est arrêté. L'ouvrir (README §5) :"

@@ -33,14 +33,11 @@ func TestJourDeParis(t *testing.T) {
 		if e%jourS != 0 || Jour(utc(c.instant)) != e/jourS {
 			t.Errorf("%s : étiquette %d pas un multiple de 86 400", c.instant, e)
 		}
-		if !Minuit(e).After(utc(c.instant).Add(-25*time.Hour)) || Minuit(e).After(utc(c.instant)) {
-			t.Errorf("%s : minuit %v hors du jour", c.instant, Minuit(e))
-		}
 	}
 }
 
 // Dernier dimanche de mars (29 mars 2026) : le jour dure 23 h ; dernier dimanche d'octobre
-// (25 octobre 2026) : 25 h. Minuit reste minuit, avant et après le changement d'heure.
+// (25 octobre 2026) : 25 h. Minuit reste minuit.
 func TestChangementsDHeure(t *testing.T) {
 	for _, c := range []struct {
 		nom, avant, minuit string
@@ -68,7 +65,7 @@ func TestChangementsDHeure(t *testing.T) {
 			t.Errorf("%s : le jour ne change pas exactement à minuit", c.nom)
 		}
 		if c.duree != 0 {
-			debut := Minuit(Etiquette(at))
+			debut := ProchainMinuit(m.Add(-26 * time.Hour))
 			if d := m.Sub(debut); d != c.duree {
 				t.Errorf("%s : jour de %v, attendu %v", c.nom, d, c.duree)
 			}

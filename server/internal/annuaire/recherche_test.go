@@ -83,7 +83,7 @@ func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 // dernier de dernier recours).
 func (b *banc) inscrit(t testing.TB, p string, n Niveau, nk int) ([16]byte, Ecriture, [][]byte) {
 	t.Helper()
-	h := b.compte(t, p, false)
+	h := b.compte(t, p)
 	e := nouvelleIdentite().ecriture(p, n)
 	if _, err := b.a.EcrireEntree(h, e); err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	}
 	var boite [16]byte
 	rand.Read(boite[:])
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	if r, err := b.parQR(boite, j); r != nil || err != nil {
 		t.Fatal(r, err)
 	}
@@ -181,7 +181,7 @@ func TestRechercheTrouvable(t *testing.T) {
 // Un jeton ne sert qu'une fois, et seulement pour sa sorte ; le lendemain encore, pas après.
 func TestJetonUneFois(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "moi", false)
+	h := b.compte(t, "moi")
 	jr := b.jetonsDe(t, h, Recherche, 2)
 	jd := b.jetonsDe(t, h, Demande, 1)
 	if _, err := b.a.OuvrirFenetre(jr[0]); err != nil {
@@ -225,7 +225,7 @@ func TestJetonUneFois(t *testing.T) {
 // n'est compté.
 func TestJetonsPlaces(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "moi", false)
+	h := b.compte(t, "moi")
 	cl, _ := b.a.Cles()
 	req := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
 	for range cap(b.a.jetons.places) {
@@ -252,7 +252,7 @@ func TestSorteString(t *testing.T) {
 func TestKeyPackageConsomme(t *testing.T) {
 	b := nouveauBanc(t)
 	hb, e, k := b.inscrit(t, "lea", Trouvable, 3)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 4)
 	for i, attendu := range [][]byte{k[0], k[1], k[2], k[2]} {
 		f, err := b.parQR(Boite(e.SBoite), j[i])
 		if err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
@@ -277,7 +277,7 @@ func TestKeyPackageConsomme(t *testing.T) {
 func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
 	b := nouveauBanc(t)
 	hb, e, k := b.inscrit(t, "lea", Trouvable, 3)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 3)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 3)
 	donne := func(i int, attendu []byte) {
 		t.Helper()
 		if f, err := b.parQR(Boite(e.SBoite), j[i]); err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
@@ -317,7 +317,7 @@ func TestCleParBoiteInvitation(t *testing.T) {
 	b := nouveauBanc(t)
 	_, cache, _ := b.inscrit(t, "bob", Introuvable, 9)
 	_, visible, _ := b.inscrit(t, "lea", Trouvable, 9)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 20)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 20)
 	donne := func(quoi string, e Ecriture, i Invitation, attendu bool) {
 		t.Helper()
 		f, err := b.a.CleParBoite(Boite(e.SBoite), i, j[0])
@@ -364,7 +364,7 @@ func TestCleParBoiteInvitation(t *testing.T) {
 func TestCleParBoite(t *testing.T) {
 	b := nouveauBanc(t)
 	_, e, k := b.inscrit(t, "bob", Introuvable, 2)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 2)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 2)
 	f, err := b.parQR(Boite(e.SBoite), j[0])
 	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || !bytes.Equal(f.KP, k[0]) {
 		t.Fatal(f, err)
@@ -409,7 +409,7 @@ func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Devenu introuvable : retiré des suggestions.
-	h := b.compte(t, "Leane", false)
+	h := b.compte(t, "Leane")
 	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Trouvable)); err != nil {
 		t.Fatal(err)
 	}
@@ -550,7 +550,7 @@ func (b *banc) fenetres(t testing.TB, n int) [][16]byte {
 	t.Helper()
 	var out [][16]byte
 	for len(out) < n {
-		for _, j := range b.jetonsDe(t, b.compte(t, nom("w", int(numero.Add(1))), false), Recherche, min(100, n-len(out))) {
+		for _, j := range b.jetonsDe(t, b.compte(t, nom("w", int(numero.Add(1)))), Recherche, min(100, n-len(out))) {
 			f, err := b.a.OuvrirFenetre(j)
 			if err != nil {
 				t.Fatal(err)
@@ -586,7 +586,7 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 	// 4 lots par compte : 20 jetons de recherche sur 100, 8 de demande sur 150 par jour.
 	hs := make([][16]byte, (bm.N+3)/4)
 	for i := range hs {
-		hs[i] = b.compte(bm, nom("j", i), false)
+		hs[i] = b.compte(bm, nom("j", i))
 	}
 	rr, _ := b.requetesJetons(bm, Recherche, 5)
 	rd, _ := b.requetesJetons(bm, Demande, 2)
@@ -661,7 +661,7 @@ func BenchmarkCleParBoite(bm *testing.B) {
 	bx := Boite(e.SBoite)
 	var j [][]byte
 	for k := 0; k < bm.N; k += 20 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Demande, 20)...)
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k)), Demande, 20)...)
 	}
 	bm.ResetTimer()
 	for i := range bm.N {
@@ -706,7 +706,7 @@ func TestIdentiteEchueAbsente(t *testing.T) {
 	b := nouveauBanc(t)
 	h, e, k := b.inscrit(t, "velo", Trouvable, 2)
 	jour := b.clk.Now().Unix() / jourS * jourS
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 4)
 	boite := Boite(e.SBoite)
 	for i, c := range []struct {
 		fin  int64

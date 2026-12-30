@@ -14,7 +14,7 @@ import (
 // fenetre : une fenêtre de recherche ouverte avec un jeton d'un compte neuf.
 func (b *banc) fenetre(t testing.TB) [16]byte {
 	t.Helper()
-	f, err := b.a.OuvrirFenetre(b.jetonsDe(t, b.compte(t, nom("f", int(numero.Add(1))), false), Recherche, 1)[0])
+	f, err := b.a.OuvrirFenetre(b.jetonsDe(t, b.compte(t, nom("f", int(numero.Add(1)))), Recherche, 1)[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func (b *banc) fenetre(t testing.TB) [16]byte {
 func TestFenetreUnJetonPourTouteLaFrappe(t *testing.T) {
 	b := nouveauBanc(t)
 	b.inscrit(t, "lea", Trouvable, 2)
-	h := b.compte(t, "moi", false)
+	h := b.compte(t, "moi")
 	f, err := b.a.OuvrirFenetre(b.jetonsDe(t, h, Recherche, 1)[0])
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestFenetreUnJetonPourTouteLaFrappe(t *testing.T) {
 // Fenêtre échue (2 min), inconnue, ou jeton refusé : ErrFenetre ou ErrJeton ; une autre s'ouvre.
 func TestFenetreExpiree(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "moi", false)
+	h := b.compte(t, "moi")
 	j := b.jetonsDe(t, h, Recherche, 2)
 	f, err := b.a.OuvrirFenetre(j[0])
 	if err != nil {
@@ -144,7 +144,7 @@ func TestFicheKpDepenseUnJetonDemande(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	avant := b.compter(t, `SELECT count(*) FROM annuaire_depenses`)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	f, err := b.parQR(r.Boite, j)
 	if err != nil || f == nil || f.IK != e.IK || !bytes.Equal(f.KP, k[0]) {
 		t.Fatal(f, err)
@@ -161,7 +161,7 @@ func TestFicheKpDepenseUnJetonDemande(t *testing.T) {
 // compte.ErrLimit jusqu'à minuit ; une demande mal formée ne compte rien.
 func TestJetonsParJour100Et150(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "moi", false)
+	h := b.compte(t, "moi")
 	if limits.JetonsRechercheParJour != 100 || limits.JetonsDemandeParJour != 150 {
 		t.Fatal("bornes")
 	}
@@ -191,7 +191,7 @@ func BenchmarkOuvrirFenetre(bm *testing.B) {
 	b := nouveauBanc(bm)
 	var j [][]byte
 	for k := 0; k < bm.N; k += 100 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("o", k), false), Recherche, 100)...)
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("o", k)), Recherche, 100)...)
 	}
 	bm.ResetTimer()
 	for i := range bm.N {

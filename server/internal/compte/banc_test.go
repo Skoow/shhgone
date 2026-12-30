@@ -20,6 +20,9 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
+// optionsTest : session ouverte par un appareil sans clé connue des tests.
+var optionsTest = OptionsSession{appareil: make([]byte, 32)}
+
 // Banc d'essai du compte : horloge figée, base dans un dossier temporaire (TMPDIR), limiteur
 // partagé. Un compte de test se crée directement (creerCompteTx) ou par
 // une vraie cérémonie WebAuthn (authentificateur logiciel, webauthn_test.go).
@@ -126,7 +129,7 @@ func (b *banc) inscrire(t testing.TB, pseudo string) ([16]byte, [32]byte, Nouvea
 	nc := nouveauCompteTest(pseudo)
 	err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		tok, err = b.s.creerCompteTx(tx, h, nc, passkeyTest(), OptionsSession{}, b.clk.Now())
+		tok, err = b.s.creerCompteTx(tx, h, nc, passkeyTest(), optionsTest, b.clk.Now())
 		return err
 	})
 	if err != nil {
@@ -143,7 +146,7 @@ func (b *banc) connecter(h [16]byte) (ouvertureTest, error) {
 	var o ouvertureTest
 	err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		o.Jeton, err = b.s.creerSessionTx(tx, h, OptionsSession{}, false, b.clk.Now())
+		o.Jeton, err = b.s.creerSessionTx(tx, h, optionsTest, false, b.clk.Now())
 		return err
 	})
 	return o, err
@@ -155,7 +158,7 @@ func (b *banc) connecterAncienne(h [16]byte) (ouvertureTest, error) {
 	var o ouvertureTest
 	err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		o.Jeton, err = b.s.insererSessionTx(tx, h, OptionsSession{}, false, b.clk.Now())
+		o.Jeton, err = b.s.insererSessionTx(tx, h, optionsTest, false, b.clk.Now())
 		return err
 	})
 	return o, err
@@ -262,7 +265,7 @@ func TestSessionsAuditDu29(t *testing.T) {
 	var recup [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		recup, err = b.s.insererSessionTx(tx, h, OptionsSession{}, true, b.clk.Now())
+		recup, err = b.s.insererSessionTx(tx, h, optionsTest, true, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -351,7 +354,7 @@ func TestUnSeulAppareilParCompte(t *testing.T) {
 	var recup [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		recup, err = b.s.creerSessionTx(tx, h, OptionsSession{}, true, b.clk.Now())
+		recup, err = b.s.creerSessionTx(tx, h, optionsTest, true, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)

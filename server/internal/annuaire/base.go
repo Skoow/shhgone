@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Accès aux tables annuaire et kp de comptes.db (schéma 19 : DDL et contraintes dans
+// Accès aux tables annuaire et kp de comptes.db (DDL et contraintes dans
 // internal/compte/base.go, ddlAnnuaire, pour que la cascade depuis comptes et la remise à NULL au
 // changement de pseudo restent dans le même fichier et la même transaction).
 

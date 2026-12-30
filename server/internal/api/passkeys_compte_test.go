@@ -64,8 +64,8 @@ func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificate
 	return w.Code, w.Body.String()
 }
 
-// But de la réauthentification : « compte », le seul, rend la session récente ; absent, inconnu ou
-// « salons » (ancien service) : 400, rien n'est ouvert. La passkey d'un autre compte est refusée.
+// But de la réauthentification : « compte », le seul, rend la session récente ; absent ou
+// inconnu : 400, rien n'est ouvert. La passkey d'un autre compte est refusée.
 func TestReauthBut(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.122:1", "lou")
@@ -76,7 +76,7 @@ func TestReauthBut(t *testing.T) {
 			"v_r": enc.EncodeToString(rnd(32)), "env_r": enc.EncodeToString(rnd(60))})})
 	}
 	expect(t, renouveler(), 403, `{"error":"recent"}`)
-	for _, b := range []string{`{}`, `{"but":""}`, `{"but":"tout"}`, `{"but":"Compte"}`, `{"but":"salons"}`} {
+	for _, b := range []string{`{}`, `{"but":""}`, `{"but":"tout"}`, `{"but":"Compte"}`} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: []byte(b)}), 400, "")
 	}
 	autre := e.inscrire(t, "203.0.113.123:1", "luc")

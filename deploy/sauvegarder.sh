@@ -148,7 +148,7 @@ sup=$root/comptes-supprimes
 [ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
 [ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
 rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi" "$sup/envoi.age"
-find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' \) -exec rm -f -- {} + 2>/dev/null || true
+find "$tmp" -mindepth 1 -maxdepth 1 -name 'comptes-*' -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }

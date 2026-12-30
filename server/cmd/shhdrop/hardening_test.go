@@ -63,7 +63,7 @@ func baseCfg(dir string) config.Config {
 // Un dossier existant qui n'est pas celui de Shhdrop (/var, $HOME…) verrait ses droits forcés à
 // 0700 ; celui d'un Shhdrop dont comptes.db a disparu redémarrerait avec une base vide, en silence.
 func TestServeRefusesForeignDataDir(t *testing.T) {
-	for _, nom := range []string{"notes.txt", "messagerie.db", "shares.db"} {
+	for _, nom := range []string{"notes.txt", "messagerie.db"} {
 		dir := t.TempDir()
 		os.Chmod(dir, 0o755)
 		os.WriteFile(filepath.Join(dir, nom), []byte("à moi"), 0o644)
@@ -87,11 +87,6 @@ func TestServeRefusesForeignDataDir(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, nom), nil, 0o600)
 	}
 	startServe(t, baseCfg(dir))
-	// Restes de l'ancien service à côté de comptes.db (l'installation les efface) : pas un obstacle.
-	cfg := adminSetup(t)
-	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
-	os.WriteFile(filepath.Join(cfg.DataDir, "shares.db"), []byte("reste"), 0o600)
-	startServe(t, cfg)
 }
 
 // SHH_STORAGE_MAX sans plafond réel.

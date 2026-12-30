@@ -1286,5 +1286,3 @@ addEventListener('hashchange', () => {
 });
 
 boutonsPeriode();
-// Noms des accès offerts qu'une ancienne version gardait dans ce navigateur : effacés.
-try { localStorage.removeItem('shh-admin-noms-offerts'); } catch { /* stockage refusé : rien n'y est */ }

@@ -19,15 +19,8 @@ detect-non-literal-regexp	web/src/ui/tokens.test.ts	expect([...T.keys()].filter(
 # caractère qui la sépare de la précédente), sur des entrées bornées ; aucune explosion possible.
 detect-redos	web/scripts/check-dist.mjs	if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push(`${page} : squelette avec du contenu (titre ou contenu principal)`);
 
-# gosql-sqli (7) : Faux positif : PRAGMA user_version / application_id avec des constantes entières du code, ou ALTER TABLE
-# ADD COLUMN avec une définition de colonne constante du code, à la migration.
+# gosql-sqli (1) : Faux positif : schéma constant du code.
 gosql-sqli	server/internal/boites/base.go	if _, err := db.Exec(schema); err != nil {
-gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[2]); err != nil {
-gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
-gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
-gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
-gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
-gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(schemaComptes); err != nil {
 
 # html-in-template-string (45) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par
 # esc() (seo-head.mjs, en-têtes écrits au build depuis nos constantes) ; aucun HTML n'est injecté dans la page.
@@ -179,13 +172,7 @@ no-stringify-keys	web/src/account/api.test.ts	const t = JSON.stringify(seen[0]!.
 open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusMovedPermanently)
 open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusPermanentRedirect)
 
-# string-formatted-query (8) : Faux positif : mêmes PRAGMA et ALTER TABLE ; noms de colonnes de la liste fixe champs, « ?,?,… ».
-string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[2]); err != nil {
-string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE bannis ADD COLUMN ` + colonneBannisH); err != nil {
-string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
-string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
-string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
-string-formatted-query	server/internal/historique/historique.go	_, err = h.db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, Version))
+# string-formatted-query (2) : Faux positif : noms de colonnes de la liste fixe champs, « ?,?,… ».
 string-formatted-query	server/internal/historique/historique.go	if _, err := h.db.Exec(`ALTER TABLE jours ADD COLUMN ` + colonne(f.col)); err != nil {
 string-formatted-query	server/internal/historique/historique.go	q := `INSERT INTO jours(jour, ` + colonnes() + `) VALUES(?` + strings.Repeat(",?", len(champs)) +
 

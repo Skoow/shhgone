@@ -15,9 +15,6 @@ import (
 // §17). Une valeur posée est vérifiée même compte désactivé (erreur visible au démarrage) ; les variables obligatoires ne le sont qu'avec SHH_COMPTES=1. Aucun fichier
 // n'est lu ici : la clé est lue par compte.LireCles.
 func comptesFromEnv(c *Config) error {
-	if err := sansEmail(); err != nil {
-		return err
-	}
 	switch v := os.Getenv("SHH_COMPTES"); v {
 	case "", "0":
 	case "1":
@@ -106,20 +103,6 @@ func origineAndroidOK(o string) bool {
 	}
 	b, err := base64.RawURLEncoding.DecodeString(h)
 	return err == nil && len(b) == 32 && base64.RawURLEncoding.EncodeToString(b) == h
-}
-
-// sansEmail : le compte par e-mail a été retiré (conception du compte par passkey
-// §8, §17) ; une ancienne variable d'envoi d'e-mails encore posée fait refuser le démarrage
-// (jamais ignorée en silence : elle désigne un secret qui traîne ou un déploiement ancien).
-func sansEmail() error {
-	for _, kv := range os.Environ() {
-		k, v, _ := strings.Cut(kv, "=")
-		if v != "" && (strings.HasPrefix(k, "SHH_SMTP_") || k == "SHH_MAIL_FROM") {
-			return fmt.Errorf("%s : le compte par e-mail a été retiré le 22 novembre (compte par passkey) ; "+
-				"ôter cette variable (et le secret qu'elle désigne)", k)
-		}
-	}
-	return nil
 }
 
 // secretFile : chemin absolu d'un fichier secret, hors de SHH_DATA_DIR (comparaison sur les

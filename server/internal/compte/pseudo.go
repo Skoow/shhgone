@@ -171,24 +171,22 @@ func FormeCanonique(p []byte) bool {
 	return true
 }
 
-// EmpreintePseudo : p_empreinte = HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0x00 ‖ p_canon)
-// (conception §21.2.2) : depuis le schéma 22, elle ne sert plus qu'aux noms gardés avant lui
-// (pseudoPrisTx) et au refus des noms réservés. Refus : p_canon vide, de plus de PseudoCanonMax octets ou en UTF-8
-// invalide, ou hors de la forme canonique (FormeCanonique) (ErrPseudoCanon) ; pseudo réservé ou
-// interdit (ErrPseudoReserve). Ne vérifie pas que p_canon est celui du pseudo affiché : le
-// service le fait avant (CanonCorrespond, audit R2).
-func (c Cles) EmpreintePseudo(pCanon []byte) ([32]byte, error) {
+// permis : p_canon peut nommer quelqu'un. Vide, de plus de PseudoCanonMax octets, en UTF-8 invalide ou
+// hors de la forme canonique (FormeCanonique) : ErrPseudoCanon ; réservé ou interdit :
+// ErrPseudoReserve. Ne vérifie pas que p_canon est celui du pseudo affiché : le service le fait avant
+// (CanonCorrespond, audit R2).
+func permis(pCanon []byte) error {
 	if len(pCanon) == 0 || len(pCanon) > PseudoCanonMax || !utf8.Valid(pCanon) {
-		return [32]byte{}, ErrPseudoCanon
+		return ErrPseudoCanon
 	}
 	// Réservé ou interdit d'abord (même réponse qu'un pseudo pris), puis la forme.
 	if interdit(string(pCanon)) {
-		return [32]byte{}, ErrPseudoReserve
+		return ErrPseudoReserve
 	}
 	if !FormeCanonique(pCanon) {
-		return [32]byte{}, ErrPseudoCanon
+		return ErrPseudoCanon
 	}
-	return empreinte(c.Pseudo[:], "pseudo", pCanon), nil
+	return nil
 }
 
 // PseudoExactForme : p a la forme d'un pseudo affiché valable (pseudo_valide du moteur) : 2 à 24
@@ -262,7 +260,7 @@ func CanonCorrespond(pCanon, exact []byte) bool {
 }
 
 // EmpreinteExacte : p_exact = HMAC-SHA-256(K_pseudo, « pseudo-exact » ‖ 0x00 ‖ pseudo affiché
-// en minuscules), clé d'unicité depuis le schéma 22 (D42-183) : « Lea » pris ou banni, « lea » et
+// en minuscules), clé d'unicité (D42-183) : « Lea » pris ou banni, « lea » et
 // « LEA » le sont aussi, jamais ses sosies (« le_a », « 1ea »). Forme fausse : ErrPseudoCanon.
 // Jamais le pseudo en clair sur le disque.
 func (c Cles) EmpreinteExacte(p []byte) ([32]byte, error) {
@@ -299,11 +297,10 @@ func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (px [32]b
 	if px, err = c.EmpreinteExacte(pseudo); err != nil {
 		return px, ErrRequete
 	}
-	pe, err := c.EmpreintePseudo(canon)
-	if err != nil {
+	if permis(canon) != nil {
 		return px, ErrPseudoPris
 	}
-	pris, err := pseudoPrisTx(tx, pe, px, now)
+	pris, err := pseudoPrisTx(tx, px, now)
 	if err == nil && pris {
 		err = ErrPseudoPris
 	}
@@ -313,31 +310,21 @@ func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (px [32]b
 // PseudoDuCompteTx : nil si pseudo est celui du compte h, dans la
 // transaction de l'appelant (l'annuaire écrit la clé de recherche dans la même transaction : un
 // changement de pseudo ne peut pas s'intercaler). Le pseudo n'est gardé nulle part : seulement
-// comparé aux empreintes du compte, EmpreinteExacte(pseudo) = p_exact (casse ignorée, comme
-// p_exact), ou, pour un compte d'avant le schéma 9 (p_exact NULL),
-// EmpreintePseudo(canon) = p_empreinte (sosies compris). Pseudo de mauvaise forme : ErrRequete ;
+// comparé à l'empreinte du compte (casse ignorée). Pseudo de mauvaise forme : ErrRequete ;
 // compte inconnu : ErrSession ; autre pseudo : ErrPseudoAutre.
 func PseudoDuCompteTx(tx *sql.Tx, c Cles, h [16]byte, pseudo []byte) error {
-	canon, ok := CanonPseudo(pseudo)
-	if !ok {
+	e, err := c.EmpreinteExacte(pseudo)
+	if err != nil {
 		return ErrRequete
 	}
-	var pe, px []byte
-	if err := tx.QueryRow(`SELECT p_empreinte, p_exact FROM comptes WHERE h=?`, h[:]).Scan(&pe, &px); err != nil {
+	var px []byte
+	if err := tx.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h[:]).Scan(&px); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrSession
 		}
 		return err
 	}
-	var e [32]byte
-	var err error
-	if px != nil {
-		e, err = c.EmpreinteExacte(pseudo)
-		pe = px
-	} else {
-		e, err = c.EmpreintePseudo(canon)
-	}
-	if err != nil || subtle.ConstantTimeCompare(e[:], pe) != 1 {
+	if subtle.ConstantTimeCompare(e[:], px) != 1 {
 		return ErrPseudoAutre
 	}
 	return nil

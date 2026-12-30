@@ -23,9 +23,9 @@
 #   8. site coupé exprès (couper-volontaire) : drapeau levé par une installation publique réussie
 #      seulement, ce qui reste arrêté est dit ;
 #   9. ports du relais (ports_turn) : une règle ufw refusée est dite et n'arrête rien ;
-#  10. ancien service : effacé après un contrôle réussi seulement, fichiers nommés seulement ; coupé à
-#      chaque étape, il se finit à la relance ; refus : commande payée, paiements.db illisible,
-#      comptes.db absente, illisible ou encore ouvrable par la version d'avant.
+#  10. départ de la 1.0.7 : bases neuves, anciennes effacées après un contrôle réussi seulement, remises
+#      telles quelles sinon ; coupé à chaque étape, il se finit ou se défait à la relance ; jamais une
+#      seconde fois, ni devant une autre base.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,6 +35,8 @@ command -v sqlite3 >/dev/null || {
 }
 # shellcheck source=deploy/bases.sh
 . "$here/bases.sh"
+# Une seconde base, dont le schéma monte pendant que celui de comptes.db reste.
+BASES_NOMS=(temoin comptes)
 
 work=$(mktemp -d)
 [ -n "$work" ] && [ -d "$work" ] || exit 1
@@ -56,12 +58,11 @@ ok() { printf 'ok    %s\n' "$*"; }
 proprio=$(id -u):$(id -g)
 [ "$(id -u)" != 0 ] || proprio=65532:65532
 
-# donnees <dossier> : shares.db (schéma 6, un partage) et comptes.db (schéma 6, un compte) ;
-# pas de paiements.db (paiement désactivé).
+# donnees <dossier> : temoin.db (schéma 6, une ligne) et comptes.db (schéma 6, un compte).
 donnees() {
 	local d=$1
 	mkdir -p "$d"
-	sqlite3 "$d/shares.db" "PRAGMA journal_mode=WAL; CREATE TABLE shares(id TEXT PRIMARY KEY); INSERT INTO shares VALUES('avant'); PRAGMA user_version=6;" >/dev/null
+	sqlite3 "$d/temoin.db" "PRAGMA journal_mode=WAL; CREATE TABLE temoin(id TEXT PRIMARY KEY); INSERT INTO temoin VALUES('avant'); PRAGMA user_version=6;" >/dev/null
 	sqlite3 "$d/comptes.db" "PRAGMA journal_mode=WAL; CREATE TABLE comptes(h BLOB PRIMARY KEY); INSERT INTO comptes VALUES(x'01'); PRAGMA user_version=6;" >/dev/null
 	chmod 0700 "$d"
 	chmod 0600 "$d"/*.db
@@ -69,13 +70,13 @@ donnees() {
 }
 compte() { sqlite3 -bail "$1" "SELECT count(*) FROM $2;"; }
 version() { sqlite3 -bail "$1" "PRAGMA user_version;"; }
-# migrer <dossier> : ce que ferait une image plus récente : schéma de shares.db monté, lignes
+# migrer <dossier> : ce que ferait une image plus récente : schéma de temoin.db monté, lignes
 # écrites dans les deux bases ; un -wal et un -shm restent (serveur arrêté brutalement).
 migrer() {
-	sqlite3 "$1/shares.db" "INSERT INTO shares VALUES('pendant'); PRAGMA user_version=7;"
+	sqlite3 "$1/temoin.db" "INSERT INTO temoin VALUES('pendant'); PRAGMA user_version=7;"
 	sqlite3 "$1/comptes.db" "INSERT INTO comptes VALUES(x'02');"
-	: >"$1/shares.db-shm"
-	chown "$proprio" "$1"/shares.db*
+	: >"$1/temoin.db-shm"
+	chown "$proprio" "$1"/temoin.db*
 }
 
 # --- 1. Copie ---------------------------------------------------------------------------------
@@ -83,19 +84,18 @@ d=$work/v1/data r=$work/v1/retour
 donnees "$d"
 sortie=$(copie_bases "$d" "$r") || ko "copie refusée"
 [ "$(stat -c '%u:%g %a' "$r")" = "$proprio 700" ] || ko "dossier de copie : $(stat -c '%u:%g %a' "$r")"
-for b in shares comptes; do
+for b in temoin comptes; do
 	[ "$(stat -c %a "$r/$b.db")" = 600 ] || ko "$b.db : droits $(stat -c %a "$r/$b.db")"
 	[ "$(sqlite3 -bail "$r/$b.db" 'PRAGMA integrity_check;')" = ok ] || ko "$b.db : copie abîmée"
 done
-[ ! -e "$r/paiements.db" ] || ko "base absente copiée"
-[ "$(cat "$r/versions")" = "shares 6
+[ "$(cat "$r/versions")" = "temoin 6
 comptes 6" ] || ko "versions notées : $(cat "$r/versions")"
-grep -q 'shares.db (schéma 6)' <<<"$sortie" || ko "sortie de la copie : $sortie"
+grep -q 'temoin.db (schéma 6)' <<<"$sortie" || ko "sortie de la copie : $sortie"
 ok "copie cohérente, 0600, versions notées"
 # Copie suivante : l'ancienne est effacée d'abord (une base disparue n'y reste pas).
 mv "$d/comptes.db" "$work/comptes.db.de-cote"
 copie_bases "$d" "$r" >/dev/null || ko "seconde copie refusée"
-[ ! -e "$r/comptes.db" ] && [ "$(cat "$r/versions")" = "shares 6" ] || ko "ancienne copie restée"
+[ ! -e "$r/comptes.db" ] && [ "$(cat "$r/versions")" = "temoin 6" ] || ko "ancienne copie restée"
 mv "$work/comptes.db.de-cote" "$d/comptes.db"
 copie_bases "$d" "$r" >/dev/null
 ok "ancienne copie effacée avant la nouvelle"
@@ -128,28 +128,28 @@ copie_bases "$d3" "$r3" sha256:ancienne >/dev/null || ko "copie au même schéma
 [ "$(compte "$r3/comptes.db" comptes)" = 2 ] || ko "copie au même schéma pas refaite"
 migrer "$d3"
 copie_bases "$d3" "$r3" sha256:ancienne >/dev/null || ko "copie gardée : refus"
-[ "$(version "$r3/shares.db")" = 6 ] || ko "installation interrompue : bonne copie écrasée par la base déjà montée"
+[ "$(version "$r3/temoin.db")" = 6 ] || ko "installation interrompue : bonne copie écrasée par la base déjà montée"
 copie_bases "$d3" "$r3" sha256:autre >/dev/null || ko "copie d'une autre image refusée"
-[ "$(version "$r3/shares.db")" = 7 ] || ko "copie d'une autre image gardée"
+[ "$(version "$r3/temoin.db")" = 7 ] || ko "copie d'une autre image gardée"
 ok "installation interrompue : la copie d'avant la montée de schéma est gardée"
 
 # --- 2. Remise --------------------------------------------------------------------------------
 migrer "$d"
 sortie=$(restaurer_bases "$d" "$r") || ko "remise refusée"
-[ "$(version "$d/shares.db")" = 6 ] && [ "$(compte "$d/shares.db" shares)" = 1 ] || ko "shares.db non remise"
-[ ! -e "$d/shares.db-shm" ] && [ ! -e "$d/shares.db-wal" ] || ko "fichiers du WAL restés"
+[ "$(version "$d/temoin.db")" = 6 ] && [ "$(compte "$d/temoin.db" temoin)" = 1 ] || ko "temoin.db non remise"
+[ ! -e "$d/temoin.db-shm" ] && [ ! -e "$d/temoin.db-wal" ] || ko "fichiers du WAL restés"
 [ "$(compte "$d/comptes.db" comptes)" = 2 ] || ko "comptes.db (schéma inchangé) remise : $(compte "$d/comptes.db" comptes) comptes"
-[ "$(stat -c '%u:%g %a' "$d/shares.db")" = "$proprio 600" ] || ko "shares.db remise : $(stat -c '%u:%g %a' "$d/shares.db")"
-if ! grep -q 'shares.db : remise à la copie' <<<"$sortie" || ! grep -q 'comptes.db : schéma inchangé' <<<"$sortie"; then ko "sortie de la remise : $sortie"; fi
+[ "$(stat -c '%u:%g %a' "$d/temoin.db")" = "$proprio 600" ] || ko "temoin.db remise : $(stat -c '%u:%g %a' "$d/temoin.db")"
+if ! grep -q 'temoin.db : remise à la copie' <<<"$sortie" || ! grep -q 'comptes.db : schéma inchangé' <<<"$sortie"; then ko "sortie de la remise : $sortie"; fi
 ok "remise : base migrée revenue à la copie, base au même schéma gardée"
 effacer_copie "$r"
 # Lien posé d'avance par un serveur compromis : remplacé, jamais suivi hors du volume.
 copie_bases "$d" "$r" >/dev/null
-_base_sql "$d/shares.db" "PRAGMA user_version=7;"
+_base_sql "$d/temoin.db" "PRAGMA user_version=7;"
 mkdir "$work/hote"
-ln -s "$work/hote" "$d/shares.db.ancienne"
+ln -s "$work/hote" "$d/temoin.db.ancienne"
 restaurer_bases "$d" "$r" >/dev/null || ko "remise refusée (lien posé)"
-[ -z "$(ls -A "$work/hote")" ] && [ -f "$d/shares.db" ] && [ ! -L "$d/shares.db" ] && [ "$(version "$d/shares.db")" = 6 ] ||
+[ -z "$(ls -A "$work/hote")" ] && [ -f "$d/temoin.db" ] && [ ! -L "$d/temoin.db" ] && [ "$(version "$d/temoin.db")" = 6 ] ||
 	ko "remise : lien du serveur suivi"
 ok "remise : un lien posé par le serveur n'est pas suivi"
 effacer_copie "$r"
@@ -195,7 +195,7 @@ lancer() {
 			if [ "$1 $2 $3" = "sha256:ancienne stop shhdrop" ]; then
 				[ -z "$(ls -A "$racine/retour" 2>/dev/null)" ] || echo "COPIE DÉJÀ LÀ AVANT L'ARRÊT" >>"$racine/dc.log"
 			fi
-			if [ "$1 $2" = "sha256:ancienne up" ] && [ "$(version "$racine/data/shares.db")" != 6 ]; then
+			if [ "$1 $2" = "sha256:ancienne up" ] && [ "$(version "$racine/data/temoin.db")" != 6 ]; then
 				echo "ANCIENNE IMAGE SUR UNE BASE PLUS RÉCENTE" >>"$racine/dc.log"
 			fi
 		}
@@ -231,7 +231,7 @@ lancer "$racine" ok 1 >/dev/null 2>&1 || ko "mise en service réussie : échec"
 	ko "mise en service réussie, appels : $(appels "$racine")"
 [ "$(cat "$racine/.release")" = sha256:nouvelle ] && [ "$(cat "$racine/.release.prev")" = sha256:ancienne ] || ko "état non noté"
 [ -z "$(ls -A "$racine/retour")" ] || ko "copie gardée après une mise à jour réussie"
-[ "$(version "$racine/data/shares.db")" = 7 ] || ko "base migrée remise après une mise à jour réussie"
+[ "$(version "$racine/data/temoin.db")" = 7 ] || ko "base migrée remise après une mise à jour réussie"
 deploiement "$racine" true false false || ko "mise en service réussie non notée : $(cat "$racine/entretien/entretien.json" 2>&1)"
 ok "contrôle réussi : arrêt, copie, nouvelle image ; copie effacée ; réussite notée"
 # 3 bis. Retour arrière voulu (deploy.sh --rollback : mode retour, autre version) : noté comme tel.
@@ -248,11 +248,11 @@ donnees "$racine/data"
 if lancer "$racine" ko 1 >"$racine/sortie" 2>&1; then ko "contrôle raté : succès rendu"; fi
 [ "$(appels "$racine")" = "sha256:ancienne stop shhdrop|sha256:nouvelle up -d --remove-orphans|check sha256:nouvelle|sha256:nouvelle stop shhdrop|sha256:ancienne up -d --remove-orphans|check sha256:ancienne|" ] ||
 	ko "retour arrière, appels : $(appels "$racine")"
-[ "$(version "$racine/data/shares.db")" = 6 ] && [ "$(compte "$racine/data/shares.db" shares)" = 1 ] || ko "shares.db non remise avant l'ancienne image"
+[ "$(version "$racine/data/temoin.db")" = 6 ] && [ "$(compte "$racine/data/temoin.db" temoin)" = 1 ] || ko "temoin.db non remise avant l'ancienne image"
 [ "$(compte "$racine/data/comptes.db" comptes)" = 2 ] || ko "comptes.db (même schéma) remise"
 [ "$(cat "$racine/.release")" = sha256:ancienne ] || ko "état changé par un retour arrière"
 [ -z "$(ls -A "$racine/retour")" ] || ko "copie gardée après le retour arrière"
-grep -q 'shares.db : remise à la copie' "$racine/sortie" || ko "perte non dite : $(cat "$racine/sortie")"
+grep -q 'temoin.db : remise à la copie' "$racine/sortie" || ko "perte non dite : $(cat "$racine/sortie")"
 grep -q '^  Cause             : verify-site : /v/release.json illisible (EACCES)$' "$racine/sortie" || ko "bilan sans la cause réelle : $(cat "$racine/sortie")"
 grep -q 'ÉCHEC du contrôle (verify-site : /v/release.json illisible (EACCES)) : retour à sha256:ancienne' "$racine/sortie" || ko "message d'échec sans la cause"
 deploiement "$racine" false false true || ko "échec avec retour fait non noté : $(cat "$racine/entretien/entretien.json" 2>&1)"
@@ -262,13 +262,13 @@ racine=$work/ms-coupe
 donnees "$racine/data"
 export proprio racine here COUPER="$racine/coupe"
 export -f lancer migrer version mettre_en_service refus_controle afficher_bilan sortie_sure sortie_finir \
-	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _sous _base_sql _effacer paiements_libres ancien_service effacer_ancien_service noter_deploiement entretien_ecrire
+	noter_release lever_coupure copie_bases copie_a_garder restaurer_bases reprendre_bases effacer_copie _sous _base_sql _effacer base_107 ecarter_107 remettre_107 reprendre_107 effacer_107 noter_deploiement entretien_ecrire
 python3 -I - "$racine" <<'EOF'
 import os, pty, sys, time
 r = sys.argv[1]
 pid, fd = pty.fork()
 if pid == 0:
-    os.execvp("bash", ["bash", "-c", 'set -euo pipefail; source "$here/bases.sh"; bilan_titre="" bilan_lignes=() cause_controle="" sortie_pid=""; trap : HUP; lancer "$racine" ko 1'])
+    os.execvp("bash", ["bash", "-c", 'set -euo pipefail; source "$here/bases.sh"; BASES_NOMS=(temoin comptes); bilan_titre="" bilan_lignes=() cause_controle="" sortie_pid=""; trap : HUP; lancer "$racine" ko 1'])
 vu = b""
 while "contrôle\r\n".encode() not in vu:
     try:
@@ -283,14 +283,14 @@ EOF
 unset COUPER; export -n proprio
 [ "$(appels "$racine")" = "sha256:ancienne stop shhdrop|sha256:nouvelle up -d --remove-orphans|check sha256:nouvelle|sha256:nouvelle stop shhdrop|sha256:ancienne up -d --remove-orphans|check sha256:ancienne|" ] ||
 	ko "fenêtre coupée : retour arrière incomplet : $(appels "$racine")"
-[ "$(version "$racine/data/shares.db")" = 6 ] || ko "fenêtre coupée : base non remise"
+[ "$(version "$racine/data/temoin.db")" = 6 ] || ko "fenêtre coupée : base non remise"
 ok "fenêtre SSH coupée pendant le contrôle : retour arrière fait quand même"
 # Sans migration : rien n'est remis (rien de perdu).
 racine=$work/ms-ko-sans
 donnees "$racine/data"
-sqlite3 "$racine/data/shares.db" "INSERT INTO shares VALUES('apres-copie');" # écrit par la nouvelle image
+sqlite3 "$racine/data/temoin.db" "INSERT INTO temoin VALUES('apres-copie');" # écrit par la nouvelle image
 if lancer "$racine" ko 0 >"$racine/sortie" 2>&1; then ko "contrôle raté (sans migration) : succès rendu"; fi
-[ "$(compte "$racine/data/shares.db" shares)" = 2 ] || ko "base au même schéma remise (perte inutile)"
+[ "$(compte "$racine/data/temoin.db" temoin)" = 2 ] || ko "base au même schéma remise (perte inutile)"
 ok "contrôle raté sans migration : bases gardées telles quelles"
 # Réinstallation de la version en service (même image) ratée : rien n'est arrêté, échec dit.
 racine=$work/ms-meme
@@ -355,8 +355,8 @@ tuer_a() {
 		_sous_vrai "$@"
 	}
 }
-schema_neuf=7
-schema_image() { if [ "$1" = sha256:ancienne ]; then echo 6; else echo "$schema_neuf"; fi; }
+schema_ancien=6 schema_neuf=7
+schema_image() { if [ "$1" = sha256:ancienne ]; then echo "$schema_ancien"; else echo "$schema_neuf"; fi; }
 # installer <dossier> <image> <contrôle : ok|ko> <étape coupée> : un serveur imité ouvre la base comme
 # le vrai (créée vide si elle manque, montée si elle est plus vieille, le tout laissé dans le WAL,
 # refusée si elle est plus récente).
@@ -382,12 +382,13 @@ installer() (
 import os, sqlite3, sys
 c = sqlite3.connect(sys.argv[1], isolation_level=None)
 voulu = int(sys.argv[2])
-if c.execute("PRAGMA user_version").fetchone()[0] > voulu:
+v = c.execute("PRAGMA user_version").fetchone()[0]
+if v > voulu or voulu == 24 and v not in (0, 24): # la version neuve n'ouvre rien de la 1.0.7
     sys.exit(1)
 c.execute("PRAGMA journal_mode=WAL").fetchone()
 c.execute("PRAGMA wal_autocheckpoint=0").fetchone()
 c.execute("CREATE TABLE IF NOT EXISTS comptes(h BLOB PRIMARY KEY)")
-if c.execute("PRAGMA user_version").fetchone()[0] < voulu:
+if v < voulu:
     c.execute("CREATE TABLE IF NOT EXISTS neuve(x)")
     c.execute("PRAGMA user_version=%d" % voulu)
 os._exit(0)
@@ -531,102 +532,138 @@ sortie=$(
 grep -q "n'a pas ouvert 49160:49999/udp" <<<"$sortie" || ko "ports_turn : refus non dit : $sortie"
 ok "pare-feu : règle refusée dite, installation poursuivie"
 
-# --- 10. Ancien service -------------------------------------------------------------------------
-racine=$vite/ancien
-schema_neuf=$SCHEMA_SANS_ANCIEN
-garde="data/comptes.db data/messagerie.db data/fichiers/1 data/supprimes/1 data/stats.db data/salons.txt secrets/shh_comptes_cle"
-# ancien_neuf [<etat d'une commande>] : données d'une 1.0.7, plus ce qui doit rester.
-ancien_neuf() {
+# --- 10. Départ de la 1.0.7 : remise à zéro (D42-221) --------------------------------------------
+racine=$vite/depart
+schema_ancien=11 schema_neuf=24
+# depart_neuf : données d'une 1.0.7 (trois comptes), créations gelées, maintenance annoncée.
+depart_neuf() {
 	local f
-	racine=$vite/ancien
 	rm -rf -- "$racine"
 	donnees "$racine/data"
-	sqlite3 "$racine/data/comptes.db" "INSERT INTO comptes VALUES(x'02'), (x'03');"
-	sqlite3 "$racine/data/paiements.db" "PRAGMA journal_mode=WAL; CREATE TABLE commandes(etat INTEGER); CREATE TABLE passes(offert INTEGER); INSERT INTO passes VALUES(1); INSERT INTO commandes VALUES(1), (3), (${1:-3}); PRAGMA user_version=6;" >/dev/null
-	mkdir -p "$racine/secrets" "$racine/data"/{kill,salons,salon-pieces,blobs/ab,fichiers,supprimes}
-	for f in kill.key kill/1 salons/1 salon-pieces/1 blobs/ab/1 ventes-suspendues paiements.db.avant-restauration \
-		messagerie.db fichiers/1 supprimes/1 stats.db salons.txt; do echo "$f" >"$racine/data/$f"; done
-	for f in shh_salons_cle shh_comptes_cle; do echo "$f" >"$racine/secrets/$f"; done
+	sqlite3 "$racine/data/comptes.db" "INSERT INTO comptes VALUES(x'02'), (x'03'); PRAGMA user_version=11;"
+	for f in shares paiements stats; do sqlite3 "$racine/data/$f.db" "PRAGMA journal_mode=WAL; CREATE TABLE a(x); PRAGMA user_version=6;" >/dev/null; done
+	rm -f -- "$racine/data"/temoin.db*
+	mkdir -p "$racine/secrets" "$racine/data"/{kill,salons,salon-pieces,blobs/ab}
+	for f in kill.key kill/1 salons/1 salon-pieces/1 blobs/ab/1 ventes-suspendues frozen maintenance paiements.db.avant-restauration; do
+		echo "$f" >"$racine/data/$f"
+	done
+	for f in shh_salons_cle shh_oxapay_cle shh_comptes_cle shh_turn_secret; do echo "$f" >"$racine/secrets/$f"; done
 	chown -R "$proprio" "$racine/data"
 	printf 'sha256:ancienne\n' >"$racine/.release"
 	printf 'sha256:encore-avant\n' >"$racine/.release.prev"
 	printf '1.0.0\n' >"$racine/.release.version"
 	printf 'a%.0s' {1..40} >"$racine/.release.commit"
 }
-somme() { (cd "$racine" && find data secrets -type f ! -name '*-wal' ! -name '*-shm' ! -name '*.db' -exec sha256sum {} + | sort -k2); }
-# ancien_parti <nom> : plus rien de l'ancien service, tout le reste là, plus de version d'avant.
-ancien_parti() {
-	local f
-	[ -z "$(ancien_service "$racine/data" "$racine/secrets")" ] || ko "$1 : reste : $(ancien_service "$racine/data" "$racine/secrets" | tr '\n' ' ')"
-	for f in $garde; do [ -s "$racine/$f" ] || ko "$1 : $f perdu"; done
-	[ "$(compte "$racine/data/comptes.db" comptes)" = 3 ] || ko "$1 : comptes perdus"
-	[ ! -e "$racine/.release.prev" ] || ko "$1 : version d'avant encore proposée au retour"
+somme() { (cd "$racine" && find data secrets -type f ! -name '*-wal' ! -name '*-shm' -exec sha256sum {} + | sort -k2); }
+# depart_fait <nom> : bases neuves, vides ; gel et maintenance gardés ; plus rien de la 1.0.7.
+depart_fait() {
+	local d=$racine/data
+	[ "$(find "$d" -mindepth 1 ! -name 'comptes.db-*' -printf '%f\n' | sort | tr '\n' ' ')" = "comptes.db frozen maintenance " ] || ko "$1 : données : $(contenu "$d")"
+	[ "$(version "$d/comptes.db")" = 24 ] && [ "$(compte "$d/comptes.db" comptes)" = 0 ] || ko "$1 : comptes.db pas neuve"
+	[ "$(stat -c '%u:%g %a' "$d")" = "$proprio 700" ] || ko "$1 : dossier des données $(stat -c '%u:%g %a' "$d")"
+	[ "$(find "$racine/secrets" -type f -printf '%f\n' | sort | tr '\n' ' ')" = "shh_comptes_cle shh_turn_secret " ] || ko "$1 : secrets : $(contenu "$racine/secrets")"
+	[ ! -e "$racine/remise-107" ] || ko "$1 : données de la 1.0.7 restées"
+	[ "$(cat "$racine/.release")" = sha256:nouvelle ] && [ ! -e "$racine/.release.prev" ] || ko "$1 : état, ou 1.0.7 encore proposée au retour"
 }
-ancien_neuf
-installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie" 2>&1 || ko "ancien service : $(cat "$racine/sortie")"
-ancien_parti "ancien service"
-grep -q 'données effacées' "$racine/sortie" || ko "ancien service : effacement non dit"
-ok "ancien service : effacé après un contrôle réussi, le reste gardé"
-# Contrôle raté : rien n'est touché.
-ancien_neuf
-avant=$(somme)
-installer "$racine" sha256:nouvelle ko 0 >"$racine/sortie" 2>&1 && ko "ancien service : contrôle raté, succès rendu"
-[ "$(somme)" = "$avant" ] || ko "ancien service : fichiers touchés malgré un contrôle raté"
-for f in shares paiements; do [ "$(sqlite3 -bail "$racine/data/$f.db" 'PRAGMA integrity_check;')" = ok ] || ko "ancien service : $f.db perdue malgré un contrôle raté"; done
-[ "$(version "$racine/data/comptes.db")" = 6 ] || ko "ancien service : comptes.db non remise"
-ok "contrôle raté : ancien service intact, version d'avant remise"
-# Coupé à chaque étape de l'installation, effacement compris : la même commande le finit.
-n=1 pendant=0
-while :; do
-	ancien_neuf
-	c=0
-	installer "$racine" sha256:nouvelle ok "$n" >"$racine/sortie" 2>&1 || c=$?
-	[ "$c" = 137 ] || break
-	if [ "$(cat "$racine/.release")" = sha256:nouvelle ] && [ ! -e "$racine/secrets/shh_salons_cle" ]; then pendant=$((pendant + 1)); fi
-	paiements_libres "$racine/data" 2>/dev/null || ko "coupure n°$n : la reprise serait refusée (paiements.db)"
-	installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie2" 2>&1 || ko "ancien service, coupure n°$n : $(cat "$racine/sortie2")"
-	ancien_parti "ancien service, coupure n°$n"
-	n=$((n + 1))
+# depart_defait <nom> <somme d'avant> : la 1.0.7 telle quelle (le serveur imité a pu rouvrir comptes.db).
+depart_defait() {
+	[ "$(somme)" = "$2" ] || ko "$1 : données de la 1.0.7 changées"
+	[ "$(compte "$racine/data/comptes.db" comptes) $(version "$racine/data/comptes.db")" = "3 11" ] || ko "$1 : comptes de la 1.0.7 perdus"
+	[ ! -e "$racine/remise-107" ] || ko "$1 : reste $(contenu "$racine/remise-107")"
+	[ "$(cat "$racine/.release" "$racine/.release.prev" | tr '\n' ' ')" = "sha256:ancienne sha256:encore-avant " ] || ko "$1 : état changé"
+}
+depart_neuf
+installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie" 2>&1 || ko "départ : $(cat "$racine/sortie")"
+depart_fait "départ"
+ok "départ de la 1.0.7 : bases neuves, anciennes effacées après un contrôle réussi, gel gardé"
+# Jamais deux fois : l'installation suivante garde les comptes, même avec une shares.db traînant là.
+_base_sql "$racine/data/comptes.db" "INSERT INTO comptes VALUES(x'09');"
+echo reste >"$racine/data/shares.db"
+chown "$proprio" "$racine/data/shares.db"
+printf 'sha256:ancienne\n' >"$racine/.release"
+schema_ancien=24
+for issue in ko ok; do installer "$racine" sha256:nouvelle "$issue" 0 >"$racine/sortie" 2>&1 || [ "$issue" = ko ] || ko "installation suivante : $(cat "$racine/sortie")"; done
+[ "$(compte "$racine/data/comptes.db" comptes)" = 1 ] && [ -e "$racine/data/shares.db" ] && [ ! -e "$racine/remise-107" ] || ko "installation suivante : comptes effacés"
+schema_ancien=11
+# Ni devant autre chose qu'une base de la 1.0.7.
+sans_remise() { # <nom>
+	if base_107 "$racine/data"; then ko "$1 : prise pour la 1.0.7"; fi
+}
+for v in 0 10 12 23 24 25; do
+	depart_neuf
+	_base_sql "$racine/data/comptes.db" "PRAGMA user_version=$v;"
+	sans_remise "schéma $v"
 done
-if [ "$c" != 0 ] || [ "$pendant" -le 10 ]; then ko "ancien service : code $c, $pendant étapes d'effacement coupées"; fi
-ok "installation coupée à chacune de ses $((n - 1)) étapes, dont $pendant pendant l'effacement : finie à la relance"
-# Refus : rien n'est effacé.
-refus_ancien() { # <nom> <motif>
-	local s
-	avant=$(somme)
-	if s=$(effacer_ancien_service "$racine/data" "$racine/secrets" 2>&1); then ko "$1 : effacé"; fi
-	grep -q "$2" <<<"$s" || ko "$1 : $s"
-	[ "$(somme)" = "$avant" ] && [ -e "$racine/data/shares.db" ] && [ -e "$racine/data/paiements.db" ] || ko "$1 : données touchées"
-}
-monter() { _base_sql "$racine/data/comptes.db" "PRAGMA user_version=$SCHEMA_SANS_ANCIEN;"; }
-ancien_neuf
-refus_ancien "comptes.db encore ouvrable par la version d'avant" "pas encore au schéma"
+depart_neuf
+base_107 "$racine/data" || ko "1.0.7 non reconnue"
+mv "$racine/data/shares.db" "$racine/data/autre"
+sans_remise "sans shares.db"
+ln -s autre "$racine/data/shares.db"
+sans_remise "shares.db : lien"
+depart_neuf
 rm -f -- "$racine/data"/comptes.db*
-refus_ancien "comptes.db absente" "comptes.db absente"
+sans_remise "comptes.db absente"
 printf 'pas une base SQLite, mais assez long pour en avoir lair...........................' >"$racine/data/comptes.db"
-refus_ancien "comptes.db illisible" "comptes.db absente, illisible"
-for etat in 2 4 5; do
-	ancien_neuf "$etat"
-	monter
-	refus_ancien "commande dans l'état $etat" "payé"
+sans_remise "comptes.db illisible"
+ok "remise à zéro : jamais à l'installation suivante, ni devant une autre base"
+# Contrôle raté : la 1.0.7 telle quelle.
+depart_neuf
+avant=$(somme)
+installer "$racine" sha256:nouvelle ko 0 >"$racine/sortie" 2>&1 && ko "départ, contrôle raté : succès rendu"
+depart_defait "départ, contrôle raté" "$avant"
+ok "contrôle raté : données de la 1.0.7 remises telles quelles"
+# Coupé à chaque étape, puis : même commande ; la 1.0.7 réinstallée ; même commande, contrôle raté.
+for issue in ok ko; do
+	n=1 pendant=0
+	while :; do
+		for suite in relance reinstallation retour; do
+			depart_neuf
+			avant=$(somme)
+			c=0
+			installer "$racine" sha256:nouvelle "$issue" "$n" >"$racine/sortie" 2>&1 || c=$?
+			[ "$c" = 137 ] || break 2
+			nom="départ, coupure n°$n (contrôle $issue), $suite"
+			if [ "$(cat "$racine/.release")" = sha256:nouvelle ]; then
+				[ "$suite" = relance ] || continue
+				pendant=$((pendant + 1))
+			fi
+			case $suite in
+			relance) installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie2" 2>&1 || ko "$nom : $(cat "$racine/sortie2")"; depart_fait "$nom" ;;
+			reinstallation) installer "$racine" sha256:ancienne ok 0 >"$racine/sortie2" 2>&1 || ko "$nom : $(cat "$racine/sortie2")"; depart_defait "$nom" "$avant" ;;
+			retour) installer "$racine" sha256:nouvelle ko 0 >"$racine/sortie2" 2>&1 && ko "$nom : succès rendu"; depart_defait "$nom" "$avant" ;;
+			esac
+		done
+		n=$((n + 1))
+	done
+	if [ "$n" -le 10 ] || { [ "$issue" = ok ] && [ "$pendant" -le 10 ]; }; then ko "départ (contrôle $issue) : $((n - 1)) étapes, dont $pendant d'effacement"; fi
+	ok "départ coupé à chacune de ses $((n - 1)) étapes (contrôle $issue), dont $pendant pendant l'effacement : fini ou défait à la relance"
 done
-ancien_neuf
-monter
-_base_sql "$racine/data/paiements.db" "INSERT INTO passes VALUES(0);"
-refus_ancien "pass payé" "payé"
-ancien_neuf
-monter
-rm -f -- "$racine/data"/paiements.db-*
-printf 'pas une base SQLite, mais assez long pour en avoir lair...........................' >"$racine/data/paiements.db"
-refus_ancien "paiements.db illisible" "illisible"
-# Lien posé par le serveur à la place d'un dossier de l'ancien service : le lien part, pas sa cible.
-ancien_neuf
-monter
-rm -rf -- "$racine/data/blobs"
-ln -s "$racine/data/fichiers" "$racine/data/blobs"
-effacer_ancien_service "$racine/data" "$racine/secrets" >/dev/null || ko "lien : effacement refusé"
-[ -s "$racine/data/fichiers/1" ] || ko "lien suivi : fichiers de la messagerie effacés"
-ok "ancien service : refus sans rien toucher (commande payée, base illisible, comptes.db absente ou trop ancienne) ; lien non suivi"
+# Écart impossible (nom pris par un fichier) : mise à jour annulée, 1.0.7 relancée.
+depart_neuf
+avant=$(somme)
+echo x >"$racine/remise-107"
+installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie" 2>&1 && ko "écart impossible : installation faite"
+grep -q 'mise à jour annulée' "$racine/sortie" || ko "écart impossible : $(cat "$racine/sortie")"
+depart_defait "écart impossible" "$avant"
+# Lien posé par le serveur : ôté, pas suivi. Nom inconnu : gardé, dit, et l'état reste bon.
+depart_neuf
+mkdir "$racine/hote"
+echo dehors >"$racine/hote/1"
+chown -R "$proprio" "$racine/hote"
+rm -rf -- "$racine/data/blobs" "$racine/data/kill.key"
+ln -s "$racine/hote" "$racine/data/blobs"
+ln -s "$racine/hote/1" "$racine/data/kill.key"
+echo x >"$racine/data/inconnu"
+installer "$racine" sha256:nouvelle ok 0 >"$racine/sortie" 2>&1 || ko "nom inconnu : $(cat "$racine/sortie")"
+[ "$(cat "$racine/hote/1")" = dehors ] || ko "lien suivi : fichier du dehors effacé"
+[ "$(ls -A "$racine/remise-107/data")" = inconnu ] || ko "nom inconnu : reste $(contenu "$racine/remise-107")"
+grep -q 'effacement incomplet' "$racine/sortie" || ko "nom inconnu : non dit"
+# État perdu : rien n'est effacé ni remis au hasard.
+depart_neuf
+ecarter_107 "$racine" sha256:ancienne || ko "écart refusé"
+if reprendre_107 "$racine" "" 2>/dev/null; then ko "état perdu : reprise acceptée"; fi
+[ -f "$racine/remise-107/data/comptes.db" ] || ko "état perdu : données de la 1.0.7 touchées"
+ok "écart impossible, lien, nom inconnu, état perdu : rien de perdu"
 
 if [ "$echec" != 0 ]; then
 	echo "test-bases : ÉCHEC" >&2

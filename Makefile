@@ -76,8 +76,8 @@ test-sortie:
 
 # Sauvegarde et restauration de comptes.db (deploy/test-restauration.sh) : en root (montage
 # tmpfs, serveur sous le compte 65532), age, sqlite3, Go. Aussi à chaque changement de schéma
-# de comptes.db (conception du compte §21.13). Puis l'installation depuis la 1.0.7
-# (deploy/test-depart-107.sh : étiquette web-v1.0.7 dans le dépôt).
+# de comptes.db (conception du compte §21.13). Puis la remise à zéro depuis la 1.0.7
+# (deploy/test-depart-107.sh, à ôter à la version suivante : étiquette web-v1.0.7 dans le dépôt).
 test-restauration:
 	deploy/test-restauration.sh
 	deploy/test-depart-107.sh

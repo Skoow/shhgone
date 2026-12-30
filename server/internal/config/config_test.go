@@ -228,22 +228,6 @@ func TestRPIDProduction(t *testing.T) {
 	}
 }
 
-// TestConfigSMTPRefuse : le compte par e-mail est retiré ; chaque ancienne variable d'envoi
-// d'e-mails, encore posée, fait refuser le démarrage, compte activé ou non (conception §17).
-func TestConfigSMTPRefuse(t *testing.T) {
-	for _, k := range []string{"SHH_SMTP_HOST", "SHH_SMTP_PORT", "SHH_SMTP_USER", "SHH_SMTP_PASSWORD_FILE", "SHH_MAIL_FROM",
-		"SHH_SMTP_AUTRE"} {
-		for _, base := range []map[string]string{comptesOK(), {"SHH_DATA_DIR": "/d"}} {
-			env(t, base)
-			t.Setenv(k, "x")
-			_, err := FromEnv()
-			if err == nil || !strings.Contains(err.Error(), k) || !strings.Contains(err.Error(), "retiré") {
-				t.Errorf("%s accepté : %v", k, err)
-			}
-		}
-	}
-}
-
 func TestComptesConfigRefusee(t *testing.T) {
 	sans := func(k string) map[string]string { m := comptesOK(); delete(m, k); return m }
 	cas := map[string]map[string]string{

@@ -99,7 +99,7 @@ func TestBannirBloquePuisEfface(t *testing.T) {
 		t.Fatal(err)
 	}
 	var vr, envr, pe, bp, bv []byte
-	b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
+	b.db.QueryRow(`SELECT v_r, env_r, p_exact, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
 		&vr, &envr, &pe, &bp, &bv)
 	auj := b.aujourdhui()
 	r := b.ban(t, h, 6)
@@ -200,7 +200,7 @@ func TestBanniSansSession(t *testing.T) {
 	h, _, _ := b.inscrire(t, "lea")
 	aR := alea32()
 	A, B, C := nouvelAppareil(), nouvelAppareil(), nouvelAppareil()
-	if _, err := b.recupAvec(t, h, aR, A); err != nil {
+	if _, err := b.recupConnu(t, h, aR, A); err != nil {
 		t.Fatal(err)
 	}
 	_, err := b.recupAvec(t, h, aR, B)
@@ -278,7 +278,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	var h2 [16]byte
 	h2[0] = 2
 	err := b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("zoe"), pk, OptionsSession{}, b.clk.Now())
+		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("zoe"), pk, optionsTest, b.clk.Now())
 		return err
 	})
 	if !errors.Is(err, ErrRequete) {
@@ -295,7 +295,7 @@ func TestPasskeyEtPseudoExactBannisRefuses(t *testing.T) {
 	}
 	// Inscription avec le pseudo exact banni : refusée.
 	err = b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), OptionsSession{}, b.clk.Now())
+		_, err := b.s.creerCompteTx(tx, h2, nouveauCompteTest("lea"), passkeyTest(), optionsTest, b.clk.Now())
 		return err
 	})
 	if !errors.Is(err, ErrPseudoPris) {
@@ -350,7 +350,7 @@ func TestLeverPendantLeBlocage(t *testing.T) {
 		t.Fatal(avant, err)
 	}
 	b.effacerBans(t)
-	if _, err := b.recupAvec(t, h, alea32(), nouvelAppareil()); err != nil {
+	if _, err := b.recupConnu(t, h, alea32(), nouvelAppareil()); err != nil {
 		t.Fatal("compte pas rendu :", err)
 	}
 	if n := lignes(t, b.db, `SELECT count(*) FROM bannis_passkeys`); n[0] != "0" {
@@ -382,7 +382,7 @@ func TestLever(t *testing.T) {
 	pk := passkeyTest()
 	pk.CredID = creds[0]
 	err = b.s.tx(func(tx *sql.Tx) error {
-		_, err := b.s.creerCompteTx(tx, [16]byte{4}, nouveauCompteTest("lea"), pk, OptionsSession{}, b.clk.Now())
+		_, err := b.s.creerCompteTx(tx, [16]byte{4}, nouveauCompteTest("lea"), pk, optionsTest, b.clk.Now())
 		return err
 	})
 	if err != nil {
@@ -432,7 +432,7 @@ func TestListeBans(t *testing.T) {
 	b := nouveauBanc(t)
 	auj := b.aujourdhui()
 	for i := range 53 {
-		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,0,NULL,NULL,0)`, alea8(), auj-int64(i)*jourS); err != nil {
+		if _, err := b.db.Exec(`INSERT INTO bannis VALUES(?,?,10,randomblob(32),NULL,0)`, alea8(), auj-int64(i)*jourS); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -479,8 +479,7 @@ func TestIDBan(t *testing.T) {
 	}
 }
 
-// Trouver un compte à bannir : par son pseudo principal, casse ignorée, jamais par celui d'un sosie
-// ni, avant le schéma 9, par une forme canonique partagée avec ses sosies.
+// Trouver un compte à bannir : par son pseudo principal, casse ignorée, jamais par celui d'un sosie.
 func TestCompteDe(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
@@ -493,11 +492,5 @@ func TestCompteDe(t *testing.T) {
 		if _, err := b.s.CompteDe([]byte(p)); !errors.Is(err, attendu) {
 			t.Fatal(p, err)
 		}
-	}
-	if _, err := b.db.Exec(`UPDATE comptes SET p_exact=NULL`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.s.CompteDe([]byte("lea")); !errors.Is(err, ErrEtape) {
-		t.Fatal(err)
 	}
 }

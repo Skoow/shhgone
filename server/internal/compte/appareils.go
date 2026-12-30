@@ -91,11 +91,11 @@ type entree struct {
 	o        OptionsSession
 }
 
-// admettreTx : appareil connu (ou premier appareil d'un compte qui n'en a aucun) : refus nil, la
-// session peut s'ouvrir. Sinon refus : ErrAppareilRefuse, ErrDemandeEnCours, ErrPauseAppareil, ou
-// ErrEnAttente (demande posée ou retrouvée, à valider avec la transaction).
+// admettreTx : appareil connu : refus nil, la session peut s'ouvrir. Sinon refus : ErrAppareilRefuse,
+// ErrDemandeEnCours, ErrPauseAppareil, ou ErrEnAttente (demande posée ou retrouvée, à valider avec la
+// transaction).
 func admettreTx(tx *sql.Tx, h [16]byte, a appareilVu, en entree, now time.Time) (refus, err error) {
-	var refuse, connus int
+	var refuse int
 	err = tx.QueryRow(`SELECT refuse FROM appareils WHERE h=? AND e=?`, h[:], a.e[:]).Scan(&refuse)
 	switch {
 	case err == nil && refuse == 1:
@@ -104,12 +104,6 @@ func admettreTx(tx *sql.Tx, h [16]byte, a appareilVu, en entree, now time.Time) 
 		return nil, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
-	}
-	if err := tx.QueryRow(`SELECT count(*) FROM appareils WHERE h=? AND refuse=0`, h[:]).Scan(&connus); err != nil {
-		return nil, err
-	}
-	if connus == 0 {
-		return nil, ajouterConnuTx(tx, h, a, now)
 	}
 	var tok [32]byte
 	rand.Read(tok[:])

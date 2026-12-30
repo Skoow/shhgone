@@ -43,11 +43,6 @@ func inscrireTest(t *testing.T, db *sql.DB, cles compte.Cles, pseudo string) [16
 	t.Helper()
 	var h [16]byte
 	rand.Read(h[:])
-	canon, _ := compte.CanonPseudo([]byte(pseudo))
-	pe, err := cles.EmpreintePseudo(canon)
-	if err != nil {
-		t.Fatal(err)
-	}
 	px, err := cles.EmpreinteExacte([]byte(pseudo))
 	if err != nil {
 		t.Fatal(err)
@@ -55,9 +50,9 @@ func inscrireTest(t *testing.T, db *sql.DB, cles compte.Cles, pseudo string) [16
 	now := time.Now().UTC()
 	jour := now.Unix() / 86400 * 86400
 	mois := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).Unix()
-	if _, err := db.Exec(`INSERT INTO comptes(h, p_empreinte, p_exact, pseudo_jour, v_r, env_r, blob_profil, gen_profil, blob_prive,
-		gen_prive, cree_jour, vu_mois) VALUES(?,?,?,0,randomblob(32),randomblob(60),?,1,?,1,?,?)`,
-		h[:], pe[:], px[:], coffreTest("SHH-PROF1"), coffreTest("SHH-ACCT1"), jour, mois); err != nil {
+	if _, err := db.Exec(`INSERT INTO comptes(h, p_exact, v_r, env_r, blob_profil, gen_profil, blob_prive,
+		gen_prive, cree_jour, vu_mois) VALUES(?,?,randomblob(32),randomblob(60),?,1,?,1,?,?)`,
+		h[:], px[:], coffreTest("SHH-PROF1"), coffreTest("SHH-ACCT1"), jour, mois); err != nil {
 		t.Fatal(err)
 	}
 	cred := make([]byte, 32)
@@ -145,7 +140,7 @@ func TestTableauDeBordComptes(t *testing.T) {
 	req(200, "GET", "/api/accounts", "")
 	// Valeurs à chercher dans les réponses, lues avant le bannissement.
 	var vr, pe, cred, pub []byte
-	f.cpt.db.QueryRow(`SELECT v_r, p_empreinte FROM comptes WHERE h=?`, h[:]).Scan(&vr, &pe)
+	f.cpt.db.QueryRow(`SELECT v_r, p_exact FROM comptes WHERE h=?`, h[:]).Scan(&vr, &pe)
 	f.cpt.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)
 	var res struct {
 		Ban *compte.BanVue `json:"ban"`

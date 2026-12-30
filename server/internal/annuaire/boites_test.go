@@ -105,7 +105,7 @@ func TestReleverCurseur(t *testing.T) {
 func TestDepotTailleFixe(t *testing.T) {
 	b := nouveauBanc(t)
 	sb := b.boite(t, "lea")
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	for _, n := range []int{0, 1, compte.TailleDemande - 1, compte.TailleDemande + 1} {
 		if err := b.a.Deposer(Boite(sb), make([]byte, n), j); !errors.Is(err, ErrRequete) {
 			t.Errorf("%d octets : %v", n, err)
@@ -125,7 +125,7 @@ func TestDepotTailleFixe(t *testing.T) {
 func TestReleveJourDuDepot(t *testing.T) {
 	b := nouveauBanc(t)
 	sb := b.boite(t, "lea")
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	b.clk.Add(13*time.Hour + 17*time.Minute)
 	jour := uint32(b.clk.Now().Unix() / 86400)
 	if err := b.a.Deposer(Boite(sb), demande(), j); err != nil {
@@ -142,7 +142,7 @@ func TestReleveJourDuDepot(t *testing.T) {
 func TestDepotSansJetonRefuse(t *testing.T) {
 	b := nouveauBanc(t)
 	sb := b.boite(t, "lea")
-	moi := b.compte(t, "moi", false)
+	moi := b.compte(t, "moi")
 	jr := b.jetonsDe(t, moi, Recherche, 1)[0]
 	jd := b.jetonsDe(t, moi, Demande, 2)
 	for nom, j := range map[string][]byte{"sans": nil, "recherche": jr} {
@@ -176,7 +176,7 @@ func TestDepotPlafond(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	if err := b.a.Deposer(bx, demande(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestDepotPlafond(t *testing.T) {
 func TestReleveSansSecretRefusee(t *testing.T) {
 	b := nouveauBanc(t)
 	sa, sz := b.boite(t, "lea"), b.boite(t, "zoe")
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	if err := b.a.Deposer(Boite(sa), demande(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestReleveSansSecretRefusee(t *testing.T) {
 func TestAckEfface(t *testing.T) {
 	b := nouveauBanc(t)
 	sb := b.boite(t, "lea")
-	for _, j := range b.jetonsDe(t, b.compte(t, "moi", false), Demande, 3) {
+	for _, j := range b.jetonsDe(t, b.compte(t, "moi"), Demande, 3) {
 		if err := b.a.Deposer(Boite(sb), demande(), j); err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +299,7 @@ func TestDemandesIndex(t *testing.T) {
 func TestPurge30Jours(t *testing.T) {
 	b := nouveauBanc(t)
 	sb := b.boite(t, "lea")
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	if err := b.a.Deposer(Boite(sb), demande(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestPurge30Jours(t *testing.T) {
 func TestServeurNeLitPasLeContenu(t *testing.T) {
 	b := nouveauBanc(t)
 	h, e, _ := b.inscrit(t, "lea", Trouvable, 1)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	j := b.jetonsDe(t, b.compte(t, "moi"), Demande, 1)[0]
 	d := demande()
 	if err := b.a.Deposer(Boite(e.SBoite), d, j); err != nil {
 		t.Fatal(err)
@@ -397,7 +397,7 @@ func BenchmarkDepot(bm *testing.B) {
 	bx := Boite(b.boite(bm, "lea"))
 	var j [][]byte
 	for k := 0; k < bm.N; k += 20 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Demande, 20)...)
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k)), Demande, 20)...)
 	}
 	d := demande()
 	bm.ResetTimer()
@@ -494,7 +494,7 @@ func BenchmarkAcquitter(bm *testing.B) {
 // DepenserJeton (boîtes de conversation, étape 2) : un jeton de la sorte demandée, une fois.
 func TestDepenserJeton(t *testing.T) {
 	b := nouveauBanc(t)
-	moi := b.compte(t, "moi", false)
+	moi := b.compte(t, "moi")
 	jd := b.jetonsDe(t, moi, Demande, 1)[0]
 	jr := b.jetonsDe(t, moi, Recherche, 1)[0]
 	if err := b.a.DepenserJeton(Demande, jr); !errors.Is(err, ErrJeton) {

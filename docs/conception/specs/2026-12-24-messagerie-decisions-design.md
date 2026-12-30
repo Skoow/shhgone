@@ -1237,5 +1237,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   reste possible avant de partir.
 - **D42-221, remise à zéro** (décision du propriétaire, 30 décembre 2026) : personne n'utilise la 1.0.7. À l'installation de la prochaine version, tous
   les comptes repartent de zéro : ni gel, ni attente de 7 jours, ni migration de l'ancienne base.
+  Codé (`deploy/bases.sh`, README du déploiement §3.4) : ne se déclenche que devant `comptes.db` au schéma 11 de la 1.0.7, une seule fois ; données
+  effacées après un contrôle réussi, remises en place sinon. La clé du serveur est gardée. `comptes.db` part d'un seul schéma (24), que la version suivante saura migrer.
 - **D42-222, site** (décision du propriétaire, 30 décembre 2026) : le site est adapté à l'app ; le pied de page et ses liens restent, en clair et en sombre ;
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.

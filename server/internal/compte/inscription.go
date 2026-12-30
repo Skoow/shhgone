@@ -231,7 +231,7 @@ func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, *BanVue, 
 // compté dans les échecs de la connexion (20 par heure, 200 par /48). Juste : session, enveloppe
 // PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. La passkey
 // d'un compte banni, bloqué ou effacé, reçoit ErrBanni après la vérification de sa signature
-// (D42-61 ; aucune session, rien n'est compté comme échec) ; une passkey bannie gardée sans clé (schéma 8) est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
+// (D42-61 ; aucune session, rien n'est compté comme échec). La session est liée à cette passkey (passkeys/enveloppe).
 func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession, app Appareil) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies

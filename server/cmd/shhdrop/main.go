@@ -296,7 +296,7 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 		return nil, shown(err.Error())
 	}
 	db, err := compte.OuvrirBase(filepath.Join(cfg.DataDir, "comptes.db"))
-	if errors.Is(err, compte.ErrBasePlusRecente) || errors.Is(err, compte.ErrBaseEmail) {
+	if errors.Is(err, compte.ErrBaseVersion) {
 		return nil, shown(err.Error())
 	}
 	if err != nil {

@@ -76,7 +76,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
 	var hs, ids [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM comptes WHERE vu_mois<=?`,
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) SELECT p_exact, ? FROM comptes WHERE vu_mois<=?`,
 			finGarde(now), seuil); err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			seuil, jourDebutEchu(now)); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_exact, ? FROM annuaire WHERE fin_jour<=?`,
+		if _, err = tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) SELECT p_exact, ? FROM annuaire WHERE fin_jour<=?`,
 			finGarde(now), jourDe(now)); err != nil {
 			return err
 		}

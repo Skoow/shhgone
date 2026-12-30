@@ -132,7 +132,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 		return fail(shown(err.Error()))
 	}
 	db, err := compte.OuvrirBase(filepath.Join(dir, "comptes.db"))
-	if errors.Is(err, compte.ErrBasePlusRecente) || errors.Is(err, compte.ErrBaseEmail) {
+	if errors.Is(err, compte.ErrBaseVersion) {
 		return fail(shown(err.Error()))
 	}
 	if err != nil {

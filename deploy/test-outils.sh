@@ -164,7 +164,7 @@ REGLAGES_LEGITIMES=" SHH_ADMIN_LISTEN SHH_ADMIN_TOKEN SHH_ADMIN_TOKEN_SHA256 SHH
  SHH_ALERTE_DKIM_SELECTEURS SHH_ALERTE_FROM SHH_ALERTE_GITHUB_DEPOT SHH_ALERTE_PHRASE SHH_ALERTE_SMTP_HOST
  SHH_ALERTE_SMTP_USER SHH_APPELS SHH_BUILD_ID SHH_CADDYFILE_SHA256 SHH_CADDY_CPUS SHH_CADDY_MEM SHH_COMPTES
  SHH_DATA_ROOT SHH_DOMAIN SHH_DOMAINE_ECHEANCE SHH_ESSAIS_CPUS SHH_ESSAIS_MEM SHH_IMAGE
- SHH_IMAGE_REPO SHH_MAIL_FROM SHH_ORIGIN SHH_PREPROD SHH_PREPROD_JETON SHH_SAUVEGARDE_ACCES SHH_SAUVEGARDE_DESTINATAIRE SHH_SAUVEGARDE_URL
+ SHH_IMAGE_REPO SHH_ORIGIN SHH_PREPROD SHH_PREPROD_JETON SHH_SAUVEGARDE_ACCES SHH_SAUVEGARDE_DESTINATAIRE SHH_SAUVEGARDE_URL
  SHH_SERVEUR_CPUS SHH_SERVEUR_ECHEANCE SHH_SERVEUR_GOMEM SHH_SERVEUR_MEM SHH_STORAGE_MAX SHH_TURN_IP
  SHH_TURN_SECRET_FILE SHH_TURN_URLS SHH_VERSION SHH_VOLUME_UUID "
 non_classees=""
@@ -176,7 +176,7 @@ done
 [ -z "$non_classees" ] || ko "env_systematique : variables ni refusées dans .env ni réglages légitimes :$non_classees"
 # env_prefixes : un nom formé d'un préfixe (« SHH_X_$y », « SHH_X_* » dans un commentaire) : le
 # préfixe est refusé en entier dans .env, ou fait partie des préfixes de réglages connus.
-PREFIXES_LEGITIMES=" SHH_SMTP_ SHH_ADMIN_ "
+PREFIXES_LEGITIMES=" SHH_ADMIN_ "
 for p in $(find "$here" -maxdepth 1 -name '*.sh' ! -name 'test-*' -exec grep -ohE 'SHH_[A-Z0-9_]+_\b' {} + | sort -u); do
 	if [[ ${p}NOUVEAU =~ $SHH_ENV_ESSAIS ]] && ! [[ ${p}NOUVEAU =~ $SHH_ENV_REGLAGES_ALERTE ]]; then continue; fi
 	[[ $PREFIXES_LEGITIMES == *" $p "* ]] || ko "env_prefixes : préfixe $p ni refusé dans .env ni connu"
@@ -305,9 +305,6 @@ if command -v nft >/dev/null 2>&1 && [ "$(id -u)" = 0 ]; then
 else
 	echo "  (nft absent, ou pas root : syntaxe des fichiers .nft non vérifiée)"
 fi
-for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn shh_oxapay_cle shh_salons_cle; do
-	fiche_secret "$n" && ko "fiche : $n (retiré) encore connu"
-done
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do fiche_secret "$n" || ko "fiche $n absente"; done
 (SECRETS_ETC=/tmp) 2>/dev/null && ko "SECRETS_ETC modifiable"
 
@@ -372,7 +369,6 @@ grep -qE '^  shh_turn_secret +(présent|mal réglé)' <<<"$l" || ko "liste : shh
 grep -q VALEURLISTE <<<"$l" && ko "liste : valeur affichée"
 grep -qE '^  shh_comptes_cle +inconnu' <<<"$(liste_secrets 0)" || ko "liste : volume fermé non dit"
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do grep -qE "^  $n " <<<"$l" || ko "liste : $n absent"; done
-grep -qiE 'stripe|paypal|nowpayments|oxapay' <<<"$l" && ko "liste : ancien prestataire de paiement (retiré) encore listé"
 
 # --- 3. contexte_du_commit : fichiers suivis du commit, rien d'autre ----------------------------
 g=$work/depot

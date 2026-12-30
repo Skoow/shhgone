@@ -80,8 +80,7 @@ func (b *bancComptes) get(path string) (int, string) {
 }
 
 // Les routes des comptes suivent les règles de toutes les autres : sans jeton, avec un paramètre
-// d'URL, ou comptes désactivés (SHH_COMPTES=0) : le refus uniforme, aucun crochet appelé. Celles de
-// l'ancien service (liens, salons, paiement) n'existent plus.
+// d'URL, ou comptes désactivés (SHH_COMPTES=0) : le refus uniforme, aucun crochet appelé.
 func TestRefusUniformeLot7(t *testing.T) {
 	routes := [][2]string{{"POST", "/api/banned"}, {"POST", "/api/banned/action"}, {"POST", "/api/ban"}, {"GET", "/api/accounts"}}
 	b := nouveauBancComptes(true)
@@ -110,11 +109,6 @@ func TestRefusUniformeLot7(t *testing.T) {
 	sans := nouveauBancComptes(false)
 	for _, r := range routes {
 		pareil(r[1]+" sans comptes", req{method: r[0], path: r[1], corps: `{}`, hdr: [][2]string{bon()}}, sans)
-	}
-	for _, r := range [][2]string{{"POST", "/api/destroy"}, {"GET", "/api/reports"}, {"POST", "/api/rooms/action"},
-		{"GET", "/api/payment"}, {"POST", "/api/payment/suspend"}, {"POST", "/api/payment/restore"},
-		{"POST", "/api/payment/gift"}, {"GET", "/api/payment/gifts"}} {
-		pareil(r[1]+" retirée", req{method: r[0], path: r[1], corps: `{}`, hdr: [][2]string{bon()}}, b)
 	}
 }
 

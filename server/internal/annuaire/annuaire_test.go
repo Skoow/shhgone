@@ -60,34 +60,22 @@ func bancSur(t testing.TB, db *sql.DB) *banc {
 	return b
 }
 
-// compte : un compte de pseudo affiché `pseudo` (p_exact posé) ; sansExact : compte d'avant le
-// schéma 9 (p_exact NULL).
-func (b *banc) compte(t testing.TB, pseudo string, sansExact bool) [16]byte {
+// compte : un compte de pseudo affiché `pseudo`.
+func (b *banc) compte(t testing.TB, pseudo string) [16]byte {
 	t.Helper()
 	var h [16]byte
 	rand.Read(h[:])
-	canon, ok := compte.CanonPseudo([]byte(pseudo))
-	if !ok {
-		t.Fatal("pseudo de test :", pseudo)
-	}
-	pe, err := b.cles.EmpreintePseudo(canon)
+	px, err := b.cles.EmpreinteExacte([]byte(pseudo))
 	if err != nil {
 		t.Fatal(err)
-	}
-	var px any
-	if !sansExact {
-		if pe, err = b.cles.EmpreinteExacte([]byte(pseudo)); err != nil {
-			t.Fatal(err)
-		}
-		px = pe[:]
 	}
 	vr := make([]byte, 32)
 	rand.Read(vr)
 	jour := b.clk.Now().Unix() / 86400 * 86400
 	mois := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix()
-	if _, err := b.db.Exec(`INSERT INTO comptes(h, p_empreinte, pseudo_jour, v_r, env_r, blob_profil, gen_profil,
-		blob_prive, gen_prive, cree_jour, vu_mois, p_exact) VALUES(?,?,0,?,zeroblob(60),zeroblob(4141),1,zeroblob(4141),1,?,?,?)`,
-		h[:], pe[:], vr, jour-10*86400, mois, px); err != nil {
+	if _, err := b.db.Exec(`INSERT INTO comptes(h, p_exact, v_r, env_r, blob_profil, gen_profil,
+		blob_prive, gen_prive, cree_jour, vu_mois) VALUES(?,?,?,zeroblob(60),zeroblob(4141),1,zeroblob(4141),1,?,?)`,
+		h[:], px[:], vr, jour-10*86400, mois); err != nil {
 		t.Fatal(err)
 	}
 	return h
@@ -155,7 +143,7 @@ func (b *banc) compter(t testing.TB, q string, args ...any) int {
 // liens). L'entrée signée rendue porte le pseudo affiché, l'ik et le jour du serveur.
 func TestEntreeNiveaux(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "Le-a", false)
+	h := b.compte(t, "Le-a")
 	id := nouvelleIdentite()
 	trouvable, _ := b.cles.EmpreinteExacte([]byte("le-a"))
 	pub := b.a.Cle()
@@ -194,10 +182,9 @@ func TestEntreeNiveaux(t *testing.T) {
 			t.Errorf("%q : %v", p, err)
 		}
 	}
-	// Compte d'avant le schéma 9 (p_exact NULL) : la forme canonique suffit.
-	h2 := b.compte(t, "Bob", true)
-	if _, err := b.a.EcrireEntree(h2, nouvelleIdentite().ecriture("b-o-b", Trouvable)); err != nil {
-		t.Error("p_exact NULL :", err)
+	h2 := b.compte(t, "Bob")
+	if _, err := b.a.EcrireEntree(h2, nouvelleIdentite().ecriture("Bob", Trouvable)); err != nil {
+		t.Error(err)
 	}
 	// Compte inconnu.
 	var inconnu [16]byte
@@ -240,7 +227,7 @@ func TestEntreeNiveaux(t *testing.T) {
 // de l'ancien format (sans jour), clé de mauvaise taille : refusé, rien n'est écrit.
 func TestCertCleRefuseALEcriture(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	a, z := nouvelleIdentite(), nouvelleIdentite()
 	cas := map[string]Ecriture{}
 	e := a.ecriture("lea", Trouvable)
@@ -278,7 +265,7 @@ func TestCertCleRefuseALEcriture(t *testing.T) {
 // transaction, jusqu'à la prochaine écriture de l'appareil avec le nouveau pseudo.
 func TestPseudoChangeMetAJour(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	id := nouvelleIdentite()
 	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Lea", "lea"}, {"Lea", "bob", "bob"}} {
 		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable)); err != nil {
@@ -314,7 +301,7 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 // partent par cascade ; bannissement : tout de suite, sans attendre l'effacement du compte (D42-167).
 func TestSuppressionCompteVideAnnuaire(t *testing.T) {
 	b := nouveauBanc(t)
-	h, autre := b.compte(t, "lea", false), b.compte(t, "bob", false)
+	h, autre := b.compte(t, "lea"), b.compte(t, "bob")
 	for _, x := range []struct {
 		h [16]byte
 		p string
@@ -356,7 +343,7 @@ func kps(n int) [][]byte {
 // une nouvelle liste remplace l'ancienne.
 func TestKeyPackages(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	if err := b.a.PoserKeyPackages(h, kps(2), 0); !errors.Is(err, ErrSansEntree) {
 		t.Fatal("sans entrée :", err)
 	}
@@ -396,7 +383,7 @@ func TestKeyPackages(t *testing.T) {
 // boîte, KeyPackages). Pseudo en clair : niveau « trouvable » seul (TestPseudoClairTrouvableSeul).
 func TestRienDeSecretStocke(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "Zoe-42", false)
+	h := b.compte(t, "Zoe-42")
 	id := nouvelleIdentite()
 	e, err := b.a.EcrireEntree(h, id.ecriture("Zoe-42", Introuvable))
 	if err != nil {
@@ -463,7 +450,7 @@ func TestEntreeFormat(t *testing.T) {
 // de suite (entrée, KeyPackages, effacement) dans la même heure passent.
 func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	id := nouvelleIdentite()
 	e := id.ecriture("lea", Trouvable)
 	for i := range 200 {
@@ -484,7 +471,7 @@ func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 
 func BenchmarkEcrireEntree(bm *testing.B) {
 	b := nouveauBanc(bm)
-	h := b.compte(bm, "lea", false)
+	h := b.compte(bm, "lea")
 	e := nouvelleIdentite().ecriture("lea", Trouvable)
 	for bm.Loop() {
 		if _, err := b.a.EcrireEntree(h, e); err != nil {
@@ -516,7 +503,7 @@ func (b *banc) pseudoClair(t testing.TB, h [16]byte) (*string, *string) {
 // « introuvable », et au changement de pseudo.
 func TestPseudoClairTrouvableSeul(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "Eric-33", false)
+	h := b.compte(t, "Eric-33")
 	id := nouvelleIdentite()
 	for _, c := range []struct {
 		n             Niveau
@@ -571,7 +558,7 @@ func deref(p *string) string {
 // l'avenir est refusée (cle_perimee), rien n'est écrit ; le serveur ne garde que son jour.
 func TestCleDemandesAgeALEcriture(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	id := nouvelleIdentite()
 	for _, c := range []struct {
 		nom  string
@@ -603,7 +590,7 @@ func TestCleDemandesAgeALEcriture(t *testing.T) {
 // aucun KeyPackage pris) ; l'appareil qui revient en publie une neuve et redevient joignable.
 func TestCleDemandesTropVieilleAbsente(t *testing.T) {
 	b := nouveauBanc(t)
-	h, moi := b.compte(t, "lea", false), b.compte(t, "moi", false)
+	h, moi := b.compte(t, "lea"), b.compte(t, "moi")
 	id := nouvelleIdentite()
 	e := id.ecriture("lea", Trouvable)
 	if _, err := b.a.EcrireEntree(h, e); err != nil {

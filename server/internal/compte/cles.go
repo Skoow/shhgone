@@ -20,7 +20,7 @@ import (
 // passkey §7.4) : perdre K_serveur perd l'unicité des pseudos et la clé de l'annuaire (les entrées
 // déjà signées ne se vérifient plus), plus les comptes.
 type Cles struct {
-	Pseudo   [32]byte // p_empreinte
+	Pseudo   [32]byte // p_exact
 	Annuaire [32]byte // graine Ed25519 de l'annuaire
 }
 

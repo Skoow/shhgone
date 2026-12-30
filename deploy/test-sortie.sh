@@ -3,12 +3,10 @@
 # même compte activé (aucun relais SMTP).
 #
 # 1. Statique (docker compose config, sans démon) : sur la vraie compose.yaml,
-#    - SHH_COMPTES vaut "1", sans aucune variable SHH_SMTP_* ni
-#      SHH_MAIL_FROM ; aucun relais que celui des appels ; aucun service ne publie de port ;
+#    - SHH_COMPTES vaut "1" ; aucun relais que celui des appels ; aucun service ne publie de port ;
 #    - le serveur n'est que sur le réseau « interne » (internal: true), le seul de la pile ;
 #    - secrets : /run/secrets en lecture seule, hors de /data, chemins seulement dans
-#      l'environnement (aucune valeur de clé ni de mot de passe) ;
-#    - ancien service (partages, salons, paiement) : aucune de ses variables.
+#      l'environnement (aucune valeur de clé ni de mot de passe).
 # 2. Avec un démon Docker et l'image construite (SHH_IMAGE, binaires de cet arbre) : pile de
 #    test (projet à part, même réseau que la production : à ne PAS lancer sur la machine de
 #    production), depuis un conteneur du service shhdrop (shhcheck joindre) : une adresse
@@ -80,15 +78,11 @@ S=$work/sans.json P=$work/appels.json
 check "SHH_COMPTES vaut \"1\" dans compose.yaml" j '.services.shhdrop.environment.SHH_COMPTES == "1"' "$S"
 check "apps : identifiants et version minimale transmis, vides par défaut" \
 	j '.services.shhdrop.environment | [.SHH_APPLE_APP_IDS, .SHH_ANDROID_APP_PACKAGE, .SHH_ANDROID_APP_SHA256, .SHH_APP_VERSION_MIN] == ["", "", "", ""]' "$S"
-check "compte par passkey : aucune variable d'e-mail (SHH_SMTP_*, SHH_MAIL_FROM)" \
-	j '[.services[] | .environment // {} | keys[] | select(startswith("SHH_SMTP_") or . == "SHH_MAIL_FROM")] == []' "$P"
 check "sans profil : aucun relais, seul réseau « interne »" j '(.services | keys) == ["caddy","shhdrop"] and (.networks | keys) == ["interne"]' "$S"
 check "aucun port publié" j '[.services[] | .ports // [] | length] | add == 0' "$S"
 check "serveur : réseau interne seul, internal: true" \
 	j '(.services.shhdrop.networks | keys) == ["interne"] and .networks.interne.internal == true' "$S"
 check "serveur : aucun nom ajouté à /etc/hosts" j '.services.shhdrop.extra_hosts == null' "$S"
-check "ancien service : aucune variable des partages, des salons ni du paiement" \
-	j '[.services[] | .environment // {} | keys[] | select(test("STRIPE|PAYPAL|NOWPAYMENTS|OXAPAY|PAIEMENT|SALON|EGRESS|GRATUIT|WATCH|WS_MAX"))] == []' "$P"
 check "secrets : /run/secrets en lecture seule, hors de /data, jamais créé par Docker" \
 	j '[.services.shhdrop.volumes[] | select(.target == "/run/secrets")] | length == 1 and .[0].read_only == true and .[0].bind.create_host_path == false and (.[0].source | endswith("/secrets"))' "$S"
 check "écriture : /data et le dossier des demandes d'action (D42-72) seulement, tous deux sur le volume chiffré, jamais créés par Docker" \

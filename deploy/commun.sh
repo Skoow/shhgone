@@ -132,13 +132,6 @@ export SHH_PREPROD SHH_PREPROD_JETON
 	die "compose.yaml : une seule ligne SHH_COMPTES attendue"
 comptes=$(sed -nE 's/^ +SHH_COMPTES: "([01])"$/\1/p' compose.yaml)
 [ "$comptes" = 0 ] || [ "$comptes" = 1 ] || die "compose.yaml : SHH_COMPTES doit valoir \"0\" ou \"1\""
-# Compte par e-mail retiré : une variable d'envoi d'e-mails restée dans deploy/.env désigne
-# un secret qui traîne ou une installation ancienne ; elle fait refuser, jamais ignorer.
-for v in $(compgen -v); do
-	case $v in
-	SHH_SMTP_* | SHH_MAIL_FROM) die "deploy/.env : $v ne sert plus (le compte se crée par passkey) : l'ôter (README §12)" ;;
-	esac
-done
 # rp.id des passkeys = hôte de SHH_ORIGIN (https://SHH_DOMAIN) : définitif, le changer rend
 # toutes les passkeys inutilisables (conception du compte par passkey).
 if [ "$comptes" = 1 ] && [ "$SHH_DOMAIN" != shhgone.com ]; then
@@ -437,16 +430,6 @@ preflight() {
 		[ "$(stat -c %s "$secrets/shh_comptes_cle")" = 32 ] ||
 			die "$secrets/shh_comptes_cle : 32 octets attendus (README §12)"
 	fi
-	# Ancien mot de passe SMTP (compte par e-mail, retiré) : un secret qui ne sert plus ne reste pas.
-	if [ -e "$secrets/shh_smtp_mdp" ] || [ -L "$secrets/shh_smtp_mdp" ]; then
-		die "$secrets/shh_smtp_mdp ne sert plus (le compte se crée par passkey) : l'effacer (shred -u), puis révoquer ce mot de passe chez le fournisseur (README §12)"
-	fi
-	# Clé d'OxaPay (retiré, D42-121) : plus lue par rien ; dite, sans bloquer la mise à jour.
-	if [ -e "$secrets/shh_oxapay_cle" ] || [ -L "$secrets/shh_oxapay_cle" ]; then
-		echo "AVERTISSEMENT : $secrets/shh_oxapay_cle ne sert plus : l'effacer (shred -u), puis révoquer cette clé chez OxaPay" >&2
-	fi
-	# Le paiement disparaît avec cette version : jamais avec l'argent de quelqu'un dedans.
-	paiements_libres "$SHH_DATA_ROOT/data" || die "installation refusée (ci-dessus) : la version en service n'est pas touchée (README §3.4)"
 	# Surveillance de la machine (README, « Intégrité du serveur ») : AIDE, minuteurs (alerte,
 	# purge du journal, intégrité), alerte de connexion SSH, SFTP coupé. Avant le contrôle des
 	# journaux (qui exige le minuteur de purge). Un échec est dit, sans bloquer l'installation.
@@ -902,26 +885,37 @@ lever_coupure() {
 # Bases (D42-32, bases.sh) : avant de changer d'image, le serveur en service est arrêté
 # proprement et ses bases copiées (copie cohérente, volume chiffré) ; si le contrôle échoue, les
 # bases dont le schéma a changé sont remises à cette copie avant de relancer l'ancienne image
-# (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue. Contrôle
-# réussi : les données de l'ancien service partent aussi (effacer_ancien_service) ; raté : rien n'y est touché.
+# (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue. Depuis la
+# 1.0.7 seulement : bases neuves, les anciennes écartées, puis effacées ou remises (bases.sh, D42-221).
 mettre_en_service() {
-	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 meme="" donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
+	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 depart=0 meme="" donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
 	local etats=(.version "$2" .commit "$3")
 	if [ "$mode" = suite ]; then neuf=$new; fi
 	sortie_sure
 	# Installation précédente coupée (courant, kill) : ses bases d'abord.
 	[ "$new" != "$cur" ] || meme=$cur
-	if [ -f "$retour/versions" ]; then dc "$new" stop shhdrop || true; fi
+	if [ -f "$retour/versions" ] || [ -d "$SHH_DATA_ROOT/remise-107" ]; then dc "$new" stop shhdrop || true; fi
+	reprendre_107 "$SHH_DATA_ROOT" "$cur" ||
+		die "données de la 1.0.7 non remises : serveur laissé arrêté ; corrige la cause ci-dessus, puis relance la même commande"
 	reprendre_bases "$donnees" "$retour" "$meme" ||
 		die "bases non remises (copie gardée dans $retour) : serveur laissé arrêté ; corrige la cause ci-dessus (disque plein ?), puis relance la même commande"
 	if [ "$new" != "$cur" ] && etat_valide "$cur"; then
 		echo "arrêt de $cur et copie des bases (retour arrière possible même après une migration de schéma)"
 		dc "$cur" stop shhdrop || true
-		if ! copie_bases "$donnees" "$retour" "$cur"; then
+		if [ "$mode" = suite ] && base_107 "$donnees"; then
+			echo "départ de la 1.0.7 : bases neuves, les anciennes gardées jusqu'au contrôle"
+			ecarter_107 "$SHH_DATA_ROOT" "$cur" || {
+				remettre_107 "$SHH_DATA_ROOT" || die "données de la 1.0.7 non remises ($SHH_DATA_ROOT/remise-107) : corrige la cause ci-dessus, puis relance la même commande"
+				dc "$cur" up -d --remove-orphans || true
+				die "données de la 1.0.7 impossibles à écarter : mise à jour annulée, $cur relancée"
+			}
+			depart=1
+		elif copie_bases "$donnees" "$retour" "$cur"; then
+			copie=1
+		else
 			dc "$cur" up -d --remove-orphans || true
 			die "copie des bases impossible : mise à jour annulée, $cur relancée"
 		fi
-		copie=1
 	fi
 	echo "installation de $new"
 	dc "$new" up -d --remove-orphans || true # l'échec éventuel est constaté par check
@@ -961,11 +955,16 @@ mettre_en_service() {
 		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
 		if [ "$mode" = suite ]; then
 			rm -rf -- .retour
-			if [ -n "$(ancien_service "$donnees" "$secrets")" ]; then
-				if effacer_ancien_service "$donnees" "$secrets" .release.prev .release.prev.version .release.prev.commit; then
-					bilan_lignes+=("Ancien service    : partages, salons et paiement effacés ; retour à la version d'avant impossible")
+			if [ -d "$SHH_DATA_ROOT/remise-107" ]; then
+				# La 1.0.7 et celles d'avant n'ouvriraient pas les bases neuves : plus proposées au retour.
+				if [ -e "$SHH_DATA_ROOT/remise-107/data/comptes.db" ]; then
+					rm -f -- .release.prev .release.prev.version .release.prev.commit
+				fi
+				_effacer "$secrets/shh_salons_cle" "$secrets/shh_oxapay_cle"
+				if effacer_107 "$SHH_DATA_ROOT"; then
+					bilan_lignes+=("Départ neuf       : données de la 1.0.7 effacées ; retour vers elle impossible")
 				else
-					bilan_lignes+=("Ancien service    : NON EFFACÉ (cause plus haut) ; relance la même commande")
+					bilan_lignes+=("Départ neuf       : données de la 1.0.7 NON EFFACÉES (cause plus haut)")
 				fi
 			fi
 		fi
@@ -990,6 +989,10 @@ mettre_en_service() {
 			else
 				echo "ATTENTION : une base n'a pas pu être remise (copie gardée dans $retour) : l'ancienne image peut refuser de démarrer." >&2
 			fi
+		elif [ "$depart" = 1 ]; then
+			dc "$new" stop shhdrop || true
+			remettre_107 "$SHH_DATA_ROOT" ||
+				echo "ATTENTION : données de la 1.0.7 non remises ($SHH_DATA_ROOT/remise-107)." >&2
 		fi
 		dc "$cur" up -d --remove-orphans || true
 		if check "$cur" "$cur_v"; then

@@ -20,7 +20,7 @@
 #      de profil ; avec une autre clé du serveur aussi (depuis le compte par passkey, K_serveur ne
 #      sert plus qu'à l'unicité des pseudos : sa perte ne perd pas les comptes, conception §7.4) ;
 #   6. le pseudo n'est nulle part dans la base restaurée ni dans les sorties du serveur ;
-#   7. une paiements.db restée de l'ancien service n'est jamais envoyée ;
+#   7. une sauvegarde d'avant la remise à zéro (schéma 23 ou moins, D42-221) est refusée ;
 #   8. comptes supprimés depuis une sauvegarde (README §12.4, §12.5 ; D42-114) : le compte de
 #      test, sauvegardé, est supprimé par le vrai serveur (POST /api/account/delete), qui le note
 #      dans data/supprimes ; « sauvegarder.sh supprimes » l'envoie au stockage (objet
@@ -273,6 +273,10 @@ rm -f -- "$racine/data/comptes.db" "$racine/data/comptes.db-wal" "$racine/data/c
 refuse "mauvaise identité : refusée" "$here/restaurer.sh" installer --sans-liste "$copie" "$work/autre-identite.txt" "$racine/data"
 head -c 1000 "$copie" >"$work/tronquee.age"
 refuse "fichier tronqué : refusé" "$here/restaurer.sh" installer --sans-liste "$work/tronquee.age" "$work/identite.txt" "$racine/data"
+sqlite3 "$work/v23.db" "CREATE TABLE comptes(h); CREATE TABLE sessions(h); CREATE TABLE bannis(h); PRAGMA user_version=23;"
+age -r "$(age-keygen -y "$work/identite.txt")" -o "$work/v23.age" "$work/v23.db"
+refuse_motif "7 : sauvegarde d'avant la remise à zéro : refusée" "remise à zéro" \
+	"$here/restaurer.sh" installer --sans-liste "$work/v23.age" "$work/identite.txt" "$racine/data"
 check "aucun refus n'a rien installé ni laissé" test -z "$(comptes_et_restes)"
 check "verifier : intégrité, tables, sans rien installer" "$here/restaurer.sh" verifier "$copie" "$work/identite.txt"
 check "verifier n'a rien laissé en mémoire" test -z "$(find /dev/shm -maxdepth 1 -name 'shh-verif.*' -print -quit)"
@@ -368,15 +372,6 @@ arreter
 demarrer "$work/autre-cle"
 check "avec une autre clé du serveur : connexion et récupération réussies (la clé ne sert qu'aux pseudos)" compte connecter
 arreter
-
-# --- 7. Base de l'ancien service -----------------------------------------------------------------
-pdb=$racine/data/paiements.db
-setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$pdb" 'CREATE TABLE passes(q BLOB);'
-rm -f -- "${depot:?}"/*
-check "sauvegarde à côté d'une paiements.db" sauvegarder "$work/env"
-check "paiements.db jamais envoyée : un seul fichier, celui des comptes" \
-	test "$(find "$depot" -type f | wc -l):$(find "$depot" -type f -name 'comptes-*.db.age' | wc -l)" = 1:1
-rm -f -- "$pdb"
 
 # --- 8. Comptes supprimés depuis la sauvegarde ----------------------------------------------------
 # Une sauvegarde garde le compte de test (« ancienne ») ; il est ensuite supprimé par le vrai serveur, la file est envoyée, puis « ancienne » est restaurée. Une

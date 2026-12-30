@@ -33,16 +33,10 @@ func Jour(t time.Time) int64 { return Etiquette(t) / jourS }
 // Etiquette : le jour civil de Paris de t, écrit comme minuit UTC de la même date (secondes
 // Unix, multiple de 86 400). Deux jours consécutifs diffèrent de 86 400, et
 // time.Unix(e, 0).UTC().Format("2006-01-02") donne la date de Paris. Ce n'est PAS l'instant du
-// minuit de Paris (Minuit le donne) : ne jamais comparer une étiquette à un instant.
+// minuit de Paris : ne jamais comparer une étiquette à un instant.
 func Etiquette(t time.Time) int64 {
 	y, m, d := t.In(Lieu).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix()
-}
-
-// Minuit : instant du minuit de Paris qui ouvre le jour d'étiquette e.
-func Minuit(e int64) time.Time {
-	y, m, d := time.Unix(e, 0).UTC().Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, Lieu)
 }
 
 // ProchainMinuit : instant du prochain minuit de Paris, strictement après t.

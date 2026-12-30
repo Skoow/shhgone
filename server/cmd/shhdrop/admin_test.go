@@ -32,11 +32,9 @@ func TestAdminFreeze(t *testing.T) {
 	}
 }
 
-// Les commandes de l'ancien service sont inconnues, comme toute autre faute.
 func TestAdminUsage(t *testing.T) {
 	cfg := adminSetup(t)
-	for _, a := range [][]string{{}, {"inconnu"}, {"freeze", "x"}, {"unfreeze", "x"}, {"destroy", "-"}, {"wipe", "--yes"},
-		{"signales"}, {"paiement", "etat"}} {
+	for _, a := range [][]string{{}, {"inconnu"}, {"freeze", "x"}, {"unfreeze", "x"}, {"wipe", "--yes"}} {
 		if code, _, _ := run(cfg, a...); code != 2 {
 			t.Fatalf("%v: code %d", a, code)
 		}

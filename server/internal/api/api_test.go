@@ -207,8 +207,6 @@ func (e *env) captchaFor(t testing.TB, remote string) (string, string) {
 	return base64.StdEncoding.EncodeToString(p), c.ShownAt
 }
 
-func v(b []byte) string { h := sha256.Sum256(b); return enc.EncodeToString(h[:]) }
-
 func mustJSON(x any) []byte { b, _ := json.Marshal(x); return b }
 
 // remoteN : adresse du client n, dans un /48 à elle (quotas de création distincts).

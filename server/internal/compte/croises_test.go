@@ -17,7 +17,7 @@ func TestCroisesDemandePasskeyPuisCle(t *testing.T) {
 		b := nouveauBanc(t)
 		h, _, _ := b.inscrire(t, "lea")
 		aR := alea32()
-		if _, err := b.recupAvec(t, h, aR, nouvelAppareil()); err != nil {
+		if _, err := b.recupConnu(t, h, aR, nouvelAppareil()); err != nil {
 			t.Fatal(err)
 		}
 		p := passkeyTest()
@@ -65,7 +65,7 @@ func TestCroisesRenouvelerApresDeuxVoies(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	aR := alea32()
-	oa, err := b.recupAvec(t, h, aR, nouvelAppareil())
+	oa, err := b.recupConnu(t, h, aR, nouvelAppareil())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +142,8 @@ func comptesAleatoire(t *testing.T, graine uint64) {
 		case a < 3:
 			var pris bool
 			if err := b.s.tx(func(tx *sql.Tx) (err error) {
-				pe, _ := b.s.cles.EmpreintePseudo([]byte(canonServeur(casse)))
 				px, _ := b.s.cles.EmpreinteExacte([]byte(casse))
-				pris, err = pseudoPrisTx(tx, pe, px, b.clk.Now())
+				pris, err = pseudoPrisTx(tx, px, b.clk.Now())
 				return err
 			}); err != nil || pris == libre(nom) {
 				t.Fatalf("pas %d : %s pris=%v, libre attendu %v (%v)", i, nom, pris, libre(nom), err)
@@ -284,7 +283,7 @@ func TestCroisesConnexionRateeGardeActivite(t *testing.T) {
 	b.session(t, tok)
 	rate := errors.New("écriture ratée")
 	if err := b.s.tx(func(tx *sql.Tx) error {
-		if _, err := b.s.creerSessionTx(tx, h, OptionsSession{}, false, b.clk.Now()); err != nil {
+		if _, err := b.s.creerSessionTx(tx, h, optionsTest, false, b.clk.Now()); err != nil {
 			return err
 		}
 		return rate

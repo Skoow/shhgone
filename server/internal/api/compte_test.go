@@ -249,38 +249,6 @@ var routesCompte = [][2]string{
 	{"POST", "/api/account/device/wait"}, {"POST", "/api/account/device/answer"},
 }
 
-// routesRetirees : le compte par e-mail, puis l'ancien service (partages, salons, paiement) : ces
-// routes n'existent plus, même SHH_COMPTES=1 (404 uniforme, comme une route inconnue).
-var routesRetirees = [][2]string{
-	{"POST", "/api/account/signup/resend"}, {"POST", "/api/account/signin"}, {"POST", "/api/account/reauth"},
-	{"POST", "/api/account/signin/totp"}, {"POST", "/api/account/forgot/begin"}, {"POST", "/api/account/forgot/resend"},
-	{"POST", "/api/account/forgot/check"}, {"POST", "/api/account/forgot/finish"}, {"POST", "/api/account/password"},
-	{"POST", "/api/account/email/begin"}, {"POST", "/api/account/email/resend"}, {"POST", "/api/account/email/finish"},
-	{"POST", "/api/account/totp/begin"}, {"POST", "/api/account/totp/finish"}, {"POST", "/api/account/totp/remove"},
-	{"POST", "/api/account/totp/cancel-removal"},
-	{"POST", "/api/shares"}, {"GET", "/api/shares/meta"}, {"POST", "/api/shares/unlock"}, {"GET", "/api/shares/segments/0"},
-	{"PUT", "/api/shares/segments/0"}, {"POST", "/api/shares/destroy"}, {"GET", "/api/shares/watch"}, {"POST", "/api/shares/pay"},
-	{"GET", "/api/manage/status"}, {"POST", "/api/manage/destroy"}, {"POST", "/api/rooms"}, {"POST", "/api/rooms/join"},
-	{"GET", "/api/rooms/ws"}, {"POST", "/api/rooms/call"}, {"POST", "/api/payment/order"}, {"POST", "/api/payment/tokens"},
-	{"POST", "/api/payment/webhook/essai"}, {"GET", "/api/payment/offers"}, {"POST", "/api/account/username/available"},
-	{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"}, {"PUT", "/api/account/pass"},
-}
-
-func TestRoutesRetirees(t *testing.T) {
-	e := newEnvTout(t)
-	ref := e.do(req{method: "GET", path: "/api/inconnue"})
-	for _, r := range routesRetirees {
-		q := req{method: r[0], path: r[1]}
-		if r[0] != "GET" {
-			q.body = []byte(`{}`)
-		}
-		w := e.do(q)
-		if w.Code != ref.Code || w.Body.String() != ref.Body.String() {
-			t.Errorf("%s %s : %d %q", r[0], r[1], w.Code, w.Body.String())
-		}
-	}
-}
-
 // Récupération par la clé (A_r) : clé inconnue → identifiants (403), forme fausse → 400 ; juste →
 // session récente marquée « par la clé » ; limits.RecupPer64 essais par heure et par connexion (RecupPer48 en IPv4).
 func TestRecupHTTP(t *testing.T) {

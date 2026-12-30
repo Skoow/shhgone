@@ -26,7 +26,7 @@ func TestSuppressionEfface(t *testing.T) {
 	b.connecterAncienne(h)
 	var vr, envr, pe, bp, bv, cred, pub, env []byte
 	if err := errors.Join(
-		b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
+		b.db.QueryRow(`SELECT v_r, env_r, p_exact, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
 			&vr, &envr, &pe, &bp, &bv),
 		b.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)); err != nil {
 		t.Fatal(err)

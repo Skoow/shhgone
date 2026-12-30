@@ -36,10 +36,8 @@
 # <SHH_DATA_ROOT>/secrets (README §12), jamais une variable. Tout deploy/.env est exporté aux
 # commandes de ce script (set -a). Compte par passkey activé (SHH_COMPTES: "1" dans
 # compose.yaml) : clé vérifiée avant l'installation, SHH_DOMAIN exigé à shhgone.com (rp.id des
-# passkeys, définitif) ; aucun e-mail, aucun relais (une ancienne variable SHH_SMTP_* ou
-# SHH_MAIL_FROM, ou un ancien secret shh_smtp_mdp, fait refuser l'installation).
-# Ancien service (partages, salons, paiement) : ses données sont effacées après une installation
-# réussie (bases.sh, README §3.4) ; ses anciennes variables sont ignorées.
+# passkeys, définitif) ; aucun e-mail, aucun relais.
+# Depuis la 1.0.7 : bases neuves (D42-221, bases.sh, README §3.4).
 # État : deploy/.release (empreinte en service) et deploy/.release.prev (la précédente), leurs
 # versions dans deploy/.release.version et deploy/.release.prev.version, leurs commits dans
 # deploy/.release.commit et deploy/.release.prev.commit ; manifestes vérifiés dans

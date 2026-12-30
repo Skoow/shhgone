@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Chargé (source) par commun.sh et test-bases.sh, jamais lancé seul.
 # Copie des bases avant une mise à jour, et retour en arrière sûr malgré les migrations de schéma
-# (D42-32 de la spécification, README « Mise à jour et retour arrière ») ; effacement de l'ancien
-# service (partages, salons, paiement), une fois la mise à jour validée.
+# (D42-32 de la spécification, README « Mise à jour et retour arrière ») ; remise à zéro au départ de la
+# 1.0.7 (D42-221).
 #
 # Une image plus récente peut faire monter le schéma d'une base (PRAGMA user_version) ; une image plus ancienne refuse alors de l'ouvrir. Le retour arrière
 # automatique de deploy.sh et de preprod.sh, après un contrôle de santé raté, laisserait donc le
@@ -30,14 +30,10 @@
 
 # Bases du dossier de données, dans l'ordre de la copie. messagerie.db n'est jamais copiée : ses
 # trames ne vivent que 7 jours, copies comprises (décision 11 de l'étape 2 de la messagerie), et
-# elle n'est jamais sauvegardée (sauvegarder.sh). La version en ligne (1.0.7) ne la connaît pas :
-# un retour vers elle l'ignore. Limite : une fois la messagerie en ligne (schéma 4), une image
-# plus ancienne refuserait de l'ouvrir après une montée ; la première montée qui suivra devra dire
-# quoi faire au retour arrière. La remettre comme les autres ne suffirait pas : les rangs des trames
+# elle n'est jamais sauvegardée (sauvegarder.sh). Limite : après une montée de son schéma, une image
+# plus ancienne refuse de l'ouvrir ; la première montée devra dire quoi faire au retour arrière. La remettre comme les autres ne suffirait pas : les rangs des trames
 # reculeraient, et un appareil déjà plus loin ne relèverait pas les messages suivants.
-# shares et paiements : ancien service, pour la seule mise à jour depuis la 1.0.7 ; à ôter à la suivante,
-# avec tout « Ancien service » ci-dessous.
-BASES_NOMS=(shares comptes paiements)
+BASES_NOMS=(comptes)
 
 # _sous <fichier> <commande…> : commande sous le compte propriétaire du fichier ; root seulement le
 # change.
@@ -60,26 +56,25 @@ _base_sql() {
 	_sous "$db" sqlite3 -bail "$db" "$@"
 }
 
-# _effacer <fichier…> : effacement sûr (shred), sinon simple suppression ; absent : rien. Un fichier
+# _effacer <fichier…> : effacement sûr (shred), ou simple suppression s'il échoue ; absent : rien. Un fichier
 # qui porte encore un autre nom perd seulement celui-ci (shred détruirait le contenu de l'autre).
 _effacer() {
 	local f
 	for f in "$@"; do
 		[ -e "$f" ] || [ -L "$f" ] || continue
-		if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %h -- "$f")" = 1 ] && command -v shred >/dev/null 2>&1; then
-			shred -u -- "$f" 2>/dev/null || rm -f -- "$f"
-		else
-			rm -f -- "$f"
-		fi
+		# Sans -u : coupé, shred laisserait un fichier renommé que rien n'effacerait plus.
+		if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %h -- "$f")" = 1 ]; then shred -- "$f" 2>/dev/null || true; fi
+		rm -f -- "$f"
 	done
 }
 
-# effacer_copie <dossier de la copie> : la copie (bases, versions, puis « remise ») effacée ; le
-# dossier reste.
+# effacer_copie <dossier de la copie> : la copie effacée ; le dossier reste. « versions » d'abord : sans
+# elle, une copie à moitié effacée ne sert plus à rien (reprendre_bases la finit).
 effacer_copie() {
 	local d=$1
 	[ -d "$d" ] && [ ! -L "$d" ] || return 0
-	_effacer "$d"/*.db "$d"/*.db-wal "$d"/*.db-shm "$d"/*.db-journal "$d/versions" "$d/versions.tmp" "$d/image" "$d/remise"
+	rm -f -- "$d/versions" "$d/versions.tmp" "$d/remise" "$d/image"
+	_effacer "$d"/*.db "$d"/*.db-wal "$d"/*.db-shm "$d"/*.db-journal
 }
 
 # copie_a_garder <dossier des données> <dossier de la copie> <image en service> : vrai si une
@@ -145,7 +140,7 @@ restaurer_bases() {
 	local data=$1 dest=$2 b v n db err=0
 	[ -f "$dest/versions" ] || { echo "retour arrière : aucune copie des bases ($dest/versions absent)" >&2 && return 1; }
 	while read -r b v; do
-		[[ $b =~ ^(shares|comptes|paiements)$ ]] && [[ $v =~ ^[0-9]+$ ]] || {
+		[[ " ${BASES_NOMS[*]} " = *" $b "* ]] && [[ $v =~ ^[0-9]+$ ]] || {
 			echo "retour arrière : copie illisible ($dest/versions)" >&2
 			err=1
 			continue
@@ -199,67 +194,73 @@ reprendre_bases() {
 	effacer_copie "$2"
 }
 
-# --- Ancien service (partages, salons, paiement ; docs/plans/2026-12-30-retrait-ancien-service.md §3) ---
-# Le nouveau serveur ne lit ni ne purge plus ces données : elles partent dès que la mise à jour est
-# validée. Noms fixes, jamais un motif ; comptes.db, messagerie.db, fichiers/, supprimes/ et stats.db n'y sont pas.
-# Clés d'abord : ce qu'elles chiffrent est illisible sans elles.
-ANCIEN_FICHIERS=(kill.key paiements.db.efface paiements.db-wal paiements.db-shm paiements.db-journal
-	paiements.db.avant-restauration paiements.db-wal.avant-restauration paiements.db-shm.avant-restauration
-	ventes-suspendues shares.db shares.db-wal shares.db-shm shares.db-journal)
-ANCIEN_DOSSIERS=(kill salons salon-pieces blobs)
-ANCIEN_SECRET=shh_salons_cle
-# Schéma de comptes.db que la 1.0.7 ne sait plus ouvrir : preuve que le retour vers elle est fini.
-readonly SCHEMA_SANS_ANCIEN=23
+# --- Remise à zéro au départ de la 1.0.7 (D42-221 ; à ôter à la version suivante) ---
+# Personne n'utilise la 1.0.7 : la version suivante part de bases neuves. L'ancien dossier des données
+# est écarté entier (un renommage) dans <SHH_DATA_ROOT>/remise-107, puis effacé une fois la nouvelle
+# version contrôlée, ou remis tel quel si elle rate. « image » : la version en service au départ ;
+# tant que l'état noté dit encore elle, rien n'est validé.
+# Noms fixes, jamais un motif. Clés d'abord : ce qu'elles chiffrent est illisible sans elles.
+DEPART_FICHIERS=(kill.key
+	{comptes,paiements,shares,stats}.db{,-wal,-shm,-journal}
+	{comptes,paiements,shares}.db{,-wal,-shm}.avant-restauration
+	ventes-suspendues frozen maintenance)
+DEPART_DOSSIERS=(kill salons salon-pieces blobs)
 
-# paiements_libres <dossier des données> : vrai si paiements.db est absente, ou lisible et sans
-# argent reçu (commande payée, en anomalie ou révoquée ; pass qui n'est pas un accès offert).
-paiements_libres() {
-	local db=$1/paiements.db n
-	[ -e "$db" ] || [ -L "$db" ] || return 0
-	if [ ! -f "$db" ] || [ -L "$db" ] ||
-		! n=$(_base_sql "$db" ".timeout 10000" "SELECT (SELECT count(*) FROM commandes WHERE etat IN (2, 4, 5)) + (SELECT count(*) FROM passes WHERE offert = 0);" 2>/dev/null) ||
-		! [[ $n =~ ^[0-9]+$ ]]; then
-		echo "paiements.db illisible : impossible de savoir si une commande a été payée" >&2
-		return 1
-	fi
-	[ "$n" = 0 ] && return 0
-	echo "paiements.db contient $n commande(s) ou pass payé(s) : à régler (remboursement) avant de retirer le paiement" >&2
-	return 1
+# base_107 <dossier des données> : données de la 1.0.7, et d'elle seule : comptes.db au schéma 11 (une
+# version suivante ne l'écrit jamais) à côté de shares.db (qu'elle ne crée plus).
+base_107() {
+	[ -f "$1/shares.db" ] && [ ! -L "$1/shares.db" ] && [ -f "$1/comptes.db" ] && [ ! -L "$1/comptes.db" ] &&
+		[ "$(_base_sql "$1/comptes.db" ".timeout 10000" "PRAGMA user_version;" 2>/dev/null)" = 11 ]
 }
 
-# ancien_service <dossier des données> <dossier des secrets> : ce qui reste de l'ancien service.
-ancien_service() {
-	local n
-	for n in "$2/$ANCIEN_SECRET" "$1/paiements.db" "${ANCIEN_FICHIERS[@]/#/$1/}" "${ANCIEN_DOSSIERS[@]/#/$1/}"; do
-		if [ -e "$n" ] || [ -L "$n" ]; then printf '%s\n' "$n"; fi
+# ecarter_107 <SHH_DATA_ROOT> <image en service> : serveur arrêté ; dossier des données neuf à la place
+# de l'ancien, avec le gel des créations et la maintenance en cours.
+ecarter_107() {
+	local d=$1/data r=$1/remise-107 uid gid f
+	uid=$(stat -c %u "$d") && gid=$(stat -c %g "$d") &&
+		install -d -o "$uid" -g "$gid" -m 0700 "$r" "$r/neuf" && printf '%s\n' "$2" >"$r/image" || return 1
+	for f in frozen maintenance; do
+		if [ -f "$d/$f" ] && [ ! -L "$d/$f" ]; then cp -p -- "$d/$f" "$r/neuf/$f" || return 1; fi
 	done
+	sync -- "$r/image" "$r/neuf" "$r" && mv -T -- "$d" "$r/data" && mv -T -- "$r/neuf" "$d" && sync -- "$1" "$r"
 }
 
-# effacer_ancien_service <dossier des données> <dossier des secrets> <fichier…> : après une mise à jour validée,
-# serveur en marche. Fichiers donnés (état de la version d'avant, qui n'ouvrirait plus comptes.db) : ôtés d'abord. Refus si comptes.db est absente, illisible, ou encore ouvrable par la 1.0.7.
-# Coupée à n'importe quelle étape, elle se relance. Dans le dossier des données, sous le compte du serveur :
-# un lien qu'il y aurait posé ne fait rien effacer de plus que ce qu'il peut déjà effacer.
-effacer_ancien_service() {
-	local data=$1 v f
-	[ -n "$(ancien_service "$data" "$2")" ] || return 0
-	if [ ! -f "$data/comptes.db" ] || [ -L "$data/comptes.db" ] ||
-		! v=$(_base_sql "$data/comptes.db" ".timeout 10000" "PRAGMA quick_check(1); SELECT count(*) >= 0 FROM comptes; PRAGMA user_version;" 2>/dev/null) ||
-		[[ $v != ok$'\n'1$'\n'* ]] || [ "${v##*$'\n'}" -lt "$SCHEMA_SANS_ANCIEN" ]; then
-		echo "ancien service gardé : comptes.db absente, illisible ou pas encore au schéma $SCHEMA_SANS_ANCIEN" >&2
-		return 1
+# remettre_107 <SHH_DATA_ROOT> : serveur arrêté ; l'ancien dossier des données remis tel quel s'il
+# était écarté, le neuf jeté. Coupée, elle se relance.
+remettre_107() {
+	local d=$1/data r=$1/remise-107
+	if [ -d "$r/data" ]; then
+		if [ -e "$d" ] || [ -L "$d" ]; then
+			rm -rf --one-file-system -- "$r/jete" && mv -T -- "$d" "$r/jete" || return 1
+		fi
+		mv -T -- "$r/data" "$d" && sync -- "$1" "$r" || return 1
 	fi
-	paiements_libres "$data" || return 1
-	rm -f -- "${@:3}"
-	_effacer "$2/$ANCIEN_SECRET"
-	# Renommée d'abord : abîmée par un effacement coupé, elle ferait refuser la reprise.
-	if [ -e "$data/paiements.db" ]; then _sous "$data" mv -fT -- "$data/paiements.db" "$data/paiements.db.efface"; fi
-	for f in "${ANCIEN_FICHIERS[@]/#/$data/}"; do
-		if [ -f "$f" ] && [ ! -L "$f" ]; then _sous "$data" shred -u -- "$f" 2>/dev/null || true; fi
-		_sous "$data" rm -f -- "$f" || true
-	done
-	for f in "${ANCIEN_DOSSIERS[@]/#/$data/}"; do _sous "$data" rm -rf --one-file-system -- "$f" || true; done
-	sync -- "$data" "$2"
-	f=$(ancien_service "$data" "$2")
-	[ -z "$f" ] || { printf 'ancien service : effacement incomplet, reste :\n%s\n' "$f" >&2 && return 1; }
-	echo "ancien service (partages, salons, paiement) : données effacées"
+	rm -rf --one-file-system -- "$r"
+}
+
+# reprendre_107 <SHH_DATA_ROOT> <image en service> : serveur arrêté ; remise à zéro coupée avant d'être
+# validée : défaite. Validée : rien, la fin de l'installation l'efface.
+reprendre_107() {
+	local r=$1/remise-107
+	[ -d "$r" ] || return 0
+	if [ -d "$r/data" ]; then
+		[ -n "$2" ] || { echo "$r : données de la 1.0.7 écartées, mais deploy/.release ne dit pas quelle version est en service" >&2 && return 1; }
+		[ "$(cat "$r/image")" = "$2" ] || return 0
+		echo "installation précédente interrompue : données de la 1.0.7 remises"
+	fi
+	remettre_107 "$1"
+}
+
+# effacer_107 <SHH_DATA_ROOT> : nouvelle version validée ; données écartées effacées (le serveur en
+# marche n'y a plus accès ; un lien qu'il y aurait laissé n'est pas suivi). Un nom inconnu reste, et est dit.
+effacer_107() {
+	local r=$1/remise-107
+	local d=$r/data
+	if [ -d "$d" ]; then
+		_effacer "${DEPART_FICHIERS[@]/#/$d/}"
+		rm -rf --one-file-system -- "${DEPART_DOSSIERS[@]/#/$d/}"
+		rmdir -- "$d" 2>/dev/null ||
+			{ printf 'données de la 1.0.7 : effacement incomplet, reste dans %s :\n%s\n' "$d" "$(ls -A -- "$d")" >&2 && return 1; }
+	fi
+	rm -rf --one-file-system -- "$r"
 }

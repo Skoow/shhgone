@@ -20,9 +20,6 @@
 // Ce que la base dit, et pas plus : l'activité totale de chaque jour (octets,
 // inscriptions, erreurs…). Avec très peu d'utilisateurs, un total d'un jour peut correspondre à
 // une seule personne ; le jour d'une inscription est déjà dans comptes.db (cree_jour).
-//
-// Une base écrite avant le 30 décembre 2026 garde ses colonnes de l'ancien service, à zéro pour
-// les nouveaux jours, jusqu'à ce que Garde les efface.
 package historique
 
 import (
@@ -30,7 +27,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -43,14 +39,10 @@ import (
 // Garde : jours gardés, aujourd'hui compris (décision du 2 décembre : 400 jours).
 const Garde = 400
 
-// Version : PRAGMA user_version de stats.db.
-const Version = 1
+// Version : PRAGMA user_version de stats.db (1 : celle de la 1.0.7, jamais reprise, D42-221).
+const Version = 2
 
 const jourS = 86400
-
-// ErrPlusRecente : stats.db écrite par une version plus récente ; l'historique reste fermé
-// (le service, lui, démarre).
-var ErrPlusRecente = errors.New("stats.db créée par une version plus récente de Shhgone")
 
 // Compteurs : totaux d'un jour UTC. Que des entiers ≥ 0. Le nom JSON est aussi le nom de la
 // colonne de stats.db. agg : comment un relevé s'ajoute au jour, et comment des jours se
@@ -185,7 +177,7 @@ func jourDe(t time.Time) int64 { return t.Unix() / jourS * jourS }
 // schema : table jours, colonnes de Compteurs (toutes INTEGER ≥ 0).
 func schema() string {
 	var b strings.Builder
-	b.WriteString(`CREATE TABLE IF NOT EXISTS jours(
+	b.WriteString(`CREATE TABLE jours(
   jour INTEGER PRIMARY KEY CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % 86400 = 0)`)
 	for _, f := range champs {
 		b.WriteString(",\n  " + colonne(f.col))
@@ -205,25 +197,12 @@ func Ouvrir(c Config) (*Historique, error) {
 	if c.Chemin == "" || c.Now == nil || c.Lire == nil {
 		return nil, errors.New("historique : configuration incomplète")
 	}
-	f, err := os.OpenFile(c.Chemin, os.O_RDWR|os.O_CREATE, 0o600)
+	db, err := store.Ouvrir(c.Chemin, Version, schema())
 	if err != nil {
 		return nil, err
 	}
-	f.Close()
-	if err := serrer(c.Chemin); err != nil {
-		return nil, err
-	}
-	db, err := sql.Open("sqlite", "file:"+c.Chemin+"?"+store.Pragmas)
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
 	h := &Historique{db: db, now: c.Now, lire: c.Lire, plafond: c.Plafond}
-	if err := h.preparer(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := serrer(c.Chemin); err != nil {
+	if err := h.completer(); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -245,17 +224,8 @@ func Ouvrir(c Config) (*Historique, error) {
 	return h, nil
 }
 
-func (h *Historique) preparer() error {
-	var v int
-	if err := h.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
-		return err
-	}
-	if v > Version {
-		return ErrPlusRecente
-	}
-	if _, err := h.db.Exec(schema()); err != nil {
-		return err
-	}
+// completer : colonnes des compteurs ajoutés depuis la création de la base (sans changer Version).
+func (h *Historique) completer() error {
 	var connues []string
 	rows, err := h.db.Query(`SELECT name FROM pragma_table_info('jours')`)
 	if err != nil {
@@ -278,16 +248,6 @@ func (h *Historique) preparer() error {
 			if _, err := h.db.Exec(`ALTER TABLE jours ADD COLUMN ` + colonne(f.col)); err != nil {
 				return err
 			}
-		}
-	}
-	_, err = h.db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, Version))
-	return err
-}
-
-func serrer(chemin string) error {
-	for _, f := range []string{chemin, chemin + "-wal", chemin + "-shm"} {
-		if err := os.Chmod(f, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
 		}
 	}
 	return nil

@@ -10,7 +10,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `maj.sh` | mise à jour en une commande : lit l'empreinte signée dans la Release, puis lance `deploy.sh` (§3.2) |
 | `deploy.sh` | installe une version par empreinte, après vérification de sa provenance (§3), contrôle, revient en arrière ; commandes d'administration |
 | `commun.sh` | partie commune de `deploy.sh` et `preprod.sh` : réglages, verrous, contrôles de la machine, démarrage, contrôle de santé, retour arrière |
-| `bases.sh`, `test-bases.sh` | copie des bases avant chaque mise à jour et remise des bases migrées en cas de retour arrière (§3.4), chargé par `commun.sh` ; son banc d'essai, avec de vraies bases SQLite |
+| `bases.sh`, `test-bases.sh` | copie des bases avant chaque mise à jour, remise des bases migrées en cas de retour arrière, remise à zéro au départ de la 1.0.7 (§3.4), chargé par `commun.sh` ; son banc d'essai, avec de vraies bases SQLite |
 | `maintenance.sh`, `annonce.sh`, `test-maintenance.sh` | maintenance programmée (§5) : bandeau sur le site, puis créations refusées avant un redémarrage ; lecture de l'annonce (aussi par `etat.sh` et le bilan du lundi) ; son banc d'essai |
 | `preprod.sh`, `maintenance.html`, `test-preprod.sh` | préproduction (§15) : version de développement construite sur le serveur, derrière la barrière du `Caddyfile` ; page servie au public ; banc d'essai de la barrière (lancé par `test-proxy.sh`) |
 | `provenance.sh`, `test-provenance.sh` | vérification de l'image (signée, liée au manifeste par `image.json`) et de la provenance du site (manifeste signé par cosign, spec §28.7), chargée par `deploy.sh` ; son banc d'essai, sans réseau (§3) |
@@ -25,7 +25,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `sauvegarder.sh`, `systemd/` | sauvegarde quotidienne chiffrée (age) de `comptes.db`, et son minuteur (§12.4) |
 | `restaurer.sh` | vérification mensuelle et restauration d'une sauvegarde (§12.5) |
 | `test-restauration.sh` | sauvegarde, effacement, restauration et reconnexion d'un compte de test, en mémoire (§12.5) |
-| `test-depart-107.sh` | installation depuis la 1.0.7 avec les deux vrais serveurs : compte retrouvé, ancien service effacé, retour arrière (§3.4) ; à ôter à la version suivante |
+| `test-depart-107.sh` | installation depuis la 1.0.7 avec les deux vrais serveurs : bases neuves, anciennes données effacées, retour arrière, coupure à chaque étape (§3.4) ; à ôter à la version suivante |
 | `integrite.sh`, `test-integrite.sh`, `systemd/shhdrop-integrite.*` | empreinte du serveur sain vérifiée chaque nuit (dpkg, AIDE, bases, conteneurs, conformité), base refaite après chaque installation ; son banc d'essai, sur un faux système avec le vrai AIDE (§4, « Intégrité du serveur ») |
 | `installer-surveillance.sh` | pose et tient à jour, à chaque `deploy.sh`/`preprod.sh` : AIDE, `jq`, `dig`, `inotify-tools`, minuteurs, service des pièges, alerte SSH (PAM), SFTP coupé, `auditd` en mémoire (§4) |
 | `urgence.sh`, `test-urgence.sh` | commande d'urgence, une par cas d'alerte (`sudo /opt/shhdrop/deploy/urgence.sh <cas>`) : diagnostic, résumé, action seulement après « oui » ; mise à l'abri, traces d'incident, enquête ; son banc d'essai, commandes simulées (§4, « Commande d'urgence ») |
@@ -317,14 +317,17 @@ Contrôle fait par `deploy.sh` après le démarrage, sans option pour le sauter 
 À savoir :
 
 - **un redémarrage du serveur** ne perd ni compte, ni message en attente, ni fichier déjà reçu de la messagerie. Ne sont pas repris : limites de débit et défis anti-robot (remis à neuf), étapes d'inscription et d'ajout de passkey (à refaire). Relancer `deploy.sh` avec la même empreinte ne redémarre rien ;
-- **retour arrière sûr malgré une migration de schéma** (D42-32, `bases.sh`) : une image plus ancienne refuse une base de schéma plus récent (`comptes.db`, `messagerie.db`). `messagerie.db` n'est jamais copiée ni sauvegardée (messages chiffrés de passage) : si une version change un jour son schéma, le retour arrière automatique n'est plus possible, à dire dans cette version. C'est le cas de la version qui apporte la boîte fermée (`messagerie.db` version 2, colonne `fermee`, 24 décembre 2026) : une fois cette version démarrée, une image plus ancienne refuse `messagerie.db`. Avant chaque changement d'image, `deploy.sh` et `preprod.sh` **arrêtent proprement le serveur en service et copient ses bases** (API de sauvegarde de SQLite, sous le compte 65532, intégrité vérifiée, 0600, dans `<SHH_DATA_ROOT>/retour/` sur le volume chiffré ; refus si ce dossier est ailleurs ; l'ancienne copie est d'abord effacée par `shred`), puis démarrent la nouvelle image. Contrôle réussi : la copie est effacée (`shred`). Contrôle raté : le nouveau serveur est arrêté, **chaque base dont le schéma a changé est remise à la copie** avant de relancer l'ancienne image ; une base au même schéma est gardée telle quelle. **Ce qui est perdu dans une base remise** : tout ce qui y a été écrit entre la mise à jour et le retour arrière (quelques minutes au plus : la durée du contrôle) : comptes créés, passkeys et réglages changés pendant ces minutes. Pour l'éviter : annoncer la mise à jour (§5) quand elle change un schéma. La copie arrête le site quelques secondes de plus qu'avant (le temps de copier les bases, serveur arrêté). Un `deploy.sh rollback` lancé plus tard (hors de ce retour automatique) vers une image d'un schéma plus ancien échoue au contrôle et revient de lui-même à la version en service : sans copie de ce moment-là, il n'y a rien à remettre ;
+- **retour arrière sûr malgré une migration de schéma** (D42-32, `bases.sh`) : une image plus ancienne refuse une base de schéma plus récent (`comptes.db`, `messagerie.db`). `messagerie.db` n'est jamais copiée ni sauvegardée (messages chiffrés de passage) : si une version change un jour son schéma, le retour arrière automatique n'est plus possible, à dire dans cette version. Avant chaque changement d'image, `deploy.sh` et `preprod.sh` **arrêtent proprement le serveur en service et copient ses bases** (API de sauvegarde de SQLite, sous le compte 65532, intégrité vérifiée, 0600, dans `<SHH_DATA_ROOT>/retour/` sur le volume chiffré ; refus si ce dossier est ailleurs ; l'ancienne copie est d'abord effacée par `shred`), puis démarrent la nouvelle image. Contrôle réussi : la copie est effacée (`shred`). Contrôle raté : le nouveau serveur est arrêté, **chaque base dont le schéma a changé est remise à la copie** avant de relancer l'ancienne image ; une base au même schéma est gardée telle quelle. **Ce qui est perdu dans une base remise** : tout ce qui y a été écrit entre la mise à jour et le retour arrière (quelques minutes au plus : la durée du contrôle) : comptes créés, passkeys et réglages changés pendant ces minutes. Pour l'éviter : annoncer la mise à jour (§5) quand elle change un schéma. La copie arrête le site quelques secondes de plus qu'avant (le temps de copier les bases, serveur arrêté). Un `deploy.sh rollback` lancé plus tard (hors de ce retour automatique) vers une image d'un schéma plus ancien échoue au contrôle et revient de lui-même à la version en service : sans copie de ce moment-là, il n'y a rien à remettre ;
 - **installation coupée en route** (panne de courant, script tué) : relance la même commande, `maj.sh` ou `deploy.sh`. Les bases sont d'abord remises en ordre : une remise commencée est terminée ; si tu réinstalles plutôt la version d'avant (`deploy.sh "$(cat deploy/.release)"`), les bases que la nouvelle version avait changées reviennent à leur copie (perdu : ce qui y a été écrit depuis cette copie, dit à l'écran). Une base ne peut pas être remise : le serveur reste arrêté, la copie est gardée, la cause est affichée ;
-- **départ de l'ancien service** (partages, salons, paiement ; installation depuis la 1.0.7, `bases.sh`, prouvé par `test-depart-107.sh`) :
-  - **avant** : l'installation est refusée, sans rien toucher, si `paiements.db` est illisible ou contient une commande ou un pass payé (à rembourser d'abord). Un accès offert ne bloque pas : prévenir les personnes, il s'arrête. Pour laisser finir les partages et les salons en cours, geler les créations 7 jours avant : `sudo deploy/deploy.sh admin freeze` ; après l'installation, le bilan rappelle `admin unfreeze` ;
-  - **après un contrôle réussi** : `shares.db`, `blobs/`, `salons/`, `salon-pieces/`, `kill/`, `kill.key`, `paiements.db`, `ventes-suspendues` et la clé `secrets/shh_salons_cle` sont effacés, par leur nom, jamais par motif ; refus si `comptes.db` est absente, illisible ou encore au schéma de la 1.0.7. Coupé en route : relancer la même commande, il se finit. **Le retour vers la 1.0.7 n'est alors plus possible** ;
-  - **contrôle raté** : retour à la 1.0.7, rien de l'ancien service n'est touché ;
-  - les anciennes lignes de `deploy/.env` (`SHH_SALONS_MAX`, `SHH_WATCH_MAX`, `SHH_WS_MAX`, `SHH_GRATUIT_PART`, `SHH_SHARE_EGRESS_MAX`, `SHH_PREPROD_PAIEMENT*`…) sont ignorées : les effacer quand tu veux ;
-  - limites : sur un SSD, l'effacement de chaque bloc n'est pas garanti (le volume est chiffré) ; les sauvegardes de `paiements.db` déjà envoyées disparaissent avec la règle de 30 jours (§12.4) ;
+- **remise à zéro au départ de la 1.0.7** (D42-221, `bases.sh`, prouvé par `test-depart-107.sh`) : la commande est la même que d'habitude, rien de plus à taper ; aucun compte, bannissement, partage, salon, vente ni statistique n'est repris.
+  - **Quand** : seulement si `comptes.db` est exactement au schéma de la 1.0.7 (11) et que `shares.db` est là. Dès qu'elle est faite, `comptes.db` est au schéma 24 : elle ne peut pas se refaire ;
+  - **avant** : les données de la 1.0.7, choisies dans une liste fixe de noms, jamais par motif, sont mises de côté dans `<SHH_DATA_ROOT>/remise-107/` ; un nom inconnu reste en place, un lien symbolique fait refuser. La nouvelle version démarre sur des bases neuves ;
+  - **contrôle réussi** : elles sont effacées, avec `secrets/shh_salons_cle` et, s'il existe, `secrets/shh_oxapay_cle` (clé à révoquer aussi chez OxaPay). **Le retour vers la 1.0.7 n'est alors plus possible** ;
+  - **contrôle raté** : tout est remis à sa place et la 1.0.7 repart, intacte ;
+  - **coupé en route** : relancer la même commande ;
+  - **gardés** : `shh_comptes_cle` (elle calcule l'empreinte des pseudos ; ta copie hors ligne reste valable), le secret du relais des appels, l'empreinte du jeton d'administration, la clé et l'accès des sauvegardes ;
+  - les anciennes lignes de `deploy/.env` (`SHH_SALONS_MAX`, `SHH_WS_MAX`, `SHH_PREPROD_PAIEMENT*`…) sont ignorées : les effacer quand tu veux ;
+  - limites : sur un SSD, l'effacement de chaque bloc n'est pas garanti (le volume est chiffré) ; les sauvegardes de la 1.0.7 disparaissent avec la règle de 30 jours (§12.4) et `restaurer.sh` les refuse ;
 - le retour arrière remet l'image, `compose.yaml`, `Caddyfile` et la page de maintenance de la version d'avant (tirés de son commit vérifié, dans `deploy/.retour/`) ; `deploy.sh` et les autres scripts restent ceux de la copie du dépôt (§3.5). Pour les ramener en arrière : un nouveau commit signé qui les rétablit, une nouvelle Release, puis `deploy.sh` (une copie modifiée à la main, `git checkout <commit> -- deploy/` par exemple, est refusée par les verrous) ;
 - une version installée avant la vérification de provenance n'a pas de numéro (`deploy/.release.version` absent), et une version installée avant les verrous n'a pas de commit (`deploy/.release.commit` absent) : `rollback` vers elle est refusé, et le contrôle d'un retour arrière automatique vers une version sans numéro échoue (le site reste alors à vérifier à la main) ;
 - `deploy/deploy.sh "$(cat deploy/.release)"` (après un redémarrage, §5) réinstalle l'image en service avec sa version et son commit déjà vérifiés (`deploy/.release.version`, `deploy/.release.commit`) : la provenance et les verrous sont revérifiés (§3.5), ce qui demande Sigstore et `ghcr.io` (et `github.com` si les manifestes ne sont pas déjà gardés dans `deploy/.provenance/`) ;
@@ -990,9 +993,9 @@ Un job rouge = une faille connue : GitHub envoie un e-mail d'échec au propriét
 - **Envoi complet à travers Caddy** : `test-proxy.sh` prouve le relais (`/api/captcha`, corps d'un segment, en-têtes, octets), pas l'envoi puis la lecture d'un fichier par l'app. À faire à la main après la première installation (tests manuels de la §14).
 - **WebSocket de la messagerie** : `test-proxy.sh` le garde ouvert 75 s à travers Caddy, en HTTP/1.1. Le WebSocket par HTTP/2 (RFC 8441) est désactivé (`GODEBUG` de `compose.yaml`, contrôlé par `test-preprod.sh`) ; l'essai court ne dépasse pas les délais de Caddy : la première coupure possible est à **5 min** (`read_body 5m`). L'essai long se lance avec `WS_GARDE=660`.
 
-## 10. Ancien service
+## 10. Anciennes adresses
 
-Les partages, les salons et le paiement ont quitté Shhgone : plus de route, de base, de variable ni de secret. Leurs données partent à l'installation (§3.4). Les anciennes adresses du site répondent 410.
+Les adresses des partages, des salons et des offres, retirés, répondent 410.
 
 ## 11. Capacité du serveur
 
@@ -1027,11 +1030,6 @@ Avec `SHH_COMPTES: "0"` : aucune route `/api/account/*` et aucun fichier lu dans
 
 Le serveur Go reste sur le réseau Docker `interne` (`internal: true`), **sans aucune route vers Internet**. Il n'envoie aucun e-mail : ni relais SMTP, ni profil Compose `comptes`, ni variable d'envoi.
 
-Garde-fous :
-- le serveur refuse de démarrer si une ancienne variable `SHH_SMTP_*` ou `SHH_MAIL_FROM` est encore posée ;
-- `deploy.sh` refuse ces variables dans `deploy/.env` ;
-- `deploy.sh` refuse aussi un fichier `secrets/shh_smtp_mdp` resté en place : l'effacer avec `shred -u`, puis révoquer le mot de passe chez l'ancien fournisseur.
-
 Tests :
 - `make test-sortie` : configuration résolue (aucun relais de sortie, serveur sur `interne` seul) ; avec un démon Docker, Internet injoignable depuis le serveur (`shhcheck joindre`) ;
 - `make lint-deploy` : tests de `shhcheck joindre`.
@@ -1056,7 +1054,7 @@ cd /srv/shhdrop/secrets
 chown 65532:65532 shh_comptes_cle && chmod 0400 shh_comptes_cle
 ```
 
-**Elle ne sert qu'aux pseudos.** Le serveur en tire `K_pseudo`, qui sert à calculer l'empreinte `p_empreinte`, garante de l'unicité d'un pseudo sans le garder en clair. Elle n'ouvre aucun coffre, ne vérifie aucune passkey et ne retrouve aucun compte.
+**Elle ne sert qu'aux pseudos.** Le serveur en tire `K_pseudo`, qui sert à calculer l'empreinte `p_exact`, garante de l'unicité d'un pseudo sans le garder en clair. Elle n'ouvre aucun coffre, ne vérifie aucune passkey et ne retrouve aucun compte.
 
 Si elle est perdue :
 - les comptes restent utilisables (passkeys, clé de récupération, coffres) ;
@@ -1071,7 +1069,7 @@ Elle ne se change pas non plus (conception §5.2). Donc, dès sa création :
 ### 12.3 Activer le compte
 
 1. Créer le secret du §12.2 et en faire la copie hors ligne.
-2. Dans `deploy/.env`, mettre `SHH_DOMAIN=shhgone.com` et ne laisser aucune variable `SHH_SMTP_*` ni `SHH_MAIL_FROM` (modèle dans `env.example`). On peut y régler aussi `SHH_COMPTES_JOUR`, le plafond d'inscriptions par jour pour tout le site (500 par défaut). Le dernier quart de ce plafond est réservé aux connexions qui n'ont encore créé aucun compte ce jour-là. **Avant l'ouverture au public**, relever `SHH_COMPTES_MAX` (10 000 comptes au plus par défaut : au-delà, toute inscription est refusée) à la taille attendue, dans la limite du disque (§12.4). Serveur déjà installé : faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») avant l'étape 4.
+2. Dans `deploy/.env`, mettre `SHH_DOMAIN=shhgone.com` (modèle dans `env.example`). On peut y régler aussi `SHH_COMPTES_JOUR`, le plafond d'inscriptions par jour pour tout le site (500 par défaut). Le dernier quart de ce plafond est réservé aux connexions qui n'ont encore créé aucun compte ce jour-là. **Avant l'ouverture au public**, relever `SHH_COMPTES_MAX` (10 000 comptes au plus par défaut : au-delà, toute inscription est refusée) à la taille attendue, dans la limite du disque (§12.4). Serveur déjà installé : faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») avant l'étape 4.
 3. Dans `compose.yaml`, poser `SHH_COMPTES: "1"` (fichier relu et commité) ; `SHH_ORIGIN` y est déjà posée.
 4. Lancer `deploy/deploy.sh sha256:<empreinte> <x.y.z> <commit>` (§3.2) : le secret est contrôlé.
 5. Installer la sauvegarde du §12.4 **le même jour**, puis essayer une restauration (§12.5).
@@ -1145,7 +1143,7 @@ deploy/restaurer.sh verifier comptes-<date>.db.age sauvegarde.cle   # « intégr
 
    **Ni liste ni objet : refus, rien n'est installé** (rien ne prouverait qu'aucun compte n'a été supprimé). La liste n'existe qu'à partir du premier compte supprimé envoyé : sur un volume neuf, elle manque toujours. Seulement si le stockage n'a vraiment aucun objet `supprimes-*` (aucun compte supprimé depuis 30 jours) : `--sans-liste` ; les comptes encore dans la file sont tout de même effacés, les autres supprimés depuis la copie reviennent (à écrire au registre des violations et à dire dans l'avis du site).
 
-   Une sauvegarde faite par une version plus ancienne se restaure aussi (le serveur la migre à son démarrage) ; un ancien `paiements-<date>.db.age` est refusé. Le clair est déchiffré dans le dossier de données lui-même (volume chiffré), vérifié (`integrity_check`, tables), installé (compte 65532, 0600). `--remplacer` garde l'ancienne base à côté (`comptes.db.avant-restauration`, avec son `-wal`) : l'effacer une fois un compte de contrôle reconnecté.
+   Une sauvegarde d'un schéma plus ancien se restaure aussi (le serveur la migre à son démarrage), sauf celles d'avant la remise à zéro (schéma sous 24), refusées. Le clair est déchiffré dans le dossier de données lui-même (volume chiffré), vérifié (`integrity_check`, tables), installé (compte 65532, 0600). `--remplacer` garde l'ancienne base à côté (`comptes.db.avant-restauration`, avec son `-wal`) : l'effacer une fois un compte de contrôle reconnecté.
 4. `systemctl start shhdrop-supprimes.timer`, puis se connecter avec un compte de contrôle (sa passkey).
 
 Règles et effets :
@@ -1169,9 +1167,7 @@ Règles et effets :
   - **KeyPackages** : ceux servis depuis la sauvegarde reviennent et peuvent être servis une seconde fois ; le second Welcome fait avec l'un d'eux ne s'ouvre pas chez le destinataire (KeyPackage déjà utilisé) : la demande n'est ni montrée ni effacée (purge à 30 jours) ; l'expéditeur la voit toujours « en attente » et peut l'envoyer de nouveau.
 - **demandes de contact** : jamais sauvegardées (`demandes`, retirée de la copie, et encore à la restauration pour une copie plus ancienne) : les demandes pas encore relevées par l'appareil sont perdues ; l'expéditeur, qui voit sa demande toujours « en attente », peut l'envoyer de nouveau.
 
-## 13. Paiement
-
-Retiré avec l'ancien service : aucune vente, aucun pass, aucun prestataire (§3.4, §10).
+## 13. (retiré)
 
 ## 14. Appels audio et vidéo de la messagerie : relais TURN intégré
 

@@ -78,7 +78,6 @@ type AppareilExport struct {
 // Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
 // déchiffré (profil, listes).
 type Export struct {
-	// Plus d'« ancienneté depuis » (retirée le 6 décembre, campagne d'essais, ADMIN-3).
 	CreeLe, VuMois string
 	PseudoChanges  []string // jours des 3 derniers changements comptés, le plus récent d'abord
 	Sessions       []SessionExport

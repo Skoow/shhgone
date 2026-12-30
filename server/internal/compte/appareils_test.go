@@ -23,6 +23,19 @@ func (b *banc) recupAvec(t testing.TB, h [16]byte, aR [32]byte, a appareilTest) 
 	return b.s.Recup(netip.AddrFrom4([4]byte{198, 51, byte(ipTest >> 8), byte(ipTest)}), aR, OptionsSession{}, a.signer(defi), defi)
 }
 
+// recupConnu : la même, sur un appareil d'abord connu du compte.
+func (b *banc) recupConnu(t testing.TB, h [16]byte, aR [32]byte, a appareilTest) (Ouverture, error) {
+	t.Helper()
+	vu, err := a.signer([32]byte{}).vu([32]byte{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.s.tx(func(tx *sql.Tx) error { return ajouterConnuTx(tx, h, vu, b.clk.Now()) }); err != nil {
+		t.Fatal(err)
+	}
+	return b.recupAvec(t, h, aR, a)
+}
+
 var ipTest int // une adresse par essai : la limite des essais de clé ne compte pas ici
 
 func attente(t *testing.T, err error) ErrEnAttente {
@@ -43,8 +56,7 @@ func TestAppareilConnu(t *testing.T) {
 	aR := alea32()
 	A, B, C := nouvelAppareil(), nouvelAppareil(), nouvelAppareil()
 
-	// Compte sans appareil connu (d'avant le 20 décembre) : le premier devient connu.
-	oa, err := b.recupAvec(t, h, aR, A)
+	oa, err := b.recupConnu(t, h, aR, A)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +204,7 @@ func enAttente(t *testing.T) (b *banc, h [16]byte, aR [32]byte, oa Ouverture, at
 	b = nouveauBanc(t)
 	h, _, _ = b.inscrire(t, "lea")
 	aR = alea32()
-	oa, err := b.recupAvec(t, h, aR, nouvelAppareil())
+	oa, err := b.recupConnu(t, h, aR, nouvelAppareil())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +230,7 @@ func TestRetirerPasskeyAnnuleSaDemande(t *testing.T) {
 	b := nouveauBanc(t)
 	h, _, _ := b.inscrire(t, "lea")
 	aR := alea32()
-	oa, err := b.recupAvec(t, h, aR, nouvelAppareil())
+	oa, err := b.recupConnu(t, h, aR, nouvelAppareil())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +335,7 @@ func TestBornesAppareils(t *testing.T) {
 		return n
 	}
 	premier := nouvelAppareil()
-	o, err := b.recupAvec(t, h, aR, premier)
+	o, err := b.recupConnu(t, h, aR, premier)
 	if err != nil {
 		t.Fatal(err)
 	}

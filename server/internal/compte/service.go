@@ -234,7 +234,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 		!PseudoChoisi(nc.PCanon, nc.PExact) {
 		return [32]byte{}, ErrRequete
 	}
-	pe, err := s.empreintePseudo(nc.PCanon)
+	permis, err := pseudoPermis(nc.PCanon)
 	if err != nil {
 		return [32]byte{}, err
 	}
@@ -242,9 +242,9 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err != nil {
 		return [32]byte{}, ErrRequete
 	}
-	if pris, err := pseudoPrisTx(tx, pe, px, now); err != nil {
+	if pris, err := pseudoPrisTx(tx, px, now); err != nil {
 		return [32]byte{}, err
-	} else if pris || pe == [32]byte{} {
+	} else if pris || !permis {
 		return [32]byte{}, ErrPseudoPris
 	}
 	var x int
@@ -268,9 +268,9 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 		return [32]byte{}, ErrBusy
 	}
 	j, m := jourDe(now), moisDe(now)
-	if _, err := tx.Exec(`INSERT INTO comptes(h, p_empreinte, pseudo_jour, v_r, env_r, blob_profil, gen_profil,
-		blob_prive, gen_prive, cree_jour, vu_mois, p_exact) VALUES(?,?,0,?,?,?,1,?,1,?,?,?)`,
-		h[:], px[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, m, px[:]); err != nil {
+	if _, err := tx.Exec(`INSERT INTO comptes(h, p_exact, v_r, env_r, blob_profil, gen_profil,
+		blob_prive, gen_prive, cree_jour, vu_mois) VALUES(?,?,?,?,?,1,?,1,?,?)`,
+		h[:], px[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, m); err != nil {
 		return [32]byte{}, err
 	}
 	if err := insererPasskeyTx(tx, h, pk, now); err != nil {
@@ -339,12 +339,12 @@ func (s *Service) txDe(c Courante, f func(*sql.Tx) error) error {
 
 // pseudoPrisTx : un compte ou une identité ajoutée a déjà ce pseudo (px, casse ignorée), ou l'a libéré
 // il y a moins de PseudoGardeJours jours, ou un bannissement le garde : même réponse, « pas
-// disponible ». pe (forme canonique) : seulement les pseudos gardés avant le schéma 22 sans p_exact.
-func pseudoPrisTx(tx *sql.Tx, pe, px [32]byte, now time.Time) (bool, error) {
+// disponible ».
+func pseudoPrisTx(tx *sql.Tx, px [32]byte, now time.Time) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte IN (?1,?2) UNION ALL SELECT 1 FROM annuaire WHERE p_exact=?1
-UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_empreinte IN (?1,?2) AND fin_jour>?3
-UNION ALL SELECT 1 FROM bannis WHERE p_exact=?1 LIMIT 1`, px[:], pe[:], jourDe(now)).Scan(&x)
+	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_exact=?1 UNION ALL SELECT 1 FROM annuaire WHERE p_exact=?1
+UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_exact=?1 AND fin_jour>?2
+UNION ALL SELECT 1 FROM bannis WHERE p_exact=?1 LIMIT 1`, px[:], jourDe(now)).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -361,7 +361,7 @@ func finGarde(now time.Time) int64 { return jourDe(now) + (PseudoGardeJours+1)*j
 
 // libererPseudoTx : garde le pseudo du compte h, avant qu'il ne le quitte.
 func libererPseudoTx(tx *sql.Tx, now time.Time, h [16]byte) error {
-	_, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM comptes WHERE h=?`,
+	_, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_exact, fin_jour) SELECT p_exact, ? FROM comptes WHERE h=?`,
 		finGarde(now), h[:])
 	return err
 }
@@ -376,17 +376,14 @@ func pseudoExactBanniTx(tx *sql.Tx, px [32]byte) (bool, error) {
 	return err == nil, err
 }
 
-// empreintePseudo : empreinte de p_canon (EmpreintePseudo) ; forme fausse : ErrRequete ; réservé ou interdit :
-// l'empreinte nulle (même réponse qu'un pseudo pris, après les mêmes contrôles).
-func (s *Service) empreintePseudo(pCanon []byte) ([32]byte, error) {
-	pe, err := s.cles.EmpreintePseudo(pCanon)
-	switch {
-	case errors.Is(err, ErrPseudoCanon):
-		return [32]byte{}, ErrRequete
-	case err != nil:
-		return [32]byte{}, nil
+// pseudoPermis : p_canon ni réservé ni interdit (sinon même réponse qu'un pseudo pris, après les mêmes
+// contrôles) ; forme fausse : ErrRequete.
+func pseudoPermis(pCanon []byte) (bool, error) {
+	err := permis(pCanon)
+	if errors.Is(err, ErrPseudoCanon) {
+		return false, ErrRequete
 	}
-	return pe, nil
+	return err == nil, nil
 }
 
 // pseudoLibre : p_canon libre et pseudo exact pas banni ? Réservé ou interdit : pris (même
@@ -396,7 +393,7 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
-	pe, err := s.empreintePseudo(pCanon)
+	permis, err := pseudoPermis(pCanon)
 	if err != nil {
 		return false, err
 	}
@@ -407,10 +404,10 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	var pris bool
 	err = s.tx(func(tx *sql.Tx) error {
 		var err error
-		pris, err = pseudoPrisTx(tx, pe, px, s.now())
+		pris, err = pseudoPrisTx(tx, px, s.now())
 		return err
 	})
-	return err == nil && !pris && pe != [32]byte{}, err
+	return err == nil && !pris && permis, err
 }
 
 // PseudoVerifierEtape : pseudo/verifier pendant une inscription (étape vivante), 300 par heure
@@ -504,7 +501,7 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	if !PseudoChoisi(pCanon, exact) {
 		return ErrRequete
 	}
-	pe, err := s.empreintePseudo(pCanon)
+	permis, err := pseudoPermis(pCanon)
 	if err != nil {
 		return err
 	}
@@ -516,22 +513,21 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	return s.tx(func(tx *sql.Tx) error {
 		var jours [PseudoChangementsAn]int64
 		var actuel []byte
-		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, p_empreinte FROM comptes WHERE h=?`, c.H[:]).
+		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, p_exact FROM comptes WHERE h=?`, c.H[:]).
 			Scan(&jours[0], &jours[1], &jours[2], &actuel); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrSession
 			}
 			return err
 		}
-		// Compte d'avant le schéma 9 : son pseudo n'est connu que par sa forme canonique.
-		if pe != [32]byte{} && (bytes.Equal(actuel, px[:]) || bytes.Equal(actuel, pe[:])) {
+		if permis && bytes.Equal(actuel, px[:]) {
 			if banni, err := pseudoExactBanniTx(tx, px); err != nil || banni {
 				if err == nil {
 					err = ErrPseudoPris
 				}
 				return err
 			}
-			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?1, p_exact=?1 WHERE h=?2`, px[:], c.H[:])
+			return pseudoOublieTx(tx, c.H)
 		}
 		if d := pseudoAttente(now, jours); d > 0 {
 			return ErrLimit{d}
@@ -540,27 +536,26 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {
 			return ErrLimit{heureSuivante(now)}
 		}
-		if pris, err := pseudoPrisTx(tx, pe, px, now); err != nil {
+		if pris, err := pseudoPrisTx(tx, px, now); err != nil {
 			return err
-		} else if pris || pe == [32]byte{} {
+		} else if pris || !permis {
 			return ErrPseudoPris
 		}
 		if err := libererPseudoTx(tx, now, c.H); err != nil {
 			return err
 		}
-		return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?1, p_exact=?1, pseudo_jour=?2, pseudo_jour2=?3, pseudo_jour3=?4 WHERE h=?5`,
-			px[:], jourDe(now), jours[0], jours[1], c.H[:])
+		if _, err := tx.Exec(`UPDATE comptes SET p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
+			px[:], jourDe(now), jours[0], jours[1], c.H[:]); err != nil {
+			return err
+		}
+		return pseudoOublieTx(tx, c.H)
 	})
 }
 
-// pseudoChangeTx : le pseudo du compte h change (q, casse comprise) ; son entrée
-// d'annuaire n'est plus trouvable par la recherche ni proposée en suggestion (cle_recherche,
+// pseudoOublieTx : le pseudo du compte h a changé (casse comprise) ; son entrée d'annuaire n'est plus trouvable par la recherche ni proposée en suggestion (cle_recherche,
 // pseudo_affiche et canon NULL) jusqu'à la prochaine
 // écriture de l'appareil, qui envoie le nouveau pseudo (messagerie étape 1). Sans entrée : rien.
-func pseudoChangeTx(tx *sql.Tx, h [16]byte, q string, args ...any) error {
-	if _, err := tx.Exec(q, args...); err != nil {
-		return err
-	}
+func pseudoOublieTx(tx *sql.Tx, h [16]byte) error {
 	_, err := tx.Exec(`UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE h=?`, h[:])
 	return err
 }

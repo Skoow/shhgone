@@ -123,15 +123,14 @@ func scanBan(r scanner) (ligneBan, error) {
 func empreinteCred(credID []byte) [32]byte { return sha256.Sum256(credID) }
 
 // passkeyBannie : la passkey bannie credID d'un compte effacé, avec sa clé publique, pour vérifier
-// une signature à la connexion (ConnexionFin), et son bannissement. Inconnue, ou gardée sans clé
-// (ligne venue du schéma 8) : ErrIdentifiants, la réponse d'une passkey inconnue.
+// une signature à la connexion (ConnexionFin), et son bannissement. Inconnue : ErrIdentifiants.
 func (s *Service) passkeyBannie(credID []byte) (Passkey, *BanVue, error) {
 	e := empreinteCred(credID)
 	var p Passkey
 	var id []byte
-	var be, alg sql.NullInt64
-	err := s.db.QueryRow(`SELECT id, cle_pub, alg, be FROM bannis_passkeys WHERE cred_e=?`, e[:]).Scan(&id, &p.ClePub, &alg, &be)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (p.ClePub == nil || !alg.Valid || !be.Valid)) {
+	var be int
+	err := s.db.QueryRow(`SELECT id, cle_pub, alg, be FROM bannis_passkeys WHERE cred_e=?`, e[:]).Scan(&id, &p.ClePub, &p.Alg, &be)
+	if errors.Is(err, sql.ErrNoRows) {
 		return Passkey{}, nil, ErrIdentifiants
 	}
 	if err != nil {
@@ -141,7 +140,7 @@ func (s *Service) passkeyBannie(credID []byte) (Passkey, *BanVue, error) {
 	if err != nil {
 		return Passkey{}, nil, err
 	}
-	p.CredID, p.Alg, p.BE = credID, alg.Int64, be.Int64 == 1
+	p.CredID, p.BE = credID, be == 1
 	v := l.vue()
 	return p, &v, nil
 }
@@ -170,8 +169,7 @@ func credBannieTx(tx *sql.Tx, credID []byte) (bool, error) {
 }
 
 // CompteDe : le compte dont le pseudo principal est exact (casse ignorée). Aucun, ou déjà bloqué :
-// ErrEtape. Le pseudo d'une identité ajoutée n'y mène pas (le serveur ne la relie à aucun compte), ni
-// celui d'un compte d'avant le schéma 9 : sa forme canonique est aussi celle de ses sosies.
+// ErrEtape. Le pseudo d'une identité ajoutée n'y mène pas (le serveur ne la relie à aucun compte).
 func (s *Service) CompteDe(exact []byte) ([16]byte, error) {
 	px, err := s.cles.EmpreinteExacte(exact)
 	if err != nil {
@@ -201,8 +199,8 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 	rand.Read(l.id[:])
 	var fermees [][32]byte
 	err := s.tx(func(tx *sql.Tx) error {
-		r, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, salons_fermes, p_exact, h)
-			SELECT ?, ?, ?, 0, p_exact, h FROM comptes WHERE h=? AND `+nonBanni, l.id[:], l.debut, l.motif, h[:])
+		r, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, p_exact, h)
+			SELECT ?, ?, ?, p_exact, h FROM comptes WHERE h=? AND `+nonBanni, l.id[:], l.debut, l.motif, h[:])
 		if err != nil {
 			return err
 		}

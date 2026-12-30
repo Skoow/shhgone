@@ -65,7 +65,7 @@ func (b *banc) ouvrirSession(t *testing.T, h [16]byte, persistante bool) [32]byt
 	var j [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		j, err = b.s.insererSessionTx(tx, h, OptionsSession{Persistante: persistante}, false, b.clk.Now())
+		j, err = b.s.insererSessionTx(tx, h, OptionsSession{Persistante: persistante, appareil: optionsTest.appareil}, false, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)

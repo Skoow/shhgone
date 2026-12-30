@@ -8,7 +8,7 @@ import (
 )
 
 // TestInterrupteurs : le serveur entier, pour chaque combinaison de SHH_COMPTES et du relais des
-// appels ; GET /api/status suit ce qui est servi, et les routes de l'ancien service n'existent plus.
+// appels ; GET /api/status suit ce qui est servi.
 func TestInterrupteurs(t *testing.T) {
 	const absente = `{"error":"not_found"}`
 	relais := filepath.Join(t.TempDir(), "turn")
@@ -18,9 +18,6 @@ func TestInterrupteurs(t *testing.T) {
 	type route struct{ method, path string }
 	compte := []route{{"GET", "/api/account"}, {"POST", "/api/account/signin/begin"}, {"GET", "/api/directory/key"},
 		{"POST", "/api/directory/search"}, {"POST", "/api/identities/delete"}, {"GET", "/api/boxes/ws"}}
-	ancien := []route{{"POST", "/api/shares"}, {"GET", "/api/shares/meta"}, {"POST", "/api/manage/destroy"}, {"POST", "/api/rooms"},
-		{"GET", "/api/rooms/ws"}, {"POST", "/api/rooms/call"}, {"POST", "/api/payment/begin"}, {"GET", "/api/account/rooms"},
-		{"POST", "/api/account/pass"}, {"POST", "/api/account/username/available"}}
 	tests := []struct {
 		name           string
 		compte, relais bool
@@ -42,21 +39,16 @@ func TestInterrupteurs(t *testing.T) {
 				cfg.TurnURLs, cfg.TurnSecretFile = []string{"turn:turn.shhgone.com:3478"}, relais
 			}
 			addr, _, _ := serveur(t, cfg)
-			servie := func(rs []route, attendu bool) {
-				t.Helper()
-				for _, r := range rs {
-					var body []byte
-					if r.method != "GET" {
-						body = []byte(`{}`)
-					}
-					code, b := appel(t, addr, r.method, r.path, body)
-					if (code == 404 && strings.TrimSpace(string(b)) == absente) == attendu {
-						t.Errorf("%s %s : %d %s, servie attendu %v", r.method, r.path, code, b, attendu)
-					}
+			for _, r := range compte {
+				var body []byte
+				if r.method != "GET" {
+					body = []byte(`{}`)
+				}
+				code, b := appel(t, addr, r.method, r.path, body)
+				if (code == 404 && strings.TrimSpace(string(b)) == absente) == tt.compte {
+					t.Errorf("%s %s : %d %s, servie attendu %v", r.method, r.path, code, b, tt.compte)
 				}
 			}
-			servie(compte, tt.compte)
-			servie(ancien, false)
 			if code, b := appel(t, addr, "GET", "/api/status", nil); code != 200 || !strings.Contains(string(b), tt.services) {
 				t.Errorf("statut : %d %s, attendu %s", code, b, tt.services)
 			}

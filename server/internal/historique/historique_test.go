@@ -3,13 +3,17 @@ package historique
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 // banc : horloge et relevé réglables.
@@ -215,13 +219,13 @@ func TestServeurNeVoitRien(t *testing.T) {
 	}
 }
 
-// Version plus récente : refus d'ouvrir (le service démarre sans historique).
-func TestVersionPlusRecente(t *testing.T) {
+// Autre version : refus d'ouvrir (le service démarre sans historique).
+func TestAutreVersion(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
 	h.db.Exec(`PRAGMA user_version=99`)
 	h.Close()
-	if _, err := Ouvrir(Config{Chemin: b.chemin, Now: time.Now, Lire: func() Compteurs { return Compteurs{} }}); err != ErrPlusRecente {
+	if _, err := Ouvrir(Config{Chemin: b.chemin, Now: time.Now, Lire: func() Compteurs { return Compteurs{} }}); !errors.Is(err, store.ErrVersion) {
 		t.Fatal(err)
 	}
 }
@@ -234,7 +238,7 @@ func TestColonneAjoutee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE TABLE jours(jour INTEGER PRIMARY KEY, inscriptions INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE jours(jour INTEGER PRIMARY KEY, inscriptions INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID; PRAGMA user_version=` + strconv.Itoa(Version)); err != nil {
 		t.Fatal(err)
 	}
 	db.Exec(`INSERT INTO jours VALUES(?, 3)`, jourUnix(b.now))

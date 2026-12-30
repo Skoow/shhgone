@@ -133,10 +133,6 @@ func TestSegmentRatePer48(t *testing.T) {
 	}
 }
 
-var testUploadN atomic.Int64
-
-type stepClock struct{ t time.Time }
-
 // Point D8 du rapport de performance : SegmentsPerMin réglable (SHH_SEGMENTS_PER_MIN).
 func TestSegmentRateReglable(t *testing.T) {
 	now := t0

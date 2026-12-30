@@ -204,8 +204,6 @@ func TestPage(t *testing.T) {
 				t.Errorf("espace de noms SVG : attendu une fois dans admin.js")
 			}
 			corps = strings.Replace(corps, "'http://www.w3.org/2000/svg'", "", 1)
-			// Seul accès au stockage : l'effacement des noms qu'une ancienne version y gardait.
-			corps = strings.Replace(corps, "localstorage.removeitem('shh-admin-noms-offerts')", "", 1)
 		}
 		for _, interdit := range []string{"http://", "https://", "src=\"//", "url(", "@import", "innerhtml", "outerhtml",
 			"insertadjacenthtml", "document.write", "eval(", "localstorage", "sessionstorage", "document.cookie", "indexeddb",

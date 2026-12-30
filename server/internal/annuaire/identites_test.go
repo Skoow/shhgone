@@ -14,7 +14,7 @@ import (
 // jetonIdentite : un jeton « identité » d'un compte neuf de pseudo p.
 func (b *banc) jetonIdentite(t testing.TB, p string) []byte {
 	t.Helper()
-	return b.jetonsDe(t, b.compte(t, p, false), Identite, 1)[0]
+	return b.jetonsDe(t, b.compte(t, p), Identite, 1)[0]
 }
 
 // creer : identité ajoutée de pseudo p et de durée jours.
@@ -87,7 +87,7 @@ func TestCreerIdentiteDurees(t *testing.T) {
 // identité, réservé) ou boîte prise : rien n'est dépensé, le même jeton sert ensuite.
 func TestCreerIdentiteJeton(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	j := b.jetonsDe(t, h, Identite, 1)[0]
 	reqs, _ := b.requetesJetons(t, Identite, 1)
 	var lim compte.ErrLimit
@@ -164,7 +164,7 @@ func TestCreerIdentiteRejouee(t *testing.T) {
 // clé, celle d'une jetable ne bouge jamais.
 func TestEcrireIdentite(t *testing.T) {
 	b := nouveauBanc(t)
-	h := b.compte(t, "lea", false)
+	h := b.compte(t, "lea")
 	fixe, ef := b.creer(t, "fixe", 0, b.jetonsDe(t, h, Identite, 1)[0])
 	jet, ej := b.creer(t, "velo", 30, b.jetonIdentite(t, "bob"))
 	fin := func(e Ecriture) int {
@@ -365,7 +365,7 @@ func TestMarqueJetable(t *testing.T) {
 		if err != nil || f == nil || f.Jetable != jetable {
 			t.Fatal("recherche", f, err)
 		}
-		f, err = b.parQR(f.Boite, b.jetonsDe(t, b.compte(t, "moi"+c.pseudo, false), Demande, 1)[0])
+		f, err = b.parQR(f.Boite, b.jetonsDe(t, b.compte(t, "moi"+c.pseudo), Demande, 1)[0])
 		if err != nil || f == nil || f.Jetable != jetable {
 			t.Fatal("clé par boîte", f, err)
 		}

@@ -53,7 +53,7 @@ type Ecriture struct {
 	Niveau      Niveau
 }
 
-// Config : comptes.db (OuvrirBase du compte, schéma 12), sous-clés de K_serveur, limiteur de
+// Config : comptes.db (OuvrirBase du compte), sous-clés de K_serveur, limiteur de
 // l'API, horloge, issuer_name des jetons (hôte de SHH_ORIGIN), places de signature (nil : celles
 // du service).
 type Config struct {

@@ -1,9 +1,6 @@
 package compte
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
 	"errors"
 	"slices"
 	"strings"
@@ -28,7 +25,7 @@ func TestPseudoReserve(t *testing.T) {
 		t.Fatalf("reserves.txt = %q\nattendu       %q", got, want)
 	}
 	for _, w := range want {
-		if _, err := clesTest(1).EmpreintePseudo([]byte(w)); !errors.Is(err, ErrPseudoReserve) {
+		if err := permis([]byte(w)); !errors.Is(err, ErrPseudoReserve) {
 			t.Errorf("%q : %v", w, err)
 		}
 	}
@@ -59,12 +56,10 @@ func verifierInterditsServeurVecteurs(t *testing.T) {
 	}
 }
 
-// Les p_canon des vecteurs pseudo sont acceptés (ou refusés comme réservés), et l'empreinte
-// vaut HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0 ‖ p_canon) ; même entrée, même empreinte.
+// Les p_canon des vecteurs pseudo sont acceptés, ou refusés comme réservés.
 func TestPseudoVecteurs(t *testing.T) {
 	verifierInterditsServeurVecteurs(t)
 	v := lireVecteursV3(t)
-	c := clesTest(3)
 	n, plusLong := 0, 0
 	for _, p := range v.Pseudo {
 		if p.Error != "" {
@@ -73,7 +68,7 @@ func TestPseudoVecteurs(t *testing.T) {
 		n++
 		pc := unhex(t, p.PCanonHex)
 		plusLong = max(plusLong, len(pc))
-		e, err := c.EmpreintePseudo(pc)
+		err := permis(pc)
 		if p.Reserve || interditsServeurVecteurs[p.Label] {
 			if !errors.Is(err, ErrPseudoReserve) {
 				t.Errorf("%s : réservé accepté (%v)", p.Label, err)
@@ -82,18 +77,6 @@ func TestPseudoVecteurs(t *testing.T) {
 		}
 		if err != nil {
 			t.Errorf("%s : %v", p.Label, err)
-			continue
-		}
-		m := hmac.New(sha256.New, c.Pseudo[:])
-		m.Write(append([]byte("pseudo\x00"), pc...))
-		if !bytes.Equal(e[:], m.Sum(nil)) {
-			t.Errorf("%s : empreinte", p.Label)
-		}
-		if e2, _ := c.EmpreintePseudo(pc); e2 != e {
-			t.Errorf("%s : empreinte instable", p.Label)
-		}
-		if e3, _ := clesTest(4).EmpreintePseudo(pc); e3 == e {
-			t.Errorf("%s : autre clé, même empreinte", p.Label)
 		}
 	}
 	if n < 20 {
@@ -106,8 +89,7 @@ func TestPseudoVecteurs(t *testing.T) {
 	}
 }
 
-func TestEmpreintePseudoRefus(t *testing.T) {
-	c := clesTest(5)
+func TestPseudoPermisRefus(t *testing.T) {
 	for nom, pc := range map[string][]byte{
 		"vide":           {},
 		"nil":            nil,
@@ -115,7 +97,7 @@ func TestEmpreintePseudoRefus(t *testing.T) {
 		"UTF-8 invalide": {'a', 0xff, 'b'},
 		"UTF-8 tronqué":  []byte("l\xc3"),
 	} {
-		if _, err := c.EmpreintePseudo(pc); !errors.Is(err, ErrPseudoCanon) {
+		if err := permis(pc); !errors.Is(err, ErrPseudoCanon) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
@@ -123,12 +105,12 @@ func TestEmpreintePseudoRefus(t *testing.T) {
 	// début du pseudo est refusé depuis COMPTE-11, campagne d'essais du 6 décembre ; « badrnlnton »
 	// garde le rôle au milieu.)
 	for _, ok := range []string{"ab", strings.Repeat("rn", 24), "lea", "badrnlnton", "z29"} {
-		if _, err := c.EmpreintePseudo([]byte(ok)); err != nil {
+		if err := permis([]byte(ok)); err != nil {
 			t.Errorf("%q refusé : %v", ok, err)
 		}
 	}
 	for _, ko := range []string{"a", strings.Repeat("a", 49), "Lea", "LEA", "lia", "1ea", "0scar", "emma", "le a", "lé", "le-a", "le_a", "ｌｅａ", strings.Repeat("a", PseudoCanonMax)} {
-		if _, err := c.EmpreintePseudo([]byte(ko)); !errors.Is(err, ErrPseudoCanon) {
+		if err := permis([]byte(ko)); !errors.Is(err, ErrPseudoCanon) {
 			t.Errorf("%q : %v", ko, err)
 		}
 	}
@@ -142,7 +124,6 @@ func TestEmpreintePseudoRefus(t *testing.T) {
 // rôles et autorités en mot entier, marques et insultes aussi en sous-chaîne. Les mots courts
 // ou ambigus (« nazi » dans « Nazim », « rapist » dans « therapist ») restent en mot entier.
 func TestPseudoInterdits(t *testing.T) {
-	c := clesTest(1)
 	for _, p := range []string{
 		"staff", "tearn", "root", "fondateur", "offlclal", "noreply", "postrnaster", "abuse", "securlty",
 		"pollce", "gendarrnerle", "pharos", "gouvfr", "gouv",
@@ -155,7 +136,7 @@ func TestPseudoInterdits(t *testing.T) {
 		"supprlrne", "cornptesupprlrne", "deleteduser", "lnconnu", "unknown", "anonyrne", "anonyrnous", "null",
 		"undeflned", "tous", "everyone", "all", "personne", "self", "bot", "legal", "prlvacy", "drnca", "operator",
 	} {
-		if _, err := c.EmpreintePseudo([]byte(p)); !errors.Is(err, ErrPseudoReserve) {
+		if err := permis([]byte(p)); !errors.Is(err, ErrPseudoReserve) {
 			t.Errorf("%q accepté (%v)", p, err)
 		}
 	}
@@ -164,7 +145,7 @@ func TestPseudoInterdits(t *testing.T) {
 		"cornputer", "grape", "rooted", "staffan", "pollces", "connaltre", "retardatalre", "shhg", "drop",
 		"lesupportersduclub", "robot", "ballon", "tousslnt", "selfle", "nullard",
 	} {
-		if _, err := c.EmpreintePseudo([]byte(p)); err != nil {
+		if err := permis([]byte(p)); err != nil {
 			t.Errorf("%q refusé (%v)", p, err)
 		}
 	}
@@ -173,14 +154,12 @@ func TestPseudoInterdits(t *testing.T) {
 // Noms du service déguisés (décision du propriétaire, 28 décembre 2026) : chiffres pour des lettres,
 // lettres doublées ou oubliées, une lettre d'écart avec Shhgone.
 func TestPseudoDeguises(t *testing.T) {
-	c := clesTest(1)
 	refuse := func(p string) bool {
 		canon, ok := CanonPseudo([]byte(p))
 		if !ok {
 			t.Fatalf("%q mal formé", p)
 		}
-		_, err := c.EmpreintePseudo(canon)
-		return errors.Is(err, ErrPseudoReserve)
+		return errors.Is(permis(canon), ErrPseudoReserve)
 	}
 	for _, p := range []string{
 		"support", "Supp0rt", "5upport", "suppor7", "5upp0r7", "Suport", "Supportt", "su_pport", "Le_Suport", "suport24",
