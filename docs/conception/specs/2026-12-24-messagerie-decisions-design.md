@@ -1243,11 +1243,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
 - **D42-223, notre propre dessin** (demande du propriétaire, 30 décembre 2026 : reprendre les bonnes idées des autres apps, jamais leur dessin) :
   - **Vocal** (demande du propriétaire, 30 décembre 2026) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre claire comme le champ du message, pause, envoyer. La barre
-    porte le ruban de la voix, la durée dans une étiquette posée sur le bord, à droite (la voix entre par la droite), et, au bout, l'œil « une seule écoute » (rond de couleur quand il est choisi) ; les ronds et les marges se
+    porte le ruban de la voix, la durée dans une étiquette posée au milieu du bord haut et, au bout, l'œil « une seule écoute » (rond de couleur quand il est choisi) ; les ronds et les marges se
     réduisent un peu pour lui laisser la place. En pause, la barre devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà
     de 3 s, « Annuler » le rend quelques secondes. Au pouce : on glisse sur le bouton voulu ; lâcher ailleurs envoie.
   - **Copier une partie d'un message** (demande du propriétaire, 30 décembre 2026) : deux touchers choisissent un mot, dont on tire les deux bouts ; trois touchers, tout le
-    message ; un seul bouton, « Copier ». L'appui long garde le menu complet. Deux touchers n'envoient donc plus un cœur. Le texte choisi échange les deux couleurs de la
+    message ; un seul bouton, « Copier », accroché au bout du choix. Le choix s'arrête à la lettre : jamais d'espace au bord (mots de passe). L'appui long garde le menu complet. Deux touchers n'envoient donc plus un cœur. Le texte choisi échange les deux couleurs de la
     bulle, donc il se voit sur toutes. Un message protégé ne se sélectionne pas.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
   - **Une seule fois** : un œil qui porte un « 1 » (choix du propriétaire).
@@ -1276,3 +1276,15 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-227, appels et hors ligne** (décision du propriétaire, 30 décembre 2026) : raccrocher passe par le serveur et ferme aussitôt chez l'autre ; l'autre disparu est
   raccroché après 16 s de silence. L'app relancée sans réseau montre les messages encore valides, si le téléphone n'a pas redémarré ; les échus sont effacés avant l'affichage.
   Une réaction ou une modification faite hors ligne attend jusqu'à 7 jours. Un téléphone absent retrouve ses discussions jusqu'à 7 jours.
+- **D42-228, un téléphone déconnecté ne peut plus rien** (demande du propriétaire, 30 décembre 2026 : rien ne se décide dans l'app, une app modifiée ne doit pas marcher).
+  Principe « ne jamais faire confiance, toujours vérifier » : chaque accès se prouve de nouveau, souvent, au serveur.
+  - **Laissez-passer d'une heure** : ouvrir ou garder la connexion des boîtes (lire, écrire, appeler, fichiers) exige un jeton anonyme de l'heure. Le serveur ne le signe qu'à une
+    session d'app ouverte, d'un compte ni banni ni en attente d'effacement, attestée quand l'attestation est allumée (D42-155). Jeton aveugle (RFC 9474, déjà en place) : le
+    serveur sait que le droit est valable, jamais à qui il est ; les identités restent séparées. Téléphone déconnecté, app modifiée ou banni : plus de jeton, donc plus aucun
+    accès au bout d'une heure au plus, sans que le nouveau téléphone ait rien à faire. Pas de réserve d'avance : la clé qui signe change chaque heure.
+  - **Nouveau téléphone** : à sa première ouverture, il change aussi les secrets de lecture des boîtes ; les anciens ne valent plus rien.
+  - **Alerte, app fermée** : l'adresse de notification du téléphone est gardée au compte scellée par une clé tirée de la clé du compte, avec une empreinte salée. Le site, qui
+    ouvre le compte, la descelle au moment de la demande et la donne ; le serveur vérifie l'empreinte (une demande sans la bonne adresse est refusée), envoie l'alerte et
+    l'oublie. Il ne peut donc relier l'adresse au compte qu'à cet instant, jamais au repos. À coder avec les notifications.
+  - **Limites** : ce que le téléphone volé a déjà reçu et déchiffré, une app modifiée peut le garder ; un téléphone sans réseau n'est ni verrouillé ni effacé avant son retour ;
+    une personne qui a la passkey et la clé de récupération est, pour le serveur, la vraie personne.

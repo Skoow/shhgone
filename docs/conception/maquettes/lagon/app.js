@@ -513,12 +513,15 @@ class App {
     return m[1];
   }
   choisit(b, a, z) {
+    // À la lettre près : jamais d'espace au bord, un mot de passe se copie exact.
+    const T = this.feuilles(b).map((f) => f.t).join(""), vide = (k) => /[\s\u200b]/.test(T[k]); while (a < z && vide(a)) a++; while (z > a && vide(z - 1)) z--; if (a === z) return;
     this.lache(true); const c = this.choix = { b, a, z }; let t = "";
     for (const f of this.feuilles(b)) { const d = Math.max(a, f.deb) - f.deb, g = Math.min(z, f.fin) - f.deb; if (d >= g) continue; let x = f.x; t += x.nodeType === 3 ? f.t.slice(d, g) : enSigne(x.dataset.c); if (x.nodeType === 3) { x = x.splitText(d); x.splitText(g - d); } const m = document.createElement("mark"); x.before(m); m.append(x); }
     c.texte = t; const l = $$("mark", b); if (!l.length) return this.lache(); const R = b.getBoundingClientRect(), k = b.offsetWidth / R.width, p = l[0].getClientRects()[0], q = [...l.at(-1).getClientRects()].at(-1), X = (v) => (v - R.left) * k, Y = (v) => (v - R.top) * k;
-    const s = $(".selc", b) || b.appendChild(Object.assign(document.createElement("div"), { className: "selc" })); if (!s.firstChild) { s.innerHTML = `<i data-b="a"></i><i data-b="z"></i><button data-a="copiesel">${ic("copy")}Copier</button>`; s.onpointerdown = (e) => this.tire(e); }
-    const [i, j, u] = s.children, haut = (p.top - this.el.getBoundingClientRect().top) * k > 170; i.style.cssText = `left:${X(p.left)}px;top:${Y(p.top)}px;height:${p.height * k}px`; j.style.cssText = `left:${X(q.right)}px;top:${Y(q.top)}px;height:${q.height * k}px`;
-    const L = u.offsetWidth, W = this.el.offsetWidth, ox = (R.left - this.el.getBoundingClientRect().left) * k, m = l.length === 1 && p.top === q.top ? (X(p.left) + X(q.right)) / 2 : b.offsetWidth / 2; u.style.left = Math.max(10 - ox, Math.min(W - ox - L - 10, m - L / 2)) + "px"; u.style.top = (haut ? Y(p.top) - 58 : Y(q.bottom) + 18) + "px";
+    const s = $(".selc", b) || b.appendChild(Object.assign(document.createElement("div"), { className: "selc" })); if (!s.firstChild) { s.innerHTML = `<i data-b="a"></i><i data-b="z"><button data-a="copiesel">${ic("copy")}Copier</button></i>`; s.onpointerdown = (e) => this.tire(e); }
+    const [i, j] = s.children, E = this.el.getBoundingClientRect(); i.style.cssText = `left:${X(p.left)}px;top:${Y(p.top)}px;height:${p.height * k}px`; j.style.cssText = `left:${X(q.right)}px;top:${Y(q.top)}px;height:${q.height * k}px`;
+    // « Copier » pend au bout du choix, du côté où il y a la place.
+    j.classList.toggle("ag", (E.right - q.right) * k < j.firstChild.offsetWidth + 12);
   }
   // Un bout suit le doigt et peut passer de l'autre côté.
   tire(e) {
