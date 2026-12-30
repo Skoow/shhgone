@@ -1,13 +1,15 @@
 //! Un téléphone simulé : l'`App` du moteur, et ce que l'app fera à sa demande contre le vrai serveur.
-//! Micro et WebRTC sont faux, le reste (réseau, coffres chiffrés, stockage) fait ce que l'app fera.
-use crate::compte::Compte;
-use crate::serveur::{Serveur, Ws, alea};
+//! Le micro est faux, et WebRTC se réduit à ce que le relais en voit ([`crate::relais`]) ; le reste
+//! (réseau, coffres chiffrés, stockage) fait ce que l'app fera.
+use crate::compte::{Compte, chiffrer, dechiffrer};
+use crate::relais::Place;
+use crate::serveur::{Serveur, Ws, alea, hex};
 use p256::ecdsa::signature::Signer;
 use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::{self, Methode};
 use shhdrop_messagerie::app::{Action, App, Evenement, Moment, Ouverture};
-use shhdrop_messagerie::appels::{self, Description, EtatLien, Paire, Qui, Son};
+use shhdrop_messagerie::appels::{self, Candidat, Cle, Description, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Sorte};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Micro};
@@ -15,6 +17,7 @@ use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions;
 use shhdrop_messagerie::profil;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::net::{Ipv4Addr, SocketAddrV4};
 use zeroize::Zeroizing;
 
 pub type Ik = [u8; 32];
@@ -28,11 +31,17 @@ type P = appels::Evenement;
 
 pub const SDP: &str = "v=0\r\na=fingerprint:sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
 
+/// Adresse du téléphone, que l'autre n'apprend qu'en connexion directe.
+pub const ADRESSE: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(203, 0, 113, 91), 40_404);
+const RELAYE: &str = " typ relay";
+
 /// Ce que la machine a répondu à une demande.
 pub enum Rendu {
     Dit(Result<Option<Id>, discussions::Refus>),
     Fait(Result<(), String>),
     Trouve(Option<Resultat>),
+    Suggerees(Option<Vec<String>>),
+    Qr(Zeroizing<String>),
     Relevees(Vec<DemandeRecue>),
     Identite(IdIdentite),
 }
@@ -68,6 +77,13 @@ impl Garde {
     }
 }
 
+/// Une connexion d'appel : la place au relais, la clé de ses paquets, celle des paquets de l'autre.
+struct Pc {
+    place: Place,
+    cle: Cle,
+    cle_autre: Option<Cle>,
+}
+
 pub struct Tel {
     pub compte: Compte,
     pub m: App,
@@ -84,7 +100,14 @@ pub struct Tel {
     vus: [u64; 2],
     jetons: Option<Vec<u8>>,
     gardes: BTreeMap<Soi, Garde>,
-    pcs: BTreeSet<u64>,
+    pcs: BTreeMap<u64, Pc>,
+    /// Clés de tous ses appels, et candidats reçus.
+    pub cles_appel: Vec<Cle>,
+    pub candidats: Vec<String>,
+    /// KeyPackage rendu à la place de celui de l'annuaire (serveur menteur).
+    pub kp_force: Option<String>,
+    /// Une création d'identité, sur son passage : lignes du compte avant et après.
+    pub creations: Vec<[Vec<String>; 2]>,
     bail: Option<u64>,
     son: Option<Son>,
 }
@@ -126,7 +149,11 @@ impl Tel {
             vus: [0; 2],
             jetons: None,
             gardes: BTreeMap::new(),
-            pcs: BTreeSet::new(),
+            pcs: BTreeMap::new(),
+            cles_appel: Vec::new(),
+            candidats: Vec::new(),
+            kp_force: None,
+            creations: Vec::new(),
             bail: None,
             son: None,
         }
@@ -295,8 +322,17 @@ impl Tel {
         self.file.push_back(e);
     }
 
+    /// Lignes des bases qui portent l'identifiant du compte.
+    fn lignes_du_compte(&self, srv: &Serveur) -> Vec<String> {
+        let l = srv.lignes().into_iter();
+        let l = l.filter(|(_, o, _)| o.windows(16).any(|x| x == self.compte.h));
+        let mut l: Vec<String> = l.map(|(t, o, n)| format!("{t} {} {n}", hex(&o))).collect();
+        l.sort();
+        l
+    }
+
     /// Requête de l'annuaire ; la session du compte seulement si le moteur la demande.
-    fn requete(&self, srv: &Serveur, q: &annuaire::Requete) -> Option<contacts::Recue> {
+    fn requete(&mut self, srv: &Serveur, q: &annuaire::Requete) -> Option<contacts::Recue> {
         if !self.reseau {
             return None;
         }
@@ -317,10 +353,21 @@ impl Tel {
             annuaire::Corps::Json(o) => Some(("application/json", &o[..])),
             annuaire::Corps::Brut(o) => Some(("application/octet-stream", &o[..])),
         };
+        let creation = q.route == "identities" && methode == "POST";
+        let avant = creation.then(|| self.lignes_du_compte(srv));
         let r = srv.requete(methode, &format!("/api/{}", q.route), &entetes, corps)?;
+        if let Some(avant) = avant {
+            self.creations.push([avant, self.lignes_du_compte(srv)]);
+        }
+        let mut corps = r.corps;
+        if let Some(kp) = self.kp_force.as_ref().filter(|_| q.route.ends_with("/key")) {
+            let mut v: serde_json::Value = serde_json::from_slice(&corps).unwrap();
+            v["kp"] = kp.as_str().into();
+            corps = v.to_string().into_bytes();
+        }
         Some(contacts::Recue {
             statut: r.statut,
-            corps: r.corps,
+            corps,
         })
     }
 
@@ -394,6 +441,15 @@ impl Tel {
                 self.finir(demande, Rendu::Trouve(resultat.unwrap()));
                 return None;
             }
+            Q::Suggestions { demande, resultat } => {
+                self.finir(demande, Rendu::Suggerees(resultat.unwrap()));
+                return None;
+            }
+            Q::Qr { demande, resultat } => {
+                self.finir(demande, Rendu::Qr(resultat.unwrap()));
+                return None;
+            }
+            Q::Reveiller { .. } => panic!("action de la machine rendue à l'app"),
             Q::Relevees { demande, resultat } => {
                 self.finir(demande, Rendu::Relevees(resultat.unwrap()));
                 return None;
@@ -407,7 +463,7 @@ impl Tel {
                 let evenement = Box::new(self.contacts(srv, Some(id), *action)?);
                 C::De { id, evenement }
             }
-            _ => panic!("action inattendue"),
+            Q::Coffre(K::Fait { .. }) => panic!("action de la machine rendue à l'app"),
         })
     }
 
@@ -513,7 +569,7 @@ impl Tel {
         })
     }
 
-    /// Faux micro et faux WebRTC : la connexion s'établit dès les descriptions posées.
+    /// Faux micro ; la connexion s'établit quand la place de l'autre au relais est connue.
     fn appels(&mut self, a: appels::Action) {
         use appels::Action as Q;
         let mut dire = |e| self.file.push_back(Evenement::Appels(e));
@@ -526,21 +582,54 @@ impl Tel {
             }
             Q::Lacher { essai } => assert!(self.micros.remove(&essai), "micro déjà lâché"),
             Q::Paire { qui, paire, quoi } => match quoi {
-                Paire::Ouvrir { essai, offre, .. } => {
-                    assert!(self.micros.contains(&essai) && self.pcs.insert(paire));
+                Paire::Ouvrir {
+                    essai,
+                    relais,
+                    offre,
+                    cle,
+                    ..
+                } => {
+                    assert!(self.micros.contains(&essai));
+                    let place = Place::prendre(relais);
+                    let relaye = candidat(place.adresse, "relay");
+                    self.cles_appel.push(cle.clone());
+                    let cle_autre = None;
+                    let pc = Pc {
+                        place,
+                        cle,
+                        cle_autre,
+                    };
+                    assert!(self.pcs.insert(paire, pc).is_none());
                     if offre {
                         dire(decrit(qui, paire, Description::Offre));
                     }
+                    // Un WebRTC mal réglé dit aussi l'adresse du téléphone : au moteur de la taire.
+                    for candidat in [candidat(ADRESSE, "host"), relaye] {
+                        dire(P::Candidat {
+                            qui,
+                            paire,
+                            candidat,
+                        });
+                    }
                 }
-                Paire::Fermer => assert!(self.pcs.remove(&paire)),
-                Paire::Distante { sorte, .. } => {
+                Paire::Fermer => assert!(self.pcs.remove(&paire).is_some()),
+                Paire::Distante { sorte, cle, .. } => {
+                    self.pcs.get_mut(&paire).unwrap().cle_autre = Some(cle);
                     if sorte == Description::Offre {
                         dire(decrit(qui, paire, Description::Reponse));
                     }
-                    let etat = EtatLien::Lie;
-                    dire(P::Lien { qui, paire, etat })
                 }
-                Paire::Candidat(_) => {}
+                Paire::Candidat(c) => {
+                    if let Some(a) = c.candidat.strip_suffix(RELAYE) {
+                        let mut l = a.rsplit(' ');
+                        let (port, ip) = (l.next().unwrap(), l.next().unwrap());
+                        let autre = format!("{ip}:{port}").parse().unwrap();
+                        self.pcs[&paire].place.lier(autre);
+                        let etat = EtatLien::Lie;
+                        dire(P::Lien { qui, paire, etat })
+                    }
+                    self.candidats.push(c.candidat);
+                }
             },
             Q::Son(s) => {
                 self.sonne |= s == Some(Son::Sonnerie);
@@ -551,6 +640,21 @@ impl Tel {
             Q::Change { .. } => {}
             _ => panic!("action de la machine rendue à l'app"),
         }
+    }
+
+    /// Un paquet de son sur l'appel en cours, chiffré avant de partir.
+    pub fn parler(&self, clair: &[u8]) {
+        let pc = self.pcs.values().next().unwrap();
+        let (nonce, c) = chiffrer(&pc.cle, b"", clair);
+        pc.place.envoyer(&[&nonce[..], &c].concat());
+    }
+
+    /// Paquet de l'autre, arrivé par le relais.
+    pub fn entendre(&self) -> Option<Vec<u8>> {
+        let pc = self.pcs.values().next().unwrap();
+        let o = pc.place.recevoir()?;
+        let (nonce, c) = o.split_first_chunk().unwrap();
+        Some(dechiffrer(pc.cle_autre.as_ref().unwrap(), b"", *nonce, c).expect("clé de l'appel"))
     }
 }
 
@@ -569,6 +673,15 @@ pub fn du_fil(soi: Soi, evenement: D) -> Evenement {
     match soi {
         None => Evenement::Discussions(evenement),
         Some(id) => Evenement::DiscussionsDe { id, evenement },
+    }
+}
+
+fn candidat(a: SocketAddrV4, sorte: &str) -> Candidat {
+    let (ip, port) = (a.ip(), a.port());
+    Candidat {
+        candidat: format!("candidate:1 1 udp 1 {ip} {port} typ {sorte}"),
+        mid: Some("0".to_owned()),
+        ligne: Some(0),
     }
 }
 

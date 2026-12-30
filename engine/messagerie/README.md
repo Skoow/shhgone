@@ -967,16 +967,23 @@ cargo test -p shhdrop-messagerie --test croises                                 
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
 GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 6
 GRAINES=0..150 cargo test --release -p shhdrop-messagerie --test croises contact_malveillant   # contact à l'app modifiée
-make -C .. test-moteur-serveur                                                    # vrai serveur Go, ≈ 25 s (demande Go et python3)
+make -C .. test-moteur-serveur                                                    # vrai serveur Go, ≈ 30 s (demande Go et python3)
 ```
 
-`tests/vrai_serveur.rs` : trois téléphones (`App` entière) face au vrai binaire du serveur, en HTTP et en WebSocket, sur des
-données jetables. Inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
-fichier, deuxième identité, appel (média faux), coupures, app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour,
-identité supprimée, minuteur, blocage. Puis « le serveur ne voit rien » : disque, bases, requêtes, trames, sorties et mémoire
-sans texte, nom, clé ni ligne, requête ou connexion commune à deux identités ; un coffre laissé en clair exprès est trouvé.
+`tests/vrai_serveur.rs` : des téléphones (`App` entière) face aux vrais binaires du serveur (HTTP, WebSocket) et du relais des
+appels (UDP), sur des données jetables. Deux essais :
+
+- `moteur_et_serveur` : inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
+  fichier et ses refus, deuxième identité, deux appels par le relais (média faux ; adresse masquée si un seul la refuse), coupures,
+  app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour, identité supprimée, minuteur, blocage. Puis « le
+  serveur ne voit rien » : disque, bases, requêtes, trames, sorties et mémoire sans texte, nom, clé, son ni adresse ; ni ligne,
+  requête, connexion ni suite de 16 octets commune à deux identités ; colonnes, dates et tailles exactes ; un coffre laissé en
+  clair exprès est trouvé.
+- `demandes_suggestions_qr_et_suite` : suggestions, code de sécurité, refus puis seconde demande, blocage (app modifiée
+  comprise), introuvable et son QR, KeyPackage d'une suite plus faible refusé, routes sans session.
+
 Limites : l'inscription, la passkey, le scellement et l'envoi du fichier sont faits par l'essai (`tests/reel/`), pas par le moteur,
-qui ne les a pas ; pas de TLS ni de Caddy ; ni Apple ni Google.
+qui ne les a pas ; pas de TLS ni de Caddy ; pas de vraie pile WebRTC ; ni Apple ni Google.
 
 ## « C'est bien toi ? »
 

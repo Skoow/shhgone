@@ -4,11 +4,14 @@
 use crate::serveur::{Aiguille, Serveur, alea};
 use shhdrop_core::Seed;
 use shhdrop_core::elements::{ElementSealer, FinalEntry, seal_final_forme};
+use shhdrop_core::encoding::b64u;
 use shhdrop_core::envelope::{content_keys, content_keys_checked};
 use shhdrop_core::format::{Palier, read_header};
+use shhdrop_core::kdf::hkdf;
 use shhdrop_core::native::RustCrypto;
 use shhdrop_core::platform::Platform;
 use shhdrop_core::reader::{Reader, Segments};
+use std::cell::RefCell;
 use std::pin::pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
@@ -26,9 +29,17 @@ fn finir<T>(f: impl Future<Output = T>) -> T {
     }
 }
 
+thread_local! {
+    /// Tirages de 32 octets : graines du fichier et de ses éléments.
+    static TIRAGES: RefCell<Vec<[u8; 32]>> = const { RefCell::new(Vec::new()) };
+}
+
 fn fournisseur() -> Rc<RustCrypto> {
     Rc::new(RustCrypto::new(Box::new(|b| {
         getrandom::fill(b).unwrap();
+        if let Ok(x) = (&*b).try_into() {
+            TIRAGES.with_borrow_mut(|l| l.push(x));
+        }
         Ok(())
     })))
 }
@@ -36,15 +47,18 @@ fn fournisseur() -> Rc<RustCrypto> {
 pub struct Scelle {
     pub morceaux: u32,
     pub graine: [u8; 32],
+    k: [u8; 32],
     octets: Vec<u8>,
 }
 
 pub fn sceller(nom: &str, mime: &str, contenu: &[u8]) -> Scelle {
     finir(async {
         let (p, graine) = (fournisseur(), alea::<32>());
+        TIRAGES.take();
         let el = ElementSealer::new(&p, contenu.len() as u64, 0)
             .await
             .unwrap();
+        let k = TIRAGES.take()[0];
         let cles = content_keys(&p, &Seed::from_slice(&graine).unwrap())
             .await
             .unwrap();
@@ -66,6 +80,7 @@ pub fn sceller(nom: &str, mime: &str, contenu: &[u8]) -> Scelle {
         Scelle {
             morceaux: s.bucket,
             graine,
+            k,
             octets,
         }
     })
@@ -79,6 +94,17 @@ impl Scelle {
         std::iter::once(premier)
             .chain(reste.chunks(SEGMENT))
             .collect()
+    }
+
+    /// Ce qui ouvre le fichier.
+    pub fn secrets(&self) -> Vec<Aiguille> {
+        let (contenu, element) = ("shhdrop/v2/contenu", "shhdrop/v2/element");
+        vec![
+            Aiguille::octets("graine du fichier", &self.graine),
+            Aiguille::octets("clé du fichier", &*hkdf::<32>(&self.graine, contenu)),
+            Aiguille::octets("graine d'un élément", &self.k),
+            Aiguille::octets("clé d'un élément", &*hkdf::<32>(&self.k, element)),
+        ]
     }
 
     /// Un bout du chiffré : lui, le serveur l'a.
@@ -114,7 +140,13 @@ fn jeton(r: &[u8]) -> (bool, String) {
     (r[0] == 1, format!("Bearer {jeton}"))
 }
 
-pub fn envoyer(srv: &Serveur, s: &Scelle, ecriture: &[u8; 32], lecture: &[u8; 32]) -> [u8; 16] {
+/// Son identifiant, et le jeton d'envoi.
+pub fn envoyer(
+    srv: &Serveur,
+    s: &Scelle,
+    ecriture: &[u8; 32],
+    lecture: &[u8; 32],
+) -> ([u8; 16], String) {
     let id = alea();
     let champs = [&ecriture[..], lecture, &s.morceaux.to_be_bytes()];
     let (pret, jeton) = jeton(&demander(srv, 0x0A, id, &champs).unwrap());
@@ -128,7 +160,14 @@ pub fn envoyer(srv: &Serveur, s: &Scelle, ecriture: &[u8; 32], lecture: &[u8; 32
         );
         assert_eq!(r.unwrap().statut, 204);
     }
-    id
+    (id, jeton)
+}
+
+/// Statut de la lecture du premier segment avec ce jeton.
+fn premier(srv: &Serveur, jeton: &str) -> u16 {
+    let entete = [("Authorization", jeton.to_owned())];
+    let r = srv.requete("GET", "/api/boxes/files/segments/0", &entete, None);
+    r.unwrap().statut
 }
 
 struct Source<'a>(&'a Serveur, String);
@@ -145,7 +184,8 @@ impl Segments for Source<'_> {
     }
 }
 
-/// Lu puis « fini » : le serveur l'efface après son dernier lecteur. Nom, type et contenu.
+/// Refusé à qui n'a pas la bonne lecture, la bonne boîte ou le bon jeton ; lu ; puis « fini » : le
+/// serveur l'efface après son dernier lecteur. Nom, type et contenu.
 pub fn lire(
     srv: &Serveur,
     fichier: &[u8; 16],
@@ -153,10 +193,19 @@ pub fn lire(
     morceaux: u32,
     boite: &[u8; 16],
     lecture: &[u8; 32],
+    envoi: &str,
 ) -> (String, String, Vec<u8>) {
     let champs = [&boite[..], lecture, fichier];
+    for (b, l) in [(boite, &alea()), (&alea(), lecture)] {
+        let r = demander(srv, 0x0B, alea(), &[b, l, fichier]);
+        assert_eq!(r, Err(10));
+    }
     let (pret, jeton) = jeton(&demander(srv, 0x0B, alea(), &champs).unwrap());
     assert!(pret);
+    for j in [envoi, &format!("Bearer {}", b64u(&alea::<64>()))] {
+        assert_ne!(premier(srv, j), 200);
+    }
+    let ancien = jeton.clone();
     let lu = finir(async {
         let (p, src) = (fournisseur(), Source(srv, jeton));
         let (_, engagement) = read_header(&src.fetch(0).await.unwrap()).unwrap();
@@ -176,5 +225,6 @@ pub fn lire(
     assert_eq!(demander(srv, 0x0C, alea(), &champs), Ok(Vec::new()));
     // Un seul lecteur attendu : effacé pour tous.
     assert_eq!(demander(srv, 0x0B, alea(), &champs), Err(10));
+    assert_eq!(premier(srv, &ancien), 404);
     lu
 }

@@ -4,11 +4,12 @@
 //! ce que l'essai demande (HTTP/1.1, une connexion par requête ; RFC 6455, messages binaires). Pas de
 //! TLS : le serveur n'en a pas non plus, Caddy est devant lui. Tout ce qui passe est gardé, pour la
 //! fouille.
+use crate::relais::Turn;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -17,6 +18,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const FERMEE_NET: u16 = 1006;
+/// Ce qu'un proxy ou une bibliothèque HTTP ajoute à une requête : jamais gardé ni redit.
+pub const ENTETES: [(&str, &str); 4] = [
+    ("X-Shh-Client-IP", "203.0.113.77"),
+    ("User-Agent", "ReperUA/1.0"),
+    ("Referer", "https://repere-referer.example/ReperRef"),
+    ("Accept-Language", "xx-ReperLang"),
+];
 
 pub fn alea<const N: usize>() -> [u8; N] {
     let mut b = [0; N];
@@ -29,6 +37,30 @@ pub struct Echange {
     pub chemin: String,
     pub session: bool,
     pub octets: Vec<u8>,
+    /// Où commence la réponse.
+    reponse: usize,
+}
+
+impl Echange {
+    /// Corps de la requête.
+    pub fn corps(&self) -> &[u8] {
+        let o = &self.octets[..self.reponse];
+        let fin = o.windows(4).position(|x| x == b"\r\n\r\n").unwrap();
+        &o[fin + 4..]
+    }
+
+    pub fn a_entete(&self, nom: &str) -> bool {
+        let l = [&self.octets[..self.reponse], &self.octets[self.reponse..]];
+        l.iter().any(|o| {
+            let fin = o.windows(4).position(|x| x == b"\r\n\r\n");
+            let tete = String::from_utf8_lossy(&o[..fin.unwrap_or(0)]).to_lowercase();
+            tete.contains(&format!("\r\n{nom}:"))
+        })
+    }
+
+    pub fn reponse(&self) -> Option<Reponse> {
+        lire_reponse(&self.octets[self.reponse..])
+    }
 }
 
 /// Un message d'une connexion WebSocket, dans un sens ou dans l'autre.
@@ -57,6 +89,8 @@ pub struct Serveur {
     pub donnees: PathBuf,
     secrets: PathBuf,
     proc: Option<Child>,
+    port_relais: u16,
+    _relais: Turn,
     /// `Date` de sa dernière réponse, WebSocket compris.
     pub date_ms: Cell<Option<u64>>,
     /// stdout et stderr de tous les lancements.
@@ -71,7 +105,7 @@ pub struct Serveur {
 }
 
 impl Serveur {
-    pub fn lancer(binaire: &Path) -> Self {
+    pub fn lancer(binaire: &Path, relais: &Path) -> Self {
         let dossier = std::env::temp_dir().join(format!("shh-reel-{}", hex(&alea::<8>())));
         let (donnees, secrets) = (dossier.join("donnees"), dossier.join("secrets"));
         for d in [&donnees, &secrets] {
@@ -90,6 +124,9 @@ impl Serveur {
         // Port libre à cet instant : il doit être connu avant le lancement (origine des passkeys).
         let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr());
         let port = port.unwrap().port();
+        let port_relais = UdpSocket::bind("127.0.0.1:0").and_then(|l| l.local_addr());
+        let port_relais = port_relais.unwrap().port();
+        let turn = Turn::lancer(relais, port_relais, &secrets.join("turn"));
         let (vers, arrivees) = channel();
         let mut s = Self {
             binaire: binaire.to_owned(),
@@ -97,6 +134,8 @@ impl Serveur {
             donnees,
             secrets,
             proc: None,
+            port_relais,
+            _relais: turn,
             date_ms: Cell::new(None),
             sorties: Arc::default(),
             http: RefCell::default(),
@@ -121,7 +160,10 @@ impl Serveur {
             .env("SHH_ORIGIN", self.origine())
             .env("SHH_COMPTES", "1")
             .env("SHH_COMPTES_CLE_FILE", self.secrets.join("cle"))
-            .env("SHH_TURN_URLS", "turn:localhost:3478")
+            .env(
+                "SHH_TURN_URLS",
+                format!("turn:127.0.0.1:{}?transport=udp", self.port_relais),
+            )
             .env("SHH_TURN_SECRET_FILE", self.secrets.join("turn"))
             .env("SHH_FICHIERS", "1")
             .env("SHH_STORAGE_MAX", "4294967296")
@@ -186,6 +228,9 @@ impl Serveur {
             "{methode} {chemin} HTTP/1.1\r\nHost: localhost:{}\r\nConnection: close\r\n",
             self.port
         );
+        for (k, v) in ENTETES {
+            m += &format!("{k}: {v}\r\n");
+        }
         for (k, v) in entetes {
             m += &format!("{k}: {v}\r\n");
         }
@@ -200,11 +245,13 @@ impl Serveur {
             s.write_all(&octets)?;
             s.read_to_end(&mut recu)
         });
+        let reponse = octets.len();
         octets.extend_from_slice(&recu);
         self.http.borrow_mut().push(Echange {
             chemin: chemin.to_owned(),
             session: entetes.iter().any(|(k, _)| *k == "X-Shh-Session"),
             octets,
+            reponse,
         });
         lu.ok()?;
         self.date_ms.set(date_ms(&recu));
@@ -491,14 +538,24 @@ impl Serveur {
 
     /// Tout ce que le serveur a reçu, rendu, écrit ou dit : « où : quoi ».
     pub fn fouiller(&self, l: &[Aiguille]) -> BTreeSet<String> {
+        let (fouille, mut vus) = (Fouille::de(l), self.fouiller_garde(l));
+        let mut voir = |ou: &str, foin: &[u8]| {
+            vus.extend(fouille.dans(foin).iter().map(|x| format!("{ou} : {x}")));
+        };
+        for e in self.http.borrow().iter() {
+            voir(&e.chemin, &e.octets);
+        }
+        for t in self.trames.borrow().iter() {
+            voir("WebSocket", &t.octets);
+        }
+        vus
+    }
+
+    /// Ce que le serveur garde ou dit : ses fichiers et ses sorties.
+    pub fn fouiller_garde(&self, l: &[Aiguille]) -> BTreeSet<String> {
         let (fouille, mut vus) = (Fouille::de(l), BTreeSet::new());
         let mut voir = |ou: &str, foin: &[u8]| {
-            vus.extend(
-                fouille
-                    .dans(foin)
-                    .iter()
-                    .map(|quoi| format!("{ou} : {quoi}")),
-            );
+            vus.extend(fouille.dans(foin).iter().map(|x| format!("{ou} : {x}")));
         };
         for f in self.fichiers() {
             // Un fichier passager de SQLite a pu disparaître.
@@ -507,12 +564,6 @@ impl Serveur {
                 &f.strip_prefix(&self.donnees).unwrap().to_string_lossy(),
                 &octets,
             );
-        }
-        for e in self.http.borrow().iter() {
-            voir(&e.chemin, &e.octets);
-        }
-        for t in self.trames.borrow().iter() {
-            voir("WebSocket", &t.octets);
         }
         voir("sorties", &self.sorties.lock().unwrap());
         vus
@@ -554,9 +605,21 @@ impl Serveur {
         vus
     }
 
-    /// Lignes de toutes les bases : table, puis textes et octets bout à bout. Lues par le module
-    /// `sqlite3` de Python : aucune bibliothèque SQLite dans `Cargo.lock`.
-    pub fn lignes(&self) -> Vec<(String, Vec<u8>)> {
+    /// Lignes d'une requête SQL : nombres, textes, octets en hexadécimal. Par le module `sqlite3` de
+    /// Python : aucune bibliothèque SQLite dans `Cargo.lock`.
+    pub fn sql(&self, base: &str, requete: &str) -> Vec<Vec<Value>> {
+        const LIRE: &str = "
+import json, sqlite3, sys
+b = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
+v = lambda x: x.hex() if isinstance(x, bytes) else x
+print(json.dumps([[v(x) for x in l] for l in b.execute(sys.argv[2])]))
+";
+        let base = self.donnees.join(base);
+        serde_json::from_str(&python(LIRE, &[base.as_os_str(), requete.as_ref()])).unwrap()
+    }
+
+    /// Lignes de toutes les bases : table, textes et octets bout à bout, nombres.
+    pub fn lignes(&self) -> Vec<(String, Vec<u8>, String)> {
         const LIRE: &str = "
 import sqlite3, sys
 for f in sys.argv[1:]:
@@ -564,20 +627,32 @@ for f in sys.argv[1:]:
     b.text_factory = bytes
     for (t,) in b.execute(\"SELECT name FROM sqlite_master WHERE type = 'table'\").fetchall():
         for l in b.execute('SELECT * FROM \"' + t.decode() + '\"'):
-            print(t.decode(), b'|'.join(x for x in l if isinstance(x, bytes)).hex())
+            o, n = (([x for x in l if isinstance(x, bytes) == y]) for y in (True, False))
+            print(t.decode(), b'|'.join(o).hex(), n, sep=';')
 ";
         let l = self.fichiers().into_iter();
         let bases = l.filter(|f| f.extension().is_some_and(|e| e == "db"));
-        let r = Command::new("python3")
-            .args(["-I", "-c", LIRE])
-            .args(bases)
-            .output();
-        let r = r.expect("python3");
-        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-        let l = String::from_utf8(r.stdout).unwrap();
-        let l = l.lines().map(|l| l.split_once(' ').unwrap());
-        l.map(|(t, h)| (t.to_owned(), unhex(h))).collect()
+        let bases: Vec<_> = bases.collect();
+        let bases: Vec<_> = bases.iter().map(|b| b.as_os_str()).collect();
+        let l = python(LIRE, &bases);
+        let l = l.lines().map(|l| {
+            let mut l = l.splitn(3, ';');
+            let mut x = || l.next().unwrap();
+            (x().to_owned(), unhex(x()), x().to_owned())
+        });
+        l.collect()
     }
+}
+
+fn python(programme: &str, arguments: &[&std::ffi::OsStr]) -> String {
+    let mut p = Command::new("python3");
+    let r = p
+        .args(["-I", "-c", programme])
+        .args(arguments)
+        .output()
+        .expect("python3");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    String::from_utf8(r.stdout).unwrap()
 }
 
 pub fn unhex(s: &str) -> Vec<u8> {

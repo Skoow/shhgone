@@ -1,30 +1,36 @@
 //! Le vrai moteur face au vrai serveur : des téléphones simulés, `App` entière, parlent en HTTP et en
-//! WebSocket au binaire Go, lancé ici avec des données jetables ; puis « le serveur ne voit rien ».
+//! WebSocket au binaire Go, et en UDP au relais des appels, lancés ici avec des données jetables ; puis
+//! « le serveur ne voit rien ». CES ESSAIS BLOQUENT TOUTE MISE EN LIGNE.
 //!
-//! `SHH_SERVEUR` : chemin du binaire (`make test-moteur-serveur`) ; absent, l'essai est sauté.
+//! `SHH_SERVEUR`, `SHH_RELAIS` : chemins des binaires (`make test-moteur-serveur`) ; absents, l'essai
+//! est sauté.
 #[path = "reel/compte.rs"]
 mod compte;
+#[path = "reel/demandes.rs"]
+mod demandes;
 #[path = "reel/fichier.rs"]
 mod fichier;
+#[path = "reel/relais.rs"]
+mod relais;
 #[path = "reel/serveur.rs"]
 mod serveur;
 #[path = "reel/telephone.rs"]
 mod telephone;
 
 use compte::Compte;
-use serveur::{Aiguille, Fouille, Serveur};
+use serveur::{Aiguille, ENTETES, Fouille, Serveur, hex};
 use shhdrop_core::compte::pseudo_canon;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::Evenement;
-use shhdrop_messagerie::appels::{self, Etat, Qui};
-use shhdrop_messagerie::coffres::{Jeu, Sorte};
+use shhdrop_messagerie::appels::{self, Etat, Lien, Qui, Vue};
+use shhdrop_messagerie::coffres::{Jeu, Prive, Sorte};
 use shhdrop_messagerie::contacts;
 use shhdrop_messagerie::conversations::{self, Remise};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
-use shhdrop_salon::{Graine, SortePiece, boite_demandes, cles_boite};
-use std::collections::BTreeSet;
+use shhdrop_salon::{Graine, IdentiteCompte, SortePiece, boite_demandes, cles_boite, taille4};
+use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
-use telephone::{Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
+use telephone::{ADRESSE, Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
 use zeroize::Zeroizing;
 
 type D = discussions::Evenement;
@@ -35,7 +41,9 @@ type P = appels::Evenement;
 const PSEUDOS: [&str; 3] = ["AnaRepereQz8", "BeaRepereWk3", "ZoeRepereXv4"];
 const PSEUDO_AJOUTE: &str = "VeloRepereJt5";
 const NOM_AJOUTE: &str = "NomRepereVeloHx7";
+const SON: &str = "son-repere-de-l-appel-vk58";
 const NOM_FICHIER: &str = "bilan-repere-hx41.pdf";
+const TYPE_FICHIER: &str = "application/x-repere-qwz81";
 const CONTENU: &str = "contenu-repere-du-fichier-pn27";
 const UNE_HEURE: u8 = 3;
 const SEPT_JOURS: u8 = 5;
@@ -60,6 +68,29 @@ struct Monde {
 }
 
 impl Monde {
+    /// Serveur et relais lancés ; rien : pas de binaires, l'essai est sauté.
+    fn lancer() -> Option<Self> {
+        let l = ["SHH_SERVEUR", "SHH_RELAIS"].map(std::env::var_os);
+        let [Some(serveur), Some(relais)] = l else {
+            let ci = std::env::var_os("CI").is_some();
+            assert!(!ci, "SHH_SERVEUR ou SHH_RELAIS absent dans la CI");
+            eprintln!("SAUTÉ : SHH_SERVEUR ou SHH_RELAIS absent (make test-moteur-serveur)");
+            return None;
+        };
+        Some(Monde {
+            srv: Serveur::lancer(serveur.as_ref(), relais.as_ref()),
+            tels: Vec::new(),
+            debut: Instant::now(),
+            saut: 0,
+            constat: Instant::now(),
+            textes: Vec::new(),
+        })
+    }
+
+    fn etape(&self, x: &str) {
+        eprintln!("{:>6} ms  {x}", self.debut.elapsed().as_millis());
+    }
+
     fn heure(&self, v: Voix) -> u64 {
         self.tels[v.tel].m.heure(self.t()).unwrap()
     }
@@ -133,15 +164,12 @@ impl Monde {
 
     // ---------------------------------------------------------------- compte
 
-    fn inscrire(&mut self, pseudo: &str) -> Voix {
-        let compte = Compte::inscrire(&self.srv, pseudo);
+    /// Compte neuf, dont le coffre privé commence par `prive` ; l'ouverture écrit son entrée.
+    fn inscrire(&mut self, pseudo: &str, prive: &Prive) -> Voix {
+        let compte = Compte::inscrire(&self.srv, pseudo, prive);
         self.tels.push(Tel::nouveau(compte));
         let i = self.tels.len() - 1;
         self.ouvrir(i);
-        let niveau = Niveau::Trouvable;
-        self.faire(i, "entrée d'annuaire", |demande| {
-            Evenement::Contacts(C::Inscrire { demande, niveau })
-        });
         self.voix(i, None)
     }
 
@@ -175,11 +203,11 @@ impl Monde {
         }
     }
 
-    fn lier(&mut self, v: Voix, w: Voix, pseudo: &str) {
-        let a = self.chercher(v, pseudo).expect("introuvable");
-        let message = format!("bonjour-repere-{pseudo}");
+    /// Demande à la fiche trouvée ; `Err` : refusée par le moteur.
+    fn demander(&mut self, v: Voix, a: contacts::Resultat, message: &str) -> Result<(), String> {
+        let message = message.to_owned();
         self.textes.push(message.clone());
-        self.faire(v.tel, "demande de contact", |demande| {
+        let r = self.demande(v.tel, "demande de contact", |demande| {
             let malgre_ik = false;
             let e = C::Demander {
                 demande,
@@ -189,21 +217,31 @@ impl Monde {
             };
             de(v.soi, e)
         });
-        let r = self.demande(w.tel, "relève", |demande| {
-            de(w.soi, C::Relever { demande })
-        });
-        let Rendu::Relevees(l) = r else {
-            unreachable!()
-        };
+        let Rendu::Fait(r) = r else { unreachable!() };
+        r
+    }
+
+    fn relever(&mut self, v: Voix) -> Vec<contacts::DemandeRecue> {
+        let e = |demande| de(v.soi, C::Relever { demande });
+        match self.demande(v.tel, "relève", e) {
+            Rendu::Relevees(l) => l,
+            _ => unreachable!(),
+        }
+    }
+
+    fn accepter(&mut self, v: Voix, n: u64) {
+        let e = |demande| de(v.soi, C::Accepter { demande, n });
+        self.faire(v.tel, "accepter", e);
+    }
+
+    fn lier(&mut self, v: Voix, w: Voix, pseudo: &str) {
+        let a = self.chercher(v, pseudo).expect("introuvable");
+        let message = format!("bonjour-repere-{pseudo}");
+        assert_eq!(self.demander(v, a, &message), Ok(()));
+        let l = self.relever(w);
         assert_eq!(l.len(), 1);
-        assert_eq!(
-            (l[0].ik, &l[0].message),
-            (v.ik, self.textes.last().unwrap())
-        );
-        let n = l[0].n;
-        self.faire(w.tel, "accepter", |demande| {
-            de(w.soi, C::Accepter { demande, n })
-        });
+        assert_eq!((l[0].ik, &l[0].message), (v.ik, &message));
+        self.accepter(w, l[0].n);
         self.attendre("contacts des deux côtés", |m| {
             m.lies(v, w) && m.lies(w, v)
         });
@@ -308,6 +346,71 @@ impl Monde {
         vue.map_or(Etat::Aucun, |v| v.etat)
     }
 
+    /// `a` appelle `b`, ils s'entendent par le relais, `b` raccroche ; `direct` : le réglage de chacun.
+    fn appel(&mut self, a: Voix, b: Voix, direct: [bool; 2]) {
+        for v in [a, b] {
+            self.tels[v.tel].candidats.clear();
+        }
+        let debut = self.srv.trames.borrow().len();
+        self.tels[b.tel].sonne = false;
+        self.faire(a.tel, "appeler", |demande| {
+            let (video, direct) = (false, direct[0]);
+            Evenement::Appels(P::Appeler {
+                demande,
+                qui: qui(a, b),
+                video,
+                direct,
+            })
+        });
+        self.attendre("ça sonne", |m| m.tels[b.tel].sonne);
+        assert!(
+            self.tels[b.tel].micros.is_empty(),
+            "micro ouvert avant de décrocher"
+        );
+        let e = P::Decrocher {
+            qui: qui(b, a),
+            video: false,
+            direct: direct[1],
+        };
+        self.ev(b.tel, Evenement::Appels(e));
+        let sens = [(a, b), (b, a)];
+        self.attendre("en conversation", |m| {
+            sens.iter().all(|(v, w)| {
+                let x = m.tels[v.tel].m.appel(&qui(*v, *w), m.t());
+                let lie = |x: Vue| x.autre.is_some_and(|a| a.lien == Lien::Lie);
+                x.is_some_and(|x| x.debut.is_some() && lie(x))
+            })
+        });
+        // Le relais ne laisse passer vers une place que ceux à qui elle a déjà écrit.
+        let mut entendus = [false; 2];
+        for _ in 0..20 {
+            for (i, (v, w)) in sens.iter().enumerate() {
+                self.tels[v.tel].parler(format!("{SON}-{i}").as_bytes());
+                let o = self.tels[w.tel].entendre();
+                entendus[i] |= o.is_some_and(|o| o == format!("{SON}-{i}").as_bytes());
+            }
+        }
+        assert_eq!(entendus, [true; 2], "son perdu");
+        // Une seule des deux masque son adresse : aucune n'est dite.
+        let adresse = ADRESSE.ip().to_string();
+        for (v, _) in sens {
+            let l = &self.tels[v.tel].candidats;
+            let dite = l.iter().any(|c| c.contains(&adresse));
+            assert_eq!(dite, direct == [true; 2], "{l:?}");
+        }
+        self.ev(b.tel, Evenement::Appels(P::Raccrocher { qui: qui(b, a) }));
+        self.attendre("raccroché, micros rendus", |m| {
+            sens.iter().all(|(v, w)| {
+                let libre = m.tels[v.tel].micros.is_empty();
+                libre && !matches!(m.etat(*v, *w), Etat::Dans | Etat::Entree)
+            })
+        });
+        // Ce qui fait l'appel est relayé (0x04), jamais déposé.
+        let l = self.srv.trames.borrow();
+        let types: BTreeSet<u8> = l[debut..].iter().map(|t| t.octets[0]).collect();
+        assert!(types.contains(&0x04) && types.is_disjoint(&[0x02, 0x0D].into()));
+    }
+
     // ---------------------------------------------------------------- fouille
 
     fn jeu(&self, v: Voix) -> &Jeu {
@@ -345,6 +448,20 @@ impl Monde {
         l
     }
 
+    /// Jetons de lecture et d'écriture des boîtes d'une identité.
+    fn lectures(&self, v: Voix) -> Vec<Aiguille> {
+        let mut l = Vec::new();
+        for c in &self.jeu(v).conversations {
+            let cles = cles_boite(&c.s_conv);
+            let sienne = lecture(&self.srv, cles.boite(), None);
+            let autre = lecture(&self.srv, cles.boite(), Some(sienne));
+            for o in [cles.ecriture(), &sienne, &autre] {
+                l.push(Aiguille::octets("droit sur une boîte", o));
+            }
+        }
+        l
+    }
+
     /// Secrets d'une identité.
     fn secrets(&self, v: Voix) -> Vec<Aiguille> {
         let (jeu, qui) = (self.jeu(v), &self.tels[v.tel].compte.pseudo);
@@ -353,6 +470,15 @@ impl Monde {
             format!("graine de {qui}"),
             &**jeu.identite.as_ref().unwrap(),
         )];
+        // Deux octets d'en-tête, puis l'aléa de la clé courante.
+        l.push(Aiguille::octets(
+            format!("clé de demandes de {qui}"),
+            &jeu.demandes.as_ref().unwrap()[2..34],
+        ));
+        l.push(Aiguille::octets(
+            format!("clé d'appareil de {qui}"),
+            &cle_appareil(jeu.appareil.as_ref().unwrap()),
+        ));
         if let Some(qr) = &jeu.qr {
             l.push(Aiguille::octets(format!("secret du QR de {qui}"), &**qr));
         }
@@ -379,6 +505,21 @@ fn qui(v: Voix, w: Voix) -> Qui {
     }
 }
 
+/// Clé privée de l'appareil : le moteur ne la donne pas, elle est rangée près de sa clé publique.
+fn cle_appareil(identite: &[u8]) -> [u8; 32] {
+    let i = IdentiteCompte::importer(identite).unwrap();
+    let publique = i.certificat().appareil();
+    let mut ou = identite.windows(32).enumerate();
+    let ou = ou.by_ref().filter(|(_, x)| x == publique).map(|(i, _)| i);
+    let pres = ou.flat_map(|i| i.saturating_sub(200)..i + 200);
+    let mut l = pres.filter_map(|i| identite.get(i..)?.first_chunk().copied());
+    let est = |x: &[u8; 32]| {
+        let k = ed25519_dalek::SigningKey::from_bytes(x);
+        k.verifying_key().as_bytes() == publique
+    };
+    l.find(est).expect("clé d'appareil introuvable")
+}
+
 /// Jeton de lecture de la boîte pour un téléphone, pris dans son abonnement (0x01) : le moteur ne le
 /// donne pas encore à l'app, qui en aura besoin pour les fichiers.
 fn lecture(srv: &Serveur, boite: &[u8; 16], sauf: Option<[u8; 32]>) -> [u8; 32] {
@@ -391,31 +532,15 @@ fn lecture(srv: &Serveur, boite: &[u8; 16], sauf: Option<[u8; 32]>) -> [u8; 32] 
 
 #[test]
 fn moteur_et_serveur() {
-    let Some(binaire) = std::env::var_os("SHH_SERVEUR") else {
-        assert!(
-            std::env::var_os("CI").is_none(),
-            "SHH_SERVEUR absent dans la CI"
-        );
-        eprintln!("SAUTÉ : SHH_SERVEUR absent (make test-moteur-serveur)");
-        return;
-    };
-    let mut m = Monde {
-        srv: Serveur::lancer(binaire.as_ref()),
-        tels: Vec::new(),
-        debut: Instant::now(),
-        saut: 0,
-        constat: Instant::now(),
-        textes: Vec::new(),
-    };
-    let etape = |m: &Monde, x: &str| eprintln!("{:>6} ms  {x}", m.debut.elapsed().as_millis());
+    let Some(mut m) = Monde::lancer() else { return };
 
     // Inscription, annuaire, demande, acceptation.
-    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p));
-    etape(&m, "trois comptes");
+    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p, &Prive::default()));
+    m.etape("trois comptes");
     assert!(m.chercher(a, "personneici").is_none());
     m.lier(a, b, PSEUDOS[1]);
     m.echanger(a, b, "texte-repere-premier");
-    etape(&m, "contacts et messages");
+    m.etape("contacts et messages");
 
     // Réaction, modification, suppression pour les deux.
     let id = m.ecrire(a, b, "texte-repere-avant", SEPT_JOURS);
@@ -442,11 +567,12 @@ fn moteur_et_serveur() {
     // Fichier.
     let mut contenu = CONTENU.repeat(200_000).into_bytes();
     contenu.truncate(5 << 20);
-    let scelle = fichier::sceller(NOM_FICHIER, "application/pdf", &contenu);
+    let scelle = fichier::sceller(NOM_FICHIER, TYPE_FICHIER, &contenu);
     let cles = cles_boite(&m.jeu(a).conversations[0].s_conv);
     let de_a = lecture(&m.srv, cles.boite(), None);
     let de_b = lecture(&m.srv, cles.boite(), Some(de_a));
-    let recu = fichier::envoyer(&m.srv, &scelle, cles.ecriture(), &de_a);
+    let (recu, envoi) = fichier::envoyer(&m.srv, &scelle, cles.ecriture(), &de_a);
+    base_du_fichier(&m.srv, &recu, cles.boite(), scelle.morceaux);
     let presents = m.srv.fouiller(&[scelle.extrait()]);
     assert!(
         presents.iter().any(|x| x.starts_with("fichiers/")),
@@ -457,7 +583,7 @@ fn moteur_et_serveur() {
         piece: recu,
         palier: scelle.morceaux,
         nom: Zeroizing::new(NOM_FICHIER.into()),
-        mime: "application/pdf".into(),
+        mime: TYPE_FICHIER.into(),
         taille: contenu.len() as u64,
         sorte: SortePiece::Fichier,
         duree_ms: None,
@@ -470,15 +596,21 @@ fn moteur_et_serveur() {
         panic!("pas un fichier")
     };
     let (p, graine) = (p.clone(), *p.r.as_bytes());
-    let lu = fichier::lire(&m.srv, &p.piece, &graine, p.palier, cles.boite(), &de_b);
-    assert!(lu == (NOM_FICHIER.into(), "application/pdf".into(), contenu));
-    assert!(
-        !m.srv
-            .fouiller(&[scelle.extrait()])
-            .iter()
-            .any(|x| x.starts_with("fichiers/"))
+    let lu = fichier::lire(
+        &m.srv,
+        &p.piece,
+        &graine,
+        p.palier,
+        cles.boite(),
+        &de_b,
+        &envoi,
     );
-    etape(&m, "fichier");
+    assert!(lu == (NOM_FICHIER.into(), TYPE_FICHIER.into(), contenu));
+    assert_eq!(m.srv.fouiller_garde(&[scelle.extrait()]), BTreeSet::new());
+    let restes = "SELECT fichier FROM fichiers UNION ALL SELECT fichier FROM attendus";
+    assert!(m.srv.sql("messagerie.db", restes).is_empty());
+    segments(&m, [a, b]);
+    m.etape("fichier");
 
     // Deuxième identité, avec un autre contact.
     let r = m.demande(a.tel, "identité créée", |demande| {
@@ -496,45 +628,14 @@ fn moteur_et_serveur() {
     let velo = m.voix(a.tel, Some(ajoutee));
     m.lier(z, velo, PSEUDO_AJOUTE);
     m.echanger(z, velo, "texte-repere-velo");
-    etape(&m, "deuxième identité");
+    m.etape("deuxième identité");
 
-    // Appel : signaux par le serveur, média faux.
-    m.faire(a.tel, "appeler", |demande| {
-        let (video, direct) = (false, true);
-        Evenement::Appels(P::Appeler {
-            demande,
-            qui: qui(a, b),
-            video,
-            direct,
-        })
-    });
-    m.attendre("ça sonne", |m| m.tels[b.tel].sonne);
-    assert!(
-        m.tels[b.tel].micros.is_empty(),
-        "micro ouvert avant de décrocher"
-    );
-    let (video, direct) = (false, true);
-    let e = P::Decrocher {
-        qui: qui(b, a),
-        video,
-        direct,
-    };
-    m.ev(b.tel, Evenement::Appels(e));
-    let en_ligne = |m: &Monde, v: usize, w| {
-        let x = m.tels[v].m.appel(&w, m.t());
-        x.is_some_and(|x| x.debut.is_some())
-    };
-    m.attendre("en conversation", |m| {
-        en_ligne(m, a.tel, qui(a, b)) && en_ligne(m, b.tel, qui(b, a))
-    });
-    m.ev(b.tel, Evenement::Appels(P::Raccrocher { qui: qui(b, a) }));
-    m.attendre("raccroché, micros rendus", |m| {
-        [(a, b), (b, a)].iter().all(|(v, w)| {
-            let libre = m.tels[v.tel].micros.is_empty();
-            libre && !matches!(m.etat(*v, *w), Etat::Dans | Etat::Entree)
-        })
-    });
-    etape(&m, "appel");
+    // Appels : l'offre du serveur, le relais, connexion directe permise puis adresse masquée par un seul.
+    let r = m.srv.requete("GET", "/api/status", &[], None).unwrap();
+    assert_eq!(r.json()["services"]["appels"], "ok", "{}", r.json());
+    m.appel(a, b, [true, true]);
+    m.appel(a, b, [true, false]);
+    m.etape("appels");
 
     // Réseau coupé d'un côté, puis de l'autre ; l'app de B tuée entre les deux.
     m.tels[b.tel].couper();
@@ -557,7 +658,7 @@ fn moteur_et_serveur() {
         };
         suite(b, a, 4) && suite(a, b, 2)
     });
-    etape(&m, "coupures de réseau");
+    m.etape("coupures de réseau");
 
     // Serveur tué au milieu d'une rafale dans les deux sens, puis encore pendant la reprise.
     for tour in 0..2 {
@@ -584,12 +685,12 @@ fn moteur_et_serveur() {
             })
         },
     );
-    etape(&m, "arrêts brutaux du serveur");
+    m.etape("arrêts brutaux du serveur");
 
-    fouiller(&m, a, velo);
-    etape(&m, "le serveur ne voit rien");
+    fouiller(&m, a, velo, z, &scelle.secrets());
+    m.etape("le serveur ne voit rien");
     contre_epreuve(&mut m, z);
-    etape(&m, "contre-épreuve");
+    m.etape("contre-épreuve");
 
     // « Se déconnecter », puis retour sur le même téléphone, vidé.
     m.ev(a.tel, Evenement::Fermer);
@@ -606,7 +707,7 @@ fn moteur_et_serveur() {
     assert!(m.lus(a, b, true).is_empty());
     m.echanger(a, b, "texte-repere-retour");
     m.echanger(velo, z, "texte-repere-velo-retour");
-    etape(&m, "déconnexion et retour");
+    m.etape("déconnexion et retour");
 
     // Identité supprimée : son contact l'apprend ; le serveur oublie son pseudo tout de suite, le reste
     // de son entrée à la passe du jour (annuaire/identites.go).
@@ -626,11 +727,11 @@ fn moteur_et_serveur() {
     let ses = Fouille::de(&ses);
     m.attendre("pseudo effacé du serveur", |m| {
         let l = m.srv.lignes();
-        l.iter().all(|(_, o)| ses.dans(o).is_empty())
+        l.iter().all(|(_, o, _)| ses.dans(o).is_empty())
     });
     assert!(m.chercher(z, PSEUDO_AJOUTE).is_none());
     m.echanger(a, b, "texte-repere-apres-suppression");
-    etape(&m, "identité supprimée");
+    m.etape("identité supprimée");
 
     // Minuteur d'une heure, dit lu par les deux ; le reste ne bouge pas.
     let id = m.ecrire(a, b, "texte-repere-minuteur", UNE_HEURE);
@@ -645,7 +746,7 @@ fn moteur_et_serveur() {
         m.lus(b, a, false)
             .contains(&"texte-repere-apres-suppression-aller")
     );
-    etape(&m, "minuteur");
+    m.etape("minuteur");
 
     // Blocage, qui efface la discussion des deux côtés ; débloqué, le contact ne revient pas.
     let (ik, nom) = (b.ik, PSEUDOS[1].to_owned());
@@ -662,7 +763,7 @@ fn moteur_et_serveur() {
         Evenement::Contacts(C::Debloquer { demande, ik })
     });
     assert!(!m.lies(a, b));
-    etape(&m, "blocage");
+    m.etape("blocage");
 
     // Les textes d'après la première fouille ; le vidage de la contre-épreuve reste, lui, hors du compte.
     let l: Vec<Aiguille> = m
@@ -675,7 +776,7 @@ fn moteur_et_serveur() {
 }
 
 /// Disque, bases, requêtes, trames, sorties et mémoire du serveur.
-fn fouiller(m: &Monde, a: Voix, velo: Voix) {
+fn fouiller(m: &Monde, a: Voix, velo: Voix, temoin: Voix, fichier: &[Aiguille]) {
     let premieres = (0..m.tels.len()).map(|i| m.voix(i, None));
     let mut l: Vec<Aiguille> = m
         .textes
@@ -684,6 +785,10 @@ fn fouiller(m: &Monde, a: Voix, velo: Voix) {
         .collect();
     l.push(Aiguille::texte("nom du fichier", NOM_FICHIER));
     l.push(Aiguille::texte("contenu du fichier", CONTENU));
+    l.push(Aiguille::texte("type du fichier", TYPE_FICHIER));
+    l.extend_from_slice(fichier);
+    l.push(Aiguille::texte("son de l'appel", SON));
+    l.push(Aiguille::texte("adresse", &ADRESSE.ip().to_string()));
     l.push(Aiguille::texte("nom de l'identité", NOM_AJOUTE));
     l.push(Aiguille::octets(
         "identifiant de l'identité",
@@ -694,6 +799,8 @@ fn fouiller(m: &Monde, a: Voix, velo: Voix) {
         l.extend(m.secrets(v));
     }
     l.extend(m.tels.iter().flat_map(|x| x.compte.secrets()));
+    let cles = m.tels.iter().flat_map(|x| &x.cles_appel);
+    l.extend(cles.map(|k| Aiguille::octets("clé d'un appel", &**k)));
     assert_eq!(m.srv.fouiller(&l), BTreeSet::new());
     assert_eq!(m.srv.fouiller_memoire(&l), BTreeSet::new());
 
@@ -707,8 +814,173 @@ fn fouiller(m: &Monde, a: Voix, velo: Voix) {
     );
     assert_eq!(m.srv.fouiller_memoire(&ik).len(), 1);
 
+    // Ce qui dit d'où vient une requête, et ce qui ouvre une boîte : reçu, jamais gardé ni redit.
+    let mut l: Vec<Aiguille> = ENTETES.map(|(k, v)| Aiguille::texte(k, v)).into();
+    for i in 0..m.tels.len() {
+        l.extend(m.lectures(m.voix(i, None)));
+    }
+    assert_eq!(m.srv.fouiller_garde(&l), BTreeSet::new());
+    let l = Fouille::de(&l);
+    let vues = m.srv.http.borrow();
+    let mut vues = vues.iter().map(|e| l.dans(&e.octets).len());
+    assert!(vues.all(|n| n == ENTETES.len()), "témoin, ou redit");
+
     pseudos(m);
-    identites_separees(m, a, velo);
+    identites_separees(m, a, velo, temoin);
+    base_des_boites(&m.srv);
+    formats(&m.srv);
+    sans_session(&m.srv);
+    boites_sans_compte(m, velo);
+}
+
+/// Un segment ne porte que son jeton : ni compte, ni session, ni boîte.
+fn segments(m: &Monde, l: [Voix; 2]) {
+    let l = l.map(|v| [m.connus(v), m.lectures(v)].concat()).concat();
+    let liens = Fouille::de(&l);
+    let vus = m.srv.http.borrow();
+    let vus = vus
+        .iter()
+        .filter(|e| e.chemin.starts_with("/api/boxes/files/"));
+    let propres = vus.map(|e| liens.dans(&e.octets).is_empty() && !e.session);
+    let propres: Vec<bool> = propres.collect();
+    assert!(propres.len() > 2 && propres.iter().all(|x| *x));
+}
+
+/// Un fichier déposé : boîte, empreinte de l'auteur, taille, heure ronde de fin ; et ses lecteurs.
+fn base_du_fichier(srv: &Serveur, fichier: &Id, boite: &Id, morceaux: u32) {
+    let requete = "SELECT m.name || '.' || c.name FROM sqlite_master m, pragma_table_info(m.name) c
+        WHERE m.type = 'table' AND m.name IN ('fichiers', 'attendus') ORDER BY m.name, c.cid";
+    let colonnes = srv.sql("messagerie.db", requete).concat();
+    assert_eq!(
+        serde_json::Value::from(colonnes),
+        serde_json::json!([
+            "attendus.fichier",
+            "attendus.l",
+            "fichiers.fichier",
+            "fichiers.boite",
+            "fichiers.auteur",
+            "fichiers.morceaux",
+            "fichiers.fin",
+            "fichiers.masque"
+        ])
+    );
+    let l = srv.sql(
+        "messagerie.db",
+        "SELECT fichier, boite, morceaux, masque, fin FROM fichiers",
+    );
+    let [l] = &l[..] else { panic!("{l:?}") };
+    let voulu = serde_json::json!([hex(fichier), hex(boite), morceaux, null]);
+    assert_eq!(serde_json::Value::from(l[..4].to_vec()), voulu);
+    // En heures, jamais plus fin.
+    let heures = srv.date_ms.get().unwrap() / 3_600_000;
+    let fin = l[4].as_u64().unwrap();
+    assert!((heures + 23..=heures + 25).contains(&fin), "{fin}");
+    let l = srv.sql("messagerie.db", "SELECT fichier FROM attendus");
+    assert_eq!(l, [[hex(fichier)]]);
+}
+
+/// Les boîtes : ces colonnes seulement, des dates au jour, des trames de quatre tailles.
+fn base_des_boites(srv: &Serveur) {
+    let requete = "SELECT m.name || '.' || c.name FROM sqlite_master m, pragma_table_info(m.name) c
+        WHERE m.type = 'table' AND m.name NOT IN ('fichiers', 'attendus') ORDER BY m.name, c.cid";
+    let colonnes = srv.sql("messagerie.db", requete).concat();
+    assert_eq!(
+        serde_json::Value::from(colonnes),
+        serde_json::json!([
+            "boites.boite",
+            "boites.v",
+            "boites.cree",
+            "boites.dernier",
+            "boites.rang",
+            "boites.trou",
+            "boites.epoque",
+            "boites.point",
+            "boites.fermee",
+            "lecteurs.boite",
+            "lecteurs.l",
+            "lecteurs.curseur",
+            "morceaux_point.boite",
+            "morceaux_point.epoque",
+            "morceaux_point.i",
+            "morceaux_point.point",
+            "trames.boite",
+            "trames.rang",
+            "trames.jour",
+            "trames.id",
+            "trames.trame"
+        ])
+    );
+    let jour = srv.date_ms.get().unwrap() / 86_400_000;
+    let l = srv.sql(
+        "messagerie.db",
+        "SELECT cree FROM boites UNION SELECT dernier FROM boites UNION SELECT jour FROM trames",
+    );
+    let recent = |j: &serde_json::Value| (jour - 1..=jour).contains(&j.as_u64().unwrap());
+    assert!(!l.is_empty() && l.iter().all(|l| recent(&l[0])), "{l:?}");
+}
+
+/// Le réseau ne montre que des trames et des points de taille fixe, et ce qui les range.
+fn formats(srv: &Serveur) {
+    let trames = |mut o: &[u8]| {
+        let mut n = 0;
+        while !o.is_empty() {
+            o = o.get(taille4(o[4])..).expect("trame de taille inconnue");
+            n += 1;
+        }
+        n
+    };
+    let mut vus = [0; 5];
+    for t in srv.trames.borrow().iter() {
+        let o = &t.octets[..];
+        // Type, identifiant, jeton d'écriture (et le dépôt retiré, 0x0D), puis le reste.
+        let i = match o[0] {
+            0x02 | 0x0D => {
+                let d = if o[0] == 0x02 { 49 } else { 65 };
+                assert_eq!(trames(&o[d + 1..]), usize::from(o[d]));
+                usize::from(o[d] > 1)
+            }
+            0x05 => {
+                let d = 50 + 32 * usize::from(o[49]);
+                let jeton = u16::from_be_bytes([o[d], o[d + 1]]);
+                assert_eq!(o.len(), d + 2 + usize::from(jeton));
+                2
+            }
+            0x06 => {
+                assert_eq!(o.len(), 49 + 65_536);
+                3
+            }
+            0x81 => {
+                assert_eq!(trames(&o[25..]), 1);
+                4
+            }
+            _ => continue,
+        };
+        vus[i] += 1;
+    }
+    assert!(vus.iter().all(|n| *n > 0), "témoin : {vus:?}");
+}
+
+/// La session ne va qu'au compte et à ce que l'annuaire fait écrire ; jamais de cookie.
+fn sans_session(srv: &Serveur) {
+    let permises = ["entry", "keypackages", "tokens"].map(|x| format!("/api/directory/{x}"));
+    for e in srv.http.borrow().iter() {
+        let permise = e.chemin.starts_with("/api/account/") || permises.contains(&e.chemin);
+        assert!(permise || !e.session, "session sur {}", e.chemin);
+        assert!(!e.a_entete("cookie") && !e.a_entete("set-cookie"));
+    }
+}
+
+/// Le compte et ses identités ne sont ni dans la base des boîtes, ni sur leurs connexions.
+fn boites_sans_compte(m: &Monde, velo: Voix) {
+    let mut l: Vec<Aiguille> = Vec::new();
+    for v in (0..m.tels.len()).map(|i| m.voix(i, None)).chain([velo]) {
+        l.extend(m.connus(v));
+    }
+    l.retain(|x| !x.nom.starts_with("boîte d'une"));
+    let vus = m.srv.fouiller(&l);
+    let interdit = |x: &&String| x.starts_with("messagerie.db") || x.starts_with("WebSocket");
+    assert_eq!(vus.iter().filter(interdit).collect::<Vec<_>>(), [""; 0]);
+    assert!(vus.iter().any(|x| x.starts_with("comptes.db")), "témoin");
 }
 
 /// Les pseudos, publics, ne sont que dans l'annuaire : ni dans les boîtes, ni dans les trames, ni dans
@@ -738,13 +1010,22 @@ fn pseudos(m: &Monde) {
 }
 
 /// Rien, chez le serveur, ne met deux identités d'une personne ensemble.
-fn identites_separees(m: &Monde, a: Voix, velo: Voix) {
+fn identites_separees(m: &Monde, a: Voix, velo: Voix, temoin: Voix) {
+    // Sa création n'a touché aucune ligne du compte.
+    let l: Vec<_> = m.tels.iter().flat_map(|t| &t.creations).collect();
+    let [[avant, apres]] = l[..] else {
+        panic!("une création attendue")
+    };
+    assert!(avant.len() > 3, "témoin : {avant:?}");
+    assert_eq!(avant, apres);
+
+    aucune_suite_commune(m, [a, velo], temoin);
     let l = [m.connus(a), m.connus(velo)];
     let l = [Fouille::de(&l[0]), Fouille::de(&l[1])];
     let presentes = |o: &[u8]| [0, 1].map(|i| !l[i].dans(o).is_empty());
     let ensemble = [true, true];
     let mut tables = BTreeSet::new();
-    for (table, octets) in m.srv.lignes() {
+    for (table, octets, _) in m.srv.lignes() {
         let p = presentes(&octets);
         assert_ne!(p, ensemble, "deux identités dans une ligne de {table}");
         tables.extend(
@@ -783,6 +1064,34 @@ fn identites_separees(m: &Monde, a: Voix, velo: Voix) {
         vues = [vues[0] | p[0], vues[1] | p[1]];
     }
     assert_eq!(vues, ensemble, "témoin");
+}
+
+/// Aucune suite de 16 octets commune aux lignes de deux identités, KeyPackages compris ; le format
+/// fixe d'un KeyPackage, que `temoin` a aussi, mis à part.
+fn aucune_suite_commune(m: &Monde, l: [Voix; 2], temoin: Voix) {
+    let lignes = m.srv.lignes();
+    let suites = |v: Voix, n: usize| -> HashSet<Vec<u8>> {
+        let connus = m.connus(v);
+        let connus = Fouille::de(&connus);
+        let siennes = |o: &[u8]| !connus.dans(o).is_empty();
+        let entree = lignes
+            .iter()
+            .find(|(t, o, _)| t == "annuaire" && siennes(o));
+        // Les KeyPackages ne portent que l'identifiant de l'entrée.
+        let entree = &entree.unwrap().1[..16];
+        let l = lignes.iter().map(|(_, o, _)| o);
+        let l = l.filter(|o| siennes(o) || o.windows(16).any(|x| x == entree));
+        l.flat_map(|o| o.windows(n).map(<[u8]>::to_vec)).collect()
+    };
+    let format = suites(temoin, 8);
+    let fixe = |x: &[u8]| format.contains(&x[..8]) || format.contains(&x[8..]);
+    let [x, y] = l.map(|v| suites(v, 16));
+    assert!(
+        x.len().min(y.len()) > 40_000,
+        "témoin : KeyPackages absents"
+    );
+    let communes = x.intersection(&y).filter(|x| !fixe(x));
+    assert_eq!(communes.map(|x| hex(x)).collect::<Vec<_>>(), [""; 0]);
 }
 
 /// Une app qui oublie de chiffrer son coffre : la fouille la voit, sur le disque, dans la requête et

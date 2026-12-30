@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 
 type Cle = [u8; 32];
 
-fn chiffrer(cle: &Cle, ad: &[u8], clair: &[u8]) -> ([u8; 12], Vec<u8>) {
+pub fn chiffrer(cle: &Cle, ad: &[u8], clair: &[u8]) -> ([u8; 12], Vec<u8>) {
     let (nonce, mut c) = (alea(), clair.to_vec());
     let aes = Aes256Gcm::new(cle.into());
     let t = aes.encrypt_inout_detached(&Nonce::from(nonce), ad, (&mut c[..]).into());
@@ -29,7 +29,7 @@ fn chiffrer(cle: &Cle, ad: &[u8], clair: &[u8]) -> ([u8; 12], Vec<u8>) {
     (nonce, c)
 }
 
-fn dechiffrer(cle: &Cle, ad: &[u8], nonce: [u8; 12], c: &[u8]) -> Option<Vec<u8>> {
+pub fn dechiffrer(cle: &Cle, ad: &[u8], nonce: [u8; 12], c: &[u8]) -> Option<Vec<u8>> {
     let (c, t) = c.split_at_checked(c.len().checked_sub(16)?)?;
     let (mut c, t) = (c.to_vec(), Tag::try_from(t).ok()?);
     let aes = Aes256Gcm::new(cle.into());
@@ -171,7 +171,7 @@ impl Passkey {
 }
 
 impl Compte {
-    pub fn inscrire(srv: &Serveur, pseudo: &str) -> Self {
+    pub fn inscrire(srv: &Serveur, pseudo: &str, prive: &Prive) -> Self {
         let r = poster(srv, "signup/begin", &preuve(srv), None);
         assert_eq!(r.statut, 200, "{}", r.json());
         let (d, minuscules) = (r.json(), pseudo.to_lowercase());
@@ -211,7 +211,7 @@ impl Compte {
         let recup = CleRecup::new(Zeroizing::new(c.recup));
         let (kek, etiq) = (kek_prf(&c.passkey.prf), cle_appareil(&c.k_compte));
         let ad = ad_enveloppe_prf(&c.h, &c.passkey.id).unwrap();
-        let prive = Prive::default().en_json().unwrap();
+        let prive = prive.en_json().unwrap();
         let r = poster(
             srv,
             "signup/finish",
