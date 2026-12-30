@@ -695,6 +695,8 @@ fn moteur_et_serveur() {
     );
     m.etape("arrêts brutaux du serveur");
 
+    // Le serveur vient de lire l'entrée de A : le témoin de la mémoire la cherche.
+    assert!(m.chercher(b, PSEUDOS[0]).is_some());
     fouiller(&m, a, velo, z, &scelle.secrets());
     m.etape("le serveur ne voit rien");
     contre_epreuve(&mut m, z);
