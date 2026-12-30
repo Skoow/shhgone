@@ -584,7 +584,7 @@ export async function confirmerParCle(saisie: string): Promise<void> {
 // --- Téléphone (30 décembre 2026 ; conception du compte par passkey §3.7) --------------------------
 
 /** Code à taper sur un téléphone pour le connecter (session récente) ; en connecter un déconnecte l'autre. */
-export async function codeTelephone(): Promise<{ code: string; fin: number }> {
+export async function codeTelephone(): Promise<string> {
   const o = ouverteOuErreur();
   return garde(() => api.codeTelephone(deps.net, o.jeton));
 }

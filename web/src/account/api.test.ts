@@ -55,7 +55,7 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
   ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, ...PREUVE_A }, OUV],
   ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, ...PREUVE_A }, RECUP],
-  ["codeTelephone", (n) => A.codeTelephone(n, JETON), "POST phone/code", {}, { code: "01234567", fin: 5 }],
+  ["codeTelephone", (n) => A.codeTelephone(n, JETON), "POST phone/code", {}, { code: "01234567" }],
   ["fermerTelephone", (n) => A.fermerTelephone(n, JETON, true), "POST phone/close", { passkey: true }, {}],
   ["demander", (n) => A.demander(n, JETON, "cle"), "POST request", { geste: "cle" }, { demande: { geste: "cle", fin: 60, accord: false, passkey: "" } }],
   ["demander", (n) => A.demander(n, JETON, "passkey_retrait", "AQ"), "POST request", { geste: "passkey_retrait", passkey: "AQ" }, { demande: null }],
@@ -153,7 +153,7 @@ describe("réponses", () => {
     for (const telephone of [{ depuis: "2026-10", passkey: "AQ" }, { depuis: null, passkey: "" }]) expect(await lire({ ...ETAT, telephone, passkey_restante: "Ag" })).toEqual({ ...VU, telephone, passkeyRestante: "Ag" });
     for (const bad of [{ cree_le: 3 }, { telephone: undefined }, { telephone: "oui" }, { telephone: { depuis: "2026", passkey: "" } }, { telephone: { depuis: "2026-10" } }, { telephone: { passkey: "" } }, { passkey_restante: undefined }, { demande: { ...demande, passkey: undefined } }, { demande: undefined }, { demande: { ...demande, geste: "autre" } }, { demande: { ...demande, fin: "60" } }, { demande: { geste: "code", fin: 60 } }, { attend: undefined }, { cle_a_changer: 1 }, { gen_profil: "3" }])
       await expect(lire({ ...ETAT, ...bad })).rejects.toThrow("reponse_invalide");
-    for (const bad of [{ code: "1234567", fin: 5 }, { code: 12345678, fin: 5 }, { code: "12345678" }])
+    for (const bad of [{ code: "1234567" }, { code: 12345678 }, {}])
       await expect(A.codeTelephone(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
   });
 

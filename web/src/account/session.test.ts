@@ -605,7 +605,7 @@ describe("téléphone", () => {
     await expect(C.codeTelephone()).rejects.toMatchObject({ code: "recent" });
     await expect(C.fermerTelephone(false)).rejects.toMatchObject({ code: "recent" });
     await C.confirmerParPasskey();
-    expect(await C.codeTelephone()).toEqual({ code: "01234567", fin: 1_797_984_000 });
+    expect(await C.codeTelephone()).toBe("01234567");
     await expect(C.fermerTelephone(true)).rejects.toMatchObject({ code: "derniere" });
     await C.confirmerParCle(cle);
     await C.fermerTelephone(true);

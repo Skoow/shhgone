@@ -13,7 +13,7 @@
   import { dire, message } from "./message.svelte";
   import { avecPreuve, grave, prouver } from "./preuves.svelte";
 
-  /** `aller` : l'écran du geste accordé, quand il n'est pas ici ; `code` : un code est affiché. */
+  /** `aller` : l'écran du geste accordé, quand il n'est pas ici ; `code` : celui affiché, et sa fin (performance.now, en secondes). */
   let { etat, relire, aller, code = $bindable(null) }: { etat: EtatServeur; relire: () => Promise<void>; aller: (g: Geste) => void; code?: { code: string; fin: number } | null } = $props();
   const telephone = $derived(etat.telephone);
   const declare = $derived(account.telephone);
@@ -70,11 +70,13 @@
     await montrer();
   }
 
+  /** Vie d'un code, en secondes, comptée depuis sa réception : l'heure de l'appareil peut être fausse. La pastille se vide avec elle. */
+  const DUREE_CODE = 600;
   const connecter = () =>
     agir(() =>
       grave("code", async () => {
-        code = await codeTelephone();
-        secondes = Math.ceil(code.fin - Date.now() / 1000);
+        code = { code: await codeTelephone(), fin: performance.now() / 1000 + DUREE_CODE };
+        secondes = DUREE_CODE;
       }),
     );
   const retirerReste = () => agir(async () => {
@@ -103,7 +105,7 @@
     if (!code) return;
     const { fin } = code;
     const m = setInterval(() => {
-      secondes = Math.ceil(fin - Date.now() / 1000);
+      secondes = Math.ceil(fin - performance.now() / 1000);
       if (secondes <= 0) code = null;
     }, 1000);
     return () => clearInterval(m);
@@ -123,8 +125,6 @@
     });
   });
 
-  /** Vie d'un code, en secondes (serveur : 10 min) : la pastille se vide avec elle. */
-  const DUREE_CODE = 600;
   const duree = $derived(`${Math.floor(secondes / 60)}:${String(secondes % 60).padStart(2, "0")}`);
 </script>
 

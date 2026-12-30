@@ -344,11 +344,11 @@ export async function reauthCle(n: Net, session: string, aR: Bytes): Promise<voi
   await appel(n, "POST", "reauth/key", { session, body: { a_r: b64u(aR) } });
 }
 
-/** Code pour connecter un téléphone (session récente) ; il remplace le précédent ; fin : secondes Unix. */
-export async function codeTelephone(n: Net, session: string): Promise<{ code: string; fin: number }> {
+/** Code pour connecter un téléphone (session récente) ; il remplace le précédent, et sert 10 min. */
+export async function codeTelephone(n: Net, session: string): Promise<string> {
   const o = await appel(n, "POST", "phone/code", { session, body: {} });
   if (typeof o.code !== "string" || !/^\d{8}$/.test(o.code)) throw invalide();
-  return { code: o.code, fin: entier(o, "fin") };
+  return o.code;
 }
 
 /** Déconnecte le téléphone (session récente) ; `passkey` : retire aussi la sienne, 409 derniere si c'est impossible. */

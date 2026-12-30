@@ -203,8 +203,25 @@ describe("« Ton téléphone »", () => {
     expect(el("[data-message]")!.textContent).toBe("Téléphone déconnecté, passkey retirée.");
   });
 
+  it("code : 10 min depuis qu'il est reçu, quelle que soit l'heure de l'appareil", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date", "performance"], now: 1_600_000_000_000 });
+    await parPasskey();
+    await clic("[data-telephone-connecter]");
+    expect(el('[role="timer"]')!.textContent).toBe("10:00");
+    vi.setSystemTime(1_900_000_000_000);
+    vi.advanceTimersByTime(60_000);
+    await attendre();
+    expect(el('[role="timer"]')!.textContent).toBe("9:00");
+    vi.advanceTimersByTime(539_000);
+    await attendre();
+    expect(el('[role="timer"]')!.textContent).toBe("0:01");
+    vi.advanceTimersByTime(1000);
+    await attendre();
+    expect(el("[data-telephone-code]")).toBeNull();
+  });
+
   it("code : affiché, puis fermé dès que le téléphone entre", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: 1_797_983_900_000 });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     srv.reglages.telephone = null;
     await parPasskey();
     await clic("[data-telephone-connecter]");
