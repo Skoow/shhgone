@@ -61,6 +61,8 @@ export class FauxBoites {
   perdreAccuses = false;
   /** Boîtes des trames volatiles relayées, dans l'ordre. */
   readonly volatiles: string[] = [];
+  /** Prochaines trames volatiles perdues en route (connexion coupée, deux Commits passés entre-temps). */
+  perdreVolatiles = 0;
   /** Relais d'appel ouvert (0x08) ; faux : refus, comme un serveur sans TURN. */
   appels = true;
   /** Jeton `demande` accepté (dépensé) ; par défaut, tout jeton non vide. */
@@ -218,6 +220,7 @@ export class FauxBoites {
       const { boite } = boiteDe(m.subarray(1, 33));
       if (!this.boites.has(boite)) return c.envoyer(cat([0x83], new Uint8Array(16), [1]));
       this.volatiles.push(boite);
+      if (this.perdreVolatiles > 0) return void this.perdreVolatiles--;
       for (const d of this.connexions) if (d !== c && d.abos.has(boite)) d.envoyer(cat([0x81], Buffer.from(boite, "hex"), u64(0), m.subarray(33)));
     } else if (m[0] === 0x08) {
       if (m.length !== 65) return c.fermer(4003);
