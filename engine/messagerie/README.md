@@ -196,6 +196,8 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   l'attente : `Erreur::RetourEnCours`, tout de suite.
 - **Retour de l'autre** (part 2) : à son commit externe, nos messages de l'époque quittée (en attente ou récents)
   sont rechiffrés et renvoyés ; ceux dont le minuteur est fini : `Remise::Expire`.
+- **Acceptation mal rangée** (30 décembre 2026) : la première écriture de la conversation, puis celle du profil qui
+  l'annonce, sont retentées aussitôt ; trois échecs de suite, arrêt `Stockage`.
 - **Autre appareil du compte** (part 2) : son commit externe reçu en direct arrête la messagerie
   (`Statut::AutreAppareil`, rien d'écrit) ; relu au rattrapage, la conversation est reprise ici.
 - **Coffre privé** (part 3) : cette machine n'en tient qu'une copie de ses conversations, donnée à l'ouverture
@@ -709,8 +711,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 | `Signaler { n, ik, message }` | `conversations::Evenement::SignalerAppel` ; un seul en route par contact |
 | `Paire { ik, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
 | `Son(Option<Son>)` | son à jouer à la place du précédent : `Retour` et `Sonnerie` en boucle, `Occupe` et `Fin` une fois ; `None` : silence |
-| `Permis(bool)` | micro et caméra permis ou non ; non : l'app coupe tout, et lâche ce qui s'ouvrirait encore |
-| `Manque { ik, video }` | appel manqué : à l'app de le noter et de notifier |
+| `Permis { jusqu_a }` | micro et caméra permis jusqu'à cette heure, à la place du bail d'avant : sans bail neuf, l'app les coupe seule ; `None` : l'app coupe tout de suite, et lâche ce qui s'ouvrirait encore |
+| `Manque { qui, video, en_trop }` | appel manqué : à l'app de le noter et de notifier ; `en_trop` > 0 : appels qui n'ont pas sonné, une seule ligne dont c'est le nombre |
 | `Change { ik }` | relire `Appels::de(ik, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
 | `Reveiller { a }` | un seul réveil, redemandé quand l'échéance change |
 
@@ -727,18 +729,19 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   (15 s ; `banc_a_coupures`).
 - **Décroché pendant une coupure** (30 décembre 2026) : sans relais, ça ressonne aussitôt avec `Fin::Relais`, jusqu'à la
   même heure (30 s après le premier signal) ; l'appelant parti entre-temps : appel manqué.
-- **Micro et caméra permis** (30 décembre 2026) : un seul état, `Appels::permis()` (`App::permis()`), dit par
-  `Action::Permis` à chaque changement. Vrai dans l'appel et pendant l'ouverture du micro pour y entrer ; faux partout
-  ailleurs. L'entrée est abandonnée après une minute (`ENTREE_MS`), ou dès que l'appelant raccroche.
+- **Micro et caméra permis** (30 décembre 2026) : un seul état, `Appels::permis()` (`App::permis()`), vrai dans l'appel et
+  pendant l'ouverture du micro pour y entrer, faux partout ailleurs. Dit par `Action::Permis` comme un bail de 3 s
+  (`BAIL_MS`) redonné chaque seconde (`BAIL_REDIT_MS`) : machine arrêtée ou figée, micro coupé. L'entrée est abandonnée après une minute (`ENTREE_MS`), ou dès que l'appelant raccroche.
 - **Sons** (décision du propriétaire, 30 décembre 2026) : `Fin` quand un appel décroché se termine, des deux côtés et
-  coupure comprise, et chez l'appelant resté sans réponse ; `Occupe` ; rien après un refus, ni pour qui raccroche avant
+  coupure comprise, et chez l'appelant resté sans réponse, ou refusé ; `Occupe` ; rien pour qui refuse ni pour qui raccroche avant
   la réponse. Rien de plus ne part sur le réseau.
 - **Un appel remplace l'ancien** (30 décembre 2026) : tant que nous ne sommes pas avec lui (dehors, ou plus de
   présence depuis 20 s), le dernier appel annoncé par l'autre est le bon ; un appel raccroché ici ne revient jamais.
 - **Appels croisés** : le plus petit identifiant l'emporte ; chacun ne change qu'une fois, et jamais une fois la
   connexion établie. Personne ne sonne.
 - **Sonner en boucle** (30 décembre 2026) : trois appels sans réponse en 5 min par contact, « occupé » compris ; les
-  suivants ne sonnent pas et ne laissent pas d'appel manqué. Décrocher ou l'appeler remet à zéro.
+  suivants ne sonnent pas et laissent une seule ligne d'appel manqué, avec leur nombre. Décrocher ou l'appeler remet
+  à zéro. Pas encore validé par le propriétaire : tout tient dans `Appel::trop_sonne`.
 - **Présence** : redite toutes les 15 s ; l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
   40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
 - **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
@@ -826,16 +829,25 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
   finies par `Ferme`), les deux coffres sont lâchés. La machine ne garde alors plus rien : ni profil, ni coffre
   privé, ni identité, ni clés de conversation, ni jetons, ni appel ; tout événement suivant est ignoré
   (`Ouvrir` : `Ferme`). **Ce qui reste à l'app, à effacer par elle** : l'enregistrement de l'appareil, les
-  enregistrements des conversations, la réserve de jetons, les deux numéros de coffre retenus, la copie du
+  enregistrements des conversations, la réserve de jetons, les écarts (`Ecarts`), les deux numéros de coffre retenus, la copie du
   réglage du verrou, son historique d'appels et ses messages affichés, la session ; la clé d'appareil
   (`shhdrop-appareil`) reste (règles du projet). Le moteur n'a pas de disque : il ne peut pas vérifier cet
   effacement.
+- **Garde-fous** (30 décembre 2026, `src/contrats.rs`, conception `docs/conception/specs/2026-12-30-garde-fous.md`) :
+  ce qui doit être vrai après chaque action, écrit une fois, vérifié par le simulateur à chaque pas et par la machine
+  chez la personne. L'app dit ce que le téléphone fait (`Constat`) ; un écart est coupé (`Couper`), de force après une
+  seconde, noté (`Ecarts` : contrat et heure, 50 au plus, sur l'appareil seulement) ; un micro que la personne a coupé
+  et qui reste ouvert fait raccrocher. La machine n'ouvre jamais rien.
 - Vues : `profil()`, `contacts()` (coffre privé, conversations, QR, code de sécurité), `appel(ik, t)`.
 
 Limites, dites honnêtement :
 
 - L'inscription est refaite à chaque ouverture (comme le site à chaque chargement) : une ouverture hors ligne
   échoue, et les conversations ne s'ouvrent pas sans elle.
+- « Se déconnecter » efface aussi ce qui attendait d'être envoyé : message, suppression pour les deux, adieu d'une
+  identité supprimée hors ligne. À l'app de le dire avant.
+- Une identité supprimée prévient ses contacts par un message scellé au moment de la suppression : l'autre, revenu
+  entre-temps sur un téléphone vide, ne peut pas le lire et garde la conversation ouverte.
 - Le coffre de profil n'est pas relu au premier plan : l'app envoie `Profil(Relire)` quand elle le veut.
 - Quand les conversations s'arrêtent (enregistrement écrit par un autre exemplaire de l'app, session
   expirée), un appel en cours n'est pas raccroché par le moteur : ses messages ne partent plus, l'autre nous
@@ -894,14 +906,17 @@ Limites :
 - un message supprimé « pour moi » avant d'être reçu arrive quand même s'il est déjà déposé au serveur ;
 - une modification croisée avec la lecture : l'expéditeur voit le nouveau texte, l'autre garde l'ancien ;
 - un message d'un téléphone dont l'horloge retarde de plus de 7 jours n'est pas montré ;
+- l'horloge du téléphone reculée de plus de 5 min (corrigée par le réseau, par exemple) efface sur ce téléphone les
+  messages écrits ou reçus avec l'ancienne heure ; ils restent chez l'autre ;
 - la coche verte (`Action::Suspect`) : le coffre privé ne connaît que vérifié ou non, et aucun événement des contacts
   ne la retire ; à faire avec « C'est bien toi ? » (§8) ;
 - coches coupées : la fin d'un minuteur, ou « Modifier » devenu impossible, laisse deviner que le message a été lu ;
 - « photo enregistrée » et « capture faite » sont dites par l'app de l'autre : une app modifiée peut se taire. Avant
   Android 14, aucune capture n'est signalée ;
-- `Etat::Confie` : après un renvoi au retour de l'autre, l'envoi change d'identifiant et `remise` de l'ancien peut dire
-  « déposé » trop tôt ; supprimé après ce renvoi, il est retiré chez l'autre, mais son dépôt chiffré reste au serveur
-  jusqu'à sa lecture (7 jours au plus) ;
+- un message rechiffré puis supprimé : son dernier dépôt chiffré est vidé du serveur ; un dépôt d'avant, fait avec les
+  anciennes clés et que personne ne peut plus lire, y reste 7 jours au plus ;
+- l'autre revient sur un téléphone vide : un « Dès lu », ou un message de plus d'une heure (deux changements de clés),
+  qu'il n'avait pas reçu n'a plus de copie à lui renvoyer ; il reste « déposé » ici, puis « pas vu » après 7 jours ;
 - pas faits : minuteur par défaut de la discussion (pas de format), vue unique, « Envoyer plus tard », envoi et
   relève des fichiers, groupes.
 
@@ -945,7 +960,7 @@ cargo test -p shhdrop-messagerie --test discussions                             
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
-GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 3
+GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 4
 ```
 
 ## « C'est bien toi ? »

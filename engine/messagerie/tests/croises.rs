@@ -1,16 +1,18 @@
 //! Simulateur au hasard : des téléphones entiers face au faux serveur, fonctions croisées, pannes
 //! (réseau, réponse perdue, écriture ratée, app tuée), puis retour au calme et invariants.
 //! Les suites d'actions viennent de la graine ; les identifiants, de l'aléa du système.
-//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..3 REDUIRE=1` pour `hasard`,
+//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..4 REDUIRE=1` pour `hasard`,
 //! `TOUT=1` pour essayer toutes les pannes des croisements précis au lieu d'une sur dix-sept.
 mod serveur;
 use p256::ecdsa::signature::Signer;
 use serveur::*;
 use shhdrop_messagerie::Issue;
+use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Evenement, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
-use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, Lu, Prive, Profil};
+use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Prive, Profil};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
+use shhdrop_messagerie::contrats::{Constat, Micro};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
 use shhdrop_messagerie::preuve;
@@ -42,8 +44,36 @@ enum Rendu {
     Qr(Option<String>),
 }
 
+/// Ce que le téléphone garde d'une identité ajoutée ; échangé avec les mêmes champs de [`Tel`] le
+/// temps d'une action à son nom.
+#[derive(Default)]
+struct Ajout {
+    numero: usize,
+    etat: Option<Vec<u8>>,
+    disque: BTreeMap<Id, (u64, Vec<u8>)>,
+    fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    connexion: Option<u64>,
+    /// Note d'une identité supprimée, tant que le serveur et ses contacts ne le savent pas.
+    note: Option<Vec<u8>>,
+    trouve: Option<Resultat>,
+    relevees: Vec<DemandeRecue>,
+}
+
+/// Qui parle : une identité d'un téléphone. Au numéro `i`, la première du téléphone `i`.
+#[derive(Clone, Copy)]
+struct Voix {
+    tel: usize,
+    id: Option<IdIdentite>,
+    ik: Ik,
+}
+
 struct Tel {
     i: usize,
+    ajouts: BTreeMap<IdIdentite, Ajout>,
+    /// Numéro de la connexion au serveur, un par identité.
+    numero: usize,
+    numeros: usize,
+    note: Option<Vec<u8>>,
     m: App,
     profil: (u64, Vec<u8>),
     prive: (u64, Vec<u8>),
@@ -52,7 +82,6 @@ struct Tel {
     jetons: Option<Vec<u8>>,
     disque: BTreeMap<Id, (u64, Vec<u8>)>,
     fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
-    ik: Option<Ik>,
     connexion: Option<u64>,
     reveil: Option<u64>,
     file: VecDeque<Evenement>,
@@ -73,17 +102,82 @@ struct Tel {
     manques: usize,
     micros: BTreeSet<u64>,
     pcs: BTreeMap<u64, Qui>,
-    /// Micro et caméra permis, et depuis quand sans personne en face.
-    permis: bool,
+    /// Bail du micro et de la caméra, et depuis quand sans personne en face.
+    bail: Option<u64>,
     seul: Option<u64>,
     /// Lignes effacées pour soi seulement.
     caches: BTreeSet<Id>,
+    /// « Se déconnecter » y a tout effacé.
+    vide: bool,
+    /// Son horloge a reculé de plus de 5 min.
+    recul: bool,
+    /// Lignes supprimées pour les deux : pas encore dit à l'autre, c'est perdu en se déconnectant.
+    supprimees: BTreeSet<Id>,
     /// Trouvés par la recherche ou un QR, demandes relevées.
     trouve: Option<Resultat>,
     relevees: Vec<DemandeRecue>,
 }
 
+impl Ajout {
+    fn echanger(&mut self, t: &mut Tel) {
+        use std::mem::swap;
+        swap(&mut self.numero, &mut t.numero);
+        swap(&mut self.etat, &mut t.etat);
+        swap(&mut self.disque, &mut t.disque);
+        swap(&mut self.fils, &mut t.fils);
+        swap(&mut self.connexion, &mut t.connexion);
+        swap(&mut self.note, &mut t.note);
+        swap(&mut self.trouve, &mut t.trouve);
+        swap(&mut self.relevees, &mut t.relevees);
+    }
+}
+
+fn enregistrements(disque: &BTreeMap<Id, (u64, Vec<u8>)>) -> Vec<Enregistrement> {
+    let un = |(boite, (version, o)): (&Id, &(u64, Vec<u8>))| Enregistrement {
+        boite: *boite,
+        version: *version,
+        octets: Zeroizing::new(o.clone()),
+    };
+    disque.iter().map(un).collect()
+}
+
+fn fils_gardes(fils: &BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> Vec<discussions::Enregistrement> {
+    let un = |((ik, cle), o): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
+        ik: *ik,
+        cle: *cle,
+        octets: Zeroizing::new(o.clone()),
+    };
+    fils.iter().map(un).collect()
+}
+
 impl Tel {
+    fn au_nom<T>(&mut self, id: Option<IdIdentite>, f: impl FnOnce(&mut Self) -> T) -> T {
+        let Some(id) = id else {
+            return f(self);
+        };
+        let mut x = self.ajouts.remove(&id).unwrap_or_else(|| {
+            self.numeros += 1;
+            Ajout {
+                numero: 100 * (self.i + 1) + self.numeros,
+                ..Ajout::default()
+            }
+        });
+        x.echanger(self);
+        let r = f(self);
+        x.echanger(self);
+        self.ajouts.insert(id, x);
+        r
+    }
+
+    /// Ses connexions au serveur : identité, numéro, connexion.
+    fn connexions(&self) -> impl Iterator<Item = (Option<IdIdentite>, usize, u64)> {
+        let l = self.ajouts.iter();
+        let l = l.map(|(id, x)| (Some(*id), x.numero, x.connexion));
+        std::iter::once((None, self.numero, self.connexion))
+            .chain(l)
+            .filter_map(|(id, n, c)| Some((id, n, c?)))
+    }
+
     fn neuf(i: usize) -> Self {
         let profil = Profil {
             pseudo: PSEUDOS[i].to_owned(),
@@ -97,6 +191,10 @@ impl Tel {
         };
         Self {
             i,
+            ajouts: BTreeMap::new(),
+            numero: i,
+            numeros: 0,
+            note: None,
             m: App::nouvelle(Ouverture {
                 profil: Coffre::ouvrir(0),
                 prive: Coffre::ouvrir(0),
@@ -107,6 +205,7 @@ impl Tel {
                 hote: HOTE.to_owned(),
                 jetons: None,
                 departs: Vec::new(),
+                ecarts: Vec::new(),
             }),
             profil: (1, profil.en_json().unwrap().to_vec()),
             prive: (1, Prive::default().en_json().unwrap().to_vec()),
@@ -115,7 +214,6 @@ impl Tel {
             jetons: None,
             disque: BTreeMap::new(),
             fils: BTreeMap::new(),
-            ik: None,
             connexion: None,
             reveil: None,
             file: VecDeque::new(),
@@ -133,9 +231,12 @@ impl Tel {
             manques: 0,
             micros: BTreeSet::new(),
             pcs: BTreeMap::new(),
-            permis: false,
+            bail: None,
             seul: None,
             caches: BTreeSet::new(),
+            vide: false,
+            recul: false,
+            supprimees: BTreeSet::new(),
             trouve: None,
             relevees: Vec::new(),
         }
@@ -143,26 +244,24 @@ impl Tel {
 
     /// App tuée puis relancée sur le même téléphone.
     fn relancer(&mut self) {
-        let enregistrement = |(boite, (version, o)): (&Id, &(u64, Vec<u8>))| Enregistrement {
-            boite: *boite,
-            version: *version,
-            octets: Zeroizing::new(o.clone()),
-        };
-        let fil = |((ik, cle), o): (&(Ik, Option<u64>), &Vec<u8>)| discussions::Enregistrement {
-            ik: *ik,
-            cle: *cle,
-            octets: Zeroizing::new(o.clone()),
-        };
+        self.ajouts.retain(|_, x| {
+            (x.connexion, x.trouve) = (None, None);
+            x.relevees.clear();
+            x.note.is_some() || x.etat.is_some() || !x.disque.is_empty() || !x.fils.is_empty()
+        });
+        let notes = self.ajouts.iter();
+        let notes = notes.filter_map(|(id, x)| Some((*id, Zeroizing::new(x.note.clone()?))));
         self.m = App::nouvelle(Ouverture {
             profil: Coffre::ouvrir(self.vus[0]),
             prive: Coffre::ouvrir(self.vus[1]),
             appareil: self.etat.clone().map(Zeroizing::new),
             compte: format!("compte-{}", self.i),
-            enregistrements: self.disque.iter().map(enregistrement).collect(),
-            discussions: self.fils.iter().map(fil).collect(),
+            enregistrements: enregistrements(&self.disque),
+            discussions: fils_gardes(&self.fils),
             hote: HOTE.to_owned(),
             jetons: self.jetons.clone().map(Zeroizing::new),
-            departs: Vec::new(),
+            departs: notes.collect(),
+            ecarts: Vec::new(),
         });
         (self.connexion, self.reveil, self.son) = (None, None, None);
         self.file.clear();
@@ -171,7 +270,7 @@ impl Tel {
         (self.ouvert, self.arretee) = (false, false);
         self.micros.clear();
         self.pcs.clear();
-        (self.permis, self.seul) = (false, None);
+        (self.bail, self.seul) = (None, None);
         self.trouve = None;
         self.relevees.clear();
     }
@@ -254,7 +353,16 @@ impl Tel {
                 Some(e) => Evenement::Discussions(e),
                 None => return,
             },
-            Action::DiscussionsDe { .. } => panic!("une seule identité"),
+            Action::Couper(c) => panic!("le téléphone fait plus que permis : {c:?}"),
+            Action::Ecarts { octets } => {
+                panic!("contrat rompu : {}", String::from_utf8_lossy(&octets))
+            }
+            Action::DiscussionsDe { id, action } => {
+                match self.au_nom(Some(id), |x| x.discussions(action)) {
+                    Some(evenement) => Evenement::DiscussionsDe { id, evenement },
+                    None => return,
+                }
+            }
         };
         self.file.push_back(e);
     }
@@ -329,6 +437,25 @@ impl Tel {
                 return None;
             }
             Q::Conversations(a) => C::Conversations(self.conversations(srv, a)?),
+            Q::De { id, action } => {
+                let e = self.au_nom(Some(id), |x| x.contacts(srv, *action))?;
+                let evenement = Box::new(e);
+                C::De { id, evenement }
+            }
+            Q::Depart { ecriture, octets } => {
+                let ok = !Self::prend(&mut self.ecriture);
+                if ok {
+                    self.etat = None;
+                    self.disque.clear();
+                    self.fils.clear();
+                    self.note = octets.map(|o| o.to_vec());
+                }
+                C::DepartRange { ecriture, ok }
+            }
+            Q::Identite { demande, .. } => {
+                self.rendre(demande, Rendu::Fin);
+                return None;
+            }
             _ => panic!("action inattendue"),
         })
     }
@@ -337,7 +464,7 @@ impl Tel {
         use conversations::Action as Q;
         Some(match a {
             Q::Connecter { connexion } => {
-                srv.lacher(self.i);
+                srv.lacher(self.numero);
                 if self.reseau {
                     self.connexion = Some(connexion);
                     V::Ouverte { connexion }
@@ -349,13 +476,13 @@ impl Tel {
             Q::Fermer { connexion } => {
                 if self.connexion == Some(connexion) {
                     self.connexion = None;
-                    srv.lacher(self.i);
+                    srv.lacher(self.numero);
                 }
                 return None;
             }
             Q::Envoyer { connexion, octets } => {
                 if self.reseau && self.connexion == Some(connexion) {
-                    srv.recu(self.i, &octets);
+                    srv.recu(self.numero, &octets);
                 }
                 return None;
             }
@@ -388,7 +515,9 @@ impl Tel {
                 return None;
             }
             Q::Statut(s) => {
-                self.arretee |= s != conversations::Statut::Ouverte;
+                // Fermée : identité partie ou mise hors ligne.
+                use conversations::Statut::{Fermee, Ouverte};
+                self.arretee |= !matches!(s, Ouverte | Fermee);
                 return None;
             }
             Q::Terminee { .. } | Q::Signaler(_) => return None,
@@ -445,7 +574,7 @@ impl Tel {
         match a {
             Q::Appele { demande, .. } => self.rendre(demande, Rendu::Fin),
             Q::Media { essai, video, .. } => {
-                assert!(self.permis && self.micros.insert(essai));
+                assert!(self.bail.is_some() && self.micros.insert(essai));
                 let camera = Some(video);
                 dire(P::Media { essai, camera })
             }
@@ -470,14 +599,29 @@ impl Tel {
                 Paire::Candidat(_) => assert!(self.pcs.contains_key(&paire)),
             },
             Q::Son(s) => self.son = s.filter(|s| matches!(s, Son::Retour | Son::Sonnerie)),
-            Q::Permis(p) => {
-                assert_ne!(self.permis, p);
-                self.permis = p;
-            }
+            Q::Permis { jusqu_a } => self.bail = jusqu_a,
             Q::Manque { .. } => self.manques += 1,
             Q::Change { .. } => {}
             _ => panic!("action de la machine rendue à l'app"),
         }
+    }
+}
+
+/// Événement d'une identité, ou de la première.
+fn de(id: Option<IdIdentite>, e: C) -> Evenement {
+    Evenement::Contacts(match id {
+        None => e,
+        Some(id) => {
+            let evenement = Box::new(e);
+            C::De { id, evenement }
+        }
+    })
+}
+
+fn dite_par(id: Option<IdIdentite>, evenement: D) -> Evenement {
+    match id {
+        None => Evenement::Discussions(evenement),
+        Some(id) => Evenement::DiscussionsDe { id, evenement },
     }
 }
 
@@ -549,13 +693,10 @@ impl Hasard {
 struct Monde {
     srv: Serveur,
     tels: Vec<Tel>,
+    voix: Vec<Voix>,
     t: u64,
     h: Hasard,
     journal: Vec<String>,
-}
-
-fn qui(ik: Ik) -> Qui {
-    Qui { identite: None, ik }
 }
 
 impl Monde {
@@ -563,6 +704,7 @@ impl Monde {
         let mut m = Self {
             srv: Serveur::nouveau(),
             tels: (0..n).map(Tel::neuf).collect(),
+            voix: Vec::new(),
             t: 1000,
             h: Hasard(graine.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
             journal: Vec::new(),
@@ -570,7 +712,9 @@ impl Monde {
         for i in 0..n {
             m.ouvrir(i);
             let c = m.tels[i].m.contacts().unwrap().conversations().unwrap();
-            m.tels[i].ik = Some(*c.identite().certificat().ik());
+            let ik = *c.identite().certificat().ik();
+            let (tel, id) = (i, None);
+            m.voix.push(Voix { tel, id, ik });
         }
         m
     }
@@ -586,6 +730,21 @@ impl Monde {
         m
     }
 
+    /// Deux téléphones, deux identités chacun, tous contacts d'un téléphone à l'autre.
+    fn deux_identites(graine: u64) -> Self {
+        let mut m = Self::nouveau(2, graine);
+        for i in [A, B] {
+            m.creer_identite(i);
+            m.calmer();
+            m.rattacher();
+        }
+        assert_eq!(m.voix.len(), 4);
+        for (i, j) in m.paires().into_iter().filter(|(i, j)| i < j) {
+            m.lier(i, j);
+        }
+        m
+    }
+
     fn lier(&mut self, i: usize, j: usize) {
         self.chercher(i, j);
         self.calmer();
@@ -593,10 +752,48 @@ impl Monde {
         self.calmer();
         self.relever(j);
         self.calmer();
-        let n = self.tels[j].relevees[0].n;
+        let n = self.au_nom(j, |x| x.relevees[0].n);
         self.contact(j, "accepter", |demande| C::Accepter { demande, n });
         self.calmer();
         assert!(self.lies(i, j) && self.lies(j, i));
+    }
+
+    fn tel(&self, v: usize) -> usize {
+        self.voix[v].tel
+    }
+
+    fn au_nom<T>(&mut self, v: usize, f: impl FnOnce(&mut Tel) -> T) -> T {
+        let Voix { tel, id, .. } = self.voix[v];
+        self.tels[tel].au_nom(id, f)
+    }
+
+    /// `w` vu par `v`.
+    fn qui(&self, v: usize, w: usize) -> Qui {
+        let identite = self.voix[v].id;
+        let ik = self.ik(w);
+        Qui { identite, ik }
+    }
+
+    /// `v` et `w`, sur deux téléphones différents.
+    fn paires(&self) -> Vec<(usize, usize)> {
+        let l = 0..self.voix.len();
+        let l = l.flat_map(|v| (0..self.voix.len()).map(move |w| (v, w)));
+        l.filter(|(v, w)| self.tel(*v) != self.tel(*w)).collect()
+    }
+
+    fn conversations(&self, v: usize) -> Option<&conversations::Conversations> {
+        let Voix { tel, id, .. } = self.voix[v];
+        let c = self.tels[tel].m.contacts()?;
+        match id {
+            None => c.conversations(),
+            Some(id) => c.conversations_de(id),
+        }
+    }
+
+    fn discussions(&self, v: usize) -> Option<&discussions::Discussions> {
+        let Voix { tel, id, .. } = self.voix[v];
+        let m = &self.tels[tel].m;
+        id.map_or(m.discussions(), |id| m.discussions_de(id))
     }
 
     fn cx(&self, i: usize) -> Cx {
@@ -613,28 +810,43 @@ impl Monde {
         for a in self.tels[i].m.traiter(&cx, e) {
             self.tels[i].faire(&mut self.srv, a);
         }
-        self.verifier_permis(i);
+        self.constater(i);
     }
 
-    /// À chaque pas : micro permis dans un appel ou à l'entrée seulement, jamais plus longtemps
-    /// sans personne que l'entrée, la présence perdue et la minute seul réunies.
-    fn verifier_permis(&mut self, i: usize) {
+    /// À chaque pas, comme l'app : ce que le téléphone fait est dit à la machine, qui n'a rien à y
+    /// redire ([`Tel::faire`]) ; les contrats tiennent ; le bail court tant que l'appel vit, jamais
+    /// plus longtemps sans personne que l'entrée, la présence perdue et la minute seul réunies.
+    fn constater(&mut self, i: usize) {
         let t = self.t;
-        let vues: Vec<appels::Vue> = (0..self.tels.len())
-            .filter(|j| *j != i)
-            .filter_map(|j| self.tels[i].m.appel(&qui(self.tels[j].ik?), t))
+        let cx = self.cx(i);
+        let x = &mut self.tels[i];
+        let ouvre = |e: &&Evenement| matches!(e, Evenement::Appels(P::Media { .. }));
+        // Micro demandé, pas encore ouvert : la réponse est en route.
+        let ouverts = x.micros.len() - x.file.iter().filter(ouvre).count().min(x.micros.len());
+        let fait = Constat {
+            micro: if ouverts > 0 || !x.pcs.is_empty() {
+                Micro::Ouvert
+            } else {
+                Micro::Ferme
+            },
+            camera: false,
+            son: x.son,
+        };
+        for a in x.m.traiter(&cx, Evenement::Constat(fait)) {
+            x.faire(&mut self.srv, a);
+        }
+        assert_eq!(x.m.contrats(&cx), []);
+        let permis = x.m.permis().micro != Micro::Ferme;
+        assert!(x.bail.is_some() == permis && x.bail.is_none_or(|a| a > t));
+        let vues: Vec<appels::Vue> = (self.paires().into_iter())
+            .filter(|(v, _)| self.tel(*v) == i)
+            .filter_map(|(v, w)| self.vue(v, w))
             .collect();
         let x = &mut self.tels[i];
-        assert_eq!(x.permis, x.m.permis());
         let v = vues
             .iter()
             .find(|v| matches!(v.etat, Etat::Dans | Etat::Entree));
-        assert!(!x.permis || v.is_some(), "micro permis sans appel");
-        let ouvre = |e: &Evenement| matches!(e, Evenement::Appels(P::Media { .. }));
-        let lache = x.permis
-            || x.pcs.is_empty() && x.micros.len() <= x.file.iter().filter(|e| ouvre(e)).count();
-        assert!(lache, "micro ouvert sans permission");
-        if x.permis && v.is_some_and(|v| v.autre.is_none()) {
+        if permis && v.is_some_and(|v| v.autre.is_none()) {
             let depuis = *x.seul.get_or_insert(t);
             let max = appels::ENTREE_MS + appels::SEUL_MS + 5000;
             assert!(t - depuis <= max, "micro permis seul {} ms", t - depuis);
@@ -645,22 +857,25 @@ impl Monde {
 
     /// Une réponse d'app ou une trame du serveur, au hasard ; faux : plus rien ne bouge.
     fn pas(&mut self) -> bool {
-        let pret = |i: &usize| {
-            let x = &self.tels[*i];
-            let trame = x.connexion.is_some() && x.reseau;
-            !x.file.is_empty() || trame && self.srv.courrier.iter().any(|c| c.0 == *i)
+        // Première trame du serveur pour ce téléphone : rang, connexion, identité.
+        let trame = |i: usize| {
+            let x = &self.tels[i];
+            let l = self.srv.courrier.iter().enumerate().filter(|_| x.reseau);
+            l.into_iter().find_map(|(k, c)| {
+                let (id, _, connexion) = x.connexions().find(|x| x.1 == c.0)?;
+                Some((k, connexion, id))
+            })
         };
+        let pret = |i: &usize| !self.tels[*i].file.is_empty() || trame(*i).is_some();
         let l: Vec<usize> = (0..self.tels.len()).filter(pret).collect();
         if l.is_empty() {
             return false;
         }
         let i = l[self.h.n(l.len())];
-        let trame = self.srv.courrier.iter().position(|c| c.0 == i);
-        let trame = trame.filter(|_| self.tels[i].reseau);
-        let e = match (self.tels[i].connexion, trame) {
-            (Some(connexion), Some(k)) if self.tels[i].file.is_empty() || self.h.n(2) == 0 => {
+        let e = match trame(i) {
+            Some((k, connexion, id)) if self.tels[i].file.is_empty() || self.h.n(2) == 0 => {
                 let octets = self.srv.courrier.remove(k).1;
-                Evenement::Contacts(C::Conversations(V::Recu { connexion, octets }))
+                de(id, C::Conversations(V::Recu { connexion, octets }))
             }
             _ => match self.tels[i].file.pop_front() {
                 Some(e) => e,
@@ -714,19 +929,42 @@ impl Monde {
     }
 
     fn tuer(&mut self, i: usize) {
-        self.srv.lacher(i);
+        for (_, numero, _) in self.tels[i].connexions() {
+            self.srv.lacher(numero);
+        }
         self.tels[i].relancer();
         self.ouvrir(i);
+        self.ouvrir_identites(i);
+    }
+
+    /// Identités du coffre, avec ce que le téléphone garde d'elles.
+    fn ouvrir_identites(&mut self, i: usize) {
+        let p = self.tels[i].m.contacts().and_then(|c| c.prive());
+        let l = p.map_or(Vec::new(), |p| p.identites.iter().map(|x| x.id).collect());
+        for id in l {
+            let demande = self.numero(i, "ouvrir une identité");
+            let e = self.tels[i].au_nom(Some(id), |x| Evenement::OuvrirIdentite {
+                demande,
+                id,
+                appareil: x.etat.clone().map(Zeroizing::new),
+                enregistrements: enregistrements(&x.disque),
+                discussions: fils_gardes(&x.fils),
+            });
+            self.ev(i, e);
+            self.calmer();
+        }
     }
 
     fn couper(&mut self, i: usize) {
         self.tels[i].reseau = false;
         // Le serveur voit la connexion finir ; l'app aussi.
-        self.srv.lacher(i);
-        if let Some(connexion) = self.tels[i].connexion.take() {
+        let l: Vec<_> = self.tels[i].connexions().collect();
+        for (id, numero, connexion) in l {
+            self.srv.lacher(numero);
+            self.tels[i].au_nom(id, |x| x.connexion = None);
             let code = 1006;
             let e = C::Conversations(V::Fermee { connexion, code });
-            self.tels[i].file.push_back(Evenement::Contacts(e));
+            self.tels[i].file.push_back(de(id, e));
         }
     }
 
@@ -746,50 +984,53 @@ impl Monde {
             self.ev(i, e);
         }
         let x = &mut self.tels[i];
-        assert!(x.micros.is_empty() && x.pcs.is_empty() && x.connexion.is_none());
+        assert!(x.micros.is_empty() && x.pcs.is_empty() && x.connexions().count() == 0);
         (x.etat, x.jetons, x.vus) = (None, None, [0; 2]);
         x.disque.clear();
         x.fils.clear();
+        x.ajouts.clear();
         self.tuer(i);
     }
 
     // ------------------------------------------------------------ gestes
 
     fn dire(&mut self, i: usize, quoi: &'static str, e: impl FnOnce(u64) -> D) -> u64 {
-        // Machine pas ouverte : l'écran n'existe pas.
-        if !self.tels[i].ouvert {
+        let Voix { tel, id, .. } = self.voix[i];
+        // Machine ou identité pas ouverte : l'écran n'existe pas.
+        if !self.tels[tel].ouvert || self.discussions(i).is_none() {
             return 0;
         }
-        let demande = self.numero(i, quoi);
-        self.ev(i, Evenement::Discussions(e(demande)));
+        let demande = self.numero(tel, quoi);
+        self.ev(tel, dite_par(id, e(demande)));
         demande
     }
 
     fn contact(&mut self, i: usize, quoi: &'static str, e: impl FnOnce(u64) -> C) -> u64 {
-        if !self.tels[i].ouvert {
+        let Voix { tel, id, .. } = self.voix[i];
+        if !self.tels[tel].ouvert || id.is_some() && self.conversations(i).is_none() {
             return 0;
         }
-        let demande = self.numero(i, quoi);
-        self.ev(i, Evenement::Contacts(e(demande)));
+        let demande = self.numero(tel, quoi);
+        self.ev(tel, de(id, e(demande)));
         demande
     }
 
     fn appel(&mut self, i: usize, e: P) {
-        self.ev(i, Evenement::Appels(e));
+        self.ev(self.tel(i), Evenement::Appels(e));
     }
 
     fn ik(&self, i: usize) -> Ik {
-        self.tels[i].ik.unwrap()
+        self.voix[i].ik
     }
 
     /// `j` est un contact de `i`, avec une conversation qui marche.
     fn lies(&self, i: usize, j: usize) -> bool {
-        let c = self.tels[i].m.contacts().and_then(|c| c.conversations());
+        let c = self.conversations(i);
         c.is_some_and(|c| c.en_conversation(&self.ik(j)))
     }
 
     fn fil(&self, i: usize, j: usize) -> Vec<&Ligne> {
-        let d = self.tels[i].m.discussions();
+        let d = self.discussions(i);
         d.map_or(Vec::new(), |d| d.fil(&self.ik(j)).collect())
     }
 
@@ -828,7 +1069,7 @@ impl Monde {
             ids: ids.map(|l| l.id).collect(),
             ik: self.ik(j),
         };
-        self.ev(i, Evenement::Discussions(e));
+        self.ev(self.tel(i), dite_par(self.voix[i].id, e));
     }
 
     fn reconnue(&self, j: usize) -> preuve::Reconnue {
@@ -885,12 +1126,15 @@ impl Monde {
     }
 
     fn chercher(&mut self, i: usize, j: usize) {
-        let pseudo = PSEUDOS[j].to_owned();
+        let pseudo = match self.voix[j].id {
+            None => PSEUDOS[j].to_owned(),
+            Some(_) => format!("identite{j}"),
+        };
         self.contact(i, "chercher", |demande| C::Chercher { demande, pseudo });
     }
 
     fn demander(&mut self, i: usize, malgre_ik: bool) -> u64 {
-        let Some(a) = self.tels[i].trouve.take() else {
+        let Some(a) = self.au_nom(i, |x| x.trouve.take()) else {
             return 0;
         };
         let message = "Salut".to_owned();
@@ -920,13 +1164,13 @@ impl Monde {
     }
 
     fn appeler(&mut self, i: usize, j: usize) {
-        if !self.tels[i].ouvert {
+        if !self.tels[self.tel(i)].ouvert {
             return;
         }
-        let demande = self.numero(i, "appeler");
+        let demande = self.numero(self.tel(i), "appeler");
         let e = P::Appeler {
             demande,
-            qui: qui(self.ik(j)),
+            qui: self.qui(i, j),
             video: false,
             direct: true,
         };
@@ -935,7 +1179,7 @@ impl Monde {
 
     fn decrocher(&mut self, i: usize, j: usize) {
         let e = P::Decrocher {
-            qui: qui(self.ik(j)),
+            qui: self.qui(i, j),
             video: true,
             direct: true,
         };
@@ -943,12 +1187,13 @@ impl Monde {
     }
 
     fn raccrocher(&mut self, i: usize, j: usize) {
-        let qui = qui(self.ik(j));
+        let qui = self.qui(i, j);
         self.appel(i, P::Raccrocher { qui });
     }
 
     fn vue(&self, i: usize, j: usize) -> Option<appels::Vue> {
-        self.tels[i].m.appel(&qui(self.ik(j)), self.t)
+        let m = &self.tels[self.tel(i)].m;
+        m.appel(&self.qui(i, j), self.t)
     }
 
     fn etat(&self, i: usize, j: usize) -> Etat {
@@ -964,14 +1209,101 @@ impl Monde {
         (!l.is_empty()).then(|| l[l.len() - 1 - self.h.n(l.len().min(6))])
     }
 
+    /// Cette identité est ouverte sur son téléphone, ou c'est la première.
+    fn la(&self, v: usize) -> bool {
+        self.voix[v].id.is_none() || self.conversations(v).is_some()
+    }
+
+    /// Identités ouvertes depuis peu : elles parlent aussi.
+    fn rattacher(&mut self) {
+        for tel in 0..self.tels.len() {
+            let l: Vec<IdIdentite> = self.tels[tel].ajouts.keys().copied().collect();
+            for id in l {
+                let c = self.tels[tel].m.contacts();
+                let c = c.and_then(|c| c.conversations_de(id));
+                let Some(c) = c.filter(|_| self.voix.iter().all(|v| v.id != Some(id))) else {
+                    continue;
+                };
+                let ik = *c.identite().certificat().ik();
+                let id = Some(id);
+                self.voix.push(Voix { tel, id, ik });
+            }
+        }
+    }
+
+    fn creer_identite(&mut self, tel: usize) {
+        if !self.tels[tel].ouvert {
+            return;
+        }
+        // Son pseudo dit son numéro à venir ([`Self::chercher`]).
+        let pseudo = format!("identite{}", self.voix.len());
+        let demande = self.numero(tel, "créer une identité");
+        let e = C::CreerIdentite {
+            demande,
+            pseudo,
+            nom: "Vélo".into(),
+            jours: 0,
+            niveau: Niveau::Trouvable,
+        };
+        self.ev(tel, Evenement::Contacts(e));
+    }
+
+    fn supprimer_identite(&mut self, v: usize) {
+        let Voix { tel, id, .. } = self.voix[v];
+        let Some(id) = id.filter(|_| self.tels[tel].ouvert) else {
+            return;
+        };
+        let demande = self.numero(tel, "supprimer une identité");
+        let e = self.au_nom(v, |x| C::SupprimerIdentite {
+            demande,
+            id,
+            appareil: x.etat.clone().map(Zeroizing::new),
+            enregistrements: enregistrements(&x.disque),
+        });
+        self.ev(tel, Evenement::Contacts(e));
+    }
+
+    fn mettre_hors_ligne(&mut self, tel: usize, id: IdIdentite, oui: bool) {
+        if !self.tels[tel].ouvert {
+            return;
+        }
+        let demande = self.numero(tel, "hors ligne");
+        let e = C::HorsLigne { demande, id, oui };
+        self.ev(tel, Evenement::Contacts(e));
+    }
+
+    /// Déconnecté : les messages déjà là ne reviendront pas sur ce téléphone.
+    fn revenir_vide(&mut self, tel: usize) {
+        let l = self
+            .paires()
+            .into_iter()
+            .filter(|(v, _)| self.tel(*v) == tel);
+        let l = l.flat_map(|(v, w)| {
+            // Ses messages, aussi vus de l'autre : ici, la discussion peut être fermée.
+            let envoyes = self.fil(w, v).into_iter().filter(|l| !l.moi);
+            self.fil(v, w).into_iter().chain(envoyes)
+        });
+        let l: Vec<Id> = l.map(|l| l.id).collect();
+        let x = &mut self.tels[tel];
+        x.caches.extend(l);
+        x.caches.append(&mut x.supprimees);
+        x.vide = true;
+        self.deconnecter(tel);
+    }
+
     fn note(&mut self, x: String) {
         self.journal.push(x);
     }
 
     fn geste(&mut self, mode: usize) {
-        let n = self.tels.len();
-        let i = self.h.n(n);
-        let j = (i + 1 + self.h.n(n - 1)) % n;
+        // Deux gestes ne tombent jamais dans la même milliseconde.
+        self.t += 1;
+        self.srv.maintenant += 1;
+        let l = self.paires();
+        let l: Vec<_> = l.into_iter().filter(|(v, _)| self.la(*v)).collect();
+        // `i` et `j` : qui parle, à qui ; `tel` : son téléphone.
+        let (i, j) = l[self.h.n(l.len())];
+        let tel = self.tel(i);
         let ik = self.ik(j);
         let quoi = match self.h.n(100) {
             0..=19 => {
@@ -998,9 +1330,13 @@ impl Monde {
             32..=36 => {
                 if let Some(id) = self.message_au_hasard(i, j, None) {
                     let pour_deux = self.h.n(3) > 0;
-                    if !pour_deux {
-                        self.tels[i].caches.insert(id);
-                    }
+                    let x = &mut self.tels[tel];
+                    let l = if pour_deux {
+                        &mut x.supprimees
+                    } else {
+                        &mut x.caches
+                    };
+                    l.insert(id);
                     self.note(format!("{pour_deux} {:02x?}", &id[..2]));
                     self.agir(i, j, id, Acte::Supprimer { pour_deux });
                 }
@@ -1098,7 +1434,7 @@ impl Monde {
                     Some((id, false)) => {
                         let bien = self.h.n(2) == 0;
                         // Jugée, elle ne reste que chez l'autre.
-                        self.tels[i].caches.insert(id);
+                        self.tels[tel].caches.insert(id);
                         self.agir(i, j, id, Acte::Juger(bien));
                     }
                     None => {}
@@ -1107,10 +1443,14 @@ impl Monde {
             }
             61 => {
                 let pour_deux = self.h.n(3) > 0;
-                if !pour_deux {
-                    let ids: Vec<Id> = self.fil(i, j).iter().map(|l| l.id).collect();
-                    self.tels[i].caches.extend(ids);
-                }
+                let ids: Vec<Id> = self.fil(i, j).iter().map(|l| l.id).collect();
+                let x = &mut self.tels[tel];
+                let l = if pour_deux {
+                    &mut x.supprimees
+                } else {
+                    &mut x.caches
+                };
+                l.extend(ids);
                 self.dire(i, "nettoyer", |demande| D::Nettoyer {
                     demande,
                     ik,
@@ -1145,21 +1485,21 @@ impl Monde {
                 "coupe ou rallume « Vu »"
             }
             73 => {
-                self.ev(i, Evenement::ArrierePlan);
-                self.ev(i, Evenement::PremierPlan);
-                self.ev(i, Evenement::Deverrouillee);
+                self.ev(tel, Evenement::ArrierePlan);
+                self.ev(tel, Evenement::PremierPlan);
+                self.ev(tel, Evenement::Deverrouillee);
                 "arrière-plan"
             }
-            74..=76 if self.tels[i].reseau => {
-                self.couper(i);
+            74..=76 if self.tels[tel].reseau => {
+                self.couper(tel);
                 "coupé"
             }
-            74..=79 if !self.tels[i].reseau => {
-                self.rebrancher(i);
+            74..=79 if !self.tels[tel].reseau => {
+                self.rebrancher(tel);
                 "rebranché"
             }
             77..=78 => {
-                self.tuer(i);
+                self.tuer(tel);
                 "tué"
             }
             79 if self.h.n(2) == 0 => {
@@ -1167,15 +1507,15 @@ impl Monde {
                 "boîte pleine"
             }
             79 => {
-                self.tels[i].http = 1 + self.h.n(3) as u32;
+                self.tels[tel].http = 1 + self.h.n(3) as u32;
                 "réponse perdue"
             }
             80 => {
-                self.tels[i].ecriture = 1 + self.h.n(5) as u32;
+                self.tels[tel].ecriture = 1 + self.h.n(5) as u32;
                 "écriture ratée"
             }
             81 => {
-                self.tels[i].coffre = 1;
+                self.tels[tel].coffre = 1;
                 "coffre perdu"
             }
             82..=86 => {
@@ -1193,7 +1533,7 @@ impl Monde {
                 "décroche"
             }
             92 => {
-                let qui = qui(ik);
+                let qui = self.qui(i, j);
                 match self.h.n(3) {
                     0 => self.appel(i, P::Refuser { qui }),
                     1 => self.appel(i, P::Camera { qui, active: true }),
@@ -1203,15 +1543,37 @@ impl Monde {
             }
             93 if mode == 3 => {
                 let l = [0, 200_000, 3_600_000, -200_000, -3_600_000, 86_400_000 * 8];
-                self.tels[i].decalage = l[self.h.n(6)];
-                self.ev(i, Evenement::Heure);
+                let decalage = l[self.h.n(6)];
+                let x = &mut self.tels[tel];
+                x.recul |= x.decalage - decalage > 300_000;
+                x.decalage = decalage;
+                self.ev(tel, Evenement::Heure);
                 "horloge"
             }
             _ if mode == 1 => return,
-            93 => {
+            93 if mode < 4 => {
                 self.bloquer(i, j);
                 "bloque"
             }
+            93 if mode == 4 => match (self.h.n(5), self.voix[i].id) {
+                (0 | 1, Some(_)) => {
+                    self.supprimer_identite(i);
+                    "supprime son identité"
+                }
+                (2, _) => {
+                    self.creer_identite(tel);
+                    "crée une identité"
+                }
+                (3, Some(id)) => {
+                    self.mettre_hors_ligne(tel, id, true);
+                    "met son identité hors ligne"
+                }
+                (4, _) => {
+                    self.revenir_vide(tel);
+                    "se déconnecte et revient"
+                }
+                _ => return,
+            },
             94..=95 => {
                 self.debloquer(i, j);
                 "débloque"
@@ -1229,7 +1591,7 @@ impl Monde {
                 "relève"
             }
             _ => {
-                if let Some(d) = self.tels[i].relevees.pop() {
+                if let Some(d) = self.au_nom(i, |x| x.relevees.pop()) {
                     let n = d.n;
                     match self.h.n(4) {
                         0 => self.contact(i, "refuser", |demande| C::Refuser { demande, n }),
@@ -1241,7 +1603,8 @@ impl Monde {
             }
         };
         self.journal.push(format!("t={} {i}→{j} {quoi}", self.t));
-        for i in 0..n {
+        self.rattacher();
+        for i in 0..self.tels.len() {
             if self.tels[i].arretee {
                 self.tuer(i);
             }
@@ -1265,8 +1628,22 @@ impl Monde {
                 self.tuer(i);
             }
             self.ev(i, Evenement::PremierPlan);
+            self.calmer();
+            // Remises en ligne, et reprises si leur ouverture avait échoué.
+            let p = self.tels[i].m.contacts().and_then(|c| c.prive());
+            let p = p.map_or(Vec::new(), |p| p.identites.clone());
+            for x in p.iter().filter(|x| x.hors_ligne) {
+                self.mettre_hors_ligne(i, x.id, false);
+                self.calmer();
+            }
+            let c = self.tels[i].m.contacts();
+            let ouverte = |id| c.is_some_and(|c| c.conversations_de(id).is_some());
+            if p.iter().any(|x| !ouverte(x.id)) {
+                self.ouvrir_identites(i);
+            }
         }
         self.calmer();
+        self.rattacher();
         self.avancer(3 * MINUTE);
     }
 
@@ -1282,9 +1659,16 @@ impl Monde {
                 e.push(format!("{} : machine arrêtée", x.i));
             }
         }
-        for i in 0..self.tels.len() {
-            for j in (0..self.tels.len()).filter(|j| *j != i) {
+        for (i, j) in self.paires() {
+            {
                 self.verifier_appel(i, j, &mut e);
+                // L'adieu d'une identité supprimée est scellé d'avance : l'autre, revenu vide
+                // entre-temps, ne peut pas le lire ; et « Se déconnecter » l'efface (README).
+                let vide = |v| self.tels[self.tel(v)].vide;
+                let sourd = |v, w| !self.la(v) && (vide(v) || vide(w));
+                if sourd(i, j) || sourd(j, i) {
+                    continue;
+                }
                 if self.lies(i, j) != self.lies(j, i) {
                     e.push(format!("{i}→{j} : conversation d'un seul côté"));
                 } else if self.lies(i, j) && self.tels.iter().all(|x| x.decalage == 0) {
@@ -1300,16 +1684,21 @@ impl Monde {
         if !matches!(etats, (Etat::Dans, Etat::Dans) | (Etat::Aucun, Etat::Aucun)) {
             e.push(format!("{i}→{j} : appel {etats:?}"));
         }
-        let occupe = (0..self.tels.len()).any(|k| k != i && self.etat(i, k) == Etat::Dans);
-        let x = &self.tels[i];
+        let tel = self.tel(i);
+        let l = self
+            .paires()
+            .into_iter()
+            .filter(|(v, _)| self.tel(*v) == tel);
+        let occupe = l.into_iter().any(|(v, w)| self.etat(v, w) == Etat::Dans);
+        let x = &self.tels[tel];
         if x.son.is_some() || !occupe && !(x.micros.is_empty() && x.pcs.is_empty()) {
             e.push(format!("{i} : sonnerie ou micro sans fin"));
         }
     }
 
     fn verifier_fil(&self, i: usize, j: usize, e: &mut Vec<String>) {
-        let maintenant = self.cx(i).maintenant;
-        let (x, y) = (&self.tels[i], &self.tels[j]);
+        let maintenant = self.cx(self.tel(i)).maintenant;
+        let (x, y) = (&self.tels[self.tel(i)], &self.tels[self.tel(j)]);
         let l = self.fil(i, j);
         let ouverte = |l: &&&Ligne| {
             let neuve = matches!(
@@ -1328,9 +1717,6 @@ impl Monde {
         }
         let autre: BTreeMap<Id, &Ligne> = self.fil(j, i).iter().map(|l| (l.id, *l)).collect();
         for l in &l {
-            if l.fin() <= maintenant {
-                e.push(format!("{i}→{j} : {} échu encore là", dite(l)));
-            }
             // Preuves : essais à part.
             let preuve = matches!(
                 l.corps,
@@ -1344,7 +1730,7 @@ impl Monde {
             }
             // Minuteur fini avant un rechiffrement : retiré, dit à l'app (conception §8).
             if let Suite::Confie(envoi) = l.etat {
-                let c = x.m.contacts().unwrap().conversations().unwrap();
+                let c = self.conversations(i).unwrap();
                 if c.remise(&envoi, maintenant) == conversations::Remise::Expire {
                     continue;
                 }
@@ -1355,8 +1741,18 @@ impl Monde {
             if matches!(l.etat, Suite::Echec | Suite::NonVu) {
                 continue;
             }
+            // Horloge de l'autre reculée de plus de 5 min : ses lignes d'avant sont parties (README).
+            if y.recul && !autre.contains_key(&l.id) {
+                continue;
+            }
+            // Téléphone revenu vide : aucune copie d'un « Dès lu » à lui renvoyer, ni d'un message
+            // de plus d'une heure (deux changements de clés ; limite, README).
+            let sans_copie = l.minuteur == 1 || l.heure + 60 * MINUTE <= maintenant;
+            if l.moi && sans_copie && y.vide && !autre.contains_key(&l.id) {
+                continue;
+            }
             let Some(a) = autre.get(&l.id) else {
-                let c = x.m.contacts().unwrap().conversations().unwrap();
+                let c = self.conversations(i).unwrap();
                 let remise = match l.etat {
                     Suite::Confie(envoi) => format!("{:?}", c.remise(&envoi, maintenant)),
                     _ => String::new(),
@@ -1392,11 +1788,12 @@ impl Monde {
             let (l, la) = (dites(&l), dites(&la));
             e.push(format!("{i}→{j} : ordre différent, {l:?} / {la:?}"));
         }
-        let (di, dj) = (x.m.discussions().unwrap(), y.m.discussions().unwrap());
+        let (di, dj) = (self.discussions(i).unwrap(), self.discussions(j).unwrap());
         let epingle = di.epingle(&self.ik(j)).map(|l| l.id);
         let vue = dj.epingle_autre(&self.ik(i)).map(|l| l.id);
         let cachee = |id: &Id| x.caches.contains(id) || y.caches.contains(id);
-        if epingle != vue && !epingle.iter().chain(&vue).any(cachee) {
+        let recul = x.recul || y.recul;
+        if epingle != vue && !recul && !epingle.iter().chain(&vue).any(cachee) {
             let (a, b) = (di.epingle(&self.ik(j)), dj.epingle_autre(&self.ik(i)));
             let (a, b) = (a.map(dite), b.map(dite));
             e.push(format!(
@@ -1408,7 +1805,7 @@ impl Monde {
 
     fn photo(&self, i: usize) -> Vec<String> {
         let mut l = Vec::new();
-        for j in (0..self.tels.len()).filter(|j| *j != i) {
+        for (i, j) in self.paires().into_iter().filter(|(v, _)| self.tel(*v) == i) {
             l.push(format!("avec {j} : {}", self.lies(i, j)));
             l.extend(self.fil(i, j).into_iter().map(dite));
         }
@@ -1450,7 +1847,11 @@ fn dite(l: &Ligne) -> String {
 
 /// Suite de gestes `gestes` de la graine, retour au calme, invariants, relance.
 fn une(mode: usize, graine: u64, gestes: &[u64]) -> Result<(), String> {
-    let mut m = Monde::contacts_faits(if mode == 0 { 2 } else { 3 }, graine);
+    let mut m = match mode {
+        0 => Monde::contacts_faits(2, graine),
+        4 => Monde::deux_identites(graine),
+        _ => Monde::contacts_faits(3, graine),
+    };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         for g in gestes {
             m.h = Hasard((graine * 1000 + g + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -1511,7 +1912,7 @@ fn hasard() {
     let env = |n: &str| std::env::var(n).ok();
     let graines = env("GRAINES").unwrap_or("0..1".into());
     let (a, b) = graines.split_once("..").unwrap();
-    let modes: Vec<usize> = env("MODE").map_or(vec![0, 1, 2], |m| vec![m.parse().unwrap()]);
+    let modes: Vec<usize> = env("MODE").map_or(vec![0, 1, 2, 4], |m| vec![m.parse().unwrap()]);
     let mut rates = 0;
     for mode in modes {
         for g in a.parse().unwrap()..b.parse::<u64>().unwrap() {
@@ -1613,7 +2014,7 @@ fn appel_relance_apres_app_tuee_pendant_la_sonnerie_l_autre_sonne() {
         m.tuer(A);
         m.calmer();
         // Sonnerie de l'ancien appel refusée par B, ou laissée : ici refusée.
-        let qui = qui(m.ik(A));
+        let qui = m.qui(B, A);
         m.appel(B, P::Refuser { qui });
         m.calmer();
         m.appeler(A, B);
@@ -2162,6 +2563,123 @@ fn se_deconnecter_a_chaque_pas_puis_revenir() {
     assert!(rates.is_empty(), "{rates:#?}");
 }
 
+/// Déconnecté hors ligne ; l'autre écrit pendant son absence : tout l'attend à son retour.
+#[test]
+fn se_deconnecter_hors_ligne_les_messages_de_l_absence_arrivent_au_retour() {
+    for pas in [0, 1, 2, 5, 40] {
+        let mut m = Monde::contacts_faits(2, 18);
+        m.couper(A);
+        m.deconnecter(A);
+        m.texte(B, A, "un", 5);
+        for _ in 0..pas {
+            m.pas();
+        }
+        m.texte(B, A, "deux", 5);
+        m.retour_au_calme();
+        let l = m.fil(A, B).into_iter().filter(|l| !l.moi);
+        let l: Vec<String> = l.map(contenu).filter(|x| !x.is_empty()).collect();
+        assert_eq!(l, ["un", "deux"], "pas {pas}");
+    }
+}
+
+/// L'ouverture du compte échoue (réponse perdue) : une identité ajoutée ne s'ouvre pas avant lui,
+/// sans quoi ses messages n'auraient pas de discussion où arriver.
+#[test]
+fn identite_jamais_ouverte_avant_le_compte() {
+    let mut m = Monde::deux_identites(5);
+    m.tels[A].http = 1;
+    m.tuer(A);
+    assert!(!m.tels[A].ouvert);
+    m.rebrancher(A);
+    m.calmer();
+    m.texte(B, 2, "au vélo", 5);
+    m.retour_au_calme();
+    let l: Vec<_> = m.fil(2, B).into_iter().map(contenu).collect();
+    assert!(l.contains(&"au vélo".to_owned()), "{l:?}");
+}
+
+/// Une identité supprimée à chaque pas d'un envoi ou d'un appel, l'app tuée ou non juste après : rien
+/// ne reste ouvert, sa conversation finit des deux côtés, la première identité parle encore.
+#[test]
+fn identite_supprimee_a_chaque_pas() {
+    for pas in 0..24 {
+        for cas in 0..4 {
+            if !essaye(pas * 4 + cas) {
+                continue;
+            }
+            let (appel, tue) = (cas % 2 == 1, cas / 2 == 1);
+            let mut m = Monde::deux_identites(19);
+            if appel {
+                m.appeler(B, 2);
+                m.calmer();
+                m.decrocher(2, B);
+            } else {
+                m.texte(2, B, "aller", 5);
+                m.texte(B, 2, "retour", 5);
+            }
+            for _ in 0..pas {
+                m.pas();
+            }
+            m.supprimer_identite(2);
+            if tue {
+                for _ in 0..pas % 5 {
+                    m.pas();
+                }
+                m.tuer(A);
+            }
+            m.retour_au_calme();
+            if !m.la(2) {
+                assert!(!m.lies(2, B) && !m.lies(B, 2), "pas {pas} cas {cas}");
+                let vide = |x: &Ajout| {
+                    let garde = x.etat.is_some() || x.note.is_some();
+                    !garde && x.disque.is_empty() && x.fils.is_empty()
+                };
+                assert!(m.tels[A].ajouts.values().all(vide), "rien ne reste d'elle");
+            }
+            assert_eq!(m.verifier(), Vec::<String>::new(), "pas {pas} cas {cas}");
+            rappel_sonne(&mut m, B, A);
+        }
+    }
+}
+
+/// Le contact quitte le coffre depuis un autre appareil, en plein appel ou pendant un envoi : au
+/// premier plan suivant, les contrats tiennent et rien ne reste ouvert.
+#[test]
+fn contact_retire_ailleurs_a_chaque_pas() {
+    for pas in 0..16 {
+        for appel in [false, true] {
+            if !essaye(pas * 2 + usize::from(appel)) {
+                continue;
+            }
+            let mut m = Monde::contacts_faits(2, 23);
+            if appel {
+                m.appeler(B, A);
+                m.calmer();
+                m.decrocher(A, B);
+            } else {
+                m.texte(A, B, "aller", 5);
+                m.texte(B, A, "retour", 5);
+            }
+            for _ in 0..pas {
+                m.pas();
+            }
+            let ik = m.ik(B);
+            let c = &mut m.tels[A].prive;
+            let mut p = Prive::de_json(&c.1).unwrap();
+            p.premiere.contacts.retain(|x| *x.ik() != ik);
+            p.premiere.conversations.retain(|x| x.ik != ik);
+            *c = (c.0 + 1, p.en_json().unwrap().to_vec());
+            m.retour_au_calme();
+            m.raccrocher(A, B);
+            m.raccrocher(B, A);
+            m.calmer();
+            let x = &m.tels[A];
+            assert!(x.micros.is_empty() && x.pcs.is_empty() && x.bail.is_none());
+            assert_eq!(m.etat(B, A), Etat::Aucun);
+        }
+    }
+}
+
 /// Réseau coupé à chaque pas d'un envoi (l'accusé du serveur peut se perdre), l'autre change
 /// d'époque pendant ce temps : chaque message arrive une fois, dans l'ordre.
 #[test]
@@ -2338,7 +2856,7 @@ fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
         let v = m.vue(q, p);
         if let Some(v) = v.filter(|v| v.sonnerie.is_some() && !raccroche) {
             if refuse {
-                let qui = qui(m.ik(p));
+                let qui = m.qui(q, p);
                 m.appel(q, P::Refuser { qui });
             } else {
                 assert_eq!(v.etat, Etat::SansNous);
@@ -2378,7 +2896,7 @@ fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
             m.calmer();
             if m.tels
                 .iter()
-                .any(|x| !x.micros.is_empty() || x.permis || x.son.is_some())
+                .any(|x| !x.micros.is_empty() || x.bail.is_some() || x.son.is_some())
             {
                 return Err("micro ou son resté".into());
             }

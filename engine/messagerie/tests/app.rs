@@ -14,6 +14,7 @@ use shhdrop_messagerie::coffres::{
     self, Bouclier, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
+use shhdrop_messagerie::contrats::{Constat, Contrat, Coupe, ECARTS_MAX, Micro};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
 use shhdrop_messagerie::preuve;
@@ -27,6 +28,7 @@ type Conv = Result<(), conversations::Erreur>;
 type Fin = Result<(), contacts::Erreur>;
 type Dit = Result<Option<[u8; 16]>, Refus>;
 
+const MINUTE: u64 = 60_000;
 const A: usize = 0;
 const B: usize = 1;
 const SDP: &str = "v=0\r\na=fingerprint:sha-256 AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n";
@@ -112,6 +114,10 @@ struct Tel {
     micros: Vec<u64>,
     laches: Vec<u64>,
     pcs: Vec<Pc>,
+    bail: Option<u64>,
+    /// Ordres de couper reçus, écarts gardés.
+    coupes: Vec<Coupe>,
+    ecarts: Vec<u8>,
 }
 
 impl Ajout {
@@ -151,6 +157,7 @@ impl Tel {
             hote: HOTE.to_owned(),
             jetons: None,
             departs: Vec::new(),
+            ecarts: Vec::new(),
         };
         Self {
             ajouts: BTreeMap::new(),
@@ -194,6 +201,9 @@ impl Tel {
             micros: Vec::new(),
             laches: Vec::new(),
             pcs: Vec::new(),
+            bail: None,
+            coupes: Vec::new(),
+            ecarts: Vec::new(),
         }
     }
 
@@ -224,6 +234,7 @@ impl Tel {
             hote: HOTE.to_owned(),
             jetons: self.jetons.clone().map(Zeroizing::new),
             departs: Vec::new(),
+            ecarts: self.ecarts.clone(),
         };
         Self {
             m: App::nouvelle(o),
@@ -234,6 +245,7 @@ impl Tel {
             jetons: self.jetons,
             disque: self.disque,
             fils: self.fils,
+            ecarts: self.ecarts,
             ..Self::neuf(self.numero, self.pseudo)
         }
     }
@@ -290,6 +302,8 @@ impl Tel {
                 return;
             }
             Action::Reveiller { a } => return self.reveil = Some(a),
+            Action::Couper(c) => return self.coupes.push(c),
+            Action::Ecarts { octets } => return self.ecarts = octets,
             Action::Profil(K::Lire { requete }) => {
                 self.journal.push("profil lu".into());
                 let resultat = match self.profil_coupe {
@@ -647,7 +661,7 @@ impl Tel {
                 candidat
             }
             P::Son(s) => return self.sons.push(s),
-            P::Permis(_) => return,
+            P::Permis { jusqu_a } => return self.bail = jusqu_a,
             P::Manque { qui, .. } => return self.manques.push(qui.ik),
             P::Change { .. } => return,
         };
@@ -1451,12 +1465,216 @@ fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
     assert!(m.tels[B].eteint());
 }
 
+// ------------------------------------------------------------ garde-fous
+
+const ETEINT: Constat = Constat {
+    micro: Micro::Ferme,
+    camera: false,
+    son: None,
+};
+const PARLE: Constat = Constat {
+    micro: Micro::Ouvert,
+    ..ETEINT
+};
+
+impl Monde {
+    /// Ce que le téléphone fait vraiment ; rend l'ordre de couper reçu, s'il y en a un.
+    fn constat(&mut self, i: usize, fait: Constat) -> Option<Coupe> {
+        self.tels[i].coupes.clear();
+        self.ev(i, Evenement::Constat(fait));
+        assert!(self.tels[i].coupes.len() < 2);
+        self.tels[i].coupes.pop()
+    }
+
+    fn noms(&self, i: usize) -> Vec<&'static str> {
+        self.tels[i].m.ecarts().iter().map(|x| x.0.nom()).collect()
+    }
+}
+
+const COUPER_MICRO: Coupe = Coupe {
+    micro: true,
+    camera: false,
+    son: false,
+    force: false,
+};
+
+/// Le micro resté ouvert après un appel : coupé tout de suite, puis de force après une seconde, et
+/// l'écart noté ; aussi avant l'ouverture et après « Se déconnecter », sans rien noter.
+#[test]
+fn micro_reste_ouvert_apres_l_appel_coupe_puis_de_force() {
+    let mut m = Monde::en_appel();
+    assert_eq!(m.constat(A, PARLE), None);
+    m.raccrocher(A, B);
+    assert_eq!(m.tels[A].bail, None);
+    assert_eq!(m.constat(A, PARLE), Some(COUPER_MICRO));
+    m.avancer(999);
+    assert_eq!(m.constat(A, PARLE), Some(COUPER_MICRO));
+    assert!(
+        m.noms(A).is_empty(),
+        "pas encore un écart : le temps de couper"
+    );
+    m.avancer(1);
+    let force = Coupe {
+        force: true,
+        ..COUPER_MICRO
+    };
+    for _ in 0..3 {
+        assert_eq!(m.constat(A, PARLE), Some(force));
+        m.avancer(500);
+    }
+    assert_eq!(m.noms(A), ["raccrocher"], "une fois");
+    assert_eq!(m.constat(A, ETEINT), None);
+    // Éteint entre-temps : on repart de l'ordre simple. Muet mais pris : encore un écart.
+    let muet = Constat {
+        micro: Micro::Muet,
+        ..ETEINT
+    };
+    assert_eq!(m.constat(A, muet), Some(COUPER_MICRO));
+    m.ev(A, Evenement::Fermer);
+    assert_eq!(m.constat(A, PARLE), Some(COUPER_MICRO));
+    m.t += 1000;
+    assert_eq!(m.constat(A, PARLE), Some(force));
+    assert!(m.noms(A).is_empty(), "rien de noté une fois déconnecté");
+    let mut m = Monde::nouveau();
+    assert_eq!(m.constat(A, PARLE), Some(COUPER_MICRO), "pas encore ouvert");
+}
+
+/// Micro coupé par la personne, toujours ouvert malgré tout : l'appel est raccroché. Une caméra
+/// seulement : coupée, jamais raccroché. Jamais rien n'est ouvert.
+#[test]
+fn micro_coupe_par_la_personne_mais_ouvert_l_appel_est_raccroche() {
+    let mut m = Monde::en_appel();
+    let qui = qui(m.tels[B].ik());
+    assert_eq!(m.constat(A, ETEINT), None, "jamais l'ordre d'ouvrir");
+    m.appels(A, appels::Evenement::Micro { qui, actif: false });
+    let camera = Constat {
+        micro: Micro::Muet,
+        camera: true,
+        son: None,
+    };
+    let coupe = |m: &mut Monde, fait| m.constat(A, fait).expect("à couper");
+    for _ in 0..4 {
+        assert!(coupe(&mut m, camera).camera);
+        m.avancer(1000);
+    }
+    assert_eq!(m.noms(A), ["couper_camera"]);
+    let fait = Constat {
+        micro: Micro::Muet,
+        ..ETEINT
+    };
+    assert_eq!(m.constat(A, fait), None);
+    assert_eq!(coupe(&mut m, PARLE), COUPER_MICRO);
+    m.avancer(1000);
+    assert!(coupe(&mut m, PARLE).force && m.etat(A, B) == Etat::Dans);
+    m.avancer(999);
+    coupe(&mut m, PARLE);
+    assert_eq!(m.etat(A, B), Etat::Dans);
+    m.avancer(1);
+    coupe(&mut m, PARLE);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Aucun; 2]);
+    assert_eq!(m.noms(A), ["couper_camera", "couper_micro"]);
+    assert!(m.tels[A].eteint());
+}
+
+/// Le réveil du système ne vient jamais : au premier signe de vie, la sonnerie, l'attente ou
+/// l'appel seul qui a trop duré s'arrête, et l'écart est noté.
+#[test]
+fn reveil_jamais_venu_rien_ne_sonne_ni_ne_dure_sans_fin() {
+    let mut m = Monde::contacts_faits();
+    assert_eq!(m.appeler(B, A), Ok(()));
+    let sonne = |s| Constat {
+        son: Some(s),
+        ..ETEINT
+    };
+    assert_eq!(m.constat(A, sonne(Son::Sonnerie)), None);
+    assert_eq!(m.constat(B, sonne(Son::Retour)), None);
+    assert!(
+        m.constat(B, sonne(Son::Sonnerie)).unwrap().son,
+        "pas ce son"
+    );
+    m.t += appels::SONNERIE_MS + 1500;
+    // Un fait sans rapport : la machine n'a pas l'heure par un réveil.
+    for i in [A, B] {
+        let actions = m.brut(i, Evenement::Constat(ETEINT));
+        m.faire(i, actions);
+    }
+    assert_eq!(m.noms(A), ["sonner"]);
+    assert_eq!(m.noms(B), ["appeler"]);
+    assert_eq!((m.tels[A].son(), m.tels[B].son()), (None, None));
+    assert_eq!(m.tels[A].manques.len(), 1, "dit comme un appel manqué");
+    assert!(m.tels[B].eteint() && m.tels[B].bail.is_none());
+}
+
+/// L'autre disparu, le micro jamais ouvert : avec ses réveils, la machine arrête la sonnerie et
+/// l'entrée à l'heure, sans que le veilleur ait à s'en mêler.
+#[test]
+fn sonnerie_et_entree_finies_a_l_heure_sans_ecart() {
+    for decroche in [false, true] {
+        let mut m = Monde::contacts_faits();
+        let ikb = m.tels[B].ik();
+        assert_eq!(m.appeler(B, A), Ok(()));
+        if decroche {
+            // La demande de micro reste sans réponse.
+            m.brut(
+                A,
+                Evenement::Appels(appels::Evenement::Decrocher {
+                    qui: qui(ikb),
+                    video: false,
+                    direct: true,
+                }),
+            );
+            assert_eq!(m.etat(A, B), Etat::Entree);
+        }
+        for _ in 0..65 {
+            m.t += 1000;
+            m.brut(A, Evenement::Heure);
+        }
+        assert!(m.noms(A).is_empty(), "{:?}", m.noms(A));
+        let v = m.tels[A].m.appel(&qui(ikb), m.t);
+        assert!(v.is_none_or(|v| v.sonnerie.is_none() && v.etat != Etat::Entree));
+    }
+}
+
+/// Écarts : contrat et heure, rien d'autre, 50 au plus, gardés d'une relance à l'autre, effacés par
+/// « Se déconnecter » ; un nom inconnu ou un enregistrement illisible ne gêne pas.
+#[test]
+fn ecarts_gardes_sur_l_appareil_50_au_plus_effaces_a_la_deconnexion() {
+    let mut m = Monde::contacts_faits();
+    for _ in 0..ECARTS_MAX + 5 {
+        m.avancer(MINUTE);
+        assert!(m.constat(A, PARLE).is_some());
+        m.avancer(1000);
+        m.constat(A, PARLE);
+        m.constat(A, ETEINT);
+    }
+    let l = m.tels[A].m.ecarts();
+    assert_eq!(l.len(), ECARTS_MAX);
+    assert_eq!(l[ECARTS_MAX - 1], (Contrat::Raccrocher, m.cx().maintenant));
+    let garde: Value = serde_json::from_slice(&m.tels[A].ecarts).unwrap();
+    assert_eq!(garde.as_array().unwrap().len(), ECARTS_MAX);
+    let dernier = serde_json::json!(["raccrocher", m.cx().maintenant]);
+    assert_eq!(garde[ECARTS_MAX - 1], dernier);
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    assert_eq!(m.noms(A).len(), ECARTS_MAX);
+    m.ev(A, Evenement::Fermer);
+    assert!(m.noms(A).is_empty());
+    for (garde, n) in [(&br#"[["futur",1],["sonner",2]]"#[..], 1), (b"{", 0)] {
+        m.tels[A].ecarts = garde.to_vec();
+        let a = m.tels.remove(A).relance();
+        m.tels.insert(A, a);
+        assert_eq!(m.noms(A).len(), n);
+    }
+}
+
 /// Compte dont les coffres n'ont jamais été écrits : ouvert sans rien lire, le pseudo est celui
 /// du profil donné ; « Se déconnecter » pendant l'ouverture la finit.
 #[test]
 fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
     let ouverture = || Ouverture {
         departs: Vec::new(),
+        ecarts: Vec::new(),
         profil: Coffre::creer(Tel::profil_neuf("alice")),
         prive: Coffre::creer(Prive::default()),
         appareil: None,

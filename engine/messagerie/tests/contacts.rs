@@ -5662,3 +5662,30 @@ fn bouclier_perdu_quand_la_conversation_est_refaite() {
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     assert_eq!(bouclier(&b, &a.ik()), Some(Bouclier::Perdu));
 }
+
+/// Champ d'une version future dans un contact : gardé quand le bouclier est posé puis perdu.
+#[test]
+fn champ_futur_d_un_contact_garde_quand_le_bouclier_change() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    {
+        let mut c = b.coffre.borrow_mut();
+        let j = String::from_utf8(c.1.clone()).unwrap();
+        let futur = j.replacen(r#","verifie""#, r#","futur":{"n":1},"verifie""#, 1);
+        assert_ne!(j, futur);
+        *c = (c.0 + 1, futur.into_bytes());
+    }
+    let mut b = b.second(&mut srv);
+    let garde = |b: &App| {
+        let j = String::from_utf8(b.coffre.borrow().1.clone()).unwrap();
+        j.contains(r#","futur":{"n":1}}"#)
+    };
+    assert_eq!(reconnaitre(&mut srv, &mut b, a.ik()), Ok(()));
+    assert!(matches!(bouclier(&b, &a.ik()), Some(Bouclier::Reconnue(_))));
+    assert!(garde(&b));
+    assert_eq!(perdre(&mut srv, &mut b, a.ik()), Ok(()));
+    assert_eq!(bouclier(&b, &a.ik()), Some(Bouclier::Perdu));
+    assert!(garde(&b));
+}

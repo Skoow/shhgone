@@ -359,10 +359,22 @@ pub struct Contact {
     depuis: u32,
     jetable: bool,
     bouclier: Option<Bouclier>,
-    brut: Option<String>,
+    /// Écrits en dernier.
+    inconnus: Inconnus,
 }
 
 impl Contact {
+    const CHAMPS: [&str; 8] = [
+        "ik",
+        "pseudo",
+        "verifie",
+        "depuis",
+        "jetable",
+        "telephone",
+        "visage",
+        "perdu",
+    ];
+
     pub fn nouveau(ik: Ik, pseudo: String, verifie: bool, depuis: u32) -> Self {
         Contact {
             ik,
@@ -371,7 +383,7 @@ impl Contact {
             depuis,
             jetable: false,
             bouclier: None,
-            brut: None,
+            inconnus: Inconnus::default(),
         }
     }
 
@@ -391,7 +403,6 @@ impl Contact {
 
     pub(crate) fn poser(&mut self, bouclier: Option<Bouclier>) {
         self.bouclier = bouclier;
-        self.brut = None;
     }
 
     pub fn ik(&self) -> &Ik {
@@ -430,7 +441,6 @@ impl Contact {
             (None, None, Some(p)) if booleen(p)? => Some(Bouclier::Perdu),
             _ => return None,
         };
-        let connus = 4 + [jetable, telephone, visage, perdu].iter().flatten().count();
         Some(Contact {
             ik,
             pseudo: chaine(o.get("pseudo")?)?,
@@ -438,14 +448,11 @@ impl Contact {
             depuis: depuis as u32,
             jetable: jetable.map_or(Some(false), |v| booleen(v))?,
             bouclier,
-            brut: (o.len() != connus).then(|| v.get().to_owned()),
+            inconnus: Inconnus::de(&o, &Self::CHAMPS),
         })
     }
 
     fn ecrire(&self, j: &mut Json) {
-        if let Some(brut) = &self.brut {
-            return j.brut(brut);
-        }
         j.brut("{\"ik\":");
         j.hex(&self.ik);
         j.brut(",\"pseudo\":");
@@ -471,6 +478,7 @@ impl Contact {
                 }
             }
         }
+        self.inconnus.ecrire(j);
         j.brut("}");
     }
 }
@@ -972,7 +980,7 @@ pub enum Theme {
     Sombre,
 }
 
-/// Verrou d'ouverture ; absent du coffre : actif, 5 min. Un délai hors de [`DELAIS_VERROU`]
+/// Verrou d'ouverture ; absent du coffre : actif, 15 min dans les apps (5 min sur le site). Un délai hors de [`DELAIS_VERROU`]
 /// (version future) se lit et s'écrit comme ce défaut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Verrou {
@@ -983,7 +991,7 @@ pub struct Verrou {
 impl Verrou {
     pub const DEFAUT: Verrou = Verrou {
         actif: true,
-        delai: 300_000,
+        delai: 900_000,
     };
 
     fn connu(self) -> Verrou {

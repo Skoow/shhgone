@@ -21,6 +21,9 @@
 //!   [`Evenement::OuvrirIdentite`] ou à la création, lâchées dès qu'elle se ferme (hors ligne,
 //!   finie, supprimée). Un seul appel à la fois pour toutes ([`Qui`]). La photo d'une identité
 //!   partie quitte le coffre de profil ; si cette écriture rate, elle y reste.
+//! - **Garde-fous** ([`crate::contrats`]) : l'app dit ce que le téléphone fait vraiment
+//!   ([`Evenement::Constat`]) ; un écart est coupé tout de suite, puis de force. Les écarts qui durent
+//!   sont gardés sur l'appareil ([`Action::Ecarts`]), jamais envoyés.
 //! - **« Se déconnecter »** ([`Evenement::Fermer`]) : appels raccrochés, conversations fermées,
 //!   coffres lâchés ; la machine ne garde plus rien et ne traite plus rien.
 //!
@@ -30,6 +33,7 @@ use crate::annuaire::Niveau;
 use crate::appels::{self, Appels, Qui, Vue};
 use crate::coffres::{self, Bouclier, Coffre, ErreurEcriture, IdIdentite, Prive, Profil};
 use crate::contacts::{self, Contacts};
+use crate::contrats::{self, Constat, Contrat, Coupe, Ecarts, Veilleur};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
 use crate::garde::Secret;
@@ -72,6 +76,8 @@ pub struct Ouverture {
     pub jetons: Option<Secret>,
     /// Notes de départ gardées (`contacts::Action::Depart`), déchiffrées par l'app.
     pub departs: Vec<(IdIdentite, Secret)>,
+    /// Écarts gardés ([`Action::Ecarts`]) ; absents : aucun.
+    pub ecarts: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -95,7 +101,8 @@ pub enum Evenement {
     /// `ReseauRevenu`, `ArrierePlan`, `PremierPlan`, `Fermer`, `SignalerAppel`, `Relais`,
     /// `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
     Contacts(contacts::Evenement),
-    /// `contacts::Evenement::OuvrirIdentite`, avec les discussions gardées de l'identité.
+    /// `contacts::Evenement::OuvrirIdentite`, avec les discussions gardées de l'identité. Compte pas
+    /// ouvert : `IdentiteAbsente`.
     OuvrirIdentite {
         demande: u64,
         id: IdIdentite,
@@ -116,6 +123,11 @@ pub enum Evenement {
         id: IdIdentite,
         evenement: discussions::Evenement,
     },
+    /// Ce que le téléphone fait à cet instant, toutes les actions reçues finies : lu auprès du
+    /// système, jamais déduit de ce que l'app a demandé. Deux fois par seconde tant qu'un appel est
+    /// connu, qu'un micro ou une caméra est pris ou qu'un son d'appel est joué, et à chacun de ces
+    /// changements ; aussi après « Se déconnecter ».
+    Constat(Constat),
     /// L'heure d'un [`Action::Reveiller`] est passée, ou l'horloge du téléphone a changé.
     Heure,
     ReseauRevenu,
@@ -149,6 +161,11 @@ pub enum Action {
         id: IdIdentite,
         action: discussions::Action,
     },
+    /// Couper ce que le téléphone fait en trop. Aucune réponse : le [`Evenement::Constat`] suivant.
+    Couper(Coupe),
+    /// Garder ces écarts à la place des précédents, sur l'appareil seulement ; effacés par
+    /// « Se déconnecter ».
+    Ecarts { octets: Vec<u8> },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil demandé avant.
     Reveiller { a: u64 },
 }
@@ -183,6 +200,8 @@ pub struct App {
     reveil_appels: Option<u64>,
     reveils_fil: BTreeMap<Soi, u64>,
     reveil: Option<u64>,
+    veilleur: Veilleur,
+    ecarts: Ecarts,
     ferme: bool,
 }
 
@@ -210,6 +229,8 @@ impl App {
             reveil_appels: None,
             reveils_fil: BTreeMap::new(),
             reveil: None,
+            veilleur: Veilleur::default(),
+            ecarts: Ecarts::lire(&o.ecarts),
             ferme: false,
         }
     }
@@ -229,9 +250,49 @@ impl App {
         self.appels.as_ref()?.de(qui, t)
     }
 
-    /// Micro et caméra permis ([`Appels::permis`]).
-    pub fn permis(&self) -> bool {
-        self.appels.as_ref().is_some_and(Appels::permis)
+    /// Ce que le téléphone peut faire au plus ([`Appels::permis`]) ; sans compte ouvert : rien.
+    pub fn permis(&self) -> Constat {
+        let m = self.appels.as_ref();
+        m.map_or(Constat::default(), Appels::permis)
+    }
+
+    /// Contrats que l'état de la machine rompt : toujours vide, sinon c'est un bug.
+    pub fn contrats(&self, cx: &Cx) -> Vec<Contrat> {
+        if self.ferme {
+            let vide = self.contacts.is_none() && self.appels.is_none();
+            let vide = vide && self.discussions.is_empty() && self.profil.valeur().is_none();
+            return if vide && self.ecarts.liste().is_empty() {
+                Vec::new()
+            } else {
+                vec![Contrat::Deconnecter]
+            };
+        }
+        let m = self.appels.as_ref();
+        let mut l = m.map_or(Vec::new(), |m| contrats::appels(m, cx.t));
+        l.extend(self.contrats_messages(cx));
+        l
+    }
+
+    fn contrats_messages(&self, cx: &Cx) -> Vec<Contrat> {
+        let mut l = Vec::new();
+        let p = self.contacts.as_ref().and_then(Contacts::prive);
+        for (soi, d) in &self.discussions {
+            let (Some(c), Some(p)) = (self.conversations(*soi), p) else {
+                continue;
+            };
+            l.extend(contrats::messages(d, c, cx));
+            let reste = |ik| c.en_conversation(ik) || d.avec().any(|x| x == ik);
+            if p.bloques.iter().any(|ik| reste(ik) && c.soldee(ik)) {
+                l.push(Contrat::Bloquer);
+            }
+        }
+        l
+    }
+
+    /// Écarts constatés sur cet appareil : contrat et heure, pour un message d'aide que la personne
+    /// envoie elle-même.
+    pub fn ecarts(&self) -> &[(Contrat, u64)] {
+        self.ecarts.liste()
     }
 
     /// Contenu des discussions, une fois le compte ouvert.
@@ -284,10 +345,15 @@ impl App {
                     essai,
                     camera: Some(_),
                 }) => out.push(Action::Appels(appels::Action::Lacher { essai })),
+                Evenement::Constat(fait) => {
+                    let r = self.veilleur.constater(cx.t, &fait, &Constat::default());
+                    out.extend(r.map(|r| Action::Couper(r.coupe)));
+                }
                 _ => {}
             }
             return out;
         }
+        let premier_plan = matches!(e, Evenement::PremierPlan);
         match e {
             Evenement::Ouvrir { demande } => self.ouvrir(cx, demande, &mut out),
             Evenement::Contacts(e) => {
@@ -318,6 +384,12 @@ impl App {
                 enregistrements,
                 discussions,
             } => {
+                // Pas avant le compte : ses messages n'auraient pas de discussion où arriver.
+                if self.appels.is_none() {
+                    let resultat = Err(contacts::Erreur::IdentiteAbsente);
+                    let a = contacts::Action::Identite { demande, resultat };
+                    return vec![Action::Contacts(a)];
+                }
                 self.gardees.insert(Some(id), discussions);
                 let e = C::OuvrirIdentite {
                     demande,
@@ -348,6 +420,7 @@ impl App {
                     self.aux_appels(cx, e, &mut out);
                 }
             }
+            Evenement::Constat(fait) => self.constater(cx, &fait, &mut out),
             Evenement::Discussions(e) => self.geste(cx, None, e, &mut out),
             Evenement::DiscussionsDe { id, evenement } => {
                 self.geste(cx, Some(id), evenement, &mut out)
@@ -377,7 +450,57 @@ impl App {
             Evenement::Fermer => self.fermer(cx, &mut out),
         }
         self.suivre(cx, &mut out);
+        self.veiller(cx, premier_plan, &mut out);
+        self.reveiller(&mut out);
         out
+    }
+
+    // ------------------------------------------------------------ garde-fous
+
+    fn noter(&mut self, cx: &Cx, contrat: Contrat, out: &mut Vec<Action>) {
+        let octets = self.ecarts.noter(contrat, cx.maintenant);
+        out.extend(octets.map(|octets| Action::Ecarts { octets }));
+    }
+
+    fn constater(&mut self, cx: &Cx, fait: &Constat, out: &mut Vec<Action>) {
+        let permis = self.permis();
+        let Some(r) = self.veilleur.constater(cx.t, fait, &permis) else {
+            return;
+        };
+        out.push(Action::Couper(r.coupe));
+        if let Some(contrat) = r.contrat {
+            self.noter(cx, contrat, out);
+        }
+        let qui = self.appels.as_ref().and_then(Appels::en_cours);
+        if let Some(qui) = qui.filter(|_| r.raccroche) {
+            self.aux_appels(cx, appels::Evenement::Raccrocher { qui }, out);
+        }
+    }
+
+    /// Après chaque événement : contrats des appels ; ceux des messages au premier plan.
+    fn veiller(&mut self, cx: &Cx, premier_plan: bool, out: &mut Vec<Action>) {
+        let Some(m) = &self.appels else {
+            return;
+        };
+        let mut rompus = contrats::appels(m, cx.t);
+        let trop = self.veilleur.durer(m, cx.t);
+        if premier_plan {
+            rompus.extend(self.contrats_messages(cx));
+        }
+        if let Some((contrat, qui)) = trop {
+            rompus.push(contrat);
+            let sonnerie = self.appel(&qui, cx.t).and_then(|v| v.sonnerie);
+            self.aux_appels(cx, appels::Evenement::Oublier { qui }, out);
+            let manque = sonnerie.map(|video| appels::Action::Manque {
+                qui,
+                video,
+                en_trop: 0,
+            });
+            out.extend(manque.map(Action::Appels));
+        }
+        for contrat in rompus {
+            self.noter(cx, contrat, out);
+        }
     }
 
     // ------------------------------------------------------------ ouverture
@@ -785,7 +908,7 @@ impl App {
     // ------------------------------------------------------------ après chaque événement
 
     /// Appels et discussions dont la conversation n'existe plus : oubliés ; discussions d'une
-    /// identité fermée : lâchées. Puis le réveil, s'il a changé.
+    /// identité fermée : lâchées.
     fn suivre(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         let avec = |x: &&Qui| {
             self.conversations(x.identite)
@@ -802,7 +925,9 @@ impl App {
             .copied()
             .collect();
         for id in fermees {
-            self.discussions.remove(&Some(id));
+            let d = self.discussions.remove(&Some(id));
+            let l = d.map_or(Vec::new(), Discussions::fermer).into_iter();
+            out.extend(l.map(|action| Action::DiscussionsDe { id, action }));
             self.reveils_conv.remove(&Some(id));
             self.reveils_fil.remove(&Some(id));
             if let Some(a) = &mut self.appels {
@@ -818,6 +943,10 @@ impl App {
         for (soi, ik) in parties {
             self.aux_discussions(cx, soi, discussions::Evenement::Oublier { ik }, out);
         }
+    }
+
+    /// Le réveil, s'il a changé.
+    fn reveiller(&mut self, out: &mut Vec<Action>) {
         let l = [
             self.reveils.first(),
             self.reveils_conv.values().min(),
@@ -841,6 +970,7 @@ impl App {
         (self.appels, self.contacts, self.depart) = (None, None, None);
         self.discussions.clear();
         self.gardees.clear();
+        self.ecarts.vider();
         self.ferme = true;
     }
 }

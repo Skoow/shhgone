@@ -338,6 +338,12 @@ fn profil_verrou_octet_pour_octet_comme_le_vecteur_delai_inconnu_lu_comme_absent
     assert!(texte(&long.en_json().unwrap()).contains(r#""delai":21600000"#));
     let futur = de(json!({ "actif": false, "delai": 7 })).unwrap();
     assert_eq!(futur.verrou, Some(Verrou::DEFAUT));
+    // Apps : 15 min au départ (docs/regles-projet.md).
+    let depart = Verrou {
+        actif: true,
+        delai: 900_000,
+    };
+    assert_eq!(Verrou::DEFAUT, depart);
     for mauvais in [
         json!({ "actif": 1, "delai": 0 }),
         json!({ "actif": true }),
@@ -355,7 +361,7 @@ fn profil_verrou_octet_pour_octet_comme_le_vecteur_delai_inconnu_lu_comme_absent
         }),
         ..lea()
     };
-    assert!(texte(&p.en_json().unwrap()).contains(r#""verrou":{"actif":true,"delai":300000}"#));
+    assert!(texte(&p.en_json().unwrap()).contains(r#""verrou":{"actif":true,"delai":900000}"#));
     assert!(!texte(&lea().en_json().unwrap()).contains("verrou"));
 }
 

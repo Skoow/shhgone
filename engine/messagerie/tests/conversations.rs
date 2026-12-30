@@ -256,6 +256,7 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         retenus: None,
         recents: vec![],
         expires: vec![],
+        refaits: vec![],
         refuses: vec![],
         vus: vec![],
         perdue: false,
@@ -1235,6 +1236,24 @@ fn coupure_avant_profil() {
     assert!(m.trames(&boite) >= 2);
 }
 
+/// Le contact est déjà au coffre : la conversation, puis le profil qui l'annonce, sont réécrits
+/// aussitôt ; sinon rien ne partait plus entre eux avant de relancer l'app.
+#[test]
+fn acceptation_mal_rangee_retentee_aussitot() {
+    for bonnes in 0..2 {
+        let (mut m, boite, cb) = Monde::lies();
+        let mut l = vec![Issue::Ok; bonnes];
+        l.push(Issue::Echec);
+        m.apps[B].issues = l.into();
+        m.rejoindre(cb);
+        assert_eq!(m.disque(B, &boite)["profil"], false);
+        m.envoi(A, "aller", 3);
+        m.envoi(B, "retour", 3);
+        assert_eq!(m.textes(B), ["aller"]);
+        assert_eq!(m.textes(A), ["retour"]);
+    }
+}
+
 #[test]
 fn trame_hostile_n_avance_que_le_curseur() {
     let (mut m, boite) = Monde::nouveau();
@@ -1528,6 +1547,43 @@ fn une_epoque_de_retard_rechiffre() {
     m.serveur.refus = None;
     m.avancer(60_000);
     assert_eq!(m.textes(B), ["en attente"]);
+}
+
+/// Rechiffré, le message a un autre identifiant au serveur : celui que l'app connaît dit toujours
+/// vrai (jamais « déposé » tant que rien n'est déposé), aussi après une relance, et supprimer le
+/// message vide bien son dépôt.
+#[test]
+fn message_rechiffre_suivi_sous_son_premier_identifiant_et_vide_du_serveur() {
+    let (mut m, boite) = Monde::nouveau();
+    m.hors_ligne(A);
+    let id = m.envoi(A, "à supprimer", 5);
+    m.envoi(B, "b1", 4);
+    m.avancer(HEURE);
+    m.serveur.refus = Some(2);
+    m.en_ligne(A);
+    for _ in 0..2 {
+        assert_ne!(m.disque(A, &boite)["envois"][0]["id"], hex(&id));
+        assert_eq!(m.remise(A, &id), Remise::PasEncoreRemis);
+        m.ouvrir(A);
+    }
+    m.tuer(B);
+    m.serveur.refus = None;
+    m.avancer(60_000);
+    assert_eq!(m.remise(A, &id), Remise::Depose);
+    let plein = |m: &Monde| {
+        let l = m.serveur.boites[&boite].trames.values();
+        l.filter(|t| t[5..].iter().any(|o| *o != 0)).count()
+    };
+    let avant = plein(&m);
+    let ik = m.apps[A].ik_autre;
+    m.ev(A, |demande| Evenement::Ecrire {
+        demande,
+        ik,
+        donnees: Secret::new(b"retrait".to_vec()),
+        minuteur: 5,
+        retire: Some(id),
+    });
+    assert_eq!(plein(&m), avant, "le retrait en plus, le message en moins");
 }
 
 // ------------------------------------------------------------ point de reprise, retours

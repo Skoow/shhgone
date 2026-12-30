@@ -707,8 +707,16 @@ fn passagere(e: transport::Erreur) -> bool {
     matches!(e, Reseau | Refus(Code::Limite | Code::BoitePleine))
 }
 
-fn expirer(x: &mut Conv, echus: Vec<Id>) {
-    x.expires.extend(echus);
+/// Ce que chaque envoi rechiffré est devenu ; rien : retiré, son minuteur est fini.
+type Devenus = Vec<(Id, Option<Id>)>;
+
+fn noter(x: &mut Conv, devenus: Devenus) {
+    for (avant, apres) in devenus {
+        match apres {
+            Some(apres) => x.refait(avant, apres),
+            None => x.expires.push(avant),
+        }
+    }
     let trop = x.expires.len().saturating_sub(EXPIRES);
     x.expires.drain(..trop);
 }
@@ -736,6 +744,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         retenus: None,
         recents: Vec::new(),
         expires: Vec::new(),
+        refaits: Vec::new(),
         refuses: Vec::new(),
         vus: Vec::new(),
         perdue: false,
@@ -943,6 +952,14 @@ impl Conversations {
         self.avec(ik) || self.garde.convs.values().any(|g| g.ik_autre == *ik)
     }
 
+    /// Conversation sortie du coffre, et plus aucune étape en route : il ne doit rien en rester.
+    pub(crate) fn soldee(&self, ik: &Ik) -> bool {
+        let l = self.garde.convs.iter().filter(|(_, g)| g.ik_autre == *ik);
+        let mut l = l.map(|(b, _)| b);
+        let en_cours = l.any(|b| self.files.contains_key(b) || self.cours.contains_key(b));
+        !self.coffre.contains_key(ik) && !en_cours
+    }
+
     /// Une conversation utilisable avec ce compte : acceptée et pas perdue, ici ou au coffre ?
     /// Un contact dont la conversation est terminée, perdue ou redemandée n'en a pas.
     pub fn en_conversation(&self, ik: &Ik) -> bool {
@@ -1000,10 +1017,22 @@ impl Conversations {
         g.accepte || self.coffre.get(&g.ik_autre).is_some_and(au_coffre)
     }
 
+    /// Le message `id` (celui de son enveloppe) attend encore dans la boîte d'envoi pour `ik`.
+    pub(crate) fn attend(&self, ik: &Ik, id: &Id) -> bool {
+        let est = |e: &Envoi| {
+            let clair = e.clair.as_ref();
+            clair.and_then(|c| enveloppe(c)).is_some_and(|x| x.1 == *id)
+        };
+        let l = self.garde.convs.values().filter(|g| g.ik_autre == *ik);
+        l.flat_map(|g| &g.envois).any(est)
+    }
+
     /// Où en est l'envoi `id` ; `maintenant` : horloge de l'appareil.
     pub fn remise(&self, id: &Id, maintenant: u64) -> Remise {
         for (boite, g) in &self.garde.convs {
-            let en_file = g.envois.iter().any(|e| e.id == *id);
+            let id = &g.actuel(id);
+            let etat = self.garde.etat_envoi(id, maintenant);
+            let en_file = etat != EtatEnvoi::Depose;
             if g.expires.contains(id) {
                 return Remise::Expire;
             }
@@ -1022,12 +1051,13 @@ impl Conversations {
             if en_file && self.suspendues.contains(boite) {
                 return Remise::BoiteSuspendue;
             }
+            match etat {
+                EtatEnvoi::Envoi => return Remise::Envoi,
+                EtatEnvoi::PasEncoreRemis => return Remise::PasEncoreRemis,
+                EtatEnvoi::Depose => {}
+            }
         }
-        match self.garde.etat_envoi(id, maintenant) {
-            EtatEnvoi::Envoi => Remise::Envoi,
-            EtatEnvoi::Depose => Remise::Depose,
-            EtatEnvoi::PasEncoreRemis => Remise::PasEncoreRemis,
-        }
+        Remise::Depose
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -1087,6 +1117,10 @@ impl Conversations {
             Evenement::CoffreChange { coffre } => {
                 self.contacts = coffre.iter().filter(|x| x.contact).map(|x| x.ik).collect();
                 self.coffre = coffre.into_iter().map(|x| (x.ik, x.s_conv)).collect();
+                // Blocage écrit, mais sa réponse s'était perdue : fini dès que le coffre le dit.
+                if ouverte {
+                    self.refinir(cx, &mut out);
+                }
                 None
             }
             Evenement::Jeton { demande, jeton } => {
@@ -1669,7 +1703,7 @@ impl Conversations {
                     return Err(Erreur::NonAcceptee);
                 }
                 let envoi = Envoi {
-                    retire,
+                    retire: retire.map(|id| g.actuel(&id)),
                     ..self.chiffrer(cx, boite, donnees, minuteur)?
                 };
                 let id = envoi.id;
@@ -1915,15 +1949,18 @@ impl Conversations {
         boite: IdBoite,
         l: &[Envoi],
         reprise: bool,
-    ) -> Result<(Vec<Envoi>, Vec<Id>), Erreur> {
-        let mut faits: Vec<&Secret> = Vec::new();
-        let (mut refaits, mut echus) = (Vec::new(), Vec::new());
+    ) -> Result<(Vec<Envoi>, Devenus), Erreur> {
+        let mut faits: Vec<(&Secret, Id)> = Vec::new();
+        let (mut refaits, mut devenus) = (Vec::new(), Vec::new());
         for e in l {
             match &e.clair {
                 Some(clair) if !e.echu(cx.maintenant) && !(reprise && est_du_telephone(clair)) => {
-                    if !faits.contains(&clair) {
-                        faits.push(clair);
+                    if let Some((_, id)) = faits.iter().find(|f| f.0 == clair) {
+                        devenus.push((e.id, Some(*id)));
+                    } else {
                         let refait = self.chiffrer(cx, boite, clair.clone(), e.minuteur)?;
+                        faits.push((clair, refait.id));
+                        devenus.push((e.id, Some(refait.id)));
                         refaits.push(Envoi {
                             depuis: e.depuis,
                             echeance: e.echeance,
@@ -1933,11 +1970,11 @@ impl Conversations {
                         });
                     }
                 }
-                _ if e.minuteur != 0 => echus.push(e.id),
+                _ if e.minuteur != 0 => devenus.push((e.id, None)),
                 _ => {}
             }
         }
-        Ok((refaits, echus))
+        Ok((refaits, devenus))
     }
 
     fn recevoir(
@@ -2041,11 +2078,11 @@ impl Conversations {
                     let l = g.recents.iter().chain(&g.envois);
                     let mut vieux: Vec<Envoi> = l.filter(|e| e.epoque < ep).cloned().collect();
                     vieux.sort_by_key(|e| e.depuis);
-                    let (refaits, echus) = self.rechiffrer(cx, boite, &vieux, true)?;
+                    let (refaits, devenus) = self.rechiffrer(cx, boite, &vieux, true)?;
                     x.envois.retain(|e| e.epoque >= ep);
                     pas.extend(refaits.iter().map(|e| Pas::Deposer(e.id)));
                     x.envois.extend(refaits);
-                    expirer(&mut x, echus);
+                    noter(&mut x, devenus);
                 } else {
                     if notre_abandonne {
                         x.envois.retain(|e| e.minuteur != 0);
@@ -2147,9 +2184,9 @@ impl Conversations {
         };
         for e in x.envois.split_off(debut) {
             if vieux(&e) || clair(&e) {
-                let (refait, echu) = self.rechiffrer(cx, boite, &[e], false)?;
+                let (refait, devenus) = self.rechiffrer(cx, boite, &[e], false)?;
                 x.envois.extend(refait);
-                expirer(x, echu);
+                noter(x, devenus);
             } else {
                 x.envois.push(e);
             }
@@ -2293,6 +2330,14 @@ impl Conversations {
         if issue != Issue::Ok {
             if issue != Issue::Conflit {
                 self.echecs += 1;
+            }
+            // Contact déjà au coffre, mais l'autre n'en sait rien avant notre profil : sans ces
+            // premières écritures, rien ne partirait entre nous avant la prochaine ouverture.
+            let garde = self.garde.convs.get(&boite);
+            let neuve = |c: &Cours| c.conv.accepte && garde.is_none_or(|g| g.profil);
+            let retenter = issue != Issue::Conflit && self.echecs < ECHECS;
+            if retenter && self.cours.get(&boite).is_some_and(neuve) {
+                return self.ranger(cx, boite, out);
             }
             let Some(c) = self.cours.remove(&boite) else {
                 return;
@@ -2732,7 +2777,7 @@ impl Conversations {
             .chain(g.retenus.iter().flatten())
             .cloned()
             .collect();
-        let (mut refaits, echus) = self.rechiffrer(cx, boite, &attente, true)?;
+        let (mut refaits, devenus) = self.rechiffrer(cx, boite, &attente, true)?;
         if g.profil {
             if let Some(signee) = g.entree.clone() {
                 refaits.push(self.envoi_entree(cx, boite, signee)?);
@@ -2760,7 +2805,7 @@ impl Conversations {
         };
         x.recents = refaits.iter().map(sans_trames).collect();
         x.envois = [vec![externe], refaits].concat();
-        expirer(&mut x, echus);
+        noter(&mut x, devenus);
         let depots = x.envois.iter().map(|e| Pas::Deposer(e.id));
         let pas = [Pas::Abonner].into_iter().chain(depots);
         let pas = pas.chain([Pas::Rentre]).collect();

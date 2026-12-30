@@ -26,6 +26,8 @@ const DUREES: [u64; 7] = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 *
 pub(crate) const RECUL: u64 = 300_000;
 /// Refus gardés par conversation, les plus récents.
 pub const REFUSES: usize = 100;
+/// Plus que d'envois en attente dans une discussion.
+const REFAITS: usize = 1_000;
 
 pub type Secret = Zeroizing<Vec<u8>>;
 
@@ -101,6 +103,9 @@ pub struct Conv {
     pub recents: Vec<Envoi>,
     /// Envois retirés à l'échéance de leur minuteur sans avoir été remis, les plus récents.
     pub expires: Vec<Id>,
+    /// Envois rechiffrés : identifiant rendu à l'écriture, le seul que les discussions connaissent,
+    /// et celui d'aujourd'hui ; les [`REFAITS`] plus récents.
+    pub refaits: Vec<(Id, Id)>,
     /// Envois dont le dépôt a été refusé par le serveur, les [`REFUSES`] plus récents.
     pub refuses: Vec<Refuse>,
     /// Enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois.
@@ -114,6 +119,21 @@ pub struct Conv {
 }
 
 impl Conv {
+    /// Identifiant d'aujourd'hui de l'envoi rendu sous `id`.
+    pub(crate) fn actuel(&self, id: &Id) -> Id {
+        let refait = self.refaits.iter().find(|(connu, _)| connu == id);
+        refait.map_or(*id, |(_, actuel)| *actuel)
+    }
+
+    pub(crate) fn refait(&mut self, avant: Id, apres: Id) {
+        match self.refaits.iter_mut().find(|(_, a)| *a == avant) {
+            Some(x) => x.1 = apres,
+            None => self.refaits.push((avant, apres)),
+        }
+        let trop = self.refaits.len().saturating_sub(REFAITS);
+        self.refaits.drain(..trop);
+    }
+
     /// Copies en clair échues effacées à `t` : clair retiré des envois (leurs trames restent),
     /// récents et retenus échus retirés ; un « Dès lu » de l'utilisateur jamais dans les récents,
     /// ni dans les retenus une fois sorti de la boîte d'envoi. Rend `false` si rien n'a changé.
@@ -181,6 +201,10 @@ impl Conv {
         if self.jetable {
             j["jetable"] = true.into();
         }
+        if !self.refaits.is_empty() {
+            let l = self.refaits.iter();
+            j["refaits"] = l.map(|(a, b)| json!([hex(a), hex(b)])).collect();
+        }
         if let Some(cle) = &self.annuaire {
             j["annuaire"] = b64u(cle).into();
         }
@@ -230,6 +254,7 @@ impl Conv {
             },
             recents: liste(j.get("recents")?, de_envoi)?,
             expires: ou_vide(j, "expires", id)?,
+            refaits: ou_vide(j, "refaits", |v| Some((id(v.get(0)?)?, id(v.get(1)?)?)))?,
             refuses: ou_vide(j, "refuses", de_refus)?,
             vus: liste(j.get("vus")?, id)?,
             perdue: j.get("perdue").map_or(Some(false), Value::as_bool)?,

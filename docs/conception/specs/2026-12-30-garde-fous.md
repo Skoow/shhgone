@@ -1,7 +1,7 @@
 # Garde-fous : chaque action importante est vérifiée après coup
 
-30 décembre 2026, demandé par le propriétaire (D42-217). État : conçu, à coder dans `engine/messagerie` ; la partie
-téléphone (vrai micro, vraie caméra, écran) se code avec les apps.
+30 décembre 2026, demandé par le propriétaire (D42-217). État : codé dans le moteur
+(`engine/messagerie`, `src/contrats.rs`) ; la partie téléphone (vrai micro, vraie caméra, écran) se code avec les apps, §6.
 
 ## 1. L'idée
 
@@ -29,17 +29,19 @@ Règle d'écriture : une fonction importante nouvelle n'est pas finie sans son c
 | Appeler | l'autre sonne, ou l'écran dit pourquoi non | 10 s | redit l'appel (toutes les 5 s) ; à 30 s raccroche seule |
 | Sonner | s'arrête : décroché, refusé, appelant parti | 30 s, jamais prolongé | arrête la sonnerie, note un seul appel manqué |
 | Décrocher | on s'entend, ou l'écran dit « Connexion… » | 10 s | ressonne tant que l'autre appelle ; sinon fin dite |
-| L'autre raccroche ou disparaît | l'appel se ferme des deux côtés | 20 s | raccroche seule, micro coupé |
+| L'autre raccroche ou disparaît | l'appel se ferme des deux côtés | tout de suite si sa fin arrive ; sinon « connexion perdue » à 20 s, retiré vers 45 s, raccroché après une minute seul (105 s au plus) | raccroche seule, micro coupé |
 | Couper son micro | plus aucun son ne part | tout de suite | raccroche si le téléphone refuse de couper |
 | Envoyer | la bulle dit la vérité : en attente, déposé, remis, ou échec | toujours | reste « en attente » ; jamais « déposé » sans réponse du serveur |
 | Renvoyer après une coupure | arrive une fois, dans l'ordre, jamais en double | 5 essais, puis signe rouge | garde le message et propose « Réessayer » |
 | Recevoir | visible, ou perte dite | dès la connexion | « Un message n'a pas pu être lu » |
-| Minuteur, protégé, vue unique | contenu effacé de l'écran, du téléphone et de la notification | à l'heure dite, sinon à l'ouverture de l'app | efface avant d'afficher quoi que ce soit |
+| Minuteur, protégé | contenu effacé de l'écran, du téléphone et de la notification | à l'heure dite, sinon à l'ouverture de l'app | efface avant d'afficher quoi que ce soit |
 | Supprimer pour nous deux | parti chez les deux | dès que l'autre est en ligne | reste « en cours », jamais « fait » avant l'accusé |
 | Enregistrer un vocal, prendre une photo | micro et caméra éteints dès la fin ou en quittant l'écran | 1 s | coupe de force |
 | Bloquer | plus rien ne passe : message, appel, demande | à la réponse du serveur | reste « en cours » et réessaie |
 | Se déconnecter, tout effacer | plus aucune clé, aucun message, aucun son sur le téléphone | avant l'écran suivant | recommence au prochain démarrage, avant tout |
 | Partager sa position | s'arrête à l'heure ou au bouton | 1 s, puis plus aucun envoi | coupe la position du téléphone |
+| Vue unique (pas encore codée) | ouverte une fois, puis effacée des deux côtés | à la fermeture de l'écran | efface avant d'afficher quoi que ce soit |
+| Groupes (pas encore codés) | un message : reçu par chacun ou perte dite ; un membre retiré ne lit plus rien ; un appel : mêmes contrats qu'à deux | comme à deux | comme à deux |
 
 ## 3. Ce que le moteur doit fournir
 
@@ -61,3 +63,49 @@ Règle d'écriture : une fonction importante nouvelle n'est pas finie sans son c
 
 1. Simulateur long (milliers de parties) et tous les contrats verts. 2. La liste ci-dessus faite à la main sur un iPhone et un Android. 3. Version d'essai
 à un petit groupe (TestFlight, test fermé de Google). 4. Sortie par paliers sur les deux magasins, arrêtée au premier défaut sérieux.
+
+## 6. Ce qui est codé, ce qui reste aux apps
+
+### Dans le moteur (30 décembre 2026)
+
+| Contrat | Vérifié | Réaction |
+|---|---|---|
+| Raccrocher, couper le micro, couper la caméra, son joué | à chaque `Constat` du téléphone | `Couper` tout de suite ; `Couper` de force après 1 s et écart noté ; micro coupé par la personne et toujours ouvert 1 s plus tard : raccroche |
+| Sonner et appeler 30 s au plus, entrer 60 s au plus, seul 60 s au plus | à chaque événement, même si le réveil du téléphone ne vient jamais | l'appel est oublié, l'appel manqué dit, écart noté |
+| Cohérence des appels (son, permission et état disent la même chose, un seul appel à la fois) | à chaque événement | écart noté |
+| Envoyer, minuteur, supprimer, bloquer | à chaque retour au premier plan | écart noté : l'état sûr est déjà celui que la machine refait |
+| Se déconnecter (la machine ne garde rien) | dans les essais | |
+| Renvoyer (une fois, dans l'ordre), recevoir (visible ou perte dite), supprimé des deux côtés | dans les essais seulement : il faut les deux téléphones (`tests/croises.rs`) | |
+
+Preuve : chacun des douze contrats de `contrats.rs` a été vu rouge en abîmant le code qu'il surveille (micro pas lâché, bail gardé, sonnerie, attente ou
+entrée trop longue, minuterie en retard, message revenu, blocage laissé à moitié, mémoire gardée après « Se déconnecter »…), puis le code remis.
+
+La machine ne connaît pas la position partagée : son contrat se code avec elle. Le vocal et la photo sont entièrement dans l'app (ci-dessous).
+
+### Le contrat exact du code Flutter
+
+1. **Horloge.** Celle donnée à la machine (`Cx::t`) et celle qui compare `jusqu_a` sont la même, monotone, et avancent téléphone en veille.
+2. **Bail.** `Permis { jusqu_a: Some(t) }` remplace le bail d'avant. Un minuteur natif, qui ne dépend ni du moteur ni du fil de l'écran, coupe micro et caméra
+   à `t` si aucun bail neuf n'est arrivé. `jusqu_a: None` : coupés tout de suite. Moteur arrêté, en erreur ou en panique : pareil, tout de suite. Aucun micro
+   d'appel n'est ouvert sans bail, et un micro qui finit de s'ouvrir sans bail est lâché.
+3. **Constat.** `Evenement::Constat { micro, camera, son }` : ce que le système dit, jamais ce que l'app croit avoir demandé. `Ferme` : l'app ne tient plus le
+   micro ; `Muet` : tenu, aucun son ne part ; `Ouvert` sinon. Mesuré une fois toutes les actions reçues finies. Envoyé deux fois par seconde tant qu'un appel est
+   connu, qu'un micro ou une caméra est pris ou qu'un son d'appel est joué, et à chacun de ces changements ; aussi avant l'ouverture du compte et après
+   « Se déconnecter ». Un vocal ou une photo en cours n'est pas un micro d'appel : il n'est pas dit ici, et l'app applique elle-même son contrat (coupé dès
+   la fin ou en quittant l'écran, de force après 1 s).
+4. **`Couper { micro, camera, son, force }`.** À refaire sans danger autant de fois qu'il arrive. `force` : rendre l'appareil au système (piste arrêtée, capture
+   libérée, session audio désactivée), même si l'app pense l'avoir déjà fait. `Lacher` et `Son(None)` se répètent sans danger aussi.
+5. **`Ecarts { octets }`.** Rangés chiffrés sur l'appareil, à la place des précédents, rendus à l'ouverture (`Ouverture::ecarts`), effacés par « Se déconnecter »
+   avec le reste. Jamais envoyés ; la personne peut les joindre à un message d'aide (`App::ecarts()`).
+6. **`Manque { en_trop }`.** 0 : une ligne d'appel manqué de plus. Sinon : une seule ligne « appels qui n'ont pas sonné » par contact, dont c'est le nombre.
+7. **Identités.** `OuvrirIdentite` seulement après `Ouverte { Ok }` ; avant, la machine le refuse. Toute demande en attente finit par une réponse, même si
+   l'identité est supprimée ou mise hors ligne entre-temps.
+
+### Défauts trouvés en écrivant les contrats, corrigés
+
+- Message rechiffré : dit « déposé » alors qu'il attendait encore, et son dépôt restait au serveur après « supprimer pour nous deux ».
+- Blocage écrit au coffre dont la réponse s'était perdue : la conversation restait utilisable jusqu'au premier plan suivant.
+- Acceptation dont l'écriture sur l'appareil rate une fois : contact sans conversation, l'autre jamais prévenu avant de relancer l'app.
+- Identité ouverte avant le compte : ses messages n'avaient pas de discussion où arriver.
+- Identité supprimée ou mise hors ligne : ce qu'on venait de lui demander n'avait jamais de réponse.
+- Ligne « pas vu » dont le jour de plus était déjà passé : encore là jusqu'au réveil suivant.

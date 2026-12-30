@@ -3,10 +3,11 @@
 //! `web/src/messagerie/appels.test.ts` et, de `web/src/salon/appel.test.ts`, ce qui vaut à deux.
 use shhdrop_messagerie::Relais;
 use shhdrop_messagerie::appels::{
-    APPEL_DUREE_S, Action, Appels, Autre, Candidat, Description, ENTREE_MS, Erreur, Etat, EtatLien,
-    Evenement, Fin, Issue, Lien, MORCEAU, PRESENCE_MS, PRESENCE_PERDUE_MS, Paire, Qui, SEUL_MS,
-    SONNERIE_MS, Son, Vue, description_saine, filtrer_sdp,
+    APPEL_DUREE_S, Action, Appels, Autre, BAIL_MS, BAIL_REDIT_MS, Candidat, Description, ENTREE_MS,
+    Erreur, Etat, EtatLien, Evenement, Fin, Issue, Lien, MORCEAU, PRESENCE_MS, PRESENCE_PERDUE_MS,
+    Paire, Qui, SEUL_MS, SONNERIE_MS, Son, Vue, description_saine, filtrer_sdp,
 };
+use shhdrop_messagerie::contrats::{self, Micro};
 use shhdrop_messagerie::conversations::Cx;
 use shhdrop_salon::{Message, SorteSignal};
 use std::collections::{BTreeSet, VecDeque};
@@ -123,8 +124,9 @@ struct Bout {
     /// Les messages partent sans réponse de la conversation : numéros gardés.
     tenir: bool,
     tenus: Vec<u64>,
-    /// Micro et caméra permis.
-    permis: bool,
+    /// Bail du micro et de la caméra ; nombre d'appels qui n'ont pas sonné.
+    bail: Option<u64>,
+    en_trop: u32,
 }
 
 struct Monde {
@@ -164,7 +166,8 @@ impl Monde {
             webrtc_muet: false,
             tenir: false,
             tenus: Vec::new(),
-            permis: false,
+            bail: None,
+            en_trop: 0,
         };
         Self {
             t: 1000,
@@ -202,11 +205,12 @@ impl Monde {
     /// Micro permis : dans un appel ou à l'entrée, et seulement là.
     fn verifier_permis(&self, i: usize) {
         let b = &self.bouts[i];
-        assert_eq!(b.permis, b.m.permis());
-        let etats = b.m.avec().filter_map(|q| b.m.de(q, self.t));
-        let etats: Vec<Etat> = etats.map(|v| v.etat).collect();
-        assert!(!b.permis || etats.iter().any(|e| matches!(e, Etat::Dans | Etat::Entree)));
-        assert!(b.permis || !etats.contains(&Etat::Dans));
+        assert_eq!(contrats::appels(&b.m, self.t), []);
+        assert_eq!(b.bail.is_some(), b.m.permis().micro != Micro::Ferme);
+        assert!(
+            b.bail.is_none_or(|a| a > self.t),
+            "bail échu en plein appel"
+        );
     }
 
     fn faire(&mut self, i: usize, a: Action, file: &mut VecDeque<(usize, Evenement)>) {
@@ -219,7 +223,7 @@ impl Monde {
                 file.push_back((i, Evenement::Relais { essai, relais }));
             }
             Action::Media { essai, video, .. } => {
-                assert!(b.permis, "micro demandé sans permission");
+                assert!(b.bail.is_some(), "micro demandé sans permission");
                 b.medias.push((essai, video));
                 if b.micro_lent {
                     return b.en_attente.push((essai, video));
@@ -341,11 +345,16 @@ impl Monde {
                 }
             }
             Action::Son(s) => b.sons.push(s),
-            Action::Permis(p) => {
-                assert_ne!(b.permis, p);
-                b.permis = p;
+            Action::Permis { jusqu_a } => {
+                assert!(jusqu_a.map_or(b.bail.is_some(), |a| a == self.t + BAIL_MS));
+                b.bail = jusqu_a;
             }
-            Action::Manque { qui, video } => b.manques.push((qui, video)),
+            Action::Manque {
+                qui,
+                video,
+                en_trop: 0,
+            } => b.manques.push((qui, video)),
+            Action::Manque { en_trop, .. } => b.en_trop = en_trop,
             Action::Change { .. } => b.changes += 1,
             Action::Reveiller { a } => {
                 b.reveil = Some(a);
@@ -876,7 +885,10 @@ fn decroche_pendant_que_l_appelant_raccroche_micro_arrete_pas_d_appel() {
     assert_eq!((m.etat(B, A), m.son(B)), (Etat::Entree, None));
     // Fini tout de suite, sans attendre le micro.
     m.raccrocher(A, B);
-    assert_eq!((m.etat(B, A), m.bouts[B].permis), (Etat::Aucun, false));
+    assert_eq!(
+        (m.etat(B, A), m.bouts[B].bail.is_some()),
+        (Etat::Aucun, false)
+    );
     assert_eq!(m.bouts[B].manques, [(qui(A), false)]);
     let (essai, _) = m.bouts[B].en_attente.remove(0);
     m.bouts[B].ouverts.push(essai);
@@ -1648,7 +1660,7 @@ fn reveil_unique_redemande_apres_chaque_heure_une_heure_en_avance_ne_fait_rien()
     let mut m = Monde::nouveau(2);
     assert_eq!(m.appeler(A, B, false), Ok(()));
     let a = m.bouts[A].reveil.expect("réveil");
-    assert_eq!(a, m.t + 5000);
+    assert_eq!(a, m.t + BAIL_REDIT_MS);
     let avant = (m.envoyes.len(), m.bouts[A].changes);
     m.bouts[A].reveil = None;
     m.ev(A, Evenement::Heure);
@@ -2400,6 +2412,8 @@ fn sonner_en_boucle_impossible() {
     assert!(m.t - debut < 5 * 60_000);
     assert!(sonne_ms <= 3 * SONNERIE_MS, "{sonne_ms}");
     assert_eq!(m.bouts[B].manques.len(), 3);
+    // Ceux qui n'ont pas sonné : une seule ligne, avec leur nombre.
+    assert!(m.bouts[B].en_trop > 300, "{}", m.bouts[B].en_trop);
     assert_eq!(m.appeler(B, A, false), Ok(()));
     m.raccrocher(B, A);
     m.forger(A, B, sonne([0xee; 16], 1));
@@ -2591,7 +2605,7 @@ fn decroche_pendant_une_coupure_ressonne_avec_l_erreur_puis_l_appel_se_fait() {
             (m.son(B), m.bouts[B].manques.len()),
             (Some(Son::Sonnerie), 0)
         );
-        assert!(m.bouts[B].medias.is_empty() && !m.bouts[B].permis);
+        assert!(m.bouts[B].medias.is_empty() && !m.bouts[B].bail.is_some());
     }
     // Un autre contact lit « occupé ».
     assert_eq!(m.appeler(C, B, false), Ok(()));
@@ -2689,9 +2703,9 @@ fn decroche_puis_raccroche_avant_le_micro_l_appelant_le_voit() {
     assert_eq!(m.appeler(A, B, false), Ok(()));
     m.bouts[B].micro_lent = true;
     m.decrocher(B, A);
-    assert!(m.bouts[B].permis);
+    assert!(m.bouts[B].bail.is_some());
     m.raccrocher(B, A);
-    assert!(!m.bouts[B].permis && m.bouts[B].manques.is_empty());
+    assert!(!m.bouts[B].bail.is_some() && m.bouts[B].manques.is_empty());
     assert_eq!(m.vue(A, B).issue, Some(Issue::Refus));
 }
 
@@ -2703,11 +2717,11 @@ fn micro_permis_une_minute_au_plus_sans_reponse_de_l_app() {
     let mut m = Monde::nouveau(2);
     m.bouts[A].micro_lent = true;
     assert_eq!(m.appeler(A, B, true), Ok(()));
-    assert!(m.bouts[A].permis);
+    assert!(m.bouts[A].bail.is_some());
     m.avancer(ENTREE_MS - 1);
-    assert!(m.bouts[A].permis);
+    assert!(m.bouts[A].bail.is_some());
     m.avancer(1);
-    assert!(!m.bouts[A].permis);
+    assert!(!m.bouts[A].bail.is_some());
     assert_eq!(
         (m.etat(A, B), m.vue(A, B).erreur),
         (Etat::Aucun, Some(Fin::Micro))
@@ -2722,7 +2736,65 @@ fn micro_permis_une_minute_au_plus_sans_reponse_de_l_app() {
             camera: Some(true),
         },
     );
-    assert!(m.eteint(A) && !m.bouts[A].permis);
+    assert!(m.eteint(A) && !m.bouts[A].bail.is_some());
+}
+
+/// La permission est un bail de 3 s, redonné chaque seconde tant que l'appel vit, pendant l'entrée
+/// comprise ; plus rien de la machine : il échoit. Raccroché : retiré tout de suite.
+#[test]
+fn permission_du_micro_un_bail_court_redonne_tant_que_l_appel_vit() {
+    let mut m = Monde::nouveau(2);
+    m.bouts[A].micro_lent = true;
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    m.avancer(10_000);
+    assert_eq!(m.bouts[A].bail, Some(m.t + BAIL_MS));
+    m.bouts[A].micro_lent = false;
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let debut = m.t;
+    for ms in [999, 1, 60_000, 500] {
+        m.avancer(ms);
+        for i in [A, B] {
+            let redit = (m.t - debut) / BAIL_REDIT_MS * BAIL_REDIT_MS;
+            assert_eq!(m.bouts[i].bail, Some(debut + redit + BAIL_MS));
+        }
+    }
+    m.raccrocher(A, B);
+    assert_eq!([m.bouts[A].bail, m.bouts[B].bail], [None; 2]);
+    let reveils = m.bouts[A].reveils;
+    m.avancer(60_000);
+    assert!(m.bouts[A].reveils - reveils < 3, "plus rien à redonner");
+}
+
+/// Trop de sonneries : les appels en trop laissent une ligne, avec leur nombre, qui repart de zéro.
+#[test]
+fn appels_en_trop_une_seule_ligne_avec_leur_nombre() {
+    let mut m = Monde::nouveau(2);
+    let appel = |m: &mut Monde, n: u8| {
+        let video = n == 5;
+        let (appel, pour) = ([n; 16], vec![1]);
+        for _ in 0..2 {
+            let pour = pour.clone();
+            m.forger(A, B, Message::AppelSonne { appel, video, pour });
+        }
+        m.forger(
+            A,
+            B,
+            Message::AppelFin {
+                appel,
+                gratuit: false,
+            },
+        );
+        (m.bouts[B].manques.len(), m.bouts[B].en_trop)
+    };
+    let suite =
+        |m: &mut Monde, l: std::ops::Range<u8>| -> Vec<_> { l.map(|n| appel(m, n)).collect() };
+    assert_eq!(
+        suite(&mut m, 1..6),
+        [(1, 0), (2, 0), (3, 0), (3, 1), (3, 2)]
+    );
+    m.avancer(5 * 60_000);
+    assert_eq!(suite(&mut m, 6..10), [(4, 2), (5, 2), (6, 2), (6, 1)]);
 }
 
 #[test]
@@ -2744,7 +2816,7 @@ fn sons_un_seul_a_la_fois_fin_jouee_une_fois_des_deux_cotes() {
     m.avancer(SONNERIE_MS);
     assert_eq!(m.bouts[A].sons, [retour, fin]);
     assert_eq!(m.bouts[B].sons, [sonnerie, None]);
-    // Refusé, ou raccroché avant la réponse : silence.
+    // Refusé : fin chez l'appelant ; raccroché avant la réponse : silence.
     for refuse in [true, false] {
         let mut m = Monde::nouveau(2);
         assert_eq!(m.appeler(A, B, false), Ok(()));
@@ -2753,7 +2825,8 @@ fn sons_un_seul_a_la_fois_fin_jouee_une_fois_des_deux_cotes() {
         } else {
             m.raccrocher(A, B);
         }
-        assert_eq!(m.bouts[A].sons, [retour, None]);
+        let dit = if refuse { fin } else { None };
+        assert_eq!(m.bouts[A].sons, [retour, dit]);
         assert_eq!(m.bouts[B].sons, [sonnerie, None]);
     }
     // Coupure définitive en appel : chacun entend la fin une fois.
@@ -2763,6 +2836,6 @@ fn sons_un_seul_a_la_fois_fin_jouee_une_fois_des_deux_cotes() {
     m.avancer(PRESENCE_PERDUE_MS + SEUL_MS + 10_000);
     for i in [A, B] {
         assert_eq!(m.bouts[i].sons.iter().filter(|s| **s == fin).count(), 1);
-        assert!(!m.bouts[i].permis && m.eteint(i));
+        assert!(!m.bouts[i].bail.is_some() && m.eteint(i));
     }
 }

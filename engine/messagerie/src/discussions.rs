@@ -1347,7 +1347,13 @@ impl Discussion {
                 non_vus.push(id);
             }
         }
-        self.jamais_vus(non_vus);
+        self.jamais_vus(non_vus.clone());
+        // Leur jour d'affichage est déjà passé aussi.
+        for id in non_vus {
+            if self.fil.ligne(&id).is_some_and(|l| l.echue(t)) {
+                self.fil.retirer(&id);
+            }
+        }
         let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
         let fini = |f: &Fil, e: Option<(Id, u64)>| {
             e.is_some_and(|(i, fin)| {
@@ -1707,6 +1713,20 @@ impl Discussions {
         });
     }
 
+    /// Identité partie ou mise hors ligne : ce qu'on lui demandait encore finit là.
+    pub(crate) fn fermer(self) -> Vec<Action> {
+        let ici = self.discussions.into_iter().map(|(ik, d)| (ik, d.apres));
+        let en_route = self.ecritures.into_values().map(|e| (e.ik, e.apres));
+        let mut out = Vec::new();
+        for (ik, apres) in ici.chain(en_route) {
+            for a in apres {
+                Self::finir(None, ik, a, &mut out);
+            }
+        }
+        out.retain(|a| matches!(a, Action::Reponse { .. }));
+        out
+    }
+
     fn range(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
         if ok && self.effacements.values().any(|e| *e == Ok(ecriture)) {
             return self.effacements.retain(|_, e| *e != Ok(ecriture));
@@ -1896,7 +1916,21 @@ impl Discussions {
         self.discussions.keys()
     }
 
-    /// Messages de la discussion, du plus ancien au plus récent.
+    /// Un message parti de la discussion y est de nouveau.
+    pub(crate) fn revenu(&self, ik: &Ik) -> bool {
+        let d = self.discussions.get(ik);
+        d.is_some_and(|d| d.fil.passes.iter().any(|id| d.fil.par_id.contains_key(id)))
+    }
+
+    /// Mon message `id` est encore dans la file des envois.
+    pub(crate) fn partira(&self, ik: &Ik, id: &Id) -> bool {
+        let message = |s: &Sortant| {
+            s.cible == Some(*id) && matches!(s.quoi, Quoi::Ecrire { message: true, .. })
+        };
+        let d = self.discussions.get(ik);
+        d.is_some_and(|d| d.fil.sortie.iter().any(message))
+    }
+
     /// Bouclier tombé, pas encore écrit au coffre.
     pub fn suspect(&self, ik: &Ik) -> bool {
         self.discussions.get(ik).is_some_and(|d| d.fil.suspect)
@@ -1908,6 +1942,7 @@ impl Discussions {
         d.and_then(|d| d.fil.du).is_some_and(|du| du.cache)
     }
 
+    /// Messages de la discussion, du plus ancien au plus récent.
     pub fn fil<'a>(&'a self, ik: &Ik) -> impl DoubleEndedIterator<Item = &'a Ligne> + use<'a> {
         let d = self.discussions.get(ik).into_iter();
         d.flat_map(|d| d.fil.lignes.values())

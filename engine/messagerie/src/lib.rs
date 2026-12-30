@@ -9,6 +9,7 @@ pub mod app;
 pub mod appels;
 pub mod coffres;
 pub mod contacts;
+pub mod contrats;
 pub mod conversations;
 pub mod discussions;
 mod fil;

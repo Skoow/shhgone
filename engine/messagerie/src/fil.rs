@@ -182,6 +182,13 @@ impl Ligne {
         maintenant >= self.fin() || self.recule(maintenant)
     }
 
+    /// Échue à ces heures, minuteur ou lecture d'un message protégé, et toujours là.
+    pub(crate) fn finie(&self, t: u64, maintenant: u64) -> bool {
+        let lue = matches!(&self.corps, Corps::Protege { lecture, .. }
+            if lecture.reste_ms(t) == Some(0));
+        lue || maintenant >= self.fin()
+    }
+
     pub(crate) fn recule(&self, maintenant: u64) -> bool {
         maintenant.saturating_add(RECUL) < self.depuis
     }

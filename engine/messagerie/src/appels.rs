@@ -28,10 +28,11 @@
 //!   trajet : présence et sonnerie sont redites toutes les 5 s tant que ça sonne ; un appel déjà
 //!   sonné ici ne ressonne pas. Un appel fini pour nous (raccroché, refusé, occupé, sonnerie
 //!   finie) est oublié aussitôt ; si l'autre s'y dit encore présent, notre réponse est redite.
-//! - Micro et caméra : permis seulement entre `Action::Permis(true)` et `Action::Permis(false)`
-//!   ([`Appels::permis`]).
+//! - Micro et caméra : permis par un bail de 3 s ([`Action::Permis`]), redonné chaque seconde tant
+//!   que l'appel vit. L'app les coupe seule à son échéance : moteur arrêté ou figé, micro coupé.
 //! - Rien n'est gardé : ni ici, ni par le serveur. Un contact hors ligne ne sonne pas.
 use crate::coffres::IdIdentite;
+use crate::contrats::{Constat, Micro};
 use crate::conversations::Cx;
 use crate::regles::Ik;
 use crate::relais::Relais;
@@ -79,6 +80,9 @@ const LIAISON_MS: u64 = 20_000;
 pub const APPEL_DUREE_S: u64 = 4 * 3600;
 const AVANT_FIN_MS: u64 = 600_000;
 const CANDIDATS: usize = 64;
+/// Durée d'une permission du micro et de la caméra, et intervalle auquel elle est redonnée.
+pub const BAIL_MS: u64 = 3_000;
+pub const BAIL_REDIT_MS: u64 = 1_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Erreur {
@@ -133,8 +137,8 @@ pub enum Son {
     Sonnerie,
     /// L'autre est occupé, une fois.
     Occupe,
-    /// Appel décroché terminé (d'un côté ou de l'autre, coupure comprise), ou resté sans réponse,
-    /// une fois.
+    /// Appel terminé (d'un côté ou de l'autre, coupure comprise), refusé ou resté sans réponse, une
+    /// fois. Rien pour qui raccroche avant la réponse ni pour qui refuse.
     Fin,
 }
 
@@ -329,11 +333,14 @@ pub enum Action {
     Paire { qui: Qui, paire: u64, quoi: Paire },
     /// Son à jouer à la place du précédent, un seul à la fois ; aucun : silence.
     Son(Option<Son>),
-    /// Micro et caméra permis ou non. Non : l'app coupe tout micro et toute caméra, et lâche ceux
-    /// qui s'ouvriraient encore.
-    Permis(bool),
-    /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre.
-    Manque { qui: Qui, video: bool },
+    /// Micro et caméra permis jusqu'à `jusqu_a` (horloge monotone), à la place du bail d'avant :
+    /// sans bail neuf à cette heure, l'app les coupe seule, sans attendre la machine. `None` : l'app
+    /// les coupe tout de suite, et lâche ceux qui s'ouvriraient encore.
+    Permis { jusqu_a: Option<u64> },
+    /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre. `en_trop` : 0, une ligne de
+    /// plus ; sinon, appels de suite qui n'ont pas sonné (trop de sonneries), une seule ligne dont
+    /// c'est le nouveau nombre.
+    Manque { qui: Qui, video: bool, en_trop: u32 },
     /// L'état affiché de l'appel avec `qui` a changé ([`Appels::de`]).
     Change { qui: Qui },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil d'avant.
@@ -655,6 +662,8 @@ struct Appel {
     sonnee: Option<IdMessage>,
     /// Heures des dernières sonneries, tant que nous n'avons ni répondu ni rappelé.
     sonneries: Vec<u64>,
+    /// Appels de suite qui n'ont pas sonné.
+    en_trop: u32,
     /// Dernier appel fini pour nous : ce que l'autre en dit encore est ignoré.
     fini: Option<(IdMessage, Reponse)>,
     /// Son à jouer une fois.
@@ -702,6 +711,7 @@ impl Appel {
             sonnerie: None,
             sonnee: None,
             sonneries: Vec::new(),
+            en_trop: 0,
             fini: None,
             bref: None,
             appele: None,
@@ -1067,6 +1077,7 @@ impl Appel {
         let sonnerie = self.sonnerie;
         self.arreter_sonnerie();
         self.sonneries.clear();
+        self.en_trop = 0;
         self.micro = true;
         self.masquer = masquer;
         let essai = s.numero();
@@ -1164,15 +1175,31 @@ impl Appel {
         self.finir(Reponse::Refus);
     }
 
-    /// Nouvel appel de l'autre ; faux : le contact a déjà trop sonné.
-    fn compter(&mut self, t: u64, appel: IdMessage) -> bool {
+    /// Limite des sonneries à répétition, proposée, pas encore validée par le propriétaire. Vrai :
+    /// cet appel ne sonne pas. Pour la retirer : rendre toujours faux.
+    fn trop_sonne(&mut self, t: u64) -> bool {
         self.sonneries.retain(|x| t - x < SONNERIES_MS);
-        if self.sonneries.len() >= SONNERIES {
-            return false;
+        let trop = self.sonneries.len() >= SONNERIES;
+        if !trop {
+            self.sonneries.push(t);
         }
-        self.sonneries.push(t);
+        trop
+    }
+
+    /// Nouvel appel de l'autre ; faux : il ne sonne pas, seul l'appel manqué est dit.
+    fn compter(&mut self, s: &mut Sortie, appel: IdMessage, video: bool) -> bool {
         self.sonnee = Some(appel);
-        true
+        let trop = self.trop_sonne(s.t);
+        self.en_trop = if trop { self.en_trop + 1 } else { 0 };
+        if trop {
+            let (qui, en_trop) = (self.qui, self.en_trop);
+            s.out.push(Action::Manque {
+                qui,
+                video,
+                en_trop,
+            });
+        }
+        !trop
     }
 
     /// Raccroche : l'autre le lit ; une entrée en cours est annulée.
@@ -1195,6 +1222,7 @@ impl Appel {
         self.file.clear();
         self.bref = match self.issue {
             Some(Issue::Occupe) => Some(Son::Occupe),
+            Some(Issue::Refus) => Some(Son::Fin),
             _ => self.appele.is_none().then_some(Son::Fin),
         };
         if let Some(appel) = self.id {
@@ -1249,7 +1277,7 @@ impl Appel {
                 // Un autre appel pendant que ça sonne ne change ni la sonnerie ni sa fin.
                 if self.sonnerie.is_some() {
                     self.sonnee = Some(appel);
-                } else if self.compter(s.t, appel) {
+                } else if self.compter(s, appel, video) {
                     self.sonnerie = Some((video, s.t + SONNERIE_MS));
                     self.ensemble = false;
                 } else {
@@ -1529,7 +1557,8 @@ pub struct Appels {
     sonne: Option<(Qui, bool)>,
     /// Son en boucle.
     son: Option<Son>,
-    permis: bool,
+    /// Échéance du bail donné.
+    bail: Option<u64>,
     reveil: Option<u64>,
     numero: u64,
     ferme: bool,
@@ -1543,7 +1572,7 @@ impl Appels {
             appels: BTreeMap::new(),
             sonne: None,
             son: None,
-            permis: false,
+            bail: None,
             reveil: None,
             numero: 0,
             ferme: false,
@@ -1571,10 +1600,28 @@ impl Appels {
         Some(a.vue(t))
     }
 
-    /// Micro et caméra permis : dans un appel, ou pendant l'ouverture du micro pour y entrer.
-    /// Faux dans tous les autres états.
-    pub fn permis(&self) -> bool {
-        self.appels.values().any(Appel::permis)
+    /// L'appel qui a droit au micro et à la caméra : nous y sommes, ou le micro s'ouvre pour y entrer.
+    fn tenu(&self) -> Option<&Appel> {
+        self.appels.values().find(|a| a.permis())
+    }
+
+    /// Avec qui, si un appel a droit au micro.
+    pub fn en_cours(&self) -> Option<Qui> {
+        self.tenu().map(|a| a.qui)
+    }
+
+    /// Ce que le téléphone peut faire au plus en ce moment.
+    pub fn permis(&self) -> Constat {
+        let a = self.tenu();
+        Constat {
+            micro: match a {
+                Some(a) if a.micro => Micro::Ouvert,
+                Some(_) => Micro::Muet,
+                None => Micro::Ferme,
+            },
+            camera: a.is_some_and(|a| a.entree.as_ref().map_or(a.camera, |e| e.video)),
+            son: self.son,
+        }
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -1686,11 +1733,15 @@ impl Appels {
                     Message::AppelSonne { appel, video, pour }
                         if pour.contains(&a.moi)
                             && a.sonnee != Some(appel)
-                            && a.compter(t, appel) =>
+                            && a.compter(&mut s, appel, video) =>
                     {
                         a.fini = Some((appel, Reponse::Occupe));
                         a.repondre(&mut s, appel, Reponse::Occupe);
-                        s.out.push(Action::Manque { qui, video });
+                        s.out.push(Action::Manque {
+                            qui,
+                            video,
+                            en_trop: 0,
+                        });
                     }
                     _ => {}
                 }
@@ -1774,12 +1825,12 @@ impl Appels {
                 self.appels.clear();
             }
         }
-        self.suivre(bref, &mut out);
+        self.suivre(t, bref, &mut out);
         out
     }
 
     /// Après chaque événement : appel manqué, état changé, son, micro permis, réveil.
-    fn suivre(&mut self, mut bref: Option<Son>, out: &mut Vec<Action>) {
+    fn suivre(&mut self, t: u64, mut bref: Option<Son>, out: &mut Vec<Action>) {
         for (qui, a) in &mut self.appels {
             if !std::mem::take(&mut a.change) {
                 continue;
@@ -1793,7 +1844,11 @@ impl Appels {
                 {
                     self.sonne = None;
                     if !a.ensemble {
-                        out.push(Action::Manque { qui, video });
+                        out.push(Action::Manque {
+                            qui,
+                            video,
+                            en_trop: 0,
+                        });
                     }
                 }
                 _ => {}
@@ -1816,14 +1871,18 @@ impl Appels {
             self.son = son;
             out.push(Action::Son(son.or(bref)));
         }
-        let permis = self.permis();
-        if permis != self.permis {
-            self.permis = permis;
+        let (bail, tenu) = (t + BAIL_MS, self.tenu().is_some());
+        let redire = self.bail.is_none_or(|a| a + BAIL_REDIT_MS <= bail);
+        if tenu && redire || !tenu && self.bail.is_some() {
+            self.bail = tenu.then_some(bail);
             // Permis avant d'ouvrir le micro, retiré après l'avoir lâché.
-            let rang = if permis { 0 } else { out.len() };
-            out.insert(rang, Action::Permis(permis));
+            let rang = if tenu { 0 } else { out.len() };
+            let jusqu_a = self.bail;
+            out.insert(rang, Action::Permis { jusqu_a });
         }
-        let reveil = self.appels.values().filter_map(Appel::echeance).min();
+        let redit = self.bail.map(|a| a - BAIL_MS + BAIL_REDIT_MS);
+        let echeances = self.appels.values().filter_map(Appel::echeance);
+        let reveil = echeances.chain(redit).min();
         if reveil != self.reveil {
             self.reveil = reveil;
             if let Some(a) = reveil {
