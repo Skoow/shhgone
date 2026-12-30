@@ -5,7 +5,7 @@
   import { account, annulerDemande, cleProuvee, codeTelephone, fermerTelephone, nomTelephone, retirerPasskey, type EtatServeur, type Geste } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
-  import { Info } from "../../ui/Icon";
+  import { Info, Smartphone, TriangleAlert } from "../../ui/Icon";
   import Sheet from "../../ui/Sheet.svelte";
   import Tip from "../../ui/Tip.svelte";
   import DessinTelephone from "./DessinTelephone.svelte";
@@ -159,12 +159,25 @@
       <Button variant="ghost" onpress={annuler} data-demande-annuler>{t("account.request.cancel")}</Button>
     </div>
   {:else}
-    {#if reste}<p class="note reste" data-telephone-reste>{t("account.phone.left")}{account.passkeys?.length === 1 ? ` ${t("account.phone.left.last")}` : ""}</p>{/if}
-    <div class="actions">
-      {#if reste}<Button variant="danger-line" onpress={retirerReste} data-telephone-reste-retirer>{t("account.phone.left.remove")}</Button>{/if}
-      <Button variant={telephone ? "secondary" : "primary"} onpress={connecter} data-telephone-connecter>{t(telephone ? "account.phone.change" : "account.phone.connect")}</Button>
-      {#if telephone}<Button variant="danger-line" onpress={() => void ((retirer = false), (err = ""), (fermeture = true))} aria-haspopup="dialog" data-telephone-fermer>{t("account.phone.close")}</Button>{/if}
-    </div>
+    {#if reste}
+      <ul class="cas" data-telephone-reste>
+        <li>
+          <span class="ic perdu" aria-hidden="true"><TriangleAlert size={20} /></span>
+          <span class="dit"><b>{t("account.phone.left")}</b>{t("account.phone.left.opens")}{account.passkeys?.length === 1 ? ` ${t("account.phone.left.last")}` : ""}</span>
+          <Button variant="danger-line" onpress={retirerReste} aria-label={t("account.phone.left.remove.full")} data-telephone-reste-retirer>{t("account.phone.left.remove")}</Button>
+        </li>
+        <li>
+          <span class="ic" aria-hidden="true"><Smartphone size={20} /></span>
+          <span class="dit"><b>{t("account.phone.new")}</b>{t("account.phone.new.keep")}</span>
+          <Button onpress={connecter} aria-label={t("account.phone.connect")} data-telephone-connecter>{t("account.phone.new.connect")}</Button>
+        </li>
+      </ul>
+    {:else}
+      <div class="actions">
+        <Button variant={telephone ? "secondary" : "primary"} onpress={connecter} data-telephone-connecter>{t(telephone ? "account.phone.change" : "account.phone.connect")}</Button>
+        {#if telephone}<Button variant="danger-line" onpress={() => void ((retirer = false), (err = ""), (fermeture = true))} aria-haspopup="dialog" data-telephone-fermer>{t("account.phone.close")}</Button>{/if}
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -233,8 +246,47 @@
     line-height: var(--lh-small);
     overflow-wrap: anywhere;
   }
-  .reste {
-    max-width: 24rem;
+  .cas {
+    display: grid;
+    gap: var(--sp-2);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cas li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    border-radius: var(--r-lg);
+    background: var(--bg);
+    text-align: start;
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--accent-tint);
+    color: var(--accent-text);
+  }
+  .perdu {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+  }
+  .dit {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+  .dit b {
+    display: block;
+    color: var(--text);
+    font-size: var(--fs-body);
+    font-weight: 600;
   }
   .etat {
     display: flex;
