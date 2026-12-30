@@ -367,8 +367,9 @@ lot de corrections du 16 décembre.
   plus longtemps (commit externe). **Retour borné** : 7 jours d'essais (24 h jusqu'au 30 décembre 2026 ; le point manquant est reposé par l'autre à l'ouverture de son app) depuis le premier échec répondu par le serveur (une coupure réseau ne compte pas), ou 3 réponses « boîte
   inconnue » de suite ; ensuite la conversation est « perdue » (visible), ses envois aussi, et elle n'est plus
   écoutée (lot du 16 décembre, décision 3).
-- **Vie d'une boîte** : effacée (lecteurs et point compris) **430 jours** (un peu plus de 14 mois ; 395 jours avant le 24 décembre, D42-148) après sa dernière ouverture,
-  c'est-à-dire le dernier dépôt ou abonnement (noté au plus une fois par jour), pour qu'une conversation gardée
+- **Vie d'une boîte** : effacée (lecteurs et point compris) **430 à 437 jours** (un peu plus de 14 mois ; 395 jours avant le 24 décembre, D42-148) après sa dernière ouverture,
+  c'est-à-dire le dernier dépôt ou abonnement (un abonnement n'est noté que si le jour gardé a plus de 7 jours : une écriture
+  par semaine et par conversation au lieu d'une par jour, et un jour moins précis dans la base ; d'où la marge de 7 jours), pour qu'une conversation gardée
   puisse toujours reprendre ; une boîte jamais utilisée, 30 jours après sa création. Une demande jamais acceptée
   est abandonnée chez l'expéditeur après 29 jours (avant la purge du serveur, comptée au jour UTC).
 - **Place sur le disque** : 6 288 trames gardées par boîte (≈ 26 Mo de messages en attente par conversation ;

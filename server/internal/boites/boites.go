@@ -410,7 +410,7 @@ func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
 
 // abonner : curseur du lecteur j, dernier rang donné de la boîte, plus grand rang effacé par
 // l'âge et état fermé, d'une seule lecture ; jour de la boîte (durée de vie, JoursBoite) porté à
-// aujourd'hui, au plus une écriture par jour. Lecteur inconnu : ErrBoite.
+// aujourd'hui s'il a plus de JoursOuverture jours. Lecteur inconnu : ErrBoite.
 func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, fermee bool, err error) {
 	l := lecteur(j)
 	var c, r, t, d int64
@@ -422,7 +422,7 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 	case err != nil:
 		return 0, 0, 0, false, err
 	}
-	if jour := s.jour(); d < jour {
+	if jour := s.jour(); d < jour-JoursOuverture {
 		if err := s.tx(func(tx *store.Tx) error {
 			_, err := tx.Exec(`UPDATE boites SET dernier=?1 WHERE boite=?2 AND dernier<?1`, jour, id[:])
 			return err

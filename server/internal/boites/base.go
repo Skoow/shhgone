@@ -13,7 +13,7 @@ import (
 // (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
 // 1970 UTC ; aucune heure (sauf la fin d'un fichier, fichiers.go), aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
-// création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
+// création ; jour du dernier dépôt ou abonnement, à JoursOuverture jours près ; dernier rang donné (0 : jamais utilisée) ; trou
 // (plus grand rang effacé par l'âge) ; époque du point de reprise gardé (u64, 0 : aucun) ;
 // inacheve : jour du premier morceau d'un point pas encore entier (0 : aucun ; Purger) ;
 // fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;

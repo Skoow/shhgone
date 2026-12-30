@@ -764,8 +764,8 @@ func TestLirePointBoiteInconnue(t *testing.T) {
 	}
 }
 
-// Boîte effacée, lecteurs, trames et point compris, 430 jours après son dernier dépôt.
-func TestBoite430Jours(t *testing.T) {
+// Boîte effacée, lecteurs, trames et point compris, JoursBoite jours après son dernier dépôt.
+func TestBoiteEcheance(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
 	b.clk.Add(10 * 24 * time.Hour)
@@ -773,7 +773,7 @@ func TestBoite430Jours(t *testing.T) {
 	if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
 		t.Fatal(err)
 	}
-	b.clk.Add(429 * 24 * time.Hour)
+	b.clk.Add((JoursBoite - 1) * 24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -1043,34 +1043,33 @@ func TestPurgeParLots(t *testing.T) {
 	}
 }
 
-// La durée de vie d'une boîte compte depuis son dernier dépôt ou abonnement : abonnée à J + 429,
-// gardée à J + 430 ; l'abonnement n'écrit qu'une fois par jour.
+// La durée de vie d'une boîte compte depuis son dernier dépôt ou abonnement : gardée au 429e jour après
+// lui, qu'il ait été écrit ou non ; un abonnement n'écrit que si le jour gardé a plus de 7 jours.
 func TestBoiteGardeeSiOuverte(t *testing.T) {
 	b := nouveauBanc(t)
 	l := alea32()
 	e, id := b.boite(t, l)
 	b.deposer(t, e, trames(1))
+	ecrit := func(jours int) bool {
+		t.Helper()
+		b.clk.Add(time.Duration(jours) * 24 * time.Hour)
+		avant := b.compter(t, `SELECT total_changes()`)
+		if _, _, err := b.abonner(id, l); err != nil {
+			t.Fatal(err)
+		}
+		return b.compter(t, `SELECT total_changes()`) != avant
+	}
+	if ecrit(0) || ecrit(1) || ecrit(6) || !ecrit(1) || ecrit(0) || ecrit(7) {
+		t.Fatal("écritures")
+	}
 	b.clk.Add(429 * 24 * time.Hour)
-	changes := func() int { return b.compter(t, `SELECT total_changes()`) }
-	avant := changes()
-	if _, _, err := b.abonner(id, l); err != nil {
-		t.Fatal(err)
-	}
-	apres := changes()
-	if _, _, err := b.abonner(id, l); err != nil {
-		t.Fatal(err)
-	}
-	if apres != avant+1 || changes() != apres {
-		t.Fatal("écritures :", avant, apres, changes())
-	}
-	b.clk.Add(24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.s.Verifier(e); err != nil {
-		t.Fatal("boîte ouverte effacée :", err)
+		t.Fatal("boîte ouverte il y a 429 jours effacée :", err)
 	}
-	b.clk.Add((JoursBoite - 1) * 24 * time.Hour)
+	b.clk.Add(24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}

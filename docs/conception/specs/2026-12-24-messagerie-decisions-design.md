@@ -202,7 +202,7 @@ transaction efface les trames en attente et le point de reprise. Ensuite :
 - chaque abonné reçoit `0x88` « fermée » aussitôt ; tout lecteur qui s'abonne plus tard le reçoit à la place de
   `0x85`, tant que la boîte existe. C'est ce signal, et non plus le seul message chiffré, qui fait effacer la
   discussion sur le téléphone bloqué (D42-144, D42-150), même après des mois d'absence ;
-- la boîte est effacée par la purge habituelle, à l'échéance d'une boîte inactive (430 jours après son dernier dépôt
+- la boîte est effacée par la purge habituelle, à l'échéance d'une boîte inactive (430 à 437 jours après son dernier dépôt
   ou abonnement, 30 jours si elle n'a jamais servi) : aucune durée nouvelle.
 
 Le serveur ne garde ni qui a fermé, ni quand, ni pourquoi : pour lui, « fermée » veut dire « cette conversation est
@@ -236,7 +236,7 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   compte est connu) ; nom et nom de compte sont ceux du jour du blocage.
 
 - **Boîte disparue sans annonce de fermeture** (décision du propriétaire, 25 décembre 2026). Quand le serveur répond
-  seulement « boîte inconnue » (purge après 430 jours sans activité, ou blocage si ancien que la boîte fermée a été purgée),
+  seulement « boîte inconnue » (purge après 430 à 437 jours sans activité, ou blocage si ancien que la boîte fermée a été purgée),
   le téléphone ne peut pas savoir s'il y a eu blocage : il efface la conversation et affiche « Conversation terminée »,
   sans écrire de mention. « Tu as été bloqué » n'est affiché que sur l'annonce de fermeture (`0x88`). Limite : une
   personne bloquée absente très longtemps voit le message neutre. Moteur des apps (`engine/messagerie`, 25
@@ -587,7 +587,7 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   l'autre n'est effacé que par son app, quand elle se reconnecte : un téléphone jamais rallumé n'efface rien, et une
   app modifiée peut ignorer « fermée » comme elle ignore l'ordre chiffré. Une trame déjà en route vers un téléphone
   connecté au moment de la fermeture peut encore lui arriver ; l'app l'ignore. Si le téléphone bloqué ne revient
-  qu'après la purge de la boîte (430 jours sans dépôt ni abonnement ; 30 jours pour une boîte jamais utilisée), il
+  qu'après la purge de la boîte (430 à 437 jours sans dépôt ni abonnement ; 30 jours pour une boîte jamais utilisée), il
   reçoit « boîte inconnue » et non « fermée » : l'app doit alors traiter une boîte disparue comme une conversation
   finie, sauf si le serveur a perdu sa base (conception du 14 décembre §7, « Base perdue ») : elle la recrée. Un blocage
   que l'autre n'avait pas encore appris est alors perdu, et la conversation reste chez lui, muette. Le serveur sait qu'une conversation est finie, pas qu'il y a eu blocage ; mais tant que « fermer » ne sert

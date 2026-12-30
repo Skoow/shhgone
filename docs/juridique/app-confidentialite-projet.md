@@ -34,7 +34,7 @@ Nous écrire : contact@shhgone.com. Nous n'avons pas de délégué à la protect
 | **Une demande de contact** : chiffrée, avec son jour d'arrivée | la remettre à la bonne personne | jusqu'à la réponse, 30 jours au plus |
 | **Un message en attente** : chiffré, avec son jour d'arrivée | le remettre | jusqu'à ce que tous l'aient reçu, 7 jours au plus |
 | **Un fichier en attente** : chiffré | le remettre | jusqu'à la réception, 24 heures au plus `[À CONFIRMER : pas encore codé]` |
-| **La boîte de chaque conversation** : un numéro sans nom ni compte, un code par membre, des jours d'activité, si elle est fermée, un point de reprise chiffré | faire passer les messages | 430 jours après sa dernière activité ; 30 jours si elle n'a jamais servi |
+| **La boîte de chaque conversation** : un numéro sans nom ni compte, un code par membre, des jours d'activité, si elle est fermée, un point de reprise chiffré | faire passer les messages | 430 à 437 jours après sa dernière activité ; 30 jours si elle n'a jamais servi |
 | **L'adresse de notification** de ton téléphone | te prévenir | tant que tu acceptes les notifications `[À CONFIRMER : durée et effacement]` |
 | **Un ancien nom de compte** : un code, pas le nom | que personne ne le reprenne aussitôt | 30 jours |
 | **Un bannissement** : le jour, le motif, un code tiré du nom, des clés publiques et des codes de passkeys | empêcher le retour d'un compte nuisible | tant qu'il n'est pas levé `[À CONFIRMER : juriste]` |

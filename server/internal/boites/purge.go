@@ -9,10 +9,12 @@ import (
 const (
 	// JoursTrames : une trame déposée le jour J est effacée au jour J + JoursTrames.
 	JoursTrames = 7
-	// JoursBoite : boîte effacée (lecteurs et point compris) ce nombre de jours après son dernier
-	// dépôt ou abonnement. Un compte inactif vit jusqu'à 14 mois (compte.Effacer), 428 jours au
-	// plus : ses boîtes lui survivent (D42-148).
-	JoursBoite = 430
+	// JoursOuverture : un abonnement ne porte le jour de la boîte à aujourd'hui que s'il a plus de jours que cela.
+	JoursOuverture = 7
+	// JoursBoite : boîte effacée (lecteurs et point compris) ce nombre de jours après le jour gardé, donc 430 à
+	// 437 jours après sa dernière ouverture (dépôt ou abonnement). Un compte inactif vit jusqu'à 14 mois
+	// (compte.Effacer), 428 jours au plus : ses boîtes lui survivent (D42-148).
+	JoursBoite = 430 + JoursOuverture
 	// JoursVide : boîte jamais utilisée effacée ce nombre de jours après sa création.
 	JoursVide = 30
 	// PurgeLot : trames, ou boîtes, effacées au plus par transaction de Purger, qui retient les dépôts (≈ 30 ms).

@@ -257,7 +257,7 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   existe encore (nos lecteurs ont été remplacés par un autre appareil du compte) : rien n'est effacé,
   `Remise::RefuseBoite` comme avant.
 - **Boîte disparue sans annonce** (décision du propriétaire, 25 décembre 2026 ; conception du 24 décembre §7) :
-  le point répond « boîte inconnue » (purge après 430 jours, ou blocage si ancien que la boîte fermée a été
+  le point répond « boîte inconnue » (purge après 430 à 437 jours, ou blocage si ancien que la boîte fermée a été
   purgée) : `Action::Coffre { quoi: Terminee { ik, s_conv } }` (`S_conv` retiré, **aucune mention**), puis
   enregistrement effacé, puis `Action::Terminee { ik }` : l'app affiche « Conversation terminée ». Rejoué comme
   la mention si le coffre ne s'écrit pas. « Tu as été bloqué » n'est écrit que sur l'annonce `0x88` ou le refus 9

@@ -145,6 +145,20 @@ func BenchmarkAbonner(bm *testing.B) {
 	}
 }
 
+// Première ouverture du jour d'une boîte, un jour après l'autre.
+func BenchmarkAbonnerNouveauJour(bm *testing.B) {
+	b := nouveauBanc(bm)
+	l := alea32()
+	_, id := b.boite(bm, l)
+	bm.ResetTimer()
+	for range bm.N {
+		b.clk.Add(24 * time.Hour)
+		if _, _, _, _, err := b.s.abonner(id, l); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkLirePoint(bm *testing.B) {
 	b := nouveauBanc(bm)
 	e, _ := b.boite(bm, alea32())
