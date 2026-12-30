@@ -56,7 +56,8 @@ import (
 // attentes (§3.8) : le geste grave demandé depuis le site : sa sorte, son échéance (à la minute), si la clé de
 // récupération l'a demandé, et la passkey à retirer (cred) ; effacée dès qu'il est fait, refusé, annulé ou perdu.
 // a_effacer : empreinte du jeton de session d'un téléphone déconnecté, qui doit tout effacer à son prochain
-// contact ; sans lien avec le compte, sans date ; effacée quand le téléphone l'a fait.
+// contact ; supprime 1 : parce que son compte est supprimé ; sans lien avec le compte, sans date ; effacée quand le
+// téléphone l'a fait.
 // comptes.cle : 1, clé de récupération à changer (geste demandé avec elle refusé) ; 2, renouvelée depuis le
 // site avec une seule preuve. passkeys.seule : ajoutée depuis le site avec une seule preuve.
 // bannis_passkeys : SHA-256 de l'identifiant de chaque passkey du compte banni (cred_e, 32),
@@ -145,7 +146,8 @@ CREATE TABLE attentes(
   fin INTEGER NOT NULL CHECK(typeof(fin)='integer' AND fin >= 0 AND fin % 60 = 0),
   par_cle INTEGER NOT NULL CHECK(par_cle IN (0,1)),
   cred BLOB REFERENCES passkeys(cred_id) ON DELETE SET NULL) WITHOUT ROWID;
-CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `)) WITHOUT ROWID;
+CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
+  supprime INTEGER NOT NULL CHECK(supprime IN (0,1))) WITHOUT ROWID;
 ` + ddlAnnuaire
 
 // ddlAnnuaire (messagerie étape 1 ; conception de la messagerie §6 ; accès par

@@ -115,8 +115,8 @@ func TestOrdreSansSessionOuverte(t *testing.T) {
 		if err := b.s.Supprimer(b.deux(t, b.sitePasskey(t, h, sienne), sienne)); err != nil {
 			t.Fatal(err)
 		}
-		if !b.aEffacer(app) {
-			t.Fatal("ordre perdu")
+		if _, err := b.s.Session(app); !errors.Is(err, ErrSupprime) {
+			t.Fatal("ordre perdu :", err)
 		}
 	})
 	// « Se déconnecter » dans l'app a déjà tout effacé : rien à ordonner, rien de gardé.

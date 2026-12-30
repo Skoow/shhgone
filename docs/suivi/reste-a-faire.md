@@ -26,12 +26,10 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
 conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-controle-ecoute.md`.
 
 **Moteur, à brancher sur les deux sessions** (D42-225, serveur et site faits ; contrat : conception du compte par passkey §3.7, §3.8) : code d'un nouveau téléphone,
-demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, réponse après la passkey, effacement complet (identités ajoutées d'abord), 24 h comptées même hors ligne ;
+demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, réponse après la passkey, effacement complet (identités ajoutées d'abord), compte supprimé (README du moteur, « Compte supprimé »), 24 h comptées même hors ligne ;
 à la première ouverture du nouveau téléphone, changer les secrets de lecture des boîtes : une app modifiée sur l'ancien les garde.
 
 **À améliorer, trouvé le 30 décembre**
-- **Moteur, avant la mise en ligne : suppression du compte (D42-236)** : l'app envoie « Tout effacer » dans toutes ses conversations avant de s'effacer, aussi quand elle apprend du
-  serveur que le compte est supprimé (401). Le site le dit déjà.
 - **Carte (D42-243)** : vérifier que les cartes servies par notre serveur contiennent les noms de rues et les numéros, et ce que ça pèse ; écrire la recherche d'adresse sur le téléphone.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).

@@ -328,13 +328,14 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	ecrireOuverture(w, ov)
 }
 
-// deconnexion : signout {} → {} ; aussi la réponse d'un téléphone qui a reçu l'ordre d'effacer (401 effacer) et l'a fait.
+// deconnexion : signout {} → {} ; aussi la réponse d'un téléphone qui a reçu l'ordre d'effacer (401 effacer ou supprime) et
+// l'a fait.
 func (a compteAPI) deconnexion(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
 	c, err := a.sessionPuis(r, func() error { return lire(w, r, &b, maxJSON) })
 	if err == nil {
 		err = a.c.Deconnexion(c)
-	} else if errors.Is(err, compte.ErrEffacer) {
+	} else if errors.Is(err, compte.ErrEffacer) || errors.Is(err, compte.ErrSupprime) {
 		tok, _ := headerSecret(r, "X-Shh-Session")
 		err = a.c.EffacementFait([32]byte(tok))
 	}

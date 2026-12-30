@@ -1282,6 +1282,42 @@ fn conversation_finie_rien_ne_reste() {
     assert_eq!(m.textes(B), ["deux"]);
 }
 
+/// Compte de l'autre supprimé (D42-236) : ce qu'il a écrit s'efface, lu ou non, réactions et réponses
+/// comprises ; ce que j'ai écrit reste jusqu'à son heure.
+#[test]
+fn adieu_de_l_autre_ses_messages_effaces_les_miens_gardes() {
+    let mut m = Monde::nouveau();
+    let lu = m.dire(A, "secret lu", UNE_HEURE);
+    m.vus(B, &[lu]);
+    let a_moi = m.dire(B, "à moi", SEPT_JOURS);
+    m.agir(A, a_moi, Acte::Reagir("👍".into())).unwrap();
+    m.agir(A, a_moi, Acte::Epingler(true)).unwrap();
+    m.envoyer(A, Neuf::Piece(Box::new(une_piece("vélo"))), SEPT_JOURS)
+        .unwrap();
+    m.envoyer(A, Neuf::Question(texte("secret demandé")), SEPT_JOURS)
+        .unwrap();
+    let question = m.envoyer(B, Neuf::Question(texte("où ?")), SEPT_JOURS);
+    let question = question.unwrap().unwrap();
+    m.agir(A, question, Acte::Repondre(texte("secret répondu")))
+        .unwrap();
+    m.dire(A, "secret pas lu", UNE_HEURE);
+    assert!(m.sur_disque(B, "secret") && m.sur_disque(B, "👍"));
+
+    m.hostile_conv(B, [7; 16], MessageConv::Adieu);
+    for relance in [false, true] {
+        if relance {
+            m.relancer(B);
+        }
+        let l: Vec<Id> = m.tels[B].m.fil(&ik(A)).map(|l| l.id).collect();
+        assert_eq!(l, [a_moi, question], "relance : {relance}");
+        assert!(!m.sur_disque(B, "secret") && !m.sur_disque(B, "👍"));
+        assert!(m.sur_disque(B, "à moi") && m.sur_disque(B, "où ?"));
+        assert!(m.tels[B].m.epingle_autre(&ik(A)).is_none());
+    }
+    m.avancer(8 * JOUR);
+    assert!(m.textes(B).is_empty());
+}
+
 // ------------------------------------------------------------------ rangement, envoi
 
 /// Un rangement raté est refait ; ni l'accusé ni l'envoi ne partent avant lui.

@@ -42,10 +42,10 @@ use serde_json::Value;
 use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
-    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, code_securite,
-    creer_conversation, effacer_json, graine_identite_neuve, jeton_qr, key_package_compte,
-    key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr, nouvel_id, preuve_qr,
-    sceller_demande, verifier_cle_demandes,
+    CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, MessageConv, Trousseau,
+    code_securite, creer_conversation, effacer_json, graine_identite_neuve, jeton_qr,
+    key_package_compte, key_package_compte_ordinaire, lire_entree_signee, lire_invitation_qr,
+    nouvel_id, preuve_qr, sceller_demande, verifier_cle_demandes,
 };
 use std::collections::VecDeque;
 
@@ -429,8 +429,8 @@ fn conversations_de(j: &Jeu) -> Vec<AuCoffre> {
 }
 
 pub struct Ouverture {
-    /// Coffre privé : [`coffres::Coffre::ouvrir`] avec le plus grand numéro de version retenu
-    /// sur l'appareil, ou [`coffres::Coffre::creer`] pour un compte neuf.
+    /// Coffre privé : [`coffres::Coffre::ouvrir`] avec le plus grand numéro de version et la copie
+    /// gardés sur l'appareil, ou [`coffres::Coffre::creer`] pour un compte neuf.
     pub coffre: coffres::Coffre<Prive>,
     /// Enregistrement de l'appareil déchiffré par l'app ; absent ou illisible : vide.
     pub appareil: Option<Secret>,
@@ -1051,7 +1051,7 @@ impl Contacts {
                     out.push(Action::Identite { demande, resultat });
                 }
                 self.ajoutees.clear();
-                self.departs(out, |d, commun, out| d.fermer(commun, cx, out));
+                self.departs(out, |d, _, out| d.fermer(cx, out));
                 self.departs.clear();
                 self.verifiee(cx, Err(Erreur::Ferme), out);
                 self.commun.fermer(out);
@@ -1431,7 +1431,8 @@ impl Contacts {
         }
         let mut adieux = Vec::new();
         self.avec(i, out, |moi, commun, out| {
-            adieux = (moi.conversations.as_mut()).map_or(Vec::new(), |m| m.adieux(cx));
+            adieux = (moi.conversations.as_mut())
+                .map_or(Vec::new(), |m| m.adieux(cx, &MessageConv::Fin));
             moi.fermer(commun, cx, out);
         });
         let sortie = self.ajoutees.remove(i).sortie;

@@ -5,20 +5,15 @@
 //! l'app ; à la fin, la note est effacée.
 use super::commun::Commun;
 use super::{Action, Ecriture, Recue};
+use crate::adieux::{ATTENTE_MAX, ATTENTE_MIN, Adieux, champ};
 use crate::annuaire;
 use crate::coffres::IdIdentite;
 use crate::conversations::{self, Adieu, Cx};
-use crate::garde::{Garde, Secret};
-use crate::protocole::Code;
-use crate::transport::{self, Contexte, Erreur, Transport};
+use crate::garde::Secret;
 use serde_json::{Value, json};
-use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_core::encoding::b64u;
 use shhdrop_salon::effacer_json;
-use std::collections::VecDeque;
 use zeroize::Zeroizing;
-
-const ATTENTE_MIN: u64 = 60_000;
-const ATTENTE_MAX: u64 = 3_600_000;
 
 enum Etape {
     /// Note à ranger à la place de tout le reste.
@@ -35,11 +30,10 @@ pub(super) struct Depart {
     /// Demandes de suppression à répondre une fois la note rangée.
     pub demandes: Vec<u64>,
     boite: Boite,
-    adieux: VecDeque<Adieu>,
+    adieux: Adieux,
     etape: Etape,
     /// Numéro de l'écriture ou de la requête en cours.
     en_cours: Option<u64>,
-    transport: Transport,
     /// Après un échec : pas avant cette heure.
     reprise: Option<u64>,
     attente: u64,
@@ -48,19 +42,10 @@ pub(super) struct Depart {
 /// Secret de sa boîte de demandes ; `None` : jamais inscrite, le serveur ne la connaît pas.
 type Boite = Option<Zeroizing<[u8; 32]>>;
 
-fn lire_note(octets: &[u8]) -> Option<(Boite, VecDeque<Adieu>)> {
+fn lire_note(octets: &[u8]) -> Option<(Boite, Adieux)> {
     let mut v: Value = serde_json::from_slice(octets).ok()?;
-    let champ = |v: &Value| unb64u(v.as_str()?).ok();
-    let adieu = |v: &Value| {
-        let trames = v["trames"].as_array()?.iter().map(champ);
-        Some(Adieu {
-            id: champ(&v["id"])?.try_into().ok()?,
-            ecriture: champ(&v["ecriture"])?.try_into().ok()?,
-            trames: trames.collect::<Option<_>>()?,
-        })
-    };
     let boite = champ(&v["boite"]).and_then(|b| b.try_into().ok());
-    let adieux: Option<VecDeque<_>> = v["adieux"].as_array()?.iter().map(adieu).collect();
+    let adieux = Adieux::de_json(&v["adieux"]);
     effacer_json(&mut v);
     Some((boite.map(Zeroizing::new), adieux.unwrap_or_default()))
 }
@@ -71,10 +56,9 @@ impl Depart {
             id,
             demandes,
             boite,
-            adieux: adieux.into(),
+            adieux: Adieux::nouveau(adieux),
             etape: Etape::Note,
             en_cours: None,
-            transport: Transport::new(),
             reprise: None,
             attente: ATTENTE_MIN,
         }
@@ -82,10 +66,13 @@ impl Depart {
 
     /// Note gardée ; illisible : l'identité quitte au moins le coffre.
     pub fn repris(id: IdIdentite, note: &Secret) -> Self {
+        let vide = Self::nouveau(id, Vec::new(), None, Vec::new());
         let (boite, adieux) = lire_note(note).unwrap_or_default();
         Self {
             etape: Etape::Coffre,
-            ..Self::nouveau(id, Vec::new(), boite, adieux.into())
+            boite,
+            adieux,
+            ..vide
         }
     }
 
@@ -94,13 +81,9 @@ impl Depart {
     }
 
     fn note(&self) -> Secret {
-        let adieu = |a: &Adieu| {
-            let trames: Vec<String> = a.trames.iter().map(|t| b64u(t)).collect();
-            json!({ "id": b64u(&a.id), "ecriture": b64u(&a.ecriture), "trames": trames })
-        };
         let mut v = json!({
             "boite": self.boite.as_ref().map(|b| b64u(&**b)),
-            "adieux": self.adieux.iter().map(adieu).collect::<Vec<_>>(),
+            "adieux": self.adieux.en_json(),
         });
         let octets = Zeroizing::new(v.to_string().into_bytes());
         effacer_json(&mut v);
@@ -132,17 +115,12 @@ impl Depart {
             self.etape = Etape::Adieux;
         }
         if matches!(self.etape, Etape::Adieux) {
-            if let Some(a) = self.adieux.front() {
-                let e = transport::Evenement::Deposer {
-                    id: a.id,
-                    ecriture: a.ecriture,
-                    trames: a.trames.clone(),
-                };
-                self.en_cours = Some(0);
-                return self.transport(commun, cx, e, out);
+            aux_adieux(&mut self.adieux, out, |x, out| x.avancer(cx, out));
+            if !self.adieux.finis() {
+                return;
             }
             self.etape = Etape::Fin;
-            self.transport(commun, cx, transport::Evenement::Fermer, out);
+            aux_adieux(&mut self.adieux, out, |x, out| x.fermer(cx, out));
         }
         let octets = matches!(self.etape, Etape::Note).then(|| self.note());
         let ecriture = commun.suivant();
@@ -217,80 +195,39 @@ impl Depart {
         e: conversations::Evenement,
         out: &mut Vec<Action>,
     ) {
-        use conversations::Evenement as C;
-        use transport::Evenement as T;
-        let e = match e {
-            C::Ouverte { connexion } => T::Ouverte { connexion },
-            C::Recu { connexion, octets } => T::Recu { connexion, octets },
-            C::Fermee { connexion, code } => T::Fermee { connexion, code },
-            _ => return,
-        };
-        self.transport(commun, cx, e, out);
+        aux_adieux(&mut self.adieux, out, |x, out| x.recevoir(cx, e, out));
+        self.avancer(commun, cx, out);
     }
 
     pub fn heure(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
-        self.transport(commun, cx, transport::Evenement::Heure, out);
+        if matches!(self.etape, Etape::Adieux) {
+            aux_adieux(&mut self.adieux, out, |x, out| x.heure(cx, out));
+        }
         self.avancer(commun, cx, out);
     }
 
     pub fn reseau_revenu(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
         (self.reprise, self.attente) = (None, ATTENTE_MIN);
+        if matches!(self.etape, Etape::Adieux) {
+            aux_adieux(&mut self.adieux, out, |x, out| x.reseau_revenu(cx, out));
+        }
         self.avancer(commun, cx, out);
     }
 
-    pub fn fermer(&mut self, commun: &mut Commun, cx: &Cx, out: &mut Vec<Action>) {
-        self.transport(commun, cx, transport::Evenement::Fermer, out);
+    pub fn fermer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        aux_adieux(&mut self.adieux, out, |x, out| x.fermer(cx, out));
     }
+}
 
-    fn transport(
-        &mut self,
-        commun: &mut Commun,
-        cx: &Cx,
-        e: transport::Evenement,
-        out: &mut Vec<Action>,
-    ) {
-        use conversations::Action as C;
-        use transport::Action as T;
-        let garde = Garde::default();
-        let contexte = Contexte {
-            garde: &garde,
-            t: cx.t,
-            alea: cx.alea,
-        };
-        for a in self.transport.traiter(&contexte, e) {
-            out.push(match a {
-                T::Connecter { connexion } => Action::Conversations(C::Connecter { connexion }),
-                T::Fermer { connexion } => Action::Conversations(C::Fermer { connexion }),
-                T::Envoyer { connexion, octets } => {
-                    Action::Conversations(C::Envoyer { connexion, octets })
-                }
-                T::Reveiller { a } => Action::Reveiller { a },
-                T::Reponse { id, resultat } => {
-                    if self.adieux.front().is_some_and(|a| a.id == id) {
-                        self.adieu_fait(commun, cx, resultat.err(), out);
-                    }
-                    continue;
-                }
-                _ => continue,
-            });
-        }
-    }
-
-    /// Refusé pour de bon (boîte disparue ou fermée) : il n'y a plus personne à prévenir.
-    fn adieu_fait(
-        &mut self,
-        commun: &mut Commun,
-        cx: &Cx,
-        e: Option<Erreur>,
-        out: &mut Vec<Action>,
-    ) {
-        let ok = match e {
-            Some(Erreur::Refus(c)) => !matches!(c, Code::Limite | Code::BoitePleine),
-            e => e.is_none(),
-        };
-        if ok {
-            self.adieux.pop_front();
-        }
-        self.fait(commun, cx, ok, out);
-    }
+fn aux_adieux(
+    x: &mut Adieux,
+    out: &mut Vec<Action>,
+    f: impl FnOnce(&mut Adieux, &mut Vec<conversations::Action>),
+) {
+    let mut l = Vec::new();
+    f(x, &mut l);
+    out.extend(l.into_iter().map(|a| match a {
+        conversations::Action::Reveiller { a } => Action::Reveiller { a },
+        a => Action::Conversations(a),
+    }));
 }

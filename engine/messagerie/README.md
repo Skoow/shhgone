@@ -376,6 +376,40 @@ note effacée. Chaque pas est refait jusqu'à sa réponse ; à l'ouverture, l'ap
 messages `fin` partent par `transport::Evenement::Deposer`, sans abonnement. Tests : arrêt après chaque action, sans réseau,
 dépôt refusé un moment.
 
+**Compte supprimé** (D42-236, 30 décembre 2026, `src/suppression.rs`) : ce que la personne a écrit s'efface chez ses contacts, lu ou
+non, puis tout ici. Contrat de l'app :
+
+1. Suppression faite dans l'app : identités ajoutées d'abord (`annuaire::supprimer_identite`, `s_boite` lus dans le coffre), puis
+   `POST account/delete`, puis le point 2. Suppression faite ailleurs : toute réponse où `suppression::annoncee(statut, corps)` est
+   vrai mène au point 2. Elle ne l'est que pour 401 `supprime` : `effacer` (téléphone remplacé ou déconnecté), `session` et un
+   bannissement n'effacent rien chez les autres.
+2. `app::Evenement::Fermer`, sans effacer le disque ; puis `Suppression::nouvelle` avec l'enregistrement de l'appareil, les conversations et
+   la note de départ de **chaque** identité gardée. `Cx::maintenant` : heure de la réponse du serveur.
+3. `Conversations { soi, action }` : `Connecter`, `Fermer`, `Envoyer`, `Ranger`, `Effacer`, une connexion par identité, comme
+   d'habitude. `Note { octets }` : la garder, chiffrée, à la place de **tout** ce que l'appareil garde, d'un bloc (le jeton de
+   session reste) ; puis `NoteRangee`.
+4. `Note { octets: None }` : c'est fini. Effacer la note, `signout` avec ce jeton, oublier le jeton.
+5. App relancée : une note gardée mène à `Suppression::reprendre` (`maintenant` : 0 si l'heure du serveur n'est pas connue) ; sans
+   note, le serveur redit `supprime` à la première requête et tout recommence.
+
+La machine relit d'abord les conversations (10 s au plus), scelle un message `adieu` par conversation, puis les dépose jusqu'à la
+réponse du serveur, 7 jours au plus : passé ce délai, ses messages sont tous partis à leur heure. Chez le contact, `adieu` retire
+les lignes de l'autre, ses réactions, son épingle et sa réponse à une question ; les siennes restent jusqu'à leur heure ;
+`Action::Terminee`, « Conversation terminée ». Rien n'est acquitté avant l'effacement : app tuée au milieu, l'ordre est relu.
+
+Limites :
+
+- **Un serveur qui ment** en répondant `supprime` fait effacer les messages de la personne chez ses contacts, et son téléphone (il
+  pouvait déjà vider le téléphone avec `effacer`). Il ne peut ni forger l'ordre pour un contact (message MLS), ni faire
+  effacer ce que les contacts ont écrit. L'empêcher demanderait une preuve signée par une clé du compte au moment du geste.
+- Le serveur voit les connexions de toutes les identités s'ouvrir ensemble, comme à chaque ouverture de l'app, puis un dépôt par
+  boîte juste après la suppression d'un compte. Un contact commun à deux identités les voit partir au même moment.
+- Rien pour une conversation perdue, en retour par le point, ou une demande pas encore acceptée. Boîtes du serveur perdues au même
+  moment : l'ordre se perd. Réseau coupé pendant la relecture : l'ordre peut être illisible pour un contact qui a changé deux
+  fois de clés. Dans ces cas, et si l'app est désinstallée ou le téléphone éteint, les messages partent à leur heure.
+- Un contact à l'app modifiée garde ce qu'il veut ; hors ligne, il efface à son retour.
+- `adieu` dit au contact que c'est le compte qui est supprimé, `fin` qu'une identité l'est.
+
 - L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
   copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil
   déchiffré et le pseudo.
@@ -1010,6 +1044,7 @@ cargo test -p shhdrop-messagerie --test discussions                             
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 cargo test --release -p shhdrop-messagerie --test menage -- --nocapture             # ménage app fermée : mémoire, temps ; aucune horloge
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
+cargo test --release -p shhdrop-messagerie --test croises compte_supprime         # suppression du compte (TOUT=1 : toutes les pannes)
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
 GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 7
 GRAINES=0..150 cargo test --release -p shhdrop-messagerie --test croises contact_malveillant   # contact à l'app modifiée
@@ -1022,7 +1057,7 @@ appels (UDP), sur des données jetables. Deux essais :
 - `moteur_et_serveur` : inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
   fichier et ses refus, deuxième identité, deux appels par le relais (média faux ; adresse masquée si un seul la refuse), coupures,
   app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour, identité supprimée, base des boîtes perdue,
-  minuteur, blocage. Puis « le
+  minuteur, blocage, compte supprimé. Puis « le
   serveur ne voit rien » : disque, bases, requêtes, trames, sorties et mémoire sans texte, nom, clé, son ni adresse ; ni ligne,
   requête, connexion ni suite de 16 octets commune à deux identités ; colonnes, dates et tailles exactes ; un coffre laissé en
   clair exprès est trouvé.

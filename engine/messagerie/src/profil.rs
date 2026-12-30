@@ -43,7 +43,7 @@ pub enum Evenement {
 pub struct CoffreProfil(Coffre<coffres::Profil>);
 
 impl CoffreProfil {
-    /// `coffre` : [`Coffre::ouvrir`] avec le plus grand numéro retenu sur l'appareil, ou
+    /// `coffre` : [`Coffre::ouvrir`] avec le plus grand numéro et la copie gardés sur l'appareil, ou
     /// [`Coffre::creer`] avec le profil d'un compte neuf.
     pub fn ouvrir(coffre: Coffre<coffres::Profil>) -> Self {
         CoffreProfil(coffre)

@@ -1025,6 +1025,27 @@ impl Discussion {
         }
     }
 
+    /// Compte de l'autre supprimé : rien de ce qu'il a écrit ne reste, pas même sur mes messages.
+    fn adieu(&mut self) {
+        let l = self.fil.lignes.values().filter(|l| !l.corps.systeme());
+        let l: Vec<_> = l.map(|l| (l.id, l.moi)).collect();
+        for (id, moi) in l {
+            if !moi {
+                self.retirer(&id);
+            } else if let Some(l) = self.fil.changer(&id) {
+                l.sa_reaction = None;
+                if let Corps::QuestionPosee { etat, reponse, .. } = &mut l.corps
+                    && reponse.take().is_some()
+                {
+                    *etat = QuestionPosee::Attente;
+                    l.non_lu = false;
+                }
+            }
+        }
+        self.fil.epingle_autre = None;
+        self.fil.tete_touchee = true;
+    }
+
     fn renvoyer(&mut self, cx: &Cx) -> Result<(), Refus> {
         let a_renvoyer = |l: &&Ligne| {
             let garde = matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_));
@@ -1312,6 +1333,7 @@ impl Discussion {
                 self.fil.tete_touchee = true;
             }
             MessageConv::Nettoyage => self.nettoyer_pour_lui(cx),
+            MessageConv::Adieu => self.adieu(),
             MessageConv::VuDiscret { ids } => self.lus(cx, ids, e.heure_ms, true),
             // Traités par les conversations et par `recevoir`.
             MessageConv::Fin | MessageConv::Telephone { .. } | MessageConv::Entree { .. } => {}

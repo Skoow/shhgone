@@ -48,8 +48,10 @@ var (
 	// ErrEffacer : session d'un téléphone déconnecté : il efface tout ce qu'il garde, puis se déconnecte
 	// (EffacementFait).
 	ErrEffacer = errors.New("effacer")
-	// ErrRefus, ErrSupprime : session du site fermée parce que le téléphone a refusé sa demande, ou avec le compte.
-	ErrRefus    = errors.New("refus")
+	// ErrRefus : session du site fermée parce que le téléphone a refusé sa demande.
+	ErrRefus = errors.New("refus")
+	// ErrSupprime : compte supprimé. Le téléphone efface aussi ses messages chez ses contacts (D42-236), puis se déconnecte
+	// (EffacementFait).
 	ErrSupprime = errors.New("supprime")
 )
 
@@ -309,7 +311,7 @@ func (s *Service) executer(ou string, now time.Time, args ...any) error {
 			return nil
 		}
 		if e.g == GesteSupprimer {
-			err = s.supprimer(e.h, true, encore)
+			err = s.supprimer(e.h, encore)
 		} else {
 			err = s.couper(e.h, func(tx *sql.Tx) error {
 				if err := encore(tx); err != nil || e.g != GestePasskeyTelephone {
@@ -334,13 +336,13 @@ func (s *Service) executer(ou string, now time.Time, args ...any) error {
 }
 
 // ordonnerTx : ferme la session de l'app du compte h ; son téléphone doit tout effacer, à son premier contact, sans limite de
-// durée, même si cette session était déjà fermée. L'ordre ne garde que l'empreinte de son jeton, sans lien avec le compte.
-func ordonnerTx(tx *sql.Tx, h [16]byte) ([32]byte, error) {
+// durée, même si cette session était déjà fermée. L'ordre ne garde que l'empreinte de son jeton, et si le compte est supprimé.
+func ordonnerTx(tx *sql.Tx, h [16]byte, supprime bool) ([32]byte, error) {
 	tv, err := fermerSessionTx(tx, h, false)
 	if err != nil {
 		return tv, err
 	}
-	if _, err := tx.Exec(`INSERT OR IGNORE INTO a_effacer(t_v) SELECT t_v FROM appareils WHERE h=? AND t_v IS NOT NULL`, h[:]); err != nil {
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO a_effacer(t_v, supprime) SELECT t_v, ? FROM appareils WHERE h=? AND t_v IS NOT NULL`, boolInt(supprime), h[:]); err != nil {
 		return tv, err
 	}
 	_, err = tx.Exec(`UPDATE appareils SET t_v=NULL WHERE h=?`, h[:])

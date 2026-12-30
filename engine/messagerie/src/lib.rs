@@ -4,6 +4,7 @@
 //! actions sortent ; ni réseau, ni horloge, ni stockage, ni aléa caché. Voir `README.md`.
 #![forbid(unsafe_code)]
 
+mod adieux;
 pub mod annuaire;
 pub mod app;
 pub mod appels;
@@ -20,6 +21,7 @@ pub mod profil;
 pub mod protocole;
 mod regles;
 mod relais;
+pub mod suppression;
 mod transport;
 
 pub use garde::{

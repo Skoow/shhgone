@@ -27,6 +27,7 @@
 //! - `vu_discret` : `"ids":[…]` comme `vu` : le minuteur part, mais l'app ne montre pas « Vu »
 //!   (accusés coupés, D42-168).
 //! - `fin` : aucun champ (l'identité de l'autre a pris fin : la discussion s'efface).
+//! - `adieu` : aucun champ (le compte de l'autre est supprimé : ce qu'il a écrit s'efface).
 //! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
 //! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,
 //!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien : la demande reste « vue ».
@@ -231,6 +232,7 @@ pub enum MessageConv {
     },
     Capture(Capture),
     Fin,
+    Adieu,
     PreuveDemande {
         nonce: [u8; 32],
     },
@@ -312,6 +314,7 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
         | MessageConv::Nettoyage
         | MessageConv::Capture(_)
         | MessageConv::Fin
+        | MessageConv::Adieu
         | MessageConv::PreuveDemande { .. } => Ok(()),
         MessageConv::PreuveReponse {
             par_telephone,
@@ -445,6 +448,7 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             }
         }
         MessageConv::Fin => k(w, "fin")?,
+        MessageConv::Adieu => k(w, "adieu")?,
         MessageConv::PreuveDemande { nonce } => {
             k(w, "preuve_demande")?;
             write!(w, ",\"n\":\"{}\"", b64u(nonce))?;
@@ -601,6 +605,7 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
             }
         }),
         "fin" => MessageConv::Fin,
+        "adieu" => MessageConv::Adieu,
         "preuve_demande" => MessageConv::PreuveDemande {
             nonce: octets(o, "n")?,
         },

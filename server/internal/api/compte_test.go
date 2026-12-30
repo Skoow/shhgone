@@ -419,6 +419,9 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, `{"error":"recent"}`)
 	S = sess(e.recup(t, ip, a))
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{}`)
+	// Dit au téléphone jusqu'à ce qu'il ait tout effacé.
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"supprime"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: S, body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
 		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false}))}), 403, `{"error":"identifiants"}`)

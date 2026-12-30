@@ -452,6 +452,7 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
             ),
         ),
         ("fin", env("fin", MessageConv::Fin)),
+        ("adieu", env("adieu", MessageConv::Adieu)),
         (
             "preuve_demande",
             env(

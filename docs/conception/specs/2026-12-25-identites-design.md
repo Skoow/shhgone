@@ -211,7 +211,8 @@ sans pseudo ni marque.
 
 **Supprimer une identité ne supprime jamais les autres, ni le compte** (décision du propriétaire, 26 décembre).
 **Supprimer le compte** (app ou site ; site fait le 26 décembre) : les identités ajoutées d'abord, par leurs `s_boite` lus dans le coffre ouvert, puis le
-compte. Un échec arrête tout et se rejoue. « Tout effacer » agit sur toutes les identités et n'en supprime aucune.
+compte. Un échec arrête tout et se rejoue. Puis chaque contact de chaque identité reçoit `adieu` (D42-236, 30 décembre 2026), sans champ :
+il efface ce que la personne partie a écrit et garde le sien, alors que `fin` efface toute la discussion. « Tout effacer » agit sur toutes les identités et n'en supprime aucune.
 
 ## 7. Hors ligne et « Ne pas déranger »
 - **Hors ligne** (identités ajoutées, D42-141) : `hors_ligne` au coffre. L'app n'ouvre pas la connexion de cette identité, ne

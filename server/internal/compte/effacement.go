@@ -22,7 +22,7 @@ func (s *Service) Supprimer(c Courante) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	return s.supprimer(c.H, c.Site, func(tx *sql.Tx) error {
+	return s.supprimer(c.H, func(tx *sql.Tx) error {
 		if err := SessionOuverte(tx, c); err != nil {
 			return err
 		}
@@ -34,9 +34,9 @@ func (s *Service) Supprimer(c Courante) error {
 	})
 }
 
-// supprimer : avant, puis le compte h est effacé, dans la même transaction ; ordre : son téléphone doit tout effacer (dans l'app, c'est elle
-// qui supprime, et qui efface).
-func (s *Service) supprimer(h [16]byte, ordre bool, avant func(*sql.Tx) error) error {
+// supprimer : avant, puis le compte h est effacé, dans la même transaction ; son téléphone doit tout effacer, même s'il l'a demandé lui-même :
+// il a pu s'arrêter avant d'avoir fini.
+func (s *Service) supprimer(h [16]byte, avant func(*sql.Tx) error) error {
 	var app, site [32]byte
 	var note bool
 	err := s.tx(func(tx *sql.Tx) error {
@@ -44,11 +44,7 @@ func (s *Service) supprimer(h [16]byte, ordre bool, avant func(*sql.Tx) error) e
 		if err != nil {
 			return err
 		}
-		if ordre {
-			if app, err = ordonnerTx(tx, h); err != nil {
-				return err
-			}
-		} else if app, err = fermerSessionTx(tx, h, false); err != nil {
+		if app, err = ordonnerTx(tx, h, true); err != nil {
 			return err
 		}
 		if site, err = fermerSessionTx(tx, h, true); err != nil {

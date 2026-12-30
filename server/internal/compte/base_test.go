@@ -71,7 +71,7 @@ func TestSchemaComptes(t *testing.T) {
 		// Appareil connu (D42-119) : clés publiques seulement, rien qui décrive l'appareil.
 		"appareils": "h:BLOB,e:BLOB,coupe:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER,t_v:BLOB,cred:BLOB",
 		"attentes":  "h:BLOB,geste:INTEGER,fin:INTEGER,par_cle:INTEGER,cred:BLOB",
-		"a_effacer": "t_v:BLOB",
+		"a_effacer": "t_v:BLOB,supprime:INTEGER",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",

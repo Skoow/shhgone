@@ -249,6 +249,20 @@ impl Compte {
         self.session.clear();
     }
 
+    /// Compte supprimé, après un geste de passkey.
+    pub fn supprimer(&mut self, srv: &Serveur) {
+        self.reconnecter(srv);
+        let r = poster(srv, "delete", &json!({}), Some(&self.session));
+        assert_eq!(r.statut, 200, "{}", r.json());
+    }
+
+    /// Ce que le serveur répond à une requête du téléphone.
+    pub fn etat(&self, srv: &Serveur) -> Reponse {
+        let session = [("X-Shh-Session", self.session.clone())];
+        let r = srv.requete("GET", "/api/account", &session, None);
+        r.expect("serveur injoignable")
+    }
+
     /// La passkey signe, sa sortie PRF rouvre la clé du compte.
     pub fn reconnecter(&mut self, srv: &Serveur) {
         let d = poster(srv, "signin/begin", &json!({}), None).json();

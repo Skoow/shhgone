@@ -19,6 +19,7 @@ use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
 use shhdrop_messagerie::hors_ligne;
 use shhdrop_messagerie::preuve;
+use shhdrop_messagerie::suppression::{self, Suppression};
 use shhdrop_salon::{
     Capture, Contenu, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Genre, Graine,
     IdentiteCompte, Lecture, Message, Minuteur, Recu, Regle, SortePiece, decoder, encoder,
@@ -155,6 +156,10 @@ struct Tel {
     /// Trouvés par la recherche ou un QR, demandes relevées.
     trouve: Option<Resultat>,
     relevees: Vec<DemandeRecue>,
+    /// Compte supprimé : la machine qui prend la place de `m`, et sa note.
+    suppression: Option<Suppression>,
+    derniers: Option<Vec<u8>>,
+    parti: bool,
 }
 
 impl Ajout {
@@ -293,6 +298,49 @@ impl Tel {
             supprimees: BTreeSet::new(),
             trouve: None,
             relevees: Vec::new(),
+            suppression: None,
+            derniers: None,
+            parti: false,
+        }
+    }
+
+    /// Ce que la machine de suppression demande ; ses écritures ont leur réponse aussitôt.
+    fn supprimer(
+        &mut self,
+        srv: &mut Serveur,
+        cx: &conversations::Cx,
+        l: Vec<suppression::Action>,
+    ) {
+        use suppression::{Action as Q, Evenement as E};
+        let mut l = VecDeque::from(l);
+        while let Some(a) = l.pop_front() {
+            match a {
+                Q::Conversations { soi, action } => {
+                    let e = self.au_nom(soi, |x| x.conversations(srv, action));
+                    let e = e.map(|e| (None, de(soi, C::Conversations(e))));
+                    self.file.extend(e);
+                }
+                Q::Note { ecriture, octets } => {
+                    let ok = !Self::prend(&mut self.ecriture);
+                    if ok {
+                        self.parti = octets.is_none();
+                        self.derniers = octets.map(|o| o.to_vec());
+                        (self.etat, self.note, self.jetons) = (None, None, None);
+                        self.disque.clear();
+                        self.fils.clear();
+                        self.index = Index::default();
+                        self.ajouts.values_mut().for_each(|x| {
+                            (x.etat, x.note) = (None, None);
+                            x.disque.clear();
+                            x.fils.clear();
+                            x.index = Index::default();
+                        });
+                    }
+                    let s = self.suppression.as_mut().unwrap();
+                    l.extend(s.traiter(cx, E::NoteRangee { ecriture, ok }));
+                }
+                Q::Reveiller { a } => self.reveil = Some(a.wrapping_sub(self.origine)),
+            }
         }
     }
 
@@ -979,6 +1027,9 @@ impl Monde {
     }
 
     fn traiter(&mut self, i: usize, (date_ms, e): (Option<u64>, Evenement)) {
+        if self.tels[i].suppression.is_some() {
+            return self.a_la_suppression(i, e);
+        }
         let m = Moment {
             t: self.monotone(i),
             date_ms,
@@ -994,6 +1045,9 @@ impl Monde {
     /// contrats tiennent ; le bail court tant que l'appel vit, jamais plus longtemps sans
     /// personne que l'entrée, la présence perdue et la minute seul réunies.
     fn constater(&mut self, i: usize) {
+        if self.tels[i].suppression.is_some() {
+            return;
+        }
         let t = self.monotone(i);
         if let Some(h) = self.tels[i].m.heure(t) {
             let vraie = self.srv.maintenant;
@@ -1620,6 +1674,97 @@ impl Monde {
             enregistrements: enregistrements(&x.disque),
         });
         self.ev(tel, Evenement::Contacts(e));
+    }
+
+    fn cx(&self, i: usize) -> conversations::Cx {
+        conversations::Cx {
+            t: self.monotone(i),
+            maintenant: self.srv.maintenant,
+            alea: 0,
+        }
+    }
+
+    fn a_la_suppression(&mut self, i: usize, e: Evenement) {
+        use suppression::Evenement as E;
+        let e = match e {
+            Evenement::Heure => E::Heure,
+            Evenement::ReseauRevenu => E::ReseauRevenu,
+            Evenement::Contacts(C::Conversations(evenement)) => E::Conversations {
+                soi: None,
+                evenement,
+            },
+            Evenement::Contacts(C::De { id, evenement }) => match *evenement {
+                C::Conversations(evenement) => E::Conversations {
+                    soi: Some(id),
+                    evenement,
+                },
+                _ => return,
+            },
+            _ => return,
+        };
+        let cx = self.cx(i);
+        let x = &mut self.tels[i];
+        let l = x.suppression.as_mut().unwrap().traiter(&cx, e);
+        x.supprimer(&mut self.srv, &cx, l);
+    }
+
+    /// Le serveur a dit à `i` que son compte est supprimé, ou l'app repart là où elle en était.
+    fn supprimer_compte(&mut self, i: usize) {
+        if self.tels[i].suppression.take().is_none() {
+            self.ev(i, Evenement::Fermer);
+            while let Some(e) = self.tels[i].file.pop_front() {
+                self.ev_datee(i, e);
+            }
+        }
+        for (id, numero, _) in self.tels[i].connexions().collect::<Vec<_>>() {
+            self.srv.lacher(numero);
+            self.tels[i].au_nom(id, |x| x.connexion = None);
+        }
+        let cx = self.cx(i);
+        let x = &mut self.tels[i];
+        x.m = Tel::neuf(i).m;
+        (x.reveil, x.ouvert) = (None, false);
+        x.file.clear();
+        x.attendues.clear();
+        let (s, l) = match &x.derniers {
+            Some(note) => Suppression::reprendre(&cx, note),
+            None => {
+                let gardee = |soi, etat: &Option<Vec<u8>>, disque, note: &Option<Vec<u8>>| {
+                    suppression::Gardee {
+                        soi,
+                        appareil: etat.clone().map(Zeroizing::new),
+                        enregistrements: enregistrements(disque),
+                        depart: note.clone().map(Zeroizing::new),
+                    }
+                };
+                let mut l = vec![gardee(None, &x.etat, &x.disque, &None)];
+                let ajouts = x.ajouts.iter();
+                l.extend(ajouts.map(|(id, a)| gardee(Some(*id), &a.etat, &a.disque, &a.note)));
+                Suppression::nouvelle(&cx, &format!("compte-{i}"), l)
+            }
+        };
+        x.suppression = Some(s);
+        x.supprimer(&mut self.srv, &cx, l);
+    }
+
+    /// `i` est parti : rien ne reste chez lui, ni de lui chez les autres ; ce qu'ils ont écrit reste.
+    fn verifier_parti(&self, i: usize, cas: &str) {
+        let x = &self.tels[i];
+        assert!(
+            x.parti && x.derniers.is_none() && x.connexions().count() == 0,
+            "{cas}"
+        );
+        let vide = x
+            .ajouts
+            .values()
+            .all(|a| a.disque.is_empty() && a.fils.is_empty());
+        assert!(vide && x.disque.is_empty() && x.fils.is_empty(), "{cas}");
+        for (v, w) in self.paires().into_iter().filter(|(_, w)| self.tel(*w) == i) {
+            assert!(!self.lies(v, w), "{cas} : {v}→{w}");
+            let l = self.fil(v, w);
+            let de_lui = l.iter().filter(|l| !l.moi && !l.corps.systeme()).count();
+            assert_eq!(de_lui, 0, "{cas} : {v}→{w}");
+        }
     }
 
     fn mettre_hors_ligne(&mut self, tel: usize, id: IdIdentite, oui: bool) {
@@ -3986,6 +4131,224 @@ fn identite_supprimee_a_chaque_pas() {
             assert_eq!(m.verifier(), Vec::<String>::new(), "pas {pas} cas {cas}");
             rappel_sonne(&mut m, B, A);
         }
+    }
+}
+
+/// Chacun a écrit à chacun, une fois lu, une fois non.
+fn ecrits(m: &mut Monde) {
+    for (v, w) in m.paires() {
+        m.texte(v, w, &format!("lu de {v}"), 5);
+        m.calmer();
+        m.voir(w, v);
+        m.texte(v, w, &format!("pas lu de {v}"), 5);
+        m.calmer();
+    }
+}
+
+fn les_miens(m: &Monde, v: usize, w: usize) -> usize {
+    m.fil(v, w).iter().filter(|l| l.moi).count()
+}
+
+/// Compte supprimé (D42-236), app tuée ou écriture ratée à chaque pas : ses messages s'effacent chez
+/// tous ses contacts, de toutes ses identités ; les leurs restent, et ils parlent encore entre eux.
+#[test]
+fn compte_supprime_a_chaque_pas() {
+    for pas in 0..60 {
+        for cas in 0..3 {
+            if !essaye(pas * 3 + cas) {
+                continue;
+            }
+            let nom = format!("pas {pas} cas {cas}");
+            let mut m = Monde::deux_identites(23);
+            ecrits(&mut m);
+            m.supprimer_compte(A);
+            if cas == 2 {
+                m.tels[A].ecriture = pas as u32 % 8 + 1;
+            }
+            for _ in 0..pas {
+                m.pas();
+            }
+            match cas {
+                0 => m.supprimer_compte(A),
+                1 => {
+                    m.couper(A);
+                    m.calmer();
+                    m.avancer(3 * MINUTE);
+                    m.tels[A].reseau = true;
+                    m.ev(A, Evenement::ReseauRevenu);
+                }
+                _ => {}
+            }
+            m.calmer();
+            m.avancer(5 * MINUTE);
+            m.verifier_parti(A, &nom);
+            for (v, w) in m.paires().into_iter().filter(|(v, _)| m.tel(*v) == B) {
+                assert_eq!(les_miens(&m, v, w), 2, "{nom}");
+            }
+        }
+    }
+}
+
+/// Contact éteint au moment du départ : effacé à son retour, même deux changements de clés plus loin
+/// pour celui qui part ; un tiers n'y perd rien.
+#[test]
+fn compte_supprime_efface_au_retour_du_contact() {
+    let mut m = Monde::contacts_faits(3, 5);
+    const C3: usize = 2;
+    m.couper(A);
+    m.calmer();
+    for n in 0..5 {
+        m.texte(B, A, &format!("message {n}"), 5);
+        m.calmer();
+        m.avancer(61 * MINUTE);
+    }
+    m.texte(B, C3, "entre nous", 5);
+    m.calmer();
+    m.fermer_app(B);
+    m.tels[A].reseau = true;
+    m.supprimer_compte(A);
+    m.calmer();
+    m.avancer(MINUTE);
+    m.revenir(B);
+    m.avancer(MINUTE);
+    m.verifier_parti(A, "retour");
+    assert_eq!(les_miens(&m, B, A), 5);
+    assert!(m.lies(B, C3) && m.lies(C3, B));
+    assert_eq!(m.fil(C3, B).len(), 1);
+}
+
+/// Compte supprimé à l'échéance, téléphone éteint depuis plus de 24 h : rallumé, il envoie l'ordre, sous
+/// les clés que ses contacts ont changées entre-temps.
+#[test]
+fn compte_supprime_telephone_eteint_puis_rallume() {
+    let mut m = Monde::deux_identites(7);
+    ecrits(&mut m);
+    m.fermer_app(A);
+    for n in 0..26 {
+        for (v, w) in m.paires() {
+            if m.tel(v) == B {
+                m.texte(v, w, &format!("heure {n}"), 5);
+            }
+        }
+        m.calmer();
+        m.avancer(61 * MINUTE);
+    }
+    m.tels[A].relancer();
+    m.tels[A].reseau = true;
+    m.supprimer_compte(A);
+    m.calmer();
+    m.avancer(MINUTE);
+    m.verifier_parti(A, "rallumé");
+    for (v, w) in m.paires() {
+        if m.tel(v) == B {
+            assert_eq!(les_miens(&m, v, w), 28);
+        }
+    }
+}
+
+/// Base des boîtes perdue plusieurs fois, app tuée entre deux : un message déjà affiché, encore là,
+/// supprimé pour soi ou parti à son heure, n'est affiché qu'une fois.
+#[test]
+fn base_perdue_rien_n_est_affiche_deux_fois() {
+    let mut m = Monde::contacts_faits(2, 5);
+    for x in ["reste", "caché"] {
+        m.texte(A, B, x, 5);
+        m.calmer();
+    }
+    m.texte(A, B, "dès lu", 1);
+    m.calmer();
+    m.voir(B, A);
+    m.calmer();
+    let id = |m: &Monde, x: &str| {
+        let l = m.fil(B, A).into_iter();
+        l.filter(|l| contenu(l) == x).map(|l| l.id).next().unwrap()
+    };
+    let cache = id(&m, "caché");
+    m.agir(B, A, cache, Acte::Supprimer { pour_deux: false });
+    m.calmer();
+    m.avancer(MINUTE);
+    for tour in 0..4 {
+        m.srv.base[0] += 1;
+        m.srv.boites.clear();
+        for i in [A, B] {
+            m.couper(i);
+            m.rebrancher(i);
+        }
+        if tour % 2 == 1 {
+            m.tuer(B);
+        }
+        m.calmer();
+        m.avancer(3 * MINUTE);
+        // Redéposé : A ne sait pas ce que B a lu.
+        let depots = m.srv.boites.values().map(|x| x.depots.len()).max();
+        assert!(depots >= Some(2), "tour {tour} : {depots:?}");
+        let l: Vec<String> = m.fil(B, A).into_iter().map(contenu).collect();
+        assert_eq!(l, ["reste"], "tour {tour}");
+        assert!(m.fil(B, A).iter().all(|l| !l.non_lu), "tour {tour}");
+    }
+    m.texte(A, B, "après", 5);
+    m.calmer();
+    assert_eq!(m.fil(B, A).len(), 2);
+}
+
+/// Serveur injoignable : jamais plus de 7 jours, puis il ne reste rien.
+#[test]
+fn compte_supprime_sans_reseau_fini_en_sept_jours() {
+    let mut m = Monde::contacts_faits(2, 5);
+    ecrits(&mut m);
+    m.couper(A);
+    m.calmer();
+    m.supprimer_compte(A);
+    m.calmer();
+    m.avancer(MINUTE);
+    assert!(m.tels[A].derniers.is_some() && m.tels[A].fils.is_empty());
+    m.avancer(6 * JOUR_MS);
+    assert!(!m.tels[A].parti);
+    m.avancer(2 * JOUR_MS);
+    assert!(m.tels[A].parti && m.tels[A].derniers.is_none());
+}
+
+/// Identité supprimée hors ligne, puis le compte : ses contacts l'apprennent quand même.
+#[test]
+fn compte_supprime_pendant_le_depart_d_une_identite() {
+    let mut m = Monde::deux_identites(4);
+    ecrits(&mut m);
+    let v = (0..4).find(|v| m.tel(*v) == A && m.voix[*v].id.is_some());
+    let v = v.unwrap();
+    m.couper(A);
+    m.calmer();
+    m.supprimer_identite(v);
+    m.calmer();
+    assert!(m.lies(B, v));
+    m.tels[A].reseau = true;
+    m.supprimer_compte(A);
+    m.calmer();
+    m.avancer(MINUTE);
+    m.verifier_parti(A, "départ");
+}
+
+/// Seul le serveur qui dit « supprimé » déclenche l'ordre ; une note illisible est effacée.
+#[test]
+fn compte_supprime_annonce_et_note() {
+    let dit = |e: &str| format!(r#"{{"error":"{e}"}}"#).into_bytes();
+    assert!(suppression::annoncee(401, &dit("supprime")));
+    for (statut, corps) in [
+        (401, dit("effacer")),
+        (401, dit("session")),
+        (403, dit("supprime")),
+        (200, dit("supprime")),
+        (401, Vec::new()),
+        (401, b"supprime".to_vec()),
+    ] {
+        assert!(!suppression::annoncee(statut, &corps), "{statut} {corps:?}");
+    }
+    let m = Monde::nouveau(1, 1);
+    for note in [&b""[..], b"{}", br#"{"fin":1,"identites":[{"soi":"x"}]}"#] {
+        let (_, l) = Suppression::reprendre(&m.cx(A), note);
+        assert!(matches!(
+            &l[..],
+            [suppression::Action::Note { octets: None, .. }]
+        ));
     }
 }
 

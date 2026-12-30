@@ -78,7 +78,7 @@ func (b *banc) echeances(t testing.TB) {
 
 func (b *banc) aEffacer(jeton [32]byte) bool {
 	_, err := b.s.Session(jeton)
-	return errors.Is(err, ErrEffacer)
+	return errors.Is(err, ErrEffacer) || errors.Is(err, ErrSupprime)
 }
 
 // gestes : chaque geste grave, tel qu'une session l'exécute.
@@ -438,5 +438,79 @@ func TestProuverLaCle(t *testing.T) {
 			}
 			break
 		}
+	}
+}
+
+// Le téléphone apprend que le compte est supprimé (D42-236), par le site, à l'échéance ou par lui-même (il a pu
+// s'arrêter avant d'avoir prévenu ses contacts), et par aucune autre fin de session ; l'ordre tombe une fois fait.
+func TestTelephoneApprendLaSuppression(t *testing.T) {
+	for nom, x := range map[string]struct {
+		f    func(b *banc, t *testing.T, h [16]byte, app [32]byte) error
+		veut error
+	}{
+		"site": {func(b *banc, t *testing.T, h [16]byte, _ [32]byte) error {
+			return b.s.supprimer(h, func(*sql.Tx) error { return nil })
+		}, ErrSupprime},
+		"app": {func(b *banc, t *testing.T, _ [16]byte, app [32]byte) error { return b.s.Supprimer(b.session(t, app)) }, ErrSupprime},
+		"déconnecté": {func(b *banc, t *testing.T, h [16]byte, _ [32]byte) error {
+			return b.s.couper(h, func(*sql.Tx) error { return nil })
+		}, ErrEffacer},
+		"déconnecté puis supprimé": {func(b *banc, t *testing.T, h [16]byte, _ [32]byte) error {
+			rien := func(*sql.Tx) error { return nil }
+			return errors.Join(b.s.couper(h, rien), b.s.supprimer(h, rien))
+		}, ErrEffacer},
+		"banni": {func(b *banc, t *testing.T, h [16]byte, _ [32]byte) error { b.ban(t, h, 6); return nil }, ErrSession},
+	} {
+		t.Run(nom, func(t *testing.T) {
+			b := nouveauBanc(t)
+			h, _, _ := b.inscrire(t, "lea")
+			app, err := b.recupAvec(t, h, alea32(), nouvelAppareil())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := x.f(b, t, h, app.Jeton); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.s.Session(app.Jeton); !errors.Is(err, x.veut) {
+				t.Fatal(err)
+			}
+			if err := b.s.EffacementFait(app.Jeton); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.s.Session(app.Jeton); !errors.Is(err, ErrSession) {
+				t.Fatal("ordre gardé :", err)
+			}
+		})
+	}
+}
+
+// Suppression demandée depuis le site, téléphone éteint tout du long : le serveur supprime à 24 h. Rallumé des semaines
+// plus tard, sa session finie et le serveur relancé, le téléphone l'apprend encore, jusqu'à ce qu'il dise avoir fini.
+func TestTelephoneRallumeApresLaSuppression(t *testing.T) {
+	b := nouveauBanc(t)
+	s := b.scene(t, "lea")
+	b.demander(t, s.site, GesteSupprimer)
+	b.clk.Add(24*time.Hour + time.Minute)
+	b.echeances(t)
+	if n := b.nComptes(t); n != 0 {
+		t.Fatal(n, "comptes")
+	}
+	for range 60 {
+		b.clk.Add(24 * time.Hour)
+		if _, err := b.s.Effacer(b.clk.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.relancer(t)
+	for range 2 {
+		if _, err := b.s.Session(s.app); !errors.Is(err, ErrSupprime) {
+			t.Fatal(err)
+		}
+	}
+	if err := b.s.EffacementFait(s.app); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Session(s.app); !errors.Is(err, ErrSession) {
+		t.Fatal(err)
 	}
 }

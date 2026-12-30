@@ -94,8 +94,8 @@ pub struct Moment {
 }
 
 pub struct Ouverture {
-    /// Coffre de profil : [`Coffre::ouvrir`] avec le plus grand numéro retenu sur l'appareil, ou
-    /// [`Coffre::creer`] avec le profil d'un compte neuf.
+    /// Coffre de profil : [`Coffre::ouvrir`] avec le plus grand numéro et la copie gardés sur l'appareil,
+    /// ou [`Coffre::creer`] avec le profil d'un compte neuf.
     pub profil: Coffre<Profil>,
     /// Coffre privé, de même.
     pub prive: Coffre<Prive>,

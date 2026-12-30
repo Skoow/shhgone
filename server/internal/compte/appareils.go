@@ -212,7 +212,7 @@ func (s *Service) couper(h [16]byte, avant func(*sql.Tx) error) error {
 		if err != nil {
 			return err
 		}
-		if fermee, err = ordonnerTx(tx, h); err != nil {
+		if fermee, err = ordonnerTx(tx, h, false); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(`DELETE FROM attentes WHERE h=? AND geste IN (?,?)`, h[:], GesteTelephone, GestePasskeyTelephone); err != nil {

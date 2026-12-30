@@ -27,6 +27,7 @@ use shhdrop_messagerie::coffres::{Jeu, Prive, Sorte};
 use shhdrop_messagerie::contacts;
 use shhdrop_messagerie::conversations::{self, Remise};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
+use shhdrop_messagerie::suppression::annoncee;
 use shhdrop_salon::{Graine, IdentiteCompte, SortePiece, boite_demandes, cles_boite, taille4};
 use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
@@ -786,6 +787,37 @@ fn moteur_et_serveur() {
     });
     assert!(!m.lies(a, b));
     m.etape("blocage");
+
+    // Compte supprimé : le serveur le dit au téléphone, ses messages s'effacent chez son contact, app
+    // fermée à ce moment-là ; ceux du contact restent.
+    m.lier(z, b, PSEUDOS[1]);
+    m.echanger(z, b, "texte-repere-compte");
+    m.ecrire(z, b, "texte-repere-compte-jamais-lu", SEPT_JOURS);
+    m.attendre("reçu", |m| m.lus(b, z, false).len() == 2);
+    m.tels[b.tel].couper();
+    m.tels[b.tel].relancer();
+    assert!(!annoncee(200, b"{}") && m.tels[z.tel].compte.etat(&m.srv).statut == 200);
+    m.tels[z.tel].compte.supprimer(&m.srv);
+    let r = m.tels[z.tel].compte.etat(&m.srv);
+    assert!(annoncee(r.statut, &r.corps), "{}", r.json());
+    m.ev(z.tel, Evenement::Fermer);
+    while m.pas() {}
+    let t = m.t();
+    m.tels[z.tel].supprimer(&m.srv, t);
+    m.attendre("ordre déposé", |m| m.tels[z.tel].parti);
+    m.tels[z.tel].compte.deconnecter(&m.srv);
+    let r = m.tels[z.tel].compte.etat(&m.srv);
+    assert_eq!((r.statut, &r.json()["error"]), (401, &"session".into()));
+    m.tels[b.tel].reseau = true;
+    m.ouvrir(b.tel);
+    m.attendre("messages du compte supprimé effacés", |m| {
+        m.lus(b, z, false).is_empty()
+    });
+    assert_eq!(m.lus(b, z, true), ["texte-repere-compte-retour"]);
+    m.attendre("« Conversation terminée »", |m| {
+        m.tels[b.tel].terminees.contains(&z.ik) && !m.lies(b, z)
+    });
+    m.etape("compte supprimé");
 
     // Les textes d'après la première fouille ; le vidage de la contre-épreuve reste, lui, hors du compte.
     let l: Vec<Aiguille> = m

@@ -1344,7 +1344,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-236, supprimer son compte efface aussi ses messages chez les autres**, lus ou non (demande du propriétaire, 30 décembre 2026 ; remplace la phrase « s'effacent à l'heure
   choisie, pas avant »). C'est « Tout effacer », envoyé avant de partir. Le serveur ne sait pas quelles conversations sont à qui : c'est le téléphone qui envoie l'ordre, avant de
   s'effacer lui-même, aussi quand la suppression vient du site. Limites, dites à l'écran : sans téléphone connecté, les messages partent à leur heure ; le téléphone de l'autre doit
-  avoir du réseau ; ce qui a été copié reste. **À coder dans le moteur avant la mise en ligne** : le site l'annonce déjà.
+  avoir du réseau ; ce qui a été copié reste. Moteur et serveur **codés**, app à brancher
+  (contrat : `engine/messagerie/README.md`, « Compte supprimé »). Le serveur répond 401 `supprime` au téléphone d'un compte supprimé, et 401 `effacer` à un téléphone déconnecté
+  ou remplacé, qui n'efface rien chez les autres, comme un compte banni. L'ordre est un message chiffré (`adieu`) dans chaque conversation de chaque identité : ni le serveur ni un
+  tiers ne peut l'écrire. Il n'efface que ce que la personne partie a écrit ; ce que l'autre a écrit reste jusqu'à son heure, « Conversation terminée ». Refait jusqu'à 7 jours, aussi
+  après un arrêt de l'app. Reste possible : un serveur malveillant qui répond `supprime` à tort fait partir l'ordre ; les dépôts, tous ensemble, lui disent quelles boîtes sont sans
+  doute à une même personne, comme les connexions ouvertes ensemble le font déjà.
 - **D42-237, historique d'appels** : 30 jours sur le téléphone (décision du propriétaire, 30 décembre 2026 ; avant : 7 jours). Balayer une ligne la supprime aussitôt.
 - **D42-238, petits dessins** (demandes du propriétaire, 30 décembre 2026) : position en direct, un repère qui émet des ondes dans l'en-tête, à la place du bandeau ; le toucher
   ouvre la carte. Répondeur : la bulle d'un vocal, son nom et sa durée au-dessus. Message système : « Message système » en étiquette sur le bord, l'important en gras, tout tient en

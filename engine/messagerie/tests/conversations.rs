@@ -3168,6 +3168,67 @@ fn message_de_fin_conversation_terminee_sans_mention() {
     }
 }
 
+fn adieu() -> Vec<u8> {
+    let e = EnveloppeConv {
+        id: [9; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: MessageConv::Adieu,
+    };
+    encoder_conv(&e).unwrap().to_vec()
+}
+
+/// Message `adieu` (compte de l'autre supprimé) : remis pour effacer ses messages, puis conversation
+/// finie, gardée `perdue` pour que les miens restent lisibles. Discussion ou coffre pas écrits, app
+/// arrêtée au milieu : rejoué.
+#[test]
+fn adieu_remis_puis_conversation_terminee() {
+    for cas in [
+        "en direct",
+        "remise ratée",
+        "coffre raté",
+        "arrêt au milieu",
+        "au retour",
+    ] {
+        let (mut m, boite) = Monde::nouveau();
+        m.dire(A, B, "avant");
+        let deja = m.apps[B].recus.len();
+        match cas {
+            "remise ratée" => m.apps[B].remises_refusees = 1,
+            "coffre raté" => m.apps[B].coffre_rate = 1,
+            "arrêt au milieu" => m.apps[B].coffre_rate = 2,
+            "au retour" => m.tuer(B),
+            _ => {}
+        }
+        m.demander(A, &adieu(), 5);
+        match cas {
+            "remise ratée" | "coffre raté" => {
+                m.ev(B, |_| Evenement::ReseauRevenu);
+            }
+            "arrêt au milieu" => {
+                m.tuer(B);
+                m.apps[B].coffre_rate = 0;
+                m.ouvrir(B);
+            }
+            "au retour" => m.ouvrir(B),
+            _ => {}
+        }
+        let b = &m.apps[B];
+        assert!(b.coffre.is_empty() && b.contacts.is_empty(), "{cas}");
+        assert!(b.p4.mentions.is_empty() && b.p4.bloques.is_empty(), "{cas}");
+        assert_eq!(b.p4.terminees, [ik(1)], "{cas}");
+        assert!(b.recus[deja..].iter().any(|r| r.0 == adieu()), "{cas}");
+        assert_eq!(m.disque(B, &boite)["perdue"], json!(true), "{cas}");
+        assert_eq!(m.ecrire(B, "x", 5), Err(Erreur::Perdue));
+        // Rien ne revient à l'ouverture suivante.
+        let n = m.apps[B].recus.len();
+        m.tuer(B);
+        m.ouvrir(B);
+        assert_eq!(m.apps[B].recus.len(), n, "{cas}");
+        assert_eq!(m.disque(B, &boite)["perdue"], json!(true), "{cas}");
+    }
+}
+
 /// Blocage demandé pendant que le message `fin` attend son tour : le blocage l'emporte.
 #[test]
 fn message_de_fin_pendant_notre_blocage_reste_bloque() {

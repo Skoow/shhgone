@@ -16,6 +16,7 @@ use shhdrop_messagerie::contrats::{Constat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions;
 use shhdrop_messagerie::profil;
+use shhdrop_messagerie::suppression::{self, Gardee, Suppression};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use zeroize::Zeroizing;
@@ -110,6 +111,9 @@ pub struct Tel {
     pub creations: Vec<[Vec<String>; 2]>,
     bail: Option<u64>,
     son: Option<Son>,
+    /// Compte supprimé : la machine qui prend la place de `m` ; `parti` : elle a fini.
+    suppression: Option<Suppression>,
+    pub parti: bool,
 }
 
 fn app(compte: &Compte, vus: [u64; 2], jetons: &Option<Vec<u8>>, l: &BTreeMap<Soi, Garde>) -> App {
@@ -159,6 +163,8 @@ impl Tel {
             creations: Vec::new(),
             bail: None,
             son: None,
+            suppression: None,
+            parti: false,
         }
     }
 
@@ -266,7 +272,76 @@ impl Tel {
         );
     }
 
+    fn cx(srv: &Serveur, t: u64) -> conversations::Cx {
+        conversations::Cx {
+            t,
+            maintenant: srv.date_ms.get().unwrap(),
+            alea: u16::from_be_bytes(alea()),
+        }
+    }
+
+    /// Le serveur a dit que le compte est supprimé ; l'app est déjà fermée ([`Evenement::Fermer`]).
+    pub fn supprimer(&mut self, srv: &Serveur, t: u64) {
+        let l = self.gardes.iter().map(|(soi, g)| Gardee {
+            soi: *soi,
+            appareil: g.etat.clone().map(Zeroizing::new),
+            enregistrements: g.enregistrements(),
+            depart: g.note.clone().map(Zeroizing::new),
+        });
+        let cx = Self::cx(srv, t);
+        let (m, l) = Suppression::nouvelle(&cx, &b64u(&self.compte.h), l.collect());
+        self.suppression = Some(m);
+        self.finir_compte(srv, &cx, l);
+    }
+
+    fn finir_compte(&mut self, srv: &Serveur, cx: &conversations::Cx, l: Vec<suppression::Action>) {
+        use suppression::{Action as Q, Evenement as E};
+        let mut l = VecDeque::from(l);
+        while let Some(a) = l.pop_front() {
+            let e = match a {
+                Q::Conversations { soi, action } => match self.boites(srv, soi, action) {
+                    Some(evenement) => E::Conversations { soi, evenement },
+                    None => continue,
+                },
+                Q::Note { ecriture, octets } => {
+                    for g in self.gardes.values_mut() {
+                        (g.etat, g.note) = (None, None);
+                        g.disque.clear();
+                        g.fils.clear();
+                    }
+                    self.parti = octets.is_none();
+                    E::NoteRangee { ecriture, ok: true }
+                }
+                Q::Reveiller { a } => {
+                    self.reveil = Some(a);
+                    continue;
+                }
+            };
+            l.extend(self.suppression.as_mut().unwrap().traiter(cx, e));
+        }
+    }
+
     pub fn traiter(&mut self, srv: &Serveur, t: u64, e: Evenement) {
+        if let Some(s) = &mut self.suppression {
+            let cx = Self::cx(srv, t);
+            let e = match e {
+                Evenement::Heure => suppression::Evenement::Heure,
+                Evenement::Contacts(C::Conversations(evenement)) => {
+                    let soi = None;
+                    suppression::Evenement::Conversations { soi, evenement }
+                }
+                Evenement::Contacts(C::De { id, evenement }) => {
+                    let C::Conversations(evenement) = *evenement else {
+                        return;
+                    };
+                    let soi = Some(id);
+                    suppression::Evenement::Conversations { soi, evenement }
+                }
+                _ => return,
+            };
+            let l = s.traiter(&cx, e);
+            return self.finir_compte(srv, &cx, l);
+        }
         let m = Moment {
             t,
             date_ms: srv.date_ms.get(),

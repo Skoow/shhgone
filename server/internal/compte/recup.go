@@ -124,7 +124,7 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 				}
 			}
 			if !connu {
-				if _, err := ordonnerTx(tx, h); err != nil {
+				if _, err := ordonnerTx(tx, h, false); err != nil {
 					return err
 				}
 				// Le code a servi ; une déconnexion demandée visait l'ancien téléphone.

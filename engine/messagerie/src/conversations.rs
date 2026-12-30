@@ -440,14 +440,15 @@ pub enum Action {
     Signaler(Signal),
     /// La conversation avec `ik` est effacée parce que sa boîte n'existe plus, sans annonce de
     /// fermeture, ou que l'autre identité a pris fin : « Conversation terminée », rien ne dit s'il
-    /// y a eu blocage.
+    /// y a eu blocage. Compte de l'autre supprimé (`adieu`) : de même, mais mes messages y restent
+    /// lisibles.
     Terminee {
         ik: Ik,
     },
     Statut(Statut),
 }
 
-/// Message `fin` scellé, à déposer sans la conversation, dont l'état est effacé.
+/// Message `fin` ou `adieu` scellé, à déposer sans la conversation, dont l'état est effacé.
 pub struct Adieu {
     pub id: Id,
     pub ecriture: Jeton,
@@ -535,6 +536,8 @@ enum Pas {
     Retour,
     /// Conversation perdue : libérée, point et transport arrêtés.
     Lacher,
+    /// Dire [`Action::Terminee`].
+    Terminee,
     Volatil(Vec<u8>),
     /// Vrai : sonnerie trop vieille.
     Appel(Box<Message>, bool),
@@ -551,6 +554,8 @@ enum Avant {
     Message(Ik, Secret, u8),
     Revenu(Ik),
     Coffre(Coffre),
+    /// Remis, puis le coffre écrit.
+    Adieu(Ik, Secret, Coffre),
 }
 
 enum Etat {
@@ -895,8 +900,8 @@ fn a_redire(g: &Conv) -> Vec<Envoi> {
     l
 }
 
-fn est_fin(donnees: &[u8]) -> bool {
-    matches!(decoder_conv(donnees), Ok(Some(e)) if e.message == MessageConv::Fin)
+fn est(donnees: &[u8], message: &MessageConv) -> bool {
+    matches!(decoder_conv(donnees), Ok(Some(e)) if e.message == *message)
 }
 
 /// Copie d'un message de `ids`, remplacée par `par` ou à retirer (faux), comme ses modifications ;
@@ -1693,6 +1698,18 @@ impl Conversations {
                                 minuteur,
                             });
                         }
+                        Some(Avant::Adieu(ik, donnees, coffre)) => {
+                            let remise = self.remettre(boite);
+                            if let Some(c) = self.cours.get_mut(&boite) {
+                                c.coffre = Some(coffre);
+                            }
+                            out.push(Action::Message {
+                                remise,
+                                ik,
+                                donnees,
+                                minuteur: 0,
+                            });
+                        }
                         Some(Avant::Revenu(ik)) => {
                             let remise = self.remettre(boite);
                             out.push(Action::Revenu { remise, ik });
@@ -2197,13 +2214,22 @@ impl Conversations {
                         verifie: g.qr,
                         s_conv: Zeroizing::new(*self.conv(boite)?.s_conv()),
                     }));
-                } else if !doublon && g.accepte && est_fin(&donnees) {
+                } else if !doublon && g.accepte && est(&donnees, &MessageConv::Fin) {
                     // L'identité de l'autre a pris fin. Rien d'acquitté avant l'effacement : app
                     // arrêtée au milieu, la trame est relue. Notre blocage en cours l'emporte.
                     if !self.bloquees.contains(&boite) {
                         self.finies.insert(boite, Par::Purge);
                         self.retours.remove(&boite);
                         return Ok(self.finale(boite, g, Par::Purge));
+                    }
+                } else if !doublon && g.accepte && est(&donnees, &MessageConv::Adieu) {
+                    // Le compte de l'autre est supprimé : ses messages s'effacent, les miens restent
+                    // lisibles, la conversation est finie.
+                    if !self.bloquees.contains(&boite) {
+                        let coffre = self.coffre_final(boite, &g, Par::Purge);
+                        x.perdue = true;
+                        avant = Some(Avant::Adieu(g.ik_autre, donnees, coffre));
+                        pas.extend([Pas::Lacher, Pas::Terminee]);
                     }
                 } else if !doublon
                     && g.accepte
@@ -2271,9 +2297,9 @@ impl Conversations {
         self.transport.relie() && !(relues && calme)
     }
 
-    /// L'identité finit : un message `fin` pour chaque conversation acceptée. Perdue, en retour par
+    /// L'identité finit : ce dernier message pour chaque conversation acceptée. Perdue, en retour par
     /// le point ou bloquée : rien, l'autre garde une discussion muette.
-    pub(crate) fn adieux(&mut self, cx: &Cx) -> Vec<Adieu> {
+    pub(crate) fn adieux(&mut self, cx: &Cx, message: &MessageConv) -> Vec<Adieu> {
         let l = self.garde.convs.iter().filter(|(b, g)| {
             g.accepte && !g.perdue && g.retenus.is_none() && !self.bloquees.contains(*b)
         });
@@ -2283,7 +2309,7 @@ impl Conversations {
                 id: nouvel_id().ok()?,
                 heure_ms: cx.maintenant,
                 regle: Regle::Desactive,
-                message: MessageConv::Fin,
+                message: message.clone(),
             });
             if !self.charger(&boite) {
                 return None;
@@ -2300,10 +2326,15 @@ impl Conversations {
 
     /// Coffre, puis effacement. Par l'autre : mention gardée ; par nous : bloqué, contact retiré.
     fn finale(&self, boite: IdBoite, g: Conv, par: Par) -> Lance {
+        let coffre = self.coffre_final(boite, &g, par);
+        Lance::Effacer(Box::new(g), Some(coffre), false)
+    }
+
+    fn coffre_final(&self, boite: IdBoite, g: &Conv, par: Par) -> Coffre {
         let ik = g.ik_autre;
         let de_la_boite = |s: &&Zeroizing<[u8; 32]>| *cles_boite(s).boite() == boite;
         let s_conv = self.coffre.get(&ik).filter(de_la_boite).cloned();
-        let coffre = match par {
+        match par {
             Par::Autre => Coffre::Bloque { ik, s_conv },
             Par::Purge => Coffre::Terminee { ik, s_conv },
             Par::Nous => Coffre::Bloquer {
@@ -2311,8 +2342,7 @@ impl Conversations {
                 s_conv,
                 nom: self.noms.get(&ik).cloned().unwrap_or_default(),
             },
-        };
-        Lance::Effacer(Box::new(g), Some(coffre), false)
+        }
     }
 
     /// Rattrapage fini : envois en attente remis à l'époque courante ; point dû posé. Base neuve : ce
@@ -2463,7 +2493,10 @@ impl Conversations {
             return;
         };
         if ok {
-            return self.ranger(cx, boite, out);
+            return match self.cours.get_mut(&boite).and_then(|c| c.coffre.take()) {
+                Some(q) => self.au_coffre(boite, q, out),
+                None => self.ranger(cx, boite, out),
+            };
         }
         if let Some(c) = self.cours.remove(&boite) {
             self.echouer(cx, boite, c.fin, c.purge, Erreur::Rangement, out);
@@ -2615,6 +2648,10 @@ impl Conversations {
                 }
                 Pas::Rentre => {
                     out.push(Action::Rentre { ik: g.ik_autre });
+                    Ok(None)
+                }
+                Pas::Terminee => {
+                    out.push(Action::Terminee { ik: g.ik_autre });
                     Ok(None)
                 }
                 Pas::Lacher => {
