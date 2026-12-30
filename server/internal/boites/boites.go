@@ -553,26 +553,32 @@ const pointsDe = `(SELECT count(*) FROM morceaux_point m WHERE m.boite = b.boite
 // haute. Refus : ErrRequete (taille, marque, numéro, époque au-delà d'EpoqueMax) ; ErrBoite ;
 // ErrFermee ; ErrPleine (budget atteint ; un point remplacé ne prend rien de plus).
 func (s *Service) PoserPoint(e [32]byte, p []byte) error {
+	_, err := s.poserPoint(e, p)
+	return err
+}
+
+// poserPoint : PoserPoint ; ajoute : la boîte garde un morceau de plus qu'avant.
+func (s *Service) poserPoint(e [32]byte, p []byte) (ajoute bool, err error) {
 	if len(p) != TaillePoint {
-		return ErrRequete
+		return false, ErrRequete
 	}
 	i, n := byte(0), byte(1)
 	switch string(p[:4]) {
 	case marquePoint:
 	case marqueMorceau:
 		if i, n = p[12], p[13]; n < 2 || n > MorceauxPoint || i >= n {
-			return ErrRequete
+			return false, ErrRequete
 		}
 	default:
-		return ErrRequete
+		return false, ErrRequete
 	}
 	epoque := binary.BigEndian.Uint64(p[4:12])
 	if epoque > EpoqueMax {
-		return ErrRequete
+		return false, ErrRequete
 	}
 	v, id := deriver(e)
 	var pris int64
-	err := s.tx(func(tx *store.Tx) error {
+	err = s.tx(func(tx *store.Tx) error {
 		var g []byte
 		var ep, avant, apres int64
 		var fermee bool
@@ -593,6 +599,11 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 		if err := poserMorceau(tx, id, ep, int64(epoque), i, n, p); err != nil {
 			return err
 		}
+		if n > 1 && epoque > uint64(enCours) {
+			if _, err := tx.Exec(`UPDATE boites SET inacheve=? WHERE boite=?`, s.jour(), id[:]); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(`SELECT `+pointsDe+` FROM boites b WHERE boite=?`, id[:]).Scan(&apres); err != nil {
 			return err
 		}
@@ -610,7 +621,7 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 		s.octets.Add(pris)
 		s.vidage.Demander() // point remplacé
 	}
-	return err
+	return err == nil && pris > 0, err
 }
 
 // poserMorceau : garde le morceau i sur n de l'époque epoque ; au dernier, il remplace le point de
@@ -639,7 +650,7 @@ func poserMorceau(tx *store.Tx, id [16]byte, ep, epoque int64, i, n byte, p []by
 			return err
 		}
 	}
-	_, err := tx.Exec(`UPDATE boites SET epoque=? WHERE boite=?`, epoque, id[:])
+	_, err := tx.Exec(`UPDATE boites SET epoque=?, inacheve=0 WHERE boite=?`, epoque, id[:])
 	return err
 }
 

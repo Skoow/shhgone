@@ -15,6 +15,7 @@ import (
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
 // création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
 // (plus grand rang effacé par l'âge) ; époque du point de reprise gardé (u64, 0 : aucun) ;
+// inacheve : jour du premier morceau d'un point pas encore entier (0 : aucun ; Purger) ;
 // fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;
 // ni qui l'a fermée ni quand). rowid au hasard (Creer) : l'ordre des lignes ne dit pas l'ordre des créations.
 // lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
@@ -34,6 +35,7 @@ CREATE TABLE boites(
   rang INTEGER NOT NULL CHECK(typeof(rang)='integer' AND rang >= 0),
   trou INTEGER NOT NULL CHECK(typeof(trou)='integer' AND trou >= 0),
   epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
+  inacheve INTEGER NOT NULL DEFAULT 0 CHECK(typeof(inacheve)='integer' AND inacheve >= 0),
   fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1)));
 CREATE TABLE lecteurs(
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
@@ -54,7 +56,8 @@ CREATE TABLE morceaux_point(
   point BLOB NOT NULL CHECK(typeof(point)='blob' AND length(point)=65536),
   PRIMARY KEY(boite, epoque, i));
 CREATE UNIQUE INDEX trames_id ON trames(boite, id);
-CREATE INDEX trames_jour ON trames(jour);`
+CREATE INDEX trames_jour ON trames(jour);
+CREATE INDEX boites_inacheve ON boites(inacheve) WHERE inacheve > 0;`
 
 // schemaBase : identifiant de la base, tiré au hasard à sa création : il ne dit que « base neuve » (EnrBase).
 const schemaBase = `

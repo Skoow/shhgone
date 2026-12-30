@@ -111,8 +111,8 @@ type connexion struct {
 //     suivant le couvre ; autre demande → 0x83 code 4) ;
 //   - Depot (limits.AllowDepot) : avant chaque dépôt, trame volatile ou création (refus : 0x83
 //     code 4) ;
-//   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt avant son écriture (refus :
-//     0x83 code 2, renvoyé plus tard comme une boîte pleine ; dépôt refusé ensuite : rendus) ;
+//   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt ou d'un point avant son écriture (refus :
+//     0x83 code 2, renvoyé plus tard comme une boîte pleine ; refusé ensuite, ou point qui n'ajoute rien : rendus) ;
 //   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point, chaque demande de relais
@@ -361,7 +361,15 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Point() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		if err := c.s.PoserPoint(d.Ecriture, d.Point); err != nil {
+		rendre, ok := lim.Octets(TaillePoint)
+		if !ok {
+			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
+		}
+		ajoute, err := c.s.poserPoint(d.Ecriture, d.Point)
+		if !ajoute {
+			rendre()
+		}
+		if err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
 		return c.repondre(EnrResultatDe(d.Id, nil))

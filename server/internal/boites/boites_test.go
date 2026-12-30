@@ -815,7 +815,7 @@ func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
 func TestColonnesBoites(t *testing.T) {
 	b := nouveauBanc(t)
 	for tb, want := range map[string][]string{
-		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "fermee"},
+		"boites":         {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "inacheve", "fermee"},
 		"lecteurs":       {"boite", "l", "curseur"},
 		"trames":         {"boite", "rang", "jour", "id", "trame"},
 		"fichiers":       {"fichier", "boite", "auteur", "morceaux", "fin", "masque"},
@@ -1491,6 +1491,48 @@ func TestPointEnMorceauxBudgetEtPurge(t *testing.T) {
 	if o := b.s.Octets(); o != 0 || b.compter(t, `SELECT count(*) FROM morceaux_point`) != 0 {
 		t.Fatal(o)
 	}
+}
+
+// Point jamais entier : ses morceaux sont effacés plus d'un jour après le premier, même renvoyés entre-temps,
+// et leur place rendue ; le point gardé, un point entier et un envoi récent restent.
+func TestPointInacheveEfface(t *testing.T) {
+	b := nouveauBanc(t)
+	poser := func(e [32]byte, ps ...[]byte) {
+		t.Helper()
+		for _, p := range ps {
+			if err := b.s.PoserPoint(e, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	purger := func(points int64) {
+		t.Helper()
+		if err := b.s.Purger(b.clk.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if n := int64(b.compter(t, `SELECT count(*) FROM morceaux_point`)); n != points || b.s.Octets() != points*TaillePoint {
+			t.Fatal(n, b.s.Octets()/TaillePoint, points)
+		}
+	}
+	e, _ := b.boite(t, alea32())
+	entier, _ := b.boite(t, alea32())
+	recent, _ := b.boite(t, alea32())
+	poser(e, point(1, 1), morceau(2, 0, 3, 2), morceau(2, 1, 3, 2))
+	poser(entier, morceau(1, 0, 2, 1), morceau(1, 1, 2, 1))
+	poser(recent, morceau(1, 0, 3, 1))
+	b.clk.Add(24 * time.Hour)
+	poser(e, morceau(2, 0, 3, 2))      // renvoi : ne prolonge pas
+	poser(recent, morceau(2, 0, 3, 2)) // époque plus haute : un nouvel envoi
+	purger(6)
+	b.clk.Add(24 * time.Hour)
+	purger(4)
+	if ep, p, err := b.s.LirePoint(e, 0); err != nil || ep != 1 || !bytes.Equal(p, point(1, 1)) {
+		t.Fatal(ep, err)
+	}
+	b.clk.Add(24 * time.Hour)
+	purger(3)
+	poser(e, morceau(2, 0, 2, 2), morceau(2, 1, 2, 2))
+	purger(4)
 }
 
 // tramePalier : trame du palier p (0 à 3), rangée ou volatile.

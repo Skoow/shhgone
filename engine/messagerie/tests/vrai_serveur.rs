@@ -963,6 +963,7 @@ fn base_des_boites(srv: &Serveur) {
             "boites.rang",
             "boites.trou",
             "boites.epoque",
+            "boites.inacheve",
             "boites.fermee",
             "lecteurs.boite",
             "lecteurs.l",
@@ -981,7 +982,8 @@ fn base_des_boites(srv: &Serveur) {
     let jour = srv.date_ms.get().unwrap() / 86_400_000;
     let l = srv.sql(
         "messagerie.db",
-        "SELECT cree FROM boites UNION SELECT dernier FROM boites UNION SELECT jour FROM trames",
+        "SELECT cree FROM boites UNION SELECT dernier FROM boites UNION SELECT jour FROM trames
+            UNION SELECT inacheve FROM boites WHERE inacheve > 0",
     );
     let recent = |j: &serde_json::Value| (jour - 1..=jour).contains(&j.as_u64().unwrap());
     assert!(!l.is_empty() && l.iter().all(|l| recent(&l[0])), "{l:?}");

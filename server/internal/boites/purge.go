@@ -17,6 +17,10 @@ const (
 	JoursVide = 30
 	// PurgeLot : trames, ou boîtes, effacées au plus par transaction de Purger, qui retient les dépôts (≈ 30 ms).
 	PurgeLot = 1000
+	// JoursInacheve : morceaux d'un point resté inachevé effacés ce nombre de jours après le premier (entre 24 et 48 h).
+	JoursInacheve = 2
+	// purgePoints : points inachevés effacés au plus par transaction (≈ 60 Mo).
+	purgePoints = 64
 )
 
 // crochetPurge : tests seulement (après chaque transaction d'un lot de trames) ; nil en
@@ -30,7 +34,7 @@ const lotEchues = `SELECT boite, rang FROM trames WHERE jour <= ?1 ORDER BY jour
 // Purger : trames d'au moins JoursTrames jours effacées par lots, le plus grand rang ainsi effacé
 // gardé par boîte (trou) dans la transaction du lot, et toute trame de rang inférieur avec lui (déposée
 // avant, sous une horloge en avance corrigée depuis) ; puis boîtes échues effacées par lots
-// (JoursBoite, JoursVide). Appelée au démarrage et à chaque changement de jour UTC
+// (JoursBoite, JoursVide), et morceaux des points inachevés (JoursInacheve). Appelée au démarrage et à chaque changement de jour UTC
 // (janitor.Boites).
 func (s *Service) Purger(maintenant time.Time) error {
 	defer s.vidage.Demander()
@@ -68,6 +72,29 @@ func (s *Service) Purger(maintenant time.Time) error {
 			}
 			r, err := tx.Exec(`DELETE FROM boites WHERE boite IN `+echues, j-JoursVide, j-JoursBoite, PurgeLot)
 			if err != nil {
+				return err
+			}
+			n, err = r.RowsAffected()
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		s.octets.Add(-points * TaillePoint)
+	}
+	for n := int64(purgePoints); n == purgePoints; {
+		var points int64
+		err := s.tx(func(tx *store.Tx) error {
+			const inacheves = `(SELECT boite FROM boites WHERE inacheve > 0 AND inacheve <= ?1 ORDER BY inacheve, rowid LIMIT ?2)`
+			r, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite IN `+inacheves+`
+				AND epoque > (SELECT epoque FROM boites b WHERE b.boite = morceaux_point.boite)`, j-JoursInacheve, purgePoints)
+			if err != nil {
+				return err
+			}
+			if points, err = r.RowsAffected(); err != nil {
+				return err
+			}
+			if r, err = tx.Exec(`UPDATE boites SET inacheve=0 WHERE boite IN `+inacheves, j-JoursInacheve, purgePoints); err != nil {
 				return err
 			}
 			n, err = r.RowsAffected()

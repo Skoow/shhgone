@@ -384,11 +384,17 @@ lot de corrections du 16 décembre.
   Limite restante : au redémarrage du serveur, une IPv4 partagée qui réabonne plus de 60 000 boîtes dans la minute
   (1 250 appareils à 48 conversations) voit le reste de ses appareils se reconnecter la minute suivante. **Plafond par
   jour** (retiré le 16 décembre, remis le 19 décembre, décision du propriétaire, D42-116) : 256 Mio de trames
-  déposées par jour de Paris et par connexion, 768 Mio par /48 ou par IPv4, comptés en mémoire sous la clé HMAC du jour,
+  déposées et de points posés par jour de Paris et par connexion, 768 Mio par /48 ou par IPv4, comptés en mémoire sous la clé HMAC du jour,
   jamais une adresse ; au-delà, même refus « pleine » et même renvoi. Le compteur n'est pas libéré quand les
   messages sont lus : il faudrait relier chaque message à l'adresse qui l'a déposé. Limite restante : avec un budget
   de 40 Gio, environ 160 connexions différentes (ou 53 blocs /48) le remplissent encore en un jour ; les messages des autres
   restent alors « pas encore remis » jusqu'à ce que la place revienne (7 jours au plus).
+  **Points de reprise** (31 décembre 2026) : seule la place ajoutée compte ; un point qui en remplace un autre ne coûte
+  rien. Les morceaux d'un point resté incomplet sont effacés entre 24 et 48 h après le premier. Limite restante : un point
+  entier vit autant que sa boîte, et ce budget est commun. Avec 40 Gio, une app modifiée le remplit de points en 160 jours
+  depuis une seule connexion (256 Mio par jour, 256 boîtes neuves d'un point de 1 Mio, soit les jetons de deux comptes), en
+  54 jours depuis une seule IPv4, ou en un jour depuis 54 IPv4 ; la place ne revient alors qu'à la mort de ces boîtes.
+  Une limite plus basse gênerait les grands groupes ; le panneau montre la place prise, et `SHH_STORAGE_MAX` relevé relève ce budget.
 - **Trames de contrôle** (Commits) : plus « jusqu'à la fin du salon » (il n'y a plus de fin) ; un **point de
   reprise** (description scellée du groupe, 65 536 octets, « SHP1 » puis l'époque sur 8 octets) est posé par
   l'auteur de chaque Commit et remplace l'historique des Commits ; le serveur lit l'époque dans le point, garde

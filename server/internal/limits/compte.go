@@ -293,7 +293,7 @@ const (
 	// suivante.
 	BoitesPer64 = 6000
 	BoitesPer48 = 60000
-	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
+	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames et de points ajoutés dans les boîtes par jour
 	// de Paris, par connexion et par /48 ou IPv4 (bureaux, écoles), sous le budget de la messagerie
 	// (boites.PartMessagerie) : remis le 19 décembre (décision du propriétaire), une quinzaine de
 	// comptes remplissait le budget en un jour.

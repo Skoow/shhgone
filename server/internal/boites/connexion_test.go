@@ -1019,6 +1019,49 @@ func TestDepotOctetsDuJour(t *testing.T) {
 	}
 }
 
+// Points sous les mêmes octets du jour que les trames : seule la place ajoutée reste comptée (renvoi, point
+// remplacé, refus : rendus) ; plafond atteint : 0x83 « pleine », rien d'écrit.
+func TestPointOctetsDuJour(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	reste := 3 * TaillePoint
+	c := b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: toujours, Octets: func(n int) (func(), bool) {
+		if n > reste {
+			return func() {}, false
+		}
+		reste -= n
+		return func() { reste += n }, true
+	}, Message: libres, Point: toujours, Jeton: toujours})
+	for i, x := range []struct {
+		e     [32]byte
+		p     []byte
+		refus byte // 0 : gardé
+		reste int
+	}{
+		{e, point(1, 1), 0, 2},
+		{e, point(2, 2), 0, 2},
+		{e, point(2, 2), RefusPerime, 2},
+		{alea32(), point(1, 1), RefusBoite, 2},
+		{e, morceau(3, 0, 3, 3), 0, 1},
+		{e, morceau(3, 0, 3, 3), 0, 1},
+		{e, morceau(3, 1, 3, 3), 0, 0},
+		{e, morceau(3, 2, 3, 3), RefusPleine, 0},
+	} {
+		id := [16]byte{byte(i + 1)}
+		veut := EnrResultatDe(id, nil)
+		if x.refus != 0 {
+			veut = EnrRefusDe(id, x.refus)
+		}
+		c.envoyer(t, msgPoserPoint(id, x.e, x.p))
+		if m := c.lire(t); !bytes.Equal(m, veut) || reste != x.reste*TaillePoint {
+			t.Fatalf("%d : %x, reste %d", i, m, reste/TaillePoint)
+		}
+	}
+	if n := b.compter(t, `SELECT count(*) FROM morceaux_point`); n != 3 {
+		t.Fatal(n)
+	}
+}
+
 // Des connexions qui ne lisent plus ne retiennent, à elles toutes, que le budget commun ; au-delà,
 // chacune garde sa franchise, une connexion qui lit reçoit toujours les dépôts, et tout est rendu
 // à la fin.
