@@ -90,6 +90,8 @@ class EtatCompte {
   sessionFermee = $state<false | "session" | "refus" | "supprime">(false);
   /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
   recupere = $state(false);
+  /** Nouvelle clé envoyée, réponse perdue : l'ancienne ou la nouvelle ouvre le compte, on ne sait pas laquelle. */
+  cleIncertaine = $state(false);
   /** Les données s'ouvrent ici grâce à une clé gardée sur l'appareil (§5.5 : dit à l'écran). */
   cleLocale = $state(false);
   /** Le compte vient d'être supprimé depuis cette page : l'écran de fin reste affiché. */
@@ -163,7 +165,7 @@ function oublierMemoire(): void {
   account.telephone = account.infos = account.passkeys = null;
   account.passkeyIci = false;
   account.recupere = false;
-  account.cleLocale = false;
+  account.cleLocale = account.cleIncertaine = false;
   account.sessionGardee = false;
   account.demande = null;
   oublierPreuves();
@@ -313,7 +315,7 @@ async function sansIssue<T>(o: { incertaine?: boolean }, f: () => Promise<T>): P
   try {
     return await f();
   } catch (e) {
-    if (e instanceof api.CompteError && e.status < 500) o.incertaine = avant;
+    if (!sansReponse(e)) o.incertaine = avant;
     throw e;
   }
 }
@@ -716,10 +718,17 @@ export async function preparerNouvelleCle(): Promise<string> {
   nouvelleCle?.r.fill(0);
   const r = recupCle.nouvelleCle();
   nouvelleCle = { r, texte: await recupCle.affichage(r) };
+  account.cleIncertaine = false;
   return nouvelleCle.texte;
 }
 
-/** Enregistre la nouvelle clé (session récente : 403 recent → confirmerParPasskey) ; l'ancienne ne sert plus. */
+/** Requête dont l'issue n'est pas connue : coupure, 5xx ou réponse invalide. */
+const sansReponse = (e: unknown): boolean => !(e instanceof api.CompteError && e.status < 500);
+
+/**
+ * Enregistre la nouvelle clé (session récente : 403 recent → confirmerParPasskey) ; l'ancienne ne sert plus.
+ * Réponse perdue : renvoyée une fois (le serveur accepte la même deux fois), puis cleIncertaine.
+ */
 export async function enregistrerNouvelleCle(): Promise<void> {
   const o = ouverteOuErreur();
   const n = nouvelleCle;
@@ -728,13 +737,18 @@ export async function enregistrerNouvelleCle(): Promise<void> {
   aR.fill(0);
   try {
     const envR = await enveloppeRecup(kekR, o.h, o.kCompte);
-    await garde(() => api.recupRenouveler(deps.net, o.jeton, vR, envR));
+    const envoyer = () => garde(() => api.recupRenouveler(deps.net, o.jeton, vR, envR));
+    await envoyer().catch((e: unknown) => {
+      if (!sansReponse(e)) throw e;
+      account.cleIncertaine = true;
+      return envoyer();
+    });
   } finally {
     kekR.fill(0);
   }
   n.r.fill(0);
   nouvelleCle = null;
-  account.recupere = false;
+  account.recupere = account.cleIncertaine = false;
   cleDepuis = null; // la preuve de l'ancienne clé ne vaut plus rien
   if (account.demande?.geste === "cle") account.demande = null;
   await memoriser(o);

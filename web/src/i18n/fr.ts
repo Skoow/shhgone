@@ -40,6 +40,7 @@ export const fr = {
   "title.contact": "Contact",
   "title.etat": "État du service",
   "title.unsupported": "Navigateur non pris en charge",
+  "leave.recovery.unsure": "Quitter\u202f? On ne sait pas si la nouvelle clé est enregistrée\u202f: garde les deux.",
   "leave.recovery": "Quitter\u202f? La nouvelle clé n'est pas encore enregistrée\u202f: celle que tu as notée ne servira pas. L'ancienne sert toujours.",
 
   // Compte : profil, paramètres, suppression.
@@ -316,6 +317,7 @@ export const fr = {
   "account.recovery.check.ko": "Cette clé n'ouvre pas ton compte. Vérifie chaque groupe, ou crée une nouvelle clé.",
   "account.recovery.new": "Créer une nouvelle clé",
   "account.recovery.notyet": "L'ancienne clé sert encore jusqu'à «\u00a0Enregistrer la nouvelle clé\u00a0».",
+  "account.recovery.unsure": "On ne sait pas si la nouvelle clé est enregistrée\u202f: garde les deux, puis réessaie.",
   "account.recovery.save": "Enregistrer la nouvelle clé",
   "account.recovery.done": "Nouvelle clé enregistrée. L'ancienne ne sert plus.",
   "account.delete.passkey": "Supprime aussi la passkey «\u00a0{pseudo}\u00a0» de ton gestionnaire si elle y est encore.",

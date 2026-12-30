@@ -379,6 +379,39 @@ describe("clé de récupération", () => {
     expect(refuser).toHaveBeenCalledOnce();
     expect(el('[data-ouvre="cle"]')!.textContent).not.toContain("Déjà utilisée");
   });
+
+  it("nouvelle, réponse perdue : garder les deux clés, jusqu'à ce qu'un nouvel essai le dise", async () => {
+    await parCle();
+    await clic('[data-ouvre="cle"]');
+    await presser("Créer une nouvelle clé");
+    const nouvelle = [...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent!);
+    const lire = () => el("[data-pas-encore]")!.textContent;
+    expect(lire()).toContain("L'ancienne clé sert encore");
+    await clic("[data-cle-telecharger]");
+    await presser("Je l'ai notée");
+    const label = [...document.querySelectorAll("label")].map((l) => l.textContent!.trim()).find((x) => x.startsWith("Tape le groupe"))!;
+    saisir(label, nouvelle[Number(/(\d)/.exec(label)![1]) - 1]!);
+    let coupe = true;
+    C.configurerCompte({ net: { origin: "https://shh.test", fetch: (async (u: string, i: RequestInit) => {
+      const r = await srv.fetch(u, i);
+      if (coupe && u.endsWith("recovery/renew")) throw new TypeError("coupure");
+      return r;
+    }) as never } });
+    await presser("Enregistrer la nouvelle clé");
+    const GARDER = /On ne sait pas si la nouvelle clé est enregistrée\s: garde les deux/u;
+    expect(el('.err[role="alert"]')!.textContent).toMatch(GARDER);
+    const quitter = vi.fn((_: string) => false);
+    window.confirm = quitter as never;
+    await clic("[data-compte-retour]");
+    expect(quitter.mock.calls[0]![0]).toMatch(GARDER);
+    await presser("Revoir la clé");
+    expect(lire()).toMatch(GARDER);
+    await presser("Je l'ai notée");
+    saisir(label, nouvelle[Number(/(\d)/.exec(label)![1]) - 1]!);
+    coupe = false;
+    await presser("Enregistrer la nouvelle clé");
+    expect(texte()).toContain("Nouvelle clé enregistrée.");
+  });
 });
 
 const confirmerSuppression = async () => {

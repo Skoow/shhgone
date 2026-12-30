@@ -272,6 +272,59 @@ describe("récupération et nouvelle clé", () => {
   });
 });
 
+/** Requêtes vers `route` faites par le serveur, réponse perdue tant que `perdre()` ; avant : coupure à l'aller. */
+function coupure(route: string, perdre: () => boolean, avant = false) {
+  C.configurerCompte({
+    net: {
+      origin: "https://shh.test",
+      fetch: (async (u: string, i: RequestInit) => {
+        const coupe = u.endsWith(route) && perdre();
+        if (coupe && avant) throw new TypeError("coupure");
+        const r = await srv.fetch(u, i);
+        if (coupe) throw new TypeError("coupure");
+        return r;
+      }) as never,
+    },
+  });
+}
+
+describe("nouvelle clé dont la réponse se perd", () => {
+  it("renvoyée une fois d'elle-même, telle quelle : enregistrée", async () => {
+    await inscription();
+    let n = 0;
+    coupure("recovery/renew", () => ++n === 1);
+    await C.preparerNouvelleCle();
+    await C.enregistrerNouvelleCle();
+    const envois = srv.requetes.filter((r) => r.path.endsWith("recovery/renew"));
+    expect(envois).toHaveLength(2);
+    expect(envois[1]!.brut).toBe(envois[0]!.brut);
+    expect(C.account.cleIncertaine).toBe(false);
+  });
+
+  it("toujours perdue : on ne sait pas, dit ; le nouvel essai finit", async () => {
+    await inscription();
+    let coupe = true;
+    coupure("recovery/renew", () => coupe);
+    const neuve = await C.preparerNouvelleCle();
+    await expect(C.enregistrerNouvelleCle()).rejects.toThrow("reseau");
+    expect(C.account.cleIncertaine).toBe(true);
+    coupe = false;
+    await C.enregistrerNouvelleCle();
+    expect(C.account.cleIncertaine).toBe(false);
+    expect(await C.verifierCle(neuve)).toBe(true);
+  });
+
+  it("refus clair du serveur : pas renvoyée, l'ancienne sert toujours", async () => {
+    const ancienne = await inscription();
+    srv.vieillir();
+    await C.preparerNouvelleCle();
+    await expect(C.enregistrerNouvelleCle()).rejects.toMatchObject({ code: "recent" });
+    expect(srv.requetes.filter((r) => r.path.endsWith("recovery/renew"))).toHaveLength(1);
+    expect(C.account.cleIncertaine).toBe(false);
+    expect(await C.verifierCle(ancienne)).toBe(true);
+  });
+});
+
 describe("passkeys du compte", () => {
   it("ajout (session récente), libellé chiffré, « cette passkey » ; retrait (jamais la dernière) signalé au gestionnaire", async () => {
     await inscription();

@@ -40,6 +40,7 @@ export const en = {
   "title.contact": "Contact",
   "title.etat": "Service status",
   "title.unsupported": "Unsupported browser",
+  "leave.recovery.unsure": "Leave? We can't tell whether the new key was saved: keep both.",
   "leave.recovery": "Leave? The new key isn't saved yet: the one you wrote down won't work. The old one still does.",
 
   // Compte : profil, paramètres, suppression.
@@ -314,6 +315,7 @@ export const en = {
   "account.recovery.check.ko": "This key does not open your account. Check each group, or create a new key.",
   "account.recovery.new": "Create a new key",
   "account.recovery.notyet": "The old key still works until “Save the new key”.",
+  "account.recovery.unsure": "We can't tell whether the new key was saved: keep both, then try again.",
   "account.recovery.save": "Save the new key",
   "account.recovery.done": "New key saved. The old one no longer works.",
   "account.delete.passkey": "Also delete the “{pseudo}” passkey from your password manager if it is still there.",

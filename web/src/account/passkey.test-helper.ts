@@ -392,6 +392,9 @@ export function fauxServeur() {
       case "POST recovery/renew":
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
+        if (c.vR === body.v_r) return ok({}); // renvoi
+        if (attente("cle")) return attente("cle")!;
+        reglages.demande = null;
         c.vR = body.v_r as string;
         c.envR = body.env_r as string;
         return ok({});
@@ -422,7 +425,7 @@ export function fauxServeur() {
         if (!recente()) return err(403, "recent");
         pseudos.delete(c.pCanon);
         comptes.delete(b64u(c.h));
-        for (const [t, x] of sessions) if (x.h === b64u(c.h)) sessions.delete(t);
+        for (const [t, x] of sessions) if (x.h === b64u(c.h)) (sessions.delete(t), fermees.set(t, "supprime"));
         return ok({});
       }
       case "POST signout":

@@ -62,7 +62,7 @@
   const enCours = $derived(vue === "cle" || vue === "verif");
   $effect(() => {
     if (!enCours) return;
-    const garde = untrack(() => leaveGuard?.arm({ confirm: () => window.confirm(t("leave.recovery")), onleave: () => undefined }));
+    const garde = untrack(() => leaveGuard?.arm({ confirm: () => window.confirm(t(account.cleIncertaine ? "leave.recovery.unsure" : "leave.recovery")), onleave: () => undefined }));
     const fermeture = guardUnload(() => true);
     return () => (garde?.(), fermeture());
   });
@@ -85,7 +85,7 @@
     try {
       if (!(await avecPreuve("une", enregistrerNouvelleCle))) return;
     } catch (e) {
-      return void (global = erreur(e, "parametres").texte);
+      return void (global = account.cleIncertaine ? t("account.recovery.unsure") : erreur(e, "parametres").texte);
     }
     texte = "";
     vue = "fini";
@@ -115,7 +115,7 @@
         </div>
       </form>
     {:else if vue === "cle"}
-      <CleRecup {texte} pseudo={account.profil?.pseudo} avertissement={t("account.recovery.notyet")} bind:sauvee onnotee={() => void (vue = "verif")} />
+      <CleRecup {texte} pseudo={account.profil?.pseudo} avertissement={t(account.cleIncertaine ? "account.recovery.unsure" : "account.recovery.notyet")} bind:sauvee onnotee={() => void (vue = "verif")} />
     {:else}
       <VerifCle {texte} groupe={groupe!} bouton={t("account.recovery.save")} onjuste={enregistrer} onrevoir={() => void (vue = "cle")} />
     {/if}
