@@ -11,7 +11,7 @@ use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{
-    self, Bouclier, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
+    self, Bouclier, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil, Telephone,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Coupe, ECARTS_MAX, Micro};
@@ -119,6 +119,8 @@ struct Tel {
     /// Ordres de couper reçus, écarts gardés.
     coupes: Vec<Coupe>,
     ecarts: Vec<u8>,
+    /// Ce que l'app déclare du téléphone.
+    declare: Telephone,
 }
 
 impl Ajout {
@@ -140,7 +142,9 @@ impl Tel {
             theme: None,
             verrou: None,
             pass: None,
+            cle_verifiee: None,
             identites: Vec::new(),
+            telephone: None,
             inconnus: Default::default(),
         }
     }
@@ -159,6 +163,7 @@ impl Tel {
             jetons: None,
             departs: Vec::new(),
             ecarts: Vec::new(),
+            telephone: Telephone::default(),
             hors_ligne: None,
             ancre: None,
             demarrage: None,
@@ -209,6 +214,7 @@ impl Tel {
             bail: None,
             coupes: Vec::new(),
             ecarts: Vec::new(),
+            declare: Telephone::default(),
         }
     }
 
@@ -240,6 +246,7 @@ impl Tel {
             jetons: self.jetons.clone().map(Zeroizing::new),
             departs: Vec::new(),
             ecarts: self.ecarts.clone(),
+            telephone: self.declare.clone(),
             hors_ligne: None,
             ancre: None,
             demarrage: None,
@@ -255,6 +262,7 @@ impl Tel {
             disque: self.disque,
             fils: self.fils,
             ecarts: self.ecarts,
+            declare: self.declare,
             ..Self::neuf(self.numero, self.pseudo)
         }
     }
@@ -330,7 +338,10 @@ impl Tel {
             }) => {
                 self.journal.push("profil écrit".into());
                 Profil::de_json(&json).expect("profil écrit illisible");
-                let resultat = Self::sceller(&mut self.profil, si_version, version, &json);
+                let resultat = match self.profil_coupe {
+                    true => Ecrit::Echec(Echec::HorsLigne),
+                    false => Self::sceller(&mut self.profil, si_version, version, &json),
+                };
                 Evenement::Profil(profil::Evenement::Ecrit { requete, resultat })
             }
             Action::Profil(K::Retenir { rangement, version }) => {
@@ -1743,6 +1754,7 @@ fn ouverture_neuve() -> Ouverture {
     Ouverture {
         departs: Vec::new(),
         ecarts: Vec::new(),
+        telephone: Telephone::default(),
         hors_ligne: None,
         ancre: None,
         demarrage: None,
@@ -1763,6 +1775,7 @@ fn ouverture_neuve() -> Ouverture {
 fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
     let mut m = Monde::nouveau();
     m.tels[A].m = App::nouvelle(ouverture_neuve());
+    m.tels[A].profil = (0, Vec::new());
     m.tels[A].prive = (0, Vec::new());
     assert_eq!(m.ouvrir(A), Ok(()));
     let lu = |x: &String| x == "profil lu" || x == "privé lu";
@@ -1771,6 +1784,7 @@ fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
 
     let mut m = Monde::nouveau();
     m.tels[A].m = App::nouvelle(ouverture_neuve());
+    m.tels[A].profil = (0, Vec::new());
     m.tels[A].prive = (0, Vec::new());
     let demande = m.numero(A);
     let actions = m.brut(A, Evenement::Ouvrir { demande });
@@ -2389,4 +2403,46 @@ fn retour_sur_un_appareil_prouve_par_sa_puce() {
         };
         assert_eq!(etat(&m), voulu, "puce {puce_apres:?}");
     }
+}
+
+/// Le téléphone se déclare à l'ouverture, puis au premier plan 15 min au moins après, ou quand une
+/// valeur change ; à la minute, à l'heure du serveur. Rien n'en revient à l'app.
+#[test]
+fn telephone_declare_a_l_ouverture_puis_au_premier_plan_quinze_minutes_apres() {
+    let mut m = Monde::nouveau();
+    m.tels[A].declare = Telephone::declare("Google", "Pixel 9", "Android 16", "1.2.0");
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    let ecrit = |m: &Monde| Profil::de_json(&m.tels[A].profil.1).unwrap();
+    let minute = |m: &Monde| m.tels[A].m.heure(m.t).unwrap() / 60_000;
+    let (p, vu) = (ecrit(&m), minute(&m));
+    let t = p.telephone.unwrap();
+    assert_eq!((t.modele.as_deref(), t.vu), (Some("Pixel 9"), Some(vu)));
+    // Compte d'avant : les six mois partent d'ici.
+    assert_eq!(p.cle_verifiee, Some(coffres::mois_de(vu * 60_000)));
+    assert!(m.tels[A].faits.is_empty());
+
+    let version = m.tels[A].profil.0;
+    m.avancer(14 * 60_000);
+    m.ev(A, Evenement::PremierPlan);
+    assert_eq!(m.tels[A].profil.0, version);
+    m.avancer(60_000);
+    // Coffre injoignable : refait au premier plan suivant.
+    m.tels[A].profil_coupe = true;
+    m.ev(A, Evenement::PremierPlan);
+    assert_eq!(m.tels[A].profil.0, version);
+    m.tels[A].profil_coupe = false;
+    m.ev(A, Evenement::PremierPlan);
+    assert_eq!(m.tels[A].profil.0, version + 1);
+    assert_eq!(ecrit(&m).telephone.unwrap().vu, Some(minute(&m)));
+
+    // App mise à jour : écrit tout de suite.
+    m.tels[A].declare = Telephone::declare("Google", "Pixel 9", "Android 16", "1.3.0");
+    let a = m.tels.remove(A).relance();
+    m.tels.insert(A, a);
+    assert_eq!(m.ouvrir(A), Ok(()));
+    let t = ecrit(&m).telephone.unwrap();
+    assert_eq!(t.app.as_deref(), Some("1.3.0"));
+    assert_eq!(m.tels[A].profil.0, version + 2);
 }

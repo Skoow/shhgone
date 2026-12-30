@@ -126,7 +126,12 @@ pub struct Ecriture<'a> {
     pub niveau: Niveau,
 }
 
-fn requete(methode: Methode, route: String, session: bool, corps: Option<Value>) -> Requete {
+pub(crate) fn requete(
+    methode: Methode,
+    route: String,
+    session: bool,
+    corps: Option<Value>,
+) -> Requete {
     let corps = match corps {
         None => Corps::Aucun,
         Some(mut v) => {
@@ -328,7 +333,7 @@ pub fn acquitter(boite: &[u8; 16], s_boite: &[u8; 32], ns: &[u64]) -> Requete {
 const INVALIDE: Erreur = Erreur::ReponseInvalide;
 
 /// Objet JSON d'une réponse 2xx ; sinon l'erreur du serveur.
-fn objet(r: &Reponse) -> Resultat<Map<String, Value>> {
+pub(crate) fn objet(r: &Reponse) -> Resultat<Map<String, Value>> {
     let v = serde_json::from_slice::<Value>(r.corps);
     if !(200..300).contains(&r.statut) {
         let code = v
@@ -350,13 +355,18 @@ fn jour_de(r: &Reponse) -> Resultat<u32> {
     u32::try_from(ms / JOUR_MS).map_err(|_| INVALIDE)
 }
 
-fn dec(v: Option<&Value>) -> Resultat<Vec<u8>> {
+pub(crate) fn dec(v: Option<&Value>) -> Resultat<Vec<u8>> {
     let s = v.and_then(Value::as_str).ok_or(INVALIDE)?;
     unb64u(s).map_err(|_| INVALIDE)
 }
 
-fn tab<const N: usize>(v: Option<&Value>) -> Resultat<[u8; N]> {
+pub(crate) fn tab<const N: usize>(v: Option<&Value>) -> Resultat<[u8; N]> {
     dec(v)?.try_into().map_err(|_| INVALIDE)
+}
+
+pub(crate) fn entier(v: Option<&Value>) -> Resultat<u64> {
+    let n = v.and_then(Value::as_u64);
+    n.filter(|n| *n <= ENTIER_MAX).ok_or(INVALIDE)
 }
 
 fn jour(v: Option<&Value>) -> Resultat<u32> {
@@ -390,7 +400,7 @@ pub fn lire_rien(r: &Reponse) -> Resultat<()> {
 
 /// Jours depuis 1970 d'une date `AAAA-MM-JJ` du calendrier grégorien (Howard Hinnant,
 /// `days_from_civil`).
-fn jour_iso(s: &str) -> Option<u32> {
+pub(crate) fn jour_iso(s: &str) -> Option<u32> {
     let b = s.as_bytes();
     let chiffres = |p: &[u8]| p.iter().all(u8::is_ascii_digit);
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
@@ -421,6 +431,18 @@ fn jour_iso(s: &str) -> Option<u32> {
     let rang = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + j - 1;
     let jour_ere = annee * 365 + annee / 4 - annee / 100 + rang;
     u32::try_from(ere * 146_097 + jour_ere - 719_468).ok()
+}
+
+/// Date `AAAA-MM-JJ` d'un jour depuis 1970 (Howard Hinnant, `civil_from_days`).
+pub(crate) fn date_iso(jour: u64) -> String {
+    let z = jour + 719_468;
+    let (ere, j) = (z / 146_097, z % 146_097);
+    let annee = (j - j / 1460 + j / 36_524 - j / 146_096) / 365;
+    let rang = j - (365 * annee + annee / 4 - annee / 100);
+    let m = (5 * rang + 2) / 153;
+    let (jour, mois) = (rang - (153 * m + 2) / 5 + 1, (m + 2) % 12 + 1);
+    let annee = ere * 400 + annee + u64::from(mois <= 2);
+    format!("{annee:04}-{mois:02}-{jour:02}")
 }
 
 /// L'émetteur et les clés, **non vérifiés** : l'émetteur se compare à l'hôte du site, chaque clé
@@ -511,9 +533,8 @@ pub fn lire_releve(r: &Reponse, apres: Option<(u32, u64)>) -> Resultat<(Vec<Depo
         .ok_or(INVALIDE)?;
     let depot = |d: &Value| {
         let x = d.as_object().ok_or(INVALIDE)?;
-        let n = x.get("n").and_then(Value::as_u64);
         Ok(Depot {
-            n: n.filter(|n| *n <= ENTIER_MAX).ok_or(INVALIDE)?,
+            n: entier(x.get("n"))?,
             demande: dec(x.get("demande"))?,
             jour: jour(x.get("jour"))?,
         })
@@ -528,7 +549,14 @@ pub fn lire_releve(r: &Reponse, apres: Option<(u32, u64)>) -> Resultat<(Vec<Depo
 
 #[cfg(test)]
 mod tests {
-    use super::jour_iso;
+    use super::{date_iso, jour_iso};
+
+    #[test]
+    fn date_d_un_jour_aller_retour() {
+        for j in 0..80_000 {
+            assert_eq!(jour_iso(&date_iso(j.into())), Some(j));
+        }
+    }
 
     #[test]
     fn jours_depuis_1970() {

@@ -9,7 +9,7 @@
 //! ne se change pas ici (le serveur le valide d'abord, et l'entrée d'annuaire le porte).
 
 use crate::coffres::{
-    self, Action, Coffre, Ecrit, IdIdentite, Langue, Lu, PhotoAjoutee, Theme, Verrou,
+    self, Action, Coffre, Ecrit, IdIdentite, Langue, Lu, PhotoAjoutee, Telephone, Theme, Verrou,
 };
 
 /// Ce qui change dans le profil.
@@ -23,6 +23,34 @@ pub enum Changement {
     /// Photo d'une identité ajoutée ([`coffres::PHOTO_AJOUTEE_MAX`] octets au plus) ; `None` :
     /// retirée.
     PhotoAjoutee(IdIdentite, Option<Vec<u8>>),
+    /// Clé de récupération prouvée ce mois-ci ([`coffres::mois_de`]) : à l'inscription, vérifiée,
+    /// renouvelée, ou compte ouvert par elle.
+    CleVerifiee(String),
+    /// Ce téléphone, `vu` à cette minute. Refusé si le coffre le dit déjà depuis moins de
+    /// [`VU_MINUTES`]. Aucune clé vérifiée connue : les six mois partent d'ici.
+    Telephone(Telephone),
+}
+
+/// Écart entre deux écritures de la dernière ouverture.
+const VU_MINUTES: u64 = 15;
+
+fn declarer(p: &mut coffres::Profil, neuf: &Telephone) -> bool {
+    let ecart = |t: &Telephone| Some(t.vu?.abs_diff(neuf.vu?));
+    let recent = |t: &Telephone| {
+        let meme = Telephone {
+            vu: neuf.vu,
+            ..t.clone()
+        };
+        meme == *neuf && ecart(t).is_some_and(|m| m < VU_MINUTES)
+    };
+    if p.cle_verifiee.is_some() && p.telephone.as_ref().is_some_and(recent) {
+        return false;
+    }
+    if p.cle_verifiee.is_none() {
+        p.cle_verifiee = neuf.vu.map(|m| coffres::mois_de(m * 60_000));
+    }
+    p.telephone = Some(neuf.clone());
+    true
 }
 
 pub enum Evenement {
@@ -71,6 +99,8 @@ impl CoffreProfil {
                             let photo = photo.clone().map(|photo| PhotoAjoutee { id: *id, photo });
                             p.identites.extend(photo);
                         }
+                        Changement::CleVerifiee(mois) => p.cle_verifiee = Some(mois.clone()),
+                        Changement::Telephone(neuf) => return declarer(p, neuf),
                     }
                     true
                 }),

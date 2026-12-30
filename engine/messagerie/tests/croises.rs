@@ -12,7 +12,9 @@ use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
-use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Prive, Profil};
+use shhdrop_messagerie::coffres::{
+    self, Coffre, Echec, Ecrit, IdIdentite, Lu, Prive, Profil, Telephone,
+};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
@@ -231,7 +233,9 @@ impl Tel {
             theme: None,
             verrou: None,
             pass: None,
+            cle_verifiee: None,
             identites: Vec::new(),
+            telephone: None,
             inconnus: Default::default(),
         };
         let origine = i as u64 * 9 * JOUR_MS + 1;
@@ -252,6 +256,7 @@ impl Tel {
                 jetons: None,
                 departs: Vec::new(),
                 ecarts: Vec::new(),
+                telephone: Telephone::default(),
                 hors_ligne: None,
                 ancre: None,
                 demarrage: Some("0".to_owned()),
@@ -364,6 +369,7 @@ impl Tel {
             jetons: self.jetons.clone().map(Zeroizing::new),
             departs: notes.collect(),
             ecarts: Vec::new(),
+            telephone: Telephone::default(),
             hors_ligne: self.hors_ligne.clone().map(Zeroizing::new),
             ancre: self.ancre.clone().map(Zeroizing::new),
             demarrage: Some(self.demarrage.to_string()),
@@ -454,7 +460,19 @@ impl Tel {
             }
             Action::HorsLigne { octets } => return self.hors_ligne = Some(octets.to_vec()),
             Action::Ancre { octets } => return self.ancrer(srv, &octets),
-            Action::Profil(_) => panic!("profil jamais écrit ici"),
+            Action::Profil(K::Sceller {
+                requete,
+                si_version,
+                version,
+                json,
+            }) => {
+                let resultat = self.sceller(false, si_version, version, &json);
+                Evenement::Profil(shhdrop_messagerie::profil::Evenement::Ecrit {
+                    requete,
+                    resultat,
+                })
+            }
+            Action::Profil(K::Fait { .. }) => panic!("aucun changement demandé au profil"),
             Action::Contacts(a) => match self.contacts(srv, a) {
                 Some(e) => {
                     let e = Evenement::Contacts(e);
@@ -3208,6 +3226,7 @@ fn serveur_menteur_sur_l_heure() {
         jetons: None,
         departs: Vec::new(),
         ecarts: Vec::new(),
+        telephone: Telephone::default(),
         hors_ligne: None,
         ancre: Some(Zeroizing::new(ancre)),
         demarrage: Some(demarrage.to_owned()),
@@ -3278,6 +3297,7 @@ fn relance_sans_reseau_heure_plus_prouvable_rien_ne_s_ouvre() {
             jetons: None,
             departs: Vec::new(),
             ecarts: Vec::new(),
+            telephone: Telephone::default(),
             hors_ligne: x.hors_ligne.clone().map(Zeroizing::new),
             ancre: x.ancre.clone().map(Zeroizing::new),
             demarrage,

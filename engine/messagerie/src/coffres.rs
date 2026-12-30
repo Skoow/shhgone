@@ -25,7 +25,8 @@ pub use ecriture::{
 };
 
 use crate::Secret;
-use crate::annuaire::Niveau;
+use crate::annuaire::{Niveau, date_iso, jour_iso};
+use crate::garde::JOUR;
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::value::RawValue;
@@ -987,8 +988,93 @@ pub struct PhotoAjoutee {
     pub photo: Vec<u8>,
 }
 
+/// Le téléphone tel que l'app le déclare au site (conception du compte par passkey §3.7) : ni prouvé,
+/// ni utilisé pour autoriser quoi que ce soit.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Telephone {
+    pub marque: Option<String>,
+    pub modele: Option<String>,
+    pub systeme: Option<String>,
+    pub app: Option<String>,
+    /// Dernière ouverture, en minutes depuis 1970, à l'heure du serveur.
+    pub vu: Option<u64>,
+}
+
+/// Caractères visibles ASCII, espaces simples à l'intérieur : moins que ce que le site accepte, et
+/// tout ce que disent les systèmes. Un autre texte est ignoré.
+fn lisible(s: &str, max: usize) -> Option<String> {
+    let mot = |m: &str| !m.is_empty() && m.bytes().all(|b| b.is_ascii_graphic());
+    (s.len() <= max && s.split(' ').all(mot)).then(|| s.to_owned())
+}
+
+const MINUTES_JOUR: u64 = 1440;
+
+/// « AAAA-MM-JJThh:mmZ ».
+fn minute(s: &str) -> Option<u64> {
+    let (jour, reste) = s.split_once('T')?;
+    let (h, m) = reste.strip_suffix('Z')?.split_once(':')?;
+    let deux = |x: &str, max: u64| {
+        let ok = x.len() == 2 && x.bytes().all(|b| b.is_ascii_digit());
+        x.parse::<u64>().ok().filter(|n| ok && *n < max)
+    };
+    Some(u64::from(jour_iso(jour)?) * MINUTES_JOUR + deux(h, 24)? * 60 + deux(m, 60)?)
+}
+
+impl Telephone {
+    /// Ce que le système dit du téléphone, et la version de l'app.
+    pub fn declare(marque: &str, modele: &str, systeme: &str, app: &str) -> Self {
+        Self {
+            marque: lisible(marque, 40),
+            modele: lisible(modele, 60),
+            systeme: lisible(systeme, 40),
+            app: lisible(app, 20),
+            vu: None,
+        }
+    }
+
+    /// `None` : rien de lisible.
+    fn lire(v: &RawValue) -> Option<Self> {
+        let o = objet(v.get())?;
+        let de = |k: &str| o.get(k).and_then(|v| chaine(v)).unwrap_or_default();
+        let t = Self {
+            vu: minute(&de("vu")),
+            ..Self::declare(&de("marque"), &de("modele"), &de("systeme"), &de("app"))
+        };
+        (t != Self::default()).then_some(t)
+    }
+
+    fn ecrire(&self, j: &mut Json) {
+        let vu = self.vu.map(|m| {
+            let (jour, m) = (m / MINUTES_JOUR, m % MINUTES_JOUR);
+            format!("{}T{:02}:{:02}Z", date_iso(jour), m / 60, m % 60)
+        });
+        let mut debut = '{';
+        for (k, x) in [
+            ("marque", &self.marque),
+            ("modele", &self.modele),
+            ("systeme", &self.systeme),
+            ("app", &self.app),
+            ("vu", &vu),
+        ] {
+            if let Some(x) = x {
+                j.brut(&format!("{debut}\"{k}\":"));
+                j.texte(x);
+                debut = ',';
+            }
+        }
+        j.brut(if debut == '{' { "{}" } else { "}" });
+    }
+}
+
+/// Mois « AAAA-MM » de cette heure du serveur (ms).
+pub fn mois_de(maintenant: u64) -> String {
+    let mut date = date_iso(maintenant / JOUR);
+    date.truncate(7);
+    date
+}
+
 /// Contenu du coffre de profil : pseudo, photo, langue, réglages, pass, photos des identités
-/// ajoutées ; rien de secret.
+/// ajoutées, téléphone ; rien de secret.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Profil {
     pub pseudo: String,
@@ -997,20 +1083,25 @@ pub struct Profil {
     pub theme: Option<Theme>,
     pub verrou: Option<Verrou>,
     pub pass: Option<String>,
+    /// Mois « AAAA-MM » où la clé de récupération a été prouvée pour la dernière fois.
+    pub cle_verifiee: Option<String>,
     /// Écrites seulement s'il y en a.
     pub identites: Vec<PhotoAjoutee>,
+    pub telephone: Option<Telephone>,
     /// Champs inconnus de la racine, réécrits tels quels en dernier.
     pub inconnus: Inconnus,
 }
 
-const CHAMPS_PROFIL: [&str; 7] = [
+const CHAMPS_PROFIL: [&str; 9] = [
     "v",
     "pseudo",
     "photo",
     "langue",
     "reglages",
     "pass",
+    "cle_verifiee",
     "identites",
+    "telephone",
 ];
 
 const LANGUES: [(&str, Langue); 2] = [("fr", Langue::Fr), ("en", Langue::En)];
@@ -1088,15 +1179,31 @@ impl Profil {
             theme,
             verrou: verrou.transpose()?,
             pass,
+            cle_verifiee: (o.get("cle_verifiee"))
+                .and_then(|v| chaine(v))
+                .filter(|s| mois(s)),
             identites: champ(&o, "identites", identites)?.unwrap_or_default(),
+            telephone: o.get("telephone").and_then(|v| Telephone::lire(v)),
             inconnus: Inconnus::de(&o, &CHAMPS_PROFIL),
         })
     }
 
-    /// JSON du coffre : `v`, `pseudo`, `photo`, `langue`, `reglages`, `pass`, puis `identites` et
-    /// les champs inconnus s'il y en a.
+    /// La clé de récupération est à retaper : six mois depuis la dernière fois (D42-35).
+    pub fn cle_a_verifier(&self, maintenant: u64) -> bool {
+        let rang = |m: &str| {
+            let (a, m) = m.split_once('-')?;
+            Some(a.parse::<u32>().ok()? * 12 + m.parse::<u32>().ok()?)
+        };
+        let depuis = self.cle_verifiee.as_deref().and_then(rang);
+        let ici = rang(&mois_de(maintenant));
+        depuis.zip(ici).is_some_and(|(d, i)| i >= d + 6)
+    }
+
+    /// JSON du coffre : `v`, `pseudo`, `photo`, `langue`, `reglages`, `pass`, puis `cle_verifiee`,
+    /// `identites`, `telephone` et les champs inconnus s'il y en a.
     pub fn en_json(&self) -> Result<Zeroizing<Vec<u8>>, Erreur> {
-        if self.pseudo.is_empty() || !photos_uniques(&self.identites) {
+        let mois_faux = self.cle_verifiee.as_deref().is_some_and(|m| !mois(m));
+        if self.pseudo.is_empty() || !photos_uniques(&self.identites) || mois_faux {
             return Err(Invalide);
         }
         let ajoutee_trop_grande = |p: &PhotoAjoutee| p.photo.len() > PHOTO_AJOUTEE_MAX;
@@ -1136,6 +1243,10 @@ impl Profil {
             Some(p) => j.texte(p),
             None => j.brut("null"),
         }
+        if let Some(m) = &self.cle_verifiee {
+            j.brut(",\"cle_verifiee\":");
+            j.texte(m);
+        }
         if !self.identites.is_empty() {
             j.brut(",\"identites\":");
             j.liste(&self.identites, |j, p| {
@@ -1145,6 +1256,10 @@ impl Profil {
                 j.texte(&b64u(&p.photo));
                 j.brut("}");
             });
+        }
+        if let Some(t) = &self.telephone {
+            j.brut(",\"telephone\":");
+            t.ecrire(&mut j);
         }
         self.inconnus.ecrire(&mut j);
         j.brut("}");

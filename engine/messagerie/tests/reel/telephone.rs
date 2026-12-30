@@ -10,7 +10,7 @@ use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::{self, Methode};
 use shhdrop_messagerie::app::{Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Candidat, Cle, Description, EtatLien, Paire, Qui, Son};
-use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Sorte};
+use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Sorte, Telephone};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
@@ -133,6 +133,7 @@ fn app(compte: &Compte, vus: [u64; 2], jetons: &Option<Vec<u8>>, l: &BTreeMap<So
         jetons: jetons.clone().map(Zeroizing::new),
         departs: notes.collect(),
         ecarts: Vec::new(),
+        telephone: Telephone::declare("Google", "Pixel 9", "Android 16", "1.2.0"),
         hors_ligne: None,
         ancre: None,
         demarrage: None,
@@ -378,7 +379,19 @@ impl Tel {
                 let ok = true;
                 Evenement::Profil(profil::Evenement::Retenu { rangement, ok })
             }
-            Action::Profil(_) => panic!("profil jamais écrit ici"),
+            Action::Profil(K::Sceller {
+                requete,
+                si_version,
+                version,
+                json,
+            }) => {
+                let resultat = match self.reseau {
+                    true => (self.compte).ecrire(srv, Sorte::Profil, si_version, version, &json),
+                    false => Ecrit::Echec(Echec::HorsLigne),
+                };
+                Evenement::Profil(profil::Evenement::Ecrit { requete, resultat })
+            }
+            Action::Profil(K::Fait { .. }) => panic!("aucun changement demandé au profil"),
             Action::Contacts(a) => match self.contacts(srv, None, a) {
                 Some(e) => Evenement::Contacts(e),
                 None => return,

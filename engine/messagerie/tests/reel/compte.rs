@@ -1,5 +1,5 @@
-//! Le compte d'un téléphone sur le vrai serveur : inscription et connexion par passkey (le moteur ne
-//! les fait pas encore : même chemin que `web/e2e/inscription.ts`), coffres scellés.
+//! Le compte d'un téléphone sur le vrai serveur : inscription et gestes de passkey (l'app les fait, pas
+//! le moteur : même chemin que `web/e2e/inscription.ts`), requêtes du moteur, coffres scellés.
 use crate::serveur::{Aiguille, Reponse, Serveur, alea, base64};
 use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce, Tag};
@@ -12,10 +12,15 @@ use shhdrop_core::compte::{
 };
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
+use shhdrop_messagerie::annuaire::{self, Corps, Methode, Requete};
 use shhdrop_messagerie::coffres::{
     self, Echec, Ecrit, Langue, Lu, Prive, Profil, Sorte, clair, decouper, donnees_authentifiees,
     json_du_clair,
 };
+use shhdrop_messagerie::compte::{
+    self, Appareil, Demande, Entree, Ouverte, Ouvre, lire_ceremonie, lire_entree,
+};
+use shhdrop_messagerie::session::Veille;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -60,12 +65,14 @@ fn publique(c: &SigningKey) -> Vec<u8> {
     c.verifying_key().to_sec1_point(false).as_bytes().to_vec()
 }
 
+#[derive(Clone)]
 struct Passkey {
     id: [u8; 32],
     cle: SigningKey,
     prf: Cle,
 }
 
+#[derive(Clone)]
 pub struct Compte {
     pub pseudo: String,
     pub h: [u8; 16],
@@ -78,10 +85,20 @@ pub struct Compte {
 }
 
 fn poster(srv: &Serveur, route: &str, corps: &Value, session: Option<&str>) -> Reponse {
-    let entetes: Vec<_> = session
-        .map(|s| ("X-Shh-Session", s.to_owned()))
-        .into_iter()
-        .collect();
+    poster_de(srv, route, corps, session, false)
+}
+
+/// `site` : la requête vient d'un navigateur.
+fn poster_de(
+    srv: &Serveur,
+    route: &str,
+    corps: &Value,
+    session: Option<&str>,
+    site: bool,
+) -> Reponse {
+    let session = session.map(|s| ("X-Shh-Session", s.to_owned()));
+    let origine = site.then(|| ("Origin", srv.origine()));
+    let entetes: Vec<_> = session.into_iter().chain(origine).collect();
     let corps = corps.to_string();
     let corps = Some(("application/json", corps.as_bytes()));
     let r = srv.requete("POST", &format!("/api/account/{route}"), &entetes, corps);
@@ -132,8 +149,30 @@ fn cbor(o: &[u8]) -> Vec<u8> {
     [tete, o.to_vec()].concat()
 }
 
+pub fn lue(r: &Reponse) -> annuaire::Reponse<'_> {
+    annuaire::Reponse {
+        statut: r.statut,
+        date_ms: None,
+        corps: &r.corps,
+    }
+}
+
+fn champs(p: &Value) -> compte::Preuve<'_> {
+    let de = |k: &str| p[k].as_str().unwrap();
+    compte::Preuve {
+        altcha: de("altcha"),
+        hp: de("hp"),
+        shown_at: de("shown_at"),
+    }
+}
+
+fn ouvrir(cle: &Cle, ad: &[u8], env: &[u8]) -> Vec<u8> {
+    let (nonce, c) = env.split_first_chunk().unwrap();
+    dechiffrer(cle, ad, *nonce, c).unwrap()
+}
+
 impl Passkey {
-    /// Présente, vérifiée, sauvegardable et sauvegardée.
+    /// Présente, vérifiée, sauvegardable et sauvegardée ; compteur toujours nul, comme elles.
     const DRAPEAUX: u8 = 0x01 | 0x04 | 0x08 | 0x10;
 
     fn creer(&self, srv: &Serveur, options: &Value) -> Value {
@@ -159,7 +198,7 @@ impl Passkey {
 
     fn obtenir(&self, srv: &Serveur, options: &Value, h: &[u8]) -> Value {
         let rp = sha256(options["rpId"].as_str().unwrap().as_bytes());
-        let donnees = [&rp[..], &[Self::DRAPEAUX, 0, 0, 0, 1]].concat();
+        let donnees = [&rp[..], &[Self::DRAPEAUX, 0, 0, 0, 0]].concat();
         let client = client(srv, "webauthn.get", options);
         let s: Signature = self.cle.sign(&[&donnees[..], &sha256(&client)].concat());
         json!({ "id": b64u(&self.id), "rawId": b64u(&self.id), "type": "public-key",
@@ -205,7 +244,9 @@ impl Compte {
             theme: None,
             verrou: None,
             pass: None,
+            cle_verifiee: None,
             identites: Vec::new(),
+            telephone: None,
             inconnus: Default::default(),
         };
         let recup = CleRecup::new(Zeroizing::new(c.recup));
@@ -244,9 +285,184 @@ impl Compte {
     }
 
     pub fn deconnecter(&mut self, srv: &Serveur) {
-        let r = poster(srv, "signout", &json!({}), Some(&self.session));
+        let r = self.demander(srv, &compte::deconnecter());
         assert_eq!(r.statut, 200, "{}", r.json());
         self.session.clear();
+    }
+
+    /// Une requête du moteur.
+    pub fn demander(&self, srv: &Serveur, q: &Requete) -> Reponse {
+        let methode = match q.methode {
+            Methode::Get => "GET",
+            Methode::Post => "POST",
+            Methode::Put => "PUT",
+        };
+        let session = q.session.then(|| ("X-Shh-Session", self.session.clone()));
+        let corps = match &q.corps {
+            Corps::Json(o) => Some(("application/json", &o[..])),
+            _ => None,
+        };
+        let entetes: Vec<_> = session.into_iter().collect();
+        let r = srv.requete(methode, &format!("/api/{}", q.route), &entetes, corps);
+        r.expect("serveur injoignable")
+    }
+
+    fn appareil(&self, defi: &[u8]) -> Appareil {
+        let s: Signature = self.appareil.sign(&compte::a_signer(defi));
+        let cle = publique(&self.appareil).try_into().unwrap();
+        Appareil::signe(cle, s.to_der().as_bytes()).unwrap()
+    }
+
+    /// Le même compte sur un téléphone neuf.
+    pub fn ailleurs(&self) -> Self {
+        Self {
+            session: String::new(),
+            appareil: aleatoire(),
+            ..self.clone()
+        }
+    }
+
+    pub fn etat_vu(
+        &self,
+        srv: &Serveur,
+        v: &mut Veille,
+    ) -> Option<shhdrop_messagerie::session::Ordre> {
+        let r = self.demander(srv, &compte::etat());
+        v.etat(Some(&lue(&r)), srv.date_ms.get())
+    }
+
+    pub fn par_passkey(&self, srv: &Serveur) -> Entree {
+        let r = self.demander(srv, &compte::connecter());
+        let c = lire_ceremonie(&lue(&r)).unwrap();
+        let cred = self.signe(srv, &c.options);
+        let p = preuve(srv);
+        let q = compte::connecter_fin(&c.etape, &cred, &champs(&p), &self.appareil(&c.etape));
+        lire_entree(&lue(&self.demander(srv, &q.unwrap()))).unwrap()
+    }
+
+    pub fn par_cle(&self, srv: &Serveur) -> Entree {
+        let p = preuve(srv);
+        let p = champs(&p);
+        let a = self.appareil(&compte::defi_recup(p.altcha));
+        let a_r = CleRecup::new(Zeroizing::new(self.recup)).acces();
+        let q = compte::recuperer(&a_r, &p, &a);
+        lire_entree(&lue(&self.demander(srv, &q))).unwrap()
+    }
+
+    /// Entré : la clé du compte se rouvre.
+    pub fn entrer(&mut self, o: &Ouverte) {
+        assert_eq!(o.h, self.h);
+        self.session = o.session.to_string();
+        let k = match &o.par {
+            Ouvre::Passkey {
+                cred_id,
+                enveloppes,
+            } => {
+                let ad = ad_enveloppe_prf(&self.h, cred_id).unwrap();
+                ouvrir(&kek_prf(&self.passkey.prf), &ad, &enveloppes[0])
+            }
+            Ouvre::Cle { enveloppe } => {
+                let recup = CleRecup::new(Zeroizing::new(self.recup));
+                ouvrir(&recup.kek(), &ad_enveloppe_recup(&self.h), enveloppe)
+            }
+        };
+        assert_eq!(k, self.k_compte);
+    }
+
+    fn signe(&self, srv: &Serveur, options: &str) -> Vec<u8> {
+        let options = serde_json::from_str(options).unwrap();
+        let mut c = self.passkey.obtenir(srv, &options, &self.h);
+        // Comme le système la rend à l'app.
+        c["clientExtensionResults"] =
+            json!({ "prf": { "results": { "first": b64u(&self.passkey.prf) } } });
+        c.to_string().into_bytes()
+    }
+
+    /// Geste de passkey ; faux : le compte n'en a aucune.
+    pub fn geste(&self, srv: &Serveur) -> bool {
+        let r = self.demander(srv, &compte::geste());
+        let Some(c) = compte::lire_geste(&lue(&r)).unwrap() else {
+            return false;
+        };
+        let q = compte::geste_fin(&c.etape, &self.signe(srv, &c.options));
+        let r = self.demander(srv, &q.unwrap());
+        compte::lire_enveloppes(&lue(&r)).unwrap();
+        true
+    }
+
+    /// Entré par la clé : l'ancienne passkey est retirée, le compte n'en a plus.
+    pub fn retirer_passkey(&self, srv: &Serveur) {
+        let a_r = CleRecup::new(Zeroizing::new(self.recup)).acces();
+        for (route, corps) in [
+            ("reauth/key", json!({ "a_r": b64u(&*a_r) })),
+            (
+                "passkeys/remove",
+                json!({ "cred_id": b64u(&self.passkey.id) }),
+            ),
+        ] {
+            let r = poster(srv, route, &corps, Some(&self.session));
+            assert_eq!(r.statut, 200, "{route} {}", r.json());
+        }
+    }
+
+    pub fn creer_passkey(&mut self, srv: &Serveur) {
+        let r = self.demander(srv, &compte::creer_passkey());
+        let c = lire_ceremonie(&lue(&r)).unwrap();
+        self.passkey = Passkey {
+            id: alea(),
+            cle: aleatoire(),
+            prf: alea(),
+        };
+        let cred = (self.passkey).creer(srv, &serde_json::from_str(&c.options).unwrap());
+        let ad = ad_enveloppe_prf(&self.h, &self.passkey.id).unwrap();
+        let env = unb64u(&enveloppe(&kek_prf(&self.passkey.prf), &ad, &self.k_compte));
+        let env = env.unwrap().try_into().unwrap();
+        let cred = cred.to_string();
+        let q = compte::creer_passkey_fin(&c.etape, cred.as_bytes(), Some(&env), None);
+        let r = self.demander(srv, &q.unwrap());
+        annuaire::lire_rien(&lue(&r)).unwrap();
+    }
+
+    /// Une session du site pour ce compte, qui demande `geste`.
+    pub fn demander_du_site(&self, srv: &Serveur, geste: &str) -> String {
+        let d = poster_de(srv, "signin/begin", &json!({}), None, true).json();
+        let corps = json!({ "etape": d["etape"], "persistante": false,
+            "credential": self.passkey.obtenir(srv, &d["options"], &self.h) });
+        let r = poster_de(
+            srv,
+            "signin/finish",
+            &joindre(corps, preuve(srv)),
+            None,
+            true,
+        );
+        assert_eq!(r.statut, 200, "{}", r.json());
+        let s = r.json()["session"].as_str().unwrap().to_owned();
+        let r = poster_de(
+            srv,
+            "request",
+            &json!({ "geste": geste, "passkey": "" }),
+            Some(&s),
+            true,
+        );
+        assert!(r.json()["demande"].is_object(), "{}", r.json());
+        s
+    }
+
+    pub fn repondre(
+        &self,
+        srv: &Serveur,
+        d: &Demande,
+        accepter: bool,
+    ) -> Result<(), annuaire::Erreur> {
+        annuaire::lire_rien(&lue(&self.demander(srv, &compte::repondre(d, accepter))))
+    }
+
+    pub fn etat_du_site(&self, srv: &Serveur, session: &str) -> Value {
+        let l = [
+            ("X-Shh-Session", session.to_owned()),
+            ("Origin", srv.origine()),
+        ];
+        srv.requete("GET", "/api/account", &l, None).unwrap().json()
     }
 
     /// Compte supprimé, après un geste de passkey.
@@ -265,23 +481,10 @@ impl Compte {
 
     /// La passkey signe, sa sortie PRF rouvre la clé du compte.
     pub fn reconnecter(&mut self, srv: &Serveur) {
-        let d = poster(srv, "signin/begin", &json!({}), None).json();
-        let etape = d["etape"].as_str().unwrap();
-        let corps = json!({
-            "etape": etape,
-            "credential": self.passkey.obtenir(srv, &d["options"], &self.h),
-            "persistante": true,
-            "appareil": self.signer(etape),
-        });
-        let r = poster(srv, "signin/finish", &joindre(corps, preuve(srv)), None);
-        assert_eq!(r.statut, 200, "{}", r.json());
-        let r = r.json();
-        self.session = r["session"].as_str().unwrap().to_owned();
-        let env = unb64u(r["enveloppes"][0].as_str().unwrap()).unwrap();
-        let ad = ad_enveloppe_prf(&self.h, &self.passkey.id).unwrap();
-        let (nonce, c) = env.split_first_chunk().unwrap();
-        let k = dechiffrer(&kek_prf(&self.passkey.prf), &ad, *nonce, c);
-        assert_eq!(k.unwrap(), self.k_compte);
+        match self.par_passkey(srv) {
+            Entree::Ouverte(o) => self.entrer(&o),
+            Entree::Code { .. } => panic!("code demandé au téléphone du compte"),
+        }
     }
 
     // ---------------------------------------------------------------- coffres

@@ -376,6 +376,65 @@ note effacée. Chaque pas est refait jusqu'à sa réponse ; à l'ouverture, l'ap
 messages `fin` partent par `transport::Evenement::Deposer`, sans abonnement. Tests : arrêt après chaque action, sans réseau,
 dépôt refusé un moment.
 
+**Deux sessions** (D42-225, D42-234, 30 décembre 2026 ; `src/compte.rs` : requêtes et lectures ; `src/session.rs` : ce que l'app en fait).
+Le serveur décide, l'app obéit. Contrat de l'app :
+
+1. **Requêtes** (`compte`) : envoyées telles quelles, comme celles de l'annuaire, sans `Origin` ni `Sec-Fetch-Site`. L'app donne au
+   système les options de `Ceremonie`, et au moteur la réponse JSON entière : la sortie PRF en est retirée ici, elle ne part jamais.
+   La puce du téléphone signe `a_signer(etape)`, ou `a_signer(defi_recup(altcha))` pour la clé de récupération (`Appareil::signe`).
+2. **Entrer** : `connecter` ou `recuperer`, puis `lire_entree`. `Entree::Code` : autre téléphone ; la personne tape les 8 chiffres
+   donnés par l'ancien ou le site (`entrer_par_code`), 403 `code` : à retaper, 404 : tout refaire. Sur l'ancien : `geste`, puis
+   `code_telephone`. Avant d'entrer, si un ancien jeton est gardé, faire d'abord le point 4 avec lui.
+3. **Entré par la clé** (`Ouvre::Cle`) : `creer_passkey` tout de suite (session récente), et `Changement::CleVerifiee`. App tuée avant :
+   `Etat::passkey` faux, la proposer encore. `lire_geste` rend `None` (403 `sans_passkey`) : en créer une, puis refaire le geste, que
+   la création ne remplace pas.
+4. **État** : à l'ouverture, au premier plan et à **chaque** réveil, même en arrière-plan, envoyer `compte::etat` avec le jeton gardé
+   et donner la réponse (`None` : pas de réseau) à `Veille::etat`, puis garder `Veille::en_octets`, chiffré. Toute autre réponse à
+   une requête de session (coffres, annuaire) : `session::refusee`.
+
+   | `Ordre` | L'app |
+   |---|---|
+   | `Verrouiller` | se verrouille aussitôt (visage, empreinte ou code du téléphone), puis montre `Veille::demande` |
+   | `Reconnecter` | propose de se connecter ; n'efface rien ; **garde le jeton refusé** jusqu'à la session suivante et refait le point 4 avec lui |
+   | `Effacer` | point 6 |
+   | `Supprimer` | « Compte supprimé », ci-dessous |
+
+   Relancée avec une demande gardée et pas accordée : verrouillée d'abord. Un bannissement, une panne ou une réponse illisible
+   ne changent rien.
+5. **Répondre** : `geste`, puis `compte::repondre` avec **la demande affichée**, pas la dernière lue : geste, échéance et passkey visée
+   repartent tels quels, une autre demande arrivée entre-temps donne 404. Puis point 4. Refusée et `Etat::cle_a_changer` : proposer
+   une nouvelle clé (`renouveler_cle`).
+6. **Effacer** : `app::Evenement::Fermer`, puis tout ce que « Se déconnecter » efface (« Sixième tranche, part 2 »), identités ajoutées
+   d'abord : rien ne les nomme plus une fois la première partie. **Ni** `SupprimerIdentite` **ni** `supprimer_identite` : elles
+   vivent dans le compte et reviennent sur l'autre téléphone. Ensuite seulement `compte::deconnecter` avec le jeton, puis oublier le
+   jeton. App tuée au milieu : le jeton est encore là, le serveur redit l'ordre.
+7. **Sans réseau** : `Veille::fin` est l'heure du serveur où un téléphone à déconnecter s'efface seul ; prévoir un réveil, et donner à
+   `Veille::etat(None, heure)` celle de `App::heure` ou de `hors_ligne::reprendre`. Le jeton reste : au retour, le serveur dit
+   `effacer`, ou la session vaut encore (demande annulée entre-temps) et le compte se rouvre, sans ses messages.
+8. **Rappel des six mois**, dans l'app seule : `Profil::cle_a_verifier(heure)`. La clé retapée ouvre `enveloppe_cle` sur l'appareil, rien
+   d'elle ne part ; puis `Changement::CleVerifiee(mois_de(heure))`, comme après l'inscription et une clé renouvelée.
+
+Le téléphone (`Ouverture::telephone`, `coffres::Telephone::declare`) est écrit au coffre de profil par `App`, seule, à l'ouverture et au
+premier plan : si une valeur change, sinon 15 min au moins après la dernière fois. L'app n'en reçoit aucun `Fait`. Texte gardé :
+ASCII visible et espaces simples, moins que ce que le site admet ; un autre texte est laissé de côté.
+
+Qui peut tricher, qui l'en empêche :
+
+- **App modifiée** : elle peut ignorer le verrou et l'ordre d'effacer, garder ce qu'elle a déjà, déclarer un faux modèle ou une fausse
+  minute (rien ne s'autorise dessus), taire le rappel. Le serveur l'empêche d'entrer sans code, de donner un code ou de répondre sans
+  geste récent, de répondre à une autre demande, de garder sa session une fois remplacée. Les boîtes, anonymes, ne connaissent pas
+  la session : elle y lit et y écrit encore jusqu'aux laissez-passer d'une heure (D42-228, pas faits).
+- **Serveur menteur** : il peut faire effacer le téléphone (`effacer`), faire effacer chez les contacts (`supprime`), taire une demande,
+  en inventer une, laisser entrer un téléphone sans code. Il n'y gagne aucun contenu : ni clé du compte, ni sortie PRF, ni clé de
+  récupération ne lui arrivent, et un téléphone entré sans la passkey ni la clé n'ouvre pas les coffres.
+
+Limites : un téléphone sans réseau **avant** la demande ne la voit pas ; éteint, il ne s'efface qu'en se rallumant, et iOS ne garantit
+pas l'heure d'un réveil. Téléphone redémarré : l'heure n'est connue qu'au moins, l'effacement vient plus tard, jamais trop tôt.
+L'inscription n'est pas dans le moteur.
+
+Tests : `tests/compte.rs`, `tests/coffres.rs` (vecteurs `telephone-v1.json`), `tests/app.rs` ; contre le vrai serveur,
+`tests/reel/sessions.rs`.
+
 **Compte supprimé** (D42-236, 30 décembre 2026, `src/suppression.rs`) : ce que la personne a écrit s'efface chez ses contacts, lu ou
 non, puis tout ici. Contrat de l'app :
 
@@ -731,7 +790,7 @@ ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des b
 ne peut pas passer de fonction au moteur.
 
 - **Événements** : `Relire { demande }`, `Changer { demande, quoi }` (`Changement::Photo`, `Langue`, `Theme`,
-  `Verrou`), les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`. **Actions** : celles de
+  `Verrou`, `PhotoAjoutee`, `CleVerifiee` ; `Telephone` : la machine de tête seule), les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`. **Actions** : celles de
   `coffres::Coffre` (`Lire`, `Sceller`, `Retenir`, `Fait`).
 - Chaque changement ne touche qu'à son champ et se rejoue sur le coffre du serveur après un conflit : deux
   appareils qui changent deux réglages en même temps les gardent tous les deux ; le pseudo, le pass (champ
@@ -910,8 +969,8 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
   privé, ni identité, ni clés de conversation, ni jetons, ni appel ; tout événement suivant est ignoré
   (`Ouvrir` : `Ferme`). **Ce qui reste à l'app, à effacer par elle** : l'enregistrement de l'appareil, les
   enregistrements des conversations, la réserve de jetons, les écarts (`Ecarts`), `HorsLigne`, `Ancre`, les deux numéros de coffre retenus, la copie du
-  réglage du verrou, son historique d'appels et ses messages affichés, la session ; la clé d'appareil
-  (`shhdrop-appareil`) reste (règles du projet). Le moteur n'a pas de disque : il ne peut pas vérifier cet
+  réglage du verrou, son historique d'appels et ses messages affichés, la demande (`Veille`), la session ; la clé
+  d'appareil, dans la puce, reste. Le moteur n'a pas de disque : il ne peut pas vérifier cet
   effacement.
 - **Garde-fous** (30 décembre 2026, `src/contrats.rs`, conception `docs/conception/specs/2026-12-30-garde-fous.md`) :
   ce qui doit être vrai après chaque action, écrit une fois, vérifié par le simulateur à chaque pas et par la machine
@@ -1038,6 +1097,7 @@ cargo test -p shhdrop-messagerie --test conversations                           
 cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
 cargo test -p shhdrop-messagerie --test contacts                                 # inscription, jetons, recherche, demandes, coffre
 cargo test -p shhdrop-messagerie --test coffre_ecriture                          # lecture et écriture d'un coffre
+cargo test -p shhdrop-messagerie --test compte                                   # requêtes du compte, vie de la session
 cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
 cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
@@ -1052,7 +1112,7 @@ make -C .. test-moteur-serveur                                                  
 ```
 
 `tests/vrai_serveur.rs` : des téléphones (`App` entière) face aux vrais binaires du serveur (HTTP, WebSocket) et du relais des
-appels (UDP), sur des données jetables. Deux essais :
+appels (UDP), sur des données jetables. Trois essais :
 
 - `moteur_et_serveur` : inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
   fichier et ses refus, deuxième identité, deux appels par le relais (média faux ; adresse masquée si un seul la refuse), coupures,
@@ -1063,8 +1123,10 @@ appels (UDP), sur des données jetables. Deux essais :
   clair exprès est trouvé.
 - `demandes_suggestions_qr_et_suite` : suggestions, code de sécurité, refus puis seconde demande, blocage (app modifiée
   comprise), introuvable et son QR, KeyPackage d'une suite plus faible refusé, routes sans session.
+- `nouveau_telephone_demande_du_site_et_passkey_recreee` : code faux puis bon, ancien téléphone qui reçoit `effacer`, demande du site
+  refusée puis acceptée, compte entré par la clé et sans passkey.
 
-Limites : l'inscription, la passkey, le scellement et l'envoi du fichier sont faits par l'essai (`tests/reel/`), pas par le moteur,
+Limites : l'inscription, le geste de passkey, le scellement et l'envoi du fichier sont faits par l'essai (`tests/reel/`), pas par le moteur,
 qui ne les a pas ; pas de TLS ni de Caddy ; pas de vraie pile WebRTC ; ni Apple ni Google.
 
 ## « C'est bien toi ? »

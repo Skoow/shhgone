@@ -338,4 +338,4 @@ Le site ne rejoue pas ce fichier (il n'est plus modifié jusqu'au retrait de la 
 
 ## Téléphone déclaré par l'app (`telephone-v1.json`)
 
-Champ `telephone` du coffre de profil (conception `2026-11-22-compte-passkey-design.md` §3.7), écrit par l'app seule. `cas` : `telephone` tel qu'il est dans le JSON → `attendu`, ce que le site en garde au moment `maintenant` (`null` : rien ; champ faux : `null`), et `affiche`, le nom montré. Rejoué par le site (`web/src/account/telephone.test.ts`) ; le moteur, qui l'écrit, doit le rejouer aussi.
+Champ `telephone` du coffre de profil (conception `2026-11-22-compte-passkey-design.md` §3.7), écrit par l'app seule. `cas` : `telephone` tel qu'il est dans le JSON → `attendu`, ce que le site en garde au moment `maintenant` (`null` : rien ; champ faux : `null`), et `affiche`, le nom montré. Rejoué par le site (`web/src/account/telephone.test.ts`) et, texte par texte, par le moteur qui l'écrit (`engine/messagerie/tests/coffres.rs`), sauf l'avance d'horloge, jugée par le site seul.

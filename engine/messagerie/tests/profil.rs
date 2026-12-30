@@ -25,7 +25,9 @@ fn profil() -> Profil {
         theme: None,
         verrou: None,
         pass: Some("pass-d-avant".to_owned()),
+        cle_verifiee: None,
         identites: Vec::new(),
+        telephone: None,
         inconnus: Default::default(),
     }
 }

@@ -25,9 +25,15 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
 **Garde-fous** (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`) : codés dans le moteur ; reste la partie des apps (§6 de la
 conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-controle-ecoute.md`.
 
-**Moteur, à brancher sur les deux sessions** (D42-225, serveur et site faits ; contrat : conception du compte par passkey §3.7, §3.8) : code d'un nouveau téléphone,
-demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, réponse après la passkey, effacement complet (identités ajoutées d'abord), compte supprimé (README du moteur, « Compte supprimé »), 24 h comptées même hors ligne ;
-à la première ouverture du nouveau téléphone, changer les secrets de lecture des boîtes : une app modifiée sur l'ancien les garde.
+**Deux sessions, moteur fait** (D42-225 ; contrat de l'app : README du moteur, « Deux sessions » et « Compte supprimé »). Reste :
+- **Secrets des boîtes au nouveau téléphone** (D42-228) : à son retour il remplace déjà les lecteurs par son propre jeton de lecture. Mais tous les jetons, celui d'écriture
+  compris, viennent de `S_conv`, que l'ancien téléphone connaît : une app modifiée peut les recalculer et reposer les siens. Les changer vraiment demande un `S_conv` neuf,
+  donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, pas faits) ferment cet accès sans cela : à trancher.
+- **À trancher, 24 h sans réseau** : un téléphone qui a vu la demande s'efface seul à l'échéance (D42-225) ; annulée sur le site entre-temps, les messages sont perdus quand
+  même. D42-228 (limites) dit l'inverse : pas d'effacement avant le retour.
+- Moyen : marquer le téléphone réécrit tout le coffre de profil, photos comprises (256 Kio au plus), toutes les 15 min au plus. À mesurer ; sinon, écart plus long.
+- Faible : conception du compte §6.4, un code faux y donne 403 `identifiants` ; le serveur répond `code`.
+- Faible : `Prive.cle_verifiee` du moteur ne sert plus (coffre de profil depuis le 30 décembre).
 
 **À améliorer, trouvé le 30 décembre**
 - **Carte (D42-243)** : vérifier que les cartes servies par notre serveur contiennent les noms de rues et les numéros, et ce que ça pèse ; écrire la recherche d'adresse sur le téléphone.
@@ -47,7 +53,7 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 - Faible : `docs/regles-projet.md` (passkeys du compte) décrit encore la base `shhdrop-appareil` du site, retirée avec D42-225.
 - Pas relus en détail : `groupe.rs`, `message.rs`, `stockage.rs`, `texte.rs`, `trajet.rs`, `description.rs` d'`engine/salon`, avec les groupes.
 
-**Moteur, manque avant l'app** : inscription, passkey, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne
+**Moteur, manque avant l'app** : inscription, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne
 sont pas dans le moteur (`tests/reel/` les fait à sa place).
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;

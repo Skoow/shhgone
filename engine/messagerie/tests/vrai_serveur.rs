@@ -14,6 +14,8 @@ mod fichier;
 mod relais;
 #[path = "reel/serveur.rs"]
 mod serveur;
+#[path = "reel/sessions.rs"]
+mod sessions;
 #[path = "reel/telephone.rs"]
 mod telephone;
 
@@ -536,6 +538,16 @@ fn lecture(srv: &Serveur, boite: &[u8; 16], sauf: Option<[u8; 32]>) -> [u8; 32] 
     let mut l = l.flat_map(|t| t.octets[3..].as_chunks::<56>().0);
     let l = l.find(|x| x[..16] == *boite && Some(&x[16..48]) != sauf.as_ref().map(|s| &s[..]));
     l.expect("aucun abonnement")[16..48].try_into().unwrap()
+}
+
+/// Un compte change de téléphone, répond au site, et retrouve une passkey.
+#[test]
+fn nouveau_telephone_demande_du_site_et_passkey_recreee() {
+    let Some(mut m) = Monde::lancer() else { return };
+    let a = m.inscrire(PSEUDOS[0], &Prive::default());
+    m.attendre("téléphone déclaré", |m| m.tels[a.tel].file.is_empty());
+    sessions::declare(&m.srv, &m.tels[a.tel].compte);
+    sessions::changer_de_telephone(&m.srv, &mut m.tels[a.tel].compte);
 }
 
 #[test]

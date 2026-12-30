@@ -43,7 +43,9 @@
 //! machine.
 use crate::annuaire::Niveau;
 use crate::appels::{self, Appels, Qui, Vue};
-use crate::coffres::{self, Bouclier, Coffre, ErreurEcriture, IdIdentite, Prive, Profil};
+use crate::coffres::{
+    self, Bouclier, Coffre, ErreurEcriture, IdIdentite, Prive, Profil, Telephone,
+};
 use crate::contacts::{self, Contacts};
 use crate::contrats::{self, Constat, Contrat, Coupe, Ecarts, Veilleur};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
@@ -75,6 +77,9 @@ const PURGE: u64 = TETE | 1 << 57;
 const ATTENTE_PURGE: u64 = 5_000;
 /// Photo d'une identité partie, retirée du profil.
 const PHOTO: u64 = TETE | 1 << 59;
+
+/// Ce téléphone, déclaré au coffre de profil.
+const TELEPHONE: u64 = TETE | 1 << 56;
 
 /// Une identité : aucune pour la première.
 pub type Soi = Option<IdIdentite>;
@@ -114,6 +119,8 @@ pub struct Ouverture {
     pub departs: Vec<(IdIdentite, Secret)>,
     /// Écarts gardés ([`Action::Ecarts`]) ; absents : aucun.
     pub ecarts: Vec<u8>,
+    /// Ce téléphone ([`Telephone::declare`]), montré sur le site.
+    pub telephone: Telephone,
     /// [`Action::Ancre`] gardée, déchiffrée par l'app ; absente ou illisible : vide.
     pub ancre: Option<Secret>,
     /// [`Action::HorsLigne`] gardé, de même.
@@ -316,6 +323,7 @@ pub struct App {
     reveil: Option<u64>,
     veilleur: Veilleur,
     ecarts: Ecarts,
+    telephone: Telephone,
     demarrage: Option<String>,
     /// Heure que l'appareil gardait, reprise au premier événement.
     gardee: Option<Ancre>,
@@ -359,6 +367,7 @@ impl App {
             reveil: None,
             veilleur: Veilleur::default(),
             ecarts: Ecarts::lire(&o.ecarts),
+            telephone: o.telephone,
             demarrage: o.demarrage,
             gardee,
             ancre: Ancre::default(),
@@ -649,6 +658,7 @@ impl App {
             Evenement::PremierPlan => {
                 self.aux_conversations(cx, || V::PremierPlan, &mut out);
                 self.a_chacune(cx, || discussions::Evenement::Heure, &mut out);
+                self.declarer(cx, &mut out);
             }
             Evenement::Deverrouillee => {
                 self.a_chacune(cx, || discussions::Evenement::Deverrouillee, &mut out)
@@ -785,6 +795,24 @@ impl App {
         self.appels = Some(Appels::ouvrir(ik));
         self.ouvrir_discussions(cx, None, Some(ik), out);
         self.ouverte(Ok(()), out);
+        self.declarer(cx, out);
+    }
+
+    /// À l'ouverture et à chaque premier plan ; le coffre dit s'il y a lieu d'écrire. Un raté se refait
+    /// au suivant.
+    fn declarer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        if self.appels.is_none() {
+            return;
+        }
+        let telephone = Telephone {
+            vu: Some(cx.maintenant / 60_000),
+            ..self.telephone.clone()
+        };
+        let e = profil::Evenement::Changer {
+            demande: TELEPHONE,
+            quoi: Changement::Telephone(telephone),
+        };
+        self.au_profil(cx, e, out);
     }
 
     /// Sans `moi` : à lire seulement, les conversations ne sont pas ouvertes.
@@ -909,7 +937,10 @@ impl App {
                     }
                     Err(e) => self.ouverte(Err(Erreur::Profil(e)), out),
                 },
-                coffres::Action::Fait { demande: PHOTO, .. } => {}
+                coffres::Action::Fait {
+                    demande: PHOTO | TELEPHONE,
+                    ..
+                } => {}
                 a => out.push(Action::Profil(a)),
             }
         }

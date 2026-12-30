@@ -9,6 +9,7 @@ pub mod annuaire;
 pub mod app;
 pub mod appels;
 pub mod coffres;
+pub mod compte;
 pub mod contacts;
 pub mod contrats;
 pub mod conversations;
@@ -21,6 +22,7 @@ pub mod profil;
 pub mod protocole;
 mod regles;
 mod relais;
+pub mod session;
 pub mod suppression;
 mod transport;
 

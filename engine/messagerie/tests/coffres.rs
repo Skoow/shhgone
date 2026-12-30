@@ -8,8 +8,8 @@ use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::coffres::{
     Ajoutee, Bloque, Bouclier, Contact, Conversation, Duree, Erreur, Jeu, Langue, Liste,
-    PhotoAjoutee, Prive, Profil, Sorte, Theme, VERSION_MAX, Verrou, clair, decouper,
-    donnees_authentifiees, json_du_clair, sceller,
+    PhotoAjoutee, Prive, Profil, Sorte, Telephone, Theme, VERSION_MAX, Verrou, clair, decouper,
+    donnees_authentifiees, json_du_clair, mois_de, sceller,
 };
 use shhdrop_messagerie::preuve::{self, Reconnue};
 use zeroize::Zeroizing;
@@ -245,7 +245,9 @@ fn lea() -> Profil {
         theme: None,
         verrou: None,
         pass: None,
+        cle_verifiee: None,
         identites: Vec::new(),
+        telephone: None,
         inconnus: Default::default(),
     }
 }
@@ -1411,4 +1413,92 @@ fn prive_bouclier_garde_avec_le_contact() {
             "{hostile}"
         );
     }
+}
+
+// ------------------------------------------------------------ le téléphone, la clé vérifiée
+
+/// Vecteurs communs avec le site (`web/src/account/telephone.test.ts`) : un texte que le site
+/// ignorerait n'est ni écrit ni relu.
+#[test]
+fn telephone_declare_champ_par_champ_comme_le_site_le_juge() {
+    let v: Value = serde_json::from_str(include_str!("../../vectors/telephone-v1.json")).unwrap();
+    let cas = v["cas"].as_array().unwrap();
+    assert!(cas.len() > 15);
+    for c in cas {
+        let de = |k: &str| c["telephone"][k].as_str().unwrap_or("");
+        let t = Telephone::declare(de("marque"), de("modele"), de("systeme"), de("app"));
+        let p = profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr",
+            "telephone": c["telephone"] }));
+        let lu = p.unwrap().telephone;
+        for (k, x) in [
+            ("marque", &t.marque),
+            ("modele", &t.modele),
+            ("systeme", &t.systeme),
+            ("app", &t.app),
+        ] {
+            let attendu = c["attendu"][k].as_str();
+            assert_eq!(x.as_deref(), attendu, "{} : {k}", c["nom"]);
+            let lu = lu.as_ref().and_then(|l| match k {
+                "marque" => l.marque.as_deref(),
+                "modele" => l.modele.as_deref(),
+                "systeme" => l.systeme.as_deref(),
+                _ => l.app.as_deref(),
+            });
+            assert_eq!(lu, attendu, "{} relu : {k}", c["nom"]);
+        }
+        // L'avenir se juge à l'affichage, sur le site : ici, seulement une vraie minute.
+        if c["nom"] != "moment futur" {
+            let vu = lu.and_then(|l| l.vu).is_some();
+            assert_eq!(vu, c["attendu"]["vu"].is_string(), "{}", c["nom"]);
+        }
+    }
+}
+
+#[test]
+fn profil_telephone_et_cle_verifiee_a_leur_place_faux_ignores() {
+    let p = Profil {
+        cle_verifiee: Some("2026-06".into()),
+        telephone: Some(Telephone {
+            vu: Some(1_798_649_280_000 / 60_000),
+            ..Telephone::declare("Google", "Pixel 9", "", "1.2.0")
+        }),
+        ..lea()
+    };
+    let j = p.en_json().unwrap();
+    assert!(texte(&j).ends_with(concat!(
+        r#""pass":null,"cle_verifiee":"2026-06","telephone":{"marque":"Google","#,
+        r#""modele":"Pixel 9","app":"1.2.0","vu":"2026-12-30T16:48Z"}}"#
+    )));
+    assert_eq!(Profil::de_json(&j), Ok(p));
+    for faux in [json!("2026-13"), json!(202612), json!(null)] {
+        let p = profil(json!({ "v": 1, "pseudo": "Lea", "langue": "fr", "cle_verifiee": faux }));
+        assert_eq!(p.unwrap().cle_verifiee, None);
+    }
+    let invalide = Profil {
+        cle_verifiee: Some("juin".into()),
+        ..lea()
+    };
+    assert_eq!(invalide.en_json().err(), Some(Erreur::Invalide));
+}
+
+#[test]
+fn rappel_de_la_cle_six_mois_apres_le_mois_de_la_derniere_preuve() {
+    let jour = |j: u64| j * 86_400_000;
+    // 30 juin, 1er juillet, 31 décembre 2026, 1er janvier 2027.
+    for (j, mois) in [
+        (20_634, "2026-06"),
+        (20_635, "2026-07"),
+        (20_818, "2026-12"),
+        (20_819, "2027-01"),
+    ] {
+        assert_eq!(mois_de(jour(j)), mois);
+    }
+    let avec = |m: &str| Profil {
+        cle_verifiee: Some(m.into()),
+        ..lea()
+    };
+    assert!(!avec("2026-07").cle_a_verifier(jour(20_818)));
+    assert!(avec("2026-07").cle_a_verifier(jour(20_819)));
+    assert!(avec("2026-06").cle_a_verifier(jour(20_818)));
+    assert!(!lea().cle_a_verifier(jour(20_819)));
 }
