@@ -47,3 +47,26 @@ Deux relectures d'attaquant (app et site ; serveur et réseau) et onze robots de
 **Reste** : la mémoire de Caddy est calculée d'après une mesure (100 Ko par téléphone), à refaire sur le vrai serveur ; une attaque venue de
 milliers d'adresses relève de la protection de l'hébergeur. Pas relus en entier : reprise et persistance des salons, partages détachés,
 sauvegarde.
+
+## Campagne complète du 30 décembre 2026
+
+Après le retrait de l'ancien service, relecture neuve de ce qui reste, puis essais. Chaque défaut corrigé a son essai.
+
+**Lu en entier** : `engine/messagerie/src` ; `server/` hors essais ; `web/src` et les textes ; scripts de `deploy/`. **Lu en partie** :
+`engine/core`, `engine/salon` (code de groupe non relu), styles et dessins de la maquette, README de `deploy/`.
+
+**Essayé**
+- Moteur : simulateur à graines, 14 000 passages sans échec (fichiers, horloge qui saute, réponses doublées, tardives ou abîmées), banc à coupures.
+- Vrai moteur face au vrai serveur (`make test-moteur-serveur`) : contacts, messages, fichier, signaux d'appel, blocage, identités, déconnexion,
+  serveur tué en pleine rafale ; « le serveur ne voit rien » avec contre-épreuve.
+- Contact à l'app modifiée, avec les bonnes clés : 250 graines, aucun défaut.
+- Serveur : 25 arrêts brutaux pendant des écritures, disque plein, requêtes jumelles, 8 fuzz de 60 s, `-race`.
+- Site : Chromium et WebKit, téléphone et ordinateur (suite `ui` entière verte sur `12349e0`). Maquette : parcours au hasard sans erreur.
+- Installation depuis la 1.0.7 : coupée à chaque étape, retour arrière, effacement sous le compte 65532 (CI).
+
+**Défauts graves trouvés ce jour, corrigés** : micro resté ouvert si on se déconnecte pendant son ouverture ; bail du micro écrasé, micro coupé
+au bout de 3 s en plein appel ; plus aucun message envoyé si la puce ne répond pas à une demande de signature ; contact accepté sans
+conversation si une écriture rate ; retour automatique à la 1.0.7 impossible (Caddy absent de son image). Le détail est dans les commits.
+
+**Pas vérifiable ici** : vrais téléphones, micros, casques et notifications ; réglages du serveur en ligne ; TLS et Caddy avec le moteur ; Firefox.
+Aucune relecture ne prouve l'absence de défaut : la dernière passe en a encore trouvé, dont un grave.

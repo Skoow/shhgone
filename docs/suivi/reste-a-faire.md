@@ -20,7 +20,16 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
   le seul code de groupe, il servira aux groupes de l'app (§4, point 4).
 - `salon-wasm` et `jetons-wasm` gardés pour les essais seulement, jamais publiés (§3).
 
-**En cours** : garde-fous (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`).
+**Garde-fous** (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`) : codés dans le moteur ; reste la partie des apps (§6 de la
+conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-controle-ecoute.md`.
+
+**On attend le propriétaire** (30 décembre) : horloge du téléphone reculée de plus de 5 min (garder les messages et relancer leur minuteur,
+conseillé, ou continuer d'effacer) ; messages de qui quitte un groupe (gardés jusqu'à leur minuteur, conseillé, ou effacés chez tous) ;
+limite de 3 appels sans réponse en 5 min (codée dans `Appel::trop_sonne`, à garder ou à retirer) ; retour d'un téléphone absent
+(`RETOUR_MAX`, 24 h aujourd'hui, 7 jours possibles avec le point reposé à l'ouverture).
+
+**Moteur, manque avant l'app** : inscription, passkey, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne
+sont pas dans le moteur (`tests/reel/` les fait à sa place).
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
 relecture de sécurité corrigée ; ordre des messages renvoyés ; signalement des failles sur notre
