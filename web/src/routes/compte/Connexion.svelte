@@ -178,6 +178,8 @@
   {#if bandeau && !(account.erreur === "coffre_recule" && bandeau.texte === t("account.err.recule"))}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
   <CoffreRecule />
   {#if account.sessionFermee && account.etat !== "ouvert"}<div data-session-fermee><Banner kind="info">{t("account.session.closed")}</Banner></div>{/if}
+  <!-- Session gardée que le réseau a empêché de rouvrir : réessayée au retour du réseau ou sur l'onglet. -->
+  {#if account.sessionGardee && account.etat === "absent" && !account.erreur && !bandeau}<div data-session-hors-ligne><Banner kind="info">{t("account.err.reseau")}</Banner></div>{/if}
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
   {#if vue === "attente"}
@@ -189,6 +191,8 @@
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>
     </form>
     <div class="actions"><Button variant="ghost" onpress={annuler}>{t("common.cancel")}</Button></div>
+  {:else if account.etat === "verrouille"}
+    <p class="note" role="status">{t("account.verifying")}</p>
   {:else if !dispo}
     <p class="note" data-sans-passkey>{t("account.nopasskey")}</p>
     <ul class="liens"><li><a href={href("/account/recovery")} onclick={(e) => followLink(e, "/account/recovery")}>{t("account.login.key")}</a></li></ul>

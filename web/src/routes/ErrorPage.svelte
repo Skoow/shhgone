@@ -11,7 +11,7 @@
   const ICONS = { notfound: Compass, unsupported: MonitorX } as const;
   // Titre court, sur une ligne (5 décembre) ; l'explication dans le corps, une idée par ligne.
   const CORPS = {
-    notfound: ["error.notfound.body", "error.notfound.body2"],
+    notfound: ["error.notfound.body"],
     unsupported: ["error.unsupported.body", "error.unsupported.body2", "error.unsupported.body3"],
   } as const;
 

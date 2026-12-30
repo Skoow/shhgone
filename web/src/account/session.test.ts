@@ -350,9 +350,9 @@ describe("parcours téléphone (QR) sur ordinateur", () => {
     rienDePrf();
   });
 
-  it("connexion : « hybride » sur ordinateur, « local » pour cet ordinateur, rien par défaut", async () => {
+  it("connexion : « hybride » sur ordinateur, rien par défaut", async () => {
     await inscription();
-    for (const [p, h] of [["hybride", ["hybrid"]], ["local", ["client-device"]], ["defaut", undefined]] as const) {
+    for (const [p, h] of [["hybride", ["hybrid"]], ["defaut", undefined]] as const) {
       await C.seDeconnecter();
       expect(await C.seConnecter(p, P)).toBe("ouvert");
       expect(indices(auth.assertions.at(-1) as never)).toEqual(h);
@@ -752,7 +752,7 @@ describe("session et déconnexion", () => {
     expect(await C.verifierCle(cle)).toBe(true);
   });
 
-  it("appareils : noms déchiffrés sur l'appareil, « cet appareil » ; déconnecter un appareil ou tous les autres", async () => {
+  it("appareils : noms déchiffrés sur l'appareil, « cet appareil »", async () => {
     srv.reglages.sessionsMax = 2; // sessions ouvertes avant le 13 décembre
     await inscription();
     recharger();
@@ -760,15 +760,7 @@ describe("session et déconnexion", () => {
     const l = await C.appareils();
     expect(l).toHaveLength(2);
     expect(l.map((a) => a.nom)).toEqual(["Firefox · Linux", "Firefox · Linux"]);
-    const autre = l.find((a) => !a.courante)!;
-    await C.deconnecterAppareil(autre.sid);
-    expect(srv.requetes.at(-1)!.body).toEqual({ sid: autre.sid });
-    expect(await C.appareils()).toHaveLength(1);
-    recharger();
-    await C.seConnecter("defaut", P);
-    expect(await C.appareils()).toHaveLength(2);
-    await C.deconnecterAutres();
-    expect((await C.appareils()).map((a) => a.courante)).toEqual([true]);
+    expect(l.filter((a) => a.courante)).toHaveLength(1);
   });
 
   it("suppression : après un geste de passkey, le serveur efface le compte ; passkeys signalées ; l'écran de fin reste", async () => {
@@ -867,15 +859,13 @@ describe("session et déconnexion", () => {
 // D42-148 (24 décembre) : plus aucun chemin de passkey retenu sur l'appareil, sur ordinateur comme
 // sur téléphone.
 describe("aucun chemin de passkey retenu", () => {
-  it("ordinateur : connexion « local » puis « hybride » : rien de gardé ni d'envoyé", async () => {
+  it("ordinateur : connexion « hybride » : rien de gardé ni d'envoyé", async () => {
     await inscription();
     expect(gardes()).not.toContain("parcours");
     recharger();
-    expect(await C.seConnecter("local", P)).toBe("ouvert");
-    recharger();
     expect(await C.seConnecter("hybride", P)).toBe("ouvert");
     expect(gardes().sort()).toEqual(["gens", "session"]);
-    expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/parcours|hybride|"local"/);
+    expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/parcours|hybride/);
     expect("parcoursRetenu" in C).toBe(false);
   });
 

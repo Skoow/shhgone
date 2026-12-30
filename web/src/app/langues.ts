@@ -1,8 +1,7 @@
 // Langue (D42-108, 8 décembre, revient sur la décision n° 16 du 6 décembre) : plus de lien
 // « English / Français » ni de choix gardé sur l'appareil ; la langue suit le navigateur
-// (detectLang), sauf sur les pages bilingues ci-dessous. « /en/account/… »,
-// « /en/send »…, adresses déjà publiées : la même page que sans
-// « /en », en anglais ; « /en » est retiré de l'adresse au chargement (enAppli).
+// (detectLang), sauf sur les pages bilingues ci-dessous. « /en/account/… », adresses déjà
+// publiées : la même page que sans « /en », en anglais ; « /en » est retiré de l'adresse au chargement (enAppli).
 //
 // Pages bilingues (référencement et stabilité de l'affichage) : l'accueil et les pages
 // d'information ont une version anglaise écrite au build sous « /en » (« /en », « /en/security »…),

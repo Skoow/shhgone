@@ -71,7 +71,6 @@
   --hair: rgb(233 236 242 / 0.08);
   --hair-2: rgb(233 236 242 / 0.13);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.06);
-  --seal-light: #C9FBE8;
 
   /* §20.3 lumière d'ambiance (aurore) : plafond de luminance K5 */
   --aur-mint-o: 0.18;
@@ -194,7 +193,6 @@
     --hair: rgb(17 20 27 / 0.09);
     --hair-2: rgb(17 20 27 / 0.15);
     --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
-    --seal-light: #087553;
     --aur-mint-o: 0.16;
     --aur-tide-o: 0.14;
     --aur-ink-o: 0;
@@ -263,7 +261,6 @@
   --hair: rgb(17 20 27 / 0.09);
   --hair-2: rgb(17 20 27 / 0.15);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
-  --seal-light: #087553;
   --aur-mint-o: 0.16;
   --aur-tide-o: 0.14;
   --aur-ink-o: 0;
@@ -315,7 +312,6 @@
     --glass: Canvas;
     --hair: CanvasText;
     --hair-2: CanvasText;
-    --seal-light: Highlight;
     --e-3: none;
     --edge: none;
     --edge-hi: none;

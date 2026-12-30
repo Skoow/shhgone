@@ -102,8 +102,7 @@
 {/snippet}
 
 <article class="info" data-info={name} aria-labelledby="info-title">
-  <PageHeader id="info-title" size="display" title={page.title} lede={page.lede}>
-  </PageHeader>
+  <PageHeader id="info-title" size="display" title={page.title} lede={page.lede} />
 
   <div class={["body", { solo: page.blocks.length <= 2 }]}>
     {#if page.blocks.length > 2}

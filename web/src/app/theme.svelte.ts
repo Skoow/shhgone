@@ -136,7 +136,7 @@ export function suivreTheme(): () => void {
       $effect(() => {
         appliquerTheme(theme.choix);
         // Compte ouvert : la copie sur l'appareil suit le choix du coffre (autre appareil).
-        if (theme.compteOuvert && theme.attente === undefined) garderTheme(theme.choix);
+        if (theme.compteOuvert && theme.attente === undefined) garderTheme((theme.onglet = theme.choix));
       });
     });
     arreter = () => {

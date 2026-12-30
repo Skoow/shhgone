@@ -1,4 +1,4 @@
-// Règles du pseudo montrées pendant la saisie (création de compte, page Compte ; 28 novembre).
+// Règles du pseudo montrées pendant la saisie (page Compte ; 28 novembre).
 // Simple affichage : la règle qui fait foi reste celle du moteur (`shhdrop_core::texte::
 // pseudo_nouveau`, engine/core/src/texte.rs : PSEUDO_NOUVEAU_MIN, PSEUDO_MAX, A-Z a-z 0-9 et `_`, sauf `_` en
 // premier (D42-159), après nettoyage), appliquée par verifierSaisie puis par le serveur. Ces deux fonctions la reprennent

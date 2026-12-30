@@ -78,8 +78,6 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["etiquetterSession", (n) => A.etiquetterSession(n, JETON, B(64)), "POST sessions/label", { etiquette: S(64) }, {}],
   ["etat", (n) => A.etat(n, JETON), "GET ", undefined, ETAT],
   ["sessions", (n) => A.sessions(n, JETON), "GET sessions", undefined, { sessions: [{ sid: S(16), ajoutee: "2026-11", etiquette: S(64), courante: true, persistante: false, par_recup: false }] }],
-  ["fermerSession", (n) => A.fermerSession(n, JETON, { sid: S(16) }), "POST sessions/close", { sid: S(16) }, {}],
-  ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/close", { autres: true }, {}],
   ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, {}],
 ];
 const SANS_SESSION = new Set(["attendre", "connexionDebut", "connexionFin", "recup"]);

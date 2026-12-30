@@ -76,3 +76,25 @@ it("deux onglets : pseudo changé dans A, réglage écrit ensuite dans B : rien 
   expect(c.account.profil?.pseudo).toBe("Zoe");
   expect(c.themeDuCompte()).toBe("light");
 });
+
+it("connexion refaite dans B : A, dont la session est fermée par le serveur, garde celle de B et la reprend", async () => {
+  const a = await connecte();
+  const b = await onglet();
+  await b.seConnecter("defaut", async () => ({ altcha: "x", hp: "", shown_at: "t" }));
+  await expect(a.etatCompte()).rejects.toThrow();
+  expect(a.account.etat).toBe("ouvert");
+  expect(a.account.sessionFermee).toBe(false);
+  const c = await onglet();
+  await c.restaurer();
+  expect(c.account.etat).toBe("ouvert");
+});
+
+it("au démarrage, les enregistrements d'une ancienne version partent de l'appareil", async () => {
+  await connecte();
+  const e = idb.raw().get("shhdrop-compte")!.get("entries")!;
+  e.set("verrou", { iv: new Uint8Array(12), ct: new Uint8Array(16) });
+  const c = await onglet();
+  await c.restaurer();
+  expect([...e.keys()]).not.toContain("verrou");
+  expect(c.account.etat).toBe("ouvert");
+});

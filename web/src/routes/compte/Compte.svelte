@@ -37,7 +37,7 @@
   let vue = $state<"page" | "supprimer">("page");
 
   let pseudo = $state(account.profil?.pseudo ?? "");
-  let photo = $state.raw<Uint8Array | null>(account.profil?.photo ?? null);
+  let photo = $derived<Uint8Array | null>(account.profil?.photo ?? null);
   let errPseudo = $state<string | undefined>(undefined);
   let errPhoto = $state("");
   let ok = $state("");

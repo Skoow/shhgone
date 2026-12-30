@@ -2,20 +2,19 @@
   // Sur ordinateur (décision du 25 novembre, conception du compte §19 ; passkey toujours sur le
   // téléphone, D42-59) : ce qui va se passer quand le navigateur montre son QR « utiliser un
   // téléphone ». Encadré court (2 décembre, D42-65) : deux étapes numérotées (liste ordonnée) et
-  // une note dans le composant « i » (Bluetooth ; à l'inscription, avec l'autre chemin). Plus de
+  // une note dans le composant « i » (Bluetooth). Plus de
   // titre (16 décembre, audit visuel B2 : il redisait le bouton). Les numéros des pastilles sont
   // un décor (la liste ordonnée porte l'ordre).
   import { t } from "../../i18n/i18n.svelte";
 
-  type Props = { etapes?: readonly string[]; note?: string };
-  let { etapes = [t("account.qr.etape1"), t("account.qr.etape2")], note = t("account.qr.bluetooth") }: Props = $props();
+  const etapes = $derived([t("account.qr.etape1"), t("account.qr.etape2")]);
 </script>
 
 <div class="indice-qr" data-indice-qr>
   <ol class="etapes" data-indice-etapes>
     {#each etapes as e, i (i)}<li><span class="n" aria-hidden="true">{i + 1}</span><span>{e}</span></li>{/each}
   </ol>
-  {#if note}<p class="note-qr info-note" data-indice-note>{note}</p>{/if}
+  <p class="note-qr info-note" data-indice-note>{t("account.qr.bluetooth")}</p>
 </div>
 
 <style>

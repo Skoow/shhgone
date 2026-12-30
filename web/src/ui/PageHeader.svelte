@@ -1,36 +1,25 @@
 <script lang="ts">
-  // En-tête de page commun (passe de finition du 25 novembre) : titre h1, chapeau facultatif,
-  // lignes en plus (compteurs, note) et action à droite, dans le bandeau des titres
-  // (.titre-bandeau, ui/base.css). Une seule échelle, deux tailles :
+  // En-tête de page commun (passe de finition du 25 novembre) : titre h1 et chapeau, dans le bandeau
+  // des titres (.titre-bandeau, ui/base.css). Une seule échelle, deux tailles :
   //   - « display » : pages à lire (informations), grand titre ; centré sur téléphone et
   //     tablette, aligné à gauche à partir de 1100 px (comme avant) ;
-  //   - « screen » : écrans d'outil, titre plus court,
-  //     toujours aligné à gauche ; l'action passe dessous, pleine largeur, sur téléphone.
+  //   - « screen » : écrans d'outil, titre plus court, toujours aligné à gauche.
   // Le titre prend le focus à l'arrivée (tabindex -1, sans anneau) et porte data-large-title
   // (titre réduit dans la barre du téléphone, AppShell).
-  import type { Snippet } from "svelte";
-
   type Props = {
     id: string;
     title: string;
     lede?: string;
     size?: "display" | "screen";
-    /** Lignes sous le chapeau (compteurs, note « en cours de rédaction »…). */
-    children?: Snippet;
-    /** Action principale de l'écran, à droite sur ordinateur. */
-    actions?: Snippet;
-    titleEl?: HTMLHeadingElement | undefined;
   };
-  let { id, title, lede, size = "screen", children, actions, titleEl = $bindable() }: Props = $props();
+  let { id, title, lede, size = "screen" }: Props = $props();
 </script>
 
 <header class={["ph", "titre-bandeau", size]}>
   <div class="tx">
-    <h1 {id} class="title" tabindex="-1" data-large-title bind:this={titleEl}>{title}</h1>
+    <h1 {id} class="title" tabindex="-1" data-large-title>{title}</h1>
     {#if lede}<p class="lede">{lede}</p>{/if}
-    {@render children?.()}
   </div>
-  {#if actions}<div class="act">{@render actions()}</div>{/if}
 </header>
 
 <style>
@@ -65,14 +54,6 @@
     max-width: 62ch;
     color: var(--text-cool-b);
     text-wrap: pretty;
-  }
-  .tx > :global(p:not(.lede)) {
-    margin: 0;
-  }
-  .act {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-3);
   }
 
   /* Écrans d'outil. */
@@ -130,17 +111,6 @@
   @media (max-width: 359px) {
     .display .title {
       font-size: 1.8125rem;
-    }
-  }
-  /* Téléphone : l'action de l'écran passe sous le titre, pleine largeur, sous le pouce. */
-  @media (max-width: 899px) {
-    .screen .act {
-      flex: 1 1 100%;
-    }
-    /* Base à la largeur du libellé (pas 0) : deux boutons trop larges pour une ligne passent l'un
-       sous l'autre au lieu de rogner leur texte (audit d'affichage du 5 décembre, 320 px). */
-    .screen .act :global(.btn) {
-      flex: 1 1 max-content;
     }
   }
 </style>

@@ -2,10 +2,16 @@
 // verdict que les vecteurs communs (compte-v3.json, section `pseudo`).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { en } from "../i18n/en";
+import { fr } from "../i18n/fr";
 import { PSEUDO_MAX, PSEUDO_MIN, raisonPseudo, reglesPseudo } from "./regles-pseudo";
 
 const racine = new URL("../../../", import.meta.url);
 const vecteurs = JSON.parse(readFileSync(new URL("engine/vectors/compte-v3.json", racine), "utf8")) as { pseudo: { label: string; entree_hex: string; error?: string; nouveau?: boolean }[] };
+
+it("message d'erreur de longueur : les bornes du moteur", () => {
+  for (const d of [fr, en]) expect(d["account.err.pseudoLongueur"].match(/\d+/g)!.map(Number)).toEqual([PSEUDO_MIN, PSEUDO_MAX]);
+});
 
 describe("règles du pseudo", () => {
   it("bornes : celles du moteur (PSEUDO_NOUVEAU_MIN, PSEUDO_MAX de texte.rs)", () => {

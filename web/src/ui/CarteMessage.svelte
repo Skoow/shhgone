@@ -32,14 +32,10 @@
     children?: Snippet;
     /** Boutons ou liens d'action. */
     actions?: Snippet;
-    /** h1 pour une page entière, h2 dans un écran qui a déjà son h1. */
-    niveau?: 1 | 2;
     /** Titre de l'onglet ; absent : celui de la route reste. */
     ecran?: TitleScreen;
     /** Annonce du titre à l'arrivée (défaut) ; faux si l'écran l'annonce déjà. */
     annonce?: boolean;
-    /** Élément du titre, pour un écran qui le relit. */
-    titreEl?: HTMLHeadingElement;
   };
   let {
     titre,
@@ -49,15 +45,14 @@
     visuel,
     children,
     actions,
-    niveau = 1,
     ecran,
     annonce = true,
-    titreEl = $bindable(),
     class: classe,
     ...rest
   }: Props = $props();
 
   const id = $props.id();
+  let titreEl: HTMLHeadingElement | undefined = $state();
   /** Longueur du titre en caractères (graphèmes approchés) : règle la taille du titre. */
   const longueur = $derived([...titre].length);
 
@@ -79,7 +74,7 @@
   {:else if Icone}
     <span class={["rond", ton]} aria-hidden="true"><Icone size={26} strokeWidth={1.8} aria-hidden="true" /></span>
   {/if}
-  <svelte:element this={niveau === 1 ? "h1" : "h2"} id="{id}-titre" class="titre" tabindex="-1" style:--n={longueur} bind:this={titreEl}>{titre}</svelte:element>
+  <h1 id="{id}-titre" class="titre" tabindex="-1" style:--n={longueur} bind:this={titreEl}>{titre}</h1>
   {#if lignes.length > 0 || children}
     <div class="corps">
       {#each lignes as l, i (i)}<p class="ligne">{l}</p>{/each}

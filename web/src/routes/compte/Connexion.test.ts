@@ -56,10 +56,25 @@ afterEach(() => {
   demonter();
   account.etat = "absent";
   account.recupere = account.cleLocale = false;
-  account.sessionFermee = false;
+  account.sessionFermee = account.sessionGardee = false;
 });
 
 describe("connexion par passkey", () => {
+  it("session gardée en cours de réouverture : « Vérification… », pas de bouton ; réseau absent : dit ; session échue : le bouton", async () => {
+    account.etat = "verrouille";
+    account.sessionGardee = true;
+    await monter(Connexion);
+    expect(texte()).toContain("Vérification…");
+    expect(texte()).not.toContain("Se connecter avec une passkey");
+    account.etat = "absent";
+    await attendre();
+    expect(texte()).toContain("Connexion perdue.");
+    expect(texte()).toContain("Se connecter avec une passkey");
+    account.sessionGardee = false;
+    await attendre();
+    expect(texte()).not.toContain("Connexion perdue.");
+  });
+
   it("écran : bouton, liens, plus de case « Rester connecté » (D42-65) ; cérémonie chargée à l'ouverture ; un clic ouvre", async () => {
     await monter(Connexion);
     expect(document.querySelector("input[type=checkbox]")).toBeNull();

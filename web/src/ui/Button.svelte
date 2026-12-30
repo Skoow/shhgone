@@ -24,11 +24,6 @@
      */
     onpress?: () => void | Promise<void>;
     icon?: Snippet;
-    /**
-     * Cadenas en deux tracés (UI §20.4, « Chiffrer et envoyer ») : l'anse ouverte laisse place à
-     * l'anse fermée au survol et au focus. Ignoré si `icon` est fourni.
-     */
-    lock?: boolean;
     children: Snippet;
     el?: HTMLButtonElement | undefined;
   };
@@ -41,7 +36,6 @@
     type = "button",
     onpress,
     icon,
-    lock = false,
     children,
     el = $bindable(),
     ...rest
@@ -90,12 +84,6 @@
     <span class="spin" aria-hidden="true"></span>
   {:else if icon}
     <span class="ic" aria-hidden="true">{@render icon()}</span>
-  {:else if lock}
-    <svg class="lk" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-      <path class="lk-open" d="M7 11V7a5 5 0 0 1 9.9-1" />
-      <path class="lk-closed" d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </svg>
   {/if}
   <span class="label">{@render children()}</span>
 </button>
@@ -199,38 +187,6 @@
   .ic {
     display: inline-flex;
   }
-  .lk {
-    flex: none;
-  }
-  /* Cadenas : l'anse ouverte disparaît, l'anse fermée descend de 3 px (220 ms). */
-  .lk-open,
-  .lk-closed {
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      transform 220ms var(--ease-out);
-  }
-  .lk-closed {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  @media (hover: hover) {
-    .btn:hover .lk-open {
-      opacity: 0;
-      transform: translateY(-2px);
-    }
-    .btn:hover .lk-closed {
-      opacity: 1;
-      transform: none;
-    }
-  }
-  .btn:focus-visible .lk-open {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  .btn:focus-visible .lk-closed {
-    opacity: 1;
-    transform: none;
-  }
   .spin {
     width: 16px;
     height: 16px;
@@ -255,10 +211,6 @@
     }
     .btn:active:not(:disabled, [aria-disabled="true"]) {
       transform: none;
-    }
-    .lk-open,
-    .lk-closed {
-      transform: none !important;
     }
   }
   @media (forced-colors: active) {

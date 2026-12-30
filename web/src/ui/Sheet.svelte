@@ -76,7 +76,7 @@
 
 <style>
   /* Bogue du 9 décembre (titre en colonne, une lettre par ligne, dans une confirmation ouverte
-     depuis le panneau d'un salon sur iPhone) : une fenêtre imbriquée dans un autre <dialog>, une
+     depuis un panneau sur iPhone) : une fenêtre imbriquée dans un autre <dialog>, une
      grille ou un ancêtre transformé ne doit jamais prendre sa largeur sur lui. Largeurs en vw (pas
      en %), position fixe sur toute la fenêtre, alignements de grille neutralisés, texte remis à
      plat, que la fenêtre soit dans la couche du dessus ou non. */

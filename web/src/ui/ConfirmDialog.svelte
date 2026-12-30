@@ -4,22 +4,18 @@
   // focus piégé, Échap, fond inerte ; posée à --haut-carte sur téléphone comme sur ordinateur). « Non », Échap, la croix
   // et le fond ferment sans rien faire ; « Oui » attend `onyes` (bouton verrouillé pendant ce temps),
   // puis ferme. Le focus revient au bouton d'origine.
-  import type { Snippet } from "svelte";
   import Button from "./Button.svelte";
   import Sheet from "./Sheet.svelte";
 
   type Props = {
     open: boolean;
     title: string;
-    /** Texte de la question (ou `children` pour plusieurs paragraphes). */
-    message?: string;
-    children?: Snippet;
+    message: string;
     yesLabel: string;
     noLabel: string;
-    danger?: boolean;
     onyes: () => void | Promise<void>;
   };
-  let { open = $bindable(false), title, message, children, yesLabel, noLabel, danger = false, onyes }: Props = $props();
+  let { open = $bindable(false), title, message, yesLabel, noLabel, onyes }: Props = $props();
 
   async function oui() {
     await onyes();
@@ -29,11 +25,10 @@
 
 <Sheet bind:open {title} haut>
   <div class="cd" data-confirm-dialog>
-    {#if message}<p class="msg">{message}</p>{/if}
-    {#if children}{@render children()}{/if}
+    <p class="msg">{message}</p>
     <div class="acts">
       <Button variant="secondary" onpress={() => void (open = false)} data-confirm-no>{noLabel}</Button>
-      <Button variant={danger ? "danger" : "primary"} onpress={oui} data-confirm-yes>{yesLabel}</Button>
+      <Button onpress={oui} data-confirm-yes>{yesLabel}</Button>
     </div>
   </div>
 </Sheet>

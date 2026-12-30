@@ -162,6 +162,16 @@ describe("profil", () => {
     expect(C.ecrireProfil).toHaveBeenLastCalledWith({ photo: null });
   });
 
+  it("photo changée ailleurs, coffre relu au retour sur l'onglet : la nouvelle photo s'affiche", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x/p");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    await monter(Compte);
+    expect(document.querySelector("[data-avatar-rond] img")).toBeNull();
+    account.profil = { ...account.profil!, photo: new Uint8Array(10) };
+    await attendre();
+    expect(document.querySelector("[data-avatar-rond] img")).not.toBeNull();
+  });
+
   it("pseudo libre : « Disponible » puis enregistré ; pris : « Ce pseudo n'est pas disponible » ; limite : date du prochain changement", async () => {
     await monter(Compte);
     await presser("Modifier le pseudo");

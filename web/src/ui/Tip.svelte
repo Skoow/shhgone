@@ -7,11 +7,8 @@
   import type { Snippet } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
-  /** `detail` : 2ᵉ ligne de la bulle (cadenas : l'état du nettoyage, D41-34). */
-  /** `onpress` : bouton d'action (balai du nettoyage) ; la bulle explique au survol et au focus,
-   *  l'appui lance l'action (au doigt, sans survol, l'action dit elle-même ce qu'elle fera). */
-  type Props = { label: string; tip: string; detail?: string; class?: ClassValue; children: Snippet; onpress?: (el: HTMLButtonElement) => void; disabled?: boolean; [data: `data-${string}`]: string | undefined };
-  let { label, tip, detail, class: cls, children, onpress, disabled = false, ...rest }: Props = $props();
+  type Props = { label: string; tip: string; class?: ClassValue; children: Snippet; [data: `data-${string}`]: string | undefined };
+  let { label, tip, class: cls, children, ...rest }: Props = $props();
 
   const id = $props.id();
   let btn: HTMLButtonElement | undefined = $state();
@@ -70,16 +67,11 @@
 <button
   bind:this={btn}
   type="button"
-  class={["tip", { act: !!onpress }, cls]}
+  class={["tip", cls]}
   aria-label={label}
   aria-describedby={id}
-  {disabled}
   {...rest}
-  onclick={() => {
-    if (!onpress) return void (pinned = !pinned);
-    close();
-    if (btn) onpress(btn);
-  }}
+  onclick={() => (pinned = !pinned)}
   onpointerenter={(e) => {
     if (e.pointerType === "mouse") hover = true;
   }}
@@ -94,11 +86,10 @@
 >
   {@render children()}
 </button>
-<span bind:this={bubble} {id} role="tooltip" class="bubble" popover="manual" hidden>{#if detail}<span class="l1">{tip}<span class="sr-only">.</span></span> <span class="l2">{detail}</span>{:else}{tip}{/if}</span>
+<span bind:this={bubble} {id} role="tooltip" class="bubble" popover="manual" hidden>{tip}</span>
 
 <style>
-  /* Cible de 44 px (règle du projet) sans changer la ligne : marges négatives. Les pastilles
-     (ItemNotes) gardent leur propre boîte. */
+  /* Cible de 44 px (règle du projet) sans changer la ligne : marges négatives. */
   .tip {
     display: inline-flex;
     align-items: center;
@@ -115,12 +106,6 @@
     font: inherit;
     cursor: help;
     -webkit-tap-highlight-color: transparent;
-  }
-  .tip.act {
-    cursor: pointer;
-  }
-  .tip:disabled {
-    cursor: progress;
   }
   .tip:focus-visible {
     outline: 2px solid var(--accent-text);
@@ -147,17 +132,6 @@
   }
   .bubble[hidden] {
     display: none;
-  }
-  .l1,
-  .l2 {
-    display: block;
-  }
-  .l1 {
-    font-weight: 620;
-  }
-  .l2 {
-    margin-block-start: 2px;
-    color: var(--text-2);
   }
   /* Pointe vers le bouton. */
   .bubble::after {

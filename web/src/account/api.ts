@@ -418,10 +418,6 @@ export async function sessions(n: Net, session: string): Promise<SessionAppareil
   });
 }
 
-export async function fermerSession(n: Net, session: string, quoi: { sid: string } | { autres: true }): Promise<void> {
-  await appel(n, "POST", "sessions/close", { session, body: "sid" in quoi ? { sid: quoi.sid } : { autres: true } });
-}
-
 /** Suppression du compte (session récente). */
 export async function supprimer(n: Net, session: string): Promise<void> {
   await appel(n, "POST", "delete", { session, body: {} });

@@ -110,7 +110,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn",
       "--warn-tint", "--info", "--selection", "--scrim",
       // §20.3 matière et aurore
-      "--bg-deep", "--hair", "--hair-2", "--edge-hi", "--seal-light",
+      "--bg-deep", "--hair", "--hair-2", "--edge-hi",
       "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
       // §4.1 familles
       "--font-sans", "--font-display", "--font-mono",
@@ -183,7 +183,6 @@ describe("direction artistique v2 (UI §20.3)", () => {
       "--hair": "rgb(233 236 242 / 0.08)",
       "--hair-2": "rgb(233 236 242 / 0.13)",
       "--edge-hi": "inset 0 1px 0 rgb(255 255 255 / 0.06)",
-      "--seal-light": "#C9FBE8",
       "--aur-mint-o": "0.18",
       "--aur-tide-o": "0.34",
       "--aur-ink-o": "0.32",
@@ -262,7 +261,7 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
     const doivent = ["--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong", "--text", "--text-2", "--text-3", "--text-disabled",
       "--accent", "--accent-hover", "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
       "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2",
-      "--edge-hi", "--seal-light", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-3", "--edge", ...THEME_TOKENS];
+      "--edge-hi", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-3", "--edge", ...THEME_TOKENS];
     for (const k of doivent) expect(LIGHT.has(k), k).toBe(true);
   });
   it("le choix explicite l'emporte : [data-theme] posé sur <html> seulement par app/theme.svelte.ts", () => {

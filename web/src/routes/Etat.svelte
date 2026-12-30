@@ -64,7 +64,7 @@
           <li class="ligne" data-service={s} data-etat={e}>
             <span class="nom">{t(`etat.s.${s}`)}</span>
             <span class="valeur"><span class={["pastille", e]} aria-hidden="true"></span>{t(`etat.${e}`)}</span>
-            {#if DETAIL[e]}<span class="detail">{t(DETAIL[e]!)}</span>{/if}
+            {#if s === "compte" && DETAIL[e]}<span class="detail">{t(DETAIL[e]!)}</span>{/if}
           </li>
         {/each}
       </ul>

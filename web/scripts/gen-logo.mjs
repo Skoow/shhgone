@@ -40,7 +40,7 @@ const dot = ([x, y, r]) => `M${P(x - r, y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a
  * Tracé plein jusqu'à cut (sur la panse basse) ; au-delà, n points sur la courbe (prolongée de ext
  * à sa tangente), rayons de r0 à r1, écarts entre bords en progression géométrique de raison k,
  * ajustés pour finir au bout ; chaque point s'écarte de l'épine (côté intérieur) de drift · t².
- * Renvoie le tracé plein (arcs exacts), le reste de l'épine (fantôme de la gomme) et les points.
+ * Renvoie le tracé plein (arcs exacts) et les points.
  */
 export function sGeom({ cx, cyU, rx, ry, rxU = rx, ryU = ry, W, a0 = -30, cut = -40, a1 = 160, n, r0, r1, k = 1.4, drift, ext, fade = 0 }) {
   // Panse haute (rxU, ryU) un peu plus petite que la basse, comme un S dessiné : jonction en (cx, cyU + ryU).
@@ -49,7 +49,6 @@ export function sGeom({ cx, cyU, rx, ry, rxU = rx, ryU = ry, W, a0 = -30, cut = 
   const pl = (d) => [cx + rx * Math.cos(rad(d)), cyL + ry * Math.sin(rad(d))];
   const A = (large, sweep, p, a = rx, b = ry) => `A${f(a)} ${f(b)} 0 ${large} ${sweep} ${P(...p)}`;
   const solid = `M${P(...pu(a0))}${A(1, 0, pu(90), rxU, ryU)}${A(cut + 90 > 180 ? 1 : 0, 1, pl(cut))}`;
-  const rest = `M${P(...pl(cut))}${A(a1 - cut > 180 ? 1 : 0, 1, pl(a1))}`;
   // Reste de l'épine échantillonné (abscisse curviligne), puis prolongé à la tangente.
   const STEPS = 2400, pts = [];
   for (let i = 0; i <= STEPS; i++) pts.push(pl(cut + ((a1 - cut) * i) / STEPS));
@@ -76,7 +75,7 @@ export function sGeom({ cx, cyU, rx, ry, rxU = rx, ryU = ry, W, a0 = -30, cut = 
     alpha.push(Math.round((1 - fade * t * t) * 100) / 100);
     s += r;
   });
-  return { solid, rest, dots, alpha, gap, width: 2 * rx + W, top: cyU - ryU - W / 2, bottom: cyL + ry + W / 2 };
+  return { solid, dots, alpha, gap, width: 2 * rx + W, top: cyU - ryU - W / 2, bottom: cyL + ry + W / 2 };
 }
 
 /**
@@ -102,7 +101,7 @@ const L = {
   // S capitale : LE S de la marque (S_FORME), au trait du mot (5), posé sur la ligne de base (+ débord).
   S(x0) {
     const g = sGeom(sAt(W, x0 + HW + S_FORME.rx * W, OV));
-    return { d: g.solid, rest: g.rest, dots: g.dots, alpha: g.alpha, w: g.width };
+    return { d: g.solid, dots: g.dots, alpha: g.alpha, w: g.width };
   },
   h(x0) {
     const s = x0 + HW;
@@ -177,7 +176,6 @@ export function build() {
     // Initiale à part (bouts arrondis, comme la marque) ; « hh » au trait du mot.
     cap: parts[0].d,
     head: parts.slice(1, 3).map((p) => p.d).join(""),
-    tail: parts[0].rest + parts.slice(3).map((p) => p.d).join(""),
     dots: buckets,
     count: pts.length,
     capDots: parts[0].dots,
@@ -233,11 +231,7 @@ export function pathsTs() {
     `export const LOGO_CAP = ${JSON.stringify(b.cap)};\n` +
     `export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
     `export const LOGO_HEAD = ${JSON.stringify(b.head)};\n` +
-    `export const LOGO_TAIL = ${JSON.stringify(b.tail)};\n` +
-    `export const LOGO_DOTS: readonly string[] = ${JSON.stringify(b.dots)};\n` +
-    `export const MARK_STROKE = ${JSON.stringify(mark().stroke)};\n` +
-    `export const MARK_WIDTH = ${mark().width};\n` +
-    `export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
+    `export const LOGO_DOTS: readonly string[] = ${JSON.stringify(b.dots)};\n`
   );
 }
 

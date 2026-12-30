@@ -14,11 +14,6 @@ import { concat } from "../engine/pure";
 type Bytes = Uint8Array<ArrayBuffer>;
 export const ENV_LEN = 60;
 
-/** 32 octets aléatoires (K_compte) ; l'appelant les efface après usage. */
-export function aleatoire32(): Bytes {
-  return crypto.getRandomValues(new Uint8Array(32));
-}
-
 async function aes(raw: Uint8Array, usages: KeyUsage[]): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", raw as Bytes, "AES-GCM", false, usages);
 }

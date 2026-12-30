@@ -60,3 +60,14 @@ it("serveur tombé après une première lecture, puis réponse invalide : « ne 
     expect(document.querySelector("[data-etat-statut]")!.textContent).toContain("ne répond pas");
   }
 });
+
+it("redémarrage imminent : « Nouveaux comptes fermés » sous « Compte » seulement, jamais sous les appels", async () => {
+  lire.mockImplementation(async () => Response.json({ maintenance: null, services: { appels: "maintenance", compte: "maintenance" } }));
+  app = mount(Etat as never, { target: document.body }) as Record<string, unknown>;
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  const ligne = (s: string) => document.querySelector(`[data-service=${s}]`)!.textContent;
+  expect(ligne("compte")).toContain("Nouveaux comptes fermés");
+  expect(ligne("appels")).toContain("En maintenance");
+  expect(ligne("appels")).not.toContain("Nouveaux comptes");
+});

@@ -39,7 +39,7 @@
     } catch (e) {
       // Faite par un envoi dont la réponse s'était perdue : l'écran de fin le dit.
       if (account.supprime) return;
-      if (!enCours) preparerReauth().catch(() => undefined);
+      preparerReauth().catch(() => undefined);
       if (annulee(e)) return;
       global = erreur(e, "parametres").texte;
       announce(global);

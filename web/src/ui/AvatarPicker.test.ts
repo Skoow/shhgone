@@ -79,15 +79,4 @@ describe("AvatarPicker", () => {
     expect(l.textContent!.replace(/\s+/g, " ").trim()).toBe("Photo de profil · Facultative");
   });
 
-  it("libellé donné (salon) : seul affiché, une seule fois", () => {
-    setLang("fr");
-    app = mount(AvatarPicker, { target: document.body, props: { libelle: "Photo pour ce salon" } });
-    flushSync();
-    const texte = document.body.textContent!;
-    expect(texte).not.toContain("Photo de profil");
-    expect(texte.split("Photo pour ce salon").length - 1).toBe(1);
-    const g = document.querySelector('[role="group"]')!;
-    expect(document.getElementById(g.getAttribute("aria-labelledby")!)!.textContent).toContain("Photo pour ce salon");
-    expect(texte).toContain("Facultative");
-  });
 });

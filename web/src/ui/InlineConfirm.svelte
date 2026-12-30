@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, type Snippet } from "svelte";
+  import { tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { t } from "../i18n/i18n.svelte";
   import Button from "./Button.svelte";
@@ -11,38 +11,21 @@
     /** Question posée à la place du bouton. */
     message: string;
     confirmLabel: string;
-    cancelLabel?: string;
     onconfirm: () => void | Promise<void>;
-    kind?: "default" | "danger" | "warn";
-    triggerVariant?: "primary" | "secondary" | "ghost" | "danger" | "danger-line";
-    icon?: Snippet;
-    disabled?: boolean;
+    kind?: "default" | "danger";
     /** Nom accessible du bouton d'origine, s'il doit en dire plus que `label` (il commence par `label`, WCAG 2.5.3). */
     triggerName?: string;
     /** Bouton d'origine de 44 px (listes compactes). */
     dense?: boolean;
-    /** Libellé du bouton d'origine caché sur téléphone (icône seule ; nom accessible inchangé). */
-    narrowIcon?: boolean;
-    /**
-     * Identifiant de ce dont parle l'action (titre d'une carte, PG-11) : `aria-describedby` du
-     * bouton d'origine et de la question (« Retirer », « iPhone »).
-     */
-    describedby?: string;
   };
   let {
     label,
     message,
     confirmLabel,
-    cancelLabel,
     onconfirm,
     kind = "default",
-    triggerVariant = "secondary",
-    icon,
-    disabled = false,
     triggerName,
     dense = false,
-    narrowIcon = false,
-    describedby,
   }: Props = $props();
   /** Échap = Annuler (PG-11), tant que l'action n'est pas lancée. */
   function echap(e: KeyboardEvent) {
@@ -99,15 +82,15 @@
 
 {#if asking && !sheet}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class={["confirm", kind]} role="group" aria-labelledby="{uid}-msg" aria-describedby={describedby} onkeydown={echap}>
+  <div class={["confirm", kind]} role="group" aria-labelledby="{uid}-msg" onkeydown={echap}>
     <p id="{uid}-msg" class="msg">{message}</p>
     <div class="actions">
-      <Button variant="secondary" dense disabled={running} bind:el={cancel} onpress={dismiss}>{cancelLabel ?? t("common.cancel")}</Button>
+      <Button variant="secondary" dense disabled={running} bind:el={cancel} onpress={dismiss}>{t("common.cancel")}</Button>
       <Button variant={kind === "danger" ? "danger" : "primary"} dense onpress={confirm}>{confirmLabel}</Button>
     </div>
   </div>
 {:else}
-  <Button variant={triggerVariant} {dense} bind:el={trigger} {icon} {disabled} onpress={ask} aria-label={triggerName} aria-describedby={describedby}>{#if narrowIcon}<span class="hide-narrow">{label}</span>{:else}{label}{/if}</Button>
+  <Button variant="secondary" {dense} bind:el={trigger} onpress={ask} aria-label={triggerName}>{label}</Button>
 {/if}
 
 <Sheet bind:open={sheet} title={label} onclose={sheetClosed} haut>
@@ -115,7 +98,7 @@
     <p id="{uid}-smsg" class="msg">{message}</p>
     <div class="big">
       <Button variant={kind === "danger" ? "danger" : "primary"} onpress={confirm}>{confirmLabel}</Button>
-      <Button variant="secondary" disabled={running} bind:el={cancel} onpress={dismiss}>{cancelLabel ?? t("common.cancel")}</Button>
+      <Button variant="secondary" disabled={running} bind:el={cancel} onpress={dismiss}>{t("common.cancel")}</Button>
     </div>
   </div>
 </Sheet>
@@ -132,10 +115,6 @@
   .confirm.danger {
     background: var(--danger-tint);
     border-color: var(--danger);
-  }
-  .confirm.warn {
-    background: var(--warn-tint);
-    border-color: var(--warn);
   }
   .msg {
     margin: 0;

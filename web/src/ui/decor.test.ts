@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { rng, scramble } from "./decor";
+import { DOC, DOT_MS, dissolveCells, dissolveDots, rng } from "./decor";
 
-describe("decor (UI §20.2 S1)", () => {
+describe("decor", () => {
   it("rng : déterministe, dans [0, 1)", () => {
     const a = rng(77);
     const b = rng(77);
@@ -17,16 +17,6 @@ describe("decor (UI §20.2 S1)", () => {
     expect(rng(0)()).toBe(rng(1)()); // graine nulle ramenée à 1, comme le prototype
   });
 
-  it("scramble : k = 0 inchangé, k = 1 même longueur, espaces gardées", () => {
-    expect(scramble("abc", 0, 1)).toBe("abc");
-    const s = scramble("photo de plage.jpg", 1, 9);
-    expect(Array.from(s).length).toBe(Array.from("photo de plage.jpg").length);
-    expect(s[5]).toBe(" ");
-    expect(s).not.toBe("photo de plage.jpg");
-    expect(Array.from(scramble("été 🌊", 1, 3)).length).toBe(5);
-    expect(scramble("abcdef", 0.5, 2).slice(3)).toBe("def");
-  });
-
   it("n'importe rien de crypto/, transfer/ ni index.ts (aucun import du tout)", () => {
     const raw = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "decor.ts"), "utf8");
     // Code seul : les commentaires nomment ce qui est interdit.
@@ -35,8 +25,6 @@ describe("decor (UI §20.2 S1)", () => {
     expect(code).not.toMatch(/crypto|transfer|index|getRandomValues/);
   });
 });
-
-import { DOC, DOT_MS, dissolveCells, dissolveDots } from "./decor";
 
 describe("illustration « détruit » (UI §9.10.1)", () => {
   it("48 points déterministes, sur la grille de 8 px, dans la partie défaite, vers le haut et la droite", () => {

@@ -14,7 +14,7 @@
   // nom proposé à l'ajout : navigateur et système (nomAppareilIci), modifiable ; la seule passkey
   // du compte : « Retirer » désactivé, avec la raison à côté.
   import { tick, untrack } from "svelte";
-  import { abandonnerAjout, account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue } from "../../../account/session.svelte";
+  import { abandonnerAjout, account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type Parcours, type PasskeyVue } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -34,7 +34,7 @@
   let nom = $state("");
   const mobile = estMobile();
   /** Où la passkey à ajouter est demandée : toujours le téléphone (QR) sur ordinateur ; sur téléphone ou tablette, l'appareil. */
-  const cible: ParcoursCreation = mobile ? "defaut" : "hybride";
+  const cible: Parcours = mobile ? "defaut" : "hybride";
   /** Dernier ajout sans sortie PRF : la passkey connecte mais n'ouvre pas encore les données. */
   let sansPrf = $state(false);
   /** Retrait en attente d'une confirmation par passkey. */

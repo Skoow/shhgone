@@ -193,29 +193,12 @@ describe("PseudoField", () => {
       document.body.innerHTML = "";
     }
   });
-  it("panne de la vérification : rien n'est affirmé ; `relance` la refait", async () => {
-    let reponse: () => Promise<string> = () => Promise.reject(new Error("reseau"));
-    const props = $state({ verifier: vi.fn(() => reponse()), relance: 0 });
-    c = mount(PseudoField as never, { target: document.body, props }) as Record<string, unknown>;
-    type(document.querySelector("input")!, "Lea");
-    await settle(400);
-    expect(props.verifier).toHaveBeenCalledTimes(1);
-    expect(carre()).toBe("attente");
-    expect(status()).not.toContain("Disponible");
-    reponse = async () => "libre";
-    props.relance = 1;
-    flushSync();
-    await settle(400);
-    expect(props.verifier).toHaveBeenCalledTimes(2);
-    expect(carre()).toBe("ok");
-  });
-  it("« plus tard » (aucune étape encore) : rien n'est affirmé", async () => {
-    const { input } = show(async () => "plus_tard");
+  it("panne de la vérification : rien n'est affirmé", async () => {
+    const { input } = show(() => Promise.reject(new Error("reseau")));
     type(input, "Lea");
     await settle(400);
-    expect(status()).toBe("La disponibilité sera vérifiée à l'étape suivante.");
     expect(carre()).toBe("attente");
-    expect(input.getAttribute("aria-invalid")).toBeNull();
+    expect(status()).not.toContain("Disponible");
   });
   it("réponse en retard d'une frappe précédente : ignorée", async () => {
     let first!: (v: string) => void;

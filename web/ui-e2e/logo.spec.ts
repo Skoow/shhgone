@@ -29,7 +29,7 @@ test("logo : statique à l'arrivée, aucune animation en cours, nom accessible �
 });
 
 test("logo : l'élément LCP de l'accueil n'est pas le logo", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/");
   await page.waitForTimeout(2500);
   const lcp = await page.evaluate(
     () =>

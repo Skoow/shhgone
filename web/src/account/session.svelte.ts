@@ -24,18 +24,18 @@ import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, type Coffre, type CoffrePrive, type Profil, type Sorte, type ThemeCompte } from "./vaults";
 import { lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
-import { effacer, idbDuNavigateur, lire, lireCle, lireGens, sauver, sauverCle, sauverGens } from "./persist";
+import { effacer, idbDuNavigateur, lire, lireCle, lireGens, retirerAnciens, sauver, sauverCle, sauverGens } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import { defiRecup, signerAppareil } from "./appareil";
 import * as recupCle from "./recup";
-import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours, type ParcoursCreation } from "./webauthn";
+import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours } from "./webauthn";
 import { b64u, unb64u } from "../engine/pure";
 import { entreePrf, moteurPseudo, type MoteurPseudo } from "../engine/index";
 import { accountFlag } from "../app/account-flag.svelte";
 export { CompteError, type EtatServeur } from "./api";
 export { passkeysDisponibles };
 export { estMobile } from "./device";
-export type { Parcours, ParcoursCreation };
+export type { Parcours };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -138,7 +138,7 @@ let ajoutPret: Prete | null = null;
 let ePrfCache: Uint8Array | null = null;
 
 /** Ajout de passkey en cours (deuxième geste attendu pour la sortie PRF). */
-let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: ParcoursCreation; incertaine?: boolean } | null = null;
+let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: Parcours; incertaine?: boolean } | null = null;
 /**
  * Nouvel appareil en attente (D42-119) : jeton de device/wait et ce qu'il faut pour finir la
  * connexion à l'arrivée (sortie PRF de la passkey, ou KEK_r de la clé), en mémoire seulement.
@@ -198,9 +198,18 @@ async function garde<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Session fermée par le serveur : oubliée sur l'appareil, et dite sur la page de connexion. */
-async function oublierFermee(): Promise<void> {
-  await oublierAppareil();
+/**
+ * Session fermée par le serveur : oubliée sur l'appareil, et dite sur la page de connexion. Rouverte
+ * depuis dans un autre onglet (autre jeton gardé) : reprise ici, jamais effacée.
+ */
+async function oublierFermee(jeton = ouverte?.jeton): Promise<void> {
+  oublis++;
+  oublierMemoire();
+  await ecritures;
+  const restant = await jetonGarde();
+  if (restant !== undefined && restant !== jeton) return restaurer().catch(() => undefined);
+  const idb = deps.idb();
+  if (idb) await effacer(idb).catch(() => undefined);
   account.sessionFermee = true;
 }
 
@@ -702,7 +711,7 @@ export async function preparerAjout(): Promise<"pret" | "recent"> {
  * PRF de la passkey du téléphone, si elle revient par le QR, sert à poser son enveloppe ; sinon la
  * passkey est ajoutée sans enveloppe (repli §5.5 sur le téléphone) : « sans_prf ».
  */
-export async function ajouterPasskey(nom: string, parcours: ParcoursCreation = "defaut"): Promise<"ajoutee" | "sans_prf" | "second"> {
+export async function ajouterPasskey(nom: string, parcours: Parcours = "defaut"): Promise<"ajoutee" | "sans_prf" | "second"> {
   ouverteOuErreur();
   const p = ajoutPret;
   ajoutPret = null;
@@ -976,6 +985,7 @@ export async function restaurer(): Promise<void> {
   if (ouverte) return;
   const avant = oublis;
   const idb = deps.idb();
+  if (idb) await retirerAnciens(idb).catch(() => undefined);
   const s = idb ? await lire(idb) : null;
   /** Déconnexion, ou connexion faite entre-temps : la restauration s'arrête là. */
   const depassee = () => avant !== oublis || ouverte !== null;
@@ -997,7 +1007,7 @@ export async function restaurer(): Promise<void> {
     s.kCompte.fill(0);
     if (depassee()) return;
     // Session échue ou fermée ailleurs : cas attendu, l'appareil oublie la session sans erreur.
-    if (e instanceof api.CompteError && e.status === 401) return oublierFermee();
+    if (e instanceof api.CompteError && e.status === 401) return oublierFermee(s.jeton);
     if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     account.etat = "absent"; // réseau : la session gardée reste, un prochain restaurer() réessaie
     throw e;
@@ -1132,16 +1142,6 @@ export async function appareils(): Promise<Appareil[]> {
   const o = ouverteOuErreur();
   const l = await garde(() => api.sessions(deps.net, o.jeton));
   return Promise.all(l.map(async (s) => ({ sid: s.sid, ajoutee: s.ajoutee, nom: s.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, lienSession(unb64u(s.sid)), s.etiquette) : null, courante: s.courante, persistante: s.persistante, parRecup: s.parRecup })));
-}
-
-export async function deconnecterAppareil(sid: string): Promise<void> {
-  const o = ouverteOuErreur();
-  await garde(() => api.fermerSession(deps.net, o.jeton, { sid }));
-}
-
-export async function deconnecterAutres(): Promise<void> {
-  const o = ouverteOuErreur();
-  await garde(() => api.fermerSession(deps.net, o.jeton, { autres: true }));
 }
 
 // --- Suppression du compte -------------------------------------------------------------------------

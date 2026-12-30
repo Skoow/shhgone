@@ -3,7 +3,7 @@
 // engine/vectors/compte-v3.json (sections enveloppe_prf, recup, cles, coffre_prive, coffre_profil).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrir, ouvrirEnveloppesPrf, ouvrirRecup, sceller } from "./keys";
+import { clesDuCompte, enveloppePrf, enveloppeRecup, ouvrir, ouvrirEnveloppesPrf, ouvrirRecup, sceller } from "./keys";
 import { sceller as scellerCoffre } from "./vaults";
 
 const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/compte-v3.json", import.meta.url), "utf8"));
@@ -41,7 +41,7 @@ describe("enveloppes PRF (vecteurs « enveloppe_prf »)", () => {
 
   it("cred_id hors bornes : cred_id_invalide (moteur)", async () => {
     for (const c of (V.enveloppe_prf as Cas[]).filter((x) => x.error)) {
-      await expect(enveloppePrf(new Uint8Array(32), unhex(c.h), new Uint8Array(Number(c.cred_id_len)), aleatoire32()), c.label).rejects.toThrow(c.error);
+      await expect(enveloppePrf(new Uint8Array(32), unhex(c.h), new Uint8Array(Number(c.cred_id_len)), crypto.getRandomValues(new Uint8Array(32))), c.label).rejects.toThrow(c.error);
     }
   });
 });
@@ -58,9 +58,9 @@ describe("enveloppe de récupération (vecteurs « recup »)", () => {
   });
 
   it("sans nonce donné : nonce aléatoire, deux enveloppes différentes qui s'ouvrent", async () => {
-    const kek = aleatoire32();
+    const kek = crypto.getRandomValues(new Uint8Array(32));
     const ad = new Uint8Array(9).fill(7);
-    const k = aleatoire32();
+    const k = crypto.getRandomValues(new Uint8Array(32));
     const a = await sceller(kek, ad, k);
     const b = await sceller(kek, ad, k);
     expect(hex(a)).not.toBe(hex(b));
@@ -87,11 +87,5 @@ describe("clés des coffres (vecteurs « cles », « coffre_prive », « coffre_
         expect(await sha(blob), c.label).toBe(c.blob_sha256);
       }
     }
-  });
-
-  it("aleatoire32 : 32 octets tirés par crypto.getRandomValues", () => {
-    const a = aleatoire32();
-    expect(a.length).toBe(32);
-    expect(hex(a)).not.toBe(hex(aleatoire32()));
   });
 });

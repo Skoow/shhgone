@@ -244,22 +244,6 @@ html.vt-reduced::view-transition-new(root) {
   border: 0;
 }
 
-/* Listes compactes : libellé de bouton visible sur ordinateur, réservé aux lecteurs
-   d'écran sur téléphone (l'icône reste ; le nom accessible du bouton ne change pas). */
-@media (max-width: 560px) {
-  .hide-narrow {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-}
-
 /* Accueil : révélations au défilement (UI §20.4), en CSS seul, là où le navigateur sait animer
    par la vue (animation-timeline: view()) ; ailleurs, rien ne bouge. Jamais en mouvement réduit ;
    le contenu n'est jamais caché sans JS. Jamais caché non plus hors du défilement (audit du

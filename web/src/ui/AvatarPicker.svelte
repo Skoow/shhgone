@@ -17,12 +17,10 @@
     grand?: boolean;
     /** Après chaque changement ; l'écran range les octets dans le coffre de profil. Faux : échec, rien n'est annoncé. */
     onchange?: (p: Uint8Array | null) => void | Promise<boolean | void>;
-    /** Libellé de l'écran qui l'emploie (salon : « Photo pour ce salon ») ; « Photo de profil » sinon. */
-    libelle?: string;
     /** À côté du rond : le pseudo (4 décembre). */
     children?: Snippet;
   };
-  let { photo = $bindable(null), initiale = "", grand = false, onchange, libelle, children }: Props = $props();
+  let { photo = $bindable(null), initiale = "", grand = false, onchange, children }: Props = $props();
   const px = $derived(grand ? 96 : 64);
   const uid = $props.id();
   let input: HTMLInputElement | undefined = $state();
@@ -63,7 +61,7 @@
 <!-- Le groupe nommé « Photo… » ne contient que le rond : le pseudo à côté (`children`, souvent un
      champ) n'en fait pas partie pour les lecteurs d'écran. -->
 <div class={["av", { grand }]} style:--px="{px}px">
-  <p id="{uid}-l" class="sr-only">{libelle ?? t("account.photo")} <span class="opt">· {t("account.photo.optional")}</span></p>
+  <p id="{uid}-l" class="sr-only">{t("account.photo")} <span class="opt">· {t("account.photo.optional")}</span></p>
   <div class="ligne">
     <div class="photo" role="group" aria-labelledby="{uid}-l" aria-describedby={erreur ? `${uid}-e` : undefined}><button type="button" class="rond" aria-label={photo ? t("account.photo.change") : t("account.photo.add")} title={photo ? t("account.photo.change") : t("account.photo.add")} onclick={() => input?.click()} data-avatar-rond>
       {#if url}<img src={url} alt="" width={px} height={px} />{:else}<span class="ini" aria-hidden="true">{initiale.slice(0, 1).toUpperCase()}</span>{/if}

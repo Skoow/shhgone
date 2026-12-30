@@ -444,6 +444,17 @@ describe("suppression du compte", () => {
     }
   });
 
+  it("suppression refusée après le geste : cérémonie rechargée d'avance pour le nouvel essai (Safari)", async () => {
+    C.supprimerTout.mockRejectedValue(new CompteError(0, "reseau"));
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    const avant = C.preparerReauth.mock.calls.length;
+    await presser("Confirmer la suppression de mon compte");
+    expect(texte()).toContain("Connexion perdue");
+    expect(C.preparerReauth.mock.calls.length).toBe(avant + 1);
+  });
+
   it("geste annulé : rien n'est supprimé, aucun message", async () => {
     C.confirmerParPasskey.mockRejectedValue(new Error("annule"));
     await monter(Compte);

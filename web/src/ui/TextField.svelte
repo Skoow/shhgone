@@ -7,18 +7,16 @@
     hint?: string;
     /** Message d'erreur : relié au champ par aria-describedby, champ marqué invalide. */
     error?: string;
-    /** Étiquette lue par les lecteurs d'écran seulement (le contexte visuel la remplace). */
-    labelHidden?: boolean;
     el?: HTMLInputElement | undefined;
   };
-  let { label, value = $bindable(""), hint, error, labelHidden = false, el = $bindable(), ...rest }: Props = $props();
+  let { label, value = $bindable(""), hint, error, el = $bindable(), ...rest }: Props = $props();
 
   const uid = $props.id();
   const describedBy = $derived([hint ? `${uid}-hint` : "", error ? `${uid}-err` : ""].filter(Boolean).join(" ") || undefined);
 </script>
 
 <div class="field">
-  <label for={uid} class={{ "sr-only": labelHidden }}>{label}</label>
+  <label for={uid}>{label}</label>
   <input
     bind:this={el}
     bind:value

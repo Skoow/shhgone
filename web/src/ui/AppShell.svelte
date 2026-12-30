@@ -158,7 +158,7 @@
   <div class="bar wrap">
     <p class={["small", { on: small !== "" }]} aria-hidden="true">{small}</p>
     <a class="logo" href={href("/")} onclick={(e) => followLink(e, "/")} aria-label={t("shell.home")}>
-      <!-- Logo « Trame » (scripts/gen-logo.mjs) ; l'introduction ne se joue que sur l'accueil, une fois par chargement. -->
+      <!-- Logo « Trame » (scripts/gen-logo.mjs). -->
       <Logo />
     </a>
     <!-- Ordinateur et tablette (≥ 768 px) : menus et actions. -->
@@ -619,7 +619,7 @@
     }
     /* Téléphone (retour du propriétaire du 12 décembre) : même logique que sur ordinateur, les
        trois colonnes côte à côte, liens de haut en bas par ordre alphabétique, libellés courts
-       (CGV, GitHub…) pour tenir (moins de colonnes si le texte est très agrandi) ; le logo et
+       (Conditions, GitHub…) pour tenir (moins de colonnes si le texte est très agrandi) ; le logo et
        « Thème » sur une ligne ; la phrase de la marque (redite de l'accueil) retirée. */
     .brand {
       display: flex;

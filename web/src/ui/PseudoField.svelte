@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Pseudo du compte (conception compte §21.5, §21.15.2 ; création de compte et page Compte).
+  // Pseudo du compte (conception compte §21.5, §21.15.2 ; page Compte).
   // Liste de règles à cocher, mise à jour à chaque frappe (28 novembre, décision du propriétaire) :
   // lettres et chiffres, longueur, majuscules et minuscules avec les caractères spéciaux
   // (ui/regles-pseudo.ts, mêmes règles que le moteur), et en information non bloquante
@@ -21,11 +21,9 @@
   // va bien (la coche suffit). Région polie (aria-live), reliée au champ par aria-describedby ;
   // une autre région polie dit seulement « Disponible ».
   // Réponses de `verifier` : « libre », « actuel » (pseudo actuel du compte : rien à changer),
-  // « pris », « plus_tard » (pas encore d'étape : rien n'est affirmé), un code pseudo_* (message
-  // de §39.4) ou « erreur » (rien d'affirmé). Une réponse d'une frappe précédente est ignorée.
-  // `error` (venu de l'écran, ex. pseudo_pris à la fin) l'emporte. `relance` : changer sa valeur
-  // refait la vérification (étape prête après la frappe).
-  import { untrack } from "svelte";
+  // « pris », un code pseudo_* (message de §39.4) ou « erreur » (rien d'affirmé). Une réponse d'une frappe précédente est ignorée.
+  // `error` (venu de l'écran, ex. pseudo_pris à la fin) l'emporte.
+  import { onMount } from "svelte";
   import { PSEUDO_MAX, PSEUDO_MIN, raisonPseudo, reglesPseudo } from "./regles-pseudo";
   import { t } from "../i18n/i18n.svelte";
   import { Check, Info, X } from "./Icon";
@@ -35,15 +33,11 @@
     value?: string;
     verifier: (p: string) => Promise<string>;
     error?: string;
-    /** État courant, pour l'écran (bouton d'envoi). */
-    onstatut?: (s: string) => void;
     /** Chaque frappe (l'écran efface alors une erreur venue du serveur). */
     onsaisie?: () => void;
     el?: HTMLInputElement | undefined;
-    relance?: number;
-    autocomplete?: "nickname" | "username";
   };
-  let { value = $bindable(""), verifier, error, onstatut, onsaisie, el = $bindable(), relance = 0, autocomplete = "nickname" }: Props = $props();
+  let { value = $bindable(""), verifier, error, onsaisie, el = $bindable() }: Props = $props();
   const uid = $props.id();
 
   // Refus venus de la vérification (serveur, moteur), dits sous le champ ; la bulle du carré
@@ -56,8 +50,7 @@
     pseudo_longueur: "account.err.pseudoLongueur",
   };
   const BULLES: Record<string, Cle> = { pris: "account.pseudo.tip.taken", pseudo_reserve: "account.pseudo.tip.reserve" };
-  // "", "regles" (règles locales non tenues), "verif", "libre", "actuel", "plus_tard", "erreur",
-  // ou un code (pris, pseudo_*).
+  // "", "regles" (règles locales non tenues), "verif", "libre", "actuel", "erreur" ou un code (pris, pseudo_*).
   let statut = $state("");
   let seq = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -112,26 +105,19 @@
     planifier();
     el?.focus();
   }
-  function poser(s: string) {
-    statut = s;
-    onstatut?.(s);
-  }
   function oninput(e: Event) {
     value = (e.currentTarget as HTMLInputElement).value;
     onsaisie?.();
     planifier();
   }
-  // Champ monté déjà rempli (étape suivante d'un écran), ou relance demandée : vérifié lui aussi.
-  $effect(() => {
-    void relance;
-    untrack(() => void (value.trim() !== "" && planifier()));
-  });
+  // Champ monté déjà rempli : vérifié lui aussi.
+  onMount(planifier);
   function planifier() {
     const n = ++seq;
     clearTimeout(timer);
-    if (value.trim() === "") return poser("");
-    if (!reglesPseudo(value).caracteres || !reglesPseudo(value).longueur) return poser("regles");
-    poser("verif");
+    if (value.trim() === "") return void (statut = "");
+    if (!reglesPseudo(value).caracteres || !reglesPseudo(value).longueur) return void (statut = "regles");
+    statut = "verif";
     const v = value;
     timer = setTimeout(async () => {
       let r: string;
@@ -140,7 +126,7 @@
       } catch {
         r = "erreur";
       }
-      if (n === seq) poser(r);
+      if (n === seq) statut = r;
     }, 400);
   }
 </script>
@@ -154,7 +140,7 @@
       {oninput}
       id={uid}
       type="text"
-      {autocomplete}
+      autocomplete="nickname"
       autocapitalize="off"
       spellcheck="false"
       maxlength={PSEUDO_MAX + 8}
@@ -170,8 +156,8 @@
       <span class="coin fixe">{@render marqueCarre()}</span>
     {/if}
   </div>
-  <!-- Région polie, sobre : elle ne dit que « Disponible » (ou « vérifié plus tard »). -->
-  <p class="sr-only" role="status" data-dispo data-pseudo-status>{libre && !shown ? t("account.pseudo.free") : statut === "plus_tard" ? t("account.pseudo.later") : ""}</p>
+  <!-- Région polie, sobre : elle ne dit que « Disponible ». -->
+  <p class="sr-only" role="status" data-dispo data-pseudo-status>{libre && !shown ? t("account.pseudo.free") : ""}</p>
   <ul id="{uid}-regles" class="regles" aria-label={t("account.pseudo.rules")} data-pseudo-regles>
     <!-- Trois lignes (demande du propriétaire, 8 décembre) : lettres et chiffres, caractères
          spéciaux permis, longueur. _ en premier reste

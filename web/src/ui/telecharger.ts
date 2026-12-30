@@ -1,4 +1,4 @@
-/** Enregistre un texte fait sur l'appareil (clé de récupération, export du compte) ; rien n'est envoyé. */
+/** Enregistre un texte fait sur l'appareil (clé de récupération) ; rien n'est envoyé. */
 export function telechargerTexte(texte: string, nom: string, type: "text/plain"): void {
   const url = URL.createObjectURL(new Blob([texte], { type: `${type};charset=utf-8` }));
   const a = document.createElement("a");

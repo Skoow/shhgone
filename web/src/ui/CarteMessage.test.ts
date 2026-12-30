@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe("CarteMessage", () => {
-  it("titre (h1 par défaut), une ligne par idée, boutons après les lignes, repères gardés", () => {
+  it("titre (h1), une ligne par idée, boutons après les lignes, repères gardés", () => {
     show({ titre: "Page introuvable", lignes: ["Une idée.", "Une autre idée."], actions: bouton, "data-delete-done": "oui" });
     const carte = document.querySelector("section[data-carte-message]")!;
     expect(carte.getAttribute("data-delete-done")).toBe("oui");
@@ -40,12 +40,9 @@ describe("CarteMessage", () => {
     expect(h.style.getPropertyValue("--n")).toBe("16");
   });
 
-  it("niveau 2 dans un écran qui a déjà son h1 ; le focus va au titre à l'arrivée", () => {
-    show({ titre: "Page introuvable", niveau: 2 });
-    const h = document.querySelector("h2")!;
-    expect(h.textContent).toBe("Page introuvable");
-    expect(document.querySelector("h1")).toBeNull();
-    expect(document.activeElement).toBe(h);
+  it("le focus va au titre à l'arrivée", () => {
+    show({ titre: "Page introuvable" });
+    expect(document.activeElement).toBe(document.querySelector("h1"));
   });
 
   it("sans lignes ni boutons : ni corps vide ni rangée vide", () => {

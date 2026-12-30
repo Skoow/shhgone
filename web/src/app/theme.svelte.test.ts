@@ -3,7 +3,8 @@
 // décision du 6 décembre n° 17), écriture dans le coffre avec compte (refaite au retour du réseau
 // si elle échoue, TRANS-9), meta theme-color.
 import { afterEach, describe, expect, it } from "vitest";
-import { appliquerTheme, basculerTheme, prochainChoix, theme, THEME_COLOR } from "./theme.svelte";
+import { flushSync } from "svelte";
+import { appliquerTheme, basculerTheme, prochainChoix, suivreTheme, theme, THEME_COLOR } from "./theme.svelte";
 
 function metas() {
   document.head.innerHTML =
@@ -94,6 +95,16 @@ describe("basculerTheme", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(dansLeCompte).toBe("light");
     expect(theme.attente).toBeUndefined();
+  });
+
+  it("déconnexion : le thème du compte, gardé sur l'appareil, reste affiché sans rechargement", () => {
+    theme.lireCompte = () => "light";
+    const fin = suivreTheme();
+    flushSync();
+    theme.lireCompte = () => undefined;
+    flushSync();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fin();
   });
 
   it("le choix du compte l'emporte sur celui de l'onglet", () => {

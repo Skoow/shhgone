@@ -37,10 +37,6 @@ export function saisir(label: string, v: string): void {
   i.dispatchEvent(new Event("input", { bubbles: true }));
   flushSync();
 }
-export function cocher(label: string): void {
-  champ(label).click();
-  flushSync();
-}
 export function bouton(nom: string): HTMLButtonElement {
   const b = [...document.querySelectorAll("button")].find((x) => (x.getAttribute("aria-label") ?? x.textContent!.trim()) === nom);
   if (!b) throw new Error(`bouton « ${nom} » absent : ${[...document.querySelectorAll("button")].map((x) => x.textContent!.trim()).join(" | ")}`);
