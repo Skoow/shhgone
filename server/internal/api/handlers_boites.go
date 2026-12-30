@@ -56,7 +56,8 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sw := &statutW{ResponseWriter: w} // mesurer ne compte pas les refus de cette route
-	release, ok := a.slot(sw, r, a.connexionsAnonymes)
+	k64, k48 := a.lim.KeyConnexion(ipOf(r))
+	release, ok := a.slot(sw, a.connexionsAnonymes, k64, k48)
 	if !ok {
 		if sw.code == http.StatusServiceUnavailable {
 			a.usage.RefusCapacite()

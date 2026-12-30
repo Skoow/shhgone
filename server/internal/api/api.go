@@ -654,8 +654,7 @@ func writeRetry(w http.ResponseWriter, code int, e string, retry time.Duration) 
 // slot prend une place de transfert pour le client de r, ou répond 429/503 et rend false.
 // Clés du jour : à minuit à Paris, les places par connexion repartent de zéro (limite connue,
 // bornée dans le temps, décrite sur limits.Slots).
-func (s *server) slot(w http.ResponseWriter, r *http.Request, sl *limits.Slots) (release func(), ok bool) {
-	k64, k48 := s.lim.Key(ipOf(r))
+func (s *server) slot(w http.ResponseWriter, sl *limits.Slots, k64, k48 string) (release func(), ok bool) {
 	release, err := sl.Acquire(k64, k48)
 	switch {
 	case errors.Is(err, limits.ErrBusy):
@@ -674,7 +673,8 @@ func (s *server) xferSlot(w http.ResponseWriter, r *http.Request, per *limits.Ke
 		writeLimit(w, slotRetry)
 		return nil, false
 	}
-	rel, ok := s.slot(w, r, sl)
+	k64, k48 := s.lim.Key(ipOf(r))
+	rel, ok := s.slot(w, sl, k64, k48)
 	if !ok {
 		relKey()
 		return nil, false

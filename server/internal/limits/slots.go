@@ -13,10 +13,10 @@ var (
 )
 
 // Slots borne les transferts simultanés (sémaphore) : au total, par connexion (/64 ou
-// IPv4) et par bloc /48, sur les clés pseudonymisées de Limiter.Key. Tout est en mémoire ;
+// IPv4) et par bloc /48, sur les clés pseudonymisées de Limiter.Key (transferts) ou KeyConnexion (WebSocket). Tout est en mémoire ;
 // une clé sans transfert en cours est oubliée aussitôt.
 //
-// Limite connue (revue finale) : la clé change à minuit à Paris (secret du jour de Limiter). Une
+// Limite connue des transferts (revue finale) : la clé change à minuit à Paris (secret du jour de Limiter). Une
 // place prise juste avant minuit reste comptée sous la clé de la veille ; juste après, la même
 // connexion repart de zéro sous sa nouvelle clé et peut tenir, le temps que ses anciennes places
 // se libèrent (au plus ReadTimeout et WriteTimeout du serveur, 300 s), jusqu'au double de ses places par connexion et par /48. Le total du serveur

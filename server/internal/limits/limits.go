@@ -3,7 +3,8 @@
 // Tout est en mémoire. Les compteurs sont indexés par HMAC-SHA-256(secret du jour, préfixe IP) :
 // données pseudonymisées, jamais écrites sur disque. À minuit à Paris (Europe/Paris, heure
 // d'été comprise ; jour civil de Paris, paquet paris, point 14 du 4 décembre), un nouveau secret
-// aléatoire est tiré et tous les compteurs sont effacés.
+// aléatoire est tiré et tous les compteurs sont effacés. Seules les places des connexions ouvertes gardent leur clé
+// (KeyConnexion).
 package limits
 
 import (
@@ -72,9 +73,11 @@ type Limiter struct {
 	// minuit : prochain minuit de Paris (fin du jour courant), pour les délais des refus du jour.
 	minuit time.Time
 	secret []byte
-	minute int64 // minute courante (minutes depuis 1970)
-	req    map[string]int
-	req48  map[string]int
+	// connexions : secret des places de WebSocket, tiré au démarrage (KeyConnexion).
+	connexions []byte
+	minute     int64 // minute courante (minutes depuis 1970)
+	req        map[string]int
+	req48      map[string]int
 	// Pages et fichiers du site de la minute (AllowPage).
 	page64, page48 map[string]int
 	seg            map[string]int
@@ -124,7 +127,10 @@ func (l *Limiter) SetSegmentsPerMin(n int) {
 
 func New(now func() time.Time) *Limiter {
 	l := &Limiter{now: now, day: -1, minute: -1, hour: -1, seg64Max: SegmentsPerMin, seg48Max: SegmentsPer48Min,
-		messages: map[string]*seau{}}
+		messages: map[string]*seau{}, connexions: make([]byte, 32)}
+	if _, err := rand.Read(l.connexions); err != nil {
+		panic(err) // crypto/rand ne renvoie pas d'erreur sous Linux
+	}
 	l.mu.Lock()
 	l.rotateLocked(now())
 	l.mu.Unlock()
@@ -218,6 +224,11 @@ func (l *Limiter) Key(ip netip.Addr) (k64, k48 string) {
 	l.rotateLocked(l.now())
 	return l.keyLocked(ip)
 }
+
+// KeyConnexion : clés d'une connexion qui peut rester ouverte des jours. Sous le secret du jour, son adresse
+// repartirait de zéro chaque nuit en gardant ses places. Rien de plus n'est retenu : l'adresse est déjà en mémoire tant
+// que la connexion vit, et Slots oublie la clé avec la dernière.
+func (l *Limiter) KeyConnexion(ip netip.Addr) (k64, k48 string) { return keys(l.connexions, ip) }
 
 // AllowRequest : RequestsPerMin requêtes par minute (fenêtre fixe) et par connexion,
 // RequestsPer48Min par bloc /48. Une requête refusée n'est comptée nulle part.

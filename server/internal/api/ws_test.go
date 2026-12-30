@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/boites"
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
 func TestOrigineHote(t *testing.T) {
@@ -228,8 +229,26 @@ func TestWSSurvitAuxDelaisHTTP(t *testing.T) {
 	}
 }
 
+// Une connexion gardée ouverte compte encore pour son adresse le lendemain, et les suivants.
+func TestPlacesTenuesPasseMinuit(t *testing.T) {
+	b := nouveauWS(t)
+	b.srv.connexionsAnonymes = limits.NewSlots(10, 1, 1)
+	url := "ws://" + b.addr + "/api/boxes/ws"
+	c, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	for range 3 {
+		b.clk.Add(24 * time.Hour)
+		if _, resp, err := dialBoites(t, url, nil); err == nil || resp == nil || resp.StatusCode != 429 {
+			t.Fatal("seconde connexion de la même adresse acceptée après minuit")
+		}
+	}
+}
+
 // Les places des WebSocket et l'état des boîtes ne gardent aucune adresse : seules des clés HMAC
-// (limits.Limiter.Key) servent aux places.
+// (limits.Limiter.KeyConnexion) servent aux places.
 func TestAucuneIPDansLesBoites(t *testing.T) {
 	b := nouveauWS(t)
 	ecr, l := rnd(32), rnd(32)
@@ -245,7 +264,7 @@ func TestAucuneIPDansLesBoites(t *testing.T) {
 	if b.srv.connexionsAnonymes.Len() != 1 {
 		t.Fatal("places")
 	}
-	k64, k48 := b.srv.lim.Key(ip)
+	k64, k48 := b.srv.lim.KeyConnexion(ip)
 	if cles := clesSlots(b.srv.connexionsAnonymes); !reflect.DeepEqual(cles, map[string]bool{k64: true, k48: true}) {
 		t.Fatalf("clés des places : %v", cles)
 	}
