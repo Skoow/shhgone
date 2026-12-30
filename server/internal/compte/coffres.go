@@ -69,11 +69,8 @@ func (s *Service) EcrireCoffre(c Courante, sorte Coffre, ifGen uint64, blob []by
 	}
 	col, gcol, _ := sorte.colonnes()
 	var gen uint64
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txDe(c, func(tx *sql.Tx) error {
 		if err := tx.QueryRow(`SELECT `+gcol+` FROM comptes WHERE h=?`, c.H[:]).Scan(&gen); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrSession
-			}
 			return err
 		}
 		if gen != ifGen {

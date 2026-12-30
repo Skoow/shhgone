@@ -85,6 +85,9 @@ func BenchmarkRecupAppareilConnu(b *testing.B) {
 	bc := nouveauBanc(b)
 	h, _, _ := bc.inscrire(b, "banc")
 	aR, a := alea32(), nouvelAppareil()
+	if _, err := bc.recupConnu(b, h, aR, a); err != nil {
+		b.Fatal(err)
+	}
 	b.ReportAllocs()
 	for range b.N {
 		if _, err := bc.recupAvec(b, h, aR, a); err != nil {
@@ -97,7 +100,7 @@ func BenchmarkAttendreDemande(b *testing.B) {
 	bc := nouveauBanc(b)
 	h, _, _ := bc.inscrire(b, "banc")
 	aR := alea32()
-	if _, err := bc.recupAvec(b, h, aR, nouvelAppareil()); err != nil {
+	if _, err := bc.recupConnu(b, h, aR, nouvelAppareil()); err != nil {
 		b.Fatal(err)
 	}
 	var at ErrEnAttente

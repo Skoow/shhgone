@@ -247,7 +247,7 @@ func (s *Service) PasskeysEnveloppe(c Courante, env []byte) error {
 	if cred == nil {
 		return ErrSansPasskey
 	}
-	return s.tx(func(tx *sql.Tx) error {
+	return s.txDe(c, func(tx *sql.Tx) error {
 		var x int
 		switch err := tx.QueryRow(`SELECT 1 FROM passkeys WHERE cred_id=? AND h=?`, cred, c.H[:]).Scan(&x); {
 		case errors.Is(err, sql.ErrNoRows):
@@ -317,7 +317,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	if len(credID) < 1 || len(credID) > CredIDMax {
 		return ErrRequete
 	}
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txDe(c, func(tx *sql.Tx) error {
 		var n, x int
 		if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE h=?`, c.H[:]).Scan(&n); err != nil {
 			return err
@@ -411,19 +411,15 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		r, err := tx.Exec(`UPDATE comptes SET v_r=?, env_r=? WHERE h=?`, vr[:], envR[:], c.H[:])
-		if err != nil {
+		if _, err := tx.Exec(`UPDATE comptes SET v_r=?, env_r=? WHERE h=?`, vr[:], envR[:], c.H[:]); err != nil {
 			return err
-		}
-		if n, _ := r.RowsAffected(); n == 0 {
-			return ErrSession
 		}
 		// Ancienne clé peut-être volée (audit du 29 novembre) : les sessions qu'elle a ouvertes
 		// sont fermées, sauf la courante, et la demande d'un nouvel appareil faite avec elle tombe.
-		if _, err = tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND sorte=1`, c.H[:]); err != nil {
+		if _, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND sorte=1`, c.H[:]); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`DELETE FROM sessions WHERE h=? AND par_recup=1 AND t_v<>?`, c.H[:], c.tv[:])
+		_, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND par_recup=1 AND t_v<>?`, c.H[:], c.tv[:])
 		return err
 	})
 	if err != nil {

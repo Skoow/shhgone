@@ -88,7 +88,22 @@ var ErrAppareilRefuse = errors.New("appareil_refuse")
 type entree struct {
 	parRecup bool
 	cred     []byte
+	vr       []byte
 	o        OptionsSession
+}
+
+// vautTx : la passkey ou la clé de récupération de en est encore celle du compte h ; sinon ErrIdentifiants.
+func (en entree) vautTx(tx *sql.Tx, h [16]byte) error {
+	q, preuve := `SELECT 1 FROM passkeys WHERE cred_id=? AND h=?`, en.cred
+	if en.parRecup {
+		q, preuve = `SELECT 1 FROM comptes WHERE v_r=? AND h=?`, en.vr
+	}
+	var x int
+	err := tx.QueryRow(q, preuve, h[:]).Scan(&x)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrIdentifiants
+	}
+	return err
 }
 
 // admettreTx : appareil connu : refus nil, la session peut s'ouvrir. Sinon refus : ErrAppareilRefuse,
@@ -207,12 +222,8 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 			return cmp.Or(err, ErrAppareilRefuse) // refusée ou annulée entre-temps
 		}
 		if en.cred != nil {
-			var n int
-			if err := tx.QueryRow(`SELECT count(*) FROM passkeys WHERE cred_id=? AND h=?`, en.cred, ov.H[:]).Scan(&n); err != nil {
+			if err := en.vautTx(tx, ov.H); err != nil {
 				return err
-			}
-			if n == 0 {
-				return ErrIdentifiants // passkey retirée entre-temps
 			}
 		}
 		if err := ajouterConnuTx(tx, ov.H, a, now); err != nil {
@@ -264,7 +275,7 @@ func (s *Service) Repondre(c Courante, accepter bool) error {
 		return ErrRecent
 	}
 	now := s.now()
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txDe(c, func(tx *sql.Tx) error {
 		var e, cle []byte
 		var acceptee bool
 		err := tx.QueryRow(`SELECT e, cle_pub, accepte = 1 FROM demandes_appareil WHERE h=?`, c.H[:]).Scan(&e, &cle, &acceptee)

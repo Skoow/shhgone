@@ -322,8 +322,7 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// txDe : tx, si la session c est encore ouverte au moment d'écrire (nouvelle passkey, nouvelle clé de
-// récupération : un accès durable) ; sinon ErrSession.
+// txDe : tx, si la session c est encore ouverte au moment d'écrire ; sinon ErrSession.
 func (s *Service) txDe(c Courante, f func(*sql.Tx) error) error {
 	return s.tx(func(tx *sql.Tx) error {
 		var x int
@@ -510,14 +509,11 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		return ErrRequete
 	}
 	now := s.now()
-	return s.tx(func(tx *sql.Tx) error {
+	return s.txDe(c, func(tx *sql.Tx) error {
 		var jours [PseudoChangementsAn]int64
 		var actuel []byte
 		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, p_exact FROM comptes WHERE h=?`, c.H[:]).
 			Scan(&jours[0], &jours[1], &jours[2], &actuel); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrSession
-			}
 			return err
 		}
 		if permis && bytes.Equal(actuel, px[:]) {

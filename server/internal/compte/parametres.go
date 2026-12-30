@@ -20,12 +20,14 @@ type Etat struct {
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
 type ligneEtat struct {
-	cree, vuMois int64
+	cree, vuMois, pause int64
+	jours               [PseudoChangementsAn]int64
 }
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.db.QueryRow(`SELECT cree_jour, vu_mois FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(&l.cree, &l.vuMois)
+	err := s.db.QueryRow(`SELECT cree_jour, vu_mois, refus_fin, pseudo_jour, pseudo_jour2, pseudo_jour3 FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
+		&l.cree, &l.vuMois, &l.pause, &l.jours[0], &l.jours[1], &l.jours[2])
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
 	}
@@ -100,11 +102,11 @@ type AnnuaireExport struct {
 }
 
 func (s *Service) Export(c Courante) (Export, error) {
-	et, err := s.Etat(c)
+	l, err := s.lireEtat(c.H)
 	if err != nil {
 		return Export{}, err
 	}
-	l, err := s.lireEtat(c.H)
+	d, err := s.demandeDe(c.H)
 	if err != nil {
 		return Export{}, err
 	}
@@ -112,22 +114,16 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
-	x := Export{CreeLe: et.CreeLe, VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
+	x := Export{CreeLe: dateJour(l.cree), VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
 		PseudoChanges: []string{}, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{},
-		Appareils: []AppareilExport{}, Demande: et.Demande}
-	var jours [PseudoChangementsAn]int64
-	var pause int64
-	if err := s.db.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, refus_fin FROM comptes WHERE h=?`, c.H[:]).
-		Scan(&jours[0], &jours[1], &jours[2], &pause); err != nil {
-		return Export{}, err
-	}
-	for _, j := range jours {
+		Appareils: []AppareilExport{}, Demande: d}
+	for _, j := range l.jours {
 		if j != 0 {
 			x.PseudoChanges = append(x.PseudoChanges, dateJour(j))
 		}
 	}
-	if s.now().Unix() < pause {
-		x.PauseAppareil = dateJour(pause)
+	if s.now().Unix() < l.pause {
+		x.PauseAppareil = dateJour(l.pause)
 	}
 	for _, v := range vs {
 		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup, v.Passkey})

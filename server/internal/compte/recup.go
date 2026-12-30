@@ -54,22 +54,25 @@ func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app Appare
 	if err != nil {
 		return Ouverture{}, err
 	}
-	if ov.Jeton, err = s.ouvrirSession(ov.H, vuMois, a, entree{parRecup: true, o: o}, now); err != nil {
+	if ov.Jeton, err = s.ouvrirSession(ov.H, vuMois, a, entree{parRecup: true, vr: vr[:], o: o}, now); err != nil {
 		return Ouverture{}, s.offrirMarque(err, ip, now)
 	}
 	s.cpt.recuperations.Add(1)
 	return ov, nil
 }
 
-// ouvrirSession : compte bloqué refusé (ErrBanni), appareil admis (admettreTx), puis session créée et vu_mois mis à jour (une fois
-// par mois), dans une transaction ; un nouvel appareil reçoit le refus d'admettreTx (sa demande
-// est gardée).
+// ouvrirSession : compte bloqué refusé (ErrBanni), preuve encore bonne (vautTx), appareil admis
+// (admettreTx), puis session créée et vu_mois mis à jour (une fois par mois), dans une transaction ; un
+// nouvel appareil reçoit le refus d'admettreTx (sa demande est gardée).
 func (s *Service) ouvrirSession(h [16]byte, vuMois int64, a appareilVu, en entree, now time.Time) ([32]byte, error) {
 	var tok [32]byte
 	var refus error
 	err := s.tx(func(tx *sql.Tx) error {
 		err := bloqueTx(tx, h)
 		if err != nil {
+			return err
+		}
+		if err := en.vautTx(tx, h); err != nil {
 			return err
 		}
 		if refus, err = admettreTx(tx, h, a, en, now); err != nil || refus != nil {

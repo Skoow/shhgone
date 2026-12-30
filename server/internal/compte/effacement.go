@@ -22,16 +22,9 @@ func (s *Service) Supprimer(c Courante) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	var x int
-	if err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, c.H[:]).Scan(&x); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrSession
-		}
-		return err
-	}
 	var fermees [][32]byte
 	var note bool
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.txDe(c, func(tx *sql.Tx) error {
 		var err error
 		if fermees, err = fermerSessionsTx(tx, c.H); err != nil {
 			return err

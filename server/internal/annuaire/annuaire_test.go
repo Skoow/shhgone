@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
 	"errors"
@@ -79,6 +80,26 @@ func (b *banc) compte(t testing.TB, pseudo string) [16]byte {
 		t.Fatal(err)
 	}
 	return h
+}
+
+// session : une session ouverte du compte h.
+func (b *banc) session(t testing.TB, h [16]byte) compte.Courante {
+	t.Helper()
+	var jeton, sid [32]byte
+	rand.Read(jeton[:])
+	rand.Read(sid[:])
+	tv := sha256.Sum256(jeton[:])
+	jour := b.clk.Now().Unix() / 86400 * 86400
+	mois := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix()
+	if _, err := b.db.Exec(`INSERT INTO sessions(t_v, sid, h, cree_mois, expire_jour, persistante, par_recup, e)
+		VALUES(?,?,?,?,?,1,0,zeroblob(32))`, tv[:], sid[:16], h[:], mois, jour+90*86400); err != nil {
+		t.Fatal(err)
+	}
+	c, err := b.c.Session(jeton)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 // jourBanc : jour de l'horloge d'un banc neuf (2026-12-14), jours depuis 1970 UTC.
@@ -267,6 +288,7 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea")
 	id := nouvelleIdentite()
+	cour := b.session(t, h)
 	for _, c := range []struct{ ancien, nouveau, canon string }{{"lea", "Lea", "lea"}, {"Lea", "bob", "bob"}} {
 		if _, err := b.a.EcrireEntree(h, id.ecriture(c.ancien, Trouvable)); err != nil {
 			t.Fatal(err)
@@ -274,7 +296,7 @@ func TestPseudoChangeMetAJour(t *testing.T) {
 		if b.cleRecherche(t, h) == nil {
 			t.Fatal("cle_recherche NULL")
 		}
-		if err := b.c.ChangerPseudo(compte.Courante{H: h}, []byte(c.canon), []byte(c.nouveau)); err != nil {
+		if err := b.c.ChangerPseudo(cour, []byte(c.canon), []byte(c.nouveau)); err != nil {
 			t.Fatal(err)
 		}
 		if got := b.cleRecherche(t, h); got != nil {
@@ -313,7 +335,9 @@ func TestSuppressionCompteVideAnnuaire(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := b.c.Supprimer(compte.Courante{H: h, Recente: true}); err != nil {
+	cour := b.session(t, h)
+	cour.Recente = true
+	if err := b.c.Supprimer(cour); err != nil {
 		t.Fatal(err)
 	}
 	if n := b.compter(t, `SELECT count(*) FROM annuaire WHERE h=?`, h[:]) + b.compter(t, `SELECT count(*) FROM kp WHERE id=?`, h[:]); n != 0 {
@@ -525,7 +549,7 @@ func TestPseudoClairTrouvableSeul(t *testing.T) {
 			t.Errorf("niveau %d : pseudo %s, canon %s", c.n, deref(p), deref(k))
 		}
 	}
-	if err := b.c.ChangerPseudo(compte.Courante{H: h}, []byte("bob"), []byte("Bob")); err != nil {
+	if err := b.c.ChangerPseudo(b.session(t, h), []byte("bob"), []byte("Bob")); err != nil {
 		t.Fatal(err)
 	}
 	if p, k := b.pseudoClair(t, h); p != nil || k != nil {

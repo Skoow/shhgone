@@ -85,6 +85,9 @@ jobs:
           set -e
           go test -run='^$' -fuzz=FuzzSecret -fuzztime=120s ./internal/api
           go test -run='^$' -fuzz=FuzzReadJSON -fuzztime=120s ./internal/api
+          go test -run='^$' -fuzz=FuzzVersionApp -fuzztime=120s ./internal/api
+          go test -run='^$' -fuzz=FuzzApple -fuzztime=120s ./internal/attestation
+          go test -run='^$' -fuzz=FuzzGoogle -fuzztime=120s ./internal/attestation
           go test -run='^$' -fuzz=FuzzCheck -fuzztime=120s ./internal/token
           go test -run='^$' -fuzz=FuzzDemande -fuzztime=120s ./internal/boites
           go test -run='^$' -fuzz=FuzzService -fuzztime=120s ./internal/boites

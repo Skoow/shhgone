@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -165,4 +167,109 @@ func TestFermerSessions(t *testing.T) {
 	}
 	b.session(t, ja)
 	b.session(t, jb)
+}
+
+// Session fermée entre sa vérification et l'écriture (requête en vol pendant que la personne se
+// reconnecte ailleurs) : rien n'est écrit ; deux suppressions à la fois comptent une fois.
+func TestSessionFermeeAvantEcriture(t *testing.T) {
+	b := nouveauBanc(t)
+	h, j, _ := b.inscrire(t, "lea")
+	c := b.session(t, j)
+	b.s.rendreRecente(c, b.credsDe(t, h)[0])
+	c = b.session(t, j)
+	ecritures := map[string]func() error{
+		"supprimer":       func() error { return b.s.Supprimer(c) },
+		"changer pseudo":  func() error { return b.s.ChangerPseudo(c, []byte("zoe"), []byte("zoe")) },
+		"écrire coffre":   func() error { _, err := b.s.EcrireCoffre(c, Profil, 1, coffreTest("SHH-PROF1", 2, 4096)); return err },
+		"répondre":        func() error { return b.s.Repondre(c, false) },
+		"enveloppe":       func() error { return b.s.PasskeysEnveloppe(c, make([]byte, EnveloppeLen)) },
+		"retirer passkey": func() error { return b.s.PasskeysRetirer(c, b.credsDe(t, h)[0]) },
+	}
+	if _, err := b.db.Exec(`DELETE FROM sessions`); err != nil {
+		t.Fatal(err)
+	}
+	for nom, f := range ecritures {
+		if err := f(); !errors.Is(err, ErrSession) {
+			t.Errorf("%s : %v", nom, err)
+		}
+	}
+	_, j2, _ := b.inscrire(t, "bob")
+	c2 := b.session(t, j2)
+	var faites atomic.Int32
+	var w sync.WaitGroup
+	for range 8 {
+		w.Go(func() {
+			if b.s.Supprimer(c2) == nil {
+				faites.Add(1)
+			}
+		})
+	}
+	w.Wait()
+	if n := faites.Load(); n != 1 || b.s.cpt.suppressions.Load() != 1 {
+		t.Errorf("%d suppressions rendues, %d comptées", n, b.s.cpt.suppressions.Load())
+	}
+}
+
+// Passkey retirée, clé de récupération renouvelée ou compte supprimé entre la preuve et l'ouverture de
+// la session : aucune session ne s'ouvre.
+func TestPreuveRetireeAvantOuverture(t *testing.T) {
+	b := nouveauBanc(t)
+	h, j, _ := b.inscrire(t, "lea")
+	b.inscrire(t, "bob")
+	a := nouvelAppareil()
+	if _, err := b.recupConnu(t, h, alea32(), a); err != nil {
+		t.Fatal(err)
+	}
+	vu, _ := a.signer([32]byte{}).vu([32]byte{})
+	cred, vr := b.credsDe(t, h)[0], alea32()
+	for _, q := range []string{`UPDATE passkeys SET h=(SELECT h FROM comptes WHERE h<>?1) WHERE h=?1`, `DELETE FROM comptes WHERE h=?1`} {
+		if _, err := b.db.Exec(q, h[:]); err != nil {
+			t.Fatal(err)
+		}
+		for _, en := range []entree{{cred: cred}, {parRecup: true, vr: vr[:]}} {
+			if _, err := b.s.ouvrirSession(h, 0, vu, en, b.clk.Now()); !errors.Is(err, ErrIdentifiants) {
+				t.Errorf("clé %v : %v", en.parRecup, err)
+			}
+		}
+	}
+	if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
+		t.Fatal(err)
+	}
+}
+
+// Compte supprimé pendant son export : export entier ou ErrSession, jamais une erreur du serveur.
+func TestExportPendantSuppression(t *testing.T) {
+	b := nouveauBanc(t)
+	for range 60 {
+		h, j, _ := b.inscrire(t, "lea")
+		c := b.session(t, j)
+		var w sync.WaitGroup
+		partis := make(chan struct{}, 4)
+		for range 4 {
+			w.Go(func() {
+				for i := 0; ; i++ {
+					if i == 1 {
+						partis <- struct{}{}
+					}
+					_, err := b.s.Export(c)
+					if errors.Is(err, ErrSession) {
+						return
+					}
+					if err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			})
+		}
+		for range 4 {
+			<-partis
+		}
+		for _, q := range []string{`DELETE FROM comptes WHERE h=?`, `DELETE FROM pseudos_liberes WHERE ?1=?1`} {
+			if _, err := b.db.Exec(q, h[:]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.Wait()
+	}
 }
