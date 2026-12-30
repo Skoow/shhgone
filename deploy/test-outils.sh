@@ -765,7 +765,7 @@ done
 for m in "sha256:enservice suite" "sha256:enservice retour" "sha256:avant retour"; do
 	# shellcheck disable=SC2086 # deux mots
 	r=$(heure $m no)
-	grep -c '^AVERTISSEMENT : horloge' <<<"$r" >/dev/null && grep -c '^SUITE (0 s)$' <<<"$r" >/dev/null || ko "heure_exigee : redémarrage d'urgence empêché ($m) : $r"
+	[[ $r == "AVERTISSEMENT : horloge"*$'\n'"SUITE (0 s)" ]] || ko "heure_exigee : redémarrage d'urgence empêché ($m) : $r"
 done
 grep -qx '	heure_exigee "$new" "$mode"' "$here/deploy.sh" || ko "deploy.sh : heure du serveur non contrôlée"
 grep -qx 'heure_exigee "$etat" suite' "$here/preprod.sh" || ko "preprod.sh : heure du serveur non contrôlée"
