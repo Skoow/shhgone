@@ -78,16 +78,16 @@ func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte, retire
 // la connexion qui l'envoie ; jamais rangée. File pleine : perdue (normal pour une volatile).
 // Refus : ErrBoite ; en-tête invalide ou non volatil (ErrRequete).
 func (s *Service) relayerVolatil(e [32]byte, trame []byte, sauf *connexion) error {
-	id, err := s.Verifier(e)
-	if err != nil {
-		return err
-	}
 	if vol, err := LireEnTete4(trame); err != nil || !vol {
 		return ErrRequete
 	}
+	_, id := deriver(e)
 	t := s.tranche(id)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if _, err := s.Verifier(e); err != nil { // sous le verrou : rien après l'annonce de fermeture
+		return err
+	}
 	var enr []byte
 	for a := range t.abonnes[id] {
 		if a.c == sauf || !a.direct {

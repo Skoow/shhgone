@@ -73,7 +73,7 @@ func NewLots(db *sql.DB) *Lots {
 }
 
 // Tx : f dans une transaction, qu'elle peut partager avec d'autres demandes, l'une après l'autre ; son
-// erreur ne défait que ses propres écritures.
+// erreur ne défait que ses propres écritures. Transaction perdue (disque plein, par exemple) : toutes reçoivent son erreur.
 func (l *Lots) Tx(f func(*Tx) error) error {
 	d := &demande{f: f, fini: make(chan struct{})}
 	l.mu.Lock()
@@ -102,9 +102,7 @@ func (l *Lots) valider() {
 	}
 	if err := l.executer(lot); err != nil {
 		for _, d := range lot {
-			if d.err == nil {
-				d.err = err
-			}
+			d.err = err // même un refus : il a pu être décidé sur une écriture du lot, perdue
 		}
 	}
 	for _, d := range lot {
@@ -113,6 +111,7 @@ func (l *Lots) valider() {
 	l.preparer()
 }
 
+// preparer : les requêtes vues. Celles au texte variable passent par Tx.Tx, pour ne pas prendre les places.
 func (l *Lots) preparer() {
 	for _, q := range l.vues {
 		if l.prets[q] != nil || len(l.prets) == pretsMax {

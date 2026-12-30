@@ -1221,6 +1221,26 @@ func TestFermer(t *testing.T) {
 	}
 }
 
+// Volatile en attente pendant la fermeture : refusée, jamais remise après l'annonce.
+func TestVolatileApresFermeture(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	tr := b.s.tranche(id)
+	tr.mu.Lock()
+	fin := make(chan error, 1)
+	go func() { fin <- b.s.relayerVolatil(e, trame(true), nil) }()
+	time.Sleep(50 * time.Millisecond)
+	err := b.s.Fermer(id, l)
+	tr.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-fin; err != ErrFermee {
+		t.Fatal(err)
+	}
+}
+
 // Fermeture refusée à qui n'est pas lecteur : jeton de lecture inconnu, jeton d'écriture, lecteur
 // d'une autre boîte, boîte inconnue ; même erreur, rien ne change.
 func TestFermerNonLecteurRefuse(t *testing.T) {

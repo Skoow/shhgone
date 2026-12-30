@@ -13,22 +13,26 @@ import (
 // passage du janitor, 60 s au plus). Demander ne fait que lever un drapeau : ni la requête ni
 // l'entretien n'attendent le vidage, fait par la goroutine de Run.
 //
-// Chaque vidage attend au plus vidageAttenteMs un lecteur ou un écrivain d'un AUTRE processus
-// (avec les 5 s du reste des requêtes, un outil qui lit la base figerait l'API). Un vidage raté est
-// compté (Rates, tableau de bord) et redemandé.
+// Chaque vidage attend au plus vidageAttenteMs un lecteur (nos propres lectures, Lecture, ou un outil
+// d'un autre processus) : avec les 5 s du reste des requêtes, un outil qui lit la base figerait l'API. Un
+// vidage raté est redemandé ; à partir de RatesDeSuite, il est compté (Rates, tableau de bord).
 //
 // Une valeur nil ne fait rien (tests, commandes hors du serveur).
 type Vidage struct {
 	db     *sql.DB
 	reveil chan struct{}
+	suite  atomic.Int64 // ratés de suite
 	rates  atomic.Int64
 }
 
 // VidageIntervalle : délai minimal entre deux vidages de Run.
 const VidageIntervalle = time.Second
 
-// vidageAttenteMs : attente d'une base occupée par un autre processus, pour un vidage.
+// vidageAttenteMs : attente d'une base occupée, pour un vidage.
 const vidageAttenteMs = "100"
+
+// RatesDeSuite : vidages ratés de suite avant de le signaler.
+const RatesDeSuite = 5
 
 // NewVidage : vidages de db.
 func NewVidage(db *sql.DB) *Vidage { return &Vidage{db: db, reveil: make(chan struct{}, 1)} }
@@ -45,23 +49,31 @@ func (v *Vidage) Demander() {
 }
 
 // Maintenant : vidage tout de suite, dans l'appelant (janitor), avec
-// l'attente courte. Un échec (ErrCheckpointBusy, ou erreur de la base) est compté et un
-// nouveau vidage demandé à Run.
+// l'attente courte. Un échec (ErrCheckpointBusy, ou erreur de la base) : nouveau vidage
+// demandé à Run.
 func (v *Vidage) Maintenant() error {
 	if v == nil {
 		return nil
 	}
 	err := Vider(v.db)
-	if err != nil {
-		v.rates.Add(1)
-		v.Demander()
+	if err == nil {
+		v.suite.Store(0)
+		return nil
 	}
+	v.rate()
+	v.Demander()
 	return err
 }
 
-// Rates : vidages ratés depuis le démarrage (un entier en mémoire, sans rien d'autre). S'il
-// monte sans cesse, un autre processus tient la base ouverte (outil de sauvegarde, sqlite3) :
-// le WAL n'est plus vidé et garde l'historique des suppressions.
+func (v *Vidage) rate() {
+	if v.suite.Add(1) >= RatesDeSuite {
+		v.rates.Add(1)
+	}
+}
+
+// Rates : vidages ratés depuis le démarrage, sans les premiers de chaque suite, qu'une lecture du serveur
+// explique (un entier en mémoire, sans rien d'autre). S'il monte sans cesse, un autre processus tient la base
+// ouverte (outil de sauvegarde, sqlite3) :
 func (v *Vidage) Rates() int64 {
 	if v == nil {
 		return 0
@@ -83,7 +95,7 @@ func (v *Vidage) Run(ctx context.Context) {
 		func() {
 			defer func() {
 				if recover() != nil {
-					v.rates.Add(1)
+					v.rate()
 				}
 			}()
 			_ = v.Maintenant()

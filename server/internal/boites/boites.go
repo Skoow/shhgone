@@ -234,14 +234,14 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 			args = append(args, l[:])
 		}
 		marques := strings.Repeat(",?", len(ls))[1:]
-		if _, err := tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+marques+`)`, args...); err != nil {
+		if _, err := tx.Tx.Exec(`DELETE FROM lecteurs WHERE boite=? AND l NOT IN (`+marques+`)`, args...); err != nil {
 			return err
 		}
 		ins := make([]any, 0, 3*len(ls))
 		for _, l := range args[1:] {
 			ins = append(ins, id[:], l, rang)
 		}
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur) VALUES`+
+		if _, err := tx.Tx.Exec(`INSERT OR IGNORE INTO lecteurs(boite, l, curseur) VALUES`+
 			strings.Repeat(",(?,?,?)", len(ls))[1:], ins...); err != nil {
 			return err
 		}

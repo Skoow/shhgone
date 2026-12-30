@@ -110,7 +110,7 @@ func TestVidageRegroupe(t *testing.T) {
 }
 
 // F3 : un lecteur d'un autre processus ne fige pas le vidage plus que l'attente courte ; le
-// vidage raté est compté, puis refait par Run une fois le lecteur parti ; l'attente habituelle
+// vidage raté est compté au RatesDeSuite-ième de suite, puis refait par Run une fois le lecteur parti ; l'attente habituelle
 // de la connexion (5 s) est remise.
 func TestVidageBaseOccupee(t *testing.T) {
 	db, dir := baseVidage(t)
@@ -122,8 +122,14 @@ func TestVidageBaseOccupee(t *testing.T) {
 	if d := time.Since(t0); !errors.Is(err, ErrCheckpointBusy) || d > time.Second {
 		t.Fatalf("vidage, base occupée : %v en %v (attendu ErrCheckpointBusy en 100 ms environ)", err, d)
 	}
-	if v.Rates() != 1 {
-		t.Fatal("vidage raté non compté :", v.Rates())
+	for i := 2; i < RatesDeSuite; i++ {
+		v.Maintenant()
+	}
+	if v.Rates() != 0 {
+		t.Fatal("alerte trop tôt :", v.Rates())
+	}
+	if v.Maintenant(); v.Rates() != 1 {
+		t.Fatal("base tenue non comptée :", v.Rates())
 	}
 	var ms int
 	if err := db.QueryRow(`PRAGMA busy_timeout`).Scan(&ms); err != nil || ms != 5000 {

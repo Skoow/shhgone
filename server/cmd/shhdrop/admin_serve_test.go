@@ -259,7 +259,7 @@ func TestTableauDeBordIndisponible(t *testing.T) {
 }
 
 // Le tableau de bord montre le nombre de vidages du WAL ratés (un entier en mémoire), toutes bases
-// confondues. Un autre processus qui lit la base fait échouer le vidage : le compte monte.
+// confondues. Un autre processus qui tient la base fait échouer les vidages de suite : le compte monte.
 func TestEtatVidagesRates(t *testing.T) {
 	f := nouvelleFixture(t)
 	st, err := adminState(f.cfg, f.d)
@@ -285,8 +285,10 @@ func TestEtatVidagesRates(t *testing.T) {
 		if _, err := []*sql.DB{f.cpt.db, f.cpt.msg}[i].Exec(`CREATE TABLE essai(x)`); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.d.vidages[i].Maintenant(); !errors.Is(err, store.ErrCheckpointBusy) {
-			t.Fatal("vidage, base occupée :", err)
+		for range store.RatesDeSuite {
+			if err := f.d.vidages[i].Maintenant(); !errors.Is(err, store.ErrCheckpointBusy) {
+				t.Fatal("vidage, base occupée :", err)
+			}
 		}
 		if st, err = adminState(f.cfg, f.d); err != nil || st.Sante.VidagesRates != int64(i+1) {
 			t.Fatal("après un vidage raté :", st.Sante.VidagesRates, err)

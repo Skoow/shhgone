@@ -117,6 +117,25 @@ func TestLotsTransactionPerdue(t *testing.T) {
 	}
 }
 
+// Un refus décidé sur l'écriture d'une autre demande ne tient plus si la transaction se perd.
+func TestLotsRefusNonValide(t *testing.T) {
+	db, l := bancLots(t)
+	var x *sql.Tx
+	errs := ensemble(t, l, ajouter(1, &x, nil), func(tx *Tx) error {
+		var n int
+		if err := tx.QueryRow(`SELECT count(*) FROM x`).Scan(&n); err != nil || n != 1 {
+			t.Error(n, err)
+		}
+		return errRefus
+	}, func(tx *Tx) error {
+		_, err := tx.Exec(`ROLLBACK`)
+		return errors.Join(err, errors.New("perdue"))
+	})
+	if n := somme(t, db); n != 0 || errs[1] == nil || errors.Is(errs[1], errRefus) {
+		t.Fatal(n, errs)
+	}
+}
+
 func TestLotsEnMeme(t *testing.T) {
 	db, l := bancLots(t)
 	var wg sync.WaitGroup
