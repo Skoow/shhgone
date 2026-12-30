@@ -36,17 +36,10 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
   l'identifiant de sa base ; base neuve, l'app garde tout et recrée la boîte seule.
 - **Élevé : `comptes.db` restaurée**, le coffre revenu à un numéro plus ancien est refusé pour toujours (`coffres/ecriture.rs`). Voulu : l'app garde sa dernière copie scellée et
   la repose ; une copie plus ancienne n'est jamais acceptée.
-- Moyen : dépôt d'une demande, 429 (`limit`, pas `limite`) et 5xx pris pour un refus définitif (`contacts.rs`) ; le faux serveur des essais porte la même faute.
-- Faible : `deja_fini` redit la fin d'un appel sans frein (`appels.rs`) ; `purger_garde`, écriture ratée puis « Conflit » (`app.rs`) ; pas de délai de réponse sur une connexion morte ;
-  `Registre.parties` sans borne (à régler avec les groupes).
-- Moteur, relu en entier le 30 décembre (`discussions.rs`, `contacts`, `transport.rs`, `coffres.rs`) :
-  - Moyen : le bouclier d'une personne honnête tombe si l'app est fermée ou hors ligne plus de 60 s pendant l'attente de sa preuve ; « C'est bien toi ? » de même à la deuxième
-    demande (contredit D42-197). Voulu : le délai repart à l'ouverture et au retour du réseau.
-  - Moyen : un 429 `rate` en demandant les jetons fait croire le jeton d'identité du jour pris.
-  - Moyen : demande de contact jamais partie (réseau coupé, app tuée) montrée « en attente » jusqu'à 29 jours.
-  - Faible : attente de reconnexion pas remise à 1 s quand l'app coupe elle-même ; message en retard de 60 s après `Rentre` ; geste refusé pour de bon sans le dire ; noms non effacés
-    de la mémoire (`HorsLigne`) ; « enregistrée » acceptée pour un message qui n'est pas une photo de moi.
-  - Limite : coffre privé plein vers 940 contacts ; à décider.
+- Faible : `Registre.parties` sans borne (à régler avec les groupes).
+- Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).
+- Faible : geste sans état d'avant (suppression, nettoyage, épingle) pris par la boîte d'envoi puis refusé au dépôt : pas dit.
+- Faible : `effacement::etat` d'`engine/salon` (règles 1 à 3 effacées par le `0x0E` de l'ancien serveur) ne sert plus qu'aux vecteurs ; à trancher avec les groupes.
 - Limite : un voleur de passkey peut annuler sans fin une demande faite sur le site ; la vraie personne passe avec ses deux preuves.
 - Serveur, essai de charge du 30 décembre (`2026-12-30-essai-de-charge.md`) : 600 messages/s tenus sur 2 cœurs. Reste : l'essai sur la vraie machine ; une alerte à 70 % des
   places de connexion (après une coupure, une connexion morte garde la sienne 45 s). Base d'essai ou de préproduction créée avant le 30 décembre : à recréer.

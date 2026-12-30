@@ -46,12 +46,6 @@ impl Reconnue {
     pub fn telephone(&self) -> &ClePub {
         &self.telephone
     }
-
-    /// À chaque reconnexion : la coche ne reste que pour le même compte sur le même téléphone. L'appelant
-    /// a vérifié que `telephone` signe.
-    pub fn meme_telephone(&self, ik: &[u8; 32], telephone: &ClePub) -> bool {
-        self.ik == *ik && self.telephone == *telephone
-    }
 }
 
 /// Réponse de l'autre téléphone. Un refus n'envoie rien : la demande reste « vue », sans réponse.

@@ -459,8 +459,13 @@ impl Identite {
             }
             // Demandes croisées : celle de la plus petite `ik` gagne. La nôtre gagne : la sienne
             // est jetée (il acceptera la nôtre) ; la sienne gagne : acceptée sans geste (nous
-            // l'avions demandé), la nôtre retirée.
-            let croisee = m.sortante(&dem.ik) == Some(Sortante::EnAttente);
+            // l'avions demandé), la nôtre retirée. La nôtre gagne, mais n'est peut-être jamais
+            // partie : la sienne attend un geste, comme une demande ordinaire.
+            let croisee = match m.sortante(&dem.ik) {
+                Some(Sortante::EnAttente) => true,
+                Some(Sortante::PasEnvoyee) => dem.ik < mon_ik,
+                _ => false,
+            };
             if croisee && mon_ik < dem.ik {
                 vue();
                 jeter.push(n);

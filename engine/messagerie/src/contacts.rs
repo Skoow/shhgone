@@ -1996,8 +1996,13 @@ impl Identite {
         }
         if let Some(i) = self.ecritures_conv.iter().position(|x| x.0 == n) {
             let (_, ecriture) = self.ecritures_conv.remove(i);
-            let ok = r.is_ok();
-            let e = conversations::Evenement::CoffreEcrit { ecriture, ok };
+            let resultat = r.as_ref().copied().map_err(|e| match e {
+                Erreur::Coffre(ErreurEcriture::Forme(coffres::Erreur::TropGrand)) => {
+                    conversations::Erreur::CoffrePlein
+                }
+                _ => conversations::Erreur::Coffre,
+            });
+            let e = conversations::Evenement::CoffreEcrit { ecriture, resultat };
             return self.vers_conversations(commun, cx, e, out);
         }
         if self.qr_ecrit(commun, n, r, out) || self.releve_relue(commun, n, r, out) {
@@ -2837,11 +2842,15 @@ impl Identite {
             }
             (Tache::Depot { .. }, r) => {
                 use conversations::Depot;
-                let limite = |e: &Erreur| matches!(e, Erreur::Annuaire(annuaire::Erreur::Serveur { code, .. }) if code == "limite");
                 let issue = match &r {
                     Ok(_) => Depot::Ok,
                     Err(Erreur::Reseau) => Depot::Reseau,
-                    Err(e) if limite(e) => Depot::Limite,
+                    Err(Erreur::Annuaire(annuaire::Erreur::Serveur { statut, .. })) => match statut
+                    {
+                        429 => Depot::Limite,
+                        500.. => Depot::Reseau,
+                        _ => Depot::Refus,
+                    },
                     Err(_) => Depot::Refus,
                 };
                 let e = conversations::Evenement::DemandeDeposee { demande, issue };

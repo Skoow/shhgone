@@ -209,8 +209,10 @@ sans erreur (20 décembre, revue Privixa).
   téléphone pour créer son compte dans l'app (pas d'inscription sur le site) ; avant le bouton du store, la page
   montre qui invite et le nom du groupe (aperçu, décision du 14 décembre après signalement). Aucun outil tiers : l'invitation ne
   traverse pas l'installation ; la page affiche un code court à saisir au premier lancement (ou on rouvre le lien).
-- **Liste des contacts et des blocages** : dans le coffre privé (256 Kio suffisent ; EDL §3.1), jamais sur le
-  serveur en clair.
+- **Liste des contacts et des blocages** : dans le coffre privé, jamais sur le
+  serveur en clair. **Limite** (mesurée le 30 décembre 2026) : 256 Kio au plus, soit environ 940 contacts avec leur conversation, toutes
+  identités comprises, moins avec des boucliers et des blocages. Plein, l'ajout est refusé et dit (`CoffrePlein`, ou `TropGrand`) ; en effacer
+  un refait de la place.
 - **Moteur des apps : demandes reçues** (25 décembre 2026, `engine/messagerie/src/contacts/demandes.rs` ; le
   site garde son comportement). Mêmes règles que le site, avec ces écarts :
   - une décision à la fois pour tout le compte (le site n'en bloque qu'une par demande) ; les suivantes

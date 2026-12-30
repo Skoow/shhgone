@@ -95,7 +95,9 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
    iPhone), `Settings.Global.BOOT_COUNT` sur Android, sinon `None` ; jamais l'heure du démarrage, qui suit l'horloge murale. Dès `Ouvrir`, si
    `App::discussions()` rend les fils, les montrer, même si `Ouverte` finit en erreur ; noms par `App::nom_garde(ik)`. Le verrou suit la copie
    du réglage gardée sur l'appareil ; absente, demander Face ID, l'empreinte ou le code avant de montrer. Au retour du réseau, refaire `Ouvrir`, puis
-   `OuvrirIdentite` avec les enregistrements relus. `GestePerdu { id, geste }` : dire « Modification (ou réaction) pas envoyée » sur le message.
+   `OuvrirIdentite` avec les enregistrements relus. `GestePerdu { id, geste }` : dire « Modification (ou réaction) pas envoyée » sur le message ;
+   `Autre` (suppression pour les deux, nettoyage, épingle, réponse) : « Pas envoyé », dans la discussion si `id` est absent.
+   **Connexion morte** : le moteur ne voit pas les pings. Rien reçu depuis 45 s, pings du serveur (toutes les 20 s) compris : fermer le WebSocket et donner `Fermee`.
 2. **Bail.** `Permis { jusqu_a: Some(t) }` remplace le bail d'avant.
    - **À l'échéance** (`t` passé sans bail neuf) : un minuteur natif, qui ne dépend ni du moteur ni du fil de l'écran, coupe le son et l'image : le micro reste
      tenu mais muet, la caméra éteinte. Le bail suivant les rend, dans l'état que la personne avait choisi. Un moteur en retard de quelques secondes donne un court

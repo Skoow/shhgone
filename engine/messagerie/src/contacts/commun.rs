@@ -75,6 +75,8 @@ pub(super) struct Commun {
     pub finis: VecDeque<Fini>,
     hote: String,
     reserve: Reserve,
+    /// Limite du jour atteinte avec un jeton « identité » : le lot est redemandé sans lui.
+    sans_identite: bool,
     /// La réserve gardée n'est plus celle-ci.
     a_garder: bool,
     /// Échéance du prochain remplissage de la réserve.
@@ -94,6 +96,7 @@ impl Commun {
             finis: VecDeque::new(),
             hote,
             reserve: jetons.and_then(lire_reserve).unwrap_or_default(),
+            sans_identite: false,
             a_garder: false,
             regarnir: None,
             besoins: VecDeque::new(),
@@ -219,7 +222,7 @@ impl Commun {
     /// Jetons à demander, par sorte.
     fn manque(&self) -> [usize; 3] {
         let mut n = [0, 1, 2].map(|i| PLEIN[i].saturating_sub(self.reserve.jetons[i].len()));
-        if self.reserve.identite_prise {
+        if self.reserve.identite_prise || self.sans_identite {
             n[2] = 0;
         }
         n
@@ -245,6 +248,7 @@ impl Commun {
     }
 
     fn finir(&mut self, cx: &Cx, r: Result<Vec<u8>, Erreur>, out: &mut Vec<Action>) {
+        self.sans_identite = false;
         if let Some((Besoin::Jeton(n, _), _)) = self.en_cours.take() {
             self.finis.push_back(Fini::Jeton(n, r));
         }
@@ -283,7 +287,7 @@ impl Commun {
         };
         // Réserve vide : repli, des jetons émis juste avant la dépense.
         if self.de_sorte(sorte).is_empty() {
-            if self.manque()[sorte as usize] == 0 {
+            if self.manque()[sorte as usize] == 0 && !self.sans_identite {
                 return self.finir(cx, Err(Erreur::SansJeton), out);
             }
             return self.remplir(out);
@@ -361,11 +365,17 @@ impl Commun {
             return false;
         }
         let attente = std::mem::replace(a, Attente::Rien);
-        // Jeton « identité » du jour déjà pris par un autre appareil : le lot est redemandé sans lui.
-        if matches!(&attente, Attente::Emission(_, lot) if !lot.sortes[2].1.is_empty())
-            && r.is_some_and(|r| r.statut == 429)
+        // Limite du jour (429 `limit`, pas `rate`, un débit) : le jeton « identité » est pris par un
+        // autre appareil si le reste du lot passe sans lui.
+        if let (Attente::Emission(_, lot), Some(r)) = (&attente, r)
+            && !lot.sortes[2].1.is_empty()
+            && let Err(annuaire::Erreur::Serveur { statut: 429, code }) =
+                annuaire::lire_jetons(&r.http(cx), [0; 3])
+            && code == "limit"
         {
-            self.reserve.identite_prise = true;
+            let seul = lot.sortes[..2].iter().all(|s| s.1.is_empty());
+            self.reserve.identite_prise = seul;
+            self.sans_identite = !seul;
             self.avancer(cx, out);
             return true;
         }
@@ -449,7 +459,7 @@ impl Commun {
                 for (i, l) in finis.into_iter().enumerate() {
                     self.reserve.jetons[i].extend(l);
                 }
-                self.reserve.identite_prise |= n[2] > 0;
+                self.reserve.identite_prise |= n[2] > 0 || std::mem::take(&mut self.sans_identite);
                 self.a_garder = true;
                 self.avancer(cx, out);
             }

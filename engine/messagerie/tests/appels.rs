@@ -1690,6 +1690,25 @@ fn sonne(appel: [u8; 16], pour: u8) -> Message {
     }
 }
 
+/// Un appel fini pour nous que l'autre dit encore en cours, en boucle : la fin lui est redite une
+/// fois toutes les 5 s au plus.
+#[test]
+fn fin_d_appel_redite_sans_inonder() {
+    let mut m = Monde::nouveau(2);
+    assert_eq!(m.appeler(A, B, false), Ok(()));
+    let id = m.id(A);
+    m.ev(B, Evenement::Refuser { qui: qui(A) });
+    let refus = |m: &Monde| m.sortes(B, 0).iter().filter(|s| **s == "refus").count();
+    assert_eq!(refus(&m), 1);
+    for tour in 1..=3 {
+        m.avancer(PRESENCE_MS);
+        for _ in 0..20 {
+            m.forger(A, B, present(id));
+        }
+        assert_eq!(refus(&m), 1 + tour);
+    }
+}
+
 #[test]
 fn nouveau_venu_notre_presence_lui_est_redite_une_fois_par_seconde_au_plus() {
     for (attente, redite) in [(0, 0), (2000, 1)] {

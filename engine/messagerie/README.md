@@ -55,7 +55,8 @@ Règles que la forme impose :
 - **Lectures directes permises** (`Transport::pret`, `Garde::etat_envoi`) : elles ne changent rien.
 
 Ce que l'app doit faire elle-même, que rien ici ne peut vérifier : répondre aux pings du WebSocket (le serveur
-ferme après 45 s de silence), ne pas envoyer d'`Origin` étrangère, donner `Fermee` avec le code reçu, et ne jamais
+ferme après 45 s de silence), fermer et donner `Fermee` si rien n'arrive
+pendant 45 s, pings compris (le moteur ne les voit pas), ne pas envoyer d'`Origin` étrangère, donner `Fermee` avec le code reçu, et ne jamais
 journaliser un événement ou une action (jetons de lecture et d'écriture dedans ; ces types n'ont pas de `Debug`
 pour cette raison).
 
@@ -205,7 +206,7 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   (`Ouverture::coffre` : `IK` de l'autre, `S_conv`, contact ou non, effacés quand ils sont lâchés) et à chaque
   changement (`Evenement::CoffreChange`) ; elle demande ses écritures par `Action::Coffre { ecriture, quoi }`
   (`Conversation`, `Retirer` si c'est encore ce `S_conv`, `Contact` : contact et `S_conv` d'une seule écriture),
-  répondues par `CoffreEcrit { ecriture, ok }`. Depuis la cinquième tranche, part 3, c'est la machine `Contacts`
+  répondues par `CoffreEcrit { ecriture, resultat }`. Depuis la cinquième tranche, part 3, c'est la machine `Contacts`
   qui lui répond et qui fait ces écritures sur le vrai coffre : l'app ne les voit plus. `S_conv` absent, ou d'une
   autre boîte que l'enregistrement : pas de retour, seul le curseur avance.
 - **Demande** (part 3) : `Evenement::Creer` (la `Conversation` du salon, `qr`, `pseudo`). Dans l'ordre : `S_conv`
@@ -214,7 +215,9 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   `Ok`, `Reseau`, `Limite`, `Refus`), abonnée, point posé. Coupure ou limite : création (jeton neuf) et dépôt
   refaits après 1 s doublée jusqu'à 60 s, cinq essais chacun. Échec sans dépôt peut-être arrivé : `S_conv` retiré
   du coffre (l'état rangé reste, il n'est plus « en attente » ; il part à l'abandon). Dépôt peut-être arrivé
-  (une coupure) : tout reste, la demande est en attente.
+  (une coupure, une erreur 5xx) : tout reste. Tant que l'annuaire n'a pas confirmé, l'enregistrement est `pas_deposee` : app tuée ou cinq
+  coupures, la demande est montrée `PasEnvoyee` et se refait (la nouvelle la remplace) ; arrivée quand même, son acceptation compte. App tuée
+  entre la confirmation et le rangement : `PasEnvoyee` à tort, sans autre effet.
 - **Avant l'acceptation** (part 3) : rien n'est déposé, `Ecrire` : `Erreur::NonAcceptee` ; pas de retour par le
   point (ni état illisible, ni trou) ; seul le profil de l'autre vaut acceptation : contact (pseudo de la
   recherche, vérifié si QR scanné) et `S_conv` au coffre, puis état rangé, puis notre profil. Un autre message
@@ -223,7 +226,7 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
 - **Abandon** (part 3) : demande jamais acceptée de 29 jours (`ABANDON_DEMANDE`, à l'entretien ; pas abonnée à
   l'ouverture), ou dont la boîte est inconnue du serveur, ou croisée (`Evenement::Remplacee`, sans être montrée
   abandonnée) : `S_conv` retiré du coffre s'il est le sien, enregistrement effacé (`Action::Effacer`, répondue par
-  `Range`), boîte lâchée. `Conversations::sortante(ik)` (`EnAttente`, `Abandonnee` depuis l'ouverture) et
+  `Range`), boîte lâchée. `Conversations::sortante(ik)` (`EnAttente`, `PasEnvoyee`, `Abandonnee` depuis l'ouverture) et
   `avec(ik)` (demandée, ou en conversation). `en_conversation(ik)` : une conversation acceptée et pas perdue, ici
   ou au coffre ; un contact dont la conversation est terminée ou perdue n'en a plus, il peut être redemandé et
   redemander (son contact reste au coffre).
@@ -926,7 +929,8 @@ Limites :
 - un message supprimé « pour moi » avant d'être reçu arrive quand même s'il est déjà déposé au serveur ;
 - une modification croisée avec la lecture : l'expéditeur voit le nouveau texte, l'autre garde l'ancien ;
 - une modification ou une réaction attend le réseau tant que son message existe (30 décembre 2026 ; une heure avant) ; perdue pour de
-  bon (dépôt refusé, conversation perdue), le message redevient comme avant et `Action::GestePerdu` le dit. L'ancien texte est gardé
+  bon (dépôt refusé, conversation perdue), le message redevient comme avant et `Action::GestePerdu` le dit ; les autres gestes de la
+  personne aussi (`Autre`), sans être défaits, si les conversations les refusent ; pris puis refusés au dépôt, non. L'ancien texte est gardé
   jusqu'au dépôt, avec le message ;
 - la coche verte (`Action::Suspect`) : le coffre privé ne connaît que vérifié ou non, et aucun événement des contacts
   ne la retire ; à faire avec « C'est bien toi ? » (§8) ;
@@ -1010,4 +1014,5 @@ réponse à la fois, remplaçable après 5 min tant qu'elle n'est pas vue (30 d�
 reconnues vivent avec le contact dans le coffre privé (`Contact::bouclier`), posées par `Reconnaitre` ; la machine y écrit elle-même la perte
 (`App::bouclier` la montre tout de suite). Le téléphone se prouve seul
 (DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message ; sans réponse en 10 s, le message part et la signature suit.
-Reste : les clés de la puce côté apps. Tests : `tests/preuve.rs` (13 cas), `tests/discussions.rs` (5).
+Les délais de 60 s donnés à l'autre ne courent que boîtes à jour (`Evenement::Boite`, donné par la machine) et repartent quand elles le redeviennent.
+Reste : les clés de la puce côté apps. Tests : `tests/preuve.rs` (12 cas), `tests/discussions.rs`.

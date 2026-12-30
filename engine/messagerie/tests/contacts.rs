@@ -7,7 +7,7 @@ use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Corps, Niveau};
 use shhdrop_messagerie::coffres::{
-    self, Bloque, Bouclier, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive,
+    self, Bloque, Bouclier, Conversation, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive,
 };
 use shhdrop_messagerie::contacts::{
     Action, Contacts, DemandeRecue, Erreur, Evenement, Ouverture, Resultat,
@@ -2389,14 +2389,22 @@ fn depot_refuse_ou_limite() {
     // `S_conv` de la demande ratée retiré du coffre.
     assert!(a.conversations().is_empty());
     let g = a.fiche(&mut srv, "chloe");
-    srv.depots_refuses = vec![(429, "limite")];
+    let passagers = [
+        (429, "limit"),
+        (429, "rate"),
+        (503, "busy"),
+        (500, "internal"),
+    ];
+    srv.depots_refuses = passagers.to_vec();
     let (demande, actions) = a.lancer_demande(&g, "");
     a.derouler(&mut srv, actions);
-    assert!(a.demandees.is_empty());
-    assert_eq!(depots(&srv, &c), 0);
-    let attente = a.conv_reveil.unwrap() - a.horloge;
-    a.reveil = None;
-    a.attendre(&mut srv, attente);
+    for _ in passagers {
+        assert!(a.demandees.is_empty());
+        assert_eq!(depots(&srv, &c), 0);
+        let attente = a.conv_reveil.unwrap() - a.horloge;
+        a.reveil = None;
+        a.attendre(&mut srv, attente);
+    }
     assert_eq!(a.demandees.remove(&demande), Some(Ok(())));
     assert_eq!(depots(&srv, &c), 1);
     // Coupure au dépôt : refait de même.
@@ -2444,6 +2452,32 @@ fn demande_coffre_en_panne_pour_la_conversation() {
     let f = a.fiche(&mut srv, "bob");
     a.coffre_rate = 1;
     let e = Erreur::Conversations(conversations::Erreur::Coffre);
+    assert_eq!(a.demander(&mut srv, &f, ""), Err(e));
+    assert_eq!((a.creations.len(), depots(&srv, &b)), (0, 0));
+}
+
+/// Coffre privé plein (256 Kio, vers 940 contacts) : dit comme tel, rien ne part.
+#[test]
+fn demande_refusee_coffre_prive_plein() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    ailleurs(&a.coffre, |p| {
+        for n in 0u32.. {
+            let mut ik = [0; 32];
+            ik[..4].copy_from_slice(&n.to_be_bytes());
+            let s_conv = Zeroizing::new([7; 32]);
+            let plein = Conversation { ik, s_conv };
+            p.premiere.conversations.push(plein);
+            if p.en_json().is_err() {
+                p.premiere.conversations.pop();
+                return;
+            }
+        }
+    });
+    assert_eq!(a.relire(&mut srv), Ok(()));
+    let f = a.fiche(&mut srv, "bob");
+    let e = Erreur::Conversations(conversations::Erreur::CoffrePlein);
     assert_eq!(a.demander(&mut srv, &f, ""), Err(e));
     assert_eq!((a.creations.len(), depots(&srv, &b)), (0, 0));
 }
@@ -4093,7 +4127,7 @@ fn forger(a: &mut App) {
             let jeton = Some(vec![1; 32]);
             faux.push(C::CoffreEcrit {
                 ecriture: d,
-                ok: true,
+                resultat: Ok(()),
             });
             faux.push(C::BlocagesRanges {
                 ecriture: d,
@@ -5667,4 +5701,76 @@ fn champ_futur_d_un_contact_garde_quand_le_bouclier_change() {
     assert_eq!(perdre(&mut srv, &mut b, a.ik()), Ok(()));
     assert_eq!(bouclier(&b, &a.ik()), Some(Bouclier::Perdu));
     assert!(garde(&b));
+}
+
+/// Seul un jeton « identité » vraiment pris prive d'identité pour la journée : ni un débit dépassé,
+/// ni la limite des autres jetons.
+#[test]
+fn jetons_refuses_un_moment_l_identite_du_jour_reste_possible() {
+    for refus in [vec!["rate"], vec!["limit"; 10]] {
+        let mut srv = Serveur::nouveau();
+        srv.identite_unique = true;
+        srv.jetons_refuses = refus.clone();
+        let mut a = App::neuve("alice");
+        let _ = a.inscrire(&mut srv, Niveau::Trouvable);
+        srv.jetons_refuses.clear();
+        assert!(a.creer_identite(&mut srv, "vente", 1).is_ok(), "{refus:?}");
+    }
+}
+
+/// Réseau coupé puis app tuée avant le dépôt : la demande est montrée « pas envoyée », et se refait.
+#[test]
+fn demande_jamais_deposee_montree_pas_envoyee_et_refaite() {
+    use conversations::Sortante;
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    let etat = |a: &App| a.m.conversations().unwrap().sortante(&b.ik());
+    srv.coupee = Some(DEPOT);
+    let (_, actions) = a.lancer_demande(&f, "Salut");
+    a.derouler(&mut srv, actions);
+    assert_eq!(etat(&a), Some(Sortante::EnAttente), "envoi en cours");
+    srv.coupee = None;
+    let mut a = a.recharger_inscrit(&mut srv);
+    a.attendre(&mut srv, 3_600_000);
+    assert_eq!(etat(&a), Some(Sortante::PasEnvoyee));
+    assert_eq!(depots(&srv, &b), 0);
+    let f = a.fiche(&mut srv, "bob");
+    assert_eq!(a.demander(&mut srv, &f, "Salut"), Ok(()));
+    assert_eq!(depots(&srv, &b), 1);
+    let a = a.recharger_inscrit(&mut srv);
+    assert_eq!(etat(&a), Some(Sortante::EnAttente));
+}
+
+/// Ma demande n'est jamais partie et l'autre me demande : la sienne n'est pas jetée au profit de
+/// la mienne, qu'il ne recevra pas.
+#[test]
+fn demande_croisee_avec_une_demande_jamais_deposee_aboutit() {
+    for petite_demande in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let x = App::compte(&mut srv, "alice");
+        let y = App::compte(&mut srv, "bob");
+        let (mut a, mut b) = if (x.ik() < y.ik()) == petite_demande {
+            (x, y)
+        } else {
+            (y, x)
+        };
+        let f = a.fiche(&mut srv, b.pseudo);
+        srv.coupee = Some(DEPOT);
+        let (_, actions) = a.lancer_demande(&f, "Salut");
+        a.derouler(&mut srv, actions);
+        srv.coupee = None;
+        let mut a = a.recharger_inscrit(&mut srv);
+        let f = b.fiche(&mut srv, a.pseudo);
+        assert_eq!(b.demander(&mut srv, &f, "Bonjour"), Ok(()));
+        let l = a.relever(&mut srv).unwrap();
+        // Chez la plus petite `ik`, à accepter à la main : sa demande est peut-être arrivée.
+        assert_eq!(l.len(), usize::from(petite_demande));
+        for d in &l {
+            assert_eq!(a.accepter(&mut srv, d), Ok(()));
+        }
+        parler(&mut srv, &mut a, &mut b);
+        assert_eq!(a.m.conversations().unwrap().sortante(&b.ik()), None);
+    }
 }

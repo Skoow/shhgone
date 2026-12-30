@@ -811,7 +811,7 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     Visage ajouté : ton plus doux, elle a pu l'ajouter elle-même. Pas de réponse : « Poser une question » ou « Fermer ».
   - **Comparaison de chiffres retirée** (décision du propriétaire ; change D42-194). Limite écrite : à distance, plus rien ne montre qu'un serveur menteur a
     glissé sa clé au tout premier contact ; seul le code scanné ensemble le prouve. Une voix ou une question prouve la personne, pas la clé.
-- **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 13 cas
+- **D42-197, même téléphone, même visage** (décisions du propriétaire, 28 décembre 2026, sauf mention). Jugement codé : `engine/messagerie/src/preuve.rs`, 12 cas
   dans `tests/preuve.rs`. Demande et réponse reliées aux discussions (`preuve_demande`, `preuve_reponse`) : une à la fois, un refus n'envoie rien.
   Clés gardées avec le contact, dans le coffre privé chiffré (`Reconnaitre`, `PerdreBouclier`). Signature du téléphone à chaque reconnexion : D42-199. Reste : clés de la puce dans les apps, écrans ; rien essayé sur un vrai téléphone.
   - Deux clés P-256 par installation, créées dans la puce, jamais sorties : téléphone et visage. Mes contacts retiennent leurs parties publiques le jour où ils
@@ -840,7 +840,8 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
     verte confirmée, sans autre texte. La question posée suit la même règle : même bulle, mêmes coches, sa réponse dedans, « Accepter » ou « Refuser ». Elle s'efface 24 h après avoir été vue ; la supprimer permet d'en refaire une.
   - **30 secondes pour montrer son visage, dès que la demande est vue** (décision du propriétaire, 28 décembre), avec un décompte chez la personne.
     Une fois sans réponse : rien n'est dit, le bouclier reste. Deux de suite en 24 h : bouclier perdu. L'app de qui demande compte
-    60 s après l'accusé de lecture (temps du réseau) ; une bonne réponse faite à temps mais arrivée après est encore acceptée. Une question
+    60 s après l'accusé de lecture (temps du réseau) ; une bonne réponse faite à temps mais arrivée après est encore acceptée, à la deuxième demande aussi : elle est
+    montrée, mais un bouclier déjà perdu ne revient qu'en se reconnaissant de nouveau. Une question
     écrite n'a pas de délai : il faut le temps de taper. « Vu » coupé : montré quand même pour cette demande, et elle seule
     (décision du propriétaire), à dire dans le réglage. Un voleur qui n'ouvre pas la discussion ne fait pas tomber le bouclier.
   - **Coches entières** (demande du propriétaire, 28 décembre), dans toute l'app : chaque coche est complète, l'une à côté de l'autre, et non plus un
@@ -873,6 +874,9 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
   P-256, ECDSA SHA-256). Une signature ne sert donc ni à un autre contact, ni pour un autre message.
   - **Reconnexion** (conversation reprise, par ce téléphone ou un autre) : chez ses contacts, le bouclier est caché jusqu'à la preuve. Bonne signature : il
     revient, personne n'a rien vu. Autre téléphone : il est perdu aussitôt. Pas de preuve 60 s après son premier message : perdu aussi.
+  - **Ces 60 s ne courent que chez une app ouverte et à jour** (30 décembre 2026, ici et pour D42-197) : app fermée, figée ou sans réseau, sa preuve attend peut-être au
+    serveur ; le délai repart quand la conversation est relue jusqu'au bout. Limite : une app jamais ouverte 60 s de suite ne conclut pas ; après un retour, le bouclier
+    reste caché d'ici là.
   - **Déverrouillage** : la preuve part avec le prochain message de chaque discussion, jamais avant ; l'app n'envoie rien à l'ouverture, sinon les contacts et le
     serveur sauraient quand elle est ouverte.
   - Je reviens moi-même : le retour de l'autre a pu m'échapper. Son bouclier reste, mais son prochain message doit être prouvé.

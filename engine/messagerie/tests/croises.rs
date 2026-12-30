@@ -3174,8 +3174,10 @@ fn relance_sans_reseau_copies_effacees_et_vu_coupe_respecte() {
     assert!(avant > 0 && clairs(&m) == avant);
     m.voir(B, A);
     m.calmer();
+    // Première écriture ratée : refaite sans attendre une autre ouverture.
+    m.tels[B].ecriture = 1;
     m.avancer(61 * MINUTE);
-    assert_eq!(clairs(&m), 0);
+    assert_eq!((m.tels[B].ecriture, clairs(&m)), (0, 0));
     m.rebrancher(B);
     m.calmer();
     let l = m
@@ -3339,6 +3341,42 @@ fn c_est_bien_toi_redemande_apres_effacement_local() {
         juge,
         "sans réponse ; chez B, la nouvelle demande : {recues:?}"
     );
+}
+
+/// Le délai d'une réponse ne court que boîtes à jour : coupé du réseau il attend, puis repart.
+#[test]
+fn c_est_bien_toi_delai_suspendu_sans_reseau() {
+    let mut m = Monde::contacts_faits(2, 6);
+    m.reconnaitre(A, B);
+    m.calmer();
+    let d = m.demander_preuve(A, B);
+    m.calmer();
+    let (id, ik) = (m.id(A, d), m.ik(A));
+    m.ev(B, Evenement::Discussions(D::Vus { ik, ids: vec![id] }));
+    m.calmer();
+    let verdict = |m: &Monde| match m.fil(A, B).into_iter().find(|l| l.id == id) {
+        Some(Ligne {
+            corps:
+                Corps::PreuvePosee {
+                    limite: Some(_),
+                    verdict,
+                    ..
+                },
+            ..
+        }) => *verdict,
+        _ => panic!("demande absente, ou délai pas parti"),
+    };
+    m.avancer(MINUTE / 2);
+    m.couper(A);
+    m.calmer();
+    m.avancer(10 * MINUTE);
+    assert_eq!(verdict(&m), None);
+    m.rebrancher(A);
+    m.calmer();
+    m.avancer(MINUTE / 2);
+    assert_eq!(verdict(&m), None);
+    m.avancer(MINUTE / 2);
+    assert_eq!(verdict(&m), Some(preuve::Verdict::SansReponse));
 }
 
 /// L'autre efface la demande sans répondre : on peut redemander.

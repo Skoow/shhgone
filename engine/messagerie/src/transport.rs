@@ -560,12 +560,9 @@ impl Transport {
             Evenement::Fermee { connexion, code } => {
                 if connexion == self.conn && self.lien != Lien::Aucun {
                     if code == 4003 || code == 4007 {
+                        // Refus du serveur : l'attente continue de doubler.
+                        self.ouverte = None;
                         out.push(Action::Signaler(Signal::Fermeture(code)));
-                    } else if self
-                        .ouverte
-                        .is_some_and(|o| cx.t.saturating_sub(o) >= STABLE_MS)
-                    {
-                        self.attente = ATTENTE_MIN;
                     }
                     self.perdue(cx, &mut out);
                 }
@@ -658,7 +655,10 @@ impl Transport {
     fn perdue(&mut self, cx: &Contexte, out: &mut Vec<Action>) {
         self.ouverture = None;
         self.lien = Lien::Aucun;
-        self.ouverte = None;
+        let stable = |o: u64| cx.t.saturating_sub(o) >= STABLE_MS;
+        if self.ouverte.take().is_some_and(stable) {
+            self.attente = ATTENTE_MIN;
+        }
         self.rejeter(Erreur::Reseau, false, out);
         if self.fin.is_some() {
             return;
@@ -712,11 +712,6 @@ impl Transport {
     }
 
     #[allow(clippy::too_many_arguments)]
-    /// Abonnée et relue jusqu'au bout sur la connexion ouverte.
-    pub(crate) fn prete(&self, boite: &IdBoite) -> bool {
-        self.lien == Lien::Ouvert && self.vivante(boite).is_some_and(|b| b.pret == self.conn)
-    }
-
     fn demander(
         &mut self,
         cx: &Contexte,

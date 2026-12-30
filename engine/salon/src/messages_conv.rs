@@ -2,7 +2,7 @@
 //! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
 //! réseau, ni écran.
 //!
-//! Douze sortes nouvelles, dans la même enveloppe que `message.rs`
+//! Ses sortes, dans la même enveloppe que `message.rs`
 //! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
 //! connaît pas les lit `Message::Inconnu`, avec le texte de secours `"x"` pour celles qui
 //! s'affichent :
@@ -26,12 +26,12 @@
 //! - `nettoyage` : aucun champ (« Nettoyer la discussion » pour nous deux, D42-136).
 //! - `vu_discret` : `"ids":[…]` comme `vu` : le minuteur part, mais l'app ne montre pas « Vu »
 //!   (accusés coupés, D42-168).
-//! - `capture` : aucun champ (l'autre a fait une capture d'écran, D42-169).
 //! - `fin` : aucun champ (l'identité de l'autre a pris fin : la discussion s'efface).
 //! - `preuve_demande` : `"n":<b64u 43>` (« C'est bien toi ? », D42-197).
 //! - `preuve_reponse` : `"cible":<id de la demande>,"tel":<b64u 87>,"st":<b64u>,"sv":<b64u|null>` : clé du téléphone,
 //!   signatures DER par elle et par la clé du visage (`null` : visage changé). Un refus n'envoie rien : la demande reste « vue ».
-//! - `capture` : rien de plus, ou `"q":"protege"|"unique","r":<bool>` : contenu sensible, capture réussie ou bloquée (D42-201).
+//! - `capture` : rien de plus (l'autre a fait une capture d'écran, D42-169), ou
+//!   `"q":"protege"|"unique","r":<bool>` : contenu sensible, capture réussie ou bloquée (D42-201).
 //! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message

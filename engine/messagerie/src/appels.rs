@@ -669,6 +669,8 @@ struct Appel {
     sonnee: Option<IdMessage>,
     /// Dernier appel fini pour nous : ce que l'autre en dit encore est ignoré.
     fini: Option<(IdMessage, Reponse)>,
+    /// La fin de cet appel lui a été redite à cette heure.
+    redite: Option<u64>,
     /// Son à jouer une fois.
     bref: Option<Son>,
     /// Ça sonne chez l'autre, jusqu'à cette heure.
@@ -716,6 +718,7 @@ impl Appel {
             sonnerie: None,
             sonnee: None,
             fini: None,
+            redite: None,
             bref: None,
             appele: None,
             fin_seul: None,
@@ -1069,7 +1072,8 @@ impl Appel {
         self.redire(s, m);
     }
 
-    /// Message d'un appel fini pour nous ; l'autre s'y dit présent : il n'a pas reçu notre réponse.
+    /// Message d'un appel fini pour nous ; l'autre s'y dit présent : il n'a pas reçu notre réponse,
+    /// redite toutes les [`TIC_MS`] au plus.
     fn deja_fini(&mut self, s: &mut Sortie, m: &Message) -> bool {
         let (appel, present) = match m {
             Message::AppelPresent { appel, .. } => (appel, true),
@@ -1079,7 +1083,8 @@ impl Appel {
         let Some((_, reponse)) = self.fini.filter(|f| f.0 == *appel) else {
             return false;
         };
-        if present {
+        if present && self.redite.is_none_or(|t| s.t >= t + TIC_MS) {
+            self.redite = Some(s.t);
             self.repondre(s, *appel, reponse);
         }
         true

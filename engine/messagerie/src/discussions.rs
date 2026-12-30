@@ -48,6 +48,8 @@ use zeroize::{Zeroize, Zeroizing};
 const ATTENTE_RANGEMENT: u64 = 5_000;
 /// Avant de redonner aux conversations un envoi qu'elles ne peuvent pas prendre maintenant.
 const ATTENTE_ENVOI: u64 = 60_000;
+/// Délai de preuve dépassé d'autant : l'app était figée, il repart.
+const FIGEE_MS: u64 = 5_000;
 /// Réponse de la puce à [`Action::Signer`] : passé ce délai, les messages partent sans la preuve.
 const ATTENTE_SIGNATURE: u64 = 10_000;
 /// Identifiants par accusé de lecture (borne du format).
@@ -84,6 +86,9 @@ pub enum Refus {
 pub enum GestePerdu {
     Modification,
     Reaction,
+    /// Suppression pour les deux, nettoyage, épingle, réponse ou verdict d'une question, réponse
+    /// à « C'est bien toi ? ».
+    Autre,
 }
 
 /// Message à envoyer. Les textes sont nettoyés ici ([`preparer_texte`]).
@@ -204,6 +209,10 @@ pub enum Evenement {
     },
     /// Je suis revenu moi-même dans la discussion : son retour a pu m'échapper.
     Rentre { ik: Ik, reconnu: bool },
+    /// Toutes les boîtes de `ik` sont relues jusqu'au bout, ou ne le sont plus : dit pour chaque
+    /// discussion de [`Discussions::attentes`]. Un délai de preuve ne court que boîtes à jour, et
+    /// repart quand elles le redeviennent.
+    Boite { ik: Ik, a_jour: bool },
     /// L'app vient d'être déverrouillée : mon téléphone se prouve de nouveau, avec mon prochain
     /// message de chaque discussion. Rien ne part avant : mes contacts ne savent pas que je l'ouvre.
     Deverrouillee,
@@ -278,9 +287,13 @@ pub enum Action {
     /// La coche verte du contact devient grise ([`Coche::suspect`]) : à écrire, puis répondre
     /// [`Evenement::SuspectNote`] ; redit à chaque ouverture jusque-là.
     Suspect { ik: Ik },
-    /// Ma modification ou ma réaction sur le message `id` ne partira jamais : il est redevenu
-    /// comme avant, à dire à la personne.
-    GestePerdu { ik: Ik, id: Id, geste: GestePerdu },
+    /// Mon geste ne partira jamais, à dire à la personne. Modification ou réaction : le message
+    /// `id` est redevenu comme avant ; un autre geste n'est pas défait.
+    GestePerdu {
+        ik: Ik,
+        id: Option<Id>,
+        geste: GestePerdu,
+    },
     /// Signer `enonce` (ECDSA P-256, SHA-256, DER) avec la clé du téléphone, dans sa puce, sans
     /// rien demander à la personne, puis répondre [`Evenement::Signe`].
     Signer {
@@ -330,7 +343,7 @@ enum Apres {
     Remis(u64),
     Reponse(u64, Result<Option<Id>, Refus>),
     Contenu(u64, Id, Contenu),
-    GestePerdu(Id, GestePerdu),
+    GestePerdu(Option<Id>, GestePerdu),
 }
 
 /// Rangement en cours.
@@ -352,6 +365,8 @@ struct Discussion {
     en_cours: Option<(u64, u64)>,
     /// Prochain envoi : pas avant cette heure.
     attente: u64,
+    /// Toutes ses boîtes relues jusqu'au bout ([`Evenement::Boite`]).
+    a_jour: bool,
     /// [`Action::Suspect`] donnée.
     suspect_dit: bool,
     /// Mon téléphone s'est prouvé depuis le dernier déverrouillage ou retour.
@@ -461,10 +476,49 @@ fn minuteur_geste(l: &Ligne) -> u8 {
     if l.minuteur == 1 { 1 } else { SEPT_JOURS }
 }
 
-/// Ma demande peut encore être jugée : sans réponse, ou marquée « sans réponse » trop tôt.
+/// Geste fait par la personne et sans état d'avant ; les autres partent d'eux-mêmes, ou un geste
+/// suivant les remplace.
+fn geste_voulu(q: &Quoi) -> bool {
+    use MessageConv as M;
+    let Quoi::Ecrire { donnees, .. } = q else {
+        return false;
+    };
+    let conv = decoder_conv(donnees).ok().flatten().map(|e| e.message);
+    let salon = || decoder(donnees).ok().map(|e| e.message);
+    match conv {
+        Some(m) => matches!(
+            m,
+            M::Nettoyage
+                | M::Epingle { .. }
+                | M::QuestionReponse { .. }
+                | M::QuestionVerdict { .. }
+                | M::PreuveReponse { .. }
+        ),
+        None => matches!(salon(), Some(Message::Retrait { .. })),
+    }
+}
+
+/// Ma demande peut encore être jugée : attendue, ou marquée « sans réponse » trop tôt.
 fn preuve_reste(l: &Ligne) -> bool {
-    let tard = Some(Verdict::SansReponse);
-    preuve_attendue(l) || matches!(l.corps, Corps::PreuvePosee { verdict, .. } if verdict == tard)
+    let tard = |v| matches!(v, Verdict::SansReponse | Verdict::EncoreSansReponse);
+    preuve_attendue(l) || matches!(l.corps, Corps::PreuvePosee { verdict: Some(v), .. } if tard(v))
+}
+
+/// Jusqu'à quand ma demande vue attend sa réponse.
+fn delai(l: &Ligne) -> Option<u64> {
+    match l.corps {
+        Corps::PreuvePosee {
+            limite,
+            verdict: None,
+            ..
+        } => limite,
+        _ => None,
+    }
+}
+
+/// Fin d'un délai donné à l'autre pour se prouver.
+fn delai_preuve(cx: &Cx) -> Option<u64> {
+    Some(cx.maintenant.saturating_add(ATTENTE_PREUVE_MS))
 }
 
 /// Ma demande « C'est bien toi ? », attendue ou jugée.
@@ -799,7 +853,7 @@ impl Discussion {
                 GestePerdu::Reaction
             }
         };
-        self.apres.push(Apres::GestePerdu(cible, geste));
+        self.apres.push(Apres::GestePerdu(Some(cible), geste));
     }
 
     /// Message protégé reçu, fermé : ouvert par Face ID (`None`) ou par ce code.
@@ -1055,8 +1109,7 @@ impl Discussion {
         if !l.echue(cx.maintenant) {
             self.fil.ajouter(l);
             if let Some(du) = self.fil.du.as_mut().filter(|_| non_lu) {
-                let limite = cx.maintenant.saturating_add(ATTENTE_PREUVE_MS);
-                du.limite.get_or_insert(limite);
+                du.limite = du.limite.or(delai_preuve(cx));
             }
         }
     }
@@ -1149,7 +1202,10 @@ impl Discussion {
             Message::PieceTelechargee { ids } => {
                 if let [cible] = ids[..] {
                     let corps = Corps::Enregistree { cible };
-                    if !self.fil.lignes.values().any(|l| l.corps == corps) {
+                    let piece = |l: &Ligne| l.moi && matches!(l.corps, Corps::Piece(_));
+                    if self.fil.ligne(&cible).is_some_and(piece)
+                        && !self.fil.lignes.values().any(|l| l.corps == corps)
+                    {
                         self.arrivee(cx, id, heure, corps, SEPT_JOURS);
                     }
                 }
@@ -1410,7 +1466,7 @@ impl Discussion {
             if let Some(l) = self.fil.changer(&id)
                 && let Corps::PreuvePosee { limite, .. } = &mut l.corps
             {
-                *limite = Some(cx.maintenant.saturating_add(ATTENTE_PREUVE_MS));
+                *limite = delai_preuve(cx);
             }
         }
     }
@@ -1451,17 +1507,51 @@ impl Discussion {
 
     // ------------------------------------------------------------ temps
 
-    /// Ce qui est échu s'en va.
-    fn echoir(&mut self, cx: &Cx) {
-        let t = cx.maintenant;
-        self.preuves_manquees(t);
-        if self.signature_attendue().is_some_and(|a| a <= cx.t) {
-            (self.prouve, self.vite) = (true, false);
+    /// Heures jusqu'auxquelles l'autre peut se prouver.
+    fn delais(&self) -> impl Iterator<Item = u64> {
+        let l = self.fil.lignes.values().filter_map(delai);
+        l.chain(self.fil.du.and_then(|d| d.limite))
+    }
+
+    /// Sa preuve a pu nous manquer (app fermée ou figée, pas de réseau) : ses délais repartent.
+    fn relancer_delais(&mut self, cx: &Cx) {
+        let fin = delai_preuve(cx);
+        for (n, l) in &mut self.fil.lignes {
+            if delai(l).is_some()
+                && let Corps::PreuvePosee { limite, .. } = &mut l.corps
+            {
+                *limite = fin;
+                self.fil.touchees.insert(*n);
+            }
         }
+        if let Some(d) = self.fil.du.as_mut().filter(|d| d.limite.is_some()) {
+            d.limite = fin;
+            self.fil.tete_touchee = true;
+        }
+    }
+
+    /// Délais finis ; très en retard : l'app était figée, sa preuve attend peut-être au serveur.
+    fn preuves_echues(&mut self, cx: &Cx) {
+        let t = cx.maintenant;
+        if self.delais().any(|f| f.saturating_add(FIGEE_MS) < t) {
+            self.relancer_delais(cx);
+        }
+        self.preuves_manquees(t);
         if self.fil.du.and_then(|d| d.limite).is_some_and(|f| f <= t) {
             self.fil.du = None;
             self.fil.suspect = true;
             self.fil.tete_touchee = true;
+        }
+    }
+
+    /// Ce qui est échu s'en va.
+    fn echoir(&mut self, cx: &Cx) {
+        let t = cx.maintenant;
+        if self.a_jour {
+            self.preuves_echues(cx);
+        }
+        if self.signature_attendue().is_some_and(|a| a <= cx.t) {
+            (self.prouve, self.vite) = (true, false);
         }
         self.echus(cx);
         let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
@@ -1531,23 +1621,18 @@ impl Discussion {
                 lecture: Lecture::Ouvert { fin_ms: Some(f) },
                 ..
             } => *f,
-            Corps::PreuvePosee {
-                limite: Some(f),
-                verdict: None,
-                ..
-            } => monotone(l.fin().min(*f)),
             _ => monotone(l.fin()),
         };
         let epingles = [self.fil.epingle, self.fil.epingle_autre];
         let a_dire = self.vite || !self.fil.sortie.is_empty();
         let attente = a_dire && self.en_cours.is_none();
-        let du = self.fil.du.and_then(|d| d.limite);
+        let preuves = self.a_jour.then(|| self.delais()).into_iter().flatten();
         self.fil
             .lignes
             .values()
             .map(ligne)
             .chain(epingles.into_iter().flatten().map(|(_, fin)| monotone(fin)))
-            .chain(du.map(monotone))
+            .chain(preuves.map(monotone))
             .chain(self.signature_attendue())
             .chain(self.refaire.filter(|a| *a > cx.t))
             .chain((attente && self.attente > cx.t).then_some(self.attente))
@@ -1638,6 +1723,15 @@ impl Discussions {
             Evenement::Rentre { ik, reconnu } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.a_prouver(reconnu, false);
+                d.attente = 0;
+            }
+            Evenement::Boite { ik, a_jour } => {
+                if let Some(d) = self.discussions.get_mut(&ik) {
+                    d.a_jour = a_jour;
+                    if a_jour {
+                        d.relancer_delais(cx);
+                    }
+                }
             }
             Evenement::Deverrouillee => {
                 for d in self.discussions.values_mut() {
@@ -1836,6 +1930,9 @@ impl Discussions {
         let Some(s) = d.fil.sortie.remove(i) else {
             return;
         };
+        if resultat.is_err() && s.avant.is_none() && geste_voulu(&s.quoi) {
+            d.apres.push(Apres::GestePerdu(s.cible, GestePerdu::Autre));
+        }
         let Some(cible) = s.cible else {
             return;
         };
@@ -2141,6 +2238,13 @@ impl Discussions {
     /// Bouclier tombé, pas encore écrit au coffre.
     pub fn suspect(&self, ik: &Ik) -> bool {
         self.discussions.get(ik).is_some_and(|d| d.fil.suspect)
+    }
+
+    /// Discussions où l'autre a un délai pour se prouver, et si ses boîtes sont crues à jour.
+    pub fn attentes(&self) -> impl Iterator<Item = (Ik, bool)> {
+        let attend = |d: &&Discussion| d.delais().next().is_some();
+        let l = self.discussions.iter().filter(move |(_, d)| attend(d));
+        l.map(|(ik, d)| (*ik, d.a_jour))
     }
 
     /// Revenu dans la discussion, son téléphone pas encore prouvé : bouclier caché.

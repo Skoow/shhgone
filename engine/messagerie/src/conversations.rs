@@ -22,9 +22,7 @@
 //!
 //! Le rangement est chiffré par l'app (trousseau du système) : elle écrit les octets de
 //! [`Action::Ranger`] seulement si la version gardée est encore `version`, sinon répond
-//! `Conflit`. Pas encore porté (parts suivantes) : demandes en cours, trames volatiles des
-//! appels, blocage. D'ici là : une demande pas encore acceptée n'est pas ouverte ; `Volatile`
-//! est répondu sans effet.
+//! `Conflit`.
 use crate::fil::SEPT_JOURS;
 use crate::garde::{Blocage, Conv, Envoi, EtatEnvoi, Garde, Secret, echeance};
 use crate::protocole::{Code, Id, IdBoite, Jeton};
@@ -106,6 +104,8 @@ pub enum Erreur {
     Rangement,
     /// Écriture du coffre privé ratée.
     Coffre,
+    /// Coffre privé plein : effacer des contacts d'abord.
+    CoffrePlein,
     /// Création de la boîte ou dépôt de la demande : réseau coupé, cinq fois.
     Reseau,
     /// Création de la boîte ou dépôt de la demande refusés (pas de jeton compris) ; relais
@@ -211,7 +211,11 @@ pub enum Depot {
 /// Demande envoyée : pas encore acceptée, ou abandonnée depuis l'ouverture (son état est effacé).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sortante {
+    /// Déposée, ou en train de l'être.
     EnAttente,
+    /// Dépôt jamais confirmé (réseau coupé, app tuée) : à redemander, la nouvelle la remplace.
+    /// Peut-être arrivée quand même : son acceptation compte toujours.
+    PasEnvoyee,
     Abandonnee,
 }
 
@@ -267,7 +271,8 @@ pub enum Evenement {
     /// Réponse à [`Action::Coffre`].
     CoffreEcrit {
         ecriture: u64,
-        ok: bool,
+        /// Ratée : [`Erreur::CoffrePlein`] ou [`Erreur::Coffre`].
+        resultat: Result<(), Erreur>,
     },
     /// Le coffre privé a changé hors de la messagerie (autre appareil, contact retiré) : ses
     /// conversations, toutes.
@@ -469,8 +474,8 @@ enum Sorte {
         inconnue: bool,
         signale: bool,
     },
-    /// Point pris par le serveur (ou refusé) : plus dû.
-    PointPose,
+    /// État changé en mémoire, à ranger : point pris par le serveur (ou refusé), demande déposée.
+    Regarder,
     /// Conversation finie : effacée.
     Finir(Par),
     Appel(Secret),
@@ -736,27 +741,28 @@ pub(crate) fn purger_copies(
 }
 
 /// Conversations pas ouvertes (sans réseau) : l'enregistrement `e` sans ses copies en clair échues à
-/// `maintenant`, à écrire s'il a changé ; puis la prochaine échéance.
+/// `maintenant`. Changé : à écrire (`ecriture`), et ses octets d'avant ; puis la prochaine échéance.
 pub(crate) fn purger_garde(
     e: &mut Enregistrement,
     compte: &str,
     maintenant: u64,
-) -> (Option<Action>, Option<u64>) {
+    ecriture: u64,
+) -> (Option<(Action, Secret)>, Option<u64>) {
     let Some((octets, fin)) = purger_copies(&e.octets, compte, maintenant) else {
         let c = lire(&e.octets, compte).ok().flatten();
         return (None, c.and_then(|c| fin_des_copies(&c)));
     };
-    e.octets = octets.clone();
+    let avant = std::mem::replace(&mut e.octets, octets.clone());
     let version = e.version;
     e.version += 1;
     let ranger = Action::Ranger {
-        ecriture: 0,
+        ecriture,
         boite: e.boite,
         octets,
         version,
         fin,
     };
-    (Some(ranger), fin)
+    (Some((ranger, avant)), fin)
 }
 
 fn jeton_neuf() -> Option<Jeton> {
@@ -816,6 +822,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         cree: cx.maintenant,
         retour_depuis: None,
         point_du: false,
+        pas_deposee: false,
     }
 }
 
@@ -1020,7 +1027,7 @@ impl Conversations {
         let au_coffre = self.coffre.get(ik).map(|s| *cles_boite(s).boite());
         let ici = self.garde.convs.values();
         let ici = ici.filter(|g| g.ik_autre == *ik && !g.perdue);
-        (ici.map(|g| g.boite).chain(au_coffre)).all(|b| self.transport.prete(&b))
+        (ici.map(|g| g.boite).chain(au_coffre)).all(|b| self.transport.pret(&b))
     }
 
     /// Une conversation avec ce compte, même perdue : son fil reste lisible.
@@ -1059,11 +1066,16 @@ impl Conversations {
 
     /// Demande envoyée à `ik`, sinon `None`.
     pub fn sortante(&self, ik: &Ik) -> Option<Sortante> {
-        let en_cours = |(b, g): (&IdBoite, &Conv)| {
+        let en_cours = |(b, g): &(&IdBoite, &Conv)| {
             !g.accepte && !g.perdue && g.ik_autre == *ik && self.courante(b, g)
         };
-        if self.garde.convs.iter().any(en_cours) {
-            return Some(Sortante::EnAttente);
+        if let Some((b, g)) = self.garde.convs.iter().find(en_cours) {
+            let en_route = self.creations.values().any(|c| c.boite == *b);
+            return Some(if g.pas_deposee && !en_route {
+                Sortante::PasEnvoyee
+            } else {
+                Sortante::EnAttente
+            });
         }
         self.abandonnees
             .contains(ik)
@@ -1200,8 +1212,8 @@ impl Conversations {
                 self.creer(cx, demande, *conversation, qr, de, &mut out);
                 None
             }
-            Evenement::CoffreEcrit { ecriture, ok } => {
-                self.coffre_ecrit(cx, ecriture, ok, &mut out);
+            Evenement::CoffreEcrit { ecriture, resultat } => {
+                self.coffre_ecrit(cx, ecriture, resultat, &mut out);
                 None
             }
             Evenement::CoffreChange { coffre } => {
@@ -1707,7 +1719,7 @@ impl Conversations {
         };
         let rien = VecDeque::new;
         match sorte {
-            Sorte::Purger | Sorte::PointPose => return Ok(ranger(g, rien())),
+            Sorte::Purger | Sorte::Regarder => return Ok(ranger(g, rien())),
             Sorte::Retirer { id, refus } => {
                 let mut x = g;
                 x.sortir(&id, refus);
@@ -2351,7 +2363,13 @@ impl Conversations {
         }
     }
 
-    fn coffre_ecrit(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
+    fn coffre_ecrit(
+        &mut self,
+        cx: &Cx,
+        ecriture: u64,
+        resultat: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
         let creation = |c: &Creation| matches!(c.etat, Etat::Coffre(n) if n == ecriture);
         if let Some(d) = self
             .creations
@@ -2359,7 +2377,7 @@ impl Conversations {
             .find(|(_, c)| creation(c))
             .map(|(d, _)| *d)
         {
-            return self.creation_au_coffre(cx, d, ok, out);
+            return self.creation_au_coffre(cx, d, resultat, out);
         }
         let attendue = |c: &Cours| matches!(c.attente, Attente::Coffre(n) if n == ecriture);
         let Some(boite) = self
@@ -2370,14 +2388,14 @@ impl Conversations {
         else {
             return;
         };
-        if ok {
+        let Err(e) = resultat else {
             if let Some(q) = self.cours.get_mut(&boite).and_then(|c| c.coffre.take()) {
                 self.noter(q);
             }
             return self.ranger(cx, boite, out);
-        }
+        };
         if let Some(c) = self.cours.remove(&boite) {
-            self.echouer(cx, boite, c.fin, c.purge, Erreur::Coffre, out);
+            self.echouer(cx, boite, c.fin, c.purge, e, out);
         }
         self.suivante(cx, boite, out);
     }
@@ -2662,7 +2680,7 @@ impl Conversations {
                     self.points.remove(&boite);
                     if let Some(g) = self.garde.convs.get_mut(&boite) {
                         g.point_du = false;
-                        self.ajouter(cx, boite, Sorte::PointPose, Fin::Rien, out);
+                        self.ajouter(cx, boite, Sorte::Regarder, Fin::Rien, out);
                     }
                 }
             }
@@ -3008,6 +3026,7 @@ impl Conversations {
                 annuaire,
                 profil: false,
                 point_du: true,
+                pas_deposee: true,
                 ..minimale(cx, ik, boite, ecriture)
             })
         };
@@ -3048,12 +3067,21 @@ impl Conversations {
     }
 
     /// `S_conv` au coffre : la conversation « pas encore acceptée » est gardée, avant tout dépôt.
-    fn creation_au_coffre(&mut self, cx: &Cx, d: u64, ok: bool, out: &mut Vec<Action>) {
+    fn creation_au_coffre(
+        &mut self,
+        cx: &Cx,
+        d: u64,
+        resultat: Result<(), Erreur>,
+        out: &mut Vec<Action>,
+    ) {
         let Some(c) = self.creations.get_mut(&d) else {
             return;
         };
-        let (Some(g), true) = (c.g.take(), ok) else {
-            return self.rater_creation(cx, d, Erreur::Coffre, false, out);
+        if let Err(e) = resultat {
+            return self.rater_creation(cx, d, e, false, out);
+        }
+        let Some(g) = c.g.take() else {
+            return;
         };
         c.etat = Etat::Rangement;
         let (ik, boite, s_conv) = (c.ik, c.boite, c.s_conv.clone());
@@ -3146,6 +3174,10 @@ impl Conversations {
         };
         self.demandees.insert(c.ik);
         self.convs.insert(c.boite, *c.c);
+        if let Some(g) = self.garde.convs.get_mut(&c.boite) {
+            g.pas_deposee = false;
+            self.ajouter(cx, c.boite, Sorte::Regarder, Fin::Rien, out);
+        }
         let e = transport::Evenement::Abonner {
             boite: c.boite,
             lecture: c.lecture,

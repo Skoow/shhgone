@@ -108,6 +108,8 @@ pub struct Serveur {
     /// Un seul jeton « identité » par compte et par jour, comme le vrai serveur ; et les comptes qui
     /// l'ont pris.
     pub identite_unique: bool,
+    /// Prochaines émissions de jetons refusées (429) avec ces codes.
+    pub jetons_refuses: Vec<&'static str>,
     /// Code du refus du prochain dépôt dans une boîte de conversation.
     pub depot_refuse: Option<u8>,
     /// Jours ajoutés à la fin rendue d'une jetable.
@@ -188,6 +190,7 @@ impl Serveur {
             depenses: BTreeSet::new(),
             emis: [0; 2],
             identite_unique: false,
+            jetons_refuses: Vec::new(),
             depot_refuse: None,
             fin_menteuse: 0,
             identites_emises: BTreeSet::new(),
@@ -344,10 +347,13 @@ impl Serveur {
             }
             (Methode::Post, "directory/tokens") => {
                 assert!(r.session);
+                if let Some(code) = self.jetons_refuses.pop() {
+                    return Some(rendre(429, json!({ "error": code })));
+                }
                 let identite = j["identite"].as_array().map_or(0, Vec::len);
                 let prise = identite > 0 && !self.identites_emises.insert(pseudo.to_owned());
                 if prise && self.identite_unique {
-                    return Some(rendre(429, json!({ "error": "limite" })));
+                    return Some(rendre(429, json!({ "error": "limit" })));
                 }
                 let signer = |cle: &str, compte: &mut usize| -> Vec<String> {
                     let l = j[cle].as_array().cloned().unwrap_or_default();

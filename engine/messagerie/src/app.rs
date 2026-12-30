@@ -52,9 +52,12 @@ use crate::garde::{Secret, liste, octets};
 use crate::hors_ligne::{ANCRE_MS, Ancre};
 use crate::preuve::ClePub;
 use crate::profil::{self, Changement, CoffreProfil};
+use crate::protocole::IdBoite;
 use crate::regles::Ik;
+use crate::transport::Issue;
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
+use shhdrop_salon::effacer_json;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Numéros de la machine : messages d'appel et identifiants du relais demandés aux
@@ -66,6 +69,10 @@ const OUVERTURE: u64 = TETE | 1 << 61;
 const FIL: u64 = TETE | 1 << 60;
 /// Bouclier perdu, à écrire au coffre.
 const BOUCLIER: u64 = TETE | 1 << 58;
+/// Copies en clair effacées, conversations pas ouvertes.
+const PURGE: u64 = TETE | 1 << 57;
+/// Avant de refaire une de ces écritures.
+const ATTENTE_PURGE: u64 = 5_000;
 /// Photo d'une identité partie, retirée du profil.
 const PHOTO: u64 = TETE | 1 << 59;
 
@@ -137,17 +144,25 @@ struct HorsLigne {
 impl HorsLigne {
     fn en_octets(&self, compte: &str) -> Secret {
         let noms = self.noms.iter().map(|(ik, x)| json!([b64u(ik), x]));
-        let v = json!({
+        let mut v = json!({
             "c": compte,
             "noms": noms.collect::<Vec<_>>(),
             "vu_masque": self.vu_masque,
         });
-        Secret::new(v.to_string().into_bytes())
+        let octets = Secret::new(v.to_string().into_bytes());
+        effacer_json(&mut v);
+        octets
     }
 
     /// `None` : illisible ou d'un autre compte.
     fn lire(o: &[u8], compte: &str) -> Option<Self> {
-        let v: Value = serde_json::from_slice(o).ok()?;
+        let mut v: Value = serde_json::from_slice(o).ok()?;
+        let lu = Self::de_json(&v, compte);
+        effacer_json(&mut v);
+        lu
+    }
+
+    fn de_json(v: &Value, compte: &str) -> Option<Self> {
         let nom = |x: &Value| {
             let ik = octets(x.get(0)?)?.try_into().ok()?;
             Some((ik, x.get(1)?.as_str()?.to_owned()))
@@ -283,6 +298,9 @@ pub struct App {
     gardees: BTreeMap<Soi, Vec<discussions::Enregistrement>>,
     /// Copies en clair des identités ajoutées, jusqu'à leur ouverture complète.
     copies: BTreeMap<IdIdentite, Vec<Enregistrement>>,
+    /// Leurs effacements en cours d'écriture, et les octets d'avant.
+    purges: BTreeMap<u64, (Soi, IdBoite, Secret)>,
+    purge: u64,
     /// Cachées tant que l'heure exacte est inconnue.
     discussions: BTreeMap<Soi, Discussions>,
     /// Boucliers posés ou perdus, en cours d'écriture au coffre.
@@ -329,6 +347,8 @@ impl App {
             compte: o.compte,
             gardees: BTreeMap::from([(None, o.discussions)]),
             copies: BTreeMap::new(),
+            purges: BTreeMap::new(),
+            purge: PURGE,
             discussions: BTreeMap::new(),
             boucliers: BTreeMap::new(),
             ouverture: None,
@@ -540,7 +560,13 @@ impl App {
                     C::De { id, evenement } => (Some(id), *evenement),
                     e => (None, e),
                 };
-                if permis(&e) {
+                if let C::Conversations(V::Range { ecriture, issue }) = &e
+                    && let Some(p) = self.purges.remove(ecriture)
+                {
+                    if *issue != Issue::Ok {
+                        self.purge_ratee(cx, p);
+                    }
+                } else if permis(&e) {
                     // Bloquer : l'appel avec lui s'arrête tout de suite, rien n'en reste.
                     if let C::Conversations(V::Bloquer { ik, .. }) = &e {
                         let qui = Qui {
@@ -787,8 +813,11 @@ impl App {
         let ajoutees = self.copies.iter_mut().map(|(id, l)| (Some(*id), l));
         for (soi, l) in premiere.chain(ajoutees) {
             for e in l {
-                let (a, fin) = conversations::purger_garde(e, &self.compte, cx.maintenant);
-                out.extend(a.map(|a| {
+                self.purge += 1;
+                let (n, h) = (self.purge, cx.maintenant);
+                let (a, fin) = conversations::purger_garde(e, &self.compte, h, n);
+                out.extend(a.map(|(a, avant)| {
+                    self.purges.insert(n, (soi, e.boite, avant));
                     let action = contacts::Action::Conversations(a);
                     Action::Contacts(match soi {
                         None => action,
@@ -801,6 +830,18 @@ impl App {
                 let reveil = |fin: u64| cx.t + fin.saturating_sub(cx.maintenant);
                 self.reveils.extend(fin.map(reveil));
             }
+        }
+    }
+
+    /// Écriture ratée : l'enregistrement est repris comme avant, et l'effacement refait bientôt.
+    fn purge_ratee(&mut self, cx: &Cx, (soi, boite, avant): (Soi, IdBoite, Secret)) {
+        let l = match soi {
+            None => self.depart.as_mut().map(|d| &mut d.enregistrements),
+            Some(id) => self.copies.get_mut(&id),
+        };
+        if let Some(e) = l.and_then(|l| l.iter_mut().find(|e| e.boite == boite)) {
+            (e.octets, e.version) = (avant, e.version - 1);
+            self.reveils.insert(cx.t + ATTENTE_PURGE);
         }
     }
 
@@ -1107,6 +1148,7 @@ impl App {
                 | D::Reconfirmee { .. }
                 | D::Revenu { .. }
                 | D::Rentre { .. }
+                | D::Boite { .. }
                 | D::Deverrouillee
         );
         // Heure exacte inconnue : l'écran n'a pas de discussion.
@@ -1218,6 +1260,18 @@ impl App {
                 a.retirer(id);
             }
         }
+        let boites: Vec<(Soi, Ik, bool)> = (self.discussions.iter())
+            .flat_map(|(soi, d)| d.attentes().map(|(ik, a_jour)| (*soi, ik, a_jour)))
+            .filter_map(|(soi, ik, avant)| {
+                let m = self.conversations(soi);
+                let a_jour = m.is_some_and(|m| m.suivie(&ik));
+                (a_jour != avant).then_some((soi, ik, a_jour))
+            })
+            .collect();
+        for (soi, ik, a_jour) in boites {
+            let e = discussions::Evenement::Boite { ik, a_jour };
+            self.aux_discussions(cx, soi, e, out);
+        }
         let (mut parties, mut finis) = (Vec::<(Soi, Ik)>::new(), Vec::new());
         for (soi, d) in &self.discussions {
             if let Some(m) = self.conversations(*soi) {
@@ -1264,6 +1318,7 @@ impl App {
         self.discussions.clear();
         self.gardees.clear();
         self.copies.clear();
+        self.purges.clear();
         self.boucliers.clear();
         self.veilleur = Veilleur::default();
         self.ecarts.vider();

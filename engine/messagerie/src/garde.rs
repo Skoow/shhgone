@@ -115,6 +115,8 @@ pub struct Conv {
     pub retour_depuis: Option<u64>,
     /// Point du dernier Commit pas encore pris par le serveur.
     pub point_du: bool,
+    /// Demande dont l'annuaire n'a pas confirmé le dépôt.
+    pub pas_deposee: bool,
 }
 
 impl Conv {
@@ -203,6 +205,9 @@ impl Conv {
         if self.point_du {
             j["point_du"] = true.into();
         }
+        if self.pas_deposee {
+            j["pas_deposee"] = true.into();
+        }
         if !self.refaits.is_empty() {
             let l = self.refaits.iter();
             j["refaits"] = l.map(|(a, b)| json!([hex(a), hex(b)])).collect();
@@ -266,6 +271,7 @@ impl Conv {
                 Some(v) => Some(entier(v)?),
             },
             point_du: j.get("point_du").map_or(Some(false), Value::as_bool)?,
+            pas_deposee: (j.get("pas_deposee")).map_or(Some(false), Value::as_bool)?,
         })
     }
 }

@@ -720,6 +720,7 @@ pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
         cree: 0,
         retour_depuis: None,
         point_du: false,
+        pas_deposee: false,
     }
 }
 

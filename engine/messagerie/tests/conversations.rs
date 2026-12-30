@@ -265,6 +265,7 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         cree: T0,
         retour_depuis: None,
         point_du: false,
+        pas_deposee: false,
     }
 }
 
@@ -650,8 +651,9 @@ impl Monde {
                             app.p4.bloques.push(ik);
                         }
                     }
+                    let resultat = ok.then_some(()).ok_or(Erreur::Coffre);
                     self.file
-                        .push_back((i, Evenement::CoffreEcrit { ecriture, ok }));
+                        .push_back((i, Evenement::CoffreEcrit { ecriture, resultat }));
                 }
                 Action::Jeton { demande } => {
                     self.apps[i].jetons += 1;
@@ -2496,7 +2498,7 @@ fn depot_de_la_demande_sans_reponse() {
     assert_eq!(s_conv_de(&m, A), Some(boite));
 }
 
-/// Cinq dépôts sans réponse : erreur réseau ; la demande est peut-être arrivée, `S_conv` et
+/// Cinq dépôts sans réponse : erreur réseau, « pas envoyée » ; peut-être arrivée, `S_conv` et
 /// l'état restent.
 #[test]
 fn depot_borne_a_cinq_essais() {
@@ -2509,7 +2511,7 @@ fn depot_borne_a_cinq_essais() {
     assert_eq!(m.apps[A].reponses[&d], Err(Erreur::Reseau));
     assert_eq!(m.apps[A].demandes_deposees, 5);
     assert_eq!(s_conv_de(&m, A), Some(boite));
-    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::PasEnvoyee));
 }
 
 /// Refus net après un dépôt peut-être arrivé : `S_conv` gardé.

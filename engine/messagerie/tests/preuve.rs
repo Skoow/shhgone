@@ -114,20 +114,6 @@ fn reponse_faite_pour_quelqu_un_d_autre() {
 }
 
 #[test]
-fn a_la_reconnexion_seul_le_meme_telephone_garde_la_coche() {
-    let r = reconnue();
-    assert!(r.meme_telephone(&LINA, &publique(&cle(10))));
-    assert!(
-        !r.meme_telephone(&LINA, &publique(&cle(11))),
-        "restauré ailleurs"
-    );
-    assert!(
-        !r.meme_telephone(&[3; 32], &publique(&cle(10))),
-        "autre compte, même téléphone"
-    );
-}
-
-#[test]
 fn cles_et_signatures_illisibles() {
     assert!(Reconnue::nouvelle(LINA, [0; 65], None).is_none());
     assert!(Reconnue::nouvelle(LINA, publique(&cle(10)), Some([4; 65])).is_none());

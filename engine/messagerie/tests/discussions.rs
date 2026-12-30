@@ -39,7 +39,7 @@ struct Tel {
     contenus: BTreeMap<u64, Contenu>,
     suspects: usize,
     remis: Vec<u64>,
-    perdus: Vec<(Id, GestePerdu)>,
+    perdus: Vec<(Option<Id>, GestePerdu)>,
     /// Le serveur n'accuse aucun dépôt.
     muet: bool,
     /// Tout ce qui est parti vers les conversations.
@@ -60,6 +60,7 @@ struct Tel {
     muette: Option<Vec<(u64, Vec<u8>)>>,
     /// Clé du téléphone de l'autre, telle que je l'ai reconnue.
     reconnu: Option<u8>,
+    hors_ligne: bool,
 }
 
 struct Monde {
@@ -118,6 +119,7 @@ fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, 
         puce: None,
         muette: None,
         reconnu: None,
+        hors_ligne: false,
     };
     (t, actions)
 }
@@ -264,7 +266,17 @@ impl Monde {
     }
 
     fn tourner(&mut self) {
-        while let Some((i, e)) = self.file.pop_front() {
+        loop {
+            // Comme l'app : dit si les boîtes sont à jour, quand un délai en dépend.
+            for (i, x) in self.tels.iter().enumerate() {
+                let a_jour = !x.hors_ligne;
+                let l = x.m.attentes().filter(|(_, avant)| *avant != a_jour);
+                let l = l.map(|(ik, _)| (i, Evenement::Boite { ik, a_jour }));
+                self.file.extend(l);
+            }
+            let Some((i, e)) = self.file.pop_front() else {
+                return;
+            };
             let cx = self.cx();
             let l = self.tels[i].m.traiter(&cx, e);
             self.faire(i, l);
@@ -943,8 +955,8 @@ fn geste_perdu_remis_comme_avant_et_dit() {
     assert_eq!(
         m.tels[A].perdus,
         [
-            (id, GestePerdu::Modification),
-            (autre, GestePerdu::Reaction)
+            (Some(id), GestePerdu::Modification),
+            (Some(autre), GestePerdu::Reaction)
         ]
     );
     m.tels[A].muet = true;
@@ -967,8 +979,8 @@ fn geste_perdu_remis_comme_avant_et_dit() {
     assert_eq!(
         m.tels[A].perdus,
         [
-            (autre, GestePerdu::Reaction),
-            (id, GestePerdu::Modification)
+            (Some(autre), GestePerdu::Reaction),
+            (Some(id), GestePerdu::Modification)
         ]
     );
     assert_eq!(m.tels[A].m.gestes().count(), 0);
@@ -2124,4 +2136,157 @@ fn preuves_hostiles_sans_effet() {
         reconnue: autre,
     });
     assert_eq!(e, Err(Refus::Interdit), "clés d'une autre personne");
+}
+
+// ------------------------------------------------------------ délais et réseau
+
+/// Sa preuve attend au serveur, son message est déjà là : je rouvre l'app après le délai, le
+/// bouclier tient ; sans elle, il tombe 60 s après.
+#[test]
+fn preuve_du_telephone_arrivee_pendant_que_l_app_etait_fermee() {
+    for prouve in [true, false] {
+        let mut m = Monde::nouveau();
+        m.tels[A].reconnu = Some(10);
+        m.tels[B].puce = Some(10);
+        let e = |reconnu| Evenement::Rentre { ik: ik(A), reconnu };
+        m.ev(
+            A,
+            Evenement::Revenu {
+                remise: None,
+                ik: ik(B),
+                reconnu: true,
+            },
+        );
+        m.coupe = true;
+        m.ev(B, e(true));
+        m.coupe = false;
+        let preuve = m.tels[B].partis.last().unwrap().clone();
+        m.hostile(A, [5; 16], Message::Texte { x: "avant".into() });
+        m.t += 2 * ATTENTE_PREUVE_MS;
+        m.relancer(A);
+        assert_eq!((m.tels[A].suspects, attend(&m)), (0, true));
+        if prouve {
+            m.recu(A, preuve, SEPT_JOURS);
+            m.tourner();
+            assert!(!attend(&m));
+        }
+        m.avancer(ATTENTE_PREUVE_MS);
+        assert_eq!(m.tels[A].suspects, usize::from(!prouve));
+    }
+}
+
+/// D42-197 : la bonne réponse à la deuxième demande compte, même arrivée après le délai.
+#[test]
+fn c_est_bien_toi_bonne_reponse_tardive_a_la_deuxieme_demande() {
+    for relance in [true, false] {
+        let mut m = Monde::nouveau();
+        manquer(&mut m);
+        let id = demander_preuve(&mut m).unwrap().unwrap();
+        m.vus(B, &[id]);
+        m.coupe = true;
+        repondre(&mut m, id, 10, Some(20)).unwrap();
+        m.coupe = false;
+        let reponse = m.tels[B].partis.last().unwrap().clone();
+        if relance {
+            m.t += 2 * ATTENTE_PREUVE_MS;
+            m.relancer(A);
+        } else {
+            m.avancer(ATTENTE_PREUVE_MS);
+            assert_eq!(verdict(&m, &id), Some(Verdict::EncoreSansReponse));
+        }
+        assert_eq!(m.tels[A].suspects, usize::from(!relance));
+        m.recu(A, reponse, SEPT_JOURS);
+        m.tourner();
+        assert!(verdict(&m, &id).is_some_and(Verdict::garde_la_coche));
+        assert_ne!(verdict(&m, &id), Some(Verdict::SansReponse));
+        assert_eq!(m.tels[A].suspects, usize::from(!relance));
+    }
+}
+
+/// Retour fini : les messages en attente partent aussitôt.
+#[test]
+fn messages_en_attente_partent_des_mon_retour() {
+    let mut m = Monde::nouveau();
+    m.tels[A].refus = Some(conversations::Erreur::RetourEnCours);
+    let id = m.dire(A, "en attente", UNE_HEURE);
+    m.tels[A].refus = None;
+    assert!(m.ligne(B, &id).is_none());
+    m.ev(
+        A,
+        Evenement::Rentre {
+            ik: ik(B),
+            reconnu: false,
+        },
+    );
+    assert!(m.ligne(B, &id).is_some());
+}
+
+/// « Enregistrée » ne se dit que d'une pièce que j'ai envoyée.
+#[test]
+fn enregistree_refusee_hors_d_une_piece_de_moi() {
+    let mut m = Monde::nouveau();
+    let photo = Neuf::Piece(Box::new(une_piece("plage.jpg")));
+    let sienne = m.envoyer(B, photo, UNE_HEURE).unwrap().unwrap();
+    let dit = m.dire(A, "un texte", UNE_HEURE);
+    let n = m.textes(A).len();
+    for (i, cible) in [sienne, dit, [77; 16]].into_iter().enumerate() {
+        let ids = vec![cible];
+        m.hostile(A, [80 + i as u8; 16], Message::PieceTelechargee { ids });
+    }
+    assert_eq!(m.textes(A).len(), n);
+}
+
+/// Mon geste perdu pour de bon est dit, même sans état d'avant à rendre ; un « vu », non.
+#[test]
+fn geste_perdu_dit_meme_sans_rien_a_defaire() {
+    let mut m = Monde::nouveau();
+    let dit = m.dire(A, "à effacer", UNE_HEURE);
+    let recu = m.dire(B, "bonjour", UNE_HEURE);
+    m.tels[A].refus = Some(conversations::Erreur::Perdue);
+    m.vus(A, &[recu]);
+    assert!(m.tels[A].perdus.is_empty());
+    m.agir(A, dit, Acte::Supprimer { pour_deux: true }).unwrap();
+    assert_eq!(m.tels[A].perdus, [(None, GestePerdu::Autre)]);
+    let e = |demande, ik| Evenement::Nettoyer {
+        demande,
+        ik,
+        pour_deux: true,
+    };
+    m.fin(A, e).unwrap();
+    assert_eq!(m.tels[A].perdus.len(), 2);
+}
+
+/// Hors ligne, ou app figée par le téléphone : aucun délai de preuve ne finit ; il repart au
+/// retour.
+#[test]
+fn delais_de_preuve_suspendus_hors_ligne_et_app_figee() {
+    for (figee, absence) in [(false, 10_000), (false, HEURE), (true, HEURE)] {
+        let mut m = revenu(None);
+        m.dire(B, "c'est Lina", SEPT_JOURS);
+        let id = manquer_sans_attendre(&mut m);
+        m.avancer(ATTENTE_PREUVE_MS / 2);
+        if figee {
+            m.t += absence;
+            m.ev(A, Evenement::Heure);
+        } else {
+            m.tels[A].hors_ligne = true;
+            m.ev(A, Evenement::Heure);
+            m.avancer(absence);
+            assert!(attend(&m) && verdict(&m, &id).is_none());
+            m.tels[A].hors_ligne = false;
+            m.ev(A, Evenement::Heure);
+        }
+        m.avancer(ATTENTE_PREUVE_MS - 1);
+        assert!(attend(&m) && verdict(&m, &id).is_none());
+        m.avancer(1);
+        assert_eq!(m.tels[A].suspects, 1);
+        assert_eq!(verdict(&m, &id), Some(Verdict::SansReponse));
+    }
+}
+
+/// Demande vue, restée sans réponse pour l'instant.
+fn manquer_sans_attendre(m: &mut Monde) -> Id {
+    let id = demander_preuve(m).unwrap().unwrap();
+    m.vus(B, &[id]);
+    id
 }

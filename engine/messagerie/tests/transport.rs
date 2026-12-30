@@ -1451,3 +1451,57 @@ fn octets_des_vecteurs() {
     assert_eq!(h(&[]), "");
     assert_eq!(de_h(""), Vec::<u8>::new());
 }
+
+/// Connexion stable coupée par l'app elle-même (trame fausse) : reprise en 1 s, comme quand c'est
+/// le serveur qui la perd ; un refus du serveur (4003, 4007) garde l'attente longue.
+#[test]
+fn attente_revenue_a_une_seconde_apres_une_connexion_stable() {
+    use shhdrop_messagerie::Action;
+    for (code, attendu) in [(None, 1_000), (Some(1006), 1_000), (Some(4003), 60_000)] {
+        let garde = Garde::default();
+        let mut tr = Transport::new();
+        let mut t = 0;
+        let mut connexion = 0;
+        let mut va = |tr: &mut Transport, t: u64, e| {
+            let garde = &garde;
+            let l = tr.traiter(&Contexte { garde, t, alea: 0 }, e);
+            let mut reveil = None;
+            for a in l {
+                match a {
+                    Action::Connecter { connexion: c } => connexion = c,
+                    Action::Reveiller { a } => reveil = Some(a),
+                    _ => {}
+                }
+            }
+            (connexion, reveil)
+        };
+        let (boite, lecture) = (BOITE, LECTURE);
+        let e = Evenement::Abonner {
+            boite,
+            lecture,
+            depuis: 0,
+        };
+        let mut conn = va(&mut tr, t, e).0;
+        for _ in 0..8 {
+            let e = Evenement::Fermee {
+                connexion: conn,
+                code: 1006,
+            };
+            t = va(&mut tr, t, e).1.unwrap();
+            conn = va(&mut tr, t, Evenement::Heure).0;
+        }
+        va(&mut tr, t, Evenement::Ouverte { connexion: conn });
+        t += 3_600_000;
+        let e = match code {
+            Some(code) => Evenement::Fermee {
+                connexion: conn,
+                code,
+            },
+            None => Evenement::Recu {
+                connexion: conn,
+                octets: vec![0x81, 0],
+            },
+        };
+        assert_eq!(va(&mut tr, t, e).1, Some(t + attendu), "{code:?}");
+    }
+}
