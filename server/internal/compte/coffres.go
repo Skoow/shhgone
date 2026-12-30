@@ -56,7 +56,7 @@ func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 		return nil, 0, ErrRequete
 	}
 	if sorte == Prive && c.Site {
-		attend, err := s.attend(s.db, c, s.now())
+		attend, err := s.attend(s.lecture, c, s.now())
 		if err != nil {
 			return nil, 0, err
 		}

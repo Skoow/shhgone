@@ -66,7 +66,7 @@ func comptesAleatoire(t *testing.T, graine uint64) {
 			var pris bool
 			if err := b.s.tx(func(tx *sql.Tx) (err error) {
 				px, _ := b.s.cles.EmpreinteExacte([]byte(casse))
-				pris, err = pseudoPrisTx(tx, px, b.clk.Now())
+				pris, err = pseudoPris(tx, px, b.clk.Now())
 				return err
 			}); err != nil || pris == libre(nom) {
 				t.Fatalf("pas %d : %s pris=%v, libre attendu %v (%v)", i, nom, pris, libre(nom), err)

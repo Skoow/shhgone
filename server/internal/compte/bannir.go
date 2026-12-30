@@ -314,7 +314,7 @@ func (s *Service) Ban(id string) (BanVue, error) {
 	if !ok {
 		return BanVue{}, ErrRequete
 	}
-	l, err := scanBan(s.db.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE id=?`, k[:]))
+	l, err := scanBan(s.lecture.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE id=?`, k[:]))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrEtape
 	}

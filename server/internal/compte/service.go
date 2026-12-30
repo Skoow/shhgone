@@ -249,7 +249,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err != nil {
 		return [32]byte{}, ErrRequete
 	}
-	if pris, err := pseudoPrisTx(tx, px, now); err != nil {
+	if pris, err := pseudoPris(tx, px, now); err != nil {
 		return [32]byte{}, err
 	} else if pris || !permis {
 		return [32]byte{}, ErrPseudoPris
@@ -342,12 +342,12 @@ func SessionOuverte(q interface{ QueryRow(string, ...any) *sql.Row }, c Courante
 	return err
 }
 
-// pseudoPrisTx : un compte ou une identité ajoutée a déjà ce pseudo (px, casse ignorée), ou l'a libéré
+// pseudoPris : un compte ou une identité ajoutée a déjà ce pseudo (px, casse ignorée), ou l'a libéré
 // il y a moins de PseudoGardeJours jours, ou un bannissement le garde : même réponse, « pas
 // disponible ».
-func pseudoPrisTx(tx *sql.Tx, px [32]byte, now time.Time) (bool, error) {
+func pseudoPris(q lecteur, px [32]byte, now time.Time) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_exact=?1 UNION ALL SELECT 1 FROM annuaire WHERE p_exact=?1
+	err := q.QueryRow(`SELECT 1 FROM comptes WHERE p_exact=?1 UNION ALL SELECT 1 FROM annuaire WHERE p_exact=?1
 UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_exact=?1 AND fin_jour>?2
 UNION ALL SELECT 1 FROM bannis WHERE p_exact=?1 LIMIT 1`, px[:], jourDe(now)).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -406,12 +406,7 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	if err != nil {
 		return false, ErrRequete
 	}
-	var pris bool
-	err = s.tx(func(tx *sql.Tx) error {
-		var err error
-		pris, err = pseudoPrisTx(tx, px, s.now())
-		return err
-	})
+	pris, err := pseudoPris(s.lecture, px, s.now())
 	return err == nil && !pris && permis, err
 }
 
@@ -544,7 +539,7 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {
 			return ErrLimit{heureSuivante(now)}
 		}
-		if pris, err := pseudoPrisTx(tx, px, now); err != nil {
+		if pris, err := pseudoPris(tx, px, now); err != nil {
 			return err
 		} else if pris || !permis {
 			return ErrPseudoPris

@@ -357,7 +357,7 @@ func (s *Service) PurgerFichiers() error {
 		return err
 	}
 	s.retirerFichiers(effaces)
-	envois, err := idsFichiers(s.db, `SELECT fichier FROM fichiers WHERE masque IS NOT NULL`)
+	envois, err := idsFichiers(s.lecture, `SELECT fichier FROM fichiers WHERE masque IS NOT NULL`)
 	if err != nil {
 		return err
 	}
@@ -382,7 +382,7 @@ func (s *Service) PurgerFichiers() error {
 		b, _ := base64.RawURLEncoding.DecodeString(n) // 22 caractères de l'alphabet : List
 		vus = append(vus, [16]byte(b))
 	}
-	gardes, err := idsFichiers(s.db, `SELECT fichier FROM fichiers`)
+	gardes, err := idsFichiers(s.lecture, `SELECT fichier FROM fichiers`)
 	if err != nil {
 		return err
 	}

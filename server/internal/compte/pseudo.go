@@ -294,7 +294,7 @@ func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (px [32]b
 	if permis(canon) != nil {
 		return px, ErrPseudoPris
 	}
-	pris, err := pseudoPrisTx(tx, px, now)
+	pris, err := pseudoPris(tx, px, now)
 	if err == nil && pris {
 		err = ErrPseudoPris
 	}

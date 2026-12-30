@@ -56,10 +56,10 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	}
 	et := Etat{H: c.H, CreeLe: dateJour(l.cree), CleAChanger: l.cle == cleAChanger, GenProfil: l.genProfil}
 	now := s.now()
-	if et.Attente, err = attenteDe(s.db, c.H, now); err != nil {
+	if et.Attente, err = attenteDe(s.lecture, c.H, now); err != nil {
 		return Etat{}, err
 	}
-	if et.Attend, err = s.attend(s.db, c, now); err != nil {
+	if et.Attend, err = s.attend(s.lecture, c, now); err != nil {
 		return Etat{}, err
 	}
 	if err = s.lecture.QueryRow(`SELECT coalesce(max(mois) FILTER (WHERE site=0), ''), coalesce(max(mois) FILTER (WHERE site=1), '')
@@ -162,7 +162,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err := rows.Err(); err != nil {
 		return Export{}, err
 	}
-	if x.Attente, err = attenteDe(s.db, c.H, s.now()); err != nil {
+	if x.Attente, err = attenteDe(s.lecture, c.H, s.now()); err != nil {
 		return Export{}, err
 	}
 	if x.Telephone, err = s.telephoneExport(c.H); err != nil {
