@@ -30,6 +30,13 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 à la première ouverture du nouveau téléphone, changer les secrets de lecture des boîtes : une app modifiée sur l'ancien les garde.
 
 **À améliorer, trouvé le 30 décembre**
+- **Élevé : `messagerie.db` perdue (disque mort)**, chaque app croit ses conversations terminées et les efface toutes (`conversations.rs`, `PointInconnu`). Voulu : le serveur donne
+  l'identifiant de sa base ; base neuve, l'app garde tout et recrée la boîte seule.
+- **Élevé : `comptes.db` restaurée**, le coffre revenu à un numéro plus ancien est refusé pour toujours (`coffres/ecriture.rs`). Voulu : l'app garde sa dernière copie scellée et
+  la repose ; une copie plus ancienne n'est jamais acceptée.
+- Moyen : dépôt d'une demande, 429 (`limit`, pas `limite`) et 5xx pris pour un refus définitif (`contacts.rs`) ; le faux serveur des essais porte la même faute.
+- Faible : `deja_fini` redit la fin d'un appel sans frein (`appels.rs`) ; `purger_garde`, écriture ratée puis « Conflit » (`app.rs`) ; pas de délai de réponse sur une connexion morte ;
+  `Registre.parties` sans borne (à régler avec les groupes).
 - Avant la sortie : recherche des dessins, marques et brevets déposés (interface, vocal, vue unique) par un conseil en propriété industrielle (D42-223).
 - Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
 - Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à

@@ -1298,12 +1298,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **App fermée** : ménage par une tâche de fond, sans ouvrir l'app. Limite : iOS ne garantit pas le moment où il la lance.
 - **D42-230, tout marche app fermée, iPhone compris** (demande du propriétaire, 30 décembre 2026) : messages, appels, effacement, alerte de déconnexion.
   - **iPhone** : un signal d'arrivée affichable lance l'extension de notification même app fermée ; elle déchiffre, écrit la notification, lit une demande de déconnexion et fait le
-    ménage. Quand la boîte efface un message échu, le serveur envoie au téléphone un signal vide, groupé ; l'extension efface sans rien afficher. Cela demande l'accord d'Apple
+    ménage. Le serveur ne voit pas les minuteurs : en passant en arrière-plan, l'app
+    lui demande un réveil à l'heure de son prochain effacement, un seul à la fois, à la minute ; le serveur envoie alors un signal vide et l'oublie. Il apprend seulement qu'une
+    adresse de notification veut un réveil, ni le message ni la conversation. L'extension efface sans rien afficher. Cela demande l'accord d'Apple
     (droit `com.apple.developer.usernotifications.filtering`, sur demande, délai inconnu) : à demander dès l'ouverture du compte développeur. Appels : PushKit et CallKit.
   - **Sans cet accord** : ménage à chaque notification reçue, à chaque réveil accordé par iOS et à l'ouverture. Jamais de notification visible pour dire qu'un message s'efface.
   - **Android** : alarme sur le compteur interne, message FCM, retour au premier plan.
   - **Dans tous les cas** un message échu n'est jamais montré : l'effacement passe avant l'affichage ; en attendant il reste chiffré sur le téléphone.
   - **À l'ouverture** (app relancée, ou reprise dans le multitâche ; idée du propriétaire, 30 décembre 2026) : les messages échus pendant l'absence sont déjà absents à la première
     image, sans animation, puis effacés de la base du téléphone aussitôt. App ouverte : animation d'effacement à la seconde. L'aperçu du multitâche ne montre jamais une discussion.
-    Sur le serveur, ils sont déjà effacés à l'heure.
+    Sur le serveur, un message est effacé dès que tous l'ont reçu, donc avant la fin du minuteur ; jamais reçu, il y reste chiffré, 7 jours au plus.
   - **Limites** : iPhone sans réseau et app fermée, aucun réveil à l'heure n'est garanti ; à mesurer sur de vrais téléphones, app balayée par la personne comprise.
