@@ -129,14 +129,14 @@ func (s *Service) passkeyBannie(credID []byte) (Passkey, *BanVue, error) {
 	var p Passkey
 	var id []byte
 	var be int
-	err := s.db.QueryRow(`SELECT id, cle_pub, alg, be FROM bannis_passkeys WHERE cred_e=?`, e[:]).Scan(&id, &p.ClePub, &p.Alg, &be)
+	err := s.lecture.QueryRow(`SELECT id, cle_pub, alg, be FROM bannis_passkeys WHERE cred_e=?`, e[:]).Scan(&id, &p.ClePub, &p.Alg, &be)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Passkey{}, nil, ErrIdentifiants
 	}
 	if err != nil {
 		return Passkey{}, nil, err
 	}
-	l, err := scanBan(s.db.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE id=?`, id))
+	l, err := scanBan(s.lecture.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE id=?`, id))
 	if err != nil {
 		return Passkey{}, nil, err
 	}
@@ -176,7 +176,7 @@ func (s *Service) CompteDe(exact []byte) ([16]byte, error) {
 		return [16]byte{}, ErrRequete
 	}
 	var h octets16
-	err = s.db.QueryRow(`SELECT h FROM comptes WHERE p_exact=? AND `+nonBanni, px[:]).Scan(&h)
+	err = s.lecture.QueryRow(`SELECT h FROM comptes WHERE p_exact=? AND `+nonBanni, px[:]).Scan(&h)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrEtape
 	}
@@ -331,10 +331,10 @@ func (s *Service) ListeBans(page int) ([]BanVue, int, error) {
 		return nil, 0, ErrRequete
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT count(*) FROM bannis`).Scan(&total); err != nil {
+	if err := s.lecture.QueryRow(`SELECT count(*) FROM bannis`).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT `+colonnesBan+` FROM bannis ORDER BY debut_jour DESC, id LIMIT ? OFFSET ?`,
+	rows, err := s.lecture.Query(`SELECT `+colonnesBan+` FROM bannis ORDER BY debut_jour DESC, id LIMIT ? OFFSET ?`,
 		pageBans, page*pageBans)
 	if err != nil {
 		return nil, 0, err

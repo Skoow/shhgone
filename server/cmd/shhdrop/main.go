@@ -479,12 +479,15 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if cpt != nil {
 		defer cpt.db.Close()
 		defer cpt.msg.Close()
+		defer cpt.boites.Close()
 		if err := ouvrirFichiers(cfg, cpt, gate); err != nil {
 			return err
 		}
 		if err := brancherComptes(cfg, cpt, lim); err != nil {
 			return err
 		}
+		defer cpt.svc.Close()
+		defer cpt.annuaire.Close()
 		// Vidage des WAL avant l'écoute : ni un -wal laissé par un arrêt brutal ni des lignes
 		// effacées n'y restent lisibles. Base occupée : seul un autre processus peut la tenir ici
 		// (outil de sauvegarde, sqlite3) ; refus de démarrer, message fixe.

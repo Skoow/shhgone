@@ -152,12 +152,12 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 	var c Courante
 	var creeMois, expire, vuMois int64
 	var pers int
-	err := s.db.QueryRow(`SELECT s.h, s.cree_mois, s.expire_jour, s.persistante, s.site, c.vu_mois
+	err := s.lecture.QueryRow(`SELECT s.h, s.cree_mois, s.expire_jour, s.persistante, s.site, c.vu_mois
 		FROM sessions s JOIN comptes c ON c.h = s.h WHERE s.t_v=?`, tv[:]).Scan(
 		(*octets16)(&c.H), &creeMois, &expire, &pers, &c.Site, &vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
 		var ordre bool
-		if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM a_effacer WHERE t_v=?)`, tv[:]).Scan(&ordre); err != nil {
+		if err := s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM a_effacer WHERE t_v=?)`, tv[:]).Scan(&ordre); err != nil {
 			return Courante{}, err
 		}
 		if ordre {
@@ -249,7 +249,7 @@ func (s *Service) credDe(c Courante) []byte {
 		return cred
 	}
 	var cred []byte
-	if s.db.QueryRow(`SELECT cred FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&cred) != nil {
+	if s.lecture.QueryRow(`SELECT cred FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&cred) != nil {
 		return nil
 	}
 	return cred

@@ -70,6 +70,7 @@ type Config struct {
 // session.
 type Service struct {
 	db       *sql.DB
+	lecture  lectures // toutes celles hors d'une transaction
 	cles     compte.Cles
 	sig      Signataire
 	lim      *limits.Limiter
@@ -78,6 +79,16 @@ type Service struct {
 	fenetres fenetres
 	qrs      qrs
 }
+
+// lectures : store.Lecture.
+type lectures interface {
+	QueryRow(q string, args ...any) *sql.Row
+	Query(q string, args ...any) (*sql.Rows, error)
+	Close() error
+}
+
+// Close : connexions de lecture fermées ; avant la fermeture de la base.
+func (s *Service) Close() error { return s.lecture.Close() }
 
 // NewService : rien n'est lu ni écrit. Graine de l'annuaire nulle : refus (clé non dérivée).
 func NewService(c Config) (*Service, error) {
@@ -91,7 +102,11 @@ func NewService(c Config) (*Service, error) {
 		c.File = privacypass.NouvelleFile()
 	}
 	sig := NouveauSignataire(c.Cles.Annuaire)
-	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
+	lecture, err := store.NewLecture(c.DB)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{db: c.DB, lecture: lecture, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
 		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File},
 		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte]qrActif{}}}, nil
 }

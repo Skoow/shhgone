@@ -732,6 +732,7 @@ func TestAcquittementConnuSansTransaction(t *testing.T) {
 	c.envoyer(t, msgLu(id2, l2, 2))
 	c.envoyer(t, msgLirePoint(id, e))
 	c.lire(t)
+	b.s.Close()
 	b.db.Close()
 	for _, m := range [][]byte{msgLu(id, l, 3), msgLu(id, l, 4), msgLu(id, l, 5), msgLu(id, l, math.MaxUint64),
 		msgLu(id, l, math.MaxUint64), msgLu(id, alea32(), 9), msgLu([16]byte{7}, l, 9), msgLu(id2, l2, 2), msgLu(id2, l2, 2)} {
@@ -1395,5 +1396,67 @@ func TestReponseApresEcriture(t *testing.T) {
 	}
 	if _, _, err := s.LirePoint(e, 0); !errors.Is(err, ErrFermee) {
 		t.Fatal("point d'une boîte fermée :", err)
+	}
+}
+
+// Rien à rattraper : l'abonnement est en direct dès sa vérification, 0x85 mis avant toute trame ; une trame en
+// attente ou un trou à annoncer : rattrapage.
+func TestAbonnerDejaAJour(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	abonner := func(depuis uint64) *connexion {
+		c := &connexion{s: b.s, abos: map[[16]byte]*abonnement{}, reveil: make(chan struct{}, 1), stop: make(chan struct{})}
+		if code := c.abonner([]Abonnement{{Boite: id, Lecture: l, Depuis: depuis}}); code != 0 {
+			t.Fatal(code)
+		}
+		return c
+	}
+	direct := func(c *connexion, rang uint64) {
+		t.Helper()
+		if a := c.abos[id]; !a.direct || !a.aJour || len(c.retard) != 0 || len(c.prive) != 1 || !bytes.Equal(c.prive[0], enrAJour(id, rang)) {
+			t.Fatalf("%+v %v %x", a, c.retard, c.prive)
+		}
+	}
+	c := abonner(0)
+	direct(c, 0)
+	b.s.deposerRelayer(e, [16]byte{1}, trames(2), nil, libres)
+	if len(c.file) != 2 {
+		t.Fatal(len(c.file), "trames remises")
+	}
+	if c := abonner(1); c.abos[id].direct || len(c.retard) != 1 || len(c.prive) != 0 {
+		t.Fatal("trame en attente sautée")
+	}
+	direct(abonner(2), 2)
+}
+
+// Une conversation occupée n'arrête pas celles dont l'identifiant commence par le même octet.
+func TestTranchesDistinctes(t *testing.T) {
+	b := nouveauBanc(t)
+	_, id := b.boite(t, alea32())
+	var e [32]byte
+	for {
+		e = alea32()
+		if _, x := deriver(e); x[0] == id[0] && x[1] != id[1] {
+			break
+		}
+	}
+	if _, err := b.s.Creer(e, [][32]byte{alea32()}, jeton()); err != nil {
+		t.Fatal(err)
+	}
+	b.s.tranche(id).mu.Lock()
+	defer b.s.tranche(id).mu.Unlock()
+	fait := make(chan error, 1)
+	go func() {
+		_, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), nil, libres)
+		fait <- err
+	}()
+	select {
+	case err := <-fait:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("dépôt bloqué par une autre conversation")
 	}
 }

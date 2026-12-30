@@ -272,7 +272,7 @@ func (s *Service) Echeances(now time.Time) error {
 
 // executer : déconnexions et suppressions échues des comptes ou. Une erreur n'arrête pas les autres comptes.
 func (s *Service) executer(ou string, now time.Time, args ...any) error {
-	rows, err := s.db.Query(`SELECT h, geste, par_cle, cred FROM attentes WHERE `+ou+` AND fin<=? AND geste IN (?,?,?)`,
+	rows, err := s.lecture.Query(`SELECT h, geste, par_cle, cred FROM attentes WHERE `+ou+` AND fin<=? AND geste IN (?,?,?)`,
 		append(args, now.Unix(), GesteTelephone, GestePasskeyTelephone, GesteSupprimer)...)
 	if err != nil {
 		return err
@@ -362,7 +362,7 @@ func (s *Service) ReauthCle(ip netip.Addr, c Courante, aR [32]byte) error {
 	}
 	vr := sha256.Sum256(aR[:])
 	clear(aR[:])
-	err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE v_r=? AND h=?`, vr[:], c.H[:]).Scan(new(int))
+	err := s.lecture.QueryRow(`SELECT 1 FROM comptes WHERE v_r=? AND h=?`, vr[:], c.H[:]).Scan(new(int))
 	if errors.Is(err, sql.ErrNoRows) {
 		s.cpt.echecs.Add(1)
 		return ErrIdentifiants

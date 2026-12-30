@@ -87,7 +87,7 @@ func (s *Service) Relever(boite [16]byte, sb [32]byte, apres *Curseur) ([]Depot,
 	if apres != nil {
 		j, n = int64(apres.Jour)*jourS, apres.N
 	}
-	rows, err := s.db.Query(sqlReleve, jourS, boite[:], j, n, LotDemandes)
+	rows, err := s.lecture.Query(sqlReleve, jourS, boite[:], j, n, LotDemandes)
 	if err != nil {
 		return nil, err
 	}

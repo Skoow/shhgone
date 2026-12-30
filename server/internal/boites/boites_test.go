@@ -65,6 +65,7 @@ func (b *banc) service(t testing.TB, budget int64) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.Close() })
 	return s
 }
 
@@ -1004,7 +1005,7 @@ func TestOctetsAuDemarrage(t *testing.T) {
 // même transaction).
 func TestPurgeParLots(t *testing.T) {
 	b := nouveauBanc(t)
-	const n = 25000
+	const n = 2500
 	var ids [][16]byte
 	for i := 0; i < n; i += MaxTrames {
 		e, id := b.boite(t, alea32())
@@ -1033,7 +1034,7 @@ func TestPurgeParLots(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(restes, []int{n - PurgeLot, n - 2*PurgeLot, 0}) || PurgeLot != 10000 {
+	if !slices.Equal(restes, []int{n - PurgeLot, n - 2*PurgeLot, 0}) || PurgeLot != 1000 {
 		t.Fatal(restes)
 	}
 	if o := b.s.Octets(); o != 0 {
@@ -1131,6 +1132,18 @@ func TestEffaceVideLeWAL(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Lignes de 64 Kio hors de l'arbre de la clé (sinon chaque recherche d'une boîte relit les points de ses
+// voisines), à des rowid au hasard : l'ordre des créations n'est écrit nulle part.
+func TestBoitesRowidAuHasard(t *testing.T) {
+	b := nouveauBanc(t)
+	for range 3 {
+		b.boite(t, alea32())
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites WHERE abs(rowid) > 1000`); n != 3 {
+		t.Fatal(n, "rowid au hasard sur 3")
 	}
 }
 

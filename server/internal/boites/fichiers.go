@@ -15,6 +15,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/segments"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 // Fichiers de la messagerie (photos, vocaux, vidéos, documents ; conception de la messagerie §9) :
@@ -195,7 +196,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 	defer s.fic.placeMu.Unlock()
 	plein := s.fic.gele() || s.Place()+taille > s.fic.max
 	existe := false
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *store.Tx) error {
 		var g []byte
 		var fermee bool
 		err := tx.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, boite[:]).Scan(&g, &fermee)
@@ -261,7 +262,7 @@ func (s *Service) OuvrirFichier(boite [16]byte, j [32]byte, id [16]byte) (EtatFi
 	l := lecteur(j)
 	var x EtatFichier
 	var auteur, attendu bool
-	err := s.db.QueryRow(`SELECT morceaux, masque, auteur=?1, EXISTS(SELECT 1 FROM attendus a WHERE a.fichier=f.fichier AND a.l=?1)
+	err := s.lecture.QueryRow(`SELECT morceaux, masque, auteur=?1, EXISTS(SELECT 1 FROM attendus a WHERE a.fichier=f.fichier AND a.l=?1)
 		FROM fichiers f WHERE fichier=?2 AND boite=?3`, l[:], id[:], boite[:]).Scan(&x.Morceaux, &x.Masque, &auteur, &attendu)
 	switch {
 	case errors.Is(err, sql.ErrNoRows) || err == nil && !auteur && !attendu:
@@ -282,7 +283,7 @@ func (s *Service) OuvrirFichier(boite [16]byte, j [32]byte, id [16]byte) (EtatFi
 func (s *Service) FinirFichier(boite [16]byte, j [32]byte, id [16]byte) error {
 	l := lecteur(j)
 	var effaces [][16]byte
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *store.Tx) error {
 		r, err := tx.Exec(`DELETE FROM attendus WHERE fichier=? AND l=? AND EXISTS(SELECT 1 FROM fichiers WHERE fichier=attendus.fichier AND boite=?)`,
 			id[:], l[:], boite[:])
 		if err != nil {
@@ -309,7 +310,7 @@ func (s *Service) FinirFichier(boite [16]byte, j [32]byte, id [16]byte) error {
 // fichiersSansLecteur : après un remplacement des lecteurs de la boîte : un lecteur retiré n'est
 // plus attendu ; lignes des fichiers que plus personne n'attend, et des envois inachevés d'un
 // auteur retiré, effacées et rendues.
-func fichiersSansLecteur(tx *sql.Tx, boite [16]byte) ([][16]byte, error) {
+func fichiersSansLecteur(tx *store.Tx, boite [16]byte) ([][16]byte, error) {
 	if _, err := tx.Exec(`DELETE FROM attendus WHERE fichier IN (SELECT fichier FROM fichiers WHERE boite=?1)
 		AND l NOT IN (SELECT l FROM lecteurs WHERE boite=?1)`, boite[:]); err != nil {
 		return nil, err
@@ -395,7 +396,7 @@ func (s *Service) PurgerFichiers() error {
 
 // EnvoiOuvert : le fichier id attend encore des segments (vérifié avant de lire un corps).
 func (s *Service) EnvoiOuvert(id [16]byte) (ouvert bool, err error) {
-	err = s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM fichiers WHERE fichier=? AND masque IS NOT NULL)`, id[:]).Scan(&ouvert)
+	err = s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM fichiers WHERE fichier=? AND masque IS NOT NULL)`, id[:]).Scan(&ouvert)
 	return ouvert, err
 }
 
@@ -405,7 +406,7 @@ func (s *Service) EnvoiOuvert(id [16]byte) (ouvert bool, err error) {
 // ou déjà prêt) ; segments.ErrBadRequest (n, taille) ; segments.ErrBudget (EcritureMax).
 func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 	var morceaux int
-	err := s.db.QueryRow(`SELECT morceaux FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&morceaux)
+	err := s.lecture.QueryRow(`SELECT morceaux FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&morceaux)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrFichier
 	}
@@ -433,7 +434,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 		return err
 	}
 	perdu := false
-	err = s.tx(func(tx *sql.Tx) error {
+	err = s.tx(func(tx *store.Tx) error {
 		var boite, auteur, masque []byte
 		err := tx.QueryRow(`SELECT boite, auteur, masque FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&boite, &auteur, &masque)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -515,7 +516,7 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 		}
 	}()
 	var morceaux int
-	err = s.db.QueryRow(`SELECT f.morceaux FROM fichiers f JOIN attendus a USING(fichier) WHERE f.fichier=? AND a.l=?`, id[:], l[:]).Scan(&morceaux)
+	err = s.lecture.QueryRow(`SELECT f.morceaux FROM fichiers f JOIN attendus a USING(fichier) WHERE f.fichier=? AND a.l=?`, id[:], l[:]).Scan(&morceaux)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrFichier
 	}

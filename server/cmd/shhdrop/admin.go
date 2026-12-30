@@ -161,6 +161,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	if err != nil {
 		return fail(err)
 	}
+	defer cs.Close()
 	if args[0] == "bannis" {
 		return bannisCmd(cs, action, id, dir, stdout, stderr, usage, fail)
 	}

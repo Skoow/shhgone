@@ -68,6 +68,7 @@ func (a boitesAPI) envoyerSegment(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
+	leverEcheance(rc)
 	if err := a.b.RecevoirSegment(id, n, (*buf)[:k]); err != nil {
 		fail(w, err)
 		return

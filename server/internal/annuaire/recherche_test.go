@@ -7,9 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,8 +16,6 @@ import (
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
-	"github.com/skoow/shhdrop/server/internal/store"
-	"modernc.org/sqlite"
 )
 
 // requetesJetons : n demandes de jetons de la sorte so, faites côté appareil avec circl comme le
@@ -96,48 +92,29 @@ func (b *banc) inscrit(t testing.TB, p string, n Niveau, nk int) ([16]byte, Ecri
 	return h, e, k
 }
 
-// compteur : pilote SQLite qui compte les requêtes préparées (database/sql prépare chaque requête
-// d'une connexion sans QueryerContext ni ExecerContext).
-type compteur struct{ n *atomic.Int64 }
+var numero atomic.Int64
 
-type connCompteur struct {
-	driver.Conn
-	n *atomic.Int64
+// compteur : lectures de la base, comptées.
+type compteur struct {
+	lectures
+	n int64
 }
 
-func (c compteur) Open(nom string) (driver.Conn, error) {
-	cn, err := (&sqlite.Driver{}).Open(nom)
-	return connCompteur{cn, c.n}, err
+func (c *compteur) QueryRow(q string, args ...any) *sql.Row {
+	c.n++
+	return c.lectures.QueryRow(q, args...)
 }
 
-func (c connCompteur) Prepare(q string) (driver.Stmt, error) {
-	c.n.Add(1)
-	return c.Conn.Prepare(q)
-}
-
-var requetes, numero atomic.Int64
-
-func init() { sql.Register("sqlite-compteur", compteur{&requetes}) }
-
-// bancCompte : banc dont la base compte ses requêtes (requetes).
-func bancCompte(t *testing.T) *banc {
-	chemin := filepath.Join(t.TempDir(), "comptes.db")
-	db, err := compte.OuvrirBase(chemin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	if db, err = sql.Open("sqlite-compteur", "file:"+chemin+"?"+store.Pragmas); err != nil {
-		t.Fatal(err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	return bancSur(t, db)
+func (c *compteur) Query(q string, args ...any) (*sql.Rows, error) {
+	c.n++
+	return c.lectures.Query(q, args...)
 }
 
 // Absent, « introuvable » : même résultat (nil), même nombre de requêtes SQL ; boîte inconnue : nil, jeton de demande dépensé.
 func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
-	b := bancCompte(t)
+	b := nouveauBanc(t)
+	compte := &compteur{lectures: b.a.lecture}
+	b.a.lecture = compte
 	b.inscrit(t, "bob", Introuvable, 2)
 	f := b.fenetre(t)
 	cas := map[string]func() (*Fiche, error){
@@ -146,9 +123,9 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	}
 	n := map[string]int64{}
 	for nom, f := range cas {
-		avant := requetes.Load()
+		avant := compte.n
 		r, err := f()
-		n[nom] = requetes.Load() - avant
+		n[nom] = compte.n - avant
 		if r != nil || err != nil {
 			t.Errorf("%s : %v, %v", nom, r, err)
 		}

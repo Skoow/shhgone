@@ -60,7 +60,7 @@ func (s *Service) LireCoffre(c Courante, sorte Coffre) ([]byte, uint64, error) {
 	col, gcol, _ := sorte.colonnes()
 	var b []byte
 	var g uint64
-	err := s.db.QueryRow(`SELECT `+col+`, `+gcol+` FROM comptes WHERE h=?`, c.H[:]).Scan(&b, &g)
+	err := s.lecture.QueryRow(`SELECT `+col+`, `+gcol+` FROM comptes WHERE h=?`, c.H[:]).Scan(&b, &g)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, ErrSession
 	}

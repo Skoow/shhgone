@@ -63,6 +63,7 @@ func bancSur(t testing.TB, db *sql.DB) *banc {
 	if b.a, err = NewService(Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now, Emetteur: "shhgone.test"}); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { b.a.Close(); b.c.Close() })
 	return b
 }
 

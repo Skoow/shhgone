@@ -33,7 +33,7 @@ func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, er
 		return [32]byte{}, nil, ErrLimit{jourSuivant(now)}
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM comptes`).Scan(&n); err != nil {
+	if err := s.lecture.QueryRow(`SELECT count(*) FROM comptes`).Scan(&n); err != nil {
 		return [32]byte{}, nil, err
 	}
 	if n >= s.max {
@@ -205,7 +205,7 @@ func (s *Service) passkeyDe(credID []byte) ([16]byte, Passkey, error) {
 	var h [16]byte
 	var p Passkey
 	var be int
-	err := s.db.QueryRow(`SELECT h, cred_id, cle_pub, alg, be, etiquette, sign_count FROM passkeys WHERE cred_id=?`, credID).Scan(
+	err := s.lecture.QueryRow(`SELECT h, cred_id, cle_pub, alg, be, etiquette, sign_count FROM passkeys WHERE cred_id=?`, credID).Scan(
 		(*octets16)(&h), &p.CredID, &p.ClePub, &p.Alg, &be, &p.Etiquette, &p.SignCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return h, p, ErrIdentifiants
@@ -275,7 +275,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 
 // enveloppesDe : les enveloppes PRF de la passkey cred_id (ordre n ; vide : aucune).
 func (s *Service) enveloppesDe(credID []byte) ([][]byte, error) {
-	rows, err := s.db.Query(`SELECT env FROM enveloppes WHERE cred_id=? ORDER BY n`, credID)
+	rows, err := s.lecture.Query(`SELECT env FROM enveloppes WHERE cred_id=? ORDER BY n`, credID)
 	if err != nil {
 		return nil, err
 	}

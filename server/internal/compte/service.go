@@ -25,12 +25,13 @@ import (
 // Mémoire seulement : défis WebAuthn et étapes (defis.go), activité des sessions
 // (sessions.go), perdus au redémarrage. Disque : comptes.db (base.go), dates au jour ou au mois.
 type Service struct {
-	db   *sql.DB
-	cles Cles
-	wa   *Ceremonies // nil : ligne de commande (bannissements), aucune cérémonie
-	lim  *limits.Limiter
-	now  func() time.Time
-	max  int
+	db      *sql.DB
+	lecture *store.Lecture // toutes les lectures hors d'une transaction
+	cles    Cles
+	wa      *Ceremonies // nil : ligne de commande (bannissements), aucune cérémonie
+	lim     *limits.Limiter
+	now     func() time.Time
+	max     int
 	// jour : comptes créés au plus par jour de Paris, pour tout le serveur (SHH_COMPTES_JOUR,
 	// conception §7.2 : coupe-circuit) ; creesJour et jourCrees sous mu.
 	jour                 int
@@ -89,7 +90,11 @@ func NewService(c Config) (*Service, error) {
 	if c.Jour == 0 {
 		c.Jour = ComptesJourDefaut
 	}
-	s := &Service{db: c.DB, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
+	lecture, err := store.NewLecture(c.DB)
+	if err != nil {
+		return nil, err
+	}
+	s := &Service{db: c.DB, lecture: lecture, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
 		supprimes: c.Supprimes, att: c.Attestation}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parGroupe = map[groupe][][32]byte{}
@@ -97,6 +102,9 @@ func NewService(c Config) (*Service, error) {
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()
 	return s, nil
 }
+
+// Close : connexions de lecture fermées ; avant la fermeture de la base.
+func (s *Service) Close() error { return s.lecture.Close() }
 
 // Erreurs fixes (conception du compte §8.6 ; conception du compte par passkey §6.4) ; l'API les
 // traduit en codes HTTP. Aucune ne cite un pseudo ni une valeur reçue. ErrIdentifiants : même
@@ -270,8 +278,8 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 		return [32]byte{}, ErrBusy
 	}
 	j, m := jourDe(now), moisDe(now)
-	if _, err := tx.Exec(`INSERT INTO comptes(h, p_exact, v_r, env_r, blob_profil, gen_profil,
-		blob_prive, gen_prive, cree_jour, vu_mois) VALUES(?,?,?,?,?,1,?,1,?,?)`,
+	if _, err := tx.Exec(`INSERT INTO comptes(rowid, h, p_exact, v_r, env_r, blob_profil, gen_profil,
+		blob_prive, gen_prive, cree_jour, vu_mois) VALUES(random(),?,?,?,?,?,1,?,1,?,?)`,
 		h[:], px[:], nc.VR[:], nc.EnvR[:], nc.BlobProfil, nc.BlobPrive, j, m); err != nil {
 		return [32]byte{}, err
 	}

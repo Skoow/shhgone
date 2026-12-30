@@ -46,7 +46,7 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:appareils_cred,index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
-		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
+		"index:comptes_v_r,index:comptes_vu_mois,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_comptes_1,table:a_effacer,table:appareils,table:attentes,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
 	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_jour," +
@@ -58,8 +58,8 @@ func TestSchemaComptes(t *testing.T) {
 		t.Fatalf("sqlite_master (annuaire) = %s\nattendu %s", got, wantAnnuaire)
 	}
 	want := map[string]string{
-		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,v_r:BLOB,env_r:BLOB,blob_profil:BLOB,gen_profil:INTEGER," +
-			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER",
+		"comptes": "h:BLOB,p_exact:BLOB,pseudo_jour:INTEGER,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,v_r:BLOB,env_r:BLOB,gen_profil:INTEGER," +
+			"gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,cle:INTEGER,blob_profil:BLOB,blob_prive:BLOB",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER,seule:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,h:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
@@ -117,11 +117,24 @@ func TestSchemaComptes(t *testing.T) {
 
 func TestComptesWithoutRowid(t *testing.T) {
 	db, _ := ouvrir(t)
-	for _, table := range []string{"comptes", "passkeys", "sessions", "bannis", "bannis_passkeys", "annuaire", "kp"} {
+	for _, table := range []string{"passkeys", "sessions", "bannis", "bannis_passkeys", "annuaire", "kp"} {
 		var v int
 		if err := db.QueryRow("SELECT rowid FROM " + table).Scan(&v); err == nil || !strings.Contains(err.Error(), "rowid") {
 			t.Errorf("%s a un rowid : %v", table, err)
 		}
+	}
+}
+
+// Les coffres hors de l'arbre de la clé (sinon chaque recherche d'un compte relit ceux de ses voisins), à des
+// rowid au hasard : l'ordre des inscriptions n'est écrit nulle part.
+func TestComptesRowidAuHasard(t *testing.T) {
+	b := nouveauBanc(t)
+	for _, p := range []string{"alice", "bob", "carole"} {
+		b.inscrire(t, p)
+	}
+	var n int
+	if err := b.db.QueryRow(`SELECT count(*) FROM comptes WHERE abs(rowid) > 1000`).Scan(&n); err != nil || n != 3 {
+		t.Fatal(n, err)
 	}
 }
 

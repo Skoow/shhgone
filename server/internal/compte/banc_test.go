@@ -73,6 +73,7 @@ func (b *banc) relancer(t testing.TB) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.Close() })
 	b.s = s
 }
 

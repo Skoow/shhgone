@@ -1,21 +1,24 @@
 package boites
 
-import "sync"
+import (
+	"encoding/binary"
+	"sync"
+)
 
 // Relais des trames aux WebSocket abonnés. Les abonnements d'une boîte sont rangés dans une des
-// nbTranches tranches (premier octet de la boîte), sous le verrou de la tranche, qui couvre aussi
-// le dépôt (transaction, puis remise aux abonnés en direct) : les trames sont remises dans l'ordre
-// des rangs, et un abonnement passe du rattrapage au direct sous ce verrou, après une dernière
-// lecture (connexion.go) : aucune trame ne tombe entre les deux.
+// nbTranches tranches (deux premiers octets de la boîte : 1 Mio en tout), sous le verrou de la tranche, qui
+// couvre aussi le dépôt (transaction et attente du disque, puis remise aux abonnés en direct) : les trames
+// sont remises dans l'ordre des rangs, et un abonnement passe du rattrapage au direct sous ce verrou, après une
+// dernière lecture (connexion.go) : aucune trame ne tombe entre les deux.
 
-const nbTranches = 256
+const nbTranches = 1 << 16
 
 type tranche struct {
 	mu      sync.Mutex
 	abonnes map[[16]byte]map[*abonnement]struct{}
 }
 
-func (s *Service) tranche(id [16]byte) *tranche { return &s.tranches[id[0]] }
+func (s *Service) tranche(id [16]byte) *tranche { return &s.tranches[binary.BigEndian.Uint16(id[:])] }
 
 // inscrire : sous le verrou de la tranche.
 func (t *tranche) inscrire(a *abonnement) {

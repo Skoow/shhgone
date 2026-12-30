@@ -16,7 +16,9 @@ import (
 // création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
 // (plus grand rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun) ;
 // fermee (1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;
-// ni qui l'a fermée ni quand).
+// ni qui l'a fermée ni quand). Pas de WITHOUT ROWID : SQLite relit la ligne entière à
+// chaque comparaison d'une clé d'une telle table, donc 64 Kio par boîte croisée. rowid au hasard (Creer) :
+// l'ordre des lignes ne dit pas l'ordre des créations.
 // lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres (tailles : paliers de trame4.go).
@@ -33,7 +35,7 @@ CREATE TABLE boites(
   trou INTEGER NOT NULL CHECK(typeof(trou)='integer' AND trou >= 0),
   epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
   point BLOB CHECK(point IS NULL OR (typeof(point)='blob' AND length(point)=65536)),
-  fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1))) WITHOUT ROWID;
+  fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1)));
 CREATE TABLE lecteurs(
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
   l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),

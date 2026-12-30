@@ -39,6 +39,7 @@ func (e envCompte) avecAnnuaire(t *testing.T, file *privacypass.File) (envCompte
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { a.Close() })
 	e.servir(Reglages{Comptes: e.svc, Annuaire: a})
 	return e, a
 }

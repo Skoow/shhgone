@@ -29,6 +29,7 @@ func messagerieTest(t *testing.T, cfg config.Config, n int, point bool) [32]byte
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer b.Close()
 	e := [32]byte(alea(32))
 	if _, err := b.Creer(e, [][32]byte{[32]byte(alea(32))}, nil); err != nil {
 		t.Fatal(err)

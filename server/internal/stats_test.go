@@ -64,6 +64,8 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:page64":       "§9.5 pages et fichiers du site de la minute par connexion (1 500), HMAC du jour",
 	"limits/limits.go:page48":       "§9.5 pages et fichiers du site de la minute par /48 ou IPv4 (15 000), HMAC du jour",
 	"limits/limits.go:pointBoite48": "§9.5 seaux du point de reprise (WebSocket des boîtes) par /48 (6/s, rafale de 360), HMAC du jour, pleins oubliés à la minute",
+	"store/lots.go:prets":           "§9.5 requêtes SQL préparées, clé : leur texte, sans aucune valeur (64 au plus)",
+	"store/lecture.go:prets":        "§9.5 requêtes SQL préparées, clé : leur texte, sans aucune valeur",
 	// Boîtes de la messagerie (plan de l'étape 2, tâche 7) : état de transport en mémoire, aucune
 	// adresse ni trame, perdu au redémarrage.
 	"boites/boites.go:conns":   "§9.5 connexions uniques des boîtes en cours, retirées à leur fermeture (arrêt du serveur)",

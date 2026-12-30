@@ -35,7 +35,7 @@ func (s *Service) PoserQR(boite [16]byte, sb, jeton [32]byte) error {
 		return err
 	}
 	var connue bool
-	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM annuaire WHERE boite=?)`, boite[:]).Scan(&connue); err != nil || !connue {
+	if err := s.lecture.QueryRow(`SELECT EXISTS (SELECT 1 FROM annuaire WHERE boite=?)`, boite[:]).Scan(&connue); err != nil || !connue {
 		return err
 	}
 	now := s.now()

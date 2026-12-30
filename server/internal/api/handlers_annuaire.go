@@ -467,7 +467,8 @@ func (a annuaireAPI) deposer(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(echeanceLecture(compte.TailleDemande))); err != nil &&
+	rc := http.NewResponseController(w)
+	if err := rc.SetReadDeadline(time.Now().Add(echeanceLecture(compte.TailleDemande))); err != nil &&
 		!errors.Is(err, http.ErrNotSupported) {
 		failAnnuaire(w, errBadRequest)
 		return
@@ -477,6 +478,7 @@ func (a annuaireAPI) deposer(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
+	leverEcheance(rc)
 	if err := a.a.Deposer([16]byte(boite), d, j); err != nil {
 		failAnnuaire(w, err)
 		return

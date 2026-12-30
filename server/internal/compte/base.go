@@ -9,7 +9,7 @@ import (
 )
 
 // Schéma de comptes.db (conception du compte par passkey §6.3 ; règles de la
-// conception du compte §8.2 : PRAGMA de store.Pragmas, WITHOUT ROWID, 0600). Seulement des
+// conception du compte §8.2 : PRAGMA de store.Pragmas, WITHOUT ROWID sauf comptes, 0600). Seulement des
 // BLOB et des INTEGER (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
 // au mois (premier du mois, minuit UTC), jamais d'heure, sauf l'échéance d'une demande (attentes). Cette base survit aux redémarrages et
 // est sauvegardée (§21.13).
@@ -21,6 +21,9 @@ import (
 // (K_compte enveloppée par la clé de récupération, 60) ; coffres de profil et privé au palier
 // exact (4, 16, 64 ou 256 Kio + 45 octets) avec leur gen ; cree_jour (jour de l'inscription :
 // « Membre depuis », export, inscrits du jour). Aucune adresse, aucun mot de passe, aucun TOTP, aucun séquestre.
+// Pas de WITHOUT ROWID, et les coffres en dernier : SQLite relit la ligne entière à chaque comparaison d'une clé
+// d'une telle table, donc les coffres de chaque compte croisé. rowid au hasard (inscription) : l'ordre des
+// lignes ne dit pas l'ordre des inscriptions.
 // passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8,
 // −257) ; be (passkey synchronisable) ; etiquette (libellé chiffré par l'appareil, 64, ou
 // rien) ; mois d'ajout. sign_count : dernier compteur de signatures. Jamais d'AAGUID, de transports,
@@ -69,13 +72,13 @@ CREATE TABLE comptes(
   pseudo_jour3 INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("pseudo_jour3") + `),
   v_r BLOB NOT NULL CHECK(` + blobN("v_r", 32) + `),
   env_r BLOB NOT NULL CHECK(` + blobN("env_r", 60) + `),
-  blob_profil BLOB NOT NULL CHECK(` + coffreCheck("blob_profil") + `),
   gen_profil INTEGER NOT NULL CHECK(gen_profil >= 0),
-  blob_prive BLOB NOT NULL CHECK(` + coffreCheck("blob_prive") + `),
   gen_prive INTEGER NOT NULL CHECK(gen_prive >= 0),
   cree_jour INTEGER NOT NULL CHECK(` + jourCheck("cree_jour") + `),
   vu_mois INTEGER NOT NULL CHECK(` + moisCheck("vu_mois") + `),
-  cle INTEGER NOT NULL DEFAULT 0 CHECK(cle IN (0,1,2))) WITHOUT ROWID;
+  cle INTEGER NOT NULL DEFAULT 0 CHECK(cle IN (0,1,2)),
+  blob_profil BLOB NOT NULL CHECK(` + coffreCheck("blob_profil") + `),
+  blob_prive BLOB NOT NULL CHECK(` + coffreCheck("blob_prive") + `));
 CREATE UNIQUE INDEX comptes_p_exact ON comptes(p_exact);
 CREATE INDEX comptes_vu_mois ON comptes(vu_mois);
 CREATE UNIQUE INDEX comptes_v_r ON comptes(v_r);

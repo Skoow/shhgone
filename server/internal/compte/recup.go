@@ -45,7 +45,7 @@ func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app *Appar
 	clear(aR[:])
 	en.vr = vr[:]
 	var h [16]byte
-	err = s.db.QueryRow(`SELECT h FROM comptes WHERE v_r=?`, vr[:]).Scan((*octets16)(&h))
+	err = s.lecture.QueryRow(`SELECT h FROM comptes WHERE v_r=?`, vr[:]).Scan((*octets16)(&h))
 	if errors.Is(err, sql.ErrNoRows) {
 		s.cpt.echecs.Add(1)
 		return Ouverture{}, ErrIdentifiants

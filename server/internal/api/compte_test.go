@@ -63,6 +63,7 @@ func newEnvAttestation(t testing.TB, att *compte.Attestation) envCompte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.Close() })
 	e.servir(Reglages{Comptes: s})
 	return envCompte{e, db, c, s}
 }

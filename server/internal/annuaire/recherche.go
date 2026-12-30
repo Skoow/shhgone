@@ -65,7 +65,7 @@ func (s *Service) Rechercher(pseudo []byte, fen [16]byte) (*Fiche, error) {
 	}
 	var f Fiche
 	var ik, cert, boite []byte
-	switch err := s.db.QueryRow(sqlFiche, cr[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite, &f.Jetable); {
+	switch err := s.lecture.QueryRow(sqlFiche, cr[:], s.jourCleMin(), s.now().Unix()/jourS*jourS).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite, &f.Jetable); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, nil
 	case err != nil:
@@ -163,14 +163,14 @@ func (s *Service) Suggerer(debut string, fen [16]byte) ([]string, error) {
 	out := []string{}
 	var p string
 	jour := s.now().Unix() / jourS * jourS
-	switch err := s.db.QueryRow(sqlSuggestionEgale, debut, jour).Scan(&p); {
+	switch err := s.lecture.QueryRow(sqlSuggestionEgale, debut, jour).Scan(&p); {
 	case err == nil:
 		out = append(out, p)
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
 	// « { » suit « z » : tout pseudo qui commence par debut est dans [debut, debut{).
-	rows, err := s.db.Query(sqlSuggestions, debut[:3], debut, debut+"{", jour, SuggestionsMax-len(out))
+	rows, err := s.lecture.Query(sqlSuggestions, debut[:3], debut, debut+"{", jour, SuggestionsMax-len(out))
 	if err != nil {
 		return nil, err
 	}

@@ -768,6 +768,7 @@ func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error
 	if err != nil {
 		return errBadRequest
 	}
+	leverEcheance(rc)
 	scan := json.NewDecoder(bytes.NewReader(body))
 	if err := strictKeys(scan, reflect.TypeOf(v).Elem()); err != nil {
 		return errBadRequest
@@ -782,6 +783,10 @@ func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error
 	}
 	return nil
 }
+
+// leverEcheance : corps lu, plus d'échéance de lecture. Passée pendant une réponse longue, elle annulerait le
+// contexte de la connexion, donc aussi celui de sa requête suivante, d'une autre personne derrière Caddy.
+func leverEcheance(rc *http.ResponseController) { _ = rc.SetReadDeadline(time.Time{}) }
 
 // jsonReadTimeout : temps de base laissé pour lire un corps JSON ; variable pour les tests.
 var jsonReadTimeout = 10 * time.Second

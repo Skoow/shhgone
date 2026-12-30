@@ -315,7 +315,9 @@ Remplace l'effacement de la liste des salons après 60 min sans activité (§5.7
 | Compteur de signatures | lu et gardé depuis le schéma 4 (§6.3) : un compteur qui recule ou stagne est refusé. Sans date, il dit seulement combien de fois une clé physique a signé ; les passkeys synchronisées rendent 0 |
 | Drapeaux | `UV` exigé ; `BE` (passkey synchronisable) **gardé** : go-webauthn refuse une connexion dont `BE` diffère de l'enregistrement, et l'écran en a besoin (« liée à cet appareil ») ; `BS` (sauvegardée maintenant) ni gardé ni montré |
 
-### 6.3 Ce que garde le disque (`comptes.db`, schéma 4 ; mêmes règles qu'aujourd'hui : BLOB et INTEGER seulement, dates au jour ou au mois, `secure_delete`, `WITHOUT ROWID`)
+### 6.3 Ce que garde le disque (`comptes.db`, schéma 4 ; mêmes règles qu'aujourd'hui : BLOB et INTEGER seulement, dates au jour ou au mois, `secure_delete`, `WITHOUT ROWID` sauf `comptes`)
+
+`comptes` a un rowid **tiré au hasard** depuis le 30 décembre 2026 (essai de charge) : SQLite relit la ligne entière, coffres compris, à chaque comparaison de clé d'une table `WITHOUT ROWID`. L'ordre des lignes ne dit toujours pas l'ordre des inscriptions. Même règle pour `boites` de `messagerie.db` (point de 64 Kio).
 
 Schéma 4 : la table `passkeys` garde aussi `sign_count` (compteur de signatures WebAuthn). Un compteur qui ne progresse pas alors que la passkey en tient un est refusé comme une signature fausse ; une passkey synchronisée (compteur 0) n'est pas concernée.
 

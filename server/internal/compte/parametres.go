@@ -40,7 +40,7 @@ type ligneEtat struct {
 
 func (s *Service) lireEtat(h [16]byte) (ligneEtat, error) {
 	var l ligneEtat
-	err := s.db.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, pseudo_jour2, pseudo_jour3, cle, gen_profil FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
+	err := s.lecture.QueryRow(`SELECT cree_jour, vu_mois, pseudo_jour, pseudo_jour2, pseudo_jour3, cle, gen_profil FROM comptes WHERE h=? AND `+nonBanni, h[:]).Scan(
 		&l.cree, &l.vuMois, &l.jours[0], &l.jours[1], &l.jours[2], &l.cle, &l.genProfil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrSession
@@ -62,13 +62,13 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if et.Attend, err = s.attend(s.db, c, now); err != nil {
 		return Etat{}, err
 	}
-	if err = s.db.QueryRow(`SELECT coalesce(max(mois) FILTER (WHERE site=0), ''), coalesce(max(mois) FILTER (WHERE site=1), '')
+	if err = s.lecture.QueryRow(`SELECT coalesce(max(mois) FILTER (WHERE site=0), ''), coalesce(max(mois) FILTER (WHERE site=1), '')
 		FROM (SELECT site, strftime('%Y-%m', cree_mois, 'unixepoch') AS mois FROM sessions WHERE h=? AND expire_jour>?)`,
 		c.H[:], now.Unix()).Scan(&et.Telephone, &et.Site); err != nil {
 		return Etat{}, err
 	}
 	var cred string
-	err = s.db.QueryRow(`SELECT coupe=0, coalesce(cred, '') FROM appareils WHERE h=?`, c.H[:]).Scan(&et.Connu, &cred)
+	err = s.lecture.QueryRow(`SELECT coupe=0, coalesce(cred, '') FROM appareils WHERE h=?`, c.H[:]).Scan(&et.Connu, &cred)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -131,7 +131,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 		return Export{}, err
 	}
 	var ouverte int64
-	if err := s.db.QueryRow(`SELECT cree_mois FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&ouverte); err != nil {
+	if err := s.lecture.QueryRow(`SELECT cree_mois FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&ouverte); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = ErrSession
 		}
@@ -144,7 +144,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 			x.PseudoChanges = append(x.PseudoChanges, dateJour(j))
 		}
 	}
-	rows, err := s.db.Query(`SELECT ajoutee_mois, be, EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id),
+	rows, err := s.lecture.Query(`SELECT ajoutee_mois, be, EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id),
 		cle_pub, sign_count, seule FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])
 	if err != nil {
 		return Export{}, err
@@ -170,7 +170,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	}
 	var a AnnuaireExport
 	var pseudo sql.NullString
-	err = s.db.QueryRow(`SELECT pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.id = annuaire.id),
+	err = s.lecture.QueryRow(`SELECT pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.id = annuaire.id),
 		(SELECT count(*) FROM demandes d WHERE d.boite = annuaire.boite)
 		FROM annuaire WHERE h=?`, c.H[:]).Scan(&pseudo, &a.IK, &a.Boite, &a.KeyPackages, &a.Demandes)
 	switch {

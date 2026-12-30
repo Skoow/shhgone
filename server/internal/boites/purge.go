@@ -1,8 +1,9 @@
 package boites
 
 import (
-	"database/sql"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 const (
@@ -14,8 +15,8 @@ const (
 	JoursBoite = 430
 	// JoursVide : boîte jamais utilisée effacée ce nombre de jours après sa création.
 	JoursVide = 30
-	// PurgeLot : trames, ou boîtes, effacées au plus par transaction de Purger.
-	PurgeLot = 10000
+	// PurgeLot : trames, ou boîtes, effacées au plus par transaction de Purger, qui retient les dépôts (≈ 30 ms).
+	PurgeLot = 1000
 )
 
 // crochetPurge : tests seulement (après chaque transaction d'un lot de trames) ; nil en
@@ -36,7 +37,7 @@ func (s *Service) Purger(maintenant time.Time) error {
 	j := maintenant.Unix() / jourS
 	for n := int64(PurgeLot); n >= PurgeLot; {
 		var octets int64
-		err := s.tx(func(tx *sql.Tx) error {
+		err := s.tx(func(tx *store.Tx) error {
 			if _, err := tx.Exec(`UPDATE boites SET trou = max(trou, x.m)
 				FROM (SELECT boite, max(rang) AS m FROM (`+lotEchues+`) GROUP BY boite) AS x
 				WHERE boites.boite = x.boite`, j-JoursTrames, PurgeLot); err != nil {
@@ -58,7 +59,7 @@ func (s *Service) Purger(maintenant time.Time) error {
 	for n := PurgeLot; n == PurgeLot; {
 		var points int64
 		n = 0
-		err := s.tx(func(tx *sql.Tx) error {
+		err := s.tx(func(tx *store.Tx) error {
 			// Les morceaux partent avec leur boîte (ON DELETE CASCADE) : comptés avant et après.
 			const morceaux = `SELECT count(*) FROM morceaux_point`
 			var avant, apres int64

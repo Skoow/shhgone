@@ -186,7 +186,7 @@ func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lot
 		return Lots{}, err
 	}
 	defer rendre()
-	if err := compte.SessionOuverte(s.db, c); err != nil {
+	if err := compte.SessionOuverte(s.lecture, c); err != nil {
 		return Lots{}, err
 	}
 	if !s.lim.AllowJetonsAnnuaire(c.H, len(reqs[0]), len(reqs[1]), len(reqs[2])) {

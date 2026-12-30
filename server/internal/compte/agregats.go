@@ -26,7 +26,7 @@ type Presents struct{ Comptes, Actifs int64 }
 
 // Presents : comptés dans la base à l'instant (long avec beaucoup de comptes : adminui.Repos).
 func (s *Service) Presents() (p Presents, err error) {
-	err = s.db.QueryRow(`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes WHERE vu_mois=?)`,
+	err = s.lecture.QueryRow(`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes WHERE vu_mois=?)`,
 		moisDe(s.now())).Scan(&p.Comptes, &p.Actifs)
 	return p, err
 }
@@ -65,7 +65,7 @@ type AgregatsComptes struct {
 	TelPannes int64 `json:"telephones_pannes"`
 }
 
-// Agregats : lus à l'instant, une requête à la fois (une seule connexion à la base).
+// Agregats : lus à l'instant, une requête à la fois.
 func (s *Service) Agregats() (AgregatsComptes, error) {
 	suppressions := s.cpt.suppressions.Load() // avant tousEffaces, qui le contient
 	a := AgregatsComptes{AttJustes: s.cpt.attJustes.Load(), AttAbsentes: s.cpt.attAbsentes.Load(),
@@ -81,7 +81,7 @@ func (s *Service) Agregats() (AgregatsComptes, error) {
 		{`SELECT (SELECT count(*) FROM passkeys), (SELECT count(DISTINCT cred_id) FROM enveloppes)`, []any{&a.Passkeys, &a.PasskeysPRF}},
 		{`SELECT count(*) FROM bannis`, []any{&a.Bannis}},
 	} {
-		if err := s.db.QueryRow(q.sql).Scan(q.out...); err != nil {
+		if err := s.lecture.QueryRow(q.sql).Scan(q.out...); err != nil {
 			return AgregatsComptes{}, err
 		}
 	}

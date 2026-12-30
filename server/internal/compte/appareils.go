@@ -271,7 +271,7 @@ func (s *Service) FermerSite(c Courante) error {
 func (s *Service) telephoneExport(h [16]byte) (*TelephoneExport, error) {
 	var t TelephoneExport
 	var m, att int64
-	err := s.db.QueryRow(`SELECT ajoute_mois, att_mois, coupe FROM appareils WHERE h=?`, h[:]).Scan(&m, &att, &t.Coupe)
+	err := s.lecture.QueryRow(`SELECT ajoute_mois, att_mois, coupe FROM appareils WHERE h=?`, h[:]).Scan(&m, &att, &t.Coupe)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

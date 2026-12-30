@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -207,7 +208,7 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 		f.absent(t, id)
 	})
 	for _, minutes := range []time.Duration{0, 59} {
-		t.Run("sans demande : 24 h au plus", func(t *testing.T) {
+		t.Run(fmt.Sprintf("sans demande, %d min : 24 h au plus", minutes), func(t *testing.T) {
 			f := bancFichiers(t)
 			f.clk.Add(minutes * time.Minute)
 			id, _ := f.envoyer(t, 3)

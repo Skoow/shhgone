@@ -10,7 +10,8 @@ import (
 )
 
 // Connexion unique des boîtes (un WebSocket par appareil, sans session ; conception de la
-// messagerie §13). Une goroutine écrit, par abonnement :
+// messagerie §13). Un abonnement déjà à jour (le cas courant d'une reconnexion) part en direct, 0x85
+// donné. Sinon une goroutine écrit, par abonnement :
 //   - rattrapage : lots de lotRattrapage trames de rang > curseur lus dans messagerie.db hors de
 //     tout verrou ; le dernier lot (moins de lotRattrapage) est relu sous le verrou de la tranche
 //     de la boîte et l'abonnement passe au direct dans la même section (relais.go), suivi de 0x85
@@ -75,7 +76,7 @@ type abonnement struct {
 	boite   [16]byte
 	direct  bool
 	curseur uint64   // dernier rang remis à l'écrivain (lu ou mis dans la file)
-	aJour   bool     // 0x85 écrit (écrivain seulement)
+	aJour   bool     // 0x85 donné (à l'inscription, puis écrivain seulement)
 	lecteur [32]byte // empreinte du jeton de lecture (lecteur)
 	lu      uint64   // curseur de ce lecteur gardé en base, connu de la connexion
 }
@@ -521,9 +522,13 @@ func (c *connexion) abonner(l []Abonnement) int {
 		curseur, rang, trou, fermee, err := c.s.abonner(x.Boite, x.Lecture)
 		depuis := max(curseur, min(x.Depuis, rang))
 		var a *abonnement
+		var direct bool
 		if err == nil && !fermee {
 			a = &abonnement{c: c, boite: x.Boite, curseur: max(depuis, trou), lecteur: lecteur(x.Lecture), lu: curseur}
 			t.inscrire(a)
+			// Rien à rattraper : en direct dès maintenant, sans autre lecture.
+			direct = depuis >= trou && a.curseur == rang && c.mettre(enrAJour(x.Boite, rang))
+			a.direct, a.aJour = direct, direct
 		}
 		t.mu.Unlock()
 		if errors.Is(err, ErrBoite) || fermee {
@@ -540,6 +545,9 @@ func (c *connexion) abonner(l []Abonnement) int {
 			return CodeInterne
 		}
 		c.abos[x.Boite] = a
+		if direct {
+			continue
+		}
 		if depuis < trou {
 			if code := c.repondre(enrBoite(EnrTrou, x.Boite)); code != 0 {
 				return code

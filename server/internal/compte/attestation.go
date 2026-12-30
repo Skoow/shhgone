@@ -82,7 +82,7 @@ func (s *Service) Attestee(c Courante) error {
 	}
 	dernier := moisDe(time.Unix(moisDe(s.now())-1, 0))
 	var ok bool
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions s JOIN appareils a ON a.h=s.h
+	err := s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions s JOIN appareils a ON a.h=s.h
 		WHERE s.t_v=? AND s.site=0 AND a.att_mois>=?)`, c.tv[:], dernier).Scan(&ok)
 	if err == nil && !ok {
 		return ErrAttestationRequise
@@ -126,7 +126,7 @@ func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p att
 	s.et.retirerLocked(jeton)
 	s.mu.Unlock()
 	var sienne bool
-	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM appareils WHERE h=? AND e=?)`, c.H[:], cleE[:]).Scan(&sienne); err != nil {
+	if err := s.lecture.QueryRow(`SELECT EXISTS(SELECT 1 FROM appareils WHERE h=? AND e=?)`, c.H[:], cleE[:]).Scan(&sienne); err != nil {
 		return err
 	}
 	if !sienne {

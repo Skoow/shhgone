@@ -84,6 +84,8 @@ type Trame struct {
 // (annuaire.Service.DepenserJeton) ; now : horloge (injectée par les tests).
 type Service struct {
 	db       *sql.DB
+	lots     *store.Lots    // toutes les écritures
+	lecture  *store.Lecture // toutes les lectures hors d'une écriture
 	depenser func(jeton []byte) error
 	now      func() time.Time
 	// budget : octets gardés au plus ; octets : ceux des trames et points × TaillePoint
@@ -108,16 +110,24 @@ type Service struct {
 // trames et de points gardés au plus (au-delà, ErrPleine) ; memoire : octets en attente d'écriture
 // au plus, toutes connexions confondues (connexion.go).
 func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget, memoire int64, vidage *store.Vidage) (*Service, error) {
-	s := &Service{db: db, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
+	lecture, err := store.NewLecture(db)
+	if err != nil {
+		return nil, err
+	}
+	s := &Service{db: db, lots: store.NewLots(db), lecture: lecture, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
 		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
 	if err := db.QueryRow(`SELECT (SELECT coalesce(sum(length(trame)), 0) FROM trames) + ((SELECT count(point) FROM boites) + (SELECT count(*) FROM morceaux_point)) * ?`,
 		TaillePoint).Scan(&o); err != nil {
+		lecture.Close()
 		return nil, err
 	}
 	s.octets.Store(o)
 	return s, nil
 }
+
+// Close : connexions de lecture fermées ; avant la fermeture de la base.
+func (s *Service) Close() error { return s.lecture.Close() }
 
 // Octets : octets de trames et de points gardés (SHH_STORAGE_MAX).
 func (s *Service) Octets() int64 { return s.octets.Load() }
@@ -166,17 +176,7 @@ func verifie(v [32]byte, garde []byte, err error) error {
 
 func (s *Service) jour() int64 { return s.now().Unix() / jourS }
 
-func (s *Service) tx(f func(*sql.Tx) error) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	if err := f(tx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
+func (s *Service) tx(f func(*store.Tx) error) error { return s.lots.Tx(f) }
 
 // Creer : boîte du jeton d'écriture e avec les lecteurs ls (leurs jetons de lecture, dont seule
 // l'empreinte est gardée), contre un jeton « demande » dépensé avant la création (bases distinctes :
@@ -191,7 +191,7 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	v, id := deriver(e)
 	var g []byte
 	var fermee bool
-	err := s.db.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &fermee)
+	err := s.lecture.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &fermee)
 	existait := true
 	switch err := verifie(v, g, err); {
 	case err == nil && fermee:
@@ -210,9 +210,9 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	j := s.jour()
 	var lus int64
 	var retires [][16]byte
-	err = s.tx(func(tx *sql.Tx) error {
-		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(boite, v, cree, dernier, rang, trou, epoque)
-			VALUES(?,?,?,?,0,0,0)`, id[:], v[:], j, j)
+	err = s.tx(func(tx *store.Tx) error {
+		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(rowid, boite, v, cree, dernier, rang, trou, epoque)
+			VALUES(random(),?,?,?,?,0,0,0)`, id[:], v[:], j, j)
 		if err != nil {
 			return err
 		}
@@ -268,7 +268,7 @@ func (s *Service) efface(lus int64) {
 }
 
 // effacerTrames : trames où cond est vrai ; rend leur nombre et leurs octets.
-func effacerTrames(tx *sql.Tx, cond string, args ...any) (n, octets int64, err error) {
+func effacerTrames(tx *store.Tx, cond string, args ...any) (n, octets int64, err error) {
 	if err := tx.QueryRow(`SELECT count(*), coalesce(sum(length(trame)), 0) FROM trames WHERE `+cond, args...).Scan(&n, &octets); err != nil || n == 0 {
 		return 0, 0, err
 	}
@@ -278,7 +278,7 @@ func effacerTrames(tx *sql.Tx, cond string, args ...any) (n, octets int64, err e
 
 // effacerLus : trames de rang inférieur ou égal au plus petit curseur des lecteurs ; rend leurs
 // octets.
-func effacerLus(tx *sql.Tx, id [16]byte) (int64, error) {
+func effacerLus(tx *store.Tx, id [16]byte) (int64, error) {
 	_, octets, err := effacerTrames(tx, `boite=?1 AND rang <= (SELECT min(curseur) FROM lecteurs WHERE boite=?1)`, id[:])
 	return octets, err
 }
@@ -307,7 +307,7 @@ func (s *Service) deposer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]b
 	j := s.jour()
 	var pris int64
 	var vide bool
-	err = s.tx(func(tx *sql.Tx) error {
+	err = s.tx(func(tx *store.Tx) error {
 		var g []byte
 		var rang int64
 		var fermee bool
@@ -377,7 +377,7 @@ func (s *Service) deposer(e [32]byte, depot [16]byte, ts [][]byte, retire *[16]b
 // vider : contenu des trames du dépôt remplacé par des zéros. Rang, taille et en-tête restent : le
 // lecteur passe une trame illisible, sans trou. Un dépôt va du rang qui suit le précédent à la
 // trame qui porte son identifiant.
-func vider(tx *sql.Tx, id, depot [16]byte) (bool, error) {
+func vider(tx *store.Tx, id, depot [16]byte) (bool, error) {
 	r, err := tx.Exec(`UPDATE trames SET trame=CAST(substr(trame, 1, 5) || zeroblob(length(trame) - 5) AS BLOB)
 		WHERE boite=?1 AND rang <= (SELECT rang FROM trames WHERE boite=?1 AND id=?2)
 		AND rang > (SELECT coalesce(max(rang), 0) FROM trames WHERE boite=?1 AND id IS NOT NULL
@@ -395,7 +395,7 @@ func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
 	v, id := deriver(e)
 	var g []byte
 	var fermee bool
-	err := s.db.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &fermee)
+	err := s.lecture.QueryRow(`SELECT v, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &fermee)
 	if err := verifie(v, g, err); err != nil {
 		return [16]byte{}, err
 	}
@@ -411,7 +411,7 @@ func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
 func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, fermee bool, err error) {
 	l := lecteur(j)
 	var c, r, t, d int64
-	err = s.db.QueryRow(`SELECT l.curseur, b.rang, b.trou, b.dernier, b.fermee FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
+	err = s.lecture.QueryRow(`SELECT l.curseur, b.rang, b.trou, b.dernier, b.fermee FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
 		id[:], l[:]).Scan(&c, &r, &t, &d, &fermee)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -420,7 +420,10 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 		return 0, 0, 0, false, err
 	}
 	if jour := s.jour(); d < jour {
-		if _, err := s.db.Exec(`UPDATE boites SET dernier=?1 WHERE boite=?2 AND dernier<?1`, jour, id[:]); err != nil {
+		if err := s.tx(func(tx *store.Tx) error {
+			_, err := tx.Exec(`UPDATE boites SET dernier=?1 WHERE boite=?2 AND dernier<?1`, jour, id[:])
+			return err
+		}); err != nil {
 			return 0, 0, 0, false, err
 		}
 	}
@@ -436,7 +439,7 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 	l := lecteur(j)
 	var rendus int64
 	var retires [][16]byte
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *store.Tx) error {
 		var fermee bool
 		var points int64
 		err := tx.QueryRow(`SELECT b.fermee, `+pointsDe+` FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
@@ -474,7 +477,7 @@ func (s *Service) Fermer(id [16]byte, j [32]byte) error {
 // trou : plus grand rang effacé par l'âge de la boîte id (0 : aucun, ou boîte effacée).
 func (s *Service) trou(id [16]byte) (uint64, error) {
 	var t int64
-	err := s.db.QueryRow(`SELECT trou FROM boites WHERE boite=?`, id[:]).Scan(&t)
+	err := s.lecture.QueryRow(`SELECT trou FROM boites WHERE boite=?`, id[:]).Scan(&t)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -483,7 +486,7 @@ func (s *Service) trou(id [16]byte) (uint64, error) {
 
 // Lire : au plus n trames de rang supérieur à apres, par rang croissant.
 func (s *Service) Lire(id [16]byte, apres uint64, n int) ([]Trame, error) {
-	rows, err := s.db.Query(`SELECT rang, trame FROM trames WHERE boite=? AND rang>? ORDER BY rang LIMIT ?`,
+	rows, err := s.lecture.Query(`SELECT rang, trame FROM trames WHERE boite=? AND rang>? ORDER BY rang LIMIT ?`,
 		id[:], int64(apres), n)
 	if err != nil {
 		return nil, err
@@ -509,7 +512,7 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error
 	l := lecteur(j)
 	var lus int64
 	var curseur uint64
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *store.Tx) error {
 		var c, dernier int64
 		err := tx.QueryRow(`SELECT l.curseur, b.rang FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
 			id[:], l[:]).Scan(&c, &dernier)
@@ -566,7 +569,7 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 	}
 	v, id := deriver(e)
 	var pris int64
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *store.Tx) error {
 		var g []byte
 		var ep, avant, apres int64
 		var fermee bool
@@ -609,7 +612,7 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 
 // poserMorceau : garde le morceau i sur n de l'époque epoque ; au dernier, il remplace le point de
 // l'époque ep.
-func poserMorceau(tx *sql.Tx, id [16]byte, ep, epoque int64, i, n byte, p []byte) error {
+func poserMorceau(tx *store.Tx, id [16]byte, ep, epoque int64, i, n byte, p []byte) error {
 	if n > 1 {
 		if _, err := tx.Exec(`DELETE FROM morceaux_point WHERE boite=? AND epoque>? AND epoque<?`, id[:], ep, epoque); err != nil {
 			return err
@@ -639,7 +642,7 @@ func (s *Service) LirePoint(e [32]byte, i byte) (uint64, []byte, error) {
 	var g, p []byte
 	var ep int64
 	var fermee bool
-	err := s.db.QueryRow(`SELECT v, epoque, CASE ?2 WHEN 0 THEN point ELSE
+	err := s.lecture.QueryRow(`SELECT v, epoque, CASE ?2 WHEN 0 THEN point ELSE
 		(SELECT m.point FROM morceaux_point m WHERE m.boite=b.boite AND m.epoque=b.epoque AND m.i=?2) END, fermee
 		FROM boites b WHERE boite=?1`, id[:], i).Scan(&g, &ep, &p, &fermee)
 	if err := verifie(v, g, err); err != nil {

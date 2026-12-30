@@ -27,7 +27,7 @@ type PasskeyVue struct {
 
 // passkeysDe : les passkeys du compte h (ordre d'ajout).
 func (s *Service) passkeysDe(h [16]byte) ([]Passkey, []PasskeyVue, error) {
-	rows, err := s.db.Query(`SELECT cred_id, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count,
+	rows, err := s.lecture.Query(`SELECT cred_id, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count,
 		EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id) FROM passkeys WHERE h=?
 		ORDER BY ajoutee_mois, cred_id`, h[:])
 	if err != nil {
@@ -356,7 +356,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 // s'ouvre qu'avec R (128 bits), comme à la route recup qui la rend déjà.
 func (s *Service) EnveloppeRecup(c Courante) ([]byte, error) {
 	var env []byte
-	err := s.db.QueryRow(`SELECT env_r FROM comptes WHERE h=?`, c.H[:]).Scan(&env)
+	err := s.lecture.QueryRow(`SELECT env_r FROM comptes WHERE h=?`, c.H[:]).Scan(&env)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSession
 	}
