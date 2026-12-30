@@ -68,7 +68,7 @@ const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt $
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${i === "shield-warning" ? avs(k) : `${av(k)}<i>${ic(i)}</i>`}</div><b>${t}</b><p>${d}</p><button data-a="code">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 // Une seule fois : le même 1 en pointillé pour un vocal, une photo, une vidéo ou un fichier. Le rond est découpé autour, comme une photo de profil.
-const UN = `<svg class="ic un" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.600 8.400 8.400 5.800V18.200"/><g><circle cx="13.400" cy="7" r="1.700"/><circle cx="13.400" cy="12" r="1.700"/><circle cx="13.400" cy="17" r="1.700"/><circle cx="17.600" cy="9.500" r="1.300"/><circle cx="17.600" cy="14.500" r="1.300"/><circle cx="21" cy="12" r=".9"/></g></svg>`;
+const UN = `<svg class="ic un" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500a10.500 10.500 0 1 0 0 21 10.500 10.500 0 0 0 0-21zM10.300 17.300V10l-1.500.900a1.150 1.150 0 0 1-1.200-2l3.300-2.200a1.150 1.150 0 0 1 1.800 1v9.600a1.200 1.200 0 0 1-2.400 0z"/></svg>`;
 // Document : envoi classique, « Télécharger » l'enregistre sur le téléphone ; une seule vue, il ne fait que s'ouvrir, puis il s'efface.
 // Un seul dessin pour tout ce qui se reçoit : un rond, son icône au trait, et au plus une pastille pleine en bas à droite
 // (sur le téléphone, échec, une seule vue). Tout prend la couleur du texte de la bulle.

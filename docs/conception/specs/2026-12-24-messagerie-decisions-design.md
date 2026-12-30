@@ -1245,10 +1245,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Vocal** : il s'enregistre dans la barre de saisie, plus dans la discussion. Une seule ligne : corbeille, pause, durée, ruban de la voix, une seule
     écoute, envoyer. En pause, on se réécoute et on reprend. Jeté, le ruban s'effrite en points ; au-delà de 3 s, « Annuler » le rend quelques secondes.
     Au pouce : relâcher envoie, glisser à gauche jette, monter laisse les mains libres.
-  - **État d'un message** : deux points à la place des coches (proposition de l'assistant, à confirmer). Le second est creux (envoyé), plein (reçu), puis les
-    deux se rejoignent (vu). Lisible sans la couleur. Un troisième point : message protégé ouvert.
-  - **Une seule fois** : un « 1 » qui se disperse en points, à la place du « 1 » dans un rond en tirets, trop proche de WhatsApp.
-  - **Réactions** : l'émoji part de l'endroit touché, monte, retombe sur la bulle, qui plie sous lui. Celle de l'autre arrive de son côté. Aucun mouvement si le
+  - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
+  - **Une seule fois** : le « 1 » qui se disperse n'était pas compris, retiré. En attendant le choix du propriétaire, un « 1 » dans un rond plein. Huit barres et huit
+    signes proposés : `docs/conception/maquettes/vocal/`.
+  - **Réactions** : l'émoji part de l'endroit touché, monte, retombe sur la bulle, qui plie sous lui. Celle de l'autre arrive de son côté. L'émoji suit sa bulle si un message arrive pendant le vol. Aucun mouvement si le
     téléphone demande de les réduire.
   - **Droit** (recherche, pas un avis d'avocat) : une fonction ou une idée est libre ; un dessin précis (icône, écran) peut être protégé, même sans dépôt pendant 3 ans dans
     l'Union, et une copie d'ensemble peut être attaquée (parasitisme). Règle : icônes, sons, émojis et fonds sont à nous ou sous licence libre ; jamais une icône,
