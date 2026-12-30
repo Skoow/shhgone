@@ -89,7 +89,7 @@ CREATE TABLE passkeys(
   ajoutee_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoutee_mois") + `),
   sign_count INTEGER NOT NULL DEFAULT 0 CHECK(typeof(sign_count)='integer' AND sign_count BETWEEN 0 AND 4294967295),
   seule INTEGER NOT NULL DEFAULT 0 CHECK(seule IN (0,1))) WITHOUT ROWID;
-CREATE INDEX passkeys_h ON passkeys(h);
+CREATE INDEX passkeys_h ON passkeys(h, be);
 CREATE TABLE enveloppes(
   cred_id BLOB NOT NULL REFERENCES passkeys(cred_id) ON DELETE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND 3),
