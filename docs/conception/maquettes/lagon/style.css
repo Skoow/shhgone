@@ -785,9 +785,9 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .garde{position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border-radius:13px;background:#0b1d2ab8;color:#fff;font-size:12.5px;font-weight:600;animation:app var(--t3)}.garde .ic{width:15px;height:15px}
 .recours{display:flex;gap:10px;margin:14px 0 4px;padding:13px 14px;border-radius:18px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:14.5px;line-height:1.4;text-align:left}.recours>.ic{flex:none;width:21px;height:21px;color:var(--danger)}.recours a{display:block;padding:9px 0 2px;font-weight:650;color:var(--danger)}
 /* Appel réduit, appel reçu, vocal : la même hauteur partout. */
-.app{--hb:60px;--colle:13px}
+.app{--hb:60px;--colle:16px}
 /* En haut de tous les écrans, d'un bord à l'autre et jusque sous l'encoche : l'appel réduit, ou le vocal écouté depuis une autre discussion. Dans la page, jamais par-dessus. */
-.barrec{--bande:linear-gradient(90deg,#1B3F86,#12275A);position:relative;z-index:13;flex:none;height:var(--hb);padding:0 14px 2px;display:flex;align-items:center;gap:10px;background:var(--bande);color:#fff;animation:barrec var(--t3) var(--vite)}
+.barrec{--bande:linear-gradient(90deg,#1B3F86,#12275A);position:relative;z-index:13;flex:none;height:var(--hb);padding:0 14px;display:flex;align-items:center;gap:10px;background:var(--bande);color:#fff;animation:barrec var(--t3) var(--vite)}
 .barrec.ap,.popa{--bande:linear-gradient(90deg,#118A53,#0B6A41)}.barrec::before{content:"";position:absolute;inset:auto 0 calc(100% - 1px);height:80px;background:var(--bande)}
 .enplus .etat{color:#fff!important}
 .bqui{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:13px;text-align:left}.bqui>span:last-child{min-width:0;display:grid;line-height:1.25}.bqui small{font-size:15px;font-weight:550;color:#fff;font-variant-numeric:tabular-nums}.bqui b{font-weight:650;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -795,7 +795,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .app .barrec .rond.rond{flex:none;width:46px;height:46px;background:#ffffff26!important;color:#fff!important;border:0;box-shadow:none!important}.barrec .rond .ic{width:23px;height:23px}.app .barrec .rond[aria-pressed=true]{background:#fff!important;color:#0E7A49!important}.app .barrec .rond.ko.ko{background:#D8324E!important}
 .bfait{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0 2px 2px 0;background:linear-gradient(90deg,#3D9BFF,#8FD0FF);transform:scaleX(0);transform-origin:0 0}
 .enplus{--haut:108px}.enplus .ecran{position:relative}@keyframes barrec{from{margin-top:-60px;opacity:0}}
-@media(max-width:700px){.barrec{box-sizing:content-box;padding-top:max(0px,var(--sat,0px) - var(--colle))}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 56px)}}
+@media(max-width:700px){.barrec{box-sizing:content-box;padding-block:max(0px,var(--sat,0px) - var(--colle)) min(5px,var(--sat,0px))}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 56px)}}
 /* Position partagée : le repère bat dans l'en-tête, deux ondes en partent. */
 .quip{position:relative;flex:1;min-width:0;display:flex}.quip:has(.posdir) .qui small{padding-right:30px}
 .posdir{position:absolute;right:0;bottom:-4px;width:46px;height:44px;display:grid;place-items:center;color:var(--la,#16A34A)}.posdir .ic{width:18px;height:18px;z-index:1}
@@ -811,7 +811,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Chaque identité a sa couleur : autour de sa photo, et sur ses messages non lus. */
 .app .idav .nb{background:var(--ci)}.idav:not(:has(>svg))::before{content:"";position:absolute;inset:-4px;border:2.5px solid var(--ci);border-radius:24px}.onglets .idav::before{border-radius:50%!important}.onglets .idav .av{--t:35px}.onglets .idav{width:35px;height:35px;margin-right:18px}
 /* Les non lus des autres identités : à droite de la photo, l'un au-dessus de l'autre. */
-.onglets .idav .nbs{position:absolute;left:calc(100% + 7px);top:50%;translate:0 -50%;display:grid;gap:3px}.onglets .idav .nbs .nb{position:static;min-width:19px;height:19px;border:0}
+.onglets .idav .nbs{position:absolute;left:calc(100% + 7px);top:50%;translate:0 -50%;display:grid;border-radius:10px;overflow:hidden}.onglets .idav .nbs .nb{position:static;min-width:20px;height:18px;border:0;border-radius:0}.onglets .idav .nbs .nb:only-child{height:20px}
 /* La couleur d'une identité se choisit d'un toucher. */
 .idcol{pointer-events:auto;position:relative;z-index:2;flex:none;width:44px;height:44px;display:grid;place-items:center;margin-right:-4px}.idcol i{width:24px;height:24px;border-radius:50%;background:var(--ci);box-shadow:0 0 0 3px var(--carte),0 0 0 4.5px color-mix(in srgb,var(--encre) 22%,transparent)}
 .idpal{display:flex;justify-content:space-between;padding:4px 10px 8px;animation:app var(--t2)}.idpal button{width:38px;height:44px;display:grid;place-items:center}.idpal i{width:28px;height:28px;border-radius:50%;background:var(--ci)}.idpal [aria-checked=true] i{box-shadow:0 0 0 2.5px var(--carte),0 0 0 5px var(--ci)}.idav>svg rect+rect{stroke:var(--ci)!important}.idav>.jl:not(.bout+.jl){background:var(--ci);color:#fff}
