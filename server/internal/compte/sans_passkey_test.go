@@ -166,7 +166,7 @@ func TestSupprimerSansPasskey(t *testing.T) {
 	}
 }
 
-// Clé renouvelée : l'ancienne ne compte plus comme preuve de l'autre session, et un refus du téléphone ne marque
+// Clé renouvelée : l'ancienne ne compte plus comme preuve, ni dans cette session ni dans l'autre, et un refus du téléphone ne marque
 // pas la nouvelle.
 func TestCleRenouveleeOublieLAncienne(t *testing.T) {
 	b := nouveauBanc(t)
@@ -186,6 +186,9 @@ func TestCleRenouveleeOublieLAncienne(t *testing.T) {
 	b.deux(t, s.site, b.credsDe(t, s.h)[0])
 	if err := b.s.RecupRenouveler(b.session(t, s.site), alea32(), [60]byte{}); err != nil {
 		t.Fatal(err)
+	}
+	if et, err := b.s.Etat(b.session(t, s.site)); err != nil || !et.Attend {
+		t.Fatal("ancienne clé encore comptée dans la session qui l'a changée :", err)
 	}
 	if err := b.s.Repondre(b.geste(t, s.app), a, false); err != nil {
 		t.Fatal(err)

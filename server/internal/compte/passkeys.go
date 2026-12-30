@@ -364,7 +364,7 @@ func (s *Service) EnveloppeRecup(c Courante) ([]byte, error) {
 }
 
 // RecupRenouveler : recup/renouveler (session récente) : nouvelle clé de récupération (v_r, Env_r
-// de la nouvelle R) ; l'ancienne ne sert plus, et l'autre session se ferme si elle l'a ouverte. v_r déjà pris : ErrRequete.
+// de la nouvelle R) ; l'ancienne ne prouve plus rien, et l'autre session se ferme si elle l'a ouverte. v_r déjà pris : ErrRequete.
 func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error {
 	if !c.Recente {
 		return ErrRecent
@@ -397,8 +397,10 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 	if err != nil {
 		return err
 	}
+	oublier := func(a *activite) { a.cle = time.Time{} }
+	s.act.modifier(c.tv, s.now(), oublier)
 	if autre != nil {
-		s.act.modifier([32]byte(autre), s.now(), func(a *activite) { a.cle = time.Time{} })
+		s.act.modifier([32]byte(autre), s.now(), oublier)
 	}
 	s.vider()
 	return nil
