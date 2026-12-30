@@ -557,16 +557,14 @@ class App {
         this.feuille(`<div class="fiche">${avs(q)}<h2>${nomc(q, n)}${pastille(q)}${COMPTE[q] ? `<button class="etoile" role="switch" aria-checked="${FAVORIS.has(q)}" data-a="favori" aria-label="Favori">${ic("star")}${ic("star!")}</button>` : ""}${COMPTE[q] ? `<small>@${COMPTE[q]}${JETABLES.has(q) ? " · Identité jetable" : ""}</small>` : ""}</h2></div>${ici ? "" : `<div class="trio joindre3">${[["chat-circle-dots!", "Message", "conversation"], ["phone!", "Appeler", "appel"], ["video-camera!", "Vidéo", "appel", 1]].map(([i, t, v, d]) => `<button data-va="${v}" data-q="${q}" ${d ? 'data-video="1"' : ""}>${ic(i)}${t}</button>`).join("")}</div>`}<div class="zcarte">${carteFiche(q)}</div>${notes ? "" : `${choixDuree(this)}
           <button class="ligne" data-a="notifde"><span>Notifications</span><small>${notifDe(this, q)}${ic("caret-right")}</small></button>`}${COMPTE[q] ? ligneDirect(q) : ""}<button class="ligne" data-a="themes"><span>Thème</span><small>${th ? THEMES[th].n : "Celui de l'app"}${ic("caret-right")}</small></button>${COMPTE[q] ? `${ici && this.epinglees(q).length ? `<button class="ligne" data-a="epinglees"><span>Épinglés</span><small>${this.epinglees(q).length}${ic("caret-right")}</small></button>` : ""}<button class="ligne" data-a="medias"><span>Photos et fichiers</span><small>3${ic("caret-right")}</small></button><button class="ligne" data-a="communs"><span>Groupes en commun</span><small>${communs(q).length}${ic("caret-right")}</small></button>` : ""}${COMPTE[q] ? `<button class="ligne" data-a="code"><span>C'est bien ${n} ?</span><small>${VERIF.has(q) ? "" : PERDU.has(q) ? "À refaire" : "Pas encore sûr"}${ic("caret-right")}</small></button>` : ""}
           <div class="trio">${!ici ? `<button data-a="bloquer">${ic("prohibit")}Bloquer</button>` : (notes ? [["trash", "Tout effacer", "vider"]] : [["prohibit", "Bloquer", "bloquer"], ["flag", SIGNALES.has(this.qui) ? "Signalé" : "Signaler", "signaler"]]).map(([i, t, x]) => `<button data-a="${x}" ${t === "Signalé" ? "disabled" : ""}>${ic(i)}${t}</button>`).join("")}</div>`); }
-  // Vocal, dans la barre de saisie : jeter, le ruban de la voix, pause, envoyer, et une seule écoute au-dessus d'Envoyer. En pause, la
-  // barre devient grise, on se réécoute puis on reprend.
+  // Vocal, dans la barre de saisie : jeter, le ruban de la voix avec sa durée dessous et l'œil « une seule écoute », pause, envoyer.
+  // En pause, la barre devient grise, on se réécoute puis on reprend.
   micro(de) {
     if ($(".emoclav", this.el)) $("[data-a=emojis]", this.el).click();
-    const s = $(".saisie", this.el); this.avant = s.innerHTML; this.place(true);
-    s.innerHTML = `<button class="rond verre jet" data-a="stop" aria-label="Supprimer">${ic("trash")}</button><div class="barre piste"><div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(34, 3)}</div><time>0:00</time></div><button class="rond verre" data-a="vocpause" aria-label="Pause">${ic("pause!")}</button><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button><button class="rond verre" data-a="vocune" aria-pressed="false" aria-label="Une seule écoute">${UN}</button>`;
+    const s = $(".saisie", this.el); this.avant = s.innerHTML;
+    s.innerHTML = `<button class="rond verre jet" data-a="stop" aria-label="Supprimer">${ic("trash")}</button><div class="barre piste"><div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(34, 3)}</div><time>0:00</time><button data-a="vocune" aria-pressed="false" aria-label="Une seule écoute">${UN}</button></div><button class="rond verre" data-a="vocpause" aria-label="Pause">${ic("pause!")}</button><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`;
     const v = this.vocal = $(".piste", s); v.niv = de?.niv || []; v.ms = de?.ms || 0; if (de?.une) this.vocune(); if (de) { this.heure(); this.fige(); } else this.prend();
   }
-  // La discussion remonte de la hauteur de l'œil, pour qu'il ne cache jamais le dernier message.
-  place(oui) { const f = $(".fil", this.el); if (!f) return; const bas = f.scrollHeight - f.scrollTop - f.clientHeight < 60; f.style.paddingBottom = ""; if (oui) f.style.paddingBottom = parseFloat(getComputedStyle(f).paddingBottom) + 54 + "px"; if (bas) f.scrollTo({ top: f.scrollHeight, behavior: CALME() ? "auto" : "smooth" }); }
   heure() { const v = this.vocal, n = Math.floor(v.ms / 1000), z = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`, t = $("time", v); if (t.textContent !== z) t.textContent = z; }
   ruban(niv) { const o = $(".onde", this.vocal), d = trace(niv); o.dataset.h = niv.map((x) => x.toFixed(2)); $$("path", o).forEach((x) => x.setAttribute("d", d)); }
   prend() {
@@ -582,7 +580,7 @@ class App {
     const s = $(".saisie", this.el), v = this.vocal, une = $("[data-a=vocune]", s), jet = $(".jet", s), env = $("[data-ok]", s), pause = $("[data-a=vocpause]", s); let choix = env, long = false;
     const t = setTimeout(() => { long = true; s.classList.add("tenu"); }, 260), sur = (b, e, m = 10) => { const r = b.getBoundingClientRect(); return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
     const m = (e) => {
-      if (!long) return; const c = sur(une, e) || e.clientY < une.getBoundingClientRect().bottom ? une : sur(pause, e, 3) ? pause : e.clientX < v.getBoundingClientRect().left + v.offsetWidth * .4 ? jet : env; if (c === choix) return;
+      if (!long) return; const c = sur(une, e, 4) ? une : sur(pause, e, 3) ? pause : e.clientX < v.getBoundingClientRect().left + v.offsetWidth * .4 ? jet : env; if (c === choix) return;
       choix = c; navigator.vibrate?.(8); this.vocune(c === une); s.classList.toggle("adieu", c === jet); pause.classList.toggle("vise", c === pause);
     };
     const fin = (e) => {
@@ -592,7 +590,7 @@ class App {
     addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
   envoievoc() { const corps = this.vocal.matches(".en1") ? unique("voc") : VOCAL(5) + (voixDefaut === "Normale" ? "" : VMOD); this.stop(); this.ajoute(corps); const b = $(".fil", this.el).lastElementChild; b.classList.remove("part"); $(".peau", b).animate({ transform: ["translateY(64px) scale(.86)", "none"], opacity: [0, 1] }, jetons(420)); }
-  stop() { cancelAnimationFrame(this.raf); this.vocal = null; this.place(false); const s = $(".saisie", this.el); s.classList.remove("jete"); s.innerHTML = this.avant; }
+  stop() { cancelAnimationFrame(this.raf); this.vocal = null; const s = $(".saisie", this.el); s.classList.remove("jete"); s.innerHTML = this.avant; }
   // Jeté : le ruban s'effrite et s'envole vers la corbeille. Au-delà de 3 s de voix, on peut le reprendre.
   jette() {
     const v = this.vocal, s = $(".saisie", this.el), de = { niv: v.niv, ms: v.ms, une: v.matches(".en1") }; if (v.parti) return; v.parti = 1; cancelAnimationFrame(this.raf); if (this.joue && v.contains(this.joue)) this.ecoute(this.joue);

@@ -1242,10 +1242,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-222, site** (décision du propriétaire, 30 décembre 2026) : le site est adapté à l'app ; le pied de page et ses liens restent, en clair et en sombre ;
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
 - **D42-223, notre propre dessin** (demande du propriétaire, 30 décembre 2026 : reprendre les bonnes idées des autres apps, jamais leur dessin) :
-  - **Vocal** (validé par le propriétaire) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre bleue avec le ruban de la voix et la durée,
-    pause, envoyer ; l'œil « une seule écoute » est un bouton à part, au-dessus d'Envoyer, et la discussion remonte pour qu'il ne cache rien. En pause, la barre
-    devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà de 3 s, « Annuler » le rend quelques secondes. Au pouce : on
-    glisse sur le bouton voulu ; lâcher ailleurs envoie.
+  - **Vocal** (demande du propriétaire, 30 décembre 2026) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre bleue, pause, envoyer. La barre
+    porte le ruban de la voix, la durée en petit dessous et, au bout, l'œil « une seule écoute » (rond blanc quand il est choisi) ; les ronds et les marges se
+    réduisent un peu pour lui laisser la place. En pause, la barre devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà
+    de 3 s, « Annuler » le rend quelques secondes. Au pouce : on glisse sur le bouton voulu ; lâcher ailleurs envoie.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
   - **Une seule fois** : un œil qui porte un « 1 » (choix du propriétaire).
   - **Réactions** (validé par le propriétaire) : seul l'émoji bouge, sur la bulle, et chaque famille d'émojis a son geste (le cœur bat, le rire se secoue, la fusée
