@@ -171,7 +171,8 @@ la partie téléphone ci-dessous se code avec les apps.
 ### Ce que l'app range
 
 - Chaque `Ranger` donne la **`fin`** de l'enregistrement (heure du serveur) et, pour une ligne, sa **`piece`** : deux colonnes à côté du contenu chiffré, `fin`
-  indexée, écrites dans la même transaction. Elles ne disent ni qui, ni quoi. Une ligne de l'historique d'appels a pour `fin` son heure + `APPELS_MS` (7 jours, **à valider**).
+  indexée, écrites dans la même transaction. Elles ne disent ni qui, ni quoi. Une ligne de l'historique d'appels a pour `fin` son heure + `APPELS_MS` (30 jours, D42-237) ;
+  balayée, l'app l'efface aussitôt, elle seule : le moteur ne tient pas cet historique.
 - **Deux clés**, toutes deux lisibles téléphone verrouillé après le premier déverrouillage et jamais copiées ailleurs
   (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` ; Android Keystore, sans `setUserAuthenticationRequired`) : la **clé des échéances** (`Ancre`, `fin`, `piece`), qui
   n'ouvre aucun contenu ni nom ; la **clé des contenus**, prise seulement quand quelque chose est échu.

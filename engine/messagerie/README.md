@@ -775,7 +775,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 Limites, dites honnêtement :
 
 - L'historique d'appels (lignes par jour, appels manqués) n'est pas ici : `Manque` et `Change` le donnent à
-  l'app, qui le garde et l'efface au blocage (D42-143).
+  l'app, qui le garde 30 jours (`hors_ligne::APPELS_MS`), en supprime une ligne seule quand la personne la balaie (D42-237) et
+  l'efface au blocage (D42-143).
 - Sur `Oublier` ou `Fermer`, la fin n'a pas toujours le temps de partir : l'autre raccroche alors 16 s après la
   coupure du lien direct.
 - L'identifiant d'un appel vient du générateur du système (`shhdrop_salon::nouvel_id`), pas d'un paramètre : les

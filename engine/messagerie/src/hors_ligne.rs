@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 
 /// L'heure est gardée au moins aussi souvent : ce qu'un redémarrage peut perdre du temps compté.
 pub const ANCRE_MS: u64 = 3_600_000;
-/// Vie d'une ligne de l'historique d'appels, tenu par l'app : celle du message le plus long.
-pub const APPELS_MS: u64 = 7 * JOUR;
+/// Vie d'une ligne de l'historique d'appels, tenu par l'app (D42-237).
+pub const APPELS_MS: u64 = 30 * JOUR;
 /// Lignes échues données au plus à [`fil`], pour borner la mémoire.
 pub const LOT: usize = 200;
 
