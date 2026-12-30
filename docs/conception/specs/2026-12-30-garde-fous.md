@@ -85,9 +85,18 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
 ### Le contrat exact du code Flutter
 
 1. **Horloge.** Celle donnée à la machine (`Cx::t`) et celle qui compare `jusqu_a` sont la même, monotone, et avancent téléphone en veille.
-2. **Bail.** `Permis { jusqu_a: Some(t) }` remplace le bail d'avant. Un minuteur natif, qui ne dépend ni du moteur ni du fil de l'écran, coupe micro et caméra
-   à `t` si aucun bail neuf n'est arrivé. `jusqu_a: None` : coupés tout de suite. Moteur arrêté, en erreur ou en panique : pareil, tout de suite. Aucun micro
-   d'appel n'est ouvert sans bail, et un micro qui finit de s'ouvrir sans bail est lâché.
+2. **Bail.** `Permis { jusqu_a: Some(t) }` remplace le bail d'avant.
+   - **À l'échéance** (`t` passé sans bail neuf) : un minuteur natif, qui ne dépend ni du moteur ni du fil de l'écran, coupe le son et l'image : le micro reste
+     tenu mais muet, la caméra éteinte. Le bail suivant les rend, dans l'état que la personne avait choisi. Un moteur en retard de quelques secondes donne un court
+     silence, jamais un appel perdu.
+   - **À l'ordre final** seulement, l'app lâche le micro et la caméra : `Lacher { essai }`, ou `Permis { jusqu_a: None }`. Moteur arrêté, en erreur ou en
+     panique : pareil, tout de suite.
+   - **Ouverture.** Aucun micro d'appel n'est demandé sans bail. Un micro qui finit de s'ouvrir après l'échéance reste muet et est rendu au moteur
+     (`Media`), qui redonne un bail ou répond `Lacher` ; après un ordre final, il est lâché aussitôt.
+   - Essais côté moteur : `bail_echu_puis_redonne_l_appel_continue`, `permission_du_micro_un_bail_court_redonne_tant_que_l_appel_vit` (`tests/appels.rs`).
+   - Le seul calcul long du moteur est le code d'un message protégé (Argon2id, 64 Mio, 3 passes, réglages fixes, jamais lus dans le message) : 0,14 s mesurée
+     sur la machine de développement. Le bail est redonné 2 s avant son échéance : il faudrait un téléphone quatorze fois plus lent pour un court silence. À
+     mesurer sur un vrai téléphone d'entrée de gamme.
 3. **Constat.** `Evenement::Constat { micro, camera, son }` : ce que le système dit, jamais ce que l'app croit avoir demandé. `Ferme` : l'app ne tient plus le
    micro ; `Muet` : tenu, aucun son ne part ; `Ouvert` sinon. Mesuré une fois toutes les actions reçues finies. Envoyé deux fois par seconde tant qu'un appel est
    connu, qu'un micro ou une caméra est pris ou qu'un son d'appel est joué, et à chacun de ces changements ; aussi avant l'ouverture du compte et après
@@ -109,3 +118,11 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
 - Identité ouverte avant le compte : ses messages n'avaient pas de discussion où arriver.
 - Identité supprimée ou mise hors ligne : ce qu'on venait de lui demander n'avait jamais de réponse.
 - Ligne « pas vu » dont le jour de plus était déjà passé : encore là jusqu'au réveil suivant.
+- Puce du téléphone qui ne répond jamais à une demande de signature : plus aucun message de la discussion ne partait. Le message part après 10 s, la
+  signature suit dès qu'elle vient.
+- Message gardé dont l'état d'envoi est perdu ou illisible sur l'appareil : « en attente » pour toujours. Il est dit « échec », avec « Renvoyer ».
+- « Se déconnecter » pendant un appel ou une reconnaissance : des identifiants de contacts restaient en mémoire, et le contrat ne le voyait pas.
+- Horloge du téléphone en avance de plus d'une heure : l'appel ne sonnait pas, sans rien dire. Il ne sonne toujours pas (une sonnerie retenue par le
+  serveur ne doit pas sonner), mais l'appel manqué est dit.
+- Identité supprimée ou finie alors que le contact avait changé deux fois de clés : son « Conversation terminée » était illisible. Le moteur relit d'abord les
+  conversations si le serveur répond (10 s au plus).

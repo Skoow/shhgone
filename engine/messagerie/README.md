@@ -711,7 +711,7 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 | `Signaler { n, ik, message }` | `conversations::Evenement::SignalerAppel` ; un seul en route par contact |
 | `Paire { ik, paire, quoi }` | `Ouvrir { essai, relais, direct, offre }` (connexion neuve ; `direct` faux : relais seulement), `Distante { sorte, sdp }`, `Candidat`, `Fermer`, dans l'ordre |
 | `Son(Option<Son>)` | son à jouer à la place du précédent : `Retour` et `Sonnerie` en boucle, `Occupe` et `Fin` une fois ; `None` : silence |
-| `Permis { jusqu_a }` | micro et caméra permis jusqu'à cette heure, à la place du bail d'avant : sans bail neuf, l'app les coupe seule ; `None` : l'app coupe tout de suite, et lâche ce qui s'ouvrirait encore |
+| `Permis { jusqu_a }` | micro et caméra permis jusqu'à cette heure, à la place du bail d'avant : sans bail neuf, l'app coupe seule le son et l'image, sans lâcher le micro, et les rend au bail suivant ; `None` : elle lâche tout de suite, et lâche ce qui s'ouvrirait encore |
 | `Manque { qui, video, en_trop }` | appel manqué : à l'app de le noter et de notifier ; `en_trop` > 0 : appels qui n'ont pas sonné, une seule ligne dont c'est le nombre |
 | `Change { ik }` | relire `Appels::de(ik, t)` (`Vue` : état, sonnerie, l'autre, issue, erreur, début, fins) |
 | `Reveiller { a }` | un seul réveil, redemandé quand l'échéance change |
@@ -725,7 +725,8 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 - **Trames perdues** (30 décembre 2026) : présence et sonnerie sont redites toutes les 5 s tant que ça sonne. Un
   appel déjà sonné ici ne ressonne pas et sa sonnerie n'est pas prolongée. Un appel fini pour nous (raccroché,
   refusé, occupé, sonnerie finie) est oublié aussitôt ; à chaque présence que l'autre y dit encore, notre réponse est
-  redite. Un seul appel manqué. Réseau revenu, un appel ne reste ouvert d'un seul côté que jusqu'à la présence suivante
+  redite. Un seul appel manqué. Sonnerie vieille de plus d'une heure (retenue par le serveur, ou horloge du téléphone en
+  avance) : elle ne sonne pas, l'appel manqué est dit (`Tardif`). Réseau revenu, un appel ne reste ouvert d'un seul côté que jusqu'à la présence suivante
   (15 s ; `banc_a_coupures`).
 - **Décroché pendant une coupure** (30 décembre 2026) : sans relais, ça ressonne aussitôt avec `Fin::Relais`, jusqu'à la
   même heure (30 s après le premier signal) ; l'appelant parti entre-temps : appel manqué.
@@ -846,10 +847,11 @@ Limites, dites honnêtement :
   échoue, et les conversations ne s'ouvrent pas sans elle.
 - « Se déconnecter » efface aussi ce qui attendait d'être envoyé : message, suppression pour les deux, adieu d'une
   identité supprimée hors ligne. À l'app de le dire avant.
-- Une identité supprimée prévient ses contacts par un message scellé au moment de la suppression : l'autre, revenu
-  entre-temps sur un téléphone vide, ou deux changements de clés plus loin (il a écrit pendant deux heures sans que
-  notre téléphone ait relevé), ne peut pas le lire et garde la conversation ouverte. De même pour une jetable finie
-  app fermée : le message est scellé à l'ouverture, avant toute relève.
+- Une identité supprimée ou finie prévient ses contacts par un message scellé après avoir relu ses conversations
+  (`Conversations::en_retard`), si le serveur répond, 10 s au plus. Hors ligne, il est scellé tout de suite : l'autre,
+  revenu entre-temps sur un téléphone vide ou deux changements de clés plus loin (il a écrit pendant deux heures), ne
+  peut pas le lire et garde la conversation ouverte. App tuée pendant la relève : l'identité est encore entière, la
+  suppression est à redemander (une jetable finie repart seule).
 - Le coffre de profil n'est pas relu au premier plan : l'app envoie `Profil(Relire)` quand elle le veut.
 - Quand les conversations s'arrêtent (enregistrement écrit par un autre exemplaire de l'app, session
   expirée), un appel en cours n'est pas raccroché par le moteur : ses messages ne partent plus, l'autre nous
@@ -965,7 +967,17 @@ cargo test -p shhdrop-messagerie --test app                                     
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
 GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 6
+GRAINES=0..150 cargo test --release -p shhdrop-messagerie --test croises contact_malveillant   # contact à l'app modifiée
+make -C .. test-moteur-serveur                                                    # vrai serveur Go, ≈ 25 s (demande Go et python3)
 ```
+
+`tests/vrai_serveur.rs` : trois téléphones (`App` entière) face au vrai binaire du serveur, en HTTP et en WebSocket, sur des
+données jetables. Inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
+fichier, deuxième identité, appel (média faux), coupures, app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour,
+identité supprimée, minuteur, blocage. Puis « le serveur ne voit rien » : disque, bases, requêtes, trames, sorties et mémoire
+sans texte, nom, clé ni ligne, requête ou connexion commune à deux identités ; un coffre laissé en clair exprès est trouvé.
+Limites : l'inscription, la passkey, le scellement et l'envoi du fichier sont faits par l'essai (`tests/reel/`), pas par le moteur,
+qui ne les a pas ; pas de TLS ni de Caddy ; ni Apple ni Google.
 
 ## « C'est bien toi ? »
 
@@ -975,5 +987,5 @@ preuve. `src/discussions.rs` porte la demande et la réponse (`DemanderPreuve`, 
 réponse à la fois, remplaçable après 5 min tant qu'elle n'est pas vue (30 décembre 2026 : effacée chez l'autre, elle bloquait 7 jours) ; un refus n'envoie rien ; vue, 30 s pour répondre, deux demandes de suite sans réponse font tomber la coche ; autre téléphone ou visage changé : la coche tombe. Les clés
 reconnues vivent avec le contact dans le coffre privé (`Contact::bouclier`), posées par `Reconnaitre` ; la machine y écrit elle-même la perte
 (`App::bouclier` la montre tout de suite). Le téléphone se prouve seul
-(DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message.
+(DEC D42-199) : `conversations` dit `Revenu` ou `Rentre`, `discussions` demande `Signer` à la puce et envoie la signature avant le prochain message ; sans réponse en 10 s, le message part et la signature suit.
 Reste : les clés de la puce côté apps. Tests : `tests/preuve.rs` (13 cas), `tests/discussions.rs` (5).

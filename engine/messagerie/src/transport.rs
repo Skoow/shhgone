@@ -443,6 +443,11 @@ impl Transport {
         self.lien == Lien::Ouvert && self.vivante(boite).is_some_and(|b| b.pret == self.conn)
     }
 
+    /// Connexion ouverte, ou qui s'ouvre.
+    pub(crate) fn relie(&self) -> bool {
+        self.lien != Lien::Aucun
+    }
+
     /// Envoi de `boite` parti, pas encore accusé.
     pub fn en_vol(&self, boite: &IdBoite) -> Option<Id> {
         self.boites.get(self.par_id.get(boite)?)?.en_vol

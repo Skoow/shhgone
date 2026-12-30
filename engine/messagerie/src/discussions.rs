@@ -47,6 +47,8 @@ use zeroize::{Zeroize, Zeroizing};
 const ATTENTE_RANGEMENT: u64 = 5_000;
 /// Avant de redonner aux conversations un envoi qu'elles ne peuvent pas prendre maintenant.
 const ATTENTE_ENVOI: u64 = 60_000;
+/// Réponse de la puce à [`Action::Signer`] : passé ce délai, les messages partent sans la preuve.
+const ATTENTE_SIGNATURE: u64 = 10_000;
 /// Identifiants par accusé de lecture (borne du format).
 const IDS_MAX: usize = 50;
 /// Minuteur d'une demande de preuve : 24 h après avoir été vue.
@@ -195,6 +197,7 @@ pub enum Evenement {
     /// message de chaque discussion. Rien ne part avant : mes contacts ne savent pas que je l'ouvre.
     Deverrouillee,
     /// Réponse à [`Action::Signer`] ; `None` : la puce n'a pas signé, le message part quand même.
+    /// Sans réponse en 10 s, il part aussi ; la preuve arrivée ensuite le suit.
     Signe {
         demande: u64,
         signature: Option<Vec<u8>>,
@@ -336,8 +339,9 @@ struct Discussion {
 enum Signature {
     #[default]
     Rien,
-    /// Demandée à la puce : demande, message qui la portera, son heure.
-    Demandee(u64, Id, u64),
+    /// Demandée à la puce : demande, message qui la portera, son heure, et attendue jusqu'à
+    /// (horloge monotone).
+    Demandee(u64, Id, u64, u64),
     Prete(Secret),
 }
 
@@ -963,7 +967,7 @@ impl Discussion {
         };
         let l = self.fil.lignes.values().filter(secret).map(|l| l.id);
         self.jamais_vus(l.collect());
-        self.prouve = false;
+        self.reprouver();
         self.vite = true;
         if reconnu {
             let avant = self.fil.du;
@@ -1206,6 +1210,13 @@ impl Discussion {
         self.signature = Signature::Rien;
     }
 
+    /// Mon téléphone est de nouveau à prouver ; une signature jamais venue est redemandée.
+    fn reprouver(&mut self) {
+        if std::mem::take(&mut self.prouve) {
+            self.signature = Signature::Rien;
+        }
+    }
+
     fn suspect_note(&mut self) {
         self.fil.suspect = false;
         self.fil.du = None;
@@ -1322,6 +1333,9 @@ impl Discussion {
         let t = cx.maintenant;
         let maintenant_ms = cx.t;
         self.preuves_manquees(t);
+        if self.signature_attendue().is_some_and(|a| a <= cx.t) {
+            (self.prouve, self.vite) = (true, false);
+        }
         if self.fil.du.and_then(|d| d.limite).is_some_and(|f| f <= t) {
             self.fil.du = None;
             self.fil.suspect = true;
@@ -1371,6 +1385,14 @@ impl Discussion {
         }
     }
 
+    /// Les messages attendent la signature de la puce, jusqu'à cette heure.
+    fn signature_attendue(&self) -> Option<u64> {
+        match self.signature {
+            Signature::Demandee(.., limite) if !self.prouve => Some(limite),
+            _ => None,
+        }
+    }
+
     /// Prochaine heure (horloge monotone) où quelque chose est à faire.
     fn reveil(&self, cx: &Cx) -> Option<u64> {
         let monotone = |fin: u64| cx.t.saturating_add(fin.saturating_sub(cx.maintenant));
@@ -1396,6 +1418,7 @@ impl Discussion {
             .map(ligne)
             .chain(epingles.into_iter().flatten().map(|(_, fin)| monotone(fin)))
             .chain(du.map(monotone))
+            .chain(self.signature_attendue())
             .chain(self.refaire.filter(|a| *a > cx.t))
             .chain((attente && self.attente > cx.t).then_some(self.attente))
             .min()
@@ -1426,6 +1449,9 @@ impl Discussions {
                 None if f.lire_tete(&e.octets, &m.compte).is_none() => f.tete_touchee = true,
                 _ => {}
             }
+        }
+        for d in m.discussions.values_mut() {
+            d.fil.perdus();
         }
         m.suivre(cx, &mut out);
         (m, out)
@@ -1470,7 +1496,7 @@ impl Discussions {
             }
             Evenement::Deverrouillee => {
                 for d in self.discussions.values_mut() {
-                    d.prouve = false;
+                    d.reprouver();
                 }
             }
             Evenement::Signe { demande, signature } => self.signe(demande, signature),
@@ -1668,7 +1694,7 @@ impl Discussions {
         let Some(d) = self.discussions.values_mut().find(attendue) else {
             return;
         };
-        let Signature::Demandee(_, id, heure_ms) = d.signature else {
+        let Signature::Demandee(_, id, heure_ms, _) = d.signature else {
             return;
         };
         let donnees = signature.and_then(|signature| {
@@ -1683,7 +1709,11 @@ impl Discussions {
             .ok()
         });
         match donnees {
-            Some(donnees) => d.signature = Signature::Prete(donnees),
+            Some(donnees) => {
+                d.signature = Signature::Prete(donnees);
+                // Trop tard pour le message : elle part tout de suite, l'autre l'attend encore.
+                d.vite |= std::mem::take(&mut d.prouve);
+            }
             None => d.prouvee(),
         }
     }
@@ -1835,7 +1865,9 @@ impl Discussions {
                     Signature::Rien => {
                         if let Ok(id) = neuf() {
                             self.numero += 1;
-                            d.signature = Signature::Demandee(self.numero, id, cx.maintenant);
+                            let limite = cx.t + ATTENTE_SIGNATURE;
+                            d.signature =
+                                Signature::Demandee(self.numero, id, cx.maintenant, limite);
                             out.push(Action::Signer {
                                 demande: self.numero,
                                 ik: *ik,

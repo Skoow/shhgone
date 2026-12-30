@@ -192,7 +192,8 @@ suivante si l'app était fermée :
 
 1. l'identité disparaît de l'écran ; ses appels s'arrêtent ;
 2. une note de **départ** est rangée sur l'appareil : `s_boite`, et pour chaque discussion un message `fin` déjà scellé avec son
-   jeton d'écriture ;
+   jeton d'écriture. Si le serveur répond, les conversations sont d'abord relues (10 s au plus, 30 décembre) : un message scellé sous des clés que
+   le contact n'a plus serait illisible pour lui ;
 3. conversations, clés et copies effacées de l'appareil, d'un seul bloc avec la note : après un arrêt de l'app, l'identité est
    entière ou partie, jamais à moitié ; puis entrée retirée des deux coffres ;
 4. effacement demandé au serveur, messages `fin` déposés ; rejoués jusqu'à la réponse, puis la note est effacée. Hors ligne, les

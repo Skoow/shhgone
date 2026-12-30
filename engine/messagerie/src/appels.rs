@@ -29,7 +29,8 @@
 //!   sonné ici ne ressonne pas. Un appel fini pour nous (raccroché, refusé, occupé, sonnerie
 //!   finie) est oublié aussitôt ; si l'autre s'y dit encore présent, notre réponse est redite.
 //! - Micro et caméra : permis par un bail de 3 s ([`Action::Permis`]), redonné chaque seconde tant
-//!   que l'appel vit. L'app les coupe seule à son échéance : moteur arrêté ou figé, micro coupé.
+//!   que l'appel vit. À son échéance l'app coupe seule le son et l'image, et les rend au bail suivant ; elle ne
+//!   lâche le micro qu'à l'ordre final.
 //! - Rien n'est gardé : ni ici, ni par le serveur. Un contact hors ligne ne sonne pas.
 use crate::coffres::IdIdentite;
 use crate::contrats::{Constat, Micro};
@@ -248,6 +249,8 @@ pub enum Evenement {
     Camera { qui: Qui, active: bool },
     /// Message d'appel du contact `qui` (`conversations::Action::Appel`).
     Recu { qui: Qui, message: Box<Message> },
+    /// Sonnerie arrivée trop tard : elle ne sonne pas, l'appel manqué est dit.
+    Tardif { qui: Qui, message: Box<Message> },
     /// Réponse à [`Action::Relais`] ; `None` : pas d'identifiants.
     Relais { essai: u64, relais: Option<Relais> },
     /// Réponse à [`Action::Media`] : la caméra est allumée ou non ; `None` : micro refusé.
@@ -334,8 +337,8 @@ pub enum Action {
     /// Son à jouer à la place du précédent, un seul à la fois ; aucun : silence.
     Son(Option<Son>),
     /// Micro et caméra permis jusqu'à `jusqu_a` (horloge monotone), à la place du bail d'avant :
-    /// sans bail neuf à cette heure, l'app les coupe seule, sans attendre la machine. `None` : l'app
-    /// les coupe tout de suite, et lâche ceux qui s'ouvriraient encore.
+    /// sans bail neuf à cette heure, l'app coupe seule le son et l'image, sans lâcher le micro, et les
+    /// rend au bail suivant. `None` : l'app lâche tout de suite, et lâche ceux qui s'ouvriraient encore.
     Permis { jusqu_a: Option<u64> },
     /// Appel de `qui` resté sans réponse, ou arrivé pendant un autre. `en_trop` : 0, une ligne de
     /// plus ; sinon, appels de suite qui n'ont pas sonné (trop de sonneries), une seule ligne dont
@@ -1744,6 +1747,27 @@ impl Appels {
                         });
                     }
                     _ => {}
+                }
+            }
+            Evenement::Tardif { qui, message } => {
+                let Some(nous) = self.nous.get(&qui.identite) else {
+                    return out;
+                };
+                let a = self
+                    .appels
+                    .entry(qui)
+                    .or_insert_with(|| Appel::nouveau(nous, qui, t));
+                if let Message::AppelSonne { appel, video, pour } = *message
+                    && pour.contains(&a.moi)
+                    && a.sonnee != Some(appel)
+                    && !a.occupe()
+                    && a.compter(&mut s, appel, video)
+                {
+                    s.out.push(Action::Manque {
+                        qui,
+                        video,
+                        en_trop: 0,
+                    });
                 }
             }
             Evenement::Relais { essai, relais } => {

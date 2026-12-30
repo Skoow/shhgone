@@ -640,6 +640,23 @@ impl Fil {
         })
     }
 
+    /// File des envois illisible ou absente : ses messages ne partiront plus, la personne les
+    /// renvoie.
+    pub fn perdus(&mut self) {
+        let message = |s: &&Sortant| matches!(s.quoi, Quoi::Ecrire { message: true, .. });
+        let partiront = self.sortie.iter().filter(message).filter_map(|s| s.cible);
+        let partiront: BTreeSet<Id> = partiront.collect();
+        let attente = self.lignes.values().filter(|l| l.etat == Etat::Attente);
+        for id in attente.map(|l| l.id).collect::<Vec<_>>() {
+            if partiront.contains(&id) {
+                continue;
+            }
+            if let Some(l) = self.changer(&id) {
+                l.etat = Etat::Echec;
+            }
+        }
+    }
+
     /// Octets de la ligne `n` à ranger ; `None` : à effacer.
     pub fn ranger_ligne(&self, n: u64, compte: &str) -> Option<Secret> {
         en_octets(self.lignes.get(&n)?.en_json()?, compte)

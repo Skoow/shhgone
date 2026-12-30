@@ -396,10 +396,12 @@ pub enum Action {
         ecriture: u64,
         blocages: Vec<Blocage>,
     },
-    /// Message d'appel reçu du contact `ik`.
+    /// Message d'appel reçu du contact `ik`. `tard` : sonnerie écrite il y a plus d'une heure
+    /// (retenue par le serveur, ou horloges qui diffèrent), à dire sans sonner.
     Appel {
         ik: Ik,
         message: Box<Message>,
+        tard: bool,
     },
     /// Réponse à [`Evenement::Relais`] (`credential` : secret de courte durée).
     Relais {
@@ -517,7 +519,8 @@ enum Pas {
     /// Conversation perdue : libérée, point et transport arrêtés.
     Lacher,
     Volatil(Vec<u8>),
-    Appel(Box<Message>),
+    /// Vrai : sonnerie trop vieille.
+    Appel(Box<Message>, bool),
 }
 
 enum Attente {
@@ -1738,8 +1741,7 @@ impl Conversations {
                 Ok(ranger(x, [Pas::Volatil(trame)].into()))
             }
             Sorte::Volatile(trame) => {
-                // Une sonnerie retenue plus d'une heure par le serveur ne sonne pas (large : les
-                // horloges des deux téléphones diffèrent). Tout ce qui n'est pas un message : refusé, l'état rangé est relu.
+                // Tout ce qui n'est pas un message : refusé, l'état rangé est relu.
                 let Recu::Message { donnees, .. } = self
                     .conv(boite)?
                     .recevoir_trame(0, &trame)
@@ -1758,16 +1760,14 @@ impl Conversations {
                             | Message::AppelRefus { .. }
                     )
                 };
-                let a_temps = |e: &Enveloppe| {
-                    !matches!(e.message, Message::AppelSonne { .. })
-                        || cx.maintenant <= e.heure_ms.saturating_add(HEURE)
-                };
-                let e = decoder(&donnees).ok().filter(a_temps);
-                let m = e.map(|e| e.message).filter(appel);
-                Ok(ranger(
-                    x,
-                    m.map(|m| Pas::Appel(Box::new(m))).into_iter().collect(),
-                ))
+                let e = decoder(&donnees).ok().filter(|e| appel(&e.message));
+                let pas = e.map(|e| {
+                    // Une heure : large, les horloges des deux téléphones diffèrent.
+                    let tard = matches!(e.message, Message::AppelSonne { .. })
+                        && cx.maintenant > e.heure_ms.saturating_add(HEURE);
+                    Pas::Appel(Box::new(e.message), tard)
+                });
+                Ok(ranger(x, pas.into_iter().collect()))
             }
             Sorte::AJour => self.a_jour(cx, boite, g),
             _ => Ok(Lance::Rien),
@@ -2108,6 +2108,15 @@ impl Conversations {
         Ok(Lance::Ranger(Box::new(x), avant, pas))
     }
 
+    /// Le serveur répond, et tout n'est pas encore relu : un message scellé maintenant le serait
+    /// peut-être sous des clés que l'autre n'a plus.
+    pub(crate) fn en_retard(&self) -> bool {
+        let mut l = self.garde.convs.iter();
+        let relues = l.all(|(b, g)| !g.accepte || g.perdue || self.transport.pret(b));
+        let calme = self.cours.is_empty() && self.files.is_empty();
+        self.transport.relie() && !(relues && calme)
+    }
+
     /// L'identité finit : un message `fin` pour chaque conversation acceptée. Perdue, en retour par
     /// le point ou bloquée : rien, l'autre garde une discussion muette.
     pub(crate) fn adieux(&mut self, cx: &Cx) -> Vec<Adieu> {
@@ -2427,10 +2436,11 @@ impl Conversations {
                     self.transport(cx, transport::Evenement::Volatil { boite, trame }, out);
                     Ok(None)
                 }
-                Pas::Appel(message) => {
+                Pas::Appel(message, tard) => {
                     out.push(Action::Appel {
                         ik: g.ik_autre,
                         message,
+                        tard,
                     });
                     Ok(None)
                 }

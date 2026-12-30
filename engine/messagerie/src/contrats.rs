@@ -190,7 +190,7 @@ pub(crate) fn messages(d: &Discussions, c: &Conversations, cx: &Cx) -> Vec<Contr
 pub(crate) struct Veilleur {
     ecart: Option<(Contrat, u64, Option<u64>)>,
     /// Ce qui dure dans un appel, et depuis quand.
-    durees: BTreeMap<(Contrat, Qui), u64>,
+    pub durees: BTreeMap<(Contrat, Qui), u64>,
 }
 
 pub(crate) struct Reaction {

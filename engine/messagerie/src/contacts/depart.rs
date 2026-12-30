@@ -66,10 +66,10 @@ fn lire_note(octets: &[u8]) -> Option<(Boite, VecDeque<Adieu>)> {
 }
 
 impl Depart {
-    pub fn nouveau(id: IdIdentite, boite: Boite, adieux: Vec<Adieu>) -> Self {
+    pub fn nouveau(id: IdIdentite, demandes: Vec<u64>, boite: Boite, adieux: Vec<Adieu>) -> Self {
         Self {
             id,
-            demandes: Vec::new(),
+            demandes,
             boite,
             adieux: adieux.into(),
             etape: Etape::Note,
@@ -85,7 +85,7 @@ impl Depart {
         let (boite, adieux) = lire_note(note).unwrap_or_default();
         Self {
             etape: Etape::Coffre,
-            ..Self::nouveau(id, boite, adieux.into())
+            ..Self::nouveau(id, Vec::new(), boite, adieux.into())
         }
     }
 

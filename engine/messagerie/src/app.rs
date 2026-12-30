@@ -261,6 +261,7 @@ impl App {
         if self.ferme {
             let vide = self.contacts.is_none() && self.appels.is_none();
             let vide = vide && self.discussions.is_empty() && self.profil.valeur().is_none();
+            let vide = vide && self.boucliers.is_empty() && self.veilleur.durees.is_empty();
             return if vide && self.ecarts.liste().is_empty() {
                 Vec::new()
             } else {
@@ -709,9 +710,14 @@ impl App {
             C::Conversations(V::Reveiller { a }) => {
                 self.reveils_conv.insert(soi, a);
             }
-            C::Conversations(V::Appel { ik, message }) => {
+            C::Conversations(V::Appel { ik, message, tard }) => {
                 let qui = Qui { identite: soi, ik };
-                self.aux_appels(cx, appels::Evenement::Recu { qui, message }, out)
+                let e = if tard {
+                    appels::Evenement::Tardif { qui, message }
+                } else {
+                    appels::Evenement::Recu { qui, message }
+                };
+                self.aux_appels(cx, e, out)
             }
             C::Conversations(V::Message {
                 remise,
@@ -757,8 +763,10 @@ impl App {
                 self.aux_appels(cx, appels::Evenement::Relais { essai, relais }, out)
             }
             C::Identite { demande, resultat } => {
-                if let Ok(id) = resultat {
-                    self.identite_ouverte(cx, id, out);
+                match resultat {
+                    Ok(id) => self.identite_ouverte(cx, id, out),
+                    // Finie ou refusée : ses messages ne restent pas ici.
+                    Err(_) => self.gardees.retain(|soi, _| soi.is_none()),
                 }
                 out.push(Action::Contacts(C::Identite { demande, resultat }));
             }
@@ -974,6 +982,8 @@ impl App {
         (self.appels, self.contacts, self.depart) = (None, None, None);
         self.discussions.clear();
         self.gardees.clear();
+        self.boucliers.clear();
+        self.veilleur = Veilleur::default();
         self.ecarts.vider();
         self.ferme = true;
     }
