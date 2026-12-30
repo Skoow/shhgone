@@ -52,6 +52,10 @@ func nouveauBancComptes(avecComptes bool) *bancComptes {
 				b.bannis = append(b.bannis, "liste "+itoa(page))
 				return []compte.BanVue{vue}, 1, b.errBan
 			},
+			Trouver: func(id string) (compte.BanVue, error) {
+				b.bannis = append(b.bannis, "trouver "+id)
+				return vue, b.errBan
+			},
 			Lever: func(id string) (compte.BanVue, error) {
 				b.bannis = append(b.bannis, "lever "+id)
 				return b.avant, b.errBan
@@ -121,6 +125,10 @@ func TestRoutesBannissements(t *testing.T) {
 	if code != 200 || corps != `{"bannis":[{"id":"B-0000-0000-00000","debut":"2026-11-14","motif":6}],"total":1,"page":2,"par_page":50}` {
 		t.Fatal(code, corps)
 	}
+	code, corps = b.post("/api/banned", `{"id":"B-1"}`)
+	if code != 200 || corps != `{"bannis":[{"id":"B-0000-0000-00000","debut":"2026-11-14","motif":6}],"total":1,"page":0,"par_page":50}` {
+		t.Fatal(code, corps)
+	}
 	b.avant = compte.BanVue{ID: "B-1", Debut: "2026-11-14", Motif: 3}
 	code, corps = b.post("/api/banned/action", `{"id":"B-1","action":"lever"}`)
 	if code != 200 || corps != `{"avant":{"id":"B-1","debut":"2026-11-14","motif":3}}` {
@@ -130,7 +138,7 @@ func TestRoutesBannissements(t *testing.T) {
 	if code != 200 || corps != `{"ban":{"id":"B-0000-0000-00000","debut":"2026-11-14","motif":6}}` {
 		t.Fatal(code, corps)
 	}
-	want := []string{"liste 2", "lever B-1", "bannir " + pseudoTape + " 4"}
+	want := []string{"liste 2", "trouver B-1", "lever B-1", "bannir " + pseudoTape + " 4"}
 	if strings.Join(b.bannis, ";") != strings.Join(want, ";") {
 		t.Fatalf("%q", b.bannis)
 	}

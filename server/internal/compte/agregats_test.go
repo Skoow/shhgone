@@ -56,7 +56,12 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	b.clk.Add(7 * 24 * time.Hour)
 	totaux := func(want ...int64) {
 		t.Helper()
-		crees, effaces, comptes, actifs := b.s.TotauxMois()
+		crees, effaces := b.s.Mouvements()
+		p, err := b.s.Presents()
+		if err != nil {
+			t.Fatal(err)
+		}
+		comptes, actifs := p.Comptes, p.Actifs
 		if got := []int64{crees, effaces, comptes, actifs}; !reflect.DeepEqual(got, want) {
 			t.Errorf("créés, effacés, comptes, actifs du mois : %v, attendu %v", got, want)
 		}

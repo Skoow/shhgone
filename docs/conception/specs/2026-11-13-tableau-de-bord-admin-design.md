@@ -275,3 +275,15 @@ Décisions du propriétaire du 6 décembre (campagne d'essais, n° 1, 36, 37) et
 - **Deux gels** au lieu d'un : nouveaux comptes (`gel-comptes`) et nouveaux fichiers (`gel-fichiers`), un bouton chacun, `POST /api/freeze|unfreeze/comptes|fichiers`, `shhdrop admin freeze|unfreeze [comptes|fichiers]` (sans rien : les deux, comme la commande d'urgence).
 - **« Sessions ouvertes » retiré** : un compte n'a qu'une session, le nombre répétait « Comptes ». Liste des modules Go retirée.
 - **Pas de courbe « comptes actifs par jour »** : le serveur ne le sait pas. Il garde le mois du dernier usage (`vu_mois`) et l'échéance de la session, qui ne change plus après deux mois environ ; le dernier usage en mémoire est oublié après 2 h. Compter juste demanderait d'écrire le jour d'activité de chaque compte.
+
+## Reprise du 30 décembre 2026
+
+Ce qui suit remplace les passages contraires plus haut ; les onglets et la relecture 100 ms après chaque réponse ne changent pas.
+
+- `POST /api/state` et `POST /api/entretien` : le corps est la dernière `suite` reçue (une empreinte par section, sans valeur en dehors du processus) ; la réponse ne porte que les sections changées, `{}` si rien n'a bougé. `GET` rend tout.
+- Totaux de comptes relus au plus toutes les 20 fois la durée d'une lecture ; index `passkeys(h, be)`.
+- « 7 jours » : les 7 derniers jours finis, comparés aux 7 d'avant.
+- `POST /api/banned` accepte `{id}` pour retrouver un seul banni par son numéro.
+- Serveur injoignable : aucune action ne part, pour ne jamais donner le jeton à un autre programme sur ce port.
+- Une section illisible n'est jamais dite bonne.
+- En-têtes de page (CSP, cadre, permissions) sur les fichiers de la page seulement ; `no-store`, `nosniff` et CORP partout.

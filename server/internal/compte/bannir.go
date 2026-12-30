@@ -308,6 +308,22 @@ func (s *Service) LeverBan(id string) (BanVue, error) {
 	return avant, nil
 }
 
+// Ban : le bannissement de ce numéro (« B-… »). Mal formé : ErrRequete ; inconnu : ErrEtape.
+func (s *Service) Ban(id string) (BanVue, error) {
+	k, ok := lireIDBan(id)
+	if !ok {
+		return BanVue{}, ErrRequete
+	}
+	l, err := scanBan(s.db.QueryRow(`SELECT `+colonnesBan+` FROM bannis WHERE id=?`, k[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrEtape
+	}
+	if err != nil {
+		return BanVue{}, err
+	}
+	return l.vue(), nil
+}
+
 // ListeBans : bannissements, du plus récent au plus ancien, 50 par page ; rend aussi le nombre
 // total.
 func (s *Service) ListeBans(page int) ([]BanVue, int, error) {

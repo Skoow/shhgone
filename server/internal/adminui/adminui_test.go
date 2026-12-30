@@ -106,7 +106,7 @@ func TestRefusUniforme(t *testing.T) {
 		"geler sans jeton":        {method: "POST", path: "/api/freeze/comptes"},
 		"route inconnue":          {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
 		"mauvaise méthode":        {method: "GET", path: "/api/freeze/comptes", hdr: [][2]string{bon()}},
-		"mauvaise méthode 2":      {method: "POST", path: "/api/state", hdr: [][2]string{bon()}},
+		"mauvaise méthode 2":      {method: "PUT", path: "/api/state", hdr: [][2]string{bon()}},
 		"paramètre d'URL":         {method: "GET", path: "/api/state?x=1", hdr: [][2]string{bon()}},
 		"jeton dans l'URL":        {method: "GET", path: "/api/state?token=" + jeton},
 		"pair distant":            {method: "GET", path: "/api/state", pair: "203.0.113.7:5000", hdr: [][2]string{bon()}},
@@ -430,7 +430,7 @@ func TestPageOublieLeJeton(t *testing.T) {
 		}
 	}
 	for _, attendu := range []string{"r.statut === 404 ? 'refus'", "Date.now() - debut > GRACE", "addEventListener('pagehide', () => fermer(''))",
-		"AbortSignal.timeout(", "if (!s) throw", "t === maPage", "if (document.hidden)"} {
+		"AbortSignal.timeout(", "if (!s) throw", "t === maPage", "coupe = true", "if (coupe) return", "if (document.hidden)"} {
 		if !strings.Contains(s, attendu) {
 			t.Errorf("le script n'a plus %q", attendu)
 		}

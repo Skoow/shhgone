@@ -302,15 +302,15 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	const presents = 12
 	b := nouveauBancStats(t, presents)
 	type attendu struct {
-		cpt          compte.AgregatsComptes
-		u            adminui.Usage
-		auj          historique.Compteurs
-		mois         historique.Mois
-		place, occup int64
+		cpt                compte.AgregatsComptes
+		u                  adminui.Usage
+		auj                historique.Compteurs
+		mois               historique.Mois
+		messages, fichiers int64
 	}
 	reserve := b.cfg.StorageMaxBytes / boites.PartMessagerie
 	x := attendu{cpt: compte.AgregatsComptes{Comptes: presents, Max: 100, Passkeys: presents, PasskeysPRF: presents},
-		mois: historique.Mois{Comptes: presents, Actifs: presents}, place: reserve}
+		mois: historique.Mois{Comptes: presents, Actifs: presents}}
 	comparer := func(quand string) (ecarts []string) {
 		st := b.etat()
 		if st.Comptes == nil || *st.Comptes != x.cpt {
@@ -323,10 +323,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 			ecarts = append(ecarts, fmt.Sprintf("%s : usage\n%+v\nattendu\n%+v", quand, u, x.u))
 		}
 		a := st.Historique.Aujourdhui
-		if a.DisqueLibre == 0 {
-			ecarts = append(ecarts, fmt.Sprintf("%s : disque non lu", quand))
-		}
-		x.auj.DisqueLibre, x.auj.PicEnvois, x.auj.PicLectures = a.DisqueLibre, a.PicEnvois, a.PicLectures
+		x.auj.DisqueLibre, x.auj.PicEnvois, x.auj.PicLectures = 0, a.PicEnvois, a.PicLectures
 		if a != x.auj {
 			ecarts = append(ecarts, fmt.Sprintf("%s : aujourd'hui\n%+v\nattendu\n%+v", quand, a, x.auj))
 		}
@@ -334,8 +331,8 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 		if st.Historique.Mois != x.mois {
 			ecarts = append(ecarts, fmt.Sprintf("%s : mois\n%+v\nattendu\n%+v", quand, st.Historique.Mois, x.mois))
 		}
-		if s := st.Stockage; s.Utilise != x.place || s.MessagerieOccupe != x.occup || s.Restant != s.Plafond-x.place {
-			ecarts = append(ecarts, fmt.Sprintf("%s : stockage %+v, attendu %d occupés, %d tenus", quand, s, x.occup, x.place))
+		if s := st.Stockage; s.Messages != x.messages || s.Fichiers != x.fichiers || s.MessagesMax != reserve || s.FichiersMax != b.cfg.StorageMaxBytes-reserve {
+			ecarts = append(ecarts, fmt.Sprintf("%s : stockage %+v, attendu %d de messages, %d de fichiers", quand, s, x.messages, x.fichiers))
 		}
 		return ecarts
 	}
@@ -370,7 +367,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	for range 2 {
 		b.demande(c, boites.EnrAccuse, []byte{boites.DemDeposer}, id, b.ecriture[:], []byte{2}, trame4(), trame4())
 	}
-	x.mois.Depots, x.occup = 1, 2*boites.TailleTrame
+	x.mois.Depots, x.messages = 1, 2*boites.TailleTrame
 	verifier("un message")
 
 	// Un fichier d'un morceau, envoyé puis lu.
@@ -379,7 +376,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	b.segment("PUT", jetonFichier(r), 0, alea(segments.SegmentSize(1, 0)), 204)
 	taille := segments.TotalSize(1)
 	x.u.OctetsRecus, x.auj.OctetsRecus, x.mois.OctetsRecus = taille, taille, taille
-	x.occup, x.place, x.auj.OctetsUtilises = x.occup+taille, x.place+taille, taille
+	x.fichiers, x.auj.OctetsUtilises = taille, taille
 	verifier("un fichier envoyé")
 	r = b.demande(c, boites.EnrResultat, []byte{boites.DemOuvrirFic}, alea(16), b.boite[:], b.lecteurs[1][:], fic)
 	b.segment("GET", jetonFichier(r), 0, nil, 200)
@@ -399,7 +396,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	x.u.RefusCapacite = 1
 	b.demande(c, boites.EnrRefus, []byte{boites.DemCreerFic}, alea(16), b.ecriture[:], b.lecteurs[0][:], []byte{0, 0, 0, 1})
 	verifier("gel")
-	if s := b.etat().Sante; !s.ComptesGeles || !s.FichiersGeles {
+	if s := b.etat().Sante; !s.ComptesGeles || !s.FichiersGeles || !s.FichiersActif {
 		t.Fatalf("gels : %+v", s)
 	}
 	b.admin("/api/unfreeze/comptes", "")

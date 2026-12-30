@@ -123,6 +123,7 @@ func TestTableauDeBord(t *testing.T) {
 	if json.Unmarshal([]byte(body), &brut) != nil || json.Unmarshal([]byte(body), &st) != nil {
 		t.Fatalf("JSON : %s", body)
 	}
+	delete(brut.(map[string]any), "suite") // empreinte des parties (adminui/suite.go)
 	var chaines []string
 	chainesDe(brut, &chaines)
 	for _, c := range chaines {
@@ -136,11 +137,11 @@ func TestTableauDeBord(t *testing.T) {
 		regexp.MustCompile(`\d+\.\d+\.\d+\.\d+|20\d\d-\d\d-\d\d`).MatchString(body) {
 		t.Fatalf("fuite dans l'état : %s", body)
 	}
-	if st.Stockage.Plafond != 1<<30 || st.Stockage.Restant != 1<<30 ||
+	if st.Stockage.FichiersMax != 1<<30 || st.Stockage.MessagesMax != 0 ||
 		st.Stockage.DisqueLibre == 0 || st.Stockage.DisqueTotal < st.Stockage.DisqueLibre ||
 		st.Sante.ComptesGeles || st.Sante.FichiersGeles || st.Sante.ComptesActif ||
-		st.Memoire.Goroutines == 0 || st.Memoire.Utilisee == 0 ||
-		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 || st.Capacite.AppelsDisqueMax == 0 ||
+		st.Memoire.Utilisee == 0 || st.Sante.FichiersActif ||
+		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 ||
 		st.Sante.RelaisTurn ||
 		st.Sante.AppelsOfferts || st.Sante.Maintenance != "aucune" || st.Sante.MaintenanceDebut != 0 {
 		t.Fatalf("état incohérent : %+v", st)
@@ -360,8 +361,7 @@ func TestTableauDeBordAppels(t *testing.T) {
 	}
 }
 
-// Compte actif : la part réservée à la messagerie, même vide, compte dans la place utilisée, comme
-// pour les nouveaux fichiers ; les octets occupés sont dits à part, en un total.
+// Compte actif : messages et fichiers ont chacun leur place et leurs octets, en totaux.
 func TestTableauDeBordMessagerie(t *testing.T) {
 	cfg := adminSetup(t)
 	cfg.Listen, cfg.StorageMaxBytes = "127.0.0.1:0", 1<<30
@@ -382,7 +382,7 @@ func TestTableauDeBordMessagerie(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	part := cfg.StorageMaxBytes / boites.PartMessagerie
-	if s := st.Stockage; s.MessagerieOccupe != boites.TaillePoint || s.Utilise != part || s.Restant != cfg.StorageMaxBytes-part {
+	if s := st.Stockage; s.Messages != boites.TaillePoint || s.MessagesMax != part || s.Fichiers != 0 || s.FichiersMax != cfg.StorageMaxBytes-part {
 		t.Fatalf("%+v", s)
 	}
 }

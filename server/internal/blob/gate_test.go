@@ -41,7 +41,7 @@ func TestGatePlacesRendues(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if g.InUse() != 0 {
+	if len(g.c) != 0 {
 		t.Fatal("places non rendues")
 	}
 }

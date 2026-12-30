@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/attestation"
@@ -533,7 +534,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	// Tableau de bord d'administration : écouteur à part, après l'écouteur public ; s'il ne
 	// s'ouvre pas, le serveur public tourne quand même.
-	ad := adminDeps{gate: gate, probes: probes, start: start}
+	ad := adminDeps{probes: probes, start: start, presents: &adminui.Repos[compte.Presents]{}}
 	if cpt != nil {
 		ad.cpt, ad.boites, ad.vidages = cpt.svc, cpt.boites, []*store.Vidage{cpt.vidageComptes, cpt.vidage}
 	}

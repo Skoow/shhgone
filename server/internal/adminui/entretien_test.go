@@ -377,8 +377,8 @@ func TestEntretienRoute(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &e) != nil || e.Fichier != "invalide" {
 		t.Fatalf("relu : %s", w.Body.String())
 	}
-	if w := b.faire(req{method: "POST", path: "/api/entretien", hdr: [][2]string{bon()}}); w.Code != ref.Code {
-		t.Fatalf("POST : %d", w.Code)
+	if w := b.faire(req{method: "PUT", path: "/api/entretien", hdr: [][2]string{bon()}}); w.Code != ref.Code {
+		t.Fatalf("PUT : %d", w.Code)
 	}
 }
 

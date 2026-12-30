@@ -83,7 +83,7 @@ func TestCroisesChampsLusParLaPage(t *testing.T) {
 		return v
 	}
 	etat := lire("/api/state")
-	for _, f := range []string{"afficher", "appels", "afficherIndicateurs", "feuDisque", "feuMemoire", "feuErreurs", "feuMaintenance"} {
+	for _, f := range []string{"afficher", "appels", "afficherIndicateurs", "feuDisque", "feuMemoire", "feuComptes", "feuErreurs", "feuMaintenance"} {
 		suivre(etat, f, "e")
 	}
 	suivre(etat["sante"].(map[string]any), "sections", "s")

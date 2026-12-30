@@ -13,8 +13,8 @@
 <form id="entree" class="entree" autocomplete="off">
   <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone</p>
   <h1>Poste de pilotage</h1>
-  <p class="note">Le jeton reste dans la mémoire de cet onglet : rien n'est enregistré, il se redemande après un rechargement.</p>
-  <label for="jeton">Jeton d'administration</label>
+  <p class="note">Ton jeton n’est enregistré nulle part : la page le redemande à chaque ouverture.</p>
+  <label for="jeton">Jeton d’administration</label>
   <input id="jeton" type="password" autocomplete="off" spellcheck="false" required>
   <button class="agir" type="submit">Ouvrir</button>
   <p class="erreur" id="entree-erreur" role="alert"></p>
@@ -34,21 +34,18 @@
       <a href="#versions">Versions</a>
     </nav>
     <div class="session">
-      <p class="fraicheur" id="fraicheur" title="Relu deux fois par seconde quand cette page est affichée."></p>
+      <p class="fraicheur" id="fraicheur"></p>
       <button class="discret" type="button" id="quitter">Fermer</button>
     </div>
   </aside>
 
   <main class="contenu">
-    <p class="bandeau grave" id="perdu" role="alert" hidden>Serveur injoignable : ces chiffres ne sont plus à jour. La page reprend seule dès qu’il répond.</p>
+    <p class="bandeau grave" id="perdu" role="alert" hidden>Plus de nouvelles du serveur : les chiffres sont figés et les boutons bloqués. Vérifie que la fenêtre du tunnel SSH est ouverte. La page reprend toute seule.</p>
     <ul class="alertes" id="alertes" role="status" aria-label="Alertes" hidden></ul>
 
     <!-- Vue d'ensemble -->
     <section class="vue" id="s-ensemble" aria-labelledby="t-ensemble">
-      <header class="tete-vue">
-        <h2 id="t-ensemble">Vue d’ensemble</h2>
-        <div class="segments" role="radiogroup" aria-label="Période des indicateurs et des courbes" id="periodes"></div>
-      </header>
+      <header class="tete-vue"><h2 id="t-ensemble">Vue d’ensemble</h2></header>
 
       <div class="pouls" aria-labelledby="pouls-verdict">
         <p class="verdict" id="pouls-verdict"></p>
@@ -56,20 +53,24 @@
       </div>
 
       <div class="kpis" id="kpis"></div>
-      <p class="note legende" id="kpis-note"></p>
 
       <div class="grille">
         <section class="carte deux-tiers" aria-labelledby="t-principale">
-          <h3 id="t-principale" class="titre">Fichiers chiffrés reçus par jour</h3>
+          <div class="entete">
+            <h3 id="t-principale" class="titre"></h3>
+            <div class="segments" role="group" aria-label="Période de la courbe" id="periodes"></div>
+          </div>
           <div id="principale"></div>
         </section>
         <section class="carte" aria-labelledby="t-stockage">
-          <h3 class="titre" id="t-stockage">Stockage</h3>
+          <div class="entete">
+            <h3 class="titre" id="t-stockage">Place et mémoire</h3>
+            <button class="info" type="button" popovertarget="i-stockage" aria-label="Explication">i</button>
+          </div>
+          <div class="bulle-info" id="i-stockage" popover>
+            <p>Les messages<span class="si-fichiers"> et les fichiers</span> ont chacun leur place, fixée dans les réglages du serveur. Quand elle est pleine, un message attend sur le téléphone et repart plus tard<span class="si-fichiers"> ; un fichier est refusé</span>.</p>
+          </div>
           <div id="stockage"></div>
-        </section>
-        <section class="carte" aria-labelledby="t-memoire">
-          <h3 class="titre" id="t-memoire">Mémoire et moteur</h3>
-          <div id="memoire"></div>
         </section>
       </div>
     </section>
@@ -77,79 +78,104 @@
     <!-- Activité -->
     <section class="vue" id="s-activite" aria-labelledby="t-activite-v" hidden>
       <header class="tete-vue">
-        <h2 id="t-activite-v">Activité</h2>
-        <div class="segments" role="radiogroup" aria-label="Période des courbes" id="periodes-2"></div>
-        <p class="note">Totaux par jour (400 jours gardés) et par mois (sans limite) : des nombres seulement, rien qui désigne une personne ni une conversation. Un jour va de minuit à minuit UTC, <span id="minuit"></span> à l’heure d’ici. Le jour et le mois en cours sont à l’instant. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
+        <div class="entete-titre">
+          <h2 id="t-activite-v">Activité</h2>
+          <button class="info" type="button" popovertarget="i-activite" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-activite" popover>
+          <p>Seulement des totaux : rien ne dit qui a fait quoi. Les jours sont gardés 400 jours, les mois sans limite.</p>
+          <p>Une journée commence à minuit UTC, donc à <span id="minuit"></span> chez toi. Survole une courbe pour lire un jour.</p>
+        </div>
+        <div class="segments" role="group" aria-label="Période des courbes" id="periodes-2"></div>
       </header>
       <section class="carte" aria-labelledby="t-evolution" id="carte-evolution">
         <div class="entete">
-          <h3 class="titre" id="t-evolution">Évolution par mois</h3>
-          <div class="segments" role="radiogroup" aria-label="Mesure" id="mesures"></div>
+          <div class="entete-titre">
+            <h3 class="titre" id="t-evolution">Mois par mois</h3>
+            <button class="info" type="button" popovertarget="i-evolution" aria-label="Explication">i</button>
+          </div>
+          <div class="bulle-info" id="i-evolution" popover>
+            <p>Un compte est actif s’il a servi au moins une fois dans le mois.</p>
+            <p>Les envois comptent les messages, mais aussi les accusés de réception, les réactions et les faux envois qui brouillent les pistes : le serveur ne peut pas les distinguer.</p>
+            <p>Sous 10 comptes actifs, ces deux nombres sont cachés pour ne montrer personne.</p>
+          </div>
+          <div class="segments" role="group" aria-label="Ce qui est compté" id="mesures"></div>
         </div>
         <div id="evolution"></div>
       </section>
       <div class="courbes" id="courbes"></div>
 
       <section class="carte" aria-labelledby="t-resume" id="carte-resume">
-        <h3 class="titre" id="t-resume">Aujourd’hui et les 7 derniers jours</h3>
+        <h3 class="titre" id="t-resume">7 derniers jours finis, comparés aux 7 d’avant</h3>
         <table class="tableau empile resume">
-          <thead><tr><th scope="col">Indicateur</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">Hier</th><th scope="col" class="n">7 jours</th><th scope="col" class="n">7 jours d’avant</th><th scope="col" class="n">Évolution</th></tr></thead>
+          <thead><tr><th scope="col">Total</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">Hier</th><th scope="col" class="n">7 jours finis</th><th scope="col" class="n">7 jours d’avant</th><th scope="col" class="n">Évolution</th></tr></thead>
           <tbody id="resume"></tbody>
         </table>
       </section>
 
-      <div class="grille">
-        <section class="carte deux-tiers" aria-labelledby="t-usage">
-          <h3 class="titre" id="t-usage">Depuis le démarrage</h3>
-          <p class="note">En mémoire seulement : repart de zéro au redémarrage.</p>
-          <dl class="faits" id="usage-details"></dl>
-        </section>
-        <section class="carte" aria-labelledby="t-charge">
-          <h3 class="titre" id="t-charge">Charge et places</h3>
-          <div id="charge"></div>
-        </section>
-        <section class="carte deux-tiers" aria-labelledby="t-appels" id="carte-appels" hidden>
-          <h3 class="titre" id="t-appels">Appels audio et vidéo</h3>
-          <ul class="badges" id="appels-pastilles"></ul>
-          <dl class="faits" id="appels"></dl>
-          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les identifiants du relais qu'il a donnés. Sous 10 comptes actifs dans le mois, ce nombre ne change qu'une fois par minute, pour ne pas dater l'appel d'une personne.</p>
-        </section>
-      </div>
+      <section class="carte" aria-labelledby="t-charge" id="carte-charge" hidden>
+        <div class="entete">
+          <h3 class="titre" id="t-charge">En ce moment</h3>
+          <button class="info" type="button" popovertarget="i-charge" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-charge" popover>
+          <p>Le serveur ne voit aucun appel : il donne seulement une autorisation à chaque personne qui appelle.</p>
+          <p>Sous 10 personnes, le nombre de téléphones connectés est caché et celui des appels ne bouge qu’une fois par minute, pour ne montrer personne.</p>
+        </div>
+        <div id="charge"></div>
+        <dl class="faits" id="appels"></dl>
+      </section>
     </section>
 
     <!-- Erreurs -->
     <section class="vue" id="s-erreurs" aria-labelledby="t-erreurs-v" hidden>
-      <header class="tete-vue">
-        <h2 id="t-erreurs-v">Erreurs</h2>
-        <p class="note">Des catégories fixes et des nombres : jamais le texte d’une erreur, une route exacte, une adresse ni un identifiant. Feu « Erreurs » : orange dès une erreur du jour, rouge à partir de 10 erreurs serveur ou d’une panique dans la journée.</p>
-      </header>
-      <p class="bandeau" id="historique-absent" role="alert" hidden>Historique indisponible : stats.db est illisible ou vient d’une version plus récente. Le service n’est pas touché ; voir deploy/README.md, « Tableau de bord d’administration ».</p>
+      <header class="tete-vue"><h2 id="t-erreurs-v">Erreurs</h2></header>
+      <p class="bandeau" id="historique-absent" role="alert" hidden>Historique illisible. Le service marche quand même, mais les totaux des jours et des erreurs ne s’affichent pas. Marche à suivre : deploy/README.md, « Historique quotidien ».</p>
       <section class="carte" aria-labelledby="t-erreurs">
-        <h3 class="titre" id="t-erreurs">Ce que le serveur sait d’anormal</h3>
-        <p class="note">« Dernière fois » : à l’heure près, depuis le démarrage seulement ; les jours d’avant se lisent dans les courbes.</p>
+        <div class="entete">
+          <h3 class="titre" id="t-erreurs">Ce qui n’a pas marché</h3>
+          <button class="info" type="button" popovertarget="i-erreurs" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-erreurs" popover>
+          <p>Une ligne rouge : un problème aujourd’hui. Donne son nom, le nombre et l’heure à la conversation de développement.</p>
+          <p>Une ligne orange : le serveur a refusé des demandes trop rapides pour se protéger. Rien à faire, sauf si le nombre grimpe.</p>
+          <p>La dernière fois est donnée à l’heure près, depuis le démarrage du serveur.</p>
+        </div>
         <table class="tableau empile">
-          <thead><tr><th scope="col">Catégorie</th><th scope="col" class="n">Depuis le démarrage</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">7 jours</th><th scope="col" class="n">Dernière fois</th></tr></thead>
+          <thead><tr><th scope="col">Problème</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">7 jours finis</th><th scope="col" class="n">Depuis le démarrage</th><th scope="col" class="n">Dernière fois</th></tr></thead>
           <tbody id="erreurs-table"></tbody>
         </table>
       </section>
       <section class="carte" aria-labelledby="t-indicateurs">
-        <h3 class="titre" id="t-indicateurs">Santé du service</h3>
-        <p class="note">Temps de réponse : requêtes courtes de l’API sur la dernière heure, en mémoire (ni transferts de fichiers, ni connexions tenues ouvertes).</p>
+        <div class="entete">
+          <h3 class="titre" id="t-indicateurs">Vitesse du serveur</h3>
+          <button class="info" type="button" popovertarget="i-indicateurs" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-indicateurs" popover>
+          <p>Temps mis pour répondre aux demandes courtes de la dernière heure. Sous 100 ms, personne ne le sent.</p>
+          <p>Les refus viennent du serveur plein, des inscriptions gelées ou d’une maintenance.</p>
+        </div>
         <dl class="faits" id="indicateurs"></dl>
       </section>
     </section>
 
     <!-- Comptes -->
     <section class="vue" id="s-comptes" aria-labelledby="t-comptes-v" hidden>
-      <header class="tete-vue">
-        <h2 id="t-comptes-v">Comptes</h2>
-        <p class="note">Des nombres, jamais une adresse, un pseudo ni un compte. Ils bougent à l'instant : avec très peu de comptes, un nombre qui change peut dire ce que fait une personne. Rien de cet instant n'est enregistré.</p>
-      </header>
-      <section class="carte" aria-labelledby="t-comptes" id="carte-comptes" hidden>
-        <h3 class="titre" id="t-comptes">Comptes</h3>
-        <p class="bandeau" id="comptes-absents" role="status" hidden>Base des comptes illisible pour l’instant.</p>
+      <header class="tete-vue"><h2 id="t-comptes-v">Comptes</h2></header>
+      <p class="bandeau grave" id="comptes-absents" role="status" hidden>Base des comptes illisible : personne ne peut se connecter ni s’inscrire. Sur le serveur : <code>sudo deploy/deploy.sh diagnose</code>.</p>
+      <section class="carte" aria-labelledby="t-comptes">
+        <div class="entete">
+          <h3 class="titre" id="t-comptes">En ce moment</h3>
+          <button class="info" type="button" popovertarget="i-comptes" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-comptes" popover>
+          <p>Une passkey qui ouvre les messages évite de taper la clé de récupération sur un nouvel appareil.</p>
+          <p>« Sur un seul appareil » : la passkey n’est copiée nulle part. Si la personne perd cet appareil, il ne lui reste que sa clé de récupération.</p>
+        </div>
         <dl class="chiffres" id="comptes-chiffres"></dl>
-        <h4 class="sous-titre">Depuis le démarrage</h4>
+      </section>
+      <section class="carte" aria-labelledby="t-comptes-usage">
+        <h3 class="titre" id="t-comptes-usage">Depuis le démarrage du serveur</h3>
         <dl class="chiffres" id="comptes-usage"></dl>
       </section>
     </section>
@@ -157,53 +183,75 @@
     <!-- Modération -->
     <section class="vue" id="s-moderation" aria-labelledby="t-moderation-v" hidden>
       <header class="tete-vue"><h2 id="t-moderation-v">Modération</h2></header>
-      <section class="carte" aria-labelledby="t-bannir" id="carte-bannir" hidden>
-        <h3 class="titre" id="t-bannir">Bannir</h3>
-        <p class="note">Le pseudo principal exact, tel qu'il est écrit dans le signalement : son compte est bloqué tout de suite, puis effacé 7 jours après. À la connexion, la personne lit le motif, le numéro « B-… », la date d'effacement et l'adresse pour contester. « Lever » dans la liste, avant cette date, rend le compte ; ensuite le compte est perdu, et il ne reste que l'entrée « B-… » (date, motif, empreintes), qui rend son pseudo exact et ses passkeys inutilisables. Le champ est vidé aussitôt ; le pseudo n'est ni gardé ni affiché ensuite.</p>
+      <section class="carte" aria-labelledby="t-bannir">
+        <div class="entete">
+          <h3 class="titre" id="t-bannir">Bannir un compte</h3>
+          <button class="info" type="button" popovertarget="i-bannir" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-bannir" popover>
+          <p>Le compte est bloqué tout de suite et effacé une semaine plus tard. Avant cette date, « Lever » le rend tel quel. Après, il est perdu : « Lever » libère seulement le pseudo et les passkeys.</p>
+          <p>À la connexion, la personne lit le motif, son numéro B-…, la date d’effacement et l’adresse pour contester.</p>
+          <p>Le pseudo que tu tapes n’est ni gardé ni réaffiché.</p>
+        </div>
         <form id="bannir" class="formulaire" autocomplete="off">
-          <label for="bannir-cible">Pseudo exact</label>
-          <input id="bannir-cible" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" required>
-          <label for="bannir-motif">Motif</label>
-          <select id="bannir-motif"></select>
-          <button class="detruire" type="submit" id="bannir-bouton">Bannir</button>
+          <div>
+            <label for="bannir-cible">Pseudo exact, comme dans le signalement</label>
+            <input id="bannir-cible" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" required>
+          </div>
+          <div>
+            <label for="bannir-motif">Motif</label>
+            <select id="bannir-motif" required></select>
+          </div>
+          <button class="detruire serveur" type="submit" id="bannir-bouton">Bannir</button>
         </form>
         <p class="resultat" id="bannir-resultat" role="status"></p>
       </section>
 
-      <section class="carte" aria-labelledby="t-bannis" id="carte-bannis" hidden>
-        <h3 class="titre" id="t-bannis">Bannis</h3>
-        <p class="note" id="bannis-total"></p>
+      <section class="carte" aria-labelledby="t-bannis" id="carte-bannis">
+        <div class="entete">
+          <h3 class="titre" id="t-bannis" tabindex="-1">Bannis</h3>
+          <p class="note" id="bannis-total"></p>
+        </div>
+        <form id="ban-numero" class="outils" role="search" autocomplete="off">
+          <input id="ban-id" type="text" aria-label="Numéro du bannissement" placeholder="Numéro B-…" autocapitalize="characters" spellcheck="false" maxlength="17">
+          <button class="discret" type="submit">Trouver</button>
+          <button class="discret" type="button" id="ban-tous" hidden>Tout voir</button>
+        </form>
         <ul class="liste" id="bannis"></ul>
         <div class="pages" id="bannis-pages" hidden>
           <button class="discret" type="button" id="page-avant">Page précédente</button>
           <button class="discret" type="button" id="page-apres">Page suivante</button>
         </div>
-        <p class="resultat" id="bannis-resultat" role="status"></p>
       </section>
     </section>
 
     <!-- Actions -->
     <section class="vue" id="s-actions" aria-labelledby="t-actions-v" hidden>
-      <header class="tete-vue">
-        <h2 id="t-actions-v">Actions</h2>
-        <p class="note">Chaque action demande un second appui dans les 5 secondes.</p>
-      </header>
-      <p class="resultat encart" id="resultat" role="status"></p>
+      <header class="tete-vue"><h2 id="t-actions-v">Actions</h2></header>
       <div class="grille deux">
         <section class="carte action" aria-labelledby="t-gel-comptes">
           <h3 class="titre" id="t-gel-comptes">Nouveaux comptes</h3>
           <p class="note" id="gel-comptes-etat"></p>
           <p class="note" id="maint-etat" hidden></p>
-          <button class="attention" type="button" id="gel-comptes" aria-describedby="t-gel-comptes"></button>
+          <button class="ambre serveur" type="button" id="gel-comptes" aria-describedby="t-gel-comptes"></button>
+          <p class="resultat" id="gel-comptes-resultat" role="status"></p>
         </section>
-        <section class="carte action" aria-labelledby="t-gel-fichiers">
+        <section class="carte action" aria-labelledby="t-gel-fichiers" id="carte-gel-fichiers" hidden>
           <h3 class="titre" id="t-gel-fichiers">Nouveaux fichiers</h3>
           <p class="note" id="gel-fichiers-etat"></p>
-          <button class="attention" type="button" id="gel-fichiers" aria-describedby="t-gel-fichiers"></button>
+          <button class="ambre serveur" type="button" id="gel-fichiers" aria-describedby="t-gel-fichiers"></button>
+          <p class="resultat" id="gel-fichiers-resultat" role="status"></p>
         </section>
         <section class="carte" aria-labelledby="t-ssh">
-          <h3 class="titre" id="t-ssh">Par SSH seulement</h3>
-          <p class="note">Couper les appels tout de suite : <code>sudo docker stop shhdrop-relais-turn-1</code> sur la machine (le relais repart à la prochaine installation). Le serveur ne fait que donner des identifiants ; ceux déjà donnés valent jusqu'à 4 h : une coupure côté serveur n'arrêterait pas les appels en cours.</p>
+          <div class="entete">
+            <h3 class="titre" id="t-ssh">Couper les appels</h3>
+            <button class="info" type="button" popovertarget="i-ssh" aria-label="Explication">i</button>
+          </div>
+          <div class="bulle-info" id="i-ssh" popover>
+            <p>Pas de bouton ici : une autorisation d’appel déjà donnée vaut jusqu’à 4 h, donc seul l’arrêt du relais coupe les appels en cours. Il repart à la prochaine mise en ligne.</p>
+          </div>
+          <p class="note">À taper sur le serveur, par SSH :</p>
+          <p><code>sudo docker stop shhdrop-relais-turn-1</code></p>
         </section>
       </div>
     </section>
@@ -211,8 +259,14 @@
     <!-- Entretien (D42-71) -->
     <section class="vue" id="s-entretien" aria-labelledby="t-entretien-v" hidden>
       <header class="tete-vue">
-        <h2 id="t-entretien-v">Entretien</h2>
-        <p class="note">Écrit par les scripts de la machine (sauvegarde, mise en ligne, alerte toutes les 15 min) dans un fichier que le serveur lit sans rien pouvoir y changer. Le serveur ne joint rien lui-même : les failles connues des dépendances sont demandées à la base publique OSV par la machine, une fois par jour, avec les seuls noms et versions des paquets.</p>
+        <div class="entete-titre">
+          <h2 id="t-entretien-v">Entretien</h2>
+          <button class="info" type="button" popovertarget="i-entretien" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-entretien" popover>
+          <p>Ces nouvelles sont écrites par la machine : sauvegarde chaque nuit, contrôle toutes les 15 minutes, failles connues une fois par jour.</p>
+          <p>La sauvegarde passe en orange après 26 h et en rouge après 50 h.</p>
+        </div>
       </header>
       <p class="bandeau" id="entretien-fichier" role="status" hidden></p>
       <div class="grille">
@@ -225,43 +279,57 @@
           <dl class="faits ent" id="ent-deploiement"></dl>
         </section>
         <section class="carte" aria-labelledby="t-ent-machine">
-          <h3 class="titre" id="t-ent-machine">Machine et serveur</h3>
+          <h3 class="titre" id="t-ent-machine">Machine</h3>
           <dl class="faits ent" id="ent-machine"></dl>
         </section>
         <section class="carte plein" aria-labelledby="t-ent-dependances">
-          <h3 class="titre" id="t-ent-dependances">Failles connues des dépendances</h3>
+          <div class="entete">
+            <h3 class="titre" id="t-ent-dependances">Failles connues des bibliothèques</h3>
+            <button class="info" type="button" popovertarget="i-dependances" aria-label="Explication">i</button>
+          </div>
+          <div class="bulle-info" id="i-dependances" popover>
+            <p>Le service utilise des bibliothèques écrites par d’autres. La machine demande chaque jour à une base publique (OSV) si l’une d’elles a une faille connue. Seuls leurs noms et leurs versions partent.</p>
+            <p>« Acceptée » : on a vérifié que la faille ne nous touche pas, jusqu’à la date écrite.</p>
+            <p>Une faille à traiter se corrige dans le code : donne sa ligne à la conversation de développement.</p>
+          </div>
           <dl class="faits ent" id="ent-dependances"></dl>
           <table class="tableau empile apres" id="ent-ecosystemes-table" hidden>
-            <thead><tr><th scope="col">Écosystème</th><th scope="col" class="n">Paquets vérifiés</th><th scope="col" class="n">Failles</th><th scope="col">Ce qui est vérifié</th></tr></thead>
+            <thead><tr><th scope="col">Partie</th><th scope="col" class="n">Bibliothèques vérifiées</th><th scope="col" class="n">Failles</th></tr></thead>
             <tbody id="ent-ecosystemes"></tbody>
           </table>
           <table class="tableau empile apres" id="ent-failles-table" hidden>
-            <thead><tr><th scope="col">Paquet</th><th scope="col">Version</th><th scope="col">Avis</th><th scope="col">Gravité</th><th scope="col">État</th></tr></thead>
+            <thead><tr><th scope="col">Bibliothèque</th><th scope="col">Version</th><th scope="col">Numéro</th><th scope="col">Gravité</th><th scope="col">État</th></tr></thead>
             <tbody id="ent-failles"></tbody>
           </table>
         </section>
         <section class="carte plein" aria-labelledby="t-ent-actions" id="carte-ent-actions" hidden>
-          <h3 class="titre" id="t-ent-actions">Actions sur la machine</h3>
-          <p class="note">Le serveur ne lance rien lui-même : il dépose une demande (liste fermée, sans paramètre) que la machine prend dans la minute. Chaque action : une fois par 15 minutes au plus, un e-mail à chaque fois, second appui dans les 5 secondes. Les dépendances du code ne se mettent pas à jour d’ici : correction dans le code, tests, CI, puis version signée.</p>
-          <p class="resultat encart" id="ent-actions-resultat" role="status"></p>
+          <div class="entete">
+            <h3 class="titre" id="t-ent-actions">Demander à la machine</h3>
+            <button class="info" type="button" popovertarget="i-ent-actions" aria-label="Explication">i</button>
+          </div>
+          <div class="bulle-info" id="i-ent-actions" popover>
+            <p>La machine prend ta demande dans la minute et t’envoie un e-mail avec le résultat. Chaque bouton sert une fois par quart d’heure au plus.</p>
+            <p>Les mises à jour ne redémarrent jamais la machine : s’il le faut, c’est écrit plus haut.</p>
+            <p>Une nouvelle version s’installe toujours par SSH. L’e-mail donne la commande.</p>
+          </div>
           <div class="actions-ent">
             <div class="action-ent">
-              <h4 class="sous-titre">Sauvegarde maintenant</h4>
-              <p class="note">La sauvegarde chiffrée de la nuit, lancée tout de suite (même unité, mêmes protections).</p>
+              <h4 class="sous-titre">Sauvegarde</h4>
               <dl class="faits ent" id="act-sauvegarde"></dl>
-              <button class="attention" type="button" id="btn-sauvegarde" data-action="sauvegarde">Lancer une sauvegarde maintenant</button>
+              <button class="ambre serveur" type="button" id="btn-sauvegarde" data-action="sauvegarde">Sauvegarder maintenant</button>
+              <p class="resultat" id="act-sauvegarde-resultat" role="status"></p>
             </div>
             <div class="action-ent">
-              <h4 class="sous-titre">Paquets du système</h4>
-              <p class="note">Mises à jour Debian, sans supprimer ni ajouter de paquet. Jamais de redémarrage : s’il en faut un, il est dit ci-dessus, à prévoir par vous.</p>
+              <h4 class="sous-titre">Mises à jour de la machine</h4>
               <dl class="faits ent" id="act-systeme"></dl>
-              <button class="attention" type="button" id="btn-systeme" data-action="systeme">Installer les mises à jour du système</button>
+              <button class="ambre serveur" type="button" id="btn-systeme" data-action="systeme">Installer les mises à jour</button>
+              <p class="resultat" id="act-systeme-resultat" role="status"></p>
             </div>
             <div class="action-ent">
-              <h4 class="sous-titre">Dernière version du site</h4>
-              <p class="note">Vérifie la dernière version publiée et signée, seulement si elle est plus récente que celle en service. L’installation reste par SSH : elle exige le commit donné par la conversation de développement (verrou V3) ; la commande arrive par e-mail.</p>
+              <h4 class="sous-titre">Nouvelle version de Shhgone</h4>
               <dl class="faits ent" id="act-site"></dl>
-              <button class="attention" type="button" id="btn-site" data-action="site">Vérifier la dernière version du site</button>
+              <button class="ambre serveur" type="button" id="btn-site" data-action="site">Vérifier la dernière version</button>
+              <p class="resultat" id="act-site-resultat" role="status"></p>
             </div>
           </div>
         </section>
@@ -270,20 +338,18 @@
 
     <!-- Versions -->
     <section class="vue" id="s-versions" aria-labelledby="t-versions-v" hidden>
-      <header class="tete-vue">
-        <h2 id="t-versions-v">Versions</h2>
-        <p class="note">Lu dans le binaire lui-même, sans réseau (le serveur n’a pas d’accès vers l’extérieur). Le site servi porte le même identifiant de build que le serveur. Les failles connues des dépendances de la version en service sont dans « Entretien » (vérifiées par la machine auprès d’OSV). La date de construction n’est pas gravée dans l’image (construction reproductible).</p>
-      </header>
-      <div class="grille">
-        <section class="carte" aria-labelledby="t-sante">
-          <h3 class="titre" id="t-sante">En marche</h3>
-          <dl class="faits" id="sante"></dl>
-        </section>
-        <section class="carte deux-tiers" aria-labelledby="t-versions">
-          <h3 class="titre" id="t-versions">Ce qui tourne</h3>
-          <dl class="faits" id="versions-faits"></dl>
-        </section>
-      </div>
+      <header class="tete-vue"><h2 id="t-versions-v">Versions</h2></header>
+      <section class="carte" aria-labelledby="t-versions">
+        <div class="entete">
+          <h3 class="titre" id="t-versions">Version en service</h3>
+          <button class="info" type="button" popovertarget="i-versions" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-versions" popover>
+          <p>L’empreinte désigne exactement le code qui tourne, pour le serveur et pour le site. Donne-la si on te demande quelle version est en ligne.</p>
+        </div>
+        <dl class="faits" id="sante"></dl>
+        <dl class="faits" id="versions-faits"></dl>
+      </section>
     </section>
   </main>
 </div>

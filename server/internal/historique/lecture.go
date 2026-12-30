@@ -17,8 +17,8 @@ type Resume struct {
 	// Aujourdhui, Hier : totaux du jour UTC en cours et de la veille.
 	Aujourdhui Compteurs `json:"aujourdhui"`
 	Hier       Compteurs `json:"hier"`
-	// Sept, SeptAvant : les 7 derniers jours (aujourd'hui compris) et les 7 d'avant. Pics :
-	// plus haut d'un jour ; disque : 0 (sans objet).
+	// Sept, SeptAvant : les 7 derniers jours finis (sans aujourd'hui) et les 7 d'avant. Pics : plus
+	// haut d'un jour ; disque : 0 (sans objet).
 	Sept      Compteurs `json:"sept_jours"`
 	SeptAvant Compteurs `json:"sept_jours_avant"`
 	// JoursDisque, JoursPlafond : jours avant que le disque, ou le plafond de stockage
@@ -78,9 +78,8 @@ func (h *Historique) Resume() Resume {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	f := h.finis
-	r := Resume{Jour: h.jour, Mois: masquer(h.mois), Aujourdhui: h.courant, Hier: f.hier, Sept: f.six, SeptAvant: f.septAvant,
+	r := Resume{Jour: h.jour, Mois: masquer(h.mois), Aujourdhui: h.courant, Hier: f.hier, Sept: f.sept, SeptAvant: f.septAvant,
 		JoursDisque: -1, JoursPlafond: -1, EcritureRatee: h.rate, Erreurs: h.erreurs()}
-	cumuler(&r.Sept, h.courant)
 	if f.libre7 > 0 {
 		r.JoursDisque = restants(h.courant.DisqueLibre, f.libre7-h.courant.DisqueLibre)
 		r.JoursPlafond = restants(max(0, h.plafond-h.courant.OctetsUtilises), h.courant.OctetsUtilises-f.utilise7)
@@ -90,8 +89,8 @@ func (h *Historique) Resume() Resume {
 
 // finis : ce que Resume prend des jours finis, relu dans la base au relevé de la minute.
 type finis struct {
-	hier, six, septAvant Compteurs // la veille ; les 6 jours avant aujourd'hui ; les 7 d'avant
-	libre7, utilise7     int64     // disque libre et fichiers il y a 7 jours
+	hier, sept, septAvant Compteurs // la veille ; les 7 derniers jours finis ; les 7 d'avant
+	libre7, utilise7      int64     // disque libre et fichiers il y a 7 jours
 }
 
 // periode : cumul des jours finis [debut, fin). h.mu tenu.
@@ -118,10 +117,10 @@ func (h *Historique) lireFinis() (f finis, err error) {
 	if f.hier, err = h.ligne(j - jourS); err != nil {
 		return f, err
 	}
-	if f.six, err = h.periode(j-6*jourS, j); err != nil {
+	if f.sept, err = h.periode(j-7*jourS, j); err != nil {
 		return f, err
 	}
-	if f.septAvant, err = h.periode(j-13*jourS, j-6*jourS); err != nil {
+	if f.septAvant, err = h.periode(j-14*jourS, j-7*jourS); err != nil {
 		return f, err
 	}
 	err = h.db.QueryRow(`SELECT disque_libre, octets_utilises FROM jours WHERE jour = ?`, j-7*jourS).Scan(&f.libre7, &f.utilise7)

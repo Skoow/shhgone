@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
@@ -75,14 +76,19 @@ var page embed.FS
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; " +
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
 
+// headers : toutes les réponses ; headersPage : en plus, la page et ses fichiers. Une réponse JSON n'est
+// jamais ouverte comme un document : elle ne les porte pas (la page en lit dix par seconde).
 var headers = [][2]string{
-	{"Content-Security-Policy", csp},
 	{"Cache-Control", "no-store"},
-	{"X-Frame-Options", "DENY"},
 	{"X-Content-Type-Options", "nosniff"},
+	{"Cross-Origin-Resource-Policy", "same-origin"},
+}
+
+var headersPage = [][2]string{
+	{"Content-Security-Policy", csp},
+	{"X-Frame-Options", "DENY"},
 	{"Referrer-Policy", "no-referrer"},
 	{"Cross-Origin-Opener-Policy", "same-origin"},
-	{"Cross-Origin-Resource-Policy", "same-origin"},
 	{"Permissions-Policy", "geolocation=(), camera=(), microphone=(), display-capture=(), clipboard-read=(), payment=(), usb=()"},
 }
 
@@ -91,7 +97,7 @@ type admin struct {
 	files    [3]file
 	frein    frein
 	appels   appels
-	agregats agregats
+	agregats Repos[compte.AgregatsComptes]
 }
 
 // Délai global après un jeton faux (variables : écourtées par les tests).
@@ -161,15 +167,17 @@ type file struct {
 // New : gestionnaire de l'écouteur d'administration.
 //
 //	GET  /, /admin.css, /admin.js   la page (aucune donnée, aucun secret : servie sans jeton)
-//	GET  /api/state                  état agrégé (State), relu sans cesse par la page ouverte
+//	GET  /api/state                  état agrégé (State)
+//	POST /api/state                  le même, seulement ce qui a changé (suite.go) ; relu sans cesse
+//	                                 par la page ouverte
 //	GET  /api/history                totaux des jours et des mois finis (D42-57)
 //	GET  /api/versions               Go et révision du binaire (Versions, D42-57)
-//	GET  /api/entretien              état d'entretien écrit par la machine (D42-71)
+//	GET, POST /api/entretien         état d'entretien écrit par la machine (D42-71), de même
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
 //	                                 CORPS ; seulement un fichier de demande déposé (actions.go)
 //	POST /api/freeze/comptes, /api/freeze/fichiers      gel des nouveaux comptes, des nouveaux fichiers
 //	POST /api/unfreeze/comptes, /api/unfreeze/fichiers  dégel
-//	POST /api/banned                { page } (liste ; jamais de paramètre d'URL)
+//	POST /api/banned                { page } (liste) ou { id } (un numéro) ; jamais de paramètre d'URL
 //	POST /api/banned/action         { id, action: "lever" }
 //	POST /api/ban                { pseudo, motif }
 //
@@ -254,6 +262,9 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && r.URL.RawQuery == "" {
 		for _, f := range a.files {
 			if r.URL.Path == f.path {
+				for _, kv := range headersPage {
+					h.Set(kv[0], kv[1])
+				}
 				h.Set("Content-Type", f.ctype)
 				w.Write(f.body)
 				return
@@ -276,7 +287,7 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
-	case "GET /api/state":
+	case "GET /api/state", "POST /api/state":
 		st, err := a.c.State()
 		if err != nil {
 			write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
@@ -284,11 +295,11 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.discret(&st)
 		if a.c.Comptes != nil {
-			if ag, err := a.agregats.lire(a.c.Comptes.Agregats); err == nil {
+			if ag, err := a.agregats.Lire(0, a.c.Comptes.Agregats); err == nil {
 				st.Comptes = &ag
 			}
 		}
-		writeJSON(w, st)
+		repondreSuite(w, r, st)
 	case "GET /api/history":
 		if a.c.Historique == nil {
 			refuse(w)
@@ -306,10 +317,10 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, a.c.Versions())
-	case "GET /api/entretien":
+	case "GET /api/entretien", "POST /api/entretien":
 		e := LireEntretien(a.c.EntretienFile, a.now())
 		a.demandesEnAttente(&e)
-		writeJSON(w, e)
+		repondreSuite(w, r, e)
 	case "POST /api/entretien/action":
 		a.demanderAction(w, r)
 	case "POST /api/freeze/comptes":

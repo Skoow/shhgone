@@ -129,6 +129,9 @@ func (s *Service) Depots() int64 { return s.depots.Load() }
 // Pannes : connexions coupées par une erreur du serveur (CodeInterne) depuis le démarrage.
 func (s *Service) Pannes() int64 { return s.pannes.Load() }
 
+// Budget : octets de messages gardés au plus ; au-delà, ErrPleine.
+func (s *Service) Budget() int64 { return s.budget }
+
 // Place : octets tenus sous SHH_STORAGE_MAX : le budget entier des messages, même vide (sinon les
 // fichiers prendraient la place qu'il peut encore remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage) ; plus
 // les fichiers gardés, hors de ce budget.

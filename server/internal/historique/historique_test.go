@@ -265,12 +265,13 @@ func TestResumeEtDisque(t *testing.T) {
 	h := b.ouvrir(t)
 	auj := jourUnix(b.now)
 	h.ecrire(auj-7*jourS, Compteurs{DisqueLibre: 1400, OctetsUtilises: 300, Inscriptions: 10})
+	h.ecrire(auj-8*jourS, Compteurs{Inscriptions: 6})
 	h.ecrire(auj-2*jourS, Compteurs{Inscriptions: 4})
 	h.ecrire(auj-1*jourS, Compteurs{Inscriptions: 1})
 	b.lu = Compteurs{DisqueLibre: 700, OctetsUtilises: 650, Inscriptions: 2}
 	releve(t, h)
 	r := h.Resume()
-	if r.Sept.Inscriptions != 7 || r.SeptAvant.Inscriptions != 10 || r.Hier.Inscriptions != 1 {
+	if r.Sept.Inscriptions != 15 || r.SeptAvant.Inscriptions != 6 || r.Hier.Inscriptions != 1 {
 		t.Fatalf("périodes : %+v / %+v", r.Sept, r.SeptAvant)
 	}
 	// Disque : 700 octets pris en 7 jours, 700 restants → 7 jours ; plafond 1000 : 350 pris,
@@ -544,7 +545,7 @@ func TestLectureEnDirect(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if r := h.Resume(); r.Aujourdhui.Inscriptions != 1600 || r.Sept.Inscriptions != 1600 || r.Mois.Inscriptions != 1600 {
+	if r := h.Resume(); r.Aujourdhui.Inscriptions != 1600 || r.Sept.Inscriptions != 0 || r.Mois.Inscriptions != 1600 {
 		t.Fatalf("après 1600 : %+v, mois %+v", r.Aujourdhui, r.Mois)
 	}
 	if n := ecritures(); n != avant {

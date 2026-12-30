@@ -16,15 +16,19 @@ type compteurs struct {
 	tousEffaces atomic.Int64
 }
 
-// TotauxMois : comptes créés et effacés depuis le démarrage, comptes présents et comptes dont le dernier
-// usage est du mois en cours (historique du tableau de bord, D42-57) ; -1, -1 : base illisible.
-func (s *Service) TotauxMois() (crees, effaces, comptes, actifs int64) {
-	crees, effaces = s.cpt.inscriptions.Load(), s.cpt.tousEffaces.Load()
-	if s.db.QueryRow(`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes WHERE vu_mois=?)`,
-		moisDe(s.now())).Scan(&comptes, &actifs) != nil {
-		return crees, effaces, -1, -1
-	}
-	return crees, effaces, comptes, actifs
+// Mouvements : comptes créés et effacés depuis le démarrage (historique du tableau de bord, D42-57).
+func (s *Service) Mouvements() (crees, effaces int64) {
+	return s.cpt.inscriptions.Load(), s.cpt.tousEffaces.Load()
+}
+
+// Presents : comptes présents, et ceux dont le dernier usage est du mois en cours.
+type Presents struct{ Comptes, Actifs int64 }
+
+// Presents : comptés dans la base à l'instant (long avec beaucoup de comptes : adminui.Repos).
+func (s *Service) Presents() (p Presents, err error) {
+	err = s.db.QueryRow(`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes WHERE vu_mois=?)`,
+		moisDe(s.now())).Scan(&p.Comptes, &p.Actifs)
+	return p, err
 }
 
 // AgregatsComptes : comptes de l'état du tableau de bord.

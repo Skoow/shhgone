@@ -83,10 +83,11 @@ func TestHistoriqueQueDesEntiers(t *testing.T) {
 	voir("", reflect.TypeOf(Historique{}))
 }
 
-// Disque bas : moins de 10 % libre, moins de 10 % du plafond, ou moins de 14 jours au rythme
-// des 7 derniers jours ; jours inconnus (-1) ou sans baisse (-2) : pas d'alerte.
+// Disque bas : moins de 10 % libre, messages ou fichiers à plus de 90 % de leur place, ou moins de
+// 14 jours au rythme des 7 derniers jours ; jours inconnus (-1) ou sans baisse (-2) : pas d'alerte.
 func TestDisqueBas(t *testing.T) {
-	ok := Stockage{DisqueLibre: 50, DisqueTotal: 100, Plafond: 100, Restant: 50}
+	ok := Stockage{DisqueLibre: 50, DisqueTotal: 100, Messages: 10, MessagesMax: 20, Fichiers: 40, FichiersMax: 80}
+	avec := func(f func(*Stockage)) Stockage { s := ok; f(&s); return s }
 	cas := []struct {
 		st   Stockage
 		h    *historique.Resume
@@ -94,8 +95,10 @@ func TestDisqueBas(t *testing.T) {
 		desc string
 	}{
 		{ok, nil, false, "sain"},
-		{Stockage{DisqueLibre: 9, DisqueTotal: 100, Plafond: 100, Restant: 50}, nil, true, "disque à 9 %"},
-		{Stockage{DisqueLibre: 50, DisqueTotal: 100, Plafond: 100, Restant: 9}, nil, true, "plafond à 9 %"},
+		{avec(func(s *Stockage) { s.DisqueLibre = 9 }), nil, true, "disque à 9 %"},
+		{avec(func(s *Stockage) { s.Messages = 18 }), nil, false, "messages à 90 %"},
+		{avec(func(s *Stockage) { s.Messages = 19 }), nil, true, "messages à 95 %, fichiers à moitié"},
+		{avec(func(s *Stockage) { s.Fichiers = 73 }), nil, true, "fichiers à 91 %, messages à moitié"},
 		{ok, &historique.Resume{JoursDisque: 13, JoursPlafond: -2}, true, "13 jours de disque"},
 		{ok, &historique.Resume{JoursDisque: -1, JoursPlafond: 5}, true, "5 jours de plafond"},
 		{ok, &historique.Resume{JoursDisque: 14, JoursPlafond: -1}, false, "14 jours"},

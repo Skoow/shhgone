@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/adminui"
-	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -99,7 +98,7 @@ func nouvelleFixture(t *testing.T) *fixtureComptes {
 	if err := brancherComptes(cfg, cpt, limits.New(time.Now)); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixtureComptes{cfg: cfg, cpt: cpt, d: adminDeps{gate: blob.NewGate(4), probes: sondesVides(), start: time.Now(),
+	f := &fixtureComptes{cfg: cfg, cpt: cpt, d: adminDeps{presents: &adminui.Repos[compte.Presents]{}, probes: sondesVides(), start: time.Now(),
 		cpt: cpt.svc, boites: cpt.boites, vidages: []*store.Vidage{cpt.vidageComptes, cpt.vidage}}}
 	f.h = adminui.New(adminConfig(cfg, f.d))
 	return f

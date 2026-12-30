@@ -438,6 +438,16 @@ func TestListeBans(t *testing.T) {
 	if l[0].Debut != dateJour(auj) || l[1].Debut != dateJour(auj-jourS) {
 		t.Fatal("ordre : du plus récent au plus ancien", l[0], l[1])
 	}
+	for _, id := range []string{l[7].ID, strings.ToLower(l[7].ID)} {
+		if v, err := b.s.Ban(id); err != nil || v != l[7] {
+			t.Errorf("%s : %+v, %v", id, v, err)
+		}
+	}
+	for id, voulu := range map[string]error{"B-12": ErrRequete, idBan([8]byte{1}): ErrEtape} {
+		if _, err := b.s.Ban(id); !errors.Is(err, voulu) {
+			t.Errorf("%s : %v", id, err)
+		}
+	}
 	for _, p := range []int{-1, 100001} {
 		if _, _, err := b.s.ListeBans(p); !errors.Is(err, ErrRequete) {
 			t.Errorf("%d : %v", p, err)

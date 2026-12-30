@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
 )
 
@@ -50,26 +49,29 @@ func (a *admin) discret(st *State) {
 	}
 }
 
-// reposAgregats : comptes.db n'a qu'une connexion, partagée avec le site : après une lecture des
-// agrégats, repos de reposAgregats fois sa durée, quel que soit le nombre d'onglets (5 % du temps au plus).
-const reposAgregats = 20
+// reposLecture : comptes.db n'a qu'une connexion, partagée avec le site : après une lecture de Repos,
+// repos de reposLecture fois sa durée, quel que soit le nombre d'onglets (5 % du temps au plus).
+const reposLecture = 20
 
-type agregats struct {
+// Repos : dernière lecture d'une valeur longue à compter, rendue pendant son repos.
+type Repos[T any] struct {
 	mu    sync.Mutex
-	v     compte.AgregatsComptes
+	cle   int64
+	v     T
 	err   error
 	jusqu time.Time
 }
 
-func (g *agregats) lire(f func() (compte.AgregatsComptes, error)) (compte.AgregatsComptes, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+// Lire : f, ou sa dernière réponse pour la même clé (un mois, par exemple) pendant le repos.
+func (r *Repos[T]) Lire(cle int64, f func() (T, error)) (T, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	t0 := time.Now()
-	if t0.Before(g.jusqu) {
-		return g.v, g.err
+	if cle == r.cle && t0.Before(r.jusqu) {
+		return r.v, r.err
 	}
-	g.v, g.err = f()
+	r.v, r.err = f()
 	fin := time.Now()
-	g.jusqu = fin.Add(reposAgregats * fin.Sub(t0))
-	return g.v, g.err
+	r.cle, r.jusqu = cle, fin.Add(reposLecture*fin.Sub(t0))
+	return r.v, r.err
 }

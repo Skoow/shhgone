@@ -21,6 +21,7 @@ import (
 type Comptes struct {
 	Agregats func() (compte.AgregatsComptes, error)
 	Liste    func(page int) ([]compte.BanVue, int, error)
+	Trouver  func(id string) (compte.BanVue, error)
 	Lever    func(id string) (avant compte.BanVue, err error)
 	// Bannir : le compte de ce pseudo principal exact (compte.CompteDe : jamais un pseudo proche).
 	Bannir func(pseudo []byte, motif uint8) (compte.BanVue, error)
@@ -93,10 +94,12 @@ func requeteFausse(w http.ResponseWriter) {
 	write(w, http.StatusBadRequest, []byte(`{"error":"bad_request"}`))
 }
 
-// bannisListe : { page } (dans le corps : aucun paramètre d'URL n'est accepté).
+// bannisListe : { page }, ou { id } pour un seul numéro (dans le corps : aucun paramètre d'URL n'est
+// accepté).
 func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Page int `json:"page"`
+		Page int    `json:"page"`
+		ID   string `json:"id"`
 	}
 	tampon, ok := lireJSON(r, &q)
 	clear(tampon)
@@ -104,7 +107,15 @@ func (a *admin) bannisListe(w http.ResponseWriter, r *http.Request) {
 		requeteFausse(w)
 		return
 	}
-	l, tot, err := a.c.Comptes.Liste(q.Page)
+	var l []compte.BanVue
+	var tot int
+	var err error
+	if q.ID != "" {
+		l, tot = make([]compte.BanVue, 1), 1
+		l[0], err = a.c.Comptes.Trouver(q.ID)
+	} else {
+		l, tot, err = a.c.Comptes.Liste(q.Page)
+	}
 	if err != nil {
 		erreurAction(w, err)
 		return

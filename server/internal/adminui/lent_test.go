@@ -79,7 +79,7 @@ func TestReposDesAgregats(t *testing.T) {
 				t.Fatalf("pendant le repos : %+v", a)
 			}
 		}
-		time.Sleep(reposAgregats*10*time.Millisecond + 1)
+		time.Sleep(reposLecture*10*time.Millisecond + 1)
 		if a := lire(); a.Comptes != 2 || lectures != 2 {
 			t.Fatalf("après le repos : %+v, %d lectures", a, lectures)
 		}
@@ -87,6 +87,24 @@ func TestReposDesAgregats(t *testing.T) {
 		time.Sleep(time.Second)
 		if a := lire(); a != nil {
 			t.Fatalf("base illisible : %+v", a)
+		}
+	})
+}
+
+// Repos : relu tout de suite quand la clé (le mois) change, même pendant le repos.
+func TestReposChangeDeCle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var r Repos[int]
+		n := 0
+		f := func() (int, error) { n++; time.Sleep(time.Second); return n, nil }
+		for _, c := range []struct{ cle, voulu int64 }{{1, 1}, {1, 1}, {2, 2}, {2, 2}} {
+			if v, _ := r.Lire(c.cle, f); int64(v) != c.voulu {
+				t.Fatalf("clé %d : %d", c.cle, v)
+			}
+		}
+		time.Sleep(reposLecture * time.Second)
+		if v, _ := r.Lire(2, f); v != 3 {
+			t.Fatal("après le repos :", v)
 		}
 	})
 }

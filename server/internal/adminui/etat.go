@@ -1,11 +1,8 @@
 package adminui
 
 import (
-	"bytes"
-	"os"
 	"runtime"
 	"runtime/debug"
-	"strconv"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
@@ -37,8 +34,8 @@ type State struct {
 
 // Alertes : ce qui demande l'exploitant.
 type Alertes struct {
-	// DisqueBas : moins de 10 % de disque libre, ou de plafond avant le premier refus, ou moins de
-	// SeuilJoursDisque jours avant l'un ou l'autre au rythme des 7 derniers jours.
+	// DisqueBas : moins de 10 % de disque libre, ou de place pour les messages ou pour les fichiers, ou
+	// moins de SeuilJoursDisque jours avant la fin au rythme des 7 derniers jours.
 	DisqueBas bool `json:"disque_bas"`
 }
 
@@ -50,8 +47,10 @@ func DisqueBas(st Stockage, h *historique.Resume) bool {
 	if st.DisqueTotal > 0 && st.DisqueLibre*10 < st.DisqueTotal {
 		return true
 	}
-	if st.Plafond > 0 && st.Restant*10 < st.Plafond {
-		return true
+	for _, p := range [][2]int64{{st.Messages, st.MessagesMax}, {st.Fichiers, st.FichiersMax}} {
+		if p[1] > 0 && (p[1]-p[0])*10 < p[1] {
+			return true
+		}
 	}
 	if h != nil {
 		for _, j := range []int64{h.JoursDisque, h.JoursPlafond} {
@@ -78,12 +77,15 @@ type Usage struct {
 
 // Sante : état général (A, G).
 type Sante struct {
-	// DepuisS : secondes depuis le démarrage du processus (heure gardée en mémoire seulement).
+	// DepuisS : secondes depuis le démarrage du processus (heure gardée en mémoire seulement), à la
+	// minute après la première.
 	DepuisS       int64 `json:"en_marche_depuis_s"`
 	ComptesGeles  bool  `json:"comptes_geles"`
 	FichiersGeles bool  `json:"fichiers_geles"`
 	// ComptesActif : SHH_COMPTES=1 (la page montre alors bannissements et comptes).
 	ComptesActif bool `json:"comptes_actif"`
+	// FichiersActif : SHH_FICHIERS=1 (sans lui, la page ne parle pas de fichiers).
+	FichiersActif bool `json:"fichiers_actif"`
 	// RelaisTurn : relais des appels configuré (SHH_TURN_URLS) ; AppelsOfferts : relais et comptes.
 	// Le serveur ne parle jamais au relais : son état réel se lit sur la machine (deploy/deploy.sh status).
 	RelaisTurn    bool   `json:"relais_turn"`
@@ -100,50 +102,40 @@ type Sante struct {
 	VidagesRates int64 `json:"vidages_wal_rates"`
 }
 
-// Stockage : disque et plafond (B), en octets.
+// Stockage : octets gardés, chacun face à sa place ; jamais un détail par boîte ni par personne. Au-delà,
+// le serveur refuse : les messages repartent plus tard, les fichiers sont refusés.
 type Stockage struct {
 	DisqueLibre uint64 `json:"disque_libre"`
 	DisqueTotal uint64 `json:"disque_total"`
-	Plafond     int64  `json:"plafond"`
-	// MessagerieOccupe : octets vraiment occupés (messages et fichiers), toutes boîtes confondues :
-	// jamais un détail par boîte ni par personne. Utilise compte en plus la place réservée aux
-	// messages, même vide (boites.Place).
-	MessagerieOccupe int64 `json:"octets_messagerie_occupes"`
-	Utilise          int64 `json:"utilise"`
-	Restant          int64 `json:"restant"`
+	Messages    int64  `json:"messages"`
+	MessagesMax int64  `json:"messages_max"`
+	Fichiers    int64  `json:"fichiers"`
+	FichiersMax int64  `json:"fichiers_max"`
 }
 
-// Memoire : mémoire et moteur d'exécution (C).
+// Memoire : mémoire du processus (C), au Mio : le reste bouge à chaque lecture.
 type Memoire struct {
 	// Utilisee : mémoire comptée par GOMEMLIMIT (prise au système, moins ce qui lui est rendu).
 	Utilisee uint64 `json:"utilisee"`
 	// Limite : GOMEMLIMIT en octets ; 0 = aucune.
-	Limite     int64 `json:"limite"`
-	Goroutines int   `json:"goroutines"`
-	// Fils : fils du système du processus (à comparer à pids_limit) ; 0 si illisible.
-	Fils            int    `json:"fils_systeme"`
-	PassesGC        uint32 `json:"passes_gc"`
-	DernierePauseNs uint64 `json:"derniere_pause_gc_ns"`
+	Limite int64 `json:"limite"`
 }
 
-// Capacite : places et charge (D).
+// Capacite : places (D).
 type Capacite struct {
-	EnvoisMax       int   `json:"envois_max"`
-	LecturesMax     int   `json:"lectures_max"`
-	TelephonesMax   int   `json:"telephones_max"`
-	AppelsDisqueMax int   `json:"appels_disque_max"`
-	AppelsDisque    int64 `json:"appels_disque"`
+	EnvoisMax     int `json:"envois_max"`
+	LecturesMax   int `json:"lectures_max"`
+	TelephonesMax int `json:"telephones_max"`
 }
 
-// Runtime lit la mémoire et le moteur d'exécution à l'instant.
+// AuMio : n sans ce qui est sous le Mio.
+func AuMio(n uint64) uint64 { return n &^ (1<<20 - 1) }
+
+// Runtime lit la mémoire à l'instant.
 func Runtime() Memoire {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	m := Memoire{Utilisee: ms.Sys - ms.HeapReleased, Goroutines: runtime.NumGoroutine(), Fils: threads(),
-		PassesGC: ms.NumGC}
-	if ms.NumGC > 0 {
-		m.DernierePauseNs = ms.PauseNs[(ms.NumGC+255)%256]
-	}
+	m := Memoire{Utilisee: AuMio(ms.Sys - ms.HeapReleased)}
 	// SetMemoryLimit(-1) lit la limite sans la changer ; MaxInt64 = aucune.
 	if l := debug.SetMemoryLimit(-1); l > 0 && l < 1<<62 {
 		m.Limite = l
@@ -176,19 +168,4 @@ func Build(id string) (goVersion, revision string) {
 		}
 	}
 	return goVersion, string(propre)
-}
-
-// threads : ligne « Threads: » de /proc/self/status (Linux) ; 0 ailleurs ou si illisible.
-func threads() int {
-	b, err := os.ReadFile("/proc/self/status")
-	if err != nil {
-		return 0
-	}
-	for _, l := range bytes.Split(b, []byte{'\n'}) {
-		if v, ok := bytes.CutPrefix(l, []byte("Threads:")); ok {
-			n, _ := strconv.Atoi(string(bytes.TrimSpace(v)))
-			return n
-		}
-	}
-	return 0
 }

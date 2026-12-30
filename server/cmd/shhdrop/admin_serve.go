@@ -12,7 +12,6 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/api"
-	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
@@ -24,7 +23,6 @@ import (
 // adminDeps : ce que le tableau de bord d'administration lit et commande dans le serveur
 // en marche.
 type adminDeps struct {
-	gate   *blob.Gate
 	probes api.Probes // compteurs d'usage, transferts en cours
 	start  time.Time  // démarrage du processus, en mémoire seulement
 	// Service du compte (SHH_COMPTES=1 ; nil sinon).
@@ -35,6 +33,8 @@ type adminDeps struct {
 	vidages []*store.Vidage
 	// hist : historique quotidien (stats.db, D42-57) ; nil : indisponible.
 	hist *historique.Historique
+	// presents : comptes comptés dans comptes.db.
+	presents *adminui.Repos[compte.Presents]
 }
 
 // vidagesRates : vidages du WAL ratés depuis le démarrage, toutes bases confondues.
@@ -85,7 +85,7 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 		Degeler: func(f string) error { return unfreeze(filepath.Join(cfg.DataDir, f)) },
 	}
 	if d.cpt != nil {
-		c.Comptes = &adminui.Comptes{Agregats: d.cpt.Agregats, Liste: d.cpt.ListeBans, Lever: d.cpt.LeverBan,
+		c.Comptes = &adminui.Comptes{Agregats: d.cpt.Agregats, Liste: d.cpt.ListeBans, Trouver: d.cpt.Ban, Lever: d.cpt.LeverBan,
 			Bannir: func(pseudo []byte, motif uint8) (compte.BanVue, error) { return bannirPseudo(d.cpt, pseudo, motif) }}
 	}
 	if d.hist != nil {
@@ -126,7 +126,11 @@ func unfreeze(gel string) error {
 // Rien n'est gardé d'une lecture à l'autre.
 func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	var st adminui.State
-	st.Sante = adminui.Sante{DepuisS: int64(time.Since(d.start) / time.Second),
+	depuis := time.Since(d.start)
+	if depuis > time.Minute {
+		depuis = depuis.Truncate(time.Minute)
+	}
+	st.Sante = adminui.Sante{DepuisS: int64(depuis / time.Second), FichiersActif: cfg.Fichiers,
 		ComptesGeles:  maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelComptes)),
 		FichiersGeles: maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelFichiers)), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
 		VidagesRates: d.vidagesRates(), RelaisTurn: len(cfg.TurnURLs) != 0}
@@ -139,18 +143,15 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	// Disque illisible (système non pris en charge) : 0, la page le montre tel quel.
 	libre, _ := diskFree(cfg.DataDir)
 	total, _ := statfsTotal(cfg.DataDir)
-	var utilise, occupe int64
-	if d.boites != nil {
-		utilise, occupe = d.boites.Place(), d.boites.Octets()+d.boites.OctetsFichiers()
+	st.Stockage = adminui.Stockage{DisqueLibre: adminui.AuMio(libre), DisqueTotal: total, FichiersMax: plafondFichiers(cfg, d)}
+	if b := d.boites; b != nil {
+		st.Stockage.Messages, st.Stockage.MessagesMax, st.Stockage.Fichiers = b.Octets(), b.Budget(), b.OctetsFichiers()
 	}
-	st.Stockage = adminui.Stockage{DisqueLibre: libre, DisqueTotal: total, Plafond: cfg.StorageMaxBytes,
-		MessagerieOccupe: occupe, Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise)}
 
 	st.Memoire = adminui.Runtime()
 
 	c := capacityOf(cfg).WithDefaults()
-	st.Capacite = adminui.Capacite{EnvoisMax: c.Uploads, LecturesMax: c.Downloads, TelephonesMax: c.Telephones,
-		AppelsDisqueMax: d.gate.Cap(), AppelsDisque: d.gate.InUse()}
+	st.Capacite = adminui.Capacite{EnvoisMax: c.Uploads, LecturesMax: c.Downloads, TelephonesMax: c.Telephones}
 
 	ul, ulPic := d.probes.Uploads()
 	dl, dlPic := d.probes.Downloads()
@@ -166,6 +167,8 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	}
 	if d.hist != nil {
 		r := d.hist.Resume()
+		// Déjà dans Stockage ; ici, il change sans cesse et ferait renvoyer tout l'historique.
+		r.Aujourdhui.DisqueLibre = 0
 		st.Historique = &r
 	}
 	st.Alertes = adminui.Alertes{DisqueBas: adminui.DisqueBas(st.Stockage, st.Historique)}

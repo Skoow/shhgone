@@ -17,7 +17,7 @@ function el(nom, texte, classe) {
 const nombre = new Intl.NumberFormat('fr-FR');
 
 function octets(n) {
-  const u = [n < 2 ? 'octet' : 'octets', 'Kio', 'Mio', 'Gio', 'Tio']; // « 0 octet », « 1 octet » (ADMIN-24)
+  const u = [n < 2 ? 'octet' : 'octets', 'Ko', 'Mo', 'Go', 'To']; // « 0 octet », « 1 octet » (ADMIN-24)
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: i === 0 ? 0 : 1 }).format(n) + '\u00a0' + u[i];
@@ -31,9 +31,7 @@ function duree(s) {
   return s + ' s';
 }
 
-function pourcent(a, b) {
-  return b > 0 ? Math.round(a / b * 100) + ' %' : 'sans plafond';
-}
+const pourcent = (a, b) => Math.floor(a / b * 100) + '\u00a0%';
 
 function vider(e) { e.replaceChildren(); }
 
@@ -65,7 +63,9 @@ function pluriel(n, un, plusieurs) {
 }
 
 function fait(dl, nom, valeur) {
-  dl.append(el('dt', nom), el('dd', valeur));
+  const dd = el('dd');
+  dd.append(valeur);
+  dl.append(el('dt', nom), dd);
 }
 
 function chiffre(dl, nom, valeur) {
@@ -74,16 +74,16 @@ function chiffre(dl, nom, valeur) {
   dl.append(d);
 }
 
-// jauge : valeur face à son plafond. Au-delà de 80 % : ambre ; de 95 % : rouge. Largeur posée
+// jauge : valeur face à son plafond. Au-delà de 80 % : ambre ; de grave : rouge. Largeur posée
 // par CSSOM (style.width), permis par la CSP, qui n'interdit que les attributs style.
-function jauge(parent, nom, valeur, max, texte) {
+function jauge(parent, nom, valeur, max, texte, grave = 0.95) {
   const j = el('div', undefined, 'jauge');
   const l = el('div', undefined, 'ligne');
   l.append(el('span', nom), el('span', texte));
   j.append(l);
   if (max > 0) {
     const r = Math.min(Math.max(valeur / max, 0), 1);
-    const b = el('div', undefined, 'barre-jauge ' + (r >= 0.95 ? 'grave' : r >= 0.8 ? 'attention' : 'ok'));
+    const b = el('div', undefined, 'barre-jauge ' + (r >= grave ? 'grave' : r >= 0.8 ? 'attention' : 'ok'));
     b.setAttribute('role', 'meter');
     b.setAttribute('aria-label', nom);
     b.setAttribute('aria-valuemin', '0');
@@ -98,92 +98,81 @@ function jauge(parent, nom, valeur, max, texte) {
   parent.append(j);
 }
 
-function compte(parent, nom, valeur, max) {
-  jauge(parent, nom, valeur, max, nombre.format(valeur) + ' / ' + nombre.format(max));
-}
-
 function afficher(e) {
-  const s = e.sante;
+  dernierEtat = e;
+  const s = e.sante, h = e.historique;
+  for (const x of document.querySelectorAll('.si-fichiers, #carte-gel-fichiers')) x.hidden = !s.fichiers_actif;
 
-  // Chaque information une seule fois (D42-72) : gel et erreurs sont dans leurs
-  // feux et leurs sections ; Go et le build dans « Ce qui tourne ».
   const d = neuf('sante');
   fait(d, 'En marche depuis', duree(s.en_marche_depuis_s));
-  fait(d, 'Site', s.origine || 'origine non configurée');
+  fait(d, 'Adresse du site', s.origine || 'pas encore réglée');
   poser(d);
 
   const st = e.stockage, sto = neuf('stockage');
-  jauge(sto, 'Plafond : place prise ou réservée aux messages', st.utilise, st.plafond,
-    octets(st.utilise) + ' sur ' + octets(st.plafond) + ' (' + pourcent(st.utilise, st.plafond) + ')');
-  jauge(sto, 'Disque occupé', st.disque_total - st.disque_libre, st.disque_total,
-    octets(st.disque_libre) + ' libres sur ' + octets(st.disque_total));
-  // Intitulé au-dessus de la valeur (ADMIN-26) : la carte n'a qu'un tiers de la largeur.
-  const sd = el('dl', undefined, 'faits empile');
-  fait(sd, 'Messages et fichiers gardés', octets(st.octets_messagerie_occupes));
-  fait(sd, 'Place restante sous le plafond', octets(st.restant));
-  if (e.historique) {
-    fait(sd, 'Avant disque plein', joursRestants(e.historique.jours_disque_restants));
-    fait(sd, 'Avant plafond atteint', joursRestants(e.historique.jours_plafond_restants));
+  for (const [nom, pris, max] of places(e)) {
+    jauge(sto, nom, pris, max, max > 0 ? octets(pris) + ' sur ' + octets(max) : octets(pris), 0.9);
   }
-  sto.append(sd);
+  const m = e.memoire;
+  jauge(sto, 'Mémoire', m.utilisee, m.limite, m.limite > 0 ? octets(m.utilisee) + ' sur ' + octets(m.limite) : octets(m.utilisee));
+  if (h && Math.max(h.jours_disque_restants, h.jours_plafond_restants) >= 0) {
+    const dl = el('dl', undefined, 'faits');
+    if (h.jours_disque_restants >= 0) fait(dl, 'Disque plein, à ce rythme', dans(h.jours_disque_restants));
+    if (s.fichiers_actif && h.jours_plafond_restants >= 0) fait(dl, 'Fichiers pleins, à ce rythme', dans(h.jours_plafond_restants));
+    sto.append(dl);
+  }
   poser(sto);
-
-  const u = e.usage;
-  const ud = neuf('usage-details');
-  fait(ud, 'Fichiers chiffrés reçus', octets(u.octets_recus));
-  fait(ud, 'Fichiers chiffrés servis', octets(u.octets_servis));
-  poser(ud);
-
-  const c = e.capacite, ch = neuf('charge');
-  if (s.comptes_actif) {
-    jauge(ch, 'Téléphones connectés', Math.max(0, u.telephones), c.telephones_max,
-      (u.telephones < 0 ? 'moins de 10' : nombre.format(u.telephones)) + ' / ' + nombre.format(c.telephones_max));
-  }
-  jauge(ch, 'Fichiers en cours d’envoi', u.envois_en_cours, c.envois_max,
-    nombre.format(u.envois_en_cours) + ' / ' + nombre.format(c.envois_max) + ' (pic ' + nombre.format(u.envois_pic) + ')');
-  jauge(ch, 'Fichiers en cours de lecture', u.lectures_en_cours, c.lectures_max,
-    nombre.format(u.lectures_en_cours) + ' / ' + nombre.format(c.lectures_max) + ' (pic ' + nombre.format(u.lectures_pic) + ')');
-  compte(ch, 'Appels disque en cours', c.appels_disque, c.appels_disque_max);
-  poser(ch);
-
-  const m = e.memoire, me = neuf('memoire');
-  jauge(me, 'Mémoire', m.utilisee, m.limite,
-    m.limite > 0 ? octets(m.utilisee) + ' sur ' + octets(m.limite) : octets(m.utilisee) + ' (sans limite)');
-  const md = el('dl', undefined, 'faits');
-  fait(md, 'Goroutines', nombre.format(m.goroutines));
-  fait(md, 'Fils du système', m.fils_systeme > 0 ? nombre.format(m.fils_systeme) : 'illisible ici');
-  fait(md, 'Passes du ramasse-miettes', nombre.format(m.passes_gc));
-  fait(md, 'Dernière pause', (m.derniere_pause_gc_ns / 1e6).toFixed(2).replace('.', ',') + '\u00a0ms');
-  me.append(md);
-  poser(me);
 
   appels(e);
   sections(s);
-  afficherAccueil(e); // pose dernierEtat, lu par boutonGel (maintenance)
+  $('historique-absent').hidden = !!h;
+  $('carte-resume').hidden = !h;
+  majAlertes();
+  afficherIndicateurs(e);
+  if (s.comptes_actif) afficherComptes(e.comptes);
+  dessinerKpis();
+  dessinerCourbes();
+  dessinerEvolution();
+  if (h) { afficherResume(s, h); afficherErreurs(s, h); }
   for (const q of Object.keys(GELS)) boutonGel(q);
+  majBoutons();
 }
 
-// appels : relais (configuration) et identifiants donnés depuis le démarrage. Le serveur ne voit
-// pas les appels eux-mêmes.
+const dans = (jours) => (jours < 1 ? 'aujourd’hui' : 'dans ' + pluriel(jours, 'jour', 'jours'));
+
+// places : [nom, octets pris, octets au plus] ; un disque illisible (0) n'y est pas.
+function places(e) {
+  const st = e.stockage;
+  return [
+    ['Disque', st.disque_total - st.disque_libre, st.disque_total],
+    ['Messages', st.messages, st.messages_max],
+    e.sante.fichiers_actif && ['Fichiers', st.fichiers, st.fichiers_max],
+  ].filter((p) => p && p[2] > 0);
+}
+
+// appels : le serveur ne voit pas les appels eux-mêmes, seulement les autorisations qu'il donne.
 function appels(e) {
-  const s = e.sante;
-  $('carte-appels').hidden = !s.comptes_actif;
-  const p = neuf('appels-pastilles');
-  p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
-  p.append(s.appels_offerts ? el('li', 'Appels proposés', 'badge ok')
-    : el('li', 'Appels non proposés', 'badge'));
-  poser(p);
+  const s = e.sante, u = e.usage, c = e.capacite;
+  $('carte-charge').hidden = !s.comptes_actif;
+  const ch = neuf('charge');
+  jauge(ch, 'Téléphones connectés', Math.max(0, u.telephones), c.telephones_max,
+    (u.telephones < 0 ? 'moins de 10' : nombre.format(u.telephones)) + ' sur ' + nombre.format(c.telephones_max));
+  if (s.fichiers_actif) {
+    jauge(ch, 'Fichiers en cours d’envoi', u.envois_en_cours, c.envois_max, nombre.format(u.envois_en_cours) + ' sur ' + nombre.format(c.envois_max));
+    jauge(ch, 'Fichiers en cours de lecture', u.lectures_en_cours, c.lectures_max, nombre.format(u.lectures_en_cours) + ' sur ' + nombre.format(c.lectures_max));
+  }
+  poser(ch);
   const d = neuf('appels');
-  fait(d, 'Identifiants du relais donnés, depuis le démarrage', nombre.format(e.usage.identifiants_turn));
+  faitPastille(d, 'Appels', s.appels_offerts ? 'ok' : 'neutre', s.appels_offerts ? 'Ouverts' : s.relais_turn ? 'Fermés' : 'Fermés : relais pas encore réglé');
+  fait(d, 'Autorisations d’appel données depuis le démarrage', nombre.format(u.identifiants_turn));
   poser(d);
 }
 
 // Gels : chacun son bouton et son état.
 const GELS = {
   comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes',
-    gele: 'Gelés : aucune inscription. Les comptes existants gardent tout.' },
+    gele: 'Gelés : personne ne peut s’inscrire. Les comptes existants marchent comme avant.' },
   fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers',
-    gele: 'Gelés : aucun nouveau fichier. Messages, appels et fichiers déjà envoyés continuent.' },
+    gele: 'Gelés : aucun nouveau fichier. Le reste marche comme avant.' },
 };
 
 const estGele = (q) => !!dernierEtat && dernierEtat.sante[GELS[q].champ];
@@ -194,21 +183,18 @@ function boutonGel(q) {
   if (!b.dataset.arme) b.textContent = estGele(q) ? 'Rétablir' : 'Geler';
   $('gel-' + q + '-etat').textContent = estGele(q) ? GELS[q].gele
     : q === 'comptes' && m === 'imminente'
-      ? 'Refusés par la maintenance imminente (pas par le gel) : ils reviennent seuls après le redémarrage.'
+      ? 'Refusés pendant la maintenance. Ils reviennent tout seuls après le redémarrage.'
       : 'Ouverts.';
   if (q === 'comptes') maintenanceAnnoncee(m);
 }
 
+// Annoncée et annulée sur la machine (ADMIN-4 ; deploy/annonce.sh, README §5).
 function maintenanceAnnoncee(m) {
-  // ADMIN-4 : la maintenance annoncée se lit ici aussi ; elle s'annonce et s'annule sur la
-  // machine (deploy/annonce.sh, README §5).
   const p = $('maint-etat'), e = dernierEtat && dernierEtat.sante;
   p.hidden = !e || m === 'aucune' || !m;
   if (!p.hidden) {
-    p.textContent = (m === 'imminente' ? 'Maintenance imminente : nouveaux comptes refusés. '
-      : 'Maintenance annoncée (bandeau sur le site). ')
-      + 'Début ' + heureFr(e.maintenance_debut) + ', fin prévue ' + heureFr(e.maintenance_fin)
-      + '. Annuler : sur la machine (deploy/annonce.sh, README §5).';
+    p.textContent = 'Maintenance ' + (m === 'imminente' ? 'imminente' : 'annoncée') + ' : de ' + heureFr(e.maintenance_debut)
+      + ' à ' + heureFr(e.maintenance_fin) + '. Pour l’annuler, sur le serveur : deploy/annonce.sh.';
   }
 }
 
@@ -216,14 +202,14 @@ function maintenanceAnnoncee(m) {
 //
 // La page redemande l'état PAUSE ms après chaque réponse, une seule demande à la fois : pas de
 // connexion tenue ouverte, le jeton est vérifié à chaque fois, et rien n'est demandé onglet caché ou
-// fermé.
+// fermé. Elle renvoie l'empreinte de ce qu'elle a (suite) : le serveur ne répond que ce qui a changé.
 const PAUSE = 100;
 const VIEUX = 3000; // sans réponse depuis plus longtemps : chiffres figés, dit clairement
 const GRACE = 5 * 60 * 1000; // coupure plus longue : jeton oublié
 
-let lu = 0; // heure du dernier état affiché
-let lectures = 0; // lectures d'état lancées
-let affichee = 0; // numéro de celle qui est affichée
+let lu = 0; // heure de la dernière lecture réussie
+let coupe = false; // dernière lecture ratée : chiffres figés, plus rien n'est envoyé d'autre
+let connu = {}; // par chemin : { v, suite }, la dernière réponse entière et son empreinte
 let reveiller = () => {};
 
 const attendre = (ms) => new Promise((fini) => {
@@ -232,7 +218,7 @@ const attendre = (ms) => new Promise((fini) => {
 });
 
 // CHIFFRES : tout ce que la session a rempli, vidé quand elle ferme.
-const CHIFFRES = '#tableau :is(dl, tbody, .feux, .badges, .alertes, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #stockage, #memoire, #charge, #evolution, #bannis-total)';
+const CHIFFRES = '#tableau :is(dl, tbody, .feux, .alertes, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #stockage, #charge, #evolution, #bannis-total)';
 
 // fermer : le jeton est oublié, les requêtes en vol annulées, les chiffres effacés, et la page revient
 // à la saisie. Appelée dès qu'une réponse refuse le jeton (404 : ce qui répond n'est pas, ou plus, le
@@ -240,13 +226,15 @@ const CHIFFRES = '#tableau :is(dl, tbody, .feux, .badges, .alertes, .kpis, .cour
 function fermer(message) {
   if (session) session.fin.abort();
   session = null;
-  dernierEtat = null; dernierEntretien = null; finis = { jours: [], mois: [] }; bannisVus = ''; moisChoisi = 0; page = 0;
+  connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
+  bannisVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
   $('entree').hidden = false;
   $('jeton').value = '';
-  $('bannir-cible').value = '';
+  $('bannir').reset();
+  $('ban-numero').reset();
   $('entree-erreur').textContent = message;
 }
 
@@ -281,21 +269,33 @@ async function lirePage() {
 }
 let maPage = '';
 lirePage().then((t) => { maPage = t; }, () => {});
-const AUTRE_PAGE = 'Le tableau de bord servi ici a changé (mise à jour, ou autre programme sur ce port) : recharger la page.';
+const AUTRE_PAGE = 'Cette page n’est plus la même que celle du serveur (mise à jour, ou autre programme à cette adresse). Le jeton a été oublié : recharge la page.';
+
+// relire : ce qui a changé depuis la dernière lecture de chemin, fondu dans ce qu'on a. change : vrai si
+// quelque chose a bougé.
+async function relire(chemin) {
+  const c = connu[chemin] ||= { v: {}, suite: '' };
+  const r = await appel('POST', chemin, c.suite);
+  if (!r.ok || !r.json) return r;
+  r.change = !!r.json.suite || !c.suite;
+  const { suite, ...v } = r.json;
+  Object.assign(c.v, v);
+  c.suite = suite || c.suite;
+  return { ...r, json: c.v };
+}
 
 // rafraichir : 'ok', 'refus' (le serveur a répondu sans accepter le jeton) ou 'injoignable'.
 async function rafraichir() {
-  const n = ++lectures;
   let r;
-  try { r = await appel('GET', '/api/state'); } catch { return 'injoignable'; }
+  try { r = await relire('/api/state'); } catch { return 'injoignable'; }
   if (!r.ok || !r.json) return r.statut === 404 ? 'refus' : 'injoignable';
-  if (n < affichee) return 'ok'; // dépassée par une lecture plus récente
+  const reprise = coupe;
+  coupe = false;
   try {
-    afficher(r.json);
+    if (r.change || reprise) afficher(r.json);
   } catch {
     return 'refus'; // réponse qui n'a pas la forme de l'état : ce n'est pas notre serveur
   }
-  affichee = n;
   lu = Date.now();
   fraicheur();
   return 'ok';
@@ -304,14 +304,25 @@ async function rafraichir() {
 // fraicheur : « En direct », ou depuis quand les chiffres sont figés (relu chaque seconde).
 function fraicheur() {
   if (!session || !lu) return;
-  const age = Date.now() - lu, fige = age > VIEUX && !document.hidden;
-  const f = $('fraicheur');
-  f.textContent = fige ? 'Figé depuis ' + duree(Math.floor(age / 1000)) : 'En direct';
-  f.classList.toggle('fige', fige);
-  $('perdu').hidden = !fige;
-  $('tableau').classList.toggle('fige', fige);
+  const age = Date.now() - lu, f = $('fraicheur');
+  if (age > VIEUX && !document.hidden) coupe = true;
+  f.textContent = coupe ? 'Figé depuis ' + duree(Math.floor(age / 1000)) : 'En direct';
+  f.classList.toggle('fige', coupe);
+  $('perdu').hidden = !coupe;
+  $('tableau').classList.toggle('fige', coupe);
+  if (coupe) for (const b of document.querySelectorAll('.arme')) desarmer(b);
+  majBoutons();
 }
 setInterval(fraicheur, 1000);
+
+// majBoutons : les boutons qui demandent quelque chose au serveur, bloqués pendant une coupure ou tant
+// qu'ils sont occupés. aria-disabled plutôt que disabled : le bouton garde le focus.
+function majBoutons() {
+  for (const b of document.querySelectorAll('.serveur')) {
+    const non = String(coupe || !!b.enVol || !!b.occupe);
+    if (b.getAttribute('aria-disabled') !== non) b.setAttribute('aria-disabled', non);
+  }
+}
 
 async function suivre(s) {
   for (let tour = 0; session === s; tour++) {
@@ -319,10 +330,12 @@ async function suivre(s) {
     const r = await rafraichir();
     if (session !== s) return;
     if (r === 'refus') {
-      fermer('Session fermée : le serveur a refusé le jeton (changé, ou autre programme sur ce port). Le jeton a été oublié.');
+      fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : saisis-le de nouveau.');
       return;
     }
-    if (r === 'injoignable') { await reprendre(s); continue; }
+    if (r === 'injoignable') { coupe = true; fraicheur(); await reprendre(s); continue; }
+    suivreHistorique();
+    suivreBannis();
     if (tour % 10 === 0) chargerEntretien();
     await attendre(PAUSE);
   }
@@ -338,7 +351,7 @@ async function reprendre(s) {
     if (t === maPage) { finisVieux = true; return; }
     if (t !== null) { fermer(AUTRE_PAGE); return; }
     if (Date.now() - debut > GRACE) {
-      fermer('Session fermée : serveur injoignable depuis 5 minutes. Le jeton a été oublié ; rouvrir le tunnel, puis le saisir de nouveau.');
+      fermer('Plus de nouvelles du serveur depuis 5 minutes. Le jeton a été oublié : rouvre le tunnel SSH, puis saisis-le de nouveau.');
       return;
     }
   }
@@ -355,7 +368,7 @@ $('entree').addEventListener('submit', async (ev) => {
   const r = t === null ? 'injoignable' : t !== maPage ? 'autre' : await rafraichir();
   if (session !== s) return;
   if (r !== 'ok') {
-    fermer({ autre: AUTRE_PAGE, refus: 'Jeton refusé.', injoignable: 'Serveur injoignable : vérifier le tunnel SSH.' }[r]);
+    fermer({ autre: AUTRE_PAGE, refus: 'Jeton refusé.', injoignable: 'Serveur injoignable : vérifie que la fenêtre du tunnel SSH est ouverte.' }[r]);
     $('jeton').focus();
     return;
   }
@@ -366,15 +379,14 @@ $('entree').addEventListener('submit', async (ev) => {
 });
 
 for (const q of Object.keys(GELS)) {
-  const b = $('gel-' + q);
-  confirmer(b, () => {
+  confirmer($('gel-' + q), () => {
     // Décidé au premier appui : un autre onglet peut changer l'état avant le second.
     const gele = estGele(q);
     return [gele ? 'rétablir' : 'geler', async () => {
       const r = await envoyer('POST', (gele ? '/api/unfreeze/' : '/api/freeze/') + q);
       if (!r) return;
-      $('resultat').textContent = r.ok ? GELS[q].nom + (gele ? ' rétablis.' : ' gelés.') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
-      await rafraichir();
+      $('gel-' + q + '-resultat').textContent = r.ok ? GELS[q].nom + (gele ? ' rétablis.' : ' gelés.') : PAS_SUR;
+      reveiller();
     }];
   });
 }
@@ -390,19 +402,9 @@ const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel no
 let comptesActifs = false;
 let page = 0;
 let bannisVus = ''; // nombre de bannis et jour de la liste affichée
+let numero = ''; // « B-… » cherché ; vide : toute la liste
+let leve = null; // { rang, li } : la ligne du bannissement qu'on vient de lever, laissée à sa place
 let listesBannis = 0; // listes demandées
-
-function option(select, valeur, texte, choisie) {
-  const o = el('option', texte);
-  o.value = String(valeur);
-  if (choisie) o.selected = true;
-  select.append(o);
-}
-
-function remplirMotifs(select, choisi) {
-  vider(select);
-  CATEGORIES.forEach((c, i) => option(select, i + 1, c, i + 1 === choisi));
-}
 
 function dateFr(d) {
   if (!d) return '';
@@ -415,23 +417,25 @@ function dateFr(d) {
 // sections : onglets et cartes du compte montrés seulement avec SHH_COMPTES=1.
 function sections(s) {
   comptesActifs = !!s.comptes_actif;
-  for (const id of ['nav-comptes', 'nav-moderation', 'carte-bannir', 'carte-bannis', 'carte-comptes']) {
-    $(id).hidden = !comptesActifs;
-  }
+  for (const id of ['nav-comptes', 'nav-moderation']) $(id).hidden = !comptesActifs;
   montrerVue();
 }
 
 // confirmer : second appui sur le même bouton (texte « Confirmer : … ») dans les 5 secondes. preparer
-// rend, au premier appui, [texte, action]. Un double-clic ou une touche tenue ne confirme rien.
+// rend, au premier appui, [texte, action], ou rien s'il manque quelque chose. Un double-clic ou une touche
+// tenue ne confirme rien.
 function confirmer(bouton, preparer) {
   let action = null, dernier = 0;
   bouton.addEventListener('click', async (ev) => {
     ev.preventDefault();
+    if (bouton.getAttribute('aria-disabled') === 'true') return;
     const presse = Date.now() - dernier < 400;
     dernier = Date.now();
     if (!bouton.dataset.arme) {
-      const [texte, a] = preparer();
-      action = a;
+      const pret = preparer();
+      if (!pret) return;
+      const texte = pret[0];
+      action = pret[1];
       bouton.dataset.texte = bouton.textContent;
       bouton.dataset.arme = '1';
       bouton.textContent = 'Confirmer : ' + texte;
@@ -441,8 +445,9 @@ function confirmer(bouton, preparer) {
     }
     if (presse) return;
     desarmer(bouton);
-    bouton.disabled = true;
-    try { await action(); } finally { bouton.disabled = false; }
+    bouton.enVol = true;
+    majBoutons();
+    try { await action(); } finally { bouton.enVol = false; majBoutons(); }
   });
 }
 
@@ -453,37 +458,35 @@ function desarmer(b) {
   b.classList.remove('arme');
 }
 
+const PAS_SUR = 'Pas de réponse claire du serveur : regarde l’état avant de recommencer.';
+
 // envoyer : corps JSON, ou texte tel quel (jamais dans l'URL). Refus du jeton (404) : session fermée. Rend la
-// réponse, ou null si la session vient d'être fermée.
+// réponse, ou null si la session vient d'être fermée. Rien ne part pendant une coupure : ce port peut être
+// repris par un autre programme.
 async function envoyer(methode, chemin, objet) {
+  if (coupe) return { ok: false, statut: 0, json: null };
   const r = await appel(methode, chemin, typeof objet === 'object' ? JSON.stringify(objet) : objet)
     .catch(() => ({ ok: false, statut: 0, json: null }));
   if (r.statut === 404) {
-    fermer('Session fermée : le serveur a refusé le jeton. Le jeton a été oublié.');
+    fermer('Le serveur n’accepte plus ce jeton. Le jeton a été oublié : saisis-le de nouveau.');
     return null;
   }
   return session ? r : null;
 }
 
 function messageErreur(r) {
-  const e = r.json && r.json.error;
-  if (r.statut === 429) return 'Refusé : 20 bannissements par heure au plus (garde-fou). Réessayer plus tard.';
-  if (e === 'bad_request') return 'Demande refusée : valeur hors des bornes. Rien n’a été fait.';
-  return 'Non confirmé par le serveur : vérifier la liste avant de recommencer.';
+  if (r.statut === 429) return 'Refusé : 20 bannissements ou levées par heure au plus, pour limiter les dégâts si ton jeton est volé. Réessaie plus tard.';
+  return PAS_SUR;
 }
 
-function ligneBan(b) {
-  if (!b) return 'effacé';
-  return b.id + ', depuis le ' + dateFr(b.debut) + ', motif ' + CATEGORIES[b.motif - 1] + ', ' + etatCompte(b);
-}
-
-const etatCompte = (b) => (b.efface ? 'compte bloqué, effacé le ' + dateFr(b.efface) : 'compte effacé');
+const motifBan = (b) => CATEGORIES[b.motif - 1].toLowerCase();
 
 // ----- Bannissements -----
 
 // suivreBannis : liste relue quand leur nombre ou le jour change, jamais pendant une confirmation.
-function suivreBannis(e) {
-  if (!e.comptes) return;
+function suivreBannis() {
+  const e = dernierEtat;
+  if (!e || !e.comptes) return;
   const cle = e.comptes.bannis + ' ' + (e.historique ? e.historique.jour : 0);
   if (cle === bannisVus || document.querySelector('#bannis .arme')) return;
   bannisVus = cle;
@@ -492,67 +495,113 @@ function suivreBannis(e) {
 
 async function chargerBannis() {
   const n = ++listesBannis;
-  const r = await envoyer('POST', '/api/banned', { page });
+  const r = await envoyer('POST', '/api/banned', numero ? { id: numero } : { page });
   if (!r || n !== listesBannis) return;
-  if (!r.ok || !r.json) { $('bannis-resultat').textContent = 'Liste illisible.'; bannisVus = ''; return; }
-  const total = r.json.total;
-  if (page > 0 && r.json.bannis.length === 0) { page--; return chargerBannis(); }
-  const debut = page * r.json.par_page;
-  $('bannis-total').textContent = total === 0 ? 'Aucun bannissement.'
-    : pluriel(total, 'bannissement', 'bannissements') + (total > r.json.bannis.length ? ' ; ' + (debut + 1) + ' à ' + (debut + r.json.bannis.length) + ' ici.' : '.');
-  $('bannis-pages').hidden = total <= r.json.par_page;
+  const box = $('bannis'), dire = (t) => { $('bannis-total').textContent = t; };
+  $('ban-tous').hidden = !numero;
+  if (numero && (r.statut === 400 || r.ok && r.json && r.json.introuvable)) {
+    dire(r.ok ? 'Aucun bannissement avec ce numéro.' : 'Numéro incomplet : il ressemble à B-7KQ2-M9XA-4C1FZ.');
+    box.replaceChildren();
+    $('bannis-pages').hidden = true;
+    return;
+  }
+  if (!r.ok || !r.json) {
+    dire('Lecture impossible, nouvel essai en cours.');
+    setTimeout(() => { bannisVus = ''; }, 2000);
+    return;
+  }
+  const { bannis, total, par_page: parPage } = r.json;
+  if (page > 0 && bannis.length === 0) { page--; return chargerBannis(); }
+  const debut = page * parPage;
+  dire(numero ? '' : total === 0 ? 'Personne' : total > parPage ? (debut + 1) + ' à ' + (debut + bannis.length) + ' sur ' + nombre.format(total) : nombre.format(total));
+  $('bannis-pages').hidden = total <= parPage;
   $('page-avant').disabled = page === 0;
-  $('page-apres').disabled = debut + r.json.bannis.length >= total;
-  $('bannis').replaceChildren(...r.json.bannis.map(ligneBanni));
+  $('page-apres').disabled = debut + bannis.length >= total;
+  // Une ligne déjà là est reprise telle quelle : le focus et la sélection restent.
+  const la = new Map([...box.children].map((li) => [li.cle, li])), focus = document.activeElement;
+  const lignes = bannis.map((b) => la.get(b.id + b.efface) || ligneBanni(b));
+  if (leve) lignes.splice(Math.min(leve.rang, lignes.length), 0, leve.li);
+  box.replaceChildren(...lignes);
+  if (box.contains(focus)) focus.focus({ preventScroll: true });
+  majBoutons();
 }
 
 function ligneBanni(b) {
-  const li = el('li');
-  const tete = el('p', undefined, 'tete');
-  tete.append(el('span', b.id, 'code'), el('span', b.efface ? 'bloqué' : 'effacé', 'badge grave'));
-  li.append(tete);
-  li.append(el('p', 'Depuis le ' + dateFr(b.debut) + ' · motif : ' + CATEGORIES[b.motif - 1] +
-    ' · ' + etatCompte(b), 'meta'));
-  const outils = el('div', undefined, 'outils');
-  const lever = el('button', 'Lever le bannissement', 'detruire');
+  const li = el('li'), texte = el('div'), tete = el('p', undefined, 'tete');
+  li.cle = b.id + b.efface;
+  tete.append(el('span', b.id, 'code'), pastille(b.efface ? 'attention' : 'neutre', b.efface ? 'Bloqué' : 'Effacé'));
+  texte.append(tete, el('p', 'Banni le ' + dateFr(b.debut) + ' pour ' + motifBan(b)
+    + (b.efface ? '. Sera effacé le ' + dateFr(b.efface) + '.' : '. Compte effacé.'), 'meta'));
+  const lever = el('button', 'Lever', 'discret serveur'), resultat = el('p', '', 'resultat');
   lever.type = 'button';
-  confirmer(lever, () => [b.efface ? 'lever (compte rendu)' : 'lever (pseudo exact et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
+  resultat.setAttribute('role', 'status');
+  confirmer(lever, () => [b.efface ? 'rendre le compte' : 'libérer le pseudo et les passkeys', async () => {
     const r = await envoyer('POST', '/api/banned/action', { id: b.id, action: 'lever' });
     if (!r) return;
-    const res = $('bannis-resultat');
-    if (r.ok && r.json && r.json.introuvable) res.textContent = 'Introuvable : déjà levé.';
-    else if (r.ok && r.json) res.textContent = 'Levé : ' + ligneBan(r.json.avant) + '.';
-    else res.textContent = messageErreur(r);
-    chargerBannis();
+    if (!r.ok || !r.json) { resultat.textContent = messageErreur(r); return; }
+    // La ligne reste à sa place, sans bouton, jusqu'au changement de page.
+    const a = r.json.avant;
+    leve = { rang: [...$('bannis').children].indexOf(li), li };
+    li.className = 'leve';
+    li.cle = '';
+    li.tabIndex = -1;
+    li.replaceChildren(el('p', b.id + (!a ? ' était déjà levé.' : a.efface ? ' levé : le compte est rendu, tel qu’il était.'
+      : ' levé : le pseudo et les passkeys peuvent resservir. Le compte, effacé, ne revient pas.')));
+    li.focus({ preventScroll: true });
   }]);
-  outils.append(lever);
-  li.append(outils);
+  li.append(texte, lever, resultat);
   return li;
 }
 
-$('page-avant').addEventListener('click', () => { if (page > 0) { page--; chargerBannis(); } });
-$('page-apres').addEventListener('click', () => { page++; chargerBannis(); });
+// voirPage : autre page ou autre recherche, montrée depuis le haut de la liste.
+function voirPage(p) {
+  page = p;
+  leve = null;
+  chargerBannis();
+  $('t-bannis').focus({ preventScroll: true });
+  $('carte-bannis').scrollIntoView({ block: 'start' });
+}
+$('page-avant').addEventListener('click', () => voirPage(page - 1));
+$('page-apres').addEventListener('click', () => voirPage(page + 1));
+$('ban-numero').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  numero = $('ban-id').value.trim();
+  page = 0;
+  leve = null;
+  chargerBannis();
+});
+$('ban-tous').addEventListener('click', () => {
+  $('ban-numero').reset();
+  numero = '';
+  chargerBannis();
+  $('ban-id').focus();
+});
 
-remplirMotifs($('bannir-motif'), 10);
+['Choisir un motif', ...CATEGORIES].forEach((c, i) => {
+  const o = el('option', c);
+  o.value = i ? String(i) : '';
+  $('bannir-motif').append(o);
+});
 
 // Bannir par pseudo exact : le champ est vidé avant l'envoi.
 $('bannir-cible').addEventListener('input', () => desarmer($('bannir-bouton')));
 $('bannir-motif').addEventListener('change', () => desarmer($('bannir-bouton')));
-confirmer($('bannir-bouton'), () => ['bannir : compte bloqué puis effacé', async () => {
-  const champ = $('bannir-cible');
-  const v = champ.value.trim();
-  champ.value = '';
-  const res = $('bannir-resultat');
-  if (!v) { res.textContent = 'Rien à bannir : champ vide.'; return; }
-  const r = await envoyer('POST', '/api/ban', { pseudo: v, motif: Number($('bannir-motif').value) });
-  if (!r) return;
-  if (r.ok && r.json && r.json.introuvable) {
-    res.textContent = 'Introuvable : aucun compte actif avec ce pseudo exact (ou déjà banni). Rien n’a été fait.';
-  } else if (r.ok && r.json) res.textContent = 'Compte banni (' + ligneBan(r.json.ban) + ').';
-  else if (r.statut === 400) res.textContent = 'Ce n’est pas un pseudo. Rien n’a été fait.';
-  else res.textContent = messageErreur(r);
-  chargerBannis();
-}]);
+confirmer($('bannir-bouton'), () => {
+  const res = $('bannir-resultat'), manque = !$('bannir-cible').value.trim() ? 'bannir-cible' : !$('bannir-motif').value ? 'bannir-motif' : '';
+  res.textContent = { 'bannir-cible': 'Écris le pseudo.', 'bannir-motif': 'Choisis un motif.' }[manque] || '';
+  if (manque) { $(manque).focus(); return null; }
+  return ['bannir ce compte', async () => {
+    const pseudo = $('bannir-cible').value.trim(), motif = Number($('bannir-motif').value);
+    $('bannir').reset();
+    const r = await envoyer('POST', '/api/ban', { pseudo, motif });
+    if (!r) return;
+    if (r.ok && r.json && r.json.introuvable) res.textContent = 'Aucun compte actif avec ce pseudo exact, ou il est déjà banni. Rien n’a été fait.';
+    else if (r.ok && r.json) res.textContent = 'Compte banni. Son numéro : ' + r.json.ban.id + '. Il sera effacé le ' + dateFr(r.json.ban.efface) + '.';
+    else if (r.statut === 400) res.textContent = 'Ce n’est pas un pseudo. Rien n’a été fait.';
+    else res.textContent = messageErreur(r);
+    reveiller();
+  }];
+});
 $('bannir').addEventListener('submit', (ev) => { ev.preventDefault(); $('bannir-bouton').click(); });
 
 // ----- Comptes -----
@@ -561,21 +610,21 @@ function afficherComptes(a) {
   $('comptes-absents').hidden = !!a;
   const c = neuf('comptes-chiffres'), u = neuf('comptes-usage');
   if (a) {
-    chiffre(c, 'Comptes (plafond ' + nombre.format(a.comptes_max) + ')', a.comptes);
+    chiffre(c, 'Comptes', a.comptes);
     chiffre(c, 'Passkeys', a.passkeys);
-    // ADMIN-10 : plus de « rester connecté » (D42-65 : session toujours gardée) ; intitulés lisibles.
-    chiffre(c, 'Passkeys qui ouvrent les données sans clé de récupération', a.passkeys_prf);
-    chiffre(c, 'Comptes qui perdraient l’accès avec leur seul appareil (aucune passkey copiée sur un autre)', a.comptes_sans_passkey_synchronisable);
+    chiffre(c, 'Passkeys qui ouvrent les messages', a.passkeys_prf);
+    chiffre(c, 'Comptes sur un seul appareil', a.comptes_sans_passkey_synchronisable);
+    chiffre(c, 'Bannis', a.bannis);
     chiffre(u, 'Comptes créés', a.inscriptions);
-    chiffre(u, 'Connexions par passkey', a.connexions);
-    chiffre(u, 'Récupérations par la clé', a.recuperations);
-    chiffre(u, 'Passkeys ou clés de récupération refusées', a.echecs_connexion);
-    chiffre(u, 'Comptes supprimés par leur propriétaire', a.suppressions);
-    chiffre(u, 'Comptes effacés par le serveur (inactifs, bannis)', a.effaces_par_le_serveur);
-    const att = [['justes', a.attestations_justes], ['absentes', a.attestations_absentes], ['refusées', a.attestations_refusees],
-      ["d'une app ancienne", a.attestations_app_ancienne]];
-    if (a.telephones_pannes > 0) chiffre(u, 'Téléphones bannis : Apple ou Google en panne', a.telephones_pannes);
-    if (att.some(([, n]) => n > 0)) for (const [nom, n] of att) chiffre(u, "Preuves d'app " + nom, n);
+    chiffre(u, 'Connexions', a.connexions);
+    chiffre(u, 'Connexions refusées', a.echecs_connexion);
+    chiffre(u, 'Comptes récupérés avec la clé', a.recuperations);
+    chiffre(u, 'Comptes supprimés par la personne', a.suppressions);
+    chiffre(u, 'Comptes effacés par le serveur (inactifs ou bannis)', a.effaces_par_le_serveur);
+    if (a.telephones_pannes > 0) chiffre(u, 'Téléphones bannis pas vérifiés (panne d’Apple ou de Google)', a.telephones_pannes);
+    const att = [['reconnues', a.attestations_justes], ['sans preuve', a.attestations_absentes], ['refusées', a.attestations_refusees],
+      ['trop anciennes', a.attestations_app_ancienne]];
+    if (att.some(([, n]) => n > 0)) for (const [nom, n] of att) chiffre(u, 'Apps ' + nom, n);
   }
   poser(c);
   poser(u);
@@ -592,6 +641,7 @@ const SVG = 'http://www.w3.org/2000/svg'; // espace de noms XML, jamais chargé
 let dernierEtat = null;
 let finis = { jours: [], mois: [] }; // /api/history : jours et mois finis, du plus ancien au plus récent
 let finisVieux = false; // serveur retrouvé après une coupure : à relire
+let finisRates = false; // dernière lecture ratée
 let periode = 30;
 
 // tousLesJours, tousLesMois : les finis, puis celui en cours (dernier état).
@@ -618,61 +668,47 @@ const somme = (t) => t.reduce((a, b) => a + b, 0);
 
 const COMPTES = (s) => s.comptes_actif;
 
-// Lignes du résumé : libellé, lecture, format (nombre par défaut), condition.
+const FICHIERS = (s) => s.fichiers_actif;
+const enNombre = (n) => nombre.format(n);
+
+// Lignes du résumé : libellé, lecture, format, condition, vrai si monter est mauvais.
 const INDICATEURS = [
-  ['Fichiers chiffrés reçus', (c) => c.octets_recus, octets],
-  ['Fichiers chiffrés servis', (c) => c.octets_servis, octets],
-  ['Pic d’envois de fichiers simultanés', (c) => c.pic_envois],
-  ['Pic de lectures de fichiers simultanées', (c) => c.pic_lectures],
-  ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES],
-  ['Erreurs serveur', erreursServeur, undefined, undefined, -1],
-  ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, -1],
+  ['Comptes créés', (c) => c.inscriptions, enNombre, COMPTES],
+  ['Fichiers reçus', (c) => c.octets_recus, octets, FICHIERS],
+  ['Fichiers envoyés', (c) => c.octets_servis, octets, FICHIERS],
+  ['Demandes ratées', erreursServeur, enNombre, undefined, true],
+  ['Demandes trop rapides, refusées', (c) => c.refus_debit, enNombre, undefined, true],
 ];
 
 // Catégories d'« Erreurs » : clé (nom JSON), libellé, condition.
 const ERREURS = [
-  ['erreurs_5xx_compte', 'Erreurs 5xx : compte', COMPTES],
-  ['erreurs_5xx_autres', 'Erreurs 5xx : autres routes'],
-  ['erreurs_direct', 'Connexions des téléphones coupées par une erreur', COMPTES],
-  ['paniques', 'Paniques récupérées (API, entretien)'],
-  ['entretien_rate', 'Tours d’entretien ratés'],
-  ['vidages_wal_rates', 'Vidages de la base ratés (WAL)'],
-  ['refus_debit', 'Refus : limite de débit (429)'],
+  ['erreurs_5xx_compte', 'Demandes ratées : comptes', COMPTES],
+  ['erreurs_5xx_autres', 'Demandes ratées : reste du service'],
+  ['erreurs_direct', 'Téléphones déconnectés par une erreur', COMPTES],
+  ['paniques', 'Plantages évités'],
+  ['entretien_rate', 'Nettoyages automatiques ratés'],
+  ['vidages_wal_rates', 'Nettoyages de la base ratés'],
+  ['refus_debit', 'Demandes trop rapides, refusées'],
 ];
 // Refus de débit : le service qui se protège, pas une panne (hors du feu).
 const REFUS = new Set(['refus_debit']);
+const problemes = (c) => somme(ERREURS.filter(([cle]) => !REFUS.has(cle)).map(([cle]) => c[cle]));
 
-// Courbes de « Activité » : libellé, lecture d'un jour, format, condition, options
-// (barres : valeurs rares, un trait par jour).
+// Courbes : libellé, lecture d'un jour, format, condition, options (barres : valeurs rares, un trait par
+// jour). La première possible est aussi celle de la vue d'ensemble.
 const COURBES = [
-  ['Fichiers chiffrés reçus', (c) => c.octets_recus, octets],
-  ['Fichiers chiffrés servis', (c) => c.octets_servis, octets],
-  ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES, { barres: true }],
-  ['Erreurs serveur', erreursServeur, undefined, undefined, { barres: true, mauvais: true }],
-  ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, { barres: true, mauvais: true }],
+  ['Comptes créés', (c) => c.inscriptions, enNombre, COMPTES, { barres: true }],
+  ['Fichiers reçus', (c) => c.octets_recus, octets, FICHIERS],
+  ['Fichiers envoyés', (c) => c.octets_servis, octets, FICHIERS],
+  ['Demandes ratées', erreursServeur, enNombre, undefined, { barres: true, mauvais: true }],
+  ['Demandes trop rapides, refusées', (c) => c.refus_debit, enNombre, undefined, { barres: true, mauvais: true }],
 ];
 
-// Cartes d'indicateurs de la vue d'ensemble : libellé, lecture d'un jour, format, condition
-// (monter est toujours bon).
-const KPIS = [
-  ['Fichiers chiffrés reçus', (c) => c.octets_recus, octets],
-  ['Fichiers chiffrés servis', (c) => c.octets_servis, octets],
-  ['Inscriptions', (c) => c.inscriptions, undefined, COMPTES],
-];
-
-function evolution(a, b) {
-  if (b === 0) return a === 0 ? '=' : 'nouveau';
-  const p = Math.round((a - b) / b * 100);
-  return (p > 0 ? '+' : '') + p + ' %';
-}
-
-// variation : pastille « ▲ +12 % » colorée selon que la hausse est bonne ou mauvaise ; le
-// sens est aussi dit par la flèche et le signe (pas par la couleur seule).
-function variation(a, b, sens) {
-  const t = evolution(a, b);
-  const fleche = a > b ? '▲ ' : a < b ? '▼ ' : '';
-  const v = el('span', fleche + t, 'variation');
-  if (a !== b) v.classList.add((a > b) === (sens !== -1) ? 'bonne' : 'mauvaise');
+// variation : « ▲ +12 % » de b à a ; en couleur seulement pour des erreurs (mauvais).
+function variation(a, b, mauvais) {
+  const p = b ? Math.round((a - b) / b * 100) : a ? Infinity : 0;
+  const v = el('span', p === 0 ? '=' : p === Infinity ? 'nouveau' : (p > 0 ? '▲ +' : '▼ ') + p + ' %', 'variation');
+  if (mauvais && p !== 0) v.classList.add(p > 0 ? 'mauvaise' : 'bonne');
   return v;
 }
 
@@ -682,79 +718,49 @@ function cellule(texte, classe, etiquette) {
   return td;
 }
 
-function afficherAccueil(e) {
-  dernierEtat = e;
-  const s = e.sante, h = e.historique;
-  $('historique-absent').hidden = !!h;
-  $('carte-resume').hidden = !h;
-  majAlertes();
-  afficherIndicateurs(e);
-  if (s.comptes_actif) { afficherComptes(e.comptes); suivreBannis(e); }
-  const dernier = finis.jours.at(-1);
-  if (h && (finisVieux || !dernier || dernier.jour + 86400 !== h.jour)) chargerHistorique();
-  dessinerKpis();
-  dessinerCourbes();
-  dessinerEvolution();
-  if (!h) return;
-
+function afficherResume(s, h) {
   const tb = neuf('resume');
-  for (const [nom, lire, format, si, sens] of INDICATEURS) {
+  for (const [nom, lire, f, si, mauvais] of INDICATEURS) {
     if (si && !si(s)) continue;
-    const f = format || ((n) => nombre.format(n));
     const a = lire(h.sept_jours), b = lire(h.sept_jours_avant);
-    const tr = el('tr');
-    const th = el('th', nom);
+    const tr = el('tr'), th = el('th', nom), ev = cellule(undefined, 'n', 'Évolution');
     th.scope = 'row';
-    const ev = cellule(undefined, 'n', 'Évolution');
-    ev.append(variation(a, b, sens));
+    ev.append(variation(a, b, mauvais));
     tr.append(th, cellule(f(lire(h.aujourdhui)), 'n', 'Aujourd’hui'), cellule(f(lire(h.hier)), 'n', 'Hier'),
-      cellule(f(a), 'n', '7 jours'), cellule(f(b), 'n', '7 jours d’avant'), ev);
+      cellule(f(a), 'n', '7 jours finis'), cellule(f(b), 'n', '7 jours d’avant'), ev);
     tb.append(tr);
   }
   poser(tb);
+}
 
+function afficherErreurs(s, h) {
   const te = neuf('erreurs-table');
   for (const [cle, nom, si] of ERREURS) {
     if (si && !si(s)) continue;
-    const x = h.erreurs[cle];
-    const tr = el('tr', undefined, x.aujourdhui > 0 ? (REFUS.has(cle) ? 'surveiller' : 'grave') : undefined);
-    const th = el('th', nom);
+    const x = h.erreurs[cle], n = nombre.format(x.aujourdhui);
+    const tr = el('tr', undefined, x.aujourdhui > 0 && !REFUS.has(cle) ? 'grave' : undefined);
+    const th = el('th', nom), auj = cellule(undefined, 'n', 'Aujourd’hui');
     th.scope = 'row';
-    const auj = cellule(undefined, 'n', 'Aujourd’hui');
-    auj.append(x.aujourdhui > 0 ? el('span', nombre.format(x.aujourdhui), REFUS.has(cle) ? 'badge attention' : 'badge grave')
-      : el('span', '0', 'zero'));
-    tr.append(th, cellule(nombre.format(x.depuis_demarrage), 'n', 'Depuis le démarrage'), auj,
-      cellule(nombre.format(h.sept_jours[cle]), 'n', '7 jours'),
+    auj.append(x.aujourdhui > 0 ? pastille(REFUS.has(cle) ? 'attention' : 'grave', n) : el('span', n, 'zero'));
+    tr.append(th, auj, cellule(nombre.format(h.sept_jours[cle]), 'n', '7 jours finis'),
+      cellule(nombre.format(x.depuis_demarrage), 'n', 'Depuis le démarrage'),
       cellule(x.derniere_heure > 0 ? heureFr(x.derniere_heure) : '—', 'n', 'Dernière fois'));
     te.append(tr);
   }
   poser(te);
 }
 
-function joursRestants(n) {
-  if (n === -1) return '—, il faut 7 jours d’historique';
-  if (n === -2) return 'ne se remplit pas';
-  return nombre.format(n) + ' j';
-}
-
 function afficherIndicateurs(e) {
   const d = neuf('indicateurs'), api = e.api;
-  // Refus de capacité (503 : place, gel, maintenance) : le service qui se
-  // protège, pas une panne ; hors du feu « Erreurs » (ROBUSTESSE-5).
-  fait(d, 'Refus faute de place, comptes gelés ou maintenance, depuis le démarrage', nombre.format(e.usage.refus_capacite));
   if (api.requetes_heure > 0) {
-    fait(d, 'Temps de réponse de l’API, dernière heure', (api.latence_moyenne_us / 1000).toFixed(1).replace('.', ',') + ' ms en moyenne');
-    fait(d, '95 % des requêtes en moins de', api.latence_p95_us < 0 ? 'plus de 60 s' : nombre.format(api.latence_p95_us / 1000) + ' ms');
-    fait(d, 'Requêtes mesurées (dernière heure)', nombre.format(api.requetes_heure));
+    fait(d, 'Réponse moyenne', (api.latence_moyenne_us / 1000).toFixed(1).replace('.', ',') + ' ms');
+    fait(d, '95 % des réponses', api.latence_p95_us < 0 ? 'plus de 60 s' : 'en moins de ' + nombre.format(api.latence_p95_us / 1000) + ' ms');
+    fait(d, 'Demandes dans l’heure', nombre.format(api.requetes_heure));
   } else {
-    fait(d, 'Temps de réponse de l’API', 'aucune requête dans l’heure');
+    fait(d, 'Demandes dans l’heure', 'aucune');
   }
+  fait(d, 'Demandes refusées depuis le démarrage', nombre.format(e.usage.refus_capacite));
   poser(d);
-}
-
-// categoriesDuJour : catégories d'erreurs (hors refus) qui ont compté aujourd'hui.
-function categoriesDuJour(h) {
-  return Object.entries(h.erreurs).filter(([cle, x]) => x.aujourdhui > 0 && !REFUS.has(cle)).length;
 }
 
 // majAlertes : feux, pastilles de la navigation et, hors de la vue d'ensemble (qui montre déjà les
@@ -764,106 +770,112 @@ function majAlertes() {
   const e = dernierEtat;
   if (!e) return;
   const h = e.historique;
-  const n = h ? categoriesDuJour(h) : 0;
-  pastilleNav('nav-erreurs-n', n);
+  pastilleNav('nav-erreurs-n', h ? ERREURS.filter(([cle]) => h.erreurs[cle].aujourdhui > 0 && !REFUS.has(cle)).length : 0, 'grave');
   const feux = majFeux();
   const ul = neuf('alertes');
-  const li = el('li'), t = el('span'); // un seul enfant : la puce garde son écart
-  const groupe = (niveau, mot) => {
-    const f = feux.filter((x) => x[1] === niveau);
-    if (!f.length) return;
-    if (t.firstChild) t.append(' · ');
-    t.append(mot + ' : ');
-    f.forEach((x, k) => {
+  const li = el('li', undefined, feux.some((f) => f.niveau === 'grave') ? 'grave' : undefined), t = el('span'); // un seul enfant : la puce garde son écart
+  for (const niveau of ['grave', 'attention', 'inconnu']) {
+    feux.filter((f) => f.niveau === niveau).forEach((f, k) => {
       if (k) t.append(', ');
-      const a = el('a', x[0]);
-      a.href = x[3];
+      else t.append((t.firstChild ? ' · ' : '') + NIVEAUX[niveau] + ' : ');
+      const a = el('a', f.nom);
+      a.href = f.ancre;
       t.append(a);
     });
-  };
-  groupe('grave', 'À traiter');
-  groupe('attention', 'À surveiller');
-  for (const q of Object.keys(GELS).filter(estGele)) {
-    if (t.firstChild) t.append(' · ');
-    const a = el('a', GELS[q].nom + ' gelés');
-    a.href = '#actions';
-    t.append(a);
   }
-  if (feux.some((x) => x[1] === 'grave')) li.className = 'grave';
   li.append(t);
   if (t.firstChild) ul.append(li);
   poser(ul);
   $('alertes').hidden = !t.firstChild || vueCourante() === 'ensemble';
 }
 
-function pastilleNav(id, n) {
-  const p = $(id);
+function pastilleNav(id, n, niveau) {
+  const p = $(id), t = n > 0 ? nombre.format(n) : '';
   p.hidden = n === 0;
-  if (p.textContent !== (n > 0 ? nombre.format(n) : '')) p.textContent = n > 0 ? nombre.format(n) : '';
-  p.setAttribute('aria-label', n > 0 ? nombre.format(n) + ' à voir' : '');
+  p.className = 'compte ' + niveau;
+  if (p.textContent !== t) p.textContent = t;
+  p.setAttribute('aria-label', t && t + ' à voir');
 }
 
-// Feux : vert (ok), orange (attention), rouge (grave), gris (sans objet). Toujours avec un mot.
-const NIVEAUX = { ok: 'Normal', attention: 'À surveiller', grave: 'À traiter', neutre: 'Sans objet' };
+// Feux : { nom, niveau, detail, ancre }. Vert (ok), orange (attention, ou inconnu : ce qu'on ne sait pas
+// n'est jamais dit bon), rouge (grave), gris (première lecture). Le détail dit quoi faire.
+const NIVEAUX = { ok: 'Normal', attention: 'À surveiller', grave: 'À traiter', inconnu: 'À vérifier', attente: 'Lecture…' };
+const feu = (nom, niveau, detail, ancre) => ({ nom, niveau, detail, ancre });
 
 function feuDisque(e) {
-  const st = e.stockage;
-  const occupe = st.disque_total > 0 ? (st.disque_total - st.disque_libre) / st.disque_total : 0;
-  const plafond = st.plafond > 0 ? st.utilise / st.plafond : 0;
-  const niveau = e.alertes.disque_bas ? 'grave' : (occupe >= 0.8 || plafond >= 0.7 ? 'attention' : 'ok');
-  const detail = niveau === 'grave' ? 'moins de 10 % avant refus, ou plein sous 14 j' : niveau === 'attention' ? 'place à surveiller' : 'place suffisante';
-  return ['Disque', niveau, detail, '#ensemble'];
+  const dire = (niveau, detail) => feu('Place', niveau, detail, '#ensemble');
+  if (!e.stockage.disque_total) return dire('inconnu', 'Taille du disque illisible : regarde sur le serveur');
+  const [nom, pris, max] = places(e).reduce((a, b) => (b[1] / b[2] > a[1] / a[2] ? b : a));
+  const plein = nom + ' : ' + pourcent(pris, max) + ' de la place prise';
+  if (pris / max > 0.9) return dire('grave', plein + '. Fais du ménage ou agrandis le disque');
+  if (e.alertes.disque_bas) {
+    const h = e.historique, j = [h.jours_disque_restants, h.jours_plafond_restants].filter((n) => n >= 0);
+    return dire('grave', 'Plein ' + dans(Math.min(...j)) + ' à ce rythme : prévois plus de place');
+  }
+  return pris / max >= 0.8 ? dire('attention', plein) : dire('ok', 'Assez de place');
 }
 
 function feuMemoire(e) {
-  const m = e.memoire;
-  if (!(m.limite > 0)) return ['Mémoire', 'ok', 'sans limite', '#ensemble'];
-  const r = m.utilisee / m.limite;
-  return ['Mémoire', r >= 0.95 ? 'grave' : r >= 0.8 ? 'attention' : 'ok',
-    r >= 0.95 ? 'plus de 95 % de la limite' : r >= 0.8 ? 'plus de 80 % de la limite' : 'sous la limite', '#ensemble'];
+  const m = e.memoire, dire = (niveau, detail) => feu('Mémoire', niveau, detail, '#ensemble');
+  if (!(m.limite > 0)) return dire('ok', 'Pas de limite fixée');
+  const r = m.utilisee / m.limite, t = pourcent(m.utilisee, m.limite) + ' prise';
+  return r >= 0.95 ? dire('grave', t + '. Si ça dure, relance le service') : r >= 0.8 ? dire('attention', t) : dire('ok', 'Assez de mémoire');
+}
+
+function feuComptes(e) {
+  if (!e.sante.comptes_actif) return null;
+  const a = e.comptes, dire = (niveau, detail) => feu('Comptes', niveau, detail, '#comptes');
+  if (!a) return dire('grave', 'Base illisible : personne ne peut se connecter');
+  const r = a.comptes / a.comptes_max, t = pourcent(a.comptes, a.comptes_max) + ' des places prises';
+  return r >= 0.95 ? dire('grave', t + '. Augmente SHH_COMPTES_MAX') : r >= 0.8 ? dire('attention', t) : dire('ok', 'Assez de places');
 }
 
 function feuErreurs(e) {
-  const h = e.historique;
-  if (!h) return ['Erreurs', e.sante.vidages_wal_rates > 0 ? 'attention' : 'neutre', 'historique indisponible (stats.db)', '#erreurs'];
-  const cinq = erreursServeur(h.aujourdhui), n = categoriesDuJour(h);
-  const niveau = cinq >= 10 || h.aujourdhui.paniques > 0 ? 'grave'
-    : (n > 0 || e.sante.vidages_wal_rates > 0 || h.ecriture_ratee ? 'attention' : 'ok');
-  const detail = n > 0 ? pluriel(cinq, 'erreur serveur', 'erreurs serveur') + ', ' + pluriel(n, 'sorte', 'sortes')
-    : h.ecriture_ratee ? 'dernier relevé non écrit (stats.db)'
-      : e.sante.vidages_wal_rates > 0 ? 'vidages de la base ratés' : 'aucune aujourd’hui';
-  return ['Erreurs', niveau, detail, '#erreurs'];
+  const h = e.historique, dire = (niveau, detail) => feu('Erreurs', niveau, detail, '#erreurs');
+  if (!h) return dire('inconnu', 'Historique illisible : personne ne compte les erreurs');
+  const n = problemes(h.aujourdhui);
+  if (n > 0) {
+    return dire(erreursServeur(h.aujourdhui) >= 10 || h.aujourdhui.paniques > 0 ? 'grave' : 'attention',
+      pluriel(n, 'problème', 'problèmes') + ' aujourd’hui : regarde ' + (n > 1 ? 'lesquels' : 'lequel'));
+  }
+  if (h.ecriture_ratee) return dire('attention', 'Les totaux du jour ne s’enregistrent plus');
+  if (finisRates) return dire('inconnu', 'Historique : lecture impossible, nouvel essai en cours');
+  return e.sante.vidages_wal_rates > 0 ? dire('attention', 'Un nettoyage de la base a raté depuis le démarrage') : dire('ok', 'Aucune aujourd’hui');
 }
 
 // feuMaintenance : seulement quand une maintenance est annoncée (ADMIN-4).
 function feuMaintenance(e) {
   const m = e.sante.maintenance;
-  if (m === 'imminente') return ['Maintenance', 'attention', 'imminente : nouveaux comptes refusés', '#actions'];
-  if (m === 'annoncee') return ['Maintenance', 'attention', 'annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#actions'];
+  if (m === 'imminente') return feu('Maintenance', 'attention', 'Imminente : nouveaux comptes refusés', '#actions');
+  if (m === 'annoncee') return feu('Maintenance', 'attention', 'Annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#actions');
   return null;
 }
 
 function majFeux() {
   const e = dernierEtat;
   if (!e) return [];
-  const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuEntretien(), feuMaintenance(e)]
+  const feux = [feuDisque(e), feuMemoire(e), feuComptes(e), feuErreurs(e), feuEntretien(), feuMaintenance(e),
+    ...Object.keys(GELS).filter(estGele).map((q) => feu(GELS[q].nom, 'attention', 'Gelés par toi. « Rétablir » dans Actions', '#actions'))]
     .filter(Boolean);
   const ul = neuf('feux');
-  for (const [nom, niveau, detail, ancre] of feux) {
-    const li = el('li', undefined, 'feu ' + niveau);
+  for (const f of feux) {
+    const li = el('li', undefined, 'feu ' + (f.niveau === 'inconnu' ? 'attention' : f.niveau));
     const a = el('a');
-    a.href = ancre;
-    a.append(el('span', undefined, 'lampe'), el('span', nom, 'feu-nom'), el('span', NIVEAUX[niveau], 'feu-niveau'), el('span', detail, 'feu-detail'));
+    a.href = f.ancre;
+    a.append(el('span', undefined, 'lampe'), el('span', f.nom, 'feu-nom'), el('span', NIVEAUX[f.niveau], 'feu-niveau'), el('span', f.detail, 'feu-detail'));
     li.append(a);
     ul.append(li);
   }
   poser(ul);
-  const rouges = feux.filter((f) => f[1] === 'grave').length, oranges = feux.filter((f) => f[1] === 'attention').length;
+  const n = (niveau) => feux.filter((f) => f.niveau === niveau).length;
+  const points = (k, quoi) => (k === 1 ? 'Un point ' : k + ' points ') + quoi;
+  const [classe, texte] = n('grave') ? ['grave', points(n('grave'), 'à traiter')]
+    : n('inconnu') ? ['attention', points(n('inconnu') + n('attention'), 'à vérifier')]
+      : n('attention') ? ['attention', points(n('attention'), 'à surveiller')]
+        : n('attente') ? ['', 'Lecture…'] : ['ok', 'Tout va bien'];
   const v = $('pouls-verdict');
-  v.className = 'verdict ' + (rouges ? 'grave' : oranges ? 'attention' : 'ok');
-  v.textContent = (rouges ? (rouges === 1 ? 'Un point à traiter' : rouges + ' points à traiter')
-    : oranges ? (oranges === 1 ? 'Un point à surveiller' : oranges + ' points à surveiller') : 'Tout va bien')
-    + Object.keys(GELS).filter(estGele).map((q) => ', ' + GELS[q].nom.toLowerCase() + ' gelés').join('');
+  v.className = 'verdict ' + classe;
+  if (v.textContent !== texte) v.textContent = texte;
   return feux;
 }
 
@@ -877,60 +889,28 @@ function fenetres() {
   return [js, avant];
 }
 
-function kpi(nom, valeur, vals, pied, sens) {
-  const k = el('div', undefined, 'kpi');
-  k.append(el('p', nom, 'kpi-nom'), el('p', valeur, 'kpi-valeur'));
-  const p = el('div', undefined, 'kpi-pied');
-  for (const x of pied) p.append(x);
-  k.append(p);
-  k.append(etincelle(vals, sens === -1));
-  return k;
-}
-
 function dessinerKpis() {
-  const box = neuf('kpis');
-  const e = dernierEtat;
-  if (!e || !e.historique) { poser(box); return; }
-  const s = e.sante, h = e.historique;
-  const [js, avant] = fenetres();
-  $('kpis-note').textContent = js.length
-    ? 'Sur les ' + periode + ' derniers jours, aujourd’hui compris'
-      + (avant ? ', comparés aux ' + periode + ' jours d’avant.' : ' ; l’historique rendu (90 jours) ne laisse pas de période d’avant à comparer.')
-    : 'Courbes en cours de lecture.';
-  if (!js.length) return;
-  for (const [nom, lire, format, si] of KPIS) {
-    if (si && !si(s)) continue;
-    const f = format || ((n) => nombre.format(n));
-    const vals = js.map(lire), total = somme(vals);
-    const pied = [];
-    if (avant) {
-      pied.push(variation(total, somme(avant.map(lire)), 1), el('span', 'vs ' + periode + ' j d’avant', 'kpi-ref'));
-    } else pied.push(el('span', 'aujourd’hui ' + f(lire(h.aujourdhui)), 'kpi-ref'));
-    box.append(kpi(nom, f(total), vals, pied, 1));
+  const box = neuf('kpis'), e = dernierEtat;
+  if (!e) return;
+  const h = e.historique, a = e.comptes;
+  const kpi = (nom, valeur, pied, classe = '') => {
+    const k = el('div', undefined, 'kpi ' + classe);
+    k.append(el('p', nom, 'kpi-nom'), el('p', valeur, 'kpi-valeur'), el('p', pied, 'kpi-ref'));
+    box.append(k);
+  };
+  if (e.sante.comptes_actif) {
+    kpi('Comptes', a ? nombre.format(a.comptes) : '—', a ? 'sur ' + nombre.format(a.comptes_max) + ' places' : 'base illisible');
+    if (h) {
+      const actifs = (n) => (n < 0 ? 'moins de 10' : nombre.format(n)), avant = finis.mois.at(-1);
+      kpi('Comptes créés aujourd’hui', nombre.format(h.aujourdhui.inscriptions), 'hier : ' + nombre.format(h.hier.inscriptions));
+      kpi('Actifs ce mois-ci', actifs(h.mois.actifs), avant ? 'le mois dernier : ' + actifs(avant.actifs) : 'depuis le 1er du mois');
+    }
   }
-  // Erreurs du jour : aujourd'hui face à hier (une hausse est mauvaise).
-  const auj = erreursServeur(h.aujourdhui), hier = erreursServeur(h.hier);
-  const k = kpi('Erreurs serveur aujourd’hui', nombre.format(auj), js.map(erreursServeur),
-    [variation(auj, hier, -1), el('span', 'hier ' + nombre.format(hier), 'kpi-ref')], -1);
-  if (auj > 0) k.classList.add('alerte');
-  box.append(k);
+  if (h) {
+    const n = problemes(h.aujourdhui);
+    kpi('Erreurs aujourd’hui', nombre.format(n), 'hier : ' + nombre.format(problemes(h.hier)), n > 0 ? 'alerte' : '');
+  }
   poser(box);
-}
-
-// etincelle : petite courbe sans axe, décorative (la valeur est écrite à côté).
-function etincelle(vals, mauvais) {
-  const W = 100, H = 30;
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'etincelle' + (mauvais ? ' mauvais' : ''));
-  if (vals.length < 2) return svg;
-  const max = Math.max(1, ...vals);
-  const pts = vals.map((v, i) => [i / (vals.length - 1) * W, H - 1 - v / max * (H - 3)]);
-  const ligne = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' ');
-  svg.append(chemin(ligne + ' L' + W + ' ' + H + ' L0 ' + H + ' Z', 'aire'), chemin(ligne, 'trait'));
-  return svg;
 }
 
 function chemin(d, classe) {
@@ -943,12 +923,14 @@ function chemin(d, classe) {
 
 // ----- Courbes -----
 
-// arrondi : plafond « rond » de l'axe (1, 2, 2,5, 5 × 10^n), pour des graduations lisibles.
-function arrondi(m) {
+// arrondi : plafond « rond » de l'axe, dont la moitié s'écrit juste ; pour des octets, rond dans l'unité
+// affichée (1 Go = 1 024 Mo).
+function arrondi(m, enOctets) {
   if (m <= 0) return 1;
-  const p = Math.pow(10, Math.floor(Math.log10(m)));
-  for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= m) return k * p;
-  return 10 * p;
+  const u = enOctets ? 1024 ** Math.floor(Math.log2(m) / 10) : 1, v = m / u;
+  const p = 10 ** Math.floor(Math.log10(v));
+  const rond = [1, 2, 4, 6, 8, 10].find((k) => k * p >= v) * p;
+  return (u > 1 && rond >= 1000 ? 1024 : rond) * u;
 }
 
 function boutonsPeriode() {
@@ -958,8 +940,7 @@ function boutonsPeriode() {
       const b = el('button', n + ' jours');
       b.type = 'button';
       b.dataset.jours = String(n);
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(n === periode));
+      b.setAttribute('aria-pressed', String(n === periode));
       g.append(b);
     }
     poser(g);
@@ -970,21 +951,19 @@ for (const id of ['periodes', 'periodes-2']) {
     const b = ev.target.closest('[data-jours]');
     if (!b) return;
     periode = Number(b.dataset.jours);
-    boutonsPeriode(); dessinerCourbes(); dessinerKpis();
+    boutonsPeriode(); dessinerCourbes();
   });
 }
 
 // courbe : une valeur par jour, de la plus ancienne à aujourd'hui. Aire et trait, ou barres
 // pour les valeurs rares ; période d'avant en pointillés quand elle existe.
-function courbe(nom, lire, format, js, opts, avant) {
-  const o = opts || {};
-  const f = format || ((n) => nombre.format(n));
+function courbe(nom, lire, f, js, o = {}, avant) {
   const vals = js.map(lire), prec = avant ? avant.map(lire) : null;
   const total = somme(vals), max = Math.max(0, ...vals);
-  const haut = arrondi(Math.max(max, prec ? Math.max(0, ...prec) : 0));
+  const haut = arrondi(Math.max(max, ...(prec || [])), f === octets);
   const n = js.length, W = 600, H = 200;
 
-  const d = el('figure', undefined, 'courbe' + (o.mauvais ? ' mauvais' : ''));
+  const d = el('figure', undefined, 'courbe' + (o.mauvais ? ' mauvais' : '') + (f === octets ? ' large' : ''));
   const t = el('figcaption', undefined, 'courbe-tete');
   t.append(el('span', nom, 'courbe-nom'), el('span', f(total), 'courbe-total'));
   d.append(t);
@@ -999,12 +978,11 @@ function courbe(nom, lire, format, js, opts, avant) {
   // ADMIN-24 : aucune donnée sur la période (ni avant) : pas d'axe inventé, une phrase.
   const vide = max === 0 && !(prec && Math.max(0, ...prec) > 0);
   if (vide) {
-    graduations.append(el('span', 'rien sur cette période'));
+    graduations.append(el('span', 'rien sur cette période', 'rien'));
   } else {
-    // Moitié non entière d'un compte (« 0,5 erreur ») ou graduation qui s'écrit comme sa
-    // voisine (« 1 octet ») : pas de graduation du milieu.
-    const hautT = f(haut), milieuT = format || Number.isInteger(haut / 2) ? f(haut / 2) : '';
-    graduations.append(el('span', hautT), el('span', milieuT === hautT || milieuT === f(0) ? '' : milieuT), el('span', '0'));
+    // Moitié d'un compte impair (« 0,5 erreur ») : pas de graduation du milieu.
+    const hautT = f(haut), milieuT = f === octets && haut > 1 || Number.isInteger(haut / 2) ? f(haut / 2) : '';
+    graduations.append(el('span', hautT), el('span', milieuT), el('span', '0'));
   }
   zone.append(graduations);
 
@@ -1102,11 +1080,16 @@ function courbe(nom, lire, format, js, opts, avant) {
   return d;
 }
 
+// attenteFinis : pourquoi rien n'est dessiné.
+function attenteFinis() {
+  return !enCours() ? 'Historique illisible.' : finisRates ? 'Lecture impossible, nouvel essai en cours.' : 'Lecture en cours.';
+}
+
 // poserCourbes : une courbe n'est redessinée que si ses valeurs changent ; le jour survolé ou choisi au
 // clavier reste montré.
 function poserCourbes(box, liste) {
   if (!liste.length) {
-    box.replaceChildren(el('p', enCours() ? 'Courbes en cours de lecture.' : 'Historique indisponible.', 'note'));
+    box.replaceChildren(el('p', attenteFinis(), 'note'));
     return;
   }
   liste.forEach(([nom, lire, format, js, opts, avant], i) => {
@@ -1126,10 +1109,11 @@ function poserCourbes(box, liste) {
 function dessinerCourbes() {
   const s = dernierEtat && dernierEtat.sante;
   const [js, avant] = fenetres();
-  const vide = !s || !js.length;
-  poserCourbes($('principale'), vide ? [] : [['Fichiers chiffrés reçus par jour', (x) => x.octets_recus, octets, js, {}, avant]]);
-  poserCourbes($('courbes'), vide ? [] : COURBES.filter(([, , , si]) => !si || si(s))
-    .map(([nom, lire, format, , opts]) => [nom, lire, format, js, opts, opts && opts.barres ? null : avant]));
+  const vide = !s || !js.length, choix = COURBES.filter(([, , , si]) => !si || si(s || {}));
+  const [nom, lire, f, , opts] = choix[0];
+  $('t-principale').textContent = nom + (vide ? '' : ' : ' + f(somme(js.map(lire))) + ' en ' + periode + ' jours');
+  poserCourbes($('principale'), vide ? [] : [[nom + ' par jour', lire, f, js, opts]]);
+  poserCourbes($('courbes'), vide ? [] : choix.map(([nom, lire, f, , opts]) => [nom, lire, f, js, opts, opts ? null : avant]));
 }
 
 // ----- Évolution par mois : douze mois, chacun devant le même mois de l'an dernier. -----
@@ -1137,12 +1121,8 @@ function dessinerCourbes() {
 let moisChoisi = 0; // 0 : le dernier mois fini
 let mesure = 0;
 
-// Mesures : libellé, clé, précision.
-const MESURES = [
-  ['Comptes créés', 'inscriptions', ''],
-  ['Comptes actifs', 'actifs', 'Comptes utilisés au moins une fois dans le mois ; en dessous de 10, le nombre n’est pas donné.'],
-  ['Envois chiffrés', 'depots', 'Messages, mais aussi accusés, réactions et leurres : le serveur ne les distingue pas. Masqués sous 10 comptes actifs.'],
-];
+// Mesures : libellé, clé.
+const MESURES = [['Comptes créés', 'inscriptions'], ['Comptes actifs', 'actifs'], ['Envois', 'depots']];
 
 function moisPlus(s, n) {
   const d = new Date(s * 1000);
@@ -1155,8 +1135,7 @@ function boutonsMesure() {
   MESURES.forEach(([nom], i) => {
     const b = el('button', nom);
     b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(i === mesure));
+    b.setAttribute('aria-pressed', String(i === mesure));
     b.dataset.mesure = String(i);
     g.append(b);
   });
@@ -1174,25 +1153,25 @@ $('evolution').addEventListener('click', (ev) => {
 function dessinerEvolution() {
   const box = neuf('evolution'), mois = tousLesMois();
   if (!mois.length) {
-    box.append(el('p', enCours() ? 'Historique en cours de lecture.' : 'Historique indisponible.', 'note'));
+    box.append(el('p', attenteFinis(), 'note'));
     poser(box);
     return;
   }
-  const [nom, cle, precision] = MESURES[mesure];
+  const [nom, cle] = MESURES[mesure];
   const parMois = new Map(mois.map((m) => [m.mois, m]));
   const courant = mois[mois.length - 1].mois;
   const lire = (s) => (parMois.has(s) ? parMois.get(s)[cle] : null);
-  const dire = (v) => (v === null ? 'aucune donnée' : v < 0 ? (cle === 'actifs' ? 'moins de 10' : 'masqué') : nombre.format(v));
+  const dire = (v) => (v === null ? 'aucune donnée' : v < 0 ? (cle === 'actifs' ? 'moins de 10' : 'caché') : nombre.format(v));
   const choisi = moisChoisi || courant;
   const v = lire(choisi);
 
   const tete = el('div', undefined, 'evo-tete');
   tete.append(el('p', moisTexte(choisi, 'long') + (choisi === courant ? ', en cours' : ''), 'kpi-nom'), el('p', dire(v), 'kpi-valeur'));
   const pied = el('div', undefined, 'evo-ecarts');
-  if (choisi === courant) pied.append(el('span', 'Comparé une fois le mois fini.', 'kpi-ref'));
+  if (choisi === courant) pied.append(el('span', 'La comparaison viendra à la fin du mois.', 'kpi-ref'));
   else for (const s of [moisPlus(choisi, -1), moisPlus(choisi, -12)]) {
     const avant = lire(s), e = el('span', undefined, 'evo-ecart');
-    if (v !== null && v >= 0 && avant !== null && avant >= 0) e.append(variation(v, avant, 1));
+    if (v !== null && v >= 0 && avant !== null && avant >= 0) e.append(variation(v, avant));
     else e.append(el('span', '—', 'variation'));
     e.append(el('span', 'face à ' + moisTexte(s, 'long') + ' (' + dire(avant) + ')', 'kpi-ref'));
     pied.append(e);
@@ -1233,24 +1212,27 @@ function dessinerEvolution() {
     const d = el('dl', undefined, 'faits');
     fait(d, choisi === courant ? 'Comptes' : 'Comptes à la fin du mois', nombre.format(m.comptes));
     fait(d, 'Comptes supprimés ou effacés', nombre.format(m.suppressions));
-    fait(d, 'Fichiers chiffrés reçus', octets(m.octets_recus));
-    fait(d, 'Identifiants d’appel donnés', nombre.format(m.identifiants_turn));
+    if (FICHIERS(dernierEtat.sante)) fait(d, 'Fichiers reçus', octets(m.octets_recus));
+    fait(d, 'Autorisations d’appel données', nombre.format(m.identifiants_turn));
     box.append(d);
   }
-  if (precision) box.append(el('p', precision, 'note'));
   poser(box);
 }
 
 let historiqueEnVol = false;
 
-async function chargerHistorique() {
-  if (historiqueEnVol) return;
+// suivreHistorique : jours et mois finis, relus quand le jour change ou après une coupure ; deux secondes au
+// moins entre deux lectures.
+async function suivreHistorique() {
+  const h = enCours(), dernier = finis.jours.at(-1);
+  if (historiqueEnVol || !h || !finisVieux && dernier && dernier.jour + 86400 === h.jour) return;
   historiqueEnVol = true;
   const r = await envoyer('GET', '/api/history');
-  setTimeout(() => { historiqueEnVol = false; }, 2000); // réponse qui ne suit pas : pas à chaque lecture
-  if (!r || !r.ok || !r.json) return;
-  finis = r.json;
-  finisVieux = false;
+  setTimeout(() => { historiqueEnVol = false; }, 2000);
+  if (!r) return;
+  finisRates = !r.ok || !r.json;
+  if (!finisRates) { finis = r.json; finisVieux = false; }
+  majAlertes();
   dessinerEvolution();
   dessinerCourbes();
   dessinerKpis();
@@ -1262,17 +1244,18 @@ async function chargerVersions() {
   const v = r.json, d = neuf('versions-faits');
   revisionBuild = v.revision || '';
   if (dernierEntretien) afficherEntretien(dernierEntretien);
-  fait(d, 'Version de Go', v.go);
-  fait(d, 'Build du serveur et du site', v.revision || 'identifiant absent');
-  fait(d, 'Date du commit', v.date_commit > 0 ? heureFr(v.date_commit) : 'non gravée (construction reproductible)');
-  if (v.modifie) fait(d, 'Changements non commités', 'oui');
+  fait(d, 'Empreinte du code', el('span', v.revision || 'absente', 'code'));
+  if (v.date_commit > 0) fait(d, 'Code du', heureFr(v.date_commit));
+  if (v.modifie) fait(d, 'Code modifié avant la construction', 'oui');
+  fait(d, 'Langage Go', v.go.replace('go', ''));
   poser(d);
 }
 
-// ----- Entretien (D42-71) : /api/entretien, relu toutes les 5 s environ. Les niveaux et les états sont
+// ----- Entretien (D42-71) : /api/entretien, relu toutes les secondes environ. Les niveaux et les états sont
 // calculés par le serveur (seuils de deploy/alerte.sh) ; la page les dit, toujours avec un mot. -----
 
 let dernierEntretien = null;
+let entretienRate = false; // dernière lecture ratée
 let revisionBuild = ''; // build en service (/api/versions), pour ne pas le redire
 
 // autreBuild : vrai si le commit n'est pas (ou pas sûrement) le build en service.
@@ -1281,31 +1264,31 @@ function autreBuild(c) {
 }
 
 const ETATS_ENTRETIEN = {
-  sauvegarde: { inconnu: 'Inconnue', reussie: 'Réussie', ancienne: 'Trop ancienne', echec: 'Dernier essai raté', aucune: 'Jamais réussie' },
+  sauvegarde: { inconnu: 'Inconnue', reussie: 'Réussie', ancienne: 'Trop ancienne', echec: 'Ratée', aucune: 'Jamais réussie' },
   deploiement: {
-    inconnu: 'Inconnue', reussi: 'Réussie', retour_arriere: 'Retour arrière réussi',
-    echec_retour_fait: 'Échec, ancienne version remise', echec: 'Échec, site à vérifier',
+    inconnu: 'Inconnue', reussi: 'Réussie', retour_arriere: 'Ancienne version remise par toi',
+    echec_retour_fait: 'Ratée, ancienne version remise', echec: 'Ratée : vérifie le site',
   },
-  systeme: { inconnu: 'Inconnu', a_jour: 'À jour', en_attente: 'Mises à jour en attente' },
-  redemarrage: { inconnu: 'Inconnu', non: 'Non', oui: 'Demandé' },
-  horloge: { inconnu: 'Inconnu', non: 'Non', oui: 'Oui' },
-  service: { inconnu: 'Inconnu', a_jour: 'À jour', en_retard: 'Nouveaux commits publiés' },
+  systeme: { inconnu: 'Inconnu', a_jour: 'À jour', en_attente: 'À installer' },
+  redemarrage: { inconnu: 'Inconnu', non: 'Pas besoin', oui: 'À faire' },
+  horloge: { inconnu: 'Inconnue', non: 'Pas à l’heure', oui: 'À l’heure' },
+  service: { inconnu: 'Inconnue', a_jour: 'Déjà en service', en_retard: 'À installer' },
   dependances: {
-    inconnu: 'Jamais vérifiées', injoignable: 'OSV injoignable', ancien: 'Contrôle trop ancien',
-    failles: 'Failles à traiter', acceptees: 'Exceptions acceptées seulement', aucune: 'Aucune faille connue',
+    inconnu: 'Jamais vérifiées', injoignable: 'Base publique injoignable', ancien: 'Contrôle trop ancien',
+    failles: 'À traiter', acceptees: 'Rien à faire', aucune: 'Aucune',
   },
 };
 const NOMS_ENTRETIEN = {
-  sauvegarde: 'sauvegarde', deploiement: 'mise en ligne', systeme: 'paquets du système',
-  redemarrage: 'redémarrage', horloge: 'horloge', service: 'nouvelle version', dependances: 'dépendances',
+  sauvegarde: 'sauvegarde', deploiement: 'mise en ligne', systeme: 'mises à jour de la machine',
+  redemarrage: 'redémarrage', horloge: 'horloge', service: 'nouvelle version', dependances: 'failles connues',
 };
 const FICHIER_ENTRETIEN = {
-  absent: 'État d’entretien absent : pas encore écrit par la machine (deploy.sh crée le dossier ; alerte.sh l’écrit toutes les 15 min). Tout est « inconnu ».',
-  invalide: 'État d’entretien illisible ou mal formé : rien n’en est repris, tout est « inconnu » (deploy/README.md, « Tableau de bord d’administration »).',
-  non_configure: 'État d’entretien non configuré (SHH_ENTRETIEN_FILE vide, deploy/compose.yaml) : tout est « inconnu ».',
+  absent: 'La machine n’a pas encore donné de nouvelles. Elle en écrit toutes les 15 minutes ; si rien ne vient, regarde sur le serveur : systemctl status shhdrop-alerte.timer.',
+  invalide: 'Les nouvelles de la machine sont illisibles : rien n’en est repris. Marche à suivre : deploy/README.md, « Section Entretien ».',
+  non_configure: 'Les nouvelles de la machine ne sont pas branchées (SHH_ENTRETIEN_FILE vide dans deploy/compose.yaml).',
 };
 const GRAVITES = { LOW: 'Faible', MODERATE: 'Moyenne', MEDIUM: 'Moyenne', HIGH: 'Haute', CRITICAL: 'Critique' };
-const ECOSYSTEMES = { go: 'Go (modules et bibliothèque standard)', npm: 'npm (site)', crates: 'Rust (crates)' };
+const ECOSYSTEMES = { go: 'Serveur (Go)', npm: 'Site (npm)', crates: 'Moteur de chiffrement (Rust)' };
 
 // pastille : badge coloré qui porte toujours son mot (jamais la couleur seule).
 function pastille(niveau, mot) {
@@ -1318,13 +1301,20 @@ function faitPastille(dl, nom, niveau, mot) {
   dl.append(el('dt', nom), dd);
 }
 
+// ilYa : « il y a 9 h », et la date exacte dessous.
 function ilYa(s) {
-  const d = Math.max(0, Math.floor(Date.now() / 1000) - s);
-  return heureFr(s) + ' (il y a ' + duree(d) + ')';
+  const d = Math.max(0, Math.floor(Date.now() / 1000) - s), f = document.createDocumentFragment();
+  const [n, u] = d < 60 ? [0] : d < 3600 ? [d / 60, 'min'] : d < 86400 ? [d / 3600, 'h'] : [d / 86400, 'j'];
+  f.append(el('span', n ? 'il y a ' + Math.floor(n) + '\u00a0' + u : 'à l’instant'), el('span', heureFr(s), 'date'));
+  return f;
 }
 
-function quand(s) { return s > 0 ? ilYa(s) : 'jamais'; }
-function courtCommit(c) { return c ? c.slice(0, 12) : '—'; }
+const quand = (s) => (s > 0 ? ilYa(s) : 'jamais');
+function autreCode(c) {
+  const f = document.createDocumentFragment();
+  f.append(el('span', c ? c.slice(0, 12) : 'inconnue', 'code'), el('span', 'pas celle du code en service', 'date'));
+  return f;
+}
 
 // pointsEntretien : [nom, niveau] de chaque ligne de l'état.
 function pointsEntretien(x) {
@@ -1332,66 +1322,57 @@ function pointsEntretien(x) {
 }
 
 function feuEntretien() {
-  const x = dernierEntretien;
-  if (!x) return ['Entretien', 'neutre', 'lecture en cours', '#entretien'];
-  if (x.fichier !== 'lu') return ['Entretien', x.fichier === 'invalide' ? 'attention' : 'neutre', x.fichier === 'invalide' ? 'état illisible' : 'état absent', '#entretien'];
+  const x = dernierEntretien, dire = (niveau, detail) => feu('Entretien', niveau, detail, '#entretien');
+  if (entretienRate) return dire('inconnu', 'Lecture impossible, nouvel essai en cours');
+  if (!x) return dire('attente', '');
+  if (x.fichier !== 'lu') return dire('inconnu', 'Pas de nouvelles de la machine');
   const pts = pointsEntretien(x);
-  const rouges = pts.filter((p) => p[1] === 'grave'), oranges = pts.filter((p) => p[1] === 'attention');
-  if (rouges.length) return ['Entretien', 'grave', rouges.map((p) => NOMS_ENTRETIEN[p[0]]).join(', '), '#entretien'];
-  if (oranges.length) return ['Entretien', 'attention', oranges.map((p) => NOMS_ENTRETIEN[p[0]]).join(', '), '#entretien'];
-  if (pts.some((p) => p[1] === 'neutre')) return ['Entretien', 'neutre', 'en partie inconnu', '#entretien'];
-  return ['Entretien', 'ok', 'tout est à jour', '#entretien'];
+  for (const [cherche, niveau] of [['grave', 'grave'], ['attention', 'attention'], ['neutre', 'inconnu']]) {
+    const noms = pts.filter((p) => p[1] === cherche).map((p) => NOMS_ENTRETIEN[p[0]]).join(', ');
+    if (noms) return dire(niveau, noms[0].toUpperCase() + noms.slice(1));
+  }
+  return dire('ok', 'Tout est à jour');
 }
 
 function afficherEntretien(x) {
   dernierEntretien = x;
   const b = $('entretien-fichier');
-  b.hidden = x.fichier === 'lu';
-  b.textContent = FICHIER_ENTRETIEN[x.fichier] || '';
-  b.className = 'bandeau' + (x.fichier === 'invalide' ? ' grave' : '');
+  b.hidden = x.fichier === 'lu' && !entretienRate;
+  b.textContent = entretienRate ? 'Lecture impossible, nouvel essai en cours. Ce qui suit date de la dernière lecture.' : FICHIER_ENTRETIEN[x.fichier] || '';
+
+  const etat = (dl, nom, cle) => faitPastille(dl, nom, x[cle].niveau, ETATS_ENTRETIEN[cle][x[cle].etat] || x[cle].etat);
 
   const s = x.sauvegarde, ds = neuf('ent-sauvegarde');
-  faitPastille(ds, 'État', s.niveau, ETATS_ENTRETIEN.sauvegarde[s.etat] || s.etat);
+  etat(ds, 'État', 'sauvegarde');
   if (s.etat !== 'inconnu') {
-    fait(ds, 'Dernière réussite', quand(s.reussite));
-    fait(ds, 'Dernier essai', quand(s.tentative));
+    fait(ds, 'Dernière réussie', quand(s.reussite));
+    if (s.tentative !== s.reussite) fait(ds, 'Dernier essai', quand(s.tentative));
   }
-  fait(ds, 'Rythme attendu', 'chaque jour vers 03:17 UTC ; orange après 26 h, rouge après 50 h');
   poser(ds);
 
   const d = x.deploiement, dd = neuf('ent-deploiement');
-  faitPastille(dd, 'État', d.niveau, ETATS_ENTRETIEN.deploiement[d.etat] || d.etat);
+  etat(dd, 'État', 'deploiement');
   if (d.etat !== 'inconnu') {
     fait(dd, 'Date', ilYa(d.date));
-    fait(dd, 'Version', d.version === 'preprod' ? 'préproduction' : 'web-v' + d.version);
-    if (autreBuild(d.commit)) fait(dd, 'Commit (autre que le build en service)', courtCommit(d.commit));
+    fait(dd, 'Version', d.version === 'preprod' ? 'préproduction' : d.version);
+    if (autreBuild(d.commit)) fait(dd, 'Empreinte', autreCode(d.commit));
   }
-  fait(dd, 'Par', 'deploy.sh ou preprod.sh (contrôle de santé, retour arrière automatique)');
   poser(dd);
 
-  const dm = neuf('ent-machine');
-  const sy = x.systeme;
-  faitPastille(dm, 'Paquets Debian', sy.niveau, ETATS_ENTRETIEN.systeme[sy.etat] || sy.etat);
-  if (sy.etat !== 'inconnu') {
-    fait(dm, 'En attente', sy.maj > 0 ? nombre.format(sy.maj) + ' dont ' + nombre.format(sy.maj_securite) + ' de sécurité' : 'aucun');
-  }
-  faitPastille(dm, 'Redémarrage demandé', x.redemarrage.niveau, ETATS_ENTRETIEN.redemarrage[x.redemarrage.etat] || x.redemarrage.etat);
-  faitPastille(dm, 'Horloge synchronisée', x.horloge.niveau, ETATS_ENTRETIEN.horloge[x.horloge.etat] || x.horloge.etat);
-  faitPastille(dm, 'Nouvelle version du serveur', x.service.niveau, ETATS_ENTRETIEN.service[x.service.etat] || x.service.etat);
-  if (x.service.etat === 'en_retard') {
-    fait(dm, 'Commits à installer', nombre.format(x.service.retard_commits) + ' (vérifier la CI, puis deploy.sh)');
-  }
-  fait(dm, 'Relevé', x.ecrit.systeme ? ilYa(x.ecrit.systeme) : 'aucun depuis 2 h');
+  const dm = neuf('ent-machine'), sy = x.systeme;
+  etat(dm, 'Mises à jour', 'systeme');
+  if (sy.maj > 0) fait(dm, 'En attente', nombre.format(sy.maj) + (sy.maj_securite > 0 ? ', dont ' + nombre.format(sy.maj_securite) + ' de sécurité' : ''));
+  etat(dm, 'Redémarrage', 'redemarrage');
+  etat(dm, 'Horloge', 'horloge');
+  etat(dm, 'Dernière version', 'service');
+  fait(dm, 'Vérifié', x.ecrit.systeme ? ilYa(x.ecrit.systeme) : 'pas depuis 2 h');
   poser(dm);
 
   const p = x.dependances, dp = neuf('ent-dependances');
-  faitPastille(dp, 'État', p.niveau, ETATS_ENTRETIEN.dependances[p.etat] || p.etat);
-  if (p.etat !== 'inconnu') fait(dp, 'Dernier contrôle réussi', quand(p.controle));
-  if (p.essai_rate) fait(dp, 'Dernier essai', 'raté (OSV injoignable, réponse invalide ou hors délai) ; nouvel essai dans l’heure');
-  if (p.commit && autreBuild(p.commit) && p.commit !== x.deploiement.commit) fait(dp, 'Version vérifiée (autre que le build en service)', courtCommit(p.commit));
-  // Pas de bouton (D42-72) : une dépendance se corrige dans le code, puis tests, CI et version signée.
-  if (p.failles.some((f) => !f.acceptee)) fait(dp, 'Correction', 'à corriger dans le code (dépendance mise à jour, tests, CI, version signée), pas depuis cette page');
-  fait(dp, 'Source', 'base publique OSV (avis de Go, RustSec, GitHub, npm…), une fois par jour, sans jeton');
+  etat(dp, 'Failles à traiter', 'dependances');
+  if (p.etat !== 'inconnu') fait(dp, 'Vérifié', quand(p.controle));
+  if (p.essai_rate) fait(dp, 'Dernier essai', 'raté ; la machine réessaie dans l’heure');
+  if (p.commit && autreBuild(p.commit) && p.commit !== x.deploiement.commit) fait(dp, 'Code vérifié', autreCode(p.commit));
   poser(dp);
 
   const te = neuf('ent-ecosystemes');
@@ -1401,8 +1382,7 @@ function afficherEntretien(x) {
     const tr = el('tr', undefined, ouvertes ? 'grave' : undefined);
     const th = el('th', ECOSYSTEMES[e.nom] || e.nom);
     th.scope = 'row';
-    tr.append(th, cellule(nombre.format(e.paquets), 'n', 'Paquets vérifiés'), cellule(nombre.format(e.failles), 'n', 'Failles'),
-      cellule(e.toutes ? 'tous les paquets verrouillés, y compris ceux des essais et des outils' : 'paquets livrés (sans ceux de développement)', undefined, 'Ce qui est vérifié'));
+    tr.append(th, cellule(nombre.format(e.paquets), 'n', 'Bibliothèques vérifiées'), cellule(nombre.format(e.failles), 'n', 'Failles'));
     te.append(tr);
   }
   poser(te);
@@ -1415,9 +1395,9 @@ function afficherEntretien(x) {
     th.scope = 'row';
     const etat = cellule(undefined, undefined, 'État');
     if (f.acceptee) etat.append(pastille('ok', 'Acceptée jusqu’au ' + jourAccepte(f.accepte_jusqua)));
-    else if (f.accepte_jusqua > 0) etat.append(pastille('grave', 'Exception échue le ' + jourAccepte(f.accepte_jusqua)));
+    else if (f.accepte_jusqua > 0) etat.append(pastille('grave', 'Plus acceptée depuis le ' + jourAccepte(f.accepte_jusqua)));
     else etat.append(pastille('grave', 'À traiter'));
-    tr.append(th, cellule(f.version, 'code', 'Version'), cellule(f.avis, 'code', 'Avis'),
+    tr.append(th, cellule(f.version, 'code', 'Version'), cellule(f.avis, 'code', 'Numéro'),
       cellule(GRAVITES[f.gravite] || 'non précisée', undefined, 'Gravité'), etat);
     tf.append(tr);
   }
@@ -1426,8 +1406,8 @@ function afficherEntretien(x) {
 
   afficherActions(x.actions);
 
-  const n = x.fichier === 'lu' ? pointsEntretien(x).filter((q) => q[1] === 'grave' || q[1] === 'attention').length : 0;
-  pastilleNav('nav-entretien-n', n);
+  const pts = x.fichier === 'lu' ? pointsEntretien(x).map((q) => q[1]) : [];
+  pastilleNav('nav-entretien-n', pts.filter((q) => q === 'grave' || q === 'attention').length, pts.includes('grave') ? 'grave' : 'attention');
   majAlertes();
 }
 
@@ -1435,9 +1415,9 @@ function afficherEntretien(x) {
 // prend dans la minute (deploy/entretien-action.sh), une fois par 15 min au plus. -----
 
 const ETATS_ACTION = {
-  aucune: ['neutre', 'Jamais lancée d’ici'], en_cours: ['attention', 'En cours'], interrompue: ['attention', 'Interrompue (machine redémarrée ?)'],
-  reussie: ['ok', 'Réussie'], echec: ['grave', 'Échec (détail dans l’e-mail)'], a_jour: ['ok', 'Déjà la plus récente en service'],
-  pret: ['attention', 'Vérifiée, à installer par SSH'],
+  aucune: ['neutre', 'Jamais demandé d’ici'], en_cours: ['attention', 'En cours'], interrompue: ['attention', 'Coupé en route, à relancer'],
+  reussie: ['ok', 'Réussi'], echec: ['grave', 'Raté : lis l’e-mail'], a_jour: ['ok', 'Déjà la plus récente'],
+  pret: ['attention', 'Prête : lis l’e-mail pour l’installer'],
 };
 const FREQUENCE_ACTION = 15 * 60;
 
@@ -1446,30 +1426,29 @@ function afficherActions(ac) {
   if (!ac.possibles) return;
   const maintenant = Math.floor(Date.now() / 1000);
   for (const nom of ['sauvegarde', 'systeme', 'site']) {
-    const a = ac[nom], d = neuf('act-' + nom), b = $('btn-' + nom);
-    const [niveau, mot] = ETATS_ACTION[a.etat] || ['neutre', a.etat];
-    faitPastille(d, 'État', a.en_attente ? 'attention' : niveau, a.en_attente ? 'Demandée, prise dans la minute' : mot);
-    if (a.debut > 0) fait(d, 'Dernière', ilYa(a.debut));
-    if (nom === 'systeme' && (a.etat === 'reussie' || a.etat === 'echec')) fait(d, 'Paquets mis à jour', nombre.format(a.paquets));
-    if (nom === 'site' && a.version) fait(d, 'Version', 'web-v' + a.version);
-    if (nom === 'site' && a.etat === 'pret') fait(d, 'Empreinte vérifiée', a.empreinte);
-    if (a.refus > a.debut) fait(d, 'Dernière demande refusée', ilYa(a.refus) + ' (moins de 15 min après la précédente)');
-    const prochaine = a.debut + FREQUENCE_ACTION;
-    const occupe = a.en_attente || a.etat === 'en_cours' || prochaine > maintenant;
-    if (!b.dataset.arme) b.disabled = occupe;
-    if (!a.en_attente && a.etat !== 'en_cours' && prochaine > maintenant) fait(d, 'De nouveau possible', heureFr(prochaine));
+    const a = ac[nom], d = neuf('act-' + nom);
+    const [niveau, mot] = a.en_attente ? ['attention', 'Demandé, dans la minute'] : ETATS_ACTION[a.etat] || ['neutre', a.etat];
+    faitPastille(d, 'État', niveau, mot);
+    if (a.debut > 0) fait(d, 'Dernière fois', ilYa(a.debut));
+    if (nom === 'systeme' && (a.etat === 'reussie' || a.etat === 'echec')) fait(d, 'Installées', nombre.format(a.paquets));
+    if (nom === 'site' && a.version) fait(d, 'Version', a.version);
+    if (a.refus > a.debut) fait(d, 'Refusé', 'trop tôt après la fois d’avant');
+    const prochaine = a.debut + FREQUENCE_ACTION, tot = !a.en_attente && a.etat !== 'en_cours' && prochaine > maintenant;
+    if (tot) fait(d, 'Possible de nouveau', 'dans ' + Math.ceil((prochaine - maintenant) / 60) + '\u00a0min');
+    $('btn-' + nom).occupe = a.en_attente || a.etat === 'en_cours' || tot;
     poser(d);
   }
+  majBoutons();
 }
 
 for (const b of document.querySelectorAll('#carte-ent-actions button[data-action]')) {
   const nom = b.dataset.action;
-  confirmer(b, () => [b.textContent.toLowerCase(), async () => {
+  confirmer(b, () => [{ sauvegarde: 'sauvegarder', systeme: 'installer', site: 'vérifier' }[nom], async () => {
     const r = await envoyer('POST', '/api/entretien/action', nom);
     if (!r) return;
-    $('ent-actions-resultat').textContent = r.statut === 202 ? 'Demande déposée : la machine la prend dans la minute ; un e-mail suit.'
-      : r.statut === 409 ? 'Déjà demandée : la machine ne l’a pas encore prise.' : 'Non confirmé par le serveur : vérifier l’état ci-dessous avant de recommencer.';
-    setTimeout(chargerEntretien, 0); // après la réactivation du bouton par confirmer
+    $('act-' + nom + '-resultat').textContent = r.statut === 202 ? 'C’est demandé. Un e-mail te dira le résultat.'
+      : r.statut === 409 ? 'Déjà demandé : la machine s’en occupe dans la minute.' : PAS_SUR;
+    chargerEntretien();
   }]);
 }
 
@@ -1478,10 +1457,22 @@ function jourAccepte(s) {
   return new Date(s * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
+let entretienEnVol = false;
+
 async function chargerEntretien() {
-  const r = await envoyer('GET', '/api/entretien');
-  if (!r || !r.ok || !r.json) return;
-  try { afficherEntretien(r.json); } catch { /* forme inattendue : rien d'affiché */ }
+  if (entretienEnVol || coupe) return;
+  entretienEnVol = true;
+  const s = session;
+  let bon = false;
+  try {
+    const r = await relire('/api/entretien');
+    if (r.ok && r.json) { entretienRate = false; afficherEntretien(r.json); bon = true; }
+  } catch { /* lecture ratée, ou forme inattendue */ }
+  entretienEnVol = false;
+  if (bon || session !== s) return;
+  entretienRate = true;
+  if (dernierEntretien) afficherEntretien(dernierEntretien);
+  else majAlertes();
 }
 
 // ----- Navigation : une section à la fois, choisie par l'ancre de l'adresse (#activite…). -----

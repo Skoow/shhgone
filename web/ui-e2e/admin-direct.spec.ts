@@ -37,8 +37,14 @@ test("deux onglets : un gel se voit dans l'autre en moins d'une seconde, sans ch
   await expect(b.locator("#gel-comptes-etat")).not.toHaveText("Ouverts.", { timeout: 1000 });
   expect(Date.now() - t).toBeLessThan(1500);
   await gb.click(); // l'action armée reste « geler » : jamais l'inverse de ce qui est écrit
-  await expect(b.locator("#resultat")).toHaveText("Nouveaux comptes gelés.");
+  await expect(b.locator("#gel-comptes-resultat")).toHaveText("Nouveaux comptes gelés.");
   await expect(gb).toHaveText("Rétablir");
+  await expect(gb).toBeFocused();
+  await b.goto("about:blank");
+  await ga.click();
+  await a.waitForTimeout(500);
+  await ga.click();
+  await expect(a.locator("#gel-comptes-etat")).toHaveText("Ouverts.");
 });
 
 test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas pendant la coupure", async ({ page }) => {
@@ -50,6 +56,9 @@ test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas 
   });
   await expect(page.locator("#perdu")).toBeVisible();
   await expect(page.locator("#fraicheur")).toHaveText(/^Figé depuis/);
+  await expect(page.locator(".serveur:not([aria-disabled=true])")).toHaveCount(0);
+  await page.locator("#gel-comptes").click({ force: true });
+  await expect(page.locator("#gel-comptes")).toHaveText("Geler");
   expect(jetons).toBeLessThanOrEqual(3); // les lectures déjà lancées
   const avant = jetons;
   await page.waitForTimeout(2500);
@@ -57,6 +66,88 @@ test("coupure : chiffres dits figés, puis reprise seule ; le jeton ne part pas 
   await page.unroute("**/*");
   await expect(page.locator("#fraicheur")).toHaveText("En direct");
   await expect(page.locator("#perdu")).toBeHidden();
+  await expect(page.locator("#gel-comptes")).toHaveAttribute("aria-disabled", "false");
+});
+
+test("une coupure se voit à la première lecture ratée ; « Confirmer » n'envoie plus rien", async ({ page }) => {
+  await ouvrir(page);
+  await page.click("#gel-comptes");
+  let actions = 0;
+  await page.route("**/api/**", (r) => {
+    if (r.request().url().includes("freeze")) actions++;
+    return r.abort();
+  });
+  await expect(page.locator("#perdu")).toBeVisible({ timeout: 1000 });
+  await expect(page.locator("#gel-comptes")).toHaveText("Geler");
+  await page.locator("#gel-comptes").dispatchEvent("click");
+  await page.waitForTimeout(500);
+  await page.locator("#gel-comptes").dispatchEvent("click");
+  expect(actions).toBe(0);
+});
+
+test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) => {
+  const bon = (nom: string) => ({ etat: nom, niveau: "ok" });
+  let etat: (e: any) => void = () => {};
+  let entretien = 200;
+  const sain = (e: any) => {
+    e.stockage = { ...e.stockage, disque_libre: 50, disque_total: 100, messages: 10, messages_max: 100 };
+    e.alertes.disque_bas = false;
+  };
+  // Une vraie réponse entière, retouchée : la page n'annonce rien (suite vide).
+  await page.route("**/api/state", async (r) => {
+    const rep = await r.fetch({ postData: "" });
+    const e = await rep.json();
+    sain(e);
+    etat(e);
+    return r.fulfill({ json: e });
+  });
+  await page.route("**/api/entretien", async (r) => {
+    const e = await (await r.fetch({ postData: "" })).json();
+    e.fichier = "lu";
+    for (const [k, v] of Object.entries({ sauvegarde: "reussie", deploiement: "reussi", systeme: "a_jour", redemarrage: "non", horloge: "oui", service: "a_jour", dependances: "aucune" })) {
+      Object.assign(e[k], bon(v));
+    }
+    return entretien === 200 ? r.fulfill({ json: e }) : r.fulfill({ status: entretien, json: {} });
+  });
+  await ouvrir(page);
+  await page.goto(srv.adminOrigin! + "/#ensemble");
+  const verdict = page.locator("#pouls-verdict");
+  await expect(verdict).toHaveText("Tout va bien");
+  const cas: [string, (e: any) => void, string, string][] = [
+    ["comptes illisibles", (e) => (e.comptes = null), "Un point à traiter", "Base illisible"],
+    ["comptes presque pleins", (e) => (e.comptes.comptes = e.comptes.comptes_max * 0.96), "Un point à traiter", "96 % des places"],
+    ["historique illisible", (e) => (e.historique = null), "Un point à vérifier", "Historique illisible"],
+    ["messages pleins", (e) => (e.stockage.messages = 95), "Un point à traiter", "Messages : 95 %"],
+    ["disque illisible", (e) => (e.stockage.disque_total = 0), "Un point à vérifier", "Taille du disque illisible"],
+  ];
+  for (const [nom, f, texte, detail] of cas) {
+    etat = f;
+    await expect(verdict, nom).toHaveText(texte);
+    await expect(page.locator("#feux"), nom).toContainText(detail.replace(" %", "\u00a0%"));
+    etat = () => {};
+    await expect(verdict, nom).toHaveText("Tout va bien");
+  }
+  entretien = 500;
+  await expect(verdict).toHaveText("Un point à vérifier");
+  await expect(page.locator("#feux")).toContainText("Lecture impossible, nouvel essai en cours");
+});
+
+test("bannir demande un motif ; un numéro se cherche ; fichiers fermés : la page n'en parle pas", async ({ page }) => {
+  await ouvrir(page);
+  await expect(page.locator("#carte-gel-fichiers")).toBeHidden();
+  await page.goto(srv.adminOrigin! + "/#activite");
+  await expect(page.locator("#resume")).toContainText("Comptes créés");
+  await expect(page.locator("#s-activite").getByText(/fichier/i)).toHaveCount(0);
+  await page.goto(srv.adminOrigin! + "/#moderation");
+  await page.fill("#bannir-cible", "personne");
+  await page.click("#bannir-bouton");
+  await expect(page.locator("#bannir-resultat")).toHaveText("Choisis un motif.");
+  await expect(page.locator("#bannir-bouton")).toHaveText("Bannir");
+  await page.fill("#ban-id", "B-12");
+  await page.press("#ban-id", "Enter");
+  await expect(page.locator("#bannis-total")).toContainText("Numéro incomplet");
+  await page.click("#ban-tous");
+  await expect(page.locator("#bannis-total")).toHaveText("Personne");
 });
 
 test("après une coupure, un autre programme sur ce port n'a jamais le jeton", async ({ page }) => {
@@ -69,7 +160,7 @@ test("après une coupure, un autre programme sur ce port n'a jamais le jeton", a
     jeton ||= !!r.request().headers()["authorization"];
     return r.fulfill({ body: "autre" });
   });
-  await expect(page.locator("#entree-erreur")).toContainText("recharger la page");
+  await expect(page.locator("#entree-erreur")).toContainText("recharge la page");
   expect(jeton).toBe(false);
 });
 
