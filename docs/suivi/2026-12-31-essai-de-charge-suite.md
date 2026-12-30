@@ -41,6 +41,12 @@ D'autres programmes tournaient pendant ces passages : la machine entière (4 cœ
 avant et 230 à 283 % après, soit la même moyenne (≈ 265 %). L'écart entre les colonnes est net, les chiffres exacts ne le sont pas.
 Avec un `fsync` retardé de 8 ms, 600/s passent en 19 à 23 ms de médiane.
 
+**Défaut trouvé et corrigé** (présent depuis le 26 décembre) : la passe quotidienne des comptes relisait la ligne d'annuaire de
+chaque compte, sans index sur l'âge de sa clé, en bloquant toute écriture de `comptes.db` : 0,9 s pour 50 000 comptes (446 000
+lectures), et d'autant plus qu'ils sont nombreux. Avec l'index `annuaire_jour_cle` : 0,2 ms. Les messages (`messagerie.db`) n'étaient pas touchés.
+Sous `strace`, qui simule le disque lent et ralentit ces lectures, le blocage dépassait 60 s sur une machine saturée : un essai sur
+dix échouait avant le premier message.
+
 ## 3. Essayé et écarté
 
 | Piste | Résultat |
