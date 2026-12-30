@@ -208,6 +208,7 @@ test("« Ton téléphone », deux preuves : déconnecté aussitôt, il ne revien
   await b.locator("[data-telephone-connecter]").click();
   const code = page.locator("[data-telephone-code]");
   await expect(code).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(500); // la feuille finit de s'ouvrir
   await capture(page, "telephone-code");
   const n = await entrer((await code.textContent())!.replace(/\D/g, ""));
   expect(n.status).toBe(200);
