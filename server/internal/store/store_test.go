@@ -9,7 +9,7 @@ import (
 func TestPragmas(t *testing.T) {
 	db, _ := baseVidage(t)
 	for nom, attendu := range map[string]string{"journal_mode": "wal", "synchronous": "2", "secure_delete": "1",
-		"busy_timeout": busyTimeoutMs, "foreign_keys": "1", "temp_store": "2", "journal_size_limit": "0"} {
+		"busy_timeout": busyTimeoutMs, "foreign_keys": "1", "temp_store": "2", "journal_size_limit": "0", "wal_autocheckpoint": "8000"} {
 		var v string
 		if err := db.QueryRow("PRAGMA " + nom).Scan(&v); err != nil || v != attendu {
 			t.Errorf("%s = %q (%v), attendu %q", nom, v, err, attendu)

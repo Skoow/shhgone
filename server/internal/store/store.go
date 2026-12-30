@@ -12,12 +12,13 @@ import (
 // Pragmas : dans le DSN, pour s'appliquer à chaque connexion. synchronous(FULL) : valeur par
 // défaut, écrite pour qu'un changement du pilote ne l'abaisse pas en silence (NORMAL perdrait les
 // dernières transactions à une coupure de courant). journal_size_limit(0) : le fichier -wal est
-// ramené à zéro après CHAQUE point de contrôle, y compris les automatiques (PASSIVE, tous les
-// 1 000 blocs) ; sinon les blocs déjà repliés, lignes supprimées comprises, restent écrits dans le
-// fichier entre deux TRUNCATE du janitor.
+// ramené à zéro après CHAQUE point de contrôle, y compris les automatiques ; sinon les blocs déjà
+// repliés, lignes supprimées comprises, restent écrits dans le fichier entre deux TRUNCATE du janitor.
+// wal_autocheckpoint(8000) : point de contrôle automatique tous les 32 Mio au lieu de 4 (chacun attend deux
+// fois le disque) ; Vidage passe de toute façon dans la seconde qui suit un effacement.
 const Pragmas = "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=secure_delete(ON)" +
 	"&_pragma=busy_timeout(" + busyTimeoutMs + ")&_pragma=foreign_keys(ON)&_pragma=temp_store(MEMORY)" +
-	"&_pragma=journal_size_limit(0)"
+	"&_pragma=journal_size_limit(0)&_pragma=wal_autocheckpoint(8000)"
 
 // busyTimeoutMs : attente d'une base occupée par un autre processus (millisecondes), pour
 // toutes les requêtes sauf les vidages regroupés (vidage.go : attente courte).
