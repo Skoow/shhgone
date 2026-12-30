@@ -2,6 +2,7 @@ package boites
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"math"
 	"sync"
@@ -26,6 +27,9 @@ import (
 // 4006 ; sous franchise, une connexion garde toujours sa place. Le lot de rattrapage est compté
 // sans être refusé : lotRattrapage trames par connexion au plus.
 //
+// Laissez-passer (0x0E) : premier message, delaiPasse au plus après l'ouverture ; la connexion se ferme en 4008 à la fin
+// du dernier présenté. Un même laissez-passer ne tient qu'une connexion : la nouvelle ferme l'ancienne (1001).
+//
 // Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
 // MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, plus de priveMax réponses en
 // attente, ou abonnement au-delà du plafond de demandes de l'adresse → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
@@ -48,6 +52,7 @@ const (
 	delaiPing     = 25 * time.Second
 	silenceMax    = 45 * time.Second
 	periodeVeille = 5 * time.Second
+	delaiPasse    = 10 * time.Second
 )
 
 var errPanique = errors.New("boites: panique récupérée dans une connexion")
@@ -88,7 +93,9 @@ type connexion struct {
 	t0  time.Time
 	// abos, demandes : lecteur seulement (puis Servir, après sa fin).
 	abos     map[[16]byte]*abonnement
-	demandes int // abonnements demandés, refusés compris (MaxAbonnements)
+	demandes int      // abonnements demandés, refusés compris (MaxAbonnements)
+	admise   bool     // un laissez-passer accepté (lecteur seulement)
+	passe    [32]byte // son empreinte dans Service.passes (sous cmu)
 
 	mu     sync.Mutex
 	prive  [][]byte      // accusés, refus, 0x84, 0x86 ; écrits avant la file
@@ -101,6 +108,7 @@ type connexion struct {
 	arrete      atomic.Bool
 	code        atomic.Int32
 	vu          atomic.Int64 // dernier message ou pong, ns depuis t0
+	fin         atomic.Int64 // fin du laissez-passer, ns depuis t0
 	ecritDepuis atomic.Int64 // début de l'Ecrire en cours, ns depuis t0 + 1 ; 0 sinon
 }
 
@@ -120,6 +128,8 @@ type connexion struct {
 //   - Jeton (limits.AllowRecherche de l'adresse) : avant la vérification d'un jeton « demande »
 //     (création, signature RSA), comme les routes de l'annuaire sans session (refus : 0x83 code 4).
 //
+// Passes : laissez-passer (annuaire.Service) ; obligatoire.
+//
 // Relais : identifiants du relais d'appel (JSON) pour le lecteur d'une boîte ; nil : appels fermés.
 //
 // Fichier : jeton signé des segments du fichier id, d'envoi (lecteur zéro) ou de lecture par le
@@ -136,6 +146,19 @@ type Limites struct {
 	Jeton   func() bool
 	Relais  func(lecteur []byte) ([]byte, error)
 	Fichier func(id [16]byte, l [32]byte) string
+	Passes  Passes
+}
+
+// Passes : VerifierPasse rend le temps que vaut encore le jeton, ou ErrJeton.
+type Passes interface {
+	AnnoncePasses() (AnnoncePasses, error)
+	VerifierPasse(jeton []byte) (time.Duration, error)
+}
+
+// AnnoncePasses : demi-heure en cours et empreintes des clés d'avant (zéro si elle manque), en cours et suivante.
+type AnnoncePasses struct {
+	Periode int64
+	Kids    [3][32]byte
 }
 
 // Servir sert le WebSocket l jusqu'à sa fermeture, sous les limites lim. ctx annulé : 1001. Rend
@@ -149,6 +172,7 @@ func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 		_ = l.Fermer(CodeArret, "")
 		return nil
 	}
+	c.fin.Store(int64(delaiPasse))
 	c.mettre(enrBoite(EnrBase, s.base)) // jamais refusé : la connexion est vide
 	var wg sync.WaitGroup
 	defer func() {
@@ -165,6 +189,10 @@ func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 		s.memoire.Add(-c.tenu)
 		s.retirerConnexion(c)
 	}()
+	if code := c.annoncer(lim.Passes); code != 0 {
+		c.arreter(code)
+		return nil
+	}
 	wg.Go(c.ecrivain)
 	wg.Go(func() { c.lecteur(lim) })
 	c.veiller(ctx, &wg)
@@ -185,6 +213,9 @@ func (s *Service) retirerConnexion(c *connexion) {
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
 	delete(s.conns, c)
+	if s.passes[c.passe] == c {
+		delete(s.passes, c.passe)
+	}
 }
 
 // FermerTout (arrêt du serveur, srv.RegisterOnShutdown) ferme toutes les connexions en 1001 sans
@@ -261,6 +292,10 @@ func (c *connexion) veiller(ctx context.Context, wg *sync.WaitGroup) {
 			c.arreter(CodeArret)
 			return
 		}
+		if now >= c.fin.Load() {
+			c.arreter(CodePasse)
+			return
+		}
 		if d := c.ecritDepuis.Load(); d != 0 && time.Duration(now-(d-1)) >= ecritureMax {
 			c.arreter(CodeTropLent)
 			return
@@ -309,9 +344,12 @@ func (c *connexion) lecteur(lim Limites) {
 
 // traiter : une demande ; rend le code de fermeture, ou 0.
 func (c *connexion) traiter(d Demande, lim Limites) int {
+	if !c.admise && d.Type != DemPasse {
+		return CodePasse
+	}
 	if !lim.Demande(max(1, len(d.Abonnements))) {
 		switch d.Type {
-		case DemAbonner:
+		case DemAbonner, DemPasse:
 			return CodeTropLent
 		case DemLu:
 			return 0
@@ -319,6 +357,8 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 	}
 	switch d.Type {
+	case DemPasse:
+		return c.presenter(d.Jeton, lim.Passes)
 	case DemAbonner:
 		return c.abonner(d.Abonnements)
 	case DemDeposer, DemDeposerRetirer:
@@ -412,6 +452,41 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		return c.fichier(d, lim)
 	}
 	return 0
+}
+
+// presenter : 0x0E ; la connexion vaut jusqu'à la fin de ce laissez-passer, et celle qui le tenait se ferme.
+func (c *connexion) presenter(jeton []byte, p Passes) int {
+	reste, err := p.VerifierPasse(jeton)
+	if errors.Is(err, ErrJeton) {
+		return CodePasse
+	}
+	if err != nil {
+		return CodeInterne
+	}
+	c.admise = true
+	c.fin.Store(c.depuisT0() + int64(reste))
+	h := sha256.Sum256(jeton)
+	s := c.s
+	s.cmu.Lock()
+	autre := s.passes[h]
+	if s.passes[c.passe] == c {
+		delete(s.passes, c.passe)
+	}
+	s.passes[h], c.passe = c, h
+	s.cmu.Unlock()
+	if autre != nil && autre != c {
+		autre.arreter(CodeArret)
+	}
+	return c.annoncer(p)
+}
+
+// annoncer : 0x8A.
+func (c *connexion) annoncer(p Passes) int {
+	a, err := p.AnnoncePasses()
+	if err != nil {
+		return CodeInterne
+	}
+	return c.repondre(enrPasses(a))
 }
 
 // fichier : 0x0A à 0x0C.

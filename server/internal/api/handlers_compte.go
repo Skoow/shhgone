@@ -247,7 +247,7 @@ func (a compteAPI) sessionPuis(r *http.Request, lire func() error) (compte.Coura
 }
 
 // sessionAnnuaire : la session de X-Shh-Session pour les routes de l'annuaire écrites par le
-// compte (messagerie étape 1), autour de la lecture du corps ; session du site refusée (la messagerie est dans l'app) ; appelée seulement par ecrire, effacer, keyPackages et jetons, dans
+// compte (messagerie étape 1), autour de la lecture du corps ; session du site refusée (la messagerie est dans l'app) ; appelée seulement par ecrire, effacer, keyPackages, jetons et passes, dans
 // handlers_annuaire.go (TestSessionJamaisLueAilleurs).
 func sessionAnnuaire(c *compte.Service, r *http.Request, lire func() error) (compte.Courante, error) {
 	x, err := compteAPI{c: c}.sessionPuis(r, lire)

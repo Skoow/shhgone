@@ -613,3 +613,21 @@ func TestCodesTelephone(t *testing.T) {
 		t.Fatal("pas remis à zéro")
 	}
 }
+
+// Laissez-passer (D42-228) : 24 lots par compte et par heure ; un refus n'est pas oublié avant l'heure suivante.
+func TestAllowPasses(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	for i := range PassesParHeure {
+		if !l.AllowPasses(hDe("a")) {
+			t.Fatal("lot refusé :", i)
+		}
+	}
+	if PassesParHeure != 24 || l.AllowPasses(hDe("a")) || !l.AllowPasses(hDe("b")) || !l.AllowEcritureCoffre(hDe("a")) {
+		t.Fatal("24 lots par heure, chaque compte à part")
+	}
+	now = t0.Add(time.Hour)
+	if !l.AllowPasses(hDe("a")) {
+		t.Fatal("heure suivante refusée")
+	}
+}

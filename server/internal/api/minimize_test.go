@@ -212,7 +212,7 @@ func newEnvTout(t *testing.T) envCompte {
 	t.Helper()
 	e, bs := newEnvBoites(t)
 	e, a := e.avecAnnuaire(t, nil)
-	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Annuaire: a, Boites: bs, Fichiers: true, Turn: turnEssai(e.clk.Now)})
+	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Annuaire: a, Boites: bs, Passes: a, Fichiers: true, Turn: turnEssai(e.clk.Now)})
 	return e
 }
 

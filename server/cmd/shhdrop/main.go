@@ -231,7 +231,7 @@ func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
 		// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).
 		Maintenance: maintenance.Nouveau(filepath.Join(cfg.DataDir, "maintenance"), cfg.Now)}
 	if cpt != nil {
-		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Fichiers = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cfg.Fichiers
+		r.Origin, r.Comptes, r.Annuaire, r.Boites, r.Passes, r.Fichiers = cfg.Origin, cpt.svc, cpt.annuaire, cpt.boites, cpt.annuaire, cfg.Fichiers
 	}
 	return r
 }
@@ -568,8 +568,10 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })
 		entretien.Go(func() {
 			janitor.Cles(jctx, func(ctx context.Context) error {
+				// Les laissez-passer d'abord : la connexion des boîtes les attend.
+				passes := cpt.annuaire.TirerPasses(ctx)
 				_, err := cpt.annuaire.Cles(ctx)
-				return errors.Join(err, cpt.annuaire.Purger())
+				return errors.Join(passes, err, cpt.annuaire.Purger())
 			}, time.Hour)
 		})
 		// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues).

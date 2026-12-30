@@ -3,10 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -17,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -26,6 +32,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/skoow/shhdrop/server/internal/adminui"
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
@@ -234,6 +241,32 @@ func (b *bancStats) recuperer(aR []byte, voulu int) {
 	b.post("/api/account/recovery", "", b.appareil(b.preuve(map[string]any{"a_r": b64.EncodeToString(aR), "persistante": false})), voulu)
 }
 
+// laissezPasser : 0x0E ‖ jeton pour l'émetteur, signé par la clé cle (PKCS #1) lue dans la base du serveur jetable, en
+// cours dans son annonce (0x8A).
+func laissezPasser(cle, annonce []byte, emetteur string) ([]byte, error) {
+	sk, err := x509.ParsePKCS1PrivateKey(cle)
+	if err != nil {
+		return nil, err
+	}
+	defi := sha256.Sum256(slices.Concat([]byte{0, 2, 0, byte(len(emetteur))}, []byte(emetteur), []byte{0, 0, 0}))
+	m := slices.Concat([]byte{0, 2}, alea(32), defi[:], annonce[37:69])
+	h := sha512.Sum384(m)
+	sig, err := rsa.SignPSS(rand.Reader, sk, crypto.SHA384, h[:], &rsa.PSSOptions{SaltLength: 48})
+	return slices.Concat([]byte{0x0E}, m, sig), err
+}
+
+// lireWS : le message suivant, dont le type est attendu.
+func (b *bancStats) lireWS(c *websocket.Conn, voulu byte) []byte {
+	b.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, m, err := c.Read(ctx)
+	if err != nil || m[0] != voulu {
+		b.t.Fatalf("%x %v", m, err)
+	}
+	return m
+}
+
 func (b *bancStats) telephone() *websocket.Conn {
 	b.t.Helper()
 	c, _, err := websocket.Dial(context.Background(), "ws://"+b.pub+"/api/boxes/ws", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {origineTest}}})
@@ -241,6 +274,25 @@ func (b *bancStats) telephone() *websocket.Conn {
 		b.t.Fatal(err)
 	}
 	c.SetReadLimit(1 << 20)
+	b.lireWS(c, boites.EnrBase)
+	a := b.lireWS(c, boites.EnrPasses)
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(b.cfg.DataDir, "comptes.db")+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer db.Close()
+	var cle []byte
+	if err := db.QueryRow(`SELECT sk FROM annuaire_cles WHERE sorte=4 AND jour=?`, int64(binary.BigEndian.Uint32(a[1:]))*annuaire.PeriodePasse).Scan(&cle); err != nil {
+		b.t.Fatal(err)
+	}
+	p, err := laissezPasser(cle, a, emetteurJetons(origineTest))
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if err := c.Write(context.Background(), websocket.MessageBinary, p); err != nil {
+		b.t.Fatal(err)
+	}
+	b.lireWS(c, boites.EnrPasses)
 	return c
 }
 
@@ -257,7 +309,7 @@ func (b *bancStats) demande(c *websocket.Conn, voulu byte, m ...[]byte) []byte {
 		if err != nil {
 			b.t.Fatal(err)
 		}
-		if r[0] == boites.EnrTrame || r[0] == boites.EnrBase {
+		if r[0] == boites.EnrTrame {
 			continue
 		}
 		if r[0] != voulu {

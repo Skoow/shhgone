@@ -100,6 +100,7 @@ type Service struct {
 	tranches [nbTranches]tranche
 	cmu      sync.Mutex
 	conns    map[*connexion]struct{}
+	passes   map[[32]byte]*connexion // SHA-256 des laissez-passer présentés, tant que leur connexion vit
 	ferme    bool
 	// memoire : octets en attente d'écriture de toutes les connexions ; memoireMax : leur budget.
 	memoire    atomic.Int64
@@ -115,7 +116,7 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{db: db, lots: store.NewLots(db), lecture: lecture, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{},
+	s := &Service{db: db, lots: store.NewLots(db), lecture: lecture, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{}, passes: map[[32]byte]*connexion{},
 		fic: fichiers{vifs: map[[16]byte]*vif{}}}
 	var o int64
 	var base []byte

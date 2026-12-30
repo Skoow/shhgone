@@ -645,6 +645,7 @@ func TestSiteSansMessagerie(t *testing.T) {
 		{"DELETE", "/api/directory/entry", nil},
 		{"POST", "/api/directory/keypackages", map[string]any{"kps": []string{enc.EncodeToString(rnd(300))}, "dernier_recours": 0}},
 		{"POST", "/api/directory/tokens", map[string]any{"recherche": []string{enc.EncodeToString(rnd(259))}}},
+		{"POST", "/api/directory/passes", map[string]any{"periode": 0, "requetes": []string{}}},
 		{"PUT", "/api/account/vault/private", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)}},
 		{"PUT", "/api/account/vault/profile", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-PROF1", 2)}},
 		{"POST", "/api/account/username", map[string]any{"p_canon": "zoe", "pseudo": "zoe"}},

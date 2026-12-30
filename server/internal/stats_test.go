@@ -53,7 +53,7 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:echec48":      "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par /48 (60)",
 	"limits/limits.go:recup64":      "conception du compte par passkey §7.2 essais de la clé de récupération de l'heure par connexion (10)",
 	"limits/limits.go:recup48":      "conception du compte par passkey §7.2 essais de la clé de récupération de l'heure par /48 (30)",
-	"limits/limits.go:coffreCpt":    "conception du compte §8.8, §21.6.2 écritures des coffres de l'heure par compte (600), HMAC du jour de h",
+	"limits/limits.go:coffreCpt":    "conception du compte §8.8, §21.6.2 écritures des coffres (600) et lots de laissez-passer (24) de l'heure par compte, HMAC du jour de h",
 	"limits/limits.go:pseudoCpt":    "conception du compte §21.5 vérifications de pseudo de l'heure (30), HMAC du jour de h ou de l'étape",
 	"limits/limits.go:pointBoite":   "§9.5 seaux du point de reprise (WebSocket des boîtes) par connexion (2/s, rafale de 120), HMAC du jour, pleins oubliés à la minute",
 	"limits/limits.go:messages":     "§9.5 seaux anti-spam des dépôts par boîte (1/s, rafale de 60), id de boîte, aucune adresse, pleins oubliés à la minute",
@@ -69,6 +69,7 @@ var allowedMaps = map[string]string{
 	// Boîtes de la messagerie (plan de l'étape 2, tâche 7) : état de transport en mémoire, aucune
 	// adresse ni trame, perdu au redémarrage.
 	"boites/boites.go:conns":   "§9.5 connexions uniques des boîtes en cours, retirées à leur fermeture (arrêt du serveur)",
+	"boites/boites.go:passes":  "§9.5 laissez-passer présentés : leur SHA-256 → la connexion ouverte avec, retiré avec elle",
 	"boites/connexion.go:abos": "§9.5 abonnements d'une connexion : id de boîte → curseur de remise, empreinte du lecteur et son curseur acquitté, au plus 1 024, oubliés avec la connexion",
 	"boites/fichiers.go:vifs":  "§9.5 fichiers de la messagerie en cours : id du fichier → dernier segment et octets reçus, oubliés à son effacement",
 	"boites/fichiers.go:lus":   "§9.5 octets servis d'un fichier par empreinte de lecteur, oubliés avec lui",

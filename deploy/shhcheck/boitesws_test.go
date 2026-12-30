@@ -9,6 +9,7 @@ package main
 //	SHH_PROXY_URL     https://nom:port du site, à travers Caddy (aussi l'origine SHH_ORIGIN du serveur)
 //	SHH_PROXY_ADDR    adresse TCP où joindre Caddy (127.0.0.1:port)
 //	SHH_PROXY_CA      autorités du test (PEM)
+//	SHH_PROXY_BASE    comptes.db du serveur jetable : sa clé des laissez-passer en cours y est lue (sqlite3)
 //	SHH_PROXY_GARDE   durée de garde du WebSocket en secondes (défaut 75, au-delà de « idle 1m »)
 //	SHH_PROXY_SOURCE  adresse source des connexions (facultative : l'adresse repère du client du
 //	                  banc, cherchée ensuite dans tout ce que Caddy et le serveur ont écrit)
@@ -21,18 +22,25 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -215,6 +223,20 @@ func (w *ws) message(fin time.Time, pings *int) ([]byte, error) {
 	}
 }
 
+// laissezPasser : 0x0E ‖ jeton pour l'émetteur, signé par la clé cle (PKCS #1) lue dans la base du serveur jetable, en
+// cours dans son annonce (0x8A).
+func laissezPasser(cle, annonce []byte, emetteur string) ([]byte, error) {
+	sk, err := x509.ParsePKCS1PrivateKey(cle)
+	if err != nil {
+		return nil, err
+	}
+	defi := sha256.Sum256(slices.Concat([]byte{0, 2, 0, byte(len(emetteur))}, []byte(emetteur), []byte{0, 0, 0}))
+	m := slices.Concat([]byte{0, 2}, alea(32), defi[:], annonce[37:69])
+	h := sha512.Sum384(m)
+	sig, err := rsa.SignPSS(rand.Reader, sk, crypto.SHA384, h[:], &rsa.PSSOptions{SaltLength: 48})
+	return slices.Concat([]byte{0x0E}, m, sig), err
+}
+
 func TestBoitesWSDerriereCaddy(t *testing.T) {
 	b := nouveauBanc(t)
 	garde := 75 * time.Second
@@ -244,6 +266,30 @@ func TestBoitesWSDerriereCaddy(t *testing.T) {
 	// Premier message : identifiant de la base des boîtes (0x89).
 	if m, err := w.message(time.Now().Add(10*time.Second), &pings); err != nil || len(m) != 17 || m[0] != 0x89 {
 		t.Fatalf("premier message : %x, %v", m, err)
+	}
+	// Puis les clés des laissez-passer (0x8A), et un laissez-passer accepté.
+	annonce, err := w.message(time.Now().Add(10*time.Second), &pings)
+	if err != nil || len(annonce) != 101 || annonce[0] != 0x8A {
+		t.Fatalf("deuxième message : %x, %v", annonce, err)
+	}
+	lue, err := exec.Command("sqlite3", "-readonly", os.Getenv("SHH_PROXY_BASE"),
+		fmt.Sprintf("SELECT hex(sk) FROM annuaire_cles WHERE sorte=4 AND jour=%d", int64(binary.BigEndian.Uint32(annonce[1:]))*1800)).Output()
+	if err != nil {
+		t.Fatal("clé des laissez-passer :", err)
+	}
+	cle, err := hex.DecodeString(strings.TrimSpace(string(lue)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	passe, err := laissezPasser(cle, annonce, b.tls.ServerName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ecrire(0x2, passe); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := w.message(time.Now().Add(10*time.Second), &pings); err != nil || m[0] != 0x8A {
+		t.Fatalf("laissez-passer : %x, %v", m, err)
 	}
 	// Garde : rien d'autre que les pings du serveur pendant `garde`.
 	debut := time.Now()

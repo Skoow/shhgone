@@ -48,7 +48,7 @@ func demandesValides() [][]byte {
 		msgAbonner(Abonnement{Boite: id, Lecture: x}), msgDeposer(id, x, trames(1)), msgLu(id, x, 1),
 		msgVolatil(x, trame(true)), msgCreer(id, x, [][32]byte{x, {1}}, jeton()), msgPoserPoint(id, x, point(1, 0)),
 		msgLirePoint(id, x), msgRelais(id, id, x), msgFermer(id, id, x), msgCreerFichier(id, x, x, 1),
-		msgFichier(DemOuvrirFic, id, id, x, id), msgFichier(DemFinirFic, id, id, x, id),
+		msgFichier(DemOuvrirFic, id, id, x, id), msgFichier(DemFinirFic, id, id, x, id), passeNeuf(),
 	}
 }
 
@@ -59,12 +59,13 @@ func FuzzService(f *testing.F) {
 		f.Add(uint8(i), m[1:min(len(m), 100)])
 	}
 	b := nouveauBanc(f)
-	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours}
+	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours, Passes: passesLibres{}}
 	f.Fuzz(func(t *testing.T, i uint8, champs []byte) {
 		l := demandesValides()
 		m := l[int(i)%len(l)]
 		copy(m[1:], champs)
-		lien := &faux{entree: make(chan []byte, 1), sortie: make(chan []byte, 64), ferme: make(chan struct{})}
+		lien := &faux{entree: make(chan []byte, 2), sortie: make(chan []byte, 64), ferme: make(chan struct{})}
+		lien.entree <- passeNeuf()
 		lien.entree <- m
 		fini := make(chan error, 1)
 		go func() { fini <- b.s.Servir(context.Background(), lien, lim) }()

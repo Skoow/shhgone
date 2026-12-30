@@ -38,7 +38,9 @@ import (
 //     serveur : RefusRequete pour 0x0A et 0x0B ;
 //   - 0x0D déposer en retirant : id ‖ ecriture 32 ‖ retire 16 ‖ k u8 ‖ k × trame. Comme 0x02 ; le
 //     dépôt retire, s'il est encore gardé, est vidé (message effacé avant d'être remis). Seul qui
-//     l'a déposé connaît son identifiant.
+//     l'a déposé connaît son identifiant ;
+//   - 0x0E laissez-passer : jeton 354 (annuaire/passes.go), premier message de la connexion, puis un nouveau avant
+//     la fin du précédent ; sans réponse que 0x8A, sinon CodePasse.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
@@ -59,7 +61,10 @@ import (
 //     enregistrement de cette boîte (une trame déjà en file peut encore suivre) ;
 //   - 0x89 base : identifiant de messagerie.db (16), premier message de chaque connexion, le même
 //     pour tous. Un autre qu'avant : la base a été perdue, le client recrée ses boîtes au lieu de
-//     croire ses conversations finies.
+//     croire ses conversations finies ;
+//   - 0x8A clés des laissez-passer : demi-heure u32 (secondes Unix / 1800) ‖ 3 × SHA-256 de la clé publique
+//     (demi-heure d'avant, zéros si elle manque ; en cours ; suivante) : deuxième message de chaque connexion, et après
+//     chaque 0x0E accepté. Les mêmes pour tous : l'app n'y présente un jeton que si sa clé y est.
 const (
 	DemAbonner        = 0x01
 	DemDeposer        = 0x02
@@ -74,6 +79,7 @@ const (
 	DemOuvrirFic      = 0x0B
 	DemFinirFic       = 0x0C
 	DemDeposerRetirer = 0x0D
+	DemPasse          = 0x0E
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -84,6 +90,7 @@ const (
 	EnrResultat         = 0x87
 	EnrFermee           = 0x88
 	EnrBase             = 0x89
+	EnrPasses           = 0x8A
 
 	RefusBoite   = 1 // boîte inconnue ou jeton d'écriture faux
 	RefusPleine  = 2
@@ -104,6 +111,7 @@ const (
 	MaxAbonnements       = 1024
 
 	tailleAbonnement = 16 + 32 + 8
+	taillePasse      = 354 // jeton Privacy Pass de type 2
 )
 
 // Codes de fermeture du WebSocket des boîtes (mêmes valeurs que ceux du salon).
@@ -117,6 +125,8 @@ const (
 	// compris, aucun désabonnement) ; pas une faute de protocole : le client rouvre une connexion
 	// et s'abonne de nouveau.
 	CodeAbonnements = 4007
+	// CodePasse : laissez-passer absent, faux ou échu ; le client en présente un autre sur une nouvelle connexion.
+	CodePasse = 4008
 )
 
 // ErrProtocole : message hors de la table (type inconnu, taille inexacte, message texte).
@@ -239,6 +249,11 @@ func LireDemande(b []byte) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
+	case DemPasse:
+		if len(p) != taillePasse {
+			return Demande{}, ErrProtocole
+		}
+		d.Jeton = p
 	case DemRelais, DemFermer:
 		if len(p) != 64 {
 			return Demande{}, ErrProtocole
@@ -298,6 +313,14 @@ func EnrFichierDe(id [16]byte, x EtatFichier, jeton string) []byte {
 
 func enrAJour(boite [16]byte, rang uint64) []byte {
 	return binary.BigEndian.AppendUint64(enrBoite(EnrAJour, boite), rang)
+}
+
+func enrPasses(a AnnoncePasses) []byte {
+	b := binary.BigEndian.AppendUint32([]byte{EnrPasses}, uint32(a.Periode))
+	for _, k := range a.Kids {
+		b = append(b, k[:]...)
+	}
+	return b
 }
 
 // enrBoite : début de 0x85 ; 0x84, 0x86, 0x88 ou 0x89 en entier.

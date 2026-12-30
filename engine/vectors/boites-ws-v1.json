@@ -1,5 +1,5 @@
 {
-  "about": "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes (codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de 0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion. Octets d'exemple : SHA-256(UTF-8(« shhgone/vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
+  "about": "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes (codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de 0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion ; 0x8A (empreintes des clés des laissez-passer) : le deuxième, et après chaque 0x0E accepté. 0x0E (laissez-passer) : premier message du client ; tout autre avant lui ferme en 4008. Octets d'exemple : SHA-256(UTF-8(« shhgone/vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
   "client": [
     {
       "champs": {
@@ -110,6 +110,14 @@
       "label": "relais d'appel",
       "octets": "08e1515970170258bf6b0d709f7eb1e6e3c1f57d40fcc5e8aaa144289e099f024a935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e",
       "type": 8
+    },
+    {
+      "champs": {
+        "jeton": "11b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b7"
+      },
+      "label": "laissez-passer",
+      "octets": "0e11b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b767d37a40fcf04e27b4d91cea40c9cadb074b506dc5d5fcd22591d88a8b3711b7",
+      "type": 14
     },
     {
       "champs": {
@@ -275,6 +283,17 @@
       "label": "base",
       "octets": "89c1f57d40fcc5e8aaa144289e099f024a",
       "type": 137
+    },
+    {
+      "champs": {
+        "kid_0": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kid_1": "615bbb3c99cc4f969f98909a429c451fca3ffa36d8ee545503a3afe707346966",
+        "kid_2": "8b5860f8e5a5f69da69541fc4d5411fcbeff20850bac988532dd0b1be3b75122",
+        "periode": "994000"
+      },
+      "label": "clés des laissez-passer",
+      "octets": "8a000f2ad00000000000000000000000000000000000000000000000000000000000000000615bbb3c99cc4f969f98909a429c451fca3ffa36d8ee545503a3afe7073469668b5860f8e5a5f69da69541fc4d5411fcbeff20850bac988532dd0b1be3b75122",
+      "type": 138
     }
   ]
 }

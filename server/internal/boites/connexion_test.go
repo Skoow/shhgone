@@ -3,6 +3,7 @@ package boites
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"math"
@@ -25,6 +26,7 @@ type faux struct {
 	code   int
 	muet   bool   // aucun pong
 	base   []byte // 0x89, mis de côté
+	passes []byte // 0x8A, de même
 }
 
 var errFerme = errors.New("fermé")
@@ -43,6 +45,10 @@ func (f *faux) Lire(ctx context.Context) ([]byte, error) {
 func (f *faux) Ecrire(ctx context.Context, b []byte) error {
 	if b[0] == EnrBase {
 		f.base = slices.Clone(b)
+		return nil
+	}
+	if b[0] == EnrPasses {
+		f.passes = slices.Clone(b)
 		return nil
 	}
 	select {
@@ -76,6 +82,15 @@ type client struct {
 // debord : plus de trames que tenuMax n'en laisse attendre.
 const debord = 256
 
+// passesLibres : tout laissez-passer vaut 1 000 heures.
+type passesLibres struct{}
+
+func (passesLibres) AnnoncePasses() (AnnoncePasses, error)       { return AnnoncePasses{}, nil }
+func (passesLibres) VerifierPasse([]byte) (time.Duration, error) { return 1000 * time.Hour, nil }
+
+// passeNeuf : laissez-passer jamais présenté.
+func passeNeuf() []byte { return msgPasse([taillePasse]byte(remplir(rand.Text(), taillePasse))) }
+
 func toujours() bool { return true }
 
 func sansPlafond(int) bool { return true }
@@ -96,11 +111,22 @@ func (b *banc) ouvrirLim(t testing.TB, n int, lim Limites) *client {
 	return b.ouvrirLien(t, &faux{entree: make(chan []byte), sortie: make(chan []byte, n), ferme: make(chan struct{})}, lim)
 }
 
+// ouvrirLien : lim sans Passes : laissez-passer accepté, déjà présenté.
 func (b *banc) ouvrirLien(t testing.TB, f *faux, lim Limites) *client {
 	t.Helper()
+	libre := lim.Passes == nil
+	if libre {
+		lim.Passes = passesLibres{}
+	}
 	c := &client{faux: f, fini: make(chan struct{})}
 	go func() { b.s.Servir(context.Background(), f, lim); close(c.fini) }()
 	t.Cleanup(func() { f.Fermer(CodeFin, ""); <-c.fini })
+	if libre {
+		select {
+		case c.entree <- passeNeuf():
+		case <-c.ferme:
+		}
+	}
 	return c
 }
 
@@ -555,7 +581,7 @@ func TestDemandesDeLAdresse(t *testing.T) {
 	l := alea32()
 	e, id := b.boite(t, l)
 	var pris []int
-	reste := 3
+	reste := 4
 	lim := Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours,
 		Demande: func(n int) bool {
 			pris = append(pris, n)
@@ -609,7 +635,7 @@ func TestDemandesDeLAdresse(t *testing.T) {
 	}
 	c.envoyer(t, msgAbonner(Abonnement{Boite: [16]byte{8}}))
 	c.fermeture(t, CodeTropLent)
-	if want := []int{2, 1, 1, 1, 1, 1, 1}; !slices.Equal(pris, want) {
+	if want := []int{1, 2, 1, 1, 1, 1, 1, 1}; !slices.Equal(pris, want) {
 		t.Fatal(pris)
 	}
 }

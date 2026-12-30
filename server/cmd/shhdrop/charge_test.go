@@ -417,6 +417,8 @@ type tel struct {
 	mu     sync.Mutex // écritures
 	co     sync.Mutex // connexions
 	ws     *websocket.Conn
+	passe  []byte        // laissez-passer des boîtes, gardé d'une connexion à l'autre
+	finP   time.Time     // sa fin
 	pret   chan struct{} // toutes ses conversations à jour
 	muet   bool          // ne lit plus après l'abonnement
 	vivant atomic.Bool
@@ -439,12 +441,40 @@ func (x *tel) envoyer(b []byte) error {
 	return nil
 }
 
-// connecter : WebSocket ouvert, abonnements demandés ; rend quand tout est à jour.
+// prendrePasse : un lot de laissez-passer du compte n ; le premier sert.
+func (x *tel) prendrePasse() error {
+	debut, ip := time.Now(), ipDe(x.n)
+	r, err := x.b.appeler(ip, "POST", "/api/directory/passes", session(x.n), map[string]any{"periode": 0, "requetes": []string{}})
+	if err != nil {
+		return err
+	}
+	reqs, finir, err := aveugler(r["cles"].([]any)[0].(string), annuaire.LotPasses)
+	if err != nil {
+		return err
+	}
+	if r, err = x.b.appeler(ip, "POST", "/api/directory/passes", session(x.n), map[string]any{"periode": r["periode"], "requetes": reqs}); err != nil {
+		return err
+	}
+	x.b.noter("laissez-passer : 6 signés", debut, nil)
+	l, err := finir(r["signatures"].([]any)[:1])
+	if err != nil {
+		return err
+	}
+	x.passe, x.finP = l[0], debut.Add(time.Duration(r["reste_s"].(float64))*time.Second)
+	return nil
+}
+
+// connecter : laissez-passer pris s'il en manque un, WebSocket ouvert, abonnements demandés ; rend quand tout est à jour.
 func (x *tel) connecter() error {
 	x.co.Lock()
 	defer x.co.Unlock()
 	ctx, fin := context.WithTimeout(context.Background(), 60*time.Second)
 	defer fin()
+	if time.Until(x.finP) < 5*time.Minute {
+		if err := x.prendrePasse(); err != nil {
+			return err
+		}
+	}
 	ws, _, err := websocket.Dial(ctx, "ws://"+x.b.s.adr+"/api/boxes/ws", &websocket.DialOptions{HTTPHeader: http.Header{"X-Shh-Client-IP": {ipDe(x.n)}},
 		HTTPClient: &http.Client{Transport: &http.Transport{DialContext: composer, DisableKeepAlives: true}}})
 	if err != nil {
@@ -461,6 +491,9 @@ func (x *tel) connecter() error {
 		m = binary.BigEndian.AppendUint64(append(append(m, boiteDe(i)...), graine(l, i)...), 0)
 	}
 	go x.lire(ws, pret)
+	if err := x.envoyer(append([]byte{boites.DemPasse}, x.passe...)); err != nil {
+		return err
+	}
 	if err := x.envoyer(m); err != nil {
 		return err
 	}
@@ -578,21 +611,9 @@ func (b *banc) jetons(i int, sorte string, n int, utiles chan string) error {
 		return err
 	}
 	rang := map[string]int{"recherche": 0, "demande": 1}[sorte]
-	spki, _ := enc.DecodeString(cl["cles"].([]any)[rang].(map[string]any)["spki"].(string))
-	pk, err := x509.ParsePKCS1PublicKey(spki[72:])
+	reqs, finir, err := aveugler(cl["cles"].([]any)[rang].(map[string]any)["spki"].(string), n)
 	if err != nil {
 		return err
-	}
-	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
-	kid, defi := sha256.Sum256(spki), sha256.Sum256(privacypass.Defi("essai.test"))
-	reqs, msgs, etats := make([]string, n), make([][]byte, n), make([]blindrsa.State, n)
-	for k := range n {
-		msgs[k] = slices.Concat([]byte{0, 2}, alea(32), defi[:], kid[:])
-		bl, st, err := c.Blind(rand.Reader, msgs[k])
-		if err != nil {
-			return err
-		}
-		reqs[k], etats[k] = enc.EncodeToString(append([]byte{0, 2, kid[31]}, bl...)), st
 	}
 	debut := time.Now()
 	r, err := b.appeler(ipAuHasard(), "POST", "/api/directory/tokens", session(i), map[string]any{sorte: reqs})
@@ -602,15 +623,43 @@ func (b *banc) jetons(i int, sorte string, n int, utiles chan string) error {
 		}
 		return err
 	}
-	for k, x := range r[sorte].([]any) {
-		sig, _ := enc.DecodeString(x.(string))
-		f, err := c.Finalize(etats[k], sig)
-		if err != nil {
-			return err
-		}
-		utiles <- enc.EncodeToString(append(msgs[k], f...))
+	l, err := finir(r[sorte].([]any))
+	for _, j := range l {
+		utiles <- enc.EncodeToString(j)
 	}
-	return nil
+	return err
+}
+
+// aveugler : n demandes de jetons pour la clé, et de quoi finaliser leurs signatures.
+func aveugler(cle string, n int) ([]string, func([]any) ([][]byte, error), error) {
+	spki, _ := enc.DecodeString(cle)
+	pk, err := x509.ParsePKCS1PublicKey(spki[72:])
+	if err != nil {
+		return nil, nil, err
+	}
+	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
+	kid, defi := sha256.Sum256(spki), sha256.Sum256(privacypass.Defi("essai.test"))
+	reqs, msgs, etats := make([]string, n), make([][]byte, n), make([]blindrsa.State, n)
+	for k := range n {
+		msgs[k] = slices.Concat([]byte{0, 2}, alea(32), defi[:], kid[:])
+		bl, st, err := c.Blind(rand.Reader, msgs[k])
+		if err != nil {
+			return nil, nil, err
+		}
+		reqs[k], etats[k] = enc.EncodeToString(append([]byte{0, 2, kid[31]}, bl...)), st
+	}
+	return reqs, func(sigs []any) ([][]byte, error) {
+		var out [][]byte
+		for k, x := range sigs {
+			sig, _ := enc.DecodeString(x.(string))
+			f, err := c.Finalize(etats[k], sig)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, append(msgs[k], f...))
+		}
+		return out, nil
+	}, nil
 }
 
 func (b *banc) fenetre(prevu time.Time) error {

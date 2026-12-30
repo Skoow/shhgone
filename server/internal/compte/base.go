@@ -174,7 +174,7 @@ CREATE TABLE a_effacer(t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
 // gardé tant que l'appareil les repose (lot republié tel quel) pour qu'ils ne soient jamais redonnés ;
 // oublié au premier lot qui ne les contient plus, ou avec l'entrée.
 // annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
-// et par sorte (1 recherche, 2 demande, 3 identité), effacée après le lendemain ; jamais sauvegardée
+// et par sorte (1 recherche, 2 demande, 3 identité ; 4 laissez-passer, par demi-heure), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
 // demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
@@ -223,8 +223,8 @@ CREATE TABLE kp_pris(
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
   PRIMARY KEY(id, e)) WITHOUT ROWID;
 CREATE TABLE annuaire_cles(
-  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
-  sorte INTEGER NOT NULL CHECK(sorte IN (1,2,3)),
+  jour INTEGER NOT NULL CHECK(typeof(jour)='integer' AND jour >= 0 AND jour % iif(sorte=4, 1800, 86400) = 0),
+  sorte INTEGER NOT NULL CHECK(sorte IN (1,2,3,4)),
   sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1 AND 2048),
   PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
 CREATE TABLE annuaire_depenses(

@@ -152,6 +152,7 @@ func TestCroisesBannirLever(t *testing.T) {
 	corps, _ := corpsEntree("lea", "trouvable")
 	for _, r := range []req{{method: "PUT", path: "/api/directory/entry", body: mustJSON(corps)},
 		{method: "GET", path: "/api/account"},
+		{method: "POST", path: "/api/directory/passes", body: []byte(`{"periode":0,"requetes":[]}`)},
 		{method: "POST", path: "/api/directory/tokens", body: []byte(`{"recherche":[]}`)}} {
 		r.hdr = sess(lea.session)
 		expect(t, e.do(r), 401, "")

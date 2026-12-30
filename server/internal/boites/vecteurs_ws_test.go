@@ -55,6 +55,7 @@ func vecteursAttendus() vecteursWS {
 	vol := append([]byte("SHC4\x01"), remplir("volatile", TailleTrame-5)...)
 	pt := append(append([]byte("SHP1"), binary.BigEndian.AppendUint64(nil, 7)...), remplir("point", TaillePoint-12)...)
 	h1 := h16("retire")
+	ps, an := remplir("passe", taillePasse), AnnoncePasses{Periode: 994000, Kids: [3][32]byte{{}, h32("kid"), h32("kid-suivant")}}
 	l2, j := h32("lecture-2"), remplir("jeton", 70)
 	relais := []byte(`{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"bbbbbbbbbbbbbbbbbbbbbbbbbbb=","ttl_s":14400}`)
 	ab := Abonnement{boite, l, 3}
@@ -68,7 +69,7 @@ func vecteursAttendus() vecteursWS {
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
 			"par le client (0x02, 0x05 à 0x09 et 0x0D ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
 			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de " +
-			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
+			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. 0x89 (identifiant de la base) : premier message de chaque connexion ; 0x8A (empreintes des clés des laissez-passer) : le deuxième, et après chaque 0x0E accepté. 0x0E (laissez-passer) : premier message du client ; tout autre avant lui ferme en 4008. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
 			"vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ " +
 			"époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
 		Codes: map[string]int{"boite": RefusBoite, "pleine": RefusPleine, "trame": RefusTrame, "limite": RefusLimite,
@@ -90,6 +91,7 @@ func vecteursAttendus() vecteursWS {
 			m("poser le point", DemPoserPoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:]), "point": x(pt)}, msgPoserPoint(id, e, pt)),
 			m("lire le point", DemLirePoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:])}, msgLirePoint(id, e)),
 			m("relais d'appel", DemRelais, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgRelais(id, boite, l)),
+			m("laissez-passer", DemPasse, map[string]string{"jeton": x(ps)}, append([]byte{DemPasse}, ps...)),
 			m("fermer", DemFermer, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgFermer(id, boite, l)),
 		},
 		Serveur: []messageWS{
@@ -109,6 +111,8 @@ func vecteursAttendus() vecteursWS {
 			m("fermée", EnrFermee, map[string]string{"boite": x(boite[:])}, enrBoite(EnrFermee, boite)),
 			m("résultat de fermer", EnrResultat, map[string]string{"id": x(id[:]), "donnees": ""}, EnrResultatDe(id, nil)),
 			m("base", EnrBase, map[string]string{"base": x(boite[:])}, enrBoite(EnrBase, boite)),
+			m("clés des laissez-passer", EnrPasses, map[string]string{"periode": "994000", "kid_0": x(an.Kids[0][:]), "kid_1": x(an.Kids[1][:]),
+				"kid_2": x(an.Kids[2][:])}, enrPasses(an)),
 		},
 	}
 }
@@ -165,6 +169,8 @@ func TestVecteursBoitesWS(t *testing.T) {
 			}
 		case DemPoserPoint:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Point) == ch["point"]
+		case DemPasse:
+			ok = x(d.Jeton) == ch["jeton"]
 		case DemRelais, DemFermer:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Boite[:]) == ch["boite"] && x(d.Lecture[:]) == ch["lecture"]
 		case DemLirePoint:

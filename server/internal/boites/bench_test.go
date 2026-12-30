@@ -285,10 +285,11 @@ func BenchmarkRelais4(bm *testing.B) {
 				p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 				fini := make(chan struct{})
 				go func() {
-					b.s.Servir(context.Background(), p, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours})
+					b.s.Servir(context.Background(), p, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours, Passes: passesLibres{}})
 					close(fini)
 				}()
 				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
+				p.entree <- passeNeuf()
 				p.entree <- msgAbonner(Abonnement{Boite: id, Lecture: l})
 			}
 			for !b.s.tousDirects(id, n) {
@@ -343,10 +344,11 @@ func BenchmarkLuWS(bm *testing.B) {
 			p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 			fini := make(chan struct{})
 			go func() {
-				b.s.Servir(context.Background(), p, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours})
+				b.s.Servir(context.Background(), p, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours, Passes: passesLibres{}})
 				close(fini)
 			}()
 			bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
+			p.entree <- passeNeuf()
 			p.entree <- msgAbonner(Abonnement{Boite: id, Lecture: l})
 			p.entree <- msgLu(id, l, 1)
 			bm.ResetTimer()

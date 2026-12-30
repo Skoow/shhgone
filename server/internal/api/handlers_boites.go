@@ -12,7 +12,8 @@ import (
 
 // WebSocket des boîtes de conversation (plan de l'étape 2 de la messagerie, tâche 7 ; lot de
 // corrections du 16 décembre, tâche 7), enregistré avec SHH_COMPTES=1 seulement (messagerie.db),
-// sans session : il ne lit jamais X-Shh-Session (TestSessionJamaisLueBoites). Toute opération qui
+// sans session : il ne lit jamais X-Shh-Session (TestSessionJamaisLueBoites) ; un laissez-passer anonyme, signé pour une session
+// ouverte (annuaire/passes.go), l'ouvre et le garde. Toute opération qui
 // nomme une boîte (abonnement, dépôt, création, point, fichier) passe par lui, jamais par une route HTTP :
 // ces requêtes ne partagent pas la connexion de la session (Caddy n'annonce pas le WebSocket sur
 // HTTP/2, GODEBUG=http2xconnect=0, et le refuse en HTTP/3 : deploy/Caddyfile). Protocole :
@@ -24,6 +25,7 @@ const telephonesTotal = 10000
 type boitesAPI struct {
 	*server
 	b      *boites.Service
+	passes boites.Passes
 	origin string
 	turn   Turn
 	// fichiers : nouveaux fichiers acceptés (Reglages.Fichiers).
@@ -94,6 +96,7 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		Message: a.lim.AllowMessage,
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
+		Passes:  a.passes,
 	}
 	if a.turn.actif() {
 		lim.Relais = a.relais

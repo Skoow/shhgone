@@ -41,6 +41,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/directory/keypackages", a.keyPackages)
 	mux.HandleFunc("GET /api/directory/token-keys", a.clesJetons)
 	mux.HandleFunc("POST /api/directory/tokens", a.jetons)
+	mux.HandleFunc("POST /api/directory/passes", a.passes)
 	mux.HandleFunc("POST /api/directory/window", a.ouvrirFenetre)
 	mux.HandleFunc("POST /api/directory/search", a.rechercher)
 	mux.HandleFunc("POST /api/directory/suggest", a.suggerer)
@@ -260,6 +261,40 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 		Demande   []string `json:"demande"`
 		Identite  []string `json:"identite"`
 	}{encoderTous(s[0]), encoderTous(s[1]), encoderTous(s[2])})
+}
+
+// passes : { periode, requetes: [0 ou annuaire.LotPasses TokenRequest] } → { periode, reste_s, cles: [spki de la
+// demi-heure, de la suivante], signatures } ; laissez-passer de la connexion des boîtes. Autre demi-heure que celle en
+// cours, ou aucune requête : rien n'est signé. 24 lots par compte et par heure (429) ; 503 si les places de signature sont prises.
+func (a annuaireAPI) passes(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Periode  *int64   `json:"periode"`
+		Requetes []string `json:"requetes"`
+	}
+	c, err := sessionAnnuaire(a.c, r, func() error { return lire(w, r, &b, maxJSON) })
+	if err == nil {
+		err = a.c.Attestee(c)
+	}
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	reqs, err := decoderTous(b.Requetes)
+	if err != nil || b.Periode == nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	p, err := a.a.EmettrePasses(r.Context(), c, *b.Periode, reqs)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Periode    int64    `json:"periode"`
+		Reste      int64    `json:"reste_s"`
+		Cles       []string `json:"cles"`
+		Signatures []string `json:"signatures"`
+	}{p.Periode, int64(p.Reste / time.Second), encoderTous(p.Cles[:]), encoderTous(p.Signatures)})
 }
 
 func decoderTous(l []string) ([][]byte, error) {

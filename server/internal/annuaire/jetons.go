@@ -77,12 +77,13 @@ type jetons struct {
 	emetteur string
 	signe    Signataire
 	file     *privacypass.File
+	passes   *privacypass.File // celle des laissez-passer : le même compte peut demander les deux ensemble
 	mu       sync.Mutex
 	cache    []cleJeton // de la veille à J+JoursAvance, absentes comprises
 }
 
-// cle : clé (jour, sorte), lue ou tirée (creer) ; SK nil si absente et !creer. Le cache garde
-// aussi les absences : toutes les clés sont tirées par ce processus.
+// cle : clé (jour, ou début de la demi-heure pour un laissez-passer ; sorte), lue ou tirée (creer) ; SK nil si absente et
+// !creer. Le cache garde aussi les absences : toutes les clés sont tirées par ce processus.
 func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -101,7 +102,7 @@ func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 		return cleJeton{}, err
 	}
 	c := cleJeton{jour: jour, sorte: s, Cle: k}
-	if k.SK != nil {
+	if k.SK != nil && s != sortePasse {
 		c.sig = j.signe.CleJetons(s, uint32(jour/jourS), k.SPKI)
 	}
 	if i >= 0 {

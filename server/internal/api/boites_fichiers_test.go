@@ -245,7 +245,7 @@ func TestFichierEffacePendantLaLecture(t *testing.T) {
 // Interrupteur fermé : aucun nouveau fichier.
 func TestFichiersFermes(t *testing.T) {
 	e, b := newEnvBoites(t)
-	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b})
+	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Passes: passesLibres{}})
 	srv := httptest.NewServer(e.h)
 	t.Cleanup(srv.Close)
 	ecr, a := rnd(32), rnd(32)

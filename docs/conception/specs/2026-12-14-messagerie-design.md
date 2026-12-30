@@ -314,7 +314,8 @@ lot de corrections du 16 décembre.
   de la clé de sa feuille (`transport-v1.json`) : tout membre peut le calculer, donc acquitter à sa place (plan de
   l'étape 2, décision 4). 200 lecteurs au plus. Une trame relevée par tous est effacée.
 - **Une seule connexion anonyme par appareil** : le WebSocket des boîtes (`GET /api/boxes/ws`), sans session de
-  compte ni accueil. Toute opération qui nomme une boîte passe par lui : abonnement (1 024 boîtes au plus par
+  compte ni accueil ; ouverte et gardée par un laissez-passer anonyme d'une heure au plus (D42-228, D42-247,
+  `2026-12-31-laissez-passer-design.md`). Toute opération qui nomme une boîte passe par lui : abonnement (1 024 boîtes au plus par
   connexion), dépôt, accusé de lecture, trame volatile, création, pose et lecture du point de reprise, identifiants du relais d'appel (protocole :
   `server/internal/boites/protocole.go`, octets d'exemple `engine/vectors/boites-ws-v1.json`, rejoués en Go et en
   TypeScript, pour les apps). Il passe par sa propre connexion HTTP/1.1, jamais multiplexé sur la connexion

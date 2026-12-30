@@ -56,7 +56,7 @@ func TestClesJetonsAuDemarrage(t *testing.T) {
 	d := arreter()
 	t.Log("arrêt aussitôt :", d, "; clés :", tirees())
 	addr, arreter := demarrer()
-	const toutes = 3 * (annuaire.JoursAvance + 1)
+	const toutes = 3*(annuaire.JoursAvance+1) + 4 // et les laissez-passer des deux heures qui viennent
 	debut := time.Now()
 	for tirees() < toutes {
 		if time.Since(debut) > time.Minute {

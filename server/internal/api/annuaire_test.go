@@ -31,7 +31,7 @@ func newEnvAnnuaireFile(t *testing.T, file *privacypass.File) (envCompte, *annua
 	return newEnvCompte(t).avecAnnuaire(t, file)
 }
 
-func (e envCompte) avecAnnuaire(t *testing.T, file *privacypass.File) (envCompte, *annuaire.Service) {
+func (e envCompte) avecAnnuaire(t testing.TB, file *privacypass.File) (envCompte, *annuaire.Service) {
 	t.Helper()
 	e.cles.Annuaire[0] = 1
 	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now,
@@ -382,7 +382,7 @@ func TestRechercheSansSession(t *testing.T) {
 			}
 		}
 	}
-	permis := map[string]bool{"ecrire": true, "effacer": true, "keyPackages": true, "jetons": true}
+	permis := map[string]bool{"ecrire": true, "effacer": true, "keyPackages": true, "jetons": true, "passes": true}
 	for _, sf := range serverSources(t) {
 		if filepath.Base(sf.path) != "handlers_annuaire.go" {
 			continue

@@ -411,7 +411,7 @@ check "Caddy écoute en UDP sur $p_https (QUIC)" \
 garde=${WS_GARDE:-75}
 echo "messagerie : WebSocket gardé $garde s à travers Caddy…"
 if (cd "$here/shhcheck" && SHH_PROXY_URL="$A" SHH_PROXY_ADDR="127.0.0.1:$p_https" SHH_PROXY_CA="$ca" \
-	SHH_PROXY_SOURCE="$client" SHH_PROXY_GARDE="$garde" go test -timeout "$((garde + 300))s" -count=1 -v -run '^TestBoitesWSDerriereCaddy$' . >"$cli/ws.txt" 2>&1) &&
+	SHH_PROXY_SOURCE="$client" SHH_PROXY_BASE="$srv/data/comptes.db" SHH_PROXY_GARDE="$garde" go test -timeout "$((garde + 300))s" -count=1 -v -run '^TestBoitesWSDerriereCaddy$' . >"$cli/ws.txt" 2>&1) &&
 	grep -q -- '--- PASS: TestBoitesWSDerriereCaddy' "$cli/ws.txt"; then
 	ok "messagerie : mise à niveau, Origin gardé, WebSocket ouvert $garde s avec pings puis réponse ; origine étrangère → 403"
 else

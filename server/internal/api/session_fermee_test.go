@@ -42,6 +42,7 @@ func TestSessionFermeePendantLeCorps(t *testing.T) {
 		{"PUT", "/api/directory/entry", entree},
 		{"POST", "/api/directory/keypackages", map[string]any{"kps": []string{enc.EncodeToString(rnd(300))}, "dernier_recours": 0}},
 		{"POST", "/api/directory/tokens", map[string]any{"recherche": []string{enc.EncodeToString(rnd(259))}}},
+		{"POST", "/api/directory/passes", map[string]any{"periode": 0, "requetes": []string{}}},
 		{"POST", "/api/account/recovery/renew", map[string]any{"v_r": enc.EncodeToString(rnd(32)), "env_r": enc.EncodeToString(rnd(60))}},
 		{"POST", "/api/account/username", map[string]any{"p_canon": "zoe", "pseudo": "zoe"}},
 		{"PUT", "/api/account/vault/profile", map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)}},

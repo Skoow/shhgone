@@ -32,6 +32,12 @@ func (b *banc) requetesJetons(t testing.TB, so Sorte, n int) ([][]byte, func([][
 			spki = c.SPKI
 		}
 	}
+	return b.aveugler(t, spki, n)
+}
+
+// aveugler : n demandes pour la clé spki, et de quoi finaliser leurs signatures.
+func (b *banc) aveugler(t testing.TB, spki []byte, n int) ([][]byte, func([][]byte) [][]byte) {
+	t.Helper()
 	pk, err := x509.ParsePKCS1PublicKey(spki[72:])
 	if err != nil {
 		t.Fatal(err)

@@ -62,7 +62,7 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gele(e.gel(maintenance.GelFichiers)) }, 1<<42); err != nil {
 		t.Fatal(err)
 	}
-	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Fichiers: true, Turn: turnEssai(e.clk.Now)})
+	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Passes: passesLibres{}, Fichiers: true, Turn: turnEssai(e.clk.Now)})
 	return e, b
 }
 
@@ -99,7 +99,7 @@ func wsBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service, str
 	return e, b, "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/boxes/ws"
 }
 
-// dialBoites : connexion des boîtes, son premier message (identifiant de la base) lu.
+// dialBoites : connexion des boîtes, son laissez-passer accepté.
 func dialBoites(t testing.TB, url string, h http.Header) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
 	if h == nil {
@@ -113,6 +113,10 @@ func dialBoites(t testing.TB, url string, h http.Header) (*websocket.Conn, *http
 		t.Cleanup(func() { c.CloseNow() })
 		if m := lireWS(t, c); m[0] != boites.EnrBase || len(m) != 17 {
 			t.Fatalf("premier message %x", m)
+		}
+		lireWS(t, c)
+		if m := requeteWS(t, c, append([]byte{boites.DemPasse}, rnd(354)...)); m[0] != boites.EnrPasses {
+			t.Fatalf("laissez-passer %x", m)
 		}
 	}
 	return c, resp, err
@@ -519,6 +523,8 @@ func TestDemandesBoitesParAdresse(t *testing.T) {
 	defer c3.CloseNow()
 	c3.SetReadLimit(1 << 20)
 	lireWS(t, c3) // identifiant de la base
+	lireWS(t, c3)
+	requeteWS(t, c3, append([]byte{boites.DemPasse}, rnd(354)...))
 	if m := requeteWS(t, c3, lirePointWS([16]byte{1}, ecr)); m[0] != boites.EnrRefus || m[17] != boites.RefusNoPoint {
 		t.Fatalf("autre adresse : %x", m)
 	}

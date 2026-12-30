@@ -310,6 +310,8 @@ type Reglages struct {
 	// Boites : boîtes de conversation (SHH_COMPTES=1, messagerie.db) ; sans effet
 	// sans Comptes.
 	Boites *boites.Service
+	// Passes : laissez-passer de leur connexion (l'annuaire) ; nil : aucune ne s'ouvre.
+	Passes boites.Passes
 	// Fichiers : fichiers de la messagerie ouverts (SHH_FICHIERS=1).
 	Fichiers bool
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
@@ -337,7 +339,7 @@ func newHandler(s *server, static http.Handler, reg Reglages) http.Handler {
 			annuaireAPI{server: s, c: reg.Comptes, a: reg.Annuaire}.routes(api)
 		}
 		if reg.Boites != nil {
-			boitesAPI{server: s, b: reg.Boites, origin: reg.Origin, turn: reg.Turn, fichiers: reg.Fichiers}.routes(api)
+			boitesAPI{server: s, b: reg.Boites, passes: reg.Passes, origin: reg.Origin, turn: reg.Turn, fichiers: reg.Fichiers}.routes(api)
 		}
 	}
 	api.HandleFunc("/api/", notFoundAPI)

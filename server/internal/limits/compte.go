@@ -42,6 +42,8 @@ const (
 	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
 	// (relevées le 7 décembre, décision du propriétaire).
 	EcrituresCoffreParHeure = 600
+	// PassesParHeure : lots de laissez-passer des boîtes par heure et par compte ; l'app en demande 2.
+	PassesParHeure = 24
 	// PseudoVerifierParHeure : vérifications de pseudo par heure, par étape ou par compte.
 	PseudoVerifierParHeure = 300
 	// JetonsRechercheParJour, JetonsDemandeParJour : jetons anonymes de l'annuaire émis par compte
@@ -210,6 +212,14 @@ func (l *Limiter) AllowEcritureCoffre(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.coffreCpt, l.cleLocked("coffre", h[:]), EcrituresCoffreParHeure)
+}
+
+// AllowPasses : un lot de laissez-passer des boîtes du compte h, compté à l'appel ; refus : HeureRetry.
+func (l *Limiter) AllowPasses(h [16]byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.coffreCpt, l.cleLocked("passe", h[:]), PassesParHeure)
 }
 
 // AllowJetonsAnnuaire : nr jetons de recherche, nd de demande et ni d'identité émis pour le compte h,
