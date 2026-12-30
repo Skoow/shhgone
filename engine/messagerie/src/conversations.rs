@@ -1148,8 +1148,6 @@ impl Conversations {
     pub fn remise(&self, id: &Id, maintenant: u64) -> Remise {
         for (boite, g) in &self.garde.convs {
             let id = &g.actuel(id);
-            let etat = self.garde.etat_envoi(id, maintenant);
-            let en_file = etat != EtatEnvoi::Depose;
             if g.expires.contains(id) {
                 return Remise::Expire;
             }
@@ -1159,20 +1157,23 @@ impl Conversations {
                     Raison::Trame => Remise::RefuseTrame,
                 };
             }
-            if en_file && g.perdue {
+            if !g.envois.iter().any(|e| e.id == *id) {
+                continue;
+            }
+            if g.perdue {
                 return Remise::Perdue;
             }
-            if en_file && self.refusees.contains(boite) {
+            if self.refusees.contains(boite) {
                 return Remise::RefuseBoite;
             }
-            if en_file && self.suspendues.contains(boite) {
+            if self.suspendues.contains(boite) {
                 return Remise::BoiteSuspendue;
             }
-            match etat {
-                EtatEnvoi::Envoi => return Remise::Envoi,
-                EtatEnvoi::PasEncoreRemis => return Remise::PasEncoreRemis,
-                EtatEnvoi::Depose => {}
-            }
+            return match self.garde.etat_envoi(id, maintenant) {
+                EtatEnvoi::Envoi => Remise::Envoi,
+                EtatEnvoi::PasEncoreRemis => Remise::PasEncoreRemis,
+                EtatEnvoi::Depose => Remise::Depose,
+            };
         }
         Remise::Depose
     }

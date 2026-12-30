@@ -1322,6 +1322,30 @@ fn budget_atteint_reste_pas_encore_remis() {
     );
 }
 
+/// L'état d'un envoi ne dit rien des autres conversations : une perdue n'y change rien.
+#[test]
+fn remise_jugee_dans_sa_conversation() {
+    let (mut m, boite) = Monde::nouveau();
+    let (moi, autre) = (identite(1), identite(3));
+    let kp = key_package_compte(&autre).unwrap();
+    // Rangée avant l'autre.
+    let c = std::iter::repeat_with(|| creer_conversation(&moi, &kp, &ik(3)).unwrap().0)
+        .find(|c| *c.cles().boite() < boite)
+        .unwrap();
+    let mut perdue = gardee(&c, T0);
+    perdue.perdue = true;
+    let mut v = perdue.en_json();
+    v["c"] = COMPTE.into();
+    m.tuer(A);
+    m.serveur.creer(&c, &moi);
+    let octets = serde_json::to_vec(&v).unwrap();
+    m.apps[A].disque.insert(*c.cles().boite(), (1, octets));
+    m.ouvrir(A);
+    m.serveur.refus = Some(2);
+    let id = m.envoi(A, "plus tard", 4);
+    assert_eq!(m.remise(A, &id), Remise::Envoi);
+}
+
 #[test]
 fn boite_suspendue() {
     let (mut m, boite) = Monde::nouveau();
