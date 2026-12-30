@@ -1296,3 +1296,11 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Téléphone redémarré sans réseau** : le temps passé éteint est inconnu. Les messages restent fermés, et l'effacement continue avec le temps compté allumé, donc plus tard au
     pire, jamais trop tôt.
   - **App fermée** : ménage par une tâche de fond, sans ouvrir l'app. Limite : iOS ne garantit pas le moment où il la lance.
+- **D42-230, tout marche app fermée, iPhone compris** (demande du propriétaire, 30 décembre 2026) : messages, appels, effacement, alerte de déconnexion.
+  - **iPhone** : un signal d'arrivée affichable lance l'extension de notification même app fermée ; elle déchiffre, écrit la notification, lit une demande de déconnexion et fait le
+    ménage. Quand la boîte efface un message échu, le serveur envoie au téléphone un signal vide, groupé ; l'extension efface sans rien afficher. Cela demande l'accord d'Apple
+    (droit `com.apple.developer.usernotifications.filtering`, sur demande, délai inconnu) : à demander dès l'ouverture du compte développeur. Appels : PushKit et CallKit.
+  - **Sans cet accord** : ménage à chaque notification reçue, à chaque réveil accordé par iOS et à l'ouverture. Jamais de notification visible pour dire qu'un message s'efface.
+  - **Android** : alarme sur le compteur interne, message FCM, retour au premier plan.
+  - **Dans tous les cas** un message échu n'est jamais montré : l'effacement passe avant l'affichage ; en attendant il reste chiffré sur le téléphone.
+  - **Limites** : iPhone sans réseau et app fermée, aucun réveil à l'heure n'est garanti ; à mesurer sur de vrais téléphones, app balayée par la personne comprise.
