@@ -18,7 +18,8 @@ salons du site, offres Plus et Pro, paiement sur le site, création de compte et
 - Dernier commit avec l'ancien service entier : `30b32ff`.
 - Code de groupe du moteur gardé (`engine/salon/src/groupe.rs`, `politique.rs` et leurs essais) : l'app n'a que la discussion à deux, c'est
   le seul code de groupe, il servira aux groupes de l'app (§4, point 4).
-- `salon-wasm` et `jetons-wasm` gardés pour les essais seulement, jamais publiés (§3).
+- Essais de l'ancien service supprimés le 30 décembre 2026 (D42-222) : `web/e2e/client`, `salon-wasm`, `jetons-wasm`, `appels-deux`. Le vrai moteur
+  contre le vrai serveur et le vrai relais les remplace (`engine/messagerie/tests/vrai_serveur.rs`, `make test-moteur-serveur`).
 
 **Garde-fous** (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`) : codés dans le moteur ; reste la partie des apps (§6 de la
 conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-controle-ecoute.md`.
@@ -101,8 +102,8 @@ développement seulement : regarder avant d'effacer.
 
 ## 3. Exactitude
 
-- **Programme d'essai qui pilote le vrai moteur Rust contre le vrai serveur**, avec les contrôles des essais `web/e2e` (« le serveur ne voit rien »
-  compris). À faire avant de supprimer `salon-wasm`, `jetons-wasm` et `web/e2e/client` : eux seuls passent aujourd'hui par le vrai serveur.
+- **Appel entre deux vraies piles WebRTC par le relais** : plus essayé depuis le retrait d'`appels-deux` (30 décembre 2026) ; l'essai du moteur passe
+  par le vrai relais, avec un média faux. À faire avec les vraies apps, avant leur sortie.
 - **`messagerie.db` n'est ni copiée ni remise lors d'un retour arrière** (README §3.4). À régler avant la première version qui change son schéma
   une fois la messagerie ouverte : l'ancienne image refuserait la base.
 - Route `GET /api/account/export` : plus aucun client, gardée pour le droit d'accès ; à trancher avec un juriste (§6).
@@ -125,8 +126,8 @@ développement seulement : regarder avant d'effacer.
    `discussions.rs`). Reste : coche verte retirée au coffre, minuteur par défaut de la discussion, vue unique, envoi
    plus tard, « déposé » dit trop tôt après un renvoi, pont Flutter, écrans.
 2. Contacts, demandes, profil avec les deux noms et le QR (MSG §6 ; DEC §2, D42-129).
-3. Appels à deux dans ces écrans (exemple qui marche : `web/e2e/client/appels.ts` et
-   `appel.ts`) (MSG §9 ; journal, 19 décembre).
+3. Appels à deux dans ces écrans (exemple qui marchait dans un navigateur : `web/e2e/client/appels.ts` et
+   `appel.ts`, commit `43d66a9`) (MSG §9 ; journal, 19 décembre).
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
    Tailles prêtes depuis le 29 décembre 2026 : un groupe s'arrêtait à 64 Ko (46 membres, ou environ 24 une fois que chacun avait
    écrit). Accueil et Commit découpés en 255 morceaux au plus, déposés par 16 ; point de reprise en 16 morceaux de 64 Ko au plus

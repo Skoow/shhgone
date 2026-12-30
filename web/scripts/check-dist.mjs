@@ -39,11 +39,8 @@ export function tailles(dir) {
   return lignes;
 }
 
-/**
- * Interdits dans le site : les modules que seuls les essais chargent (conversations, jetons) et les
- * routes de l'ancien service (partages, salons, paiement), arrêté.
- */
-const INTERDITS = ["shhdrop_salon_wasm", "shhdrop_jetons_wasm", "/api/shares", "/api/manage", "/api/rooms", "/api/payment"];
+/** Interdites dans le site : les routes de l'ancien service (partages, salons, paiement), arrêté. */
+const INTERDITS = ["/api/shares", "/api/manage", "/api/rooms", "/api/payment"];
 
 /**
  * Adresses absolues admises dans les pages et le CSS : espaces de noms XML
@@ -318,7 +315,7 @@ export function checkDist(dir, pages = [], seo = false) {
   }
 
   for (const f of all)
-    for (const x of INTERDITS) if (f.data.includes(x)) problems.push(`${f.rel} : « ${x} » (ancien service ou module d'essai)`);
+    for (const x of INTERDITS) if (f.data.includes(x)) problems.push(`${f.rel} : « ${x} » (ancien service)`);
   for (const f of all) if (/\.wasm$/i.test(f.rel) && !/^assets\/engine-[^/]+\.wasm$/.test(f.rel)) problems.push(`${f.rel} : seul le moteur (assets/engine-*.wasm) entre dans le site`);
   // Spec §28.3 : aucun import() dynamique, que l'empreinte SRI de index.html ne
   // couvrirait pas.

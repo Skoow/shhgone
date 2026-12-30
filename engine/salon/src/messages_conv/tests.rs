@@ -170,7 +170,7 @@ fn constants() -> Value {
         "affichage_ms": AFFICHAGE_MS,
         "taille_code": TAILLE_CODE,
         "etiquette": String::from_utf8(ETIQUETTE_PROTEGE.to_vec()).unwrap(),
-        "argon2id": {"ops": KDF_CREATE.ops, "mem": KDF_CREATE.mem},
+        "argon2id": {"ops": 3, "mem": 67_108_864},
         "json_max": JSON_MAX,
     })
 }

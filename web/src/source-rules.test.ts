@@ -192,8 +192,7 @@ describe("règles de sources", () => {
       expect([...valeurs.matchAll(RE_ACCOUNT)].map((m) => m[1]).filter((t) => t !== "session.svelte"), f.rel).toEqual([]);
     }
   });
-  // La messagerie est dans l'app (engine/messagerie) ; son client web ne sert qu'aux essais contre
-  // le vrai serveur (e2e/client/).
+  // La messagerie est dans l'app (engine/messagerie).
   it("messagerie : aucune adresse des boîtes ni des demandes, aucun import des essais", () => {
     expect(offenders(/["`]\/api\/(?:boxes|requests)\b|["`][^"`\s]*\be2e\//)).toEqual([]);
   });

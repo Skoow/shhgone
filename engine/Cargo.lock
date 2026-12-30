@@ -599,11 +599,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "r-efi",
  "rand_core",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -1262,7 +1260,6 @@ version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "36162dca903ac9162dd359d6683b343373028bdc16a2fff2701ab4b614b207b7"
 dependencies = [
- "getrandom",
  "log",
  "openmls_serialization_helpers",
  "openmls_traits",
@@ -1271,7 +1268,6 @@ dependencies = [
  "serde_bytes",
  "thiserror",
  "tls_codec",
- "web-time",
  "zeroize",
 ]
 
@@ -1841,17 +1837,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "shhdrop-jetons-wasm"
-version = "0.1.0"
-dependencies = [
- "getrandom",
- "js-sys",
- "shhdrop-core",
- "wasm-bindgen",
- "zeroize",
-]
-
-[[package]]
 name = "shhdrop-messagerie"
 version = "0.1.0"
 dependencies = [
@@ -1887,18 +1872,6 @@ dependencies = [
  "unicode-script",
  "unicode-security",
  "unicode-segmentation",
- "zeroize",
-]
-
-[[package]]
-name = "shhdrop-salon-wasm"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "shhdrop-core",
- "shhdrop-salon",
- "wasm-bindgen",
- "wasm-bindgen-futures",
  "zeroize",
 ]
 
@@ -2028,15 +2001,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio"
-version = "1.54.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
-dependencies = [
- "pin-project-lite",
-]
-
-[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2119,17 +2083,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wasm-bindgen-futures"
-version = "0.4.80"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e14e0327cb5368ad60ccb22d04a9827a693c95a926d8d125e9fa39e0baec501"
-dependencies = [
- "js-sys",
- "tokio",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "wasm-bindgen-macro"
 version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2159,17 +2112,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "web-time"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
-dependencies = [
- "js-sys",
- "serde",
- "wasm-bindgen",
 ]
 
 [[package]]

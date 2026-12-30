@@ -6,15 +6,7 @@ use core::fmt;
 pub enum Error {
     /// `unb64u` : caractère hors alphabet, longueur impossible ou bits de bourrage non nuls.
     Base64Invalide,
-    /// `passwordKey` : mot de passe vide.
-    MotDePasseVide,
-    /// `passwordKeyForCreate` : mot de passe qui n'a pas la forme de `generatePassword`.
-    MotDePasseNonGenere,
-    /// `checkKdfParams` : paramètres au-dessus du plafond (KDF_MAX).
-    KdfInvalides,
-    /// `checkKdfParams` : paramètres en dessous du minimum (KDF_MIN).
-    KdfTropFaibles,
-    /// K_lien, K_mdp ou sel de mauvaise taille.
+    /// Clé de mauvaise taille.
     TailleInvalide,
     /// Argon2id n'a pas pu s'exécuter (mémoire de 64 Mio refusée).
     Argon2Echec,
@@ -84,10 +76,6 @@ impl Error {
     pub const fn message(self) -> &'static str {
         match self {
             Error::Base64Invalide => "base64url invalide",
-            Error::MotDePasseVide => "mot_de_passe_vide",
-            Error::MotDePasseNonGenere => "mot_de_passe_non_genere",
-            Error::KdfInvalides => "paramètres KDF invalides",
-            Error::KdfTropFaibles => "paramètres KDF trop faibles",
             Error::TailleInvalide => "clé ou sel de taille invalide",
             Error::Argon2Echec => "argon2_echec",
             Error::AleatoireIndisponible => "aleatoire_indisponible",
@@ -137,16 +125,6 @@ mod tests {
     #[test]
     fn messages_exacts() {
         assert_eq!(Error::Base64Invalide.to_string(), "base64url invalide");
-        assert_eq!(Error::MotDePasseVide.to_string(), "mot_de_passe_vide");
-        assert_eq!(
-            Error::MotDePasseNonGenere.to_string(),
-            "mot_de_passe_non_genere"
-        );
-        assert_eq!(Error::KdfInvalides.to_string(), "paramètres KDF invalides");
-        assert_eq!(
-            Error::KdfTropFaibles.to_string(),
-            "paramètres KDF trop faibles"
-        );
         assert_eq!(
             Error::TailleInvalide.to_string(),
             "clé ou sel de taille invalide"

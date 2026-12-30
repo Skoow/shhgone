@@ -1,6 +1,6 @@
 // Inscription d'un compte par passkey jouée sous Node, comme l'app la fait (le site n'inscrit plus) :
-// preuve anti-robot, authentificateur logiciel (webauthn.ts), clés et coffres neufs. Sert aux e2e
-// (compte-client.ts) et aux tests navigateur de « Mon compte » (ui-e2e/compte-helpers.ts).
+// preuve anti-robot, authentificateur logiciel (webauthn.ts), clés et coffres neufs. Sert à
+// compte-sees-nothing.test.ts et aux tests navigateur de « Mon compte » (ui-e2e/compte-helpers.ts).
 import { deepStrictEqual, match, notStrictEqual, strictEqual } from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { signerAppareil } from "../src/account/appareil";

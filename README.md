@@ -55,7 +55,7 @@ Aucune cryptographie maison : WebCrypto sur le site pour AES-GCM et l'aléa, bib
 ```
 web/      site : Svelte 5, Vite, TypeScript ; présentation, pages d'information, « Mon compte »
 engine/   moteur commun en Rust : core (chiffrement, compte), salon (MLS), messagerie (l'app),
-          wasm (site), salon-wasm et jetons-wasm (essais seulement), vecteurs de test communs
+          wasm (site), vecteurs de test communs
 server/   serveur en Go : comptes, annuaire, messagerie, stockage SQLite, limites, nettoyage
 deploy/   Caddy (TLS 1.3), relais des appels, Docker, installation, sauvegarde et contrôle
 docs/     conceptions, revues, suivi et documents juridiques

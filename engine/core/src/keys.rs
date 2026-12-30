@@ -42,29 +42,18 @@ macro_rules! secret32 {
 }
 
 secret32!(
-    /// Clé du lien, dans le fragment (#) du lien de partage : ne quitte jamais l'appareil.
+    /// Clé du lien d'un groupe (code de groupe, `shhdrop-salon`) : ne quitte jamais l'appareil.
     KLien,
     Error::TailleInvalide
 );
 secret32!(
-    /// K_accès = HKDF(K_lien, « shhdrop/v2/acces ») : son empreinte V_accès est donnée au serveur.
-    KAcces,
-    Error::TailleInvalide
-);
-secret32!(
-    /// K_mdp = Argon2id(mot de passe NFC, sel) : ne quitte jamais l'appareil.
+    /// Clé du mot de passe d'un groupe : ne quitte jamais l'appareil.
     KMdp,
     Error::TailleInvalide
 );
 secret32!(
-    /// K_preuve = HKDF(K_maître, « shhdrop/v2/preuve ») : montrée au serveur pour détruire,
-    /// qui ne garde que V_preuve = SHA-256(K_preuve).
-    KPreuve,
-    Error::TailleInvalide
-);
-secret32!(
-    /// Graine de contenu R (32 octets aléatoires) : jamais envoyée en clair, seulement dans
-    /// l'enveloppe E. Tirée par `envelope::new_seed`, déballée par `envelope::open`.
+    /// Graine de contenu R (32 octets aléatoires) : jamais envoyée en clair, seulement dans un
+    /// message chiffré. Tirée par `envelope::new_seed`.
     Seed,
     Error::GraineInvalide
 );
@@ -76,9 +65,7 @@ mod tests {
     #[test]
     fn debug_sans_les_octets() {
         assert_eq!(format!("{:?}", KLien::from_bytes([7; 32])), "KLien(…)");
-        assert_eq!(format!("{:?}", KAcces::from_bytes([7; 32])), "KAcces(…)");
         assert_eq!(format!("{:?}", KMdp::from_bytes([7; 32])), "KMdp(…)");
-        assert_eq!(format!("{:?}", KPreuve::from_bytes([7; 32])), "KPreuve(…)");
         assert_eq!(format!("{:?}", Seed::from_bytes([7; 32])), "Seed(…)");
     }
 

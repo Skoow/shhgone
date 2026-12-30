@@ -143,9 +143,9 @@ describe("check-dist.mjs", () => {
     expect(run([d])).toEqual({ code: 0, err: "" });
   });
 
-  it("reste de l'ancien service ou module d'essai : refusé ; seul le moteur entre en .wasm", () => {
-    for (const x of ["shhdrop_salon_wasm", "shhdrop_jetons_wasm", "/api/shares", "/api/rooms", "/api/payment"])
-      expect(checkDist(site({ "index.html": PROD_INDEX, "assets/index-a.js": `f("${x}")` }))).toEqual([`assets/index-a.js : « ${x} » (ancien service ou module d'essai)`]);
+  it("reste de l'ancien service : refusé ; seul le moteur entre en .wasm", () => {
+    for (const x of ["/api/shares", "/api/rooms", "/api/payment"])
+      expect(checkDist(site({ "index.html": PROD_INDEX, "assets/index-a.js": `f("${x}")` }))).toEqual([`assets/index-a.js : « ${x} » (ancien service)`]);
     expect(checkDist(site({ "index.html": PROD_INDEX, "assets/salon-AbCd1234.wasm": "\0asm" }))).toContain("assets/salon-AbCd1234.wasm : seul le moteur (assets/engine-*.wasm) entre dans le site");
   });
 

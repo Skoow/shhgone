@@ -131,7 +131,7 @@ qui suit `#` (la clé des anciens liens).
   1. le déplacer dans `web/e2e/client/`, hors du site publié ; avec `salon/appel.ts`, `salon/engine.ts` et
      `paiement/moteur`, qu'il importe ; `salon-wasm` et `jetons-wasm` construits pour les tests seulement ;
   2. écrire un petit programme de test qui pilote le vrai moteur Rust contre le vrai serveur, mêmes contrôles ; ensuite seulement, supprimer.
-     Fait le 30 décembre 2026 : `engine/messagerie/tests/vrai_serveur.rs` (job `engine`). Suppression pas faite.
+     Fait le 30 décembre 2026 : `engine/messagerie/tests/vrai_serveur.rs` (job `engine`) ; puis supprimés, avec `appels-deux` et le job `appels`.
 - `sees-nothing` (partages) fouille mémoire, disque et journaux : **reprendre cette fouille pour les fichiers de la messagerie** avant de le supprimer.
   Aujourd'hui, ces fichiers n'ont que des tests Go.
 - `compte-sees-nothing` crée un salon : retirer ce passage et resserrer la règle (session envoyée au compte et à l'annuaire seulement).

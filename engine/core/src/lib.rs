@@ -16,10 +16,9 @@ mod keys;
 pub mod manifest;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
-pub mod password;
 pub mod platform;
 pub mod reader;
 pub mod texte;
 
 pub use error::{Error, Result};
-pub use keys::{KAcces, KLien, KMdp, KPreuve, Seed};
+pub use keys::{KLien, KMdp, Seed};

@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use shhdrop_core::elements::{ElementSealer, FinalEntry};
 use shhdrop_core::envelope::{content_keys, content_keys_checked};
 use shhdrop_core::format::{self, CHUNK, CHUNK_CT, HEADER, MAX_ITEMS, TEXT_MAX};
-use shhdrop_core::kdf::{KDF_MIN, password_key, password_key_for_create, sha256};
+use shhdrop_core::kdf::sha256;
 use shhdrop_core::reader::{Reader, Segments};
 use shhdrop_core::{Error, Seed};
 use support::{block_on, hex, platform, replay, seal_final, unhex};
@@ -67,10 +67,6 @@ fn plain(spec: &Value) -> Vec<u8> {
     }
     out.truncate(len);
     out
-}
-
-fn err(e: Error) -> Value {
-    json!({ "error": e.to_string() })
 }
 
 // ----------------------------------------------------------------------------- partages
@@ -283,97 +279,6 @@ fn shares() -> Value {
     cases.into()
 }
 
-// ------------------------------------------------------------------------------ Argon2id
-
-/// K_mdp (ouverture, KDF_MIN) d'un mot de passe ; `nfc_utf8` : octets passés à Argon2id (blancs
-/// ASCII de bord retirés, puis NFC). `fn: "passwordKeyForCreate"` : forme générée exigée.
-fn argon2_case(c: &Value) -> Value {
-    use unicode_normalization::UnicodeNormalization;
-    let pw = String::from_utf8(unhex(c["password_utf8"].as_str().unwrap())).unwrap();
-    let salt = unhex(c["salt"].as_str().unwrap());
-    let r = match c["fn"].as_str().unwrap() {
-        "passwordKeyForCreate" => password_key_for_create(&pw, &salt),
-        _ => password_key(
-            &pw,
-            &salt,
-            c["ops"].as_u64().unwrap() as u32,
-            c["mem"].as_u64().unwrap() as u32,
-        ),
-    };
-    match r {
-        Ok(k) => {
-            let nfc: String = shhdrop_core::kdf::trim_password(&pw).nfc().collect();
-            json!({ "key": hex(k.as_bytes()), "nfc_utf8": hex(nfc.as_bytes()) })
-        }
-        Err(e) => err(e),
-    }
-}
-
-fn argon2() -> Value {
-    let salt = hex(&(0u8..16).collect::<Vec<_>>());
-    // (étiquette, groupe de même clé, mot de passe)
-    let cases: [(&str, &str, &str); 19] = [
-        ("hangul_compose", "hangul", "한글"),
-        (
-            "hangul_decompose",
-            "hangul",
-            "\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af}",
-        ),
-        ("angstrom_u212b", "angstrom", "\u{212b}ngstr\u{f6}m"),
-        ("angstrom_u00c5", "angstrom", "\u{c5}ngstr\u{f6}m"),
-        ("angstrom_decompose", "angstrom", "A\u{30a}ngstro\u{308}m"),
-        ("marques_ordre_1", "marques", "a\u{301}\u{323}"),
-        ("marques_ordre_2", "marques", "a\u{323}\u{301}"),
-        ("u0344", "iota", "\u{3b9}\u{344}"),
-        ("u0390", "iota", "\u{390}"),
-        ("iota_decompose", "iota", "\u{3b9}\u{308}\u{301}"),
-        ("emoji", "emoji", "🔐 clé 👨\u{200d}👩\u{200d}👧 😀"),
-        ("sans_blanc", "blancs", "aC3!cD5?#Fg"),
-        ("blancs_ascii_en_bord", "blancs", " \taC3!cD5?#Fg\r\n"),
-        ("blanc_interieur", "", "aC3! cD5?#Fg"),
-        ("espace_insecable_en_bord", "", "\u{a0}aC3!cD5?#Fg"),
-        ("rien_que_des_blancs", "", " \t\r\n "),
-        ("vide", "", ""),
-        ("creation_blanc_en_bord", "", " aC3!cD5?#Fg"),
-        ("creation_genere", "blancs", "aC3!cD5?#Fg"),
-    ];
-    let out: Vec<Value> = cases
-        .iter()
-        .map(|&(label, group, pw)| {
-            let f = if label.starts_with("creation") {
-                "passwordKeyForCreate"
-            } else {
-                "passwordKey"
-            };
-            let mut c = json!({ "label": label, "fn": f, "password": pw,
-                "password_utf8": hex(pw.as_bytes()), "salt": salt,
-                "ops": KDF_MIN.ops, "mem": KDF_MIN.mem });
-            if !group.is_empty() {
-                c["same_key_as"] = group.into();
-            }
-            let x = argon2_case(&c);
-            merge(&mut c, x);
-            c
-        })
-        .collect();
-    // Mêmes groupes, même clé ; groupes distincts, clés distinctes.
-    for a in &out {
-        for b in &out {
-            if a["key"].is_string() && b["key"].is_string() {
-                let same = a.get("same_key_as").is_some() && a["same_key_as"] == b["same_key_as"];
-                assert_eq!(
-                    a["key"] == b["key"],
-                    same || a["label"] == b["label"],
-                    "{} / {}",
-                    a["label"],
-                    b["label"]
-                );
-            }
-        }
-    }
-    out.into()
-}
-
 // ---------------------------------------------------------------------------------- fichier
 
 fn merge(c: &mut Value, extra: Value) {
@@ -390,7 +295,6 @@ fn build() -> Value {
         "about": "Cas limites du format v2, produits par le moteur Rust (engine/core/tests/limites.rs) ; voir engine/vectors/README.md.",
         "constants": { "TEXT_MAX": TEXT_MAX, "MAX_ITEMS": MAX_ITEMS, "CHUNK": CHUNK },
         "shares": shares(),
-        "argon2id": argon2(),
     })
 }
 
@@ -422,14 +326,6 @@ fn replay_file(v: &Value) {
     ];
     for c in v["shares"].as_array().unwrap() {
         assert_eq!(share_case(c), outputs(c, &keys), "{}", c["label"]);
-    }
-    for c in v["argon2id"].as_array().unwrap() {
-        assert_eq!(
-            argon2_case(c),
-            outputs(c, &["key", "nfc_utf8", "error"]),
-            "{}",
-            c["label"]
-        );
     }
 }
 

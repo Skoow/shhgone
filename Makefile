@@ -2,22 +2,20 @@
 
 test: test-engine test-go test-web test-e2e
 
-# Moteur Rust : format, clippy sans avertissement (hôte, puis la liaison WebAssembly, le salon et sa liaison en wasm32),
-# tests. --locked : Cargo.lock fait foi. cargo audit (réseau) tourne dans la CI (job engine).
+# Moteur Rust : format, clippy sans avertissement (hôte, puis la liaison WebAssembly en wasm32), tests.
+# --locked : Cargo.lock fait foi. cargo audit (réseau) tourne dans la CI (job engine).
 test-engine:
 	cd engine && cargo fmt --all --check
 	cd engine && cargo clippy --workspace --all-targets --locked -- -D warnings
 	cd engine && cargo clippy -p shhdrop-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
-	cd engine && cargo clippy -p shhdrop-salon --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
-	cd engine && cargo clippy -p shhdrop-salon-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
-	cd engine && cargo clippy -p shhdrop-jetons-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 	cd engine && cargo test --workspace --locked
 
-# Moteur Rust des apps face au vrai serveur, lancé en local avec des données jetables ; `test-engine` le saute sans
-# SHH_SERVEUR (la CI le donne, job engine).
+# Moteur Rust des apps face au vrai serveur et au vrai relais des appels, lancés en local avec des données jetables ;
+# `test-engine` le saute sans SHH_SERVEUR ni SHH_RELAIS (la CI les donne, job engine).
 test-moteur-serveur:
 	cd server && go build -o ../engine/target/serveur-essai/ ./cmd/shhdrop
-	cd engine && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" cargo test --locked -p shhdrop-messagerie --test vrai_serveur -- --nocapture
+	cd deploy/shhcheck && go build -o ../../engine/target/serveur-essai/ .
+	cd engine && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" SHH_RELAIS="$(CURDIR)/engine/target/serveur-essai/shhcheck" cargo test --locked -p shhdrop-messagerie --test vrai_serveur -- --nocapture
 
 test-go:
 	cd server && go vet ./... && go test -race ./... && GOARCH=386 go build ./...

@@ -77,7 +77,7 @@ function banDe(j: Obj): Ban | undefined {
   return typeof efface === "string" && /^\d{4}-\d\d-\d\d$/.test(efface) ? { id, motif: motif as number, efface } : undefined;
 }
 
-/** Erreur d'une réponse non 2xx (aussi pour e2e/client/api.ts, routes de l'annuaire). */
+/** Erreur d'une réponse non 2xx. */
 export async function erreur(r: Response): Promise<CompteError> {
   let j: Obj = {};
   try {

@@ -1,11 +1,7 @@
 // Construit le moteur WebAssembly du site et sa colle JavaScript (engine/wasm, crate shhdrop-wasm)
-// dans web/src/engine/pkg/ (ignoré par git, refait à chaque build). Avec --essais, aussi les
-// modules que seuls les essais chargent, dans web/e2e/client/pkg/ : conversations et appels
-// (engine/salon-wasm), jetons anonymes (engine/jetons-wasm) ; ils n'entrent jamais dans le site.
-// Pour chacun :
-//   1. cargo build --profile <profil> --target wasm32-unknown-unknown -p <crate> --locked
+// dans web/src/engine/pkg/ (ignoré par git, refait à chaque build) :
+//   1. cargo build --release --target wasm32-unknown-unknown -p shhdrop-wasm --locked
 //      (chaîne d'outils épinglée par engine/rust-toolchain.toml, dépendances par Cargo.lock) ;
-//      une commande cargo par crate : leurs fonctionnalités ne s'unifient pas entre elles ;
 //   2. wasm-bindgen --target web (sans les sections « name » et « producers » : 70 Ko de noms
 //      de fonctions inutiles au site), version exacte 0.2.130 (celle de la crate wasm-bindgen,
 //      installée par `cargo install wasm-bindgen-cli --version 0.2.130 --locked`).
@@ -23,7 +19,7 @@
 // SHH_ENGINE_PREBUILT=1 : pkg/ a déjà été construit par la même commande dans une autre étape
 // (image Docker : étape Rust, deploy/Dockerfile) ; le script vérifie seulement sa présence.
 //
-// Usage : node scripts/build-engine.mjs [--essais] (npm run build:engine, npm run build:essais).
+// Usage : node scripts/build-engine.mjs (npm run build:engine).
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -33,26 +29,15 @@ import { fileURLToPath } from "node:url";
 const WASM_BINDGEN = "0.2.130";
 const web = dirname(dirname(fileURLToPath(import.meta.url)));
 const engine = join(web, "..", "engine");
-const site = join(web, "src", "engine", "pkg");
-const essais = join(web, "e2e", "client", "pkg");
-
-/** Crate, nom de sortie, dossier pkg/ et options propres de wasm-bindgen. */
-const MODULES = [
-  { crate: "shhdrop-wasm", profile: "release", name: "shhdrop_wasm", out: site, extra: ["--experimental-reset-state-function"] },
-  ...(process.argv.includes("--essais")
-    ? [
-        { crate: "shhdrop-salon-wasm", profile: "wasm-salon", name: "shhdrop_salon_wasm", out: essais, extra: ["--experimental-reset-state-function"] },
-        { crate: "shhdrop-jetons-wasm", profile: "wasm-salon", name: "shhdrop_jetons_wasm", out: essais, extra: [] },
-      ]
-    : []),
-];
+const pkg = join(web, "src", "engine", "pkg");
+const NOM = "shhdrop_wasm";
 
 function run(cmd, args, cwd, env = process.env) {
   execFileSync(cmd, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
 }
 
 if (process.env.SHH_ENGINE_PREBUILT === "1") {
-  const missing = MODULES.flatMap((m) => [".js", ".d.ts", "_bg.wasm", "_bg.wasm.d.ts"].map((x) => join(m.out, m.name + x))).filter((f) => !existsSync(f));
+  const missing = [".js", ".d.ts", "_bg.wasm", "_bg.wasm.d.ts"].map((x) => join(pkg, NOM + x)).filter((f) => !existsSync(f));
   if (missing.length) throw new Error(`SHH_ENGINE_PREBUILT=1 mais pkg/ incomplet : ${missing.join(", ")}`);
   console.log("build-engine : moteur déjà construit (SHH_ENGINE_PREBUILT=1)");
   process.exit(0);
@@ -68,15 +53,13 @@ for (const name of ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_TARGET_DIR", 
   }
 }
 const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
-for (const dossier of new Set(MODULES.map((m) => m.out))) rmSync(dossier, { recursive: true, force: true });
-for (const m of MODULES) {
-  run("cargo", ["build", "--profile", m.profile, "--target", "wasm32-unknown-unknown", "-p", m.crate, "--locked"], engine, {
-    ...process.env,
-    CARGO_ENCODED_RUSTFLAGS: `--remap-path-prefix=${cargoHome}=/cargo`,
-  });
-  run(
-    "wasm-bindgen",
-    ["--target", "web", "--remove-name-section", "--remove-producers-section", ...m.extra, "--out-dir", m.out, "--out-name", m.name, join(engine, "target", "wasm32-unknown-unknown", m.profile, `${m.name}.wasm`)],
-    engine,
-  );
-}
+rmSync(pkg, { recursive: true, force: true });
+run("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "shhdrop-wasm", "--locked"], engine, {
+  ...process.env,
+  CARGO_ENCODED_RUSTFLAGS: `--remap-path-prefix=${cargoHome}=/cargo`,
+});
+run(
+  "wasm-bindgen",
+  ["--target", "web", "--remove-name-section", "--remove-producers-section", "--experimental-reset-state-function", "--out-dir", pkg, "--out-name", NOM, join(engine, "target", "wasm32-unknown-unknown", "release", `${NOM}.wasm`)],
+  engine,
+);

@@ -1,5 +1,5 @@
-// Rejoue les sections `encoding`, `password`, `hkdf`, `sha256`, `argon2id`, `access`,
-// `content`, `envelope`, `constants`, `header`, `nonce`, `manifest` (texte JSON exact),
+// Rejoue les sections `encoding`, `hkdf`, `sha256`, `argon2id`,
+// `content`, `constants`, `header`, `nonce`, `manifest` (texte JSON exact),
 // `sizing` (toutes ses fonctions), `element`, `manifest` (sealFinal) et `share` (pièces, en-tête,
 // morceau du manifeste, segments assemblés) de engine/vectors/v2.json (produites par l'ancien moteur TypeScript) :
 // chaque cas, sans exception, doit redonner la même sortie ou le même message d'erreur.
@@ -7,20 +7,14 @@ mod support;
 
 use serde_json::Value;
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_core::envelope::{
-    access_keys, content_keys, content_keys_checked, open, seal, share_id,
-};
+use shhdrop_core::envelope::{content_keys, content_keys_checked};
 use shhdrop_core::format;
-use shhdrop_core::kdf::{
-    KDF_CREATE, KDF_MAX, KDF_MIN, derive_access, hkdf, password_key, password_key_for_create,
-    sha256,
-};
+use shhdrop_core::kdf::{argon2id, hkdf, sha256};
 use shhdrop_core::manifest::{self, Clean, Entry, Kind, Manifest, Rights};
 use shhdrop_core::native::RustCrypto;
-use shhdrop_core::password::{generate, is_generated};
-use shhdrop_core::platform::{Key, Platform};
+use shhdrop_core::platform::Key;
 use shhdrop_core::reader::{Reader, Segments};
-use shhdrop_core::{Error, KLien, KMdp, Seed};
+use shhdrop_core::{Error, Seed};
 use std::rc::Rc;
 use support::{block_on, platform, replay, seal_final, unhex};
 use zeroize::Zeroizing;
@@ -67,42 +61,6 @@ fn encoding() {
 }
 
 #[test]
-fn password_generate() {
-    let v = vectors();
-    let cases = v["password"]["generate"].as_array().unwrap();
-    assert!(!cases.is_empty());
-    for c in cases {
-        let mut draws: Vec<Vec<u8>> = c["random"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|d| unhex(d.as_str().unwrap()))
-            .collect();
-        draws.reverse();
-        let mut rng = |buf: &mut [u8]| {
-            let d = draws.pop().expect("plus de tirages que dans le vecteur");
-            assert_eq!(buf.len(), d.len(), "taille du tirage");
-            buf.copy_from_slice(&d);
-            Ok(())
-        };
-        let pw = generate(&mut rng).unwrap();
-        assert_eq!(pw, c["password"].as_str().unwrap(), "{c}");
-        assert!(draws.is_empty(), "tirages non consommés : {c}");
-    }
-}
-
-#[test]
-fn password_is_generated() {
-    let v = vectors();
-    let cases = v["password"]["is_generated"].as_array().unwrap();
-    assert!(!cases.is_empty());
-    for c in cases {
-        let pw = c["password"].as_str().unwrap();
-        assert_eq!(is_generated(pw), c["ok"].as_bool().unwrap(), "{c}");
-    }
-}
-
-#[test]
 fn hkdf_cases() {
     let v = vectors();
     let cases = v["hkdf"].as_array().unwrap();
@@ -133,65 +91,15 @@ fn sha256_cases() {
 }
 
 #[test]
-fn kdf_constants() {
-    let v = vectors();
-    for (name, p) in [
-        ("KDF_MIN", KDF_MIN),
-        ("KDF_MAX", KDF_MAX),
-        ("KDF_CREATE", KDF_CREATE),
-    ] {
-        let c = &v["constants"][name];
-        assert_eq!(c["ops"].as_u64(), Some(u64::from(p.ops)), "{name}");
-        assert_eq!(c["mem"].as_u64(), Some(u64::from(p.mem)), "{name}");
-    }
-}
-
-#[test]
 fn argon2id_cases() {
     let v = vectors();
     let cases = v["argon2id"].as_array().unwrap();
-    let mut computed = 0;
-    let mut not_applicable = 0;
+    assert_eq!(cases.len(), 2);
     for c in cases {
-        let pw = c["password"].as_str().unwrap();
-        // L'entrée est bien le texte du vecteur (avant NFC).
-        assert_eq!(
-            pw.as_bytes(),
-            unhex(c["password_utf8"].as_str().unwrap()),
-            "{c}"
-        );
-        let salt = unhex(c["salt"].as_str().unwrap());
-        let (Some(ops), Some(mem)) = (
-            c["ops"].as_u64().and_then(|x| u32::try_from(x).ok()),
-            c["mem"].as_u64().and_then(|x| u32::try_from(x).ok()),
-        ) else {
-            // Sans objet en Rust (engine/vectors/README.md) : paramètre non entier ou négatif,
-            // impossible à écrire en `u32`. JavaScript le refusait comme « invalides ».
-            assert_eq!(c["error"], "paramètres KDF invalides", "{c}");
-            not_applicable += 1;
-            continue;
-        };
-        let got = match c["fn"].as_str().unwrap() {
-            "passwordKey" => password_key(pw, &salt, ops, mem),
-            "passwordKeyForCreate" => {
-                // `passwordKeyForCreate` impose KDF_CREATE : le vecteur doit le refléter.
-                assert_eq!((ops, mem), (KDF_CREATE.ops, KDF_CREATE.mem), "{c}");
-                password_key_for_create(pw, &salt)
-            }
-            other => panic!("fonction inconnue dans les vecteurs : {other}"),
-        };
-        if c["error"].is_null() {
-            computed += 1;
-        }
-        check(c, got.map(|k| k.as_bytes().to_vec()), |_| {
-            unhex(c["key"].as_str().unwrap())
-        });
+        let sel = hexf(c, "salt").try_into().unwrap();
+        let k = argon2id(&hexf(c, "password_utf8"), &sel).unwrap();
+        assert_eq!(k.to_vec(), hexf(c, "key"), "{c}");
     }
-    assert_eq!(computed, 3, "clés calculées attendues");
-    assert_eq!(
-        not_applicable, 1,
-        "un seul cas sans objet attendu (ops: 2.5)"
-    );
 }
 
 fn hexf(c: &Value, f: &str) -> Vec<u8> {
@@ -219,53 +127,6 @@ fn same_key(p: &Rc<RustCrypto>, k: &Key<RustCrypto>, raw: &[u8], what: &str) {
 /// En-tête de 48 octets : « SHH2 », version 2, 11 octets nuls, engagement.
 fn header(engagement: &[u8; 32]) -> Vec<u8> {
     format::header(engagement).to_vec()
-}
-
-#[test]
-fn access_cases() {
-    let v = vectors();
-    let cases = v["access"].as_array().unwrap();
-    let p = platform(1);
-    let (mut ok, mut refused) = (0, 0);
-    for c in cases {
-        if let Value::String(e) = &c["error"] {
-            // Entrées de taille libre lues dans le vecteur ; K_lien est vérifiée avant K_mdp,
-            // comme dans `accessKeys`.
-            let k_lien = || KLien::from_slice(&hexf(c, "k_lien"));
-            let got: Result<(), Error> = match c["fn"].as_str().unwrap() {
-                "deriveAccess" => k_lien().map(|k| drop(derive_access(&k))),
-                "shareId" => k_lien().map(|k| {
-                    share_id(&k);
-                }),
-                "accessKeys" => k_lien()
-                    .and_then(|l| KMdp::from_slice(&hexf(c, "k_mdp")).map(|m| (l, m)))
-                    .and_then(|(l, m)| block_on(access_keys(&p, &l, &m)).map(drop)),
-                other => panic!("fonction inconnue dans les vecteurs : {other}"),
-            };
-            assert_eq!(got.unwrap_err().to_string(), *e, "{c}");
-            refused += 1;
-            continue;
-        }
-        let k_lien = KLien::from_slice(&hexf(c, "k_lien")).unwrap();
-        let k_mdp = KMdp::from_slice(&hexf(c, "k_mdp")).unwrap();
-        let a = derive_access(&k_lien);
-        assert_eq!(a.k_acces.as_bytes().to_vec(), hexf(c, "k_acces"), "{c}");
-        assert_eq!(a.v_acces.to_vec(), hexf(c, "v_acces"), "{c}");
-        assert_eq!(share_id(&k_lien).to_vec(), hexf(c, "id"), "{c}");
-        // K_maître et K_env ne sortent pas du moteur : le vecteur est vérifié par sa chaîne HKDF
-        // (K_maître → K_env, K_preuve), puis K_env contre la poignée rendue par access_keys.
-        let ikm = [&k_lien.as_bytes()[..], &k_mdp.as_bytes()[..]].concat();
-        let k_maitre = hkdf::<32>(&ikm, "shhdrop/v2/maitre");
-        assert_eq!(k_maitre.to_vec(), hexf(c, "k_maitre"), "{c}");
-        let k_env = hkdf::<32>(&*k_maitre, "shhdrop/v2/enveloppe");
-        assert_eq!(k_env.to_vec(), hexf(c, "k_env"), "{c}");
-        let ak = block_on(access_keys(&p, &k_lien, &k_mdp)).unwrap();
-        same_key(&p, &ak.k_env, &hexf(c, "k_env"), "k_env");
-        assert_eq!(ak.k_preuve.as_bytes().to_vec(), hexf(c, "k_preuve"), "{c}");
-        assert_eq!(ak.v_preuve.to_vec(), hexf(c, "v_preuve"), "{c}");
-        ok += 1;
-    }
-    assert_eq!((ok, refused), (2, 4));
 }
 
 #[test]
@@ -315,56 +176,6 @@ fn content_cases() {
         ok += 1;
     }
     assert_eq!((ok, refused), (2, 4));
-}
-
-#[test]
-fn envelope_cases() {
-    let v = vectors();
-    let cases = v["envelope"].as_array().unwrap();
-    let (mut sealed, mut opened, mut refused) = (0, 0, 0);
-    for c in cases {
-        let k_lien = KLien::from_slice(&hexf(c, "k_lien")).unwrap();
-        let k_mdp = KMdp::from_slice(&hexf(c, "k_mdp")).unwrap();
-        let (e, id, hdr) = (hexf(c, "e"), hexf(c, "id"), hexf(c, "header"));
-        match c["fn"].as_str().unwrap() {
-            "seal" => {
-                let draws = c["random"].as_array().unwrap();
-                let p = replay(draws.iter().map(|d| unhex(d.as_str().unwrap())).collect());
-                let ak = block_on(access_keys(&p, &k_lien, &k_mdp)).unwrap();
-                let r = Seed::from_slice(&hexf(c, "r")).unwrap();
-                // L'en-tête du vecteur est bien celui de R (engagement compris).
-                let eng = block_on(content_keys(&p, &r)).unwrap().engagement;
-                assert_eq!(header(&eng), hdr, "{c}");
-                assert_eq!(share_id(&k_lien).to_vec(), id, "{c}");
-                let got = block_on(seal(
-                    &ak.k_env,
-                    &r,
-                    &id.clone().try_into().unwrap(),
-                    &hdr.clone().try_into().unwrap(),
-                ))
-                .unwrap();
-                assert_eq!(got, e, "{c}");
-                // Tous les tirages du vecteur consommés : au-delà, replay échoue.
-                assert!(p.random(&mut []).is_err(), "tirage non consommé : {c}");
-                sealed += 1;
-            }
-            "open" => {
-                let p = platform(1);
-                let ak = block_on(access_keys(&p, &k_lien, &k_mdp)).unwrap();
-                let got = block_on(open(&ak.k_env, &e, &id, &hdr));
-                check(c, got.map(|s| s.as_bytes().to_vec()), |_| hexf(c, "r"));
-                if c["error"].is_null() {
-                    opened += 1;
-                } else {
-                    assert_eq!(c["error"], "paquet_corrompu", "{c}");
-                    refused += 1;
-                }
-            }
-            other => panic!("fonction inconnue dans les vecteurs : {other}"),
-        }
-    }
-    assert_eq!((sealed, opened), (1, 1));
-    assert_eq!(refused, 10);
 }
 
 #[test]
@@ -859,35 +670,15 @@ impl Segments for &ShareFiles {
 }
 
 /// Review Focus 2 : le partage de l'ancien moteur (octets vérifiés ci-dessus) s'ouvre avec le
-/// lecteur Rust par le chemin complet (clé du lien → Argon2id → enveloppe → engagement → manifeste),
-/// et redonne le manifeste et chaque clair de `share.opened`.
+/// lecteur Rust (engagement → manifeste) et redonne le manifeste et chaque clair de `share.opened`.
 #[test]
 fn share_opened_cases() {
     let v = vectors();
     let sh = &v["share"];
     let files = ShareFiles(share_server_files(&v), Default::default());
-    // Lien du vecteur : `{origine}/#<K_lien en base64url>`.
-    let (_, cle) = sh["link"].as_str().unwrap().split_once('#').unwrap();
-    let k_lien = KLien::from_slice(&unb64u(cle).unwrap()).unwrap();
-    let k_mdp = password_key(
-        sh["password"].as_str().unwrap(),
-        &hexf(sh, "salt"),
-        sh["kdf_ops"].as_u64().unwrap() as u32,
-        sh["kdf_mem"].as_u64().unwrap() as u32,
-    )
-    .unwrap();
     let p = platform(1);
-    let ak = block_on(access_keys(&p, &k_lien, &k_mdp)).unwrap();
-    assert_eq!(ak.v_preuve.to_vec(), hexf(sh, "v_preuve"));
-    let (hdr, engagement) = format::read_header(&files.0[0]).unwrap();
-    let r = block_on(open(
-        &ak.k_env,
-        &hexf(sh, "envelope"),
-        &share_id(&k_lien),
-        &hdr,
-    ))
-    .unwrap();
-    assert_eq!(r.as_bytes().to_vec(), hexf(sh, "r"));
+    let (_, engagement) = format::read_header(&files.0[0]).unwrap();
+    let r = Seed::from_slice(&hexf(sh, "r")).unwrap();
     let keys = block_on(content_keys_checked(&p, &r, &engagement)).unwrap();
     let bucket = sh["bucket"].as_u64().unwrap() as u32;
     let rd = block_on(Reader::open(&p, &files, bucket, &keys)).unwrap();

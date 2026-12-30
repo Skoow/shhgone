@@ -1,15 +1,15 @@
-//! Chrono natif d'Argon2id avec les paramètres de création (`cargo bench -p shhdrop-core`) :
+//! Chrono natif d'Argon2id (`cargo bench -p shhdrop-core`) :
 //! médiane de 15 appels après un appel d'échauffement. La mesure qui décide est celle du
 //! navigateur (WebAssembly, Chromium) ; celle-ci sert de repère sur la machine.
-use shhdrop_core::kdf::{KDF_CREATE, password_key};
+use shhdrop_core::kdf::argon2id;
 use std::time::Instant;
 
 fn main() {
     let salt = [7u8; 16];
     let run = || {
         let t = Instant::now();
-        let k = password_key("aC3!cD5?#Fg", &salt, KDF_CREATE.ops, KDF_CREATE.mem).unwrap();
-        std::hint::black_box(k.as_bytes());
+        let k = argon2id(b"1234", &salt).unwrap();
+        std::hint::black_box(&*k);
         t.elapsed().as_secs_f64() * 1000.0
     };
     let first = run();

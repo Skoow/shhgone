@@ -9,7 +9,6 @@ web/playwright-report/
 SHA256SUMS.repro
 engine/target/
 web/src/engine/pkg/
-web/e2e/client/pkg/
 
 # Binaires construits localement (go build), jamais versionnés
 server/cmd/shhdrop/shhdrop

@@ -23,8 +23,6 @@ export type TestServer = {
   stderr(): Buffer;
   /** Arrête le processus (SIGTERM, puis SIGKILL après 5 s) ; garde le dossier de données. */
   stop(): Promise<void>;
-  /** Plantage simulé : SIGKILL immédiat (aucun arrêt propre) ; garde le dossier de données. */
-  tuer(): Promise<void>;
   /** stop() puis suppression du dossier de données. */
   dispose(): Promise<void>;
 };
@@ -47,11 +45,6 @@ export type StartOpts = {
   timeoutMs?: number;
   /** Binaire à lancer (BINARY par défaut). */
   binary?: string;
-  /**
-   * Redémarrage simulé : dossier de données d'un serveur arrêté (stop(), dossier gardé) et port
-   * de son origine, repris tels quels (le dossier n'est ni créé ni vidé ; dispose() le supprime).
-   */
-  reprendre?: { dataDir: string; port: number };
   /**
    * Compte activé (SHH_COMPTES=1 ; compte par passkey, sans e-mail) : K_serveur est écrite dans
    * un dossier à part (hors du dossier de données, 0400), supprimé par dispose(). SHH_ORIGIN est
@@ -80,7 +73,7 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
   let adminOrigin: string | undefined;
   if (opts.comptes) {
     const c = opts.comptes;
-    const port = opts.reprendre?.port ?? (await portLibre());
+    const port = await portLibre();
     secrets = mkdtempSync(join(tmpdir(), "shh-e2e-secrets-"));
     const cle = join(secrets, "cle");
     writeFileSync(cle, c.cle);
@@ -95,7 +88,7 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
   const retirerSecrets = () => {
     if (secrets) rmSync(secrets, { recursive: true, force: true });
   };
-  const dataDir = opts.reprendre?.dataDir ?? mkdtempSync(join(tmpdir(), "shh-e2e-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "shh-e2e-"));
   const env: Record<string, string> = {};
   // SHH_DISABLE_DUMPABLE_HARDENING : le test « le serveur ne voit rien » lit /proc/<pid>/mem du
   // serveur ; PR_SET_DUMPABLE(0) (Z2) l'en empêcherait. Éteint pour les tests
@@ -157,10 +150,6 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
     stdout: () => Buffer.concat(out),
     stderr: () => Buffer.concat(err),
     stop,
-    async tuer() {
-      if (alive()) proc.kill("SIGKILL");
-      await closed;
-    },
     async dispose() {
       await arreter(5_000); // une page encore ouverte peut retenir un téléchargement : forcé sans erreur
       rmSync(dataDir, { recursive: true, force: true });

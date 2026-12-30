@@ -13,7 +13,6 @@ deploy/*
 **/node_modules/
 web/dist/
 web/src/engine/pkg/
-web/e2e/client/pkg/
 engine/target/
 web/test-results/
 web/playwright-report/

@@ -50,7 +50,7 @@ use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use serde_json::{Map, Value};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::format::MAX_SAFE;
-use shhdrop_core::kdf::{KDF_CREATE, argon2id};
+use shhdrop_core::kdf::argon2id;
 use std::io::Write;
 use zeroize::Zeroizing;
 
@@ -650,11 +650,11 @@ fn donnees_associees(id: &IdMessage, genre: Genre) -> Vec<u8> {
     [ETIQUETTE_PROTEGE, id, genre.nom().as_bytes()].concat()
 }
 
-/// Argon2id du code, aux paramètres des partages (`KDF_CREATE`). Un code n'a que 10 000 valeurs :
+/// Argon2id du code. Un code n'a que 10 000 valeurs :
 /// aucun paramètre ne l'empêche d'être deviné hors ligne ; ceux-ci sont déjà tenus par les
 /// téléphones visés et ne coûtent qu'une fraction de seconde à l'ouverture.
 fn cle_code(code: &str, sel: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>> {
-    argon2id(code.as_bytes(), sel, KDF_CREATE.ops, KDF_CREATE.mem).map_err(|_| Error::MlsInterne)
+    argon2id(code.as_bytes(), sel).map_err(|_| Error::MlsInterne)
 }
 
 /// Chiffre `clair` en place et ajoute le tag.
