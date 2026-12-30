@@ -1345,6 +1345,22 @@ fn boite_suspendue() {
     );
 }
 
+/// Disque plein un moment : suspendue, la boîte reprend au premier plan, sans réouverture.
+#[test]
+fn boite_suspendue_reprise_au_premier_plan() {
+    let (mut m, _boite) = Monde::nouveau();
+    m.apps[B].remises_refusees = 3;
+    m.envoi(A, "bloque", 4);
+    m.avancer(10_000);
+    assert_eq!(m.apps[B].recus.len(), 3);
+    m.file.push_back((B, Evenement::PremierPlan));
+    m.vider();
+    m.avancer(10_000);
+    assert_eq!(m.textes(B).last().map(String::as_str), Some("bloque"));
+    assert_eq!(m.apps[B].recus.len(), 4);
+    m.dire(A, B, "suite");
+}
+
 #[test]
 fn recu_avant_le_curseur() {
     let (mut m, boite) = Monde::nouveau();

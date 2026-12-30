@@ -1535,12 +1535,12 @@ impl Conversations {
             }
             Signal::BoiteReprise(boite) => {
                 self.suspendues.remove(&boite);
-                if let Some(g) = self
-                    .garde
-                    .convs
-                    .get(&boite)
-                    .filter(|_| self.convs.contains_key(&boite))
-                {
+                // Les réceptions ratées qui l'ont suspendue l'ont aussi sortie de la mémoire.
+                let suivie = self.garde.convs.get(&boite).is_some_and(|g| !g.perdue)
+                    && !self.bloquees.contains(&boite)
+                    && !self.retours.contains_key(&boite)
+                    && self.charger(&boite);
+                if let Some(g) = self.garde.convs.get(&boite).filter(|_| suivie) {
                     let e = transport::Evenement::Abonner {
                         boite,
                         lecture: g.lecture,
