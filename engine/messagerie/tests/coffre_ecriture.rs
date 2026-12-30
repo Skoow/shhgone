@@ -62,7 +62,7 @@ impl<T: Contenu> Appareil<T> {
 
     /// Appareil qui a lu le coffre du serveur.
     fn lu(srv: &mut Serveur) -> Self {
-        let mut a = Self::nouveau(Coffre::ouvrir(0));
+        let mut a = Self::nouveau(Coffre::ouvrir(0, None));
         assert_eq!(a.relire(srv), Ok(()));
         a
     }
@@ -211,38 +211,105 @@ fn coffre_de_profil_deux_ecritures_concurrentes_de_champs_differents_fusionnees(
     assert_eq!(b.m.valeur(), Some(&attendu));
 }
 
+/// Le serveur a rendu une copie plus ancienne (`comptes.db` restaurée) : jamais lue ; le contenu de
+/// l'appareil est remis au-dessus du plus grand numéro vu, par une relecture comme par une écriture.
 #[test]
-fn numero_plus_petit_que_le_plus_grand_vu_refuse_rien_n_est_ecrit() {
+fn serveur_revenu_en_arriere_le_contenu_de_l_appareil_est_remis() {
     let mut srv = Serveur::nouveau(5, &Prive::default());
     let mut a = Appareil::<Prive>::lu(&mut srv);
     assert_eq!(a.ecrire(&mut srv, ajouter(1)), Ok(()));
-    // Le serveur revient à un coffre plus ancien.
-    let mut ancien = Serveur::nouveau(5, &Prive::default());
-    assert_eq!(a.relire(&mut ancien), Err(Erreur::Recule));
-    assert_eq!((iks(a.m.valeur().unwrap()), a.m.version()), (vec![1], 6));
-    assert_eq!(a.ecrire(&mut ancien, ajouter(2)), Err(Erreur::Recule));
-    assert_eq!(
-        (
-            ancien.version,
-            au_serveur(&ancien),
-            ancien.envois,
-            ancien.lectures
-        ),
-        (5, vec![], 1, 1)
-    );
-    assert_eq!(
-        (iks(a.m.valeur().unwrap()), a.retenus.clone()),
-        (vec![1], vec![5, 6])
-    );
-    // Le même numéro n'est pas un retour en arrière.
+    let ancien = || Serveur::nouveau(2, &Prive::default());
+
+    let mut srv = ancien();
     assert_eq!(a.relire(&mut srv), Ok(()));
-    // À l'ouverture : le plus grand numéro retenu sur l'appareil compte.
-    let mut b = Appareil::<Prive>::nouveau(Coffre::ouvrir(7));
-    assert_eq!(b.relire(&mut srv), Err(Erreur::Recule));
-    assert!(b.m.valeur().is_none() && b.retenus.is_empty());
-    let mut c = Appareil::<Prive>::nouveau(Coffre::ouvrir(6));
-    assert_eq!(c.relire(&mut srv), Ok(()));
-    assert_eq!((iks(c.m.valeur().unwrap()), c.retenus.len()), (vec![1], 0));
+    assert_eq!((srv.version, au_serveur(&srv), srv.envois), (7, vec![1], 1));
+    assert_eq!((iks(a.m.valeur().unwrap()), a.m.version()), (vec![1], 7));
+
+    let mut srv = ancien();
+    assert_eq!(a.ecrire(&mut srv, ajouter(2)), Ok(()));
+    assert_eq!((srv.version, au_serveur(&srv)), (8, vec![1, 2]));
+    // Conflit d'abord, puis tout de suite sur le numéro annoncé : la vieille copie n'est pas lue.
+    assert_eq!((srv.envois, srv.lectures), (2, 0));
+    assert_eq!(a.retenus, [5, 6, 7, 8]);
+    assert_eq!(a.relire(&mut srv), Ok(()));
+    assert_eq!(srv.envois, 2);
+}
+
+/// De même à l'ouverture, avec la copie gardée au plus grand numéro vu ; sans elle, ou illisible :
+/// refusé, rien n'est écrit. Copie jamais montrée avant que le serveur l'ait reprise.
+#[test]
+fn serveur_revenu_en_arriere_a_l_ouverture_la_copie_gardee_est_remise() {
+    let mut p = Prive::default();
+    ajouter(1)(&mut p);
+    let copie = || Some(Zeroizing::new(p.en_json().unwrap().to_vec()));
+    let mut srv = Serveur::nouveau(2, &Prive::default());
+    for copie in [None, Some(Zeroizing::new(b"{".to_vec()))] {
+        let mut b = Appareil::<Prive>::nouveau(Coffre::ouvrir(7, copie));
+        assert_eq!(b.relire(&mut srv), Err(Erreur::Recule));
+        assert!(b.m.valeur().is_none() && b.retenus.is_empty());
+        assert_eq!((srv.version, srv.envois), (2, 0));
+    }
+    let mut b = Appareil::<Prive>::nouveau(Coffre::ouvrir(7, copie()));
+    assert!(b.m.valeur().is_none());
+    assert_eq!(b.ecrire(&mut srv, ajouter(2)), Err(Erreur::NonLu));
+    let e = b.m.traiter(Evenement::Relire { demande: 90 });
+    let Some(Action::Lire { requete }) = e.into_iter().next() else {
+        panic!("lecture attendue");
+    };
+    let a = b.m.traiter(Evenement::Lu {
+        requete,
+        resultat: srv.lire(),
+    });
+    assert!(b.m.valeur().is_none());
+    b.derouler(&mut srv, a);
+    assert_eq!(b.faits.remove(&90), Some(Ok(())));
+    assert_eq!((srv.version, au_serveur(&srv)), (8, vec![1]));
+    assert_eq!((iks(b.m.valeur().unwrap()), b.m.version()), (vec![1], 8));
+
+    // Rien de perdu : la copie ne sert pas, le coffre du serveur est lu.
+    let mut srv = Serveur::nouveau(9, &Prive::default());
+    let mut b = Appareil::<Prive>::nouveau(Coffre::ouvrir(7, copie()));
+    assert_eq!(b.relire(&mut srv), Ok(()));
+    assert_eq!((iks(b.m.valeur().unwrap()), srv.envois), (vec![], 0));
+}
+
+/// Un serveur qui annonce toujours moins et refuse toujours : trois envois, puis l'erreur ; il n'a
+/// pas fait accepter sa copie.
+#[test]
+fn serveur_qui_recule_sans_cesse_trois_envois_puis_l_erreur() {
+    let mut srv = Serveur::nouveau(5, &Prive::default());
+    let mut a = Appareil::<Prive>::lu(&mut srv);
+    assert_eq!(a.ecrire(&mut srv, ajouter(1)), Ok(()));
+    let mut actions = a.m.traiter(Evenement::Relire { demande: 90 });
+    let mut envois = 0;
+    while let Some(x) = actions.pop() {
+        actions = match x {
+            Action::Lire { requete } => a.m.traiter(Evenement::Lu {
+                requete,
+                resultat: Serveur::nouveau(2, &Prive::default()).lire(),
+            }),
+            Action::Sceller {
+                requete,
+                si_version,
+                version,
+                ..
+            } => {
+                assert_eq!((si_version, version), (2, 7));
+                envois += 1;
+                a.m.traiter(Evenement::Ecrit {
+                    requete,
+                    resultat: Ecrit::Conflit(Some(2)),
+                })
+            }
+            Action::Fait { resultat, .. } => {
+                assert_eq!(resultat, Err(Erreur::Conflit));
+                vec![]
+            }
+            Action::Retenir { .. } => panic!("rien de neuf à retenir"),
+        };
+    }
+    assert_eq!(envois, 3);
+    assert_eq!((iks(a.m.valeur().unwrap()), a.m.version()), (vec![1], 6));
 }
 
 #[test]
@@ -332,7 +399,7 @@ fn plus_grand_numero_retenu_avant_que_la_valeur_serve_jamais_pour_un_coffre_illi
     let mut avec = Prive::default();
     avec.premiere.contacts.push(contact(9));
     let mut srv = Serveur::nouveau(3, &avec);
-    let mut a = Appareil::<Prive>::nouveau(Coffre::ouvrir(0));
+    let mut a = Appareil::<Prive>::nouveau(Coffre::ouvrir(0, None));
     // Coffre qui ne se déchiffre pas, puis contenu refusé : rien n'est retenu.
     for json in [None, Some(Zeroizing::new(b"{\"v\":1,\"pass\":1}".to_vec()))] {
         let lecture = a.m.traiter(Evenement::Relire { demande: 1 });
@@ -552,7 +619,7 @@ fn compte_neuf_premiere_ecriture_au_numero_1_contenu_refuse_ou_trop_grand_rien_n
 #[test]
 fn ecriture_avant_la_premiere_lecture_refusee_fermer_refuse_tout_ce_qui_attend() {
     let mut srv = Serveur::nouveau(1, &Prive::default());
-    let mut a = Appareil::<Prive>::nouveau(Coffre::ouvrir(0));
+    let mut a = Appareil::<Prive>::nouveau(Coffre::ouvrir(0, None));
     assert_eq!(a.ecrire(&mut srv, ajouter(1)), Err(Erreur::NonLu));
     assert_eq!(a.relire(&mut srv), Ok(()));
     let (d1, envoi) = a.lancer(ajouter(1));

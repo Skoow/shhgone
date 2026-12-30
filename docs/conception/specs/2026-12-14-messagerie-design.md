@@ -240,7 +240,10 @@ sans erreur (20 décembre, revue Privixa).
   l'app ne fait que le réseau et le chiffrement (clé du coffre au trousseau du système). Comme sur le site :
   écriture au numéro connu plus un, coffre relu et modification rejouée sur un conflit (3 envois au plus),
   numéro plus petit que le plus grand vu refusé, plus grand numéro retenu sur l'appareil, coffre relu avant
-  chaque demande envoyée. Le moteur relit aussi le coffre au retour au premier plan et avant chaque relève
+  chaque demande envoyée. Depuis le 30 décembre 2026, l'app garde aussi, avec ce numéro, le dernier coffre
+  scellé : si le serveur revient en arrière (`comptes.db` restaurée), elle le remet au-dessus de ce numéro, pour
+  le coffre privé comme pour celui de profil. La copie plus ancienne n'est jamais lue. Le serveur accepte donc un
+  numéro plus grand que le sien, pas seulement le suivant ; une app modifiée n'y gagne que de gêner son compte. Le moteur relit aussi le coffre au retour au premier plan et avant chaque relève
   (décision du propriétaire, 25 décembre 2026) ; une relève dont le coffre ne se lit pas échoue sans lire la
   boîte de demandes. En plus du site :
   - bloquer un contact écrit le coffre : l'autre aux bloqués, contact et `S_conv` retirés (D42-143) ; ce que

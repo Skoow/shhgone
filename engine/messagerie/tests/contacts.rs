@@ -107,8 +107,6 @@ struct App {
     coffre: CoffreServeur,
     /// Plus grand numéro de version du coffre retenu sur l'appareil.
     vu: u64,
-    /// Prochaines lectures du coffre : ce numéro annoncé à la place du vrai.
-    numero_annonce: Option<u64>,
     /// Prochaines lectures et écritures du coffre ratées ainsi.
     coffre_coupe: Option<Echec>,
     relus: BTreeMap<u64, Result<(), Erreur>>,
@@ -196,7 +194,7 @@ impl App {
             pseudo,
             m: Self::machine(
                 pseudo,
-                coffres::Coffre::ouvrir(0),
+                coffres::Coffre::ouvrir(0, None),
                 &etat,
                 Vec::new(),
                 &None,
@@ -204,7 +202,6 @@ impl App {
             ),
             coffre,
             vu: 0,
-            numero_annonce: None,
             coffre_coupe: None,
             relus: BTreeMap::new(),
             modifiees: BTreeMap::new(),
@@ -245,7 +242,7 @@ impl App {
     /// Page suivante : même coffre, même enregistrement de l'appareil, même numéro retenu.
     fn recharger(self) -> Self {
         let mut a = Self::page(self.pseudo, self.coffre, self.etat);
-        let coffre = coffres::Coffre::ouvrir(self.vu);
+        let coffre = coffres::Coffre::ouvrir(self.vu, None);
         a.m = Self::machine(a.pseudo, coffre, &a.etat, Vec::new(), &None, Vec::new());
         (a.t, a.vu) = (self.t, self.vu);
         a
@@ -263,7 +260,7 @@ impl App {
                 octets: Zeroizing::new(octets.clone()),
             });
         let enregistrements = enregistrements.collect();
-        let coffre = coffres::Coffre::ouvrir(self.vu);
+        let coffre = coffres::Coffre::ouvrir(self.vu, None);
         let note = |(id, x): (&Id, &Ajout)| Some((*id, Zeroizing::new(x.note.clone()?)));
         let departs = self.ajouts.iter().filter_map(note).collect();
         let m = Self::machine(
@@ -321,7 +318,7 @@ impl App {
         if si_version != au_serveur {
             return Ecrit::Conflit(Some(au_serveur));
         }
-        assert_eq!(version, si_version + 1);
+        assert!(version > si_version);
         Prive::de_json(json).expect("coffre écrit illisible");
         *self.coffre.borrow_mut() = (version, json.to_vec());
         Ecrit::Ok(version)
@@ -333,7 +330,7 @@ impl App {
         }
         let (version, json) = self.coffre.borrow().clone();
         Lu::Coffre {
-            version: self.numero_annonce.unwrap_or(version),
+            version,
             json: Some(Zeroizing::new(json)),
         }
     }
@@ -4045,11 +4042,10 @@ fn mention_gardee_malgre_un_conflit_avec_un_autre_appareil() {
     assert!(p.premiere.conversations.is_empty() && b.disque.is_empty());
 }
 
-/// Numéro du coffre en retour arrière (le serveur rejoue un vieux coffre) : refusé à la
-/// relecture comme pendant une décision, rien n'est écrit, la valeur d'avant reste ; refusé
-/// aussi à l'app rouverte, qui a retenu le plus grand numéro vu.
+/// Le serveur a rendu un vieux coffre : jamais lu ; celui d'ici est remis, par la relecture comme par
+/// une décision. App rouverte sans copie gardée : refusé, rien n'est lu ni publié.
 #[test]
-fn numero_en_retour_arriere_refuse_en_cours_de_session_rien_n_est_ecrit() {
+fn serveur_revenu_a_un_vieux_coffre_celui_d_ici_est_remis() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
@@ -4059,34 +4055,26 @@ fn numero_en_retour_arriere_refuse_en_cours_de_session_rien_n_est_ecrit() {
     let (courant, vu) = (b.coffre.borrow().clone(), b.vu);
     assert!(vieux.0 < vu && vu == courant.0);
     *b.coffre.borrow_mut() = vieux.clone();
-    assert_eq!(b.relire(&mut srv), Err(RECULE));
-    assert_eq!(
-        b.m.prive().unwrap().premiere.niveau,
-        Some(Niveau::Introuvable)
-    );
-    // Décision : le conflit annonce le vieux numéro ; ni relecture, ni autre envoi.
+    assert_eq!(b.relire(&mut srv), Ok(()));
+    assert_eq!(*b.coffre.borrow(), (vu + 1, courant.1.clone()));
+    // Décision : le conflit annonce le vieux numéro ; réécrite aussitôt, sans relecture.
+    *b.coffre.borrow_mut() = vieux.clone();
     let n = srv.journal.len();
-    assert_eq!(b.accepter(&mut srv, &l[0]), Err(RECULE));
-    assert_eq!(srv.journal[n..], ["coffre"]);
-    assert_eq!((b.coffre.borrow().clone(), b.vu), (vieux.clone(), vu));
-    assert_eq!(depots(&srv, &b), 1);
-    // Numéro annoncé plus petit, coffre courant : refusé de même.
-    *b.coffre.borrow_mut() = courant.clone();
-    b.numero_annonce = Some(vu - 1);
-    assert_eq!(b.relire(&mut srv), Err(RECULE));
-    b.numero_annonce = None;
-    // App rouverte face au vieux coffre : rien n'est lu, rien n'est publié.
-    *b.coffre.borrow_mut() = vieux;
+    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+    assert_eq!(srv.journal[n..n + 2], ["coffre", "coffre"]);
+    assert_eq!(b.coffre().premiere.niveau, Some(Niveau::Introuvable));
+    assert_eq!(b.contacts().len(), 1);
+    parler(&mut srv, &mut a, &mut b);
+    // App rouverte sans copie face au vieux coffre.
+    let courant = b.coffre.replace(vieux);
     let mut b = b.rouvrir();
     let n = srv.journal.len();
     assert_eq!(b.trouvable(&mut srv), Err(RECULE));
     assert_eq!(srv.journal[n..], ["lecture"]);
     assert!(b.m.prive().is_none());
-    // Le bon coffre revenu : tout reprend, la demande est encore là.
+    // Le bon coffre revenu : tout reprend.
     *b.coffre.borrow_mut() = courant;
     assert_eq!(b.inscrire(&mut srv, Niveau::Introuvable), Ok(()));
-    let l = b.relever(&mut srv).unwrap();
-    assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     parler(&mut srv, &mut a, &mut b);
 }
 
@@ -4279,8 +4267,8 @@ fn premier_plan_le_coffre_est_relu() {
     assert_eq!(premier_plan(&mut a3, &mut srv), 0);
 }
 
-/// Relève : coffre relu d'abord ; s'il ne se lit pas (hors ligne, session expirée, numéro en
-/// retour arrière), la relève échoue sans lire la boîte de demandes.
+/// Relève : coffre relu d'abord ; s'il ne se lit pas (hors ligne, session expirée), la relève échoue
+/// sans lire la boîte de demandes.
 #[test]
 fn releve_coffre_illisible_la_boite_de_demandes_n_est_pas_lue() {
     let mut srv = Serveur::nouveau();
@@ -4296,9 +4284,6 @@ fn releve_coffre_illisible_la_boite_de_demandes_n_est_pas_lue() {
         assert_eq!(srv.journal[n..], ["lecture"]);
     }
     b.coffre_coupe = None;
-    b.numero_annonce = Some(b.vu - 1);
-    assert_eq!(b.relever(&mut srv), Err(RECULE));
-    b.numero_annonce = None;
     let n = srv.journal.len();
     let l = b.relever(&mut srv).unwrap();
     assert_eq!((l.len(), srv.journal[n].as_str()), (1, "lecture"));

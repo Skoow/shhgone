@@ -237,7 +237,7 @@ func nulle(b []byte) any {
 // pris, réservé ou interdit : ErrPseudoPris ; v_r déjà pris : ErrRequete (128 bits aléatoires :
 // une erreur du client, jamais un hasard) ; cred_id déjà connu : ErrRequete.
 func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, o OptionsSession, now time.Time) ([32]byte, error) {
-	if !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) ||
+	if !pk.valide() || genDe(Profil, nc.BlobProfil) != 1 || genDe(Prive, nc.BlobPrive) != 1 ||
 		!CanonCorrespond(nc.PCanon, nc.PExact) {
 		return [32]byte{}, ErrRequete
 	}

@@ -558,8 +558,9 @@ Module `src/coffres/ecriture.rs` : `Coffre<T>` (`T` : `Prive` ou `Profil`), port
 (`vaults.ts`). Machine pure, une opération à la fois (une lecture qui croise une écriture d'ici passerait pour
 un retour en arrière).
 
-- **Ouverture** : `Coffre::ouvrir(vu)` (`vu` : plus grand numéro de version retenu sur l'appareil ; rien
-  n'est lu avant le premier `Relire`) ou `Coffre::creer(valeur)` (compte neuf, numéro 0).
+- **Ouverture** : `Coffre::ouvrir(vu, copie)` (`vu` : plus grand numéro de version retenu sur l'appareil ;
+  `copie` : le coffre gardé avec lui, déchiffré par l'app, `None` s'il manque ; rien n'est lu avant le
+  premier `Relire`) ou `Coffre::creer(valeur)` (compte neuf, numéro 0).
 - **Événements** : `Ecrire { demande, modification }` (une fonction du contenu, rejouée après un conflit ;
   elle rend faux si elle ne s'applique pas à ce contenu : rien n'est écrit, `Refusee`), `Relire { demande }`,
   les réponses de l'app `Lu`, `Ecrit`, `Retenu`, et `Fermer`.
@@ -568,16 +569,23 @@ un retour en arrière).
   si_version, version, json }` (l'app scelle au numéro `version` et l'écrit si le serveur en est à
   `si_version` ; réponse `Ecrit::Ok(numéro rendu)`, `Conflit(numéro du serveur)` ou `Echec`) ; un échec, à la lecture comme
   à l'écriture, dit pourquoi : `HorsLigne` (à réessayer), `Session` (expirée : se reconnecter), `Autre` ;
-  `Retenir { rangement, version }` (l'app garde ce numéro sur l'appareil) ; `Fait { demande, resultat }`.
-- **Règles** : écriture au numéro connu plus un ; un autre numéro rendu : `ReponseInvalide` ; conflit :
+  `Retenir { rangement, version }` (l'app garde sur l'appareil, d'un bloc, ce numéro et le coffre scellé
+  qu'elle vient de lire ou d'écrire, tel quel ; les deux effacés par « Se déconnecter ») ;
+  `Fait { demande, resultat }`.
+- **Règles** : écriture au plus grand numéro vu plus un ; un autre numéro rendu : `ReponseInvalide` ; conflit :
   relecture, modification rejouée sur le coffre du serveur, 3 envois au plus (`Conflit`) ; numéro lu, ou
-  annoncé par un conflit, plus petit que le plus grand vu : `Recule`, rien n'est écrit ni lu ; un numéro plus
+  annoncé par un conflit, plus petit que le plus grand vu (`comptes.db` restaurée, ou serveur qui ment) : la
+  vieille copie n'est jamais lue, le contenu d'ici est remis au serveur au-dessus du plus grand numéro vu, dans
+  les mêmes 3 envois ; rien à remettre (ni valeur, ni copie lisible) : `Recule` ; un numéro plus
   grand est retenu sur l'appareil **avant** que la valeur serve, et seulement une fois le coffre déchiffré et
   son contenu accepté (un numéro inventé par le serveur ne bloque jamais l'appareil) ; rangement raté :
   `Rangement`, la valeur d'avant reste ; toute autre erreur passe telle quelle, sans nouvel essai ; contenu
   refusé ou trop grand : rien n'est envoyé.
 
-Tests : `tests/coffre_ecriture.rs`, 10 scénarios, repris de « écritures : fusion sur 409, gen plus petit
+Limites : ce qui avait changé depuis un autre téléphone, jamais vu par celui-ci, n'est pas dans sa copie ; un
+serveur malveillant peut faire réécrire le même contenu à chaque relecture ; il n'en apprend rien de plus.
+
+Tests : `tests/coffre_ecriture.rs`, 12 scénarios, repris de « écritures : fusion sur 409, gen plus petit
 refusé » de `vaults.test.ts` (deux appareils en même temps, profil fusionné, numéro plus petit refusé, lecture
 croisée par des écritures, conflit à chaque essai, numéro retenu, erreur sans nouvel essai et ses trois
 sortes), plus le compte neuf, l'écriture avant la première lecture, la fermeture et la modification refusée.
@@ -587,7 +595,7 @@ sortes), plus le compte neuf, l'écriture avant la première lecture, la fermetu
 `Contacts` contient le coffre privé (`coffres::Coffre<Prive>`) : l'app ne voit plus que des octets à
 déchiffrer ou à chiffrer.
 
-- **Ouverture** : `Ouverture::coffre` est `Coffre::ouvrir(plus grand numéro retenu sur l'appareil)`, ou
+- **Ouverture** : `Ouverture::coffre` est `Coffre::ouvrir(plus grand numéro retenu, coffre gardé avec lui)`, ou
   `Coffre::creer(Prive::default())` pour un compte neuf. Rien n'est lu avant la première inscription :
   `Inscrire` lit le coffre s'il ne l'a pas encore été. `Contacts::prive()` rend le coffre tel qu'il a été lu ou
   écrit en dernier (contacts, bloqués, mentions `bloque_par`) ; rien avant la première lecture ni après
@@ -633,7 +641,7 @@ déchiffrer ou à chiffrer.
   l'ancien contact est remplacé (décisions du propriétaire, 25 décembre 2026).
 - **Pass** et mois de la clé vérifiée : gardés tels quels à chaque réécriture, sans événement pour les modifier.
 - **Retour en arrière** : un numéro plus petit que le plus grand vu (relecture, conflit, ouverture suivante)
-  rend `Coffre(Recule)` ; rien n'est écrit, la valeur d'avant reste.
+  n'est jamais lu ; le coffre d'ici est remis (part 2). Sans copie gardée : `Coffre(Recule)`.
 
 Limites, écrites ici et dans la conception du 14 décembre, §6 :
 

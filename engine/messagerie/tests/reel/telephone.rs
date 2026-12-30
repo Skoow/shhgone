@@ -119,8 +119,8 @@ fn app(compte: &Compte, vus: [u64; 2], jetons: &Option<Vec<u8>>, l: &BTreeMap<So
         Some(((*soi)?, note))
     });
     App::nouvelle(Ouverture {
-        profil: Coffre::ouvrir(vus[0]),
-        prive: Coffre::ouvrir(vus[1]),
+        profil: Coffre::ouvrir(vus[0], None),
+        prive: Coffre::ouvrir(vus[1], None),
         appareil: premiere.and_then(|g| g.etat.clone()).map(Zeroizing::new),
         compte: b64u(&compte.h),
         enregistrements: premiere.map_or(Vec::new(), Garde::enregistrements),

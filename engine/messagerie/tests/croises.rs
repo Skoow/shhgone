@@ -237,8 +237,8 @@ impl Tel {
             numeros: 0,
             note: None,
             m: App::nouvelle(Ouverture {
-                profil: Coffre::ouvrir(0),
-                prive: Coffre::ouvrir(0),
+                profil: Coffre::ouvrir(0, None),
+                prive: Coffre::ouvrir(0, None),
                 appareil: None,
                 compte: format!("compte-{i}"),
                 enregistrements: Vec::new(),
@@ -306,8 +306,8 @@ impl Tel {
         let notes = self.ajouts.iter();
         let notes = notes.filter_map(|(id, x)| Some((*id, Zeroizing::new(x.note.clone()?))));
         self.m = App::nouvelle(Ouverture {
-            profil: Coffre::ouvrir(self.vus[0]),
-            prive: Coffre::ouvrir(self.vus[1]),
+            profil: Coffre::ouvrir(self.vus[0], None),
+            prive: Coffre::ouvrir(self.vus[1], None),
             appareil: self.etat.clone().map(Zeroizing::new),
             compte: format!("compte-{}", self.i),
             enregistrements: enregistrements(&self.disque),
@@ -3034,8 +3034,8 @@ fn serveur_menteur_sur_l_heure() {
     m.avancer(2 * MINUTE);
     let (x, t, h) = (&m.tels[B], m.monotone(B), m.srv.maintenant);
     let ouverture = |ancre: Vec<u8>, demarrage: &str| Ouverture {
-        profil: Coffre::ouvrir(x.vus[0]),
-        prive: Coffre::ouvrir(x.vus[1]),
+        profil: Coffre::ouvrir(x.vus[0], None),
+        prive: Coffre::ouvrir(x.vus[1], None),
         appareil: x.etat.clone().map(Zeroizing::new),
         compte: "compte-1".to_owned(),
         enregistrements: enregistrements(&x.disque),
@@ -3104,8 +3104,8 @@ fn relance_sans_reseau_heure_plus_prouvable_rien_ne_s_ouvre() {
     let (x, t) = (&m.tels[B], m.monotone(B));
     let ouvrir = |t: u64, demarrage: Option<String>, compte: &str| {
         let mut app = App::nouvelle(Ouverture {
-            profil: Coffre::ouvrir(x.vus[0]),
-            prive: Coffre::ouvrir(x.vus[1]),
+            profil: Coffre::ouvrir(x.vus[0], None),
+            prive: Coffre::ouvrir(x.vus[1], None),
             appareil: x.etat.clone().map(Zeroizing::new),
             compte: compte.to_owned(),
             enregistrements: enregistrements(&x.disque),

@@ -68,7 +68,7 @@ impl Appareil {
 
     /// Appareil qui a lu le coffre du serveur.
     fn lu(srv: &mut Serveur) -> Self {
-        let mut a = Self::nouveau(CoffreProfil::ouvrir(Coffre::ouvrir(0)));
+        let mut a = Self::nouveau(CoffreProfil::ouvrir(Coffre::ouvrir(0, None)));
         assert_eq!(a.relire(srv), Ok(()));
         a
     }
@@ -244,11 +244,11 @@ fn photo_trop_grande_refusee_rien_n_est_envoye() {
 }
 
 /// Avant la première lecture, rien ne s'écrit ; hors ligne ou session expirée : dit à l'app,
-/// rien ne change ; numéro en retour arrière : refusé.
+/// rien ne change ; serveur revenu en arrière : le profil d'ici est remis.
 #[test]
 fn avant_la_lecture_hors_ligne_session_expiree_retour_arriere() {
     let mut srv = Serveur::nouveau();
-    let mut a = Appareil::nouveau(CoffreProfil::ouvrir(Coffre::ouvrir(0)));
+    let mut a = Appareil::nouveau(CoffreProfil::ouvrir(Coffre::ouvrir(0, None)));
     assert!(a.m.valeur().is_none());
     assert_eq!(
         a.changer(&mut srv, Changement::Langue(Langue::En)),
@@ -272,13 +272,9 @@ fn avant_la_lecture_hors_ligne_session_expiree_retour_arriere() {
     assert_eq!(a.changer(&mut srv, Changement::Langue(Langue::En)), Ok(()));
     // Le serveur rejoue le coffre d'avant.
     (srv.version, srv.json) = (1, profil().en_json().unwrap().to_vec());
-    assert_eq!(a.relire(&mut srv), Err(Erreur::Recule));
-    assert_eq!(
-        a.changer(&mut srv, Changement::Theme(None)),
-        Err(Erreur::Recule)
-    );
+    assert_eq!(a.relire(&mut srv), Ok(()));
     assert_eq!(a.m.valeur().map(|p| p.langue), Some(Langue::En));
-    assert_eq!(srv.profil(), profil());
+    assert_eq!(srv.profil().langue, Langue::En);
 }
 
 /// Compte neuf : le profil part au numéro 1 à la première écriture, sans lecture.

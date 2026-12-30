@@ -10,7 +10,7 @@ import (
 )
 
 // §21.6.2 : deux coffres, if_gen séparés, 600 écritures par heure pour les deux ensemble ;
-// forme vérifiée (palier exact, en-tête de la bonne sorte, gen = if_gen + 1).
+// forme vérifiée (palier exact, en-tête de la bonne sorte, gen après if_gen).
 func TestDeuxCoffresIndependants(t *testing.T) {
 	b := nouveauBanc(t)
 	_, j, d := b.inscrire(t, "lea")
@@ -46,7 +46,8 @@ func TestDeuxCoffresIndependants(t *testing.T) {
 	}
 	for i, blob := range [][]byte{
 		coffreTest("SHH-PROF1", 2, 4096),        // mauvaise sorte
-		coffreTest("SHH-ACCT1", 3, 4096),        // gen ≠ if_gen + 1
+		coffreTest("SHH-ACCT1", 1, 4096),        // gen déjà pris
+		coffreTest("SHH-ACCT1", 1<<53, 4096),    // au-delà du plus grand entier du site
 		coffreTest("SHH-ACCT1", 2, 4096)[:4000], // hors palier
 		coffreTest("SHH-ACCT1", 2, 524288),      // au-delà de 256 Kio
 	} {
@@ -77,6 +78,28 @@ func TestDeuxCoffresIndependants(t *testing.T) {
 	c, _ = b.s.Session(j)
 	if _, err := b.s.EcrireCoffre(c, Prive, gv, coffreTest("SHH-ACCT1", gv+1, 4096)); err != nil {
 		t.Fatal("heure suivante :", err)
+	}
+}
+
+// comptes.db restaurée : l'app a vu le numéro 9, le serveur en est revenu à 1 ; sa dernière copie est remise au
+// numéro 10, d'un coup, et rien de plus ancien ne passe ensuite.
+func TestCoffreRemisAuDessusDUnServeurRestaure(t *testing.T) {
+	b := nouveauBanc(t)
+	_, j, _ := b.inscrire(t, "lea")
+	c := b.session(t, j)
+	copie := coffreTest("SHH-ACCT1", 10, 4096)
+	if gen, err := b.s.EcrireCoffre(c, Prive, 1, copie); err != nil || gen != 10 {
+		t.Fatal(gen, err)
+	}
+	if blob, gen, _ := b.s.LireCoffre(c, Prive); gen != 10 || !bytes.Equal(blob, copie) {
+		t.Fatal("copie non écrite :", gen)
+	}
+	var cf ErrConflit
+	if _, err := b.s.EcrireCoffre(c, Prive, 1, coffreTest("SHH-ACCT1", 11, 4096)); !errors.As(err, &cf) || cf.Gen != 10 {
+		t.Fatal("if_gen périmé :", err)
+	}
+	if _, err := b.s.EcrireCoffre(c, Prive, 10, coffreTest("SHH-ACCT1", 9, 4096)); !errors.Is(err, ErrRequete) {
+		t.Fatal("numéro plus petit accepté :", err)
 	}
 }
 

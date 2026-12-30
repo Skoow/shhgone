@@ -1,11 +1,13 @@
 //! Lecture et écriture d'un coffre du compte, portées de `creerCoffre` (`web/src/account/vaults.ts`)
 //! en machine pure : une opération à la fois ; une écriture part avec le numéro de version connu
 //! et le coffre scellé au numéro suivant ; sur un conflit, le coffre du serveur est relu et la
-//! modification rejouée dessus, 3 essais au plus ; un numéro plus petit que le plus grand vu est
-//! refusé (retour en arrière du serveur, ou rejeu d'un vieux coffre) ; un numéro plus grand est
-//! retenu sur l'appareil avant que la valeur serve.
+//! modification rejouée dessus, 3 essais au plus ; un numéro plus petit que le plus grand vu
+//! (serveur restauré, ou rejeu d'un vieux coffre) n'est jamais lu : le contenu de l'appareil est
+//! remis au serveur, au-dessus du plus grand numéro vu ; un numéro plus grand est retenu sur
+//! l'appareil avant que la valeur serve.
 //!
-//! L'app fait le réseau, le chiffrement (voir [`super`]) et garde le plus grand numéro vu.
+//! L'app fait le réseau, le chiffrement (voir [`super`]) et garde le plus grand numéro vu, avec le
+//! coffre scellé à ce numéro.
 
 use super::{Erreur as Forme, Prive, Profil, VERSION_MAX};
 use std::collections::VecDeque;
@@ -57,7 +59,7 @@ pub enum Echec {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Erreur {
-    /// Numéro de version plus petit que le plus grand vu.
+    /// Numéro de version plus petit que le plus grand vu, et aucune copie d'ici à remettre.
     Recule,
     /// Contenu refusé à la lecture ou à l'écriture, ou coffre qui ne se déchiffre pas.
     Forme(Forme),
@@ -133,7 +135,8 @@ pub enum Action {
         version: u64,
         json: Zeroizing<Vec<u8>>,
     },
-    /// Garder `version` sur l'appareil comme plus grand numéro vu de ce coffre.
+    /// Garder sur l'appareil, d'un bloc, `version` comme plus grand numéro vu de ce coffre, et le
+    /// coffre scellé à ce numéro : celui que l'app vient de lire ou d'écrire, tel quel.
     Retenir { rangement: u64, version: u64 },
     Fait {
         demande: u64,
@@ -167,8 +170,11 @@ struct EnCours<T> {
 
 pub struct Coffre<T> {
     valeur: Option<T>,
-    version: u64,
+    /// Numéro du coffre au serveur, à la dernière réponse.
+    au_serveur: u64,
     vu: u64,
+    /// Contenu gardé sur l'appareil au numéro `vu`, jusqu'à la première valeur.
+    copie: Option<T>,
     file: VecDeque<Tache<T>>,
     en_cours: Option<EnCours<T>>,
     numero: u64,
@@ -176,13 +182,15 @@ pub struct Coffre<T> {
 }
 
 impl<T: Contenu> Coffre<T> {
-    /// Coffre d'un compte qui existe ; `vu` : plus grand numéro retenu sur l'appareil (0 : aucun).
+    /// Coffre d'un compte qui existe ; `vu` : plus grand numéro retenu sur l'appareil (0 : aucun),
+    /// et `copie` : le JSON du coffre gardé avec lui ([`Action::Retenir`]), déchiffré par l'app.
     /// Rien n'est lu avant le premier [`Evenement::Relire`].
-    pub fn ouvrir(vu: u64) -> Self {
+    pub fn ouvrir(vu: u64, copie: Option<Zeroizing<Vec<u8>>>) -> Self {
         Coffre {
             valeur: None,
-            version: 0,
+            au_serveur: 0,
             vu,
+            copie: copie.and_then(|j| T::de_json(&j).ok()),
             file: VecDeque::new(),
             en_cours: None,
             numero: 0,
@@ -194,7 +202,7 @@ impl<T: Contenu> Coffre<T> {
     pub fn creer(valeur: T) -> Self {
         Coffre {
             valeur: Some(valeur),
-            ..Self::ouvrir(0)
+            ..Self::ouvrir(0, None)
         }
     }
 
@@ -202,8 +210,9 @@ impl<T: Contenu> Coffre<T> {
         self.valeur.as_ref()
     }
 
+    /// Numéro de [`Coffre::valeur`] ; 0 : rien de lu.
     pub fn version(&self) -> u64 {
-        self.version
+        self.valeur.as_ref().map_or(0, |_| self.vu)
     }
 
     pub fn traiter(&mut self, e: Evenement<T>) -> Vec<Action> {
@@ -220,6 +229,7 @@ impl<T: Contenu> Coffre<T> {
             Evenement::Fermer => {
                 self.ferme = true;
                 self.valeur = None;
+                self.copie = None;
                 let en_cours = self.en_cours.take().map(|x| x.tache);
                 for t in en_cours.into_iter().chain(self.file.drain(..)) {
                     out.push(fait(&t, Err(Erreur::Ferme)));
@@ -265,27 +275,33 @@ impl<T: Contenu> Coffre<T> {
         self.numero
     }
 
+    /// Relecture d'un serveur revenu en arrière : le contenu d'ici, tel quel.
     fn essayer(&mut self, out: &mut Vec<Action>) {
-        let (Some(valeur), Some(x)) = (&self.valeur, &self.en_cours) else {
-            return self.finir(Err(Erreur::NonLu), out);
-        };
-        let Tache::Ecrire(_, modification) = &x.tache else {
+        let Some(x) = &self.en_cours else {
             return;
         };
-        let mut neuve = valeur.clone();
-        if !modification(&mut neuve) {
+        let (valeur, sans) = match x.tache {
+            Tache::Ecrire(..) => (self.valeur.as_ref(), Erreur::NonLu),
+            Tache::Relire(_) => (self.valeur.as_ref().or(self.copie.as_ref()), Erreur::Recule),
+        };
+        let Some(mut neuve) = valeur.cloned() else {
+            return self.finir(Err(sans), out);
+        };
+        if let Tache::Ecrire(_, modification) = &x.tache
+            && !modification(&mut neuve)
+        {
             return self.finir(Err(Erreur::Refusee), out);
         }
         let json = match neuve.en_json() {
-            Ok(j) if self.version < VERSION_MAX => j,
+            Ok(j) if self.vu < VERSION_MAX => j,
             Ok(_) => return self.finir(Err(Erreur::Forme(Forme::NumeroInvalide)), out),
             Err(e) => return self.finir(Err(Erreur::Forme(e)), out),
         };
         let requete = self.suivant();
         out.push(Action::Sceller {
             requete,
-            si_version: self.version,
-            version: self.version + 1,
+            si_version: self.au_serveur,
+            version: self.vu + 1,
             json,
         });
         if let Some(x) = &mut self.en_cours {
@@ -300,7 +316,6 @@ impl<T: Contenu> Coffre<T> {
         if !matches!(x.pas, Pas::Ecriture(n, _) if n == requete) {
             return;
         }
-        let essai = x.essai;
         let lecture = self.suivant();
         let Some(x) = &mut self.en_cours else {
             return;
@@ -308,12 +323,17 @@ impl<T: Contenu> Coffre<T> {
         let Pas::Ecriture(_, neuve) = std::mem::replace(&mut x.pas, Pas::Lecture(lecture)) else {
             return;
         };
+        x.essai += u8::from(matches!(r, Ecrit::Conflit(_)));
+        let essais = x.essai;
         match r {
-            Ecrit::Ok(v) if v == self.version + 1 => self.poser(v, neuve, true, out),
+            Ecrit::Ok(v) if v == self.vu + 1 => self.poser(v, neuve, true, out),
             Ecrit::Ok(_) => self.finir(Err(Erreur::ReponseInvalide), out),
             Ecrit::Echec(e) => self.finir(Err(Erreur::Echec(e)), out),
-            Ecrit::Conflit(_) if essai + 1 >= ESSAIS => self.finir(Err(Erreur::Conflit), out),
-            Ecrit::Conflit(Some(v)) if v < self.vu => self.finir(Err(Erreur::Recule), out),
+            Ecrit::Conflit(_) if essais >= ESSAIS => self.finir(Err(Erreur::Conflit), out),
+            Ecrit::Conflit(Some(v)) if v < self.vu => {
+                self.au_serveur = v;
+                self.essayer(out);
+            }
             Ecrit::Conflit(_) => out.push(Action::Lire { requete: lecture }),
         }
     }
@@ -326,7 +346,8 @@ impl<T: Contenu> Coffre<T> {
         let (version, json) = match r {
             Lu::Echec(e) => return self.finir(Err(Erreur::Echec(e)), out),
             Lu::Coffre { version, .. } if version < self.vu => {
-                return self.finir(Err(Erreur::Recule), out);
+                self.au_serveur = version;
+                return self.essayer(out);
             }
             Lu::Coffre { version, json } => (version, json),
         };
@@ -383,12 +404,10 @@ impl<T: Contenu> Coffre<T> {
     /// suivant sur le coffre relu.
     fn servir(&mut self, version: u64, valeur: T, ecrit: bool, out: &mut Vec<Action>) {
         self.valeur = Some(valeur);
-        self.version = version;
-        match &mut self.en_cours {
-            Some(x) if !ecrit && matches!(x.tache, Tache::Ecrire(..)) => {
-                x.essai += 1;
-                self.essayer(out);
-            }
+        self.copie = None;
+        self.au_serveur = version;
+        match &self.en_cours {
+            Some(x) if !ecrit && matches!(x.tache, Tache::Ecrire(..)) => self.essayer(out),
             _ => self.finir(Ok(()), out),
         }
     }

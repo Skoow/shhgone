@@ -35,8 +35,6 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 - **Carte (D42-243)** : vérifier que les cartes servies par notre serveur contiennent les noms de rues et les numéros, et ce que ça pèse ; écrire la recherche d'adresse sur le téléphone.
 - **Élevé : `messagerie.db` perdue (disque mort)**, chaque app croit ses conversations terminées et les efface toutes (`conversations.rs`, `PointInconnu`). Voulu : le serveur donne
   l'identifiant de sa base ; base neuve, l'app garde tout et recrée la boîte seule.
-- **Élevé : `comptes.db` restaurée**, le coffre revenu à un numéro plus ancien est refusé pour toujours (`coffres/ecriture.rs`). Voulu : l'app garde sa dernière copie scellée et
-  la repose ; une copie plus ancienne n'est jamais acceptée.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).
 - Faible : geste sans état d'avant (suppression, nettoyage, épingle) pris par la boîte d'envoi puis refusé au dépôt : pas dit.

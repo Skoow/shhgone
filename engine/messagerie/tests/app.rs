@@ -73,8 +73,9 @@ struct Tel {
     profil: CoffreServeur,
     prive: CoffreServeur,
     ik: Option<Ik>,
-    /// Plus grands numéros retenus : profil, coffre privé.
+    /// Plus grands numéros retenus : profil, coffre privé ; et les coffres gardés avec eux.
     vus: [u64; 2],
+    copies: [Option<Zeroizing<Vec<u8>>>; 2],
     etat: Option<Vec<u8>>,
     jetons: Option<Vec<u8>>,
     disque: BTreeMap<[u8; 16], (u64, Vec<u8>)>,
@@ -148,8 +149,8 @@ impl Tel {
     /// serveur, rien sur l'appareil.
     fn neuf(numero: usize, pseudo: &'static str) -> Self {
         let o = Ouverture {
-            profil: Coffre::ouvrir(0),
-            prive: Coffre::ouvrir(0),
+            profil: Coffre::ouvrir(0, None),
+            prive: Coffre::ouvrir(0, None),
             appareil: None,
             compte: format!("empreinte-{pseudo}"),
             enregistrements: Vec::new(),
@@ -172,6 +173,7 @@ impl Tel {
             prive: (1, Prive::default().en_json().unwrap().to_vec()),
             ik: None,
             vus: [0; 2],
+            copies: [None, None],
             etat: None,
             jetons: None,
             disque: BTreeMap::new(),
@@ -228,8 +230,8 @@ impl Tel {
                 octets: Zeroizing::new(octets.clone()),
             };
         let o = Ouverture {
-            profil: Coffre::ouvrir(self.vus[0]),
-            prive: Coffre::ouvrir(self.vus[1]),
+            profil: Coffre::ouvrir(self.vus[0], self.copies[0].clone()),
+            prive: Coffre::ouvrir(self.vus[1], self.copies[1].clone()),
             appareil: self.etat.clone().map(Zeroizing::new),
             compte: format!("empreinte-{}", self.pseudo),
             enregistrements: self.disque.iter().map(enregistrement).collect(),
@@ -247,6 +249,7 @@ impl Tel {
             profil: self.profil,
             prive: self.prive,
             vus: self.vus,
+            copies: self.copies,
             etat: self.etat,
             jetons: self.jetons,
             disque: self.disque,
@@ -333,6 +336,7 @@ impl Tel {
             Action::Profil(K::Retenir { rangement, version }) => {
                 assert!(version > self.vus[0], "numéro retenu en arrière");
                 self.vus[0] = version;
+                self.copies[0] = Some(Zeroizing::new(self.profil.1.clone()));
                 let ok = true;
                 Evenement::Profil(profil::Evenement::Retenu { rangement, ok })
             }
@@ -430,6 +434,7 @@ impl Tel {
             C::Coffre(K::Retenir { rangement, version }) => {
                 assert!(version > self.vus[1], "numéro retenu en arrière");
                 self.vus[1] = version;
+                self.copies[1] = Some(Zeroizing::new(self.prive.1.clone()));
                 let ok = true;
                 E::CoffreRetenu { rangement, ok }
             }
@@ -1187,6 +1192,26 @@ fn ouverture_dans_l_ordre_profil_coffre_prive_inscription_conversations() {
     // Le niveau gardé au coffre est repris ; la conversation d'avant marche.
     assert_eq!(x.prive().premiere.niveau, Some(Niveau::Trouvable));
     assert!(m.ecrit(B, A, "me revoilà"));
+    assert_eq!(m.tels[A].recus(&m.tels[B].ik()).len(), 1);
+}
+
+/// `comptes.db` rendue d'une sauvegarde d'avant la rencontre : l'app relancée remet ses deux coffres
+/// d'elle-même, au-dessus de ce qu'elle a vu ; contacts et conversation sont là.
+#[test]
+fn coffres_revenus_d_une_sauvegarde_remis_a_l_ouverture() {
+    let mut m = Monde::contacts_faits();
+    let b = m.tels.pop().unwrap().relance();
+    m.tels.push(b);
+    let x = &mut m.tels[B];
+    let vus = x.vus;
+    assert!(vus[1] > 1);
+    x.profil = (0, b"ancien".to_vec());
+    x.prive = (1, Prive::default().en_json().unwrap().to_vec());
+    assert_eq!(m.ouvrir(B), Ok(()));
+    let x = &m.tels[B];
+    assert!(x.profil.0 > vus[0] && x.prive.0 > vus[1]);
+    assert_eq!(x.prive().premiere.contacts.len(), 1);
+    assert!(m.ecrit(B, A, "toujours là"));
     assert_eq!(m.tels[A].recus(&m.tels[B].ik()).len(), 1);
 }
 
