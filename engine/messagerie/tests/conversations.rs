@@ -1856,6 +1856,22 @@ fn point_renvoye_apres_echec() {
     assert_eq!(m.point(&boite), Some(2));
 }
 
+/// Une volatile illisible sort la conversation de la mémoire : le point repart quand même.
+#[test]
+fn point_renvoye_apres_une_volatile_illisible() {
+    let (mut m, boite, cb) = Monde::lies();
+    m.retenir(POSER_POINT, Retenue::Pleine);
+    m.rejoindre(cb);
+    m.calme(A, B, &boite, 2);
+    let illisible = [&[0x81][..], &boite, &[0; 8], &[3; TAILLE_TRAME]].concat();
+    m.envoyer_a(A, illisible.clone());
+    m.envoyer_a(B, illisible);
+    m.vider();
+    m.lacher(POSER_POINT);
+    m.avancer(120_000);
+    assert_eq!(m.point(&boite), Some(2));
+}
+
 #[test]
 fn point_relance_sur_pleine() {
     let (mut m, boite, cb) = Monde::lies();

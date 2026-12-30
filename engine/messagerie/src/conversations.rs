@@ -2745,6 +2745,10 @@ impl Conversations {
     /// du serveur : abandonné jusqu'au Commit suivant.
     fn poser_point(&mut self, cx: &Cx, boite: IdBoite, attente: u64, out: &mut Vec<Action>) {
         self.points.remove(&boite);
+        // Un retour en cours pose son point lui-même, à sa fin.
+        if !self.retours.contains_key(&boite) {
+            self.charger(&boite);
+        }
         let (Some(c), Some(g)) = (self.convs.get(&boite), self.garde.convs.get(&boite)) else {
             return;
         };
