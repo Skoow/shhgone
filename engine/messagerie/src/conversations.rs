@@ -28,7 +28,9 @@ use crate::garde::{Blocage, Conv, Envoi, EtatEnvoi, Garde, Secret, echeance};
 use crate::protocole::{Code, Id, IdBoite, Jeton};
 use crate::regles::Ik;
 use crate::relais::Relais;
-use crate::transport::{self, Contexte, Etape, Issue, Raison, Resultat, Signal, Transport};
+use crate::transport::{
+    self, Contexte, Etape, Issue, Raison, Resultat, Signal, Transport, VOLATILES_MAX,
+};
 use serde_json::{Value, json};
 use shhdrop_salon::{
     Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, EnveloppeConv, Error, IdentiteCompte,
@@ -1519,6 +1521,11 @@ impl Conversations {
             // Sans accusé : répondue tout de suite, lue à son tour dans la file de la boîte.
             Etape::Volatile { trame } => {
                 self.fait(cx, etape, Issue::Ok, out);
+                let volatile = |o: &&Op| matches!(o.sorte, Sorte::Volatile(_));
+                let file = self.files.get(&boite);
+                if file.is_some_and(|f| f.iter().filter(volatile).count() >= VOLATILES_MAX) {
+                    return;
+                }
                 return self.ajouter(cx, boite, Sorte::Volatile(trame), Fin::Rien, out);
             }
             Etape::TropDeBoites | Etape::EnvoiRefuse { .. } => {

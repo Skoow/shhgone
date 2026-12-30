@@ -42,6 +42,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// `Recevoir` en échec pour une même boîte, de suite (hors `Reseau`), avant de la suspendre.
 pub const ECHECS_RECU_MAX: u32 = 3;
 
+/// Trames volatiles d'une boîte en attente d'une étape ou d'une écriture : au-delà, jetées. Un
+/// appel en envoie 12 d'un coup, puis 1,5 par seconde : 34 s d'attente tiennent.
+pub(crate) const VOLATILES_MAX: usize = 64;
+
 const ATTENTE_MIN: u64 = 1000;
 const ATTENTE_MAX: u64 = 60_000;
 const STABLE_MS: u64 = 15_000;
@@ -901,6 +905,12 @@ impl Transport {
             return;
         };
         if let Some(b) = self.boites.get_mut(&n) {
+            let volatile = |m: &Message| matches!(m, Message::Trame { rang: 0, .. });
+            if volatile(&message)
+                && b.file.iter().filter(|x| volatile(&x.1)).count() >= VOLATILES_MAX
+            {
+                return;
+            }
             b.file.push_back((self.conn, message));
         }
         self.pomper(cx, n, out);

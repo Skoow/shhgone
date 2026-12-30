@@ -1532,6 +1532,24 @@ fn relire_depuis_le_debut_une_seule_connexion() {
     assert_eq!(b.ws.len(), 2);
 }
 
+/// Trames volatiles d'un contact pendant une étape qui dure (retour, coffre) : au plus 64 en
+/// attente, les autres jetées ; aucun message ne l'est.
+#[test]
+fn volatiles_bornees_pendant_une_etape() {
+    let mut b = Banc::avec(vec![]);
+    b.retenir_recevoir = true;
+    b.pret(0);
+    b.recoit(en_trame(&BOITE, 1, &t1()));
+    for _ in 0..200 {
+        b.recoit(en_trame(&BOITE, 0, &t2()));
+    }
+    b.recoit(en_trame(&BOITE, 2, &t1()));
+    b.repondre(Issue::Ok);
+    b.repondre(Issue::Ok);
+    assert_eq!(b.recus, [(BOITE, 1), (BOITE, 2)]);
+    assert_eq!(b.volatiles.len(), 64);
+}
+
 /// Abonnement refusé, puis boîte recréée : réabonnée sur la même connexion.
 #[test]
 fn boite_recreee_reabonnee_sur_la_meme_connexion() {

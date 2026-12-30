@@ -2919,6 +2919,35 @@ fn volatile_qui_n_est_pas_un_appel_ignoree() {
     m.dire(B, A, "toujours là");
 }
 
+/// Volatiles d'un contact pendant une écriture : au plus 64 attendent leur tour.
+#[test]
+fn volatiles_bornees_pendant_une_ecriture() {
+    let (mut m, boite) = Monde::nouveau();
+    m.hors_ligne(B);
+    let trames: Vec<Vec<u8>> = (0..100)
+        .map(|_| {
+            assert_eq!(m.appeler(A, sonne()), Ok(None));
+            m.serveur.volatile.clone()
+        })
+        .collect();
+    m.apps[B].en_ligne = true;
+    m.ev(B, |_| Evenement::ReseauRevenu);
+    let ecrire = Evenement::Ecrire {
+        demande: 0,
+        ik: ik(1),
+        donnees: Secret::new(b"en cours".to_vec()),
+        minuteur: 5,
+        retire: None,
+    };
+    m.file.push_back((B, ecrire));
+    for t in trames {
+        m.envoyer_a(B, [&[0x81][..], &boite, &[0; 8], &t].concat());
+    }
+    m.vider();
+    assert_eq!(m.apps[B].p4.appels.len(), 64);
+    m.dire(A, B, "suite");
+}
+
 /// Trame volatile d'une demande pas encore acceptée chez nous : ignorée.
 #[test]
 fn volatile_avant_acceptation_ignoree() {
