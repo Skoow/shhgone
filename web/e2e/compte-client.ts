@@ -6,7 +6,6 @@ import { expect, vi } from "vitest";
 import { b64u, unb64u } from "../src/engine/pure";
 import type { MessageAppel } from "../src/salon/appel";
 import type { Wasm } from "../src/engine/load";
-import { loadSalonEngine } from "../src/salon/engine";
 import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
 import { signerAppareil } from "../src/account/appareil";
@@ -91,8 +90,7 @@ export type Compte = {
  * l'origine du serveur ; `web` : l'origine WebAuthn (rp.id localhost).
  */
 export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: { photo: Uint8Array | null; appareil: string; passkey: string }): Promise<Compte> {
-  const sal = await loadSalonEngine();
-  const pCanon = sal.cleUnicite(sal.pseudoValide(pseudo));
+  const pCanon = W.pseudoCanon(W.pseudoValide(pseudo));
   const d = await json(n, "POST", "/api/account/signup/begin", await preuve(n));
   expect(d.status).toBe(200);
   const { etape, options } = d.corps;

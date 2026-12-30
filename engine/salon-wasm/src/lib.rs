@@ -862,13 +862,8 @@ pub fn cle_unicite(s: &str) -> String {
     salon::cle_unicite(s)
 }
 
-// Pseudo du compte (conception compte v2 §21.5) : exposé ici et non par le moteur des partages
-// (`shhdrop-wasm`), chargé sur toutes les pages de partage, pour ne pas y mettre les tables
-// Unicode de la règle du pseudo (+50 Ko en brotli, mesuré le 14 novembre) ; ce module les a déjà.
-// Même règle que `verifierPseudo` (`shhdrop_core::texte`), avec l'erreur détaillée.
-
 /// Codes écrits ici plutôt que par `Error::message`, qui lierait au module la table de tous les
-/// messages du moteur des partages (plafond du salon, web/scripts/check-dist.mjs) : les deux
+/// messages du moteur des partages : les deux
 /// seules erreurs de la règle du pseudo (engine/core/src/texte.rs).
 fn erreur_pseudo(e: shhdrop_core::Error) -> JsValue {
     JsError::new(match e {
@@ -878,20 +873,8 @@ fn erreur_pseudo(e: shhdrop_core::Error) -> JsValue {
     .into()
 }
 
-/// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`.
-#[wasm_bindgen(js_name = pseudoValide)]
-pub fn pseudo_valide(s: &str) -> R<String> {
-    shhdrop_core::texte::pseudo_valide(s).map_err(erreur_pseudo)
-}
-
-/// `pseudoValide` pour un pseudo de compte choisi maintenant : sans `-` (D42-159).
-#[wasm_bindgen(js_name = pseudoNouveau)]
-pub fn pseudo_nouveau(s: &str) -> R<String> {
-    shhdrop_core::texte::pseudo_nouveau(s).map_err(erreur_pseudo)
-}
-
 /// Pseudonyme de SALON (accents latins permis, n° 27 du 6 décembre) : même règle que
-/// `verifierPseudo`, avec l'erreur détaillée de `pseudoValide`.
+/// `verifierPseudo`, avec l'erreur détaillée (`pseudo_longueur`, `pseudo_caracteres`).
 #[wasm_bindgen(js_name = pseudoSalonValide)]
 pub fn pseudo_salon_valide(s: &str) -> R<String> {
     shhdrop_core::texte::pseudo_salon_valide(s).map_err(erreur_pseudo)
@@ -909,12 +892,6 @@ pub fn pseudo_sans_accents(s: &str) -> String {
 #[wasm_bindgen(js_name = pseudoReserveSalon)]
 pub fn pseudo_reserve_salon(cle: &str) -> bool {
     salon::pseudo_reserve_salon(cle)
-}
-
-/// Vrai si la forme canonique (`cleUnicite`) est celle d'un pseudo réservé.
-#[wasm_bindgen(js_name = pseudoReserve)]
-pub fn pseudo_reserve(canon: &str) -> bool {
-    shhdrop_core::compte::pseudo_reserve(canon)
 }
 
 /// Code de vérification d'une clé publique Ed25519 (32 octets).

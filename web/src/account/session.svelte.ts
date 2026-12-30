@@ -17,7 +17,7 @@
 //   langue, réglages, pass) et privé (liens, salons). Le service ne lit ni l'un ni l'autre.
 //   L'écriture du coffre privé après un événement de partage ou de salon est différée de 2 à 12
 //   min, tirées au hasard (§37.11 A-G2).
-// - Pseudo : règle et p_canon du module du salon (src/salon/engine.ts), chargé seulement ici.
+// - Pseudo : règle et p_canon du moteur (engine/index.ts, moteurPseudo).
 // - Déconnexion : le serveur oublie la session (au mieux) ; l'appareil efface la base de
 //   persist.ts (session gardée ET clé locale), K_compte et le clair des coffres.
 // - « Mes partages » de l'appareil (sync.ts, D42-30) : fusion avec le coffre privé à l'ouverture,
@@ -39,8 +39,7 @@ import * as listeGardee from "./liste-gardee";
 import * as recupCle from "./recup";
 import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours, type ParcoursCreation } from "./webauthn";
 import { b64u, unb64u } from "../engine/pure";
-import { entreePrf } from "../engine/index";
-import { loadSalonEngine, type SalonEngine } from "../salon/engine";
+import { entreePrf, moteurPseudo, type MoteurPseudo } from "../engine/index";
 import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
@@ -66,13 +65,12 @@ export { estMobile } from "./device";
 export type { Parcours, ParcoursCreation };
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type PseudoMoteur = Pick<SalonEngine, "pseudoValide" | "pseudoNouveau" | "cleUnicite" | "pseudoReserve">;
 
 type Deps = {
   net: Net;
   idb: () => IDBFactory | null;
   agent: () => string;
-  salon: () => Promise<PseudoMoteur>;
+  pseudo: () => Promise<MoteurPseudo>;
   /** E_prf du moteur (32 octets). */
   ePrf: () => Promise<Uint8Array>;
   /** Compte ouvert ici, vu par la coque (en-tête, menu, onglets ; app/account-flag.svelte.ts). */
@@ -124,7 +122,7 @@ const defaut = (): Deps => ({
   net: netParDefaut(),
   idb: idbDuNavigateur,
   agent: () => globalThis.navigator?.userAgent ?? "",
-  salon: loadSalonEngine,
+  pseudo: moteurPseudo,
   ePrf: entreePrf,
   signalerOuvert: (v) => void (accountFlag.connected = v),
   planifier: (ms, f) => {
@@ -220,7 +218,7 @@ let reauthPrete: Prete | null = null;
 let salonsPrete: Prete | null = null;
 let ajoutPret: Prete | null = null;
 let ePrfCache: Uint8Array | null = null;
-let salonCharge: PseudoMoteur | null = null;
+let pseudoCharge: MoteurPseudo | null = null;
 
 /** Inscription en cours, passkey créée : rien n'existe encore côté serveur. */
 // incertaine : inscription/fin est en vol, ou s'est finie sans réponse lisible (coupure, 5xx) : le
@@ -619,8 +617,8 @@ async function nommerSession(o: Ouverte): Promise<void> {
   }
 }
 
-async function salon(): Promise<PseudoMoteur> {
-  return (salonCharge ??= await deps.salon());
+async function reglePseudo(): Promise<MoteurPseudo> {
+  return (pseudoCharge = await deps.pseudo());
 }
 async function ePrf(): Promise<Uint8Array> {
   return (ePrfCache ??= await deps.ePrf());
@@ -628,14 +626,14 @@ async function ePrf(): Promise<Uint8Array> {
 
 /** Pseudo affiché et p_canon ; réservé : Error("pseudo_reserve"). `regle` : un pseudo de compte choisi maintenant, sinon « pseudoValide ». */
 type RegleDuPseudo = "pseudoNouveau" | "pseudoValide";
-function pseudoCanonDe(s: PseudoMoteur, p: string, regle: RegleDuPseudo = "pseudoNouveau"): { affiche: string; pCanon: string } {
+function pseudoCanonDe(s: MoteurPseudo, p: string, regle: RegleDuPseudo = "pseudoNouveau"): { affiche: string; pCanon: string } {
   const affiche = s[regle](p);
-  const pCanon = s.cleUnicite(affiche);
+  const pCanon = s.pseudoCanon(affiche);
   if (s.pseudoReserve(pCanon)) throw new Error("pseudo_reserve");
   return { affiche, pCanon };
 }
 async function pseudoCanon(p: string, regle?: RegleDuPseudo): Promise<{ affiche: string; pCanon: string }> {
-  return pseudoCanonDe(await salon(), p, regle);
+  return pseudoCanonDe(await reglePseudo(), p, regle);
 }
 
 // --- Saisie (écrans) ----------------------------------------------------------------------------
@@ -662,7 +660,7 @@ export async function verifierSaisie(s: { pseudo?: string }): Promise<Partial<Re
  * E_prf et la règle du pseudo : le clic sur « Créer avec une passkey » n'attend plus aucune requête.
  */
 export async function preparerInscription(preuve: Preuve): Promise<void> {
-  const [c, e] = await Promise.all([api.inscriptionDebut(deps.net, preuve), ePrf(), salon()]);
+  const [c, e] = await Promise.all([api.inscriptionDebut(deps.net, preuve), ePrf(), reglePseudo()]);
   inscription = { ...c, recue: deps.maintenant(), ePrf: e };
 }
 
@@ -680,8 +678,8 @@ export function inscriptionPrete(): boolean {
  */
 export async function creerPasskey(pseudo: string, langue: string, parcours: ParcoursCreation = "defaut"): Promise<"cle" | "second"> {
   const ins = inscription;
-  if (!ins || !fraiche(ins) || !salonCharge) throw new Error("aucune_etape");
-  const { affiche, pCanon } = pseudoCanonDe(salonCharge, pseudo);
+  if (!ins || !fraiche(ins) || !pseudoCharge) throw new Error("aucune_etape");
+  const { affiche, pCanon } = pseudoCanonDe(pseudoCharge, pseudo);
   const user = ins.options.user as { id?: unknown } | undefined;
   const h = typeof user?.id === "string" ? unb64u(user.id) : new Uint8Array(0);
   if (h.length !== 16) throw new Error("reponse_invalide");

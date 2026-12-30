@@ -1,14 +1,12 @@
 // Compte par passkey et clé de récupération (conception 2026-11-22-compte-passkey-design.md §5,
-// §14) : engine/vectors/compte-v3.json rejoué par le build WebAssembly sous Node (le pseudo par
-// le module du salon), à partir des seules entrées du fichier ; dérivations recalculées à part
-// (HKDF de WebCrypto, SHA-256 de node:crypto) ; enveloppes et coffres refaits et ouverts par
-// WebCrypto, comme le site le fera (le fichier est écrit par le moteur avec l'AES-256-GCM natif
-// des apps : mêmes octets attendus).
+// §14) : engine/vectors/compte-v3.json rejoué par le build WebAssembly sous Node, à partir des
+// seules entrées du fichier ; dérivations recalculées à part (HKDF de WebCrypto, SHA-256 de
+// node:crypto) ; enveloppes et coffres refaits et ouverts par WebCrypto, comme le site le fera (le
+// fichier est écrit par le moteur avec l'AES-256-GCM natif des apps : mêmes octets attendus).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadEngine, type Wasm } from "./load";
-import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 
 const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/compte-v3.json", import.meta.url), "utf8"));
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
@@ -19,10 +17,8 @@ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const cat = (...p: Uint8Array[]) => new Uint8Array(Buffer.concat(p));
 
 let W: Wasm;
-let S: SalonEngine;
 beforeAll(async () => {
   W = (await loadEngine()).wasm;
-  S = await loadSalonEngine();
 });
 
 /** Résultat ou message d'erreur d'un appel. */
@@ -177,13 +173,13 @@ describe("compte-v3.json : rejoué par le moteur WebAssembly et WebCrypto", () =
     });
   }
 
-  it("pseudo (≥ 30 cas) : affichage, p_canon, réservé, ou erreur exacte (module du salon)", () => {
+  it("pseudo (≥ 30 cas) : affichage, p_canon, réservé, ou erreur exacte", () => {
     expect(V.pseudo.length).toBeGreaterThanOrEqual(30);
     for (const c of V.pseudo) {
       const got = out(() => {
-        const a = S.pseudoValide(text(c.entree_hex));
-        const p = S.cleUnicite(a);
-        return { affiche_hex: hex(utf8(a)), p_canon_hex: hex(utf8(p)), reserve: S.pseudoReserve(p), nouveau: !("error" in out(() => S.pseudoNouveau(a))) };
+        const a = W.pseudoValide(text(c.entree_hex));
+        const p = W.pseudoCanon(a);
+        return { affiche_hex: hex(utf8(a)), p_canon_hex: hex(utf8(p)), reserve: W.pseudoReserve(p), nouveau: !("error" in out(() => W.pseudoNouveau(a))) };
       });
       if (c.error) expect(got, c.label).toEqual({ error: c.error });
       else expect(got, c.label).toEqual({ ok: { affiche_hex: c.affiche_hex, p_canon_hex: c.p_canon_hex, reserve: c.reserve, nouveau: c.nouveau } });

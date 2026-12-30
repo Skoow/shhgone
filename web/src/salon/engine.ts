@@ -526,18 +526,8 @@ export type SalonEngine = {
   /** Clé d'unicité d'un pseudonyme vérifié ; c'est aussi le `p_canon` du compte (envoyé au serveur). */
   cleUnicite(s: string): string;
   /**
-   * Pseudo du compte (même règle que `verifierPseudo`) : nettoyé (affichage), sinon l'erreur
-   * détaillée `pseudo_longueur` ou `pseudo_caracteres`. Ici et non dans le
-   * moteur des partages, pour ne pas y mettre les tables Unicode de la règle.
-   */
-  pseudoValide(s: string): string;
-  /** `pseudoValide` pour un pseudo choisi maintenant : sans « - » (D42-159). */
-  pseudoNouveau(s: string): string;
-  /** Vrai si `p_canon` (`cleUnicite`) est celui d'un pseudo réservé. */
-  pseudoReserve(pCanon: string): boolean;
-  /**
    * Pseudonyme de salon (accents latins permis : décision du 6 décembre, n° 27) : même règle que
-   * `verifierPseudo`, avec l'erreur détaillée de `pseudoValide`.
+   * `verifierPseudo`, avec l'erreur détaillée (`pseudo_longueur`, `pseudo_caracteres`).
    */
   pseudoSalonValide(s: string): string;
   /** Pseudonyme sans ses accents (« Chloé » → « Chloe ») : forme comparée aux pseudos de compte. */
@@ -630,9 +620,6 @@ function moteur(g: number): SalonEngine {
     nettoyerNomSalon: (s) => (texte(s), a(() => wasm.nettoyerNomSalon(s))),
     verifierPseudo: (s) => (texte(s), a(() => wasm.verifierPseudo(s))),
     cleUnicite: (s) => (texte(s), a(() => wasm.cleUnicite(s))),
-    pseudoValide: (s) => (texte(s), a(() => wasm.pseudoValide(s))),
-    pseudoNouveau: (s) => (texte(s), a(() => wasm.pseudoNouveau(s))),
-    pseudoReserve: (s) => (texte(s), a(() => wasm.pseudoReserve(s))),
     pseudoSalonValide: (s) => (texte(s), a(() => wasm.pseudoSalonValide(s))),
     pseudoSansAccents: (s) => (texte(s), a(() => wasm.pseudoSansAccents(s))),
     pseudoReserveSalon: (s) => (texte(s), a(() => wasm.pseudoReserveSalon(s))),

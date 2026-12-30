@@ -77,7 +77,7 @@ fn pseudo_nettoye(s: &str) -> String {
 /// `pseudo_caracteres` (caractère refusé, ou pas de lettre ni de chiffre en premier). Accepte les
 /// pseudos déjà pris avec un `-` ; pour en choisir un : [`pseudo_nouveau`]. Ne dit pas s'il est réservé
 /// (`compte::pseudo_reserve`).
-/// Toute erreur nouvelle ici doit aussi être traduite par `erreur_pseudo` (engine/salon-wasm).
+/// Toute erreur nouvelle ici doit aussi être traduite par `erreur_pseudo` (engine/salon-wasm, pseudo de salon).
 pub fn pseudo_valide(s: &str) -> Result<String> {
     if s.len() > PSEUDO_BRUT_MAX {
         return Err(Error::PseudoLongueur);

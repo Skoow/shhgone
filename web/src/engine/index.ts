@@ -212,9 +212,24 @@ export function cleAppareil(kCompte: Uint8Array): Promise<Uint8Array<ArrayBuffer
   return run((e) => e.wasm.cleAppareil(kCompte) as Uint8Array<ArrayBuffer>);
 }
 
-// Pseudo du compte : moteur du salon (src/salon/engine.ts : pseudoValide, cleUnicite = p_canon,
-// pseudoReserve), qui a déjà les tables Unicode de sa règle ; ici, elles pèseraient 50 Ko de plus
-// en brotli sur toutes les pages de partage.
+/** Règle du pseudo (engine/core/src/texte.rs), synchrone une fois le moteur chargé. */
+export type MoteurPseudo = {
+  /** Pseudo nettoyé (affichage), sinon pseudo_longueur ou pseudo_caracteres. */
+  pseudoValide(s: string): string;
+  /** Pour un pseudo choisi maintenant : 3 caractères au moins, sans « - » (D42-159). */
+  pseudoNouveau(s: string): string;
+  /** p_canon d'un pseudo valide (envoyé au serveur). */
+  pseudoCanon(s: string): string;
+  pseudoReserve(pCanon: string): boolean;
+};
+export function moteurPseudo(): Promise<MoteurPseudo> {
+  // Instance arrêtée par une panique : plus aucun appel dedans.
+  const g = <T>(f: (s: string) => T) => (s: string) => {
+    if (broken) throw corrupt();
+    return f(s);
+  };
+  return run(({ wasm }) => ({ pseudoValide: g(wasm.pseudoValide), pseudoNouveau: g(wasm.pseudoNouveau), pseudoCanon: g(wasm.pseudoCanon), pseudoReserve: g(wasm.pseudoReserve) }));
+}
 
 // --- Compte par passkey (conception 2026-11-22-compte-passkey-design.md §5 ; vecteurs
 // engine/vectors/compte-v3.json) : le moteur dérive (HKDF, codage de la clé de récupération),

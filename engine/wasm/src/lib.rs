@@ -29,7 +29,7 @@ use shhdrop_core::link::{self, ParsedLink};
 use shhdrop_core::manifest::{self, Clean, Kind, Manifest};
 use shhdrop_core::platform::{KeyHandle, NONCE_LEN, Opened, Platform, SecretBuf, TAG_LEN};
 use shhdrop_core::reader::{Part, Reader, Segments};
-use shhdrop_core::{Error, KLien, KMdp, Result, SGestion, Seed, compte, encoding, password};
+use shhdrop_core::{Error, KLien, KMdp, Result, SGestion, Seed, compte, encoding, password, texte};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
@@ -784,9 +784,30 @@ pub fn password_key_for_create(
 // ---------------------------------------------------------------------------------------------
 // Compte (clés des coffres tirées de K_compte ; conception du compte par passkey §5.1)
 // ---------------------------------------------------------------------------------------------
-// Le pseudo (`pseudoValide`, `pseudoReserve` ; `p_canon` = `cleUnicite`) est exposé par le module
-// du salon (`shhdrop-salon-wasm`), qui a déjà les tables Unicode de sa règle : ici, elles pèseraient
-// 50 Ko de plus en brotli sur toutes les pages de partage (mesuré le 14 novembre).
+
+/// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`.
+#[wasm_bindgen(js_name = pseudoValide)]
+pub fn pseudo_valide(s: &str) -> core::result::Result<String, JsValue> {
+    texte::pseudo_valide(s).map_err(js_err)
+}
+
+/// `pseudoValide` pour un pseudo choisi maintenant : 3 caractères au moins, sans `-` (D42-159).
+#[wasm_bindgen(js_name = pseudoNouveau)]
+pub fn pseudo_nouveau(s: &str) -> core::result::Result<String, JsValue> {
+    texte::pseudo_nouveau(s).map_err(js_err)
+}
+
+/// `p_canon` d'un pseudo rendu par `pseudoValide` (sosies confondus).
+#[wasm_bindgen(js_name = pseudoCanon)]
+pub fn pseudo_canon(s: &str) -> String {
+    texte::pseudo_canon(s)
+}
+
+/// Vrai si `p_canon` est celui d'un pseudo réservé.
+#[wasm_bindgen(js_name = pseudoReserve)]
+pub fn pseudo_reserve(canon: &str) -> bool {
+    compte::pseudo_reserve(canon)
+}
 
 /// Clé de 32 octets venue de JavaScript (`K_compte`, sortie PRF), recopiée dans un tampon effacé.
 fn key32(a: &Uint8Array) -> Result<Zeroizing<[u8; 32]>> {
