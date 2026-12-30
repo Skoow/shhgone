@@ -736,6 +736,7 @@ export async function enregistrerNouvelleCle(): Promise<void> {
   nouvelleCle = null;
   account.recupere = false;
   cleDepuis = null; // la preuve de l'ancienne clé ne vaut plus rien
+  if (account.demande?.geste === "cle") account.demande = null;
   await memoriser(o);
 }
 

@@ -270,6 +270,7 @@ export const fr = {
   "account.request.go": "Continuer",
   "account.request.cancel": "Annuler la demande",
   "account.confirm.key": "Confirmer avec ma clé",
+  "account.request.cancelled": "Demande annulée.",
   "account.recovery.refused": "Ton téléphone a refusé une demande faite avec cette clé. Si ce n'était pas toi, quelqu'un la connaît\u202f: crée une nouvelle clé.",
   "account.err.attente": "Ton téléphone doit d'abord accepter, ou 24\u202fh passer.",
   "account.err.demande": "Une autre demande est en cours\u202f: annule-la d'abord dans «\u00a0Ton téléphone\u00a0».",

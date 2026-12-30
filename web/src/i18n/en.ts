@@ -269,6 +269,7 @@ export const en = {
   "account.request.go": "Continue",
   "account.request.cancel": "Cancel the request",
   "account.confirm.key": "Confirm with my key",
+  "account.request.cancelled": "Request cancelled.",
   "account.recovery.refused": "Your phone refused a request made with this key. If that wasn't you, someone knows it: create a new key.",
   "account.err.attente": "Your phone has to accept first, or 24\u00a0hours have to pass.",
   "account.err.demande": "Another request is in progress: cancel it first in “Your phone”.",

@@ -138,6 +138,30 @@ describe("« Ton téléphone »", () => {
     expect(el("[data-message]")!.textContent).toBe("Téléphone déconnecté.");
   });
 
+  it("demande annulée ailleurs : dite ; faite, ou accord déjà utilisé : rien de tel", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    srv.reglages.attend = true;
+    autrePasskey();
+    await parPasskey();
+    const disparue = async (demande: { geste: string; accord: boolean; passkey: string }, avant = () => {}) => {
+      dire("");
+      srv.reglages.demande = { fin: 1_798_000_020, ...demande };
+      vi.advanceTimersByTime(20_000);
+      await attendre();
+      expect(el("[data-demande]")).not.toBeNull();
+      avant();
+      srv.reglages.demande = null;
+      vi.advanceTimersByTime(20_000);
+      await attendre();
+      expect(el("[data-demande]")).toBeNull();
+      return el("[data-message]")?.textContent ?? "";
+    };
+    expect(await disparue({ geste: "code", accord: false, passkey: "" })).toBe("Demande annulée.");
+    expect(await disparue({ geste: "code", accord: true, passkey: "" })).toBe("");
+    const visee = compte().passkeys[1]!.credId;
+    expect(await disparue({ geste: "passkey_retrait", accord: false, passkey: visee }, () => void compte().passkeys.pop())).toBe("");
+  });
+
   it("« Ne pas attendre » : la clé en plus de la passkey ; fausse, dite sous le champ ; puis « Continuer »", async () => {
     srv.reglages.attend = true;
     await parPasskey();

@@ -35,10 +35,16 @@
   const nom = $derived(account.profil?.pseudo ?? "");
   const etroit = new MediaQuery("max-width: 767px");
 
-  /** Sans réponse, ce qui est affiché reste ; session fermée : la page de connexion le dit. */
+  /** Sans réponse, ce qui est affiché reste ; session fermée : la page de connexion le dit. Une demande qui attendait
+   *  encore et n'est plus là, sans avoir été faite, a été annulée ailleurs. */
   const relire = async (): Promise<void> => {
     if (account.etat !== "ouvert") return;
+    const avant = account.demande;
     await Promise.all([etatCompte(), listePasskeys()]).catch(() => undefined);
+    if (!avant || avant.accord || account.demande || !account.infos?.attend) return;
+    if (avant.geste === "passkey_retrait" && !account.passkeys?.some((p) => p.id === avant.passkey)) return;
+    await tick();
+    if (!message.texte) dire(t("account.request.cancelled"));
   };
   const VITE_MS = 5000;
   const CALME_MS = 20_000;
