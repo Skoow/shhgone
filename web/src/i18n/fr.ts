@@ -1447,7 +1447,7 @@ export const fr = {
   "salon.room.wait.long": "Le message n'est pas encore parti. La discussion attend qu'un participant en ligne termine la mise à jour des clés.",
   "salon.room.reconnect": "Connexion perdue. Reconnexion…",
   "salon.room.waitgroup": "Entrée dans la discussion en cours. Vos messages partiront ensuite.",
-  "salon.room.waitgroup.personne": "Si l'attente dure, la discussion date d'avant le 9\u202fdécembre\u202f: vous entrerez dès qu'un membre reviendra.",
+  "salon.room.waitgroup.personne": "Si l'attente dure, vous entrerez dès qu'un membre sera en ligne.",
   "salon.room.ralenti": "Doucement\u202f: envoi repris dans {duree}.",
   "salon.room.toolong": "Ce texte est trop long pour un message. Envoyez-le en fichier .txt ou raccourcissez-le.",
   "salon.room.invalid": "Ce message ne peut pas être envoyé.",

@@ -98,14 +98,15 @@ export const test = base.extend<{ relais: Relais; transport: "udp" | "tcp" }, { 
 });
 
 /**
- * Garde chaque RTCPeerConnection de la page, pour lire ensuite par où passe le média. Et
+ * Garde chaque RTCPeerConnection de la page, pour lire ensuite par où passe le média, et chaque
+ * piste de micro ou de caméra obtenue (`__pistes`), pour vérifier qu'elle est relâchée. Et
  * `__bloquerSon` : tant qu'il est vrai, play() d'un <audio> arrêté est refusé hors d'un geste de
  * l'utilisateur, comme par la politique de lecture automatique d'un navigateur (NotAllowedError),
  * pour essayer « Activer le son ».
  */
 export async function espionner(ctx: BrowserContext): Promise<void> {
   await ctx.addInitScript(() => {
-    const w = window as unknown as { __pcs: RTCPeerConnection[]; __bloquerSon: boolean; RTCPeerConnection: typeof RTCPeerConnection };
+    const w = window as unknown as { __pcs: RTCPeerConnection[]; __pistes: MediaStreamTrack[]; __bloquerSon: boolean; RTCPeerConnection: typeof RTCPeerConnection };
     w.__bloquerSon = false;
     // Geste : seulement pendant la tâche d'un clic (pas l'activation de quelques secondes de
     // Chromium, qui laisserait passer la lecture lancée juste après « Décrocher »).
@@ -123,6 +124,15 @@ export async function espionner(ctx: BrowserContext): Promise<void> {
       if (w.__bloquerSon && this instanceof HTMLAudioElement && this.paused && !geste) return Promise.reject(new DOMException("lecture refusée (essai)", "NotAllowedError"));
       return jouer.call(this);
     };
+    w.__pistes = [];
+    const medias = navigator.mediaDevices;
+    const obtenir = medias?.getUserMedia.bind(medias);
+    if (medias)
+      medias.getUserMedia = async (c) => {
+        const f = await obtenir(c);
+        w.__pistes.push(...f.getTracks());
+        return f;
+      };
     w.__pcs = [];
     const Vrai = w.RTCPeerConnection;
     w.RTCPeerConnection = class extends Vrai {

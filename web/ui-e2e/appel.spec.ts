@@ -148,11 +148,12 @@ const repriseEcrite = (page: Page) =>
     ["preuves", "etats"],
   );
 
-async function inviter(browser: Browser, use: object, lien: string, mdp: string, pseudo: string, pass?: Parameters<typeof passOffert>[1]): Promise<{ ctx: BrowserContext; page: Page; erreurs: string[] }> {
+async function inviter(browser: Browser, use: object, lien: string, mdp: string, pseudo: string, pass?: Parameters<typeof passOffert>[1], avant?: (p: Page) => Promise<void>): Promise<{ ctx: BrowserContext; page: Page; erreurs: string[] }> {
   const ctx = await browser.newContext({ ...use, locale: "fr-FR", timezoneId: "Europe/Paris", permissions: ["camera", "microphone"] });
   await espionner(ctx);
   const page = await ctx.newPage();
   if (pass) await passOffert(page, pass);
+  await avant?.(page);
   const erreurs: string[] = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.on("console", (m) => /Refused to|Content Security Policy/.test(m.text()) && erreurs.push(m.text()));
@@ -422,6 +423,80 @@ test("à deux : attente lisible, raccrocher termine l'appel des deux côtés, m�
     await expect(fil(page).getByText(/^Appel sans réponse/)).toBeVisible();
   } finally {
     await b.ctx.close();
+  }
+});
+
+// Deux invités prennent le même pseudonyme pendant leur appel (réception de C retenue : il ne voit
+// pas que B l'a pris avant lui). L'appel continue, C choisit un autre pseudonyme par-dessus ; puis
+// chaque façon de finir relâche vraiment micro et caméra.
+test("pseudonyme pris par un autre pendant un appel : l'appel continue, un autre est demandé ; ensuite micro et caméra relâchés", async ({ page, context, shh, browser }, info) => {
+  const r = randomBytes(4).toString("hex");
+  await espionner(context);
+  const { lien, mdp } = await salonDeA(page, shh, r);
+  const b = await inviter(browser as Browser, info.project.use, lien, mdp, "Hugo", shh);
+  let retenir = false;
+  const retenus: (() => void)[] = [];
+  const c = await inviter(browser as Browser, info.project.use, lien, mdp, "Lina", shh, (p) =>
+    p.routeWebSocket(/.*/, (ws) => {
+      ws.connectToServer().onMessage((m) => {
+        if (retenir) retenus.push(() => ws.send(m));
+        else ws.send(m);
+      });
+    }),
+  );
+  const pistes = (p: Page) => p.evaluate(() => (window as unknown as { __pistes: MediaStreamTrack[] }).__pistes.map((t) => t.readyState));
+  const moi = (p: Page) => p.locator("[data-salon-moi]");
+  const champPseudo = (p: Page) => moi(p).getByLabel("Pseudonyme pour cette discussion", { exact: true });
+  const enregistrer = (p: Page) => moi(p).getByRole("button", { name: "Enregistrer", exact: true });
+  const renommer = async (p: Page, pseudo: string) => {
+    await bouton(p, "Réduire l'appel").click();
+    await p.locator("[data-salon-options]").click();
+    await p.locator("[data-opt-params]").click();
+    await bouton(p, "Changer de pseudonyme").click();
+    await champPseudo(p).fill(pseudo);
+  };
+  try {
+    await appelVideo(b.page);
+    await b.page.getByRole("dialog").getByRole("button", { name: /^Appeler/ }).click();
+    await c.page.locator("[data-sonnerie]").getByRole("button", { name: "Décrocher", exact: true }).click();
+    for (const p of [b.page, c.page]) await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+    await renommer(b.page, "Zedbis");
+    await renommer(c.page, "Zedbis");
+    retenir = true;
+    await enregistrer(b.page).click();
+    await expect(champPseudo(b.page)).toHaveCount(0);
+    await expect(page.getByRole("log").getByText(/Zedbis/).first()).toBeVisible();
+    await enregistrer(c.page).click();
+    await expect(champPseudo(c.page)).toHaveCount(0);
+    retenir = false;
+    for (const f of retenus) f();
+
+    // Dit aussitôt, sans attendre un message ; l'appel n'a pas bougé.
+    await expect(moi(c.page).getByText("Ce pseudonyme vient d'être pris par quelqu'un d'autre. Choisissez-en un autre.")).toBeVisible();
+    await expect(appel(c.page)).toBeVisible();
+    expect(await pistes(c.page)).toEqual(["live", "live"]);
+    await capture(c.page, "appel-pseudo-refuse");
+    await champPseudo(c.page).fill("Zedter");
+    await enregistrer(c.page).click();
+    await expect(champPseudo(c.page)).toHaveCount(0);
+    await expect(fil(page).getByText(/Zedter/).first()).toBeVisible();
+    await expect(tuiles(b.page).and(b.page.locator("[data-lien='lie']"))).toHaveCount(1);
+
+    // C quitte la discussion en plein appel, B raccroche.
+    await c.page.keyboard.press("Escape");
+    await c.page.locator("[data-salon-options]").click();
+    await c.page.locator("[data-opt-quitter]").click();
+    await c.page.locator("dialog[open]").getByRole("button", { name: /^Quitter/ }).click();
+    await expect(appel(c.page)).toHaveCount(0);
+    expect(await pistes(c.page)).toEqual(["ended", "ended"]);
+    await b.page.keyboard.press("Escape");
+    await bouton(b.page, "Raccrocher").click();
+    await expect(appel(b.page)).toHaveCount(0);
+    expect(await pistes(b.page)).toEqual(["ended", "ended"]);
+    expect([...b.erreurs, ...c.erreurs]).toEqual([]);
+  } finally {
+    await b.ctx.close();
+    await c.ctx.close();
   }
 });
 

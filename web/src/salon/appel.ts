@@ -351,6 +351,8 @@ export class Appel {
   /** On nous appelle (D42-67) ; null sinon. */
   sonnerie: Sonnerie | null = null;
   #finSonnerie: (() => void) | null = null;
+  /** Ceux qui nous appellent, dans l'ordre, et la fin de leurs 30 s. */
+  #appelants = new Map<number, { video: boolean; fin: number }>();
   /** Ceux que nous appelons, et où en est chacun. */
   appeles = new Map<number, Appele>();
   #minuteursAppeles = new Map<number, () => void>();
@@ -713,10 +715,29 @@ export class Appel {
   }
 
   #arreterSonnerie(): void {
+    this.#appelants.clear();
+    this.#majSonnerie();
+  }
+
+  /**
+   * Sonnerie affichée : celle en cours tant que son appelant est là et que ses 30 s durent, sinon
+   * le plus ancien des autres appelants présents, jusqu'à la fin des siennes. Un appel audio ne devient
+   * jamais vidéo au moment où l'on décroche : le suivant n'est en vidéo que si le précédent l'était.
+   */
+  #majSonnerie(): void {
+    const t = this.#d.maintenant();
+    for (const [s, x] of this.#appelants) if (x.fin <= t) this.#appelants.delete(s);
+    const avant = this.sonnerie;
+    if (avant && this.#appelants.has(avant.de)) return;
     this.#finSonnerie?.();
-    this.#finSonnerie = null;
-    if (this.sonnerie === null) return;
-    this.sonnerie = null;
+    const suivant = [...this.#appelants].find(([s]) => this.#presents.has(s));
+    this.sonnerie = suivant ? { de: suivant[0], video: suivant[1].video && avant?.video !== false } : null;
+    this.#finSonnerie = suivant
+      ? this.#d.plusTard(suivant[1].fin - t, () => {
+          this.#majSonnerie();
+          this.#d.change();
+        })
+      : null;
     this.#majSon();
   }
 
@@ -892,14 +913,11 @@ export class Appel {
    * il est parti parce que son appel gratuit était fini (APPELS-10).
    */
   parti(siege: number, gratuit = false): void {
-    if (this.sonnerie?.de === siege) {
-      // Celui qui nous appelait a raccroché : la sonnerie s'arrête.
-      this.#arreterSonnerie();
-      this.#d.change();
-    }
     if (this.manque?.de === siege) this.manque = null;
     this.#offresTot.delete(siege);
     const etait = this.#presents.delete(siege);
+    this.#appelants.delete(siege);
+    this.#majSonnerie();
     if (!etait && !this.#paires.has(siege)) return;
     if (etait && this.#dans) {
       this.#d.annonce?.("depart");
@@ -971,30 +989,31 @@ export class Appel {
    * Sonnerie reçue : seulement si elle nous vise, pour l'appel connu, et hors de l'appel. En
    * attente des appels gratuits (sans pass sur l'appareil) : ni sonnerie ni vibration, refus
    * envoyé tout seul (l'appelant lit « ne peut pas rejoindre pour le moment ») et une ligne
-   * discrète (n° 28). Une sonnerie en cours n'est ni prolongée ni remplacée : un appel audio ne
-   * devient pas vidéo au moment où l'on décroche (audit du 29 décembre 2026).
+   * discrète (n° 28). Une sonnerie répétée ne prolonge ni ne change la première ; un autre appelant
+   * attend son tour (`#majSonnerie`).
    */
   #sonne(siege: number, id: string, video: boolean, pour: number[]): void {
-    if (!pour.includes(this.#d.moi) || this.#dans || this.#entree || this.sonnerie) return;
+    if (!pour.includes(this.#d.moi) || this.#dans || this.#entree || this.#appelants.has(siege)) return;
+    const attente = !this.offre && this.temps().attente > 0;
+    const appelant = { video, fin: this.#d.maintenant() + SONNERIE_MS };
     if (this.#id === null) this.#adopter(id);
-    if (id !== this.#id) return;
+    if (id !== this.#id) {
+      // Deux appels lancés en même temps : gardé jusqu'à ce que les deux n'en fassent qu'un (`#present`).
+      if (!attente) this.#appelants.set(siege, appelant);
+      return;
+    }
     // Présence perdue (trame volatile) : la sonnerie la vaut ; relais seulement tant qu'elle n'a rien dit d'autre.
     if (!this.#presents.has(siege)) this.#present(siege, id, video, false, true);
-    if (!this.offre && this.temps().attente > 0) {
+    if (attente) {
       this.#mettre({ k: "appel_refus", appel: deHex(id), attente: true });
       this.manque = { de: siege, video };
       this.#veiller();
       this.#d.change();
       return;
     }
-    this.sonnerie = { de: siege, video };
-    this.#finSonnerie = this.#d.plusTard(SONNERIE_MS, () => {
-      this.#finSonnerie = null;
-      this.#arreterSonnerie();
-      this.#d.change();
-    });
+    this.#appelants.set(siege, appelant);
+    this.#majSonnerie();
     this.#veiller();
-    this.#majSon();
     this.#d.change();
   }
 
@@ -1002,7 +1021,8 @@ export class Appel {
     if (this.#id === null) this.#adopter(id);
     else if (id !== this.#id && !this.#dans && !this.#entree && this.#presents.size === 1 && this.#presents.has(siege)) {
       // Le seul présent en annonce un autre (page rechargée sans avoir raccroché) : l'ancien est fini.
-      this.#arreterSonnerie();
+      this.#appelants.delete(siege);
+      this.#majSonnerie();
       this.#bascules.clear();
       this.#adopter(id);
     } else if (id !== this.#id) {
@@ -1021,6 +1041,7 @@ export class Appel {
     const avant = this.#presents.get(siege);
     this.#presents.set(siege, { vu: this.#d.maintenant(), video, muet, masque, essais: avant?.essais ?? 0 });
     if (this.appeles.has(siege)) this.#appele(siege, null);
+    this.#majSonnerie();
     if (this.#dans) {
       this.debut ??= this.#d.maintenant();
       // Un nouveau venu ne sait pas encore qui est là : on se redit aussitôt.
@@ -1275,7 +1296,8 @@ export class Appel {
   #finSiVide(): void {
     if (this.#presents.size === 0 && !this.#dans) {
       if (this.sonnerie) {
-        this.#arreterSonnerie();
+        this.#appelants.delete(this.sonnerie.de);
+        this.#majSonnerie();
         this.#d.change();
       }
       this.#id = null;

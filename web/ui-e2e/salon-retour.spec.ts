@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
-import { inscrire, quitterCompteCree } from "./inscription-helpers";
+import { creerSalonInvitez, inscrire, quitterCompteCree } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -98,6 +98,53 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
 
   await pageB.context().close();
   await pageC.context().close();
+});
+
+// À deux, seuls : deux messages écrits hors ligne arrivent au retour du réseau, une seule fois, que
+// l'autre ait écrit ou non pendant la coupure (défaut trouvé le 29 décembre 2026 : trame renvoyée).
+test("à deux, deux messages écrits hors ligne : reçus une seule fois au retour du réseau", async ({ page, shh, browser }) => {
+  await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
+  await quitterCompteCree(page);
+  const { lien, mdp } = await creerSalonInvitez(page);
+  const pageB = await invite(browser as Browser, lien, mdp, "Bruno");
+  await envoyer(page, "un");
+  await expect(texte(pageB, "un")).toBeVisible({ timeout: 30_000 });
+  await envoyer(pageB, "deux");
+  await expect(texte(page, "deux")).toBeVisible({ timeout: 30_000 });
+  for (const pendant of [false, true]) {
+    const messages = [1, 2].map((i) => `hors ligne ${pendant ? "croisé " : ""}${i}`);
+    await pageB.context().setOffline(true);
+    for (const m of messages) {
+      await saisie(pageB).fill(m);
+      await saisie(pageB).press("Enter");
+    }
+    if (pendant) await envoyer(page, "pendant");
+    await pageB.waitForTimeout(3_000);
+    await pageB.context().setOffline(false);
+    for (const m of messages) await expect(texte(page, m)).toBeVisible({ timeout: 60_000 });
+    if (pendant) await expect(texte(pageB, "pendant")).toBeVisible({ timeout: 30_000 });
+    await envoyer(page, `reçus ${pendant}`);
+    await expect(texte(pageB, `reçus ${pendant}`)).toBeVisible({ timeout: 30_000 });
+    for (const p of [page, pageB]) for (const m of messages) await expect(texte(p, m)).toHaveCount(1);
+  }
+  await pageB.context().close();
+});
+
+test("invitation illisible (panne du serveur, réseau coupé) : « Réessayer » la rouvre sans retoucher le lien", async ({ page, shh, browser }) => {
+  await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
+  await quitterCompteCree(page);
+  const { lien } = await creerSalonInvitez(page);
+  for (const statut of [503, 0]) {
+    const ctx = await browser.newContext({ locale: "fr-FR", timezoneId: "Europe/Paris" });
+    const p = await ctx.newPage();
+    await p.route("**/api/rooms/meta*", (r) => (statut ? r.fulfill({ status: statut, contentType: "application/json", body: '{"error":"x"}' }) : r.abort("connectionreset")));
+    await p.goto(lien);
+    await expect(bouton(p, "Réessayer")).toBeVisible({ timeout: 60_000 });
+    await p.unroute("**/api/rooms/meta*");
+    await bouton(p, "Réessayer").click();
+    await expect(champ(p, "Mot de passe de la discussion")).toBeVisible({ timeout: 30_000 });
+    await ctx.close();
+  }
 });
 
 // Retour après une absence (décision n° 5, précisée par le propriétaire) : le fil s'ouvre sur le

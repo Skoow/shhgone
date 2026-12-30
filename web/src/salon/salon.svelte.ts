@@ -1087,18 +1087,26 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
     change: () => {
       vue.rev++;
       suivreAppel(x);
+      if (x.conv?.pseudoRefuse) redemanderPseudo(x);
     },
     annonce: (a) => signalAppel(a),
-    // Mode silencieux : la carte d'appel s'affiche, sans son ni vibration (APPELS-11).
-    sonnerie: (m) => sonnerieAppel(m === "entrant" && enSilence(vue.silence, Date.now()) ? null : m),
+    // Mode silencieux : la carte d'appel s'affiche, sans son ni vibration (APPELS-11). Champ du
+    // pseudonyme : pas de carte, donc pas de son.
+    sonnerie: (m) => sonnerieAppel(m === "entrant" && (vue.etape === "explication" || enSilence(vue.silence, Date.now())) ? null : m),
   });
 }
 
-/** Notre pseudonyme pris par un siège arrivé avant : retour au champ. */
-function redemanderPseudo(): void {
+/**
+ * Notre pseudonyme pris par un siège arrivé avant : retour au champ. En appel, on y reste (jamais
+ * d'écran quitté micro ouvert) : le champ s'ouvre dans la conversation (Conversation.svelte), et
+ * l'appel fini sans nouveau pseudonyme ramène ici.
+ */
+function redemanderPseudo(x: Session): void {
   if (vue.etape !== "conversation") return;
   vue.monPseudo = null;
+  if (x.appel?.etat === "dans" || x.appel?.etat === "entree") return;
   vue.etape = "explication";
+  x.appel?.resonner();
 }
 
 function surEvenement(x: Session, ev: EvClient): void {
@@ -1184,7 +1192,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       // Réaction ou modification d'un message déjà retiré (arrivée après le retrait) : jamais gardée.
       if ((m.k === "reaction" || m.k === "modif") && conv.estRetire(hexDe(m.cible))) break;
       noterMessage(x, ev.seq, ev.siege, ev.epoque, ev.enveloppe);
-      if (conv.pseudoRefuse) redemanderPseudo();
+      if (conv.pseudoRefuse) redemanderPseudo(x);
       break;
     }
     case "expires":
@@ -1217,7 +1225,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       if (p) {
         profilsEnVol.delete(ev.local);
         conv.monProfil(p.pseudo, p.couleur, ev.seq);
-        if (conv.pseudoRefuse) redemanderPseudo();
+        if (conv.pseudoRefuse) redemanderPseudo(x);
       }
       break;
     }
@@ -1789,6 +1797,7 @@ export function changerPseudo(pseudo: string): "longueur" | "caracteres" | "pris
   if (!("ok" in v)) return v.code;
   if (v.ok === vue.monPseudo) return "inchange";
   vue.monPseudo = v.ok;
+  x.conv.pseudoRefuse = false;
   envoyerProfil(x);
   ecrirePreuve(x);
   vue.rev++;

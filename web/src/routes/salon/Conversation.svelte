@@ -159,6 +159,10 @@
   let emojis = $state(false);
   /** Panneau « Paramètres du salon » (participants, règle d'effacement, gestion) ouvert. */
   let params = $state(false);
+  // Pseudonyme pris par un autre pendant un appel : le champ s'ouvre par-dessus, l'appel continue.
+  $effect(() => {
+    if (vue.monPseudo === null) params = true;
+  });
   let erreur = $state("");
   // Limite de trames du serveur (0x0B) : l'envoi repart tout seul ; on le dit au lieu de rester muet.
   const ralenti = $derived(ralentiRestant(vue.ralentiJusqua, maintenant));

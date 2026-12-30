@@ -1437,7 +1437,7 @@ export const en = {
   "salon.room.wait.long": "The message has not left yet. The chat is waiting for an online participant to finish updating the keys.",
   "salon.room.reconnect": "Connection lost. Reconnecting…",
   "salon.room.waitgroup": "Entering the chat. Your messages will leave then.",
-  "salon.room.waitgroup.personne": "If this takes long, the chat predates December 9: you will get in as soon as a member comes back.",
+  "salon.room.waitgroup.personne": "If this takes long, you will get in as soon as a member is online.",
   "salon.room.ralenti": "Slow down: sending resumes in {duree}.",
   "salon.room.toolong": "This text is too long for one message. Send it as a .txt file or shorten it.",
   "salon.room.invalid": "This message cannot be sent.",

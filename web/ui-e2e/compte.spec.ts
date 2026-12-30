@@ -89,8 +89,8 @@ async function authentificateur(page: Page, prf: boolean): Promise<{ cdp: CDPSes
   return { cdp, id: authenticatorId };
 }
 
-/** Inscription par la page ; rend la clé de récupération affichée (« XXXX-…-XXXX »). */
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<string> {
+/** Inscription par la page jusqu'à « Terminer », pas encore touché ; rend la clé de récupération affichée (« XXXX-…-XXXX »). */
+async function remplirInscription(page: Page, origin: string, pseudo: string): Promise<string> {
   await page.goto(origin + "/account/sign-up");
   await expect(titre(page, "Créer un compte")).toBeVisible();
   await champ(page, "Pseudo").fill(pseudo);
@@ -107,6 +107,12 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<str
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[k - 1]!.toLowerCase());
   // Plus de case « Rester connecté » (D42-65) : la session est toujours gardée.
   await expect(page.getByLabel("Rester connecté sur cet appareil")).toHaveCount(0);
+  return cle;
+}
+
+/** Inscription entière ; rend la clé de récupération. */
+async function inscrire(page: Page, origin: string, pseudo: string): Promise<string> {
+  const cle = await remplirInscription(page, origin, pseudo);
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
   return cle;
@@ -178,6 +184,31 @@ test("inscription, déconnexion, connexion en un clic ; session gardée au recha
     expect(r.body, r.url).not.toMatch(/"results"|hmacGetSecret/);
     expect(findIn(Buffer.from(`${r.url} ${JSON.stringify(r.headers)} ${r.body}`), [...prf, ...formesCle(cle), needle("pseudo affiché", pseudo)]), r.url).toEqual([]);
   }
+});
+
+// La réponse de la création se perd alors que le serveur a créé le compte : « Terminer » ne peut plus
+// aboutir ; la page le dit et mène à la connexion, qui marche.
+test("inscription : panne du serveur, puis réponse perdue ; « peut-être déjà créé », puis connexion", async ({ page, shh }) => {
+  await authentificateur(page, true);
+  let essai = 0;
+  await page.route("**/api/account/signup/finish", async (r) => {
+    essai++;
+    if (essai === 1) return r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"x"}' });
+    if (essai > 2) return r.continue();
+    await r.fetch();
+    return r.abort("connectionreset");
+  });
+  const peutEtre = page.getByText("Votre compte est peut-être déjà créé.", { exact: false });
+  await remplirInscription(page, shh.origin, `Per${randomBytes(3).toString("hex")}`);
+  for (const n of [1, 2, 3]) {
+    await bouton(page, "Terminer").click();
+    await expect.poll(() => essai).toBe(n);
+  }
+  await expect(peutEtre).toBeVisible({ timeout: 30_000 });
+  await capture(page, "inscription-peut-etre-creee");
+  await page.locator("main").getByRole("button", { name: "Se connecter", exact: true }).click();
+  await expect(titre(page, "Se connecter")).toBeVisible();
+  expect(await connecter(page, shh.origin)).toBe("ouvert");
 });
 
 // D42-59 (2 décembre) : sur ordinateur, la passkey du compte est toujours créée sur le téléphone

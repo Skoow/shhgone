@@ -2,7 +2,7 @@
   // Participants (spec §39.5, v3 §14.1) : couleur, pseudonyme (jamais la couleur seule), « vous »,
   // créateur, en ligne ou dernière connexion (heure de cet appareil, à la minute).
   // Exclusion (créateur) ; les codes de vérification sont dans Chiffrement.svelte.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { texteDebit } from "../../ui/debit-texte";
   import * as S from "../../salon/salon.svelte";
@@ -54,7 +54,7 @@
   // maintenant Y ». Avec un compte, le salon porte le pseudo du compte : il se change dans le
   // profil (décision n° 13, 3 changements sur 12 mois glissants), pas ici.
   const connecte = $derived(vue.connexion === "ouvert");
-  const pseudoCompte = __COMPTES__ && S.pseudoPropose() !== "" && vue.monPseudo === S.pseudoPropose();
+  const pseudoCompte = $derived(__COMPTES__ && S.pseudoPropose() !== "" && vue.monPseudo === S.pseudoPropose());
   let photo = $state<Uint8Array | null>(S.maPhoto());
   let edition = $state(false);
   let nouveau = $state("");
@@ -68,6 +68,11 @@
     edition = true;
     void tick().then(() => champ?.focus());
   }
+  $effect(() => {
+    if (vue.monPseudo !== null) return;
+    untrack(ouvrirEdition);
+    erreurPseudo = t("salon.pseudo.err.refuse");
+  });
   async function enregistrerPseudo(): Promise<void> {
     if (envoi) return;
     erreurPseudo = "";

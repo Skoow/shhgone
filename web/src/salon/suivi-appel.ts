@@ -31,8 +31,11 @@ export class SuiviAppel {
   suivre(n: Instant): EvAppel[] {
     const a = this.#avant;
     const ev: EvAppel[] = [];
+    // Un autre appelant prend la suite : celui d'avant a raccroché ou n'a pas eu de réponse.
+    const suite = a.sonnerie !== null && n.sonnerie !== null && a.sonnerie.de !== n.sonnerie.de;
+    if (suite) ev.push({ sorte: "manque", siege: a.sonnerie!.de, video: a.sonnerie!.video });
     // Un appel sonne chez nous : « X appelle ».
-    if (!a.sonnerie && n.sonnerie) ev.push({ sorte: "lance", siege: n.sonnerie.de, video: n.sonnerie.video });
+    if ((!a.sonnerie || suite) && n.sonnerie) ev.push({ sorte: "lance", siege: n.sonnerie.de, video: n.sonnerie.video });
     // Reçu pendant l'attente des appels gratuits : refusé tout seul, donc manqué (n° 28).
     if (!a.manque && n.manque) ev.push({ sorte: "manque", siege: n.manque.de, video: n.manque.video });
     if (!dedans(a.etat) && dedans(n.etat)) this.#rejoint = a.sonnerie || a.etat === "sonne" ? { video: a.sonnerie?.video ?? null } : null;

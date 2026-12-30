@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
   offres: [] as string[],
   creation: null as null | (() => Promise<unknown>),
 }));
-vi.mock("./engine", () => ({ loadSalonEngine: async () => ({ jetonGestion: () => new Uint8Array(32).fill(4), cleUnicite: (p: string) => p, nettoyerNomSalon: (x: string) => x, codeSalon: () => "" }) }));
+vi.mock("./engine", () => ({ loadSalonEngine: async () => ({ jetonGestion: () => new Uint8Array(32).fill(4), cleUnicite: (p: string) => p, nettoyerNomSalon: (x: string) => x, codeSalon: () => "", pseudoSalonValide: (p: string) => p, pseudoReserveSalon: () => false, decoder: (o: unknown) => o }) }));
 vi.mock("./creation", async (orig) => ({
   ...(await orig<typeof import("./creation")>()),
   preparer: async () => ({ kLien: new Uint8Array(32).fill(1), sGestion: new Uint8Array(32).fill(2), kMaitre: new Uint8Array(32), cles: { free: vi.fn() }, entetes: {}, corps: {} }),
@@ -43,7 +43,11 @@ function fauxClient() {
     fermer: () => void (f.ferme = true),
     arreter: vi.fn(),
     appel: () => true,
-    etatAGarder: () => null,
+    exporterEtat: () => null,
+    graineRetour: () => new Uint8Array(32),
+    signerProfil: () => null,
+    accuser: () => undefined,
+    envoyer: (_m: unknown, _r: number, _l: unknown, parti?: (local: number) => void) => parti?.(1),
   } as unknown as ClientSalon;
 }
 async function laisser(p: Promise<unknown>) {
@@ -222,6 +226,58 @@ describe("place rendue sous un autre siège (nouvelle entrée) en plein appel", 
   });
 });
 
+describe("écran de la conversation quitté en plein appel", () => {
+  const enAppel = async () => {
+    vi.spyOn(api, "relaisAppel").mockResolvedValue({ urls: ["turn:turn.example:3478"], username: "1:00", credential: "x", ttlS: 3600, gratuit: false, attenteS: 0 });
+    vi.spyOn(navigateurAppel, "liberer").mockImplementation(() => undefined);
+    vi.spyOn(navigateurAppel, "flux").mockImplementation(() => new FauxFlux() as unknown as MediaStream);
+    const flux = new FauxFlux([piste("audio"), piste("video")]);
+    vi.spyOn(navigateurAppel, "media").mockResolvedValue(flux as unknown as MediaStream);
+    await laisser(creer(O));
+    const c = clients.at(-1)!;
+    vue.monPseudo = "Zed";
+    vue.etape = "conversation";
+    await S.appel()!.rejoindre(true, [2]);
+    expect([S.appel()!.etat, flux.pistes.map((p) => p.arretee)]).toEqual(["dans", [false, false]]);
+    return { c, arretees: () => flux.pistes.map((p) => p.arretee) };
+  };
+  /** Le profil du siège 1, au même pseudonyme, a pris rang avant le nôtre. */
+  const refuser = (c: Faux) => {
+    c.emettre({ k: "arrivee", siege: 1, seq: 4 });
+    expect(S.changerPseudo("Hugo")).toBeNull();
+    c.emettre({ k: "message", seq: 5, siege: 1, epoque: 1, enveloppe: { id: new Uint8Array(16), heureMs: 0, regle: 0, message: { k: "profil", pseudo: "Hugo", couleur: 1, avatar: null } } });
+    c.emettre({ k: "accepte", local: 1, seq: 6 });
+  };
+  it("pseudonyme refusé : l'appel et la conversation restent, un autre est demandé ; appel fini sans l'avoir changé : le champ de l'entrée, micro et caméra éteints", async () => {
+    const { c, arretees } = await enAppel();
+    refuser(c);
+    expect([vue.etape, vue.monPseudo, S.appel()!.etat, arretees()]).toEqual(["conversation", null, "dans", [false, false]]);
+    S.appel()!.quitter();
+    expect([vue.etape, arretees()]).toEqual(["explication", [true, true]]);
+  });
+  it("pseudonyme changé pendant l'appel : la conversation reste après l'appel", async () => {
+    const { c, arretees } = await enAppel();
+    refuser(c);
+    expect(S.changerPseudo("Zedbis")).toBeNull();
+    S.appel()!.quitter();
+    expect([vue.etape, vue.monPseudo, arretees()]).toEqual(["conversation", "Zedbis", [true, true]]);
+  });
+  it.each(["expire", "detruit", "exclu", "remplace", "interrompu", "quitte", "introuvable", "modere", "invitation_changee", "complet", "deconnecte"])("fin « %s » : micro et caméra éteints", async (raison) => {
+    const { c, arretees } = await enAppel();
+    c.emettre({ k: "fin", raison });
+    expect([vue.etape, S.appel()!.etat, arretees()]).toEqual(["fin", "aucun", [true, true]]);
+  });
+  it("page quittée, place rendue sous un autre siège : micro et caméra éteints", async () => {
+    const un = await enAppel();
+    un.c.emettre({ k: "nouvelleEntree", siege: 3 });
+    expect(un.arretees()).toEqual([true, true]);
+    oublier();
+    const deux = await enAppel();
+    oublier();
+    expect(deux.arretees()).toEqual([true, true]);
+  });
+});
+
 it("pass Plus ou Pro reconnu même si l'état du serveur n'est pas encore lu", async () => {
   h.offres = ["plus"];
   vi.mocked(ClientSalon.rejoindre).mockResolvedValue({ ...entree, appels: false });
@@ -257,5 +313,13 @@ describe("son coupé pendant que ça sonne", () => {
     expect(spy).toHaveBeenLastCalledWith("entrant");
     S.silencieux("toujours");
     expect(spy).toHaveBeenLastCalledWith(null);
+  });
+  it("rien ne sonne devant le champ du pseudonyme (aucune carte pour répondre)", async () => {
+    const sons = await import("./sons");
+    const spy = vi.spyOn(sons, "sonnerieAppel").mockImplementation(() => undefined);
+    await laisser(creer(O));
+    vue.etape = "explication";
+    clients.at(-1)!.emettre({ k: "message", seq: 1, siege: 2, epoque: 1, enveloppe: { regle: 0, message: { k: "appel_sonne", appel: new Uint8Array(16).fill(3), video: false, pour: [0] } } });
+    expect(spy.mock.calls.every(([m]) => m === null)).toBe(true);
   });
 });

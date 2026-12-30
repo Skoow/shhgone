@@ -902,6 +902,67 @@ describe("sonnerie (D42-67)", () => {
     expect(c.sonnerie).toBe(null);
   });
 
+  it("deux appelants : le premier raccroche, ça sonne encore pour le second, jusqu'à la fin de ses 30 s à lui", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    const c = w.membre(2);
+    await a.rejoindre(false, [1]);
+    await w.avancer(10_000);
+    await c.rejoindre(true, [1]);
+    expect(b.sonnerie).toEqual({ de: 0, video: false });
+    a.quitter();
+    // Le nom change, jamais audio → vidéo sous le doigt ; le son ne s'interrompt pas.
+    expect([b.sonnerie, [...c.appeles]]).toEqual([{ de: 2, video: false }, [[1, "sonne"]]]);
+    expect(w.sons.filter((x) => x.de === 1)).toEqual([{ de: 1, mode: "entrant" }]);
+    await w.avancer(SONNERIE_MS - 1_000);
+    expect(b.sonnerie?.de).toBe(2);
+    await w.avancer(1_000);
+    expect(b.sonnerie).toBe(null);
+    expect(w.sons.filter((x) => x.de === 1).at(-1)).toEqual({ de: 1, mode: null });
+  });
+
+  it("deux appelants : le premier au bout de ses 30 s, puis le second ; aucun ne prolonge la sienne en la répétant", async () => {
+    const w = new Monde();
+    const b = w.membre(1);
+    const sonne = (de: number) => b.recu(de, { k: "appel_sonne", appel: new Uint8Array(16).fill(1), video: false, pour: [1] });
+    sonne(0);
+    await w.avancer(20_000);
+    sonne(2);
+    for (let i = 0; i < 9; i++) {
+      await w.avancer(1_000);
+      sonne(0);
+      sonne(2);
+    }
+    expect(b.sonnerie?.de).toBe(0);
+    await w.avancer(1_000);
+    expect(b.sonnerie?.de).toBe(2);
+    for (let i = 0; i < 19; i++) {
+      await w.avancer(1_000);
+      sonne(2);
+    }
+    expect(b.sonnerie?.de).toBe(2);
+    await w.avancer(1_000);
+    expect(b.sonnerie).toBe(null);
+  });
+
+  it("deux appels lancés en même temps, l'autre appelant attend son tour", async () => {
+    const w = new Monde();
+    const b = w.membre(1);
+    const id = (n: number) => new Uint8Array(16).fill(n);
+    const sonne = (de: number, n: number) => (b.recu(de, { k: "appel_present", appel: id(n), video: false }), b.recu(de, { k: "appel_sonne", appel: id(n), video: false, pour: [1] }));
+    sonne(0, 1);
+    sonne(2, 5);
+    b.recu(0, { k: "appel_fin", appel: id(1) });
+    expect([b.sonnerie, b.etat]).toEqual([null, "aucun"]);
+    b.recu(2, { k: "appel_present", appel: id(5), video: false });
+    expect(b.sonnerie).toEqual({ de: 2, video: false });
+    b.refuser();
+    expect(w.envoyes.filter((e) => e.m.k === "appel_refus")).toEqual([{ de: 1, m: { k: "appel_refus", appel: id(5) } }]);
+    await w.avancer(1_000);
+    expect(b.sonnerie).toBe(null);
+  });
+
   it("qui appelle raccroche avant la réponse : la sonnerie s'arrête ; un refus d'un non-appelé ou d'un autre appel ne change rien", async () => {
     const w = new Monde();
     const a = w.membre(0);

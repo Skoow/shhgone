@@ -27,6 +27,16 @@ describe("lignes système des appels (§3 du 9 décembre)", () => {
     t.v = 110_000;
     expect(s.suivre(rien)).toEqual([{ sorte: "sansreponse", siege: 0, video: false }]);
   });
+  it("deux appelants à la suite : le premier manqué, puis le second appelle", () => {
+    const s = new SuiviAppel(0, () => 0);
+    s.suivre(sonne(1, true));
+    expect(s.suivre(sonne(2))).toEqual([
+      { sorte: "manque", siege: 1, video: true },
+      { sorte: "lance", siege: 2, video: false },
+    ]);
+    expect(s.suivre(rien)).toEqual([{ sorte: "manque", siege: 2, video: false }]);
+  });
+
   it("sonnerie arrêtée sans nous : manqué ; après « Refuser » : refusé", () => {
     const s = new SuiviAppel(0, () => 0);
     s.suivre(sonne(1));
