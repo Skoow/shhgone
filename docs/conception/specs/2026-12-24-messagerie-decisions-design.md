@@ -1303,4 +1303,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Sans cet accord** : ménage à chaque notification reçue, à chaque réveil accordé par iOS et à l'ouverture. Jamais de notification visible pour dire qu'un message s'efface.
   - **Android** : alarme sur le compteur interne, message FCM, retour au premier plan.
   - **Dans tous les cas** un message échu n'est jamais montré : l'effacement passe avant l'affichage ; en attendant il reste chiffré sur le téléphone.
+  - **À l'ouverture** (app relancée, ou reprise dans le multitâche ; idée du propriétaire, 30 décembre 2026) : les messages échus pendant l'absence sont déjà absents à la première
+    image, sans animation, puis effacés de la base du téléphone aussitôt. App ouverte : animation d'effacement à la seconde. L'aperçu du multitâche ne montre jamais une discussion.
+    Sur le serveur, ils sont déjà effacés à l'heure.
   - **Limites** : iPhone sans réseau et app fermée, aucun réveil à l'heure n'est garanti ; à mesurer sur de vrais téléphones, app balayée par la personne comprise.
