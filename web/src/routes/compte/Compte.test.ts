@@ -384,7 +384,7 @@ describe("suppression", () => {
     await parPasskey();
     await clic("[data-supprimer-compte]");
     expect(texte()).not.toContain("30 jours");
-    expect(texte()).toContain("lus ou non");
+    expect(texte()).toContain("Lus ou non");
     expect(envois("reauth/finish")).toHaveLength(0);
     await confirmerSuppression();
     expect(envois("reauth/finish")).toHaveLength(1);

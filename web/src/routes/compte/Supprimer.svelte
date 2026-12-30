@@ -6,7 +6,7 @@
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
-  import { Info, KeyRound, MessageCircle, Smartphone, User } from "../../ui/Icon";
+  import { Info, MessageCircle, Smartphone, User } from "../../ui/Icon";
   import TextField from "../../ui/TextField.svelte";
   import Tip from "../../ui/Tip.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
@@ -65,9 +65,8 @@
   <Cadre titre={t("account.delete.title")} onretour={enCours ? undefined : onretour}>
     <ul class="carte">
       <li><User size={20} />{t("account.delete.account")}</li>
-      <li><KeyRound size={20} />{t("account.delete.passkeys")}</li>
-      <li><Smartphone size={20} />{t("account.delete.kept")}</li>
-      <li><MessageCircle size={20} /><span>{t("account.delete.messages")}</span><Tip label={t("account.info", { titre: t("account.delete.messages") })} tip={t("account.delete.messages.info")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip></li>
+      <li><Smartphone size={20} /><span>{t("account.delete.kept")}<small>{t("account.delete.kept.what")}</small></span></li>
+      <li><MessageCircle size={20} /><span>{t("account.delete.messages")}<small>{t("account.delete.messages.what")}</small></span><Tip label={t("account.info", { titre: t("account.delete.messages") })} tip={t("account.delete.messages.info")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip></li>
     </ul>
     <p class="fin">{t("account.delete.final")}</p>
     {#if account.infos?.attend}<p class="info-note" data-attend>{t("account.request.note")}</p>{/if}
@@ -105,8 +104,14 @@
     flex: none;
     color: var(--danger);
   }
+  li small {
+    display: block;
+    color: var(--text-2);
+    font-size: var(--fs-small);
+    font-weight: 400;
+    line-height: var(--lh-small);
+  }
   li > span {
-    text-wrap: balance;
     flex: 1;
   }
   p {

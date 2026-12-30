@@ -207,8 +207,8 @@
   }
   .message {
     position: fixed;
-    inset: auto var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-    z-index: 20;
+    inset: calc(var(--sp-3) + env(safe-area-inset-top, 0px)) var(--sp-4) auto;
+    z-index: 60;
     width: fit-content;
     max-width: min(34rem, calc(100vw - 2 * var(--sp-4)));
     margin-inline: auto;

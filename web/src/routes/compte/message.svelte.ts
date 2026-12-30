@@ -1,4 +1,4 @@
-// Ce que la page Compte dit après un geste : posé en bas de l'écran, rien ne bouge (Compte.svelte).
+// Ce que la page Compte dit après un geste : posé en haut, au milieu, rien ne bouge (Compte.svelte).
 import { announce } from "../../ui/announce";
 
 const DUREE_MS = 8000;

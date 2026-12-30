@@ -38,7 +38,7 @@
     titre?.scrollIntoView?.({ block: "center" });
   };
 
-  /** Un geste de la carte ; ses échecs se disent en bas de l'écran, et l'état est relu : il a pu changer ailleurs. */
+  /** Un geste de la carte ; ses échecs se disent en haut de l'écran, et l'état est relu : il a pu changer ailleurs. */
   async function agir(f: () => Promise<unknown>) {
     dire("");
     try {
@@ -123,7 +123,7 @@
     });
   });
 
-  /** Vie d'un code, en secondes (serveur : 10 min) : le contour se vide avec elle. */
+  /** Vie d'un code, en secondes (serveur : 10 min) : la pastille se vide avec elle. */
   const DUREE_CODE = 600;
   const duree = $derived(`${Math.floor(secondes / 60)}:${String(secondes % 60).padStart(2, "0")}`);
 </script>
@@ -188,9 +188,8 @@
     <div class="feuille code-tel">
       <p>{t(telephone ? "account.phone.code.change" : "account.phone.code.body")}</p>
       <div class={["cadre", { bout: secondes < 60 }]}>
-        <svg aria-hidden="true"><rect pathLength="1" /><rect pathLength="1" style:stroke-dasharray="{secondes / DUREE_CODE} 1" /></svg>
         <p class="code" data-telephone-code aria-label={code.code.split("").join(" ")}>{code.code.slice(0, 4)}&nbsp;{code.code.slice(4)}</p>
-        <p class="restant" role="timer" aria-label={t("account.phone.code.left", { duree })}>{duree}</p>
+        <p class="restant" role="timer" style:--part="{(secondes / DUREE_CODE) * 100}%" aria-label={t("account.phone.code.left", { duree })}>{duree}</p>
       </div>
     </div>
   {/if}
@@ -307,47 +306,29 @@
     white-space: nowrap;
     user-select: all;
   }
-  /* Le temps qui reste : le contour du code se vide, comme l'heure d'un message dans l'app. */
+  /* Le temps qui reste : la pastille posée sur le bord se vide. */
   .cadre {
     position: relative;
     justify-self: center;
     margin-bottom: var(--sp-3);
-    padding: var(--sp-5) var(--sp-5);
+    padding: var(--sp-5) var(--sp-5) calc(var(--sp-5) + 4px);
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
     --teinte: var(--accent);
   }
   .cadre.bout {
     --teinte: var(--danger);
     --sur: var(--on-danger);
   }
-  .cadre svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .cadre rect {
-    width: 100%;
-    height: 100%;
-    rx: 22px;
-    fill: none;
-    stroke: var(--surface-2);
-    stroke-width: 3;
-  }
-  .cadre rect + rect {
-    stroke: var(--teinte);
-    stroke-linecap: round;
-    transition: stroke-dasharray 1s linear;
-  }
   .restant {
     position: absolute;
     inset-inline: 0;
-    bottom: -13px;
-    width: max-content;
+    bottom: -15px;
+    width: 92px;
     margin-inline: auto;
-    padding: 2px 12px;
-    border-radius: 13px;
-    background: var(--teinte);
+    padding: 4px 0;
+    border-radius: 15px;
+    background: linear-gradient(90deg, var(--teinte) var(--part), color-mix(in srgb, var(--teinte) 62%, black) 0);
     color: var(--sur, var(--on-accent));
     font-size: var(--fs-small);
     font-weight: 650;
