@@ -1243,7 +1243,7 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
 - **D42-223, notre propre dessin** (demande du propriétaire, 30 décembre 2026 : reprendre les bonnes idées des autres apps, jamais leur dessin) :
   - **Vocal** (demande du propriétaire, 30 décembre 2026) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre bleue, pause, envoyer. La barre
-    porte le ruban de la voix, la durée en petit dessous et, au bout, l'œil « une seule écoute » (rond blanc quand il est choisi) ; les ronds et les marges se
+    porte le ruban de la voix, la durée en petit dessous à droite (la voix entre par la droite) et, au bout, l'œil « une seule écoute » (rond blanc quand il est choisi) ; les ronds et les marges se
     réduisent un peu pour lui laisser la place. En pause, la barre devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà
     de 3 s, « Annuler » le rend quelques secondes. Au pouce : on glisse sur le bouton voulu ; lâcher ailleurs envoie.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
@@ -1257,8 +1257,15 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   plus aucun tracé de Noto Emoji. L'écriture (Onest, OFL) et les icônes (Phosphor, MIT) restent : leurs licences permettent une app payante, il suffit de
   les citer ; refaire une écriture pour toutes les langues coûterait beaucoup et se lirait moins bien.
 - **D42-225, deux sessions au plus par compte** (décision du propriétaire, 30 décembre 2026) : une dans l'app, une sur le site, jamais deux apps. Le site sert à
-  déconnecter un téléphone perdu, volé ou confisqué. Reconnecter un téléphone après cela, ou en connecter un autre, demande un code à usage unique affiché par le
-  site ou par l'ancien téléphone encore connecté ; l'entrée du nouveau ferme l'ancien dans le même geste. Sans aucun appareil : ouvrir le site depuis n'importe quel
-  navigateur, avec sa passkey ou sa clé de récupération.
+  déconnecter un téléphone perdu, volé ou confisqué, sans qu'un voleur de la clé de récupération puisse en chasser la personne :
+  - **Demande depuis le site** : le téléphone se verrouille aussitôt (visage, empreinte ou code pour rouvrir l'app) et affiche la demande. Accepter ou refuser exige de
+    se déverrouiller. Refuser ferme la session du site et propose une nouvelle clé de récupération. Sans réponse en 24 h : l'app efface messages, fichiers et appels,
+    puis le téléphone est déconnecté. Les contacts restent dans le compte et reviennent à la connexion suivante. L'app elle-même ne peut pas être désinstallée à distance.
+  - **Même attente** pour les autres gestes graves faits depuis le site : connecter un téléphone, supprimer le compte, changer la clé de récupération, ajouter ou
+    retirer une passkey.
+  - **Aller plus vite** (proposition) : qui prouve sur le site la passkey **et** la clé de récupération n'attend pas, et le téléphone ne peut pas refuser. Une seule des
+    deux : 24 h.
+  - **Limites** : téléphone resté sans réseau 24 h, l'alerte n'est pas vue ; un voleur qui a le téléphone et son code peut refuser une demande faite avec une seule
+    preuve ; un voleur qui a la passkey et la clé de récupération est, pour le serveur, la personne ; un téléphone sans réseau ne reçoit pas l'ordre d'effacer.
 - **D42-226, statistiques** (décision du propriétaire, 30 décembre 2026) : le tableau de bord compare les mois et les années (comptes créés, comptes actifs, messages).
   Des totaux seulement, jamais une donnée par personne ; les comptes actifs se comptent par mois, avec le mois du dernier usage déjà gardé.
