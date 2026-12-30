@@ -78,7 +78,7 @@ Object.assign(ACT, {
       const l0 = long(S.u0), lg = long(u) - l0; fait.style.strokeDasharray = `${lg} 9999`; fait.style.strokeDashoffset = -l0; fait.style.display = lg > 0 ? "" : "none";
       // Le panneau raconte l'instant : ce que fait la personne en gras, quand et où dessous.
       const rue = a[3] === "train" ? nom : rueA(a[0] + (z[0] - a[0]) * f, a[1] + (z[1] - a[1]) * f);
-      ecrit(titre, fin && arrive ? `Arrivé à ${heure(a[2]).slice(-5)}` : arret && !fin ? `Arrêté ${attente(z[2] - a[2])}` : rue);
+      ecrit(titre, fin && arrive ? `Arrivée à ${heure(a[2]).slice(-5)}` : arret && !fin ? `Arrêt ${attente(z[2] - a[2])}` : rue);
       ecrit(ligne, fin && arrive ? nomDe(a) : arret && !fin ? `${heure(a[2])} · ${nomDe(a)}` : `${fin && !g ? "Maintenant" : heure(a[2] + (z[2] - a[2]) * f)}${a[3] === "train" ? "" : " · " + nom}`); };
     // Relecture : le point repart du début de la période et avance tronçon par tronçon.
     x.trajetJoue = (oui) => { S.joue = oui; v.classList.toggle("joue", oui); const bj = $("[data-a=trajetjoue]", x.el); bj.innerHTML = ic(oui ? "pause!" : "play!"); bj.setAttribute("aria-label", oui ? "Mettre en pause" : "Rejouer le trajet"); cancelAnimationFrame(x.raf); if (!oui) return;
