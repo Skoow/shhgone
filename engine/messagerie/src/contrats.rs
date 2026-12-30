@@ -255,7 +255,7 @@ impl Veilleur {
 
 // ------------------------------------------------------------ les écarts
 
-/// Écarts constatés : un nom de contrat et l'heure (ms, horloge de l'appareil), rien d'autre.
+/// Écarts constatés : un nom de contrat et l'heure (ms, celle du serveur), rien d'autre.
 #[derive(Default)]
 pub(crate) struct Ecarts(Vec<(Contrat, u64)>);
 

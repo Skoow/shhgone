@@ -27,6 +27,10 @@
 //! - **« Se déconnecter »** ([`Evenement::Fermer`]) : appels raccrochés, conversations fermées,
 //!   coffres lâchés ; la machine ne garde plus rien et ne traite plus rien.
 //!
+//! - **Heure** (D42-218) : celle du serveur, jamais celle du téléphone ([`Moment`]). La plus tardive
+//!   des dates reçues, plus le temps passé depuis à l'horloge monotone : une réponse lente ou
+//!   rejouée ne la recule pas. Rien n'est ouvert avant la première.
+//!
 //! Les demandes de l'app sont numérotées sous 2^62 : au-dessus, les numéros sont ceux de la
 //! machine.
 use crate::annuaire::Niveau;
@@ -57,6 +61,20 @@ const PHOTO: u64 = TETE | 1 << 59;
 /// Une identité : aucune pour la première.
 type Soi = Option<IdIdentite>;
 
+/// Ce que l'app fournit à chaque événement. L'horloge murale du téléphone n'y est pas.
+#[derive(Clone, Copy)]
+pub struct Moment {
+    /// Horloge monotone (ms), qui compte aussi la veille : `mach_continuous_time` sur iOS,
+    /// `SystemClock.elapsedRealtime` sur Android ; jamais `Stopwatch` de Dart, qui s'y arrête.
+    pub t: u64,
+    /// En-tête `Date` (ms depuis 1970) de la dernière réponse du serveur depuis le lancement de
+    /// l'app, celle que porte l'événement comprise : annuaire, coffres, ouverture du WebSocket. Une
+    /// ancienne, redite, ne gêne pas.
+    pub date_ms: Option<u64>,
+    /// Tirage neuf du générateur du système ([`Cx::alea`]).
+    pub alea: u16,
+}
+
 pub struct Ouverture {
     /// Coffre de profil : [`Coffre::ouvrir`] avec le plus grand numéro retenu sur l'appareil, ou
     /// [`Coffre::creer`] avec le profil d'un compte neuf.
@@ -86,6 +104,8 @@ pub enum Erreur {
     Profil(ErreurEcriture),
     /// Coffre privé ou inscription.
     Contacts(contacts::Erreur),
+    /// Aucune réponse datée du serveur : l'heure est inconnue.
+    SansHeure,
     /// Ouverture déjà en cours, ou déjà faite.
     EnCours,
     Ferme,
@@ -128,7 +148,7 @@ pub enum Evenement {
     /// connu, qu'un micro ou une caméra est pris ou qu'un son d'appel est joué, et à chacun de ces
     /// changements ; aussi après « Se déconnecter ».
     Constat(Constat),
-    /// L'heure d'un [`Action::Reveiller`] est passée, ou l'horloge du téléphone a changé.
+    /// L'heure d'un [`Action::Reveiller`] est passée.
     Heure,
     ReseauRevenu,
     /// L'app n'est plus à l'écran (pas pour la fenêtre de Face ID) : les messages protégés ouverts
@@ -181,6 +201,8 @@ struct Depart {
 }
 
 pub struct App {
+    /// Heure du serveur moins l'horloge monotone (ms) ; 0 : inconnue.
+    ecart: u64,
     profil: CoffreProfil,
     depart: Option<Depart>,
     contacts: Option<Contacts>,
@@ -208,6 +230,7 @@ pub struct App {
 impl App {
     pub fn nouvelle(o: Ouverture) -> Self {
         Self {
+            ecart: 0,
             profil: CoffreProfil::ouvrir(o.profil),
             depart: Some(Depart {
                 prive: o.prive,
@@ -235,6 +258,27 @@ impl App {
         }
     }
 
+    /// Heure du serveur (ms depuis 1970) à l'heure monotone `t`, pour les heures affichées ; rien
+    /// avant sa première réponse.
+    pub fn heure(&self, t: u64) -> Option<u64> {
+        (self.ecart > 0).then(|| t.saturating_add(self.ecart))
+    }
+
+    /// Avec l'heure du serveur ; vrai : elle vient d'avancer.
+    fn dater(&mut self, m: &Moment) -> (Cx, bool) {
+        let avant = self.ecart;
+        // Une date est toujours un peu en retard (trajet, seconde entière) : la plus tardive est la
+        // plus juste.
+        let lu = m.date_ms.map_or(0, |d| d.saturating_sub(m.t));
+        self.ecart = avant.max(lu);
+        let cx = Cx {
+            t: m.t,
+            maintenant: self.heure(m.t).unwrap_or(0),
+            alea: m.alea,
+        };
+        (cx, self.ecart > avant)
+    }
+
     /// Profil lu ou écrit en dernier ; rien avant l'ouverture ni après « Se déconnecter ».
     pub fn profil(&self) -> Option<&Profil> {
         self.profil.valeur()
@@ -257,7 +301,7 @@ impl App {
     }
 
     /// Contrats que l'état de la machine rompt : toujours vide, sinon c'est un bug.
-    pub fn contrats(&self, cx: &Cx) -> Vec<Contrat> {
+    pub fn contrats(&self, t: u64) -> Vec<Contrat> {
         if self.ferme {
             let vide = self.contacts.is_none() && self.appels.is_none();
             let vide = vide && self.discussions.is_empty() && self.profil.valeur().is_none();
@@ -269,8 +313,13 @@ impl App {
             };
         }
         let m = self.appels.as_ref();
-        let mut l = m.map_or(Vec::new(), |m| contrats::appels(m, cx.t));
-        l.extend(self.contrats_messages(cx));
+        let mut l = m.map_or(Vec::new(), |m| contrats::appels(m, t));
+        let cx = Cx {
+            t,
+            maintenant: self.heure(t).unwrap_or(0),
+            alea: 0,
+        };
+        l.extend(self.contrats_messages(&cx));
         l
     }
 
@@ -330,10 +379,11 @@ impl App {
         }
     }
 
-    pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
+    pub fn traiter(&mut self, m: &Moment, e: Evenement) -> Vec<Action> {
         use contacts::Evenement as C;
         use conversations::Evenement as V;
-        use discussions::Evenement as D;
+        let (cx, avance) = self.dater(m);
+        let cx = &cx;
         let mut out = Vec::new();
         if self.ferme {
             match e {
@@ -353,6 +403,10 @@ impl App {
                 _ => {}
             }
             return out;
+        }
+        // Ce qui vient d'échoir s'en va avant tout.
+        if avance {
+            self.sonner(cx, &mut out);
         }
         let premier_plan = matches!(e, Evenement::PremierPlan);
         match e {
@@ -426,34 +480,39 @@ impl App {
             Evenement::DiscussionsDe { id, evenement } => {
                 self.geste(cx, Some(id), evenement, &mut out)
             }
-            Evenement::Heure => {
-                // Conversations, appels et discussions redisent leur échéance à chaque heure reçue.
-                self.reveil = None;
-                self.reveil_appels = None;
-                self.reveils_conv.clear();
-                self.reveils_fil.clear();
-                self.reveils.retain(|a| *a > cx.t);
-                self.aux_contacts(cx, None, C::Heure, &mut out);
-                self.aux_conversations(cx, || V::Heure, &mut out);
-                self.aux_appels(cx, appels::Evenement::Heure, &mut out);
-                self.a_chacune(cx, || D::Heure, &mut out);
-            }
+            Evenement::Heure => self.sonner(cx, &mut out),
             Evenement::ReseauRevenu => self.aux_conversations(cx, || V::ReseauRevenu, &mut out),
             Evenement::ArrierePlan => {
-                self.a_chacune(cx, || D::ArrierePlan, &mut out);
+                self.a_chacune(cx, || discussions::Evenement::ArrierePlan, &mut out);
                 self.aux_conversations(cx, || V::ArrierePlan, &mut out);
             }
             Evenement::PremierPlan => {
                 self.aux_conversations(cx, || V::PremierPlan, &mut out);
-                self.a_chacune(cx, || D::Heure, &mut out);
+                self.a_chacune(cx, || discussions::Evenement::Heure, &mut out);
             }
-            Evenement::Deverrouillee => self.a_chacune(cx, || D::Deverrouillee, &mut out),
+            Evenement::Deverrouillee => {
+                self.a_chacune(cx, || discussions::Evenement::Deverrouillee, &mut out)
+            }
             Evenement::Fermer => self.fermer(cx, &mut out),
         }
         self.suivre(cx, &mut out);
         self.veiller(cx, premier_plan, &mut out);
         self.reveiller(&mut out);
         out
+    }
+
+    /// Chacun fait ce qui est dû. Conversations, appels et discussions redisent leur échéance à
+    /// chaque heure reçue.
+    fn sonner(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        self.reveil = None;
+        self.reveil_appels = None;
+        self.reveils_conv.clear();
+        self.reveils_fil.clear();
+        self.reveils.retain(|a| *a > cx.t);
+        self.aux_contacts(cx, None, contacts::Evenement::Heure, out);
+        self.aux_conversations(cx, || conversations::Evenement::Heure, out);
+        self.aux_appels(cx, appels::Evenement::Heure, out);
+        self.a_chacune(cx, || discussions::Evenement::Heure, out);
     }
 
     // ------------------------------------------------------------ garde-fous
@@ -517,6 +576,9 @@ impl App {
 
     /// Le pseudo est connu : contacts ouverts, coffre privé lu.
     fn profil_lu(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        if self.ecart == 0 {
+            return self.ouverte(Err(Erreur::SansHeure), out);
+        }
         let pseudo = self.profil.valeur().map(|p| p.pseudo.clone());
         if let (Some(pseudo), Some(d)) = (pseudo, self.depart.take()) {
             self.contacts = Some(Contacts::ouvrir(contacts::Ouverture {

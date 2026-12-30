@@ -39,7 +39,7 @@ pub fn delai_ms(regle: Regle) -> Option<u64> {
 
 /// Calcule l'état d'un message pour cet appareil.
 ///
-/// `vu_par_moi_ms` : instant (horloge de cet appareil, comme `maintenant_ms`) où cet appareil l'a
+/// `vu_par_moi_ms` : instant (même heure que `maintenant_ms`) où cet appareil l'a
 /// vu (affiché, page visible, 1 s ; pour l'expéditeur, l'envoi), ou `None`.
 /// `efface_par_serveur` : un `0x0E` a été reçu pour cette trame. Ignoré pour la règle 0 (le
 /// serveur n'en envoie jamais pour elle).

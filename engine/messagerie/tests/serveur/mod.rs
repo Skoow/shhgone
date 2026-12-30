@@ -12,10 +12,8 @@ use shhdrop_salon::{boite_de, boite_demandes, taille4};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const JOUR_MS: u64 = 86_400_000;
-/// Jour du serveur (2031), autre que celui de l'appareil.
+/// Jour du serveur (2031).
 pub const JOUR: u32 = 22_300;
-/// Jour de l'appareil au départ.
-pub const AUJ: u32 = 20_800;
 pub const ENTREE: &str = "PUT directory/entry";
 pub const CREER: &str = "POST identities";
 pub const REECRIRE: &str = "PUT identities";
@@ -144,6 +142,29 @@ pub struct Serveur {
     pub volatiles: usize,
 }
 
+/// Événement né d'une réponse du serveur : elle porte son heure (`Date`).
+pub fn datee(e: &shhdrop_messagerie::app::Evenement) -> bool {
+    use shhdrop_messagerie::app::Evenement as E;
+    use shhdrop_messagerie::coffres::{Ecrit, Lu};
+    use shhdrop_messagerie::contacts::Evenement as C;
+    use shhdrop_messagerie::{conversations, profil};
+    fn contact(e: &C) -> bool {
+        match e {
+            C::De { evenement, .. } => contact(evenement),
+            C::Reponse { reponse, .. } => reponse.is_some(),
+            C::CoffreLu { resultat, .. } => !matches!(resultat, Lu::Echec(_)),
+            C::CoffreEcrit { resultat, .. } => !matches!(resultat, Ecrit::Echec(_)),
+            C::Conversations(e) => matches!(e, conversations::Evenement::Ouverte { .. }),
+            _ => false,
+        }
+    }
+    match e {
+        E::Profil(profil::Evenement::Lu { resultat, .. }) => !matches!(resultat, Lu::Echec(_)),
+        E::Contacts(e) => contact(e),
+        _ => false,
+    }
+}
+
 impl Serveur {
     pub fn nouveau() -> Self {
         let pp: Value = serde_json::from_slice(&std::fs::read(VECTEURS).unwrap()).unwrap();
@@ -212,7 +233,6 @@ impl Serveur {
         let maintenant = self.maintenant;
         let rendre = move |statut: u16, v: Value| Recue {
             statut,
-            date_ms: Some(maintenant),
             corps: v.to_string().into_bytes(),
         };
         if self.panne == Some(nom.as_str()) {

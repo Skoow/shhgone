@@ -8,14 +8,14 @@ use serveur::*;
 use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::Niveau;
-use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Ouverture};
+use shhdrop_messagerie::app::{Action, App, Erreur, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{
     self, Bouclier, Coffre, Echec, Ecrit, ErreurEcriture, Langue, Lu, Prive, Profil,
 };
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Coupe, ECARTS_MAX, Micro};
-use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
 use shhdrop_messagerie::preuve;
 use shhdrop_messagerie::profil::{self, Changement};
@@ -686,18 +686,21 @@ impl Monde {
         }
     }
 
-    fn cx(&self) -> Cx {
-        Cx {
-            t: self.t,
-            maintenant: u64::from(AUJ) * JOUR_MS + 5000 + self.t,
-            alea: 0,
-        }
+    /// Vraie heure, celle du serveur.
+    fn heure(&self) -> u64 {
+        u64::from(JOUR) * JOUR_MS + 5000 + self.t
     }
 
     /// Donne l'événement et rend les actions, sans rien en faire.
     fn brut(&mut self, i: usize, e: Evenement) -> Vec<Action> {
-        let cx = self.cx();
-        self.tels[i].m.traiter(&cx, e)
+        // Un compte tout neuf vient d'être créé : le serveur a déjà répondu.
+        let neuf = self.tels[i].profil.0 == 0 || self.tels[i].prive.0 == 0;
+        let m = Moment {
+            t: self.t,
+            date_ms: (neuf || datee(&e)).then(|| self.heure()),
+            alea: 0,
+        };
+        self.tels[i].m.traiter(&m, e)
     }
 
     fn faire(&mut self, i: usize, actions: Vec<Action>) {
@@ -1478,7 +1481,7 @@ fn se_deconnecter_n_oublie_aucun_contact() {
     };
     m.brut(A, Evenement::Contacts(e));
     m.ev(A, Evenement::Fermer);
-    assert_eq!(m.tels[A].m.contrats(&m.cx()), []);
+    assert_eq!(m.tels[A].m.contrats(m.t), []);
 }
 
 // ------------------------------------------------------------ garde-fous
@@ -1684,10 +1687,10 @@ fn ecarts_gardes_sur_l_appareil_50_au_plus_effaces_a_la_deconnexion() {
     }
     let l = m.tels[A].m.ecarts();
     assert_eq!(l.len(), ECARTS_MAX);
-    assert_eq!(l[ECARTS_MAX - 1], (Contrat::Raccrocher, m.cx().maintenant));
+    assert_eq!(l[ECARTS_MAX - 1], (Contrat::Raccrocher, m.heure()));
     let garde: Value = serde_json::from_slice(&m.tels[A].ecarts).unwrap();
     assert_eq!(garde.as_array().unwrap().len(), ECARTS_MAX);
-    let dernier = serde_json::json!(["raccrocher", m.cx().maintenant]);
+    let dernier = serde_json::json!(["raccrocher", m.heure()]);
     assert_eq!(garde[ECARTS_MAX - 1], dernier);
     let a = m.tels.remove(A).relance();
     m.tels.insert(A, a);
@@ -1703,11 +1706,8 @@ fn ecarts_gardes_sur_l_appareil_50_au_plus_effaces_a_la_deconnexion() {
     }
 }
 
-/// Compte dont les coffres n'ont jamais été écrits : ouvert sans rien lire, le pseudo est celui
-/// du profil donné ; « Se déconnecter » pendant l'ouverture la finit.
-#[test]
-fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
-    let ouverture = || Ouverture {
+fn ouverture_neuve() -> Ouverture {
+    Ouverture {
         departs: Vec::new(),
         ecarts: Vec::new(),
         profil: Coffre::creer(Tel::profil_neuf("alice")),
@@ -1718,9 +1718,15 @@ fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
         discussions: Vec::new(),
         hote: HOTE.to_owned(),
         jetons: None,
-    };
+    }
+}
+
+/// Compte dont les coffres n'ont jamais été écrits : ouvert sans rien lire, le pseudo est celui
+/// du profil donné ; « Se déconnecter » pendant l'ouverture la finit.
+#[test]
+fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
     let mut m = Monde::nouveau();
-    m.tels[A].m = App::nouvelle(ouverture());
+    m.tels[A].m = App::nouvelle(ouverture_neuve());
     m.tels[A].prive = (0, Vec::new());
     assert_eq!(m.ouvrir(A), Ok(()));
     let lu = |x: &String| x == "profil lu" || x == "privé lu";
@@ -1728,7 +1734,7 @@ fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
     assert!(m.srv.fiches.contains_key("alice"));
 
     let mut m = Monde::nouveau();
-    m.tels[A].m = App::nouvelle(ouverture());
+    m.tels[A].m = App::nouvelle(ouverture_neuve());
     m.tels[A].prive = (0, Vec::new());
     let demande = m.numero(A);
     let actions = m.brut(A, Evenement::Ouvrir { demande });
@@ -1739,6 +1745,72 @@ fn compte_jamais_ecrit_ouvert_sans_lecture_fermer_pendant_l_ouverture() {
     m.tourner();
     assert_eq!(m.tels[A].ouvertes[&demande], Err(Erreur::Ferme));
     assert!(m.srv.fiches.is_empty());
+}
+
+/// Sans une seule réponse datée du serveur, rien ne s'ouvre ; à la première, tout s'ouvre.
+#[test]
+fn heure_inconnue_rien_ne_s_ouvre() {
+    let m = Monde::nouveau();
+    let mut app = App::nouvelle(ouverture_neuve());
+    let ouvrir = |app: &mut App, demande, date_ms| {
+        let m = Moment {
+            t: 7,
+            date_ms,
+            alea: 0,
+        };
+        app.traiter(&m, Evenement::Ouvrir { demande })
+    };
+    let l = ouvrir(&mut app, 1, None);
+    assert!(
+        matches!(l[..], [Action::Ouverte { demande: 1, ref resultat }] if *resultat == Err(Erreur::SansHeure))
+    );
+    assert_eq!(app.heure(7), None);
+    let l = ouvrir(&mut app, 2, Some(m.heure()));
+    assert!(!l.iter().any(|a| matches!(a, Action::Ouverte { .. })) && !l.is_empty());
+    assert_eq!(app.heure(9), Some(m.heure() + 2));
+}
+
+/// Heure : la plus tardive des dates du serveur, plus le temps monotone. Une réponse lente, vieille
+/// ou rejouée ne la recule pas ; une horloge monotone arrêtée pendant la veille est rattrapée à la
+/// réponse suivante, et ce qui aurait dû partir part avant tout le reste.
+#[test]
+fn heure_du_serveur_jamais_en_arriere_rattrapee_apres_la_veille() {
+    let mut m = Monde::contacts_faits();
+    let (ika, h) = (m.tels[A].ik(), m.heure());
+    let quoi = Neuf::Texte {
+        x: Zeroizing::new("une heure".to_owned()),
+        cite: None,
+    };
+    let id = m.envoyer(A, B, quoi).unwrap().unwrap();
+    let ids = vec![id];
+    m.ev(
+        B,
+        Evenement::Discussions(discussions::Evenement::Vus { ik: ika, ids }),
+    );
+    assert!(m.ligne(B, A, &id).unwrap().vu.is_some());
+    let fin = m.ligne(B, A, &id).unwrap().fin();
+    let t = m.t;
+    let mut dater = |date| {
+        let quand = Moment {
+            t,
+            date_ms: Some(date),
+            alea: 0,
+        };
+        let l = m.tels[B].m.traiter(&quand, Evenement::Constat(ETEINT));
+        let l = l.iter().filter(|a| matches!(a, Action::Discussions(_)));
+        let efface = l.count() > 0;
+        (
+            m.tels[B].m.heure(t).unwrap(),
+            m.ligne(B, A, &id).is_none(),
+            efface,
+        )
+    };
+    for date in [h - 1, h - 3_600_000, 0] {
+        assert_eq!(dater(date), (h, false, false));
+    }
+    assert_eq!(dater(fin - 1), (fin - 1, false, false));
+    assert_eq!(dater(fin), (fin, true, true));
+    assert_eq!(dater(h), (fin, true, false));
 }
 
 /// Conversations arrêtées (enregistrement écrit par un autre exemplaire de l'app) : leur réveil

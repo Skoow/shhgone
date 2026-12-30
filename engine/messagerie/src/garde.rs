@@ -22,8 +22,6 @@ pub(crate) const JOUR: u64 = 86_400_000;
 /// Durée de chaque minuteur ; 1 (« Dès lu ») : borne de la boîte d'envoi ; 0 : Commit, sans clair.
 /// 2 (5 min) et 6 (30 jours) ne partent plus, mais restent lus dans un état gardé.
 const DUREES: [u64; 7] = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 * JOUR];
-/// Recul de l'horloge sous `depuis` au-delà duquel une copie est échue.
-pub(crate) const RECUL: u64 = 300_000;
 /// Refus gardés par conversation, les plus récents.
 pub const REFUSES: usize = 100;
 /// Plus que d'envois en attente dans une discussion.
@@ -41,7 +39,7 @@ pub struct Envoi {
     pub id: Id,
     /// Trames `SHC4` scellées, 1 à 16 ; aucune pour une copie des récents.
     pub trames: Vec<Vec<u8>>,
-    /// Mise en boîte d'envoi (ms, horloge de l'appareil).
+    /// Mise en boîte d'envoi (ms, heure du serveur).
     pub depuis: u64,
     pub echeance: u64,
     /// Époque de la conversation à la mise en boîte.
@@ -57,9 +55,8 @@ pub struct Envoi {
 }
 
 impl Envoi {
-    /// Copie échue à `t` (horloge reculée de plus de 5 min comprise).
     pub fn echu(&self, t: u64) -> bool {
-        t >= self.echeance || t.saturating_add(RECUL) < self.depuis
+        t >= self.echeance
     }
 }
 
@@ -83,7 +80,7 @@ pub struct Conv {
     pub accepte: bool,
     /// Demande envoyée par le QR de l'autre (« vérifié » à l'acceptation).
     pub qr: bool,
-    /// Messages depuis notre dernier Commit ; `maj` : son heure (ms, horloge de l'appareil).
+    /// Messages depuis notre dernier Commit ; `maj` : son heure (ms, heure du serveur).
     pub actif: bool,
     pub maj: u64,
     /// Pseudo de l'autre donné par l'annuaire à la demande, sinon vide.
@@ -112,9 +109,9 @@ pub struct Conv {
     pub vus: Vec<Id>,
     /// Retour par le point impossible : plus abonnée, ses envois restent.
     pub perdue: bool,
-    /// Création (ms, horloge de l'appareil).
+    /// Création (ms, heure du serveur).
     pub cree: u64,
-    /// Premier échec du retour par le point en cours (ms, horloge de l'appareil).
+    /// Premier échec du retour par le point en cours (ms, heure du serveur).
     pub retour_depuis: Option<u64>,
 }
 
@@ -359,7 +356,7 @@ impl Garde {
         self.convs.get(boite)?.envois.iter().find(|e| e.id == *id)
     }
 
-    /// `maintenant` : horloge de l'appareil (ms), celle de `depuis`.
+    /// `maintenant` : heure du serveur (ms), celle de `depuis`.
     pub fn etat_envoi(&self, id: &Id, maintenant: u64) -> EtatEnvoi {
         match self
             .convs

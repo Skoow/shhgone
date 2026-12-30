@@ -1,7 +1,7 @@
 //! Ce que toutes les identités du compte partagent : coffre privé, réserve de jetons anonymes, clé
 //! de l'annuaire, jour du serveur, numéros. Une identité demande une lecture, une écriture ou un
 //! jeton, note le numéro, et reçoit la fin ([`Fini`]) quand l'événement en cours est traité.
-use super::{Action, Ecriture, Erreur, INVALIDE, JOUR_MS, Recue};
+use super::{Action, Ecriture, Erreur, INVALIDE, Recue};
 use crate::annuaire::{self, Reponse as ReponseHttp, Requete, Sorte};
 use crate::coffres::{self, ErreurEcriture, IdIdentite, Jeu, Prive};
 use crate::conversations::Cx;
@@ -69,7 +69,7 @@ struct Reserve {
 pub(super) struct Commun {
     coffre: coffres::Coffre<Prive>,
     pub cle_serveur: Option<[u8; 32]>,
-    /// Dernier jour du serveur connu.
+    /// Aujourd'hui, à l'heure du serveur ([`Cx::maintenant`]).
     pub jour: u32,
     numero: u64,
     pub finis: VecDeque<Fini>,
@@ -105,12 +105,6 @@ impl Commun {
     pub fn suivant(&mut self) -> u64 {
         self.numero += 1;
         self.numero
-    }
-
-    /// Heure (ms) des identités jetables : celle de l'appareil, ou le jour du serveur s'il est plus
-    /// avancé.
-    pub fn maintenant(&self, cx: &Cx) -> u64 {
-        cx.maintenant.max(u64::from(self.jour) * JOUR_MS)
     }
 
     pub fn demander(&mut self, quoi: Requete, out: &mut Vec<Action>) -> u64 {
@@ -207,10 +201,9 @@ impl Commun {
     }
 
     /// Jeton « identité » d'aujourd'hui déjà dépensé.
-    pub fn sans_identite(&self, cx: &Cx) -> bool {
+    pub fn sans_identite(&self) -> bool {
         let r = &self.reserve;
-        let du_jour = u64::from(r.jour) >= self.maintenant(cx) / JOUR_MS;
-        du_jour && r.identite_prise && r.jetons[2].is_empty()
+        r.jour >= self.jour && r.identite_prise && r.jetons[2].is_empty()
     }
 
     /// Jeton « identité » que le serveur n'a pas dépensé (création refusée).
@@ -278,8 +271,7 @@ impl Commun {
         let Some((besoin, _)) = self.en_cours else {
             return;
         };
-        // Jetons d'un jour passé, au jour du serveur (il n'accepte que les clés du jour et de la
-        // veille) : l'horloge de l'appareil n'est pas crue.
+        // Jetons d'un jour passé (le serveur n'accepte que les clés du jour et de la veille).
         if self.reserve.jour < self.jour {
             self.tourner(self.jour);
         }
@@ -379,7 +371,7 @@ impl Commun {
         }
         let suite = match r {
             None => Err(Erreur::Reseau),
-            Some(r) => self.recue(cx, attente, &r.http(), out),
+            Some(r) => self.recue(cx, attente, &r.http(cx), out),
         };
         if let Err(e) = suite {
             self.finir(cx, Err(e), out);

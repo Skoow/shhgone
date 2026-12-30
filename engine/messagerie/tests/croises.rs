@@ -10,12 +10,12 @@ use serveur::*;
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::Niveau;
-use shhdrop_messagerie::app::{Action, App, Evenement, Ouverture};
+use shhdrop_messagerie::app::{Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Prive, Profil};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
-use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
 use shhdrop_messagerie::preuve;
 use shhdrop_salon::{
@@ -89,15 +89,17 @@ struct Tel {
     fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
     connexion: Option<u64>,
     reveil: Option<u64>,
-    file: VecDeque<Evenement>,
+    /// À traiter, chacun avec la `Date` de la réponse qu'il porte.
+    file: VecDeque<(Option<u64>, Evenement)>,
     demande: u64,
     attendues: BTreeMap<u64, &'static str>,
     rendus: BTreeMap<u64, Rendu>,
     ouvert: bool,
     /// Machine arrêtée d'elle-même : l'app se relance.
     arretee: bool,
-    /// Horloge de l'appareil, écart en ms.
-    decalage: i64,
+    /// Horloge monotone du téléphone moins celle du monde (ms), tirée à chaque relance : c'est la
+    /// seule que le moteur connaisse.
+    origine: u64,
     reseau: bool,
     /// Prochaines pannes, une fois chacune : réponse HTTP perdue, écriture d'appareil, coffre.
     http: u32,
@@ -110,7 +112,7 @@ struct Tel {
     retard: bool,
     /// Réponse que le serveur invente à la prochaine requête, faite ou non.
     reponse: Option<(u16, Vec<u8>)>,
-    tardives: Vec<Evenement>,
+    tardives: Vec<(Option<u64>, Evenement)>,
     son: Option<Son>,
     manques: usize,
     micros: BTreeSet<u64>,
@@ -122,12 +124,8 @@ struct Tel {
     caches: BTreeSet<Id>,
     /// « Se déconnecter » y a tout effacé.
     vide: bool,
-    /// Son horloge a reculé de plus de 5 min.
-    recul: bool,
     /// Identité supprimée hors ligne, ou presque.
     adieu_tard: bool,
-    /// Son horloge a sauté.
-    saute: bool,
     /// Lignes supprimées pour les deux : pas encore dit à l'autre, c'est perdu en se déconnectant.
     supprimees: BTreeSet<Id>,
     /// Trouvés par la recherche ou un QR, demandes relevées.
@@ -239,7 +237,7 @@ impl Tel {
             rendus: BTreeMap::new(),
             ouvert: false,
             arretee: false,
-            decalage: 0,
+            origine: i as u64 * 9 * JOUR_MS + 1,
             reseau: true,
             http: 0,
             ecriture: 0,
@@ -257,9 +255,7 @@ impl Tel {
             seul: None,
             caches: BTreeSet::new(),
             vide: false,
-            recul: false,
             adieu_tard: false,
-            saute: false,
             supprimees: BTreeSet::new(),
             trouve: None,
             relevees: Vec::new(),
@@ -359,7 +355,9 @@ impl Tel {
                 self.ouvert = resultat.is_ok();
                 return;
             }
-            Action::Reveiller { a } => return self.reveil = Some(a),
+            Action::Reveiller { a } => {
+                return self.reveil = Some(a.saturating_sub(self.origine));
+            }
             Action::Profil(K::Lire { requete }) => {
                 let resultat = self.lire(&self.profil);
                 Evenement::Profil(shhdrop_messagerie::profil::Evenement::Lu { requete, resultat })
@@ -374,11 +372,13 @@ impl Tel {
                 Some(e) => {
                     let e = Evenement::Contacts(e);
                     if self.double {
-                        self.file.extend(meme_reponse(&e));
+                        let date = Some(srv.maintenant / 1000 * 1000);
+                        self.file.extend(meme_reponse(&e).map(|e| (date, e)));
                         self.double &= meme_reponse(&e).is_none();
                     } else if self.retard && meme_reponse(&e).is_some() {
                         self.retard = false;
-                        return self.tardives.push(e);
+                        let date = Some(srv.maintenant / 1000 * 1000);
+                        return self.tardives.push((date, e));
                     }
                     e
                 }
@@ -400,7 +400,8 @@ impl Tel {
                 }
             }
         };
-        self.file.push_back(e);
+        let date = datee(&e).then_some(srv.maintenant / 1000 * 1000);
+        self.file.push_back((date, e));
     }
 
     fn contacts(&mut self, srv: &mut Serveur, a: contacts::Action) -> Option<C> {
@@ -415,12 +416,7 @@ impl Tel {
                         reponse = None;
                     }
                     if let Some((statut, corps)) = self.reponse.take() {
-                        let date_ms = Some(srv.maintenant);
-                        reponse = Some(contacts::Recue {
-                            statut,
-                            date_ms,
-                            corps,
-                        });
+                        reponse = Some(contacts::Recue { statut, corps });
                     }
                 }
                 C::Reponse { requete, reponse }
@@ -614,7 +610,7 @@ impl Tel {
     /// Faux micro et faux WebRTC : la connexion s'établit dès les descriptions posées.
     fn appels(&mut self, a: appels::Action) {
         use appels::Action as Q;
-        let mut dire = |e| self.file.push_back(Evenement::Appels(e));
+        let mut dire = |e| self.file.push_back((None, Evenement::Appels(e)));
         match a {
             Q::Appele { demande, .. } => self.rendre(demande, Rendu::Fin),
             Q::Media { essai, video, .. } => {
@@ -669,7 +665,6 @@ fn meme_reponse(e: &Evenement) -> Option<Evenement> {
             requete: *requete,
             reponse: reponse.as_ref().map(|r| contacts::Recue {
                 statut: r.statut,
-                date_ms: r.date_ms,
                 corps: r.corps.clone(),
             }),
         }),
@@ -860,31 +855,45 @@ impl Monde {
         id.map_or(m.discussions(), |id| m.discussions_de(id))
     }
 
-    fn cx(&self, i: usize) -> Cx {
-        let maintenant = u64::from(AUJ) * JOUR_MS + 5000 + self.t;
-        Cx {
-            t: self.t,
-            maintenant: maintenant.saturating_add_signed(self.tels[i].decalage),
-            alea: 0,
-        }
+    /// Heure monotone du téléphone.
+    fn monotone(&self, i: usize) -> u64 {
+        self.t + self.tels[i].origine
+    }
+
+    /// Heure du serveur que son app connaît.
+    fn heure(&self, i: usize) -> u64 {
+        self.tels[i].m.heure(self.monotone(i)).expect("heure")
     }
 
     fn ev(&mut self, i: usize, e: Evenement) {
-        let cx = self.cx(i);
-        for a in self.tels[i].m.traiter(&cx, e) {
+        self.ev_datee(i, (None, e));
+    }
+
+    fn ev_datee(&mut self, i: usize, (date_ms, e): (Option<u64>, Evenement)) {
+        let m = Moment {
+            t: self.monotone(i),
+            date_ms,
+            alea: 0,
+        };
+        for a in self.tels[i].m.traiter(&m, e) {
             self.tels[i].faire(&mut self.srv, a);
         }
         self.constater(i);
     }
 
-    /// À chaque pas, comme l'app : ce que le téléphone fait est dit à la machine, qui n'a rien à y
-    /// redire ([`Tel::faire`]) ; les contrats tiennent ; le bail court tant que l'appel vit, jamais
-    /// plus longtemps sans personne que l'entrée, la présence perdue et la minute seul réunies.
+    /// À chaque pas, comme l'app : l'heure est celle du serveur, à la seconde de `Date` près ; ce que
+    /// le téléphone fait est dit à la machine, qui n'a rien à y redire ([`Tel::faire`]) ; les
+    /// contrats tiennent ; le bail court tant que l'appel vit, jamais plus longtemps sans
+    /// personne que l'entrée, la présence perdue et la minute seul réunies.
     fn constater(&mut self, i: usize) {
-        let t = self.t;
-        let cx = self.cx(i);
+        let t = self.monotone(i);
+        if let Some(h) = self.tels[i].m.heure(t) {
+            let vraie = self.srv.maintenant;
+            assert!(h <= vraie && vraie - h < 2000, "heure {h} / {vraie}");
+        }
         let x = &mut self.tels[i];
-        let ouvre = |e: &&Evenement| matches!(e, Evenement::Appels(P::Media { .. }));
+        let ouvre =
+            |e: &&(Option<u64>, Evenement)| matches!(e.1, Evenement::Appels(P::Media { .. }));
         // Micro demandé, pas encore ouvert : la réponse est en route.
         let ouverts = x.micros.len() - x.file.iter().filter(ouvre).count().min(x.micros.len());
         let fait = Constat {
@@ -896,10 +905,15 @@ impl Monde {
             camera: false,
             son: x.son,
         };
-        for a in x.m.traiter(&cx, Evenement::Constat(fait)) {
+        let m = Moment {
+            t,
+            date_ms: None,
+            alea: 0,
+        };
+        for a in x.m.traiter(&m, Evenement::Constat(fait)) {
             x.faire(&mut self.srv, a);
         }
-        let mut rompus = x.m.contrats(&cx);
+        let mut rompus = x.m.contrats(t);
         rompus.retain(|c| *c != Contrat::Bloquer || !x.a_rejouer);
         assert_eq!(rompus, []);
         let permis = x.m.permis().micro != Micro::Ferme;
@@ -941,14 +955,17 @@ impl Monde {
         let e = match trame(i) {
             Some((k, connexion, id)) if self.tels[i].file.is_empty() || self.h.n(2) == 0 => {
                 let octets = self.srv.courrier.remove(k).1;
-                de(id, C::Conversations(V::Recu { connexion, octets }))
+                (
+                    None,
+                    de(id, C::Conversations(V::Recu { connexion, octets })),
+                )
             }
             _ => match self.tels[i].file.pop_front() {
                 Some(e) => e,
                 None => return true,
             },
         };
-        self.ev(i, e);
+        self.ev_datee(i, e);
         true
     }
 
@@ -969,7 +986,7 @@ impl Monde {
             let Some((a, i)) = l.min() else {
                 self.srv.maintenant += fin - self.t;
                 self.t = fin;
-                return;
+                return self.effaces_a_l_heure();
             };
             self.srv.maintenant += a.saturating_sub(self.t);
             self.t = self.t.max(a);
@@ -978,6 +995,16 @@ impl Monde {
             self.calmer();
         }
         panic!("réveils sans fin");
+    }
+
+    /// Rien n'est encore affiché après son heure, à celle du serveur : une seconde pour `Date`, une
+    /// pour les échanges.
+    fn effaces_a_l_heure(&self) {
+        for (v, w) in self.paires() {
+            let trop = |l: &&Ligne| l.fin() + 2000 <= self.srv.maintenant;
+            let l = self.fil(v, w).into_iter().find(trop).map(dite);
+            assert_eq!(l, None, "{v}→{w} : encore là après son heure");
+        }
     }
 
     fn numero(&mut self, i: usize, quoi: &'static str) -> u64 {
@@ -999,6 +1026,8 @@ impl Monde {
             self.srv.lacher(numero);
         }
         self.tels[i].relancer();
+        // Le téléphone a pu redémarrer : son horloge monotone repart d'ailleurs.
+        self.tels[i].origine = self.h.n(30 * JOUR_MS as usize) as u64;
         self.ouvrir(i);
         self.ouvrir_identites(i);
     }
@@ -1033,7 +1062,7 @@ impl Monde {
             self.tels[i].au_nom(id, |x| x.connexion = None);
             let code = 1006;
             let e = C::Conversations(V::Fermee { connexion, code });
-            self.tels[i].file.push_back(de(id, e));
+            self.tels[i].file.push_back((None, de(id, e)));
         }
     }
 
@@ -1050,7 +1079,7 @@ impl Monde {
         self.ev(i, Evenement::Fermer);
         // Micro déjà demandé : rendu après la fermeture, il est lâché aussitôt.
         while let Some(e) = self.tels[i].file.pop_front() {
-            self.ev(i, e);
+            self.ev_datee(i, e);
         }
         let x = &mut self.tels[i];
         assert!(x.micros.is_empty() && x.pcs.is_empty() && x.connexions().count() == 0);
@@ -1262,7 +1291,7 @@ impl Monde {
 
     fn vue(&self, i: usize, j: usize) -> Option<appels::Vue> {
         let m = &self.tels[self.tel(i)].m;
-        m.appel(&self.qui(i, j), self.t)
+        m.appel(&self.qui(i, j), self.monotone(self.tel(i)))
     }
 
     fn etat(&self, i: usize, j: usize) -> Etat {
@@ -1690,15 +1719,15 @@ impl Monde {
                 }
                 "refuse, caméra, raccroche"
             }
+            93 if mode == 3 && self.h.n(2) == 0 => {
+                self.tuer(tel);
+                "téléphone redémarré"
+            }
             93 if mode == 3 => {
-                let l = [0, 200_000, 3_600_000, -200_000, -3_600_000, 86_400_000 * 8];
-                let decalage = l[self.h.n(6)];
-                let x = &mut self.tels[tel];
-                x.recul |= x.decalage - decalage > 300_000;
-                x.decalage = decalage;
-                x.saute |= decalage != 0;
-                self.ev(tel, Evenement::Heure);
-                "horloge"
+                let l = [200, 200_000, 3_600_000, 8 * JOUR_MS, u64::MAX];
+                let date = self.srv.maintenant.saturating_sub(l[self.h.n(5)]);
+                self.ev_datee(tel, (Some(date), Evenement::PremierPlan));
+                "vieille date"
             }
             _ if mode == 1 => return,
             93 if mode != 4 => {
@@ -1773,11 +1802,6 @@ impl Monde {
             (x.http, x.ecriture, x.coffre) = (0, 0, 0);
             (x.double, x.retard, x.reponse) = (false, false, None);
             x.file.extend(std::mem::take(&mut x.tardives));
-            if x.decalage != 0 {
-                x.recul |= x.decalage > 300_000;
-                x.decalage = 0;
-                self.ev(i, Evenement::Heure);
-            }
             let x = &self.tels[i];
             if !x.reseau {
                 self.rebrancher(i);
@@ -1857,7 +1881,7 @@ impl Monde {
                 }
                 if self.lies(i, j) != self.lies(j, i) {
                     e.push(format!("{i}→{j} : conversation d'un seul côté"));
-                } else if self.lies(i, j) && !self.tels.iter().any(|x| x.saute) {
+                } else if self.lies(i, j) {
                     self.verifier_fil(i, j, &mut e);
                 }
             }
@@ -1883,7 +1907,7 @@ impl Monde {
     }
 
     fn verifier_fil(&self, i: usize, j: usize, e: &mut Vec<String>) {
-        let maintenant = self.cx(self.tel(i)).maintenant;
+        let maintenant = self.heure(self.tel(i));
         let (x, y) = (&self.tels[self.tel(i)], &self.tels[self.tel(j)]);
         let l = self.fil(i, j);
         let ouverte = |l: &&&Ligne| {
@@ -1925,10 +1949,6 @@ impl Monde {
                 e.push(format!("{i}→{j} : {} jamais parti", dite(l)));
             }
             if matches!(l.etat, Suite::Echec | Suite::NonVu) {
-                continue;
-            }
-            // Horloge de l'autre reculée de plus de 5 min : ses lignes d'avant sont parties (README).
-            if y.recul && !autre.contains_key(&l.id) {
                 continue;
             }
             // Téléphone revenu vide : aucune copie d'un « Dès lu » à lui renvoyer, ni d'un message
@@ -1988,9 +2008,7 @@ impl Monde {
         let cachee = |id: &Id| x.caches.contains(id) || y.caches.contains(id);
         // L'autre ne l'a pas : déjà jugé, ligne par ligne.
         let absent = |id: &Id| !autre.contains_key(id);
-        let recul = x.recul || y.recul;
         if epingle != vue
-            && !recul
             && !epingle
                 .iter()
                 .chain(&vue)
@@ -2256,19 +2274,53 @@ fn appel_relance_apres_app_tuee_pendant_la_sonnerie_l_autre_sonne() {
     assert_eq!(muets, 0, "rappels muets sur 6");
 }
 
-/// Téléphone dont l'heure est en avance de deux heures : il ne sonne pas, mais l'appel manqué est
-/// dit, une fois par appel.
+/// Téléphone éteint pendant que le minuteur finit, puis redémarré : son horloge monotone repart de
+/// zéro. Sans réseau, rien ne s'ouvre ; au premier signe du serveur, le message part sans avoir été
+/// affiché, du disque aussi.
 #[test]
-fn appel_vers_une_horloge_en_avance_dit_manque() {
-    let mut m = Monde::contacts_faits(2, 1);
-    m.tels[A].decalage = 2 * 60 * MINUTE as i64;
-    for n in 1..3 {
-        m.appeler(B, A);
-        m.calmer();
-        m.avancer(MINUTE);
-        assert_eq!((m.tels[A].manques, m.etat(B, A)), (n, Etat::Aucun));
-        assert!(m.tels[A].son.is_none());
-    }
+fn minuteur_fini_telephone_eteint_efface_avant_l_affichage() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.texte(A, B, "une heure", 3);
+    m.calmer();
+    m.voir(B, A);
+    m.calmer();
+    assert_eq!(m.fil(B, A).len(), 1);
+    m.couper(B);
+    m.srv.lacher(B);
+    m.tels[B].relancer();
+    m.avancer(61 * MINUTE);
+    assert!(m.fil(A, B).is_empty());
+    m.tels[B].origine = 0;
+    m.t += 1;
+    m.srv.maintenant += 1;
+    let lignes = |m: &Monde| m.tels[B].fils.keys().filter(|k| k.1.is_some()).count();
+    m.ouvrir(B);
+    assert!(!m.tels[B].ouvert && m.discussions(B).is_none());
+    assert_eq!(lignes(&m), 1);
+    m.rebrancher(B);
+    assert!(m.tels[B].ouvert && m.fil(B, A).is_empty());
+    assert_eq!(lignes(&m), 0);
+}
+
+/// App relancée entre deux messages : `Date` est à la seconde, son heure peut être un peu plus tôt
+/// qu'avant. Renvoyés à l'autre revenu vide, ils gardent leur ordre.
+#[test]
+fn ordre_garde_quand_l_heure_recule_d_une_seconde_a_la_relance() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.avancer(990 - m.srv.maintenant % 1000);
+    m.texte(A, B, "un", 5);
+    m.calmer();
+    let avant = m.heure(A);
+    m.tuer(A);
+    m.calmer();
+    assert!(m.heure(A) < avant);
+    m.texte(A, B, "deux", 5);
+    m.calmer();
+    m.revenir_vide(B);
+    m.calmer();
+    m.avancer(MINUTE);
+    let l: Vec<String> = m.fil(B, A).into_iter().map(contenu).collect();
+    assert_eq!(l, ["un", "deux"]);
 }
 
 /// A raccroche pendant que B, sorti puis revenu, attend son micro : B doit savoir pourquoi rien ne se passe.
@@ -2783,7 +2835,7 @@ fn boite_pleine_puis_videe_le_message_arrive() {
     let recus = m.fil(B, A).into_iter().filter(|l| !l.moi);
     let recus: Vec<_> = recus.map(contenu).collect();
     let c = m.tels[A].m.contacts().unwrap().conversations().unwrap();
-    let remise = c.remise(&envoi, m.cx(A).maintenant);
+    let remise = c.remise(&envoi, m.heure(A));
     assert_eq!(recus, ["un", "deux"], "{id:02x?} {remise:?}");
 }
 
@@ -3403,7 +3455,7 @@ impl Pirate {
         ];
         let l = if appel { &appels[..] } else { &messages[..] };
         let mut o: Forge = l[m.h.n(l.len())].as_object().unwrap().clone();
-        let maintenant = m.cx(A).maintenant;
+        let maintenant = m.heure(A);
         let an = 365 * 24 * 60 * MINUTE;
         let t = [maintenant, 0, maintenant + 10 * an, (1 << 53) - 1, u64::MAX][m.h.n(5)];
         let propre = m.h.n(3) > 0;
@@ -3557,7 +3609,7 @@ fn contact_malveillant() {
         assert_eq!(p.lire(&m), ["toujours là"], "graine {g}");
         let e = Enveloppe {
             id: nouvel_id().unwrap(),
-            heure_ms: m.cx(A).maintenant,
+            heure_ms: m.heure(A),
             regle: Regle::Desactive,
             message: Message::Texte { x: "vrai".into() },
         };

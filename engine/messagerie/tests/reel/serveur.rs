@@ -5,7 +5,7 @@
 //! TLS : le serveur n'en a pas non plus, Caddy est devant lui. Tout ce qui passe est gardé, pour la
 //! fouille.
 use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -39,7 +39,6 @@ pub struct Trame {
 
 pub struct Reponse {
     pub statut: u16,
-    pub date_ms: Option<u64>,
     pub corps: Vec<u8>,
 }
 
@@ -58,6 +57,8 @@ pub struct Serveur {
     pub donnees: PathBuf,
     secrets: PathBuf,
     proc: Option<Child>,
+    /// `Date` de sa dernière réponse, WebSocket compris.
+    pub date_ms: Cell<Option<u64>>,
     /// stdout et stderr de tous les lancements.
     pub sorties: Arc<Mutex<Vec<u8>>>,
     pub http: RefCell<Vec<Echange>>,
@@ -96,6 +97,7 @@ impl Serveur {
             donnees,
             secrets,
             proc: None,
+            date_ms: Cell::new(None),
             sorties: Arc::default(),
             http: RefCell::default(),
             trames: RefCell::default(),
@@ -205,6 +207,7 @@ impl Serveur {
             octets,
         });
         lu.ok()?;
+        self.date_ms.set(date_ms(&recu));
         lire_reponse(&recu)
     }
 
@@ -226,6 +229,9 @@ impl Serveur {
             tete.push(b[0]);
         }
         assert!(tete.starts_with(b"HTTP/1.1 101 "), "WebSocket refusé");
+        let date = date_ms(&tete);
+        assert!(date.is_some(), "WebSocket ouvert sans heure");
+        self.date_ms.set(date);
         *self.connexions.borrow_mut() += 1;
         let ws = Ws {
             numero: *self.connexions.borrow(),
@@ -348,7 +354,6 @@ fn lire_reponse(recu: &[u8]) -> Option<Reponse> {
     }
     Some(Reponse {
         statut: tete.get(9..12)?.parse().ok()?,
-        date_ms: champ("Date").and_then(date_ms),
         corps,
     })
 }
@@ -367,8 +372,11 @@ fn recoller(mut m: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-/// `Wed, 30 Dec 2026 07:09:12 GMT`.
-fn date_ms(d: &str) -> Option<u64> {
+/// `Date: Wed, 30 Dec 2026 07:09:12 GMT` d'une réponse.
+fn date_ms(recu: &[u8]) -> Option<u64> {
+    let fin = recu.windows(4).position(|x| x == b"\r\n\r\n")?;
+    let tete = std::str::from_utf8(&recu[..fin]).ok()?;
+    let d = tete.lines().find_map(|l| l.strip_prefix("Date: "))?;
     let l: Vec<&str> = d.split([' ', ':']).collect();
     let n = |i: usize| l.get(i)?.parse::<u64>().ok();
     let mois = "JanFebMarAprMayJunJulAugSepOctNovDec".find(l.get(2)?)? as u64 / 3;

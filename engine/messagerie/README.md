@@ -155,7 +155,7 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 
 `src/conversations.rs` (`shhdrop_messagerie::conversations`), porté de `web/src/messagerie/conversations.ts`. Même
 forme que le transport, qu'elle tient : `Conversations::traiter(&Cx { t, maintenant, alea }, Evenement) -> Vec<Action>`
-(`t` : horloge monotone, `maintenant` : horloge de l'appareil). Elle tient aussi l'état gardé et les `Conversation`
+(`t` : horloge monotone, `maintenant` : heure du serveur, tenue par `App`). Elle tient aussi l'état gardé et les `Conversation`
 MLS du salon, dont l'aléa est celui d'OpenMLS : identifiants et trames ne sont pas reproductibles (décision du 24
 décembre 2026), donc pas de vecteurs d'octets pour ce module.
 
@@ -351,7 +351,7 @@ le point de sa boîte est lu sur une connexion à son nom (`De { id, Conversatio
 part aussi), puis répond `DepartRange`. Ensuite : coffre, serveur (`POST identities/delete`), un message `fin` par discussion,
 note effacée. Chaque pas est refait jusqu'à sa réponse ; à l'ouverture, l'app redonne les notes (`Ouverture::departs`). Les
 messages `fin` partent par `transport::Evenement::Deposer`, sans abonnement. Tests : arrêt après chaque action, sans réseau,
-horloge avancée et reculée, dépôt refusé un moment.
+dépôt refusé un moment.
 
 - L'app donne à l'ouverture le coffre privé à lire (`coffres::Coffre`, cinquième tranche, part 3 ; avant : une
   copie de ce que les contacts en lisent, redonnée à chaque changement), l'enregistrement de l'appareil
@@ -725,9 +725,9 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
 - **Trames perdues** (30 décembre 2026) : présence et sonnerie sont redites toutes les 5 s tant que ça sonne. Un
   appel déjà sonné ici ne ressonne pas et sa sonnerie n'est pas prolongée. Un appel fini pour nous (raccroché,
   refusé, occupé, sonnerie finie) est oublié aussitôt ; à chaque présence que l'autre y dit encore, notre réponse est
-  redite. Un seul appel manqué. Sonnerie vieille de plus d'une heure (retenue par le serveur, ou horloge du téléphone en
-  avance) : elle ne sonne pas, l'appel manqué est dit (`Tardif`). Réseau revenu, un appel ne reste ouvert d'un seul côté que jusqu'à la présence suivante
-  (15 s ; `banc_a_coupures`).
+  redite. Un seul appel manqué. Sonnerie vieille de plus d'une minute (retenue par le
+  serveur) : elle ne sonne pas, l'appel manqué est dit (`Tardif`). Réseau revenu, un appel ne reste ouvert d'un seul côté que jusqu'à la présence suivante
+  (15 s ; `banc_a_coupures`) ; moins si WebRTC dit la connexion coupée : la présence est redite aussitôt.
 - **Décroché pendant une coupure** (30 décembre 2026) : sans relais, ça ressonne aussitôt avec `Fin::Relais`, jusqu'à la
   même heure (30 s après le premier signal) ; l'appelant parti entre-temps : appel manqué.
 - **Micro et caméra permis** (30 décembre 2026) : un seul état, `Appels::permis()` (`App::permis()`), vrai dans l'appel et
@@ -801,6 +801,9 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
 `Profil`, `Appels`, `Discussions` ; de même pour `Action`. Les demandes de l'app sont numérotées sous 2^62
 (au-dessus : numéros de la machine).
 
+- **Heure** (D42-218, règle et limites : conception de la messagerie §8) : `App::traiter(&Moment { t, date_ms, alea }, …)`. Seule
+  l'heure du serveur compte ; `App::heure(t)` la rend à l'écran. Quand elle avance, ce qui est dû est fait avant l'événement.
+  Aucune date encore : `Erreur::SansHeure`, rien n'est ouvert.
 - **Ouverture** (`Ouvrir { demande }`, fin par `Ouverte`), dans l'ordre : coffre de profil lu ; contacts
   ouverts avec le pseudo du profil (l'app ne le donne plus) ; coffre privé lu ; inscription à l'annuaire au
   niveau et au code gardés au coffre privé, « trouvable » si le compte n'en a pas encore (le défaut de la
@@ -899,7 +902,7 @@ retour. Ses copies sont retirées, ou remplacées par le nouveau texte.
 Correction du moteur seulement : au retour de l'autre par le point, ses messages lui étaient renvoyés dans le désordre
 (les envois en attente avant les récents). Le site a le même ordre (`web/src/messagerie/conversations.ts`), pas corrigé.
 
-L'app doit : donner `Heure` quand l'horloge du téléphone change (`PremierPlan` le fait aussi) ; donner `Quitter` en
+L'app doit : donner `Quitter` en
 sortant d'une discussion, `Evenement::ArrierePlan` quand elle n'est plus à l'écran (efface les messages protégés ouverts,
 D42-165 ; pas pour la fenêtre de Face ID) ; effacer du téléphone une pièce que plus aucune ligne ne nomme ; ne pas faire `Ouvrir` avec
 un code sur le fil de l'écran (Argon2id, 64 Mio).
@@ -910,9 +913,6 @@ Limites :
 - une modification croisée avec la lecture : l'expéditeur voit le nouveau texte, l'autre garde l'ancien ;
 - minuteur d'une heure : une modification ou une réaction qui n'a pas pu partir pendant une heure est abandonnée comme
   un message expiré, sans que l'écran le dise ; l'autre garde l'ancien texte ;
-- un message d'un téléphone dont l'horloge retarde de plus de 7 jours n'est pas montré ;
-- l'horloge du téléphone reculée de plus de 5 min (corrigée par le réseau, par exemple) efface sur ce téléphone les
-  messages écrits ou reçus avec l'ancienne heure ; ils restent chez l'autre ;
 - la coche verte (`Action::Suspect`) : le coffre privé ne connaît que vérifié ou non, et aucun événement des contacts
   ne la retire ; à faire avec « C'est bien toi ? » (§8) ;
 - coches coupées : la fin d'un minuteur, ou « Modifier » devenu impossible, laisse deviner que le message a été lu ;

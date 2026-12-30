@@ -19,8 +19,8 @@
 //!   `sceller_demande` le vérifie lui-même avec l'`IK` attendue (seul chemin de scellement) : le
 //!   serveur ne peut pas substituer sa propre clé. Il refuse aussi (`cle_demandes_perimee`) une clé
 //!   de plus de `VALIDITE_CLE_JOURS` (30) jours ou datée de l'avenir, à `TOLERANCE_JOURS` (1) jour
-//!   près, **à l'horloge de l'appareil** (jamais au jour donné par le serveur) : un serveur ne peut
-//!   pas resservir longtemps une ancienne clé.
+//!   près, à l'heure du serveur (D42-218) : un serveur ne peut pas resservir longtemps une ancienne
+//!   clé, sauf à mentir sur l'heure.
 //! - **Boîte de demandes** : identifiant de 16 octets = SHA-256(« shhgone/v1/boite-demandes » ‖
 //!   `s_boite`)[..16], `s_boite` (32) étant un secret du compte.
 //! - **Entrée d'annuaire signée** (faite par le serveur) : longueur du pseudo (u8) ‖ pseudo (UTF-8,
@@ -95,7 +95,7 @@ pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v3/cle-demandes";
 pub const ROTATION_CLE_JOURS: u32 = 7;
 /// Une clé de demandes sert à sceller jusqu'à ce nombre de jours après sa création.
 pub const VALIDITE_CLE_JOURS: u32 = 30;
-/// Écart d'horloge admis sur le jour d'une clé de demandes.
+/// Écart admis sur le jour d'une clé de demandes.
 pub const TOLERANCE_JOURS: u32 = 1;
 /// Une ancienne clé privée est gardée ce nombre de jours après la publication de sa remplaçante.
 pub const GARDE_CLE_JOURS: u32 = 31;
@@ -228,7 +228,7 @@ const VERSION_TROUSSEAU: u8 = 1;
 const PAS_REMPLACEE: u32 = u32::MAX;
 
 /// Clés de demandes d'un compte : la courante (publiée dans l'annuaire) et les anciennes encore
-/// gardées. Logique pure : le jour (jours depuis 1970 UTC, horloge de l'appareil) et l'aléa (32
+/// gardées. Logique pure : le jour (jours depuis 1970 UTC, heure du serveur) et l'aléa (32
 /// octets du générateur du système) sont donnés par l'appelant. Ordre d'usage :
 /// `tourner`, garder l'état (`exporter`), publier `cle_certifiee` dans l'annuaire, `publiee`,
 /// garder l'état. L'état est écrit **avant** la publication : une clé publiée n'est jamais perdue.
@@ -251,9 +251,9 @@ impl Trousseau {
 
     /// Efface les anciennes clés remplacées depuis plus de `GARDE_CLE_JOURS` jours, puis fait une
     /// nouvelle clé courante de `alea` si la courante a `ROTATION_CLE_JOURS` jours ou plus, ou est
-    /// datée de plus de `TOLERANCE_JOURS` jour dans l'avenir (horloge reculée : le serveur la
+    /// datée de plus de `TOLERANCE_JOURS` jour dans l'avenir (heure reculée : le serveur la
     /// refuserait). Vrai si une nouvelle clé a été faite : elle est à publier (`a_publier`). Sans
-    /// rotation, `alea` n'est pas utilisé. 255 clés au plus (jamais atteint sans horloge
+    /// rotation, `alea` n'est pas utilisé. 255 clés au plus (jamais atteint sans heure
     /// déréglée) : au-delà, la courante reste.
     pub fn tourner(&mut self, alea: &[u8; 32], auj: u32) -> bool {
         let a = u64::from(auj);
@@ -385,7 +385,7 @@ impl Trousseau {
     }
 }
 
-/// Vérifie une clé de demandes pour l'`IK` attendue, au jour `auj` de l'appareil. Refus
+/// Vérifie une clé de demandes pour l'`IK` attendue, au jour `auj` du serveur. Refus
 /// `cle_demandes_invalide` : clé de mauvaise taille, `ik` hors de la courbe, certificat faux, d'une
 /// autre `IK`, d'un autre jour ou d'une autre version (`verify_strict`) ; puis
 /// `cle_demandes_perimee` : clé de plus de `VALIDITE_CLE_JOURS` jours ou datée de l'avenir, à
@@ -541,7 +541,7 @@ pub fn verifier_demande(
 }
 
 /// Scelle une demande pour la clé de demandes `cle_b` du compte `ik_b`, à déposer dans sa boîte
-/// `boite_b` (liée par l'AAD), au jour `auj` de l'appareil. La clé est vérifiée ici
+/// `boite_b` (liée par l'AAD), au jour `auj` du serveur. La clé est vérifiée ici
 /// (`verifier_cle_demandes`) **avant tout** : une clé substituée (par le serveur) ou non certifiée
 /// par `ik_b` est refusée (`cle_demandes_invalide`), une clé trop vieille ou de l'avenir aussi
 /// (`cle_demandes_perimee`) ; il n'y a pas d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est

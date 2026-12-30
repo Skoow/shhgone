@@ -15,8 +15,7 @@
 //! **Vie d'un message.** Pas vu : 7 jours après l'envoi. Vu : le minuteur part à la lecture, sans
 //! dépasser ces 7 jours. L'expéditeur part de l'heure de lecture dite par l'accusé, bornée entre
 //! l'envoi et maintenant : l'autre peut raccourcir la vie de mon message, jamais l'allonger.
-//! Épingler ne garde rien : seulement l'identifiant. L'horloge reculée de plus de 5 min avant
-//! l'arrivée d'un message l'efface (règle des copies de la boîte d'envoi).
+//! Épingler ne garde rien : seulement l'identifiant.
 //!
 //! **Rangement.** Un enregistrement par message et un de tête par discussion
 //! ([`Action::Ranger`]) : un message effacé est un enregistrement effacé. Rien n'est répondu, ni
@@ -26,7 +25,7 @@
 use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
 pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
 use crate::fil::{Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece};
-use crate::garde::{JOUR, RECUL, Secret};
+use crate::garde::{JOUR, Secret};
 use crate::preuve::{
     ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
     signe,
@@ -134,8 +133,8 @@ pub enum Evenement {
     },
     /// Réponse à [`Action::Ranger`] et à [`Action::Effacer`].
     Range { ecriture: u64, ok: bool },
-    /// L'heure d'un [`Action::Reveiller`] est passée ; aussi quand l'horloge du téléphone change
-    /// et au retour au premier plan.
+    /// L'heure d'un [`Action::Reveiller`] est passée ; aussi quand l'heure du serveur avance et au
+    /// retour au premier plan.
     Heure,
     Envoyer {
         demande: u64,
@@ -291,7 +290,7 @@ pub struct Resume<'a> {
     pub ik: Ik,
     pub epinglee: bool,
     pub non_lus: usize,
-    /// Dernier message (ms, horloge de l'appareil), même effacé depuis.
+    /// Dernier message (ms, heure du serveur), même effacé depuis.
     pub activite: u64,
     pub dernier: Option<&'a Ligne>,
 }
@@ -1355,7 +1354,7 @@ impl Discussion {
                 let _ = self.lire(&id, Geste::Horloge { maintenant_ms });
             } else {
                 let non_vu = l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
-                if !non_vu || l.recule(t) {
+                if !non_vu {
                     self.fil.retirer(&id);
                     continue;
                 }
@@ -1370,11 +1369,8 @@ impl Discussion {
             }
         }
         let ordinaire = |f: &Fil, i: &Id| f.ligne(i).is_some_and(Ligne::ordinaire);
-        let fini = |f: &Fil, e: Option<(Id, u64)>| {
-            e.is_some_and(|(i, fin)| {
-                t >= fin || t.saturating_add(JOUR + RECUL) < fin || !ordinaire(f, &i)
-            })
-        };
+        let fini =
+            |f: &Fil, e: Option<(Id, u64)>| e.is_some_and(|(i, fin)| t >= fin || !ordinaire(f, &i));
         if fini(&self.fil, self.fil.epingle) {
             self.fil.epingle = None;
             self.fil.tete_touchee = true;

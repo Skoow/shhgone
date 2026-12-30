@@ -180,8 +180,8 @@ sans erreur (20 décembre, revue Privixa).
   dans son entrée d'annuaire. Cette clé n'est plus tirée de la graine d'identité : elle est tirée au hasard sur
   l'appareil et **remplacée chaque semaine** (7 jours), à l'ouverture de l'app, au moment où l'entrée est réécrite.
   `IK` signe la clé **et son jour de création** ; qui écrit à B vérifie la signature, puis l'âge de la clé à
-  l'horloge de son propre appareil (jamais au jour annoncé par le serveur, puisque c'est lui qui sert la clé) :
-  **30 jours** au plus, 1 jour d'écart d'horloge toléré, sinon rien n'est scellé (`cle_demandes_perimee`).
+  l'heure du serveur (§8 ; avant le 30 décembre 2026 : à l'horloge de l'appareil) :
+  **30 jours** au plus, 1 jour d'écart toléré, sinon rien n'est scellé (`cle_demandes_perimee`).
   Les clés privées (courante et anciennes) vivent dans le coffre privé, donc suivent le compte d'un appareil à
   l'autre ; une ancienne est gardée **31 jours** après la publication de sa remplaçante (une demande vit 30 jours),
   puis effacée. La clé neuve est gardée au coffre avant d'être publiée.
@@ -199,8 +199,9 @@ sans erreur (20 décembre, revue Privixa).
   - la rotation se fait quand l'app s'ouvre : une personne absente plus de 31 jours n'est plus joignable par une
     nouvelle demande (pseudo ou QR) jusqu'à sa prochaine ouverture, qui publie une clé neuve. Les suggestions
     peuvent encore montrer son pseudo ;
-  - un appareil dont l'horloge est fausse de plus d'un jour ne peut pas publier sa clé (refus du serveur), et de
-    plus de 31 jours ne peut plus envoyer de demande : pas de repli sur l'heure du serveur, voulu ;
+  - l'heure est celle du serveur (D42-218), qui sert aussi la clé : un serveur malveillant qui ment sur l'heure dès
+    l'ouverture de l'app peut faire accepter une clé plus vieille que 31 jours. Cela ne lui sert que s'il a aussi volé
+    cette clé (elle quitte le coffre 31 jours après son remplacement) ;
   - le jour de la clé dit au serveur, à la semaine près, qu'un appareil du compte a ouvert l'app (il le sait déjà
     par la session).
 - **Lien d'invitation** (pour faire venir un groupe, décision du 14 décembre) : lien `#…` à usage limité et
@@ -396,6 +397,22 @@ lot de corrections du 16 décembre.
   2 (5 min) et 6 (30 jours) sont refusés à l'envoi par le site et encore lus dans un état gardé (format inchangé,
   vecteurs `engine/vectors/shc4-v1.json`). Le serveur efface une trame quand tous les lecteurs l'ont relevée, et
   au plus tard 7 jours après dépôt (§7) ; l'effacement selon le minuteur se fait sur les appareils.
+- **L'heure vient du serveur** (décision du propriétaire, 30 décembre 2026, D42-218), partout dans le moteur : minuteurs,
+  ordre, heures affichées, copies à renvoyer, sonneries retenues, signatures, jetons et clés du jour. L'horloge murale du
+  téléphone n'entre pas dans le moteur : la changer ne change rien.
+  - Règle : la plus tardive des dates reçues du serveur (en-tête `Date` de ses réponses HTTP et de l'ouverture du
+    WebSocket), plus le temps passé depuis à l'horloge monotone du téléphone, qui compte la veille. Une réponse lente,
+    vieille ou rejouée ne recule donc rien. L'heure n'est jamais en avance sur le serveur ; elle retarde du trajet de la
+    réponse et d'une seconde au plus (`Date` est à la seconde), un peu
+    différemment à chaque lancement de l'app.
+  - Sans réseau : le temps monotone continue, les minuteurs finissent à l'heure.
+  - App lancée ou téléphone redémarré sans réseau : aucune heure, donc rien ne s'ouvre ni ne s'affiche (l'ouverture lit déjà
+    les coffres au serveur). Un message dont le minuteur finit pendant ce temps reste chiffré sur le disque ; il est effacé à
+    la première réponse du serveur, avant tout affichage. Rien n'est effacé à tort. Aucune heure n'est gardée sur l'appareil.
+  - Horloge monotone qui n'aurait pas compté la veille (app mal faite) : effacement en retard, rattrapé à la réponse suivante.
+  - Limite : un serveur qui ment ou se trompe. En avance : messages effacés trop tôt chez qui a reçu cette date, jusqu'à la
+    relance de l'app ; ceux écrits ou lus pendant ce temps partent en retard d'autant. En retard dès l'ouverture : effacés trop tard, jusqu'à une date juste. Aucune borne : sans l'horloge du
+    téléphone, rien ne départage. Le serveur doit donc être à l'heure (NTP) avant de démarrer.
 - **Effacement au même moment partout** (décision du propriétaire, 16 décembre) : à la fin du minuteur, un
   message (texte, photo, vidéo, document, vocal) disparaît au même instant de l'écran, du stockage chiffré de
   l'appareil (y compris toute copie en clair gardée pour un renvoi : boîte d'envoi, `recents`, aperçu de
@@ -403,8 +420,7 @@ lot de corrections du 16 décembre.
   donc avant la fin du minuteur ; un fichier non encore relevé par tous est effacé à la demande de l'expéditeur
   à la fin de son minuteur (le serveur ne voit pas le minuteur, scellé).
   Copies en clair (lot du 16 décembre, décisions 1 et 2) : chaque copie gardée pour un renvoi porte son échéance,
-  comptée dès l'envoi pour l'expéditeur (il ne sait pas quand l'autre lit), selon l'horloge de l'appareil ; une
-  horloge qui recule de plus de 5 min vaut échéance passée. « Dès lu » : le clair n'entre jamais dans les messages
+  comptée dès l'envoi pour l'expéditeur (il ne sait pas quand l'autre lit), à l'heure du serveur (ci-dessous). « Dès lu » : le clair n'entre jamais dans les messages
   gardés pour un renvoi et quitte la boîte d'envoi à l'accusé du serveur. Après l'échéance, un envoi pas encore
   remis garde ses trames chiffrées (aucun message jeté) ; s'il doit être rechiffré sans clair, il est retiré et
   l'écran le dit (« expiré »). Revers : un message « Dès lu » ou échu, déjà déposé, n'est plus renvoyé si l'autre

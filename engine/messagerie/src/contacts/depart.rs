@@ -201,7 +201,7 @@ impl Depart {
         out: &mut Vec<Action>,
     ) {
         if matches!(self.etape, Etape::Serveur) && self.en_cours == Some(requete) {
-            let ok = reponse.is_some_and(|r| annuaire::lire_rien(&r.http()).is_ok());
+            let ok = reponse.is_some_and(|r| annuaire::lire_rien(&r.http(cx)).is_ok());
             if ok {
                 self.etape = Etape::Adieux;
             }

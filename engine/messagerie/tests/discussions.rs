@@ -61,8 +61,6 @@ struct Tel {
 
 struct Monde {
     t: u64,
-    /// Écart de l'horloge des appareils avec l'horloge monotone.
-    ecart: i64,
     tels: [Tel; 2],
     file: VecDeque<(usize, Evenement)>,
     numero: u64,
@@ -129,7 +127,6 @@ impl Monde {
         let neuf = |i| tel(&cx, ik(i), BTreeMap::new()).0;
         Self {
             t: 0,
-            ecart: T0 as i64,
             tels: [neuf(A), neuf(B)],
             file: VecDeque::new(),
             numero: 0,
@@ -140,7 +137,7 @@ impl Monde {
     fn cx(&self) -> Cx {
         Cx {
             t: self.t,
-            maintenant: self.t.checked_add_signed(self.ecart).unwrap(),
+            maintenant: T0 + self.t,
             alea: 0,
         }
     }
@@ -555,18 +552,6 @@ fn non_vus_renvoyes_ou_effaces() {
     assert_eq!(m.textes(A), ["renvoie-moi"]);
     m.avancer(7 * JOUR);
     assert!(m.textes(A).is_empty() && !m.sur_disque(A, "renvoie-moi"));
-}
-
-#[test]
-fn horloge_reculee_de_plus_de_cinq_minutes() {
-    let mut m = Monde::nouveau();
-    let id = m.dire(A, "horloge", SEPT_JOURS);
-    m.ecart -= 5 * MIN as i64;
-    m.ev(B, Evenement::Heure);
-    assert!(m.ligne(B, &id).is_some());
-    m.ecart -= 1;
-    m.ev(B, Evenement::Heure);
-    assert!(m.ligne(B, &id).is_none() && !m.sur_disque(B, "horloge"));
 }
 
 // ------------------------------------------------------------------ gestes

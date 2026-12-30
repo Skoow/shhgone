@@ -11,7 +11,7 @@
 //! - Identités ajoutées (`identities`) : toujours sans session, preuve `s_boite` dans le corps.
 //! - Jeton (`Requete::jeton`) : `Authorization: PrivateToken token=<base64url>`.
 //! - Jour du serveur : en-tête `Date` de la réponse, que l'app donne en millisecondes depuis 1970
-//!   (`Reponse::date_ms`), jamais l'horloge de l'appareil.
+//!   (`Reponse::date_ms`).
 //! - Écart avec le site, voulu : un entier écrit avec une partie décimale (`5.0`) ou un exposant
 //!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
 use serde_json::{Map, Value, json};

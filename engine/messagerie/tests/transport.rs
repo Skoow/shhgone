@@ -197,7 +197,7 @@ mod scenario {
             b.garde.etat_envoi(&ID, DEPART + 10_000),
             EtatEnvoi::PasEncoreRemis
         );
-        // Horloge de l'appareil reculée : jamais « pas encore remis » par erreur.
+        // Heure d'avant l'envoi : jamais « pas encore remis » par erreur.
         assert_eq!(b.garde.etat_envoi(&ID, 0), EtatEnvoi::Envoi);
         b.recoit(en_accuse(&ID, 1));
         assert_eq!(b.garde.etat_envoi(&ID, DEPART + 10_000), EtatEnvoi::Depose);

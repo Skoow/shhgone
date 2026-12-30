@@ -12,18 +12,18 @@ mod serveur;
 mod telephone;
 
 use compte::Compte;
-use serveur::{Aiguille, Fouille, Serveur, alea};
+use serveur::{Aiguille, Fouille, Serveur};
 use shhdrop_core::compte::pseudo_canon;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::Evenement;
 use shhdrop_messagerie::appels::{self, Etat, Qui};
 use shhdrop_messagerie::coffres::{Jeu, Sorte};
 use shhdrop_messagerie::contacts;
-use shhdrop_messagerie::conversations::{self, Cx, Remise};
+use shhdrop_messagerie::conversations::{self, Remise};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
 use shhdrop_salon::{Graine, SortePiece, boite_demandes, cles_boite};
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use telephone::{Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
 use zeroize::Zeroizing;
 
@@ -52,7 +52,7 @@ struct Monde {
     srv: Serveur,
     tels: Vec<Tel>,
     debut: Instant,
-    /// Temps sauté (ms), sur toutes les horloges des téléphones.
+    /// Temps sauté (ms), à l'horloge monotone des téléphones : le serveur n'en sait rien.
     saut: u64,
     constat: Instant,
     /// Tout ce que les personnes ont écrit.
@@ -60,18 +60,17 @@ struct Monde {
 }
 
 impl Monde {
-    fn cx(&self) -> Cx {
-        let maintenant = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        Cx {
-            t: self.debut.elapsed().as_millis() as u64 + self.saut,
-            maintenant: maintenant.as_millis() as u64 + self.saut,
-            alea: u16::from_be_bytes(alea()),
-        }
+    fn heure(&self, v: Voix) -> u64 {
+        self.tels[v.tel].m.heure(self.t()).unwrap()
+    }
+
+    fn t(&self) -> u64 {
+        self.debut.elapsed().as_millis() as u64 + self.saut
     }
 
     fn ev(&mut self, i: usize, e: Evenement) {
-        let cx = self.cx();
-        self.tels[i].traiter(&self.srv, &cx, e);
+        let t = self.t();
+        self.tels[i].traiter(&self.srv, t, e);
     }
 
     /// Ce qui est arrivé, les réveils, les réponses de l'app ; faux : plus rien à faire.
@@ -83,7 +82,7 @@ impl Monde {
             fait = true;
             let _ = self.tels.iter_mut().any(|x| x.arrivee(n, &m));
         }
-        let t = self.cx().t;
+        let t = self.t();
         let constat = self.constat.elapsed() > Duration::from_millis(500);
         if constat {
             self.constat = Instant::now();
@@ -285,7 +284,7 @@ impl Monde {
             return false;
         };
         let c = self.tels[v.tel].conversations(v.soi).unwrap();
-        matches!(c.remise(&envoi, self.cx().maintenant), Remise::Depose)
+        matches!(c.remise(&envoi, self.heure(v)), Remise::Depose)
     }
 
     /// Un texte dans chaque sens, reçu et vu : la discussion marche.
@@ -305,7 +304,7 @@ impl Monde {
 
     fn etat(&self, v: Voix, w: Voix) -> Etat {
         let m = &self.tels[v.tel].m;
-        let vue = m.appel(&qui(v, w), self.cx().t);
+        let vue = m.appel(&qui(v, w), self.t());
         vue.map_or(Etat::Aucun, |v| v.etat)
     }
 
@@ -522,7 +521,7 @@ fn moteur_et_serveur() {
     };
     m.ev(b.tel, Evenement::Appels(e));
     let en_ligne = |m: &Monde, v: usize, w| {
-        let x = m.tels[v].m.appel(&w, m.cx().t);
+        let x = m.tels[v].m.appel(&w, m.t());
         x.is_some_and(|x| x.debut.is_some())
     };
     m.attendre("en conversation", |m| {

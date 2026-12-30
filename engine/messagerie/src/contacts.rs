@@ -582,18 +582,17 @@ pub enum Evenement {
     Fermer,
 }
 
-/// Réponse HTTP rendue par l'app (`date_ms` : en-tête `Date`, s'il se lit).
+/// Réponse HTTP rendue par l'app.
 pub struct Recue {
     pub statut: u16,
-    pub date_ms: Option<u64>,
     pub corps: Vec<u8>,
 }
 
 impl Recue {
-    fn http(&self) -> ReponseHttp<'_> {
+    fn http(&self, cx: &Cx) -> ReponseHttp<'_> {
         ReponseHttp {
             statut: self.statut,
-            date_ms: self.date_ms,
+            date_ms: Some(cx.maintenant),
             corps: &self.corps,
         }
     }
@@ -796,9 +795,8 @@ enum Etape {
     /// Jeton de l'écriture d'une identité ajoutée.
     Jeton(u64),
     Entree(u64),
-    /// Clé de l'annuaire attendue, pour vérifier cette entrée, reçue au jour du serveur, et sa
-    /// fin.
-    Cle(u64, Vec<u8>, u32, Option<u64>),
+    /// Clé de l'annuaire attendue, pour vérifier cette entrée, et sa fin.
+    Cle(u64, Vec<u8>, Option<u64>),
     /// Écriture de l'enregistrement de l'appareil attendue.
     Appareil,
     Kps(u64),
@@ -952,13 +950,9 @@ impl Contacts {
         Ok(code_securite(&nous, ik))
     }
 
-    /// Dernier jour du serveur connu (0 : aucun).
-    pub fn jour(&self) -> u32 {
-        self.commun.jour
-    }
-
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         let mut out = Vec::new();
+        self.commun.jour = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         self.donner(cx, None, e, &mut out);
         while let Some(f) = self.commun.finis.pop_front() {
             match f {
@@ -1360,16 +1354,14 @@ impl Contacts {
         let prochaine = self.ajoutees.iter().filter_map(fin).min();
         if self.prochaine_fin != prochaine {
             self.prochaine_fin = prochaine;
-            let a = |fin: u64| cx.t + fin.saturating_sub(self.commun.maintenant(cx));
+            let a = |fin: u64| cx.t + fin.saturating_sub(cx.maintenant);
             out.extend(prochaine.map(|fin| Action::Reveiller { a: a(fin) }));
         }
     }
 
     fn finie(&self, cx: &Cx, id: IdIdentite) -> bool {
         let a = self.commun.prive().and_then(|p| p.ajoutee(id));
-        a.is_some_and(
-            |a| matches!(a.duree, Duree::Jetable { fin } if fin <= self.commun.maintenant(cx)),
-        )
+        a.is_some_and(|a| matches!(a.duree, Duree::Jetable { fin } if fin <= cx.maintenant))
     }
 
     fn supprimer_identite(
@@ -1472,7 +1464,7 @@ impl Contacts {
             0 => Duree::Fixe,
             // Fin provisoire, remplacée par celle du serveur à la création.
             1 | 7 | 30 => Duree::Jetable {
-                fin: self.commun.maintenant(cx) + u64::from(jours) * JOUR_MS,
+                fin: cx.maintenant + u64::from(jours) * JOUR_MS,
             },
             _ => return Err(Erreur::IdentiteRefusee),
         };
@@ -1491,7 +1483,7 @@ impl Contacts {
         if (p.identites.iter()).any(|x| (x.duree == Duree::Fixe) == fixe) {
             return Err(Erreur::IdentiteRefusee);
         }
-        if self.commun.sans_identite(cx) {
+        if self.commun.sans_identite() {
             return Err(Erreur::SansJeton);
         }
         let quoi = Ecriture::Creation(Box::new(a.clone()));
@@ -1782,7 +1774,7 @@ impl Identite {
                 });
                 let r = match change {
                     Some(verifie) => Err(Erreur::IdentiteChangee { verifie }),
-                    None => self.demander_contact(commun, cx, demande, a, message, out),
+                    None => self.demander_contact(commun, demande, a, message, out),
                 };
                 if let Err(e) = r {
                     let resultat = Err(e);
@@ -2155,11 +2147,10 @@ impl Identite {
                 resultat: Err(e),
             });
         }
-        let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
         self.inscription = Some(Inscription {
             demande,
             niveau,
-            auj,
+            auj: commun.jour,
             etape: Etape::Appareil,
             puis: Puis::Trousseau,
             neuve: None,
@@ -2293,7 +2284,7 @@ impl Identite {
         let quoi = match ajoutee {
             None => annuaire::ecrire_entree(&e),
             Some(a) if a.jeu.entree.is_none() => {
-                annuaire::creer_identite(&e, jours(a.duree, commun.maintenant(cx))?, jeton)
+                annuaire::creer_identite(&e, jours(a.duree, cx.maintenant)?, jeton)
             }
             Some(_) => annuaire::ecrire_identite(&e, jeton),
         };
@@ -2359,7 +2350,7 @@ impl Identite {
     ) {
         let attendue = |i: &Inscription| matches!(i.etape, Etape::Entree(n) | Etape::Cle(n, ..) | Etape::Kps(n) if n == requete);
         let Some(i) = self.inscription.as_mut().filter(|i| attendue(i)) else {
-            if self.qr_pose(commun, requete, r.as_ref(), out)
+            if self.qr_pose(commun, cx, requete, r.as_ref(), out)
                 || self.reponse_demandes(commun, cx, requete, r.as_ref(), out)
             {
                 return;
@@ -2370,21 +2361,19 @@ impl Identite {
         let Some(r) = r else {
             return self.rater(Erreur::Reseau, out);
         };
-        let r = r.http();
+        let r = r.http(cx);
         let suite = match etape {
             Etape::Entree(_) => {
                 let lue = annuaire::lire_creation(&r);
                 self.creation_repondue(commun, &lue);
                 lue.map_err(Erreur::Annuaire)
-                    .and_then(|(entree, jour, fin)| {
-                        self.entree_ecrite(commun, cx, entree, jour, fin, out)
-                    })
+                    .and_then(|(entree, _, fin)| self.entree_ecrite(commun, cx, entree, fin, out))
             }
-            Etape::Cle(_, entree, jour, fin) => annuaire::lire_cle_annuaire(&r)
+            Etape::Cle(_, entree, fin) => annuaire::lire_cle_annuaire(&r)
                 .map_err(Erreur::Annuaire)
                 .and_then(|cle| {
                     commun.cle_serveur = Some(cle);
-                    self.entree_ecrite(commun, cx, entree, jour, fin, out)
+                    self.entree_ecrite(commun, cx, entree, fin, out)
                 }),
             Etape::Kps(_) => annuaire::lire_rien(&r).map_err(Erreur::Annuaire).map(|()| {
                 self.ranger(commun, Mutation::KpsPublies, Suite::Inscription, out);
@@ -2401,14 +2390,13 @@ impl Identite {
         commun: &mut Commun,
         cx: &Cx,
         entree: Vec<u8>,
-        jour: u32,
         fin: Option<u64>,
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         let Some(cle_serveur) = commun.cle_serveur else {
             let requete = commun.demander(annuaire::cle_annuaire(), out);
             if let Some(i) = &mut self.inscription {
-                i.etape = Etape::Cle(requete, entree, jour, fin);
+                i.etape = Etape::Cle(requete, entree, fin);
             }
             return Ok(());
         };
@@ -2418,7 +2406,6 @@ impl Identite {
         if e.ik != cle.ik() || e.pseudo != self.pseudo {
             return Err(invalide);
         }
-        commun.jour = jour;
         let Some(auj) = self.inscription.as_ref().map(|i| i.auj) else {
             return Ok(());
         };
@@ -2729,7 +2716,7 @@ impl Identite {
         let suite = match &r {
             None => Err(Erreur::Reseau),
             Some(r) => {
-                let r = r.http();
+                let r = r.http(cx);
                 self.recue(commun, cx, attente, &r, out)
             }
         };
@@ -2808,9 +2795,6 @@ impl Identite {
                     }
                     Tache::Jeton => return Ok(()),
                 };
-                if let Issue::Trouve(Some(r)) = &issue {
-                    commun.jour = r.fiche.jour;
-                }
                 self.finir(commun, cx, Ok(issue), out);
             }
         }
@@ -2907,7 +2891,6 @@ impl Identite {
     fn demander_contact(
         &mut self,
         commun: &mut Commun,
-        cx: &Cx,
         demande: u64,
         a: Resultat,
         message: String,
@@ -2945,7 +2928,7 @@ impl Identite {
             jour: f.jour_cle,
             cert: f.cert_cle,
         };
-        let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
+        let auj = commun.jour;
         verifier_cle_demandes(&f.ik, &cle, auj).map_err(Erreur::Moteur)?;
         let niveau = commun.jeu(self.soi).and_then(|c| c.niveau);
         let niveau = niveau.ok_or(Erreur::IdentiteAbsente)?;
@@ -3065,8 +3048,8 @@ impl Identite {
             jour: f.jour_cle,
             cert: f.cert_cle,
         };
-        let auj = u32::try_from(cx.maintenant / JOUR_MS).unwrap_or(u32::MAX);
-        let scellee = sceller_demande(&d, &f.ik, &cle, &f.boite, auj).map_err(Erreur::Moteur)?;
+        let scellee = sceller_demande(&d, &f.ik, &cle, &f.boite, commun.jour);
+        let scellee = scellee.map_err(Erreur::Moteur)?;
         e.scellee = scellee.to_vec();
         let creation = conversations::Evenement::Creer {
             demande: e.interne,

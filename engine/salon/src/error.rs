@@ -85,8 +85,8 @@ pub enum Error {
     /// Clé de demandes refusée (`verifier_cle_demandes`) : taille fausse, `ik` hors de la courbe,
     /// signature fausse, d'une autre `IK` ou d'un autre jour. Aucun détail sur la cause.
     CleDemandesInvalide,
-    /// Clé de demandes bien certifiée mais trop vieille, ou datée de l'avenir (horloge de
-    /// l'appareil déréglée) : rien n'est scellé pour elle.
+    /// Clé de demandes bien certifiée mais trop vieille, ou datée de l'avenir (heure
+    /// fausse) : rien n'est scellé pour elle.
     CleDemandesPerimee,
     /// Entrée d'annuaire signée refusée (`lire_entree_signee`, `verifier_demande`) : taille,
     /// pseudo, signature du serveur, `ik` autre que celle de la demande ou entrée trop ancienne

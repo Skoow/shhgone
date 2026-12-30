@@ -118,8 +118,8 @@ tranche »), à confirmer :
 
 4. **7 jours en tout.** Un message part au plus tard 7 jours après l'envoi, même lu le sixième jour avec le minuteur de
    7 jours.
-5. **Heure de lecture** dite par l'autre, bornée entre l'envoi et maintenant. **Horloge reculée** de plus de 5 min
-   avant l'arrivée d'un message : ce message est effacé (règle déjà en place pour la boîte d'envoi).
+5. **Heure de lecture** dite par l'autre, bornée entre l'envoi et maintenant, à l'heure du serveur (D42-218 ; la règle
+   « horloge reculée de plus de 5 min » est retirée).
 6. **Message protégé** : chez l'expéditeur, son contenu n'est pas gardé, et la bulle part 30 s après l'ouverture chez
    l'autre. Seul « Supprimer » y est permis ; de même pour une question (ni réaction, ni réponse citée, ni épingle).
 7. **Épingler** : un message par personne ; l'autre le voit sur la bulle seulement (D42-152).
@@ -1228,7 +1228,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   dans les essais et dans l'app : `2026-12-30-garde-fous.md`.
 - **D42-218, l'heure vient du serveur** (décision du propriétaire, 30 décembre 2026) : minuteurs, ordre et heures affichées suivent l'heure du serveur,
   jamais celle du téléphone, avancée ou reculée. Sans réseau, le téléphone compte depuis la dernière heure reçue avec son horloge monotone. Remplace la
-  règle « horloge reculée de plus de 5 min : tout effacer » (MSG §8). Limite : un serveur malveillant peut mentir sur l'heure.
+  règle « horloge reculée de plus de 5 min : tout effacer ». Règle exacte, cas sans réseau et limites : MSG §8. Limite : un serveur malveillant peut mentir
+  sur l'heure, y compris sur l'âge d'une clé de demandes (MSG §6).
 - **D42-219, appels** (décisions du propriétaire, 30 décembre 2026) : on peut rappeler autant de fois qu'on veut, sans limite de sonneries. Dès que l'autre
   raccroche, l'appel se ferme ici aussi, avec la tonalité de fin. Sans réponse : Rappeler en vert, Répondeur en bleu, Fermer en rouge. Limite qui reste : un
   contact peut faire sonner sans arrêt ; « Bloquer » l'arrête.

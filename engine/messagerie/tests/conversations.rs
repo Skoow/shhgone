@@ -226,8 +226,6 @@ struct Monde {
     apps: Vec<App>,
     file: VecDeque<(usize, Evenement)>,
     demande: u64,
-    /// Avance de l'horloge murale.
-    decalage: u64,
 }
 
 fn identite(n: u8) -> IdentiteCompte {
@@ -321,7 +319,6 @@ impl Monde {
             apps: vec![app(&a, 2), app(&b, 1)],
             file: VecDeque::new(),
             demande: 0,
-            decalage: 0,
         };
         (m, ca, cb)
     }
@@ -408,7 +405,7 @@ impl Monde {
     fn cx(&self) -> Cx {
         Cx {
             t: self.t,
-            maintenant: T0 + self.t + self.decalage,
+            maintenant: T0 + self.t,
             alea: 0,
         }
     }
@@ -1352,24 +1349,6 @@ fn recu_avant_le_curseur() {
     m.avancer(2000);
     assert_eq!(m.textes(B), ["deux fois", "deux fois"]);
     assert_eq!(m.disque(B, &boite)["curseur"].as_u64(), Some(curseur + 1));
-}
-
-/// Horloge en avance d'un an pendant un Commit, puis remise à l'heure : les clés changent encore.
-#[test]
-fn mise_a_jour_reprise_apres_une_horloge_en_avance() {
-    let (mut m, boite) = Monde::nouveau();
-    m.avancer(HEURE + 60_000);
-    m.decalage = 365 * 24 * HEURE;
-    m.envoi(B, "actif", 3);
-    m.avancer(HEURE + 60_000);
-    let ep = m.epoque(A, &boite);
-    m.decalage = 0;
-    for _ in 0..3 {
-        m.envoi(B, "actif", 3);
-        m.envoi(A, "actif", 3);
-        m.avancer(HEURE + 60_000);
-    }
-    assert!(m.epoque(A, &boite) >= ep + 3, "clés figées à {ep}");
 }
 
 #[test]
@@ -3572,10 +3551,11 @@ fn message_livre_comme_volatile_pas_perdu() {
     assert_eq!(m.textes(B), ["important", "suivant"]);
 }
 
-/// Sonnerie retenue par le serveur : plus d'une heure après, elle est dite trop vieille.
+/// Sonnerie retenue par le serveur : une minute après, elle est dite trop vieille.
 #[test]
 fn sonnerie_retenue_ne_sonne_pas() {
-    for (attente, tardifs) in [(HEURE - 60_000, 0), (HEURE + 60_000, 1)] {
+    // `en_ligne` laisse passer une minute.
+    for (attente, tardifs) in [(0, 0), (1, 1)] {
         let (mut m, boite) = Monde::nouveau();
         m.hors_ligne(B);
         assert_eq!(m.appeler(A, sonne()), Ok(None));

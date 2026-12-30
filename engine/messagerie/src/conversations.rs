@@ -60,6 +60,8 @@ const ECHECS: u32 = 3;
 const VUS: usize = 1000;
 /// Envois expirés retenus par conversation.
 const EXPIRES: usize = 100;
+/// Une sonnerie dure 30 s et attend 20 s au plus avant de partir : plus vieille, elle a été retenue.
+const SONNERIE_VIEILLE: u64 = 60_000;
 /// Minuteurs proposés à l'envoi : Dès lu, 1 h, 1 jour, 7 jours.
 pub const MINUTEURS_ENVOI: [u8; 4] = [1, 3, 4, 5];
 
@@ -67,7 +69,7 @@ pub const MINUTEURS_ENVOI: [u8; 4] = [1, 3, 4, 5];
 pub struct Cx {
     /// Horloge monotone (ms) : réveils, reconnexion.
     pub t: u64,
-    /// Horloge de l'appareil (ms) : mise en boîte, échéances.
+    /// Heure du serveur (ms depuis 1970), tenue par [`crate::app::App`] : jamais celle du téléphone.
     pub maintenant: u64,
     /// Tirage neuf du générateur du système (délai de reconnexion).
     pub alea: u16,
@@ -396,8 +398,8 @@ pub enum Action {
         ecriture: u64,
         blocages: Vec<Blocage>,
     },
-    /// Message d'appel reçu du contact `ik`. `tard` : sonnerie écrite il y a plus d'une heure
-    /// (retenue par le serveur, ou horloges qui diffèrent), à dire sans sonner.
+    /// Message d'appel reçu du contact `ik`. `tard` : sonnerie écrite il y a plus de
+    /// [`SONNERIE_VIEILLE`] (retenue par le serveur), à dire sans sonner.
     Appel {
         ik: Ik,
         message: Box<Message>,
@@ -598,7 +600,7 @@ struct Retour {
     fin: Fin,
     attente: u64,
     inconnues: u8,
-    /// Premier échec gardé (horloge de l'appareil).
+    /// Premier échec gardé (heure du serveur).
     debut: Option<u64>,
     /// A déjà attendu : [`Evenement::Ecrire`] est refusé jusqu'à la fin du retour.
     endormi: bool,
@@ -1030,7 +1032,7 @@ impl Conversations {
         l.flat_map(|g| &g.envois).any(est)
     }
 
-    /// Où en est l'envoi `id` ; `maintenant` : horloge de l'appareil.
+    /// Où en est l'envoi `id` ; `maintenant` : heure du serveur.
     pub fn remise(&self, id: &Id, maintenant: u64) -> Remise {
         for (boite, g) in &self.garde.convs {
             let id = &g.actuel(id);
@@ -1762,9 +1764,8 @@ impl Conversations {
                 };
                 let e = decoder(&donnees).ok().filter(|e| appel(&e.message));
                 let pas = e.map(|e| {
-                    // Une heure : large, les horloges des deux téléphones diffèrent.
                     let tard = matches!(e.message, Message::AppelSonne { .. })
-                        && cx.maintenant > e.heure_ms.saturating_add(HEURE);
+                        && cx.maintenant > e.heure_ms.saturating_add(SONNERIE_VIEILLE);
                     Pas::Appel(Box::new(e.message), tard)
                 });
                 Ok(ranger(x, pas.into_iter().collect()))
@@ -1819,10 +1820,15 @@ impl Conversations {
             .ok_or(Erreur::ConversationInconnue)?;
         let mls = c.envoyer(&self.identite, &clair).map_err(Erreur::Moteur)?;
         let trames = c.sceller(en_tete, &mls).map_err(Erreur::Moteur)?;
+        // L'ordre des renvois : jamais avant le précédent, même si l'heure a un peu reculé d'un
+        // lancement de l'app à l'autre.
+        let g = self.garde.convs.get(&boite).into_iter();
+        let l = g.flat_map(|g| g.envois.iter().chain(&g.recents));
+        let precedent = l.map(|e| e.depuis).max();
         Ok(Envoi {
             id: nouvel_id().map_err(Erreur::Moteur)?,
             trames: trames.iter().map(|t| t.to_vec()).collect(),
-            depuis: cx.maintenant,
+            depuis: cx.maintenant.max(precedent.unwrap_or(0)),
             echeance,
             epoque: c.epoque(),
             clair: Some(clair),

@@ -193,6 +193,7 @@ impl Identite {
     pub(super) fn qr_pose(
         &mut self,
         commun: &mut Commun,
+        cx: &Cx,
         n: u64,
         r: Option<&Recue>,
         out: &mut Vec<Action>,
@@ -202,7 +203,7 @@ impl Identite {
         };
         let recu = match r {
             None => Err(Erreur::Reseau),
-            Some(r) => annuaire::lire_rien(&r.http()).map_err(Erreur::Annuaire),
+            Some(r) => annuaire::lire_rien(&r.http(cx)).map_err(Erreur::Annuaire),
         };
         match recu {
             Ok(()) => {
@@ -348,11 +349,7 @@ impl Identite {
         r: Option<&Recue>,
         out: &mut Vec<Action>,
     ) -> bool {
-        let r = r.map(|r| ReponseHttp {
-            statut: r.statut,
-            date_ms: r.date_ms,
-            corps: &r.corps,
-        });
+        let r = r.map(|r| r.http(cx));
         let de_la_releve = |x: &&mut Releve| match x.etape {
             Lecture::Cle(n) | Lecture::Lot(n) | Lecture::Accuse(n, _) => n == requete,
             Lecture::Croisees | Lecture::Coffre(_) | Lecture::Scan(_) => false,
@@ -408,7 +405,6 @@ impl Identite {
     ) -> Result<(), Erreur> {
         let apres = self.demandes.releve.as_ref().and_then(|x| x.apres);
         let (depots, jour) = annuaire::lire_releve(r, apres).map_err(Erreur::Annuaire)?;
-        commun.jour = jour;
         let (cle, _, trousseau) = secrets(commun, self.soi)?;
         let (s, boite) = boite(commun, self.soi)?;
         let cle_serveur = commun.cle_serveur.ok_or(INVALIDE)?;

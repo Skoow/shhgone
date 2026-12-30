@@ -117,7 +117,7 @@ struct App {
     ailleurs_au: Option<(u32, Ailleurs)>,
     /// Enregistrement de l'appareil, tel qu'écrit.
     etat: Option<Vec<u8>>,
-    /// Horloge de l'appareil (ms).
+    /// Heure du serveur, telle que l'app la connaît (ms).
     t: u64,
     /// Réserve de jetons gardée, telle qu'écrite ; écritures faites ; prochaines ratées.
     jetons: Option<Vec<u8>>,
@@ -210,7 +210,7 @@ impl App {
             modifiees: BTreeMap::new(),
             ailleurs_au: None,
             etat,
-            t: u64::from(AUJ) * JOUR_MS + 5000,
+            t: u64::from(JOUR) * JOUR_MS + 5000,
             coffre_rate: 0,
             etat_rate: 0,
             etat_au_rang: None,
@@ -811,6 +811,7 @@ impl App {
             let Some(e) = file.pop_front() else {
                 return;
             };
+            self.t = self.t.max(srv.maintenant);
             let cx = self.cx();
             actions = self.m.traiter(&cx, e);
         }
@@ -1056,15 +1057,13 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
     assert_eq!((f.kps.len(), f.dernier), (20, 0));
     assert_eq!(f.ik, a.ik());
     assert_eq!(f.niveau, "trouvable");
-    // Clé de demandes publiée : celle du trousseau, au jour de l'appareil.
+    // Clé de demandes publiée : celle du trousseau, au jour du serveur.
     let k = Trousseau::importer(&d).unwrap();
     let k = k
         .cle_certifiee(&CleIdentite::depuis_graine(&graine))
         .unwrap();
-    assert_eq!((f.cle, f.jour_cle), (k.cle.to_vec(), u64::from(AUJ)));
-    // Certificat au jour du serveur, jamais celui de l'appareil.
+    assert_eq!((f.cle, f.jour_cle), (k.cle.to_vec(), u64::from(JOUR)));
     assert_eq!(jour_du_certificat(&f.kps[1], &a.ik()), JOUR);
-    assert_eq!(a.m.jour(), JOUR);
     // KeyPackages publiés oubliés de l'enregistrement, gardés comme « publiés ».
     assert!(a.kps_gardes().is_empty());
     assert_eq!(a.etat()["publies"].as_array().unwrap().len(), 20);
@@ -1099,22 +1098,24 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
 }
 
 #[test]
-fn cle_du_jour_de_l_appareil_neuve_au_7e_jour_gardee_au_coffre_avant_d_etre_publiee_l_ancienne_gardee_31_jours_plus_apres()
+fn cle_du_jour_neuve_au_7e_jour_gardee_au_coffre_avant_d_etre_publiee_l_ancienne_gardee_31_jours_plus_apres()
  {
     let mut srv = Serveur::nouveau();
     let mut b = App::compte(&mut srv, "bob");
     let t0 = b.t;
     let cle0 = srv.fiches["bob"].cle.clone();
-    assert_eq!(srv.fiches["bob"].jour_cle, u64::from(AUJ));
+    assert_eq!(srv.fiches["bob"].jour_cle, u64::from(JOUR));
     let t1 = b.demandes();
-    // Avant 7 jours : rien ne change, aucune écriture de coffre pour le trousseau.
-    b.t = t0 + 6 * JOUR_MS;
+    // Avant 7 jours : même clé ; l'entrée du jour va au coffre, la réserve de jetons se refait.
+    srv.maintenant = t0 + 6 * JOUR_MS;
+    b.t = srv.maintenant;
     let n = srv.journal.len();
     assert_eq!(b.trouvable(&mut srv), Ok(()));
-    assert_eq!(srv.journal[n..], [ENTREE]);
+    assert_eq!(srv.journal[n..], [ENTREE, "coffre", CLES_JETONS, JETONS]);
     assert_eq!((&srv.fiches["bob"].cle, b.demandes()), (&cle0, t1.clone()));
     // 7e jour : clé neuve ; publication perdue : le trousseau du coffre la porte déjà, non publiée.
-    b.t = t0 + 7 * JOUR_MS;
+    srv.maintenant = t0 + 7 * JOUR_MS;
+    b.t = srv.maintenant;
     srv.coupee = Some(ENTREE);
     let n = srv.journal.len();
     assert_eq!(b.trouvable(&mut srv), Err(Erreur::Reseau));
@@ -1126,17 +1127,19 @@ fn cle_du_jour_de_l_appareil_neuve_au_7e_jour_gardee_au_coffre_avant_d_etre_publ
     // Publiée à l'essai suivant, sans autre clé neuve ; puis notée publiée au coffre.
     let n = srv.journal.len();
     assert_eq!(b.trouvable(&mut srv), Ok(()));
-    assert_eq!(srv.journal[n..], [ENTREE, "coffre"]);
+    assert_eq!(srv.journal[n..], [ENTREE, "coffre", CLES_JETONS, JETONS]);
     assert_ne!(srv.fiches["bob"].cle, cle0);
-    assert_eq!(srv.fiches["bob"].jour_cle, u64::from(AUJ) + 7);
+    assert_eq!(srv.fiches["bob"].jour_cle, u64::from(JOUR) + 7);
     assert_eq!(b.demandes()[..42], t2[..42]);
     assert_ne!(b.demandes(), t2);
     // L'ancienne clé reste au coffre 31 jours après son remplacement.
-    b.t = t0 + 38 * JOUR_MS;
+    srv.maintenant = t0 + 38 * JOUR_MS;
+    b.t = srv.maintenant;
     assert_eq!(b.trouvable(&mut srv), Ok(()));
     assert!(contient(&b.demandes(), &t1[2..34]));
     // Au-delà, elle en est effacée.
-    b.t = t0 + 39 * JOUR_MS;
+    srv.maintenant = t0 + 39 * JOUR_MS;
+    b.t = srv.maintenant;
     assert_eq!(b.trouvable(&mut srv), Ok(()));
     assert!(!contient(&b.demandes(), &t1[2..34]));
 }
@@ -1147,7 +1150,7 @@ fn trousseau_change_ailleurs_rien_n_est_publie() {
     let mut srv = Serveur::nouveau();
     let mut b = App::compte(&mut srv, "bob");
     b.t += 7 * JOUR_MS;
-    let autre = Trousseau::nouveau(&[9; 32], AUJ + 7).exporter();
+    let autre = Trousseau::nouveau(&[9; 32], JOUR + 7).exporter();
     ailleurs(&b.coffre, |p| p.premiere.demandes = Some(autre.clone()));
     let n = srv.journal.len();
     // Envoi refusé (conflit), coffre relu : le trousseau neuf ne s'y applique plus.
@@ -1306,7 +1309,6 @@ fn entree_mal_signee_refusee() {
     assert_eq!(b.trouvable(&mut srv), Err(INVALIDE));
     assert_eq!(srv.publies(), 0);
     assert!(b.coffre().premiere.entree.is_none() && b.etat.is_none());
-    assert_eq!(b.m.jour(), 0);
     // Refaite face au vrai annuaire : même identité, même clé de demandes.
     let (graine, t) = (b.coffre().premiere.identite.clone(), b.demandes());
     srv.faussaire = None;
@@ -2177,7 +2179,7 @@ fn cle_trop_vieille_d_un_autre_jour_que_le_certificat_ou_datee_de_l_avenir_rien_
     let mut a = App::compte(&mut srv, "alice");
     let b = App::compte(&mut srv, "bob");
     let mut f = a.fiche(&mut srv, "bob");
-    assert_eq!(f.fiche.jour_cle, AUJ);
+    assert_eq!(f.fiche.jour_cle, JOUR);
     let (n, depenses) = (srv.journal.len(), srv.depenses.len());
     use shhdrop_salon::Error::{CleDemandesInvalide, CleDemandesPerimee};
     f.fiche.jour_cle -= 1;
@@ -3417,7 +3419,7 @@ fn contact_par_qr_nomme_par_son_entree_signee() {
         (false, 30, ""),
     ] {
         let mut srv = Serveur::nouveau();
-        srv.maintenant = u64::from(AUJ) * JOUR_MS + 1000;
+        srv.maintenant = u64::from(JOUR) * JOUR_MS + 1000;
         let mut b = App::compte(&mut srv, "bob");
         let vieille = b.coffre().premiere.entree;
         srv.maintenant += age * JOUR_MS;
@@ -3957,20 +3959,29 @@ fn deux_appareils_s_inscrivent_en_meme_temps_une_seule_identite() {
 fn entree_gardee_le_trousseau_change_ailleurs_reste() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
+    srv.maintenant += 7 * JOUR_MS;
     a.t += 7 * JOUR_MS;
     // Deuxième envoi du coffre de cette inscription (après le trousseau tourné) : l'entrée.
     a.ailleurs_au = Some((2, |p| {
-        p.premiere.demandes = Some(Trousseau::nouveau(&[9; 32], AUJ).exporter())
+        p.premiere.demandes = Some(Trousseau::nouveau(&[9; 32], JOUR).exporter())
     }));
     let n = srv.journal.len();
     assert_eq!(a.trouvable(&mut srv), Ok(()));
     assert_eq!(
         srv.journal[n..],
-        ["coffre", ENTREE, "coffre", "lecture", "coffre"]
+        [
+            "coffre",
+            ENTREE,
+            "coffre",
+            "lecture",
+            "coffre",
+            CLES_JETONS,
+            JETONS
+        ]
     );
     let p = a.coffre();
     assert!(p.premiere.entree.is_some());
-    assert!(p.premiere.demandes == Some(Trousseau::nouveau(&[9; 32], AUJ).exporter()));
+    assert!(p.premiere.demandes == Some(Trousseau::nouveau(&[9; 32], JOUR).exporter()));
 }
 
 /// La mention tombe sur un coffre changé par un autre appareil : relu, rejouée, gardée.
@@ -4605,23 +4616,6 @@ fn demande_bloquee_sa_boite_est_fermee_le_demandeur_a_la_mention() {
     }
 }
 
-/// Date du serveur très en avance, une fois : oubliée à la réponse datée suivante, sans rouvrir
-/// l'app.
-#[test]
-fn date_du_serveur_en_avance_pas_retenue() {
-    let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
-    App::compte(&mut srv, "bob");
-    let vrai = srv.maintenant;
-    srv.maintenant += 400 * JOUR_MS;
-    a.relever(&mut srv).unwrap();
-    assert_eq!(a.m.jour(), JOUR + 400);
-    srv.maintenant = vrai;
-    a.relever(&mut srv).unwrap();
-    assert_eq!(a.m.jour(), JOUR);
-    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
-}
-
 /// D42-176 : une clé de récupération collée dans le mot d'une demande ne part pas ; rien n'est
 /// dépensé.
 #[test]
@@ -4930,6 +4924,7 @@ fn hors_ligne_l_identite_se_ferme_et_ne_fait_que_se_renouveler() {
 
     a.ajouts.get_mut(&id).unwrap().connexion = None;
     let cle = srv.fiches["alice-pro"].cle.clone();
+    srv.maintenant += 7 * JOUR_MS;
     a.t += 7 * JOUR_MS;
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
     assert_ne!(srv.fiches["alice-pro"].cle, cle);
@@ -4999,6 +4994,7 @@ fn identite_rouverte_cle_de_demandes_renouvelee_contre_un_jeton_de_demande() {
     assert_eq!((srv.depenses.len(), srv.compter(REECRIRE)), (n, 1));
     assert_eq!(srv.compter(KPS_IDENTITE), kps);
     let cle = srv.fiches["alice-pro"].cle.clone();
+    srv.maintenant += 7 * JOUR_MS;
     a.t += 7 * JOUR_MS;
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
     assert_ne!(srv.fiches["alice-pro"].cle, cle);
@@ -5009,7 +5005,7 @@ fn identite_rouverte_cle_de_demandes_renouvelee_contre_un_jeton_de_demande() {
 fn jetable_finie_jamais_rouverte() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
-    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut a = App::compte(&mut srv, "alice");
     let id = a.creer_identite(&mut srv, "soiree", 1).unwrap();
     let mut a = a.recharger_inscrit(&mut srv);
@@ -5102,7 +5098,7 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
 
 /// Alice et sa jetable « vente-velo » en discussion avec Bob, dans deux discussions.
 fn deux_discussions(srv: &mut Serveur) -> (App, App, Id) {
-    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut b = App::compte(srv, "bob");
     let mut a = App::compte(srv, "alice");
     let id = a.creer_identite(srv, "vente-velo", 7).unwrap();
@@ -5144,7 +5140,7 @@ fn marque_jetable_vue_par_l_autre_qu_elle_demande_ou_soit_demandee() {
     assert_eq!(marques(&b), attendu("alice", "vente-velo"));
 
     let mut srv = Serveur::nouveau();
-    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
     let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
@@ -5264,11 +5260,10 @@ fn suppression_sans_reseau_finie_a_son_retour() {
     partie(&mut srv, &a, &mut b, id, ik);
 }
 
-/// Fin d'une jetable : app ouverte ou fermée, horloge juste, avancée, ou reculée (le jour du
-/// serveur compte alors).
+/// Fin d'une jetable : app ouverte ou fermée.
 #[test]
 fn jetable_a_sa_fin_elle_part_d_elle_meme() {
-    for cas in ["ouverte", "fermée", "avancée", "reculée"] {
+    for cas in ["ouverte", "fermée"] {
         let mut srv = Serveur::nouveau();
         let (mut a, mut b, id) = deux_discussions(&mut srv);
         let ik = ik_ajoutee(&a, id);
@@ -5276,27 +5271,16 @@ fn jetable_a_sa_fin_elle_part_d_elle_meme() {
             panic!("jetable attendue");
         };
         assert!(a.reveils.contains(&(a.horloge + fin - a.t)), "{cas}");
-        match cas {
-            "ouverte" => {
-                let reste = fin - a.t;
-                a.heure(&mut srv, reste - 1);
-                assert!(a.m.conversations_de(id).is_some());
-                a.heure(&mut srv, 1);
-            }
-            "avancée" => {
-                a.t += 400 * JOUR_MS;
-                a.heure(&mut srv, 0);
-            }
-            _ => {
-                srv.maintenant += 8 * JOUR_MS;
-                if cas == "reculée" {
-                    a.t -= 30 * JOUR_MS;
-                } else {
-                    a.t += 8 * JOUR_MS;
-                }
-                a = a.recharger_inscrit(&mut srv);
-                assert_eq!(a.ouvrir_identite(&mut srv, id), Err(Erreur::Finie), "{cas}");
-            }
+        if cas == "ouverte" {
+            let reste = fin - a.t;
+            a.heure(&mut srv, reste - 1);
+            assert!(a.m.conversations_de(id).is_some());
+            a.heure(&mut srv, 1);
+        } else {
+            srv.maintenant += 8 * JOUR_MS;
+            a.t += 8 * JOUR_MS;
+            a = a.recharger_inscrit(&mut srv);
+            assert_eq!(a.ouvrir_identite(&mut srv, id), Err(Erreur::Finie));
         }
         partie(&mut srv, &a, &mut b, id, ik);
     }
@@ -5397,7 +5381,7 @@ fn demande_vers(demande: u64, a: Resultat) -> Evenement {
 
 /// Alice et sa jetable « vente-velo », seule en discussion avec Bob.
 fn une_discussion(srv: &mut Serveur) -> (App, App, Id) {
-    srv.maintenant = u64::from(AUJ) * JOUR_MS;
+    srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut b = App::compte(srv, "bob");
     let mut a = App::compte(srv, "alice");
     let id = a.creer_identite(srv, "vente-velo", 7).unwrap();

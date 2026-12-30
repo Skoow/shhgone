@@ -4,7 +4,7 @@
 //!
 //! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
-use crate::garde::{JOUR, RECUL, Secret, echeance, en_ids, entier, hex, id, liste, octets};
+use crate::garde::{JOUR, Secret, echeance, en_ids, entier, hex, id, liste, octets};
 use crate::preuve::{Defi, Reconnue, Verdict};
 use crate::protocole::Id;
 use serde_json::{Value, json};
@@ -140,7 +140,7 @@ pub struct Ligne {
     pub moi: bool,
     /// Heure affichée : celle de l'auteur, jamais après l'arrivée ici.
     pub heure: u64,
-    /// Arrivée ou écriture ici (ms, horloge de l'appareil).
+    /// Arrivée ou écriture ici (ms, heure du serveur).
     pub depuis: u64,
     pub minuteur: u8,
     pub corps: Corps,
@@ -157,7 +157,7 @@ pub struct Ligne {
 }
 
 impl Ligne {
-    /// Heure de l'effacement si rien ne change (horloge de l'appareil).
+    /// Heure de l'effacement si rien ne change (heure du serveur).
     pub fn fin(&self) -> u64 {
         let max = self.heure.saturating_add(7 * JOUR);
         let protege = matches!(self.corps, Corps::Protege { .. });
@@ -177,20 +177,15 @@ impl Ligne {
         }
     }
 
-    /// Horloge reculée de plus de 5 min comprise, comme pour les copies de la boîte d'envoi.
     pub(crate) fn echue(&self, maintenant: u64) -> bool {
-        maintenant >= self.fin() || self.recule(maintenant)
+        maintenant >= self.fin()
     }
 
     /// Échue à ces heures, minuteur ou lecture d'un message protégé, et toujours là.
     pub(crate) fn finie(&self, t: u64, maintenant: u64) -> bool {
         let lue = matches!(&self.corps, Corps::Protege { lecture, .. }
             if lecture.reste_ms(t) == Some(0));
-        lue || maintenant >= self.fin()
-    }
-
-    pub(crate) fn recule(&self, maintenant: u64) -> bool {
-        maintenant.saturating_add(RECUL) < self.depuis
+        lue || self.echue(maintenant)
     }
 
     /// Répondre, réagir, épingler : jamais sur un message protégé (D42-133), une question ou un
@@ -537,7 +532,7 @@ pub(crate) struct Fil {
     pub lignes: BTreeMap<u64, Ligne>,
     pub par_id: BTreeMap<Id, u64>,
     pub epinglee: bool,
-    /// Dernier message (ms, horloge de l'appareil).
+    /// Dernier message (ms, heure du serveur).
     pub activite: u64,
     /// Message épinglé par moi, par l'autre, et jusqu'à quand.
     pub epingle: Option<(Id, u64)>,

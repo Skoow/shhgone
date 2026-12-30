@@ -84,7 +84,11 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
 
 ### Le contrat exact du code Flutter
 
-1. **Horloge.** Celle donnée à la machine (`Cx::t`) et celle qui compare `jusqu_a` sont la même, monotone, et avancent téléphone en veille.
+1. **Horloge.** Celle donnée à la machine (`Moment::t`) et celle qui compare `jusqu_a` sont la même, monotone, et avancent téléphone en veille :
+   `mach_continuous_time` sur iOS, `SystemClock.elapsedRealtime` sur Android ; jamais `Stopwatch` de Dart ni `mach_absolute_time`, qui s'arrêtent en veille.
+   **Heure du serveur** (D42-218) : `Moment::date_ms` est l'en-tête `Date` de la dernière réponse du serveur depuis le lancement (HTTP et ouverture du WebSocket,
+   sans cache HTTP), donnée à chaque événement, dès celui que porte cette réponse. L'horloge murale du téléphone ne sert nulle part : l'écran lit les heures par
+   `App::heure(t)`. `Ouverte { SansHeure }` : aucune réponse encore, refaire `Ouvrir` après la première.
 2. **Bail.** `Permis { jusqu_a: Some(t) }` remplace le bail d'avant.
    - **À l'échéance** (`t` passé sans bail neuf) : un minuteur natif, qui ne dépend ni du moteur ni du fil de l'écran, coupe le son et l'image : le micro reste
      tenu mais muet, la caméra éteinte. Le bail suivant les rend, dans l'état que la personne avait choisi. Un moteur en retard de quelques secondes donne un court
@@ -122,7 +126,7 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
   signature suit dès qu'elle vient.
 - Message gardé dont l'état d'envoi est perdu ou illisible sur l'appareil : « en attente » pour toujours. Il est dit « échec », avec « Renvoyer ».
 - « Se déconnecter » pendant un appel ou une reconnaissance : des identifiants de contacts restaient en mémoire, et le contrat ne le voyait pas.
-- Horloge du téléphone en avance de plus d'une heure : l'appel ne sonnait pas, sans rien dire. Il ne sonne toujours pas (une sonnerie retenue par le
-  serveur ne doit pas sonner), mais l'appel manqué est dit.
+- Horloge du téléphone en avance de plus d'une heure : l'appel ne sonnait pas, sans rien dire. Elle ne compte plus (D42-218) ; une sonnerie retenue plus d'une
+  minute par le serveur ne sonne pas, mais l'appel manqué est dit.
 - Identité supprimée ou finie alors que le contact avait changé deux fois de clés : son « Conversation terminée » était illisible. Le moteur relit d'abord les
   conversations si le serveur répond (10 s au plus).

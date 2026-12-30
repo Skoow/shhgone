@@ -365,14 +365,6 @@ fn purges() -> Vec<Value> {
         Some(&a),
     );
 
-    // Maintenant plus de 5 min sous `depuis` vaut échéance passée.
-    let c = base(vec![envoi(0xa, 6, &[0x71])], None, vec![envoi(0xb, 6, &[])]);
-    let mut a = c.clone();
-    a.envois[0].clair = None;
-    a.recents.clear();
-    cas("horloge_reculee_de_5_min", &c, T - 300_000, None);
-    cas("horloge_reculee_efface", &c, T - 300_001, Some(&a));
-
     let paire = || vec![envoi(0xa, 2, &[]), envoi(0xb, 3, &[])];
     let c = base(vec![], Some(paire()), paire());
     let a = base(

@@ -1,17 +1,17 @@
 //! Un téléphone simulé : l'`App` du moteur, et ce que l'app fera à sa demande contre le vrai serveur.
 //! Micro et WebRTC sont faux, le reste (réseau, coffres chiffrés, stockage) fait ce que l'app fera.
 use crate::compte::Compte;
-use crate::serveur::{Serveur, Ws};
+use crate::serveur::{Serveur, Ws, alea};
 use p256::ecdsa::signature::Signer;
 use shhdrop_core::encoding::b64u;
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::{self, Methode};
-use shhdrop_messagerie::app::{Action, App, Evenement, Ouverture};
+use shhdrop_messagerie::app::{Action, App, Evenement, Moment, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Sorte};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Micro};
-use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
+use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions;
 use shhdrop_messagerie::profil;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -236,11 +236,16 @@ impl Tel {
         );
     }
 
-    pub fn traiter(&mut self, srv: &Serveur, cx: &Cx, e: Evenement) {
-        for a in self.m.traiter(cx, e) {
+    pub fn traiter(&mut self, srv: &Serveur, t: u64, e: Evenement) {
+        let m = Moment {
+            t,
+            date_ms: srv.date_ms.get(),
+            alea: u16::from_be_bytes(alea()),
+        };
+        for a in self.m.traiter(&m, e) {
             self.faire(srv, a);
         }
-        let rompus = self.m.contrats(cx);
+        let rompus = self.m.contrats(t);
         assert!(rompus.is_empty(), "contrats rompus : {rompus:?}");
     }
 
@@ -315,7 +320,6 @@ impl Tel {
         let r = srv.requete(methode, &format!("/api/{}", q.route), &entetes, corps)?;
         Some(contacts::Recue {
             statut: r.statut,
-            date_ms: r.date_ms,
             corps: r.corps,
         })
     }
