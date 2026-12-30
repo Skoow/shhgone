@@ -1,13 +1,11 @@
 // Passkeys dans le navigateur (conception 2026-11-22-compte-passkey-design.md §3, §5, §9). Seul module qui parle au navigateur pour les passkeys, par navigateur.ts (seul fichier
-// qui touche navigator.credentials ; dans la démo, navigateur.demo.ts : passkey simulée).
+// qui touche navigator.credentials).
 // - Options : le JSON de WebAuthn niveau 3 rendu par le serveur, converti ici (base64url →
 //   octets : challenge, user.id, identifiants des passkeys, entrées PRF). Conversion locale
 //   seulement, même quand parseCreationOptionsFromJSON existe : le résultat est le même partout,
 //   y compris pour les entrées PRF que certains navigateurs ne convertissent pas.
 // - L'entrée PRF n'est jamais prise au serveur : prf.eval.first = E_prf du moteur (passée par
-//   l'appelant), quelle que soit la valeur des options ; pour la confirmation de la liste de
-//   « Salons » (décision du propriétaire du 6 décembre), le sel propre à cette liste, tiré sur
-//   l'appareil (storage/salons-cle.ts), jamais E_prf.
+//   l'appelant), quelle que soit la valeur des options.
 // - Réponses : JSON construit ici avec les seuls champs que le serveur lit. clientExtensionResults
 //   n'emporte que credProps.rk et prf.enabled (liste blanche) : la sortie PRF (prf.results) et
 //   hmacGetSecret ne partent JAMAIS (le serveur refuse d'ailleurs une réponse qui les porte).

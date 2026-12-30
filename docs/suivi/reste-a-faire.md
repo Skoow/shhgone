@@ -230,7 +230,7 @@ Essais sur de vrais téléphones
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
-- Paiement unique sur le site : D42-180 le garde, D42-216 retire les offres du site et son code est parti. À confirmer.
+- Paiement unique sur le site : retiré avec les offres (D42-216) ; reste l'offre Confort par les magasins.
 
 Le reste est tranché (§0). Aucune ne bloque un morceau.
 
