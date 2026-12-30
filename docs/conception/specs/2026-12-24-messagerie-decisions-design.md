@@ -1352,3 +1352,17 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-239, page d'administration** (retours du propriétaire sur captures, 30 décembre 2026) : processeur, mémoire et disque de la machine entière dans la vue d'ensemble ; plus aucun plafond du
   nombre de comptes (`SHH_COMPTES_MAX` retiré ; restent les plafonds d'inscriptions par jour) ; comptes utilisés ou non ce mois ; menu à la place des onglets sur téléphone. Détail :
   `docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md`, dernière section.
+- **D42-240, barre du haut, suite** (retours du propriétaire, 30 décembre 2026) : photo, icône et nom plus grands, tout en blanc, plus près de l'encoche. Le temps est dans une
+  pastille posée sur le bord du bas : ce qui reste du vocal, ou la durée de l'appel. Appel réduit, appel reçu et vocal : mêmes tailles.
+- **D42-241, une couleur par identité** (idée du propriétaire, 30 décembre 2026) : autour de sa photo, et sur ses messages non lus. Dans la barre du bas, une pastille par autre
+  identité (deux au plus) au lieu d'un seul total. Donnée par l'app, différente pour chacune ; elle reste dans le coffre de l'app : ni le serveur ni les contacts ne la connaissent.
+- **D42-242, messages système** (retours du propriétaire, 30 décembre 2026) : plus d'étiquette « Message système » ; la forme suffit : au milieu, une icône, jamais de photo ni
+  d'heure de message, donc une personne ne peut pas l'imiter. Une croix l'efface, chez soi seulement. Sans croix : ce qui demande une décision ou touche à la sécurité (téléphone
+  changé, personne à reconfirmer).
+- **D42-243, carte d'une personne** (demande du propriétaire, 30 décembre 2026) : le nom des rues, elle et moi sur la carte, son adresse et « à 1,2 km de toi ». Mon point et la
+  distance sont calculés sur mon téléphone, sans rien envoyer. L'adresse est cherchée dans la carte déjà reçue, sur le téléphone, jamais demandée à un service : le numéro n'est
+  dit que si la carte le connaît et si la position est assez précise, sinon la rue seule. Le repère est dans la bulle du nom, sur la ligne du bas.
+- **D42-244, balayer un appel** (demande du propriétaire, 30 décembre 2026) : un peu, le bouton « Supprimer » reste affiché ; jusqu'au bout, la ligne part. « Annuler » dans les deux
+  cas.
+- **D42-245, « Mon compte »** (retours du propriétaire, 30 décembre 2026) : tout message court s'affiche en haut, au milieu, comme dans l'app. Le code n'a plus de contour : la pastille du
+  temps se vide. Suppression en trois lignes : compte et passkeys, toutes tes données, tes messages chez les autres.

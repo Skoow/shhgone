@@ -62,7 +62,7 @@
 
 /* Appel entrant hors de l'app : une notification en haut de l'écran. */
 /* Appel entrant pendant qu'on est dans l'app : la même bande verte que l'appel réduit. */
-.popa{position:absolute;z-index:23;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:46px 14px 12px;background:var(--bande);color:#fff;box-shadow:0 10px 30px #0000002e;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left}.popa .faceb .av{--t:50px}.popa .qui2>span:last-child{display:grid;line-height:1.25}.popa b{font-size:18px}.popa small{font-size:14px;color:#ffffffd9}.app:has(.popa) .etat{z-index:24;color:#fff!important}
+.popa{position:absolute;z-index:23;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:46px 14px 12px;background:var(--bande);color:#fff;box-shadow:0 10px 30px #0000002e;animation:avis var(--t3) var(--vite)}.popa .qui2{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left}.popa .qui2>span:last-child{display:grid;line-height:1.25}.popa b{font-size:20px;font-weight:650}.popa small{font-size:15px;color:#fff}.app:has(.popa) .etat{z-index:24;color:#fff!important}
 .app .popa .rond.rond{flex:none;width:50px;height:50px;color:#fff!important;box-shadow:none!important}.app .popa .non.non{background:#D42C47!important}.app .popa .oui2.oui2{background:#fff!important;color:#0E7A49!important}
 .app .duo.touches .ok span{background:#1F9D57!important;color:#fff!important;box-shadow:none!important}.app .duo.touches .ko span{background:#D42C47!important;color:#fff!important;box-shadow:none!important}
 .app .appel .reduit.reduit{background:#ffffff24!important;color:#fff!important;box-shadow:none!important}
@@ -134,7 +134,7 @@
 .app .dem.demd{position:absolute;z-index:16;top:var(--haut);left:10px;right:10px;height:72px;padding:0 12px;border-radius:30px;background:var(--carte);color:var(--encre);box-shadow:0 14px 40px #00000038;animation:avis var(--t3) var(--vite);touch-action:none}.demd .av{--t:46px}.nuit .app .dem.demd{background:#26262a;box-shadow:0 14px 40px #0009,inset 0 0 0 .5px #ffffff24}
 [data-ecran=groupe] .duree{margin:22px 16px 14px}[data-ecran=groupe] .duree p{margin:0 0 8px 16px;font-size:13.5px;font-weight:500;color:var(--gris)}[data-ecran=groupe] .seg{background:var(--carte)}
 [data-ecran=bienvenue] .voile{background:#0000!important;-webkit-backdrop-filter:none;backdrop-filter:none}
-@media(max-width:700px){.app .dem.demd{top:var(--haut)}.popa{padding-top:calc(var(--sat,0px) + 10px)}}
+@media(max-width:700px){.app .dem.demd{top:var(--haut)}.popa{padding-top:max(10px,var(--sat,0px) - 5px)}}
 .feuille .ligne:has(>span>small){gap:14px;height:auto;min-height:58px}.feuille .ligne>span>small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--gris)}.feuille .ligne:has(>span>small)>span{flex:1;text-align:left}
 .app .fil .dansb:has(.ic){display:grid;grid-auto-flow:column;grid-template-columns:auto auto;justify-content:center;place-items:center;gap:7px}
 .app .dem.grand{height:auto;min-height:72px;flex-wrap:wrap;padding-top:13px;padding-bottom:14px}.dem.grand .p .m>span{display:none}.detaild{flex-basis:100%;font-size:15.5px;line-height:1.4;animation:app var(--t2)}.detaild .garde{justify-content:flex-start;margin:10px 0 0}.detaild .gens{margin:4px 0 0}

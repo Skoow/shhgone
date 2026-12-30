@@ -64,7 +64,7 @@ const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 // Message système : reste dans le fil, comme un message. Ordinaire, une ligne ; important (`grave`), une carte avec la personne, la raison et quoi faire.
 const sys = (t, b = "", c = "") => `<p class="sys ${c}"><span>${t}</span>${b}</p>`;
 // Un événement dans le fil : qui, quoi, et un détail. La couleur dit si c'est bon, à temps ou à surveiller.
-const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt ${c}" role="note"><span class="ev">${k ? av(k) : ""}<i>${ic(i)}</i></span><span class="et"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${b}</div>`;
+const evt = (i, t, d = "", { k, b = "", c = "" } = {}) => `<div class="sys evt ${c}" role="note"><span class="ev">${k ? av(k) : ""}<i>${ic(i)}</i></span><span class="et"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${b}<button class="evx" data-a="supevt" aria-label="Effacer cette information">${ic("x")}</button></div>`;
 const grave = (k, i, t, d, c = "") => `<div class="sysg ${c}" role="note"><div class="sg">${i === "shield-warning" ? avs(k) : `${av(k)}<i>${ic(i)}</i>`}</div><b>${t}</b><p>${d}</p><button data-a="code">${ic("shield-check")}Vérifier</button></div>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 // Une seule fois : le même 1 en pointillé pour un vocal, une photo, une vidéo ou un fichier. Le rond est découpé autour, comme une photo de profil.
@@ -98,15 +98,17 @@ const GUIDE = [
 const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
 const voixNom = (v) => v === "Normale" ? "Voix" : v;
 // Plusieurs identités dans la même app : nom, nom de compte, étiquette, non lus, discussions (rien = toutes celles de la démo).
-const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0 }, { n: "Hugo Martin", p: "h_martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120 }, { n: "Vélo à vendre", p: "velo_7k2", nb: 1, d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
+// c : sa couleur, la même autour de sa photo et sur ses messages non lus.
+const IDS = [{ n: "Hugo", p: "hugom", e: "Perso", nb: 0, t: 0, c: "#2563D9" }, { n: "Hugo Martin", p: "h_martin", e: "Travail", nb: 4, d: ["max", "club"], t: 120, c: "#0E7A49" }, { n: "Vélo à vendre", p: "velo_7k2", nb: 1, c: "#B4530A", d: ["noe"], t: 240, fin: Date.now() + 5.6 * 864e5, dur: 7 * 864e5 }];
 let idc = 0;
-// La pastille des réglages : les messages non lus des autres identités en ligne, jamais les demandes de contact (elles sont en haut des discussions).
+// Sur ma photo, dans la barre du bas : les messages non lus de chaque autre identité en ligne, à sa couleur (deux au plus), jamais les demandes de contact (elles sont en haut des discussions).
 const ailleurs = () => IDS.reduce((s, d, j) => s + (j !== idc && !d.hl && d.nb), 0);
 const FIXES_MAX = 2, JET_MAX = 1;
 // Bloquer une identité bloque toutes celles de la personne ; elle le voit, à la recherche comme dans la discussion.
 const BLOQUES = [["karim7", "12 décembre"], ["Zoelie", "3 novembre"], ["martin_l", "21 octobre"]], BLOQUEPAR = new Set(["marius"]); let blocage = "";
 // Le tour de la photo d'une identité jetable se vide avec le temps qui lui reste.
-const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur), idreste(d)) : ""}${nb ? `<b class="nb">${nb}</b>` : ""}</span>`; };
+const idnb = (d, n = d.nb) => (n ? `<b class="nb" style="--ci:${d.c}">${n}</b>` : "");
+const idav = (i, tour, nb) => { const d = IDS[i]; return `<span class="idav" style="--ci:${d.c}"><span style="filter:hue-rotate(${d.t}deg)">${av("moi")}</span>${tour && d.fin ? jeton(Math.max(.02, (d.fin - Date.now()) / d.dur), idreste(d)) : ""}${tour ? idnb(d, nb) : nb ? IDS.map((o, j) => (j !== idc && !o.hl ? idnb(o) : "")).join("") : ""}</span>`; };
 const idreste = (d) => { const h = (d.fin - Date.now()) / 36e5; return h < 24 ? `${Math.max(1, Math.ceil(h))} h` : `${Math.ceil(h / 24)} j`; };
 const idsous = (d) => d.fin ? "Jetable" : d.e;
 // Le temps qui reste, sur son propre fond, au bout de la carte.
@@ -123,9 +125,12 @@ function glisse(x, e0, g, long) {
   const arrete = suis(e0, (e) => {
     const dx = (e.clientX - e0.clientX) * k, dy = Math.abs(e.clientY - e0.clientY) * k; if (!p && dy > 9 && dy > Math.abs(dx)) { clearTimeout(tient); return arrete(); } if (!p && Math.abs(dx) < 9) return; clearTimeout(tient); clearTimeout(x.appui);
     if (!p) { y = g(); p = y.firstElementChild; W = p.scrollWidth - y.offsetWidth; d0 = parseFloat(getComputedStyle(p).translate) || 0; x0 = dx; p.getAnimations().forEach((n) => n.cancel()); }
-    a.note(e.timeStamp, dx); d = d0 + dx - x0; if (d > 0) d = resiste(d, 40); else if (d < -W) d = -W + resiste(d + W, 60); p.style.transition = "none"; p.style.translate = `${d}px 0`;
+    a.note(e.timeStamp, dx); d = d0 + dx - x0; if (d > 0) d = resiste(d, 40); else if (d < -W && !y.matches(".un")) d = -W + resiste(d + W, 60); if (y.matches(".un")) p.lastElementChild.style.width = d < -W ? `${-d - 6}px` : ""; p.style.transition = "none"; p.style.translate = `${d}px 0`;
   }, (e) => {
-    clearTimeout(tient); if (!p) return; avale(x); const v = a.v(e.timeStamp), on = d + portee(v) < -W / 2, but = on ? -W : 0;
+    clearTimeout(tient); if (!p) return; avale(x); const v = a.v(e.timeStamp);
+    // Une seule action : balayée jusqu'au bout, elle se fait ; un peu, son bouton reste à toucher.
+    if (y.matches(".un")) { const L = y.offsetWidth; if (-d > L * .55) { p.animate([{ translate: `${d}px 0` }, { translate: `${-L}px 0` }], { duration: 180, easing: "ease-out", fill: "forwards" }).onfinish = () => $(".ida button", y).click(); return; } p.lastElementChild.style.width = ""; }
+    const on = d + portee(v) < -W / 2, but = on ? -W : 0;
     idouvre(y, on); p.style.translate = ""; const o = elan(but - d, but < d ? -v : v, Math.abs(v) > 300 ? .8 : 1); p.animate([{ translate: `${d}px 0` }, { translate: `${but}px 0` }], o).onfinish = () => (p.style.transition = "");
   });
 }
@@ -146,7 +151,7 @@ function glisseContact(x, l, e0) {
 const APPELSOTES = new Set();
 const glisseAppel = (x, l, e) => glisse(x, e, () => {
   if (l.closest(".idg")) return l.closest(".idg");
-  const g = document.createElement("div"); g.className = "idg disc"; g.innerHTML = `<div class="idp"><div class="ida">${glisseSup("supappel", `data-h="${l.dataset.h}"`)}</div></div>`;
+  const g = document.createElement("div"); g.className = "idg disc un"; g.innerHTML = `<div class="idp"><div class="ida">${glisseSup("supappel", `data-h="${l.dataset.h}"`)}</div></div>`;
   l.before(g); g.firstElementChild.prepend(l); return g;
 });
 function glisseLigne(x, l, e) {
@@ -493,6 +498,7 @@ const ACT = {
   renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => x.plus(() => x.ajoute(t), i * 160)); },
   fermevision(x) { const v = $(".vision", x.el), m = x.vu, [de, img] = v.de || []; x.sort(v, { opacity: 0 }); if (de?.isConnected && !fige()) $(":scope>img", v)?.animate([{ transform: "none", clipPath: "inset(0 0 round 0px)" }, { ...img, translate: "0 0", scale: 1 }], { duration: T2, easing: VITE, fill: "forwards" }); x.vu = null; if (m) setTimeout(() => vueUne(m), 260); },
   // appels
+  supevt(x, b) { const e = b.closest(".evt"), h = e.offsetHeight; e.animate([{ opacity: 1, height: h + "px" }, { opacity: 0, height: h + "px", offset: .5 }, { opacity: 0, height: 0, minHeight: 0, padding: 0, margin: 0 }], { duration: T3, easing: VITE }).onfinish = () => e.remove(); },
   refusepop(x) { tonalite(); $(".popa", x.el).remove(); },
   essaiappel(x) { x.verr = false; x.va("entrant"); },
   essaidehors(x) { x.verr = false; x.va("dehors"); setTimeout(() => x.nom === "dehors" && popAppel(x), 700); },

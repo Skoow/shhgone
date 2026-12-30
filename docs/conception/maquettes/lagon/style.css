@@ -775,10 +775,9 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .texsig.expl{padding-bottom:30px}.compteur{display:block;width:max-content;margin:-34px 14px 18px auto;position:relative;pointer-events:none;font-size:13px;color:var(--gris);font-variant-numeric:tabular-nums}.compteur.plein{color:var(--danger)}
 
 /* Un événement : une ligne fine, un filet de points de chaque côté. Aucune bulle : ce n'est personne qui parle. */
-.evt{--ton:var(--gris);position:relative;display:flex;align-items:center;gap:11px;align-self:center;width:max-content;max-width:calc(100% - 16px);min-height:46px;margin:17px 0 8px;padding:9px 14px 7px 9px;border-radius:17px;background:var(--fsys);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;text-align:left;animation:app var(--t3);--fsys:color-mix(in srgb,var(--ton) 9%,var(--carte))}
+.evt{--ton:var(--gris);position:relative;display:flex;align-items:center;gap:11px;align-self:center;width:max-content;max-width:calc(100% - 16px);min-height:46px;margin:8px 0;padding:7px 6px 7px 8px;border-radius:19px;background:var(--fsys);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;text-align:left;animation:app var(--t3);--fsys:color-mix(in srgb,var(--ton) 9%,var(--carte))}
 .evt.bien{--ton:#0F7A43}.evt.temps{--ton:#B4530A}.evt.stop{--ton:var(--danger)}.nuit .evt.bien{--ton:#5FE0A0}.nuit .evt.temps{--ton:#FFB066}
-/* D'où vient le message : une étiquette posée sur le bord, qui ne prend pas de ligne. */
-.evt::before{content:"Message système";position:absolute;left:50%;top:-9px;translate:-50%;padding:1px 9px;border-radius:9px;font-size:11px;line-height:16px;font-weight:600;white-space:nowrap;color:var(--gris);background:var(--fsys)}
+.app .evt .evx{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0 0 0 -4px;background:none;color:var(--gris);opacity:.75}.evx .ic{width:15px;height:15px}
 .ev{flex:none}.ev .av{display:none}.ev i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--ton) 17%,transparent);color:var(--ton)}.ev i .ic{width:18px;height:18px}
 .et{display:grid;min-width:0;font-size:13px;line-height:1.3;color:var(--gris)}.et b{font-size:15px;font-weight:650;color:var(--encre)}.et small{font-size:inherit}.et em{font-style:normal;margin-left:5px;font-weight:640;color:var(--ton)}
 .evt button{position:relative;flex:none;height:32px;padding:0 13px;margin:0 -5px 0 3px;border-radius:16px;font-size:13.5px;background:color-mix(in srgb,var(--action) 14%,transparent)}.evt button::after{content:"";position:absolute;inset:-6px}
@@ -786,19 +785,32 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .garde{position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border-radius:13px;background:#0b1d2ab8;color:#fff;font-size:12.5px;font-weight:600;animation:app var(--t3)}.garde .ic{width:15px;height:15px}
 .recours{display:flex;gap:10px;margin:14px 0 4px;padding:13px 14px;border-radius:18px;background:color-mix(in srgb,var(--danger) 9%,transparent);font-size:14.5px;line-height:1.4;text-align:left}.recours>.ic{flex:none;width:21px;height:21px;color:var(--danger)}.recours a{display:block;padding:9px 0 2px;font-weight:650;color:var(--danger)}
 /* En haut de tous les écrans, d'un bord à l'autre et jusque sous l'encoche : l'appel réduit, ou le vocal écouté depuis une autre discussion. Dans la page, jamais par-dessus. */
-.barrec{--bande:linear-gradient(90deg,#1B3F86,#12275A);position:relative;z-index:13;flex:none;height:64px;padding:0 14px;display:flex;align-items:center;gap:10px;background:var(--bande);color:#fff;animation:barrec var(--t3) var(--vite)}
+.barrec{--bande:linear-gradient(90deg,#1B3F86,#12275A);position:relative;z-index:13;flex:none;height:72px;padding:0 14px 6px;display:flex;align-items:center;gap:10px;background:var(--bande);color:#fff;animation:barrec var(--t3) var(--vite)}
 .barrec.ap,.popa{--bande:linear-gradient(90deg,#118A53,#0B6A41)}.barrec::before{content:"";position:absolute;inset:auto 0 calc(100% - 1px);height:80px;background:var(--bande)}
 .enplus .etat{color:#fff!important}
-.bqui{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:13px;text-align:left}.bqui>span:last-child{min-width:0;display:grid;line-height:1.25}.bqui b{font-weight:650;font-size:16.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bqui small{font-size:13.5px;color:#ffffffd9;font-variant-numeric:tabular-nums}
-.faceb{position:relative;flex:none;display:block}.faceb .av{--t:44px;border-radius:50%;overflow:hidden}.faceb>i{position:absolute;right:-5px;bottom:-3px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#173A7E}.ap .faceb>i,.popa .faceb>i{color:#0E7A49}.faceb>i .ic{width:14px;height:14px}
-.app .barrec .rond.rond{flex:none;width:44px;height:44px;background:#ffffff26!important;color:#fff!important;border:0;box-shadow:none!important}.barrec .rond .ic{width:20px;height:20px}.app .barrec .rond[aria-pressed=true]{background:#fff!important;color:#0E7A49!important}.app .barrec .rond.ko.ko{background:#D8324E!important}
+.bqui{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:13px;text-align:left}.bqui>span:last-child{min-width:0;display:grid;line-height:1.25}.bqui b{font-weight:650;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Le temps, dans une pastille posée sur le bord : ce qui reste du vocal, ou depuis quand on se parle. */
+.btemps{position:absolute;z-index:2;left:50%;bottom:-11px;translate:-50%;min-width:58px;height:25px;padding:0 12px;border-radius:13px;display:grid;place-items:center;background:#2F86F0;color:#fff;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}.ap .btemps{background:#fff;color:#0B6A41;box-shadow:0 2px 8px #0000002e}
+.faceb{position:relative;flex:none;display:block}.faceb .av{--t:52px;border-radius:50%;overflow:hidden}.faceb>i{position:absolute;right:-5px;bottom:-3px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#173A7E}.ap .faceb>i,.popa .faceb>i{color:#0E7A49}.faceb>i .ic{width:17px;height:17px}
+.app .barrec .rond.rond{flex:none;width:48px;height:48px;background:#ffffff26!important;color:#fff!important;border:0;box-shadow:none!important}.barrec .rond .ic{width:23px;height:23px}.app .barrec .rond[aria-pressed=true]{background:#fff!important;color:#0E7A49!important}.app .barrec .rond.ko.ko{background:#D8324E!important}
 .bfait{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0 2px 2px 0;background:linear-gradient(90deg,#3D9BFF,#8FD0FF);transform:scaleX(0);transform-origin:0 0}
-.enplus{--haut:108px}.enplus .ecran{position:relative}@keyframes barrec{from{margin-top:-64px;opacity:0}}
-@media(max-width:700px){.barrec{box-sizing:content-box;padding-top:var(--sat,0px)}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 72px)}}
+.enplus{--haut:124px}.enplus .ctete{padding-top:16px!important}.enplus .ecran{position:relative}@keyframes barrec{from{margin-top:-72px;opacity:0}}
+@media(max-width:700px){.barrec{box-sizing:content-box;padding-top:max(0px,var(--sat,0px) - 9px)}.enplus .ecran{--sat:0px}.enplus{--haut:calc(var(--sat,0px) + 84px)}}
 /* Position partagée : le repère bat dans l'en-tête, deux ondes en partent. */
-.posdir{position:relative;flex:none;width:44px;height:50px;margin:0 -4px;display:grid;place-items:center;color:var(--la,#16A34A)}.posdir .ic{width:23px;height:23px;z-index:1}
-.posdir::before,.posdir::after{content:"";position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;border:1.8px solid currentColor;opacity:0;animation:ondep 2.4s linear infinite}.posdir::after{animation-delay:1.2s}@keyframes ondep{0%{scale:.55;opacity:0}25%{opacity:.75}100%{scale:1.05;opacity:0}}
+.quip{position:relative;flex:1;min-width:0;display:flex}.quip:has(.posdir) .qui small{padding-right:30px}
+.posdir{position:absolute;right:0;bottom:-4px;width:46px;height:44px;display:grid;place-items:center;color:var(--la,#16A34A)}.posdir .ic{width:18px;height:18px;z-index:1}
+.posdir::before,.posdir::after{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px;border-radius:50%;border:1.6px solid currentColor;opacity:0;animation:ondep 2.4s linear infinite}.posdir::after{animation-delay:1.2s}@keyframes ondep{0%{scale:.6;opacity:0}25%{opacity:.75}100%{scale:1;opacity:0}}
 @media(prefers-reduced-motion:reduce){.posdir::before,.posdir::after{animation:none;opacity:.5}.posdir::after{scale:.75;opacity:.3}}
+/* Carte : le nom des rues, et mon point. */
+.plan text{font:600 9.5px var(--pt,sans-serif);fill:#5a6472;stroke:#fff;stroke-width:2.4px;paint-order:stroke;letter-spacing:.02em}.nuit .plan text{fill:#c3cad6;stroke:#1a2130}
+.pin.ici{display:grid;justify-items:center}.pin.ici i{width:20px;height:20px;border-radius:50%;background:#2F7BF0;border:3.5px solid #fff;box-shadow:0 1px 6px #0005}.pin.ici b{position:absolute;top:30px;padding:2px 9px;border-radius:10px;background:var(--carte);color:var(--encre);font-size:13px}
+.finp{position:absolute;z-index:2;left:50%;translate:-50%;bottom:calc(max(26px,env(safe-area-inset-bottom)) + 92px);height:44px;padding:0 18px;border-radius:22px;color:var(--danger);font-weight:600;white-space:nowrap}
+.adresse b em{margin-left:7px;font-style:normal;font-weight:400;font-size:12.5px;color:var(--gris)}.app .adresse.adresse.adresse button.sec.sec{background:var(--creux)!important;color:var(--encre)!important}
+/* Une ligne à une seule action : le bouton suit le doigt et s'étire. */
+.app .idg.disc.un.ouverte .idp{translate:-88px 0}.idg.un .ida{width:82px}.idg.un .ida button{width:100%}
+/* Chaque identité a sa couleur : autour de sa photo, et sur ses messages non lus. */
+.app .idav .nb{background:var(--ci)}.onglets .idav .nb+.nb{right:auto;left:-7px}.idav:not(:has(>svg))::before{content:"";position:absolute;inset:-4px;border:2.5px solid var(--ci);border-radius:24px}.onglets .idav::before{border-radius:50%!important}.onglets .idav .av{--t:35px}.onglets .idav{width:35px;height:35px}.idav>svg rect+rect{stroke:var(--ci)!important}.idav>.jl:not(.bout+.jl){background:var(--ci);color:#fff}
 /* Répondeur : la bulle d'un vocal, avec son nom au-dessus. */
 .repn{display:flex;align-items:center;gap:7px;margin:1px 0 7px;font-size:15px}.repn .ic{width:19px;height:19px}.repn time{margin-left:auto;font-size:13px;opacity:.8;font-variant-numeric:tabular-nums}
 .codetel{font-size:30px;letter-spacing:.04em}
+.app .adresse:not(.guide){height:auto;min-height:0;padding-block:13px}

@@ -32,6 +32,7 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 **À améliorer, trouvé le 30 décembre**
 - **Moteur, avant la mise en ligne : suppression du compte (D42-236)** : l'app envoie « Tout effacer » dans toutes ses conversations avant de s'effacer, aussi quand elle apprend du
   serveur que le compte est supprimé (401). Le site le dit déjà.
+- **Carte (D42-243)** : vérifier que les cartes servies par notre serveur contiennent les noms de rues et les numéros, et ce que ça pèse ; écrire la recherche d'adresse sur le téléphone.
 - **Élevé : `messagerie.db` perdue (disque mort)**, chaque app croit ses conversations terminées et les efface toutes (`conversations.rs`, `PointInconnu`). Voulu : le serveur donne
   l'identifiant de sa base ; base neuve, l'app garde tout et recrée la boîte seule.
 - **Élevé : `comptes.db` restaurée**, le coffre revenu à un numéro plus ancien est refusé pour toujours (`coffres/ecriture.rs`). Voulu : l'app garde sa dernière copie scellée et
