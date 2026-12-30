@@ -20,11 +20,9 @@ const PERDU = new Set(), OSES = new Set(), JETABLES = new Set(["ines24", "marie_
   bouclier = (q) => { const p = PERDU.has(q); return VERIF.has(q) || p ? `<i class="bcl ${p ? "perdu" : ""}" aria-label="${p ? "Identité à revérifier" : "Identité vérifiée"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6 20.6 4.8v6.4c0 5.5-3.6 9.3-8.6 11.2-5-1.9-8.6-5.7-8.6-11.2V4.8z"/><path d="${p ? "M12 7v5.4M12 16.2v.1" : "m8 11.9 2.9 2.9 5.2-5.6"}"/></svg></i>` : ""; },
   avs = (q) => `<span class="avs">${av(q)}${bouclier(q)}</span>`;
 // Envoyé, reçu, vu, et pour un message protégé seulement : ouvert (troisième coche, verte).
-// Des coches entières, côte à côte ; à trois, un dégradé du bleu au vert.
-const TRAIT = (x) => `<path d="m${x} 6.6 2.900 3.200 5.500-7.400"/>`;
-// Trois coches : les deux de « Vu », puis une troisième de la même couleur, plus claire.
-const troisCoches = () => `${TRAIT(1.2)}${TRAIT(10.2)}<g class="claire">${TRAIT(19.2)}</g>`;
-const coche = (e) => e === "attente" ? `<svg class="co" viewBox="0 0 20 12" role="img" aria-label="Pas encore envoyé"><circle cx="9.500" cy="6" r="5"/><path d="M9.500 3v3.200l2 1.200"/></svg>` : e === "ouvert" ? `<svg class="co lu trois" viewBox="0 0 29 12" role="img" aria-label="Vu et ouvert">${troisCoches()}</svg>` : `<svg class="co ${{ lu: "lu", envoye: "une" }[e] || ""}" viewBox="${e === "envoye" ? "9 0 11 12" : "0 0 20 12"}" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu" }[e]}">${e === "envoye" ? "" : TRAIT(1.2)}${TRAIT(10.2)}</svg>`;
+// Deux points : le mien, puis le sien. Creux, le message n'est pas encore chez l'autre ; plein, il y est ; vu, les deux se rejoignent.
+const PT = (x) => `<path d="M${x} 6h.01"/>`;
+const coche = (e) => e === "attente" ? `<svg class="co att" viewBox="0 0 20 12" role="img" aria-label="Pas encore envoyé"><circle cx="9.500" cy="6" r="5"/><path d="M9.500 3v3.200l2 1.200"/></svg>` : `<svg class="co ${{ lu: "lu", ouvert: "lu trois" }[e] || ""}" viewBox="0 0 ${e === "ouvert" ? 29 : 20} 12" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Vu", ouvert: "Vu et ouvert" }[e]}">${/lu|ouvert/.test(e) ? `<path d="M5 6h10"/>` : PT(5)}${{ envoye: `<circle cx="15" cy="6" r="2.100"/>`, recu: PT(15), ouvert: `<g class="claire">${PT(24)}</g>` }[e] || ""}</svg>`;
 const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280, leo_v: 45 }, NOMS = { lina: "Lina", leo_v: "Léo", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", lac: "Week-end au lac", rando: "Rando", club: "Club photo", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
 const GROUPES = { famille: { m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", ""], ["marius", "Retiré du groupe le 2 décembre"]] },
   rando: { m: ["lina", "awa", "max"], a: ["lina"], d: [] },
@@ -118,6 +116,23 @@ const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.
 const reacs = (rs, photo, neuf) => { const RMAX = photo ? 4 : 6, l = rs.length > RMAX ? rs.slice(0, RMAX - 1) : rs; return `<div class="reacs ${rs.length > 4 ? "serre" : ""}">${l.map(([e, q]) => `<button data-a="reacmeme" data-e="${e}" aria-pressed="${q.includes("moi")}" class="${e === neuf ? "neuf" : ""}">${emo(e)}<b>${q.length}</b></button>`).join("")}${rs.length > RMAX ? `<button data-a="quireac" aria-label="Toutes les réactions"><b>+${rs.length - RMAX + 1}</b></button>` : ""}</div>`; };
 // La réaction partage la pastille de l'heure : ni la bulle ni l'image ne changent de forme.
 // La réaction : une vague entre dans la bulle, du côté du centre de l'écran ; le texte lui laisse la place.
+const CALME = () => matchMedia("(prefers-reduced-motion:reduce)").matches, jetons = (d, e = "cubic-bezier(.2,1.25,.35,1)") => ({ duration: CALME() ? 0 : d, easing: e });
+// Une réaction vient de là où on l'a choisie : elle monte en grossissant, retombe sur le message, qui plie sous elle, et sème quelques points.
+const arrive = (m, de) => {
+  const i = $$(".reaction.neuf img", m).pop() || $(".reacs .neuf img", m); if (!i || CALME()) return; const r = i.getBoundingClientRect(), pose = () => { i.style.visibility = ""; i.animate({ scale: ["1.35 .7", ".86 1.18", "1.06 .96", "1"] }, { duration: 420, easing: "ease-out" }); $(".peau", m).animate({ translate: ["0 0", "0 4px", "0 -1.5px", "0 0"] }, { duration: 380, easing: "ease-out" }); seme(r, [getComputedStyle(m).getPropertyValue("--action"), getComputedStyle($(".peau", m)).color]); };
+  if (!de) return pose(); i.style.visibility = "hidden"; const v = document.createElement("img"), dx = de.left + de.width / 2 - r.left - r.width / 2, dy = de.top + de.height / 2 - r.top - r.height / 2, g = de.width / r.width, haut = Math.min(dy, 0) - 46, sens = dx < 0 ? 1 : -1; v.src = i.src; v.alt = "";
+  v.style.cssText = `position:fixed;z-index:99;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;filter:drop-shadow(0 6px 8px #0003)`; document.body.append(v);
+  // L'horizontale va d'un trait, la verticale monte puis tombe : une vraie courbe.
+  const o = { duration: 620, fill: "forwards" }; v.animate({ translate: [`${dx}px 0`, "0 0"] }, { ...o, easing: "cubic-bezier(.35,.1,.5,1)" });
+  v.animate([{ transform: `translateY(${dy}px) scale(${g})`, easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: `translateY(${haut}px) scale(${g * 1.35}) rotate(${sens * 16}deg)`, offset: .5, easing: "cubic-bezier(.6,0,.9,.5)" }, { transform: "none" }], o).onfinish = () => { v.remove(); pose(); };
+};
+const seme = (r, teinte) => { for (let k = 0; k < 9; k++) { const p = document.createElement("i"), a = k / 9 * Math.PI * 2 + .3, d = 17 + k % 3 * 6, t = k % 3 ? 3 : 4.5; p.style.cssText = `position:fixed;z-index:98;pointer-events:none;border-radius:50%;width:${t}px;height:${t}px;left:${r.left + r.width / 2 - t / 2}px;top:${r.top + r.height / 2 - t / 2}px;background:${teinte[k % 2]}`; document.body.append(p); p.animate({ transform: ["none", `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(.2)`], opacity: [1, 0] }, { duration: 480, easing: "cubic-bezier(.1,.7,.3,1)" }).onfinish = () => p.remove(); } };
+// Le ruban de la voix devient des points, emportés vers la gauche.
+const effrite = (o, fini) => {
+  const h = o.dataset.h.split(",").map(Number), W = o.offsetWidth, H = o.offsetHeight, c = document.createElement("canvas"), g = c.getContext("2d"), P = [], t0 = performance.now(), T = 520; c.width = W * 2; c.height = H * 2; c.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; g.scale(2, 2); g.fillStyle = getComputedStyle(o).color;
+  h.forEach((z, i) => { const x = (i + .5) / h.length * W, n = Math.max(1, Math.round(z * H * .8 / 4.4)); for (let k = 0; k < n; k++) P.push([x, H / 2 + (k - (n - 1) / 2) * 4.4, Math.random()]); }); $$("svg", o).forEach((x) => x.style.visibility = "hidden"); o.append(c);
+  const tic = (t) => { const p = Math.min(1, (t - t0) / T); g.clearRect(0, 0, W, H); for (const [x, y, a] of P) { const f = Math.max(0, Math.min(1, p * 1.7 - x / W * .7)), e = f * f; g.globalAlpha = 1 - f; g.beginPath(); g.arc(x - e * (40 + a * 60), y + (a - .5) * e * 34, 1.7 * (1 - f * .5), 0, 7); g.fill(); } p < 1 ? requestAnimationFrame(tic) : fini(); }; requestAnimationFrame(tic);
+};
 const reaction = (o, neuf = "") => `<span class="reaction ${neuf}"><span data-a="reacmeme"><svg viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C0 3 10 .8 10 5S0 7 0 10Z"/></svg>${nommes(o)}</span></span>`;
 // Le temps qui reste : le contour de l'heure se retire, dans le sens d'une montre.
 const ESSAIS = 5, REPRISE = 6000;
@@ -244,7 +259,7 @@ class App {
       if (g.porte && g.lx !== undefined) { this.glisseZ = Date.now(); const r = c.getBoundingClientRect(), fx = (g.lx - r.left) / r.width, fy = (g.ly - r.top) / r.height, d = [["d", 1 - fx], ["g", fx], ["h", fy], ["b", 1 - fy]].sort((a, b) => a[1] - b[1])[0][0]; c.dataset.bord = d; } c.style.removeProperty("--dx"); c.style.removeProperty("--dy"); };
     this.el.addEventListener("pointerup", lache); this.el.addEventListener("pointercancel", lache);
     this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); if (e.target.closest(".reacs")) { const m = e.target.closest(".b"); this.appui = setTimeout(() => { this.long = true; ACT.quireac(this, m); }, 420); } if (e.target.closest(".trb.lg")) this.appui = setTimeout(() => { this.long = true; ACT.langues(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]") && !horsPortee(this, "vocal")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const pr = e.target.closest(".idg.pr"); if (pr) glisse(this, e, () => pr, true); const ct = e.target.closest(".li.ct"); if (ct) glisseContact(this, ct, e); const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
-    this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button")) this.reagit(b, "coeur"); });
+    this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button")) this.reagit(b, "coeur", new DOMRect(e.clientX - 14, e.clientY - 14, 28, 28)); });
     for (const n of ["pointerup", "pointermove", "pointercancel"]) this.el.addEventListener(n, (e) => { if (n !== "pointermove" || Math.abs(e.movementY) > 3) clearTimeout(this.appui); });
     this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else if (e.target.dataset.s) SAISIE[e.target.dataset.s](this, e.target); else if (e.target.closest(".champ")) { this.bouton(); this.guette(e.target); } });
     this.el.addEventListener("keydown", (e) => { if (e.target.closest(".feuille") && e.target.matches("textarea")) return; if (e.key === "Enter" && e.target.matches("textarea")) { if (!e.shiftKey && !e.isComposing) { e.preventDefault(); this.envoie(); } } else if (e.key === "Enter" && e.target.matches("input")) e.target.dataset.s === "discus" ? chercheCode(this, e.target) : e.target.closest(".motc") ? $("button", e.target.parentNode).click() : e.target.blur(); });
@@ -293,7 +308,7 @@ class App {
     if (nom === "appel" && maille) return this.dit("Pas d'appel sans réseau", 0, 0, "broadcast");
     if (this.nom === "conversation" && nom !== "conversation" && BLOQUEPAR.has(this.qui)) partis.add(this.qui);
     if (!["conversation", "appel", "groupe", "pave"].includes(nom)) this.libre = null; this.sort($(".dit", this.el), { opacity: 0 }, T1); if (nom !== "discussions") revele = false;
-    this.vocal?.remove(); this.vocal = null; $(".prisevue", this.el)?.remove(); this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); tonalite(nom === "entrant" ? "Sonnerie" : ""); if (this.nom === "conversation") { if ($(".tri", this.el)) ACT.finchoix(this); this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } this.joue = null;
+    this.vocal = null; $(".prisevue", this.el)?.remove(); this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); tonalite(nom === "entrant" ? "Sonnerie" : ""); if (this.nom === "conversation") { if ($(".tri", this.el)) ACT.finchoix(this); this.oublieLus(); const t = $(".champ textarea", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) { this.debut = 0; this.preuve = null; } this.qui = qui; } this.joue = null;
     const av0 = this.nom; if (av0 !== nom) (av0 === "discussions" ? rangees.map(([k]) => k) : [av0]).forEach((k) => apercus.add(k)); this.nom = nom; this.el.dataset.ecran = nom; this.ferme(); this.teinte();
     const neuf = av0 !== nom && !this.net, ONGLETS = onglets(), ko = ONGLETS.findIndex((o) => o[0] === av0), plein = (n) => ["appel", "entrant", "ouverture", "bienvenue", "pave", "verrouille", "dehors"].includes(n), vieux = neuf && av0 && !fige() && $(".ecran", this.el), page = vieux && $(":scope>.nappe,:scope>.fil", vieux), r0 = page && this.boite(page), haut0 = page && page.scrollTop, barres = vieux ? $$(".onglets,.plus", this.el) : []; if (page) $$(".defile", page).forEach((d) => (d.dataset.h = d.scrollTop));
     const k = ONGLETS.findIndex((o) => o[0] === nom);
@@ -344,14 +359,14 @@ class App {
       deux: () => { this.deux = !this.deux; b.setAttribute("aria-checked", this.deux); if (this.deux) this.dit(NOMS[this.qui] + " pourra accepter ou garder le sien"); },
       reacmeme: () => { const m = b.closest(".b"); this.reagit(m, b.dataset.e || m.dataset.l || m.dataset.m); },
       quireac: () => ACT.quireac(this, b.closest(".b")),
-      reac: () => { const x = this.cible; this.ferme(); this.reagit(x, b.dataset.e); },
+      reac: () => { const x = this.cible, d = ($(".emo", b) || b).getBoundingClientRect(); this.ferme(); this.reagit(x, b.dataset.e, d); },
       repondre: () => { const x = this.cible; this.ferme(); this.repond(x); },
       infonom: () => this.feuille(`<h2>Deux noms</h2><dl><dt>Nom affiché</dt><dd>Celui que tes contacts voient. Tu le changes quand tu veux ; il reste chiffré.</dd><dt>Nom de compte</dt><dd>Unique. C'est lui qu'on cherche pour te trouver.</dd></dl>`),
       sansrep: () => $(".cite", this.el)?.remove(),
       demandes: () => { const lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3>${d.map((x) => ligneDem(x)).join("")}</div>` : "";
         this.feuille(`<h2>Demandes</h2>${lot("De tes contacts", demandes.filter((d) => d[4])) + lot("Tu ne les connais pas", demandes.filter((d) => !d[4])) || `<p class="vide">Aucune demande</p>`}`); },
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
-      vocune: () => { b.setAttribute("aria-pressed", this.vocal.classList.toggle("en1")); },
+      vocune: () => this.vocune(), vocpause: () => this.vocpause(),
       annule: () => { if (this.defais) { const fait = this.defais(); this.defais = null; $(".dit", this.el)?.remove(); return fait || relit(this); } },
       // L'appareil photo est déjà dans la barre ; un sondage n'a de sens qu'à plusieurs.
       joindre: () => this.feuille(`<div class="tuiles" style="--n:3">${this.tuiles(maille ? tuilesMaille(this) : [["image", "Photo, vidéo", "image"], ["file-pdf", "Document", "envoiedoc"], ["map-pin", "Position", "position"], ["user-circle-plus", "Contact", "contact"], ...(GROUPES[this.qui] ? [["chart-bar", "Sondage", "sondage"]] : []), ...(this.qui === "notes" ? [] : [["shield-check", "Rendez-vous sûr", "rdv"]])])}</div>`),
@@ -361,9 +376,9 @@ class App {
       duree: () => { this.durees[this.qui] = +b.dataset.i; b.parentNode.style.setProperty("--k", b.dataset.i); $$("button", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); },
       ferme: () => this.ferme(),
       bascule: () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"),
-      ecoute: () => { const x = b.closest(".b"); if (!x.matches(".moi,.prot") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".pied>span", x).insertAdjacentHTML("beforeend", ANNEAU); pose(x); } this.ecoute(b); },
+      ecoute: () => { const x = b.closest(".b"); if (x && !x.matches(".moi,.prot") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".pied>span", x).insertAdjacentHTML("beforeend", ANNEAU); pose(x); } this.ecoute(b); },
       vitesse: () => { b.textContent = { "1×": "1,5×", "1,5×": "2×", "2×": "1×" }[b.textContent]; },
-      micro: () => { if (!e.detail && !loin(this.qui)) this.micro(); }, envoie: () => { if (this.long) this.long = false; else this.envoie(); }, envoievoc: () => { if (this.long) this.long = false; else this.envoievoc(); }, stop: () => this.stop(),
+      micro: () => { if (!e.detail && !loin(this.qui)) this.micro(); }, envoie: () => { if (this.long) this.long = false; else this.envoie(); }, envoievoc: () => { if (this.long) this.long = false; else this.envoievoc(); }, stop: () => this.jette(),
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
       coupe: () => { const c = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", c); b.innerHTML = `<span>${ic(c ? "microphone-slash!" : "microphone!")}</span>${c ? "Coupé" : "Micro"}`; },
       camera: () => this.camera(),
@@ -413,8 +428,11 @@ class App {
   }
   // Une réaction par personne : la mienne ne remplace jamais celle de l'autre.
   // Dans un groupe : un émoji à soi, choisi dans la liste, et autant de ceux déjà affichés qu'on veut.
-  reagit(b, e) { USAGE[e] = (USAGE[e] || 0) + 1; if (GROUPES[this.qui]) { let rs = JSON.parse(b.dataset.rs || "[]"); const l = rs.find((z) => z[0] === e), deja = l?.[1].includes("moi"), ote = (q) => rs.forEach((z) => { if (z[0] === q) z[1] = z[1].filter((k) => k !== "moi"); }); if (deja) ote(e); else if (l) l[1].push("moi"); else { ote(b.dataset.mien); rs.push([e, ["moi"]]); b.dataset.mien = e; } rs = rs.filter((z) => z[1].length); b.dataset.rs = JSON.stringify(rs); $(".reacs", b)?.remove(); if (rs.length) { let bas = $(".dessous", b); if (!bas) { const pied = $(".pied", b); bas = document.createElement("div"); bas.className = "dessous"; pied.before(bas); bas.append(pied); } bas.insertAdjacentHTML("afterbegin", reacs(rs, b.matches(".photo"), deja ? "" : e)); } const f = $(".fil", this.el); if (b === f.lastElementChild) f.scrollTop = f.scrollHeight; return; }
-    if (b.dataset.m === e) delete b.dataset.m; else b.dataset.m = e; $(".reaction", b)?.remove(); if (b.dataset.l || b.dataset.m) $(".peau", b).insertAdjacentHTML("beforeend", reaction(b.dataset, b.dataset.m ? "neuf" : "")); const f = $(".fil", this.el); if (b === f.lastElementChild) f.scrollTop = f.scrollHeight; }
+  reagit(b, e, de) { USAGE[e] = (USAGE[e] || 0) + 1; if (GROUPES[this.qui]) { let rs = JSON.parse(b.dataset.rs || "[]"); const l = rs.find((z) => z[0] === e), deja = l?.[1].includes("moi"), ote = (q) => rs.forEach((z) => { if (z[0] === q) z[1] = z[1].filter((k) => k !== "moi"); }); if (deja) ote(e); else if (l) l[1].push("moi"); else { ote(b.dataset.mien); rs.push([e, ["moi"]]); b.dataset.mien = e; } rs = rs.filter((z) => z[1].length); b.dataset.rs = JSON.stringify(rs); $(".reacs", b)?.remove(); if (rs.length) { let bas = $(".dessous", b); if (!bas) { const pied = $(".pied", b); bas = document.createElement("div"); bas.className = "dessous"; pied.before(bas); bas.append(pied); } bas.insertAdjacentHTML("afterbegin", reacs(rs, b.matches(".photo"), deja ? "" : e)); } const f = $(".fil", this.el); if (b === f.lastElementChild) f.scrollTop = f.scrollHeight; if (!deja) arrive(b, de); return; }
+    if (b.dataset.m === e) delete b.dataset.m; else b.dataset.m = e; this.poseReac(b, b.dataset.m, de); }
+  poseReac(b, neuf, de) { $(".reaction", b)?.remove(); if (b.dataset.l || b.dataset.m) $(".peau", b).insertAdjacentHTML("beforeend", reaction(b.dataset, neuf ? "neuf" : "")); const f = b.parentNode; if (b === f.lastElementChild) f.scrollTop = f.scrollHeight; if (neuf) arrive(b, de); }
+  // Sa réaction arrive de son côté de l'écran.
+  recoit(b, e) { if (!b.isConnected || b.matches(".efface,[hidden]")) return; b.dataset.l = e; const r = this.el.getBoundingClientRect(), y = b.getBoundingClientRect(); this.poseReac(b, e, new DOMRect(r.left - 34, y.bottom + 40, 30, 30)); }
   glisse(b, e0) {
     const k = this.el.offsetWidth / this.el.getBoundingClientRect().width, a = allure(); let d = 0, x0 = 0, x1;
     suis(e0, (e) => { const x = (e.clientX - e0.clientX) * k; if (!d && (x < 8 || Math.abs(e.clientY - e0.clientY) * k > x)) return; clearTimeout(this.appui); x0 ||= x - 1; a.note(e.timeStamp, x); x1 = x - x0; d = Math.max(.1, resiste(x1, 130)); b.style.transform = `translateX(${d}px)`; b.style.setProperty("--g", Math.min(1, x1 / 56)); b.classList.add("tire"); },
@@ -498,6 +516,7 @@ class App {
     setTimeout(() => { if (montre) { x("lu"); nb.classList.add("vient"); } const part = (d = duree) => { if ($("[data-t]", nb)) return; nb.dataset.r = d; nb.dataset.fin = Date.now() + d * 1000; if (montre) { $(".pied>span", nb).insertAdjacentHTML("beforeend", ANNEAU); pose(nb); } }; if (prot || $(".unique", nb)) setTimeout(() => { x("ouvert"); nb.classList.add("msgouv"); prot ? part(LECTURE) : vueUne(nb); }, 2200); else if (!nb.matches(".preuve")) part(); }, 2300);
     // Dans un groupe : bleues, et l'anneau, quand tout le monde a vu.
     if (qui !== "lina") return;
+    if (!this.aime && !prot && !$(".unique", nb)) { this.aime = 1; setTimeout(() => this.recoit(nb, "coeur"), 3100); }
     const ici = () => this.nom === "conversation" && this.qui === "lina", dire = (h) => { const q = $(".ctete .qui small", this.el); if (ici() && q) q.outerHTML = h; };
     clearTimeout(this.rep); clearTimeout(this.ecrit); $(".ecritb", f)?.remove();
     // Elle écrit : une petite bulle à trois points, à sa place ; le message s'ouvre à partir d'elle.
@@ -515,34 +534,47 @@ class App {
         this.feuille(`<div class="fiche">${avs(q)}<h2>${nomc(q, n)}${pastille(q)}${COMPTE[q] ? `<button class="etoile" role="switch" aria-checked="${FAVORIS.has(q)}" data-a="favori" aria-label="Favori">${ic("star")}${ic("star!")}</button>` : ""}${COMPTE[q] ? `<small>@${COMPTE[q]}${JETABLES.has(q) ? " · Identité jetable" : ""}</small>` : ""}</h2></div>${ici ? "" : `<div class="trio joindre3">${[["chat-circle-dots!", "Message", "conversation"], ["phone!", "Appeler", "appel"], ["video-camera!", "Vidéo", "appel", 1]].map(([i, t, v, d]) => `<button data-va="${v}" data-q="${q}" ${d ? 'data-video="1"' : ""}>${ic(i)}${t}</button>`).join("")}</div>`}<div class="zcarte">${carteFiche(q)}</div>${notes ? "" : `${choixDuree(this)}
           <button class="ligne" data-a="notifde"><span>Notifications</span><small>${notifDe(this, q)}${ic("caret-right")}</small></button>`}${COMPTE[q] ? ligneDirect(q) : ""}<button class="ligne" data-a="themes"><span>Thème</span><small>${th ? THEMES[th].n : "Celui de l'app"}${ic("caret-right")}</small></button>${COMPTE[q] ? `${ici && this.epinglees(q).length ? `<button class="ligne" data-a="epinglees"><span>Épinglés</span><small>${this.epinglees(q).length}${ic("caret-right")}</small></button>` : ""}<button class="ligne" data-a="medias"><span>Photos et fichiers</span><small>3${ic("caret-right")}</small></button><button class="ligne" data-a="communs"><span>Groupes en commun</span><small>${communs(q).length}${ic("caret-right")}</small></button>` : ""}${COMPTE[q] ? `<button class="ligne" data-a="code"><span>C'est bien ${n} ?</span><small>${VERIF.has(q) ? "" : PERDU.has(q) ? "À refaire" : "Pas encore sûr"}${ic("caret-right")}</small></button>` : ""}
           <div class="trio">${!ici ? `<button data-a="bloquer">${ic("prohibit")}Bloquer</button>` : (notes ? [["trash", "Tout effacer", "vider"]] : [["prohibit", "Bloquer", "bloquer"], ["flag", SIGNALES.has(this.qui) ? "Signalé" : "Signaler", "signaler"]]).map(([i, t, x]) => `<button data-a="${x}" ${t === "Signalé" ? "disabled" : ""}>${ic(i)}${t}</button>`).join("")}</div>`); }
-  // Vocal : la bulle se forme dans la discussion pendant qu'on parle. Relâcher envoie ; glisser sur la barre choisit une
-  // seule écoute ou annule ; lever le pouce laisse les mains libres. Toucher le micro sans le tenir : mains libres aussi.
-  micro() {
+  // Vocal, dans la barre de saisie : jeter, pause, le ruban de la voix, une seule écoute, envoyer. Relâcher envoie ; glisser vers la corbeille
+  // jette, lever le pouce laisse les mains libres. En pause, on se réécoute puis on reprend.
+  micro(de) {
     if ($(".emoclav", this.el)) $("[data-a=emojis]", this.el).click();
-    const s = $(".saisie", this.el), f = $(".fil", this.el), t0 = performance.now(); this.avant = s.innerHTML;
-    s.innerHTML = `<div class="barre piste verre"><button data-a="stop">Annuler</button><button data-a="vocune">Une seule écoute</button></div><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`; Verre($(".barre", s));
-    f.insertAdjacentHTML("beforeend", bulle(1, `<div class="voc"><i class="point"></i>${onde(30, 3)}<b class="un">1</b></div>`, "0:00", { c: "vdirect part" })); const v = this.vocal = f.lastElementChild; $(".co", v)?.remove(); f.scrollTo({ top: f.scrollHeight, behavior: "smooth" });
-    const tr = $$(".voc .onde path", v), h = $(".pied span", v), niv = Array(30).fill(.06); let der = 0;
-    const tic = (t) => { this.raf = requestAnimationFrame(tic); if (t - der < 80) return; der = t; niv.shift(); niv.push(voix(t)); const d = trace(niv); tr.forEach((x) => x.setAttribute("d", d)); const n = Math.floor((t - t0) / 1000), z = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; if (h.textContent !== z) h.textContent = z; };
+    const s = $(".saisie", this.el); this.avant = s.innerHTML;
+    s.innerHTML = `<button class="rond verre jet" data-a="stop" aria-label="Supprimer">${ic("trash")}</button><div class="barre piste verre"><button data-a="vocpause" aria-label="Pause">${ic("pause!")}</button><time>0:00</time><div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(34, 3)}</div><button data-a="vocune" aria-pressed="false" aria-label="Une seule écoute">${UN}</button></div><button class="rond fort" data-a="envoievoc" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`; Verre($(".barre", s));
+    const v = this.vocal = $(".piste", s); v.niv = de?.niv || []; v.ms = de?.ms || 0; if (de?.une) this.vocune(); if (de) { this.heure(); this.fige(); } else this.prend();
+  }
+  heure() { const v = this.vocal, n = Math.floor(v.ms / 1000), z = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`, t = $("time", v); if (t.textContent !== z) t.textContent = z; }
+  ruban(niv) { const o = $(".onde", this.vocal), d = trace(niv); o.dataset.h = niv.map((x) => x.toFixed(2)); $$("path", o).forEach((x) => x.setAttribute("d", d)); }
+  prend() {
+    const v = this.vocal; let der = 0, av = performance.now(); v.classList.remove("fige"); if (this.joue && v.contains(this.joue)) this.ecoute(this.joue); $(".lu", v).style.clipPath = "";
+    const tic = (t) => { this.raf = requestAnimationFrame(tic); if (t - der < 80) return; der = t; v.ms += t - av; av = t; v.niv.push(voix(t)); this.ruban([...Array(34).fill(.06), ...v.niv].slice(-34)); this.heure(); };
     this.raf = requestAnimationFrame(tic);
   }
+  fige() { const v = this.vocal, n = v.niv; cancelAnimationFrame(this.raf); v.classList.add("fige"); $("[data-a=ecoute]", v).place = 0; this.ruban(Array.from({ length: 34 }, (_, i) => n.length ? n[Math.floor(i * n.length / 34)] : .06)); }
+  vocpause() { const v = this.vocal, f = v.matches(".fige"), b = $("[data-a=vocpause]", v); f ? this.prend() : this.fige(); b.innerHTML = ic(f ? "pause!" : "microphone!"); b.setAttribute("aria-label", f ? "Pause" : "Reprendre"); }
+  vocune(on = !this.vocal.matches(".en1")) { this.vocal.classList.toggle("en1", on); $("[data-a=vocune]", this.vocal).setAttribute("aria-pressed", on); }
   tient(e0) {
-    const s = $(".saisie", this.el), v = this.vocal, k = this.el.offsetWidth / this.el.getBoundingClientRect().width, [non, une] = $$(".piste button", s), env = $("[data-ok]", s);
+    const s = $(".saisie", this.el), v = this.vocal, k = this.el.offsetWidth / this.el.getBoundingClientRect().width, une = $("[data-a=vocune]", s), jet = $(".jet", s), env = $("[data-ok]", s);
     let choix = env, long = false;
     const t = setTimeout(() => { long = true; s.classList.add("tenu"); env.insertAdjacentHTML("beforebegin", `<i class="leve">${ic("caret-left")}</i>`); }, 260);
     const m = (e) => {
       if (!long) return; const dx = (e0.clientX - e.clientX) * k, dy = (e0.clientY - e.clientY) * k, haut = dy > Math.abs(dx); s.style.setProperty("--h", (haut ? -Math.min(64, dy) : 0) + "px"); if (haut && dy > 62) { navigator.vibrate?.(14); return fin(); }
-      const c = haut || dx < 40 ? env : e.clientX < non.getBoundingClientRect().right ? non : une; if (c === choix) return; choix = c; navigator.vibrate?.(8);
-      non.classList.toggle("prise1", c === non); une.classList.toggle("prise1", c === une); v.classList.toggle("en1", c === une); v.classList.toggle("adieu", c === non);
+      const c = haut || dx < 40 ? env : e.clientX > une.getBoundingClientRect().left - 14 / k ? une : jet; if (c === choix) return; choix = c; navigator.vibrate?.(8);
+      this.vocune(c === une); s.classList.toggle("adieu", c === jet);
     };
     const fin = (e) => {
-      clearTimeout(t); removeEventListener("pointermove", m); removeEventListener("pointerup", fin); removeEventListener("pointercancel", fin); s.classList.remove("tenu"); s.style.removeProperty("--h"); $(".leve", s)?.remove();
-      if (e?.type === "pointerup" && long && s.isConnected) (choix === non ? non : env).click(); else { v.classList.remove("en1", "adieu"); $$(".prise1", s).forEach((x) => x.classList.remove("prise1")); }
+      clearTimeout(t); removeEventListener("pointermove", m); removeEventListener("pointerup", fin); removeEventListener("pointercancel", fin); s.classList.remove("tenu", "adieu"); s.style.removeProperty("--h"); $(".leve", s)?.remove();
+      if (e?.type === "pointerup" && long && v.isConnected) (choix === jet ? jet : env).click(); else if (long && this.vocal === v) this.vocune(false);
     };
     addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
-  envoievoc() { const corps = this.vocal.matches(".en1") ? unique("voc") : VOCAL(5) + (voixDefaut === "Normale" ? "" : VMOD); this.stop(); this.ajoute(corps); $(".fil", this.el).lastElementChild.classList.remove("part"); }
-  stop() { cancelAnimationFrame(this.raf); this.vocal?.remove(); this.vocal = null; $(".saisie", this.el).innerHTML = this.avant; }
+  envoievoc() { const corps = this.vocal.matches(".en1") ? unique("voc") : VOCAL(5) + (voixDefaut === "Normale" ? "" : VMOD); this.stop(); this.ajoute(corps); const b = $(".fil", this.el).lastElementChild; b.classList.remove("part"); $(".peau", b).animate({ transform: ["translateY(64px) scale(.86)", "none"], opacity: [0, 1] }, jetons(420)); }
+  stop() { cancelAnimationFrame(this.raf); this.vocal = null; const s = $(".saisie", this.el); s.classList.remove("jete"); s.innerHTML = this.avant; }
+  // Jeté : le ruban s'effrite et s'envole vers la corbeille. Au-delà de 3 s de voix, on peut le reprendre.
+  jette() {
+    const v = this.vocal, s = $(".saisie", this.el), de = { niv: v.niv, ms: v.ms, une: v.matches(".en1") }; if (v.parti) return; v.parti = 1; cancelAnimationFrame(this.raf); if (this.joue && v.contains(this.joue)) this.ecoute(this.joue);
+    const fini = () => { if (this.vocal !== v) return; this.stop(); if (de.ms < 3000) return; this.dit("Vocal supprimé", true, 0, "trash"); this.defais = () => { if (this.nom !== "conversation" || this.vocal) return true; this.micro(de); const b = $("[data-a=vocpause]", this.vocal); b.innerHTML = ic("microphone!"); b.setAttribute("aria-label", "Reprendre"); return true; }; };
+    if (CALME()) return fini(); s.classList.add("jete"); effrite($(".onde", v), fini);
+  }
   ecoute(b) {
     const o = $(".onde", b.parentNode), lu = $(".lu", o), tr = $$("path", o), h0 = o.dataset.h.split(",").map(Number); if (this.joue === b) { this.joue = null; b.innerHTML = ic("play!"); b.parentNode.classList.remove("lit"); return; }
     if (this.joue) { this.joue.innerHTML = ic("play!"); this.joue.parentNode.classList.remove("lit"); } this.joue = b; b.innerHTML = ic("pause!"); b.parentNode.classList.add("lit"); let p = b.place || 0, av = performance.now();

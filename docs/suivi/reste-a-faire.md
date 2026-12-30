@@ -28,10 +28,12 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 **On attend le propriétaire** (30 décembre) :
 - retour d'un téléphone absent (`RETOUR_MAX`, 24 h aujourd'hui, 7 jours possibles avec le point reposé à l'ouverture) ;
 - lire ses messages sans réseau après une relance de l'app (aujourd'hui non : l'heure et l'ouverture viennent du serveur) ;
+- deux points à la place des coches (D42-223) ;
 - retirer la page « Ce service est arrêté » (410) et la règle des anciens pseudos (tiret, 2 caractères) ;
 - `docs/regles-projet.md`, « Appels » : le job `appels` n'existe plus ; l'essai du moteur contre le vrai relais (job `engine`) le remplace.
 
 **À améliorer, trouvé le 30 décembre**
+- Avant la sortie : recherche des dessins, marques et brevets déposés (interface, vocal, vue unique) par un conseil en propriété industrielle (D42-223).
 - Moyen : l'appel entre deux vraies piles WebRTC par le relais n'est plus essayé (média simulé) ; à refaire avec les vraies apps, avant leur sortie.
 - Moyen : fin d'appel quand le réseau de l'autre meurt (5 à 15 s) et app de l'autre morte (105 s au plus) : à mesurer sur de vrais téléphones.
 - Faible : ancien nom de compte encore dans le journal SQLite après le passage en « introuvable », jusqu'au prochain vidage : le vider aussitôt.

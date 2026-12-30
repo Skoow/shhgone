@@ -19,7 +19,7 @@ SAISIE.discus = (x, i) => {
   $(".resul", x.el).innerHTML = jours.map(([d, l]) => trouves(d, l)).join("") + (gens.length ? `<h3 class="titreg">Contacts</h3>${gens.map((k) => `<button class="li" data-va="conversation" data-q="${k}">${avs(k)}<span class="m"><b>${NOMS[k]}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}` : "") + trouves("Fichiers", marque(m.filter((o) => o[5]))) + trouves("Messages", marque(m.filter((o) => !o[5]))) || (q && !l.length ? `<p class="vide">Rien trouvé sur ce téléphone</p>` : "");
 };
 const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle,.vuune", b);
+const secret = (b) => b.matches(".prot,.efface,.libre") || !!$(".unique,.couvre,.scelle,.vuune", b);
 const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.parentNode);
 const BIENTOI = `<div class="bientoi"><b>${ic("user-focus")}C'est bien toi ?</b></div>`, REPONDU = (t, c = "") => `<span class="${c}" role="status">${ic(c ? "clock-countdown" : "check")}${t}</span>`;
 // Troisième coche, verte : c'est bien la personne, rien d'autre à lire.
