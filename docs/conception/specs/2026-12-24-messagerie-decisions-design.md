@@ -6,7 +6,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-214.
+Numéros : D42-123 à D42-217.
 
 ## 1. Aspect
 
@@ -1219,3 +1219,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   range son nom. Rien de neuf n'est dit : le profil portait déjà ce nom, non vérifié.
 - **D42-214, QR code à usage unique** (décision du propriétaire, 29 décembre 2026) : il change dès qu'il a servi, demande acceptée ou refusée.
   La photo d'un ancien QR ne permet plus aucune demande : dix minutes au plus, refus par le serveur. Codé dans le serveur, le moteur et le site ; détail et limites : `2026-12-14-messagerie-design.md` §6, point 4.
+- **D42-215, sons d'appel** (décision du propriétaire, 30 décembre 2026) : une tonalité chez qui appelle, tant que ça sonne chez l'autre ; une sonnerie
+  chez l'autre ; une tonalité de fin, des deux côtés, quand l'appel se termine. Sans réponse, l'app raccroche seule à 30 secondes. Visible dans la maquette `lagon`.
+- **D42-216, l'ancien service est supprimé** (décision du propriétaire, 30 décembre 2026) : partage de fichiers par lien et page « Partages », offres Plus et Pro,
+  salons du site et tout code que l'app n'utilise pas. Le site ne garde que la présentation et « Mon compte » (D42-149). Remplace l'ordre de D42-122.
+  Ce que l'app réutilise est gardé ; plan : `docs/plans/2026-12-30-retrait-ancien-service.md`.
+- **D42-217, garde-fous** (demande du propriétaire, 30 décembre 2026) : chaque action importante a un résultat attendu, un délai et une réaction sûre, vérifiés
+  dans les essais et dans l'app : `2026-12-30-garde-fous.md`.
