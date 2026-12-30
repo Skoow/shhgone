@@ -65,9 +65,9 @@ pub const TAILLE_CODE: usize = 4;
 /// Début des données authentifiées du contenu chiffré par le code.
 pub const ETIQUETTE_PROTEGE: &[u8] = b"shhgone/v1/protege";
 const TAG: usize = 16;
-/// Longueur d'une signature ECDSA P-256 en DER.
 /// Un nom de 1 à 64 octets (`lire_entree_signee`).
 const ENTREE_SIGNEE: std::ops::RangeInclusive<usize> = 102..=165;
+/// Longueur d'une signature ECDSA P-256 en DER.
 const SIGNATURE_DER: std::ops::RangeInclusive<usize> = 8..=72;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -57,7 +57,7 @@
 //!
 //! **Renouvellement (contrat de l'appelant)** : `renouveler` toutes les 100 trames envoyées
 //! (volatiles comprises : elles avancent le même compteur MLS) et toutes les heures. OpenMLS
-//! saute au plus 1 000 générations d'un expéditeur : au-delà, ses messages sont refusés
+//! saute au plus 10 000 générations d'un expéditeur : au-delà, ses messages sont refusés
 //! (`mls_invalide`).
 //!
 //! **Membres fantômes (risque accepté)** : un serveur malveillant

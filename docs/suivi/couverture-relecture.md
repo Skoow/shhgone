@@ -9,13 +9,13 @@ But : que chaque fichier soit lu en entier, une fois, avec la même liste d'atta
 
 | Partie | Lignes | Lue entière |
 | --- | --- | --- |
-| `engine/core`, `engine/wasm` | 3 700 | en cours, 31 décembre 2026 |
-| `engine/salon` | 17 700 | en cours, 31 décembre 2026 |
-| `engine/messagerie` | 21 600 | |
-| `server/internal/compte`, `limits`, `telephone` | 6 100 | |
-| `server/internal/boites`, `store`, `blob`, `segments`, `janitor` | 4 000 | |
-| `server/internal/api`, `config` et `server/cmd` | 6 800 | |
-| `server/internal/annuaire`, `privacypass`, `token`, `attestation`, `captcha` | 2 400 | |
-| `server/internal/adminui`, `historique`, `usage`, `maintenance` | 2 900 | |
+| `engine/core`, `engine/wasm` | 3 700 | 31 décembre 2026, rien de grave |
+| `engine/salon` | 17 700 | 31 décembre 2026, deux points à régler avant les groupes |
+| `engine/messagerie` | 21 600 | en cours |
+| `server/internal/compte`, `limits`, `telephone` | 6 100 | en cours |
+| `server/internal/boites`, `store`, `blob`, `segments`, `janitor` | 4 000 | en cours |
+| `server/internal/api`, `config` et `server/cmd` | 6 800 | en cours |
+| `server/internal/annuaire`, `privacypass`, `token`, `attestation`, `captcha` | 2 400 | en cours |
+| `server/internal/adminui`, `historique`, `usage`, `maintenance` | 2 900 | en cours |
 | `web/src` | 16 700 | |
 | `deploy` | 24 500 | |

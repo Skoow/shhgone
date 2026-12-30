@@ -53,7 +53,7 @@ pub enum Error {
     /// Lecteur : aperçu (`item`) d'un fichier de plus de PREVIEW_MAX octets, ou dont la mémoire est
     /// refusée ; `stream_item` le lit.
     TropGrosPourApercu,
-    /// Pseudo hors de 2 à 24 graphèmes.
+    /// Pseudo hors de 3 à 24 graphèmes.
     PseudoLongueur,
     /// Pseudo avec un caractère refusé (émoji, ponctuation, marque mal placée…).
     PseudoCaracteres,

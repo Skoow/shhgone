@@ -51,7 +51,10 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Moyen : `stats.db` n'est pas sauvegardée : machine perdue, totaux par mois perdus.
 - Faible : le champ `pass` du coffre et `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon` restent de l'ancien service.
 - Faible : `docs/regles-projet.md` (passkeys du compte) décrit encore la base `shhdrop-appareil` du site, retirée avec D42-225.
-- Pas relus en détail : `groupe.rs`, `message.rs`, `stockage.rs`, `texte.rs`, `trajet.rs`, `description.rs` d'`engine/salon`, avec les groupes.
+- **Avant les groupes, un membre peut faire perdre un grand changement** (`trame4.rs`, `Recollage4`) : le recollage garde 4 messages en cours, tous auteurs confondus, avant de
+  savoir qui parle. Quatre débuts bidon entre deux dépôts chassent celui d'un autre, sans qu'on sache qui. Borner par auteur vérifié ou réserver la suite au serveur.
+- **Avant les groupes, invitation trop grande** : dans un groupe de 200 elle pèse environ 557 Ko, mais `lire_mls` refuse au-delà de 65 312 octets (`MAX_MLS`) ; `groupe_200.rs` ne passe
+  pas par ce chemin. Il faut une borne propre à la v4 et l'essai par le vrai chemin.
 
 **Moteur, manque avant l'app** : inscription, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne
 sont pas dans le moteur (`tests/reel/` les fait à sa place).

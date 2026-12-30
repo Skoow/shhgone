@@ -712,7 +712,7 @@ impl Conversation {
     /// l'autre, `revenir`) : seulement s'il retire sa seule ancienne feuille, de la même `IK` ;
     /// s'il retire la nôtre au profit d'un autre appareil de notre compte : `AutreAppareil`.
     /// Commit d'une époque passée, message applicatif de plus d'une époque de retard ou d'une
-    /// époque passée illisible, rejoué, dépassé par plus de 5 messages du même auteur (sa clé
+    /// époque passée illisible, rejoué, dépassé par plus de 256 messages du même auteur (sa clé
     /// n'est plus gardée) ou de nous : `Ignore`. Message d'une époque à venir (Commit manqué), ou
     /// Commit de nous que cet état n'a pas en attente (fait après lui) : `EpoquePerdue`.
     /// Proposition, autre groupe, autre message en clair : `MlsInvalide`.
