@@ -215,6 +215,8 @@ struct Part4 {
     /// Bloqués du coffre.
     bloques: Vec<Ik>,
     appels: Vec<(Ik, Message)>,
+    /// Dont sonneries trop vieilles.
+    tardifs: usize,
     relais: BTreeMap<u64, Result<Relais, Erreur>>,
 }
 
@@ -680,7 +682,10 @@ impl Monde {
                     self.file
                         .push_back((i, Evenement::BlocagesRanges { ecriture, ok }));
                 }
-                Action::Appel { ik, message } => self.apps[i].p4.appels.push((ik, *message)),
+                Action::Appel { ik, message, tard } => {
+                    self.apps[i].p4.tardifs += usize::from(tard);
+                    self.apps[i].p4.appels.push((ik, *message));
+                }
                 Action::Relais { demande, resultat } => {
                     self.apps[i].p4.relais.insert(demande, resultat);
                 }
@@ -3567,10 +3572,10 @@ fn message_livre_comme_volatile_pas_perdu() {
     assert_eq!(m.textes(B), ["important", "suivant"]);
 }
 
-/// Sonnerie retenue par le serveur : plus d'une heure après, elle ne sonne pas.
+/// Sonnerie retenue par le serveur : plus d'une heure après, elle est dite trop vieille.
 #[test]
 fn sonnerie_retenue_ne_sonne_pas() {
-    for (attente, recus) in [(HEURE - 60_000, 1), (HEURE + 60_000, 0)] {
+    for (attente, tardifs) in [(HEURE - 60_000, 0), (HEURE + 60_000, 1)] {
         let (mut m, boite) = Monde::nouveau();
         m.hors_ligne(B);
         assert_eq!(m.appeler(A, sonne()), Ok(None));
@@ -3579,7 +3584,8 @@ fn sonnerie_retenue_ne_sonne_pas() {
         let trame = [&[0x81][..], &boite, &[0; 8], &m.serveur.volatile].concat();
         m.envoyer_a(B, trame);
         m.vider();
-        assert_eq!(m.apps[B].p4.appels.len(), recus);
+        let p = &m.apps[B].p4;
+        assert_eq!((p.appels.len(), p.tardifs), (1, tardifs));
     }
 }
 

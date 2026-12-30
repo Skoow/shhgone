@@ -69,8 +69,17 @@ jobs:
         uses: ./.github/actions/engine-toolchain
         with:
           wasm-bindgen: "false"
-      # cargo fmt --check, cargo clippy -D warnings (hôte, puis shhdrop-wasm, shhdrop-salon, shhdrop-salon-wasm et shhdrop-jetons-wasm en wasm32), cargo test.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # Pas de cache Go ici : ce job exécute les scripts de compilation des crates.
+          cache: false
+      - run: cd server && go build -o "$RUNNER_TEMP/shhdrop" ./cmd/shhdrop
+      # cargo fmt --check, cargo clippy -D warnings (hôte, puis shhdrop-wasm, shhdrop-salon, shhdrop-salon-wasm et shhdrop-jetons-wasm en wasm32), cargo test,
+      # dont le moteur des apps face au vrai serveur (tests/vrai_serveur.rs, ≈ 30 s).
       - run: make test-engine
+        env:
+          SHH_SERVEUR: ${{ runner.temp }}/shhdrop
       # cargo-audit compilé ici, sans cache (même raison que wasm-bindgen : .github/actions/
       # engine-toolchain), par le Rust épinglé. --deny warnings : un avis « non maintenu »,
       # « unsound » ou une version retirée (yanked) échoue aussi. Si un avis tombe : mettre à jour

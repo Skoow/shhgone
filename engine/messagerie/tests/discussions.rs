@@ -53,6 +53,8 @@ struct Tel {
     refus: Option<conversations::Erreur>,
     /// Clé du téléphone dans sa puce ; `None` : elle ne signe pas.
     puce: Option<u8>,
+    /// Elle ne répond pas : la demande reste ici.
+    muette: Option<Vec<(u64, Vec<u8>)>>,
     /// Clé du téléphone de l'autre, telle que je l'ai reconnue.
     reconnu: Option<u8>,
 }
@@ -111,6 +113,7 @@ fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, 
         tenus: None,
         refus: None,
         puce: None,
+        muette: None,
         reconnu: None,
     };
     (t, actions)
@@ -222,6 +225,10 @@ impl Monde {
                 Action::Signer {
                     demande, enonce, ..
                 } => {
+                    if let Some(l) = &mut x.muette {
+                        l.push((demande, enonce.to_vec()));
+                        continue;
+                    }
                     let signature = x.puce.map(|g| {
                         let s: Signature = cle(g).sign(&enonce);
                         s.to_der().as_bytes().to_vec()
@@ -1967,6 +1974,59 @@ fn preuve_du_telephone_avant_le_message_meme_apres_une_coupure() {
     let l: Vec<bool> = m.tels[B].partis.iter().map(telephone).collect();
     assert_eq!(l, [true, false]);
     assert!(!attend(&m) && m.tels[A].suspects == 0);
+}
+
+/// La puce ne répond jamais : le message part quand même, après 10 s. Réponse tardive : la preuve
+/// part aussitôt, le bouclier tient.
+#[test]
+fn puce_muette_le_message_part_quand_meme() {
+    for tard in [false, true] {
+        let mut m = revenu(Some(10));
+        m.tels[B].muette = Some(vec![]);
+        let id = m.dire(B, "c'est moi", SEPT_JOURS);
+        m.avancer(9_999);
+        assert!(m.ligne(A, &id).is_none());
+        m.avancer(1);
+        assert_eq!(m.textes(A), ["-", "c'est moi"]);
+        let (demande, enonce) = m.tels[B].muette.take().unwrap().remove(0);
+        if tard {
+            let s: Signature = cle(10).sign(&enonce);
+            let signature = Some(s.to_der().as_bytes().to_vec());
+            m.ev(B, Evenement::Signe { demande, signature });
+        }
+        m.avancer(ATTENTE_PREUVE_MS);
+        assert_eq!(m.tels[A].suspects, usize::from(!tard));
+        // Au déverrouillage suivant, la puce est interrogée de nouveau.
+        m.ev(B, Evenement::Deverrouillee);
+        let n = m.tels[B].partis.len();
+        m.dire(B, "encore", SEPT_JOURS);
+        assert_eq!(m.tels[B].partis.len(), n + 2);
+    }
+}
+
+/// En-tête gardé illisible ou absent : la file des envois est perdue, le message le dit et se
+/// renvoie ; jamais « en attente » pour toujours.
+#[test]
+fn en_tete_illisible_message_en_attente_a_renvoyer() {
+    for illisible in [false, true] {
+        let mut m = Monde::nouveau();
+        m.tels[A].refus = Some(conversations::Erreur::Reseau);
+        let id = m.dire(A, "perdu", SEPT_JOURS);
+        m.tels[A].refus = None;
+        let tete = (ik(B), None);
+        if illisible {
+            m.tels[A].disque.insert(tete, b"{".to_vec());
+        } else {
+            m.tels[A].disque.remove(&tete);
+        }
+        m.relancer(A);
+        assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
+        m.relancer(A);
+        assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
+        m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
+            .unwrap();
+        assert_eq!(m.textes(B), ["perdu"]);
+    }
 }
 
 #[test]

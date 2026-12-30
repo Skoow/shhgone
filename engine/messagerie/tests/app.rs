@@ -1465,6 +1465,22 @@ fn se_deconnecter_tout_est_lache_plus_rien_n_est_traite() {
     assert!(m.tels[B].eteint());
 }
 
+/// Un appel qui sonne, une personne en cours de reconnaissance : la machine n'en garde rien.
+#[test]
+fn se_deconnecter_n_oublie_aucun_contact() {
+    let mut m = Monde::contacts_faits();
+    let ikb = m.tels[B].ik();
+    assert_eq!(m.appeler(A, B), Ok(()));
+    let reconnue = preuve::Reconnue::nouvelle(ikb, puce(7), None).unwrap();
+    let e = contacts::Evenement::Reconnaitre {
+        demande: 99,
+        reconnue,
+    };
+    m.brut(A, Evenement::Contacts(e));
+    m.ev(A, Evenement::Fermer);
+    assert_eq!(m.tels[A].m.contrats(&m.cx()), []);
+}
+
 // ------------------------------------------------------------ garde-fous
 
 const ETEINT: Constat = Constat {

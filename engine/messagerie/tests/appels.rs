@@ -2766,6 +2766,23 @@ fn permission_du_micro_un_bail_court_redonne_tant_que_l_appel_vit() {
     assert!(m.bouts[A].reveils - reveils < 3, "plus rien à redonner");
 }
 
+/// Machine tenue plus longtemps que le bail (calcul long, téléphone lent) : l'app a coupé le son à
+/// l'échéance ; au réveil un bail neuf le rend, le micro n'est jamais lâché.
+#[test]
+fn bail_echu_puis_redonne_l_appel_continue() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    let laches = m.bouts[A].laches.len();
+    m.t += BAIL_MS + 5_000;
+    assert!(m.bouts[A].bail < Some(m.t));
+    m.avancer(0);
+    assert_eq!(m.bouts[A].bail, Some(m.t + BAIL_MS));
+    assert_eq!(
+        (m.etat(A, B), m.bouts[A].laches.len()),
+        (Etat::Dans, laches)
+    );
+}
+
 /// Trop de sonneries : les appels en trop laissent une ligne, avec leur nombre, qui repart de zéro.
 #[test]
 fn appels_en_trop_une_seule_ligne_avec_leur_nombre() {

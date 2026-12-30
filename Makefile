@@ -1,4 +1,4 @@
-.PHONY: test test-engine test-go test-web test-e2e test-ui test-repro lint-deploy test-proxy test-sortie test-restauration
+.PHONY: test test-engine test-moteur-serveur test-go test-web test-e2e test-ui test-repro lint-deploy test-proxy test-sortie test-restauration
 
 test: test-engine test-go test-web test-e2e
 
@@ -12,6 +12,12 @@ test-engine:
 	cd engine && cargo clippy -p shhdrop-salon-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 	cd engine && cargo clippy -p shhdrop-jetons-wasm --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
 	cd engine && cargo test --workspace --locked
+
+# Moteur Rust des apps face au vrai serveur, lancé en local avec des données jetables ; `test-engine` le saute sans
+# SHH_SERVEUR (la CI le donne, job engine).
+test-moteur-serveur:
+	cd server && go build -o ../engine/target/serveur-essai/ ./cmd/shhdrop
+	cd engine && SHH_SERVEUR="$(CURDIR)/engine/target/serveur-essai/shhdrop" cargo test --locked -p shhdrop-messagerie --test vrai_serveur -- --nocapture
 
 test-go:
 	cd server && go vet ./... && go test -race ./... && GOARCH=386 go build ./...

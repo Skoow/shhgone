@@ -5,7 +5,9 @@
 //! `TOUT=1` pour essayer toutes les pannes des croisements précis au lieu d'une sur dix-sept.
 mod serveur;
 use p256::ecdsa::signature::Signer;
+use serde_json::{Value, json};
 use serveur::*;
+use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_messagerie::Issue;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::{Action, App, Evenement, Ouverture};
@@ -16,7 +18,10 @@ use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
 use shhdrop_messagerie::preuve;
-use shhdrop_salon::{Capture, Contenu, Genre, Graine, SortePiece};
+use shhdrop_salon::{
+    Capture, Contenu, Conversation, EN_TETE4_CONTROLE, EnTete4, Enveloppe, Genre, Graine,
+    IdentiteCompte, Message, Minuteur, Recu, Regle, SortePiece, decoder, encoder, nouvel_id,
+};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
@@ -2128,15 +2133,20 @@ fn refus_qui_ne_part_pas_l_autre_appel_garde_son_micro() {
     m.avancer(10_000);
 }
 
+/// `GRAINES=debut..fin`, sinon `defaut`.
+fn graines(defaut: &str) -> std::ops::Range<u64> {
+    let l = std::env::var("GRAINES").unwrap_or(defaut.into());
+    let (a, b) = l.split_once("..").unwrap();
+    a.parse().unwrap()..b.parse().unwrap()
+}
+
 #[test]
 fn hasard() {
     let env = |n: &str| std::env::var(n).ok();
-    let graines = env("GRAINES").unwrap_or("0..1".into());
-    let (a, b) = graines.split_once("..").unwrap();
     let modes: Vec<usize> = env("MODE").map_or((0..=6).collect(), |m| vec![m.parse().unwrap()]);
     let mut rates = 0;
     for mode in modes {
-        for g in a.parse().unwrap()..b.parse::<u64>().unwrap() {
+        for g in graines("0..1") {
             let mut l: Vec<u64> = (0..GESTES).collect();
             if une(mode, g, &l).is_ok() {
                 continue;
@@ -2244,6 +2254,21 @@ fn appel_relance_apres_app_tuee_pendant_la_sonnerie_l_autre_sonne() {
         muets += usize::from(m.tels[B].son.is_none() && m.etat(B, A) != Etat::Dans);
     }
     assert_eq!(muets, 0, "rappels muets sur 6");
+}
+
+/// Téléphone dont l'heure est en avance de deux heures : il ne sonne pas, mais l'appel manqué est
+/// dit, une fois par appel.
+#[test]
+fn appel_vers_une_horloge_en_avance_dit_manque() {
+    let mut m = Monde::contacts_faits(2, 1);
+    m.tels[A].decalage = 2 * 60 * MINUTE as i64;
+    for n in 1..3 {
+        m.appeler(B, A);
+        m.calmer();
+        m.avancer(MINUTE);
+        assert_eq!((m.tels[A].manques, m.etat(B, A)), (n, Etat::Aucun));
+        assert!(m.tels[A].son.is_none());
+    }
 }
 
 /// A raccroche pendant que B, sorti puis revenu, attend son micro : B doit savoir pourquoi rien ne se passe.
@@ -2840,6 +2865,43 @@ fn identite_jamais_ouverte_avant_le_compte() {
     assert!(l.contains(&"au vélo".to_owned()), "{l:?}");
 }
 
+/// L'autre a écrit pendant des heures, téléphone éteint : ses clés ont changé deux fois. L'identité
+/// supprimée au retour, pas encore ouverte ou à peine reconnectée, relit d'abord.
+#[test]
+fn identite_supprimee_apres_deux_changements_de_cles_l_autre_l_apprend() {
+    for ouverte in [false, true] {
+        let mut m = Monde::deux_identites(4);
+        let v = (0..4).find(|v| m.tel(*v) == A && m.voix[*v].id.is_some());
+        let (v, w) = (v.unwrap(), B);
+        if ouverte {
+            m.couper(A);
+            m.calmer();
+        } else {
+            m.tels[A].relancer();
+            for n in [A, 101, 102] {
+                m.srv.lacher(n);
+            }
+        }
+        for n in 0..5 {
+            m.texte(w, v, &format!("message {n}"), 5);
+            m.calmer();
+            m.avancer(61 * MINUTE);
+        }
+        assert!(m.lies(w, v));
+        if ouverte {
+            m.tels[A].reseau = true;
+            m.ev(A, Evenement::ReseauRevenu);
+        } else {
+            m.ouvrir(A);
+        }
+        m.supprimer_identite(v);
+        m.calmer();
+        assert!(m.tels[A].attendues.is_empty() && !m.la(v));
+        m.avancer(MINUTE);
+        assert!(!m.lies(w, v), "ouverte : {ouverte}");
+    }
+}
+
 /// Une identité supprimée à chaque pas d'un envoi ou d'un appel, l'app tuée ou non juste après : rien
 /// ne reste ouvert, sa conversation finit des deux côtés, la première identité parle encore.
 #[test]
@@ -3187,4 +3249,327 @@ fn banc_a_coupures() {
         pires[0], pires[1]
     );
     assert!(rates.is_empty(), "{} : {rates:#?}", rates.len());
+}
+
+// ---------------------------------------------------------------- contact malveillant
+
+/// App modifiée d'un vrai contact : les clés de `B`, rien de son app. Elle écrit ce qu'elle veut
+/// dans la conversation, et la relit.
+struct Pirate {
+    id: IdentiteCompte,
+    conv: Conversation,
+    rang: u64,
+    /// Messages qu'il a demandé de supprimer pour les deux : chacun en a le droit (décision 11).
+    retires: BTreeSet<Id>,
+}
+
+/// Une sorte et ses champs.
+type Forge = serde_json::Map<String, Value>;
+
+impl Pirate {
+    /// Les clés gardées par le téléphone de `B`, dont l'app s'arrête.
+    fn prendre(m: &mut Monde) -> Self {
+        let json = |o: &[u8]| serde_json::from_slice::<Value>(o).unwrap();
+        let secret = |v: &Value| unb64u(v.as_str().unwrap()).unwrap();
+        let x = &m.tels[B];
+        let etat = json(x.etat.as_ref().unwrap());
+        let l = x.disque.values();
+        let mut l = l.map(|(_, o)| Conversation::importer(&secret(&json(o)["mls"])).unwrap());
+        let conv = l.find(|c| *c.ik_autre() == m.ik(A)).unwrap();
+        let id = IdentiteCompte::importer(&secret(&etat["identite"])).unwrap();
+        let rang = m.srv.boites[conv.cles().boite()].rang;
+        m.srv.lacher(B);
+        (m.tels[B].reseau, m.tels[B].reveil) = (false, None);
+        let retires = BTreeSet::new();
+        Self {
+            id,
+            conv,
+            rang,
+            retires,
+        }
+    }
+
+    fn ecrire(&mut self, m: &mut Monde, tete: EnTete4, octets: &[u8]) {
+        if let Ok(e) = decoder(octets)
+            && let Message::Retrait { cible } = e.message
+        {
+            self.retires.insert(cible);
+        }
+        let mls = self.conv.envoyer(&self.id, octets).unwrap();
+        if let Ok(trames) = self.conv.sceller(tete, &mls) {
+            self.deposer(m, tete.volatile, &trames);
+        }
+    }
+
+    fn deposer(&self, m: &mut Monde, volatile: bool, trames: &[Vec<u8>]) {
+        let ecriture = self.conv.cles().ecriture();
+        let tete = if volatile {
+            [&[0x04][..], ecriture].concat()
+        } else {
+            let n = nouvel_id().unwrap();
+            [&[0x02][..], &n, ecriture, &[trames.len() as u8]].concat()
+        };
+        m.srv.boite_recu(B, &[tete, trames.concat()].concat());
+    }
+
+    /// Clés changées `n` fois de suite.
+    fn commits(&mut self, m: &mut Monde, n: usize) {
+        for _ in 0..n {
+            self.lire(m);
+            let mls = self.conv.mettre_a_jour(&self.id).unwrap();
+            let trames = self.conv.sceller(EN_TETE4_CONTROLE, &mls).unwrap();
+            self.deposer(m, false, &trames);
+        }
+        self.lire(m);
+    }
+
+    /// Textes de A, jusqu'au bout de la boîte.
+    fn lire(&mut self, m: &Monde) -> Vec<String> {
+        let boite = &m.srv.boites[self.conv.cles().boite()];
+        let mut l = Vec::new();
+        for (rang, trame) in boite.trames.range(self.rang + 1..) {
+            self.rang = *rang;
+            if let Ok(Recu::Message { donnees, .. }) = self.conv.recevoir_trame(*rang, trame)
+                && let Ok(e) = decoder(&donnees)
+                && let Message::Texte { x } = e.message
+            {
+                l.push(x);
+            }
+        }
+        l
+    }
+
+    /// Un message forgé : une sorte connue ou non, des cibles à lui ou pas, puis abîmé une fois sur
+    /// deux. « Nettoyer pour nous deux » et `fin` n'y sont pas : ils effacent, et c'est leur rôle.
+    fn forger(m: &mut Monde, ids: &[Id], appel: bool) -> Vec<u8> {
+        let mut id = || match m.h.n(5) {
+            0 => nouvel_id().unwrap(),
+            _ => ids[m.h.n(ids.len())],
+        };
+        let (cible, autre) = (b64u(&id()), b64u(&id()));
+        let cle = b64u(&[7; 32]);
+        let x = ["pirate", "", "\u{202E}\0", "👍"][m.h.n(4)];
+        let grand = "x".repeat(3000);
+        let messages = [
+            json!({"k": "texte", "x": x}),
+            json!({"k": "texte", "x": grand}),
+            json!({"k": "reponse", "cible": cible, "x": x}),
+            json!({"k": "modif", "cible": cible, "x": "pirate"}),
+            json!({"k": "retrait", "cible": cible}),
+            json!({"k": "reaction", "cible": cible, "emoji": x}),
+            json!({"k": "epingle", "cible": cible, "ok": true}),
+            json!({"k": "epingle", "cible": cible, "ok": false}),
+            json!({"k": "recu", "ids": [cible, autre]}),
+            json!({"k": "vu", "ids": [cible, autre, cible]}),
+            json!({"k": "vu_discret", "ids": [cible]}),
+            json!({"k": "piece_ouverte", "ids": [cible]}),
+            json!({"k": "question", "x": x}),
+            json!({"k": "question_reponse", "cible": cible, "x": "pirate"}),
+            json!({"k": "question_verdict", "cible": cible, "ok": true}),
+            json!({"k": "protege_echec", "cible": cible}),
+            json!({"k": "protege", "x": "s", "g": "texte", "d": "code", "duree_ms": null,
+                "sel": b64u(&[1; 16]), "n": b64u(&[2; 24]), "c": b64u(&[3; 40])}),
+            json!({"k": "protege", "x": "s", "g": "vocal", "d": "face", "duree_ms": u32::MAX,
+                "c": {"r": cle, "piece": cible, "palier": 1, "mime": "a/b", "taille": u64::MAX}}),
+            json!({"k": "piece", "r": cle, "piece": cible, "palier": u32::MAX, "nom": "../../a",
+                "mime": "text/html", "taille": (1_u64 << 53) - 1, "sorte": "fichier", "duree_ms": null}),
+            json!({"k": "piece", "r": cle, "piece": cible, "palier": 1, "nom": "a.jpg",
+                "mime": "image/jpeg", "taille": 0, "sorte": "image", "duree_ms": 5}),
+            json!({"k": "capture", "q": "protege", "g": "photo", "r": true}),
+            json!({"k": "preuve_demande", "n": cle}),
+            json!({"k": "preuve_reponse", "cible": cible, "tel": b64u(&[4; 65]),
+                "st": b64u(&[5; 70]), "sv": null}),
+            json!({"k": "telephone", "s": b64u(&[5; 70])}),
+            json!({"k": "entree", "s": b64u(&[6; 120])}),
+            json!({"k": "profil", "pseudo": "alice", "couleur": 1, "avatar": null}),
+            json!({"k": "regle", "regle": 1}),
+            json!({"k": "depart"}),
+            json!({"k": "rotation", "n": 1, "cle": cle}),
+            json!({"k": "ecrit"}),
+            json!({"k": "sondage", "x": "venu du futur", "choix": [1, {"a": [null]}]}),
+        ];
+        // Deux appels seulement : l'un déjà fini peut revenir.
+        let c = b64u(&[8 + m.h.n(2) as u8; 16]);
+        let pour = m.h.n(2);
+        let appels = [
+            json!({"k": "appel_present", "c": c, "video": true}),
+            json!({"k": "appel_fin", "c": c}),
+            json!({"k": "appel_sonne", "c": c, "video": true, "pour": [pour]}),
+            json!({"k": "appel_sonne", "c": c, "video": false, "pour": [0, 1, 200]}),
+            json!({"k": "appel_refus", "c": c}),
+            json!({"k": "appel_signal", "c": c, "pour": pour, "s": "offre", "i": 0, "n": 1, "x": SDP}),
+            json!({"k": "appel_signal", "c": c, "pour": pour, "s": "reponse", "i": 9, "n": 2, "x": "{"}),
+            json!({"k": "appel_signal", "c": c, "pour": pour, "s": "glace", "i": 0, "n": 255, "x": grand}),
+        ];
+        let l = if appel { &appels[..] } else { &messages[..] };
+        let mut o: Forge = l[m.h.n(l.len())].as_object().unwrap().clone();
+        let maintenant = m.cx(A).maintenant;
+        let an = 365 * 24 * 60 * MINUTE;
+        let t = [maintenant, 0, maintenant + 10 * an, (1 << 53) - 1, u64::MAX][m.h.n(5)];
+        let propre = m.h.n(3) > 0;
+        let id = if m.h.n(4) == 0 {
+            b64u(&ids[m.h.n(ids.len())])
+        } else {
+            b64u(&nouvel_id().unwrap())
+        };
+        o.insert("v".into(), 3.into());
+        o.insert("id".into(), id.into());
+        o.insert("t".into(), if propre { maintenant } else { t }.into());
+        o.insert("e".into(), 0.into());
+        if m.h.n(2) == 0 {
+            let cles: Vec<String> = o.keys().cloned().collect();
+            let cle = cles[m.h.n(cles.len())].clone();
+            match m.h.n(7) {
+                0 => drop(o.remove(&cle)),
+                1 => drop(o.insert(cle, Value::Null)),
+                2 => drop(o.insert(cle, json!(-1))),
+                3 => drop(o.insert(cle, json!([[[[[[[["x"]]]]]]]]))),
+                4 => drop(o.insert(cle, "é".repeat(1500).into())),
+                5 => drop(o.insert("en_trop".into(), json!({"a": 1}))),
+                _ => {
+                    let j = Value::Object(o).to_string();
+                    return j.as_bytes()[..j.len() / 2].to_vec();
+                }
+            }
+        }
+        Value::Object(o).to_string().into_bytes()
+    }
+
+    fn geste(&mut self, m: &mut Monde, ids: &[Id]) {
+        let minuteur = Minuteur::depuis(1 + m.h.n(6) as u16).unwrap();
+        let volatile = m.h.n(3) == 0;
+        let tete = EnTete4 { volatile, minuteur };
+        match m.h.n(20) {
+            0 => {
+                let n = 1 + m.h.n(4);
+                self.commits(m, n)
+            }
+            1 => {
+                // Trames déjà passées, telles quelles ou abîmées.
+                let l = &m.srv.boites[self.conv.cles().boite()].trames;
+                let mut t = l.values().nth_back(m.h.n(l.len().min(20))).unwrap().clone();
+                if m.h.n(2) == 0 {
+                    let k = t.len() - 1 - m.h.n(40);
+                    t[k] ^= 1;
+                }
+                self.deposer(m, volatile, &[t]);
+            }
+            2 => self.ecrire(m, tete, &[0xFF; 900]),
+            3 => {
+                // Rafale d'appels.
+                for _ in 0..30 {
+                    let j = Self::forger(m, ids, true);
+                    let volatile = true;
+                    self.ecrire(m, EnTete4 { volatile, minuteur }, &j);
+                }
+            }
+            _ => {
+                let appel = volatile && m.h.n(4) > 0;
+                let j = Self::forger(m, ids, appel);
+                self.ecrire(m, tete, &j);
+            }
+        }
+    }
+}
+
+type Sien = (Id, Corps, bool, Option<String>);
+
+/// Ce que A a écrit et épinglé chez `j` : ce qu'un autre ne peut pas changer.
+fn a_soi(m: &Monde, j: usize) -> (Vec<Sien>, Option<Id>) {
+    let l = m
+        .fil(A, j)
+        .into_iter()
+        .filter(|l| l.moi && !l.corps.systeme());
+    let l = l.map(|l| (l.id, l.corps.clone(), l.modifie, l.ma_reaction.clone()));
+    let epingle = m.discussions(A).and_then(|d| d.epingle(&m.ik(j)));
+    (l.collect(), epingle.map(|l| l.id))
+}
+
+/// Un contact dont l'app est modifiée envoie tout ce qu'il peut inventer. L'app honnête ne plante
+/// pas, n'ouvre jamais le micro seule, ne laisse ni réécrire ce que A a écrit ni toucher à la discussion
+/// avec un autre ; la conversation marche encore, et A peut toujours le bloquer.
+/// `GRAINES=a..b` : autres graines.
+#[test]
+fn contact_malveillant() {
+    for g in graines("0..3") {
+        let mut m = Monde::contacts_faits(3, g);
+        let mut ids = Vec::new();
+        for j in [B, 2] {
+            for n in 0..4 {
+                let demande = m.texte(A, j, &format!("de A, {n}"), 5);
+                m.calmer();
+                ids.push(m.id(A, demande));
+            }
+        }
+        for _ in 0..2 {
+            let demande = m.texte(B, A, "de B", 5);
+            m.calmer();
+            ids.push(m.id(B, demande));
+        }
+        let demande = m.texte(2, A, "de C", 5);
+        m.calmer();
+        ids.push(m.id(2, demande));
+        m.calmer();
+        let acte = Acte::Epingler(true);
+        m.agir(A, B, ids[0], acte);
+        m.calmer();
+        let (mut a_lui, a_c) = (a_soi(&m, B), a_soi(&m, 2));
+        let de_c: Vec<Id> = m.fil(A, 2).iter().map(|l| l.id).collect();
+        let mut p = Pirate::prendre(&mut m);
+        for n in 0..80 {
+            p.geste(&mut m, &ids);
+            if m.h.n(3) > 0 {
+                m.calmer();
+            }
+            match n {
+                20 => en_appel(&mut m, A, 2),
+                50 => {
+                    m.calmer();
+                    assert_eq!(
+                        m.etat(A, 2),
+                        Etat::Dans,
+                        "graine {g} : appel coupé par un autre"
+                    );
+                    m.raccrocher(A, 2);
+                    m.calmer();
+                }
+                35 | 65 => m.avancer(61 * MINUTE),
+                75 => m.tuer(A),
+                _ => {}
+            }
+            if !(20..=50).contains(&n) {
+                let x = &m.tels[A];
+                assert!(x.micros.is_empty() && x.bail.is_none(), "micro ouvert");
+            }
+        }
+        m.calmer();
+        let reste = a_soi(&m, B);
+        let parti = |id: &Id| p.retires.contains(id) && reste.0.iter().all(|l| l.0 != *id);
+        a_lui.0.retain(|l| !parti(&l.0));
+        a_lui.1.take_if(|id| parti(id));
+        assert!(reste == a_lui && a_soi(&m, 2) == a_c, "graine {g}");
+        let l: Vec<Id> = m.fil(A, 2).iter().map(|l| l.id).collect();
+        assert_eq!(l, de_c, "graine {g}");
+        // La conversation marche encore dans les deux sens.
+        p.lire(&m);
+        m.texte(A, B, "toujours là", 5);
+        m.calmer();
+        assert_eq!(p.lire(&m), ["toujours là"], "graine {g}");
+        let e = Enveloppe {
+            id: nouvel_id().unwrap(),
+            heure_ms: m.cx(A).maintenant,
+            regle: Regle::Desactive,
+            message: Message::Texte { x: "vrai".into() },
+        };
+        let tete = EnTete4 {
+            volatile: false,
+            minuteur: Minuteur::SeptJours,
+        };
+        p.ecrire(&mut m, tete, &encoder(&e).unwrap());
+        m.calmer();
+        assert!(m.fil(A, B).iter().any(|l| l.id == e.id), "graine {g}");
+        m.bloquer(A, B);
+        m.calmer();
+        assert!(!m.lies(A, B) && m.fil(A, B).is_empty());
+    }
 }

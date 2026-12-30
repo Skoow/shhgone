@@ -1,0 +1,806 @@
+//! Le vrai moteur face au vrai serveur : des téléphones simulés, `App` entière, parlent en HTTP et en
+//! WebSocket au binaire Go, lancé ici avec des données jetables ; puis « le serveur ne voit rien ».
+//!
+//! `SHH_SERVEUR` : chemin du binaire (`make test-moteur-serveur`) ; absent, l'essai est sauté.
+#[path = "reel/compte.rs"]
+mod compte;
+#[path = "reel/fichier.rs"]
+mod fichier;
+#[path = "reel/serveur.rs"]
+mod serveur;
+#[path = "reel/telephone.rs"]
+mod telephone;
+
+use compte::Compte;
+use serveur::{Aiguille, Fouille, Serveur, alea};
+use shhdrop_core::compte::pseudo_canon;
+use shhdrop_messagerie::annuaire::Niveau;
+use shhdrop_messagerie::app::Evenement;
+use shhdrop_messagerie::appels::{self, Etat, Qui};
+use shhdrop_messagerie::coffres::{Jeu, Sorte};
+use shhdrop_messagerie::contacts;
+use shhdrop_messagerie::conversations::{self, Cx, Remise};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
+use shhdrop_salon::{Graine, SortePiece, boite_demandes, cles_boite};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use telephone::{Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
+use zeroize::Zeroizing;
+
+type D = discussions::Evenement;
+type C = contacts::Evenement;
+type V = conversations::Evenement;
+type P = appels::Evenement;
+
+const PSEUDOS: [&str; 3] = ["AnaRepereQz8", "BeaRepereWk3", "ZoeRepereXv4"];
+const PSEUDO_AJOUTE: &str = "VeloRepereJt5";
+const NOM_AJOUTE: &str = "NomRepereVeloHx7";
+const NOM_FICHIER: &str = "bilan-repere-hx41.pdf";
+const CONTENU: &str = "contenu-repere-du-fichier-pn27";
+const UNE_HEURE: u8 = 3;
+const SEPT_JOURS: u8 = 5;
+
+/// Une identité d'un téléphone.
+#[derive(Clone, Copy)]
+struct Voix {
+    tel: usize,
+    soi: Soi,
+    ik: Ik,
+}
+
+struct Monde {
+    srv: Serveur,
+    tels: Vec<Tel>,
+    debut: Instant,
+    /// Temps sauté (ms), sur toutes les horloges des téléphones.
+    saut: u64,
+    constat: Instant,
+    /// Tout ce que les personnes ont écrit.
+    textes: Vec<String>,
+}
+
+impl Monde {
+    fn cx(&self) -> Cx {
+        let maintenant = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        Cx {
+            t: self.debut.elapsed().as_millis() as u64 + self.saut,
+            maintenant: maintenant.as_millis() as u64 + self.saut,
+            alea: u16::from_be_bytes(alea()),
+        }
+    }
+
+    fn ev(&mut self, i: usize, e: Evenement) {
+        let cx = self.cx();
+        self.tels[i].traiter(&self.srv, &cx, e);
+    }
+
+    /// Ce qui est arrivé, les réveils, les réponses de l'app ; faux : plus rien à faire.
+    fn pas(&mut self) -> bool {
+        let mut fait = false;
+        let cote = self.srv.cote.borrow_mut().pop_front();
+        if let Some((n, m)) = cote.or_else(|| self.srv.recevoir(Duration::ZERO)) {
+            // Celle d'une connexion quittée se perd.
+            fait = true;
+            let _ = self.tels.iter_mut().any(|x| x.arrivee(n, &m));
+        }
+        let t = self.cx().t;
+        let constat = self.constat.elapsed() > Duration::from_millis(500);
+        if constat {
+            self.constat = Instant::now();
+        }
+        for i in 0..self.tels.len() {
+            if self.tels[i].reveil.take_if(|a| *a <= t).is_some() {
+                self.ev(i, Evenement::Heure);
+            }
+            while let Some(e) = self.tels[i].file.pop_front() {
+                fait = true;
+                self.ev(i, e);
+            }
+            if constat {
+                let e = self.tels[i].constat();
+                self.ev(i, e);
+            }
+        }
+        fait
+    }
+
+    fn attendre(&mut self, quoi: &str, mut vrai: impl FnMut(&mut Self) -> bool) {
+        let fin = Instant::now() + Duration::from_secs(40);
+        loop {
+            while self.pas() {}
+            if vrai(self) {
+                return;
+            }
+            assert!(Instant::now() < fin, "jamais arrivé : {quoi}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Une demande à la machine, et sa réponse.
+    fn demande(&mut self, i: usize, quoi: &str, e: impl FnOnce(u64) -> Evenement) -> Rendu {
+        let n = self.tels[i].numero();
+        self.ev(i, e(n));
+        self.attendre(quoi, |m| m.tels[i].rendus.contains_key(&n));
+        self.tels[i].rendus.remove(&n).unwrap()
+    }
+
+    fn faire(&mut self, i: usize, quoi: &str, e: impl FnOnce(u64) -> Evenement) {
+        match self.demande(i, quoi, e) {
+            Rendu::Fait(r) => assert_eq!(r, Ok(()), "{quoi}"),
+            Rendu::Dit(r) => assert!(r.is_ok(), "{quoi} : {:?}", r.err()),
+            _ => {}
+        }
+    }
+
+    // ---------------------------------------------------------------- compte
+
+    fn inscrire(&mut self, pseudo: &str) -> Voix {
+        let compte = Compte::inscrire(&self.srv, pseudo);
+        self.tels.push(Tel::nouveau(compte));
+        let i = self.tels.len() - 1;
+        self.ouvrir(i);
+        let niveau = Niveau::Trouvable;
+        self.faire(i, "entrée d'annuaire", |demande| {
+            Evenement::Contacts(C::Inscrire { demande, niveau })
+        });
+        self.voix(i, None)
+    }
+
+    fn voix(&self, tel: usize, soi: Soi) -> Voix {
+        let c = self.tels[tel].conversations(soi).unwrap();
+        let ik = *c.identite().certificat().ik();
+        Voix { tel, soi, ik }
+    }
+
+    fn ouvrir(&mut self, i: usize) {
+        self.faire(i, "ouverture", |demande| Evenement::Ouvrir { demande });
+        let p = self.tels[i].m.contacts().and_then(|c| c.prive()).unwrap();
+        for id in p.identites.iter().map(|x| x.id).collect::<Vec<_>>() {
+            let demande = self.tels[i].numero();
+            let e = self.tels[i].ouverture(demande, id);
+            self.ev(i, e);
+            self.attendre("identité ouverte", |m| {
+                m.tels[i].rendus.contains_key(&demande)
+            });
+        }
+    }
+
+    // -------------------------------------------------------------- contacts
+
+    fn chercher(&mut self, v: Voix, pseudo: &str) -> Option<contacts::Resultat> {
+        let pseudo = pseudo.to_owned();
+        let e = |demande| de(v.soi, C::Chercher { demande, pseudo });
+        match self.demande(v.tel, "recherche", e) {
+            Rendu::Trouve(r) => r,
+            _ => unreachable!(),
+        }
+    }
+
+    fn lier(&mut self, v: Voix, w: Voix, pseudo: &str) {
+        let a = self.chercher(v, pseudo).expect("introuvable");
+        let message = format!("bonjour-repere-{pseudo}");
+        self.textes.push(message.clone());
+        self.faire(v.tel, "demande de contact", |demande| {
+            let malgre_ik = false;
+            let e = C::Demander {
+                demande,
+                a,
+                message,
+                malgre_ik,
+            };
+            de(v.soi, e)
+        });
+        let r = self.demande(w.tel, "relève", |demande| {
+            de(w.soi, C::Relever { demande })
+        });
+        let Rendu::Relevees(l) = r else {
+            unreachable!()
+        };
+        assert_eq!(l.len(), 1);
+        assert_eq!(
+            (l[0].ik, &l[0].message),
+            (v.ik, self.textes.last().unwrap())
+        );
+        let n = l[0].n;
+        self.faire(w.tel, "accepter", |demande| {
+            de(w.soi, C::Accepter { demande, n })
+        });
+        self.attendre("contacts des deux côtés", |m| {
+            m.lies(v, w) && m.lies(w, v)
+        });
+    }
+
+    fn lies(&self, v: Voix, w: Voix) -> bool {
+        let c = self.tels[v.tel].conversations(v.soi);
+        c.is_some_and(|c| c.en_conversation(&w.ik))
+    }
+
+    // ----------------------------------------------------------- discussions
+
+    fn fil(&self, v: Voix, w: Voix) -> Vec<&Ligne> {
+        let d = self.tels[v.tel].discussions(v.soi);
+        d.map_or(Vec::new(), |d| d.fil(&w.ik).collect())
+    }
+
+    /// Textes du fil de `v` avec `w`, dans l'ordre ; ceux de `w` seulement, ou les siens.
+    fn lus(&self, v: Voix, w: Voix, moi: bool) -> Vec<&str> {
+        let l = self.fil(v, w).into_iter().filter(|l| l.moi == moi);
+        l.filter_map(|l| match &l.corps {
+            Corps::Texte { x, .. } => Some(x.as_str()),
+            _ => None,
+        })
+        .collect()
+    }
+
+    fn dire(&mut self, v: Voix, w: Voix, quoi: Neuf, minuteur: u8) -> Id {
+        let ik = w.ik;
+        let r = self.demande(v.tel, "envoi", |demande| {
+            let e = D::Envoyer {
+                demande,
+                ik,
+                quoi,
+                minuteur,
+            };
+            du_fil(v.soi, e)
+        });
+        match r {
+            Rendu::Dit(Ok(Some(id))) => id,
+            _ => panic!("message refusé"),
+        }
+    }
+
+    fn ecrire(&mut self, v: Voix, w: Voix, x: &str, minuteur: u8) -> Id {
+        self.textes.push(x.to_owned());
+        let x = Zeroizing::new(x.to_owned());
+        self.dire(v, w, Neuf::Texte { x, cite: None }, minuteur)
+    }
+
+    fn agir(&mut self, v: Voix, w: Voix, id: Id, acte: Acte) {
+        let ik = w.ik;
+        self.faire(v.tel, "geste sur un message", |demande| {
+            let e = D::Agir {
+                demande,
+                ik,
+                id,
+                acte,
+            };
+            du_fil(v.soi, e)
+        });
+    }
+
+    /// `v` a tout à l'écran.
+    fn voir(&mut self, v: Voix, w: Voix) {
+        let l = self.fil(v, w).into_iter().filter(|l| !l.moi);
+        let (ids, ik) = (l.map(|l| l.id).collect(), w.ik);
+        self.ev(v.tel, du_fil(v.soi, D::Vus { ik, ids }));
+    }
+
+    fn ligne(&self, v: Voix, w: Voix, id: Id) -> Option<&Ligne> {
+        self.fil(v, w).into_iter().find(|l| l.id == id)
+    }
+
+    /// Le message est arrivé chez le serveur, dit par son accusé.
+    fn depose(&self, v: Voix, w: Voix, id: Id) -> bool {
+        let Some(Suite::Confie(envoi)) = self.ligne(v, w, id).map(|l| l.etat) else {
+            return false;
+        };
+        let c = self.tels[v.tel].conversations(v.soi).unwrap();
+        matches!(c.remise(&envoi, self.cx().maintenant), Remise::Depose)
+    }
+
+    /// Un texte dans chaque sens, reçu et vu : la discussion marche.
+    fn echanger(&mut self, v: Voix, w: Voix, x: &str) {
+        for (v, w, x) in [(v, w, format!("{x}-aller")), (w, v, format!("{x}-retour"))] {
+            let id = self.ecrire(v, w, &x, SEPT_JOURS);
+            self.attendre("message déposé", |m| m.depose(v, w, id));
+            self.attendre("message reçu", |m| m.lus(w, v, false).contains(&&*x));
+            self.voir(w, v);
+            self.attendre("coche « Vu »", |m| {
+                m.ligne(v, w, id).unwrap().vu.is_some()
+            });
+        }
+    }
+
+    // ---------------------------------------------------------------- appels
+
+    fn etat(&self, v: Voix, w: Voix) -> Etat {
+        let m = &self.tels[v.tel].m;
+        let vue = m.appel(&qui(v, w), self.cx().t);
+        vue.map_or(Etat::Aucun, |v| v.etat)
+    }
+
+    // ---------------------------------------------------------------- fouille
+
+    fn jeu(&self, v: Voix) -> &Jeu {
+        let p = self.tels[v.tel].m.contacts().unwrap().prive().unwrap();
+        match v.soi {
+            None => &p.premiere,
+            Some(id) => &p.identites.iter().find(|x| x.id == id).unwrap().jeu,
+        }
+    }
+
+    /// Ce que le serveur connaît d'une identité, au plus.
+    fn connus(&self, v: Voix) -> Vec<Aiguille> {
+        let jeu = self.jeu(v);
+        let mut l = vec![
+            Aiguille::octets("ik", &v.ik),
+            Aiguille::octets(
+                "boîte de demandes",
+                &boite_demandes(jeu.boite.as_ref().unwrap()),
+            ),
+        ];
+        l.extend(
+            jeu.conversations
+                .iter()
+                .map(|c| Aiguille::octets("boîte d'une discussion", cles_boite(&c.s_conv).boite())),
+        );
+        let compte = &self.tels[v.tel].compte;
+        match v.soi {
+            None => {
+                l.push(Aiguille::octets("compte", &compte.h));
+                l.push(Aiguille::texte("session", &compte.session));
+                l.push(Aiguille::texte("pseudo", &compte.pseudo.to_lowercase()));
+            }
+            Some(_) => l.push(Aiguille::texte("pseudo", &PSEUDO_AJOUTE.to_lowercase())),
+        }
+        l
+    }
+
+    /// Secrets d'une identité.
+    fn secrets(&self, v: Voix) -> Vec<Aiguille> {
+        let (jeu, qui) = (self.jeu(v), &self.tels[v.tel].compte.pseudo);
+        let qui = format!("{qui}{}", if v.soi.is_some() { " (ajoutée)" } else { "" });
+        let mut l = vec![Aiguille::octets(
+            format!("graine de {qui}"),
+            &**jeu.identite.as_ref().unwrap(),
+        )];
+        if let Some(qr) = &jeu.qr {
+            l.push(Aiguille::octets(format!("secret du QR de {qui}"), &**qr));
+        }
+        for c in &jeu.conversations {
+            let cles = cles_boite(&c.s_conv);
+            l.push(Aiguille::octets(format!("S_conv de {qui}"), &*c.s_conv));
+            l.push(Aiguille::octets(
+                format!("clé des trames de {qui}"),
+                cles.k_trame(),
+            ));
+            l.push(Aiguille::octets(
+                format!("clé du point de {qui}"),
+                cles.k_point(),
+            ));
+        }
+        l
+    }
+}
+
+fn qui(v: Voix, w: Voix) -> Qui {
+    Qui {
+        identite: v.soi,
+        ik: w.ik,
+    }
+}
+
+/// Jeton de lecture de la boîte pour un téléphone, pris dans son abonnement (0x01) : le moteur ne le
+/// donne pas encore à l'app, qui en aura besoin pour les fichiers.
+fn lecture(srv: &Serveur, boite: &[u8; 16], sauf: Option<[u8; 32]>) -> [u8; 32] {
+    let l = srv.trames.borrow();
+    let l = l.iter().filter(|t| t.octets[0] == 1);
+    let mut l = l.flat_map(|t| t.octets[3..].as_chunks::<56>().0);
+    let l = l.find(|x| x[..16] == *boite && Some(&x[16..48]) != sauf.as_ref().map(|s| &s[..]));
+    l.expect("aucun abonnement")[16..48].try_into().unwrap()
+}
+
+#[test]
+fn moteur_et_serveur() {
+    let Some(binaire) = std::env::var_os("SHH_SERVEUR") else {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "SHH_SERVEUR absent dans la CI"
+        );
+        eprintln!("SAUTÉ : SHH_SERVEUR absent (make test-moteur-serveur)");
+        return;
+    };
+    let mut m = Monde {
+        srv: Serveur::lancer(binaire.as_ref()),
+        tels: Vec::new(),
+        debut: Instant::now(),
+        saut: 0,
+        constat: Instant::now(),
+        textes: Vec::new(),
+    };
+    let etape = |m: &Monde, x: &str| eprintln!("{:>6} ms  {x}", m.debut.elapsed().as_millis());
+
+    // Inscription, annuaire, demande, acceptation.
+    let [a, b, z] = PSEUDOS.map(|p| m.inscrire(p));
+    etape(&m, "trois comptes");
+    assert!(m.chercher(a, "personneici").is_none());
+    m.lier(a, b, PSEUDOS[1]);
+    m.echanger(a, b, "texte-repere-premier");
+    etape(&m, "contacts et messages");
+
+    // Réaction, modification, suppression pour les deux.
+    let id = m.ecrire(a, b, "texte-repere-avant", SEPT_JOURS);
+    m.attendre("reçu", |m| m.ligne(b, a, id).is_some());
+    m.agir(b, a, id, Acte::Reagir("👍".into()));
+    m.attendre("réaction", |m| {
+        m.ligne(a, b, id).unwrap().sa_reaction.is_some()
+    });
+    m.textes.push("texte-repere-apres".into());
+    m.agir(
+        a,
+        b,
+        id,
+        Acte::Modifier(Zeroizing::new("texte-repere-apres".into())),
+    );
+    m.attendre("modifié", |m| {
+        m.lus(b, a, false).contains(&"texte-repere-apres")
+    });
+    m.agir(a, b, id, Acte::Supprimer { pour_deux: true });
+    m.attendre("effacé pour les deux", |m| {
+        m.ligne(a, b, id).is_none() && m.ligne(b, a, id).is_none()
+    });
+
+    // Fichier.
+    let mut contenu = CONTENU.repeat(200_000).into_bytes();
+    contenu.truncate(5 << 20);
+    let scelle = fichier::sceller(NOM_FICHIER, "application/pdf", &contenu);
+    let cles = cles_boite(&m.jeu(a).conversations[0].s_conv);
+    let de_a = lecture(&m.srv, cles.boite(), None);
+    let de_b = lecture(&m.srv, cles.boite(), Some(de_a));
+    let recu = fichier::envoyer(&m.srv, &scelle, cles.ecriture(), &de_a);
+    let presents = m.srv.fouiller(&[scelle.extrait()]);
+    assert!(
+        presents.iter().any(|x| x.starts_with("fichiers/")),
+        "{presents:?}"
+    );
+    let piece = Piece {
+        r: Graine::new(scelle.graine),
+        piece: recu,
+        palier: scelle.morceaux,
+        nom: Zeroizing::new(NOM_FICHIER.into()),
+        mime: "application/pdf".into(),
+        taille: contenu.len() as u64,
+        sorte: SortePiece::Fichier,
+        duree_ms: None,
+    };
+    let id = m.dire(a, b, Neuf::Piece(Box::new(piece)), SEPT_JOURS);
+    m.attendre("référence du fichier reçue", |m| {
+        m.ligne(b, a, id).is_some()
+    });
+    let Corps::Piece(p) = &m.ligne(b, a, id).unwrap().corps else {
+        panic!("pas un fichier")
+    };
+    let (p, graine) = (p.clone(), *p.r.as_bytes());
+    let lu = fichier::lire(&m.srv, &p.piece, &graine, p.palier, cles.boite(), &de_b);
+    assert!(lu == (NOM_FICHIER.into(), "application/pdf".into(), contenu));
+    assert!(
+        !m.srv
+            .fouiller(&[scelle.extrait()])
+            .iter()
+            .any(|x| x.starts_with("fichiers/"))
+    );
+    etape(&m, "fichier");
+
+    // Deuxième identité, avec un autre contact.
+    let r = m.demande(a.tel, "identité créée", |demande| {
+        Evenement::Contacts(C::CreerIdentite {
+            demande,
+            pseudo: PSEUDO_AJOUTE.into(),
+            nom: NOM_AJOUTE.into(),
+            jours: 0,
+            niveau: Niveau::Trouvable,
+        })
+    });
+    let Rendu::Identite(ajoutee) = r else {
+        unreachable!()
+    };
+    let velo = m.voix(a.tel, Some(ajoutee));
+    m.lier(z, velo, PSEUDO_AJOUTE);
+    m.echanger(z, velo, "texte-repere-velo");
+    etape(&m, "deuxième identité");
+
+    // Appel : signaux par le serveur, média faux.
+    m.faire(a.tel, "appeler", |demande| {
+        let (video, direct) = (false, true);
+        Evenement::Appels(P::Appeler {
+            demande,
+            qui: qui(a, b),
+            video,
+            direct,
+        })
+    });
+    m.attendre("ça sonne", |m| m.tels[b.tel].sonne);
+    assert!(
+        m.tels[b.tel].micros.is_empty(),
+        "micro ouvert avant de décrocher"
+    );
+    let (video, direct) = (false, true);
+    let e = P::Decrocher {
+        qui: qui(b, a),
+        video,
+        direct,
+    };
+    m.ev(b.tel, Evenement::Appels(e));
+    let en_ligne = |m: &Monde, v: usize, w| {
+        let x = m.tels[v].m.appel(&w, m.cx().t);
+        x.is_some_and(|x| x.debut.is_some())
+    };
+    m.attendre("en conversation", |m| {
+        en_ligne(m, a.tel, qui(a, b)) && en_ligne(m, b.tel, qui(b, a))
+    });
+    m.ev(b.tel, Evenement::Appels(P::Raccrocher { qui: qui(b, a) }));
+    m.attendre("raccroché, micros rendus", |m| {
+        [(a, b), (b, a)].iter().all(|(v, w)| {
+            let libre = m.tels[v.tel].micros.is_empty();
+            libre && !matches!(m.etat(*v, *w), Etat::Dans | Etat::Entree)
+        })
+    });
+    etape(&m, "appel");
+
+    // Réseau coupé d'un côté, puis de l'autre ; l'app de B tuée entre les deux.
+    m.tels[b.tel].couper();
+    for n in 0..3 {
+        m.ecrire(a, b, &format!("texte-repere-coupure-a{n}"), SEPT_JOURS);
+    }
+    m.ecrire(b, a, "texte-repere-coupure-b0", SEPT_JOURS);
+    m.tels[b.tel].relancer();
+    m.tels[b.tel].reseau = true;
+    m.ouvrir(b.tel);
+    m.tels[a.tel].couper();
+    m.ecrire(a, b, "texte-repere-coupure-a3", SEPT_JOURS);
+    m.ecrire(b, a, "texte-repere-coupure-b1", SEPT_JOURS);
+    m.tels[a.tel].reseau = true;
+    m.ev(a.tel, Evenement::ReseauRevenu);
+    m.attendre("tout arrive après les coupures", |m| {
+        let suite = |v, w, n: usize| {
+            let l = m.lus(v, w, false);
+            l.iter().filter(|x| x.contains("coupure")).count() == n
+        };
+        suite(b, a, 4) && suite(a, b, 2)
+    });
+    etape(&m, "coupures de réseau");
+
+    // Serveur tué au milieu d'une rafale dans les deux sens, puis encore pendant la reprise.
+    for tour in 0..2 {
+        for n in 0..4 {
+            m.ecrire(a, b, &format!("texte-repere-arret-{tour}{n}"), SEPT_JOURS);
+            m.ecrire(b, a, &format!("texte-repere-arret-{tour}{n}"), SEPT_JOURS);
+            if n == 1 {
+                m.srv.tuer();
+            }
+        }
+        while m.pas() {}
+        m.srv.relancer();
+    }
+    let voulus: Vec<String> = (0..8)
+        .map(|n| format!("texte-repere-arret-{}{}", n / 4, n % 4))
+        .collect();
+    m.attendre(
+        "tout arrive après les arrêts brutaux, une fois, dans l'ordre",
+        |m| {
+            [(a, b), (b, a)].iter().all(|(v, w)| {
+                let l = m.lus(*v, *w, false).into_iter();
+                l.filter(|x| x.contains("arret"))
+                    .eq(voulus.iter().map(String::as_str))
+            })
+        },
+    );
+    etape(&m, "arrêts brutaux du serveur");
+
+    fouiller(&m, a, velo);
+    etape(&m, "le serveur ne voit rien");
+    contre_epreuve(&mut m, z);
+    etape(&m, "contre-épreuve");
+
+    // « Se déconnecter », puis retour sur le même téléphone, vidé.
+    m.ev(a.tel, Evenement::Fermer);
+    while m.pas() {}
+    let x = &mut m.tels[a.tel];
+    assert!(x.m.discussions().is_none() && x.micros.is_empty());
+    x.compte.deconnecter(&m.srv);
+    x.vider();
+    x.compte.reconnecter(&m.srv);
+    x.relancer();
+    m.ouvrir(a.tel);
+    m.attendre("contacts revenus", |m| m.lies(a, b) && m.lies(velo, z));
+    // B renvoie ce qu'il venait d'écrire ; rien de ce que A avait écrit ne revient.
+    assert!(m.lus(a, b, true).is_empty());
+    m.echanger(a, b, "texte-repere-retour");
+    m.echanger(velo, z, "texte-repere-velo-retour");
+    etape(&m, "déconnexion et retour");
+
+    // Identité supprimée : son contact l'apprend ; le serveur oublie son pseudo tout de suite, le reste
+    // de son entrée à la passe du jour (annuaire/identites.go).
+    let ses = [PSEUDO_AJOUTE.to_owned(), PSEUDO_AJOUTE.to_lowercase()];
+    let ses = ses.map(|x| Aiguille::texte("pseudo", &x));
+    m.demande(a.tel, "identité supprimée", |demande| {
+        Evenement::Contacts(C::SupprimerIdentite {
+            demande,
+            id: ajoutee,
+            appareil: None,
+            enregistrements: Vec::new(),
+        })
+    });
+    m.attendre("« Conversation terminée »", |m| {
+        m.tels[z.tel].terminees.contains(&velo.ik)
+    });
+    let ses = Fouille::de(&ses);
+    m.attendre("pseudo effacé du serveur", |m| {
+        let l = m.srv.lignes();
+        l.iter().all(|(_, o)| ses.dans(o).is_empty())
+    });
+    assert!(m.chercher(z, PSEUDO_AJOUTE).is_none());
+    m.echanger(a, b, "texte-repere-apres-suppression");
+    etape(&m, "identité supprimée");
+
+    // Minuteur d'une heure, dit lu par les deux ; le reste ne bouge pas.
+    let id = m.ecrire(a, b, "texte-repere-minuteur", UNE_HEURE);
+    m.attendre("reçu", |m| m.ligne(b, a, id).is_some());
+    m.voir(b, a);
+    m.attendre("vu", |m| m.ligne(a, b, id).unwrap().vu.is_some());
+    m.saut += 61 * 60_000;
+    m.attendre("effacé des deux téléphones", |m| {
+        m.ligne(a, b, id).is_none() && m.ligne(b, a, id).is_none()
+    });
+    assert!(
+        m.lus(b, a, false)
+            .contains(&"texte-repere-apres-suppression-aller")
+    );
+    etape(&m, "minuteur");
+
+    // Blocage, qui efface la discussion des deux côtés ; débloqué, le contact ne revient pas.
+    let (ik, nom) = (b.ik, PSEUDOS[1].to_owned());
+    m.faire(a.tel, "bloquer", |demande| {
+        Evenement::Contacts(C::Conversations(V::Bloquer { demande, ik, nom }))
+    });
+    m.attendre("bloqué, dit à l'autre", |m| {
+        m.jeu(b).bloque_par.contains(&a.ik)
+    });
+    m.attendre("discussion effacée", |m| {
+        !m.lies(a, b) && !m.lies(b, a) && m.fil(a, b).is_empty()
+    });
+    m.faire(a.tel, "débloquer", |demande| {
+        Evenement::Contacts(C::Debloquer { demande, ik })
+    });
+    assert!(!m.lies(a, b));
+    etape(&m, "blocage");
+
+    // Les textes d'après la première fouille ; le vidage de la contre-épreuve reste, lui, hors du compte.
+    let l: Vec<Aiguille> = m
+        .textes
+        .iter()
+        .map(|x| Aiguille::texte(x.clone(), x))
+        .collect();
+    assert_eq!(m.srv.fouiller(&l), BTreeSet::new());
+    m.srv.tuer();
+}
+
+/// Disque, bases, requêtes, trames, sorties et mémoire du serveur.
+fn fouiller(m: &Monde, a: Voix, velo: Voix) {
+    let premieres = (0..m.tels.len()).map(|i| m.voix(i, None));
+    let mut l: Vec<Aiguille> = m
+        .textes
+        .iter()
+        .map(|x| Aiguille::texte(x.clone(), x))
+        .collect();
+    l.push(Aiguille::texte("nom du fichier", NOM_FICHIER));
+    l.push(Aiguille::texte("contenu du fichier", CONTENU));
+    l.push(Aiguille::texte("nom de l'identité", NOM_AJOUTE));
+    l.push(Aiguille::octets(
+        "identifiant de l'identité",
+        &velo.soi.unwrap(),
+    ));
+    l.push(Aiguille::texte("description d'appel", &SDP[5..40]));
+    for v in premieres.chain([velo]) {
+        l.extend(m.secrets(v));
+    }
+    l.extend(m.tels.iter().flat_map(|x| x.compte.secrets()));
+    assert_eq!(m.srv.fouiller(&l), BTreeSet::new());
+    assert_eq!(m.srv.fouiller_memoire(&l), BTreeSet::new());
+
+    // Témoins : la fouille voit ce que le serveur a le droit de savoir, partout où il l'a.
+    let ik = [Aiguille::octets("ik", &a.ik)];
+    let vus = m.srv.fouiller(&ik);
+    assert!(vus.iter().any(|x| x.contains(".db")), "{vus:?}");
+    assert!(
+        vus.iter().any(|x| x.starts_with("/api/directory/")),
+        "{vus:?}"
+    );
+    assert_eq!(m.srv.fouiller_memoire(&ik).len(), 1);
+
+    pseudos(m);
+    identites_separees(m, a, velo);
+}
+
+/// Les pseudos, publics, ne sont que dans l'annuaire : ni dans les boîtes, ni dans les trames, ni dans
+/// les sorties.
+fn pseudos(m: &Monde) {
+    let l = PSEUDOS.iter().chain([&PSEUDO_AJOUTE]);
+    let l: Vec<Aiguille> = l
+        .flat_map(|p| [p.to_string(), p.to_lowercase(), pseudo_canon(p).to_string()])
+        .map(|p| Aiguille::texte(p.clone(), &p))
+        .collect();
+    let vus = m.srv.fouiller(&l);
+    let permis = |x: &&String| {
+        let l = [
+            "comptes.db",
+            "/api/account/",
+            "/api/directory/",
+            "/api/identities",
+        ];
+        let cle = x.starts_with("/api/requests/") && x.contains("/key : ");
+        cle || l.iter().any(|p| x.starts_with(p))
+    };
+    assert_eq!(
+        vus.iter().filter(|x| !permis(x)).collect::<Vec<_>>(),
+        Vec::<&String>::new()
+    );
+    assert!(vus.iter().any(|x| x.starts_with("comptes.db")), "témoin");
+}
+
+/// Rien, chez le serveur, ne met deux identités d'une personne ensemble.
+fn identites_separees(m: &Monde, a: Voix, velo: Voix) {
+    let l = [m.connus(a), m.connus(velo)];
+    let l = [Fouille::de(&l[0]), Fouille::de(&l[1])];
+    let presentes = |o: &[u8]| [0, 1].map(|i| !l[i].dans(o).is_empty());
+    let ensemble = [true, true];
+    let mut tables = BTreeSet::new();
+    for (table, octets) in m.srv.lignes() {
+        let p = presentes(&octets);
+        assert_ne!(p, ensemble, "deux identités dans une ligne de {table}");
+        tables.extend(
+            p.iter()
+                .enumerate()
+                .filter(|(_, x)| **x)
+                .map(|(i, _)| (i, table.clone())),
+        );
+    }
+    for i in [0, 1] {
+        for t in ["annuaire", "boites"] {
+            assert!(tables.contains(&(i, t.to_owned())), "témoin : {tables:?}");
+        }
+    }
+    let mut routes = 0;
+    for e in m.srv.http.borrow().iter() {
+        assert_ne!(
+            presentes(&e.octets),
+            ensemble,
+            "deux identités dans {}",
+            e.chemin
+        );
+        if e.chemin.starts_with("/api/identities") {
+            routes += 1;
+            assert!(!e.session, "session sur {}", e.chemin);
+        }
+    }
+    assert!(routes >= 2, "témoin");
+    let trames = m.srv.trames.borrow();
+    let connexions: BTreeSet<u64> = trames.iter().map(|t| t.connexion).collect();
+    let mut vues = [false; 2];
+    for c in connexions {
+        let l = trames.iter().filter(|t| t.connexion == c);
+        let p = presentes(&l.flat_map(|t| t.octets.clone()).collect::<Vec<u8>>());
+        assert_ne!(p, ensemble, "deux identités sur une connexion");
+        vues = [vues[0] | p[0], vues[1] | p[1]];
+    }
+    assert_eq!(vues, ensemble, "témoin");
+}
+
+/// Une app qui oublie de chiffrer son coffre : la fouille la voit, sur le disque, dans la requête et
+/// dans la mémoire.
+fn contre_epreuve(m: &mut Monde, z: Voix) {
+    const CLAIR: &str = "texte-laisse-en-clair-mb63";
+    let l = [Aiguille::texte("en clair", CLAIR)];
+    assert_eq!(m.srv.fouiller(&l), BTreeSet::new());
+    m.tels[z.tel]
+        .compte
+        .ecrire_en_clair(&m.srv, Sorte::Profil, CLAIR);
+    let vus = m.srv.fouiller(&l);
+    assert!(vus.iter().any(|x| x.contains(".db")), "{vus:?}");
+    assert!(
+        vus.iter()
+            .any(|x| x.starts_with("/api/account/vault/profile")),
+        "{vus:?}"
+    );
+    assert_eq!(m.srv.fouiller_memoire(&l).len(), 1);
+}
