@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
 	"github.com/skoow/shhdrop/server/internal/paris"
 )
@@ -62,6 +63,30 @@ func (e envCompte) reauth(t *testing.T, s string, a *webauthntest.Authentificate
 	w = e.do(req{method: "POST", path: "/api/account/reauth/finish", hdr: sess(s),
 		body: mustJSON(map[string]any{"but": "compte", "etape": etape, "credential": json.RawMessage(cred)})})
 	return w.Code, w.Body.String()
+}
+
+// Un identifiant de passkey de la plus grande taille permise (compte.CredIDMax) passe partout, signature RSA
+// comprise ; les autres routes gardent leur plafond de 4 Kio.
+func TestIdentifiantLePlusLong(t *testing.T) {
+	e := newEnvCompte(t)
+	in := e.inscrire(t, "203.0.113.125:1", "lou")
+	begin := e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(in.session), body: []byte(`{}`)})
+	etape, opts := etapeOptions(t, begin.Body.Bytes())
+	a := webauthntest.Nouveau(webauthntest.RS256)
+	a.TailleID = compte.CredIDMax
+	cred, p, err := a.Creer(opts, origineCompte, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/finish", hdr: sess(in.session), body: mustJSON(map[string]any{
+		"etape": etape, "credential": json.RawMessage(cred), "env": enc.EncodeToString(rnd(60)), "etiquette": enc.EncodeToString(rnd(64))})}), 200, `{}`)
+	in.auth, in.pk = a, p
+	if code, body := e.reauth(t, in.session, a, p); code != 200 {
+		t.Fatal("reauth :", code, body)
+	}
+	gros := []byte(`{"but":"compte"` + strings.Repeat(" ", maxJSON) + `}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(in.session), body: gros}), 400, "")
+	e.connecter(t, "203.0.113.125:1", in)
 }
 
 // But de la réauthentification : « compte », le seul, rend la session récente ; absent ou

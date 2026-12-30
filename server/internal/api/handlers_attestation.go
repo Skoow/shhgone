@@ -40,7 +40,7 @@ func (j *preuveJSON) lire() (*attestation.Preuve, error) {
 // attestationDebut : {} → { jeton }, à attester dans les 15 min.
 func (a compteAPI) attestationDebut(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}

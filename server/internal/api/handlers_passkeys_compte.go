@@ -10,8 +10,8 @@ import (
 // Passkeys du compte, réauthentification, nouvelle clé de récupération (conception du compte par
 // passkey §6.4). Toutes par une session (X-Shh-Session, lue par compteAPI.session).
 
-func (a compteAPI) sessionEtCorps(w http.ResponseWriter, r *http.Request, v any) (compte.Courante, bool) {
-	c, err := a.sessionPuis(r, func() error { return lire(w, r, v, maxJSON) })
+func (a compteAPI) sessionEtCorps(w http.ResponseWriter, r *http.Request, v any, max int64) (compte.Courante, bool) {
+	c, err := a.sessionPuis(r, func() error { return lire(w, r, v, max) })
 	if err != nil {
 		failCompte(w, err)
 		return c, false
@@ -28,7 +28,7 @@ func (a compteAPI) reauthDebut(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		But string `json:"but"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -52,7 +52,7 @@ func (a compteAPI) reauthFin(w http.ResponseWriter, r *http.Request) {
 		Etape      string          `json:"etape"`
 		Credential json.RawMessage `json:"credential"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxPasskey)
 	if !ok {
 		return
 	}
@@ -104,7 +104,7 @@ func (a compteAPI) passkeys(w http.ResponseWriter, r *http.Request) {
 // passkeysDebut : {} → { etape, options } (session récente).
 func (a compteAPI) passkeysDebut(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -124,7 +124,7 @@ func (a compteAPI) passkeysFin(w http.ResponseWriter, r *http.Request) {
 		Env        *string         `json:"env"`
 		Etiquette  *string         `json:"etiquette"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxPasskey)
 	if !ok {
 		return
 	}
@@ -160,7 +160,7 @@ func (a compteAPI) passkeysEnveloppe(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Env string `json:"env"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -182,7 +182,7 @@ func (a compteAPI) passkeysNommer(w http.ResponseWriter, r *http.Request) {
 		CredID    string `json:"cred_id"`
 		Etiquette string `json:"etiquette"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -204,7 +204,7 @@ func (a compteAPI) passkeysRetirer(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		CredID string `json:"cred_id"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -225,7 +225,7 @@ func (a compteAPI) recupRenouveler(w http.ResponseWriter, r *http.Request) {
 		VR   string `json:"v_r"`
 		EnvR string `json:"env_r"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}

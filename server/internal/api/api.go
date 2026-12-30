@@ -36,6 +36,7 @@ import (
 
 const (
 	maxJSON       = 4 << 10
+	maxPasskey    = 8 << 10          // réponse de passkey : identifiant de 1 023 octets, trois fois à l'ajout
 	captchaTTL    = 10 * time.Minute // durée du jeton shown_at (= celle du défi ALTCHA)
 	maxSegmentLen = segments.Header + segments.SegChunks*segments.ChunkCT
 )

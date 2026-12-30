@@ -57,13 +57,14 @@ type Authentificateur struct {
 	AAGUID   [16]byte
 	Format   string // format d'attestation ("none" par défaut)
 	Passkeys []*Passkey
+	TailleID int // octets de l'identifiant d'une passkey créée (32 par défaut)
 	// SansCredProps : ne pas rendre credProps ; SansPRF : PRF absente (enabled faux).
 	SansCredProps, SansPRF bool
 }
 
 // Nouveau : authentificateur « passkey synchronisée » typique (UV, BE, BS), AAGUID aléatoire.
 func Nouveau(alg int) *Authentificateur {
-	a := &Authentificateur{Alg: alg, UV: true, BE: true, BS: true, Format: "none"}
+	a := &Authentificateur{Alg: alg, UV: true, BE: true, BS: true, Format: "none", TailleID: 32}
 	rand.Read(a.AAGUID[:])
 	return a
 }
@@ -168,7 +169,7 @@ func (a *Authentificateur) Creer(optionsJSON []byte, origin, rpID string) ([]byt
 	if err != nil {
 		return nil, nil, err
 	}
-	p := &Passkey{ID: make([]byte, 32), UserHandle: uh, RPID: rpID, Alg: a.Alg, signer: signer, cose: cose}
+	p := &Passkey{ID: make([]byte, a.TailleID), UserHandle: uh, RPID: rpID, Alg: a.Alg, signer: signer, cose: cose}
 	rand.Read(p.ID)
 	rand.Read(p.prf[:])
 	rh := sha256.Sum256([]byte(rpID))

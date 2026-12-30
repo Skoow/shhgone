@@ -94,7 +94,7 @@ func TestLireGrosCorpsInterdit(t *testing.T) {
 	r := httptest.NewRequest("POST", "/", strings.NewReader(`{}`))
 	r.Header.Set("Content-Type", "application/json")
 	var v struct{}
-	_ = lire(httptest.NewRecorder(), r, &v, maxJSON+1)
+	_ = lire(httptest.NewRecorder(), r, &v, maxPasskey+1)
 }
 
 // Places prises : 503 busy, jamais 400.

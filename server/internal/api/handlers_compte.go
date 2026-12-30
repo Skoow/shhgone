@@ -163,7 +163,7 @@ func failCompte(w http.ResponseWriter, err error) {
 // lire : corps JSON strict (readJSONMax) et sans aucun `null`. Même échéance de lecture que
 // readJSONMax, posée avant la première lecture.
 //
-// Gros corps (max au-delà de maxJSON : coffres, fin d'inscription) : lus avant
+// Gros corps (max au-delà de maxPasskey : coffres, fin d'inscription) : lus avant
 // de pouvoir tout vérifier. Sans borne, quelques centaines de
 // connexions tenaient chacune 1 Mio pendant l'échéance de lecture et faisaient tuer le serveur
 // par le noyau. Trois garde-fous avant la première lecture :
@@ -171,7 +171,7 @@ func failCompte(w http.ResponseWriter, err error) {
 // grosCorps (64 en tout, 2 par connexion, 8 par bloc /48), sinon 503 busy et connexion fermée :
 // lireGros seulement, lire refuse un tel plafond (erreur de programmation).
 func lire(w http.ResponseWriter, r *http.Request, v any, max int64) error {
-	if max > maxJSON {
+	if max > maxPasskey {
 		panic("api : gros corps lu sans place (lireGros)")
 	}
 	return lireCorps(w, r, v, max)
@@ -180,7 +180,7 @@ func lire(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 // lireGros : lire, avec les garde-fous des gros corps. Places tenues sous la clé HMAC du jour du
 // limiteur : jamais le préfixe /64 ou /48 en clair comme clé de table.
 func (s *server) lireGros(w http.ResponseWriter, r *http.Request, v any, max int64) error {
-	if max > maxJSON {
+	if max > maxPasskey {
 		if r.ContentLength < 0 || r.ContentLength > max {
 			w.Header().Set("Connection", "close")
 			return errBadRequest
@@ -459,7 +459,7 @@ func (a compteAPI) pseudo(w http.ResponseWriter, r *http.Request) {
 		PCanon string `json:"p_canon"`
 		Pseudo string `json:"pseudo"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -584,7 +584,7 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 // supprimer : {} → {} (session récente ; plus d'attente).
 func (a compteAPI) supprimer(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}

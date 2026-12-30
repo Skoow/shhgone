@@ -41,7 +41,7 @@ func (a compteAPI) demander(w http.ResponseWriter, r *http.Request) {
 		Geste   string `json:"geste"`
 		Passkey string `json:"passkey"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -63,7 +63,7 @@ func (a compteAPI) demander(w http.ResponseWriter, r *http.Request) {
 // annuler : request/cancel {} (session récente du site) → {}.
 func (a compteAPI) annuler(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -83,7 +83,7 @@ func (a compteAPI) repondre(w http.ResponseWriter, r *http.Request) {
 		Passkey  string `json:"passkey"`
 		Accepter *bool  `json:"accepter"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -104,7 +104,7 @@ func (a compteAPI) reauthCle(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		AR string `json:"a_r"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}

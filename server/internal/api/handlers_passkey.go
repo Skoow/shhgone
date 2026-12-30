@@ -184,7 +184,7 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 		ShownAt     string          `json:"shown_at"`
 		Appareil    *appareilJSON   `json:"appareil"`
 	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
+	if err := lire(w, r, &b, maxPasskey); err != nil {
 		failCompte(w, err)
 		return
 	}

@@ -72,7 +72,7 @@ func (a compteAPI) ouvrirParCode(w http.ResponseWriter, r *http.Request) {
 // codeTelephone : phone/code {} (session récente) → { code, fin }.
 func (a compteAPI) codeTelephone(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -92,7 +92,7 @@ func (a compteAPI) fermerTelephone(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Passkey bool `json:"passkey"`
 	}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
@@ -106,7 +106,7 @@ func (a compteAPI) fermerTelephone(w http.ResponseWriter, r *http.Request) {
 // fermerSite : site/close {} (session récente de l'app) → {}.
 func (a compteAPI) fermerSite(w http.ResponseWriter, r *http.Request) {
 	var b struct{}
-	c, ok := a.sessionEtCorps(w, r, &b)
+	c, ok := a.sessionEtCorps(w, r, &b, maxJSON)
 	if !ok {
 		return
 	}
