@@ -290,3 +290,34 @@ func TestDemandeDeRetraitSansObjet(t *testing.T) {
 	}
 	b.demander(t, site, GesteCode)
 }
+
+// Passkey volée, qui rouvre le site juste avant l'échéance : retirée, elle ne garde aucune session.
+func TestPasskeyRetireeALEcheanceFermeSaSession(t *testing.T) {
+	b := nouveauBanc(t)
+	h, sienne, volee, _, site := b.vole(t)
+	b.demander(t, site, GestePasskeyTelephone)
+	b.clk.Add(24*time.Hour - 2*time.Minute)
+	pirate := b.sitePasskey(t, h, volee)
+	b.clk.Add(4 * time.Minute)
+	b.echeances(t)
+	b.exigerPasskeys(t, h, sienne)
+	if b.ouverte(pirate) {
+		t.Fatal("session de la passkey retirée encore ouverte")
+	}
+}
+
+// Le serveur s'arrête juste après avoir créé la session : elle est déjà liée à sa passkey, la retirer la ferme.
+func TestSessionLieeDesSaCreation(t *testing.T) {
+	b := nouveauBanc(t)
+	h, sienne, _, _, _ := b.vole(t)
+	if _, err := b.db.Exec(`DROP TABLE enveloppes`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.ouvrir(h, entree{cred: sienne, o: OptionsSession{Site: true}}, b.clk.Now()); err == nil {
+		t.Fatal("ouverture sans enveloppes acceptée")
+	}
+	var n int
+	if err := b.db.QueryRow(`SELECT count(*) FROM sessions WHERE h=? AND site=1 AND cred=?`, h[:], sienne).Scan(&n); err != nil || n != 1 {
+		t.Fatal("session sans passkey :", n, err)
+	}
+}

@@ -158,6 +158,28 @@ effacer_copie "$r"
 if restaurer_bases "$d" "$r" >/dev/null 2>&1; then ko "remise sans copie acceptée"; fi
 ok "copie effacée ; remise sans copie : refus"
 
+# comptes.db remise : un compte ou une identité supprimés depuis la copie (file du serveur, ou liste après une sauvegarde)
+# ne reviennent pas ; un nom étranger dans la file est ignoré.
+d=$work/v6/data r=$work/v6/retour
+mkdir -p "$d/supprimes" "$work/v6/comptes-supprimes"
+A=$(printf 'aa%.0s' {1..16}) B=$(printf 'bb%.0s' {1..16}) C=$(printf 'cc%.0s' {1..16}) I=$(printf 'dd%.0s' {1..16})
+sqlite3 "$d/comptes.db" "CREATE TABLE comptes(h BLOB PRIMARY KEY); CREATE TABLE passkeys(h BLOB REFERENCES comptes(h) ON DELETE CASCADE);
+	CREATE TABLE annuaire(id BLOB PRIMARY KEY); INSERT INTO comptes VALUES(x'$A'), (x'$B'), (x'$C'); INSERT INTO passkeys VALUES(x'$A'), (x'$B');
+	INSERT INTO annuaire VALUES(x'$I'), (x'$B'); PRAGMA user_version=6;"
+chown -R "$proprio" "$d"
+BASES_NOMS=(comptes)
+copie_bases "$d" "$r" sha256:ancienne >/dev/null || ko "comptes supprimés : copie refusée"
+: >"$d/supprimes/$A"
+: >"$d/supprimes/$I"
+: >"$d/supprimes/x'); DROP TABLE comptes;"
+printf '2026-12-30T120000Z %s\n' "${C^^}" >"$work/v6/comptes-supprimes/liste"
+sqlite3 "$d/comptes.db" "PRAGMA user_version=7;"
+restaurer_bases "$d" "$r" >/dev/null || ko "comptes supprimés : remise refusée"
+[ "$(sqlite3 "$d/comptes.db" "SELECT hex(h) FROM comptes; SELECT hex(h) FROM passkeys; SELECT hex(id) FROM annuaire; PRAGMA user_version;" | tr '\n' ' ')" = "${B^^} ${B^^} ${B^^} 6 " ] ||
+	ko "comptes supprimés revenus : $(sqlite3 "$d/comptes.db" "SELECT hex(h) FROM comptes;")"
+[ "$(stat -c '%u:%g %a' "$d/comptes.db")" = "$proprio 600" ] || ko "comptes supprimés : droits de la base"
+ok "remise : un compte supprimé depuis la copie ne revient pas"
+
 # messagerie.db : jamais copiée. Après une montée de schéma, la base en place repasse à l'ancien
 # schéma avec ses lignes du moment : un message effacé depuis la copie ne revient pas, aucun rang ne recule.
 d=$work/v4/data r=$work/v4/retour

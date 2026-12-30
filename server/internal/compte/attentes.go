@@ -317,8 +317,12 @@ func (s *Service) executer(ou string, now time.Time, args ...any) error {
 				}
 				// Devenue la seule du compte depuis la demande, elle reste, sauf si la clé de récupération l'a demandé :
 				// le site le voit (Etat.PasskeyRestante).
-				_, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND (? OR (SELECT count(*) FROM passkeys WHERE h=?) > 1)`,
-					e.cred, e.parCle, e.h[:])
+				if _, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND (? OR (SELECT count(*) FROM passkeys WHERE h=?) > 1)`,
+					e.cred, e.parCle, e.h[:]); err != nil {
+					return err
+				}
+				// La session du site ouverte par la passkey retirée part avec elle.
+				_, err := tx.Exec(`DELETE FROM sessions WHERE h=?1 AND site=1 AND cred=?2 AND NOT EXISTS (SELECT 1 FROM passkeys WHERE cred_id=?2)`, e.h[:], e.cred)
 				return err
 			})
 		}

@@ -237,13 +237,7 @@ func garderCredTx(tx *sql.Tx, tv [32]byte, cred []byte) error {
 	return err
 }
 
-// lierPasskey : la session du jeton tok (qui vient d'être créée) est liée à la passkey cred,
-// en mémoire et en base. Jamais dans une transaction (une seule connexion : voir garderCred).
-func (s *Service) lierPasskey(tok [32]byte, cred []byte) {
-	s.lierPasskeyMemoire(tok, cred)
-	s.garderCred(sha256.Sum256(tok[:]), cred)
-}
-
+// lierPasskeyMemoire : la session du jeton tok, qui vient d'être créée, est récente et liée à la passkey cred.
 func (s *Service) lierPasskeyMemoire(tok [32]byte, cred []byte) {
 	now := s.now()
 	s.act.modifier(sha256.Sum256(tok[:]), now, func(a *activite) { a.cred, a.passkey = bytes.Clone(cred), now.Add(dureePreuve) })

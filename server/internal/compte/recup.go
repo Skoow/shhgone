@@ -144,8 +144,17 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 			}
 		}
 		var err error
-		if ov.Jeton, err = s.creerSessionTx(tx, h, en.o, now); err != nil || en.o.Site {
+		if ov.Jeton, err = s.creerSessionTx(tx, h, en.o, now); err != nil {
 			return err
+		}
+		// Liée dès sa création : une passkey retirée au même instant ne laisse pas une session ouverte.
+		if en.cred != nil {
+			if err := garderCredTx(tx, sha256.Sum256(ov.Jeton[:]), en.cred); err != nil {
+				return err
+			}
+		}
+		if en.o.Site {
+			return nil
 		}
 		return entrerTx(tx, h, en.e, now)
 	})
@@ -173,7 +182,7 @@ func (s *Service) ouvrir(h [16]byte, en entree, now time.Time) (Ouverture, error
 	if ov.Enveloppes, err = s.enveloppesDe(en.cred); err != nil {
 		return Ouverture{}, err
 	}
-	s.lierPasskey(ov.Jeton, en.cred)
+	s.lierPasskeyMemoire(ov.Jeton, en.cred)
 	s.cpt.connexions.Add(1)
 	return ov, nil
 }

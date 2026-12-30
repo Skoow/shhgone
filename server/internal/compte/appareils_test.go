@@ -400,7 +400,7 @@ func TestDeconnecterEtRetirerLaPasskey(t *testing.T) {
 		t.Fatal(err)
 	}
 	refuse(site(sienne), app.Jeton) // celle du site aussi
-	b.s.lierPasskey(app.Jeton, volee.CredID)
+	b.s.garderCred(sha256.Sum256(app.Jeton[:]), volee.CredID)
 	c := site(sienne)
 	if et, err := b.s.Etat(c); err != nil || et.PasskeyTelephone == "" {
 		t.Fatal("retrait pas proposé :", err)

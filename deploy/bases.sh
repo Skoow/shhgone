@@ -156,6 +156,28 @@ copie_bases() {
 	sed 's/^/  copie : /; s/ \([0-9]*\)$/.db (schéma \1)/' "$dest/versions"
 }
 
+# _resupprimer <copie> <dossier des données> : les comptes et identités supprimés depuis la copie (file du serveur, liste
+# tenue par sauvegarder.sh) en sont effacés avant sa remise : une suppression faite ne revient jamais. Les identifiants
+# sont tirés au hasard et jamais réutilisés : toute la liste est rejouée.
+_resupprimer() {
+	local f=$1 data=$2 l ids t
+	l=$(dirname "$data")/comptes-supprimes/liste
+	ids=$({
+		[ ! -f "$l" ] || [ -L "$l" ] || cut -d' ' -f2 -- "$l"
+		[ ! -d "$data/supprimes" ] || ls -A -- "$data/supprimes"
+	} | grep -xE '[0-9A-Fa-f]{32}' | sort -u) || true
+	[ -n "$ids" ] || return 0
+	{
+		echo ".timeout 10000"
+		echo "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; BEGIN;"
+		for t in comptes:h annuaire:id; do
+			[ "$(_base_sql "$f" "SELECT count(*) FROM pragma_table_info('${t%:*}') WHERE name='${t#*:}';")" = 1 ] || continue
+			printf '%s\n' "$ids" | awk -v q="'" -v t="${t%:*}" -v c="${t#*:}" '{ print "DELETE FROM " t " WHERE " c "=x" q $1 q ";" }'
+		done
+		echo "COMMIT; PRAGMA wal_checkpoint(TRUNCATE);"
+	} | _base_sql "$f" >/dev/null && _effacer "$f-wal" "$f-shm" "$f-journal"
+}
+
 # restaurer_bases <dossier des données> <dossier de la copie> : serveur arrêté ; chaque base dont
 # le schéma a changé depuis la copie est remise à la copie. Rend 1 si une remise échoue (la
 # copie de cette base reste alors dans le dossier de la copie). Coupée à n'importe quelle étape, elle
@@ -194,6 +216,11 @@ restaurer_bases() {
 				continue
 			fi
 			dit="ramenée à son ancien schéma (${n:-?} → $v) ; perdu : $refus ligne(s) qu'il refuse"
+		fi
+		if [ "$b" = comptes ] && ! _resupprimer "$dest/$b.db" "$data"; then
+			echo "retour arrière : comptes supprimés pas effacés de la copie de $b.db" >&2
+			err=1
+			continue
 		fi
 		# Notée d'abord : sans son WAL, la base en place peut se dire à l'ancien schéma. Puis
 		# journaux effacés, copie mise à la place de la base par un seul renommage (-T : un lien posé

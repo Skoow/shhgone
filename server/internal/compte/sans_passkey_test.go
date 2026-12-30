@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"net/netip"
@@ -105,7 +106,7 @@ func TestDeconnecterAvecLaSeulePasskey(t *testing.T) {
 	for _, parCle := range []bool{true, false} {
 		b := nouveauBanc(t)
 		s := b.scene(t, "lea")
-		b.s.lierPasskey(s.app, b.credsDe(t, s.h)[0])
+		b.s.garderCred(sha256.Sum256(s.app[:]), b.credsDe(t, s.h)[0])
 		if !parCle {
 			s.site = b.sitePasskey(t, s.h, b.credsDe(t, s.h)[0])
 		}
