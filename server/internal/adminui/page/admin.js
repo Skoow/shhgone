@@ -252,6 +252,7 @@ function fermer(message) {
   session = null;
   $('nav').hidePopover();
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
+  oublierVersions();
   bannisVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
   for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
@@ -268,6 +269,10 @@ addEventListener('pagehide', () => fermer(''));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reveiller(); });
 $('quitter').addEventListener('click', () => { fermer(''); $('jeton').focus(); });
 
+// heureServeur : en secondes ; l'horloge de cet appareil peut être fausse.
+let decalage = 0; // du serveur, en ms (en-tête Date)
+const heureServeur = () => Math.floor((Date.now() + decalage) / 1000);
+
 async function appel(methode, chemin, corps) {
   const s = session;
   if (!s) throw new Error('session fermée');
@@ -280,6 +285,8 @@ async function appel(methode, chemin, corps) {
     // Tunnel figé : la lecture échoue. Actions : au-delà de l'échéance du serveur (20 s).
     signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : 30000)]),
   });
+  const date = Date.parse(r.headers.get('Date'));
+  if (date) decalage = date - Date.now();
   const json = await r.json().catch(() => null);
   if (session !== s) throw new Error('session fermée');
   return { ok: r.ok, statut: r.status, json };
@@ -361,7 +368,10 @@ async function suivre(s) {
     if (r === 'injoignable') { coupe = true; fraicheur(); await reprendre(s); continue; }
     suivreHistorique();
     suivreBannis();
-    if (tour % 10 === 0) chargerEntretien();
+    if (tour % 10 === 0) {
+      chargerEntretien();
+      if (!versionsLues) chargerVersions();
+    }
     await attendre(PAUSE);
   }
 }
@@ -373,7 +383,7 @@ async function reprendre(s) {
     await attendre(1000);
     const t = await lirePage().catch(() => null);
     if (session !== s) return;
-    if (t === maPage) { finisVieux = true; return; }
+    if (t === maPage) { finisVieux = true; oublierVersions(); return; }
     if (t !== null) { fermer(AUTRE_PAGE); return; }
     if (Date.now() - debut > GRACE) {
       fermer('Plus de nouvelles du serveur depuis 5 minutes. Le jeton a été oublié : rouvre le tunnel SSH, puis saisis-le de nouveau.');
@@ -399,7 +409,6 @@ $('entree').addEventListener('submit', async (ev) => {
   }
   $('entree').hidden = true;
   $('tableau').hidden = false;
-  chargerVersions();
   suivre(s);
 });
 
@@ -1149,7 +1158,7 @@ function dessinerCourbes() {
 
 // ----- Évolution par mois : douze mois, chacun devant le même mois de l'an dernier. -----
 
-let moisChoisi = 0; // 0 : le dernier mois fini
+let moisChoisi = 0; // 0 : le mois en cours
 let mesure = 0;
 
 // Mesures : libellé, clé.
@@ -1269,9 +1278,16 @@ async function suivreHistorique() {
   dessinerKpis();
 }
 
+let versionsLues = false; // ou en train de l'être
+
+// oublierVersions : le serveur a pu changer de version ; rien n'est affirmé avant de l'avoir relue.
+function oublierVersions() { versionsLues = false; revisionBuild = ''; }
+
 async function chargerVersions() {
+  versionsLues = true;
   const r = await envoyer('GET', '/api/versions');
-  if (!r || !r.ok || !r.json) return;
+  if (!r) return;
+  if (!r.ok || !r.json) { versionsLues = false; return; }
   const v = r.json, d = neuf('versions-faits');
   revisionBuild = v.revision || '';
   if (dernierEntretien) afficherEntretien(dernierEntretien);
@@ -1287,11 +1303,11 @@ async function chargerVersions() {
 
 let dernierEntretien = null;
 let entretienRate = false; // dernière lecture ratée
-let revisionBuild = ''; // build en service (/api/versions), pour ne pas le redire
+let revisionBuild = ''; // build en service (/api/versions) ; vide : inconnu
 
-// autreBuild : vrai si le commit n'est pas (ou pas sûrement) le build en service.
+// autreBuild : vrai si le commit n'est sûrement pas le build en service.
 function autreBuild(c) {
-  return !(revisionBuild.length >= 7 && c && c.slice(0, revisionBuild.length) === revisionBuild.slice(0, c.length));
+  return revisionBuild.length >= 7 && !!c && c.slice(0, revisionBuild.length) !== revisionBuild.slice(0, c.length);
 }
 
 const ETATS_ENTRETIEN = {
@@ -1334,7 +1350,7 @@ function faitPastille(dl, nom, niveau, mot) {
 
 // ilYa : « il y a 9 h », et la date exacte dessous.
 function ilYa(s) {
-  const d = Math.max(0, Math.floor(Date.now() / 1000) - s), f = document.createDocumentFragment();
+  const d = Math.max(0, heureServeur() - s), f = document.createDocumentFragment();
   const [n, u] = d < 60 ? [0] : d < 3600 ? [d / 60, 'min'] : d < 86400 ? [d / 3600, 'h'] : [d / 86400, 'j'];
   f.append(el('span', n ? 'il y a ' + Math.floor(n) + '\u00a0' + u : 'à l’instant'), el('span', heureFr(s), 'date'));
   return f;
@@ -1343,7 +1359,7 @@ function ilYa(s) {
 const quand = (s) => (s > 0 ? ilYa(s) : 'jamais');
 function autreCode(c) {
   const f = document.createDocumentFragment();
-  f.append(el('span', c ? c.slice(0, 12) : 'inconnue', 'code'), el('span', 'pas celle du code en service', 'date'));
+  f.append(el('span', c.slice(0, 12), 'code'), el('span', 'pas celle du code en service', 'date'));
   return f;
 }
 
@@ -1403,7 +1419,7 @@ function afficherEntretien(x) {
   etat(dp, 'Failles à traiter', 'dependances');
   if (p.etat !== 'inconnu') fait(dp, 'Vérifié', quand(p.controle));
   if (p.essai_rate) fait(dp, 'Dernier essai', 'raté ; la machine réessaie dans l’heure');
-  if (p.commit && autreBuild(p.commit) && p.commit !== x.deploiement.commit) fait(dp, 'Code vérifié', autreCode(p.commit));
+  if (autreBuild(p.commit) && p.commit !== x.deploiement.commit) fait(dp, 'Code vérifié', autreCode(p.commit));
   poser(dp);
 
   const te = neuf('ent-ecosystemes');
@@ -1455,7 +1471,7 @@ const FREQUENCE_ACTION = 15 * 60;
 function afficherActions(ac) {
   $('carte-ent-actions').hidden = !ac.possibles;
   if (!ac.possibles) return;
-  const maintenant = Math.floor(Date.now() / 1000);
+  const maintenant = heureServeur();
   for (const nom of ['sauvegarde', 'systeme', 'site']) {
     const a = ac[nom], d = neuf('act-' + nom);
     const [niveau, mot] = a.en_attente ? ['attention', 'Demandé, dans la minute'] : ETATS_ACTION[a.etat] || ['neutre', a.etat];

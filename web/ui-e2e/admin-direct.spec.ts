@@ -210,6 +210,55 @@ test("bannir demande un motif ; un numéro se cherche ; fichiers fermés : la pa
   await expect(page.locator("#bannis-total")).toHaveText("Personne");
 });
 
+test("appareil en avance d'une heure : les durées et l'attente entre deux demandes suivent l'heure du serveur", async ({ page }) => {
+  await page.addInitScript(() => {
+    const vrai = Date.now.bind(Date);
+    Date.now = () => vrai() + 3_600_000;
+  });
+  await page.route("**/api/entretien", async (r) => {
+    const rep = await r.fetch({ postData: "" });
+    const e = await rep.json();
+    e.fichier = "lu";
+    e.actions.possibles = true;
+    Object.assign(e.actions.sauvegarde, { etat: "reussie", debut: Math.floor(Date.now() / 1000) - 130, en_attente: false });
+    return r.fulfill({ response: rep, json: e });
+  });
+  await ouvrir(page);
+  await expect(page.locator("#act-sauvegarde")).toContainText("il y a 2\u00a0min");
+  await expect(page.locator("#act-sauvegarde")).toContainText("dans 13\u00a0min");
+  await expect(page.locator("#btn-sauvegarde")).toHaveAttribute("aria-disabled", "true");
+});
+
+test("version en service : relue après un échec et après une coupure ; inconnue, rien n'est affirmé", async ({ page }) => {
+  let lectures = 0;
+  let bonne = false;
+  await page.route("**/api/versions", async (r) => {
+    lectures++;
+    if (!bonne) return r.fulfill({ status: 500, json: {} });
+    return r.fulfill({ json: { go: "go1.26", revision: "abcdef0123456789", date_commit: 0, modifie: false } });
+  });
+  await page.route("**/api/entretien", async (r) => {
+    const rep = await r.fetch({ postData: "" });
+    const e = await rep.json();
+    e.fichier = "lu";
+    Object.assign(e.deploiement, { etat: "reussi", niveau: "ok", date: 1_790_000_000, version: "1.0.1", commit: "fedcba9876543210" });
+    return r.fulfill({ response: rep, json: e });
+  });
+  await ouvrir(page);
+  await expect(page.locator("#ent-deploiement")).toContainText("1.0.1");
+  await expect.poll(() => lectures).toBeGreaterThan(1);
+  await expect(page.locator("#ent-deploiement")).not.toContainText("pas celle du code en service");
+  bonne = true;
+  await expect(page.locator("#versions-faits")).toContainText("abcdef0123456789");
+  await expect(page.locator("#ent-deploiement")).toContainText("pas celle du code en service");
+  const avant = lectures;
+  await page.route("**/api/state", (r) => r.abort());
+  await expect(page.locator("#perdu")).toBeVisible();
+  await page.unroute("**/api/state");
+  await expect(page.locator("#fraicheur")).toHaveText("En direct");
+  await expect.poll(() => lectures).toBe(avant + 1);
+});
+
 test("après une coupure, un autre programme sur ce port n'a jamais le jeton", async ({ page }) => {
   await ouvrir(page);
   await page.route("**/*", (r) => r.abort());
