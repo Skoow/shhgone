@@ -23,6 +23,7 @@ Object.assign(ACT, {
   epingledisc(x, b) { const k = b.dataset.k; epingles.delete(k) || epingles.add(k); relit(x); },
   silence(x, b) { x.muet[b.dataset.k] = !x.muet[b.dataset.k]; relit(x); },
   archive(x, b) { const k = b.dataset.k, on = !archives.has(k); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
+  supappel(x, b) { const h = b.dataset.h; APPELSOTES.add(h); x.defais = () => APPELSOTES.delete(h); relit(x); x.dit("Appel supprimé", true); },
   supdisc(x, b) { const k = b.dataset.k; partis.add(k); x.defais = () => partis.delete(k); relit(x); x.dit("Discussion supprimée", true); },
   quitterdisc(x, b) { x.qui = b.dataset.k; x.sur(`Quitter ${NOMS[x.qui]} ?`, "Tu n'y recevras plus rien. Tes messages y restent jusqu'à la fin de leur minuteur.", "Quitter", "retire", "ferme"); },
   verrou1(x, b) {

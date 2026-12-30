@@ -30,6 +30,8 @@ demande lue à l'ouverture, au premier plan et à chaque réveil, verrou, répon
 à la première ouverture du nouveau téléphone, changer les secrets de lecture des boîtes : une app modifiée sur l'ancien les garde.
 
 **À améliorer, trouvé le 30 décembre**
+- **Moteur, avant la mise en ligne : suppression du compte (D42-236)** : l'app envoie « Tout effacer » dans toutes ses conversations avant de s'effacer, aussi quand elle apprend du
+  serveur que le compte est supprimé (401). Le site le dit déjà. Historique d'appels à 30 jours (`APPELS_MS`, D42-237), une ligne supprimable.
 - **Élevé : `messagerie.db` perdue (disque mort)**, chaque app croit ses conversations terminées et les efface toutes (`conversations.rs`, `PointInconnu`). Voulu : le serveur donne
   l'identifiant de sa base ; base neuve, l'app garde tout et recrée la boîte seule.
 - **Élevé : `comptes.db` restaurée**, le coffre revenu à un numéro plus ancien est refusé pour toujours (`coffres/ecriture.rs`). Voulu : l'app garde sa dernière copie scellée et

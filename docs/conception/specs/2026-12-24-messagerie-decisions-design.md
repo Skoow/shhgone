@@ -1332,3 +1332,16 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   fois ; le nouveau se connecte avec la passkey ou la clé de récupération, puis les tape. Le code seul n'ouvre rien : qui le lirait par-dessus l'épaule ne pourrait pas entrer.
   Passkey : retrouvée d'elle-même d'Android à Android (même compte Google) et d'iPhone à iPhone (même compte Apple) ; d'une marque à l'autre, QR code lu par l'ancien téléphone,
   ou clé de récupération.
+- **D42-235, la barre du haut va d'un bord à l'autre** (demande du propriétaire, 30 décembre 2026 ; remplace le dessin de D42-233) : sans arrondi, jusque sous l'encoche ; même
+  dessin sur Android. Bleu nuit pour un vocal, vert pour un appel. Photo avec, dessus, un micro ou un téléphone ; nom et temps ; les boutons ensemble à droite : pause et
+  arrêter, ou haut-parleur et raccrocher. Le trait bleu qui avance est dessous. La vitesse ne se règle que dans la discussion. Un appel qui arrive pendant qu'on est dans l'app
+  prend la même place : refuser, décrocher.
+- **D42-236, supprimer son compte efface aussi ses messages chez les autres**, lus ou non (demande du propriétaire, 30 décembre 2026 ; remplace la phrase « s'effacent à l'heure
+  choisie, pas avant »). C'est « Tout effacer », envoyé avant de partir. Le serveur ne sait pas quelles conversations sont à qui : c'est le téléphone qui envoie l'ordre, avant de
+  s'effacer lui-même, aussi quand la suppression vient du site. Limites, dites à l'écran : sans téléphone connecté, les messages partent à leur heure ; le téléphone de l'autre doit
+  avoir du réseau ; ce qui a été copié reste. **À coder dans le moteur avant la mise en ligne** : le site l'annonce déjà.
+- **D42-237, historique d'appels** : 30 jours sur le téléphone (décision du propriétaire, 30 décembre 2026 ; avant : 7 jours). Balayer une ligne la supprime aussitôt.
+- **D42-238, petits dessins** (demandes du propriétaire, 30 décembre 2026) : position en direct, un repère qui émet des ondes dans l'en-tête, à la place du bandeau ; le toucher
+  ouvre la carte. Répondeur : la bulle d'un vocal, son nom et sa durée au-dessus. Message système : « Message système » en étiquette sur le bord, l'important en gras, tout tient en
+  deux lignes. « Hors ligne » n'est plus affiché sous un nom : « En ligne » ou « Vu… ». Site : le temps du code se voit au contour qui se vide ; aucun téléphone dessiné quand il n'y
+  en a pas ; les 30 jours du nom de compte ne sont plus dits à la suppression (ils restent dans la page Confidentialité).

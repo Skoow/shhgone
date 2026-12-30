@@ -143,6 +143,12 @@ function glisseContact(x, l, e0) {
     l.animate([{ translate: `${d}px 0` }, { translate: "0 0" }], elan(d, -a.v(e.timeStamp))).onfinish = () => g.isConnected && g.replaceWith(l);
   });
 }
+const APPELSOTES = new Set();
+const glisseAppel = (x, l, e) => glisse(x, e, () => {
+  if (l.closest(".idg")) return l.closest(".idg");
+  const g = document.createElement("div"); g.className = "idg disc"; g.innerHTML = `<div class="idp"><div class="ida">${glisseSup("supappel", `data-h="${l.dataset.h}"`)}</div></div>`;
+  l.before(g); g.firstElementChild.prepend(l); return g;
+});
 function glisseLigne(x, l, e) {
   glisse(x, e, () => {
     if (l.closest(".idg")) return l.closest(".idg");
@@ -502,7 +508,7 @@ const ACT = {
     t.innerHTML = `<button class="ok" data-a="envoierep"><span>${ic("paper-plane-right!")}</span>Envoyer</button><button data-a="jetterep"><span>${ic("trash")}</span>Annuler</button>`;
   },
   jetterep(x) { x.enr = 0; x.va("conversation", { retour: 1 }); },
-  envoierep(x) { const s = Math.max(1, Math.round((Date.now() - x.enr) / 1000)); x.enr = 0; x.va("conversation"); x.ajoute(repondeur(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, s), "repond"); },
+  envoierep(x) { const s = Math.max(1, Math.round((Date.now() - x.enr) / 1000)); x.enr = 0; x.va("conversation"); x.ajoute(repondeur(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, s)); },
   rappeler(x) { x.va("appel"); },
   retourne(x, b) { b.closest(".moimeme").classList.toggle("dos"); },
   // verrou
@@ -654,7 +660,7 @@ function loupe(m) {
 const ipVisible = (k) => SW.ip[2] || k === "noe" ? "" : `<p class="ipm">${ic("eye")}Appel direct, adresses IP visibles</p>`;
 // Pendant un appel, un autre qui appelle ne sonne pas : un appel manqué, c'est tout.
 // Hors de l'app, l'appel est une notification : la toucher l'ouvre en grand. Toujours : décrocher à gauche, refuser à droite.
-const popAppel = (x) => { tonalite("Sonnerie"); const nom = nomMontre("lina"); $(".popa", x.el)?.remove(); x.el.insertAdjacentHTML("beforeend", `<div class="popa" role="alertdialog" aria-label="Appel entrant"><button class="qui2" data-va="entrant">${nom ? avs("lina") : `<span class="av anonyme">${ic("phone-incoming")}</span>`}<span><b>${nom ? NOMS.lina : "Appel Shhgone"}</b><small>Appel vocal</small></span></button><button class="rond oui2" data-va="appel" data-q="lina" aria-label="Décrocher">${ic("phone!")}</button><button class="rond non" data-a="refusepop" aria-label="Refuser">${ic("phone-x!")}</button></div>`); };
+const popAppel = (x) => { tonalite("Sonnerie"); const nom = nomMontre("lina"); $(".popa", x.el)?.remove(); x.el.insertAdjacentHTML("beforeend", `<div class="popa" role="alertdialog" aria-label="Appel entrant"><button class="qui2" data-va="entrant">${faceb("lina", "phone!", !nom)}<span><b>${nom ? NOMS.lina : "Appel Shhgone"}</b><small>Appel vocal</small></span></button><button class="rond non" data-a="refusepop" aria-label="Refuser">${ic("phone-x!")}</button><button class="rond oui2" data-va="appel" data-q="lina" aria-label="Décrocher">${ic("phone!")}</button></div>`); };
 // Une demande reçue en direct : la même ligne que dans la liste, posée en haut. Sans réponse, elle rejoint les demandes, à côté du titre.
 // Une seule à la fois, et jamais pendant un appel : les suivantes vont droit dans la pile.
 function arriveDemande(x, d) {

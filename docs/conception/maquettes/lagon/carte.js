@@ -9,11 +9,11 @@ const pins = (q) => pointeur(q, "vivant autre") + (directs.get(q) & 1 ? pointeur
 // Où est chacun sur la carte dessinée, et quand sa position a été reçue.
 const OU = { sarah: [28, 60, "à l'instant", "1,2 km"], lina: [62, 36, "il y a 1 min", "650 m"], papa: [63, 30, "il y a 2 min", "2,4 km"] }, ou = (q) => OU[q] || [44, 52, "il y a 3 min", "2 km"];
 const quiPartage = () => [...directs].filter(([, d]) => d & 2).map(([k]) => k);
-// Dans la conversation : un bandeau sous l'en-tête tant que la personne partage sa position.
-const bandeauDirect = (q) => (directs.get(q) & 2 ? `<button class="bandeaupos verre" data-a="cartedirect">${ic("map-pin")}<span><b>Position en direct</b><small>à ${ou(q)[3]}, ${ou(q)[2]}</small></span>${ic("caret-right")}</button>` : "");
+// Dans l'en-tête de la conversation : le repère et ses ondes, tant que la personne partage sa position. Il ouvre la carte.
+const boutonDirect = (q) => (directs.get(q) & 2 && !maille && !horsLigne ? `<button class="posdir" data-a="cartedirect" aria-label="${NOMS[q]} partage sa position, à ${ou(q)[3]} : voir la carte">${ic("map-pin")}</button>` : "");
 const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À ${ou(q)[3]}<i>${ou(q)[2]}</i></span></button>` : "");
 const ligneDirect = (q) => `<button class="ligne lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}"><span>Partager ma position</span><i class="int"></i></button>`;
-const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".bandeaupos", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", bandeauDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
+const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".posdir", x.el)?.remove(); $(".ctete .qui", x.el).insertAdjacentHTML("afterend", boutonDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
 const partage = (x, q, d) => { d ? directs.set(q, d) : directs.delete(q); montreDirect(x, q); };
 Object.assign(ACT, {
   direct(x, b) {
