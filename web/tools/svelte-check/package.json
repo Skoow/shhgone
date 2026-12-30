@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "devDependencies": {
     "svelte": "5.61.1",
-    "svelte-check": "4.8.1",
+    "svelte-check": "4.8.2",
     "typescript": "6.0.3"
   }
 }
