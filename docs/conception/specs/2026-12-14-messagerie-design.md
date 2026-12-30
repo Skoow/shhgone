@@ -411,9 +411,11 @@ lot de corrections du 16 décembre.
     exacte : les messages gardés se lisent, ceux qui sont échus sont effacés avant tout affichage, les autres à leur heure. Ce
     qu'on écrit attend le réseau. Gardés avec : le pseudo des contacts et le réglage « Vu », que seul le coffre du serveur
     donnait. Rien d'autre ne s'ouvre : ni appel, ni recherche, ni bouclier ; la session et le compte ne sont vérifiés qu'au retour du réseau.
-  - Téléphone redémarré sans réseau, compteur qui recule, démarrage inconnu : aucune heure prouvable, donc rien ne s'ouvre ni ne
-    s'affiche (`SansHeure`), jamais l'horloge murale à la place. Un message dont le minuteur finit app fermée reste chiffré sur le
-    disque ; il est effacé à l'ouverture suivante, avant tout affichage. Rien n'est effacé à tort.
+  - Téléphone redémarré sans réseau, compteur qui recule, démarrage inconnu : l'heure exacte est inconnue, donc rien ne s'ouvre ni ne
+    s'affiche (`SansHeure`), jamais l'horloge murale à la place. L'effacement continue à une « heure au moins » (dernière heure
+    gardée plus le temps compté allumé) : en retard au pire, jamais trop tôt (D42-229).
+  - App fermée : le ménage tourne à chaque réveil accordé par le téléphone, sinon à l'ouverture, avant tout affichage (D42-230,
+    `2026-12-30-garde-fous.md` §7).
   - Limite : un téléphone déverrouillé de force (root, jailbreak) peut mentir sur son compteur et son démarrage ; il peut aussi
     lire la mémoire de l'app, ce qu'aucune messagerie n'empêche.
   - Horloge monotone qui n'aurait pas compté la veille (app mal faite) : effacement en retard, rattrapé à la réponse suivante.

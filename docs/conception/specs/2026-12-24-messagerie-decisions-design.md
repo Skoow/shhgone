@@ -1274,7 +1274,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-226, statistiques** (décision du propriétaire, 30 décembre 2026) : le tableau de bord compare les mois et les années (comptes créés, comptes actifs, messages).
   Des totaux seulement, jamais une donnée par personne ; les comptes actifs se comptent par mois, avec le mois du dernier usage déjà gardé.
 - **D42-227, appels et hors ligne** (décision du propriétaire, 30 décembre 2026) : raccrocher passe par le serveur et ferme aussitôt chez l'autre ; l'autre disparu est
-  raccroché après 16 s de silence. L'app relancée sans réseau montre les messages encore valides, si le téléphone n'a pas redémarré ; les échus sont effacés avant l'affichage.
+  raccroché après 16 s de silence. L'app relancée sans réseau montre les messages encore valides, si le téléphone n'a pas redémarré ; les échus sont effacés avant l'affichage
+  (redémarré : D42-229).
   Une réaction ou une modification faite hors ligne attend jusqu'à 7 jours. Un téléphone absent retrouve ses discussions jusqu'à 7 jours.
 - **D42-228, un téléphone déconnecté ne peut plus rien** (demande du propriétaire, 30 décembre 2026 : rien ne se décide dans l'app, une app modifiée ne doit pas marcher).
   Principe « ne jamais faire confiance, toujours vérifier » : chaque accès se prouve de nouveau, souvent, au serveur.
