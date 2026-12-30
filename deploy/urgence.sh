@@ -1469,7 +1469,7 @@ cas_systeme() {
 
 cas_restauration() {
 	titre "Essai de restauration"
-	dire "Rappel mensuel : essaie une restauration sur UNE AUTRE machine (jamais celle-ci), avec deploy/restaurer.sh (README §12.5)." \
+	dire "Essaie une restauration sur UNE AUTRE machine (jamais celle-ci), avec deploy/restaurer.sh (README §12.5)." \
 		"Une sauvegarde jamais relue n'est pas une sauvegarde."
 	resultat 1
 }

@@ -1023,7 +1023,7 @@ if [[ ${n_maj:-} =~ ^[0-9]{1,6}$ && ${n_secu:-} =~ ^[0-9]{1,6}$ ]]; then
 fi
 ntp=$(lire SHH_ALERTE_NTP timeout 10 timedatectl show -p NTPSynchronized --value)
 if [ -n "$ntp" ] && [ "$ntp" != yes ]; then
-	envoyer horloge $JOUR "horloge non synchronisée (timedatectl) : échéances des liens et codes à usage unique faussés"
+	envoyer horloge $JOUR "horloge non synchronisée (timedatectl) : durées de vie des messages, clés du jour et codes à usage unique faussés"
 fi
 unites=$(lire SHH_ALERTE_UNITES timeout 10 systemctl --failed --no-legend --plain | awk '{print $1}' | grep -c . || true)
 if [ "${unites:-0}" -gt 0 ]; then
