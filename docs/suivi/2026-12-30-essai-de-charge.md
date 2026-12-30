@@ -3,6 +3,8 @@
 Demande du propriétaire : ce qui compte est le nombre de requêtes **en même temps**, toutes tâches confondues ; trouver ce
 qui bloque et accélérer, sans rien retirer à la sécurité ni à la confidentialité.
 
+Suite, avec des gains de plus et la machine visée : `2026-12-31-essai-de-charge-suite.md`.
+
 ## 1. En bref
 
 - **Avant** : le serveur cassait dès **200 messages par seconde** (1,3 s d'attente médiane pour un dépôt), parce qu'une seule
@@ -78,7 +80,7 @@ en bout du site, moteur contre le vrai serveur, essais de bases, d'intégrité e
 - **Requêtes sans index** : aucune sur un chemin fréquent. Balayages restants : démarrage, purges et tableau de bord.
 - **Mémoire** : elle redescend après la charge (240 à 365 Mio), le journal SQLite revient à 0. Aucun vidage raté avec les lecteurs à part.
 - Écarté : regrouper aussi les écritures de `comptes.db` (peu nombreuses, ne limitent rien) ; `fermee` avant `point` dans
-  `boites` (aucun gain sur le banc isolé, au plus 1 % du processeur sous charge, et un test du moteur fige cet ordre) ; un minuteur commun aux connexions (2 % d'un cœur par 1 000 téléphones).
+  `boites` (sans objet : le point est sorti de la table le 31) ; un minuteur commun aux connexions (2 % d'un cœur par 1 000 téléphones).
 
 ## 6. Limites de cet essai
 
