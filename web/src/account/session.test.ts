@@ -763,6 +763,30 @@ describe("session et déconnexion", () => {
     }
   });
 
+  it("suppression jamais arrivée au serveur : une session échue ensuite n'est pas un compte supprimé", async () => {
+    await inscription("Lea");
+    await C.confirmerParPasskey();
+    coupure("/account/delete", () => true, true);
+    await expect(C.supprimerTout()).rejects.toThrow("reseau");
+    srv.sessions.clear();
+    await C.verifierAuRetour();
+    expect(C.account.supprime).toBe(false);
+    expect(C.account.sessionFermee).toBe("session");
+    expect(signalees).toEqual([]);
+  });
+
+  it("suppression ratée puis une requête réussie : oubliée", async () => {
+    await inscription("Lea");
+    await C.confirmerParPasskey();
+    coupure("/account/delete", () => true, true);
+    await expect(C.supprimerTout()).rejects.toThrow("reseau");
+    await C.etatCompte();
+    srv.fermer("supprime"); // supprimé depuis l'app
+    await C.verifierAuRetour();
+    expect(C.account.supprime).toBe(false);
+    expect(C.account.sessionFermee).toBe("supprime");
+  });
+
   it("autre onglet : un signal de déconnexion efface la mémoire du compte ici ; aucun secret sur le canal", async () => {
     await inscription();
     const arret = C.ecouterAutresOnglets();

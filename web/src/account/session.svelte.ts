@@ -140,7 +140,7 @@ let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: Parcours;
 let cleAttendue: { ouv: api.Ouverture; prf: Bytes | null } | null = null;
 /** Nouvelle clé de récupération montrée, pas encore enregistrée. */
 let nouvelleCle: { r: Bytes; texte: string } | null = null;
-/** Suppression du compte envoyée, réponse perdue : un 401 dit alors qu'elle est faite, et ceci vide l'appareil. */
+/** Suppression du compte envoyée, réponse perdue : un 401 « supprime » dit qu'elle est faite, et ceci la finit ici. */
 let suppressionEnvoyee: (() => Promise<void>) | null = null;
 
 const fraiche = (p: Prete | null): p is Prete => p !== null && deps.maintenant() - p.recue < VALIDITE_MS;
@@ -180,10 +180,12 @@ const marquer = (e: Error) => void (account.erreur = e.message === "coffre_recul
 async function garde<T>(f: () => Promise<T>): Promise<T> {
   const avant = oublis;
   try {
-    return await f();
+    const v = await f();
+    suppressionEnvoyee = null; // la session vit encore
+    return v;
   } catch (e) {
     if (avant !== oublis) throw e;
-    if (e instanceof api.CompteError && e.status === 401) await (suppressionEnvoyee ?? (() => oublierFermee(raison(e))))();
+    if (e instanceof api.CompteError && e.status === 401) await (e.code === "supprime" && suppressionEnvoyee ? suppressionEnvoyee() : oublierFermee(raison(e)));
     else if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     throw e;
   }
