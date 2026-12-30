@@ -336,11 +336,12 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 		}
 		return ecarts
 	}
-	// verifier : chaque nombre, dans la seconde (repos des agrégats compris).
+	// verifier : chaque nombre exact, en 10 s au plus : les agrégats se reposent 20 fois le temps de leur lecture, plus d'une
+	// seconde sur une machine chargée.
 	verifier := func(quand string) {
 		t.Helper()
 		var ecarts []string
-		for fin := time.Now().Add(time.Second); time.Now().Before(fin); time.Sleep(10 * time.Millisecond) {
+		for fin := time.Now().Add(10 * time.Second); time.Now().Before(fin); time.Sleep(10 * time.Millisecond) {
 			if ecarts = comparer(quand); len(ecarts) == 0 {
 				return
 			}
