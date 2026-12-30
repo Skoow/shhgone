@@ -17,7 +17,7 @@
     <span class="choix"><b>{t("accueil.v.lu")}</b><b class="pris">{t("accueil.v.heure")}</b><b>{t("accueil.v.jour")}</b><b>{t("accueil.v.semaine")}</b></span>
   {:else if nom === "protege"}
     <span class="moi cle"><Lock size={18} strokeWidth={2} />{t("accueil.v.protege")}</span>
-    <span class="code"><i class="mis"></i><i class="mis"></i><i></i><i></i></span>
+    <span class="meta"><Check size={16} strokeWidth={2.4} />{t("accueil.v.reconnu")}</span>
   {:else if nom === "ids"}
     <span class="ligne">{@render rond("bleu")}<span><b>Alix</b>{t("accueil.v.ids.1")}</span></span>
     <span class="ligne">{@render rond("violet")}<span><b>A. Morel</b>{t("accueil.v.ids.2")}</span></span>
@@ -106,21 +106,6 @@
   .choix .pris {
     background: var(--accent);
     color: var(--on-accent);
-  }
-  .code {
-    display: flex;
-    justify-content: center;
-    gap: 14px;
-    margin-block-start: 14px;
-  }
-  .code i {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 2px var(--accent-text);
-  }
-  .code .mis {
-    background: var(--accent-text);
   }
   .ligne {
     display: flex;
