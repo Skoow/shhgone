@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/historique"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // Config : ce dont la page a besoin, fourni par cmd/shhdrop. Les fonctions sont celles de
@@ -37,8 +38,8 @@ type Config struct {
 	Peers []netip.Prefix
 	// State : état agrégé, lu à chaque demande ; seuls ses compteurs lents sont gardés (lent.go).
 	State func() (State, error)
-	// Freeze, Unfreeze : gel et dégel des nouveaux comptes et des nouveaux fichiers (fichier « frozen »).
-	Freeze, Unfreeze func() error
+	// Geler, Degeler : gel et dégel (maintenance.GelComptes ou GelFichiers).
+	Geler, Degeler func(gel string) error
 	// Now : horloge (nil : time.Now).
 	Now func() time.Time
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
@@ -158,11 +159,12 @@ type file struct {
 //	GET  /, /admin.css, /admin.js   la page (aucune donnée, aucun secret : servie sans jeton)
 //	GET  /api/state                  état agrégé (State)
 //	GET  /api/history                totaux des 90 derniers jours (historique.Jour, D42-57)
-//	GET  /api/versions               Go, révision, modules du binaire (Versions, D42-57)
+//	GET  /api/versions               Go et révision du binaire (Versions, D42-57)
 //	GET  /api/entretien              état d'entretien écrit par la machine (D42-71)
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
 //	                                 CORPS ; seulement un fichier de demande déposé (actions.go)
-//	POST /api/freeze, /api/unfreeze   gel et dégel
+//	POST /api/freeze/comptes, /api/freeze/fichiers      gel des nouveaux comptes, des nouveaux fichiers
+//	POST /api/unfreeze/comptes, /api/unfreeze/fichiers  dégel
 //	POST /api/banned                { page } (liste ; jamais de paramètre d'URL)
 //	POST /api/banned/action         { id, action: "lever" }
 //	POST /api/ban                { pseudo, motif }
@@ -301,10 +303,14 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, e)
 	case "POST /api/entretien/action":
 		a.demanderAction(w, r)
-	case "POST /api/freeze":
-		a.act(w, r, a.c.Freeze)
-	case "POST /api/unfreeze":
-		a.act(w, r, a.c.Unfreeze)
+	case "POST /api/freeze/comptes":
+		agir(w, a.c.Geler, maintenance.GelComptes)
+	case "POST /api/freeze/fichiers":
+		agir(w, a.c.Geler, maintenance.GelFichiers)
+	case "POST /api/unfreeze/comptes":
+		agir(w, a.c.Degeler, maintenance.GelComptes)
+	case "POST /api/unfreeze/fichiers":
+		agir(w, a.c.Degeler, maintenance.GelFichiers)
 	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban", "GET /api/accounts":
 		if a.c.Comptes == nil {
 			refuse(w)
@@ -405,8 +411,8 @@ func (a *admin) authorized(r *http.Request) bool {
 // act : gel ou dégel. Pas de contrôle d'origine en plus : une requête forgée par un autre
 // site ne peut pas poser l'en-tête Authorization (il exige une autorisation CORS que ce
 // serveur ne donne jamais), et le serveur ne lit aucun en-tête hors de sa liste blanche (§36 S2).
-func (a *admin) act(w http.ResponseWriter, r *http.Request, f func() error) {
-	if err := f(); err != nil {
+func agir(w http.ResponseWriter, f func(string) error, gel string) {
+	if err := f(gel); err != nil {
 		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 		return
 	}

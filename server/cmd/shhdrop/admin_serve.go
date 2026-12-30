@@ -78,12 +78,11 @@ func startAdmin(cfg config.Config, out io.Writer, d adminDeps) (stop func()) {
 // SHH_COMPTES=1 (sinon ces routes répondent comme une route inconnue).
 func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	hote, _, _ := net.SplitHostPort(cfg.AdminListen) // forme vérifiée par config
-	gel := filepath.Join(cfg.DataDir, "frozen")
 	c := adminui.Config{
 		TokenHash: cfg.AdminTokenHash, Peers: cfg.TrustedProxies, Host: hote, Now: cfg.Now,
-		State:    func() (adminui.State, error) { return adminState(cfg, d) },
-		Freeze:   func() error { return freeze(gel) },
-		Unfreeze: func() error { return unfreeze(gel) },
+		State:   func() (adminui.State, error) { return adminState(cfg, d) },
+		Geler:   func(f string) error { return freeze(filepath.Join(cfg.DataDir, f)) },
+		Degeler: func(f string) error { return unfreeze(filepath.Join(cfg.DataDir, f)) },
 	}
 	if d.cpt != nil {
 		c.Comptes = &adminui.Comptes{Agregats: d.cpt.Agregats, Liste: d.cpt.ListeBans, Lever: d.cpt.LeverBan,
@@ -109,12 +108,12 @@ func bannirPseudo(s *compte.Service, pseudo []byte, motif uint8) (compte.BanVue,
 	return s.Bannir(h, motif)
 }
 
-// unfreeze retire le fichier de gel ; idempotent.
-func unfreeze(frozen string) error {
-	if err := os.Remove(frozen); err != nil && !errors.Is(err, fs.ErrNotExist) {
+// unfreeze retire un fichier de gel ; idempotent.
+func unfreeze(gel string) error {
+	if err := os.Remove(gel); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	sansDate(filepath.Dir(frozen)) // l'heure du dégel ne reste pas sur le dossier (freeze)
+	sansDate(filepath.Dir(gel)) // l'heure du dégel ne reste pas sur le dossier (freeze)
 	return nil
 }
 
@@ -123,7 +122,8 @@ func unfreeze(frozen string) error {
 func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	var st adminui.State
 	st.Sante = adminui.Sante{DepuisS: int64(time.Since(d.start) / time.Second),
-		Gele: maintenance.Gele(filepath.Join(cfg.DataDir, "frozen")), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
+		ComptesGeles:  maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelComptes)),
+		FichiersGeles: maintenance.Gele(filepath.Join(cfg.DataDir, maintenance.GelFichiers)), ComptesActif: d.cpt != nil, Origine: cfg.Origin,
 		VidagesRates: d.vidagesRates(), RelaisTurn: len(cfg.TurnURLs) != 0}
 	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && st.Sante.ComptesActif // comme /api/status
 	st.Sante.Maintenance = "aucune"

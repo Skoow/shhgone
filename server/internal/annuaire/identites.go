@@ -78,7 +78,8 @@ func (s *Service) CreerIdentite(e Ecriture, jours int, jeton []byte) (entree []b
 			return err
 		}
 		l.ajoutee = &a
-		return ecrireTx(tx, l)
+		_, err = ecrireTx(tx, l)
+		return err
 	})
 	if err != nil {
 		return nil, 0, err
@@ -97,7 +98,7 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 	}
 	errJeton := s.jetons.verifier(Demande, jeton)
 	now := s.now().Unix()
-	var jetable bool
+	var jetable, oublie bool
 	err := s.tx(func(tx *sql.Tx) error {
 		avant, err := s.ajouteeTx(tx, e.SBoite)
 		switch {
@@ -126,10 +127,14 @@ func (s *Service) EcrireIdentite(e Ecriture, jeton []byte) ([]byte, error) {
 			return err
 		}
 		l.ajoutee = &a
-		return ecrireTx(tx, l)
+		oublie, err = ecrireTx(tx, l)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if oublie {
+		s.vider()
 	}
 	return s.entree(e, jetable), nil
 }
@@ -154,11 +159,8 @@ func (s *Service) PoserKeyPackagesIdentite(sBoite [32]byte, kps [][]byte, dernie
 // id serait noté à la même minute que le h d'un compte supprimé avec elle, ce qui écrirait leur
 // lien.
 func (s *Service) SupprimerIdentite(sBoite [32]byte) error {
-	return s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *sql.Tx) error {
 		l, err := s.ajouteeTx(tx, sBoite)
-		if errors.Is(err, ErrSansEntree) {
-			return nil
-		}
 		if err != nil {
 			return err
 		}
@@ -172,6 +174,14 @@ func (s *Service) SupprimerIdentite(sBoite [32]byte) error {
 			s.now().Unix()/jourS*jourS, l.id[:])
 		return err
 	})
+	if errors.Is(err, ErrSansEntree) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	s.vider()
+	return nil
 }
 
 // memePseudo : p est le pseudo de l'identité ajoutée l (casse ignorée, comme p_exact).

@@ -8,7 +8,7 @@ import (
 
 func TestGele(t *testing.T) {
 	d := t.TempDir()
-	f := filepath.Join(d, "frozen")
+	f := filepath.Join(d, GelComptes)
 	if Gele(f) {
 		t.Fatal("gelé sans fichier")
 	}

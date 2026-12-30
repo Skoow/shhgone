@@ -56,7 +56,6 @@ describe("toutes les cartes de message passent par CarteMessage", () => {
   const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
   it.each([
     "../routes/ErrorPage.svelte",
-    "../routes/Arrete.svelte",
     "../routes/compte/Supprimer.svelte",
     "../routes/compte/Connexion.svelte",
   ])("%s", (p) => {
@@ -75,7 +74,6 @@ describe("titres des cartes : courts, sur une ligne à 360 px (5 décembre)", ()
     "error.unsupported.title",
     "account.delete.done",
     "account.login.success",
-    "arrete.title",
   ] as const;
   it.each(TITRES)("%s", (k) => {
     for (const d of [fr, en]) expect([...d[k]].length, `${k} : « ${d[k]} »`).toBeLessThanOrEqual(22);

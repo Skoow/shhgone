@@ -2,7 +2,7 @@
 import { expect, test } from "./fixtures";
 
 test("en-tête : le logo est une image nommée « Shhgone », dans le lien d'accueil", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/unknown");
   const logo = page.locator("header a").first().getByRole("img", { name: "Shhgone" });
   await expect(logo).toBeVisible();
 });
@@ -23,7 +23,7 @@ test("logo : l'élément LCP de l'accueil n'est pas le logo", async ({ page, shh
 });
 
 test("icônes : liens présents dans <head>, fichiers servis (200, bon type)", async ({ page, request, shh }) => {
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/unknown");
   const links = await page.$$eval("link[rel~='icon'], link[rel='apple-touch-icon']", (ls) =>
     ls.map((l) => (l as HTMLLinkElement).getAttribute("href")!),
   );

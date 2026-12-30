@@ -198,8 +198,8 @@ export type Ouverture = { session: string; h: Bytes; credId: Bytes; enveloppes: 
  * Fin de connexion, avec la preuve anti-robot (décision du 26 novembre) : elle part ici, APRÈS
  * le geste, jamais avec connexion/debut, chargée avant le geste.
  */
-export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean; etiquette: Bytes | null; appareil: SignatureAppareil }, p: Preuve): Promise<Ouverture | Attente> {
-  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p), appareil: appareil(b.appareil) } });
+export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean; appareil: SignatureAppareil }, p: Preuve): Promise<Ouverture | Attente> {
+  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, ...champsPreuve(p), appareil: appareil(b.appareil) } });
   return attente(o, null) ?? ouverture(o);
 }
 
@@ -218,11 +218,11 @@ function ouverture(o: Obj): Ouverture {
   };
 }
 
-/** Par la clé de récupération : A_r seulement (jamais R ni KEK_r) ; session récente, marquée « par la clé ». */
+/** Par la clé de récupération : A_r seulement (jamais R ni KEK_r) ; session récente. */
 export type OuvertureRecup = { session: string; h: Bytes; envR: Bytes; blobProfil: Bytes; genProfil: number; blobPrive: Bytes; genPrive: number };
 
-export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etiquette: Bytes | null; appareil: SignatureAppareil }, p: Preuve): Promise<OuvertureRecup | Attente> {
-  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p), appareil: appareil(b.appareil) } });
+export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; appareil: SignatureAppareil }, p: Preuve): Promise<OuvertureRecup | Attente> {
+  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), persistante: b.persistante, ...champsPreuve(p), appareil: appareil(b.appareil) } });
   return attente(o, null) ?? ouvertureRecup(o);
 }
 
@@ -386,37 +386,12 @@ export async function changerPseudo(n: Net, session: string, pCanon: string, pse
   await appel(n, "POST", "username", { session, body: { p_canon: pCanon, pseudo: pseudo.toLowerCase() } });
 }
 
-/**
- * Nom d'appareil de la session courante (64 octets chiffrés par K_etiquette). Après une
- * connexion seulement : K_etiquette vient de K_compte, que l'appareil n'ouvre qu'avec la réponse.
- */
-export async function etiquetterSession(n: Net, session: string, etiquette: Bytes): Promise<void> {
-  await appel(n, "POST", "sessions/label", { session, body: { etiquette: b64u(etiquette) } });
-}
-
 /** Déconnexion : `keepalive` pour qu'elle parte même si l'onglet se ferme aussitôt. */
 export async function deconnexion(n: Net, session: string): Promise<void> {
   await appel(n, "POST", "signout", { session, body: {}, keepalive: true });
 }
 
-// --- Appareils, export, suppression (session) -------------------------------------------------
-
-/** Une session du compte (§8.5) : mois d'ajout, nom chiffré par l'appareil (ou aucun), ouverte par la clé de récupération. */
-export type SessionAppareil = { sid: string; ajoutee: string; etiquette: Bytes | null; courante: boolean; persistante: boolean; parRecup: boolean };
-
-export async function sessions(n: Net, session: string): Promise<SessionAppareil[]> {
-  const o = await appel(n, "GET", "sessions", { session });
-  if (!Array.isArray(o.sessions)) throw invalide();
-  return o.sessions.map((v: unknown) => {
-    if (typeof v !== "object" || v === null) throw invalide();
-    const s = v as Obj;
-    octets(s, "sid", 16);
-    if (typeof s.ajoutee !== "string" || !MOIS.test(s.ajoutee) || typeof s.courante !== "boolean" || typeof s.persistante !== "boolean" || typeof s.par_recup !== "boolean") throw invalide();
-    const e = octets(s, "etiquette");
-    if (e.length !== 0 && e.length !== 64) throw invalide();
-    return { sid: s.sid as string, ajoutee: s.ajoutee, etiquette: e.length === 0 ? null : e, courante: s.courante, persistante: s.persistante, parRecup: s.par_recup };
-  });
-}
+// --- Suppression (session) -------------------------------------------------
 
 /** Suppression du compte (session récente). */
 export async function supprimer(n: Net, session: string): Promise<void> {

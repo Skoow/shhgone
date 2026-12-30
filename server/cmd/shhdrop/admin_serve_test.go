@@ -22,6 +22,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/store"
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
@@ -136,7 +137,7 @@ func TestTableauDeBord(t *testing.T) {
 	}
 	if st.Stockage.Plafond != 1<<30 || st.Stockage.Restant != 1<<30 ||
 		st.Stockage.DisqueLibre == 0 || st.Stockage.DisqueTotal < st.Stockage.DisqueLibre ||
-		st.Sante.Gele || st.Sante.ComptesActif ||
+		st.Sante.ComptesGeles || st.Sante.FichiersGeles || st.Sante.ComptesActif ||
 		st.Memoire.Goroutines == 0 || st.Memoire.Utilisee == 0 ||
 		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 || st.Capacite.AppelsDisqueMax == 0 ||
 		st.Sante.RelaisTurn ||
@@ -163,9 +164,9 @@ func TestTableauDeBord(t *testing.T) {
 	if chainesDe(brutH, &chainesH); len(chainesH) != 0 {
 		t.Fatalf("chaînes dans l'historique : %q", chainesH)
 	}
-	// Versions (D42-57) : modules du binaire, sans réseau.
+	// Versions (D42-57), sans réseau.
 	if code, body := adminReq(t, "GET", "http://"+adm+"/api/versions", jetonAdmin, ""); code != 200 ||
-		!strings.Contains(body, `"chemin":"modernc.org/sqlite"`) {
+		!strings.Contains(body, `"go":"go`) {
 		t.Fatalf("versions : %d %.300s", code, body)
 	}
 	// Usage : tout à zéro au départ ; une route publique inconnue ne compte rien, et les
@@ -175,30 +176,36 @@ func TestTableauDeBord(t *testing.T) {
 	}
 
 	// Gel puis dégel, comme « shhdrop admin freeze|unfreeze ».
-	gele := func() bool {
+	gele := func() [2]bool {
 		_, b := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 		var e adminui.State
 		json.Unmarshal([]byte(b), &e)
-		return e.Sante.Gele
+		return [2]bool{e.Sante.ComptesGeles, e.Sante.FichiersGeles}
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze", jetonAdmin, ""); c != 200 || !gele() {
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze/comptes", jetonAdmin, ""); c != 200 || gele() != [2]bool{true, false} {
 		t.Fatal("geler")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "frozen")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, maintenance.GelComptes)); err != nil {
 		t.Fatal("fichier de gel absent")
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze", jetonAdmin, ""); c != 200 || !gele() {
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze/comptes", jetonAdmin, ""); c != 200 || gele() != [2]bool{true, false} {
 		t.Fatal("geler deux fois")
 	}
-	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/unfreeze", jetonAdmin, ""); c != 200 || gele() {
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/unfreeze/comptes", jetonAdmin, ""); c != 200 || gele() != [2]bool{} {
 		t.Fatal("dégeler")
+	}
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/freeze/fichiers", jetonAdmin, ""); c != 200 || gele() != [2]bool{false, true} {
+		t.Fatal("geler les fichiers")
+	}
+	if c, _ := adminReq(t, "POST", "http://"+adm+"/api/unfreeze/fichiers", jetonAdmin, ""); c != 200 || gele() != [2]bool{} {
+		t.Fatal("dégeler les fichiers")
 	}
 
 	// Sans jeton : rien. Sur le port public : aucune route d'administration, ni la page.
 	if c, b := adminReq(t, "GET", "http://"+adm+"/api/state", "", ""); c != 404 || strings.Contains(b, "sante") {
 		t.Fatalf("état sans jeton : %d", c)
 	}
-	for _, p := range []string{"/api/state", "/api/freeze", "/api/destroy", "/admin.js", "/admin.css"} {
+	for _, p := range []string{"/api/state", "/api/freeze/comptes", "/api/destroy", "/admin.js", "/admin.css"} {
 		for _, m := range []string{"GET", "POST"} {
 			c, b := adminReq(t, m, "http://"+pub+p, jetonAdmin, "")
 			if c == 200 || strings.Contains(b, "sante") || strings.Contains(b, "Poste de pilotage") || strings.Contains(b, "jeton") {
@@ -209,7 +216,7 @@ func TestTableauDeBord(t *testing.T) {
 	if _, b := adminReq(t, "GET", "http://"+pub+"/", "", ""); strings.Contains(b, "Poste de pilotage") {
 		t.Fatal("la page d'administration est servie sur le port public")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "frozen")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(dir, maintenance.GelComptes)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("le port public a gelé le serveur")
 	}
 }

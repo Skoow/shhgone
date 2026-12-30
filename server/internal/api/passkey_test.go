@@ -56,7 +56,7 @@ func TestInscriptionConnexionHTTP(t *testing.T) {
 		body string
 	} {
 		w := e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip, body: mustJSON(e.preuve(t, ip, map[string]any{
-			"etape": etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
+			"etape": etape, "credential": json.RawMessage(cred), "persistante": false}))})
 		return &struct {
 			code int
 			body string
@@ -255,7 +255,7 @@ func TestLimitesPasskeyHTTP(t *testing.T) {
 		}{&o})
 		cred, _ := autre.Obtenir(o, origineCompte, p)
 		expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "[2001:db8:89:1::1]:1", body: mustJSON(e.preuve(t, "[2001:db8:89:1::1]:1", map[string]any{
-			"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
+			"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false}))}), 403, `{"error":"identifiants"}`)
 	}
 	w = e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "[2001:db8:89:1::1]:1", body: []byte(`{}`)})
 	d := jsonOf(t, w)
@@ -265,7 +265,7 @@ func TestLimitesPasskeyHTTP(t *testing.T) {
 	}{&o})
 	cred, _ = in.auth.Obtenir(o, origineCompte, in.pk)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "[2001:db8:89:1::1]:1", body: mustJSON(e.preuve(t, "[2001:db8:89:1::1]:1", map[string]any{
-		"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}), 429, "")
+		"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false}))}), 429, "")
 }
 
 // minuit : Retry-After attendu d'un refus jusqu'à minuit à Paris.
@@ -328,7 +328,7 @@ func TestRecupVecteurs(t *testing.T) {
 		expect(t, w, 201, "")
 		h := jsonOf(t, w)["h"]
 		w = e.do(req{method: "POST", path: "/api/account/recovery", remote: remote,
-			body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": enc.EncodeToString(ar), "persistante": false, "etiquette": ""}))})
+			body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": enc.EncodeToString(ar), "persistante": false}))})
 		if w.Code != 200 || jsonOf(t, w)["h"] != h {
 			t.Fatalf("%s : %d %s", x.Label, w.Code, w.Body.String())
 		}
@@ -351,10 +351,10 @@ func TestAucunSequestre(t *testing.T) {
 	c := e.connecter(t, "203.0.113.110:1", in)
 	tout.WriteString(string(mustJSON(c)))
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.111:1",
-		body: mustJSON(e.preuve(t, "203.0.113.111:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))})
+		body: mustJSON(e.preuve(t, "203.0.113.111:1", map[string]any{"a_r": in.aR, "persistante": false}))})
 	note(w)
 	session := jsonOf(t, w)["session"].(string) // la récupération a fermé la première
-	for _, p := range []string{"/api/account", "/api/account/export", "/api/account/sessions", "/api/account/vault/profile"} {
+	for _, p := range []string{"/api/account", "/api/account/export", "/api/account/vault/profile"} {
 		note(e.do(req{method: "GET", path: p, hdr: sess(session)}))
 	}
 	sortie := in.pk.Sortie(compte.EntreePRF[:])

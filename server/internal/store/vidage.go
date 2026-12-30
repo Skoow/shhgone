@@ -51,7 +51,7 @@ func (v *Vidage) Maintenant() error {
 	if v == nil {
 		return nil
 	}
-	err := checkpointCourt(v.db)
+	err := Vider(v.db)
 	if err != nil {
 		v.rates.Add(1)
 		v.Demander()
@@ -103,11 +103,11 @@ func (v *Vidage) Run(ctx context.Context) {
 	}
 }
 
-// checkpointCourt : Checkpoint qui n'attend une base occupée que vidageAttenteMs, sur la
-// connexion du pool (une seule : SetMaxOpenConns(1)), dont l'attente habituelle est remise
-// ensuite. Si elle ne peut pas l'être, la connexion est écartée : la suivante reprend les
-// réglages du DSN (Pragmas).
-func checkpointCourt(db *sql.DB) error {
+// Vider : le journal (WAL) replié et ramené à zéro, tout de suite ; comme Checkpoint, mais n'attend
+// une base occupée que vidageAttenteMs, sur la connexion du pool (une seule : SetMaxOpenConns(1)),
+// dont l'attente habituelle est remise ensuite. Si elle ne peut pas l'être, la connexion est
+// écartée : la suivante reprend les réglages du DSN (Pragmas).
+func Vider(db *sql.DB) error {
 	ctx := context.Background()
 	c, err := db.Conn(ctx)
 	if err != nil {

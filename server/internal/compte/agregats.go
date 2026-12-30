@@ -37,9 +37,6 @@ type AgregatsComptes struct {
 	Passkeys           int `json:"passkeys"`
 	PasskeysPRF        int `json:"passkeys_prf"`
 	ComptesSansSynchro int `json:"comptes_sans_passkey_synchronisable"`
-	// Sessions non échues, dont « rester connecté ».
-	Sessions             int `json:"sessions"`
-	SessionsPersistantes int `json:"sessions_persistantes"`
 	// EffacesDernierPassage : comptes effacés pour inactivité à la dernière passe (0 avant).
 	EffacesDernierPassage int `json:"effaces_inactivite_dernier_passage"`
 	// Bannis : bannissements, comptes bloqués ou déjà effacés.
@@ -61,10 +58,9 @@ type AgregatsComptes struct {
 	TelPannes int64 `json:"telephones_pannes"`
 }
 
-// Agregats : lus à l'instant (quatre requêtes d'agrégat ; une seule connexion à la base).
+// Agregats : lus à l'instant (trois requêtes d'agrégat ; une seule connexion à la base).
 func (s *Service) Agregats() (AgregatsComptes, error) {
-	now := s.now()
-	auj := jourDe(now)
+	auj := jourDe(s.now())
 	a := AgregatsComptes{AttJustes: s.cpt.attJustes.Load(), AttAbsentes: s.cpt.attAbsentes.Load(),
 		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), TelPannes: s.cpt.telPannes.Load(), Max: s.max, EffacesDernierPassage: int(s.cpt.effaces.Load()),
 		Inscriptions: s.cpt.inscriptions.Load(), Connexions: s.cpt.connexions.Load(), EchecsConnexion: s.cpt.echecs.Load(),
@@ -77,10 +73,6 @@ func (s *Service) Agregats() (AgregatsComptes, error) {
 	}
 	if err := s.db.QueryRow(`SELECT count(*), (SELECT count(DISTINCT cred_id) FROM enveloppes) FROM passkeys`).Scan(
 		&a.Passkeys, &a.PasskeysPRF); err != nil {
-		return AgregatsComptes{}, err
-	}
-	if err := s.db.QueryRow(`SELECT count(*), coalesce(sum(persistante), 0) FROM sessions WHERE expire_jour>?`,
-		now.Unix()).Scan(&a.Sessions, &a.SessionsPersistantes); err != nil {
 		return AgregatsComptes{}, err
 	}
 	if err := s.db.QueryRow(`SELECT count(*) FROM bannis`).Scan(&a.Bannis); err != nil {

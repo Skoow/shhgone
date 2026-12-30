@@ -1,24 +1,23 @@
-// Nom d'appareil d'une session (conception compte §8.5) : calculé sur l'appareil à partir du seul
+// Nom donné à une passkey (conception compte §8.5) : calculé sur l'appareil à partir du seul
 // navigateur et de la famille du système (« Chrome · Windows », campagne d'essais du 6 décembre,
 // COMPTE-10 : deux ordinateurs s'appelaient tous deux « Chrome · ordinateur »), sinon de la sorte
 // d'appareil (« Firefox · ordinateur »), jamais aucune version ; chiffré par K_etiquette avant
 // d'être envoyé (64 octets fixes : le serveur n'en apprend
 // pas la longueur) :
 //   nonce (12) ‖ AES-256-GCM(K_etiquette, nonce, clair (36), AD = « SHH-CETQ2 » ‖ h ‖ SHA-256(lien)),
-//   lien = 0x01 ‖ cred_id (nom d'une passkey) ou 0x02 ‖ sid (nom d'une session, 16 octets),
+//   lien = 0x01 ‖ cred_id (nom d'une passkey) (0x02 : anciens noms de session, encore dans
+//   les vecteurs),
 //   clair = longueur (1) ‖ nom en UTF-8 (35 octets au plus, coupé sur un caractère) ‖ zéros.
-// Le lien (audit du 29 novembre) : un serveur ne peut pas échanger les noms entre passkeys ou
-// entre sessions d'un même compte (le nom d'un appareil réel sur sa propre session). Vecteurs
-// communs : engine/vectors/etiquette-v2.json (D42-20).
+// Le lien (audit du 29 novembre) : un serveur ne peut pas échanger les noms entre les passkeys
+// d'un même compte. Vecteurs communs : engine/vectors/etiquette-v2.json (D42-20).
 import { concat, utf8 } from "../engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export const ETIQUETTE_LEN = 64;
 const CLAIR = ETIQUETTE_LEN - 12 - 16;
 const NOM_MAX = CLAIR - 1;
-/** Lien d'un nom : la passkey (cred_id) ou la session (sid) qu'il désigne. */
+/** Lien d'un nom : la passkey (cred_id) qu'il désigne. */
 export const lienPasskey = (credId: Uint8Array): Bytes => concat(new Uint8Array([1]), credId);
-export const lienSession = (sid: Uint8Array): Bytes => concat(new Uint8Array([2]), sid);
 async function ad(h: Uint8Array, lien: Uint8Array): Promise<Bytes> {
   return concat(utf8("SHH-CETQ2"), h, new Uint8Array(await crypto.subtle.digest("SHA-256", lien as Bytes)));
 }
@@ -59,7 +58,7 @@ export async function scellerEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint
   return concat(iv, ct);
 }
 
-/** Nom d'appareil, ou null si l'étiquette ne s'ouvre pas. */
+/** Nom d'une passkey, ou null si l'étiquette ne s'ouvre pas. */
 export async function ouvrirEtiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8Array, e: Uint8Array): Promise<string | null> {
   if (e.length !== ETIQUETTE_LEN) return null;
   try {

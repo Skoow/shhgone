@@ -1,12 +1,17 @@
 package api
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/skoow/shhdrop/server/internal/maintenance"
+)
 
 // EtatLocal : GET /healthz/admin, lu par « shhdrop admin etat » (décision du propriétaire du
 // 6 décembre, campagne d'essais, n° 37) : le processus de la commande ne voit pas la mémoire du
 // serveur, il la lui demande ici. Que des booléens et les deux heures publiques de la maintenance.
 type EtatLocal struct {
-	Gel bool `json:"creations_gelees"`
+	ComptesGeles  bool `json:"comptes_geles"`
+	FichiersGeles bool `json:"fichiers_geles"`
 	// Maintenance : « aucune », « annoncee » (bandeau) ou « imminente » (créations refusées) ;
 	// MaintenanceDebut, MaintenanceFin : heures annoncées (secondes Unix), 0 sans maintenance.
 	Maintenance      string `json:"maintenance"`
@@ -22,7 +27,7 @@ func (s *server) etatLocal(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
-	e := EtatLocal{Gel: s.gele()}
+	e := EtatLocal{ComptesGeles: maintenance.Gele(s.gelComptes), FichiersGeles: maintenance.Gele(s.gelFichiers)}
 	e.Maintenance, e.MaintenanceDebut, e.MaintenanceFin = s.etatMaintenance()
 	writeJSON(w, http.StatusOK, e)
 }

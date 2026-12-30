@@ -23,7 +23,6 @@ func TestSuppressionEfface(t *testing.T) {
 	b := nouveauBanc(t)
 	_, jLeo, _ := b.inscrire(t, "leo")
 	h, j, _ := b.inscrire(t, "lea")
-	b.connecterAncienne(h)
 	var vr, envr, pe, bp, bv, cred, pub, env []byte
 	if err := errors.Join(
 		b.db.QueryRow(`SELECT v_r, env_r, p_exact, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(

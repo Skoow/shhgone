@@ -8,6 +8,7 @@ package privacypass
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -16,6 +17,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math/big"
+	"sync"
 	"time"
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
@@ -32,18 +34,20 @@ const (
 	jetonLen   = 2 + 32 + 32 + 32 + nkJeton
 )
 
-// placesEmission : émissions signées en même temps au plus (100 signatures : 0,3 s d'un cœur) ; une
-// demande attend sa place au plus attentePlace, puis ErrOccupe (503).
+// placesEmission : émissions signées en même temps au plus (100 signatures : 0,3 s d'un cœur). Les
+// suivantes attendent leur tour, au plus attentePlace et filePlaces comptes (places comprises),
+// puis ErrOccupe (503) : à 60 comptes par seconde, une file pleine se vide en moins de 10 s.
 const (
 	placesEmission = 2
-	attentePlace   = 2 * time.Second
+	attentePlace   = 15 * time.Second
+	filePlaces     = 512
 )
 
 var (
 	// ErrJeton : jeton refusé (forme, clé inconnue ou échue, signature, déjà dépensé) ; même
 	// erreur pour toutes les causes.
 	ErrJeton = errors.New("jeton invalide")
-	// ErrOccupe : toutes les places de signature sont prises.
+	// ErrOccupe : file des signatures pleine ou trop lente, ou compte qui y est déjà.
 	ErrOccupe = errors.New("serveur occupé")
 )
 
@@ -187,30 +191,42 @@ func Marquer(db Executeur, inserer string, jeton []byte, jour int64) error {
 	return nil
 }
 
-// Places : signatures aveugles en cours (placesEmission au plus), une file par service qui signe.
-type Places chan struct{}
-
-// NouvellesPlaces : placesEmission places libres.
-func NouvellesPlaces() Places { return make(Places, placesEmission) }
-
-// Prendre : une place, attendue au plus attentePlace, puis ErrOccupe ; Rendre après la signature.
-func (p Places) Prendre() error { return p.prendre(attentePlace) }
-
-func (p Places) prendre(attente time.Duration) error {
-	select {
-	case p <- struct{}{}:
-		return nil
-	default:
-	}
-	t := time.NewTimer(attente)
-	defer t.Stop()
-	select {
-	case p <- struct{}{}:
-		return nil
-	case <-t.C:
-		return ErrOccupe
-	}
+// File : signatures aveugles en cours et comptes qui attendent la leur, dans l'ordre d'arrivée.
+type File struct {
+	places chan struct{}
+	mu     sync.Mutex
+	// comptes : ceux qui tiennent une place ou l'attendent ; un seul tour à la fois par compte.
+	comptes map[[16]byte]struct{}
 }
 
-// Rendre : libère une place prise par Prendre.
-func (p Places) Rendre() { <-p }
+func NouvelleFile() *File {
+	return &File{places: make(chan struct{}, placesEmission), comptes: map[[16]byte]struct{}{}}
+}
+
+// Prendre : une place pour le compte h ; rendre après la signature. Refusé sans attendre
+// (ErrOccupe) si h est déjà dans la file ou si elle est pleine, après attentePlace sinon ;
+// demande abandonnée (ctx) : sortie de la file.
+func (f *File) Prendre(ctx context.Context, h [16]byte) (rendre func(), err error) {
+	f.mu.Lock()
+	_, deja := f.comptes[h]
+	if deja || len(f.comptes) >= filePlaces {
+		f.mu.Unlock()
+		return nil, ErrOccupe
+	}
+	f.comptes[h] = struct{}{}
+	f.mu.Unlock()
+	sortir := func() {
+		f.mu.Lock()
+		delete(f.comptes, h)
+		f.mu.Unlock()
+	}
+	ctx, fin := context.WithTimeout(ctx, attentePlace)
+	defer fin()
+	select {
+	case f.places <- struct{}{}:
+		return func() { <-f.places; sortir() }, nil
+	case <-ctx.Done():
+		sortir()
+		return nil, ErrOccupe
+	}
+}

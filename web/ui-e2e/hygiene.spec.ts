@@ -1,9 +1,8 @@
 // Hygiène de l'adresse (UI §12.1) : ce qui suit « # » (une clé de l'ancien service) est retiré de
-// l'adresse et de l'historique, jamais lu, gardé ni envoyé ; page « Ce service est arrêté » des
-// anciennes adresses ; anciennes bases de l'appareil effacées ; navigateur non pris en charge ;
+// l'adresse et de l'historique, jamais lu, gardé ni envoyé ; anciennes bases de l'appareil effacées ; navigateur non pris en charge ;
 // Permissions-Policy, intégrité, moteur vérifié, Trusted Types.
 import type { Page, Route } from "@playwright/test";
-import { apiComptee, axe, capture, expect, gotoRetrying, stockageLocal, test } from "./fixtures";
+import { apiComptee, axe, capture, expect, stockageLocal, test } from "./fixtures";
 import { footLink } from "./foot-helpers";
 
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => 255 - i * 3)).toString("base64url");
@@ -29,7 +28,7 @@ test.use({ locale: "fr-FR" });
 
 const hash = (page: Page) => page.evaluate(() => location.hash);
 const historyLength = (page: Page) => page.evaluate(() => history.length);
-const arrete = (page: Page) => page.getByRole("heading", { level: 1, name: "Ce service est arrêté" });
+const introuvable = (page: Page) => page.getByRole("heading", { level: 1, name: "Page introuvable" });
 const goSecurity = (page: Page) => footLink(page, "Sécurité").click();
 
 /** État d'une entrée d'historique, ou null pendant un changement de document (rechargement). */
@@ -106,18 +105,18 @@ function expectOnlyOwnEntries(urls: string[], origin: string, paths: string[]): 
   expect(urls.slice(0, urls.length - own.length).every((u) => u === "about:blank")).toBe(true);
 }
 
-// Toutes les anciennes adresses servies en 200 par le serveur ; les autres (« /s », « /room »…)
-// rendent un vrai 404, mais la même page.
-for (const p of ["/s", "/send", "/shares", "/room", "/room/new", "/rooms", "/pricing", "/account/sign-up", "/en/send"])
-  test(`${p} : « Ce service est arrêté » ; le # n'est ni lu, ni gardé, ni envoyé, ni écrit`, async ({ page, shh }) => {
+// Ancien lien de partage (la clé suit le « # ») : page introuvable ordinaire ; la clé n'est ni lue,
+// ni gardée, ni envoyée, ni écrite.
+for (const p of ["/s", "/send", "/room"])
+  test(`${p} : page introuvable ; le # n'est ni lu, ni gardé, ni envoyé, ni écrit`, async ({ page, shh }) => {
     const api = apiRequests(page);
     const all = allRequests(page);
     const ecrit: string[] = [];
     page.on("console", (m) => ecrit.push(m.text()));
     for (const frag of [`#${KEY}`, `#m${KEY}`, `#c${KEY}`]) {
       await page.goto("about:blank");
-      await gotoRetrying(page, shh.origin, shh.origin + p + frag);
-      await expect(p === "/en/send" ? page.getByRole("heading", { level: 1, name: "This service has ended" }) : arrete(page)).toBeVisible();
+      expect((await page.goto(shh.origin + p + frag))?.status()).toBe(404);
+      await expect(introuvable(page)).toBeVisible();
       expect(await hash(page)).toBe("");
       expect(await page.content()).not.toContain(KEY);
       expect(await page.title()).not.toContain(KEY);
@@ -125,31 +124,15 @@ for (const p of ["/s", "/send", "/shares", "/room", "/room/new", "/rooms", "/pri
     await page.waitForLoadState("networkidle");
     expect(api).toEqual([]);
     for (const r of all) expect(r).not.toContain(KEY);
+    // Le navigateur écrit lui-même « 404 » en console, avec l'adresse sans le « # ».
     expect(ecrit.join("\n")).not.toContain(KEY);
-    const local = await stockageLocal(page);
-    expect(local.texte).not.toContain(KEY);
-    // Rien n'est demandé ni proposé : aucun champ, aucun formulaire.
-    await expect(page.locator("main input, main form, main textarea")).toHaveCount(0);
-    await expect(page.locator("main")).not.toContainText(/bientôt|soon|€/iu);
+    expect((await stockageLocal(page)).texte).not.toContain(KEY);
   });
-
-test("« Ce service est arrêté » : titre d'onglet, retour à l'accueil, noindex, axe ; capture", async ({ page, shh, isMobile }) => {
-  await page.goto(shh.origin + "/send");
-  await expect(arrete(page)).toBeVisible();
-  await expect(page).toHaveTitle("Service arrêté · Shhgone");
-  await expect(page.locator("[data-arrete]")).toContainText("L'app arrive sur iPhone et Android.");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
-  expect(await axe(page)).toEqual([]);
-  await capture(page, `arrete-${isMobile ? "telephone" : "ordinateur"}`);
-  await page.getByRole("link", { name: "Retour à l'accueil" }).click();
-  await expect(page).toHaveURL(shh.origin + "/");
-});
 
 // Le « # » est retiré sur toute route, et aucune entrée d'historique ne le rend.
 for (const [path, at] of [
   ["/", "/"],
-  ["/send", "/send"],
-  ["/send?fbclid=x", "/send"],
+  ["/unknown?fbclid=x", "/unknown"],
   ["/security", "/security"],
   ["/s/AAAAAAAAAAAAAAAAAAAAAA", "/s/AAAAAAAAAAAAAAAAAAAAAA"],
   ["/unknown", "/unknown"],
@@ -168,18 +151,18 @@ for (const [path, at] of [
 
 test("# collé dans la barre sur la même page (navigation de fragment) : retiré aussi", async ({ page, shh, browserName }) => {
   const api = apiRequests(page);
-  await page.goto(`${shh.origin}/send`);
-  await expect(arrete(page)).toBeVisible();
+  await page.goto(`${shh.origin}/unknown`);
+  await expect(introuvable(page)).toBeVisible();
   for (const f of [KEY, `m${KEY2}`]) {
     await page.evaluate((k) => (location.hash = k), f);
     await expect.poll(() => hash(page)).toBe("");
   }
   expect(api).toEqual([]);
-  expectOnlyOwnEntries(await walkHistory(page, [KEY, KEY2], browserName !== "webkit"), shh.origin, ["/send", "/send", "/send"]);
+  expectOnlyOwnEntries(await walkHistory(page, [KEY, KEY2], browserName !== "webkit"), shh.origin, ["/unknown", "/unknown", "/unknown"]);
 });
 
 // Nettoyage unique de l'appareil : bases de l'ancien service effacées, celles du compte jamais.
-for (const p of ["/", "/security", "/send"])
+for (const p of ["/", "/security", "/unknown"])
   test(`${p} : bases des salons, partages et pass effacées ; « shhdrop-compte » et « shhdrop-appareil » intactes`, async ({ page, shh }) => {
     await page.route("**/vide", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>vide</title>" }));
     await page.goto(shh.origin + "/vide");
@@ -274,11 +257,11 @@ test.describe("moteur WebAssembly : chargé à la demande, vérifié (spec moteu
     await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
   };
 
-  test("accueil, page d'information, « Ce service est arrêté » : aucun .wasm, aucun Worker", async ({ page, shh }) => {
+  test("accueil, page d'information, page introuvable : aucun .wasm, aucun Worker", async ({ page, shh }) => {
     const l = wasm(page);
     const workers: string[] = [];
     page.on("worker", (w) => workers.push(w.url()));
-    for (const p of ["/", "/security", "/send"]) {
+    for (const p of ["/", "/security", "/unknown"]) {
       await page.goto(shh.origin + p);
       await page.waitForLoadState("networkidle");
     }
@@ -328,7 +311,7 @@ test.describe("moteur WebAssembly : chargé à la demande, vérifié (spec moteu
 
 test("Trusted Types : une chaîne brute donnée à innerHTML ou à new Worker est refusée ; seules deux politiques existent", async ({ page, shh, browserName }) => {
   test.skip(browserName !== "chromium", "Trusted Types : vérifié sous Chromium (les autres moteurs l'appliquent selon leur version)");
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/unknown");
   await expect(page.locator("main h1").first()).toBeVisible();
   const r = await page.evaluate(() => {
     const tryIt = (f: () => void) => {

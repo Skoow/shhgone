@@ -30,11 +30,11 @@ type Ouverture struct {
 
 // Recup : POST recup (10 essais par heure par connexion, 100 par /48, justes ou faux). Clé
 // inconnue : ErrIdentifiants (même erreur qu'une passkey refusée). Juste : nouvelle session
-// récente, marquée « ouverte par la clé de récupération ». Compte bloqué : ErrBanni ; effacé : sa clé
+// récente. Compte bloqué : ErrBanni ; effacé : sa clé
 // est inconnue.
 func (s *Service) Recup(ip netip.Addr, aR [32]byte, o OptionsSession, app Appareil, defi [32]byte) (Ouverture, error) {
 	a, err := app.vu(defi)
-	if err != nil || !o.valide() {
+	if err != nil {
 		return Ouverture{}, ErrRequete
 	}
 	now := s.now()
@@ -79,7 +79,7 @@ func (s *Service) ouvrirSession(h [16]byte, vuMois int64, a appareilVu, en entre
 			return err
 		}
 		en.o.appareil = a.e[:]
-		tok, err = s.ouvrirSessionTx(tx, h, vuMois, en.o, en.parRecup, now)
+		tok, err = s.ouvrirSessionTx(tx, h, vuMois, en.o, now)
 		return err
 	})
 	if err == nil && refus != nil {
@@ -88,11 +88,11 @@ func (s *Service) ouvrirSession(h [16]byte, vuMois int64, a appareilVu, en entre
 	return tok, err
 }
 
-func (s *Service) ouvrirSessionTx(tx *sql.Tx, h [16]byte, vuMois int64, o OptionsSession, parRecup bool, now time.Time) ([32]byte, error) {
+func (s *Service) ouvrirSessionTx(tx *sql.Tx, h [16]byte, vuMois int64, o OptionsSession, now time.Time) ([32]byte, error) {
 	if m := moisDe(now); vuMois != m {
 		if _, err := tx.Exec(`UPDATE comptes SET vu_mois=? WHERE h=?`, m, h[:]); err != nil {
 			return [32]byte{}, err
 		}
 	}
-	return s.creerSessionTx(tx, h, o, parRecup, now)
+	return s.creerSessionTx(tx, h, o, now)
 }

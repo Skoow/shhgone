@@ -15,9 +15,9 @@ const SIZES = [
   { w: 430, h: 932 },
   { w: 844, h: 390 },
 ] as const;
-/** Pages publiques bilingues (app/langues.ts) et une ancienne adresse. */
-const PAGES = ["/", "/send", "/security", "/privacy", "/terms", "/legal", "/report", "/contact", "/status"] as const;
-const url = (lang: "fr" | "en", p: string) => (lang === "fr" || p === "/send" ? p : p === "/" ? "/en" : "/en" + p);
+/** Pages publiques bilingues (app/langues.ts) et la page introuvable. */
+const PAGES = ["/", "/unknown", "/security", "/privacy", "/terms", "/legal", "/report", "/contact", "/status"] as const;
+const url = (lang: "fr" | "en", p: string) => (lang === "fr" || p === "/unknown" ? p : p === "/" ? "/en" : "/en" + p);
 
 test("témoin : un bouton trop large dans la page est signalé", async ({ page, shh }) => {
   await page.setViewportSize({ width: 320, height: 640 });

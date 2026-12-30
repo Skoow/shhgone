@@ -23,7 +23,7 @@ import * as api from "./api";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, type Coffre, type CoffrePrive, type Profil, type Sorte, type ThemeCompte } from "./vaults";
-import { lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
+import { lienPasskey, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { effacer, idbDuNavigateur, lire, lireCle, lireGens, retirerAnciens, sauver, sauverCle, sauverGens } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import { defiRecup, signerAppareil } from "./appareil";
@@ -87,7 +87,7 @@ class EtatCompte {
    */
   erreur = $state.raw<"coffre_illisible" | "coffre_recule" | undefined>(undefined);
   /**
-   * Session fermée par le serveur (401 : « Déconnecter tous les autres appareils », échéance,
+   * Session fermée par le serveur (401 : connexion ailleurs, échéance,
    * bannissement) : la page de connexion le dit (campagne d'essais du 6 décembre, COMPTE-7 et 22).
    * En mémoire seulement ; remis à faux à l'ouverture suivante.
    */
@@ -314,25 +314,6 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   if (o.prive.valeur.cleVerifiee === undefined && ouverte === o) void noterCleVerifiee().catch(() => undefined);
 }
 
-async function etiquette(cle: CryptoKey, h: Uint8Array, lien: Uint8Array, nom?: string): Promise<Bytes> {
-  return scellerEtiquette(cle, h, lien, nom ?? nomAppareil(deps.agent()));
-}
-
-/**
- * Nom d'appareil de la session, au mieux (K_etiquette n'est connue qu'après la réponse) : lié à
- * son sid (CETQ2), lu dans la liste des sessions (« courante »).
- */
-async function nommerSession(o: Ouverte): Promise<void> {
-  try {
-    const moi = (await api.sessions(deps.net, o.jeton)).find((s) => s.courante);
-    if (!moi) return;
-    const e = await etiquette(o.cles.etiquette, o.h, lienSession(unb64u(moi.sid)));
-    await api.etiquetterSession(deps.net, o.jeton, e);
-  } catch {
-    // au mieux : la session reste « sans nom »
-  }
-}
-
 async function ePrf(): Promise<Uint8Array> {
   return (ePrfCache ??= await deps.ePrf());
 }
@@ -412,7 +393,7 @@ export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preu
   let ouv: api.Ouverture | api.Attente;
   try {
     const appareil = await signerAppareil(deps.idb(), unb64u(c.etape));
-    ouv = await api.connexionFin(deps.net, { etape: c.etape, credential: a.credential, persistante: true, etiquette: null, appareil }, await preuve());
+    ouv = await api.connexionFin(deps.net, { etape: c.etape, credential: a.credential, persistante: true, appareil }, await preuve());
   } catch (e) {
     a.prf?.fill(0);
     throw e;
@@ -442,7 +423,6 @@ async function finirConnexion(ouv: api.Ouverture, a: { prf: Bytes | null }): Pro
     throw e;
   }
   const o = ouverte!;
-  await nommerSession(o);
   // Clé locale, sortie PRF sans enveloppe qui s'ouvre : réparation (session liée et récente).
   if (parEnveloppe === null && a.prf) {
     const res = await reparer({ h: o.h, kCompte: o.kCompte, lien: { credId: ouv.credId, prf: a.prf, enveloppes: ouv.enveloppes }, poser: (env) => api.passkeysEnveloppe(deps.net, o.jeton, env) });
@@ -488,7 +468,7 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
   let o: api.OuvertureRecup | api.Attente;
   try {
     const appareil = await signerAppareil(deps.idb(), await defiRecup(p.altcha));
-    o = await api.recup(deps.net, { aR, persistante: true, etiquette: null, appareil }, p);
+    o = await api.recup(deps.net, { aR, persistante: true, appareil }, p);
   } catch (e) {
     kekR.fill(0);
     throw e;
@@ -518,7 +498,6 @@ async function finirRecup(o: api.OuvertureRecup, kekR: Bytes): Promise<"recup"> 
     kCompte.fill(0);
     throw e;
   }
-  await nommerSession(ouverte!);
   // La clé vient de servir : elle est donc en main (rappel des 6 mois).
   void noterCleVerifiee().catch(() => undefined);
   return "recup";
@@ -627,7 +606,6 @@ async function reparerParCle(att: { ouv: api.Ouverture; prf: Bytes | null }, r: 
     kCompte.fill(0);
     throw e;
   }
-  await nommerSession(ouverte!);
   void noterCleVerifiee().catch(() => undefined);
   return res;
 }
@@ -1128,20 +1106,11 @@ export async function verifierAuRetour(): Promise<void> {
   }
 }
 
-// --- Appareils, export ----------------------------------------------------------------------
+// --- Appareil ----------------------------------------------------------------------
 
 /** Nom proposé pour une passkey créée ici : navigateur et système (device.ts), jamais envoyé en clair. */
 export function nomAppareilIci(): string {
   return nomAppareil(deps.agent());
-}
-
-/** Un appareil connecté (§8.5) : nom déchiffré ICI (null : aucun, ou illisible). */
-export type Appareil = { sid: string; ajoutee: string; nom: string | null; courante: boolean; persistante: boolean; parRecup: boolean };
-
-export async function appareils(): Promise<Appareil[]> {
-  const o = ouverteOuErreur();
-  const l = await garde(() => api.sessions(deps.net, o.jeton));
-  return Promise.all(l.map(async (s) => ({ sid: s.sid, ajoutee: s.ajoutee, nom: s.etiquette ? await ouvrirEtiquette(o.cles.etiquette, o.h, lienSession(unb64u(s.sid)), s.etiquette) : null, courante: s.courante, persistante: s.persistante, parRecup: s.parRecup })));
 }
 
 // --- Suppression du compte -------------------------------------------------------------------------

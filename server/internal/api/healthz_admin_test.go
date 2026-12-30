@@ -22,7 +22,7 @@ func TestHealthzAdminLocalSeulement(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
-	if v["creations_gelees"] != false || v["maintenance"] != "aucune" {
+	if v["comptes_geles"] != false || v["fichiers_geles"] != false || v["maintenance"] != "aucune" {
 		t.Fatalf("état : %s", w.Body.String())
 	}
 	// Aucune autre chaîne que l'état de la maintenance.

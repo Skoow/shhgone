@@ -34,7 +34,6 @@ describe("règles de rédaction, sur toutes les pages et tous les textes affich�
   });
 
   // Retrait de l'ancien service (30 décembre 2026) : partages, discussions du site, offres, vente.
-  // Seule la page « Ce service est arrêté » les nomme, pour dire qu'ils n'existent plus.
   test("aucune page ne décrit l'ancien service, ne vend ni ne promet rien", () => {
     const ancien = /\bpartages?\b|\bdiscussions?\b|\bsalons?\b|\boffres?\b|\babonnement|remboursement|rétractation|paiement|\bTVA\b|\bshares?\b|\bchats?\b|\brooms?\b|\bplans?\b|subscription|refund|payment|\bVAT\b/iu;
     for (const nom of PAGES)

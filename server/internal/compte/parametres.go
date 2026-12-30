@@ -47,15 +47,6 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	return Etat{H: c.H, CreeLe: dateJour(l.cree), Demande: d}, nil
 }
 
-// SessionExport : un appareil, au mois, sans nom (le nom chiffré n'est lisible que par
-// l'appareil, qui l'ajoute lui-même).
-type SessionExport struct {
-	Ajoutee     string
-	Persistante bool
-	ParRecup    bool
-	Passkey     bool
-}
-
 // PasskeyExport : une passkey dans l'export (conception §3.6) : mois d'ajout, liée ou
 // synchronisable, avec ou sans enveloppe PRF, clé publique COSE (portabilité), dernier compteur de
 // signatures.
@@ -82,7 +73,7 @@ type AppareilExport struct {
 type Export struct {
 	CreeLe, VuMois string
 	PseudoChanges  []string // jours des 3 derniers changements comptés, le plus récent d'abord
-	Sessions       []SessionExport
+	SessionMois    string   // mois d'ouverture de la session, la seule du compte
 	Passkeys       []PasskeyExport
 	Appareils      []AppareilExport
 	Demande        *DemandeVue     // nouvel appareil en attente, nil : aucune
@@ -110,12 +101,15 @@ func (s *Service) Export(c Courante) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
-	vs, err := s.Sessions(c)
-	if err != nil {
+	var ouverte int64
+	if err := s.db.QueryRow(`SELECT cree_mois FROM sessions WHERE t_v=?`, c.tv[:]).Scan(&ouverte); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = ErrSession
+		}
 		return Export{}, err
 	}
 	x := Export{CreeLe: dateJour(l.cree), VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
-		PseudoChanges: []string{}, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{},
+		SessionMois: time.Unix(ouverte, 0).UTC().Format("2006-01"), PseudoChanges: []string{}, Passkeys: []PasskeyExport{},
 		Appareils: []AppareilExport{}, Demande: d}
 	for _, j := range l.jours {
 		if j != 0 {
@@ -124,9 +118,6 @@ func (s *Service) Export(c Courante) (Export, error) {
 	}
 	if s.now().Unix() < l.pause {
 		x.PauseAppareil = dateJour(l.pause)
-	}
-	for _, v := range vs {
-		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup, v.Passkey})
 	}
 	rows, err := s.db.Query(`SELECT ajoutee_mois, be, EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id),
 		cle_pub, sign_count FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])

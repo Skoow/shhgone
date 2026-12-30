@@ -8,7 +8,7 @@ import { createHash, createHmac, randomFillSync } from "node:crypto";
 import { b64u, unb64u } from "../engine/pure";
 import { entreePrf } from "../engine/index";
 import { signerAppareil } from "./appareil";
-import { lienPasskey, lienSession, nomAppareil, scellerEtiquette } from "./device";
+import { lienPasskey, nomAppareil, scellerEtiquette } from "./device";
 import { clesDuCompte, enveloppePrf, enveloppeRecup } from "./keys";
 import * as recup from "./recup";
 import { priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller } from "./vaults";
@@ -146,7 +146,7 @@ export class FauxAuthentificateur {
 
 type PasskeyServeur = { credId: string; userHandle: string; envs: string[]; etiquette: string; be: boolean };
 export type CompteFaux = { h: Bytes; pCanon: string; vR: string; envR: string; coffres: Record<"profil" | "prive", { blob: Uint8Array; gen: number }>; passkeys: PasskeyServeur[] };
-type SessionFausse = { h: string; cred: string | null; recente: boolean; geste?: boolean; parRecup: boolean; sid: string; etiquette: string; persistante: boolean };
+type SessionFausse = { h: string; cred: string | null; recente: boolean; geste?: boolean; parRecup: boolean };
 
 export function fauxServeur() {
   const comptes = new Map<string, CompteFaux>(); // b64u(h) → compte
@@ -157,12 +157,11 @@ export function fauxServeur() {
   const FAUSSE_ENTREE = b64u(rnd(32)); // le site doit l'ignorer (E_prf du moteur)
   const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
   const err = (status: number, error: string, extra = {}) => ok({ error, ...extra }, status);
-  // Un seul appareil par compte (serveur : sessionsMax = 1, 13 décembre) : une nouvelle session ferme les plus anciennes.
-  const ouvrirSession = (h: string, cred: string | null, parRecup: boolean, persistante: boolean, etiquette: string) => {
-    const du = [...sessions].filter(([, x]) => x.h === h);
-    for (const [t] of du.slice(0, Math.max(0, du.length - reglages.sessionsMax + 1))) sessions.delete(t);
+  // Un compte n'a qu'une session (13 décembre) : une nouvelle ferme la précédente.
+  const ouvrirSession = (h: string, cred: string | null, parRecup: boolean) => {
+    for (const [t, x] of sessions) if (x.h === h) sessions.delete(t);
     const t = b64u(rnd(32));
-    sessions.set(t, { h, cred, recente: true, parRecup, sid: b64u(rnd(16)), etiquette, persistante });
+    sessions.set(t, { h, cred, recente: true, parRecup });
     return t;
   };
   const sansNull = (s: string) => !/:null[,}\]]/.test(s);
@@ -221,7 +220,7 @@ export function fauxServeur() {
   /** Identités ajoutées supprimées (s_boite). */
   const identitesSupprimees: string[] = [];
   /** `enveloppesMax` : limite d'enveloppes par passkey (4 au serveur). */
-  const reglages = { identitesEnPanne: false, enveloppesMax: 4, sessionsMax: 1 };
+  const reglages = { identitesEnPanne: false, enveloppesMax: 4 };
 
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -262,7 +261,7 @@ export function fauxServeur() {
         if (!app) return err(400, "bad_request");
         const cr = body.credential as Obj;
         if (!sansSortie(cr) || typeof cr?.rawId !== "string") return err(400, "bad_request");
-        for (const k of ["env", "etiquette", "cred_etiquette"]) if (typeof body[k] !== "string") return err(400, "bad_request");
+        for (const k of ["env", "cred_etiquette"]) if (typeof body[k] !== "string") return err(400, "bad_request");
         if ((body.env as string) !== "" && unb64u(body.env as string).length !== 60) return err(400, "bad_request");
         if (pseudos.has(body.p_canon as string)) return err(409, "pseudo_pris");
         pseudos.add(body.p_canon as string);
@@ -277,7 +276,7 @@ export function fauxServeur() {
         });
         etapes.delete(body.etape as string);
         appareils.set(b64u(h), new Set([app]));
-        return ok({ session: ouvrirSession(b64u(h), cr.rawId as string, false, body.persistante === true, body.etiquette as string), h: b64u(h) }, 201);
+        return ok({ session: ouvrirSession(b64u(h), cr.rawId as string, false), h: b64u(h) }, 201);
       }
       case "POST signin/begin": {
         const e = b64u(rnd(32));
@@ -298,7 +297,7 @@ export function fauxServeur() {
         const uh = (cr.response as Obj | undefined)?.userHandle;
         if (!t || uh !== t[1].userHandle) return err(403, "identifiants");
         const [cc, p] = t;
-        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), p.credId, false, body.persistante === true, body.etiquette as string), h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...coffres(cc) });
+        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), p.credId, false), h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...coffres(cc) });
         return admettre(b64u(cc.h), app, "passkey", ouvrir) ?? ok(ouvrir());
       }
       case "POST recovery": {
@@ -308,7 +307,7 @@ export function fauxServeur() {
         const vR = b64u(sha256(unb64u(body.a_r as string)));
         const cc = [...comptes.values()].find((x) => x.vR === vR);
         if (!cc) return err(403, "identifiants");
-        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), null, true, body.persistante === true, body.etiquette as string), h: b64u(cc.h), env_r: cc.envR, ...coffres(cc) });
+        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), null, true), h: b64u(cc.h), env_r: cc.envR, ...coffres(cc) });
         return admettre(b64u(cc.h), app, "cle", ouvrir) ?? ok(ouvrir());
       }
       case "POST device/wait": {
@@ -439,20 +438,9 @@ export function fauxServeur() {
         const d = [...demandes.values()].find((x) => x.h === s!.h);
         const vue = d ? { sorte: d.sorte, fin: d.fin } : null;
         return ok({ h: b64u(c.h), cree_le: "2026-11-14", ...(d?.accepte ? { demande: null, demande_acceptee: vue } : { demande: vue }) });
-      case "POST sessions/label":
-        if (!s) return err(401, "session");
-        s.etiquette = body.etiquette as string;
-        return ok({});
-      case "GET sessions":
-        if (!s) return err(401, "session");
-        return ok({ sessions: [...sessions].filter(([, x]) => x.h === s.h).map(([t, x]) => ({ sid: x.sid, ajoutee: "2026-11", etiquette: x.etiquette, courante: t === jeton, persistante: x.persistante, par_recup: x.parRecup })) });
-      case "POST sessions/close":
-        if (!s) return err(401, "session");
-        for (const [t, x] of sessions) if (x.h === s.h && (body.autres === true ? t !== jeton : x.sid === body.sid)) sessions.delete(t);
-        return ok({});
       case "GET export":
         if (!c) return err(401, "session");
-        return ok({ cree_le: "2026-11-14", vu_mois: "2026-11", sessions: [{ ajoutee: "2026-11", persistante: false, par_recup: false }], passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
+        return ok({ cree_le: "2026-11-14", vu_mois: "2026-11", session_mois: "2026-11", passkeys: c.passkeys.map((p) => ({ ajoutee: "2026-11", be: p.be, prf: p.envs.length > 0, cle_pub: b64u(rnd(77)) })) });
       case "POST delete": {
         if (!c) return err(401, "session");
         if (!recente()) return err(403, "recent");
@@ -511,7 +499,6 @@ export async function compteDeLApp(srv: ReturnType<typeof fauxServeur>, idb: IDB
     blob_profil: b64u(await sceller("profil", cles.profil, h, 1, profilEnJson({ pseudo, photo: null, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null }))),
     blob_prive: b64u(await sceller("prive", cles.prive, h, 1, priveEnJson({ ...priveVide(), cleVerifiee: new Date().toISOString().slice(0, 7) }))),
     persistante: false,
-    etiquette: b64u(await scellerEtiquette(cles.etiquette, h, lienSession(new Uint8Array(16)), nom)),
     cred_etiquette: b64u(await scellerEtiquette(cles.etiquette, h, lienPasskey(c.credId), nom)),
     appareil: { cle: b64u(appareil.cle), sig: b64u(appareil.sig) },
   });

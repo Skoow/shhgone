@@ -1,6 +1,6 @@
 <script lang="ts">
   // Compte (/account ; conception compte §21.15.3, §21.15.4). Monté seulement avec une session
-  // ouverte (App.svelte). Profil (photo, pseudo), puis les sections : Appareils et passkeys, Clé de
+  // ouverte (App.svelte). Profil (photo, pseudo), puis les sections : Passkeys, Clé de
   // récupération, Vos données (avec « Supprimer le compte » : écran dédié, sans changer l'adresse).
   // « Se déconnecter » : sous la liste des sections sur téléphone (audit visuel B13), menu du pseudo
   // sur ordinateur. Aucun pseudo dans le titre de l'onglet ni dans l'adresse de la page.
@@ -117,7 +117,7 @@
   ] as const;
   type Onglet = (typeof SECTIONS)[number][0];
   // Sections par ordre alphabétique dans la langue affichée (décision du propriétaire du
-  // 9 décembre) ; « Appareils et passkeys » s'ouvre d'abord.
+  // 9 décembre) ; « Passkeys » s'ouvre d'abord.
   const SOMMAIRE = $derived(parOrdreAlpha(SECTIONS, ([, cle]) => t(cle), getLang()));
   // Clé de récupération venant de servir (bandeau à lire) : sa section d'abord.
   let onglet = $state<Onglet>(account.recupere || rappelCle() ? "sec-recovery" : "sec-passkeys");

@@ -426,6 +426,7 @@ Sur le serveur, dans `/opt/shhdrop`. **Règle** : un secret ne s'affiche que dan
 |---|---|---|
 | `alerte_smtp_mdp` | mot de passe SMTP des alertes (§4, « Surveillance ») ; ni accent, ni `"`, ni `\` | `/etc/shhdrop`, root, 0600 |
 | `alerte_github_jeton` | jeton GitHub « fine-grained » en lecture seule du bilan du lundi (`github_pat_…`, §4, « Jeton GitHub en lecture seule ») | `/etc/shhdrop`, root, 0600 |
+| `shh_play_cle` | attestation de l'app (§12, `SHH_ATTESTATION`) : **clé de déchiffrement** des réponses de Play Integrity (Play Console, 44 caractères finis par `=`), écrite en 32 octets. La clé de vérification, publique, va dans `deploy/.env` (`SHH_PLAY_CLE_PUBLIQUE`) | `secrets/` du volume chiffré, compte 65532, 0400 |
 
 Les secrets du serveur ne s'écrivent que volume chiffré ouvert (jamais sur le disque du dessous). Un secret existant n'est jamais remplacé sans `--remplacer`. La valeur n'apparaît ni à l'écran, ni dans l'historique du shell (ce n'est pas un argument), ni dans la liste des processus. Pris en compte : à la prochaine installation (la commande exacte est donnée), au prochain passage de l'alerte pour `alerte_smtp_mdp`.
 
@@ -441,6 +442,7 @@ sudo deploy/deploy.sh admin help        # toutes les commandes, en une page
 sudo deploy/deploy.sh admin etat        # gel, maintenance, refus
 sudo deploy/deploy.sh admin freeze      # suspend les nouveaux comptes et les nouveaux fichiers de la messagerie
 sudo deploy/deploy.sh admin unfreeze    # les rétablit
+                                        #   l'un des deux seulement : ajouter comptes ou fichiers
 sudo deploy/deploy.sh admin bannir -    # bannit un compte (bloqué 7 jours, puis effacé) : taper son pseudo exact, Entrée
                                         #   option : --motif N (1 à 10, catégorie du motif)
 sudo deploy/deploy.sh admin bannis liste          # bannissements en cours
@@ -452,8 +454,8 @@ Réponses attendues (le dossier entre parenthèses est celui des données, dans 
 | Commande | Réussite | Autres réponses |
 |---|---|---|
 | `bannir -` | `compte banni B-… (motif N) ; compte bloqué, effacé le AAAA-MM-JJ (/data)` | `introuvable : aucun compte actif avec ce pseudo exact, ou déjà banni (…)` |
-| `freeze` | `nouveaux comptes et nouveaux fichiers suspendus (/data)` ; messages, appels et connexions existants continuent | |
-| `unfreeze` | `nouveaux comptes et nouveaux fichiers rétablis (/data)` | |
+| `freeze` | `nouveaux comptes et nouveaux fichiers suspendus (/data)` ; messages, appels et connexions existants continuent ; `freeze comptes` ou `freeze fichiers` : l'un sans l'autre | |
+| `unfreeze` | `nouveaux comptes et nouveaux fichiers rétablis (/data)` ; `unfreeze comptes` ou `unfreeze fichiers` : l'un sans l'autre | |
 | `etat` | quelques lignes lisibles, sans aucun identifiant | `serveur injoignable` : il est arrêté ou démarre (`sudo deploy/deploy.sh status`) |
 
 **Le pseudo** ne se donne **jamais** en argument (il irait dans l'historique du shell et dans la liste des processus). Tapé dans un terminal, `bannir -` le **demande** : « Pseudo exact, puis Entrée (rien ne s'affiche) » ; la saisie est masquée. Par un tuyau (`… | sudo deploy/deploy.sh admin bannir -`), il est lu tel quel. Seul le pseudo principal, exact, est accepté ; les identités ajoutées ne disent pas à quel compte elles sont.
@@ -731,10 +733,10 @@ Une page qui réunit tout ce qu'un administrateur peut voir et faire sans SSH, *
 - **Accueil** : aujourd'hui, hier, 7 jours et les 7 d'avant, avec l'évolution ; **santé** : refus, erreurs 5xx, temps de réponse de l'API sur la dernière heure (moyenne et 95e centile, en mémoire), jours avant que le disque ou le plafond soit plein ; **courbes** sur 7, 30 ou 90 jours (SVG dessiné par la page, sans bibliothèque).
 - **Erreurs et problèmes** : catégories fixes, en nombres (depuis le démarrage, aujourd'hui, 7 jours, heure UTC de la dernière fois à l'heure près) : erreurs 5xx par groupe de routes, paniques récupérées, tours d'entretien ratés, vidages du WAL ratés, refus pour limites. Jamais le texte d'une erreur, une route exacte, une adresse ni un identifiant.
 - **Entretien** (D42-71, D42-72) : boutons d'action (sauvegarde, mises à jour du système, vérification de la dernière version du site, plus bas) ; dernière sauvegarde (date, réussite, âge : orange après 26 h, rouge après 50 h, comme l'alerte), dernière mise en ligne (`deploy.sh` ou `preprod.sh` : date, version, commit ; réussie, retour arrière voulu, échec avec retour automatique fait (orange) ou échec (rouge)), paquets Debian en attente (dont de sécurité), horloge synchronisée ou non, redémarrage demandé, nouveaux commits publiés sur GitHub, et **failles connues des dépendances de la version en service** (voir plus bas). Un feu « Entretien » dans la vue d'ensemble ; chaque état est dit avec un mot, jamais par la seule couleur.
-- **Versions** : version de Go, identifiant de build (le même pour le serveur et le site servi), date du commit si le binaire la porte (pas l'image de production, construite sans, pour rester reproductible), modules Go embarqués avec leur version.
+- **Versions** : version de Go, identifiant de build (le même pour le serveur et le site servi), date du commit si le binaire la porte (pas l'image de production, construite sans, pour rester reproductible).
 - **État** : santé, stockage, activité, appels audio et vidéo (relais configuré, appels proposés, identifiants du relais donnés), charge et places, mémoire.
-- **Bannissements** (poser par le pseudo exact, lever, recours), **Comptes** (nombre, inscrits aujourd'hui et ces 7 jours, passkeys, sessions, bannis ; plus d'ancienneté depuis le 6 décembre, campagne d'essais, ADMIN-3).
-- **Actions** : geler et dégeler les créations (nouveaux comptes, nouveaux fichiers de la messagerie). Couper les appels : `sudo docker stop shhdrop-relais-turn-1` par SSH (il repart à la prochaine installation).
+- **Bannissements** (poser par le pseudo exact, lever, recours), **Comptes** (nombre, inscrits aujourd'hui et ces 7 jours, passkeys, bannis ; plus d'ancienneté depuis le 6 décembre, campagne d'essais, ADMIN-3).
+- **Actions** : geler et dégeler, chacun avec son bouton, les nouveaux comptes et les nouveaux fichiers de la messagerie. Couper les appels : `sudo docker stop shhdrop-relais-turn-1` par SSH (il repart à la prochaine installation).
 
 **Historique quotidien (`stats.db`, D42-57).** Seulement avec `SHH_ADMIN_LISTEN` : une base à part dans `SHH_DATA_DIR`, une ligne par jour UTC, que des entiers : inscriptions, octets reçus et servis, pics d'envois et de lectures, catégories d'erreurs, disque libre et octets occupés. Écrite au plus une fois par minute et à minuit UTC, jamais à chaque requête ; la journée en cours reprend ses totaux après un redémarrage ; **400 jours** gardés puis effacés ; dates du fichier effacées par l'entretien comme celles des autres bases. Elle ne contient rien qui relie une personne, mais elle dit l'activité de chaque jour : avec très peu d'utilisateurs, un total d'un jour peut correspondre à une seule personne (registre des traitements, T12). Illisible ou d'une version plus récente (retour arrière) : l'historique reste fermé, la page le dit, le service démarre ; pour repartir de zéro, serveur arrêté, effacer `stats.db`, `stats.db-wal` et `stats.db-shm` (elle n'est pas sauvegardée, et `bases.sh` ne la copie pas). La dernière sauvegarde réussie est dans « Entretien » (ci-dessous).
 
@@ -995,7 +997,7 @@ Un job rouge = une faille connue : GitHub envoie un e-mail d'échec au propriét
 
 ## 10. Anciennes adresses
 
-Les adresses des partages, des salons et des offres, retirés, répondent 410.
+Les adresses des partages, des salons et des offres, retirés, répondent 404, comme toute adresse inconnue.
 
 ## 11. Capacité du serveur
 

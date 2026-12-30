@@ -183,11 +183,16 @@
       </header>
       <p class="resultat encart" id="resultat" role="status"></p>
       <div class="grille deux">
-        <section class="carte action" aria-labelledby="t-gel">
-          <h3 class="titre" id="t-gel">Nouveaux comptes et fichiers</h3>
-          <p class="note" id="gel-etat"></p>
+        <section class="carte action" aria-labelledby="t-gel-comptes">
+          <h3 class="titre" id="t-gel-comptes">Nouveaux comptes</h3>
+          <p class="note" id="gel-comptes-etat"></p>
           <p class="note" id="maint-etat" hidden></p>
-          <button class="attention" type="button" id="gel"></button>
+          <button class="attention" type="button" id="gel-comptes" aria-describedby="t-gel-comptes"></button>
+        </section>
+        <section class="carte action" aria-labelledby="t-gel-fichiers">
+          <h3 class="titre" id="t-gel-fichiers">Nouveaux fichiers</h3>
+          <p class="note" id="gel-fichiers-etat"></p>
+          <button class="attention" type="button" id="gel-fichiers" aria-describedby="t-gel-fichiers"></button>
         </section>
         <section class="carte" aria-labelledby="t-ssh">
           <h3 class="titre" id="t-ssh">Par SSH seulement</h3>
@@ -270,10 +275,6 @@
         <section class="carte deux-tiers" aria-labelledby="t-versions">
           <h3 class="titre" id="t-versions">Ce qui tourne</h3>
           <dl class="faits" id="versions-faits"></dl>
-          <table class="tableau modules">
-            <thead><tr><th scope="col">Module Go</th><th scope="col">Version</th></tr></thead>
-            <tbody id="modules"></tbody>
-          </table>
         </section>
       </div>
     </section>

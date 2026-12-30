@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -110,8 +109,7 @@ func TestDisqueBas(t *testing.T) {
 	}
 }
 
-// GET /api/versions (D42-57) : refusée sans crochet ; sinon Go, révision et modules du binaire,
-// chaque chaîne réduite aux caractères d'un chemin de module ou d'une version.
+// GET /api/versions (D42-57) : refusée sans crochet ; sinon Go et révision du binaire.
 func TestVersions(t *testing.T) {
 	if w := nouveauBanc().faire(req{method: "GET", path: "/api/versions", hdr: [][2]string{bon()}}); w.Code != 404 {
 		t.Fatalf("sans crochet : %d", w.Code)
@@ -120,17 +118,8 @@ func TestVersions(t *testing.T) {
 	b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Versions: func() Versions { return v }})}
 	w := b.faire(req{method: "GET", path: "/api/versions", hdr: [][2]string{bon()}})
 	var r Versions
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Revision != "abc1234" || !strings.HasPrefix(r.Go, "go") || len(r.Modules) == 0 {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &r) != nil || r.Revision != "abc1234" || !strings.HasPrefix(r.Go, "go") {
 		t.Fatalf("versions : %d %s", w.Code, w.Body.String())
-	}
-	ok := regexp.MustCompile(`^[A-Za-z0-9./_+~-]*$`)
-	for _, m := range r.Modules {
-		if !ok.MatchString(m.Chemin) || !ok.MatchString(m.Version) || m.Chemin == "" {
-			t.Errorf("module %q %q", m.Chemin, m.Version)
-		}
-	}
-	if propre("a\"b<c>\n d/e@v1", 64) != "abcd/ev1" || len(propre(strings.Repeat("x", 500), 128)) != 128 {
-		t.Fatal("propre")
 	}
 }
 

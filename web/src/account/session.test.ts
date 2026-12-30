@@ -252,7 +252,7 @@ describe("récupération et nouvelle clé", () => {
     expect(await C.ouvrirAvecCle(texte, P)).toBe("recup");
     expect(C.account.recupere).toBe(true);
     expect(gardes()).toContain("session");
-    expect((await C.appareils()).filter((a) => a.parRecup)).toHaveLength(1);
+    expect([...srv.sessions.values()].map((x) => x.parRecup)).toEqual([true]);
     const nouvelle = await C.preparerNouvelleCle();
     expect(nouvelle).not.toBe(texte);
     await C.enregistrerNouvelleCle();
@@ -750,17 +750,6 @@ describe("session et déconnexion", () => {
     expect(await C.verifierCle(autre)).toBe(false);
     expect(gen()).toBe(g);
     expect(await C.verifierCle(cle)).toBe(true);
-  });
-
-  it("appareils : noms déchiffrés sur l'appareil, « cet appareil »", async () => {
-    srv.reglages.sessionsMax = 2; // sessions ouvertes avant le 13 décembre
-    await inscription();
-    recharger();
-    await C.seConnecter("defaut", P);
-    const l = await C.appareils();
-    expect(l).toHaveLength(2);
-    expect(l.map((a) => a.nom)).toEqual(["Firefox · Linux", "Firefox · Linux"]);
-    expect(l.filter((a) => a.courante)).toHaveLength(1);
   });
 
   it("suppression : après un geste de passkey, le serveur efface le compte ; passkeys signalées ; l'écran de fin reste", async () => {

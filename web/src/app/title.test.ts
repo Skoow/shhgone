@@ -11,7 +11,6 @@ describe("titre de l'onglet", () => {
     setLang("fr");
     expect(routeTitle("home")).toMatch(/^Shhgone · Messagerie chiffrée, sans numéro/);
     expect(routeTitle("notfound")).toBe("Page introuvable · Shhgone");
-    expect(routeTitle("arrete")).toBe("Service arrêté · Shhgone");
     expect(routeTitle("securite")).toBe("Sécurité et chiffrement · Shhgone");
     expect(routeTitle("connexion")).toBe("Se connecter · Shhgone");
     expect(routeTitle("recuperation")).toBe("Clé de récupération · Shhgone");

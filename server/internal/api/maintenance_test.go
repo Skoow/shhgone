@@ -70,9 +70,10 @@ func (e envCompte) inscriptionDebut(t *testing.T, remote string) *httptest.Respo
 		body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})})
 }
 
-// Gel : ni inscription (503 frozen, au début comme à la fin) ni nouveau fichier ; comptes
-// existants, appels, messages et fichiers commencés continuent. La maintenance imminente
-// l'emporte dans l'état annoncé.
+// Gel des comptes : aucune inscription (503 frozen, au début comme à la fin), les nouveaux fichiers
+// passent. Gel des fichiers : aucun nouveau fichier, les inscriptions passent. Comptes existants,
+// appels, messages et fichiers commencés continuent. La maintenance imminente l'emporte dans l'état
+// annoncé.
 func TestGel(t *testing.T) {
 	f := newBancSeg(t, defaultTransfers(), 2)
 	lea := f.inscrire(t, remoteA, "lea")
@@ -82,7 +83,11 @@ func TestGel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	geler(t, f.env)
+	fichier := func() error {
+		_, err := f.b.CreerFichier(f.ecr, f.auteur, [16]byte(rnd(16)), 1)
+		return err
+	}
+	geler(t, f.env, maintenance.GelComptes)
 	statut := func(services string) {
 		t.Helper()
 		if w := f.do(req{method: "GET", path: "/api/status"}); !strings.Contains(w.Body.String(), `"services":`+services) {
@@ -93,8 +98,12 @@ func TestGel(t *testing.T) {
 	expect(t, f.inscriptionDebut(t, remoteB), 503, `{"error":"frozen"}`)
 	expect(t, f.do(req{method: "POST", path: "/api/account/signup/finish", remote: remoteB,
 		body: mustJSON(corpsFin(etape, cred, "bob", rnd(32)))}), 503, `{"error":"frozen"}`)
-	if _, err := f.b.CreerFichier(f.ecr, f.auteur, [16]byte(rnd(16)), 1); !errors.Is(err, boites.ErrPleine) {
-		t.Fatal("nouveau fichier pendant le gel :", err)
+	if err := fichier(); err != nil {
+		t.Fatal("nouveau fichier pendant le gel des comptes :", err)
+	}
+	geler(t, f.env, maintenance.GelFichiers)
+	if err := fichier(); !errors.Is(err, boites.ErrPleine) {
+		t.Fatal("nouveau fichier pendant le gel des fichiers :", err)
 	}
 	expect(t, f.do(req{method: "GET", path: "/api/account", hdr: sess(lea.session)}), 200, "")
 	f.connecter(t, remoteA, lea)
@@ -102,7 +111,7 @@ func TestGel(t *testing.T) {
 	expect(t, f.segFic("GET", f.lecture(t, id, f.lecteurs[0]), 0, nil), 200, "")
 	f.annoncer(t, 5*time.Minute, 10, 10)
 	statut(`{"appels":"maintenance","compte":"maintenance"}`)
-	if err := os.Remove(f.gel()); err != nil {
+	if err := os.Remove(f.gel(maintenance.GelComptes)); err != nil {
 		t.Fatal(err)
 	}
 	f.srv.maint = nil

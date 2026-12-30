@@ -113,7 +113,7 @@ test.describe("compte et cadre", () => {
         // Page plus haute que l'écran, défilée jusqu'au bas de <main> : capture.
         await section(page, "sec-passkeys");
         await expect(page.locator("[data-passkeys] > li")).toHaveCount(2);
-        await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 });
+        await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
         const defile = await page.evaluate(() => {
           const main = document.querySelector("main")!;
           scrollTo(0, main.getBoundingClientRect().bottom + scrollY - innerHeight);

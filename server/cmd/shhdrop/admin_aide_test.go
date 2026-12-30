@@ -33,7 +33,7 @@ func TestAdminAide(t *testing.T) {
 // etat lit GET /healthz/admin du serveur en marche, sur 127.0.0.1 et le port de SHH_LISTEN ; serveur
 // arrêté : code 1 et une phrase claire.
 func TestAdminEtat(t *testing.T) {
-	corps := `{"creations_gelees":true,"maintenance":"imminente","maintenance_debut":1764950400,"maintenance_fin":1764957600}`
+	corps := `{"comptes_geles":true,"fichiers_geles":false,"maintenance":"imminente","maintenance_debut":1764950400,"maintenance_fin":1764957600}`
 	var chemin string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		chemin = r.Method + " " + r.URL.Path
@@ -42,11 +42,11 @@ func TestAdminEtat(t *testing.T) {
 	defer srv.Close()
 	cfg := config.Config{DataDir: t.TempDir(), Now: time.Now, Listen: "0.0.0.0:" + srv.URL[strings.LastIndexByte(srv.URL, ':')+1:]}
 	code, out, errOut := run(cfg, "etat")
-	if code != 0 || chemin != "GET /healthz/admin" || errOut != "" || !strings.Contains(out, "GELÉS") || !strings.Contains(out, "IMMINENTE") {
+	if code != 0 || chemin != "GET /healthz/admin" || errOut != "" || !strings.Contains(out, "Nouveaux comptes : GELÉS") || !strings.Contains(out, "Nouveaux fichiers : ouverts") || !strings.Contains(out, "IMMINENTE") {
 		t.Fatal(code, chemin, out, errOut)
 	}
-	corps = `{"creations_gelees":false,"maintenance":"aucune"}`
-	if code, out, _ := run(cfg, "etat"); code != 0 || !strings.Contains(out, "ouverts") || !strings.Contains(out, "Maintenance : aucune") {
+	corps = `{"comptes_geles":false,"fichiers_geles":true,"maintenance":"aucune"}`
+	if code, out, _ := run(cfg, "etat"); code != 0 || !strings.Contains(out, "Nouveaux comptes : ouverts") || !strings.Contains(out, "Nouveaux fichiers : GELÉS") || !strings.Contains(out, "Maintenance : aucune") {
 		t.Fatal(code, out)
 	}
 	srv.Close()

@@ -34,31 +34,8 @@ const COMPTE_PATHS: Readonly<Record<string, CompteRoute>> = {
   "/account/profile": "compte",
 };
 
-/**
- * Adresses de l'ancien service (partages, salons, offres, inscription ; décision du propriétaire,
- * 30 décembre 2026) : toutes mènent à la même page « Ce service est arrêté » (routes/Arrete.svelte).
- */
-export const ADRESSES_ARRETEES: readonly string[] = [
-  "/s",
-  "/s.html",
-  "/send",
-  "/shares",
-  "/room",
-  "/room/new",
-  "/rooms",
-  "/pricing",
-  "/pricing.html",
-  "/pricing/return",
-  "/pricing/gift",
-  "/pricing/buy",
-  "/account/sign-up",
-  "/signup",
-  "/sign-up",
-  "/register",
-];
-
 export type Route = {
-  name: "home" | InfoRoute | CompteRoute | "arrete" | "notfound";
+  name: "home" | InfoRoute | CompteRoute | "notfound";
 };
 
 export function match(pathname: string, base: string = import.meta.env.BASE_URL, bilingue: boolean = BILINGUE): Route {
@@ -77,7 +54,6 @@ export function match(pathname: string, base: string = import.meta.env.BASE_URL,
     p = fr.chemin;
   }
   if (p === "/") return { name: "home" };
-  if (ADRESSES_ARRETEES.includes(p)) return { name: "arrete" };
   // Pages d'information : aussi sous le nom de leur fichier (« /security.html », pages séparées).
   const page = p.endsWith(".html") ? p.slice(0, -5) : p;
   const info = Object.hasOwn(INFO_PATHS, page) ? INFO_PATHS[page] : undefined;

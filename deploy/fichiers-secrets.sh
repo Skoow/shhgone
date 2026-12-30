@@ -18,7 +18,7 @@ readonly SECRETS_ETC=/etc/shhdrop
 
 # Secrets que seul le propriétaire possède (deploy/secret.sh), puis ceux que la machine tire
 # elle-même. Ordre de « deploy/secret.sh --liste » et de deploy/etat.sh.
-readonly SECRETS_SAISIS="alerte_smtp_mdp alerte_github_jeton"
+readonly SECRETS_SAISIS="alerte_smtp_mdp alerte_github_jeton shh_play_cle"
 readonly SECRETS_TIRES="shh_comptes_cle shh_turn_secret preprod-jeton"
 
 # fiche_secret <nom> : pose s_fichier, s_proprio (uid:gid), s_mode (sans le 0 de tête, comme
@@ -28,6 +28,7 @@ fiche_secret() {
 	case $1 in
 	alerte_smtp_mdp) s_quoi="alertes : mot de passe SMTP" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
 	alerte_github_jeton) s_quoi="bilan du lundi : jeton GitHub en lecture seule (github_pat_…, README §4)" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
+	shh_play_cle) s_quoi="attestation de l'app : clé de déchiffrement de la Play Console (README §12)" ;;
 	shh_comptes_cle) s_quoi="compte : clé du serveur (tirée par deploy.sh)" ;;
 	shh_turn_secret) s_quoi="appels : secret du relais TURN (tiré par deploy.sh)" s_mode=440 ;;
 	preprod-jeton) s_quoi="préproduction : jeton d'accès (tiré par preprod.sh)" s_proprio=0:0 s_mode=600 s_fichier=$SECRETS_ETC/$1 ;;
@@ -91,9 +92,18 @@ installer_fichier() {
 	return 1
 }
 
-# ecrire_secret <fichier> <uid:gid> <mode> <remplacer 0|1> <valeur> : écrit la valeur et une fin
-# de ligne (deploy/secret.sh). La valeur ne passe que par le printf du shell. Rend 3 si le
-# fichier existe et remplacer=0 (rien n'est écrit).
+# valeur_ecrite <fichier> <valeur> : ce que lit le programme : la valeur et une fin de ligne ; pour la
+# clé de la Play Console, les 32 octets que son base64 désigne.
+valeur_ecrite() {
+	case ${1##*/} in
+	shh_play_cle) printf '%s' "$2" | base64 -d ;;
+	*) printf '%s\n' "$2" ;;
+	esac
+}
+
+# ecrire_secret <fichier> <uid:gid> <mode> <remplacer 0|1> <valeur> : écrit la valeur
+# (deploy/secret.sh), qui ne passe que par le printf du shell. Rend 3 si le fichier existe et
+# remplacer=0 (rien n'est écrit).
 ecrire_secret() {
 	local f=$1 d tmp
 	d=$(dirname -- "$f")
@@ -103,7 +113,7 @@ ecrire_secret() {
 	}
 	if [ "$4" != 1 ] && { [ -e "$f" ] || [ -L "$f" ]; }; then return 3; fi
 	tmp=$(umask 077 && mktemp -- "$d/.${f##*/}.XXXXXX") || return 1
-	if ! printf '%s\n' "$5" >"$tmp"; then
+	if ! valeur_ecrite "$f" "$5" >"$tmp"; then
 		rm -f -- "$tmp"
 		return 1
 	fi
@@ -194,6 +204,13 @@ verifier_format() {
 		fi
 		[[ $v =~ ^github_pat_[A-Za-z0-9_]{20,255}$ ]] || {
 			echo "jeton GitHub « fine-grained » attendu (github_pat_…)" >&2
+			return 1
+		}
+		;;
+	shh_play_cle)
+		# 32 octets en base64 ; la clé de vérification, bien plus longue, est publique (deploy/.env).
+		[[ $v =~ ^[A-Za-z0-9+/]{43}=$ ]] || {
+			echo "clé de déchiffrement attendue : 44 caractères finis par « = » (Play Console, clés de réponse) ; la clé de vérification, plus longue, va dans deploy/.env" >&2
 			return 1
 		}
 		;;

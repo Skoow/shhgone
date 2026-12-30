@@ -25,7 +25,7 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
     // Avant tout module (retenus ici) : le script bloquant du <head> a déjà posé le thème.
     const modules = (u: URL) => u.pathname.startsWith("/assets/") && u.pathname.endsWith(".js");
     await page.route(modules, (r) => r.abort());
-    for (const p of ["/security", "/send", "/en/terms"]) {
+    for (const p of ["/security", "/unknown", "/en/terms"]) {
       await page.goto(shh.origin + p, { waitUntil: "commit" });
       await page.waitForSelector("head script[src*='prefs.js']", { state: "attached" });
       await expect(page.locator("html"), p).toHaveAttribute("data-theme", "light");
@@ -44,15 +44,15 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
 });
 
 // D42-108 (8 décembre, revient sur la décision n° 16) : plus de lien de langue ni de choix gardé ;
-// un ancien choix gardé est effacé ; « /en/send » et « /en/s » restent servies en anglais.
+// un ancien choix gardé est effacé.
 test.describe("langue du navigateur (D42-108)", () => {
   test.use({ locale: "fr-FR" });
 
   test("ancien choix « en » gardé : effacé, la langue suit le navigateur ; aucun lien de langue", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/send");
+    await page.goto(shh.origin + "/unknown");
     await page.evaluate(() => localStorage.setItem("shh-lang", "en"));
     await calme(page);
-    await page.goto(shh.origin + "/send");
+    await page.goto(shh.origin + "/unknown");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});
     await expect(page.locator("[data-langue-lien]")).toHaveCount(0);

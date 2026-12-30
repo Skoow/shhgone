@@ -5,7 +5,7 @@ import { deepStrictEqual, match, notStrictEqual, strictEqual } from "node:assert
 import { randomBytes } from "node:crypto";
 import { signerAppareil } from "../src/account/appareil";
 import type { Net } from "../src/account/api";
-import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
+import { lienPasskey, scellerEtiquette } from "../src/account/device";
 import { priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller } from "../src/account/vaults";
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Wasm } from "../src/engine/load";
@@ -82,8 +82,8 @@ export type Compte = {
  * Inscription (passkey ES256 avec PRF), coffres de profil et privé neufs (gen 1). `n.origin` :
  * l'origine du serveur ; `web` : l'origine WebAuthn (rp.id localhost).
  */
-export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: { photo: Uint8Array | null; appareil: string; passkey: string }): Promise<Compte> {
-  const pCanon = W.pseudoCanon(W.pseudoValide(pseudo));
+export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: { photo: Uint8Array | null; passkey: string }): Promise<Compte> {
+  const pCanon = W.pseudoCanon(W.pseudoNouveau(pseudo));
   const d = await json(n, "POST", "/api/account/signup/begin", await preuve(n));
   strictEqual(d.status, 200);
   const { etape, options } = d.corps;
@@ -120,7 +120,6 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
     blob_profil: b64u(await sceller("profil", kProfil, h, 1, profil)),
     blob_prive: b64u(await sceller("prive", kPrive, h, 1, priveEnJson(priveVide()))),
     persistante: false,
-    etiquette: b64u(await scellerEtiquette(kEtiq, h, lienSession(new Uint8Array(16)), o.appareil)),
     cred_etiquette: b64u(await scellerEtiquette(kEtiq, h, lienPasskey(passkey.id), o.passkey)),
     appareil: await appareil(idbApp, unb64u(etape)),
   });

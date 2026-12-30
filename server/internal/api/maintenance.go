@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // Maintenance programmée (deploy/maintenance.sh, D42-32 de la spécification) : le site lit
@@ -48,7 +50,7 @@ func (s *server) etatService(w http.ResponseWriter, _ *http.Request) {
 		a = &annonce{e.Annonce.Debut.Unix(), int64(e.Annonce.Duree / time.Minute), e.Annonce.Fin().Unix(), e.Imminente, e.Annonce.Seuil().Unix()}
 		imminente = e.Imminente
 	}
-	gel := s.gele()
+	gel := maintenance.Gele(s.gelComptes)
 	etat := func(ouvert, gelable bool) string {
 		switch {
 		case !ouvert:
@@ -85,9 +87,9 @@ func (s *server) refusMaintenance(w http.ResponseWriter) bool {
 	return true
 }
 
-// refusGel : 503 frozen si l'exploitant a gelé les nouveaux comptes et fichiers.
+// refusGel : 503 frozen si l'exploitant a gelé les nouveaux comptes.
 func (s *server) refusGel(w http.ResponseWriter) bool {
-	if !s.gele() {
+	if !maintenance.Gele(s.gelComptes) {
 		return false
 	}
 	writeErr(w, http.StatusServiceUnavailable, "frozen")

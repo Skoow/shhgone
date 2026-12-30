@@ -27,7 +27,7 @@ describe("règles du nom de compte", () => {
       const r = reglesPseudo(v);
       if (c.error === "pseudo_longueur") expect(r.longueur, c.label).toBe(false);
       else if (c.error === "pseudo_caracteres") expect(r.caracteres, c.label).toBe(false);
-      else if (!c.nouveau) expect(r.caracteres && r.longueur, c.label).toBe(false); // « - » ou 2 caractères : seulement un pseudo déjà pris
+      else if (!c.nouveau) expect(r.caracteres && r.longueur, c.label).toBe(false); // « - » ou 2 caractères : refusés (D42-221)
       else expect(r, c.label).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: true });
       // Caractères : les deux lignes de la liste et la place de _ à la fois.
       expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux && r.debut);

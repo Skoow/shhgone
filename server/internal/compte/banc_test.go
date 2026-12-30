@@ -146,19 +146,7 @@ func (b *banc) connecter(h [16]byte) (ouvertureTest, error) {
 	var o ouvertureTest
 	err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		o.Jeton, err = b.s.creerSessionTx(tx, h, optionsTest, false, b.clk.Now())
-		return err
-	})
-	return o, err
-}
-
-// connecterAncienne : session de plus, sans fermer les autres, comme celles ouvertes avant la
-// règle d'un seul appareil (13 décembre), encore valides après la mise à jour.
-func (b *banc) connecterAncienne(h [16]byte) (ouvertureTest, error) {
-	var o ouvertureTest
-	err := b.s.tx(func(tx *sql.Tx) error {
-		var err error
-		o.Jeton, err = b.s.insererSessionTx(tx, h, optionsTest, false, b.clk.Now())
+		o.Jeton, err = b.s.creerSessionTx(tx, h, optionsTest, b.clk.Now())
 		return err
 	})
 	return o, err
@@ -237,101 +225,43 @@ func unhex(t *testing.T, s string) []byte {
 	return b
 }
 
-// Audit du 29 novembre : fermer toutes les autres sessions exige une session récente (une seule :
-// plus depuis le 5 décembre) ; une nouvelle clé de
-// récupération ferme les sessions ouvertes par l'ancienne ; retirer une passkey ferme les
-// sessions qu'elle a ouvertes (sauf la courante).
-func TestSessionsAuditDu29(t *testing.T) {
-	b := nouveauBanc(t)
-	h, tok, _ := b.inscrire(t, "Zoe")
-	o2, err := b.connecterAncienne(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.clk.Add(dureeRecente + time.Second) // plus récente
-	c := b.session(t, tok)
-	if err := b.s.FermerAutres(c); !errors.Is(err, ErrRecent) {
-		t.Fatal("fermer les autres sans session récente :", err)
-	}
-	// Une seule autre session : permis sans session récente (5 décembre) ; plus ouverte ensuite.
-	c2 := b.session(t, o2.Jeton)
-	if err := b.s.FermerSession(c, c2.Sid); err != nil {
-		t.Fatal("fermer une autre session :", err)
-	}
-	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
-		t.Fatal("session fermée encore ouverte :", err)
-	}
-	// Session ouverte par la clé de récupération, puis nouvelle clé depuis une autre session.
-	var recup [32]byte
-	if err := b.s.tx(func(tx *sql.Tx) error {
-		var err error
-		recup, err = b.s.insererSessionTx(tx, h, optionsTest, true, b.clk.Now())
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	b.s.rendreRecente(c, nil)
-	c = b.session(t, tok)
-	var vr [32]byte
-	vr[0] = 7
-	if err := b.s.RecupRenouveler(c, vr, [60]byte{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.s.Session(recup); !errors.Is(err, ErrSession) {
-		t.Fatal("session de l'ancienne clé encore ouverte :", err)
-	}
-	if _, err := b.s.Session(tok); err != nil {
-		t.Fatal("session courante fermée :", err)
-	}
-}
-
-func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
+// Une passkey ou une clé de récupération retirée n'ouvre plus rien : la session qu'elle avait ouverte
+// est fermée par la connexion de la personne, sa demande d'appareil tombe, et la session qui retire reste.
+func TestCleRetireeFermeTout(t *testing.T) {
 	b := nouveauBanc(t)
 	h, tok, _ := b.inscrire(t, "Leo")
-	cred2 := []byte("deuxieme-passkey-de-test")
+	volee := []byte("deuxieme-passkey-de-test")
 	if _, err := b.db.Exec(`INSERT INTO passkeys(cred_id, h, cle_pub, alg, be, etiquette, ajoutee_mois, sign_count)
-		SELECT ?, h, cle_pub, alg, be, etiquette, ajoutee_mois, 0 FROM passkeys WHERE h=?`, cred2, h[:]); err != nil {
+		SELECT ?, h, cle_pub, alg, be, etiquette, ajoutee_mois, 0 FROM passkeys WHERE h=?`, volee, h[:]); err != nil {
 		t.Fatal(err)
 	}
-	o2, err := b.connecterAncienne(h)
+	b.s.lierPasskey(tok, volee) // session du voleur
+	o, err := b.connecter(h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.s.lierPasskey(o2.Jeton, cred2) // session ouverte par la deuxième passkey
-	// Session au lien perdu (redémarrage) : fermée aussi ; session d'une autre passkey : gardée.
-	o3, err := b.connecterAncienne(h)
-	if err != nil {
-		t.Fatal(err)
+	c := b.session(t, o.Jeton)
+	demander := func(sorte int, cred any) {
+		t.Helper()
+		if _, err := b.db.Exec(`INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, cred_id, persistante, fin_jour, accepte)
+			VALUES(?, randomblob(32), randomblob(65), randomblob(32), ?, ?, 1, 0, 1)`, h[:], sorte, cred); err != nil {
+			t.Fatal(err)
+		}
 	}
-	o4, err := b.connecterAncienne(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.s.lierPasskey(o4.Jeton, []byte("une-autre-passkey"))
-	// Lien gardé en base : il survit à un redémarrage (mémoire vidée).
-	b.s.act.oublier(sha256.Sum256(o4.Jeton[:]))
-	// Session d'avant la colonne (aucun lien, pas par la clé de récupération) : fermée.
-	if _, err := b.db.Exec(`UPDATE sessions SET cred=NULL WHERE t_v=?`, func() []byte { x := sha256.Sum256(o3.Jeton[:]); return x[:] }()); err != nil {
-		t.Fatal(err)
-	}
-	b.s.act.oublier(sha256.Sum256(o3.Jeton[:]))
-	c := b.session(t, tok)
-	b.s.rendreRecente(c, nil)
-	c = b.session(t, tok)
-	if err := b.s.PasskeysRetirer(c, cred2); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
-		t.Fatal("session de la passkey retirée encore ouverte :", err)
-	}
-	if _, err := b.s.Session(o3.Jeton); !errors.Is(err, ErrSession) {
-		t.Fatal("session au lien inconnu encore ouverte :", err)
-	}
-	if _, err := b.s.Session(o4.Jeton); err != nil {
-		t.Fatal("session d'une autre passkey fermée :", err)
-	}
-	if _, err := b.s.Session(tok); err != nil {
-		t.Fatal("session courante fermée :", err)
+	for _, retirer := range []func() error{
+		func() error { demander(0, volee); return b.s.PasskeysRetirer(c, volee) },
+		func() error { demander(1, nil); return b.s.RecupRenouveler(c, [32]byte{7}, [60]byte{}) },
+	} {
+		if err := retirer(); err != nil {
+			t.Fatal(err)
+		}
+		if n := lignes(t, b.db, `SELECT count(*) FROM demandes_appareil`); n[0] != "0" {
+			t.Fatal("demande faite avec la clé retirée gardée")
+		}
+		if _, err := b.s.Session(tok); !errors.Is(err, ErrSession) {
+			t.Fatal("session de la clé retirée encore ouverte :", err)
+		}
+		b.session(t, o.Jeton)
 	}
 }
 
@@ -354,7 +284,7 @@ func TestUnSeulAppareilParCompte(t *testing.T) {
 	var recup [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		recup, err = b.s.creerSessionTx(tx, h, optionsTest, true, b.clk.Now())
+		recup, err = b.s.creerSessionTx(tx, h, optionsTest, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)

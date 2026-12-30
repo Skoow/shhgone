@@ -2,6 +2,7 @@ package annuaire
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -72,7 +73,7 @@ func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 	reqs, finir := b.requetesJetons(t, so, n)
 	var l Lots
 	l[so-1] = reqs
-	sigs, err := b.a.EmettreJetons(b.courante(h), l)
+	sigs, err := b.a.EmettreJetons(context.Background(), b.courante(h), l)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +172,8 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 // Trouvable : la fiche, sans KeyPackage, quelle que soit la casse du nom cherché.
 func TestRechercheTrouvable(t *testing.T) {
 	b := nouveauBanc(t)
-	_, e, _ := b.inscrit(t, "Le-a", Trouvable, 2)
-	f, err := b.a.Rechercher([]byte("LE-A"), b.fenetre(t))
+	_, e, _ := b.inscrit(t, "Le_a", Trouvable, 2)
+	f, err := b.a.Rechercher([]byte("LE_A"), b.fenetre(t))
 	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) || f.KP != nil {
 		t.Fatal(f, err)
 	}
@@ -221,22 +222,20 @@ func TestJetonUneFois(t *testing.T) {
 	}
 }
 
-// Signatures dans les places des offres (privacypass.Places) : places prises, ErrOccupe et rien
-// n'est compté.
-func TestJetonsPlaces(t *testing.T) {
+// Compte déjà dans la file des signatures (privacypass.File) : ErrOccupe et rien n'est compté.
+func TestJetonsFile(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "moi")
 	cl, _ := b.a.Cles(t.Context())
 	req := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
-	for range cap(b.a.jetons.places) {
-		b.a.jetons.places <- struct{}{}
+	rendre, err := b.a.jetons.file.Prendre(t.Context(), h)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := b.a.EmettreJetons(b.courante(h), Lots{{req}}); !errors.Is(err, privacypass.ErrOccupe) {
-		t.Fatal("places prises :", err)
+	if _, err := b.a.EmettreJetons(context.Background(), b.courante(h), Lots{{req}}); !errors.Is(err, privacypass.ErrOccupe) {
+		t.Fatal("compte déjà dans la file :", err)
 	}
-	for range cap(b.a.jetons.places) {
-		<-b.a.jetons.places
-	}
+	rendre()
 	b.jetonsDe(t, h, Recherche, 30)
 }
 
@@ -424,10 +423,10 @@ func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 // Tri : égal, puis plus court, puis alphabétique ; 5 au plus ; casse choisie rendue.
 func TestSuggestionsTri(t *testing.T) {
 	b := nouveauBanc(t)
-	for _, p := range []string{"marco", "Marc", "mar", "Marcel", "marc-o2", "mara", "Marius", "maree"} {
+	for _, p := range []string{"marco", "Marc", "mar", "Marcel", "marc_o2", "mara", "Marius", "maree"} {
 		b.inscrit(t, p, Trouvable, 1)
 	}
-	if got := strings.Join(b.suggerer(t, "marc"), ","); got != "Marc,marco,Marcel,marc-o2" {
+	if got := strings.Join(b.suggerer(t, "marc"), ","); got != "Marc,marco,Marcel,marc_o2" {
 		t.Fatal(got)
 	}
 	if got := strings.Join(b.suggerer(t, "mar"), ","); got != "mar,mara,Marc,marco,maree" {
@@ -470,7 +469,7 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 	const triComplet = `SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
 		ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
 	b := nouveauBanc(t)
-	const alpha = "aAbeElLmMoO01iI-_"
+	const alpha = "aAbeElLmMoO01iI_"
 	vus := map[string]bool{}
 	var canons []string
 	for len(canons) < 400 {
@@ -537,7 +536,7 @@ func TestSuggestionsMoinsDe3Refusees(t *testing.T) {
 
 // Début d'un pseudo : 3 à 24 caractères permis, en minuscules.
 func TestDebutValide(t *testing.T) {
-	for d, ok := range map[string]bool{"lin": true, "m1a": true, "l_a": true, "le-a": true, strings.Repeat("a", 24): true,
+	for d, ok := range map[string]bool{"lin": true, "m1a": true, "l_a": true, "le-a": false, strings.Repeat("a", 24): true,
 		"li": false, "Lin": false, "_li": false, "l a": false, "lé": false, "lin{": false, strings.Repeat("a", 25): false} {
 		if debutValide(d) != ok {
 			t.Error(d, !ok)
@@ -550,7 +549,7 @@ func (b *banc) fenetres(t testing.TB, n int) [][16]byte {
 	t.Helper()
 	var out [][16]byte
 	for len(out) < n {
-		for _, j := range b.jetonsDe(t, b.compte(t, nom("w", int(numero.Add(1)))), Recherche, min(100, n-len(out))) {
+		for _, j := range b.jetonsDe(t, b.compte(t, nom("fens", int(numero.Add(1)))), Recherche, min(100, n-len(out))) {
 			f, err := b.a.OuvrirFenetre(j)
 			if err != nil {
 				t.Fatal(err)
@@ -566,7 +565,7 @@ func (b *banc) fenetres(t testing.TB, n int) [][16]byte {
 func BenchmarkRecherche(bm *testing.B) {
 	b := nouveauBanc(bm)
 	for i := range 1000 {
-		b.inscrit(bm, nom("u", i), Trouvable, 1)
+		b.inscrit(bm, nom("usr", i), Trouvable, 1)
 	}
 	b.inscrit(bm, "lea", Trouvable, 1)
 	f := b.fenetres(bm, (bm.N+RecherchesParFenetre-1)/RecherchesParFenetre)
@@ -586,13 +585,13 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 	// 4 lots par compte : 20 jetons de recherche sur 100, 8 de demande sur 150 par jour.
 	hs := make([][16]byte, (bm.N+3)/4)
 	for i := range hs {
-		hs[i] = b.compte(bm, nom("j", i))
+		hs[i] = b.compte(bm, nom("jeton", i))
 	}
 	rr, _ := b.requetesJetons(bm, Recherche, 5)
 	rd, _ := b.requetesJetons(bm, Demande, 2)
 	bm.ResetTimer()
 	for i := range bm.N {
-		if _, err := b.a.EmettreJetons(b.courante(hs[i/4]), Lots{rr, rd}); err != nil {
+		if _, err := b.a.EmettreJetons(context.Background(), b.courante(hs[i/4]), Lots{rr, rd}); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -661,7 +660,7 @@ func BenchmarkCleParBoite(bm *testing.B) {
 	bx := Boite(e.SBoite)
 	var j [][]byte
 	for k := 0; k < bm.N; k += 20 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k)), Demande, 20)...)
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("dep", k)), Demande, 20)...)
 	}
 	bm.ResetTimer()
 	for i := range bm.N {

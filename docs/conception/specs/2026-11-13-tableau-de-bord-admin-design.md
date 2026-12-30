@@ -88,7 +88,7 @@ Légende — **Dispo** : la donnée existe déjà dans le serveur. **Nouveau** :
 ### H. Actions (commandes depuis la page)
 | Action | Réutilise | Phase |
 |---|---|---|
-| Geler / dégeler les créations (réversible) | fichier `frozen` (comme `admin freeze`) | 1 |
+| Geler / dégeler les nouveaux comptes, et à part les nouveaux fichiers (réversible) | fichiers `gel-comptes` et `gel-fichiers` (comme `admin freeze`) | 1 |
 | Détruire un lien signalé (partage ou salon) | `DestroyAdmin`, destruction de salon | 1 |
 | Basculer S3 actif / inactif | doc S3 | 2 |
 | **Effacement d'urgence `wipe`** | — | **jamais dans la page** (voir décision) |
@@ -136,7 +136,7 @@ Un jeton d'administration volé doit pouvoir faire **le moins de mal possible**.
 - **Exposition** : écouteur HTTP distinct lié à `127.0.0.1:<port admin>` (défaut proposé : non exposé par `compose.yaml`, port publié seulement vers l'hôte, pas vers Internet). Jamais servi par Caddy. Variable `SHH_ADMIN_LISTEN` (vide = tableau de bord désactivé : par défaut **désactivé**, activé explicitement au déploiement).
 - **Authentification** : jeton `SHH_ADMIN_TOKEN` (≥ 32 octets aléatoires), en-tête `Authorization`, comparé en temps constant ; absent ou faux → réponse fixe, aucune distinction de route. Jeton jamais écrit sur disque de données, jamais journalisé.
 - **Données** : les lectures réutilisent les compteurs déjà tenus en mémoire (capacité, usage disque, salons/partages vivants, signalements) et `shhcheck health` ; **aucune nouvelle requête** qui lirait des identifiants. Agrégats uniquement.
-- **Actions** : réutilisent les fonctions existantes — geler / dégeler (fichier `frozen`, comme `admin freeze`) et destruction d'un lien signalé (lien lu dans le **corps** d'un POST, jamais dans l'URL, comme `admin destroy -` le lit sur l'entrée standard). **`wipe` n'est pas dans la page** (décision ci-dessus).
+- **Actions** : réutilisent les fonctions existantes — geler / dégeler (fichiers `gel-comptes` et `gel-fichiers`, comme `admin freeze`) et destruction d'un lien signalé (lien lu dans le **corps** d'un POST, jamais dans l'URL, comme `admin destroy -` le lit sur l'entrée standard). **`wipe` n'est pas dans la page** (décision ci-dessus).
 - **S3** : la page lit et bascule un drapeau d'état du stockage objet ; le comportement de S3 lui-même est défini dans son propre document. La bascule ne fait que poser le drapeau (et le dire à l'exploitant) ; elle ne migre pas les données.
 - **En-têtes et CSP** : la page d'administration a sa **propre CSP stricte** (`default-src 'self'`, pas de tiers, Trusted Types), `no-store`, `X-Frame-Options: DENY`. Aucune ressource tierce (règle du projet).
 - **Cloisonnement** : l'écouteur d'administration est séparé ; une panique dans un gestionnaire d'administration ne touche pas le serveur public (récupération par gestionnaire, comme ailleurs). Si l'écouteur d'administration ne démarre pas, le serveur public démarre quand même (le tableau de bord est un plus, pas une dépendance).
@@ -237,7 +237,7 @@ Décision du propriétaire : rendre la page utile dans la durée. Remplace, pour
 
 **Erreurs et problèmes** (demande complémentaire du propriétaire, même jour) : catégories fixes, jamais un texte, une route exacte, une adresse ni un identifiant. 5xx par groupe de routes (partages, salons, compte, paiement, autres : `api.mesurer`) ; paniques récupérées (gestionnaires de l'API, entretien, entretien du salon) ; tours d'entretien ratés (`janitor`) ; vidages du WAL ratés ; nettoyages ratés, passes de persistance ratées (écritures sur disque) et WebSocket fermés en erreur 1011 (salon) ; webhooks refusés, anomalies et relectures refusées (paiement) ; refus pour limites (débit, plafond de sortie). Pour chacune : depuis le démarrage, aujourd'hui (jour repris après un redémarrage), 7 jours, et heure UTC (à l'heure près) du relevé où elle a monté pour la dernière fois depuis le démarrage, en mémoire seulement. Leur historique quotidien est dans la même table.
 
-**Versions** (`GET /api/versions`) : version de Go, identifiant de build (le même pour le serveur et le site, `SHH_BUILD_ID`), date et état du commit si le binaire porte l'empreinte vcs, modules Go embarqués (`runtime/debug.ReadBuildInfo`, chaînes fixées à la compilation, filtrées). Aucun accès réseau : les mises à jour des dépendances se suivent par Dependabot et la CI. Proposé, non codé : une étape de CI qui produit au build un petit fichier « dépendances en retard » (sortie de `go list -m -u -json all` et `npm outdated --json`, réduite à nom, version, dernière version), copié dans l'image et lu par cette route ; et une date de construction reproductible (date du commit passée en `-ldflags`, comme `SHH_BUILD_ID`).
+**Versions** (`GET /api/versions`) : version de Go, identifiant de build (le même pour le serveur et le site, `SHH_BUILD_ID`), date et état du commit si le binaire porte l'empreinte vcs (`runtime/debug.ReadBuildInfo`) ; plus de liste des modules Go depuis le 30 décembre 2026 (« Entretien » dit déjà leurs failles). Aucun accès réseau : les mises à jour des dépendances se suivent par Dependabot et la CI. Proposé, non codé : une étape de CI qui produit au build un petit fichier « dépendances en retard » (sortie de `go list -m -u -json all` et `npm outdated --json`, réduite à nom, version, dernière version), copié dans l'image et lu par cette route ; et une date de construction reproductible (date du commit passée en `-ldflags`, comme `SHH_BUILD_ID`).
 
 **Routes** : `GET /api/history` (90 derniers jours, `historique.Jour` : un entier par champ, le jour en secondes Unix) et `GET /api/versions` ; `GET /api/state` gagne `api` (temps de réponse), `historique` (résumé, nil si indisponible) et `alertes`. Les tests de forme refusent toute chaîne dans l'état et dans l'historique (`TestEtatQueDesAgregats`, `TestHistoriqueQueDesEntiers`, `TestTableauDeBord`).
 
@@ -258,3 +258,9 @@ Décisions du propriétaire du 6 décembre (campagne d'essais, n° 1, 36, 37) et
 - **Site** : bandeau de maintenance sur toute la largeur, gel annoncé dès le chargement, boutons de création désactivés avant tout chiffrement (ADMIN-5, ADMIN-6, ROBUSTESSE-12).
 - **Ligne de commande et exploitation** : voir la spécification §15.3 (n° 36, 37 ; ADMIN-12 à ADMIN-17) ; `GET /healthz/admin` (boucle locale seulement) sert `shhdrop admin etat` et `signales`.
 - **Non retenu** : heure de fin arrondie dans les messages de la ligne de commande (ADMIN-11) : contraire à la règle « jamais l'heure » des données gardées.
+
+## Mise au net du 30 décembre 2026
+
+- **Deux gels** au lieu d'un : nouveaux comptes (`gel-comptes`) et nouveaux fichiers (`gel-fichiers`), un bouton chacun, `POST /api/freeze|unfreeze/comptes|fichiers`, `shhdrop admin freeze|unfreeze [comptes|fichiers]` (sans rien : les deux, comme la commande d'urgence).
+- **« Sessions ouvertes » retiré** : un compte n'a qu'une session, le nombre répétait « Comptes ». Liste des modules Go retirée.
+- **Pas de courbe « comptes actifs par jour »** : le serveur ne le sait pas. Il garde le mois du dernier usage (`vu_mois`) et l'échéance de la session, qui ne change plus après deux mois environ ; le dernier usage en mémoire est oublié après 2 h. Compter juste demanderait d'écrire le jour d'activité de chaque compte.

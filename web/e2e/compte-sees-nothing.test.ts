@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { b64u, unb64u, utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
-import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
+import { lienPasskey, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Net } from "../src/account/api";
 import { priveEnJson, priveVide, sceller } from "../src/account/vaults";
@@ -39,7 +39,6 @@ const PSEUDO_B = "BobRepereVw2";
 const PHOTO_MARQUE = "PhotoRepereHt5wQ";
 const ETIQ_PK_A = "iPhoneRepereKz4";
 const ETIQ_PK_A2 = "YubiKeyRepereTq8";
-const ETIQ_APPAREIL = "AppareilRepereWm3";
 const LIEN_RECU = new Uint8Array(randomBytes(32)) as Bytes;
 const ETIQ_PK_B = "PixelRepereBv5";
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
@@ -72,7 +71,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   let ligneB: { credId: Bytes; cose: Bytes; vR: Bytes };
   const preuve = () => preuveH(net());
   async function inscrire(pseudo: string, photoProfil: Uint8Array | null, etiqPasskey: string): Promise<Compte> {
-    const c = await inscrireH(net(), W, web, pseudo, { photo: photoProfil, appareil: ETIQ_APPAREIL, passkey: etiqPasskey });
+    const c = await inscrireH(net(), W, web, pseudo, { photo: photoProfil, passkey: etiqPasskey });
     jetons.push(c.session);
     return c;
   }
@@ -91,7 +90,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const g = A.auth.obtenir(cd.corps.options, web, A.pk);
     A.sorties.push(g.sortie!);
     const kekEtiq = await cleAes(W.cleAppareil(A.kCompte));
-    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienSession(new Uint8Array(16)), ETIQ_APPAREIL)), ...(await preuve()), appareil: await appareil(A.idbApp, unb64u(cd.corps.etape)) });
+    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, ...(await preuve()), appareil: await appareil(A.idbApp, unb64u(cd.corps.etape)) });
     expect(cf.status).toBe(200);
     jetons.push(cf.corps.session);
     const kekC = W.kekPrf(g.sortie!) as Bytes;
@@ -129,7 +128,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(r).toEqual(A.r);
     const idbB = fakeIndexedDB();
     const pr = await preuve();
-    const att = await json("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, etiquette: "", ...pr, appareil: await appareil(idbB, await defiRecup(pr.altcha)) });
+    const att = await json("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, ...pr, appareil: await appareil(idbB, await defiRecup(pr.altcha)) });
     expect([att.status, att.corps.attente, Object.keys(att.corps).sort()]).toEqual([202, true, ["attente", "fin", "jeton"]]);
     const attendre = () => json("POST", "/api/account/device/wait", { jeton: att.corps.jeton });
     expect((await attendre()).status).toBe(202);
@@ -150,7 +149,6 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const d2 = W.cleRecupDerivees(r2);
     aR2 = d2.aR as Bytes;
     expect((await json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, SR)).corps).toEqual({});
-    etat.sessions = (await json("GET", "/api/account/sessions", undefined, SR)).corps;
 
     // ---- Export ; tableau de bord --------------------------------------------------------------
     etat.export = (await json("GET", "/api/account/export", undefined, SR)).corps;
@@ -210,7 +208,6 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     needle("libellé de passkey A", ETIQ_PK_A),
     needle("libellé de passkey A2", ETIQ_PK_A2),
     needle("libellé de passkey B", ETIQ_PK_B),
-    needle("nom d'appareil", ETIQ_APPAREIL),
     octets("lien reçu", LIEN_RECU),
   ];
   const aR = () => [A, B].map((c) => octets(`A_r de ${c.pseudo}`, c.aR));
@@ -286,12 +283,11 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [needle("p_canon", A.pCanon)]).length === 1)).toBe(true);
   });
 
-  it("passkeys, sessions et export : libellés chiffrés, aucun AAGUID, session par la clé marquée", () => {
+  it("passkeys et export : libellés chiffrés, aucun AAGUID", () => {
     const p = etat.passkeys.passkeys as Record<string, unknown>[];
     expect(p).toHaveLength(2);
     expect(p.map((x) => x.prf).sort()).toEqual([false, true]);
     expect(p.every((x) => typeof x.etiquette === "string" && (x.etiquette as string).length === 86)).toBe(true);
-    expect((etat.sessions.sessions as Record<string, unknown>[]).filter((s) => s.par_recup)).toHaveLength(1);
     const x = Buffer.from(JSON.stringify(etat.export));
     expect(findIn(x, [...jamaisRecus(), ...jetonsN(), octets("h de A", A.h)])).toEqual([]);
     expect(etat.export.passkeys).toHaveLength(2);

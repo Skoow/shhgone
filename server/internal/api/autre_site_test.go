@@ -20,7 +20,7 @@ func TestCorpsJSONTypeExige(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.60:1", "lea")
 	const ip = "203.0.113.64:1"
-	corps := mustJSON(e.preuve(t, ip, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))
+	corps := mustJSON(e.preuve(t, ip, map[string]any{"a_r": in.aR, "persistante": false}))
 	recup := func(ct string) *httptest.ResponseRecorder {
 		return e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: corps, hdr: map[string]string{"Content-Type": ct}})
 	}

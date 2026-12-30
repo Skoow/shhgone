@@ -29,8 +29,9 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
                         argument ; N de 1 à 10, catégorie du motif)
   bannis liste          bannissements en cours
   bannis lever <B-…>    lève un bannissement (compte rendu s'il n'est pas encore effacé)
-  freeze | unfreeze     suspend ou rétablit les nouveaux comptes et les nouveaux fichiers ;
-                        messages, appels et connexions des comptes existants continuent
+  freeze | unfreeze [comptes|fichiers]
+                        suspend ou rétablit les nouveaux comptes, les nouveaux fichiers, ou les
+                        deux ; messages, appels et connexions des comptes existants continuent
 `
 
 // aideCourte : seule ligne ajoutée après une erreur d'usage (plus les quatre lignes d'usage
@@ -138,7 +139,8 @@ func runEtat(cfg config.Config, stdout, stderr io.Writer) int {
 		}
 		return faux
 	}
-	fmt.Fprintln(stdout, "Nouveaux comptes et fichiers :", oui(e.Gel, "GELÉS (shhdrop admin unfreeze pour rétablir)", "ouverts"))
+	fmt.Fprintln(stdout, "Nouveaux comptes :", oui(e.ComptesGeles, "GELÉS (shhdrop admin unfreeze comptes pour rétablir)", "ouverts"))
+	fmt.Fprintln(stdout, "Nouveaux fichiers :", oui(e.FichiersGeles, "GELÉS (shhdrop admin unfreeze fichiers pour rétablir)", "ouverts"))
 	switch e.Maintenance {
 	case "annoncee", "imminente":
 		quand := time.Unix(e.MaintenanceDebut, 0).In(paris()).Format("02/01 à 15:04")

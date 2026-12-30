@@ -21,6 +21,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/token"
 )
 
@@ -42,8 +43,8 @@ type env struct {
 	dir string
 }
 
-// gel : fichier de gel ; absent : rien n'est gelé.
-func (e *env) gel() string { return filepath.Join(e.dir, "frozen") }
+// gel : fichier de gel nom ; absent : rien n'est gelé.
+func (e *env) gel(nom string) string { return filepath.Join(e.dir, nom) }
 
 func rnd(n int) []byte {
 	b := make([]byte, n)
@@ -91,13 +92,13 @@ func newEnvFull(t testing.TB, behindProxy bool, proxies []netip.Prefix, static h
 	srv := newServer(sig, lim, captcha.New(rnd(32), c.Now), behindProxy, proxies)
 	srv.xfer = x
 	e := &env{srv: srv, sig: sig, clk: c, dir: dir}
-	e.h = newHandler(srv, static, Reglages{Now: c.Now, Gel: e.gel()})
+	e.h = newHandler(srv, static, Reglages{Now: c.Now, GelComptes: e.gel(maintenance.GelComptes), GelFichiers: e.gel(maintenance.GelFichiers)})
 	return e
 }
 
 // servir : gestionnaire de e pour les services de reg, à l'horloge et au gel de e.
 func (e *env) servir(reg Reglages) {
-	reg.Now, reg.Gel = e.clk.Now, e.gel()
+	reg.Now, reg.GelComptes, reg.GelFichiers = e.clk.Now, e.gel(maintenance.GelComptes), e.gel(maintenance.GelFichiers)
 	e.h = newHandler(e.srv, htmlStatic(), reg)
 }
 
@@ -110,9 +111,9 @@ func attendre(t testing.TB, d time.Duration, ok func() bool) {
 	}
 }
 
-func geler(t testing.TB, e *env) {
+func geler(t testing.TB, e *env, nom string) {
 	t.Helper()
-	if err := os.WriteFile(e.gel(), nil, 0o600); err != nil {
+	if err := os.WriteFile(e.gel(nom), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

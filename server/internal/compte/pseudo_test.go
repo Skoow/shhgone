@@ -172,7 +172,7 @@ func TestPseudoDeguises(t *testing.T) {
 		}
 	}
 	for _, p := range []string{
-		"Lina", "Shone", "Sport", "Simone", "Gone", "Al", "Boot", "Nulle", "Lea75", "Max34", "karim7", "ines24", "Leo_54", "Aidez",
+		"Lina", "Shone", "Sport", "Simone", "Gone", "Boot", "Nulle", "Lea75", "Max34", "karim7", "ines24", "Leo_54", "Aidez",
 		"Serviceman", "Contessa", "Emma33", "Hugo2003", "Ashton", "Le_Supermarche", "Adele", "Admete",
 	} {
 		if refuse(p) {

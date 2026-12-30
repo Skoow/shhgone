@@ -16,9 +16,10 @@ import (
 // refuse n'a jamais la forme acceptée par le serveur (PseudoExactForme).
 // Depuis la décision du propriétaire du 6 décembre (campagne d'essais, n° 27), un pseudo de SALON
 // peut porter des accents (pseudo_salon_valide : « Léa », « Chloé ») ; celui du COMPTE reste
-// A-Z, a-z, 0-9, « - » et « _ » (D42-47). Un vecteur du salon accentué est donc refusé comme
+// A-Z, a-z, 0-9 et « _ » (D42-159). Un vecteur du salon accentué est donc refusé comme
 // pseudo de compte, et sa clé d'unicité (pseudo_salon_canon : sans les accents) a la forme
-// canonique ASCII ; un vecteur du salon sans accent suit exactement la règle du compte.
+// canonique ASCII ; un vecteur du salon sans accent suit exactement la règle du compte. Les pseudos à
+// tiret ou de 2 caractères, encore lus par le moteur (« nouveau » faux), sont refusés ici (D42-221).
 func TestCanonPseudoVecteurs(t *testing.T) {
 	lire := func(nom string, v any) {
 		b, err := os.ReadFile("../../../engine/vectors/" + nom)
@@ -37,7 +38,7 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 		return b
 	}
 	// verifier : affiche (sortie de pseudo_valide), canon attendu (pseudo_canon) ; entree : saisie.
-	acceptes, refuses, salonSeul := 0, 0, 0
+	acceptes, refuses, salonSeul, anciens := 0, 0, 0, 0
 	verifier := func(src, label string, entree, affiche, canon []byte) {
 		t.Helper()
 		got, ok := CanonPseudo(affiche)
@@ -84,6 +85,7 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 			AfficheHex string `json:"affiche_hex"`
 			PCanonHex  string `json:"p_canon_hex"`
 			Reserve    bool   `json:"reserve"`
+			Nouveau    bool   `json:"nouveau"`
 			Error      string `json:"error"`
 		} `json:"pseudo"`
 	}
@@ -95,6 +97,11 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 				t.Fatalf("compte-v3 %s : vecteur d'erreur avec un résultat", p.Label)
 			}
 			refuse("compte-v3", p.Label, entree)
+			continue
+		}
+		if !p.Nouveau {
+			refuse("compte-v3 ancien", p.Label, dehex(p.AfficheHex))
+			refuses, anciens = refuses-1, anciens+1
 			continue
 		}
 		canon := dehex(p.PCanonHex)
@@ -169,12 +176,17 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 			salonSeul++
 			continue
 		}
+		if len(affiche) < 3 || bytes.Contains(affiche, []byte("-")) {
+			refuse("salon-v3 ancien", p.Label, affiche)
+			refuses, anciens = refuses-1, anciens+1
+			continue
+		}
 		verifier("salon-v3", p.Label, entree, affiche, cle)
 	}
 	// Tous les vecteurs ont été rejoués (compte-v3, salon-v3, les réservés), dont au moins un
 	// pseudo accentué du salon.
-	if acceptes < 40 || refuses < 70 || salonSeul < 1 ||
-		acceptes+refuses+inaccessibles+salonSeul != len(compte.Pseudo)+len(salon.Pseudo)+len(compte.Constants.Reserves) {
+	if acceptes < 40 || refuses < 70 || salonSeul < 1 || anciens < 1 ||
+		acceptes+refuses+inaccessibles+salonSeul+anciens != len(compte.Pseudo)+len(salon.Pseudo)+len(compte.Constants.Reserves) {
 		t.Fatalf("vecteurs rejoués : %d acceptés, %d refusés, %d du salon seulement", acceptes, refuses, salonSeul)
 	}
 }
@@ -182,9 +194,9 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 // Cas à la main, en plus des vecteurs : chaque correspondance de CanonPseudo, et les refus.
 func TestCanonPseudo(t *testing.T) {
 	for _, c := range []struct{ in, out string }{
-		{"Lea", "lea"}, {"LEA", "lea"}, {"le-a", "lea"}, {"Le_a", "lea"},
-		{"B0b1", "bobl"}, {"Iris", "lrls"}, {"emma", "ernrna"}, {"MM", "rnrn"},
-		{"x-1-y", "xly"}, {"ab-", "ab"}, {"a--b", "ab"}, {"a-_b", "ab"}, {"42", "42"}, {"ab", "ab"}, {strings.Repeat("z", 24), strings.Repeat("z", 24)},
+		{"Lea", "lea"}, {"LEA", "lea"}, {"Le_a", "lea"}, {"lea__", "lea"},
+		{"B0b1", "bobl"}, {"Iris", "lrls"}, {"emma", "ernrna"}, {"MMM", "rnrnrn"},
+		{"x_1_y", "xly"}, {"ab_", "ab"}, {"a_b", "ab"}, {"420", "42o"}, {strings.Repeat("z", 24), strings.Repeat("z", 24)},
 		{strings.Repeat("m", 24), strings.Repeat("rn", 24)},
 	} {
 		got, ok := CanonPseudo([]byte(c.in))
@@ -195,7 +207,7 @@ func TestCanonPseudo(t *testing.T) {
 			t.Errorf("CanonCorrespond(%q, %q)", c.out, c.in)
 		}
 	}
-	for _, in := range []string{"", "a", "-ab", "_ab", "a_", "a-", "lé", "a b", strings.Repeat("a", 25), "a.b", "Ａb"} {
+	for _, in := range []string{"", "a", "ab", "42", "-ab", "_ab", "a__", "le-a", "ab-", "lé", "a b", strings.Repeat("a", 25), "a.b", "Ａb"} {
 		if _, ok := CanonPseudo([]byte(in)); ok {
 			t.Errorf("CanonPseudo(%q) accepté", in)
 		}
@@ -204,15 +216,6 @@ func TestCanonPseudo(t *testing.T) {
 	for _, c := range [][2]string{{"libre", "admin"}, {"admin", "admin"}, {"emma", "emma"}, {"Lea", "Lea"}, {"lea ", "lea"}, {"", "lea"}} {
 		if CanonCorrespond([]byte(c[0]), []byte(c[1])) {
 			t.Errorf("CanonCorrespond(%q, %q) accepté", c[0], c[1])
-		}
-	}
-}
-
-// PseudoChoisi : la règle « nouveau » des vecteurs (pseudo_nouveau du moteur, D42-159).
-func TestPseudoChoisi(t *testing.T) {
-	for _, c := range [][3]string{{"lea", "Le_a", "oui"}, {"lea", "lea__", "oui"}, {"lea", "Le-a", ""}, {"lea", "_lea", ""}, {"bob", "Lea", ""}} {
-		if got := PseudoChoisi([]byte(c[0]), []byte(c[1])); got != (c[2] == "oui") {
-			t.Errorf("PseudoChoisi(%q, %q) = %v", c[0], c[1], got)
 		}
 	}
 }

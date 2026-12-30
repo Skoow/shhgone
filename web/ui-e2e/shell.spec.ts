@@ -109,7 +109,7 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
   }
   const img = await request.get(shh.origin + "/og-image.png");
   expect([img.status(), img.headers()["content-type"]]).toEqual([200, "image/png"]);
-  for (const p of ["/send", "/report", "/verify", "/unknown"]) {
+  for (const p of ["/report", "/verify", "/unknown"]) {
     const res = await page.goto(shh.origin + p);
     expect(res?.headers()["x-robots-tag"], p).toBe("noindex");
     await expect(meta("robots"), p).toHaveAttribute("content", "noindex");
@@ -122,14 +122,14 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
 });
 
 test("translate=no et meta notranslate", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/unknown");
   await expect(page.locator("html")).toHaveAttribute("translate", "no");
   await expect(page.locator('meta[name="google"]')).toHaveAttribute("content", "notranslate");
 });
 
 test("les gardes enregistrent une requête tierce et une violation CSP", async ({ page, shh }) => {
   // Preuve que les gardes de fin de test fonctionnent ; on les vide ensuite pour ne pas échouer.
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/unknown");
   await page.evaluate(() => void fetch("http://127.0.0.1:1/x").catch(() => {}));
   await expect.poll(() => shh.cspViolations.length).toBeGreaterThan(0);
   // Navigation du cadre principal vers une origine tierce, servie par route() : aucun réseau,
@@ -142,7 +142,7 @@ test("les gardes enregistrent une requête tierce et une violation CSP", async (
 });
 
 test("capture() n'avale pas une vraie violation CSP", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/send");
+  await page.goto(shh.origin + "/unknown");
   // Violation réelle de la page avant la capture, puis capture : elle doit rester enregistrée.
   await page.evaluate(() => void fetch("http://127.0.0.1:1/x").catch(() => {}));
   await expect.poll(() => shh.cspViolations.length).toBeGreaterThan(0);
@@ -167,7 +167,7 @@ test("vitesse : JS et CSS servis compressés (brotli) ; fichiers à empreinte en
       seen.push({ url: r.url(), enc: h["content-encoding"] ?? "", cache: h["cache-control"] ?? "" });
     }
   });
-  const doc = await page.goto(shh.origin + "/send");
+  const doc = await page.goto(shh.origin + "/unknown");
   expect((await doc!.allHeaders())["cache-control"]).toBe("no-store");
   // L'application démarre : le JS compressé a été décodé et exécuté.
   await expect(page.locator("main h1").first()).toBeVisible();

@@ -59,11 +59,11 @@ test.describe("français par défaut", () => {
     await expect(en2.page).toHaveURL(shh.origin + "/en");
     await expect(en2.page).toHaveTitle("Shhgone · Encrypted messenger, no phone number");
     await en2.ctx.close();
-    // Accueil : titre descriptif ; ancienne adresse : « Service arrêté ».
+    // Accueil : titre descriptif ; adresse inconnue : « Page introuvable ».
     await page.goto(shh.origin + "/");
     await expect(page).toHaveTitle("Shhgone · Messagerie chiffrée, sans numéro");
-    await page.goto(shh.origin + "/send");
-    await expect(page).toHaveTitle("Service arrêté · Shhgone");
+    await page.goto(shh.origin + "/unknown");
+    await expect(page).toHaveTitle("Page introuvable · Shhgone");
 
     const stored = await page.evaluate(async () => ({
       local: localStorage.length,
@@ -87,9 +87,9 @@ test.describe("français par défaut", () => {
   });
 
   // Accueil et pages d'information ont leur propre fichier ; la navigation interne sans
-  // rechargement se vérifie donc dans l'application, d'une ancienne adresse vers la connexion.
+  // rechargement se vérifie donc dans l'application, de la page introuvable vers la connexion.
   test("navigation interne sans rechargement, focus sur le contenu, retour arrière", async ({ page, shh, isMobile }) => {
-    await page.goto(shh.origin + "/send");
+    await page.goto(shh.origin + "/unknown");
     const entrees = await page.evaluate(() => ((window as unknown as { __marque: number }).__marque = 1) && history.length);
     if (isMobile) {
       await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
@@ -101,7 +101,7 @@ test.describe("français par défaut", () => {
     // Focus dans le contenu : sur <main>, ou sur le titre de l'écran qui l'a pris (téléphone).
     await expect.poll(() => page.evaluate(() => document.querySelector("main#contenu")?.contains(document.activeElement) ?? false)).toBe(true);
     await page.goBack();
-    await expect(page).toHaveURL(shh.origin + "/send");
+    await expect(page).toHaveURL(shh.origin + "/unknown");
     expect(await page.evaluate(() => (window as unknown as { __marque?: number }).__marque)).toBe(1);
   });
 
@@ -118,7 +118,7 @@ test.describe("anglais par défaut", () => {
   test.use({ locale: "en-GB" });
 
   test("langue du navigateur non française → anglais (page de l'application ; version /en des pages bilingues)", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/send");
+    await page.goto(shh.origin + "/unknown");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     // WebKit signale comme exception de la page une requête encore en cours annulée par la navigation
     // suivante : on attend la fin des requêtes.

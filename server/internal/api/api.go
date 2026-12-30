@@ -227,9 +227,9 @@ type server struct {
 	usage *usage.Counters
 	// latences : temps de réponse de l'API sur la dernière heure (mesurer), en mémoire.
 	latences *usage.Latences
-	// now : horloge. gel : fichier de gel (Reglages.Gel).
-	now func() time.Time
-	gel string
+	// now : horloge. gelComptes, gelFichiers : fichiers de gel (Reglages).
+	now                     func() time.Time
+	gelComptes, gelFichiers string
 	// maint : maintenance annoncée (deploy/maintenance.sh, D42-32) ; nil : jamais de maintenance.
 	maint *maintenance.Suivi
 	// offres : services ouverts (GET /api/status), fixés par newHandler.
@@ -246,9 +246,6 @@ func newServerCap(sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha,
 			limits.ConnexionsAnonymesPer48),
 		now: time.Now, usage: &usage.Counters{}, latences: &usage.Latences{}}
 }
-
-// gele : nouveaux comptes et nouveaux fichiers refusés par l'exploitant.
-func (s *server) gele() bool { return maintenance.Gele(s.gel) }
 
 type ctxIP struct{}
 
@@ -298,8 +295,9 @@ type Reglages struct {
 	Turn Turn
 	// Now : horloge ; nil : time.Now.
 	Now func() time.Time
-	// Gel : fichier de gel (maintenance.Gele) ; vide : gelé.
-	Gel string
+	// GelComptes, GelFichiers : fichiers de gel (maintenance.Gele) ; vide : gelé. Celui des fichiers
+	// n'est ici que lu pour EtatLocal : boites.OuvrirFichiers l'applique.
+	GelComptes, GelFichiers string
 	// Comptes : service du compte (SHH_COMPTES=1).
 	Comptes *compte.Service
 	// Annuaire : annuaire de la messagerie (SHH_COMPTES=1, sur comptes.db) ; sans
@@ -321,7 +319,8 @@ type Reglages struct {
 
 func newHandler(s *server, static http.Handler, reg Reglages) http.Handler {
 	api := http.NewServeMux()
-	s.maint, s.gel, s.versionMin = reg.Maintenance, reg.Gel, reg.AppVersionMin
+	s.maint, s.versionMin = reg.Maintenance, reg.AppVersionMin
+	s.gelComptes, s.gelFichiers = reg.GelComptes, reg.GelFichiers
 	if reg.Now != nil {
 		s.now, s.latences.Now = reg.Now, reg.Now
 	}

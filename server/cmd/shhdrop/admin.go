@@ -13,6 +13,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // Codes de sortie : 0 ok, 1 opération échouée, 2 erreur d'usage.
@@ -22,7 +23,8 @@ import (
 func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr io.Writer) int {
 	usage := func(msg string) int {
 		fmt.Fprintln(stderr, msg)
-		fmt.Fprintln(stderr, "usage: shhdrop admin etat|freeze|unfreeze")
+		fmt.Fprintln(stderr, "usage: shhdrop admin etat")
+		fmt.Fprintln(stderr, "       shhdrop admin freeze|unfreeze [comptes|fichiers] (sans rien : les deux)")
 		fmt.Fprintln(stderr, "       shhdrop admin bannir - [--motif 1..10] (pseudo exact sur l'entrée standard ; compte bloqué 7 jours, puis effacé)")
 		fmt.Fprintln(stderr, "       shhdrop admin bannis liste | lever <B-…>")
 		fmt.Fprintln(stderr, aideCourte)
@@ -41,32 +43,44 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		return 0
 	case "bannir", "bannis":
 		return runBannis(args, cfg, stdin, stdout, stderr, usage, fail)
-	case "etat", "freeze", "unfreeze":
+	case "etat":
 		if len(args) != 1 {
-			return usage(args[0] + " n'a pas d'argument")
+			return usage("etat n'a pas d'argument")
 		}
+		return runEtat(cfg, stdout, stderr)
+	case "freeze", "unfreeze":
+		return runGel(args, cfg, stdout, usage, fail)
 	default:
 		return usage("commande admin inconnue")
 	}
-	if args[0] == "etat" {
-		return runEtat(cfg, stdout, stderr)
+}
+
+// runGel : « freeze|unfreeze [comptes|fichiers] » ; sans rien, les deux (deploy/urgence.sh).
+func runGel(args []string, cfg config.Config, stdout io.Writer, usage func(string) int, fail func(error) int) int {
+	quoi, fichiers := "nouveaux comptes et nouveaux fichiers", []string{maintenance.GelComptes, maintenance.GelFichiers}
+	switch {
+	case len(args) == 1:
+	case len(args) == 2 && args[1] == "comptes":
+		quoi, fichiers = "nouveaux comptes", fichiers[:1]
+	case len(args) == 2 && args[1] == "fichiers":
+		quoi, fichiers = "nouveaux fichiers", fichiers[1:]
+	default:
+		return usage(args[0] + " : comptes, fichiers, ou rien pour les deux")
 	}
 	dir, err := adminDataDir(cfg.DataDir)
 	if err != nil {
 		return fail(err)
 	}
-	frozen := filepath.Join(dir, "frozen")
-	if args[0] == "freeze" {
-		if err := freeze(frozen); err != nil {
+	faire, fait := freeze, "suspendus"
+	if args[0] == "unfreeze" {
+		faire, fait = unfreeze, "rétablis"
+	}
+	for _, f := range fichiers {
+		if err := faire(filepath.Join(dir, f)); err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(stdout, "nouveaux comptes et nouveaux fichiers suspendus (%s)\n", dir)
-		return 0
 	}
-	if err := unfreeze(frozen); err != nil {
-		return fail(err)
-	}
-	fmt.Fprintf(stdout, "nouveaux comptes et nouveaux fichiers rétablis (%s)\n", dir)
+	fmt.Fprintf(stdout, "%s %s (%s)\n", quoi, fait, dir)
 	return 0
 }
 
@@ -245,21 +259,21 @@ func seuleLigne(b []byte) ([]byte, bool) {
 	return ligne, ligne != nil
 }
 
-// freeze crée le fichier de gel (0600) dans un dossier existant ; idempotent.
-// Dates de frozen et du dossier de données remises à l'epoch tout de suite (elles donnaient
+// freeze crée un fichier de gel (0600) dans un dossier existant ; idempotent.
+// Dates du fichier et du dossier de données remises à l'epoch tout de suite (elles donnaient
 // l'heure du gel à la milliseconde) ; leur ctime est ramené par le janitor
 // (janitor.brouillerDates), à la minute près. Au mieux : un échec de Chtimes ne change
 // pas le gel.
-func freeze(frozen string) error {
-	f, err := os.OpenFile(frozen, os.O_CREATE|os.O_WRONLY, 0o600)
+func freeze(gel string) error {
+	f, err := os.OpenFile(gel, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	if err := f.Close(); err != nil {
 		return err
 	}
-	sansDate(frozen)
-	sansDate(filepath.Dir(frozen))
+	sansDate(gel)
+	sansDate(filepath.Dir(gel))
 	return nil
 }
 

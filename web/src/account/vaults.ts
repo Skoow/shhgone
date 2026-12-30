@@ -120,7 +120,7 @@ const CONNUS_PROFIL: readonly string[] = ["v", "pseudo", "photo", "langue", "reg
 /**
  * Entrée d'une liste du coffre privé. Les quatre listes (salons, recus, rejoints, envois) viennent
  * de l'ancien service (D42-30, D42-69, D42-75) : le site ne s'en sert plus et les réécrit telles
- * quelles, l'app les lit (forme du coffre inchangée).
+ * quelles, l'app les exige (à retirer des deux côtés à la fois, avec les vecteurs communs).
  */
 export type EntreePrivee = { id: string } & Record<string, unknown>;
 /**

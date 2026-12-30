@@ -144,7 +144,7 @@ test("nouvel appareil : accord donné depuis ce site ; l'ancienne passkey retir�
 
     // Trois passkeys (app, premier navigateur, celui-ci) : l'une se retire, session récente (clé).
     await section(p2, "sec-passkeys");
-    const zone = p2.getByRole("region", { name: "Appareils et passkeys" });
+    const zone = p2.getByRole("region", { name: "Passkeys" });
     const pks = zone.locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(3);
     await zone.getByRole("button", { name: "Retirer App", exact: true }).click();

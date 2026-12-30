@@ -2,11 +2,11 @@
 // par K_etiquette en 64 octets fixes ; le serveur ne le voit jamais en clair.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { ETIQUETTE_LEN, estMobile, lienPasskey, lienSession, nettoyerNom, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
+import { ETIQUETTE_LEN, estMobile, lienPasskey, nettoyerNom, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 
 const key = () => crypto.subtle.importKey("raw", new Uint8Array(32).fill(9), "AES-GCM", false, ["encrypt", "decrypt"]);
 const H = new Uint8Array(16).fill(1);
-const L = lienSession(new Uint8Array(16).fill(7));
+const L = lienPasskey(new Uint8Array(16).fill(7));
 
 describe("nom d'appareil", () => {
   it("navigateur et sorte d'appareil, rien d'autre (ni version, ni système précis)", () => {
@@ -83,13 +83,12 @@ describe("étiquette chiffrée", () => {
   });
 });
 
-describe("étiquette liée à sa passkey ou à sa session (CETQ2, audit du 29 novembre)", () => {
-  it("le nom d'une session ne s'ouvre pas pour une autre session, ni pour une passkey (échange par le serveur)", async () => {
+describe("étiquette liée à sa passkey (CETQ2, audit du 29 novembre)", () => {
+  it("le nom d'une passkey ne s'ouvre pas pour une autre (échange par le serveur)", async () => {
     const k = await key();
-    const e = await scellerEtiquette(k, H, lienSession(new Uint8Array(16).fill(1)), "Safari · téléphone");
-    expect(await ouvrirEtiquette(k, H, lienSession(new Uint8Array(16).fill(1)), e)).toBe("Safari · téléphone");
-    expect(await ouvrirEtiquette(k, H, lienSession(new Uint8Array(16).fill(2)), e)).toBeNull();
-    expect(await ouvrirEtiquette(k, H, lienPasskey(new Uint8Array(16).fill(1)), e)).toBeNull();
+    const e = await scellerEtiquette(k, H, lienPasskey(new Uint8Array(16).fill(1)), "Safari · téléphone");
+    expect(await ouvrirEtiquette(k, H, lienPasskey(new Uint8Array(16).fill(1)), e)).toBe("Safari · téléphone");
+    expect(await ouvrirEtiquette(k, H, lienPasskey(new Uint8Array(16).fill(2)), e)).toBeNull();
   });
   it("vecteurs communs (engine/vectors/etiquette-v2.json) : même chiffré, à l'octet près", async () => {
     const V = JSON.parse(readFileSync(new URL("../../../engine/vectors/etiquette-v2.json", import.meta.url), "utf8"));

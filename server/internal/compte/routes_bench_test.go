@@ -132,7 +132,7 @@ func BenchmarkAttestation(b *testing.B) {
 		if err := ajouterConnuTx(tx, h, v, bc.clk.Now()); err != nil {
 			return err
 		}
-		tok, err = bc.s.creerSessionTx(tx, h, OptionsSession{appareil: v.e[:]}, false, bc.clk.Now())
+		tok, err = bc.s.creerSessionTx(tx, h, OptionsSession{appareil: v.e[:]}, bc.clk.Now())
 		return err
 	})
 	if err != nil {

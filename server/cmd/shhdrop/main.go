@@ -176,7 +176,7 @@ func prepareDataDir(dir string) error {
 		switch n := e.Name(); n {
 		case "lost+found": // créé par mkfs à la racine d'un volume ext4 dédié
 			return e.Type().IsDir()
-		case "frozen", "maintenance":
+		case maintenance.GelComptes, maintenance.GelFichiers, "maintenance":
 			return e.Type().IsRegular()
 		default:
 			return strings.HasPrefix(n, "stats.db") && e.Type().IsRegular()
@@ -223,7 +223,8 @@ func tightenPerms(dataDir string) error { return os.Chmod(dataDir, 0o700) }
 // reglages : ce que l'API sert. cpt : compte, annuaire et messagerie (SHH_COMPTES=1, sinon nil :
 // aucune de leurs routes, ni origine). turn : relais des appels.
 func reglages(cfg config.Config, cpt *comptes, turn api.Turn) api.Reglages {
-	r := api.Reglages{Turn: turn, Now: cfg.Now, Gel: filepath.Join(cfg.DataDir, "frozen"), AppVersionMin: cfg.AppVersionMin,
+	r := api.Reglages{Turn: turn, Now: cfg.Now, AppVersionMin: cfg.AppVersionMin,
+		GelComptes: filepath.Join(cfg.DataDir, maintenance.GelComptes), GelFichiers: filepath.Join(cfg.DataDir, maintenance.GelFichiers),
 		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes),
 		// Maintenance annoncée par deploy/maintenance.sh (D42-32) : fichier du dossier de données,
 		// relu à chaque démarrage (l'annonce survit au redémarrage du conteneur).
@@ -243,12 +244,12 @@ func capacityOf(cfg config.Config) api.Capacity {
 // dirFichiers : fichiers de la messagerie sous SHH_DATA_DIR.
 const dirFichiers = "fichiers"
 
-// ouvrirFichiers : fichiers de la messagerie sous SHH_STORAGE_MAX, refusés pendant un gel. Ouverts
+// ouvrirFichiers : fichiers de la messagerie sous SHH_STORAGE_MAX, refusés pendant leur gel. Ouverts
 // même avec SHH_FICHIERS=0, pour effacer ceux déjà gardés. En production (derrière le proxy), pas de
 // fichier creux : le disque doit savoir réserver la place.
 func ouvrirFichiers(cfg config.Config, cpt *comptes, gate *blob.Gate) error {
 	st := &blob.Store{Dir: filepath.Join(cfg.DataDir, dirFichiers), NoSparse: cfg.BehindProxy, Gate: gate}
-	gel := filepath.Join(cfg.DataDir, "frozen")
+	gel := filepath.Join(cfg.DataDir, maintenance.GelFichiers)
 	if err := cpt.boites.OuvrirFichiers(st, func() bool { return maintenance.Gele(gel) }, cfg.StorageMaxBytes); err != nil {
 		return err
 	}

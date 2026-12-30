@@ -258,8 +258,6 @@ dl { margin: 0; }
 .tableau th:last-child, .tableau td:last-child { padding-right: 0; }
 .tableau tr.grave th { color: var(--danger); }
 .tableau .zero { color: var(--text-3); }
-.modules td { overflow-wrap: anywhere; color: var(--text-2); }
-.modules td:first-child { color: var(--text); }
 
 /* ----- Liste des bannissements ----- */
 .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: .625rem; }

@@ -19,7 +19,7 @@ const net = (shh: Shh) => ({ origin: shh.server.origin, fetch: globalThis.fetch.
 
 export async function compteDeLApp(shh: Shh, pseudo: string): Promise<CompteApp> {
   const W: Wasm = (await loadEngine()).wasm;
-  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, appareil: "Téléphone", passkey: "App" });
+  const c = await inscrire(net(shh), W, shh.origin, pseudo, { photo: null, passkey: "App" });
   return { ...c, cle: W.cleRecupAffichage(c.r) };
 }
 

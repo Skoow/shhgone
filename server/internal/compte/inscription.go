@@ -90,7 +90,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 		return [32]byte{}, [16]byte{}, errSansCeremonies
 	}
 	a, err := app.vu(jeton)
-	if err != nil || (f.Env != nil && len(f.Env) != EnveloppeLen) || (f.CredEtiquette != nil && len(f.CredEtiquette) != 64) || !o.valide() {
+	if err != nil || (f.Env != nil && len(f.Env) != EnveloppeLen) || (f.CredEtiquette != nil && len(f.CredEtiquette) != 64) {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}
 	now := s.now()
@@ -118,7 +118,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	}
 	pk.Env, pk.Etiquette = bytes.Clone(f.Env), bytes.Clone(f.CredEtiquette)
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400.
-	if !PseudoChoisi(nc.PCanon, nc.PExact) {
+	if !CanonCorrespond(nc.PCanon, nc.PExact) {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}
 	px, err := s.cles.EmpreinteExacte(nc.PExact)
@@ -237,7 +237,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 		return Ouverture{}, errSansCeremonies
 	}
 	a, err := app.vu(jeton)
-	if err != nil || !o.valide() {
+	if err != nil {
 		return Ouverture{}, ErrRequete
 	}
 	now := s.now()

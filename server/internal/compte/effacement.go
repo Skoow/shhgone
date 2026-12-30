@@ -15,18 +15,18 @@ import (
 
 // Supprimer (session récente, sans attente : conception du compte par passkey §8) : efface
 // dans une transaction la ligne du compte (empreinte du pseudo, v_r, Env_r, deux coffres), ses
-// passkeys (clés publiques, enveloppes), ses sessions, son entrée d'annuaire, ses KeyPackages et ses
+// passkeys (clés publiques, enveloppes), sa session, son entrée d'annuaire, ses KeyPackages et ses
 // demandes de contact (cascade), et le note dans la file des comptes effacés (noter) ; son pseudo
 // reste pris PseudoGardeJours jours ; WAL vidé ensuite. Rien n'attend et rien ne se défait.
 func (s *Service) Supprimer(c Courante) error {
 	if !c.Recente {
 		return ErrRecent
 	}
-	var fermees [][32]byte
+	var fermee [32]byte
 	var note bool
 	err := s.txDe(c, func(tx *sql.Tx) error {
 		var err error
-		if fermees, err = fermerSessionsTx(tx, c.H); err != nil {
+		if fermee, err = fermerSessionTx(tx, c.H); err != nil {
 			return err
 		}
 		if err := libererPseudoTx(tx, s.now(), c.H); err != nil {
@@ -41,9 +41,7 @@ func (s *Service) Supprimer(c Courante) error {
 		}
 		return err
 	}
-	for _, tv := range fermees {
-		s.act.oublier(tv)
-	}
+	s.act.oublier(fermee)
 	s.oublierDefisDe(c.H)
 	s.vider()
 	s.cpt.suppressions.Add(1)

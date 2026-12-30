@@ -35,19 +35,25 @@ func nulSiVide(s string) any {
 }
 
 // ecrireTx : entrée posée ou remplacée ; les KeyPackages restent, sauf si ik change
-// (ils sont signés par l'ancienne identité). Boîte déjà tenue par une autre entrée : ErrBoitePrise.
-func ecrireTx(tx *sql.Tx, l ligne) error {
+// (ils sont signés par l'ancienne identité). Boîte déjà tenue par une autre entrée : ErrBoitePrise. oublie :
+// un pseudo en clair a disparu (journal à vider, store.Vider).
+func ecrireTx(tx *sql.Tx, l ligne) (oublie bool, err error) {
 	var autre []byte
-	err := tx.QueryRow(`SELECT id FROM annuaire WHERE boite=? AND id<>?`, l.boite[:], l.id[:]).Scan(&autre)
+	err = tx.QueryRow(`SELECT id FROM annuaire WHERE boite=? AND id<>?`, l.boite[:], l.id[:]).Scan(&autre)
 	switch {
 	case err == nil:
-		return ErrBoitePrise
+		return false, ErrBoitePrise
 	case !errors.Is(err, sql.ErrNoRows):
-		return err
+		return false, err
+	}
+	if l.canon == "" {
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM annuaire WHERE id=? AND canon IS NOT NULL)`, l.id[:]).Scan(&oublie); err != nil {
+			return false, err
+		}
 	}
 	if _, err := tx.Exec(`DELETE FROM kp WHERE id=? AND EXISTS (SELECT 1 FROM annuaire WHERE id=? AND ik<>?)`,
 		l.id[:], l.id[:], l.ik[:]); err != nil {
-		return err
+		return false, err
 	}
 	var h, px, jetable, fin any
 	if a := l.ajoutee; a == nil {
@@ -61,7 +67,7 @@ func ecrireTx(tx *sql.Tx, l ligne) error {
 		cle_demandes=excluded.cle_demandes, cert_cle=excluded.cert_cle, boite=excluded.boite, jour_cle=excluded.jour_cle,
 		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon, fin_jour=excluded.fin_jour`,
 		l.id[:], h, px, jetable, fin, l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon))
-	return err
+	return oublie, err
 }
 
 // effacerTx : entrée du compte et, par cascade, ses KeyPackages ; sans entrée : rien.

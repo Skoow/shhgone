@@ -55,9 +55,6 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account/passkeys/remove", a.passkeysRetirer)
 	mux.HandleFunc("POST /api/account/recovery/renew", a.recupRenouveler)
 	mux.HandleFunc("GET /api/account/recovery/envelope", a.recupEnveloppe)
-	mux.HandleFunc("GET /api/account/sessions", a.sessions)
-	mux.HandleFunc("POST /api/account/sessions/close", a.fermer)
-	mux.HandleFunc("POST /api/account/sessions/label", a.etiquette)
 	mux.HandleFunc("POST /api/account/signout", a.deconnexion)
 	mux.HandleFunc("GET /api/account/vault/profile", a.lireCoffre(compte.Profil))
 	mux.HandleFunc("PUT /api/account/vault/profile", a.ecrireCoffre(compte.Profil))
@@ -267,24 +264,17 @@ func b32(s string) ([32]byte, error) {
 	return [32]byte(b), nil
 }
 
-// options : persistante (exigée) et étiquette ("" : aucune ; sinon 64 octets).
-func options(pers *bool, etiq *string) (compte.OptionsSession, error) {
-	if pers == nil || etiq == nil {
+// options : persistante, exigée.
+func options(pers *bool) (compte.OptionsSession, error) {
+	if pers == nil {
 		return compte.OptionsSession{}, errBadRequest
 	}
-	o := compte.OptionsSession{Persistante: *pers}
-	if *etiq != "" {
-		var err error
-		if o.Etiquette, err = secret(*etiq, 64); err != nil {
-			return o, err
-		}
-	}
-	return o, nil
+	return compte.OptionsSession{Persistante: *pers}, nil
 }
 
-// recup : { a_r, persistante, etiquette, altcha, hp, shown_at } → { session, h, env_r,
+// recup : { a_r, persistante, altcha, hp, shown_at } → { session, h, env_r,
 // blob_profil, gen_profil, blob_prive, gen_prive } (conception du compte par passkey §6.4) ;
-// session récente, marquée « ouverte par la clé de récupération ». A_r n'est gardé nulle part
+// session récente. A_r n'est gardé nulle part
 // (tampon effacé). Preuve anti-robot exigée (décision du 26 novembre), vérifiée avant tout essai
 // de clé : refusée, 400 bad_request, sans compter d'essai. Clé inconnue : comptée comme une
 // création de la connexion (captcha.RecordCreate) ; la difficulté de sa preuve anti-robot double
@@ -293,7 +283,6 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		AR          string        `json:"a_r"`
 		Persistante *bool         `json:"persistante"`
-		Etiquette   *string       `json:"etiquette"`
 		Altcha      string        `json:"altcha"`
 		HP          string        `json:"hp"`
 		ShownAt     string        `json:"shown_at"`
@@ -305,7 +294,7 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	}
 	aR, err := b32(b.AR)
 	b.AR = ""
-	o, err2 := options(b.Persistante, b.Etiquette)
+	o, err2 := options(b.Persistante)
 	app, err3 := b.Appareil.lire()
 	if err != nil || err2 != nil || err3 != nil {
 		clear(aR[:])
@@ -328,89 +317,6 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ecrireOuverture(w, ov)
-}
-
-type sessionJSON struct {
-	Sid         string `json:"sid"`
-	Ajoutee     string `json:"ajoutee"`
-	Etiquette   string `json:"etiquette"`
-	Courante    bool   `json:"courante"`
-	Persistante bool   `json:"persistante"`
-	ParRecup    bool   `json:"par_recup"`
-}
-
-func (a compteAPI) sessions(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	vs, err := a.c.Sessions(c)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	out := make([]sessionJSON, 0, len(vs))
-	for _, v := range vs {
-		out = append(out, sessionJSON{b64.EncodeToString(v.Sid[:]), v.Ajoutee, b64.EncodeToString(v.Etiquette),
-			v.Courante, v.Persistante, v.ParRecup})
-	}
-	writeJSON(w, http.StatusOK, struct {
-		Sessions []sessionJSON `json:"sessions"`
-	}{out})
-}
-
-// fermer : { sid } ou { autres: true }, exactement l'un des deux.
-func (a compteAPI) fermer(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Sid    *string `json:"sid"`
-		Autres *bool   `json:"autres"`
-	}
-	c, ok := a.sessionEtCorps(w, r, &b)
-	if !ok {
-		return
-	}
-	if (b.Sid == nil) == (b.Autres == nil) || (b.Autres != nil && !*b.Autres) {
-		failCompte(w, errBadRequest)
-		return
-	}
-	var err error
-	if b.Autres != nil {
-		err = a.c.FermerAutres(c)
-	} else {
-		var sid []byte
-		if sid, err = secret(*b.Sid, 16); err == nil {
-			err = a.c.FermerSession(c, [16]byte(sid))
-		}
-	}
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct{}{})
-}
-
-// etiquette : { etiquette } (64 octets chiffrés par l'appareil) → {} ; nom d'appareil de la
-// session courante, posé après la connexion (K_etiquette vient de K_compte, que
-// l'appareil n'a qu'après la réponse de connexion).
-func (a compteAPI) etiquette(w http.ResponseWriter, r *http.Request) {
-	var b struct {
-		Etiquette string `json:"etiquette"`
-	}
-	c, ok := a.sessionEtCorps(w, r, &b)
-	if !ok {
-		return
-	}
-	etiq, err := secret(b.Etiquette, 64)
-	if err != nil {
-		failCompte(w, err)
-		return
-	}
-	if err := a.c.EtiquetterSession(c, etiq); err != nil {
-		failCompte(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct{}{})
 }
 
 func (a compteAPI) deconnexion(w http.ResponseWriter, r *http.Request) {
@@ -580,7 +486,7 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :
-// dates, appareils (au mois, « Rester connecté », ouverts par la clé de récupération), passkeys
+// dates, mois d'ouverture de la session, passkeys
 // (mois, liée ou synchronisable, avec ou sans enveloppe PRF, clé publique COSE en base64url pour
 // la portabilité, compteur), jours des changements de pseudo, demande d'un
 // nouvel appareil et pause après un refus. Ni empreinte, ni enveloppe, ni coffre.
@@ -595,22 +501,12 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	type appareil struct {
-		Ajoutee     string `json:"ajoutee"`
-		Persistante bool   `json:"persistante"`
-		ParRecup    bool   `json:"par_recup"`
-		Passkey     bool   `json:"passkey"`
-	}
 	type passkey struct {
 		Ajoutee  string `json:"ajoutee"`
 		BE       bool   `json:"be"`
 		PRF      bool   `json:"prf"`
 		ClePub   string `json:"cle_pub"`
 		Compteur int64  `json:"compteur"`
-	}
-	ss := make([]appareil, 0, len(x.Sessions))
-	for _, v := range x.Sessions {
-		ss = append(ss, appareil{v.Ajoutee, v.Persistante, v.ParRecup, v.Passkey})
 	}
 	ps := make([]passkey, 0, len(x.Passkeys))
 	for _, v := range x.Passkeys {
@@ -643,13 +539,13 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		CreeLe        string       `json:"cree_le"`
 		VuMois        string       `json:"vu_mois"`
 		PseudoChanges []string     `json:"pseudo_changes"`
-		Sessions      []appareil   `json:"sessions"`
+		SessionMois   string       `json:"session_mois"`
 		Passkeys      []passkey    `json:"passkeys"`
 		Appareils     []connu      `json:"appareils"`
 		Demande       *demandeJSON `json:"demande"`
 		PauseAppareil string       `json:"pause_appareil"`
 		Annuaire      *entree      `json:"annuaire,omitempty"`
-	}{x.CreeLe, x.VuMois, x.PseudoChanges, ss, ps, as, demandeDe(x.Demande), x.PauseAppareil, an})
+	}{x.CreeLe, x.VuMois, x.PseudoChanges, x.SessionMois, ps, as, demandeDe(x.Demande), x.PauseAppareil, an})
 }
 
 // supprimer : {} → {} (session récente ; plus d'attente).

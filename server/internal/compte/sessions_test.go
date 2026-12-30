@@ -1,8 +1,6 @@
 package compte
 
 import (
-	"bytes"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -12,62 +10,13 @@ import (
 	"time"
 )
 
-// Nom d'appareil posé après la connexion : il est chiffré par une clé tirée de
-// K_compte, que l'appareil n'a qu'après la réponse de connexion. Seule la session courante
-// change ; 64 octets exactement ; jamais en clair (le serveur garde les octets reçus).
-func TestEtiquetteApresConnexion(t *testing.T) {
-	b := nouveauBanc(t)
-	h, j1, _ := b.inscrire(t, "lea")
-	o, err := b.connecterAncienne(h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c2, err := b.s.Session(o.Jeton)
-	if err != nil {
-		t.Fatal(err)
-	}
-	etiq := make([]byte, 64)
-	rand.Read(etiq)
-	for _, mauvais := range [][]byte{nil, etiq[:63], append(bytes.Clone(etiq), 0)} {
-		if err := b.s.EtiquetterSession(c2, mauvais); !errors.Is(err, ErrRequete) {
-			t.Fatalf("%d octets : %v", len(mauvais), err)
-		}
-	}
-	if err := b.s.EtiquetterSession(c2, etiq); err != nil {
-		t.Fatal(err)
-	}
-	c1, err := b.s.Session(j1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	vs, err := b.s.Sessions(c1)
-	if err != nil || len(vs) != 2 {
-		t.Fatal(len(vs), err)
-	}
-	for _, v := range vs {
-		if v.Courante && v.Etiquette != nil {
-			t.Fatal("la session 1 a changé")
-		}
-		if !v.Courante && !bytes.Equal(v.Etiquette, etiq) {
-			t.Fatalf("session 2 : %x", v.Etiquette)
-		}
-	}
-	// Session fermée : refus.
-	if err := b.s.Deconnexion(c2); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.s.EtiquetterSession(c2, etiq); !errors.Is(err, ErrSession) {
-		t.Fatal(err)
-	}
-}
-
-// ouvrirSession : session de plus du compte h, simple ou « rester connecté ».
+// ouvrirSession : nouvelle session du compte h, simple ou « rester connecté ».
 func (b *banc) ouvrirSession(t *testing.T, h [16]byte, persistante bool) [32]byte {
 	t.Helper()
 	var j [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		j, err = b.s.insererSessionTx(tx, h, OptionsSession{Persistante: persistante, appareil: optionsTest.appareil}, false, b.clk.Now())
+		j, err = b.s.creerSessionTx(tx, h, OptionsSession{Persistante: persistante, appareil: optionsTest.appareil}, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -145,30 +94,6 @@ func TestEcheancesDesSessions(t *testing.T) {
 	b.session(t, j)
 }
 
-// Fermer une session : seulement celles de son propre compte ; fermer les autres ne touche ni la
-// session courante ni les autres comptes.
-func TestFermerSessions(t *testing.T) {
-	b := nouveauBanc(t)
-	ha, ja, _ := b.inscrire(t, "lea")
-	_, jb, _ := b.inscrire(t, "zoe")
-	ca, cb := b.session(t, ja), b.session(t, jb)
-	if err := b.s.FermerSession(ca, cb.Sid); !errors.Is(err, ErrEtape) {
-		t.Fatal("session d'un autre compte :", err)
-	}
-	b.session(t, jb)
-	autres := [][32]byte{b.ouvrirSession(t, ha, false), b.ouvrirSession(t, ha, true)}
-	if err := b.s.FermerAutres(ca); err != nil {
-		t.Fatal(err)
-	}
-	for i, j := range autres {
-		if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
-			t.Fatal("autre session encore ouverte", i, err)
-		}
-	}
-	b.session(t, ja)
-	b.session(t, jb)
-}
-
 // Session fermée entre sa vérification et l'écriture (requête en vol pendant que la personne se
 // reconnecte ailleurs) : rien n'est écrit ; deux suppressions à la fois comptent une fois.
 func TestSessionFermeeAvantEcriture(t *testing.T) {
@@ -178,15 +103,13 @@ func TestSessionFermeeAvantEcriture(t *testing.T) {
 	b.s.rendreRecente(c, b.credsDe(t, h)[0])
 	c = b.session(t, j)
 	ecritures := map[string]func() error{
-		"fermer une session": func() error { return b.s.FermerSession(c, c.Sid) },
-		"fermer les autres":  func() error { return b.s.FermerAutres(c) },
-		"nommer":             func() error { return b.s.PasskeysNommer(c, b.credsDe(t, h)[0], make([]byte, 64)) },
-		"supprimer":          func() error { return b.s.Supprimer(c) },
-		"changer pseudo":     func() error { return b.s.ChangerPseudo(c, []byte("zoe"), []byte("zoe")) },
-		"écrire coffre":      func() error { _, err := b.s.EcrireCoffre(c, Profil, 1, coffreTest("SHH-PROF1", 2, 4096)); return err },
-		"répondre":           func() error { return b.s.Repondre(c, false) },
-		"enveloppe":          func() error { return b.s.PasskeysEnveloppe(c, make([]byte, EnveloppeLen)) },
-		"retirer passkey":    func() error { return b.s.PasskeysRetirer(c, b.credsDe(t, h)[0]) },
+		"nommer":          func() error { return b.s.PasskeysNommer(c, b.credsDe(t, h)[0], make([]byte, 64)) },
+		"supprimer":       func() error { return b.s.Supprimer(c) },
+		"changer pseudo":  func() error { return b.s.ChangerPseudo(c, []byte("zoe"), []byte("zoe")) },
+		"écrire coffre":   func() error { _, err := b.s.EcrireCoffre(c, Profil, 1, coffreTest("SHH-PROF1", 2, 4096)); return err },
+		"répondre":        func() error { return b.s.Repondre(c, false) },
+		"enveloppe":       func() error { return b.s.PasskeysEnveloppe(c, make([]byte, EnveloppeLen)) },
+		"retirer passkey": func() error { return b.s.PasskeysRetirer(c, b.credsDe(t, h)[0]) },
 	}
 	if _, err := b.db.Exec(`DELETE FROM sessions`); err != nil {
 		t.Fatal(err)

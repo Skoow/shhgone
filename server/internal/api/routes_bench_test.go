@@ -31,7 +31,7 @@ func BenchmarkRouteConnexionFin(b *testing.B) {
 			b.Fatal(err)
 		}
 		r := req{method: "POST", path: "/api/account/signin/finish", remote: ip, body: mustJSON(e.preuve(b, ip, map[string]any{
-			"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}
+			"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false}))}
 		b.StartTimer()
 		if w := e.do(r); w.Code != 200 {
 			b.Fatal(i, w.Code, w.Body.String())

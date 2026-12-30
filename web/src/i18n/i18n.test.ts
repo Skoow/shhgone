@@ -42,8 +42,8 @@ describe("dictionnaires", () => {
   it("ancien service arrêté : ses textes sont partis", () => {
     for (const d of [fr, en])
       for (const k of Object.keys(d)) expect(k, k).not.toMatch(/^(?:salon|rooms|shares|send|seal|open|compose|options|offers|quota|demo|invite|dl|files|manage|verrou|account\.signup)\./);
-    for (const [k, v] of Object.entries(fr)) if (!k.startsWith("arrete.")) expect(v, k).not.toMatch(/partages?\b(?! (?:avec|entre))|\bsalons?\b|\boffres?\b/i);
-    for (const [k, v] of Object.entries(en)) if (!k.startsWith("arrete.")) expect(v, k).not.toMatch(/\bshares?\b|\bchat rooms?\b|\bpricing\b/i);
+    for (const [k, v] of Object.entries(fr)) expect(v, k).not.toMatch(/partages?\b(?! (?:avec|entre))|\bsalons?\b|\boffres?\b/i);
+    for (const [k, v] of Object.entries(en)) expect(v, k).not.toMatch(/\bshares?\b|\bchat rooms?\b|\bpricing\b/i);
   });
 
   // Textes exacts de la conception (§12.1, §12.2, §21.2.4, §21.3, §21.15).

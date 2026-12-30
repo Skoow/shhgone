@@ -12,6 +12,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
@@ -105,7 +106,7 @@ func TestFichiersSousLePlafond(t *testing.T) {
 	if _, err := cpt.boites.Creer(e, [][32]byte{a, b}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := freeze(filepath.Join(cfg.DataDir, "frozen")); err != nil {
+	if err := freeze(filepath.Join(cfg.DataDir, maintenance.GelFichiers)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cpt.boites.CreerFichier(e, a, [16]byte(alea(16)), 1); !errors.Is(err, boites.ErrPleine) {
@@ -115,7 +116,7 @@ func TestFichiersSousLePlafond(t *testing.T) {
 	if _, err := cpt.boites.Deposer(e, [16]byte{1}, [][]byte{trame4()}); err != nil {
 		t.Fatal("message refusé pendant le gel :", err)
 	}
-	if err := unfreeze(filepath.Join(cfg.DataDir, "frozen")); err != nil {
+	if err := unfreeze(filepath.Join(cfg.DataDir, maintenance.GelFichiers)); err != nil {
 		t.Fatal(err)
 	}
 	avant := cpt.boites.Place()

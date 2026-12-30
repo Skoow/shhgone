@@ -74,8 +74,9 @@ type Usage struct {
 // Sante : état général (A, G).
 type Sante struct {
 	// DepuisS : secondes depuis le démarrage du processus (heure gardée en mémoire seulement).
-	DepuisS int64 `json:"en_marche_depuis_s"`
-	Gele    bool  `json:"creations_gelees"`
+	DepuisS       int64 `json:"en_marche_depuis_s"`
+	ComptesGeles  bool  `json:"comptes_geles"`
+	FichiersGeles bool  `json:"fichiers_geles"`
 	// ComptesActif : SHH_COMPTES=1 (la page montre alors bannissements et comptes).
 	ComptesActif bool `json:"comptes_actif"`
 	// RelaisTurn : relais des appels configuré (SHH_TURN_URLS) ; AppelsOfferts : relais et comptes.

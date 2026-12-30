@@ -38,7 +38,6 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	// a : 240 j, b : 200 j, c : 0 j. a : une passkey liée à l'appareil (be = 0) et sans PRF.
 	b.db.Exec(`UPDATE passkeys SET be=0 WHERE h=?`, h1[:])
 	b.db.Exec(`DELETE FROM enveloppes WHERE cred_id IN (SELECT cred_id FROM passkeys WHERE h=?)`, h1[:])
-	b.db.Exec(`UPDATE sessions SET persistante=1 WHERE h=?`, h3[:])
 	// Deux comptes bannis : bloqués, encore comptés jusqu'à leur effacement (D42-167).
 	b.ban(t, b.compte(t, 1), 10)
 	b.ban(t, b.compte(t, 2), 10)
@@ -49,7 +48,7 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	}
 	// Plus de « Récents », « Confirmés » ni d'ancienneté (6 décembre, campagne d'essais, ADMIN-3).
 	want := AgregatsComptes{Comptes: 5, Max: 100,
-		Passkeys: 5, PasskeysPRF: 4, ComptesSansSynchro: 1, Sessions: 1, SessionsPersistantes: 1,
+		Passkeys: 5, PasskeysPRF: 4, ComptesSansSynchro: 1,
 		Bannis: 2, InscritsJour: 3, Inscrits7Jours: 3}
 	if a != want {
 		t.Fatalf("\n%+v\nattendu\n%+v", a, want)
@@ -76,7 +75,7 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	a, _ = b.s.Agregats()
-	if a.Suppressions != 1 || a.EffacesDernierPassage != 4 || a.Bannis != 2 || a.Comptes != 0 || a.Sessions != 0 || a.Passkeys != 0 {
+	if a.Suppressions != 1 || a.EffacesDernierPassage != 4 || a.Bannis != 2 || a.Comptes != 0 || a.Passkeys != 0 {
 		t.Fatalf("%+v", a)
 	}
 }

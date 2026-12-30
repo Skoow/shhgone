@@ -147,7 +147,7 @@ func corpsFin(etape string, cred []byte, pseudo string, aR []byte) map[string]an
 	return appareil(appTest, map[string]any{"etape": etape, "credential": json.RawMessage(cred), "p_canon": pseudo, "pseudo": pseudo,
 		"env": enc.EncodeToString(rnd(60)), "v_r": enc.EncodeToString(vr[:]), "env_r": enc.EncodeToString(rnd(60)),
 		"blob_profil": coffreB64("SHH-PROF1", 1), "blob_prive": coffreB64("SHH-ACCT1", 1), "persistante": false,
-		"etiquette": "", "cred_etiquette": enc.EncodeToString(rnd(64))})
+		"cred_etiquette": enc.EncodeToString(rnd(64))})
 }
 
 // inscrire : parcours complet par HTTP (ALTCHA, inscription/debut, pseudo/verifier, passkey de
@@ -189,7 +189,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 		t.Fatal(err)
 	}
 	w = e.do(req{method: "POST", path: "/api/account/signin/finish", remote: remote, body: mustJSON(e.preuve(t, remote, map[string]any{
-		"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))})
+		"etape": d.Etape, "credential": json.RawMessage(cred), "persistante": false}))})
 	expect(t, w, 200, "")
 	return jsonOf(t, w)
 }
@@ -198,7 +198,7 @@ func (e envCompte) connecter(t *testing.T, remote string, in inscrit) map[string
 func (e envCompte) recup(t *testing.T, remote string, in inscrit) string {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: remote,
-		body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))})
+		body: mustJSON(e.preuve(t, remote, map[string]any{"a_r": in.aR, "persistante": false}))})
 	expect(t, w, 200, "")
 	d := jsonOf(t, w)
 	s, _ := d["session"].(string)
@@ -241,8 +241,7 @@ var routesCompte = [][2]string{
 	{"POST", "/api/account/reauth/begin"}, {"POST", "/api/account/reauth/finish"}, {"GET", "/api/account/passkeys"},
 	{"POST", "/api/account/passkeys/begin"}, {"POST", "/api/account/passkeys/finish"}, {"POST", "/api/account/passkeys/envelope"},
 	{"POST", "/api/account/passkeys/rename"}, {"POST", "/api/account/passkeys/remove"}, {"POST", "/api/account/recovery/renew"}, {"GET", "/api/account/recovery/envelope"},
-	{"GET", "/api/account/sessions"}, {"POST", "/api/account/sessions/close"}, {"POST", "/api/account/signout"},
-	{"POST", "/api/account/sessions/label"},
+	{"POST", "/api/account/signout"},
 	{"GET", "/api/account/vault/profile"}, {"PUT", "/api/account/vault/profile"}, {"GET", "/api/account/vault/private"},
 	{"PUT", "/api/account/vault/private"}, {"POST", "/api/account/username/check"}, {"POST", "/api/account/username"},
 	{"GET", "/api/account"}, {"GET", "/api/account/export"}, {"POST", "/api/account/delete"},
@@ -250,41 +249,39 @@ var routesCompte = [][2]string{
 }
 
 // Récupération par la clé (A_r) : clé inconnue → identifiants (403), forme fausse → 400 ; juste →
-// session récente marquée « par la clé » ; limits.RecupPer64 essais par heure et par connexion (RecupPer48 en IPv4).
+// session récente ; limits.RecupPer64 essais par heure et par connexion (RecupPer48 en IPv4).
 func TestRecupHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.60:1", "lea")
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.61:1",
-		body: mustJSON(e.preuve(t, "203.0.113.61:1", map[string]any{"a_r": in.aR, "persistante": true, "etiquette": enc.EncodeToString(rnd(64))}))})
+		body: mustJSON(e.preuve(t, "203.0.113.61:1", map[string]any{"a_r": in.aR, "persistante": true}))})
 	expect(t, w, 200, "")
 	d := jsonOf(t, w)
 	if cles(d) != "blob_prive,blob_profil,env_r,gen_prive,gen_profil,h,session" || len(d["env_r"].(string)) != 80 ||
 		strings.Contains(w.Body.String(), in.aR) {
 		t.Fatal(w.Body.String())
 	}
-	w = e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(d["session"].(string))})
 	// Un seul appareil par compte : la session de l'inscription est fermée.
-	if strings.Count(w.Body.String(), `"par_recup":true`) != 1 || strings.Count(w.Body.String(), `"par_recup":false`) != 0 {
-		t.Fatal(w.Body.String())
-	}
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(d["session"].(string))}), 200, "")
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 401, `{"error":"session"}`)
 	for _, b := range []string{
-		`{"a_r":"` + in.aR[:42] + `","persistante":false,"etiquette":""}`,
+		`{"a_r":"` + in.aR[:42] + `","persistante":false}`,
 		`{"a_r":"` + in.aR + `","persistante":false}`,
-		`{"a_r":"` + in.aR + `","persistante":null,"etiquette":""}`,
-		`{"a_r":"` + in.aR + `","persistante":false,"etiquette":"","x":1}`,
+		`{"a_r":"` + in.aR + `","persistante":null}`,
+		`{"a_r":"` + in.aR + `","persistante":false,"x":1}`,
 	} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.62:1", body: []byte(b)}), 400, badRequest)
 	}
 	for i := 0; i < limits.RecupPer48; i++ {
 		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
-			body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false, "etiquette": ""}))}),
+			body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false}))}),
 			403, `{"error":"identifiants"}`)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
-		body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}), 429, "")
+		body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": in.aR, "persistante": false}))}), 429, "")
 }
 
-// Parcours par HTTP : coffres, sessions, étiquette, pseudo, déconnexion.
+// Parcours par HTTP : coffres, session, pseudo, déconnexion.
 func TestParcoursCompteHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	const ip = "203.0.113.20:1"
@@ -308,24 +305,6 @@ func TestParcoursCompteHTTP(t *testing.T) {
 	s2 := e.recup(t, "203.0.113.30:1", a)
 	// Un seul appareil par compte (13 décembre) : la nouvelle session ferme la précédente.
 	expect(t, e.do(req{method: "GET", path: "/api/account/vault/profile", hdr: sess(a.session)}), 401, `{"error":"session"}`)
-	// Nom d'appareil posé après la connexion : 64 octets exactement, session exigée.
-	etiq := enc.EncodeToString(rnd(64))
-	for _, x := range []string{"", enc.EncodeToString(rnd(63)), etiq + "A"} {
-		expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label", hdr: sess(s2),
-			body: mustJSON(map[string]any{"etiquette": x})}), 400, badRequest)
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label",
-		body: mustJSON(map[string]any{"etiquette": etiq})}), 401, `{"error":"session"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label", hdr: sess(s2),
-		body: mustJSON(map[string]any{"etiquette": etiq})}), 200, `{}`)
-	w = e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(s2)})
-	if strings.Count(w.Body.String(), `"etiquette":"`+etiq+`"`) != 1 {
-		t.Fatal(w.Body.String())
-	}
-	expect(t, w, 200, "")
-	if !strings.Contains(w.Body.String(), `"courante":true`) || strings.Count(w.Body.String(), `"sid"`) != 1 {
-		t.Fatal(w.Body.String())
-	}
 	// Pseudo.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"lea","pseudo":"lea"}`)}), 200, `{"libre":false}`)
@@ -338,12 +317,8 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username", hdr: sess(s2),
 		body: []byte(`{"p_canon":"lou","pseudo":"lou"}`)}), 200, `{}`)
-	// Fermer les autres, puis se déconnecter.
-	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/close", hdr: sess(s2),
-		body: []byte(`{"autres":true}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(a.session)}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: sess(s2), body: []byte(`{}`)}), 200, `{}`)
-	expect(t, e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(s2)}), 401, `{"error":"session"}`)
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(s2)}), 401, `{"error":"session"}`)
 	e.clk.Add(48 * time.Hour)
 	s3 := e.recup(t, "203.0.113.31:1", a)
 	for _, p := range []string{"zoe"} {
@@ -359,14 +334,14 @@ func TestJSONStrictCompte(t *testing.T) {
 	e := newEnvCompte(t)
 	a := enc.EncodeToString(rnd(32))
 	for i, b := range []string{
-		`{"a_r":"` + a + `","persistante":false,"etiquette":"","x":1}`,
-		`{"a_r":"` + a + `","a_r":"` + a + `","persistante":false,"etiquette":""}`,
-		`{"A_r":"` + a + `","persistante":false,"etiquette":""}`,
-		`{"a_r":"` + a[:42] + `","persistante":false,"etiquette":""}`,
-		`{"a_r":null,"persistante":false,"etiquette":""}`,
-		`{"a_r":"` + a + `","persistante":null,"etiquette":""}`,
-		`{"a_r":"` + a + `","etiquette":""}`,
-		`{"a_r":"` + a + `","persistante":false,"etiquette":"court"}`,
+		`{"a_r":"` + a + `","persistante":false,"x":1}`,
+		`{"a_r":"` + a + `","a_r":"` + a + `","persistante":false}`,
+		`{"A_r":"` + a + `","persistante":false}`,
+		`{"a_r":"` + a[:42] + `","persistante":false}`,
+		`{"a_r":null,"persistante":false}`,
+		`{"a_r":"` + a + `","persistante":null}`,
+		`{"a_r":"` + a + `"}`,
+		`{"a_r":"` + a + `","persistante":false,"etiquette":""}`,
 		`null`, `[]`, ``,
 	} {
 		w := e.do(req{method: "POST", path: "/api/account/recovery", body: []byte(b)})
@@ -431,9 +406,9 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
-	if cles(x) != "appareils,cree_le,demande,passkeys,pause_appareil,pseudo_changes,sessions,vu_mois" ||
+	if cles(x) != "appareils,cree_le,demande,passkeys,pause_appareil,pseudo_changes,session_mois,vu_mois" ||
 		!strings.Contains(w.Body.String(), `"refuse":false,"cle_pub":"`) ||
-		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"par_recup":false`) ||
+		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"session_mois":"2026-11"`) ||
 		!strings.Contains(w.Body.String(), `"be":true,"prf":true,"cle_pub":"`) {
 		t.Fatal(w.Body.String())
 	}
@@ -444,7 +419,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
-		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
+		body: mustJSON(e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false}))}), 403, `{"error":"identifiants"}`)
 }
 
 // TestPseudoVerifierParConnexion (audit du 5 décembre) : ouvrir plusieurs étapes d'inscription
@@ -534,7 +509,7 @@ func TestAppareilHTTP(t *testing.T) {
 	S := sess(a.session)
 	b, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	demander := func(k *ecdsa.PrivateKey) *httptest.ResponseRecorder {
-		m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""})
+		m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false})
 		delete(m, "appareil")
 		return e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(appareil(k, m))})
 	}
@@ -604,7 +579,22 @@ func TestAppareilHTTP(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	// Signature fausse : 400.
-	m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""})
+	m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false})
 	m["appareil"].(map[string]string)["sig"] = enc.EncodeToString(rnd(64))
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(m)}), 400, badRequest)
+}
+
+// Liste, fermeture à distance et nom des sessions retirés (une seule session par compte) : 404 comme
+// une route inconnue, même avec une session, et la session reste ouverte.
+func TestRoutesDesSessionsRetirees(t *testing.T) {
+	e := newEnvCompte(t)
+	in := e.inscrire(t, remoteA, "lea")
+	for _, r := range []struct{ method, path, corps string }{
+		{"GET", "/api/account/sessions", ""},
+		{"POST", "/api/account/sessions/close", `{"autres":true}`},
+		{"POST", "/api/account/sessions/label", `{"etiquette":""}`},
+	} {
+		expect(t, e.do(req{method: r.method, path: r.path, body: []byte(r.corps), hdr: sess(in.session)}), 404, notFound)
+	}
+	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: sess(in.session)}), 200, "")
 }

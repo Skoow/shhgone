@@ -31,9 +31,8 @@ import (
 // (local, QR) ou la version (iCloud, 1Password) ; chaque sortie observée a son enveloppe
 // (« enveloppes multiples »). Ni date, ni ordre d'usage ; effacées
 // avec la passkey, jamais une à une.
-// sessions : t_v (SHA-256 du jeton) ; sid (identifiant montré) ; h (effacées avec le compte) ;
-// etiquette (nom d'appareil chiffré par le client, 64) ; mois d'ajout ; jour d'échéance ;
-// par_recup (session ouverte par la clé de récupération) ; cred (passkey qui a ouvert ou confirmé la
+// sessions : t_v (SHA-256 du jeton) ; h (une seule par compte, effacée avec lui) ; mois d'ajout ;
+// jour d'échéance ; cred (passkey qui a ouvert ou confirmé la
 // session, NULL si c'est la clé de récupération) ; e (appareil connu qui l'a ouverte).
 // bannis (D42-60, D42-167 ; la ligne survit au compte banni) : id
 // (8, montré au fondateur) ; jour du bannissement ; motif (catégorie 1 à 10, §21.10.1) ;
@@ -93,17 +92,13 @@ CREATE TABLE enveloppes(
   PRIMARY KEY(cred_id, n)) WITHOUT ROWID;
 CREATE TABLE sessions(
   t_v BLOB PRIMARY KEY CHECK(` + blobN("t_v", 32) + `),
-  sid BLOB NOT NULL CHECK(` + blobN("sid", 16) + `),
   h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE,
-  etiquette BLOB CHECK(etiquette IS NULL OR (` + blobN("etiquette", 64) + `)),
   cree_mois INTEGER NOT NULL CHECK(` + moisCheck("cree_mois") + `),
   expire_jour INTEGER NOT NULL CHECK(` + jourCheck("expire_jour") + `),
   persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
-  par_recup INTEGER NOT NULL CHECK(par_recup IN (0,1)),
   cred BLOB CHECK(cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)),
   e BLOB NOT NULL CHECK(` + blobN("e", 32) + `)) WITHOUT ROWID;
-CREATE UNIQUE INDEX sessions_sid ON sessions(sid);
-CREATE INDEX sessions_h ON sessions(h);
+CREATE UNIQUE INDEX sessions_h ON sessions(h);
 CREATE TABLE bannis(
   id BLOB PRIMARY KEY CHECK(` + blobN("id", 8) + `),
   debut_jour INTEGER NOT NULL CHECK(` + jourCheck("debut_jour") + `),
@@ -143,7 +138,6 @@ CREATE TABLE demandes_appareil(
   sorte INTEGER NOT NULL CHECK(sorte IN (0,1)),
   cred_id BLOB CHECK((sorte = 0) = (cred_id IS NOT NULL) AND (cred_id IS NULL OR (typeof(cred_id)='blob' AND length(cred_id) BETWEEN 1 AND 1023))),
   persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
-  etiquette BLOB CHECK(etiquette IS NULL OR (` + blobN("etiquette", 64) + `)),
   fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `),
   accepte INTEGER NOT NULL CHECK(accepte IN (0,1))) WITHOUT ROWID;
 CREATE UNIQUE INDEX demandes_appareil_t_v ON demandes_appareil(t_v);
@@ -196,8 +190,8 @@ var ddlAnnuaire = `CREATE TABLE annuaire(
   cert_cle BLOB NOT NULL CHECK(` + blobN("cert_cle", 64) + `),
   boite BLOB NOT NULL CHECK(` + blobN("boite", 16) + `),
   jour_cle INTEGER NOT NULL CHECK(` + jourCheck("jour_cle") + `),
-  pseudo_affiche TEXT CHECK(pseudo_affiche IS NULL OR (typeof(pseudo_affiche)='text' AND length(CAST(pseudo_affiche AS BLOB)) BETWEEN 2 AND 24)),
-  canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 2 AND 24)),
+  pseudo_affiche TEXT CHECK(pseudo_affiche IS NULL OR (typeof(pseudo_affiche)='text' AND length(CAST(pseudo_affiche AS BLOB)) BETWEEN 3 AND 24)),
+  canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 3 AND 24)),
   CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL)),
   CHECK((h IS NULL) = (p_exact IS NOT NULL)
     AND (h IS NULL) = (jetable IS NOT NULL) AND (h IS NULL) = (fin_jour IS NOT NULL))) WITHOUT ROWID;

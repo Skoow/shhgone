@@ -5,8 +5,6 @@
 let jeton = '';
 let minuterie = 0;
 let echecs = 0; // lectures d'état sans réponse, de suite
-let gele = false;
-let armeGel = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -85,7 +83,6 @@ function compte(parent, nom, valeur, max) {
 
 function afficher(e) {
   const s = e.sante;
-  gele = s.creations_gelees;
 
   // Chaque information une seule fois (D42-72) : gel et erreurs sont dans leurs
   // feux et leurs sections ; Go et le build dans « Ce qui tourne ».
@@ -140,7 +137,7 @@ function afficher(e) {
   appels(e);
   sections(s);
   afficherAccueil(e); // pose dernierEtat, lu par boutonGel (maintenance)
-  if (!armeGel) boutonGel();
+  for (const q of Object.keys(GELS)) if (!GELS[q].arme) boutonGel(q);
 }
 
 // appels : relais (configuration) et identifiants donnés depuis le démarrage. Le serveur ne voit
@@ -158,20 +155,33 @@ function appels(e) {
   fait(d, 'Identifiants du relais donnés, depuis le démarrage', nombre.format(e.usage.identifiants_turn));
 }
 
-function boutonGel() {
-  $('gel').textContent = gele ? 'Rétablir' : 'Geler';
+// Gels : chacun son bouton, son état et sa confirmation en cours (arme : minuteur).
+const GELS = {
+  comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes', arme: 0,
+    gele: 'Gelés : aucune inscription. Les comptes existants gardent tout.' },
+  fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers', arme: 0,
+    gele: 'Gelés : aucun nouveau fichier. Messages, appels et fichiers déjà envoyés continuent.' },
+};
+
+const estGele = (q) => !!dernierEtat && dernierEtat.sante[GELS[q].champ];
+
+function boutonGel(q) {
   const m = dernierEtat ? dernierEtat.sante.maintenance : 'aucune';
-  $('gel-etat').textContent = gele
-    ? 'Gelés : aucun nouveau compte ni nouveau fichier. Messages, appels et connexions des comptes existants continuent.'
-    : m === 'imminente'
+  $('gel-' + q).textContent = estGele(q) ? 'Rétablir' : 'Geler';
+  $('gel-' + q + '-etat').textContent = estGele(q) ? GELS[q].gele
+    : q === 'comptes' && m === 'imminente'
       ? 'Refusés par la maintenance imminente (pas par le gel) : ils reviennent seuls après le redémarrage.'
-      : 'Ouverts. Geler est réversible et ne touche ni les messages, ni les appels, ni les connexions.';
+      : 'Ouverts.';
+  if (q === 'comptes') maintenanceAnnoncee(m);
+}
+
+function maintenanceAnnoncee(m) {
   // ADMIN-4 : la maintenance annoncée se lit ici aussi ; elle s'annonce et s'annule sur la
   // machine (deploy/annonce.sh, README §5).
   const p = $('maint-etat'), e = dernierEtat && dernierEtat.sante;
   p.hidden = !e || m === 'aucune' || !m;
   if (!p.hidden) {
-    p.textContent = (m === 'imminente' ? 'Maintenance imminente : nouveaux comptes et nouveaux fichiers refusés. '
+    p.textContent = (m === 'imminente' ? 'Maintenance imminente : nouveaux comptes refusés. '
       : 'Maintenance annoncée (bandeau sur le site). ')
       + 'Début ' + heureFr(e.maintenance_debut) + ', fin prévue ' + heureFr(e.maintenance_fin)
       + '. Annuler : sur la machine (deploy/annonce.sh, README §5).';
@@ -285,21 +295,24 @@ $('entree').addEventListener('submit', async (ev) => {
 });
 
 // Geler demande un second appui dans les 5 secondes.
-$('gel').addEventListener('click', async () => {
-  const b = $('gel');
-  if (!armeGel) {
-    b.textContent = gele ? 'Confirmer : rétablir' : 'Confirmer : geler';
-    armeGel = setTimeout(() => { armeGel = 0; boutonGel(); }, 5000);
-    return;
-  }
-  clearTimeout(armeGel); armeGel = 0;
-  b.disabled = true;
-  const r = await appel('POST', gele ? '/api/unfreeze' : '/api/freeze').catch(() => ({ ok: false }));
-  b.disabled = false;
-  $('resultat').textContent = r.ok ? (gele ? 'Nouveaux comptes et fichiers rétablis.' : 'Nouveaux comptes et fichiers gelés.') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
-  await relire();
-  boutonGel();
-});
+for (const q of Object.keys(GELS)) {
+  const g = GELS[q], b = $('gel-' + q);
+  b.addEventListener('click', async () => {
+    const gele = estGele(q);
+    if (!g.arme) {
+      b.textContent = gele ? 'Confirmer : rétablir' : 'Confirmer : geler';
+      g.arme = setTimeout(() => { g.arme = 0; boutonGel(q); }, 5000);
+      return;
+    }
+    clearTimeout(g.arme); g.arme = 0;
+    b.disabled = true;
+    const r = await appel('POST', (gele ? '/api/unfreeze/' : '/api/freeze/') + q).catch(() => ({ ok: false }));
+    b.disabled = false;
+    $('resultat').textContent = r.ok ? g.nom + (gele ? ' rétablis.' : ' gelés.') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
+    await relire();
+    boutonGel(q);
+  });
+}
 
 // ---------------------------------------------------------------------------------------
 // Bannissements et comptes (conception du compte §21.14). La page ne reçoit jamais d'adresse ni
@@ -473,7 +486,6 @@ function afficherComptes(a) {
   // ADMIN-10 : plus de « rester connecté » (D42-65 : session toujours gardée) ; intitulés lisibles.
   chiffre(c, 'Passkeys qui ouvrent les données sans clé de récupération', a.passkeys_prf);
   chiffre(c, 'Comptes qui perdraient l’accès avec leur seul appareil (aucune passkey copiée sur un autre)', a.comptes_sans_passkey_synchronisable);
-  chiffre(c, 'Sessions ouvertes', a.sessions);
   chiffre(c, 'Effacés (inactivité, dernier passage)', a.effaces_inactivite_dernier_passage);
   chiffre(c, 'Bannis', a.bannis);
   const u = $('comptes-usage');
@@ -675,9 +687,9 @@ function majAlertes() {
   };
   groupe('grave', 'À traiter');
   groupe('attention', 'À surveiller');
-  if (e.sante.creations_gelees) {
+  for (const q of Object.keys(GELS).filter(estGele)) {
     if (t.firstChild) t.append(' · ');
-    const a = el('a', 'Nouveaux comptes et fichiers gelés');
+    const a = el('a', GELS[q].nom + ' gelés');
     a.href = '#actions';
     t.append(a);
   }
@@ -729,7 +741,7 @@ function feuErreurs(e) {
 // feuMaintenance : seulement quand une maintenance est annoncée (ADMIN-4).
 function feuMaintenance(e) {
   const m = e.sante.maintenance;
-  if (m === 'imminente') return ['Maintenance', 'attention', 'imminente : nouveaux comptes et fichiers refusés', '#actions'];
+  if (m === 'imminente') return ['Maintenance', 'attention', 'imminente : nouveaux comptes refusés', '#actions'];
   if (m === 'annoncee') return ['Maintenance', 'attention', 'annoncée pour le ' + heureFr(e.sante.maintenance_debut), '#actions'];
   return null;
 }
@@ -742,7 +754,7 @@ function majFeux() {
   const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuEntretien(), feuMaintenance(e)]
     .filter(Boolean);
   // Refaits seulement s'ils changent : le focus du clavier reste sur le feu.
-  const cle = JSON.stringify([feux, e.sante.creations_gelees]);
+  const cle = JSON.stringify([feux, Object.keys(GELS).map(estGele)]);
   if (cle === feuxMontres) return feux;
   feuxMontres = cle;
   const ul = $('feux');
@@ -760,7 +772,7 @@ function majFeux() {
   v.className = 'verdict ' + (rouges ? 'grave' : oranges ? 'attention' : 'ok');
   v.textContent = (rouges ? (rouges === 1 ? 'Un point à traiter' : rouges + ' points à traiter')
     : oranges ? (oranges === 1 ? 'Un point à surveiller' : oranges + ' points à surveiller') : 'Tout va bien')
-    + (e.sante.creations_gelees ? ', nouveaux comptes et fichiers gelés' : '');
+    + Object.keys(GELS).filter(estGele).map((q) => ', ' + GELS[q].nom.toLowerCase() + ' gelés').join('');
   return feux;
 }
 
@@ -1027,14 +1039,6 @@ async function chargerVersions() {
   fait(d, 'Build du serveur et du site', v.revision || 'identifiant absent');
   fait(d, 'Date du commit', v.date_commit > 0 ? heureFr(v.date_commit) : 'non gravée (construction reproductible)');
   if (v.modifie) fait(d, 'Changements non commités', 'oui');
-  fait(d, 'Modules Go embarqués', nombre.format(v.modules.length));
-  const tb = $('modules');
-  vider(tb);
-  for (const m of v.modules) {
-    const tr = el('tr');
-    tr.append(el('td', m.chemin, 'code'), el('td', m.version, 'code'));
-    tb.append(tr);
-  }
 }
 
 // ----- Entretien (D42-71) : /api/entretien, relu chaque minute. Les niveaux et les états sont

@@ -2,6 +2,7 @@ package annuaire
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"testing"
@@ -14,7 +15,7 @@ import (
 // fenetre : une fenêtre de recherche ouverte avec un jeton d'un compte neuf.
 func (b *banc) fenetre(t testing.TB) [16]byte {
 	t.Helper()
-	f, err := b.a.OuvrirFenetre(b.jetonsDe(t, b.compte(t, nom("f", int(numero.Add(1)))), Recherche, 1)[0])
+	f, err := b.a.OuvrirFenetre(b.jetonsDe(t, b.compte(t, nom("fen", int(numero.Add(1)))), Recherche, 1)[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func TestJetonsParJour100Et150(t *testing.T) {
 	}
 	b.jetonsDe(t, h, Recherche, 99)
 	b.jetonsDe(t, h, Demande, 150)
-	if _, err := b.a.EmettreJetons(b.courante(h), Lots{{make([]byte, 2+1+256)}}); !errors.Is(err, ErrRequete) {
+	if _, err := b.a.EmettreJetons(context.Background(), b.courante(h), Lots{{make([]byte, 2+1+256)}}); !errors.Is(err, ErrRequete) {
 		t.Fatal("demande mal formée :", err)
 	}
 	b.jetonsDe(t, h, Recherche, 1)
@@ -177,7 +178,7 @@ func TestJetonsParJour100Et150(t *testing.T) {
 		return [][]byte{append([]byte{0, 2, sha256.Sum256(spki)[31]}, make([]byte, 256)...)}
 	}
 	for i, r := range [][2][][]byte{{vide(cl[0].SPKI), nil}, {nil, vide(cl[1].SPKI)}} {
-		if _, err := b.a.EmettreJetons(b.courante(h), Lots{r[0], r[1]}); !errors.As(err, &lim) || lim.Retry <= 0 {
+		if _, err := b.a.EmettreJetons(context.Background(), b.courante(h), Lots{r[0], r[1]}); !errors.As(err, &lim) || lim.Retry <= 0 {
 			t.Fatal(i, err)
 		}
 	}
@@ -191,7 +192,7 @@ func BenchmarkOuvrirFenetre(bm *testing.B) {
 	b := nouveauBanc(bm)
 	var j [][]byte
 	for k := 0; k < bm.N; k += 100 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("o", k)), Recherche, 100)...)
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("ouv", k)), Recherche, 100)...)
 	}
 	bm.ResetTimer()
 	for i := range bm.N {

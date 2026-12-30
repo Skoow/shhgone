@@ -12,7 +12,7 @@ import (
 )
 
 // Bannissement (décisions du propriétaire : D42-60 et D42-61, 2 décembre 2026 ; D42-167,
-// 26 décembre), toujours décidé par une personne. Tout de suite : les sessions du compte et son
+// 26 décembre), toujours décidé par une personne. Tout de suite : la session du compte et son
 // entrée d'annuaire sont effacées, et le compte est bloqué (plus de session). BlocageJours jours
 // pleins plus tard, la passe quotidienne l'efface comme une suppression ; levé avant, il est rendu
 // tel quel. Il reste une ligne bannis, désignée par un identifiant aléatoire de 8 octets
@@ -184,7 +184,7 @@ func (s *Service) CompteDe(exact []byte) ([16]byte, error) {
 }
 
 // Bannir (§13, §21.11) le compte h, motif 1 à 10 (catégorie de §21.10.1) : dans une transaction, la
-// ligne bannis et ses passkeys sont écrites, et ses sessions, sa demande d'appareil et son entrée
+// ligne bannis et ses passkeys sont écrites, et sa session, sa demande d'appareil et son entrée
 // d'annuaire effacées ; WAL vidé. Compte inconnu ou déjà bloqué : ErrEtape. Au-delà de 20 par heure :
 // ErrLimit.
 func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
@@ -197,7 +197,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 	}
 	l := ligneBan{debut: jourDe(now), motif: int64(motif), bloque: true}
 	rand.Read(l.id[:])
-	var fermees [][32]byte
+	var fermee [32]byte
 	err := s.tx(func(tx *sql.Tx) error {
 		r, err := tx.Exec(`INSERT INTO bannis(id, debut_jour, motif, p_exact, h)
 			SELECT ?, ?, ?, p_exact, h FROM comptes WHERE h=? AND `+nonBanni, l.id[:], l.debut, l.motif, h[:])
@@ -210,7 +210,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 		if err := bannirPasskeysTx(tx, h, l.id); err != nil {
 			return err
 		}
-		if fermees, err = fermerSessionsTx(tx, h); err != nil {
+		if fermee, err = fermerSessionTx(tx, h); err != nil {
 			return err
 		}
 		for _, q := range []string{`DELETE FROM demandes_appareil WHERE h=?`, `DELETE FROM annuaire WHERE h=?`} {
@@ -223,9 +223,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (BanVue, error) {
 	if err != nil {
 		return BanVue{}, err
 	}
-	for _, tv := range fermees {
-		s.act.oublier(tv)
-	}
+	s.act.oublier(fermee)
 	s.oublierDefisDe(h)
 	s.vider()
 	return l.vue(), nil

@@ -1,5 +1,5 @@
-// Pied de page : le même, entier, sur l'accueil, les pages d'information et « Ce service est
-// arrêté » ; aucune entrée Réglages, ni langue ni nettoyage ; en bas de l'écran sur une page courte.
+// Pied de page : le même, entier, sur l'accueil, les pages d'information et la page introuvable ;
+// aucune entrée Réglages, ni langue ni nettoyage ; en bas de l'écran sur une page courte.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { foot, footLink } from "./foot-helpers";
@@ -31,8 +31,8 @@ async function fullFoot(page: Page) {
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR" });
 
-  test("pied entier sur l'accueil, une page d'information et une ancienne adresse ; aucune entrée Réglages", async ({ page, shh }) => {
-    for (const p of ["/", "/security", "/send"]) {
+  test("pied entier sur l'accueil, une page d'information et la page introuvable ; aucune entrée Réglages", async ({ page, shh }) => {
+    for (const p of ["/", "/security", "/unknown"]) {
       await page.goto(shh.origin + p);
       await noSettings(page);
       await fullFoot(page);

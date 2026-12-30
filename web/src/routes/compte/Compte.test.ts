@@ -24,7 +24,6 @@ const C = vi.hoisted(() => ({
   preparerNouvelleCle: vi.fn(),
   enregistrerNouvelleCle: vi.fn(),
   groupeAVerifier: vi.fn(),
-  appareils: vi.fn(),
   supprimerTout: vi.fn(),
   ecrireProfil: vi.fn(),
   pseudoLibre: vi.fn(),
@@ -54,7 +53,6 @@ beforeEach(() => {
   C.preparerNouvelleCle.mockResolvedValue(CLE);
   C.enregistrerNouvelleCle.mockResolvedValue(undefined);
   C.groupeAVerifier.mockReturnValue(1);
-  C.appareils.mockResolvedValue([]);
   C.ecrireProfil.mockImplementation(async (p: object) => void (account.profil = { ...account.profil!, ...p }));
   C.pseudoLibre.mockResolvedValue(true);
   C.verifierSaisie.mockResolvedValue({});
@@ -69,17 +67,17 @@ afterEach(() => {
 });
 
 describe("page Compte : une seule page, sans doublon", () => {
-  it("titre « Compte » ; sections dans l'ordre, « Appareils et passkeys » d'abord ; sur ordinateur, pas de « Se déconnecter » (menu du nom de compte)", async () => {
+  it("titre « Compte » ; sections dans l'ordre, « Passkeys » d'abord ; sur ordinateur, pas de « Se déconnecter » (menu du nom de compte)", async () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
-    // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
+    // 2 décembre (D42-65) : Passkeys ; plus de Confidentialité (ni « Proposer
     // mon pseudo et ma photo », ni « Rester connecté ») ; plus de « Effacer les données de cet appareil ».
     // 4 décembre : le profil en tête de page ; le menu ouvre une section à la fois.
     const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
     // Ordre alphabétique (décision du propriétaire du 9 décembre).
-    expect(menu).toEqual(["Appareils et passkeys", "Clé de récupération", "Tes données"]);
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Appareils et passkeys"]);
-    expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Appareils et passkeys");
+    expect(menu).toEqual(["Clé de récupération", "Passkeys", "Tes données"]);
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Passkeys"]);
+    expect(document.querySelector("[data-onglet][aria-current]")!.textContent).toBe("Passkeys");
     await section("sec-recovery");
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Clé de récupération"]);
     expect(document.activeElement!.id).toBe("sec-recovery");

@@ -26,7 +26,7 @@ describe("applySeo", () => {
     }
   });
   it("pages privées : noindex, pas de canonique", () => {
-    for (const name of ["arrete", "notfound", "signaler", "unsupported", "compte", "connexion", "recuperation", "verifier", "etat"] as const) {
+    for (const name of ["notfound", "signaler", "unsupported", "compte", "connexion", "recuperation", "verifier", "etat"] as const) {
       applySeo("home", document, ENV);
       applySeo(name, document, ENV);
       expect(robots(), name).toBe("noindex");

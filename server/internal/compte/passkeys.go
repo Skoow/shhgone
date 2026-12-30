@@ -336,50 +336,8 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 		if _, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND h=?`, credID, c.H[:]); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND cred_id=?`, c.H[:], credID); err != nil {
-			return err
-		}
-		// Passkey retirée (perdue, volée) : les sessions qu'elle a ouvertes sont fermées, sauf
-		// la courante (audit du 29 novembre). Le lien session → passkey est gardé en base
-		// (sessions.cred, 30 novembre) : il survit au redémarrage. Session d'avant cette colonne,
-		// sans lien connu et non ouverte par la clé de récupération : fermée aussi.
-		rows, err := tx.Query(`SELECT t_v, cred, par_recup FROM sessions WHERE h=?`, c.H[:])
-		if err != nil {
-			return err
-		}
-		var aFermer [][32]byte
-		for rows.Next() {
-			var b, cred []byte
-			var recup int
-			if err := rows.Scan(&b, &cred, &recup); err != nil {
-				rows.Close()
-				return err
-			}
-			var tv [32]byte
-			if len(b) != len(tv) {
-				continue
-			}
-			copy(tv[:], b)
-			if tv == c.tv {
-				continue
-			}
-			if m := s.act.credDe(tv); m != nil {
-				cred = m
-			}
-			if cred != nil && !bytes.Equal(cred, credID) || cred == nil && recup == 1 {
-				continue
-			}
-			aFermer = append(aFermer, tv)
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		for _, tv := range aFermer {
-			if _, err := tx.Exec(`DELETE FROM sessions WHERE t_v=? AND h=?`, tv[:], c.H[:]); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND cred_id=?`, c.H[:], credID)
+		return err
 	})
 	if err == nil {
 		s.vider()
@@ -416,12 +374,9 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 		if _, err := tx.Exec(`UPDATE comptes SET v_r=?, env_r=? WHERE h=?`, vr[:], envR[:], c.H[:]); err != nil {
 			return err
 		}
-		// Ancienne clé peut-être volée (audit du 29 novembre) : les sessions qu'elle a ouvertes
-		// sont fermées, sauf la courante, et la demande d'un nouvel appareil faite avec elle tombe.
-		if _, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND sorte=1`, c.H[:]); err != nil {
-			return err
-		}
-		_, err := tx.Exec(`DELETE FROM sessions WHERE h=? AND par_recup=1 AND t_v<>?`, c.H[:], c.tv[:])
+		// Ancienne clé peut-être volée (audit du 29 novembre) : la demande d'un nouvel appareil faite
+		// avec elle tombe ; la session qu'elle avait ouverte, si la personne s'est reconnectée, est déjà fermée.
+		_, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND sorte=1`, c.H[:])
 		return err
 	})
 	if err != nil {

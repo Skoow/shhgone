@@ -253,8 +253,9 @@ ecarter_107() {
 	local d=$1/data r=$1/remise-107 uid gid f
 	uid=$(stat -c %u "$d") && gid=$(stat -c %g "$d") &&
 		install -d -o "$uid" -g "$gid" -m 0700 "$r" "$r/neuf" && printf '%s\n' "$2" >"$r/image" || return 1
-	for f in frozen maintenance; do
-		if [ -f "$d/$f" ] && [ ! -L "$d/$f" ]; then cp -p -- "$d/$f" "$r/neuf/$f" || return 1; fi
+	# Le gel de la 1.0.7 (frozen) valait pour tout : il devient les deux d'aujourd'hui.
+	for f in frozen:gel-comptes frozen:gel-fichiers maintenance:maintenance; do
+		if [ -f "$d/${f%:*}" ] && [ ! -L "$d/${f%:*}" ]; then cp -p -- "$d/${f%:*}" "$r/neuf/${f#*:}" || return 1; fi
 	done
 	sync -- "$r/image" "$r/neuf" "$r" && mv -T -- "$d" "$r/data" && mv -T -- "$r/neuf" "$d" && sync -- "$1" "$r"
 }

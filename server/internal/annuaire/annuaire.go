@@ -20,6 +20,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/privacypass"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 // Niveau : comment l'entrée se trouve par la recherche.
@@ -54,7 +55,7 @@ type Ecriture struct {
 }
 
 // Config : comptes.db (OuvrirBase du compte), sous-clés de K_serveur, limiteur de
-// l'API, horloge, issuer_name des jetons (hôte de SHH_ORIGIN), places de signature (nil : celles
+// l'API, horloge, issuer_name des jetons (hôte de SHH_ORIGIN), file des signatures (nil : celle
 // du service).
 type Config struct {
 	DB       *sql.DB
@@ -62,7 +63,7 @@ type Config struct {
 	Limites  *limits.Limiter
 	Now      func() time.Time
 	Emetteur string
-	Places   privacypass.Places
+	File     *privacypass.File
 }
 
 // Service : écritures de l'annuaire d'un compte connecté, jetons anonymes et lectures sans
@@ -86,12 +87,12 @@ func NewService(c Config) (*Service, error) {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	if c.Places == nil {
-		c.Places = privacypass.NouvellesPlaces()
+	if c.File == nil {
+		c.File = privacypass.NouvelleFile()
 	}
 	sig := NouveauSignataire(c.Cles.Annuaire)
 	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
-		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: c.Places},
+		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, file: c.File},
 		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}, qrs: qrs{actifs: map[[16]byte]qrActif{}}}, nil
 }
 
@@ -130,11 +131,12 @@ func (s *Service) txDe(c compte.Courante, f func(*sql.Tx) error) error {
 // (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; clé de demandes de plus de
 // RotationCleJours jours ou datée de l'avenir, à ToleranceJours près (ErrClePerimee) ; autre pseudo
 // (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; session fermée
-// (compte.ErrSession).
+// (compte.ErrSession). Pseudo en clair oublié : journal vidé avant la réponse.
 func (s *Service) EcrireEntree(c compte.Courante, e Ecriture) ([]byte, error) {
 	if err := s.verifier(e); err != nil {
 		return nil, err
 	}
+	var oublie bool
 	err := s.txDe(c, func(tx *sql.Tx) error {
 		if err := compte.PseudoDuCompteTx(tx, s.cles, c.H, e.Pseudo); err != nil {
 			return err
@@ -143,10 +145,14 @@ func (s *Service) EcrireEntree(c compte.Courante, e Ecriture) ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		return ecrireTx(tx, l)
+		oublie, err = ecrireTx(tx, l)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if oublie {
+		s.vider()
 	}
 	return s.entree(e, false), nil
 }
@@ -191,8 +197,16 @@ func (s *Service) ligne(id [16]byte, e Ecriture) (ligne, error) {
 // EffacerEntree : l'entrée du compte de la session c et ses KeyPackages (sans entrée : rien). Le compte reste ;
 // il redevient absent de l'annuaire (ni recherche, ni QR).
 func (s *Service) EffacerEntree(c compte.Courante) error {
-	return s.txDe(c, func(tx *sql.Tx) error { return effacerTx(tx, c.H) })
+	if err := s.txDe(c, func(tx *sql.Tx) error { return effacerTx(tx, c.H) }); err != nil {
+		return err
+	}
+	s.vider()
+	return nil
 }
+
+// vider : plus aucun pseudo oublié dans le journal. Au mieux : base occupée par un autre processus,
+// la passe de chaque minute (janitor) recommence.
+func (s *Service) vider() { _ = store.Vider(s.db) }
 
 // PoserKeyPackages : remplace les KeyPackages du compte de la session c par kps (1 à compte.KPMax, chacun de
 // compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]

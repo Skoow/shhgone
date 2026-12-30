@@ -21,13 +21,13 @@ func TestCompteursLents(t *testing.T) {
 	gele := false
 	st := func() (State, error) {
 		return State{
-			Sante: Sante{Gele: gele},
+			Sante: Sante{ComptesGeles: gele},
 			Usage: Usage{Snapshot: usage.Snapshot{IdentifiantsTurn: n, RefusDebit: n}},
 		}, nil
 	}
 	cpt := func() (compte.AgregatsComptes, error) {
 		var a compte.AgregatsComptes
-		a.Comptes, a.InscritsJour, a.Inscrits7Jours, a.Sessions, a.Inscriptions = int(n), int(n), int(n), int(n), n
+		a.Comptes, a.InscritsJour, a.Inscrits7Jours, a.Inscriptions = int(n), int(n), int(n), n
 		a.Max, a.Bannis = int(n), int(n)
 		return a, nil
 	}
@@ -65,7 +65,6 @@ func TestCompteursLents(t *testing.T) {
 		{"/api/accounts", []string{"inscrits_aujourdhui"}, true},
 		{"/api/accounts", []string{"inscrits_7_jours"}, true},
 		{"/api/accounts", []string{"comptes"}, true},
-		{"/api/accounts", []string{"sessions"}, true},
 		{"/api/accounts", []string{"inscriptions"}, true},
 		{"/api/accounts", []string{"comptes_max"}, false},
 		{"/api/accounts", []string{"bannis"}, false},
@@ -85,7 +84,7 @@ func TestCompteursLents(t *testing.T) {
 				t.Errorf("%s : %s %v = %v, attendu %v", quand, c.path, c.chemin, got, want)
 			}
 		}
-		if got := champ(vus["/api/state"], "sante", "creations_gelees"); got != gele {
+		if got := champ(vus["/api/state"], "sante", "comptes_geles"); got != gele {
 			t.Errorf("%s : gel = %v, attendu %v (lu à l'instant)", quand, got, gele)
 		}
 	}

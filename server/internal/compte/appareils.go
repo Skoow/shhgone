@@ -123,17 +123,13 @@ func admettreTx(tx *sql.Tx, h [16]byte, a appareilVu, en entree, now time.Time) 
 	var tok [32]byte
 	rand.Read(tok[:])
 	tv := sha256.Sum256(tok[:])
-	var etiq any
-	if en.o.Etiquette != nil {
-		etiq = en.o.Etiquette
-	}
 	var e []byte
 	var fin int64
 	err = tx.QueryRow(`SELECT e, fin_jour FROM demandes_appareil WHERE h=?`, h[:]).Scan(&e, &fin)
 	switch {
 	case err == nil && string(e) == string(a.e[:]):
-		_, err = tx.Exec(`UPDATE demandes_appareil SET t_v=?, sorte=?, cred_id=?, persistante=?, etiquette=? WHERE h=?`,
-			tv[:], boolInt(en.parRecup), en.cred, boolInt(en.o.Persistante), etiq, h[:])
+		_, err = tx.Exec(`UPDATE demandes_appareil SET t_v=?, sorte=?, cred_id=?, persistante=? WHERE h=?`,
+			tv[:], boolInt(en.parRecup), en.cred, boolInt(en.o.Persistante), h[:])
 		return ErrEnAttente{tok, fin}, err
 	case err == nil && now.Unix() < fin+DemandeOubliJours*jourS:
 		return ErrDemandeEnCours{fin}, nil
@@ -152,9 +148,9 @@ func admettreTx(tx *sql.Tx, h [16]byte, a appareilVu, en entree, now time.Time) 
 		return ErrPauseAppareil{pause}, nil
 	}
 	fin = jourDe(now) + DemandeJours*jourS
-	_, err = tx.Exec(`INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, cred_id, persistante, etiquette, fin_jour, accepte)
-		VALUES(?,?,?,?,?,?,?,?,?,0)`, h[:], a.e[:], a.cle[:], tv[:], boolInt(en.parRecup), en.cred,
-		boolInt(en.o.Persistante), etiq, fin)
+	_, err = tx.Exec(`INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, cred_id, persistante, fin_jour, accepte)
+		VALUES(?,?,?,?,?,?,?,?,0)`, h[:], a.e[:], a.cle[:], tv[:], boolInt(en.parRecup), en.cred,
+		boolInt(en.o.Persistante), fin)
 	return ErrEnAttente{tok, fin}, err
 }
 
@@ -189,10 +185,10 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 	var sorte, pers, accepte int
 	var fin, vuMois int64
 	var en entree
-	err := s.db.QueryRow(`SELECT d.h, d.e, d.cle_pub, d.sorte, d.cred_id, d.persistante, d.etiquette, d.fin_jour, d.accepte,
+	err := s.db.QueryRow(`SELECT d.h, d.e, d.cle_pub, d.sorte, d.cred_id, d.persistante, d.fin_jour, d.accepte,
 		c.env_r, c.blob_profil, c.gen_profil, c.blob_prive, c.gen_prive, c.vu_mois
 		FROM demandes_appareil d JOIN comptes c ON c.h = d.h WHERE d.t_v=?`, tv[:]).Scan(
-		(*octets16)(&ov.H), &e, &cle, &sorte, &en.cred, &pers, &en.o.Etiquette, &fin, &accepte,
+		(*octets16)(&ov.H), &e, &cle, &sorte, &en.cred, &pers, &fin, &accepte,
 		&ov.EnvR, &ov.BlobProfil, &ov.GenProfil, &ov.BlobPrive, &ov.GenPrive, &vuMois)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Ouverture{}, ErrAppareilRefuse
@@ -230,7 +226,7 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 			return err
 		}
 		en.o.appareil = a.e[:]
-		ov.Jeton, err = s.ouvrirSessionTx(tx, ov.H, vuMois, en.o, en.parRecup, now)
+		ov.Jeton, err = s.ouvrirSessionTx(tx, ov.H, vuMois, en.o, now)
 		return err
 	})
 	if err != nil {

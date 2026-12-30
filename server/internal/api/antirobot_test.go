@@ -116,7 +116,7 @@ func TestAntiRobotConnexionFin(t *testing.T) {
 		return etape, cred
 	}
 	corps := func(etape string, cred []byte) map[string]any {
-		return map[string]any{"etape": etape, "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}
+		return map[string]any{"etape": etape, "credential": json.RawMessage(cred), "persistante": false}
 	}
 	etape, cred := debut()
 	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip, body: mustJSON(avec(corps(etape, cred), usee))}), 200, "")
@@ -147,7 +147,7 @@ func TestAntiRobotRecup(t *testing.T) {
 	in := e.inscrire(t, "203.0.113.142:1", "lea")
 	const ip = "203.0.113.143:1"
 	corps := func(ar string) map[string]any {
-		return map[string]any{"a_r": ar, "persistante": false, "etiquette": ""}
+		return map[string]any{"a_r": ar, "persistante": false}
 	}
 	usee := e.preuve(t, ip, map[string]any{})
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(avec(corps(in.aR), usee))}), 200, "")

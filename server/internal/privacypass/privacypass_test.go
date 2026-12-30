@@ -2,6 +2,7 @@ package privacypass
 
 import (
 	"bytes"
+	"context"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -10,7 +11,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 )
@@ -63,14 +67,60 @@ func TestVecteursCommuns(t *testing.T) {
 	}
 }
 
-// Une place libre est toujours prise, même si le délai est déjà passé quand la demande reprend la
-// main (machine très chargée) : select choisissait au hasard entre la place et le délai.
-func TestPlaceLibrePriseApresLeDelai(t *testing.T) {
-	p := NouvellesPlaces()
-	for i := range 200 {
-		if err := p.prendre(0); err != nil {
-			t.Fatalf("essai %d : place libre refusée : %v", i, err)
+// Places prises : les suivants attendent et passent tous ; le même compte une deuxième fois et
+// une file pleine sont refusés sans attendre ; une demande abandonnée laisse sa place.
+func TestFile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := NouvelleFile()
+		n := 0
+		compte := func() [16]byte { n++; return [16]byte{byte(n), byte(n >> 8)} }
+		taille := func() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.comptes) }
+		occupe := func(ctx context.Context, h [16]byte, attendu time.Duration) {
+			t.Helper()
+			debut := time.Now()
+			if _, err := f.Prendre(ctx, h); err != ErrOccupe || time.Since(debut) != attendu {
+				t.Fatalf("%v après %v, attendu ErrOccupe après %v", err, time.Since(debut), attendu)
+			}
 		}
-		p.Rendre()
-	}
+		var rendre []func()
+		premier := compte()
+		for _, h := range [][16]byte{premier, compte()} {
+			r, err := f.Prendre(t.Context(), h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rendre = append(rendre, r)
+		}
+		occupe(t.Context(), premier, 0)
+		occupe(t.Context(), compte(), attentePlace)
+		parti, partir := context.WithTimeout(t.Context(), time.Second)
+		defer partir()
+		occupe(parti, compte(), time.Second)
+		if taille() != placesEmission {
+			t.Fatalf("%d comptes dans la file, attendu %d", taille(), placesEmission)
+		}
+		var passes atomic.Int64
+		for taille() < filePlaces {
+			h := compte()
+			go func() {
+				r, err := f.Prendre(t.Context(), h)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+				passes.Add(1)
+				r()
+			}()
+			synctest.Wait()
+		}
+		occupe(t.Context(), compte(), 0)
+		for _, r := range rendre {
+			r()
+		}
+		time.Sleep(attentePlace)
+		if passes.Load() != filePlaces-placesEmission || taille() != 0 {
+			t.Fatalf("%d passés, %d restés", passes.Load(), taille())
+		}
+	})
 }

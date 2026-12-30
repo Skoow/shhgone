@@ -617,7 +617,7 @@ somme() { (cd "$racine" && find data secrets -type f ! -name '*-wal' ! -name '*-
 # depart_fait <nom> : bases neuves, vides ; gel et maintenance gardés ; plus rien de la 1.0.7.
 depart_fait() {
 	local d=$racine/data
-	[ "$(find "$d" -mindepth 1 ! -name 'comptes.db-*' -printf '%f\n' | sort | tr '\n' ' ')" = "comptes.db frozen maintenance " ] || ko "$1 : données : $(contenu "$d")"
+	[ "$(find "$d" -mindepth 1 ! -name 'comptes.db-*' -printf '%f\n' | sort | tr '\n' ' ')" = "comptes.db gel-comptes gel-fichiers maintenance " ] || ko "$1 : données : $(contenu "$d")"
 	[ "$(version "$d/comptes.db")" = 24 ] && [ "$(compte "$d/comptes.db" comptes)" = 0 ] || ko "$1 : comptes.db pas neuve"
 	[ "$(stat -c '%u:%g %a' "$d")" = "$proprio 700" ] || ko "$1 : dossier des données $(stat -c '%u:%g %a' "$d")"
 	[ "$(find "$racine/secrets" -type f -printf '%f\n' | sort | tr '\n' ' ')" = "shh_comptes_cle shh_turn_secret " ] || ko "$1 : secrets : $(contenu "$racine/secrets")"

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // Délai après un jeton faux : écourté pour toute la suite (TestFreinApresJetonFaux le règle
@@ -29,9 +31,10 @@ const jeton = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 // banc : gestionnaire de test, avec le compte des appels à chaque fonction.
 type banc struct {
-	h                   http.Handler
-	etats, gels, degels int
-	etat                func() (State, error)
+	h            http.Handler
+	etats        int
+	gels, degels []string
+	etat         func() (State, error)
 }
 
 func nouveauBanc() *banc {
@@ -47,8 +50,8 @@ func nouveauBanc() *banc {
 			}
 			return State{}, nil
 		},
-		Freeze:   func() error { b.gels++; return nil },
-		Unfreeze: func() error { b.degels++; return nil },
+		Geler:   func(f string) error { b.gels = append(b.gels, f); return nil },
+		Degeler: func(f string) error { b.degels = append(b.degels, f); return nil },
 	})
 	return b
 }
@@ -79,7 +82,7 @@ func (b *banc) faire(q req) *httptest.ResponseRecorder {
 
 func bon() [2]string { return [2]string{"Authorization", "Bearer " + jeton} }
 
-func (b *banc) appels() int { return b.etats + b.gels + b.degels }
+func (b *banc) appels() int { return b.etats + len(b.gels) + len(b.degels) }
 
 // Jeton absent, faux, de mauvaise longueur, mal présenté ; route inconnue, mauvaise méthode,
 // paramètre d'URL, pair hors boucle locale, requête relayée : exactement la même réponse
@@ -100,9 +103,9 @@ func TestRefusUniforme(t *testing.T) {
 		"sans Bearer":             {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", jeton}}},
 		"Basic":                   {method: "GET", path: "/api/state", hdr: [][2]string{{"Authorization", "Basic " + jeton}}},
 		"deux en-têtes":           {method: "GET", path: "/api/state", hdr: [][2]string{bon(), bon()}},
-		"geler sans jeton":        {method: "POST", path: "/api/freeze"},
+		"geler sans jeton":        {method: "POST", path: "/api/freeze/comptes"},
 		"route inconnue":          {method: "GET", path: "/api/secret", hdr: [][2]string{bon()}},
-		"mauvaise méthode":        {method: "GET", path: "/api/freeze", hdr: [][2]string{bon()}},
+		"mauvaise méthode":        {method: "GET", path: "/api/freeze/comptes", hdr: [][2]string{bon()}},
 		"mauvaise méthode 2":      {method: "POST", path: "/api/state", hdr: [][2]string{bon()}},
 		"paramètre d'URL":         {method: "GET", path: "/api/state?x=1", hdr: [][2]string{bon()}},
 		"jeton dans l'URL":        {method: "GET", path: "/api/state?token=" + jeton},
@@ -144,21 +147,25 @@ func TestPasDeWipe(t *testing.T) {
 
 func TestEtatEtActions(t *testing.T) {
 	b := nouveauBanc()
-	b.etat = func() (State, error) { return State{Sante: Sante{Gele: true}}, nil }
+	b.etat = func() (State, error) { return State{Sante: Sante{ComptesGeles: true}}, nil }
 	w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	var st State
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.Gele {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.ComptesGeles || st.Sante.FichiersGeles {
 		t.Fatalf("état : %d %s", w.Code, w.Body.String())
 	}
 	// Pair de confiance (la machine, par où arrive le tunnel dans le conteneur de production).
 	if w := b.faire(req{method: "GET", path: "/api/state", pair: "172.30.53.1:999", hdr: [][2]string{bon()}}); w.Code != 200 {
 		t.Fatalf("pair de confiance refusé : %d", w.Code)
 	}
-	if w := b.faire(req{method: "POST", path: "/api/freeze", hdr: [][2]string{bon()}}); w.Code != 200 || b.gels != 1 {
-		t.Fatalf("geler : %d %d", w.Code, b.gels)
+	for _, q := range []string{"comptes", "fichiers"} {
+		for _, r := range []string{"freeze", "unfreeze"} {
+			if w := b.faire(req{method: "POST", path: "/api/" + r + "/" + q, hdr: [][2]string{bon()}}); w.Code != 200 {
+				t.Fatalf("%s %s : %d", r, q, w.Code)
+			}
+		}
 	}
-	if w := b.faire(req{method: "POST", path: "/api/unfreeze", hdr: [][2]string{bon()}}); w.Code != 200 || b.degels != 1 {
-		t.Fatalf("dégeler : %d %d", w.Code, b.degels)
+	if want := []string{maintenance.GelComptes, maintenance.GelFichiers}; !slices.Equal(b.gels, want) || !slices.Equal(b.degels, want) {
+		t.Fatalf("gels %v, dégels %v", b.gels, b.degels)
 	}
 	b.etat = func() (State, error) { return State{}, errors.New("base /data/blobs/IDSECRET illisible") }
 	w = b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
@@ -283,7 +290,7 @@ func TestHoteControle(t *testing.T) {
 		"localhost:", "localhost:99999", "localhost:0x50", "localhost:9191:9191", "localhost:9191 ", " localhost:9191",
 		"localhost.", "localhost:9191/", "user@localhost:9191", "0.0.0.0:9191"} {
 		for _, q := range []req{{method: "GET", path: "/"}, {method: "GET", path: "/admin.js"},
-			{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/freeze", hdr: [][2]string{bon()}}} {
+			{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}, {method: "POST", path: "/api/freeze/comptes", hdr: [][2]string{bon()}}} {
 			q.hote = h
 			w := b.faire(q)
 			if w.Code != ref.Code || !bytes.Equal(w.Body.Bytes(), ref.Body.Bytes()) || !reflect.DeepEqual(w.Header(), ref.Header()) {

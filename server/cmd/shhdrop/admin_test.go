@@ -8,33 +8,40 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/config"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 func TestAdminFreeze(t *testing.T) {
 	cfg := adminSetup(t)
-	f := filepath.Join(cfg.DataDir, "frozen")
-	for range 2 { // idempotent
-		if code, out, e := run(cfg, "freeze"); code != 0 || !strings.Contains(out, cfg.DataDir) || !strings.Contains(out, "suspendus") {
-			t.Fatal(code, out, e)
+	for _, c := range []struct {
+		args              []string
+		comptes, fichiers bool // gelés après la commande
+	}{
+		{[]string{"freeze", "comptes"}, true, false},
+		{[]string{"freeze", "comptes"}, true, false}, // idempotent
+		{[]string{"freeze", "fichiers"}, true, true},
+		{[]string{"unfreeze", "comptes"}, false, true},
+		{[]string{"unfreeze", "fichiers"}, false, false},
+		{[]string{"freeze"}, true, true},
+		{[]string{"unfreeze"}, false, false},
+		{[]string{"unfreeze"}, false, false},
+	} {
+		fait := map[string]string{"freeze": "suspendus", "unfreeze": "rétablis"}[c.args[0]]
+		if code, out, e := run(cfg, c.args...); code != 0 || !strings.Contains(out, cfg.DataDir) || !strings.Contains(out, fait) {
+			t.Fatal(c.args, code, out, e)
 		}
-		fi, err := os.Stat(f)
-		if err != nil || fi.Mode().Perm() != 0o600 {
-			t.Fatal(err, fi)
-		}
-	}
-	for range 2 {
-		if code, out, e := run(cfg, "unfreeze"); code != 0 || !strings.Contains(out, cfg.DataDir) || !strings.Contains(out, "rétablis") {
-			t.Fatal(code, out, e)
-		}
-		if _, err := os.Stat(f); err == nil {
-			t.Fatal("fichier encore là")
+		for f, gele := range map[string]bool{maintenance.GelComptes: c.comptes, maintenance.GelFichiers: c.fichiers} {
+			fi, err := os.Stat(filepath.Join(cfg.DataDir, f))
+			if (err == nil) != gele || err == nil && fi.Mode().Perm() != 0o600 {
+				t.Fatal(c.args, f, err, fi)
+			}
 		}
 	}
 }
 
 func TestAdminUsage(t *testing.T) {
 	cfg := adminSetup(t)
-	for _, a := range [][]string{{}, {"inconnu"}, {"freeze", "x"}, {"unfreeze", "x"}, {"wipe", "--yes"}} {
+	for _, a := range [][]string{{}, {"inconnu"}, {"freeze", "x"}, {"unfreeze", "x"}, {"freeze", "comptes", "fichiers"}, {"etat", "x"}, {"wipe", "--yes"}} {
 		if code, _, _ := run(cfg, a...); code != 2 {
 			t.Fatalf("%v: code %d", a, code)
 		}
@@ -65,21 +72,21 @@ func TestAdminRefusesWrongDataDir(t *testing.T) {
 }
 
 // Le gel et le dégel ne laissent l'heure de l'action ni sur
-// frozen ni sur le dossier de données (dates de contenu et d'accès à l'epoch tout de suite ; le
+// le fichier de gel ni sur le dossier de données (dates de contenu et d'accès à l'epoch tout de suite ; le
 // ctime est ramené par le janitor).
 func TestGelSansDate(t *testing.T) {
 	dir := t.TempDir()
-	frozen := filepath.Join(dir, "frozen")
+	gel := filepath.Join(dir, maintenance.GelComptes)
 	epoch := time.Unix(0, 0)
-	if err := freeze(frozen); err != nil {
+	if err := freeze(gel); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{frozen, dir} {
+	for _, p := range []string{gel, dir} {
 		if fi, err := os.Stat(p); err != nil || !fi.ModTime().Equal(epoch) {
 			t.Fatalf("après le gel, %s : %v %v", p, fi.ModTime(), err)
 		}
 	}
-	if err := unfreeze(frozen); err != nil {
+	if err := unfreeze(gel); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Stat(dir); err != nil || !fi.ModTime().Equal(epoch) {

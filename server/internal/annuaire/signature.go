@@ -59,8 +59,7 @@ const bitJetable = 0x80
 // entree : entrée d'annuaire signée (format du moteur) : longueur (u8, avec bitJetable) ‖ pseudo ‖ ik (32) ‖ jour
 // (u32 gros-boutiste, jours depuis 1970 UTC) ‖ sig (64), sig = Ed25519(« shhgone/v1/annuaire » ‖
 // longueur ‖ pseudo ‖ ik ‖ jour). Le seul appelant, EcrireEntree, ne signe qu'un pseudo de compte
-// (compte.PseudoExactForme : A-Z, a-z, 0-9, « - » et « _ », 2 à 24 caractères, un séparateur ni au
-// bord ni doublé). Il remplit donc sans calcul Unicode la règle de lire_entree_signee du moteur
+// (compte.PseudoExactForme). Il remplit donc sans calcul Unicode la règle de lire_entree_signee du moteur
 // (NFC, sans blanc autour, sans contrôle, inversion de sens ni étiquette, 1 à 64 octets) : le
 // serveur Go n'a pas de tables Unicode (aucune dépendance de plus) et ne saurait pas vérifier la
 // forme NFC d'un pseudo non ASCII ; il n'en reçoit d'ailleurs jamais (D42-47). Sans la règle du

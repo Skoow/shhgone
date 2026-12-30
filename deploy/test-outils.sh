@@ -248,6 +248,11 @@ format_ok alerte_github_jeton github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrs
 format_ko alerte_github_jeton ghp_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ "classique"
 format_ko alerte_github_jeton jeton_court "fine-grained"
 format_ko alerte_github_jeton "github_pat_11ABCDEFG0123456789 abcdefghij" "espace"
+export PLAY
+PLAY=$(head -c 32 /dev/urandom | base64)
+format_ok shh_play_cle "$PLAY"
+format_ko shh_play_cle "${PLAY%=}" "44 caractères"
+format_ko shh_play_cle "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE$PLAY" "deploy/.env"
 format_ko shh_turn_secret abcdefabcdefabcdef "inconnu"
 format_ko shh_stripe_cle valeur-essai-0123456789 "inconnu"
 format_ko shh_paypal_secret EKx-0123456789_abcdefghijABCDEFGHIJ "inconnu"
@@ -532,6 +537,9 @@ cat /etc/shhdrop/alerte_github_jeton >"$o-rempl.contenu" 2>&1
 pty "$D/secret.sh" alerte_smtp_mdp -- "Valeur : " "VALEURSMTP mdp" "confirmer : " "VALEURSMTP mdp" >"$o-smtp" 2>&1; echo $? >"$o-smtp.code"
 stat -c '%u:%g %a' /etc/shhdrop/alerte_smtp_mdp >"$o-smtp.stat" 2>&1
 cat /etc/shhdrop/alerte_smtp_mdp >"$o-smtp.contenu" 2>&1
+pty "$D/secret.sh" shh_play_cle -- "Valeur : " "$PLAY" "confirmer : " "$PLAY" >"$o-play" 2>&1; echo $? >"$o-play.code"
+stat -c '%u:%g %a %s' "$W/vol/secrets/shh_play_cle" >"$o-play.stat" 2>&1
+base64 <"$W/vol/secrets/shh_play_cle" >"$o-play.contenu" 2>&1
 printf 'VALEURTUYAU0123456789\nVALEURTUYAU0123456789\n' | "$D/secret.sh" alerte_smtp_mdp >"$o-tuyau" 2>&1; echo $? >"$o-tuyau.code"
 pty "$D/secret.sh" shh_turn_secret -- >"$o-tire" 2>&1; echo $? >"$o-tire.code"
 pty "$D/secret.sh" --liste -- >"$o-liste" 2>&1; echo $? >"$o-liste.code"
@@ -600,6 +608,9 @@ EOF
 	attendu smtp 0 "Enregistré : alerte_smtp_mdp"
 	[ "$(cat "$o-smtp.stat")" = "0:0 600" ] || ko "secret.sh smtp : droits $(cat "$o-smtp.stat")"
 	[ "$(cat "$o-smtp.contenu")" = "VALEURSMTP mdp" ] || ko "secret.sh smtp : contenu faux"
+	attendu play 0 "Enregistré : shh_play_cle"
+	[ "$(cat "$o-play.stat")" = "65532:65532 400 32" ] || ko "secret.sh play : $(cat "$o-play.stat")"
+	[ "$(cat "$o-play.contenu")" = "$PLAY" ] || ko "secret.sh play : contenu faux"
 	attendu tuyau 1 "saisie au clavier exigée"
 	attendu tire 1 "tiré par la machine"
 	attendu liste 0 "Secrets (valeurs jamais affichées)"

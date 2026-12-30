@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { ADRESSES_ARRETEES, ANCIENNES, href, match, navigate, otherEntry, router, setEntry } from "./router.svelte";
+import { ANCIENNES, href, match, navigate, otherEntry, router, setEntry } from "./router.svelte";
 
 const KEY = "A".repeat(42) + "Q"; // 43 caractères base64url : la forme d'une ancienne clé de partage
 
@@ -26,15 +26,8 @@ describe("match", () => {
       expect(match(p), p).toEqual({ name: "notfound" });
   });
 
-  it("chaque adresse de l'ancien service → la même page « Ce service est arrêté »", () => {
-    for (const p of ["/s", "/s.html", "/send", "/shares", "/room", "/room/new", "/rooms", "/pricing", "/pricing.html", "/pricing/buy", "/pricing/gift", "/pricing/return", "/account/sign-up", "/signup", "/sign-up", "/register"]) {
-      expect(ADRESSES_ARRETEES, p).toContain(p);
-      expect(match(p), p).toEqual({ name: "arrete" });
-    }
-  });
-
   it("adresses inconnues → 404", () => {
-    for (const p of ["/s/AbC_-1", "/m/xyz", "/s/", "/S", "/ss", "/s/a/b", "/inconnu", "/security/x", "//", "/s/é", "/downloads", "/en/", "/en/send"]) expect(match(p, "/", true), p).toEqual({ name: "notfound" });
+    for (const p of ["/s", "/send", "/rooms", "/pricing", "/account/sign-up", "/s/AbC_-1", "/m/xyz", "/s/", "/S", "/ss", "/s/a/b", "/inconnu", "/security/x", "//", "/s/é", "/downloads", "/en/", "/en/send"]) expect(match(p, "/", true), p).toEqual({ name: "notfound" });
   });
 
   it("avec une base de dépôt", () => {
@@ -42,7 +35,7 @@ describe("match", () => {
     expect(match("/shhdrop/", base)).toEqual({ name: "home" });
     expect(match("/shhdrop", base)).toEqual({ name: "home" });
     expect(match("/shhdrop/security", base)).toEqual({ name: "securite" });
-    expect(match("/shhdrop/s", base)).toEqual({ name: "arrete" });
+    expect(match("/shhdrop/s", base)).toEqual({ name: "notfound" });
     expect(match("/", base)).toEqual({ name: "notfound" });
     expect(match("/shhdropx/", base)).toEqual({ name: "notfound" });
   });
@@ -106,7 +99,7 @@ describe("navigate", () => {
     expect(router.current).toBe(before);
     history.replaceState(null, "", `/s#${KEY}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(router.current).toEqual({ name: "arrete" });
+    expect(router.current).toEqual({ name: "notfound" });
     expect(JSON.stringify(router.current)).not.toContain(KEY);
     history.replaceState(null, "", "/");
     window.dispatchEvent(new PopStateEvent("popstate"));

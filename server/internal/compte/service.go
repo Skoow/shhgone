@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
-
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 // Service : compte par passkey (conception du compte par passkey §6 ; sessions, pseudo,
@@ -120,16 +120,12 @@ type ErrConflit struct{ Gen uint64 }
 
 func (e ErrConflit) Error() string { return "conflict" }
 
-// OptionsSession : « Rester connecté » et nom d'appareil chiffré par le client (64 octets ou
-// rien).
+// OptionsSession : « Rester connecté ».
 type OptionsSession struct {
 	Persistante bool
-	Etiquette   []byte
 	// appareil : empreinte de la clé de l'appareil connu qui ouvre la session.
 	appareil []byte
 }
-
-func (o OptionsSession) valide() bool { return o.Etiquette == nil || len(o.Etiquette) == 64 }
 
 // Dates de comptes.db : jour (minuit UTC) ou mois (premier du mois, minuit UTC).
 const jourS = 86400
@@ -230,8 +226,8 @@ func nulle(b []byte) any {
 // une erreur du client, jamais un hasard) ; cred_id déjà connu : ErrRequete ; plafond
 // SHH_COMPTES_MAX : ErrBusy.
 func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, o OptionsSession, now time.Time) ([32]byte, error) {
-	if !o.valide() || !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) ||
-		!PseudoChoisi(nc.PCanon, nc.PExact) {
+	if !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) ||
+		!CanonCorrespond(nc.PCanon, nc.PExact) {
 		return [32]byte{}, ErrRequete
 	}
 	permis, err := pseudoPermis(nc.PCanon)
@@ -276,7 +272,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err := insererPasskeyTx(tx, h, pk, now); err != nil {
 		return [32]byte{}, err
 	}
-	tok, err := s.creerSessionTx(tx, h, o, false, now)
+	tok, err := s.creerSessionTx(tx, h, o, now)
 	if err == nil {
 		// Dans la transaction (une seule connexion à la base : s.db y attendrait sans fin).
 		tv := sha256.Sum256(tok[:])
@@ -427,7 +423,7 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
 	// Requête mal formée (p_canon vide ou qui n'est pas celui du pseudo) : refusée sans être
 	// comptée.
-	if !PseudoChoisi(pCanon, exact) {
+	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
 	now := s.now()
@@ -467,7 +463,7 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 // PseudoVerifier : pseudo/verifier avec une session, 300 par heure et par compte. Le pseudo du
 // compte lui-même n'est pas « libre ».
 func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error) {
-	if !PseudoChoisi(pCanon, exact) {
+	if !CanonCorrespond(pCanon, exact) {
 		return false, ErrRequete
 	}
 	now := s.now()
@@ -503,7 +499,7 @@ func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1
 // c'est celui d'un banni.
 func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 	// p_canon recalculé depuis le pseudo affiché (audit R2) : sinon 400, sans rien changer.
-	if !PseudoChoisi(pCanon, exact) {
+	if !CanonCorrespond(pCanon, exact) {
 		return ErrRequete
 	}
 	permis, err := pseudoPermis(pCanon)
@@ -515,7 +511,7 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		return ErrRequete
 	}
 	now := s.now()
-	return s.txDe(c, func(tx *sql.Tx) error {
+	err = s.txDe(c, func(tx *sql.Tx) error {
 		var jours [PseudoChangementsAn]int64
 		var actuel []byte
 		if err := tx.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, p_exact FROM comptes WHERE h=?`, c.H[:]).
@@ -552,6 +548,11 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		}
 		return pseudoOublieTx(tx, c.H)
 	})
+	if err != nil {
+		return err
+	}
+	s.vider()
+	return nil
 }
 
 // pseudoOublieTx : le pseudo du compte h a changé (casse comprise) ; son entrée d'annuaire n'est plus trouvable par la recherche ni proposée en suggestion (cle_recherche,
@@ -562,33 +563,20 @@ func pseudoOublieTx(tx *sql.Tx, h [16]byte) error {
 	return err
 }
 
-// fermerSessionsTx : ferme les sessions du compte h ; rend leurs t_v (activité à oublier).
-func fermerSessionsTx(tx *sql.Tx, h [16]byte) ([][32]byte, error) {
-	rows, err := tx.Query(`SELECT t_v FROM sessions WHERE h=?`, h[:])
-	if err != nil {
-		return nil, err
+// fermerSessionTx : ferme la session du compte h ; rend son t_v (activité à oublier), nul sans session.
+func fermerSessionTx(tx *sql.Tx, h [16]byte) (tv [32]byte, err error) {
+	var b []byte
+	err = tx.QueryRow(`DELETE FROM sessions WHERE h=? RETURNING t_v`, h[:]).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tv, nil
 	}
-	var tvs [][32]byte
-	for rows.Next() {
-		var tv []byte
-		if err := rows.Scan(&tv); err != nil || len(tv) != 32 {
-			rows.Close()
-			return nil, errors.Join(err, errors.New("compte : t_v"))
-		}
-		tvs = append(tvs, [32]byte(tv))
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	_, err = tx.Exec(`DELETE FROM sessions WHERE h=?`, h[:])
-	return tvs, err
+	copy(tv[:], b)
+	return tv, err
 }
 
 // vider : WAL replié et ramené à zéro après un effacement (§8.2 : WAL vidé après chaque
-// effacement ; secure_delete a déjà écrasé les pages libérées). Au mieux : une erreur (base
-// occupée par la commande d'administration) laisse le travail au prochain point de reprise et
-// à la passe quotidienne (Effacer).
+// effacement ; secure_delete a déjà écrasé les pages libérées). Au mieux : base occupée par la
+// commande d'administration, la passe de chaque minute (janitor) recommence.
 func (s *Service) vider() {
-	s.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	_ = store.Vider(s.db)
 }

@@ -75,7 +75,7 @@ type jetons struct {
 	now      func() time.Time
 	emetteur string
 	signe    Signataire
-	places   privacypass.Places
+	file     *privacypass.File
 	mu       sync.Mutex
 	cache    []cleJeton // de la veille à J+JoursAvance, absentes comprises
 	purge    int64      // jour de la dernière purge
@@ -163,9 +163,9 @@ func (s *Service) Emetteur() string { return s.jetons.emetteur }
 
 // EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte de la session c avec les clés
 // du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
-// signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; places de signature prises (privacypass.ErrOccupe, rien n'est
-// compté) ; session fermée entre-temps (compte.ErrSession) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
-func (s *Service) EmettreJetons(c compte.Courante, reqs Lots) (sigs Lots, err error) {
+// signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; file des signatures pleine ou demande abandonnée (privacypass.ErrOccupe, rien
+// n'est compté) ; session fermée entre-temps (compte.ErrSession) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
+func (s *Service) EmettreJetons(ctx context.Context, c compte.Courante, reqs Lots) (sigs Lots, err error) {
 	if len(reqs[0])+len(reqs[1])+len(reqs[2]) == 0 {
 		return Lots{}, ErrRequete
 	}
@@ -181,10 +181,11 @@ func (s *Service) EmettreJetons(c compte.Courante, reqs Lots) (sigs Lots, err er
 			}
 		}
 	}
-	if err := s.jetons.places.Prendre(); err != nil {
+	rendre, err := s.jetons.file.Prendre(ctx, c.H)
+	if err != nil {
 		return Lots{}, err
 	}
-	defer s.jetons.places.Rendre()
+	defer rendre()
 	if err := compte.SessionOuverte(s.db, c); err != nil {
 		return Lots{}, err
 	}

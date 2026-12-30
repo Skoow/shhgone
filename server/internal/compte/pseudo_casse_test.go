@@ -5,7 +5,7 @@ import (
 )
 
 // Un seul nom quelle que soit la casse, et rien d'autre (D42-183) : « l1na » et « li_na » sont
-// d'autres noms que « Lina ». 3 caractères au moins pour un nom choisi maintenant (D42-188).
+// d'autres noms que « Lina ». 3 caractères au moins (D42-188), jamais de tiret (D42-159).
 func TestNomSansCasse(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "Lina")
@@ -32,12 +32,9 @@ func TestNomSansCasse(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT pseudo_jour FROM comptes WHERE h=?`, h[:]).Scan(&jour); err != nil || jour == 0 {
 		t.Fatal("changement non compté :", jour, err)
 	}
-	for p, ok := range map[string]bool{"al": false, "a1": false, "Ana": true, "a_b": true} {
-		if PseudoChoisi([]byte(canonServeur(p)), []byte(p)) != ok {
-			t.Errorf("%s : choisi %v", p, !ok)
-		}
-		if !PseudoExactForme([]byte(p)) {
-			t.Errorf("%s : nom déjà pris refusé", p)
+	for p, ok := range map[string]bool{"al": false, "a1": false, "a-b": false, "a__": false, "Ana": true, "a_b": true} {
+		if PseudoExactForme([]byte(p)) != ok {
+			t.Errorf("%s : accepté %v", p, !ok)
 		}
 	}
 }

@@ -25,7 +25,6 @@ const C = vi.hoisted(() => ({
   preparerNouvelleCle: vi.fn(),
   enregistrerNouvelleCle: vi.fn(),
   groupeAVerifier: vi.fn(),
-  appareils: vi.fn(),
   abandonnerAjout: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
   supprimerTout: vi.fn(),
@@ -55,7 +54,6 @@ beforeEach(() => {
   C.preparerNouvelleCle.mockResolvedValue(CLE);
   C.enregistrerNouvelleCle.mockResolvedValue(undefined);
   C.groupeAVerifier.mockReturnValue(1);
-  C.appareils.mockResolvedValue([]);
   account.etat = "ouvert";
   account.profil = { pseudo: "Lea", photo: null, langue: "fr", reglages: { ...REGLAGES_DEFAUT }, pass: null };
 });
@@ -143,16 +141,13 @@ describe("demande d'un nouvel appareil", () => {
 });
 
 describe("paramètres", () => {
-  it("sections : Appareils et passkeys (une seule section, connexions ouvertes dedans) et Clé de récupération ; plus d'adresse, de mot de passe ni de double authentification", async () => {
+  it("sections : Passkeys et Clé de récupération ; plus d'adresse, de mot de passe ni de double authentification", async () => {
     await monter(Compte);
     // Menu (4 décembre) : une section à la fois.
     const menu = [...document.querySelectorAll("[data-onglet]")].map((b) => b.textContent);
-    expect(menu).toContain("Appareils et passkeys");
-    expect(menu).not.toContain("Appareils");
-    expect(menu).not.toContain("Passkeys");
+    expect(menu).toContain("Passkeys");
     await section("sec-passkeys");
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Appareils et passkeys"]);
-    expect(document.querySelector("#sec-passkeys")!.closest("section")!.querySelector("[data-connexions]")).not.toBeNull();
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Passkeys"]);
     expect(menu).toContain("Clé de récupération");
     expect(texte()).not.toMatch(/Adresse e-mail|Mot de passe|Double authentification/);
     expect(C.preparerReauth).toHaveBeenCalled(); // geste de confirmation sans requête avant
@@ -325,16 +320,6 @@ describe("paramètres", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it("connexion ouverte : cet appareil, son nom et son mois", async () => {
-    C.appareils.mockResolvedValue([{ sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true }]);
-    await monter(Compte);
-    await section("sec-passkeys");
-    const t = document.querySelector("[data-connexions]")!.textContent!.replace(/\s+/g, " ");
-    expect(t).toContain("Ordinateur");
-    expect(t).toContain("Cet appareil");
-    expect(t).toContain("Ajouté en novembre 2026");
   });
 
   it("deuxième geste refusé par le serveur : retour à « Ajouter », jamais un écran sans issue", async () => {

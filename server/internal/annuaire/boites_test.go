@@ -397,7 +397,7 @@ func BenchmarkDepot(bm *testing.B) {
 	bx := Boite(b.boite(bm, "lea"))
 	var j [][]byte
 	for k := 0; k < bm.N; k += 20 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k)), Demande, 20)...)
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("dep", k)), Demande, 20)...)
 	}
 	d := demande()
 	bm.ResetTimer()

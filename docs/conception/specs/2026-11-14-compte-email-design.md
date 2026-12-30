@@ -182,7 +182,7 @@ Base séparée `comptes.db` (mêmes règles que `shares.db` : `secure_delete=ON`
 | Table | Colonnes | Pourquoi |
 |---|---|---|
 | `comptes` | `h` BLOB(16) clé ; `e_canon` BLOB(32) unique ; `e_envoi` BLOB(32) ; `v_mdp` BLOB(32) ; `env_mdp` BLOB(60) ; `v_s` BLOB(32) ; `env_s` BLOB(60) ; `blob` BLOB (palier exact) ; `gen` INTEGER ; `totp` BLOB(48) NULL ; `cree_jour` INTEGER ; `compte_des` INTEGER ; `vu_mois` INTEGER ; `banni` INTEGER 0/1 | connexion, unicité, enveloppes, coffre, double authentification, ancienneté, effacement des inactifs, bannissement |
-| `sessions` | `t_v` BLOB(32) clé (SHA-256 du jeton) ; `sid` BLOB(16) unique (identifiant montré dans la liste) ; `h` ; `etiquette` BLOB NULL (nom d'appareil chiffré par `K_etiquette`, 64 octets fixes) ; `cree_mois` INTEGER ; `expire_jour` INTEGER ; `persistante` 0/1 | liste des appareils, déconnexion d'un appareil ou de tous |
+| `sessions` | `t_v` BLOB(32) clé (SHA-256 du jeton) ; `sid` BLOB(16) unique (identifiant montré dans la liste) ; `h` ; `etiquette` BLOB NULL (nom d'appareil chiffré par `K_etiquette`, 64 octets fixes) ; `cree_mois` INTEGER ; `expire_jour` INTEGER ; `persistante` 0/1 | liste des appareils, déconnexion d'un appareil ou de tous (retiré le 30 décembre 2026 : une seule session par compte, fermée par la connexion suivante) |
 | `bannis` | `e_canon` BLOB(32) clé ; `jusqu_jour` INTEGER | une adresse bannie ne recrée pas de compte, même après suppression |
 
 Dates : `cree_jour`, `compte_des` (jour depuis lequel court l'ancienneté, §11), `expire_jour`, `jusqu_jour` = **minuit UTC du jour** ; `vu_mois`, `cree_mois` = **premier du mois, minuit UTC**. Aucune heure. `vu_mois` est mis à jour au plus une fois par mois.
@@ -220,7 +220,7 @@ Chaque table (map) s'ajoute à la liste justifiée de `server/internal/stats_tes
 - Le jeton ne part **que** vers `/api/account/*` et `POST /api/rooms` ; jamais vers `/api/shares/*`, `/api/manage/*`, ni les autres routes du salon (le créateur s'y présente par son jeton de gestion, comme aujourd'hui). Test de sources (site) et test de bout en bout.
 - Durées : session simple : **2 h sans usage, et au plus jusqu'à la fin du jour UTC suivant** ; « Rester connecté » : **30 jours sans usage, 90 jours au plus**, puis mot de passe redemandé. `expire_jour` est reculé au plus une fois par jour. Inactivité suivie en mémoire (un redémarrage la remet à zéro, sans prolonger le plafond).
 - **Session récente** : celle qui vient d'une connexion ou d'un `reauth` (mot de passe, et code TOTP si actif) il y a moins de **5 min**. Exigée pour : mot de passe, adresse, double authentification, nouveau code de secours, suppression du compte.
-- Liste des appareils : `sid`, mois d'ajout, nom d'appareil **chiffré par le client** (« Firefox · ordinateur », calculé sur l'appareil, jamais vu en clair par le serveur), « cet appareil », « reste connecté ». Ni adresse IP, ni pays, ni heure, ni empreinte.
+- Liste des appareils (retiré le 30 décembre 2026 : une seule session par compte, fermée par la connexion suivante) : `sid`, mois d'ajout, nom d'appareil **chiffré par le client** (« Firefox · ordinateur », calculé sur l'appareil, jamais vu en clair par le serveur), « cet appareil », « reste connecté ». Ni adresse IP, ni pays, ni heure, ni empreinte.
 - Changement de mot de passe, récupération, bannissement, suppression : **toutes les autres sessions sont fermées** (case « Déconnecter mes autres appareils » cochée et grisée pour la récupération).
 
 ### 8.6 Routes

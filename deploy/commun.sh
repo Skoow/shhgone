@@ -984,9 +984,12 @@ mettre_en_service() {
 				fi
 			fi
 		fi
-		if [ -e "$donnees/frozen" ]; then
-			bilan_lignes+=("Créations         : GELÉES (nouveaux comptes et fichiers) ; pour les rouvrir : sudo $depot/deploy/deploy.sh admin unfreeze")
-		fi
+		local q
+		for q in comptes fichiers; do
+			if [ -e "$donnees/gel-$q" ]; then
+				bilan_lignes+=("Nouveaux $q GELÉS ; pour les rouvrir : sudo $depot/deploy/deploy.sh admin unfreeze $q")
+			fi
+		done
 		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.
 		local arriere=false
 		if [ "$mode" = retour ] && [ "$new" != "$cur" ]; then arriere=true; fi

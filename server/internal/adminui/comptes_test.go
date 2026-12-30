@@ -39,8 +39,8 @@ func nouveauBancComptes(avecComptes bool) *bancComptes {
 		TokenHash: sha256.Sum256([]byte(jeton)),
 		Peers:     []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
 		State:     func() (State, error) { b.etats++; return State{}, nil },
-		Freeze:    func() error { b.gels++; return nil },
-		Unfreeze:  func() error { b.degels++; return nil },
+		Geler:     func(f string) error { b.gels = append(b.gels, f); return nil },
+		Degeler:   func(f string) error { b.degels = append(b.degels, f); return nil },
 	}
 	if avecComptes {
 		c.Comptes = &Comptes{

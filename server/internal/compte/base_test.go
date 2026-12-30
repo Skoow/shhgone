@@ -46,7 +46,7 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:appareils_e,index:bannis_h,index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_exact," +
-		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys,table:bans_leves," +
+		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys,table:bans_leves," +
 		"table:comptes,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
 	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_fin,index:annuaire_h,index:annuaire_p_exact,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
@@ -62,8 +62,8 @@ func TestSchemaComptes(t *testing.T) {
 			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,refus_fin:INTEGER",
 		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
-		"sessions": "t_v:BLOB,sid:BLOB,h:BLOB,etiquette:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
-			"par_recup:INTEGER,cred:BLOB,e:BLOB",
+		"sessions": "t_v:BLOB,h:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
+			"cred:BLOB,e:BLOB",
 		"bannis":          "id:BLOB,debut_jour:INTEGER,motif:INTEGER,p_exact:BLOB,h:BLOB,telephones:INTEGER",
 		"bans_leves":      "id:BLOB,reste:INTEGER",
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
@@ -71,7 +71,7 @@ func TestSchemaComptes(t *testing.T) {
 		// Appareil connu (D42-119) : clés publiques seulement, rien qui décrive l'appareil.
 		"appareils": "h:BLOB,e:BLOB,cle_pub:BLOB,refuse:INTEGER,ajoute_mois:INTEGER,att_mois:INTEGER",
 		"demandes_appareil": "h:BLOB,e:BLOB,cle_pub:BLOB,t_v:BLOB,sorte:INTEGER,cred_id:BLOB,persistante:INTEGER," +
-			"etiquette:BLOB,fin_jour:INTEGER,accepte:INTEGER",
+			"fin_jour:INTEGER,accepte:INTEGER",
 		"annuaire": "id:BLOB,h:BLOB,p_exact:BLOB,jetable:INTEGER,fin_jour:INTEGER,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp":                "id:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
@@ -299,27 +299,24 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 		t.Fatal(err)
 	}
 	ins := func(v ...string) error {
-		_, err := db.Exec(`INSERT INTO sessions(t_v,sid,h,etiquette,cree_mois,expire_jour,persistante,par_recup,e) VALUES(` +
+		_, err := db.Exec(`INSERT INTO sessions(t_v,h,cree_mois,expire_jour,persistante,e) VALUES(` +
 			strings.Join(v, ",") + `)`)
 		return err
 	}
-	ok := []string{"randomblob(32)", "randomblob(16)", "x'" + h1 + "'", "randomblob(64)", itoa(mois), itoa(jour), "1", "0", "randomblob(32)"}
+	ok := []string{"randomblob(32)", "x'" + h1 + "'", itoa(mois), itoa(jour), "1", "randomblob(32)"}
 	if err := ins(ok...); err != nil {
 		t.Fatal("session valide refusée :", err)
 	}
-	for i, bad := range []string{"randomblob(31)", "randomblob(17)", "x'" + strings.Repeat("00", 16) + "'", "randomblob(63)",
-		itoa(mois + 86400), itoa(jour + 1), "2", "2", "NULL"} {
+	for i, bad := range []string{"randomblob(31)", "x'" + strings.Repeat("00", 16) + "'",
+		itoa(mois + 86400), itoa(jour + 1), "2", "NULL"} {
 		v := append([]string(nil), ok...)
 		v[i] = bad
 		if err := ins(v...); err == nil {
 			t.Errorf("session : colonne %d = %s acceptée", i, bad)
 		}
 	}
-	// Session sans étiquette : permise.
-	v := append([]string(nil), ok...)
-	v[3] = "NULL"
-	if err := ins(v...); err != nil {
-		t.Error("étiquette NULL refusée :", err)
+	if err := ins(ok...); err == nil {
+		t.Error("deuxième session du même compte acceptée")
 	}
 	insB := func(v ...string) error {
 		_, err := db.Exec(`INSERT INTO bannis(id,debut_jour,motif,p_exact) VALUES(` +
@@ -334,7 +331,7 @@ func TestSessionsEtBannisContraintes(t *testing.T) {
 			t.Errorf("bannis : colonne %d = %s acceptée", i, bad)
 		}
 	}
-	v = append([]string(nil), okB...)
+	v := append([]string(nil), okB...)
 	v[2] = "11"
 	if err := insB(v...); err == nil {
 		t.Error("motif 11 accepté")

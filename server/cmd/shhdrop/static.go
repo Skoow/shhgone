@@ -37,9 +37,7 @@ func init() {
 //   - statut réel : seules les routes de l'application (appRoutes, mêmes que
 //     web/src/app/router.svelte.ts) répondent 200 ; tout autre chemin sans extension reçoit
 //     index.html avec le statut 404 (l'application y affiche « Cette page n'existe pas. »),
-//     jamais un « soft 404 » en 200 ;
-//   - les adresses de l'ancien service (arretees) reçoivent l'application avec le statut 410 : elle
-//     y affiche « Ce service est arrêté ».
+//     jamais un « soft 404 » en 200.
 //
 // Les en-têtes de sécurité sont posés par api.New autour de ce gestionnaire.
 //
@@ -91,17 +89,12 @@ func staticHandler(dir string, comptes bool) (http.Handler, error) {
 				rp = "/" + rest
 			}
 		}
-		status, arrete := http.StatusOK, arretees[rp]
+		status := http.StatusOK
 		f, fi, err := openRegular(fsys, name)
-		if err == nil && (arrete || !exactPath(r.URL.Path, name, isDir(fsys, name))) {
+		if err == nil && !exactPath(r.URL.Path, name, isDir(fsys, name)) {
 			f.Close()
-			if !arrete {
-				http.NotFound(w, r)
-				return
-			}
-		}
-		if arrete {
-			status, err = http.StatusGone, fs.ErrNotExist
+			http.NotFound(w, r)
+			return
 		}
 		// Pages séparées : une page d'information a son propre fichier (« /security » →
 		// security.html). Liste fermée : aucun autre fichier .html n'est servi
@@ -111,8 +104,8 @@ func staticHandler(dir string, comptes bool) (http.Handler, error) {
 				name, f, fi, err = file, f2, fi2, nil
 			}
 		}
-		if errors.Is(err, fs.ErrNotExist) && (arrete || !strings.Contains(path.Base(name), ".") && !isDir(fsys, name)) {
-			if !arrete && !appRoutes[rp] && !(comptes && compteRoutes[rp]) {
+		if errors.Is(err, fs.ErrNotExist) && !strings.Contains(path.Base(name), ".") && !isDir(fsys, name) {
+			if !appRoutes[rp] && !(comptes && compteRoutes[rp]) {
 				status = http.StatusNotFound
 			}
 			// app.html : la page de l'application sans l'accueil écrit au build
@@ -275,16 +268,6 @@ var appRoutes = map[string]bool{
 	"/status":   true,
 }
 
-// arretees : adresses de l'ancien service (partages, salons, offres, inscription), arrêté le
-// 30 décembre 2026 (ADRESSES_ARRETEES de web/src/app/router.svelte.ts ; un test compare les deux
-// listes). Statut 410 : elles ne reviendront pas.
-var arretees = map[string]bool{
-	"/s": true, "/s.html": true, "/send": true, "/shares": true,
-	"/room": true, "/room/new": true, "/rooms": true,
-	"/pricing": true, "/pricing.html": true, "/pricing/return": true, "/pricing/gift": true, "/pricing/buy": true,
-	"/account/sign-up": true, "/signup": true, "/sign-up": true, "/register": true,
-}
-
 // pageFiles : pages servies par leur propre fichier HTML : pages d'information (web/vite.config.ts,
 // PAGE_PATHS ; web/scripts/check-dist.mjs, INFO_PAGES).
 var pageFiles = map[string]string{
@@ -351,14 +334,14 @@ var raccourcisCompte = map[string]string{
 }
 
 // sansBarreFinale : « /page/ » → « /page » si « /page » est une page du site (application,
-// fichier propre, compte s'il est activé, ancienne adresse).
+// fichier propre, compte s'il est activé).
 func sansBarreFinale(p string, comptes bool) (string, bool) {
 	t, ok := strings.CutSuffix(p, "/")
 	if !ok || t == "" {
 		return "", false
 	}
 	_, page := pageFiles[t]
-	return t, appRoutes[t] || page || arretees[t] || comptes && compteRoutes[t]
+	return t, appRoutes[t] || page || comptes && compteRoutes[t]
 }
 
 // staticName : chemin de l'URL → nom dans le dossier ; refuse les segments cachés.

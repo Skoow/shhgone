@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enregistre un secret que seul le propriétaire possède (README « Commandes du quotidien »,
-# §4 « Surveillance ») : mot de passe SMTP des alertes, jeton GitHub du bilan. En
-# root, dans SA PROPRE fenêtre SSH (jamais depuis une session partagée, jamais collé dans une
+# §4 « Surveillance ») : mot de passe SMTP des alertes, jeton GitHub du bilan, clé de la
+# Play Console. En root, dans SA PROPRE fenêtre SSH (jamais depuis une session partagée, jamais collé dans une
 # conversation) :
 #
 #   sudo deploy/secret.sh <nom>              saisie masquée, deux fois ; refusé s'il existe déjà

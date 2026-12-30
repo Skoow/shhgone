@@ -8,8 +8,7 @@
   // §18) : « Ajouter mon téléphone » = le même ajout, demandé au téléphone par le QR du navigateur
   // (parcours « hybride ») ; aucun transfert de clé. Depuis D42-59 (2 décembre), c'est le seul
   // ajout proposé sur ordinateur (plus de passkey créée sur l'ordinateur lui-même).
-  // 2 décembre (D42-65) : « Appareils et passkeys » : cette liste, puis les connexions ouvertes
-  // (Appareils.svelte) sous le même titre ; badge neutre « Utilisée ici » sur la passkey de la
+  // Badge neutre « Utilisée ici » sur la passkey de la
   // session (sur ordinateur, c'est souvent celle du téléphone : « Cet appareil » serait faux) ;
   // nom proposé à l'ajout : navigateur et système (nomAppareilIci), modifiable ; la seule passkey
   // du compte : « Retirer » désactivé, avec la raison à côté.
@@ -23,7 +22,6 @@
   import TextField from "../../../ui/TextField.svelte";
   import { annulee, codeDe, erreur, moisLong } from "../erreurs";
   import IndiceQr from "../IndiceQr.svelte";
-  import Appareils from "./Appareils.svelte";
   import Section from "./Section.svelte";
 
   let liste = $state.raw<PasskeyVue[] | null>(null);
@@ -249,7 +247,6 @@
   {#if ok}<p class="ok" role="status">{ok}</p>{/if}
   {#if ok && sansPrf}<p class="note info-note" data-sans-prf>{cible === "hybride" ? t("account.phone.noprf") : t("account.passkeys.noprf")}</p>{/if}
   {#if global}<p class="err" role="alert">{global}</p>{/if}
-  <Appareils />
 </Section>
 
 <style>

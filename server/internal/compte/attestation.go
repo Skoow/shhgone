@@ -106,7 +106,7 @@ func (s *Service) AttestationDebut(c Courante) ([32]byte, error) {
 
 // AttestationFin : attest/finish, pour la clé de l'appareil qui a ouvert la session (sinon
 // ErrRequete) ; l'étape ne sert qu'une fois, preuve juste ou non. téléphone marqué, sans p.Levee qui
-// efface la marque : ErrTelephoneBanni, les sessions du compte sur cet appareil sont fermées. Apple en
+// efface la marque : ErrTelephoneBanni, la session est fermée. Apple en
 // panne : ErrBusy, la session reste et l'app réessaie.
 func (s *Service) AttestationFin(c Courante, jeton [32]byte, app Appareil, p attestation.Preuve) error {
 	a, err := app.vu(jeton)

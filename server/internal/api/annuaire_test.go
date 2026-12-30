@@ -23,19 +23,19 @@ import (
 // envAnnuaire : compte (SHH_COMPTES=1) et annuaire sur la même comptes.db.
 func newEnvAnnuaire(t *testing.T) (envCompte, *annuaire.Service) {
 	t.Helper()
-	return newEnvAnnuairePlaces(t, nil)
+	return newEnvAnnuaireFile(t, nil)
 }
 
-func newEnvAnnuairePlaces(t *testing.T, places privacypass.Places) (envCompte, *annuaire.Service) {
+func newEnvAnnuaireFile(t *testing.T, file *privacypass.File) (envCompte, *annuaire.Service) {
 	t.Helper()
-	return newEnvCompte(t).avecAnnuaire(t, places)
+	return newEnvCompte(t).avecAnnuaire(t, file)
 }
 
-func (e envCompte) avecAnnuaire(t *testing.T, places privacypass.Places) (envCompte, *annuaire.Service) {
+func (e envCompte) avecAnnuaire(t *testing.T, file *privacypass.File) (envCompte, *annuaire.Service) {
 	t.Helper()
 	e.cles.Annuaire[0] = 1
 	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now,
-		Emetteur: "shhgone.test", Places: places})
+		Emetteur: "shhgone.test", File: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,19 +471,25 @@ func TestExportAnnuaire(t *testing.T) {
 	}
 }
 
-// Places de signature prises (privacypass.ErrOccupe) : 503 « busy », comme l'émission des offres.
+// Compte déjà dans la file des signatures (privacypass.ErrOccupe) : 503 « busy ».
 func TestJetonsAnnuaireOccupe(t *testing.T) {
-	places := privacypass.NouvellesPlaces()
-	e, a := newEnvAnnuairePlaces(t, places)
+	file := privacypass.NouvelleFile()
+	e, a := newEnvAnnuaireFile(t, file)
 	session := e.inscrire(t, remoteA, "lea").session
 	cl, err := a.Cles(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
-	for range cap(places) {
-		places <- struct{}{}
+	var h []byte
+	if err := e.cdb.QueryRow(`SELECT h FROM comptes`).Scan(&h); err != nil {
+		t.Fatal(err)
 	}
+	rendre, err := file.Prendre(t.Context(), [16]byte(h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rendre()
 	w := e.do(req{method: "POST", path: "/api/directory/tokens", hdr: map[string]string{"X-Shh-Session": session},
 		body: mustJSON(map[string]any{"recherche": []string{enc.EncodeToString(r)}})})
 	if w.Header().Get("Retry-After") != "5" {

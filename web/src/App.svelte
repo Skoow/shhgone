@@ -10,7 +10,6 @@
   import { getLang, t } from "./i18n/i18n.svelte";
   import Banner from "./ui/Banner.svelte";
   import { watchKeyboard } from "./app/viewport";
-  import Arrete from "./routes/Arrete.svelte";
   import NotFound from "./routes/NotFound.svelte";
   import Unsupported from "./routes/Unsupported.svelte";
   import PageRedirect from "./pages/PageRedirect.svelte";
@@ -82,8 +81,6 @@
     <Unsupported />
   {:else if ecran === "notfound"}
     <NotFound />
-  {:else if ecran === "arrete"}
-    <Arrete />
   {:else if ecran === "recuperation"}
     <Recuperation />
   {:else if ecran === "compte" && (connecte() || supprime())}

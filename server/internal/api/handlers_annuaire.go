@@ -250,7 +250,7 @@ func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	s, err := a.a.EmettreJetons(c, annuaire.Lots{rr, rd, ri})
+	s, err := a.a.EmettreJetons(r.Context(), c, annuaire.Lots{rr, rd, ri})
 	if err != nil {
 		failAnnuaire(w, err)
 		return

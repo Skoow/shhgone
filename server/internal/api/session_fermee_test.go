@@ -48,9 +48,7 @@ func TestSessionFermeePendantLeCorps(t *testing.T) {
 		{"POST", "/api/account/passkeys/rename", map[string]any{"cred_id": enc.EncodeToString(rnd(16)), "etiquette": enc.EncodeToString(rnd(64))}},
 		{"POST", "/api/account/passkeys/remove", map[string]any{"cred_id": enc.EncodeToString(rnd(16))}},
 		{"POST", "/api/account/passkeys/envelope", map[string]any{"env": enc.EncodeToString(rnd(60))}},
-		{"POST", "/api/account/sessions/label", map[string]any{"etiquette": enc.EncodeToString(rnd(64))}},
 		{"POST", "/api/account/device/answer", map[string]any{"accepter": false}},
-		{"POST", "/api/account/sessions/close", map[string]any{"autres": true}},
 		{"POST", "/api/account/delete", map[string]any{}},
 	} {
 		code := e.lente(req{method: c.methode, path: c.route, hdr: map[string]string{"X-Shh-Session": in.session}, body: mustJSON(c.corps)}, func() {

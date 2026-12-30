@@ -1,5 +1,5 @@
 # Shhgone : seules les pages publiques sont indexées (plan du site ci-dessous). Les autres pages
-# (compte, ancien service) portent « noindex » : elles restent explorables pour que les moteurs
+# (compte, page introuvable) portent « noindex » : elles restent explorables pour que les moteurs
 # lisent cette consigne.
 User-agent: *
 Allow: /

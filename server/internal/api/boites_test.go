@@ -59,7 +59,7 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gele(e.gel()) }, 1<<42); err != nil {
+	if err := b.OuvrirFichiers(&blob.Store{Dir: filepath.Join(e.dir, "fichiers")}, func() bool { return maintenance.Gele(e.gel(maintenance.GelFichiers)) }, 1<<42); err != nil {
 		t.Fatal(err)
 	}
 	e.servir(Reglages{Origin: origineEssai, Comptes: e.svc, Boites: b, Fichiers: true, Turn: turnEssai(e.clk.Now)})

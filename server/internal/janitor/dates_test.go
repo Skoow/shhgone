@@ -14,7 +14,7 @@ import (
 // passage).
 func TestBrouillageDesDatesDuDossierDeDonnees(t *testing.T) {
 	dir := t.TempDir()
-	noms := []string{"", "frozen", "comptes.db", "comptes.db-wal", "comptes.db-shm", "stats.db", "stats.db-wal", "stats.db-shm",
+	noms := []string{"", "gel-comptes", "gel-fichiers", "comptes.db", "comptes.db-wal", "comptes.db-shm", "stats.db", "stats.db-wal", "stats.db-shm",
 		"messagerie.db", "messagerie.db-wal", "messagerie.db-shm", "supprimes"}
 	for _, n := range noms[1:] {
 		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
@@ -44,10 +44,10 @@ func TestBrouillageDesDatesDuDossierDeDonnees(t *testing.T) {
 		}
 	}
 	// Fichiers absents (pas de gel) : pas une erreur.
-	if err := os.Remove(filepath.Join(dir, "frozen")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "gel-comptes")); err != nil {
 		t.Fatal(err)
 	}
 	if err := brouillerDates(dir, nil); err != nil {
-		t.Fatal("sans frozen :", err)
+		t.Fatal("sans gel :", err)
 	}
 }

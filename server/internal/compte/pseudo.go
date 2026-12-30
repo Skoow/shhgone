@@ -28,7 +28,7 @@ var (
 // des pseudos réservés, exactement constants.reserves de engine/vectors/compte-v3.json. Le
 // serveur recalcule le canon d'un pseudo ASCII (CanonPseudo, audit R2 du 5 décembre) et exige
 // qu'il soit le p_canon reçu ; aucune bibliothèque Unicode côté Go : un pseudo n'admet que
-// A-Z, a-z, 0-9, « - » et « _ » (D42-47).
+// A-Z, a-z, 0-9 et « _ » (D42-159).
 //
 //go:embed reserves.txt
 var reservesTxt string
@@ -146,13 +146,14 @@ func enListe(p string) bool {
 	return false
 }
 
-// Pseudo : 2 à 24 caractères A-Z, a-z, 0-9 (3 au moins pour un nom choisi maintenant) ; sa clé (pseudo_canon du moteur) n'a donc que
-// des minuscules et des chiffres, sans « i » ni « 1 » (devenus « l »), sans « 0 » (« o »)
-// ni « m » (« rn ») : de 2 à 48 octets.
+// Pseudo : pseudoMin à pseudoMax caractères ; sa clé (pseudo_canon du moteur) n'a que des
+// minuscules et des chiffres, sans « i » ni « 1 » (devenus « l »), sans « 0 » (« o ») ni « m »
+// (« rn ») : de pseudoCanonMin à pseudoCanonMaxForme octets.
 const (
+	pseudoMin           = 3
+	pseudoMax           = 24
 	pseudoCanonMin      = 2
-	pseudoCanonMaxForme = 48
-	pseudoNouveauMin    = 3
+	pseudoCanonMaxForme = 2 * pseudoMax
 )
 
 // FormeCanonique : p_canon a la forme que pseudo_canon donne à un pseudo valable (sans ce
@@ -189,18 +190,18 @@ func permis(pCanon []byte) error {
 	return nil
 }
 
-// PseudoExactForme : p a la forme d'un pseudo affiché valable (pseudo_valide du moteur) : 2 à 24
-// caractères A-Z, a-z, 0-9, « _ » et « - », une lettre ou un chiffre en premier, deux au moins en
-// tout. Pour un tel pseudo, la règle Unicode du moteur (NFC, invisibles, écritures, émojis) n'a
+// PseudoExactForme : p a la forme d'un pseudo affiché (pseudo_nouveau du moteur ; D42-159, D42-188) :
+// 3 à 24 caractères A-Z, a-z, 0-9 et « _ », une lettre ou un chiffre en premier, deux au moins en
+// tout. La seule règle, pour tous les comptes et toutes les identités (D42-221). Pour un tel pseudo, la règle Unicode du moteur (NFC, invisibles, écritures, émojis) n'a
 // rien à retirer ni à refuser : le pseudo affiché est le pseudo reçu.
 func PseudoExactForme(p []byte) bool {
-	if len(p) > 24 {
+	if len(p) < pseudoMin || len(p) > pseudoMax {
 		return false
 	}
 	alnums := 0
 	for i, b := range p {
 		alnum := (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
-		if !alnum && (i == 0 || b != '-' && b != '_') {
+		if !alnum && (i == 0 || b != '_') {
 			return false
 		}
 		if alnum {
@@ -210,17 +211,10 @@ func PseudoExactForme(p []byte) bool {
 	return alnums >= pseudoCanonMin
 }
 
-// PseudoChoisi : pCanon correspond à exact (CanonCorrespond) et exact peut être choisi maintenant
-// (pseudo_nouveau du moteur, D42-159, D42-188) : 3 caractères au moins et sans « - », gardés seulement
-// par les pseudos déjà pris.
-func PseudoChoisi(pCanon, exact []byte) bool {
-	return len(exact) >= pseudoNouveauMin && !bytes.Contains(exact, []byte("-")) && CanonCorrespond(pCanon, exact)
-}
-
 // CanonPseudo : forme canonique (pseudo_canon du moteur, engine/core/src/texte.rs) d'un pseudo
 // affiché de forme PseudoExactForme, sinon false. Pour l'ASCII permis, le calcul du moteur (NFKC,
 // minuscules, squelette UTS #39, minuscules, NFKC, « i » → « l », seules les lettres et les
-// chiffres restent) se réduit à : minuscules ; « - » et « _ » retirés ; « 0 » → « o » ;
+// chiffres restent) se réduit à : minuscules ; « _ » retiré ; « 0 » → « o » ;
 // « 1 » et « i » → « l » ; « m » → « rn ». Les seuls caractères ASCII de la table des sosies
 // d'UTS #39 (unicode-security 0.1.3) parmi A-Z, a-z, 0-9 sont « 0 » (→ « O »), « 1 » et « I »
 // (→ « l ») et « m » (→ « rn ») ; NFKC et NFD laissent l'ASCII tel quel. Prouvé par les vecteurs
@@ -235,7 +229,7 @@ func CanonPseudo(p []byte) ([]byte, bool) {
 			b += 'a' - 'A'
 		}
 		switch b {
-		case '-', '_':
+		case '_':
 		case '0':
 			out = append(out, 'o')
 		case '1', 'i':
@@ -291,7 +285,7 @@ func (c Cles) EmpreinteRecherche(pseudo []byte) ([32]byte, error) {
 // pris, gardé, banni, réservé ou interdit : ErrPseudoPris.
 func PseudoNouveauTx(tx *sql.Tx, c Cles, pseudo []byte, now time.Time) (px [32]byte, err error) {
 	canon, ok := CanonPseudo(pseudo)
-	if !ok || !PseudoChoisi(canon, pseudo) {
+	if !ok {
 		return px, ErrRequete
 	}
 	if px, err = c.EmpreinteExacte(pseudo); err != nil {

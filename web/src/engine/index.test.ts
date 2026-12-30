@@ -37,11 +37,11 @@ describe("panique du moteur (spec moteur §7)", () => {
     let onPanic: (() => void) | undefined;
     vi.spyOn(e.wasm, "setPanicHandler").mockImplementation((f: Function) => void (onPanic = f as () => void));
     const m = await F.moteurPseudo();
-    expect(m.pseudoValide("Lea")).toBe("Lea");
+    expect(m.pseudoNouveau("Lea")).toBe("Lea");
     onPanic!();
-    expect(() => m.pseudoValide("Lea")).toThrow("paquet_corrompu");
+    expect(() => m.pseudoNouveau("Lea")).toThrow("paquet_corrompu");
     vi.restoreAllMocks();
-    expect((await F.moteurPseudo()).pseudoValide("Lea")).toBe("Lea");
+    expect((await F.moteurPseudo()).pseudoNouveau("Lea")).toBe("Lea");
   });
 
   it("erreur ordinaire du moteur : rendue telle quelle, l'instance reste", async () => {

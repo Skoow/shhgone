@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/skoow/shhdrop/server/internal/config"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
 )
 
 // startServe lance serve et rend l'adresse ; arrêt à la fin du test.
@@ -83,7 +84,7 @@ func TestServeRefusesForeignDataDir(t *testing.T) {
 	startServe(t, baseCfg(filepath.Join(t.TempDir(), "neuf")))
 	startServe(t, baseCfg(t.TempDir()))
 	dir := t.TempDir()
-	for _, nom := range []string{"frozen", "maintenance", "stats.db", "stats.db-wal"} {
+	for _, nom := range []string{maintenance.GelComptes, maintenance.GelFichiers, "maintenance", "stats.db", "stats.db-wal"} {
 		os.WriteFile(filepath.Join(dir, nom), nil, 0o600)
 	}
 	startServe(t, baseCfg(dir))
@@ -185,7 +186,7 @@ func TestServeStaticDir(t *testing.T) {
 		p    string
 		want int
 	}{{"/", 200}, {"/index.html", 200}, {"/security", 200}, {"/privacy", 200}, {"/security/x", 404},
-		{"/terms", 200}, {"/legal", 200}, {"/report", 200}, {"/verify", 200}, {"/contact", 200}, {"/status", 200}, {"/pricing", 410}, {"/s", 410}, {"/send", 410}, {"/send/x", 404}, {"/shares", 410}, {"/rooms", 410}, {"/account/sign-up", 410}, {"/register", 410}, {"/mentions", 404},
+		{"/terms", 200}, {"/legal", 200}, {"/report", 200}, {"/verify", 200}, {"/contact", 200}, {"/status", 200}, {"/pricing", 404}, {"/s", 404}, {"/send", 404}, {"/send/x", 404}, {"/shares", 404}, {"/rooms", 404}, {"/account/sign-up", 404}, {"/register", 404}, {"/mentions", 404},
 		{"/s/AAAAAAAAAAAAAAAAAAAAAA", 404}, {"/m/x/y", 404}, {"/nope", 404}, {"/Securite", 404}} {
 		p := c.p
 		for _, m := range []string{"GET", "HEAD"} {
@@ -336,24 +337,6 @@ func TestAppRoutesMatchClientRouter(t *testing.T) {
 			t.Fatalf("%s est à la fois une page publique et une page du compte", p)
 		}
 	}
-	// Adresses de l'ancien service : liste ADRESSES_ARRETEES, une par ligne.
-	_, bloc, ok := strings.Cut(string(src), "const ADRESSES_ARRETEES: readonly string[] = [")
-	if !ok {
-		t.Fatal("liste ADRESSES_ARRETEES introuvable")
-	}
-	bloc, _, _ = strings.Cut(bloc, "];")
-	arr := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^  "(/[a-z./-]+)",$`).FindAllStringSubmatch(bloc, -1) {
-		arr[m[1]] = true
-	}
-	if len(arr) == 0 || !maps.Equal(arr, arretees) {
-		t.Fatalf("adresses arrêtées du client %v, du serveur %v", arr, arretees)
-	}
-	for p := range arretees {
-		if appRoutes[p] || compteRoutes[p] || pageFiles[p] != "" || raccourcisCompte[p] != "" {
-			t.Fatalf("%s est aussi une page servie", p)
-		}
-	}
 }
 
 // Les pages du compte ne répondent 200 qu'avec SHH_COMPTES=1.
@@ -400,7 +383,7 @@ func TestDurcissementMemoireNonDesactivableEnProduction(t *testing.T) {
 		!strings.Contains(erreurs.String(), "SHH_DISABLE_DUMPABLE_HARDENING") {
 		t.Fatalf("admin en production avec le durcissement éteint : code %d, %q", code, erreurs.String())
 	}
-	if _, err := os.Stat(filepath.Join(cfg.DataDir, "frozen")); err == nil {
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, maintenance.GelComptes)); err == nil {
 		t.Fatal("commande exécutée malgré le refus")
 	}
 	// Hors production (essais) : permise.
