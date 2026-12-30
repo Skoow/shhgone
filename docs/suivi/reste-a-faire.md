@@ -28,7 +28,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 **Deux sessions, moteur fait** (D42-225 ; contrat de l'app : README du moteur, « Deux sessions » et « Compte supprimé »). Reste :
 - **Secrets des boîtes au nouveau téléphone** (D42-228) : à son retour il remplace déjà les lecteurs par son propre jeton de lecture. Mais tous les jetons, celui d'écriture
   compris, viennent de `S_conv`, que l'ancien téléphone connaît : une app modifiée peut les recalculer et reposer les siens. Les changer vraiment demande un `S_conv` neuf,
-  donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, pas faits) ferment cet accès sans cela : à trancher.
+  donc une boîte neuve et un message à l'autre. Les laissez-passer d'une heure (D42-228, en cours) ferment cet accès sans cela.
 - **À trancher, 24 h sans réseau** : un téléphone qui a vu la demande s'efface seul à l'échéance (D42-225) ; annulée sur le site entre-temps, les messages sont perdus quand
   même. D42-228 (limites) dit l'inverse : pas d'effacement avant le retour.
 - Moyen : marquer le téléphone réécrit tout le coffre de profil, photos comprises (256 Kio au plus), toutes les 15 min au plus. À mesurer ; sinon, écart plus long.
