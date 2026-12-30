@@ -65,7 +65,7 @@
   <Cadre titre={t("account.delete.title")} onretour={enCours ? undefined : onretour}>
     <ul class="carte">
       <li><User size={20} />{t((account.passkeys?.length ?? 0) > 1 ? "account.delete.account" : "account.delete.account.single")}</li>
-      <li><Smartphone size={20} /><span>{t("account.delete.kept")}<small>{t("account.delete.kept.what")}</small></span></li>
+      <li><Smartphone size={20} /><span>{t("account.delete.kept")}<small>{t("account.delete.kept.what")}</small></span><Tip label={t("account.info", { titre: t("account.delete.kept") })} tip={t("account.delete.kept.info")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip></li>
       <li><MessageCircle size={20} /><span>{t("account.delete.messages")}<small>{t("account.delete.messages.what")}</small></span><Tip label={t("account.info", { titre: t("account.delete.messages") })} tip={t("account.delete.messages.info")}><Info size={18} strokeWidth={1.75} aria-hidden="true" /></Tip></li>
     </ul>
     <p class="fin">{t("account.delete.final")}</p>
