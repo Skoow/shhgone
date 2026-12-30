@@ -236,6 +236,8 @@ test("compte banni : motif, numéro et adresse pour contester, puis compte rendu
   const base = <T,>(f: (db: InstanceType<typeof DatabaseSync>) => T): T => {
     const db = new DatabaseSync(join(shh.server.dataDir, "comptes.db"));
     try {
+      // Le serveur écrit dans la même base : attendre son tour.
+      db.exec("PRAGMA busy_timeout = 5000");
       return f(db);
     } finally {
       db.close();
@@ -243,9 +245,7 @@ test("compte banni : motif, numéro et adresse pour contester, puis compte rendu
   };
   const jour = Math.floor(Date.now() / 86_400_000) * 86_400;
   base((db) => {
-    // Colonne de l'ancien service, encore dans les bases d'avant son retrait.
-    const salons = db.prepare("SELECT 1 FROM pragma_table_info('bannis') WHERE name = 'salons_fermes'").get() ? [", salons_fermes", ", 0"] : ["", ""];
-    db.exec(`INSERT INTO bannis(id, debut_jour, motif, h${salons[0]}) SELECT zeroblob(8), ${jour}, 8, h${salons[1]} FROM comptes`);
+    db.exec(`INSERT INTO bannis(id, debut_jour, motif, h) SELECT zeroblob(8), ${jour}, 8, h FROM comptes`);
   });
   const efface = new Intl.DateTimeFormat("fr", { day: "numeric", month: "long", timeZone: "UTC" }).format((jour + 8 * 86_400) * 1000);
   const message = page.getByText(/^Ce compte a été banni[^]*motif\s: Arnaque[^]*contact@shhgone\.com avec le numéro B-0000-0000-00000/u);

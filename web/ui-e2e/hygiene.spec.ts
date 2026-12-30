@@ -3,7 +3,7 @@
 // anciennes adresses ; anciennes bases de l'appareil effacées ; navigateur non pris en charge ;
 // Permissions-Policy, intégrité, moteur vérifié, Trusted Types.
 import type { Page, Route } from "@playwright/test";
-import { apiComptee, axe, capture, expect, stockageLocal, test } from "./fixtures";
+import { apiComptee, axe, capture, expect, gotoRetrying, stockageLocal, test } from "./fixtures";
 import { footLink } from "./foot-helpers";
 
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => 255 - i * 3)).toString("base64url");
@@ -116,7 +116,7 @@ for (const p of ["/s", "/send", "/shares", "/room", "/room/new", "/rooms", "/pri
     page.on("console", (m) => ecrit.push(m.text()));
     for (const frag of [`#${KEY}`, `#m${KEY}`, `#c${KEY}`]) {
       await page.goto("about:blank");
-      await page.goto(shh.origin + p + frag);
+      await gotoRetrying(page, shh.origin, shh.origin + p + frag);
       await expect(p === "/en/send" ? page.getByRole("heading", { level: 1, name: "This service has ended" }) : arrete(page)).toBeVisible();
       expect(await hash(page)).toBe("");
       expect(await page.content()).not.toContain(KEY);
