@@ -47,7 +47,7 @@ const (
 	periodePing   = 20 * time.Second
 	delaiPing     = 25 * time.Second
 	silenceMax    = 45 * time.Second
-	periodeVeille = time.Second
+	periodeVeille = 5 * time.Second
 )
 
 var errPanique = errors.New("boites: panique récupérée dans une connexion")
@@ -164,11 +164,9 @@ func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 		s.memoire.Add(-c.tenu)
 		s.retirerConnexion(c)
 	}()
-	wg.Add(3)
-	go func() { defer wg.Done(); c.ecrivain() }()
-	go func() { defer wg.Done(); c.lecteur(lim) }()
-	go func() { defer wg.Done(); c.pingeur() }()
-	c.veiller(ctx)
+	wg.Go(c.ecrivain)
+	wg.Go(func() { c.lecteur(lim) })
+	c.veiller(ctx, &wg)
 	return nil
 }
 
@@ -243,11 +241,12 @@ func (c *connexion) signaler() {
 	}
 }
 
-// veiller : silence, écriture bloquée, ctx annulé ; rend quand la fermeture est décidée.
-func (c *connexion) veiller(ctx context.Context) {
+// veiller : silence, écriture bloquée, ctx annulé, et un ping toutes les periodePing ; rend quand la
+// fermeture est décidée.
+func (c *connexion) veiller(ctx context.Context, wg *sync.WaitGroup) {
 	t := time.NewTicker(periodeVeille)
 	defer t.Stop()
-	for {
+	for i := 1; ; i++ {
 		select {
 		case <-c.stop:
 			return
@@ -265,26 +264,19 @@ func (c *connexion) veiller(ctx context.Context) {
 			c.arreter(CodeTropLent)
 			return
 		}
+		if i%int(periodePing/periodeVeille) == 0 {
+			wg.Go(c.pinguer) // sa pile n'est prise que le temps du ping
+		}
 	}
 }
 
-// pingeur : Ping toutes les periodePing ; un pong compte comme activité.
-func (c *connexion) pingeur() {
+// pinguer : un ping ; son pong compte comme activité.
+func (c *connexion) pinguer() {
 	defer c.recuperer()
-	t := time.NewTicker(periodePing)
-	defer t.Stop()
-	for {
-		select {
-		case <-c.stop:
-			return
-		case <-t.C:
-		}
-		pctx, cancel := context.WithTimeout(c.ctx, delaiPing)
-		err := c.l.Ping(pctx)
-		cancel()
-		if err == nil {
-			c.vu.Store(c.depuisT0())
-		}
+	ctx, fin := context.WithTimeout(c.ctx, delaiPing)
+	defer fin()
+	if c.l.Ping(ctx) == nil {
+		c.vu.Store(c.depuisT0())
 	}
 }
 
