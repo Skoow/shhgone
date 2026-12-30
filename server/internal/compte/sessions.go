@@ -112,6 +112,7 @@ type Courante struct {
 	Site    bool // session du site, sinon de l'app
 	Recente bool
 	Geste   bool // geste de passkey (reauth) de moins de 2 min
+	partie  bool // téléphone d'un compte supprimé (Partie)
 	tv      [32]byte
 }
 

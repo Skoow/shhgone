@@ -342,11 +342,39 @@ func ordonnerTx(tx *sql.Tx, h [16]byte, supprime bool) ([32]byte, error) {
 	if err != nil {
 		return tv, err
 	}
-	if _, err := tx.Exec(`INSERT OR IGNORE INTO a_effacer(t_v, supprime) SELECT t_v, ? FROM appareils WHERE h=? AND t_v IS NOT NULL`, boolInt(supprime), h[:]); err != nil {
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO a_effacer(t_v, supprime, lots) SELECT t_v, ?1, ?1*? FROM appareils WHERE h=? AND t_v IS NOT NULL`,
+		boolInt(supprime), LotsSupprime, h[:]); err != nil {
 		return tv, err
 	}
 	_, err = tx.Exec(`UPDATE appareils SET t_v=NULL WHERE h=?`, h[:])
 	return tv, err
+}
+
+// LotsSupprime : lots de laissez-passer du téléphone d'un compte supprimé, en tout (D42-247) : de quoi effacer ses messages chez
+// ses contacts (D42-236), sans garder un accès sans fin s'il ne s'efface pas.
+const LotsSupprime = 6
+
+// Partie : au lieu d'une session, le téléphone d'un compte supprimé ; pour PrendreLot seulement. H : le début de l'empreinte de
+// son jeton, le compte n'existe plus.
+func (s *Service) Partie(jeton [32]byte) Courante {
+	tv := sha256.Sum256(jeton[:])
+	return Courante{H: [16]byte(tv[:16]), partie: true, tv: tv}
+}
+
+// PrendreLot : un lot de laissez-passer pour c : session encore ouverte (sinon ErrSession), ou l'un des LotsSupprime d'un compte
+// supprimé (sinon ErrSupprime).
+func PrendreLot(lecture interface{ QueryRow(string, ...any) *sql.Row }, db *sql.DB, c Courante) error {
+	if !c.partie {
+		return SessionOuverte(lecture, c)
+	}
+	r, err := db.Exec(`UPDATE a_effacer SET lots=lots-1 WHERE t_v=? AND lots>0`, c.tv[:])
+	if err != nil {
+		return err
+	}
+	if n, err := r.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, ErrSupprime)
+	}
+	return nil
 }
 
 // EffacementFait : le téléphone de la session jeton a tout effacé ; l'ordre est oublié.

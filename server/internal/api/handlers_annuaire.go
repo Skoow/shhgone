@@ -271,10 +271,7 @@ func (a annuaireAPI) passes(w http.ResponseWriter, r *http.Request) {
 		Periode  *int64   `json:"periode"`
 		Requetes []string `json:"requetes"`
 	}
-	c, err := sessionAnnuaire(a.c, r, func() error { return lire(w, r, &b, maxJSON) })
-	if err == nil {
-		err = a.c.Attestee(c)
-	}
+	c, err := sessionPasses(a.c, r, func() error { return lire(w, r, &b, maxJSON) })
 	if err != nil {
 		failAnnuaire(w, err)
 		return

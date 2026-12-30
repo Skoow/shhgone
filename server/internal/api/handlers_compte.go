@@ -257,6 +257,20 @@ func sessionAnnuaire(c *compte.Service, r *http.Request, lire func() error) (com
 	return x, err
 }
 
+// sessionPasses : sessionAnnuaire attestée, ou le téléphone d'un compte supprimé (compte.LotsSupprime), pour les laissez-passer
+// des boîtes seulement.
+func sessionPasses(c *compte.Service, r *http.Request, lire func() error) (compte.Courante, error) {
+	x, err := sessionAnnuaire(c, r, lire)
+	if errors.Is(err, compte.ErrSupprime) {
+		tok, _ := headerSecret(r, "X-Shh-Session")
+		return c.Partie([32]byte(tok)), lire()
+	}
+	if err == nil {
+		err = c.Attestee(x)
+	}
+	return x, err
+}
+
 func b32(s string) ([32]byte, error) {
 	b, err := secret(s, 32)
 	if err != nil {

@@ -177,6 +177,30 @@ func ouvrirApres(t *testing.T, url string, j []byte) *websocket.Conn {
 	return c
 }
 
+// Compte supprimé : son téléphone prévient encore ses contacts (D42-236), avec 6 lots en tout ; un téléphone
+// seulement déconnecté n'en a aucun.
+func TestPassesDuCompteSupprime(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	in := e.inscrire(t, remoteA, "lea")
+	r := e.passes(t, in.session, 0, nil)
+	reqs, _ := demandePasses(t, r.Cles[0])
+	poster := func() *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/directory/passes", hdr: sess(in.session), body: mustJSON(map[string]any{"periode": r.Periode, "requetes": reqs})})
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: sess(in.session), body: []byte(`{}`)}), 200, "")
+	for range 6 {
+		if len(e.passes(t, in.session, 0, nil).Signatures) != 0 || len(e.passes(t, in.session, r.Periode, reqs).Signatures) != 6 {
+			t.Fatal("lot refusé")
+		}
+	}
+	expect(t, poster(), 401, `{"error":"supprime"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/directory/tokens", hdr: sess(in.session), body: []byte(`{}`)}), 401, `{"error":"supprime"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/signout", hdr: sess(in.session), body: []byte(`{}`)}), 200, "")
+	if w := poster(); w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+}
+
 // Lot faux : 400 ; 24 lots signés par heure, puis 429.
 func TestPassesBornes(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)

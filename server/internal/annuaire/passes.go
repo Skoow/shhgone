@@ -63,7 +63,7 @@ func (s *Service) TirerPasses(ctx context.Context) error {
 
 // EmettrePasses : signe en aveugle LotPasses demandes du compte de la session c, faites pour la demi-heure periode.
 // Refus : lot d'une autre taille ou mal formé (ErrRequete), file des signatures (privacypass.ErrOccupe), session fermée
-// (compte.ErrSession), limite de l'heure (compte.ErrLimit).
+// (compte.ErrSession), compte supprimé sans lot de reste (compte.ErrSupprime), limite de l'heure (compte.ErrLimit).
 func (s *Service) EmettrePasses(ctx context.Context, c compte.Courante, periode int64, reqs [][]byte) (Passes, error) {
 	p := Passes{Periode: s.periode()}
 	p.Reste = s.restePasse(p.Periode)
@@ -92,7 +92,7 @@ func (s *Service) EmettrePasses(ctx context.Context, c compte.Courante, periode 
 		return Passes{}, err
 	}
 	defer rendre()
-	if err := compte.SessionOuverte(s.lecture, c); err != nil {
+	if err := compte.PrendreLot(s.lecture, s.db, c); err != nil {
 		return Passes{}, err
 	}
 	if !s.lim.AllowPasses(c.H) {
