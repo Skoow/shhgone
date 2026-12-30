@@ -1,6 +1,5 @@
-//! Liaison WebAssembly des jetons anonymes (conception du paiement §7) : module à part, chargé
-//! par le site seulement pour obtenir des jetons (web/src/paiement/), jamais par les pages de
-//! partage. Deux fonctions, sans état : la demande (`jetonPreparer`) et le jeton final
+//! Liaison WebAssembly des jetons anonymes (conception du paiement §7), pour les essais seulement
+//! (web/e2e/client/jetons.ts). Deux fonctions, sans état : la demande (`jetonPreparer`) et le jeton final
 //! (`jetonFinaliser`), sur `shhdrop_core::jetons` (blind-rsa-signatures, version épinglée).
 #![forbid(unsafe_code)]
 

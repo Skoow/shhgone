@@ -1,5 +1,5 @@
 //! Secrets de 32 octets, chacun dans son type : le compilateur refuse de passer K_lien là où
-//! S_gestion est attendu. Ni `Clone` ni `Copy` ;
+//! K_mdp est attendue. Ni `Clone` ni `Copy` ;
 //! mis à zéro à la destruction ; `Debug` n'affiche jamais les octets.
 use crate::error::{Error, Result};
 use core::fmt;
@@ -47,11 +47,6 @@ secret32!(
     Error::TailleInvalide
 );
 secret32!(
-    /// Secret de gestion, dans le fragment du lien de gestion.
-    SGestion,
-    Error::TailleInvalide
-);
-secret32!(
     /// K_accès = HKDF(K_lien, « shhdrop/v2/acces ») : son empreinte V_accès est donnée au serveur.
     KAcces,
     Error::TailleInvalide
@@ -81,10 +76,6 @@ mod tests {
     #[test]
     fn debug_sans_les_octets() {
         assert_eq!(format!("{:?}", KLien::from_bytes([7; 32])), "KLien(…)");
-        assert_eq!(
-            format!("{:?}", SGestion::from_bytes([7; 32])),
-            "SGestion(…)"
-        );
         assert_eq!(format!("{:?}", KAcces::from_bytes([7; 32])), "KAcces(…)");
         assert_eq!(format!("{:?}", KMdp::from_bytes([7; 32])), "KMdp(…)");
         assert_eq!(format!("{:?}", KPreuve::from_bytes([7; 32])), "KPreuve(…)");

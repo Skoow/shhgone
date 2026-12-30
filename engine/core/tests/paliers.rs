@@ -1,5 +1,5 @@
 // Paliers payants (spec §38.8.1, conception du paiement §11) : vecteurs communs
-// engine/vectors/v5-paliers.json (calculés par Python, rejoués aussi par le serveur Go), puis un
+// engine/vectors/v5-paliers.json (calculés par Python), puis un
 // partage Plus de 3 Gio scellé et rouvert (palier 81 921) ; le lecteur accepte un palier payant
 // sans connaître la formule, et refuse un palier non canonique.
 mod support;

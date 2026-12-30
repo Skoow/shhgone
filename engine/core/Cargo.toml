@@ -1,7 +1,7 @@
 [package]
 name = "shhdrop-core"
 version = "0.1.0"
-description = "Moteur de chiffrement et de format des partages Shhdrop (site, puis apps)"
+description = "Moteur commun Shhdrop : compte, pseudo, jetons, format des fichiers (site et apps)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -28,8 +28,8 @@ unicode-security = "=0.1.3"
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 # Jetons anonymes (Privacy Pass, RSA aveugle ; conception du paiement §7, §12) : exception écrite dans
 # règles du projet, version exacte après revue de chaîne
-# d'approvisionnement ; seulement avec la fonction « jetons » (module des jetons du site,
-# shhdrop-jetons-wasm, et apps), jamais dans le moteur des partages (shhdrop-wasm) ni
+# d'approvisionnement ; seulement avec la fonction « jetons » (module des jetons des essais,
+# shhdrop-jetons-wasm, et apps), jamais dans le module du site (shhdrop-wasm) ni
 # dans le module du salon. rand_core : trait du générateur de la bibliothèque (même version).
 blind-rsa-signatures = { version = "=0.19.0", default-features = false, optional = true }
 rand_core = { version = "0.10", default-features = false, optional = true }
@@ -39,10 +39,7 @@ rand_core = { version = "0.10", default-features = false, optional = true }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "zeroize"] }
 
 [features]
-# Empreinte SHA-256 par morceaux d'un fichier : activée par le moteur des partages
-# (shhdrop-wasm) et les apps ; pas par le module du salon, qui ne s'en sert pas.
-empreinte = []
-# Jetons anonymes des offres payantes (jetons.rs) : module des jetons (shhdrop-jetons-wasm) et apps.
+# Jetons anonymes de l'annuaire (jetons.rs) : module des jetons (shhdrop-jetons-wasm) et apps.
 jetons = ["dep:blind-rsa-signatures", "dep:rand_core"]
 
 [[bench]]

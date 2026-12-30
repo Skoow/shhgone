@@ -1,4 +1,4 @@
-// Rejoue les sections `encoding`, `password`, `link`, `hkdf`, `sha256`, `argon2id`, `access`,
+// Rejoue les sections `encoding`, `password`, `hkdf`, `sha256`, `argon2id`, `access`,
 // `content`, `envelope`, `constants`, `header`, `nonce`, `manifest` (texte JSON exact),
 // `sizing` (toutes ses fonctions), `element`, `manifest` (sealFinal) et `share` (pièces, en-tête,
 // morceau du manifeste, segments assemblés) de engine/vectors/v2.json (produites par l'ancien moteur TypeScript) :
@@ -15,16 +15,12 @@ use shhdrop_core::kdf::{
     KDF_CREATE, KDF_MAX, KDF_MIN, derive_access, hkdf, password_key, password_key_for_create,
     sha256,
 };
-use shhdrop_core::link::{
-    ParsedLink, check_origin, manage_link, parse_link, share_link, share_link_with_password,
-    split_password,
-};
 use shhdrop_core::manifest::{self, Clean, Entry, Kind, Manifest, Rights};
 use shhdrop_core::native::RustCrypto;
 use shhdrop_core::password::{generate, is_generated};
 use shhdrop_core::platform::{Key, Platform};
 use shhdrop_core::reader::{Reader, Segments};
-use shhdrop_core::{Error, KLien, KMdp, SGestion, Seed};
+use shhdrop_core::{Error, KLien, KMdp, Seed};
 use std::rc::Rc;
 use support::{block_on, platform, replay, seal_final, unhex};
 use zeroize::Zeroizing;
@@ -37,10 +33,6 @@ fn vectors() -> Value {
 
 fn key32(s: &str) -> [u8; 32] {
     unhex(s).try_into().expect("32 octets")
-}
-
-fn arg(case: &Value, i: usize) -> &str {
-    case["args"][i].as_str().expect("argument texte")
 }
 
 /// Compare un résultat au cas : `result` attendu, ou `error` (message exact).
@@ -107,173 +99,6 @@ fn password_is_generated() {
     for c in cases {
         let pw = c["password"].as_str().unwrap();
         assert_eq!(is_generated(pw), c["ok"].as_bool().unwrap(), "{c}");
-    }
-}
-
-#[derive(Debug, PartialEq)]
-struct Parsed {
-    kind: &'static str,
-    origin: String,
-    key: Vec<u8>,
-}
-
-fn parsed(p: ParsedLink) -> Parsed {
-    match p {
-        ParsedLink::Share {
-            origin,
-            k_lien,
-            no_password: false,
-        } => Parsed {
-            kind: "s",
-            origin,
-            key: k_lien.as_bytes().to_vec(),
-        },
-        ParsedLink::Manage { origin, s_gestion } => Parsed {
-            kind: "m",
-            origin,
-            key: s_gestion.as_bytes().to_vec(),
-        },
-        ParsedLink::Share { .. } => panic!("aucun lien sans mot de passe dans v2.json"),
-    }
-}
-
-/// Seul cas `link` dont le résultat Rust diffère du vecteur (hôte IDN, voir README).
-const IDN_LINK: &str = "https://été.example/s#MDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSElKS0xNTk8";
-
-/// Cas de `v2.json` remplacés par `v3-liens.json` (liens sous `/s`) : les liens
-/// écrits (forme racine) et les deux refus de `…/s#…`. `v2.json` est figé : ils y restent.
-fn superseded_by_v3(c: &Value) -> bool {
-    match c["fn"].as_str().unwrap() {
-        "shareLink" | "manageLink" => c["result"].is_string(),
-        "parseLink" => {
-            let url = arg(c, 0);
-            let path = url.split('#').next().unwrap_or("");
-            c["error"].is_string() && (path.ends_with("://x/s") || path.ends_with("/shhdrop/s"))
-        }
-        _ => false,
-    }
-}
-
-/// Lien lu à la racine (avant le 18 novembre) : remplacé par v4-liens-s.json (refus, et la même
-/// adresse sous /s quand la forme s'y prête).
-fn read_at_root(c: &Value) -> bool {
-    if c["fn"].as_str() != Some("parseLink") || c.get("result").is_none() {
-        return false;
-    }
-    let path = arg(c, 0).split(['#', '?']).next().unwrap_or("");
-    !path.ends_with("/s")
-}
-
-#[test]
-fn link() {
-    let v = vectors();
-    let mut cases: Vec<Value> = v["link"].as_array().unwrap().clone();
-    let before = cases.len();
-    cases.retain(|c| !superseded_by_v3(c) && !read_at_root(c));
-    // 10 liens écrits (5 origines ou bases × 2) et 2 refus (v3-liens.json), puis 20 lectures à la
-    // racine (v4-liens-s.json) : remplacés, rien d'autre.
-    assert_eq!(before - cases.len(), 32, "cas remplacés de v2.json");
-    let v3: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../vectors/v3-liens.json"
-        ))
-        .expect("lecture de v3-liens.json"),
-    )
-    .unwrap();
-    let added = v3["link"].as_array().unwrap();
-    assert_eq!(added.len(), 49);
-    let kept3: Vec<Value> = added.iter().filter(|c| !read_at_root(c)).cloned().collect();
-    assert_eq!(
-        added.len() - kept3.len(),
-        6,
-        "lectures à la racine de v3-liens.json"
-    );
-    cases.extend(kept3);
-    let v4: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../vectors/v4-liens-s.json"
-        ))
-        .expect("lecture de v4-liens-s.json"),
-    )
-    .unwrap();
-    let added4 = v4["link"].as_array().unwrap();
-    assert_eq!(added4.len(), 42);
-    cases.extend(added4.iter().cloned());
-    let mut seen = std::collections::BTreeMap::<String, usize>::new();
-    let mut idn_seen = 0;
-    for c in &cases {
-        let f = c["fn"].as_str().unwrap();
-        *seen.entry(f.to_owned()).or_default() += 1;
-        match f {
-            "shareLink" => {
-                let k = KLien::from_bytes(key32(arg(c, 1)));
-                check(c, share_link(arg(c, 0), &k, arg(c, 2)), |r| {
-                    r.as_str().unwrap().to_owned()
-                });
-            }
-            "manageLink" => {
-                let s = SGestion::from_bytes(key32(arg(c, 1)));
-                check(c, manage_link(arg(c, 0), &s, arg(c, 2)), |r| {
-                    r.as_str().unwrap().to_owned()
-                });
-            }
-            "checkOrigin" => {
-                check(c, check_origin(arg(c, 0)), |r| {
-                    r.as_str().unwrap().to_owned()
-                });
-            }
-            "parseLink" if arg(c, 0) == IDN_LINK => {
-                // Écart propre à JavaScript (engine/vectors/README.md) : `new URL` convertit
-                // l'hôte non ASCII en Punycode (UTS 46) ; le moteur Rust refuse tout hôte non
-                // ASCII. Le vecteur doit bien porter le résultat JS connu.
-                assert_eq!(c["result"]["origin"], "https://xn--t-9fab.example", "{c}");
-                assert_eq!(arg(c, 1), "/");
-                let got = parse_link(arg(c, 0), arg(c, 1)).map(parsed);
-                assert_eq!(got.unwrap_err().to_string(), "lien_invalide", "{c}");
-                idn_seen += 1;
-            }
-            "parseLink" => {
-                check(c, parse_link(arg(c, 0), arg(c, 1)).map(parsed), |r| {
-                    Parsed {
-                        kind: if r["kind"] == "s" { "s" } else { "m" },
-                        origin: r["origin"].as_str().unwrap().to_owned(),
-                        key: unhex(r["key"].as_str().unwrap()),
-                    }
-                });
-            }
-            "shareLinkWithPassword" => {
-                let got = share_link_with_password(arg(c, 0), arg(c, 1));
-                if c["error"] == "Invalid URL" {
-                    // Écart propre à JavaScript (engine/vectors/README.md) : `new URL` y lève
-                    // « Invalid URL » sur une adresse illisible ; le moteur Rust rend
-                    // `lien_invalide`, comme pour tout autre lien refusé.
-                    assert_eq!(got.unwrap_err().to_string(), "lien_invalide", "{c}");
-                } else {
-                    check(c, got, |r| r.as_str().unwrap().to_owned());
-                }
-            }
-            "splitPassword" => {
-                let (href, pw) = split_password(arg(c, 0));
-                let r = &c["result"];
-                assert_eq!(href, r["href"].as_str().unwrap(), "{c}");
-                assert_eq!(pw.as_deref(), r["password"].as_str(), "{c}");
-            }
-            other => panic!("fonction inconnue dans les vecteurs : {other}"),
-        }
-    }
-    assert_eq!(idn_seen, 1, "écart IDN documenté : un seul cas attendu");
-    // Chaque fonction de link.ts a ses cas : aucune section vidée par erreur.
-    for f in [
-        "shareLink",
-        "manageLink",
-        "checkOrigin",
-        "parseLink",
-        "shareLinkWithPassword",
-        "splitPassword",
-    ] {
-        assert!(seen.get(f).copied().unwrap_or(0) > 0, "aucun cas pour {f}");
     }
 }
 
@@ -1034,24 +859,16 @@ impl Segments for &ShareFiles {
 }
 
 /// Review Focus 2 : le partage de l'ancien moteur (octets vérifiés ci-dessus) s'ouvre avec le
-/// lecteur Rust par le chemin complet (lien → Argon2id → enveloppe → engagement → manifeste),
+/// lecteur Rust par le chemin complet (clé du lien → Argon2id → enveloppe → engagement → manifeste),
 /// et redonne le manifeste et chaque clair de `share.opened`.
 #[test]
 fn share_opened_cases() {
     let v = vectors();
     let sh = &v["share"];
     let files = ShareFiles(share_server_files(&v), Default::default());
-    let ParsedLink::Share {
-        origin,
-        k_lien,
-        no_password: false,
-    } =
-        // Lien de v2.json écrit à la racine : lu sous /s (seule forme lue).
-        parse_link(&sh["link"].as_str().unwrap().replacen('#', "s#", 1), "/").unwrap()
-    else {
-        panic!("lien de partage attendu");
-    };
-    assert_eq!(origin, sh["origin"].as_str().unwrap());
+    // Lien du vecteur : `{origine}/#<K_lien en base64url>`.
+    let (_, cle) = sh["link"].as_str().unwrap().split_once('#').unwrap();
+    let k_lien = KLien::from_slice(&unb64u(cle).unwrap()).unwrap();
     let k_mdp = password_key(
         sh["password"].as_str().unwrap(),
         &hexf(sh, "salt"),

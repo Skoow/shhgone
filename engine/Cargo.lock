@@ -1898,6 +1898,7 @@ dependencies = [
  "shhdrop-core",
  "shhdrop-salon",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "zeroize",
 ]
 
@@ -1908,7 +1909,6 @@ dependencies = [
  "js-sys",
  "shhdrop-core",
  "wasm-bindgen",
- "wasm-bindgen-futures",
  "zeroize",
 ]
 

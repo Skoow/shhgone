@@ -1,7 +1,6 @@
 // Vecteurs des cas limites : engine/vectors/v2-limites.json, PRODUIT PAR CE MOTEUR
 // (v2.json, figé, vient de l'ancien moteur TypeScript). Chaque cas donne ses entrées et ses
-// sorties ; le test les recalcule à partir des seules entrées du fichier et compare (Rust
-// natif ici, WebAssembly et TypeScript dans web/src/engine/limites.test.ts).
+// sorties ; le test les recalcule à partir des seules entrées du fichier et compare.
 //
 // Régénérer (après un changement voulu, relu) :
 //   SHH_GEN_LIMITES=1 cargo test -p shhdrop-core --test limites
@@ -14,17 +13,11 @@ use shhdrop_core::elements::{ElementSealer, FinalEntry};
 use shhdrop_core::envelope::{content_keys, content_keys_checked};
 use shhdrop_core::format::{self, CHUNK, CHUNK_CT, HEADER, MAX_ITEMS, TEXT_MAX};
 use shhdrop_core::kdf::{KDF_MIN, password_key, password_key_for_create, sha256};
-use shhdrop_core::link::{
-    ParsedLink, manage_link, parse_link, share_link, share_link_with_password, split_password,
-};
 use shhdrop_core::reader::{Reader, Segments};
-use shhdrop_core::{Error, KLien, SGestion, Seed};
+use shhdrop_core::{Error, Seed};
 use support::{block_on, hex, platform, replay, seal_final, unhex};
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/v2-limites.json");
-const ORIGIN: &str = "https://shhdrop.example";
-/// Alphabet base64url, dans l'ordre des valeurs.
-const B64U: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 // --------------------------------------------------------------------------- aléa et clairs
 
@@ -78,169 +71,6 @@ fn plain(spec: &Value) -> Vec<u8> {
 
 fn err(e: Error) -> Value {
     json!({ "error": e.to_string() })
-}
-
-// --------------------------------------------------------------------------------- liens
-
-fn parsed(r: Result<ParsedLink, Error>) -> Value {
-    match r {
-        Ok(ParsedLink::Share {
-            origin,
-            k_lien,
-            no_password: false,
-        }) => {
-            json!({ "kind": "s", "origin": origin, "key": hex(k_lien.as_bytes()) })
-        }
-        Ok(ParsedLink::Manage { origin, s_gestion }) => {
-            json!({ "kind": "m", "origin": origin, "key": hex(s_gestion.as_bytes()) })
-        }
-        Ok(ParsedLink::Share { .. }) => panic!("aucun lien sans mot de passe dans ce fichier"),
-        Err(e) => err(e),
-    }
-}
-
-/// Lien écrit à partir d'une clé : `{fn: "shareLink" | "manageLink", key, base}` → lien, et
-/// sa relecture par `parseLink`.
-fn link_case(c: &Value) -> Value {
-    let key: [u8; 32] = unhex(c["key"].as_str().unwrap()).try_into().unwrap();
-    let base = c["base"].as_str().unwrap();
-    let link = match c["fn"].as_str().unwrap() {
-        "shareLink" => share_link(ORIGIN, &KLien::from_bytes(key), base),
-        _ => manage_link(ORIGIN, &SGestion::from_bytes(key), base),
-    }
-    .unwrap();
-    json!({ "link": link, "parsed": parsed(parse_link(&link, base)) })
-}
-
-/// Lien de QR code : `{link, password}` → `shareLinkWithPassword`, puis `splitPassword`.
-fn qr_case(c: &Value) -> Value {
-    let link = c["link"].as_str().unwrap();
-    match share_link_with_password(link, c["password"].as_str().unwrap()) {
-        Ok(q) => {
-            let (href, pw) = split_password(&q);
-            json!({ "link_with_password": q, "split": { "href": href, "password": pw } })
-        }
-        Err(e) => err(e),
-    }
-}
-
-fn links() -> Value {
-    // Clés dont le base64url commence par « m » (valeur 38 : premier octet 0x98 à 0x9b), par
-    // « - » (62 : 0xf8 à 0xfb) ou « _ » (63 : 0xfc à 0xff), ou n'a que « _ » sauf la fin.
-    let key = |first: u8, label: &str| {
-        let mut k = stream(label, 32);
-        k[0] = first;
-        hex(&k)
-    };
-    let mut written = Vec::new();
-    for (label, f, k, base) in [
-        ("partage_cle_en_m", "shareLink", key(0x98, "m-partage"), "/"),
-        (
-            "partage_cle_en_m_base_demo",
-            "shareLink",
-            key(0x9b, "m-demo"),
-            "/shhdrop/",
-        ),
-        (
-            "gestion_cle_en_m",
-            "manageLink",
-            key(0x98, "m-gestion"),
-            "/",
-        ),
-        ("partage_cle_en_tiret", "shareLink", key(0xf8, "tiret"), "/"),
-        (
-            "partage_cle_en_souligne",
-            "shareLink",
-            key(0xfc, "souligne"),
-            "/",
-        ),
-        (
-            "gestion_cle_en_tiret",
-            "manageLink",
-            key(0xfb, "g-tiret"),
-            "/",
-        ),
-        ("partage_cle_ff", "shareLink", "ff".repeat(32), "/"),
-        ("partage_cle_fb", "shareLink", "fb".repeat(32), "/"),
-        ("gestion_cle_ff", "manageLink", "ff".repeat(32), "/"),
-        ("partage_cle_00", "shareLink", "00".repeat(32), "/"),
-    ] {
-        let mut c = json!({ "label": label, "fn": f, "key": k, "base": base });
-        let x = link_case(&c);
-        merge(&mut c, x);
-        written.push(c);
-    }
-    // Analyse : pour chacun des 64 caractères en dernière position (seuls les 16 dont les deux
-    // bits de poids faible sont nuls sont canoniques), et « - » ou « _ » en tête, au milieu
-    // juste avant la fin, ou en fin, pour un lien de partage et un lien de gestion.
-    let body = "Q".repeat(42);
-    let mut urls: Vec<(String, String)> = Vec::new();
-    for c in B64U.chars() {
-        urls.push((format!("partage_fin_{c}"), format!("{ORIGIN}/s#{body}{c}")));
-        urls.push((format!("gestion_fin_{c}"), format!("{ORIGIN}/s#m{body}{c}")));
-        urls.push((
-            format!("partage_m_fin_{c}"),
-            format!("{ORIGIN}/s#m{}{c}", &body[1..]),
-        ));
-    }
-    for (label, frag) in [
-        ("partage_tiret_en_tete", format!("-{}A", &body[1..])),
-        ("partage_souligne_en_tete", format!("_{}A", &body[1..])),
-        ("partage_tiret_avant_la_fin", format!("{}-A", &body[1..])),
-        ("partage_souligne_avant_la_fin", format!("{}_w", &body[1..])),
-        ("partage_tiret_en_fin", format!("{body}-")),
-        ("partage_souligne_en_fin", format!("{body}_")),
-        ("gestion_tiret_en_tete", format!("m-{}A", &body[1..])),
-        ("gestion_souligne_en_tete", format!("m_{}A", &body[1..])),
-        ("gestion_mm", format!("mm{}A", &body[1..])),
-        ("gestion_trop_courte", format!("m{}", &body[..41])),
-        ("partage_42_caracteres", body.clone()),
-        ("partage_44_caracteres", format!("{body}AA")),
-    ] {
-        urls.push((label.to_owned(), format!("{ORIGIN}/s#{frag}")));
-    }
-    let parse: Vec<Value> = urls
-        .into_iter()
-        .map(|(label, url)| {
-            let mut c = json!({ "label": label, "url": url, "base": "/" });
-            let x = json!({ "result": parse_case(&c) });
-            merge(&mut c, x);
-            c
-        })
-        .collect();
-    // QR « lien.mot de passe » avec une clé de partage en « m » ; blancs en bord gardés par le
-    // QR (le moteur les retire au calcul de K_mdp, section argon2id).
-    let m_link = written[0]["link"].as_str().unwrap().to_owned();
-    let qr: Vec<Value> = [
-        ("qr_cle_en_m", m_link.clone(), "aC3!cD5?#Fg"),
-        (
-            "qr_cle_en_m_blancs_en_bord",
-            m_link.clone(),
-            " aC3!cD5?#Fg\n",
-        ),
-        ("qr_cle_en_m_unicode", m_link.clone(), "한글-Å-😀"),
-        (
-            "qr_lien_de_gestion",
-            written[2]["link"].as_str().unwrap().to_owned(),
-            "aC3!cD5?#Fg",
-        ),
-    ]
-    .into_iter()
-    .map(|(label, link, pw)| {
-        let mut c = json!({ "label": label, "link": link, "password": pw });
-        let x = qr_case(&c);
-        merge(&mut c, x);
-        c
-    })
-    .collect();
-    json!({ "origin": ORIGIN, "written": written, "parse": parse, "qr": qr })
-}
-
-fn parse_case(c: &Value) -> Value {
-    parsed(parse_link(
-        c["url"].as_str().unwrap(),
-        c["base"].as_str().unwrap(),
-    ))
 }
 
 // ----------------------------------------------------------------------------- partages
@@ -559,7 +389,6 @@ fn build() -> Value {
     json!({
         "about": "Cas limites du format v2, produits par le moteur Rust (engine/core/tests/limites.rs) ; voir engine/vectors/README.md.",
         "constants": { "TEXT_MAX": TEXT_MAX, "MAX_ITEMS": MAX_ITEMS, "CHUNK": CHUNK },
-        "links": links(),
         "shares": shares(),
         "argon2id": argon2(),
     })
@@ -582,27 +411,6 @@ fn replay_file(v: &Value) {
         }
         Value::Object(m)
     };
-    let l = &v["links"];
-    assert_eq!(l["origin"], ORIGIN);
-    for c in l["written"].as_array().unwrap() {
-        assert_eq!(
-            link_case(c),
-            outputs(c, &["link", "parsed"]),
-            "{}",
-            c["label"]
-        );
-    }
-    for c in l["parse"].as_array().unwrap() {
-        assert_eq!(parse_case(c), c["result"], "{}", c["label"]);
-    }
-    for c in l["qr"].as_array().unwrap() {
-        assert_eq!(
-            qr_case(c),
-            outputs(c, &["link_with_password", "split", "error"]),
-            "{}",
-            c["label"]
-        );
-    }
     let keys = [
         "pieces",
         "error",
@@ -641,10 +449,6 @@ fn v2_limites() {
     );
     replay_file(&file);
     // Couverture attendue.
-    let l = &file["links"];
-    let ok = |c: &Value| c["result"]["kind"].is_string();
-    let parse = l["parse"].as_array().unwrap();
-    assert_eq!(parse.iter().filter(|c| ok(c)).count(), 16 * 3 + 7);
     let shares = file["shares"].as_array().unwrap();
     let by = |label: &str| shares.iter().find(|c| c["label"] == label).unwrap();
     assert_eq!(
@@ -659,8 +463,4 @@ fn v2_limites() {
     assert_eq!(by("note_400001_octets")["error"], "texte_trop_long");
     assert_eq!(by("note_utf8_invalide")["error"], "texte_invalide");
     assert_eq!(by("note_400000_octets")["opened"][0]["len"], 400_000);
-    assert!(l["written"][0]["link"].as_str().unwrap().contains("/s#m"));
-    assert_eq!(l["written"][0]["parsed"]["kind"], "s");
-    assert!(l["written"][2]["link"].as_str().unwrap().contains("/s#mm"));
-    assert_eq!(l["written"][2]["parsed"]["kind"], "m");
 }

@@ -6,12 +6,6 @@ use core::fmt;
 pub enum Error {
     /// `unb64u` : caractère hors alphabet, longueur impossible ou bits de bourrage non nuls.
     Base64Invalide,
-    /// `check_origin` : origine qui n'est pas exactement `https://hôte[:port]` (ou http local).
-    OrigineInvalide,
-    /// Base de dépôt qui n'est pas `/` ou `/seg/…/`.
-    BaseInvalide,
-    /// Lien de partage ou de gestion illisible ou refusé.
-    LienInvalide,
     /// `passwordKey` : mot de passe vide.
     MotDePasseVide,
     /// `passwordKeyForCreate` : mot de passe qui n'a pas la forme de `generatePassword`.
@@ -90,9 +84,6 @@ impl Error {
     pub const fn message(self) -> &'static str {
         match self {
             Error::Base64Invalide => "base64url invalide",
-            Error::OrigineInvalide => "origine_invalide",
-            Error::BaseInvalide => "base_invalide",
-            Error::LienInvalide => "lien_invalide",
             Error::MotDePasseVide => "mot_de_passe_vide",
             Error::MotDePasseNonGenere => "mot_de_passe_non_genere",
             Error::KdfInvalides => "paramètres KDF invalides",
@@ -146,9 +137,6 @@ mod tests {
     #[test]
     fn messages_exacts() {
         assert_eq!(Error::Base64Invalide.to_string(), "base64url invalide");
-        assert_eq!(Error::OrigineInvalide.to_string(), "origine_invalide");
-        assert_eq!(Error::BaseInvalide.to_string(), "base_invalide");
-        assert_eq!(Error::LienInvalide.to_string(), "lien_invalide");
         assert_eq!(Error::MotDePasseVide.to_string(), "mot_de_passe_vide");
         assert_eq!(
             Error::MotDePasseNonGenere.to_string(),

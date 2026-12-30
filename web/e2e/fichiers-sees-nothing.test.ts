@@ -34,7 +34,7 @@ vi.mock("./client/provider", async (orig) => {
 });
 import { loadEngine } from "../src/engine/load";
 import type { ConvGardee } from "./client/etat";
-import { lireFichier, sceller } from "./client/fichiers";
+import { HEADER, lireFichier, sceller } from "./client/fichiers";
 import { alea, hex, inscrire, page, reseauWs, type Page } from "./compte-client";
 import { capturingFetch, findIn, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -157,7 +157,7 @@ describe("le serveur ne voit rien : fichiers de la messagerie", () => {
     lu = await lireFichier(lire, recu.m, unb64u(recu.r));
 
     // R capturée est bien celle du fichier (engagement de l'en-tête) ; l'autre tirage : la graine k.
-    const { engagement } = (await loadEngine()).wasm.readHeader(scelle.segments[0]!) as { engagement: Bytes };
+    const engagement = scelle.segments[0]!.subarray(16, HEADER);
     const [r, k] = tirages.liste;
     expect(tirages.liste).toHaveLength(2);
     expect(hex(createHmac("sha256", r!).update("shhdrop/v2/engagement").digest())).toBe(hex(engagement));

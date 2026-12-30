@@ -1,4 +1,4 @@
-//! Jetons anonymes des offres payantes (conception du paiement §7) : Privacy Pass, émission
+//! Jetons anonymes de l'annuaire et des demandes (conception du paiement §7) : Privacy Pass, émission
 //! RFC 9578 type 0x0002 (RSA aveugle publiquement vérifiable), RSABSSA-SHA384-PSS-Deterministic
 //! (RFC 9474), module de 2 048 bits. Bibliothèque reconnue, version épinglée :
 //! `blind-rsa-signatures` 0.19.0 (exception écrite dans les règles du projet).

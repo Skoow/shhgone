@@ -1,6 +1,7 @@
-//! Liaison WebAssembly du moteur du salon (`shhdrop-salon`) pour le site : module à part du
-//! moteur des partages (`shhdrop-wasm`), chargé seulement par le salon (web/src/salon/engine.ts).
-//! Fonctions et classes exportées par `wasm-bindgen`, sans fournisseur JavaScript : tout le calcul
+//! Liaison WebAssembly du moteur des conversations (`shhdrop-salon`) pour les essais seulement :
+//! chargée par web/e2e/client/salon.ts, jamais par le site.
+//! Fonctions et classes exportées par `wasm-bindgen`, sans fournisseur JavaScript (sauf les
+//! fichiers, `fichiers.rs`) : tout le calcul
 //! (HKDF, XChaCha20-Poly1305, MLS) est fait par les bibliothèques Rust du moteur ; l'aléa vient de
 //! `crypto.getRandomValues` (getrandom, `wasm_js`).
 //!
@@ -33,6 +34,8 @@
 //! - Le groupe ne parle qu'en trames (`Salon.envoyer`, `recevoirTrame`…) : l'en-tête de chaque
 //!   trame est tiré de son contenu et vérifié à la réception (engine/salon/src/groupe.rs).
 #![forbid(unsafe_code)]
+
+mod fichiers;
 
 use core::cell::RefCell;
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
@@ -129,7 +132,7 @@ export type Recu =
   | { sorte: "commit"; deNous: boolean; notreAbandonne: boolean; externe: boolean }
   | { sorte: "en_cours" }
   | { sorte: "ignore" };
-/** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
+/** Brut : instants en bigint (web/e2e/client/salon.ts rend des nombres). */
 export type EtatEffacementBrut = { etat: "visible" } | { etat: "rebours"; finMs: bigint } | { etat: "efface" };
 /** Minuteur d'une trame SHC4 (scellé) : 0 contrôle (Commit), 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours. */
 export type Minuteur4 = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -148,7 +151,7 @@ thread_local! {
 /// Fonction JavaScript appelée (sans argument, ni message : rien de ce qui a paniqué ne sort) juste
 /// avant l'arrêt de l'instance sur une panique (un bogue : le moteur ne panique sur aucune entrée).
 /// Sur wasm32, une panique arrête l'instance (`RuntimeError: unreachable`) sans exécuter aucun
-/// `Drop` : la couche TypeScript (web/src/salon/engine.ts) marque alors le module cassé, met sa
+/// `Drop` : la couche TypeScript (web/e2e/client/salon.ts) marque alors le module cassé, met sa
 /// mémoire à zéro (clés, état MLS, clés privées) et refuse tout appel suivant (`salon_casse`).
 #[wasm_bindgen(js_name = setPanicHandler)]
 pub fn set_panic_handler(f: Function) {
@@ -904,7 +907,7 @@ pub fn code_verification(cle: &[u8]) -> R<String> {
 /// État d'un message à l'écran (`engine/salon/src/effacement.rs`) : `vu_par_moi_ms`, instant
 /// (horloge de cet appareil) où cet appareil l'a vu ; `efface_par_serveur`, `0x0E` reçu (fait
 /// foi pour les règles 1 à 3) ; instants en millisecondes, en `bigint` (la couche TypeScript les
-/// vérifie : web/src/salon/engine.ts).
+/// vérifie : web/e2e/client/salon.ts).
 #[wasm_bindgen(js_name = etatEffacement, unchecked_return_type = "EtatEffacementBrut")]
 pub fn etat_effacement(
     regle: f64,

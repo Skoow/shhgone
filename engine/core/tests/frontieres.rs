@@ -6,7 +6,8 @@
 //! effacement ; JavaScript garde déjà la même chaîne, qu'on ne sait pas effacer non plus.
 
 const SALON: &str = include_str!("../../salon-wasm/src/lib.rs");
-const PARTAGE: &str = include_str!("../../wasm/src/lib.rs");
+const FICHIERS: &str = include_str!("../../salon-wasm/src/fichiers.rs");
+const SITE: &str = include_str!("../../wasm/src/lib.rs");
 const JETONS: &str = include_str!("../../jetons-wasm/src/lib.rs");
 
 /// Type du paramètre `param` de la première fonction `f` de `source` après `dans`.
@@ -69,25 +70,18 @@ const PUBLICS: &[&str] = &[
     "point",
     // Carnet d'une description déjà ouverte : pseudonymes et couleurs signés, que l'écran affiche.
     "c",
-    // Partages et jetons.
-    "salt",
+    // Compte et jetons.
     "h",
     "cred_id",
-    "engagement",
-    "id",
-    "header",
-    "e",
-    "seg0",
     "reponse",
-    // `b64u` : essais de parité seulement ; le site encode lui-même (web/src/engine/pure.ts).
-    "b",
 ];
 
 #[test]
 fn toute_tranche_recue_est_publique() {
     for (nom, source, attendus) in [
         ("salon", SALON, 40),
-        ("partage", PARTAGE, 12),
+        ("fichiers", FICHIERS, 0),
+        ("site", SITE, 3),
         ("jetons", JETONS, 3),
     ] {
         let mut vus = 0;

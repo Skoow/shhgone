@@ -1,6 +1,5 @@
 // Partages sans bourrage (D42-99, docs/conception/specs/2026-12-05-sans-bourrage.md) :
-// vecteurs communs engine/vectors/v7-sans-bourrage.json (calculés par Python, rejoués aussi par
-// le site et le serveur Go), puis des paquets complets scellés à leur taille réelle et rouverts
+// vecteurs communs engine/vectors/v7-sans-bourrage.json (calculés par Python), puis des paquets complets scellés à leur taille réelle et rouverts
 // par le lecteur, à côté d'un paquet au palier (ancien format, toujours lu).
 mod support;
 

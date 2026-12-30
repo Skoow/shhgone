@@ -1,6 +1,5 @@
 // Empaquetage contigu (décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 23 ;
-// spec §41.14) : vecteurs communs engine/vectors/v8-empaquetage.json (calculés par Python,
-// rejoués aussi par le site et le serveur Go), puis un paquet complet aux éléments à cheval sur
+// spec §41.14) : vecteurs communs engine/vectors/v8-empaquetage.json (calculés par Python), puis un paquet complet aux éléments à cheval sur
 // des segments, scellé et rouvert par le lecteur.
 mod support;
 

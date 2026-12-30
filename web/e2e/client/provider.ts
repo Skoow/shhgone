@@ -1,27 +1,14 @@
-// Fournisseur WebCrypto du moteur WebAssembly (spec moteur §5) : l'aléa et l'AES-256-GCM du site.
-//
-// - Clés importées non extractibles ; la table poignée → CryptoKey vit ici, jamais dans le
-//   moteur. Une clé n'entre dans la table qu'au retour de importKey : un import abandonné ne
-//   laisse rien à oublier. Les poignées ne sont jamais réutilisées.
-// - Les octets reçus du moteur sont des copies JavaScript (le moteur efface lui-même la clé
-//   brute, l'aléa et le clair après usage). Le clair ou le chiffré d'un lot n'est valide que
-//   pendant l'appel synchrone : le moteur réutilise ce tampon. Tous les encrypt et decrypt sont
-//   donc lancés avant la première attente (WebCrypto copie ses entrées à l'appel) ; les
-//   morceaux d'un lot sont traités en parallèle (Promise.all), comme l'ancien moteur.
-// - Les ArrayBuffers rendus d'un lot ouvert restent au moteur : il donne les morceaux entiers
-//   au puits de streamItem sans copie et efface les autres.
-// - Un lot refusé (un seul tag faux) ne rend rien : les clairs déjà obtenus sont effacés.
-import type { Provider } from "../../src/engine/pkg/shhdrop_wasm.js";
+// Fournisseur WebCrypto du format des fichiers (engine/salon-wasm/src/fichiers.rs) : l'aléa et l'AES-256-GCM.
+// Clés importées non extractibles ; la table poignée → CryptoKey vit ici. Un lot refusé (un seul
+// tag faux) ne rend rien.
+import type { Provider } from "./pkg/shhdrop_salon_wasm.js";
 
 const NONCE = 12;
-
-/** Fournisseur, plus le nombre de clés tenues (tests : toute clé est oubliée). */
-export type WebCryptoProvider = Provider & { held(): number };
 
 // Les tableaux du moteur sont des Uint8Array sur ArrayBuffer (jamais partagé) : BufferSource.
 type Bytes = Uint8Array<ArrayBuffer>;
 
-export function createProvider(): WebCryptoProvider {
+export function createProvider(): Provider {
   const table = new Map<number, CryptoKey>();
   let next = 0;
   const key = (h: number): CryptoKey => {
@@ -70,7 +57,5 @@ export function createProvider(): WebCryptoProvider {
     aesDrop(h: number): void {
       table.delete(h);
     },
-
-    held: () => table.size,
   };
 }

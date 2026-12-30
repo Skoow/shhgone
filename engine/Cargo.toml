@@ -1,11 +1,8 @@
 # Espace de travail du moteur Shhdrop (spécification 2026-11-10-moteur-rust-1-chiffrement).
-# shhdrop-core : moteur sans navigateur, horloge, fichiers ni réseau. Le crate WebAssembly
-# shhdrop-wasm : liaison WebAssembly du site (wasm-bindgen), avec le fournisseur WebCrypto
-# de web/src/engine/provider.ts. shhdrop-salon : moteur du salon (MLS, trames, messages) ;
-# shhdrop-salon-wasm : sa liaison WebAssembly, module à part (web/src/salon/), chargé seulement
-# par le salon. shhdrop-jetons-wasm : jetons anonymes des offres payantes (Privacy Pass, conception
-# du paiement §7), module à part (web/src/paiement/), chargé seulement pour obtenir des jetons :
-# le moteur des partages, lu par toutes les pages de partage, n'en porte pas le poids (RSA).
+# shhdrop-core : moteur sans navigateur, horloge, fichiers ni réseau. shhdrop-wasm : liaison
+# WebAssembly du site (wasm-bindgen), pour « Mon compte » : clés et pseudo. shhdrop-salon :
+# conversations (MLS, trames, messages) et code de groupe. shhdrop-salon-wasm et
+# shhdrop-jetons-wasm (jetons anonymes, Privacy Pass) : liaisons des essais (web/e2e) seulement.
 # shhdrop-messagerie : logique du client de la messagerie pour les apps (machine à états pure :
 # événements, actions ; engine/messagerie/README.md), sans liaison WebAssembly : le site ne s'en sert pas.
 [workspace]
