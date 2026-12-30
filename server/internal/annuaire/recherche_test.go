@@ -191,6 +191,9 @@ func TestJetonUneFois(t *testing.T) {
 	if _, err := b.a.OuvrirFenetre(j[0]); !errors.Is(err, ErrJeton) {
 		t.Fatal("surlendemain :", err)
 	}
+	if err := b.a.Purger(); err != nil {
+		t.Fatal(err)
+	}
 	if got := b.compter(t, `SELECT count(*) FROM annuaire_cles WHERE jour < ?`, b.clk.Now().Unix()/86400*86400-86400); got != 0 {
 		t.Errorf("%d clés anciennes gardées", got)
 	}

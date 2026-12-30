@@ -268,11 +268,12 @@ func TestReleveParLots(t *testing.T) {
 }
 
 // La purge et le relevé ne lisent pas les dépôts pour les trier ou les choisir : index
-// demandes_jour pour la purge, ordre de la clé primaire pour le relevé (aucun tri).
+// demandes_jour pour la purge (et annuaire_depenses_jour pour celle des jetons), ordre de la clé primaire pour le relevé (aucun tri).
 func TestDemandesIndex(t *testing.T) {
 	b := nouveauBanc(t)
 	for q, attendu := range map[string]string{
 		`DELETE FROM demandes WHERE jour<=0`: "SEARCH demandes USING INDEX demandes_jour (jour<?)",
+		sqlDepensesEchues:                    "SEARCH annuaire_depenses USING COVERING INDEX annuaire_depenses_jour (jour<?)",
 		sqlReleve:                            "SEARCH demandes USING PRIMARY KEY (boite=?",
 	} {
 		rows, err := b.db.Query(`EXPLAIN QUERY PLAN `+q, make([]any, strings.Count(q, "?"))...)
@@ -505,5 +506,52 @@ func TestDepenserJeton(t *testing.T) {
 	}
 	if err := b.a.DepenserJeton(Demande, jd); !errors.Is(err, ErrJeton) {
 		t.Fatal("rejoué :", err)
+	}
+}
+
+// Jetons dépensés : ceux d'avant la veille partent par lots, par l'index du jour ; ceux de la veille restent.
+func TestPurgerJetons(t *testing.T) {
+	b := nouveauBanc(t)
+	jour := b.clk.Now().Unix() / jourS * jourS
+	for _, x := range []struct{ jour, n int64 }{{jour - 2*jourS, purgeLot + 1}, {jour - jourS, 3}, {jour, 2}} {
+		if _, err := b.db.Exec(`WITH RECURSIVE x(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM x WHERE i<?)
+			INSERT INTO annuaire_depenses SELECT randomblob(32), ? FROM x`, x.n, x.jour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.a.Purger(); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM annuaire_depenses`); n != 5 {
+		t.Fatal(n)
+	}
+}
+
+// Jour nouveau, 200 000 jetons dépensés l'avant-veille à effacer et autant la veille à garder : premier jeton
+// dépensé par une demande, et passage du janitor.
+func BenchmarkJetonsNouveauJour(bm *testing.B) {
+	for nom, f := range map[string]func(b *banc, jeton []byte) error{
+		"demande": func(b *banc, j []byte) error { _, err := b.a.OuvrirFenetre(j); return err },
+		"janitor": func(b *banc, _ []byte) error { return b.a.Purger() },
+	} {
+		bm.Run(nom, func(bm *testing.B) {
+			for range bm.N {
+				bm.StopTimer()
+				b := nouveauBanc(bm)
+				j := b.jetonsDe(bm, b.compte(bm, "moi"), Recherche, 1)[0]
+				jour := b.clk.Now().Unix()/jourS*jourS + jourS
+				for _, d := range []int64{2, 1} {
+					if _, err := b.db.Exec(`WITH RECURSIVE x(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM x WHERE i<200000)
+						INSERT INTO annuaire_depenses SELECT randomblob(32), ? FROM x`, jour-d*jourS); err != nil {
+						bm.Fatal(err)
+					}
+				}
+				b.clk.Add(24 * time.Hour)
+				bm.StartTimer()
+				if err := f(b, j); err != nil {
+					bm.Fatal(err)
+				}
+			}
+		})
 	}
 }

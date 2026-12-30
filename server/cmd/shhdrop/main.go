@@ -567,7 +567,10 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		entretien.Go(func() { janitor.Demandes(jctx, func() error { return cpt.svc.Echeances(cfg.Now()) }, time.Minute) })
 		entretien.Go(func() { janitor.Fichiers(jctx, cpt.boites.PurgerFichiers, time.Minute) })
 		entretien.Go(func() {
-			janitor.Cles(jctx, func(ctx context.Context) error { _, err := cpt.annuaire.Cles(ctx); return err }, time.Hour)
+			janitor.Cles(jctx, func(ctx context.Context) error {
+				_, err := cpt.annuaire.Cles(ctx)
+				return errors.Join(err, cpt.annuaire.Purger())
+			}, time.Hour)
 		})
 		// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues).
 		entretien.Go(func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour) })

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"database/sql"
+	"slices"
 	"sync"
 	"time"
 
@@ -78,31 +79,13 @@ type jetons struct {
 	file     *privacypass.File
 	mu       sync.Mutex
 	cache    []cleJeton // de la veille à J+JoursAvance, absentes comprises
-	purge    int64      // jour de la dernière purge
 }
 
 // cle : clé (jour, sorte), lue ou tirée (creer) ; SK nil si absente et !creer. Le cache garde
-// aussi les absences : toutes les clés sont tirées par ce processus. Une fois par jour, les clés
-// d'avant la veille et les dépenses d'avant-hier sont effacées.
+// aussi les absences : toutes les clés sont tirées par ce processus.
 func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	auj := paris.Etiquette(j.now())
-	if j.purge != auj {
-		if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < ?`, auj-jourS); err != nil {
-			return cleJeton{}, err
-		}
-		if _, err := j.db.Exec(`DELETE FROM annuaire_depenses WHERE jour < ?`, auj-jourS); err != nil {
-			return cleJeton{}, err
-		}
-		garde := j.cache[:0]
-		for _, c := range j.cache {
-			if c.jour >= auj-jourS {
-				garde = append(garde, c)
-			}
-		}
-		j.cache, j.purge = garde, auj
-	}
 	i := -1
 	for k, c := range j.cache {
 		if c.jour == jour && c.sorte == s {
@@ -127,6 +110,33 @@ func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 		j.cache = append(j.cache, c)
 	}
 	return c, nil
+}
+
+// purgeLot : jetons dépensés effacés au plus par transaction de Purger, qui retient les autres écritures.
+const purgeLot = 1000
+
+const sqlDepensesEchues = `DELETE FROM annuaire_depenses WHERE h IN (SELECT h FROM annuaire_depenses WHERE jour < ? LIMIT ?)`
+
+// Purger (janitor.Cles, à chaque passage) : clés et jetons dépensés d'avant la veille, qui ne servent plus.
+func (s *Service) Purger() error {
+	j := s.jetons
+	veille := paris.Etiquette(j.now()) - jourS
+	if _, err := j.db.Exec(`DELETE FROM annuaire_cles WHERE jour < ?`, veille); err != nil {
+		return err
+	}
+	for n := int64(purgeLot); n == purgeLot; {
+		r, err := j.db.Exec(sqlDepensesEchues, veille, purgeLot)
+		if err != nil {
+			return err
+		}
+		if n, err = r.RowsAffected(); err != nil {
+			return err
+		}
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.cache = slices.DeleteFunc(j.cache, func(c cleJeton) bool { return c.jour < veille })
+	return nil
 }
 
 // CleDuJour : clé publique d'une sorte pour un jour (étiquette de Paris, paris.Etiquette), et sa

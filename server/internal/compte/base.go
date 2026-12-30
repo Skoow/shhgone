@@ -230,6 +230,7 @@ CREATE TABLE annuaire_cles(
 CREATE TABLE annuaire_depenses(
   h BLOB PRIMARY KEY CHECK(` + blobN("h", 32) + `),
   jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `)) WITHOUT ROWID;
+CREATE INDEX annuaire_depenses_jour ON annuaire_depenses(jour);
 CREATE TABLE demandes(
   boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),

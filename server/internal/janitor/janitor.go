@@ -40,7 +40,8 @@ func Demandes(ctx context.Context, executer func() error, every time.Duration) {
 	boucle(ctx, executer, every, "janitor: erreur d'exécution des demandes")
 }
 
-// Cles : clés des jetons de l'annuaire tirées d'avance (annuaire.Service.Cles), au démarrage puis à chaque
+// Cles : clés des jetons de l'annuaire tirées d'avance (annuaire.Service.Cles), les anciennes et les jetons
+// dépensés effacés (annuaire.Service.Purger), au démarrage puis à chaque
 // période, jusqu'à l'annulation de ctx : aucune requête ne les attend.
 func Cles(ctx context.Context, tirer func(context.Context) error, every time.Duration) {
 	f := func() error {
@@ -49,7 +50,7 @@ func Cles(ctx context.Context, tirer func(context.Context) error, every time.Dur
 		}
 		return nil // arrêt pendant le tirage
 	}
-	const msg = "janitor: erreur de tirage des clés de jetons"
+	const msg = "janitor: erreur sur les clés des jetons"
 	if protect(f) != nil {
 		fmt.Fprintln(sortie, msg)
 	}
