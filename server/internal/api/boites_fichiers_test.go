@@ -24,7 +24,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/skoow/shhdrop/server/internal/boites"
-	"github.com/skoow/shhdrop/server/internal/share"
+	"github.com/skoow/shhdrop/server/internal/segments"
 	"github.com/skoow/shhdrop/server/internal/token"
 )
 
@@ -101,9 +101,9 @@ func (e *env) segFic(methode, jeton string, n int, corps []byte) *httptest.Respo
 func (f *bancFic) envoyer(t testing.TB, morceaux int) ([16]byte, [][]byte) {
 	t.Helper()
 	id, jeton := f.creer(t, morceaux)
-	segs := make([][]byte, share.SegmentCount(morceaux))
+	segs := make([][]byte, segments.SegmentCount(morceaux))
 	for n := range segs {
-		segs[n] = rnd(share.SegmentSize(morceaux, n))
+		segs[n] = rnd(segments.SegmentSize(morceaux, n))
 		expect(t, f.segFic("PUT", jeton, n, segs[n]), 204, "")
 	}
 	return id, segs
@@ -113,9 +113,9 @@ func (f *bancFic) envoyer(t testing.TB, morceaux int) ([16]byte, [][]byte) {
 func TestFichierDeBoutEnBout(t *testing.T) {
 	f := newBancFic(t)
 	id, jeton := f.creer(t, 130)
-	segs := make([][]byte, share.SegmentCount(130))
+	segs := make([][]byte, segments.SegmentCount(130))
 	for n := range segs {
-		segs[n] = rnd(share.SegmentSize(130, n))
+		segs[n] = rnd(segments.SegmentSize(130, n))
 	}
 	expect(t, f.segFic("PUT", jeton, 1, segs[1]), 204, "")
 	repris := f.ouvrir(t, f.a, id)
@@ -155,7 +155,7 @@ func TestFichierRequetesHostiles(t *testing.T) {
 	pret, segs := f.envoyer(t, 1)
 	lecture := f.ouvrir(t, f.dest, pret).jeton
 	id, envoi := f.creer(t, 65)
-	taille := share.SegmentSize(65, 1)
+	taille := segments.SegmentSize(65, 1)
 	exp := f.clk.Now().Add(time.Hour)
 	autre := f.sig.Issue(token.Upload, string(id[:]), 0, exp)
 
@@ -209,7 +209,7 @@ func TestFichierEnvoiCoupe(t *testing.T) {
 	f := newBancFic(t)
 	id, jeton := f.creer(t, 1)
 	srv := prodServer(t, f.h)
-	corps := rnd(share.SegmentSize(1, 0))
+	corps := rnd(segments.SegmentSize(1, 0))
 	cn := dialTCP(t, srv)
 	fmt.Fprintf(cn, "PUT %s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n", cheminFic(0), jeton, len(corps))
 	cn.Write(corps[:len(corps)/2])
@@ -237,7 +237,7 @@ func TestFichierEffacePendantLaLecture(t *testing.T) {
 		t.Fatalf("%x", m)
 	}
 	cn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if n, err := io.Copy(io.Discard, resp.Body); err == nil || n >= int64(share.SegmentSize(64, 0)) {
+	if n, err := io.Copy(io.Discard, resp.Body); err == nil || n >= int64(segments.SegmentSize(64, 0)) {
 		t.Fatal("téléchargement non coupé :", n, err)
 	}
 }
@@ -268,7 +268,7 @@ func TestFichierLeServeurNeVoitRien(t *testing.T) {
 	cle, nonce := rnd(32), rnd(12)
 	nom, marque := "vacances-secretes.jpg", []byte("contenu-que-le-serveur-ne-voit-pas")
 	clair := append([]byte(nom+"\x00image/jpeg\x00"), bytes.Repeat(marque, 1000)...)
-	taille := share.SegmentSize(1, 0)
+	taille := segments.SegmentSize(1, 0)
 	clair = append(clair, make([]byte, taille-16-len(clair))...)
 	bl, err := aes.NewCipher(cle)
 	if err != nil {
@@ -355,7 +355,7 @@ func BenchmarkFichierWS(bm *testing.B) {
 
 func BenchmarkFichierSegment(bm *testing.B) {
 	const morceaux = 64 * 8
-	taille := share.SegmentSize(morceaux, 1)
+	taille := segments.SegmentSize(morceaux, 1)
 	bm.Run("envoyer", func(bm *testing.B) {
 		f := newBancFic(bm)
 		corps := rnd(taille)
@@ -383,7 +383,7 @@ func BenchmarkFichierSegment(bm *testing.B) {
 		var jeton string
 		bm.SetBytes(int64(taille))
 		for i := range bm.N {
-			if i%8 == 0 { // sous share.ReadBudget
+			if i%8 == 0 { // sous segments.ReadBudget
 				bm.StopTimer()
 				if i > 0 {
 					f.demande(bm, boites.DemFinirFic, f.a, id)

@@ -414,8 +414,8 @@ func (m *Manager) placer(n int64) bool {
 		return false
 	}
 	u, err := m.usedBytes()
-	// Hors de la réserve des nouveaux venus (share.StorageLimit).
-	if err != nil || partages+u+n > share.StorageLimit(m.cfg.StorageMax, false) {
+	// Hors de la réserve des nouveaux venus (blob.StorageLimit).
+	if err != nil || partages+u+n > blob.StorageLimit(m.cfg.StorageMax, false) {
 		return false
 	}
 	m.reserves.Add(n)

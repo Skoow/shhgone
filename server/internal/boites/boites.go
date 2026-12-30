@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
-	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
@@ -63,7 +63,7 @@ var (
 	// ErrPasDePoint : boîte connue, aucun point posé encore (à relire plus tard, pas perdue).
 	ErrPasDePoint = errors.New("no_point")
 	// ErrJeton : jeton « demande » refusé par depenser (annuaire.ErrJeton).
-	ErrJeton = paiement.ErrJeton
+	ErrJeton = privacypass.ErrJeton
 	// ErrFermee : boîte fermée par un de ses lecteurs (Fermer), définitif.
 	ErrFermee = errors.New("boite_fermee")
 	// ErrReessayer : boîte effacée par la purge pendant Creer ; rien n'est créé, à refaire.

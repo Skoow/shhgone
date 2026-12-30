@@ -27,23 +27,25 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/maintenance"
+	"github.com/skoow/shhdrop/server/internal/segments"
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 var (
-	ErrNotFound   = errors.New("partage introuvable")
+	ErrNotFound   = segments.ErrNotFound
 	ErrBadSegment = errors.New("segment invalide")
 	ErrIncomplete = errors.New("envoi incomplet")
 	ErrFull       = errors.New("stockage plein")
 	ErrFrozen     = errors.New("créations suspendues")
-	ErrBadRequest = errors.New("requête invalide")
+	ErrBadRequest = segments.ErrBadRequest
 	// ErrConflict : V_accès ou V_gestion déjà pris (seul qui connaît K_accès ou S_gestion
 	// peut le provoquer, spec §29.8), ou id tiré par le serveur déjà pris (128 bits : jamais).
 	ErrConflict = errors.New("partage déjà présent")
 	// ErrBusy : un autre Finalize du même envoi est en cours.
 	ErrBusy = errors.New("finalisation déjà en cours")
 	// ErrBudget : l'ouverture a déjà lu son budget d'octets (ReadBudget).
-	ErrBudget = errors.New("budget de lecture épuisé")
+	ErrBudget = segments.ErrBudget
 	// ErrEgressLimit : le partage a servi son plafond d'octets, toutes ouvertures confondues
 	// (DefaultEgressMax) ; définitif pour ce partage (403 egress_limit).
 	ErrEgressLimit = errors.New("plafond de téléchargement du partage atteint")
@@ -84,7 +86,7 @@ type CreateReq struct {
 	Bucket           int
 	AccessV, ManageV []byte
 	// Returning : l'auteur a déjà créé ou envoyé aujourd'hui (limits.Limiter.Newcomer faux) :
-	// la réserve de stockage des nouveaux venus lui est fermée (StorageLimit). Posé par la
+	// la réserve de stockage des nouveaux venus lui est fermée (blob.StorageLimit). Posé par la
 	// couche HTTP, jamais lu du client.
 	Returning bool
 	// Tier : formule fixée par un jeton anonyme dépensé (couche HTTP) ; 0 sans jeton. Gardé en
@@ -95,20 +97,6 @@ type CreateReq struct {
 	// chiffrer la formule pour la reprise après un redémarrage (D42-31), jamais gardé. Absent
 	// (tests, outils) : l'envoi n'est pas repris après un redémarrage (purgé, comme avant).
 	Manage []byte
-}
-
-// StorageReserve : 1/StorageReserve de StorageMax n'est ouvert qu'aux nouveaux venus
-// (environ 34 adresses IPv4 remplissaient les 200 Gio et fermaient le
-// service à tous). Avec 200 Gio : 25 Gio, au moins 12 nouvelles adresses pour les prendre.
-const StorageReserve = 8
-
-// StorageLimit : place utilisable par une création (Returning faux : toute, sinon sans la
-// réserve) ; un agrandissement (Grow) et une pièce du salon n'entrent pas dans la réserve.
-func StorageLimit(storageMax int64, newcomer bool) int64 {
-	if newcomer {
-		return storageMax
-	}
-	return storageMax - storageMax/StorageReserve
 }
 
 // FinalizeReq : tout ce qui dépend du mot de passe, la durée, les ouvertures, et le palier
@@ -569,15 +557,8 @@ func secs(n int64) time.Duration { return time.Duration(n) * time.Second }
 
 func validTTL(h int) bool { return h == 1 || h == 6 || h == 12 || h == 24 }
 
-// Frozen : créations suspendues. Échec fermé : tout autre résultat que « absent » gèle,
-// et un FrozenFile vide (Service construit sans NewService) aussi.
-func (s *Service) Frozen() bool {
-	if s.FrozenFile == "" {
-		return true
-	}
-	_, err := os.Stat(s.FrozenFile)
-	return !errors.Is(err, fs.ErrNotExist)
-}
+// Frozen : créations suspendues (maintenance.Gele).
+func (s *Service) Frozen() bool { return maintenance.Gele(s.FrozenFile) }
 
 // NotEmptyHash : notEmptyHash pour les autres paquets (création d'un salon).
 func NotEmptyHash(vs ...[]byte) bool { return notEmptyHash(vs...) }
@@ -693,7 +674,7 @@ func (s *Service) create(r CreateReq, valid func(CreateReq) error) (string, int,
 		return "", 0, err
 	}
 	// Les descripteurs détachés (§41.8) tiennent encore leur place jusqu'à leur fermeture.
-	if used+s.detachedBytes()+s.extraUsed()+size > StorageLimit(s.StorageMax, !r.Returning) {
+	if used+s.detachedBytes()+s.extraUsed()+size > blob.StorageLimit(s.StorageMax, !r.Returning) {
 		return "", 0, ErrFull
 	}
 	// D42-104 : un partage gratuit tient dans la part gratuite du stockage (gratuit.go).

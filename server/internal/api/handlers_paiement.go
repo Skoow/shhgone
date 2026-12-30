@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
@@ -183,24 +182,6 @@ func (a paiementAPI) emettreAppel(w http.ResponseWriter, p paiement.Pass, req st
 		Offre    string   `json:"offre"`
 		Reponses []string `json:"reponses"`
 	}{"appel", []string{b64.EncodeToString(sig)}})
-}
-
-// privateToken : « Authorization: PrivateToken token=<base64url> » (RFC 9577), présent au plus
-// une fois ; absent : nil, nil ; mal formé : errBadRequest.
-func privateToken(r *http.Request) ([]byte, error) {
-	v := r.Header.Values("Authorization")
-	if len(v) == 0 {
-		return nil, nil
-	}
-	t, ok := strings.CutPrefix(v[0], "PrivateToken token=")
-	if len(v) != 1 || !ok {
-		return nil, errBadRequest
-	}
-	j, err := b64.DecodeString(strings.TrimSuffix(strings.TrimPrefix(t, `"`), `"`))
-	if err != nil {
-		return nil, errBadRequest
-	}
-	return j, nil
 }
 
 // erreurJeton : 400 pour un jeton refusé ; une panne de paiements.db reste une panne (500), le jeton

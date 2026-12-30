@@ -16,7 +16,7 @@ import (
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/compte"
-	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 	"github.com/skoow/shhdrop/server/internal/store"
 	"modernc.org/sqlite"
 )
@@ -41,7 +41,7 @@ func (b *banc) requetesJetons(t testing.TB, so Sorte, n int) ([][]byte, func([][
 	}
 	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
 	kid := sha256.Sum256(spki)
-	dd := sha256.Sum256(paiement.Defi(b.a.Emetteur()))
+	dd := sha256.Sum256(privacypass.Defi(b.a.Emetteur()))
 	reqs, msgs, etats := make([][]byte, n), make([][]byte, n), make([]blindrsa.State, n)
 	for i := range n {
 		nonce := make([]byte, 32)
@@ -221,7 +221,7 @@ func TestJetonUneFois(t *testing.T) {
 	}
 }
 
-// Signatures dans les places des offres (paiement.Places) : places prises, ErrOccupe et rien
+// Signatures dans les places des offres (privacypass.Places) : places prises, ErrOccupe et rien
 // n'est compté.
 func TestJetonsPlaces(t *testing.T) {
 	b := nouveauBanc(t)
@@ -231,7 +231,7 @@ func TestJetonsPlaces(t *testing.T) {
 	for range cap(b.a.jetons.places) {
 		b.a.jetons.places <- struct{}{}
 	}
-	if _, err := b.a.EmettreJetons(h, Lots{{req}}); !errors.Is(err, paiement.ErrOccupe) {
+	if _, err := b.a.EmettreJetons(h, Lots{{req}}); !errors.Is(err, privacypass.ErrOccupe) {
 		t.Fatal("places prises :", err)
 	}
 	for range cap(b.a.jetons.places) {

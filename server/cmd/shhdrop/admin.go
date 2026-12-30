@@ -528,7 +528,7 @@ func decoderCle(dst *[32]byte, src []byte) bool {
 // freeze crée le fichier de gel (0600) dans un dossier existant ; idempotent.
 // Dates de frozen et du dossier de données remises à l'epoch tout de suite (elles donnaient
 // l'heure du gel à la milliseconde) ; leur ctime est ramené par le janitor
-// (share.Service.ScrubDataTimes), à la minute près. Au mieux : un échec de Chtimes ne change
+// (janitor.brouillerDates), à la minute près. Au mieux : un échec de Chtimes ne change
 // pas le gel.
 func freeze(frozen string) error {
 	f, err := os.OpenFile(frozen, os.O_CREATE|os.O_WRONLY, 0o600)

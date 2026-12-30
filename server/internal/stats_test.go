@@ -69,7 +69,7 @@ var allowedMaps = map[string]string{
 	"share/detached.go:opens":           "§9.5 ouvertures actives : ouvertures d'un descripteur détaché (§41.8)",
 	"share/detached.go:watch":           "§9.5 requêtes watch tenues (§41.8)",
 	"share/detached.go:grants":          "§9.5 octrois d'ouverture (§41.4)",
-	"share/streams.go:live":             "§9.5 flux de segments annulables (§41.8)",
+	"segments/streams.go:live":          "§9.5 flux de segments annulables (§41.8)",
 	"api/static_paths.go:pdfFrameFiles": "constante (liste de fichiers), aucun compteur",
 	"share/essais.go:p":                 "§9.5 mots de passe faux d'un partage (décision n° 22 du 6 décembre) : id interne → essais, oublié 24 h sans essai faux ou avec le partage",
 	"share/essais.go:parQui":            "§9.5 mots de passe faux d'un partage par connexion pseudonymisée (HMAC du jour et de la veille), 24 h après le premier essai",

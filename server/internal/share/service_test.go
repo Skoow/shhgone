@@ -158,29 +158,8 @@ func TestSizing(t *testing.T) {
 		totalSize(32769) != 2148073536 || ContentBytes(32769) != 2<<30 {
 		t.Fatal("palier de 2 Gio", SegmentCount(32769), totalSize(32769))
 	}
-	if SegmentCount(16385) != 257 || SegmentCount(4000) != 63 || SegmentCount(8000) != 125 {
-		t.Fatal("SegmentCount grands paliers")
-	}
-	if SegmentSize(16385, 255) != 64*65552 || SegmentSize(16385, 256) != 65552 || SegmentSize(4000, 62) != 32*65552 || SegmentSize(8000, 124) != 64*65552 {
-		t.Fatal("SegmentSize grands paliers")
-	}
-	if totalSize(16385) != 48+16385*65552 || segOffset(16385, 256) != 48+256*64*65552 {
-		t.Fatal("totalSize / segOffset 16385")
-	}
 	if ContentBytes(16385) != 1<<30 || ContentBytes(1) != 0 {
 		t.Fatal("ContentBytes")
-	}
-	for _, b := range Buckets {
-		var total int64
-		for n := 0; n < SegmentCount(b); n++ {
-			if segOffset(b, n) != total {
-				t.Fatal("offset", b, n)
-			}
-			total += int64(SegmentSize(b, n))
-		}
-		if total != totalSize(b) {
-			t.Fatal(b, total)
-		}
 	}
 }
 
@@ -1427,14 +1406,14 @@ func TestPartagesVoientLeSalon(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Sans l'usage du salon, l'agrandissement tiendrait largement. Un agrandissement n'entre
-	// pas dans la réserve des nouveaux venus (StorageLimit) : plus petit StorageMax
+	// pas dans la réserve des nouveaux venus (blob.StorageLimit) : plus petit StorageMax
 	// dont la part hors réserve suffit.
 	need := 3<<30 + used + totalSize(160) - totalSize(80)
-	s.StorageMax = need * StorageReserve / (StorageReserve - 1)
-	for StorageLimit(s.StorageMax-1, false) >= need {
+	s.StorageMax = need * blob.StorageReserve / (blob.StorageReserve - 1)
+	for blob.StorageLimit(s.StorageMax-1, false) >= need {
 		s.StorageMax--
 	}
-	for StorageLimit(s.StorageMax, false) < need {
+	for blob.StorageLimit(s.StorageMax, false) < need {
 		s.StorageMax++
 	}
 	s.StorageMax--

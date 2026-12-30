@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 // d'inode des fichiers (blob.Store.ScrubTimes), puis vide le WAL
 // (svc.Vidage.Maintenant : attente courte d'une base occupée par un autre processus, échec
 // compté pour le tableau de bord), et enfin brouille les dates du dossier de données
-// (svc.ScrubDataTimes), à chaque période, jusqu'à l'annulation de ctx.
+// (brouillerDates), à chaque période, jusqu'à l'annulation de ctx.
 func Run(ctx context.Context, svc *share.Service, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -45,7 +46,7 @@ func Run(ctx context.Context, svc *share.Service, every time.Duration) {
 			}
 			// Puis celles du dossier de données (gel, demandes de destruction, base), après le
 			// vidage qui vient d'écrire dans la base.
-			if derr := svc.ScrubDataTimes(); derr != nil {
+			if derr := brouillerDates(filepath.Dir(svc.FrozenFile), svc.Blobs.Gate); derr != nil {
 				err = errors.Join(err, derr)
 			}
 			return err

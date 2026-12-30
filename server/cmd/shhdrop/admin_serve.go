@@ -274,7 +274,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	st.Stockage = adminui.Stockage{DisqueLibre: libre, DisqueTotal: total, Plafond: cfg.StorageMaxBytes,
 		Partages: partages, Salon: salonOctets, Messagerie: messagerie, MessagerieOccupe: occupe,
 		Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise),
-		Reserve: cfg.StorageMaxBytes / share.StorageReserve, GratuitUtilise: d.svc.GratuitUtilise(), GratuitMax: d.svc.GratuitMax()}
+		Reserve: cfg.StorageMaxBytes / blob.StorageReserve, GratuitUtilise: d.svc.GratuitUtilise(), GratuitMax: d.svc.GratuitMax()}
 
 	st.Memoire = adminui.Runtime()
 

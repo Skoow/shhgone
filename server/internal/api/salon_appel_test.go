@@ -17,6 +17,7 @@ import (
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // ---- Appels du salon : identifiants temporaires du relais (conception des appels) ; gratuits
@@ -75,8 +76,8 @@ func (e envPaiement) jetonAppelEssai(t *testing.T, pass string) (string, int, st
 	var cl struct {
 		Cles []struct{ Jour, Offre, SPKI string }
 	}
-	n := 2 * (paiement.JoursAvance + 1)
-	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || len(cl.Cles) != 3*(paiement.JoursAvance+1) || cl.Cles[n].Offre != "appel" ||
+	n := 2 * (privacypass.JoursAvance + 1)
+	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || len(cl.Cles) != 3*(privacypass.JoursAvance+1) || cl.Cles[n].Offre != "appel" ||
 		cl.Cles[n].Jour != cl.Cles[0].Jour {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -87,7 +88,7 @@ func (e envPaiement) jetonAppelEssai(t *testing.T, pass string) (string, int, st
 	}
 	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
 	kid := sha256.Sum256(spki)
-	dd := sha256.Sum256(paiement.Defi("shhgone.test"))
+	dd := sha256.Sum256(privacypass.Defi("shhgone.test"))
 	nonce := make([]byte, 32)
 	rand.Read(nonce)
 	msg := append(append(append([]byte{0, 2}, nonce...), dd[:]...), kid[:]...)

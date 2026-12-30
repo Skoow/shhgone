@@ -24,6 +24,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -764,7 +765,7 @@ func TestFichiersSousLePlafondCommun(t *testing.T) {
 	}
 	// Plafond où il ne manque qu'un octet pour un fichier de plus.
 	cfg.StorageMaxBytes = 1
-	for share.StorageLimit(cfg.StorageMaxBytes, false) < share.TotalSize(3)+share.TotalSize(1)+cfg.StorageMaxBytes/boites.PartMessagerie+share.TotalSize(1) {
+	for blob.StorageLimit(cfg.StorageMaxBytes, false) < share.TotalSize(3)+share.TotalSize(1)+cfg.StorageMaxBytes/boites.PartMessagerie+share.TotalSize(1) {
 		cfg.StorageMaxBytes++
 	}
 	for _, c := range []struct {

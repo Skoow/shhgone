@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/share"
+	"github.com/skoow/shhdrop/server/internal/segments"
 	"github.com/skoow/shhdrop/server/internal/token"
 )
 
@@ -107,7 +107,7 @@ func (a boitesAPI) lireSegment(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	p := newPacer(rc.SetWriteDeadline, a.xfer)
 	stop := context.AfterFunc(l.Context(), func() {
-		if errors.Is(context.Cause(l.Context()), share.ErrRevoked) {
+		if errors.Is(context.Cause(l.Context()), segments.ErrRevoked) {
 			p.stop(time.Unix(1, 0))
 		}
 	})

@@ -19,7 +19,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // Niveau : comment l'entrée se trouve par la recherche.
@@ -62,7 +62,7 @@ type Config struct {
 	Limites  *limits.Limiter
 	Now      func() time.Time
 	Emetteur string
-	Places   paiement.Places
+	Places   privacypass.Places
 }
 
 // Service : écritures de l'annuaire d'un compte connecté, jetons anonymes et lectures sans
@@ -87,7 +87,7 @@ func NewService(c Config) (*Service, error) {
 		c.Now = time.Now
 	}
 	if c.Places == nil {
-		c.Places = paiement.NouvellesPlaces()
+		c.Places = privacypass.NouvellesPlaces()
 	}
 	sig := NouveauSignataire(c.Cles.Annuaire)
 	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,

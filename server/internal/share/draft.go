@@ -2,6 +2,7 @@ package share
 
 import (
 	"errors"
+	"github.com/skoow/shhdrop/server/internal/blob"
 	"io/fs"
 	"time"
 )
@@ -221,9 +222,9 @@ func (s *Service) GrowCharged(id string, bucket int, charge func(bucket int) err
 	if err != nil {
 		return err
 	}
-	// Hors de la réserve des nouveaux venus (StorageLimit) : un petit brouillon créé dans la
+	// Hors de la réserve des nouveaux venus (blob.StorageLimit) : un petit brouillon créé dans la
 	// réserve ne la remplit pas en grandissant.
-	if used+s.detachedBytes()+s.extraUsed()+totalSize(bucket)-totalSize(old) > StorageLimit(s.StorageMax, false) {
+	if used+s.detachedBytes()+s.extraUsed()+totalSize(bucket)-totalSize(old) > blob.StorageLimit(s.StorageMax, false) {
 		return ErrFull
 	}
 	// D42-104 : un envoi gratuit qui grandit reste dans la part gratuite (gratuit.go).

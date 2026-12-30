@@ -2,19 +2,13 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"net/netip"
 	"strconv"
-	"sync"
 	"time"
 
-	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
@@ -22,38 +16,6 @@ import (
 )
 
 func secs(d time.Duration) int64 { return int64(d / time.Second) }
-
-// saltID lie un jeton shown_at à un seul défi : 128 bits de SHA-256 du sel ALTCHA.
-func saltID(salt string) string {
-	h := sha256.Sum256([]byte(salt))
-	return hex.EncodeToString(h[:16])
-}
-
-// altchaSalt extrait le sel d'une solution ALTCHA (vérifiée ensuite par captcha.Verify).
-func altchaSalt(payload string) (string, error) {
-	raw, err := base64.StdEncoding.DecodeString(payload)
-	var p struct {
-		Salt string `json:"salt"`
-	}
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.Salt == "" {
-		return "", errBadRequest
-	}
-	return p.Salt, nil
-}
-
-// GET /api/captcha : défi ALTCHA + jeton signé de l'heure d'affichage (valable captchaTTL),
-// lié à ce défi : un shown_at ne sert qu'une fois, puisque le défi est à usage unique.
-func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
-	ch, err := s.cap.Challenge(ipOf(r))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, struct {
-		captcha.Challenge
-		ShownAt string `json:"shown_at"`
-	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), 0, s.svc.Now().Add(captchaTTL))})
-}
 
 // dayLeft : GET /api/shares/day-left → {"day_left": n} : octets utiles que la connexion de
 // l'appelant peut encore réserver aujourd'hui (jour de Paris) en gratuit (D42-37, dit avant
@@ -68,22 +30,6 @@ func (s *server) dayLeft(w http.ResponseWriter, r *http.Request) {
 		DayLeft int64 `json:"day_left"`
 		DayMax  int64 `json:"day_max"`
 	}{left, dayMax})
-}
-
-// antiRobot vérifie la preuve anti-robot d'une création (partage ou salon) et consomme le
-// défi. shown_at ne vient que d'un jeton signé, lié au sel du défi résolu ; absent, invalide,
-// expiré ou d'un autre défi → errBadRequest ; solution fausse, trop rapide ou champ piège
-// rempli → captcha.ErrInvalid.
-func (s *server) antiRobot(alt, shownAt, hp string, ip netip.Addr) error {
-	salt, err := altchaSalt(alt)
-	if err != nil {
-		return err
-	}
-	_, exp, err := s.sig.CheckExp(shownAt, token.CaptchaShown, saltID(salt))
-	if err != nil || exp.IsZero() {
-		return errBadRequest
-	}
-	return s.cap.Verify(alt, ip, hp, exp.Add(-captchaTTL))
 }
 
 // createBody : création v2 (spec §29.8). Ni id, ni durée, ni ouvertures, ni sel, ni
@@ -203,16 +149,6 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	}{s.sig.Issue(token.Upload, id, 0, s.svc.Now().Add(ttl)), segs, s.lim.DayLeft(ip, int(tier))})
 }
 
-// checkToken : jeton Bearer du type attendu ; rend l'id interne qu'il désigne (signé par le
-// serveur : aucun id dans le chemin, spec §32) et le n° d'ouverture.
-func (s *server) checkToken(r *http.Request, kind byte) (string, int, error) {
-	tok, err := bearer(r)
-	if err != nil {
-		return "", 0, err
-	}
-	return s.sig.Subject(tok, kind)
-}
-
 func (s *server) putSegment(w http.ResponseWriter, r *http.Request) {
 	id, _, err := s.checkToken(r, token.Upload) // jeton vérifié avant de lire le corps
 	if err != nil {
@@ -286,42 +222,6 @@ func (s *server) putSegment(w http.ResponseWriter, r *http.Request) {
 	s.usage.Recu(int64(len(body)))
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// refuseUnread : 404 uniforme sans lire le corps, connexion fermée ensuite (net/http lirait
-// sinon jusqu'à 256 Kio du corps restant pour réutiliser la connexion).
-func refuseUnread(w http.ResponseWriter) {
-	w.Header().Set("Connection", "close")
-	writeErr(w, http.StatusNotFound, "not_found")
-}
-
-// readBody lit le corps d'un segment dans buf (maxSegmentLen octets, repris de segBufs : pas
-// de tampon de 4 Mio alloué par envoi) et rend sa longueur. Longueur annoncée
-// (Content-Length, déjà plafonnée par l'appelant) : un corps plus court est une erreur, et
-// net/http ne livre jamais plus que l'annonce. Longueur inconnue (envoi par blocs) : borné
-// par le lecteur reçu (MaxBytesReader), un octet de plus est une erreur. En cas d'erreur, la
-// longueur rendue est celle des octets déjà lus.
-func readBody(r io.Reader, announced int64, buf []byte) (int, error) {
-	if announced >= 0 {
-		return io.ReadFull(r, buf[:announced])
-	}
-	n, err := io.ReadFull(r, buf)
-	switch {
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return n, nil
-	case err != nil:
-		return n, err
-	}
-	var one [1]byte
-	if _, err := io.ReadFull(r, one[:]); !errors.Is(err, io.EOF) {
-		return n, errBadRequest
-	}
-	return n, nil
-}
-
-// segBufs : tampons des segments reçus (un par envoi en cours, ulTotal au plus). Le contenu
-// est du chiffré, écrit tel quel : un tampon repris n'a pas à être effacé ; seuls les octets
-// lus pour la requête en cours sont utilisés.
-var segBufs = sync.Pool{New: func() any { b := make([]byte, maxSegmentLen); return &b }}
 
 func (s *server) finalize(w http.ResponseWriter, r *http.Request) {
 	id, _, err := s.checkToken(r, token.Upload)
@@ -591,9 +491,6 @@ func (s *server) getSegment(w http.ResponseWriter, r *http.Request) {
 	}
 	s.usage.Servi(k)
 }
-
-// copyBufs : tampons de copie des segments servis (un par téléchargement en cours).
-var copyBufs = sync.Pool{New: func() any { b := make([]byte, 256<<10); return &b }}
 
 func (s *server) done(w http.ResponseWriter, r *http.Request) {
 	// openN ne vient que du jeton signé : impossible de marquer l'ouverture d'un autre.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // États d'une commande (colonne commandes.etat).
@@ -49,7 +50,8 @@ func jourDe(t time.Time) int64 { return paris.Etiquette(t) }
 var (
 	ErrSignature    = errors.New("signature du webhook invalide")
 	ErrPrestataire  = errors.New("réponse du prestataire refusée")
-	ErrOccupe       = errors.New("serveur occupé")
+	ErrOccupe       = privacypass.ErrOccupe
+	ErrJeton        = privacypass.ErrJeton
 	ErrConflit      = errors.New("pass déjà utilisé pour une commande")
 	ErrMoyen        = errors.New("moyen de paiement non proposé")
 	ErrFormule      = errors.New("formule invalide")

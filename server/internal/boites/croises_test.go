@@ -191,7 +191,7 @@ func boitesAleatoire(t *testing.T, graine uint64, pas int) {
 			if err != nil {
 				t.Fatal(i, err)
 			}
-			segs := segments(m)
+			segs := decoupe(m)
 			for n, s := range segs[:r.IntN(len(segs)+1)] {
 				if err := f.s.RecevoirSegment(x.id, n, s); err != nil {
 					t.Fatal(i, err)

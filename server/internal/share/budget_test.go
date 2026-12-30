@@ -6,16 +6,6 @@ import (
 	"time"
 )
 
-func TestReadBudgetValues(t *testing.T) {
-	for _, b := range Buckets {
-		last := SegmentCount(b) - 1
-		want := 2*int64(Header+b*ChunkCT) + int64(SegmentSize(b, 0)) + int64(SegmentSize(b, last))
-		if got := ReadBudget(b); got != want {
-			t.Fatalf("palier %d : %d, attendu %d", b, got, want)
-		}
-	}
-}
-
 // Une lecture complète plus un nouvel essai de chaque segment passent ; au-delà
 // du budget, ErrBudget. Le budget est propre à chaque ouverture.
 func TestOpenSegmentBudget(t *testing.T) {

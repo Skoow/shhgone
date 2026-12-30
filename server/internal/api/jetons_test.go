@@ -11,6 +11,7 @@ import (
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 	"github.com/skoow/shhdrop/server/internal/share"
 )
 
@@ -66,7 +67,7 @@ func (e envPaiement) jetonsEssai(t *testing.T, pass, offre string, n int) ([]str
 		Emetteur string `json:"emetteur"`
 		Cles     []struct{ Jour, Offre, SPKI string }
 	}
-	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || cl.Emetteur != "shhgone.test" || len(cl.Cles) != 3*(paiement.JoursAvance+1) {
+	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || cl.Emetteur != "shhgone.test" || len(cl.Cles) != 3*(privacypass.JoursAvance+1) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	spki, _ := enc.DecodeString(cl.Cles[map[string]int{"plus": 0, "pro": 1}[offre]].SPKI)
@@ -76,7 +77,7 @@ func (e envPaiement) jetonsEssai(t *testing.T, pass, offre string, n int) ([]str
 	}
 	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
 	kid := sha256.Sum256(spki)
-	dd := sha256.Sum256(paiement.Defi("shhgone.test"))
+	dd := sha256.Sum256(privacypass.Defi("shhgone.test"))
 	var reqs []string
 	var msgs [][]byte
 	var states []blindrsa.State

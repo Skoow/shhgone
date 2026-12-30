@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
-	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // Jetons anonymes de l'annuaire (conception de la messagerie §6 ; plan de l'étape 1, tâche 6) :
@@ -53,19 +53,19 @@ func (s Sorte) String() string {
 	return ""
 }
 
-// JoursAvance : jours de clés publiées d'avance (comme paiement.JoursAvance).
-const JoursAvance = paiement.JoursAvance
+// JoursAvance : jours de clés publiées d'avance.
+const JoursAvance = privacypass.JoursAvance
 
 // ErrJeton : jeton refusé (forme, clé inconnue ou échue, signature, déjà dépensé), une seule
 // erreur pour toutes les causes (celle des offres).
-var ErrJeton = paiement.ErrJeton
+var ErrJeton = privacypass.ErrJeton
 
 // cleJeton : clé d'une sorte pour un jour et sa signature (Signataire.CleJetons) ; SK nil :
 // absente de la base (pas encore tirée).
 type cleJeton struct {
 	jour  int64
 	sorte Sorte
-	paiement.Cle
+	privacypass.Cle
 	sig []byte
 }
 
@@ -75,7 +75,7 @@ type jetons struct {
 	now      func() time.Time
 	emetteur string
 	signe    Signataire
-	places   paiement.Places
+	places   privacypass.Places
 	mu       sync.Mutex
 	cache    []cleJeton // de la veille à J+JoursAvance, absentes comprises
 	purge    int64      // jour de la dernière purge
@@ -112,7 +112,7 @@ func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 			i = k
 		}
 	}
-	k, _, err := paiement.LireCle(j.db, `SELECT sk FROM annuaire_cles WHERE jour=? AND sorte=?`,
+	k, _, err := privacypass.LireCle(j.db, `SELECT sk FROM annuaire_cles WHERE jour=? AND sorte=?`,
 		`INSERT OR IGNORE INTO annuaire_cles(jour, sorte, sk) VALUES(?,?,?)`, []any{jour, s}, creer)
 	if err != nil {
 		return cleJeton{}, err
@@ -160,7 +160,7 @@ func (s *Service) Emetteur() string { return s.jetons.emetteur }
 
 // EmettreJetons : signe en aveugle les demandes de jetons (TokenRequest) du compte h avec les clés
 // du jour ; toutes vérifiées avant de compter (limits.AllowJetonsAnnuaire, tout ou rien) et de
-// signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; places de signature prises (paiement.ErrOccupe, rien n'est
+// signer. Refus : demande d'une autre clé ou mal formée, lot vide (ErrRequete) ; places de signature prises (privacypass.ErrOccupe, rien n'est
 // compté) ; limite du jour (compte.ErrLimit, jusqu'à minuit à Paris).
 func (s *Service) EmettreJetons(h [16]byte, reqs Lots) (sigs Lots, err error) {
 	if len(reqs[0])+len(reqs[1])+len(reqs[2]) == 0 {
@@ -204,7 +204,7 @@ func (j *jetons) depenser(s Sorte, jeton []byte) error {
 // verifier : jeton de la sorte s (clé du jour ou de la veille, défi, signature), dépensé ou non.
 func (j *jetons) verifier(s Sorte, jeton []byte) error {
 	auj := paris.Etiquette(j.now())
-	return paiement.VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
+	return privacypass.VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
 		var pk *rsa.PublicKey
 		for _, jour := range []int64{auj, auj - jourS} {
 			c, err := j.cle(jour, s, false)
@@ -220,8 +220,8 @@ func (j *jetons) verifier(s Sorte, jeton []byte) error {
 }
 
 // marquer : garde l'empreinte SHA-256 du jeton avec le jour, rien d'autre ; déjà dépensé : ErrJeton.
-func (j *jetons) marquer(db paiement.Executeur, jeton []byte) error {
-	return paiement.Marquer(db, `INSERT OR IGNORE INTO annuaire_depenses(h, jour) VALUES(?,?)`, jeton, paris.Etiquette(j.now()))
+func (j *jetons) marquer(db privacypass.Executeur, jeton []byte) error {
+	return privacypass.Marquer(db, `INSERT OR IGNORE INTO annuaire_depenses(h, jour) VALUES(?,?)`, jeton, paris.Etiquette(j.now()))
 }
 
 // DepenserJeton : dépense sans session un jeton de la sorte so (ErrJeton sinon) ; sert à la

@@ -3,72 +3,19 @@ package paiement
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
-// TestJetonsVecteursCommuns : engine/vectors/privacypass.json (produit par le moteur Rust,
-// blind-rsa-signatures) rejoué avec circl : même SPKI, même signature aveugle (déterministe),
-// jeton accepté.
-func TestJetonsVecteursCommuns(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "privacypass.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v map[string]string
-	json.Unmarshal(b, &v)
-	h := func(k string) []byte {
-		x, err := hex.DecodeString(v[k])
-		if err != nil || len(x) == 0 {
-			t.Fatal(k, err)
-		}
-		return x
-	}
-	k, err := x509.ParsePKCS8PrivateKey(h("sk_pkcs8_hex"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sk := k.(*rsa.PrivateKey)
-	spki, err := SPKI(&sk.PublicKey)
-	if err != nil || !bytes.Equal(spki, h("spki_hex")) {
-		t.Fatalf("SPKI différente de celle du moteur : %x", spki)
-	}
-	if kid := sha256.Sum256(spki); !bytes.Equal(kid[:], h("token_key_id_hex")) {
-		t.Fatal("token_key_id")
-	}
-	if !bytes.Equal(Defi(v["issuer_name"]), h("challenge_hex")) {
-		t.Fatal("défi")
-	}
-	req := h("token_request_hex")
-	sig, err := blindrsa.NewSigner(sk).BlindSign(req[3:])
-	if err != nil || !bytes.Equal(sig, h("token_response_hex")) {
-		t.Fatal("signature aveugle différente du moteur", err)
-	}
-	tok := h("token_hex")
-	ver, _ := blindrsa.NewVerifier(blindrsa.SHA384PSSDeterministic, &sk.PublicKey)
-	if err := ver.Verify(tok[:98], tok[98:]); err != nil {
-		t.Fatal("jeton du moteur refusé :", err)
-	}
-	d := sha256.Sum256(h("challenge_hex"))
-	if !bytes.Equal(tok[34:66], d[:]) || !bytes.Equal(tok[66:98], h("token_key_id_hex")) || binary.BigEndian.Uint16(tok) != TypeJeton {
-		t.Fatal("forme du jeton")
-	}
-}
-
-// client : côté appareil, avec circl (le moteur fait la même chose, vecteurs ci-dessus).
+// client : côté appareil, avec circl (le moteur fait la même chose, vecteurs de privacypass).
 func client(t testing.TB, spki []byte, emetteur string) (req []byte, finir func(sig []byte) []byte) {
 	t.Helper()
-	k, err := x509.ParsePKCS1PublicKey(spki[len(spkiPrefixe):])
+	k, err := x509.ParsePKCS1PublicKey(spki[len(spki)-270:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +23,7 @@ func client(t testing.TB, spki []byte, emetteur string) (req []byte, finir func(
 	nonce := make([]byte, 32)
 	rand.Read(nonce)
 	kid := sha256.Sum256(spki)
-	dd := sha256.Sum256(Defi(emetteur))
+	dd := sha256.Sum256(privacypass.Defi(emetteur))
 	msg := append(append(append([]byte{0, 2}, nonce...), dd[:]...), kid[:]...)
 	blinded, st, err := c.Blind(rand.Reader, msg)
 	if err != nil {
@@ -123,7 +70,7 @@ func autreCle(t *testing.T, j *Jetons, spki []byte) []byte {
 
 func clePour(t testing.TB, j *Jetons, o Offre, decalage int64) []byte {
 	cles, err := j.Cles()
-	if err != nil || len(cles) != 2*(JoursAvance+1) {
+	if err != nil || len(cles) != 2*(privacypass.JoursAvance+1) {
 		t.Fatal(err, len(cles))
 	}
 	auj := jourDe(j.now())
@@ -143,7 +90,7 @@ func clePour(t testing.TB, j *Jetons, o Offre, decalage int64) []byte {
 func TestJetonsClesAvance(t *testing.T) {
 	b, j := bancJetons(t)
 	cles, err := j.Cles()
-	if err != nil || len(cles) != 2*(JoursAvance+1) {
+	if err != nil || len(cles) != 2*(privacypass.JoursAvance+1) {
 		t.Fatal(err, len(cles))
 	}
 	auj := jourDe(b.now)
@@ -182,7 +129,7 @@ func TestJetonsClesAvance(t *testing.T) {
 		t.Fatal(err)
 	}
 	l3, err := j.Cles()
-	if err != nil || len(l3) != 2*(JoursAvance+1) || l3[0].Jour != auj+jourS {
+	if err != nil || len(l3) != 2*(privacypass.JoursAvance+1) || l3[0].Jour != auj+jourS {
 		t.Fatal(err, len(l3))
 	}
 	memes(l3)

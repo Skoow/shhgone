@@ -131,7 +131,7 @@ type Stockage struct {
 	MessagerieOccupe int64 `json:"octets_messagerie_occupes"`
 	Utilise          int64 `json:"utilise"`
 	Restant          int64 `json:"restant"`
-	// Reserve : dernier huitième du plafond, ouvert aux seuls nouveaux venus (share.StorageLimit).
+	// Reserve : dernier huitième du plafond, ouvert aux seuls nouveaux venus (blob.StorageLimit).
 	Reserve int64 `json:"reserve_nouveaux_venus"`
 	// GratuitUtilise, GratuitMax : place des partages gratuits vivants et part du plafond qui
 	// leur est ouverte (share.GratuitMax) ; au-delà, refus gratuit_sature (ROBUSTESSE-5).

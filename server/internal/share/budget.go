@@ -16,17 +16,6 @@ const DefaultEgressMax int64 = 250 << 30
 // payant (30 Gio de données, ≈ 30,01 Gio chiffrés) doit toujours tenir.
 const MinEgressMax int64 = 32 << 30
 
-// ReadBudget : octets qu'une ouverture (un jeton de téléchargement) peut lire au total.
-// Paquet v2 (spec §29.3) : une ouverture complète lit le segment 0 (en-tête, avant
-// l'enveloppe), le dernier segment (manifeste), puis les segments des éléments, dont à
-// nouveau le segment 0 ; le bourrage n'est jamais lu. Budget = une ouverture complète
-// (fichier + segment 0 + dernier segment) plus un nouvel essai de chaque segment
-// (fichier), soit 2 × fichier chiffré + segment 0 + dernier segment.
-// Sans borne, un jeton relirait le partage pendant 6 h.
-func ReadBudget(bucket int) int64 {
-	return 2*totalSize(bucket) + int64(SegmentSize(bucket, 0)) + int64(SegmentSize(bucket, SegmentCount(bucket)-1))
-}
-
 type openKey struct {
 	id    string
 	openN int

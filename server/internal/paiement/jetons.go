@@ -2,25 +2,17 @@ package paiement
 
 import (
 	"bytes"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"database/sql"
-	"encoding/binary"
 	"errors"
-	"math/big"
 	"sync"
 	"time"
 
-	"github.com/cloudflare/circl/blindsign/blindrsa"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
-// Jetons anonymes (conception du paiement §7) : Privacy Pass, émission RFC 9578 type 0x0002,
-// RSABSSA-SHA384-PSS-Deterministic (RFC 9474), RSA 2 048 bits, bibliothèque
-// github.com/cloudflare/circl v1.6.5 (exception écrite dans les règles du projet). Le client (moteur Rust,
-// blind-rsa-signatures 0.19.0) et ce serveur donnent les mêmes octets : vecteurs communs
-// engine/vectors/privacypass.json.
+// Jetons anonymes des offres (conception du paiement §7 ; format et signatures : privacypass).
 //
 // Clés (S9, révocation) : une paire par formule et par JOUR (jour de Paris depuis le point 14 du
 // 4 décembre, jourDe), tirée par le serveur à la
@@ -34,19 +26,6 @@ import (
 // différente pour un (jour, formule) déjà vu (web/src/paiement/jetons.ts). Limite : un serveur
 // qui donne à un appareil ses propres clés dès le premier contact n'est pas détecté par cet
 // appareil seul (§7, §15).
-
-// JoursAvance : jours de clés tirées et publiées à l'avance ; GET /api/payment/tokens/keys
-// sert les clés d'aujourd'hui à aujourd'hui + JoursAvance, des deux formules.
-const JoursAvance = 7
-
-const (
-	// TypeJeton et NK : RFC 9578 §6 (type 0x0002, authentificateur de 256 octets).
-	TypeJeton   = 0x0002
-	nkJeton     = 256
-	requeteLen  = 2 + 1 + nkJeton
-	jetonLen    = 2 + 32 + 32 + 32 + nkJeton
-	maxRequetes = MaxRequetes
-)
 
 // MaxRequetes : jetons au plus par demande d'émission (§7) : 100 depuis D42-97 (50 avec D42-85,
 // 10 avant ; 1 jeton = 10 Mio : 1 Go par demande, comme les 10 jetons de 100 Mio d'avant D42-85).
@@ -67,161 +46,14 @@ func EmisParJour(o Offre) int {
 	return reserve(o) / 10
 }
 
-// spkiPrefixe : début de la clé publique SPKI d'une clé RSA de 2 048 bits (exposant 65 537)
-// avec l'OID RSASSA-PSS, SHA-384, MGF1-SHA-384 et un sel de 48 octets (RFC 9578 §6.5), tel que
-// l'écrit blind-rsa-signatures (vecteurs) ; suivi de RSAPublicKey (PKCS #1, 270 octets).
-var spkiPrefixe = []byte{
-	0x30, 0x82, 0x01, 0x52, 0x30, 0x3d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a, 0x30, 0x30,
-	0xa0, 0x0d, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02,
-	0xa1, 0x1a, 0x30, 0x18, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08,
-	0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02,
-	0xa2, 0x03, 0x02, 0x01, 0x30, 0x03, 0x82, 0x01, 0x0f, 0x00,
-}
-
-// SPKI : clé publique au format du client (RFC 9578 §6.5).
-func SPKI(pk *rsa.PublicKey) ([]byte, error) {
-	if pk.N.BitLen() != 2048 || pk.E != 65537 {
-		return nil, errJeton
-	}
-	der := x509.MarshalPKCS1PublicKey(pk)
-	if len(der) != 270 {
-		return nil, errJeton
-	}
-	return append(bytes.Clone(spkiPrefixe), der...), nil
-}
-
-// Defi : TokenChallenge commun (type ‖ issuer_name ‖ contexte vide ‖ origine vide).
-func Defi(emetteur string) []byte {
-	d := []byte{0, TypeJeton}
-	d = binary.BigEndian.AppendUint16(d, uint16(len(emetteur)))
-	d = append(d, emetteur...)
-	return append(d, 0, 0, 0)
-}
-
-// Cle : clé d'émission (RSA 2 048 bits), sa clé publique SPKI et token_key_id (SHA-256 de SPKI).
-// Mêmes règles pour les jetons des offres, des appels et de l'annuaire (internal/annuaire).
-type Cle struct {
-	SK   *rsa.PrivateKey
-	SPKI []byte
-	Kid  [32]byte
-}
-
-// LireCle : clé lue par la requête lire (args) ; absente et creer : tirée, écrite par ecrire
-// (args puis la clé PKCS #1) puis relue (une autre requête a pu l'écrire entre-temps : la base
-// fait foi). ok faux : absente.
-func LireCle(db *sql.DB, lire, ecrire string, args []any, creer bool) (c Cle, ok bool, err error) {
-	var der []byte
-	err = db.QueryRow(lire, args...).Scan(&der)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		if !creer {
-			return Cle{}, false, nil
-		}
-		sk, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			return Cle{}, false, err
-		}
-		if _, err := db.Exec(ecrire, append(args, x509.MarshalPKCS1PrivateKey(sk))...); err != nil {
-			return Cle{}, false, err
-		}
-		if err := db.QueryRow(lire, args...).Scan(&der); err != nil {
-			return Cle{}, false, err
-		}
-	case err != nil:
-		return Cle{}, false, err
-	}
-	sk, err := x509.ParsePKCS1PrivateKey(der)
-	if err != nil {
-		return Cle{}, false, err
-	}
-	spki, err := SPKI(&sk.PublicKey)
-	if err != nil {
-		return Cle{}, false, err
-	}
-	return Cle{sk, spki, sha256.Sum256(spki)}, true, nil
-}
-
-// RequeteValide : TokenRequest pour c (RFC 9578 §6.2) : taille, type, dernier octet de
-// token_key_id, message aveuglé plus petit que le module.
-func (c Cle) RequeteValide(r []byte) bool {
-	return len(r) == requeteLen && binary.BigEndian.Uint16(r) == TypeJeton && r[2] == c.Kid[31] &&
-		new(big.Int).SetBytes(r[3:]).Cmp(c.SK.N) < 0
-}
-
-// Signer : signatures aveugles des demandes (vérifiées par RequeteValide), dans le même ordre ;
-// errJeton si l'une échoue.
-func (c Cle) Signer(reqs [][]byte) ([][]byte, error) {
-	sig := blindrsa.NewSigner(c.SK)
-	out := make([][]byte, len(reqs))
-	for i, r := range reqs {
-		var err error
-		if out[i], err = sig.BlindSign(r[3:]); err != nil {
-			return nil, errJeton
-		}
-	}
-	return out, nil
-}
-
-// VerifierJeton : jeton de type 2 pour le défi de emetteur, signé par la clé que cle trouve pour
-// son token_key_id (nil : inconnue ou échue) ; errJeton pour toute cause qui vient du jeton.
-func VerifierJeton(emetteur string, jeton []byte, cle func(kid []byte) (*rsa.PublicKey, error)) error {
-	if len(jeton) != jetonLen || binary.BigEndian.Uint16(jeton) != TypeJeton {
-		return errJeton
-	}
-	dd := sha256.Sum256(Defi(emetteur))
-	if !bytes.Equal(jeton[34:66], dd[:]) {
-		return errJeton
-	}
-	pk, err := cle(jeton[66:98])
-	if err != nil {
-		return err
-	}
-	if pk == nil {
-		return errJeton
-	}
-	v, err := blindrsa.NewVerifier(blindrsa.SHA384PSSDeterministic, pk)
-	if err != nil {
-		return err
-	}
-	if v.Verify(jeton[:98], jeton[98:]) != nil {
-		return errJeton
-	}
-	return nil
-}
-
-// Executeur : *sql.DB, ou *sql.Tx quand la dépense tient à d'autres écritures.
-type Executeur interface {
-	Exec(q string, args ...any) (sql.Result, error)
-}
-
-// Marquer : garde l'empreinte SHA-256 du jeton avec le jour (inserer : INSERT OR IGNORE de
-// (h, jour)) ; errJeton s'il est déjà dépensé.
-func Marquer(db Executeur, inserer string, jeton []byte, jour int64) error {
-	h := sha256.Sum256(jeton)
-	res, err := db.Exec(inserer, h[:], jour)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return errJeton
-	}
-	return nil
-}
-
-var (
-	errJeton = errors.New("jeton invalide")
-	// ErrJeton : jeton refusé (forme, clé inconnue ou échue, signature, déjà dépensé) ; même
-	// erreur pour toutes les causes.
-	ErrJeton = errJeton
-	// ErrPasDeJetons : pass inconnu, révoqué, échu, ou réserve (du mois ou du jour) épuisée.
-	ErrPasDeJetons = errors.New("aucun jeton disponible pour ce pass")
-)
+// ErrPasDeJetons : pass inconnu, révoqué, échu, ou réserve (du mois ou du jour) épuisée.
+var ErrPasDeJetons = errors.New("aucun jeton disponible pour ce pass")
 
 // cleJour : clé d'émission d'une formule pour un jour.
 type cleJour struct {
 	jour  int64
 	offre Offre
-	Cle
+	privacypass.Cle
 }
 
 // Jetons : clés du jour, émission et dépense, sur paiements.db.
@@ -230,12 +62,12 @@ type Jetons struct {
 	now      func() time.Time
 	emetteur string
 	mu       sync.Mutex
-	cache    []cleJour // de la veille à J+JoursAvance (au plus 3 × (JoursAvance + 2) entrées)
+	cache    []cleJour // de la veille à J+privacypass.JoursAvance (au plus 3 × (JoursAvance + 2) entrées)
 	// cpt : jetons émis, dépensés et rendus depuis le démarrage (tableau de bord, agregats.go).
 	cpt compteursJetons
-	// places : signatures en cours (placesEmission au plus) ; lots : demandes d'émission par pass
+	// places : signatures en cours ; lots : demandes d'émission par pass
 	// dans la minute lotsMinute (compteLots).
-	places     Places
+	places     privacypass.Places
 	lotsMu     sync.Mutex
 	lotsMinute int64
 	lots       map[[32]byte]int
@@ -243,7 +75,7 @@ type Jetons struct {
 
 // NouveauxJetons : emetteur = nom public du service (hôte de SHH_ORIGIN).
 func NouveauxJetons(db *sql.DB, now func() time.Time, emetteur string) *Jetons {
-	return &Jetons{db: db, now: now, emetteur: emetteur, places: NouvellesPlaces()}
+	return &Jetons{db: db, now: now, emetteur: emetteur, places: privacypass.NouvellesPlaces()}
 }
 
 // Emetteur : issuer_name du défi.
@@ -263,7 +95,7 @@ func (j *Jetons) cle(jour int64, o Offre, creer bool) (cleJour, bool, error) {
 	if o == offreAppel {
 		lire, ecrire, args = `SELECT sk FROM cles_appel WHERE jour=?`, `INSERT OR IGNORE INTO cles_appel(jour, sk) VALUES(?,?)`, []any{jour}
 	}
-	k, ok, err := LireCle(j.db, lire, ecrire, args, creer)
+	k, ok, err := privacypass.LireCle(j.db, lire, ecrire, args, creer)
 	if !ok || err != nil {
 		return cleJour{}, false, err
 	}
@@ -291,8 +123,8 @@ type CleDuJour struct {
 // jour croissant puis Plus, Pro. Une clé tirée ne change plus jusqu'à son effacement (Purger).
 func (j *Jetons) Cles() ([]CleDuJour, error) {
 	auj := jourDe(j.now())
-	out := make([]CleDuJour, 0, 2*(JoursAvance+1))
-	for d := int64(0); d <= JoursAvance; d++ {
+	out := make([]CleDuJour, 0, 2*(privacypass.JoursAvance+1))
+	for d := int64(0); d <= privacypass.JoursAvance; d++ {
 		jour := auj + d*jourS
 		for _, o := range []Offre{Plus, Pro} {
 			c, _, err := j.cle(jour, o, true)
@@ -308,44 +140,11 @@ func (j *Jetons) Cles() ([]CleDuJour, error) {
 // Bornes du calcul d'émission (OFFRES-4, campagne d'essais du 6 décembre : 100 signatures RSA
 // étaient calculées avant de vérifier la limite du jour, un porteur de pass occupait tout le
 // processeur sans rien dépenser).
-//   - placesEmission : émissions signées en même temps au plus (une demande pleine : 0,3 s d'un
-//     cœur) ; une demande attend sa place au plus attentePlace, puis ErrOccupe (503).
+//   - places : émissions signées en même temps (privacypass.Places) ; au-delà ErrOccupe (503).
 //   - LotsParMinute : demandes d'émission au plus par pass et par minute (fenêtre fixe, mémoire
 //     seulement, perdue au redémarrage) ; au-delà ErrTrop (429). Un partage Pro de 20 Go demande
 //     21 lots répartis sur tout l'envoi, et la limite du jour d'un pass Pro tient en 31 lots.
-const (
-	placesEmission = 2
-	attentePlace   = 2 * time.Second
-	LotsParMinute  = 40
-)
-
-// Places : signatures aveugles en cours (placesEmission au plus), une file par service qui signe.
-type Places chan struct{}
-
-// NouvellesPlaces : placesEmission places libres.
-func NouvellesPlaces() Places { return make(Places, placesEmission) }
-
-// Prendre : une place, attendue au plus attentePlace, puis ErrOccupe ; Rendre après la signature.
-func (p Places) Prendre() error { return p.prendre(attentePlace) }
-
-func (p Places) prendre(attente time.Duration) error {
-	select {
-	case p <- struct{}{}:
-		return nil
-	default:
-	}
-	t := time.NewTimer(attente)
-	defer t.Stop()
-	select {
-	case p <- struct{}{}:
-		return nil
-	case <-t.C:
-		return ErrOccupe
-	}
-}
-
-// Rendre : libère une place prise par Prendre.
-func (p Places) Rendre() { <-p }
+const LotsParMinute = 40
 
 var (
 	// ErrLimiteJour : limite du jour du pass atteinte (EmisParJour) alors que la réserve du mois
@@ -380,10 +179,10 @@ func (j *Jetons) compteLots(q [32]byte) bool {
 // OFFRES-4 (campagne d'essais du 6 décembre) : la limite par minute, puis le pass (valable,
 // réserve du mois et limite du jour, lecture seule) sont vérifiés AVANT toute signature ; le
 // décompte, en transaction après la signature, revérifie (une course entre deux demandes du même
-// pass est refusée sans rien décompter). Signatures dans une des placesEmission places.
+// pass est refusée sans rien décompter). Signatures dans une des places.
 func (j *Jetons) Emettre(s *Service, p Pass, requetes [][]byte) ([][]byte, Offre, error) {
-	if len(requetes) == 0 || len(requetes) > maxRequetes {
-		return nil, 0, errJeton
+	if len(requetes) == 0 || len(requetes) > MaxRequetes {
+		return nil, 0, ErrJeton
 	}
 	if !j.compteLots(p.Empreinte()) {
 		return nil, 0, ErrTrop
@@ -400,7 +199,7 @@ func (j *Jetons) Emettre(s *Service, p Pass, requetes [][]byte) ([][]byte, Offre
 	for _, r := range requetes {
 		// Message aveuglé plus grand que le module : refusé avant de rien décompter.
 		if !c.RequeteValide(r) {
-			return nil, 0, errJeton
+			return nil, 0, ErrJeton
 		}
 	}
 	if err := j.places.Prendre(); err != nil {
@@ -426,7 +225,7 @@ func (j *Jetons) Emettre(s *Service, p Pass, requetes [][]byte) ([][]byte, Offre
 func (j *Jetons) Depenser(jeton []byte) (Offre, error) {
 	auj := jourDe(j.now())
 	var trouvee *cleJour
-	err := VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
+	err := privacypass.VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
 		for _, jour := range []int64{auj, auj - jourS} {
 			for _, o := range []Offre{Plus, Pro} {
 				c, ok, err := j.cle(jour, o, false)
@@ -446,7 +245,7 @@ func (j *Jetons) Depenser(jeton []byte) (Offre, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := Marquer(j.db, `INSERT OR IGNORE INTO depenses(h, jour) VALUES(?,?)`, jeton, auj); err != nil {
+	if err := privacypass.Marquer(j.db, `INSERT OR IGNORE INTO depenses(h, jour) VALUES(?,?)`, jeton, auj); err != nil {
 		return 0, err
 	}
 	j.cpt.depenses[trouvee.offre].Add(1)

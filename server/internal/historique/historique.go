@@ -15,7 +15,7 @@
 //   - au redémarrage, la journée en cours reprend ses totaux depuis la base (les compteurs du
 //     processus repartent de zéro : la différence reste juste) ;
 //   - gardé Garde jours (aujourd'hui compris), puis effacé (à l'ouverture et à chaque jour) ;
-//   - dates du fichier effacées par l'entretien (share.ScrubDataTimes) ;
+//   - dates du fichier effacées par l'entretien (janitor.brouillerDates) ;
 //   - le tableau de bord est un plus : une erreur ici ne coupe jamais le service.
 //
 // Ce que la base dit, et pas plus : l'activité totale de chaque jour (combien de partages,

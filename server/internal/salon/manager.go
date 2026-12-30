@@ -496,10 +496,10 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	if partages+salons+reserveCreation > share.StorageLimit(m.cfg.StorageMax, true) {
+	if partages+salons+reserveCreation > blob.StorageLimit(m.cfg.StorageMax, true) {
 		return 0, ErrSansPlace // même un nouveau venu n'aurait pas la place : rien ne passera
 	}
-	if partages+salons+reserveCreation > share.StorageLimit(m.cfg.StorageMax, nouveau) {
+	if partages+salons+reserveCreation > blob.StorageLimit(m.cfg.StorageMax, nouveau) {
 		return 0, ErrBusy
 	}
 	// Place du bloc prise avant l'insertion (une destruction de ce salon, même immédiate,

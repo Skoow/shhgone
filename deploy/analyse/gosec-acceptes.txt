@@ -222,7 +222,7 @@ G115	server/internal/boites/boites.go	t.Rang = uint64(r)
 G115	server/internal/boites/connexion.go	if c.code.CompareAndSwap(0, int32(code)) {
 G115	server/internal/compte/bannir.go	v := BanVue{ID: idBan(l.id), Debut: dateJour(l.debut), Motif: uint8(l.motif), SalonsFermes: int(l.fermes)}
 G115	server/internal/compte/webauthntest/webauthntest.go	ad = binary.BigEndian.AppendUint16(ad, uint16(len(p.ID)))
-G115	server/internal/paiement/jetons.go	d = binary.BigEndian.AppendUint16(d, uint16(len(emetteur)))
+G115	server/internal/privacypass/privacypass.go	d = binary.BigEndian.AppendUint16(d, uint16(len(emetteur)))
 G115	server/internal/paiement/service.go	e.Etat, e.Offre = nomsEtats[etat], Offre(offre)
 G115	server/internal/paiement/service.go	e.JourReste = max(0, min(jetons, EmisParJour(Offre(offre))-emisN))
 G115	server/internal/paiement/service.go	e.Offre, e.Fin, e.Debut = Offre(offre), fin, debut
@@ -324,7 +324,7 @@ G304	server/internal/share/kill.go	f, err := os.OpenFile(p, os.O_RDWR|os.O_CREAT
 
 # G505 (1) : HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), validé par le propriétaire le
 # 22 novembre (docs/regles-projet.md) ; jamais pour protéger un contenu.
-G505	server/internal/api/handlers_salon_appel.go	"crypto/sha1" //nolint:gosec // HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), pas un choix
+G505	server/internal/api/turn.go	"crypto/sha1" //nolint:gosec // HMAC-SHA1 imposé par le protocole TURN (identifiants temporaires « REST »), pas un choix
 
 # G602 (3) : Faux positif : index bornés juste avant (n < nbSieges ; i ≥ 0 et i < len(nomsPlans)).
 G602	server/internal/salon/relais.go	copy(nonces[n][:], ev.enr[10:26])

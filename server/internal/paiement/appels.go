@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // Jetons d'appel (décision du propriétaire du 6 décembre, campagne d'essais, n° 30 ; remplace la
@@ -59,8 +60,8 @@ var ErrLimiteAppels = errors.New("limite d'appels du jour atteinte")
 // par jour croissant. Mêmes règles que Cles (S17 sur l'appareil).
 func (j *Jetons) ClesAppel() ([]CleDuJour, error) {
 	auj := jourDe(j.now())
-	out := make([]CleDuJour, 0, JoursAvance+1)
-	for d := int64(0); d <= JoursAvance; d++ {
+	out := make([]CleDuJour, 0, privacypass.JoursAvance+1)
+	for d := int64(0); d <= privacypass.JoursAvance; d++ {
 		jour := auj + d*jourS
 		c, _, err := j.cle(jour, offreAppel, true)
 		if err != nil {
@@ -96,7 +97,7 @@ func (j *Jetons) EmettreAppel(s *Service, p Pass, requete []byte) ([]byte, error
 		return nil, err
 	}
 	if !c.RequeteValide(requete) {
-		return nil, errJeton
+		return nil, ErrJeton
 	}
 	if err := j.places.Prendre(); err != nil {
 		return nil, err
@@ -153,7 +154,7 @@ func (s *Service) prendreAppel(p Pass, o Offre, auj int64) error {
 // est refusé ici, et un jeton d'appel l'est par Depenser (clés différentes).
 func (j *Jetons) DepenserAppel(jeton []byte) error {
 	auj := jourDe(j.now())
-	err := VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
+	err := privacypass.VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
 		c, ok, err := j.cle(auj, offreAppel, false)
 		if !ok || err != nil || !bytes.Equal(c.Kid[:], kid) {
 			return nil, err
@@ -163,7 +164,7 @@ func (j *Jetons) DepenserAppel(jeton []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := Marquer(j.db, `INSERT OR IGNORE INTO depenses(h, jour) VALUES(?,?)`, jeton, auj); err != nil {
+	if err := privacypass.Marquer(j.db, `INSERT OR IGNORE INTO depenses(h, jour) VALUES(?,?)`, jeton, auj); err != nil {
 		return err
 	}
 	j.cpt.appelsDepenses.Add(1)

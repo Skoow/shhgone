@@ -4,11 +4,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
-	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // Routes de l'annuaire écrites par le compte connecté (conception de la messagerie §6 ; plan de
@@ -73,7 +74,7 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusForbidden, "fenetre")
 	case errors.Is(err, annuaire.ErrPreuve):
 		writeErr(w, http.StatusForbidden, "preuve")
-	case errors.Is(err, paiement.ErrOccupe):
+	case errors.Is(err, privacypass.ErrOccupe):
 		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
 	default:
 		failCompte(w, err)
@@ -556,4 +557,22 @@ func (a annuaireAPI) acquitter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// privateToken : « Authorization: PrivateToken token=<base64url> » (RFC 9577), présent au plus
+// une fois ; absent : nil, nil ; mal formé : errBadRequest.
+func privateToken(r *http.Request) ([]byte, error) {
+	v := r.Header.Values("Authorization")
+	if len(v) == 0 {
+		return nil, nil
+	}
+	t, ok := strings.CutPrefix(v[0], "PrivateToken token=")
+	if len(v) != 1 || !ok {
+		return nil, errBadRequest
+	}
+	j, err := b64.DecodeString(strings.TrimSuffix(strings.TrimPrefix(t, `"`), `"`))
+	if err != nil {
+		return nil, errBadRequest
+	}
+	return j, nil
 }

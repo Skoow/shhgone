@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
-	"github.com/skoow/shhdrop/server/internal/share"
+	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
 // Fichiers de la messagerie (photos, vocaux, vidéos, documents ; conception de la messagerie §9) :
-// fichiers chiffrés de bout en bout, au format des partages (share/sizing.go), chacun dans une
+// fichiers chiffrés de bout en bout, au format commun (segments/segments.go), chacun dans une
 // boîte. Le serveur n'en connaît que l'identifiant, tiré au hasard par le client, la boîte,
 // l'empreinte du lecteur qui l'envoie, le nombre de morceaux de 64 Kio et l'heure de fin ; ni nom,
 // ni type, ni clé, ni minuteur : ils sont dans le message chiffré.
@@ -44,10 +44,10 @@ const (
 )
 
 // PlaceAuteur : octets gardés au plus des fichiers d'un même lecteur dans une boîte.
-var PlaceAuteur = share.TotalSize(MorceauxMax)
+var PlaceAuteur = segments.TotalSize(MorceauxMax)
 
 // ErrFichier : fichier inconnu, effacé, d'une autre boîte, ou qui n'attend pas ce lecteur.
-var ErrFichier = share.ErrNotFound
+var ErrFichier = segments.ErrNotFound
 
 // schemaFichiers : masque : segments reçus (bit n % 8 de l'octet n / 8), NULL une fois prêt ; fin :
 // heure d'effacement, en heures depuis 1970 UTC, seule heure de cette base.
@@ -73,7 +73,7 @@ type fichiers struct {
 	max    int64
 	// placeMu : « place libre ? » et la réservation, une création à la fois.
 	placeMu sync.Mutex
-	flux    share.Streams // lectures en cours, par nom de fichier
+	flux    segments.Streams // lectures en cours, par nom de fichier
 
 	mu   sync.Mutex
 	vifs map[[16]byte]*vif
@@ -83,7 +83,7 @@ type fichiers struct {
 type vif struct {
 	vu    time.Time          // création ou dernier segment reçu
 	ecrit int64              // octets reçus, renvois compris (EcritureMax)
-	lus   map[[32]byte]int64 // octets servis par lecteur (share.ReadBudget)
+	lus   map[[32]byte]int64 // octets servis par lecteur (segments.ReadBudget)
 }
 
 // reserverFichier : variable pour les tests (disque plein).
@@ -188,11 +188,11 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 	}
 	v, boite := deriver(e)
 	l := lecteur(j)
-	taille := share.TotalSize(morceaux)
+	taille := segments.TotalSize(morceaux)
 	s.fic.placeMu.Lock()
 	defer s.fic.placeMu.Unlock()
 	autres, err := s.fic.autres()
-	plein := err != nil || autres+s.Place()+taille > share.StorageLimit(s.fic.max, false)
+	plein := err != nil || autres+s.Place()+taille > blob.StorageLimit(s.fic.max, false)
 	existe := false
 	err = s.tx(func(tx *sql.Tx) error {
 		var g []byte
@@ -227,11 +227,11 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 			boite[:], l[:]).Scan(&n, &m); err != nil {
 			return err
 		}
-		if plein || n*share.Header+m*share.ChunkCT+taille > PlaceAuteur {
+		if plein || n*segments.Header+m*segments.ChunkCT+taille > PlaceAuteur {
 			return ErrPleine
 		}
 		_, err = tx.Exec(`INSERT INTO fichiers(fichier, boite, auteur, morceaux, fin, masque) VALUES(?,?,?,?,?,?)`,
-			id[:], boite[:], l[:], morceaux, s.finFichier(), make([]byte, (share.SegmentCount(morceaux)+7)/8))
+			id[:], boite[:], l[:], morceaux, s.finFichier(), make([]byte, (segments.SegmentCount(morceaux)+7)/8))
 		return err
 	})
 	if err != nil {
@@ -250,7 +250,7 @@ func (s *Service) CreerFichier(e, j [32]byte, id [16]byte, morceaux int) (EtatFi
 		return EtatFichier{}, err
 	}
 	s.toucher(id)
-	return EtatFichier{Morceaux: morceaux, Masque: make([]byte, (share.SegmentCount(morceaux)+7)/8)}, nil
+	return EtatFichier{Morceaux: morceaux, Masque: make([]byte, (segments.SegmentCount(morceaux)+7)/8)}, nil
 }
 
 // OuvrirFichier : état du fichier id de la boîte pour le lecteur de jeton j : son auteur (envoi à
@@ -400,7 +400,7 @@ func (s *Service) EnvoiOuvert(id [16]byte) (ouvert bool, err error) {
 // RecevoirSegment : segment n du fichier id, écrit et synchronisé, puis noté en base ; accusé, il
 // survit à un redémarrage. Le dernier rend le fichier prêt et fixe qui l'attend : les autres
 // lecteurs de la boîte à cet instant (aucun : fichier effacé). Refus : ErrFichier (inconnu, effacé
-// ou déjà prêt) ; share.ErrBadRequest (n, taille) ; share.ErrBudget (EcritureMax).
+// ou déjà prêt) ; segments.ErrBadRequest (n, taille) ; segments.ErrBudget (EcritureMax).
 func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 	var morceaux int
 	err := s.db.QueryRow(`SELECT morceaux FROM fichiers WHERE fichier=? AND masque IS NOT NULL`, id[:]).Scan(&morceaux)
@@ -410,21 +410,21 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 	if err != nil {
 		return err
 	}
-	if n < 0 || n >= share.SegmentCount(morceaux) || len(corps) != share.SegmentSize(morceaux, n) {
-		return share.ErrBadRequest
+	if n < 0 || n >= segments.SegmentCount(morceaux) || len(corps) != segments.SegmentSize(morceaux, n) {
+		return segments.ErrBadRequest
 	}
 	s.fic.mu.Lock()
 	v := s.vifLocked(id)
-	trop := v.ecrit+int64(len(corps)) > EcritureMax*share.TotalSize(morceaux)
+	trop := v.ecrit+int64(len(corps)) > EcritureMax*segments.TotalSize(morceaux)
 	if !trop {
 		v.ecrit += int64(len(corps))
 		v.vu = s.now()
 	}
 	s.fic.mu.Unlock()
 	if trop {
-		return share.ErrBudget
+		return segments.ErrBudget
 	}
-	if err := s.fic.st.WriteAtSync(nomBlob(id), share.SegOffset(morceaux, n), corps); err != nil {
+	if err := s.fic.st.WriteAtSync(nomBlob(id), segments.SegOffset(morceaux, n), corps); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ErrFichier // effacé pendant l'envoi
 		}
@@ -441,7 +441,7 @@ func (s *Service) RecevoirSegment(id [16]byte, n int, corps []byte) error {
 			return err
 		}
 		masque[n/8] |= 1 << (n % 8)
-		if !complet(masque, share.SegmentCount(morceaux)) {
+		if !complet(masque, segments.SegmentCount(morceaux)) {
 			_, err := tx.Exec(`UPDATE fichiers SET masque=? WHERE fichier=?`, masque, id[:])
 			return err
 		}
@@ -493,7 +493,7 @@ func (x *LectureFichier) Read(p []byte) (int, error) {
 	return x.Section.Read(p)
 }
 
-// Context : annulé à l'effacement du fichier (cause share.ErrRevoked), ou par le parent.
+// Context : annulé à l'effacement du fichier (cause segments.ErrRevoked), ou par le parent.
 func (x *LectureFichier) Context() context.Context { return x.ctx }
 
 func (x *LectureFichier) Close() error {
@@ -502,8 +502,8 @@ func (x *LectureFichier) Close() error {
 }
 
 // LireSegment : segment n du fichier prêt id pour le lecteur attendu d'empreinte l
-// (EtatFichier.Lecteur). Refus : ErrFichier ; share.ErrBadRequest (n) ; share.ErrBudget
-// (share.ReadBudget par lecteur : le fichier deux fois).
+// (EtatFichier.Lecteur). Refus : ErrFichier ; segments.ErrBadRequest (n) ; segments.ErrBudget
+// (segments.ReadBudget par lecteur : le fichier deux fois).
 func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n int) (_ *LectureFichier, err error) {
 	// Inscrite avant la vérification : un effacement coupe la lecture, ou elle ne le voit plus.
 	ctx, fin := s.fic.flux.Start(ctx, nomBlob(id))
@@ -520,11 +520,11 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 	if err != nil {
 		return nil, err
 	}
-	if n < 0 || n >= share.SegmentCount(morceaux) {
-		return nil, share.ErrBadRequest
+	if n < 0 || n >= segments.SegmentCount(morceaux) {
+		return nil, segments.ErrBadRequest
 	}
-	taille := int64(share.SegmentSize(morceaux, n))
-	sec, err := s.fic.st.Open(nomBlob(id), share.SegOffset(morceaux, n), taille)
+	taille := int64(segments.SegmentSize(morceaux, n))
+	sec, err := s.fic.st.Open(nomBlob(id), segments.SegOffset(morceaux, n), taille)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrFichier
 	}
@@ -533,14 +533,14 @@ func (s *Service) LireSegment(ctx context.Context, id [16]byte, l [32]byte, n in
 	}
 	s.fic.mu.Lock()
 	v := s.vifLocked(id)
-	trop := v.lus[l]+taille > share.ReadBudget(morceaux)
+	trop := v.lus[l]+taille > segments.ReadBudget(morceaux)
 	if !trop {
 		v.lus[l] += taille
 	}
 	s.fic.mu.Unlock()
 	if trop {
 		sec.Close()
-		return nil, share.ErrBudget
+		return nil, segments.ErrBudget
 	}
 	return &LectureFichier{Section: sec, ctx: ctx, fin: fin}, nil
 }

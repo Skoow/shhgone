@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/blob"
-	"github.com/skoow/shhdrop/server/internal/share"
+	"github.com/skoow/shhdrop/server/internal/segments"
 )
 
 // bancF : banc avec les fichiers ouverts, et une boîte d'un auteur et de deux autres lecteurs.
@@ -50,10 +50,10 @@ func (f *bancF) ouvrirFichiers(t testing.TB) {
 
 func id16() (x [16]byte) { rand.Read(x[:]); return x }
 
-func segments(morceaux int) [][]byte {
-	out := make([][]byte, share.SegmentCount(morceaux))
+func decoupe(morceaux int) [][]byte {
+	out := make([][]byte, segments.SegmentCount(morceaux))
 	for n := range out {
-		out[n] = make([]byte, share.SegmentSize(morceaux, n))
+		out[n] = make([]byte, segments.SegmentSize(morceaux, n))
 		rand.Read(out[n])
 	}
 	return out
@@ -66,7 +66,7 @@ func (f *bancF) envoyer(t testing.TB, morceaux int) ([16]byte, [][]byte) {
 	if _, err := f.s.CreerFichier(f.e, f.a, id, morceaux); err != nil {
 		t.Fatal(err)
 	}
-	segs := segments(morceaux)
+	segs := decoupe(morceaux)
 	for n, x := range segs {
 		if err := f.s.RecevoirSegment(id, n, x); err != nil {
 			t.Fatal(err)
@@ -109,12 +109,12 @@ func (f *bancF) absent(t testing.TB, id [16]byte) {
 // Envoi dans le désordre, lecture par chaque attendu, effacement quand le dernier a fini.
 func TestFichierEnvoiEtLecture(t *testing.T) {
 	f := bancFichiers(t)
-	id, segs := id16(), segments(130)
+	id, segs := id16(), decoupe(130)
 	x, err := f.s.CreerFichier(f.e, f.a, id, 130)
 	if err != nil || x.Pret || x.Morceaux != 130 || !bytes.Equal(x.Masque, []byte{0}) || x.Lecteur != [32]byte{} {
 		t.Fatalf("%+v %v", x, err)
 	}
-	if f.s.OctetsFichiers() != share.TotalSize(130) || f.s.Place() != 1<<20+share.TotalSize(130) {
+	if f.s.OctetsFichiers() != segments.TotalSize(130) || f.s.Place() != 1<<20+segments.TotalSize(130) {
 		t.Fatal("place comptée :", f.s.OctetsFichiers(), f.s.Place())
 	}
 	for _, n := range []int{2, 0, 1} {
@@ -183,7 +183,7 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.absent(t, id)
-		if err := f.s.RecevoirSegment(id, 1, make([]byte, share.SegmentSize(100, 1))); !errors.Is(err, ErrFichier) {
+		if err := f.s.RecevoirSegment(id, 1, make([]byte, segments.SegmentSize(100, 1))); !errors.Is(err, ErrFichier) {
 			t.Fatal(err)
 		}
 	})
@@ -201,7 +201,7 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 		if err := f.s.FinirFichier(f.boite, f.a, id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Read(make([]byte, 1)); !errors.Is(err, share.ErrRevoked) {
+		if _, err := r.Read(make([]byte, 1)); !errors.Is(err, segments.ErrRevoked) {
 			t.Fatal("lecture non coupée :", err)
 		}
 		f.absent(t, id)
@@ -230,7 +230,7 @@ func TestFichierEffaceALaFinDuMinuteur(t *testing.T) {
 // Coupure ou redémarrage : l'auteur retrouve ce qui manque ; une création rejouée ne change rien.
 func TestFichierRepriseApresCoupure(t *testing.T) {
 	f := bancFichiers(t)
-	id, segs := id16(), segments(10*64)
+	id, segs := id16(), decoupe(10*64)
 	if _, err := f.s.CreerFichier(f.e, f.a, id, 10*64); err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestFichierRepriseApresCoupure(t *testing.T) {
 			t.Fatalf("%+v %v", x, err)
 		}
 	}
-	if f.s.OctetsFichiers() != share.TotalSize(10*64) {
+	if f.s.OctetsFichiers() != segments.TotalSize(10*64) {
 		t.Fatal("place comptée deux fois :", f.s.OctetsFichiers())
 	}
 	for n := 1; n < 9; n++ {
@@ -269,7 +269,7 @@ func TestFichierRepriseApresCoupure(t *testing.T) {
 // Segments envoyés en même temps, renvois compris : le fichier est prêt une fois, entier.
 func TestFichierSegmentsSimultanes(t *testing.T) {
 	f := bancFichiers(t)
-	id, segs := id16(), segments(6*64+1)
+	id, segs := id16(), decoupe(6*64+1)
 	if _, err := f.s.CreerFichier(f.e, f.a, id, 6*64+1); err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestFichierSegmentsSimultanes(t *testing.T) {
 	for n, x := range segs {
 		for range 2 {
 			wg.Go(func() {
-				if err := f.s.RecevoirSegment(id, n, x); err != nil && !errors.Is(err, ErrFichier) && !errors.Is(err, share.ErrBudget) {
+				if err := f.s.RecevoirSegment(id, n, x); err != nil && !errors.Is(err, ErrFichier) && !errors.Is(err, segments.ErrBudget) {
 					t.Error(err)
 				}
 			})
@@ -339,7 +339,7 @@ func TestFichierRefus(t *testing.T) {
 		}
 	}
 	for _, n := range []int{-1, 2, 9999} {
-		if _, err := f.lireSeg(id, f.b, n); !errors.Is(err, share.ErrBadRequest) {
+		if _, err := f.lireSeg(id, f.b, n); !errors.Is(err, segments.ErrBadRequest) {
 			t.Errorf("lecture du segment %d : %v", n, err)
 		}
 	}
@@ -351,7 +351,7 @@ func TestFichierRefus(t *testing.T) {
 		n     int
 		corps []byte
 	}{{-1, segs[0]}, {2, segs[1]}, {0, segs[1]}, {1, segs[0]}, {0, segs[0][1:]}, {0, append(bytes.Clone(segs[0]), 0)}, {0, nil}} {
-		if err := f.s.RecevoirSegment(id2, c.n, c.corps); !errors.Is(err, share.ErrBadRequest) {
+		if err := f.s.RecevoirSegment(id2, c.n, c.corps); !errors.Is(err, segments.ErrBadRequest) {
 			t.Errorf("segment %d de %d octets : %v", c.n, len(c.corps), err)
 		}
 	}
@@ -363,18 +363,18 @@ func TestFichierRefus(t *testing.T) {
 // Octets reçus et servis bornés par fichier.
 func TestFichierOctetsBornes(t *testing.T) {
 	f := bancFichiers(t)
-	id, corps := id16(), segments(65)
+	id, corps := id16(), decoupe(65)
 	if _, err := f.s.CreerFichier(f.e, f.a, id, 65); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 3 {
-		if err := f.s.RecevoirSegment(id, 0, corps[0]); (err == nil) != (i < 2) || i == 2 && !errors.Is(err, share.ErrBudget) {
+		if err := f.s.RecevoirSegment(id, 0, corps[0]); (err == nil) != (i < 2) || i == 2 && !errors.Is(err, segments.ErrBudget) {
 			t.Fatal("renvoi", i, err)
 		}
 	}
 	id, _ = f.envoyer(t, 1)
 	for i := range 5 {
-		if _, err := f.lireSeg(id, f.b, 0); (err == nil) != (i < 4) || i == 4 && !errors.Is(err, share.ErrBudget) {
+		if _, err := f.lireSeg(id, f.b, 0); (err == nil) != (i < 4) || i == 4 && !errors.Is(err, segments.ErrBudget) {
 			t.Fatal("lecture", i, err)
 		}
 	}
@@ -387,10 +387,10 @@ func TestFichierOctetsBornes(t *testing.T) {
 func TestFichierPlace(t *testing.T) {
 	f := bancFichiers(t)
 	defer func(n int64) { PlaceAuteur = n }(PlaceAuteur)
-	if PlaceAuteur != share.TotalSize(MorceauxMax) || share.ContentBytes(MorceauxMax) != 5<<30 {
+	if PlaceAuteur != segments.TotalSize(MorceauxMax) || int64(MorceauxMax-1)<<16 != 5<<30 {
 		t.Fatal("un fichier de 5 Go doit tenir")
 	}
-	PlaceAuteur = share.TotalSize(16)
+	PlaceAuteur = segments.TotalSize(16)
 	refus := func(nom string, j [32]byte, morceaux int) {
 		t.Helper()
 		avant, lignes := f.s.OctetsFichiers(), f.compter(t, `SELECT count(*) FROM fichiers`)
@@ -415,7 +415,7 @@ func TestFichierPlace(t *testing.T) {
 
 	// Plafond commun : à l'octet près, réserve des partages comprise.
 	f.max = 1 << 30
-	f.autres = share.StorageLimit(f.max, false) - f.s.Place() - share.TotalSize(1) + 1
+	f.autres = blob.StorageLimit(f.max, false) - f.s.Place() - segments.TotalSize(1) + 1
 	f.ouvrirFichiers(t)
 	refus("plafond commun", f.c, 1)
 	f.autres--
@@ -472,7 +472,7 @@ func TestFichierLecteursRemplaces(t *testing.T) {
 	if _, err := f.s.Creer(f.e, [][32]byte{f.a}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.RecevoirSegment(id, 0, segments(1)[0]); !errors.Is(err, ErrFichier) {
+	if err := f.s.RecevoirSegment(id, 0, decoupe(1)[0]); !errors.Is(err, ErrFichier) {
 		t.Fatal(err)
 	}
 	f.absent(t, id)
@@ -510,7 +510,7 @@ func TestFichiersAbandonnes(t *testing.T) {
 		}
 	}
 	f.clk.Add(FichierSansSegment - time.Second)
-	if err := f.s.RecevoirSegment(lent, 0, segments(65)[0]); err != nil {
+	if err := f.s.RecevoirSegment(lent, 0, decoupe(65)[0]); err != nil {
 		t.Fatal(err)
 	}
 	purger()
@@ -579,7 +579,7 @@ func TestFichierParLaConnexion(t *testing.T) {
 	attendre(msgCreerFichier(id, f.e, f.a, 1), EnrResultatDe(id, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrResultatDe(req, []byte("\x00\x00\x00\x00\x01\x00\x05envoi\x00")))
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.b, id), EnrRefusDe(req, RefusFichier))
-	if err := f.s.RecevoirSegment(id, 0, segments(1)[0]); err != nil {
+	if err := f.s.RecevoirSegment(id, 0, decoupe(1)[0]); err != nil {
 		t.Fatal(err)
 	}
 	attendre(msgFichier(DemOuvrirFic, req, f.boite, f.a, id), EnrResultatDe(req, []byte("\x01\x00\x00\x00\x01\x00\x00")))

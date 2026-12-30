@@ -32,6 +32,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/salon"
+	"github.com/skoow/shhdrop/server/internal/segments"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/token"
 	"github.com/skoow/shhdrop/server/internal/usage"
@@ -46,7 +47,7 @@ const (
 	// downloadTTL : durée du jeton de téléchargement, qui n'est plus plafonnée à expires_at :
 	// elle borne la grâce d'une ouverture active après l'échéance (spec §41.8).
 	downloadTTL   = 6 * time.Hour
-	maxSegmentLen = share.Header + share.SegChunks*share.ChunkCT
+	maxSegmentLen = segments.Header + segments.SegChunks*segments.ChunkCT
 )
 
 // Transferts de segments simultanés : un GET se sert en flux (quelques dizaines

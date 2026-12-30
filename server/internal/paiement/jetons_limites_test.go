@@ -83,20 +83,20 @@ func TestEmettreLotsParMinute(t *testing.T) {
 	}
 }
 
-// OFFRES-4 : au plus placesEmission signatures en même temps ; une demande qui n'obtient pas de
-// place dans attentePlace reçoit ErrOccupe, sans rien décompter.
+// OFFRES-4 : signatures bornées en même temps ; une demande qui n'obtient pas de
+// place à temps reçoit ErrOccupe, sans rien décompter.
 func TestEmettrePlaces(t *testing.T) {
 	b, j := bancJetons(t)
 	c := b.commander(t, passN(1), plusMois)
 	b.webhook(t, confirme(c, "pi_1", 1000))
 	r, _ := client(t, clePour(t, j, Plus, 0), "shhgone.test")
-	for range placesEmission {
+	for range cap(j.places) {
 		j.places <- struct{}{}
 	}
 	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r}); !errors.Is(err, ErrOccupe) {
 		t.Fatal("places pleines :", err)
 	}
-	for range placesEmission {
+	for range cap(j.places) {
 		<-j.places
 	}
 	if e := b.etat(t, passN(1)); e.Reste != reserve(Plus) {
@@ -104,18 +104,6 @@ func TestEmettrePlaces(t *testing.T) {
 	}
 	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Une place libre est toujours prise, même si le délai est déjà passé quand la demande reprend la
-// main (machine très chargée) : select choisissait au hasard entre la place et le délai.
-func TestPlaceLibrePriseApresLeDelai(t *testing.T) {
-	p := NouvellesPlaces()
-	for i := range 200 {
-		if err := p.prendre(0); err != nil {
-			t.Fatalf("essai %d : place libre refusée : %v", i, err)
-		}
-		p.Rendre()
 	}
 }
 
@@ -130,13 +118,13 @@ func TestEmettreAppelRefuseAvantSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := client(t, cles[0].SPKI, "shhgone.test")
-	for range placesEmission {
+	for range cap(j.places) {
 		j.places <- struct{}{}
 	}
 	if _, err := j.EmettreAppel(b.s, passN(1), r); !errors.Is(err, ErrOccupe) {
 		t.Fatal("places pleines :", err)
 	}
-	for range placesEmission {
+	for range cap(j.places) {
 		<-j.places
 	}
 	if _, err := j.EmettreAppel(b.s, passN(1), r); err != nil {

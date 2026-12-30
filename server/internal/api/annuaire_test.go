@@ -16,8 +16,8 @@ import (
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/limits"
-	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/paris"
+	"github.com/skoow/shhdrop/server/internal/privacypass"
 )
 
 // envAnnuaire : compte (SHH_COMPTES=1) et annuaire sur la même comptes.db.
@@ -26,12 +26,12 @@ func newEnvAnnuaire(t *testing.T) (envCompte, *annuaire.Service) {
 	return newEnvAnnuairePlaces(t, nil)
 }
 
-func newEnvAnnuairePlaces(t *testing.T, places paiement.Places) (envCompte, *annuaire.Service) {
+func newEnvAnnuairePlaces(t *testing.T, places privacypass.Places) (envCompte, *annuaire.Service) {
 	t.Helper()
 	return newEnvCompte(t).avecAnnuaire(t, places)
 }
 
-func (e envCompte) avecAnnuaire(t *testing.T, places paiement.Places) (envCompte, *annuaire.Service) {
+func (e envCompte) avecAnnuaire(t *testing.T, places privacypass.Places) (envCompte, *annuaire.Service) {
 	t.Helper()
 	e.cles.Annuaire[0] = 1
 	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now,
@@ -193,7 +193,7 @@ func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []
 	}
 	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
 	kid := sha256.Sum256(spki)
-	dd := sha256.Sum256(paiement.Defi("shhgone.test"))
+	dd := sha256.Sum256(privacypass.Defi("shhgone.test"))
 	reqs, msgs, etats := make([]string, n), make([][]byte, n), make([]blindrsa.State, n)
 	for i := range n {
 		msgs[i] = append(append(append([]byte{0, 2}, rnd(32)...), dd[:]...), kid[:]...)
@@ -471,9 +471,9 @@ func TestExportAnnuaire(t *testing.T) {
 	}
 }
 
-// Places de signature prises (paiement.ErrOccupe) : 503 « busy », comme l'émission des offres.
+// Places de signature prises (privacypass.ErrOccupe) : 503 « busy », comme l'émission des offres.
 func TestJetonsAnnuaireOccupe(t *testing.T) {
-	places := paiement.NouvellesPlaces()
+	places := privacypass.NouvellesPlaces()
 	e, a := newEnvAnnuairePlaces(t, places)
 	session := e.inscrire(t, remoteA, "lea").session
 	cl, err := a.Cles()
