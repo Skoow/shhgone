@@ -416,9 +416,6 @@ export const fr = {
   "arrete.title": "Ce service est arrêté",
   "arrete.body": "Les partages par lien et les discussions sur ce site n'existent plus. Rien n'a été lu ni envoyé.",
   "arrete.app": "L'app arrive sur iPhone et Android.",
-  "account.data.export": "Exporter vos données",
-  "account.data.export.d": "Un fichier avec ce que notre serveur garde de ce compte.",
-  "account.data.export.go": "Exporter",
   "account.err.cle.manque.one": "Il manque {n}\u202fcaractère.",
   "account.err.cle.manque.other": "Il manque {n}\u202fcaractères.",
 } as const;

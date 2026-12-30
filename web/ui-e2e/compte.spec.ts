@@ -7,7 +7,6 @@
 // navigateur : sorties PRF, clé de récupération et pseudo affiché, ni dans le dossier de données, ni
 // dans les sorties du serveur, ni dans une requête.
 // WebKit : aucun authentificateur virtuel (CDP) ; essai à la main sur iPhone et Mac (R14).
-import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { BrowserContext, Page, Request } from "@playwright/test";
@@ -190,8 +189,8 @@ test("« Vérifier ma clé » : comparée sur l'appareil, jamais envoyée ; mal 
   for (const r of requetes) expect(findIn(Buffer.from(r.body), formesCle(c.cle)), r.url).toEqual([]);
 });
 
-test("pseudo changé ; export : un fichier avec ce que le serveur garde, sans secret", async ({ page, shh }) => {
-  const c = await ouvrirCompte(page, shh, "Eva");
+test("pseudo changé", async ({ page, shh }) => {
+  await ouvrirCompte(page, shh, "Eva");
   // Téléphone : la clé vient de servir, sa section est ouverte à la place du profil.
   const retour = page.locator("[data-compte-retour]");
   if (await retour.isVisible()) await retour.click();
@@ -200,13 +199,6 @@ test("pseudo changé ; export : un fichier avec ce que le serveur garde, sans se
   await page.locator("[data-pseudo-edition] input").fill(nouveau);
   await bouton(page, "Enregistrer").click();
   await expect(page.locator("[data-pseudo-lu]")).toContainText(nouveau, { timeout: 30_000 });
-  await section(page, "sec-data");
-  const [f] = await Promise.all([page.waitForEvent("download"), page.locator("[data-exporter]").click()]);
-  expect(f.suggestedFilename()).toBe("shhgone-compte.json");
-  const texte = readFileSync(await f.path(), "utf8");
-  expect(JSON.parse(texte)).toBeInstanceOf(Object);
-  expect(JSON.parse(texte).pseudo_changes).toHaveLength(1);
-  expect(findIn(Buffer.from(texte), [needle("pseudo affiché", nouveau), ...formesCle(c.cle), needle("K_compte", c.kCompte)])).toEqual([]);
 });
 
 test("suppression par un geste de passkey ; la passkey n'ouvre plus rien ; le serveur ne voit rien", async ({ page, shh, requetes }) => {

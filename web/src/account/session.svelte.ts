@@ -1146,12 +1146,6 @@ export async function deconnecterAutres(): Promise<void> {
 
 // --- Suppression du compte -------------------------------------------------------------------------
 
-/** Export du compte (JSON du serveur), à enregistrer sur l'appareil. */
-export async function exporter(): Promise<string> {
-  const o = ouverteOuErreur();
-  return garde(() => api.exporter(deps.net, o.jeton));
-}
-
 /**
  * Supprime le compte (§21.12, §3.6), après confirmerParPasskey (session récente). D'abord les
  * identités ajoutées par une app, par leur s_boite lu dans le coffre privé relu, sans session

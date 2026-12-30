@@ -81,7 +81,6 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["fermerSession", (n) => A.fermerSession(n, JETON, { sid: S(16) }), "POST sessions/close", { sid: S(16) }, {}],
   ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/close", { autres: true }, {}],
   ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, {}],
-  ["exporter", (n) => A.exporter(n, JETON), "GET export", undefined, { compte: {} }],
 ];
 const SANS_SESSION = new Set(["attendre", "connexionDebut", "connexionFin", "recup"]);
 

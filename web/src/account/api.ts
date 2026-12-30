@@ -431,6 +431,3 @@ export async function supprimer(n: Net, session: string): Promise<void> {
 export async function supprimerIdentite(n: Net, sBoite: string): Promise<void> {
   await requete(n, "POST", "/api/identities/delete", { body: { s_boite: sBoite } });
 }
-
-/** GET /api/account/export : ce que le serveur garde du compte, rendu tel quel (JSON) pour l'enregistrer. */
-export const exporter = (n: Net, session: string): Promise<string> => lireTexte(n, "GET", "/api/account/export", { session });

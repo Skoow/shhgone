@@ -30,7 +30,6 @@ const C = vi.hoisted(() => ({
   pseudoLibre: vi.fn(),
   changerPseudo: vi.fn(),
   verifierSaisie: vi.fn(),
-  exporter: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
@@ -143,28 +142,6 @@ describe("profil", () => {
     // Plus de texte d'information au milieu de la page (5 décembre) : il est sur la page Sécurité.
     expect(texte()).not.toContain("sont chiffrés sur vos appareils");
     expect(document.querySelector("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
-  });
-
-  it("export : le JSON du serveur est enregistré tel quel sur l'appareil ; échec dit", async () => {
-    C.exporter.mockResolvedValue('{"h":"x"}');
-    let fichier: Blob | undefined;
-    vi.spyOn(URL, "createObjectURL").mockImplementation((b) => ((fichier = b as Blob), "blob:x/e"));
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    const noms: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      noms.push(this.download);
-    });
-    await monter(Compte);
-    await section("sec-data");
-    document.querySelector<HTMLButtonElement>("[data-exporter]")!.click();
-    await attendre();
-    expect(noms).toEqual(["shhgone-compte.json"]);
-    expect(await fichier!.text()).toBe('{"h":"x"}');
-    C.exporter.mockRejectedValue(new Error("reseau"));
-    document.querySelector<HTMLButtonElement>("[data-exporter]")!.click();
-    await attendre();
-    expect(document.querySelector("p.err[role=alert]")!.textContent).toContain("Connexion perdue");
-    vi.restoreAllMocks();
   });
 
   it("photo : changée (ré-encodée sur l'appareil) puis retirée, écrite dans le coffre de profil", async () => {

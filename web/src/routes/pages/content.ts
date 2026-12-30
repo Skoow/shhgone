@@ -365,7 +365,7 @@ const FR: Record<InfoName, InfoPage> = {
         h: "Vos droits",
         p: [
           "Sans compte, et hors d'un message que vous nous écrivez, nous ne gardons rien qui permette de vous identifier.",
-          "Avec un compte : la page Compte montre ce que nous gardons ; vous y exportez ce que notre serveur garde de vous et vous supprimez votre compte à tout moment.",
+          "Avec un compte : la page Compte montre ce que nous gardons ; vous y supprimez votre compte à tout moment.",
           "Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation de leur traitement ou leur portabilité, vous opposer à un traitement fondé sur notre intérêt légitime, et donner des directives pour après votre décès. Écrivez-nous (page Contact) : nous répondons sous un mois.",
           "Vous pouvez aussi adresser une réclamation à la CNIL : 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07 (cnil.fr).",
         ],
@@ -641,7 +641,7 @@ const EN: Record<InfoName, InfoPage> = {
         h: "Your rights",
         p: [
           "Without an account, and apart from a message you write to us, we keep nothing that could identify you.",
-          "With an account: the Account page shows what we keep; you can export what our server keeps about you there and delete your account at any time.",
+          "With an account: the Account page shows what we keep; you can delete your account there at any time.",
           "You can ask for access to your data, its rectification, its erasure, the restriction of its processing or its portability, object to processing based on our legitimate interest, and give instructions for after your death. Write to us (Contact page): we answer within one month.",
           "You can also complain to the CNIL: 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07, France (cnil.fr).",
         ],

@@ -414,9 +414,6 @@ export const en = {
   "arrete.title": "This service has ended",
   "arrete.body": "Sharing by link and chats on this site no longer exist. Nothing was read or sent.",
   "arrete.app": "The app is coming to iPhone and Android.",
-  "account.data.export": "Export your data",
-  "account.data.export.d": "A file with what our server keeps about this account.",
-  "account.data.export.go": "Export",
   "account.err.cle.manque.one": "{n}\u00a0character is missing.",
   "account.err.cle.manque.other": "{n}\u00a0characters are missing.",
 } as const satisfies Record<keyof typeof fr, string>;
