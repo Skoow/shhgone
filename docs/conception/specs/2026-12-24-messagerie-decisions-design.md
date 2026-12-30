@@ -1242,10 +1242,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-222, site** (décision du propriétaire, 30 décembre 2026) : le site est adapté à l'app ; le pied de page et ses liens restent, en clair et en sombre ;
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
 - **D42-223, notre propre dessin** (demande du propriétaire, 30 décembre 2026 : reprendre les bonnes idées des autres apps, jamais leur dessin) :
-  - **Vocal** (demande du propriétaire, 30 décembre 2026) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre bleue, pause, envoyer. La barre
-    porte le ruban de la voix, la durée en petit dessous à droite (la voix entre par la droite) et, au bout, l'œil « une seule écoute » (rond blanc quand il est choisi) ; les ronds et les marges se
+  - **Vocal** (demande du propriétaire, 30 décembre 2026) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre claire comme le champ du message, pause, envoyer. La barre
+    porte le ruban de la voix, la durée en petit dessous à droite (la voix entre par la droite) et, au bout, l'œil « une seule écoute » (rond de couleur quand il est choisi) ; les ronds et les marges se
     réduisent un peu pour lui laisser la place. En pause, la barre devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà
     de 3 s, « Annuler » le rend quelques secondes. Au pouce : on glisse sur le bouton voulu ; lâcher ailleurs envoie.
+  - **Texte sélectionné** (demande du propriétaire) : menu d'un message ouvert, son texte se sélectionne et « Copier » ne copie que le choix. La sélection échange les
+    deux couleurs de la bulle, donc elle se voit sur toutes. Un message protégé ne se sélectionne pas.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
   - **Une seule fois** : un œil qui porte un « 1 » (choix du propriétaire).
   - **Réactions** (validé par le propriétaire) : seul l'émoji bouge, sur la bulle, et chaque famille d'émojis a son geste (le cœur bat, le rire se secoue, la fusée
@@ -1260,12 +1262,12 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   déconnecter un téléphone perdu, volé ou confisqué, sans qu'un voleur de la clé de récupération puisse en chasser la personne :
   - **Demande depuis le site** : le téléphone se verrouille aussitôt (visage, empreinte ou code pour rouvrir l'app) et affiche la demande. Accepter ou refuser exige de
     se déverrouiller. Refuser ferme la session du site et propose une nouvelle clé de récupération. Sans réponse en 24 h : l'app efface messages, fichiers et appels,
-    puis le téléphone est déconnecté. Les contacts restent dans le compte et reviennent à la connexion suivante. L'app elle-même ne peut pas être désinstallée à distance.
+    puis le téléphone est déconnecté. Plus rien ne reste sur ce téléphone, contacts compris : ils sont dans le compte et reviennent à la connexion suivante. L'app elle-même ne peut pas être désinstallée à distance.
   - **Même attente** pour les autres gestes graves faits depuis le site : connecter un téléphone, supprimer le compte, changer la clé de récupération, ajouter ou
     retirer une passkey.
-  - **Aller plus vite** (proposition) : qui prouve sur le site la passkey **et** la clé de récupération n'attend pas, et le téléphone ne peut pas refuser. Une seule des
-    deux : 24 h.
+  - **Aller plus vite** (validé) : qui prouve sur le site la passkey **et** la clé de récupération n'attend pas, et le téléphone ne peut pas refuser. Une seule des
+    deux : 24 h. Sans la passkey (ordinateur Windows, par exemple), on ouvre le site sur un téléphone relié au même compte Apple ou Google, sinon on attend.
   - **Limites** : téléphone resté sans réseau 24 h, l'alerte n'est pas vue ; un voleur qui a le téléphone et son code peut refuser une demande faite avec une seule
-    preuve ; un voleur qui a la passkey et la clé de récupération est, pour le serveur, la personne ; un téléphone sans réseau ne reçoit pas l'ordre d'effacer.
+    preuve ; un voleur qui a la passkey et la clé de récupération est, pour le serveur, la personne ; un téléphone sans réseau reçoit l'ordre d'effacer dès que le réseau revient.
 - **D42-226, statistiques** (décision du propriétaire, 30 décembre 2026) : le tableau de bord compare les mois et les années (comptes créés, comptes actifs, messages).
   Des totaux seulement, jamais une donnée par personne ; les comptes actifs se comptent par mois, avec le mois du dernier usage déjà gardé.
