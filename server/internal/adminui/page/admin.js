@@ -217,7 +217,7 @@ function maintenanceAnnoncee(m) {
 // La page redemande l'état PAUSE ms après chaque réponse, une seule demande à la fois : pas de
 // connexion tenue ouverte, le jeton est vérifié à chaque fois, et rien n'est demandé onglet caché ou
 // fermé.
-const PAUSE = 500;
+const PAUSE = 100;
 const VIEUX = 3000; // sans réponse depuis plus longtemps : chiffres figés, dit clairement
 const GRACE = 5 * 60 * 1000; // coupure plus longue : jeton oublié
 

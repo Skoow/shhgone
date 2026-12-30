@@ -1304,6 +1304,8 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     (droit `com.apple.developer.usernotifications.filtering`, sur demande, délai inconnu) : à demander dès l'ouverture du compte développeur. Appels : PushKit et CallKit.
   - **Sans cet accord** : ménage à chaque notification reçue, à chaque réveil accordé par iOS et à l'ouverture. Jamais de notification visible pour dire qu'un message s'efface.
   - **Android** : alarme sur le compteur interne, message FCM, retour au premier plan.
+  - **Texte dans une notification** (« Nom et message ») : le minuteur ne part qu'à la lecture, donc app ouverte, et la notification est retirée à ce moment ; elle ne survit pas au
+    message. Seul reste : « Supprimer pour les deux » avant lecture, retirée au réveil suivant.
   - **Dans tous les cas** un message échu n'est jamais montré : l'effacement passe avant l'affichage ; en attendant il reste chiffré sur le téléphone.
   - **À l'ouverture** (app relancée, ou reprise dans le multitâche ; idée du propriétaire, 30 décembre 2026) : les messages échus pendant l'absence sont déjà absents à la première
     image, sans animation, puis effacés de la base du téléphone aussitôt. App ouverte : animation d'effacement à la seconde. L'aperçu du multitâche ne montre jamais une discussion.
