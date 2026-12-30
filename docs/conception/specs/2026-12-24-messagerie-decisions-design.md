@@ -1242,19 +1242,23 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-222, site** (décision du propriétaire, 30 décembre 2026) : le site est adapté à l'app ; le pied de page et ses liens restent, en clair et en sombre ;
   la connexion reste telle quelle ; les autres pages sont relues pour parler de l'app. Les essais de l'ancien service qui ne servent plus sont supprimés.
 - **D42-223, notre propre dessin** (demande du propriétaire, 30 décembre 2026 : reprendre les bonnes idées des autres apps, jamais leur dessin) :
-  - **Vocal** : il s'enregistre dans la barre de saisie, plus dans la discussion. Une seule ligne : corbeille, pause, durée, ruban de la voix, une seule
-    écoute, envoyer. En pause, on se réécoute et on reprend. Jeté, le ruban s'effrite en points ; au-delà de 3 s, « Annuler » le rend quelques secondes.
-    Au pouce : relâcher envoie, glisser à gauche jette, monter laisse les mains libres.
+  - **Vocal** (validé par le propriétaire) : il s'enregistre dans la barre de saisie, sur une ligne : corbeille, barre bleue avec le ruban de la voix et la durée,
+    pause, envoyer ; l'œil « une seule écoute » est un bouton à part, au-dessus d'Envoyer, et la discussion remonte pour qu'il ne cache rien. En pause, la barre
+    devient grise : on se réécoute ou on reprend au micro. Jeté, le ruban s'effrite en points ; au-delà de 3 s, « Annuler » le rend quelques secondes. Au pouce : on
+    glisse sur le bouton voulu ; lâcher ailleurs envoie.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
   - **Une seule fois** : un œil qui porte un « 1 » (choix du propriétaire).
-  - **Vocal, suite** : tout est posé sur la voix, dans une seule barre qui ne déborde jamais de l'écran ; quatre propositions dans
-    `docs/conception/maquettes/vocal/`, au choix du propriétaire.
-  - **Réactions** : seul l'émoji bouge, sur la bulle ; jamais de confettis, de points ni de vol à travers l'écran (demande du propriétaire). Proposé et mis dans la
-    maquette : chaque émoji a son geste (le cœur bat, le rire se secoue, la main s'agite, les autres gonflent). Aucun mouvement si le téléphone demande de les
-    réduire.
+  - **Réactions** (validé par le propriétaire) : seul l'émoji bouge, sur la bulle, et chaque famille d'émojis a son geste (le cœur bat, le rire se secoue, la fusée
+    monte, le ballon rebondit) ; jamais de confettis, de points ni de vol à travers l'écran. Aucun mouvement si le téléphone demande de les réduire.
   - **Droit** (recherche, pas un avis d'avocat) : une fonction ou une idée est libre ; un dessin précis (icône, écran) peut être protégé, même sans dépôt pendant 3 ans dans
     l'Union, et une copie d'ensemble peut être attaquée (parasitisme). Règle : icônes, sons, émojis et fonds sont à nous ou sous licence libre ; jamais une icône,
     un nom ou une mise en page propre à une autre app. Reste : recherche des dessins et brevets déposés par un conseil en propriété industrielle avant la sortie.
 - **D42-224, tous nos émojis sont à nous** (décision du propriétaire, 30 décembre 2026) : les 22 mains sont redessinées, validées par le propriétaire (`docs/conception/maquettes/outils/mains.cjs`),
   plus aucun tracé de Noto Emoji. L'écriture (Onest, OFL) et les icônes (Phosphor, MIT) restent : leurs licences permettent une app payante, il suffit de
   les citer ; refaire une écriture pour toutes les langues coûterait beaucoup et se lirait moins bien.
+- **D42-225, deux sessions au plus par compte** (décision du propriétaire, 30 décembre 2026) : une dans l'app, une sur le site, jamais deux apps. Le site sert à
+  déconnecter un téléphone perdu, volé ou confisqué. Reconnecter un téléphone après cela, ou en connecter un autre, demande un code à usage unique affiché par le
+  site ou par l'ancien téléphone encore connecté ; l'entrée du nouveau ferme l'ancien dans le même geste. Sans aucun appareil : ouvrir le site depuis n'importe quel
+  navigateur, avec sa passkey ou sa clé de récupération.
+- **D42-226, statistiques** (décision du propriétaire, 30 décembre 2026) : le tableau de bord compare les mois et les années (comptes créés, comptes actifs, messages).
+  Des totaux seulement, jamais une donnée par personne ; les comptes actifs se comptent par mois, avec le mois du dernier usage déjà gardé.

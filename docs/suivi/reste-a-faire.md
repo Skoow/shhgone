@@ -28,7 +28,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 **On attend le propriétaire** (30 décembre) :
 - retour d'un téléphone absent (`RETOUR_MAX`, 24 h aujourd'hui, 7 jours possibles avec le point reposé à l'ouverture) ;
 - lire ses messages sans réseau après une relance de l'app (aujourd'hui non : l'heure et l'ouverture viennent du serveur) ;
-- la barre du vocal (1 à 8) et le signe « une seule fois » (A à H), planches dans `docs/conception/maquettes/vocal/` (D42-223) ;
 - retirer la page « Ce service est arrêté » (410) et la règle des anciens pseudos (tiret, 2 caractères) ;
 - `docs/regles-projet.md`, « Appels » : le job `appels` n'existe plus ; l'essai du moteur contre le vrai relais (job `engine`) le remplace.
 
