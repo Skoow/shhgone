@@ -1,6 +1,6 @@
 # Plan de continuité : si le propriétaire est injoignable
 
-Écrit le 25 décembre 2026. À relire tous les 6 mois (prochaine fois : juin 2027).
+Écrit le 25 décembre 2026, mis à jour le 30 décembre 2026 (ancien service retiré, D42-216). À relire tous les 6 mois (prochaine fois : juin 2027).
 Ce dépôt est public : ce fichier ne contient aucun nom, aucun accès, aucun emplacement. Tout cela va dans l'enveloppe
 (§3), sur papier, jamais ici ni dans une conversation.
 
@@ -9,7 +9,8 @@ Ce dépôt est public : ce fichier ne contient aucun nom, aucun accès, aucun em
 | Quoi | Sans intervention |
 |---|---|
 | Site et serveur | Continuent de tourner. |
-| Contenus | S'effacent à l'heure prévue. |
+| Messages en attente de la messagerie | S'effacent après 7 jours au plus. |
+| Partages et salons | Service retiré le 30 décembre 2026. Encore en ligne jusqu'à l'installation de la version suivante, qui efface leurs données ; d'ici là, ils s'effacent à l'heure prévue. |
 | Certificats | Se renouvellent seuls. |
 | Sauvegarde des comptes | Part chaque jour, gardée 30 jours. |
 | Redémarrage de la machine | **Le site reste coupé** : le volume chiffré attend la phrase de passe du propriétaire. Voulu. |

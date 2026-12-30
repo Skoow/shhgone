@@ -1,5 +1,7 @@
 # Salons façon messagerie — conception (9 décembre 2026)
 
+> Service retiré le 30 décembre 2026 (D42-216).
+
 Décisions du propriétaire du 9 décembre : « prends les meilleures décisions, cale-toi au mieux sur
 l'interface de WhatsApp ». On reprend la disposition et les usages de WhatsApp. On ne reprend jamais
 son logo ni ses couleurs (décision n° 4 du 9 décembre) : les couleurs restent celles de Shhdrop.

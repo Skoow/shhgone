@@ -1,6 +1,6 @@
 # Reste à faire
 
-Mis à jour le 26 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
+Mis à jour le 30 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
 Une ligne par tâche, avec l'endroit où elle est décrite. Une tâche faite est retirée, pas cochée.
 
 Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.md` ; « DEC » =
@@ -9,15 +9,21 @@ Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.
 
 État : version en ligne `web-v1.0.7` (11 décembre), rien d'étiqueté depuis. Relecture intégrale du 23 décembre
 finie et corrigée (`docs/suivi/2026-12-23-relecture-integrale.md`). Messagerie : moteur, annuaire, transport et
-appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes) est laissé tel quel, sauf sécurité
-(journal §5, 14 décembre).
+appels à deux faits, aucun écran. La 1.0.7 en ligne sert encore l'ancien service, jusqu'à la prochaine installation.
 
-## 0. Où on en est (26 décembre 2026)
+## 0. Où on en est (30 décembre 2026)
 
-Tout est sur `main` ; workflow `ci` de la nuit vert sur `3d4842d`, job `ui` compris ; depuis, seulement des documents et des maquettes. Aucun travail en cours, aucun agent.
+**Ancien service retiré le 30 décembre 2026** (DEC D42-216, plan `docs/plans/2026-12-30-retrait-ancien-service.md`) : partages par lien,
+salons du site, offres Plus et Pro, paiement sur le site, création de compte et démo. Le site garde la présentation et « Mon compte ».
+- Dernier commit avec l'ancien service entier : `30b32ff`.
+- Code de groupe du moteur gardé (`engine/salon/src/groupe.rs`, `politique.rs` et leurs essais) : l'app n'a que la discussion à deux, c'est
+  le seul code de groupe, il servira aux groupes de l'app (§4, point 4).
+- `salon-wasm` et `jetons-wasm` gardés pour les essais seulement, jamais publiés (§3).
+
+**En cours** : garde-fous (DEC D42-217, `docs/conception/specs/2026-12-30-garde-fous.md`).
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
-relecture de sécurité corrigée ; ordre des messages renvoyés ; réglage du site sans salons ; signalement des failles sur notre
+relecture de sécurité corrigée ; ordre des messages renvoyés ; signalement des failles sur notre
 site ; trois conceptions (rendez-vous sûr, app authentique, identités) ; quatre sites en maquette.
 
 **Audit de sécurité du 26 décembre** : `docs/suivi/2026-12-26-audit-securite.md` (aucune faille critique, 20 défauts corrigés ; liste à
@@ -62,8 +68,6 @@ développement seulement : regarder avant d'effacer.
 
 - Job `ui` : 3 échecs la nuit du 25 décembre, corrigés le même jour (retour en haut du fil, style téléchargé deux fois par
   WebKit 27.2 : défaut du navigateur avec les empreintes SRI, gardées ; le test l'admet pour lui seul, à retirer quand WebKit le corrige) ; aucune étiquette avant un workflow `ci` entièrement vert, job `ui` compris (`docs/regles-projet.md`, « Git »).
-- Tests navigateur des salons aux scénarios périmés (8, relevés le 19 décembre) : à reprendre ou à retirer avec les
-  salons (`docs/suivi/2026-12-19-reprise.md`, tâche 14).
 - Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).
 - Nettoyage du code fait le 25 décembre (code mort, imports, textes de durée ; `noUnusedLocals` l'empêche de revenir).
 - Failles : signalées par notre site, jamais par GitHub (décision du propriétaire, 25 décembre). Fait : page Contact et champ `Policy` de
@@ -90,19 +94,20 @@ développement seulement : regarder avant d'effacer.
 
 ## 3. Exactitude
 
-- Offres Plus et Pro encore affichées par le site alors qu'elles n'existent plus (`web/src/routes/Offres.svelte`,
-  `Achat.svelte` ; journal, 16 décembre au soir) ; conception du paiement à nettoyer.
+- **Programme d'essai qui pilote le vrai moteur Rust contre le vrai serveur**, avec les contrôles des essais `web/e2e` (« le serveur ne voit rien »
+  compris). À faire avant de supprimer `salon-wasm`, `jetons-wasm` et `web/e2e/client` : eux seuls passent aujourd'hui par le vrai serveur.
+- **`messagerie.db` n'est ni copiée ni remise lors d'un retour arrière** (README §3.4). À régler avant la première version qui change son schéma
+  une fois la messagerie ouverte : l'ancienne image refuserait la base.
+- Route `GET /api/account/export` : plus aucun client, gardée pour le droit d'accès ; à trancher avec un juriste (§6).
 - Écarts DEC §14 à reporter dans MSG, section par section, au moment de coder.
 - MSG §7 à mettre à jour (« En ligne à… ») et format `demande-v1` à compléter (mot de 200 caractères) (journal, 22 décembre).
-- `docs/regles-projet.md` à mettre à jour quand les salons sont retirés (DEC §14).
 - Mineurs reportés du lot du 16 décembre (`docs/suivi/2026-12-19-reprise.md`).
 - Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
   coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
-- Serveur découplé des salons (DEC §9, « Serveur sans les salons »), restes : avant de couper
-  `SHH_SALONS` en production, publier un site construit avec `SHH_SITE_SALONS=0` (`deploy/Dockerfile`, `release.yml`,
-  `web/scripts/repro.sh`) et effacer les données des salons, que le serveur ne purge plus une fois coupés (à vérifier) ;
-  `SHH_WEBAUTHN_ORIGINES_APPS` à ajouter à `compose.yaml` avec l'app Android ; `web/e2e/server.ts` pose encore `SHH_SALONS=1` avec le compte
-  (toujours juste, plus nécessaire) ; `/api/account` et l'export gardent `salons_actifs` (0 sans salon).
+- À l'ouverture de l'app, poser dans `deploy/compose.yaml` (rien n'y est aujourd'hui) : `SHH_FICHIERS`, `SHH_ATTESTATION` et ses réglages,
+  `SHH_WEBAUTHN_ORIGINES_APPS`.
+- À la version qui suit la prochaine : retirer de `deploy/bases.sh` la section « Ancien service », et `shares` et `paiements` de `BASES_NOMS` ;
+  retirer `deploy/test-depart-107.sh`.
 
 ## 4. Messagerie (ordre de construction)
 
@@ -113,8 +118,8 @@ développement seulement : regarder avant d'effacer.
    `discussions.rs`). Reste : coche verte retirée au coffre, minuteur par défaut de la discussion, vue unique, envoi
    plus tard, « déposé » dit trop tôt après un renvoi, pont Flutter, écrans.
 2. Contacts, demandes, profil avec les deux noms et le QR (MSG §6 ; DEC §2, D42-129).
-3. Appels à deux dans ces écrans (`web/src/messagerie/appels.ts`), sans dépendre de `web/src/salon/appel.ts`
-   (MSG §9 ; journal, 19 décembre).
+3. Appels à deux dans ces écrans (exemple qui marche : `web/e2e/client/appels.ts` et
+   `appel.ts`) (MSG §9 ; journal, 19 décembre).
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
    Tailles prêtes depuis le 29 décembre 2026 : un groupe s'arrêtait à 64 Ko (46 membres, ou environ 24 une fois que chacun avait
    écrit). Accueil et Commit découpés en 255 morceaux au plus, déposés par 16 ; point de reprise en 16 morceaux de 64 Ko au plus
@@ -133,18 +138,16 @@ développement seulement : regarder avant d'effacer.
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres), 2 (base), 3 (routes du serveur) 4 (moteur, coffre et réserve partagés) et début de la 5 (créer, ouvrir) faites ; « Supprimer mon compte » du site les supprime toutes.
 9. Message protégé et question (DEC D42-130 à D42-133) : codés dans le moteur pour les discussions à deux ; reste les
    écrans et les groupes.
-10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
+10. Blocage à deux, signalement dans l'app (DEC D42-182, D42-208 ; §7), proposé avant le blocage, suppression du compte, options de confidentialité
     (DEC §7, §12 ; MSG §9 bis, §10).
 11. Fonctions en plus : épingle 24 h, envoyer plus tard, nettoyer la discussion, « C'est bien toi ? »,
     traduction, lecture d'un vocal, voix, position et Famille, rendez-vous sûr, récupération par des proches
     (DEC §2 à §4, §8, §9 ; journal §5).
-12. Paiement, après la décision du §7 (MSG §12).
+12. Paiement de l'offre Confort par les magasins d'Apple et de Google (DEC D42-180 ; MSG §12) : aucun code.
 13. Apps iOS et Android : moteur Rust, Flutter, notifications vides, appels du système, verrou (Face ID ou code du téléphone, sans code propre à l'app),
    « Tout effacer » et son raccourci (DEC §9 bis-3),
     captures, version minimale des apps dans l'API (MSG §14 ; journal, 17, 19 et 20 décembre).
-14. Lancement : page d'accueil, conditions et confidentialité, fiches des magasins, publication de l'éditeur ; retrait de
-    « Partages », puis en dernier des salons du site (D42-122, D42-149) avec la copie de `server/internal/salon/connexion.go`
-    (journal §3 point 10 ; DEC §9).
+14. Lancement : page d'accueil, textes de l'app à écrire (conditions, confidentialité, aide, §6), fiches des magasins, publication de l'éditeur (DEC §9).
 
 À faire en chemin : délai des notifications mesuré sur de vrais téléphones ; serveur prêt pour un pic d'inscriptions,
 avec une file d'attente lisible (journal §4).
@@ -155,8 +158,8 @@ avec une file d'attente lisible (journal §4).
 - Prochaine version : numéro à fixer. L'étiquette est posée par le propriétaire sur un commit dont le workflow `ci`
   est entièrement vert, puis `deploy/maj.sh` sur le serveur (README §3).
 - À cette installation : Caddy vient de l'image du site, son conteneur est recréé (journal §2).
-- À cette installation : une page de salon ouverte avant doit être rechargée (réponse 204 d'une description absente ;
-  journal, « étape 2 : restes »).
+- À cette installation, l'ancien service part (README §3.4). Une semaine avant : prévenir les personnes qui ont un accès offert et geler les créations
+  (`sudo deploy/deploy.sh admin freeze`). Après un contrôle réussi, ses données sont effacées et **le retour à la 1.0.7 est impossible**.
 - Après l'installation : `urgence.sh reglages`, e-mail d'essai `deploy/alerte.sh --essai` (journal §2 ; README §4).
 
 ## 6. À faire par le propriétaire
@@ -167,10 +170,11 @@ Comptes
 - Variable du dépôt `SHH_SONDE_HOTE` : sans elle, la sonde de surveillance du site est sautée (`.github/workflows/sonde.yml`).
 - Double authentification sur GitHub, l'hébergeur et les boîtes mail ; domaine verrouillé (README §1).
 - Notifications de l'adresse de contact sur le téléphone, pour les délais légaux des signalements (README §4).
-- Application SSH sur le téléphone et un essai de `deploy/deploy.sh admin destroy -` (README §4).
+- Application SSH sur le téléphone (README §4).
 - Jeton GitHub en lecture seule du bilan du lundi (`deploy/secret.sh alerte_github_jeton`, README §4).
 - Anciennes branches sur GitHub à supprimer, si elles y sont encore (demande du 12 décembre).
-- Comptes et pass existants : repartir de zéro, geste au cas par cas (journal §5).
+- Démo sur GitHub Pages à dépublier (réglages du dépôt, « Pages ») : elle montre encore l'ancien service.
+- Comptes existants : repartir de zéro, geste au cas par cas (journal §5).
 - Continuité (`docs/suivi/continuite.md`) : personne de confiance, enveloppe, domaine payé d'avance, accès de secours.
 
 Serveur
@@ -178,7 +182,8 @@ Serveur
 - Sauvegardes : règle des 30 jours pour tous les objets, listes des comptes supprimés comprises (README §12.4).
 - Une restauration d'essai sur le vrai serveur (README §12.5).
 - Copie hors ligne de `shh_comptes_cle` (README §12).
-- Session de vérification du serveur et essais mesurés (`docs/suivi/verification-serveur.md`, `docs/suivi/essais-serveur-reel.md`).
+- Session de vérification du serveur et essais mesurés (`docs/suivi/verification-serveur.md`, `docs/suivi/essais-serveur-reel.md`) : à refaire pour la
+  messagerie avant de s'en servir, ils essaient encore des partages et des salons.
 - Retirer l'accès `sudo` de développement (liste d'ouverture du 30 novembre, ancien `avant-production.md`, commit `cf8cf12`).
 - Plus tard : clé SSH sur clé physique, second serveur de préproduction.
 
@@ -195,10 +200,12 @@ Juridique
 - Relecture par un juriste : conditions, confidentialité, page Signaler, bannissement, renonciation à la rétractation,
   présentation du code de détresse (`docs/juridique/` ; journal, 17 décembre).
 - Déclaration de moyen de cryptologie à l'ANSSI ; adresse publiée pour les autorités (journal §2).
-- Avant toute vente seulement : `docs/juridique/avant-la-vente.md`.
+- Avant toute vente dans l'app : `docs/juridique/avant-la-vente.md`, à reprendre pour l'offre Confort.
+- Droit d'accès : garder ou non la route `GET /api/account/export`, sans bouton sur le site (décision du 25 novembre, D42-27).
 
 Essais sur de vrais téléphones
-- Appel audio et vidéo entre deux réseaux, sonnerie, écouteur et haut-parleur, téléphone tourné (`docs/suivi/essais-appels.md`).
+- Appel audio et vidéo entre deux réseaux, sonnerie, écouteur et haut-parleur, téléphone tourné (`docs/suivi/essais-appels.md`,
+  à refaire pour l'app : il part encore d'un salon).
 - Appel : casque branché ou débranché en cours, micro coupé par le système, caméra retournée sur iPhone (soupçons de la relecture du 29 décembre, jamais prouvés).
 - Passkey par QR entre ordinateur et téléphone, Face ID ou empreinte (`docs/conception/specs/2026-11-22-compte-passkey-design.md`).
 - Lecture d'un QR par l'appareil photo d'un iPhone et d'un Android (jamais essayée).
@@ -223,11 +230,12 @@ Essais sur de vrais téléphones
 - Historique des notifications d'Android (DEC D42-185) : supprimer et recréer le canal à l'ouverture ; à essayer sur de vrais téléphones (Pixel, Samsung, Xiaomi).
 - Offre Confort (3,50 € par mois, D42-180, renouvellement automatique, au mois seulement ; partage gratuit et payant, D42-181) : à coder avec le paiement ; voir
   `docs/conception/etudes/2026-12-26-offre-confort.md` §5.
+- Paiement unique sur le site : D42-180 le garde, D42-216 retire les offres du site et son code est parti. À confirmer.
+
 Le reste est tranché (§0). Aucune ne bloque un morceau.
 
 - Dire publiquement que le serveur peut deviner des membres communs entre groupes ?
 - 20 anciennes images de `docs/conception/maquettes/accueil/` : à supprimer ?
-- Lien d'accès offert : un bouton « Ajouter cet accès » avant de remplacer l'accès de la personne ? (site en ligne, mineur)
 - Fichiers : une limite plus basse que 5 Go dans les grands groupes (jusqu'à 200 personnes) ?
 - Pour le juriste : moins de 18 ans trouvables dans la recherche comme tout le monde (D42-172) ; phrase sur les traces d'une attaque (adresses IP, 6 mois au plus) dans l'app et sur le site ; durée de garde d'un
   message signalé ; cyberrésilience et accessibilité (étude du 26 décembre).
@@ -236,7 +244,7 @@ Le reste est tranché (§0). Aucune ne bloque un morceau.
 - Maquettes à valider : ouverture et connexion (`docs/conception/maquettes/ouverture/`), page d'accueil parmi 24 propositions
   (`docs/conception/maquettes/site/`, puis quatre sites dans `docs/conception/maquettes/service/`), fonds dessinés, Famille. Avant de publier une page 07, 11 ou 20 : relire leurs promesses
   (téléphone volé, lieu du rendez-vous chiffré), le rendez-vous sûr n'est pas codé.
-- Limites : volume gratuit par adresse IPv4, attente d'un nouvel appareil avec la clé de récupération, « Refuser » par
+- Limites : attente d'un nouvel appareil avec la clé de récupération, « Refuser » par
   erreur, plafonds de comptes du serveur (journal, 22 décembre).
 - Effacement à distance depuis le site : comment l'alerte part (journal, 17 décembre).
 - Tout sur le port 443 pour les appels : validé le 10 décembre, pas fait ; toujours voulu ? (ancien `reste-a-faire.md`, commit `cf8cf12`).
@@ -249,4 +257,3 @@ Le reste est tranché (§0). Aucune ne bloque un morceau.
 - Règles, tests avant un push, étiquettes : `docs/regles-projet.md`. Mise à jour du serveur : README §3.
 - Site : `cd web && npm test && npm run check`, puis build ; serveur : `cd server && go test ./... && go vet ./... && gofmt -l .` ;
   scripts : `make lint-deploy`.
-- Les tests qui mesurent une durée (`password.test.ts`, `media/hostile.test.ts`) se relancent seuls sous forte charge.

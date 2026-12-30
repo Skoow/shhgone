@@ -1,95 +1,65 @@
 # Shhgone
 
-**Partage chiffré de bout en bout, sans compte, avec des liens qui s'autodétruisent.**
+**Messagerie chiffrée de bout en bout, sans numéro de téléphone ni adresse e-mail : une app en cours de développement, pas encore disponible.**
 
-Envoyez des fichiers, des photos, des vidéos, des notes ou un message vocal par un lien chiffré, protégé en plus par un mot de passe si vous l'activez. Tout est chiffré sur votre appareil avant de partir : le serveur ne garde qu'un bloc illisible, puis l'efface à l'échéance (ou plus tôt, si le partage est détruit). Le nombre d'ouvertures choisi limite qui peut entrer.
+L'ancien service (partages par lien, salons du site, offres Plus et Pro) est retiré du code depuis le 30 décembre 2026 (D42-216) ; il s'arrête en ligne à l'installation de la prochaine version. Le site ne garde que la présentation, les pages d'information et « Mon compte ».
 
-- Site : [shhgone.com](https://shhgone.com) · démo : [skoow.github.io/shhgone](https://skoow.github.io/shhgone/) (rien n'y est envoyé à un serveur, les partages restent dans l'onglet)
+- Site : [shhgone.com](https://shhgone.com)
 - Licence : [GNU AGPL-3.0](LICENSE)
 
-> Projet en développement actif. Le site, le compte facultatif et les salons sont ouverts ; les offres payantes ne sont pas encore en vente.
+> Projet en développement actif. L'app n'existe pas encore ; aucune offre payante n'est en vente.
 
 ---
 
 ## Sommaire
 
-1. [Ce que fait Shhgone](#ce-que-fait-shhgone)
-2. [Comment ça marche](#comment-ça-marche)
-3. [Ce que le serveur voit, et ce qu'il ne voit pas](#ce-que-le-serveur-voit-et-ce-quil-ne-voit-pas)
-4. [Offres](#offres)
-5. [Architecture](#architecture)
-6. [Développer](#développer)
-7. [Documentation](#documentation)
-8. [Signaler une faille](#signaler-une-faille)
-9. [Licence](#licence)
+1. [Où en est le projet](#où-en-est-le-projet)
+2. [Ce que le serveur voit, et ce qu'il ne voit pas](#ce-que-le-serveur-voit-et-ce-quil-ne-voit-pas)
+3. [Chiffrement](#chiffrement)
+4. [Architecture](#architecture)
+5. [Développer](#développer)
+6. [Documentation](#documentation)
+7. [Signaler une faille](#signaler-une-faille)
+8. [Licence](#licence)
 
 ---
 
-## Ce que fait Shhgone
+## Où en est le projet
 
-- **Sans compte** : on dépose, on choisit la durée et le nombre d'ouvertures, on partage le lien (et le mot de passe, si on l'a activé). Aucune adresse e-mail n'est demandée.
-- **Compte facultatif, pour créer un salon** : sans e-mail ni mot de passe, par passkey, avec une clé de récupération à noter. Le profil et les listes sont chiffrés sur l'appareil ; le serveur ne garde aucune donnée lisible : les clés publiques des passkeys, des enveloppes chiffrées, un code à sens unique de la clé de récupération et du pseudo, des dates au jour.
-- **Tous les contenus** : fichiers, photos, vidéos (pellicule ou appareil photo), notes, mémo vocal, jusqu'à 200 éléments par partage.
-- **Liens qui disparaissent** : durée de 1, 6, 12 ou 24 heures, de 1 à 10 ouvertures ; à l'échéance, plus rien n'est lisible ni stocké.
-- **Mot de passe facultatif, désactivé par défaut** : sans mot de passe, quiconque a le lien peut ouvrir le partage tant qu'il existe et qu'il reste une ouverture. Activé, il est toujours généré, ne part jamais dans le lien partagé, et s'envoie par un autre moyen (sauf le QR code « en face à face », qui contient les deux).
-- **Nettoyage au choix** : retirer les métadonnées (position GPS, auteur, appareil) des photos, vidéos, PDF et documents bureautiques, fichier par fichier. Le fichier nettoyé n'a plus la même empreinte que l'original ; sans nettoyage, le destinataire reçoit les mêmes octets.
-- **Empreinte SHA-256** de chaque fichier, affichée chez l'expéditeur et chez le destinataire, pour comparer avec ses propres outils (`shasum -a 256`, `certutil`).
-- **Droits du destinataire** : voir seulement, ou voir et enregistrer (« garder dans le coffre du téléphone » ne concerne que les futures applications).
-- **Gestion** : chaque partage envoyé est gardé d'office dans « Mes partages », avec son lien de gestion, pour suivre les ouvertures et détruire le partage à tout moment.
-- **« Mes partages » sur l'appareil** : la liste est chiffrée sur l'appareil (et, avec un compte, dans son coffre chiffré, que le serveur ne peut pas lire) ; elle ne garde jamais le lien du partage ni le mot de passe, et aucun historique des fichiers reçus n'existe.
-- **Salons** (avec le compte) : discussions de groupe chiffrées de bout en bout (protocole MLS, suite hybride post-quantique X25519 + ML-KEM-768), à durée limitée, où l'on entre par un lien et un mot de passe. Appels audio et vidéo : 2 minutes par salon en gratuit, puis 30 minutes d'attente ; sans limite de durée avec Plus et Pro. Ils passent par notre relais, qui ne peut pas les lire.
-
-## Comment ça marche
-
-1. **Sur votre appareil**, le navigateur tire une clé aléatoire de 256 bits (`K_lien`) et chiffre chaque élément en **AES-256-GCM**, morceau par morceau (64 Kio), avec une clé propre à chaque élément.
-2. Le **mot de passe**, quand il est activé, est dérivé par **Argon2id** (64 Mio, 3 passes) ; il protège une enveloppe sans laquelle le lien seul ne suffit pas. Sans mot de passe, le lien seul ouvre le partage.
-3. Le lien a la forme `https://shhgone.com/s#<clé>`. La partie après le `#` (le **fragment**) n'est **jamais envoyée au serveur** par le navigateur ; la page la lit, puis la retire de la barre d'adresse. Le navigateur, lui, a déjà pu noter l'adresse complète dans son historique : le site ne peut pas l'en effacer.
-4. Le serveur reçoit des segments chiffrés de taille arrondie, une liste de fichiers chiffrée elle aussi, et des vérificateurs dérivés. Il ne peut ni déchiffrer, ni connaître les noms, ni retrouver le mot de passe, ni savoir avec certitude si un partage en a un.
-5. À l'ouverture, le destinataire saisit le mot de passe seulement si l'expéditeur en a activé un ; tout est déchiffré **chez lui**. Quand toutes les ouvertures sont prises, personne d'autre ne peut entrer ; le contenu chiffré reste sur le serveur jusqu'à l'échéance, pour que ceux qui ont déjà ouvert puissent y revenir depuis le même navigateur, sauf si le partage est détruit avant. À l'échéance, le serveur l'efface.
-
-Aucune cryptographie maison : WebCrypto pour AES-GCM et l'aléa, bibliothèques reconnues de l'écosystème RustCrypto (HKDF, SHA-2, HMAC, Argon2) dans un moteur commun en Rust, compilé en WebAssembly pour le site. Salons : OpenMLS sur RustCrypto, avec son propre AES-GCM (suite 0x004E). Jetons anonymes des offres : RSA aveugle (RFC 9474), `blind-rsa-signatures` dans le moteur et `circl` dans le serveur. Des **vecteurs de test communs** (`engine/vectors/`) garantissent que le site et les futures applications produisent exactement les mêmes résultats.
+- **Codé** : le moteur de l'app (discussions et appels à deux), le serveur (comptes, annuaire, demandes de contact, messages, fichiers) ; les fichiers de la messagerie sont encore fermés.
+- **Pas encore fait** : les écrans de l'app iOS et Android, les groupes.
+- **Sur le site** : « Mon compte », pour qui a déjà un compte. Connexion par passkey ou par clé de récupération, passkeys, pseudo, suppression du compte. On ne crée pas de compte sur le site.
 
 ## Ce que le serveur voit, et ce qu'il ne voit pas
 
 | Le serveur **ne voit jamais** | Le serveur **voit** |
 |---|---|
-| le contenu, les noms et types des fichiers | des segments chiffrés, dans une taille arrondie (palier) |
-| la clé du lien, le mot de passe | des vérificateurs dérivés (empreintes), comparés en temps constant |
-| l'empreinte SHA-256 des fichiers | l'échéance et le nombre d'ouvertures restantes |
-| votre adresse IP sur disque | l'adresse IP en mémoire seulement, le temps de limiter les abus |
+| le contenu des messages et des appels | des données chiffrées, leur taille et l'heure des demandes |
+| les clés, la clé de récupération | des codes à sens unique, les clés publiques des passkeys et des appareils |
+| le profil et les listes gardés dans le compte | des coffres chiffrés sur l'appareil |
+| | le pseudo d'un compte « trouvable » dans l'annuaire, et les pseudos cherchés |
+| | l'adresse IP, en mémoire seulement, jamais gardée sur disque par le service |
 
-Aucune ressource tierce sur le site (ni CDN, ni police externe, ni statistiques, ni traceur), une politique de sécurité du contenu stricte, des empreintes d'intégrité (SRI) sur chaque script, et un test automatique « le serveur ne voit rien » qui fouille la mémoire, la base et le disque du serveur après un partage : il bloque toute mise en ligne.
+Exception : en cas de piratage présumé du serveur, les traces prises pour l'enquête peuvent contenir des adresses IP ; elles sont ensuite détruites ([règles du projet](docs/regles-projet.md)).
 
-Ces mesures réduisent fortement les risques ; aucune ne rend un service invulnérable. Le détail des menaces prises en compte et des limites connues est dans la [spécification](docs/conception/specs/2026-11-03-shhdrop-design.md).
+Aucune ressource tierce sur le site (ni CDN, ni police externe, ni statistiques, ni traceur), une politique de sécurité du contenu stricte, des empreintes d'intégrité (SRI) sur chaque script, et des tests automatiques « le serveur ne voit rien », qui bloquent toute mise en ligne.
 
-## Offres
+Ces mesures réduisent fortement les risques ; aucune ne rend un service invulnérable. Les limites connues sont écrites dans la [conception de la messagerie](docs/conception/specs/2026-12-14-messagerie-design.md) (§11).
 
-Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajoutent **aucune sécurité** : seulement de la capacité et du confort (prix prévus, pas encore en vente).
+## Chiffrement
 
-| | Gratuit | Plus | Pro |
-|---|---|---|---|
-| Taille par partage | 2 Go | 10 Go | 20 Go |
-| Durée maximale | 24 h | 3 jours | 7 jours |
-| Ouvertures | jusqu'à 10 | jusqu'à 10 | jusqu'à 10 |
-| Volume de partages | 4 Go par jour | 150 Go par mois | 300 Go par mois |
-| Prix (payé une fois) | 0 € | 10 € pour un mois ou 100 € pour un an | 25 € pour un mois ou 250 € pour un an |
-
-Aucun paiement n'est possible aujourd'hui : les offres payantes s'affichent avec « Bientôt » (décision du 23 décembre 2026, D42-121). Le paiement se fera en une fois (aucun abonnement, aucun prélèvement), par redirection vers la page d'un prestataire, sans aucun script tiers sur nos pages. L'exploitant du site est le vendeur. De vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
+Aucune cryptographie maison : WebCrypto sur le site pour AES-GCM et l'aléa, bibliothèques reconnues de l'écosystème RustCrypto dans un moteur commun en Rust. Conversations : OpenMLS sur RustCrypto, suite hybride post-quantique X25519 + ML-KEM-768 (code 0x0011). Jetons anonymes de l'annuaire et des demandes de contact : RSA aveugle (RFC 9474), `blind-rsa-signatures` dans le moteur et `circl` dans le serveur. Des **vecteurs de test communs** (`engine/vectors/`) vérifient que le site et l'app donnent les mêmes résultats.
 
 ## Architecture
 
 ```
-web/      site : Svelte 5, Vite, TypeScript ; pages statiques avec empreintes SRI
-engine/   moteur commun en Rust : chiffrement, format des partages, liens
-          (core, wasm, salon, salon-wasm, jetons-wasm) et vecteurs de test communs
-server/   serveur en Go : API, stockage SQLite, limites, nettoyage
-deploy/   Caddy (TLS 1.3), Docker, scripts d'installation, de sauvegarde et de contrôle
-docs/     spécifications, revues et documents juridiques
+web/      site : Svelte 5, Vite, TypeScript ; présentation, pages d'information, « Mon compte »
+engine/   moteur commun en Rust : core (chiffrement, compte), salon (MLS), messagerie (l'app),
+          wasm (site), salon-wasm et jetons-wasm (essais seulement), vecteurs de test communs
+server/   serveur en Go : comptes, annuaire, messagerie, stockage SQLite, limites, nettoyage
+deploy/   Caddy (TLS 1.3), relais des appels, Docker, installation, sauvegarde et contrôle
+docs/     conceptions, revues, suivi et documents juridiques
 ```
-
-- Le site a trois sortes de pages : `/` (accueil et envoi), `/s` (ouverture et gestion d'un partage, sans le code d'envoi) et une page par page d'information (`/security`, `/privacy`, `/pricing`…).
-- Le serveur Go sert le site et l'API derrière Caddy ; il n'écrit aucune adresse IP sur disque et efface les partages à l'échéance.
-- Les applications iOS et Android natives (moteur Rust commun, interface Flutter) sont prévues plus tard ; le format des partages et des liens est déjà pensé pour elles.
 
 ## Développer
 
@@ -107,11 +77,11 @@ make test
 
 ## Documentation
 
-- [Spécification principale](docs/conception/specs/2026-11-03-shhdrop-design.md) : format, sécurité, ce que voit le serveur, décisions
-- [Spécification de l'interface](docs/conception/specs/2026-11-04-shhdrop-ui-design.md)
+- [Conception de la messagerie](docs/conception/specs/2026-12-14-messagerie-design.md) et [décisions](docs/conception/specs/2026-12-24-messagerie-decisions-design.md) (les décisions priment)
+- [Compte par passkey](docs/conception/specs/2026-11-22-compte-passkey-design.md), [identités](docs/conception/specs/2026-12-25-identites-design.md)
+- [Spécification principale](docs/conception/specs/2026-11-03-shhdrop-design.md) : écrite pour l'ancien service ; reste la référence pour le site, le serveur et la mise en ligne
 - [Moteur Rust](docs/conception/specs/2026-11-10-moteur-rust-1-chiffrement-design.md) et [vecteurs de test](engine/vectors/README.md)
-- [Liens sous /s et pages séparées](docs/conception/specs/2026-11-16-liens-s-et-pages-design.md)
-- [Salon](docs/conception/specs/2026-11-11-salon-v3-design.md), [appels](docs/conception/specs/2026-11-20-appels-design.md), [compte par passkey](docs/conception/specs/2026-11-22-compte-passkey-design.md), [paiement](docs/conception/specs/2026-11-19-paiement-design.md)
+- [Retrait de l'ancien service](docs/plans/2026-12-30-retrait-ancien-service.md), [reste à faire](docs/suivi/reste-a-faire.md)
 - [Déploiement](deploy/README.md)
 
 ## Signaler une faille

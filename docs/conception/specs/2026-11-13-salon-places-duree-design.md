@@ -1,5 +1,7 @@
 # Salon : ajouter des places et renouveler le salon sans recréer de lien
 
+> Service retiré le 30 décembre 2026 (D42-216).
+
 Date : 13 novembre 2026.
 
 ## Règles retenues (elles font foi ; la durée par paliers décrite plus bas est abandonnée)
