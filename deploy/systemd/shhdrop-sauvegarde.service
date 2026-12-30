@@ -1,11 +1,11 @@
-# Sauvegarde quotidienne chiffrée de comptes.db (deploy/sauvegarder.sh ; README §12).
+# Sauvegarde quotidienne chiffrée de comptes.db et stats.db (deploy/sauvegarder.sh ; README §12).
 # Installation : copier ce fichier et shhdrop-sauvegarde.timer dans /etc/systemd/system/, en
 # remplaçant /opt/shhdrop par le chemin de la copie du dépôt sur la machine, puis :
 #   systemctl daemon-reload && systemctl enable --now shhdrop-sauvegarde.timer
 # Sortie : journald, en mémoire (Storage=volatile, README §1) ; elle ne contient que le nom et
 # la taille du fichier envoyé, ou la raison d'un refus.
 [Unit]
-Description=Sauvegarde chiffrée de comptes.db (Shhdrop)
+Description=Sauvegarde chiffrée de comptes.db et stats.db (Shhdrop)
 After=network-online.target
 Wants=network-online.target
 
@@ -15,7 +15,7 @@ ExecStart=/opt/shhdrop/deploy/sauvegarder.sh
 UMask=0077
 # Date de la dernière réussite (/var/lib/shhdrop-sauvegarde/ok), lue par alerte.sh.
 StateDirectory=shhdrop-sauvegarde
-# root : lit comptes.db (compte 65532) et le fichier d'accès au stockage (root 0600) ; SQLite
+# root : lit comptes.db et stats.db (compte 65532) et le fichier d'accès au stockage (root 0600) ; SQLite
 # tourne sous le compte 65532 (setpriv). Le reste du système est en lecture seule ou caché.
 ProtectSystem=full
 ProtectHome=read-only

@@ -12,9 +12,8 @@ import "sync/atomic"
 type compteurs struct {
 	inscriptions, connexions, echecs, recuperations, suppressions atomic.Int64
 	attJustes, attAbsentes, attRefusees, attVersions, telPannes   atomic.Int64
-	// effaces : comptes effacés pour inactivité à la dernière passe quotidienne ; tousEffaces : depuis le
-	// démarrage, quelle qu'en soit la cause.
-	effaces, tousEffaces atomic.Int64
+	// tousEffaces : comptes effacés, quelle qu'en soit la cause.
+	tousEffaces atomic.Int64
 }
 
 // TotauxMois : comptes créés et effacés depuis le démarrage, comptes présents et comptes dont le dernier
@@ -28,25 +27,21 @@ func (s *Service) TotauxMois() (crees, effaces, comptes, actifs int64) {
 	return crees, effaces, comptes, actifs
 }
 
-// AgregatsComptes : GET /api/accounts du tableau de bord.
+// AgregatsComptes : comptes de l'état du tableau de bord.
 type AgregatsComptes struct {
 	// Comptes / Max (SHH_COMPTES_MAX). Plus de « Récents », « Confirmés » ni de répartition par
 	// ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
 	// ADMIN-3 : l'ancienneté du compte est retirée).
 	Comptes int `json:"comptes"`
 	Max     int `json:"comptes_max"`
-	// InscritsJour, Inscrits7Jours : comptes encore présents créés aujourd'hui (jour UTC) et ces
-	// 7 derniers jours (aujourd'hui compris), lus dans cree_jour (au jour, déjà gardé pour la
-	// fenêtre de correction du pseudo et « Membre depuis »).
-	InscritsJour   int `json:"inscrits_aujourdhui"`
-	Inscrits7Jours int `json:"inscrits_7_jours"`
 	// Passkeys enregistrées, dont avec enveloppe PRF ; comptes sans aucune passkey
 	// synchronisable (be = 0 partout, perte plus probable).
 	Passkeys           int `json:"passkeys"`
 	PasskeysPRF        int `json:"passkeys_prf"`
 	ComptesSansSynchro int `json:"comptes_sans_passkey_synchronisable"`
-	// EffacesDernierPassage : comptes effacés pour inactivité à la dernière passe (0 avant).
-	EffacesDernierPassage int `json:"effaces_inactivite_dernier_passage"`
+	// EffacesServeur : comptes effacés par la passe quotidienne (inactivité, bannissement échu), depuis
+	// le démarrage.
+	EffacesServeur int64 `json:"effaces_par_le_serveur"`
 	// Bannis : bannissements, comptes bloqués ou déjà effacés.
 	Bannis int `json:"bannis"`
 	// Depuis le démarrage : inscriptions menées au bout, connexions par passkey réussies, échecs
@@ -66,25 +61,25 @@ type AgregatsComptes struct {
 	TelPannes int64 `json:"telephones_pannes"`
 }
 
-// Agregats : lus à l'instant (trois requêtes d'agrégat ; une seule connexion à la base).
+// Agregats : lus à l'instant, une requête à la fois (une seule connexion à la base).
 func (s *Service) Agregats() (AgregatsComptes, error) {
-	auj := jourDe(s.now())
+	suppressions := s.cpt.suppressions.Load() // avant tousEffaces, qui le contient
 	a := AgregatsComptes{AttJustes: s.cpt.attJustes.Load(), AttAbsentes: s.cpt.attAbsentes.Load(),
-		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), TelPannes: s.cpt.telPannes.Load(), Max: s.max, EffacesDernierPassage: int(s.cpt.effaces.Load()),
+		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), TelPannes: s.cpt.telPannes.Load(), Max: s.max,
 		Inscriptions: s.cpt.inscriptions.Load(), Connexions: s.cpt.connexions.Load(), EchecsConnexion: s.cpt.echecs.Load(),
-		Recuperations: s.cpt.recuperations.Load(), Suppressions: s.cpt.suppressions.Load()}
-	q := s.db.QueryRow(`SELECT count(*),
-		coalesce(sum(NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.h = comptes.h AND p.be = 1)), 0),
-		coalesce(sum(cree_jour = ?1), 0), coalesce(sum(cree_jour > ?1 - 7*86400), 0) FROM comptes`, auj)
-	if err := q.Scan(&a.Comptes, &a.ComptesSansSynchro, &a.InscritsJour, &a.Inscrits7Jours); err != nil {
-		return AgregatsComptes{}, err
-	}
-	if err := s.db.QueryRow(`SELECT count(*), (SELECT count(DISTINCT cred_id) FROM enveloppes) FROM passkeys`).Scan(
-		&a.Passkeys, &a.PasskeysPRF); err != nil {
-		return AgregatsComptes{}, err
-	}
-	if err := s.db.QueryRow(`SELECT count(*) FROM bannis`).Scan(&a.Bannis); err != nil {
-		return AgregatsComptes{}, err
+		Recuperations: s.cpt.recuperations.Load(), Suppressions: suppressions, EffacesServeur: s.cpt.tousEffaces.Load() - suppressions}
+	for _, q := range []struct {
+		sql string
+		out []any
+	}{
+		{`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes) - (SELECT count(DISTINCT h) FROM passkeys WHERE be=1)`,
+			[]any{&a.Comptes, &a.ComptesSansSynchro}},
+		{`SELECT (SELECT count(*) FROM passkeys), (SELECT count(DISTINCT cred_id) FROM enveloppes)`, []any{&a.Passkeys, &a.PasskeysPRF}},
+		{`SELECT count(*) FROM bannis`, []any{&a.Bannis}},
+	} {
+		if err := s.db.QueryRow(q.sql).Scan(q.out...); err != nil {
+			return AgregatsComptes{}, err
+		}
 	}
 	return a, nil
 }

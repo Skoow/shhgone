@@ -49,19 +49,11 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	// Plus de « Récents », « Confirmés » ni d'ancienneté (6 décembre, campagne d'essais, ADMIN-3).
 	want := AgregatsComptes{Comptes: 5, Max: 100,
 		Passkeys: 5, PasskeysPRF: 4, ComptesSansSynchro: 1,
-		Bannis: 2, InscritsJour: 3, Inscrits7Jours: 3}
+		Bannis: 2}
 	if a != want {
 		t.Fatalf("\n%+v\nattendu\n%+v", a, want)
 	}
-	// Le lendemain, puis 7 jours après : plus « aujourd'hui », puis plus « ces 7 jours ».
-	b.clk.Add(24 * time.Hour)
-	if a, _ = b.s.Agregats(); a.InscritsJour != 0 || a.Inscrits7Jours != 3 {
-		t.Fatalf("lendemain : %+v", a)
-	}
-	b.clk.Add(6 * 24 * time.Hour)
-	if a, _ = b.s.Agregats(); a.InscritsJour != 0 || a.Inscrits7Jours != 0 {
-		t.Fatalf("7 jours après : %+v", a)
-	}
+	b.clk.Add(7 * 24 * time.Hour)
 	totaux := func(want ...int64) {
 		t.Helper()
 		crees, effaces, comptes, actifs := b.s.TotauxMois()
@@ -86,7 +78,7 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 	}
 	totaux(0, 5, 0, 0)
 	a, _ = b.s.Agregats()
-	if a.Suppressions != 1 || a.EffacesDernierPassage != 4 || a.Bannis != 2 || a.Comptes != 0 || a.Passkeys != 0 {
+	if a.Suppressions != 1 || a.EffacesServeur != 4 || a.Bannis != 2 || a.Comptes != 0 || a.Passkeys != 0 {
 		t.Fatalf("%+v", a)
 	}
 }

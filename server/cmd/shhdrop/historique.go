@@ -31,8 +31,7 @@ func setupHistorique(cfg config.Config, d adminDeps) *historique.Historique {
 	return h
 }
 
-// releveHistorique : compteurs du processus pour l'historique (historique.Config.Lire), une
-// fois par minute : totaux depuis le démarrage, pics depuis le relevé précédent, disque à l'instant. Que des entiers.
+// releveHistorique : compteurs du processus pour l'historique (historique.Config.Lire) : totaux depuis le démarrage, pics depuis le relevé précédent, disque à l'instant. Que des entiers.
 func releveHistorique(cfg config.Config, d adminDeps) (historique.Compteurs, historique.Mois) {
 	u := d.probes.Usage()
 	e := u.ErreursServeur
@@ -52,7 +51,7 @@ func releveHistorique(cfg config.Config, d adminDeps) (historique.Compteurs, his
 		c.DisqueLibre = int64(libre)
 	}
 	if d.boites != nil {
-		c.OctetsUtilises = d.boites.OctetsFichiers()
+		c.OctetsUtilises, c.ErreursDirect = d.boites.OctetsFichiers(), d.boites.Pannes()
 		m.Depots = d.boites.Depots()
 	}
 	return c, m

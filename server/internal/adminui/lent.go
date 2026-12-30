@@ -5,54 +5,71 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/historique"
 )
 
-// Compteurs lents. Avec très peu de clients, une lecture toutes les 5 s d'un compteur qui monte
-// d'un à chaque inscription ou appel date cet événement à 5 s près. Ces compteurs
-// ne sont donc recalculés qu'une fois par periodeLente au plus : la page montre la valeur de la
-// première lecture de la période, gardée en mémoire seulement (jamais sur disque), quel que soit
-// le nombre de lectures. Le reste (santé, gel, bannissements, charge) est
-// lu à chaque demande : l'exploitant voit tout de suite l'effet de ses propres actions.
+// La page montre tout à l'instant, sauf ce qui dirait, avec très peu de monde, qui communique et
+// quand : un appel (identifiants du relais) et qui est connecté. Les envois sont masqués par
+// historique.MinActifs. Rien de ceci n'est écrit sur disque.
 //
-// Ce que cela borne : un événement est daté à periodeLente près, pas mieux. Avec un seul client
-// dans la période, il reste daté à la minute.
+// Limite : inscriptions, connexions et octets de fichiers bougent à l'instant ; avec un seul client, ils
+// datent ce qu'il fait pour qui regarde la page à ce moment-là.
 
-// periodeLente : durée de validité d'une valeur lente (variable : réglée par les tests).
+// periodeLente : sous historique.MinActifs comptes actifs du mois, les identifiants d'appel ne changent
+// qu'une fois par periodeLente au plus (variable : réglée par les tests).
 var periodeLente = time.Minute
 
-// lent : une valeur recalculée au plus une fois par periodeLente.
-type lent[T any] struct {
-	mu    sync.Mutex
-	v     T
-	jusqu time.Time // zéro : aucune valeur encore
+// MinTelephones : en dessous, le nombre de téléphones connectés n'est pas rendu.
+const MinTelephones = 10
+
+// appels : identifiants d'appel montrés, et fin de leur période.
+type appels struct {
+	mu           sync.Mutex
+	depuis, mois int64
+	jusqu        time.Time
 }
 
-// lire : la valeur gardée si elle vaut encore à now, sinon frais (gardé pour la période).
-func (l *lent[T]) lire(now time.Time, frais T) T {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.jusqu.IsZero() || !now.Before(l.jusqu) {
-		l.v, l.jusqu = frais, now.Add(periodeLente)
+// discret : st sans ce que très peu de monde trahirait.
+func (a *admin) discret(st *State) {
+	if st.Usage.Telephones < MinTelephones {
+		st.Usage.Telephones = -1
 	}
-	return l.v
+	p := &a.appels
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	h := st.Historique
+	if now := a.now(); h != nil && h.Mois.Actifs >= historique.MinActifs || !now.Before(p.jusqu) {
+		p.depuis, p.jusqu = st.Usage.IdentifiantsTurn, now.Add(periodeLente)
+		if h != nil {
+			p.mois = h.Mois.IdentifiantsTurn
+		}
+	}
+	st.Usage.IdentifiantsTurn = p.depuis
+	if h != nil {
+		h.Mois.IdentifiantsTurn = p.mois
+	}
 }
 
-// lents : les valeurs lentes de la page. etat : identifiants du relais, qui datent un appel.
-type lents struct {
-	etat    lent[int64]
-	comptes lent[compte.AgregatsComptes]
+// reposAgregats : comptes.db n'a qu'une connexion, partagée avec le site : après une lecture des
+// agrégats, repos de reposAgregats fois sa durée, quel que soit le nombre d'onglets (5 % du temps au plus).
+const reposAgregats = 20
+
+type agregats struct {
+	mu    sync.Mutex
+	v     compte.AgregatsComptes
+	err   error
+	jusqu time.Time
 }
 
-// ralentirEtat : st avec ses compteurs lents.
-func (a *admin) ralentirEtat(st State) State {
-	st.Usage.IdentifiantsTurn = a.lents.etat.lire(a.now(), st.Usage.IdentifiantsTurn)
-	return st
-}
-
-// ralentirComptes : tous les agrégats des comptes sont lents (inscrits, sessions, connexions…),
-// sauf le plafond et les bannissements (qui ne changent que par l'exploitant).
-func (a *admin) ralentirComptes(frais compte.AgregatsComptes) compte.AgregatsComptes {
-	ag := a.lents.comptes.lire(a.now(), frais)
-	ag.Max, ag.Bannis = frais.Max, frais.Bannis
-	return ag
+func (g *agregats) lire(f func() (compte.AgregatsComptes, error)) (compte.AgregatsComptes, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t0 := time.Now()
+	if t0.Before(g.jusqu) {
+		return g.v, g.err
+	}
+	g.v, g.err = f()
+	fin := time.Now()
+	g.jusqu = fin.Add(reposAgregats * fin.Sub(t0))
+	return g.v, g.err
 }

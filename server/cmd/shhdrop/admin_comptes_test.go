@@ -137,7 +137,7 @@ func TestTableauDeBordComptes(t *testing.T) {
 		code, c := f.req(t, method, path, corps)
 		return note(voulu, code, c)
 	}
-	req(200, "GET", "/api/accounts", "")
+	req(200, "GET", "/api/state", "")
 	// Valeurs à chercher dans les réponses, lues avant le bannissement.
 	var vr, pe, cred, pub []byte
 	f.cpt.db.QueryRow(`SELECT v_r, p_exact FROM comptes WHERE h=?`, h[:]).Scan(&vr, &pe)
@@ -189,7 +189,7 @@ func TestTableauDeBordComptes(t *testing.T) {
 	if n := lignesCompte(t, f.cpt.db, h); n != 0 {
 		t.Fatal("lignes du compte banni gardées :", n)
 	}
-	req(200, "GET", "/api/accounts", "")
+	req(200, "GET", "/api/state", "")
 	if e := req(200, "GET", "/api/state", ""); !strings.Contains(e, `"comptes_actif":true`) {
 		t.Fatal("la page ne saura pas montrer les comptes :", e)
 	}
@@ -217,7 +217,7 @@ func TestTableauDeBordSansComptes(t *testing.T) {
 	f.d.cpt = nil
 	f.h = adminui.New(adminConfig(f.cfg, f.d))
 	ref, _ := f.req(t, "GET", "/api/inconnue", "")
-	for _, p := range [][2]string{{"GET", "/api/accounts"}, {"POST", "/api/banned"}, {"POST", "/api/ban"}} {
+	for _, p := range [][2]string{{"POST", "/api/banned"}, {"POST", "/api/ban"}} {
 		if code, _ := f.req(t, p[0], p[1], `{}`); code != ref {
 			t.Errorf("%s : %d", p[1], code)
 		}

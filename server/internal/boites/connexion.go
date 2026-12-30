@@ -219,6 +219,9 @@ func (s *Service) AttendreConnexions(d time.Duration) bool {
 // arreter décide la fermeture (la première décision gagne). Ne bloque pas.
 func (c *connexion) arreter(code int) {
 	if c.code.CompareAndSwap(0, int32(code)) {
+		if code == CodeInterne {
+			c.s.pannes.Add(1)
+		}
 		c.arrete.Store(true)
 		close(c.stop)
 	}

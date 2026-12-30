@@ -214,6 +214,23 @@ sqlite3 "$d/messagerie.db" "DELETE FROM trames;"
 restaurer_bases "$d" "$r" >/dev/null 2>&1 || ko "messagerie.db : reprise refusée"
 [ "$(sqlite3 "$d/messagerie.db" "SELECT rang, trame FROM trames;" | tr '\n' ' ')" = "1|MSG-GARDE 2|MSG-NOUVEAU " ] || ko "messagerie.db : reprise après coupure"
 ok "messagerie.db : remise coupée puis reprise, rien de perdu"
+# --- 2 ter. stats.db (liste réelle de bases.sh) : remise si son schéma a changé, gardée sinon ----------
+# shellcheck source=deploy/bases.sh
+. "$here/bases.sh"
+d=$work/totaux/data r=$work/totaux/retour
+donnees "$d"
+sqlite3 "$d/stats.db" "PRAGMA journal_mode=WAL; CREATE TABLE jours(jour INTEGER PRIMARY KEY, inscriptions INTEGER); INSERT INTO jours VALUES(86400, 3); PRAGMA user_version=2;" >/dev/null
+chown "$proprio" "$d"/stats.db*
+for v in 2 3; do
+	copie_bases "$d" "$r" sha256:ancienne >/dev/null || ko "stats.db : copie refusée"
+	grep -qx 'stats 2' "$r/versions" || ko "stats.db absente de la copie : $(cat "$r/versions")"
+	sqlite3 "$d/stats.db" "INSERT INTO jours VALUES($((v * 86400)), 5); PRAGMA user_version=$v;"
+	restaurer_bases "$d" "$r" >/dev/null 2>&1 || ko "stats.db : remise refusée"
+	[ "$(sqlite3 "$d/stats.db" "PRAGMA user_version; SELECT count(*) FROM jours;" | tr '\n' ' ')" = "2 2 " ] || ko "stats.db (schéma $v) : lignes"
+	[ "$(stat -c '%u:%g %a' "$r")" = "$proprio 700" ] || ko "stats.db : droits du dossier"
+done
+effacer_copie "$r"
+ok "stats.db : gardée au même schéma, remise à la copie sinon"
 BASES_NOMS=(temoin comptes)
 
 # --- 3 à 5. mettre_en_service (commun.sh), avec dc et check imités ----------------------------

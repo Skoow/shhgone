@@ -27,7 +27,7 @@ type Mois struct {
 	Actifs int64 `json:"actifs"`
 }
 
-// MinActifs : en dessous, Mois ne rend ni les actifs ni les dépôts du mois (-1).
+// MinActifs : en dessous, ni les actifs ni les dépôts d'un mois ne sont rendus (-1).
 const MinActifs = 10
 
 func moisDe(j int64) int64 {
@@ -96,8 +96,7 @@ func (h *Historique) ecrireMois() error {
 	return err
 }
 
-// Mois : tous les mois gardés, du plus ancien au mois en cours (au dernier relevé), petits nombres
-// masqués (MinActifs).
+// Mois : tous les mois finis, du plus ancien au dernier, petits nombres masqués.
 func (h *Historique) Mois() ([]Mois, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -106,19 +105,22 @@ func (h *Historique) Mois() ([]Mois, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Mois
+	out := []Mois{}
 	for rows.Next() {
 		var m Mois
 		if err := rows.Scan(m.champs()...); err != nil {
 			return nil, err
 		}
-		out = append(out, m)
-	}
-	out = append(out, h.mois)
-	for i := range out {
-		if a := out[i].Actifs; a > 0 && a < MinActifs {
-			out[i].Actifs, out[i].Depots = -1, -1
-		}
+		out = append(out, masquer(m))
 	}
 	return out, rows.Err()
+}
+
+// masquer : sous MinActifs comptes actifs, ni leur nombre ni les dépôts (un dépôt sans actif connu :
+// téléphone resté ouvert depuis le mois d'avant).
+func masquer(m Mois) Mois {
+	if m.Actifs < MinActifs && (m.Actifs > 0 || m.Depots > 0) {
+		m.Actifs, m.Depots = -1, -1
+	}
+	return m
 }

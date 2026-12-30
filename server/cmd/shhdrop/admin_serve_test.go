@@ -21,6 +21,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
+	"github.com/skoow/shhdrop/server/internal/historique"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/maintenance"
 	"github.com/skoow/shhdrop/server/internal/store"
@@ -149,13 +150,13 @@ func TestTableauDeBord(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(dir, "stats.db")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("stats.db : %v", err)
 	}
-	if st.Historique == nil || st.Historique.JoursGardes != 1 || st.Historique.JoursDisque != -1 || st.Alertes.DisqueBas != adminui.DisqueBas(st.Stockage, st.Historique) {
+	if st.Historique == nil || st.Historique.JoursDisque != -1 || st.Alertes.DisqueBas != adminui.DisqueBas(st.Stockage, st.Historique) {
 		t.Fatalf("accueil : %+v, alertes %+v", st.Historique, st.Alertes)
 	}
 	code, body = adminReq(t, "GET", "http://"+adm+"/api/history", jetonAdmin, "")
 	var hist adminui.Historique
-	if code != 200 || json.Unmarshal([]byte(body), &hist) != nil || len(hist.Jours) != 90 ||
-		hist.Jours[89].Jour != time.Now().Unix()/86400*86400 {
+	if code != 200 || json.Unmarshal([]byte(body), &hist) != nil || len(hist.Jours) != historique.MaxJours ||
+		hist.Jours[88].Jour != st.Historique.Jour-86400 {
 		t.Fatalf("historique : %d %.200s", code, body)
 	}
 	var brutH any
@@ -171,7 +172,7 @@ func TestTableauDeBord(t *testing.T) {
 	}
 	// Usage : tout à zéro au départ ; une route publique inconnue ne compte rien, et les
 	// compteurs ne sont pas servis par le port public (vérifié plus bas avec les autres routes).
-	if st.Usage != (adminui.Usage{}) {
+	if st.Usage != (adminui.Usage{Telephones: -1}) {
 		t.Fatalf("usage non nul au démarrage : %+v", st.Usage)
 	}
 

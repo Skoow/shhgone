@@ -34,7 +34,7 @@
 # schéma reçoit donc les lignes du moment (_remplir). Limites (README) : une ligne que l'ancien schéma
 # refuse est perdue ; une version qui retire ou renomme une colonne doit prévoir son retour ; il faut
 # la place d'une seconde messagerie.db.
-BASES_NOMS=(messagerie comptes)
+BASES_NOMS=(messagerie comptes stats)
 
 # _sous <fichier> <commande…> : commande sous le compte propriétaire du fichier ; root seulement le
 # change.

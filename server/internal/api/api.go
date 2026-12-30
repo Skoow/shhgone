@@ -256,8 +256,10 @@ type Probes struct {
 	Usage func() usage.Snapshot
 	// Uploads, Downloads : envois et lectures de segments en cours, et le plus haut atteint.
 	Uploads, Downloads func() (enCours, pic int)
+	// Telephones : connexions des téléphones ouvertes (WebSocket des boîtes).
+	Telephones func() int
 	// PicsFenetre : plus hauts envois et lectures simultanés depuis l'appel précédent (pic du
-	// jour de l'historique quotidien, D42-57) ; un seul lecteur, une fois par minute.
+	// jour de l'historique quotidien, D42-57) ; un seul lecteur.
 	PicsFenetre func() (envois, lectures int)
 	// Latences : temps de réponse de l'API sur la dernière heure (D42-57).
 	Latences func() usage.Latence
@@ -279,6 +281,7 @@ func NewWithProbes(sig *token.Signer, lim *limits.Limiter, capt *captcha.Captcha
 		Usage:       s.usage.Snapshot,
 		Uploads:     s.xfer.ul.InUse,
 		Downloads:   s.xfer.dl.InUse,
+		Telephones:  s.connexionsAnonymes.Len,
 		PicsFenetre: func() (int, int) { return s.xfer.ul.PicFenetre(), s.xfer.dl.PicFenetre() },
 		Latences:    s.latences.Lire,
 		Maintenance: s.etatMaintenance,

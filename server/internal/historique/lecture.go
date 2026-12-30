@@ -1,29 +1,32 @@
 package historique
 
 import (
+	"database/sql"
+	"errors"
 	"reflect"
 	"strings"
 )
 
-// Resume : accueil du tableau de bord, recalculé à chaque relevé (une fois par minute) : la
-// page le lit sans toucher à la base, et un événement n'y est jamais daté à mieux que la minute.
-// Que des entiers et un booléen.
+// Resume : état du jour et du mois en cours, à l'instant, et périodes de la page. Que des entiers et
+// un booléen.
 type Resume struct {
-	// Aujourdhui, Hier : totaux du jour UTC en cours (au dernier relevé) et de la veille.
+	// Jour : jour UTC en cours (minuit, en secondes Unix).
+	Jour int64 `json:"jour"`
+	// Mois : mois en cours, petits nombres masqués (MinActifs).
+	Mois Mois `json:"mois"`
+	// Aujourdhui, Hier : totaux du jour UTC en cours et de la veille.
 	Aujourdhui Compteurs `json:"aujourdhui"`
 	Hier       Compteurs `json:"hier"`
 	// Sept, SeptAvant : les 7 derniers jours (aujourd'hui compris) et les 7 d'avant. Pics :
 	// plus haut d'un jour ; disque : 0 (sans objet).
 	Sept      Compteurs `json:"sept_jours"`
 	SeptAvant Compteurs `json:"sept_jours_avant"`
-	// JoursGardes : jours présents en base (aujourd'hui compris).
-	JoursGardes int64 `json:"jours_gardes"`
 	// JoursDisque, JoursPlafond : jours avant que le disque, ou le plafond de stockage
 	// (SHH_STORAGE_MAX), soit plein au rythme des 7 derniers jours. -1 : moins de 7 jours
 	// d'historique ; -2 : rien ne se remplit à ce rythme.
 	JoursDisque  int64 `json:"jours_disque_restants"`
 	JoursPlafond int64 `json:"jours_plafond_restants"`
-	// EcritureRatee : le dernier relevé n'a pas pu écrire ou relire stats.db.
+	// EcritureRatee : la dernière écriture ou relecture de stats.db a échoué.
 	EcritureRatee bool `json:"ecriture_ratee"`
 	// Erreurs : « Erreurs et problèmes », par catégorie fixe (D42-57).
 	Erreurs Erreurs `json:"erreurs"`
@@ -44,6 +47,7 @@ type Erreurs struct {
 	RefusDebit       Erreur `json:"refus_debit"`
 	Erreurs5xxCompte Erreur `json:"erreurs_5xx_compte"`
 	Erreurs5xxAutres Erreur `json:"erreurs_5xx_autres"`
+	ErreursDirect    Erreur `json:"erreurs_direct"`
 	Paniques         Erreur `json:"paniques"`
 	EntretienRate    Erreur `json:"entretien_rate"`
 	VidagesWalRates  Erreur `json:"vidages_wal_rates"`
@@ -68,17 +72,29 @@ func (h *Historique) erreurs() Erreurs {
 	return e
 }
 
-// Resume : la valeur du dernier relevé.
+// Resume : relevé en mémoire, puis l'état à cet instant.
 func (h *Historique) Resume() Resume {
+	h.releveSur(false)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r := h.resume
-	r.EcritureRatee = h.rate
-	r.Erreurs = h.erreurs()
+	f := h.finis
+	r := Resume{Jour: h.jour, Mois: masquer(h.mois), Aujourdhui: h.courant, Hier: f.hier, Sept: f.six, SeptAvant: f.septAvant,
+		JoursDisque: -1, JoursPlafond: -1, EcritureRatee: h.rate, Erreurs: h.erreurs()}
+	cumuler(&r.Sept, h.courant)
+	if f.libre7 > 0 {
+		r.JoursDisque = restants(h.courant.DisqueLibre, f.libre7-h.courant.DisqueLibre)
+		r.JoursPlafond = restants(max(0, h.plafond-h.courant.OctetsUtilises), h.courant.OctetsUtilises-f.utilise7)
+	}
 	return r
 }
 
-// periode : cumul des jours [debut, fin) ; le jour en cours vient de la mémoire. h.mu tenu.
+// finis : ce que Resume prend des jours finis, relu dans la base au relevé de la minute.
+type finis struct {
+	hier, six, septAvant Compteurs // la veille ; les 6 jours avant aujourd'hui ; les 7 d'avant
+	libre7, utilise7     int64     // disque libre et fichiers il y a 7 jours
+}
+
+// periode : cumul des jours finis [debut, fin). h.mu tenu.
 func (h *Historique) periode(debut, fin int64) (Compteurs, error) {
 	var total Compteurs
 	sel := make([]string, len(champs))
@@ -92,43 +108,27 @@ func (h *Historique) periode(debut, fin int64) (Compteurs, error) {
 			sel[i] = "0"
 		}
 	}
-	err := h.db.QueryRow(`SELECT `+strings.Join(sel, ", ")+` FROM jours WHERE jour >= ? AND jour < ? AND jour != ?`,
-		debut, fin, h.jour).Scan(cibles(&total)...)
-	if err != nil {
-		return Compteurs{}, err
-	}
-	if h.jour >= debut && h.jour < fin {
-		cumuler(&total, h.courant)
-	}
-	return total, nil
+	err := h.db.QueryRow(`SELECT `+strings.Join(sel, ", ")+` FROM jours WHERE jour >= ? AND jour < ?`, debut, fin).Scan(cibles(&total)...)
+	return total, err
 }
 
-// calculer : le résumé, au jour en cours. h.mu tenu (ou Ouvrir).
-func (h *Historique) calculer() (Resume, error) {
+// lireFinis : au jour en cours. h.mu tenu (ou Ouvrir).
+func (h *Historique) lireFinis() (f finis, err error) {
 	j := h.jour
-	r := Resume{Aujourdhui: h.courant}
-	var err error
-	if r.Hier, err = h.ligne(j - jourS); err != nil {
-		return Resume{}, err
+	if f.hier, err = h.ligne(j - jourS); err != nil {
+		return f, err
 	}
-	if r.Sept, err = h.periode(j-6*jourS, j+jourS); err != nil {
-		return Resume{}, err
+	if f.six, err = h.periode(j-6*jourS, j); err != nil {
+		return f, err
 	}
-	if r.SeptAvant, err = h.periode(j-13*jourS, j-6*jourS); err != nil {
-		return Resume{}, err
+	if f.septAvant, err = h.periode(j-13*jourS, j-6*jourS); err != nil {
+		return f, err
 	}
-	if err := h.db.QueryRow(`SELECT count(*) FROM jours WHERE jour != ?`, j).Scan(&r.JoursGardes); err != nil {
-		return Resume{}, err
+	err = h.db.QueryRow(`SELECT disque_libre, octets_utilises FROM jours WHERE jour = ?`, j-7*jourS).Scan(&f.libre7, &f.utilise7)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
 	}
-	r.JoursGardes++ // aujourd'hui, en mémoire
-	r.JoursDisque, r.JoursPlafond = -1, -1
-	var libre7, utilise7 int64
-	err = h.db.QueryRow(`SELECT disque_libre, octets_utilises FROM jours WHERE jour = ?`, j-7*jourS).Scan(&libre7, &utilise7)
-	if err == nil && libre7 > 0 {
-		r.JoursDisque = restants(h.courant.DisqueLibre, libre7-h.courant.DisqueLibre)
-		r.JoursPlafond = restants(max(0, h.plafond-h.courant.OctetsUtilises), h.courant.OctetsUtilises-utilise7)
-	}
-	return r, nil
+	return f, err
 }
 
 // restants : jours pour consommer reste au rythme de pris7 octets en 7 jours ; -2 si rien
@@ -146,22 +146,20 @@ type Jour struct {
 	Compteurs
 }
 
-// MaxJours : jours rendus au plus par Jours (courbes de 7, 30 et 90 jours).
-const MaxJours = 90
+// MaxJours : jours finis rendus par Jours ; avec aujourd'hui (Resume), courbes de 7, 30 et 90 jours.
+const MaxJours = 89
 
-// Jours : les n derniers jours (aujourd'hui compris, n ≤ MaxJours), du plus ancien au plus
-// récent, un par jour : un jour sans ligne vaut zéro. Le jour en cours est celui du dernier
-// relevé.
-func (h *Historique) Jours(n int) ([]Jour, error) {
-	n = min(max(n, 1), MaxJours)
+// Jours : les MaxJours derniers jours finis, du plus ancien à la veille, un par jour : un jour sans
+// ligne vaut zéro.
+func (h *Historique) Jours() ([]Jour, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	debut := h.jour - int64(n-1)*jourS
-	out := make([]Jour, n)
+	debut := h.jour - MaxJours*jourS
+	out := make([]Jour, MaxJours)
 	for i := range out {
 		out[i].Jour = debut + int64(i)*jourS
 	}
-	rows, err := h.db.Query(`SELECT jour, `+colonnes()+` FROM jours WHERE jour >= ? AND jour < ? ORDER BY jour`, debut, h.jour)
+	rows, err := h.db.Query(`SELECT jour, `+colonnes()+` FROM jours WHERE jour >= ? AND jour < ?`, debut, h.jour)
 	if err != nil {
 		return nil, err
 	}
@@ -174,9 +172,5 @@ func (h *Historique) Jours(n int) ([]Jour, error) {
 		}
 		out[(j-debut)/jourS].Compteurs = c
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out[n-1].Compteurs = h.courant
-	return out, nil
+	return out, rows.Err()
 }

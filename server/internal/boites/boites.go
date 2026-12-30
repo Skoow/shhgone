@@ -91,6 +91,7 @@ type Service struct {
 	budget int64
 	octets atomic.Int64
 	depots atomic.Int64  // dépôts rangés depuis le démarrage (Depots)
+	pannes atomic.Int64  // connexions fermées en CodeInterne (Pannes)
 	vidage *store.Vidage // WAL de messagerie.db, après chaque effacement (nil : aucun)
 	// Connexions des boîtes (connexion.go, relais.go).
 	tranches [nbTranches]tranche
@@ -124,6 +125,9 @@ func (s *Service) Octets() int64 { return s.octets.Load() }
 // Depots : dépôts rangés depuis le démarrage, renvois non comptés ; le serveur ne sait pas ce qu'ils
 // contiennent.
 func (s *Service) Depots() int64 { return s.depots.Load() }
+
+// Pannes : connexions coupées par une erreur du serveur (CodeInterne) depuis le démarrage.
+func (s *Service) Pannes() int64 { return s.pannes.Load() }
 
 // Place : octets tenus sous SHH_STORAGE_MAX : le budget entier des messages, même vide (sinon les
 // fichiers prendraient la place qu'il peut encore remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage) ; plus

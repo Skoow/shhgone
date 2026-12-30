@@ -33,11 +33,14 @@
       <a href="#entretien">Entretien <span class="compte" id="nav-entretien-n" hidden></span></a>
       <a href="#versions">Versions</a>
     </nav>
-    <p class="fraicheur" id="fraicheur"></p>
+    <div class="session">
+      <p class="fraicheur" id="fraicheur" title="Relu deux fois par seconde quand cette page est affichée."></p>
+      <button class="discret" type="button" id="quitter">Fermer</button>
+    </div>
   </aside>
 
   <main class="contenu">
-    <p class="bandeau grave" id="perdu" role="alert" hidden>Serveur injoignable : les valeurs affichées ne sont plus à jour.</p>
+    <p class="bandeau grave" id="perdu" role="alert" hidden>Serveur injoignable : ces chiffres ne sont plus à jour. La page reprend seule dès qu’il répond.</p>
     <ul class="alertes" id="alertes" role="status" aria-label="Alertes" hidden></ul>
 
     <!-- Vue d'ensemble -->
@@ -57,7 +60,7 @@
 
       <div class="grille">
         <section class="carte deux-tiers" aria-labelledby="t-principale">
-          <h3 id="t-principale" class="titre">Volume chiffré reçu par jour</h3>
+          <h3 id="t-principale" class="titre">Fichiers chiffrés reçus par jour</h3>
           <div id="principale"></div>
         </section>
         <section class="carte" aria-labelledby="t-stockage">
@@ -76,7 +79,7 @@
       <header class="tete-vue">
         <h2 id="t-activite-v">Activité</h2>
         <div class="segments" role="radiogroup" aria-label="Période des courbes" id="periodes-2"></div>
-        <p class="note">Totaux par jour UTC (400 jours gardés) et par mois (sans limite), rangés une fois par minute dans stats.db : des nombres seulement, rien qui désigne une personne ni une conversation. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
+        <p class="note">Totaux par jour (400 jours gardés) et par mois (sans limite) : des nombres seulement, rien qui désigne une personne ni une conversation. Un jour va de minuit à minuit UTC, <span id="minuit"></span> à l’heure d’ici. Le jour et le mois en cours sont à l’instant. Survoler une courbe, ou la parcourir au clavier avec les flèches, donne le jour et sa valeur.</p>
       </header>
       <section class="carte" aria-labelledby="t-evolution" id="carte-evolution">
         <div class="entete">
@@ -89,7 +92,6 @@
 
       <section class="carte" aria-labelledby="t-resume" id="carte-resume">
         <h3 class="titre" id="t-resume">Aujourd’hui et les 7 derniers jours</h3>
-        <p class="note">Le jour en cours compte jusqu’au dernier relevé.</p>
         <table class="tableau empile resume">
           <thead><tr><th scope="col">Indicateur</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">Hier</th><th scope="col" class="n">7 jours</th><th scope="col" class="n">7 jours d’avant</th><th scope="col" class="n">Évolution</th></tr></thead>
           <tbody id="resume"></tbody>
@@ -99,7 +101,7 @@
       <div class="grille">
         <section class="carte deux-tiers" aria-labelledby="t-usage">
           <h3 class="titre" id="t-usage">Depuis le démarrage</h3>
-          <p class="note" id="usage-note"></p>
+          <p class="note">En mémoire seulement : repart de zéro au redémarrage.</p>
           <dl class="faits" id="usage-details"></dl>
         </section>
         <section class="carte" aria-labelledby="t-charge">
@@ -110,7 +112,7 @@
           <h3 class="titre" id="t-appels">Appels audio et vidéo</h3>
           <ul class="badges" id="appels-pastilles"></ul>
           <dl class="faits" id="appels"></dl>
-          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les identifiants du relais qu'il a donnés, un nombre qui ne change qu'une fois par minute au plus.</p>
+          <p class="note">Le serveur ne voit aucun appel (signalisation chiffrée, son et image par le relais) : seulement les identifiants du relais qu'il a donnés. Sous 10 comptes actifs dans le mois, ce nombre ne change qu'une fois par minute, pour ne pas dater l'appel d'une personne.</p>
         </section>
       </div>
     </section>
@@ -124,7 +126,7 @@
       <p class="bandeau" id="historique-absent" role="alert" hidden>Historique indisponible : stats.db est illisible ou vient d’une version plus récente. Le service n’est pas touché ; voir deploy/README.md, « Tableau de bord d’administration ».</p>
       <section class="carte" aria-labelledby="t-erreurs">
         <h3 class="titre" id="t-erreurs">Ce que le serveur sait d’anormal</h3>
-        <p class="note">« Dernière fois » : l’heure (UTC, à l’heure près) du relevé où le nombre a monté, depuis le démarrage seulement ; les jours d’avant se lisent dans les courbes.</p>
+        <p class="note">« Dernière fois » : à l’heure près, depuis le démarrage seulement ; les jours d’avant se lisent dans les courbes.</p>
         <table class="tableau empile">
           <thead><tr><th scope="col">Catégorie</th><th scope="col" class="n">Depuis le démarrage</th><th scope="col" class="n">Aujourd’hui</th><th scope="col" class="n">7 jours</th><th scope="col" class="n">Dernière fois</th></tr></thead>
           <tbody id="erreurs-table"></tbody>
@@ -141,10 +143,11 @@
     <section class="vue" id="s-comptes" aria-labelledby="t-comptes-v" hidden>
       <header class="tete-vue">
         <h2 id="t-comptes-v">Comptes</h2>
-        <p class="note">Des nombres, jamais une adresse, un pseudo ni un compte. Avec très peu de comptes, un nombre peut désigner une personne : rien n'est enregistré, et ces nombres ne changent qu'une fois par minute au plus, pour ne pas dater une inscription. Plafond et bannissements sont lus à l'instant.</p>
+        <p class="note">Des nombres, jamais une adresse, un pseudo ni un compte. Ils bougent à l'instant : avec très peu de comptes, un nombre qui change peut dire ce que fait une personne. Rien de cet instant n'est enregistré.</p>
       </header>
       <section class="carte" aria-labelledby="t-comptes" id="carte-comptes" hidden>
         <h3 class="titre" id="t-comptes">Comptes</h3>
+        <p class="bandeau" id="comptes-absents" role="status" hidden>Base des comptes illisible pour l’instant.</p>
         <dl class="chiffres" id="comptes-chiffres"></dl>
         <h4 class="sous-titre">Depuis le démarrage</h4>
         <dl class="chiffres" id="comptes-usage"></dl>
@@ -168,13 +171,10 @@
       </section>
 
       <section class="carte" aria-labelledby="t-bannis" id="carte-bannis" hidden>
-        <div class="entete">
-          <h3 class="titre" id="t-bannis">Bannis</h3>
-          <button class="discret" type="button" id="bannis-actualiser">Actualiser</button>
-        </div>
+        <h3 class="titre" id="t-bannis">Bannis</h3>
         <p class="note" id="bannis-total"></p>
         <ul class="liste" id="bannis"></ul>
-        <div class="pages">
+        <div class="pages" id="bannis-pages" hidden>
           <button class="discret" type="button" id="page-avant">Page précédente</button>
           <button class="discret" type="button" id="page-apres">Page suivante</button>
         </div>
@@ -212,7 +212,7 @@
     <section class="vue" id="s-entretien" aria-labelledby="t-entretien-v" hidden>
       <header class="tete-vue">
         <h2 id="t-entretien-v">Entretien</h2>
-        <p class="note">Écrit par les scripts de la machine (sauvegarde, mise en ligne, alerte toutes les 15 min) dans un fichier que le serveur lit sans rien pouvoir y changer ; relu chaque minute. Le serveur ne joint rien lui-même : les failles connues des dépendances sont demandées à la base publique OSV par la machine, une fois par jour, avec les seuls noms et versions des paquets.</p>
+        <p class="note">Écrit par les scripts de la machine (sauvegarde, mise en ligne, alerte toutes les 15 min) dans un fichier que le serveur lit sans rien pouvoir y changer. Le serveur ne joint rien lui-même : les failles connues des dépendances sont demandées à la base publique OSV par la machine, une fois par jour, avec les seuls noms et versions des paquets.</p>
       </header>
       <p class="bandeau" id="entretien-fichier" role="status" hidden></p>
       <div class="grille">

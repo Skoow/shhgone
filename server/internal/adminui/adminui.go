@@ -3,8 +3,9 @@
 // distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
 // agrégats : aucun identifiant, aucune adresse, aucun contenu ; il n'écrit rien sur disque hors du
 // fichier de gel, des demandes d'action (actions.go : un nom de la liste fermée, D42-72) et des
-// bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire et une minute au plus, les compteurs lents (lent.go). L'historique
-// quotidien (stats.db, D42-57) est tenu par internal/historique ; la page ne fait que le lire.
+// bannissements, et ne garde rien (ni journal ni dernier accès), sauf, en mémoire, la dernière lecture
+// de quelques nombres (lent.go). L'historique quotidien (stats.db, D42-57) est tenu par
+// internal/historique ; la page ne fait que le lire.
 package adminui
 
 import (
@@ -36,7 +37,7 @@ type Config struct {
 	// Peers : pairs servis en plus de la boucle locale (SHH_TRUSTED_PROXY : dans le conteneur
 	// de production, la machine elle-même, par où arrive le tunnel SSH).
 	Peers []netip.Prefix
-	// State : état agrégé, lu à chaque demande ; seuls ses compteurs lents sont gardés (lent.go).
+	// State : état agrégé, lu à chaque demande.
 	State func() (State, error)
 	// Geler, Degeler : gel et dégel (maintenance.GelComptes ou GelFichiers).
 	Geler, Degeler func(gel string) error
@@ -44,7 +45,7 @@ type Config struct {
 	Now func() time.Time
 	// Comptes : bannissements et agrégats (SHH_COMPTES=1 ; nil sinon : routes refusées comme inconnues).
 	Comptes *Comptes
-	// Historique : les historique.MaxJours derniers jours et tous les mois de stats.db (D42-57) ; nil :
+	// Historique : les historique.MaxJours derniers jours finis et tous les mois finis de stats.db (D42-57) ; nil :
 	// historique indisponible, route refusée comme inconnue.
 	Historique func() (Historique, error)
 	// Versions : versions du binaire (LireVersions) ; nil : route refusée comme inconnue.
@@ -58,7 +59,8 @@ type Config struct {
 }
 
 // Historique : réponse de GET /api/history. Que des entiers : un jour (minuit UTC, secondes
-// Unix) ou un mois et ses totaux, du plus ancien au plus récent.
+// Unix) ou un mois et ses totaux, du plus ancien au plus récent ; le jour et le mois en cours sont
+// dans l'état.
 type Historique struct {
 	Jours []historique.Jour `json:"jours"`
 	Mois  []historique.Mois `json:"mois"`
@@ -85,10 +87,11 @@ var headers = [][2]string{
 }
 
 type admin struct {
-	c     Config
-	files [3]file
-	frein frein
-	lents lents
+	c        Config
+	files    [3]file
+	frein    frein
+	appels   appels
+	agregats agregats
 }
 
 // Délai global après un jeton faux (variables : écourtées par les tests).
@@ -158,8 +161,8 @@ type file struct {
 // New : gestionnaire de l'écouteur d'administration.
 //
 //	GET  /, /admin.css, /admin.js   la page (aucune donnée, aucun secret : servie sans jeton)
-//	GET  /api/state                  état agrégé (State)
-//	GET  /api/history                totaux des 90 derniers jours et de chaque mois (D42-57)
+//	GET  /api/state                  état agrégé (State), relu sans cesse par la page ouverte
+//	GET  /api/history                totaux des jours et des mois finis (D42-57)
 //	GET  /api/versions               Go et révision du binaire (Versions, D42-57)
 //	GET  /api/entretien              état d'entretien écrit par la machine (D42-71)
 //	POST /api/entretien/action       nom d'une action de la liste fermée (Actions, D42-72), dans le
@@ -169,7 +172,6 @@ type file struct {
 //	POST /api/banned                { page } (liste ; jamais de paramètre d'URL)
 //	POST /api/banned/action         { id, action: "lever" }
 //	POST /api/ban                { pseudo, motif }
-//	GET  /api/accounts               agrégats des comptes
 //
 // Tout /api/* exige « Authorization: Bearer <jeton> ». Jeton absent, faux, de mauvaise
 // longueur, route inconnue, mauvaise méthode, pair hors boucle locale, requête relayée, hôte
@@ -280,7 +282,13 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 			return
 		}
-		writeJSON(w, a.ralentirEtat(st))
+		a.discret(&st)
+		if a.c.Comptes != nil {
+			if ag, err := a.agregats.lire(a.c.Comptes.Agregats); err == nil {
+				st.Comptes = &ag
+			}
+		}
+		writeJSON(w, st)
 	case "GET /api/history":
 		if a.c.Historique == nil {
 			refuse(w)
@@ -312,7 +320,7 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		agir(w, a.c.Degeler, maintenance.GelComptes)
 	case "POST /api/unfreeze/fichiers":
 		agir(w, a.c.Degeler, maintenance.GelFichiers)
-	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban", "GET /api/accounts":
+	case "POST /api/banned", "POST /api/banned/action", "POST /api/ban":
 		if a.c.Comptes == nil {
 			refuse(w)
 			return
@@ -322,10 +330,8 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.bannisListe(w, r)
 		case "/api/banned/action":
 			a.bannisAction(w, r)
-		case "/api/ban":
-			a.bannir(w, r)
 		default:
-			a.comptes(w)
+			a.bannir(w, r)
 		}
 	default:
 		refuse(w)

@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"strconv"
 
+	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/historique"
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
@@ -22,11 +23,13 @@ type State struct {
 	Capacite Capacite `json:"capacite"`
 	// Usage : compteurs d'usage depuis le démarrage.
 	Usage Usage `json:"usage"`
+	// Comptes : agrégats des comptes (SHH_COMPTES=1) ; nil : comptes éteints, ou base illisible.
+	Comptes *compte.AgregatsComptes `json:"comptes"`
 	// API : temps de réponse de l'API sur la dernière heure, en mémoire (D42-57).
 	API usage.Latence `json:"api"`
-	// Historique : accueil (aujourd'hui, hier, 7 jours, jours de disque
-	// restants), recalculé une fois par minute depuis stats.db (D42-57) ; nil :
-	// historique indisponible (stats.db illisible ou d'une version plus récente).
+	// Historique : aujourd'hui et le mois en cours à l'instant, hier, 7 jours, jours de disque
+	// restants (D42-57) ; nil : historique indisponible (stats.db illisible ou d'une version plus
+	// récente).
 	Historique *historique.Resume `json:"historique"`
 	// Alertes : bandeau en haut de la page (D42-57). Le gel est dans Sante.
 	Alertes Alertes `json:"alertes"`
@@ -69,6 +72,8 @@ type Usage struct {
 	EnvoisPic       int `json:"envois_pic"`
 	LecturesEnCours int `json:"lectures_en_cours"`
 	LecturesPic     int `json:"lectures_pic"`
+	// Telephones : connexions des téléphones ouvertes ; -1 : moins de MinTelephones.
+	Telephones int `json:"telephones"`
 }
 
 // Sante : état général (A, G).
@@ -125,6 +130,7 @@ type Memoire struct {
 type Capacite struct {
 	EnvoisMax       int   `json:"envois_max"`
 	LecturesMax     int   `json:"lectures_max"`
+	TelephonesMax   int   `json:"telephones_max"`
 	AppelsDisqueMax int   `json:"appels_disque_max"`
 	AppelsDisque    int64 `json:"appels_disque"`
 }

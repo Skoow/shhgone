@@ -164,12 +164,3 @@ func (a *admin) bannir(w http.ResponseWriter, r *http.Request) {
 		Ban compte.BanVue `json:"ban"`
 	}{b})
 }
-
-func (a *admin) comptes(w http.ResponseWriter) {
-	ag, err := a.c.Comptes.Agregats()
-	if err != nil {
-		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
-		return
-	}
-	writeJSON(w, a.ralentirComptes(ag))
-}

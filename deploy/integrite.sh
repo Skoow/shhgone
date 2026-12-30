@@ -407,7 +407,7 @@ controle_ecrivains() {
 		[ -n "$flags" ] && [ $((8#$flags & 3)) -ne 0 ] || continue # O_WRONLY ou O_RDWR
 		exe=$(readlink "$pid/exe" 2>/dev/null || echo "?")
 		case $exe in /shhdrop) continue ;; esac
-		# La sauvegarde quotidienne (sqlite3, unité shhdrop-sauvegarde) copie comptes.db.
+		# La sauvegarde quotidienne (sqlite3, unité shhdrop-sauvegarde) copie comptes.db et stats.db.
 		if [ "${exe##*/}" = sqlite3 ] && grep -q 'shhdrop-sauvegarde' "$pid/cgroup" 2>/dev/null; then continue; fi
 		case " $vus " in *" $exe:${cible##*/} "*) continue ;; esac
 		vus="$vus $exe:${cible##*/}"

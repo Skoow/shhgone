@@ -70,9 +70,10 @@ func TestCroisesChampsLusParLaPage(t *testing.T) {
 		}
 	}
 	b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
-		State:    func() (State, error) { return State{Historique: &historique.Resume{}}, nil },
-		Versions: func() Versions { return LireVersions("") },
-		Comptes:  &Comptes{Agregats: func() (compte.AgregatsComptes, error) { return compte.AgregatsComptes{}, nil }}})}
+		State: func() (State, error) {
+			return State{Historique: &historique.Resume{}, Comptes: &compte.AgregatsComptes{}}, nil
+		},
+		Versions: func() Versions { return LireVersions("") }})}
 	lire := func(chemin string) map[string]any {
 		w := b.faire(req{method: "GET", path: chemin, hdr: [][2]string{bon()}})
 		var v map[string]any
@@ -88,5 +89,5 @@ func TestCroisesChampsLusParLaPage(t *testing.T) {
 	suivre(etat["sante"].(map[string]any), "sections", "s")
 	suivre(lire("/api/versions"), "chargerVersions", "v")
 	suivre(lire("/api/entretien"), "afficherEntretien", "x")
-	suivre(lire("/api/accounts"), "afficherComptes", "a")
+	suivre(etat["comptes"].(map[string]any), "afficherComptes", "a")
 }

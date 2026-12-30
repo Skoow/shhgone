@@ -409,11 +409,9 @@ func TestFreinApresJetonFaux(t *testing.T) {
 	})
 }
 
-// Après une coupure du tunnel, l'onglet renvoyait le jeton toutes les 5 s à quiconque répondait sur
-// ce port. Le script oublie maintenant le jeton, arrête sa minuterie et revient à la saisie dès un
-// refus (404) ou après trois lectures sans réponse de suite. Le comportement est prouvé hors de ce
-// dépôt de tests Go par un essai du script (faux DOM, faux fetch) ; ici, garde-fou de structure
-// seulement : les pièces de ce comportement sont dans le script servi.
+// Le jeton ne part jamais vers un port qui ne sert pas cette page, et il est oublié dès un refus (404),
+// à la fermeture ou après une longue coupure. Le comportement est prouvé dans un navigateur
+// (web/ui-e2e/admin-direct.spec.ts) ; ici, garde-fou de structure : ses pièces sont dans le script servi.
 func TestPageOublieLeJeton(t *testing.T) {
 	js, err := page.ReadFile("page/admin.js")
 	if err != nil {
@@ -426,19 +424,16 @@ func TestPageOublieLeJeton(t *testing.T) {
 	}
 	corps := s[i:]
 	corps = corps[:strings.Index(corps, "\n}\n")]
-	for _, attendu := range []string{"jeton = ''", "clearInterval(minuterie)", "$('entree').hidden = false", "$('tableau').hidden = true"} {
+	for _, attendu := range []string{"session.fin.abort()", "session = null", "querySelectorAll(CHIFFRES)", "$('entree').hidden = false", "$('tableau').hidden = true"} {
 		if !strings.Contains(corps, attendu) {
 			t.Errorf("fermer ne fait plus %q", attendu)
 		}
 	}
-	for _, attendu := range []string{"r.statut === 404 ? 'refus'", "++echecs >= 3", "addEventListener('pagehide'", "if (!enLecture) relire(); }, 5000)", "AbortSignal.timeout(",
-		"if (!jeton) throw"} {
+	for _, attendu := range []string{"r.statut === 404 ? 'refus'", "Date.now() - debut > GRACE", "addEventListener('pagehide', () => fermer(''))",
+		"AbortSignal.timeout(", "if (!s) throw", "t === maPage", "if (document.hidden)"} {
 		if !strings.Contains(s, attendu) {
 			t.Errorf("le script n'a plus %q", attendu)
 		}
-	}
-	if strings.Contains(s, "setInterval(rafraichir") {
-		t.Error("la minuterie appelle rafraichir sans passer par relire (qui ferme la session)")
 	}
 }
 

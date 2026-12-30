@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -73,8 +74,8 @@ func TestReleveEtMinuit(t *testing.T) {
 	if a := r.Aujourdhui; a.Inscriptions != 0 || a.PicEnvois != 2 || a.DisqueLibre != 470 {
 		t.Fatalf("nouveau jour : %+v", a)
 	}
-	if r.Sept.Inscriptions != 7 || r.Sept.DisqueLibre != 0 || r.JoursGardes != 2 {
-		t.Fatalf("7 jours : %+v (%d jours)", r.Sept, r.JoursGardes)
+	if r.Sept.Inscriptions != 7 || r.Sept.DisqueLibre != 0 {
+		t.Fatalf("7 jours : %+v", r.Sept)
 	}
 }
 
@@ -277,14 +278,12 @@ func TestResumeEtDisque(t *testing.T) {
 	if r.JoursDisque != 7 || r.JoursPlafond != 7 {
 		t.Fatalf("jours restants : %d, %d", r.JoursDisque, r.JoursPlafond)
 	}
-	// Courbes : 10 jours, du plus ancien au plus récent, un jour sans ligne à zéro.
-	js, err := h.Jours(10)
-	if err != nil || len(js) != 10 || js[9].Jour != auj || js[2].Jour != auj-7*jourS || js[2].Inscriptions != 10 ||
-		js[3].Inscriptions != 0 || js[9].Inscriptions != 2 {
+	// Courbes : jours finis, du plus ancien à la veille, un jour sans ligne à zéro.
+	js, err := h.Jours()
+	n := len(js)
+	if err != nil || n != MaxJours || js[n-1].Jour != auj-jourS || js[n-1].Inscriptions != 1 || js[n-7].Jour != auj-7*jourS ||
+		js[n-7].Inscriptions != 10 || js[n-6].Inscriptions != 0 || r.Jour != auj {
 		t.Fatalf("jours : %+v (%v)", js, err)
-	}
-	if js, _ := h.Jours(1000); len(js) != MaxJours {
-		t.Fatalf("plafond des jours : %d", len(js))
 	}
 }
 
@@ -367,12 +366,12 @@ func TestReleveSurPanique(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { h.Close() })
-	h.releveSur()
+	h.releveSur(true)
 	if !h.Resume().EcritureRatee {
 		t.Fatal("panique non comptée comme relevé raté")
 	}
 	panique = false
-	h.releveSur()
+	h.releveSur(true)
 	if h.Resume().EcritureRatee {
 		t.Fatal("relevé suivant encore raté")
 	}
@@ -419,8 +418,11 @@ func TestRun(t *testing.T) {
 		attendu := func(quand string, hier, auj int64) {
 			t.Helper()
 			synctest.Wait()
-			if r := h.Resume(); r.Hier.Inscriptions != hier || r.Aujourdhui.Inscriptions != auj {
-				t.Fatalf("%s : hier %d, aujourd'hui %d", quand, r.Hier.Inscriptions, r.Aujourdhui.Inscriptions)
+			j := jourUnix(time.Now())
+			v, err1 := h.ligne(j - jourS)
+			a, err2 := h.ligne(j)
+			if err := errors.Join(err1, err2); err != nil || v.Inscriptions != hier || a.Inscriptions != auj {
+				t.Fatalf("%s : hier %d, aujourd'hui %d en base (%v)", quand, v.Inscriptions, a.Inscriptions, err)
 			}
 		}
 		lu.Store(1)
@@ -447,7 +449,7 @@ func lireMois(t *testing.T, h *Historique) []Mois {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ms
+	return append(ms, h.Resume().Mois)
 }
 
 // Totaux du mois : différences ajoutées, comptes au dernier relevé, actifs au plus haut du mois (un compte
@@ -494,15 +496,112 @@ func TestMoisSansLimite(t *testing.T) {
 	}
 }
 
-// Moins de MinActifs comptes actifs : ni leur nombre ni les dépôts du mois ne sont rendus.
+// Moins de MinActifs comptes actifs : ni leur nombre ni les dépôts du mois ne sont rendus, le mois en
+// cours comme les mois finis ; sans actif ni dépôt, zéro.
 func TestMoisPetitsNombres(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.ouvrir(t)
-	for _, c := range []struct{ actifs, a, d int64 }{{0, 0, 5}, {1, -1, -1}, {9, -1, -1}, {10, 10, 5}} {
-		b.mois = Mois{Depots: 5, Actifs: c.actifs, Comptes: 12}
-		releve(t, h)
-		if m := lireMois(t, h)[0]; m.Actifs != c.a || m.Depots != c.d || m.Comptes != 12 {
+	for _, c := range []struct{ actifs, depots, a, d int64 }{{0, 0, 0, 0}, {0, 5, -1, -1}, {1, 5, -1, -1}, {9, 5, -1, -1}, {10, 5, 10, 5}} {
+		b.mois = Mois{Depots: c.depots, Actifs: c.actifs, Comptes: 12}
+		if m := h.Resume().Mois; m.Actifs != c.a || m.Depots != c.d || m.Comptes != 12 {
 			t.Errorf("%d actifs : %+v", c.actifs, m)
 		}
+	}
+	h.mois.Actifs, b.mois.Actifs = 9, 0
+	b.now = b.now.AddDate(0, 1, 0)
+	h.Resume()
+	if m := lireMois(t, h)[0]; m.Actifs != -1 || m.Depots != -1 {
+		t.Errorf("mois fini : %+v", m)
+	}
+}
+
+// Page ouverte : chaque lecture donne la valeur de l'instant, sans rien écrire ; plusieurs lecteurs et
+// le relevé de la minute ne comptent rien deux fois ; ce qui a été lu est écrit au relevé suivant.
+func TestLectureEnDirect(t *testing.T) {
+	var total atomic.Int64
+	h, err := Ouvrir(Config{Chemin: filepath.Join(t.TempDir(), "stats.db"), Now: time.Now, Plafond: 1000,
+		Lire: func() (Compteurs, Mois) {
+			n := total.Load()
+			return Compteurs{Inscriptions: n, DisqueLibre: 500}, Mois{Inscriptions: n, Actifs: 20}
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	// Avant tout relevé : le disque est déjà lu (pas de fausse alerte au redémarrage).
+	if r := h.Resume(); r.Aujourdhui.DisqueLibre != 500 {
+		t.Fatalf("premier état : %+v", r.Aujourdhui)
+	}
+	ecritures := func() (n int64) { h.db.QueryRow(`SELECT total_changes()`).Scan(&n); return n }
+	avant := ecritures()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 200 {
+				total.Add(1)
+				h.Resume()
+			}
+		})
+	}
+	wg.Wait()
+	if r := h.Resume(); r.Aujourdhui.Inscriptions != 1600 || r.Sept.Inscriptions != 1600 || r.Mois.Inscriptions != 1600 {
+		t.Fatalf("après 1600 : %+v, mois %+v", r.Aujourdhui, r.Mois)
+	}
+	if n := ecritures(); n != avant {
+		t.Fatalf("%d écritures pour des lectures", n-avant)
+	}
+	releve(t, h)
+	if c, err := h.ligne(jourUnix(time.Now())); err != nil || c.Inscriptions != 1600 {
+		t.Fatalf("en base : %+v (%v)", c, err)
+	}
+}
+
+// Changement de jour, de mois et d'année vu par une lecture avant le relevé de minuit : le jour fini est
+// écrit, le nouveau repart de zéro, et un redémarrage reprend tout.
+func TestLectureAuNouvelAn(t *testing.T) {
+	b := nouveauBanc(t)
+	b.now = time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
+	h := b.ouvrir(t)
+	b.lu, b.mois = Compteurs{Inscriptions: 4}, Mois{Inscriptions: 4, Depots: 9, Comptes: 30, Actifs: 30}
+	h.Resume()
+	b.now = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	b.mois.Actifs = 2
+	verifier := func(quand string, h *Historique) {
+		t.Helper()
+		r := h.Resume()
+		if r.Jour != b.now.Unix() || r.Hier.Inscriptions != 4 || r.Aujourdhui.Inscriptions != 0 || r.Sept.Inscriptions != 4 ||
+			r.Mois.Mois != b.now.Unix() || r.Mois.Inscriptions != 0 {
+			t.Fatalf("%s : %+v", quand, r)
+		}
+		if ms := lireMois(t, h); ms[0] != (Mois{Mois: moisUnix(2026, 12), Inscriptions: 4, Depots: 9, Comptes: 30, Actifs: 30}) {
+			t.Fatalf("%s, décembre : %+v", quand, ms[0])
+		}
+		if js, _ := h.Jours(); js[len(js)-1].Inscriptions != 4 {
+			t.Fatalf("%s, dernier jour fini : %+v", quand, js[len(js)-1])
+		}
+	}
+	verifier("à minuit", h)
+	h.Close()
+	b.lu, b.mois = Compteurs{}, Mois{Comptes: 30, Actifs: 2}
+	verifier("après un redémarrage", b.ouvrir(t))
+}
+
+// Lire peut passer minuit : l'heure est prise avant, les actifs de décembre ne vont jamais à janvier.
+func TestLectureACheval(t *testing.T) {
+	now := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
+	actifs := int64(500)
+	h, err := Ouvrir(Config{Chemin: filepath.Join(t.TempDir(), "stats.db"), Now: func() time.Time { return now }, Plafond: 1,
+		Lire: func() (Compteurs, Mois) {
+			m := Mois{Actifs: actifs}
+			now, actifs = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), 12
+			return Compteurs{}, m
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	h.Resume()
+	if m := h.Resume().Mois; m.Actifs != 12 {
+		t.Fatalf("janvier : %+v", m)
 	}
 }

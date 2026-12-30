@@ -740,6 +740,9 @@ func TestAcquittementConnuSansTransaction(t *testing.T) {
 	c.rien(t, 300*time.Millisecond)
 	c.envoyer(t, msgLirePoint(id, e))
 	c.fermeture(t, CodeInterne)
+	if n := b.s.Pannes(); n != 1 {
+		t.Fatalf("%d pannes comptées", n)
+	}
 }
 
 // Trames effacées par l'âge entre deux lots du rattrapage (écrivain bloqué sur le premier) :

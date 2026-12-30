@@ -165,7 +165,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
 
     // ---- Export ; tableau de bord --------------------------------------------------------------
     etat.export = (await site("GET", "/api/account/export", undefined, SR)).corps;
-    await admin("GET", "/api/accounts");
+    await admin("GET", "/api/state");
     await admin("POST", "/api/banned", { filtre: "", page: 0 });
 
     // ---- B : inscription puis suppression (session récente) ------------------------------------
@@ -312,7 +312,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(logAdmin.length).toBe(2);
     const tous = [...jamaisRecus(), ...pCanons(), ...jetonsN(), ...aaguids(), octets("h de A", A.h), octets("cred_id A", A.pk.id), octets("clé publique A", A.pk.cose)];
     for (const r of logAdmin) expect(findIn(Buffer.concat([r.response, Buffer.from(r.responseHeaders)]), tous), r.url).toEqual([]);
-    expect(JSON.parse(logAdmin[0]!.response.toString("utf8")).comptes).toBe(1); // témoin : A (B est créé ensuite)
+    expect(JSON.parse(logAdmin[0]!.response.toString("utf8")).comptes.comptes).toBe(1); // témoin : A (B est créé ensuite)
   });
 
   it("mémoire du processus serveur : ni K_compte, ni R, ni sortie PRF, ni KEK, ni pseudo affiché, ni photo, ni libellé", async () => {

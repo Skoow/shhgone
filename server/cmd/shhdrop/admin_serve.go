@@ -90,7 +90,7 @@ func adminConfig(cfg config.Config, d adminDeps) adminui.Config {
 	}
 	if d.hist != nil {
 		c.Historique = func() (x adminui.Historique, err error) {
-			if x.Jours, err = d.hist.Jours(historique.MaxJours); err == nil {
+			if x.Jours, err = d.hist.Jours(); err == nil {
 				x.Mois, err = d.hist.Mois()
 			}
 			return x, err
@@ -149,15 +149,18 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	st.Memoire = adminui.Runtime()
 
 	c := capacityOf(cfg).WithDefaults()
-	st.Capacite = adminui.Capacite{EnvoisMax: c.Uploads, LecturesMax: c.Downloads,
+	st.Capacite = adminui.Capacite{EnvoisMax: c.Uploads, LecturesMax: c.Downloads, TelephonesMax: c.Telephones,
 		AppelsDisqueMax: d.gate.Cap(), AppelsDisque: d.gate.InUse()}
 
 	ul, ulPic := d.probes.Uploads()
 	dl, dlPic := d.probes.Downloads()
 	st.Usage = adminui.Usage{Snapshot: d.probes.Usage(), EnvoisEnCours: ul, EnvoisPic: ulPic, LecturesEnCours: dl, LecturesPic: dlPic}
+	if d.probes.Telephones != nil {
+		st.Usage.Telephones = d.probes.Telephones()
+	}
 
 	// Accueil et santé (D42-57) : temps de réponse de la dernière heure, résumé de
-	// l'historique (dernier relevé), alertes.
+	// l'historique, alertes.
 	if d.probes.Latences != nil {
 		st.API = d.probes.Latences()
 	}

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Sauvegarde quotidienne chiffrée de comptes.db (conception du compte §21.13).
+# Sauvegarde quotidienne chiffrée de comptes.db (conception du compte §21.13) et de stats.db.
 # Lancée par le minuteur systemd deploy/systemd/shhdrop-sauvegarde.timer, en root, sur la
 # machine (jamais dans le conteneur : le serveur Go n'a aucune sortie de plus pour elle).
 #
 # Ce qu'elle fait, dans l'ordre :
-#   1. copie cohérente de la base (« sqlite3 .backup », serveur en marche ou non), faite
+#   1. copie cohérente de chaque base (« sqlite3 .backup », serveur en marche ou non), faite
 #      sous le compte propriétaire de la base (65532), dans <SHH_DATA_ROOT>/sauvegarde/ : le
 #      clair temporaire ne quitte jamais le volume chiffré (refus sinon) ;
 #   2. PRAGMA integrity_check de la copie (une copie abîmée n'est pas envoyée) ; clés de
@@ -13,8 +13,9 @@
 #      l'exploitant ; le clair est effacé aussitôt après ;
 #   4. envoi du seul chiffré au stockage objet (compte en écriture seule, chez un autre
 #      fournisseur que l'hébergeur), puis effacement du chiffré local.
-# Fichier envoyé : comptes-<date>.db.age. Rien d'autre n'est sauvegardé : ni messagerie.db, ni ses
-# fichiers, ni stats.db, ni la clé du serveur (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
+# Fichiers envoyés : comptes-<date>.db.age et stats-<date>.db.age (totaux par jour et par mois du
+# tableau de bord : des nombres seulement). Rien d'autre n'est sauvegardé : ni messagerie.db, ni ses
+# fichiers, ni la clé du serveur (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
 # la règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
 # lister ni effacer.
 #
@@ -148,7 +149,7 @@ sup=$root/comptes-supprimes
 [ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
 [ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
 rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi" "$sup/envoi.age"
-find "$tmp" -mindepth 1 -maxdepth 1 -name 'comptes-*' -exec rm -f -- {} + 2>/dev/null || true
+find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'stats-*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }
@@ -164,11 +165,11 @@ retirer_table() {
 }
 trap 'effacer_clair; [ -z "$chiffre" ] || rm -f -- "$chiffre"; noter_entretien' EXIT
 
-# sauver : comptes.db, copiée, vérifiée, chiffrée, envoyée.
+# sauver <base> : <base>.db, copiée, vérifiée, chiffrée, envoyée.
 sauver() {
-	local db=$root/data/comptes.db
+	local base=$1 db=$root/data/$1.db
 	if [ ! -e "$db" ]; then
-		echo "sauvegarde : aucun comptes.db (désactivé) : sautée"
+		echo "sauvegarde : aucun $base.db (désactivé) : sautée"
 		return 0
 	fi
 	[ -f "$db" ] && [ ! -L "$db" ] && [ "$(findmnt -no TARGET -T "$db")" = "$cible" ] ||
@@ -185,20 +186,26 @@ sauver() {
 		as_owner=(setpriv --reuid="$owner_uid" --regid="$owner_gid" --clear-groups --)
 	fi
 
-	clair=$tmp/comptes-$stamp.db
+	clair=$tmp/$base-$stamp.db
 	chiffre=$clair.age
-	local nom=${chiffre##*/} integre n taille t
+	local nom=${chiffre##*/} integre tables n taille t
 
 	# 1. Copie cohérente (API de sauvegarde de SQLite ; attend au plus 10 s une écriture en cours).
 	"${as_owner[@]}" sqlite3 -bail "$db" ".timeout 10000" ".backup '$clair'" ||
-		die "copie de comptes.db impossible"
+		die "copie de $base.db impossible"
 
-	# 2. Intégrité, et c'est bien la base attendue (ses trois tables).
+	# 2. Intégrité, et c'est bien la base attendue ; stats.db n'a que ses deux tables, en nombres
+	# entiers : des totaux, rien d'autre ne part (même contrôle dans restaurer.sh).
 	integre=$("${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA integrity_check;") || integre=
-	[ "$integre" = ok ] || die "copie de comptes.db abîmée (integrity_check) : rien n'est envoyé"
-	n=$("${as_owner[@]}" sqlite3 -bail "$clair" \
-		"SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('comptes','sessions','bannis');") || n=
-	[ "$n" = 3 ] || die "copie de comptes.db sans les tables comptes, sessions et bannis : rien n'est envoyé"
+	[ "$integre" = ok ] || die "copie de $base.db abîmée (integrity_check) : rien n'est envoyé"
+	if [ "$base" = stats ]; then
+		tables="SELECT (SELECT group_concat(name) FROM (SELECT name FROM sqlite_schema ORDER BY name)) = 'jours,mois'
+			AND NOT EXISTS (SELECT 1 FROM sqlite_schema m, pragma_table_info(m.name) c WHERE c.type <> 'INTEGER');"
+	else
+		tables="SELECT count(*) = 3 FROM sqlite_schema WHERE type='table' AND name IN ('comptes','sessions','bannis');"
+	fi
+	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "$tables") || n=
+	[ "$n" = 1 ] || die "copie de $base.db sans les tables attendues : rien n'est envoyé"
 
 	# 2 bis. Retirés de la copie : clés privées des jetons de l'annuaire (volée, elle ne doit pas
 	# permettre de signer des jetons), demandes de contact scellées (une demande effacée par
@@ -271,7 +278,7 @@ if [ "$mode" = supprimes ]; then
 	envoyer_supprimes
 	exit 0
 fi
-sauver
+sauver comptes
 envoyer_supprimes
 # Lignes de la liste locale de plus de 31 jours retirées (la plus vieille copie a 30 jours).
 if [ -f "$sup/liste" ]; then
@@ -279,6 +286,8 @@ if [ -f "$sup/liste" ]; then
 		die "liste des comptes supprimés : tri impossible"
 	mv -f -- "$sup/liste.nouvelle" "$sup/liste" || die "liste des comptes supprimés : écriture impossible"
 fi
+# Après les comptes et la liste : une panne ici se signale sans les priver de leur copie.
+sauver stats
 # Réussite datée (heure Unix seulement), lue par alerte.sh : rien depuis 26 h → alerte.
 mkdir -p "$(dirname "$ok")"
 date +%s >"$ok"

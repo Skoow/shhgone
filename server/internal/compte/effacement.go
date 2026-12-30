@@ -70,8 +70,8 @@ func (s *Service) supprimer(h [16]byte, ordre bool, avant func(*sql.Tx) error) e
 	s.act.oublier(site)
 	s.oublierDefisDe(h)
 	s.vider()
-	s.cpt.suppressions.Add(1)
 	s.cpt.tousEffaces.Add(1)
+	s.cpt.suppressions.Add(1)
 	return nil
 }
 
@@ -134,7 +134,6 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 		return 0, err
 	}
 	s.vider()
-	s.cpt.effaces.Store(int64(len(hs)))
 	s.cpt.tousEffaces.Add(int64(len(hs)))
 	return len(hs), nil
 }

@@ -2,9 +2,8 @@
 // cookie) ; la page n'écrit que du texte (textContent), jamais de HTML.
 'use strict';
 
-let jeton = '';
-let minuterie = 0;
-let echecs = 0; // lectures d'état sans réponse, de suite
+// session : { jeton, fin } de la session ouverte ; fin annule ses requêtes en vol. null : fermée.
+let session = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,7 +35,29 @@ function pourcent(a, b) {
   return b > 0 ? Math.round(a / b * 100) + ' %' : 'sans plafond';
 }
 
-function vider(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+function vider(e) { e.replaceChildren(); }
+
+// neuf, poser : un conteneur est rempli à part, puis fondu dans la page. Seul ce qui change est
+// touché : rien ne saute, le focus, la sélection et le défilement restent.
+const neuf = (id) => $(id).cloneNode(false);
+const poser = (d) => fondre($(d.id), d);
+
+function fondre(vieux, x) {
+  const v = [...vieux.childNodes], n = [...x.childNodes];
+  n.forEach((b, i) => {
+    const a = v[i];
+    if (!a) vieux.append(b);
+    else if (a.nodeName !== b.nodeName) a.replaceWith(b);
+    else if (b.nodeType !== Node.ELEMENT_NODE) { if (a.data !== b.data) a.data = b.data; }
+    else {
+      for (const { name, value } of b.attributes) if (name !== 'style' && a.getAttribute(name) !== value) a.setAttribute(name, value);
+      for (const { name } of [...a.attributes]) if (name !== 'style' && !b.hasAttribute(name)) a.removeAttribute(name);
+      if (a.style.cssText !== b.style.cssText) a.style.cssText = b.style.cssText; // CSSOM : la CSP refuse l'attribut
+      fondre(a, b);
+    }
+  });
+  v.slice(n.length).forEach((a) => a.remove());
+}
 
 // pluriel : « 1 erreur », « 0 erreur », « 2 erreurs » (ADMIN-11 : plus de « erreur(s) »).
 function pluriel(n, un, plusieurs) {
@@ -86,45 +107,46 @@ function afficher(e) {
 
   // Chaque information une seule fois (D42-72) : gel et erreurs sont dans leurs
   // feux et leurs sections ; Go et le build dans « Ce qui tourne ».
-  const d = $('sante');
-  vider(d);
+  const d = neuf('sante');
   fait(d, 'En marche depuis', duree(s.en_marche_depuis_s));
   fait(d, 'Site', s.origine || 'origine non configurée');
+  poser(d);
 
-  const st = e.stockage, sto = $('stockage');
-  vider(sto);
-  jauge(sto, 'Plafond de stockage utilisé', st.utilise, st.plafond,
+  const st = e.stockage, sto = neuf('stockage');
+  jauge(sto, 'Plafond : place prise ou réservée aux messages', st.utilise, st.plafond,
     octets(st.utilise) + ' sur ' + octets(st.plafond) + ' (' + pourcent(st.utilise, st.plafond) + ')');
   jauge(sto, 'Disque occupé', st.disque_total - st.disque_libre, st.disque_total,
     octets(st.disque_libre) + ' libres sur ' + octets(st.disque_total));
   // Intitulé au-dessus de la valeur (ADMIN-26) : la carte n'a qu'un tiers de la largeur.
   const sd = el('dl', undefined, 'faits empile');
-  fait(sd, 'Messagerie (messages et fichiers)', octets(st.octets_messagerie_occupes));
+  fait(sd, 'Messages et fichiers gardés', octets(st.octets_messagerie_occupes));
   fait(sd, 'Place restante sous le plafond', octets(st.restant));
   if (e.historique) {
     fait(sd, 'Avant disque plein', joursRestants(e.historique.jours_disque_restants));
     fait(sd, 'Avant plafond atteint', joursRestants(e.historique.jours_plafond_restants));
   }
   sto.append(sd);
+  poser(sto);
 
   const u = e.usage;
-  $('usage-note').textContent = 'Compté depuis ' + duree(s.en_marche_depuis_s)
-    + ', en mémoire seulement : rien par personne, rien sur disque, et tout repart de zéro au redémarrage.';
-  const ud = $('usage-details');
-  vider(ud);
-  fait(ud, 'Volume chiffré reçu', octets(u.octets_recus));
-  fait(ud, 'Volume chiffré servi', octets(u.octets_servis));
+  const ud = neuf('usage-details');
+  fait(ud, 'Fichiers chiffrés reçus', octets(u.octets_recus));
+  fait(ud, 'Fichiers chiffrés servis', octets(u.octets_servis));
+  poser(ud);
 
-  const c = e.capacite, ch = $('charge');
-  vider(ch);
-  jauge(ch, 'Envois en cours', u.envois_en_cours, c.envois_max,
+  const c = e.capacite, ch = neuf('charge');
+  if (s.comptes_actif) {
+    jauge(ch, 'Téléphones connectés', Math.max(0, u.telephones), c.telephones_max,
+      (u.telephones < 0 ? 'moins de 10' : nombre.format(u.telephones)) + ' / ' + nombre.format(c.telephones_max));
+  }
+  jauge(ch, 'Fichiers en cours d’envoi', u.envois_en_cours, c.envois_max,
     nombre.format(u.envois_en_cours) + ' / ' + nombre.format(c.envois_max) + ' (pic ' + nombre.format(u.envois_pic) + ')');
-  jauge(ch, 'Lectures en cours', u.lectures_en_cours, c.lectures_max,
+  jauge(ch, 'Fichiers en cours de lecture', u.lectures_en_cours, c.lectures_max,
     nombre.format(u.lectures_en_cours) + ' / ' + nombre.format(c.lectures_max) + ' (pic ' + nombre.format(u.lectures_pic) + ')');
   compte(ch, 'Appels disque en cours', c.appels_disque, c.appels_disque_max);
+  poser(ch);
 
-  const m = e.memoire, me = $('memoire');
-  vider(me);
+  const m = e.memoire, me = neuf('memoire');
   jauge(me, 'Mémoire', m.utilisee, m.limite,
     m.limite > 0 ? octets(m.utilisee) + ' sur ' + octets(m.limite) : octets(m.utilisee) + ' (sans limite)');
   const md = el('dl', undefined, 'faits');
@@ -133,11 +155,12 @@ function afficher(e) {
   fait(md, 'Passes du ramasse-miettes', nombre.format(m.passes_gc));
   fait(md, 'Dernière pause', (m.derniere_pause_gc_ns / 1e6).toFixed(2).replace('.', ',') + '\u00a0ms');
   me.append(md);
+  poser(me);
 
   appels(e);
   sections(s);
   afficherAccueil(e); // pose dernierEtat, lu par boutonGel (maintenance)
-  for (const q of Object.keys(GELS)) if (!GELS[q].arme) boutonGel(q);
+  for (const q of Object.keys(GELS)) boutonGel(q);
 }
 
 // appels : relais (configuration) et identifiants donnés depuis le démarrage. Le serveur ne voit
@@ -145,21 +168,21 @@ function afficher(e) {
 function appels(e) {
   const s = e.sante;
   $('carte-appels').hidden = !s.comptes_actif;
-  const p = $('appels-pastilles');
-  vider(p);
+  const p = neuf('appels-pastilles');
   p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
   p.append(s.appels_offerts ? el('li', 'Appels proposés', 'badge ok')
     : el('li', 'Appels non proposés', 'badge'));
-  const d = $('appels');
-  vider(d);
+  poser(p);
+  const d = neuf('appels');
   fait(d, 'Identifiants du relais donnés, depuis le démarrage', nombre.format(e.usage.identifiants_turn));
+  poser(d);
 }
 
-// Gels : chacun son bouton, son état et sa confirmation en cours (arme : minuteur).
+// Gels : chacun son bouton et son état.
 const GELS = {
-  comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes', arme: 0,
+  comptes: { champ: 'comptes_geles', nom: 'Nouveaux comptes',
     gele: 'Gelés : aucune inscription. Les comptes existants gardent tout.' },
-  fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers', arme: 0,
+  fichiers: { champ: 'fichiers_geles', nom: 'Nouveaux fichiers',
     gele: 'Gelés : aucun nouveau fichier. Messages, appels et fichiers déjà envoyés continuent.' },
 };
 
@@ -167,7 +190,8 @@ const estGele = (q) => !!dernierEtat && dernierEtat.sante[GELS[q].champ];
 
 function boutonGel(q) {
   const m = dernierEtat ? dernierEtat.sante.maintenance : 'aucune';
-  $('gel-' + q).textContent = estGele(q) ? 'Rétablir' : 'Geler';
+  const b = $('gel-' + q);
+  if (!b.dataset.arme) b.textContent = estGele(q) ? 'Rétablir' : 'Geler';
   $('gel-' + q + '-etat').textContent = estGele(q) ? GELS[q].gele
     : q === 'comptes' && m === 'imminente'
       ? 'Refusés par la maintenance imminente (pas par le gel) : ils reviennent seuls après le redémarrage.'
@@ -188,129 +212,170 @@ function maintenanceAnnoncee(m) {
   }
 }
 
-// fermer : le jeton est oublié, la minuterie arrêtée, et la page revient à la saisie. Appelée
-// dès qu'une réponse refuse le jeton (404 : ce qui répond n'est pas, ou plus, le serveur qui le
-// connaît) ou après trois lectures d'état sans réponse de suite (tunnel coupé) : sinon l'onglet
-// renverrait le jeton toutes les 5 secondes à quiconque répond ensuite sur ce port.
+// ----- Session et lecture en direct -----
+//
+// La page redemande l'état PAUSE ms après chaque réponse, une seule demande à la fois : pas de
+// connexion tenue ouverte, le jeton est vérifié à chaque fois, et rien n'est demandé onglet caché ou
+// fermé.
+const PAUSE = 500;
+const VIEUX = 3000; // sans réponse depuis plus longtemps : chiffres figés, dit clairement
+const GRACE = 5 * 60 * 1000; // coupure plus longue : jeton oublié
+
+let lu = 0; // heure du dernier état affiché
+let lectures = 0; // lectures d'état lancées
+let affichee = 0; // numéro de celle qui est affichée
+let reveiller = () => {};
+
+const attendre = (ms) => new Promise((fini) => {
+  const t = setTimeout(fini, ms);
+  reveiller = () => { clearTimeout(t); fini(); };
+});
+
+// CHIFFRES : tout ce que la session a rempli, vidé quand elle ferme.
+const CHIFFRES = '#tableau :is(dl, tbody, .feux, .badges, .alertes, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #stockage, #memoire, #charge, #evolution, #bannis-total)';
+
+// fermer : le jeton est oublié, les requêtes en vol annulées, les chiffres effacés, et la page revient
+// à la saisie. Appelée dès qu'une réponse refuse le jeton (404 : ce qui répond n'est pas, ou plus, le
+// serveur qui le connaît).
 function fermer(message) {
-  jeton = '';
-  echecs = 0;
-  if (minuterie) { clearInterval(minuterie); minuterie = 0; }
-  dernierEtat = null; dernierEntretien = null; feuxMontres = ''; jours = []; tours = 0;
+  if (session) session.fin.abort();
+  session = null;
+  dernierEtat = null; dernierEntretien = null; finis = { jours: [], mois: [] }; bannisVus = ''; moisChoisi = 0; page = 0;
+  for (const b of document.querySelectorAll('.arme')) desarmer(b);
+  for (const e of document.querySelectorAll(CHIFFRES)) vider(e);
   $('tableau').hidden = true;
-  $('perdu').hidden = true;
   $('entree').hidden = false;
-  $('fraicheur').textContent = '';
+  $('jeton').value = '';
   $('bannir-cible').value = '';
-  vider($('bannis'));
   $('entree-erreur').textContent = message;
 }
 
 // Onglet fermé, quitté ou mis en cache par le navigateur : le jeton ne survit pas.
 addEventListener('pagehide', () => fermer(''));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) reveiller(); });
+$('quitter').addEventListener('click', () => { fermer(''); $('jeton').focus(); });
 
 async function appel(methode, chemin, corps) {
-  if (!jeton) throw new Error('sans jeton');
+  const s = session;
+  if (!s) throw new Error('session fermée');
   const r = await fetch(chemin, {
     method: methode,
     headers: corps === undefined
-      ? { Authorization: 'Bearer ' + jeton }
-      : { Authorization: 'Bearer ' + jeton, 'Content-Type': 'text/plain' },
+      ? { Authorization: 'Bearer ' + s.jeton }
+      : { Authorization: 'Bearer ' + s.jeton, 'Content-Type': 'text/plain' },
     body: corps, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
-    // Tunnel figé : la lecture échoue et compte. Actions : au-delà de l'échéance du serveur (20 s).
-    signal: AbortSignal.timeout(methode === 'GET' ? 10000 : 30000),
+    // Tunnel figé : la lecture échoue. Actions : au-delà de l'échéance du serveur (20 s).
+    signal: AbortSignal.any([s.fin.signal, AbortSignal.timeout(methode === 'GET' ? 5000 : 30000)]),
   });
-  return { ok: r.ok, statut: r.status, json: await r.json().catch(() => null) };
+  const json = await r.json().catch(() => null);
+  if (session !== s) throw new Error('session fermée');
+  return { ok: r.ok, statut: r.status, json };
 }
+
+// lirePage : le script que sert ce port, demandé sans le jeton : est-ce bien notre serveur, à la même
+// version ?
+async function lirePage() {
+  const r = await fetch('/admin.js', { cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000) });
+  if (!r.ok) throw new Error('illisible');
+  return r.text();
+}
+let maPage = '';
+lirePage().then((t) => { maPage = t; }, () => {});
+const AUTRE_PAGE = 'Le tableau de bord servi ici a changé (mise à jour, ou autre programme sur ce port) : recharger la page.';
 
 // rafraichir : 'ok', 'refus' (le serveur a répondu sans accepter le jeton) ou 'injoignable'.
 async function rafraichir() {
+  const n = ++lectures;
   let r;
-  try {
-    r = await appel('GET', '/api/state');
-  } catch {
-    $('perdu').hidden = false;
-    return 'injoignable';
-  }
+  try { r = await appel('GET', '/api/state'); } catch { return 'injoignable'; }
   if (!r.ok || !r.json) return r.statut === 404 ? 'refus' : 'injoignable';
+  if (n < affichee) return 'ok'; // dépassée par une lecture plus récente
   try {
     afficher(r.json);
   } catch {
     return 'refus'; // réponse qui n'a pas la forme de l'état : ce n'est pas notre serveur
   }
-  if (comptesActifs) {
-    let c;
-    try { c = await appel('GET', '/api/accounts'); } catch { return 'injoignable'; }
-    if (c.statut === 404) return 'refus';
-    if (c.ok && c.json) afficherComptes(c.json);
-  }
-  $('perdu').hidden = true;
-  $('fraicheur').textContent = 'Lu à ' + new Date().toLocaleTimeString('fr-FR') + ', relu toutes les 5 secondes. Rien n’est enregistré.';
+  affichee = n;
+  lu = Date.now();
+  fraicheur();
   return 'ok';
 }
 
-// enLecture : lectures en cours ; la minuterie n'en ajoute pas (tunnel lent).
-let enLecture = 0;
+// fraicheur : « En direct », ou depuis quand les chiffres sont figés (relu chaque seconde).
+function fraicheur() {
+  if (!session || !lu) return;
+  const age = Date.now() - lu, fige = age > VIEUX && !document.hidden;
+  const f = $('fraicheur');
+  f.textContent = fige ? 'Figé depuis ' + duree(Math.floor(age / 1000)) : 'En direct';
+  f.classList.toggle('fige', fige);
+  $('perdu').hidden = !fige;
+  $('tableau').classList.toggle('fige', fige);
+}
+setInterval(fraicheur, 1000);
 
-// relire : lecture périodique, et après chaque action. Refus : fermeture tout de suite ; trois
-// lectures sans réponse de suite : fermeture aussi.
-async function relire() {
-  if (!jeton) return;
-  enLecture++;
-  const r = await rafraichir().finally(() => { enLecture--; });
-  if (!jeton) return; // fermée entretemps
-  if (r === 'ok') {
-    echecs = 0;
-    // Chaque minute (12 lectures) : courbes et entretien.
-    if (++tours % 12 === 0) { chargerHistorique(); chargerEntretien(); }
-    return;
+async function suivre(s) {
+  for (let tour = 0; session === s; tour++) {
+    if (document.hidden) { await attendre(60000); continue; }
+    const r = await rafraichir();
+    if (session !== s) return;
+    if (r === 'refus') {
+      fermer('Session fermée : le serveur a refusé le jeton (changé, ou autre programme sur ce port). Le jeton a été oublié.');
+      return;
+    }
+    if (r === 'injoignable') { await reprendre(s); continue; }
+    if (tour % 10 === 0) chargerEntretien();
+    await attendre(PAUSE);
   }
-  if (r === 'refus') {
-    fermer('Session fermée : le serveur a refusé le jeton (redémarré, ou autre programme sur ce port). Le jeton a été oublié.');
-    return;
+}
+
+// reprendre : coupure (tunnel, redémarrage). Le jeton n'est pas envoyé tant que le port ne sert pas de
+// nouveau cette même page ; au bout de GRACE, il est oublié.
+async function reprendre(s) {
+  for (const debut = Date.now(); session === s; ) {
+    await attendre(1000);
+    const t = await lirePage().catch(() => null);
+    if (session !== s) return;
+    if (t === maPage) { finisVieux = true; return; }
+    if (t !== null) { fermer(AUTRE_PAGE); return; }
+    if (Date.now() - debut > GRACE) {
+      fermer('Session fermée : serveur injoignable depuis 5 minutes. Le jeton a été oublié ; rouvrir le tunnel, puis le saisir de nouveau.');
+      return;
+    }
   }
-  $('perdu').hidden = false;
-  if (++echecs >= 3) fermer('Session fermée : serveur injoignable trois fois de suite. Le jeton a été oublié ; rouvrir le tunnel, puis le saisir de nouveau.');
 }
 
 $('entree').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  jeton = $('jeton').value.trim();
-  $('jeton').value = '';
-  $('entree-erreur').textContent = '';
-  if (minuterie) { clearInterval(minuterie); minuterie = 0; }
-  echecs = 0;
-  if (await rafraichir() === 'ok') {
-    $('entree').hidden = true;
-    $('tableau').hidden = false;
-    minuterie = setInterval(() => { if (!enLecture) relire(); }, 5000);
-    if (comptesActifs) chargerBannis();
-    chargerHistorique();
-    chargerVersions();
-    chargerEntretien();
-  } else {
-    fermer('Refusé : jeton faux, ou serveur injoignable.');
+  const saisi = $('jeton').value.trim();
+  fermer('');
+  const s = session = { jeton: saisi, fin: new AbortController() };
+  const t = await lirePage().catch(() => null);
+  if (session !== s) return;
+  if (t !== null) maPage ||= t;
+  const r = t === null ? 'injoignable' : t !== maPage ? 'autre' : await rafraichir();
+  if (session !== s) return;
+  if (r !== 'ok') {
+    fermer({ autre: AUTRE_PAGE, refus: 'Jeton refusé.', injoignable: 'Serveur injoignable : vérifier le tunnel SSH.' }[r]);
     $('jeton').focus();
+    return;
   }
+  $('entree').hidden = true;
+  $('tableau').hidden = false;
+  chargerVersions();
+  suivre(s);
 });
 
-// Geler demande un second appui dans les 5 secondes.
 for (const q of Object.keys(GELS)) {
-  const g = GELS[q], b = $('gel-' + q);
-  b.addEventListener('click', async () => {
+  const b = $('gel-' + q);
+  confirmer(b, () => {
+    // Décidé au premier appui : un autre onglet peut changer l'état avant le second.
     const gele = estGele(q);
-    if (!g.arme) {
-      b.textContent = gele ? 'Confirmer : rétablir' : 'Confirmer : geler';
-      g.arme = setTimeout(() => { g.arme = 0; boutonGel(q); }, 5000);
-      return;
-    }
-    clearTimeout(g.arme); g.arme = 0;
-    b.disabled = true;
-    const r = await appel('POST', (gele ? '/api/unfreeze/' : '/api/freeze/') + q).catch(() => ({ ok: false }));
-    b.disabled = false;
-    $('resultat').textContent = r.ok ? g.nom + (gele ? ' rétablis.' : ' gelés.') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
-    await relire();
-    boutonGel(q);
+    return [gele ? 'rétablir' : 'geler', async () => {
+      const r = await envoyer('POST', (gele ? '/api/unfreeze/' : '/api/freeze/') + q);
+      if (!r) return;
+      $('resultat').textContent = r.ok ? GELS[q].nom + (gele ? ' rétablis.' : ' gelés.') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
+      await rafraichir();
+    }];
   });
 }
 
@@ -324,7 +389,8 @@ const CATEGORIES = ['Terrorisme', 'Abus sexuels sur mineurs', 'Contenu sexuel no
 
 let comptesActifs = false;
 let page = 0;
-let totalBannis = 0;
+let bannisVus = ''; // nombre de bannis et jour de la liste affichée
+let listesBannis = 0; // listes demandées
 
 function option(select, valeur, texte, choisie) {
   const o = el('option', texte);
@@ -355,12 +421,17 @@ function sections(s) {
   montrerVue();
 }
 
-// confirmer : toute action qui bannit ou lève demande un second appui dans les
-// 5 secondes, sur le même bouton (texte « Confirmer : … »).
-function confirmer(bouton, texte, action) {
+// confirmer : second appui sur le même bouton (texte « Confirmer : … ») dans les 5 secondes. preparer
+// rend, au premier appui, [texte, action]. Un double-clic ou une touche tenue ne confirme rien.
+function confirmer(bouton, preparer) {
+  let action = null, dernier = 0;
   bouton.addEventListener('click', async (ev) => {
     ev.preventDefault();
+    const presse = Date.now() - dernier < 400;
+    dernier = Date.now();
     if (!bouton.dataset.arme) {
+      const [texte, a] = preparer();
+      action = a;
       bouton.dataset.texte = bouton.textContent;
       bouton.dataset.arme = '1';
       bouton.textContent = 'Confirmer : ' + texte;
@@ -368,6 +439,7 @@ function confirmer(bouton, texte, action) {
       bouton.minuterie = setTimeout(() => desarmer(bouton), 5000);
       return;
     }
+    if (presse) return;
     desarmer(bouton);
     bouton.disabled = true;
     try { await action(); } finally { bouton.disabled = false; }
@@ -381,23 +453,23 @@ function desarmer(b) {
   b.classList.remove('arme');
 }
 
-// envoyer : corps JSON (jamais dans l'URL). Refus du jeton (404) : session fermée. Rend la
+// envoyer : corps JSON, ou texte tel quel (jamais dans l'URL). Refus du jeton (404) : session fermée. Rend la
 // réponse, ou null si la session vient d'être fermée.
 async function envoyer(methode, chemin, objet) {
-  const r = await appel(methode, chemin, objet === undefined ? undefined : JSON.stringify(objet))
+  const r = await appel(methode, chemin, typeof objet === 'object' ? JSON.stringify(objet) : objet)
     .catch(() => ({ ok: false, statut: 0, json: null }));
   if (r.statut === 404) {
     fermer('Session fermée : le serveur a refusé le jeton. Le jeton a été oublié.');
     return null;
   }
-  return r;
+  return session ? r : null;
 }
 
 function messageErreur(r) {
   const e = r.json && r.json.error;
   if (r.statut === 429) return 'Refusé : 20 bannissements par heure au plus (garde-fou). Réessayer plus tard.';
   if (e === 'bad_request') return 'Demande refusée : valeur hors des bornes. Rien n’a été fait.';
-  return 'Échec : le serveur n’a pas confirmé. Rien n’est sûr : relire la liste.';
+  return 'Non confirmé par le serveur : vérifier la liste avant de recommencer.';
 }
 
 function ligneBan(b) {
@@ -409,21 +481,29 @@ const etatCompte = (b) => (b.efface ? 'compte bloqué, effacé le ' + dateFr(b.e
 
 // ----- Bannissements -----
 
+// suivreBannis : liste relue quand leur nombre ou le jour change, jamais pendant une confirmation.
+function suivreBannis(e) {
+  if (!e.comptes) return;
+  const cle = e.comptes.bannis + ' ' + (e.historique ? e.historique.jour : 0);
+  if (cle === bannisVus || document.querySelector('#bannis .arme')) return;
+  bannisVus = cle;
+  chargerBannis();
+}
+
 async function chargerBannis() {
-  if (!comptesActifs) return;
+  const n = ++listesBannis;
   const r = await envoyer('POST', '/api/banned', { page });
-  if (!r) return;
-  const ul = $('bannis');
-  vider(ul);
-  if (!r.ok || !r.json) { $('bannis-resultat').textContent = messageErreur(r); return; }
-  totalBannis = r.json.total;
+  if (!r || n !== listesBannis) return;
+  if (!r.ok || !r.json) { $('bannis-resultat').textContent = 'Liste illisible.'; bannisVus = ''; return; }
+  const total = r.json.total;
   if (page > 0 && r.json.bannis.length === 0) { page--; return chargerBannis(); }
   const debut = page * r.json.par_page;
-  $('bannis-total').textContent = totalBannis === 0 ? 'Aucun bannissement.'
-    : pluriel(totalBannis, 'bannissement', 'bannissements') + (totalBannis > r.json.bannis.length ? ' ; ' + (debut + 1) + ' à ' + (debut + r.json.bannis.length) + ' ici.' : '.');
+  $('bannis-total').textContent = total === 0 ? 'Aucun bannissement.'
+    : pluriel(total, 'bannissement', 'bannissements') + (total > r.json.bannis.length ? ' ; ' + (debut + 1) + ' à ' + (debut + r.json.bannis.length) + ' ici.' : '.');
+  $('bannis-pages').hidden = total <= r.json.par_page;
   $('page-avant').disabled = page === 0;
-  $('page-apres').disabled = debut + r.json.bannis.length >= totalBannis;
-  for (const b of r.json.bannis) ul.append(ligneBanni(b));
+  $('page-apres').disabled = debut + r.json.bannis.length >= total;
+  $('bannis').replaceChildren(...r.json.bannis.map(ligneBanni));
 }
 
 function ligneBanni(b) {
@@ -436,7 +516,7 @@ function ligneBanni(b) {
   const outils = el('div', undefined, 'outils');
   const lever = el('button', 'Lever le bannissement', 'detruire');
   lever.type = 'button';
-  confirmer(lever, b.efface ? 'lever (compte rendu)' : 'lever (pseudo exact et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
+  confirmer(lever, () => [b.efface ? 'lever (compte rendu)' : 'lever (pseudo exact et passkeys de nouveau utilisables ; le compte effacé ne revient pas)', async () => {
     const r = await envoyer('POST', '/api/banned/action', { id: b.id, action: 'lever' });
     if (!r) return;
     const res = $('bannis-resultat');
@@ -444,7 +524,7 @@ function ligneBanni(b) {
     else if (r.ok && r.json) res.textContent = 'Levé : ' + ligneBan(r.json.avant) + '.';
     else res.textContent = messageErreur(r);
     chargerBannis();
-  });
+  }]);
   outils.append(lever);
   li.append(outils);
   return li;
@@ -452,12 +532,13 @@ function ligneBanni(b) {
 
 $('page-avant').addEventListener('click', () => { if (page > 0) { page--; chargerBannis(); } });
 $('page-apres').addEventListener('click', () => { page++; chargerBannis(); });
-$('bannis-actualiser').addEventListener('click', () => chargerBannis());
 
 remplirMotifs($('bannir-motif'), 10);
 
 // Bannir par pseudo exact : le champ est vidé avant l'envoi.
-confirmer($('bannir-bouton'), 'bannir : compte bloqué puis effacé', async () => {
+$('bannir-cible').addEventListener('input', () => desarmer($('bannir-bouton')));
+$('bannir-motif').addEventListener('change', () => desarmer($('bannir-bouton')));
+confirmer($('bannir-bouton'), () => ['bannir : compte bloqué puis effacé', async () => {
   const champ = $('bannir-cible');
   const v = champ.value.trim();
   champ.value = '';
@@ -471,56 +552,67 @@ confirmer($('bannir-bouton'), 'bannir : compte bloqué puis effacé', async () =
   else if (r.statut === 400) res.textContent = 'Ce n’est pas un pseudo. Rien n’a été fait.';
   else res.textContent = messageErreur(r);
   chargerBannis();
-});
+}]);
 $('bannir').addEventListener('submit', (ev) => { ev.preventDefault(); $('bannir-bouton').click(); });
 
 // ----- Comptes -----
 
 function afficherComptes(a) {
-  const c = $('comptes-chiffres');
-  vider(c);
-  chiffre(c, 'Comptes (plafond ' + nombre.format(a.comptes_max) + ')', a.comptes);
-  chiffre(c, 'Inscrits aujourd’hui (UTC)', a.inscrits_aujourdhui);
-  chiffre(c, 'Inscrits ces 7 jours', a.inscrits_7_jours);
-  chiffre(c, 'Passkeys', a.passkeys);
-  // ADMIN-10 : plus de « rester connecté » (D42-65 : session toujours gardée) ; intitulés lisibles.
-  chiffre(c, 'Passkeys qui ouvrent les données sans clé de récupération', a.passkeys_prf);
-  chiffre(c, 'Comptes qui perdraient l’accès avec leur seul appareil (aucune passkey copiée sur un autre)', a.comptes_sans_passkey_synchronisable);
-  chiffre(c, 'Effacés (inactivité, dernier passage)', a.effaces_inactivite_dernier_passage);
-  chiffre(c, 'Bannis', a.bannis);
-  const u = $('comptes-usage');
-  vider(u);
-  chiffre(u, 'Comptes créés', a.inscriptions);
-  chiffre(u, 'Connexions par passkey', a.connexions);
-  chiffre(u, 'Échecs de connexion', a.echecs_connexion);
-  chiffre(u, 'Récupérations par la clé', a.recuperations);
-  chiffre(u, 'Suppressions de compte', a.suppressions);
-  const att = [['justes', a.attestations_justes], ['absentes', a.attestations_absentes], ['refusées', a.attestations_refusees],
-    ["d'une app ancienne", a.attestations_app_ancienne]];
-  if (a.telephones_pannes > 0) chiffre(u, 'Téléphones bannis : Apple ou Google en panne', a.telephones_pannes);
-  if (att.some(([, n]) => n > 0)) for (const [nom, n] of att) chiffre(u, "Preuves d'app " + nom, n);
+  $('comptes-absents').hidden = !!a;
+  const c = neuf('comptes-chiffres'), u = neuf('comptes-usage');
+  if (a) {
+    chiffre(c, 'Comptes (plafond ' + nombre.format(a.comptes_max) + ')', a.comptes);
+    chiffre(c, 'Passkeys', a.passkeys);
+    // ADMIN-10 : plus de « rester connecté » (D42-65 : session toujours gardée) ; intitulés lisibles.
+    chiffre(c, 'Passkeys qui ouvrent les données sans clé de récupération', a.passkeys_prf);
+    chiffre(c, 'Comptes qui perdraient l’accès avec leur seul appareil (aucune passkey copiée sur un autre)', a.comptes_sans_passkey_synchronisable);
+    chiffre(u, 'Comptes créés', a.inscriptions);
+    chiffre(u, 'Connexions par passkey', a.connexions);
+    chiffre(u, 'Récupérations par la clé', a.recuperations);
+    chiffre(u, 'Passkeys ou clés de récupération refusées', a.echecs_connexion);
+    chiffre(u, 'Comptes supprimés par leur propriétaire', a.suppressions);
+    chiffre(u, 'Comptes effacés par le serveur (inactifs, bannis)', a.effaces_par_le_serveur);
+    const att = [['justes', a.attestations_justes], ['absentes', a.attestations_absentes], ['refusées', a.attestations_refusees],
+      ["d'une app ancienne", a.attestations_app_ancienne]];
+    if (a.telephones_pannes > 0) chiffre(u, 'Téléphones bannis : Apple ou Google en panne', a.telephones_pannes);
+    if (att.some(([, n]) => n > 0)) for (const [nom, n] of att) chiffre(u, "Preuves d'app " + nom, n);
+  }
+  poser(c);
+  poser(u);
 }
 
 // ---------------------------------------------------------------------------------------
 // Vue d'ensemble, alertes, feux, indicateurs, courbes, erreurs et versions (D42-57). Tout vient
-// de /api/state (résumé recalculé une fois par minute), /api/history (90 jours, relu chaque
-// minute) et /api/versions (une fois). Les jours sont des entiers (minuit UTC en secondes) ;
+// de /api/state (jour et mois en cours compris), /api/history (jours et mois finis, relus quand le jour
+// change) et /api/versions (une fois). Les jours sont des entiers (minuit UTC en secondes) ;
 // les courbes sont du SVG dessiné ici, sans bibliothèque ni ressource externe. Positions des
 // info-bulles : propriétés CSSOM (el.style.*), jamais d'attribut style (CSP sans style en ligne).
 
 const SVG = 'http://www.w3.org/2000/svg'; // espace de noms XML, jamais chargé
 let dernierEtat = null;
-let jours = []; // /api/history, du plus ancien au plus récent (90 jours, aujourd'hui compris)
+let finis = { jours: [], mois: [] }; // /api/history : jours et mois finis, du plus ancien au plus récent
+let finisVieux = false; // serveur retrouvé après une coupure : à relire
 let periode = 30;
-let tours = 0;
+
+// tousLesJours, tousLesMois : les finis, puis celui en cours (dernier état).
+const enCours = () => (dernierEtat ? dernierEtat.historique : null);
+function tousLesJours() {
+  const h = enCours();
+  return h && finis.jours.length ? [...finis.jours, { jour: h.jour, ...h.aujourdhui }] : [];
+}
+function tousLesMois() {
+  const h = enCours();
+  return h && finis.jours.length ? [...finis.mois, h.mois] : [];
+}
 
 function jourFr(s) { return new Date(s * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 function jourLong(s) { return new Date(s * 1000).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 function heureFr(s) {
-  return new Date(s * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+  return new Date(s * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
-function erreurs5xx(c) {
-  return c.erreurs_5xx_compte + c.erreurs_5xx_autres;
+// erreursServeur : réponses 5xx, et connexions des téléphones coupées par une erreur.
+function erreursServeur(c) {
+  return c.erreurs_5xx_compte + c.erreurs_5xx_autres + c.erreurs_direct;
 }
 const somme = (t) => t.reduce((a, b) => a + b, 0);
 
@@ -528,12 +620,12 @@ const COMPTES = (s) => s.comptes_actif;
 
 // Lignes du résumé : libellé, lecture, format (nombre par défaut), condition.
 const INDICATEURS = [
-  ['Volume chiffré reçu', (c) => c.octets_recus, octets],
-  ['Volume chiffré servi', (c) => c.octets_servis, octets],
-  ['Pic d’envois simultanés', (c) => c.pic_envois],
-  ['Pic de lectures simultanées', (c) => c.pic_lectures],
+  ['Fichiers chiffrés reçus', (c) => c.octets_recus, octets],
+  ['Fichiers chiffrés servis', (c) => c.octets_servis, octets],
+  ['Pic d’envois de fichiers simultanés', (c) => c.pic_envois],
+  ['Pic de lectures de fichiers simultanées', (c) => c.pic_lectures],
   ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES],
-  ['Erreurs serveur (5xx)', erreurs5xx, undefined, undefined, -1],
+  ['Erreurs serveur', erreursServeur, undefined, undefined, -1],
   ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, -1],
 ];
 
@@ -541,6 +633,7 @@ const INDICATEURS = [
 const ERREURS = [
   ['erreurs_5xx_compte', 'Erreurs 5xx : compte', COMPTES],
   ['erreurs_5xx_autres', 'Erreurs 5xx : autres routes'],
+  ['erreurs_direct', 'Connexions des téléphones coupées par une erreur', COMPTES],
   ['paniques', 'Paniques récupérées (API, entretien)'],
   ['entretien_rate', 'Tours d’entretien ratés'],
   ['vidages_wal_rates', 'Vidages de la base ratés (WAL)'],
@@ -552,18 +645,18 @@ const REFUS = new Set(['refus_debit']);
 // Courbes de « Activité » : libellé, lecture d'un jour, format, condition, options
 // (barres : valeurs rares, un trait par jour).
 const COURBES = [
-  ['Volume chiffré reçu', (c) => c.octets_recus, octets],
-  ['Volume chiffré servi', (c) => c.octets_servis, octets],
+  ['Fichiers chiffrés reçus', (c) => c.octets_recus, octets],
+  ['Fichiers chiffrés servis', (c) => c.octets_servis, octets],
   ['Inscriptions au compte', (c) => c.inscriptions, undefined, COMPTES, { barres: true }],
-  ['Erreurs serveur (5xx)', erreurs5xx, undefined, undefined, { barres: true, mauvais: true }],
+  ['Erreurs serveur', erreursServeur, undefined, undefined, { barres: true, mauvais: true }],
   ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, { barres: true, mauvais: true }],
 ];
 
 // Cartes d'indicateurs de la vue d'ensemble : libellé, lecture d'un jour, format, condition
 // (monter est toujours bon).
 const KPIS = [
-  ['Volume chiffré reçu', (c) => c.octets_recus, octets],
-  ['Volume chiffré servi', (c) => c.octets_servis, octets],
+  ['Fichiers chiffrés reçus', (c) => c.octets_recus, octets],
+  ['Fichiers chiffrés servis', (c) => c.octets_servis, octets],
   ['Inscriptions', (c) => c.inscriptions, undefined, COMPTES],
 ];
 
@@ -596,11 +689,15 @@ function afficherAccueil(e) {
   $('carte-resume').hidden = !h;
   majAlertes();
   afficherIndicateurs(e);
+  if (s.comptes_actif) { afficherComptes(e.comptes); suivreBannis(e); }
+  const dernier = finis.jours.at(-1);
+  if (h && (finisVieux || !dernier || dernier.jour + 86400 !== h.jour)) chargerHistorique();
   dessinerKpis();
+  dessinerCourbes();
+  dessinerEvolution();
   if (!h) return;
 
-  const tb = $('resume');
-  vider(tb);
+  const tb = neuf('resume');
   for (const [nom, lire, format, si, sens] of INDICATEURS) {
     if (si && !si(s)) continue;
     const f = format || ((n) => nombre.format(n));
@@ -614,9 +711,9 @@ function afficherAccueil(e) {
       cellule(f(a), 'n', '7 jours'), cellule(f(b), 'n', '7 jours d’avant'), ev);
     tb.append(tr);
   }
+  poser(tb);
 
-  const te = $('erreurs-table');
-  vider(te);
+  const te = neuf('erreurs-table');
   for (const [cle, nom, si] of ERREURS) {
     if (si && !si(s)) continue;
     const x = h.erreurs[cle];
@@ -631,6 +728,7 @@ function afficherAccueil(e) {
       cellule(x.derniere_heure > 0 ? heureFr(x.derniere_heure) : '—', 'n', 'Dernière fois'));
     te.append(tr);
   }
+  poser(te);
 }
 
 function joursRestants(n) {
@@ -640,12 +738,10 @@ function joursRestants(n) {
 }
 
 function afficherIndicateurs(e) {
-  const d = $('indicateurs'), api = e.api;
-  vider(d);
-  fait(d, 'Erreurs serveur depuis le démarrage', nombre.format(somme(e.usage.erreurs_serveur || [])));
+  const d = neuf('indicateurs'), api = e.api;
   // Refus de capacité (503 : place, gel, maintenance) : le service qui se
   // protège, pas une panne ; hors du feu « Erreurs » (ROBUSTESSE-5).
-  fait(d, 'Refus faute de place ou pendant un gel ou une maintenance, depuis le démarrage', nombre.format(e.usage.refus_capacite || 0));
+  fait(d, 'Refus faute de place, comptes gelés ou maintenance, depuis le démarrage', nombre.format(e.usage.refus_capacite));
   if (api.requetes_heure > 0) {
     fait(d, 'Temps de réponse de l’API, dernière heure', (api.latence_moyenne_us / 1000).toFixed(1).replace('.', ',') + ' ms en moyenne');
     fait(d, '95 % des requêtes en moins de', api.latence_p95_us < 0 ? 'plus de 60 s' : nombre.format(api.latence_p95_us / 1000) + ' ms');
@@ -653,6 +749,7 @@ function afficherIndicateurs(e) {
   } else {
     fait(d, 'Temps de réponse de l’API', 'aucune requête dans l’heure');
   }
+  poser(d);
 }
 
 // categoriesDuJour : catégories d'erreurs (hors refus) qui ont compté aujourd'hui.
@@ -670,8 +767,7 @@ function majAlertes() {
   const n = h ? categoriesDuJour(h) : 0;
   pastilleNav('nav-erreurs-n', n);
   const feux = majFeux();
-  const ul = $('alertes');
-  vider(ul);
+  const ul = neuf('alertes');
   const li = el('li'), t = el('span'); // un seul enfant : la puce garde son écart
   const groupe = (niveau, mot) => {
     const f = feux.filter((x) => x[1] === niveau);
@@ -696,13 +792,14 @@ function majAlertes() {
   if (feux.some((x) => x[1] === 'grave')) li.className = 'grave';
   li.append(t);
   if (t.firstChild) ul.append(li);
-  ul.hidden = !t.firstChild || vueCourante() === 'ensemble';
+  poser(ul);
+  $('alertes').hidden = !t.firstChild || vueCourante() === 'ensemble';
 }
 
 function pastilleNav(id, n) {
   const p = $(id);
   p.hidden = n === 0;
-  p.textContent = n > 0 ? nombre.format(n) : '';
+  if (p.textContent !== (n > 0 ? nombre.format(n) : '')) p.textContent = n > 0 ? nombre.format(n) : '';
   p.setAttribute('aria-label', n > 0 ? nombre.format(n) + ' à voir' : '');
 }
 
@@ -729,7 +826,7 @@ function feuMemoire(e) {
 function feuErreurs(e) {
   const h = e.historique;
   if (!h) return ['Erreurs', e.sante.vidages_wal_rates > 0 ? 'attention' : 'neutre', 'historique indisponible (stats.db)', '#erreurs'];
-  const cinq = erreurs5xx(h.aujourdhui), n = categoriesDuJour(h);
+  const cinq = erreursServeur(h.aujourdhui), n = categoriesDuJour(h);
   const niveau = cinq >= 10 || h.aujourdhui.paniques > 0 ? 'grave'
     : (n > 0 || e.sante.vidages_wal_rates > 0 || h.ecriture_ratee ? 'attention' : 'ok');
   const detail = n > 0 ? pluriel(cinq, 'erreur serveur', 'erreurs serveur') + ', ' + pluriel(n, 'sorte', 'sortes')
@@ -746,19 +843,12 @@ function feuMaintenance(e) {
   return null;
 }
 
-let feuxMontres = '';
-
 function majFeux() {
   const e = dernierEtat;
   if (!e) return [];
   const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuEntretien(), feuMaintenance(e)]
     .filter(Boolean);
-  // Refaits seulement s'ils changent : le focus du clavier reste sur le feu.
-  const cle = JSON.stringify([feux, Object.keys(GELS).map(estGele)]);
-  if (cle === feuxMontres) return feux;
-  feuxMontres = cle;
-  const ul = $('feux');
-  vider(ul);
+  const ul = neuf('feux');
   for (const [nom, niveau, detail, ancre] of feux) {
     const li = el('li', undefined, 'feu ' + niveau);
     const a = el('a');
@@ -767,6 +857,7 @@ function majFeux() {
     li.append(a);
     ul.append(li);
   }
+  poser(ul);
   const rouges = feux.filter((f) => f[1] === 'grave').length, oranges = feux.filter((f) => f[1] === 'attention').length;
   const v = $('pouls-verdict');
   v.className = 'verdict ' + (rouges ? 'grave' : oranges ? 'attention' : 'ok');
@@ -781,7 +872,7 @@ function majFeux() {
 // fenetres : la période choisie et celle d'avant (null si l'historique n'est pas assez long :
 // 90 jours ne laissent pas de période d'avant pour 90).
 function fenetres() {
-  const js = jours.slice(-periode);
+  const jours = tousLesJours(), js = jours.slice(-periode);
   const avant = jours.length >= 2 * periode ? jours.slice(-2 * periode, -periode) : null;
   return [js, avant];
 }
@@ -797,17 +888,16 @@ function kpi(nom, valeur, vals, pied, sens) {
 }
 
 function dessinerKpis() {
-  const box = $('kpis');
+  const box = neuf('kpis');
   const e = dernierEtat;
-  vider(box);
-  if (!e || !e.historique) return;
+  if (!e || !e.historique) { poser(box); return; }
   const s = e.sante, h = e.historique;
   const [js, avant] = fenetres();
-  $('kpis-note').textContent = jours.length
-    ? 'Sur les ' + periode + ' derniers jours UTC, aujourd’hui compris jusqu’au dernier relevé'
+  $('kpis-note').textContent = js.length
+    ? 'Sur les ' + periode + ' derniers jours, aujourd’hui compris'
       + (avant ? ', comparés aux ' + periode + ' jours d’avant.' : ' ; l’historique rendu (90 jours) ne laisse pas de période d’avant à comparer.')
     : 'Courbes en cours de lecture.';
-  if (!jours.length) return;
+  if (!js.length) return;
   for (const [nom, lire, format, si] of KPIS) {
     if (si && !si(s)) continue;
     const f = format || ((n) => nombre.format(n));
@@ -819,11 +909,12 @@ function dessinerKpis() {
     box.append(kpi(nom, f(total), vals, pied, 1));
   }
   // Erreurs du jour : aujourd'hui face à hier (une hausse est mauvaise).
-  const auj = erreurs5xx(h.aujourdhui), hier = erreurs5xx(h.hier);
-  const k = kpi('Erreurs serveur aujourd’hui', nombre.format(auj), js.map(erreurs5xx),
+  const auj = erreursServeur(h.aujourdhui), hier = erreursServeur(h.hier);
+  const k = kpi('Erreurs serveur aujourd’hui', nombre.format(auj), js.map(erreursServeur),
     [variation(auj, hier, -1), el('span', 'hier ' + nombre.format(hier), 'kpi-ref')], -1);
   if (auj > 0) k.classList.add('alerte');
   box.append(k);
+  poser(box);
 }
 
 // etincelle : petite courbe sans axe, décorative (la valeur est écrite à côté).
@@ -862,18 +953,25 @@ function arrondi(m) {
 
 function boutonsPeriode() {
   for (const id of ['periodes', 'periodes-2']) {
-    const g = $(id);
-    if (!g) continue;
-    vider(g);
+    const g = neuf(id);
     for (const n of [7, 30, 90]) {
       const b = el('button', n + ' jours');
       b.type = 'button';
+      b.dataset.jours = String(n);
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(n === periode));
-      b.addEventListener('click', () => { periode = n; boutonsPeriode(); dessinerCourbes(); dessinerKpis(); });
       g.append(b);
     }
+    poser(g);
   }
+}
+for (const id of ['periodes', 'periodes-2']) {
+  $(id).addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-jours]');
+    if (!b) return;
+    periode = Number(b.dataset.jours);
+    boutonsPeriode(); dessinerCourbes(); dessinerKpis();
+  });
 }
 
 // courbe : une valeur par jour, de la plus ancienne à aujourd'hui. Aire et trait, ou barres
@@ -982,6 +1080,8 @@ function courbe(nom, lire, format, js, opts, avant) {
   zone.addEventListener('pointerleave', cacher);
   zone.addEventListener('focus', () => montrer(n - 1));
   zone.addEventListener('blur', cacher);
+  d.point = () => actif;
+  d.montrer = montrer;
   zone.addEventListener('keydown', (ev) => {
     const pas = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
     if (pas) { ev.preventDefault(); montrer((actif < 0 ? n - 1 : actif) + pas); }
@@ -1002,27 +1102,38 @@ function courbe(nom, lire, format, js, opts, avant) {
   return d;
 }
 
-function dessinerCourbes() {
-  const c = $('courbes'), p = $('principale');
-  vider(c);
-  vider(p);
-  const s = dernierEtat && dernierEtat.sante;
-  if (!s || jours.length === 0) {
-    c.append(el('p', 'Historique indisponible.', 'note'));
-    p.append(el('p', 'Historique indisponible.', 'note'));
+// poserCourbes : une courbe n'est redessinée que si ses valeurs changent ; le jour survolé ou choisi au
+// clavier reste montré.
+function poserCourbes(box, liste) {
+  if (!liste.length) {
+    box.replaceChildren(el('p', enCours() ? 'Courbes en cours de lecture.' : 'Historique indisponible.', 'note'));
     return;
   }
+  liste.forEach(([nom, lire, format, js, opts, avant], i) => {
+    const vieille = box.children[i];
+    const cle = JSON.stringify([nom, js[0].jour, js.map(lire), avant && avant.map(lire)]);
+    if (vieille && vieille.cle === cle) return;
+    const c = courbe(nom, lire, format, js, opts, avant);
+    c.cle = cle;
+    if (!vieille) { box.append(c); return; }
+    const point = vieille.point ? vieille.point() : -1, focus = vieille.contains(document.activeElement);
+    vieille.replaceWith(c);
+    if (focus) c.querySelector('.zone').focus({ preventScroll: true });
+    if (point >= 0) c.montrer(point);
+  });
+}
+
+function dessinerCourbes() {
+  const s = dernierEtat && dernierEtat.sante;
   const [js, avant] = fenetres();
-  p.append(courbe('Volume chiffré reçu par jour', (x) => x.octets_recus, octets, js, {}, avant));
-  for (const [nom, lire, format, si, opts] of COURBES) {
-    if (si && !si(s)) continue;
-    c.append(courbe(nom, lire, format, js, opts, opts && opts.barres ? null : avant));
-  }
+  const vide = !s || !js.length;
+  poserCourbes($('principale'), vide ? [] : [['Fichiers chiffrés reçus par jour', (x) => x.octets_recus, octets, js, {}, avant]]);
+  poserCourbes($('courbes'), vide ? [] : COURBES.filter(([, , , si]) => !si || si(s))
+    .map(([nom, lire, format, , opts]) => [nom, lire, format, js, opts, opts && opts.barres ? null : avant]));
 }
 
 // ----- Évolution par mois : douze mois, chacun devant le même mois de l'an dernier. -----
 
-let mois = []; // /api/history, du plus ancien au mois en cours
 let moisChoisi = 0; // 0 : le dernier mois fini
 let mesure = 0;
 
@@ -1040,35 +1151,45 @@ function moisPlus(s, n) {
 function moisTexte(s, forme) { return new Date(s * 1000).toLocaleDateString('fr-FR', { month: forme, year: forme === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }); }
 
 function boutonsMesure() {
-  const g = $('mesures');
-  vider(g);
+  const g = neuf('mesures');
   MESURES.forEach(([nom], i) => {
     const b = el('button', nom);
     b.type = 'button';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(i === mesure));
-    b.addEventListener('click', () => { mesure = i; boutonsMesure(); dessinerEvolution(); });
+    b.dataset.mesure = String(i);
     g.append(b);
   });
+  poser(g);
 }
+$('mesures').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-mesure]');
+  if (b) { mesure = Number(b.dataset.mesure); boutonsMesure(); dessinerEvolution(); }
+});
+$('evolution').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-mois]');
+  if (b) { moisChoisi = Number(b.dataset.mois); dessinerEvolution(); }
+});
 
 function dessinerEvolution() {
-  const box = $('evolution');
-  const focus = box.contains(document.activeElement) ? document.activeElement.dataset.mois : '';
-  vider(box);
-  if (!mois.length) { box.append(el('p', 'Historique indisponible.', 'note')); return; }
+  const box = neuf('evolution'), mois = tousLesMois();
+  if (!mois.length) {
+    box.append(el('p', enCours() ? 'Historique en cours de lecture.' : 'Historique indisponible.', 'note'));
+    poser(box);
+    return;
+  }
   const [nom, cle, precision] = MESURES[mesure];
   const parMois = new Map(mois.map((m) => [m.mois, m]));
-  const enCours = mois[mois.length - 1].mois;
+  const courant = mois[mois.length - 1].mois;
   const lire = (s) => (parMois.has(s) ? parMois.get(s)[cle] : null);
   const dire = (v) => (v === null ? 'aucune donnée' : v < 0 ? (cle === 'actifs' ? 'moins de 10' : 'masqué') : nombre.format(v));
-  const choisi = moisChoisi || (mois.length > 1 ? moisPlus(enCours, -1) : enCours);
+  const choisi = moisChoisi || courant;
   const v = lire(choisi);
 
   const tete = el('div', undefined, 'evo-tete');
-  tete.append(el('p', moisTexte(choisi, 'long') + (choisi === enCours ? ', en cours' : ''), 'kpi-nom'), el('p', dire(v), 'kpi-valeur'));
+  tete.append(el('p', moisTexte(choisi, 'long') + (choisi === courant ? ', en cours' : ''), 'kpi-nom'), el('p', dire(v), 'kpi-valeur'));
   const pied = el('div', undefined, 'evo-ecarts');
-  if (choisi === enCours) pied.append(el('span', 'Comparé une fois le mois fini.', 'kpi-ref'));
+  if (choisi === courant) pied.append(el('span', 'Comparé une fois le mois fini.', 'kpi-ref'));
   else for (const s of [moisPlus(choisi, -1), moisPlus(choisi, -12)]) {
     const avant = lire(s), e = el('span', undefined, 'evo-ecart');
     if (v !== null && v >= 0 && avant !== null && avant >= 0) e.append(variation(v, avant, 1));
@@ -1079,7 +1200,7 @@ function dessinerEvolution() {
   tete.append(pied);
   box.append(tete);
 
-  const douze = Array.from({ length: 12 }, (_, i) => moisPlus(enCours, i - 11));
+  const douze = Array.from({ length: 12 }, (_, i) => moisPlus(courant, i - 11));
   const haut = arrondi(Math.max(0, ...douze.flatMap((s) => [lire(s), lire(moisPlus(s, -12))])));
   const zone = el('div', undefined, 'evo-zone');
   zone.setAttribute('role', 'group');
@@ -1097,9 +1218,8 @@ function dessinerEvolution() {
     b.setAttribute('aria-pressed', String(s === choisi));
     b.setAttribute('aria-label', moisTexte(s, 'long') + ' : ' + dire(a) + (an === null ? '' : ' ; un an avant : ' + dire(an)));
     const colonne = el('span', undefined, 'evo-colonne');
-    colonne.append(barre('evo-avant', an || 0), barre('evo-barre' + (s === enCours ? ' partiel' : ''), a || 0));
+    colonne.append(barre('evo-avant', an || 0), barre('evo-barre' + (s === courant ? ' partiel' : ''), a || 0));
     b.append(colonne, el('span', moisTexte(s, 'short').replace('.', ''), 'evo-nom'));
-    b.addEventListener('click', () => { moisChoisi = s; dessinerEvolution(); });
     zone.append(b);
   }
   zone.append(el('span', nombre.format(haut), 'evo-haut'));
@@ -1111,21 +1231,26 @@ function dessinerEvolution() {
   const m = parMois.get(choisi);
   if (m) {
     const d = el('dl', undefined, 'faits');
-    fait(d, choisi === enCours ? 'Comptes' : 'Comptes à la fin du mois', nombre.format(m.comptes));
-    fait(d, 'Comptes supprimés', nombre.format(m.suppressions));
+    fait(d, choisi === courant ? 'Comptes' : 'Comptes à la fin du mois', nombre.format(m.comptes));
+    fait(d, 'Comptes supprimés ou effacés', nombre.format(m.suppressions));
     fait(d, 'Fichiers chiffrés reçus', octets(m.octets_recus));
     fait(d, 'Identifiants d’appel donnés', nombre.format(m.identifiants_turn));
     box.append(d);
   }
   if (precision) box.append(el('p', precision, 'note'));
-  if (focus) box.querySelector('[data-mois="' + focus + '"]')?.focus();
+  poser(box);
 }
 
+let historiqueEnVol = false;
+
 async function chargerHistorique() {
+  if (historiqueEnVol) return;
+  historiqueEnVol = true;
   const r = await envoyer('GET', '/api/history');
-  if (!r) return;
-  jours = r.ok && r.json && Array.isArray(r.json.jours) ? r.json.jours : [];
-  mois = r.ok && r.json && Array.isArray(r.json.mois) ? r.json.mois : [];
+  setTimeout(() => { historiqueEnVol = false; }, 2000); // réponse qui ne suit pas : pas à chaque lecture
+  if (!r || !r.ok || !r.json) return;
+  finis = r.json;
+  finisVieux = false;
   dessinerEvolution();
   dessinerCourbes();
   dessinerKpis();
@@ -1134,17 +1259,17 @@ async function chargerHistorique() {
 async function chargerVersions() {
   const r = await envoyer('GET', '/api/versions');
   if (!r || !r.ok || !r.json) return;
-  const v = r.json, d = $('versions-faits');
+  const v = r.json, d = neuf('versions-faits');
   revisionBuild = v.revision || '';
   if (dernierEntretien) afficherEntretien(dernierEntretien);
-  vider(d);
   fait(d, 'Version de Go', v.go);
   fait(d, 'Build du serveur et du site', v.revision || 'identifiant absent');
   fait(d, 'Date du commit', v.date_commit > 0 ? heureFr(v.date_commit) : 'non gravée (construction reproductible)');
   if (v.modifie) fait(d, 'Changements non commités', 'oui');
+  poser(d);
 }
 
-// ----- Entretien (D42-71) : /api/entretien, relu chaque minute. Les niveaux et les états sont
+// ----- Entretien (D42-71) : /api/entretien, relu toutes les 5 s environ. Les niveaux et les états sont
 // calculés par le serveur (seuils de deploy/alerte.sh) ; la page les dit, toujours avec un mot. -----
 
 let dernierEntretien = null;
@@ -1225,17 +1350,16 @@ function afficherEntretien(x) {
   b.textContent = FICHIER_ENTRETIEN[x.fichier] || '';
   b.className = 'bandeau' + (x.fichier === 'invalide' ? ' grave' : '');
 
-  const s = x.sauvegarde, ds = $('ent-sauvegarde');
-  vider(ds);
+  const s = x.sauvegarde, ds = neuf('ent-sauvegarde');
   faitPastille(ds, 'État', s.niveau, ETATS_ENTRETIEN.sauvegarde[s.etat] || s.etat);
   if (s.etat !== 'inconnu') {
     fait(ds, 'Dernière réussite', quand(s.reussite));
     fait(ds, 'Dernier essai', quand(s.tentative));
   }
   fait(ds, 'Rythme attendu', 'chaque jour vers 03:17 UTC ; orange après 26 h, rouge après 50 h');
+  poser(ds);
 
-  const d = x.deploiement, dd = $('ent-deploiement');
-  vider(dd);
+  const d = x.deploiement, dd = neuf('ent-deploiement');
   faitPastille(dd, 'État', d.niveau, ETATS_ENTRETIEN.deploiement[d.etat] || d.etat);
   if (d.etat !== 'inconnu') {
     fait(dd, 'Date', ilYa(d.date));
@@ -1243,9 +1367,9 @@ function afficherEntretien(x) {
     if (autreBuild(d.commit)) fait(dd, 'Commit (autre que le build en service)', courtCommit(d.commit));
   }
   fait(dd, 'Par', 'deploy.sh ou preprod.sh (contrôle de santé, retour arrière automatique)');
+  poser(dd);
 
-  const dm = $('ent-machine');
-  vider(dm);
+  const dm = neuf('ent-machine');
   const sy = x.systeme;
   faitPastille(dm, 'Paquets Debian', sy.niveau, ETATS_ENTRETIEN.systeme[sy.etat] || sy.etat);
   if (sy.etat !== 'inconnu') {
@@ -1258,9 +1382,9 @@ function afficherEntretien(x) {
     fait(dm, 'Commits à installer', nombre.format(x.service.retard_commits) + ' (vérifier la CI, puis deploy.sh)');
   }
   fait(dm, 'Relevé', x.ecrit.systeme ? ilYa(x.ecrit.systeme) : 'aucun depuis 2 h');
+  poser(dm);
 
-  const p = x.dependances, dp = $('ent-dependances');
-  vider(dp);
+  const p = x.dependances, dp = neuf('ent-dependances');
   faitPastille(dp, 'État', p.niveau, ETATS_ENTRETIEN.dependances[p.etat] || p.etat);
   if (p.etat !== 'inconnu') fait(dp, 'Dernier contrôle réussi', quand(p.controle));
   if (p.essai_rate) fait(dp, 'Dernier essai', 'raté (OSV injoignable, réponse invalide ou hors délai) ; nouvel essai dans l’heure');
@@ -1268,9 +1392,9 @@ function afficherEntretien(x) {
   // Pas de bouton (D42-72) : une dépendance se corrige dans le code, puis tests, CI et version signée.
   if (p.failles.some((f) => !f.acceptee)) fait(dp, 'Correction', 'à corriger dans le code (dépendance mise à jour, tests, CI, version signée), pas depuis cette page');
   fait(dp, 'Source', 'base publique OSV (avis de Go, RustSec, GitHub, npm…), une fois par jour, sans jeton');
+  poser(dp);
 
-  const te = $('ent-ecosystemes');
-  vider(te);
+  const te = neuf('ent-ecosystemes');
   for (const e of p.ecosystemes) {
     // En rouge seulement s'il y a une faille ouverte (une exception acceptée n'est pas à traiter).
     const ouvertes = p.failles.some((f) => f.eco === e.nom && !f.acceptee);
@@ -1281,10 +1405,10 @@ function afficherEntretien(x) {
       cellule(e.toutes ? 'tous les paquets verrouillés, y compris ceux des essais et des outils' : 'paquets livrés (sans ceux de développement)', undefined, 'Ce qui est vérifié'));
     te.append(tr);
   }
+  poser(te);
   $('ent-ecosystemes-table').hidden = p.ecosystemes.length === 0;
 
-  const tf = $('ent-failles');
-  vider(tf);
+  const tf = neuf('ent-failles');
   for (const f of p.failles) {
     const tr = el('tr', undefined, f.acceptee ? undefined : 'grave');
     const th = el('th', f.paquet, 'code');
@@ -1297,6 +1421,7 @@ function afficherEntretien(x) {
       cellule(GRAVITES[f.gravite] || 'non précisée', undefined, 'Gravité'), etat);
     tf.append(tr);
   }
+  poser(tf);
   $('ent-failles-table').hidden = p.failles.length === 0;
 
   afficherActions(x.actions);
@@ -1321,8 +1446,7 @@ function afficherActions(ac) {
   if (!ac.possibles) return;
   const maintenant = Math.floor(Date.now() / 1000);
   for (const nom of ['sauvegarde', 'systeme', 'site']) {
-    const a = ac[nom], d = $('act-' + nom), b = $('btn-' + nom);
-    vider(d);
+    const a = ac[nom], d = neuf('act-' + nom), b = $('btn-' + nom);
     const [niveau, mot] = ETATS_ACTION[a.etat] || ['neutre', a.etat];
     faitPastille(d, 'État', a.en_attente ? 'attention' : niveau, a.en_attente ? 'Demandée, prise dans la minute' : mot);
     if (a.debut > 0) fait(d, 'Dernière', ilYa(a.debut));
@@ -1334,22 +1458,19 @@ function afficherActions(ac) {
     const occupe = a.en_attente || a.etat === 'en_cours' || prochaine > maintenant;
     if (!b.dataset.arme) b.disabled = occupe;
     if (!a.en_attente && a.etat !== 'en_cours' && prochaine > maintenant) fait(d, 'De nouveau possible', heureFr(prochaine));
+    poser(d);
   }
 }
 
 for (const b of document.querySelectorAll('#carte-ent-actions button[data-action]')) {
   const nom = b.dataset.action;
-  confirmer(b, b.textContent.toLowerCase(), async () => {
-    // Corps : le nom seul, en text/plain (aucun paramètre, aucune autre donnée).
-    const r = await appel('POST', '/api/entretien/action', nom).catch(() => ({ ok: false, statut: 0, json: null }));
-    if (r.statut === 404) {
-      fermer('Session fermée : le serveur a refusé le jeton. Le jeton a été oublié.');
-      return;
-    }
+  confirmer(b, () => [b.textContent.toLowerCase(), async () => {
+    const r = await envoyer('POST', '/api/entretien/action', nom);
+    if (!r) return;
     $('ent-actions-resultat').textContent = r.statut === 202 ? 'Demande déposée : la machine la prend dans la minute ; un e-mail suit.'
-      : r.statut === 409 ? 'Déjà demandée : la machine ne l’a pas encore prise.' : 'Échec : aucune demande déposée.';
+      : r.statut === 409 ? 'Déjà demandée : la machine ne l’a pas encore prise.' : 'Non confirmé par le serveur : vérifier l’état ci-dessous avant de recommencer.';
     setTimeout(chargerEntretien, 0); // après la réactivation du bouton par confirmer
-  });
+  }]);
 }
 
 // jourAccepte : date de réexamen d'une exception (minuit UTC de ce jour), en toutes lettres.
@@ -1380,7 +1501,10 @@ function montrerVue() {
   const v = vueCourante();
   for (const x of VUES) $('s-' + x).hidden = x !== v;
   for (const a of document.querySelectorAll('.nav a')) {
-    if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page');
+    if (a.getAttribute('href') === '#' + v) {
+      a.setAttribute('aria-current', 'page');
+      a.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
     else a.removeAttribute('aria-current');
   }
 }
@@ -1396,3 +1520,4 @@ addEventListener('hashchange', () => {
 
 boutonsPeriode();
 boutonsMesure();
+$('minuit').textContent = new Date(Date.UTC(2026, new Date().getMonth(), new Date().getDate())).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' });

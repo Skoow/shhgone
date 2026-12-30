@@ -115,7 +115,7 @@ lancer_sauvegarde() { timeout 2h systemctl start shhdrop-sauvegarde.service; }
 action_sauvegarde() {
 	if lancer_sauvegarde >&2; then
 		r_etat=reussie
-		r_texte="✅ Sauvegarde chiffrée envoyée (comptes.db)"
+		r_texte="✅ Sauvegarde chiffrée envoyée (comptes.db et stats.db)"
 	else
 		r_etat=echec
 		r_texte="❌ Sauvegarde ratée : rien d'envoyé

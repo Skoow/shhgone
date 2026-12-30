@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test de la sauvegarde et de la restauration de comptes.db (conception du compte §21.13), sur des
+# Test de la sauvegarde et de la restauration de comptes.db et de stats.db (conception du compte §21.13), sur des
 # données factices, en mémoire (/dev/shm), avec le vrai serveur Go.
 #
 # Ce qui est prouvé :
@@ -9,7 +9,7 @@
 #   2. sauvegarder.sh refuse de tourner sans clé publique, avec une autre version d'age, hors
 #      d'un point de montage, ou si le clair temporaire serait hors du volume (autre système de
 #      fichiers, lien symbolique) ; aucun refus ne laisse de fichier ;
-#   3. sauvegarde serveur EN MARCHE : un seul fichier envoyé, qui commence par
+#   3. sauvegarde serveur EN MARCHE : deux fichiers envoyés (comptes, totaux) ; celui des comptes commence par
 #      « age-encryption.org/v1 » et ne contient ni « h » du compte, ni pseudo, ni en-tête
 #      SQLite ; aucun clair laissé ;
 #   4. effacement de la base, puis : mauvaise identité et fichier tronqué refusés sans rien
@@ -30,7 +30,10 @@
 #      enveloppes en cascade) avec la liste locale, avec les seuls objets
 #      du stockage (volume perdu), et avec la seule file du serveur (pas encore envoyée) ; lignes de plus de 31 jours retirées ; liste mal formée,
 #      lisible par tous, ou absente (sans --sans-liste, même après un passage du minuteur sur un
-#      volume neuf) : refus sans rien installer.
+#      volume neuf) : refus sans rien installer ;
+#   9. stats.db : copie cohérente pendant des écritures sans arrêt, que des nombres entiers ; restaurée
+#      sans toucher aux comptes, elle est reprise par le tableau de bord ; une base qui contient autre
+#      chose que des totaux ne part ni ne revient, sans priver les comptes de leur copie.
 #
 # Ce qui n'est PAS prouvé ici : l'envoi https vers un vrai stockage objet (curl --aws-sigv4,
 # droits en écriture seule, règle de cycle de vie : README §12), le minuteur systemd, le
@@ -38,7 +41,7 @@
 #
 # Usage (root : montage tmpfs, compte 65532) : deploy/test-restauration.sh
 #   SHHDROP_BIN=…  binaire du serveur (défaut : construit depuis server/)
-#   PORT_BASE=…    port local libre (défaut : 18470)
+#   PORT_BASE=…    premier de deux ports locaux libres (défaut : 18470)
 #   KEEP=1         garde le dossier de travail
 # Outils : age et age-keygen, sqlite3, curl, jq, setpriv, python3, Go (chaîne de deploy/shhcheck/go.mod).
 set -euo pipefail
@@ -48,6 +51,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(dirname "$here")
 base=${PORT_BASE:-18470}
 p_srv=$base
+p_adm=$((base + 1))
 
 fails=0
 ok() { printf 'ok    %s\n' "$1"; }
@@ -128,12 +132,21 @@ if [ -z "$shhdrop" ]; then
 fi
 chmod 0755 "$work/bin" "$shhdrop"
 
+# Tableau de bord : le serveur tient alors stats.db.
+jeton=$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n')
+# inscrits : comptes créés aujourd'hui et ce mois-ci, lus au tableau de bord.
+inscrits() {
+	curl -sS --fail --max-time 5 -H "Authorization: Bearer $jeton" "http://127.0.0.1:$p_adm/api/state" |
+		jq -r '.historique | "\(.aujourdhui.inscriptions) \(.mois.inscriptions)"'
+}
+
 # demarrer <fichier de clé> : serveur Go, compte activé (origine http://localhost :
 # rp.id des passkeys de test), sous le compte 65532 ; attend SHH_LISTENING.
 demarrer() {
 	: >"$work/srv.stdout"
 	env -i PATH="$PATH" SHH_DATA_DIR="$racine/data" SHH_LISTEN="127.0.0.1:$p_srv" SHH_STORAGE_MAX=1048576 \
 		SHH_ORIGIN="http://localhost:$p_srv" SHH_COMPTES=1 SHH_COMPTES_CLE_FILE="$1" \
+		SHH_ADMIN_LISTEN="127.0.0.1:$p_adm" SHH_ADMIN_TOKEN="$jeton" \
 		setpriv --reuid=65532 --regid=65532 --clear-groups -- "$shhdrop" serve \
 		>>"$work/srv.stdout" 2>>"$work/srv.stderr" &
 	pid_srv=$!
@@ -231,8 +244,8 @@ check "tableau de bord : réussite notée, date de la réussite" \
 # shellcheck disable=SC2016 # expression de jq ou du bash fils
 check "tableau de bord : fichier lisible par le serveur (0644), aucun nom de fichier ni chemin" \
 	bash -c '[ "$(stat -c %a "$1")" = 644 ] && ! grep -q "comptes-\|/" "$1"' _ "$work/entretien/entretien.json"
-n=$(find "$depot" -type f | wc -l)
-check "un seul fichier envoyé" test "$n" = 1
+check "deux fichiers envoyés : comptes et totaux" \
+	test "$(find "$depot" -type f -printf '%f\n' | sed 's/-.*Z\././' | sort | tr '\n' ' ')" = "comptes.db.age stats.db.age "
 copie=$(find "$depot" -type f -name 'comptes-*.db.age' | sed -n 1p)
 [ -n "$copie" ] || die "aucune sauvegarde dans le dépôt de test"
 # shellcheck disable=SC2016 # expression évaluée par le bash fils
@@ -494,6 +507,55 @@ rm -rf -- "$sup"
 restaurer_ancienne sans-liste.txt --sans-liste
 check "8 : --sans-liste : restaurée telle quelle (le compte revient), et c'est dit" \
 	test "$(grep -c '^comptes supprimés depuis la sauvegarde : sans liste' "$work/sans-liste.txt") $(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;')" = "1 1"
+
+# --- 9. Totaux du tableau de bord (stats.db) --------------------------------------------------------
+stats=$racine/data/stats.db
+sql_stats() { setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$stats" ".timeout 10000" "$@"; }
+sql_stats "UPDATE jours SET inscriptions=41; UPDATE mois SET inscriptions=42;"
+# Copie pendant des écritures sans arrêt : les deux tables sont du même instant.
+setpriv --reuid=65532 --regid=65532 --clear-groups -- python3 -I - "$stats" <<'EOF' &
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1], timeout=10, isolation_level=None)
+while True:
+    c.executescript("BEGIN IMMEDIATE; UPDATE jours SET inscriptions=inscriptions+1; UPDATE mois SET inscriptions=inscriptions+1; COMMIT;")
+EOF
+ecrit=$!
+rm -f -- "${depot:?}"/*
+check "9 : sauvegarde pendant des écritures" sauvegarder "$work/env"
+kill "$ecrit" 2>/dev/null || true
+wait "$ecrit" 2>/dev/null || true
+totaux=$(find "$depot" -type f -name 'stats-*.db.age' | sed -n 1p)
+[ -n "$totaux" ] || die "aucune sauvegarde de stats.db"
+age -d -i "$work/identite.txt" -o "$work/stats.db" "$totaux"
+garde=$(sqlite3 "$work/stats.db" "SELECT max(inscriptions) FROM jours;")
+check "9 : copie cohérente (jour et mois du même instant), en cours d'écriture" \
+	test "$(sqlite3 "$work/stats.db" "PRAGMA integrity_check; SELECT (SELECT max(inscriptions) FROM mois) - $garde, $garde > 41;" | tr '\n' ' ')" = "ok 1|1 "
+check "9 : que des nombres entiers dans la copie" test -z "$(sqlite3 "$work/stats.db" .dump | grep '^INSERT' | grep -vE '^INSERT INTO (jours|mois) VALUES\([0-9,]+\);$')"
+refuse "9 : la copie ne contient pas le h du compte" contient "$h_hex" "$work/stats.db"
+check "9 : aucun clair laissé" vides "$racine/sauvegarde"
+check "9 : verifier : jours et mois" grep -qE '^intégrité : ok ; schéma [0-9]+ ; [0-9]+ jours, [0-9]+ mois$' \
+	<("$here/restaurer.sh" verifier "$totaux" "$work/identite.txt" 2>&1)
+refuse_motif "9 : remplacement refusé sans --remplacer" "existe : --remplacer" \
+	"$here/restaurer.sh" installer "$totaux" "$work/identite.txt" "$racine/data"
+avant=$(sha256sum "$racine/data/comptes.db")
+rm -f -- "$stats" "$stats-wal" "$stats-shm"
+check "9 : installer : totaux restaurés, sans liste des comptes supprimés" \
+	"$here/restaurer.sh" installer "$totaux" "$work/identite.txt" "$racine/data"
+check "9 : stats.db : 65532, 0600 ; comptes.db intacte" \
+	test "$(stat -c %u:%a "$stats") $(sha256sum "$racine/data/comptes.db")" = "65532:600 $avant"
+demarrer "$racine/secrets/shh_comptes_cle"
+check "9 : tableau de bord : les totaux restaurés sont repris" test "$(inscrits)" = "$garde $((garde + 1))"
+arreter
+# Une base qui a autre chose que des totaux ne part pas et ne revient pas ; les comptes partent quand même.
+cp -- "$work/stats.db" "$work/texte.db"
+sqlite3 "$work/texte.db" "ALTER TABLE jours ADD COLUMN nom TEXT;"
+age -r "$pub" -o "$work/texte.age" "$work/texte.db"
+refuse_motif "9 : totaux avec du texte : restauration refusée" "ni les totaux" \
+	"$here/restaurer.sh" installer --remplacer "$work/texte.age" "$work/identite.txt" "$racine/data"
+sql_stats "ALTER TABLE jours ADD COLUMN nom TEXT;"
+rm -f -- "${depot:?}"/*
+refuse_motif "9 : totaux avec du texte : échec dit" "stats.db sans les tables attendues" sauvegarder "$work/env"
+check "9 : seuls les comptes sont partis" test "$(find "$depot" -type f -printf '%f\n' | sed 's/-.*//')" = comptes
 
 # --- 6. Pseudo absent des sorties ----------------------------------------------------------------
 for f in "$work/srv.stdout" "$work/srv.stderr"; do

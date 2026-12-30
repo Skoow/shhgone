@@ -82,7 +82,7 @@ func (b *bancComptes) get(path string) (int, string) {
 // Les routes des comptes suivent les règles de toutes les autres : sans jeton, avec un paramètre
 // d'URL, ou comptes désactivés (SHH_COMPTES=0) : le refus uniforme, aucun crochet appelé.
 func TestRefusUniformeLot7(t *testing.T) {
-	routes := [][2]string{{"POST", "/api/banned"}, {"POST", "/api/banned/action"}, {"POST", "/api/ban"}, {"GET", "/api/accounts"}}
+	routes := [][2]string{{"POST", "/api/banned"}, {"POST", "/api/banned/action"}, {"POST", "/api/ban"}}
 	b := nouveauBancComptes(true)
 	ref := b.faire(req{method: "GET", path: "/api/nimporte"})
 	pareil := func(nom string, q req, bb *bancComptes) {
@@ -177,7 +177,7 @@ func TestRoutesBannissements(t *testing.T) {
 			t.Errorf("%v : %d %s", c.err, code, corps)
 		}
 	}
-	if code, corps := b.get("/api/accounts"); code != 200 || !strings.Contains(corps, `"comptes":3`) || strings.Contains(corps, `"courriel"`) ||
+	if code, corps := b.get("/api/state"); code != 200 || !strings.Contains(corps, `"comptes":3`) || strings.Contains(corps, `"courriel"`) ||
 		!strings.Contains(corps, `"passkeys":0`) {
 		t.Fatal(code, corps)
 	}
@@ -187,7 +187,7 @@ func TestRoutesBannissements(t *testing.T) {
 func TestPageSansIdentite(t *testing.T) {
 	b := nouveauBancComptes(true)
 	var tout strings.Builder
-	for _, q := range [][3]string{{"GET", "/api/accounts", ""}, {"POST", "/api/banned", `{}`},
+	for _, q := range [][3]string{{"GET", "/api/state", ""}, {"POST", "/api/banned", `{}`},
 		{"POST", "/api/ban", `{"pseudo":"` + pseudoTape + `","motif":1}`},
 		{"GET", "/", ""}, {"GET", "/admin.js", ""}, {"GET", "/admin.css", ""}} {
 		w := b.faire(req{method: q[0], path: q[1], corps: q[2], hdr: [][2]string{bon()}})

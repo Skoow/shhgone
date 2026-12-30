@@ -3,104 +3,90 @@ package adminui
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/historique"
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
 
-// Compteurs lents : avec une lecture toutes les 5 s, une inscription ou un appel se
-// datait à 5 s près. Les compteurs qui les trahissent ne changent qu'une fois par
-// periodeLente ; l'état de ce que l'exploitant règle lui-même (gel, bannissements) et
-// la charge restent lus à l'instant.
-func TestCompteursLents(t *testing.T) {
-	clk := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-	n := int64(1) // valeur de tous les compteurs à l'instant
-	gele := false
-	st := func() (State, error) {
-		return State{
-			Sante: Sante{ComptesGeles: gele},
-			Usage: Usage{Snapshot: usage.Snapshot{IdentifiantsTurn: n, RefusDebit: n}},
-		}, nil
-	}
-	cpt := func() (compte.AgregatsComptes, error) {
-		var a compte.AgregatsComptes
-		a.Comptes, a.InscritsJour, a.Inscrits7Jours, a.Inscriptions = int(n), int(n), int(n), n
-		a.Max, a.Bannis = int(n), int(n)
-		return a, nil
-	}
-	b := &banc{}
-	b.h = New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
-		Now: func() time.Time { return clk }, State: st,
-		Comptes: &Comptes{Agregats: cpt}})
-	lire := func(path string) map[string]any {
+// Tout est montré à l'instant, sauf, sous MinActifs comptes actifs du mois, les identifiants d'appel
+// (une fois par periodeLente, les deux nombres ensemble) et moins de MinTelephones téléphones connectés.
+func TestDiscret(t *testing.T) {
+	debut := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
+	clk := debut
+	n, actifs, avecHist := int64(1), int64(-1), true
+	b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+		Now: func() time.Time { return clk }, State: func() (State, error) {
+			st := State{Usage: Usage{Snapshot: usage.Snapshot{IdentifiantsTurn: n, RefusDebit: n}, Telephones: int(n)}}
+			if avecHist {
+				st.Historique = &historique.Resume{Mois: historique.Mois{IdentifiantsTurn: 100 + n, Actifs: actifs}}
+			}
+			return st, nil
+		}})}
+	verifier := func(quand string, turn int64, tel int) {
 		t.Helper()
-		w := b.faire(req{method: "GET", path: path, hdr: [][2]string{bon()}})
-		if w.Code != 200 {
-			t.Fatal(path, w.Code)
-		}
-		var v map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+		var st State
+		if err := json.Unmarshal(b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}).Body.Bytes(), &st); err != nil {
 			t.Fatal(err)
 		}
-		return v
-	}
-	champ := func(v map[string]any, cles ...string) any {
-		var x any = v
-		for _, c := range cles {
-			x = x.(map[string]any)[c]
-		}
-		return x
-	}
-	type attendu struct {
-		path   string
-		chemin []string
-		lent   bool
-	}
-	cas := []attendu{
-		{"/api/state", []string{"usage", "identifiants_turn"}, true},
-		{"/api/state", []string{"usage", "refus_debit"}, false},
-		{"/api/accounts", []string{"inscrits_aujourdhui"}, true},
-		{"/api/accounts", []string{"inscrits_7_jours"}, true},
-		{"/api/accounts", []string{"comptes"}, true},
-		{"/api/accounts", []string{"inscriptions"}, true},
-		{"/api/accounts", []string{"comptes_max"}, false},
-		{"/api/accounts", []string{"bannis"}, false},
-	}
-	verifier := func(quand string, lents, frais float64) {
-		t.Helper()
-		vus := map[string]map[string]any{}
-		for _, p := range []string{"/api/state", "/api/accounts"} {
-			vus[p] = lire(p)
-		}
-		for _, c := range cas {
-			want := frais
-			if c.lent {
-				want = lents
-			}
-			if got := champ(vus[c.path], c.chemin...); got != want {
-				t.Errorf("%s : %s %v = %v, attendu %v", quand, c.path, c.chemin, got, want)
-			}
-		}
-		if got := champ(vus["/api/state"], "sante", "comptes_geles"); got != gele {
-			t.Errorf("%s : gel = %v, attendu %v (lu à l'instant)", quand, got, gele)
+		if u := st.Usage; u.IdentifiantsTurn != turn || u.RefusDebit != n || u.Telephones != tel ||
+			avecHist && st.Historique.Mois.IdentifiantsTurn != 100+turn {
+			t.Errorf("%s : %+v, %+v", quand, u, st.Historique)
 		}
 	}
+	verifier("première lecture", 1, -1)
+	n = 12
+	clk = debut.Add(periodeLente - time.Nanosecond)
+	verifier("pendant la période", 1, 12)
+	clk = debut.Add(periodeLente)
+	verifier("période échue", 12, 12)
+	n, actifs = 13, 9
+	verifier("neuf actifs", 12, 13)
+	actifs = historique.MinActifs
+	verifier("dix actifs", 13, 13)
+	n, avecHist = 14, false
+	verifier("sans historique", 13, 14)
+}
 
-	verifier("première lecture", 1, 1)
-	// Événements pendant la période : les compteurs lents ne bougent pas, l'état réglé par
-	// l'exploitant si.
-	n, gele = 2, true
-	for _, d := range []time.Duration{5 * time.Second, 30 * time.Second, periodeLente - time.Nanosecond} {
-		clk = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC).Add(d)
-		verifier("pendant la période", 1, 2)
-	}
-	// Période échue : la nouvelle valeur, gardée à son tour pour une période.
-	clk = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC).Add(periodeLente)
-	verifier("période échue", 2, 2)
-	n = 3
-	clk = clk.Add(periodeLente / 2)
-	verifier("période suivante", 2, 3)
+// Agrégats des comptes : jamais plus d'une lecture sur vingt fois sa durée, quel que soit le nombre de
+// lecteurs ; base illisible : l'état est rendu quand même, sans les comptes.
+func TestReposDesAgregats(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lectures := 0
+		var echec error
+		b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+			State: func() (State, error) { return State{}, nil },
+			Comptes: &Comptes{Agregats: func() (compte.AgregatsComptes, error) {
+				lectures++
+				time.Sleep(10 * time.Millisecond)
+				return compte.AgregatsComptes{Comptes: lectures}, echec
+			}}})}
+		lire := func() *compte.AgregatsComptes {
+			var st State
+			w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil {
+				t.Fatal(w.Code, w.Body.String())
+			}
+			return st.Comptes
+		}
+		for range 50 {
+			if a := lire(); a == nil || a.Comptes != 1 {
+				t.Fatalf("pendant le repos : %+v", a)
+			}
+		}
+		time.Sleep(reposAgregats*10*time.Millisecond + 1)
+		if a := lire(); a.Comptes != 2 || lectures != 2 {
+			t.Fatalf("après le repos : %+v, %d lectures", a, lectures)
+		}
+		echec = errors.New("base illisible")
+		time.Sleep(time.Second)
+		if a := lire(); a != nil {
+			t.Fatalf("base illisible : %+v", a)
+		}
+	})
 }

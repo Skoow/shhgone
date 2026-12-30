@@ -10,7 +10,8 @@
 //   - les compteurs du processus (internal/usage et les autres, lus par Config.Lire) sont
 //     relevés une fois par minute et à minuit UTC ; leur différence avec le relevé précédent
 //     s'ajoute au jour en cours. La ligne du jour n'est écrite qu'à ce relevé, et seulement si
-//     elle a changé : jamais une écriture par requête ;
+//     elle a changé : jamais une écriture par requête, ni parce que la page est ouverte ;
+//   - page ouverte : chaque lecture de l'état (Resume) relève aussi, en mémoire seulement ;
 //   - au redémarrage, la journée en cours reprend ses totaux depuis la base (les compteurs du
 //     processus repartent de zéro : la différence reste juste) ;
 //   - jours : gardés Garde jours (aujourd'hui compris), puis effacés (à l'ouverture et à chaque jour) ;
@@ -64,6 +65,8 @@ type Compteurs struct {
 	// Réponses 5xx de l'API par groupe de routes (usage.Groupe*).
 	Erreurs5xxCompte int64 `json:"erreurs_5xx_compte" agg:"somme" erreur:"oui"`
 	Erreurs5xxAutres int64 `json:"erreurs_5xx_autres" agg:"somme" erreur:"oui"`
+	// Connexions des téléphones coupées par une erreur du serveur (boites.Pannes).
+	ErreursDirect int64 `json:"erreurs_direct" agg:"somme" erreur:"oui"`
 	// Paniques récupérées : gestionnaires de l'API, entretien.
 	Paniques int64 `json:"paniques" agg:"somme" erreur:"oui"`
 	// Tours d'entretien ratés (janitor).
@@ -148,7 +151,7 @@ type Config struct {
 	// Lire : relevé des compteurs du processus. Champs « somme » : totaux depuis le démarrage
 	// (monotones) ; « max » : plus haut depuis le relevé précédent ; « dernier » :
 	// valeur à l'instant. Mois : totaux depuis le démarrage, comptes et actifs à l'instant (négatifs :
-	// illisibles). Appelé seulement par le relevé (une fois par minute).
+	// illisibles). Appelé une fois par minute, et à chaque lecture de la page.
 	Lire func() (Compteurs, Mois)
 	// Plafond : SHH_STORAGE_MAX moins la part de la messagerie (jours avant le plafond).
 	Plafond int64
@@ -167,11 +170,11 @@ type Historique struct {
 	ecrit                          Compteurs // ce que la base a pour ce jour
 	precedent                      Compteurs // relevé précédent (zéro : démarrage du processus)
 	mois, moisEcrit, moisPrecedent Mois      // mois en cours : en mémoire, en base, relevé précédent
-	resume                         Resume
-	rate                           bool // dernière écriture ou lecture ratée
+	finis                          finis     // jours finis du résumé
+	rate                           bool      // dernière écriture ou lecture ratée
 	// dernieres : pour chaque champ « erreur » (indice de champ), début de l'heure UTC (secondes
 	// Unix) du dernier relevé qui l'a vu monter, depuis le démarrage ; 0 : jamais. En mémoire
-	// seulement, à l'heure près (relevé à la minute, arrondi à l'heure).
+	// seulement, à l'heure près.
 	dernieres [64]int64
 }
 
@@ -223,8 +226,7 @@ func Ouvrir(c Config) (*Historique, error) {
 		db.Close()
 		return nil, err
 	}
-	h.resume, err = h.calculer()
-	if err != nil {
+	if h.finis, err = h.lireFinis(); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -315,12 +317,19 @@ func (h *Historique) purger() error {
 // Releve : relevé des compteurs, ajouté au jour en cours ; à minuit UTC, le jour fini est
 // écrit une dernière fois et le nouveau commence. Écrit seulement ce qui a changé.
 func (h *Historique) Releve() error {
-	lu, luMois := h.lire()
-	j := jourDe(h.now())
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.relever(true)
+}
+
+// relever : un relevé ; ecrire faux : en mémoire seulement, sauf au changement de jour. h.mu tenu.
+func (h *Historique) relever(ecrire bool) error {
+	// Heure prise avant la lecture : les actifs d'un mois ne passent jamais au suivant.
+	now := h.now()
+	lu, luMois := h.lire()
+	j := jourDe(now)
 	d := lu
-	heure := h.now().Unix() / 3600 * 3600
+	heure := now.Unix() / 3600 * 3600
 	for _, f := range champs {
 		if f.agg == somme {
 			*d.champ(f.i) = max(0, *lu.champ(f.i)-*h.precedent.champ(f.i))
@@ -333,6 +342,7 @@ func (h *Historique) Releve() error {
 	h.ajouterMois(luMois)
 	var errs []error
 	if j != h.jour { // ou un jour d'avant : horloge en avance, puis corrigée
+		ecrire = true
 		// Ce qui a été compté depuis le relevé précédent appartient au jour fini (le relevé
 		// est réglé sur minuit).
 		ajouter(&h.courant, d)
@@ -363,6 +373,9 @@ func (h *Historique) Releve() error {
 	} else {
 		ajouter(&h.courant, d)
 	}
+	if !ecrire {
+		return nil
+	}
 	if h.courant != h.ecrit {
 		err := h.ecrire(h.jour, h.courant)
 		errs = append(errs, err)
@@ -371,10 +384,10 @@ func (h *Historique) Releve() error {
 		}
 	}
 	errs = append(errs, h.ecrireMois())
-	r, err := h.calculer()
+	f, err := h.lireFinis()
 	errs = append(errs, err)
 	if err == nil {
-		h.resume = r
+		h.finis = f
 	}
 	e := errors.Join(errs...)
 	h.rate = e != nil
@@ -409,23 +422,23 @@ func (h *Historique) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			h.releveSur()
+			h.releveSur(true)
 			return
 		case <-t.C:
-			h.releveSur()
+			h.releveSur(true)
 		}
 	}
 }
 
-// releveSur : Releve, panique récupérée (une donnée inattendue arrêtait tout le serveur) : le
+// releveSur : relever, panique récupérée (une donnée inattendue arrêtait tout le serveur) : le
 // relevé compte comme raté (rate), sans la valeur ni la pile ; le suivant a lieu normalement.
-func (h *Historique) releveSur() {
+func (h *Historique) releveSur(ecrire bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	defer func() {
 		if recover() != nil {
-			h.mu.Lock()
 			h.rate = true
-			h.mu.Unlock()
 		}
 	}()
-	_ = h.Releve()
+	_ = h.relever(ecrire)
 }
