@@ -28,7 +28,7 @@ import { telephoneDeclare, type TelephoneDeclare } from "./telephone";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as recupCle from "./recup";
 import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours } from "./webauthn";
-import { b64u, unb64u } from "../engine/pure";
+import { b64u, egal, unb64u } from "../engine/pure";
 import { entreePrf } from "../engine/index";
 import { accountFlag } from "../app/account-flag.svelte";
 export { CompteError, type Demande, type EtatServeur, type Geste } from "./api";
@@ -619,8 +619,9 @@ export async function preparerAjout(): Promise<"pret" | "recent" | "attente"> {
     ajoutPret = { ...c, recue: deps.maintenant() };
     return "pret";
   } catch (e) {
-    if (e instanceof api.CompteError && e.status === 403 && (e.code === "recent" || e.code === "attente")) return e.code;
-    throw e;
+    if (!(e instanceof api.CompteError && e.status === 403 && (e.code === "recent" || e.code === "attente"))) throw e;
+    if (e.code === "recent") oublierPreuves();
+    return e.code;
   }
 }
 
@@ -657,14 +658,14 @@ async function finirAjout(prf: Bytes | null): Promise<void> {
     try {
       await sansIssue(a, () => garde(() => api.passkeysFin(deps.net, o.jeton, { etape: a.etape, credential: a.c.credential, env, etiquette: et })));
     } catch (e) {
-      // Étape inconnue (redémarrage du serveur, délai passé) : la passkey vient d'être créée
-      // mais n'est enregistrée nulle part ; le gestionnaire l'oublie là où c'est possible
-      // (D42-32), sauf si un essai précédent a pu l'enregistrer.
-      if (e instanceof api.CompteError && e.status === 404 && !a.incertaine) {
+      // Refusée (étape inconnue après un redémarrage, preuve trop vieille…) : la passkey vient d'être créée
+      // mais n'est enregistrée nulle part ; le gestionnaire l'oublie là où c'est possible (D42-32).
+      if (!a.incertaine) {
         ajoutEnCours = null;
         await signalerInconnue(a.c.rpId, a.c.credId);
       }
-      throw e;
+      // Réponse perdue, ici ou à l'essai d'avant : la liste du compte dit si l'ajout est fait.
+      if (!a.incertaine || !(await auCompte(o, a.c.credId))) throw e;
     }
     ajoutEnCours = null;
     // Session ouverte par la clé de récupération (aucune passkey liée) : une passkey créée sur CET
@@ -677,6 +678,12 @@ async function finirAjout(prf: Bytes | null): Promise<void> {
     prf?.fill(0);
   }
 }
+
+const auCompte = (o: Ouverte, credId: Bytes): Promise<boolean> =>
+  garde(() => api.passkeys(deps.net, o.jeton)).then(
+    (l) => l.some((p) => egal(p.credId, credId)),
+    () => false,
+  );
 
 /** Deuxième geste de l'ajout ; sans sortie PRF (refus, gestionnaire) : la passkey est ajoutée sans enveloppe. */
 export async function deuxiemeGesteAjout(): Promise<boolean> {

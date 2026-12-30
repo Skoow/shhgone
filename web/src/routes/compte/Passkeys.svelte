@@ -3,7 +3,7 @@
   // Sur ordinateur, une passkey ne se crée que sur le téléphone (D42-59). La dernière ne part qu'avec la clé de
   // récupération, qui ouvre alors seule le compte. La cérémonie d'ajout est chargée avant le clic qui la lance (Safari).
   import { tick, untrack } from "svelte";
-  import { abandonnerAjout, account, ajouterPasskey, deuxiemeGesteAjout, estMobile, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey } from "../../account/session.svelte";
+  import { abandonnerAjout, account, ajouterPasskey, deuxiemeGesteAjout, estMobile, listePasskeys, nomAppareilIci, nommerPasskey, preparerReauth, retirerPasskey, sessionRecente } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
   import { KeyRound, Plus } from "../../ui/Icon";
@@ -14,7 +14,7 @@
   import IndiceQr from "./IndiceQr.svelte";
   import Ligne from "./Ligne.svelte";
   import { dire } from "./message.svelte";
-  import { avecPreuve, grave } from "./preuves.svelte";
+  import { chargerAjout, grave, pretAAjouter } from "./preuves.svelte";
 
   /** `ondemande` : l'ajout ou le retrait attend le téléphone (D42-225). */
   let { ondemande }: { ondemande: () => Promise<void> } = $props();
@@ -78,16 +78,10 @@
   /** Retrait accordé par le téléphone. */
   export const reprendreRetrait = (): Promise<void> => retirer(account.demande!.passkey);
 
-  /** Charge la cérémonie ; vrai si le geste peut suivre. */
-  async function charger(): Promise<boolean> {
-    const r = await preparerAjout();
-    if (r !== "pret") throw Object.assign(new Error(r), { code: r });
-    return true;
-  }
   export async function ajouter(): Promise<void> {
     dire((err = ""));
     try {
-      const r = await grave("passkey_ajout", async () => void (await charger()));
+      const r = await grave("passkey_ajout", chargerAjout);
       if (r === "attente") return await ondemande();
       if (r === "renonce") return;
     } catch (e) {
@@ -98,25 +92,20 @@
     await tick();
     if (!mobile) elNom?.focus();
   }
-  // Rechargée avant son échéance (5 min au serveur).
-  $effect(() => {
-    if (ajout !== "pret") return;
-    const m = setInterval(() => charger().catch(() => undefined), 240_000);
-    return () => clearInterval(m);
-  });
   async function creer() {
     err = "";
     try {
+      if (!(await pretAAjouter())) return;
       const r = await ajouterPasskey(nom, mobile ? "defaut" : "hybride");
       if (r === "second") return void (ajout = "second");
       await ajoutee(r === "ajoutee");
     } catch (e) {
       montrer(e);
-      // La cérémonie a servi : la suivante est chargée avant le prochain clic.
-      await avecPreuve("une", async () => void (await charger())).catch(montrer);
-      if (codeDe(e) === "reseau") void relire();
+      await recharger();
     }
   }
+  /** La cérémonie a servi : la suivante est chargée avant le prochain clic (preuve trop vieille : à ce clic). */
+  const recharger = async () => void (sessionRecente() && (await chargerAjout().catch(montrer)));
   async function second() {
     err = "";
     try {
@@ -125,7 +114,7 @@
       montrer(e);
       if (codeDe(e) === "reseau") return;
       ajout = "pret";
-      await avecPreuve("une", async () => void (await charger())).catch(montrer);
+      await recharger();
     }
   }
   async function ajoutee(ouvre: boolean) {

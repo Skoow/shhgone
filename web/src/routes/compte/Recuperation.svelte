@@ -11,8 +11,8 @@
   // Anti-robot (décision du 26 novembre) : preuve calculée en tâche de fond dès l'ouverture,
   // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
-  import { abandonnerAjout, account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout } from "../../account/session.svelte";
-  import type { Preuve } from "../../account/api";
+  import { abandonnerAjout, account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, sessionRecente } from "../../account/session.svelte";
+  import type { Preuve as AntiRobot } from "../../account/api";
   import { navigate } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -24,6 +24,8 @@
   import IndiceQr from "./IndiceQr.svelte";
   import { annulee, codeDe, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
+  import Preuve from "./Preuve.svelte";
+  import { pretAAjouter } from "./preuves.svelte";
 
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
@@ -56,7 +58,7 @@
       return () => clearInterval(p);
     }),
   );
-  async function preuve(): Promise<Preuve> {
+  async function preuve(): Promise<AntiRobot> {
     attente = !preuvePrete();
     try {
       return await obtenirPreuve();
@@ -87,36 +89,28 @@
     if (quittee) return;
     announce(t("account.connected"));
     if (!dispo) return void (vue = "fini");
-    vue = "passkey";
     await preparer();
   }
 
+  /** Cérémonie neuve, celle d'avant a servi ; preuve trop vieille : redemandée au clic, qui la charge. */
   async function preparer() {
-    echec = false;
+    vue = "passkey";
+    pret = echec = false;
     try {
-      const r = await preparerAjout();
       // Le téléphone du compte doit d'abord l'accepter (D42-225) : « Mon compte » le demande.
-      if (r === "attente") return void (vue = "fini");
-      pret = r === "pret";
-      if (!pret) bandeau ||= t("account.reauth.needed");
+      if (sessionRecente() && (await preparerAjout()) === "attente") return void (vue = "fini");
+      pret = true;
     } catch (e) {
-      pret = false;
       bandeau ||= erreur(e, "parametres").texte;
+      echec = true;
     }
-    echec = !pret;
   }
 
-  // Rechargée avant son échéance (5 min au serveur).
-  $effect(() => {
-    if (vue !== "passkey" || !pret) return;
-    const m = setInterval(preparer, 240_000);
-    return () => clearInterval(m);
-  });
-
-  // Le geste : aucune requête avant navigator.credentials.create.
+  // Le geste : aucune requête avant navigator.credentials.create, sauf preuve redemandée.
   async function creer() {
     bandeau = "";
     try {
+      if (!(await pretAAjouter())) return;
       const r = mobile ? await ajouterPasskey("") : await ajouterPasskey(t("account.phone.name"), "hybride");
       if (r === "second") return void (vue = "second");
       sansPrf = r === "sans_prf";
@@ -125,21 +119,15 @@
       announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
     } catch (e) {
       if (!annulee(e)) bandeau = erreur(e, "parametres").texte;
-      await reprendre();
+      await preparer();
     }
-  }
-  /** Nouvelle cérémonie : celle d'avant a servi. */
-  async function reprendre() {
-    vue = "passkey";
-    pret = false;
-    await preparer();
   }
   async function second() {
     try {
       sansPrf = !(await deuxiemeGesteAjout());
     } catch (e) {
       bandeau = erreur(e, "parametres").texte;
-      if (codeDe(e) !== "reseau") await reprendre();
+      if (codeDe(e) !== "reseau") await preparer();
       return;
     }
     ajoutee = true;
@@ -149,7 +137,7 @@
   async function annulerSecond() {
     bandeau = "";
     void abandonnerAjout();
-    await reprendre();
+    await preparer();
   }
   const continuer = () => navigate("/account");
 </script>
@@ -170,7 +158,7 @@
     {#if !mobile}<IndiceQr />{/if}
     <div class="actions">
       {#if echec}
-        <Button onpress={() => ((bandeau = ""), reprendre())}>{t("common.retry")}</Button>
+        <Button onpress={() => ((bandeau = ""), preparer())}>{t("common.retry")}</Button>
       {:else}
         <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
       {/if}
@@ -186,3 +174,4 @@
     <div class="actions"><Button onpress={continuer}>{t("account.continue")}</Button></div>
   {/if}
 </Cadre>
+<Preuve />

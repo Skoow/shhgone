@@ -360,6 +360,46 @@ describe("passkeys du compte", () => {
     expect(await C.preparerAjout()).toBe("pret");
   });
 
+  it("ajout refusé après la création (preuve trop vieille) : la passkey neuve est signalée, rien ne reste en cours", async () => {
+    await inscription();
+    brancher(new FauxAuthentificateur({ prf: "creation" }));
+    await C.preparerAjout();
+    srv.vieillir();
+    await expect(C.ajouterPasskey("Clé")).rejects.toMatchObject({ code: "recent" });
+    expect(signalees).toEqual([{ rpId: "shh.test", credentialId: b64u(auth.passkeys[0]!.id) }]);
+    await C.abandonnerAjout();
+    expect(signalees).toHaveLength(1);
+  });
+
+  it("ajout dont la réponse se perd : la liste relue dit s'il est fait ; illisible ou absente, l'erreur, rien de signalé", async () => {
+    await inscription();
+    brancher(new FauxAuthentificateur({ prf: "creation" }));
+    coupure("passkeys/finish", () => true);
+    await C.preparerAjout();
+    expect(await C.ajouterPasskey("Clé")).toBe("ajoutee");
+    expect(compte().passkeys).toHaveLength(2);
+    brancher(new FauxAuthentificateur({ prf: "creation" }));
+    coupure("passkeys/finish", () => true, true);
+    await C.preparerAjout();
+    await expect(C.ajouterPasskey("Clé")).rejects.toThrow("reseau");
+    expect(compte().passkeys).toHaveLength(2);
+    expect(signalees).toEqual([]);
+  });
+
+  it("deuxième geste, réponse et liste perdues : le nouvel essai trouve la passkey au compte", async () => {
+    await inscription();
+    brancher(new FauxAuthentificateur({ prf: "annonce" }));
+    let coupe = false;
+    coupure("", () => coupe);
+    await C.preparerAjout();
+    expect(await C.ajouterPasskey("Clé")).toBe("second");
+    coupe = true;
+    await expect(C.deuxiemeGesteAjout()).rejects.toThrow("reseau");
+    coupe = false;
+    expect(await C.deuxiemeGesteAjout()).toBe(true);
+    expect(compte().passkeys).toHaveLength(2);
+  });
+
   it("ajout avec PRF seulement annoncé : deuxième geste ; refusé, la passkey est ajoutée sans enveloppe", async () => {
     await inscription();
     brancher(new FauxAuthentificateur({ prf: "annonce" }));

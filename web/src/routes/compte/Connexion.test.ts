@@ -18,6 +18,7 @@ const C = vi.hoisted(() => ({
   etatCompte: vi.fn(),
   passkeysDisponibles: vi.fn(),
   preparerAjout: vi.fn(),
+  sessionRecente: vi.fn(),
   ajouterPasskey: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
 }));
@@ -46,6 +47,7 @@ beforeEach(() => {
     return "recup";
   });
   C.preparerAjout.mockResolvedValue("pret");
+  C.sessionRecente.mockReturnValue(true);
   C.ajouterPasskey.mockResolvedValue("ajoutee");
   for (const f of Object.values(PV)) f.mockReset();
   PV.preuvePrete.mockReturnValue(true);

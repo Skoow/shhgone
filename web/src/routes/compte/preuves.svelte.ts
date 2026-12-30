@@ -1,7 +1,7 @@
 // Prouver que c'est bien la personne (D42-225 ; conception du compte par passkey §3.8), partout de la même façon :
 // `prouver` fait le geste de passkey dans le même clic quand la session en a une, sinon ouvre la seule fenêtre de
 // confirmation de la page (Preuve.svelte), qui propose ce qui reste possible : la clé, une passkey, ou les deux.
-import { account, cleProuvee, confirmerParPasskey, demander, gesteRecent, oublierPreuves, passkeyProuvee, passkeysDisponibles, preparerReauth, sessionRecente, type Geste } from "../../account/session.svelte";
+import { account, cleProuvee, confirmerParPasskey, demander, gesteRecent, oublierPreuves, passkeyProuvee, passkeysDisponibles, preparerAjout, preparerReauth, sessionRecente, type Geste } from "../../account/session.svelte";
 import { t } from "../../i18n/i18n.svelte";
 import { annulee, codeDe, erreur } from "./erreurs";
 
@@ -77,6 +77,18 @@ export async function avecPreuve(besoin: Besoin, f: () => Promise<void>): Promis
     }
   }
 }
+
+/** Cérémonie d'ajout d'une passkey, chargée avant le clic qui la crée (Safari). */
+export async function chargerAjout(): Promise<void> {
+  const r = await preparerAjout();
+  if (r !== "pret") throw new Error(r);
+}
+
+/**
+ * Au moment de créer la passkey : preuve trop vieille, redemandée d'abord, sinon l'appareil créerait une passkey que le
+ * serveur refuse. Faux si la personne renonce.
+ */
+export const pretAAjouter = async (): Promise<boolean> => sessionRecente() || avecPreuve("une", chargerAjout);
 
 /** Geste grave (D42-225) : `f` s'il peut se faire, sinon la demande est partie au téléphone. `passkey` : celle à retirer. */
 export async function grave(geste: Geste, f: () => Promise<void>, besoin: Besoin = "une", passkey?: string): Promise<"fait" | "attente" | "renonce"> {

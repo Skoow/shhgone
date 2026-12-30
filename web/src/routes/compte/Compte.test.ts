@@ -14,9 +14,11 @@ vi.mock("../../engine/source", async () => {
   const { readFile } = await import("node:fs/promises");
   return { wasmBytes: async () => new Uint8Array(await readFile("src/engine/pkg/shhdrop_wasm_bg.wasm")).buffer };
 });
+vi.mock("./preuve", () => ({ preparerPreuve: () => undefined, preuvePrete: () => true, obtenirPreuve: async () => PREUVE }));
 const C = await import("../../account/session.svelte");
 const { account } = C;
 const { default: Compte } = await import("./Compte.svelte");
+const { default: Recuperation } = await import("./Recuperation.svelte");
 const { dire } = await import("./message.svelte");
 
 const texte = () => document.body.textContent!.replace(/\s+/g, " ");
@@ -320,6 +322,50 @@ describe("passkeys", () => {
     await presser("Créer la passkey");
     expect(compte().passkeys).toHaveLength(2);
     expect(el("[data-message]")!.textContent).toBe("Passkey ajoutée.");
+  });
+
+  it("ajouter, preuve trop vieille au moment de créer : redemandée avant que l'appareil crée la passkey", async () => {
+    auth = new FauxAuthentificateur({ prf: "creation" });
+    await parCle();
+    await clic("[data-passkey-ajouter]");
+    maintenant += 300_000;
+    srv.vieillir();
+    await presser("Créer la passkey");
+    expect(auth.passkeys).toHaveLength(0);
+    await taperCle();
+    expect(auth.passkeys).toHaveLength(1);
+    expect(compte().passkeys).toHaveLength(2);
+    expect(el("[data-message]")!.textContent).toBe("Passkey ajoutée.");
+  });
+
+  it("récupération : passkey créée plus de 5 min après la clé : la clé est redemandée, puis la passkey est ajoutée", async () => {
+    auth = new FauxAuthentificateur({ prf: "creation" });
+    await monter(Recuperation);
+    saisir("Clé de récupération", cle);
+    await presser("Ouvrir");
+    maintenant += 300_000;
+    srv.vieillir();
+    await presser("Créer la passkey");
+    expect(auth.passkeys).toHaveLength(0);
+    await taperCle();
+    expect(compte().passkeys).toHaveLength(2);
+    expect(texte()).toContain("Passkey ajoutée.");
+  });
+
+  it("récupération, geste annulé avec une preuve trop vieille : rien ne s'ouvre, le bouton reste prêt", async () => {
+    auth = new FauxAuthentificateur({ prf: "creation" });
+    await monter(Recuperation);
+    saisir("Clé de récupération", cle);
+    await presser("Ouvrir");
+    const nav = auth.navigateur([]);
+    configurerNavigateur(() => ({ ...nav, credentials: { ...nav.credentials!, create: async () => ((maintenant += 300_000), srv.vieillir(), Promise.reject(new DOMException("", "NotAllowedError"))) } }));
+    await presser("Créer la passkey");
+    expect(el("[data-preuve]")).toBeNull();
+    expect(el("[role=alert]")).toBeNull();
+    configurerNavigateur(() => nav);
+    await presser("Créer la passkey");
+    await taperCle();
+    expect(texte()).toContain("Passkey ajoutée.");
   });
 
   it("ajout et retrait qui attendent : la demande, puis « Continuer » finit le geste une fois accordé", async () => {
