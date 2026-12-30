@@ -42,10 +42,10 @@ describe("coffre privé : vecteurs communs avec le moteur des apps", () => {
   it("identités ajoutées et « interdits » (apps) : le site modifie le coffre sans rien en perdre", () => {
     const json = V.prive.find((x) => x.label === "identites")!.json;
     const p = priveDeJson(enc(json));
-    const modifie = JSON.parse(dec(priveEnJson({ ...p, salons: [{ id: "a" }], refuses: ["09".repeat(32)] })));
+    const modifie = JSON.parse(dec(priveEnJson({ ...p, pass: [{ id: "a" }], refuses: ["09".repeat(32)] })));
     const avant = JSON.parse(json);
     expect(avant.identites).toHaveLength(3);
-    expect(modifie).toEqual({ ...avant, salons: [{ id: "a" }], refuses: ["09".repeat(32)] });
+    expect(modifie).toEqual({ ...avant, pass: [{ id: "a" }], refuses: ["09".repeat(32)] });
   });
 
   it("coffre de profil : lu puis réécrit octet pour octet, photos des identités ajoutées gardées par un changement du site", () => {
@@ -57,7 +57,7 @@ describe("coffre privé : vecteurs communs avec le moteur des apps", () => {
   });
 
   it("chaque refus est refusé", () => {
-    expect(V.refus.length).toBe(25);
+    expect(V.refus.length).toBe(24);
     for (const c of V.refus) expect(() => priveDeJson(enc(c.json)), c.label).toThrow(c.erreur ?? "coffre_illisible");
   });
 });

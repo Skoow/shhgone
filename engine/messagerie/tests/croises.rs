@@ -97,9 +97,10 @@ struct Tel {
     ouvert: bool,
     /// Machine arrêtée d'elle-même : l'app se relance.
     arretee: bool,
-    /// Horloge monotone du téléphone moins celle du monde (ms), tirée à chaque relance : c'est la
-    /// seule que le moteur connaisse.
+    /// Horloge monotone du téléphone moins celle du monde (ms), tirée à chaque démarrage, qu'elle
+    /// désigne : c'est la seule que le moteur connaisse.
     origine: u64,
+    hors_ligne: Option<Vec<u8>>,
     reseau: bool,
     /// Prochaines pannes, une fois chacune : réponse HTTP perdue, écriture d'appareil, coffre.
     http: u32,
@@ -204,6 +205,7 @@ impl Tel {
             identites: Vec::new(),
             inconnus: Default::default(),
         };
+        let origine = i as u64 * 9 * JOUR_MS + 1;
         Self {
             i,
             ajouts: BTreeMap::new(),
@@ -221,6 +223,8 @@ impl Tel {
                 jetons: None,
                 departs: Vec::new(),
                 ecarts: Vec::new(),
+                hors_ligne: None,
+                demarrage: Some(origine.to_string()),
             }),
             profil: (1, profil.en_json().unwrap().to_vec()),
             prive: (1, Prive::default().en_json().unwrap().to_vec()),
@@ -237,7 +241,8 @@ impl Tel {
             rendus: BTreeMap::new(),
             ouvert: false,
             arretee: false,
-            origine: i as u64 * 9 * JOUR_MS + 1,
+            origine,
+            hors_ligne: None,
             reseau: true,
             http: 0,
             ecriture: 0,
@@ -282,6 +287,8 @@ impl Tel {
             jetons: self.jetons.clone().map(Zeroizing::new),
             departs: notes.collect(),
             ecarts: Vec::new(),
+            hors_ligne: self.hors_ligne.clone().map(Zeroizing::new),
+            demarrage: Some(self.origine.to_string()),
         });
         (self.connexion, self.reveil, self.son) = (None, None, None);
         self.file.clear();
@@ -367,6 +374,7 @@ impl Tel {
                 let ok = true;
                 Evenement::Profil(shhdrop_messagerie::profil::Evenement::Retenu { rangement, ok })
             }
+            Action::HorsLigne { octets } => return self.hors_ligne = Some(octets.to_vec()),
             Action::Profil(_) => panic!("profil jamais écrit ici"),
             Action::Contacts(a) => match self.contacts(srv, a) {
                 Some(e) => {
@@ -603,6 +611,7 @@ impl Tel {
                 let signature = Some(signer(10 + self.i as u8, &enonce));
                 D::Signe { demande, signature }
             }
+            Q::GestePerdu { .. } => return None,
             _ => panic!("action de la machine rendue à l'app"),
         })
     }
@@ -1025,11 +1034,33 @@ impl Monde {
         for (_, numero, _) in self.tels[i].connexions() {
             self.srv.lacher(numero);
         }
+        if self.h.n(2) == 0 {
+            // Téléphone redémarré : son horloge monotone repart d'ailleurs.
+            self.tels[i].origine = self.h.n(30 * JOUR_MS as usize) as u64;
+        }
         self.tels[i].relancer();
-        // Le téléphone a pu redémarrer : son horloge monotone repart d'ailleurs.
-        self.tels[i].origine = self.h.n(30 * JOUR_MS as usize) as u64;
         self.ouvrir(i);
         self.ouvrir_identites(i);
+    }
+
+    /// L'app meurt et n'est pas relancée.
+    fn eteindre(&mut self, i: usize) {
+        for (_, numero, _) in self.tels[i].connexions() {
+            self.srv.lacher(numero);
+        }
+        (self.tels[i].reseau, self.tels[i].reveil) = (false, None);
+        self.tels[i].file.clear();
+    }
+
+    /// Lien direct de `i` avec `j` coupé.
+    fn lien_coupe(&mut self, i: usize, j: usize) {
+        let qui = self.qui(i, j);
+        let l = self.tels[self.tel(i)].pcs.iter();
+        let l: Vec<u64> = l.filter(|p| *p.1 == qui).map(|p| *p.0).collect();
+        for paire in l {
+            let etat = EtatLien::Coupe;
+            self.appel(i, P::Lien { qui, paire, etat });
+        }
     }
 
     /// Identités du coffre, avec ce que le téléphone garde d'elles.
@@ -1083,7 +1114,7 @@ impl Monde {
         }
         let x = &mut self.tels[i];
         assert!(x.micros.is_empty() && x.pcs.is_empty() && x.connexions().count() == 0);
-        (x.etat, x.jetons, x.vus) = (None, None, [0; 2]);
+        (x.etat, x.jetons, x.hors_ligne, x.vus) = (None, None, None, [0; 2]);
         x.disque.clear();
         x.fils.clear();
         x.ajouts.clear();
@@ -1094,8 +1125,8 @@ impl Monde {
 
     fn dire(&mut self, i: usize, quoi: &'static str, e: impl FnOnce(u64) -> D) -> u64 {
         let Voix { tel, id, .. } = self.voix[i];
-        // Machine ou identité pas ouverte : l'écran n'existe pas.
-        if !self.tels[tel].ouvert || self.discussions(i).is_none() {
+        // Machine ou identité pas ouverte, sans fils gardés : l'écran n'existe pas.
+        if self.discussions(i).is_none() {
             return 0;
         }
         let demande = self.numero(tel, quoi);
@@ -1975,13 +2006,10 @@ impl Monde {
             };
             // Modification croisée avec la lecture : limite écrite (README).
             let croisee = l.modifie && a.vu.is_some();
-            // Minuteur d'une heure : une modification ou une réaction restée une heure sans partir
-            // expire comme son message (limite, README).
-            let perdue = l.minuteur == 3 && l.heure + 60 * MINUTE <= maintenant;
-            if l.moi && !croisee && !perdue && contenu(l) != contenu(a) {
+            if l.moi && !croisee && contenu(l) != contenu(a) {
                 e.push(format!("{i}→{j} : {} / {}", dite(l), dite(a)));
             }
-            let reaction = !perdue && l.ma_reaction != a.sa_reaction;
+            let reaction = l.ma_reaction != a.sa_reaction;
             if reaction || l.vu.is_some() != a.vu.is_some() {
                 e.push(format!(
                     "{i}→{j} : réaction ou vu, {} / {}",
@@ -2241,7 +2269,7 @@ fn rappel_apres_raccroche_hors_ligne_l_autre_sonne() {
     m.calmer();
     m.raccrocher(A, B);
     m.calmer();
-    // Fin abandonnée après 20 s hors ligne.
+    // La fin attend le réseau.
     m.avancer(22_000);
     m.rebrancher(A);
     m.calmer();
@@ -2287,10 +2315,10 @@ fn minuteur_fini_telephone_eteint_efface_avant_l_affichage() {
     assert_eq!(m.fil(B, A).len(), 1);
     m.couper(B);
     m.srv.lacher(B);
+    m.tels[B].origine = 0;
     m.tels[B].relancer();
     m.avancer(61 * MINUTE);
     assert!(m.fil(A, B).is_empty());
-    m.tels[B].origine = 0;
     m.t += 1;
     m.srv.maintenant += 1;
     let lignes = |m: &Monde| m.tels[B].fils.keys().filter(|k| k.1.is_some()).count();
@@ -2302,6 +2330,161 @@ fn minuteur_fini_telephone_eteint_efface_avant_l_affichage() {
     assert_eq!(lignes(&m), 0);
 }
 
+/// App relancée sans réseau, téléphone pas redémarré : les fils se lisent, l'échu est déjà parti, le
+/// reste part à son heure, du disque aussi ; ce qu'on écrit arrive au retour du réseau.
+#[test]
+fn relance_sans_reseau_les_messages_se_lisent_et_s_effacent_a_l_heure() {
+    let mut m = Monde::contacts_faits(2, 4);
+    for (x, minuteur) in [
+        ("lu avant", 3),
+        ("lu après", 3),
+        ("sept jours", 5),
+        ("dès lu", 1),
+    ] {
+        m.texte(A, B, x, minuteur);
+        m.calmer();
+    }
+    let lignes = |m: &Monde| m.tels[B].fils.keys().filter(|k| k.1.is_some()).count();
+    let lus = |m: &Monde| m.fil(B, A).into_iter().map(contenu).collect::<Vec<_>>();
+    let vu = |m: &mut Monde, x: &str| {
+        let l = m
+            .fil(B, A)
+            .into_iter()
+            .find(|l| contenu(l) == x)
+            .unwrap()
+            .id;
+        let ik = m.ik(A);
+        m.ev(B, Evenement::Discussions(D::Vus { ik, ids: vec![l] }));
+        m.calmer();
+    };
+    vu(&mut m, "lu avant");
+    vu(&mut m, "dès lu");
+    m.avancer(30 * MINUTE);
+    vu(&mut m, "lu après");
+    m.couper(B);
+    m.calmer();
+    m.tels[B].relancer();
+    m.avancer(31 * MINUTE);
+    assert_eq!(lignes(&m), 3);
+    m.ouvrir(B);
+    assert!(!m.tels[B].ouvert);
+    assert_eq!(m.tels[B].m.nom_garde(&m.ik(A)), Some("alice"));
+    assert_eq!(lus(&m), ["lu après", "sept jours"]);
+    assert_eq!(lignes(&m), 2);
+    m.avancer(30 * MINUTE);
+    assert_eq!((lus(&m).join(","), lignes(&m)), ("sept jours".into(), 1));
+    m.texte(B, A, "écrit sans réseau", 5);
+    m.calmer();
+    m.tels[B].relancer();
+    m.ouvrir(B);
+    assert_eq!(lus(&m), ["sept jours", "écrit sans réseau"]);
+    m.rebrancher(B);
+    m.calmer();
+    assert!(m.tels[B].ouvert);
+    assert_eq!(
+        m.fil(A, B).last().map(|l| contenu(l)).unwrap(),
+        "écrit sans réseau"
+    );
+    m.texte(A, B, "bien reçu", 5);
+    m.calmer();
+    assert_eq!(lus(&m).last().unwrap(), "bien reçu");
+    assert_eq!(m.verifier(), Vec::<String>::new());
+}
+
+/// Rien ne prolonge un message : téléphone redémarré, compteur qui recule, démarrage inconnu ou garde
+/// d'un autre compte, l'app reste fermée jusqu'au réseau.
+#[test]
+fn relance_sans_reseau_heure_plus_prouvable_rien_ne_s_ouvre() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.texte(A, B, "sept jours", 5);
+    m.calmer();
+    let (x, t) = (&m.tels[B], m.monotone(B));
+    let ouvrir = |t: u64, demarrage: Option<String>, compte: &str| {
+        let mut app = App::nouvelle(Ouverture {
+            profil: Coffre::ouvrir(x.vus[0]),
+            prive: Coffre::ouvrir(x.vus[1]),
+            appareil: x.etat.clone().map(Zeroizing::new),
+            compte: compte.to_owned(),
+            enregistrements: enregistrements(&x.disque),
+            discussions: fils_gardes(&x.fils),
+            hote: HOTE.to_owned(),
+            jetons: None,
+            departs: Vec::new(),
+            ecarts: Vec::new(),
+            hors_ligne: x.hors_ligne.clone().map(Zeroizing::new),
+            demarrage,
+        });
+        let quand = Moment {
+            t,
+            date_ms: None,
+            alea: 0,
+        };
+        let demande = 1;
+        app.traiter(&quand, Evenement::Ouvrir { demande });
+        let e = shhdrop_messagerie::profil::Evenement::Lu {
+            requete: 1,
+            resultat: Lu::Echec(Echec::HorsLigne),
+        };
+        let l = app.traiter(&quand, Evenement::Profil(e));
+        let sans_heure = l.iter().any(|a| {
+            let e = &shhdrop_messagerie::app::Erreur::SansHeure;
+            matches!(a, Action::Ouverte { resultat: Err(x), .. } if x == e)
+        });
+        (app.discussions().is_some(), sans_heure)
+    };
+    let ici = || Some(x.origine.to_string());
+    assert_eq!(ouvrir(t, ici(), "compte-1"), (true, false));
+    assert_eq!(ouvrir(0, ici(), "compte-1"), (false, true));
+    assert_eq!(ouvrir(t, Some("autre".into()), "compte-1"), (false, true));
+    assert_eq!(ouvrir(t, None, "compte-1"), (false, true));
+    assert_eq!(ouvrir(t, ici(), "compte-0"), (false, true));
+}
+
+/// Sans réseau après une relance : la copie en clair d'un message pas parti s'efface à son heure ;
+/// un accusé écrit sans réseau respecte les coches « Vu » coupées.
+#[test]
+fn relance_sans_reseau_copies_effacees_et_vu_coupe_respecte() {
+    let mut m = Monde::contacts_faits(2, 4);
+    m.contact(B, "vu", |demande| C::MasquerVu { demande, oui: true });
+    m.calmer();
+    m.texte(A, B, "de A", 5);
+    m.calmer();
+    m.couper(B);
+    m.calmer();
+    m.texte(B, A, "une heure", 3);
+    m.calmer();
+    let clairs = |m: &Monde| {
+        let v: Value =
+            serde_json::from_slice(&m.tels[B].disque.values().next().unwrap().1).unwrap();
+        let l = [&v["envois"], &v["recents"]].map(|l| l.as_array().unwrap().clone());
+        let l = l
+            .concat()
+            .into_iter()
+            .filter_map(|e| unb64u(e["clair"].as_str()?).ok());
+        l.filter(|c| String::from_utf8_lossy(c).contains("une heure"))
+            .count()
+    };
+    let avant = clairs(&m);
+    m.tels[B].relancer();
+    m.ouvrir(B);
+    assert!(avant > 0 && clairs(&m) == avant);
+    m.voir(B, A);
+    m.calmer();
+    m.avancer(61 * MINUTE);
+    assert_eq!(clairs(&m), 0);
+    m.rebrancher(B);
+    m.calmer();
+    let l = m
+        .fil(A, B)
+        .into_iter()
+        .find(|l| contenu(l) == "de A")
+        .unwrap();
+    assert!(l.vu.is_some() && l.vu_discret);
+    m.texte(B, A, "suite", 5);
+    m.calmer();
+    assert_eq!(m.fil(A, B).last().map(|l| contenu(l)).unwrap(), "suite");
+}
+
 /// App relancée entre deux messages : `Date` est à la seconde, son heure peut être un peu plus tôt
 /// qu'avant. Renvoyés à l'autre revenu vide, ils gardent leur ordre.
 #[test]
@@ -2311,6 +2494,8 @@ fn ordre_garde_quand_l_heure_recule_d_une_seconde_a_la_relance() {
     m.texte(A, B, "un", 5);
     m.calmer();
     let avant = m.heure(A);
+    // Téléphone redémarré : l'heure gardée ne vaut plus.
+    m.tels[A].hors_ligne = None;
     m.tuer(A);
     m.calmer();
     assert!(m.heure(A) < avant);
@@ -2607,6 +2792,51 @@ fn reaction_gardee_quand_le_message_est_modifie_hors_ligne() {
 }
 
 /// Ajout par QR, avec une panne à chaque pas chez l'un puis l'autre ; refait si besoin.
+/// Modification et réaction faites hors ligne, cinq heures et des changements
+/// de clés avant de partir : elles arrivent, puisque leurs messages existent encore. Aucune copie n'en reste ensuite.
+#[test]
+fn gestes_faits_hors_ligne_arrivent_des_heures_plus_tard() {
+    let mut m = Monde::contacts_faits(2, 8);
+    let d = m.texte(A, B, "avant", 3);
+    let e = m.texte(B, A, "à moi", 3);
+    m.calmer();
+    let (a_moi, a_lui) = (m.id(A, d), m.id(B, e));
+    m.couper(A);
+    m.calmer();
+    m.agir(A, B, a_moi, Acte::Modifier(Zeroizing::new("après".into())));
+    m.agir(A, B, a_lui, Acte::Reagir("👍".into()));
+    m.calmer();
+    for n in 0..5 {
+        m.texte(B, A, &format!("heure {n}"), 5);
+        m.calmer();
+        m.avancer(61 * MINUTE);
+    }
+    m.rebrancher(A);
+    m.calmer();
+    m.avancer(2 * MINUTE);
+    let l = m.fil(B, A);
+    let l = |id| *l.iter().find(|l| l.id == id).unwrap();
+    assert_eq!(contenu(l(a_moi)), "après");
+    assert_eq!(l(a_lui).sa_reaction.as_deref(), Some("👍"));
+    // Lus, ils s'en vont une heure après ; les copies gardées pour un renvoi avec eux.
+    m.voir(A, B);
+    m.voir(B, A);
+    m.calmer();
+    m.avancer(61 * MINUTE);
+    let etat: Value = serde_json::from_slice(&m.tels[A].disque.values().next().unwrap().1).unwrap();
+    for e in [&etat["envois"], &etat["recents"]]
+        .into_iter()
+        .flat_map(|l| l.as_array().unwrap())
+    {
+        let clair = unb64u(e["clair"].as_str().unwrap_or_default()).unwrap();
+        let clair = String::from_utf8(clair).unwrap();
+        assert!(
+            !clair.contains("modif") && !clair.contains("reaction"),
+            "{clair}"
+        );
+    }
+}
+
 #[test]
 fn qr_avec_une_panne_a_chaque_pas() {
     let mut rates = Vec::new();
@@ -3161,8 +3391,9 @@ fn tic(m: &mut Monde, ms: u64, pas: usize) {
 /// Un appel, 1 à 3 coupures, des messages et des Commits en même temps ; décroché ou refusé dès
 /// que ça sonne. `pile` : coupé juste après les deux premiers décrochés. À la fin, tous les deux
 /// ensemble ou aucun, puis plus rien après avoir raccroché. Rend le plus long temps seul dans
-/// l'appel, et le plus long temps à voir l'appel sans sonnerie, réseau rétabli.
-fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
+/// l'appel, le plus long temps à voir l'appel sans sonnerie, et le temps encore dans l'appel quand
+/// l'autre a raccroché, réseau rétabli.
+fn banc(graine: u64, pile: bool) -> Result<[u64; 3], String> {
     const TIC: u64 = 50;
     let mut m = Monde::contacts_faits(2, 7000 + graine);
     m.h = Hasard((graine + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
@@ -3190,7 +3421,7 @@ fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
         }
     }
     let ecrits: Vec<u64> = (0..4).map(|_| depart + m.h.n(8000) as u64).collect();
-    let (mut pires, mut seul, mut muet) = ([0; 2], [0; 2], 0);
+    let (mut pires, mut seul, mut muet) = ([0; 3], [0; 2], 0);
     let mut decroches = 0;
     let mut raccroche = false;
     m.appeler(p, q);
@@ -3243,6 +3474,7 @@ fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
                 etats[1] == Etat::SansNous && m.vue(q, p).is_some_and(|v| v.sonnerie.is_none());
             muet = if sans { muet + TIC } else { 0 };
             pires[1] = pires[1].max(muet);
+            pires[2] += TIC * u64::from(raccroche && etats.contains(&Etat::Dans));
         }
         let vide = etats == [Etat::Aucun; 2];
         let avec = |i, j| m.vue(i, j).is_some_and(|v: appels::Vue| v.autre.is_some());
@@ -3284,23 +3516,91 @@ fn banc(graine: u64, pile: bool) -> Result<[u64; 2], String> {
 fn banc_a_coupures() {
     let n: u64 = std::env::var("BANC").map_or(6, |n| n.parse().unwrap());
     let mut rates = Vec::new();
-    let mut pires = [0; 2];
+    let mut pires = [0; 3];
     for (g, pile) in (0..n)
         .map(|g| (g, false))
         .chain((0..n / 2).map(|g| (g, true)))
     {
         match banc(g, pile) {
             Ok(l) if l.iter().all(|x| *x <= 20_000) => {
-                pires = [pires[0].max(l[0]), pires[1].max(l[1])];
+                pires = std::array::from_fn(|k| pires[k].max(l[k]));
             }
             r => rates.push((g, pile, r)),
         }
     }
     println!(
-        "au pire : seul {} ms, affiché sans sonner {} ms",
-        pires[0], pires[1]
+        "au pire : seul {} ms, affiché sans sonner {} ms, encore là après le raccroché {} ms",
+        pires[0], pires[1], pires[2]
     );
     assert!(rates.is_empty(), "{} : {rates:#?}", rates.len());
+}
+
+/// Raccroché alors que l'un des deux n'a plus de réseau : l'autre ferme dès que les deux l'ont.
+#[test]
+fn raccroche_pendant_une_coupure_l_autre_ferme_au_retour_du_reseau() {
+    for coupe in [A, B] {
+        for absence in [0, 2_000, 25_000] {
+            let mut m = Monde::contacts_faits(2, 3);
+            en_appel(&mut m, A, B);
+            m.avancer(5_000);
+            m.couper(coupe);
+            m.raccrocher(A, B);
+            m.calmer();
+            m.avancer(absence);
+            m.rebrancher(coupe);
+            m.calmer();
+            m.avancer(1_000);
+            let etats = (m.etat(A, B), m.etat(B, A));
+            assert_eq!(etats, (Etat::Aucun, Etat::Aucun), "{coupe} {absence}");
+        }
+    }
+}
+
+/// L'app de l'autre meurt en plein appel ; le lien direct se coupe 5 à 7 s plus tard. Raccroché
+/// en moins de 30 s, à toute heure de la présence.
+#[test]
+fn app_de_l_autre_morte_en_appel_raccroche_en_moins_de_30_s() {
+    let mut pire = 0;
+    for g in 0..30 {
+        let (mort, reste) = if g % 2 == 0 { (A, B) } else { (B, A) };
+        let mut m = Monde::contacts_faits(2, 40 + g);
+        en_appel(&mut m, A, B);
+        m.avancer(1_000 * g);
+        m.eteindre(mort);
+        let depart = m.t;
+        let ice = m.h.n(2_000) as u64;
+        m.avancer(5_000 + ice);
+        m.lien_coupe(reste, mort);
+        while m.etat(reste, mort) == Etat::Dans {
+            m.avancer(500);
+        }
+        pire = pire.max(m.t - depart);
+    }
+    println!("app morte : raccroché en {pire} ms au pire");
+    assert!(pire <= 30_000, "{pire} ms");
+}
+
+/// Changement de réseau de 10 s en plein appel, lien direct coupé des deux côtés : l'appel reste.
+#[test]
+fn reseau_change_en_appel_l_appel_reste() {
+    for g in 0..30 {
+        let mut m = Monde::contacts_faits(2, 80 + g);
+        en_appel(&mut m, A, B);
+        m.avancer(1_000 * g);
+        m.couper(A);
+        m.calmer();
+        m.lien_coupe(A, B);
+        m.lien_coupe(B, A);
+        m.avancer(10_000);
+        m.rebrancher(A);
+        m.calmer();
+        m.avancer(60_000);
+        assert_eq!(
+            (m.etat(A, B), m.etat(B, A)),
+            (Etat::Dans, Etat::Dans),
+            "{g}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------- contact malveillant

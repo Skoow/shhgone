@@ -1574,7 +1574,7 @@ fn pseudo() -> Value {
     // (étiquette, groupe de même clé d'unicité, entrée)
     let cases: Vec<(&str, &str, Value)> = vec![
         ("simple", "", utf8("Bobby")),
-        ("deux_lettres", "", utf8("Al")),
+        ("deux_lettres_refusees", "", utf8("Al")),
         ("une_lettre_refusee", "", utf8("A")),
         ("vide", "", utf8("")),
         ("24_graphemes", "", repeat("a", 24)),
@@ -1593,8 +1593,8 @@ fn pseudo() -> Value {
         ("apostrophe_droite_refusee", "apostrophe", utf8("L'ami")),
         ("retrait_u202e", "", utf8("ab\u{202E}c")),
         ("retrait_zero_width", "", utf8("a\u{200B}b\u{FEFF}c")),
-        // « áb » et « ab » : même clé dans un salon (accents retirés, n° 27 du 6 décembre).
-        ("retrait_controle", "ab", utf8("a\u{0}b")),
+        // « ábd » et « abd » : même clé dans un salon (accents retirés, n° 27 du 6 décembre).
+        ("retrait_controle", "abd", utf8("a\u{0}bd")),
         (
             "espaces_regroupees_et_rognees",
             "",
@@ -1603,7 +1603,7 @@ fn pseudo() -> Value {
         ("espace_seule_refusee", "", utf8("   ")),
         ("marque_sur_espace_refusee", "", utf8("a \u{301}b")),
         ("marque_sur_tiret_refusee", "", utf8("a-\u{301}b")),
-        ("marque_sur_lettre", "ab", utf8("a\u{301}b")),
+        ("marque_sur_lettre", "abd", utf8("a\u{301}bd")),
         (
             "neuf_points_par_grapheme_refuse",
             "",
@@ -1614,7 +1614,7 @@ fn pseudo() -> Value {
             "",
             utf8(&format!("a{}b", "\u{334}".repeat(7))),
         ),
-        ("chiffres_seuls", "", utf8("12")),
+        ("chiffres_seuls", "", utf8("123")),
         ("ponctuation_sans_lettre_refusee", "", utf8("-_")),
         ("ponctuation_refusee", "", utf8("a-b_c.d'e")),
         ("ponctuation_interdite", "", utf8("a@b")),

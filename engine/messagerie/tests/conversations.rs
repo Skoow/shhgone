@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 const JOUR: u32 = 20_436;
 const T0: u64 = 1_800_000_000_000;
 const HEURE: u64 = 3_600_000;
-const RETOUR_MAX: u64 = 24 * HEURE;
+const RETOUR_MAX: u64 = 7 * 24 * HEURE;
 const COMPTE: &str = "empreinte-du-compte";
 const A: usize = 0;
 const B: usize = 1;
@@ -264,6 +264,7 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
         perdue: false,
         cree: T0,
         retour_depuis: None,
+        point_du: false,
     }
 }
 
@@ -1950,8 +1951,34 @@ fn des_lu_hors_des_retenus_apres_l_accuse() {
     assert_eq!(m.disque(B, &boite)["retenus"], Value::Null);
 }
 
+/// B revient d'un nouveau téléphone, mais le point du dernier Commit n'est jamais parti : A, qui rouvre son
+/// app cinq jours plus tard, le pose, et B retrouve la conversation. Posé, il n'est plus dû.
 #[test]
-fn retour_sans_point_finit_perdue_apres_24h_et_ecrire_sur_conversation_perdue() {
+fn telephone_absent_cinq_jours_repose_son_point_a_l_ouverture() {
+    let (mut m, boite) = Monde::nouveau();
+    m.retenir(POSER_POINT, Retenue::Echec);
+    m.envoi(A, "un", 5);
+    m.avancer(2 * HEURE);
+    let epoque = m.epoque(A, &boite);
+    m.tuer(A);
+    m.lacher(POSER_POINT);
+    m.serveur.boites.get_mut(&boite).unwrap().point = None;
+    m.tuer(B);
+    m.rouvrir(B);
+    m.avancer(5 * 24 * HEURE);
+    assert_eq!(m.disque(B, &boite)["perdue"], false);
+    let n = m.vues(POSER_POINT);
+    m.ouvrir(A);
+    assert!(m.vues(POSER_POINT) > n);
+    m.avancer(2 * HEURE);
+    assert!(m.epoque(B, &boite) > epoque);
+    m.envoi(B, "de retour", 5);
+    assert_eq!(m.textes(A).last().unwrap(), "de retour");
+    assert!(m.disque(A, &boite).get("point_du").is_none());
+}
+
+#[test]
+fn retour_sans_point_finit_perdue_apres_7_jours_et_ecrire_sur_conversation_perdue() {
     let (mut m, boite, id) = Monde::sans_point();
     m.ouvrir(B);
     assert_eq!(m.vues(LIRE_POINT), 1);
@@ -2036,14 +2063,14 @@ fn retour_borne_survit_au_rechargement() {
     let (mut m, boite, _) = Monde::sans_point();
     m.ouvrir(B);
     let debut = m.disque(B, &boite)["retour_depuis"].as_u64().unwrap();
-    m.avancer(23 * HEURE - (T0 + m.t - debut));
+    m.avancer(RETOUR_MAX - HEURE - (T0 + m.t - debut));
     m.ouvrir(B);
     let b = m.disque(B, &boite);
     assert_eq!(
         (&b["perdue"], &b["retour_depuis"]),
         (&false.into(), &debut.into())
     );
-    // Sans la borne gardée, le compte repartirait du rechargement : rien avant 47 h.
+    // Sans la borne gardée, le compte repartirait du rechargement : rien avant 14 jours.
     let perdue = |m: &Monde| m.disque(B, &boite)["perdue"] == true;
     for _ in 0..12 {
         if !perdue(&m) {
@@ -2061,7 +2088,7 @@ fn retour_borne_survit_au_rechargement() {
         (&g["perdue"], &g["mls"], &g["lecture"], &g["profil"]),
         (&false.into(), &"".into(), &"".into(), &true.into())
     );
-    m.avancer(23 * HEURE);
+    m.avancer(RETOUR_MAX - HEURE);
     m.ouvrir(B);
     assert_eq!(m.disque(B, &boite)["retour_depuis"], t0);
     for _ in 0..12 {
@@ -2763,6 +2790,45 @@ fn appel_pas_maintenant() {
     assert_eq!(m.appeler(A, sonne()), Err(Erreur::PasMaintenant));
     assert_eq!(m.appeler(B, sonne()), Ok(None));
     assert!(m.apps[A].p4.appels.is_empty());
+}
+
+/// Raccroché ou refusé hors ligne, app tuée ensuite : déposé dès le réseau revenu, lu une fois par
+/// l'autre, même absent à ce moment. Rien n'en reste dans la boîte d'envoi.
+#[test]
+fn dernier_mot_d_un_appel_confirme() {
+    let (appel, gratuit, attente) = ([9; 16], false, true);
+    for mot in [
+        Message::AppelFin { appel, gratuit },
+        Message::AppelRefus { appel, attente },
+    ] {
+        let (mut m, boite) = Monde::nouveau();
+        m.hors_ligne(A);
+        m.hors_ligne(B);
+        assert!(m.appeler(A, mot.clone()).is_ok());
+        m.tuer(A);
+        m.ouvrir(A);
+        m.en_ligne(A);
+        assert_eq!(m.disque(A, &boite)["envois"], json!([]));
+        assert!(m.apps[B].p4.appels.is_empty());
+        m.en_ligne(B);
+        assert_eq!(m.apps[B].p4.appels, [(ik(1), mot)]);
+        assert!(m.apps[B].recus.is_empty());
+        assert_eq!(m.serveur.volatiles, 0);
+    }
+}
+
+/// App modifiée : une sonnerie déposée comme un message, donc lue des heures plus tard, ne sonne pas.
+#[test]
+fn sonnerie_deposee_ne_sonne_pas() {
+    let (mut m, _boite) = Monde::nouveau();
+    let e = Enveloppe {
+        id: [7; 16],
+        heure_ms: 0,
+        regle: Regle::Desactive,
+        message: sonne(),
+    };
+    m.demander(A, &encoder(&e).unwrap(), 5);
+    assert!(m.apps[B].p4.appels.is_empty());
 }
 
 /// Trame volatile qui n'est pas un message d'appel, ou illisible : rien n'est remis, la

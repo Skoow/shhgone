@@ -10,11 +10,12 @@
 //! Commit de soi après une heure si des messages sont passés, copies en clair effacées à
 //! l'échéance, [`Conversations::remise`].
 //!
-//! Point de reprise posé après chaque Commit fusionné. Retour par le point (`S_conv` du coffre
+//! Point de reprise posé après chaque Commit fusionné, et après un rattrapage tant que le
+//! serveur ne l'a pas pris. Retour par le point (`S_conv` du coffre
 //! privé, [`Ouverture::coffre`]) d'une conversation acceptée sans état lisible, après un trou,
 //! un Commit manqué, ou reprise par un autre appareil du compte pendant notre absence : le
 //! retour tient la file de sa boîte (seuls passent l'effacement des copies en clair et le retrait
-//! d'un envoi accusé ou refusé), au plus 24 h
+//! d'un envoi accusé ou refusé), au plus 7 jours
 //! après le premier échec gardé ou jusqu'à trois « boîte inconnue » de suite, puis la
 //! conversation est gardée `perdue`. Au retour de l'autre, nos messages de l'époque quittée
 //! sont rechiffrés et renvoyés.
@@ -39,6 +40,8 @@ use shhdrop_salon::{
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use zeroize::Zeroizing;
 
+/// Code du minuteur « 1 heure ».
+const UNE_HEURE: u8 = 3;
 const HEURE: u64 = 3_600_000;
 /// En ms.
 const JOUR: u64 = 24 * HEURE;
@@ -46,8 +49,9 @@ const TIC: u64 = 60_000;
 const ATTENTE_MIN: u64 = 1000;
 const ATTENTE_MAX: u64 = 60_000;
 const ATTENTE_RETOUR: u64 = HEURE;
-/// Durée d'un retour par le point, depuis son premier échec gardé.
-const RETOUR_MAX: u64 = 86_400_000;
+/// Durée d'un retour par le point, depuis son premier échec gardé : le temps que l'autre rouvre
+/// son app, qui pose le point manquant.
+const RETOUR_MAX: u64 = 7 * JOUR;
 /// « Boîte inconnue » de suite avant de tenir la conversation pour perdue.
 const INCONNUES: u8 = 3;
 /// Âge auquel une demande jamais acceptée est abandonnée.
@@ -94,7 +98,7 @@ pub enum Erreur {
     AutreCompte,
     ConversationInconnue,
     Perdue,
-    /// Point de reprise attendu (jusqu'à 24 h) : rien n'est gardé, à redemander.
+    /// Point de reprise attendu (jusqu'à 7 jours) : rien n'est gardé, à redemander.
     RetourEnCours,
     NonAcceptee,
     MinuteurRefuse,
@@ -306,7 +310,8 @@ pub enum Evenement {
         ok: bool,
     },
     /// Message d'appel (un des `Message::Appel*`) pour le contact `ik` : trame volatile, perdue
-    /// si l'autre n'écoute pas. [`Erreur::PasMaintenant`] s'il ne peut pas partir.
+    /// si l'autre n'écoute pas ([`Erreur::PasMaintenant`] s'il ne peut pas partir) ; le dernier mot
+    /// (`AppelFin`, `AppelRefus`) est déposé comme un message.
     SignalerAppel {
         demande: u64,
         ik: Ik,
@@ -461,6 +466,8 @@ enum Sorte {
         inconnue: bool,
         signale: bool,
     },
+    /// Point pris par le serveur (ou refusé) : plus dû.
+    PointPose,
     /// Conversation finie : effacée.
     Finir(Par),
     Appel(Secret),
@@ -699,6 +706,39 @@ fn lire(octets: &[u8], compte: &str) -> Result<Option<Conv>, Erreur> {
     r
 }
 
+fn ecrit(c: &Conv, compte: &str) -> Secret {
+    let mut v = c.en_json();
+    v["c"] = json!(compte);
+    let octets = Zeroizing::new(serde_json::to_vec(&v).unwrap_or_default());
+    effacer_json(&mut v);
+    octets
+}
+
+/// Conversations pas ouvertes (sans réseau) : l'enregistrement `e` sans ses copies en clair échues à
+/// `maintenant`, à écrire s'il a changé ; puis la prochaine échéance.
+pub(crate) fn purger_garde(
+    e: &mut Enregistrement,
+    compte: &str,
+    maintenant: u64,
+) -> (Option<Action>, Option<u64>) {
+    let Ok(Some(mut c)) = lire(&e.octets, compte) else {
+        return (None, None);
+    };
+    let ranger = c.purger_clairs(maintenant).then(|| {
+        e.octets = ecrit(&c, compte);
+        let version = e.version;
+        e.version += 1;
+        Action::Ranger {
+            ecriture: 0,
+            boite: e.boite,
+            octets: e.octets.clone(),
+            version,
+        }
+    });
+    let a_venir = clairs(&c).filter(|e| e.clair.is_some());
+    (ranger, a_venir.map(|e| e.echeance).min())
+}
+
 fn jeton_neuf() -> Option<Jeton> {
     let mut j = [0; 32];
     for moitie in j.chunks_mut(16) {
@@ -755,6 +795,7 @@ fn minimale(cx: &Cx, ik: Ik, boite: IdBoite, ecriture: Jeton) -> Conv {
         perdue: false,
         cree: cx.maintenant,
         retour_depuis: None,
+        point_du: false,
     }
 }
 
@@ -768,6 +809,16 @@ const RETIRER_DEMANDE: Sorte = Sorte::Abandonner {
 /// Demande jamais acceptée, trop vieille.
 fn echue(cx: &Cx, g: &Conv) -> bool {
     !g.accepte && cx.maintenant.saturating_sub(g.cree) >= ABANDON_DEMANDE
+}
+
+/// Raccroché, refusé ou occupé : le seul message d'appel déposé, donc confirmé et jamais perdu.
+fn est_dernier_mot(m: &Message) -> bool {
+    matches!(m, Message::AppelFin { .. } | Message::AppelRefus { .. })
+}
+
+fn dernier_mot(donnees: &[u8]) -> Option<Message> {
+    let e = decoder(donnees).ok()?;
+    Some(e.message).filter(est_dernier_mot)
 }
 
 /// Enveloppe du salon lue : profil ou non, et son `id`.
@@ -1063,6 +1114,20 @@ impl Conversations {
             }
         }
         Remise::Depose
+    }
+
+    /// L'envoi `id` est déposé (`Some(false)`) ou ne partira jamais (`Some(true)`).
+    pub(crate) fn fini(&self, id: &Id) -> Option<bool> {
+        for g in self.garde.convs.values() {
+            let id = g.actuel(id);
+            if g.expires.contains(&id) || g.refuses.iter().any(|r| r.id == id) {
+                return Some(true);
+            }
+            if g.envois.iter().any(|e| e.id == id) {
+                return g.perdue.then_some(true);
+            }
+        }
+        Some(false)
     }
 
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
@@ -1622,7 +1687,7 @@ impl Conversations {
         };
         let rien = VecDeque::new;
         match sorte {
-            Sorte::Purger => return Ok(ranger(g, rien())),
+            Sorte::Purger | Sorte::PointPose => return Ok(ranger(g, rien())),
             Sorte::Retirer { id, refus } => {
                 let mut x = g;
                 x.sortir(&id, refus);
@@ -2065,6 +2130,13 @@ impl Conversations {
                         self.retours.remove(&boite);
                         return Ok(self.finale(boite, g, Par::Purge));
                     }
+                } else if !doublon
+                    && g.accepte
+                    && let Some(mot) = dernier_mot(&donnees)
+                {
+                    if self.contacts.contains(&g.ik_autre) && !self.bloquees.contains(&boite) {
+                        pas.push_back(Pas::Appel(Box::new(mot), false));
+                    }
                 } else if !doublon && !profil && g.accepte {
                     let minuteur = minuteur.map_or(0, |m| m as u8);
                     avant = Some(Avant::Message(g.ik_autre, donnees, minuteur));
@@ -2106,6 +2178,7 @@ impl Conversations {
                 if de_nous {
                     x.retenus = None;
                 }
+                x.point_du = true;
                 pas.push_back(Pas::Point);
             }
             Recu::EnCours | Recu::Ignore => {}
@@ -2167,14 +2240,16 @@ impl Conversations {
         Lance::Effacer(Box::new(g), Some(coffre), false)
     }
 
-    /// Rattrapage fini : envois en attente remis à l'époque courante.
+    /// Rattrapage fini : envois en attente remis à l'époque courante ; point dû posé.
     fn a_jour(&mut self, cx: &Cx, boite: IdBoite, g: Conv) -> Result<Lance, Erreur> {
         let mut x = g.clone();
-        if !self.rajeunir(cx, boite, &mut x, None)? {
+        let point = g.point_du && !self.points.contains_key(&boite);
+        if !self.rajeunir(cx, boite, &mut x, None)? && !point {
             return Ok(Lance::Rien);
         }
         let x = self.garder(boite, &g, x)?;
-        Ok(Lance::Ranger(Box::new(x), None, VecDeque::new()))
+        let pas = point.then_some(Pas::Point).into_iter().collect();
+        Ok(Lance::Ranger(Box::new(x), None, pas))
     }
 
     /// Le premier message en attente d'une époque passée et tous ceux qui le suivent, rechiffrés
@@ -2320,10 +2395,7 @@ impl Conversations {
             });
         }
         c.conv.purger_clairs(cx.maintenant);
-        let mut v = c.conv.en_json();
-        v["c"] = json!(self.compte);
-        let octets = Zeroizing::new(serde_json::to_vec(&v).unwrap_or_default());
-        effacer_json(&mut v);
+        let octets = ecrit(&c.conv, &self.compte);
         let version = self.versions.get(&boite).copied().unwrap_or(0);
         out.push(Action::Ranger {
             ecriture: self.numero,
@@ -2567,6 +2639,10 @@ impl Conversations {
                 Some(p) if resultat.is_err_and(passagere) => p.1 = Pose::Sommeil(cx.t + p.0),
                 _ => {
                     self.points.remove(&boite);
+                    if let Some(g) = self.garde.convs.get_mut(&boite) {
+                        g.point_du = false;
+                        self.ajouter(cx, boite, Sorte::PointPose, Fin::Rien, out);
+                    }
                 }
             }
             return;
@@ -2744,7 +2820,7 @@ impl Conversations {
     }
 
     /// Retour sans point utilisable : fini (sa `fin` rendue, la conversation est perdue) après
-    /// trois « boîte inconnue » de suite ou 24 h ; sinon nouvelle lecture après l'attente.
+    /// trois « boîte inconnue » de suite ou 7 jours ; sinon nouvelle lecture après l'attente.
     fn borner(&mut self, cx: &Cx, boite: IdBoite) -> Option<Fin> {
         let r = self.retours.get_mut(&boite)?;
         let depuis = cx
@@ -2910,6 +2986,7 @@ impl Conversations {
                 jetable,
                 annuaire,
                 profil: false,
+                point_du: true,
                 ..minimale(cx, ik, boite, ecriture)
             })
         };
@@ -3120,6 +3197,7 @@ impl Conversations {
                 && self.transport.pret(b)
         };
         let boite = self.boite_de(&ik).filter(|_| self.contacts.contains(&ik));
+        let depose = est_dernier_mot(&message);
         let clair = nouvel_id().ok().and_then(|id| {
             let e = Enveloppe {
                 id,
@@ -3131,6 +3209,14 @@ impl Conversations {
         });
         match (boite, clair) {
             _ if self.statut != Statut::Ouverte => {}
+            (Some(_), Some(donnees)) if depose => {
+                let sorte = Sorte::Ecrire {
+                    donnees,
+                    minuteur: UNE_HEURE,
+                    retire: None,
+                };
+                return self.ecrire_message(cx, demande, ik, UNE_HEURE, sorte, out);
+            }
             (Some(boite), Some(clair)) if pret(&boite) => {
                 let sorte = Sorte::Appel(Zeroizing::new(clair.to_vec()));
                 return self.ajouter(cx, boite, sorte, Fin::Reponse(demande), out);

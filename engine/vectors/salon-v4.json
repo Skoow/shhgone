@@ -3753,12 +3753,11 @@
       "out_hex": "426f626279"
     },
     {
+      "error": "pseudo_invalide",
       "in": {
         "hex": "416c"
       },
-      "key_hex": "616c",
-      "label": "deux_lettres",
-      "out_hex": "416c"
+      "label": "deux_lettres_refusees"
     },
     {
       "error": "pseudo_invalide",
@@ -3850,12 +3849,12 @@
     },
     {
       "in": {
-        "hex": "610062"
+        "hex": "61006264"
       },
-      "key_hex": "6162",
+      "key_hex": "616264",
       "label": "retrait_controle",
-      "out_hex": "6162",
-      "same_key_as": "ab"
+      "out_hex": "616264",
+      "same_key_as": "abd"
     },
     {
       "error": "pseudo_invalide",
@@ -3887,12 +3886,12 @@
     },
     {
       "in": {
-        "hex": "61cc8162"
+        "hex": "61cc816264"
       },
-      "key_hex": "6162",
+      "key_hex": "616264",
       "label": "marque_sur_lettre",
-      "out_hex": "c3a162",
-      "same_key_as": "ab"
+      "out_hex": "c3a16264",
+      "same_key_as": "abd"
     },
     {
       "error": "pseudo_invalide",
@@ -3910,11 +3909,11 @@
     },
     {
       "in": {
-        "hex": "3132"
+        "hex": "313233"
       },
-      "key_hex": "6c32",
+      "key_hex": "6c3233",
       "label": "chiffres_seuls",
-      "out_hex": "3132"
+      "out_hex": "313233"
     },
     {
       "error": "pseudo_invalide",

@@ -158,6 +158,8 @@ impl Tel {
             jetons: None,
             departs: Vec::new(),
             ecarts: Vec::new(),
+            hors_ligne: None,
+            demarrage: None,
         };
         Self {
             ajouts: BTreeMap::new(),
@@ -235,6 +237,8 @@ impl Tel {
             jetons: self.jetons.clone().map(Zeroizing::new),
             departs: Vec::new(),
             ecarts: self.ecarts.clone(),
+            hors_ligne: None,
+            demarrage: None,
         };
         Self {
             m: App::nouvelle(o),
@@ -304,6 +308,7 @@ impl Tel {
             Action::Reveiller { a } => return self.reveil = Some(a),
             Action::Couper(c) => return self.coupes.push(c),
             Action::Ecarts { octets } => return self.ecarts = octets,
+            Action::HorsLigne { .. } => panic!("démarrage inconnu"),
             Action::Profil(K::Lire { requete }) => {
                 self.journal.push("profil lu".into());
                 let resultat = match self.profil_coupe {
@@ -558,6 +563,7 @@ impl Tel {
                 return None;
             }
             D::Suspect { .. } => panic!("bouclier tenu par la machine"),
+            D::GestePerdu { .. } => return None,
             D::Signer {
                 demande, enonce, ..
             } => {
@@ -1165,8 +1171,7 @@ fn ouverture_dans_l_ordre_profil_coffre_prive_inscription_conversations() {
     m.tels.push(b);
     // Hors ligne : le profil ne se lit pas, rien d'autre n'est tenté.
     m.tels[B].profil_coupe = true;
-    let hors_ligne = Erreur::Profil(ErreurEcriture::Echec(Echec::HorsLigne));
-    assert_eq!(m.ouvrir(B), Err(hors_ligne));
+    assert_eq!(m.ouvrir(B), Err(Erreur::SansHeure));
     assert_eq!(m.tels[B].journal, ["profil lu"]);
     assert!(m.tels[B].m.profil().is_none() && m.tels[B].m.contacts().is_none());
     m.tels[B].profil_coupe = false;
@@ -1710,6 +1715,8 @@ fn ouverture_neuve() -> Ouverture {
     Ouverture {
         departs: Vec::new(),
         ecarts: Vec::new(),
+        hors_ligne: None,
+        demarrage: None,
         profil: Coffre::creer(Tel::profil_neuf("alice")),
         prive: Coffre::creer(Prive::default()),
         appareil: None,
@@ -2061,21 +2068,21 @@ impl Monde {
         self.tels[i].identites.remove(&demande).expect("sans fin")
     }
 
-    /// A crée la jetable « vente-velo », B lui écrit : elle, et sa clé.
+    /// A crée la jetable « vente_velo », B lui écrit : elle, et sa clé.
     fn velo() -> (Self, Id, Ik) {
         let mut m = Self::contacts_faits();
         let id = m
             .identite(A, |demande| {
                 Evenement::Contacts(contacts::Evenement::CreerIdentite {
                     demande,
-                    pseudo: "vente-velo".into(),
+                    pseudo: "vente_velo".into(),
                     nom: "Vélo".into(),
                     jours: 7,
                     niveau: Niveau::Trouvable,
                 })
             })
             .unwrap();
-        let a = m.chercher(B, "vente-velo").expect("vente-velo");
+        let a = m.chercher(B, "vente_velo").expect("vente_velo");
         assert!(a.fiche.jetable);
         let ik = a.fiche.ik;
         let demander = |demande| contacts::Evenement::Demander {

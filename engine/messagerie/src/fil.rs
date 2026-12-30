@@ -154,6 +154,8 @@ pub struct Ligne {
     pub non_lu: bool,
     pub ma_reaction: Option<String>,
     pub sa_reaction: Option<String>,
+    /// J'ai réagi ou modifié : la boîte d'envoi peut en garder une copie.
+    pub(crate) geste: bool,
 }
 
 impl Ligne {
@@ -295,6 +297,7 @@ impl Ligne {
             "non_lu": self.non_lu,
             "ma_reaction": self.ma_reaction,
             "sa_reaction": self.sa_reaction,
+            "geste": self.geste,
         }))
     }
 
@@ -410,6 +413,7 @@ impl Ligne {
             non_lu: j.get("non_lu")?.as_bool()?,
             ma_reaction: ou_rien(j.get("ma_reaction")?, emoji)?,
             sa_reaction: ou_rien(j.get("sa_reaction")?, emoji)?,
+            geste: j.get("geste").and_then(Value::as_bool).unwrap_or(false),
         })
     }
 }
@@ -516,6 +520,51 @@ pub(crate) struct Sortant {
     /// Ligne dont il porte le contenu : il part avec elle.
     pub cible: Option<Id>,
     pub quoi: Quoi,
+    /// Geste à défaire s'il ne part jamais.
+    pub avant: Option<Avant>,
+}
+
+/// La ligne visée avant mon geste.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Avant {
+    Texte {
+        x: Texte,
+        modifie: bool,
+    },
+    Reaction {
+        avant: Option<String>,
+        emoji: String,
+    },
+}
+
+impl Avant {
+    fn en_json(&self) -> Value {
+        match self {
+            Self::Texte { x, modifie } => json!({ "x": x.as_str(), "modifie": modifie }),
+            Self::Reaction { avant, emoji } => json!({ "avant": avant, "emoji": emoji }),
+        }
+    }
+
+    fn de_json(j: &Value) -> Option<Self> {
+        let texte = |v: &Value| v.as_str().map(str::to_owned);
+        Some(match j.get("x") {
+            Some(x) => Self::Texte {
+                x: Zeroizing::new(texte(x)?),
+                modifie: j.get("modifie")?.as_bool()?,
+            },
+            None => Self::Reaction {
+                avant: ou_rien(j.get("avant")?, texte)?,
+                emoji: texte(j.get("emoji")?)?,
+            },
+        })
+    }
+}
+
+/// Geste pris par la boîte d'envoi sous `envoi`, pas encore déposé au serveur.
+pub(crate) struct Confie {
+    pub envoi: Id,
+    pub cible: Id,
+    pub avant: Avant,
 }
 
 /// Preuve du téléphone attendue de l'autre, avant ou avec son prochain message (D42-199).
@@ -544,6 +593,7 @@ pub(crate) struct Fil {
     /// Son téléphone reste à prouver.
     pub du: Option<Du>,
     pub sortie: VecDeque<Sortant>,
+    pub gestes: Vec<Confie>,
     /// Plus grand numéro déjà donné aux conversations (peut-être, après un arrêt de l'app).
     pub donne: u64,
     /// Plus grand numéro de sortie rangé.
@@ -594,7 +644,7 @@ impl Fil {
     pub fn retirer(&mut self, id: &Id) -> Option<Ligne> {
         let n = self.par_id.remove(id)?;
         self.touchees.insert(n);
-        self.sortie.retain(|s| s.cible != Some(*id));
+        self.lacher(id);
         for e in [&mut self.epingle, &mut self.epingle_autre] {
             e.take_if(|(i, _)| i == id);
         }
@@ -602,11 +652,44 @@ impl Fil {
         self.lignes.remove(&n)
     }
 
+    /// Ce qui attend pour la ligne `id` ne partira pas.
+    pub fn lacher(&mut self, id: &Id) {
+        self.sortie.retain(|s| s.cible != Some(*id));
+        self.gestes.retain(|g| g.cible != *id);
+        self.tete_touchee = true;
+    }
+
     pub fn sortir(&mut self, cible: Option<Id>, quoi: Quoi) {
         self.numero += 1;
-        let n = self.numero;
-        self.sortie.push_back(Sortant { n, cible, quoi });
+        self.sortie.push_back(Sortant {
+            n: self.numero,
+            cible,
+            quoi,
+            avant: None,
+        });
         self.tete_touchee = true;
+    }
+
+    /// Mon geste `quoi` sur la ligne `cible`.
+    pub fn sortir_geste(&mut self, cible: Id, quoi: Quoi, avant: Avant) {
+        self.sortir(Some(cible), quoi);
+        if let Some(s) = self.sortie.back_mut() {
+            s.avant = Some(avant);
+        }
+        if let Some(l) = self.changer(&cible) {
+            l.geste = true;
+        }
+    }
+
+    /// Texte d'avant une modification de `cible` pas encore déposée, que la suivante remplace.
+    pub fn reprendre_texte(&mut self, cible: &Id) -> Option<Avant> {
+        let texte = |a: &Avant| matches!(a, Avant::Texte { .. });
+        let confie = |g: &Confie| g.cible == *cible && texte(&g.avant);
+        if let Some(i) = self.gestes.iter().position(confie) {
+            return Some(self.gestes.remove(i).avant);
+        }
+        let mut l = self.sortie.iter_mut().filter(|s| s.cible == Some(*cible));
+        l.find_map(|s| s.avant.take_if(|a| texte(a)))
     }
 
     /// Message `id` pas encore parti, réécrit : il attend, avec les suivants, d'être rangé ainsi.
@@ -684,8 +767,10 @@ impl Fil {
             };
             v["n"] = json!(s.n);
             v["cible"] = json!(s.cible.map(|c| hex(&c)));
+            v["avant"] = json!(s.avant.as_ref().map(Avant::en_json));
             v
         };
+        let confie = |g: &Confie| json!({ "envoi": hex(&g.envoi), "cible": hex(&g.cible), "avant": g.avant.en_json() });
         let v = json!({
             "epinglee": self.epinglee,
             "activite": self.activite,
@@ -695,6 +780,7 @@ impl Fil {
             "suspect": self.suspect,
             "du": self.du.map(|d| json!({ "cache": d.cache, "limite": d.limite })),
             "sortie": self.sortie.iter().map(sortant).collect::<Vec<_>>(),
+            "gestes": self.gestes.iter().map(confie).collect::<Vec<_>>(),
         });
         en_octets(v, compte)
     }
@@ -728,6 +814,14 @@ impl Fil {
                         },
                     },
                 },
+                avant: ou_rien(v.get("avant").unwrap_or(&Value::Null), Avant::de_json)?,
+            })
+        };
+        let confie = |v: &Value| {
+            Some(Confie {
+                envoi: id(v.get("envoi")?)?,
+                cible: id(v.get("cible")?)?,
+                avant: Avant::de_json(v.get("avant")?)?,
             })
         };
         let du = |v: &Value| {
@@ -746,6 +840,9 @@ impl Fil {
                 suspect: j.get("suspect")?.as_bool()?,
                 du: ou_rien(j.get("du")?, du)?,
                 sortie: liste(j.get("sortie")?, sortant)?.into(),
+                gestes: j
+                    .get("gestes")
+                    .map_or(Some(Vec::new()), |l| liste(l, confie))?,
                 ..Fil::default()
             })
         })?;

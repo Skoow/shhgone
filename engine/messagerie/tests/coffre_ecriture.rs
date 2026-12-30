@@ -334,7 +334,7 @@ fn plus_grand_numero_retenu_avant_que_la_valeur_serve_jamais_pour_un_coffre_illi
     let mut srv = Serveur::nouveau(3, &avec);
     let mut a = Appareil::<Prive>::nouveau(Coffre::ouvrir(0));
     // Coffre qui ne se déchiffre pas, puis contenu refusé : rien n'est retenu.
-    for json in [None, Some(Zeroizing::new(b"{\"v\":1}".to_vec()))] {
+    for json in [None, Some(Zeroizing::new(b"{\"v\":1,\"pass\":1}".to_vec()))] {
         let lecture = a.m.traiter(Evenement::Relire { demande: 1 });
         let [Action::Lire { requete }] = lecture[..] else {
             panic!("une lecture attendue");
@@ -535,7 +535,7 @@ fn compte_neuf_premiere_ecriture_au_numero_1_contenu_refuse_ou_trop_grand_rien_n
     );
     let gros = |p: &mut Prive| {
         let e = Zeroizing::new(format!(r#"{{"id":"{}"}}"#, "a".repeat(262140)));
-        p.salons = Liste::nouvelle(vec![e]).unwrap();
+        p.pass = Liste::nouvelle(vec![e]).unwrap();
     };
     assert_eq!(
         a.ecrire(&mut srv, gros),

@@ -416,14 +416,13 @@ mod tests {
 
     #[test]
     fn pseudo_regles() {
-        // A-Z, a-z, 0-9, `-` et `_`, sauf en premier (D42-159) ; blancs en bord rognés,
+        // A-Z, a-z, 0-9 et `_`, sauf en premier (D42-159) ; blancs en bord rognés,
         // invisibles retirés.
         assert_eq!(verifier_pseudo("Lea").unwrap(), "Lea");
         assert_eq!(verifier_pseudo("  Lea \u{a0}\t").unwrap(), "Lea");
         assert_eq!(verifier_pseudo("L\u{200B}ea\u{202E}").unwrap(), "Lea");
         for ok in [
-            "JeanLuc", "ONeil", "Zoe42", "42", "ab", "Jean-Luc", "x_y", "a-b_c", "Jean_", "a--b",
-            "a_-b",
+            "JeanLuc", "ONeil", "Zoe42", "427", "abc", "x_y", "Jean_", "a__b",
         ] {
             assert_eq!(verifier_pseudo(ok).unwrap(), ok, "{ok}");
         }
@@ -442,6 +441,8 @@ mod tests {
             "ＬＥＡ",
             "Lea Dupont",
             "-Jean",
+            "Jean-Luc",
+            "ab",
             "_Jean",
             "a_",
             "O'Neil",
@@ -497,7 +498,7 @@ mod tests {
         assert_eq!(cle_unicite("Léa"), cle_unicite("Lea"));
         assert_ne!(cle_unicite("Léa"), cle_unicite("Lena"));
         // ASCII : même clé que le compte (`p_canon`, `CanonPseudo` du serveur).
-        for p in ["Alice", "Jean-Luc", "Rn0b1", "Zoe42"] {
+        for p in ["Alice", "Jean_Luc", "Rn0b1", "Zoe42"] {
             assert_eq!(cle_unicite(p), shhdrop_core::texte::pseudo_canon(p), "{p}");
         }
     }
@@ -800,7 +801,7 @@ mod tests {
             assert!(verifier_pseudo(ko).is_err(), "{ko:?}");
         }
         // Accent latin sur une lettre : accepté (n° 27), rendu en NFC.
-        assert_eq!(verifier_pseudo("a\u{301}b").unwrap(), "áb");
+        assert_eq!(verifier_pseudo("a\u{301}bc").unwrap(), "ábc");
         assert_eq!(verifier_pseudo("Zoe\u{308}").unwrap(), "Zoë");
         // Accent sur un chiffre : refusé (pas une lettre).
         assert!(verifier_pseudo("1\u{301}2").is_err());

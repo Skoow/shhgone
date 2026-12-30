@@ -7,7 +7,7 @@
 // Ce test joue l'appareil lui-même, sans écran ; le vrai site est fouillé par
 // ui-e2e/compte.spec.ts.
 //   A : inscription (pseudo vérifié et réservé), connexion par la passkey (enveloppe PRF
-//       rouverte), coffre privé rempli de liens repères, deuxième passkey sans PRF, nouvel
+//       rouverte), coffre privé rempli de repères, deuxième passkey sans PRF, nouvel
 //       appareil par la clé de récupération (saisie en minuscules), nouvelle clé, export,
 //       tableau de bord.
 //   B : inscription puis suppression du compte.
@@ -39,7 +39,7 @@ const PSEUDO_B = "BobRepereVw2";
 const PHOTO_MARQUE = "PhotoRepereHt5wQ";
 const ETIQ_PK_A = "iPhoneRepereKz4";
 const ETIQ_PK_A2 = "YubiKeyRepereTq8";
-const LIEN_RECU = new Uint8Array(randomBytes(32)) as Bytes;
+const SECRET_PRIVE = new Uint8Array(randomBytes(32)) as Bytes;
 const ETIQ_PK_B = "PixelRepereBv5";
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
 async function ouvrirEnv(kek: Uint8Array, ad: Uint8Array, env: Uint8Array): Promise<Bytes> {
@@ -102,11 +102,10 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const env2 = await envelopper(kekC, W.adEnveloppePrf(A.h, A.pk.id), A.kCompte);
     expect((await json("POST", "/api/account/passkeys/envelope", { env: b64u(env2) }, S)).corps).toEqual({});
 
-    // ---- Coffre privé : lien repère ----------------------------------------------------------
-    const now = Date.now();
+    // ---- Coffre privé : secret repère --------------------------------------------------------
     const prive = {
       ...priveVide(),
-      recus: [{ id: "recu-1", cree: now, expire: now + 3_600_000, lien: `${srv.origin}/s#${b64u(LIEN_RECU)}`, taille: 10, elements: 1, format: "texte" }],
+      pass: [{ id: "pass-1", secret: b64u(SECRET_PRIVE) }],
     };
     const kPrive = await cleAes(W.clePrive(A.kCompte));
     expect((await json("PUT", "/api/account/vault/private", { if_gen: 1, blob: b64u(await sceller("prive", kPrive, A.h, 2, priveEnJson(prive))) }, S)).corps).toEqual({ gen: 2 });
@@ -208,7 +207,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     needle("libellé de passkey A", ETIQ_PK_A),
     needle("libellé de passkey A2", ETIQ_PK_A2),
     needle("libellé de passkey B", ETIQ_PK_B),
-    octets("lien reçu", LIEN_RECU),
+    octets("secret du coffre privé", SECRET_PRIVE),
   ];
   const aR = () => [A, B].map((c) => octets(`A_r de ${c.pseudo}`, c.aR));
   /** AAGUID (modèle du gestionnaire, S84) : vu en direct dans l'enregistrement, jamais gardé ni rendu. */

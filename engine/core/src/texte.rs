@@ -3,13 +3,11 @@
 //! toujours accepté dans un salon. Deux erreurs (`pseudo_longueur`, `pseudo_caracteres`), que le
 //! salon ramène à `pseudo_invalide`. Vecteurs `pseudo` de `salon-v4.json` et de `compte-v3.json`.
 //!
-//! **Affichage** (`pseudo_valide`) : 1. NFC ; 2. retrait des contrôles, des inversions de sens et
+//! **Affichage** (`pseudo_nouveau`, D42-159, D42-188) : 1. NFC ; 2. retrait des contrôles, des inversions de sens et
 //! de tout `Default_Ignorable_Code_Point` (l'apostrophe typographique U+2019 devient `'`) ; 3. NFC ;
-//! 4. toute espace Unicode (`White_Space`) devient U+0020, regroupées et rognées ; 5. 2 à 24
-//! graphèmes (UAX #29) ; 6. seulement A-Z, a-z, 0-9, `_` et `-`, une lettre ou un chiffre en
+//! 4. toute espace Unicode (`White_Space`) devient U+0020, regroupées et rognées ; 5. 3 à 24
+//! graphèmes (UAX #29) ; 6. seulement A-Z, a-z, 0-9 et `_`, une lettre ou un chiffre en
 //! premier, deux au moins en tout (ni accent, ni autre écriture, ni espace, ni autre signe).
-//! **Pseudo choisi** (`pseudo_nouveau`, D42-159, D42-188) : la même règle, 3 caractères au moins et
-//! sans `-`, gardés seulement par les pseudos déjà pris.
 //!
 //! **Forme canonique** (`pseudo_canon` : noms réservés du compte, clé d'unicité dans un salon ; l'unicité
 //! d'un compte ne regarde que la casse, D42-183) : NFKC, minuscules, squelette UTS #39
@@ -22,7 +20,6 @@ use unicode_security::confusable_detection::skeleton;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Graphèmes d'un pseudo, au moins et au plus.
-pub const PSEUDO_MIN: usize = 2;
 pub const PSEUDO_NOUVEAU_MIN: usize = 3;
 pub const PSEUDO_MAX: usize = 24;
 
@@ -73,39 +70,25 @@ fn pseudo_nettoye(s: &str) -> String {
     out
 }
 
-/// Pseudo nettoyé (affichage), ou `pseudo_longueur` (hors de 2 à 24 graphèmes) ou
-/// `pseudo_caracteres` (caractère refusé, ou pas de lettre ni de chiffre en premier). Accepte les
-/// pseudos déjà pris avec un `-` ; pour en choisir un : [`pseudo_nouveau`]. Ne dit pas s'il est réservé
-/// (`compte::pseudo_reserve`).
-pub fn pseudo_valide(s: &str) -> Result<String> {
+/// Pseudo nettoyé (affichage), ou `pseudo_longueur` (hors de 3 à 24 graphèmes) ou
+/// `pseudo_caracteres` (caractère refusé, ou pas de lettre ni de chiffre en premier). Ne dit pas
+/// s'il est réservé (`compte::pseudo_reserve`).
+pub fn pseudo_nouveau(s: &str) -> Result<String> {
     if s.len() > PSEUDO_BRUT_MAX {
         return Err(Error::PseudoLongueur);
     }
     let p = pseudo_nettoye(s);
     let n = p.graphemes(true).count();
-    if !(PSEUDO_MIN..=PSEUDO_MAX).contains(&n) {
+    if !(PSEUDO_NOUVEAU_MIN..=PSEUDO_MAX).contains(&n) {
         return Err(Error::PseudoLongueur);
     }
     let alnum = |c: char| c.is_ascii_alphanumeric();
-    if !p.starts_with(alnum) || !p.chars().all(|c| alnum(c) || c == '_' || c == '-') {
+    if !p.starts_with(alnum) || !p.chars().all(|c| alnum(c) || c == '_') {
         return Err(Error::PseudoCaracteres);
     }
     // « a_ » : `_` ne compte pas dans la clé d'unicité, qui n'aurait qu'une lettre.
-    if p.chars().filter(|&c| alnum(c)).count() < PSEUDO_MIN {
+    if p.chars().filter(|&c| alnum(c)).count() < 2 {
         return Err(Error::PseudoLongueur);
-    }
-    Ok(p)
-}
-
-/// [`pseudo_valide`] pour un pseudo choisi maintenant (création, changement) : 3 caractères au
-/// moins, sans `-`.
-pub fn pseudo_nouveau(s: &str) -> Result<String> {
-    let p = pseudo_valide(s)?;
-    if p.len() < PSEUDO_NOUVEAU_MIN {
-        return Err(Error::PseudoLongueur);
-    }
-    if p.contains('-') {
-        return Err(Error::PseudoCaracteres);
     }
     Ok(p)
 }
@@ -132,12 +115,12 @@ pub fn sans_accents(p: &str) -> String {
 }
 
 /// Pseudo de SALON (décision du propriétaire du 6 décembre, campagne d'essais, n° 27) : la règle
-/// de [`pseudo_valide`], et en plus les lettres latines accentuées précomposées (« Chloé »,
+/// de [`pseudo_nouveau`], et en plus les lettres latines accentuées précomposées (« Chloé »,
 /// « Noël », « François ») : après nettoyage (NFC), chaque caractère non ASCII doit se
 /// décomposer (NFD) en une lettre ASCII suivie d'accents U+0300 à U+036F seulement, et le pseudo
-/// sans ses accents doit suivre [`pseudo_valide`]. Rendu : la forme NFC, accents gardés. « ø »,
+/// sans ses accents doit suivre [`pseudo_nouveau`]. Rendu : la forme NFC, accents gardés. « ø »,
 /// « ß », « œ » (sans décomposition) et toute marque isolée restent refusés. Le pseudo du COMPTE
-/// reste sans accent : [`pseudo_valide`] n'est pas changé.
+/// reste sans accent : [`pseudo_nouveau`] n'est pas changé.
 pub fn pseudo_salon_valide(s: &str) -> Result<String> {
     if s.len() > PSEUDO_BRUT_MAX {
         return Err(Error::PseudoLongueur);
@@ -160,7 +143,7 @@ pub fn pseudo_salon_valide(s: &str) -> Result<String> {
     }
     // Un accent ne change pas le nombre de graphèmes : longueur, séparateurs, écriture comme
     // pour le compte, sur la forme sans accents.
-    pseudo_valide(&sans_accents(&p))?;
+    pseudo_nouveau(&sans_accents(&p))?;
     Ok(p)
 }
 
@@ -172,7 +155,7 @@ pub fn pseudo_salon_canon(pseudo: &str) -> String {
 }
 
 /// Forme canonique (`p_canon` du compte) d'un pseudo déjà rendu par
-/// [`pseudo_valide`] : voir l'en-tête du module. « Lea », « LEA » et « le_a » ont la même.
+/// [`pseudo_nouveau`] : voir l'en-tête du module. « Lea », « LEA » et « le_a » ont la même.
 pub fn pseudo_canon(pseudo: &str) -> String {
     let bas: String = pseudo.nfkc().collect::<String>().to_lowercase();
     // Squelette UTS #39, puis minuscules de nouveau (le squelette peut redonner des majuscules).

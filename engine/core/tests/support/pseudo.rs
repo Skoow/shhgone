@@ -2,9 +2,7 @@
 //! (`compte-v3.json`). Les sorties attendues sont écrites à la main (relues).
 use super::hex;
 use serde_json::{Value, json};
-use shhdrop_core::compte::{
-    PSEUDOS_RESERVES, pseudo_canon, pseudo_nouveau, pseudo_reserve, pseudo_valide,
-};
+use shhdrop_core::compte::{PSEUDOS_RESERVES, pseudo_canon, pseudo_nouveau, pseudo_reserve};
 
 fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_else(|| panic!("texte attendu : {v}"))
@@ -109,15 +107,11 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         ),
         ("hangul", "김민수".into(), P::Err("pseudo_caracteres")),
         ("arabe", "علي".into(), P::Err("pseudo_caracteres")),
-        ("devanagari", "हिन्दी".into(), P::Err("pseudo_caracteres")),
-        ("chiffres_seuls", "42".into(), P::Id("42")),
-        // `_` partout sauf en premier ; `-` seulement dans un pseudo déjà pris (D42-159) ; ils
-        // disparaissent de p_canon (« Jean-Luc », « jean_luc » et « JeanLuc » : un seul pseudo).
-        (
-            "tiret",
-            "Jean-Luc".into(),
-            P::Ok("Jean-Luc", "jeanluc", false),
-        ),
+        ("devanagari", "हिन्दी".into(), P::Err("pseudo_longueur")),
+        ("chiffres_seuls", "427".into(), P::Id("427")),
+        // `_` partout sauf en premier, absent de p_canon (« jean_luc » et « JeanLuc » : un seul
+        // pseudo) ; `-` refusé.
+        ("tiret", "Jean-Luc".into(), P::Err("pseudo_caracteres")),
         (
             "souligne",
             "jean_luc".into(),
@@ -131,7 +125,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "separateurs_multiples",
             "x-1-y".into(),
-            P::Ok("x-1-y", "xly", false),
+            P::Err("pseudo_caracteres"),
         ),
         (
             "separateur_debut",
@@ -149,25 +143,22 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "separateurs_doubles",
             "ab--cd".into(),
-            P::Ok("ab--cd", "abcd", false),
+            P::Err("pseudo_caracteres"),
         ),
         (
             "separateurs_mixtes",
             "a-_b".into(),
-            P::Ok("a-_b", "ab", false),
-        ),
-        (
-            "separateurs_seuls",
-            "--".into(),
             P::Err("pseudo_caracteres"),
         ),
-        ("reserve_avec_tiret", "ad-min".into(), P::Reserve),
+        ("separateurs_seuls", "--".into(), P::Err("pseudo_longueur")),
+        ("reserve_avec_souligne", "ad_min".into(), P::Reserve),
         (
             "invisibles_retires",
             "L\u{200B}éa\u{202E}".into(),
             P::Err("pseudo_caracteres"), /* A-Z, a-z, 0-9 seulement */
         ),
-        ("deux_graphemes", "ab".into(), P::Id("ab")),
+        ("deux_graphemes", "ab".into(), P::Err("pseudo_longueur")),
+        ("trois_graphemes", "abc".into(), P::Id("abc")),
         (
             "vingt_quatre_graphemes",
             "a".repeat(24),
@@ -225,7 +216,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         ),
         (
             "ponctuation_seule",
-            "..".into(),
+            "...".into(),
             P::Err("pseudo_caracteres"),
         ),
         (
@@ -241,7 +232,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         ),
         (
             "neuf_points_par_grapheme",
-            format!("ab{}", "\u{301}".repeat(8)),
+            format!("abc{}", "\u{301}".repeat(8)),
             P::Err("pseudo_caracteres"),
         ),
         // Réservés (conception §21.5), écrits comme on les tape.
@@ -268,7 +259,7 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
         (
             "reserve_espace_et_tiret",
             "Shh-Drop".into(),
-            P::Reserve, // tiret permis depuis D42-47 : refusé comme réservé (« shhdrop »)
+            P::Err("pseudo_caracteres"),
         ),
         (
             "reserve_moderateur_accent",
@@ -311,14 +302,13 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
 }
 
 pub fn pseudo_json(entree: &str) -> Value {
-    match pseudo_valide(entree) {
+    match pseudo_nouveau(entree) {
         Ok(a) => {
             let c = pseudo_canon(&a);
             json!({
                 "affiche_hex": hex(a.as_bytes()),
                 "p_canon_hex": hex(c.as_bytes()),
                 "reserve": pseudo_reserve(&c),
-                "nouveau": pseudo_nouveau(entree).is_ok(),
             })
         }
         Err(e) => json!({ "error": e.to_string() }),

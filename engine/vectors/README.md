@@ -80,6 +80,8 @@ Référence octet pour octet du moteur du salon (`engine/salon`) : clés, trames
 
 **Régénéré le 2 décembre (D42-67)** : ajouts seulement, sortes `appel_sonne` (`c`, `video`, `pour` : sièges croissants, sans doublon, 1 à 50, ≤ 254) et `appel_refus` (`c`) dans `messages.encode` et `messages.decode` ; aucun cas existant ne change.
 
+**Régénéré le 30 décembre 2026.** Section `pseudo` seulement : la règle du compte (3 caractères au moins, sans `-`) vaut aussi ici ; « Al » refusé, trois entrées allongées à 3 caractères ou plus. Rien d'autre ne change d'un octet.
+
 **Régénéré le 13 novembre.** Aucun cas existant de `cles`, `trames`, `messages`, `texte`, `pseudo` ou `effacement` ne change d'un octet. Ajouts : `cles[].k_maitre` ; sorte de message `rotation` (`messages.encode` : `rotation`, `rotation_n_max` ; `messages.decode` : `rotation_*` ; `trames.coherence` : `rotation_e0_*`, 56 cas au lieu de 48). **Un changement** : `empreinte`, le code de vérification passe de 4 à 5 groupes de 5 chiffres (les quatre premiers groupes sont ceux d'avant) ; comme pour `effacement` le même jour, c'est une fonction pure d'affichage, pas un format sur le fil, d'où un remplacement ici plutôt qu'un nouveau fichier.
 
 Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit : tout est en hex, y compris les trames, et les messages ne donnent leurs octets qu'en hex). Les entrées « dérivées » viennent de SHA-256 d'une étiquette : bloc i = SHA-256(UTF-8(`shhdrop/vecteurs/salon-v3/` + étiquette) ‖ i sur 4 octets gros-boutistes), blocs mis bout à bout ; les valeurs obtenues sont écrites dans chaque cas.
@@ -121,6 +123,8 @@ Référence du compte par passkey et clé de récupération (conception `docs/co
 **Régénéré le 16 décembre (verrou d'ouverture).** Section `coffre_profil` seulement : un cas ajouté (`reglages_verrou`), le JSON du profil tel que le site l'écrit avec le réglage du verrou d'ouverture (`reglages.verrou` = `{ "actif": booléen, "delai": ms }`, délai parmi 0, 60 000, 300 000, 900 000, 3 600 000 ; écrit seulement s'il est choisi ; absent = actif, 300 000 sur le site, 900 000 dans les apps depuis le 30 décembre 2026 ; délai inconnu = absent). Rien d'autre ne change d'un octet.
 
 **Régénéré le 25 décembre (D42-159, D42-160).** `cle_recup`, `recup.texte` et `constants.recup` : texte de 32 caractères (4 octets de contrôle) ; l'ancien texte de 27 caractères, sous `ancien`, est toujours lu (ses cas de saisie sont gardés, les nouveaux commencent par `n_`). `r`, `a_r`, `v_r`, `kek_r` et `env_r` ne changent pas. `pseudo` : champ `nouveau` ; `_` permis partout sauf en premier. Aucun `p_canon` d'un pseudo déjà acceptable ne change.
+
+**Régénéré le 30 décembre 2026.** `pseudo` : une seule règle, 3 à 24 caractères sans `-` (D42-159, D42-188) ; champ `nouveau` retiré, tirets et deux caractères refusés. `coffre_prive`, cas `petit` : les listes `salons`, `recus`, `rejoints` et `envois` de l'ancien service sont retirées (comptes remis à zéro, aucun ancien coffre à lire).
 
 Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit). Textes d'entrée en hex UTF-8 (`entree_hex`, `json_hex`). Entrées fixes : SHA-256(UTF-8(`shhdrop/vecteurs/compte-v3/` + étiquette)), tronqué (`prf/a`, `k_compte/a` sur 32 octets ; `recup/a`, `h/a` sur 16 ; `nonce/prf/a`, `nonce/recup/a`, `nonce/SHH-PROF1/petit` sur 12…).
 
@@ -305,10 +309,12 @@ JSON du coffre privé du compte (`v: 1`), champs de la messagerie et identités 
 
 | Section | Contenu |
 |---|---|
-| `prive` | `json` (texte du coffre) → `relu` : texte réécrit après lecture, octet pour octet, par le site et par le moteur. Coffre vide, coffre ancien (listes, `pass`, `cle_verifiee`), tous les champs de la messagerie dans l'ordre d'écriture (dont `bloque_par`, ajouté le 25 décembre 2026 pour les apps : comptes qui nous ont bloqués, écrit après `demandes`, seulement s'il n'est pas vide ; et `vu_masque`, ajouté le 26 : coches « Vu » coupées, D42-168, écrit seulement si vrai, gardé par le site comme un champ inconnu), champ inconnu d'un contact gardé, champ inconnu de la racine perdu, listes vides non écrites. |
-| `refus` | `json` refusé par les deux (`coffre_illisible`, ou `erreur` : `coffre_version`) : liste absente, entrée sans `id`, secret de mauvaise taille ou en majuscules, niveau ou code faux, doublons, conversation mal formée, `bloque_par` mal formé. |
+| `prive` | `json` (texte du coffre) → `relu` : texte réécrit après lecture, octet pour octet, par le site et par le moteur. Coffre vide, coffre ancien (`pass`, `cle_verifiee`), tous les champs de la messagerie dans l'ordre d'écriture (dont `bloque_par`, ajouté le 25 décembre 2026 pour les apps : comptes qui nous ont bloqués, écrit après `demandes`, seulement s'il n'est pas vide ; et `vu_masque`, ajouté le 26 : coches « Vu » coupées, D42-168, écrit seulement si vrai, gardé par le site comme un champ inconnu), champ inconnu d'un contact gardé, champ inconnu de la racine perdu, listes vides non écrites. |
+| `refus` | `json` refusé par les deux (`coffre_illisible`, ou `erreur` : `coffre_version`) : entrée sans `id`, secret de mauvaise taille ou en majuscules, niveau ou code faux, doublons, conversation mal formée, `bloque_par` mal formé. |
 
 Hors vecteurs, écarts connus : une entrée de liste écrite avec des espaces ou des nombres non canoniques est remise en forme par le site (`JSON.stringify`) et gardée telle quelle par le moteur ; un secret en hex écrit avec des échappements JSON, ou un JSON précédé d'une marque d'ordre d'octets, est lu par le site et refusé par le moteur. Ni l'un ni l'autre n'écrit ces formes.
+
+**Régénéré le 30 décembre 2026** : listes `salons`, `recus`, `rejoints` et `envois` retirées de tous les cas ; cas `liste_absente` retiré.
 
 ## État gardé de la messagerie (`etat-messagerie-v1.json`)
 

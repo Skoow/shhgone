@@ -39,7 +39,7 @@ use crate::garde::{Appareil, Blocage, Secret};
 use crate::preuve::Reconnue;
 use crate::regles::Ik;
 use serde_json::Value;
-use shhdrop_core::compte::{contient_cle_recup, pseudo_valide};
+use shhdrop_core::compte::{contient_cle_recup, pseudo_nouveau};
 use shhdrop_core::texte::sans_accents;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, code_securite,
@@ -891,7 +891,7 @@ struct Identite {
 
 /// Début de pseudo que le serveur accepte : 3 à 24 caractères permis, en minuscules.
 fn debut_valide(debut: &str) -> bool {
-    debut.len() >= 3 && pseudo_valide(debut).is_ok_and(|p| p == debut)
+    pseudo_nouveau(debut).is_ok_and(|p| p == debut)
 }
 
 /// Identité exportée `e`, si elle est celle de l'`ik`.
@@ -1737,7 +1737,7 @@ impl Identite {
             }
             Evenement::Chercher { demande, pseudo } => {
                 // Le nom tel que l'annuaire l'écrit : `autre_ik` le compare à celui des contacts.
-                let Ok(pseudo) = pseudo_valide(&sans_accents(pseudo.trim())) else {
+                let Ok(pseudo) = pseudo_nouveau(&sans_accents(pseudo.trim())) else {
                     let resultat = Ok(None);
                     return out.push(Action::Trouve { demande, resultat });
                 };

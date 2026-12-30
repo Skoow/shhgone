@@ -8,8 +8,7 @@
 //   ajoutées (apps) ; RIEN d'autre (aucune clé, aucun lien). Le serveur ne peut pas l'ouvrir (séquestre retiré le 22 novembre) ; règle
 //   gardée par prudence : rien de secret n'y va. JSON strict `v: 1` ; une version inconnue n'est
 //   ni lue ni réécrite (coffre_version : on n'écrase pas un format plus récent).
-// - Coffre privé : listes salons, recus, rejoints, envois (entrées à `id` unique ; leur contenu
-//   est fixé avec l'historique de l'appareil).
+// - Coffre privé : clés, contacts et réglages de la messagerie (CoffrePrive).
 // - Écriture : `if_gen` = gen connu, coffre scellé avec gen + 1 ; 409 → relecture du coffre du
 //   serveur, les modifications en attente sont rejouées dessus (fusion), nouvel essai (3 au plus).
 //   Un gen plus petit que le plus grand vu est refusé (coffre_recule : retour en arrière du
@@ -112,16 +111,17 @@ export type Profil = {
   langue: string;
   reglages: Reglages;
   pass: string | null;
+  /**
+   * Rappel des 6 mois (28 novembre) : mois (« AAAA-MM ») de la dernière preuve que la personne a sa clé de
+   * récupération ; écrit seulement s'il est connu.
+   */
+  cleVerifiee?: string;
   /** Champs inconnus de la racine, réécrits en dernier (dont `identites`, photos des identités ajoutées des apps). */
   inconnus?: Record<string, unknown>;
 };
-const CONNUS_PROFIL: readonly string[] = ["v", "pseudo", "photo", "langue", "reglages", "pass"];
+const CONNUS_PROFIL: readonly string[] = ["v", "pseudo", "photo", "langue", "reglages", "pass", "cle_verifiee"];
 
-/**
- * Entrée d'une liste du coffre privé. Les quatre listes (salons, recus, rejoints, envois) viennent
- * de l'ancien service (D42-30, D42-69, D42-75) : le site ne s'en sert plus et les réécrit telles
- * quelles, l'app les exige (à retirer des deux côtés à la fois, avec les vecteurs communs).
- */
+/** Entrée de la liste `pass`. */
 export type EntreePrivee = { id: string } & Record<string, unknown>;
 /**
  * `pass` (conception du paiement §6.2, DP-8) : pass des offres payantes, dans le coffre PRIVÉ
@@ -169,10 +169,6 @@ export type BloqueInfo = { ik: string; pseudo: string; nom: string; depuis: numb
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
 export type ConversationCoffre = { ik: string; sConv: string };
 export type CoffrePrive = {
-  salons: EntreePrivee[];
-  recus: EntreePrivee[];
-  rejoints: EntreePrivee[];
-  envois: EntreePrivee[];
   pass?: EntreePrivee[];
   cleVerifiee?: string;
   identite?: string;
@@ -195,7 +191,6 @@ export type CoffrePrive = {
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
-const LISTES = ["salons", "recus", "rejoints", "envois"] as const;
 /** Hex minuscule de 32 et de 16 octets exactement. */
 const HEX32 = /^[0-9a-f]{64}$/;
 const HEX16 = /^[0-9a-f]{32}$/;
@@ -273,9 +268,9 @@ const MESSAGERIE = [
   ["demandes", (v: unknown) => (typeof v === "string" && /^[0-9a-f]{4}(?:[0-9a-f]{80}){1,255}$/.test(v) ? v : null), false],
 ] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown, boolean, ((v: unknown) => unknown)?])[];
 
-const CONNUS: readonly string[] = ["v", ...LISTES, "pass", "cle_verifiee", ...MESSAGERIE.map(([k]) => k), "bloque_par", "scannes", "bloques_infos"];
+const CONNUS: readonly string[] = ["v", "pass", "cle_verifiee", ...MESSAGERIE.map(([k]) => k), "bloque_par", "scannes", "bloques_infos"];
 
-export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });
+export const priveVide = (): CoffrePrive => ({});
 
 const LANGUES = ["fr", "en"];
 const enc = (v: unknown) => utf8(JSON.stringify(v));
@@ -317,6 +312,7 @@ export function profilEnJson(p: Profil): Bytes {
     langue: p.langue,
     reglages,
     pass: typeof p.pass === "string" ? p.pass : null,
+    ...(p.cleVerifiee === undefined ? {} : { cle_verifiee: p.cleVerifiee }),
     ...p.inconnus,
   });
 }
@@ -353,6 +349,7 @@ export function profilDeJson(b: Uint8Array): Profil {
     langue: o.langue,
     reglages: { proposerProfil: bool("proposer_profil", true), ...(theme && { theme }), ...(verrou && { verrou }) },
     pass: typeof o.pass === "string" ? o.pass : null,
+    ...(typeof o.cle_verifiee === "string" && MOIS_CLE.test(o.cle_verifiee) && { cleVerifiee: o.cle_verifiee }),
     ...inconnusDe(o, CONNUS_PROFIL),
   };
 }
@@ -368,7 +365,7 @@ function liste(v: unknown): EntreePrivee[] {
 }
 
 export function priveEnJson(p: CoffrePrive): Bytes {
-  const o: Record<string, unknown> = { v: 1, salons: liste(p.salons), recus: liste(p.recus), rejoints: liste(p.rejoints), envois: liste(p.envois) };
+  const o: Record<string, unknown> = { v: 1 };
   if (p.pass !== undefined && p.pass.length > 0) o.pass = liste(p.pass);
   if (p.cleVerifiee !== undefined) {
     if (!MOIS_CLE.test(p.cleVerifiee)) throw new Error("coffre_invalide");
@@ -403,7 +400,6 @@ export function priveEnJson(p: CoffrePrive): Bytes {
 export function priveDeJson(b: Uint8Array): CoffrePrive {
   const o = lireJson(b);
   const out = priveVide();
-  for (const k of LISTES) out[k] = liste(o[k]);
   if (o.pass !== undefined) out.pass = liste(o.pass);
   if (o.cle_verifiee !== undefined) {
     if (typeof o.cle_verifiee !== "string" || !MOIS_CLE.test(o.cle_verifiee)) throw illisible();

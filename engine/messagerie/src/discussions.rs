@@ -23,8 +23,10 @@
 //! attend. Un essai de code est donc gardé avant que l'app sache s'il était bon, et un message
 //! protégé ouvert n'est déjà plus sur le disque quand son contenu est rendu.
 use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
+use crate::fil::{
+    Avant, Confie, Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece,
+};
 pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
-use crate::fil::{Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece};
 use crate::garde::{JOUR, Secret};
 use crate::preuve::{
     ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
@@ -75,6 +77,13 @@ pub enum Refus {
         reste: u8,
     },
     Moteur(Error),
+}
+
+/// Mon geste qui n'est jamais parti ([`Action::GestePerdu`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GestePerdu {
+    Modification,
+    Reaction,
 }
 
 /// Message à envoyer. Les textes sont nettoyés ici ([`preparer_texte`]).
@@ -131,6 +140,9 @@ pub enum Evenement {
         demande: u64,
         resultat: Result<Option<Id>, conversations::Erreur>,
     },
+    /// Le geste pris par les conversations sous `envoi` ([`Discussions::gestes`]) est déposé, ou
+    /// `perdu` pour toujours.
+    GesteFini { ik: Ik, envoi: Id, perdu: bool },
     /// Réponse à [`Action::Ranger`] et à [`Action::Effacer`].
     Range { ecriture: u64, ok: bool },
     /// L'heure d'un [`Action::Reveiller`] est passée ; aussi quand l'heure du serveur avance et au
@@ -267,6 +279,9 @@ pub enum Action {
     /// La coche verte du contact devient grise ([`Coche::suspect`]) : à écrire, puis répondre
     /// [`Evenement::SuspectNote`] ; redit à chaque ouverture jusque-là.
     Suspect { ik: Ik },
+    /// Ma modification ou ma réaction sur le message `id` ne partira jamais : il est redevenu
+    /// comme avant, à dire à la personne.
+    GestePerdu { ik: Ik, id: Id, geste: GestePerdu },
     /// Signer `enonce` (ECDSA P-256, SHA-256, DER) avec la clé du téléphone, dans sa puce, sans
     /// rien demander à la personne, puis répondre [`Evenement::Signe`].
     Signer {
@@ -303,6 +318,7 @@ enum Apres {
     Remis(u64),
     Reponse(u64, Result<Option<Id>, Refus>),
     Contenu(u64, Id, Contenu),
+    GestePerdu(Id, GestePerdu),
 }
 
 /// Rangement en cours.
@@ -345,8 +361,8 @@ enum Signature {
 }
 
 pub struct Discussions {
-    /// Mon `IK`.
-    moi: Ik,
+    /// Mon `IK` ; rien : conversations pas ouvertes, tout ce qui leur est destiné attend.
+    moi: Option<Ik>,
     compte: String,
     discussions: BTreeMap<Ik, Discussion>,
     ecritures: BTreeMap<u64, Ecriture>,
@@ -380,6 +396,12 @@ fn minuteur_de(l: &Ligne) -> u8 {
     }
 }
 
+/// Minuteur d'un geste sur le message `l` : il peut partir tant que `l` existe (sa copie est oubliée
+/// avec lui) ; « Dès lu », aucune copie n'est gardée une fois déposé.
+fn minuteur_geste(l: &Ligne) -> u8 {
+    if l.minuteur == 1 { 1 } else { SEPT_JOURS }
+}
+
 /// Ma demande peut encore être jugée : sans réponse, ou marquée « sans réponse » trop tôt.
 fn preuve_reste(l: &Ligne) -> bool {
     let tard = Some(Verdict::SansReponse);
@@ -391,9 +413,9 @@ fn ma_preuve(l: &Ligne) -> bool {
     matches!(l.corps, Corps::PreuvePosee { .. })
 }
 
-/// Une copie peut rester pour un renvoi : mon message, ou ma réponse à sa question.
+/// Une copie peut rester pour un renvoi : mon message, mon geste, ou ma réponse à sa question.
 fn copie(l: &Ligne) -> bool {
-    l.moi || matches!(l.corps, Corps::QuestionRecue { .. })
+    l.moi || l.geste || matches!(l.corps, Corps::QuestionRecue { .. })
 }
 
 /// Ma demande de preuve attend encore.
@@ -482,6 +504,7 @@ impl Discussion {
             non_lu: false,
             ma_reaction: None,
             sa_reaction: None,
+            geste: false,
         });
         let message = true;
         let quoi = Quoi::Ecrire {
@@ -577,7 +600,8 @@ impl Discussion {
         let t = cx.maintenant;
         match acte {
             Acte::Reagir(emoji) => {
-                let minuteur = minuteur_de(self.ordinaire(&id)?);
+                let l = self.ordinaire(&id)?;
+                let (minuteur, avant) = (minuteur_geste(l), l.ma_reaction.clone());
                 let message = Message::Reaction {
                     cible: id,
                     emoji: emoji.clone(),
@@ -586,14 +610,16 @@ impl Discussion {
                 if let Some(l) = self.fil.changer(&id) {
                     basculer(&mut l.ma_reaction, &emoji);
                 }
-                self.fil.sortir(Some(id), ecrire(donnees, minuteur));
+                let avant = Avant::Reaction { avant, emoji };
+                self.fil.sortir_geste(id, ecrire(donnees, minuteur), avant);
             }
             Acte::Modifier(x) => {
                 let l = self.ordinaire(&id)?;
-                let (heure, minuteur) = (l.heure, l.minuteur);
-                let Corps::Texte { cite, .. } = l.corps else {
+                let (heure, minuteur, modifie) = (l.heure, minuteur_geste(l), l.modifie);
+                let Corps::Texte { x: ancien, cite } = &l.corps else {
                     return Err(Refus::Interdit);
                 };
+                let (ancien, cite) = (ancien.clone(), *cite);
                 if !l.moi || l.vu.is_some() || l.etat == Etat::Echec {
                     return Err(Refus::Interdit);
                 }
@@ -607,7 +633,10 @@ impl Discussion {
                     let modif = enveloppe(neuf()?, t, modif).map_err(Refus::Moteur)?;
                     let (ids, par) = (vec![id], Some(remplace));
                     self.fil.sortir(Some(id), Quoi::Oublier { ids, par });
-                    self.fil.sortir(Some(id), ecrire(modif, minuteur));
+                    let x = ancien;
+                    let avant = self.fil.reprendre_texte(&id);
+                    let avant = avant.unwrap_or(Avant::Texte { x, modifie });
+                    self.fil.sortir_geste(id, ecrire(modif, minuteur), avant);
                 } else {
                     self.fil.remplacer(&id, remplace);
                 }
@@ -677,6 +706,41 @@ impl Discussion {
             }
         }
         Ok(())
+    }
+
+    /// Mon geste sur `cible` est perdu : la ligne redevient comme avant lui. `rang` : ceux des
+    /// `gestes` d'avant lui, qui ne changent pas.
+    fn defaire(&mut self, cible: Id, avant: Avant, rang: usize) {
+        let geste = match avant {
+            Avant::Texte { x, modifie } => {
+                if let Some(l) = self.fil.changer(&cible)
+                    && let Corps::Texte { x: texte, .. } = &mut l.corps
+                {
+                    (*texte, l.modifie) = (x, modifie);
+                }
+                GestePerdu::Modification
+            }
+            Avant::Reaction {
+                avant: mut etat, ..
+            } => {
+                let confies = self.fil.gestes.iter_mut().skip(rang);
+                let confies = confies.filter(|g| g.cible == cible);
+                let sortie = self.fil.sortie.iter_mut();
+                let sortie = sortie.filter(|s| s.cible == Some(cible));
+                let suivants = confies.map(|g| &mut g.avant);
+                for a in suivants.chain(sortie.filter_map(|s| s.avant.as_mut())) {
+                    if let Avant::Reaction { avant, emoji } = a {
+                        avant.clone_from(&etat);
+                        basculer(&mut etat, emoji);
+                    }
+                }
+                if let Some(l) = self.fil.changer(&cible) {
+                    l.ma_reaction = etat;
+                }
+                GestePerdu::Reaction
+            }
+        };
+        self.apres.push(Apres::GestePerdu(cible, geste));
     }
 
     /// Message protégé reçu, fermé : ouvert par Face ID (`None`) ou par ce code.
@@ -927,6 +991,7 @@ impl Discussion {
             non_lu,
             ma_reaction: None,
             sa_reaction: None,
+            geste: false,
         };
         if !l.echue(cx.maintenant) {
             self.fil.ajouter(l);
@@ -941,8 +1006,7 @@ impl Discussion {
     fn jamais_vus(&mut self, mut ids: Vec<Id>) {
         ids.retain(|id| {
             let parti = self.fil.parti(id);
-            self.fil.sortie.retain(|s| s.cible != Some(*id));
-            self.fil.tete_touchee = true;
+            self.fil.lacher(id);
             if let Some(l) = self.fil.changer(id) {
                 l.etat = Etat::NonVu;
                 // « Dès lu », message protégé, question : aucune copie n'est gardée.
@@ -1003,8 +1067,9 @@ impl Discussion {
                 }
             }
             Message::Reaction { cible, emoji } => {
+                let connue = self.fil.par_id.contains_key(&id) || self.fil.passes.contains(&id);
                 if self.ordinaire(&cible).is_ok()
-                    && !self.fil.passes.contains(&id)
+                    && !connue
                     && let Some(l) = self.fil.changer(&cible)
                 {
                     basculer(&mut l.sa_reaction, &emoji);
@@ -1345,7 +1410,7 @@ impl Discussion {
                 if lecture.reste_ms(maintenant_ms) == Some(0))
         };
         let echus = self.fil.lignes.values().filter(|l| lu(l) || l.echue(t));
-        let mut non_vus = Vec::new();
+        let (mut non_vus, mut gestes) = (Vec::new(), Vec::new());
         for id in echus.map(|l| l.id).collect::<Vec<_>>() {
             let Some(l) = self.fil.ligne(&id) else {
                 continue;
@@ -1355,11 +1420,16 @@ impl Discussion {
             } else {
                 let non_vu = l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
                 if !non_vu {
+                    gestes.extend(l.geste.then_some(id));
                     self.fil.retirer(&id);
                     continue;
                 }
                 non_vus.push(id);
             }
+        }
+        if !gestes.is_empty() {
+            let (ids, par) = (gestes, None);
+            self.fil.sortir(None, Quoi::Oublier { ids, par });
         }
         self.jamais_vus(non_vus.clone());
         // Leur jour d'affichage est déjà passé aussi.
@@ -1423,8 +1493,14 @@ impl Discussion {
 
 impl Discussions {
     /// `compte` : empreinte du compte, écrite dans chaque enregistrement. Un enregistrement
-    /// illisible ou d'un autre compte est effacé.
-    pub fn ouvrir(cx: &Cx, moi: Ik, compte: String, l: Vec<Enregistrement>) -> (Self, Vec<Action>) {
+    /// illisible ou d'un autre compte est effacé. Ce qui est échu part avant tout affichage. Sans
+    /// `moi` : lisibles sans réseau, jusqu'à [`Discussions::reprendre`].
+    pub fn ouvrir(
+        cx: &Cx,
+        moi: Option<Ik>,
+        compte: String,
+        l: Vec<Enregistrement>,
+    ) -> (Self, Vec<Action>) {
         let mut m = Self {
             moi,
             compte,
@@ -1453,6 +1529,14 @@ impl Discussions {
         (m, out)
     }
 
+    /// Les conversations viennent de s'ouvrir, pour l'identité `moi`.
+    pub fn reprendre(&mut self, cx: &Cx, moi: Ik) -> Vec<Action> {
+        let mut out = Vec::new();
+        self.moi = Some(moi);
+        self.suivre(cx, &mut out);
+        out
+    }
+
     pub fn traiter(&mut self, cx: &Cx, e: Evenement) -> Vec<Action> {
         let mut out = Vec::new();
         match e {
@@ -1465,7 +1549,8 @@ impl Discussions {
             } => {
                 let d = self.discussions.entry(ik).or_default();
                 d.echoir(cx);
-                let telephone = telephone.map(|cle| (cle, ik, self.moi));
+                let telephone = telephone.zip(self.moi);
+                let telephone = telephone.map(|(cle, moi)| (cle, ik, moi));
                 d.recevoir(cx, donnees, minuteur, telephone);
                 d.minuter_preuves(cx);
                 d.apres.push(Apres::Remis(remise));
@@ -1497,6 +1582,17 @@ impl Discussions {
             }
             Evenement::Signe { demande, signature } => self.signe(demande, signature),
             Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
+            Evenement::GesteFini { ik, envoi, perdu } => {
+                if let Some(d) = self.discussions.get_mut(&ik)
+                    && let Some(i) = d.fil.gestes.iter().position(|g| g.envoi == envoi)
+                {
+                    let g = d.fil.gestes.remove(i);
+                    d.fil.tete_touchee = true;
+                    if perdu {
+                        d.defaire(g.cible, g.avant, i);
+                    }
+                }
+            }
             Evenement::Range { ecriture, ok } => self.range(cx, ecriture, ok, &mut out),
             Evenement::Heure => self.reveil = None,
             Evenement::Envoyer {
@@ -1673,14 +1769,28 @@ impl Discussions {
             return;
         };
         d.fil.tete_touchee = true;
-        if let Some(s) = d.fil.sortie.remove(i)
-            && matches!(s.quoi, Quoi::Ecrire { message: true, .. })
-            && let Some(l) = s.cible.and_then(|c| d.fil.changer(&c))
+        let Some(s) = d.fil.sortie.remove(i) else {
+            return;
+        };
+        let Some(cible) = s.cible else {
+            return;
+        };
+        if matches!(s.quoi, Quoi::Ecrire { message: true, .. })
+            && let Some(l) = d.fil.changer(&cible)
         {
             l.etat = match resultat {
                 Ok(Some(envoi)) => Etat::Confie(envoi),
                 _ => Etat::Echec,
             };
+        }
+        match (s.avant, resultat) {
+            (Some(avant), Ok(Some(envoi))) => d.fil.gestes.push(Confie {
+                envoi,
+                cible,
+                avant,
+            }),
+            (Some(avant), _) => d.defaire(cible, avant, d.fil.gestes.len()),
+            (None, _) => {}
         }
     }
 
@@ -1737,6 +1847,7 @@ impl Discussions {
                     resultat: absent,
                 },
             },
+            Apres::GestePerdu(id, geste) => Action::GestePerdu { ik, id, geste },
         });
     }
 
@@ -1801,7 +1912,7 @@ impl Discussions {
         let occupees: BTreeSet<Ik> = self.ecritures.values().map(|e| e.ik).collect();
         for (ik, d) in &mut self.discussions {
             d.echoir(cx);
-            if d.fil.suspect && !d.suspect_dit {
+            if d.fil.suspect && !d.suspect_dit && self.moi.is_some() {
                 d.suspect_dit = true;
                 out.push(Action::Suspect { ik: *ik });
             }
@@ -1840,6 +1951,9 @@ impl Discussions {
                 }
             }
             let f = &mut d.fil;
+            let Some(moi) = &self.moi else {
+                continue;
+            };
             if d.en_cours.is_some() || d.attente > cx.t {
                 continue;
             }
@@ -1867,7 +1981,7 @@ impl Discussions {
                             out.push(Action::Signer {
                                 demande: self.numero,
                                 ik: *ik,
-                                enonce: enonce_telephone(&id, cx.maintenant, &self.moi, ik),
+                                enonce: enonce_telephone(&id, cx.maintenant, moi, ik),
                             });
                         }
                     }
@@ -1939,6 +2053,12 @@ impl Discussions {
         let mut l: Vec<_> = self.discussions.iter().map(resume).collect();
         l.sort_by_key(|r| (!r.epinglee, r.non_lus == 0, Reverse(r.activite)));
         l
+    }
+
+    /// Mes gestes pris par les conversations, à suivre jusqu'à [`Evenement::GesteFini`].
+    pub fn gestes(&self) -> impl Iterator<Item = (Ik, Id)> {
+        let l = self.discussions.iter();
+        l.flat_map(|(ik, d)| d.fil.gestes.iter().map(|g| (*ik, g.envoi)))
     }
 
     pub(crate) fn avec(&self) -> impl Iterator<Item = &Ik> {

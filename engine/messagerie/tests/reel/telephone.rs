@@ -129,6 +129,8 @@ fn app(compte: &Compte, vus: [u64; 2], jetons: &Option<Vec<u8>>, l: &BTreeMap<So
         jetons: jetons.clone().map(Zeroizing::new),
         departs: notes.collect(),
         ecarts: Vec::new(),
+        hors_ligne: None,
+        demarrage: None,
     })
 }
 
@@ -315,6 +317,7 @@ impl Tel {
                 None => return,
             },
             Action::Couper(c) => panic!("le téléphone fait plus que permis : {c:?}"),
+            Action::HorsLigne { .. } => panic!("démarrage inconnu"),
             Action::Ecarts { octets } => {
                 panic!("contrat rompu : {}", String::from_utf8_lossy(&octets))
             }

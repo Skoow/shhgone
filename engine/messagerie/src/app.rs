@@ -30,20 +30,28 @@
 //! - **Heure** (D42-218) : celle du serveur, jamais celle du téléphone ([`Moment`]). La plus tardive
 //!   des dates reçues, plus le temps passé depuis à l'horloge monotone : une réponse lente ou
 //!   rejouée ne la recule pas. Rien n'est ouvert avant la première.
+//! - **Sans réseau après une relance** (30 décembre 2026) : l'app garde cette heure avec le compteur du
+//!   téléphone et l'identifiant de son démarrage ([`Action::HorsLigne`]). Même démarrage : l'heure est
+//!   exacte, les fils gardés se lisent dès [`Evenement::Ouvrir`], ce qui est échu en est parti avant,
+//!   le reste part à son heure ; ce qu'on écrit attend l'ouverture. Téléphone redémarré, ou compteur
+//!   qui recule : [`Erreur::SansHeure`], fermée jusqu'au réseau. Le serveur ne peut alors rien
+//!   vérifier (session, compte) : rien d'autre n'est ouvert.
 //!
 //! Les demandes de l'app sont numérotées sous 2^62 : au-dessus, les numéros sont ceux de la
 //! machine.
 use crate::annuaire::Niveau;
 use crate::appels::{self, Appels, Qui, Vue};
-use crate::coffres::{self, Bouclier, Coffre, ErreurEcriture, IdIdentite, Prive, Profil};
+use crate::coffres::{self, Bouclier, Coffre, Contact, ErreurEcriture, IdIdentite, Prive, Profil};
 use crate::contacts::{self, Contacts};
 use crate::contrats::{self, Constat, Contrat, Coupe, Ecarts, Veilleur};
 use crate::conversations::{self, Conversations, Cx, Enregistrement};
 use crate::discussions::{self, Discussions};
-use crate::garde::Secret;
+use crate::garde::{Secret, entier, liste, octets};
 use crate::preuve::ClePub;
 use crate::profil::{self, Changement, CoffreProfil};
 use crate::regles::Ik;
+use serde_json::{Value, json};
+use shhdrop_core::encoding::b64u;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Numéros de la machine : messages d'appel et identifiants du relais demandés aux
@@ -96,6 +104,58 @@ pub struct Ouverture {
     pub departs: Vec<(IdIdentite, Secret)>,
     /// Écarts gardés ([`Action::Ecarts`]) ; absents : aucun.
     pub ecarts: Vec<u8>,
+    /// [`Action::HorsLigne`] gardé, déchiffré par l'app ; absent ou illisible : vide.
+    pub hors_ligne: Option<Secret>,
+    /// Identifiant du démarrage du téléphone : `kern.bootsessionuuid` sur iOS,
+    /// `Settings.Global.BOOT_COUNT` sur Android ; `None` s'il est inconnu : rien ne s'ouvre sans
+    /// réseau. Jamais l'heure du démarrage : elle suit l'horloge murale.
+    pub demarrage: Option<String>,
+}
+
+/// Une date est entière en secondes : l'heure gardée peut retarder d'autant.
+const ANCRE_MS: u64 = 1000;
+
+/// De quoi lire les fils gardés sans réseau ([`Action::HorsLigne`]).
+#[derive(Clone, Default)]
+struct HorsLigne {
+    /// [`App`] : `ecart`, à cette heure monotone.
+    ecart: u64,
+    t: u64,
+    /// Pseudo de chaque contact, toutes identités comprises : le coffre privé est au serveur.
+    noms: BTreeMap<Ik, String>,
+    /// Coches « Vu » coupées : un accusé écrit sans réseau respecte ce choix.
+    vu_masque: bool,
+}
+
+impl HorsLigne {
+    fn en_octets(&self, compte: &str, demarrage: &str) -> Secret {
+        let noms = self.noms.iter().map(|(ik, x)| json!([b64u(ik), x]));
+        let v = json!({
+            "c": compte,
+            "demarrage": demarrage,
+            "ecart": self.ecart,
+            "t": self.t,
+            "noms": noms.collect::<Vec<_>>(),
+            "vu_masque": self.vu_masque,
+        });
+        Secret::new(v.to_string().into_bytes())
+    }
+
+    /// `None` : illisible, d'un autre compte ou d'un autre démarrage.
+    fn lire(o: &[u8], compte: &str, demarrage: &str) -> Option<Self> {
+        let v: Value = serde_json::from_slice(o).ok()?;
+        let nom = |x: &Value| {
+            let ik = octets(x.get(0)?)?.try_into().ok()?;
+            Some((ik, x.get(1)?.as_str()?.to_owned()))
+        };
+        let ici = v.get("c")? == compte && v.get("demarrage")? == demarrage;
+        ici.then_some(HorsLigne {
+            ecart: entier(v.get("ecart")?)?,
+            t: entier(v.get("t")?)?,
+            noms: liste(v.get("noms")?, nom)?.into_iter().collect(),
+            vu_masque: v.get("vu_masque")?.as_bool()?,
+        })
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -104,7 +164,8 @@ pub enum Erreur {
     Profil(ErreurEcriture),
     /// Coffre privé ou inscription.
     Contacts(contacts::Erreur),
-    /// Aucune réponse datée du serveur : l'heure est inconnue.
+    /// Aucune réponse datée du serveur, et téléphone redémarré depuis la dernière : l'heure est
+    /// inconnue, l'app attend le réseau.
     SansHeure,
     /// Ouverture déjà en cours, ou déjà faite.
     EnCours,
@@ -122,7 +183,8 @@ pub enum Evenement {
     /// `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
     Contacts(contacts::Evenement),
     /// `contacts::Evenement::OuvrirIdentite`, avec les discussions gardées de l'identité. Compte pas
-    /// ouvert : `IdentiteAbsente`.
+    /// ouvert : `IdentiteAbsente`, et ses fils se lisent si l'heure est connue ; à refaire une fois
+    /// le compte ouvert, avec les enregistrements relus.
     OuvrirIdentite {
         demande: u64,
         id: IdIdentite,
@@ -186,6 +248,8 @@ pub enum Action {
     /// Garder ces écarts à la place des précédents, sur l'appareil seulement ; effacés par
     /// « Se déconnecter ».
     Ecarts { octets: Vec<u8> },
+    /// Garder ces octets, chiffrés, à la place des précédents ; effacés par « Se déconnecter ».
+    HorsLigne { octets: Secret },
     /// Envoyer [`Evenement::Heure`] à `a` (horloge monotone) ; remplace le réveil demandé avant.
     Reveiller { a: u64 },
 }
@@ -224,11 +288,16 @@ pub struct App {
     reveil: Option<u64>,
     veilleur: Veilleur,
     ecarts: Ecarts,
+    demarrage: Option<String>,
+    /// Ce que l'appareil garde ; sert d'heure au premier événement.
+    hors_ligne: HorsLigne,
     ferme: bool,
 }
 
 impl App {
     pub fn nouvelle(o: Ouverture) -> Self {
+        let garde = o.hors_ligne.as_ref().zip(o.demarrage.as_ref());
+        let garde = garde.and_then(|(x, d)| HorsLigne::lire(x, &o.compte, d));
         Self {
             ecart: 0,
             profil: CoffreProfil::ouvrir(o.profil),
@@ -254,6 +323,8 @@ impl App {
             reveil: None,
             veilleur: Veilleur::default(),
             ecarts: Ecarts::lire(&o.ecarts),
+            demarrage: o.demarrage,
+            hors_ligne: garde.unwrap_or_default(),
             ferme: false,
         }
     }
@@ -266,6 +337,10 @@ impl App {
 
     /// Avec l'heure du serveur ; vrai : elle vient d'avancer.
     fn dater(&mut self, m: &Moment) -> (Cx, bool) {
+        // Même démarrage, compteur qui n'a pas reculé : l'heure gardée vaut encore.
+        if self.ecart == 0 && m.t >= self.hors_ligne.t {
+            self.ecart = self.hors_ligne.ecart;
+        }
         let avant = self.ecart;
         // Une date est toujours un peu en retard (trajet, seconde entière) : la plus tardive est la
         // plus juste.
@@ -282,6 +357,11 @@ impl App {
     /// Profil lu ou écrit en dernier ; rien avant l'ouverture ni après « Se déconnecter ».
     pub fn profil(&self) -> Option<&Profil> {
         self.profil.valeur()
+    }
+
+    /// Pseudo du contact `ik` gardé sur l'appareil, pour les fils lus sans réseau.
+    pub fn nom_garde(&self, ik: &Ik) -> Option<&str> {
+        self.hors_ligne.noms.get(ik).map(String::as_str)
     }
 
     /// Contacts, une fois le profil lu : coffre privé, conversations, QR, code de sécurité.
@@ -441,9 +521,14 @@ impl App {
             } => {
                 // Pas avant le compte : ses messages n'auraient pas de discussion où arriver.
                 if self.appels.is_none() {
+                    if self.ecart > 0 && !self.discussions.contains_key(&Some(id)) {
+                        self.gardees.insert(Some(id), discussions);
+                        self.ouvrir_discussions(cx, Some(id), None, &mut out);
+                    }
                     let resultat = Err(contacts::Erreur::IdentiteAbsente);
                     let a = contacts::Action::Identite { demande, resultat };
-                    return vec![Action::Contacts(a)];
+                    out.push(Action::Contacts(a));
+                    return out;
                 }
                 self.gardees.insert(Some(id), discussions);
                 let e = C::OuvrirIdentite {
@@ -496,6 +581,7 @@ impl App {
             Evenement::Fermer => self.fermer(cx, &mut out),
         }
         self.suivre(cx, &mut out);
+        self.garder(cx, &mut out);
         self.veiller(cx, premier_plan, &mut out);
         self.reveiller(&mut out);
         out
@@ -509,6 +595,7 @@ impl App {
         self.reveils_conv.clear();
         self.reveils_fil.clear();
         self.reveils.retain(|a| *a > cx.t);
+        self.purger(cx, out);
         self.aux_contacts(cx, None, contacts::Evenement::Heure, out);
         self.aux_conversations(cx, || conversations::Evenement::Heure, out);
         self.aux_appels(cx, appels::Evenement::Heure, out);
@@ -567,6 +654,10 @@ impl App {
             return out.push(Action::Ouverte { demande, resultat });
         }
         self.ouverture = Some(demande);
+        if self.ecart > 0 && self.discussions.is_empty() {
+            self.ouvrir_discussions(cx, None, None, out);
+            self.purger(cx, out);
+        }
         if self.profil.valeur().is_some() {
             return self.profil_lu(cx, out);
         }
@@ -617,15 +708,68 @@ impl App {
             return;
         };
         self.appels = Some(Appels::ouvrir(ik));
-        self.ouvrir_discussions(cx, None, ik, out);
+        self.ouvrir_discussions(cx, None, Some(ik), out);
         self.ouverte(Ok(()), out);
     }
 
-    fn ouvrir_discussions(&mut self, cx: &Cx, soi: Soi, moi: Ik, out: &mut Vec<Action>) {
-        let l = self.gardees.remove(&soi).unwrap_or_default();
-        let (m, actions) = Discussions::ouvrir(cx, moi, self.compte.clone(), l);
-        self.discussions.insert(soi, m);
+    /// Sans `moi` : à lire seulement, les conversations ne sont pas ouvertes.
+    fn ouvrir_discussions(&mut self, cx: &Cx, soi: Soi, moi: Option<Ik>, out: &mut Vec<Action>) {
+        let actions = match (self.discussions.get_mut(&soi), moi) {
+            (Some(m), Some(moi)) => m.reprendre(cx, moi),
+            (Some(_), None) => return,
+            (None, _) => {
+                let l = self.gardees.remove(&soi).unwrap_or_default();
+                let (mut m, actions) = Discussions::ouvrir(cx, moi, self.compte.clone(), l);
+                m.masquer_vu(self.hors_ligne.vu_masque);
+                self.discussions.insert(soi, m);
+                actions
+            }
+        };
         self.des_discussions(cx, soi, actions, out);
+    }
+
+    /// Conversations pas encore ouvertes : leurs copies en clair s'effacent à l'heure aussi.
+    fn purger(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let Some(d) = self.depart.as_mut().filter(|_| self.ecart > 0) else {
+            return;
+        };
+        for e in &mut d.enregistrements {
+            let (a, fin) = conversations::purger_garde(e, &self.compte, cx.maintenant);
+            out.extend(a.map(|a| Action::Contacts(contacts::Action::Conversations(a))));
+            let reveil = |fin: u64| cx.t + fin.saturating_sub(cx.maintenant);
+            self.reveils.extend(fin.map(reveil));
+        }
+    }
+
+    /// De quoi relire sans réseau, quand l'heure, un contact ou le réglage a changé.
+    fn garder(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let (Some(demarrage), Some(p)) = (
+            &self.demarrage,
+            self.contacts.as_ref().and_then(Contacts::prive),
+        ) else {
+            return;
+        };
+        let g = &mut self.hors_ligne;
+        let jeux = [&p.premiere]
+            .into_iter()
+            .chain(p.identites.iter().map(|x| &x.jeu));
+        let contacts = || jeux.clone().flat_map(|j| &j.contacts);
+        let memes = contacts().all(|c| g.noms.get(c.ik()).is_some_and(|x| x == c.pseudo()));
+        let memes =
+            memes && g.noms.len() == contacts().map(Contact::ik).collect::<BTreeSet<_>>().len();
+        if memes && g.vu_masque == p.vu_masque && self.ecart < g.ecart + ANCRE_MS {
+            return;
+        }
+        *g = HorsLigne {
+            ecart: self.ecart,
+            t: cx.t,
+            noms: contacts()
+                .map(|c| (*c.ik(), c.pseudo().to_owned()))
+                .collect(),
+            vu_masque: p.vu_masque,
+        };
+        let octets = g.en_octets(&self.compte, demarrage);
+        out.push(Action::HorsLigne { octets });
     }
 
     /// Identité ajoutée ouverte par les contacts : ses discussions et ses appels suivent.
@@ -634,7 +778,7 @@ impl App {
         let ik = m.map(|m| *m.identite().certificat().ik());
         if let (Some(ik), Some(a), None) = (ik, &mut self.appels, self.discussions.get(&Some(id))) {
             a.ajouter(id, ik);
-            self.ouvrir_discussions(cx, Some(id), ik, out);
+            self.ouvrir_discussions(cx, Some(id), Some(ik), out);
         }
     }
 
@@ -654,6 +798,10 @@ impl App {
                     resultat,
                 } => match resultat {
                     Ok(()) => self.profil_lu(cx, out),
+                    // Aucune réponse, et l'heure gardée ne vaut plus.
+                    Err(ErreurEcriture::Echec(coffres::Echec::HorsLigne)) if self.ecart == 0 => {
+                        self.ouverte(Err(Erreur::SansHeure), out)
+                    }
                     Err(e) => self.ouverte(Err(Erreur::Profil(e)), out),
                 },
                 coffres::Action::Fait { demande: PHOTO, .. } => {}
@@ -887,6 +1035,7 @@ impl App {
             e,
             D::Recu { .. }
                 | D::Donne { .. }
+                | D::GesteFini { .. }
                 | D::Heure
                 | D::ArrierePlan
                 | D::Oublier { .. }
@@ -991,7 +1140,7 @@ impl App {
         }
         let toutes = self.discussions.keys().flatten();
         let fermees: Vec<IdIdentite> = toutes
-            .filter(|id| self.conversations(Some(**id)).is_none())
+            .filter(|id| self.appels.is_some() && self.conversations(Some(**id)).is_none())
             .copied()
             .collect();
         for id in fermees {
@@ -1004,11 +1153,18 @@ impl App {
                 a.retirer(id);
             }
         }
-        let mut parties: Vec<(Soi, Ik)> = Vec::new();
+        let (mut parties, mut finis) = (Vec::<(Soi, Ik)>::new(), Vec::new());
         for (soi, d) in &self.discussions {
             if let Some(m) = self.conversations(*soi) {
+                finis.extend(d.gestes().filter_map(|(ik, envoi)| {
+                    let perdu = m.fini(&envoi)?;
+                    Some((*soi, discussions::Evenement::GesteFini { ik, envoi, perdu }))
+                }));
                 parties.extend(d.avec().filter(|ik| !m.gardee(ik)).map(|ik| (*soi, *ik)));
             }
+        }
+        for (soi, e) in finis {
+            self.aux_discussions(cx, soi, e, out);
         }
         for (soi, ik) in parties {
             self.aux_discussions(cx, soi, discussions::Evenement::Oublier { ik }, out);
@@ -1043,6 +1199,7 @@ impl App {
         self.boucliers.clear();
         self.veilleur = Veilleur::default();
         self.ecarts.vider();
+        self.hors_ligne = HorsLigne::default();
         self.ferme = true;
     }
 }

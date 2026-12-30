@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::kdf::{hkdf, sha256};
 use zeroize::Zeroizing;
 
-pub use crate::texte::{PSEUDO_MAX, PSEUDO_MIN, pseudo_canon, pseudo_nouveau, pseudo_valide};
+pub use crate::texte::{PSEUDO_MAX, pseudo_canon, pseudo_nouveau};
 
 /// Clé de 32 octets, effacée à la destruction.
 pub type Cle = Zeroizing<[u8; 32]>;

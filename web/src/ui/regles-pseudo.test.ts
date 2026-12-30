@@ -7,7 +7,7 @@ import { fr } from "../i18n/fr";
 import { PSEUDO_MAX, PSEUDO_MIN, raisonPseudo, reglesPseudo } from "./regles-pseudo";
 
 const racine = new URL("../../../", import.meta.url);
-const vecteurs = JSON.parse(readFileSync(new URL("engine/vectors/compte-v3.json", racine), "utf8")) as { pseudo: { label: string; entree_hex: string; error?: string; nouveau?: boolean }[] };
+const vecteurs = JSON.parse(readFileSync(new URL("engine/vectors/compte-v3.json", racine), "utf8")) as { pseudo: { label: string; entree_hex: string; error?: string }[] };
 
 it("message d'erreur de longueur : les bornes du moteur", () => {
   for (const d of [fr, en]) expect(d["account.err.pseudoLongueur"].match(/\d+/g)!.map(Number)).toEqual([PSEUDO_MIN, PSEUDO_MAX]);
@@ -27,7 +27,6 @@ describe("règles du nom de compte", () => {
       const r = reglesPseudo(v);
       if (c.error === "pseudo_longueur") expect(r.longueur, c.label).toBe(false);
       else if (c.error === "pseudo_caracteres") expect(r.caracteres, c.label).toBe(false);
-      else if (!c.nouveau) expect(r.caracteres && r.longueur, c.label).toBe(false); // « - » ou 2 caractères : refusés (D42-221)
       else expect(r, c.label).toEqual({ lettres: true, speciaux: true, debut: true, caracteres: true, longueur: true });
       // Caractères : les deux lignes de la liste et la place de _ à la fois.
       expect(r.caracteres, c.label).toBe(r.lettres && r.speciaux && r.debut);

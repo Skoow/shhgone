@@ -6,7 +6,7 @@
 //! L'app tient le micro, la caméra et la connexion WebRTC (DTLS-SRTP : le chiffrement du média
 //! n'est pas ici) ; elle fait les actions dans l'ordre et rend ce que WebRTC lui donne
 //! ([`Evenement::Decrit`], [`Evenement::Candidat`], [`Evenement::Lien`]). Les messages d'appel
-//! ([`Action::Signaler`]) partent en trames volatiles de la conversation
+//! ([`Action::Signaler`]) partent dans la conversation
 //! (`conversations::Evenement::SignalerAppel`) ; ceux du contact reviennent par
 //! [`Evenement::Recu`] (`conversations::Action::Appel`, d'un contact seulement).
 //!
@@ -24,14 +24,20 @@
 //!   post-quantique) : l'app en chiffre chaque trame du son et de l'image ([`Paire::Ouvrir`],
 //!   [`Paire::Distante`]). Une description sans clé est refusée.
 //! - Son à débit constant : la taille des paquets ne dit rien de la parole.
-//! - Une trame volatile se perd si la connexion coupe, ou si deux Commits passent pendant son
-//!   trajet : présence et sonnerie sont redites toutes les 5 s tant que ça sonne ; un appel déjà
-//!   sonné ici ne ressonne pas. Un appel fini pour nous (raccroché, refusé, occupé, sonnerie
-//!   finie) est oublié aussitôt ; si l'autre s'y dit encore présent, notre réponse est redite.
+//! - Présence, sonnerie et signaux partent en trames volatiles, perdues si la connexion coupe ou si
+//!   deux Commits passent pendant leur trajet : présence et sonnerie sont redites toutes les 5 s
+//!   tant que ça sonne ou que le lien direct manque ; un appel déjà sonné ici ne ressonne pas.
+//! - Le dernier mot (raccroché, refusé, occupé) est déposé comme un message : gardé avant d'être
+//!   envoyé, renvoyé jusqu'à l'accusé du serveur, poussé à l'autre aussitôt et à sa reconnexion
+//!   sinon. L'appel est alors oublié ici ; si l'autre s'y dit encore présent, il est redit. Le lien
+//!   direct est fermé en même temps ([`Paire::Fermer`]).
+//! - L'autre disparu sans un mot (app morte, téléphone éteint) : raccroché quand le lien direct est
+//!   coupé et sa présence muette depuis [`ABSENT_MS`].
 //! - Micro et caméra : permis par un bail de 3 s ([`Action::Permis`]), redonné chaque seconde tant
 //!   que l'appel vit. À son échéance l'app coupe seule le son et l'image, et les rend au bail suivant ; elle ne
 //!   lâche le micro qu'à l'ordre final.
-//! - Rien n'est gardé : ni ici, ni par le serveur. Un contact hors ligne ne sonne pas.
+//! - Rien n'est gardé de l'appel, sauf son dernier mot, chiffré, tant que l'autre ne l'a pas lu
+//!   (une heure au plus ici, sept jours sur le serveur, comme un message). Un contact hors ligne ne sonne pas.
 use crate::coffres::IdIdentite;
 use crate::contrats::{Constat, Micro};
 use crate::conversations::Cx;
@@ -56,6 +62,10 @@ pub const PRESENCE_MS: u64 = 15_000;
 /// Sans présence depuis ce temps, l'autre est montré « connexion perdue », puis retiré.
 const PRESENCE_DOUTE_MS: u64 = 20_000;
 pub const PRESENCE_PERDUE_MS: u64 = 40_000;
+/// Lien direct coupé et présence muette depuis ce temps : l'autre a disparu, raccroché. Un
+/// changement de réseau (Wi-Fi, 4G) de 10 s ne coupe rien : la présence est alors redite toutes les
+/// 5 s, et il reste une seconde de trajet.
+pub const ABSENT_MS: u64 = 16_000;
 const TIC_MS: u64 = 5_000;
 /// Octets d'un morceau d'offre ou de réponse (le moteur en accepte 3 600).
 pub const MORCEAU: usize = 3_000;
@@ -105,7 +115,7 @@ pub enum Fin {
     Relais,
     /// 4 heures : rappeler.
     Duree,
-    /// Seul depuis une minute.
+    /// Seul depuis une minute, ou l'autre disparu ([`ABSENT_MS`]).
     Seul,
 }
 
@@ -321,7 +331,7 @@ pub enum Action {
     Media { essai: u64, qui: Qui, video: bool },
     /// Arrêter le micro et la caméra de l'entrée `essai`.
     Lacher { essai: u64 },
-    /// Message d'appel pour `qui`, en trame volatile ; réponse [`Evenement::Signale`]. Un seul à
+    /// Message d'appel pour `qui` ; réponse [`Evenement::Signale`]. Un seul à
     /// la fois par contact.
     Signaler {
         n: u64,
@@ -664,6 +674,8 @@ struct Appel {
     /// Ça sonne chez l'autre, jusqu'à cette heure.
     appele: Option<u64>,
     fin_seul: Option<u64>,
+    /// Avec l'autre, sans lien direct depuis cette heure.
+    delie: Option<u64>,
     proche_a: Option<u64>,
     duree_a: Option<u64>,
     reprise: Option<u64>,
@@ -707,6 +719,7 @@ impl Appel {
             bref: None,
             appele: None,
             fin_seul: None,
+            delie: None,
             proche_a: None,
             duree_a: None,
             reprise: None,
@@ -743,6 +756,7 @@ impl Appel {
             self.entree.as_ref().map(|e| e.fin),
             self.appele,
             self.fin_seul,
+            self.absent_a(),
             self.proche_a,
             self.duree_a,
             self.reprise,
@@ -750,6 +764,12 @@ impl Appel {
             self.reessai,
         ];
         l.into_iter().flatten().min()
+    }
+
+    /// Heure à laquelle l'autre, s'il reste muet et sans lien direct, est tenu pour disparu.
+    fn absent_a(&self) -> Option<u64> {
+        let vu = self.autre.as_ref().filter(|_| self.dans)?.vu;
+        Some(self.delie?.max(vu) + ABSENT_MS)
     }
 
     // ---------------------------------------------------------- file d'envoi
@@ -973,6 +993,7 @@ impl Appel {
         match etat {
             EtatLien::Lie => {
                 p.lien = Lien::Lie;
+                self.delie = None;
                 if let Some(a) = &mut self.autre {
                     a.reprises = 0;
                 }
@@ -991,8 +1012,9 @@ impl Appel {
                 }
             }
         }
-        // Peut-être raccroché, sa fin perdue : notre présence la lui fait redire.
+        // Peut-être raccroché, sa fin pas encore lue : notre présence la lui fait redire.
         if etat != EtatLien::Lie {
+            self.delie.get_or_insert(s.t);
             self.annoncer(s, false);
         }
         self.change = true;
@@ -1137,6 +1159,7 @@ impl Appel {
         self.dans = true;
         self.ensemble = false;
         self.debut = self.autre.as_ref().map(|_| s.t);
+        self.delie = self.debut;
         self.id = Some(id);
         self.annoncer(s, true);
         if self.autre.is_some() && self.moi == 0 {
@@ -1168,7 +1191,7 @@ impl Appel {
         self.finir(Reponse::Refus);
     }
 
-    /// Raccroche : l'autre le lit ; une entrée en cours est annulée.
+    /// Raccroche : l'autre le lit, sauf s'il l'a fait le premier ; une entrée en cours est annulée.
     fn quitter(&mut self, s: &mut Sortie) {
         // Micro peut-être déjà demandé : sa réponse le fera arrêter.
         if let Some(e) = self.entree.take() {
@@ -1183,7 +1206,7 @@ impl Appel {
         }
         (self.proche_a, self.duree_a, self.reprise) = (None, None, None);
         self.fin_proche = false;
-        self.debut = None;
+        (self.debut, self.delie) = (None, None);
         self.perimer(|_| true);
         self.file.clear();
         self.bref = match self.issue {
@@ -1191,9 +1214,10 @@ impl Appel {
             Some(Issue::Refus) => Some(Son::Fin),
             _ => self.appele.is_none().then_some(Son::Fin),
         };
-        if let Some(appel) = self.id {
-            self.fini = Some((appel, Reponse::Fin));
-            self.repondre(s, appel, Reponse::Fin);
+        let fini = self.id.map(|appel| (appel, Reponse::Fin));
+        if let Some((appel, fin)) = fini.filter(|_| self.fini != fini) {
+            self.fini = fini;
+            self.repondre(s, appel, fin);
         }
         self.dans = false;
         self.autre = None;
@@ -1262,6 +1286,7 @@ impl Appel {
             Message::AppelRefus { appel, attente }
                 if self.id == Some(appel) && self.dans && self.appele.is_some() =>
             {
+                self.fini = Some((appel, Reponse::Fin));
                 self.sans_reponse(s, if attente { Issue::Occupe } else { Issue::Refus })
             }
             Message::AppelSignal {
@@ -1322,9 +1347,12 @@ impl Appel {
         if self.dans {
             self.ensemble = true;
             self.debut.get_or_insert(s.t);
-            // Un nouveau venu ne sait pas encore que nous sommes là.
-            if nouveau {
+            // Un nouveau venu ne sait pas encore que nous sommes là ; un ancien en doute peut-être.
+            if nouveau || s.t - self.presence >= 2 * TIC_MS {
                 self.annoncer(s, false);
+            }
+            if nouveau {
+                self.delie = Some(s.t);
             }
             self.maj_seul(s.t);
             if self.moi == 0 {
@@ -1433,6 +1461,10 @@ impl Appel {
             self.quitter(s);
             self.erreur = Some(Fin::Seul);
         }
+        if self.absent_a().is_some_and(|a| a <= t) {
+            self.quitter(s);
+            self.erreur = Some(Fin::Seul);
+        }
         if echu(&mut self.proche_a) {
             self.fin_proche = true;
             self.change = true;
@@ -1463,7 +1495,7 @@ impl Appel {
         }
         // Connexion perdue à l'écran dès le doute.
         self.change |= silence.is_some_and(|d| d > PRESENCE_DOUTE_MS);
-        if self.appele.is_some() || s.t - self.presence >= PRESENCE_MS {
+        if self.appele.is_some() || self.delie.is_some() || s.t - self.presence >= PRESENCE_MS {
             self.annoncer(s, true);
         }
         self.sonner(s);

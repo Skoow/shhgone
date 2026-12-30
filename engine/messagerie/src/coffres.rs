@@ -307,8 +307,8 @@ impl Json {
 
 // ------------------------------------------------------------ coffre privé
 
-/// Liste d'entrées à `id` unique (salons, reçus, rejoints, envois, pass) : contenu fixé hors de la
-/// messagerie, gardé tel qu'il a été lu. SECRET (liens).
+/// Liste d'entrées à `id` unique (pass) : contenu fixé hors de la
+/// messagerie, gardé tel qu'il a été lu. SECRET.
 #[derive(Clone, Default)]
 pub struct Liste(Vec<Zeroizing<String>>);
 
@@ -517,12 +517,8 @@ pub struct Conversation {
 }
 
 /// Champs connus de la racine du coffre privé.
-const CHAMPS: [&str; 24] = [
+const CHAMPS: [&str; 20] = [
     "v",
-    "salons",
-    "recus",
-    "rejoints",
-    "envois",
     "pass",
     "cle_verifiee",
     "identite",
@@ -614,10 +610,6 @@ pub struct Ajoutee {
 /// seulement non vides) : un coffre sans eux garde sa forme d'avant.
 #[derive(Clone, Default)]
 pub struct Prive {
-    pub salons: Liste,
-    pub recus: Liste,
-    pub rejoints: Liste,
-    pub envois: Liste,
     pub pass: Liste,
     /// Mois « AAAA-MM » de la dernière preuve que la personne a sa clé de récupération.
     pub cle_verifiee: Option<String>,
@@ -875,7 +867,6 @@ impl Prive {
     /// Lecture stricte ; les champs inconnus de la racine sont gardés, comme sur le site.
     pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
         let o = racine(json)?;
-        let liste = |k: &str| o.get(k).ok_or(Illisible).and_then(|v| Liste::lire(v));
         let bloques_infos = |v: &RawValue| {
             let l = tableau(v)?.into_iter().map(Bloque::lire);
             let l = l.collect::<Option<Vec<_>>>()?;
@@ -886,10 +877,6 @@ impl Prive {
             l.collect::<Option<Vec<_>>>().filter(|l| ajoutees(l))
         };
         Ok(Prive {
-            salons: liste("salons")?,
-            recus: liste("recus")?,
-            rejoints: liste("rejoints")?,
-            envois: liste("envois")?,
             pass: match o.get("pass") {
                 Some(v) => Liste::lire(v)?,
                 None => Liste::default(),
@@ -920,16 +907,6 @@ impl Prive {
         }
         let mut j = Json::nouveau();
         j.brut("{\"v\":1");
-        let listes = [
-            ("salons", &self.salons),
-            ("recus", &self.recus),
-            ("rejoints", &self.rejoints),
-            ("envois", &self.envois),
-        ];
-        for (nom, l) in listes {
-            j.brut(&format!(",\"{nom}\":"));
-            l.ecrire(&mut j);
-        }
         if !self.pass.0.is_empty() {
             j.brut(",\"pass\":");
             self.pass.ecrire(&mut j);

@@ -3,9 +3,9 @@
 //! `web/src/messagerie/appels.test.ts` et, de `web/src/salon/appel.test.ts`, ce qui vaut à deux.
 use shhdrop_messagerie::Relais;
 use shhdrop_messagerie::appels::{
-    APPEL_DUREE_S, Action, Appels, Autre, BAIL_MS, BAIL_REDIT_MS, Candidat, Description, ENTREE_MS,
-    Erreur, Etat, EtatLien, Evenement, Fin, Issue, Lien, MORCEAU, PRESENCE_MS, PRESENCE_PERDUE_MS,
-    Paire, Qui, SEUL_MS, SONNERIE_MS, Son, Vue, description_saine, filtrer_sdp,
+    ABSENT_MS, APPEL_DUREE_S, Action, Appels, Autre, BAIL_MS, BAIL_REDIT_MS, Candidat, Description,
+    ENTREE_MS, Erreur, Etat, EtatLien, Evenement, Fin, Issue, Lien, MORCEAU, PRESENCE_MS,
+    PRESENCE_PERDUE_MS, Paire, Qui, SEUL_MS, SONNERIE_MS, Son, Vue, description_saine, filtrer_sdp,
 };
 use shhdrop_messagerie::contrats::{self, Micro};
 use shhdrop_messagerie::conversations::Cx;
@@ -17,6 +17,8 @@ const RELAIS: &str = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay rad
 /// Le même tel que le donne WebRTC : `raddr` porte notre adresse IP publique.
 const RELAIS_BRUT: &str =
     "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 198.51.100.77 rport 61234";
+/// Reprise rapide d'une connexion ratée.
+const REPRISE_MS: u64 = 2_000;
 const A: usize = 0;
 const B: usize = 1;
 const C: usize = 2;
@@ -582,11 +584,7 @@ fn sonne_est_decroche_connecte_en_direct_raccroche() {
     }
     assert!(m.bouts[A].manques.is_empty() && m.bouts[B].manques.is_empty());
     m.avancer(120_000);
-    assert_eq!(
-        m.envoyes.len(),
-        avant + 2,
-        "la fin de chacun, puis plus rien"
-    );
+    assert_eq!(m.envoyes.len(), avant + 1, "une seule fin, puis plus rien");
     assert_eq!(
         (m.bouts[A].reveil, m.bouts[B].reveil),
         (None, None),
@@ -632,7 +630,7 @@ fn refuse_l_appelant_le_voit_et_son_appel_s_arrete_plus_rien_ne_sonne_aucun_appe
     assert!(m.bouts[B].manques.is_empty() && m.bouts[B].medias.is_empty());
     assert_eq!(
         (m.sortes(B, 0), m.sortes(A, 0)),
-        (vec!["refus"], vec!["present", "sonne", "fin"])
+        (vec!["refus"], vec!["present", "sonne"])
     );
     // Rappeler efface l'issue.
     assert_eq!(m.appeler(A, B, false), Ok(()));
@@ -984,6 +982,8 @@ fn presence_redite_toutes_les_15_s_l_autre_qui_disparait_connexion_perdue_a_20_s
 fn seul_dans_l_appel_le_decompte_s_arrete_si_l_autre_revient() {
     let mut m = Monde::nouveau(2);
     m.a_deux();
+    // Le lien direct tient : seul le serveur se tait.
+    m.lier();
     m.bouts[B].muet = true;
     m.avancer(PRESENCE_PERDUE_MS + 20_000);
     assert!(m.vue(A, B).fin_seul.is_some());
@@ -1040,30 +1040,30 @@ fn connexion_perdue_la_plus_petite_cle_repropose_trois_fois_vite_puis_au_rythme_
     let mut m = Monde::nouveau(2);
     m.a_deux();
     m.avancer(3000);
-    for _ in 0..4 {
+    for _ in 0..3 {
         m.lien(A, B, EtatLien::Echec);
         assert!(m.pc(A).fermee);
-        m.avancer(2500);
+        m.avancer(REPRISE_MS);
     }
     assert_eq!(
         m.bouts[A].pcs.len(),
         4,
         "la première et trois reprises rapides"
     );
-    m.avancer(20_000);
-    assert_eq!(m.bouts[A].pcs.len(), 5);
+    // Ensuite, à la présence suivante, redite toutes les 5 s tant que le lien manque.
+    for n in 4..7 {
+        m.avancer(500);
+        m.lien(A, B, EtatLien::Echec);
+        assert!(m.pc(A).fermee && m.bouts[A].pcs.len() == n);
+        m.avancer(5_000);
+        assert_eq!(m.bouts[A].pcs.len(), n + 1);
+    }
     assert_eq!(m.etat(B, A), Etat::Dans);
-    // Les présences ne font pas repartir le compte des reprises.
-    m.lien(A, B, EtatLien::Echec);
-    m.avancer(2500);
-    assert_eq!(m.bouts[A].pcs.len(), 5);
-    m.avancer(15_000);
-    assert_eq!(m.bouts[A].pcs.len(), 6);
     // Établie : le compte des reprises repart.
     m.lien(A, B, EtatLien::Lie);
     m.lien(A, B, EtatLien::Echec);
-    m.avancer(2500);
-    assert_eq!(m.bouts[A].pcs.len(), 7);
+    m.avancer(REPRISE_MS);
+    assert_eq!(m.bouts[A].pcs.len(), 8);
     // La plus grande clé ne propose jamais.
     let pcs = m.bouts[B].pcs.len();
     m.lien(B, A, EtatLien::Echec);
@@ -1082,9 +1082,9 @@ fn connexion_coupee_puis_revenue_fermee_refaite_a_la_presence_suivante() {
     m.lien(A, B, EtatLien::Lie);
     assert_eq!(m.vue(A, B).autre.unwrap().lien, Lien::Lie);
     m.lien(A, B, EtatLien::Ferme);
-    m.avancer(5000);
+    m.avancer(2500);
     assert_eq!(m.bouts[A].pcs.len(), 1, "fermée : pas de reprise rapide");
-    m.avancer(PRESENCE_MS);
+    m.avancer(5000);
     assert_eq!(m.bouts[A].pcs.len(), 2);
     // État d'une connexion remplacée : ignoré.
     let paire = m.bouts[A].pcs[0].n;
@@ -1243,6 +1243,7 @@ fn conversation_occupee_un_message_est_abandonne_apres_20_s() {
     // La fin elle-même, après 20 s : abandonnée, puis redite quand l'autre se dit encore présent.
     let mut m = Monde::nouveau(2);
     m.a_deux();
+    m.lier();
     m.bouts[A].occupe = true;
     let avant = m.envoyes.len();
     m.raccrocher(A, B);
@@ -1584,8 +1585,7 @@ fn oublier_pendant_la_sonnerie_ni_appel_manque_ni_etat_pendant_l_appel_tout_est_
     assert_eq!(m.bouts[A].changes, changes + 1);
     assert!(m.pc(A).fermee && m.eteint(A));
     assert_eq!(m.sortes(A, avant), ["fin"]);
-    // La fin de l'autre arrive encore (elle était en route) : toujours rien.
-    assert_eq!(m.sortes(B, avant), ["fin"]);
+    assert_eq!(m.sortes(B, avant), [""; 0]);
     assert!(m.bouts[A].m.de(&qui(B), m.t).is_none());
     assert_eq!(m.etat(B, A), Etat::Aucun);
     // L'issue d'un appel sans réponse s'en va aussi.
@@ -2421,6 +2421,7 @@ fn fin_perdue_le_nouvel_appel_remplace_l_ancien() {
     for _ in 0..12 {
         let mut m = Monde::nouveau(2);
         m.a_deux();
+        m.lier();
         m.bouts[A].muet = true;
         m.raccrocher(A, B);
         m.avancer(21_000);
@@ -2711,6 +2712,43 @@ fn fin_perdue_redite_des_que_la_connexion_se_coupe() {
             assert!(m.eteint(reste) && m.bouts[reste].bail.is_none());
         }
     }
+}
+
+/// Lien direct coupé et présence muette 16 s, lien jamais établi compris : l'autre a disparu.
+#[test]
+fn autre_disparu_raccroche_16_s_apres_la_coupure() {
+    for lie in [true, false] {
+        for (part, reste) in [(A, B), (B, A)] {
+            let mut m = Monde::nouveau(2);
+            m.a_deux();
+            if lie {
+                m.lier();
+                m.avancer(22_000);
+            }
+            m.bouts[part].muet = true;
+            if lie {
+                m.lien(reste, part, EtatLien::Coupe);
+            }
+            m.avancer(ABSENT_MS - 1);
+            assert_eq!(m.etat(reste, part), Etat::Dans);
+            m.avancer(1);
+            let v = m.vue(reste, part);
+            assert_eq!((v.etat, v.erreur), (Etat::Aucun, Some(Fin::Seul)));
+            assert!(m.eteint(reste) && m.bouts[reste].bail.is_none());
+        }
+    }
+}
+
+/// Coupé d'un seul côté : l'autre répond, l'appel reste.
+#[test]
+fn lien_coupe_d_un_seul_cote_l_appel_reste() {
+    let mut m = Monde::nouveau(2);
+    m.a_deux();
+    m.lier();
+    m.avancer(22_000);
+    m.lien(B, A, EtatLien::Coupe);
+    m.avancer(120_000);
+    assert_eq!([m.etat(A, B), m.etat(B, A)], [Etat::Dans; 2]);
 }
 
 /// Raccroché : fermé chez l'autre au même instant, micro et caméra lâchés, tonalité de fin.

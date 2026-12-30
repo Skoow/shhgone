@@ -177,12 +177,12 @@ describe("compte-v3.json : rejoué par le moteur WebAssembly et WebCrypto", () =
     expect(V.pseudo.length).toBeGreaterThanOrEqual(30);
     for (const c of V.pseudo) {
       const got = out(() => {
-        const a = W.pseudoValide(text(c.entree_hex));
+        const a = W.pseudoNouveau(text(c.entree_hex));
         const p = W.pseudoCanon(a);
-        return { affiche_hex: hex(utf8(a)), p_canon_hex: hex(utf8(p)), reserve: W.pseudoReserve(p), nouveau: !("error" in out(() => W.pseudoNouveau(a))) };
+        return { affiche_hex: hex(utf8(a)), p_canon_hex: hex(utf8(p)), reserve: W.pseudoReserve(p) };
       });
       if (c.error) expect(got, c.label).toEqual({ error: c.error });
-      else expect(got, c.label).toEqual({ ok: { affiche_hex: c.affiche_hex, p_canon_hex: c.p_canon_hex, reserve: c.reserve, nouveau: c.nouveau } });
+      else expect(got, c.label).toEqual({ ok: { affiche_hex: c.affiche_hex, p_canon_hex: c.p_canon_hex, reserve: c.reserve } });
     }
   });
 });

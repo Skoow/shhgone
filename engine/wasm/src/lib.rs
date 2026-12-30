@@ -77,18 +77,12 @@ fn set(o: &Object, k: &str, v: &[u8]) {
 // ---------------------------------------------------------------------------------------------
 
 /// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`.
-#[wasm_bindgen(js_name = pseudoValide)]
-pub fn pseudo_valide(s: &str) -> core::result::Result<String, JsValue> {
-    texte::pseudo_valide(s).map_err(js_err)
-}
-
-/// `pseudoValide` pour un pseudo choisi maintenant : 3 caractères au moins, sans `-` (D42-159).
 #[wasm_bindgen(js_name = pseudoNouveau)]
 pub fn pseudo_nouveau(s: &str) -> core::result::Result<String, JsValue> {
     texte::pseudo_nouveau(s).map_err(js_err)
 }
 
-/// `p_canon` d'un pseudo rendu par `pseudoValide` (sosies confondus).
+/// `p_canon` d'un pseudo rendu par `pseudoNouveau` (sosies confondus).
 #[wasm_bindgen(js_name = pseudoCanon)]
 pub fn pseudo_canon(s: &str) -> String {
     texte::pseudo_canon(s)

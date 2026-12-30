@@ -71,7 +71,7 @@ fn profil(v: Value) -> Result<Profil, Erreur> {
 }
 
 fn base() -> Value {
-    json!({ "v": 1, "salons": [], "recus": [], "rejoints": [], "envois": [] })
+    json!({ "v": 1 })
 }
 
 fn avec(extra: Value) -> Value {
@@ -114,10 +114,6 @@ fn cles(json: &[u8]) -> Vec<String> {
     let t = texte(json);
     let noms = [
         "v",
-        "salons",
-        "recus",
-        "rejoints",
-        "envois",
         "pass",
         "cle_verifiee",
         "identite",
@@ -422,10 +418,10 @@ fn prive_vide_forme_exacte_du_vecteur_ancien_relu_et_reecrit_octet_pour_octet() 
         &Prive::de_json(&petit).unwrap().en_json().unwrap()[..],
         &petit[..]
     );
-    let ancien = r#"{"v":1,"salons":[{"id":"a","cle":"é\n"}],"recus":[],"rejoints":[],"envois":[],"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}"#;
+    let ancien = r#"{"v":1,"pass":[{"id":"a","cle":"é\n"}],"cle_verifiee":"2026-11"}"#;
     let p = Prive::de_json(ancien.as_bytes()).unwrap();
     assert_eq!(
-        p.salons.entrees().collect::<Vec<_>>(),
+        p.pass.entrees().collect::<Vec<_>>(),
         [r#"{"id":"a","cle":"é\n"}"#]
     );
     assert_eq!(texte(&p.en_json().unwrap()), ancien);
@@ -441,10 +437,7 @@ fn prive_vide_forme_exacte_du_vecteur_ancien_relu_et_reecrit_octet_pour_octet() 
     let mut plein = Prive::de_json(&futur(262_000)).unwrap();
     plein.premiere.bloque_par = (0..9).map(ik).collect();
     assert_eq!(plein.en_json().err(), Some(Erreur::TropGrand));
-    assert_eq!(
-        prive(json!({ "v": 3, "salons": [] })).err(),
-        Some(Erreur::Version)
-    );
+    assert_eq!(prive(json!({ "v": 3 })).err(), Some(Erreur::Version));
 }
 
 #[test]
@@ -457,14 +450,9 @@ fn prive_entree_sans_id_texte_ou_id_en_double_refusee_cle_verifiee_au_mois() {
         json!(["a"]),
         json!({}),
     ] {
-        let lu = prive(avec(json!({ "recus": mauvais.clone() })));
-        assert_eq!(lu.err(), Some(Erreur::Illisible), "{mauvais}");
         let lu = prive(avec(json!({ "pass": mauvais.clone() })));
         assert_eq!(lu.err(), Some(Erreur::Illisible), "{mauvais}");
     }
-    let mut sans = base();
-    sans.as_object_mut().unwrap().remove("envois");
-    assert_eq!(prive(sans).err(), Some(Erreur::Illisible));
     let l =
         |e: &[&str]| Liste::nouvelle(e.iter().map(|x| Zeroizing::new((*x).to_owned())).collect());
     assert_eq!(
@@ -474,13 +462,13 @@ fn prive_entree_sans_id_texte_ou_id_en_double_refusee_cle_verifiee_au_mois() {
     assert_eq!(l(&[r#"{"id":""}"#]).err(), Some(Erreur::Invalide));
     assert_eq!(l(&["[]"]).err(), Some(Erreur::Invalide));
     let p = Prive {
-        envois: l(&[r#"{"id":"a","n":1}"#, r#"{"id":"b"}"#]).unwrap(),
+        pass: l(&[r#"{"id":"a","n":1}"#, r#"{"id":"b"}"#]).unwrap(),
         cle_verifiee: Some("2026-11".into()),
         ..Prive::default()
     };
     assert_eq!(
         texte(&p.en_json().unwrap()),
-        r#"{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[{"id":"a","n":1},{"id":"b"}],"cle_verifiee":"2026-11"}"#
+        r#"{"v":1,"pass":[{"id":"a","n":1},{"id":"b"}],"cle_verifiee":"2026-11"}"#
     );
     for mois in [
         "2026-13", "2026-00", "1999-01", "2026-1", "2026-011", "3000-01", "2026/11",
@@ -506,12 +494,11 @@ fn prive_nouveaux_champs_ecrits_seulement_s_ils_existent_apres_les_anciens_aller
     assert_eq!(
         cles(&j),
         [
-            "v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses",
-            "bloques", "boite", "qr", "entree", "niveau"
+            "v", "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau"
         ]
     );
     let attendu = json!({
-        "v": 1, "salons": [], "recus": [], "rejoints": [], "envois": [],
+        "v": 1,
         "identite": "ab".repeat(32),
         "contacts": [
             { "ik": "01".repeat(32), "pseudo": "Chloé", "verifie": true, "depuis": 20801 },
@@ -597,8 +584,7 @@ fn prive_champ_inconnu_d_un_contact_garde_tel_quel_a_la_reecriture() {
         r#"{{"ik":"{}","pseudo":"Chloé","verifie":true,"depuis":1,"cle":"x"}}"#,
         "01".repeat(32)
     );
-    let json =
-        format!(r#"{{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[],"contacts":[{c}]}}"#);
+    let json = format!(r#"{{"v":1,"contacts":[{c}]}}"#);
     let p = Prive::de_json(json.as_bytes()).unwrap();
     assert_eq!(
         (
@@ -637,7 +623,7 @@ fn prive_trousseau_conversations_et_identite_d_appareil_apres_les_autres_champs_
         ..plein()
     };
     let j = p.en_json().unwrap();
-    assert_eq!(cles(&j)[13..], ["conversations", "appareil", "demandes"]);
+    assert_eq!(cles(&j)[9..], ["conversations", "appareil", "demandes"]);
     let o: Value = serde_json::from_slice(&j).unwrap();
     assert_eq!(
         o["conversations"][0],
@@ -825,7 +811,7 @@ fn prive_plein_256_kio_contacts_et_blocages_jusqu_a_la_limite_au_dela_trop_grand
     // 32 octets (66 en hex) ne tient plus.
     let entree = |n: usize| Zeroizing::new(format!(r#"{{"id":"{}"}}"#, "a".repeat(n)));
     let avec = |n: usize, identite: bool| Prive {
-        salons: Liste::nouvelle(vec![entree(n)]).unwrap(),
+        pass: Liste::nouvelle(vec![entree(n)]).unwrap(),
         premiere: Jeu {
             identite: identite.then(|| Zeroizing::new([1; 32])),
             ..Jeu::default()
@@ -833,7 +819,7 @@ fn prive_plein_256_kio_contacts_et_blocages_jusqu_a_la_limite_au_dela_trop_grand
         ..Prive::default()
     };
     assert_eq!(avec(262140, false).en_json().err(), Some(Erreur::TropGrand));
-    let n = 262140 - vide - 9 - 60;
+    let n = 262140 - vide - 19 - 60;
     assert_eq!(avec(n, false).en_json().map(|j| j.len()), Ok(262080));
     assert_eq!(avec(n, true).en_json().err(), Some(Erreur::TropGrand));
 }
@@ -848,7 +834,7 @@ const COFFRE_PRIVE: &str = concat!(
 /// `engine/vectors/coffre-prive-v1.json`, écrit ici (un seul auteur), rejoué par le site
 /// (`web/src/account/coffre-prive-vecteurs.test.ts`).
 fn coffre_prive_v1() -> Value {
-    let racine = r#""v":1,"salons":[],"recus":[],"rejoints":[],"envois":[]"#;
+    let racine = r#""v":1"#;
     let k = |n: u8| hex(&ik(n));
     let contact = format!(
         r#"{{"ik":"{}","pseudo":"Chloé","verifie":true,"depuis":20801}}"#,
@@ -919,20 +905,35 @@ fn coffre_prive_v1() -> Value {
         cas("vide", vide.clone(), None),
         cas(
             "ancien",
-            r#"{"v":1,"salons":[{"id":"a","cle":"é"}],"recus":[],"rejoints":[{"id":"r"}],"envois":[],"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}"#.into(),
+            r#"{"v":1,"pass":[{"id":"p","cle":"é"}],"cle_verifiee":"2026-11"}"#.into(),
             None,
         ),
         cas("messagerie", format!("{{{racine}{messagerie}}}"), None),
-        cas("bloque_par_seul", format!(r#"{{{racine},"bloque_par":["{}"]}}"#, k(9)), None),
         cas(
-            "bloques_infos_seul",
-            format!(r#"{{{racine},"bloques_infos":[{{"ik":"{}","pseudo":"max","nom":"Max","depuis":4294967295}}]}}"#, k(9)),
+            "bloque_par_seul",
+            format!(r#"{{{racine},"bloque_par":["{}"]}}"#, k(9)),
             None,
         ),
-        cas("vu_masque", format!(r#"{{{racine},"vu_masque":true}}"#), None),
+        cas(
+            "bloques_infos_seul",
+            format!(
+                r#"{{{racine},"bloques_infos":[{{"ik":"{}","pseudo":"max","nom":"Max","depuis":4294967295}}]}}"#,
+                k(9)
+            ),
+            None,
+        ),
+        cas(
+            "vu_masque",
+            format!(r#"{{{racine},"vu_masque":true}}"#),
+            None,
+        ),
         cas(
             "identites",
-            format!(r#"{{{racine}{messagerie},"vu_masque":true,{identites},"interdits":["{}","{}"],"x":1}}"#, k(9), k(6)),
+            format!(
+                r#"{{{racine}{messagerie},"vu_masque":true,{identites},"interdits":["{}","{}"],"x":1}}"#,
+                k(9),
+                k(6)
+            ),
             None,
         ),
         cas(
@@ -944,17 +945,34 @@ fn coffre_prive_v1() -> Value {
             ),
             None,
         ),
-        cas("scannes_seul", format!(r#"{{{racine},"scannes":["{}"]}}"#, k(9)), None),
-        cas("interdits_seul", format!(r#"{{{racine},"interdits":["{}"]}}"#, k(9)), None),
-        cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
+        cas(
+            "scannes_seul",
+            format!(r#"{{{racine},"scannes":["{}"]}}"#, k(9)),
+            None,
+        ),
+        cas(
+            "interdits_seul",
+            format!(r#"{{{racine},"interdits":["{}"]}}"#, k(9)),
+            None,
+        ),
+        cas(
+            "contact_champ_inconnu_garde",
+            format!(r#"{{{racine},"contacts":[{futur}]}}"#),
+            None,
+        ),
         cas(
             "champs_inconnus_de_la_racine_gardes_en_dernier",
-            format!(r#"{{{racine},"bloque_par":["{}"],"w":{{"b":[1,null,"é"],"a":false}},"x":1}}"#, k(9)),
+            format!(
+                r#"{{{racine},"bloque_par":["{}"],"w":{{"b":[1,null,"é"],"a":false}},"x":1}}"#,
+                k(9)
+            ),
             None,
         ),
         cas(
             "listes_vides_non_ecrites",
-            format!(r#"{{{racine},"pass":[],"contacts":[],"refuses":[],"bloques":[],"conversations":[],"bloque_par":[],"bloques_infos":[]}}"#),
+            format!(
+                r#"{{{racine},"pass":[],"contacts":[],"refuses":[],"bloques":[],"conversations":[],"bloque_par":[],"bloques_infos":[]}}"#
+            ),
             Some(vide),
         ),
         cas(
@@ -977,8 +995,7 @@ fn coffre_prive_v1() -> Value {
     let refus = |label: &str, champ: String| json!({ "label": label, "json": format!("{{{racine},{champ}}}") });
     let info = |reste: &str| format!(r#"{{"ik":"{}",{reste}}}"#, k(1));
     let refus = vec![
-        json!({ "label": "version_inconnue", "json": r#"{"v":2,"salons":[],"recus":[],"rejoints":[],"envois":[]}"#, "erreur": "coffre_version" }),
-        json!({ "label": "liste_absente", "json": r#"{"v":1,"salons":[],"recus":[],"rejoints":[]}"# }),
+        json!({ "label": "version_inconnue", "json": r#"{"v":2}"#, "erreur": "coffre_version" }),
         refus("entree_sans_id", r#""pass":[{"x":1}]"#.into()),
         refus(
             "identite_31_octets",
@@ -1141,7 +1158,7 @@ fn vecteurs_coffre_prive() {
             v["prive"].as_array().unwrap().len(),
             v["refus"].as_array().unwrap().len()
         ),
-        (14, 25)
+        (14, 24)
     );
 }
 
@@ -1361,7 +1378,7 @@ fn prive_bouclier_garde_avec_le_contact() {
             r#"{{"ik":"{}","pseudo":"Lina","verifie":false,"depuis":1{suite}}}"#,
             "01".repeat(32)
         );
-        format!(r#"{{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[],"contacts":[{c}]}}"#)
+        format!(r#"{{"v":1,"contacts":[{c}]}}"#)
     };
     let (t, v) = (hex(&puce(10)), hex(&puce(20)));
     let reconnue = |visage| Reconnue::nouvelle(ik(1), puce(10), visage).unwrap();

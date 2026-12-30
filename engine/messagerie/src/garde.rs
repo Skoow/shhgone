@@ -113,6 +113,8 @@ pub struct Conv {
     pub cree: u64,
     /// Premier échec du retour par le point en cours (ms, heure du serveur).
     pub retour_depuis: Option<u64>,
+    /// Point du dernier Commit pas encore pris par le serveur.
+    pub point_du: bool,
 }
 
 impl Conv {
@@ -198,6 +200,9 @@ impl Conv {
         if self.jetable {
             j["jetable"] = true.into();
         }
+        if self.point_du {
+            j["point_du"] = true.into();
+        }
         if !self.refaits.is_empty() {
             let l = self.refaits.iter();
             j["refaits"] = l.map(|(a, b)| json!([hex(a), hex(b)])).collect();
@@ -260,6 +265,7 @@ impl Conv {
                 None | Some(Value::Null) => None,
                 Some(v) => Some(entier(v)?),
             },
+            point_du: j.get("point_du").map_or(Some(false), Value::as_bool)?,
         })
     }
 }

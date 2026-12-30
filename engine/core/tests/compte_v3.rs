@@ -105,7 +105,7 @@ fn constants() -> Value {
             "groupes": [4, 4, 4, 4, 4, 4, 4, 4],
         },
         "paliers": [4096, 16384, 65536, 262144],
-        "pseudo": { "min": 2, "max": 24 },
+        "pseudo": { "min": 3, "max": 24 },
         "reserves": PSEUDOS_RESERVES
             .iter()
             .map(|w| json!({ "mot": w, "p_canon_hex": hex(pseudo_canon(w).as_bytes()) }))
@@ -525,14 +525,7 @@ fn section_coffre_profil() -> Value {
 fn section_coffre_prive() -> Value {
     let ka: [u8; 32] = derive("k_compte/a");
     json!([
-        coffre(
-            b"SHH-ACCT1",
-            &cle_prive(&ka),
-            "petit",
-            "a",
-            1,
-            r#"{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[]}"#
-        ),
+        coffre(b"SHH-ACCT1", &cle_prive(&ka), "petit", "a", 1, r#"{"v":1}"#),
         coffre(
             b"SHH-ACCT1",
             &cle_prive(&ka),

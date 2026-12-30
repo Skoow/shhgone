@@ -150,22 +150,22 @@ describe("contenu du coffre privé", () => {
   });
 
   it("aller-retour ; entrée sans id texte, ou id en double, refusée", () => {
-    const p: CoffrePrive = { salons: [{ id: "a", s: 1 }], recus: [], rejoints: [{ id: "b" }], envois: [] };
+    const p: CoffrePrive = { pass: [{ id: "a", s: 1 }, { id: "b" }] };
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
     const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
-    expect(() => priveDeJson(enc({ v: 1, salons: [{ s: 1 }], recus: [], rejoints: [], envois: [] }))).toThrow("coffre_illisible");
-    expect(() => priveDeJson(enc({ v: 1, salons: [{ id: "a" }, { id: "a" }], recus: [], rejoints: [], envois: [] }))).toThrow("coffre_illisible");
-    expect(() => priveDeJson(enc({ v: 3, salons: [], recus: [], rejoints: [], envois: [] }))).toThrow("coffre_version");
+    expect(() => priveDeJson(enc({ v: 1, pass: [{ s: 1 }] }))).toThrow("coffre_illisible");
+    expect(() => priveDeJson(enc({ v: 1, pass: [{ id: "a" }, { id: "a" }] }))).toThrow("coffre_illisible");
+    expect(() => priveDeJson(enc({ v: 3 }))).toThrow("coffre_version");
   });
 
   it("cle_verifiee : mois « AAAA-MM » seulement, écrit s'il est connu ; coffre sans lui inchangé", () => {
     const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
     const p: CoffrePrive = { ...priveVide(), cleVerifiee: "2026-11" };
-    expect(new TextDecoder().decode(priveEnJson(p))).toBe('{"v":1,"salons":[],"recus":[],"rejoints":[],"envois":[],"cle_verifiee":"2026-11"}');
+    expect(new TextDecoder().decode(priveEnJson(p))).toBe('{"v":1,"cle_verifiee":"2026-11"}');
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
     expect(priveDeJson(priveEnJson(priveVide()))).not.toHaveProperty("cleVerifiee");
     for (const m of ["2026-13", "2026-1", "26-11", "2026-11-28", 202611])
-      expect(() => priveDeJson(enc({ v: 1, salons: [], recus: [], rejoints: [], envois: [], cle_verifiee: m }))).toThrow("coffre_illisible");
+      expect(() => priveDeJson(enc({ v: 1, cle_verifiee: m }))).toThrow("coffre_illisible");
     expect(() => priveEnJson({ ...priveVide(), cleVerifiee: "novembre" })).toThrow("coffre_invalide");
   });
 });
@@ -193,15 +193,15 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     // Le vecteur « plein_4_kio » n'est pas un coffre privé (forme du sceau seulement).
     const petit = V.coffre_prive[0];
     expect(hex(priveEnJson(priveDeJson(unhex(petit.json_hex))))).toBe(petit.json_hex);
-    const ancien = '{"v":1,"salons":[{"id":"a"}],"recus":[],"rejoints":[],"envois":[],"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}';
+    const ancien = '{"v":1,"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}';
     expect(dec(priveEnJson(priveDeJson(new TextEncoder().encode(ancien))))).toBe(ancien);
-    expect(Object.keys(priveDeJson(new TextEncoder().encode(ancien)))).toEqual(["salons", "recus", "rejoints", "envois", "pass", "cleVerifiee"]);
+    expect(Object.keys(priveDeJson(new TextEncoder().encode(ancien)))).toEqual(["pass", "cleVerifiee"]);
   });
 
   it("nouveaux champs : écrits seulement s'ils existent, après les anciens, v toujours 1 ; aller-retour exact", () => {
     const p = plein();
     const o = JSON.parse(dec(priveEnJson(p)));
-    expect(Object.keys(o)).toEqual(["v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau"]);
+    expect(Object.keys(o)).toEqual(["v", "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau"]);
     expect(o.v).toBe(1);
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
     for (const k of ["identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau"] as const) {
@@ -230,7 +230,7 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     expect(o.bloque_par).toEqual([ik(6), ik(7)]);
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
     expect(dec(priveEnJson({ ...priveVide(), bloquePar: [] }))).toBe(dec(priveEnJson(priveVide())));
-    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const base = { v: 1 };
     for (const mauvais of [{ bloque_par: [ik(1), ik(1)] }, { bloque_par: ["x"] }, { bloque_par: ik(1) }, { bloque_par: [ik(0xab).toUpperCase()] }])
       expect(() => priveDeJson(enc({ ...base, ...mauvais })), JSON.stringify(mauvais)).toThrow("coffre_illisible");
     expect(() => priveEnJson({ ...priveVide(), bloquePar: [ik(1), ik(1)] })).toThrow("coffre_invalide");
@@ -244,14 +244,14 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     expect(Object.keys(o.bloques_infos[0])).toEqual(["ik", "pseudo", "nom", "depuis"]);
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
     expect(dec(priveEnJson({ ...priveVide(), bloquesInfos: [] }))).toBe(dec(priveEnJson(priveVide())));
-    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const base = { v: 1 };
     const mauvais = [[info, info], [{ ...info, x: 1 }], [{ ik: ik(4), pseudo: "max", depuis: 1 }], [{ ...info, depuis: 1.5 }], [{ ...info, depuis: 2 ** 32 }], [{ ...info, nom: 1 }], [{ ...info, ik: "x" }], info];
     for (const m of mauvais) expect(() => priveDeJson(enc({ ...base, bloques_infos: m })), JSON.stringify(m)).toThrow("coffre_illisible");
     expect(() => priveEnJson({ ...priveVide(), bloquesInfos: [info, info] })).toThrow("coffre_invalide");
   });
 
   it("lecture stricte : hex de la bonne taille, ik unique, champs typés ; sinon coffre_illisible", () => {
-    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const base = { v: 1 };
     const c = { ik: ik(1), pseudo: "Chloé", verifie: true, depuis: 1 };
     for (const mauvais of [
       { identite: "ab".repeat(31) },
@@ -295,7 +295,7 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     expect(o.conversations[0]).toEqual({ ik: ik(1), s_conv: "5c".repeat(32) });
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
     expect(dec(priveEnJson({ ...priveVide(), conversations: [] }))).toBe(dec(priveEnJson(priveVide())));
-    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const base = { v: 1 };
     const j = { ik: ik(1), s_conv: "5c".repeat(32) };
     for (const mauvais of [
       { conversations: {} },
@@ -386,12 +386,12 @@ describe("écritures : fusion sur 409, gen plus petit refusé", () => {
     const a = creerCoffre({ ...opts, valeur: priveVide(), gen: 1 });
     const b = creerCoffre({ ...opts, valeur: priveVide(), gen: 1 });
     await Promise.all([
-      a.ecrire((p) => ({ ...p, recus: [...p.recus, { id: "lien-a" }] })),
-      b.ecrire((p) => ({ ...p, salons: [...p.salons, { id: "salon-b" }] })),
+      a.ecrire((p) => ({ ...p, refuses: ["0a".repeat(32)] })),
+      b.ecrire((p) => ({ ...p, bloques: ["0b".repeat(32)] })),
     ]);
     const fin = priveDeJson(await ouvrir("prive", key, H, s.blob, s.gen));
-    expect(fin.recus.map((e) => e.id)).toEqual(["lien-a"]);
-    expect(fin.salons.map((e) => e.id)).toEqual(["salon-b"]);
+    expect(fin.refuses).toEqual(["0a".repeat(32)]);
+    expect(fin.bloques).toEqual(["0b".repeat(32)]);
     expect(s.gen).toBe(3);
   });
 
@@ -435,8 +435,8 @@ describe("écritures : fusion sur 409, gen plus petit refusé", () => {
       },
     };
     const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: lent, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 });
-    await Promise.all([c.relire(), ...[1, 2, 3, 4, 5].map((i) => c.ecrire((p) => ({ ...p, salons: [...p.salons, { id: `s${i}` }] })))]);
-    expect(c.valeur.salons.map((x) => x.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
+    await Promise.all([c.relire(), ...[1, 2, 3, 4, 5].map((i) => c.ecrire((p) => ({ ...p, pass: [...(p.pass ?? []), { id: `s${i}` }] })))]);
+    expect(c.valeur.pass?.map((x) => x.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
     expect(c.gen).toBe(6);
   });
 

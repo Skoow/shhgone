@@ -39,6 +39,9 @@ struct Tel {
     contenus: BTreeMap<u64, Contenu>,
     suspects: usize,
     remis: Vec<u64>,
+    perdus: Vec<(Id, GestePerdu)>,
+    /// Le serveur n'accuse aucun dépôt.
+    muet: bool,
     /// Tout ce qui est parti vers les conversations.
     partis: Vec<Vec<u8>>,
     oublies: Vec<(Vec<Id>, Option<Secret>)>,
@@ -95,7 +98,7 @@ fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, 
         cle: *cle,
         octets: Secret::new(o.clone()),
     });
-    let (m, actions) = Discussions::ouvrir(cx, moi, "compte".into(), l.collect());
+    let (m, actions) = Discussions::ouvrir(cx, Some(moi), "compte".into(), l.collect());
     let t = Tel {
         m,
         disque,
@@ -103,6 +106,8 @@ fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, 
         contenus: BTreeMap::new(),
         suspects: 0,
         remis: vec![],
+        perdus: vec![],
+        muet: false,
         partis: vec![],
         oublies: vec![],
         retires: vec![],
@@ -200,6 +205,13 @@ impl Monde {
                     }
                     let e = Evenement::Donne { demande, resultat };
                     self.file.push_back((i, e));
+                    if let Ok(Some(envoi)) = resultat
+                        && !self.tels[i].muet
+                    {
+                        let (ik, perdu) = (a, false);
+                        let e = Evenement::GesteFini { ik, envoi, perdu };
+                        self.file.push_back((i, e));
+                    }
                 }
                 Action::Oublier {
                     demande, ids, par, ..
@@ -219,6 +231,7 @@ impl Monde {
                     x.contenus.insert(demande, contenu);
                 }
                 Action::Suspect { .. } => x.suspects += 1,
+                Action::GestePerdu { id, geste, .. } => x.perdus.push((id, geste)),
                 Action::Signer {
                     demande, enonce, ..
                 } => {
@@ -901,6 +914,76 @@ fn recherche_sans_casse_ni_accents() {
 }
 
 // ------------------------------------------------------------------ messages protégés, questions
+
+/// Modification et réactions que les conversations ne prendront jamais : l'état d'avant revient, et
+/// c'est dit une fois par geste, même app relancée entre-temps.
+#[test]
+fn geste_perdu_remis_comme_avant_et_dit() {
+    let mut m = Monde::nouveau();
+    let (id, autre) = (m.dire(A, "avant", UNE_HEURE), m.dire(B, "à moi", UNE_HEURE));
+    m.agir(A, autre, Acte::Reagir("👍".into())).unwrap();
+    m.tels[A].refus = Some(conversations::Erreur::Perdue);
+    m.agir(A, id, Acte::Modifier(texte("après"))).unwrap();
+    m.agir(A, autre, Acte::Reagir("👎".into())).unwrap();
+    let d = |m: &Monde, id: Id| {
+        m.tels[A]
+            .m
+            .fil(&ik(B))
+            .find(|l| l.id == id)
+            .unwrap()
+            .clone()
+    };
+    let texte_de = |l: &Ligne| match &l.corps {
+        Corps::Texte { x, .. } => x.to_string(),
+        _ => panic!("texte"),
+    };
+    let l = d(&m, id);
+    assert_eq!((texte_de(&l).as_str(), l.modifie), ("avant", false));
+    assert_eq!(d(&m, autre).ma_reaction.as_deref(), Some("👍"));
+    assert_eq!(
+        m.tels[A].perdus,
+        [
+            (id, GestePerdu::Modification),
+            (autre, GestePerdu::Reaction)
+        ]
+    );
+    m.tels[A].muet = true;
+    // Pris par les conversations, puis perdus : deux de suite reviennent au premier état.
+    m.tels[A].refus = None;
+    m.tels[A].perdus.clear();
+    m.agir(A, autre, Acte::Reagir("👎".into())).unwrap();
+    m.agir(A, id, Acte::Modifier(texte("un"))).unwrap();
+    m.agir(A, id, Acte::Modifier(texte("deux"))).unwrap();
+    m.relancer(A);
+    assert_eq!(texte_de(&d(&m, id)), "deux");
+    let gestes: Vec<(Ik, Id)> = m.tels[A].m.gestes().collect();
+    assert_eq!(gestes.len(), 2);
+    for (ik, envoi) in gestes {
+        let perdu = true;
+        m.ev(A, Evenement::GesteFini { ik, envoi, perdu });
+    }
+    assert_eq!(texte_de(&d(&m, id)), "avant");
+    assert_eq!(d(&m, autre).ma_reaction.as_deref(), Some("👍"));
+    assert_eq!(
+        m.tels[A].perdus,
+        [
+            (autre, GestePerdu::Reaction),
+            (id, GestePerdu::Modification)
+        ]
+    );
+    assert_eq!(m.tels[A].m.gestes().count(), 0);
+}
+
+/// App modifiée : une réaction sous l'identifiant d'un message déjà là ne compte pas.
+#[test]
+fn reaction_sous_l_identifiant_d_un_message_ignoree() {
+    let mut m = Monde::nouveau();
+    let (id, autre) = (m.dire(A, "un", UNE_HEURE), m.dire(A, "deux", UNE_HEURE));
+    let emoji = "👍".to_owned();
+    m.hostile(B, autre, Message::Reaction { cible: id, emoji });
+    let l = m.tels[B].m.fil(&ik(A));
+    assert!(l.count() == 2 && m.tels[B].m.fil(&ik(A)).all(|l| l.sa_reaction.is_none()));
+}
 
 #[test]
 fn protege_par_face_id_trente_secondes() {

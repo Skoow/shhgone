@@ -29,7 +29,7 @@ Règle d'écriture : une fonction importante nouvelle n'est pas finie sans son c
 | Appeler | l'autre sonne, ou l'écran dit pourquoi non | 10 s | redit l'appel (toutes les 5 s) ; à 30 s raccroche seule |
 | Sonner | s'arrête : décroché, refusé, appelant parti | 30 s, jamais prolongé | arrête la sonnerie, note un seul appel manqué |
 | Décrocher | on s'entend, ou l'écran dit « Connexion… » | 10 s | ressonne tant que l'autre appelle ; sinon fin dite |
-| L'autre raccroche ou disparaît | l'appel se ferme des deux côtés | tout de suite si sa fin arrive ; fin perdue : dès que WebRTC se coupe, sinon à la présence suivante (15 s au plus) ; app de l'autre disparue : « connexion perdue » à 20 s, retiré vers 45 s, raccroché après une minute seul (105 s au plus) | raccroche seule, micro coupé |
+| L'autre raccroche ou disparaît | l'appel se ferme des deux côtés | tout de suite : sa fin est déposée au serveur, renvoyée jusqu'à l'accusé, redonnée à la reconnexion ; app de l'autre morte : 16 s après la coupure du lien direct, sans présence (23 s au pire dans les essais) | raccroche seule, micro coupé |
 | Couper son micro | plus aucun son ne part | tout de suite | raccroche si le téléphone refuse de couper |
 | Envoyer | la bulle dit la vérité : en attente, déposé, remis, ou échec | toujours | reste « en attente » ; jamais « déposé » sans réponse du serveur |
 | Renvoyer après une coupure | arrive une fois, dans l'ordre, jamais en double | 5 essais, puis signe rouge | garde le message et propose « Réessayer » |
@@ -88,7 +88,13 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
    `mach_continuous_time` sur iOS, `SystemClock.elapsedRealtime` sur Android ; jamais `Stopwatch` de Dart ni `mach_absolute_time`, qui s'arrêtent en veille.
    **Heure du serveur** (D42-218) : `Moment::date_ms` est l'en-tête `Date` de la dernière réponse du serveur depuis le lancement (HTTP et ouverture du WebSocket,
    sans cache HTTP), donnée à chaque événement, dès celui que porte cette réponse. L'horloge murale du téléphone ne sert nulle part : l'écran lit les heures par
-   `App::heure(t)`. `Ouverte { SansHeure }` : aucune réponse encore, refaire `Ouvrir` après la première.
+   `App::heure(t)`. `Ouverte { SansHeure }` : aucune réponse encore et téléphone redémarré, refaire `Ouvrir` après la première.
+   **Sans réseau après une relance** : garder `HorsLigne { octets }` chiffré par le trousseau, à la place du précédent, le rendre par
+   `Ouverture::hors_ligne`, l'effacer avec « Se déconnecter ». `Ouverture::demarrage` : `kern.bootsessionuuid` sur iOS (à confirmer sur un vrai
+   iPhone), `Settings.Global.BOOT_COUNT` sur Android, sinon `None` ; jamais l'heure du démarrage, qui suit l'horloge murale. Dès `Ouvrir`, si
+   `App::discussions()` rend les fils, les montrer, même si `Ouverte` finit en erreur ; noms par `App::nom_garde(ik)`. Le verrou suit la copie
+   du réglage gardée sur l'appareil ; absente, demander Face ID, l'empreinte ou le code avant de montrer. Au retour du réseau, refaire `Ouvrir`, puis
+   `OuvrirIdentite` avec les enregistrements relus. `GestePerdu { id, geste }` : dire « Modification (ou réaction) pas envoyée » sur le message.
 2. **Bail.** `Permis { jusqu_a: Some(t) }` remplace le bail d'avant.
    - **À l'échéance** (`t` passé sans bail neuf) : un minuteur natif, qui ne dépend ni du moteur ni du fil de l'écran, coupe le son et l'image : le micro reste
      tenu mais muet, la caméra éteinte. Le bail suivant les rend, dans l'état que la personne avait choisi. Un moteur en retard de quelques secondes donne un court
@@ -110,8 +116,11 @@ La machine ne connaît pas la position partagée : son contrat se code avec elle
    libérée, session audio désactivée), même si l'app pense l'avoir déjà fait. `Lacher` et `Son(None)` se répètent sans danger aussi.
 5. **`Ecarts { octets }`.** Rangés chiffrés sur l'appareil, à la place des précédents, rendus à l'ouverture (`Ouverture::ecarts`), effacés par « Se déconnecter »
    avec le reste. Jamais envoyés ; la personne peut les joindre à un message d'aide (`App::ecarts()`).
-6. **`Manque`.** Une ligne d'appel manqué de plus.
-7. **Identités.** `OuvrirIdentite` seulement après `Ouverte { Ok }` ; avant, la machine le refuse. Toute demande en attente finit par une réponse, même si
+6. **Raccrocher.** `Paire::Fermer` ferme la connexion WebRTC aussitôt (`close()`), sans attendre que la fin soit accusée : c'est le deuxième chemin,
+   l'autre voit le lien tomber sans passer par le serveur (à mesurer sur de vrais téléphones). Chaque changement d'état de la connexion est rendu par `Lien`, tout de suite : `disconnected` → `Coupe`, `failed` → `Echec`,
+   `closed` → `Ferme` ; c'est ce qui fait raccrocher quand l'app de l'autre est morte. L'app ne raccroche jamais d'elle-même sur ces états.
+7. **`Manque`.** Une ligne d'appel manqué de plus.
+8. **Identités.** `OuvrirIdentite` seulement après `Ouverte { Ok }` ; avant, la machine le refuse. Toute demande en attente finit par une réponse, même si
    l'identité est supprimée ou mise hors ligne entre-temps.
 
 ### Défauts trouvés en écrivant les contrats, corrigés

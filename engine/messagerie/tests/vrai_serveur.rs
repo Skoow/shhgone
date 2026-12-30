@@ -398,6 +398,15 @@ impl Monde {
             let dite = l.iter().any(|c| c.contains(&adresse));
             assert_eq!(dite, direct == [true; 2], "{l:?}");
         }
+        // Ce qui fait l'appel est relayé (0x04), jamais déposé ; seul le raccroché l'est, une fois.
+        let types = |m: &Self, de: usize| -> Vec<u8> {
+            let l = m.srv.trames.borrow();
+            l[de..].iter().map(|t| t.octets[0]).collect()
+        };
+        let pendant = types(self, debut);
+        assert!(pendant.contains(&0x04));
+        assert!(!pendant.iter().any(|t| [0x02, 0x0D].contains(t)));
+        let fin = self.srv.trames.borrow().len();
         self.ev(b.tel, Evenement::Appels(P::Raccrocher { qui: qui(b, a) }));
         self.attendre("raccroché, micros rendus", |m| {
             sens.iter().all(|(v, w)| {
@@ -405,10 +414,8 @@ impl Monde {
                 libre && !matches!(m.etat(*v, *w), Etat::Dans | Etat::Entree)
             })
         });
-        // Ce qui fait l'appel est relayé (0x04), jamais déposé.
-        let l = self.srv.trames.borrow();
-        let types: BTreeSet<u8> = l[debut..].iter().map(|t| t.octets[0]).collect();
-        assert!(types.contains(&0x04) && types.is_disjoint(&[0x02, 0x0D].into()));
+        let deposes = types(self, fin);
+        assert_eq!(deposes.iter().filter(|t| **t == 0x02).count(), 1);
     }
 
     // ---------------------------------------------------------------- fouille

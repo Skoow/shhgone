@@ -1723,6 +1723,11 @@ fn suggestions_300_ms_apres_la_frappe_une_requete_par_rafale_rien_sous_3_caracte
     let n = srv.journal.len();
     assert_eq!(a.suggerer(&mut srv, "al中"), Ok(Some(Vec::new())));
     assert_eq!(a.suggerer(&mut srv, &"a".repeat(25)), Ok(Some(Vec::new())));
+    assert_eq!(a.suggerer(&mut srv, "al-b"), Ok(Some(Vec::new())));
+    // Un nom que personne ne peut porter n'est pas cherché (D42-188).
+    for nom in ["al", "al-bert"] {
+        assert!(matches!(a.chercher(&mut srv, nom), Ok(None)), "{nom}");
+    }
     assert_eq!(srv.journal.len(), n);
     // Une frappe trop courte remplace aussi celle qui attendait.
     let alb = a.frapper(&mut srv, "alb");
@@ -4049,28 +4054,19 @@ fn numero_en_retour_arriere_refuse_en_cours_de_session_rien_n_est_ecrit() {
     parler(&mut srv, &mut a, &mut b);
 }
 
-/// Les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) et le mois de
-/// la clé vérifiée traversent telles quelles chaque réécriture.
+/// Les pass du coffre et le mois de la clé vérifiée traversent tels quels chaque réécriture.
 #[test]
-fn listes_hors_messagerie_gardees_telles_quelles_a_chaque_reecriture() {
+fn pass_et_mois_de_la_cle_gardes_tels_quels_a_chaque_reecriture() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let coffre = coffre_neuf();
-    let liste = |nom: &str| {
-        let e = format!(r#"{{"id":"{nom}", "futur":[1,{{"x":null}}],"lien":"https://x/#s"}}"#);
-        Liste::nouvelle(vec![Zeroizing::new(e)]).unwrap()
-    };
+    let pass = r#"{"id":"pass", "futur":[1,{"x":null}],"lien":"https://x/#s"}"#;
     ailleurs(&coffre, |p| {
-        p.salons = liste("salon");
-        p.recus = liste("recu");
-        p.rejoints = liste("rejoint");
-        p.envois = liste("envoi");
-        p.pass = liste("pass");
+        p.pass = Liste::nouvelle(vec![Zeroizing::new(pass.to_owned())]).unwrap();
         p.cle_verifiee = Some("2026-12".to_owned());
     });
     let hors = |p: &Prive| {
-        let listes = [&p.salons, &p.recus, &p.rejoints, &p.envois, &p.pass];
-        let l = listes.map(|l| l.entrees().map(str::to_owned).collect::<Vec<_>>());
+        let l: Vec<_> = p.pass.entrees().map(str::to_owned).collect();
         (l, p.cle_verifiee.clone())
     };
     let mut b = App::page("bob", coffre, None);
@@ -4080,10 +4076,7 @@ fn listes_hors_messagerie_gardees_telles_quelles_a_chaque_reecriture() {
     assert_eq!(bloquer_contact(&mut srv, &mut b, a.ik()), Ok(()));
     assert!(b.coffre.borrow().0 > 5);
     assert_eq!(hors(&b.coffre()), avant);
-    assert_eq!(
-        avant.0[0],
-        [r#"{"id":"salon", "futur":[1,{"x":null}],"lien":"https://x/#s"}"#]
-    );
+    assert_eq!(avant.0, [pass]);
 }
 
 // ------------------------------------------------------------ décisions du 25 décembre
@@ -4647,7 +4640,7 @@ fn identite_ajoutee_creee_sans_session_apres_le_coffre_et_publiee() {
         "un jeton « identité » par jour, pris avec la réserve"
     );
     let (n, premiere) = (srv.journal.len(), a.coffre().premiere);
-    let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+    let id = a.creer_identite(&mut srv, "vente_velo", 7).unwrap();
     let j = &srv.journal[n..];
     // Au coffre avant toute requête : une réponse perdue ne laisse pas une identité sans clés.
     let i = j.iter().position(|x| x == CREER).unwrap();
@@ -4659,10 +4652,10 @@ fn identite_ajoutee_creee_sans_session_apres_le_coffre_et_publiee() {
     assert_eq!(x.duree, coffres::Duree::Jetable { fin });
     assert_eq!(
         (x.pseudo.as_str(), x.nom.as_str()),
-        ("vente-velo", "Nom de vente-velo")
+        ("vente_velo", "Nom de vente_velo")
     );
     assert!(x.jeu.entree.is_some() && x.jeu.appareil.is_some() && x.jeu.qr.is_some());
-    let f = &srv.fiches["vente-velo"];
+    let f = &srv.fiches["vente_velo"];
     assert_eq!(
         (f.kps.len(), f.dernier, f.boite),
         (20, 0, boite_demandes(x.jeu.boite.as_ref().unwrap()))
@@ -4730,12 +4723,12 @@ fn deux_identites_n_ont_aucune_valeur_commune_dans_ce_qui_sort() {
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
     let premiere = valeurs(&srv.corps);
-    let x = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+    let x = a.creer_identite(&mut srv, "vente_velo", 7).unwrap();
     // Deuxième création : le lendemain.
     srv.maintenant += JOUR_MS;
     srv.identites_emises.clear();
     a.trouvable(&mut srv).unwrap();
-    let y = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let y = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
     let lots = [
         premiere,
         valeurs(&a.ajouts[&x].sorti),
@@ -4744,7 +4737,7 @@ fn deux_identites_n_ont_aucune_valeur_commune_dans_ce_qui_sort() {
     // Ce qui est commun à tout compte vient du format, pas de la personne.
     let mut ailleurs = Serveur::nouveau();
     let mut b = App::compte(&mut ailleurs, "bob");
-    let z = b.creer_identite(&mut ailleurs, "bob-pro", 0).unwrap();
+    let z = b.creer_identite(&mut ailleurs, "bob_pro", 0).unwrap();
     let formats = valeurs(&[&ailleurs.corps[..], &b.ajouts[&z].sorti].concat());
     for (i, j) in [(0, 1), (0, 2), (1, 2)] {
         assert_eq!(communes(&lots[i], &lots[j], &formats), Vec::<String>::new());
@@ -4913,7 +4906,7 @@ fn hors_ligne_l_identite_se_ferme_et_ne_fait_que_se_renouveler() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let id = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
     ailleurs(&a.coffre, avec_discussion);
     let mut a = a.recharger_inscrit(&mut srv);
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
@@ -4923,11 +4916,11 @@ fn hors_ligne_l_identite_se_ferme_et_ne_fait_que_se_renouveler() {
     assert!(a.m.conversations().is_some(), "la première n'a pas bougé");
 
     a.ajouts.get_mut(&id).unwrap().connexion = None;
-    let cle = srv.fiches["alice-pro"].cle.clone();
+    let cle = srv.fiches["alice_pro"].cle.clone();
     srv.maintenant += 7 * JOUR_MS;
     a.t += 7 * JOUR_MS;
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
-    assert_ne!(srv.fiches["alice-pro"].cle, cle);
+    assert_ne!(srv.fiches["alice_pro"].cle, cle);
     assert!(a.ajouts[&id].connexion.is_none() && a.m.conversations_de(id).is_none());
     // Fermée : plus rien ne part à son nom.
     let e = Evenement::Chercher {
@@ -4946,7 +4939,7 @@ fn hors_ligne_mise_par_un_autre_appareil() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let id = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
     ailleurs(&a.coffre, |p| p.identites[0].hors_ligne = true);
     a.relire(&mut srv).unwrap();
     assert!(a.m.conversations_de(id).is_none());
@@ -4957,7 +4950,7 @@ fn hors_ligne_pendant_son_ouverture_elle_ne_se_connecte_pas() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let id = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
     ailleurs(&a.coffre, avec_discussion);
     let mut a = a.recharger_inscrit(&mut srv);
     let demande = 9_999;
@@ -4987,17 +4980,17 @@ fn identite_rouverte_cle_de_demandes_renouvelee_contre_un_jeton_de_demande() {
     let mut srv = Serveur::nouveau();
     srv.identite_unique = true;
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let id = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
     // Même clé : aucun jeton.
     let (n, kps) = (srv.depenses.len(), srv.compter(KPS_IDENTITE));
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
     assert_eq!((srv.depenses.len(), srv.compter(REECRIRE)), (n, 1));
     assert_eq!(srv.compter(KPS_IDENTITE), kps);
-    let cle = srv.fiches["alice-pro"].cle.clone();
+    let cle = srv.fiches["alice_pro"].cle.clone();
     srv.maintenant += 7 * JOUR_MS;
     a.t += 7 * JOUR_MS;
     assert_eq!(a.ouvrir_identite(&mut srv, id), Ok(id));
-    assert_ne!(srv.fiches["alice-pro"].cle, cle);
+    assert_ne!(srv.fiches["alice_pro"].cle, cle);
     assert_eq!(srv.depenses.len(), n + 1);
 }
 
@@ -5039,7 +5032,7 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
     let mut b = App::compte(&mut srv, "bob");
     let mut c = App::compte(&mut srv, "carole");
     let mut a = App::compte(&mut srv, "alice");
-    let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+    let id = a.creer_identite(&mut srv, "vente_velo", 7).unwrap();
     for x in [&mut c, &mut a] {
         let f = x.fiche(&mut srv, "bob");
         assert_eq!(x.demander(&mut srv, &f, "Bonjour"), Ok(()));
@@ -5065,7 +5058,7 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
         )
     };
     let [carole, alice, velo] = [recu(0), recu(1), recu(2)];
-    assert_eq!((alice.0.as_str(), velo.0.as_str()), ("alice", "vente-velo"));
+    assert_eq!((alice.0.as_str(), velo.0.as_str()), ("alice", "vente_velo"));
     assert_eq!(communes(&alice.1, &velo.1, &carole.1), Vec::<String>::new());
     // Bob accepte les deux : deux contacts, chacun dans sa discussion.
     let l = b.relever(&mut srv).unwrap();
@@ -5096,12 +5089,12 @@ fn deux_identites_ecrivent_au_meme_contact_sans_se_trahir() {
     assert_eq!((boites(&a.m, None), boites(&a.m, Some(id))), (1, 0));
 }
 
-/// Alice et sa jetable « vente-velo » en discussion avec Bob, dans deux discussions.
+/// Alice et sa jetable « vente_velo » en discussion avec Bob, dans deux discussions.
 fn deux_discussions(srv: &mut Serveur) -> (App, App, Id) {
     srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut b = App::compte(srv, "bob");
     let mut a = App::compte(srv, "alice");
-    let id = a.creer_identite(srv, "vente-velo", 7).unwrap();
+    let id = a.creer_identite(srv, "vente_velo", 7).unwrap();
     let f = a.fiche(srv, "bob");
     assert_eq!(a.demander(srv, &f, "Bonjour"), Ok(()));
     a.demande += 1;
@@ -5137,18 +5130,18 @@ fn marque_jetable_vue_par_l_autre_qu_elle_demande_ou_soit_demandee() {
     };
     let mut srv = Serveur::nouveau();
     let (_a, b, _) = deux_discussions(&mut srv);
-    assert_eq!(marques(&b), attendu("alice", "vente-velo"));
+    assert_eq!(marques(&b), attendu("alice", "vente_velo"));
 
     let mut srv = Serveur::nouveau();
     srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut a = App::compte(&mut srv, "alice");
     let mut b = App::compte(&mut srv, "bob");
-    let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+    let id = a.creer_identite(&mut srv, "vente_velo", 7).unwrap();
     lier(&mut srv, &mut b, &mut a);
-    let f = b.fiche(&mut srv, "vente-velo");
+    let f = b.fiche(&mut srv, "vente_velo");
     assert_eq!(b.demander(&mut srv, &f, "Le vélo ?"), Ok(()));
     let mut b = b.recharger_inscrit(&mut srv);
-    // Seule demande de la boîte de « vente-velo ».
+    // Seule demande de la boîte de « vente_velo ».
     let n = srv.n - 1;
     a.demande += 2;
     let demande = a.demande;
@@ -5163,14 +5156,14 @@ fn marque_jetable_vue_par_l_autre_qu_elle_demande_ou_soit_demandee() {
     }
     assert_eq!(a.ajoutee(id).jeu.contacts.len(), 1);
     b.derouler(&mut srv, Vec::new());
-    assert_eq!(marques(&b), attendu("alice", "vente-velo"));
+    assert_eq!(marques(&b), attendu("alice", "vente_velo"));
 }
 
 /// Rien ne reste de `id`, ni ici, ni au coffre, ni au serveur ; Bob l'a su, et n'a perdu qu'elle.
 fn partie(srv: &mut Serveur, a: &App, b: &mut App, id: Id, ik: Ik) {
     let x = &a.ajouts[&id];
     assert!(x.etat.is_none() && x.disque.is_empty() && x.note.is_none());
-    assert!(a.coffre().identites.is_empty() && !srv.fiches.contains_key("vente-velo"));
+    assert!(a.coffre().identites.is_empty() && !srv.fiches.contains_key("vente_velo"));
     assert!(srv.fiches.contains_key("alice"));
     b.derouler(srv, Vec::new());
     assert_eq!(b.terminees, [ik]);
@@ -5350,7 +5343,7 @@ fn fin_d_une_jetable_jamais_loin_de_la_duree_choisie() {
         let mut srv = Serveur::nouveau();
         srv.fin_menteuse = ecart;
         let mut a = App::compte(&mut srv, "alice");
-        let id = a.creer_identite(&mut srv, "vente-velo", 7).unwrap();
+        let id = a.creer_identite(&mut srv, "vente_velo", 7).unwrap();
         let coffres::Duree::Jetable { fin } = a.ajoutee(id).duree else {
             panic!("jetable attendue");
         };
@@ -5379,12 +5372,12 @@ fn demande_vers(demande: u64, a: Resultat) -> Evenement {
     }
 }
 
-/// Alice et sa jetable « vente-velo », seule en discussion avec Bob.
+/// Alice et sa jetable « vente_velo », seule en discussion avec Bob.
 fn une_discussion(srv: &mut Serveur) -> (App, App, Id) {
     srv.maintenant = u64::from(JOUR) * JOUR_MS;
     let mut b = App::compte(srv, "bob");
     let mut a = App::compte(srv, "alice");
-    let id = a.creer_identite(srv, "vente-velo", 7).unwrap();
+    let id = a.creer_identite(srv, "vente_velo", 7).unwrap();
     assert_eq!(demander_au_nom(srv, &mut a, id, "bob"), Ok(()));
     for d in b.relever(srv).unwrap() {
         assert_eq!(b.accepter(srv, &d), Ok(()));
@@ -5419,7 +5412,7 @@ fn bloquee_d_une_identite_aucune_autre_n_envoie_de_demande() {
     srv.maintenant += JOUR_MS;
     srv.identites_emises.clear();
     a.fiche(&mut srv, "bob");
-    let neuve = a.creer_identite(&mut srv, "alice-pro", 0).unwrap();
+    let neuve = a.creer_identite(&mut srv, "alice_pro", 0).unwrap();
     let n = depots(&srv, &b);
     let e = demander_au_nom(&mut srv, &mut a, neuve, "bob");
     assert_eq!((e, depots(&srv, &b)), (Err(Erreur::BloquePar), n));
@@ -5428,14 +5421,14 @@ fn bloquee_d_une_identite_aucune_autre_n_envoie_de_demande() {
     assert_eq!(a.coffre().interdits, [b.ik()]);
 }
 
-/// Alice bloque Bob depuis sa première identité : sa demande à « vente-velo » est jetée.
+/// Alice bloque Bob depuis sa première identité : sa demande à « vente_velo » est jetée.
 #[test]
 fn demandes_d_une_ik_bloquee_jetees_pour_toutes_mes_identites() {
     let mut srv = Serveur::nouveau();
     let (mut a, mut b, _) = deux_discussions(&mut srv);
     assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
-    // Bob, app modifiée, a oublié « vente-velo » et redemande.
-    let f = b.fiche(&mut srv, "vente-velo");
+    // Bob, app modifiée, a oublié « vente_velo » et redemande.
+    let f = b.fiche(&mut srv, "vente_velo");
     ailleurs(&b.coffre, |p| {
         p.premiere.contacts.clear();
         p.premiere.conversations.clear();

@@ -353,7 +353,7 @@ lot de corrections du 16 décembre.
   après son dépôt** (30 jusqu'au 16 décembre ; le minuteur le plus long est désormais 7 jours, §8), purgée à chaque
   changement de jour UTC par lots de 10 000 (`server/internal/boites/purge.go`). Un lecteur dont des trames non
   relevées ont été purgées l'apprend (`0x86` « trou ») et revient par le point de reprise, comme un membre absent
-  plus longtemps (commit externe). **Retour borné** : 24 h d'essais depuis le premier échec répondu par le serveur (une coupure réseau ne compte pas), ou 3 réponses « boîte
+  plus longtemps (commit externe). **Retour borné** : 7 jours d'essais (24 h jusqu'au 30 décembre 2026 ; le point manquant est reposé par l'autre à l'ouverture de son app) depuis le premier échec répondu par le serveur (une coupure réseau ne compte pas), ou 3 réponses « boîte
   inconnue » de suite ; ensuite la conversation est « perdue » (visible), ses envois aussi, et elle n'est plus
   écoutée (lot du 16 décembre, décision 3).
 - **Vie d'une boîte** : effacée (lecteurs et point compris) **430 jours** (un peu plus de 14 mois ; 395 jours avant le 24 décembre, D42-148) après sa dernière ouverture,
@@ -406,9 +406,16 @@ lot de corrections du 16 décembre.
     réponse et d'une seconde au plus (`Date` est à la seconde), un peu
     différemment à chaque lancement de l'app.
   - Sans réseau : le temps monotone continue, les minuteurs finissent à l'heure.
-  - App lancée ou téléphone redémarré sans réseau : aucune heure, donc rien ne s'ouvre ni ne s'affiche (l'ouverture lit déjà
-    les coffres au serveur). Un message dont le minuteur finit pendant ce temps reste chiffré sur le disque ; il est effacé à
-    la première réponse du serveur, avant tout affichage. Rien n'est effacé à tort. Aucune heure n'est gardée sur l'appareil.
+  - App relancée sans réseau, téléphone pas redémarré (30 décembre 2026) : l'app garde, chiffrés, la dernière heure du serveur,
+    le compteur du téléphone (veille comprise) et l'identifiant de son démarrage. Le temps écoulé au compteur redonne l'heure
+    exacte : les messages gardés se lisent, ceux qui sont échus sont effacés avant tout affichage, les autres à leur heure. Ce
+    qu'on écrit attend le réseau. Gardés avec : le pseudo des contacts et le réglage « Vu », que seul le coffre du serveur
+    donnait. Rien d'autre ne s'ouvre : ni appel, ni recherche, ni bouclier ; la session et le compte ne sont vérifiés qu'au retour du réseau.
+  - Téléphone redémarré sans réseau, compteur qui recule, démarrage inconnu : aucune heure prouvable, donc rien ne s'ouvre ni ne
+    s'affiche (`SansHeure`), jamais l'horloge murale à la place. Un message dont le minuteur finit app fermée reste chiffré sur le
+    disque ; il est effacé à l'ouverture suivante, avant tout affichage. Rien n'est effacé à tort.
+  - Limite : un téléphone déverrouillé de force (root, jailbreak) peut mentir sur son compteur et son démarrage ; il peut aussi
+    lire la mémoire de l'app, ce qu'aucune messagerie n'empêche.
   - Horloge monotone qui n'aurait pas compté la veille (app mal faite) : effacement en retard, rattrapé à la réponse suivante.
   - Limite : un serveur qui ment ou se trompe. En avance : messages effacés trop tôt chez qui a reçu cette date, jusqu'à la
     relance de l'app ; ceux écrits ou lus pendant ce temps partent en retard d'autant. En retard dès l'ouverture : effacés trop tard, jusqu'à une date juste. Aucune borne : sans l'horloge du
@@ -525,6 +532,16 @@ lot de corrections du 16 décembre.
   - Messages d'appel : ceux des salons (`appel_present`, `appel_signal`…), chiffrés par la conversation et
     envoyés en **trames volatiles** (0x04) : relayées en direct, jamais rangées. L'état MLS est écrit avant
     l'envoi, pour qu'une page rechargée ne reprenne pas une clé de message. Acceptés d'un contact seulement.
+  - **Raccrocher ferme aussitôt chez l'autre** (décision du propriétaire, 30 décembre 2026) : le dernier mot d'un appel
+    (`appel_fin`, `appel_refus`) est un **dépôt ordinaire** (0x02), pas une volatile : gardé avant d'être envoyé, renvoyé
+    jusqu'à l'accusé, poussé à l'autre aussitôt, redonné à sa reconnexion. Pour le serveur, c'est un message de plus dans une
+    boîte où il voit déjà l'appel ; il n'apprend rien de nouveau, sauf que ce message reste rangé jusqu'à sa lecture (7 jours
+    au plus). Une vieille fin est sans effet : elle porte l'identifiant de son appel. Un serveur ou un contact qui la retient,
+    l'invente ou la rejoue ne peut que couper cet appel-là ou le laisser finir par la règle suivante.
+  - **L'autre disparu sans un mot** (app morte, téléphone éteint) : l'appel se ferme quand le lien direct est coupé **et** que
+    sa présence, alors redite toutes les 5 s, manque depuis 16 s. Une coupure de 10 s (Wi-Fi vers 4G) ne ferme rien ; un
+    tunnel plus long, si. Décidé par l'app, pas par le serveur : il aurait fallu lui dire quelle connexion est en appel, et
+    il ne voit la perte d'un réseau qu'après 45 s. Lien direct tenu, il ne peut rien fermer avant 40 s de silence.
   - Relais : demande **0x08** sur la connexion des boîtes, pour une boîte abonnée sur cette connexion avec son
     jeton de lecture ; identifiants de 4 h, avec une étiquette tirée de l'empreinte du lecteur : le relais compte ses
     connexions par appareil sans connaître ni la boîte ni le compte.

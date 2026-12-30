@@ -43,7 +43,7 @@ fn enveloppe(cle: &Cle, ad: &[u8], clair: &[u8]) -> String {
     b64u(&[&n[..], &c].concat())
 }
 
-/// Nom d'appareil ou de passkey (`web/src/account/device.ts`).
+/// Nom de passkey (`web/src/account/device.ts`).
 fn etiquette(cle: &Cle, h: &[u8], lien: &[u8], nom: &str) -> String {
     let mut clair = [0; 36];
     clair[0] = nom.len() as u8;
@@ -226,7 +226,6 @@ impl Compte {
                 "blob_profil": b64u(&c.sceller(Sorte::Profil, 1, &profil.en_json().unwrap())),
                 "blob_prive": b64u(&c.sceller(Sorte::Prive, 1, &prive)),
                 "persistante": false,
-                "etiquette": etiquette(&etiq, &c.h, &[&[2][..], &[0; 16]].concat(), "Téléphone"),
                 "cred_etiquette": etiquette(&etiq, &c.h, &[&[1][..], &c.passkey.id].concat(), "Clé"),
                 "appareil": c.signer(etape),
             }),
@@ -254,12 +253,10 @@ impl Compte {
     pub fn reconnecter(&mut self, srv: &Serveur) {
         let d = poster(srv, "signin/begin", &json!({}), None).json();
         let etape = d["etape"].as_str().unwrap();
-        let etiq = cle_appareil(&self.k_compte);
         let corps = json!({
             "etape": etape,
             "credential": self.passkey.obtenir(srv, &d["options"], &self.h),
             "persistante": true,
-            "etiquette": etiquette(&etiq, &self.h, &[&[2][..], &[0; 16]].concat(), "Téléphone"),
             "appareil": self.signer(etape),
         });
         let r = poster(srv, "signin/finish", &joindre(corps, preuve(srv)), None);

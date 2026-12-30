@@ -180,7 +180,8 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
 
 - **Point de reprise** (part 2) : posé après chaque Commit fusionné (`PoserPoint` du transport) ; erreur passagère
   (réseau, limite, boîte pleine) : renvoyé après 1 s doublée jusqu'à 60 s ; autre refus : abandonné jusqu'au Commit
-  suivant.
+  suivant. Noté dans la conversation (`point_du`) jusqu'à la réponse du serveur : une app fermée avant le renvoie à
+  l'ouverture suivante, une fois à jour (30 décembre 2026).
 - **Retour par le point** (part 2) d'une conversation acceptée : sans état lisible à l'ouverture (ou seulement au
   coffre), après un `Trou`, une trame `entree_perdue` ou `epoque_perdue`, ou `autre_appareil` pendant le rattrapage.
   Point lu (`LirePoint`) jusqu'à en avoir un d'une époque assez haute (après un `Trou` : une de moins au plus que
@@ -188,7 +189,7 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   (`Creer`), puis gardés d'un bloc : la conversation, notre commit externe, nos messages en attente ou retenus
   rechiffrés, notre profil s'il était dû ; puis abonnée et déposés dans cet ordre. Attente doublée de 1 s à 1 h ;
   un essai sans vraie réponse du serveur n'est pas compté. Premier échec compté gardé (`retour_depuis`,
-  enregistrement minimal s'il n'y en avait pas) : 24 h après, ou après 3 « boîte inconnue » de suite, la
+  enregistrement minimal s'il n'y en avait pas) : 7 jours après (24 h jusqu'au 30 décembre 2026), ou après 3 « boîte inconnue » de suite, la
   conversation est gardée `perdue`, plus abonnée (`Erreur::Perdue`, `Remise::Perdue`) ; à chaque ouverture, si
   rien ne l'a remplacée, son point est lu une fois : boîte fermée, « Tu as été bloqué » ; disparue,
   « Conversation terminée ». Le retour tient la file de
@@ -229,7 +230,9 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
 - **Messages d'appel** (part 4) : `Evenement::SignalerAppel { ik, message }` (un `Message::Appel*` du salon) pour
   un contact : chiffré comme un message, état rangé **avant** l'envoi (une clé de message ne sert qu'une fois),
   puis trame volatile (`Volatil` du transport), jamais gardée ; `Erreur::PasMaintenant` s'il ne peut pas partir
-  (hors ligne, rattrapage, retour, pas acceptée) : l'app réessaie. Reçue (`Etape::Volatile`) d'un contact
+  (hors ligne, rattrapage, retour, pas acceptée) : l'app réessaie. Le dernier mot d'un appel (`AppelFin`, `AppelRefus`)
+  est déposé comme un message (minuteur d'une heure), hors ligne aussi, et rendu de même par `Action::Appel` ; toute
+  autre sorte d'appel reçue en dépôt est ignorée. Reçue (`Etape::Volatile`) d'un contact
   seulement : état rangé, puis `Action::Appel { ik, message }` si c'est un message d'appel ; tout autre contenu, ou
   un refus du moteur : rien (l'état rangé est relu). `Evenement::Relais { ik }` → `Action::Relais` (identifiants
   du relais, `credential` secret de courte durée).
@@ -528,7 +531,7 @@ restent à l'app, comme pour l'état gardé.
   `json_du_clair` ; `Prive::de_json` ou `Profil::de_json`.
 - **Contenu** : lecture stricte et écriture octet pour octet comme le site (ordre des champs, champs de la
   messagerie écrits seulement s'ils existent, listes vides non écrites, `proposer_profil` toujours vrai, thème
-  et verrou écrits s'ils sont choisis). Les entrées des listes (salons, reçus, rejoints, envois, pass), un
+  et verrou écrits s'ils sont choisis). Les entrées de `pass`, un
   contact qui porte un champ inconnu et les champs inconnus de la racine du coffre privé (version plus récente,
   réécrits en dernier, comme sur le site) sont gardés tels qu'ils ont été lus ; au-delà de la taille du coffre,
   l'écriture est refusée, rien n'est perdu. Les secrets sont lus sans copie
@@ -625,8 +628,7 @@ déchiffrer ou à chiffrer.
   vers un compte qu'on a bloqué, de même (`Erreur::Bloque`, « débloque d'abord »). La demande reçue d'un
   compte qui nous a bloqués est montrée comme une première (`Nouvelle`) ; acceptée, la mention s'en va et
   l'ancien contact est remplacé (décisions du propriétaire, 25 décembre 2026).
-- **Listes hors messagerie** (salons, reçus, rejoints, envois, pass) et mois de la clé vérifiée : gardés tels
-  quels à chaque réécriture, sans événement pour les modifier.
+- **Pass** et mois de la clé vérifiée : gardés tels quels à chaque réécriture, sans événement pour les modifier.
 - **Retour en arrière** : un numéro plus petit que le plus grand vu (relecture, conflit, ouverture suivante)
   rend `Coffre(Recule)` ; rien n'est écrit, la valeur d'avant reste.
 
@@ -722,12 +724,15 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   qu'il lit « occupé » (`Issue::Occupe`), et nous avons `Manque`. L'appel lancé s'arrête dès qu'il est refusé,
   occupé ou sans réponse (30 s, `Issue::Absent`) ; la sonnerie reçue s'arrête 30 s après son premier message, même si l'appelant a
   disparu.
-- **Trames perdues** (30 décembre 2026) : présence et sonnerie sont redites toutes les 5 s tant que ça sonne. Un
+- **Trames perdues** (30 décembre 2026) : présence et sonnerie sont redites toutes les 5 s tant que ça sonne, la présence
+  aussi tant que le lien direct manque. Un
   appel déjà sonné ici ne ressonne pas et sa sonnerie n'est pas prolongée. Un appel fini pour nous (raccroché,
   refusé, occupé, sonnerie finie) est oublié aussitôt ; à chaque présence que l'autre y dit encore, notre réponse est
   redite. Un seul appel manqué. Sonnerie vieille de plus d'une minute (retenue par le
-  serveur) : elle ne sonne pas, l'appel manqué est dit (`Tardif`). Réseau revenu, un appel ne reste ouvert d'un seul côté que jusqu'à la présence suivante
-  (15 s ; `banc_a_coupures`) ; moins si WebRTC dit la connexion coupée : la présence est redite aussitôt.
+  serveur) : elle ne sonne pas, l'appel manqué est dit (`Tardif`). Raccroché, refusé, occupé : déposé, donc jamais perdu. `banc_a_coupures` (250 graines) : l'autre ferme en
+  0,35 s au plus une fois le réseau là (14,9 s avant).
+- **Autre disparu** : lien direct coupé (ou jamais établi) et plus de présence depuis 16 s (`ABSENT_MS`) : raccroché
+  (`Fin::Seul`), 23 s au pire après la mort de son app (105 s avant). Coupure de 10 s : l'appel reste.
 - **Décroché pendant une coupure** (30 décembre 2026) : sans relais, ça ressonne aussitôt avec `Fin::Relais`, jusqu'à la
   même heure (30 s après le premier signal) ; l'appelant parti entre-temps : appel manqué.
 - **Micro et caméra permis** (30 décembre 2026) : un seul état, `Appels::permis()` (`App::permis()`), vrai dans l'appel et
@@ -742,7 +747,7 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   connexion établie. Personne ne sonne.
 - **Rappeler** (D42-219) : sans limite, tout de suite après un appel raccroché, refusé ou sans réponse. Contre un contact
   qui sonne sans arrêt : « Bloquer ».
-- **Présence** : redite toutes les 15 s ; l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
+- **Présence** : redite toutes les 15 s, et répondue si la nôtre date de 10 s ; lien direct tenu, l'autre sans présence depuis 20 s est montré `Lien::Coupe`, retiré à
   40 s ; seul dans l'appel une minute : raccroché (`Fin::Seul`). L'autre qui raccroche met fin à l'appel.
 - **Connexion** : trois reprises rapides (2 s) après un échec, puis au rythme des présences ; jamais établie
   après 20 s : refaite ; offres en rafale : une connexion établie n'est pas refaite, une en cours au plus toutes
@@ -762,14 +767,14 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   encore), ferme la connexion, lâche le micro et ne garde rien : ni issue, ni sonnerie, ni appel manqué. Aucun
   appel d'un compte bloqué ne sonne : `conversations` ne rend `Action::Appel` que pour un contact, et plus
   aucun dès que le blocage est demandé, avant même que l'enregistrement de l'appareil soit écrit.
-- Rien n'est gardé sur l'appareil ni rendu à ranger : une app rouverte ne sait rien d'un appel d'avant.
+- Rien n'est gardé sur l'appareil, sauf un dernier mot pas encore déposé (boîte d'envoi, une heure au plus) : une app rouverte ne sait rien d'un appel d'avant.
 
 Limites, dites honnêtement :
 
 - L'historique d'appels (lignes par jour, appels manqués) n'est pas ici : `Manque` et `Change` le donnent à
   l'app, qui le garde et l'efface au blocage (D42-143).
-- Sur `Oublier` ou `Fermer`, la fin est tentée une fois : si elle ne part pas, l'autre nous retire au bout de
-  40 s sans présence, puis raccroche une minute après.
+- Sur `Oublier` ou `Fermer`, la fin n'a pas toujours le temps de partir : l'autre raccroche alors 16 s après la
+  coupure du lien direct.
 - L'identifiant d'un appel vient du générateur du système (`shhdrop_salon::nouvel_id`), pas d'un paramètre : les
   scénarios croisés forgent les identifiants.
 - Pas portés, parce que la conception de la messagerie n'en veut pas à deux : appel gratuit de 2 minutes,
@@ -803,7 +808,14 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
 
 - **Heure** (D42-218, règle et limites : conception de la messagerie §8) : `App::traiter(&Moment { t, date_ms, alea }, …)`. Seule
   l'heure du serveur compte ; `App::heure(t)` la rend à l'écran. Quand elle avance, ce qui est dû est fait avant l'événement.
-  Aucune date encore : `Erreur::SansHeure`, rien n'est ouvert.
+  Aucune date encore : `Erreur::SansHeure`, rien n'est ouvert, sauf si l'heure gardée vaut encore.
+- **Sans réseau après une relance** (30 décembre 2026) : `Action::HorsLigne` garde l'écart entre l'heure du serveur et le compteur,
+  le compteur, le démarrage, les pseudos des contacts et le réglage « Vu ». Réécrit quand un contact ou le réglage change, ou quand
+  l'heure s'affine d'une seconde. Même démarrage et compteur qui n'a pas reculé : à `Ouvrir`, les discussions s'ouvrent aussitôt
+  sans conversations (`Discussions::ouvrir` sans `moi`), tout ce qui va aux conversations attend `Discussions::reprendre` ; les copies
+  en clair échues des conversations sont effacées de leur enregistrement (`conversations::purger_garde`). Les identités ajoutées de
+  même par `OuvrirIdentite`, qui répond `IdentiteAbsente` : à refaire une fois le compte ouvert ; leurs copies en clair, elles, s'effacent
+  à leur ouverture complète.
 - **Ouverture** (`Ouvrir { demande }`, fin par `Ouverte`), dans l'ordre : coffre de profil lu ; contacts
   ouverts avec le pseudo du profil (l'app ne le donne plus) ; coffre privé lu ; inscription à l'annuaire au
   niveau et au code gardés au coffre privé, « trouvable » si le compte n'en a pas encore (le défaut de la
@@ -832,7 +844,7 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
   finies par `Ferme`), les deux coffres sont lâchés. La machine ne garde alors plus rien : ni profil, ni coffre
   privé, ni identité, ni clés de conversation, ni jetons, ni appel ; tout événement suivant est ignoré
   (`Ouvrir` : `Ferme`). **Ce qui reste à l'app, à effacer par elle** : l'enregistrement de l'appareil, les
-  enregistrements des conversations, la réserve de jetons, les écarts (`Ecarts`), les deux numéros de coffre retenus, la copie du
+  enregistrements des conversations, la réserve de jetons, les écarts (`Ecarts`), `HorsLigne`, les deux numéros de coffre retenus, la copie du
   réglage du verrou, son historique d'appels et ses messages affichés, la session ; la clé d'appareil
   (`shhdrop-appareil`) reste (règles du projet). Le moteur n'a pas de disque : il ne peut pas vérifier cet
   effacement.
@@ -846,7 +858,7 @@ appellent. Les événements et les actions des organes gardent leur forme, envel
 Limites, dites honnêtement :
 
 - L'inscription est refaite à chaque ouverture (comme le site à chaque chargement) : une ouverture hors ligne
-  échoue, et les conversations ne s'ouvrent pas sans elle.
+  échoue, et les conversations ne s'ouvrent pas sans elle ; seuls les fils gardés se lisent (ci-dessus).
 - « Se déconnecter » efface aussi ce qui attendait d'être envoyé : message, suppression pour les deux, adieu d'une
   identité supprimée hors ligne. À l'app de le dire avant.
 - Une identité supprimée ou finie prévient ses contacts par un message scellé après avoir relu ses conversations
@@ -857,7 +869,7 @@ Limites, dites honnêtement :
 - Le coffre de profil n'est pas relu au premier plan : l'app envoie `Profil(Relire)` quand elle le veut.
 - Quand les conversations s'arrêtent (enregistrement écrit par un autre exemplaire de l'app, session
   expirée), un appel en cours n'est pas raccroché par le moteur : ses messages ne partent plus, l'autre nous
-  retire au bout de 40 s.
+  retire au bout de 40 s de présence muette (16 s si le lien direct est coupé).
 - En arrière-plan pendant un appel, la machine ne garde pas la connexion au serveur ouverte : c'est au système
   (CallKit, service d'appel) et à l'app de décider, pas tranché dans la conception.
 
@@ -911,8 +923,9 @@ Limites :
 
 - un message supprimé « pour moi » avant d'être reçu arrive quand même s'il est déjà déposé au serveur ;
 - une modification croisée avec la lecture : l'expéditeur voit le nouveau texte, l'autre garde l'ancien ;
-- minuteur d'une heure : une modification ou une réaction qui n'a pas pu partir pendant une heure est abandonnée comme
-  un message expiré, sans que l'écran le dise ; l'autre garde l'ancien texte ;
+- une modification ou une réaction attend le réseau tant que son message existe (30 décembre 2026 ; une heure avant) ; perdue pour de
+  bon (dépôt refusé, conversation perdue), le message redevient comme avant et `Action::GestePerdu` le dit. L'ancien texte est gardé
+  jusqu'au dépôt, avec le message ;
 - la coche verte (`Action::Suspect`) : le coffre privé ne connaît que vérifié ou non, et aucun événement des contacts
   ne la retire ; à faire avec « C'est bien toi ? » (§8) ;
 - coches coupées : la fin d'un minuteur, ou « Modifier » devenu impossible, laisse deviner que le message a été lu ;
