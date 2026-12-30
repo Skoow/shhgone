@@ -69,7 +69,7 @@ func nouveauBancStats(t *testing.T, presents int) *bancStats {
 	now := time.Now().UTC()
 	b.avance.Store(int64(time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, time.UTC).Sub(now))) // loin de minuit
 	b.cfg.Now = func() time.Time { return time.Now().Add(time.Duration(b.avance.Load())) }
-	b.cfg.Listen, b.cfg.StorageMaxBytes, b.cfg.ComptesMax, b.cfg.Fichiers = "127.0.0.1:0", 1<<30, 100, true
+	b.cfg.Listen, b.cfg.StorageMaxBytes, b.cfg.Fichiers = "127.0.0.1:0", 1<<30, true
 	b.cfg.AdminListen, b.cfg.AdminTokenHash = "127.0.0.1:0", sha256.Sum256([]byte(jetonAdmin))
 	b.cfg.TurnURLs, b.cfg.TurnSecretFile = []string{"turn:relais.example:3478"}, filepath.Join(t.TempDir(), "turn")
 	if err := os.WriteFile(b.cfg.TurnSecretFile, []byte(strings.Repeat("s", 32)), 0o400); err != nil {
@@ -309,7 +309,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 		messages, fichiers int64
 	}
 	reserve := b.cfg.StorageMaxBytes / boites.PartMessagerie
-	x := attendu{cpt: compte.AgregatsComptes{Comptes: presents, Max: 100, Passkeys: presents, PasskeysPRF: presents},
+	x := attendu{cpt: compte.AgregatsComptes{Comptes: presents, Actifs: presents, Passkeys: presents, PasskeysPRF: presents},
 		mois: historique.Mois{Comptes: presents, Actifs: presents}}
 	comparer := func(quand string) (ecarts []string) {
 		st := b.etat()
@@ -350,7 +350,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	verifier("au départ")
 
 	lea, lou := b.inscrire("lea"), b.inscrire("lou")
-	x.cpt.Inscriptions, x.cpt.Comptes, x.cpt.Passkeys, x.cpt.PasskeysPRF = 2, presents+2, presents+2, presents+2
+	x.cpt.Inscriptions, x.cpt.Comptes, x.cpt.Actifs, x.cpt.Passkeys, x.cpt.PasskeysPRF = 2, presents+2, presents+2, presents+2, presents+2
 	x.auj.Inscriptions, x.mois.Inscriptions, x.mois.Comptes, x.mois.Actifs = 2, 2, presents+2, presents+2
 	verifier("deux inscriptions")
 
@@ -412,7 +412,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	verifier("bannissement levé")
 
 	b.post("/api/account/delete", lea.session, map[string]any{}, 200)
-	x.cpt.Suppressions, x.cpt.Comptes, x.cpt.Passkeys, x.cpt.PasskeysPRF = 1, presents+1, presents+1, presents+1
+	x.cpt.Suppressions, x.cpt.Comptes, x.cpt.Actifs, x.cpt.Passkeys, x.cpt.PasskeysPRF = 1, presents+1, presents+1, presents+1, presents+1
 	x.mois.Suppressions, x.mois.Comptes = 1, presents+1 // les actifs restent au plus haut du mois
 	verifier("une suppression")
 
@@ -431,6 +431,7 @@ func TestStatistiquesDeBoutEnBout(t *testing.T) {
 	b.avance.Store(int64(time.Until(mois)))
 	x.auj = historique.Compteurs{OctetsUtilises: taille}
 	x.mois = historique.Mois{Comptes: presents + 1}
+	x.cpt.Actifs = -1 // moins de MinActifs
 	verifier("le mois suivant")
 	h := b.etat().Historique
 	if h.Jour != mois.Unix() || h.Mois.Mois != mois.Unix() {

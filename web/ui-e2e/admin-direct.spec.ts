@@ -92,6 +92,10 @@ test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) =
   const sain = (e: any) => {
     e.stockage = { ...e.stockage, disque_libre: 50, disque_total: 100, messages: 10, messages_max: 100 };
     e.alertes.disque_bas = false;
+    e.machine = {
+      processeur: { utilise: 800, total: 8000, service: 400, service_max: 7000 },
+      memoire: { utilise: 100, total: 1000, service: 10, service_max: 100 },
+    };
   };
   // Une vraie réponse entière, retouchée : la page n'annonce rien (suite vide).
   await page.route("**/api/state", async (r) => {
@@ -115,10 +119,12 @@ test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) =
   await expect(verdict).toHaveText("Tout va bien");
   const cas: [string, (e: any) => void, string, string][] = [
     ["comptes illisibles", (e) => (e.comptes = null), "Un point à traiter", "Base illisible"],
-    ["comptes presque pleins", (e) => (e.comptes.comptes = e.comptes.comptes_max * 0.96), "Un point à traiter", "96 % des places"],
     ["historique illisible", (e) => (e.historique = null), "Un point à vérifier", "Historique illisible"],
-    ["messages pleins", (e) => (e.stockage.messages = 95), "Un point à traiter", "Messages : 95 %"],
-    ["disque illisible", (e) => (e.stockage.disque_total = 0), "Un point à vérifier", "Taille du disque illisible"],
+    ["messages pleins", (e) => (e.stockage.messages = 95), "Un point à traiter", "Messages en attente : 95 %"],
+    ["disque illisible", (e) => (e.stockage.disque_total = 0), "Un point à vérifier", "Disque : illisible"],
+    ["processeur plein", (e) => (e.machine.processeur.utilise = 7600), "Un point à traiter", "Processeur : 95 %"],
+    ["mémoire de Shhgone", (e) => (e.machine.memoire.service = 85), "Un point à surveiller", "Mémoire de Shhgone : 85 %"],
+    ["mémoire illisible", (e) => (e.machine.memoire.total = 0), "Un point à vérifier", "Mémoire : illisible"],
   ];
   for (const [nom, f, texte, detail] of cas) {
     etat = f;
@@ -130,6 +136,60 @@ test("« Tout va bien » seulement quand tout est lu et bon", async ({ page }) =
   entretien = 500;
   await expect(verdict).toHaveText("Un point à vérifier");
   await expect(page.locator("#feux")).toContainText("Lecture impossible, nouvel essai en cours");
+});
+
+test("vue d'ensemble : la machine entière mesurée, les comptes utilisés ou non, aucune place", async ({ page }) => {
+  await page.route("**/api/state", async (r) => {
+    const e = await (await r.fetch({ postData: "" })).json();
+    Object.assign(e.comptes, { comptes: 120, actifs: 90 });
+    return r.fulfill({ json: e });
+  });
+  await ouvrir(page);
+  await page.goto(srv.adminOrigin! + "/#ensemble");
+  for (const nom of ["Processeur", "Mémoire", "Disque"]) {
+    await expect(page.getByRole("meter", { name: nom })).toHaveAttribute("aria-valuetext", /^[\d,]+ sur [\d,]+\u00a0(cœurs?|Go|To)$/, { timeout: 8000 });
+  }
+  await expect(page.locator(".kpi", { hasText: "Comptes en tout" })).toContainText("120");
+  await expect(page.locator(".kpi", { hasText: "Utilisés ce mois" }).first()).toContainText("90");
+  await expect(page.locator(".kpi", { hasText: "Pas utilisés ce mois" })).toContainText("30");
+  await expect(page.locator("#s-ensemble").getByText(/places/)).toHaveCount(0);
+});
+
+test("téléphone : un menu à la place des onglets, fermé par un choix, dehors ou Échap", async ({ page, isMobile }) => {
+  await page.route("**/api/entretien", async (r) => {
+    const e = await (await r.fetch({ postData: "" })).json();
+    e.fichier = "lu";
+    e.systeme.niveau = "attention";
+    return r.fulfill({ json: e });
+  });
+  await ouvrir(page);
+  const menu = page.locator("#menu"), nav = page.locator("#nav");
+  if (!isMobile) {
+    await expect(menu).toBeHidden();
+    await expect(nav).toBeVisible();
+    return;
+  }
+  await expect(nav).toBeHidden();
+  await expect(menu).toContainText("Actions");
+  await expect(menu.locator(".compte")).toHaveText("1"); // Entretien à regarder
+  const contenu = await page.locator(".contenu").boundingBox();
+  await menu.click();
+  await expect(nav.getByRole("link")).toHaveCount(8);
+  await expect(nav.getByRole("link", { name: "Actions" })).toBeFocused();
+  expect(await page.locator(".contenu").boundingBox()).toEqual(contenu);
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  const gel = (await page.locator("#gel-comptes").boundingBox())!;
+  const bas = (await nav.boundingBox())!;
+  await page.mouse.click(gel.x + 5, bas.y + bas.height + 40);
+  await expect(nav).toBeHidden();
+  await menu.click();
+  await nav.getByRole("link", { name: "Versions" }).click();
+  await expect(nav).toBeHidden();
+  await expect(menu).toContainText("Versions");
+  await expect(page.locator("#t-versions-v")).toBeFocused();
 });
 
 test("bannir demande un motif ; un numéro se cherche ; fichiers fermés : la page n'en parle pas", async ({ page }) => {

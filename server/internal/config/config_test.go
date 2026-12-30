@@ -137,8 +137,8 @@ func TestComptesDefautDesactive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Comptes || c.ComptesCleFile != "" || c.ComptesMax != 10000 || c.ComptesJour != 500 {
-		t.Fatalf("défauts du compte : %+v %d %d", c.Comptes, c.ComptesMax, c.ComptesJour)
+	if c.Comptes || c.ComptesCleFile != "" || c.ComptesJour != 500 {
+		t.Fatalf("défauts du compte : %+v %d", c.Comptes, c.ComptesJour)
 	}
 	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_COMPTES": "0"})
 	if c, err := FromEnv(); err != nil || c.Comptes {
@@ -176,12 +176,8 @@ func TestComptesConfigValide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Comptes || c.ComptesCleFile != "/run/secrets/shh_comptes_cle" || c.ComptesMax != 10000 || c.ComptesJour != 500 {
-		t.Fatalf("%v %q %d %d", c.Comptes, c.ComptesCleFile, c.ComptesMax, c.ComptesJour)
-	}
-	env(t, avec(comptesOK(), "SHH_COMPTES_MAX", "1000000"))
-	if c, err := FromEnv(); err != nil || c.ComptesMax != 1000000 {
-		t.Fatal(c.ComptesMax, err)
+	if !c.Comptes || c.ComptesCleFile != "/run/secrets/shh_comptes_cle" || c.ComptesJour != 500 {
+		t.Fatalf("%v %q %d", c.Comptes, c.ComptesCleFile, c.ComptesJour)
 	}
 	// Tests du compte : localhost (les navigateurs refusent une adresse IP comme rp.id).
 	env(t, avec(comptesOK(), "SHH_ORIGIN", "http://localhost:8080"))
@@ -242,12 +238,7 @@ func TestComptesConfigRefusee(t *testing.T) {
 		"clé sous SHH_DATA_DIR (..x)": avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "/d/..x/cle"),
 		"SHH_FICHIERS=2":              avec(comptesOK(), "SHH_FICHIERS", "2"),
 		"fichiers sans comptes":       {"SHH_DATA_DIR": "/d", "SHH_FICHIERS": "1"},
-		"max 0":                       avec(comptesOK(), "SHH_COMPTES_MAX", "0"),
-		"max 1000001":                 avec(comptesOK(), "SHH_COMPTES_MAX", "1000001"),
-		"max 010":                     avec(comptesOK(), "SHH_COMPTES_MAX", "010"),
-		"max texte":                   avec(comptesOK(), "SHH_COMPTES_MAX", "dix"),
 		// Valeur fausse refusée même compte désactivé (comme SHH_ORIGIN).
-		"max faux, compte coupé":  {"SHH_DATA_DIR": "/d", "SHH_COMPTES_MAX": "0"},
 		"jour faux, compte coupé": {"SHH_DATA_DIR": "/d", "SHH_COMPTES_JOUR": "0"},
 	}
 	for nom, kv := range cas {

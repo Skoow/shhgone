@@ -157,7 +157,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	if now == nil {
 		now = time.Now
 	}
-	cs, err := compte.NewService(compte.Config{DB: db, Cles: cles, Limites: limits.New(now), Now: now, Max: max(1, cfg.ComptesMax)})
+	cs, err := compte.NewService(compte.Config{DB: db, Cles: cles, Limites: limits.New(now), Now: now})
 	if err != nil {
 		return fail(err)
 	}

@@ -23,7 +23,8 @@
 <div id="tableau" class="cadre" hidden>
   <aside class="rail">
     <p class="marque"><span class="point" aria-hidden="true"></span>Shhgone <span class="marque-2">pilotage</span></p>
-    <nav class="nav" aria-label="Sections">
+    <button class="menu" type="button" id="menu" popovertarget="nav"><span class="cache">Menu, page : </span><span class="menu-page" id="menu-page"></span><span class="compte" id="menu-n" hidden></span></button>
+    <nav class="nav" id="nav" aria-label="Sections" popover>
       <a href="#ensemble">Vue d’ensemble</a>
       <a href="#activite">Activité</a>
       <a href="#erreurs">Erreurs <span class="compte" id="nav-erreurs-n" hidden></span></a>
@@ -54,24 +55,29 @@
 
       <div class="kpis" id="kpis"></div>
 
-      <div class="grille">
-        <section class="carte deux-tiers" aria-labelledby="t-principale">
-          <div class="entete">
-            <h3 id="t-principale" class="titre"></h3>
-            <div class="segments" role="group" aria-label="Période de la courbe" id="periodes"></div>
-          </div>
-          <div id="principale"></div>
-        </section>
-        <section class="carte" aria-labelledby="t-stockage">
-          <div class="entete">
-            <h3 class="titre" id="t-stockage">Place et mémoire</h3>
-            <button class="info" type="button" popovertarget="i-stockage" aria-label="Explication">i</button>
-          </div>
-          <div class="bulle-info" id="i-stockage" popover>
-            <p>Les messages<span class="si-fichiers"> et les fichiers</span> ont chacun leur place, fixée dans les réglages du serveur. Quand elle est pleine, un message attend sur le téléphone et repart plus tard<span class="si-fichiers"> ; un fichier est refusé</span>.</p>
-          </div>
-          <div id="stockage"></div>
-        </section>
+      <section class="carte" aria-labelledby="t-machine">
+        <div class="entete">
+          <h3 class="titre" id="t-machine">Machine</h3>
+          <button class="info" type="button" popovertarget="i-machine" aria-label="Explication">i</button>
+        </div>
+        <div class="bulle-info" id="i-machine" popover>
+          <p>Chaque barre montre toute la machine, en moyenne sur les 15 dernières secondes. Orange à partir de 80 %, rouge au-delà de 90 %.</p>
+          <p>Shhgone n’a droit qu’à une part du processeur et de la mémoire, pour que le reste de la machine tourne toujours. S’il prend toute sa mémoire, il s’arrête et redémarre seul.</p>
+          <p>Le disque est celui des données. Un message<span class="si-fichiers"> ou un fichier</span> y attend, chiffré, que le destinataire le reçoive. Quand leur place est pleine, les nouveaux messages attendent sur le téléphone<span class="si-fichiers"> et les nouveaux fichiers sont refusés</span>.</p>
+        </div>
+        <div class="machine" id="machine"></div>
+      </section>
+
+      <section class="carte" aria-labelledby="t-principale">
+        <div class="entete" id="tete-principale">
+          <h3 id="t-principale" class="titre"></h3>
+          <div class="segments" role="group" aria-label="Période de la courbe" id="periodes"></div>
+        </div>
+        <div id="principale"></div>
+      </section>
+      <div class="bulle-info" id="i-actifs" popover>
+        <p>Un compte est utilisé si la personne a ouvert Shhgone au moins une fois dans le mois. Le 1er, tout repart de zéro.</p>
+        <p>Le serveur ne garde que le mois de la dernière ouverture, jamais le jour. Un compte pas ouvert depuis 13 mois est effacé.</p>
       </div>
     </section>
 
@@ -258,20 +264,18 @@
 
     <!-- Entretien (D42-71) -->
     <section class="vue" id="s-entretien" aria-labelledby="t-entretien-v" hidden>
-      <header class="tete-vue">
-        <div class="entete-titre">
-          <h2 id="t-entretien-v">Entretien</h2>
-          <button class="info" type="button" popovertarget="i-entretien" aria-label="Explication">i</button>
-        </div>
-        <div class="bulle-info" id="i-entretien" popover>
-          <p>Ces nouvelles sont écrites par la machine : sauvegarde chaque nuit, contrôle toutes les 15 minutes, failles connues une fois par jour.</p>
-          <p>La sauvegarde passe en orange après 26 h et en rouge après 50 h.</p>
-        </div>
-      </header>
+      <header class="tete-vue"><h2 id="t-entretien-v">Entretien</h2></header>
       <p class="bandeau" id="entretien-fichier" role="status" hidden></p>
       <div class="grille">
         <section class="carte" aria-labelledby="t-ent-sauvegarde">
-          <h3 class="titre" id="t-ent-sauvegarde">Sauvegarde</h3>
+          <div class="entete">
+            <h3 class="titre" id="t-ent-sauvegarde">Sauvegarde</h3>
+            <button class="info" type="button" popovertarget="i-entretien" aria-label="Explication">i</button>
+          </div>
+          <div class="bulle-info" id="i-entretien" popover>
+            <p>La machine sauvegarde chaque nuit. L’état passe en orange après 26 h sans sauvegarde, en rouge après 50 h.</p>
+            <p>Le reste de cette page est relevé toutes les 15 minutes, et les failles connues une fois par jour.</p>
+          </div>
           <dl class="faits ent" id="ent-sauvegarde"></dl>
         </section>
         <section class="carte" aria-labelledby="t-ent-deploiement">

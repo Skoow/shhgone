@@ -16,7 +16,7 @@ import (
 type State struct {
 	Sante    Sante    `json:"sante"`
 	Stockage Stockage `json:"stockage"`
-	Memoire  Memoire  `json:"memoire"`
+	Machine  Machine  `json:"machine"`
 	Capacite Capacite `json:"capacite"`
 	// Usage : compteurs d'usage depuis le démarrage.
 	Usage Usage `json:"usage"`
@@ -113,14 +113,6 @@ type Stockage struct {
 	FichiersMax int64  `json:"fichiers_max"`
 }
 
-// Memoire : mémoire du processus (C), au Mio : le reste bouge à chaque lecture.
-type Memoire struct {
-	// Utilisee : mémoire comptée par GOMEMLIMIT (prise au système, moins ce qui lui est rendu).
-	Utilisee uint64 `json:"utilisee"`
-	// Limite : GOMEMLIMIT en octets ; 0 = aucune.
-	Limite int64 `json:"limite"`
-}
-
 // Capacite : places (D).
 type Capacite struct {
 	EnvoisMax     int `json:"envois_max"`
@@ -130,18 +122,6 @@ type Capacite struct {
 
 // AuMio : n sans ce qui est sous le Mio.
 func AuMio(n uint64) uint64 { return n &^ (1<<20 - 1) }
-
-// Runtime lit la mémoire à l'instant.
-func Runtime() Memoire {
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	m := Memoire{Utilisee: AuMio(ms.Sys - ms.HeapReleased)}
-	// SetMemoryLimit(-1) lit la limite sans la changer ; MaxInt64 = aucune.
-	if l := debug.SetMemoryLimit(-1); l > 0 && l < 1<<62 {
-		m.Limite = l
-	}
-	return m
-}
 
 // Build : version de Go et empreinte de compilation : id (posée à la compilation par
 // -ldflags -X, cmd/shhdrop) si elle est donnée, sinon l'empreinte vcs du binaire

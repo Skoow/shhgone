@@ -33,11 +33,11 @@ func (s *Service) Presents() (p Presents, err error) {
 
 // AgregatsComptes : comptes de l'état du tableau de bord.
 type AgregatsComptes struct {
-	// Comptes / Max (SHH_COMPTES_MAX). Plus de « Récents », « Confirmés » ni de répartition par
-	// ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
+	// Comptes, et ceux dont le dernier usage est du mois en cours. Plus de « Récents », « Confirmés » ni
+	// de répartition par ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale sur
 	// ADMIN-3 : l'ancienneté du compte est retirée).
 	Comptes int `json:"comptes"`
-	Max     int `json:"comptes_max"`
+	Actifs  int `json:"actifs"`
 	// Passkeys enregistrées, dont avec enveloppe PRF ; comptes sans aucune passkey
 	// synchronisable (be = 0 partout, perte plus probable).
 	Passkeys           int `json:"passkeys"`
@@ -67,17 +67,20 @@ type AgregatsComptes struct {
 
 // Agregats : lus à l'instant, une requête à la fois.
 func (s *Service) Agregats() (AgregatsComptes, error) {
+	p, err := s.Presents()
+	if err != nil {
+		return AgregatsComptes{}, err
+	}
 	suppressions := s.cpt.suppressions.Load() // avant tousEffaces, qui le contient
-	a := AgregatsComptes{AttJustes: s.cpt.attJustes.Load(), AttAbsentes: s.cpt.attAbsentes.Load(),
-		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), TelPannes: s.cpt.telPannes.Load(), Max: s.max,
+	a := AgregatsComptes{Comptes: int(p.Comptes), Actifs: int(p.Actifs), AttJustes: s.cpt.attJustes.Load(), AttAbsentes: s.cpt.attAbsentes.Load(),
+		AttRefusees: s.cpt.attRefusees.Load(), AttVersions: s.cpt.attVersions.Load(), TelPannes: s.cpt.telPannes.Load(),
 		Inscriptions: s.cpt.inscriptions.Load(), Connexions: s.cpt.connexions.Load(), EchecsConnexion: s.cpt.echecs.Load(),
 		Recuperations: s.cpt.recuperations.Load(), Suppressions: suppressions, EffacesServeur: s.cpt.tousEffaces.Load() - suppressions}
 	for _, q := range []struct {
 		sql string
 		out []any
 	}{
-		{`SELECT (SELECT count(*) FROM comptes), (SELECT count(*) FROM comptes) - (SELECT count(DISTINCT h) FROM passkeys WHERE be=1)`,
-			[]any{&a.Comptes, &a.ComptesSansSynchro}},
+		{`SELECT (SELECT count(*) FROM comptes) - (SELECT count(DISTINCT h) FROM passkeys WHERE be=1)`, []any{&a.ComptesSansSynchro}},
 		{`SELECT (SELECT count(*) FROM passkeys), (SELECT count(DISTINCT cred_id) FROM enveloppes)`, []any{&a.Passkeys, &a.PasskeysPRF}},
 		{`SELECT count(*) FROM bannis`, []any{&a.Bannis}},
 	} {

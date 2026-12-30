@@ -45,9 +45,9 @@ func TestSeulementCeQuiChange(t *testing.T) {
 		t.Fatalf("un gel : %v", noms)
 	}
 	st.Historique = &historique.Resume{Jour: 1}
-	st.Memoire.Utilisee = 5
+	st.Machine.Memoire.Utilise = 5
 	vu3, noms := lire("POST", vu2)
-	if !slices.Equal(noms, []string{"historique", "memoire"}) {
+	if !slices.Equal(noms, []string{"historique", "machine"}) {
 		t.Fatalf("deux parties : %v", noms)
 	}
 	st.Historique = nil // disparue : dite aussi

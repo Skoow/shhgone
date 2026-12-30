@@ -31,7 +31,7 @@ func alea(n int) []byte {
 func adminSetup(t *testing.T) config.Config {
 	t.Helper()
 	cfg := config.Config{DataDir: t.TempDir(), Now: time.Now, StorageMaxBytes: 1 << 40, Comptes: true,
-		ComptesCleFile: cleCompteTest(t), ComptesMax: 10, ComptesJour: 500, Origin: origineTest}
+		ComptesCleFile: cleCompteTest(t), ComptesJour: 500, Origin: origineTest}
 	db, err := compte.OuvrirBase(filepath.Join(cfg.DataDir, "comptes.db"))
 	if err != nil {
 		t.Fatal(err)

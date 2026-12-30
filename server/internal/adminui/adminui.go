@@ -296,6 +296,10 @@ func (a *admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.discret(&st)
 		if a.c.Comptes != nil {
 			if ag, err := a.agregats.Lire(0, a.c.Comptes.Agregats); err == nil {
+				// Comme les totaux du mois (historique.MinActifs).
+				if ag.Actifs < historique.MinActifs {
+					ag.Actifs = -1
+				}
 				st.Comptes = &ag
 			}
 		}

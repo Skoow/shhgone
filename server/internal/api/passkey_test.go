@@ -278,7 +278,7 @@ func minuit(e envCompte) string {
 func TestPlafondJour(t *testing.T) {
 	e := newEnvCompte(t)
 	s, err := compte.NewService(compte.Config{DB: e.cdb, Cles: e.cles, Ceremonies: ceremoniesTest(t), Limites: e.srv.lim,
-		Now: e.clk.Now, Max: 100, Jour: 2})
+		Now: e.clk.Now, Jour: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

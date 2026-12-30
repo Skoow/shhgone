@@ -32,13 +32,6 @@ func comptesFromEnv(c *Config) error {
 	default:
 		return fmt.Errorf("SHH_FICHIERS invalide (0 ou 1): %q", v)
 	}
-	if v := os.Getenv("SHH_COMPTES_MAX"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 1000000 {
-			return fmt.Errorf("SHH_COMPTES_MAX invalide (entier de 1 à 1000000): %q", v)
-		}
-		c.ComptesMax = n
-	}
 	if v := os.Getenv("SHH_COMPTES_JOUR"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || !digits(v) || v[0] == '0' || n < 1 || n > 100000 {

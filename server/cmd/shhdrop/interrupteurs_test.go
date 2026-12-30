@@ -33,7 +33,7 @@ func TestInterrupteurs(t *testing.T) {
 			cfg := baseCfg(filepath.Join(t.TempDir(), "data"))
 			cfg.Origin = origineTest
 			if tt.compte {
-				cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax, cfg.ComptesJour = true, cleCompteTest(t), 10, 500
+				cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesJour = true, cleCompteTest(t), 500
 			}
 			if tt.relais {
 				cfg.TurnURLs, cfg.TurnSecretFile = []string{"turn:turn.shhgone.com:3478"}, relais

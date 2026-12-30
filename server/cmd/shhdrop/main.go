@@ -399,7 +399,7 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter) error
 		if err != nil {
 			return shown(err.Error())
 		}
-		cc := compte.Config{DB: cpt.db, Cles: cpt.cles, Ceremonies: wa, Limites: lim, Now: cfg.Now, Max: cfg.ComptesMax,
+		cc := compte.Config{DB: cpt.db, Cles: cpt.cles, Ceremonies: wa, Limites: lim, Now: cfg.Now,
 			Jour: cfg.ComptesJour, Supprimes: filepath.Join(cfg.DataDir, compte.DossierSupprimes)}
 		if cc.Attestation, err = attestationDe(cfg); err != nil {
 			return shown(err.Error())
@@ -537,7 +537,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	// Tableau de bord d'administration : écouteur à part, après l'écouteur public ; s'il ne
 	// s'ouvre pas, le serveur public tourne quand même.
-	ad := adminDeps{probes: probes, start: start, presents: &adminui.Repos[compte.Presents]{}}
+	ad := adminDeps{probes: probes, start: start, presents: &adminui.Repos[compte.Presents]{}, machine: &adminui.Mesures{}}
 	if cpt != nil {
 		ad.cpt, ad.boites, ad.vidages = cpt.svc, cpt.boites, []*store.Vidage{cpt.vidageComptes, cpt.vidage}
 	}

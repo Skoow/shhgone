@@ -140,7 +140,7 @@ func TestTableauDeBord(t *testing.T) {
 	if st.Stockage.FichiersMax != 1<<30 || st.Stockage.MessagesMax != 0 ||
 		st.Stockage.DisqueLibre == 0 || st.Stockage.DisqueTotal < st.Stockage.DisqueLibre ||
 		st.Sante.ComptesGeles || st.Sante.FichiersGeles || st.Sante.ComptesActif ||
-		st.Memoire.Utilisee == 0 || st.Sante.FichiersActif ||
+		st.Machine.Memoire.Utilise == 0 || st.Machine.Processeur.Total == 0 || st.Sante.FichiersActif ||
 		st.Capacite.EnvoisMax == 0 || st.Capacite.LecturesMax == 0 ||
 		st.Sante.RelaisTurn ||
 		st.Sante.AppelsOfferts || st.Sante.Maintenance != "aucune" || st.Sante.MaintenanceDebut != 0 {

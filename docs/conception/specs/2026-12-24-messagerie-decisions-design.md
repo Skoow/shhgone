@@ -1345,3 +1345,6 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   ouvre la carte. Répondeur : la bulle d'un vocal, son nom et sa durée au-dessus. Message système : « Message système » en étiquette sur le bord, l'important en gras, tout tient en
   deux lignes. « Hors ligne » n'est plus affiché sous un nom : « En ligne » ou « Vu… ». Site : le temps du code se voit au contour qui se vide ; aucun téléphone dessiné quand il n'y
   en a pas ; les 30 jours du nom de compte ne sont plus dits à la suppression (ils restent dans la page Confidentialité).
+- **D42-239, page d'administration** (retours du propriétaire sur captures, 30 décembre 2026) : processeur, mémoire et disque de la machine entière dans la vue d'ensemble ; plus aucun plafond du
+  nombre de comptes (`SHH_COMPTES_MAX` retiré ; restent les plafonds d'inscriptions par jour) ; comptes utilisés ou non ce mois ; menu à la place des onglets sur téléphone. Détail :
+  `docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md`, dernière section.

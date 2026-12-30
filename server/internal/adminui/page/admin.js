@@ -108,20 +108,7 @@ function afficher(e) {
   fait(d, 'Adresse du site', s.origine || 'pas encore réglée');
   poser(d);
 
-  const st = e.stockage, sto = neuf('stockage');
-  for (const [nom, pris, max] of places(e)) {
-    jauge(sto, nom, pris, max, max > 0 ? octets(pris) + ' sur ' + octets(max) : octets(pris), 0.9);
-  }
-  const m = e.memoire;
-  jauge(sto, 'Mémoire', m.utilisee, m.limite, m.limite > 0 ? octets(m.utilisee) + ' sur ' + octets(m.limite) : octets(m.utilisee));
-  if (h && Math.max(h.jours_disque_restants, h.jours_plafond_restants) >= 0) {
-    const dl = el('dl', undefined, 'faits');
-    if (h.jours_disque_restants >= 0) fait(dl, 'Disque plein, à ce rythme', dans(h.jours_disque_restants));
-    if (s.fichiers_actif && h.jours_plafond_restants >= 0) fait(dl, 'Fichiers pleins, à ce rythme', dans(h.jours_plafond_restants));
-    sto.append(dl);
-  }
-  poser(sto);
-
+  dessinerMachine(e);
   appels(e);
   sections(s);
   $('historique-absent').hidden = !!h;
@@ -139,14 +126,51 @@ function afficher(e) {
 
 const dans = (jours) => (jours < 1 ? 'aujourd’hui' : 'dans ' + pluriel(jours, 'jour', 'jours'));
 
-// places : [nom, octets pris, octets au plus] ; un disque illisible (0) n'y est pas.
-function places(e) {
-  const st = e.stockage;
+const enCoeurs = (n) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n / 1000);
+const coeursSur = (a, b) => enCoeurs(a) + ' sur ' + enCoeurs(b) + '\u00a0' + (b >= 2000 ? 'cœurs' : 'cœur');
+// octetsSur : « 3,1 sur 32 Go », tout dans l'unité du total.
+function octetsSur(a, b) {
+  const u = 1024 ** Math.floor(Math.log2(b) / 10), x = a / u;
+  const n = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(Math.max(0.1, x));
+  return (x === 0 ? '0' : x < 0.05 ? 'moins de ' + n : n) + ' sur ' + octets(b);
+}
+
+// ressources : la machine entière, et dans chacune ce que Shhgone a le droit d'y prendre :
+// { nom, pris, max, sur, parts: [nom, pris, max] }. max à 0 : illisible ; pris négatif : pas encore mesuré.
+function ressources(e) {
+  const st = e.stockage, { processeur: p, memoire: m } = e.machine;
+  const part = (nom, pris, max) => (max > 0 ? [[nom, pris, max]] : []);
   return [
-    ['Disque', st.disque_total - st.disque_libre, st.disque_total],
-    ['Messages', st.messages, st.messages_max],
-    e.sante.fichiers_actif && ['Fichiers', st.fichiers, st.fichiers_max],
-  ].filter((p) => p && p[2] > 0);
+    { nom: 'Processeur', pris: p.utilise, max: p.total, sur: coeursSur, parts: p.utilise < 0 ? [] : part('Shhgone', p.service, p.service_max) },
+    { nom: 'Mémoire', pris: m.utilise, max: m.total, sur: octetsSur, parts: part('Shhgone', m.service, m.service_max) },
+    { nom: 'Disque', pris: st.disque_total - st.disque_libre, max: st.disque_total, sur: octetsSur,
+      parts: [...part('Messages en attente', st.messages, st.messages_max), ...(e.sante.fichiers_actif ? part('Fichiers en attente', st.fichiers, st.fichiers_max) : [])] },
+  ];
+}
+
+const niveauDe = (pris, max) => (pris / max > 0.9 ? 'grave' : pris / max >= 0.8 ? 'attention' : 'ok');
+
+function dessinerMachine(e) {
+  const box = neuf('machine'), h = e.historique;
+  for (const r of ressources(e)) {
+    const c = el('div', undefined, 'ressource'), lisible = r.max > 0 && r.pris >= 0;
+    jauge(c, r.nom, Math.max(0, r.pris), r.max, lisible ? r.sur(r.pris, r.max) : r.max > 0 ? 'mesure en cours' : 'illisible', 0.9);
+    const dl = el('dl', undefined, 'parts');
+    for (const [nom, pris, max] of r.parts) {
+      fait(dl, nom, r.sur(pris, max));
+      dl.lastChild.className = niveauDe(pris, max);
+    }
+    if (r.nom === 'Disque' && h) {
+      for (const [nom, j] of [['Plein, à ce rythme', h.jours_disque_restants], e.sante.fichiers_actif && ['Fichiers pleins, à ce rythme', h.jours_plafond_restants]].filter(Boolean)) {
+        if (j < 0) continue;
+        fait(dl, nom, dans(j));
+        dl.lastChild.className = j < 14 ? 'grave' : 'ok';
+      }
+    }
+    c.append(dl);
+    box.append(c);
+  }
+  poser(box);
 }
 
 // appels : le serveur ne voit pas les appels eux-mêmes, seulement les autorisations qu'il donne.
@@ -218,7 +242,7 @@ const attendre = (ms) => new Promise((fini) => {
 });
 
 // CHIFFRES : tout ce que la session a rempli, vidé quand elle ferme.
-const CHIFFRES = '#tableau :is(dl, tbody, .feux, .alertes, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #stockage, #charge, #evolution, #bannis-total)';
+const CHIFFRES = '#tableau :is(dl, tbody, .feux, .alertes, .kpis, .courbes, .liste, .resultat, .verdict, #principale, #machine, #charge, #evolution, #bannis-total)';
 
 // fermer : le jeton est oublié, les requêtes en vol annulées, les chiffres effacés, et la page revient
 // à la saisie. Appelée dès qu'une réponse refuse le jeton (404 : ce qui répond n'est pas, ou plus, le
@@ -226,6 +250,7 @@ const CHIFFRES = '#tableau :is(dl, tbody, .feux, .alertes, .kpis, .courbes, .lis
 function fermer(message) {
   if (session) session.fin.abort();
   session = null;
+  $('nav').hidePopover();
   connu = {}; coupe = false; dernierEtat = null; dernierEntretien = null; entretienRate = false; finis = { jours: [], mois: [] }; finisRates = false;
   bannisVus = ''; numero = ''; leve = null; moisChoisi = 0; page = 0;
   for (const b of document.querySelectorAll('.arme')) desarmer(b);
@@ -795,6 +820,13 @@ function pastilleNav(id, n, niveau) {
   p.className = 'compte ' + niveau;
   if (p.textContent !== t) p.textContent = t;
   p.setAttribute('aria-label', t && t + ' à voir');
+  if (id !== 'menu-n') majMenu();
+}
+
+// majMenu : le bouton du téléphone reprend le signal des pages à regarder.
+function majMenu() {
+  const l = [...document.querySelectorAll('.nav .compte:not([hidden])')];
+  pastilleNav('menu-n', l.length, l.some((p) => p.classList.contains('grave')) ? 'grave' : 'attention');
 }
 
 // Feux : { nom, niveau, detail, ancre }. Vert (ok), orange (attention, ou inconnu : ce qu'on ne sait pas
@@ -802,32 +834,27 @@ function pastilleNav(id, n, niveau) {
 const NIVEAUX = { ok: 'Normal', attention: 'À surveiller', grave: 'À traiter', inconnu: 'À vérifier', attente: 'Lecture…' };
 const feu = (nom, niveau, detail, ancre) => ({ nom, niveau, detail, ancre });
 
-function feuDisque(e) {
-  const dire = (niveau, detail) => feu('Place', niveau, detail, '#ensemble');
-  if (!e.stockage.disque_total) return dire('inconnu', 'Taille du disque illisible : regarde sur le serveur');
-  const [nom, pris, max] = places(e).reduce((a, b) => (b[1] / b[2] > a[1] / a[2] ? b : a));
-  const plein = nom + ' : ' + pourcent(pris, max) + ' de la place prise';
-  if (pris / max > 0.9) return dire('grave', plein + '. Fais du ménage ou agrandis le disque');
-  if (e.alertes.disque_bas) {
-    const h = e.historique, j = [h.jours_disque_restants, h.jours_plafond_restants].filter((n) => n >= 0);
-    return dire('grave', 'Plein ' + dans(Math.min(...j)) + ' à ce rythme : prévois plus de place');
-  }
-  return pris / max >= 0.8 ? dire('attention', plein) : dire('ok', 'Assez de place');
-}
+const CONSEILS = { Processeur: 'si ça dure, prends une machine plus forte', Mémoire: 'si ça dure, relance le service', Disque: 'fais du ménage ou agrandis le disque' };
 
-function feuMemoire(e) {
-  const m = e.memoire, dire = (niveau, detail) => feu('Mémoire', niveau, detail, '#ensemble');
-  if (!(m.limite > 0)) return dire('ok', 'Pas de limite fixée');
-  const r = m.utilisee / m.limite, t = pourcent(m.utilisee, m.limite) + ' prise';
-  return r >= 0.95 ? dire('grave', t + '. Si ça dure, relance le service') : r >= 0.8 ? dire('attention', t) : dire('ok', 'Assez de mémoire');
+// feuMachine : une phrase par ressource qui manque ; les nombres sont dans les jauges, juste dessous.
+function feuMachine(e) {
+  const vus = { grave: [], inconnu: [], attention: [], attente: [] };
+  for (const r of ressources(e)) {
+    if (!(r.max > 0)) { vus.inconnu.push(r.nom + ' : illisible, regarde sur le serveur'); continue; }
+    if (r.pris < 0) { vus.attente.push('Première mesure en cours'); continue; }
+    const parts = r.parts.map(([nom, ...x]) => [nom === 'Shhgone' ? r.nom + ' de Shhgone' : nom, ...x]);
+    const [nom, pris, max] = [[r.nom, r.pris, r.max], ...parts].reduce((a, b) => (b[1] / b[2] > a[1] / a[2] ? b : a));
+    const n = niveauDe(pris, max);
+    if (n !== 'ok') vus[n].push(nom + ' : ' + pourcent(pris, max) + (n === 'grave' ? ', ' + CONSEILS[r.nom] : ''));
+    else if (r.nom === 'Disque' && e.alertes.disque_bas) vus.grave.push('Disque : bientôt plein, prévois plus de place');
+  }
+  const niveau = Object.keys(vus).find((n) => vus[n].length);
+  return niveau ? feu('Machine', niveau, vus[niveau].join(' · '), '#ensemble') : feu('Machine', 'ok', 'De la marge partout', '#ensemble');
 }
 
 function feuComptes(e) {
   if (!e.sante.comptes_actif) return null;
-  const a = e.comptes, dire = (niveau, detail) => feu('Comptes', niveau, detail, '#comptes');
-  if (!a) return dire('grave', 'Base illisible : personne ne peut se connecter');
-  const r = a.comptes / a.comptes_max, t = pourcent(a.comptes, a.comptes_max) + ' des places prises';
-  return r >= 0.95 ? dire('grave', t + '. Augmente SHH_COMPTES_MAX') : r >= 0.8 ? dire('attention', t) : dire('ok', 'Assez de places');
+  return e.comptes ? feu('Comptes', 'ok', 'Base lisible', '#comptes') : feu('Comptes', 'grave', 'Base illisible : personne ne peut se connecter', '#comptes');
 }
 
 function feuErreurs(e) {
@@ -854,7 +881,7 @@ function feuMaintenance(e) {
 function majFeux() {
   const e = dernierEtat;
   if (!e) return [];
-  const feux = [feuDisque(e), feuMemoire(e), feuComptes(e), feuErreurs(e), feuEntretien(), feuMaintenance(e),
+  const feux = [feuMachine(e), feuComptes(e), feuErreurs(e), feuEntretien(), feuMaintenance(e),
     ...Object.keys(GELS).filter(estGele).map((q) => feu(GELS[q].nom, 'attention', 'Gelés par toi. « Rétablir » dans Actions', '#actions'))]
     .filter(Boolean);
   const ul = neuf('feux');
@@ -892,23 +919,27 @@ function fenetres() {
 function dessinerKpis() {
   const box = neuf('kpis'), e = dernierEtat;
   if (!e) return;
-  const h = e.historique, a = e.comptes;
-  const kpi = (nom, valeur, pied, classe = '') => {
-    const k = el('div', undefined, 'kpi ' + classe);
-    k.append(el('p', nom, 'kpi-nom'), el('p', valeur, 'kpi-valeur'), el('p', pied, 'kpi-ref'));
+  const h = e.historique, a = e.comptes, avant = finis.mois.at(-1);
+  const kpi = (nom, valeur, pied = '', info = '') => {
+    const k = el('div', undefined, 'kpi'), t = el('p', nom, 'kpi-nom');
+    if (info) {
+      const i = el('button', 'i', 'info');
+      i.type = 'button';
+      i.setAttribute('popovertarget', info);
+      i.setAttribute('aria-label', 'Explication');
+      t.append(i);
+    }
+    k.append(t, el('p', valeur, 'kpi-valeur'), el('p', pied, 'kpi-ref'));
     box.append(k);
   };
   if (e.sante.comptes_actif) {
-    kpi('Comptes', a ? nombre.format(a.comptes) : '—', a ? 'sur ' + nombre.format(a.comptes_max) + ' places' : 'base illisible');
-    if (h) {
-      const actifs = (n) => (n < 0 ? 'moins de 10' : nombre.format(n)), avant = finis.mois.at(-1);
-      kpi('Comptes créés aujourd’hui', nombre.format(h.aujourdhui.inscriptions), 'hier : ' + nombre.format(h.hier.inscriptions));
-      kpi('Actifs ce mois-ci', actifs(h.mois.actifs), avant ? 'le mois dernier : ' + actifs(avant.actifs) : 'depuis le 1er du mois');
-    }
-  }
-  if (h) {
-    const n = problemes(h.aujourdhui);
-    kpi('Erreurs aujourd’hui', nombre.format(n), 'hier : ' + nombre.format(problemes(h.hier)), n > 0 ? 'alerte' : '');
+    // Sous 10 comptes utilisés, le serveur ne dit pas combien (-1).
+    const utilises = (n) => (n < 0 ? 'moins de 10' : nombre.format(n)), peu = a && a.actifs < 0;
+    kpi('Comptes en tout', a ? nombre.format(a.comptes) : '—', !a ? 'base illisible' : avant && avant.comptes >= 0 ? 'le mois dernier : ' + nombre.format(avant.comptes) : '');
+    kpi('Utilisés ce mois', a ? utilises(a.actifs) : '—', avant ? 'le mois dernier : ' + utilises(avant.actifs) : '', 'i-actifs');
+    kpi('Pas utilisés ce mois', !a || peu && a.comptes < 10 ? '—' : peu ? 'plus de ' + nombre.format(a.comptes - 10) : nombre.format(a.comptes - a.actifs),
+      a && !peu ? pourcent(a.comptes - a.actifs, a.comptes) + ' des comptes' : '');
+    if (h) kpi('Créés aujourd’hui', nombre.format(h.aujourdhui.inscriptions), 'hier : ' + nombre.format(h.hier.inscriptions));
   }
   poser(box);
 }
@@ -1494,7 +1525,7 @@ function montrerVue() {
   for (const a of document.querySelectorAll('.nav a')) {
     if (a.getAttribute('href') === '#' + v) {
       a.setAttribute('aria-current', 'page');
-      a.scrollIntoView({ block: 'nearest', inline: 'center' });
+      $('menu-page').textContent = a.firstChild.data.trim();
     }
     else a.removeAttribute('aria-current');
   }
@@ -1508,6 +1539,11 @@ addEventListener('hashchange', () => {
   h.tabIndex = -1;
   h.focus({ preventScroll: true });
 });
+
+// Menu du téléphone : fermé par un choix ; dehors et Échap, le navigateur s'en charge et rend le focus.
+$('nav').addEventListener('click', (ev) => { if (ev.target.closest('a')) $('nav').hidePopover(); });
+$('nav').addEventListener('toggle', (ev) => { if (ev.newState === 'open') document.querySelector('.nav [aria-current]').focus(); });
+matchMedia('(max-width: 60rem)').addEventListener('change', () => $('nav').hidePopover());
 
 boutonsPeriode();
 boutonsMesure();

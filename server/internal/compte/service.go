@@ -31,7 +31,6 @@ type Service struct {
 	wa      *Ceremonies // nil : ligne de commande (bannissements), aucune cérémonie
 	lim     *limits.Limiter
 	now     func() time.Time
-	max     int
 	// jour : comptes créés au plus par jour de Paris, pour tout le serveur (SHH_COMPTES_JOUR,
 	// conception §7.2 : coupe-circuit) ; creesJour et jourCrees sous mu.
 	jour                 int
@@ -51,7 +50,7 @@ type Service struct {
 }
 
 // Config : base ouverte par OuvrirBase, sous-clé de K_serveur, limites (le même limiteur que
-// l'API), horloge, SHH_COMPTES_MAX, SHH_COMPTES_JOUR.
+// l'API), horloge, SHH_COMPTES_JOUR.
 type Config struct {
 	DB   *sql.DB
 	Cles Cles
@@ -60,7 +59,6 @@ type Config struct {
 	Ceremonies *Ceremonies
 	Limites    *limits.Limiter
 	Now        func() time.Time
-	Max        int
 	// Jour : comptes créés au plus par jour pour tout le serveur (0 : 500, la valeur par défaut
 	// de SHH_COMPTES_JOUR).
 	Jour int
@@ -81,7 +79,7 @@ const ComptesJourDefaut = 500
 
 // NewService : rien n'est lu ni écrit.
 func NewService(c Config) (*Service, error) {
-	if c.DB == nil || c.Limites == nil || c.Max < 1 || c.Jour < 0 {
+	if c.DB == nil || c.Limites == nil || c.Jour < 0 {
 		return nil, errors.New("compte : configuration incomplète")
 	}
 	if c.Now == nil {
@@ -94,7 +92,7 @@ func NewService(c Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{db: c.DB, lecture: lecture, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
+	s := &Service{db: c.DB, lecture: lecture, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, jour: c.Jour,
 		supprimes: c.Supprimes, att: c.Attestation}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parGroupe = map[groupe][][32]byte{}
@@ -237,8 +235,7 @@ func nulle(b []byte) any {
 
 // creerCompteTx : compte h, sa première passkey et une session, dans la transaction tx. Pseudo
 // pris, réservé ou interdit : ErrPseudoPris ; v_r déjà pris : ErrRequete (128 bits aléatoires :
-// une erreur du client, jamais un hasard) ; cred_id déjà connu : ErrRequete ; plafond
-// SHH_COMPTES_MAX : ErrBusy.
+// une erreur du client, jamais un hasard) ; cred_id déjà connu : ErrRequete.
 func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Passkey, o OptionsSession, now time.Time) ([32]byte, error) {
 	if !pk.valide() || !coffreValide(Profil, nc.BlobProfil, 1) || !coffreValide(Prive, nc.BlobPrive, 1) ||
 		!CanonCorrespond(nc.PCanon, nc.PExact) {
@@ -269,13 +266,6 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 		case !errors.Is(err, sql.ErrNoRows):
 			return [32]byte{}, err
 		}
-	}
-	var n int
-	if err := tx.QueryRow(`SELECT count(*) FROM comptes`).Scan(&n); err != nil {
-		return [32]byte{}, err
-	}
-	if n >= s.max {
-		return [32]byte{}, ErrBusy
 	}
 	j, m := jourDe(now), moisDe(now)
 	if _, err := tx.Exec(`INSERT INTO comptes(rowid, h, p_exact, v_r, env_r, blob_profil, gen_profil,

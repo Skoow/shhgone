@@ -35,6 +35,7 @@ type adminDeps struct {
 	hist *historique.Historique
 	// presents : comptes comptés dans comptes.db.
 	presents *adminui.Repos[compte.Presents]
+	machine  *adminui.Mesures
 }
 
 // vidagesRates : vidages du WAL ratés depuis le démarrage, toutes bases confondues.
@@ -123,7 +124,7 @@ func unfreeze(gel string) error {
 }
 
 // adminState : état agrégé, lu à l'instant (inventaire A à G de la conception, phase 1).
-// Rien n'est gardé d'une lecture à l'autre.
+// Rien n'est gardé d'une lecture à l'autre, sauf les derniers relevés de la machine.
 func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	var st adminui.State
 	depuis := time.Since(d.start)
@@ -148,7 +149,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 		st.Stockage.Messages, st.Stockage.MessagesMax, st.Stockage.Fichiers = b.Octets(), b.Budget(), b.OctetsFichiers()
 	}
 
-	st.Memoire = adminui.Runtime()
+	st.Machine = d.machine.Lire()
 
 	c := capacityOf(cfg).WithDefaults()
 	st.Capacite = adminui.Capacite{EnvoisMax: c.Uploads, LecturesMax: c.Downloads, TelephonesMax: c.Telephones}

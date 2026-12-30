@@ -214,7 +214,7 @@ func lancer(t *testing.T) *cible {
 	arg := append(strings.Fields(os.Getenv("CHARGE_DEVANT")), "taskset", "-c", coeurs, os.Args[0], "-test.run", "^TestServeurDeCharge$", "-test.timeout", "0")
 	s.cmd = exec.Command(arg[0], arg[1:]...)
 	s.cmd.Env = append(os.Environ(), "CHARGE_PPROF="+s.pprof, "SHH_DATA_DIR="+s.data, "SHH_LISTEN="+s.adr, "SHH_ORIGIN="+origineCharge,
-		"SHH_BEHIND_PROXY=1", "SHH_TRUSTED_PROXY=127.0.0.0/8", "SHH_COMPTES=1", "SHH_COMPTES_CLE_FILE="+filepath.Join(racine, "cle"), "SHH_COMPTES_MAX=1000000",
+		"SHH_BEHIND_PROXY=1", "SHH_TRUSTED_PROXY=127.0.0.0/8", "SHH_COMPTES=1", "SHH_COMPTES_CLE_FILE="+filepath.Join(racine, "cle"),
 		"SHH_COMPTES_JOUR=100000", "SHH_FICHIERS=1", "SHH_STORAGE_MAX=8000000000", "SHH_ADMIN_LISTEN="+s.admin,
 		"SHH_ADMIN_TOKEN_SHA256="+hex.EncodeToString(jeton[:]), "SHH_TURN_URLS=turn:essai.test:3478", "SHH_TURN_SECRET_FILE="+turn)
 	s.cmd.Stderr = os.Stderr

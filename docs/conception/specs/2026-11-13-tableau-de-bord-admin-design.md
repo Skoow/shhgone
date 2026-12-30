@@ -287,3 +287,12 @@ Ce qui suit remplace les passages contraires plus haut ; les onglets et la relec
 - Serveur injoignable : aucune action ne part, pour ne jamais donner le jeton à un autre programme sur ce port.
 - Une section illisible n'est jamais dite bonne.
 - En-têtes de page (CSP, cadre, permissions) sur les fichiers de la page seulement ; `no-store`, `nosniff` et CORP partout.
+
+## Retour sur captures du 30 décembre 2026 (D42-239)
+
+- **Machine** : une carte, trois jauges pareilles (processeur, mémoire, disque), chacune « utilisé sur total » de la machine entière. Lu dans `/proc/stat`, `/proc/meminfo` et `statfs` : essayé dans un conteneur durci comme `compose.yaml` (non root, lecture seule, sans capacité, 1 Gio et 2 processeurs au plus), les deux premiers y disent bien la machine. En dessous, la part de Shhgone face à la limite de son conteneur (cgroup v2), car c'est elle qui casse la première. Seuils : orange dès 80 %, rouge au-delà de 90 %, sur la moyenne des 15 dernières secondes. Un relevé par seconde au plus, en mémoire, seulement quand la page demande l'état ; `/proc/loadavg` écarté : il compte aussi l'attente du disque.
+- **« Place et mémoire » retirée** : les messages en attente se lisent sous le disque où ils sont ; un seul feu « Machine » au lieu de « Place » et « Mémoire ». Carte « Erreurs aujourd'hui » retirée, le feu le dit déjà.
+- **Plus de plafond du nombre de comptes** (`SHH_COMPTES_MAX`, posé le 14 novembre avec le compte par e-mail) : il ne bornait que le disque, à 512 Kio par compte au pire. Restent les plafonds d'inscriptions (`SHH_COMPTES_JOUR`, par connexion, par bloc) : 250 Mo par jour au pire, et l'alerte de disque prévient dès 75 %, ou 14 jours avant.
+- **Comptes utilisés ou non** : comptes en tout, utilisés ce mois, pas utilisés, comptés ensemble dans la base ; rien de plus n'est gardé (`vu_mois`). Sous 10 comptes utilisés, « moins de 10 ».
+- **Téléphone** : un bouton menu avec le nom de la page et le nombre de pages à regarder ; il remplace le titre et la rangée d'onglets. Élément `popover` du navigateur : fermeture dehors ou par Échap et focus rendu sans code.
+- **Clair et sombre** selon l'appareil, couleurs du site.

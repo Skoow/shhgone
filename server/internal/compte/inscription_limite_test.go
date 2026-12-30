@@ -19,7 +19,7 @@ import (
 // sur l'autre).
 func TestInscriptionDebutSansLimite(t *testing.T) {
 	b := nouveauBanc(t)
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 100})
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestInscriptionDebutSansLimite(t *testing.T) {
 func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 	b := nouveauBanc(t)
 	b.clk.Add(11*time.Hour + 39*time.Minute) // 22 h 39 à Paris
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 100})
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,39 +63,12 @@ func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 	}
 }
 
-// SHH_COMPTES_MAX : plein, l'inscription est refusée dès le début, et à la fin si la dernière place
-// est partie entre-temps.
-func TestComptesMax(t *testing.T) {
-	b := nouveauBanc(t)
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 1, Jour: 100})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ip := netip.MustParseAddr("2001:db8:1:1::1")
-	jeton, opts, err := s.InscriptionDebut(ip)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cred, _, err := webauthntest.Nouveau(-7).Creer(opts, origineTest, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.inscrire(t, "leo")
-	if _, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{Credential: cred}, OptionsSession{},
-		nouvelAppareil().signer(jeton)); !errors.Is(err, ErrBusy) || b.nComptes(t) != 1 {
-		t.Fatal("fin :", err)
-	}
-	if _, _, err := s.InscriptionDebut(ip); !errors.Is(err, ErrBusy) {
-		t.Fatal("début :", err)
-	}
-}
-
 // Dernier quart du plafond du jour (SHH_COMPTES_JOUR / limits.FairReserve) : réservé aux blocs
 // qui n'ont créé aucun compte aujourd'hui ; un bloc qui en a déjà créé un est refusé (ErrBusy), au
 // début comme à la fin d'une inscription commencée avant.
 func TestReserveDuJourAuxNouveauxBlocs(t *testing.T) {
 	b := nouveauBanc(t)
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 100, Jour: 8})
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Jour: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +122,7 @@ func TestReserveDuJourAuxNouveauxBlocs(t *testing.T) {
 //	go test -run '^$' -bench 'InscriptionDebut' -benchmem ./internal/compte/
 func BenchmarkInscriptionDebut(b *testing.B) {
 	bc := nouveauBanc(b)
-	s, err := NewService(Config{DB: bc.db, Cles: bc.cles, Ceremonies: ceremoniesTest(b), Limites: bc.lim, Now: bc.clk.Now, Max: 100})
+	s, err := NewService(Config{DB: bc.db, Cles: bc.cles, Ceremonies: ceremoniesTest(b), Limites: bc.lim, Now: bc.clk.Now})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -172,7 +145,7 @@ func BenchmarkInscriptionDebut(b *testing.B) {
 //	go test -run '^$' -bench 'InscriptionDebutRefusJour' -benchmem ./internal/compte/
 func BenchmarkInscriptionDebutRefusJour(b *testing.B) {
 	bc := nouveauBanc(b)
-	s, err := NewService(Config{DB: bc.db, Cles: bc.cles, Ceremonies: ceremoniesTest(b), Limites: bc.lim, Now: bc.clk.Now, Max: 100})
+	s, err := NewService(Config{DB: bc.db, Cles: bc.cles, Ceremonies: ceremoniesTest(b), Limites: bc.lim, Now: bc.clk.Now})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -192,7 +165,7 @@ func BenchmarkInscriptionDebutRefusJour(b *testing.B) {
 // Des inscriptions finies en même temps ne dépassent pas le plafond du jour de leur connexion.
 func TestInscriptionsSimultanees(t *testing.T) {
 	b := nouveauBanc(t)
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 1000, Jour: 1000})
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Jour: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}

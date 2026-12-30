@@ -57,7 +57,7 @@ func bancSur(t testing.TB, db *sql.DB) *banc {
 	rand.Read(b.cles.Pseudo[:])
 	rand.Read(b.cles.Annuaire[:])
 	lim := limits.New(b.clk.Now)
-	if b.c, err = compte.NewService(compte.Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now, Max: 1000}); err != nil {
+	if b.c, err = compte.NewService(compte.Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now}); err != nil {
 		t.Fatal(err)
 	}
 	if b.a, err = NewService(Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now, Emetteur: "shhgone.test"}); err != nil {

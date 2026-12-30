@@ -59,7 +59,7 @@ func newEnvAttestation(t testing.TB, att *compte.Attestation) envCompte {
 	var c compte.Cles
 	rand.Read(c.Pseudo[:])
 	s, err := compte.NewService(compte.Config{DB: db, Cles: c, Ceremonies: ceremoniesTest(t), Limites: e.srv.lim,
-		Now: e.clk.Now, Max: 100, Attestation: att})
+		Now: e.clk.Now, Attestation: att})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -67,8 +67,6 @@ type Config struct {
 	// ComptesCleFile (SHH_COMPTES_CLE_FILE) : fichier de K_serveur (32 octets, 0400 ou 0600),
 	// chemin absolu hors de SHH_DATA_DIR. Obligatoire avec SHH_COMPTES=1.
 	ComptesCleFile string
-	// ComptesMax (SHH_COMPTES_MAX, 1 à 1 000 000, défaut 10 000) : comptes au plus.
-	ComptesMax int
 	// ComptesJour (SHH_COMPTES_JOUR, 1 à 100 000, défaut 500) : comptes créés au plus par jour
 	// de Paris pour tout le serveur (coupe-circuit, conception du compte par passkey §7.2).
 	ComptesJour int
@@ -96,7 +94,6 @@ func FromEnv() (Config, error) {
 	c := Config{
 		Listen:          "127.0.0.1:8080",
 		StorageMaxBytes: 214748364800, // 200 Gio (spec §24, §41.2)
-		ComptesMax:      10000,        // conception du compte §8.1
 		ComptesJour:     500,          // conception du compte par passkey §7.2
 		Now:             time.Now,
 	}

@@ -170,7 +170,7 @@ JSON strict (`v: 1`), chiffré, jamais vu par le serveur :
 
 - `SHH_COMPTES=0|1` (défaut **0**). À 0 : aucune route `/api/account/*` (même 404 qu'une route inconnue) et la création de salon reste sans compte (comportement actuel). À 1 : `POST /api/rooms` exige une session.
 - `SHH_COMPTES_CLE_FILE` : chemin d'un fichier de 32 octets exactement, droits 0400 ou 0600, **hors** de `SHH_DATA_DIR` (refus au démarrage sinon) ; obligatoire avec `SHH_COMPTES=1`.
-- `SHH_COMPTES_MAX` (défaut 10 000) : comptes au plus (503 `busy` au-delà).
+- ~~`SHH_COMPTES_MAX` (défaut 10 000) : comptes au plus (503 `busy` au-delà)~~ (retiré le 30 décembre 2026).
 - `SHH_SMTP_HOST`, `SHH_SMTP_PORT` (défaut 465, TLS implicite ; `587` STARTTLS accepté ; texte clair refusé sauf hôte de boucle locale, pour les tests), `SHH_SMTP_USER`, `SHH_SMTP_PASSWORD_FILE` (fichier, jamais la valeur en variable), `SHH_MAIL_FROM` (`Shhgone <ne-pas-repondre@shhgone.com>`) : obligatoires avec `SHH_COMPTES=1`.
 
 ### 8.2 Ce que garde le disque

@@ -46,7 +46,7 @@ func nouveauBancComptes(avecComptes bool) *bancComptes {
 		c.Comptes = &Comptes{
 			Agregats: func() (compte.AgregatsComptes, error) {
 				b.etats++
-				return compte.AgregatsComptes{Comptes: 3, Max: 10}, nil
+				return compte.AgregatsComptes{Comptes: 3}, nil
 			},
 			Liste: func(page int) ([]compte.BanVue, int, error) {
 				b.bannis = append(b.bannis, "liste "+itoa(page))

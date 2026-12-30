@@ -47,7 +47,7 @@ func TestAgregatsQueDesEntiers(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Plus de « Récents », « Confirmés » ni d'ancienneté (6 décembre, campagne d'essais, ADMIN-3).
-	want := AgregatsComptes{Comptes: 5, Max: 100,
+	want := AgregatsComptes{Comptes: 5, Actifs: 3,
 		Passkeys: 5, PasskeysPRF: 4, ComptesSansSynchro: 1,
 		Bannis: 2}
 	if a != want {

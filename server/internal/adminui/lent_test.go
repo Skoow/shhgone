@@ -91,6 +91,22 @@ func TestReposDesAgregats(t *testing.T) {
 	})
 }
 
+// Comptes utilisés ce mois-ci : rendus à partir de MinActifs, comme dans l'historique.
+func TestActifsMasques(t *testing.T) {
+	for actifs, voulu := range map[int]int{0: -1, historique.MinActifs - 1: -1, historique.MinActifs: historique.MinActifs} {
+		b := &banc{h: New(Config{TokenHash: sha256.Sum256([]byte(jeton)), Peers: []netip.Prefix{netip.MustParsePrefix("172.30.53.1/32")},
+			State: func() (State, error) { return State{}, nil },
+			Comptes: &Comptes{Agregats: func() (compte.AgregatsComptes, error) {
+				return compte.AgregatsComptes{Comptes: 50, Actifs: actifs}, nil
+			}}})}
+		var st State
+		json.Unmarshal(b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}}).Body.Bytes(), &st)
+		if st.Comptes == nil || st.Comptes.Actifs != voulu || st.Comptes.Comptes != 50 {
+			t.Errorf("%d actifs : %+v", actifs, st.Comptes)
+		}
+	}
+}
+
 // Repos : relu tout de suite quand la clé (le mois) change, même pendant le repos.
 func TestReposChangeDeCle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

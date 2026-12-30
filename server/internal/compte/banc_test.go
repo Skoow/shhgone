@@ -68,7 +68,7 @@ func nouveauBanc(t testing.TB) *banc {
 // relancer : un nouveau Service sur la même base (redémarrage : la mémoire est perdue).
 func (b *banc) relancer(t testing.TB) {
 	t.Helper()
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Limites: b.lim, Now: b.clk.Now, Max: 100,
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Limites: b.lim, Now: b.clk.Now,
 		Supprimes: filepath.Join(filepath.Dir(b.chemin), DossierSupprimes)})
 	if err != nil {
 		t.Fatal(err)
