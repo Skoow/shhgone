@@ -6,12 +6,12 @@
 //   de session, h, K_compte, passkey de la session, plus grand gen vu ; effacée par « Se
 //   déconnecter » ;
 // - « cle » : clé locale de l'appareil (h, K_compte), gardée quand la passkey n'ouvre pas les données ici (pas de PRF, ou sortie PRF sans enveloppe) : sinon chaque
-//   connexion redemanderait la clé de récupération (§5.5). L'écran le dit.
+//   connexion redemanderait la clé de récupération (§5.5). L'écran le dit. Retirée dès qu'une passkey les ouvre ;
 // - « gens » (décision du propriétaire du 1er décembre, D42-43) : le plus grand numéro de
 //   version (`gen`) vu du coffre de profil : à la connexion
 //   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
 //   serveur). Un entier et une empreinte SHA-256 de h (jamais h lui-même, ni clé, ni jeton) ;
-//   effacés par « Se déconnecter » avec le reste.
+//   effacés par « Se déconnecter » avec le reste, gardés quand le serveur ferme la session.
 // Les anciens enregistrements (`ANCIENS`) sont effacés au chargement.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
 // lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
@@ -168,11 +168,17 @@ export async function sauverGen(idb: IDBFactory, h: Uint8Array, gen: number): Pr
   if (!(await b.putSi(GENS, rec, version))) await sauverGen(idb, h, gen);
 }
 
-/** Retire les enregistrements qui ne servent plus. Rien n'est créé sans base. */
-export async function retirerAnciens(idb: IDBFactory): Promise<void> {
+/** Rien n'est créé sans base. */
+async function retirer(idb: IDBFactory, ids: readonly string[]): Promise<void> {
   const b = base(idb);
-  if (await b.exists()) for (const id of ANCIENS) await b.del(id);
+  if (await b.exists()) for (const id of ids) await b.del(id);
 }
+/** Retire les enregistrements qui ne servent plus. */
+export const retirerAnciens = (idb: IDBFactory): Promise<void> => retirer(idb, ANCIENS);
+/** La passkey ouvre de nouveau les données ici : la clé locale ne sert plus. */
+export const retirerCle = (idb: IDBFactory): Promise<void> => retirer(idb, [CLE]);
+/** Session fermée par le serveur : les gen vus restent, sinon il ferait oublier un retour en arrière (D42-43). */
+export const oublierSession = (idb: IDBFactory): Promise<void> => retirer(idb, [SESSION, CLE]);
 
 /**
  * Déconnexion : la base entière disparaît (session gardée, clé locale, gen vu, clé de

@@ -23,7 +23,7 @@ import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { coffreLu, ouvrir, priveDeJson, profilDeJson, type CoffreLu, type Profil } from "./vaults";
 import { lienPasskey, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
-import { effacer, idbDuNavigateur, lire, lireCle, lireGen, retirerAnciens, sauver, sauverCle, sauverGen } from "./persist";
+import { effacer, idbDuNavigateur, lire, lireCle, lireGen, oublierSession, retirerAnciens, retirerCle, sauver, sauverCle, sauverGen } from "./persist";
 import { telephoneDeclare, type TelephoneDeclare } from "./telephone";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as recupCle from "./recup";
@@ -203,7 +203,7 @@ async function oublierFermee(pourquoi: "session" | "refus" | "supprime", jeton =
   const restant = await jetonGarde();
   if (restant !== undefined && restant !== jeton) return restaurer().catch(() => undefined);
   const idb = deps.idb();
-  if (idb) await effacer(idb).catch(() => undefined);
+  if (idb) await (pourquoi === "supprime" ? effacer : oublierSession)(idb).catch(() => undefined);
   account.sessionFermee = pourquoi;
 }
 
@@ -285,11 +285,11 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   account.supprime = false;
   account.recupere = s.recupere;
   cleDepuis = s.recupere && !s.restauree ? deps.maintenant() : null;
-  account.cleLocale = s.cleLocale;
   const o = ouverte;
   await memoriser(o);
   // Passkey qui n'ouvre pas les données ici : l'appareil garde K_compte (§5.5).
-  if (s.cleLocale && !s.restauree) await garderCle(o);
+  if (s.restauree) account.cleLocale = s.cleLocale;
+  else await poserCleLocale(o, s.cleLocale);
   if (ouverte !== o) throw new Error("session_oubliee");
 }
 
@@ -322,10 +322,12 @@ async function sansIssue<T>(o: { incertaine?: boolean }, f: () => Promise<T>): P
   }
 }
 
-function garderCle(o: Ouverte): Promise<void> {
+/** Garde ou retire la clé locale de l'appareil. */
+function poserCleLocale(o: Ouverte, garder: boolean): Promise<void> {
+  account.cleLocale = garder;
   const idb = deps.idb();
   return ecrireAppareil(async () => {
-    if (idb && ouverte === o) await sauverCle(idb, { h: o.h, kCompte: o.kCompte });
+    if (idb && ouverte === o) await (garder ? sauverCle(idb, { h: o.h, kCompte: o.kCompte }) : retirerCle(idb));
   });
 }
 
@@ -379,7 +381,7 @@ export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preu
   // Clé locale, sortie PRF sans enveloppe qui s'ouvre : réparation (session liée et récente).
   if (parEnveloppe === null && a.prf) {
     const res = await reparer({ h: o.h, kCompte: o.kCompte, lien: { credId: ouv.credId, prf: a.prf, enveloppes: ouv.enveloppes }, poser: (env) => api.passkeysEnveloppe(deps.net, o.jeton, env) });
-    if (res === "posee" || res === "deja") account.cleLocale = false;
+    if (res === "posee" || res === "deja") await poserCleLocale(o, false);
   }
   a.prf?.fill(0);
   return "ouvert";
@@ -543,7 +545,7 @@ export async function confirmerParPasskey(): Promise<void> {
   const l = await reauthLien(o);
   try {
     const res = await reparer({ h: o.h, kCompte: o.kCompte, lien: l, poser: (env) => api.passkeysEnveloppe(deps.net, o.jeton, env) });
-    if (res === "posee" || res === "deja") account.cleLocale = false;
+    if (res === "posee" || res === "deja") await poserCleLocale(o, false);
   } finally {
     l.prf?.fill(0);
   }

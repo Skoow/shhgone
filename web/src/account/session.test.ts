@@ -140,6 +140,10 @@ describe("connexion et réparation des enveloppes", () => {
     const kc = await ouvrirEnveloppesPrf(auth.sortie(auth.passkeys[0]!, await entreePrf())!, compte().h, auth.passkeys[0]!.id, p.envs.map(unb64u));
     expect(kc).not.toBeNull();
     expect(C.account.cleLocale).toBe(false);
+    expect(gardes()).not.toContain("cle");
+    recharger();
+    await C.restaurer();
+    expect(C.account.cleLocale).toBe(false);
     // Sans la clé locale, la connexion suivante s'ouvre par l'enveloppe.
     await C.seDeconnecter();
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
@@ -375,6 +379,7 @@ describe("passkeys du compte", () => {
     await C.confirmerParPasskey();
     expect(compte().passkeys[0]!.envs).toHaveLength(1);
     expect(C.account.cleLocale).toBe(false);
+    expect(gardes()).not.toContain("cle");
   });
 });
 
@@ -529,6 +534,18 @@ describe("coffres", () => {
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
   });
 
+  it("session fermée par le serveur (401), puis reconnexion : un coffre plus ancien est encore refusé (D42-43)", async () => {
+    await inscription();
+    const c = compte();
+    const ancien = { ...c.coffres.profil };
+    await ecrireParLApp(c, { langue: "en" });
+    await C.etatCompte();
+    srv.sessions.clear();
+    await expect(C.etatCompte()).rejects.toMatchObject({ status: 401 });
+    c.coffres.profil = ancien;
+    await expect(C.seConnecter("defaut", P)).rejects.toThrow("coffre_recule");
+  });
+
   it("retour sur l'onglet : nom de compte changé dans l'app affiché ici", async () => {
     await inscription();
     await ecrireParLApp(compte(), { pseudo: "Zoe" });
@@ -612,13 +629,13 @@ describe("session et déconnexion", () => {
     expect((await C.listePasskeys())[0]!.courante).toBe(true);
   });
 
-  it("restaurer avec une session échue : base effacée, état absent", async () => {
+  it("restaurer avec une session échue : session effacée, seuls restent les gen vus ; état absent", async () => {
     await inscription("Lea");
     srv.sessions.clear();
     recharger();
     await C.restaurer();
     expect(C.account.etat).toBe("absent");
-    expect([...idb.raw().keys()]).toEqual([]);
+    expect(gardes()).toEqual(["gens"]);
     // COMPTE-7 (6 décembre) : la page de connexion le dira ; remis à faux à l'ouverture suivante.
     expect(C.account.sessionFermee).toBe("session");
     await inscription("Lea2");
@@ -722,13 +739,13 @@ describe("session et déconnexion", () => {
     expect(C.account.supprime).toBe(true);
   });
 
-  it("session fermée par le téléphone : demande refusée, ou compte supprimé ; dit, et l'appareil est vidé", async () => {
+  it("session fermée par le téléphone : demande refusée, ou compte supprimé ; dit ; rien ne reste que les gen vus, tant que le compte existe", async () => {
     for (const raison of ["refus", "supprime"] as const) {
       await inscription(raison);
       srv.fermer(raison);
       await expect(C.etatCompte()).rejects.toMatchObject({ code: raison });
       expect(C.account.sessionFermee).toBe(raison);
-      expect(gardes()).toEqual([]);
+      expect(gardes()).toEqual(raison === "refus" ? ["gens"] : []);
     }
   });
 
