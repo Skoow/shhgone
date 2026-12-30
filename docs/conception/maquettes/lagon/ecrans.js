@@ -242,6 +242,8 @@ const capture = (k, n, une, fois = 1) => evt(n === "ecran" ? "video-camera" : "c
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
 const TOUT = "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.";
+let efface = false;
+const toutEfface = (x) => { videTout = efface = true; x.fils = {}; x.brouillons = {}; rangees.length = 0; for (const k in FILS) delete FILS[k]; }, rienIci = () => !rangees.length || (videTout && !efface);
 // Vibration du geste (Android ; un site ne peut pas faire vibrer un iPhone, l'app si).
 const ALERTE = [200, 80, 200];
 const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
@@ -348,7 +350,7 @@ const ACT = {
   // Refuser : le message est effacé chez l'autre, et sa vérification tombe.
   reprefuse(x, b) { const q = x.qui, d = "Tu as refusé sa réponse. Ton message n'est pas parti."; x.efface(b.closest(".b")); OSES.delete(q); if (VERIF.delete(q)) { PERDU.add(q); return plusVerifie(x, d); } poseSys(x, grave(q, "shield-warning", `${NOMS[q]} n'est pas confirmé`, d)); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
-  opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
+  opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${k === "vie" && x.canal ? "Durée du canal" : t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
   optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); const i = +b.dataset.i; setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },
   themeauto(x) { themeFixe = themeFixe ? "" : nuitOn() ? "nuit" : "clair"; modeNuit(); relit(x); },
   themenuit(x) { themeFixe = nuitOn() ? "clair" : "nuit"; modeNuit(); relit(x); },
@@ -395,7 +397,7 @@ const ACT = {
   // Le viseur : un toucher prend la photo, un appui long filme. Pas de galerie ici : une photo déjà faite passe par « + », « Photos », et n'a jamais la marque.
   photo(x) { if (horsPortee(x, "photo")) return; x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue ${x.ecran ? "ecranv" : ""}" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p class="mot"><span>Maintiens pour filmer</span><span class="nonenr" role="status">Pas enregistrée, perdue si tu fermes</span></p><div><span></span><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); filme(x, $(".prisevue", x.el)); },
   fermeviseur(x) { x.film = 0; x.sort($(".prisevue", x.el), { opacity: 0 }, T1); x.ecran = false; }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
-  declenche(x) { const v = $(".prisevue", x.el); if (!x.film) v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
+  declenche(x) { const v = $(".prisevue", x.el); if (!x.film) v.classList.add("eclair"); x.plus(() => { v.remove(); ACT.prise(x); }, 260); },
   // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
   prise(x) { x.photo = ""; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false;
     x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="${x.film ? "Vidéo" : "Photo"} prise à l'instant">${x.film ? lecteur(x.film) : ""}</div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant</p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois">${UN}Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
@@ -482,7 +484,7 @@ const ACT = {
   plusrep(x, b) { const n = $$(".choix1", x.el).length + 1; b.insertAdjacentHTML("beforebegin", `<div class="champl choix1"><input data-s="sond" placeholder="Réponse ${n}" aria-label="Réponse ${n}" maxlength="60"></div>`); if (n === 6) b.remove(); },
   envoiesond(x) { const v = $$(".feuille input", x.el).map((i) => esc(i.value.trim())), m = $("[data-id=multi]", x.el).getAttribute("aria-checked") === "true", [t, h] = finsVote(x)[$(".feuille .seg [aria-checked=true]", x.el).dataset.i], z = $("[data-id=cache]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); x.ajoute(sondage(v[0], v.slice(1).filter(Boolean).map((o) => [o, 0]), m, "Fin dans " + t, z, h, GROUPES[x.qui].m.length)); compteS($$(".sond", x.el).pop()); },
   vote(x, b) { const s = b.closest(".sond"), on = b.getAttribute("aria-pressed") !== "true"; if (!s.dataset.multi) $$("button", s).forEach((y) => y.setAttribute("aria-pressed", false)); b.setAttribute("aria-pressed", on); compteS(s); },
-  renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => setTimeout(() => x.ajoute(t), i * 160)); },
+  renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => x.plus(() => x.ajoute(t), i * 160)); },
   fermevision(x) { const v = $(".vision", x.el), m = x.vu, [de, img] = v.de || []; x.sort(v, { opacity: 0 }); if (de?.isConnected && !fige()) $(":scope>img", v)?.animate([{ transform: "none", clipPath: "inset(0 0 round 0px)" }, { ...img, translate: "0 0", scale: 1 }], { duration: T2, easing: VITE, fill: "forwards" }); x.vu = null; if (m) setTimeout(() => vueUne(m), 260); },
   // appels
   refusepop(x) { tonalite(); $(".popa", x.el).remove(); },
@@ -506,7 +508,7 @@ const ACT = {
   // verrou
   // « Tout effacer » : par Réglages, Compte, ou par un geste rapide (éteint par défaut). Rien ne s'efface sans « Confirmer » ; ensuite, c'est immédiat.
   toutsur(x) { x.sur("Tout effacer ?", TOUT, "Confirmer", "toutva", "ferme"); },
-  toutva(x) { x.ferme(); videTout = true; x.fils = {}; x.va("discussions"); x.dit("Tout est effacé"); },
+  toutva(x) { x.ferme(); toutEfface(x); x.va("discussions"); x.dit("Tout est effacé"); },
   // Dès le geste, tout est caché ; « Annuler » redemande Face ID, puis fait tout revenir. La question reste jusqu'à la réponse.
   // Les appuis en trop, dans la précipitation, sont ignorés pendant 1 s (app.js, « sourd »).
   toutdans(x) { const q = x.qui; navigator.vibrate?.(ALERTE); videTout = true; x.va("discussions"); x.sur("Tout effacer ?", TOUT, "Confirmer", "toutva", "toutnon"); $(".feuille:last-of-type", x.el).dataset.reste = q; },
@@ -518,7 +520,7 @@ const ACT = {
     x.coups = null; x.sourd = Date.now() + 1000; navigator.vibrate?.(ALERTE); const e = $(".ecran", x.el); e.classList.add("alarme");
     e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alertdialog" aria-label="Tout effacer ?"><b>Tout effacer ?</b><span>${TOUT}</span><div class="deux"><button class="p danger" data-a="alerteoui">Confirmer</button><button data-a="alertenon">Annuler</button></div></div>`);
   },
-  alerteoui(x) { videTout = true; x.fils = {}; finAlerte(x, ic("check") + "Tout est effacé"); },
+  alerteoui(x) { toutEfface(x); finAlerte(x, ic("check") + "Tout est effacé"); },
   alertenon(x) { finAlerte(x, "Rien n'est effacé"); },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
   filtre(x, b) { filtre = +b.dataset.i; relit(x); },

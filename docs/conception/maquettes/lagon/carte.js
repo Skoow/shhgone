@@ -13,7 +13,7 @@ const quiPartage = () => [...directs].filter(([, d]) => d & 2).map(([k]) => k);
 const bandeauDirect = (q) => (directs.get(q) & 2 ? `<button class="bandeaupos verre" data-a="cartedirect">${ic("map-pin")}<span><b>Position en direct</b><small>à ${ou(q)[3]}, ${ou(q)[2]}</small></span>${ic("caret-right")}</button>` : "");
 const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À ${ou(q)[3]}<i>${ou(q)[2]}</i></span></button>` : "");
 const ligneDirect = (q) => `<button class="ligne lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}"><span>Partager ma position</span><i class="int"></i></button>`;
-const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".bandeaupos", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", bandeauDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche>.av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
+const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".bandeaupos", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", bandeauDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche .av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
 const partage = (x, q, d) => { d ? directs.set(q, d) : directs.delete(q); montreDirect(x, q); };
 Object.assign(ACT, {
   direct(x, b) {

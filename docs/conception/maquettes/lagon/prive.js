@@ -5,7 +5,8 @@ const range = (k) => partis.has(k) || archives.has(k) || caches.has(k);
 OPT.verdisc = ["lock-simple", "Pour les ouvrir", ["Face ID", "Code", "Les deux"], 0, "Ce qu'il faut pour ouvrir une discussion que tu as verrouillée. Les deux : Face ID, puis le code."];
 
 // Verrou : Face ID, code, ou les deux ; redemandé dès qu'on quitte la discussion.
-const scanne = (x, f) => { x.el.insertAdjacentHTML("beforeend", `<div class="scan verre" role="status" aria-label="Face ID">${ic("user-focus")}</div>`); setTimeout(() => { $(".scan", x.el)?.remove(); f(); }, 820); };
+// L'écran attend la réponse de Face ID.
+const scanne = (x, f) => { x.el.insertAdjacentHTML("beforeend", `<div class="scan verre" role="status" aria-label="Face ID">${ic("user-focus")}</div>`); x.corps.inert = true; setTimeout(() => { $(".scan", x.el)?.remove(); x.corps.inert = false; f(); }, 820); };
 function deverrouille(x, k) {
   const ouvre = () => { x.libre = k; x.va("conversation", { qui: k }); }, v = OPT.verdisc[3], code = () => saisirCode(x, NOMS[k], (c) => (c === x.codeDisc ? ouvre() : false), false, "discussions");
   v === 0 ? scanne(x, ouvre) : v === 1 ? code() : scanne(x, code);

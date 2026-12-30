@@ -50,7 +50,7 @@ const decor = (temps) => `<div class="ecran entree" data-temps="${temps}"><canva
   <div class="panc">${PANS[temps]()}</div></div>`;
 window.entree = anime; ECRANS.bienvenue = () => decor("accueil"); ECRANS.ouverture = () => decor("ouvert");
 const passe = (x, temps) => {
-  const e = $(".entree", x.el), p = $(".panc", e), neuf = document.createElement("div"); e.dataset.temps = temps; tour(e, temps === "valider" ? 50 : 0); neuf.className = "panc"; neuf.innerHTML = PANS[temps]();
+  const e = $(".entree", x.el), p = $(".panc:not(.sort)", e), neuf = document.createElement("div"); e.dataset.temps = temps; tour(e, temps === "valider" ? 50 : 0); neuf.className = "panc"; neuf.innerHTML = PANS[temps]();
   $$(".panc.sort", e).forEach((v) => v.remove()); p.classList.add("sort"); p.inert = true; p.after(neuf); setTimeout(() => p.remove(), 260); const i = $("input", neuf); if (i) { i.focus({ preventScroll: true }); SAISIE.nomcpt(x); }
 };
 const tour = (e, n) => $(".tour", e).style.setProperty("--n", n);

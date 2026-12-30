@@ -96,7 +96,7 @@ const PANNEAUX = [
   () => `<div class="polices" role="radiogroup" aria-label="Police">${POLICES.map(([n, f], i) => `<button role="radio" aria-checked="${i === THEMES.essai.police}" data-a="police" data-i="${i}" style="font-family:${f}"><span>Aa</span>${n}</button>`).join("")}</div>`,
   () => `<div class="champl"><input data-s="pnom" value="${esc(THEMES.essai.n)}" maxlength="24" placeholder="Nom du thème" aria-label="Nom du thème" autocomplete="off"></div>`,
 ];
-const etapes = () => ETAPES.map((n, i) => `<button data-a="etape" data-i="${i}" ${i > atteinte ? "disabled" : ""} ${i === etape ? 'aria-current="step"' : ""}>${i > atteinte ? "" : n}</button>`).join("");
+const etapes = () => ETAPES.map((n, i) => `<button data-a="etape" data-i="${i}" ${i > atteinte ? `disabled aria-label="${n}"` : ""} ${i === etape ? 'aria-current="step"' : ""}>${i > atteinte ? "" : n}</button>`).join("");
 const suiteB = () => (etape === ETAPES.length - 1 ? "Enregistrer" : "Continuer");
 ECRANS.montheme = () => `<div class="ecran"><div class="tete"><button class="rond" data-a="etapeavant" aria-label="Retour">${ic("caret-left")}</button><h1>${modele ? "Modifier" : "Nouveau thème"}</h1><button class="rond hasard" data-a="hasard" aria-label="Au hasard">${ic("dice-five")}</button></div><div class="nappe">
   <div class="fixe">${apercu()}<div class="etapes">${etapes()}</div></div><div class="defile bas"><div class="panneau">${PANNEAUX[etape]()}</div></div><button class="continuer" data-a="suite">${suiteB()}</button></div></div>`;

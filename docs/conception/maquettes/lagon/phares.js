@@ -46,7 +46,7 @@ Object.assign(ACT, {
   compteChoix(x) { const l = choisis(x); $(".barchoix b", x.el).textContent = l.length || ""; $$(".barchoix [data-a]:not([data-a=finchoix])", x.el).forEach((b) => (b.disabled = !l.length || (b.dataset.a === "transfere" && l.some(secret)))); },
   supchoix(x) { const l = choisis(x); ACT.finchoix(x); l.forEach((b) => x.efface(b, !b.matches(".moi"))); },
   transfere(x) { x.feuille(`<h2>Transférer à</h2>${liste(CONTACTS.filter((k) => !partis.has(k) && !caches.has(k) && k !== x.qui), "transfereok")}`); },
-  transfereok(x, b) { const l = choisis(x).map((m) => { const p = $(".peau", m).cloneNode(true); $$(".pied,.reaction,.citation,.mince,.de,.trb.pris", p).forEach((e) => e.remove()); return [p.innerHTML, m.matches(".photo") ? "photo" : ""]; }); ACT.finchoix(x); x.ferme(); x.va("conversation", { qui: b.dataset.k }); l.forEach(([h, c], i) => setTimeout(() => x.ajoute(h, c), 160 * i)); },
+  transfereok(x, b) { const l = choisis(x).map((m) => { const p = $(".peau", m).cloneNode(true); $$(".pied,.reaction,.citation,.mince,.de,.trb.pris", p).forEach((e) => e.remove()); return [p.innerHTML, m.matches(".photo") ? "photo" : ""]; }); ACT.finchoix(x); x.ferme(); x.va("conversation", { qui: b.dataset.k }); l.forEach(([h, c], i) => x.plus(() => x.ajoute(h, c), 160 * i)); },
   // Une personne se signale une seule fois : un motif, et un texte si on veut (obligatoire pour « Autre »).
   // Trois signalements par jour au plus : au-delà, on peut encore bloquer.
   pausesig(x, k) { x.vise = k; x.feuille(`<h2>Signalements en pause</h2><p class="aide">Tu as signalé 3 personnes aujourd'hui. Tu pourras en signaler d'autres demain.</p>${gros(`Bloquer ${NOMS[k]}`, "bloquer", "vide2 d")}`); },
