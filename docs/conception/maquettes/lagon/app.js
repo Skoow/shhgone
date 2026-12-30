@@ -90,7 +90,7 @@ const trace = (h) => { const n = h.length, x = (i) => (i / (n - 1) * 200).toFixe
 const onde = (n, g) => { const h = hauteurs(n, g); return `<div class="onde" data-h="${h.map((x) => x.toFixed(2))}"><svg viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${trace(h)}"/></svg><svg class="lu" viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${trace(h)}"/></svg></div>`; };
 const CASES = [["Visages", "1f602 1f600 1f601 1f604 1f606 1f605 1f923 1f642 1f609 1f60a 1f60c 1f607 1f970 1f60d 1f929 1f618 1f60b 1f61d 1f61c 1f917 1f92d 1f92b 1f914 1f928 1f913 1f60e 1f973 1f610 1f644 1f60f 1f62c 1f633 1f62e 1f97a 1f979 1f972 1f622 1f62d 1f614 1f615 1f971 1f634 1f912 1f922 1f975 1f976 1f631 1f92f 1f620 1f621 1f92c 1f910 1f608 1f921 1f47b 1f480 1f47d 1f916 1f4a9"], ["Gestes", "1f44d 1f44e 1f44c 1f44f 1f64c 1f64f 1f91d 1faf6 1f4aa 270c-fe0f 1f91e 1f44b 270b 1f44a 270a 1f918 1f919 1f90f 1f446 1f447 1f448 1f449 1f440"], ["Cœurs", "2764 1f9e1 1f49b 1f49a 1f499 1f49c 1f5a4 1f90d 1f495 1f498 1f494"], ["Nature", "1f436 1f431 1f43b 1f98a 1f98b 1f339 1f33b 1f338 1f340 1f332 1f30d 2600 1f319 2b50 1f308 1f327 26a1 2744 1f525"], ["À manger", "1f34e 1f353 1f34c 1f354 1f355 1f35f 1f37f 1f366 1f36a 1f370 1f382 2615 1f37a 1f377 1f942"], ["Tous les jours", "1f389 1f381 1f3c6 26bd 1f3ae 1f3b5 1f3a7 1f3ac 1f4f7 1f3e0 1f697 1f6b2 2708 1f680 1f6d2 1f4f1 1f4bb 1f4de 1f511 1f512 1f513 23f0 23f3 1f4c5 1f4a1 1f514 1f4b6 1f48a 1f4a3"], ["Signes", "2728 1f4af 2705 274c 2753 2757 1f6ab 1f198 1f4a4"]].map(([t, l]) => [t, l.split(" ")]);
 const COURT = { pouce: "1f44d", coeur: "2764", rire: "1f602", surpris: "1f62e", triste: "1f622", merci: "1f64f", feu: "1f525" }, enSigne = (c) => String.fromCodePoint(...c.split("-").map((n) => parseInt(n, 16)));
-const emo = (r) => { const c = COURT[r] || r.replace("emo/", ""); return `<img class="emo" src="data:image/svg+xml,${encodeURIComponent(DESSINS_EMO[c]).replace(/'/g, "%27")}" alt="${EMO[r] || enSigne(c)}">`; }, nomEmo = (c) => Object.keys(COURT).find((k) => COURT[k] === c) || "emo/" + c;
+const emo = (r) => { const c = COURT[r] || r.replace("emo/", ""); return `<img class="emo" data-c="${c}" src="data:image/svg+xml,${encodeURIComponent(DESSINS_EMO[c]).replace(/'/g, "%27")}" alt="${EMO[r] || enSigne(c)}">`; }, nomEmo = (c) => Object.keys(COURT).find((k) => COURT[k] === c) || "emo/" + c;
 const grilleEmo = (a) => `<div class="emos tous">${CASES.map(([t, l]) => `<h3>${t}</h3>${l.map((c) => `<button data-a="${a}" data-e="${nomEmo(c)}">${emo(nomEmo(c))}</button>`).join("")}`).join("")}</div>`;
 const morceaux = (m) => [...$(".peau", m).childNodes].filter((n) => n.nodeType === 3 || !n.matches(".pied,.dessous,.reaction,.de,.citation"));
 // Dans un message, nos dessins remplacent ceux du téléphone, le même partout. Un émoji pas encore dessiné, ou d'une autre couleur de peau, reste celui du téléphone.
@@ -119,17 +119,18 @@ const reacs = (rs, photo, neuf) => { const RMAX = photo ? 4 : 6, l = rs.length >
 // La réaction partage la pastille de l'heure : ni la bulle ni l'image ne changent de forme.
 // La réaction : une vague entre dans la bulle, du côté du centre de l'écran ; le texte lui laisse la place.
 const CALME = () => matchMedia("(prefers-reduced-motion:reduce)").matches, jetons = (d, e = "cubic-bezier(.2,1.25,.35,1)") => ({ duration: CALME() ? 0 : d, easing: e });
-// Une réaction naît sur la bulle : des points se rassemblent, l'émoji éclot à leur place, la bulle plie un peu. Rien ne traverse l'écran.
+// Une réaction naît sur la bulle, et chaque émoji a son geste : le cœur bat, le rire se secoue, la main s'agite, les autres gonflent. Rien d'autre ne bouge.
+const GESTES = {
+  bat: [[0, 0], [.2, 1.75], [.36, 1.35], [.52, 1.7], [.7, 1.3], [1, 1]],
+  secoue: [[0, 0], [.18, 1.6], [.28, 1.6, -16, -2], [.4, 1.6, 14, 1], [.52, 1.55, -12, -2], [.64, 1.5, 10, 1], [.76, 1.4, -5], [1, 1]],
+  leve: [[0, 0, 70], [.28, 1.65, -24], [.5, 1.55, 9], [.7, 1.5, -4], [1, 1]],
+  gonfle: [[0, 0], [.45, 1.6], [.72, .88], [1, 1]],
+};
 const arrive = (m) => {
   const i = $$(".reaction.neuf .emo", m).pop() || $(".reacs .neuf .emo", m); if (!i || CALME()) return;
-  const z = m.getBoundingClientRect(), r = i.getBoundingClientRect(), k = m.offsetWidth / z.width, x = (r.left + r.width / 2 - z.left) * k, y = (r.top + r.height / 2 - z.top) * k, teinte = [getComputedStyle(m).getPropertyValue("--action"), getComputedStyle($(".peau", m)).color, "#FFC83A"];
-  for (let n = 0; n < 16; n++) {
-    const p = document.createElement("i"), a = n / 16 * Math.PI * 2 + .4, d = 36 * (.75 + n % 3 * .22), t = 3 + n % 3 * 1.3, v = (q, e) => `translate(${Math.cos(a + q) * d * e}px,${Math.sin(a + q) * d * e}px)`;
-    p.style.cssText = `position:absolute;z-index:2;pointer-events:none;border-radius:50%;opacity:0;width:${t}px;height:${t}px;left:${x - t / 2}px;top:${y - t / 2}px;background:${teinte[n % 3]}`; m.append(p);
-    p.animate([{ transform: v(0, 1), opacity: 0 }, { transform: v(.9, .7), opacity: 1, offset: .45 }, { transform: "none", opacity: 1 }], { duration: 470, delay: n % 4 * 35, easing: "cubic-bezier(.5,0,.7,.4)" }).onfinish = () => p.remove();
-  }
-  i.animate({ scale: [0, 1.32, .93, 1], offset: [0, .5, .78, 1] }, { delay: 470, duration: 400, easing: "cubic-bezier(.3,.6,.4,1)", fill: "backwards" });
-  $(".peau", m).animate({ translate: ["0 0", "0 2.5px", "0 -1px", "0 0"] }, { delay: 530, duration: 360, easing: "ease-out" });
+  const e = i.dataset.c, g = /^(2764|1f49|1f5a4|1f90d|1f9e1)/.test(e) ? "bat" : /^(1f602|1f923|1f606)/.test(e) ? "secoue" : /^(1f44|1f64[cf]|270|1f4aa)/.test(e) ? "leve" : "gonfle";
+  if (i.closest(".reaction")) i.style.transformOrigin = m.matches(".moi") ? "0 50%" : "100% 50%";
+  i.animate(GESTES[g].map(([offset, z, r = 0, y = 0]) => ({ offset, transform: `translateY(${y}px) rotate(${r}deg) scale(${z})`, easing: "ease-in-out" })), { delay: 160, duration: g === "gonfle" ? 520 : 980, fill: "backwards" });
 };
 // Le ruban de la voix devient des points, emportés vers la gauche.
 const effrite = (o, fini) => {

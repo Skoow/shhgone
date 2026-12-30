@@ -1247,13 +1247,14 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     Au pouce : relâcher envoie, glisser à gauche jette, monter laisse les mains libres.
   - **État d'un message** : les coches restent (décision du propriétaire, 30 décembre 2026 : signe courant dans beaucoup d'apps).
   - **Une seule fois** : un œil qui porte un « 1 » (choix du propriétaire).
-  - **Vocal, suite** : la barre définitive mélange « couleurs du message », corbeille à part et temps avec Envoyer ; six propositions dans
+  - **Vocal, suite** : tout est posé sur la voix, dans une seule barre qui ne déborde jamais de l'écran ; quatre propositions dans
     `docs/conception/maquettes/vocal/`, au choix du propriétaire.
-  - **Réactions** : l'animation se joue seulement sur la bulle, jamais depuis le menu ni à travers l'écran (demande du propriétaire). Aucun mouvement si le téléphone
-    demande de les réduire. Six propositions au même endroit ; en attendant, des points se rassemblent et l'émoji éclot.
+  - **Réactions** : seul l'émoji bouge, sur la bulle ; jamais de confettis, de points ni de vol à travers l'écran (demande du propriétaire). Proposé et mis dans la
+    maquette : chaque émoji a son geste (le cœur bat, le rire se secoue, la main s'agite, les autres gonflent). Aucun mouvement si le téléphone demande de les
+    réduire.
   - **Droit** (recherche, pas un avis d'avocat) : une fonction ou une idée est libre ; un dessin précis (icône, écran) peut être protégé, même sans dépôt pendant 3 ans dans
     l'Union, et une copie d'ensemble peut être attaquée (parasitisme). Règle : icônes, sons, émojis et fonds sont à nous ou sous licence libre ; jamais une icône,
     un nom ou une mise en page propre à une autre app. Reste : recherche des dessins et brevets déposés par un conseil en propriété industrielle avant la sortie.
-- **D42-224, tous nos émojis sont à nous** (décision du propriétaire, 30 décembre 2026) : les 22 mains sont redessinées (`docs/conception/maquettes/outils/mains.cjs`),
+- **D42-224, tous nos émojis sont à nous** (décision du propriétaire, 30 décembre 2026) : les 22 mains sont redessinées, validées par le propriétaire (`docs/conception/maquettes/outils/mains.cjs`),
   plus aucun tracé de Noto Emoji. L'écriture (Onest, OFL) et les icônes (Phosphor, MIT) restent : leurs licences permettent une app payante, il suffit de
   les citer ; refaire une écriture pour toutes les langues coûterait beaucoup et se lirait moins bien.
