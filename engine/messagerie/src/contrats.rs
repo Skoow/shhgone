@@ -184,10 +184,11 @@ pub(crate) fn messages(d: &Discussions, c: &Conversations, cx: &Cx) -> Vec<Contr
 
 // ------------------------------------------------------------ le veilleur
 
-/// Depuis quand le téléphone s'écarte, et depuis quand il lui est dit de couper de force.
+/// Contrat dont le téléphone s'écarte, depuis quand, et depuis quand il lui est dit de couper de
+/// force.
 #[derive(Default)]
 pub(crate) struct Veilleur {
-    ecart: Option<(u64, Option<u64>)>,
+    ecart: Option<(Contrat, u64, Option<u64>)>,
     /// Ce qui dure dans un appel, et depuis quand.
     durees: BTreeMap<(Contrat, Qui), u64>,
 }
@@ -206,7 +207,8 @@ impl Veilleur {
             self.ecart = None;
             return None;
         };
-        let (depuis, force) = self.ecart.get_or_insert((t, None));
+        self.ecart.take_if(|e| e.0 != contrat);
+        let (_, depuis, force) = self.ecart.get_or_insert((contrat, t, None));
         if t - *depuis >= DELAI_MS {
             force.get_or_insert(t);
         }

@@ -224,6 +224,8 @@ struct Monde {
     apps: Vec<App>,
     file: VecDeque<(usize, Evenement)>,
     demande: u64,
+    /// Avance de l'horloge murale.
+    decalage: u64,
 }
 
 fn identite(n: u8) -> IdentiteCompte {
@@ -317,6 +319,7 @@ impl Monde {
             apps: vec![app(&a, 2), app(&b, 1)],
             file: VecDeque::new(),
             demande: 0,
+            decalage: 0,
         };
         (m, ca, cb)
     }
@@ -403,7 +406,7 @@ impl Monde {
     fn cx(&self) -> Cx {
         Cx {
             t: self.t,
-            maintenant: T0 + self.t,
+            maintenant: T0 + self.t + self.decalage,
             alea: 0,
         }
     }
@@ -1344,6 +1347,24 @@ fn recu_avant_le_curseur() {
     m.avancer(2000);
     assert_eq!(m.textes(B), ["deux fois", "deux fois"]);
     assert_eq!(m.disque(B, &boite)["curseur"].as_u64(), Some(curseur + 1));
+}
+
+/// Horloge en avance d'un an pendant un Commit, puis remise à l'heure : les clés changent encore.
+#[test]
+fn mise_a_jour_reprise_apres_une_horloge_en_avance() {
+    let (mut m, boite) = Monde::nouveau();
+    m.avancer(HEURE + 60_000);
+    m.decalage = 365 * 24 * HEURE;
+    m.envoi(B, "actif", 3);
+    m.avancer(HEURE + 60_000);
+    let ep = m.epoque(A, &boite);
+    m.decalage = 0;
+    for _ in 0..3 {
+        m.envoi(B, "actif", 3);
+        m.envoi(A, "actif", 3);
+        m.avancer(HEURE + 60_000);
+    }
+    assert!(m.epoque(A, &boite) >= ep + 3, "clés figées à {ep}");
 }
 
 #[test]
@@ -2914,6 +2935,31 @@ fn bloquer_deux_fois_une_seule_entree() {
     assert_eq!(m.apps[A].reponses[&m.demande], Ok(None));
 }
 
+/// Machine arrêtée pendant qu'un blocage s'écrit au coffre : la demande a sa réponse.
+#[test]
+fn bloquer_arrete_en_route_a_sa_reponse() {
+    let (mut m, _boite) = Monde::nouveau();
+    m.demande += 1;
+    let (demande, ik) = (m.demande, ik(2));
+    let nom = String::new();
+    m.file
+        .push_back((A, Evenement::Bloquer { demande, ik, nom }));
+    while !m
+        .file
+        .iter()
+        .any(|x| matches!(x.1, Evenement::CoffreEcrit { .. }))
+    {
+        let (i, e) = m.file.pop_front().unwrap();
+        let cx = m.cx();
+        let actions = m.apps[i].m.as_mut().unwrap().traiter(&cx, e);
+        m.agir(i, actions);
+    }
+    m.file.clear();
+    m.ev(A, |_| Evenement::Fermer);
+    let r = m.apps[A].reponses.get(&demande);
+    assert_eq!(r, Some(&Err(Erreur::Arretee(Statut::Fermee))));
+}
+
 /// Liste pas écrite : rien n'est bloqué, la conversation continue.
 #[test]
 fn blocage_pas_garde_rien_ne_change() {
@@ -3354,6 +3400,21 @@ fn messages_renvoyes_dans_l_ordre_d_ecriture() {
     m.ouvrir(A);
     m.en_ligne(B);
     assert_eq!(m.textes(A), ["premier", "second"]);
+}
+
+/// De même à la même milliseconde, un « Dès lu » (sans copie parmi les récents) compris.
+#[test]
+fn messages_renvoyes_dans_l_ordre_a_la_meme_heure() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    m.envoi(B, "déposé", 5);
+    m.hors_ligne(B);
+    m.envoi(B, "dès lu", 1);
+    m.envoi(B, "sept jours", 5);
+    m.purger(&boite);
+    m.ouvrir(A);
+    m.en_ligne(B);
+    assert_eq!(m.textes(A), ["déposé", "dès lu", "sept jours"]);
 }
 
 /// Un message supprimé ne part plus s'il attend encore, et ses copies en clair (modifications et

@@ -1441,7 +1441,7 @@ impl Conversations {
             .flatten()
             .map(|o| o.fin);
         for fin in en_cours.chain(en_file).collect::<Vec<_>>() {
-            if let Fin::Reponse(demande) = fin {
+            if let Fin::Reponse(demande) | Fin::Bloquer(demande) = fin {
                 out.push(Action::Reponse {
                     demande,
                     resultat: Err(Erreur::Arretee(s)),
@@ -1689,7 +1689,7 @@ impl Conversations {
                 None => Lance::Rien,
             }),
             // Rejugé à l'exécution : un retour a pu tenir la file des heures.
-            Sorte::MettreAJour if cx.maintenant.saturating_sub(g.maj) < HEURE => Ok(Lance::Rien),
+            Sorte::MettreAJour if cx.maintenant.abs_diff(g.maj) < HEURE => Ok(Lance::Rien),
             Sorte::MettreAJour => Ok(match self.mettre_a_jour(cx, boite, &g)? {
                 Some((x, id)) => ranger(x, [Pas::Deposer(id)].into()),
                 None => Lance::Rien,
@@ -2075,7 +2075,8 @@ impl Conversations {
                     // messages de cette époque, en attente ou déjà remis, sont rechiffrés et
                     // renvoyés.
                     let ep = self.conv(boite)?.epoque();
-                    let l = g.recents.iter().chain(&g.envois);
+                    let remis = |e: &&Envoi| !g.envois.iter().any(|v| v.id == e.id);
+                    let l = g.recents.iter().filter(remis).chain(&g.envois);
                     let mut vieux: Vec<Envoi> = l.filter(|e| e.epoque < ep).cloned().collect();
                     vieux.sort_by_key(|e| e.depuis);
                     let (refaits, devenus) = self.rechiffrer(cx, boite, &vieux, true)?;
@@ -3372,9 +3373,8 @@ impl Conversations {
                 self.ajouter(cx, boite, sorte, Fin::Rien, out);
             }
         }
-        let due = |g: &Conv| {
-            g.accepte && g.actif && !g.perdue && cx.maintenant.saturating_sub(g.maj) >= HEURE
-        };
+        let due =
+            |g: &Conv| g.accepte && g.actif && !g.perdue && cx.maintenant.abs_diff(g.maj) >= HEURE;
         let l: Vec<IdBoite> = self
             .garde
             .convs

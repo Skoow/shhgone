@@ -789,7 +789,11 @@ impl App {
         let Some(m) = &mut self.appels else {
             return;
         };
-        for a in m.traiter(cx, e) {
+        let mut l = m.traiter(cx, e);
+        // En dernier : refusés aussitôt, ils rappellent les appels, dont le réveil est alors plus
+        // récent que celui de cette liste.
+        l.sort_by_key(|a| matches!(a, A::Signaler { .. } | A::Relais { .. }));
+        for a in l {
             match a {
                 A::Reveiller { a } => self.reveil_appels = Some(a),
                 A::Signaler { n, qui, message } => {

@@ -1576,6 +1576,25 @@ fn micro_coupe_par_la_personne_mais_ouvert_l_appel_est_raccroche() {
     assert!(m.tels[A].eteint());
 }
 
+/// Un son qui traîne, puis le micro coupé par la personne : le micro a son temps à lui pour se
+/// couper, l'appel n'est pas raccroché.
+#[test]
+fn son_qui_traine_puis_micro_coupe_l_appel_reste() {
+    let mut m = Monde::en_appel();
+    let qui = qui(m.tels[B].ik());
+    let traine = Constat {
+        son: Some(Son::Sonnerie),
+        ..PARLE
+    };
+    for _ in 0..3 {
+        m.constat(A, traine);
+        m.avancer(1000);
+    }
+    m.appels(A, appels::Evenement::Micro { qui, actif: false });
+    assert!(m.constat(A, PARLE).unwrap().micro);
+    assert_eq!(m.etat(A, B), Etat::Dans, "raccroché à tort");
+}
+
 /// Le réveil du système ne vient jamais : au premier signe de vie, la sonnerie, l'attente ou
 /// l'appel seul qui a trop duré s'arrête, et l'écart est noté.
 #[test]

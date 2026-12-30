@@ -628,7 +628,8 @@ impl Discussion {
                 }
                 let g = geste(cx, MessageConv::Epingle { cible: id, pose })?;
                 self.fil.epingle = pose.then(|| (id, t.saturating_add(JOUR)));
-                self.fil.sortir(Some(id), g);
+                // Part même si ce message est supprimé avant : elle remplace la précédente.
+                self.fil.sortir(None, g);
             }
             Acte::Termine => self.lire(&id, Geste::Termine)?,
             Acte::Enregistree => {

@@ -847,7 +847,9 @@ Limites, dites honnêtement :
 - « Se déconnecter » efface aussi ce qui attendait d'être envoyé : message, suppression pour les deux, adieu d'une
   identité supprimée hors ligne. À l'app de le dire avant.
 - Une identité supprimée prévient ses contacts par un message scellé au moment de la suppression : l'autre, revenu
-  entre-temps sur un téléphone vide, ne peut pas le lire et garde la conversation ouverte.
+  entre-temps sur un téléphone vide, ou deux changements de clés plus loin (il a écrit pendant deux heures sans que
+  notre téléphone ait relevé), ne peut pas le lire et garde la conversation ouverte. De même pour une jetable finie
+  app fermée : le message est scellé à l'ouverture, avant toute relève.
 - Le coffre de profil n'est pas relu au premier plan : l'app envoie `Profil(Relire)` quand elle le veut.
 - Quand les conversations s'arrêtent (enregistrement écrit par un autre exemplaire de l'app, session
   expirée), un appel en cours n'est pas raccroché par le moteur : ses messages ne partent plus, l'autre nous
@@ -905,6 +907,8 @@ Limites :
 
 - un message supprimé « pour moi » avant d'être reçu arrive quand même s'il est déjà déposé au serveur ;
 - une modification croisée avec la lecture : l'expéditeur voit le nouveau texte, l'autre garde l'ancien ;
+- minuteur d'une heure : une modification ou une réaction qui n'a pas pu partir pendant une heure est abandonnée comme
+  un message expiré, sans que l'écran le dise ; l'autre garde l'ancien texte ;
 - un message d'un téléphone dont l'horloge retarde de plus de 7 jours n'est pas montré ;
 - l'horloge du téléphone reculée de plus de 5 min (corrigée par le réseau, par exemple) efface sur ce téléphone les
   messages écrits ou reçus avec l'ancienne heure ; ils restent chez l'autre ;
@@ -960,7 +964,7 @@ cargo test -p shhdrop-messagerie --test discussions                             
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas
 BANC=250 cargo test --release -p shhdrop-messagerie --test croises banc -- --nocapture  # appels et coupures
-GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 4
+GRAINES=0..300 MODE=0 REDUIRE=1 cargo test --release -p shhdrop-messagerie --test croises hasard -- --nocapture  # long ; MODE 0 à 6
 ```
 
 ## « C'est bien toi ? »

@@ -1,7 +1,7 @@
 //! Simulateur au hasard : des téléphones entiers face au faux serveur, fonctions croisées, pannes
 //! (réseau, réponse perdue, écriture ratée, app tuée), puis retour au calme et invariants.
 //! Les suites d'actions viennent de la graine ; les identifiants, de l'aléa du système.
-//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..4 REDUIRE=1` pour `hasard`,
+//! Long passage, à lancer à part : `GRAINES=debut..fin MODE=0..6 REDUIRE=1` pour `hasard`,
 //! `TOUT=1` pour essayer toutes les pannes des croisements précis au lieu d'une sur dix-sept.
 mod serveur;
 use p256::ecdsa::signature::Signer;
@@ -12,7 +12,7 @@ use shhdrop_messagerie::app::{Action, App, Evenement, Ouverture};
 use shhdrop_messagerie::appels::{self, Description, Etat, EtatLien, Paire, Qui, Son};
 use shhdrop_messagerie::coffres::{self, Coffre, Echec, Ecrit, IdIdentite, Lu, Prive, Profil};
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
-use shhdrop_messagerie::contrats::{Constat, Micro};
+use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Cx, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
 use shhdrop_messagerie::preuve;
@@ -98,6 +98,14 @@ struct Tel {
     http: u32,
     ecriture: u32,
     coffre: u32,
+    /// Une réponse du coffre s'est perdue : un blocage peut attendre le premier plan pour finir.
+    a_rejouer: bool,
+    /// Prochaine réponse HTTP : rendue deux fois, ou gardée pour plus tard.
+    double: bool,
+    retard: bool,
+    /// Réponse que le serveur invente à la prochaine requête, faite ou non.
+    reponse: Option<(u16, Vec<u8>)>,
+    tardives: Vec<Evenement>,
     son: Option<Son>,
     manques: usize,
     micros: BTreeSet<u64>,
@@ -111,6 +119,10 @@ struct Tel {
     vide: bool,
     /// Son horloge a reculé de plus de 5 min.
     recul: bool,
+    /// Identité supprimée hors ligne, ou presque.
+    adieu_tard: bool,
+    /// Son horloge a sauté.
+    saute: bool,
     /// Lignes supprimées pour les deux : pas encore dit à l'autre, c'est perdu en se déconnectant.
     supprimees: BTreeSet<Id>,
     /// Trouvés par la recherche ou un QR, demandes relevées.
@@ -227,6 +239,11 @@ impl Tel {
             http: 0,
             ecriture: 0,
             coffre: 0,
+            a_rejouer: false,
+            double: false,
+            retard: false,
+            reponse: None,
+            tardives: Vec::new(),
             son: None,
             manques: 0,
             micros: BTreeSet::new(),
@@ -236,6 +253,8 @@ impl Tel {
             caches: BTreeSet::new(),
             vide: false,
             recul: false,
+            adieu_tard: false,
+            saute: false,
             supprimees: BTreeSet::new(),
             trouve: None,
             relevees: Vec::new(),
@@ -265,6 +284,7 @@ impl Tel {
         });
         (self.connexion, self.reveil, self.son) = (None, None, None);
         self.file.clear();
+        self.tardives.clear();
         self.attendues.clear();
         self.rendus.clear();
         (self.ouvert, self.arretee) = (false, false);
@@ -321,6 +341,7 @@ impl Tel {
         *c = (version, json.to_vec());
         // Écrit chez le serveur, réponse perdue.
         if perdue {
+            self.a_rejouer = true;
             return Ecrit::Echec(Echec::HorsLigne);
         }
         Ecrit::Ok(version)
@@ -345,7 +366,17 @@ impl Tel {
             }
             Action::Profil(_) => panic!("profil jamais écrit ici"),
             Action::Contacts(a) => match self.contacts(srv, a) {
-                Some(e) => Evenement::Contacts(e),
+                Some(e) => {
+                    let e = Evenement::Contacts(e);
+                    if self.double {
+                        self.file.extend(meme_reponse(&e));
+                        self.double &= meme_reponse(&e).is_none();
+                    } else if self.retard && meme_reponse(&e).is_some() {
+                        self.retard = false;
+                        return self.tardives.push(e);
+                    }
+                    e
+                }
                 None => return,
             },
             Action::Appels(a) => return self.appels(a),
@@ -377,6 +408,14 @@ impl Tel {
                     reponse = srv.repondre(PSEUDOS[self.i], &quoi);
                     if Self::prend(&mut self.http) {
                         reponse = None;
+                    }
+                    if let Some((statut, corps)) = self.reponse.take() {
+                        let date_ms = Some(srv.maintenant);
+                        reponse = Some(contacts::Recue {
+                            statut,
+                            date_ms,
+                            corps,
+                        });
                     }
                 }
                 C::Reponse { requete, reponse }
@@ -618,6 +657,26 @@ fn de(id: Option<IdIdentite>, e: C) -> Evenement {
     })
 }
 
+/// Copie de `e`, s'il est une réponse HTTP.
+fn meme_reponse(e: &Evenement) -> Option<Evenement> {
+    let copie = |e: &C| match e {
+        C::Reponse { requete, reponse } => Some(C::Reponse {
+            requete: *requete,
+            reponse: reponse.as_ref().map(|r| contacts::Recue {
+                statut: r.statut,
+                date_ms: r.date_ms,
+                corps: r.corps.clone(),
+            }),
+        }),
+        _ => None,
+    };
+    match e {
+        Evenement::Contacts(C::De { id, evenement }) => Some(de(Some(*id), copie(evenement)?)),
+        Evenement::Contacts(e) => Some(de(None, copie(e)?)),
+        _ => None,
+    }
+}
+
 fn dite_par(id: Option<IdIdentite>, evenement: D) -> Evenement {
     match id {
         None => Evenement::Discussions(evenement),
@@ -835,7 +894,9 @@ impl Monde {
         for a in x.m.traiter(&cx, Evenement::Constat(fait)) {
             x.faire(&mut self.srv, a);
         }
-        assert_eq!(x.m.contrats(&cx), []);
+        let mut rompus = x.m.contrats(&cx);
+        rompus.retain(|c| *c != Contrat::Bloquer || !x.a_rejouer);
+        assert_eq!(rompus, []);
         let permis = x.m.permis().micro != Micro::Ferme;
         assert!(x.bail.is_some() == permis && x.bail.is_none_or(|a| a > t));
         let vues: Vec<appels::Vue> = (self.paires().into_iter())
@@ -956,6 +1017,9 @@ impl Monde {
     }
 
     fn couper(&mut self, i: usize) {
+        // Une identité à peine supprimée n'a peut-être pas encore dit adieu.
+        let partie = (0..self.voix.len()).any(|v| self.tel(v) == i && !self.la(v));
+        self.tels[i].adieu_tard |= partie;
         self.tels[i].reseau = false;
         // Le serveur voit la connexion finir ; l'app aussi.
         let l: Vec<_> = self.tels[i].connexions().collect();
@@ -1253,6 +1317,7 @@ impl Monde {
         let Some(id) = id.filter(|_| self.tels[tel].ouvert) else {
             return;
         };
+        self.tels[tel].adieu_tard |= !self.tels[tel].reseau;
         let demande = self.numero(tel, "supprimer une identité");
         let e = self.au_nom(v, |x| C::SupprimerIdentite {
             demande,
@@ -1295,10 +1360,70 @@ impl Monde {
         self.journal.push(x);
     }
 
+    /// Serveur qui se répète ou tarde (5) ; qui abîme ou invente ce qu'il envoie (6).
+    fn trouble(&mut self, mode: usize) {
+        let tel = self.h.n(self.tels.len());
+        let n = self.srv.courrier.len();
+        let quoi = match (mode, self.h.n(4)) {
+            (5, 0) => {
+                self.tels[tel].double = true;
+                "réponse doublée"
+            }
+            (5, 1) => {
+                self.tels[tel].retard = true;
+                "réponse retardée"
+            }
+            (5, 2) => {
+                let l = std::mem::take(&mut self.tels[tel].tardives);
+                self.tels[tel].file.extend(l);
+                "réponses tardives"
+            }
+            (5, _) if n > 0 => {
+                let k = self.h.n(n);
+                let c = self.srv.courrier[k].clone();
+                self.srv.courrier.insert(k, c);
+                "trame doublée"
+            }
+            (6, 0 | 1) if n > 0 => {
+                let k = self.h.n(n);
+                let len = self.srv.courrier[k].1.len().max(1);
+                let (ou, bit) = (self.h.n(len), self.h.n(8));
+                if let Some(o) = self.srv.courrier[k].1.get_mut(ou) {
+                    *o ^= 1 << bit;
+                }
+                "trame abîmée"
+            }
+            (6, 2) => {
+                let l: Vec<_> = self.tels[tel].connexions().collect();
+                for (id, _, connexion) in l {
+                    let len = self.h.n(80);
+                    let mut octets: Vec<u8> = (0..len).map(|_| self.h.n(256) as u8).collect();
+                    if let Some(o) = octets.first_mut() {
+                        *o = 0x80 | (*o % 16);
+                    }
+                    self.ev(tel, de(id, C::Conversations(V::Recu { connexion, octets })));
+                }
+                "trame inventée"
+            }
+            (6, _) => {
+                let statut = [200, 204, 400, 401, 403, 404, 409, 429, 500][self.h.n(9)];
+                let corps =
+                    [&b""[..], b"{}", b"[]", b"{\"error\":\"x\"}", &[0xFF; 40]][self.h.n(5)];
+                self.tels[tel].reponse = Some((statut, corps.to_vec()));
+                "réponse inventée"
+            }
+            _ => return,
+        };
+        self.journal.push(format!("t={} {tel} {quoi}", self.t));
+    }
+
     fn geste(&mut self, mode: usize) {
         // Deux gestes ne tombent jamais dans la même milliseconde.
         self.t += 1;
         self.srv.maintenant += 1;
+        if mode >= 5 && self.h.n(3) == 0 {
+            self.trouble(mode);
+        }
         let l = self.paires();
         let l: Vec<_> = l.into_iter().filter(|(v, _)| self.la(*v)).collect();
         // `i` et `j` : qui parle, à qui ; `tel` : son téléphone.
@@ -1355,15 +1480,21 @@ impl Monde {
                 "épingle"
             }
             48 => {
+                let (sorte, mime, duree_ms) = [
+                    (SortePiece::Fichier, "application/pdf", None),
+                    (SortePiece::Image, "image/jpeg", None),
+                    (SortePiece::Video, "video/mp4", None),
+                    (SortePiece::Vocal, "audio/mp4", Some(4000)),
+                ][self.h.n(4)];
                 let p = Piece {
                     r: Graine::new([7; 32]),
                     piece: [8; 16],
                     palier: 0,
                     nom: Zeroizing::new(format!("p{}.pdf", self.journal.len())),
-                    mime: "application/pdf".into(),
+                    mime: mime.into(),
                     taille: 12,
-                    sorte: SortePiece::Fichier,
-                    duree_ms: None,
+                    sorte,
+                    duree_ms,
                 };
                 self.dire(i, "pièce", |demande| D::Envoyer {
                     demande,
@@ -1375,12 +1506,25 @@ impl Monde {
             }
             49..=51 => {
                 let code = (self.h.n(3) == 0).then(|| Zeroizing::new("1234".to_owned()));
+                let texte = Contenu::Texte {
+                    x: Zeroizing::new("secret".to_owned()),
+                };
+                let piece = |mime: &str| Contenu::Piece {
+                    r: Graine::new([7; 32]),
+                    piece: [8; 16],
+                    palier: 0,
+                    mime: mime.into(),
+                    taille: 12,
+                };
+                let (genre, duree_ms, contenu) = match self.h.n(4) {
+                    0 => (Genre::Photo, None, piece("image/jpeg")),
+                    1 => (Genre::Vocal, Some(4000), piece("audio/mp4")),
+                    _ => (Genre::Texte, None, texte),
+                };
                 let quoi = Neuf::Protege {
-                    genre: Genre::Texte,
-                    duree_ms: None,
-                    contenu: Contenu::Texte {
-                        x: Zeroizing::new("secret".to_owned()),
-                    },
+                    genre,
+                    duree_ms,
+                    contenu,
                     code,
                     secours: "Message protégé".into(),
                 };
@@ -1547,11 +1691,12 @@ impl Monde {
                 let x = &mut self.tels[tel];
                 x.recul |= x.decalage - decalage > 300_000;
                 x.decalage = decalage;
+                x.saute |= decalage != 0;
                 self.ev(tel, Evenement::Heure);
                 "horloge"
             }
             _ if mode == 1 => return,
-            93 if mode < 4 => {
+            93 if mode != 4 => {
                 self.bloquer(i, j);
                 "bloque"
             }
@@ -1621,6 +1766,14 @@ impl Monde {
         for i in 0..self.tels.len() {
             let x = &mut self.tels[i];
             (x.http, x.ecriture, x.coffre) = (0, 0, 0);
+            (x.double, x.retard, x.reponse) = (false, false, None);
+            x.file.extend(std::mem::take(&mut x.tardives));
+            if x.decalage != 0 {
+                x.recul |= x.decalage > 300_000;
+                x.decalage = 0;
+                self.ev(i, Evenement::Heure);
+            }
+            let x = &self.tels[i];
             if !x.reseau {
                 self.rebrancher(i);
             }
@@ -1629,6 +1782,7 @@ impl Monde {
             }
             self.ev(i, Evenement::PremierPlan);
             self.calmer();
+            self.tels[i].a_rejouer = false;
             // Remises en ligne, et reprises si leur ouverture avait échoué.
             let p = self.tels[i].m.contacts().and_then(|c| c.prive());
             let p = p.map_or(Vec::new(), |p| p.identites.clone());
@@ -1649,7 +1803,27 @@ impl Monde {
 
     // ------------------------------------------------------------ invariants
 
-    fn verifier(&self) -> Vec<String> {
+    /// Après tout ça, un message part encore dans chaque sens.
+    fn parler_encore(&mut self) -> Vec<String> {
+        let mut e = Vec::new();
+        for (i, j) in self.paires() {
+            if !self.la(i) || !self.la(j) || !self.lies(i, j) || !self.lies(j, i) {
+                continue;
+            }
+            self.t += 1;
+            self.srv.maintenant += 1;
+            let x = format!("fin {i} {j}");
+            self.texte(i, j, &x, 5);
+            self.calmer();
+            self.avancer(MINUTE);
+            if !self.fil(j, i).iter().any(|l| contenu(l) == x) {
+                e.push(format!("{i}→{j} : plus rien ne passe"));
+            }
+        }
+        e
+    }
+
+    fn sans_reponse(&self) -> Vec<String> {
         let mut e = Vec::new();
         for x in &self.tels {
             if !x.attendues.is_empty() {
@@ -1659,19 +1833,26 @@ impl Monde {
                 e.push(format!("{} : machine arrêtée", x.i));
             }
         }
+        e
+    }
+
+    fn verifier(&self) -> Vec<String> {
+        let mut e = self.sans_reponse();
         for (i, j) in self.paires() {
             {
                 self.verifier_appel(i, j, &mut e);
-                // L'adieu d'une identité supprimée est scellé d'avance : l'autre, revenu vide
-                // entre-temps, ne peut pas le lire ; et « Se déconnecter » l'efface (README).
+                // L'adieu d'une identité supprimée est scellé d'avance : l'autre, revenu vide ou deux
+                // changements de clés plus loin entre-temps, ne peut pas le lire ; et « Se
+                // déconnecter » l'efface (README).
                 let vide = |v| self.tels[self.tel(v)].vide;
-                let sourd = |v, w| !self.la(v) && (vide(v) || vide(w));
+                let tard = |v| self.tels[self.tel(v)].adieu_tard;
+                let sourd = |v, w| !self.la(v) && (vide(v) || vide(w) || tard(v));
                 if sourd(i, j) || sourd(j, i) {
                     continue;
                 }
                 if self.lies(i, j) != self.lies(j, i) {
                     e.push(format!("{i}→{j} : conversation d'un seul côté"));
-                } else if self.lies(i, j) && self.tels.iter().all(|x| x.decalage == 0) {
+                } else if self.lies(i, j) && !self.tels.iter().any(|x| x.saute) {
                     self.verifier_fil(i, j, &mut e);
                 }
             }
@@ -1751,6 +1932,10 @@ impl Monde {
             if l.moi && sans_copie && y.vide && !autre.contains_key(&l.id) {
                 continue;
             }
+            // Son auteur s'est déconnecté : il n'a plus rien de ce qu'il avait écrit.
+            if !l.moi && y.vide && !autre.contains_key(&l.id) {
+                continue;
+            }
             let Some(a) = autre.get(&l.id) else {
                 let c = self.conversations(i).unwrap();
                 let remise = match l.etat {
@@ -1765,10 +1950,14 @@ impl Monde {
             };
             // Modification croisée avec la lecture : limite écrite (README).
             let croisee = l.modifie && a.vu.is_some();
-            if l.moi && !croisee && contenu(l) != contenu(a) {
+            // Minuteur d'une heure : une modification ou une réaction restée une heure sans partir
+            // expire comme son message (limite, README).
+            let perdue = l.minuteur == 3 && l.heure + 60 * MINUTE <= maintenant;
+            if l.moi && !croisee && !perdue && contenu(l) != contenu(a) {
                 e.push(format!("{i}→{j} : {} / {}", dite(l), dite(a)));
             }
-            if l.ma_reaction != a.sa_reaction || l.vu.is_some() != a.vu.is_some() {
+            let reaction = !perdue && l.ma_reaction != a.sa_reaction;
+            if reaction || l.vu.is_some() != a.vu.is_some() {
                 e.push(format!(
                     "{i}→{j} : réaction ou vu, {} / {}",
                     dite(l),
@@ -1792,8 +1981,16 @@ impl Monde {
         let epingle = di.epingle(&self.ik(j)).map(|l| l.id);
         let vue = dj.epingle_autre(&self.ik(i)).map(|l| l.id);
         let cachee = |id: &Id| x.caches.contains(id) || y.caches.contains(id);
+        // L'autre ne l'a pas : déjà jugé, ligne par ligne.
+        let absent = |id: &Id| !autre.contains_key(id);
         let recul = x.recul || y.recul;
-        if epingle != vue && !recul && !epingle.iter().chain(&vue).any(cachee) {
+        if epingle != vue
+            && !recul
+            && !epingle
+                .iter()
+                .chain(&vue)
+                .any(|id| cachee(id) || absent(id))
+        {
             let (a, b) = (di.epingle(&self.ik(j)), dj.epingle_autre(&self.ik(i)));
             let (a, b) = (a.map(dite), b.map(dite));
             e.push(format!(
@@ -1858,7 +2055,12 @@ fn une(mode: usize, graine: u64, gestes: &[u64]) -> Result<(), String> {
             m.geste(mode);
         }
         m.retour_au_calme();
-        let mut e = m.verifier();
+        // Le serveur a pu tout perdre ou abîmer : seul compte ce que fait l'appareil.
+        let mut e = if mode == 6 {
+            m.sans_reponse()
+        } else {
+            [m.verifier(), m.parler_encore()].concat()
+        };
         if !e.is_empty() {
             let c = m.tels.iter().map(|x| (x.connexion, x.reveil));
             e.push(format!(
@@ -1872,6 +2074,10 @@ fn une(mode: usize, graine: u64, gestes: &[u64]) -> Result<(), String> {
             e.push(format!("{:?}", b.collect::<Vec<_>>()));
         }
         for i in 0..m.tels.len() {
+            // Serveur abîmé (6) : la première relance rattrape ce qu'il avait perdu.
+            if mode == 6 {
+                m.tuer(i);
+            }
             let avant = m.photo(i);
             m.tuer(i);
             let apres = m.photo(i);
@@ -1907,12 +2113,27 @@ fn reduire(mode: usize, graine: u64, mut l: Vec<u64>) -> Vec<u64> {
     l
 }
 
+/// Un message de A n'a pas pu être rangé pendant qu'il sonne : le refus qu'on lui doit ne part pas.
+/// L'appel passé à B garde quand même son micro ([`Monde::constater`]).
+#[test]
+fn refus_qui_ne_part_pas_l_autre_appel_garde_son_micro() {
+    let mut m = Monde::contacts_faits(3, 1);
+    m.appeler(A, 2);
+    m.calmer();
+    m.tels[2].ecriture = 1;
+    m.texte(A, 2, "raté", 5);
+    m.calmer();
+    m.appeler(2, B);
+    m.calmer();
+    m.avancer(10_000);
+}
+
 #[test]
 fn hasard() {
     let env = |n: &str| std::env::var(n).ok();
     let graines = env("GRAINES").unwrap_or("0..1".into());
     let (a, b) = graines.split_once("..").unwrap();
-    let modes: Vec<usize> = env("MODE").map_or(vec![0, 1, 2, 4], |m| vec![m.parse().unwrap()]);
+    let modes: Vec<usize> = env("MODE").map_or((0..=6).collect(), |m| vec![m.parse().unwrap()]);
     let mut rates = 0;
     for mode in modes {
         for g in a.parse().unwrap()..b.parse::<u64>().unwrap() {
@@ -2415,6 +2636,27 @@ fn epingle_changee_croisee_avec_un_effacement() {
         .map(contenu);
     let chez_b = m.tels[B].m.discussions().unwrap().epingle_autre(&m.ik(A));
     assert_eq!(chez_a, chez_b.map(contenu));
+}
+
+/// A épingle un autre message, puis le supprime avant que l'épingle soit partie : même règle.
+#[test]
+fn epingle_changee_puis_message_supprime_aussitot() {
+    let mut m = Monde::contacts_faits(2, 14);
+    let un = m.texte(A, B, "un", 5);
+    let deux = m.texte(A, B, "deux", 5);
+    m.calmer();
+    let (un, deux) = (m.id(A, un), m.id(A, deux));
+    m.agir(A, B, un, Acte::Epingler(true));
+    m.calmer();
+    m.agir(A, B, deux, Acte::Epingler(true));
+    m.agir(A, B, deux, Acte::Supprimer { pour_deux: true });
+    m.calmer();
+    let d = |i: usize| m.tels[i].m.discussions().unwrap();
+    assert!(d(A).epingle(&m.ik(B)).is_none());
+    assert!(
+        d(B).epingle_autre(&m.ik(A)).is_none(),
+        "ancienne épingle gardée"
+    );
 }
 
 /// A et B hors ligne plus d'une heure, revenus en même temps : le Commit de B passe avant le message
