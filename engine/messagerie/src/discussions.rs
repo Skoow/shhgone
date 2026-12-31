@@ -23,15 +23,19 @@
 //! attend. Un essai de code est donc gardé avant que l'app sache s'il était bon, et un message
 //! protégé ouvert n'est déjà plus sur le disque quand son contenu est rendu.
 //!
+//! **Groupes.** `discussions/groupes.rs` : mêmes fils, avec l'auteur de chaque message.
+//!
 //! **Fichiers.** [`crate::fichiers`] : la ligne est là tout de suite, son message part quand le
 //! fichier est entier au serveur.
+mod groupes;
+
 use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
 use crate::fichiers;
 use crate::fichiers::{A_LA_FOIS, Pas, Transfert, Transit};
 use crate::fil::{
     Avant, Confie, Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece,
 };
-pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Texte};
+pub use crate::fil::{Corps, Etat, LIGNES_MAX, Ligne, Piece, Sondage, Texte};
 use crate::garde::{JOUR, Secret};
 use crate::preuve::{
     ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
@@ -101,6 +105,14 @@ pub enum GestePerdu {
     Autre,
 }
 
+/// Qui écrit dans un groupe, prouvé par MLS.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Auteur {
+    pub ik: Ik,
+    /// Je l'ai bloqué : ses messages ne se montrent pas (D42-151), ce qu'il a vu compte.
+    pub bloque: bool,
+}
+
 /// Message à envoyer. Les textes sont nettoyés ici ([`preparer_texte`]).
 pub enum Neuf {
     Texte {
@@ -127,6 +139,14 @@ pub enum Neuf {
         secours: String,
     },
     Question(Texte),
+    /// Dans un groupe seulement. `duree_ms` : 7 jours au plus.
+    Sondage {
+        question: Texte,
+        reponses: Vec<Texte>,
+        plusieurs: bool,
+        cache: bool,
+        duree_ms: u64,
+    },
 }
 
 /// Geste sur un message.
@@ -147,6 +167,8 @@ pub enum Acte {
     Arreter,
     /// Photo reçue enregistrée sur le téléphone : l'autre le voit dans la discussion (D42-166).
     Enregistree,
+    /// Rangs des réponses à un sondage ; vide : je retire mon vote.
+    Voter(Vec<u8>),
     /// Réponse à une question reçue.
     Repondre(Texte),
     /// Réponse reçue à ma question : acceptée ou refusée.
@@ -158,11 +180,16 @@ pub enum Evenement {
     Recu {
         remise: u64,
         ik: Ik,
+        /// Membre du groupe `ik` ; `None` : à deux.
+        auteur: Option<Auteur>,
         donnees: Secret,
         minuteur: u8,
         /// Clé du téléphone de l'autre, s'il a le bouclier.
         telephone: Option<ClePub>,
     },
+    /// Membres présents du groupe `ik`, moi compris ([`conversations::Conversations::fiche`]) : à chaque
+    /// [`conversations::Action::Groupe`], quand j'y entre, et à l'ouverture.
+    Membres { ik: Ik, membres: Vec<Ik> },
     /// Issue d'un [`Action::Ecrire`] ou d'un [`Action::Oublier`].
     Donne {
         demande: u64,
@@ -684,6 +711,8 @@ impl Discussion {
             non_lu: false,
             ma_reaction: None,
             sa_reaction: None,
+            auteur: None,
+            reactions: Vec::new(),
             geste: false,
         });
         if let Some(donnees) = donnees {
@@ -792,6 +821,7 @@ impl Discussion {
                 };
                 (corps, Some(enveloppe_conv(cx, id, message)?))
             }
+            Neuf::Sondage { .. } => return Err(Refus::Interdit),
         };
         self.envoyer(cx, id, corps, donnees, minuteur);
         Ok(Some(id))
@@ -879,6 +909,7 @@ impl Discussion {
                 // Part même si ce message est supprimé avant : elle remplace la précédente.
                 self.fil.sortir(None, g);
             }
+            Acte::Voter(_) => return Err(Refus::Interdit),
             Acte::Termine => self.lire(&id, Geste::Termine)?,
             Acte::Telecharger | Acte::Arreter => {
                 let oui = matches!(acte, Acte::Telecharger);
@@ -1254,8 +1285,15 @@ impl Discussion {
             non_lu,
             ma_reaction: None,
             sa_reaction: None,
+            auteur: None,
+            reactions: Vec::new(),
             geste: false,
         };
+        self.arrive(cx, l);
+    }
+
+    fn arrive(&mut self, cx: &Cx, l: Ligne) {
+        let non_lu = l.non_lu;
         if !l.echue(cx.maintenant) {
             self.fil.ajouter(l);
             if let Some(du) = self.fil.du.as_mut().filter(|_| non_lu) {
@@ -1410,7 +1448,12 @@ impl Discussion {
                 };
                 self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
             }
-            MessageConv::Groupe { .. } => {}
+            MessageConv::Groupe { s_conv, nom } => {
+                let nom = Zeroizing::new(nom);
+                let corps = Corps::Invitation { s_conv, nom };
+                self.arrivee(cx, e.id, e.heure_ms, corps, minuteur)
+            }
+            MessageConv::Sondage(_) | MessageConv::Vote { .. } => {}
             MessageConv::Question { x } => {
                 let corps = Corps::QuestionRecue {
                     x: Zeroizing::new(x),
@@ -1741,7 +1784,8 @@ impl Discussion {
             if lu(l) {
                 let _ = self.lire(&id, Geste::Horloge { maintenant_ms });
             } else {
-                let non_vu = l.moi && l.vu.is_none() && l.etat != Etat::NonVu;
+                let vu = l.vu.is_some() || self.vu_par_un(&id);
+                let non_vu = l.moi && !vu && l.etat != Etat::NonVu;
                 if !non_vu {
                     let (moi, a_finir) = (l.moi, self.fil.a_finir.len());
                     gestes.extend(l.geste.then_some(id));
@@ -1860,6 +1904,26 @@ impl Discussions {
             Evenement::Recu {
                 remise,
                 ik,
+                auteur: Some(auteur),
+                donnees,
+                minuteur,
+                ..
+            } => {
+                let d = self.discussions.entry(ik).or_default();
+                d.echoir(cx);
+                d.recevoir_groupe(cx, auteur, &donnees, minuteur);
+                d.apres.push(Apres::Remis(remise));
+            }
+            Evenement::Membres { ik, membres } => {
+                let d = self.discussions.entry(ik).or_default();
+                if let Some(moi) = self.moi {
+                    d.membres(cx, moi, &membres);
+                }
+            }
+            Evenement::Recu {
+                remise,
+                ik,
+                auteur: None,
                 donnees,
                 minuteur,
                 telephone,
@@ -1890,7 +1954,9 @@ impl Discussions {
             }
             Evenement::Rentre { ik, reconnu } => {
                 let d = self.discussions.entry(ik).or_default();
-                d.a_prouver(reconnu, false);
+                if d.fil.groupe.is_none() {
+                    d.a_prouver(reconnu, false);
+                }
                 d.attente = 0;
             }
             Evenement::Vignette { ik, vignette } => {
@@ -1946,7 +2012,10 @@ impl Discussions {
                 minuteur,
             } => {
                 let d = self.discussions.entry(ik).or_default();
-                let r = d.neuf(cx, quoi, minuteur);
+                let r = match self.moi.filter(|_| d.fil.groupe.is_some()) {
+                    Some(_) => d.neuf_groupe(cx, quoi, minuteur),
+                    None => d.neuf(cx, quoi, minuteur),
+                };
                 d.apres.push(Apres::Reponse(demande, r));
             }
             Evenement::Agir {
@@ -1961,7 +2030,11 @@ impl Discussions {
                 if let (Acte::Telecharger, Some(t)) = (&acte, self.transits.get_mut(&(ik, id))) {
                     t.reprendre();
                 }
-                let r = d.agir(cx, id, acte).map(|()| None);
+                let r = match self.moi.filter(|_| d.fil.groupe.is_some()) {
+                    Some(moi) => d.agir_groupe(cx, moi, id, acte),
+                    None => d.agir(cx, id, acte),
+                };
+                let r = r.map(|()| None);
                 d.apres.push(Apres::Reponse(demande, r));
             }
             Evenement::Ouvrir {
@@ -1981,7 +2054,10 @@ impl Discussions {
             Evenement::Vus { ik, ids } => {
                 if let Some(d) = self.discussions.get_mut(&ik) {
                     d.echoir(cx);
-                    d.vus(cx, ids, self.vu_masque);
+                    match self.moi.filter(|_| d.fil.groupe.is_some()) {
+                        Some(moi) => d.vus_groupe(cx, moi, ids, self.vu_masque),
+                        None => d.vus(cx, ids, self.vu_masque),
+                    }
                 }
             }
             Evenement::Quitter { ik } => {
@@ -2466,7 +2542,9 @@ impl Discussions {
                 continue;
             }
             let message = |s: &Sortant| matches!(s.quoi, Quoi::Ecrire { message: true, .. });
-            if !d.prouve && (d.vite || f.sortie.front().is_some_and(message)) {
+            // Dans un groupe, la preuve du téléphone n'est pas demandée.
+            if f.groupe.is_none() && !d.prouve && (d.vite || f.sortie.front().is_some_and(message))
+            {
                 match &d.signature {
                     Signature::Demandee(..) => {}
                     Signature::Prete(donnees) => {
@@ -2549,6 +2627,12 @@ impl Discussions {
     pub fn vu_montre(&self, l: &Ligne) -> Option<u64> {
         let preuve = matches!(l.corps, Corps::PreuvePosee { .. });
         l.vu.filter(|_| l.moi && (preuve || !l.vu_discret && !self.vu_masque))
+    }
+
+    /// Membres du groupe `ik` qui ont vu ce message et le disent ; vide si mes « Vu » sont coupés.
+    pub fn vu_par(&self, ik: &Ik, id: &Id) -> Vec<Ik> {
+        let d = self.discussions.get(ik).filter(|_| !self.vu_masque);
+        d.map_or(Vec::new(), |d| d.vu_par(id))
     }
 
     /// Discussions, dans l'ordre de la liste (D42-126) : épinglées, puis non lues, puis les
@@ -2664,12 +2748,14 @@ impl Discussions {
                 Corps::Texte { x, .. }
                 | Corps::QuestionPosee { x, .. }
                 | Corps::QuestionRecue { x, .. } => x,
+                Corps::Sondage(s) => &s.question,
                 Corps::Piece(p) => &p.nom,
                 Corps::Protege { .. }
                 | Corps::Enregistree { .. }
                 | Corps::PreuvePosee { .. }
                 | Corps::PreuveRecue { .. }
                 | Corps::Capture { .. }
+                | Corps::Invitation { .. }
                 | Corps::Retour
                 | Corps::Vide => return false,
             };

@@ -67,8 +67,9 @@ pub use message::{
 };
 pub use messages_conv::{
     AFFICHAGE_MS, Capture, Coche, Coffre, Contenu, ETIQUETTE_PROTEGE, EnveloppeConv, Genre, Geste,
-    Lecture, MessageConv, Nature, QuestionPosee, QuestionRecue, TAILLE_CODE, TENTATIVES,
-    code_valide, decoder_conv, encoder_conv, ouvrir_code, sceller_code,
+    Lecture, MessageConv, Nature, QUESTION_MAX, QuestionPosee, QuestionRecue, REPONSE_MAX,
+    REPONSES_MAX, Sondage, TAILLE_CODE, TENTATIVES, VOTE_MAX_MS, code_valide, decoder_conv,
+    encoder_conv, ouvrir_code, sceller_code,
 };
 pub use point::{
     MAX_MORCEAUX_POINT, TAILLE_POINT, ouvrir_point, ouvrir_point_groupe, sceller_point,

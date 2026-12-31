@@ -134,6 +134,63 @@ fn vignette_bornee_et_seule_a_depasser_une_charge() {
     );
 }
 
+fn sondage(reponses: &[&str], fin_ms: u64) -> MessageConv {
+    MessageConv::Sondage(Sondage {
+        question: "Dimanche, on fait quoi ?".into(),
+        reponses: reponses.iter().map(|r| (*r).into()).collect(),
+        plusieurs: true,
+        cache: false,
+        fin_ms,
+    })
+}
+
+fn vote(choix: &[u8]) -> MessageConv {
+    let cible = derive("id/sondage");
+    let choix = choix.to_vec();
+    MessageConv::Vote { cible, choix }
+}
+
+fn invitation(nom: &str) -> MessageConv {
+    let s_conv = Graine::new(derive("groupe"));
+    let nom = nom.into();
+    MessageConv::Groupe { s_conv, nom }
+}
+
+#[test]
+fn invitation_sondage_et_vote_bornes() {
+    let fin = T + VOTE_MAX_MS;
+    let longue = "é".repeat(REPONSE_MAX);
+    let six = [longue.as_str(); REPONSES_MAX];
+    for m in [
+        invitation("Vacances 🌊"),
+        sondage(&["Le lac", "Un ciné"], T + 1),
+        sondage(&six, fin),
+        vote(&[]),
+        vote(&[0, 5]),
+    ] {
+        let e = env("bonne", m);
+        assert_eq!(decoder_conv(&encoder_conv(&e).unwrap()), Ok(Some(e)));
+    }
+    let long = "a".repeat(REPONSE_MAX + 1);
+    for m in [
+        invitation(""),
+        invitation(" a"),
+        sondage(&["seule"], fin),
+        sondage(&["a"; REPONSES_MAX + 1], fin),
+        sondage(&["a", ""], fin),
+        sondage(&["a", "b\nc"], fin),
+        sondage(&["a", &long], fin),
+        sondage(&["a", "b"], T),
+        sondage(&["a", "b"], fin + 1),
+        vote(&[1, 1]),
+        vote(&[2, 1]),
+        vote(&[6]),
+    ] {
+        let e = env("mauvaise", m);
+        assert_eq!(encoder_conv(&e).unwrap_err(), Error::MessageInvalide);
+    }
+}
+
 fn json_de(e: &EnveloppeConv) -> String {
     String::from_utf8(encoder_conv(e).unwrap().to_vec()).unwrap()
 }
@@ -501,6 +558,13 @@ fn valides() -> Vec<(&'static str, EnveloppeConv)> {
         ("entree", env("entree", entree(102 + 3))),
         ("vignette", env("vignette", vignette(Some(jpeg(2_000))))),
         ("vignette_retiree", env("vignette_retiree", vignette(None))),
+        ("groupe", env("groupe", invitation("Vacances 🌊"))),
+        (
+            "sondage",
+            env("sondage", sondage(&["Le lac", "Un ciné"], T + VOTE_MAX_MS)),
+        ),
+        ("vote", env("vote", vote(&[0, 1]))),
+        ("vote_retire", env("vote_retire", vote(&[]))),
     ]
 }
 
@@ -860,7 +924,7 @@ fn messages_autres() -> Value {
     json!([
         {"label": "texte", "json": format!(r#"{{"v":3,"id":"{id}","t":{T},"e":3,"k":"texte","x":"Salut"}}"#)},
         {"label": "reponse_a_un_message", "json": format!(r#"{{"v":3,"id":"{id}","t":{T},"e":3,"k":"reponse","cible":"{id}","x":"Oui"}}"#)},
-        {"label": "sorte_future", "json": format!(r#"{{"v":3,"id":"{id}","t":{T},"e":3,"k":"sondage","x":"Sondage"}}"#)},
+        {"label": "sorte_future", "json": format!(r#"{{"v":3,"id":"{id}","t":{T},"e":3,"k":"avenir","x":"Sondage"}}"#)},
     ])
 }
 

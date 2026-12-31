@@ -375,6 +375,7 @@ impl Monde {
         let e = Evenement::Recu {
             remise: self.numero,
             ik: ik(1 - i),
+            auteur: None,
             donnees: Secret::new(donnees),
             minuteur,
             telephone: self.tels[i].reconnu.map(|g| publique(&cle(g))),
@@ -908,7 +909,7 @@ fn messages_hostiles_sans_effet() {
     assert_eq!(m.tels[A].remis.len(), avant + 2);
     // Version plus récente : son texte de secours, comme un texte.
     let futur =
-        r#"{"v":3,"id":"CwsLCwsLCwsLCwsLCwsLCw","t":1,"e":0,"k":"sondage","x":"Un sondage"}"#;
+        r#"{"v":3,"id":"CwsLCwsLCwsLCwsLCwsLCw","t":1,"e":0,"k":"avenir","x":"Un sondage"}"#;
     m.recu(
         A,
         futur
@@ -977,6 +978,7 @@ fn non_lus_et_ordre_de_la_liste() {
             Evenement::Recu {
                 remise,
                 ik,
+                auteur: None,
                 donnees,
                 minuteur,
                 telephone: None,

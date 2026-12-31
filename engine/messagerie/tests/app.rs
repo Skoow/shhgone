@@ -19,7 +19,7 @@ use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Refus};
 use shhdrop_messagerie::preuve;
 use shhdrop_messagerie::profil::{self, Changement};
-use shhdrop_salon::{Contenu, Genre, Graine, Message};
+use shhdrop_salon::{Contenu, Genre, GesteGroupe, Graine, Message};
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
 
@@ -1381,12 +1381,16 @@ fn evenements_reserves_a_la_machine_refuses() {
     let e = discussions::Evenement::Recu {
         remise: 1,
         ik: ikb,
+        auteur: None,
         donnees,
         minuteur: 5,
         telephone: None,
     };
     m.ev(A, Evenement::Discussions(e));
     let e = discussions::Evenement::Oublier { ik: ikb };
+    m.ev(A, Evenement::Discussions(e));
+    let membres = vec![ikb];
+    let e = discussions::Evenement::Membres { ik: ikb, membres };
     m.ev(A, Evenement::Discussions(e));
     assert_eq!(m.trames().len(), trames);
     let volatiles = m.srv.volatiles;
@@ -2524,4 +2528,129 @@ fn telephone_declare_a_l_ouverture_puis_au_premier_plan_quinze_minutes_apres() {
     let t = ecrit(&m).telephone.unwrap();
     assert_eq!(t.app.as_deref(), Some("1.3.0"));
     assert_eq!(m.tels[A].profil.0, version + 2);
+}
+
+// ------------------------------------------------------------ groupes
+
+impl Monde {
+    fn conv(&mut self, i: usize, e: impl FnOnce(u64) -> conversations::Evenement) -> Conv {
+        let demande = self.contacts(i, |d| contacts::Evenement::Conversations(e(d)));
+        self.tels[i].convs.remove(&demande).expect("sans fin")
+    }
+
+    fn textes(&self, i: usize, ik: &Ik) -> Vec<(String, Option<Ik>)> {
+        let l = self.tels[i].m.discussions().unwrap().fil(ik);
+        let texte = |l: &Ligne| match &l.corps {
+            Corps::Texte { x, .. } => Some((x.to_string(), l.auteur)),
+            _ => None,
+        };
+        l.filter_map(texte).collect()
+    }
+
+    /// Groupe créé par A, où B est entré par l'invitation de leur discussion.
+    fn en_groupe() -> (Self, Ik) {
+        let mut m = Self::contacts_faits();
+        let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+        let nom = "Vacances".to_owned();
+        let r = m.conv(A, |demande| conversations::Evenement::CreerGroupe {
+            demande,
+            nom,
+        });
+        assert_eq!(r, Ok(()));
+        let convs = m.tels[A].m.contacts().unwrap().conversations().unwrap();
+        let g = *convs.groupes().next().unwrap();
+        let r = m.conv(A, |demande| conversations::Evenement::Gerer {
+            demande,
+            ik: g,
+            gestes: vec![GesteGroupe::Inviter(ikb)],
+        });
+        assert_eq!(r, Ok(()));
+
+        let d = m.tels[B].m.discussions().unwrap();
+        let invitation = d.fil(&ika).find_map(|l| match &l.corps {
+            Corps::Invitation { s_conv, nom } => Some((*s_conv.as_bytes(), nom.to_string())),
+            _ => None,
+        });
+        let (s, nom) = invitation.expect("pas d'invitation");
+        assert_eq!(nom, "Vacances");
+        let r = m.conv(B, |demande| conversations::Evenement::EntrerGroupe {
+            demande,
+            s_conv: Zeroizing::new(s),
+        });
+        assert_eq!(r, Ok(()));
+        (m, g)
+    }
+
+    fn au_groupe(&mut self, i: usize, ik: Ik, x: &str) -> [u8; 16] {
+        let quoi = Neuf::Texte {
+            x: Zeroizing::new(x.to_owned()),
+            cite: None,
+        };
+        let r = self.dire(i, |demande| discussions::Evenement::Envoyer {
+            demande,
+            ik,
+            quoi,
+            minuteur: 3,
+        });
+        r.unwrap().unwrap()
+    }
+}
+
+#[test]
+fn groupe_de_l_invitation_au_depart() {
+    let (mut m, g) = Monde::en_groupe();
+    let (ika, ikb) = (m.tels[A].ik(), m.tels[B].ik());
+    let id = m.au_groupe(A, g, "bienvenue");
+    m.au_groupe(B, g, "merci");
+    for _ in 0..2 {
+        let l = |a, b| [("bienvenue".to_owned(), a), ("merci".to_owned(), b)];
+        assert_eq!(m.textes(A, &g), l(None, Some(ikb)));
+        assert_eq!(m.textes(B, &g), l(Some(ika), None));
+        for i in [A, B] {
+            let x = m.tels.remove(i);
+            m.tels.insert(i, x.relance());
+            m.ouvrir(i).unwrap();
+        }
+    }
+    // Personne ne prouve son téléphone dans un groupe : rien ne retient ses messages.
+    m.au_groupe(B, g, "encore");
+    assert_eq!(m.textes(A, &g).len(), 3);
+
+    // Vu par tous : une heure plus tard, plus rien, des deux côtés.
+    let vus = discussions::Evenement::Vus {
+        ik: g,
+        ids: vec![id],
+    };
+    m.ev(B, Evenement::Discussions(vus));
+    let vu = m.tels[A].m.discussions().unwrap().vu_par(&g, &id);
+    assert_eq!(vu, [ikb]);
+    m.avancer(3_600_000);
+    assert_eq!(m.textes(A, &g).len(), 2);
+    assert_eq!(m.textes(B, &g).len(), 2);
+
+    let r = m.conv(B, |demande| conversations::Evenement::QuitterGroupe {
+        demande,
+        ik: g,
+    });
+    assert_eq!(r, Ok(()));
+    m.avancer(60_000);
+    assert!(m.textes(B, &g).is_empty());
+    assert!(m.tels[B].fils.keys().all(|(ik, _)| *ik != g));
+    for i in [A, B] {
+        assert_eq!(m.noms(i), [""; 0]);
+        assert!(m.tels[i].m.contrats(m.t).is_empty());
+    }
+}
+
+/// D42-151 : bloqué, il reste dans le groupe, mais rien de lui ne s'y montre.
+#[test]
+fn bloque_et_pourtant_dans_le_meme_groupe() {
+    let (mut m, g) = Monde::en_groupe();
+    let e = m.bloquer(A, B);
+    m.ev(A, e);
+    m.au_groupe(B, g, "tu me lis ?");
+    m.au_groupe(A, g, "bonsoir");
+    assert_eq!(m.textes(A, &g), [("bonsoir".to_owned(), None)]);
+    assert_eq!(m.textes(B, &g).len(), 2);
+    assert!(m.tels[A].m.contrats(m.t).is_empty());
 }

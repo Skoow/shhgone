@@ -1248,6 +1248,37 @@ Ce que peut faire une app modifiée, et qui l'en empêche :
 Essais : `tests/conversations/groupes.rs`, 20 scénarios à travers le faux serveur (trois appareils, et jusqu'à ce que le point
 passe en morceaux), dont l'app tuée avant chacun de ses rangements à la création, à l'entrée, au retrait et au départ.
 
+### Contenu d'un groupe
+
+`src/discussions/groupes.rs` : les fils des discussions à deux, avec l'`auteur` de chaque message (`Recu.auteur`) et les
+membres présents (`Evenement::Membres`, dit par la machine de tête à chaque `Action::Groupe` et à l'ouverture).
+
+- **Permis** : texte, réponse, modification tant que personne n'a vu, réactions, suppression, captures dites, sondage. Fichiers,
+  messages protégés, questions, épingle dans un message : `Interdit` ici, ignorés s'ils arrivent.
+- **Réactions** (D42-206) : une à soi, plus celles que d'autres ont déjà posées ; 20 sortes par message.
+- **Effacement** (D42-207) : le minuteur part quand tous les membres présents à l'arrivée du message l'ont vu, 7 jours au plus.
+  Un accusé donne le dernier message vu de chaque auteur et vaut pour ce qui précède : un accusé par lecture, pas par
+  message. Un membre parti ne compte plus. « Vu » coupé : compté, jamais nommé (`vu_par`).
+- **Bloqué dans le même groupe** (D42-151) : ses messages, réactions et votes ne se montrent pas ; ce qu'il a vu compte.
+- **Invitation** : `Corps::Invitation` dans la discussion à deux ; l'app donne son `s_conv` à `EntrerGroupe`.
+- **Sondage** (D42-273) : 2 à 6 réponses (60 caractères, question 120), une ou plusieurs, 7 jours au plus. Jamais effacé avant la fin ;
+  ensuite, le minuteur part quand tous, l'auteur compris, ont vu le résultat, 7 jours après la fin au plus. Un vote écrit avant
+  la fin et livré après compte.
+- Pas de preuve du téléphone dans un groupe : elle reste entre deux contacts.
+
+| Geste d'une app modifiée | Arrêté par |
+|---|---|
+| Modifier ou supprimer le message d'un autre | Chaque app : l'auteur, prouvé par MLS, doit être celui de la ligne |
+| Reprendre le numéro d'un message pour le remplacer | Chaque app : numéro déjà connu, ignoré |
+| Voter deux fois, ou pour une réponse absente | Chaque app : une voix par membre, choix vérifiés |
+| Faire garder un message plus longtemps | Chaque app : 7 jours au plus, fin de sondage bornée |
+| Voir les résultats cachés avant la fin | Rien : les votes arrivent chiffrés à chaque membre, seule l'app les cache |
+| Antidater son vote | Rien : l'heure est la sienne ; le serveur ne voit pas les votes |
+| Dire « vu » sans avoir lu, ou ne jamais le dire | Rien ; au pire, 7 jours |
+
+Essais : `tests/fil_groupe.rs` (16, trois téléphones) et `tests/app.rs` (deux téléphones entiers, de l'invitation au départ ;
+bloqué dans le même groupe).
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
@@ -1283,6 +1314,7 @@ cargo test -p shhdrop-messagerie --test inscription                             
 cargo test -p shhdrop-messagerie --test profil                                   # coffre de profil
 cargo test -p shhdrop-messagerie --test appels                                   # appels à deux
 cargo test -p shhdrop-messagerie --test discussions                              # contenu des discussions
+cargo test -p shhdrop-messagerie --test fil_groupe                               # contenu d'un groupe
 cargo test -p shhdrop-messagerie --test app                                      # machine de tête, téléphones entiers
 cargo test --release -p shhdrop-messagerie --test menage -- --nocapture             # ménage app fermée : mémoire, temps ; aucune horloge
 cargo test -p shhdrop-messagerie --test croises                                  # fonctions croisées, pannes à chaque pas

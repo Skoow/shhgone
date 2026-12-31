@@ -8,6 +8,7 @@ use crate::fichiers::{Transfert, en_route};
 use crate::garde::{JOUR, Secret, echeance, en_ids, entier, hex, id, liste, octets};
 use crate::preuve::{Defi, Reconnue, Verdict};
 use crate::protocole::Id;
+use crate::regles::Ik;
 use serde_json::{Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_salon::{
@@ -107,8 +108,94 @@ pub enum Corps {
     /// L'autre est revenu dans la discussion, peut-être depuis un autre téléphone (D42-209) :
     /// écrite par ma propre app, bouclier ou non.
     Retour,
+    /// Invitation dans un groupe : `s_conv` est à donner à
+    /// [`crate::conversations::Evenement::EntrerGroupe`] si la personne accepte.
+    Invitation {
+        s_conv: Graine,
+        nom: Texte,
+    },
+    Sondage(Box<Sondage>),
     /// Message effacé sans avoir été vu, dont rien n'est gardé.
     Vide,
+}
+
+/// Sondage d'un groupe (D42-273). Il ne s'efface jamais avant la fin du vote.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Sondage {
+    pub question: Texte,
+    pub reponses: Vec<Texte>,
+    pub plusieurs: bool,
+    pub(crate) cache: bool,
+    pub fin: u64,
+    /// Réponses de chaque votant : un bit par rang.
+    pub(crate) voix: BTreeMap<Ik, u8>,
+    /// Membres qui ont vu le résultat.
+    pub(crate) vus: BTreeSet<Ik>,
+}
+
+impl Sondage {
+    pub fn fini(&self, maintenant: u64) -> bool {
+        maintenant >= self.fin
+    }
+
+    pub fn votants(&self) -> usize {
+        self.voix.len()
+    }
+
+    /// Voix de chaque réponse ; `None` : cachées jusqu'à la fin.
+    pub fn resultats(&self, maintenant: u64) -> Option<Vec<usize>> {
+        if self.cache && !self.fini(maintenant) {
+            return None;
+        }
+        let voix = |n: usize| self.voix.values().filter(|v| **v & (1 << n) != 0).count();
+        Some((0..self.reponses.len()).map(voix).collect())
+    }
+
+    pub fn choix(&self, ik: &Ik) -> Vec<u8> {
+        let v = self.voix.get(ik).copied().unwrap_or(0);
+        (0..8).filter(|n| v & 1 << n != 0).collect()
+    }
+
+    /// Faux : réponse qui n'existe pas, plusieurs quand une seule est permise.
+    pub(crate) fn voter(&mut self, ik: Ik, choix: &[u8]) -> bool {
+        let existe = |n: &u8| usize::from(*n) < self.reponses.len();
+        if !choix.iter().all(existe) || choix.len() > 1 && !self.plusieurs {
+            return false;
+        }
+        match choix.iter().fold(0, |v, n| v | 1 << n) {
+            0 => self.voix.remove(&ik),
+            v => self.voix.insert(ik, v),
+        };
+        true
+    }
+
+    fn en_json(&self) -> Value {
+        let voix = self.voix.iter().map(|(k, v)| json!([b64u(k), v]));
+        json!({
+            "k": "sondage",
+            "x": self.question.as_str(),
+            "r": self.reponses.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
+            "m": self.plusieurs,
+            "c": self.cache,
+            "f": self.fin,
+            "voix": voix.collect::<Vec<_>>(),
+            "vus": self.vus.iter().map(|k| b64u(k)).collect::<Vec<_>>(),
+        })
+    }
+
+    fn de_json(c: &Value) -> Option<Self> {
+        let texte = |v: &Value| Some(Zeroizing::new(v.as_str()?.to_owned()));
+        let voix = |v: &Value| Some((fixe(v.get(0)?)?, v.get(1)?.as_u64()?.try_into().ok()?));
+        Some(Self {
+            question: texte(c.get("x")?)?,
+            reponses: liste(c.get("r")?, texte)?,
+            plusieurs: c.get("m")?.as_bool()?,
+            cache: c.get("c")?.as_bool()?,
+            fin: entier(c.get("f")?)?,
+            voix: liste(c.get("voix")?, voix)?.into_iter().collect(),
+            vus: liste(c.get("vus")?, fixe)?.into_iter().collect(),
+        })
+    }
 }
 
 impl Corps {
@@ -156,6 +243,10 @@ pub struct Ligne {
     pub non_lu: bool,
     pub ma_reaction: Option<String>,
     pub sa_reaction: Option<String>,
+    /// Membre du groupe qui l'a écrit ; `None` : moi, ou l'autre à deux.
+    pub auteur: Option<Ik>,
+    /// Réactions dans un groupe, les miennes aussi.
+    pub reactions: Vec<(Ik, String)>,
     /// J'ai réagi ou modifié : la boîte d'envoi peut en garder une copie.
     pub(crate) geste: bool,
 }
@@ -163,7 +254,11 @@ pub struct Ligne {
 impl Ligne {
     /// Heure de l'effacement si rien ne change (heure du serveur).
     pub fn fin(&self) -> u64 {
-        let max = self.heure.saturating_add(7 * JOUR);
+        let debut = match &self.corps {
+            Corps::Sondage(s) => s.fin,
+            _ => self.heure,
+        };
+        let max = debut.saturating_add(7 * JOUR);
         let protege = matches!(self.corps, Corps::Protege { .. });
         match (self.vu, &self.corps) {
             _ if self.etat == Etat::NonVu => max.saturating_add(JOUR),
@@ -196,6 +291,11 @@ impl Ligne {
     /// message déjà effacé.
     pub fn ordinaire(&self) -> bool {
         matches!(self.corps, Corps::Texte { .. } | Corps::Piece(_)) && self.etat != Etat::NonVu
+    }
+
+    /// Dans un groupe : un sondage aussi.
+    pub(crate) fn reagissable(&self) -> bool {
+        self.ordinaire() || matches!(self.corps, Corps::Sondage(_)) && self.etat != Etat::NonVu
     }
 
     pub(crate) fn piece(&self) -> Option<&Piece> {
@@ -302,9 +402,15 @@ impl Ligne {
                 }
             },
             Corps::Retour => json!({ "k": "retour" }),
+            Corps::Invitation { s_conv, nom } => json!({
+                "k": "invitation",
+                "s": b64u(s_conv.as_bytes()),
+                "x": nom.as_str(),
+            }),
+            Corps::Sondage(s) => s.en_json(),
             Corps::Vide => json!({ "k": "vide" }),
         };
-        Some(json!({
+        let mut v = json!({
             "id": hex(&self.id),
             "heure": self.heure,
             "depuis": self.depuis,
@@ -324,7 +430,15 @@ impl Ligne {
             "ma_reaction": self.ma_reaction,
             "sa_reaction": self.sa_reaction,
             "geste": self.geste,
-        }))
+        });
+        if let Some(a) = &self.auteur {
+            v["auteur"] = json!(b64u(a));
+        }
+        if !self.reactions.is_empty() {
+            let l = self.reactions.iter().map(|(k, e)| json!([b64u(k), e]));
+            v["reactions"] = l.collect();
+        }
+        Some(v)
     }
 
     fn de_json(j: &Value) -> Option<Self> {
@@ -423,10 +537,16 @@ impl Ligne {
                 fois: c.get("n")?.as_u64()?.try_into().ok()?,
             },
             "retour" => Corps::Retour,
+            "invitation" => Corps::Invitation {
+                s_conv: Graine::new(fixe(c.get("s")?)?),
+                nom: texte(c.get("x")?)?,
+            },
+            "sondage" => Corps::Sondage(Box::new(Sondage::de_json(c)?)),
             "vide" => Corps::Vide,
             _ => return None,
         };
         let emoji = |v: &Value| v.as_str().map(str::to_owned);
+        let reaction = |v: &Value| Some((fixe(v.get(0)?)?, emoji(v.get(1)?)?));
         Some(Self {
             id: id(j.get("id")?)?,
             moi: etat != Etat::Recu,
@@ -441,6 +561,10 @@ impl Ligne {
             non_lu: j.get("non_lu")?.as_bool()?,
             ma_reaction: ou_rien(j.get("ma_reaction")?, emoji)?,
             sa_reaction: ou_rien(j.get("sa_reaction")?, emoji)?,
+            auteur: j.get("auteur").map_or(Some(None), |v| fixe(v).map(Some))?,
+            reactions: j
+                .get("reactions")
+                .map_or(Some(Vec::new()), |l| liste(l, reaction))?,
             geste: j.get("geste").and_then(Value::as_bool).unwrap_or(false),
         })
     }
@@ -605,6 +729,19 @@ pub(crate) struct Du {
     pub limite: Option<u64>,
 }
 
+/// Ce qu'un membre présent a vu d'un groupe (D42-207), en numéros de ligne : tout ce qui est avant.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Membre {
+    pub moi: bool,
+    /// Entré là : les lignes d'avant ne l'attendent pas.
+    pub depuis: u64,
+    pub vu: u64,
+    /// Mes messages à part : leur place dans le fil n'est pas celle du serveur.
+    pub vu_miens: u64,
+    /// « Vu » coupé : son nom ne se montre pas.
+    pub discret: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Fil {
     pub lignes: BTreeMap<u64, Ligne>,
@@ -632,6 +769,8 @@ pub(crate) struct Fil {
     /// Plus grand numéro de sortie rangé.
     pub garde: u64,
     pub numero: u64,
+    /// Membres présents, nous compris ; `None` : discussion à deux.
+    pub groupe: Option<BTreeMap<Ik, Membre>>,
     pub touchees: BTreeSet<u64>,
     pub tete_touchee: bool,
 }
@@ -656,16 +795,24 @@ impl Fil {
         self.tete_touchee = true;
     }
 
+    /// Numéro de la prochaine ligne, jamais déjà compté comme vu.
+    pub fn suivant(&self) -> u64 {
+        let n = self.lignes.last_key_value().map_or(0, |(n, _)| n + 1);
+        let l = self.groupe.iter().flat_map(BTreeMap::values);
+        l.flat_map(|m| [m.depuis, m.vu, m.vu_miens])
+            .fold(n, u64::max)
+    }
+
     /// Nouvelle ligne au bas du fil.
     pub fn ajouter(&mut self, l: Ligne) {
-        let n = self.lignes.last_key_value().map_or(0, |(n, _)| n + 1);
+        let n = self.suivant();
         self.activite = l.depuis;
         self.tete_touchee = true;
         self.touchees.insert(n);
         self.par_id.insert(l.id, n);
-        let moi = l.moi;
+        let de = (l.moi, l.auteur);
         self.lignes.insert(n, l);
-        let memes = |l: &&Ligne| l.moi == moi;
+        let memes = |l: &&Ligne| (l.moi, l.auteur) == de;
         if self.lignes.values().filter(memes).count() > LIGNES_MAX
             && let Some(id) = self.lignes.values().find(memes).map(|l| l.id)
         {
@@ -826,7 +973,7 @@ impl Fil {
             v
         };
         let confie = |g: &Confie| json!({ "envoi": hex(&g.envoi), "cible": hex(&g.cible), "avant": g.avant.en_json() });
-        let v = json!({
+        let mut v = json!({
             "epinglee": self.epinglee,
             "activite": self.activite,
             "epingle": epingle(self.epingle),
@@ -839,6 +986,12 @@ impl Fil {
             "a_finir": en_ids(&self.a_finir),
             "gestes": self.gestes.iter().map(confie).collect::<Vec<_>>(),
         });
+        if let Some(l) = &self.groupe {
+            let l = l
+                .iter()
+                .map(|(k, m)| json!([b64u(k), m.depuis, m.vu, m.vu_miens, m.discret, m.moi]));
+            v["groupe"] = l.collect();
+        }
         en_octets(v, compte)
     }
 
@@ -887,6 +1040,17 @@ impl Fil {
                 limite: ou_rien(v.get("limite")?, entier)?,
             })
         };
+        let membre = |v: &Value| {
+            let m = Membre {
+                depuis: entier(v.get(1)?)?,
+                vu: entier(v.get(2)?)?,
+                vu_miens: entier(v.get(3)?)?,
+                discret: v.get(4)?.as_bool()?,
+                moi: v.get(5)?.as_bool()?,
+            };
+            Some((fixe(v.get(0)?)?, m))
+        };
+        let membres = |l: &Value| Some(liste(l, membre)?.into_iter().collect());
         let lue = de_octets(o, compte, |j| {
             Some(Fil {
                 epinglee: j.get("epinglee")?.as_bool()?,
@@ -902,6 +1066,7 @@ impl Fil {
                 gestes: j
                     .get("gestes")
                     .map_or(Some(Vec::new()), |l| liste(l, confie))?,
+                groupe: ou_rien(j.get("groupe").unwrap_or(&Value::Null), membres)?,
                 ..Fil::default()
             })
         })?;

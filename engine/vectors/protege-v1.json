@@ -274,7 +274,7 @@
         "label": "reponse_a_un_message"
       },
       {
-        "json": "{\"v\":3,\"id\":\"ehaaKqrtacMuYjJVSQBryA\",\"t\":1798070400000,\"e\":3,\"k\":\"sondage\",\"x\":\"Sondage\"}",
+        "json": "{\"v\":3,\"id\":\"ehaaKqrtacMuYjJVSQBryA\",\"t\":1798070400000,\"e\":3,\"k\":\"avenir\",\"x\":\"Sondage\"}",
         "label": "sorte_future"
       }
     ],
@@ -699,6 +699,26 @@
       {
         "json": "{\"v\":3,\"id\":\"G3z--xrRH8-aiCd1iBuZiQ\",\"t\":1798070400000,\"e\":3,\"k\":\"vignette\",\"s\":null}",
         "label": "vignette_retiree",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"NKuwraJejqMwhi3KifKP6w\",\"t\":1798070400000,\"e\":3,\"k\":\"groupe\",\"s\":\"fRJzwNvHVbKM8Unswl1v0ZoPyu7Exfw-5X4vNgJTwxY\",\"x\":\"Vacances 🌊\"}",
+        "label": "groupe",
+        "secours": "Vacances 🌊"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"UDb3X7FflBTmxRvwQImi7Q\",\"t\":1798070400000,\"e\":3,\"k\":\"sondage\",\"x\":\"Dimanche, on fait quoi ?\",\"r\":[\"Le lac\",\"Un ciné\"],\"m\":true,\"c\":false,\"f\":1798675200000}",
+        "label": "sondage",
+        "secours": "Dimanche, on fait quoi ?"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"gA-SKYG_qfn5jft5AjMv3Q\",\"t\":1798070400000,\"e\":3,\"k\":\"vote\",\"cible\":\"UDb3X7FflBTmxRvwQImi7Q\",\"r\":[0,1]}",
+        "label": "vote",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"Dp5jWEEqrTdSyruZxcjDJA\",\"t\":1798070400000,\"e\":3,\"k\":\"vote\",\"cible\":\"UDb3X7FflBTmxRvwQImi7Q\",\"r\":[]}",
+        "label": "vote_retire",
         "secours": null
       }
     ]

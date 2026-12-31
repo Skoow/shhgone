@@ -36,6 +36,9 @@
 //! - `telephone` : `"s":<b64u>` : signature DER par la clé du téléphone, sans rien demander à la personne (D42-199).
 //! - `groupe` : `"s":<b64u 43>,"x":<nom>` : invitation dans un groupe, avec son `S_conv` (conception §8 bis) : dans une
 //!   discussion à deux seulement. Entrer demande encore que le compte soit dans la liste du groupe.
+//! - `sondage` : `"x":<question>,"r":[<réponse>…],"m":<bool>,"c":<bool>,"f":<u64>` (D42-273) : plusieurs réponses
+//!   permises, résultats cachés jusqu'à la fin `f` (ms, 7 jours au plus après l'heure du message).
+//! - `vote` : `"cible":<id du sondage>,"r":[<rang>…]` : remplace le vote d'avant ; vide : retiré.
 //! - `vignette` : `"s":<b64u|null>` : photo du profil en petit, ou retirée (D42-253). Seule sorte de plus d'une trame.
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
@@ -69,6 +72,12 @@ pub const TAILLE_CODE: usize = 4;
 /// Début des données authentifiées du contenu chiffré par le code.
 pub const ETIQUETTE_PROTEGE: &[u8] = b"shhgone/v1/protege";
 const TAG: usize = 16;
+pub const REPONSES_MAX: usize = 6;
+/// Caractères d'une question et d'une réponse.
+pub const QUESTION_MAX: usize = 120;
+pub const REPONSE_MAX: usize = 60;
+/// Un vote dure 7 jours au plus : personne ne fait garder un message plus longtemps.
+pub const VOTE_MAX_MS: u64 = 7 * 24 * 3_600_000;
 /// Un nom de 1 à 64 octets (`lire_entree_signee`).
 const ENTREE_SIGNEE: std::ops::RangeInclusive<usize> = 102..=165;
 /// Longueur d'une signature ECDSA P-256 en DER.
@@ -261,10 +270,27 @@ pub enum MessageConv {
         s_conv: Graine,
         nom: String,
     },
+    Sondage(Sondage),
+    /// Rangs croissants des réponses choisies.
+    Vote {
+        cible: IdMessage,
+        choix: Vec<u8>,
+    },
     /// Photo du profil de qui l'envoie ([`vignette_valide`]) ; `None` : retirée.
     Vignette {
         image: Option<Vec<u8>>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sondage {
+    pub question: String,
+    /// 2 à [`REPONSES_MAX`].
+    pub reponses: Vec<String>,
+    pub plusieurs: bool,
+    /// L'app ne montre pas les résultats avant `fin_ms`.
+    pub cache: bool,
+    pub fin_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,6 +348,30 @@ fn verifier(e: &EnveloppeConv) -> Result<()> {
             propre(x, nettoyer_texte)
         }
         MessageConv::Groupe { nom, .. } => propre(nom, nettoyer_nom_salon),
+        MessageConv::Sondage(s) => {
+            let ligne = |x: &str, max| {
+                propre(x, nettoyer_texte)?;
+                if x.contains('\n') || x.chars().count() > max {
+                    return invalide();
+                }
+                Ok(())
+            };
+            let duree = s.fin_ms.checked_sub(e.heure_ms);
+            if !(2..=REPONSES_MAX).contains(&s.reponses.len())
+                || !duree.is_some_and(|d| (1..=VOTE_MAX_MS).contains(&d))
+            {
+                return invalide();
+            }
+            ligne(&s.question, QUESTION_MAX)?;
+            s.reponses.iter().try_for_each(|r| ligne(r, REPONSE_MAX))
+        }
+        MessageConv::Vote { choix, .. }
+            if choix.is_sorted_by(|a, b| a < b)
+                && choix.last().is_none_or(|n| usize::from(*n) < REPONSES_MAX) =>
+        {
+            Ok(())
+        }
+        MessageConv::Vote { .. } => invalide(),
         MessageConv::QuestionVerdict { .. }
         | MessageConv::ProtegeEchec { .. }
         | MessageConv::Epingle { .. }
@@ -499,6 +549,20 @@ fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
             k(w, "entree")?;
             write!(w, ",\"s\":\"{}\"", b64u(signee))?;
         }
+        MessageConv::Sondage(s) => {
+            k(w, "sondage")?;
+            cle_texte(w, "x", &s.question)?;
+            w.write_all(b",\"r\":")?;
+            serde_json::to_writer(&mut *w, &s.reponses)?;
+            let (m, c, f) = (s.plusieurs, s.cache, s.fin_ms);
+            write!(w, ",\"m\":{m},\"c\":{c},\"f\":{f}")?;
+        }
+        MessageConv::Vote { cible, choix } => {
+            k(w, "vote")?;
+            cle_id(w, "cible", cible)?;
+            w.write_all(b",\"r\":")?;
+            serde_json::to_writer(&mut *w, choix)?;
+        }
         MessageConv::Groupe { s_conv, nom } => {
             k(w, "groupe")?;
             cle_graine(w, "s", s_conv)?;
@@ -538,6 +602,21 @@ fn signature(v: Value) -> Result<Vec<u8>> {
     v.as_str()
         .and_then(|s| unb64u(s).ok())
         .map_or_else(invalide, Ok)
+}
+
+fn liste<T>(
+    o: &mut Map<String, Value>,
+    cle: &str,
+    f: impl Fn(Value) -> Option<T>,
+) -> Result<Vec<T>> {
+    match prendre(o, cle)? {
+        Value::Array(l) if l.len() <= REPONSES_MAX => l
+            .into_iter()
+            .map(f)
+            .collect::<Option<_>>()
+            .map_or_else(invalide, Ok),
+        _ => invalide(),
+    }
 }
 
 fn booleen(o: &mut Map<String, Value>, cle: &str) -> Result<bool> {
@@ -657,6 +736,20 @@ fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
         },
         "entree" => MessageConv::Entree {
             signee: signature(prendre(o, "s")?)?,
+        },
+        "sondage" => MessageConv::Sondage(Sondage {
+            question: texte(o, "x")?,
+            reponses: liste(o, "r", |v| match v {
+                Value::String(s) => Some(s),
+                _ => None,
+            })?,
+            plusieurs: booleen(o, "m")?,
+            cache: booleen(o, "c")?,
+            fin_ms: entier_borne(o, "f")?,
+        }),
+        "vote" => MessageConv::Vote {
+            cible: id(o, "cible")?,
+            choix: liste(o, "r", |v| v.as_u64()?.try_into().ok())?,
         },
         "groupe" => MessageConv::Groupe {
             s_conv: graine(o, "s")?,

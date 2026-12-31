@@ -833,6 +833,12 @@ impl App {
             }
         };
         self.des_discussions(cx, soi, actions, out);
+        // L'app a pu s'arrêter entre un changement et la discussion.
+        let groupes = moi.and_then(|_| self.conversations(soi));
+        let groupes = groupes.map_or(Vec::new(), |m| m.groupes().copied().collect());
+        for ik in groupes {
+            self.membres(cx, soi, ik, out);
+        }
     }
 
     /// Conversations pas encore ouvertes : leurs copies en clair s'effacent à l'heure aussi.
@@ -1080,13 +1086,18 @@ impl App {
             C::Conversations(V::Message {
                 remise,
                 ik,
+                auteur,
                 donnees,
                 minuteur,
-                ..
             }) => {
+                let auteur = auteur.map(|ik| discussions::Auteur {
+                    ik,
+                    bloque: self.bloque(&ik),
+                });
                 let e = discussions::Evenement::Recu {
                     remise,
                     ik,
+                    auteur,
                     donnees,
                     minuteur,
                     telephone: self.telephone_reconnu(soi, &ik),
@@ -1104,7 +1115,18 @@ impl App {
                 };
                 self.aux_discussions(cx, soi, e, out)
             }
+            C::Conversations(V::Groupe { ik }) => {
+                self.membres(cx, soi, ik, out);
+                out.push(Action::Contacts(match soi {
+                    None => C::Conversations(V::Groupe { ik }),
+                    Some(id) => C::De {
+                        id,
+                        action: Box::new(C::Conversations(V::Groupe { ik })),
+                    },
+                }));
+            }
             C::Conversations(V::Rentre { ik }) => {
+                self.membres(cx, soi, ik, out);
                 let reconnu = self.telephone_reconnu(soi, &ik).is_some();
                 self.aux_discussions(cx, soi, discussions::Evenement::Rentre { ik, reconnu }, out)
             }
@@ -1155,6 +1177,22 @@ impl App {
         }
     }
 
+    fn bloque(&self, ik: &Ik) -> bool {
+        let p = self.contacts.as_ref().and_then(Contacts::prive);
+        p.is_some_and(|p| p.bloques.contains(ik))
+    }
+
+    /// Membres présents dits à la discussion ; rien si `ik` n'est pas un groupe.
+    fn membres(&mut self, cx: &Cx, soi: Soi, ik: Ik, out: &mut Vec<Action>) {
+        let Some(f) = self.conversations(soi).and_then(|m| m.fiche(&ik)) else {
+            return;
+        };
+        let presents = f.membres.iter().filter(|m| m.pseudo.is_some());
+        let membres = presents.map(|m| m.ik).collect();
+        let e = discussions::Evenement::Membres { ik, membres };
+        self.aux_discussions(cx, soi, e, out);
+    }
+
     fn aux_appels(&mut self, cx: &Cx, e: appels::Evenement, out: &mut Vec<Action>) {
         use appels::Action as A;
         use contacts::Evenement::Conversations as C;
@@ -1203,6 +1241,7 @@ impl App {
                 | D::SuspectNote { .. }
                 | D::Reconfirmee { .. }
                 | D::Revenu { .. }
+                | D::Membres { .. }
                 | D::Rentre { .. }
                 | D::Boite { .. }
                 | D::Deverrouillee

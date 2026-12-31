@@ -5188,7 +5188,7 @@ impl Pirate {
             json!({"k": "depart"}),
             json!({"k": "rotation", "n": 1, "cle": cle}),
             json!({"k": "ecrit"}),
-            json!({"k": "sondage", "x": "venu du futur", "choix": [1, {"a": [null]}]}),
+            json!({"k": "avenir", "x": "venu du futur", "choix": [1, {"a": [null]}]}),
         ];
         // Deux appels seulement : l'un déjà fini peut revenir.
         let c = b64u(&[8 + m.h.n(2) as u8; 16]);
