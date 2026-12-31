@@ -122,15 +122,6 @@ enum Cle {
 }
 
 enum Choix {
-  moments(
-    'globe-simple',
-    'Visibles par',
-    ['Mes contacts', 'Public'],
-    0,
-    "Choix appliqué à chaque nouveau Moment, modifiable ensuite un par un. Un Moment public n'est plus secret : toute "
-        'personne peut le voir, Shhgone compris.',
-    enStrict: 0,
-  ),
   demandes(
     'user-plus',
     'Demandes de contact',

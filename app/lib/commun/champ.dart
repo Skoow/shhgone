@@ -20,6 +20,8 @@ class Champ extends StatefulWidget {
     this.max,
     this.nom,
     this.couleur,
+    this.couleurIndice,
+    this.envoie = false,
     this.graisse = 400,
     this.suggestions = true,
     this.clavier,
@@ -34,7 +36,10 @@ class Champ extends StatefulWidget {
   final int? max;
   final ValueChanged<String>? onChanged, onValide;
   final String? nom;
-  final Color? couleur;
+  final Color? couleur, couleurIndice;
+
+  /// La touche du clavier envoie.
+  final bool envoie;
 
   final TextInputType? clavier;
   final List<TextInputFormatter> filtres;
@@ -88,7 +93,7 @@ class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBu
                     w.indice,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: s.copyWith(color: c.gris),
+                    style: s.copyWith(color: w.couleurIndice ?? c.gris),
                   ),
                 ),
               saisie!,
@@ -100,8 +105,9 @@ class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBu
             focusNode: _foyer,
             style: s,
             keyboardType: w.clavier,
+            textInputAction: w.envoie ? TextInputAction.send : null,
             textAlign: w.centre ? TextAlign.center : TextAlign.start,
-            cursorColor: c.action,
+            cursorColor: w.couleur ?? c.action,
             backgroundCursorColor: c.gris,
             selectionColor: c.action.withValues(alpha: .25),
             keyboardAppearance: c.nuit ? Brightness.dark : Brightness.light,

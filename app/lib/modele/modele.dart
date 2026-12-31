@@ -422,6 +422,48 @@ class AppelDirect {
   );
 }
 
+/// Une photo à l'écran quelques secondes, effacée partout à sa fin. Toujours privée : tous mes contacts, ou une catégorie.
+class Moment {
+  const Moment({
+    required this.id,
+    required this.image,
+    required this.heure,
+    required this.fin,
+    this.legende = '',
+    this.ecran = const Duration(seconds: 5),
+    this.instant = true,
+    this.modifie = false,
+    this.pour,
+    this.vus = const [],
+  });
+  static const parJour = 10;
+
+  final String id, legende;
+  final Uint8List image;
+  final DateTime heure, fin;
+  final Duration ecran;
+
+  /// Prise à l'instant dans l'app ; retouchée ensuite.
+  final bool instant, modifie;
+
+  /// Les miens : la catégorie qui le voit (rien : tous mes contacts), et qui l'a regardé.
+  final String? pour;
+  final List<(Personne, DateTime)> vus;
+
+  Moment montreA(String? categorie) => Moment(
+    id: id,
+    image: image,
+    heure: heure,
+    fin: fin,
+    legende: legende,
+    ecran: ecran,
+    instant: instant,
+    modifie: modifie,
+    pour: categorie,
+    vus: vus,
+  );
+}
+
 /// Ce qu'on voit en ouvrant l'app : la bienvenue, la porte à déverrouiller, ou les discussions.
 enum Porte { bienvenue, verrouillee, ouverte }
 

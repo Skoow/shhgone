@@ -135,6 +135,29 @@ abstract class Source extends ChangeNotifier {
   void supprimeCompte();
   void deconnecte();
 
+  // --- Moments : le serveur compte ceux du jour et les efface à leur fin.
+  /// Ceux de mes contacts, encore visibles, du plus ancien au plus récent pour chacun.
+  List<(Personne, List<Moment>)> get moments;
+  List<Moment> get mesMoments;
+  int get momentsDuJour;
+  bool momentsVus(String personne);
+  void momentRegarde(String personne, String moment);
+
+  /// Une photo prise ou choisie, sans l'envoyer. Rien : abandonné.
+  Future<Uint8List?> image(Piece p);
+  void partageMoment(
+    Uint8List image, {
+    required String legende,
+    required Duration ecran,
+    required Duration vie,
+    required bool instant,
+    required bool modifie,
+    String? pour,
+  });
+  void montreMoment(String moment, String? categorie);
+  void effaceMoment(String moment);
+  void repondsMoment(String personne, Moment m, String texte);
+
   /// Un contact voit ma position en direct.
   bool partageVers(String id);
   void partage(String id, bool oui);

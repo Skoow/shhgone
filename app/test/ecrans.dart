@@ -183,6 +183,44 @@ final Map<String, Chemin> ecrans = {
     await onglet(t, 'Contacts');
     await touche(t, 'Mon lien');
   },
+  'momlina': (t) async {
+    await onglet(t, 'Contacts');
+    await touche(t, 'Moment de Lina');
+  },
+  'momneuf': (t) async {
+    await onglet(t, 'Contacts');
+    await touche(t, 'Ajouter un Moment');
+  },
+  'momtexte': (t) async {
+    await ecrans['momneuf']!(t);
+    await touche(t, 'Texte');
+  },
+  'momecrit': (t) async {
+    await ecrans['momtexte']!(t);
+    await t.enterText(find.byType(EditableText), 'On se retrouve dimanche au lac');
+    await pose(t);
+    await touche(t, 'Sans bande');
+  },
+  'momphoto': (t) async {
+    await ecrans['momneuf']!(t);
+    await touche(t, 'Photo');
+    await calcule(t);
+  },
+  'momqui': (t) async {
+    await ecrans['momphoto']!(t);
+    await touche(t, 'OK');
+    await calcule(t);
+  },
+  'mommien': (t) async {
+    await ecrans['momqui']!(t);
+    await t.ensureVisible(find.text('Partager').last);
+    await touche(t, find.text('Partager').last);
+    await touche(t, 'Mon Moment');
+  },
+  'momvus': (t) async {
+    await ecrans['mommien']!(t);
+    await touche(t, 'Vu par 2');
+  },
   'entrant': (t) async {
     source(t).recois('lina');
     await pose(t);
@@ -249,6 +287,15 @@ final Map<String, Chemin> ecrans = {
 };
 
 SourceEssai source(WidgetTester t) => t.widget<Donnees>(find.byType(Donnees)).notifier! as SourceEssai;
+
+/// Laisse le moteur graphique lire ou écrire une image, hors du temps des essais.
+Future<void> calcule(WidgetTester t) async {
+  for (var i = 0; i < 12; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await t.pump();
+  }
+  await pose(t);
+}
 
 Future<void> appel(WidgetTester t, String id) async {
   source(t).appelle(id);

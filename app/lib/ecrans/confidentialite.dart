@@ -35,7 +35,6 @@ class EcranConfidentialite extends StatelessWidget {
           LigneCle(Cle.accord),
         ]),
         const Groupe(titre: 'Présence', [LigneCle(Cle.enLigne), LigneCle(Cle.saisie), LigneCle(Cle.vu)]),
-        const Groupe(titre: 'Moments', [LigneChoix(Choix.moments)]),
         Groupe(titre: 'Position', [
           Ligne(
             'map-pin',

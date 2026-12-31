@@ -84,6 +84,18 @@ String dureeEnMots(Duration d) => d.inDays > 0
     ? '${d.inMinutes} min'
     : '${d.inSeconds} s';
 
+/// « À l'instant », « il y a 5 min », « il y a 2 h », « il y a 3 j ».
+String ilYa(DateTime d, DateTime n) {
+  final e = n.difference(d);
+  return e.inMinutes < 1
+      ? "À l'instant"
+      : e.inHours < 1
+      ? 'il y a ${e.inMinutes} min'
+      : e.inDays < 1
+      ? 'il y a ${e.inHours} h'
+      : 'il y a ${e.inDays} j';
+}
+
 /// Position dans un vocal : « 5:01 ».
 String chrono(Duration d) => '${d.inMinutes}:${_deux(d.inSeconds % 60)}';
 

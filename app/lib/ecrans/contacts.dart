@@ -10,6 +10,7 @@ import '../commun/route.dart';
 import '../modele/modele.dart';
 import '../theme/couleurs.dart';
 import 'conversation.dart';
+import 'moments.dart';
 import 'profil.dart';
 
 class EcranContacts extends StatefulWidget {
@@ -60,6 +61,7 @@ class _EcranContactsState extends State<EcranContacts> {
         ),
       ),
       enfants: [
+        if (mot.isEmpty) const RangeeMoments(),
         if (favoris.isNotEmpty) ...[
           const Titre('Favoris', marge: EdgeInsets.fromLTRB(24, 10, 24, 6)),
           SizedBox(

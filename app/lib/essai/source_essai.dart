@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../modele/modele.dart';
 import '../modele/reglages.dart';
@@ -862,4 +863,128 @@ class SourceEssai extends Source {
   void effaceEnregistrement(String appel) => _surAppel(appel, (a) => a.change(enregistrement: () => null));
   @override
   void remetsEnregistrement(String appel, Vocal v) => _surAppel(appel, (a) => a.change(enregistrement: () => v));
+
+  late final Map<String, List<Moment>> _moments = {
+    'lina': [
+      Moment(
+        id: 'o1',
+        image: paysage,
+        legende: 'Enfin arrivés',
+        heure: maintenant.subtract(const Duration(hours: 2)),
+        fin: maintenant.add(const Duration(days: 2)),
+      ),
+      Moment(
+        id: 'o2',
+        image: paysage,
+        heure: maintenant.subtract(const Duration(hours: 1)),
+        fin: maintenant.add(const Duration(days: 2)),
+      ),
+    ],
+    'sarah': [
+      Moment(
+        id: 'o3',
+        image: paysage,
+        legende: 'Le jardin ce matin',
+        heure: maintenant.subtract(const Duration(hours: 8)),
+        fin: maintenant.add(const Duration(days: 1)),
+        instant: false,
+      ),
+    ],
+  };
+  var _miens = <Moment>[];
+  final _regardes = <String>{};
+
+  @override
+  List<(Personne, List<Moment>)> get moments => [
+    for (final MapEntry(:key, :value) in _moments.entries)
+      if (contacts.any((p) => p.id == key)) (_personnes[key]!, value),
+  ];
+  @override
+  List<Moment> get mesMoments => _miens;
+  @override
+  int get momentsDuJour => _miens.length;
+  @override
+  bool momentsVus(String personne) => _moments[personne]!.every((m) => _regardes.contains(m.id));
+  @override
+  void momentRegarde(String personne, String moment) {
+    if (_regardes.add(moment)) notifyListeners();
+  }
+
+  @override
+  Future<Uint8List?> image(Piece p) async => paysage;
+
+  @override
+  void partageMoment(
+    Uint8List image, {
+    required String legende,
+    required Duration ecran,
+    required Duration vie,
+    required bool instant,
+    required bool modifie,
+    String? pour,
+  }) {
+    final n = maintenant, vu = _categories.where((k) => k.nom == pour).firstOrNull?.discussions;
+    _miens = [
+      ..._miens,
+      Moment(
+        id: 'n${_suite++}',
+        image: image,
+        legende: legende,
+        heure: n,
+        fin: n.add(vie),
+        ecran: ecran,
+        instant: instant,
+        modifie: modifie,
+        pour: pour,
+        vus: [
+          for (final (id, min) in const [('lina', 5), ('awa', 60)])
+            if (vu?.contains(id) ?? true) (_personnes[id]!, n.subtract(Duration(minutes: min))),
+        ],
+      ),
+    ];
+    notifyListeners();
+  }
+
+  /// Quelqu'un que je n'ai plus dans mes contacts a vu mon dernier Moment.
+  void vuPar(Personne p) {
+    final m = _miens.removeLast();
+    _personnes[p.id] = p;
+    _miens = [
+      ..._miens,
+      Moment(id: m.id, image: m.image, heure: m.heure, fin: m.fin, vus: [...m.vus, (p, maintenant)]),
+    ];
+    notifyListeners();
+  }
+
+  @override
+  void montreMoment(String moment, String? categorie) {
+    _miens = [for (final m in _miens) m.id == moment ? m.montreA(categorie) : m];
+    notifyListeners();
+  }
+
+  @override
+  void effaceMoment(String moment) {
+    _miens = [..._miens.where((m) => m.id != moment)];
+    notifyListeners();
+  }
+
+  @override
+  void repondsMoment(String personne, Moment m, String texte) {
+    ecris(personne, Texte(texte));
+    _fils[personne] = [
+      for (final x in _fils[personne]!)
+        x == _fils[personne]!.last ? _cite(x, personne, m.legende.isEmpty ? 'Son Moment' : 'Moment : ${m.legende}') : x,
+    ];
+    notifyListeners();
+  }
+
+  Message _cite(Message m, String de, String texte) => Message(
+    id: m.id,
+    de: m.de,
+    heure: m.heure,
+    contenu: m.contenu,
+    etat: m.etat,
+    duree: m.duree,
+    repond: (de, texte),
+  );
 }

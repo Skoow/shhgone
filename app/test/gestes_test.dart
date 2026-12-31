@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/champ.dart';
+import 'package:shhgone/essai/paysage.dart';
 import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
 
@@ -338,5 +339,86 @@ void main() {
     await t.enterText(find.byType(EditableText).last, 'Hugo M.');
     await touche(t, 'Retour');
     expect(s.moi.nom, 'Hugo M.');
+  });
+
+  testWidgets('un Moment écrit part à une catégorie, puis se change et se supprime', (t) async {
+    final s = await ouvre(t);
+    await ecrans['momecrit']!(t);
+    await touche(t, 'OK');
+    await calcule(t);
+    await touche(t, 'Amis, 2');
+    await touche(t, find.text('10 s'));
+    await touche(t, find.text('7 jours'));
+    await touche(t, find.text('Partager').last);
+    final m = s.mesMoments.single;
+    expect((m.pour, m.ecran.inSeconds, m.fin.difference(m.heure).inDays), ('🎉 Amis', 10, 7));
+    expect(m.image.length, greaterThan(1000));
+    await touche(t, 'Mon Moment');
+    await touche(t, 'Visible par 🎉 Amis. Changer');
+    await touche(t, 'Tous mes contacts, 6');
+    expect(s.mesMoments.single.pour, isNull);
+    await touche(t, 'Terminé');
+    await touche(t, find.text('Supprimer'));
+    expect(s.mesMoments, isEmpty);
+    expect(find.text('Contacts').hitTestable(), findsWidgets);
+  });
+
+  testWidgets('vu par : tirer vers la gauche écrit, vers la droite ajoute', (t) async {
+    final s = await ouvre(t);
+    await ecrans['mommien']!(t);
+    s.vuPar(const Personne(id: 'ines24', nom: 'Inès', compte: 'ines24'));
+    await pose(t);
+    await touche(t, 'Vu par 3');
+    // Un contact ne s'ajoute pas : la ligne résiste.
+    await t.drag(find.text('Awa'), const Offset(150, 0));
+    await pose(t);
+    expect(find.text('Vu par 3'), findsWidgets);
+    await t.drag(find.text('Inès'), const Offset(150, 0));
+    await pose(t);
+    expect(s.demandee('ines24'), isTrue);
+    await t.drag(find.text('Awa'), const Offset(-150, 0));
+    await pose(t);
+    expect(find.text('Vu par 3'), findsNothing);
+    expect(find.text('Message'), findsOneWidget);
+  });
+
+  testWidgets('un Moment passe au suivant, se ferme, et sa réponse part dans la discussion', (t) async {
+    final s = await ouvre(t);
+    await ecrans['momlina']!(t);
+    expect(find.text('Enfin arrivés'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await pose(t);
+    expect(find.text('Enfin arrivés'), findsNothing);
+    await t.pump(const Duration(seconds: 5));
+    await pose(t);
+    expect(s.momentsVus('lina'), isTrue);
+    await touche(t, 'Moment de Lina, déjà vu');
+    await t.enterText(find.byType(EditableText), 'Bien arrivés ?');
+    // Le temps s'arrête pendant qu'on écrit.
+    await t.pump(const Duration(seconds: 12));
+    await t.testTextInput.receiveAction(TextInputAction.send);
+    await pose(t);
+    expect(s.messages('lina').last.repond, ('lina', 'Moment : Enfin arrivés'));
+    expect(find.textContaining('Bien arrivés', findRichText: true), findsWidgets);
+  });
+
+  testWidgets("flouter ne prend pas un simple toucher pour un rond, et l'image rendue est neuve", (t) async {
+    final s = await ouvre(t);
+    await ecrans['momphoto']!(t);
+    await touche(t, 'Flouter');
+    final centre = t.getCenter(find.bySemanticsLabel('Image'));
+    await t.tapAt(centre);
+    await pose(t);
+    await touche(t, 'Défaire');
+    final d = await t.startGesture(centre);
+    for (final o in const [Offset(60, 0), Offset(0, 60), Offset(-60, 0), Offset(0, -55)]) {
+      await d.moveBy(o);
+    }
+    await d.up();
+    await touche(t, 'OK');
+    await calcule(t);
+    await touche(t, find.text('Partager').last);
+    expect(s.mesMoments.single.modifie, isTrue);
+    expect(s.mesMoments.single.image, isNot(paysage));
   });
 }

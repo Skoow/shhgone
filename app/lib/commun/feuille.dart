@@ -105,6 +105,10 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
           margin: EdgeInsets.fromLTRB(8, m.padding.top + 8, 8, 8 + m.viewInsets.bottom),
           constraints: const BoxConstraints(maxWidth: 520),
           decoration: BoxDecoration(color: c.fond, borderRadius: BorderRadius.circular(34)),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(34),
+            border: c.nuit ? Border.all(color: const Color(0x1FFFFFFF)) : null,
+          ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
             children: [

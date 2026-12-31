@@ -5,9 +5,10 @@ import 'composants.dart';
 
 /// Quelques choix côte à côte, un seul allumé.
 class Segments extends StatelessWidget {
-  const Segments(this.l, {super.key, required this.choisi, required this.onChoix});
+  const Segments(this.l, {super.key, required this.choisi, required this.onChoix, this.fond});
   final List<String> l;
   final int choisi;
+  final Color? fond;
   final ValueChanged<int> onChoix;
 
   @override
@@ -16,7 +17,7 @@ class Segments extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.carte, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(color: fond ?? c.carte, borderRadius: BorderRadius.circular(24)),
       child: Row(
         children: [
           for (final (i, t) in l.indexed)
