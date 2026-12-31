@@ -1,74 +1,22 @@
-# Vecteurs de test communs (v2)
+# Vecteurs de test communs
 
-`v2.json` est la référence octet pour octet du chiffrement de Shhdrop (spécification du moteur Rust, §9). Il a été produit par l'ancien moteur TypeScript (`web/src/crypto`, `web/src/transfer/link.ts`) avant sa suppression. Le moteur Rust (`cargo test`) et les apps doivent redonner chaque sortie à partir des seules entrées du fichier, sans JavaScript.
-
-## Référence figée
-
-L'ancien moteur TypeScript a été supprimé : `v2.json` ne se régénère plus et ne change plus. Le générateur (`web/scripts/gen-vectors.ts`, lancé par `GEN_VECTORS=1 npx vitest run src/engine/vectors.test.ts`) et le test qui refaisait chaque vecteur avec l'ancien moteur restent dans l'historique git : du commit `ded5c37` (création) au commit `a693d33` (dernier commit qui les contient, juste avant leur suppression). Un changement voulu du format demandera un nouveau fichier (`v3.json`), produit par le moteur Rust et relu, jamais une modification de celui-ci. Seule coupe, le 30 décembre 2026, avec l'ancien service (D42-216) : les sections `link`, `access`, `envelope` et `password`, les refus d'`argon2id` et les champs de `share` et de `constants` qui en venaient (liens et mots de passe des partages) ; aucune autre valeur n'a changé. Les fichiers `v3-liens.json`, `v4-liens-s.json`, `v6-sans-mdp.json` et `paiement.json` sont partis de même (dernier commit qui les contient : `30b32ff`).
+Référence octet pour octet du chiffrement et des protocoles : le site, les apps et le serveur doivent redonner chaque sortie à partir des seules entrées du fichier.
 
 ## Conventions
 
-- Octets en hexadécimal minuscule (`"00ff…"`). Le base64url sans bourrage n'apparaît que là où le format est lui-même du texte (`k` dans `manifest_json` et `opened.manifest`, cas de `encoding`) et pour les gros blocs chiffrés (champs `b64u` des pièces, `share.tail`).
-- **Règle anti-détecteur de secrets** : aucune autre chaîne base64url courte (40 à 100 caractères) qui code des octets. Le base64url d'un en-tête de 48 octets fait 64 caractères avec 10 « A » après le 11e : c'est la forme d'un jeton Dropbox, et GitHub refuse alors le push. Ces champs sont donc en hex. Avant chaque commit du fichier, vérifier qu'aucune chaîne bornée ne correspond à `[A-Za-z0-9_-]{11}AAAAAAAAAA[A-Za-z0-9_-]{43}`.
-- Erreur attendue : `{ "error": "<message exact>" }` à la place du résultat.
-- JSON à clés triées, indentation de 2 espaces, LF final.
-- **Aléa** : flux SHA-256 en mode compteur (bloc i = SHA-256(UTF-8(`shhdrop/vecteurs/v2/` + étiquette) ‖ i sur 4 octets gros-boutistes)). `random` liste, dans l'ordre, les octets reçus par chaque appel : il suffit de les rejouer.
-- Entrées fixes non aléatoires : `seq` (octets 0, 1, 2, … à partir d'une valeur) ou SHA-256 d'une étiquette. Elles sont écrites en clair dans chaque cas.
-- Gros clairs : `{"xorshift32": {"seed": s, "len": n}}`. x ^= x << 13, x ^= x >>> 17, x ^= x << 5 sur 32 bits, état initial `s`. Chaque nouvel état donne 4 octets petit-boutistes, et le dernier groupe est tronqué à `n`. `plain_sha256` permet de vérifier le résultat.
+- Octets en hexadécimal minuscule ; JSON avec LF final. Erreur attendue : `{ "error": "<message exact>" }` à la place du résultat.
+- **Règle anti-détecteur de secrets** : pas de chaîne base64url courte (40 à 100 caractères) qui code des octets, sauf là où le format est lui-même du texte. Le base64url d'un en-tête de 48 octets a la forme d'un jeton Dropbox, et GitHub refuse alors le push. Avant chaque commit, vérifier qu'aucune chaîne bornée ne correspond à `[A-Za-z0-9_-]{11}AAAAAAAAAA[A-Za-z0-9_-]{43}`.
+- Un changement voulu d'un format demande un nouveau fichier ; régénérer n'est permis que pour ajouter des cas, après relecture du diff.
 
-## Sections
+Vecteurs de l'ancien service (partages, offres payantes : `v2.json`, `v2-limites.json`, `v2-titre.json`, `v2-empreinte.json`, `v5-paliers.json`, `v7-sans-bourrage.*`, `v8-empaquetage.*`) : retirés le 31 décembre 2026 avec le code qui les rejouait (D42-216) ; dernier commit qui les contient : `efd2687`.
 
-| Clé | Contenu |
-|---|---|
-| `constants` | Constantes du format (CHUNK, paliers, bornes, AD). |
-| `hkdf` | HKDF-SHA-256 à sel vide pour chaque étiquette, plus la RFC 5869 A.3. |
-| `sha256` | Empreintes. |
-| `argon2id` | Argon2id (64 Mio, 3 passes) des octets `password_utf8`. |
-| `content` | K_contenu, engagement et `probe` = AES-GCM(K_contenu, nonce(0, faux), en-tête, `probe_plain`) ; refus de `contentKeysChecked`. |
-| `header` | `header(engagement)`, `readHeader(seg0)`. |
-| `nonce` | `nonce(index, last)`, jusqu'à 2^53 − 1. |
-| `encoding` | `b64u`, `unb64u`. |
-| `sizing` | `bucketFor` (chaque frontière de palier ± 1), `segmentCount`, `segmentSize`, `segmentsFor`, `chunksFor`, `footprintFor`, `isSmall`, `reservationFor` (0 à 513), `segmentsNeeded`. |
-| `element` | `elementSealer(taille, premier morceau)` : graine `k` tirée et plages (`pieces`), ou refus (sans aucun tirage). |
-| `manifest` | `sealFinal` : palier, en-tête, `manifest_json` (texte exact), `tail_sha256` (morceau du manifeste chiffré) ; manifeste de 65 532 octets pile et un de plus ; noms à échapper (dont chaque caractère de commande U+0000–U+001F et des caractères invisibles écrits tels quels) ; refus. Le moteur Rust écrit chaque `manifest_json` octet pour octet (`manifest::to_json`) et le relit. |
-| `share` | Partage complet (voir ci-dessous). |
+# Primitives (`primitives-v1.json`)
 
-## Écarts propres à JavaScript
+`argon2id` (64 Mio, 3 passes), `encoding` (base64url strict), `hkdf` (HKDF-SHA-256 à sel vide, RFC 5869 A.3 comprise), `sha256`. Reprises telles quelles de `v2.json`, écrit par l'ancien moteur TypeScript, donc indépendantes du moteur Rust. Rejouées par `engine/core/tests/primitives.rs`.
 
-- `content`, refus de taille (graine de 31 ou 33 octets) : en Rust, `Seed` fait 32 octets par type ; le refus a lieu à sa construction depuis des octets de taille libre (`from_slice`), avec le même message (`graine invalide`). Les octets refusés sont écrits dans le cas (`r`).
-- `content`, K_contenu : le moteur ne la rend pas (elle n'existe que comme poignée du fournisseur). Le test vérifie qu'elle chiffre comme celle du vecteur importée (même sonde AES-GCM).
-- `content.probe` : l'en-tête et `nonce(0, faux)` viennent de `format::header` et `format::nonce`, eux-mêmes rejoués sur les sections `header` et `nonce`.
-- `header`, refus « engagement invalide » (engagement de 31 ou 33 octets) : en Rust, `format::header` prend un `[u8; 32]` ; le cas est sans objet (le test vérifie que le vecteur attend ce refus).
-- `sizing.bucketFor`, entrées `-1` et `0.5` : impossibles en `u64`, sans objet. L'entrée 2^53 est rejouée (`taille_invalide`, comme `Number.isSafeInteger`). `bucket_for` rend un `Result` (`taille_invalide`, `trop_gros`) là où JavaScript levait une exception.
-- `sizing` (`segmentsFor`, `chunksFor`, `footprintFor`, `isSmall`, `reservationFor`) et `element` (`first` égal à `-1` ou `1.5`), entrées `-1` et `0.5` : impossibles en `u64`, donc sans objet. Le test vérifie que le vecteur attend bien le refus (`isSmall(0.5)` valait `true` en JavaScript). Toutes les autres entrées sont rejouées, y compris les tailles au-delà de 2^53 − 1 (`taille_invalide`).
-- `sealFinal` (Rust `seal_final_forme`) : la graine `k` d'une entrée est un `[u8; 32]` et la nature est un type (`FinalKind::Text` ou `File(nettoyage)`). Une graine de 31 octets, ou une valeur de nettoyage inconnue, ne peut donc pas être écrite (JavaScript les écrivait, et la lecture les refusait ou les ignorait). `seal_final` refuse aussi plus de 200 éléments (`MAX_ITEMS`) avec `manifeste_trop_gros`, parce que `manifest::parse` ne les relirait pas ; JavaScript ne les bornait que dans l'interface. Les droits sont passés en texte (`rights`, `keep_ttl_h`) et vérifiés par `Rights::new` (`droits_invalides`).
-- `elementSealer` (Rust `ElementSealer`) ne lit pas de fichier : l'hôte lit la plage `range(j)` et la passe à `piece(j, octets)`. Une plage de mauvaise taille donne `lecture_incomplete`, comme la lecture d'un `Blob` modifié dans JavaScript.
-- Lecture du manifeste (`manifest::parse`), entrées qu'aucun moteur Shhdrop n'écrit : comme `JSON.parse`, une clé répétée garde sa dernière valeur et un BOM initial est retiré (TextDecoder) ; mais une imbrication de plus de 128 niveaux, ou un nombre hors des f64 finis (`1e400`, `Infinity` pour JavaScript), sont refusés (`paquet_corrompu`) même dans un champ inconnu, là où JavaScript les acceptait.
-- Demi-paire UTF-16 isolée échappée (`\ud800`, écrite par `JSON.stringify` pour un nom mal formé) : le générateur n'en met plus dans les noms (une chaîne Rust ne peut pas la porter). Le moteur Rust la lit comme U+FFFD (ce que JavaScript affichait déjà) et écrit U+FFFD ; une paire valide échappée (`\ud83d\ude00`) reste 😀. Cas construits dans `engine/core/tests/manifest.rs`.
+# Fichier d'une conversation (`fichier-v1.json`)
 
-## `share`
-
-Il contient une note de 10 octets (`Allo été`, morceau 0), un petit fichier de 100 000 octets (morceaux 1 et 2, dans le segment 0 partagé) et un fichier de 9 Mio (segments 1 à 3 ; sa dernière pièce n'occupe que 16 des 64 morceaux du segment 3), avec les droits `enregistrer`. Le palier est 400 (7 segments). Les segments 4 et 5 ne contiennent rien, et le morceau du manifeste est le dernier du segment 6.
-
-Le vecteur donne aussi la graine `r`, K_contenu, l'engagement, l'en-tête et le morceau du manifeste `tail` (en entier) avec `manifest_json`.
-
-Pièces chiffrées (`items[].pieces`) : `seg`, `from`, `chunks`, `len` et `sha256` pour chacune. Celles du segment 0 sont **en entier** (`b64u`, avec les 48 octets nuls réservés à l'en-tête quand la pièce commence au morceau 0). Celles des segments 1 à 3 (≈ 9 Mio) ne donnent que `first64` et `last64` : on les retrouve en rechiffrant le clair (xorshift32) sous `k`, puis on compare l'empreinte.
-
-Fichier du serveur : `segments[n].size`. Pour assembler, on part de zéros, on pose chaque pièce (segment 0 : à 0 si elle commence au morceau 0, sinon à 48 + from × 65 552 ; autres segments : à from × 65 552), puis l'en-tête aux octets 0 à 47 du segment 0 et `tail` dans les 65 552 derniers octets du dernier segment. `sha256_zero_filled` est l'empreinte de chaque segment ainsi assemblé. Les morceaux non écrits sont remplis d'aléa par le vrai serveur et ne sont jamais lus. `opened` donne ce que `openStream` lit après l'ouverture (engagement → manifeste) : le manifeste et l'empreinte de chaque élément.
-
-# Cas limites (`v2-limites.json`)
-
-Supplément de `v2.json` (audit M7 du 11 novembre), **produit par le moteur Rust** et non par l'ancien moteur : `engine/core/tests/limites.rs` l'écrit (`SHH_GEN_LIMITES=1 cargo test -p shhdrop-core --test limites`), de façon déterministe, puis le relit. Sans la variable, le test échoue si le fichier n'est plus exactement celui que le moteur produit, et rejoue chaque cas à partir de ses seules entrées. Les apps devront le rejouer comme `v2.json`. Un changement voulu du format reste un nouveau fichier ; régénérer celui-ci n'est permis que pour ajouter des cas, après relecture du diff. Coupe du 30 décembre 2026 : la section `argon2id` (mots de passe des partages).
-
-Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit). Aléa : flux SHA-256 en mode compteur, bloc i = SHA-256(UTF-8(`shhdrop/vecteurs/v2-limites/` + étiquette) ‖ i sur 4 octets gros-boutistes) ; les graines tirées sont écrites dans chaque cas (`k`, `r`), il suffit de les rejouer.
-
-| Clé | Contenu |
-|---|---|
-| `shares` | Partage complet : chaque élément (`kind`, `name`, `mime`, `first`, clair `plain`, graine `k`) chiffré par un scelleur, `sealFinal` sous R (`r`, droits `enregistrer`), puis ouverture par le lecteur et relecture de chaque élément. Sorties : `pieces` (par élément : `seg`, `from`, `chunks`, `len`, `sha256`), puis `bucket`, `header`, `tail_sha256`, `manifest_json` (texte exact) et `opened` (`len`, `sha256` de chaque élément relu), ou `error` au scellement. Cas : note de 100 000 points de code (acceptée) et 100 001 (`texte_trop_long`), 400 000 octets (100 000 emoji, acceptée) et 400 001 (`texte_trop_long`), note vide, BOM initial gardé, UTF-8 invalide, demi-paire UTF-16 codée, UTF-8 tronqué (`texte_invalide`) ; fichier qui finit pile à la fin du morceau B − 2 (le morceau B − 1 est celui du manifeste) pour B = 16 et B = 80, puis un octet de plus (palier suivant) ; manifeste de 200 éléments (accepté) et de 201 (`manifeste_trop_gros`). |
-
-Notes à l'usage des apps :
-
-- **Note (`kind: text`) au scellement** : le moteur refuse au manifeste une note que le lecteur refuserait (UTF-8 strict, au plus 100 000 points de code, `texte_invalide` / `texte_trop_long`). Le scelleur garde le verdict du texte qu'il a chiffré (`ElementSealer::check_note`) ; une app passe par `FinalEntry::note(&scelleur, nom, type)` et `FinalEntry::file(…)`, qui prennent aussi la taille, la place et la graine du scelleur.
+Écrit par `fichier-v1.py` (Python et `cryptography`, sans le moteur), rejoué par `engine/core/tests/fichier.rs`. Pour chaque fichier (`nom`, `mime`, `taille`, graines `r` et `k`, clair décrit dans `about`) : `palier`, puis par segment sa `taille`, les `debut` premiers octets (`sha256_debut`, en-tête compris) et le morceau du manifeste (`sha256_fin`, dernier segment). Entre les deux, du bourrage au hasard. Format : `engine/core/src/fichier.rs`.
 
 # Vecteurs du salon (`salon-v4.json`)
 
@@ -84,9 +32,9 @@ Référence octet pour octet du moteur du salon (`engine/salon`) : clés, trames
 
 **Régénéré le 13 novembre.** Aucun cas existant de `cles`, `trames`, `messages`, `texte`, `pseudo` ou `effacement` ne change d'un octet. Ajouts : `cles[].k_maitre` ; sorte de message `rotation` (`messages.encode` : `rotation`, `rotation_n_max` ; `messages.decode` : `rotation_*` ; `trames.coherence` : `rotation_e0_*`, 56 cas au lieu de 48). **Un changement** : `empreinte`, le code de vérification passe de 4 à 5 groupes de 5 chiffres (les quatre premiers groupes sont ceux d'avant) ; comme pour `effacement` le même jour, c'est une fonction pure d'affichage, pas un format sur le fil, d'où un remplacement ici plutôt qu'un nouveau fichier.
 
-Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit : tout est en hex, y compris les trames, et les messages ne donnent leurs octets qu'en hex). Les entrées « dérivées » viennent de SHA-256 d'une étiquette : bloc i = SHA-256(UTF-8(`shhdrop/vecteurs/salon-v3/` + étiquette) ‖ i sur 4 octets gros-boutistes), blocs mis bout à bout ; les valeurs obtenues sont écrites dans chaque cas.
+Conventions (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit : tout est en hex, y compris les trames, et les messages ne donnent leurs octets qu'en hex). Les entrées « dérivées » viennent de SHA-256 d'une étiquette : bloc i = SHA-256(UTF-8(`shhdrop/vecteurs/salon-v3/` + étiquette) ‖ i sur 4 octets gros-boutistes), blocs mis bout à bout ; les valeurs obtenues sont écrites dans chaque cas.
 
-Octets décrits (`charge`, `bytes`, `in`) : `{"hex"}`, `{"utf8"}`, `{"repeat": {"unit" (hex), "n", "then" (hex, facultatif)}}` ou `{"xorshift32": {"seed", "len"}}` (comme dans `v2.json`). Les textes sont en hex UTF-8 : les invisibles et les caractères de contrôle restent lisibles. Une sortie de texte est `out_hex`, ou `out_len` et `out_sha256` quand elle dépasse 256 octets.
+Octets décrits (`charge`, `bytes`, `in`) : `{"hex"}`, `{"utf8"}`, `{"repeat": {"unit" (hex), "n", "then" (hex, facultatif)}}` ou `{"xorshift32": {"seed", "len"}}` (x ^= x << 13, x ^= x >>> 17, x ^= x << 5 sur 32 bits, état initial `seed` ; chaque nouvel état donne 4 octets petit-boutistes). Les textes sont en hex UTF-8 : les invisibles et les caractères de contrôle restent lisibles. Une sortie de texte est `out_hex`, ou `out_len` et `out_sha256` quand elle dépasse 256 octets.
 
 | Clé | Contenu |
 |---|---|
@@ -126,7 +74,7 @@ Référence du compte par passkey et clé de récupération (conception `docs/co
 
 **Régénéré le 30 décembre 2026.** `pseudo` : une seule règle, 3 à 24 caractères sans `-` (D42-159, D42-188) ; champ `nouveau` retiré, tirets et deux caractères refusés. `coffre_prive`, cas `petit` : les listes `salons`, `recus`, `rejoints` et `envois` de l'ancien service sont retirées (comptes remis à zéro, aucun ancien coffre à lire).
 
-Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit). Textes d'entrée en hex UTF-8 (`entree_hex`, `json_hex`). Entrées fixes : SHA-256(UTF-8(`shhdrop/vecteurs/compte-v3/` + étiquette)), tronqué (`prf/a`, `k_compte/a` sur 32 octets ; `recup/a`, `h/a` sur 16 ; `nonce/prf/a`, `nonce/recup/a`, `nonce/SHH-PROF1/petit` sur 12…).
+Conventions (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit). Textes d'entrée en hex UTF-8 (`entree_hex`, `json_hex`). Entrées fixes : SHA-256(UTF-8(`shhdrop/vecteurs/compte-v3/` + étiquette)), tronqué (`prf/a`, `k_compte/a` sur 32 octets ; `recup/a`, `h/a` sur 16 ; `nonce/prf/a`, `nonce/recup/a`, `nonce/SHH-PROF1/petit` sur 12…).
 
 | Clé | Contenu |
 |---|---|
@@ -148,7 +96,7 @@ Clé sous laquelle un appareil range son contenu, scellée par la clé du compte
 
 # Identité du compte (`identite-v1.json`)
 
-Clé d'identité du compte, certificat d'appareil et code de sécurité (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5). **Un seul auteur** : le moteur Rust (`engine/salon/tests/identite.rs`, `SHH_GEN_IDENTITE=1 cargo test -p shhdrop-salon --test identite`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées (signature revérifiée sur l'énoncé écrit à part, code recalculé avec SHA-512 directement). Un certificat et deux codes ont été calculés par un programme indépendant (Python : `cryptography`, `hashlib`) et sont écrits dans le test, avec le cas 1 de la RFC 8032 §7.1. Mêmes conventions que `v2.json` (hex minuscule, clés triées, 2 espaces, LF final, `{ "error": … }`). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/identite-v1/` + étiquette)). La construction exacte est rappelée dans `about`.
+Clé d'identité du compte, certificat d'appareil et code de sécurité (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5). **Un seul auteur** : le moteur Rust (`engine/salon/tests/identite.rs`, `SHH_GEN_IDENTITE=1 cargo test -p shhdrop-salon --test identite`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées (signature revérifiée sur l'énoncé écrit à part, code recalculé avec SHA-512 directement). Un certificat et deux codes ont été calculés par un programme indépendant (Python : `cryptography`, `hashlib`) et sont écrits dans le test, avec le cas 1 de la RFC 8032 §7.1. Conventions (hex minuscule, clés triées, 2 espaces, LF final, `{ "error": … }`). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/identite-v1/` + étiquette)). La construction exacte est rappelée dans `about`.
 
 | Clé | Contenu |
 |---|---|
@@ -238,35 +186,9 @@ Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-
 
 Les `trames` ont été vérifiées par une seconde écriture du calcul (XChaCha20-Poly1305 de `node:crypto`, client web d'essai, retiré le 30 décembre 2026). Rejoué par le serveur Go (`server/internal/boites/boites_test.go` : refus de la couche `en-tete`, au dépôt). Hors des vecteurs (règle de réception du moteur, `Conversation::recevoir_trame`) : le contenu suit l'en-tête (Commit en trames de contrôle seulement, message applicatif jamais), et un morceau n'est recollé que dans une trame de contrôle (dans une autre, volatile comprise : `en_tete_invalide`).
 
-## Empreinte des fichiers (`v2-empreinte.json`)
-
-Extension facultative du manifeste v2 (spec §29.3) : champ `sha256` d'une entrée de fichier, 64 chiffres hexadécimaux minuscules, écrit après `clean`. `read` : manifestes et empreinte attendue à la lecture (`null` : ignorée) ; `write` : entrée et `manifest_json` exact. Lu par `engine/core/tests/empreinte.rs`. `v2.json` n'est pas modifié : sans empreinte, le manifeste reste identique octet pour octet.
-
-## Nom du partage (`v2-titre.json`)
-
-Extension facultative du manifeste v2 (spec §29.3) : champ `title`, écrit après `keep_ttl_h` et avant `items`. **Produit par le moteur Rust** : `engine/core/tests/titre.rs` l'écrit (`SHH_GEN_TITRE=1 cargo test -p shhdrop-core --test titre`) à partir de tables dont les sorties sont écrites à la main, puis le relit ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur. `v2.json` n'est pas modifié : sans titre, le manifeste reste identique octet pour octet.
-
-Mêmes conventions que `v2.json`. Textes en hex UTF-8 (`in_hex`, `title_hex`, `title_in_hex`) : les invisibles restent lisibles ; `null` : aucun titre. Graine `k` et `r` : SHA-256(UTF-8(`shhdrop/vecteurs/v2-titre/` + étiquette)).
-
-| Clé | Contenu |
-|---|---|
-| `constants` | `TITLE_MAX` (80 points de code après nettoyage). |
-| `clean` | Entrée → titre lu (`title_hex`, lecture tolérante : `null` si vide ou trop long) et `seal` (`title_hex`, ou `titre_trop_long`). Blancs Unicode, commandes C0/DEL/C1, inversions et isolats de sens, LRM/RLM/ALM, largeur nulle, BOM, étiquettes, U+FE0E ; séquences emoji gardées (U+200D, U+FE0F) ; NFC après le retrait ; 80 et 81 points de code, 80 et 81 emoji, compte après nettoyage et après NFC (U+0344) ; U+200D et U+FE0F seuls ou entre des blancs : aucun titre. |
-| `read` | `manifest_json` → `title_hex` : absent, nombre, `null`, tableau, objet, vide, blancs, nettoyé à la lecture, 81 points de code, demi-paire isolée (U+FFFD), clé répétée, champ après `items`. Jamais une erreur. |
-| `write` | Droits, durée, titre demandé (`title_in_hex`, nettoyé par `title_for_seal`) → `manifest_json` exact. |
-| `seal` | `seal_final_forme` au palier canonique / `sealFinal` : `r`, une entrée de fichier, titre → `bucket`, `header`, `tail_sha256`, `manifest_json`, ou `error` (`titre_trop_long`). |
-
 # Rétrogradation (`retrogradation-v1.json`)
 
 KeyPackage MLS de la suite 0x0001 au certificat d'appareil valide de B (plan de l'étape 2, tâche 3) : toute création de conversation avec lui échoue avec `suite_refusee`, la suite étant lue avant la credential ; l'essai contre le vrai serveur le sert par une réponse d'annuaire interceptée (`engine/messagerie/tests/reel/demandes.rs`, B créé avec la graine du vecteur ; le serveur refuse tout KeyPackage de moins de 2 432 octets) : A refuse, sans boîte créée ni jeton dépensé. **Un seul auteur** : le moteur Rust (`engine/salon/tests/compte_mls.rs`, test `retrogradation_refusee`). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois puis gardé (pour le refaire : effacer le fichier, puis `SHH_GEN_RETROGRADATION=1 cargo test -p shhdrop-salon --test compte_mls`) ; le test le relit et vérifie le refus, et échoue si le fichier manque. Clé d'identité de B : graine = SHA-256(UTF-8(`shhgone/vecteurs/retrogradation-v1/graine-b`)).
-
-# Sans bourrage (`v7-sans-bourrage.json`, D42-99)
-
-Taille réelle d'un nouveau partage (`exact_bucket` : ⌈fin des données / 64 Kio⌉ + 1 morceaux, au plus le plus grand palier de la formule) et nombres de morceaux acceptés par un lecteur (`bucket_lisible` : palier canonique parmi tous les paliers connus, ou taille réelle ; de 1 à `read_max_bucket`). Produit par `v7-sans-bourrage.py` (Python, indépendant des moteurs : `python3 -I engine/vectors/v7-sans-bourrage.py > engine/vectors/v7-sans-bourrage.json`) ; rejoué par le moteur Rust (`tests/sans_bourrage.rs`). Les apps doivent lire les deux formes dès le départ. Conception : `docs/conception/specs/2026-12-05-sans-bourrage.md`.
-
-# Empaquetage contigu (`v8-empaquetage.json`, campagne d'essais n° 23)
-
-Décision du propriétaire du 6 décembre 2026 (« 2 Go = 2 Go de fichiers quel que soit leur nombre », constat ENVOI-9 ; spec §41.14) : tout élément occupe ⌈taille / 64 Kio⌉ morceaux consécutifs, à toute place, à cheval sur des segments s'il le faut. `pieces` : plages d'un élément de `size` octets placé au morceau `first` d'une formule (une par segment touché), ou refus (`taille_invalide`, `trop_gros`) ; `chunks_needed` : Σ ⌈taille / 64 Kio⌉ d'une liste et formules où elle tient (`tient` : au plus `data_chunks`). Produit par `v8-empaquetage.py` (Python, indépendant des moteurs : `python3 -I engine/vectors/v8-empaquetage.py > engine/vectors/v8-empaquetage.json`) ; rejoué par le moteur Rust (`tests/empaquetage.rs`). Les trois cas `place_invalide` de la section `element` de `v2.json` (`65537@63`, `4194303@1`, `4194304@32`) sont **remplacés** : ces places sont acceptées ; `v2.json` n'est pas modifié, son lecteur (`tests/vectors.rs`) saute ces trois cas en le vérifiant. `segmentsNeeded` (section `sizing`) décrit l'ancien empaquetage : toujours rejoué, plus utilisé pour la place.
 
 # WebSocket des boîtes (`boites-ws-v1.json`)
 
@@ -278,7 +200,7 @@ Suite du protocole ci-dessus pour les fichiers de la messagerie (conception `doc
 
 # Message protégé et question (`protege-v1.json`)
 
-Message protégé (Face ID ou code de 4 chiffres) et question jugée par l'expéditeur (conception `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §3 et §3 bis ; module `engine/salon/src/messages_conv.rs`). **Un seul auteur** : le moteur Rust (`engine/salon/src/messages_conv/tests.rs`, `SHH_GEN_PROTEGE=1 cargo test -p shhdrop-salon --lib messages_conv`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées. Un coffre à code (clé Argon2id et chiffré) a été calculé par un programme indépendant (Python : `cryptography` pour Argon2id, PyNaCl pour XChaCha20-Poly1305) et est écrit dans le test (`reference_independante`). Mêmes conventions que `v2.json` (hex minuscule, clés triées, 2 espaces, LF final) ; les messages sont du texte (`json`, octets UTF-8 exacts). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/protege-v1/` + étiquette)), tronqué à la taille voulue. Pas de lecture par le site ni par le serveur : la messagerie ne vit que dans les apps (décision du 24 décembre), qui passent par ce moteur.
+Message protégé (Face ID ou code de 4 chiffres) et question jugée par l'expéditeur (conception `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §3 et §3 bis ; module `engine/salon/src/messages_conv.rs`). **Un seul auteur** : le moteur Rust (`engine/salon/src/messages_conv/tests.rs`, `SHH_GEN_PROTEGE=1 cargo test -p shhdrop-salon --lib messages_conv`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées. Un coffre à code (clé Argon2id et chiffré) a été calculé par un programme indépendant (Python : `cryptography` pour Argon2id, PyNaCl pour XChaCha20-Poly1305) et est écrit dans le test (`reference_independante`). Conventions (hex minuscule, clés triées, 2 espaces, LF final) ; les messages sont du texte (`json`, octets UTF-8 exacts). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/protege-v1/` + étiquette)), tronqué à la taille voulue. Pas de lecture par le site ni par le serveur : la messagerie ne vit que dans les apps (décision du 24 décembre), qui passent par ce moteur.
 
 | Clé | Contenu |
 |---|---|

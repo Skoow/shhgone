@@ -9,19 +9,17 @@
 //! **Réception.** Dernier segment d'abord (clé, taille confirmée), puis les autres dans l'ordre,
 //! chacun vérifié avant d'être écrit. Fini : dit au serveur, une fois rangé.
 use crate::conversations::Erreur;
-use crate::crypto;
 use crate::fil::Piece;
 use crate::garde::{Secret, octets};
+use crate::hasard;
 use crate::protocole::Place;
 use crate::transport::SurFichier;
 use serde_json::{Value, json};
-use shhdrop_core::elements::segments_for;
+use shhdrop_core::Error;
 use shhdrop_core::encoding::b64u;
-use shhdrop_core::fichier::{Fichier, cle, ouvrir, plage};
+use shhdrop_core::fichier::{Fichier, cle, ouvrir, plage, segments_utiles};
 use shhdrop_core::format::{segment_count, segment_size};
-use shhdrop_core::{Error, Seed};
 use shhdrop_salon::Graine;
-use zeroize::Zeroizing;
 
 /// Fichiers servis à la fois, un segment chacun.
 pub(crate) const A_LA_FOIS: usize = 3;
@@ -164,13 +162,9 @@ pub(crate) struct Transit {
     faux: u32,
 }
 
-fn graine(r: &Graine) -> Seed {
-    Seed::from_bytes(*r.as_bytes())
-}
-
 /// Segments qui portent le fichier ; un pour un fichier vide.
 fn utiles(p: &Piece) -> u32 {
-    segments_for(p.taille).map_or(0, |n| n.max(1) as u32)
+    segments_utiles(p.taille).max(1) as u32
 }
 
 /// La pièce attend un pas ; pour la mienne, tant que son message attend.
@@ -282,7 +276,7 @@ impl Transit {
             return Pas::Rien;
         };
         let f = Fichier {
-            r: &graine(&p.r),
+            r: p.r.as_bytes(),
             k: k.as_bytes(),
             nom: &p.nom,
             mime: &p.mime,
@@ -290,7 +284,7 @@ impl Transit {
         };
         let deja = scelles.get(self.n as usize);
         let neuf = deja.is_none();
-        match f.sceller(&crypto(), self.n, clair, deja) {
+        match f.sceller(&hasard(), self.n, clair, deja) {
             Ok((octets, empreinte)) => {
                 self.scelle = Some(octets);
                 if !neuf {
@@ -377,10 +371,10 @@ impl Transit {
         let Transfert::Reception { k, faits, .. } = &mut p.transfert else {
             return Pas::Rien;
         };
-        let (c, r) = (crypto(), graine(&p.r));
+        let r = p.r.as_bytes();
         let connue = k.is_some();
         if !connue {
-            match cle(&c, &r, p.palier, p.taille, segment) {
+            match cle(r, p.palier, p.taille, segment) {
                 Ok(x) => *k = Some(Graine::remplir(|o| o.copy_from_slice(&*x))),
                 Err(_) => return self.faux(t, p),
             }
@@ -390,10 +384,10 @@ impl Transit {
             return Pas::Change;
         }
         let Some(k) = k else { return Pas::Rien };
-        match ouvrir(&c, &r, k.as_bytes(), p.palier, p.taille, self.n, segment) {
-            Ok(mut clair) => Pas::App(Quoi::Ecrire {
+        match ouvrir(r, k.as_bytes(), p.palier, p.taille, self.n, segment) {
+            Ok(clair) => Pas::App(Quoi::Ecrire {
                 de: plage(p.taille, self.n).0,
-                octets: Zeroizing::new(std::mem::take(&mut *clair)),
+                octets: clair,
             }),
             Err(_) => self.faux(t, p),
         }

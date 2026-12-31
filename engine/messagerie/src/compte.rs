@@ -9,7 +9,6 @@
 use crate::annuaire::{
     Erreur, INVALIDE, Methode, Reponse, Requete, dec, effacer, entier, objet, requete, tab,
 };
-use crate::crypto;
 use p256::ecdsa::Signature;
 use serde_json::{Map, Value, json};
 use shhdrop_core::cles::compte_par_prf;
@@ -125,7 +124,7 @@ pub(crate) fn passkey_lue(octets: &[u8]) -> Resultat<(Vec<u8>, Option<Cle>, bool
 /// ([`enveloppe_cle`], `shhdrop_core::cles::compte_par_recup`).
 pub fn rouvrir(h: &[u8; 16], cred: &[u8], enveloppes: &[Enveloppe]) -> Option<Cle> {
     let (id, prf, _) = passkey_lue(cred).ok()?;
-    compte_par_prf(&crypto(), h, &id, &*prf?, enveloppes).ok()
+    compte_par_prf(h, &id, &*prf?, enveloppes).ok()
 }
 
 // ---------------------------------------------------------------- compte neuf

@@ -9,7 +9,7 @@ use shhdrop_core::cles::{
     ouvrir_contenu, sceller_contenu, tirer,
 };
 use shhdrop_core::compte::CleRecup;
-use support::{hex, no_random, platform, replay, unhex};
+use support::{alea, hex, no_random, replay, unhex};
 use zeroize::Zeroizing;
 
 fn arr<const N: usize>(v: &Value) -> [u8; N] {
@@ -28,16 +28,13 @@ fn cle_du_contenu_scellee_et_rouverte_comme_les_vecteurs() {
         let p = replay(vec![unhex(c["nonce"].as_str().unwrap())]);
         let s = sceller_contenu(&p, &k, &h, &arr(&c["k_contenu"])).unwrap();
         assert_eq!(hex(&s), c["scellee"]);
-        assert_eq!(
-            hex(&*ouvrir_contenu(&p, &k, &h, &s).unwrap()),
-            c["k_contenu"]
-        );
+        assert_eq!(hex(&*ouvrir_contenu(&k, &h, &s).unwrap()), c["k_contenu"]);
     }
     let refus = v["refus"].as_array().unwrap();
     assert_eq!(refus.len(), 7);
     for c in refus {
         let (k, h) = (arr(&c["k_compte"]), arr(&c["h"]));
-        let r = ouvrir_contenu(&platform(1), &k, &h, &arr(&c["scellee"]));
+        let r = ouvrir_contenu(&k, &h, &arr(&c["scellee"]));
         assert_eq!(r.err(), Some(Error::PaquetCorrompu), "{}", c["nom"]);
     }
 }
@@ -45,13 +42,13 @@ fn cle_du_contenu_scellee_et_rouverte_comme_les_vecteurs() {
 /// Aucun octet changé ne passe, et deux scellements ne partagent pas leur nonce.
 #[test]
 fn cle_du_contenu_changee_refusee() {
-    let p = platform(2);
+    let p = alea(2);
     let (k, h, c) = ([1; 32], [2; 16], tirer::<32>(&p).unwrap());
     let s = sceller_contenu(&p, &k, &h, &c).unwrap();
     for i in 0..s.len() {
         let mut x = s;
         x[i] ^= 0x80;
-        assert!(ouvrir_contenu(&p, &k, &h, &x).is_err(), "octet {i}");
+        assert!(ouvrir_contenu(&k, &h, &x).is_err(), "octet {i}");
     }
     assert_ne!(sceller_contenu(&p, &k, &h, &c).unwrap()[..12], s[..12]);
     let r = sceller_contenu(&no_random(), &k, &h, &c);
@@ -62,11 +59,11 @@ fn cle_du_contenu_changee_refusee() {
 
 #[test]
 fn cle_du_compte_rouverte_par_sa_passkey_ou_par_la_cle_de_recuperation_seulement() {
-    let p = platform(3);
+    let p = alea(3);
     let (h, id, prf, k) = ([4; 16], &b"passkey"[..], [5; 32], [6; 32]);
     let e = enveloppe_prf(&p, &h, id, &prf, &k).unwrap();
     let autre = enveloppe_prf(&p, &h, id, &[7; 32], &k).unwrap();
-    let ouvre = |h, id, prf, l: &[_]| compte_par_prf(&p, h, id, prf, l).ok().map(|k| *k);
+    let ouvre = |h, id, prf, l: &[_]| compte_par_prf(h, id, prf, l).ok().map(|k| *k);
     // Passkey à plusieurs sorties : la première enveloppe qui s'ouvre.
     assert_eq!(ouvre(&h, id, &prf, &[autre, e]), Some(k));
     assert_eq!(ouvre(&h, id, &prf, &[]), None);
@@ -76,7 +73,7 @@ fn cle_du_compte_rouverte_par_sa_passkey_ou_par_la_cle_de_recuperation_seulement
 
     let recup = |r| CleRecup::new(Zeroizing::new([r; 16]));
     let e = enveloppe_recup(&p, &h, &recup(8), &k).unwrap();
-    let ouvre = |h, r, e| compte_par_recup(&p, h, &recup(r), e).ok().map(|k| *k);
+    let ouvre = |h, r, e| compte_par_recup(h, &recup(r), e).ok().map(|k| *k);
     assert_eq!(ouvre(&h, 8, &e), Some(k));
     assert_eq!(ouvre(&h, 9, &e), None);
     assert_eq!(ouvre(&[0; 16], 8, &e), None);

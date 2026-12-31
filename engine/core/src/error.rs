@@ -19,46 +19,21 @@ pub enum Error {
     /// Jeton anonyme (Privacy Pass) : clé, réponse ou jeton mal formés, ou signature fausse
     /// (conception du paiement §7).
     JetonInvalide,
-    /// Graine de contenu R qui ne fait pas 32 octets (`checkSeed`).
-    GraineInvalide,
     /// Le fournisseur n'a pas pu importer une clé ou chiffrer (lot mal formé, poignée inconnue,
     /// échec de WebCrypto) : jamais un échec d'ouverture, qui reste `PaquetCorrompu`.
     ChiffrementEchec,
-    /// `bucketFor` : fin des données au-delà de 2^53 − 1 (`Number.isSafeInteger`).
-    TailleNonSure,
     /// Données au-delà du plus grand palier (2 Gio).
     TropGros,
-    /// Droits de création inconnus, « coffre » sans durée valide, ou durée hors « coffre ».
-    DroitsInvalides,
     /// Pièce demandée qui n'existe pas (indice hors de `pieces`).
     SegmentInvalide,
-    /// Pièce déjà chiffrée une fois : jamais deux chiffrements sous la même clé et le même nonce.
-    SegmentDejaProduit,
     /// Octets lus par l'hôte qui ne font pas exactement la plage demandée (fichier modifié).
     LectureIncomplete,
-    /// `sealFinal` : aucun élément gardé.
-    Vide,
     /// Manifeste de plus de MANIFEST_MAX octets, ou de plus de MAX_ITEMS éléments.
     ManifesteTropGros,
-    /// Note de plus de 4 × TEXT_MAX octets UTF-8, ou de plus de TEXT_MAX points de code.
-    TexteTropLong,
-    /// Note qui n'est pas de l'UTF-8 strict, ou dont le scelleur n'a pas chiffré le texte.
-    TexteInvalide,
-    /// Deux éléments gardés qui partagent un morceau.
-    Chevauchement,
-    /// K_contenu qui a déjà chiffré un manifeste : une finalisation tire une R neuve.
-    CleDejaUtilisee,
-    /// Lecteur : indice d'élément hors du manifeste.
-    ElementInexistant,
-    /// Lecteur : aperçu (`item`) d'un fichier de plus de PREVIEW_MAX octets, ou dont la mémoire est
-    /// refusée ; `stream_item` le lit.
-    TropGrosPourApercu,
     /// Pseudo hors de 3 à 24 graphèmes.
     PseudoLongueur,
     /// Pseudo avec un caractère refusé (émoji, ponctuation, marque mal placée…).
     PseudoCaracteres,
-    /// Nom du partage de plus de `manifest::TITLE_MAX` points de code après nettoyage.
-    TitreTropLong,
     /// Clé de récupération : ni 32 ni 27 (ancienne clé) caractères une fois blancs et tirets retirés.
     CleRecupLongueur,
     /// Clé de récupération : caractère hors de l'alphabet de Crockford (ou hors des symboles de
@@ -81,25 +56,13 @@ impl Error {
             Error::AleatoireIndisponible => "aleatoire_indisponible",
             Error::PaquetCorrompu => "paquet_corrompu",
             Error::JetonInvalide => "jeton_invalide",
-            Error::GraineInvalide => "graine invalide",
             Error::ChiffrementEchec => "chiffrement_echec",
-            Error::TailleNonSure => "taille_invalide",
             Error::TropGros => "trop_gros",
-            Error::DroitsInvalides => "droits_invalides",
             Error::SegmentInvalide => "segment_invalide",
-            Error::SegmentDejaProduit => "segment_deja_produit",
             Error::LectureIncomplete => "lecture_incomplete",
-            Error::Vide => "vide",
             Error::ManifesteTropGros => "manifeste_trop_gros",
-            Error::TexteTropLong => "texte_trop_long",
-            Error::TexteInvalide => "texte_invalide",
-            Error::Chevauchement => "chevauchement",
-            Error::CleDejaUtilisee => "cle_deja_utilisee",
-            Error::ElementInexistant => "element_inexistant",
-            Error::TropGrosPourApercu => "trop_gros_pour_apercu",
             Error::PseudoLongueur => "pseudo_longueur",
             Error::PseudoCaracteres => "pseudo_caracteres",
-            Error::TitreTropLong => "titre_trop_long",
             Error::CleRecupLongueur => "cle_recup_longueur",
             Error::CleRecupCaractere => "cle_recup_caractere",
             Error::CleRecupControle => "cle_recup_controle",
@@ -135,29 +98,11 @@ mod tests {
             "aleatoire_indisponible"
         );
         assert_eq!(Error::PaquetCorrompu.to_string(), "paquet_corrompu");
-        assert_eq!(Error::GraineInvalide.to_string(), "graine invalide");
         assert_eq!(Error::ChiffrementEchec.to_string(), "chiffrement_echec");
-        assert_eq!(Error::TailleNonSure.to_string(), "taille_invalide");
         assert_eq!(Error::TropGros.to_string(), "trop_gros");
-        assert_eq!(Error::DroitsInvalides.to_string(), "droits_invalides");
         assert_eq!(Error::SegmentInvalide.to_string(), "segment_invalide");
-        assert_eq!(
-            Error::SegmentDejaProduit.to_string(),
-            "segment_deja_produit"
-        );
         assert_eq!(Error::LectureIncomplete.to_string(), "lecture_incomplete");
-        assert_eq!(Error::Vide.to_string(), "vide");
         assert_eq!(Error::ManifesteTropGros.to_string(), "manifeste_trop_gros");
-        assert_eq!(Error::TexteTropLong.to_string(), "texte_trop_long");
-        assert_eq!(Error::TexteInvalide.to_string(), "texte_invalide");
-        assert_eq!(Error::Chevauchement.to_string(), "chevauchement");
-        assert_eq!(Error::CleDejaUtilisee.to_string(), "cle_deja_utilisee");
-        assert_eq!(Error::ElementInexistant.to_string(), "element_inexistant");
-        assert_eq!(
-            Error::TropGrosPourApercu.to_string(),
-            "trop_gros_pour_apercu"
-        );
-        assert_eq!(Error::TitreTropLong.to_string(), "titre_trop_long");
         assert_eq!(Error::PseudoLongueur.to_string(), "pseudo_longueur");
         assert_eq!(Error::PseudoCaracteres.to_string(), "pseudo_caracteres");
         assert_eq!(Error::JetonInvalide.to_string(), "jeton_invalide");

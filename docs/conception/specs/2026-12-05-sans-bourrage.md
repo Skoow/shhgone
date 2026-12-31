@@ -1,5 +1,7 @@
 # Partages sans bourrage (D42-99) — plan et conception
 
+> **Historique.** L'ancien service décrit ici est retiré depuis le 30 décembre 2026 (D42-216). Référence actuelle : `2026-12-14-messagerie-design.md` et `2026-12-24-messagerie-decisions-design.md`.
+
 Décision du propriétaire du 4 décembre 2026 : plus de bourrage ni de paliers sur le disque. Un partage occupe sa taille réelle chiffrée. Raison : la taille se voit déjà pendant l'envoi et le contenu reste chiffré ; grossir ne fait que consommer du disque. Ce document remplace l'évaluation D42-93 (paliers tous les 1 Gio, abandonnée).
 
 ## 1. Ce qui change, ce qui ne change pas

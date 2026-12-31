@@ -19,15 +19,15 @@ mod support;
 
 use serde_json::{Map, Value, json};
 use shhdrop_core::Error;
+use shhdrop_core::aes::CleAes;
 use shhdrop_core::compte::{
     CRED_ID_MAX, CleRecup, ENVELOPPE_LEN, PSEUDOS_RESERVES, RECUP_ANCIEN_LEN, RECUP_LEN,
     RECUP_TEXTE_LEN, ad_enveloppe_prf, ad_enveloppe_recup, cle_appareil, cle_prive, cle_profil,
     contient_cle_recup, entree_prf, kek_prf, pseudo_canon, pseudo_reserve, sel_prf,
 };
 use shhdrop_core::kdf::{hkdf, sha256};
-use shhdrop_core::platform::Key;
 use support::pseudo::{pseudo_json, section_pseudo, utf8_hex};
-use support::{block_on, hex, platform, splitmix, unhex};
+use support::{hex, splitmix, unhex};
 use zeroize::Zeroizing;
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/compte-v3.json");
@@ -53,21 +53,18 @@ fn recup(r: [u8; 16]) -> CleRecup {
 
 /// AES-256-GCM natif (RustCrypto, fournisseur des apps) à nonce donné : nonce ‖ chiffré ‖ tag.
 fn aes_natif(cle: &[u8; 32], nonce: &[u8; 12], ad: &[u8], clair: &[u8]) -> Vec<u8> {
-    let p = platform(1);
-    let k = block_on(Key::import(&p, Zeroizing::new(*cle))).unwrap();
-    let ct = block_on(k.seal_batch(ad, &[*nonce], clair, clair.len())).unwrap();
-    [nonce.as_slice(), &ct[..]].concat()
+    let mut o = nonce.to_vec();
+    o.reserve_exact(clair.len() + 16);
+    CleAes::new(cle).sceller(nonce, ad, clair, &mut o).unwrap();
+    o
 }
 
 /// Ouverture native : clair, ou `None` si l'étiquette est fausse.
 fn aes_ouvrir(cle: &[u8; 32], ad: &[u8], scelle: &[u8]) -> Option<Vec<u8>> {
-    let p = platform(1);
-    let k = block_on(Key::import(&p, Zeroizing::new(*cle))).unwrap();
-    let n: [u8; 12] = scelle[..12].try_into().unwrap();
-    let o = block_on(k.open_batch(ad, &[n], &scelle[12..], scelle.len() - 12)).ok()?;
-    let mut out = vec![0u8; shhdrop_core::platform::Opened::len(&o)];
-    assert!(shhdrop_core::platform::Opened::copy_out(&o, 0, &mut out));
-    Some(out)
+    let (nonce, c) = scelle.split_first_chunk()?;
+    let mut o = Zeroizing::new(Vec::with_capacity(c.len()));
+    CleAes::new(cle).ouvrir(nonce, ad, c, &mut o).ok()?;
+    Some(o.to_vec())
 }
 
 // ------------------------------------------------------------------------- constantes

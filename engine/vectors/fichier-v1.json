@@ -1,0 +1,119 @@
+{
+  "about": "Fichier d'une conversation, par segments. Clair : octet i = (i // 7) % 251. Le segment est `debut` octets (en-tête compris, sha256_debut), du bourrage au hasard, puis, pour le dernier, le morceau du manifeste (65 552 octets, sha256_fin). Écrit par fichier-v1.py, sans le moteur.",
+  "cas": [
+    {
+      "nom": "plan.pdf",
+      "mime": "application/pdf",
+      "taille": 0,
+      "r": "6a96b5145e84dfa8c3db2095fd68fd1dfd9c6652674fd8bda026db7d175d5a95",
+      "k": "1d6d17e45eac5032b3ecd3e9e67c6dc5066b970a6a4e4389a7f5f1fd6323a44a",
+      "palier": 1,
+      "segments": [
+        {
+          "taille": 65600,
+          "debut": 48,
+          "sha256_debut": "fa173991b83e8a255c617056437d0a9d479baad88f43aabbe4da031a02603e80",
+          "sha256_fin": "db39bd2a1bc45ed17eabd0c8c4686102b103d14c1cda3d49cb2f9f53db8921f4"
+        }
+      ]
+    },
+    {
+      "nom": "a",
+      "mime": "",
+      "taille": 1,
+      "r": "6a96b5145e84dfa8c3db2095fd68fd1dfd9c6652674fd8bda026db7d175d5a95",
+      "k": "1d6d17e45eac5032b3ecd3e9e67c6dc5066b970a6a4e4389a7f5f1fd6323a44a",
+      "palier": 16,
+      "segments": [
+        {
+          "taille": 1048880,
+          "debut": 65600,
+          "sha256_debut": "4b858322dee67687edb92182f532e699f5ad434fcabc5cd94b763ba6b92c9775",
+          "sha256_fin": "eb8cdacb09726e2759d673a578627aeb9b55d2de1c8e07a5a87cff1bd3cf33b3"
+        }
+      ]
+    },
+    {
+      "nom": "é \"\\/\b\f\n\r\t\u0001\u001f  😀",
+      "mime": "image/jpeg",
+      "taille": 65536,
+      "r": "6a96b5145e84dfa8c3db2095fd68fd1dfd9c6652674fd8bda026db7d175d5a95",
+      "k": "1d6d17e45eac5032b3ecd3e9e67c6dc5066b970a6a4e4389a7f5f1fd6323a44a",
+      "palier": 16,
+      "segments": [
+        {
+          "taille": 1048880,
+          "debut": 65600,
+          "sha256_debut": "aa1792dfb1aaced42e3c00b74fafa3fc0258a2b6d65cbdaa8dff36a8f3997e59",
+          "sha256_fin": "a574612e4db7196d7e21e314706424ad08e47db7be140de88c557f45adec0f9a"
+        }
+      ]
+    },
+    {
+      "nom": "palier plein",
+      "mime": "video/mp4",
+      "taille": 983040,
+      "r": "6a96b5145e84dfa8c3db2095fd68fd1dfd9c6652674fd8bda026db7d175d5a95",
+      "k": "1d6d17e45eac5032b3ecd3e9e67c6dc5066b970a6a4e4389a7f5f1fd6323a44a",
+      "palier": 16,
+      "segments": [
+        {
+          "taille": 1048880,
+          "debut": 983328,
+          "sha256_debut": "b91cfa709002c8dd9a7a28aed8ca835304bd5b6f2626f6e226dac66cc7cde56a",
+          "sha256_fin": "973aea8becb0d5601a3f9ec938822dac1b30edc6321911dd39278b26882bf0e7"
+        }
+      ]
+    },
+    {
+      "nom": "palier suivant",
+      "mime": "video/mp4",
+      "taille": 983041,
+      "r": "6a96b5145e84dfa8c3db2095fd68fd1dfd9c6652674fd8bda026db7d175d5a95",
+      "k": "1d6d17e45eac5032b3ecd3e9e67c6dc5066b970a6a4e4389a7f5f1fd6323a44a",
+      "palier": 80,
+      "segments": [
+        {
+          "taille": 4195376,
+          "debut": 1048880,
+          "sha256_debut": "76a1e1ee66e3e628a2688c880eb722f5676cc7802b5603fb3d76692b0e562625",
+          "sha256_fin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "taille": 1048832,
+          "debut": 0,
+          "sha256_debut": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sha256_fin": "120be16bd371d83bdf3040906ff7de21a346f5034d350e62dd10cbcb86b035b3"
+        }
+      ]
+    },
+    {
+      "nom": "deux segments",
+      "mime": "video/mp4",
+      "taille": 5242883,
+      "r": "6a96b5145e84dfa8c3db2095fd68fd1dfd9c6652674fd8bda026db7d175d5a95",
+      "k": "1d6d17e45eac5032b3ecd3e9e67c6dc5066b970a6a4e4389a7f5f1fd6323a44a",
+      "palier": 160,
+      "segments": [
+        {
+          "taille": 4195376,
+          "debut": 4195376,
+          "sha256_debut": "fc534cc5a870c634678df92a8cecd42618e05c25500acdd25e2b17a26c2d13ea",
+          "sha256_fin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "taille": 4195328,
+          "debut": 1114384,
+          "sha256_debut": "175267872da225b36c0485977849e646e240b114199153470084889f0e5a8db2",
+          "sha256_fin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "taille": 2097664,
+          "debut": 0,
+          "sha256_debut": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "sha256_fin": "647cf556d71c5e777a32e77a899645bdad34a328e1151d38070f432d0fb6d304"
+        }
+      ]
+    }
+  ]
+}

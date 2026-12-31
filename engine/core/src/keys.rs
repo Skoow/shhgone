@@ -51,13 +51,6 @@ secret32!(
     KMdp,
     Error::TailleInvalide
 );
-secret32!(
-    /// Graine de contenu R (32 octets aléatoires) : jamais envoyée en clair, seulement dans un
-    /// message chiffré. Tirée par `envelope::new_seed`.
-    Seed,
-    Error::GraineInvalide
-);
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,18 +59,15 @@ mod tests {
     fn debug_sans_les_octets() {
         assert_eq!(format!("{:?}", KLien::from_bytes([7; 32])), "KLien(…)");
         assert_eq!(format!("{:?}", KMdp::from_bytes([7; 32])), "KMdp(…)");
-        assert_eq!(format!("{:?}", Seed::from_bytes([7; 32])), "Seed(…)");
     }
 
     #[test]
     fn from_slice_exige_32_octets() {
         assert_eq!(KLien::from_slice(&[1; 32]).unwrap().as_bytes(), &[1; 32]);
-        assert_eq!(Seed::from_slice(&[3; 32]).unwrap().as_bytes(), &[3; 32]);
         for n in [0, 31, 33] {
             let b = vec![1; n];
             assert_eq!(KLien::from_slice(&b).unwrap_err(), Error::TailleInvalide);
             assert_eq!(KMdp::from_slice(&b).unwrap_err(), Error::TailleInvalide);
-            assert_eq!(Seed::from_slice(&b).unwrap_err(), Error::GraineInvalide);
         }
     }
 }

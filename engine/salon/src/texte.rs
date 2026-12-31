@@ -26,8 +26,7 @@
 //! (retrait, puis NFC, puis espaces) ; seul écart : 255 octets UTF-8 au plus en plus des
 //! 120 points de code.
 //!
-//! **Nom du salon** (`nettoyer_nom_salon`, D42-69) : le nettoyage du nom d'un partage
-//! (`shhdrop_core::manifest::title_for_seal`, une seule copie de la règle : espaces Unicode
+//! **Nom du salon** (`nettoyer_nom_salon`, D42-69) : espaces Unicode
 //! ramenées à U+0020, commandes et invisibles retirés sauf U+200D et U+FE0F, NFC, espaces
 //! regroupées et rognées), puis 1 à `NOM_SALON_MAX` (40) points de code ; sinon
 //! `nom_salon_invalide`.
@@ -154,10 +153,15 @@ pub fn pseudo_reserve_salon(cle: &str) -> bool {
 /// Nom du salon nettoyé (voir l'en-tête du module) ou `nom_salon_invalide` (vide après
 /// nettoyage, ou plus de `NOM_SALON_MAX` points de code).
 pub fn nettoyer_nom_salon(s: &str) -> Result<String> {
-    match shhdrop_core::manifest::title_for_seal(s) {
-        Ok(Some(t)) if t.as_str().chars().count() <= NOM_SALON_MAX => Ok(t.as_str().to_owned()),
-        _ => Err(Error::NomSalonInvalide),
+    let jointure = |c: char| matches!(c, '\u{200D}' | '\u{FE0F}');
+    let garde =
+        |c: &char| c.is_whitespace() || !c.is_control() && (jointure(*c) || !est_ignorable(*c));
+    let nfc: String = s.chars().filter(garde).nfc().collect();
+    let nom = nfc.split_whitespace().collect::<Vec<_>>().join(" ");
+    if nom.chars().all(|c| c == ' ' || jointure(c)) || nom.chars().count() > NOM_SALON_MAX {
+        return Err(Error::NomSalonInvalide);
     }
+    Ok(nom)
 }
 
 /// Clé de comparaison de deux pseudonymes déjà vérifiés : `shhdrop_core::texte::pseudo_salon_canon`

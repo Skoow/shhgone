@@ -1,0 +1,208 @@
+{
+  "argon2id": [
+    {
+      "key": "056f42ef01d50dfdfa956e9deeb42bdf5a250cfb0a094eb760fdb3be8e02048f",
+      "name": "mot de passe généré",
+      "password_utf8": "614333216344353f234667",
+      "salt": "101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "key": "d1a0e88408b18561de2c5fdab919b2c35fbccf80ce9a02ef86858f3d752eac5f",
+      "name": "NFC, forme composée",
+      "password_utf8": "436166c3a92dcea920c3a974c3a9",
+      "salt": "101112131415161718191a1b1c1d1e1f"
+    }
+  ],
+  "encoding": {
+    "b64u": [
+      {
+        "b64u": "",
+        "bytes": ""
+      },
+      {
+        "b64u": "-A",
+        "bytes": "f8"
+      },
+      {
+        "b64u": "-Pk",
+        "bytes": "f8f9"
+      },
+      {
+        "b64u": "-Pn6",
+        "bytes": "f8f9fa"
+      },
+      {
+        "b64u": "-Pn6-w",
+        "bytes": "f8f9fafb"
+      },
+      {
+        "b64u": "-Pn6-_w",
+        "bytes": "f8f9fafbfc"
+      },
+      {
+        "b64u": "-Pn6-_z9",
+        "bytes": "f8f9fafbfcfd"
+      },
+      {
+        "b64u": "-Pn6-_z9_v8AAQIDBAUGBwgJCgsMDQ4PEBESExQVFhc",
+        "bytes": "f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f1011121314151617"
+      }
+    ],
+    "unb64u": [
+      {
+        "bytes": "",
+        "input": ""
+      },
+      {
+        "bytes": "00",
+        "input": "AA"
+      },
+      {
+        "bytes": "0000",
+        "input": "AAA"
+      },
+      {
+        "bytes": "000000",
+        "input": "AAAA"
+      },
+      {
+        "bytes": "fbff",
+        "input": "-_8"
+      },
+      {
+        "bytes": "ffffbf",
+        "input": "__-_"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "A"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "AAAAA"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "AB"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "AAB"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "A="
+      },
+      {
+        "error": "base64url invalide",
+        "input": "AA=="
+      },
+      {
+        "error": "base64url invalide",
+        "input": "A+"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "A/"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "A A"
+      },
+      {
+        "error": "base64url invalide",
+        "input": "é"
+      }
+    ]
+  },
+  "hkdf": [
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/acces",
+      "len": 32,
+      "name": "shhdrop/v2/acces",
+      "okm": "c021279bfb2924a22803b05414cc9b1e1f57d7ad6d4072caa74511c92108b8af"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/id",
+      "len": 16,
+      "name": "shhdrop/v2/id",
+      "okm": "f1ded8f933de2435fafbcba1b03b8eb4"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/contenu",
+      "len": 32,
+      "name": "shhdrop/v2/contenu",
+      "okm": "74e2aabdeedc7c06153f7ba3bb6398337eac04c2c88d9b4e74a5598300fc1de1"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/maitre",
+      "len": 32,
+      "name": "shhdrop/v2/maitre",
+      "okm": "b386f2d06bdc92658dcc712236f8eb3c1e3cc7b01197876c512c796702b5141a"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/enveloppe",
+      "len": 32,
+      "name": "shhdrop/v2/enveloppe",
+      "okm": "44555f829e7937cdaa7e0132b22d7181115b85d657de7d5b22bf84f557e530e7"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/preuve",
+      "len": 32,
+      "name": "shhdrop/v2/preuve",
+      "okm": "0e741d6437828b9cb0d1a0101ad327a93b2ae70406e34bb0878dcbe3b45cef89"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/element",
+      "len": 32,
+      "name": "shhdrop/v2/element",
+      "okm": "3f2aa9af1bbb89a47b848351c1295df65b423a425d67b88486c3483a730ff68f"
+    },
+    {
+      "ikm": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "info": "shhdrop/v2/maitre",
+      "len": 32,
+      "name": "maitre sur 64 octets (K_lien ‖ K_mdp)",
+      "okm": "24aac3de8a7fbc0e69d354c22db285c09ff360f83b27695daceef6a82a313fbe"
+    },
+    {
+      "ikm": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "info": "shhdrop/v2/id",
+      "len": 32,
+      "name": "id sur 32 octets (longueur demandée différente)",
+      "okm": "f1ded8f933de2435fafbcba1b03b8eb4fd210cd155c0fa5bd419cc57c8aee351"
+    },
+    {
+      "ikm": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "info": "",
+      "len": 42,
+      "name": "RFC 5869 A.3",
+      "okm": "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
+    }
+  ],
+  "sha256": [
+    {
+      "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "input": ""
+    },
+    {
+      "digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "input": "616263"
+    },
+    {
+      "digest": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+      "input": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "digest": "a8af099bf2e878609558dbf69d8f88f4a31040a8cf84b549a0cfa912f12ffc3f",
+      "input": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7"
+    }
+  ]
+}

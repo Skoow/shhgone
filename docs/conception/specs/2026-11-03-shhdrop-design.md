@@ -1,5 +1,7 @@
 # Shhdrop — spécification
 
+> **Historique.** L'ancien service décrit ici est retiré depuis le 30 décembre 2026 (D42-216). Référence actuelle : `2026-12-14-messagerie-design.md` et `2026-12-24-messagerie-decisions-design.md`.
+
 Produit : **Shhdrop**, servi sur **shhgone.com** (les exemples de lien écrits `https://shhdrop.app/…` désignent l'origine du site, quelle qu'elle soit).
 Statut : référence du service ; décrit l'état retenu, codé sauf mention « pas codé » ou « plus tard ».
 

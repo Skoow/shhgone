@@ -1,5 +1,7 @@
 # Paiement des offres Plus et Pro : pass et jetons anonymes (conception)
 
+> **Historique.** L'ancien service décrit ici est retiré depuis le 30 décembre 2026 (D42-216). Référence actuelle : `2026-12-14-messagerie-design.md` et `2026-12-24-messagerie-decisions-design.md`.
+
 > **État au 23 décembre 2026 (D42-121, décision du propriétaire)** : **aucun prestataire de paiement n'est branché, aucun paiement n'est possible**. La page Offres et la bande d'offres montrent Plus et Pro avec « Bientôt », sans bouton de paiement actif ; `GET /api/payment` rend `"moyens": []` et `"vente": "bientot"`. Le paiement se fera par carte bancaire, chez un prestataire à choisir (§4). Restent en service : pass au porteur (empreinte seule au serveur), jetons anonymes, limites des offres, accès offerts, révocation à la main. Les numéros de section, de décision (DP-n) et de signalement (S-n) sont gardés, parce que le code les cite ; ceux qui ne s'appliquent plus sont dits « retirés ».
 
 **Statut** : conception du 19 novembre 2026, réduite les 1er et 23 décembre. Complète la spécification principale §38 (offre payante), §36 (ce que voit le serveur) et la conception du salon v3 §8 (appels).

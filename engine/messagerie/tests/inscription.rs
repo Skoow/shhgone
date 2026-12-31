@@ -9,7 +9,7 @@ use shhdrop_core::kdf::sha256;
 use shhdrop_messagerie::annuaire::{self, Corps, Reponse, Requete};
 use shhdrop_messagerie::coffres::Langue;
 use shhdrop_messagerie::compte::{self, Appareil, Entree, Preuve};
-use shhdrop_messagerie::crypto;
+use shhdrop_messagerie::hasard;
 use shhdrop_messagerie::inscription::{Erreur, Fin, Inscription, Prf};
 
 const H: [u8; 16] = [4; 16];
@@ -163,11 +163,11 @@ fn fin_porte_des_enveloppes_que_la_personne_seule_rouvre() {
         json!({ "prf": { "enabled": true } })
     );
 
-    let p = crypto();
+    let p = hasard();
     let recup = CleRecup::lire(&cle).unwrap();
-    let k = compte_par_prf(&p, &H, ID, &PRF, &[octets(&c["env"])]).unwrap();
+    let k = compte_par_prf(&H, ID, &PRF, &[octets(&c["env"])]).unwrap();
     assert_eq!(
-        compte_par_recup(&p, &H, &recup, &octets(&c["env_r"])).unwrap(),
+        compte_par_recup(&H, &recup, &octets(&c["env_r"])).unwrap(),
         k
     );
     assert_eq!(octets(&c["v_r"]), sha256(&*recup.acces()));
@@ -197,7 +197,7 @@ fn fin_porte_des_enveloppes_que_la_personne_seule_rouvre() {
     assert_eq!((&**cree.session, cree.h), (&*b64u(&[2; 32]), H));
     assert_eq!(cree.k_compte, k);
     let e = sceller_contenu(&p, &cree.k_compte, &H, &[9; 32]).unwrap();
-    assert_eq!(*ouvrir_contenu(&p, &k, &H, &e).unwrap(), [9; 32]);
+    assert_eq!(*ouvrir_contenu(&k, &H, &e).unwrap(), [9; 32]);
     // Plus tard, le geste de passkey rouvre la clé du compte.
     let env = [octets(&c["env"])];
     assert_eq!(compte::rouvrir(&H, &cred(ID, sortie(&PRF)), &env), Some(k));
@@ -264,7 +264,7 @@ fn deuxieme_geste_si_la_creation_ne_donne_pas_la_sortie() {
     let cle = i.cle();
     assert!(i.verifier(&cle));
     let env = octets(&corps(&finir(&i))["env"]);
-    assert!(compte_par_prf(&crypto(), &H, ID, &PRF, &[env]).is_ok());
+    assert!(compte_par_prf(&H, ID, &PRF, &[env]).is_ok());
 }
 
 /// Passkey sans PRF : le compte se crée, la clé de récupération seule rouvrira.
@@ -280,7 +280,7 @@ fn passkey_sans_prf() {
     let c = corps(&finir(&i));
     assert_eq!(c["env"], "");
     let r = CleRecup::lire(&cle).unwrap();
-    assert!(compte_par_recup(&crypto(), &H, &r, &octets(&c["env_r"])).is_ok());
+    assert!(compte_par_recup(&H, &r, &octets(&c["env_r"])).is_ok());
     assert_eq!(i.passkey(b"[]").err(), Some(Erreur::Passkey));
     assert_eq!(
         i.passkey(&cred(b"", json!({}))).err(),
@@ -340,7 +340,7 @@ fn reponse_finale_perdue() {
         let cree = i.rejointe(&entree(H)).unwrap();
         assert_eq!(&**cree.session, b64u(&[3; 32]));
         let env = octets(&avant["env"]);
-        let k = compte_par_prf(&crypto(), &H, ID, &PRF, &[env]).unwrap();
+        let k = compte_par_prf(&H, ID, &PRF, &[env]).unwrap();
         assert_eq!(cree.k_compte, k);
         assert!(i.rejointe(&entree([0; 16])).is_err());
     }

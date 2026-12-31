@@ -1,5 +1,7 @@
 # Salon v3 : une vraie messagerie éphémère — conception
 
+> **Historique.** L'ancien service décrit ici est retiré depuis le 30 décembre 2026 (D42-216). Référence actuelle : `2026-12-14-messagerie-design.md` et `2026-12-24-messagerie-decisions-design.md`.
+
 Date : 11 novembre 2026 · Statut : validée (essai OpenMLS, §3.6)
 Amende la spécification générale `2026-11-03-shhdrop-design.md` §39 (salon, v2.8 et v2.9), D41-1 à D41-26 pour le salon, §37 (compte) et D42-20/D42-21 (moteur Rust commun). Tout ce qui n'est pas changé ici reste valable : lien `#c…`, mot de passe, sièges, WebSocket toujours par notre serveur, relais en mémoire seulement, pièces jointes chiffrées sur disque, budget de 1 Go, exclusion, limites, routes (§39.1, §39.3, §39.4, §39.13).
 

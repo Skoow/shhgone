@@ -8,7 +8,7 @@
 use crate::annuaire::{self, INVALIDE, Reponse, Requete, objet, tab};
 use crate::coffres::{self, Langue, Prive, Profil, Sorte, donnees_authentifiees};
 use crate::compte::{Appareil, Ouverte, credential, lire_ceremonie, passkey_lue, poster};
-use crate::crypto;
+use crate::hasard;
 use serde_json::{Value, json};
 use shhdrop_core::Error;
 use shhdrop_core::cles::{enveloppe_prf, enveloppe_recup, etiquette_passkey, sceller, tirer};
@@ -103,7 +103,7 @@ impl Inscription {
         if !options["extensions"].is_object() {
             return Err(INVALIDE.into());
         }
-        let p = crypto();
+        let p = hasard();
         Ok(Self {
             etape: c.etape,
             h: tab(options["user"].get("id"))?,
@@ -159,7 +159,7 @@ impl Inscription {
             Prf::Recue
         } else if annoncee {
             let permise = json!([{ "type": "public-key", "id": b64u(&id) }]);
-            let o = json!({ "challenge": b64u(&*tirer::<32>(&crypto())?),
+            let o = json!({ "challenge": b64u(&*tirer::<32>(&hasard())?),
                 "rpId": self.options["rp"]["id"], "allowCredentials": permise,
                 "userVerification": "required", "extensions": { "prf": eval_prf() } });
             Prf::Demander(o.to_string())
@@ -205,7 +205,7 @@ impl Inscription {
         let (Some(pseudo), Some(cle), true) = (&self.pseudo, &self.passkey, self.verifiee) else {
             return Err(Erreur::TropTot);
         };
-        let (p, h, k) = (crypto(), &self.h, &self.k_compte);
+        let (p, h, k) = (hasard(), &self.h, &self.k_compte);
         let env = match &cle.prf {
             Some(prf) => b64u(&enveloppe_prf(&p, h, &cle.id, prf, k)?),
             None => String::new(),
@@ -244,7 +244,7 @@ impl Inscription {
         let (Ok(clair), Ok(ad)) = (clair, ad) else {
             return Err(Error::ChiffrementEchec);
         };
-        let c = sceller(&crypto(), cle, &ad, &clair)?;
+        let c = sceller(&hasard(), cle, &ad, &clair)?;
         let c = c.split_first_chunk();
         let c = c.and_then(|(nonce, c)| coffres::sceller(sorte, 1, nonce, c).ok());
         Ok(b64u(&c.ok_or(Error::ChiffrementEchec)?))

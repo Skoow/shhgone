@@ -21,7 +21,7 @@ use shhdrop_messagerie::coffres::{
 use shhdrop_messagerie::compte::{
     self, Appareil, Demande, Entree, Enveloppe, Ouverte, Ouvre, lire_ceremonie, lire_entree,
 };
-use shhdrop_messagerie::crypto;
+use shhdrop_messagerie::hasard;
 use shhdrop_messagerie::inscription::{Cree, Fin, Inscription, Prf};
 use shhdrop_messagerie::session::Veille;
 use std::time::{Duration, Instant};
@@ -251,7 +251,7 @@ impl Compte {
     }
 
     pub fn cree(self, c: Cree) -> Self {
-        let p = crypto();
+        let p = hasard();
         let contenu = *tirer(&p).unwrap();
         let scelle = sceller_contenu(&p, &c.k_compte, &c.h, &contenu).unwrap();
         Self {
@@ -352,15 +352,14 @@ impl Compte {
     pub fn entrer(&mut self, o: &Ouverte) {
         assert_eq!(o.h, self.h);
         self.session = o.session.to_string();
-        let p = crypto();
         let k = match &o.par {
             Ouvre::Passkey {
                 cred_id,
                 enveloppes,
-            } => compte_par_prf(&p, &self.h, cred_id, &self.passkey.prf, enveloppes),
+            } => compte_par_prf(&self.h, cred_id, &self.passkey.prf, enveloppes),
             Ouvre::Cle { enveloppe } => {
                 let recup = CleRecup::new(Zeroizing::new(self.recup));
-                compte_par_recup(&p, &self.h, &recup, enveloppe)
+                compte_par_recup(&self.h, &recup, enveloppe)
             }
         };
         self.rouvert(&k.unwrap());
@@ -369,7 +368,7 @@ impl Compte {
     /// La clé du compte rouvre celle du contenu (D42-251).
     fn rouvert(&self, k: &Cle) {
         assert_eq!(*k, self.k_compte);
-        let contenu = ouvrir_contenu(&crypto(), k, &self.h, &self.contenu.1);
+        let contenu = ouvrir_contenu(k, &self.h, &self.contenu.1);
         assert_eq!(*contenu.unwrap(), self.contenu.0);
     }
 
@@ -416,7 +415,7 @@ impl Compte {
         self.passkey = Passkey::neuve();
         let cred = (self.passkey).creer(srv, &serde_json::from_str(&c.options).unwrap());
         let pk = &self.passkey;
-        let env = enveloppe_prf(&crypto(), &self.h, &pk.id, &pk.prf, &self.k_compte).unwrap();
+        let env = enveloppe_prf(&hasard(), &self.h, &pk.id, &pk.prf, &self.k_compte).unwrap();
         let cred = cred.to_string();
         let q = compte::creer_passkey_fin(&c.etape, cred.as_bytes(), Some(&env), None);
         let r = self.demander(srv, &q.unwrap());

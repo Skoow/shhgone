@@ -29,11 +29,11 @@ pub mod session;
 pub mod suppression;
 mod transport;
 
-/// AES-256-GCM et aléa du système.
-pub fn crypto() -> std::rc::Rc<shhdrop_core::native::RustCrypto> {
-    let alea =
-        |b: &mut [u8]| getrandom::fill(b).map_err(|_| shhdrop_core::Error::AleatoireIndisponible);
-    std::rc::Rc::new(shhdrop_core::native::RustCrypto::new(Box::new(alea)))
+/// Aléa du système.
+pub fn hasard() -> shhdrop_core::aes::Alea {
+    shhdrop_core::aes::Alea::new(Box::new(|b| {
+        getrandom::fill(b).map_err(|_| shhdrop_core::Error::AleatoireIndisponible)
+    }))
 }
 
 pub use garde::{

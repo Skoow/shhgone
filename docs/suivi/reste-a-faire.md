@@ -17,6 +17,8 @@ installation, qui repart de bases neuves (DEC D42-221).
 **Ancien service retiré le 30 décembre 2026** (DEC D42-216, plan `docs/plans/2026-12-30-retrait-ancien-service.md`) : partages par lien,
 salons du site, offres Plus et Pro, paiement sur le site, création de compte et démo. Le site garde la présentation et « Mon compte ».
 - Dernier commit avec l'ancien service entier : `30b32ff`.
+- Cœur du moteur vidé de l'ancien service le 31 décembre 2026 : lecteur en flux, plusieurs éléments, notes, titres, droits, offres payantes et leurs vecteurs. Il reste un fichier par paquet
+  (`engine/core/src/fichier.rs`), mêmes octets, prouvés par `engine/vectors/fichier-v1.json`. Dernier commit avec l'ancien code : `efd2687`.
 - Code de groupe du moteur gardé (`engine/salon/src/groupe.rs`, `politique.rs` et leurs essais) : l'app n'a que la discussion à deux, c'est
   le seul code de groupe, il servira aux groupes de l'app (§4, point 4).
 - Essais de l'ancien service supprimés le 30 décembre 2026 (D42-222) : `web/e2e/client`, `salon-wasm`, `jetons-wasm`, `appels-deux`. Le vrai moteur
@@ -54,7 +56,6 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - Moyen : demande faite depuis le site : aucune notification si l'app est fermée (relier l'adresse de notification au compte relierait les identités) ; l'app la lit à
   chaque réveil, même par un message. À mesurer sur de vrais téléphones.
 - Faible : le champ `pass` du coffre et `cle_acces`, `jeton_gestion`, `pseudo_reserve_salon` d'`engine/salon` restent de l'ancien service.
-- Faible : `docs/regles-projet.md` (passkeys du compte) décrit encore la base `shhdrop-appareil` du site, retirée avec D42-225.
 - **Avant les groupes, un membre peut faire perdre un grand changement** (`trame4.rs`, `Recollage4`) : le recollage garde 4 messages en cours, tous auteurs confondus, avant de
   savoir qui parle. Quatre débuts bidon entre deux dépôts chassent celui d'un autre, sans qu'on sache qui. Borner par auteur vérifié ou réserver la suite au serveur.
 - **Avant les groupes, invitation trop grande** : dans un groupe de 200 elle pèse environ 557 Ko, mais `lire_mls` refuse au-delà de 65 312 octets (`MAX_MLS`) ; `groupe_200.rs` ne passe
