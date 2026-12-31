@@ -174,7 +174,7 @@ func TestPasseEnParallele(t *testing.T) {
 			l = append(l, c)
 		}
 		for _, c := range l {
-			go c.envoyer(t, m)
+			go func() { c.entree <- m }()
 		}
 		synctest.Wait()
 		var reste []*client
