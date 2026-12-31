@@ -14,6 +14,7 @@ pub mod contacts;
 pub mod contrats;
 pub mod conversations;
 pub mod discussions;
+pub mod fichiers;
 mod fil;
 mod garde;
 pub mod hors_ligne;
@@ -34,5 +35,5 @@ pub use regles::{Decision, Ik, Regles, decider};
 pub use relais::Relais;
 pub use transport::{
     Action, Contexte, ECHECS_RECU_MAX, Erreur, Etape, Evenement, Issue, Raison, Resultat, Signal,
-    Transport,
+    SurFichier, Transport,
 };

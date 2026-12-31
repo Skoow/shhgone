@@ -27,6 +27,9 @@ const POSER_POINT: u8 = 0x06;
 const LIRE_POINT: u8 = 0x07;
 const RELAIS: u8 = 0x08;
 const FERMER: u8 = 0x09;
+const CREER_FICHIER: u8 = 0x0A;
+const OUVRIR_FICHIER: u8 = 0x0B;
+const FINIR_FICHIER: u8 = 0x0C;
 const PASSE: u8 = 0x0E;
 const TRAME: u8 = 0x81;
 const ACCUSE: u8 = 0x82;
@@ -55,6 +58,8 @@ pub enum Code {
     Requete = 8,
     /// Boîte fermée : conversation finie, ne pas renvoyer.
     Fermee = 9,
+    /// Fichier inconnu, effacé, ou qui ne nous attend pas.
+    Fichier = 10,
 }
 
 impl Code {
@@ -69,6 +74,7 @@ impl Code {
             7 => Self::NoPoint,
             8 => Self::Requete,
             9 => Self::Fermee,
+            10 => Self::Fichier,
             _ => return None,
         })
     }
@@ -145,6 +151,68 @@ pub fn relais(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
 /// `0x09` : ferme la boîte pour de bon, par un de ses lecteurs, abonné ou non.
 pub fn fermer(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
     message(FERMER, &[id, boite, lecture])
+}
+
+/// `0x0A` : fichier de `morceaux` morceaux ; `fichier` identifie aussi la requête, refaite telle
+/// quelle après une coupure.
+pub fn creer_fichier(fichier: &Id, ecriture: &Jeton, lecture: &Jeton, morceaux: u32) -> Vec<u8> {
+    let morceaux = morceaux.to_be_bytes();
+    message(CREER_FICHIER, &[fichier, ecriture, lecture, &morceaux])
+}
+
+/// `0x0B`, ou `0x0C` avec `finir`.
+pub fn ouvrir_fichier(
+    id: &Id,
+    boite: &IdBoite,
+    lecture: &Jeton,
+    fichier: &Id,
+    finir: bool,
+) -> Vec<u8> {
+    let t = if finir { FINIR_FICHIER } else { OUVRIR_FICHIER };
+    message(t, &[id, boite, lecture, fichier])
+}
+
+/// Fichier au serveur : réponse à `0x0A` et `0x0B`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Place {
+    /// Tous ses segments sont arrivés.
+    pub pret: bool,
+    pub morceaux: u32,
+    /// À présenter pour chaque segment, 6 h au plus : `Authorization: Bearer`.
+    pub jeton: String,
+    masque: Vec<u8>,
+}
+
+impl Place {
+    /// Le segment `n` est arrivé.
+    pub fn arrive(&self, n: u32) -> bool {
+        let o = self.masque.get(n as usize / 8);
+        self.pret || o.is_some_and(|o| o >> (n % 8) & 1 == 1)
+    }
+
+    pub(crate) fn marquer(&mut self, n: u32) {
+        if let Some(o) = self.masque.get_mut(n as usize / 8) {
+            *o |= 1 << (n % 8);
+        }
+    }
+}
+
+pub fn lire_place(d: &[u8]) -> Option<Place> {
+    let (pret, morceaux) = (*d.first()?, d.get(1..5)?.try_into().ok()?);
+    let l = usize::from(u16::from_be_bytes(d.get(5..7)?.try_into().ok()?));
+    let (jeton, masque) = d[7..].split_at_checked(l)?;
+    // Mis tel quel dans un en-tête HTTP.
+    if pret > 1 || pret == 0 && jeton.is_empty() || !jeton.iter().all(u8::is_ascii_graphic) {
+        return None;
+    }
+    let place = Place {
+        pret: pret == 1,
+        morceaux: u32::from_be_bytes(morceaux),
+        jeton: String::from_utf8(jeton.to_vec()).ok()?,
+        masque: masque.to_vec(),
+    };
+    let segments = place.morceaux.div_ceil(shhdrop_core::format::SEG_CHUNKS);
+    (place.pret || masque.len() == segments.div_ceil(8) as usize).then_some(place)
 }
 
 /// `0x0E` : laissez-passer, premier message d'une connexion, puis avant la fin du précédent.

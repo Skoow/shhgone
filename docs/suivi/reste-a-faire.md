@@ -37,7 +37,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 **À améliorer, trouvé le 30 décembre**
 - **24 h sans réseau (D42-251)** : le moteur donne l'ordre (`Ordre::Fermer`) ; reste la clé du contenu scellée par la clé du compte.
 - **Demandes croisées après un refus** : Bob refuse Alice, puis lui demande : les deux restent « en attente ». Limite écrite au README du moteur. Piste : l'app de Bob garde 29 jours de quoi accepter la demande refusée.
-- **Photo du profil** : la conception (messagerie, ligne 154) la met dans la demande ; le moteur ne l'envoie pas encore (trames de fichiers).
+- **Photo du profil** : la conception (messagerie, ligne 154) la met dans la demande ; le moteur ne l'envoie pas encore.
 - **Carte (D42-248)** : Google Maps et guidage dans l'app ; vérifier prix, points sans nom mais touchables, adresse écrite, Android sans services Google ; page Confidentialité.
 - Faible : `Registre.parties` sans borne (à régler avec les groupes).
 - Limite : coffre privé plein vers 940 contacts (dit à la personne ; ne pas agrandir pour l'instant).
@@ -57,8 +57,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 - **Avant les groupes, invitation trop grande** : dans un groupe de 200 elle pèse environ 557 Ko, mais `lire_mls` refuse au-delà de 65 312 octets (`MAX_MLS`) ; `groupe_200.rs` ne passe
   pas par ce chemin. Il faut une borne propre à la v4 et l'essai par le vrai chemin.
 
-**Moteur, manque avant l'app** : inscription, scellement et envoi des fichiers (trames 0x0A à 0x0C) et jeton de lecture de la boîte ne
-sont pas dans le moteur (`tests/reel/` les fait à sa place).
+**Moteur, manque avant l'app** : l'inscription n'est pas dans le moteur (`tests/reel/` la fait à sa place).
 
 **Fait les 25 et 26 décembre** : moteur des apps pour le contenu des discussions à deux ; serveur des fichiers (fermé, `SHH_FICHIERS=0`) ;
 relecture de sécurité corrigée ; ordre des messages renvoyés ; signalement des failles sur notre
@@ -167,8 +166,8 @@ développement seulement : regarder avant d'effacer.
    (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
    notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par
-   jetons anonymes (condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
-   rien » depuis une app ; `SHH_FICHIERS` dans `deploy/.env` et `deploy/README.md` à l'ouverture.
+   jetons anonymes (condition pour ouvrir : réserver de la place ne coûte rien aujourd'hui) ; moteur fait le 31 décembre (envoi, réception, reprise ; reste `palier_valide`, qui bloque vers 500 Mo, et la photo ou le vocal protégés) ;
+   écrans du parcours « Télécharger ? » ; test « le serveur ne voit rien » depuis une app ; `SHH_FICHIERS` dans `deploy/.env` et `deploy/README.md` à l'ouverture.
 7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : conçu (`2026-12-25-identites-design.md`), choix tranchés le 26 décembre ; étapes 1 (coffres), 2 (base), 3 (routes du serveur) 4 (moteur, coffre et réserve partagés) et début de la 5 (créer, ouvrir) faites ; « Supprimer mon compte » du site les supprime toutes.
 9. Message protégé et question (DEC D42-130 à D42-133) : codés dans le moteur pour les discussions à deux ; reste les

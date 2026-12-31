@@ -22,15 +22,17 @@ mod telephone;
 use compte::Compte;
 use serveur::{Aiguille, ENTETES, Fouille, Serveur, hex};
 use shhdrop_core::compte::pseudo_canon;
+use shhdrop_core::kdf::hkdf;
 use shhdrop_messagerie::annuaire::Niveau;
 use shhdrop_messagerie::app::Evenement;
 use shhdrop_messagerie::appels::{self, Etat, Lien, Qui, Vue};
 use shhdrop_messagerie::coffres::{Jeu, Prive, Sorte};
 use shhdrop_messagerie::contacts;
 use shhdrop_messagerie::conversations::{self, Remise};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf};
+use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::suppression::annoncee;
-use shhdrop_salon::{Graine, IdentiteCompte, SortePiece, boite_demandes, cles_boite, taille4};
+use shhdrop_salon::{IdentiteCompte, SortePiece, boite_demandes, cles_boite, taille4};
 use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 use telephone::{ADRESSE, Id, Ik, Rendu, SDP, Soi, Tel, de, du_fil};
@@ -314,6 +316,77 @@ impl Monde {
         });
     }
 
+    /// Fichier de `v` à `w`, l'app tuée après le premier segment : le reste seul repart, puis le
+    /// message. Rend ce dernier, un bout du chiffré (lui, le serveur l'a) et ce qui ouvre le fichier.
+    fn envoyer_fichier(
+        &mut self,
+        v: Voix,
+        w: Voix,
+        contenu: &[u8],
+    ) -> (Id, Aiguille, Vec<Aiguille>) {
+        let piece = serveur::alea();
+        let tel = &mut self.tels[v.tel];
+        tel.garder(v.soi, w.ik, piece, contenu.to_vec());
+        tel.passent = Some(1);
+        let quoi = Neuf::Fichier {
+            piece,
+            nom: Zeroizing::new(NOM_FICHIER.into()),
+            mime: TYPE_FICHIER.into(),
+            taille: contenu.len() as u64,
+            sorte: SortePiece::Fichier,
+            duree_ms: None,
+        };
+        let id = self.dire(v, w, quoi, SEPT_JOURS);
+        self.attendre("un segment parti", |m| m.tels[v.tel].passent == Some(0));
+        self.tuer_app(v.tel);
+        assert!(self.ligne(w, v, id).is_none(), "message avant son fichier");
+        self.attendre("message du fichier reçu", |m| m.ligne(w, v, id).is_some());
+
+        let Corps::Piece(p) = &self.ligne(v, w, id).unwrap().corps else {
+            panic!("pas un fichier")
+        };
+        let Transfert::Envoi { k, pret: true, .. } = &p.transfert else {
+            panic!("{:?}", p.transfert)
+        };
+        let (r, k) = (p.r.as_bytes(), k.as_bytes());
+        let (contenu, element) = ("shhdrop/v2/contenu", "shhdrop/v2/element");
+        let secrets = vec![
+            Aiguille::octets("graine du fichier", r),
+            Aiguille::octets("clé du fichier", &*hkdf::<32>(r, contenu)),
+            Aiguille::octets("graine d'un élément", k),
+            Aiguille::octets("clé d'un élément", &*hkdf::<32>(k, element)),
+        ];
+        let vus = self.srv.http.borrow();
+        let envois = vus
+            .iter()
+            .filter(|e| e.octets.starts_with(b"PUT /api/boxes/files/"));
+        let envois: Vec<_> = envois.collect();
+        let chemins: BTreeSet<_> = envois.iter().map(|e| &e.chemin).collect();
+        assert_eq!((envois.len(), chemins.len()), (3, 3), "un segment reparti");
+        let o = &envois[1].octets;
+        let extrait = Aiguille::octets("chiffré du fichier", &o[o.len() / 2..][..64]);
+        (id, extrait, secrets)
+    }
+
+    /// `v` télécharge, l'app tuée après le premier segment.
+    fn recevoir_fichier(&mut self, v: Voix, w: Voix, id: Id) {
+        self.tels[v.tel].passent = Some(1);
+        self.agir(v, w, id, Acte::Telecharger);
+        self.attendre("un segment reçu", |m| m.tels[v.tel].passent == Some(0));
+        self.tuer_app(v.tel);
+        self.attendre("fichier entier", |m| {
+            let l = m.ligne(v, w, id).unwrap();
+            matches!(&l.corps, Corps::Piece(p) if p.transfert == Transfert::Recue)
+        });
+    }
+
+    fn tuer_app(&mut self, i: usize) {
+        self.tels[i].couper();
+        self.tels[i].relancer();
+        (self.tels[i].reseau, self.tels[i].passent) = (true, None);
+        self.ouvrir(i);
+    }
+
     /// `v` a tout à l'écran.
     fn voir(&mut self, v: Voix, w: Voix) {
         let l = self.fil(v, w).into_iter().filter(|l| !l.moi);
@@ -593,48 +666,40 @@ fn moteur_et_serveur() {
     // Fichier.
     let mut contenu = CONTENU.repeat(200_000).into_bytes();
     contenu.truncate(5 << 20);
-    let scelle = fichier::sceller(NOM_FICHIER, TYPE_FICHIER, &contenu);
     let cles = cles_boite(&m.jeu(a).conversations[0].s_conv);
     let de_a = lecture(&m.srv, cles.boite(), None);
     let de_b = lecture(&m.srv, cles.boite(), Some(de_a));
-    let (recu, envoi) = fichier::envoyer(&m.voie(a), &scelle, cles.ecriture(), &de_a);
-    base_du_fichier(&m.srv, &recu, cles.boite(), scelle.morceaux);
-    let presents = m.srv.fouiller(&[scelle.extrait()]);
+    let (id, extrait, secrets) = m.envoyer_fichier(a, b, &contenu);
+    let Corps::Piece(p) = &m.ligne(b, a, id).unwrap().corps else {
+        panic!("pas un fichier")
+    };
+    assert_eq!(
+        (p.nom.as_str(), p.mime.as_str()),
+        (NOM_FICHIER, TYPE_FICHIER)
+    );
+    let piece = p.piece;
+    base_du_fichier(&m.srv, &piece, cles.boite(), p.palier);
+    let presents = m.srv.fouiller(std::slice::from_ref(&extrait));
     assert!(
         presents.iter().any(|x| x.starts_with("fichiers/")),
         "{presents:?}"
     );
-    let piece = Piece {
-        r: Graine::new(scelle.graine),
-        piece: recu,
-        palier: scelle.morceaux,
-        nom: Zeroizing::new(NOM_FICHIER.into()),
-        mime: TYPE_FICHIER.into(),
-        taille: contenu.len() as u64,
-        sorte: SortePiece::Fichier,
-        duree_ms: None,
-    };
-    let id = m.dire(a, b, Neuf::Piece(Box::new(piece)), SEPT_JOURS);
-    m.attendre("référence du fichier reçue", |m| {
-        m.ligne(b, a, id).is_some()
-    });
-    let Corps::Piece(p) = &m.ligne(b, a, id).unwrap().corps else {
-        panic!("pas un fichier")
-    };
-    let (p, graine) = (p.clone(), *p.r.as_bytes());
-    let lu = fichier::lire(
-        &m.voie(b),
-        &p.piece,
-        &graine,
-        p.palier,
-        cles.boite(),
-        &de_b,
-        &envoi,
-    );
-    assert!(lu == (NOM_FICHIER.into(), TYPE_FICHIER.into(), contenu));
-    assert_eq!(m.srv.fouiller_garde(&[scelle.extrait()]), BTreeSet::new());
+    let envoi = m.tels[a.tel].jetons_segments.first().unwrap();
+    fichier::refuse(&m.voie(b), &piece, cles.boite(), &de_b, envoi);
+    m.recevoir_fichier(b, a, id);
+    assert!(m.tels[b.tel].gardee(b.soi, a.ik, piece) == Some(&contenu));
+    // Un seul lecteur attendu : effacé pour tous dès qu'il a dit « fini ».
     let restes = "SELECT fichier FROM fichiers UNION ALL SELECT fichier FROM attendus";
-    assert!(m.srv.sql("messagerie.db", restes).is_empty());
+    m.attendre("fichier effacé du serveur", |m| {
+        m.srv.sql("messagerie.db", restes).is_empty()
+    });
+    assert_eq!(m.srv.fouiller_garde(&[extrait]), BTreeSet::new());
+    let champs = [&cles.boite()[..], &de_b, &piece];
+    let apres = fichier::demander(&m.voie(b), 0x0B, &champs);
+    assert_eq!(apres, Err(10));
+    for jeton in &m.tels[b.tel].jetons_segments {
+        assert_eq!(fichier::premier(&m.srv, jeton), 404);
+    }
     segments(&m, [a, b]);
     m.etape("fichier");
 
@@ -715,7 +780,7 @@ fn moteur_et_serveur() {
 
     // Le serveur vient de lire l'entrée de A : le témoin de la mémoire la cherche.
     assert!(m.chercher(b, PSEUDOS[0]).is_some());
-    fouiller(&m, a, velo, z, &scelle.secrets());
+    fouiller(&m, a, velo, z, &secrets);
     m.etape("le serveur ne voit rien");
     contre_epreuve(&mut m, z);
     m.etape("contre-épreuve");

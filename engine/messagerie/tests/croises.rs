@@ -18,7 +18,8 @@ use shhdrop_messagerie::coffres::{
 use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Contrat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
-use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf, Piece};
+use shhdrop_messagerie::discussions::{self, Acte, Corps, Etat as Suite, Ligne, Neuf};
+use shhdrop_messagerie::fichiers::Transfert;
 use shhdrop_messagerie::hors_ligne;
 use shhdrop_messagerie::preuve;
 use shhdrop_messagerie::suppression::{self, Suppression};
@@ -158,6 +159,8 @@ struct Tel {
     /// Trouvés par la recherche ou un QR, demandes relevées.
     trouve: Option<Resultat>,
     relevees: Vec<DemandeRecue>,
+    /// Pièces gardées, jamais effacées ici : [`Index`] dit celles qui le seraient.
+    pieces: fichiers::Pieces,
     /// Compte supprimé : la machine qui prend la place de `m`, et sa note.
     suppression: Option<Suppression>,
     derniers: Option<Vec<u8>>,
@@ -303,6 +306,7 @@ impl Tel {
             supprimees: BTreeSet::new(),
             trouve: None,
             relevees: Vec::new(),
+            pieces: BTreeMap::new(),
             suppression: None,
             derniers: None,
             parti: false,
@@ -494,7 +498,7 @@ impl Tel {
                 None => return,
             },
             Action::Appels(a) => return self.appels(a),
-            Action::Discussions(a) => match self.discussions(a) {
+            Action::Discussions(a) => match self.discussions(srv, a) {
                 Some(e) => Evenement::Discussions(e),
                 None => return,
             },
@@ -503,7 +507,7 @@ impl Tel {
                 panic!("contrat rompu : {}", String::from_utf8_lossy(&octets))
             }
             Action::DiscussionsDe { id, action } => {
-                match self.au_nom(Some(id), |x| x.discussions(action)) {
+                match self.au_nom(Some(id), |x| x.discussions(srv, action)) {
                     Some(evenement) => Evenement::DiscussionsDe { id, evenement },
                     None => return,
                 }
@@ -740,7 +744,7 @@ impl Tel {
         })
     }
 
-    fn discussions(&mut self, a: discussions::Action) -> Option<D> {
+    fn discussions(&mut self, srv: &mut Serveur, a: discussions::Action) -> Option<D> {
         use discussions::Action as Q;
         Some(match a {
             Q::Ranger {
@@ -777,6 +781,17 @@ impl Tel {
                 D::Signe { demande, signature }
             }
             Q::GestePerdu { .. } => return None,
+            Q::Fichier {
+                demande,
+                ik,
+                piece,
+                quoi,
+            } => {
+                let passe = self.reseau && !Self::prend(&mut self.http);
+                let srv = passe.then_some(&mut srv.fichiers);
+                let reponse = fichiers::app(&mut self.pieces, srv, (ik, piece), quoi);
+                D::Fichier { demande, reponse }
+            }
             _ => panic!("action de la machine rendue à l'app"),
         })
     }
@@ -1429,6 +1444,28 @@ impl Monde {
 
     // ------------------------------------------------------------ gestes
 
+    /// Pièce gardée par `i`, à envoyer à `j` ; son contenu est son identifiant.
+    fn fichier(
+        &mut self,
+        i: usize,
+        j: usize,
+        nom: &str,
+        mime: &str,
+        sorte: SortePiece,
+        duree_ms: Option<u32>,
+    ) -> Neuf {
+        let (piece, tel, ik) = (nouvel_id().unwrap(), self.tel(i), self.ik(j));
+        self.tels[tel].pieces.insert((ik, piece), piece.to_vec());
+        Neuf::Fichier {
+            piece,
+            nom: Zeroizing::new(nom.to_owned()),
+            mime: mime.into(),
+            taille: 16,
+            sorte,
+            duree_ms,
+        }
+    }
+
     fn dire(&mut self, i: usize, quoi: &'static str, e: impl FnOnce(u64) -> D) -> u64 {
         let Voix { tel, id, .. } = self.voix[i];
         // Machine ou identité pas ouverte, sans fils gardés : l'écran n'existe pas.
@@ -1505,6 +1542,13 @@ impl Monde {
             ik: self.ik(j),
         };
         self.ev(self.tel(i), dite_par(self.voix[i].id, e));
+        let propose = |l: &&Ligne| match &l.corps {
+            Corps::Piece(p) => matches!(p.transfert, Transfert::Reception { voulue: false, .. }),
+            _ => false,
+        };
+        if let Some(id) = self.fil(i, j).into_iter().find(propose).map(|l| l.id) {
+            self.agir(i, j, id, Acte::Telecharger);
+        }
     }
 
     fn reconnue(&self, j: usize) -> preuve::Reconnue {
@@ -1954,20 +1998,12 @@ impl Monde {
                     (SortePiece::Video, "video/mp4", None),
                     (SortePiece::Vocal, "audio/mp4", Some(4000)),
                 ][self.h.n(4)];
-                let p = Piece {
-                    r: Graine::new([7; 32]),
-                    piece: [8; 16],
-                    palier: 16,
-                    nom: Zeroizing::new(format!("p{}.pdf", self.journal.len())),
-                    mime: mime.into(),
-                    taille: 12,
-                    sorte,
-                    duree_ms,
-                };
+                let nom = format!("p{}.pdf", self.journal.len());
+                let quoi = self.fichier(i, j, &nom, mime, sorte, duree_ms);
                 self.dire(i, "pièce", |demande| D::Envoyer {
                     demande,
                     ik,
-                    quoi: Neuf::Piece(Box::new(p)),
+                    quoi,
                     minuteur: 5,
                 });
                 "envoie une pièce"
@@ -2406,6 +2442,16 @@ impl Monde {
             if !l.moi && y.vide && !autre.contains_key(&l.id) {
                 continue;
             }
+            if !l.moi
+                && let Corps::Piece(p) = &l.corps
+            {
+                let entiere = x.pieces.get(&(self.ik(j), p.piece));
+                let entiere = entiere.is_some_and(|o| o[..] == p.piece);
+                let attend = matches!(p.transfert, Transfert::Reception { voulue: true, .. });
+                if attend || !entiere && p.transfert == Transfert::Recue {
+                    e.push(format!("{i}→{j} : {} : {:?}", dite(l), p.transfert));
+                }
+            }
             let Some(a) = autre.get(&l.id) else {
                 let c = self.conversations(i).unwrap();
                 let remise = match l.etat {
@@ -2434,7 +2480,10 @@ impl Monde {
         }
         // Mes messages, dans le même ordre des deux côtés.
         let communs = |l: &[&Ligne], moi: bool, autre: &[&Ligne]| -> Vec<Id> {
-            let l = l.iter().filter(|l| l.moi == moi && !l.corps.systeme());
+            // Une pièce part une fois au serveur : après les textes écrits entre-temps.
+            let piece = |l: &Ligne| matches!(l.corps, Corps::Piece(_));
+            let l = l.iter();
+            let l = l.filter(|l| l.moi == moi && !l.corps.systeme() && !piece(l));
             let l = l.map(|l| l.id);
             l.filter(|id| autre.iter().any(|a| a.id == *id)).collect()
         };
@@ -3084,18 +3133,12 @@ fn menage_a_cote_de_l_app_figee() {
 fn pieces_nommees_jusqu_au_dernier_message() {
     let mut m = Monde::contacts_faits(2, 4);
     m.couper(B);
-    let p = Piece {
-        r: Graine::new([7; 32]),
-        piece: [8; 16],
-        palier: 16,
-        nom: Zeroizing::new("photo.jpg".to_owned()),
-        mime: "image/jpeg".into(),
-        taille: 12,
-        sorte: SortePiece::Image,
-        duree_ms: None,
-    };
     let (ik, minuteur) = (m.ik(B), 3);
-    let quoi = Neuf::Piece(Box::new(p));
+    let (sorte, mime) = (SortePiece::Image, "image/jpeg");
+    let quoi = m.fichier(A, B, "photo.jpg", mime, sorte, None);
+    let Neuf::Fichier { piece, .. } = quoi else {
+        unreachable!()
+    };
     m.dire(A, "pièce", |demande| D::Envoyer {
         demande,
         ik,
@@ -3105,7 +3148,7 @@ fn pieces_nommees_jusqu_au_dernier_message() {
     m.calmer();
     let nommees = |m: &Monde| {
         let l = m.tels[A].index.lignes.values();
-        l.filter(|x| x.1 == Some([8; 16])).count()
+        l.filter(|x| x.1 == Some(piece)).count()
     };
     assert_eq!(nommees(&m), 1);
     m.avancer(7 * JOUR_MS + MINUTE);

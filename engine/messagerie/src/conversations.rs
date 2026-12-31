@@ -25,11 +25,11 @@
 //! `Conflit`.
 use crate::fil::SEPT_JOURS;
 use crate::garde::{Blocage, Conv, Envoi, EtatEnvoi, Garde, Secret, echeance};
-use crate::protocole::{Code, Id, IdBoite, Jeton};
+use crate::protocole::{Code, Id, IdBoite, Jeton, Place};
 use crate::regles::Ik;
 use crate::relais::Relais;
 use crate::transport::{
-    self, Contexte, Etape, Issue, Raison, Resultat, Signal, Transport, VOLATILES_MAX,
+    self, Contexte, Etape, Issue, Raison, Resultat, Signal, SurFichier, Transport, VOLATILES_MAX,
 };
 use serde_json::{Value, json};
 use shhdrop_salon::{
@@ -118,6 +118,8 @@ pub enum Erreur {
     /// Message d'appel qui ne peut pas partir maintenant (hors ligne, rattrapage, retour) :
     /// l'app réessaie.
     PasMaintenant,
+    /// Le serveur n'a pas, ou plus, ce fichier pour nous.
+    FichierAbsent,
     Moteur(Error),
 }
 
@@ -329,6 +331,13 @@ pub enum Evenement {
         demande: u64,
         ik: Ik,
     },
+    /// Fichier d'un message échangé avec `ik` ; fin par [`Action::Fichier`].
+    Fichier {
+        demande: u64,
+        ik: Ik,
+        fichier: Id,
+        quoi: SurFichier,
+    },
     /// Message (enveloppe du salon) pour `ik`, minuteur de [`MINUTEURS_ENVOI`] ; retenu pendant
     /// un retour.
     Ecrire {
@@ -424,6 +433,11 @@ pub enum Action {
     Relais {
         demande: u64,
         resultat: Result<Relais, Erreur>,
+    },
+    /// Réponse à [`Evenement::Fichier`] ; rien pour [`SurFichier::Finir`].
+    Fichier {
+        demande: u64,
+        resultat: Result<Option<Place>, Erreur>,
     },
     /// Donner un jeton `demande` neuf par [`Evenement::Jeton`].
     Jeton {
@@ -697,6 +711,7 @@ pub struct Conversations {
     /// Boîtes refusées à l'abonnement dont on vérifie qu'elles n'existent plus.
     verifs: BTreeMap<Id, IdBoite>,
     relais: BTreeMap<Id, u64>,
+    fichiers: BTreeMap<Id, u64>,
     retours: BTreeMap<IdBoite, Retour>,
     /// Points de reprise à poser : attente avant le prochain essai, et où il en est.
     points: BTreeMap<IdBoite, (u64, Pose)>,
@@ -965,6 +980,7 @@ impl Conversations {
             refermer: BTreeMap::new(),
             verifs: BTreeMap::new(),
             relais: BTreeMap::new(),
+            fichiers: BTreeMap::new(),
             retours: BTreeMap::new(),
             points: BTreeMap::new(),
             base: None,
@@ -1308,6 +1324,39 @@ impl Conversations {
                         resultat: Err(Erreur::ConversationInconnue),
                     }),
                 }
+                None
+            }
+            Evenement::Fichier {
+                demande,
+                ik,
+                fichier,
+                quoi,
+            } => {
+                let id = match quoi {
+                    SurFichier::Creer { .. } => Ok(fichier),
+                    _ => nouvel_id(),
+                };
+                let erreur = match (self.boite_de(&ik), id) {
+                    _ if self.statut != Statut::Ouverte => Some(Erreur::Arretee(self.statut)),
+                    (Some(boite), Ok(id)) => {
+                        self.fichiers.insert(id, demande);
+                        let e = transport::Evenement::Fichier {
+                            id,
+                            boite,
+                            fichier,
+                            quoi,
+                        };
+                        self.transport(cx, e, &mut out);
+                        None
+                    }
+                    (Some(_), Err(e)) => Some(Erreur::Moteur(e)),
+                    (None, _) if self.en_conversation(&ik) => Some(Erreur::RetourEnCours),
+                    (None, _) => Some(Erreur::ConversationInconnue),
+                };
+                out.extend(erreur.map(|e| Action::Fichier {
+                    demande,
+                    resultat: Err(e),
+                }));
                 None
             }
             Evenement::Remplacee { ik } => {
@@ -2808,6 +2857,19 @@ impl Conversations {
                 _ => Err(Erreur::Refuse),
             };
             return out.push(Action::Relais { demande, resultat });
+        }
+        if let Some(demande) = self.fichiers.remove(&id) {
+            use transport::Erreur::{Refus, Reseau};
+            let resultat = match resultat {
+                Ok(Resultat::Fichier(place)) => Ok(Some(place)),
+                Ok(_) => Ok(None),
+                Err(Reseau) => Err(Erreur::Reseau),
+                Err(Refus(Code::Fichier)) => Err(Erreur::FichierAbsent),
+                Err(Refus(Code::Requete)) => Err(Erreur::Refuse),
+                Err(Refus(Code::Fermee)) => Err(Erreur::Perdue),
+                Err(_) => Err(Erreur::PasMaintenant),
+            };
+            return out.push(Action::Fichier { demande, resultat });
         }
         let creee = |c: &Creation| matches!(c.etat, Etat::Boite(i) if i == id);
         if let Some(d) = self

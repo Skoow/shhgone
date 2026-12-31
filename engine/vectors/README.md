@@ -267,7 +267,7 @@ Protocole du WebSocket des boîtes de conversation (`GET /api/boxes/ws`, `server
 
 # Fichiers de la messagerie (`boites-fichiers-ws-v1.json`)
 
-Suite du protocole ci-dessus pour les fichiers de la messagerie (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §9) : `0x0A` créer, `0x0B` ouvrir (reprise de l'envoi, ou relève), `0x0C` finir, les résultats `0x87` de `0x0A` et `0x0B` (jeton des segments et masque de ceux déjà reçus) et le refus `fichier` (10). Fichier à part tant que les clients de `boites-ws-v1.json` n'ont pas ces demandes. **Un seul auteur** : le serveur Go (`server/internal/boites/fichiers_test.go`, `SHH_GEN_BOITES_WS=1`), mêmes conventions et mêmes octets d'exemple que `boites-ws-v1.json`. Pas encore rejoué par le moteur Rust.
+Suite du protocole ci-dessus pour les fichiers de la messagerie (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §9) : `0x0A` créer, `0x0B` ouvrir (reprise de l'envoi, ou relève), `0x0C` finir, les résultats `0x87` de `0x0A` et `0x0B` (jeton des segments et masque de ceux déjà reçus) et le refus `fichier` (10). **Un seul auteur** : le serveur Go (`server/internal/boites/fichiers_test.go`, `SHH_GEN_BOITES_WS=1`), mêmes conventions et mêmes octets d'exemple que `boites-ws-v1.json`. Rejoué par le moteur Rust (`engine/messagerie/tests/vecteurs.rs`).
 
 # Message protégé et question (`protege-v1.json`)
 

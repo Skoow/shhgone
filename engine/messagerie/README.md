@@ -64,13 +64,13 @@ pour cette raison).
 
 | Fichier | Contenu | Porté de |
 |---|---|---|
-| `src/protocole.rs` | octets des demandes `0x01` à `0x09` et `0x0E`, lecture de `0x81` à `0x8A`, codes de refus (1 à 9) | `transport.ts` (codec) |
+| `src/protocole.rs` | octets des demandes `0x01` à `0x0C` et `0x0E`, lecture de `0x81` à `0x8A`, codes de refus (1 à 10) | `transport.ts` (codec) |
 | `src/transport.rs` | la machine : abonnements par lots de 64 (1 024 par connexion), dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes, reprise après coupure (1 s doublée jusqu'à 60 s, tirée entre moitié et tout ; ouverture bornée à 15 s), refus, 4003 et 4007, suspension après 3 échecs, arrêt | `web/src/messagerie/transport.ts` |
 | `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` ; le reste de l'état gardé : voir plus bas | `etat.ts` |
 | `src/relais.rs` | réponse JSON du relais d'appel, vérifiée champ par champ | `web/src/appel/relais.ts` |
 
 Tests : `tests/transport.rs` reprend sous le même nom les 44 scénarios de `transport.test.ts` (plus un : le compte
-des échecs de suite, et cinq pour la boîte fermée) ; `tests/vecteurs.rs` rejoue `boites-ws-v1.json` (codec, puis les 5 scénarios
+des échecs de suite, et cinq pour la boîte fermée) ; `tests/vecteurs.rs` rejoue `boites-fichiers-ws-v1.json` et `boites-ws-v1.json` (codec, puis les 5 scénarios
 `vecteurs_boites_ws_v1` du site) et `transport-v1.json` ; `tests/banc` est le banc (fausses connexions, horloge
 simulée, faux état gardé). Les deux tests du faux serveur de `transport.test.ts` ne sont pas repris : ils
 éprouvent le faux serveur du site, pas le transport.
@@ -454,7 +454,7 @@ chaque connexion commence par un jeton anonyme d'une heure au plus, un par ident
 - Renouvelé sur la connexion ouverte, à un moment tiré au hasard ; les réveils passent par `Reveiller`.
 - Gardés avec la réserve de jetons (`Action::Jetons`, champ `passes`) : une app réveillée par une notification ouvre sa connexion sans rien
   demander. Signature en panne : redemandée de 5 s à 5 min d'intervalle ; les envois restent dans la boîte d'envoi.
-- Une connexion à part n'a pas de laissez-passer : les demandes de fichiers (`0x0A` à `0x0C`, pas encore dans ce moteur) devront passer par
+- Une connexion à part n'a pas de laissez-passer : les demandes de fichiers (`0x0A` à `0x0C`) passent par
   la connexion de l'identité.
 - Une app modifiée peut donner ses jetons ou garder sa connexion jusqu'à la fin de l'heure ; le serveur ne lui en signe plus dès que sa
   session est fermée.
@@ -1093,12 +1093,46 @@ Limites :
   anciennes clés et que personne ne peut plus lire, y reste 7 jours au plus ;
 - l'autre revient sur un téléphone vide : un « Dès lu », ou un message de plus d'une heure (deux changements de clés),
   qu'il n'avait pas reçu n'a plus de copie à lui renvoyer ; il reste « déposé » ici, puis « pas vu » après 7 jours ;
-- pas faits : minuteur par défaut de la discussion (pas de format), vue unique, « Envoyer plus tard », envoi et
-  relève des fichiers, groupes.
+- pas faits : minuteur par défaut de la discussion (pas de format), vue unique, « Envoyer plus tard », groupes.
 
 Tests : `tests/discussions.rs`, 34 scénarios entre deux téléphones avec leur disque, qui échouent si un envoi part
 avant d'être gardé ; `tests/app.rs`, `discussion_de_bout_en_bout`, à travers les vraies conversations et le faux
 serveur.
+
+### Photos, vocaux et fichiers
+
+`shhdrop-core::fichier` scelle et ouvre un segment (4 Mio) à la fois, au format des partages ; `src/fichiers.rs` mène un transfert ;
+`src/discussions.rs` en tient trois à la fois, les petits d'abord. L'app lit et écrit son disque et fait les requêtes HTTP
+(`Action::Fichier`) ; le moteur ne tient jamais le fichier entier.
+
+- **Envoyer** (`Neuf::Fichier`) : l'app garde une copie du fichier avant de le donner, et n'y touche plus. Créé au serveur,
+  segments scellés un à un, puis, quand le serveur dit le fichier prêt, le message qui porte la clé. Réseau coupé ou app
+  tuée : le serveur dit quels segments il a, le reste seul repart. L'empreinte d'un segment est gardée avant son premier envoi :
+  deux contenus ne sont jamais scellés avec la même clé et le même nonce, un fichier changé entre-temps fait échouer l'envoi. « Renvoyer » reprend le même.
+- **Recevoir** (`Acte::Telecharger`, `Acte::Arreter`) : rien ne se télécharge sans ce geste. Chaque segment est vérifié avant
+  d'être écrit ; le dernier écrit, le serveur est prévenu (`0x0C`) et efface.
+- **Effacer** : avec son message (geste, minuteur, discussion effacée), le fichier de son auteur s'efface aussi du serveur ;
+  « Supprimer pour moi » l'y laisse. L'app efface la copie locale quand plus aucune ligne rangée ne la nomme (`Rangement::piece`).
+
+Ce que peut faire :
+
+- **une app modifiée qui envoie** : annoncer un nom, un type ou une taille faux (le moteur de l'autre refuse un manifeste qui n'est
+  pas celui du message, et ne lit pas plus que le segment attendu) ; réserver de la place pour rien : le serveur la borne par boîte et
+  par auteur et efface un envoi arrêté depuis 1 h ; rien ne la borne encore par compte, d'où les fichiers fermés en production ;
+- **une app modifiée qui reçoit** : garder le fichier, ce que personne ne peut empêcher ; dire « fini » sans l'avoir pris. Elle ne
+  lit ni n'efface celui d'une autre boîte : le serveur vérifie boîte, lecteur et jeton à chaque demande ;
+- **un serveur modifié** : retarder, perdre ou garder le chiffré ; dire prêt ce qui ne l'est pas ou rendre autre chose : trois
+  segments faux de suite, et la pièce est dite illisible, rien n'en est écrit. Il voit la taille (au palier), l'heure et l'adresse IP
+  de chaque segment, comme pour tout le reste ; le jeton d'un segment ne nomme ni la boîte ni le compte.
+
+Limites :
+
+- environ 500 Mo par fichier (`PALIER_MAX`) ; au-delà, `Refus::TropGros` ;
+- photo ou vocal protégé (`Neuf::Protege`) : pas encore envoyé par ce chemin ;
+- 24 h au serveur : l'autre ne l'a pas téléchargé d'ici là, « disparue » ; à l'auteur de le renvoyer ;
+- boîte changée pendant un envoi : le nouvel envoi peut être refusé tant que l'ancien fichier n'a pas expiré ;
+- « Se déconnecter » n'efface pas du serveur ce qui y attend : 24 h au plus ;
+- minuteur court : il part à l'affichage et peut couper un téléchargement en cours.
 
 ## Ce qui reste, dans l'ordre proposé
 
@@ -1148,7 +1182,7 @@ make -C .. test-moteur-serveur                                                  
 appels (UDP), sur des données jetables. Trois essais :
 
 - `moteur_et_serveur` : inscription, jetons, annuaire, demande, messages, réaction, modification, suppression pour les deux,
-  fichier et ses refus, deuxième identité, deux appels par le relais (média faux ; adresse masquée si un seul la refuse), coupures,
+  fichier (app tuée au milieu de l'envoi, puis de la réception) et ses refus, deuxième identité, deux appels par le relais (média faux ; adresse masquée si un seul la refuse), coupures,
   app tuée, serveur tué deux fois en pleine rafale, déconnexion et retour, identité supprimée, base des boîtes perdue,
   minuteur, blocage, compte supprimé. Puis « le
   serveur ne voit rien » : disque, bases, requêtes, trames, sorties et mémoire sans texte, nom, clé, son ni adresse ; ni ligne,
@@ -1159,7 +1193,7 @@ appels (UDP), sur des données jetables. Trois essais :
 - `nouveau_telephone_demande_du_site_et_passkey_recreee` : code faux puis bon, ancien téléphone qui reçoit `effacer`, demande du site
   refusée puis acceptée, compte entré par la clé et sans passkey.
 
-Limites : l'inscription, le geste de passkey, le scellement et l'envoi du fichier sont faits par l'essai (`tests/reel/`), pas par le moteur,
+Limites : l'inscription et le geste de passkey sont faits par l'essai (`tests/reel/`), pas par le moteur,
 qui ne les a pas ; pas de TLS ni de Caddy ; pas de vraie pile WebRTC ; ni Apple ni Google.
 
 ## « C'est bien toi ? »

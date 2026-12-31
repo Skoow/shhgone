@@ -702,6 +702,7 @@ impl Monde {
                 Action::Statut(s) => self.apps[i].statuts.push(s),
                 Action::Signaler(_) => {}
                 Action::Terminee { ik } => self.apps[i].p4.terminees.push(ik),
+                Action::Fichier { .. } => panic!("aucun fichier demandé"),
             }
         }
     }

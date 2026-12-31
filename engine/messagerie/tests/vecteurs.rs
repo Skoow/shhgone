@@ -7,7 +7,7 @@ mod banc;
 use banc::*;
 use serde_json::{Value, json};
 use shhdrop_messagerie::Evenement;
-use shhdrop_messagerie::protocole::{self, Code, Id, IdBoite, Jeton, Recu};
+use shhdrop_messagerie::protocole::{self, Code, Id, IdBoite, Jeton, Recu, lire_place};
 use shhdrop_salon::{cles_boite, jeton_lecture};
 
 fn fichier(nom: &str) -> Value {
@@ -72,7 +72,9 @@ fn table_des_codes_de_refus() {
         let c = u8::try_from(v["codes"][nom].as_u64().unwrap()).unwrap();
         assert!(Code::lire(c) == Some(code) && code as u8 == c, "{nom}");
     }
-    assert!(Code::lire(0).is_none() && Code::lire(10).is_none());
+    let x = &fichier("boites-fichiers-ws-v1.json")["codes"]["fichier"];
+    assert!(*x == 10 && Code::lire(10) == Some(Code::Fichier));
+    assert!(Code::lire(0).is_none() && Code::lire(11).is_none());
 }
 
 /// Chaque message du client refait par le codec à partir de ses seuls champs.
@@ -477,4 +479,48 @@ fn boites_et_jetons_de_transport_v1() {
         jeton_lecture(&s_conv, &t(&lecteur["cle_signature"])).to_vec(),
         t(&lecteur["jeton"])
     );
+}
+
+/// Demandes sur les fichiers, et réponses du serveur Go : les tronquées et les fausses, jamais lues.
+#[test]
+fn fichiers() {
+    let v = fichier("boites-fichiers-ws-v1.json");
+    let c = |label| Vecteur::de(&v, "client", label);
+    let x = c("créer un fichier");
+    let morceaux = x.n("morceaux") as u32;
+    let m = protocole::creer_fichier(&x.t("id"), &x.t("ecriture"), &x.t("lecture"), morceaux);
+    assert_eq!(m, x.m);
+    for (label, finir) in [("ouvrir un fichier", false), ("finir un fichier", true)] {
+        let x = c(label);
+        let (id, boite, lecture) = (x.t("id"), x.t("boite"), x.t("lecture"));
+        let m = protocole::ouvrir_fichier(&id, &boite, &lecture, &x.t("fichier"), finir);
+        assert_eq!(m, x.m, "{label}");
+    }
+
+    let s = |label| Vecteur::de(&v, "serveur", label);
+    for (label, arrives) in [
+        (
+            "envoi à continuer, segments 0 et 2 reçus",
+            [true, false, true],
+        ),
+        ("prêt, pour un lecteur attendu", [true; 3]),
+        ("prêt, pour son auteur", [true; 3]),
+    ] {
+        let x = s(label);
+        let p = lire_place(&x.m[17..]).expect(label);
+        assert_eq!((p.pret, p.morceaux), (x.n("pret") == 1, 130), "{label}");
+        assert_eq!(p.jeton, x.champs["jeton"].as_str().unwrap(), "{label}");
+        assert_eq!([0, 1, 2].map(|n| p.arrive(n)), arrives, "{label}");
+    }
+
+    let bon = &s("envoi à continuer, segments 0 et 2 reçus").m[17..];
+    assert!((0..bon.len()).all(|n| lire_place(&bon[..n]).is_none()));
+    let faux = |de: usize, o: &[u8]| {
+        let mut m = bon.to_vec();
+        m[de..de + o.len()].copy_from_slice(o);
+        lire_place(&m).is_none()
+    };
+    // Ni prêt ni à continuer ; masque d'une autre taille ; en-tête HTTP ajouté par le jeton.
+    assert!(faux(0, &[2]) && faux(1, &[255; 4]) && faux(7, b"a\r\nX: 1"));
+    assert!(lire_place(&[0, 0, 0, 0, 130, 0, 0, 5]).is_none());
 }

@@ -130,6 +130,7 @@ fn issue(i: Issue) -> &'static str {
 
 pub fn json_evenement(e: &Evenement) -> Value {
     match e {
+        Evenement::Fichier { .. } => panic!("{SANS_FICHIER}"),
         Evenement::Abonner {
             boite,
             lecture,
@@ -291,6 +292,8 @@ fn raison(r: Raison) -> &'static str {
     }
 }
 
+const SANS_FICHIER: &str = "aucun fichier dans ces scénarios";
+
 /// Mêmes mots que les erreurs du site (`conflit` y est `autre_onglet`).
 fn erreur(e: Erreur) -> &'static str {
     match e {
@@ -311,6 +314,7 @@ fn erreur(e: Erreur) -> &'static str {
             Code::NoPoint => "no_point",
             Code::Requete => "requete",
             Code::Fermee => "fermee",
+            Code::Fichier => "fichier",
         },
     }
 }
@@ -356,6 +360,7 @@ fn json_resultat(r: &Resultat) -> Value {
         Resultat::PointAbsent => json!("point_absent"),
         Resultat::PointInconnu => json!("point_inconnu"),
         Resultat::BoiteFermee => json!("boite_fermee"),
+        Resultat::Fichier(_) | Resultat::FichierFini => panic!("{SANS_FICHIER}"),
         Resultat::Relais(r) => json!({ "relais": {
             "urls": r.urls, "username": r.username, "credential": r.credential,
             "ttl_s": r.ttl_s, "gratuit": r.gratuit, "attente_s": r.attente_s,

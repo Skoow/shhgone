@@ -15,6 +15,7 @@ use shhdrop_messagerie::contacts::{self, DemandeRecue, Resultat};
 use shhdrop_messagerie::contrats::{Constat, Micro};
 use shhdrop_messagerie::conversations::{self, Enregistrement};
 use shhdrop_messagerie::discussions;
+use shhdrop_messagerie::fichiers::{Quoi, Reponse};
 use shhdrop_messagerie::profil;
 use shhdrop_messagerie::suppression::{self, Gardee, Suppression};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -53,6 +54,7 @@ struct Garde {
     etat: Option<Vec<u8>>,
     disque: BTreeMap<Id, (u64, Vec<u8>)>,
     fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
+    pieces: BTreeMap<(Ik, Id), Vec<u8>>,
     /// Note d'une identité supprimée, tant que le serveur et ses contacts ne le savent pas.
     note: Option<Vec<u8>>,
     lien: Option<(u64, Ws)>,
@@ -92,6 +94,9 @@ pub struct Tel {
     pub file: VecDeque<Evenement>,
     pub reveil: Option<u64>,
     pub rendus: BTreeMap<u64, Rendu>,
+    /// Segments qui passent encore avant que le réseau se taise ; jetons présentés avec eux.
+    pub passent: Option<u32>,
+    pub jetons_segments: BTreeSet<String>,
     /// Contacts dont la conversation est « terminée ».
     pub terminees: Vec<Ik>,
     pub micros: BTreeSet<u64>,
@@ -149,6 +154,8 @@ impl Tel {
             file: VecDeque::new(),
             reveil: None,
             rendus: BTreeMap::new(),
+            passent: None,
+            jetons_segments: BTreeSet::new(),
             terminees: Vec::new(),
             micros: BTreeSet::new(),
             manques: 0,
@@ -406,11 +413,11 @@ impl Tel {
                 None => return,
             },
             Action::Appels(a) => return self.appels(a),
-            Action::Discussions(a) => match self.fil(None, a) {
+            Action::Discussions(a) => match self.fil(srv, None, a) {
                 Some(e) => Evenement::Discussions(e),
                 None => return,
             },
-            Action::DiscussionsDe { id, action } => match self.fil(Some(id), action) {
+            Action::DiscussionsDe { id, action } => match self.fil(srv, Some(id), action) {
                 Some(evenement) => Evenement::DiscussionsDe { id, evenement },
                 None => return,
             },
@@ -632,7 +639,7 @@ impl Tel {
         })
     }
 
-    fn fil(&mut self, soi: Soi, a: discussions::Action) -> Option<D> {
+    fn fil(&mut self, srv: &Serveur, soi: Soi, a: discussions::Action) -> Option<D> {
         use discussions::Action as Q;
         let g = self.garde(soi);
         Some(match a {
@@ -667,8 +674,71 @@ impl Tel {
                 let signature = Some(s.to_der().as_bytes().to_vec());
                 D::Signe { demande, signature }
             }
+            Q::Fichier {
+                demande,
+                ik,
+                piece,
+                quoi,
+            } => {
+                let reponse = self.piece(srv, soi, (ik, piece), quoi);
+                D::Fichier { demande, reponse }
+            }
             _ => panic!("action de la machine rendue à l'app"),
         })
+    }
+
+    pub fn garder(&mut self, soi: Soi, ik: Ik, piece: Id, octets: Vec<u8>) {
+        self.garde(soi).pieces.insert((ik, piece), octets);
+    }
+
+    pub fn gardee(&self, soi: Soi, ik: Ik, piece: Id) -> Option<&Vec<u8>> {
+        self.gardes.get(&soi)?.pieces.get(&(ik, piece))
+    }
+
+    fn piece(&mut self, srv: &Serveur, soi: Soi, cle: (Ik, Id), quoi: Quoi) -> Reponse {
+        let pieces = &mut self.garde(soi).pieces;
+        match quoi {
+            Quoi::Lire { de, a } => {
+                let o = pieces
+                    .get(&cle)
+                    .and_then(|o| o.get(de as usize..a as usize));
+                Reponse::Lu(o.map(|o| Zeroizing::new(o.to_vec())))
+            }
+            Quoi::Ecrire { de, octets } => {
+                let p = pieces.entry(cle).or_default();
+                assert_eq!(p.len() as u64, de, "segments dans l'ordre");
+                p.extend_from_slice(&octets);
+                Reponse::Ecrit(true)
+            }
+            Quoi::Envoyer {
+                chemin,
+                jeton,
+                octets,
+            } => self.segment(srv, "PUT", &chemin, jeton, Some(&octets)),
+            Quoi::Recevoir { chemin, jeton, .. } => self.segment(srv, "GET", &chemin, jeton, None),
+        }
+    }
+
+    fn segment(
+        &mut self,
+        srv: &Serveur,
+        methode: &str,
+        chemin: &str,
+        jeton: String,
+        corps: Option<&[u8]>,
+    ) -> Reponse {
+        let passe = self.passent.is_none_or(|n| n > 0);
+        self.passent = self.passent.map(|n| n.saturating_sub(1));
+        let r = (self.reseau && passe).then(|| {
+            let entete = [("Authorization", format!("Bearer {jeton}"))];
+            let corps = corps.map(|o| ("application/octet-stream", o));
+            self.jetons_segments.insert(jeton);
+            srv.requete(methode, chemin, &entete, corps)
+        });
+        let (statut, octets) = r
+            .flatten()
+            .map_or((None, Vec::new()), |r| (Some(r.statut), r.corps));
+        Reponse::Http { statut, octets }
     }
 
     /// Faux micro ; la connexion s'établit quand la place de l'autre au relais est connue.

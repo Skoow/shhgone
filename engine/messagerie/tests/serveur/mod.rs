@@ -1,6 +1,7 @@
 //! Faux serveur commun aux scénarios : annuaire, jetons, boîtes de demandes et boîtes des
 //! conversations.
 #![allow(dead_code)]
+pub mod fichiers;
 use blind_rsa_signatures::{BlindMessage, SecretKeySha384PSSDeterministic as Sk};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
@@ -152,6 +153,7 @@ pub struct Serveur {
     pub depots_refuses: Vec<(u16, &'static str)>,
     /// Trames volatiles relayées.
     pub volatiles: usize,
+    pub fichiers: fichiers::Fichiers,
 }
 
 /// Événement né d'une réponse du serveur : elle porte son heure (`Date`).
@@ -223,6 +225,7 @@ impl Serveur {
             cle_marquee: false,
             depots_refuses: Vec::new(),
             volatiles: 0,
+            fichiers: Default::default(),
         }
     }
 
@@ -789,6 +792,35 @@ impl Serveur {
                         Some((_, p)) => res(p),
                         None => refus(7),
                     },
+                };
+                self.courrier.push((i, r));
+            }
+            0x0A..=0x0C => {
+                let (boite, lecture, reste) = match m[0] {
+                    0x0A => (
+                        boite_de(m[17..49].try_into().unwrap()),
+                        &m[49..81],
+                        &m[81..],
+                    ),
+                    _ => (m[17..33].try_into().unwrap(), &m[33..65], &m[65..]),
+                };
+                let lecteur = |x: &&BoiteConv| x.lecteurs.contains_key(lecture);
+                let r = match self.boites.get(&boite).filter(lecteur) {
+                    None => refus(1),
+                    Some(x) if x.fermee => refus(9),
+                    Some(_) => {
+                        let f = &mut self.fichiers;
+                        let fichier = || reste.try_into().unwrap();
+                        let r = match m[0] {
+                            0x0A => {
+                                let morceaux = u32::from_be_bytes(reste.try_into().unwrap());
+                                f.creer(lecture, m[1..17].try_into().unwrap(), morceaux)
+                            }
+                            0x0B => f.ouvrir(lecture, fichier()),
+                            _ => f.finir(lecture, fichier()).map(|()| vec![]),
+                        };
+                        r.map_or_else(refus, |d| res(&d))
+                    }
                 };
                 self.courrier.push((i, r));
             }

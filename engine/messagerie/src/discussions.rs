@@ -22,7 +22,12 @@
 //! remis aux conversations, avant d'être rangé ; un rangement raté est refait, et la réponse
 //! attend. Un essai de code est donc gardé avant que l'app sache s'il était bon, et un message
 //! protégé ouvert n'est déjà plus sur le disque quand son contenu est rendu.
+//!
+//! **Fichiers.** [`crate::fichiers`] : la ligne est là tout de suite, son message part quand le
+//! fichier est entier au serveur.
 use crate::conversations::{self, Cx, MINUTEURS_ENVOI};
+use crate::fichiers;
+use crate::fichiers::{A_LA_FOIS, Pas, Transfert, Transit};
 use crate::fil::{
     Avant, Confie, Du, Fil, Quoi, SEPT_JOURS, Sortant, enveloppe, enveloppe_texte, piece,
 };
@@ -32,13 +37,16 @@ use crate::preuve::{
     ATTENTE_PREUVE_MS, ClePub, DELAI_PREUVE_MS, Defi, Reconnue, Reponse, Verdict, enonce_telephone,
     signe,
 };
-use crate::protocole::Id;
+use crate::protocole::{Id, Place};
 use crate::regles::Ik;
+use crate::transport::SurFichier;
 use shhdrop_core::compte::contient_cle_recup;
+use shhdrop_core::format::bucket_for;
 use shhdrop_salon::{
-    Capture, Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Lecture, Message,
-    MessageConv, QuestionPosee, QuestionRecue, Regle, TENTATIVES, cle_recherche, code_valide,
-    decoder, decoder_conv, encoder_conv, nouvel_id, ouvrir_code, preparer_texte, sceller_code,
+    Capture, Coche, Coffre, Contenu, EnveloppeConv, Error, Genre, Geste, Graine, Lecture, Message,
+    MessageConv, PALIER_MAX, QuestionPosee, QuestionRecue, Regle, SortePiece, TENTATIVES,
+    cle_recherche, code_valide, decoder, decoder_conv, encoder_conv, nettoyer_nom, nouvel_id,
+    ouvrir_code, preparer_texte, sceller_code,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,6 +76,8 @@ pub enum Refus {
     /// Pas permis sur ce message : pas le sien, déjà vu, protégé, question déjà répondue…
     Interdit,
     MinuteurRefuse,
+    /// Fichier de plus de 500 Mo environ.
+    TropGros,
     /// Trop d'envois en attente.
     Pleine,
     /// Le code n'est pas fait de 4 chiffres : pas un essai.
@@ -97,7 +107,16 @@ pub enum Neuf {
         x: Texte,
         cite: Option<Id>,
     },
-    Piece(Box<Piece>),
+    /// Photo, vocal ou fichier. `piece` : tiré au hasard par l'app (`nouvel_id`), qui le garde déjà
+    /// chiffré sous ce nom, et n'y touche plus ; une seule fois.
+    Fichier {
+        piece: Id,
+        nom: Texte,
+        mime: String,
+        taille: u64,
+        sorte: SortePiece,
+        duree_ms: Option<u32>,
+    },
     /// `secours` : texte montré par une version qui ne connaît pas les messages protégés.
     /// `code` absent : Face ID ou empreinte.
     Protege {
@@ -122,6 +141,10 @@ pub enum Acte {
     Epingler(bool),
     /// Fin de l'écoute d'un vocal protégé, fermeture d'une photo protégée.
     Termine,
+    /// Fichier reçu : le télécharger, jusqu'au bout même app tuée ; redit, sans attendre.
+    Telecharger,
+    /// En pause ; ce qui est reçu reste.
+    Arreter,
     /// Photo reçue enregistrée sur le téléphone : l'autre le voit dans la discussion (D42-166).
     Enregistree,
     /// Réponse à une question reçue.
@@ -145,6 +168,18 @@ pub enum Evenement {
         demande: u64,
         resultat: Result<Option<Id>, conversations::Erreur>,
     },
+    /// Réponse à [`Action::Serveur`].
+    Serveur {
+        demande: u64,
+        resultat: Result<Option<Place>, conversations::Erreur>,
+    },
+    /// Réponse à [`Action::Fichier`], même après une panne.
+    Fichier {
+        demande: u64,
+        reponse: fichiers::Reponse,
+    },
+    /// Réseau revenu, ou app de retour : les fichiers reprennent sans attendre.
+    Reseau,
     /// Le geste pris par les conversations sous `envoi` ([`Discussions::gestes`]) est déposé, ou
     /// `perdu` pour toujours.
     GesteFini { ik: Ik, envoi: Id, perdu: bool },
@@ -261,6 +296,22 @@ pub enum Action {
         ids: Vec<Id>,
         par: Option<Secret>,
     },
+    /// À donner aux conversations ([`conversations::Evenement::Fichier`]), puis répondre
+    /// [`Evenement::Serveur`].
+    Serveur {
+        demande: u64,
+        ik: Ik,
+        piece: Id,
+        quoi: SurFichier,
+    },
+    /// Octets de la pièce `piece` de la discussion `ik` à lire, écrire, envoyer ou recevoir, puis
+    /// répondre [`Evenement::Fichier`].
+    Fichier {
+        demande: u64,
+        ik: Ik,
+        piece: Id,
+        quoi: fichiers::Quoi,
+    },
     /// Écrire d'un bloc, chiffrés par l'app, les enregistrements de la discussion `ik`, dans l'ordre
     /// des actions, puis répondre [`Evenement::Range`]. L'écran de `ik` est à relire. Une pièce que
     /// plus aucun enregistrement ne nomme est à effacer du téléphone.
@@ -374,6 +425,9 @@ struct Discussion {
     /// Le prouver sans attendre un message.
     vite: bool,
     signature: Signature,
+    /// Fichier que le serveur finit, et pas avant quelle heure le prochain.
+    fin: Option<(u64, Id)>,
+    attente_fin: u64,
 }
 
 /// Preuve de mon téléphone en route.
@@ -395,6 +449,8 @@ pub struct Discussions {
     ecritures: BTreeMap<u64, Ecriture>,
     /// Discussions à effacer du disque : écriture en cours, sinon heure du prochain essai.
     effacements: BTreeMap<Ik, Result<u64, u64>>,
+    /// Fichiers en route, par message.
+    transits: BTreeMap<(Ik, Id), Transit>,
     numero: u64,
     reveil: Option<u64>,
     vu_masque: bool,
@@ -408,10 +464,7 @@ fn rangements(f: &Fil, lignes: &[u64], tete: bool, compte: &str) -> Vec<Rangemen
             cle: Some(*n),
             octets,
             fin: l.map(Ligne::fin),
-            piece: l.and_then(|l| match &l.corps {
-                Corps::Piece(p) => Some(p.piece),
-                _ => None,
-            }),
+            piece: l.and_then(Ligne::piece).map(|p| p.piece),
         }
     };
     let tete = tete.then(|| Rangement {
@@ -566,6 +619,12 @@ fn neuf() -> Result<Id, Refus> {
     nouvel_id().map_err(Refus::Moteur)
 }
 
+fn graine() -> Result<Graine, Refus> {
+    let mut r = Ok(());
+    let g = Graine::remplir(|o| r = getrandom::fill(o));
+    r.map(|()| g).map_err(|_| Refus::Moteur(Error::MlsInterne))
+}
+
 fn enveloppe_conv(cx: &Cx, id: Id, message: MessageConv) -> Result<Secret, Refus> {
     let mut e = EnveloppeConv {
         id,
@@ -601,8 +660,8 @@ impl Discussion {
         l.ordinaire().then_some(l).ok_or(Refus::Interdit)
     }
 
-    /// Message neuf au bas du fil, à envoyer.
-    fn envoyer(&mut self, cx: &Cx, id: Id, corps: Corps, donnees: Secret, minuteur: u8) {
+    /// Message neuf au bas du fil, à envoyer ; sans `donnees` : quand son fichier sera au serveur.
+    fn envoyer(&mut self, cx: &Cx, id: Id, corps: Corps, donnees: Option<Secret>, minuteur: u8) {
         self.fil.ajouter(Ligne {
             id,
             moi: true,
@@ -619,11 +678,16 @@ impl Discussion {
             sa_reaction: None,
             geste: false,
         });
-        let message = true;
+        if let Some(donnees) = donnees {
+            self.sortir_message(id, donnees, minuteur);
+        }
+    }
+
+    fn sortir_message(&mut self, id: Id, donnees: Secret, minuteur: u8) {
         let quoi = Quoi::Ecrire {
             donnees,
             minuteur,
-            message,
+            message: true,
             retire: None,
         };
         self.fil.sortir(Some(id), quoi);
@@ -646,11 +710,38 @@ impl Discussion {
                 }
                 let x = preparer(&x)?;
                 let donnees = enveloppe_texte(id, t, &x, cite).map_err(Refus::Moteur)?;
-                (Corps::Texte { x, cite }, donnees)
+                (Corps::Texte { x, cite }, Some(donnees))
             }
-            Neuf::Piece(p) => {
-                let donnees = enveloppe(id, t, p.message()).map_err(Refus::Moteur)?;
-                (Corps::Piece(p), donnees)
+            Neuf::Fichier {
+                piece,
+                nom,
+                mime,
+                taille,
+                sorte,
+                duree_ms,
+            } => {
+                if self.fil.nomme(&piece) {
+                    return Err(Refus::Interdit);
+                }
+                let palier = bucket_for(taille).ok().filter(|b| *b <= PALIER_MAX);
+                let p = Piece {
+                    r: graine()?,
+                    piece,
+                    palier: palier.ok_or(Refus::TropGros)?,
+                    nom: Zeroizing::new(nettoyer_nom(&nom)),
+                    mime,
+                    taille,
+                    sorte,
+                    duree_ms,
+                    transfert: Transfert::Envoi {
+                        k: graine()?,
+                        scelles: Vec::new(),
+                        pret: false,
+                    },
+                };
+                // Type ou durée refusés : dit maintenant, pas une fois le fichier envoyé.
+                enveloppe(id, t, p.message()).map_err(Refus::Moteur)?;
+                (Corps::Piece(Box::new(p)), None)
             }
             Neuf::Protege {
                 genre,
@@ -681,7 +772,7 @@ impl Discussion {
                     lecture: Lecture::NEUF,
                     enveloppe: None,
                 };
-                (corps, enveloppe_conv(cx, id, message)?)
+                (corps, Some(enveloppe_conv(cx, id, message)?))
             }
             Neuf::Question(x) => {
                 let x = preparer(&x)?;
@@ -691,7 +782,7 @@ impl Discussion {
                     etat: QuestionPosee::Attente,
                     reponse: None,
                 };
-                (corps, enveloppe_conv(cx, id, message)?)
+                (corps, Some(enveloppe_conv(cx, id, message)?))
             }
         };
         self.envoyer(cx, id, corps, donnees, minuteur);
@@ -759,11 +850,15 @@ impl Discussion {
                 }
             }
             Acte::Supprimer { pour_deux } => {
-                let etat = self.ligne(&id)?.etat;
+                let Ligne { etat, moi, .. } = *self.ligne(&id)?;
                 let message = Message::Retrait { cible: id };
                 let donnees = enveloppe(neuf()?, t, message).map_err(Refus::Moteur)?;
-                if self.retirer(&id) && pour_deux {
-                    self.fil.sortir(None, retirer_chez_lui(donnees, etat));
+                let a_finir = self.fil.a_finir.len();
+                match (self.retirer(&id), pour_deux) {
+                    (true, true) => self.fil.sortir(None, retirer_chez_lui(donnees, etat)),
+                    // L'autre garde le message, et peut encore vouloir son fichier.
+                    (true, false) if moi => self.fil.a_finir.truncate(a_finir),
+                    _ => {}
                 }
             }
             Acte::Epingler(pose) => {
@@ -777,6 +872,19 @@ impl Discussion {
                 self.fil.sortir(None, g);
             }
             Acte::Termine => self.lire(&id, Geste::Termine)?,
+            Acte::Telecharger | Acte::Arreter => {
+                let oui = matches!(acte, Acte::Telecharger);
+                let recu = |p: &Piece| matches!(p.transfert, Transfert::Reception { .. });
+                if !self.ordinaire(&id)?.piece().is_some_and(recu) {
+                    return Err(Refus::Interdit);
+                }
+                if let Some(l) = self.fil.changer(&id)
+                    && let Corps::Piece(p) = &mut l.corps
+                    && let Transfert::Reception { voulue, .. } = &mut p.transfert
+                {
+                    *voulue = oui;
+                }
+            }
             Acte::Enregistree => {
                 let l = self.ordinaire(&id)?;
                 if l.moi || !matches!(l.corps, Corps::Piece(_)) {
@@ -990,14 +1098,19 @@ impl Discussion {
     /// Tout le fil effacé ; `garder` (demandé par l'autre) : mes messages qu'il n'a pas encore pu
     /// recevoir restent, les lignes qui disent ce qu'il a enregistré ou capturé, et mes « C'est bien
     /// toi ? » : les effacer serait un moyen de ne pas répondre.
-    fn nettoyer(&mut self, garder: bool) {
+    /// Mes fichiers restent au serveur si l'autre garde leurs messages.
+    fn nettoyer(&mut self, garder: bool, pour_deux: bool) {
         let reste = |l: &Ligne| l.corps.systeme() || ma_preuve(l);
         let part = |l: &&Ligne| !garder || self.fil.parti(&l.id) && !reste(l);
         let l = self.fil.lignes.values().filter(part);
         let mut ids: Vec<Id> = l.map(|l| l.id).collect();
         ids.retain(|i| {
-            let parti = self.fil.parti(i);
-            self.fil.retirer(i).is_some_and(|l| copie(&l)) && parti
+            let (parti, a_finir) = (self.fil.parti(i), self.fil.a_finir.len());
+            let l = self.fil.retirer(i);
+            if parti && !pour_deux && l.as_ref().is_some_and(|l| l.moi) {
+                self.fil.a_finir.truncate(a_finir);
+            }
+            l.is_some_and(|l| copie(&l)) && parti
         });
         if !ids.is_empty() {
             self.fil.sortir(None, Quoi::Oublier { ids, par: None });
@@ -1010,7 +1123,7 @@ impl Discussion {
         let non_vus = |l: &&Ligne| l.moi && l.vu.is_none();
         let l = self.fil.lignes.values().filter(non_vus);
         let l: Vec<_> = l.map(|l| (l.id, l.etat)).collect();
-        self.nettoyer(true);
+        self.nettoyer(true, true);
         for (cible, etat) in l {
             if self.fil.ligne(&cible).is_some() {
                 continue;
@@ -1056,12 +1169,19 @@ impl Discussion {
             let (neuf, t) = (neuf()?, cx.maintenant);
             let l = self.ligne(&id)?;
             let donnees = match &l.corps {
-                Corps::Texte { x, cite } => enveloppe_texte(neuf, t, x, *cite),
-                Corps::Piece(p) => enveloppe(neuf, t, p.message()),
-                _ => continue,
+                Corps::Texte { x, cite } => {
+                    Some(enveloppe_texte(neuf, t, x, *cite).map_err(Refus::Moteur)?)
+                }
+                _ => None,
             };
-            let donnees = donnees.map_err(Refus::Moteur)?;
-            if let Some(l) = self.fil.retirer(&id) {
+            if let Some(mut l) = self.fil.retirer(&id) {
+                // Le même fichier, sous les mêmes clés ; ce que le serveur a encore n'est pas refait.
+                if let Corps::Piece(p) = &mut l.corps
+                    && let Transfert::Envoi { pret, .. } = &mut p.transfert
+                {
+                    *pret = false;
+                    self.fil.a_finir.retain(|x| *x != p.piece);
+                }
                 self.envoyer(cx, neuf, l.corps, donnees, l.minuteur);
             }
         }
@@ -1144,7 +1264,8 @@ impl Discussion {
                 l.etat = Etat::NonVu;
                 // « Dès lu », message protégé, question : aucune copie n'est gardée.
                 if l.minuteur == 1 || !matches!(l.corps, Corps::Texte { .. } | Corps::Piece(_)) {
-                    l.corps = Corps::Vide;
+                    let corps = std::mem::replace(&mut l.corps, Corps::Vide);
+                    self.fil.finir(&corps);
                 }
             }
             parti
@@ -1232,7 +1353,8 @@ impl Discussion {
                 }
             }
             m @ Message::Piece { .. } => {
-                if let Some(p) = piece(m) {
+                // Une pièce n'a qu'un message : un second écrirait dans le même fichier.
+                if let Some(p) = piece(m).filter(|p| !self.fil.nomme(&p.piece)) {
                     self.arrivee(cx, id, heure, Corps::Piece(Box::new(p)), minuteur);
                 }
             }
@@ -1448,7 +1570,7 @@ impl Discussion {
         if let Some((ancienne, ..)) = ancienne {
             self.retirer(&ancienne);
         }
-        self.envoyer(cx, id, corps, donnees, UN_JOUR);
+        self.envoyer(cx, id, corps, Some(donnees), UN_JOUR);
         Ok(id)
     }
 
@@ -1658,6 +1780,10 @@ impl Discussion {
             .chain(self.signature_attendue())
             .chain(self.refaire.filter(|a| *a > cx.t))
             .chain((attente && self.attente > cx.t).then_some(self.attente))
+            .chain(
+                (!self.fil.a_finir.is_empty() && self.fin.is_none() && self.attente_fin > cx.t)
+                    .then_some(self.attente_fin),
+            )
             .min()
     }
 }
@@ -1678,6 +1804,7 @@ impl Discussions {
             discussions: BTreeMap::new(),
             ecritures: BTreeMap::new(),
             effacements: BTreeMap::new(),
+            transits: BTreeMap::new(),
             numero: 0,
             reveil: None,
             vu_masque: false,
@@ -1762,6 +1889,19 @@ impl Discussions {
             }
             Evenement::Signe { demande, signature } => self.signe(demande, signature),
             Evenement::Donne { demande, resultat } => self.donne(cx, demande, resultat),
+            Evenement::Serveur { demande, resultat } => self.servi(cx, demande, resultat, &mut out),
+            Evenement::Fichier { demande, reponse } => {
+                if let Some(cle) = self.transit(demande) {
+                    self.pas(cle, &mut out, |t, p| t.reponse(cx.t, p, reponse));
+                }
+            }
+            Evenement::Reseau => {
+                self.reveil = None;
+                self.transits.values_mut().for_each(Transit::reprendre);
+                self.discussions
+                    .values_mut()
+                    .for_each(|d| d.attente_fin = 0);
+            }
             Evenement::GesteFini { ik, envoi, perdu } => {
                 if let Some(d) = self.discussions.get_mut(&ik)
                     && let Some(i) = d.fil.gestes.iter().position(|g| g.envoi == envoi)
@@ -1794,6 +1934,9 @@ impl Discussions {
                 let d = self.discussions.entry(ik).or_default();
                 // Un message échu que l'horloge n'a pas encore retiré n'existe plus.
                 d.echoir(cx);
+                if let (Acte::Telecharger, Some(t)) = (&acte, self.transits.get_mut(&(ik, id))) {
+                    t.reprendre();
+                }
                 let r = d.agir(cx, id, acte).map(|()| None);
                 d.apres.push(Apres::Reponse(demande, r));
             }
@@ -1841,7 +1984,7 @@ impl Discussions {
                 let d = self.discussions.entry(ik).or_default();
                 let ordre = geste(cx, MessageConv::Nettoyage);
                 let r = ordre.map(|ordre| {
-                    d.nettoyer(false);
+                    d.nettoyer(false, pour_deux);
                     if pour_deux {
                         d.fil.sortir(None, ordre);
                     }
@@ -2007,6 +2150,167 @@ impl Discussions {
         }
     }
 
+    // ------------------------------------------------------------ fichiers
+
+    /// Message dont le fichier attend la réponse à `demande`.
+    fn transit(&mut self, demande: u64) -> Option<(Ik, Id)> {
+        let mut l = self.transits.iter_mut();
+        let (cle, t) = l.find(|(_, t)| t.en_cours == Some(demande))?;
+        t.en_cours = None;
+        Some(*cle)
+    }
+
+    fn servi(
+        &mut self,
+        cx: &Cx,
+        demande: u64,
+        resultat: Result<Option<Place>, conversations::Erreur>,
+        out: &mut Vec<Action>,
+    ) {
+        use conversations::Erreur as E;
+        if let Some(cle) = self.transit(demande) {
+            return self.pas(cle, out, |t, p| t.place(cx.t, p, resultat));
+        }
+        let finit = |d: &&mut Discussion| d.fin.is_some_and(|f| f.0 == demande);
+        let Some(d) = self.discussions.values_mut().find(finit) else {
+            return;
+        };
+        let Some((_, piece)) = d.fin.take() else {
+            return;
+        };
+        match resultat {
+            Err(E::Reseau | E::PasMaintenant | E::RetourEnCours | E::Arretee(_) | E::Moteur(_)) => {
+                d.attente_fin = cx.t + ATTENTE_ENVOI;
+            }
+            _ => {
+                d.fil.a_finir.retain(|x| *x != piece);
+                d.fil.tete_touchee = true;
+            }
+        }
+    }
+
+    /// Fait faire un pas au fichier du message `cle`, et ce que ce pas demande.
+    fn pas(
+        &mut self,
+        cle: (Ik, Id),
+        out: &mut Vec<Action>,
+        f: impl FnOnce(&mut Transit, &mut Piece) -> Pas,
+    ) {
+        let (ik, id) = cle;
+        let Some(t) = self.transits.get_mut(&cle) else {
+            return;
+        };
+        let Some(d) = self.discussions.get_mut(&ik) else {
+            return;
+        };
+        let Some(&n) = d.fil.par_id.get(&id) else {
+            return;
+        };
+        let Some(l) = d.fil.lignes.get_mut(&n) else {
+            return;
+        };
+        let Corps::Piece(p) = &mut l.corps else {
+            return;
+        };
+        let (pas, piece) = (f(t, p), p.piece);
+        match pas {
+            Pas::Rien => return,
+            Pas::Serveur(quoi) => {
+                self.numero += 1;
+                let demande = self.numero;
+                t.en_cours = Some(demande);
+                return out.push(Action::Serveur {
+                    demande,
+                    ik,
+                    piece,
+                    quoi,
+                });
+            }
+            Pas::App(quoi) => {
+                self.numero += 1;
+                let demande = self.numero;
+                t.en_cours = Some(demande);
+                return out.push(Action::Fichier {
+                    demande,
+                    ik,
+                    piece,
+                    quoi,
+                });
+            }
+            Pas::Change => {
+                if matches!(p.transfert, Transfert::Recue | Transfert::Illisible) {
+                    d.fil.a_finir.push(piece);
+                    d.fil.tete_touchee = true;
+                }
+            }
+            Pas::Echec => l.etat = Etat::Echec,
+            Pas::Pret => {
+                let (heure, minuteur) = (l.heure, l.minuteur);
+                match enveloppe(id, heure, p.message()) {
+                    Ok(donnees) => {
+                        if let Transfert::Envoi { pret, .. } = &mut p.transfert {
+                            *pret = true;
+                        }
+                        d.sortir_message(id, donnees, minuteur);
+                    }
+                    Err(_) => l.etat = Etat::Echec,
+                }
+            }
+        }
+        d.fil.touchees.insert(n);
+    }
+
+    /// Fichiers : un pas à chacun qui peut en faire un, les plus petits d'abord.
+    fn transferer(&mut self, cx: &Cx, out: &mut Vec<Action>) {
+        let mut l: Vec<(u64, (Ik, Id))> = Vec::new();
+        for (ik, d) in &self.discussions {
+            let routes = d.fil.lignes.values().filter(|l| l.en_route());
+            l.extend(routes.filter_map(|l| Some((l.piece()?.taille, (*ik, l.id)))));
+        }
+        let gardes: BTreeSet<_> = l.iter().map(|x| x.1).collect();
+        self.transits.retain(|cle, _| gardes.contains(cle));
+        if self.moi.is_none() {
+            return;
+        }
+        l.sort_unstable();
+        for (_, cle) in l {
+            let range = self.range_la(&cle.0);
+            let actifs = self.transits.values().filter(|t| t.actif()).count();
+            let t = self.transits.entry(cle).or_default();
+            if t.en_cours.is_some() || t.attente > cx.t || !t.actif() && actifs >= A_LA_FOIS {
+                continue;
+            }
+            self.pas(cle, out, |t, p| t.avancer(cx.t, p, range));
+        }
+        let prets: Vec<Ik> = self.discussions.keys().copied().collect();
+        for ik in prets {
+            let range = self.range_la(&ik);
+            if let Some(d) = self.discussions.get_mut(&ik)
+                && let Some(piece) = d.fil.a_finir.first().copied()
+                && range
+                && d.fin.is_none()
+                && d.attente_fin <= cx.t
+            {
+                self.numero += 1;
+                let (demande, quoi) = (self.numero, SurFichier::Finir);
+                d.fin = Some((demande, piece));
+                out.push(Action::Serveur {
+                    demande,
+                    ik,
+                    piece,
+                    quoi,
+                });
+            }
+        }
+    }
+
+    /// Tout ce que la discussion a changé est sur le disque.
+    fn range_la(&self, ik: &Ik) -> bool {
+        let f = self.discussions.get(ik).map(|d| &d.fil);
+        f.is_some_and(|f| !f.tete_touchee && f.touchees.is_empty())
+            && !self.ecritures.values().any(|e| e.ik == *ik)
+    }
+
     // ------------------------------------------------------------ rangement
 
     /// `d` absente : la discussion a été effacée entre-temps.
@@ -2090,11 +2394,14 @@ impl Discussions {
                 out.push(Action::Effacer { ecriture, ik });
             }
         }
+        for d in self.discussions.values_mut() {
+            d.echoir(cx);
+        }
+        self.transferer(cx, out);
         // Une écriture à la fois par discussion : un envoi part quand tout ce qui le précède est
         // rangé, jamais sur la foi d'une écriture plus récente alors que l'autre a raté.
         let occupees: BTreeSet<Ik> = self.ecritures.values().map(|e| e.ik).collect();
         for (ik, d) in &mut self.discussions {
-            d.echoir(cx);
             if d.fil.suspect && !d.suspect_dit && self.moi.is_some() {
                 d.suspect_dit = true;
                 out.push(Action::Suspect { ik: *ik });
@@ -2194,7 +2501,10 @@ impl Discussions {
         }
         let effacements = self.effacements.values().filter_map(|e| e.err());
         let discussions = self.discussions.values().filter_map(|d| d.reveil(cx));
-        let a = effacements.chain(discussions).min();
+        let transits = self.transits.values();
+        let transits = transits.filter(|t| t.en_cours.is_none() && t.attente > cx.t);
+        let transits = transits.map(|t| t.attente);
+        let a = effacements.chain(discussions).chain(transits).min();
         if a != self.reveil {
             self.reveil = a;
             out.extend(a.map(|a| Action::Reveiller { a }));
@@ -2248,13 +2558,23 @@ impl Discussions {
         d.is_some_and(|d| d.fil.passes.iter().any(|id| d.fil.par_id.contains_key(id)))
     }
 
-    /// Mon message `id` est encore dans la file des envois.
+    /// Mon message `id` attend son fichier, ou est encore dans la file des envois.
     pub(crate) fn partira(&self, ik: &Ik, id: &Id) -> bool {
         let message = |s: &Sortant| {
             s.cible == Some(*id) && matches!(s.quoi, Quoi::Ecrire { message: true, .. })
         };
         let d = self.discussions.get(ik);
-        d.is_some_and(|d| d.fil.sortie.iter().any(message))
+        d.is_some_and(|d| {
+            d.fil.ligne(id).is_some_and(Ligne::en_envoi) || d.fil.sortie.iter().any(message)
+        })
+    }
+
+    /// Fichier du message `id` : segments au serveur, ou reçus, sur combien. Rien au serveur tant
+    /// qu'il n'a pas répondu depuis le lancement.
+    pub fn progres(&self, ik: &Ik, id: &Id) -> Option<(u32, u32)> {
+        let p = self.ligne(ik, id)?.piece()?;
+        let t = self.transits.get(&(*ik, *id));
+        Some(t.unwrap_or(&Transit::default()).progres(p))
     }
 
     /// Bouclier tombé, pas encore écrit au coffre.

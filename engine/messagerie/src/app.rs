@@ -203,7 +203,7 @@ pub enum Evenement {
     /// Refusés (rien ne se passe), `De` compris : `Heure`, `Fermer`, `OuvrirIdentite`
     /// ([`Evenement::OuvrirIdentite`]), et pour les conversations `Heure`,
     /// `ReseauRevenu`, `ArrierePlan`, `PremierPlan`, `Fermer`, `SignalerAppel`, `Relais`,
-    /// `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
+    /// `Fichier`, `Ecrire`, `Oublier`, `Remis`, que la machine donne elle-même.
     Contacts(contacts::Evenement),
     /// `contacts::Evenement::OuvrirIdentite`, avec les discussions gardées de l'identité. Compte pas
     /// ouvert : `IdentiteAbsente`, et ses fils se lisent si l'heure est connue ; à refaire une fois
@@ -221,7 +221,7 @@ pub enum Evenement {
     /// l'app rend du micro et de WebRTC (`Media`, `Decrit`, `Candidat`, `Lien`) ; les autres
     /// sont refusés.
     Appels(appels::Evenement),
-    /// Refusés : `Recu`, `Donne`, `Heure`, `ArrierePlan`, `Oublier`.
+    /// Refusés : `Recu`, `Donne`, `Serveur`, `Reseau`, `Heure`, `ArrierePlan`, `Oublier`.
     Discussions(discussions::Evenement),
     /// De même, pour une identité ajoutée ; ignoré si elle n'est pas ouverte.
     DiscussionsDe {
@@ -260,7 +260,7 @@ pub enum Action {
     Profil(coffres::Action),
     /// Jamais `Reveiller`, `Signaler` ni `Relais`.
     Appels(appels::Action),
-    /// Jamais `Remis`, `Ecrire`, `Oublier` ni `Reveiller`.
+    /// Jamais `Remis`, `Ecrire`, `Oublier`, `Serveur` ni `Reveiller`.
     Discussions(discussions::Action),
     DiscussionsDe {
         id: IdIdentite,
@@ -650,14 +650,17 @@ impl App {
                 self.geste(cx, Some(id), evenement, &mut out)
             }
             Evenement::Heure => self.sonner(cx, &mut out),
-            Evenement::ReseauRevenu => self.aux_conversations(cx, || V::ReseauRevenu, &mut out),
+            Evenement::ReseauRevenu => {
+                self.aux_conversations(cx, || V::ReseauRevenu, &mut out);
+                self.a_chacune(cx, || discussions::Evenement::Reseau, &mut out);
+            }
             Evenement::ArrierePlan => {
                 self.a_chacune(cx, || discussions::Evenement::ArrierePlan, &mut out);
                 self.aux_conversations(cx, || V::ArrierePlan, &mut out);
             }
             Evenement::PremierPlan => {
                 self.aux_conversations(cx, || V::PremierPlan, &mut out);
-                self.a_chacune(cx, || discussions::Evenement::Heure, &mut out);
+                self.a_chacune(cx, || discussions::Evenement::Reseau, &mut out);
                 self.declarer(cx, &mut out);
             }
             Evenement::Deverrouillee => {
@@ -1096,6 +1099,10 @@ impl App {
                 let e = discussions::Evenement::Donne { demande, resultat };
                 self.aux_discussions(cx, soi, e, out)
             }
+            C::Conversations(V::Fichier { demande, resultat }) => {
+                let e = discussions::Evenement::Serveur { demande, resultat };
+                self.aux_discussions(cx, soi, e, out)
+            }
             C::Conversations(V::Reponse { demande, resultat }) if demande & TETE != 0 => {
                 let (n, ok) = (demande ^ TETE, resultat.is_ok());
                 self.aux_appels(cx, appels::Evenement::Signale { n, ok }, out)
@@ -1169,6 +1176,8 @@ impl App {
             e,
             D::Recu { .. }
                 | D::Donne { .. }
+                | D::Serveur { .. }
+                | D::Reseau
                 | D::GesteFini { .. }
                 | D::Heure
                 | D::ArrierePlan
@@ -1235,6 +1244,17 @@ impl App {
                     ik,
                     ids,
                     par,
+                },
+                D::Serveur {
+                    demande,
+                    ik,
+                    piece,
+                    quoi,
+                } => V::Fichier {
+                    demande,
+                    ik,
+                    fichier: piece,
+                    quoi,
                 },
                 D::Reveiller { a } => {
                     self.reveils_fil.insert(soi, a);
@@ -1378,6 +1398,7 @@ fn permis(e: &contacts::Evenement) -> bool {
                     | V::Fermer
                     | V::SignalerAppel { .. }
                     | V::Relais { .. }
+                    | V::Fichier { .. }
                     | V::Ecrire { .. }
                     | V::Oublier { .. }
                     | V::Remis { .. },

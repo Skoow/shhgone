@@ -108,6 +108,7 @@ struct Tel {
     fils: BTreeMap<(Ik, Option<u64>), Vec<u8>>,
     dits: BTreeMap<u64, Dit>,
     contenus: Vec<Contenu>,
+    pieces: fichiers::Pieces,
     terminees: Vec<Ik>,
     sons: Vec<Option<Son>>,
     manques: Vec<Ik>,
@@ -204,6 +205,7 @@ impl Tel {
             fils: BTreeMap::new(),
             dits: BTreeMap::new(),
             contenus: Vec::new(),
+            pieces: BTreeMap::new(),
             terminees: Vec::new(),
             sons: Vec::new(),
             manques: Vec::new(),
@@ -361,12 +363,12 @@ impl Tel {
             },
             Action::Appels(a) => return self.appels(a),
             Action::DiscussionsDe { id, action } => {
-                match self.au_nom(id, |x| x.discussions(action)) {
+                match self.au_nom(id, |x| x.discussions(srv, action)) {
                     Some(evenement) => Evenement::DiscussionsDe { id, evenement },
                     None => return,
                 }
             }
-            Action::Discussions(a) => match self.discussions(a) {
+            Action::Discussions(a) => match self.discussions(srv, a) {
                 Some(e) => Evenement::Discussions(e),
                 None => return,
             },
@@ -550,10 +552,15 @@ impl Tel {
                 return None;
             }
             V::Signaler(_) | V::Statut(_) => return None,
+            V::Fichier { .. } => panic!("fichier tenu par la machine"),
         })
     }
 
-    fn discussions(&mut self, a: discussions::Action) -> Option<discussions::Evenement> {
+    fn discussions(
+        &mut self,
+        srv: &mut Serveur,
+        a: discussions::Action,
+    ) -> Option<discussions::Evenement> {
         use discussions::{Action as D, Evenement as E};
         let ok = true;
         Some(match a {
@@ -594,7 +601,21 @@ impl Tel {
                 });
                 E::Signe { demande, signature }
             }
-            D::Remis { .. } | D::Ecrire { .. } | D::Oublier { .. } | D::Reveiller { .. } => {
+            D::Fichier {
+                demande,
+                ik,
+                piece,
+                quoi,
+            } => {
+                let srv = Some(&mut srv.fichiers);
+                let reponse = fichiers::app(&mut self.pieces, srv, (ik, piece), quoi);
+                E::Fichier { demande, reponse }
+            }
+            D::Remis { .. }
+            | D::Ecrire { .. }
+            | D::Oublier { .. }
+            | D::Serveur { .. }
+            | D::Reveiller { .. } => {
                 panic!("action de la machine rendue à l'app")
             }
         })

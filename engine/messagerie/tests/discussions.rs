@@ -7,10 +7,11 @@ use shhdrop_core::compte::CleRecup;
 use shhdrop_core::encoding::unb64u;
 use shhdrop_messagerie::conversations::{self, Cx};
 use shhdrop_messagerie::discussions::*;
+use shhdrop_messagerie::fichiers::{self, Quoi, Transfert};
 use shhdrop_messagerie::preuve::{
     ATTENTE_PREUVE_MS, DELAI_PREUVE_MS, Reconnue, Reponse, Verdict, enonce,
 };
-use shhdrop_messagerie::protocole::Id;
+use shhdrop_messagerie::protocole::{Id, lire_place};
 use shhdrop_messagerie::{Ik, Secret};
 use shhdrop_salon::{
     Capture, Coffre, Contenu, Enveloppe, EnveloppeConv, Genre, Graine, Lecture, Message,
@@ -19,6 +20,11 @@ use shhdrop_salon::{
 };
 use std::collections::{BTreeMap, VecDeque};
 use zeroize::Zeroizing;
+
+#[allow(dead_code)]
+#[path = "serveur/fichiers.rs"]
+mod faux;
+use faux::Fichiers;
 
 const A: usize = 0;
 const B: usize = 1;
@@ -61,6 +67,12 @@ struct Tel {
     /// Clé du téléphone de l'autre, telle que je l'ai reconnue.
     reconnu: Option<u8>,
     hors_ligne: bool,
+    /// Pièces gardées, et la ligne qui nomme chacune.
+    pieces: BTreeMap<(Ik, Id), Vec<u8>>,
+    nommees: BTreeMap<(Ik, u64), Id>,
+    /// Requêtes de fichier qui passent encore ; ensuite, plus de réseau.
+    passent: usize,
+    disque_plein: bool,
 }
 
 struct Monde {
@@ -70,6 +82,7 @@ struct Monde {
     numero: u64,
     /// Ce qui part n'arrive pas.
     coupe: bool,
+    fichiers: Fichiers,
 }
 
 fn ik(i: usize) -> Ik {
@@ -120,6 +133,10 @@ fn tel(cx: &Cx, moi: Ik, disque: BTreeMap<(Ik, Option<u64>), Vec<u8>>) -> (Tel, 
         muette: None,
         reconnu: None,
         hors_ligne: false,
+        pieces: BTreeMap::new(),
+        nommees: BTreeMap::new(),
+        passent: usize::MAX,
+        disque_plein: false,
     };
     (t, actions)
 }
@@ -138,6 +155,7 @@ impl Monde {
             file: VecDeque::new(),
             numero: 0,
             coupe: false,
+            fichiers: Fichiers::default(),
         }
     }
 
@@ -150,6 +168,13 @@ impl Monde {
     }
 
     fn faire(&mut self, i: usize, actions: Vec<Action>) {
+        use shhdrop_messagerie::SurFichier as S;
+        let transfert = |a: &&Action| match a {
+            Action::Serveur { quoi, .. } => *quoi != S::Finir,
+            a => matches!(a, Action::Fichier { .. }),
+        };
+        let n = actions.iter().filter(transfert).count();
+        assert!(n <= 3, "{n} transferts à la fois");
         for a in actions {
             let x = &mut self.tels[i];
             match a {
@@ -163,13 +188,59 @@ impl Monde {
                 } => {
                     let ok = x.rates == 0;
                     x.rates = x.rates.saturating_sub(1);
-                    for Rangement { cle, octets: o, .. } in lignes.into_iter().filter(|_| ok) {
+                    for Rangement {
+                        cle,
+                        octets: o,
+                        piece,
+                        ..
+                    } in lignes.into_iter().filter(|_| ok)
+                    {
+                        if let Some(n) = cle {
+                            x.nommees.remove(&(ik, n));
+                            x.nommees.extend(piece.map(|p| ((ik, n), p)));
+                        }
                         match o {
                             Some(o) => x.disque.insert((ik, cle), o.to_vec()),
                             None => x.disque.remove(&(ik, cle)),
                         };
                     }
+                    let nommees = &x.nommees;
+                    x.pieces
+                        .retain(|(k, p), _| *k != ik || !ok || nommees.values().any(|n| n == p));
                     self.file.push_back((i, Evenement::Range { ecriture, ok }));
+                }
+                Action::Serveur {
+                    demande,
+                    piece,
+                    quoi,
+                    ..
+                } => {
+                    let qui = [i as u8];
+                    let r = match quoi {
+                        _ if x.passent == 0 => None,
+                        S::Creer { morceaux } => Some(self.fichiers.creer(&qui, piece, morceaux)),
+                        S::Ouvrir => Some(self.fichiers.ouvrir(&qui, piece)),
+                        S::Finir => Some(self.fichiers.finir(&qui, piece).map(|()| vec![])),
+                    };
+                    let resultat = match r {
+                        None => Err(conversations::Erreur::Reseau),
+                        Some(Err(10)) => Err(conversations::Erreur::FichierAbsent),
+                        Some(Err(_)) => Err(conversations::Erreur::Refuse),
+                        Some(Ok(d)) if d.is_empty() => Ok(None),
+                        Some(Ok(d)) => Ok(Some(lire_place(&d).unwrap())),
+                    };
+                    let e = Evenement::Serveur { demande, resultat };
+                    self.file.push_back((i, e));
+                }
+                Action::Fichier {
+                    demande,
+                    ik: a,
+                    piece,
+                    quoi,
+                } => {
+                    let reponse = self.app_fichier(i, (a, piece), quoi);
+                    let e = Evenement::Fichier { demande, reponse };
+                    self.file.push_back((i, e));
                 }
                 Action::Effacer { ecriture, ik } => {
                     let ok = x.rates == 0;
@@ -250,6 +321,50 @@ impl Monde {
                 }
                 Action::Reveiller { a } => x.reveil = Some(a),
             }
+        }
+    }
+
+    /// L'app lit, écrit et transporte ; elle ne sait rien du reste.
+    fn app_fichier(&mut self, i: usize, cle: (Ik, Id), quoi: Quoi) -> fichiers::Reponse {
+        use fichiers::Reponse as R;
+        let x = &mut self.tels[i];
+        if matches!(quoi, Quoi::Envoyer { .. } | Quoi::Recevoir { .. }) {
+            if x.passent == 0 {
+                let (statut, octets) = (None, vec![]);
+                return R::Http { statut, octets };
+            }
+            x.passent -= 1;
+        }
+        if x.disque_plein && matches!(quoi, Quoi::Ecrire { .. }) {
+            return R::Ecrit(false);
+        }
+        // L'empreinte du segment est déjà sur le disque.
+        if let Quoi::Envoyer { chemin, .. } = &quoi {
+            let n: usize = chemin.rsplit('/').next().unwrap().parse().unwrap();
+            let range = x.disque.values().any(|o| {
+                let v: Value = serde_json::from_slice(o).unwrap();
+                let l = v["corps"]["transfert"]["scelles"].as_str();
+                l.is_some_and(|l| unb64u(l).unwrap().len() > 32 * n)
+            });
+            assert!(range, "segment envoyé avant d'être gardé");
+        }
+        faux::app(&mut x.pieces, Some(&mut self.fichiers), cle, quoi)
+    }
+
+    /// Fichier de `taille` octets que `i` a gardé pour l'envoyer.
+    fn piece(&mut self, i: usize, nom: &str, taille: usize) -> Neuf {
+        self.numero += 1;
+        let mut piece = [4; 16];
+        piece[..8].copy_from_slice(&self.numero.to_be_bytes());
+        let o = (0..taille).map(|k| (k / 9 % 251) as u8).collect();
+        self.tels[i].pieces.insert((ik(1 - i), piece), o);
+        Neuf::Fichier {
+            piece,
+            nom: texte(nom),
+            mime: "image/jpeg".into(),
+            taille: taille as u64,
+            sorte: SortePiece::Image,
+            duree_ms: None,
         }
     }
 
@@ -396,9 +511,15 @@ impl Monde {
             refus,
             puce,
             reconnu,
+            passent,
             ..
         } = self.tels[i];
+        let pieces = std::mem::take(&mut self.tels[i].pieces);
+        let nommees = std::mem::take(&mut self.tels[i].nommees);
         self.tels[i] = Tel {
+            pieces,
+            nommees,
+            passent,
             refus,
             puce,
             reconnu,
@@ -443,19 +564,6 @@ fn est_texte(c: Result<Contenu, Refus>, attendu: &str) {
         panic!("pas de contenu : {c:?}")
     };
     assert_eq!(x.as_str(), attendu);
-}
-
-fn une_piece(nom: &str) -> Piece {
-    Piece {
-        r: Graine::new([3; 32]),
-        piece: [4; 16],
-        palier: 16,
-        nom: texte(nom),
-        mime: "image/jpeg".into(),
-        taille: 1234,
-        sorte: SortePiece::Image,
-        duree_ms: None,
-    }
 }
 
 // ------------------------------------------------------------------ fil, lu, minuteurs
@@ -913,7 +1021,7 @@ fn recherche_sans_casse_ni_accents() {
     let un = m.dire(A, "Rendez-vous cet ÉTÉ", UNE_HEURE);
     m.dire(A, "autre chose", UNE_HEURE);
     m.avancer(1);
-    let p = Neuf::Piece(Box::new(une_piece("plage d'été.jpg")));
+    let p = m.piece(B, "plage d'été.jpg", 1234);
     let deux = m.envoyer(B, p, UNE_HEURE).unwrap().unwrap();
     m.proteger(A, "secret de l'été", None);
     let d = &m.tels[A].m;
@@ -1292,8 +1400,8 @@ fn adieu_de_l_autre_ses_messages_effaces_les_miens_gardes() {
     let a_moi = m.dire(B, "à moi", SEPT_JOURS);
     m.agir(A, a_moi, Acte::Reagir("👍".into())).unwrap();
     m.agir(A, a_moi, Acte::Epingler(true)).unwrap();
-    m.envoyer(A, Neuf::Piece(Box::new(une_piece("vélo"))), SEPT_JOURS)
-        .unwrap();
+    let p = m.piece(A, "vélo", 1234);
+    m.envoyer(A, p, SEPT_JOURS).unwrap();
     m.envoyer(A, Neuf::Question(texte("secret demandé")), SEPT_JOURS)
         .unwrap();
     let question = m.envoyer(B, Neuf::Question(texte("où ?")), SEPT_JOURS);
@@ -1404,7 +1512,7 @@ fn supprime_apres_une_relance_dit_a_l_autre() {
 fn relance_sans_perte() {
     let mut m = Monde::nouveau();
     let un = m.dire(A, "un \"é\"\nligne", UNE_HEURE);
-    let p = Neuf::Piece(Box::new(une_piece("a.jpg")));
+    let p = m.piece(B, "a.jpg", 1234);
     m.envoyer(B, p, SEPT_JOURS).unwrap();
     m.proteger(A, "code", Some("0420"));
     m.proteger(B, "face", None);
@@ -1521,7 +1629,7 @@ fn cle_de_recuperation_jamais_envoyee() {
 #[test]
 fn photo_enregistree_dite_a_l_autre() {
     let mut m = Monde::nouveau();
-    let photo = Neuf::Piece(Box::new(une_piece("plage.jpg")));
+    let photo = m.piece(A, "plage.jpg", 1234);
     let id = m.envoyer(A, photo, UNE_HEURE).unwrap().unwrap();
     let dit = m.dire(A, "un texte", UNE_HEURE);
     for (i, id) in [(A, id), (B, dit)] {
@@ -2278,7 +2386,7 @@ fn messages_en_attente_partent_des_mon_retour() {
 #[test]
 fn enregistree_refusee_hors_d_une_piece_de_moi() {
     let mut m = Monde::nouveau();
-    let photo = Neuf::Piece(Box::new(une_piece("plage.jpg")));
+    let photo = m.piece(B, "plage.jpg", 1234);
     let sienne = m.envoyer(B, photo, UNE_HEURE).unwrap().unwrap();
     let dit = m.dire(A, "un texte", UNE_HEURE);
     let n = m.textes(A).len();
@@ -2342,4 +2450,266 @@ fn manquer_sans_attendre(m: &mut Monde) -> Id {
     let id = demander_preuve(m).unwrap().unwrap();
     m.vus(B, &[id]);
     id
+}
+
+// ------------------------------------------------------------------ fichiers
+
+const MIO: usize = 1 << 20;
+
+fn transfert(m: &Monde, i: usize, id: &Id) -> Transfert {
+    match &m.ligne(i, id).unwrap().corps {
+        Corps::Piece(p) => p.transfert.clone(),
+        _ => panic!("pas une pièce"),
+    }
+}
+
+fn la_piece(m: &Monde, i: usize) -> Option<&[u8]> {
+    m.tels[i].pieces.values().next().map(Vec::as_slice)
+}
+
+/// Le message ne part qu'une fois le fichier au serveur ; reçu, il en est effacé.
+#[test]
+fn fichier_envoye_puis_recu() {
+    for taille in [0, 1, 1234, 9 * MIO + 5] {
+        let mut m = Monde::nouveau();
+        m.tels[A].passent = 1;
+        let p = m.piece(A, "plan.pdf", taille);
+        let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+        if taille > MIO {
+            assert!(m.ligne(B, &id).is_none(), "annoncé avant d'être entier");
+            assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Attente);
+            assert_eq!(m.tels[A].m.progres(&ik(B), &id), Some((0, 3)));
+        }
+        m.tels[A].passent = usize::MAX;
+        m.ev(A, Evenement::Reseau);
+        assert!(matches!(m.ligne(A, &id).unwrap().etat, Etat::Confie(_)));
+        assert!(
+            la_piece(&m, B).is_none(),
+            "téléchargé sans qu'on le demande"
+        );
+        m.agir(B, id, Acte::Telecharger).unwrap();
+        assert_eq!(transfert(&m, B, &id), Transfert::Recue);
+        assert_eq!(la_piece(&m, B), la_piece(&m, A));
+        assert!(m.fichiers.l.is_empty(), "reçu, donc effacé du serveur");
+        assert_eq!(m.agir(B, id, Acte::Telecharger), Err(Refus::Interdit));
+    }
+}
+
+/// App tuée au milieu, dans les deux sens : rien n'est refait.
+#[test]
+fn fichier_repris_app_tuee() {
+    let mut m = Monde::nouveau();
+    m.tels[A].passent = 2;
+    let p = m.piece(A, "film.mp4", 9 * MIO);
+    let id = m.envoyer(A, p, SEPT_JOURS).unwrap().unwrap();
+    assert_eq!(m.fichiers.servis, 2);
+    m.relancer(A);
+    m.tels[A].passent = usize::MAX;
+    m.avancer(MIN);
+    assert!(m.ligne(B, &id).is_some());
+    let segments = m.fichiers.l.values().next().unwrap().segments.len();
+    assert_eq!(m.fichiers.servis, segments);
+
+    m.fichiers.servis = 0;
+    m.tels[B].passent = 3;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert_eq!(m.tels[B].m.progres(&ik(A), &id), Some((2, 3)));
+    m.relancer(B);
+    m.tels[B].passent = usize::MAX;
+    m.avancer(MIN);
+    assert_eq!(transfert(&m, B, &id), Transfert::Recue);
+    assert_eq!(la_piece(&m, B), la_piece(&m, A));
+    assert_eq!(m.fichiers.servis, 4);
+}
+
+/// Deux contenus sous un même nonce livreraient la clé : le fichier changé ne part plus.
+#[test]
+fn fichier_change_en_route_jamais_envoye() {
+    let mut m = Monde::nouveau();
+    m.tels[A].passent = 1;
+    let p = m.piece(A, "notes.txt", 5 * MIO);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    // Le serveur a oublié le début : il est à refaire.
+    m.fichiers.l.clear();
+    m.tels[A].pieces.values_mut().next().unwrap()[0] ^= 1;
+    m.relancer(A);
+    m.tels[A].passent = usize::MAX;
+    m.fichiers.servis = 0;
+    m.avancer(MIN);
+    assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::Echec);
+    assert_eq!(m.fichiers.servis, 0);
+    assert!(m.ligne(B, &id).is_none());
+}
+
+/// Envoi annulé : plus rien ici, au serveur, ni chez l'autre.
+#[test]
+fn envoi_annule() {
+    let mut m = Monde::nouveau();
+    m.tels[A].passent = 2;
+    let p = m.piece(A, "film.mp4", 9 * MIO);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    m.agir(A, id, Acte::Supprimer { pour_deux: true }).unwrap();
+    m.relancer(A);
+    assert_eq!(m.fichiers.l.len(), 1);
+    m.tels[A].passent = usize::MAX;
+    m.avancer(HEURE);
+    assert!(m.fichiers.l.is_empty() && m.tels[A].pieces.is_empty());
+    assert!(m.tels[A].partis.is_empty(), "l'autre n'en a rien su");
+}
+
+/// Effacé pour moi seul, l'autre peut encore le recevoir ; pour nous deux, non.
+#[test]
+fn fichier_efface_du_serveur_avec_son_message() {
+    for pour_deux in [false, true] {
+        for nettoyer in [false, true] {
+            let mut m = Monde::nouveau();
+            let p = m.piece(A, "a.jpg", 1234);
+            let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+            if nettoyer {
+                m.fin(A, |demande, ik| Evenement::Nettoyer {
+                    demande,
+                    ik,
+                    pour_deux,
+                })
+                .unwrap();
+            } else {
+                m.agir(A, id, Acte::Supprimer { pour_deux }).unwrap();
+            }
+            assert_eq!(m.fichiers.l.is_empty(), pour_deux);
+            assert_eq!(m.ligne(B, &id).is_none(), pour_deux);
+            assert!(m.tels[A].pieces.is_empty());
+        }
+    }
+    // Refusé par celui qui le reçoit : il n'attend plus.
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 1234);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    m.agir(B, id, Acte::Supprimer { pour_deux: false }).unwrap();
+    assert!(m.fichiers.l.is_empty());
+}
+
+/// Trop tard, ou faux : dit une fois, rien n'est gardé.
+#[test]
+fn fichier_disparu_ou_faux() {
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 1234);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    m.fichiers.l.clear();
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert_eq!(transfert(&m, B, &id), Transfert::Disparue);
+
+    let p = m.piece(A, "b.jpg", 5 * MIO);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    let f = m.fichiers.l.values_mut().next().unwrap();
+    f.segments.get_mut(&1).unwrap()[9] ^= 1;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert!(matches!(
+        transfert(&m, B, &id),
+        Transfert::Reception { faits: 1, .. }
+    ));
+    m.avancer(HEURE);
+    assert_eq!(transfert(&m, B, &id), Transfert::Illisible);
+    assert!(m.fichiers.l.is_empty());
+}
+
+#[test]
+fn telechargement_en_pause_puis_repris() {
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 9 * MIO);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    m.tels[B].passent = 2;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    m.agir(B, id, Acte::Arreter).unwrap();
+    m.tels[B].passent = usize::MAX;
+    m.avancer(HEURE);
+    let faits = |m: &Monde| m.tels[B].m.progres(&ik(A), &id).unwrap().0;
+    assert_eq!(faits(&m), 1);
+    // Disque plein : en pause aussi, à la personne de voir.
+    m.tels[B].disque_plein = true;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    m.avancer(HEURE);
+    assert_eq!(faits(&m), 1);
+    m.tels[B].disque_plein = false;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert_eq!(transfert(&m, B, &id), Transfert::Recue);
+    assert_eq!(la_piece(&m, B), la_piece(&m, A));
+}
+
+/// Jamais vu : renvoyé, le même fichier repart sous le même nom.
+#[test]
+fn fichier_renvoye() {
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 1234);
+    let id = m.envoyer(A, p, UNE_HEURE).unwrap().unwrap();
+    m.avancer(7 * JOUR);
+    assert_eq!(m.ligne(A, &id).unwrap().etat, Etat::NonVu);
+    m.fichiers.l.clear();
+    m.fin(A, |demande, ik| Evenement::Renvoyer { demande, ik })
+        .unwrap();
+    let id = m.tels[B].m.fil(&ik(A)).next().unwrap().id;
+    m.agir(B, id, Acte::Telecharger).unwrap();
+    assert_eq!(la_piece(&m, B), la_piece(&m, A));
+}
+
+/// Un second message qui nomme la même pièce écrirait dans le fichier du premier.
+#[test]
+fn piece_nommee_deux_fois_ignoree() {
+    let mut m = Monde::nouveau();
+    let p = m.piece(A, "a.jpg", 1234);
+    let Neuf::Fichier { piece, .. } = p else {
+        unreachable!()
+    };
+    m.envoyer(A, p, UNE_HEURE).unwrap();
+    let copie = |i: u8| Message::Piece {
+        r: Graine::new([i; 32]),
+        piece,
+        palier: 16,
+        nom: "b.jpg".into(),
+        mime: "image/jpeg".into(),
+        taille: 9,
+        sorte: SortePiece::Image,
+        duree_ms: None,
+    };
+    for i in [A, B] {
+        m.hostile(i, [50 + i as u8; 16], copie(1));
+        assert_eq!(m.textes(i).len(), 1);
+    }
+    let deux = Neuf::Fichier {
+        piece,
+        nom: texte("a.jpg"),
+        mime: "image/jpeg".into(),
+        taille: 9,
+        sorte: SortePiece::Image,
+        duree_ms: None,
+    };
+    assert_eq!(m.envoyer(A, deux, UNE_HEURE), Err(Refus::Interdit));
+    let gros = m.piece(A, "a.jpg", 1);
+    let Neuf::Fichier { piece, .. } = gros else {
+        unreachable!()
+    };
+    let gros = Neuf::Fichier {
+        piece,
+        nom: texte("a.jpg"),
+        mime: "image/jpeg".into(),
+        taille: 600 * MIO as u64,
+        sorte: SortePiece::Image,
+        duree_ms: None,
+    };
+    assert_eq!(m.envoyer(A, gros, UNE_HEURE), Err(Refus::TropGros));
+}
+
+/// Un petit fichier n'attend pas derrière un gros.
+#[test]
+fn petits_fichiers_d_abord() {
+    let mut m = Monde::nouveau();
+    m.tels[A].passent = 0;
+    let mut ids = vec![];
+    for taille in [9 * MIO, 5 * MIO, 1234, 2 * MIO] {
+        let p = m.piece(A, "a.jpg", taille);
+        ids.push(m.envoyer(A, p, UNE_HEURE).unwrap().unwrap());
+    }
+    m.tels[A].passent = usize::MAX;
+    m.ev(A, Evenement::Reseau);
+    let l: Vec<Id> = m.tels[B].m.fil(&ik(A)).map(|l| l.id).collect();
+    assert_eq!(l, [ids[2], ids[3], ids[1], ids[0]]);
 }

@@ -519,7 +519,8 @@ lot de corrections du 16 décembre.
 
 - **Fichiers** (photos, vocaux, vidéos, documents ; décisions du propriétaire du 16 décembre au soir,
   `docs/suivi/2026-12-14-liste-a-faire.md`). **Serveur codé le 25 décembre 2026, fermé** (`SHH_FICHIERS=0`) tant que
-  rien ne tient les 5 Go par compte ; moteur et apps à faire (étape 5 du §14). Remplacent « 10 Go par jour » et « 5 Go en attente
+  rien ne tient les 5 Go par compte. **Moteur codé le 31 décembre 2026** (`engine/messagerie/README.md`, « Photos, vocaux et
+  fichiers » ; environ 500 Mo par fichier pour l'instant) ; apps à faire (étape 5 du §14). Remplacent « 10 Go par jour » et « 5 Go en attente
   gardés 30 jours ».
   - Format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), **5 Go par fichier** ;
     clé du fichier dans le message MLS.

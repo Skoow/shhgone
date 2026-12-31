@@ -34,7 +34,7 @@
 //!   fois, plus jamais abonnée ni servie ; ce qui en arrive encore est ignoré.
 //! - Étape en `Conflit` (l'état gardé appartient à un autre) : arrêt définitif, signalé.
 use crate::garde::Garde;
-use crate::protocole::{self, Code, Id, IdBoite, Jeton, LOT, MAX_ABONNEMENTS, Recu};
+use crate::protocole::{self, Code, Id, IdBoite, Jeton, LOT, MAX_ABONNEMENTS, Place, Recu};
 use crate::relais::{Relais, lire_relais};
 use shhdrop_salon::boite_de;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -120,6 +120,13 @@ pub enum Evenement {
         id: Id,
         boite: IdBoite,
     },
+    /// `fichier` de la boîte `boite`, gardée ; pour [`SurFichier::Creer`], `id` est `fichier`.
+    Fichier {
+        id: Id,
+        boite: IdBoite,
+        fichier: Id,
+        quoi: SurFichier,
+    },
     /// Ferme la boîte pour de bon (blocage) ; `lecture` : notre jeton, boîte abonnée ou non.
     FermerBoite {
         id: Id,
@@ -149,6 +156,17 @@ pub enum Evenement {
         issue: Issue,
     },
     Fermer,
+}
+
+/// Demande au serveur sur un fichier.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SurFichier {
+    /// Le créer, ou en reprendre l'envoi.
+    Creer { morceaux: u32 },
+    /// Le lire.
+    Ouvrir,
+    /// De son auteur : effacé pour tous ; d'un lecteur : il l'a.
+    Finir,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -264,6 +282,8 @@ pub enum Resultat {
     /// Boîte effacée ou jeton faux.
     PointInconnu,
     Relais(Relais),
+    Fichier(Place),
+    FichierFini,
     BoiteFermee,
 }
 
@@ -374,6 +394,8 @@ enum Sorte {
     PoserPoint,
     LirePoint,
     Relais,
+    Fichier,
+    FinirFichier,
     Fermer,
 }
 
@@ -540,6 +562,33 @@ impl Transport {
                 Some(b) => {
                     let m = protocole::relais(&id, &b.id, &b.lecture);
                     self.demander(cx, id, Sorte::Relais, boite, m, &mut out);
+                }
+                None => out.push(Action::Reponse {
+                    id,
+                    resultat: Err(Erreur::NonAbonne),
+                }),
+            },
+            Evenement::Fichier {
+                id,
+                boite,
+                fichier,
+                quoi,
+            } => match cx.garde.convs.get(&boite) {
+                Some(c) => {
+                    let (sorte, m) = match quoi {
+                        SurFichier::Creer { morceaux } => (
+                            Sorte::Fichier,
+                            protocole::creer_fichier(&id, &c.ecriture, &c.lecture, morceaux),
+                        ),
+                        _ => {
+                            let finir = quoi == SurFichier::Finir;
+                            let sorte = [Sorte::Fichier, Sorte::FinirFichier][usize::from(finir)];
+                            let m =
+                                protocole::ouvrir_fichier(&id, &boite, &c.lecture, &fichier, finir);
+                            (sorte, m)
+                        }
+                    };
+                    self.demander(cx, id, sorte, boite, m, &mut out);
                 }
                 None => out.push(Action::Reponse {
                     id,
@@ -938,7 +987,13 @@ impl Transport {
             (Ok([]), Sorte::Deposer) => Ok(Resultat::Depose),
             (Ok([]), Sorte::PoserPoint) => Ok(Resultat::PointPose),
             (Ok([]), Sorte::Fermer) => Ok(Resultat::BoiteFermee),
-            (Ok(_), Sorte::Deposer | Sorte::PoserPoint | Sorte::Fermer) => Err(invalide),
+            (Ok([]), Sorte::FinirFichier) => Ok(Resultat::FichierFini),
+            (Ok(_), Sorte::Deposer | Sorte::PoserPoint | Sorte::Fermer | Sorte::FinirFichier) => {
+                Err(invalide)
+            }
+            (Ok(d), Sorte::Fichier) => {
+                (protocole::lire_place(d).map(Resultat::Fichier)).ok_or(invalide)
+            }
             (Ok(d), Sorte::LirePoint) => protocole::epoque_point(d)
                 .map(|epoque| Resultat::Point {
                     epoque,

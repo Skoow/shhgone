@@ -4,6 +4,7 @@
 //!
 //! SECRETS : textes, noms de pièces, graines et enveloppes, effacés de la mémoire quand ils sont
 //! lâchés ; l'arbre JSON d'un enregistrement l'est aussi, avant d'être libéré.
+use crate::fichiers::{Transfert, en_route};
 use crate::garde::{JOUR, Secret, echeance, en_ids, entier, hex, id, liste, octets};
 use crate::preuve::{Defi, Reconnue, Verdict};
 use crate::protocole::Id;
@@ -35,6 +36,7 @@ pub struct Piece {
     pub taille: u64,
     pub sorte: SortePiece,
     pub duree_ms: Option<u32>,
+    pub transfert: Transfert,
 }
 
 impl Piece {
@@ -196,6 +198,24 @@ impl Ligne {
         matches!(self.corps, Corps::Texte { .. } | Corps::Piece(_)) && self.etat != Etat::NonVu
     }
 
+    pub(crate) fn piece(&self) -> Option<&Piece> {
+        match &self.corps {
+            Corps::Piece(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Mon fichier n'est pas encore entier au serveur : personne n'a ce message.
+    pub(crate) fn en_envoi(&self) -> bool {
+        let p = self.piece();
+        p.is_some_and(|p| matches!(p.transfert, Transfert::Envoi { pret: false, .. }))
+    }
+
+    /// Fichier à avancer.
+    pub(crate) fn en_route(&self) -> bool {
+        self.piece().is_some_and(en_route) && matches!(self.etat, Etat::Attente | Etat::Recu)
+    }
+
     /// `None` : rien à garder (message protégé ouvert).
     fn en_json(&self) -> Option<Value> {
         let corps = match &self.corps {
@@ -204,7 +224,7 @@ impl Ligne {
             }
             Corps::Piece(p) => {
                 let e = enveloppe(self.id, self.heure, p.message()).ok()?;
-                json!({ "k": "piece", "env": b64u(&e) })
+                json!({ "k": "piece", "env": b64u(&e), "transfert": p.transfert.en_json() })
             }
             Corps::Protege {
                 lecture: Lecture::Ouvert { .. } | Lecture::Efface,
@@ -318,7 +338,9 @@ impl Ligne {
             },
             "piece" => {
                 let env = Zeroizing::new(octets(c.get("env")?)?);
-                Corps::Piece(Box::new(piece(decoder(&env).ok()?.message)?))
+                let transfert = Transfert::de_json(c.get("transfert")?)?;
+                let p = piece(decoder(&env).ok()?.message)?;
+                Corps::Piece(Box::new(Piece { transfert, ..p }))
             }
             "protege" => Corps::Protege {
                 genre: Genre::depuis_nom(c.get("genre")?.as_str()?)?,
@@ -455,6 +477,7 @@ pub(crate) fn piece(m: Message) -> Option<Piece> {
         taille,
         sorte,
         duree_ms,
+        transfert: Transfert::PROPOSE,
     })
 }
 
@@ -593,6 +616,8 @@ pub(crate) struct Fil {
     /// Son téléphone reste à prouver.
     pub du: Option<Du>,
     pub sortie: VecDeque<Sortant>,
+    /// Fichiers à finir au serveur : effacé pour tous s'il est à moi, reçu ou refusé sinon.
+    pub a_finir: Vec<Id>,
     pub gestes: Vec<Confie>,
     /// Plus grand numéro déjà donné aux conversations (peut-être, après un arrêt de l'app).
     pub donne: u64,
@@ -649,7 +674,28 @@ impl Fil {
             e.take_if(|(i, _)| i == id);
         }
         self.passe(*id);
-        self.lignes.remove(&n)
+        let l = self.lignes.remove(&n)?;
+        self.finir(&l.corps);
+        Some(l)
+    }
+
+    /// La pièce de `corps` ne sert plus à personne ici.
+    pub fn finir(&mut self, corps: &Corps) {
+        if let Corps::Piece(p) = corps
+            && matches!(
+                p.transfert,
+                Transfert::Envoi { .. } | Transfert::Reception { .. }
+            )
+        {
+            self.a_finir.push(p.piece);
+            self.tete_touchee = true;
+        }
+    }
+
+    /// Une ligne nomme cette pièce.
+    pub fn nomme(&self, piece: &Id) -> bool {
+        let l = self.lignes.values();
+        l.filter_map(|l| l.piece()).any(|p| p.piece == *piece)
     }
 
     /// Ce qui attend pour la ligne `id` ne partira pas.
@@ -712,10 +758,11 @@ impl Fil {
 
     /// Message `id` peut-être déjà dans la boîte d'envoi (sinon : personne d'autre ne l'a).
     pub fn parti(&self, id: &Id) -> bool {
-        !self.sortie.iter().any(|s| {
-            let message = matches!(s.quoi, Quoi::Ecrire { message: true, .. });
-            message && s.cible == Some(*id) && s.n > self.donne
-        })
+        !self.ligne(id).is_some_and(Ligne::en_envoi)
+            && !self.sortie.iter().any(|s| {
+                let message = matches!(s.quoi, Quoi::Ecrire { message: true, .. });
+                message && s.cible == Some(*id) && s.n > self.donne
+            })
     }
 
     /// File des envois illisible ou absente : ses messages ne partiront plus, la personne les
@@ -726,7 +773,7 @@ impl Fil {
         let partiront: BTreeSet<Id> = partiront.collect();
         let attente = self.lignes.values().filter(|l| l.etat == Etat::Attente);
         for id in attente.map(|l| l.id).collect::<Vec<_>>() {
-            if partiront.contains(&id) {
+            if partiront.contains(&id) || self.ligne(&id).is_some_and(Ligne::en_envoi) {
                 continue;
             }
             if let Some(l) = self.changer(&id) {
@@ -780,6 +827,7 @@ impl Fil {
             "suspect": self.suspect,
             "du": self.du.map(|d| json!({ "cache": d.cache, "limite": d.limite })),
             "sortie": self.sortie.iter().map(sortant).collect::<Vec<_>>(),
+            "a_finir": en_ids(&self.a_finir),
             "gestes": self.gestes.iter().map(confie).collect::<Vec<_>>(),
         });
         en_octets(v, compte)
@@ -840,6 +888,7 @@ impl Fil {
                 suspect: j.get("suspect")?.as_bool()?,
                 du: ou_rien(j.get("du")?, du)?,
                 sortie: liste(j.get("sortie")?, sortant)?.into(),
+                a_finir: liste(j.get("a_finir")?, id)?,
                 gestes: j
                     .get("gestes")
                     .map_or(Some(Vec::new()), |l| liste(l, confie))?,
