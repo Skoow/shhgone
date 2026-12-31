@@ -163,6 +163,36 @@ func TestPasseUneConnexion(t *testing.T) {
 	}
 }
 
+// Cinquante connexions présentent le même laissez-passer à la fois : une seule reste, et elle sert.
+func TestPasseEnParallele(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := nouveauBanc(t)
+		m := passeDe(60)
+		var l []*client
+		for range 50 {
+			c, _ := b.sousPasses(t)
+			l = append(l, c)
+		}
+		for _, c := range l {
+			go c.envoyer(t, m)
+		}
+		synctest.Wait()
+		var reste []*client
+		for _, c := range l {
+			select {
+			case <-c.ferme:
+			default:
+				reste = append(reste, c)
+			}
+		}
+		if len(reste) != 1 || len(b.s.passes) != 1 {
+			t.Fatal(len(reste), "connexions,", len(b.s.passes), "empreintes")
+		}
+		reste[0].envoyer(t, msgLirePoint([16]byte{1}, alea32()))
+		reste[0].lire(t)
+	})
+}
+
 // Demandes de l'adresse épuisées : le laissez-passer n'est pas vérifié. Sans Limites.Passes : jamais ouverte.
 func TestPasseLimites(t *testing.T) {
 	b := nouveauBanc(t)
