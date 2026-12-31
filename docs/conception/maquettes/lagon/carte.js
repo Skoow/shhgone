@@ -38,7 +38,7 @@ const ETEINTS = { awa: ["16:52", 4] };
 const pointeur = (k, c = "") => `<span class="pin ${c}" data-k="${k}">${av(k)}</span>`;
 // En direct : chacun décide pour soi. Quand la personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche.
 // Moi sur la carte : ma photo, cerclée de bleu ; la pointe et le faisceau tournent vers là où je regarde.
-const moiIci = `<span class="pin ici" data-k="moi" aria-label="Toi"><i class="cap"></i>${av("moi")}</span>`;
+const moiIci = `<span class="pin ici" data-k="moi" aria-label="Ma position"><i class="cap"></i>${av("moi")}</span>`;
 // Des ondes tant que sa position arrive ; elles s'arrêtent avec elle.
 const recu = (k) => (ou(k)[2] === "à l'instant" ? "vivant" : "");
 const pins = (q) => pointeur(q, `${recu(q)} autre`) + (directs.get(q) & 1 ? pointeur("moi", "vivant") : "");
@@ -60,16 +60,16 @@ Object.assign(ACT, {
     if (q === "lina" && directs.get(q) === 1) setTimeout(() => { if (directs.get(q) === 1) partage(x, q, 3); }, 2600);
   },
   // Deux envois différents, dits avant et après : le lieu de maintenant, qui ne bouge plus, ou ma position en direct.
-  position(x) { const seul = !COMPTE[x.qui]; x.feuille(`<div class="minicarte">${PLAN}${moiIci}</div>${seul ? "" : `<button class="ligne" data-a="posdirect">${ic("path")}<span>Partager ma position<small>${NOMS[x.qui]} te voit te déplacer, jusqu'à ce que tu arrêtes</small></span>${ic("caret-right")}</button>`}<button class="ligne" data-a="envoiepos">${ic("map-pin")}<span>Ce lieu seulement<small>Un point fixe, qui ne bouge plus</small></span>${ic("caret-right")}</button>`); },
+  position(x) { const seul = !COMPTE[x.qui]; x.feuille(`<div class="minicarte">${PLAN}${moiIci}</div>${seul ? "" : `<button class="ligne" data-a="posdirect">${ic("path")}<span>Partager ma position<small>${NOMS[x.qui]} suit votre position jusqu'à l'arrêt du partage</small></span>${ic("caret-right")}</button>`}<button class="ligne" data-a="envoiepos">${ic("map-pin")}<span>Ce lieu seulement<small>Un point fixe, qui ne bouge plus</small></span>${ic("caret-right")}</button>`); },
   envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button><div><span><b>Lieu envoyé</b><br>Il ne bouge pas</span></div></div>`, "riche"); },
-  posdirect(x) { const q = x.qui; x.ferme(); if (!(directs.get(q) & 1)) partage(x, q, (directs.get(q) || 0) | 1); x.ajoute(`<div class="lieu direct1"><button class="minicarte" data-a="madirecte" aria-label="Ouvrir la carte">${PLAN}${moiIci}</button><div><span><b><i></i>Position partagée</b><br>Tant que tu partages</span><button data-a="stopdirect">Arrêter</button></div></div>`, "riche"); },
+  posdirect(x) { const q = x.qui; x.ferme(); if (!(directs.get(q) & 1)) partage(x, q, (directs.get(q) || 0) | 1); x.ajoute(`<div class="lieu direct1"><button class="minicarte" data-a="madirecte" aria-label="Ouvrir la carte">${PLAN}${moiIci}</button><div><span><b><i></i>Position partagée</b><br>Pendant le partage</span><button data-a="stopdirect">Arrêter</button></div></div>`, "riche"); },
   stopdirect(x, b) { const q = x.qui; partage(x, q, directs.get(q) & 2); const l = b.closest(".lieu"); l.classList.remove("direct1"); $("span", l).innerHTML = "<b>Partage terminé</b>"; b.remove(); },
   ouvrecarte(x) { carte(x, pointeur("moi"), `<div class="piedcercle verre"><p>Lieu envoyé : ce point ne bouge pas</p></div>`); },
-  madirecte(x) { carte(x, moiIci, `<div class="piedcercle verre"><p>${directs.get(x.qui) & 1 ? `${NOMS[x.qui]} voit ta position` : "Partage terminé"}</p></div>`); marche(x); },
+  madirecte(x) { carte(x, moiIci, `<div class="piedcercle verre"><p>${directs.get(x.qui) & 1 ? `${NOMS[x.qui]} voit votre position` : "Partage terminé"}</p></div>`); marche(x); },
   // Où elle est par rapport à moi : les deux points sur la carte, sa rue, et la distance. Mon point reste sur mon téléphone.
-  cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `${pointeur(q, recu(q))}${moiIci}`, boutonCherche(q) + panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2); },
+  cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `${pointeur(q, recu(q))}${moiIci}`, panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2); },
   // Une seule carte pour tous ceux qui partagent leur position avec moi (ouverte depuis Contacts).
-  cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => pointeur(k, recu(k))).join("") + moiIci, `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${deMoi(k)}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Personne ne partage sa position avec toi</p>`}</div>`); },
+  cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => pointeur(k, recu(k))).join("") + moiIci, `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${deMoi(k)}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Aucune position partagée</p>`}</div>`); },
   centre(x, b) { x.vers(ou(b.dataset.k)[0], ou(b.dataset.k)[1]); },
   // Guidage dans l'app, sans jamais en sortir : la route suit les rues, j'avance dessus, le prochain virage et la distance se lisent en bas.
   yaller(x, b) {

@@ -12,7 +12,7 @@ function deverrouille(x, k) {
   v === 0 ? scanne(x, ouvre) : v === 1 ? code() : scanne(x, code);
 }
 const listeDe = (x, s) => classees().filter((l) => s.has(l[0])).map((l) => rangee(l, x)).join("");
-Object.assign(ECRANS, { archives: (x) => page("Archivées", `<div class="liste">${listeDe(x, archives) || vide("archive", "Rien ici", "Glisse une discussion vers la gauche pour la ranger. Elle revient quand on t'écrit.", "Mes discussions", 'data-va="discussions" data-r="1"')}</div>`, "discussions") });
+Object.assign(ECRANS, { archives: (x) => page("Archivées", `<div class="liste">${listeDe(x, archives) || vide("archive", "Rien ici", "Glisser une discussion vers la gauche pour l'archiver. Elle revient au prochain message.", "Mes discussions", 'data-va="discussions" data-r="1"')}</div>`, "discussions") });
 Object.assign(ACT, {
   menudisc(x, l) {
     x.ferme(); const k = x.disc = l.dataset.q, g = GROUPES[k], z = x.el.getBoundingClientRect(), r = l.getBoundingClientRect(), e = x.el.offsetWidth / z.width, L = [["push-pin" + (epingles.has(k) ? "!" : ""), epingles.has(k) ? "Désépingler" : "Épingler en haut", "epingledisc"], [x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Remettre le son" : "Mettre en silence", "silence"], [verrous.has(k) ? "lock-simple-open!" : "lock-simple", verrous.has(k) ? "Retirer le verrou" : "Verrouiller", "verrou1"], caches.has(k) ? ["eye", "Ne plus cacher", "decache"] : ["eye-slash", "Cacher", "cache"], g && ["sign-out", "Quitter le groupe", "quitterdisc"], ["trash", "Supprimer", "supdisc"]].filter((o) => o && (k !== "notes" || o[2] !== "silence"));
@@ -25,7 +25,7 @@ Object.assign(ACT, {
   archive(x, b) { const k = b.dataset.k, on = !archives.has(k); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
   supappel(x, b) { const h = b.dataset.h; APPELSOTES.add(h); relit(x); },
   supdisc(x, b) { const k = b.dataset.k; partis.add(k); x.defais = () => partis.delete(k); relit(x); x.dit("Discussion supprimée", true); },
-  quitterdisc(x, b) { x.qui = b.dataset.k; x.sur(`Quitter ${NOMS[x.qui]} ?`, "Tu n'y recevras plus rien. Tes messages y restent jusqu'à la fin de leur minuteur.", "Quitter", "retire", "ferme"); },
+  quitterdisc(x, b) { x.qui = b.dataset.k; x.sur(`Quitter ${NOMS[x.qui]} ?`, "Plus aucun message n'est reçu. Les messages envoyés restent jusqu'à la fin de leur minuteur.", "Quitter", "retire", "ferme"); },
   verrou1(x, b) {
     const k = b.dataset.k; if (verrous.has(k)) return scanne(x, () => { verrous.delete(k); relit(x); });
     const on = () => { verrous.add(k); x.va("discussions"); }; x.ferme();
@@ -34,8 +34,8 @@ Object.assign(ACT, {
   // Cacher ne demande rien : le code, choisi une fois dans les réglages, sert à revoir. La ligne du menu est toujours là, code ou
   // pas : elle ne trahit pas qu'il y a des discussions cachées.
   cache(x, b) {
-    if (!codePrive) return x.feuille(`<h2>Choisis d'abord un code</h2><p class="aide">Il servira à revoir tes discussions cachées. Tu le choisis une seule fois, dans Verrou de l'app.</p>${gros("Ouvrir le réglage", "ouvreverrou")}`);
-    caches.add(b.dataset.k); revele = false; x.va("discussions"); x.dit("Cachée. Pour la revoir, tape ton code dans Rechercher");
+    if (!codePrive) return x.feuille(`<h2>Code secret requis</h2><p class="aide">Il permet d'afficher les discussions cachées. À définir une seule fois, dans Verrouillage.</p>${gros("Ouvrir le réglage", "ouvreverrou")}`);
+    caches.add(b.dataset.k); revele = false; x.va("discussions"); x.dit("Cachée. Pour l'afficher : saisir le code dans Rechercher");
   },
   ouvreverrou(x) { x.va("verrou"); },
   decache(x, b) { const k = b.dataset.k; caches.delete(k); relit(x); },

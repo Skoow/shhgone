@@ -100,7 +100,7 @@ repasser pour chaque nouvelle fonction).
 - Faire tout ce qui peut l'être sans attendre et corriger les défauts trouvés ; demander seulement avant de changer une décision prise ensemble.
 - Questions à choix, une image pour tout ce qui se voit. Plusieurs agents en parallèle bienvenus.
 - Goût : soigné, moderne, animé, sobre ; jamais de texte brut posé en vrac ; app au thème lagon. Site riche, « dur à réaliser », qui montre la vraie app.
-- L'app et le site disent « tu » ; le site en ligne dit encore « vous » (à changer avec le nouveau site).
+- L'app parle de façon neutre, « vous » si besoin, jamais « tu » (D42-273). La maquette du site dit encore « tu » : à reprendre avec le nouveau site.
 
 **Outils** : `docs/conception/maquettes/outils/` : `consigne-site.md` (consigne donnée aux agents pour les sites), `assembler.py` (`python3 assembler.py DOSSIER page.html` : une
 page seule), `captures.cjs` (`node captures.cjs page`, copié à côté de `page.html`, avec `NODE_PATH=$(npm root -g)` : six vues ordinateur et téléphone). 16 anciens arbres de travail dans `.claude/worktrees`, sur la machine de

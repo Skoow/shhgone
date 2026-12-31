@@ -41,9 +41,9 @@ const PANS = {
   accueil: () => `<h1 class="phrases">${PHRASES.map((p, i) => `<span style="--i:${i}">${p}</span>`).join("")}</h1>${gros("Créer un compte", "etape1")}${gros("Se connecter", "dejacompte", "vide2")}`,
   connexion: () => `${qui()}${gros(`${visage}Continuer avec Face ID`, "ouvrir")}${clef}<button class="lien" data-a="comptes">Autre compte</button>`,
   // Cette liste vient du téléphone, pas de l'app : elle ne connaît que le compte déjà ouvert ici, et apprend l'autre une fois choisi.
-  choix: () => `<h1>Choisis ton compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}" class="deuxl"><span class="av"><img src="${trameDe(c, COMPTES[c].t)}" alt=""><b>${COMPTES[c].n[0]}</b></span><span>${COMPTES[c].n}<small>@${c}</small></span><small>${ic("caret-right")}</small></button>`).join("")}</div>`,
+  choix: () => `<h1>Choisir un compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}" class="deuxl"><span class="av"><img src="${trameDe(c, COMPTES[c].t)}" alt=""><b>${COMPTES[c].n[0]}</b></span><span>${COMPTES[c].n}<small>@${c}</small></span><small>${ic("caret-right")}</small></button>`).join("")}</div>`,
   retrouve: () => qui("Bon retour"),
-  creer: () => `<h1>Ton nom de compte</h1>${champNom(choisi)}${gros("Suivant", "suivant", "", "disabled")}`,
+  creer: () => `<h1>Nom de compte</h1>${champNom(choisi)}${gros("Suivant", "suivant", "", "disabled")}`,
   valider: () => `<h1>@${choisi}</h1><p>Face ID remplace le mot de passe</p><div class="accord"><button class="age" role="checkbox" aria-checked="false" aria-labelledby="accord" data-a="age"><i class="rad">${ic("check")}</i></button><p id="accord">J'ai au moins 15 ans et j'accepte les <button data-a="conditions">conditions</button></p></div>${gros(`${visage}Créer mon compte`, "passkey", "", "disabled")}`,
   ouvert: () => `${qui()}<button class="ouvrir" data-a="ouvrir" aria-label="Déverrouiller avec Face ID">${visage}</button>`,
 };
@@ -62,8 +62,8 @@ Object.assign(ACT, {
   etape1: (x) => { choisi = ""; passe(x, "creer"); }, dejacompte: (x) => passe(x, connu ? "connexion" : "choix"), comptes: (x) => passe(x, "choix"),
   suivant: (x) => { choisi = $("[data-s=nomcpt]", x.el).value; passe(x, "valider"); }, passkey: (x) => { COMPTE.moi = choisi; connu = true; ACT.cle(x); },
   cretour: (x) => { const t = $(".entree", x.el).dataset.temps; passe(x, t === "valider" ? "creer" : t === "choix" && connu ? "connexion" : "accueil"); },
-  conditions: (x) => x.feuille(`<h2>Conditions</h2><dl><dt>Ton âge</dt><dd>15 ans au moins.</dd><dt>Ce qui est interdit</dt><dd>Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.</dd><dt>Ce que nous voyons</dt><dd>Jamais tes messages, tes appels ni tes fichiers.</dd></dl>`),
-  deconnecte: (x) => x.sur("Se déconnecter ?", "Tout s'efface de ce téléphone. Ton compte reste : tu y reviens avec Face ID ou ta clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
+  conditions: (x) => x.feuille(`<h2>Conditions</h2><dl><dt>Âge</dt><dd>15 ans au moins.</dd><dt>Ce qui est interdit</dt><dd>Menacer, harceler, se faire passer pour quelqu'un, partager du contenu illégal.</dd><dt>Ce que nous voyons</dt><dd>Jamais les messages, appels ou fichiers.</dd></dl>`),
+  deconnecte: (x) => x.sur("Se déconnecter ?", "Toutes les données de ce téléphone sont effacées. Le compte est conservé, accessible par Face ID ou clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
   // Reconnu : le trait fait le tour de la photo, puis la photo va se ranger dans l'app.
   ouvrir(x, b, vu) {
     const e = $(".entree", x.el), c = b.dataset.c; if (e.reussi) return e.reussi(); if (e.classList.contains("connu")) return; if (c && !vu) { const o = $(".centre", e).getBoundingClientRect(); scanne(x, () => ACT.ouvrir(x, b, true)); $(".scan", x.el).style.top = o.top + o.height / 2 - x.el.getBoundingClientRect().top + "px"; return; } if (c) { prendCompte(c); $(".cm", e).innerHTML = av("moi"); passe(x, "retrouve"); } e.classList.add("connu"); e.inert = true; e.offsetWidth; tour(e, 100); e.vu = performance.now() + (c ? 460 : 0);

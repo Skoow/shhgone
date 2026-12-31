@@ -1614,3 +1614,28 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - **Catégories** : celles qui ont du nouveau sont entourées et teintées ; la flèche du bord mène à la suivante.
   - **Rechercher** (carte, trajet) : jumelles et mot écrit, pour ne plus ressembler à Face ID.
   - **Saisie** : relecture du serveur, du panneau et du site, chaque champ suivi jusqu'à son usage : aucune exécution possible trouvée.
+- **D42-273, onzième série de retours** (demandes du propriétaire, 31 décembre 2026), dans la maquette `lagon` :
+  - **Appels** : plus de contacts en haut. Une seule icône par ligne, au bout : téléphone ou caméra, avec une flèche qui entre ou qui
+    sort ; dessous, la durée seule. Seul un appel manqué est en couleur (rouge).
+  - **Enregistrés** : lecture sur la ligne, avec onde où l'on se déplace, retour et avance de 15 s, vitesse, nom, suppression.
+  - **Moments** (remplace les règles de D42-269 et D42-272) : pour mes contacts (par défaut), une catégorie, ou **en public** ; effacés
+    partout après 1, 3 ou 7 jours (3 par défaut, 7 au plus) ; 10 photos et 10 vidéos d'une minute par jour, limite tenue par l'app ;
+    l'auteur voit qui a regardé, contacts puis hors contacts (photo, nom, nom de compte).
+    **Un Moment public n'est pas secret** : sa clé est donnée à tout compte qui la demande, donc le serveur pourrait le lire. La
+    fenêtre le dit. À trancher avant de le coder : exception écrite à la règle « le serveur ne voit rien », signalement et retrait
+    des contenus publics (obligations d'hébergeur, règles d'Apple et de Google).
+  - **Espace en ligne** : 5 Go en attente par compte, 10 Go avec Confort (confirme le point ouvert de D42-262 et de l'étude Confort).
+    Compte seulement ce qui attend sur le serveur ; se libère seul.
+  - **Catégories** : 8 au plus, nombre écrit ; un bouton les ouvre toutes en tuiles, avec leurs non lus.
+  - **Sondage** : la fenêtre de création ressemble au sondage envoyé ; une réponse vide attend toujours en bas (6 au plus). Dans la
+    discussion : cercle (une réponse) ou carré (plusieurs), barre selon la part des votants, nombre de votants.
+  - **Recherche d'urgence** (remplace « Rechercher en urgence » et « Peut me chercher ») : un seul accord, dans les deux sens, valable
+    quand l'autre l'a accepté, retiré des deux côtés d'un geste. Plus de bouton sur la carte ni sur le trajet : dans la fiche.
+  - **Arrivée** (remplace les 150 m de D42-272) : 50 m autour de l'adresse et 2 min sur place. Si le téléphone annonce une précision
+    moins bonne, le cercle s'élargit d'autant, 100 m au plus. Le réveil par le système reste large (≈ 200 m). À prouver sur de vrais téléphones.
+  - **Réseau** : le nombre de barres du téléphone, sans le mot « Wi-Fi ». Android donne 0 à 4 ; l'iPhone ne donne pas ses barres aux
+    apps, seulement trois niveaux de qualité (iOS 26), montrés sur la même échelle ; sinon gris.
+  - **Fond d'écran** : seulement dans les conversations (à deux, groupes, canaux).
+  - **Ton de l'app** (remplace « l'app dit tu ») : phrases neutres, sans tutoiement ; « vous » quand il faut s'adresser à la personne.
+  - **Réglages qui se ressemblaient**, renommés : « Nouvelles demandes » (notifications), « Durée proposée aux membres » (groupe),
+    « Effacement par volume », « Ma position partagée » (même nom partout).
