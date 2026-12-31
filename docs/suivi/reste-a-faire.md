@@ -38,6 +38,7 @@ conception). Campagne de contrôle du 30 décembre : `docs/suivi/2026-12-29-cont
 
 **À améliorer, trouvé le 30 décembre**
 - **Tout fermer** (D42-267) : fait sur le serveur, le site et le panneau. App : sur 503 `closed`, lire `GET /api/status` et montrer l'écran de maintenance.
+- **Mes listes, retouche des prises, carte par groupes** (D42-268) : maquette faite. Moteur : listes dans le coffre chiffré ; carte par groupes après les groupes ; retouche avec l'interface.
 - **Demandes croisées** (D42-252) : fait dans le moteur. App : sur `Erreur::DejaRecue { n }`, ouvrir la demande reçue `n`.
 - **Photo du profil** (D42-253) : fait dans le moteur. App : fournir la vignette avec la photo (128 points, qualité 90, 7 500 octets au plus), et redessiner celle reçue avant de l'afficher.
 - **Photos et vidéos au serveur : 24 h, leur message 7 jours** (D42-257) : quelqu'un absent deux jours reçoit le message sans la photo. Le serveur doit accepter une attente de 7 jours pour elles.

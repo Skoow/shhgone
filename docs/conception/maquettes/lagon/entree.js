@@ -33,12 +33,15 @@ const anime = (x) => {
 };
 // Le nom choisi pendant la création ; un compte reste connu du téléphone jusqu'à « Se déconnecter ».
 let choisi = "", connu = true;
+// Chaque compte a son nom, sa photo et ses identités : en choisir un remet les siennes.
+const COMPTES = { hugom: { n: "Hugo", t: TEINTE.moi, ids: IDS.slice() }, hugo_pro: { n: "Hugo Pro", t: 285, ids: [{ n: "Hugo Pro", p: "hugo_pro", e: "Travail", nb: 0, t: 0, c: "#6C4FE0", d: ["max", "club", "noe"] }] } };
+const prendCompte = (c) => { const z = COMPTES[c]; COMPTE.moi = c; connu = true; nomMoi = NOMS.moi = z.n; TEINTE.moi = z.t; idc = 0; filtre = 0; IDS.splice(0, IDS.length, ...z.ids); };
 const visage = ic("user-focus"), clef = `<button class="gros vide2" data-a="avecle">${ic("key")}Clé de récupération</button>`, qui = (t = nomMoi) => `<h1>${t}</h1><p>@${COMPTE.moi}</p>`;
 const PANS = {
   accueil: () => `<h1 class="phrases">${PHRASES.map((p, i) => `<span style="--i:${i}">${p}</span>`).join("")}</h1>${gros("Créer un compte", "etape1")}${gros("Se connecter", "dejacompte", "vide2")}`,
   connexion: () => `${qui()}${gros(`${visage}Continuer avec Face ID`, "ouvrir")}${clef}<button class="lien" data-a="comptes">Autre compte</button>`,
   // Cette liste vient du téléphone, pas de l'app : elle ne connaît que le compte déjà ouvert ici, et apprend l'autre une fois choisi.
-  choix: () => `<h1>Choisis ton compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}">${ic("key")}<span>${c}</span><small>${ic("caret-right")}</small></button>`).join("")}</div>`,
+  choix: () => `<h1>Choisis ton compte</h1><div class="gr">${["hugom", "hugo_pro"].map((c) => `<button data-a="ouvrir" data-c="${c}" class="deuxl">${ic("key")}<span>${COMPTES[c].n}<small>@${c}</small></span><small>${ic("caret-right")}</small></button>`).join("")}</div>`,
   retrouve: () => qui("Bon retour"),
   creer: () => `<h1>Ton nom de compte</h1>${champNom(choisi)}${gros("Suivant", "suivant", "", "disabled")}`,
   valider: () => `<h1>@${choisi}</h1><p>Face ID remplace le mot de passe</p><div class="accord"><button class="age" role="checkbox" aria-checked="false" aria-labelledby="accord" data-a="age"><i class="rad">${ic("check")}</i></button><p id="accord">J'ai au moins 15 ans et j'accepte les <button data-a="conditions">conditions</button></p></div>${gros(`${visage}Créer mon compte`, "passkey", "", "disabled")}`,
@@ -63,7 +66,7 @@ Object.assign(ACT, {
   deconnecte: (x) => x.sur("Se déconnecter ?", "Tout s'efface de ce téléphone. Ton compte reste : tu y reviens avec Face ID ou ta clé de récupération.", "Se déconnecter", "deconnecteoui"), deconnecteoui: (x) => { connu = false; x.va("bienvenue"); },
   // Reconnu : le trait fait le tour de la photo, puis la photo va se ranger dans l'app.
   ouvrir(x, b, vu) {
-    const e = $(".entree", x.el), c = b.dataset.c; if (e.reussi) return e.reussi(); if (e.classList.contains("connu")) return; if (c && !vu) { const o = $(".centre", e).getBoundingClientRect(); scanne(x, () => ACT.ouvrir(x, b, true)); $(".scan", x.el).style.top = o.top + o.height / 2 - x.el.getBoundingClientRect().top + "px"; return; } if (c) { COMPTE.moi = c; connu = true; passe(x, "retrouve"); } e.classList.add("connu"); e.inert = true; e.offsetWidth; tour(e, 100); e.vu = performance.now() + (c ? 460 : 0);
+    const e = $(".entree", x.el), c = b.dataset.c; if (e.reussi) return e.reussi(); if (e.classList.contains("connu")) return; if (c && !vu) { const o = $(".centre", e).getBoundingClientRect(); scanne(x, () => ACT.ouvrir(x, b, true)); $(".scan", x.el).style.top = o.top + o.height / 2 - x.el.getBoundingClientRect().top + "px"; return; } if (c) { prendCompte(c); $(".cm", e).innerHTML = av("moi"); passe(x, "retrouve"); } e.classList.add("connu"); e.inert = true; e.offsetWidth; tour(e, 100); e.vu = performance.now() + (c ? 460 : 0);
     x.plus(() => atterrit(x, e), c ? 1100 : 640);
   },
 });

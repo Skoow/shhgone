@@ -86,6 +86,19 @@
 
 - ☑ O1 : trois ouvertures comparées. Le propriétaire hésitait ; retenu : la photo va se ranger dans son onglet (D42-266, à confirmer à l'usage). Dans l'app : `maquettes/lagon/envol.js`. Couvre C1.
 
+## Sixième série (31 décembre, soir ; D42-268)
+
+- ☑ Compte choisi après déconnexion : le nom, la photo et les identités suivent.
+- ☑ Identités : ronds de couleur retirés, une icône palette pour changer la couleur ; ligne « Mes identités » dans Réglages.
+- ☑ Appels : entrant, sortant, manqué bien visibles ; « Tous / Manqués ».
+- ☑ Discussions : mes listes, barre qui glisse, non lus annoncés au bord.
+- ☑ Carte : groupes, 20 personnes au plus, « Qui peut me chercher » expliqué, toucher une personne y mène.
+- ☑ Photo et vidéo prises dans l'app : modifier avant d'envoyer.
+- ☑ Pastille des non lus hors du rond de sélection ; « i » sur la ligne ; « Ma vraie voix » ; mots de Confidentialité ; mode strict expliqué dans Notifications.
+- ☑ Discussion de Papa avec son message système ; appel clair en thème clair.
+- ☐ Fonctions d'édition vidéo « envoyées tout à l'heure » : rien reçu, à renvoyer par le propriétaire.
+- ☐ Stories : avis donné (plus tard, après les groupes), à confirmer.
+
 ## Ce qui change une décision déjà prise (à confirmer par le propriétaire)
 
 - R1 change les mots de D42-189 : « Le nom et le message », « Le nom seulement », « Ni nom ni message ».
@@ -93,3 +106,4 @@
 - R9 : la clé de récupération ne se réaffiche jamais (le serveur ne l'a pas) ; on peut seulement la changer, après Face ID.
 - R14 : plus de durée au choix ni de « Garder ce contact » dans « Mon lien » : 24 h, une personne (D42-264).
 - G1 : un membre peut inviter ; un administrateur accepte toujours l'entrée, lien compris.
+- D42-268 : la retouche revient, pour les seules prises faites dans l'app.

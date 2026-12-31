@@ -775,7 +775,7 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
     être lisibles avant l'ouverture du coffre (gardés sur l'appareil, chiffrés par la clé locale non extractible), et un
     réglage pour les cacher, car quiconque tient le téléphone les voit ;
 - Décisions du propriétaire, 22 décembre 2026 :
-  - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue) ; les données
+  - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue ; changé par D42-268 pour les prises faites dans l'app) ; les données
     cachées du fichier (lieu, appareil) restent retirées ;
   - discussions : glisser de droite à gauche supprime, de gauche à droite archive ; appui long : silence, quitter, verrouiller (Face ID, code
     ou les deux, au choix dans les réglages), cacher. Une discussion cachée revient en tapant son code dans la recherche,

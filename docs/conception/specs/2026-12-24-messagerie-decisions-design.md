@@ -1514,3 +1514,24 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   - App (à faire avec l'interface) : sur 503 `closed` ou une connexion refusée, lire `GET /api/status` et montrer l'écran « Maintenance en cours » avec le message, ou « Nous revenons vite. Tes messages sont gardés. » ; relire toutes les 30 secondes. Les discussions déjà sur le téléphone restent lisibles, rien n'est effacé.
   - Site : le même écran à la place de l'accueil et du compte ; les pages d'information et légales restent ouvertes.
   - Limites : l'appel à l'aide et la position s'arrêtent aussi ; un appel en cours peut continuer (4 h au plus) ; les effacements prévus par le serveur continuent. Le message est affiché tel quel, sans traduction.
+- **D42-268, sixième série de retouches du propriétaire (31 décembre 2026)**, visibles dans la maquette `lagon` :
+  - **Mes listes** : dans Discussions, chacun crée ses listes (10 au plus, 20 lettres) et y range personnes et groupes. La
+    barre glisse ; chaque liste porte son nombre de non lus, et ce qui dépasse s'annonce au bord. Elles vivent dans le
+    coffre chiffré : ni le serveur ni les personnes rangées ne les connaissent.
+  - **Carte par groupes** (Famille, Amis… 5 groupes, 20 personnes chacun) : chaque groupe a ses réglages (position en
+    direct, trajet de 72 h, arrivées, qui peut me chercher). Tout est éteint au départ. Chacun accepte d'entrer. Deux
+    groupes différents ne se voient pas. L'appel à l'aide va toujours à la famille. Dans le moteur : un groupe chiffré
+    par groupe de carte, donc après les groupes (D42-256).
+  - **Qui peut me chercher** remplace « Me localiser en urgence » : trois étapes dites simplement, la marque « Peut te
+    chercher » sous la personne, et un essai qui montre ce qu'elle verra. Seules les personnes choisies reçoivent alors
+    position et trajet ; les réglages du groupe ne changent plus (avant : ils s'allumaient pour tous).
+  - **Modifier une photo ou une vidéo prise dans l'app**, avant l'envoi : rogner, dessiner, écrire, flouter ; pour une
+    vidéo, couper, enlever le son, dessiner, écrire. Revient sur « aucune retouche dans l'app » (14 décembre). Jamais pour une
+    photo du téléphone. Tout se fait sur l'appareil, l'image envoyée est refaite (le flou remplace les pixels, aucune
+    vignette de l'original). Une prise modifiée perd « Prise à l'instant ». Limite : un flou cache un visage à l'œil,
+    il ne garantit pas l'anonymat (lieu, vêtements, voix).
+  - **Confidentialité** : « Qui peut m'ajouter », « Qui peut m'inviter », « Qui peut m'écrire à part » ; « Tout le monde »
+    toujours en premier. En mode strict, les réglages bloqués sont gris et disent pourquoi.
+  - **Appels** : sens de l'appel en couleur et en toutes lettres, filtre « Tous / Manqués » ; écran d'appel clair en thème
+    clair, sombre dès qu'il y a une image.
+  - **Stories** : pas maintenant. À revoir après les groupes : 24 h, adressées à une liste, sans compteur public.
