@@ -337,7 +337,7 @@ const FR: Record<InfoName, InfoPage> = {
         h: "Sur votre appareil",
         list: [
           "Votre choix de thème clair ou sombre est gardé sur l'appareil.",
-          "Avec un compte, vous restez connecté jusqu'à « Se déconnecter », qui efface ce que le compte garde sur l'appareil, sauf la clé qui permet de le reconnaître.",
+          "Avec un compte, vous restez connecté jusqu'à « Se déconnecter », qui efface ce que le compte garde sur l'appareil.",
         ],
       },
       {
@@ -624,7 +624,7 @@ const EN: Record<InfoName, InfoPage> = {
         h: "On your device",
         list: [
           "Your light or dark theme choice is kept on the device.",
-          "With an account, you stay signed in until “Sign out”, which erases what the account keeps on the device, except the key used to recognise it.",
+          "With an account, you stay signed in until “Sign out”, which erases what the account keeps on the device.",
         ],
       },
       {

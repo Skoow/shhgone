@@ -97,7 +97,7 @@ describe("Confidentialité (RGPD art. 13)", () => {
   test("cookies et stockage de l'appareil : aucun cookie, aucun consentement à demander", () => {
     expect(texte("confidentialite", "fr")).toMatch(/Aucun cookie de notre part[^\n]*stockage du navigateur[^\n]*sert seulement au service[^\n]*article 82/u);
     expect(texte("confidentialite", "en")).toMatch(/No cookies of ours[^\n]*browser storage[^\n]*only serves the service[^\n]*article 82/u);
-    expect(bloc("confidentialite", "fr", "appareil")).toMatch(/« Se déconnecter », qui efface ce que le compte garde sur l'appareil, sauf la clé/u);
+    expect(bloc("confidentialite", "fr", "appareil")).toMatch(/« Se déconnecter », qui efface ce que le compte garde sur l'appareil\.$/mu);
   });
 
   test("ce que garde le compte par passkey", () => {
