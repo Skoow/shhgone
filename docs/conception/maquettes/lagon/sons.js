@@ -16,9 +16,12 @@ function souffle(c, s, t, d, de, a, v) {
   f.type = "bandpass"; f.Q.value = 2.4; f.frequency.setValueAtTime(de, t); f.frequency.exponentialRampToValueAtTime(a, t + d); n.buffer = b; n.connect(f); f.connect(enveloppe(c, s, t, d, v)); n.start(t);
 }
 // Appel. « Retour » : chez moi, tant que ça sonne chez l'autre. « Sonnerie » : chez la personne appelée. « Fin » : l'appel est terminé, micro coupé.
+// À plusieurs : un accord, une note par téléphone qui sonne encore.
+const ACCORD = [440, 554, 659, 831, 988], sonneurs = { n: 0, bas: false }, accord = (n, bas) => Object.assign(sonneurs, { n, bas });
 const TONS = {
   Retour: [4, (c, s, t) => { note(c, s, t, 1.3, 440, 440, .16); note(c, s, t, 1.3, 554, 554, .1); }],
   Sonnerie: [2.6, (c, s, t) => { [523, 659, 784, 659].forEach((f, i) => note(c, s, t + i * .19, .34, f, f, .3)); }],
+  Groupe: [3.4, (c, s, t) => { ACCORD.slice(0, sonneurs.n).forEach((f, i) => note(c, s, t + i * .17, 1.2, f, f, sonneurs.bas ? .045 : .11)); }],
   Fin: [0, (c, s, t) => { [523, 440, 349].forEach((f, i) => note(c, s, t + i * .2, .2, f, f, .26)); }],
 };
 let audio, ton;

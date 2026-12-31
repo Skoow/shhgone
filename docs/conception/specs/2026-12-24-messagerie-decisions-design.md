@@ -1497,3 +1497,13 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
     l'intercepte avant la bonne personne peut demander un contact à sa place, que la personne reste libre de refuser.
   - Ils marchent même introuvable et en mode strict : c'est la personne qui choisit à qui les donner.
 - **Mode strict, précision** : il ne ferme pas les groupes. Seuls les contacts peuvent inviter, et la personne accepte avant d'entrer, sauf si elle coupe elle-même ce réglage.
+- **D42-265, retours sur la maquette** (demande du propriétaire, 31 décembre 2026 ; liste point par point : `docs/suivi/2026-12-31-retours-maquette.md`) :
+  - **Notifications** (mots de D42-189) : « Le nom et le message », « Le nom seulement » (au départ), « Ni nom ni message ». « Ne pas déranger » suit le téléphone au départ.
+  - **Photo et nom** : plus de réglage à part. Trouvable, ils se voient ; introuvable, tout est caché.
+  - **Mes données** (ancien « Compte ») s'ouvre avec Face ID. La clé de récupération ne se réaffiche jamais ; elle se change, et l'ancienne ne marche plus. « Se déconnecter » passe dans Réglages.
+  - **Tout effacer** garde le compte, les contacts et les trajets enregistrés.
+  - **Groupes** : un membre invite ses contacts ou donne un lien (24 h, une personne) ; un administrateur accepte chaque entrée. Un membre voit les réglages sans pouvoir les changer.
+  - **Appel quitté** : rien ne propose de le rejoindre ; il faut être rappelé. Un appel vidéo ouvre la caméra dès le départ.
+  - **Position dans une discussion** : « En direct », jusqu'à l'arrêt par la personne, ou « Ce lieu seulement ».
+  - **Me localiser en urgence** allume d'office la position en direct et le trajet pour les personnes choisies.
+  - **« En route »** ne donne plus d'heure d'arrivée : l'app ne connaît pas la destination.

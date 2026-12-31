@@ -55,9 +55,13 @@ Object.assign(ACT, {
     const q = b.dataset.q; partage(x, q, (directs.get(q) || 0) ^ 1); b.setAttribute("aria-checked", !!(directs.get(q) & 1));
     if (q === "lina" && directs.get(q) === 1) setTimeout(() => { if (directs.get(q) === 1) partage(x, q, 3); }, 2600);
   },
-  position(x) { x.feuille(`<div class="minicarte">${PLAN}${pointeur("moi")}</div>${gros("Envoyer ce lieu", "envoiepos")}`); },
-  envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button></div>`, "riche"); },
-  ouvrecarte(x) { carte(x, pointeur("moi")); },
+  // Deux envois différents, dits avant et après : le lieu de maintenant, qui ne bouge plus, ou ma position en direct.
+  position(x) { const seul = !COMPTE[x.qui]; x.feuille(`<div class="minicarte">${PLAN}${moiIci}</div>${seul ? "" : `<button class="ligne" data-a="posdirect">${ic("path")}<span>En direct<small>${NOMS[x.qui]} te voit te déplacer, jusqu'à ce que tu arrêtes</small></span>${ic("caret-right")}</button>`}<button class="ligne" data-a="envoiepos">${ic("map-pin")}<span>Ce lieu seulement<small>Un point fixe, qui ne bouge plus</small></span>${ic("caret-right")}</button>`); },
+  envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button><div><span><b>Lieu envoyé</b><br>Il ne bouge pas</span></div></div>`, "riche"); },
+  posdirect(x) { const q = x.qui; x.ferme(); if (!(directs.get(q) & 1)) partage(x, q, (directs.get(q) || 0) | 1); x.ajoute(`<div class="lieu direct1"><button class="minicarte" data-a="madirecte" aria-label="Ouvrir la carte">${PLAN}${moiIci}</button><div><span><b><i></i>En direct</b><br>Tant que tu partages</span><button data-a="stopdirect">Arrêter</button></div></div>`, "riche"); },
+  stopdirect(x, b) { const q = x.qui; partage(x, q, directs.get(q) & 2); const l = b.closest(".lieu"); l.classList.remove("direct1"); $("span", l).innerHTML = "<b>Partage terminé</b>"; b.remove(); },
+  ouvrecarte(x) { carte(x, pointeur("moi"), `<div class="piedcercle verre"><p>Lieu envoyé : ce point ne bouge pas</p></div>`); },
+  madirecte(x) { carte(x, moiIci, `<div class="piedcercle verre"><p>${directs.get(x.qui) & 1 ? `${NOMS[x.qui]} te voit en direct` : "Partage terminé"}</p></div>`); marche(x); },
   // Où elle est par rapport à moi : les deux points sur la carte, sa rue, et la distance. Mon point reste sur mon téléphone.
   cartedirect(x) { const q = x.qui, part = directs.get(q) & 1; carte(x, `${pointeur(q, recu(q))}${moiIci}`, boutonCherche(q) + panneau(q, "fixe") + (part ? `<button class="finp verre" data-a="arrete">Ne plus partager ma position</button>` : "")); x.vers((ou(q)[0] + MOI[0]) / 2, (ou(q)[1] + MOI[1]) / 2); },
   // Une seule carte pour tous ceux qui partagent leur position avec moi (ouverte depuis Contacts).
@@ -83,6 +87,11 @@ Object.assign(ACT, {
   finguide(x) { $(".adresse", x.el)?.remove(); $(".trait", x.el)?.remove(); },
   arrete(x) { const q = x.qui; ACT.fermevision(x); partage(x, q, directs.get(q) & 2); },
 });
+// Ma position en direct bouge avec moi : le point suit la rue, la pointe suit le sens de la marche.
+function marche(x) {
+  const m = $(".monde", x.el), p = $(".pin.ici", m), r = VOIES.route(VOIES.pres(...MOI), VOIES.pres(296, 304)); if (!p || fige()) return; let i = 0, tour = 0; m.insertAdjacentHTML("beforeend", `<i class="trait" hidden></i>`);
+  const tic = () => { if (!p.isConnected) return; const q = r[i], z = r[Math.min(r.length - 1, i + 3)]; poseSur(m, p, q); if (z !== q) tour += ((Math.atan2(z[0] - q[0], q[1] - z[1]) * 180 / Math.PI - tour + 540) % 360) - 180; p.style.setProperty("--cap", tour + "deg"); if (i % 6 === 0) x.vers(q[0], q[1]); if (++i < r.length) setTimeout(tic, 620); }; tic();
+}
 const panneau = (k, c = "") => `<div class="adresse verre ${c}">${av(k)}<span><b>${NOMS[k]}<em>${ou(k)[2]}</em></b><small>${ADR[k] || "Adresse introuvable"}</small><i>à ${deMoi(k)}</i></span>${aTrajet(k) ? `<button class="sec" data-a="trajet" data-k="${k}" aria-label="Son trajet, 72 heures au plus">Trajet</button>` : ""}<button data-a="yaller" data-k="${k}">Y aller</button></div>`;
 function carte(x, reperes, pied = "") {
   vision(x, `<div class="gcarte"><div class="monde">${PLAN}${reperes}</div></div>${pied}`);
