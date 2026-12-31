@@ -150,7 +150,7 @@ export type Preuve = { altcha: string; hp: string; shown_at: string };
 /** Champs anti-robot d'une requête : jamais d'autres champs que ceux de la preuve. */
 const champsPreuve = (p: Preuve) => ({ altcha: p.altcha, hp: p.hp, shown_at: p.shown_at });
 
-/** Options WebAuthn (JSON niveau 3) et étape qui porte le défi (5 min, usage unique). */
+/** Options WebAuthn (JSON niveau 3) et étape qui porte le défi (15 min, usage unique). */
 export type Ceremonie = { etape: string; options: Obj };
 
 function ceremonie(o: Obj): Ceremonie {

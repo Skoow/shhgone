@@ -6,7 +6,7 @@
   // et Entrée le basculent.
   // Comportement inchangé (app/theme.svelte.ts) : thème de l'appareil par défaut ; un choix égal
   // au réglage de l'appareil n'est pas gardé (retour à « suivre l'appareil »), sinon il est gardé
-  // sur l'appareil (et dans le compte ouvert). Pas de troisième position « Système » à l'écran.
+  // sur l'appareil. Pas de troisième position « Système » à l'écran.
   import { basculerTheme, theme } from "../app/theme.svelte";
   import { t } from "../i18n/i18n.svelte";
   import { Moon, Sun } from "./Icon";

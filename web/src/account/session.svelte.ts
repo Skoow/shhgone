@@ -126,7 +126,7 @@ let ouverte: Ouverte | null = null;
  */
 let oublis = 0;
 
-/** Cérémonie chargée d'avance (5 min au serveur ; refaite au-delà de 4 min 30). */
+/** Cérémonie chargée d'avance (15 min au serveur ; refaite au-delà de 4 min 30). */
 type Prete = Ceremonie & { recue: number };
 const VALIDITE_MS = 270_000;
 let connexionPrete: Prete | null = null;

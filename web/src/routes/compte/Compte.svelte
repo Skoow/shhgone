@@ -55,7 +55,7 @@
     return () => clearInterval(m);
   });
 
-  // Réauthentification chargée d'avance, et rechargée avant son échéance (5 min au serveur) : aucune requête entre un
+  // Réauthentification chargée d'avance, et rechargée avant son échéance (15 min au serveur) : aucune requête entre un
   // geste et la passkey (Safari).
   const sansPasskey = $derived(account.passkeys?.length === 0);
   $effect(() => {

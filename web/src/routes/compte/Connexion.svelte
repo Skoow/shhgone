@@ -50,7 +50,7 @@
   let attente = $state(false);
   let elCle: HTMLInputElement | undefined = $state();
 
-  // Cérémonie chargée d'avance, rechargée avant son échéance (5 min au serveur).
+  // Cérémonie chargée d'avance, rechargée avant son échéance (15 min au serveur).
   function preparer() {
     if (account.etat === "ouvert") return;
     preparerPreuve(); // aussi sans passkey : la clé de récupération en a besoin
