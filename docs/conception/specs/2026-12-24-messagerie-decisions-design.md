@@ -1426,9 +1426,10 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
   choisi le 31 décembre). Un seul bouton de fermeture, en haut à droite, dans toutes les vues plein écran ; « Arrêter » finit le guidage. L'itinéraire et le trajet suivent les rues.
   - **Trajet** : 1 h, 6 h, 24 h ou 72 h. Tant que la position est partagée, le téléphone garde toujours les 72 dernières heures, jamais plus ; choisir moins ne fait que montrer moins. Il s'ouvre sur 24 h. L'aller et le retour font deux traits, des chevrons et une onde donnent le sens ; la lecture repart du début, jusqu'à 8×.
   - **Ordre** : les flèches avancent dans le sens de la marche, la photo du proche, avec sa pointe, parcourt le chemin d'elle-même du départ à l'arrivée ; bleu pâle sans flèche, ce qui n'est pas encore parcouru.
-  - **Pauses** : chaque arrêt porte sa durée, orange clair, orange ou rouge selon le mode du tronçon d'avant. À pied et à vélo : 3 min, 15 min, 1 h ; en courant : 2 min, 10 min, 1 h ; en voiture : 5 min, 30 min, 2 h ;
-    en train : 10 min, 45 min, 3 h. Sous le premier seuil, rien. Le mode est déduit sur le téléphone (vitesse, capteurs de mouvement) ; train et tram sont approximatifs.
-  - **Trajets enregistrés** : vingt au plus, jamais supprimés par l'app, seulement par la personne. Envoi en GPX (autre app de cartes) ou en PDF lisible (police) ; l'app avertit que le fichier n'est plus chiffré.
+  - **Pauses** : le trait lui-même se colore, orange clair, orange ou rouge. Un point : la personne n'a pas bougé ; un bout de trait : elle a tourné sur place. Durée et heures dans une petite bulle à côté,
+    posée là où elle cache le moins le chemin. À pied, en courant, à vélo : dès 2, 10 et 30 min. En véhicule (voiture, moto, bus, tram, train) : dès 5, 15 et 45 min, pour ne pas compter feux rouges et stations.
+    Garé puis reparti à pied, la pause finit au premier pas. Le contour de la photo prend la même couleur pendant la pause ; vert à l'arrivée. Mode déduit de la vitesse et des capteurs, donc approximatif.
+  - **Trajets enregistrés** : vingt au plus, jamais supprimés par l'app, seulement par la personne. Un seul envoi, deux fichiers faits des mêmes données : PDF à lire (police) et GPX (app de cartes, relu par Shhgone) ; l'app avertit qu'ils ne sont plus chiffrés.
   - **Ondes autour d'une personne** : une par position reçue ; plus de position, plus d'onde.
   - **Trajet enregistré** : visible de la seule personne qui l'enregistre. La personne suivie voit une seule ligne, « a regardé », qui devient « a regardé et enregistré » : le garder au-delà de 72 h change ce qu'on lui a promis.
   - **Consultation** : regarder la position ou le trajet écrit un message système chez la personne regardée, avec une notification (applique D42-171).
@@ -1460,5 +1461,17 @@ Plus tard : mode sans réseau et relais, après un essai sur deux vrais téléph
 - **D42-260, se cacher prend effet tout de suite** (demande du propriétaire, 31 décembre 2026) : couper « En ligne », « écrit… », sa position, être trouvable ou activer le mode strict est appliqué aussitôt sur le téléphone, puis dit
   aux contacts connectés et au serveur dans la même seconde. Sans réseau, l'app n'envoie plus rien et prévient dès le retour. Un contact hors ligne garde sa dernière information jusqu'à son retour.
   - **Mode strict** : coupé au départ. Activé, les réglages qu'il tient sont grisés et ne se changent plus ; coupé, chacun retrouve sa valeur d'avant.
-- **D42-261, cadrer sa photo** (demande du propriétaire, 31 décembre 2026) : après le choix, la photo se glisse et s'agrandit dans le rond, sans vide possible. Seul le carré cadré est gardé et envoyé, sans date, lieu ni modèle d'appareil.
+- **D42-261, cadrer sa photo** (demande du propriétaire, 31 décembre 2026) : après le choix, la photo se glisse et s'agrandit dans un cadre qui a la forme exacte du logo, le reste de l'image visible autour, sans vide possible. Seul le carré cadré est gardé et envoyé, sans date, lieu ni modèle d'appareil.
 - **Compteurs** : 99 au plus, partout (remplace 999 dans les discussions).
+- **D42-262, trajet utile pour retrouver quelqu'un** (demande du propriétaire, 31 décembre 2026) : à chaque point, le téléphone suivi note l'heure, la position et sa précision, la vitesse, l'altitude, la batterie (en charge ou non),
+  le réseau (aucun ou présent) et la direction de sa boussole. « Étapes » en donne la liste : quoi, où, de quelle heure à quelle heure, batterie, coupures.
+  - **Sans réseau** : le chemin est gardé sur le téléphone suivi et envoyé au retour du réseau ; il se montre en gris. Sans GPS non plus (tunnel) : rien n'est inventé, le tronçon est en pointillé.
+  - **Dernier signe** : heure, lieu, batterie et raison quand elle est connue (batterie presque vide, partage arrêté par la personne, plus de réseau). Batterie sous 5 % : la position part une dernière fois.
+  - **Boussole** : lissée ; seule une direction tenue se montre. Elle dit où est tourné le téléphone, pas le regard ; téléphone en poche ou posé, elle ne dit rien.
+  - **Confidentialité** : ces données suivent la règle du trajet : chiffrées de bout en bout, 72 h, vues des seuls proches choisis, la personne suivie sait ce qui est montré et peut arrêter. Jamais le nom d'un réseau Wi-Fi.
+  - **À prouver sur de vrais téléphones** : boussole app fermée et ce que tout cela coûte en batterie. Le PDF aide une enquête ; il ne prouve rien à lui seul.
+- **D42-263, deux messages différents** (demande du propriétaire, 31 décembre 2026) : « A regardé ta position » (où je suis) et « A regardé ton trajet » (où je suis passé), chacun avec son icône, dans la discussion et la notification.
+  - **Bulle en haut** (remplace, dans D42-255, l'écran qui descend) : elle se pose par-dessus, sans rien déplacer, 4 s ; « Trajet de… » sur la carte, 3 s. Un glissement vers le haut les enlève. Les titres montent au ras de l'encoche.
+- **D42-264, QR et lien toujours neufs** (demande du propriétaire, 31 décembre 2026 ; change D42-214) : un nouveau à chaque ouverture de « Mon profil » ; le précédent vaut encore 5 min s'il n'a pas servi (avant : 10 min, le dernier affiché
+  seulement). Un seul usage. Ils marchent même introuvable et en mode strict : c'est la personne qui choisit à qui les donner. Durée du lien à confirmer. À coder : serveur (plusieurs jetons par boîte, bornés) et moteur (preuve d'un QR précédent).
+- **Mode strict, précision** : il ne ferme pas les groupes. Seuls les contacts peuvent inviter, et la personne accepte toujours avant d'entrer.

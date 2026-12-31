@@ -12,7 +12,7 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 // Choix à une valeur : [icône, titre, valeurs, choisi, explication]
 const OPT = {
   demander: ["user-plus", "Demandes de contact", ["Tous", "Personne"], 0, "Qui peut te trouver et demander à devenir ton contact. Personne : ton nom de compte devient introuvable, comme s'il n'existait pas. Tu peux toujours ajouter quelqu'un, ou montrer ton QR code ou ton lien."],
-  horsc: ["chat-circle-dots", "Membres de groupes", ["Tout", "Messages", "Rien"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Tout : il peut t'écrire et t'appeler. Messages : t'écrire seulement. Rien : ni l'un ni l'autre. Tes contacts ne sont pas concernés."],
+  horsc: ["chat-circle-dots", "Membres de groupes", ["Tout", "Messages", "Personne"], 1, "Quelqu'un qui est dans un groupe avec toi, sans être dans tes contacts. Tout : il peut t'écrire et t'appeler. Messages : t'écrire seulement. Personne : ni l'un ni l'autre. Tes contacts ne sont pas concernés."],
   groupes: ["users-three", "Invitations", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
@@ -36,7 +36,7 @@ const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye",
 // En mode strict, tout ce qu'il tient est grisé et ne se change plus : on voit sur quoi il agit.
 const tenu = (k) => (SW.strict[2] && (k in STRICT.opt || k in STRICT.sw) ? "disabled class=\"tenu\"" : "");
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button ${tenu(k)} data-o="${k}"`);
-const rSw = (k) => `<button ${tenu(k)} role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
+const rSw = (k) => tenu(k) ? `<button ${tenu(k)}>${ic(SW[k][0])}<span>${SW[k][1]}</span><small>${SW[k][2] ? "Toujours" : "Jamais"}</small></button>` : `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
 const STRICT = { opt: { demander: 1, horsc: 2, groupes: 0, photo: 0, notif: 2 }, sw: { accord: true, ecrit: false, enligne: false, vu: false, apercu: false, ip: true } };
 let voixDefaut = "Normale", avantStrict = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
 // Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
@@ -564,7 +564,7 @@ const ACT = {
   essaicapture(x) { x.va("conversation", { qui: "awa" }); setTimeout(() => { $(".fil", x.el).insertAdjacentHTML("beforeend", [["chat"], ["message"], ["photo", 1, 2], ["ecran"]].map((c) => capture("awa", ...c)).join("")); verifie(x); }, 500); },
   bloqueh(x) { x.sur(`Bloquer ${NOMS[x.qui]} ?`, "Tous vos messages sont effacés, chez vous deux. Cette personne ne pourra plus t'écrire, avec aucune de ses identités, et elle voit qu'elle est bloquée.", "Bloquer", "bloqueoui"); },
   cadreok(x) { photoMoi = x.cadreok(); $(".vision", x.el).remove(); relit(x); },
-  essairegarde(x) { x.va("discussions"); previens(x, "papa", "path", "A regardé ton trajet, 6 h"); },
+  essairegarde(x) { x.va("discussions"); previens(x, "papa", "map-pin", "A regardé ta position"); },
   secoursle(x) { x.feuille(`<h2>Clé de récupération</h2>${champCle}${gros("Continuer", "secoursok", "", "disabled")}`); },
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },
@@ -662,7 +662,7 @@ function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !se
 // Cadrer sa photo : la glisser et l'agrandir dans le rond, sans jamais laisser de vide. Seul le carré choisi, réduit, quitte cet écran.
 function cadrer(x, src) {
   vision(x, `<div class="cadrer"><img src="${src}" alt="" draggable="false"><i></i></div><div class="piedcadre"><input type="range" class="curseur" min="1" max="4" step="0.01" value="1" data-s="cadrez" aria-label="Agrandir">${gros("Utiliser cette photo", "cadreok")}</div>`);
-  const c = $(".cadrer", x.el), m = $("img", c), T = c.clientWidth, doigts = new Map(); let b = 1, z = 1, X = 0, Y = 0;
+  const c = $(".cadrer", x.el), m = $("img", c), T = $("i", c).clientWidth, doigts = new Map(); let b = 1, z = 1, X = 0, Y = 0;
   const pose = () => { const l = Math.max(0, (m.naturalWidth * b * z - T) / 2), h = Math.max(0, (m.naturalHeight * b * z - T) / 2); X = Math.max(-l, Math.min(l, X)); Y = Math.max(-h, Math.min(h, Y)); m.style.transform = `translate(-50%,-50%) translate(${X}px,${Y}px) scale(${b * z})`; };
   m.onload = () => { b = T / Math.min(m.naturalWidth, m.naturalHeight); pose(); }; if (m.complete) m.onload();
   x.cadrez = (v) => { X *= v / z; Y *= v / z; z = v; pose(); };
@@ -706,7 +706,9 @@ function arriveDemande(x, d) {
 }
 const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>${ic("phone-x!")}Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
 // Toute information écrite dans une discussion par l'app prévient aussi : notification du téléphone, et cette bande si l'app est ouverte ailleurs. Comme la barre d'appel, elle pousse l'écran et ne cache rien.
-function previens(x, k, i, t) { x.filDe(k).insertAdjacentHTML("beforeend", evt(i, `${NOMS[k]} a`, t.replace(/^A /, ""), { k })); $(".bavis", x.el)?.remove(); $(".ecran", x.el).insertAdjacentHTML("beforebegin", `<button class="bavis" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b>${t}</span>${ic(i)}</button>`); x.el.classList.add("avise"); const a = $(".bavis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => { a.remove(); if (!$(".bavis", x.el)) x.el.classList.remove("avise"); }, 300); }, 6000); }
+function previens(x, k, i, t) { x.filDe(k).insertAdjacentHTML("beforeend", evt(i, `${NOMS[k]} a`, t.replace(/^A /, ""), { k })); $(".bavis", x.el)?.remove(); $(".ecran", x.el).insertAdjacentHTML("beforebegin", `<button class="bavis" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b>${t}</span>${ic(i)}</button>`); passager($(".bavis", x.el), 4000); }
+// Ce qui se montre un instant par-dessus l'écran, sans rien déplacer : s'en va seul, ou tout de suite d'un glissement vers le haut.
+function passager(a, ms) { let y; const part = () => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }; setTimeout(part, ms); a.style.touchAction = "none"; a.onpointerdown = (e) => { y = e.clientY; a.setPointerCapture(e.pointerId); }; a.onpointermove = (e) => { if (y - e.clientY > 14) { y = NaN; a.addEventListener("click", (c) => c.stopPropagation(), true); part(); } }; }
 function poseSys(x, m) { const f = x.filDe(x.qui); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; }
 function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => poseSys(x, evt("user-plus", NOMS[k], "a rejoint le groupe", { k }))); relit(x); }
 
