@@ -15,6 +15,7 @@ Future<T?> feuille<T>(
   final th = context.dependOnInheritedWidgetOfExactType<Th>()!;
   return Navigator.of(context).push(
     _Feuille<T>(
+      th.c.voile.withValues(alpha: .46),
       (x) => Th(
         c: th.c,
         police: th.police,
@@ -25,11 +26,12 @@ Future<T?> feuille<T>(
 }
 
 class _Feuille<T> extends PopupRoute<T> {
-  _Feuille(this.corps);
+  _Feuille(this.voile, this.corps);
+  final Color voile;
   final WidgetBuilder corps;
 
   @override
-  Color get barrierColor => const Color(0x73000000);
+  Color get barrierColor => voile;
   @override
   bool get barrierDismissible => true;
   @override
@@ -147,21 +149,22 @@ class _CorpsState extends State<_Corps> with SingleTickerProviderStateMixin {
                   ],
                 ),
               ),
-              Positioned(
-                right: 16,
-                top: 20,
-                child: Touche(
-                  nom: 'Fermer',
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: c.creux, shape: BoxShape.circle),
-                    child: Ic('x', taille: 17, couleur: c.encre),
+              if (widget.titre != null)
+                Positioned(
+                  right: 16,
+                  top: 20,
+                  child: Touche(
+                    nom: 'Fermer',
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: c.creux, shape: BoxShape.circle),
+                      child: Ic('x', taille: 17, couleur: c.encre),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

@@ -1,0 +1,738 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
+
+import '../commun/anneau.dart';
+import '../commun/avatar.dart';
+import '../commun/coches.dart';
+import '../commun/composants.dart';
+import '../commun/donnees.dart';
+import '../commun/emoji.dart';
+import '../commun/temps.dart';
+import '../commun/textes.dart';
+import '../modele/modele.dart';
+import '../theme/couleurs.dart';
+import '../theme/icones.dart';
+import '../theme/oklch.dart';
+import '../theme/trace.dart';
+import 'lecteur.dart';
+import 'sondage.dart';
+
+const _blanc = Color(0xFFFFFFFF);
+
+/// Un message : son contenu, son pied (heure, coches, temps restant), ses réactions, son épingle.
+class Bulle extends StatelessWidget {
+  const Bulle(this.m, {super.key, required this.d, this.actif = true});
+  final Message m;
+  final Discussion d;
+
+  /// Faux dans le menu, où la bulle n'est qu'une image.
+  final bool actif;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), s = Donnees.of(context), moi = m.de == s.moi.id, x = m.contenu;
+    final photo = x is Photo && !x.vueUnique;
+    final fond = moi ? c.envoyee : c.recue, epingle = m.epingle != null;
+    final rayon = BorderRadius.only(
+      topLeft: const Radius.circular(21),
+      topRight: const Radius.circular(21),
+      bottomLeft: Radius.circular(moi ? 21 : 6),
+      bottomRight: Radius.circular(moi ? 6 : 21),
+    );
+    final aDeux = !d.groupe && m.reactions.isNotEmpty, enGroupe = d.groupe && m.reactions.isNotEmpty;
+    final deux = m.reactions.length > 1, place = deux ? 61.0 : 40.0;
+    final auteur = d.groupe && !moi ? s.personne(m.de) : null;
+
+    void memeReaction(String e) => s.reagis(d.id, m.id, m.reactions[s.moi.id] == e ? null : e);
+    final pied = Pied(m, moi: moi, surPhoto: photo);
+
+    Widget corps;
+    if (photo) {
+      corps = Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(3),
+            child: ClipRRect(
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(18),
+                topRight: const Radius.circular(18),
+                bottomLeft: Radius.circular(moi ? 18 : 4),
+                bottomRight: Radius.circular(moi ? 4 : 18),
+              ),
+              child: _Image(x),
+            ),
+          ),
+          Positioned(
+            right: 9,
+            bottom: 10,
+            left: 8,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (enGroupe)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _Reactions(m, fond: fond, onTap: memeReaction),
+                    ),
+                  ),
+                pied,
+              ],
+            ),
+          ),
+        ],
+      );
+    } else {
+      final grand = x is Texte && queDesEmojis(x.texte);
+      corps = Padding(
+        padding: EdgeInsets.fromLTRB(
+          aDeux && moi ? place : 14,
+          epingle ? 25 : 9,
+          aDeux && !moi ? place : 14,
+          enGroupe ? 0 : 5,
+        ),
+        child: IntrinsicWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (auteur != null)
+                Text(
+                  auteur.nom,
+                  style: style(
+                    13.5,
+                    700,
+                    melange(oklch(.86, .1, auteur.teinte ?? 260), _blanc, .75),
+                  ).copyWith(height: 1.35),
+                ),
+              if (m.repond case final r?) Citation(r, couleur: _blanc, action: moi ? c.clair : _blanc),
+              _contenu(context, x, moi, fond, grand, enGroupe ? null : pied),
+              if (enGroupe)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Transform.translate(
+                      offset: const Offset(-14, 0),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 9),
+                        child: _Reactions(m, fond: fond, onTap: memeReaction),
+                      ),
+                    ),
+                    const Spacer(),
+                    Transform.translate(
+                      offset: const Offset(5, 0),
+                      child: Padding(padding: const EdgeInsets.only(bottom: 8), child: pied),
+                    ),
+                  ],
+                )
+              else if (x is! Vocal)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Transform.translate(
+                    offset: Offset(aDeux && !moi ? 5 : (moi || m.fin != null ? 7 : 0), 0),
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 5, bottom: aDeux ? 3 : 0),
+                      child: pied,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Semantics(
+      container: true,
+      label: '${moi ? 'Vous' : (s.personne(m.de)?.nom ?? '')}${epingle ? ', épinglé' : ''}',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: epingle ? 112 : 0),
+        child: ClipRRect(
+          borderRadius: rayon,
+          child: ColoredBox(
+            color: fond,
+            child: DefaultTextStyle.merge(
+              style: style(16.5, 400, _blanc).copyWith(height: 1.35),
+              child: Stack(
+                children: [
+                  corps,
+                  if (aDeux)
+                    Positioned.fill(
+                      child: _Vague(
+                        m.reactions.values.toSet(),
+                        double_: deux && m.reactions.values.toSet().length == 1,
+                        moi: moi,
+                        fond: !photo
+                            ? melange(_blanc, fond, .19)
+                            : moi
+                            ? fond.withValues(alpha: .6)
+                            : c.carte,
+                        photo: photo,
+                        onTap: m.reactions[s.moi.id] == null && !moi ? null : () => s.reagis(d.id, m.id, null),
+                      ),
+                    ),
+                  if (epingle) const Positioned(top: 0, left: 0, right: 0, child: Center(child: _Epingle())),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _contenu(BuildContext context, Contenu x, bool moi, Color fond, bool grand, Widget? pied) => switch (x) {
+    Texte(:final texte) => Text.rich(avecEmojis(fine(texte), taille: 16.5, grand: grand)),
+    Vocal() => _Vocal(x, moi: moi, fond: fond, vif: actif, pied: pied),
+    FicheContact(:final personne) => _Contact(personne, moi: moi, fond: fond),
+    Sondage() => CarteSondage(x, onVote: actif ? (i) => Donnees.lis(context).vote(d.id, m.id, i) : null),
+    Photo() => const Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 9,
+      children: [
+        Ic('camera', taille: 22, couleur: _blanc),
+        Text('Photo à vue unique'),
+      ],
+    ),
+    Avis() => const SizedBox(),
+  };
+}
+
+/// L'heure, les coches, et tout autour le temps qui reste.
+class Pied extends StatelessWidget {
+  const Pied(this.m, {super.key, required this.moi, this.surPhoto = false});
+  final Message m;
+  final bool moi, surPhoto;
+
+  @override
+  Widget build(BuildContext context) {
+    final fin = m.fin, n = Donnees.lis(context).maintenant;
+    return Semantics(
+      label: fin == null ? null : 'Effacé dans ${reste(fin.difference(n))}',
+      child: CustomPaint(
+        foregroundPainter: fin == null
+            ? null
+            : ContourTemps(fin.difference(n).inMilliseconds / m.duree!.inMilliseconds, _blanc),
+        child: Container(
+          padding: EdgeInsets.fromLTRB(8, 1, moi && !surPhoto ? 3 : 8, 1),
+          decoration: surPhoto
+              ? BoxDecoration(
+                  color: const Color(0x7A0B1D2A),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0x70FFFFFF)),
+                )
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 5,
+            children: [
+              if (m.modifie) Text('modifié', style: _style),
+              Text(hm(m.heure), style: _style),
+              if (moi)
+                Container(
+                  padding: surPhoto ? null : const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: surPhoto
+                      ? null
+                      : BoxDecoration(color: const Color(0x40000000), borderRadius: BorderRadius.circular(9)),
+                  child: Coches(m.etat, taille: .85, couleur: const Color(0x9EFFFFFF), vu: const Color(0xFF74F0A0)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static final _style = style(
+    12,
+    450,
+    _blanc,
+    .12,
+  ).copyWith(height: 1.5, fontFeatures: const [FontFeature.tabularFigures()]);
+}
+
+/// Le message auquel on répond.
+class Citation extends StatelessWidget {
+  const Citation(this.r, {super.key, required this.couleur, required this.action});
+  final (String, String) r;
+  final Color couleur, action;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.lis(context), t = style(14.5, 400, couleur).copyWith(height: 1.3);
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 240),
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(color: couleur.withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(r.$1 == s.moi.id ? 'Vous' : s.personne(r.$1)?.nom ?? '', style: t.merge(style(14.5, 700, action))),
+          Text.rich(avecEmojis(fine(r.$2), taille: 14.5), maxLines: 1, overflow: TextOverflow.ellipsis, style: t),
+        ],
+      ),
+    );
+  }
+}
+
+class _Image extends StatelessWidget {
+  const _Image(this.p);
+  final Photo p;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = p.image;
+    return Semantics(
+      image: true,
+      label: 'Photo',
+      child: SizedBox(
+        width: p.largeur,
+        height: p.hauteur,
+        child: i == null
+            ? const ColoredBox(color: Color(0x33000000))
+            : Image.memory(i, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true),
+      ),
+    );
+  }
+}
+
+/// La languette de l'épingle, en haut de la bulle.
+class _Epingle extends StatelessWidget {
+  const _Epingle();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return CustomPaint(
+      size: const Size(74, 23),
+      painter: _Forme('M0 0C3 0 .8 10 5 10S7 0 10 0Z', c.epingle),
+      child: SizedBox(
+        width: 74,
+        height: 23,
+        child: Align(
+          alignment: const Alignment(0, -.6),
+          child: Ic('push-pin!', taille: 13, couleur: c.nuit ? const Color(0xFF06282A) : _blanc),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un tracé dessiné dans une case de 10 sur 10, étiré à la place donnée.
+class _Forme extends CustomPainter {
+  _Forme(this.trace, this.couleur, {this.miroir = false});
+  final String trace;
+  final Color couleur;
+  final bool miroir;
+
+  @override
+  void paint(Canvas z, Size t) {
+    if (miroir) {
+      z
+        ..translate(t.width, 0)
+        ..scale(-1, 1);
+    }
+    z
+      ..scale(t.width / 10, t.height / 10)
+      ..drawPath(lisTrace(trace), Paint()..color = couleur);
+  }
+
+  @override
+  bool shouldRepaint(_Forme o) => o.couleur != couleur;
+}
+
+/// À deux : la réaction sort du bord de la bulle, comme une vague.
+class _Vague extends StatelessWidget {
+  const _Vague(
+    this.l, {
+    required this.double_,
+    required this.moi,
+    required this.fond,
+    required this.photo,
+    required this.onTap,
+  });
+  final Set<String> l;
+  final bool double_, moi, photo;
+  final Color fond;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, k) {
+      final large = (photo ? 15.0 : 9.0), t = photo ? 21.0 : 20.0;
+      final images = [
+        for (final e in l) Emoji(e, taille: t),
+        if (double_) Text('2', textScaler: TextScaler.noScaling, style: style(12, 700, _blanc)),
+      ];
+      return Align(
+        alignment: moi ? Alignment.centerLeft : Alignment.centerRight,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: CustomPaint(
+            painter: _Forme('M0 0C0 3 10 .8 10 5S0 7 0 10Z', fond, miroir: !moi),
+            child: Container(
+              height: (30 + k.maxHeight * .26).clamp(44, 78),
+              padding: EdgeInsets.only(left: moi ? (photo ? 7 : 5) : large, right: moi ? large : (photo ? 7 : 5)),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: images),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// En groupe : les réactions comptées, dans une languette au bas de la bulle.
+class _Reactions extends StatelessWidget {
+  const _Reactions(this.m, {required this.fond, required this.onTap});
+  final Message m;
+  final Color fond;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), moi = Donnees.lis(context).moi.id, nb = <String, int>{};
+    for (final e in m.reactions.values) {
+      nb[e] = (nb[e] ?? 0) + 1;
+    }
+    final (oui, sur) = c.nuit ? (const Color(0xFF1553BD), _blanc) : (const Color(0xFFDCE8FF), const Color(0xFF1553BD));
+    return CustomPaint(
+      painter: _Languette(melange(_blanc, fond, .19)),
+      child: Container(
+        height: 38,
+        constraints: const BoxConstraints(minWidth: 92),
+        padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 3,
+          children: [
+            for (final MapEntry(key: e, value: n) in nb.entries.take(4))
+              Touche(
+                nom: '${tousEmojis[e]?.$1 ?? e}, $n',
+                choisi: m.reactions[moi] == e,
+                onTap: () => onTap(e),
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: m.reactions[moi] == e ? oui : null,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    spacing: 4,
+                    children: [
+                      Emoji(e),
+                      Text(
+                        '$n',
+                        textScaler: TextScaler.noScaling,
+                        style: style(13.5, 600, m.reactions[moi] == e ? sur : _blanc),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Languette extends CustomPainter {
+  _Languette(this.couleur);
+  final Color couleur;
+
+  @override
+  void paint(Canvas z, Size t) {
+    final h = t.height, w = t.width;
+    z.drawPath(
+      Path()
+        ..moveTo(0, h)
+        ..cubicTo(20, h, 13, 0, 40, 0)
+        ..lineTo(w - 40, 0)
+        ..cubicTo(w - 13, 0, w - 20, h, w, h)
+        ..close(),
+      Paint()..color = couleur,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Languette o) => o.couleur != couleur;
+}
+
+class _Contact extends StatelessWidget {
+  const _Contact(this.p, {required this.moi, required this.fond});
+  final Personne p;
+  final bool moi;
+  final Color fond;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Donnees.of(context), connu = s.contacts.any((x) => x.id == p.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 170),
+          child: Row(
+            spacing: 11,
+            children: [
+              Avatar(p, taille: 44, bouclier: false),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    text: '${p.nom}\n',
+                    style: style(16.5, 700),
+                    children: [TextSpan(text: '@${p.compte}', style: style(14.5, 400))],
+                  ),
+                  style: const TextStyle(height: 1.3),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!moi && !connu)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Touche(
+              nom: 'Ajouter ${p.nom}',
+              onTap: () => s.demande(p),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 42),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: _blanc, borderRadius: BorderRadius.circular(16)),
+                child: Text(s.demandee(p.id) ? 'Demande envoyée' : 'Ajouter', style: style(15, 600, fond)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Vocal extends StatefulWidget {
+  const _Vocal(this.v, {required this.moi, required this.fond, required this.vif, required this.pied});
+  final Vocal v;
+  final Widget? pied;
+  final bool moi, vif;
+  final Color fond;
+
+  @override
+  State<_Vocal> createState() => _VocalState();
+}
+
+class _VocalState extends State<_Vocal> {
+  static const _pas = Duration(milliseconds: 60);
+
+  /// Un seul vocal se lit à la fois.
+  static final _enCours = ValueNotifier<Object?>(null);
+  var _place = Duration.zero, _ecrit = false, _vitesse = 1.0;
+  Timer? _temps;
+
+  @override
+  void initState() {
+    super.initState();
+    _enCours.addListener(_cede);
+  }
+
+  @override
+  void dispose() {
+    _temps?.cancel();
+    _enCours.removeListener(_cede);
+    super.dispose();
+  }
+
+  void _cede() {
+    if (_temps == null || _enCours.value == this) return;
+    _arrete();
+    setState(() {});
+  }
+
+  void _arrete() {
+    _temps?.cancel();
+    _temps = null;
+  }
+
+  void _bascule() {
+    if (_temps != null) return setState(_arrete);
+    _enCours.value = this;
+    _temps = Timer.periodic(_pas, (_) => _va(_place + _pas * _vitesse));
+    setState(() {});
+  }
+
+  void _va(Duration d) => setState(() {
+    _place = Duration(milliseconds: d.inMilliseconds.clamp(0, widget.v.duree.inMilliseconds));
+    if (_place < widget.v.duree) return;
+    _arrete();
+    _place = Duration.zero;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget, joue = _temps != null, ouvert = joue || _place > Duration.zero;
+    return SizedBox(
+      width: 236,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (w.v.nom.isNotEmpty) Text(w.v.nom, style: style(15, 600)),
+          Row(
+            children: [
+              Touche(
+                nom: joue ? 'Pause' : 'Écouter',
+                onTap: w.vif ? _bascule : null,
+                retrait: .92,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: w.moi ? const Color(0x2EFFFFFF) : _blanc,
+                    border: w.moi ? Border.all(color: const Color(0xD0FFFFFF), width: 1.5) : null,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Ic(joue ? 'pause!' : 'play!', taille: 21, couleur: w.moi ? _blanc : w.fond),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Onde(
+                  w.v.onde,
+                  part: _place.inMilliseconds / max(1, w.v.duree.inMilliseconds),
+                  plein: _blanc,
+                  vide: const Color(0x47FFFFFF),
+                  onVa: w.vif ? (p) => _va(w.v.duree * p) : null,
+                ),
+              ),
+              if (ouvert) ...[
+                const SizedBox(width: 11),
+                Touche(
+                  nom: 'Vitesse',
+                  onTap: () => setState(() => _vitesse = _vitesse == 2 ? 1 : _vitesse + .5),
+                  child: Container(
+                    width: 42,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(10)),
+                    child: Text(
+                      '${_vitesse == 1.5 ? '1,5' : _vitesse.round()}×',
+                      textScaler: TextScaler.noScaling,
+                      style: style(13, 700),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (_ecrit)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(fine(w.v.texte), style: style(15.5, 400)),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Row(
+              children: [
+                if (w.v.texte.isNotEmpty && !w.moi)
+                  Transform.translate(
+                    offset: const Offset(-2, -1),
+                    child: Touche(
+                      nom: _ecrit ? 'Cacher le texte' : 'Lire le vocal en texte',
+                      onTap: () => setState(() => _ecrit = !_ecrit),
+                      child: Container(
+                        height: 22,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: const Color(0x29FFFFFF),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final (t, oui) in [('Voix', !_ecrit), ('Texte', _ecrit)])
+                              Container(
+                                height: 18,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: oui ? _blanc : null,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  t,
+                                  textScaler: TextScaler.noScaling,
+                                  style: style(
+                                    11.5,
+                                    oui ? 700 : 600,
+                                    oui ? w.fond : const Color(0xCCFFFFFF),
+                                    .115,
+                                  ).copyWith(height: 1),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                if (w.pied case final p?) Transform.translate(offset: const Offset(7, 1), child: p),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Une nouvelle de l'app, au milieu du fil.
+class BulleAvis extends StatelessWidget {
+  const BulleAvis(this.a, {super.key, required this.onEfface});
+  final Avis a;
+  final VoidCallback onEfface;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(8, 7, 6, 7),
+      constraints: const BoxConstraints(minHeight: 46),
+      decoration: BoxDecoration(color: melange(c.gris, c.carte, .09), borderRadius: BorderRadius.circular(19)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: c.gris.withValues(alpha: .17), shape: BoxShape.circle),
+            child: Ic(a.icone, taille: 18, couleur: c.gris),
+          ),
+          const SizedBox(width: 11),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(a.texte, style: style(15, 650, c.encre).copyWith(height: 1.3)),
+                if (a.detail.isNotEmpty) Text(a.detail, style: style(13, 500, c.gris, .1).copyWith(height: 1.3)),
+              ],
+            ),
+          ),
+          Touche(
+            nom: 'Effacer cette information',
+            onTap: onEfface,
+            child: SizedBox(
+              width: 38,
+              height: 36,
+              child: Center(child: Ic('x', taille: 15, couleur: c.gris)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

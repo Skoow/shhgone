@@ -68,11 +68,18 @@ Future<void> touche(WidgetTester t, Object quoi) async {
 
 Future<void> onglet(WidgetTester t, String nom) => touche(t, find.bySemanticsLabel(RegExp('^$nom')).hitTestable().last);
 
-Future<void> capture(WidgetTester t, String chemin) => t.runAsync(() async {
-  final b = _cadre.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  final i = await b.toImage(pixelRatio: t.view.devicePixelRatio);
-  final o = await i.toByteData(format: ui.ImageByteFormat.png);
-  File(chemin)
-    ..createSync(recursive: true)
-    ..writeAsBytesSync(o!.buffer.asUint8List());
-});
+Future<void> capture(WidgetTester t, String chemin) async {
+  // Les photos se lisent hors du temps des essais.
+  for (final e in find.byType(Image).evaluate()) {
+    await t.runAsync(() => precacheImage((e.widget as Image).image, e));
+  }
+  await t.pump();
+  await t.runAsync(() async {
+    final b = _cadre.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final i = await b.toImage(pixelRatio: t.view.devicePixelRatio);
+    final o = await i.toByteData(format: ui.ImageByteFormat.png);
+    File(chemin)
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(o!.buffer.asUint8List());
+  });
+}

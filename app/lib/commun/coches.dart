@@ -6,9 +6,10 @@ import '../theme/trace.dart';
 
 /// Envoyé : une coche. Reçu : deux. Vu : deux, vertes. Pas encore parti : une horloge.
 class Coches extends StatelessWidget {
-  const Coches(this.etat, {super.key, this.couleur, this.vu});
+  const Coches(this.etat, {super.key, this.couleur, this.vu, this.taille = 1});
   final EtatEnvoi etat;
   final Color? couleur, vu;
+  final double taille;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +17,7 @@ class Coches extends StatelessWidget {
     return Semantics(
       label: const ['Pas encore envoyé', 'Envoyé', 'Reçu', 'Vu'][etat.index],
       child: CustomPaint(
-        size: Size(etat == EtatEnvoi.envoye ? 11 : 20, 12),
+        size: Size(etat == EtatEnvoi.envoye ? 11 : 20, 12) * taille,
         painter: _Trait(etat, lu ? vu ?? c.vu : couleur ?? c.gris),
       ),
     );
@@ -32,6 +33,7 @@ class _Trait extends CustomPainter {
 
   @override
   void paint(Canvas z, Size t) {
+    z.scale(t.height / 12);
     final p = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = etat == EtatEnvoi.vu ? 2.2 : 1.9

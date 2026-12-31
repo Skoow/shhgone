@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shhgone/commun/champ.dart';
+import 'package:shhgone/modele/modele.dart';
 import 'package:shhgone/modele/reglages.dart';
 
 import 'ecrans.dart';
@@ -42,6 +43,86 @@ void main() {
     await t.dragFrom(const Offset(5, 400), const Offset(260, 0));
     await pose(t);
     expect(find.text('Discussions').hitTestable(), findsWidgets);
+  });
+
+  testWidgets('écrire, répondre en tirant, puis effacer', (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Lina');
+    expect(s.discussion('lina')!.nonLus, 0);
+    expect(find.bySemanticsLabel('Envoyer'), findsNothing);
+    await t.enterText(find.byType(EditableText), '  Bien reçu 👍 ');
+    await pose(t);
+    await touche(t, 'Envoyer');
+    expect((s.messages('lina').last.contenu as Texte).texte, 'Bien reçu 👍');
+
+    final merci = find.text('Parfait, merci\u202f!', findRichText: true);
+    await t.drag(merci, const Offset(120, 0));
+    await pose(t);
+    expect(find.bySemanticsLabel('Annuler la réponse'), findsOne);
+    await t.enterText(find.byType(EditableText), 'Avec plaisir');
+    await pose(t);
+    await touche(t, 'Envoyer');
+    expect(s.messages('lina').last.repond, ('lina', 'Parfait, merci !'));
+
+    await menu(t, 'Avec plaisir');
+    await touche(t, find.text('Supprimer'));
+    await touche(t, find.text('Supprimer pour les deux'));
+    await pose(t);
+    await pose(t);
+    expect(find.text('Avec plaisir', findRichText: true), findsNothing);
+  });
+
+  testWidgets("un message pas encore lu se modifie, un message lu non", (t) async {
+    await ouvre(t);
+    await discussion(t, 'Max');
+    await menu(t, 'Le dossier est parti');
+    expect(find.text('Modifier'), findsNothing);
+    final s = await ouvre(t);
+    await t.dragFrom(const Offset(200, 500), const Offset(0, -400));
+    await pose(t);
+    await discussion(t, 'Sarah');
+    await menu(t, "Je t'envoie l'adresse");
+    await touche(t, find.text('Modifier'));
+    await t.enterText(find.byType(EditableText), "Voici l'adresse");
+    await pose(t);
+    await touche(t, 'Envoyer');
+    expect(s.messages('sarah').last.modifie, true);
+    expect(find.text('modifié'), findsOne);
+  });
+
+  testWidgets('réagir et épingler', (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Lina');
+    await menu(t, 'Le code de la porte\u202f: 4817');
+    await touche(t, 'Réagir : merci');
+    expect(s.messages('lina').last.reactions, {'moi': '🙏'});
+    await menu(t, 'Le code de la porte\u202f: 4817');
+    await touche(t, find.text('Épingler 24 h'));
+    expect(s.messages('lina').last.epingle?.$1, 'moi');
+  });
+
+  testWidgets('voter, puis changer de vote', (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Famille');
+    Set<String> votes(int i) =>
+        (s.messages('famille').firstWhere((m) => m.contenu is Sondage).contenu as Sondage).reponses[i].votants;
+    await touche(t, 'Un ciné, 1 vote');
+    expect(votes(0), {'papa'});
+    expect(votes(1), {'max', 'moi'});
+  });
+
+  testWidgets('créer un sondage', (t) async {
+    final s = await ouvre(t);
+    await discussion(t, 'Famille');
+    await touche(t, 'Joindre');
+    await touche(t, 'Sondage');
+    for (final (i, x) in ['On part quand ?', 'Samedi', 'Dimanche'].indexed) {
+      await t.enterText(find.byType(EditableText).at(i + 1), x);
+      await pose(t);
+    }
+    await t.ensureVisible(find.text('Envoyer'));
+    await touche(t, find.text('Envoyer'));
+    expect((s.messages('famille').last.contenu as Sondage).reponses, hasLength(2));
   });
 
   testWidgets('une catégorie ne montre que ses discussions', (t) async {

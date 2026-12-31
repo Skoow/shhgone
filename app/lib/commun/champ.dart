@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/couleurs.dart';
 import '../theme/icones.dart';
 import 'composants.dart';
+import 'selection.dart';
 
 /// Un champ de texte, sans décor : le même partout.
 class Champ extends StatefulWidget {
@@ -39,8 +40,17 @@ class Champ extends StatefulWidget {
   State<Champ> createState() => _ChampState();
 }
 
-class _ChampState extends State<Champ> {
+class _ChampState extends State<Champ> implements TextSelectionGestureDetectorBuilderDelegate {
   late final _foyer = widget.foyer ?? FocusNode();
+  late final _gestes = TextSelectionGestureDetectorBuilder(delegate: this);
+  static final _poignees = Poignees();
+
+  @override
+  final editableTextKey = GlobalKey<EditableTextState>();
+  @override
+  bool get forcePressEnabled => false;
+  @override
+  bool get selectionEnabled => true;
 
   @override
   void dispose() {
@@ -58,9 +68,8 @@ class _ChampState extends State<Champ> {
     return Semantics(
       textField: true,
       label: w.nom ?? w.indice,
-      child: GestureDetector(
+      child: _gestes.buildGestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _foyer.requestFocus,
         child: ValueListenableBuilder(
           valueListenable: w.texte,
           builder: (_, v, saisie) => Stack(
@@ -78,6 +87,7 @@ class _ChampState extends State<Champ> {
             ],
           ),
           child: EditableText(
+            key: editableTextKey,
             controller: w.texte,
             focusNode: _foyer,
             style: s,
@@ -90,7 +100,10 @@ class _ChampState extends State<Champ> {
             inputFormatters: [if (w.max != null) LengthLimitingTextInputFormatter(w.max)],
             onChanged: w.onChanged,
             onSubmitted: w.onValide,
-            rendererIgnoresPointer: false,
+            rendererIgnoresPointer: true,
+            selectionControls: _poignees,
+            contextMenuBuilder: menuChamp,
+            showSelectionHandles: true,
             autocorrect: w.suggestions,
             enableSuggestions: w.suggestions,
             enableIMEPersonalizedLearning: false,

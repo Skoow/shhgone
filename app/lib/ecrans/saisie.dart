@@ -1,0 +1,234 @@
+import 'package:flutter/widgets.dart';
+
+import '../commun/champ.dart';
+import '../commun/composants.dart';
+import '../commun/donnees.dart';
+import '../commun/emoji.dart';
+import '../commun/textes.dart';
+import '../modele/modele.dart';
+import '../modele/source.dart';
+import '../theme/couleurs.dart';
+import '../theme/icones.dart';
+import 'emojis.dart';
+
+/// En bas d'une conversation : joindre, écrire, photographier, parler. Une réponse ou une modification s'y prépare.
+class Saisie extends StatefulWidget {
+  const Saisie({
+    super.key,
+    required this.d,
+    required this.foyer,
+    required this.repond,
+    required this.edite,
+    required this.onLaisse,
+    required this.onEnvoie,
+    required this.onJoint,
+  });
+  final Discussion d;
+  final FocusNode foyer;
+  final Message? repond, edite;
+
+  /// Abandonne la réponse ou la modification.
+  final VoidCallback onLaisse, onJoint;
+  final ValueChanged<String> onEnvoie;
+
+  @override
+  State<Saisie> createState() => _SaisieState();
+}
+
+class _SaisieState extends State<Saisie> {
+  late final Source _s = Donnees.lis(context);
+  late final _texte = TextEditingController(text: _s.brouillon(widget.d.id));
+  var _emojis = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.foyer.addListener(_clavier);
+  }
+
+  @override
+  void didUpdateWidget(Saisie o) {
+    super.didUpdateWidget(o);
+    if (o.edite?.id == widget.edite?.id) return;
+    _texte.text = switch (widget.edite?.contenu) {
+      Texte(:final texte) => texte,
+      _ => _s.brouillon(widget.d.id),
+    };
+  }
+
+  @override
+  void dispose() {
+    widget.foyer.removeListener(_clavier);
+    _texte.dispose();
+    super.dispose();
+  }
+
+  void _clavier() {
+    if (widget.foyer.hasFocus && _emojis) setState(() => _emojis = false);
+  }
+
+  void _garde() {
+    if (widget.edite == null) _s.gardeBrouillon(widget.d.id, _texte.text);
+  }
+
+  void _envoie() {
+    final t = _texte.text.trim();
+    if (t.isEmpty) return;
+    _texte.clear();
+    _garde();
+    widget.onEnvoie(t);
+  }
+
+  void _ajoute(String e) {
+    final v = _texte.value, i = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
+    _texte.value = TextEditingValue(
+      text: v.text.replaceRange(i.start, i.end, e),
+      selection: TextSelection.collapsed(offset: i.start + e.length),
+    );
+    _garde();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Th.of(context), w = widget, fond = c.nuit ? c.creux : c.carte, edite = w.edite != null;
+    final m = MediaQuery.of(context), libre = m.size.height - m.viewInsets.bottom;
+    final lignes = ((libre * .3 - 28) / m.textScaler.scale(22)).floor().clamp(2, 9);
+    Widget rond(String icone, String nom, VoidCallback onTap, {bool fort = false}) => Rond(
+      icone,
+      nom: nom,
+      onTap: onTap,
+      taille: 50,
+      verre: false,
+      fond: fort ? c.action : fond,
+      couleur: fort ? c.sur : c.encre,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (w.repond case final r?)
+          Container(
+            margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+            padding: const EdgeInsets.fromLTRB(20, 7, 6, 7),
+            decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.de == _s.moi.id ? 'Vous' : _s.personne(r.de)?.nom ?? '',
+                        style: style(14.5, 700, c.action).copyWith(height: 1.3),
+                      ),
+                      Text.rich(
+                        avecEmojis(fine(enMots(r.contenu)), taille: 14.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style(14.5, 400, c.encre).copyWith(height: 1.3),
+                      ),
+                    ],
+                  ),
+                ),
+                Rond('x', nom: 'Annuler la réponse', onTap: w.onLaisse, verre: false, fond: c.trait, couleur: c.encre),
+              ],
+            ),
+          ),
+        ValueListenableBuilder(
+          valueListenable: _texte,
+          builder: (_, v, champ) {
+            final plein = v.text.trim().isNotEmpty;
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 7,
+                children: [
+                  if (!edite) rond('plus', 'Joindre', w.onJoint),
+                  Expanded(child: champ!),
+                  if (!edite && !plein) rond('camera', 'Appareil photo', () => _s.joins(w.d.id, Piece.photo)),
+                  if (edite || plein)
+                    rond('paper-plane-right!', 'Envoyer', _envoie, fort: true)
+                  else
+                    rond('microphone!', 'Message vocal', () => _s.joins(w.d.id, Piece.vocal), fort: true),
+                ],
+              ),
+            );
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 50),
+            padding: const EdgeInsets.only(left: 16),
+            decoration: BoxDecoration(
+              color: fond,
+              borderRadius: BorderRadius.circular(25),
+              border: edite ? Border.all(color: c.action, width: 2) : null,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (edite)
+                  Row(
+                    children: [
+                      Expanded(child: Text('Modifier le message', style: style(13.5, 600, c.action))),
+                      Touche(
+                        onTap: w.onLaisse,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 10, 16, 6),
+                          child: Text('Annuler', style: style(13.5, 600, c.gris)),
+                        ),
+                      ),
+                    ],
+                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        child: Champ(
+                          texte: _texte,
+                          indice: 'Message',
+                          foyer: w.foyer,
+                          lignes: lignes,
+                          onChanged: (_) => _garde(),
+                        ),
+                      ),
+                    ),
+                    Touche(
+                      nom: 'Émojis',
+                      choisi: _emojis,
+                      onTap: () {
+                        setState(() => _emojis = !_emojis);
+                        _emojis ? w.foyer.unfocus() : w.foyer.requestFocus();
+                      },
+                      child: SizedBox(
+                        width: 50,
+                        height: 50,
+                        child: Center(child: Ic('smiley', taille: 25, couleur: _emojis ? c.action : c.gris)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: t2,
+          curve: vite,
+          child: SizedBox(
+            height: _emojis ? 290 : 0,
+            width: double.infinity,
+            child: _emojis
+                ? Container(
+                    margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(25)),
+                    child: GrilleEmojis(onChoix: _ajoute, marge: const EdgeInsets.all(10)),
+                  )
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+}

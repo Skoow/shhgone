@@ -74,11 +74,16 @@ class Photo extends Contenu {
 }
 
 class Vocal extends Contenu {
-  const Vocal(this.duree, this.onde);
+  const Vocal(this.duree, this.onde, {this.texte = '', this.nom = ''});
   final Duration duree;
 
   /// Hauteurs de l'onde, de 0 à 1.
   final List<double> onde;
+
+  /// Écrit sur l'appareil, s'il sait le faire ; nom donné par moi, visible par moi seul.
+  final String texte, nom;
+
+  Vocal nomme(String n) => Vocal(duree, onde, texte: texte, nom: n);
 }
 
 class FicheContact extends Contenu {
@@ -97,26 +102,40 @@ class Sondage extends Contenu {
     this.question,
     this.reponses, {
     required this.fin,
+    required this.ouvert,
     this.plusieurs = false,
     this.cache = false,
     this.inscrits = 0,
   });
   final String question;
   final List<Reponse> reponses;
-  final DateTime fin;
+  final DateTime ouvert, fin;
 
   /// Plusieurs réponses permises ; résultats cachés jusqu'à la fin.
   final bool plusieurs, cache;
   final int inscrits;
 
   int get votants => {for (final r in reponses) ...r.votants}.length;
+
+  Sondage avec(List<Reponse> r) =>
+      Sondage(question, r, fin: fin, ouvert: ouvert, plusieurs: plusieurs, cache: cache, inscrits: inscrits);
 }
 
 /// Une phrase de l'app elle-même dans la conversation.
 class Avis extends Contenu {
-  const Avis(this.icone, this.texte);
-  final String icone, texte;
+  const Avis(this.icone, this.texte, [this.detail = '']);
+  final String icone, texte, detail;
 }
+
+/// Un contenu en quelques mots, pour un aperçu ou une réponse.
+String enMots(Contenu c) => switch (c) {
+  Texte(:final texte) => texte,
+  Photo(:final vueUnique) => vueUnique ? 'Photo à vue unique' : 'Photo',
+  Vocal(:final nom) => nom.isEmpty ? 'Message vocal' : nom,
+  FicheContact(:final personne) => 'Contact : ${personne.nom}',
+  Sondage(:final question) => question,
+  Avis(:final texte) => texte,
+};
 
 class Message {
   const Message({
@@ -128,8 +147,9 @@ class Message {
     this.fin,
     this.duree,
     this.reactions = const {},
-    this.epingle = false,
+    this.epingle,
     this.modifie = false,
+    this.repond,
   });
 
   final String id, de;
@@ -143,14 +163,20 @@ class Message {
 
   /// Émoji par personne.
   final Map<String, String> reactions;
-  final bool epingle, modifie;
+
+  /// Qui l'a épinglé, et jusqu'à quand (24 h).
+  final (String par, DateTime fin)? epingle;
+  final bool modifie;
+
+  /// Le message auquel il répond : de qui, et ses premiers mots.
+  final (String de, String texte)? repond;
 
   Message avec({
     Contenu? contenu,
     EtatEnvoi? etat,
     DateTime? fin,
     Map<String, String>? reactions,
-    bool? epingle,
+    (String, DateTime)? Function()? epingle,
     bool? modifie,
   }) => Message(
     id: id,
@@ -161,8 +187,9 @@ class Message {
     fin: fin ?? this.fin,
     duree: duree,
     reactions: reactions ?? this.reactions,
-    epingle: epingle ?? this.epingle,
+    epingle: epingle == null ? this.epingle : epingle(),
     modifie: modifie ?? this.modifie,
+    repond: repond,
   );
 }
 
@@ -209,7 +236,7 @@ class Discussion {
   /// Contact silencieux : temps avant qu'il soit effacé.
   final Duration? finDans;
 
-  /// Durée d'effacement de mes messages.
+  /// Durée d'effacement de mes messages, comptée depuis la lecture.
   final Duration duree;
 
   Discussion avec({

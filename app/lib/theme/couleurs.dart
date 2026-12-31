@@ -59,18 +59,34 @@ class Couleurs {
     required this.recue,
     required this.fondConversation,
     required this.dessin,
+    this._fond,
   });
 
   final Teinte teinte;
   final bool nuit;
   final Color action, sur, envoyee, recue, fondConversation, dessin;
 
+  final Color? _fond;
+
+  /// Les mêmes couleurs, où les feuilles prennent le fond de la conversation.
+  Couleurs get enConversation => Couleurs._(
+    teinte: teinte,
+    nuit: nuit,
+    action: action,
+    sur: sur,
+    envoyee: envoyee,
+    recue: recue,
+    fondConversation: fondConversation,
+    dessin: dessin,
+    fond: fondConversation,
+  );
+
   Color _jn(int jour, int nuit_) => Color(nuit ? nuit_ : jour);
 
-  Color get fond => _jn(0xFFF2F2F6, 0xFF000000);
+  Color get fond => _fond ?? _jn(0xFFF2F2F6, 0xFF000000);
   Color get fondListe => _jn(0xFFFFFFFF, 0xFF000000);
   Color get carte => _jn(0xFFFFFFFF, 0xFF1B1B1E);
-  Color get creux => _jn(0xFFE9E9EE, 0xFF2A2A2E);
+  Color get creux => _fond != null && !nuit ? const Color(0xFFFFFFFF) : _jn(0xFFE9E9EE, 0xFF2A2A2E);
   Color get encre => _jn(0xFF111216, 0xFFF5F5F7);
   Color get gris => _jn(0xFF6A6C74, 0xFF9C9CA5);
   Color get trait => _jn(0xFFE2E2E7, 0xFF2D2D31);
@@ -78,6 +94,12 @@ class Couleurs {
   Color get enLigne => _jn(0xFF14804A, 0xFF62E39A);
   Color get vu => _jn(0xFF178A46, 0xFF74F0A0);
   Color get epingle => nuit ? oklch(.8, .11, 190) : oklch(.55, .1, 195);
+
+  /// Ce qui assombrit l'écran derrière une feuille.
+  Color get voile => nuit ? oklch(.085, teinte.c * .1, teinte.h + 8) : oklch(.21, teinte.c * .55, teinte.h + 8);
+
+  /// Ce qui ressort sur une bulle envoyée.
+  Color get clair => oklch(.88, teinte.c * .5, teinte.h);
   Color get verre => nuit ? const Color(0xE626262A) : carte.withValues(alpha: .82);
   Color get bouclier => const Color(0xFF1557C0);
   Color get bouclierPerdu => const Color(0xFFCF2F4B);
@@ -95,7 +117,8 @@ class Th extends InheritedWidget {
   static Couleurs of(BuildContext x) => x.dependOnInheritedWidgetOfExactType<Th>()!.c;
 
   @override
-  bool updateShouldNotify(Th o) => o.c.teinte != c.teinte || o.c.nuit != c.nuit || o.police != police;
+  bool updateShouldNotify(Th o) =>
+      o.c.teinte != c.teinte || o.c.nuit != c.nuit || o.c._fond != c._fond || o.police != police;
 }
 
 /// Un style de texte : taille et graisse exactes de la police variable.

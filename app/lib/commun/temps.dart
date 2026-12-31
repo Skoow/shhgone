@@ -22,6 +22,14 @@ String quand(DateTime d, DateTime auj) => switch (_ecart(d, auj)) {
   _ => jour(d, auj),
 };
 
+/// Quand un vote finit : « demain à 12:00 », « à 21:30 », « 12 janv. à 9:00 ».
+String finLe(DateTime d, DateTime auj) => switch (-_ecart(d, auj)) {
+  0 => 'à ${hm(d)}',
+  1 => 'demain à ${hm(d)}',
+  < 7 && > 1 => '${_jours[d.weekday - 1].toLowerCase()} à ${hm(d)}',
+  _ => '${d.day} ${_mois[d.month - 1]} à ${hm(d)}',
+};
+
 /// « 3 min », « 1 h 05 », « 40 s ».
 String dureeAppel(Duration d) => d.inHours > 0
     ? '${d.inHours} h ${_deux(d.inMinutes % 60)}'
@@ -38,6 +46,15 @@ String reste(Duration d) {
       ? '${haut(3600)} h'
       : '${haut(60)} min';
 }
+
+/// Une durée choisie : « 1 h », « 1 jour », « 7 jours », « dès la lecture ».
+String dureeEnMots(Duration d) => d.inDays > 0
+    ? '${d.inDays} jour${d.inDays > 1 ? 's' : ''}'
+    : d.inHours > 0
+    ? '${d.inHours} h'
+    : d.inMinutes > 0
+    ? '${d.inMinutes} min'
+    : '${d.inSeconds} s';
 
 /// Position dans un vocal : « 5:01 ».
 String chrono(Duration d) => '${d.inMinutes}:${_deux(d.inSeconds % 60)}';
