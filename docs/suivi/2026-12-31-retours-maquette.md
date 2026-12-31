@@ -81,3 +81,7 @@
 - ☐ T8. « Me localiser en urgence » : active d'office les autres options.
 - ☐ T9. Trajet enregistré introuvable en revenant sur la carte.
 - ☐ T10. « Papa et Sarah voient ton trajet » mal placé.
+
+## Ouverture (demande du 31 décembre)
+
+- ◐ O1 : trois ouvertures à choisir (`maquettes/lagon/ouvertures/`) : le signe se trace, monte, la photo et le nom arrivent, le visage de Face ID bouge ; trois fins (photo, cercle, points). Rien n'est changé dans l'app avant le choix. Couvre C1.
