@@ -41,6 +41,10 @@ describe("nom affiché : Shhgone", () => {
     // Sans JavaScript : un paragraphe, pas un second h1 (l'accueil écrit au build porte le seul h1, audit SEO).
     expect(html).toContain("<p><strong>Shhgone</strong></p>");
     expect(html.match(/<h1[ >]/g) ?? []).toHaveLength(0);
+    const sans = /<noscript>([\s\S]*)<\/noscript>/.exec(html)![1]!;
+    expect(sans).toContain("active JavaScript pour utiliser ton compte.");
+    expect(sans).toMatch(/<p lang="en">.*turn on JavaScript to use your account\.<\/p>/);
+    expect(sans).not.toMatch(/\bvotre\b|\bvous\b/);
     expect(html).not.toMatch(/shhdrop/i);
   });
 
