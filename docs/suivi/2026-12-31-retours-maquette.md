@@ -101,6 +101,7 @@
 - ☑ Idées pour aller plus loin : `2026-12-31-propositions.md`, à trancher par le propriétaire.
 - ☑ Huitième série, 30 points : D42-270.
 - Captures envoyées au propriétaire : seulement ce qui a changé, jamais un écran déjà montré.
+- ☑ Défilement au doigt bloqué partout depuis le 30 décembre (`e9775e6` : une fonction `tire` portait le nom d'un drapeau) : corrigé. À chaque mise à jour, essayer un vrai glissé du doigt, pas seulement des captures.
 - Artefacts : seulement trois, tenus à jour, jamais supprimés : l'app, le panneau, le site. Une page faite pour montrer un choix est supprimée une fois le choix fait.
 
 ## Ce qui change une décision déjà prise (à confirmer par le propriétaire)

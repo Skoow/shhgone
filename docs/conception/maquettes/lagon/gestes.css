@@ -21,3 +21,5 @@
 @media (prefers-reduced-transparency:reduce){.app :is(.verre,.vision,.plus,.onglets){background:var(--carte);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.app .vision{background:#05100f}}
 @media (prefers-contrast:more){.app,.fant{--gris:var(--encre);--trait:color-mix(in srgb,var(--encre) 55%,transparent)}.app :is(.onglets,.feuille,.menu,.gr,.li,.cherche){outline:1.5px solid var(--trait);outline-offset:-1.5px}.app .onglets{background:var(--carte)}}
 @media (min-width:701px){.app.dessous{clip-path:inset(0 0 0 calc((1 - var(--gp))*.3*var(--W)) round 47px)}}
+/* Ordinateur : arrivé au bout de la liste, la molette continue sur la page. */
+@media(min-width:701px){.defile{overscroll-behavior:auto}}

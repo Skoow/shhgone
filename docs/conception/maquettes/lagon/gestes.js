@@ -31,18 +31,18 @@ function tireFeuille(x, e0) {
   const k = x.el.offsetWidth / x.el.getBoundingClientRect().width, H = f.offsetHeight + 8, voile = $$(".voile", x.el).at(-1), tenue = $("[data-reste]", x.el), a = allure();
   const pose = () => new DOMMatrix(getComputedStyle(f).transform).m42; let d0 = pose(), d, pris;
   if (d0 > 1) { pris = true; f.getAnimations().forEach((n) => n.cancel()); f.style.animation = "none"; f.style.transform = `translateY(${d0}px)`; }
-  x.tire = pris; a.note(e0.timeStamp, e0.clientY * k); let y0 = e0.clientY; d = d0;
+  x.fenetreTiree = pris; a.note(e0.timeStamp, e0.clientY * k); let y0 = e0.clientY; d = d0;
   suis(e0, (e) => {
     const dy = (e.clientY - y0) * k, dx = (e.clientX - e0.clientX) * k;
     if (!pris) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return; if (pris === false) return;
       pris = Math.abs(dy) > Math.abs(dx) && (dy > 0 ? f.scrollTop <= 0 : f.scrollHeight <= f.clientHeight + 1); if (!pris) return;
-      x.tire = true; clearTimeout(x.appui); y0 = e.clientY; d0 = 0; f.style.animation = "none"; return;
+      x.fenetreTiree = true; clearTimeout(x.appui); y0 = e.clientY; d0 = 0; f.style.animation = "none"; return;
     }
     a.note(e.timeStamp, e.clientY * k); d = d0 + dy; if (d < 0) d = resiste(d, 60); else if (tenue) d = resiste(d, 120);
     f.style.transform = `translateY(${d}px)`; voile.style.animation = "none"; voile.style.opacity = Math.min(1, 1 - d / H);
   }, (e) => {
-    x.tire = false; if (!pris) return; const v = a.v(e.timeStamp);
+    x.fenetreTiree = false; if (!pris) return; const v = a.v(e.timeStamp);
     if (e.type === "pointerup" && !tenue && d + portee(v) > H * .4 && v > -50) { x.jet = elan(H - d, v); voile.click(); x.jet = null; }
     avale(x); if (f.parentNode !== x.el || !d) return;
     f.style.transform = voile.style.opacity = ""; const o = elan(d, d > 0 ? -v : v); f.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], o); voile.animate([{ opacity: Math.min(1, 1 - d / H) }, { opacity: 1 }], { duration: o.duration, easing: "ease-out" });
@@ -90,5 +90,5 @@ function tirePin(x, e0) {
 // Une seule entrée pour ces deux gestes ; sur un vrai doigt, le défilement attend quand on tire la fenêtre.
 function gestes(x) {
   x.el.addEventListener("pointerdown", (e) => { if (e.isPrimary && !e.button && tireRetour(x, e) === false) { tireFeuille(x, e); tirePin(x, e); } }, true);
-  x.el.addEventListener("touchmove", (e) => { if (x.tire || x.bord) e.cancelable && e.preventDefault(); }, { passive: false });
+  x.el.addEventListener("touchmove", (e) => { if (x.fenetreTiree || x.bord) e.cancelable && e.preventDefault(); }, { passive: false });
 }
